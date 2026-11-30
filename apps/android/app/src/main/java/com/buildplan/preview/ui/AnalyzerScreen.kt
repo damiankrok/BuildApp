@@ -437,12 +437,12 @@ private fun JobProgress(
     // ended never reads 100 %, whatever an older analyzer sent (005A).
     val progress = (status?.progress ?: 0.0).coerceIn(0.0, RUNNING_PROGRESS_MAX).toFloat()
     val percent = (progress * 100).roundToInt()
+    val percentWords = stringResource(R.string.percent_state, percent)
     val stage = status?.stage
+    var readingOpen by rememberSaveable { mutableStateOf(false) }
+    val describing = status?.describing?.takeIf { !showLive }
     Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
-        // SHAPE-LIVE-01: the source's place, from the start of a run on this phone
-        if (showLive) LiveSourcePanel(live, status?.activity?.elapsedMs)
-        // v3.53.2: a service reading the house as a whole says what it reads; a run on this phone never does that
-        if (!showLive) status?.describing?.let { DescribingPanel(it, pictureLoader) }
+        // MARCOWKI-UI-CRITIQUE: where the run is and how to stop it come first; what it reads is for the curious, folded.
         Text(
             headline ?: when {
                 status == null -> stringResource(R.string.analyzer_asking)
@@ -453,19 +453,22 @@ private fun JobProgress(
             },
             style = MaterialTheme.typography.titleSmall,
             color = Palette.Ink,
+            // A change of stage is announced; the seconds below it never are.
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         )
         LinearProgressIndicator(
             progress = { progress },
             color = Palette.Ink,
             trackColor = Palette.Hairline,
-            modifier = Modifier.fillMaxWidth().semantics { stateDescription = "$percent%" },
+            modifier = Modifier.fillMaxWidth().semantics { stateDescription = percentWords },
         )
         StatusText(
             if (stage != null && stage.count > 0) stringResource(R.string.analyzer_progress_stage, percent, stage.index + 1, stage.count)
             else stringResource(R.string.analyzer_progress, percent),
         )
-        AnalyzerActivity(status)
-        note?.let { StatusText(it) }
+        if (onCancel != null) {
+            LineButton(stringResource(if (cancelling) R.string.analyzer_cancelling else R.string.analyzer_cancel), onClick = onCancel, enabled = !cancelling)
+        }
         if (connectionLost) {
             Column(
                 Modifier.fillMaxWidth().background(Palette.Raised, RoundedCornerShape(Radius.panel)).padding(Space.m),
@@ -476,10 +479,17 @@ private fun JobProgress(
                 StatusText(stringResource(R.string.analyzer_connection_lost_detail))
             }
         }
-        Checklist(StageChecklist.rows(status))
-        if (onCancel != null) {
-            LineButton(stringResource(if (cancelling) R.string.analyzer_cancelling else R.string.analyzer_cancel), onClick = onCancel, enabled = !cancelling)
+        AnalyzerActivity(status)
+        note?.let { StatusText(it) }
+        if (showLive || describing != null) {
+            Foldout(stringResource(R.string.analyzer_reading_foldout), readingOpen, onToggle = { readingOpen = !readingOpen }) {
+                // SHAPE-LIVE-01: the source's place, from the start of a run on this phone
+                if (showLive) LiveSourcePanel(live, status?.activity?.elapsedMs)
+                // v3.53.2: a service reading the house as a whole says what it reads; a run on this phone never does that
+                describing?.let { DescribingPanel(it, pictureLoader) }
+            }
         }
+        Checklist(StageChecklist.rows(status))
     }
 }
 
@@ -559,12 +569,19 @@ private fun AnalyzerActivity(status: JobStatus?) {
         if (verdict !is Liveness.NoResponse) tracker.sinceHeartbeatMs(now)?.let { ms -> StatusText(stringResource(R.string.analyzer_last_activity, (ms / 1000).toInt()), maxLines = 1) }
         when (verdict) {
             is Liveness.HeavyStep -> StatusText(stringResource(R.string.analyzer_liveness_heavy), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = Palette.Ink)
-            is Liveness.Waiting -> StatusText(stringResource(R.string.analyzer_liveness_waiting, (verdict.forMs / 1000).toInt()), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = Palette.Ink)
+            // The counting lines are read when focused, never announced each second (MARCOWKI-UI-CRITIQUE).
+            is Liveness.Waiting -> StatusText(stringResource(R.string.analyzer_liveness_waiting, (verdict.forMs / 1000).toInt()), color = Palette.Ink)
             is Liveness.NoResponse -> Column(
-                Modifier.fillMaxWidth().background(Palette.Raised, RoundedCornerShape(Radius.panel)).padding(Space.m).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+                Modifier.fillMaxWidth().background(Palette.Raised, RoundedCornerShape(Radius.panel)).padding(Space.m),
                 verticalArrangement = Arrangement.spacedBy(Space.xxs),
             ) {
-                Text(stringResource(R.string.analyzer_liveness_silent, (verdict.silentForMs / 1000).toInt()), style = MaterialTheme.typography.titleSmall, color = Palette.Ink)
+                Text(
+                    stringResource(R.string.analyzer_liveness_silent_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = Palette.Ink,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+                StatusText(stringResource(R.string.analyzer_liveness_silent, (verdict.silentForMs / 1000).toInt()))
                 StatusText(stringResource(R.string.analyzer_liveness_silent_hint))
             }
             Liveness.Healthy -> Unit
@@ -718,21 +735,23 @@ private fun Result(summary: AnalysisSummary, entry: DownloadedSceneEntry, local:
                 listOfNotNull(
                     summary.unresolved.size.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.count_unresolved, it, it) },
                     summary.limitingWarnings.size.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.count_warnings, it, it) },
-                ).joinToString(" · "),
+                ).joinToString(", "),
             )
             Body(stringResource(if (partial) R.string.analyzer_result_partial_body else R.string.analyzer_result_limited_body))
         }
         if (headline == ResultHeadline.OPEN_QUESTIONS) Body(stringResource(R.string.analyzer_result_open_questions_body))
-        // N9-01: the three axes, apart, before anything else about the model; none of them withholds the 3D view
-        summary.assessment?.let { AssessmentDetails(it) }
-        // v3.53.8: whether the model may be measured, said apart from the run having finished
-        summary.measurement?.let { MeasurementDetails(it) }
-        // SOURCE-01: which pictures were read, which refused by their pixels, and each number read off them
-        summary.sources?.let { SourceSheetsDetails(it, onShowElement = onOpenElement) }
-        // N7-FIX-04 follow-up: the completeness verdict is shown with every result that carries one, not only a partial one
-        if (summary.preview.hasDetails) PreviewOutcomeDetails(summary.preview)
+        // MARCOWKI-UI-CRITIQUE: the owner's first sight of the house is the house. The verdict above is never weakened;
+        // the axes, the measurement, the sheets and the completeness record that argue it are for checking, folded below.
         InkButton(stringResource(if (partial) R.string.analyzer_open_partial_3d else R.string.house_open_3d), onClick = onOpen, icon = ShellIcons.cube, modifier = Modifier.fillMaxWidth())
         Foldout(stringResource(R.string.analyzer_details), open, onToggle = { open = !open }) {
+            // N9-01: the three axes, apart; none of them withholds the 3D view
+            summary.assessment?.let { AssessmentDetails(it) }
+            // v3.53.8: whether the model may be measured, said apart from the run having finished
+            summary.measurement?.let { MeasurementDetails(it) }
+            // SOURCE-01: which pictures were read, which refused by their pixels, and each number read off them
+            summary.sources?.let { SourceSheetsDetails(it, onShowElement = onOpenElement) }
+            // N7-FIX-04 follow-up: the completeness verdict is shown with every result that carries one, not only a partial one
+            if (summary.preview.hasDetails) PreviewOutcomeDetails(summary.preview)
             RunProvenanceDetails(entry.provenance)
             AnalysisDiagnostics(summary)
             local?.let { LocalCost(it) }
@@ -805,7 +824,7 @@ internal fun PreviewOutcomeDetails(preview: PreviewOutcome) {
                             else StatusText(stringResource(R.string.partial_ring_not_selected, c.notSelectedBecause.orEmpty()))
                             c.farFaceInk?.let { ink -> StatusText(stringResource(R.string.partial_ring_ink, share(ink.beforeOpenings), ink.afterOpenings?.let { share(it) } ?: "—")) }
                             for (h in c.hypotheses) StatusText("${h.kind}: ${h.status}")
-                            c.firstBad?.let { StatusText("FIRST_BAD: $it") }
+                            c.firstBad?.let { StatusText(stringResource(R.string.partial_ring_first_bad, it)) }
                             if (c.reconciliation.changedGeometry) StatusText(stringResource(R.string.partial_ring_reconciled, c.reconciliation.records.joinToString(", ") { "${it.action} ${metres(it.moveM)} m" }))
                             else StatusText(stringResource(R.string.partial_ring_not_reconciled))
                             c.narrowing?.let { n -> StatusText(stringResource(R.string.partial_ring_narrowing_refused, metres(n.beforeM), metres(n.afterM), metres(n.minM), n.otherWallId)) }
@@ -917,7 +936,10 @@ internal fun AssessmentDetails(a: ModelAssessment) {
         if (f.conflicts.size > 6) StatusText(stringResource(R.string.assessment_more, f.conflicts.size - 6))
         val u = a.sourceUnchecked.counts
         Text(stringResource(R.string.assessment_unchecked, u.total, u.none, u.partial), style = MaterialTheme.typography.bodyMedium, color = Palette.Ink)
-        for (i in a.sourceUnchecked.items.filter { it.kind != "PERSPECTIVE" }.take(6)) StatusText("${i.kind} · ${i.what}${i.registration?.let { r -> " [${r.`class`}: ${r.side}, ALONG ${r.along}, VERTICAL ${r.vertical}]" }.orEmpty()}: ${i.why}")
+        for (i in a.sourceUnchecked.items.filter { it.kind != "PERSPECTIVE" }.take(6)) StatusText(
+            i.registration?.let { r -> stringResource(R.string.assessment_unchecked_item_registered, i.kind, i.what, r.`class`, r.side, r.along, r.vertical, i.why) }
+                ?: stringResource(R.string.assessment_unchecked_item, i.kind, i.what, i.why),
+        )
         a.elevationRegistration?.counts?.after?.let { c -> StatusText(stringResource(R.string.assessment_elevations, c.full, c.alongOnly, c.verticalOnly, c.unregistered)) }
         a.elevationRegistration?.scorecard?.totals?.let { t -> StatusText(stringResource(R.string.assessment_comparisons, t.potential, t.executed, t.independent)) }
         StatusText(stringResource(R.string.assessment_preview_kept))

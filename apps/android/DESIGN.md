@@ -51,61 +51,61 @@ typography:
     lineHeight: "14sp"
     fontFeature: "tnum"
   headlineSmall:
-    fontFamily: "Roboto"
+    fontFamily: "Barlow"
     fontSize: "24sp"
     fontWeight: 600
     lineHeight: "32sp"
     letterSpacing: "-0.005em"
   titleLarge:
-    fontFamily: "Roboto"
+    fontFamily: "Barlow"
     fontSize: "22sp"
     fontWeight: 600
     lineHeight: "28sp"
     letterSpacing: "0sp"
   titleMedium:
-    fontFamily: "Roboto"
+    fontFamily: "Barlow"
     fontSize: "16sp"
     fontWeight: 600
     lineHeight: "24sp"
     letterSpacing: "0sp"
   titleSmall:
-    fontFamily: "Roboto"
+    fontFamily: "Barlow"
     fontSize: "14sp"
     fontWeight: 600
     lineHeight: "20sp"
     letterSpacing: "0sp"
   bodyLarge:
-    fontFamily: "Roboto"
+    fontFamily: "Barlow"
     fontSize: "16sp"
     fontWeight: 400
     lineHeight: "24sp"
     letterSpacing: "0.5sp"
   bodyMedium:
-    fontFamily: "Roboto"
+    fontFamily: "Barlow"
     fontSize: "14sp"
     fontWeight: 400
     lineHeight: "20sp"
     letterSpacing: "0.25sp"
   bodySmall:
-    fontFamily: "Roboto"
+    fontFamily: "Barlow"
     fontSize: "12sp"
     fontWeight: 400
     lineHeight: "16sp"
     letterSpacing: "0.4sp"
   labelLarge:
-    fontFamily: "Roboto"
+    fontFamily: "Barlow"
     fontSize: "14sp"
     fontWeight: 500
     lineHeight: "20sp"
     letterSpacing: "0.01em"
   labelMedium:
-    fontFamily: "Roboto"
+    fontFamily: "Barlow"
     fontSize: "12sp"
     fontWeight: 500
     lineHeight: "16sp"
     letterSpacing: "0.02em"
   labelSmall:
-    fontFamily: "Roboto"
+    fontFamily: "Barlow"
     fontSize: "11sp"
     fontWeight: 500
     lineHeight: "16sp"

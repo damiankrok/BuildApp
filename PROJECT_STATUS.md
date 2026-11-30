@@ -12,6 +12,23 @@
 
 ## Current summary (read first)
 
+- **MARCOWKI-UI-CRITIQUE (2026-11-30): design critique of `apps/android` and fixes from it — no APK built.** Critique
+  snapshot `.impeccable/critique/2026-11-30T17-39-52Z__apps-android.md` (25/40; P1: engineering vocabulary on the
+  import result and "czego brakuje"). Changes: the import result shows the verdict, one plain sentence and "Otwórz w 3D"
+  first, the model assessment, measurement, sheets and completeness record folded under "Szczegóły analizy"; the source
+  sheet the same (verdict + sentence read, record folded); the analysis run puts stage, bar, % and "Przerwij" first,
+  the live sheet folded ("Zobacz, co analiza czyta"), TalkBack announces stage changes and the silence title, never the
+  per-second counters; the Etapy line reads "Teraz: Ściany, 40% etapu — <current task>", the tile's spoken figure says
+  "procent etapu"; the in-progress stage shows "Zakończ i zacznij" and "Pokaż stan w 3D", rarer actions behind
+  "Więcej"; "mark earlier stages done" is asked in a dialog, also right after the first "Ustaw jako aktualny"; the tile
+  invites "Ustaw etap budowy"; source marks are shape-coded (dotted/thin/thick/crossed, unused readings dashed) with
+  colours as `Palette.Mark*` and a legend in words; localized spoken percents; status pill `onClickLabel`; ellipses on
+  the badge and view chip; the now line and hidden line grow with large text. DESIGN.md + sidecar typography say Barlow.
+  JVM 518 green; lint unchanged (the pre-existing DescribingPanel error only, 38 warnings); assembleDebug green.
+  Android UI NOT_VERIFIED (no device here): check font scale 1.3 and animations off on `apps/android` screens, the
+  import result order, the stage dialog flow. Not done: an element-word "Czego brakuje" list (the record's `missing`
+  types have no owner vocabulary yet — nothing is guessed), the stage editor as its own sheet, the empty catch in
+  `DownloadedScenes.touch` (documented, deliberate), unused `HouseDrawing.kt` (kept).
 - **MARCOWKI-UI-D (2026-11-27): round D of variant C — audit, motion without displacement, character, idle
   turntable — APK 1357.** OWNER request after 1356 (audit and keep improving; tiles must transform without moving
   anything else, smoothly, without flicker; more character, clarity and pleasure; e.g. an opt-in slow rotation; future

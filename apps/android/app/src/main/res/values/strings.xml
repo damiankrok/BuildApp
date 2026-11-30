@@ -59,7 +59,6 @@
     <string name="progress_explain">Procent wynika z postępu ustawionych etapów. Nie oznacza procentu wydanych pieniędzy ani wartości robót.</string>
     <string name="progress_last_done">Ostatnio zakończony: %1$s</string>
     <string name="progress_now_task">Teraz: %1$s</string>
-    <string name="progress_stage_in_progress">Etap w toku, %1$d%%</string>
     <string name="progress_problem_corrupt">Zapis postępu tego domu był uszkodzony. Odłożono go jako kopię na tym telefonie i zaczynasz od nowa.</string>
     <string name="progress_problem_newer">Postęp tego domu zapisała nowsza wersja aplikacji (schemat %1$d). Ta wersja go nie nadpisze — zaktualizuj aplikację.</string>
     <string name="progress_problem_save_failed">Nie udało się zapisać zmiany na tym telefonie. Poprzedni stan został bez zmian.</string>
@@ -76,7 +75,7 @@
 
     <!-- Etapy -->
     <string name="stages_title">Etapy budowy</string>
-    <string name="stages_unset_guide">Dotknij etapu, na którym jest budowa, i wybierz „Ustaw jako aktualny”.</string>
+    <string name="stages_unset_guide">Dotknij etapu, na którym jest budowa, i wybierz „Ustaw jako aktualny”. Potem zapytamy, czy wcześniejsze etapy są już zakończone.</string>
     <string name="stages_footer">To lista startowa dla domu jednorodzinnego i dziś każdy etap waży tyle samo. Własne etapy, kolejność i wagi przyjdą później.</string>
     <string name="stage_plot_purchase">Zakup działki</string>
     <string name="stage_design">Projekt</string>
@@ -488,10 +487,10 @@
     <string name="analyzer_result_open_questions">Model zbudowany, z otwartymi pytaniami</string>
     <!-- N7-PATCH-04A: the source sheet, for a stored record without a completeness verdict (an older analyzer) -->
     <string name="house_model_outcome">Stan modelu</string>
-    <string name="analyzer_result_open_questions_body">Analiza zbudowała cały odczytany model, ale części rysunku nie rozstrzygnęła. Co pozostało otwarte, opisują sekcje „Ocena modelu” i „Kompletność odczytu (dekompozycji)” niżej.</string>
+    <string name="analyzer_result_open_questions_body">Analiza zbudowała cały odczytany model, ale części rysunku nie rozstrzygnęła. Co pozostało otwarte, znajdziesz w „Szczegółach analizy”.</string>
     <!-- N7-P1: the last valid model when a later object was refused; never called a complete reconstruction -->
     <string name="analyzer_result_partial">Model częściowy 3D</string>
-    <string name="analyzer_result_partial_body">To nie jest pełna rekonstrukcja. Model zatrzymał się na jednym elemencie; wszystko, co zbudowano przed nim, jest zachowane i sprawdzone, a pominięte elementy są wymienione niżej.</string>
+    <string name="analyzer_result_partial_body">To nie jest pełna rekonstrukcja. Model zatrzymał się na jednym elemencie; wszystko, co zbudowano przed nim, jest zachowane i sprawdzone, a pominięte elementy są wymienione w „Szczegółach analizy”.</string>
     <string name="analyzer_open_partial_3d">Otwórz model częściowy 3D</string>
     <string name="partial_built">Co udało się odtworzyć</string>
     <string name="partial_built_rows">Bryły (pierścienie ścian): %1$d · ściany: %2$d · stropy: %3$d · dachy: %4$d · otwory: %5$d · pomieszczenia: %6$d</string>
@@ -742,7 +741,7 @@
     <string name="live_sheet_missing">Kopia tego arkusza nie jest dostępna na telefonie.</string>
     <string name="live_sheet_mismatch">Bajty arkusza nie zgadzają się z tymi, które odczytał analizator — nie pokazuję.</string>
     <string name="live_sheet_undecodable">Nie udało się zdekodować arkusza.</string>
-    <string name="live_marks">Na arkuszu: kandydaci %1$d (żółte), odczytane %2$d (niebieskie), przyjęte %3$d (zielone), odrzucone %4$d (czerwone)</string>
+    <string name="live_marks">Na arkuszu: kandydaci %1$d (kropkowane), odczytane %2$d (cienka linia), przyjęte %3$d (gruba linia), odrzucone %4$d (przekreślone)</string>
     <string name="live_counts">Obrazy %1$d · odczytane %2$d · odrzucone po treści %3$d · kandydaci tekstu %4$d · odczyty wymiarów %5$d · użyte w modelu %6$d</string>
     <string name="live_openings">Otwory zbudowane w modelu: %1$d (kilka odczytów jednego otworu to jeden otwór)</string>
     <string name="live_step_fetching">Pobieranie źródeł</string>
@@ -820,7 +819,7 @@
     <!-- Round D -->
     <string name="dock_view_caption">Widok</string>
     <string name="dock_view_and_layer">%1$s, %2$s</string>
-    <string name="dock_stages_unset">Nieustawione</string>
+    <string name="dock_stages_unset">Ustaw etap budowy</string>
     <string name="dock_stages_last">Ostatni: %1$s</string>
     <string name="layers_what">Co widać</string>
     <string name="layers_from_where">Skąd patrzysz</string>
@@ -840,4 +839,28 @@
     <string name="menu_turntable_held_parallel">Ruszy w perspektywie (Widok → Perspektywa)</string>
     <string name="menu_turntable_held_close_up">Ruszy z widoku całego domu (Dopasuj)</string>
     <string name="stage_finish_and_start">Zakończ i zacznij: %1$s</string>
+    <!-- MARCOWKI-UI-CRITIQUE: spoken percent, localized; technical rows keep the analyzer's own codes as values -->
+    <string name="percent_state">%1$d procent</string>
+    <string name="partial_ring_first_bad">Pierwszy błędny krok: %1$s</string>
+    <string name="assessment_unchecked_item">%1$s, %2$s: %3$s</string>
+    <string name="assessment_unchecked_item_registered">%1$s, %2$s [%3$s, strona %4$s, wzdłuż %5$s, pionowo %6$s]: %7$s</string>
+    <string name="analyzer_reading_foldout">Zobacz, co analiza czyta</string>
+    <string name="analyzer_liveness_silent_title">Analizator na razie nie odpowiada</string>
+    <string name="progress_now_stage_percent">%1$s, %2$d%% etapu</string>
+    <string name="progress_now_with_task">%1$s — %2$s</string>
+    <string name="progress_stage_percent_spoken">%1$d procent etapu</string>
+    <string name="stage_more">Więcej</string>
+    <string name="stage_more_hide">Mniej</string>
+    <plurals name="stage_mark_earlier_title">
+        <item quantity="one">Oznaczyć %1$d wcześniejszy etap jako zakończony?</item>
+        <item quantity="few">Oznaczyć %1$d wcześniejsze etapy jako zakończone?</item>
+        <item quantity="many">Oznaczyć %1$d wcześniejszych etapów jako zakończone?</item>
+        <item quantity="other">Oznaczyć %1$d wcześniejszego etapu jako zakończone?</item>
+    </plurals>
+    <string name="stage_mark_earlier_body">Zmienią się tylko etapy przed bieżącym. Każdy możesz później cofnąć z listy.</string>
+    <string name="stage_mark_earlier_yes">Tak, oznacz</string>
+    <string name="stage_mark_earlier_no">Nie teraz</string>
+    <string name="status_tap_open_house">Otwórz dom</string>
+    <string name="status_tap_analysis">Pokaż analizę</string>
+    <string name="status_tap_missing">Zobacz, czego brakuje</string>
 </resources>

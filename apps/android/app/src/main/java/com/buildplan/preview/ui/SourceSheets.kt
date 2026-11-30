@@ -24,7 +24,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.asImageBitmap
@@ -159,7 +158,7 @@ private fun SheetPicture(sheet: SourceSheet, selected: String?, picture: Picture
                 val alpha = if (dim) 0.25f else 1f
                 r.line?.let { l ->
                     drawLine(
-                        color = (if (r.printed) Color(0xFF00AA77) else Color(0xFFCC8800)).copy(alpha = alpha),
+                        color = (if (r.printed) Palette.MarkPrinted else Palette.MarkDerived).copy(alpha = alpha),
                         start = Offset((l.x0 * sx).toFloat(), (l.y0 * sy).toFloat()),
                         end = Offset((l.x1 * sx).toFloat(), (l.y1 * sy).toFloat()),
                         strokeWidth = if (r.id == selected) 6f else 3f,
@@ -168,10 +167,11 @@ private fun SheetPicture(sheet: SourceSheet, selected: String?, picture: Picture
                 }
                 r.box?.let { x ->
                     drawRect(
-                        color = (if (r.use == "USED_IN_MODEL") Color(0xFF0066CC) else Color(0xFF888888)).copy(alpha = alpha),
+                        color = (if (r.use == "USED_IN_MODEL") Palette.MarkUsed else Palette.MarkUnused).copy(alpha = alpha),
                         topLeft = Offset((x.x0 * sx).toFloat(), (x.y0 * sy).toFloat()),
                         size = Size(((x.x1 - x.x0) * sx).toFloat(), ((x.y1 - x.y0) * sy).toFloat()),
-                        style = Stroke(width = if (r.id == selected) 5f else 2f),
+                        // A reading not used in the model is dashed, not only grey.
+                        style = Stroke(width = if (r.id == selected) 5f else 2f, pathEffect = if (r.use == "USED_IN_MODEL") null else PathEffect.dashPathEffect(floatArrayOf(6f, 6f))),
                     )
                 }
             }

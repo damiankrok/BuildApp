@@ -6,7 +6,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -30,7 +29,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -401,7 +399,7 @@ fun LayersTileContent(state: ViewerState, isolatedName: String?, interactive: Bo
 /**
  * The stages tile (round D), the same caption-over-state grammar: "Etapy" over where the build stands —
  * "Ściany · 40%" (the stage in progress and its own completion, the figure in mint Barlow), "Ostatni: Dach",
- * or "Nieustawione" — nothing invented while nothing is saved; the weighted percentage is the panel's. While a
+ * or "Ustaw etap budowy" — an invitation, nothing invented while nothing is saved; the weighted percentage is the panel's. While a
  * stage is previewed: the hollow preview mark, "Podgląd" over the stage's name, and a 48 dp × that returns.
  */
 @Composable
@@ -450,7 +448,8 @@ private fun StagesTileState(view: ProgressView?, interactive: Boolean, onOpen: (
     // The stage's own completion stands after its name as a measured figure — no separator: the face says it is
     // a number. It is measured first, so the ellipsis cuts the name, never the figure.
     val figure = if (current != null) summary.currentStageCompletionPercent?.let { StageProgressMetric.format(it) } else null
-    val spoken = listOfNotNull(value.text, figure).joinToString(", ")
+    // Spoken, the figure is named as the stage's own, so it is not heard as the house's progress.
+    val spoken = listOfNotNull(value.text, current?.let { summary.currentStageCompletionPercent }?.let { stringResource(R.string.progress_stage_percent_spoken, it) }).joinToString(", ")
     TileRow(interactive = interactive, onClick = onOpen, onClickLabel = stringResource(R.string.dock_stages_open), state = spoken) {
         Icon(ShellIcons.stages, contentDescription = null, tint = Palette.Ink, modifier = Modifier.size(Sizes.icon))
         TileWords(caption = stringResource(R.string.dock_stages), value = value, figure = figure, opens = true, modifier = Modifier.weight(1f))
@@ -728,7 +727,7 @@ private fun HiddenLine(scene: ModelScene, state: ViewerState, onShowAll: () -> U
         else -> stringResource(hidden)
     }
     Row(
-        Modifier.fillMaxWidth().height(Sizes.touch).padding(start = Space.xs),
+        Modifier.fillMaxWidth().heightIn(min = Sizes.touch).padding(start = Space.xs),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Space.s),
     ) {
@@ -756,7 +755,7 @@ private fun ViewChip(label: String, selected: Boolean, onClick: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(Space.xs),
     ) {
         if (selected) Icon(ShellIcons.check, contentDescription = null, tint = Palette.Accent, modifier = Modifier.size(Sizes.iconSmall))
-        Text(label, style = MaterialTheme.typography.labelLarge, color = Palette.Ink, fontWeight = if (selected) FontWeight.SemiBold else null, maxLines = 1)
+        Text(label, style = MaterialTheme.typography.labelLarge, color = Palette.Ink, fontWeight = if (selected) FontWeight.SemiBold else null, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -838,7 +837,8 @@ fun StagesPanel(progress: ProgressViewModel, onShowInModel: (ConstructionStageKe
                 label = "stagesPanelLine",
             ) { shown ->
                 Row(
-                    Modifier.fillMaxWidth().height(NOW_LINE_HEIGHT).padding(start = Space.l, end = Space.m),
+                    // At least this tall, so scrubbing never moves what is under it; taller only when large text needs it.
+                    Modifier.fillMaxWidth().heightIn(min = NOW_LINE_HEIGHT).padding(start = Space.l, end = Space.m),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(Space.s),
                 ) {
@@ -905,13 +905,16 @@ private fun savedLine(view: ProgressView): String {
     return listOfNotNull(stringResource(R.string.stages_weighted, percent), date).joinToString(". ")
 }
 
-/** "Dach · w toku 40 %" or "ostatnio zakończony: Fundamenty": the stage the saved record stands at. */
+/** "Dach, 40% etapu — montaż więźby" or "ostatnio zakończony: Fundamenty": the stage the saved record stands at. */
 @Composable
 private fun nowWords(view: ProgressView): String {
     val summary = view.summary
     summary.currentStage?.let { stage ->
         val name = stringResource(stage.labelRes())
-        return summary.currentStageCompletionPercent?.let { "$name · ${stringResource(R.string.progress_stage_in_progress, it)}" } ?: name
+        // MARCOWKI-UI-CRITIQUE: the stage, ITS completion named as the stage's (the head's figure is the weighted
+        // one), and what is being done now — the owner's own words, glanceable without opening the editor.
+        val stagePart = summary.currentStageCompletionPercent?.let { stringResource(R.string.progress_now_stage_percent, name, it) } ?: name
+        return summary.currentTask?.let { stringResource(R.string.progress_now_with_task, stagePart, it) } ?: stagePart
     }
     summary.lastDone?.let { return stringResource(R.string.progress_last_done, stringResource(it.labelRes())) }
     return summary.percentText.orEmpty()

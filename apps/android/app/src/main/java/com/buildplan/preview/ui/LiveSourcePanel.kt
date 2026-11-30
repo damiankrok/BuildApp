@@ -120,12 +120,16 @@ private fun SheetWithMarks(live: LiveView, byteHash: String, width: Int, height:
     }
 }
 
-/** The colour says the state and the legend under the picture says it in words; a rejected mark is also dashed. */
+/**
+ * The state is said three ways: in words in the legend under the picture, in colour, and in the mark's own shape —
+ * a candidate dotted, a reading a thin line, an accepted reading a thick one, a refused one dashed and crossed out —
+ * so it survives a colour-blind eye and a washed-out screen in the sun (MARCOWKI-UI-CRITIQUE).
+ */
 internal fun markColor(status: String): Color = when (status) {
-    LiveMark.ACCEPTED -> Color(0xFF2E9E5B)
-    LiveMark.REJECTED -> Color(0xFFD0453A)
-    LiveMark.READ -> Color(0xFF2F7FD8)
-    else -> Color(0xFFB08A2E)
+    LiveMark.ACCEPTED -> Palette.MarkAccepted
+    LiveMark.REJECTED -> Palette.MarkRejected
+    LiveMark.READ -> Palette.MarkRead
+    else -> Palette.MarkCandidate
 }
 
 internal fun DrawScope.drawMarks(marks: List<LiveMark>, width: Int, height: Int, alpha: Float) {
@@ -133,9 +137,19 @@ internal fun DrawScope.drawMarks(marks: List<LiveMark>, width: Int, height: Int,
     val sy = size.height / height
     for (m in marks) {
         val c = markColor(m.status).copy(alpha = alpha)
-        val dash = if (m.status == LiveMark.REJECTED || m.status == LiveMark.CANDIDATE) PathEffect.dashPathEffect(floatArrayOf(10f, 6f)) else null
-        m.line?.let { l -> drawLine(c, Offset((l.x0 * sx).toFloat(), (l.y0 * sy).toFloat()), Offset((l.x1 * sx).toFloat(), (l.y1 * sy).toFloat()), strokeWidth = 3f, pathEffect = dash) }
-        m.box?.let { b -> drawRect(c, Offset((b.x0 * sx).toFloat(), (b.y0 * sy).toFloat()), Size(((b.x1 - b.x0) * sx).toFloat(), ((b.y1 - b.y0) * sy).toFloat()), style = Stroke(width = 2.5f, pathEffect = dash)) }
+        val dash = when (m.status) {
+            LiveMark.REJECTED -> PathEffect.dashPathEffect(floatArrayOf(10f, 6f))
+            LiveMark.CANDIDATE -> PathEffect.dashPathEffect(floatArrayOf(3f, 5f))
+            else -> null
+        }
+        val stroke = if (m.status == LiveMark.ACCEPTED) 5f else 2.5f
+        m.line?.let { l -> drawLine(c, Offset((l.x0 * sx).toFloat(), (l.y0 * sy).toFloat()), Offset((l.x1 * sx).toFloat(), (l.y1 * sy).toFloat()), strokeWidth = stroke + 0.5f, pathEffect = dash) }
+        m.box?.let { b ->
+            val topLeft = Offset((b.x0 * sx).toFloat(), (b.y0 * sy).toFloat())
+            val box = Size(((b.x1 - b.x0) * sx).toFloat(), ((b.y1 - b.y0) * sy).toFloat())
+            drawRect(c, topLeft, box, style = Stroke(width = stroke, pathEffect = dash))
+            if (m.status == LiveMark.REJECTED) drawLine(c, topLeft, Offset(topLeft.x + box.width, topLeft.y + box.height), strokeWidth = stroke)
+        }
     }
 }
 

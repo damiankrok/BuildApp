@@ -355,13 +355,14 @@ private fun CompletionEditor(stage: ConstructionStageProgress, progress: Progres
     // Saveable: an unsaved draft survives a scroll of the list and a turn of the phone (round D).
     var draft by rememberSaveable(stage.stageId, saved) { mutableIntStateOf(saved) }
     val changed = draft != saved
+    val draftWords = stringResource(R.string.percent_state, draft)
     Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.stage_completion), style = MaterialTheme.typography.labelLarge, color = Palette.Ink, modifier = Modifier.weight(1f))
             if (changed) {
                 Text(stringResource(R.string.stage_completion_saved_value, StageProgressMetric.format(saved)), style = MaterialTheme.typography.bodySmall, color = Palette.InkMuted, modifier = Modifier.padding(end = Space.s))
             }
-            Text(StageProgressMetric.format(draft), style = Measure.inline, color = Palette.Ink, modifier = Modifier.semantics { stateDescription = "$draft%" })
+            Text(StageProgressMetric.format(draft), style = Measure.inline, color = Palette.Ink, modifier = Modifier.semantics { stateDescription = draftWords })
         }
         CompletionTrack(draft / 100f, steps = 19)
         // A quarter at a tap; the ±5 steps below for the rest. Nothing is saved until "Zapisz".
@@ -486,34 +487,37 @@ private fun StageActions(
     onShowInModel: (ConstructionStageKey?) -> Unit,
 ) {
     var confirmReset by remember { mutableStateOf(false) }
+    // How many earlier stages a "mark earlier done" would touch; above zero while that question is asked.
+    var askEarlier by remember { mutableIntStateOf(0) }
+    var more by rememberSaveable(stage.stageId) { mutableStateOf(false) }
     val host = LocalView.current
     val other = view.stages.firstOrNull { it.status == StageStatus.IN_PROGRESS && it.stageId != stage.stageId }
+    val earlier = view.stages.count { it.order < stage.order && it.status != StageStatus.DONE }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.s)) {
         if (editable) {
             when (stage.status) {
                 StageStatus.NOT_STARTED -> {
-                    InkButton(stringResource(R.string.stage_make_current), onClick = { progress.startStage(stage.stageId).confirm(host) }, enabled = other == null)
+                    InkButton(stringResource(R.string.stage_make_current), onClick = {
+                        // MARCOWKI-UI-CRITIQUE: the first record is one flow — where the build is, then one explicit
+                        // question about the stages before it. Nothing earlier is marked without that answer.
+                        val outcome = progress.startStage(stage.stageId)
+                        outcome.confirm(host)
+                        if (outcome == EditOutcome.Saved && earlier > 0) askEarlier = earlier
+                    }, enabled = other == null)
                     LineButton(stringResource(R.string.stage_mark_done), onClick = { progress.markDone(stage.stageId).confirm(host) })
                 }
                 StageStatus.IN_PROGRESS -> {
                     // Finishing a stage and starting the next is one deliberate action, the common one (round D);
-                    // finishing alone stays beside it for the last stage or a planned gap.
+                    // finishing alone, the earlier stages and putting back are rarer and wait behind "Więcej".
                     val next = view.stages.filter { it.order > stage.order && it.status == StageStatus.NOT_STARTED }.minByOrNull { it.order }
                     if (next != null) {
                         val nextName = next.stageKey?.let { stringResource(it.labelRes()) } ?: next.definitionKey
                         InkButton(stringResource(R.string.stage_finish_and_start, nextName), onClick = {
                             if (progress.markDone(stage.stageId) == EditOutcome.Saved) progress.startStage(next.stageId).confirm(host)
                         })
-                        LineButton(stringResource(R.string.stage_mark_done), onClick = { progress.markDone(stage.stageId).confirm(host) })
                     } else {
                         InkButton(stringResource(R.string.stage_mark_done), onClick = { progress.markDone(stage.stageId).confirm(host) })
                     }
-                    // Everything before the current stage finished, in one deliberate edit that says how many it touches.
-                    val earlier = view.stages.count { it.order < stage.order && it.status != StageStatus.DONE }
-                    if (earlier > 0) {
-                        LineButton(pluralStringResource(R.plurals.stage_mark_earlier_done, earlier, earlier), onClick = { progress.markDoneBefore(stage.stageId) })
-                    }
-                    LineButton(stringResource(R.string.stage_reset), onClick = { confirmReset = true })
                 }
                 StageStatus.DONE -> {
                     LineButton(stringResource(R.string.stage_reopen), onClick = { progress.startStage(stage.stageId, 1.0) }, enabled = other == null)
@@ -525,6 +529,46 @@ private fun StageActions(
             stringResource(if (stage.status == StageStatus.IN_PROGRESS) R.string.stage_show_now else R.string.stage_show_in_3d),
             onClick = { onShowInModel(if (stage.status == StageStatus.IN_PROGRESS) null else stage.stageKey) },
             icon = ShellIcons.cube,
+        )
+        if (editable && stage.status == StageStatus.IN_PROGRESS) {
+            val moreState = stringResource(if (more) R.string.state_expanded else R.string.state_collapsed)
+            TextButton(
+                onClick = { more = !more },
+                modifier = Modifier.heightIn(min = Sizes.touch).semantics { stateDescription = moreState },
+            ) { Text(stringResource(if (more) R.string.stage_more_hide else R.string.stage_more), color = Palette.InkMuted) }
+        }
+    }
+    if (editable && stage.status == StageStatus.IN_PROGRESS) {
+        val motion = LocalMotionPolicy.current
+        AnimatedVisibility(visible = more, enter = motion.foldEnter(), exit = motion.foldExit()) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.s)) {
+                val hasNext = view.stages.any { it.order > stage.order && it.status == StageStatus.NOT_STARTED }
+                if (hasNext) LineButton(stringResource(R.string.stage_mark_done), onClick = { progress.markDone(stage.stageId).confirm(host) })
+                // Everything before the current stage finished: one deliberate edit, asked before it is made.
+                if (earlier > 0) {
+                    LineButton(pluralStringResource(R.plurals.stage_mark_earlier_done, earlier, earlier), onClick = { askEarlier = earlier })
+                }
+                LineButton(stringResource(R.string.stage_reset), onClick = { confirmReset = true })
+            }
+        }
+    }
+    if (askEarlier > 0) {
+        val count = askEarlier
+        AlertDialog(
+            onDismissRequest = { askEarlier = 0 },
+            containerColor = Palette.Sheet,
+            title = { Text(pluralStringResource(R.plurals.stage_mark_earlier_title, count, count)) },
+            text = { Text(stringResource(R.string.stage_mark_earlier_body)) },
+            confirmButton = {
+                TextButton(onClick = { progress.markDoneBefore(stage.stageId).confirm(host); askEarlier = 0 }, modifier = Modifier.heightIn(min = Sizes.touch)) {
+                    Text(stringResource(R.string.stage_mark_earlier_yes), color = Palette.Ink)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { askEarlier = 0 }, modifier = Modifier.heightIn(min = Sizes.touch)) {
+                    Text(stringResource(R.string.stage_mark_earlier_no), color = Palette.InkMuted)
+                }
+            },
         )
     }
     if (other != null && stage.status != StageStatus.IN_PROGRESS && editable) {

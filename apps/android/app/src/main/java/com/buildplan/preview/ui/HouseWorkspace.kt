@@ -652,6 +652,7 @@ private fun Badge(text: String) {
         style = MaterialTheme.typography.labelMedium,
         color = Palette.Accent,
         maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
         // A filled mint wash, not an outline (round D): a small badge, not a second button.
         modifier = Modifier
             .clearAndSetSemantics { }
@@ -927,13 +928,22 @@ private fun StatusPill(context: Context) {
     }
     // A new status is news: it brings the chrome back from the showroom's whisper, where it would be missed.
     LaunchedEffect(kind) { context.model.wake(System.currentTimeMillis()) }
+    // TalkBack says where the tap leads, not only what the pill says (MARCOWKI-UI-CRITIQUE).
+    val tapLabel = stringResource(
+        when (kind) {
+            Status.READY -> R.string.status_tap_open_house
+            Status.FAILED, Status.RUNNING -> R.string.status_tap_analysis
+            Status.DEVELOPMENT -> if (showcase != null) R.string.status_tap_open_house else R.string.status_tap_analysis
+            Status.LIMITED, Status.PARTIAL -> R.string.status_tap_missing
+        },
+    )
     GlassSurface(shape = RoundedCornerShape(Radius.tile)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Space.s),
             modifier = Modifier
                 .heightIn(min = Sizes.touch)
-                .clickable(role = Role.Button) {
+                .clickable(role = Role.Button, onClickLabel = tapLabel) {
                     when (kind) {
                         Status.READY -> context.onOpenHouse(checkNotNull(ready).key)
                         Status.FAILED, Status.RUNNING -> context.onAnalyze()

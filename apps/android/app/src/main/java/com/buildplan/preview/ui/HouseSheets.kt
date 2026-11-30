@@ -350,20 +350,28 @@ fun SourceSheet(preview: PreviewViewModel, analyzer: AnalyzerViewModel, progress
             )
             SourceStatus(entry, download, resultShown)
             // N7-P1: a model says beside it what it is, from the record kept with the scene. N7-PATCH-04A: on the same
-            // condition as the result screen, headed by the record's own verdict; partial only when it is partial
-            download?.preview?.takeIf { it.hasDetails }?.let { outcome ->
-                SectionHeading(stringResource(headlineText(outcomeHeadline(outcome))))
-                PreviewOutcomeDetails(outcome)
-            }
-            // N7-FIX-01: which analyzer made this model, from the record kept with it (VERSION_UNKNOWN when it has none)
-            if (download != null) {
-                SectionHeading(stringResource(R.string.provenance_title))
-                RunProvenanceDetails(download.provenance)
+            // condition as the result screen, headed by the record's own verdict; partial only when it is partial.
+            // MARCOWKI-UI-CRITIQUE: the verdict and one plain sentence are read; the record that argues it is folded.
+            val outcome = download?.preview?.takeIf { it.hasDetails }
+            outcome?.let {
+                val verdict = outcomeHeadline(it)
+                SectionHeading(stringResource(headlineText(verdict)))
+                outcomeBody(verdict)?.let { body -> Text(stringResource(body), style = MaterialTheme.typography.bodyMedium, color = Palette.Ink) }
             }
             AnalysisLine(analyzer, onAnalyze)
-            if (resultShown && completed != null) {
-                SectionHeading(stringResource(R.string.analyzer_details))
-                AnalysisDiagnostics(completed.summary)
+            if (outcome != null || download != null || (resultShown && completed != null)) {
+                var details by rememberSaveable { mutableStateOf(false) }
+                Column(Modifier.padding(top = Space.m)) {
+                    Foldout(stringResource(R.string.analyzer_details), details, onToggle = { details = !details }) {
+                        outcome?.let { PreviewOutcomeDetails(it) }
+                        // N7-FIX-01: which analyzer made this model, from the record kept with it (VERSION_UNKNOWN when it has none)
+                        if (download != null) {
+                            SectionHeading(stringResource(R.string.provenance_title))
+                            RunProvenanceDetails(download.provenance)
+                        }
+                        if (resultShown && completed != null) AnalysisDiagnostics(completed.summary)
+                    }
+                }
             }
             // The technical figures, folded: for checking, not for reading.
             QuietAction(stringResource(if (technical) R.string.house_diagnostics_hide else R.string.house_diagnostics_show), onClick = { technical = !technical }, modifier = Modifier.padding(top = Space.m))
@@ -457,6 +465,14 @@ private fun SourceStatus(entry: SceneEntry?, download: DownloadedSceneEntry?, re
     }
 }
 
+/** The one plain sentence under a stored record's verdict; a ready model needs none. */
+private fun outcomeBody(verdict: ResultHeadline?): Int? = when (verdict) {
+    ResultHeadline.PARTIAL -> R.string.analyzer_result_partial_body
+    ResultHeadline.LIMITED -> R.string.analyzer_result_limited_body
+    ResultHeadline.OPEN_QUESTIONS -> R.string.analyzer_result_open_questions_body
+    ResultHeadline.READY, null -> null
+}
+
 /** A downloaded analysis's status words (the showcase and the gallery scenes say their own, above). */
 private fun statusRes(source: SceneSourceKind, limited: Boolean): Int = when {
     source != SceneSourceKind.DOWNLOADED -> R.string.house_status_development
@@ -471,6 +487,7 @@ internal fun AnalysisLine(analyzer: AnalyzerViewModel, onAnalyze: () -> Unit) {
     when {
         analyzer.isRunning -> {
             val percent = analysisPercent(analyzer)
+            val percentWords = stringResource(R.string.percent_state, percent)
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -485,7 +502,7 @@ internal fun AnalysisLine(analyzer: AnalyzerViewModel, onAnalyze: () -> Unit) {
                     progress = { percent / 100f },
                     color = Palette.InkMuted,
                     trackColor = Palette.Hairline,
-                    modifier = Modifier.fillMaxWidth().semantics { stateDescription = "$percent%" },
+                    modifier = Modifier.fillMaxWidth().semantics { stateDescription = percentWords },
                 )
             }
         }

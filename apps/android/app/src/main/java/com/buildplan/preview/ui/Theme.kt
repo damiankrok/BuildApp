@@ -82,6 +82,17 @@ object Palette {
 
     val Error = Color(0xFFEF8A7E)
 
+    // Marks drawn over a source picture (the live sheet, the source sheet). Never the only signal: each mark's
+    // shape — dotted, thin, thick, crossed, dashed — and the legend in words say the same (MARCOWKI-UI-CRITIQUE).
+    val MarkCandidate = Color(0xFFB08A2E)
+    val MarkRead = Color(0xFF2F7FD8)
+    val MarkAccepted = Color(0xFF2E9E5B)
+    val MarkRejected = Color(0xFFD0453A)
+    val MarkPrinted = Color(0xFF00AA77)
+    val MarkDerived = Color(0xFFCC8800)
+    val MarkUsed = Color(0xFF0066CC)
+    val MarkUnused = Color(0xFF888888)
+
     /**
      * Matte glass over the model: a smoky translucent tint. Not a blur — the model is drawn
      * by Filament on its own surface, which the window cannot sample (see [GlassSurface]).
