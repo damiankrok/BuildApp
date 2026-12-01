@@ -59,6 +59,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
@@ -741,6 +742,8 @@ private fun MoreMenu(model: PreviewViewModel, context: Context) {
     var expanded by remember { mutableStateOf(false) }
     var looks by remember { mutableStateOf(false) }
     SideEffect { model.menuOpen = expanded }
+    // A menu that leaves the screen while open (the chrome recomposed away) must not hold the turntable for good.
+    DisposableEffect(model) { onDispose { model.menuOpen = false } }
     Box {
         val more = stringResource(R.string.header_more)
         IconButton(onClick = { looks = false; expanded = true }, modifier = Modifier.size(Sizes.touch).semantics { contentDescription = more }) {

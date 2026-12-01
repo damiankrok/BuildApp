@@ -609,15 +609,19 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /**
-     * Whether the camera shows the whole house, as home or "Dopasuj" leave it: the only view the turntable starts
-     * from. A close-up, a pan, an isolated or a selected element is something the owner chose to look at; turning
-     * it away (and pulling the camera back to fit the whole house) would take it from them (round D).
+     * Whether the whole house is in view: every corner of every object's box inside the content frame. Only then
+     * does the turntable start — a close-up, an isolated or a selected element is something the owner chose to
+     * look at, and turning it away would take it from them (round D).
+     *
+     * MARCOWKI-UI-CRITIQUE: asked of what the screen shows, not of how the camera got there. The check used to be
+     * "panned under 5 % of the house's radius and no nearer than 85 % of home", and a pinch toward the fingers
+     * (round D) pans the camera: after any pinch the turntable waited for "Dopasuj" although the whole house was
+     * still on screen, and on the phone it read as "the rotation does not work".
      */
     private fun showsWholeHouse(): Boolean {
         if (viewer.selectedObjectId != null || viewer.isIsolating) return false
-        if (pose.pan.length >= WHOLE_HOUSE_PAN_SHARE * camera.sceneBounds.radius) return false
-        val homeDistance = home?.distance ?: return true
-        return pose.distance >= WHOLE_HOUSE_DISTANCE_SHARE * homeDistance
+        if (pose.projection != com.buildplan.preview.camera.Projection.PERSPECTIVE || framePoints.isEmpty()) return false
+        return com.buildplan.preview.camera.Turntable.wholeHouseInView(camera, framePoints, pose, fitSpan)
     }
 
     /**
@@ -901,11 +905,6 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         /** The idle turn draws a frame at most this often. */
         const val TURN_FRAME_MS = 30L
 
-        /** The turntable starts only from a whole-house view: panned less than this share of the house's radius… */
-        const val WHOLE_HOUSE_PAN_SHARE = 0.05
-
-        /** …and no nearer than this share of the home distance. */
-        const val WHOLE_HOUSE_DISTANCE_SHARE = 0.85
 
         /** The arrival shot: from this much turned, risen and farther, over this long. */
         const val ARRIVAL_TURN_DEG = 28.0

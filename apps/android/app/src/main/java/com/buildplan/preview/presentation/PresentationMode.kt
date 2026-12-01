@@ -37,6 +37,9 @@ enum class LookFamily { HOME, STUDY, TECHNICAL }
  *   warm sun and sky fill, gentle occlusion, the roof tiles, a warm ground.
  * - [DUSK] is the same home palette at dusk: a low warm sun under a cool sky,
  *   long shadows, and glazing that gives off a warm light.
+ * - [REALISTIC] is the house as it would stand built: white plaster, anthracite
+ *   tiles and frames, timber, dark mirror-like glazing, a full daylight sun
+ *   with a blue sky fill and shadow on a lawn-coloured ground, and no lines.
  * - [SUNLIGHT] is for a phone read in daylight on the plot: a strong value
  *   ladder, black contours on every edge, saturated glazing.
  * - [TECHNICAL] is the dark technical view: graphite ground, cool restrained
@@ -56,6 +59,7 @@ enum class PresentationMode(val label: String, val description: String, val fami
     LINE("LINE", "Line study: flat surfaces, every architectural edge, no shadows", LookFamily.STUDY),
     COZY("COZY", "Home: warm plaster, terracotta and timber in a soft warm light", LookFamily.HOME),
     DUSK("DUSK", "The home palette at dusk: low warm sun, cool sky, lit windows", LookFamily.HOME),
+    REALISTIC("REALISTIC", "The house as built: plaster, anthracite tiles and frames, mirror glass, daylight and sky", LookFamily.HOME),
     SUNLIGHT("SUNLIGHT", "Daylight on site: strong value ladder, black contours", LookFamily.STUDY),
     TECHNICAL("TECHNICAL", "Dark technical view: cool values, light contours, legible openings", LookFamily.TECHNICAL),
     XRAY("XRAY", "See-through shell: every edge, rooms and storeys read through", LookFamily.TECHNICAL),
@@ -65,13 +69,13 @@ enum class PresentationMode(val label: String, val description: String, val fami
     /** The edge tiers this mode inks. */
     val edgeTiers: Set<EdgeTier>
         get() = when (this) {
-            MODEL, DUSK -> emptySet()
+            MODEL, DUSK, REALISTIC -> emptySet()
             CLAY, COZY -> setOf(EdgeTier.STRUCTURAL)
             LINE, SUNLIGHT, TECHNICAL, XRAY, BLUEPRINT -> setOf(EdgeTier.STRUCTURAL, EdgeTier.DETAIL)
         }
 
     /** Whether the roof covering is drawn. Only the looks with a lit, opaque roof lay tiles. */
-    val showsRoofCover: Boolean get() = this == CLAY || this == COZY || this == DUSK
+    val showsRoofCover: Boolean get() = this == CLAY || this == COZY || this == DUSK || this == REALISTIC
 
     /** Whether the Style menu (MODEL's palettes) applies. */
     val usesStyle: Boolean get() = this == MODEL
@@ -91,6 +95,7 @@ enum class PresentationMode(val label: String, val description: String, val fami
         LINE -> PresentationLook.LINE
         COZY -> HouseLooks.COZY
         DUSK -> HouseLooks.DUSK
+        REALISTIC -> HouseLooks.REALISTIC
         SUNLIGHT -> HouseLooks.SUNLIGHT
         TECHNICAL -> HouseLooks.TECHNICAL
         XRAY -> HouseLooks.XRAY
@@ -109,7 +114,7 @@ enum class PresentationMode(val label: String, val description: String, val fami
     }
 
     /** The roof covering's appearance in this mode (drawn only where [showsRoofCover]). */
-    fun coverAppearance(): SurfaceAppearance = if (this == COZY || this == DUSK) LookPalette.coverAppearance(this) else StudyPalette.coverAppearance()
+    fun coverAppearance(): SurfaceAppearance = if (this == COZY || this == DUSK || this == REALISTIC) LookPalette.coverAppearance(this) else StudyPalette.coverAppearance()
 }
 
 /** Screen-space ambient occlusion settings; `null` on a look means off. */

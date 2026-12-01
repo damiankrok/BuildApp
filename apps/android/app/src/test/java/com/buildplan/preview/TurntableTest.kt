@@ -7,6 +7,7 @@ import com.buildplan.preview.camera.Projection
 import com.buildplan.preview.camera.Turntable
 import com.buildplan.preview.math.Vec3
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
@@ -71,6 +72,27 @@ class TurntableTest {
                 val worst = worstShare(camera, turned, hull, span)
                 assertTrue("${scene.key} at +$i°: a point at ${"%.3f".format(worst)} of the free half-field", worst <= 1.0)
             }
+        }
+    }
+
+    @Test
+    fun `it starts whenever the whole house is on screen, also after a pinch that panned the camera`() {
+        val span = ContentFrame.fitSpan(720, 1600, ContentInsets(top = 250, right = 0, bottom = 220))
+        for (scene in listOf(TestScenes.scene("marcowki-c-v35414"), TestScenes.marcowki, TestScenes.demo)) {
+            val hull = scene.objects.filter { it.hasGeometry && !it.bounds.isEmpty }.flatMap { it.bounds.corners() }
+            val camera = OrbitCamera(scene.bounds, hull = hull)
+            val home = camera.home(span)
+            assertTrue("${scene.key}: home shows the whole house", Turntable.wholeHouseInView(camera, hull, home, span))
+            // A pinch out toward a finger off-centre: farther away, and panned. The whole house is still on screen,
+            // and the pan is past the 5 % of the radius the old rule allowed — the case that read as "no rotation".
+            val pinched = camera.zoomAt(home, 1.4, 240.0, 160.0, 1.0, 1600)
+            assertTrue("${scene.key}: the pinch panned", pinched.pan.length >= 0.05 * scene.bounds.radius)
+            assertTrue("${scene.key}: after the pinch the whole house is still in view", Turntable.wholeHouseInView(camera, hull, pinched, span))
+            // A close-up the owner chose: not the whole house, so it does not turn away from it.
+            assertFalse("${scene.key}: a close-up holds", Turntable.wholeHouseInView(camera, hull, camera.zoom(home, 0.45), span))
+            // Panned far to one side: part of the house off screen.
+            assertFalse("${scene.key}: panned off screen holds", Turntable.wholeHouseInView(camera, hull, camera.pan(home, 600.0, 0.0, 1600), span))
+            assertFalse("${scene.key}: a parallel view never turns", Turntable.wholeHouseInView(camera, hull, home.copy(projection = Projection.ORTHOGRAPHIC), span))
         }
     }
 

@@ -65,6 +65,31 @@ object Turntable {
         return t * t * (3.0 - 2.0 * t)
     }
 
+    /** "The whole house is in view" tolerates a corner this little past the frame (a box corner, not a wall). */
+    const val IN_VIEW_SLACK = 1.08
+
+    /**
+     * Whether every frame point lies in front of the camera and inside the content frame [span] (with
+     * [IN_VIEW_SLACK]): the whole house is on screen, whatever pan or zoom brought it there. The turntable starts
+     * only then (MARCOWKI-UI-CRITIQUE: it used to ask how far the camera had been panned, and a pinch toward the
+     * fingers pans it, so after any pinch the turn waited for "Dopasuj" with the whole house on screen).
+     */
+    fun wholeHouseInView(camera: OrbitCamera, framePoints: List<Vec3>, pose: OrbitPose, span: OrbitCamera.FitSpan, slack: Double = IN_VIEW_SLACK): Boolean {
+        if (pose.projection != Projection.PERSPECTIVE || framePoints.isEmpty()) return false
+        val tanHalf = tan(Math.toRadians(camera.fovDeg) / 2.0)
+        val th = tanHalf * max(span.horizontal, 0.05) * slack
+        val tv = tanHalf * max(span.vertical, 0.05) * slack
+        val eye = camera.eye(pose)
+        val b = camera.basis(pose)
+        for (p in framePoints) {
+            val q = p - eye
+            val z = q dot b.forward
+            if (z <= 0.0) return false
+            if (abs(q dot b.right) > th * z || abs(q dot b.up) > tv * z) return false
+        }
+        return true
+    }
+
     /**
      * Where the camera stands for the turn: it orbits the house's [pivot], at the current pitch, at the
      * nearest distance from which every frame point lies inside [span] with [margin] to spare at every one

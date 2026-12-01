@@ -12,6 +12,18 @@
 
 ## Current summary (read first)
 
+- **MARCOWKI-REALISTIC (2026-12-01): turntable start fixed, new look "Realistyczny" — APK 1360.** OWNER: the
+  automatic rotation does not work; improve the Marcówki visuals with an additional, more realistic look. Turntable:
+  it started only when the camera was panned < 5 % of the house's radius and stood ≥ 85 % of home's distance, and a
+  pinch toward the fingers (round D) pans the camera — after any pinch it waited for "Dopasuj" with the whole house
+  on screen. Now `Turntable.wholeHouseInView` asks whether every object box corner is inside the content frame
+  (TurntableTest reproduces the pinch case: pan past 5 %, house in view → starts; close-up, off-screen pan, parallel
+  view → holds); the ⋮ menu's hold resets when the menu leaves composition. Still opt-in (⋮ → obrót), off by default.
+  Look: `PresentationMode.REALISTIC` (HOME family, rail "Realny"): presentation only — white plaster, anthracite glazed
+  tiles (roof cover on) and frames, timber, dark mirror-like glazing, 95 klx afternoon sun, blue sky fill, lawn ground
+  sheet with the shadow, no ink; geometry, objects and model untouched (HouseLooksTest invariants + a dedicated test).
+  Evidence-raster previews outside the repo. JVM 520 green + 3 skipped; lint unchanged (DescribingPanel only, 38
+  warnings). Android NOT_VERIFIED (no device here): Filament shading, shadow on the lawn sheet, turntable after a pinch.
 - **MARCOWKI-UI-CRITIQUE (2026-11-30): design critique of `apps/android` and fixes from it — APK 1359.** Owner test APK 1359 (arm64, `0.1359.0-owner`, signer `6e48fac4…ca0da`, scene `680a3f4b…` unchanged), hashes in `stage-reports/artifacts/marcowki-ui-critique/FILES.txt`. Critique
   snapshot `.impeccable/critique/2026-11-30T17-39-52Z__apps-android.md` (25/40; P1: engineering vocabulary on the
   import result and "czego brakuje"). Changes: the import result shows the verdict, one plain sentence and "Otwórz w 3D"

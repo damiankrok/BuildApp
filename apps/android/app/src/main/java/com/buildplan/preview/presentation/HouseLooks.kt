@@ -8,7 +8,7 @@ import com.buildplan.preview.scene.SemanticGroup
 
 /**
  * The light, backdrop, ink and ground of the house looks (COZY, DUSK,
- * SUNLIGHT, TECHNICAL, XRAY, BLUEPRINT). Plain numbers, like the studies'
+ * REALISTIC, SUNLIGHT, TECHNICAL, XRAY, BLUEPRINT). Plain numbers, like the studies'
  * looks beside `PresentationMode`: every value is a PRESENTATION value, never
  * a fact about a building, and none of them names one.
  *
@@ -72,6 +72,31 @@ object HouseLooks {
         sunDirection = floatArrayOf(0.75f, -0.28f, -0.60f),
         ambientTint = floatArrayOf(0.55f, 0.65f, 1.0f),
         ground = linear(0x3b3a3f),
+    )
+
+    /**
+     * REALISTIC: the house as it would stand built, on a clear afternoon. A full daylight sun from a mid-afternoon
+     * height, a blue sky fill (the shade side is lit by the sky, so it reads cool), a pale sky behind the house a
+     * clear step below the white plaster, occlusion where planes meet, a lawn-coloured ground sheet that takes the
+     * shadow, and no ink: in a photograph the edges are made by light, not lines. Presentation values only — the
+     * same look on every house; it states nothing about the materials a project specifies.
+     */
+    val REALISTIC = PresentationLook(
+        background = linear(0xa9c3d8),
+        sunLux = 95_000f,
+        ambientIntensity = 30_000f,
+        shadows = true,
+        ambientOcclusion = AmbientOcclusion(intensity = 0.7f, radius = 0.6f, power = 1.0f),
+        fxaa = true,
+        edgeInk = floatArrayOf(0f, 0f, 0f, 0f),
+        selectedEdgeInk = SELECTED_INK,
+        grid = PresentationLook.premultiplied(0.16f, 0.20f, 0.12f, 0.16f),
+        surfaceDepthOffset = 0f,
+        glassShadows = false,
+        sunColor = floatArrayOf(1.0f, 0.95f, 0.88f),
+        sunDirection = floatArrayOf(0.55f, -0.62f, -0.56f),
+        ambientTint = floatArrayOf(0.80f, 0.89f, 1.0f),
+        ground = linear(0x7d8a5f),
     )
 
     /**
@@ -251,6 +276,43 @@ object LookPalette {
     private val DUSK_GLASS = glass(0xc98a4a, alpha = 0.80f, glow = DUSK_WINDOW_GLOW)
 
     /**
+     * REALISTIC. The finishes a built house most often shows: white mineral plaster with a light grey plinth
+     * plaster, anthracite ceramic tiles with a slight glaze, anthracite frames, gutters and railings, timber doors,
+     * cladding and pergola, concrete slabs and paving. The glazing is dark and mirror-like, as a window seen from
+     * outside in daylight is — the interior does not show through a pane in the sun. Roughness, metalness and
+     * reflectance are where the realism lives: matte plaster, satin frames, glossy glass.
+     */
+    val REALISTIC: Map<SemanticGroup, Swatch> = mapOf(
+        SemanticGroup.WALL_MAIN to Swatch(0xe9e6df, roughness = 0.95f, reflectance = 0.25f),
+        SemanticGroup.WALL_SECONDARY to Swatch(0xb9b6b0, roughness = 0.95f, reflectance = 0.25f),
+        SemanticGroup.WALL_INTERIOR to Swatch(0xe2ded6, roughness = 0.95f, reflectance = 0.25f),
+        SemanticGroup.WALL_CLADDING to Swatch(0x9a6a43, roughness = 0.7f, reflectance = 0.3f),
+        SemanticGroup.ROOF_MAIN to Swatch(0x3b3e42, roughness = 0.55f, reflectance = 0.4f),
+        SemanticGroup.FLAT_ROOF to Swatch(0x55585c, roughness = 0.8f),
+        SemanticGroup.ROOF_TRIM to Swatch(0xcfcac2, roughness = 0.9f, reflectance = 0.25f),
+        SemanticGroup.WINDOW_GLASS to Swatch(0x4f6170, alpha = 0.72f, roughness = 0.04f, metallic = 0f, reflectance = 0.9f),
+        SemanticGroup.WINDOW_FRAME to Swatch(0x383e42, roughness = 0.45f, reflectance = 0.4f),
+        SemanticGroup.DOOR to Swatch(0x7a5232, roughness = 0.55f, reflectance = 0.35f),
+        SemanticGroup.GARAGE_DOOR to Swatch(0x4a4f54, roughness = 0.4f, metallic = 0.2f, reflectance = 0.4f),
+        SemanticGroup.SLAB to Swatch(0xa9a7a2, roughness = 0.9f),
+        SemanticGroup.BALCONY_SLAB to Swatch(0x9e9c97, roughness = 0.9f),
+        SemanticGroup.RAILING to Swatch(0x2f3336, roughness = 0.35f, metallic = 0.6f, reflectance = 0.5f),
+        SemanticGroup.FACADE_FRAME to Swatch(0xc9c5bd, roughness = 0.9f),
+        SemanticGroup.TERRACE_SURFACE to Swatch(0x8f8a82, roughness = 0.85f),
+        SemanticGroup.CHIMNEY to Swatch(0x8d8a85, roughness = 0.9f),
+        SemanticGroup.ROOFLIGHT to Swatch(0x383e42, roughness = 0.45f, reflectance = 0.4f),
+        SemanticGroup.STAIR to Swatch(0xb8b3aa, roughness = 0.85f),
+        SemanticGroup.ROOM to Swatch(0xe3b679, alpha = 0.18f, roughness = 1f),
+        SemanticGroup.STRUCTURAL_MEMBER to Swatch(0x8a6544, roughness = 0.75f),
+        SemanticGroup.PERGOLA_MEMBER to Swatch(0x8a6544, roughness = 0.75f),
+        SemanticGroup.UNKNOWN_ASSEMBLY to Swatch(0x9b8e7f, alpha = 0.5f),
+        SemanticGroup.OTHER to Swatch(0xcfcbc4),
+    )
+
+    /** The tiles over a REALISTIC roof plane: one step lighter anthracite, with the glaze's sheen. */
+    const val REALISTIC_COVER = 0x484c51
+
+    /**
      * SUNLIGHT. A value ladder that survives glare: white walls, black roof
      * and frames, mid-grey trims and slabs, saturated timber and glazing.
      */
@@ -387,6 +449,7 @@ object LookPalette {
     /** The swatch table of a house look. */
     fun tableOf(mode: PresentationMode): Map<SemanticGroup, Swatch> = when (mode) {
         PresentationMode.COZY, PresentationMode.DUSK -> HOME
+        PresentationMode.REALISTIC -> REALISTIC
         PresentationMode.SUNLIGHT -> SUNLIGHT
         PresentationMode.TECHNICAL -> TECHNICAL
         PresentationMode.XRAY -> XRAY
@@ -430,7 +493,11 @@ object LookPalette {
 
     /** The roof covering of a HOME look. */
     fun coverAppearance(mode: PresentationMode): SurfaceAppearance {
-        require(mode == PresentationMode.COZY || mode == PresentationMode.DUSK) { "$mode lays no tiles" }
+        require(mode == PresentationMode.COZY || mode == PresentationMode.DUSK || mode == PresentationMode.REALISTIC) { "$mode lays no tiles" }
+        if (mode == PresentationMode.REALISTIC) {
+            val rgb = HouseLooks.linear(REALISTIC_COVER)
+            return SurfaceAppearance(red = rgb[0], green = rgb[1], blue = rgb[2], alpha = 1f, roughness = 0.5f, metallic = 0f, reflectance = 0.45f)
+        }
         val rgb = HouseLooks.linear(HOME_COVER)
         return SurfaceAppearance(red = rgb[0], green = rgb[1], blue = rgb[2], alpha = 1f, roughness = 0.85f, metallic = 0f, reflectance = 0.3f)
     }

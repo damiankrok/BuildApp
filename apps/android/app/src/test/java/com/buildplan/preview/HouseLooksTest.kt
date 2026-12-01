@@ -39,12 +39,12 @@ import kotlin.math.pow
 class HouseLooksTest {
 
     private val looks = listOf(
-        PresentationMode.COZY, PresentationMode.DUSK, PresentationMode.SUNLIGHT,
+        PresentationMode.COZY, PresentationMode.DUSK, PresentationMode.REALISTIC, PresentationMode.SUNLIGHT,
         PresentationMode.TECHNICAL, PresentationMode.XRAY, PresentationMode.BLUEPRINT,
     )
 
     /** Looks in which the surfaces' values carry the form; in the others the ink does. */
-    private val valueLooks = listOf(PresentationMode.COZY, PresentationMode.DUSK, PresentationMode.SUNLIGHT, PresentationMode.TECHNICAL)
+    private val valueLooks = listOf(PresentationMode.COZY, PresentationMode.DUSK, PresentationMode.REALISTIC, PresentationMode.SUNLIGHT, PresentationMode.TECHNICAL)
     private val inkLooks = listOf(PresentationMode.XRAY, PresentationMode.BLUEPRINT)
 
     private val brick = BundleMaterial(id = "m-brick", name = "Brick", color = "#b45a3c")
@@ -104,7 +104,7 @@ class HouseLooksTest {
     @Test
     fun `the looks are listed under the three families, the older ones where they were`() {
         assertEquals(listOf(PresentationMode.MODEL, PresentationMode.CLAY, PresentationMode.LINE), PresentationMode.entries.take(3))
-        assertEquals(listOf(PresentationMode.MODEL, PresentationMode.COZY, PresentationMode.DUSK), PresentationMode.entries.filter { it.family == LookFamily.HOME })
+        assertEquals(listOf(PresentationMode.MODEL, PresentationMode.COZY, PresentationMode.DUSK, PresentationMode.REALISTIC), PresentationMode.entries.filter { it.family == LookFamily.HOME })
         assertEquals(listOf(PresentationMode.CLAY, PresentationMode.LINE, PresentationMode.SUNLIGHT), PresentationMode.entries.filter { it.family == LookFamily.STUDY })
         assertEquals(listOf(PresentationMode.TECHNICAL, PresentationMode.XRAY, PresentationMode.BLUEPRINT), PresentationMode.entries.filter { it.family == LookFamily.TECHNICAL })
         for (mode in looks) assertFalse("$mode is not the Style menu", mode.usesStyle)
@@ -274,7 +274,7 @@ class HouseLooksTest {
 
     @Test
     fun `the home looks lay tiles a step lighter than the roof and stand the house on a warm ground`() {
-        for (mode in listOf(PresentationMode.COZY, PresentationMode.DUSK)) {
+        for (mode in listOf(PresentationMode.COZY, PresentationMode.DUSK, PresentationMode.REALISTIC)) {
             assertTrue(mode.showsRoofCover)
             val tiles = lightness(colourOf(mode.coverAppearance()))
             val roof = lightness(colourOf(ofGroup(mode, SemanticGroup.ROOF_MAIN)))
@@ -326,6 +326,25 @@ class HouseLooksTest {
             assertEquals(neutral[3 + c] * HouseLooks.DUSK.ambientTint[c], dusk[3 + c], 1e-6f)
         }
         for (i in 6 until 27) assertEquals(0f, dusk[i], 0f)
+    }
+
+    @Test
+    fun `the realistic look is daylight under a blue sky, without lines, with dark mirror glass`() {
+        val look = HouseLooks.REALISTIC
+        assertTrue(PresentationMode.REALISTIC.edgeTiers.isEmpty())
+        assertEquals("nothing inked, nothing pushed back", 0f, look.surfaceDepthOffset, 0f)
+        assertTrue("a full daylight sun, stronger than the cozy afternoon", look.sunLux > HouseLooks.COZY.sunLux)
+        assertTrue("shadows on", look.shadows)
+        assertTrue("the sky fill is blue", look.ambientTint[2] > look.ambientTint[0])
+        assertTrue("the sky behind is blue", look.background[2] > look.background[0])
+        assertNotNull("the house stands on a sheet that takes its shadow", look.ground)
+        val glass = LookPalette.appearanceOf(PresentationMode.REALISTIC, GeometryPart.WINDOW_GLASS, SemanticGroup.WINDOW_GLASS)
+        val wall = ofGroup(PresentationMode.REALISTIC, SemanticGroup.WALL_MAIN)
+        assertTrue("glass is glossier than plaster", glass.roughness < 0.1f && wall.roughness > 0.9f)
+        assertTrue("glass reflects", glass.reflectance >= 0.8f)
+        assertTrue("glass reads dark against the plaster", lightness(colourOf(wall)) - lightness(colourOf(glass)) >= 30.0)
+        assertTrue("glass is mostly opaque: a pane in the sun does not show the interior", glass.alpha >= 0.6f)
+        assertEquals("no pane glows in daylight", 0f, glass.emissiveRed + glass.emissiveGreen + glass.emissiveBlue, 0f)
     }
 
     // --- accessibility of the chrome over each backdrop -------------------------------------
