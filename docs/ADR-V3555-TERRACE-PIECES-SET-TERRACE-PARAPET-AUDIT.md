@@ -60,3 +60,13 @@ The views are the three.js check renderer over the exported bundle: geometry and
 - The rules covered 22 terraces.
 - Only the showcase scene's bytes change.
 - JVM tests: 539 green.
+
+## Stage H (live)
+
+`stage-reports/artifacts/v3555/STAGE_H.md` records the run: COMPLETED, 0.75 USD, 12 requests.
+- **Reached:** the same outline, levels, ridge, eaves and opening count as the sealed v35423 model.
+- **Quality:** RECOGNIZABLE_PARTIAL, with two finishes open (NEEDS_EVIDENCE).
+- **Corrections:** 25 proposals, 4 committed.
+- **Not delivered:** the kept patches, because the base did not rebuild byte for byte. This is a pipeline defect, named and still to fix.
+
+The showcase stays the delivered owner model, passed through the general rules.
