@@ -15,17 +15,19 @@ describe('the showcase scene', () => {
   it('is exactly one scene of the registry: the Marcówki delivery of the 1:1 audit, under the owner’s words', () => {
     const marked = SCENES.filter((s) => s.showcase)
     // MARCOWKI-AUDIT (2026-12-01): the showcase moved from v35414 to v35422; v35414 stays, frozen, for comparison
-    expect(marked.map((s) => s.key)).toEqual(['marcowki-c-v35422'])
+    expect(marked.map((s) => s.key)).toEqual(['marcowki-c-v35423'])
     const [spec] = marked
     expect(spec.showcase?.title).toBe('Dom w marcówkach')
     expect(spec.showcase?.subtitle).toContain('Model demonstracyjny')
     // variant C (APK 1356): the short name the small house pill over the 3D shows
     expect(spec.showcase?.short).toBe('Marcówki')
     // the registry's own record stays the technical one
-    expect(spec.title).toBe('Marcówki — audyt 1:1 v3.54.22 (oddany)')
+    expect(spec.title).toBe('Marcówki — audyt 1:1 v3.54.23 (oddany)')
   })
 
   it('keeps the frozen model and scene bytes of the earlier delivery, and seals the new one', () => {
+    const v35423 = readFileSync(join(ROOT, 'packages/candidates/src/owner-v35423/marcowki-c-v35423.model.json'))
+    expect(sha256(v35423)).toBe('2ac7ee126a342a924c7a7fe28cb106708fb19976952209e49b24aaeb1ee1386e')
     const v35422 = readFileSync(join(ROOT, 'packages/candidates/src/owner-v35422/marcowki-c-v35422.model.json'))
     expect(sha256(v35422)).toBe('230f8560a8ae2251505b94b54175f20ce33105e93a1ce57faba0008ac25f6c97')
     const model = readFileSync(join(ROOT, 'packages/candidates/src/owner-v35414/marcowki-c-v35414.model.json'))
@@ -40,8 +42,8 @@ describe('the showcase scene', () => {
     if (!existsSync(indexPath)) return
     const index = JSON.parse(readFileSync(indexPath, 'utf8')) as { key: string; contentHash: string; showcase?: { title: string; subtitle: string } }[]
     const marked = index.filter((e) => e.showcase)
-    expect(marked.map((e) => e.key)).toEqual(['marcowki-c-v35422'])
-    expect(marked[0].showcase).toEqual(SCENES.find((s) => s.key === 'marcowki-c-v35422')?.showcase)
-    expect(marked[0].contentHash).toBe('2761c90f7431e6813b66d17555df0bb96e96e01816e0ea8829f3e31ab54bd64e')
+    expect(marked.map((e) => e.key)).toEqual(['marcowki-c-v35423'])
+    expect(marked[0].showcase).toEqual(SCENES.find((s) => s.key === 'marcowki-c-v35423')?.showcase)
+    expect(marked[0].contentHash).toBe('16eb822d560e2a02f64459b973b6b15c831226776bede4161d689a99b711060b')
   })
 })

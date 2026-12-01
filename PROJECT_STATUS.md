@@ -12,6 +12,14 @@
 
 ## Current summary (read first)
 
+- **MARCOWKI-AUDIT round 2 (2026-12-01): only Marcówki in the app, doors and windows open on a tap, glass reads as
+  glass — showcase `marcowki-c-v35423`, APK 1362.** The old model appeared because the app restored the last chosen
+  house (`marcowki-c-v35414`); now every exported scene lives in `apps/android/app/scenes` and the build ships the
+  showcase alone (`ShipShowcaseScenesTask`). Schema: optional `Window.operations`; owner-v35423 (`2ac7ee12…`): the
+  garden and east glazings as lift-and-slide doors. Android: `presentation/OpeningMotion` + renderer moving
+  renderables (swing / roll-up / slide / tilt), tap toggles; glazing 72 % dark glossy. ADR addendum in
+  `docs/ADR-V35422-VERGE-CAP-AND-OWNER-AUDIT.md`. JVM 528 green; lint unchanged; architecture tests = the 10
+  pre-session failures. Android UI NOT_VERIFIED (no device): the motions themselves were never seen on a screen.
 - **MARCOWKI-AUDIT (2026-12-01): 1:1 audit of Marcówki against the ARCHON page and its fixes — showcase
   `marcowki-c-v35422`, APK 1361.** APK 1361 (`0.1361.0-owner`, signer `6e48fac4…`, commit `83ff46b4`), hashes `stage-reports/artifacts/marcowki-audit/FILES.txt`; full vitest 4765 pass, the 10 failing architecture tests all pre-date the session (baseline run on `e1effd53`); Android JVM 521 green; lint = the pre-existing DescribingPanel error, 38 warnings. Audit and results `stage-reports/MARCOWKI_AUDIT_1TO1.md`, ADR
   `docs/ADR-V35422-VERGE-CAP-AND-OWNER-AUDIT.md`. Schema 1.9.0 + optional `verge.cap` (covering over a gable frame;

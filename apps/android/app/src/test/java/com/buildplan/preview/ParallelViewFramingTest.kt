@@ -23,7 +23,7 @@ import kotlin.math.tan
  */
 class ParallelViewFramingTest {
 
-    private val showcase: ModelScene = TestScenes.scene("marcowki-c-v35422")
+    private val showcase: ModelScene = TestScenes.scene("marcowki-c-v35423")
 
     /** A phone upright (1080 × 2400) with the resting chrome of the workspace, and the same phone on its side. */
     private val spans = mapOf(

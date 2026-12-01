@@ -282,7 +282,7 @@ jobs:
       - name: Regenerate mobile scene bundles
         run: npm run mobile:export-scenes
       - name: Assert committed mobile bundles are current
-        run: git diff --exit-code -- apps/android/app/src/main/assets/scenes
+        run: git diff --exit-code -- apps/android/app/scenes
       - name: Android JVM tests
         run: npm run android:test
       - name: Private preview signing key (only when the secret is defined)

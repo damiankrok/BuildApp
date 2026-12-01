@@ -287,6 +287,12 @@ export const WindowSchema = z
      * `divisions` equal panes.
      */
     mullions: z.array(z.number().gt(0).lt(1)).optional(),
+    /**
+     * How each pane opens, from the near edge, one per division: FIXED glazing, a SLIDING pane (a lift-and-slide
+     * door), a TILT pane (bottom-hung inward), a TURN_TILT sash. Absent = not stated; a viewer moves nothing it does
+     * not name. Additive: a model without it is the model it was.
+     */
+    operations: z.array(z.enum(['FIXED', 'SLIDING', 'TILT', 'TURN_TILT'])).min(1).optional(),
     materialId: IdSchema.optional(),
   })
   .strict()

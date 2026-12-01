@@ -422,8 +422,42 @@ android {
     }
 }
 
+/** Copies the showcase scene and a one-entry index into a generated folder AGP adds to the variant's assets. */
+abstract class ShipShowcaseScenesTask : DefaultTask() {
+    @get:InputDirectory abstract val scenes: DirectoryProperty
+
+    @get:OutputDirectory abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun ship() {
+        val source = scenes.get().asFile
+        val out = File(outputDir.get().asFile, "scenes")
+        out.deleteRecursively()
+        out.mkdirs()
+        val parsed = groovy.json.JsonSlurper().parse(File(source, "index.json"))
+        val entries = (parsed as? List<*>)?.filterIsInstance<Map<*, *>>() ?: throw GradleException("app/scenes/index.json is not a list of scenes")
+        val shipped = entries.filter { it["showcase"] != null }
+        if (shipped.size != 1) throw GradleException("exactly one exported scene must be the showcase; found ${shipped.size}")
+        for (e in shipped) {
+            val asset = e["asset"] as? String ?: throw GradleException("the showcase entry names no asset")
+            File(source, asset).copyTo(File(out, asset), overwrite = true)
+        }
+        File(out, "index.json").writeText(groovy.json.JsonOutput.toJson(shipped))
+    }
+}
+
+val shipShowcaseScenes = tasks.register<ShipShowcaseScenesTask>("shipShowcaseScenes") {
+    group = "build"
+    description = "Put the showcase scene alone into the app's assets."
+    scenes.set(layout.projectDirectory.dir("scenes"))
+    outputDir.set(layout.buildDirectory.dir("generated/scenes/assets"))
+}
+
 androidComponents {
     onVariants { variant ->
+        // The app ships the showcase house alone (OWNER, 2026-12-01): every other exported scene stays in
+        // app/scenes for the tests and the developer tools, and never reaches the APK.
+        variant.sources.assets?.addGeneratedSourceDirectory(shipShowcaseScenes, ShipShowcaseScenesTask::outputDir)
         if (localAnalyzerEmbedded) {
             variant.sources.assets?.addGeneratedSourceDirectory(bundleLocalAnalyzer, BundleLocalAnalyzerTask::outputDir)
             variant.androidTest?.sources?.assets?.addGeneratedSourceDirectory(bundleLocalAnalyzerFixture, BundleLocalAnalyzerTask::outputDir)
@@ -470,10 +504,13 @@ dependencies {
 
 /**
  * The scene bundles are DERIVED data written by `npm run mobile:export-scenes`
- * from the CanonicalBuildingModel. Gradle never generates geometry; it only
- * refuses to build an APK that would ship with no model in it.
+ * from the CanonicalBuildingModel into `app/scenes` (every exported scene: the
+ * tests read them all). Gradle never generates geometry; it ships into the APK
+ * only the scene the registry marks as the showcase, under an index of that one
+ * entry, and refuses to build an APK that would ship with no model in it.
  */
-val sceneAssetsDir: File = layout.projectDirectory.dir("src/main/assets/scenes").asFile
+val sceneAssetsDir: File = layout.projectDirectory.dir("scenes").asFile
+
 
 val checkSceneAssets = tasks.register("checkSceneAssets") {
     group = "verification"

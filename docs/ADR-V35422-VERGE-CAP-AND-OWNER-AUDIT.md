@@ -41,3 +41,28 @@ and the Realistic look ignoring the model's finishes (V1).
   `pal.* ?? default`): the measured colours are, for now, Marcówki's owner decisions.
 - Timber boards as presentation (like the roof tiles); the rear gable windows' outer vertical edge (F1, uncertain).
 - Android UI on a device (NOT_VERIFIED).
+
+## Addendum v3.54.23 (2026-12-01, OWNER: the app showed the old model; windows; doors and windows open on a tap; ship Marcówki only)
+
+7. **Why the old model opened.** `StartChoice` restores the house the owner last chose while the list has it; the
+   owner had chosen `marcowki-c-v35414`, still listed, so it came back over the new showcase.
+8. **The app ships the showcase alone.** Every exported scene moved from `app/src/main/assets/scenes` to `app/scenes`
+   (the exporter's `ASSET_DIR`, the tests and CI read them there); `ShipShowcaseScenesTask` copies the one scene the
+   registry marks as showcase, under a one-entry index, into a generated assets folder. The APK carries
+   `marcowki-c-v35423` and nothing else, so a remembered key of any other bundled scene falls back to it.
+9. **Windows name how their panes open (model schema, additive).** `Window.operations`: one of FIXED, SLIDING, TILT,
+   TURN_TILT per division; the exporter writes it as the fact "Operation" only where the model names it (every earlier
+   scene re-exports byte for byte). Owner-v35423 (`derive-v35423.ts`): the 4.70 m garden glazing and the 3.00 m east
+   glazing — one central mullion on their elevations (SOURCE_DERIVED) — are lift-and-slide doors, the near pane
+   sliding (ASSUMED). Single-pane windows name nothing and stay fixed.
+10. **Doors and windows open on a tap (Android, presentation).** `presentation/OpeningMotion` reads the motion off the
+    parts and facts: a leaf swings 88° about the edge away from its handle towards the side with a room's floor
+    (`Indoors`; the plan centre only between two rooms); a solid panel (sectional garage door) rolls up into its head;
+    a sliding pane steps inward and glides over its fixed neighbour; a tilting pane tips 12° about its bottom edge.
+    The renderer uploads each opening object's moving triangles as a contiguous range (`OpeningLayout`) drawn by a
+    renderable of its own with a transform, over the same buffers and material instances, answering a tap with the
+    same id; an open element draws no edges. A tap opens or closes (and selects); 900 ms eased, instant with
+    animations off; reset closes everything; nothing is saved.
+11. **Glazing reads as glass.** Window, door and rooflight panes in the model's own looks are dark, glossy and 72 %
+    opaque (were 35 % light blue, through which partitions, stairs and frames showed as lines); balustrade glass stays
+    see-through; the home looks' glass 70 %.

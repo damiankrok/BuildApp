@@ -284,14 +284,18 @@ class ArchitecturalStyleTest {
     }
 
     @Test
-    fun `glass stays translucent at the palette's opacity, and a marker stays a marker`() {
+    fun `glass stays translucent but reads as glass, and a marker stays a marker`() {
         for (p in listOf(GeometryPart.WINDOW_GLASS, GeometryPart.DOOR_GLASS, GeometryPart.ROOFLIGHT_GLASS)) {
             val a = RenderStyle.ARCHITECTURAL.appearanceOf(p, null)
             assertTrue("$p", a.isTranslucent)
-            assertEquals("$p", 0.35f, a.alpha, 1e-6f)
+            // OWNER, 2026-12-01: what stands behind a pane must not show through as lines — mostly opaque, dark, glossy.
+            assertEquals("$p", RenderStyle.GLASS_ALPHA, a.alpha, 1e-6f)
+            assertTrue("$p is glossy", a.roughness <= 0.06f && a.reflectance >= 0.85f)
             // The same alpha as Construction: switching style does not make glazing flicker.
             assertEquals("$p", RenderStyle.CONSTRUCTION.appearanceOf(p, null).alpha, a.alpha, 1e-6f)
         }
+        // a balustrade's glass is still seen through
+        assertTrue(RenderStyle.ARCHITECTURAL.appearanceOf(GeometryPart.RAILING_INFILL, null).alpha < 0.5f)
         assertEquals(0.25f, RenderStyle.ARCHITECTURAL.appearanceOf(GeometryPart.ROOM_FLOOR, null).alpha, 1e-6f)
         // A placeholder footprint is opaque in no style: it would read as a solid stair.
         val placeholder = RenderStyle.ARCHITECTURAL.appearanceOf(GeometryPart.STAIR_PLACEHOLDER, null)

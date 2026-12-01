@@ -112,11 +112,14 @@ fun Viewport(
             // While the house turns by itself, ask the display for 30 Hz (Android 11+): the turn draws at most that.
             canvas.preferSlowFrames(model.isAutoTurning)
             val state = canvas.modelRenderer.setState(model.viewer)
+            // Doors and windows on their way open or shut: their moving part's transform, then a frame.
+            val opened = canvas.modelRenderer.setOpenings(model.opennessAt(nowMs))
             val camera = canvas.modelRenderer.setCamera(model.camera, model.poseAt(nowMs), model.contentInsets)
             // Drawn only when something on screen changed (APK 1356): an idle house costs no GPU frames. A step of
             // the idle turn asks for one frame only; the next step asks again (round D).
             when {
                 state || (camera && !turned) -> FilamentCanvas.SETTLE_FRAMES
+                opened || model.openingsMoving(nowMs) -> 1
                 camera -> 1
                 else -> 0
             }

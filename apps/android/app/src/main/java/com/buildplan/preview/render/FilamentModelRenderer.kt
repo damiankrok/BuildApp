@@ -12,6 +12,8 @@ import com.buildplan.preview.presentation.ContactShadow
 import com.buildplan.preview.presentation.FeatureEdgeSet
 import com.buildplan.preview.presentation.GroundFootprint
 import com.buildplan.preview.presentation.PresentationLook
+import com.buildplan.preview.presentation.OpeningLayout
+import com.buildplan.preview.presentation.OpeningMotion
 import com.buildplan.preview.presentation.PresentationMode
 import com.buildplan.preview.presentation.PresentationStats
 import com.buildplan.preview.presentation.RoofCoverBatch
@@ -325,6 +327,7 @@ class FilamentModelRenderer(
         currentState = null
         visibleNow = emptySet()
         overlaysNow = emptySet()
+        opennessNow = emptyMap()
         diagnostics.modelUploads += 1
         diagnostics.renderableObjects = model?.all?.size ?: 0
         diagnostics.visibleObjects = 0
@@ -381,12 +384,7 @@ class FilamentModelRenderer(
             contactShown = wantsContact
         }
 
-        val overlays = entities.overlaysFor(visible, mode, state.selectedObjectId)
-        if (overlays != overlaysNow) {
-            for (e in overlaysNow - overlays) filamentScene.removeEntity(e)
-            for (e in overlays - overlaysNow) filamentScene.addEntity(e)
-            overlaysNow = overlays
-        }
+        val overlays = refreshOverlays(state, visible)
 
         val selectionChanged = previous?.selectedObjectId != state.selectedObjectId
         if (selectionChanged || lookChanged) {
@@ -400,6 +398,42 @@ class FilamentModelRenderer(
         }
 
         currentState = state
+        return true
+    }
+
+    /**
+     * The overlays a state shows. An open door or window draws no edges: its lines were derived where it stands
+     * closed, and a leaf turned away from them would leave them hanging in the opening.
+     */
+    private fun refreshOverlays(state: ViewerState, visible: Set<String>): Set<Int> {
+        val entities = model ?: return overlaysNow
+        val open = opennessNow.keys
+        val overlays = entities.overlaysFor(if (open.isEmpty()) visible else visible - open, state.presentation, state.selectedObjectId)
+        if (overlays != overlaysNow) {
+            for (e in overlaysNow - overlays) filamentScene.removeEntity(e)
+            for (e in overlays - overlaysNow) filamentScene.addEntity(e)
+            overlaysNow = overlays
+        }
+        return overlays
+    }
+
+    /** The openness of every door and window that is not shut (0 closed … 1 open). */
+    private var opennessNow: Map<String, Float> = emptyMap()
+
+    /**
+     * Place the doors and windows: each open one's moving part at its openness, each that shut back at rest.
+     * True when anything moved (a frame is needed). Only transforms change; nothing is uploaded.
+     */
+    fun setOpenings(openness: Map<String, Float>): Boolean {
+        val entities = model ?: return false
+        if (openness == opennessNow) return false
+        for (id in openness.keys + opennessNow.keys) {
+            val t = openness[id] ?: 0f
+            if (t != (opennessNow[id] ?: 0f)) entities.setOpenness(engine, id, t)
+        }
+        val wasOpen = opennessNow.keys
+        opennessNow = openness
+        if (wasOpen != openness.keys) currentState?.let { refreshOverlays(it, visibleNow) }
         return true
     }
 
@@ -657,9 +691,16 @@ class ObjectEntity(
     /** Per part, its primitive index inside the renderable that draws it. */
     private val slots: IntArray,
     val cover: CoverEntity?,
+    /**
+     * The part of a door or a window that opens (its leaf, its sliding or tilting pane), or null: a renderable of
+     * its own over the same buffers and material instances, with a transform; it answers a tap with the same id.
+     */
+    val moving: Int? = null,
+    /** Per part, its primitive index inside [moving], or -1 when nothing of that part moves. */
+    private val movingSlots: IntArray? = null,
 ) {
     /** The object's own surfaces: what visibility adds and removes. */
-    val surfaces: List<Int> = listOfNotNull(opaque, translucent)
+    val surfaces: List<Int> = listOfNotNull(opaque, translucent, moving)
 
     /** Per part, the translucent instance a see-through look binds in place of the opaque one. */
     private val seeThrough = arrayOfNulls<MaterialInstance>(instances.size)
@@ -686,6 +727,9 @@ class ObjectEntity(
         if (seeThroughBound[i] != seeThroughLook) {
             val rm = engine.renderableManager
             rm.setMaterialInstanceAt(rm.getInstance(renderable), slots[i], target)
+            // The opening part of the same primitive follows the same binding.
+            val slot = movingSlots?.get(i) ?: -1
+            if (moving != null && slot >= 0) rm.setMaterialInstanceAt(rm.getInstance(moving), slot, target)
             seeThroughBound[i] = seeThroughLook
         }
         return target
@@ -729,6 +773,7 @@ class ObjectEntity(
     fun destroy(engine: Engine) {
         opaque?.let { engine.renderableManager.destroy(it); EntityManager.get().destroy(it) }
         translucent?.let { engine.renderableManager.destroy(it); EntityManager.get().destroy(it) }
+        moving?.let { engine.renderableManager.destroy(it); engine.transformManager.destroy(it); EntityManager.get().destroy(it) }
         engine.destroyVertexBuffer(vertexBuffer)
         engine.destroyIndexBuffer(indexBuffer)
         for (instance in instances) engine.destroyMaterialInstance(instance)
@@ -768,8 +813,19 @@ class ModelEntities(
     private val mergedEdges: List<LineEntity?>,
     /** One line renderable per object group, index for index with `edges.groups`. */
     private val objectEdges: List<LineEntity?>,
+    /** How each door and window that opens moves, by object id. */
+    val motions: Map<String, OpeningMotion> = emptyMap(),
 ) {
     val byId: Map<String, ObjectEntity> = all.associateBy { it.objectId }
+
+    /** Place the opening part of [objectId] at openness [t] (0 closed, 1 open). False when it has none. */
+    fun setOpenness(engine: Engine, objectId: String, t: Float): Boolean {
+        val motion = motions[objectId] ?: return false
+        val entity = byId[objectId]?.moving ?: return false
+        val tm = engine.transformManager
+        tm.setTransform(tm.getInstance(entity), motion.transformAt(t))
+        return true
+    }
 
     /** Every renderable this model uploaded: surfaces, coverings and lines. */
     val allEntities: List<Int> =
@@ -886,9 +942,15 @@ class ModelEntities(
             val entities = ArrayList<ObjectEntity>(scene.objects.size)
             val byEntity = HashMap<Int, String>(scene.objects.size * 3)
 
+            // Derived once per model, the same way the view model derives which elements open.
+            val motions = OpeningMotion.allOf(scene)
             for (obj in scene.objects) {
                 if (!obj.hasGeometry) continue
-                val vertexBuffer = buildVertexBuffer(engine, obj)
+                val motion = motions[obj.id]
+                // A door or window that opens: within each part, its still triangles first, then the moving ones,
+                // so the two are contiguous ranges of the same buffers. The SceneObject itself is not touched.
+                val layout = motion?.let { OpeningLayout.of(obj, it) }
+                val vertexBuffer = buildVertexBuffer(engine, layout?.positions ?: obj.positions, layout?.tangents ?: obj.tangents, obj.vertexCount)
                 val indexBuffer = buildIndexBuffer(engine, obj.vertexCount)
 
                 val instances = ArrayList<MaterialInstance>(obj.parts.size)
@@ -907,7 +969,8 @@ class ModelEntities(
                         .receiveShadows(true)
                     for ((slot, i) in indices.withIndex()) {
                         val part = obj.parts[i]
-                        builder.geometry(slot, RenderableManager.PrimitiveType.TRIANGLES, vertexBuffer, indexBuffer, part.first, part.count)
+                        val still = layout?.stillCount?.get(i) ?: part.count
+                        builder.geometry(slot, RenderableManager.PrimitiveType.TRIANGLES, vertexBuffer, indexBuffer, part.first, still)
                         builder.material(slot, instances[i])
                         if (translucentParts) builder.blendOrder(slot, 1)
                     }
@@ -921,7 +984,34 @@ class ModelEntities(
                 }
                 val opaqueEntity = renderable(false)
                 val translucentEntity = renderable(true)
-                entities.add(ObjectEntity(obj.id, opaqueEntity, translucentEntity, vertexBuffer, indexBuffer, instances, slots, cover))
+                var movingEntity: Int? = null
+                var movingSlots: IntArray? = null
+                if (layout != null) {
+                    val moved = obj.parts.indices.filter { obj.parts[it].count - layout.stillCount[it] > 0 }
+                    if (moved.isNotEmpty()) {
+                        val entity = EntityManager.get().create()
+                        val builder = RenderableManager.Builder(moved.size)
+                            .boundingBox(boxOf(obj.bounds.padded(obj.bounds.radius)))
+                            .culling(true)
+                            .castShadows(true)
+                            .receiveShadows(true)
+                        val slotsOf = IntArray(obj.parts.size) { -1 }
+                        for ((slot, i) in moved.withIndex()) {
+                            val part = obj.parts[i]
+                            val still = layout.stillCount[i]
+                            builder.geometry(slot, RenderableManager.PrimitiveType.TRIANGLES, vertexBuffer, indexBuffer, part.first + still, part.count - still)
+                            builder.material(slot, instances[i])
+                            if (part.part.isTranslucent) builder.blendOrder(slot, 1)
+                            slotsOf[i] = slot
+                        }
+                        builder.build(engine, entity)
+                        engine.transformManager.create(entity)
+                        byEntity[entity] = obj.id
+                        movingEntity = entity
+                        movingSlots = slotsOf
+                    }
+                }
+                entities.add(ObjectEntity(obj.id, opaqueEntity, translucentEntity, vertexBuffer, indexBuffer, instances, slots, cover, movingEntity, movingSlots))
             }
 
             val edges = presentation.edges
@@ -933,7 +1023,7 @@ class ModelEntities(
                 LineEntity.lines(engine, line, g.positions)?.also { l -> byEntity[l.entity] = g.objectId }
             }
 
-            val model = ModelEntities(entities, byEntity, translucent, edges, merged, perObject)
+            val model = ModelEntities(entities, byEntity, translucent, edges, merged, perObject, motions)
             val look = PresentationLook.model(RenderStyle.CONSTRUCTION)
             model.applyAppearance(engine, scene, PresentationMode.MODEL, RenderStyle.CONSTRUCTION, look)
             model.inkEdges(look, null)
@@ -971,12 +1061,12 @@ class ModelEntities(
             return CoverEntity(batch.objectId, entity, vb, ib, instance)
         }
 
-        private fun buildVertexBuffer(engine: Engine, obj: SceneObject): VertexBuffer {
-            val positions = directFloats(obj.positions)
-            val tangents = directFloats(obj.tangents)
+        private fun buildVertexBuffer(engine: Engine, positionValues: FloatArray, tangentValues: FloatArray, vertexCount: Int): VertexBuffer {
+            val positions = directFloats(positionValues)
+            val tangents = directFloats(tangentValues)
             val vb = VertexBuffer.Builder()
                 .bufferCount(2)
-                .vertexCount(obj.vertexCount)
+                .vertexCount(vertexCount)
                 .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, 12)
                 .attribute(VertexBuffer.VertexAttribute.TANGENTS, 1, VertexBuffer.AttributeType.FLOAT4, 0, 16)
                 .build(engine)

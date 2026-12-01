@@ -15,7 +15,7 @@ import org.junit.Test
  */
 class HiddenLayersWordsTest {
 
-    private val showcase = TestScenes.scene("marcowki-c-v35422")
+    private val showcase = TestScenes.scene("marcowki-c-v35423")
 
     @Test
     fun `the showcase's layers are named by what they actually hide`() {

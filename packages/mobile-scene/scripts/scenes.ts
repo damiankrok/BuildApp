@@ -21,7 +21,7 @@ import type { CanonicalBuildingModel } from '@buildapp/model'
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
 
 /** Where the Android app picks its assets up from. */
-export const ASSET_DIR = join(ROOT, 'apps/android/app/src/main/assets/scenes')
+export const ASSET_DIR = join(ROOT, 'apps/android/app/scenes')
 
 /**
  * BUILDPLAN-OWNER-005T: a model the analyzer built from a development row and that was sealed as it came out of
@@ -929,12 +929,20 @@ export const SCENES: readonly SceneSpec[] = [
     key: 'marcowki-c-v35422',
     title: 'Marcówki — audyt 1:1 v3.54.22 (oddany)',
     subtitle: 'ODDANY: geometria v3.54.14; pokrycie dachu na ramach szczytów, barwy z elewacji, drzwi wejściowe pełne z doświetlem, drzwi garażu do ogrodu przeszklone, taras drewniany',
+    build: () => sealedOwnerModel('marcowki-c-v35422', '230f8560a8ae2251505b94b54175f20ce33105e93a1ce57faba0008ac25f6c97', 'owner-v35422'),
+  },
+  // MARCOWKI-AUDIT round 2 (2026-12-01): v35422 with the two lift-and-slide doors the elevations draw as two panes
+  // (research/source-to-model/marcowki-audit/derive-v35423.ts) — the showcase, and the one scene the app ships.
+  {
+    key: 'marcowki-c-v35423',
+    title: 'Marcówki — audyt 1:1 v3.54.23 (oddany)',
+    subtitle: 'ODDANY: v3.54.22 + drzwi przesuwne od ogrodu i od wschodu (dwie tafle, jedna przesuwna); okna jednoszybowe stałe',
     showcase: {
       title: 'Dom w marcówkach',
       subtitle: 'Model demonstracyjny — odtworzony z publicznego projektu, nie dokumentacja budowy',
       short: 'Marcówki',
     },
-    build: () => sealedOwnerModel('marcowki-c-v35422', '230f8560a8ae2251505b94b54175f20ce33105e93a1ce57faba0008ac25f6c97', 'owner-v35422'),
+    build: () => sealedOwnerModel('marcowki-c-v35423', '2ac7ee126a342a924c7a7fe28cb106708fb19976952209e49b24aaeb1ee1386e', 'owner-v35423'),
   },
 ]
 

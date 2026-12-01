@@ -184,11 +184,16 @@ describe('the Android viewer is a viewer, not a second compiler', () => {
     expect(repository).toMatch(/AssetManager/)
     expect(repository).toMatch(/BundleParser/)
 
-    const assets = resolve(APP_MAIN, 'assets/scenes')
+    // OWNER (2026-12-01): every exported scene lives in app/scenes (the tests read them all); the build ships the
+    // showcase alone into the APK's assets (app/build.gradle.kts, ShipShowcaseScenesTask), nothing hand-placed.
+    const assets = resolve(APP_MAIN, '../../scenes')
     expect(existsSync(join(assets, 'index.json')), 'the app must ship exported scene bundles').toBe(true)
-    const index = JSON.parse(readFileSync(join(assets, 'index.json'), 'utf8')) as { key: string; asset: string; contentHash: string }[]
+    const index = JSON.parse(readFileSync(join(assets, 'index.json'), 'utf8')) as { key: string; asset: string; contentHash: string; showcase?: unknown }[]
     expect(index.length).toBeGreaterThan(0)
     for (const entry of index) expect(existsSync(join(assets, entry.asset))).toBe(true)
+    expect(index.filter((e) => e.showcase).length, 'exactly one scene is shipped: the showcase').toBe(1)
+    expect(existsSync(resolve(APP_MAIN, 'assets/scenes')), 'no scene is placed in the APK by hand').toBe(false)
+    expect(readFileSync(resolve(APP_MAIN, '../../build.gradle.kts'), 'utf8')).toMatch(/ShipShowcaseScenesTask/)
 
     // The only geometry in the app is bundle geometry: no mesh file may ship.
     const meshFiles = filesUnder(APP_MAIN, /\.(glb|gltf|obj|fbx|dae|ply|stl|3ds)$/i)

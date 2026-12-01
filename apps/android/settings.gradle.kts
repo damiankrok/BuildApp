@@ -4,7 +4,7 @@
  *
  * It is a self-contained Gradle build inside the npm monorepo: the npm side
  * owns the model, the compiler and the scene export; this side only renders
- * what the exporter wrote into `app/src/main/assets/scenes`.
+ * what the exporter wrote into `app/scenes` (the app ships only the showcase, see app/build.gradle.kts).
  */
 pluginManagement {
     repositories {

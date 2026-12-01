@@ -251,6 +251,10 @@ export function describeObject(
         fact(ctx, 'Sill', len(opening.sill))
       }
       fact(ctx, 'Panes', String(any.divisions))
+      // How each pane opens, pane by pane from the near jamb, only where the model names it (a viewer moves only
+      // what is named; an undivided pane with no operation is fixed glazing).
+      const operations = any.operations as string[] | undefined
+      if (operations && operations.length === any.divisions) fact(ctx, 'Operation', operations.map((o) => o.charAt(0) + o.slice(1).toLowerCase().replace('_', ' ')).join(', '))
       fact(ctx, 'Frame width', len(any.frameWidth as number))
       fact(ctx, 'Glass thickness', len(any.glassThickness as number))
       break

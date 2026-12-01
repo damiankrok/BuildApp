@@ -249,6 +249,9 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                 // are how the viewer draws, not part of the model, so they
                 // carry across a model switch.
                 viewer = ViewerState(style = viewer.style, presentation = viewer.presentation, grid = viewer.grid)
+                // The doors and windows that open in this model start closed.
+                operable = com.buildplan.preview.presentation.OpeningMotion.allOf(model).keys
+                openings.clear()
                 shownView = ViewPreset.WHOLE
                 animation = null
                 screen = ScreenState.Ready(model)
@@ -699,11 +702,59 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         lastInteractionMs = nowMs
     }
 
+    // -----------------------------------------------------------------------
+    // Doors and windows that open (presentation: the model's own leaves and panes, moved; nothing is saved)
+    // -----------------------------------------------------------------------
+
+    /** The objects of the open model that open when tapped. */
+    var operable: Set<String> = emptySet()
+        private set
+
+    private class OpeningRun(val open: Boolean, val startMs: Long, val from: Float)
+
+    private val openings = HashMap<String, OpeningRun>()
+
+    /** Open a closed door or window, close an open one; a run under way turns round from where it is. */
+    fun toggleOpening(objectId: String, nowMs: Long) {
+        if (objectId !in operable) return
+        val current = opennessOf(objectId, nowMs)
+        val opening = openings[objectId]?.open != true
+        openings[objectId] = OpeningRun(opening, nowMs, current)
+    }
+
+    private fun opennessOf(objectId: String, nowMs: Long): Float {
+        val run = openings[objectId] ?: return 0f
+        val target = if (run.open) 1f else 0f
+        if (reducedMotion) return target
+        val k = ((nowMs - run.startMs).toFloat() / OPENING_MS).coerceIn(0f, 1f)
+        // Eased both ways: a door starts and stops gently, it does not snap.
+        val e = k * k * (3f - 2f * k)
+        return run.from + (target - run.from) * e
+    }
+
+    /** Every opened (or moving) door and window at [nowMs], with its openness; closed ones are left out. */
+    fun opennessAt(nowMs: Long): Map<String, Float> {
+        if (openings.isEmpty()) return emptyMap()
+        val out = HashMap<String, Float>(openings.size)
+        val done = ArrayList<String>()
+        for (id in openings.keys) {
+            val t = opennessOf(id, nowMs)
+            if (t > 0f) out[id] = t else if (openings[id]?.open == false) done.add(id)
+        }
+        for (id in done) openings.remove(id)
+        return out
+    }
+
+    /** Whether a door or a window is still on its way: the frame loop keeps drawing until it arrives. */
+    fun openingsMoving(nowMs: Long): Boolean = !reducedMotion && openings.values.any { nowMs - it.startMs < OPENING_MS }
+
     /** Whole house / Reset: a predictable camera AND a predictable scene. */
     fun reset(nowMs: Long) {
         val model = scene ?: return
         noteInteraction(nowMs)
         viewer = viewer.showAll().clearSelection()
+        // A predictable scene: every door and window closes again.
+        for (id in openings.keys.toList()) if (openings[id]?.open == true) toggleOpening(id, nowMs)
         fitted = null
         shownView = ViewPreset.WHOLE
         moveTo(camera.home(fitSpan).also { home = it }, nowMs)
@@ -806,6 +857,14 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
             lastTapObjectId = null
             return false
         }
+        // A door or a window that opens: every tap opens or closes it (and selects it, so its words are at hand).
+        // Two quick taps are close-then-open, never "isolate": the owner is working the door, not studying it.
+        if (objectId in operable) {
+            toggleOpening(objectId, nowMs)
+            viewer = viewer.select(objectId)
+            lastTapObjectId = null
+            return false
+        }
         val isDoubleTap = objectId == lastTapObjectId && nowMs - lastTapAtMs <= DOUBLE_TAP_MS
         viewer = viewer.select(objectId)
         lastTapAtMs = nowMs
@@ -901,6 +960,9 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
 
         /** After the switch is turned on and the menu closed, the turn starts this soon. */
         const val KICKOFF_MS = 600L
+
+        /** How long a door or a window takes to open or close. */
+        const val OPENING_MS = 900L
 
         /** The idle turn draws a frame at most this often. */
         const val TURN_FRAME_MS = 30L

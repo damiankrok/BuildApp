@@ -18,9 +18,9 @@ import java.io.File
  */
 object TestScenes {
     private val assetRoot: File = sequenceOf(
-        File("src/main/assets/scenes"),
-        File("app/src/main/assets/scenes"),
-        File("apps/android/app/src/main/assets/scenes"),
+        File("scenes"),
+        File("app/scenes"),
+        File("apps/android/app/scenes"),
     ).firstOrNull { it.isDirectory } ?: error("scene assets not found from ${File(".").absolutePath}")
 
     fun text(name: String): String = File(assetRoot, name).readText()

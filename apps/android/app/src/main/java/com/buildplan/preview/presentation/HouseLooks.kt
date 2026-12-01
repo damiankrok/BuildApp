@@ -251,7 +251,7 @@ object LookPalette {
         SemanticGroup.ROOF_MAIN to Swatch(0x985440, roughness = 0.85f),
         SemanticGroup.FLAT_ROOF to Swatch(0x8b7867, roughness = 0.9f),
         SemanticGroup.ROOF_TRIM to Swatch(0xf5ede1, roughness = 0.85f),
-        SemanticGroup.WINDOW_GLASS to glass(0xa9c4cf, alpha = 0.40f),
+        SemanticGroup.WINDOW_GLASS to glass(0x5e7480, alpha = 0.70f),
         SemanticGroup.WINDOW_FRAME to Swatch(0x4e3a2d, roughness = 0.6f),
         SemanticGroup.DOOR to Swatch(0x8c5a33, roughness = 0.7f),
         SemanticGroup.GARAGE_DOOR to Swatch(0xa3825f, roughness = 0.7f),

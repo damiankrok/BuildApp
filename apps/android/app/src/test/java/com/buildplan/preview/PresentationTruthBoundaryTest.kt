@@ -118,8 +118,8 @@ class PresentationTruthBoundaryTest {
     }
 
     private fun assetRoot(): File = sequenceOf(
-        File("src/main/assets/scenes"),
-        File("app/src/main/assets/scenes"),
-        File("apps/android/app/src/main/assets/scenes"),
+        File("scenes"),
+        File("app/scenes"),
+        File("apps/android/app/scenes"),
     ).first { it.isDirectory }
 }

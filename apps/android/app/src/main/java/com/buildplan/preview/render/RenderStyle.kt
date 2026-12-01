@@ -106,20 +106,42 @@ enum class RenderStyle(val label: String, val description: String) {
         rawGroup: String? = null,
         styling: BundleStyling? = null,
     ): SurfaceAppearance {
-        if (this == ARCHITECTURAL) return architectural(part, ArchitecturalPalette.appearanceOf(group, rawGroup, styling))
+        if (this == ARCHITECTURAL) return glazed(part, architectural(part, ArchitecturalPalette.appearanceOf(group, rawGroup, styling)))
         val palette = PALETTE[part] ?: DEFAULT_ENTRY
         val useModelColour = this == CONSTRUCTION && palette.acceptsModelMaterial && modelMaterial != null
         val rgb = if (useModelColour) parseHexColor(modelMaterial.color) else if (this == CLAY && !part.isTranslucent) CLAY_RGB else palette.rgb
         val alpha = modelMaterial?.opacity?.toFloat().takeIf { useModelColour && it != null } ?: palette.alpha
         val roughness = if (this == CLAY && !part.isTranslucent) 0.95f else palette.roughness
         val metallic = if (this == CLAY && !part.isTranslucent) 0f else palette.metallic
-        return SurfaceAppearance(
-            red = srgbToLinear(rgb[0]),
-            green = srgbToLinear(rgb[1]),
-            blue = srgbToLinear(rgb[2]),
-            alpha = alpha,
-            roughness = roughness,
-            metallic = metallic,
+        return glazed(
+            part,
+            SurfaceAppearance(
+                red = srgbToLinear(rgb[0]),
+                green = srgbToLinear(rgb[1]),
+                blue = srgbToLinear(rgb[2]),
+                alpha = alpha,
+                roughness = roughness,
+                metallic = metallic,
+            ),
+        )
+    }
+
+    /**
+     * A pane of a window, a door or a rooflight reads as glass seen from outside in daylight: dark, mirror-like
+     * and mostly opaque, so the partitions, stairs and frames behind it do not show through as lines (OWNER,
+     * 2026-12-01: "widać jak ramy w nich idą"). Its hue is the palette's, darkened; a railing's glass infill keeps
+     * the palette's transparency (a balustrade is seen through). Not in the clay study, which is monochrome.
+     */
+    private fun glazed(part: GeometryPart, a: SurfaceAppearance): SurfaceAppearance {
+        if (this == CLAY) return a
+        if (part != GeometryPart.WINDOW_GLASS && part != GeometryPart.DOOR_GLASS && part != GeometryPart.ROOFLIGHT_GLASS) return a
+        return a.copy(
+            red = a.red * GLASS_DARKEN,
+            green = a.green * GLASS_DARKEN,
+            blue = a.blue * GLASS_DARKEN,
+            alpha = maxOf(a.alpha, GLASS_ALPHA),
+            roughness = minOf(a.roughness, 0.06f),
+            reflectance = maxOf(a.reflectance, 0.85f),
         )
     }
 
@@ -168,6 +190,12 @@ enum class RenderStyle(val label: String, val description: String) {
         const val MIN_ALPHA = 0.15f
 
         private val DEFAULT_ENTRY = Entry(floatArrayOf(0.70f, 0.70f, 0.70f))
+
+        /** Glazing's opacity in the model's own looks: enough that what is behind a pane does not read as lines. */
+        const val GLASS_ALPHA = 0.72f
+
+        /** Glazing's colour, in linear light, against the palette's: a pane in daylight is darker than its tint. */
+        const val GLASS_DARKEN = 0.32f
 
         /** Whether a primitive of [part] may take its object's model material colour (a wall yes; a pane or a frame never). */
         fun acceptsModelMaterial(part: GeometryPart): Boolean = PALETTE[part]?.acceptsModelMaterial ?: false

@@ -1533,6 +1533,18 @@
     "contentHash": "2761c90f7431e6813b66d17555df0bb96e96e01816e0ea8829f3e31ab54bd64e",
     "meshCount": 183,
     "triangleCount": 15670,
+    "objectCount": 134
+  },
+  {
+    "key": "marcowki-c-v35423",
+    "title": "Marcówki — audyt 1:1 v3.54.23 (oddany)",
+    "subtitle": "ODDANY: v3.54.22 + drzwi przesuwne od ogrodu i od wschodu (dwie tafle, jedna przesuwna); okna jednoszybowe stałe",
+    "asset": "marcowki-c-v35423.scene.json",
+    "modelId": "m-analysis-m2fa281446a8ca",
+    "modelSchemaVersion": "1.9.0",
+    "contentHash": "16eb822d560e2a02f64459b973b6b15c831226776bede4161d689a99b711060b",
+    "meshCount": 185,
+    "triangleCount": 15718,
     "objectCount": 134,
     "showcase": {
       "title": "Dom w marcówkach",
