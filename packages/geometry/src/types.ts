@@ -108,6 +108,11 @@ export type MeshMotion = {
    * ceiling. A viewer places the section's two ends on the path and turns it between them.
    */
   track?: { origin: Vec3; up: Vec3; inward: Vec3; height: number; start: number; size: number }
+  /**
+   * v3.55.4: a turn-tilt sash's second way of opening (`operation` names it): a balcony door turns first and tilts
+   * second, a window tilts first and turns second. A viewer plays one of the two per opening, never both at once.
+   */
+  alternate?: { operation: 'TURN' | 'TILT'; rotate: { origin: Vec3; axis: Vec3; degrees: number } }
 }
 
 export type CompileDiagnosticCode =

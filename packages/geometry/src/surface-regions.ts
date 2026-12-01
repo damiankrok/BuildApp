@@ -15,6 +15,7 @@
  */
 import { openingHeadAt, wallFrame, wallPoint, type Level, type Opening, type SurfaceRegion, type Wall, type WallExtent } from '@buildapp/model'
 import { extrudeLocalRegion } from './region.js'
+import { frameBox } from './primitives.js'
 import type { TopFunction } from './wall-compiler.js'
 import type { Triangle, Vec3 } from './types.js'
 
@@ -276,4 +277,83 @@ export function compileSurfaceRegion(
     extrudeLocalRegion(out, f, point, poly, holes, cLo, cHi)
   }
   return out
+}
+
+/** v3.55.4: does `region` cover the face point (a, b)? Its outline when it has one, else its rect. */
+export function regionCovers(region: SurfaceRegion, a: number, b: number): boolean {
+  const { a0, a1, b0, b1 } = region.rect
+  if (a < a0 || a > a1 || b < b0 || b > b1) return false
+  const poly = region.outline
+  if (!poly) return true
+  let inside = false
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const p = poly[i]
+    const q = poly[j]
+    if (p.b > b !== q.b > b && a < ((q.a - p.a) * (b - p.b)) / (q.b - p.b) + p.a) inside = !inside
+  }
+  return inside
+}
+
+/** How far outside an opening's edge the face is read for the finish its reveal takes. */
+export const REVEAL_FINISH_SAMPLE_M = 0.04
+
+/**
+ * v3.55.4 (OWNER: "elewacja przy oknach jest czarna, a jak się przybliży, płaszczyzny przy oknie są białe"): a reveal
+ * is finished as the face it opens through. For each edge of the opening (a jamb, the head, the sill) the face just
+ * outside it is read: where an OUTER region covers it, a skin in that region's finish lines the reveal from the outer
+ * face to the frame; where an INNER one does, from the frame to the inner face. The skin stands `SURFACE_REGION_OFFSET`
+ * clear of the reveal and is `SURFACE_REGION_SKIN` thick, a closed box like the region's own skin, and runs past the
+ * edge's ends by that much so neighbouring skins meet in the corner. The wall's solid is untouched.
+ */
+export function revealLinings(
+  wall: Wall,
+  level: Level,
+  opening: Opening,
+  regions: readonly SurfaceRegion[],
+  frame: { c0: number; c1: number },
+): Array<{ region: SurfaceRegion; triangles: Triangle[] }> {
+  const faces = regions.filter((r) => r.face === 'OUTER' || r.face === 'INNER')
+  if (faces.length === 0) return []
+  const f = wallFrame(wall, level)
+  const T = wall.thickness
+  const o = opening
+  const ring: AB[] = [
+    { a: o.offset, b: o.sill },
+    { a: o.offset + o.width, b: o.sill },
+    { a: o.offset + o.width, b: openingHeadAt(o, o.offset + o.width) },
+    { a: o.offset, b: openingHeadAt(o, o.offset) },
+  ]
+  const centre = { a: o.offset + o.width / 2, b: o.sill + o.height / 2 }
+  const near = SURFACE_REGION_OFFSET
+  const far = SURFACE_REGION_OFFSET + SURFACE_REGION_SKIN
+  const byRegion = new Map<string, { region: SurfaceRegion; triangles: Triangle[] }>()
+  for (let i = 0; i < 4; i++) {
+    const p = ring[i]
+    const q = ring[(i + 1) % 4]
+    const len = Math.hypot(q.a - p.a, q.b - p.b)
+    if (len < 1e-6) continue
+    const t = { a: (q.a - p.a) / len, b: (q.b - p.b) / len }
+    // the edge's normal in the face, turned away from the opening
+    let m = { a: -t.b, b: t.a }
+    const mid = { a: (p.a + q.a) / 2, b: (p.b + q.b) / 2 }
+    if (m.a * (mid.a - centre.a) + m.b * (mid.b - centre.b) < 0) m = { a: -m.a, b: -m.b }
+    const sample = { a: mid.a + m.a * REVEAL_FINISH_SAMPLE_M, b: mid.b + m.b * REVEAL_FINISH_SAMPLE_M }
+    for (const side of ['OUTER', 'INNER'] as const) {
+      const region = faces.find((r) => r.face === side && regionCovers(r, sample.a, sample.b))
+      if (!region) continue
+      const [cA, cB] = side === 'OUTER' ? [-far, frame.c0 - 0.002] : [frame.c1 + 0.002, T + far]
+      if (cB - cA < 0.005) continue
+      // into the opening by `near`..`far`, along the edge past both ends by `far`
+      const start = { a: p.a - t.a * far - m.a * far, b: p.b - t.b * far - m.b * far }
+      const origin = wallPoint(f, start.a, start.b, cA)
+      const along = wallPoint(f, start.a + t.a * (len + 2 * far), start.b + t.b * (len + 2 * far), cA)
+      const across = wallPoint(f, start.a + m.a * (far - near), start.b + m.b * (far - near), cA)
+      const deep = wallPoint(f, start.a, start.b, cB)
+      const sub = (x: Vec3, y: Vec3): Vec3 => ({ x: x.x - y.x, y: x.y - y.y, z: x.z - y.z })
+      const g = byRegion.get(region.id) ?? { region, triangles: [] }
+      frameBox(g.triangles, origin, sub(along, origin), sub(across, origin), sub(deep, origin))
+      byRegion.set(region.id, g)
+    }
+  }
+  return [...byRegion.values()].sort((x, y) => (x.region.id < y.region.id ? -1 : 1))
 }

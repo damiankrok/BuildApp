@@ -250,7 +250,10 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                 // carry across a model switch.
                 viewer = ViewerState(style = viewer.style, presentation = viewer.presentation, grid = viewer.grid)
                 // The doors and windows that open in this model start closed.
-                operable = com.buildplan.preview.presentation.OpeningMotion.allOf(model).keys
+                val motions = com.buildplan.preview.presentation.OpeningMotion.allOf(model)
+                operable = motions.keys
+                twoWay = motions.filterValues { it.hasAlternate }.keys
+                openedSecondWay.clear()
                 openings.clear()
                 shownView = ViewPreset.WHOLE
                 animation = null
@@ -710,26 +713,43 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     var operable: Set<String> = emptySet()
         private set
 
-    private class OpeningRun(val open: Boolean, val startMs: Long, val from: Float)
+    /** v3.55.4: the turn-tilt elements, which open a second way every other time. */
+    private var twoWay: Set<String> = emptySet()
+
+    /** v3.55.4: whether each two-way element was last opened the second way; the next opening is the other one. */
+    private val openedSecondWay = HashMap<String, Boolean>()
+
+    /** [second]: opening the second way (a turn-tilt sash's other motion); the openness reported is then negative. */
+    private class OpeningRun(val open: Boolean, val startMs: Long, val from: Float, val second: Boolean)
 
     private val openings = HashMap<String, OpeningRun>()
 
-    /** Open a closed door or window, close an open one; a run under way turns round from where it is. */
+    /**
+     * Open a closed door or window, close an open one; a run under way turns round from where it is. v3.55.4: a
+     * turn-tilt element opens its two ways in turn — a balcony door opens, closes, tilts, closes, opens …
+     */
     fun toggleOpening(objectId: String, nowMs: Long) {
         if (objectId !in operable) return
-        val current = opennessOf(objectId, nowMs)
-        val opening = openings[objectId]?.open != true
-        openings[objectId] = OpeningRun(opening, nowMs, current)
+        val run = openings[objectId]
+        val current = kotlin.math.abs(opennessOf(objectId, nowMs))
+        val opening = run?.open != true
+        val second = when {
+            run != null && current > 0f -> run.second
+            objectId in twoWay -> (openedSecondWay[objectId] == false).also { openedSecondWay[objectId] = it }
+            else -> false
+        }
+        openings[objectId] = OpeningRun(opening, nowMs, current, second)
     }
 
     private fun opennessOf(objectId: String, nowMs: Long): Float {
         val run = openings[objectId] ?: return 0f
+        val sign = if (run.second) -1f else 1f
         val target = if (run.open) 1f else 0f
-        if (reducedMotion) return target
+        if (reducedMotion) return sign * target
         val k = ((nowMs - run.startMs).toFloat() / OPENING_MS).coerceIn(0f, 1f)
         // Eased both ways: a door starts and stops gently, it does not snap.
         val e = k * k * (3f - 2f * k)
-        return run.from + (target - run.from) * e
+        return sign * (run.from + (target - run.from) * e)
     }
 
     /** Every opened (or moving) door and window at [nowMs], with its openness; closed ones are left out. */
@@ -739,7 +759,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         val done = ArrayList<String>()
         for (id in openings.keys) {
             val t = opennessOf(id, nowMs)
-            if (t > 0f) out[id] = t else if (openings[id]?.open == false) done.add(id)
+            if (t != 0f) out[id] = t else if (openings[id]?.open == false) done.add(id)
         }
         for (id in done) openings.remove(id)
         return out

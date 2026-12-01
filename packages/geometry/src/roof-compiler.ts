@@ -601,8 +601,8 @@ export const ROOFLIGHT_SASH_M = 0.06
 export const ROOFLIGHT_SASH_DEPTH_M = 0.07
 /** v3.55.3: the sash cladding's lip over the frame, and the flashing collar's width and its rise over the roof's top. */
 export const ROOFLIGHT_LIP_M = 0.015
-export const ROOFLIGHT_COLLAR_M = 0.1
-export const ROOFLIGHT_COLLAR_RISE_M = 0.07
+export const ROOFLIGHT_COLLAR_M = 0.05
+export const ROOFLIGHT_COLLAR_RISE_M = 0.025
 
 /** The uphill direction in plan over `r` on the surface `y`, and the rectangle's half length along it. */
 function uphillOf(r: PlanRect, y: (x: number, z: number) => number): { dx: number; dz: number; half: number } | undefined {

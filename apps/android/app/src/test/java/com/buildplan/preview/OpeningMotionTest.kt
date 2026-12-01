@@ -137,6 +137,26 @@ class OpeningMotionTest {
     }
 
     @Test
+    fun `a turn-tilt sash opens both ways, a balcony door to walk through first and its tilt second`() {
+        val twoWay = motions.filter { (_, m) -> m.hasAlternate }
+        assertTrue("turn-tilt sashes state both ways", twoWay.isNotEmpty())
+        val firsts = twoWay.values.flatMap { m -> m.groups.filter { it.alternateOperation != null }.map { it.operation to it.alternateOperation } }.toSet()
+        // the showcase's turn-tilt sashes are the gables' balcony doors: they open first (a window would tilt first)
+        assertTrue(firsts.toString(), ("TURN" to "TILT") in firsts && firsts.all { it == ("TURN" to "TILT") || it == ("TILT" to "TURN") })
+        for ((id, m) in twoWay) for (g in m.groups.filter { it.alternateOperation != null }) {
+            val o = obj(id)
+            val pts = points(o, g.parts)
+            fun travel(t: Float) = pts.maxOf { p -> OpeningMotion.apply(g.transformAt(t), p[0], p[1], p[2]).let { q -> hypot(hypot(q[0] - p[0], q[1] - p[1]), q[2] - p[2]) } }
+            // the two ways are different motions, and a turn swings the sash further than a tilt tips it
+            val first = travel(1f)
+            val second = travel(-1f)
+            assertTrue("$id: two different ways ($first, $second)", kotlin.math.abs(first - second) > 0.05)
+            if (g.operation == "TURN") assertTrue("$id: the turn is the wide one", first > second) else assertTrue("$id: the turn is the wide one", second > first)
+            assertArrayEquals(floatArrayOf(1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f), g.transformAt(-0f), 1e-5f)
+        }
+    }
+
+    @Test
     fun `an undivided window states no sash and stays`() {
         val fixed = scene.objects.filter { o -> o.parts.any { it.part == GeometryPart.WINDOW_GLASS } && o.metadata?.facts?.any { it.label == "Module" && it.value == "Window fixed" } == true }
         assertTrue(fixed.isNotEmpty())

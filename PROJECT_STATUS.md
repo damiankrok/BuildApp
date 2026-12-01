@@ -12,6 +12,20 @@
 
 ## Current summary (read first)
 
+- **v3.55.4 (2026-12-01): the OWNER's points on APK 1365 — APK 1366.** ADR
+  `docs/ADR-V3554-REVEALS-STRAIGHT-FINISHES-TWO-WAY-SASH-DECKING.md`. The changes:
+  - Traced finish outlines are straightened (`straightenOutlines`: weld, shared pieces simplified once, near-axis
+    edges made exact), and an edge goes to a gable frame's leg.
+  - Reveals are lined in the finish of the face they open through (`revealLinings`, module fills only).
+  - TURN_TILT sashes open both ways (`MeshMotion.alternate`): a balcony door turns first; the app alternates.
+  - Decking is drawn as laid: 7 mm gaps, arris, ribs, staggered butts, anti-aliased.
+  - The rooflight collar is 5 cm wide, 2.5 cm high, in the roof's material.
+  - The roof covering no longer treats rooflights as blockers, and it shortens tiles at openings and stacks.
+  - First live API check of the perspective readings (`stage-reports/artifacts/v3554/API_CHECK.md`):
+    - 4 confirmed;
+    - the raked-glazing balcony doors not distinguishable to the model (the OWNER's reading kept).
+
+  129 models: 0 invalid / 0 new compile errors / 0 new closure findings. Android UI NOT_VERIFIED.
 - **v3.55.3 (2026-12-01): the OWNER's points on APK 1364 and stage F — APK 1365.** ADR
   `docs/ADR-V3553-DETAILED-MODULES-LININGS-PALETTE.md`. Framed raked glazing (module transoms) with balcony doors;
   a glazed entrance leaf (STRIP); real hardware (cylinders: levers on rosettes, escutcheons, pull bar + button, sash

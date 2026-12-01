@@ -65,10 +65,30 @@ fragment {
                 float id = floor(p.y / w);
                 shade = mix(1.0 - s, 1.0, joint(p.y, w, 0.006)) * (0.88 + 0.12 * hash1(id + 3.0));
             } else if (kind < 3.5) {
-                // deck boards on a level surface: along x, with staggered butt joints every 2.4 m
+                // v3.55.4 (OWNER: "przerwy między deskami, profesjonalnie"): decking as laid — boards along x, each
+                // `w` wide with a 7 mm open gap between them (dark: the joist shadow under it), a rounded arris
+                // either side, fine ribs along the board, its own tone and a little grain, butt joints staggered
+                // board by board every 2 m. Ribs and gaps fade to their mean as they shrink under a pixel, so the
+                // deck does not shimmer at a distance.
                 float id = floor(p.z / w);
-                float butt = joint(p.x + hash1(id) * 2.4, 2.4, 0.006);
-                shade = mix(1.0 - s, 1.0, joint(p.z, w, 0.007) * butt) * (0.88 + 0.12 * hash1(id + 7.0));
+                float across = fract(p.z / w) * w;
+                float gap = 0.007;
+                float fz = max(fwidth(p.z), 1e-5);
+                // distance from the board's nearer edge (the gap sits at the end of each module)
+                float edge = min(across, w - gap - across);
+                float onBoard = across < w - gap ? 1.0 : 0.0;
+                float aa = clamp(1.0 - fz / (gap * 0.6), 0.0, 1.0);
+                onBoard = mix(1.0 - gap / w, onBoard, aa);
+                float arris = mix(1.0, smoothstep(0.0, 0.004, edge), aa);
+                float buttAt = fract((p.x + hash1(id) * 2.0) / 2.0) * 2.0;
+                float fx = max(fwidth(p.x), 1e-5);
+                float butt = mix(1.0, smoothstep(0.0, 0.004 + fx, min(buttAt, 2.0 - buttAt)), clamp(1.0 - fx / 0.004, 0.0, 1.0));
+                float ribs = 1.0 - 0.07 * clamp(1.0 - fz / 0.002, 0.0, 1.0) * (0.5 + 0.5 * sin(across * 6.2832 / 0.0062));
+                float grain = 0.97 + 0.03 * sin(p.x * 3.1 + id * 5.7 + 2.0 * sin(p.x * 0.7 + id));
+                float tone = 0.86 + 0.14 * hash1(id + 7.0);
+                float board = (0.78 + 0.22 * arris) * butt * ribs * grain * tone;
+                shade = mix(1.0 - s, board, onBoard);
+                rough = mix(1.0, rough, onBoard);
             } else if (kind < 4.5) {
                 // render: a fine grain, never a pattern
                 vec2 q = floor((abs(n.y) > 0.5 ? p.xz : vec2(along, p.y)) / w);

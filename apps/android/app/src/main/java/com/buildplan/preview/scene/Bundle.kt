@@ -95,7 +95,13 @@ class BundleMotion(
     val fold: BundleFold? = null,
     /** v3.55.3: a sectional door's section on its track (up the opening, on under the ceiling). */
     val track: BundleTrack? = null,
+    /** v3.55.4: a turn-tilt sash's second way of opening, played instead of [rotate] when the owner opens it the other way. */
+    val alternate: BundleAlternate? = null,
 )
+
+/** A second rotation of the same pieces, named by [operation] (TURN or TILT). */
+@Serializable
+class BundleAlternate(val operation: String = "", val rotate: BundleRotate = BundleRotate())
 
 /** The track a section runs on: from [origin] up [height] metres along [up], then along [inward]; the section's bottom starts [start] up it and is [size] tall. */
 @Serializable

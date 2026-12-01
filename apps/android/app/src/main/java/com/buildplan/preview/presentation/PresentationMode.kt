@@ -141,7 +141,7 @@ enum class PresentationMode(val label: String, val description: String, val fami
             walls && finish == "RENDER" -> floatArrayOf(4f, 0.004f, 0f, 0f)
             walls && finish == "BRICK" -> floatArrayOf(5f, 0.075f, 0.4f, 0f)
             walls && (finish == "STANDING_SEAM" || finish == "METAL") -> floatArrayOf(7f, 0.5f, 0.25f, 0f)
-            (part.part == GeometryPart.TERRACE || part.part == GeometryPart.BALCONY) && finish == "DECK_BOARDS" -> floatArrayOf(3f, 0.145f, 0.45f, 0f)
+            (part.part == GeometryPart.TERRACE || part.part == GeometryPart.BALCONY) && finish == "DECK_BOARDS" -> floatArrayOf(3f, 0.145f, 0.85f, 0f)
             // a soffit or a lining clad in timber: the boards run along it
             part.part == GeometryPart.BALCONY && (finish == "TIMBER_VERTICAL" || finish == "TIMBER_HORIZONTAL") -> floatArrayOf(3f, 0.12f, 0.38f, 0f)
             part.part == GeometryPart.TERRACE && finish == "PAVING" -> floatArrayOf(6f, 0.6f, 0.3f, 0f)

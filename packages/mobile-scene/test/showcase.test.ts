@@ -22,7 +22,7 @@ describe('the showcase scene', () => {
     // variant C (APK 1356): the short name the small house pill over the 3D shows
     expect(spec.showcase?.short).toBe('Marcówki')
     // the registry's own record stays the technical one
-    expect(spec.title).toBe('Marcówki — moduły, rama, podłoże v3.55.3 (oddany)')
+    expect(spec.title).toBe('Marcówki — moduły, rama, podłoże v3.55.4 (oddany)')
   })
 
   it('keeps the frozen model and scene bytes of the earlier delivery, and seals the new one', () => {
@@ -44,6 +44,6 @@ describe('the showcase scene', () => {
     const marked = index.filter((e) => e.showcase)
     expect(marked.map((e) => e.key)).toEqual(['marcowki-c-v35501'])
     expect(marked[0].showcase).toEqual(SCENES.find((s) => s.key === 'marcowki-c-v35501')?.showcase)
-    expect(marked[0].contentHash).toBe('225b393d951942b62535a6134048289675de130e5712ce201288640ddf72e43a')
+    expect(marked[0].contentHash).toBe('73668338bdc6664d9414808d8527d05349981f63dc8a7f6f1a7bd7c5e219e229')
   })
 })

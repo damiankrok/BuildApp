@@ -4,6 +4,7 @@ import com.buildplan.preview.scene.BundleMotion
 import com.buildplan.preview.scene.ModelFrame
 import com.buildplan.preview.scene.ModelScene
 import com.buildplan.preview.scene.SceneObject
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
@@ -30,10 +31,18 @@ class OpeningMotion private constructor(val groups: List<Group>) {
         val operation: String,
         private val motion: BundleMotion,
     ) {
-        /** The column-major 4×4 transform of this group at openness [t] (0 closed, 1 open), render frame. */
+        /** v3.55.4: the group's second way of opening (a turn-tilt sash), or null. */
+        val alternateOperation: String? = motion.alternate?.operation
+
+        /**
+         * The column-major 4×4 transform of this group at openness [t], render frame: 0 closed, 1 open the first way.
+         * v3.55.4: a negative [t] is the second way ([alternateOperation]) by -t; a group with no second way plays -t
+         * as t, so every element opens whichever sign it is given.
+         */
         fun transformAt(t: Float): FloatArray {
-            val k = t.coerceIn(0f, 1f).toDouble()
-            motion.rotate?.let { r ->
+            val k = abs(t).coerceIn(0f, 1f).toDouble()
+            val second = motion.alternate?.takeIf { t < 0f }
+            (second?.rotate ?: motion.rotate)?.let { r ->
                 val o = ModelFrame.point(r.origin)
                 // A mirror turns a rotation about a into one about the mirrored a by the opposite angle.
                 val a = ModelFrame.point(r.axis)
@@ -61,6 +70,9 @@ class OpeningMotion private constructor(val groups: List<Group>) {
             return IDENTITY.copyOf()
         }
     }
+
+    /** v3.55.4: whether any group opens a second way (a turn-tilt sash). */
+    val hasAlternate: Boolean = groups.any { it.alternateOperation != null }
 
     /** The transform of every group at openness [t], group for group. */
     fun transformsAt(t: Float): List<FloatArray> = groups.map { it.transformAt(t) }

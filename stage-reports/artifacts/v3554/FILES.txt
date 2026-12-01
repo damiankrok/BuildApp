@@ -1,0 +1,14 @@
+v3.55.4 files changed
+- packages/geometry/src/finish-regions.ts      straightenOutlines, weld, leg snap; tidy = snap -> straighten -> check
+- packages/geometry/src/surface-regions.ts     regionCovers, revealLinings
+- packages/geometry/src/compile.ts             reveal linings (module fills); collar in the roof's material
+- packages/geometry/src/roof-compiler.ts       collar 0.05 m wide, 0.025 m rise
+- packages/geometry/src/fills.ts               TURN_TILT states both ways (alternate); DOOR_SILL_MAX_M
+- packages/geometry/src/types.ts               MeshMotion.alternate
+- apps/android/.../scene/Bundle.kt             BundleAlternate
+- apps/android/.../presentation/OpeningMotion.kt  signed openness: negative = the second way
+- apps/android/.../ui/PreviewViewModel.kt      two-way elements alternate on successive openings
+- apps/android/.../presentation/RoofCover.kt   rooflights not blockers; shortened tiles
+- apps/android/.../presentation/PresentationMode.kt  deck gap strength
+- apps/android/app/src/main/materials/technical.mat (+ technical.filamat)  decking as laid
+- stage-reports/artifacts/v3554/API_CHECK.md   the live API check (text facts only)

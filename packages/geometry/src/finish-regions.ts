@@ -38,11 +38,7 @@ export function tidyFinishRegions(model: CanonicalBuildingModel): { model: Canon
   const planes = (ids: readonly string[]) => planeSurface(ids.map((id) => planeById.get(id)).filter((p): p is RoofPlane => p !== undefined), () => [])
   const walls = new Map(model.walls.map((w) => [w.id, w]))
   const tidied: FinishTidy[] = []
-  const regions = model.surfaceRegions.map((r): SurfaceRegion => {
-    const w = walls.get(r.hostId)
-    if (!w || r.face !== 'OUTER' || !r.outline) return r
-    const level = levels.get(w.levelId)
-    if (!level) return r
+  function snapOutline(r: SurfaceRegion, w: CanonicalBuildingModel['walls'][number], level: CanonicalBuildingModel['levels'][number]): Array<{ a: number; b: number }> {
     const L = Math.hypot(w.end.x - w.start.x, w.end.z - w.start.z)
     const H = w.height
     const top = wallTopFunction(w, level, roofs, { a0: 0, a1: L }, planes).top
@@ -53,12 +49,12 @@ export function tidyFinishRegions(model: CanonicalBuildingModel): { model: Canon
       // under a gable frame's band, the strip from its lower edge up is hidden from the front: the finish that
       // reaches that edge runs on up behind it, as the elevation shows it continuing
       const band = hiddenFrom(a)
-      return band !== undefined && p.b >= band - FINISH_UNDER_BAND_M
+      return typeof band === 'number' && p.b >= band - FINISH_UNDER_BAND_M
     }
     // v3.55.3: an opening standing at the region's edge, a strip short of it, stands in the band (the elevation draws
     // the door inside the dark panel): the edge goes to the opening's far jamb; the compiler cuts the opening out
-    const b0r = Math.min(...r.outline.map((q) => q.b))
-    const b1r = Math.max(...r.outline.map((q) => q.b))
+    const b0r = Math.min(...(r.outline ?? []).map((q) => q.b))
+    const b1r = Math.max(...(r.outline ?? []).map((q) => q.b))
     const inBand = model.openings.filter((o) => o.wallId === w.id).filter((o) => {
       const lo = Math.max(o.sill, b0r)
       const hi = Math.min(o.sill + o.height, b1r)
@@ -73,18 +69,52 @@ export function tidyFinishRegions(model: CanonicalBuildingModel): { model: Canon
         if (a > o1 && a - o1 <= FINISH_OPENING_GAP_M) return r6(o0)
         if (a < o0 && o0 - a <= FINISH_OPENING_GAP_M) return r6(o1)
       }
+      return toLeg(a)
+    }
+    // v3.55.4 (OWNER: a white sliver between the frame's leg and the timber): an edge a strip beside a gable frame's
+    // leg goes to the leg's edge, behind which the wall is hidden whole
+    const isLeg = (a: number): boolean => hiddenFrom(Math.min(Math.max(a, 0), L)) === 'LEG'
+    const toLeg = (a: number): number => {
+      if (isLeg(a)) return a
+      for (const d of [-FINISH_SNAP_M, FINISH_SNAP_M]) {
+        if (!isLeg(a + d)) continue
+        let inLeg = a + d
+        let out = a
+        for (let i = 0; i < 30; i++) {
+          const mid = (inLeg + out) / 2
+          if (isLeg(mid)) inLeg = mid
+          else out = mid
+        }
+        return r6(inLeg)
+      }
       return a
     }
-    const snapped = r.outline.map((p) => ({
+    return (r.outline ?? []).map((p) => ({
       a: p.a < FINISH_SNAP_M ? 0 : p.a > L - FINISH_SNAP_M ? r6(L) : toJamb(p.a),
       b: p.b < FINISH_SNAP_M ? 0 : reachesTop(p) ? r6(H) : p.b,
     }))
+  }
+  // first each outline onto the wall's edges, then every face's outlines straightened together, then each checked
+  const snappedOf = new Map<string, Array<{ a: number; b: number }>>()
+  for (const r of model.surfaceRegions) {
+    const w = walls.get(r.hostId)
+    if (!w || r.face !== 'OUTER' || !r.outline) continue
+    const level = levels.get(w.levelId)
+    if (!level) continue
+    snappedOf.set(r.id, clean(snapOutline(r, w, level)))
+  }
+  const straight = straightenOutlines(model.surfaceRegions.map((r) => (snappedOf.has(r.id) ? { ...r, outline: snappedOf.get(r.id) } : r)).filter((r) => snappedOf.has(r.id)))
+  const regions = model.surfaceRegions.map((r0): SurfaceRegion => {
+    const snapped = straight.get(r0.id) ?? snappedOf.get(r0.id)
+    if (!snapped || !r0.outline) return r0
+    const r = r0
     const outline = clean(snapped)
-    if (outline.length < 3) return r
+    if (outline.length < 3) return r0
     const rect = { a0: Math.min(...outline.map((p) => p.a)), a1: Math.max(...outline.map((p) => p.a)), b0: Math.min(...outline.map((p) => p.b)), b1: Math.max(...outline.map((p) => p.b)) }
-    if (outlineProblem(outline, rect, false)) return r
-    if (outline.length === r.outline.length && outline.every((p, i) => p.a === r.outline?.[i].a && p.b === r.outline?.[i].b)) return r
-    tidied.push({ regionId: r.id, before: r.outline.length, after: outline.length })
+    if (outlineProblem(outline, rect, false)) return r0
+    const before = r0.outline ?? []
+    if (outline.length === before.length && outline.every((p, i) => p.a === before[i].a && p.b === before[i].b)) return r0
+    tidied.push({ regionId: r.id, before: before.length, after: outline.length })
     return { ...r, rect, outline }
   })
   if (tidied.length === 0) return { model, tidied }
@@ -99,7 +129,7 @@ export function tidyFinishRegions(model: CanonicalBuildingModel): { model: Canon
  * face), the wall-local height of the plate's band's lower edge at wall position `a`; undefined where no band is in
  * front (beside the plate, or in front of a leg, which hides the whole column).
  */
-function bandAbove(model: CanonicalBuildingModel, w: CanonicalBuildingModel['walls'][number], baseElevation: number): (a: number) => number | undefined {
+function bandAbove(model: CanonicalBuildingModel, w: CanonicalBuildingModel['walls'][number], baseElevation: number): (a: number) => number | 'LEG' | undefined {
   const L = Math.hypot(w.end.x - w.start.x, w.end.z - w.start.z)
   const ux = (w.end.x - w.start.x) / L
   const uz = (w.end.z - w.start.z) / L
@@ -131,7 +161,7 @@ function bandAbove(model: CanonicalBuildingModel, w: CanonicalBuildingModel['wal
       const u = ((x - p.start.x) * (p.end.x - p.start.x) + (z - p.start.z) * (p.end.z - p.start.z)) / pl
       if (u < 0 || u > pl) continue
       const y = at(p.bottom, u)
-      if (y <= baseY + 0.05) return undefined // a leg: the column is hidden whole
+      if (y <= baseY + 0.05) return 'LEG' // a leg: the column is hidden whole
       return y - baseY
     }
     return undefined
@@ -155,4 +185,161 @@ function clean(p: Array<{ a: number; b: number }>): Array<{ a: number; b: number
     out = kept
   }
   return out
+}
+
+/** v3.55.4: how far a traced outline may move when its pixel steps are straightened (under two 2 cm cells). */
+export const FINISH_STRAIGHTEN_M = 0.035
+/** v3.55.4: an edge this close to vertical or level (degrees), and at least `FINISH_AXIS_MIN_M` long, is made so. */
+export const FINISH_AXIS_DEG = 4
+export const FINISH_AXIS_MIN_M = 0.3
+/** v3.55.4: two regions' vertices this close on one face are one vertex (two cells of trace). */
+export const FINISH_WELD_M = 0.04
+
+type AB = { a: number; b: number }
+const keyOf = (p: AB): string => `${p.a},${p.b}`
+const lexLess = (p: AB, q: AB): boolean => p.a < q.a || (p.a === q.a && p.b < q.b)
+
+/**
+ * v3.55.4 (OWNER: "malowanie nierówne"): an outline traced from an elevation's pixels is a staircase of 2 cm cells —
+ * a diagonal boundary a flight of tiny steps, a vertical one drifting a cell sideways every metre. Each outline is
+ * cut at the vertices where the set of regions sharing it changes, every piece simplified (Douglas–Peucker within
+ * `FINISH_STRAIGHTEN_M`), a piece two regions share simplified once, in one orientation, so both keep the same
+ * boundary — no gap, no overlap. Then an edge within `FINISH_AXIS_DEG` of vertical or level is made so, its two ends
+ * moved to their mean on every outline that holds them. By wall face; outlines with nothing to straighten are left.
+ */
+export function straightenOutlines(regions: readonly SurfaceRegion[]): Map<string, AB[]> {
+  const out = new Map<string, AB[]>()
+  const groups = new Map<string, SurfaceRegion[]>()
+  for (const r of regions) {
+    if (!r.outline || (r.face !== 'OUTER' && r.face !== 'INNER')) continue
+    const k = `${r.hostId}|${r.face}`
+    groups.set(k, [...(groups.get(k) ?? []), r])
+  }
+  for (const group0 of groups.values()) {
+    group0.sort((x, y) => (x.id < y.id ? -1 : x.id > y.id ? 1 : 0))
+    // two traces of one boundary land a cell apart: their vertices within `FINISH_WELD_M` become one (the least)
+    const reps: AB[] = []
+    for (const r of group0) for (const p of r.outline ?? []) reps.push(p)
+    reps.sort((p, q) => (lexLess(p, q) ? -1 : lexLess(q, p) ? 1 : 0))
+    const weld = new Map<string, AB>()
+    const kept: AB[] = []
+    for (const p of reps) {
+      if (weld.has(keyOf(p))) continue
+      const near = kept.find((q) => Math.abs(q.a - p.a) <= FINISH_WELD_M && Math.abs(q.b - p.b) <= FINISH_WELD_M)
+      if (near) weld.set(keyOf(p), near)
+      else {
+        kept.push(p)
+        weld.set(keyOf(p), p)
+      }
+    }
+    let welded = false
+    const group = group0.map((r) => {
+      const ring: AB[] = []
+      for (const p of r.outline ?? []) {
+        const q = weld.get(keyOf(p)) ?? p
+        if (q !== p) welded = true
+        const last = ring[ring.length - 1]
+        if (!last || last.a !== q.a || last.b !== q.b) ring.push(q)
+      }
+      while (ring.length > 1 && ring[0].a === ring[ring.length - 1].a && ring[0].b === ring[ring.length - 1].b) ring.pop()
+      return { ...r, outline: ring }
+    })
+    const owners = new Map<string, string[]>()
+    for (const r of group) for (const p of r.outline ?? []) owners.set(keyOf(p), [...new Set([...(owners.get(keyOf(p)) ?? []), r.id])])
+    const sig = (p: AB): string => (owners.get(keyOf(p)) ?? []).join('|')
+    const simplified = new Map<string, AB[]>()
+    const next = new Map<string, AB[]>()
+    for (const r of group) {
+      const ring = r.outline ?? []
+      const n = ring.length
+      if (n < 3) continue
+      // anchors: where the owners change, else the ring's least vertex and the one farthest from it
+      let anchors = ring.map((_, i) => i).filter((i) => sig(ring[i]) !== sig(ring[(i + n - 1) % n]) || sig(ring[i]) !== sig(ring[(i + 1) % n]))
+      if (anchors.length < 2) {
+        let lo = 0
+        for (let i = 1; i < n; i++) if (lexLess(ring[i], ring[lo])) lo = i
+        let far = (lo + 1) % n
+        for (let i = 0; i < n; i++) if (Math.hypot(ring[i].a - ring[lo].a, ring[i].b - ring[lo].b) > Math.hypot(ring[far].a - ring[lo].a, ring[far].b - ring[lo].b)) far = i
+        anchors = [lo, far].sort((x, y) => x - y)
+      }
+      const result: AB[] = []
+      for (let k = 0; k < anchors.length; k++) {
+        const i0 = anchors[k]
+        const i1 = anchors[(k + 1) % anchors.length]
+        const chain: AB[] = []
+        for (let i = i0; ; i = (i + 1) % n) {
+          chain.push(ring[i])
+          if (i === i1 && chain.length > 1) break
+        }
+        // one orientation for a chain whoever holds it
+        const flip = lexLess(chain[chain.length - 1], chain[0])
+        const canon = flip ? [...chain].reverse() : chain
+        const ck = canon.map(keyOf).join(';')
+        let s = simplified.get(ck)
+        if (!s) {
+          s = douglasPeucker(canon, FINISH_STRAIGHTEN_M)
+          simplified.set(ck, s)
+        }
+        const piece = flip ? [...s].reverse() : s
+        result.push(...piece.slice(0, -1))
+      }
+      if (result.length >= 3 && (result.length < n || welded)) next.set(r.id, result)
+    }
+    if (next.size === 0) continue
+    // make near-vertical and near-level edges exact, a vertex moved once and the same on every outline
+    const moved = new Map<string, AB>()
+    const tan = Math.tan((FINISH_AXIS_DEG * Math.PI) / 180)
+    for (const r of group) {
+      const ring = next.get(r.id)
+      if (!ring) continue
+      for (let i = 0; i < ring.length; i++) {
+        const p = ring[i]
+        const q = ring[(i + 1) % ring.length]
+        const da = Math.abs(q.a - p.a)
+        const db = Math.abs(q.b - p.b)
+        if (Math.hypot(da, db) < FINISH_AXIS_MIN_M || (da === 0 || db === 0)) continue
+        if (moved.has(keyOf(p)) || moved.has(keyOf(q))) continue
+        if (da <= tan * db) {
+          const a = r6((p.a + q.a) / 2)
+          moved.set(keyOf(p), { a, b: p.b })
+          moved.set(keyOf(q), { a, b: q.b })
+        } else if (db <= tan * da) {
+          const b = r6((p.b + q.b) / 2)
+          moved.set(keyOf(p), { a: p.a, b })
+          moved.set(keyOf(q), { a: q.a, b })
+        }
+      }
+    }
+    for (const [id, ring] of next) out.set(id, ring.map((p) => moved.get(keyOf(p)) ?? p))
+  }
+  return out
+}
+
+/** Douglas–Peucker on an open chain, its ends kept; the farthest point first, the earlier on a tie. */
+function douglasPeucker(chain: readonly AB[], tol: number): AB[] {
+  if (chain.length <= 2) return [...chain]
+  const keep = new Array<boolean>(chain.length).fill(false)
+  keep[0] = true
+  keep[chain.length - 1] = true
+  const stack: Array<[number, number]> = [[0, chain.length - 1]]
+  while (stack.length > 0) {
+    const [i0, i1] = stack.pop() as [number, number]
+    const p = chain[i0]
+    const q = chain[i1]
+    const L = Math.hypot(q.a - p.a, q.b - p.b)
+    let best = -1
+    let bestD = tol
+    for (let i = i0 + 1; i < i1; i++) {
+      const c = chain[i]
+      const d = L < 1e-12 ? Math.hypot(c.a - p.a, c.b - p.b) : Math.abs((q.a - p.a) * (p.b - c.b) - (p.a - c.a) * (q.b - p.b)) / L
+      if (d > bestD) {
+        bestD = d
+        best = i
+      }
+    }
+    if (best < 0) continue
+    keep[best] = true
+    stack.push([i0, best], [best, i1])
+  }
+  return chain.filter((_, i) => keep[i])
 }

@@ -233,11 +233,20 @@ object RoofCover {
     val COVERED_PARTS: Set<GeometryPart> = setOf(GeometryPart.ROOF, GeometryPart.ROOF_PLANE)
 
     /** The parts whose footprint no tile may cross: what stands through or sits in a roof. */
+    /**
+     * v3.55.4: only a stack. A rooflight always stands in an opening the compiler cut, so the tiles are already trimmed
+     * to its edge (and shortened along the slope); blocking its plan box as well dropped whole tiles round it, the wide
+     * bare bands the OWNER saw. Its flashing collar covers the joint.
+     */
     val BLOCKER_PARTS: Set<GeometryPart> = setOf(
         GeometryPart.CHIMNEY,
-        GeometryPart.ROOFLIGHT_FRAME,
-        GeometryPart.ROOFLIGHT_GLASS,
     )
+
+    /** v3.55.4: a tile is shortened at an opening or a stack only while this much of its length is left. */
+    const val MIN_SHORTENED_FRACTION: Double = 0.3
+
+    /** v3.55.4: how far a shortened tile's end stays back from the place along it last proved on the surface. */
+    const val SHORTEN_CLEAR_M: Double = 0.02
 
     const val VERTICES_ACROSS: Int = 5
 
@@ -424,6 +433,12 @@ object RoofCover {
             }
         }
 
+        /**
+         * v3.55.4 (OWNER: "zbyt duże pasy przerw" round rooflights): a tile that cannot lie whole — its course runs into
+         * an opening or a stack — is shortened to the last place along it that is proved on the surface and clear,
+         * from its head down (the course below an opening) or from its tail up (the course above one), as long as at
+         * least [MIN_SHORTENED_FRACTION] of it is left. Only when neither fits is it left out, as before.
+         */
         private fun layTile(
             plane: CoverPlane,
             start: Double,
@@ -435,10 +450,43 @@ object RoofCover {
             samples: List<Double>,
             sampleCoverage: List<List<DoubleArray>>,
         ) {
+            val whole = tryTile(plane, start, tail, head, round, tailCoverage, headCoverage, samples, sampleCoverage) ?: return
+            if (whole != TileDrop.OFF_SURFACE && whole != TileDrop.BLOCKED) return drop(whole)
+            val shortest = (head - tail) * MIN_SHORTENED_FRACTION
+            val inRange = samples.indices.filter { samples[it] > tail + 1e-6 && samples[it] < head - 1e-6 }
+            for (k in inRange.reversed()) {
+                // a step clear of the place proved on the surface, so the shortened end never sits on the cut's edge
+                val h = samples[k] - SHORTEN_CLEAR_M
+                if (h - tail < shortest) break
+                val keep = samples.filter { it < h - 1e-9 } + h
+                if (tryTile(plane, start, tail, h, min(round, (h - tail) / 2.0), tailCoverage, plane.coverage(h), keep, keep.map { plane.coverage(it) }) == null) return
+            }
+            for (k in inRange) {
+                val t = samples[k] + SHORTEN_CLEAR_M
+                if (head - t < shortest) break
+                val r = min(round, (head - t) / 2.0)
+                val keep = listOf(t, t + r) + samples.filter { it > t + r + 1e-9 }
+                if (tryTile(plane, start, t, head, r, intersect(plane.coverage(t), plane.coverage(t + r)), headCoverage, keep, keep.map { plane.coverage(it) }) == null) return
+            }
+            drop(whole)
+        }
+
+        /** Lays one tile and returns null, or lays nothing and returns why. */
+        private fun tryTile(
+            plane: CoverPlane,
+            start: Double,
+            tail: Double,
+            head: Double,
+            round: Double,
+            tailCoverage: List<DoubleArray>,
+            headCoverage: List<DoubleArray>,
+            samples: List<Double>,
+            sampleCoverage: List<List<DoubleArray>>,
+        ): TileDrop? {
             val w = spec.moduleWidth
             val end = start + w
-            val tailSpan = bestSpan(tailCoverage, start, end) ?: return drop(TileDrop.OFF_SURFACE)
-            val headSpan = bestSpan(headCoverage, start, end) ?: return drop(TileDrop.OFF_SURFACE)
+            val tailSpan = bestSpan(tailCoverage, start, end) ?: return TileDrop.OFF_SURFACE
+            val headSpan = bestSpan(headCoverage, start, end) ?: return TileDrop.OFF_SURFACE
             val n = VERTICES_ACROSS
             val tailT = DoubleArray(n)
             val tailS = DoubleArray(n)
@@ -452,14 +500,14 @@ object RoofCover {
             }
             val tailWidth = tailS[n - 1] - tailS[0]
             val headWidth = headS[n - 1] - headS[0]
-            if ((tailWidth + headWidth) / 2.0 < spec.minimumWidthFraction * w) return drop(TileDrop.TOO_NARROW)
+            if ((tailWidth + headWidth) / 2.0 < spec.minimumWidthFraction * w) return TileDrop.TOO_NARROW
 
             for ((k, t) in samples.withIndex()) {
                 val f = ((t - tail) / (head - tail)).coerceIn(0.0, 1.0)
                 val left = tailS[0] + (headS[0] - tailS[0]) * f
                 val right = tailS[n - 1] + (headS[n - 1] - tailS[n - 1]) * f
                 val covered = sampleCoverage[k].any { it[0] - ON_SURFACE_TOLERANCE <= left && right <= it[1] + ON_SURFACE_TOLERANCE }
-                if (!covered) return drop(TileDrop.OFF_SURFACE)
+                if (!covered) return TileDrop.OFF_SURFACE
             }
 
             val corners = listOf(
@@ -468,7 +516,7 @@ object RoofCover {
                 plane.at(headS[n - 1], head, 0.0),
                 plane.at(headS[0], head, 0.0),
             )
-            if (blockers.any { blocks(it, corners) }) return drop(TileDrop.BLOCKED)
+            if (blockers.any { blocks(it, corners) }) return TileDrop.BLOCKED
 
             val first = positions.size / 3
             val centre = start + w / 2.0
@@ -521,6 +569,7 @@ object RoofCover {
                 triangle(topA, footB, topB, null)
             }
             tiles++
+            return null
         }
 
         /**

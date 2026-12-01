@@ -41,6 +41,8 @@ export const SWING_OPEN_DEGREES = 88
 export const TURN_OPEN_DEGREES = 80
 /** How far a tilting sash tips its top inward about its bottom edge. */
 export const TILT_OPEN_DEGREES = 12
+/** v3.55.4: a sash whose opening starts at most this high stands on the floor: a door to walk through, opened first. */
+export const DOOR_SILL_MAX_M = 0.3
 /** What is left of a rolled-up sectional door in its head, as a share of its height. */
 export const ROLLED_KEEP = 0.06
 /** How much of its own width a sliding pane travels over its fixed neighbour. */
@@ -273,7 +275,7 @@ export function compileWindowFill(win: Window, opening: Opening, f: WallFrame): 
       localRing(ring, f, pa0, pa1, innerB0, top, sw, sc0, sc0 + sd)
       const pane: Triangle[] = []
       localBox(pane, f, pa0 + sw, pa1 - sw, innerB0 + sw, top - sw, gc0, gc1)
-      const motion = sashMotion(sash, k, n, f, { pa0, pa1, b0: innerB0, b1: top, cMid: c0 + win.frameDepth / 2, depth: sd }, group)
+      const motion = sashMotion(sash, k, n, f, { pa0, pa1, b0: innerB0, b1: top, cMid: c0 + win.frameDepth / 2, depth: sd, door: win.module?.type === 'BALCONY_DOOR' || opening.sill <= DOOR_SILL_MAX_M }, group)
       if (motion) group++
       // the sash laps over the frame on the room side, as a real sash does: a lip proud of the frame's inner face
       if (motion || win.module?.type === 'SLIDING_HS') localRing(ring, f, pa0 - SASH_LAP_M, pa1 + SASH_LAP_M, innerB0 - SASH_LAP_M, top + SASH_LAP_M, sw + SASH_LAP_M, c1, c1 + SASH_LIP_M)
@@ -361,21 +363,25 @@ function sashMotion(
   k: number,
   n: number,
   f: WallFrame,
-  e: { pa0: number; pa1: number; b0: number; b1: number; cMid: number; depth: number },
+  e: { pa0: number; pa1: number; b0: number; b1: number; cMid: number; depth: number; door?: boolean },
   group: number,
 ): MeshMotion | undefined {
   const inward = scale(f.n, -1)
-  if (sash.operation === 'TILT' || sash.operation === 'TURN_TILT') {
-    // The top tips inward about the bottom edge: rotating `up` towards `inward` is about up × inward.
-    return { group, operation: 'TILT', rotate: { origin: wallPoint(f, e.pa0, e.b0, e.cMid), axis: unit(cross(f.up, inward)), degrees: TILT_OPEN_DEGREES } }
+  // The top tips inward about the bottom edge: rotating `up` towards `inward` is about up × inward.
+  const tilt = { origin: wallPoint(f, e.pa0, e.b0, e.cMid), axis: unit(cross(f.up, inward)), degrees: TILT_OPEN_DEGREES }
+  // Hinged on the stated edge, else on the pane's outer edge (the end of the row it stands at).
+  const hinge = sash.hinge ?? (k < n / 2 ? 'LEFT' : 'RIGHT')
+  const across = hinge === 'LEFT' ? f.u : scale(f.u, -1)
+  const turn = { origin: wallPoint(f, hinge === 'LEFT' ? e.pa0 : e.pa1, e.b0, e.cMid), axis: unit(cross(across, inward)), degrees: TURN_OPEN_DEGREES }
+  if (sash.operation === 'TURN_TILT') {
+    // v3.55.4 (OWNER: "okna przy balkonach powinny mieć nie tylko uchylenie, ale też otwarcie"): both ways, a door
+    // (a sash standing on the floor) opened first, a window tilted first
+    return e.door
+      ? { group, operation: 'TURN', rotate: turn, alternate: { operation: 'TILT', rotate: tilt } }
+      : { group, operation: 'TILT', rotate: tilt, alternate: { operation: 'TURN', rotate: turn } }
   }
-  if (sash.operation === 'TURN') {
-    // Hinged on the stated edge, else on the pane's outer edge (the end of the row it stands at).
-    const hinge = sash.hinge ?? (k < n / 2 ? 'LEFT' : 'RIGHT')
-    const hingeA = hinge === 'LEFT' ? e.pa0 : e.pa1
-    const across = hinge === 'LEFT' ? f.u : scale(f.u, -1)
-    return { group, operation: 'TURN', rotate: { origin: wallPoint(f, hingeA, e.b0, e.cMid), axis: unit(cross(across, inward)), degrees: TURN_OPEN_DEGREES } }
-  }
+  if (sash.operation === 'TILT') return { group, operation: 'TILT', rotate: tilt }
+  if (sash.operation === 'TURN') return { group, operation: 'TURN', rotate: turn }
   if (sash.operation === 'SLIDING') {
     // Over the fixed neighbour: towards the next pane, or the previous one at the end of the row.
     const towards = k + 1 < n ? 1 : -1
