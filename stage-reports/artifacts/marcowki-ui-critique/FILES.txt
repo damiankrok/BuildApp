@@ -1,0 +1,9 @@
+MARCOWKI-UI-CRITIQUE — files delivered privately (APK not in Git).
+APK built from commit 542667d6f0fe87349132b85aed8a1ca9972299db with -PpreviewVersionCode=1359;
+versionCode 1359, versionName 0.1359.0-owner, signer SHA-256
+6e48fac4afaa3d70e70de5bc608aa4c4194206a9e6bc993dab56382b921ca0da (same as 1357/1358), not testOnly;
+assets/scenes/marcowki-c-v35414.scene.json inside the APK: 680a3f4bb731d77430c2c81db968f243076dcc65c2648dcda2348a3023d47166 (unchanged).
+Not verified on a device or emulator in this session (none available): Android UI NOT_VERIFIED; checklist in INSTRUKCJA.txt.
+
+962b8b181844645e0c83c12da89e63c69223244a9015728bdfed2de1bfe5fe86  BuildPlan-Model-Preview-1359-arm64-v8a.apk
+701315cccf2577e9076ac987c3f9bd1e6de9611c6cac6bc59b3528db87139234  INSTRUKCJA.txt

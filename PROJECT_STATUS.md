@@ -12,7 +12,7 @@
 
 ## Current summary (read first)
 
-- **MARCOWKI-UI-CRITIQUE (2026-11-30): design critique of `apps/android` and fixes from it — no APK built.** Critique
+- **MARCOWKI-UI-CRITIQUE (2026-11-30): design critique of `apps/android` and fixes from it — APK 1359.** Owner test APK 1359 (arm64, `0.1359.0-owner`, signer `6e48fac4…ca0da`, scene `680a3f4b…` unchanged), hashes in `stage-reports/artifacts/marcowki-ui-critique/FILES.txt`. Critique
   snapshot `.impeccable/critique/2026-11-30T17-39-52Z__apps-android.md` (25/40; P1: engineering vocabulary on the
   import result and "czego brakuje"). Changes: the import result shows the verdict, one plain sentence and "Otwórz w 3D"
   first, the model assessment, measurement, sheets and completeness record folded under "Szczegóły analizy"; the source
