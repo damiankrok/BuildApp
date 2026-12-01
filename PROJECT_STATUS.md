@@ -24,7 +24,9 @@
   plate (the roof keeps only the cap), ground undersides levelled + one PLINTH under the exact union. Held on all 129
   registered models: 0 invalid, 0 new compile errors, 0 new closure findings; 18 frames unified, 25 plinths, 2005
   moving meshes. Stage B (API contract) not run: no key in this container (Anthropic hosts take no network secret;
-  `BUILDPLAN_ANTHROPIC_API_KEY` as an environment variable, new session). Android UI NOT_VERIFIED (no device).
+  `BUILDPLAN_ANTHROPIC_API_KEY` as an environment variable, new session). Full vitest 4793 pass, 10 fail = the
+  pre-session architecture tests; Android JVM green; lint unchanged. APK 1363 (`stage-reports/artifacts/v3551/FILES.txt`).
+  Android UI NOT_VERIFIED (no device).
 - **MARCOWKI-AUDIT round 2 (2026-12-01): only Marcówki in the app, doors and windows open on a tap, glass reads as
   glass — showcase `marcowki-c-v35423`, APK 1362.** Hashes `stage-reports/artifacts/marcowki-audit-r2/FILES.txt`; full vitest 4774 pass (10 pre-session architecture failures). The old model appeared because the app restored the last chosen
   house (`marcowki-c-v35414`); now every exported scene lives in `apps/android/app/scenes` and the build ships the
