@@ -45,7 +45,7 @@ import { SOLVER_V2_VERSION, isReconstructionFailure, reconstructV2, verifyReplay
 import type { PlanDiagnosticsReport, ReconstructionV2Phase, ReconstructionV2Result, RoofFeatureCorrection } from '@buildapp/reconstruction'
 import { serializeModel } from '@buildapp/model'
 import type { CanonicalBuildingModel } from '@buildapp/model'
-import { compileBuilding, geometryClosureAudit } from '@buildapp/geometry'
+import { applyDeliveryRules, compileBuilding, geometryClosureAudit } from '@buildapp/geometry'
 import type { ClosureReport } from '@buildapp/geometry'
 import { buildMobileSceneBundle, loadBundle, serializeBundle, sha256 } from '@buildapp/mobile-scene'
 import { AnalysisError, PHASE_STAGE as FAILURE_STAGE, RecogniserFailure, reconstructionError, recogniserFailureKind, throwIfAborted, toAnalysisError } from './errors.js'
@@ -642,6 +642,14 @@ async function runAnalysisAt(input: AnalysisInput, options: AnalysisOptions, rea
         ;(reconstruction as { model: typeof reconstruction.model }).model = options.patchedModel.model
         trace.record('BUILDING_MODEL', 'CORRECTIONS', 'PASSED', { patched: 1 })
       } else trace.record('BUILDING_MODEL', 'CORRECTIONS', 'DEGRADED', { patched: 0 }, { reasonCode: 'PATCH_BASE_MISMATCH', detail: `the corrections were made on ${options.patchedModel.baseSha256.slice(0, 12)}; this run built ${base.slice(0, 12)}` })
+    }
+    {
+      // v3.55 delivery rules (`applyDeliveryRules`): joinery modules, one plate per gable frame, one ground base.
+      const rules = applyDeliveryRules(reconstruction.model)
+      ;(reconstruction as { model: typeof reconstruction.model }).model = rules.model
+      const r = rules.record
+      if (r.joinery.length + r.gableFrames.length + r.groundBase.deepened.length > 0 || r.groundBase.plinthId)
+        trace.record('BUILDING_MODEL', 'DELIVERY_RULES', 'PASSED', { modules: r.joinery.length, opening: r.joinery.filter((a) => a.module.type !== 'WINDOW_FIXED').length, gableFrames: r.gableFrames.length, plinth: r.groundBase.plinthId ? 1 : 0 })
     }
     const model = reconstruction.model
     const modelText = serializeModel(model)

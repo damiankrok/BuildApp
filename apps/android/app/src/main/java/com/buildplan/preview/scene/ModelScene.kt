@@ -62,6 +62,8 @@ class ScenePart(
      * after this build still draws in the colour the exporter chose.
      */
     val rawSemanticGroup: String? = null,
+    /** v3.55: how this part moves when its element opens, as the bundle states it; null for a part that stays. */
+    val motion: BundleMotion? = null,
 )
 
 /** The compiler's geometry-part vocabulary, with a fallback that never throws. */
@@ -332,6 +334,7 @@ class ModelScene(
                                 objectParts,
                             ),
                             rawSemanticGroup = mesh.semanticGroup,
+                            motion = mesh.motion,
                         ),
                     )
                     vertexCursor += mesh.triangleCount * 3

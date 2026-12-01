@@ -40,7 +40,7 @@
  */
 import { roofOpeningUndersideShift, type Level, type PlanRect, type Roof, type RoofOpening, type Vec2, type RoofEdgeSide } from '@buildapp/model'
 import { quadOut, triOut, worldBox } from './primitives.js'
-import { v3, type Triangle, type Vec3 } from './types.js'
+import { v3, type MeshMotion, type Triangle, type Vec3 } from './types.js'
 
 export type RoofGeometry = {
   kind: Roof['kind']
@@ -426,7 +426,8 @@ export function compileRoofTrims(roof: Roof, g: RoofGeometry): RoofTrim[] {
         return tris
       }
       const side = end.side.toLowerCase().replace('_', '-')
-      trims.push({ id: `${roof.id}:verge-${side}`, kind: 'VERGE', side: end.side, triangles: chevronSolid(k, end.width - k), materialId: v.materialId })
+      // v3.55: an end whose board is a GABLE_FRAME panel compiles only its covering cap here.
+      if (!end.frameId) trims.push({ id: `${roof.id}:verge-${side}`, kind: 'VERGE', side: end.side, triangles: chevronSolid(k, end.width - k), materialId: v.materialId })
       if (k > 0) trims.push({ id: `${roof.id}:verge-cap-${side}`, kind: 'VERGE_CAP', side: end.side, triangles: chevronSolid(0, k), materialId: v.cap?.materialId })
     }
   }
@@ -472,7 +473,11 @@ export function roofBreaksAlong(g: RoofGeometry, p: Vec2, d: Vec2, L: number): n
 // Rooflight fills
 // ---------------------------------------------------------------------------
 
-export type RooflightPiece = { part: 'ROOFLIGHT_FRAME' | 'ROOFLIGHT_GLASS'; triangles: Triangle[] }
+export type RooflightPiece = { part: 'ROOFLIGHT_FRAME' | 'ROOFLIGHT_GLASS'; triangles: Triangle[]; motion?: MeshMotion }
+
+/** v3.55: how far a rooflight sash opens: a centre-pivot sash turns, a top-hung one lifts its bottom out. */
+export const PIVOT_OPEN_DEGREES = 25
+export const TOP_HUNG_OPEN_DEGREES = 30
 
 const rectCorners = (r: PlanRect): Vec2[] => [
   { x: r.minX, z: r.minZ },
@@ -524,7 +529,7 @@ function ringBetweenPlanes(out: Triangle[], outer: PlanRect, inner: PlanRect, yT
  * pane parallel to the roof at mid-depth inside the frame. Both are
  * separate, non-structural solids.
  */
-export function compileRooflightFill(fill: { frameWidth: number; glassThickness: number }, opening: RoofOpening, g: RoofGeometry, roof: Roof): RooflightPiece[] {
+export function compileRooflightFill(fill: { frameWidth: number; glassThickness: number; module?: { type: string; rooflight?: 'CENTRE_PIVOT' | 'TOP_HUNG' } }, opening: RoofOpening, g: RoofGeometry, roof: Roof): RooflightPiece[] {
   const fw = fill.frameWidth
   const outer = opening.footprint
   const inner = { minX: outer.minX + fw, maxX: outer.maxX - fw, minZ: outer.minZ + fw, maxZ: outer.maxZ - fw }
@@ -544,18 +549,53 @@ export function compileRooflightFill(fill: { frameWidth: number; glassThickness:
     (x, z) => top(x, z) - midDepth + gt,
     (x, z) => top(x, z) - midDepth - gt,
   )
+  const motion = fill.module?.type === 'ROOFLIGHT' ? rooflightMotion(fill.module.rooflight ?? 'CENTRE_PIVOT', paneRect, (x, z) => top(x, z) - midDepth) : undefined
   return [
     { part: 'ROOFLIGHT_FRAME', triangles: frame },
-    { part: 'ROOFLIGHT_GLASS', triangles: glass },
+    { part: 'ROOFLIGHT_GLASS', triangles: glass, ...(motion ? { motion } : {}) },
   ]
+}
+
+/**
+ * A rooflight sash's motion over the pane rectangle `r` lying on the surface `y(x, z)`: about the horizontal line
+ * across the slope, through the pane's middle (CENTRE_PIVOT) or along its top edge (TOP_HUNG), the downhill edge
+ * moving out of the roof. Undefined on a level pane (no slope to read "across" from).
+ */
+function rooflightMotion(kind: 'CENTRE_PIVOT' | 'TOP_HUNG', r: PlanRect, y: (x: number, z: number) => number): MeshMotion | undefined {
+  const cx = (r.minX + r.maxX) / 2
+  const cz = (r.minZ + r.maxZ) / 2
+  const e = 0.05
+  const gx = (y(cx + e, cz) - y(cx - e, cz)) / (2 * e)
+  const gz = (y(cx, cz + e) - y(cx, cz - e)) / (2 * e)
+  const g = Math.hypot(gx, gz)
+  if (g < 1e-6) return undefined
+  // Downhill in plan, and the 3D direction down the slope.
+  const dx = -gx / g
+  const dz = -gz / g
+  const down = (() => {
+    const v = { x: dx, y: -g, z: dz }
+    const l = Math.hypot(v.x, v.y, v.z)
+    return { x: v.x / l, y: v.y / l, z: v.z / l }
+  })()
+  // Across the slope, horizontal; the sign that lifts the downhill edge: (axis × down).y > 0.
+  let axis = { x: -dz, y: 0, z: dx }
+  const lift = axis.z * down.x - axis.x * down.z
+  if (lift < 0) axis = { x: -axis.x, y: 0, z: -axis.z }
+  // The pane's half length along the slope, from where the plan rectangle's edges cut the downhill line.
+  const halfPlan = Math.min(Math.abs(dx) > 1e-9 ? (r.maxX - r.minX) / 2 / Math.abs(dx) : Infinity, Math.abs(dz) > 1e-9 ? (r.maxZ - r.minZ) / 2 / Math.abs(dz) : Infinity)
+  const centre = v3(cx, y(cx, cz), cz)
+  if (kind === 'CENTRE_PIVOT') return { group: 0, operation: 'CENTRE_PIVOT', rotate: { origin: centre, axis, degrees: PIVOT_OPEN_DEGREES } }
+  const tx = cx - dx * halfPlan
+  const tz = cz - dz * halfPlan
+  return { group: 0, operation: 'TOP_HUNG', rotate: { origin: v3(tx, y(tx, tz), tz), axis, degrees: TOP_HUNG_OPEN_DEGREES } }
 }
 
 
 /** The gable ends that carry a verge board, with each end's width and depth. */
-export function vergeEnds(roof: Roof): Array<{ side: RoofEdgeSide; width: number; depth: number }> {
+export function vergeEnds(roof: Roof): Array<{ side: RoofEdgeSide; width: number; depth: number; frameId?: string }> {
   const v = roof.edgeMembers?.verge
   if (!v || roof.kind === 'FLAT') return []
-  if (v.ends && v.ends.length > 0) return v.ends.map((e) => ({ side: e.side, width: e.width, depth: e.depth }))
+  if (v.ends && v.ends.length > 0) return v.ends.map((e) => ({ side: e.side, width: e.width, depth: e.depth, ...(e.frameId ? { frameId: e.frameId } : {}) }))
   const sides: RoofEdgeSide[] = roof.ridgeAxis === 'X' ? ['MIN_X', 'MAX_X'] : ['MIN_Z', 'MAX_Z']
   return sides.map((side) => ({ side, width: v.width, depth: v.depth }))
 }

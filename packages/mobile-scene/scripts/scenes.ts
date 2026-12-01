@@ -17,6 +17,7 @@ import { createMarcowkiReferenceBuilding } from '@buildapp/reference-marcowki'
 import { modelOf } from '@buildapp/candidates'
 import { parseModel, serializeModel } from '@buildapp/model'
 import type { CanonicalBuildingModel } from '@buildapp/model'
+import { applyDeliveryRules } from '@buildapp/geometry'
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
 
@@ -937,12 +938,21 @@ export const SCENES: readonly SceneSpec[] = [
     key: 'marcowki-c-v35423',
     title: 'Marcówki — audyt 1:1 v3.54.23 (oddany)',
     subtitle: 'ODDANY: v3.54.22 + drzwi przesuwne od ogrodu i od wschodu (dwie tafle, jedna przesuwna); okna jednoszybowe stałe',
+    build: () => sealedOwnerModel('marcowki-c-v35423', '2ac7ee126a342a924c7a7fe28cb106708fb19976952209e49b24aaeb1ee1386e', 'owner-v35423'),
+  },
+  // v3.55 stage A + D + E (2026-12-01): the sealed v35423 through the general delivery rules every analyzer run now
+  // applies (`applyDeliveryRules`) — joinery modules with their motion, one plate per gable frame, one ground base.
+  // No rule names this house; the showcase, and the one scene the app ships.
+  {
+    key: 'marcowki-c-v35501',
+    title: 'Marcówki — moduły, rama, podłoże v3.55.1 (oddany)',
+    subtitle: 'ODDANY: v3.54.23 przez reguły ogólne: moduły stolarki z ruchem, rama szczytowa jedną płytą, jeden cokół',
     showcase: {
       title: 'Dom w marcówkach',
       subtitle: 'Model demonstracyjny — odtworzony z publicznego projektu, nie dokumentacja budowy',
       short: 'Marcówki',
     },
-    build: () => sealedOwnerModel('marcowki-c-v35423', '2ac7ee126a342a924c7a7fe28cb106708fb19976952209e49b24aaeb1ee1386e', 'owner-v35423'),
+    build: () => applyDeliveryRules(sealedOwnerModel('marcowki-c-v35423', '2ac7ee126a342a924c7a7fe28cb106708fb19976952209e49b24aaeb1ee1386e', 'owner-v35423')).model,
   },
 ]
 

@@ -267,12 +267,13 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
             objectKind: 'window',
             part: piece.part,
             levelId: wall.levelId,
-            solidId: `${win.id}:${piece.part}`,
+            solidId: piece.motion ? `${win.id}:${piece.part}:${piece.motion.group}` : `${win.id}:${piece.part}`,
             hostWallId: wall.id,
             openingId: o.id,
             structural: false,
             materialId: materialOf(win),
             triangles: piece.triangles,
+            ...(piece.motion ? { motion: piece.motion } : {}),
           })
         }
       }
@@ -284,12 +285,13 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
             objectKind: 'door',
             part: piece.part,
             levelId: wall.levelId,
-            solidId: `${door.id}:${piece.part}`,
+            solidId: piece.motion ? `${door.id}:${piece.part}:${piece.motion.group}` : `${door.id}:${piece.part}`,
             hostWallId: wall.id,
             openingId: o.id,
             structural: false,
             materialId: materialOf(door),
             triangles: piece.triangles,
+            ...(piece.motion ? { motion: piece.motion } : {}),
           })
         }
       }
@@ -371,7 +373,7 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
       const rl = rooflightByOpening.get(o.id)
       if (rl) {
         for (const piece of compileRooflightFill(rl, o, geometry, roof)) {
-          meshes.push({ objectId: rl.id, objectKind: 'rooflight', part: piece.part, levelId: roof.levelId, solidId: `${rl.id}:${piece.part}`, hostRoofId: id, openingId: o.id, structural: false, materialId: materialOf(rl), triangles: piece.triangles })
+          meshes.push({ objectId: rl.id, objectKind: 'rooflight', part: piece.part, levelId: roof.levelId, solidId: `${rl.id}:${piece.part}`, hostRoofId: id, openingId: o.id, structural: false, materialId: materialOf(rl), triangles: piece.triangles, ...(piece.motion ? { motion: piece.motion } : {}) })
         }
       }
     }
@@ -459,7 +461,7 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
       if (rl) {
         const g = planeAsRoofGeometry(plane)
         for (const piece of compileRooflightFill(rl, o, g, PLANE_ROOF_STANDIN)) {
-          meshes.push({ objectId: rl.id, objectKind: 'rooflight', part: piece.part, levelId: plane.levelId, solidId: `${rl.id}:${piece.part}`, hostRoofId: plane.id, openingId: o.id, structural: false, materialId: materialOf(rl), triangles: piece.triangles })
+          meshes.push({ objectId: rl.id, objectKind: 'rooflight', part: piece.part, levelId: plane.levelId, solidId: `${rl.id}:${piece.part}`, hostRoofId: plane.id, openingId: o.id, structural: false, materialId: materialOf(rl), triangles: piece.triangles, ...(piece.motion ? { motion: piece.motion } : {}) })
         }
       }
     }

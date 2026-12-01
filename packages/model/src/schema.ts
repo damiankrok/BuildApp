@@ -15,6 +15,7 @@
  * inferred from them, so a model that type-checks and a model that validates
  * are the same thing.
  */
+import { ModuleSchema } from './modules.js'
 import { z } from 'zod'
 import { EvidenceSchema, EvidenceSourceSchema } from './evidence.js'
 import { PlanPolygonSchema, PlanRectSchema, Vec2Schema, Vec3Schema, finite, nonNegative, positive } from './geometry-types.js'
@@ -293,6 +294,8 @@ export const WindowSchema = z
      * not name. Additive: a model without it is the model it was.
      */
     operations: z.array(z.enum(['FIXED', 'SLIDING', 'TILT', 'TURN_TILT'])).min(1).optional(),
+    /** The joinery module this window is (v3.55, additive; `modules.ts`): which panes open and how. */
+    module: ModuleSchema.optional(),
     materialId: IdSchema.optional(),
   })
   .strict()
@@ -350,6 +353,8 @@ export const DoorSchema = z
      * SERVICE door, an INTERIOR door. Absent: not stated.
      */
     usage: z.enum(['ENTRANCE', 'GARAGE', 'TERRACE', 'SERVICE', 'INTERIOR']).optional(),
+    /** The joinery module this door is (v3.55, additive; `modules.ts`). */
+    module: ModuleSchema.optional(),
     materialId: IdSchema.optional(),
   })
   .strict()
@@ -409,7 +414,24 @@ export const RoofEdgeMembersSchema = z
         depth: positive,
         materialId: IdSchema.optional(),
         /** The gable ends that carry a board, each with its own width and depth; absent = both ends, at `width` × `depth`. */
-        ends: z.array(z.object({ side: RoofEdgeSideSchema, width: positive, depth: positive }).strict()).min(1).optional(),
+        ends: z
+          .array(
+            z
+              .object({
+                side: RoofEdgeSideSchema,
+                width: positive,
+                depth: positive,
+                /**
+                 * v3.55 (additive): the GABLE_FRAME wall panel that IS this end's board — legs and rake band in one
+                 * plate. The roof then compiles no board at this end, only the covering cap over it; the strip still
+                 * shapes the roof plate. Absent: the roof's own board, as before.
+                 */
+                frameId: IdSchema.optional(),
+              })
+              .strict(),
+          )
+          .min(1)
+          .optional(),
         /**
          * AUDIT-1TO1 A1: the roof covering runs over the board. The top `thickness` of the board is the covering
          * (in `materialId`, or the roof's own material), its top flush with the slope and its outer face in the
@@ -514,6 +536,8 @@ export const RooflightSchema = z
     roofOpeningId: IdSchema,
     frameWidth: positive,
     glassThickness: positive,
+    /** The joinery module this rooflight is (v3.55, additive; `modules.ts`): how its sash opens. */
+    module: ModuleSchema.optional(),
     materialId: IdSchema.optional(),
   })
   .strict()

@@ -1545,7 +1545,19 @@
     "contentHash": "16eb822d560e2a02f64459b973b6b15c831226776bede4161d689a99b711060b",
     "meshCount": 185,
     "triangleCount": 15718,
-    "objectCount": 134,
+    "objectCount": 134
+  },
+  {
+    "key": "marcowki-c-v35501",
+    "title": "Marcówki — moduły, rama, podłoże v3.55.1 (oddany)",
+    "subtitle": "ODDANY: v3.54.23 przez reguły ogólne: moduły stolarki z ruchem, rama szczytowa jedną płytą, jeden cokół",
+    "asset": "marcowki-c-v35501.scene.json",
+    "modelId": "m-analysis-m2fa281446a8ca",
+    "modelSchemaVersion": "1.9.0",
+    "contentHash": "36259b456f78bd731777f01e9752ab8496ea4625b077f6ba5ed785ebc128389c",
+    "meshCount": 178,
+    "triangleCount": 15662,
+    "objectCount": 123,
     "showcase": {
       "title": "Dom w marcówkach",
       "subtitle": "Model demonstracyjny — odtworzony z publicznego projektu, nie dokumentacja budowy",

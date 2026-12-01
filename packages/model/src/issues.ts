@@ -54,6 +54,8 @@ export type ValidationCode =
   | 'STAIR_LAYOUT_INVALID'
   | 'STAIR_OUTSIDE_FOOTPRINT'
   | 'DOOR_ASSEMBLY_INVALID'
+  /** v3.55: a joinery module on a host it cannot fill, or whose sashes do not match the panes. */
+  | 'MODULE_INVALID'
   | 'SURFACE_REGION_HOST_INVALID'
   | 'SURFACE_REGION_OUTSIDE_HOST'
   | 'SURFACE_REGION_OUTLINE_INVALID'

@@ -55,6 +55,7 @@ export function flattenMesh(mesh: CompiledMesh, semanticGroup: SemanticGroup): M
     materialId: mesh.materialId,
     triangleCount: mesh.triangles.length,
     positions,
+    ...(mesh.motion ? { motion: mesh.motion } : {}),
   }
 }
 

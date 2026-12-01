@@ -12,6 +12,19 @@
 
 ## Current summary (read first)
 
+- **v3.55.1 (2026-12-01): stages A + D + E of `docs/PLAN_V355_MODULES_API_FINISHES.md` — joinery modules with
+  motion, the gable frame as one plate, one ground base; showcase `marcowki-c-v35501`, APK 1363.** ADR
+  `docs/ADR-V3551-JOINERY-MODULES-GABLE-FRAME-GROUND-BASE.md`. One module catalogue (`model/src/modules.ts`, 8
+  modules, catalogue 1.0.0) read by the schema (optional `module` on window/door/rooflight; `frameId` on a verge end;
+  schema stays 1.9.0, additive — every earlier scene re-exported byte for byte), the compiler (each sash / leaf /
+  sections / rooflight glazing its own mesh with a stated `motion`: rotate | translate | fold) and the bundle; Android
+  plays the bundle's motion and infers nothing (heuristics removed). Three general delivery rules
+  (`geometry/src/delivery-rules.ts`), applied in every analyzer run before the scene and to the showcase: modules from
+  what the model states (an undivided pane with nothing stated stays fixed), returns + verge board → one GABLE_FRAME
+  plate (the roof keeps only the cap), ground undersides levelled + one PLINTH under the exact union. Held on all 129
+  registered models: 0 invalid, 0 new compile errors, 0 new closure findings; 18 frames unified, 25 plinths, 2005
+  moving meshes. Stage B (API contract) not run: no key in this container (Anthropic hosts take no network secret;
+  `BUILDPLAN_ANTHROPIC_API_KEY` as an environment variable, new session). Android UI NOT_VERIFIED (no device).
 - **MARCOWKI-AUDIT round 2 (2026-12-01): only Marcówki in the app, doors and windows open on a tap, glass reads as
   glass — showcase `marcowki-c-v35423`, APK 1362.** Hashes `stage-reports/artifacts/marcowki-audit-r2/FILES.txt`; full vitest 4774 pass (10 pre-session architecture failures). The old model appeared because the app restored the last chosen
   house (`marcowki-c-v35414`); now every exported scene lives in `apps/android/app/scenes` and the build ships the

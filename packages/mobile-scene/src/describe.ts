@@ -24,6 +24,7 @@ import {
   type SemanticObject,
 } from '@buildapp/model'
 import type { MobileFact, MobileRelation } from './types.js'
+import type { Module } from '@buildapp/model'
 
 const KIND_LABEL: Record<SemanticKind, string> = {
   building: 'Building',
@@ -87,6 +88,15 @@ export function len(v: number): string {
 const area = (v: number): string => `${v.toFixed(2)} m²`
 const deg = (v: number): string => `${Number(v.toFixed(2))}°`
 const rectSize = (r: PlanRect): string => `${len(rectWidth(r))} × ${len(rectDepth(r))}`
+
+/** v3.55: the joinery module an element is, and how its sashes open, where the model names one. */
+function moduleFacts(ctx: Parameters<typeof fact>[0], module: Module | undefined): void {
+  if (!module) return
+  const words = (v: string): string => titleCase(v).replace(/_/g, ' ')
+  fact(ctx, 'Module', words(module.type))
+  if (module.sashes) fact(ctx, 'Sashes', module.sashes.map((x) => words(x.operation)).join(', '))
+  if (module.rooflight) fact(ctx, 'Opens', words(module.rooflight))
+}
 
 function titleCase(s: string): string {
   return s.charAt(0) + s.slice(1).toLowerCase()
@@ -257,6 +267,7 @@ export function describeObject(
       if (operations && operations.length === any.divisions) fact(ctx, 'Operation', operations.map((o) => o.charAt(0) + o.slice(1).toLowerCase().replace('_', ' ')).join(', '))
       fact(ctx, 'Frame width', len(any.frameWidth as number))
       fact(ctx, 'Glass thickness', len(any.glassThickness as number))
+      moduleFacts(ctx, any.module as Module | undefined)
       break
     }
     case 'door': {
@@ -276,6 +287,7 @@ export function describeObject(
       }
       fact(ctx, 'Swing', `${titleCase(String(any.swing))} ${deg(any.openAngle as number)}`)
       fact(ctx, 'Leaf thickness', len(any.leafThickness as number))
+      moduleFacts(ctx, any.module as Module | undefined)
       break
     }
     case 'slab': {
@@ -317,6 +329,7 @@ export function describeObject(
         fact(ctx, 'Opening size', rectSize(ro.footprint))
       }
       fact(ctx, 'Frame width', len(any.frameWidth as number))
+      moduleFacts(ctx, any.module as Module | undefined)
       fact(ctx, 'Glass thickness', len(any.glassThickness as number))
       break
     }

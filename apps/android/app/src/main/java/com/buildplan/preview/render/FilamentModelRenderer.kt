@@ -12,7 +12,6 @@ import com.buildplan.preview.presentation.ContactShadow
 import com.buildplan.preview.presentation.FeatureEdgeSet
 import com.buildplan.preview.presentation.GroundFootprint
 import com.buildplan.preview.presentation.PresentationLook
-import com.buildplan.preview.presentation.OpeningLayout
 import com.buildplan.preview.presentation.OpeningMotion
 import com.buildplan.preview.presentation.PresentationMode
 import com.buildplan.preview.presentation.PresentationStats
@@ -692,15 +691,18 @@ class ObjectEntity(
     private val slots: IntArray,
     val cover: CoverEntity?,
     /**
-     * The part of a door or a window that opens (its leaf, its sliding or tilting pane), or null: a renderable of
-     * its own over the same buffers and material instances, with a transform; it answers a tap with the same id.
+     * The groups of a door, a window or a rooflight that open (a leaf, a sash, the sections), group for group with
+     * its `OpeningMotion`: each a renderable of its own over the same buffers and material instances, with a
+     * transform; each answers a tap with the same id.
      */
-    val moving: Int? = null,
-    /** Per part, its primitive index inside [moving], or -1 when nothing of that part moves. */
+    val moving: List<Int> = emptyList(),
+    /** Per part, which [moving] renderable draws it, or -1 when the part stays. */
+    private val movingEntityOf: IntArray? = null,
+    /** Per part, its primitive index inside that renderable, or -1. */
     private val movingSlots: IntArray? = null,
 ) {
     /** The object's own surfaces: what visibility adds and removes. */
-    val surfaces: List<Int> = listOfNotNull(opaque, translucent, moving)
+    val surfaces: List<Int> = listOfNotNull(opaque, translucent) + moving
 
     /** Per part, the translucent instance a see-through look binds in place of the opaque one. */
     private val seeThrough = arrayOfNulls<MaterialInstance>(instances.size)
@@ -722,14 +724,15 @@ class ObjectEntity(
      * binding change only; no buffer is touched.
      */
     fun surfaceFor(engine: Engine, i: Int, seeThroughLook: Boolean, translucentMaterial: Material): MaterialInstance {
-        val renderable = opaque ?: return instances[i]
+        // A part that moves is drawn by its group's renderable alone; one that stays, by the still opaque one.
+        val e = movingEntityOf?.get(i) ?: -1
+        val renderable = if (e >= 0) moving[e] else opaque
+        val slot = if (e >= 0) movingSlots?.get(i) ?: -1 else slots[i]
+        if (renderable == null || slot < 0) return instances[i]
         val target = if (seeThroughLook) seeThrough[i] ?: translucentMaterial.createInstance().also { seeThrough[i] = it } else instances[i]
         if (seeThroughBound[i] != seeThroughLook) {
             val rm = engine.renderableManager
-            rm.setMaterialInstanceAt(rm.getInstance(renderable), slots[i], target)
-            // The opening part of the same primitive follows the same binding.
-            val slot = movingSlots?.get(i) ?: -1
-            if (moving != null && slot >= 0) rm.setMaterialInstanceAt(rm.getInstance(moving), slot, target)
+            rm.setMaterialInstanceAt(rm.getInstance(renderable), slot, target)
             seeThroughBound[i] = seeThroughLook
         }
         return target
@@ -773,7 +776,7 @@ class ObjectEntity(
     fun destroy(engine: Engine) {
         opaque?.let { engine.renderableManager.destroy(it); EntityManager.get().destroy(it) }
         translucent?.let { engine.renderableManager.destroy(it); EntityManager.get().destroy(it) }
-        moving?.let { engine.renderableManager.destroy(it); engine.transformManager.destroy(it); EntityManager.get().destroy(it) }
+        for (it in moving) { engine.renderableManager.destroy(it); engine.transformManager.destroy(it); EntityManager.get().destroy(it) }
         engine.destroyVertexBuffer(vertexBuffer)
         engine.destroyIndexBuffer(indexBuffer)
         for (instance in instances) engine.destroyMaterialInstance(instance)
@@ -818,12 +821,12 @@ class ModelEntities(
 ) {
     val byId: Map<String, ObjectEntity> = all.associateBy { it.objectId }
 
-    /** Place the opening part of [objectId] at openness [t] (0 closed, 1 open). False when it has none. */
+    /** Place the opening groups of [objectId] at openness [t] (0 closed, 1 open). False when it has none. */
     fun setOpenness(engine: Engine, objectId: String, t: Float): Boolean {
         val motion = motions[objectId] ?: return false
-        val entity = byId[objectId]?.moving ?: return false
+        val entities = byId[objectId]?.moving?.takeIf { it.size == motion.groups.size } ?: return false
         val tm = engine.transformManager
-        tm.setTransform(tm.getInstance(entity), motion.transformAt(t))
+        for ((g, entity) in entities.withIndex()) tm.setTransform(tm.getInstance(entity), motion.groups[g].transformAt(t))
         return true
     }
 
@@ -946,19 +949,19 @@ class ModelEntities(
             val motions = OpeningMotion.allOf(scene)
             for (obj in scene.objects) {
                 if (!obj.hasGeometry) continue
+                // A door, window or rooflight that opens: the parts its bundle says move are drawn by one renderable per
+                // motion group, with a transform; the rest by the still renderables. Same buffers, same instances.
                 val motion = motions[obj.id]
-                // A door or window that opens: within each part, its still triangles first, then the moving ones,
-                // so the two are contiguous ranges of the same buffers. The SceneObject itself is not touched.
-                val layout = motion?.let { OpeningLayout.of(obj, it) }
-                val vertexBuffer = buildVertexBuffer(engine, layout?.positions ?: obj.positions, layout?.tangents ?: obj.tangents, obj.vertexCount)
+                val movingPart = BooleanArray(obj.parts.size) { motion != null && it in motion.movingParts }
+                val vertexBuffer = buildVertexBuffer(engine, obj.positions, obj.tangents, obj.vertexCount)
                 val indexBuffer = buildIndexBuffer(engine, obj.vertexCount)
 
                 val instances = ArrayList<MaterialInstance>(obj.parts.size)
                 for (part in obj.parts) instances.add((if (part.part.isTranslucent) translucent else opaque).createInstance())
-                val slots = IntArray(obj.parts.size)
+                val slots = IntArray(obj.parts.size) { -1 }
 
                 fun renderable(translucentParts: Boolean): Int? {
-                    val indices = obj.parts.indices.filter { obj.parts[it].part.isTranslucent == translucentParts }
+                    val indices = obj.parts.indices.filter { obj.parts[it].part.isTranslucent == translucentParts && !movingPart[it] }
                     if (indices.isEmpty()) return null
                     for ((slot, i) in indices.withIndex()) slots[i] = slot
                     val entity = EntityManager.get().create()
@@ -969,8 +972,7 @@ class ModelEntities(
                         .receiveShadows(true)
                     for ((slot, i) in indices.withIndex()) {
                         val part = obj.parts[i]
-                        val still = layout?.stillCount?.get(i) ?: part.count
-                        builder.geometry(slot, RenderableManager.PrimitiveType.TRIANGLES, vertexBuffer, indexBuffer, part.first, still)
+                        builder.geometry(slot, RenderableManager.PrimitiveType.TRIANGLES, vertexBuffer, indexBuffer, part.first, part.count)
                         builder.material(slot, instances[i])
                         if (translucentParts) builder.blendOrder(slot, 1)
                     }
@@ -984,34 +986,30 @@ class ModelEntities(
                 }
                 val opaqueEntity = renderable(false)
                 val translucentEntity = renderable(true)
-                var movingEntity: Int? = null
-                var movingSlots: IntArray? = null
-                if (layout != null) {
-                    val moved = obj.parts.indices.filter { obj.parts[it].count - layout.stillCount[it] > 0 }
-                    if (moved.isNotEmpty()) {
-                        val entity = EntityManager.get().create()
-                        val builder = RenderableManager.Builder(moved.size)
-                            .boundingBox(boxOf(obj.bounds.padded(obj.bounds.radius)))
-                            .culling(true)
-                            .castShadows(true)
-                            .receiveShadows(true)
-                        val slotsOf = IntArray(obj.parts.size) { -1 }
-                        for ((slot, i) in moved.withIndex()) {
-                            val part = obj.parts[i]
-                            val still = layout.stillCount[i]
-                            builder.geometry(slot, RenderableManager.PrimitiveType.TRIANGLES, vertexBuffer, indexBuffer, part.first + still, part.count - still)
-                            builder.material(slot, instances[i])
-                            if (part.part.isTranslucent) builder.blendOrder(slot, 1)
-                            slotsOf[i] = slot
-                        }
-                        builder.build(engine, entity)
-                        engine.transformManager.create(entity)
-                        byEntity[entity] = obj.id
-                        movingEntity = entity
-                        movingSlots = slotsOf
+                val movingEntities = ArrayList<Int>()
+                val movingEntityOf = IntArray(obj.parts.size) { -1 }
+                val movingSlots = IntArray(obj.parts.size) { -1 }
+                for (group in motion?.groups.orEmpty()) {
+                    val entity = EntityManager.get().create()
+                    val builder = RenderableManager.Builder(group.parts.size)
+                        .boundingBox(boxOf(obj.bounds.padded(obj.bounds.radius)))
+                        .culling(true)
+                        .castShadows(true)
+                        .receiveShadows(true)
+                    for ((slot, i) in group.parts.withIndex()) {
+                        val part = obj.parts[i]
+                        builder.geometry(slot, RenderableManager.PrimitiveType.TRIANGLES, vertexBuffer, indexBuffer, part.first, part.count)
+                        builder.material(slot, instances[i])
+                        if (part.part.isTranslucent) builder.blendOrder(slot, 1)
+                        movingEntityOf[i] = movingEntities.size
+                        movingSlots[i] = slot
                     }
+                    builder.build(engine, entity)
+                    engine.transformManager.create(entity)
+                    byEntity[entity] = obj.id
+                    movingEntities.add(entity)
                 }
-                entities.add(ObjectEntity(obj.id, opaqueEntity, translucentEntity, vertexBuffer, indexBuffer, instances, slots, cover, movingEntity, movingSlots))
+                entities.add(ObjectEntity(obj.id, opaqueEntity, translucentEntity, vertexBuffer, indexBuffer, instances, slots, cover, movingEntities, movingEntityOf, movingSlots))
             }
 
             val edges = presentation.edges

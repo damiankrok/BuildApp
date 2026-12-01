@@ -24,6 +24,7 @@ import { linearSolidCutIssue, linearSolidIsDegenerate } from './linear-solid.js'
 import { physicalCore, resolveWallTopology, wallOverlapIssues } from './topology.js'
 import { openEndJoin } from './open-end.js'
 import { architectureIssues } from './validate-architecture.js'
+import { moduleProblems } from './modules.js'
 
 export type { ValidationCode, ValidationIssue, ValidationResult } from './issues.js'
 
@@ -288,6 +289,10 @@ export function semanticIssues(m: CanonicalBuildingModel): ValidationIssue[] {
         }
       }
     }
+    if (w.module) {
+      const panes = w.mullions ? w.mullions.length + 1 : w.divisions
+      moduleProblems(w.module, 'WINDOW', panes).forEach((p) => err('MODULE_INVALID', `window ${w.id}: ${p}`, w.id, 'module'))
+    }
     fill(w.id, w.openingId, 'WINDOW', (o) => {
       const lowest = openingHeadRange(o).min - o.sill
       if (2 * w.frameWidth >= o.width) return `frame width ${w.frameWidth} leaves no glazing in a ${o.width} m wide opening`
@@ -302,6 +307,7 @@ export function semanticIssues(m: CanonicalBuildingModel): ValidationIssue[] {
     needSources(d.id, d.evidence?.sourceIds)
     const op = m.openings.find((x) => x.id === d.openingId)
     if (op && openingIsRaked(op)) err('FILL_PROFILE_UNSUPPORTED', `door ${d.id} fills opening ${op.id}, whose head is raked; door fills take level heads only`, d.id)
+    if (d.module) moduleProblems(d.module, 'DOOR', undefined).forEach((p) => err('MODULE_INVALID', `door ${d.id}: ${p}`, d.id, 'module'))
     if (d.assembly) {
       const sum = d.assembly.panels.reduce((a, p) => a + p.fraction, 0)
       if (Math.abs(sum - 1) > 1e-6) err('DOOR_ASSEMBLY_INVALID', `door ${d.id}: the assembly's panel fractions sum to ${fmt(sum)}, not 1`, d.id, 'assembly.panels')
@@ -426,6 +432,7 @@ export function semanticIssues(m: CanonicalBuildingModel): ValidationIssue[] {
   }
   const roofFilled = new Map<string, string>()
   for (const r of m.rooflights) {
+    if (r.module) moduleProblems(r.module, 'ROOFLIGHT', undefined).forEach((p) => err('MODULE_INVALID', `rooflight ${r.id}: ${p}`, r.id, 'module'))
     needMaterial(r.id, r.materialId)
     needSources(r.id, r.evidence?.sourceIds)
     const o = m.roofOpenings.find((x) => x.id === r.roofOpeningId)

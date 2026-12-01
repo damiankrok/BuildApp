@@ -79,6 +79,26 @@ export type CompiledMesh = {
   structural: boolean
   materialId?: string
   triangles: Triangle[]
+  /**
+   * v3.55: how these triangles move when the owner opens the element (a sash, a leaf with its pane and handle, a
+   * sectional door's sections). Present only on the moving pieces of a joinery module; every mesh of one `group` of an
+   * object moves together. The compiler states the motion; a viewer plays it and infers nothing.
+   */
+  motion?: MeshMotion
+}
+
+/**
+ * The motion of a moving piece, in the model's world frame. Exactly one of `rotate`, `translate`, `fold`:
+ * - `rotate`: about the line through `origin` along unit `axis`, by `degrees` (right-hand rule) when fully open;
+ * - `translate`: first `step` (out of the pane's plane), then `travel` (along it), both in full when fully open;
+ * - `fold`: the piece shrinks towards world y = `top` to `keep` of its height (sections rolling up into the head).
+ */
+export type MeshMotion = {
+  group: number
+  operation: 'SWING' | 'TURN' | 'TILT' | 'SLIDING' | 'ROLL_UP' | 'CENTRE_PIVOT' | 'TOP_HUNG'
+  rotate?: { origin: Vec3; axis: Vec3; degrees: number }
+  translate?: { step: Vec3; travel: Vec3 }
+  fold?: { top: number; keep: number }
 }
 
 export type CompileDiagnosticCode =

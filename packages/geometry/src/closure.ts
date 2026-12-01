@@ -734,6 +734,36 @@ export function geometryClosureAudit(model: CanonicalBuildingModel, scene: Compi
       const dAcross = across < 0 ? -across : across > w.thickness ? across - w.thickness : 0
       best = Math.min(best, Math.hypot(dAlong, dAcross))
     }
+    // v3.55: a gable frame's leg is as much an anchor as a wall: a railing ends against it.
+    for (const panel of model.wallPanels) {
+      if (panel.role !== 'GABLE_FRAME') continue
+      const dx = panel.end.x - panel.start.x
+      const dz = panel.end.z - panel.start.z
+      const L = Math.hypot(dx, dz)
+      if (L < 1e-9) continue
+      const ux = dx / L
+      const uz = dz / L
+      const rx = p.x - panel.start.x
+      const rz = p.z - panel.start.z
+      const along = rx * ux + rz * uz
+      const across = rx * -uz + rz * ux
+      const at = (profile: ReadonlyArray<{ u: number; y: number }>, a: number): number => {
+        for (let i = 0; i + 1 < profile.length; i++) {
+          const q0 = profile[i]
+          const q1 = profile[i + 1]
+          if (a >= q0.u - 1e-9 && a <= q1.u + 1e-9) return q1.u - q0.u < 1e-12 ? Math.min(q0.y, q1.y) : q0.y + ((a - q0.u) / (q1.u - q0.u)) * (q1.y - q0.y)
+        }
+        return profile[profile.length - 1].y
+      }
+      const dAcross = across < 0 ? -across : across > panel.thickness ? across - panel.thickness : 0
+      // the nearest point along the plate whose material spans this height (a leg, not the band above it)
+      const steps = Math.ceil(L / 0.01)
+      for (let k = 0; k <= steps; k++) {
+        const u = (k / steps) * L
+        if (y < at(panel.bottom, u) - 0.05 || y > at(panel.top, u) + 0.05) continue
+        best = Math.min(best, Math.hypot(along - u, dAcross))
+      }
+    }
     return best
   }
   for (const e of railingEnds) {

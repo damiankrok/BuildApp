@@ -13,7 +13,7 @@
  * asset layout may change without touching the CanonicalBuildingModel, and a
  * model schema bump must not silently change what a phone reads.
  */
-import type { Bounds, CompileDiagnostic, GeometryPart, Triangle } from '@buildapp/geometry'
+import type { Bounds, CompileDiagnostic, GeometryPart, MeshMotion, Triangle } from '@buildapp/geometry'
 import type { EvidenceStatus, SemanticKind } from '@buildapp/model'
 import type { BundleStyling, SemanticGroup } from './semantics.js'
 
@@ -48,6 +48,11 @@ export type MobileMesh = {
   materialId?: string
   triangleCount: number
   positions: number[]
+  /**
+   * v3.55: how this mesh moves when its element is opened, in the same world frame as `positions` (the compiler's
+   * `MeshMotion`). Only on the moving pieces of a joinery module; a viewer plays it and infers nothing.
+   */
+  motion?: MeshMotion
 }
 
 /** A `CompiledScene` with every mesh in the flattened form. */

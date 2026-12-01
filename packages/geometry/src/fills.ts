@@ -15,13 +15,32 @@ import { wallPoint, type Door, type DoorPanel, type Opening, type Window, type W
 import { frameBox, quadOut, triOut, triangulatePolygon } from './primitives.js'
 import { polygonSignedArea } from '@buildapp/model'
 import { extrudeLocalRegion } from './region.js'
-import { cross, dot, scale, add, type GeometryPart, type Triangle, type Vec3 } from './types.js'
+import { cross, dot, scale, add, type GeometryPart, type MeshMotion, type Triangle, type Vec3 } from './types.js'
 
 /** EXTERIOR-COMPLETE: the height of one section of a sectional vehicle door, and the groove between two (m). */
 const GARAGE_SECTION_M = 0.55
 const GARAGE_GROOVE_M = 0.03
 
-export type FillPiece = { part: GeometryPart; triangles: Triangle[] }
+export type FillPiece = { part: GeometryPart; triangles: Triangle[]; motion?: MeshMotion }
+
+/** v3.55 modules: a sash ring's face width and its share of the frame depth. */
+export const SASH_MEMBER_M = 0.065
+const SASH_DEPTH_SHARE = 0.7
+/** How far a door leaf swings when opened, from closed (a door on its stop). */
+export const SWING_OPEN_DEGREES = 88
+/** How far a turning sash swings inward. */
+export const TURN_OPEN_DEGREES = 80
+/** How far a tilting sash tips its top inward about its bottom edge. */
+export const TILT_OPEN_DEGREES = 12
+/** What is left of a rolled-up sectional door in its head, as a share of its height. */
+export const ROLLED_KEEP = 0.06
+/** How much of its own width a sliding pane travels over its fixed neighbour. */
+export const SLIDE_SHARE = 0.92
+
+const unit = (v: Vec3): Vec3 => {
+  const l = Math.hypot(v.x, v.y, v.z)
+  return l > 0 ? scale(v, 1 / l) : v
+}
 
 /** An axis-aligned box in wall-local coordinates. */
 function localBox(out: Triangle[], f: WallFrame, a0: number, a1: number, b0: number, b1: number, c0: number, c1: number): void {
@@ -205,10 +224,29 @@ export function compileWindowFill(win: Window, opening: Opening, f: WallFrame): 
   const mw = Math.min(MULLION_WIDTH, paneW / 3)
   const mullionAt = (k: number): number => (stated ? stated[k - 1] : innerA0 + k * paneW)
   const paneTop = (a: number): number => (hFar === hNear ? hNear - fw : innerHeadAt(a))
+  // v3.55: a joinery module with a sash per pane, under a level head: every opening sash is its own moving piece.
+  const sashes = win.module?.sashes
+  const modular = !!sashes && sashes.length === n && hFar === hNear && win.module?.type !== 'WINDOW_FIXED'
+  const sashPieces: FillPiece[] = []
+  let group = 0
   for (let k = 0; k < n; k++) {
     const pa0 = k > 0 ? mullionAt(k) + mw / 2 : innerA0
     const pa1 = k < n - 1 ? mullionAt(k + 1) - mw / 2 : innerA1
-    if (hFar === hNear) localBox(glass, f, pa0, pa1, innerB0, paneTop(pa0), gc0, gc1)
+    const sash = modular ? sashes?.[k] : undefined
+    const ringed = !!sash && (sash.operation !== 'FIXED' || win.module?.type === 'SLIDING_HS')
+    if (sash && ringed) {
+      const sw = Math.min(SASH_MEMBER_M, (pa1 - pa0) / 4, (paneTop(pa0) - innerB0) / 4)
+      const sd = win.frameDepth * SASH_DEPTH_SHARE
+      const sc0 = c0 + (win.frameDepth - sd) / 2
+      const ring: Triangle[] = []
+      localRing(ring, f, pa0, pa1, innerB0, paneTop(pa0), sw, sc0, sc0 + sd)
+      const pane: Triangle[] = []
+      localBox(pane, f, pa0 + sw, pa1 - sw, innerB0 + sw, paneTop(pa0) - sw, gc0, gc1)
+      const motion = sashMotion(sash, k, n, f, { pa0, pa1, b0: innerB0, b1: paneTop(pa0), cMid: c0 + win.frameDepth / 2, depth: sd }, group)
+      if (motion) group++
+      sashPieces.push({ part: 'WINDOW_FRAME', triangles: ring, ...(motion ? { motion } : {}) })
+      sashPieces.push({ part: 'WINDOW_GLASS', triangles: pane, ...(motion ? { motion } : {}) })
+    } else if (hFar === hNear) localBox(glass, f, pa0, pa1, innerB0, paneTop(pa0), gc0, gc1)
     else
       extrudeLocalPolygon(
         glass,
@@ -245,7 +283,45 @@ export function compileWindowFill(win: Window, opening: Opening, f: WallFrame): 
     { part: 'WINDOW_GLASS', triangles: glass },
   ]
   if (mullions.length > 0) out.push({ part: 'WINDOW_MULLION', triangles: mullions })
-  return out
+  if (!modular) return out
+  // Panes that went into sashes leave the fixed glass; an empty fixed-glass piece is not emitted.
+  return [...out.filter((p) => p.triangles.length > 0), ...sashPieces]
+}
+
+/**
+ * The motion of one sash `k` of `n` in the wall frame `f`: its extent along the wall (`pa0..pa1`), up (`b0..b1`), the
+ * frame's mid-depth and the sash depth. Inward is +c (towards the room); a sash opens inward. Undefined for FIXED.
+ */
+function sashMotion(
+  sash: { operation: string; hinge?: 'LEFT' | 'RIGHT' },
+  k: number,
+  n: number,
+  f: WallFrame,
+  e: { pa0: number; pa1: number; b0: number; b1: number; cMid: number; depth: number },
+  group: number,
+): MeshMotion | undefined {
+  const inward = scale(f.n, -1)
+  if (sash.operation === 'TILT' || sash.operation === 'TURN_TILT') {
+    // The top tips inward about the bottom edge: rotating `up` towards `inward` is about up × inward.
+    return { group, operation: 'TILT', rotate: { origin: wallPoint(f, e.pa0, e.b0, e.cMid), axis: unit(cross(f.up, inward)), degrees: TILT_OPEN_DEGREES } }
+  }
+  if (sash.operation === 'TURN') {
+    // Hinged on the stated edge, else on the pane's outer edge (the end of the row it stands at).
+    const hinge = sash.hinge ?? (k < n / 2 ? 'LEFT' : 'RIGHT')
+    const hingeA = hinge === 'LEFT' ? e.pa0 : e.pa1
+    const across = hinge === 'LEFT' ? f.u : scale(f.u, -1)
+    return { group, operation: 'TURN', rotate: { origin: wallPoint(f, hingeA, e.b0, e.cMid), axis: unit(cross(across, inward)), degrees: TURN_OPEN_DEGREES } }
+  }
+  if (sash.operation === 'SLIDING') {
+    // Over the fixed neighbour: towards the next pane, or the previous one at the end of the row.
+    const towards = k + 1 < n ? 1 : -1
+    return {
+      group,
+      operation: 'SLIDING',
+      translate: { step: scale(inward, e.depth + 0.01), travel: scale(f.u, towards * (e.pa1 - e.pa0) * SLIDE_SHARE) },
+    }
+  }
+  return undefined
 }
 
 export type DoorLeafPose = {
@@ -277,6 +353,9 @@ export function compileDoorFill(door: Door, opening: Opening, f: WallFrame): { p
   const glass: Triangle[] = []
   const panel: Triangle[] = []
   let pose: DoorLeafPose | undefined
+  // v3.55: a door that is a joinery module compiles each leaf (with its pane and handle) as its own moving pieces.
+  const modular = !!door.module
+  const movingLeaves: Array<{ leaf: Triangle[]; glass: Triangle[]; handle: Triangle[]; motion: MeshMotion }> = []
 
   /**
    * One hinged leaf in the clear span `la0..la1` (frame members already taken
@@ -306,20 +385,36 @@ export function compileDoorFill(door: Door, opening: Opening, f: WallFrame): { p
     const eLambda = add(scale(f.u, eA), scale(f.n, -eC))
     const eMu = add(scale(f.u, tA), scale(f.n, -tC))
     const origin = local(0, -lt / 2, leafBottom)
+    const own = modular ? { leaf: [] as Triangle[], glass: [] as Triangle[], handle: [] as Triangle[] } : { leaf, glass, handle }
+    if (modular) {
+      // The leaf swings on towards its swing side about the hinge line: rotating eLambda towards that side is about eLambda × side.
+      const side = door.swing === 'IN' ? scale(f.n, -1) : f.n
+      movingLeaves.push({
+        ...own,
+        motion: {
+          group: movingLeaves.length,
+          operation: 'SWING',
+          rotate: { origin: local(0, 0, leafBottom), axis: unit(cross(eLambda, side)), degrees: Math.max(0, SWING_OPEN_DEGREES - door.openAngle) },
+        },
+      })
+    }
+    const leaf_ = own.leaf
+    const glass_ = own.glass
+    const handle_ = own.handle
     if (!glazed) {
-      frameBox(leaf, origin, scale(eLambda, leafWidth), scale(eMu, lt), scale(f.up, leafHeight))
+      frameBox(leaf_, origin, scale(eLambda, leafWidth), scale(eMu, lt), scale(f.up, leafHeight))
     } else {
       // stiles and rails around a pane at the leaf's mid-thickness
-      affineRing(leaf, origin, eLambda, f.up, eMu, 0, leafWidth, 0, leafHeight, GLAZED_LEAF_MEMBER, 0, lt)
+      affineRing(leaf_, origin, eLambda, f.up, eMu, 0, leafWidth, 0, leafHeight, GLAZED_LEAF_MEMBER, 0, lt)
       const m = GLAZED_LEAF_MEMBER
       const g0 = local(m, -DOOR_GLASS_THICKNESS / 2, leafBottom + m)
-      frameBox(glass, g0, scale(eLambda, leafWidth - 2 * m), scale(eMu, DOOR_GLASS_THICKNESS), scale(f.up, leafHeight - 2 * m))
+      frameBox(glass_, g0, scale(eLambda, leafWidth - 2 * m), scale(eMu, DOOR_GLASS_THICKNESS), scale(f.up, leafHeight - 2 * m))
     }
     // Handle: a lever on the inside face near the free edge, at 1.0 m.
     const hLambda0 = leafWidth - 0.16
     const hLambda1 = leafWidth - 0.06
     const hB0 = Math.min(1.0, leafBottom + leafHeight * 0.5)
-    frameBox(handle, local(hLambda0, lt / 2, hB0), scale(eLambda, hLambda1 - hLambda0), scale(eMu, 0.06), scale(f.up, 0.03))
+    frameBox(handle_, local(hLambda0, lt / 2, hB0), scale(eLambda, hLambda1 - hLambda0), scale(eMu, 0.06), scale(f.up, 0.03))
     return { hingeBase: local(0, 0, leafBottom), across: eLambda, width: leafWidth, height: leafHeight }
   }
 
@@ -405,8 +500,19 @@ export function compileDoorFill(door: Door, opening: Opening, f: WallFrame): { p
   const pieces: FillPiece[] = [{ part: 'DOOR_FRAME', triangles: frame }]
   if (leaf.length > 0) pieces.push({ part: 'DOOR_LEAF', triangles: leaf })
   if (glass.length > 0) pieces.push({ part: 'DOOR_GLASS', triangles: glass })
-  if (panel.length > 0) pieces.push({ part: 'DOOR_PANEL', triangles: panel })
+  if (panel.length > 0) {
+    // A sectional door's sections roll up into its head, the frame's head member staying put.
+    const rolls = door.module?.type === 'GARAGE_SECTIONAL'
+    const top = wallPoint(f, a0, b1 - fw, c0).y
+    const group = movingLeaves.length
+    pieces.push({ part: 'DOOR_PANEL', triangles: panel, ...(rolls ? { motion: { group, operation: 'ROLL_UP' as const, fold: { top, keep: ROLLED_KEEP } } } : {}) })
+  }
   if (handle.length > 0) pieces.push({ part: 'DOOR_HANDLE', triangles: handle })
+  for (const m of movingLeaves) {
+    if (m.leaf.length > 0) pieces.push({ part: 'DOOR_LEAF', triangles: m.leaf, motion: m.motion })
+    if (m.glass.length > 0) pieces.push({ part: 'DOOR_GLASS', triangles: m.glass, motion: m.motion })
+    if (m.handle.length > 0) pieces.push({ part: 'DOOR_HANDLE', triangles: m.handle, motion: m.motion })
+  }
   return {
     pieces,
     pose: pose ?? { hingeBase: wallPoint(f, a0 + fw, b0, c0 + door.frameDepth / 2), across: f.u, width: 0, height: 0 },

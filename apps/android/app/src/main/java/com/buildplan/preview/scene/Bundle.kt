@@ -77,7 +77,35 @@ class BundleMesh(
     val semanticGroup: String? = null,
     val triangleCount: Int = 0,
     val positions: DoubleArray = DoubleArray(0),
+    /**
+     * v3.55: how this mesh moves when its element is opened, stated by the compiler for the moving pieces of a joinery
+     * module (a sash, a leaf with its pane and handle, a sectional door's sections), in the bundle's world frame like
+     * [positions]. Absent: the mesh does not move. The app plays it and infers nothing.
+     */
+    val motion: BundleMotion? = null,
 )
+
+/** One of [rotate], [translate], [fold]; every mesh of one [group] of an object moves together. */
+@Serializable
+class BundleMotion(
+    val group: Int = 0,
+    val operation: String = "",
+    val rotate: BundleRotate? = null,
+    val translate: BundleTranslate? = null,
+    val fold: BundleFold? = null,
+)
+
+/** About the line through [origin] along unit [axis], by [degrees] (right-hand rule) when fully open. */
+@Serializable
+class BundleRotate(val origin: BundleVec3 = BundleVec3(), val axis: BundleVec3 = BundleVec3(), val degrees: Double = 0.0)
+
+/** First [step] out of the pane's plane, then [travel] along it. */
+@Serializable
+class BundleTranslate(val step: BundleVec3 = BundleVec3(), val travel: BundleVec3 = BundleVec3())
+
+/** Shrinks towards world y = [top] to [keep] of its height. */
+@Serializable
+class BundleFold(val top: Double = 0.0, val keep: Double = 0.0)
 
 @Serializable
 data class BundleDiagnostic(
