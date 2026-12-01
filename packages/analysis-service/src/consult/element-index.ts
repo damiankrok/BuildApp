@@ -18,13 +18,13 @@ import { kindOfOpening, modelRevision, openingSpan, sideOfWall } from './correct
 import type { Side } from './correct/execute.js'
 import type { ModelViewPicture } from './model-views.js'
 
-export const ELEMENT_INDEX_VERSION = '1.0.1' as const
+export const ELEMENT_INDEX_VERSION = '1.1.0' as const
 /** The operations whose targetId must be a listed element (or a side / WHOLE where the registry says so). */
-export const LISTED_TARGET_OPERATIONS = ['UPDATE_OPENING', 'REMOVE_OPENING', 'UPDATE_CHIMNEY', 'SET_PARAMETER', 'SET_ROOF', 'SET_OUTLINE', 'SET_ROOF_OVERHANG'] as const
+export const LISTED_TARGET_OPERATIONS = ['SET_MODULE', 'UPDATE_OPENING', 'REMOVE_OPENING', 'UPDATE_CHIMNEY', 'SET_PARAMETER', 'SET_ROOF', 'SET_OUTLINE', 'SET_ROOF_OVERHANG'] as const
 
 export type IndexedElement = {
   id: string
-  type: 'BODY' | 'LEVEL' | 'WALL' | 'OPENING' | 'ROOF' | 'ROOF_PLANE' | 'CHIMNEY'
+  type: 'BODY' | 'LEVEL' | 'WALL' | 'OPENING' | 'ROOF' | 'ROOF_PLANE' | 'CHIMNEY' | 'ROOFLIGHT'
   /** WINDOW, DOOR, GLAZED_DOOR, GARAGE_DOOR for an opening; the roof's kind for a roof. */
   kind?: string
   body?: string
@@ -107,7 +107,14 @@ export function elementIndexOf(m: CanonicalBuildingModel, sides?: Pick<ModelView
   for (const o of m.openings) {
     const sp = openingSpan(m, o)
     const wall = m.walls.find((w) => w.id === o.wallId)
-    out.push({ id: o.id, type: 'OPENING', kind: kindOfOpening(m, o.id) ?? o.kind, host: o.wallId, ...(bodyOfWall.get(o.wallId) ? { body: bodyOfWall.get(o.wallId) } : {}), ...(wall ? { level: wall.levelId } : {}), ...(sp ? { side: sp.side, ...span(sp.side, sp.a0, sp.a1), heights: [r2(sp.y0), r2(sp.y1)], sidesPx: pxBox(sp.side, sp.a0, sp.a1, sp.y0, sp.y1, depthOf(sp.side, sp.wall)) } : { note: 'on an interior wall' }) })
+    // v3.55.2 (1.1.0): the element filling it and the module it is, so SET_MODULE can name either
+    const fill = m.windows.find((x) => x.openingId === o.id) ?? m.doors.find((x) => x.openingId === o.id)
+    const fillNote = fill ? `fill ${fill.id}${fill.module ? ` (${fill.module.type}${fill.module.sashes ? `: ${fill.module.sashes.map((x) => x.operation).join(', ')}` : ''})` : ''}` : ''
+    out.push({ id: o.id, type: 'OPENING', kind: kindOfOpening(m, o.id) ?? o.kind, host: o.wallId, ...(bodyOfWall.get(o.wallId) ? { body: bodyOfWall.get(o.wallId) } : {}), ...(wall ? { level: wall.levelId } : {}), ...(sp ? { side: sp.side, ...span(sp.side, sp.a0, sp.a1), heights: [r2(sp.y0), r2(sp.y1)], sidesPx: pxBox(sp.side, sp.a0, sp.a1, sp.y0, sp.y1, depthOf(sp.side, sp.wall)) } : {}), ...(!sp || fillNote ? { note: [sp ? '' : 'on an interior wall', fillNote].filter(Boolean).join('; ') } : {}) })
+  }
+  for (const rl of m.rooflights) {
+    const ro = m.roofOpenings.find((x) => x.id === rl.roofOpeningId)
+    out.push({ id: rl.id, type: 'ROOFLIGHT', ...(ro ? { host: ro.roofId, note: `plan ${r2(ro.footprint.minX)}..${r2(ro.footprint.maxX)} × ${r2(ro.footprint.minZ)}..${r2(ro.footprint.maxZ)} m${rl.module ? `; ${rl.module.type}${rl.module.rooflight ? ` ${rl.module.rooflight}` : ''}` : ''}` } : {}) })
   }
   for (const r of m.roofs) out.push({ id: r.id, type: 'ROOF', kind: r.kind, ...(bodyOfRoof.get(r.id) ? { body: bodyOfRoof.get(r.id) } : {}), level: r.levelId, note: `pitch ${r2(r.pitchDeg)}°, ridge along ${r.ridgeAxis}` })
   for (const p of m.roofPlanes) out.push({ id: p.id, type: 'ROOF_PLANE', ...(bodyOfRoof.get(p.id) ? { body: bodyOfRoof.get(p.id) } : {}), level: p.levelId, note: `pitch ${r2(p.pitchDeg)}°` })

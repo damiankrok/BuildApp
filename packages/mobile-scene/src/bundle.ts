@@ -276,7 +276,7 @@ const levelMetadata = (model: CanonicalBuildingModel): MobileLevel[] =>
     .map((l) => ({ id: l.id, label: labelOf(model, l.id), index: l.index, elevation: l.elevation, height: l.height }))
 
 const materialMetadata = (model: CanonicalBuildingModel): MobileMaterialMetadata[] =>
-  byId(model.materials).map((m) => ({ id: m.id, name: m.name, color: m.color, opacity: m.opacity, note: m.note }))
+  byId(model.materials).map((m) => ({ id: m.id, name: m.name, color: m.color, opacity: m.opacity, note: m.note, ...(m.finishClass ? { finishClass: m.finishClass } : {}) }))
 
 export type BuildBundleOptions = {
   /** A scene already compiled from this model, to avoid compiling twice. */

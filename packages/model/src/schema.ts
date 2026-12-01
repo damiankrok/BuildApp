@@ -15,7 +15,7 @@
  * inferred from them, so a model that type-checks and a model that validates
  * are the same thing.
  */
-import { ModuleSchema } from './modules.js'
+import { FINISH_KINDS, ModuleSchema } from './modules.js'
 import { z } from 'zod'
 import { EvidenceSchema, EvidenceSourceSchema } from './evidence.js'
 import { PlanPolygonSchema, PlanRectSchema, Vec2Schema, Vec3Schema, finite, nonNegative, positive } from './geometry-types.js'
@@ -1205,6 +1205,8 @@ export const MaterialSchema = z
     color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
     opacity: z.number().min(0).max(1).optional(),
     note: z.string().optional(),
+    /** v3.55.2 (additive): what the surface is clad in, from the finish catalogue (`modules.ts`); absent: not stated. */
+    finishClass: z.enum(FINISH_KINDS).optional(),
   })
   .strict()
 export type Material = z.infer<typeof MaterialSchema>

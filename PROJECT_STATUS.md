@@ -12,6 +12,15 @@
 
 ## Current summary (read first)
 
+- **v3.55.2 (2026-12-01): OWNER's corrections to APK 1363 and stages C, B (contract), G — APK 1364.** ADR
+  `docs/ADR-V3552-GROUND-TAP-SASH-FINISHES-CONTRACT.md`. One ground layer with no gaps (plinth withdrawn; a piece
+  carried on under a frame leg / ground pier); a tap opens through glass (`TapRay`) and lights nothing up; a module
+  rooflight is a fixed frame and a moving sash (ring, pane, handle); `WINDOW_HANDLE` on every opening sash, door
+  handles on both faces; finish regions run to their wall's edges and behind a gable frame's band (stage C); SET_MODULE
+  in correction registry 1.7.0 generated from the catalogue, element index 1.1.0 lists fills and rooflights; finish
+  catalogue + `Material.finishClass` (classified by rule); the "Szczegółowy" look draws boards, render grain, decking,
+  paving procedurally (`technical.mat` `pattern`, matc 1.75.1). 129 models: 0 invalid / 0 new compile errors / 0 new
+  closure findings. No live API run (no key). Android UI NOT_VERIFIED.
 - **v3.55.1 (2026-12-01): stages A + D + E of `docs/PLAN_V355_MODULES_API_FINISHES.md` — joinery modules with
   motion, the gable frame as one plate, one ground base; showcase `marcowki-c-v35501`, APK 1363.** ADR
   `docs/ADR-V3551-JOINERY-MODULES-GABLE-FRAME-GROUND-BASE.md`. One module catalogue (`model/src/modules.ts`, 8

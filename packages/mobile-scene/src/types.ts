@@ -132,6 +132,8 @@ export type MobileMaterialMetadata = {
   color: string
   opacity?: number
   note?: string
+  /** v3.55.2: what the surface is clad in (the model's finish catalogue), for a look that draws boards, render, tiles. */
+  finishClass?: string
 }
 
 export type MobileSceneBundle = {

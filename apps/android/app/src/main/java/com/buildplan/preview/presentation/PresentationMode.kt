@@ -9,6 +9,9 @@ import com.buildplan.preview.scene.GeometryPart
 import com.buildplan.preview.scene.ScenePart
 import com.buildplan.preview.scene.SemanticGroup
 
+/** No finish pattern: the `technical` material exactly as before stage G. */
+private val NO_PATTERN = floatArrayOf(0f, 0f, 0f, 0f)
+
 /**
  * What a look is for, which is how the Wygląd pane groups them: the house as
  * a home, a study of its mass, or a technical reading.
@@ -63,6 +66,8 @@ enum class PresentationMode(val label: String, val description: String, val fami
     COZY("COZY", "Home: warm plaster, terracotta and timber in a soft warm light", LookFamily.HOME),
     DUSK("DUSK", "The home palette at dusk: low warm sun, cool sky, lit windows", LookFamily.HOME),
     REALISTIC("REALISTIC", "The house as built: the model's own finishes as real materials, mirror glass, daylight and sky", LookFamily.HOME),
+    /** v3.55.2 (stage G): REALISTIC with each finish drawn — boards, render grain, brick courses, deck boards, tiles. */
+    DETAILED("DETAILED", "The house as built, its finishes drawn: timber boards, render, decking and roof tiles", LookFamily.HOME),
     SUNLIGHT("SUNLIGHT", "Daylight on site: strong value ladder, black contours", LookFamily.STUDY),
     TECHNICAL("TECHNICAL", "Dark technical view: cool values, light contours, legible openings", LookFamily.TECHNICAL),
     XRAY("XRAY", "See-through shell: every edge, rooms and storeys read through", LookFamily.TECHNICAL),
@@ -72,13 +77,13 @@ enum class PresentationMode(val label: String, val description: String, val fami
     /** The edge tiers this mode inks. */
     val edgeTiers: Set<EdgeTier>
         get() = when (this) {
-            MODEL, DUSK, REALISTIC -> emptySet()
+            MODEL, DUSK, REALISTIC, DETAILED -> emptySet()
             CLAY, COZY -> setOf(EdgeTier.STRUCTURAL)
             LINE, SUNLIGHT, TECHNICAL, XRAY, BLUEPRINT -> setOf(EdgeTier.STRUCTURAL, EdgeTier.DETAIL)
         }
 
     /** Whether the roof covering is drawn. Only the looks with a lit, opaque roof lay tiles. */
-    val showsRoofCover: Boolean get() = this == CLAY || this == COZY || this == DUSK || this == REALISTIC
+    val showsRoofCover: Boolean get() = this == CLAY || this == COZY || this == DUSK || this == REALISTIC || this == DETAILED
 
     /** Whether the Style menu (MODEL's palettes) applies. */
     val usesStyle: Boolean get() = this == MODEL
@@ -98,7 +103,7 @@ enum class PresentationMode(val label: String, val description: String, val fami
         LINE -> PresentationLook.LINE
         COZY -> HouseLooks.COZY
         DUSK -> HouseLooks.DUSK
-        REALISTIC -> HouseLooks.REALISTIC
+        REALISTIC, DETAILED -> HouseLooks.REALISTIC
         SUNLIGHT -> HouseLooks.SUNLIGHT
         TECHNICAL -> HouseLooks.TECHNICAL
         XRAY -> HouseLooks.XRAY
@@ -113,13 +118,35 @@ enum class PresentationMode(val label: String, val description: String, val fami
     fun appearanceOf(style: RenderStyle, part: ScenePart, modelMaterial: BundleMaterial?, styling: BundleStyling?): SurfaceAppearance = when (this) {
         MODEL -> style.appearanceOf(part, modelMaterial, styling)
         CLAY, LINE -> StudyPalette.appearanceOf(this, part)
-        REALISTIC -> LookPalette.realisticOf(part.part, part.semanticGroup, modelMaterial)
+        REALISTIC, DETAILED -> LookPalette.realisticOf(part.part, part.semanticGroup, modelMaterial)
         else -> LookPalette.appearanceOf(this, part)
+    }
+
+    /**
+     * v3.55.2 (stage G): the finish pattern the opaque `technical` material draws on [part] in this mode, as
+     * (kind, module m, strength, 0) — see `materials/technical.mat`. Only DETAILED draws one, from the model's own
+     * `finishClass`; every other look gets zeros (the material as it always was). The modules are the finish
+     * catalogue's (`packages/model/src/modules.ts`, FINISH_CATALOG).
+     */
+    fun patternOf(part: ScenePart, modelMaterial: BundleMaterial?): FloatArray {
+        if (this != DETAILED) return NO_PATTERN
+        val finish = modelMaterial?.finishClass ?: return NO_PATTERN
+        val walls = part.part == GeometryPart.WALL || part.part == GeometryPart.SURFACE_REGION || part.part == GeometryPart.WALL_PANEL
+        return when {
+            walls && finish == "TIMBER_VERTICAL" -> floatArrayOf(1f, 0.12f, 0.38f, 0f)
+            walls && finish == "TIMBER_HORIZONTAL" -> floatArrayOf(2f, 0.14f, 0.38f, 0f)
+            walls && finish == "RENDER" -> floatArrayOf(4f, 0.004f, 0f, 0f)
+            walls && finish == "BRICK" -> floatArrayOf(5f, 0.075f, 0.4f, 0f)
+            walls && (finish == "STANDING_SEAM" || finish == "METAL") -> floatArrayOf(7f, 0.5f, 0.25f, 0f)
+            part.part == GeometryPart.TERRACE && finish == "DECK_BOARDS" -> floatArrayOf(3f, 0.145f, 0.45f, 0f)
+            part.part == GeometryPart.TERRACE && finish == "PAVING" -> floatArrayOf(6f, 0.6f, 0.3f, 0f)
+            else -> NO_PATTERN
+        }
     }
 
     /** The roof covering's appearance in this mode (drawn only where [showsRoofCover]). */
     fun coverAppearance(roofMaterial: BundleMaterial? = null): SurfaceAppearance = when (this) {
-        REALISTIC -> LookPalette.realisticCover(roofMaterial)
+        REALISTIC, DETAILED -> LookPalette.realisticCover(roofMaterial)
         COZY, DUSK -> LookPalette.coverAppearance(this)
         else -> StudyPalette.coverAppearance()
     }

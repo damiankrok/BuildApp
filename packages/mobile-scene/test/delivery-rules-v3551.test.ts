@@ -205,3 +205,21 @@ describe('stage C — a finish runs to its wall\'s edges (v3.55.2)', () => {
     for (const t of delivered.record.finishes) expect(t.after).toBeLessThanOrEqual(t.before)
   })
 })
+
+describe('stage G — each material states what it is clad in (v3.55.2)', () => {
+  it('reads the finish from what the model says: the terraces\' surfaces and the analyzer\'s own material vocabulary', () => {
+    const f = (id: string) => delivered.model.materials.find((x) => x.id === id)?.finishClass
+    expect(f('mat-deck')).toBe('DECK_BOARDS')
+    expect(f('mat-terrace')).toBe('PAVING')
+    expect(f('mat-timber')).toBe('TIMBER_VERTICAL')
+    expect(f('mat-wall')).toBe('RENDER')
+    expect(f('mat-glass')).toBeUndefined()
+    expect(f('mat-roof')).toBeUndefined()
+  })
+
+  it('carries the finish into the bundle, and nothing for an earlier model', () => {
+    const bundle = buildMobileSceneBundle(delivered.model)
+    expect(bundle.materials.find((m) => m.id === 'mat-deck')?.finishClass).toBe('DECK_BOARDS')
+    expect(buildMobileSceneBundle(base).materials.some((m) => 'finishClass' in m)).toBe(false)
+  })
+})

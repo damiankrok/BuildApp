@@ -33,8 +33,8 @@ import type { BuildStructure } from '../structure.js'
 import { applyCommands } from '@buildapp/commands'
 import type { BuildingCommand } from '@buildapp/commands'
 import { compileBuilding, geometryClosureAudit, roofGeometry } from '@buildapp/geometry'
-import { serializeModel, validateModel } from '@buildapp/model'
-import type { CanonicalBuildingModel, Opening, Wall } from '@buildapp/model'
+import { moduleProblems, serializeModel, validateModel } from '@buildapp/model'
+import type { CanonicalBuildingModel, Module, Opening, Wall } from '@buildapp/model'
 import { sha256Hex, stableJson } from '@buildapp/source-common'
 import type { Raster } from '@buildapp/source-package'
 import { applyAppearance, usableGeometryFingerprint } from '../../appearance/consumer.js'
@@ -715,6 +715,51 @@ function bindOpening(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
  * drawings and two readers put an opening there; nothing is located in the elevation's pixels, so the contrast gate is
  * not asked and the opening is never source-verified. A head above its wall is cut to the wall (as for any door).
  */
+/**
+ * v3.55.2 SET_MODULE (registry 1.7.0): the joinery module a window, door or rooflight is, as the source shows it. The
+ * module is the catalogue's (`model/modules.ts`); its sizes stay the opening's. Refused when the element is not one of
+ * this revision, the source location is not given, or the module does not fit its element (host, one sash per pane).
+ */
+function bindSetModule(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
+  const m = ctx.model
+  const f = p.patch ?? {}
+  if (!f.module) return { status: 'INVALID', code: 'MISSING_FIELD', why: 'SET_MODULE names no module' }
+  if (f.picture === undefined || !f.box) return { status: 'NEEDS_EVIDENCE', code: 'NO_SOURCE_LOCATION', why: 'SET_MODULE must say where the source shows the element (picture and box)' }
+  // an opening of the index names the element that fills it
+  const target = m.windows.find((w) => w.openingId === p.targetId)?.id ?? m.doors.find((d) => d.openingId === p.targetId)?.id ?? p.targetId
+  p = { ...p, targetId: target }
+  const win = m.windows.find((w) => w.id === p.targetId)
+  const door = m.doors.find((d) => d.id === p.targetId)
+  const light = m.rooflights.find((r) => r.id === p.targetId)
+  const host = win ? 'WINDOW' : door ? 'DOOR' : light ? 'ROOFLIGHT' : undefined
+  if (!host) return { status: 'INVALID', code: 'UNKNOWN_TARGET', why: `${p.targetId} is not a window, door or rooflight of this revision` }
+  const module: Module = {
+    type: f.module,
+    ...(f.sashes && f.sashes.length > 0 ? { sashes: f.sashes.map((operation) => ({ operation, ...(f.hinge && (operation === 'TURN' || operation === 'TURN_TILT') ? { hinge: f.hinge } : {}) })) } : {}),
+    ...(f.rooflight ? { rooflight: f.rooflight } : {}),
+    ...(typeof f.sections === 'number' ? { sections: f.sections } : {}),
+  }
+  const panes = win ? (win.mullions ? win.mullions.length + 1 : win.divisions) : undefined
+  const problems = moduleProblems(module, host, panes)
+  if (problems.length > 0) return { status: 'INVALID', code: 'MODULE_INVALID', why: problems.join('; ') }
+  const coll = win ? 'windows' : door ? 'doors' : 'rooflights'
+  const transform = (x: CanonicalBuildingModel): CanonicalBuildingModel =>
+    win ? { ...x, windows: x.windows.map((w) => (w.id === p.targetId ? { ...w, module } : w)) } : door ? { ...x, doors: x.doors.map((d) => (d.id === p.targetId ? { ...d, module } : d)) } : { ...x, rooflights: x.rooflights.map((r) => (r.id === p.targetId ? { ...r, module } : r)) }
+  const measure = (working: CanonicalBuildingModel): { failure?: string; measure: NonNullable<PatchRecord['measure']> } => {
+    const el = [...working.windows, ...working.doors, ...working.rooflights].find((e) => e.id === p.targetId)
+    if (!el || JSON.stringify(el.module) !== JSON.stringify(module)) return { failure: `${p.targetId} does not carry the module`, measure: { sourceVerified: false, why: 'the module is not on the element' } }
+    return { measure: { builtKind: module.type, sourceVerified: null, why: `${p.targetId} is a ${module.type}${module.sashes ? ` (${module.sashes.map((s) => s.operation).join(', ')})` : ''}; read from the source by the consultant, not measured by the analyzer` } }
+  }
+  const pic = pictureOf(ctx, p, f.picture)
+  return {
+    commands: [],
+    transform,
+    allowed: [`${coll}:${p.targetId}`],
+    expect: { kind: 'CUSTOM', measure },
+    record: { bound: { frameId: pic?.frameId ?? p.frameId ?? '', box: f.box, ids: [p.targetId] }, ...(pic ? { source: { frameId: pic.frameId, sourceByteHash: pic.sourceByteHash, crop: f.box } } : {}) },
+  }
+}
+
 function bindPlanOpening(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
   const m = ctx.model
   const f = p.planOpening
@@ -1463,10 +1508,10 @@ export type ExecuteInput = {
 }
 
 /** v3.54.17 R2: the operations whose targetId must name an element of the model (the element index's ids). */
-const LISTED_TARGET_OPS = new Set(['UPDATE_OPENING', 'REMOVE_OPENING', 'UPDATE_CHIMNEY', 'SET_PARAMETER', 'SET_ROOF', 'SET_OUTLINE', 'SET_ROOF_OVERHANG'])
+const LISTED_TARGET_OPS = new Set(['SET_MODULE', 'UPDATE_OPENING', 'REMOVE_OPENING', 'UPDATE_CHIMNEY', 'SET_PARAMETER', 'SET_ROOF', 'SET_OUTLINE', 'SET_ROOF_OVERHANG'])
 /** Any element of the model by its id (collections the operations edit, and the wall rings a body is named by). */
 export function elementExists(m: CanonicalBuildingModel, id: string): boolean {
-  const colls = [m.levels, m.walls, m.wallRings, m.openings, m.roofs, m.roofPlanes, m.chimneys, m.roofOpenings] as ReadonlyArray<ReadonlyArray<{ id: string }>>
+  const colls = [m.levels, m.walls, m.wallRings, m.openings, m.roofs, m.roofPlanes, m.chimneys, m.roofOpenings, m.windows, m.doors, m.rooflights] as ReadonlyArray<ReadonlyArray<{ id: string }>>
   return colls.some((c) => c.some((x) => x.id === id))
 }
 
@@ -1563,7 +1608,7 @@ export function executeCorrections(input: ExecuteInput): CorrectionOutcome {
         continue
       }
       const op = p.operation as PatchOperation
-      const b = (p.operation as string) === 'BUILD_INTERIOR' ? bindBuildInterior(ctx, p) : (p.operation as string) === 'ADD_PLAN_OPENING' ? bindPlanOpening(ctx, p) : op === 'SET_FINISH' ? bindFinish(ctx, p) : op === 'SET_PARAMETER' ? bindParameter(ctx, p) : op === 'ADD_CHIMNEY' || op === 'UPDATE_CHIMNEY' ? bindChimney(ctx, p) : op === 'BUILD_MASSING' ? bindBuildMassing(ctx, p) : op === 'SET_ROOF' ? bindSetRoof(ctx, p) : op === 'SET_OUTLINE' ? bindSetOutline(ctx, p) : op === 'SET_ROOF_OVERHANG' ? bindOverhang(ctx, p) : op === 'ADD_ROOF_WINDOW' ? bindRoofWindow(ctx, p) : bindOpening(ctx, p)
+      const b = (p.operation as string) === 'BUILD_INTERIOR' ? bindBuildInterior(ctx, p) : (p.operation as string) === 'ADD_PLAN_OPENING' ? bindPlanOpening(ctx, p) : op === 'SET_FINISH' ? bindFinish(ctx, p) : op === 'SET_PARAMETER' ? bindParameter(ctx, p) : op === 'ADD_CHIMNEY' || op === 'UPDATE_CHIMNEY' ? bindChimney(ctx, p) : op === 'BUILD_MASSING' ? bindBuildMassing(ctx, p) : op === 'SET_ROOF' ? bindSetRoof(ctx, p) : op === 'SET_OUTLINE' ? bindSetOutline(ctx, p) : op === 'SET_ROOF_OVERHANG' ? bindOverhang(ctx, p) : op === 'ADD_ROOF_WINDOW' ? bindRoofWindow(ctx, p) : op === 'SET_MODULE' ? bindSetModule(ctx, p) : bindOpening(ctx, p)
       if ('status' in b) {
         refusal = { p, r: b }
         break

@@ -199,7 +199,34 @@ export function moduleProblems(module: Module, host: ModuleHost, panes: number |
   return out
 }
 
+/**
+ * v3.55.2: the finish catalogue — what a surface is clad in, so a look can draw its boards, render, bricks, tiles or
+ * deck (stage G). Like the joinery modules, one table read by the schema (`Material.finishClass`), the analyzer's API
+ * contract and the viewers. `module` is the repeat a look draws (board, brick or tile course width), a display
+ * assumption of the catalogue, never a measured size.
+ */
+export const FINISH_KINDS = ['RENDER', 'TIMBER_VERTICAL', 'TIMBER_HORIZONTAL', 'BRICK', 'STONE', 'CONCRETE', 'DECK_BOARDS', 'PAVING', 'TILE_FLAT', 'TILE_PROFILED', 'STANDING_SEAM', 'MEMBRANE', 'METAL'] as const
+export type FinishKind = (typeof FINISH_KINDS)[number]
+
+export type FinishDefinition = { kind: FinishKind; surfaces: ReadonlyArray<'WALL' | 'ROOF' | 'TERRACE'>; description: string; moduleM: number }
+
+export const FINISH_CATALOG: Readonly<Record<FinishKind, FinishDefinition>> = {
+  RENDER: { kind: 'RENDER', surfaces: ['WALL'], description: 'render (plaster), a fine grain', moduleM: 0.004 },
+  TIMBER_VERTICAL: { kind: 'TIMBER_VERTICAL', surfaces: ['WALL'], description: 'timber cladding, boards standing vertical', moduleM: 0.12 },
+  TIMBER_HORIZONTAL: { kind: 'TIMBER_HORIZONTAL', surfaces: ['WALL'], description: 'timber cladding, boards laid horizontal', moduleM: 0.14 },
+  BRICK: { kind: 'BRICK', surfaces: ['WALL'], description: 'facing brick in stretcher bond', moduleM: 0.075 },
+  STONE: { kind: 'STONE', surfaces: ['WALL'], description: 'stone cladding', moduleM: 0.2 },
+  CONCRETE: { kind: 'CONCRETE', surfaces: ['WALL', 'TERRACE'], description: 'exposed concrete', moduleM: 0.6 },
+  DECK_BOARDS: { kind: 'DECK_BOARDS', surfaces: ['TERRACE'], description: 'timber decking boards', moduleM: 0.145 },
+  PAVING: { kind: 'PAVING', surfaces: ['TERRACE'], description: 'paving slabs', moduleM: 0.6 },
+  TILE_FLAT: { kind: 'TILE_FLAT', surfaces: ['ROOF'], description: 'flat roof tiles', moduleM: 0.32 },
+  TILE_PROFILED: { kind: 'TILE_PROFILED', surfaces: ['ROOF'], description: 'profiled roof tiles', moduleM: 0.33 },
+  STANDING_SEAM: { kind: 'STANDING_SEAM', surfaces: ['ROOF', 'WALL'], description: 'standing-seam metal sheet', moduleM: 0.5 },
+  MEMBRANE: { kind: 'MEMBRANE', surfaces: ['ROOF'], description: 'a flat roof membrane', moduleM: 1 },
+  METAL: { kind: 'METAL', surfaces: ['WALL'], description: 'metal panels', moduleM: 0.6 },
+}
+
 /** The canonical text of the catalogue, hashed into every API request and every bundle that carries motion. */
 export function moduleCatalogText(): string {
-  return JSON.stringify({ version: MODULE_CATALOG_VERSION, modules: MODULE_TYPES.map((t) => MODULE_CATALOG[t]) })
+  return JSON.stringify({ version: MODULE_CATALOG_VERSION, modules: MODULE_TYPES.map((t) => MODULE_CATALOG[t]), finishes: FINISH_KINDS.map((k) => FINISH_CATALOG[k]) })
 }

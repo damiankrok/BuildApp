@@ -175,6 +175,8 @@ data class BundleMaterial(
     val color: String = "#cccccc",
     val opacity: Double? = null,
     val note: String? = null,
+    /** v3.55.2: what the surface is clad in (the model's finish catalogue); the DETAILED look draws it. */
+    val finishClass: String? = null,
 )
 
 /**

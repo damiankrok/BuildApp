@@ -105,7 +105,7 @@ class HouseLooksTest {
     @Test
     fun `the looks are listed under the three families, the older ones where they were`() {
         assertEquals(listOf(PresentationMode.MODEL, PresentationMode.CLAY, PresentationMode.LINE), PresentationMode.entries.take(3))
-        assertEquals(listOf(PresentationMode.MODEL, PresentationMode.COZY, PresentationMode.DUSK, PresentationMode.REALISTIC), PresentationMode.entries.filter { it.family == LookFamily.HOME })
+        assertEquals(listOf(PresentationMode.MODEL, PresentationMode.COZY, PresentationMode.DUSK, PresentationMode.REALISTIC, PresentationMode.DETAILED), PresentationMode.entries.filter { it.family == LookFamily.HOME })
         assertEquals(listOf(PresentationMode.CLAY, PresentationMode.LINE, PresentationMode.SUNLIGHT), PresentationMode.entries.filter { it.family == LookFamily.STUDY })
         assertEquals(listOf(PresentationMode.TECHNICAL, PresentationMode.XRAY, PresentationMode.BLUEPRINT), PresentationMode.entries.filter { it.family == LookFamily.TECHNICAL })
         for (mode in looks) assertFalse("$mode is not the Style menu", mode.usesStyle)

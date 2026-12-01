@@ -5,6 +5,15 @@
 // material instance, not separate shaders. Nothing here is textured: the
 // viewer draws compiled geometry, and colour comes from the model's own
 // material ids and the render style.
+//
+// v3.55.2 (stage G, the "Szczegółowy" look): `pattern` draws a finish's surface
+// procedurally from world coordinates — no textures, no UVs, no geometry:
+//   x = kind (0 none — every other look, 1 vertical boards, 2 horizontal boards,
+//       3 deck boards, 4 render grain, 5 brick, 6 paving, 7 standing seam),
+//   y = module (board / brick course / slab width, metres),
+//   z = strength (how dark a joint is),
+//   w = unused.
+// A zero `pattern` is the material exactly as it was.
 material {
     name : technical,
     shadingModel : lit,
@@ -16,15 +25,64 @@ material {
         { type : float,  name : roughness },
         { type : float,  name : metallic },
         { type : float,  name : reflectance },
-        { type : float3, name : emissive }
+        { type : float3, name : emissive },
+        { type : float4, name : pattern }
     ]
 }
 
 fragment {
+    float hash1(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
+    float hash2(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+    // 1 on a board, falling to 0 in the joint at each multiple of `w` along `t` (joint width `j` metres)
+    float joint(float t, float w, float j) {
+        float f = fract(t / w) * w;
+        return smoothstep(0.0, j, f) * smoothstep(0.0, j, w - f);
+    }
+
     void material(inout MaterialInputs material) {
         prepareMaterial(material);
-        material.baseColor = materialParams.baseColor;
-        material.roughness = materialParams.roughness;
+        vec4 base = materialParams.baseColor;
+        float rough = materialParams.roughness;
+        float kind = materialParams.pattern.x;
+        if (kind > 0.5) {
+            highp vec3 p = getUserWorldPosition();
+            vec3 n = normalize(getWorldGeometricNormalVector());
+            float w = max(materialParams.pattern.y, 0.004);
+            float s = materialParams.pattern.z;
+            // the horizontal coordinate along a vertical face, from its normal
+            float along = abs(n.x) > abs(n.z) ? p.z : p.x;
+            float shade = 1.0;
+            if (kind < 1.5) {
+                // vertical boards: a joint every board, each board its own tone
+                float id = floor(along / w);
+                shade = mix(1.0 - s, 1.0, joint(along, w, 0.008)) * (0.9 + 0.1 * hash1(id));
+                shade *= 0.97 + 0.03 * sin(p.y * 7.0 + id * 3.1);
+            } else if (kind < 2.5) {
+                float id = floor(p.y / w);
+                shade = mix(1.0 - s, 1.0, joint(p.y, w, 0.008)) * (0.9 + 0.1 * hash1(id));
+            } else if (kind < 3.5) {
+                // deck boards on a level surface: along x, with staggered butt joints every 2.4 m
+                float id = floor(p.z / w);
+                float butt = joint(p.x + hash1(id) * 2.4, 2.4, 0.006);
+                shade = mix(1.0 - s, 1.0, joint(p.z, w, 0.007) * butt) * (0.88 + 0.12 * hash1(id + 7.0));
+            } else if (kind < 4.5) {
+                // render: a fine grain, never a pattern
+                vec2 q = floor((abs(n.y) > 0.5 ? p.xz : vec2(along, p.y)) / w);
+                shade = 0.96 + 0.04 * hash2(q);
+                rough = min(1.0, rough + 0.1);
+            } else if (kind < 5.5) {
+                float row = floor(p.y / w);
+                float off = mod(row, 2.0) * 0.125;
+                shade = mix(1.0 - s, 1.0, joint(p.y, w, 0.01) * joint(along + off, 0.25, 0.01)) * (0.9 + 0.1 * hash2(vec2(row, floor((along + off) / 0.25))));
+            } else if (kind < 6.5) {
+                shade = mix(1.0 - s, 1.0, joint(p.x, w, 0.006) * joint(p.z, w, 0.006)) * (0.94 + 0.06 * hash2(floor(p.xz / w)));
+            } else {
+                shade = mix(1.0 - s, 1.0, joint(along, w, 0.02));
+            }
+            base.rgb *= shade;
+        }
+        material.baseColor = base;
+        material.roughness = rough;
         material.metallic = materialParams.metallic;
         material.reflectance = materialParams.reflectance;
         material.emissive = vec4(materialParams.emissive, 0.0);

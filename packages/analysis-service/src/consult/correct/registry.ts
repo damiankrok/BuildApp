@@ -7,9 +7,11 @@
  * change is NOT offered as an operation: the reviewer may still report it as a defect (`UNSUPPORTED_FAMILIES`), and the
  * record says so with the reason — it never reads as something the system can correct.
  */
-export const CORRECTION_REGISTRY_VERSION = '1.6.0' as const
+import { MODULE_CATALOG, MODULE_CATALOG_VERSION, MODULE_TYPES, ROOFLIGHT_OPERATIONS, SASH_OPERATIONS } from '@buildapp/model'
 
-export const PATCH_OPERATIONS = ['ASSIGN_VIEW', 'SET_PARAMETER', 'ADD_OPENING', 'UPDATE_OPENING', 'REMOVE_OPENING', 'ADD_CHIMNEY', 'UPDATE_CHIMNEY', 'SET_FINISH', 'ROOF_FEATURE', 'BUILD_MASSING', 'SET_ROOF', 'SET_OUTLINE', 'SET_ROOF_OVERHANG', 'ADD_ROOF_WINDOW'] as const
+export const CORRECTION_REGISTRY_VERSION = '1.7.0' as const
+
+export const PATCH_OPERATIONS = ['ASSIGN_VIEW', 'SET_PARAMETER', 'ADD_OPENING', 'UPDATE_OPENING', 'REMOVE_OPENING', 'ADD_CHIMNEY', 'UPDATE_CHIMNEY', 'SET_FINISH', 'ROOF_FEATURE', 'BUILD_MASSING', 'SET_ROOF', 'SET_OUTLINE', 'SET_ROOF_OVERHANG', 'ADD_ROOF_WINDOW', 'SET_MODULE'] as const
 export type PatchOperation = (typeof PATCH_OPERATIONS)[number]
 
 export const OPENING_PATCH_KINDS = ['WINDOW', 'DOOR', 'GLAZED_DOOR', 'GARAGE_DOOR'] as const
@@ -151,6 +153,14 @@ export const CAPABILITIES: Record<PatchOperation, Capability> = {
     params: ['picture', 'box'],
     prompt: 'ADD_ROOF_WINDOW — a roof window (a skylight in the plane of a slope, NOT a dormer) the source elevation draws on a roof slope seen face-on and the model lacks: picture, box (the window as drawn on the slope). targetId: the side.',
   },
+  SET_MODULE: {
+    op: 'SET_MODULE',
+    family: 'OPENING',
+    consumer: `the joinery module catalogue ${MODULE_CATALOG_VERSION} (model/modules.ts): the module is set on the window, door or rooflight named by targetId, checked against its host and its panes; the compiler then builds its sashes, leaves, sections and their motion`,
+    measure: 'the module validates on its element (host, one sash per pane) and the compiled element carries the motion the module states; picture and box name where the source shows it',
+    params: ['picture', 'box', 'module', 'sashes', 'hinge', 'rooflight', 'sections'],
+    prompt: `SET_MODULE — what a window, door or rooflight of the MODEL ELEMENT INDEX IS, as the source shows it (sash lines, handles, the track of a sliding door, a sectional door's grooves): targetId (its id), picture and box (where the source shows it), module (one of the catalogue below), and only what the source shows: sashes (one per pane from the opening's near edge: ${SASH_OPERATIONS.join(', ')}), hinge (LEFT or RIGHT, of a side-hung sash), rooflight (${ROOFLIGHT_OPERATIONS.join(' or ')}), sections. Sizes are the opening's: never state one. A pane with no sash drawn is FIXED. Catalogue: ${MODULE_TYPES.map((t) => `${t} (${MODULE_CATALOG[t].description}; the analyzer builds ${MODULE_CATALOG[t].builds})`).join('; ')}.`,
+  },
 }
 
 export const isPatchOperation = (op: string): op is PatchOperation => (PATCH_OPERATIONS as readonly string[]).includes(op)
@@ -196,6 +206,11 @@ export const PATCH_SCHEMA = {
     roofLeftX: { type: 'number' },
     roofRightX: { type: 'number' },
     roofPolygon: { type: 'array', items: { type: 'array', items: { type: 'number' } } },
+    module: { type: 'string', enum: [...MODULE_TYPES], description: 'SET_MODULE: the catalogue module the element is' },
+    sashes: { type: 'array', items: { type: 'string', enum: [...SASH_OPERATIONS] }, description: 'SET_MODULE: one per pane, from the opening\'s near edge' },
+    hinge: { type: 'string', enum: ['LEFT', 'RIGHT'] },
+    rooflight: { type: 'string', enum: [...ROOFLIGHT_OPERATIONS] },
+    sections: { type: 'integer' },
     absorbs: { type: 'array', items: { type: 'string' }, description: 'UPDATE_OPENING: ids of other index openings on the same wall that the new shape covers (two openings of the model that are one in the source); they are removed in the same transaction' },
   },
   additionalProperties: false,
@@ -225,6 +240,12 @@ export const DEFECT_SCHEMA = {
 } as const
 
 export type PatchFields = {
+  /** v3.55.2 SET_MODULE (registry 1.7.0): the catalogue module and what the source shows of it. */
+  module?: (typeof MODULE_TYPES)[number]
+  sashes?: Array<(typeof SASH_OPERATIONS)[number]>
+  hinge?: 'LEFT' | 'RIGHT'
+  rooflight?: (typeof ROOFLIGHT_OPERATIONS)[number]
+  sections?: number
   /** v3.54.18: SET_FINISH from a typed reading — the zone's own outline in the frame's pixels (analyzer-made; the reviewer states a box). */
   outline?: Array<[number, number]>
   /** v3.54.17 R3: UPDATE_OPENING — openings of the same wall the new shape covers (the source's one opening is several in the model). */

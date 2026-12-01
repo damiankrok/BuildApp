@@ -898,7 +898,12 @@ class ModelEntities(
                 instance.setParameter("metallic", a.metallic)
                 instance.setParameter("reflectance", a.reflectance)
                 entity.setOwnEmissive(i, instance, a.emissiveRed, a.emissiveGreen, a.emissiveBlue)
-                if (opaquePart && !mode.seeThrough) entity.setOwnDepthOffset(i, instance, look.surfaceDepthOffset)
+                if (opaquePart && !mode.seeThrough) {
+                    entity.setOwnDepthOffset(i, instance, look.surfaceDepthOffset)
+                    // stage G: the finish's pattern in DETAILED, zeros in every other look (the material as before)
+                    val p = mode.patternOf(part, part.materialId?.let { scene.materials[it] })
+                    instance.setParameter("pattern", p[0], p[1], p[2], p[3])
+                }
             }
             entity.translucent?.let { glass ->
                 val ri = rm.getInstance(glass)

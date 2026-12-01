@@ -88,7 +88,7 @@ class ProductShellTest {
         assertEquals(ViewPreset.entries.size, ViewPreset.entries.map { string(it.labelRes()) }.toSet().size)
         // The house looks joined the three presentations (looks proposal): every look has its own name.
         assertEquals(
-            listOf("Model", "Makieta", "Kreska", "Przytulny", "Wieczór", "Realistyczny", "W słońcu", "Techniczny", "Prześwietlenie", "Światłokopia"),
+            listOf("Model", "Makieta", "Kreska", "Przytulny", "Wieczór", "Realistyczny", "Szczegółowy", "W słońcu", "Techniczny", "Prześwietlenie", "Światłokopia"),
             PresentationMode.entries.map { string(it.labelRes()) },
         )
         for (family in LookFamily.entries) assertTrue(string(family.labelRes()).isNotBlank())

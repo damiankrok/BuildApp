@@ -5,21 +5,23 @@
  * 1. joinery modules (stage A): every window, door and rooflight states the module it is, from what the model says;
  * 2. gable frames (stage D): returns + verge board become one GABLE_FRAME plate;
  * 3. ground base (stage E): one underside plane, no gaps under what stands on the ground;
- * 4. finishes (stage C): a finish region runs to its wall's own edges, not a staircase short of them.
+ * 4. finishes (stage C): a finish region runs to its wall's own edges, not a staircase short of them;
+ * 5. finish classes (stage G): each material states what it is clad in, where the model says (`classifyFinishes`).
  *
  * Each rule leaves the model as it was where it does not apply, or where its result would not validate.
  */
-import { assignJoineryModules, type CanonicalBuildingModel, type JoineryAssignment } from '@buildapp/model'
+import { assignJoineryModules, classifyFinishes, type CanonicalBuildingModel, type FinishAssignment, type JoineryAssignment } from '@buildapp/model'
 import { unifyGableFrames, type GableFrameUnification } from './gable-frames.js'
 import { unifyGroundBase, type GroundBase } from './ground-base.js'
 import { tidyFinishRegions, type FinishTidy } from './finish-regions.js'
 
-export type DeliveryRulesRecord = { joinery: JoineryAssignment[]; gableFrames: GableFrameUnification[]; groundBase: GroundBase; finishes: FinishTidy[] }
+export type DeliveryRulesRecord = { joinery: JoineryAssignment[]; gableFrames: GableFrameUnification[]; groundBase: GroundBase; finishes: FinishTidy[]; finishClasses: FinishAssignment[] }
 
 export function applyDeliveryRules(model: CanonicalBuildingModel): { model: CanonicalBuildingModel; record: DeliveryRulesRecord } {
   const joinery = assignJoineryModules(model)
   const frames = unifyGableFrames(joinery.model)
   const base = unifyGroundBase(frames.model)
   const finishes = tidyFinishRegions(base.model)
-  return { model: finishes.model, record: { joinery: joinery.assigned, gableFrames: frames.unified, groundBase: base.base, finishes: finishes.tidied } }
+  const classes = classifyFinishes(finishes.model)
+  return { model: classes.model, record: { joinery: joinery.assigned, gableFrames: frames.unified, groundBase: base.base, finishes: finishes.tidied, finishClasses: classes.assigned } }
 }

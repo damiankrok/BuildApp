@@ -228,6 +228,9 @@
     <string name="look_realistic">Realistyczny</string>
     <string name="look_realistic_description">Jak zbudowany: tynk, ciemna dachówka, szkło i niebo</string>
     <string name="look_rail_realistic">Realny</string>
+    <string name="look_detailed">Szczegółowy</string>
+    <string name="look_detailed_description">Jak zbudowany, z detalem: deski, tynk, taras, dachówka</string>
+    <string name="look_rail_detailed">Detal</string>
     <string name="look_sunlight">W słońcu</string>
     <string name="look_sunlight_description">Mocny kontrast i ciemne kontury, czytelne na budowie</string>
     <string name="look_technical">Techniczny</string>
