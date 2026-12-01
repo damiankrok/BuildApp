@@ -351,7 +351,7 @@ fun SourceSheet(preview: PreviewViewModel, analyzer: AnalyzerViewModel, progress
             SourceStatus(entry, download, resultShown)
             // N7-P1: a model says beside it what it is, from the record kept with the scene. N7-PATCH-04A: on the same
             // condition as the result screen, headed by the record's own verdict; partial only when it is partial.
-            // MARCOWKI-UI-CRITIQUE: the verdict and one plain sentence are read; the record that argues it is folded.
+            // UI-CRITIQUE: the verdict and one plain sentence are read; the record that argues it is folded.
             val outcome = download?.preview?.takeIf { it.hasDetails }
             outcome?.let {
                 val verdict = outcomeHeadline(it)

@@ -842,7 +842,7 @@
     <string name="menu_turntable_held_parallel">Ruszy w perspektywie (Widok → Perspektywa)</string>
     <string name="menu_turntable_held_close_up">Ruszy, gdy cały dom będzie na ekranie (Dopasuj)</string>
     <string name="stage_finish_and_start">Zakończ i zacznij: %1$s</string>
-    <!-- MARCOWKI-UI-CRITIQUE: spoken percent, localized; technical rows keep the analyzer's own codes as values -->
+    <!-- UI-CRITIQUE: spoken percent, localized; technical rows keep the analyzer's own codes as values -->
     <string name="percent_state">%1$d procent</string>
     <string name="partial_ring_first_bad">Pierwszy błędny krok: %1$s</string>
     <string name="assessment_unchecked_item">%1$s, %2$s: %3$s</string>

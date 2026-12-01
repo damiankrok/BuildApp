@@ -501,7 +501,7 @@ object LookPalette {
     }
 
     /**
-     * REALISTIC (MARCOWKI-AUDIT V1): the model's own finish where it has one. The colour of the material the
+     * REALISTIC (AUDIT-1TO1 V1): the model's own finish where it has one. The colour of the material the
      * analysis assigned (white render, dark render, timber, roof covering — facts read from the source, not this
      * look's guesses) on every part that takes a model colour; the surface response (roughness, metalness,
      * reflectance) of the REALISTIC swatch for the part's group, so render stays matte and frames satin. Panes,

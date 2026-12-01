@@ -123,7 +123,7 @@ private fun SheetWithMarks(live: LiveView, byteHash: String, width: Int, height:
 /**
  * The state is said three ways: in words in the legend under the picture, in colour, and in the mark's own shape —
  * a candidate dotted, a reading a thin line, an accepted reading a thick one, a refused one dashed and crossed out —
- * so it survives a colour-blind eye and a washed-out screen in the sun (MARCOWKI-UI-CRITIQUE).
+ * so it survives a colour-blind eye and a washed-out screen in the sun (UI-CRITIQUE).
  */
 internal fun markColor(status: String): Color = when (status) {
     LiveMark.ACCEPTED -> Palette.MarkAccepted

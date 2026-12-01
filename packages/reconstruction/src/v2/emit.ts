@@ -25,7 +25,7 @@ import { partyFarFace, sideSegments } from './party-wall.js'
 import type { PartySide, PartyWallV2, SideSegment } from './party-wall.js'
 import type { HostBand, PlanDecision, WallTopologyPlan } from './wall-topology.js'
 
-/** MARCOWKI-AUDIT A1: the covering over a gable frame's top — a flashing's thickness (DISPLAY_ASSUMPTION). */
+/** AUDIT-1TO1 A1: the covering over a gable frame's top — a flashing's thickness (DISPLAY_ASSUMPTION). */
 export const VERGE_CAP_M = 0.05
 
 export type Binding = { featureId: string; objectId: string; objectKind: string; commandIndex: number }
@@ -767,7 +767,7 @@ export function emitBuilding(b: BuildingV2, modelName: string, onDebug?: (line: 
     const cos = Math.cos((roof.pitchDeg * Math.PI) / 180)
     const ends = b.verges.map((v) => ({ side: (roof.ridgeAxis === 'Z' ? (v.side === 'FRONT' ? 'MIN_Z' : 'MAX_Z') : v.side === 'FRONT' ? 'MIN_X' : 'MAX_X') as 'MIN_X' | 'MAX_X' | 'MIN_Z' | 'MAX_Z', width: round6((v.member.widthM ?? 0.5) / cos), depth: round6(v.depthM) }))
     const first = ends[0]
-    // MARCOWKI-AUDIT A1: a gable frame's top is under the roof covering (the covering runs to the gable plane; a
+    // AUDIT-1TO1 A1: a gable frame's top is under the roof covering (the covering runs to the gable plane; a
     // flashing caps the board), so the board takes a covering cap in the roof's material. The cap's thickness is a
     // display assumption (VERGE_CAP_M); that the covering reaches the gable plane is the frame's reading itself.
     return { edgeMembers: { verge: { width: first.width, depth: first.depth, materialId: MATERIALS_V2.member, ends, cap: { thickness: VERGE_CAP_M } } } }

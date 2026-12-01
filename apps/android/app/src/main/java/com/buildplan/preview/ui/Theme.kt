@@ -83,7 +83,7 @@ object Palette {
     val Error = Color(0xFFEF8A7E)
 
     // Marks drawn over a source picture (the live sheet, the source sheet). Never the only signal: each mark's
-    // shape — dotted, thin, thick, crossed, dashed — and the legend in words say the same (MARCOWKI-UI-CRITIQUE).
+    // shape — dotted, thin, thick, crossed, dashed — and the legend in words say the same (UI-CRITIQUE).
     val MarkCandidate = Color(0xFFB08A2E)
     val MarkRead = Color(0xFF2F7FD8)
     val MarkAccepted = Color(0xFF2E9E5B)

@@ -931,7 +931,7 @@ private fun StatusPill(context: Context) {
     }
     // A new status is news: it brings the chrome back from the showroom's whisper, where it would be missed.
     LaunchedEffect(kind) { context.model.wake(System.currentTimeMillis()) }
-    // TalkBack says where the tap leads, not only what the pill says (MARCOWKI-UI-CRITIQUE).
+    // TalkBack says where the tap leads, not only what the pill says (UI-CRITIQUE).
     val tapLabel = stringResource(
         when (kind) {
             Status.READY -> R.string.status_tap_open_house

@@ -442,7 +442,7 @@ private fun JobProgress(
     var readingOpen by rememberSaveable { mutableStateOf(false) }
     val describing = status?.describing?.takeIf { !showLive }
     Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
-        // MARCOWKI-UI-CRITIQUE: where the run is and how to stop it come first; what it reads is for the curious, folded.
+        // UI-CRITIQUE: where the run is and how to stop it come first; what it reads is for the curious, folded.
         Text(
             headline ?: when {
                 status == null -> stringResource(R.string.analyzer_asking)
@@ -569,7 +569,7 @@ private fun AnalyzerActivity(status: JobStatus?) {
         if (verdict !is Liveness.NoResponse) tracker.sinceHeartbeatMs(now)?.let { ms -> StatusText(stringResource(R.string.analyzer_last_activity, (ms / 1000).toInt()), maxLines = 1) }
         when (verdict) {
             is Liveness.HeavyStep -> StatusText(stringResource(R.string.analyzer_liveness_heavy), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = Palette.Ink)
-            // The counting lines are read when focused, never announced each second (MARCOWKI-UI-CRITIQUE).
+            // The counting lines are read when focused, never announced each second (UI-CRITIQUE).
             is Liveness.Waiting -> StatusText(stringResource(R.string.analyzer_liveness_waiting, (verdict.forMs / 1000).toInt()), color = Palette.Ink)
             is Liveness.NoResponse -> Column(
                 Modifier.fillMaxWidth().background(Palette.Raised, RoundedCornerShape(Radius.panel)).padding(Space.m),
@@ -740,7 +740,7 @@ private fun Result(summary: AnalysisSummary, entry: DownloadedSceneEntry, local:
             Body(stringResource(if (partial) R.string.analyzer_result_partial_body else R.string.analyzer_result_limited_body))
         }
         if (headline == ResultHeadline.OPEN_QUESTIONS) Body(stringResource(R.string.analyzer_result_open_questions_body))
-        // MARCOWKI-UI-CRITIQUE: the owner's first sight of the house is the house. The verdict above is never weakened;
+        // UI-CRITIQUE: the owner's first sight of the house is the house. The verdict above is never weakened;
         // the axes, the measurement, the sheets and the completeness record that argue it are for checking, folded below.
         InkButton(stringResource(if (partial) R.string.analyzer_open_partial_3d else R.string.house_open_3d), onClick = onOpen, icon = ShellIcons.cube, modifier = Modifier.fillMaxWidth())
         Foldout(stringResource(R.string.analyzer_details), open, onToggle = { open = !open }) {

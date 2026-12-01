@@ -405,7 +405,7 @@ export const RoofEdgeMembersSchema = z
         /** The gable ends that carry a board, each with its own width and depth; absent = both ends, at `width` × `depth`. */
         ends: z.array(z.object({ side: RoofEdgeSideSchema, width: positive, depth: positive }).strict()).min(1).optional(),
         /**
-         * MARCOWKI-AUDIT A1: the roof covering runs over the board. The top `thickness` of the board is the covering
+         * AUDIT-1TO1 A1: the roof covering runs over the board. The top `thickness` of the board is the covering
          * (in `materialId`, or the roof's own material), its top flush with the slope and its outer face in the
          * gable plane; the board below it keeps the verge's material. Seen from the side, the roof is covering to
          * the gable plane; seen from the front, the board carries a thin edge of covering. Absent = the board's

@@ -498,7 +498,7 @@ private fun StageActions(
             when (stage.status) {
                 StageStatus.NOT_STARTED -> {
                     InkButton(stringResource(R.string.stage_make_current), onClick = {
-                        // MARCOWKI-UI-CRITIQUE: the first record is one flow — where the build is, then one explicit
+                        // UI-CRITIQUE: the first record is one flow — where the build is, then one explicit
                         // question about the stages before it. Nothing earlier is marked without that answer.
                         val outcome = progress.startStage(stage.stageId)
                         outcome.confirm(host)

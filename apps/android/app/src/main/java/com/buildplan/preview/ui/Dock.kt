@@ -911,7 +911,7 @@ private fun nowWords(view: ProgressView): String {
     val summary = view.summary
     summary.currentStage?.let { stage ->
         val name = stringResource(stage.labelRes())
-        // MARCOWKI-UI-CRITIQUE: the stage, ITS completion named as the stage's (the head's figure is the weighted
+        // UI-CRITIQUE: the stage, ITS completion named as the stage's (the head's figure is the weighted
         // one), and what is being done now — the owner's own words, glanceable without opening the editor.
         val stagePart = summary.currentStageCompletionPercent?.let { stringResource(R.string.progress_now_stage_percent, name, it) } ?: name
         return summary.currentTask?.let { stringResource(R.string.progress_now_with_task, stagePart, it) } ?: stagePart

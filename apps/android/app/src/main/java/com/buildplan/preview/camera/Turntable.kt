@@ -71,7 +71,7 @@ object Turntable {
     /**
      * Whether every frame point lies in front of the camera and inside the content frame [span] (with
      * [IN_VIEW_SLACK]): the whole house is on screen, whatever pan or zoom brought it there. The turntable starts
-     * only then (MARCOWKI-UI-CRITIQUE: it used to ask how far the camera had been panned, and a pinch toward the
+     * only then (UI-CRITIQUE: it used to ask how far the camera had been panned, and a pinch toward the
      * fingers pans it, so after any pinch the turn waited for "Dopasuj" with the whole house on screen).
      */
     fun wholeHouseInView(camera: OrbitCamera, framePoints: List<Vec3>, pose: OrbitPose, span: OrbitCamera.FitSpan, slack: Double = IN_VIEW_SLACK): Boolean {

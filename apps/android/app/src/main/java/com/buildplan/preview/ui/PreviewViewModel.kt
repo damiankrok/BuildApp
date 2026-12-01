@@ -613,7 +613,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
      * does the turntable start — a close-up, an isolated or a selected element is something the owner chose to
      * look at, and turning it away would take it from them (round D).
      *
-     * MARCOWKI-UI-CRITIQUE: asked of what the screen shows, not of how the camera got there. The check used to be
+     * UI-CRITIQUE: asked of what the screen shows, not of how the camera got there. The check used to be
      * "panned under 5 % of the house's radius and no nearer than 85 % of home", and a pinch toward the fingers
      * (round D) pans the camera: after any pinch the turntable waited for "Dopasuj" although the whole house was
      * still on screen, and on the phone it read as "the rotation does not work".
