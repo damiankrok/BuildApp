@@ -155,7 +155,7 @@ export function roofGeometry(roof: Roof, level: Level): RoofGeometry {
   }
 }
 
-export type RoofTrim = { id: string; kind: 'VERGE' | 'FASCIA'; side: RoofEdgeSide; triangles: Triangle[]; materialId?: string }
+export type RoofTrim = { id: string; kind: 'VERGE' | 'VERGE_CAP' | 'FASCIA'; side: RoofEdgeSide; triangles: Triangle[]; materialId?: string }
 
 export type RoofCompileOutput = {
   /** Faces of the roof plate itself. */
@@ -392,33 +392,42 @@ export function compileRoofTrims(roof: Roof, g: RoofGeometry): RoofTrim[] {
     const mid = (cross0 + cross1) / 2
     const P = (along: number, cross: number, y: number): Vec3 => (alongX ? v3(along, y, cross) : v3(cross, y, along))
     const topOf = (cross: number): number => (alongX ? g.topAt(0, cross) : g.topAt(cross, 0))
+    // A1: with a cap, the board's top `k` is the covering, a solid of its own in the roof's (or the cap's) material.
+    const k = v.cap ? Math.min(v.cap.thickness, ends.reduce((m, e) => Math.min(m, e.width), Infinity) / 2) : 0
     for (const end of ends) {
-      const tris: Triangle[] = []
       const a0 = end.e
       const a1 = end.e + end.inward * end.depth
       const outerN = alongX ? v3(-end.inward, 0, 0) : v3(0, 0, -end.inward)
       const innerN = v3(-outerN.x, 0, -outerN.z)
       const t0 = topOf(cross0)
       const tm = g.ridgeY
-      const w = end.width
-      // The chevron at along = a: two planar quads, eave-to-ridge each side.
-      const chevron = (a: number, outward: Vec3): void => {
-        quadOut(tris, P(a, cross0, t0), P(a, mid, tm), P(a, mid, tm - w), P(a, cross0, t0 - w), outward)
-        quadOut(tris, P(a, mid, tm), P(a, cross1, t0), P(a, cross1, t0 - w), P(a, mid, tm - w), outward)
-      }
-      chevron(a0, outerN)
-      chevron(a1, innerN)
-      // Top surfaces, one per slope, outward up and towards that eave.
       const crossDir = alongX ? v3(0, 0, 1) : v3(1, 0, 0)
-      quadOut(tris, P(a0, cross0, t0), P(a1, cross0, t0), P(a1, mid, tm), P(a0, mid, tm), v3(-crossDir.x, 1, -crossDir.z))
-      quadOut(tris, P(a0, mid, tm), P(a1, mid, tm), P(a1, cross1, t0), P(a0, cross1, t0), v3(crossDir.x, 1, crossDir.z))
-      // Undersides, outward down and towards the ridge.
-      quadOut(tris, P(a0, cross0, t0 - w), P(a1, cross0, t0 - w), P(a1, mid, tm - w), P(a0, mid, tm - w), v3(crossDir.x, -1, crossDir.z))
-      quadOut(tris, P(a0, mid, tm - w), P(a1, mid, tm - w), P(a1, cross1, t0 - w), P(a0, cross1, t0 - w), v3(-crossDir.x, -1, -crossDir.z))
-      // The two eave ends: vertical quads facing out along ±cross.
-      quadOut(tris, P(a0, cross0, t0), P(a1, cross0, t0), P(a1, cross0, t0 - w), P(a0, cross0, t0 - w), v3(-crossDir.x, 0, -crossDir.z))
-      quadOut(tris, P(a0, cross1, t0), P(a1, cross1, t0), P(a1, cross1, t0 - w), P(a0, cross1, t0 - w), crossDir)
-      trims.push({ id: `${roof.id}:verge-${end.side.toLowerCase().replace('_', '-')}`, kind: 'VERGE', side: end.side, triangles: tris, materialId: v.materialId })
+      /** A chevron-section solid from `drop` below the slope (its top) to `drop + w` below it (its underside). */
+      const chevronSolid = (drop: number, w: number): Triangle[] => {
+        const tris: Triangle[] = []
+        const e0 = t0 - drop
+        const em = tm - drop
+        // The chevron at along = a: two planar quads, eave-to-ridge each side.
+        const chevron = (a: number, outward: Vec3): void => {
+          quadOut(tris, P(a, cross0, e0), P(a, mid, em), P(a, mid, em - w), P(a, cross0, e0 - w), outward)
+          quadOut(tris, P(a, mid, em), P(a, cross1, e0), P(a, cross1, e0 - w), P(a, mid, em - w), outward)
+        }
+        chevron(a0, outerN)
+        chevron(a1, innerN)
+        // Top surfaces, one per slope, outward up and towards that eave.
+        quadOut(tris, P(a0, cross0, e0), P(a1, cross0, e0), P(a1, mid, em), P(a0, mid, em), v3(-crossDir.x, 1, -crossDir.z))
+        quadOut(tris, P(a0, mid, em), P(a1, mid, em), P(a1, cross1, e0), P(a0, cross1, e0), v3(crossDir.x, 1, crossDir.z))
+        // Undersides, outward down and towards the ridge.
+        quadOut(tris, P(a0, cross0, e0 - w), P(a1, cross0, e0 - w), P(a1, mid, em - w), P(a0, mid, em - w), v3(crossDir.x, -1, crossDir.z))
+        quadOut(tris, P(a0, mid, em - w), P(a1, mid, em - w), P(a1, cross1, e0 - w), P(a0, cross1, e0 - w), v3(-crossDir.x, -1, -crossDir.z))
+        // The two eave ends: vertical quads facing out along ±cross.
+        quadOut(tris, P(a0, cross0, e0), P(a1, cross0, e0), P(a1, cross0, e0 - w), P(a0, cross0, e0 - w), v3(-crossDir.x, 0, -crossDir.z))
+        quadOut(tris, P(a0, cross1, e0), P(a1, cross1, e0), P(a1, cross1, e0 - w), P(a0, cross1, e0 - w), crossDir)
+        return tris
+      }
+      const side = end.side.toLowerCase().replace('_', '-')
+      trims.push({ id: `${roof.id}:verge-${side}`, kind: 'VERGE', side: end.side, triangles: chevronSolid(k, end.width - k), materialId: v.materialId })
+      if (k > 0) trims.push({ id: `${roof.id}:verge-cap-${side}`, kind: 'VERGE_CAP', side: end.side, triangles: chevronSolid(0, k), materialId: v.cap?.materialId })
     }
   }
   if (members.fascia) {

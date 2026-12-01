@@ -3,7 +3,7 @@
 Polecenie OWNER-a: zrobić audyt wyglądu domu w Marcówkach, bo model nie jest 1:1 z tym, co widać na stronie, i
 przygotować poprawki, żeby model nie miał skaz.
 
-**Status: AUDYT (bez zmian modelu).** Niżej są wykryte różnice, ich przyczyny i ścieżki naprawy zgodne z regułami repo
+**Status: AUDYT + POPRAWKI (2026-12-01, „napraw”).** Wynik w sekcji „Poprawki” na końcu. Niżej są wykryte różnice, ich przyczyny i ścieżki naprawy zgodne z regułami repo
 (bez wyjątków pod konkretny dom; poprawka przez ogólną regułę analizatora/kompilatora albo przez jawną decyzję
 OWNER-a związaną ze źródłem).
 
@@ -68,3 +68,26 @@ taką cechą; poprawka ma przejść regresję na drugim domu (Bakopy/Ballina) be
 - Wizualizacje ARCHON są oświetleniem nocnym/dziennym i mają znak wodny; użyte tylko do charakteru cech.
 - F1 wymaga sprawdzenia na większym obrazie elewacji; do tego czasu `TRACE_UNCERTAIN`.
 - Android UI NOT_VERIFIED (brak urządzenia w tej sesji).
+
+## Poprawki (2026-12-01, polecenie „napraw”)
+
+Decyzja architektoniczna: `docs/ADR-V35422-VERGE-CAP-AND-OWNER-AUDIT.md`. Nowa scena startowa `marcowki-c-v35422`
+(model owner-v35422, `230f8560…6c97`; plik sceny `b7d06b1d…b35e`, contentHash `2761c90f…d64e`); v35414 zostaje
+w galerii, zamrożony.
+
+| # | Status | Jak |
+|---|---|---|
+| A1 | NAPRAWIONE | schemat: opcjonalna czapa deski szczytowej; kompilator: czapa jako pokrycie (część ROOF, materiał dachu), deska niżej o jej grubość; rekonstrukcja: każda odczytana rama dostaje czapę 0,05 m; Marcówki: czapa jako decyzja właściciela ze źródłem (elewacje boczne). Bok: dach ciemny do końców; front: cienka ciemna krawędź na ramie |
+| C1 | NAPRAWIONE | drzwi wejściowe: pełne skrzydło antracytowe + stałe doświetlenie (0,7/0,3, `VISUAL_INFERRED`), źródło: elewacja frontowa x 268–295, widok-1 |
+| D1 | NAPRAWIONE | drzwi garaż → ogród: przeszklone w antracytowej ramie (`SOURCE_DERIVED`, elewacja ogrodowa x 143–166) |
+| E1 | NAPRAWIONE (decyzja) | dach `#5a6069` = średnia z elewacji bocznych (było domyślne `#5a5550`) |
+| E2 | CZĘŚCIOWO | drewno `#ad8d70` = średnia z frontu i tyłu (było `#b07a4a`); pionowe listwy — NIE (następny krok) |
+| E3 | NAPRAWIONE (decyzja) | kominy `#666b70` z elewacji (było `#6d6a66`) |
+| E4 | NAPRAWIONE | taras od ogrodu: pomost drewniany (`DECK`, `VISUAL_INFERRED`, widok-2) |
+| F1 | NIE | niepewne (`TRACE_UNCERTAIN`) — wymaga większej elewacji |
+| V1 | NAPRAWIONE | Realistyczny: barwy materiałów modelu; ościeżnice drzwi antracytowe; dachówki z barwy dachu |
+
+Barwy E1–E3 są decyzjami dla Marcówek (pomiar w nazwanych ramkach pikseli), nie regułą analizatora; ogólny odczyt
+palety z elewacji jest następnym krokiem. Testy: geometria/model 186, rekonstrukcja 1688, pakiety zależne 1063, sceny
+142 (w tym `owner-v35422.test.ts`: geometria i id v35414 bajt w bajt, zmienione tylko pozycje audytu), Android 521.
+Android UI NOT_VERIFIED (brak urządzenia): do sprawdzenia na telefonie dach na ramach z boku, drzwi, kolory w świetle Filamenta.

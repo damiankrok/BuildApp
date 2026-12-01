@@ -769,12 +769,8 @@ export const SCENES: readonly SceneSpec[] = [
     key: 'marcowki-c-v35414',
     title: 'Marcówki — poprawka v3.54.14 (oddany)',
     subtitle: 'ODDANY: geometria bez zmian; bez jasnej linii na +3,06, drewno i rama ciągłe za balkonem, bez plam za balustradą',
-    // MARCOWKI-UI: the house a clean start opens, frozen at model a66428c8… / scene file 680a3f4b… (owner-v35414)
-    showcase: {
-      title: 'Dom w marcówkach',
-      subtitle: 'Model demonstracyjny — odtworzony z publicznego projektu, nie dokumentacja budowy',
-      short: 'Marcówki',
-    },
+    // MARCOWKI-UI: the house a clean start opened until MARCOWKI-AUDIT (model a66428c8… / scene file 680a3f4b…), kept
+    // byte for byte for comparison; the showcase is now marcowki-c-v35422 (the last entry)
     build: () => sealedOwnerModel('marcowki-c-v35414', 'a66428c88135d1ad2d30678943acd0ea4746d4d2977b96a9b37d16f48759a0f5', 'owner-v35414'),
   },
   // v3.54.14 (Bakopy, DEV, delivered): LOCAL's geometry with the metric consultant's 13 witnessed readings (sub-cm..3 cm
@@ -923,6 +919,22 @@ export const SCENES: readonly SceneSpec[] = [
     title: 'Demo',
     subtitle: 'BuildApp demo house',
     build: createDemoBuilding,
+  },
+  // MARCOWKI-AUDIT (2026-12-01, OWNER "napraw"): the delivered v35414 geometry with the audit's corrections as accepted
+  // owner decisions bound to the ARCHON page read on 2026-12-01 (research/source-to-model/marcowki-audit/derive-v35422.ts,
+  // stage-reports/MARCOWKI_AUDIT_1TO1.md): the covering runs over both gable frames (verge cap, compiler rule A1), roof,
+  // timber and chimney colours measured on the elevations, the entrance a solid anthracite leaf with a glazed sidelight,
+  // the garage's garden door glazed, the garden terrace a timber deck. Listed last so no earlier position moves.
+  {
+    key: 'marcowki-c-v35422',
+    title: 'Marcówki — audyt 1:1 v3.54.22 (oddany)',
+    subtitle: 'ODDANY: geometria v3.54.14; pokrycie dachu na ramach szczytów, barwy z elewacji, drzwi wejściowe pełne z doświetlem, drzwi garażu do ogrodu przeszklone, taras drewniany',
+    showcase: {
+      title: 'Dom w marcówkach',
+      subtitle: 'Model demonstracyjny — odtworzony z publicznego projektu, nie dokumentacja budowy',
+      short: 'Marcówki',
+    },
+    build: () => sealedOwnerModel('marcowki-c-v35422', '230f8560a8ae2251505b94b54175f20ce33105e93a1ce57faba0008ac25f6c97', 'owner-v35422'),
   },
 ]
 

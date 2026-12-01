@@ -12,6 +12,15 @@
 
 ## Current summary (read first)
 
+- **MARCOWKI-AUDIT (2026-12-01): 1:1 audit of Marcówki against the ARCHON page and its fixes — showcase
+  `marcowki-c-v35422`, APK 1361.** Audit and results `stage-reports/MARCOWKI_AUDIT_1TO1.md`, ADR
+  `docs/ADR-V35422-VERGE-CAP-AND-OWNER-AUDIT.md`. Schema 1.9.0 + optional `verge.cap` (covering over a gable frame;
+  compiler emits it as ROOF in the roof material; reconstruction caps every frame, 0.05 m display assumption; every
+  earlier scene re-exported byte for byte). Owner-v35422 (`230f8560…`, same model id as v35414, derivation
+  `research/source-to-model/marcowki-audit/derive-v35422.ts`): cap, roof/timber/chimney colours measured in named
+  source boxes, entrance solid leaf + sidelight, glazed garage-to-garden door, timber deck — geometry and ids v35414's
+  to the byte. Realistic look wears the model's finishes. Not done: analyzer palette reader, timber boards as
+  presentation, F1 rear gable windows (uncertain). Android NOT_VERIFIED.
 - **MARCOWKI-REALISTIC (2026-12-01): turntable start fixed, new look "Realistyczny" — APK 1360.** Hashes in `stage-reports/artifacts/marcowki-realistic/FILES.txt`. OWNER: the
   automatic rotation does not work; improve the Marcówki visuals with an additional, more realistic look. Turntable:
   it started only when the camera was panned < 5 % of the house's radius and stood ≥ 85 % of home's distance, and a

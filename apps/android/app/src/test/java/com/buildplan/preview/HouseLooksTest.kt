@@ -89,7 +89,8 @@ class HouseLooksTest {
 
     @Test
     fun `every look's palette is deterministic and reads no model colour`() {
-        for (scene in TestScenes.all) for (o in scene.objects) for (p in o.parts) for (mode in looks) {
+        // REALISTIC reads the model's own finish on purpose (MARCOWKI-AUDIT V1); its own test is below.
+        for (scene in TestScenes.all) for (o in scene.objects) for (p in o.parts) for (mode in looks - PresentationMode.REALISTIC) {
             val material = p.materialId?.let { scene.materials[it] }
             val a = mode.appearanceOf(RenderStyle.CONSTRUCTION, p, material, scene.styling)
             val b = mode.appearanceOf(RenderStyle.ARCHITECTURAL, p, brick, null)
@@ -345,6 +346,35 @@ class HouseLooksTest {
         assertTrue("glass reads dark against the plaster", lightness(colourOf(wall)) - lightness(colourOf(glass)) >= 30.0)
         assertTrue("glass is mostly opaque: a pane in the sun does not show the interior", glass.alpha >= 0.6f)
         assertEquals("no pane glows in daylight", 0f, glass.emissiveRed + glass.emissiveGreen + glass.emissiveBlue, 0f)
+    }
+
+    @Test
+    fun `the realistic look wears the model's own finishes, never on a pane or a frame`() {
+        var tookModelColour = 0
+        for (scene in TestScenes.all) for (o in scene.objects) for (p in o.parts) {
+            val material = p.materialId?.let { scene.materials[it] } ?: continue
+            val a = PresentationMode.REALISTIC.appearanceOf(RenderStyle.CONSTRUCTION, p, material, scene.styling)
+            val frameLike = p.part == GeometryPart.DOOR_FRAME || p.part == GeometryPart.DOOR_HANDLE
+            val swatch = LookPalette.appearanceOf(PresentationMode.REALISTIC, p.part, if (frameLike) SemanticGroup.WINDOW_FRAME else p.semanticGroup)
+            assertTrue(a.red.isFinite() && a.alpha in 0f..1f)
+            // The surface response is the realistic swatch's, whatever the colour.
+            assertEquals("${scene.key} ${o.id} ${p.part}", swatch.roughness, a.roughness, 0f)
+            assertEquals(swatch.alpha, a.alpha, 0f)
+            if (p.part.isTranslucent || !RenderStyle.acceptsModelMaterial(p.part)) {
+                assertEquals("${scene.key} ${o.id} ${p.part}: a pane or a frame keeps the swatch", swatch, a)
+            } else {
+                val rgb = RenderStyle.parseHexColor(material.color)
+                assertEquals("${scene.key} ${o.id} ${p.part}: the model's colour", RenderStyle.srgbToLinear(rgb[0]), a.red, 1e-6f)
+                tookModelColour++
+            }
+        }
+        assertTrue("the shipped scenes carry finishes the look shows", tookModelColour > 0)
+        // The tiles: the roof's own colour a step lighter; without a material, the swatch.
+        val roof = BundleMaterial(id = "m-roof", name = "Roof covering", color = "#3b3e42")
+        val tiles = lightness(colourOf(PresentationMode.REALISTIC.coverAppearance(roof)))
+        val plane = lightness(floatArrayOf(RenderStyle.srgbToLinear(0x3b / 255f), RenderStyle.srgbToLinear(0x3e / 255f), RenderStyle.srgbToLinear(0x42 / 255f)))
+        assertTrue("tiles %.1f over the roof %.1f".format(tiles, plane), tiles - plane in 2.0..12.0)
+        assertEquals(LookPalette.realisticCover(null), PresentationMode.REALISTIC.coverAppearance())
     }
 
     // --- accessibility of the chrome over each backdrop -------------------------------------

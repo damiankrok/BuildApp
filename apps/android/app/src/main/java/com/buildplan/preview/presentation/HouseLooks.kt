@@ -1,6 +1,7 @@
 package com.buildplan.preview.presentation
 
 import com.buildplan.preview.render.RenderStyle
+import com.buildplan.preview.scene.BundleMaterial
 import com.buildplan.preview.render.SurfaceAppearance
 import com.buildplan.preview.scene.GeometryPart
 import com.buildplan.preview.scene.ScenePart
@@ -494,13 +495,45 @@ object LookPalette {
     /** The roof covering of a HOME look. */
     fun coverAppearance(mode: PresentationMode): SurfaceAppearance {
         require(mode == PresentationMode.COZY || mode == PresentationMode.DUSK || mode == PresentationMode.REALISTIC) { "$mode lays no tiles" }
-        if (mode == PresentationMode.REALISTIC) {
-            val rgb = HouseLooks.linear(REALISTIC_COVER)
-            return SurfaceAppearance(red = rgb[0], green = rgb[1], blue = rgb[2], alpha = 1f, roughness = 0.5f, metallic = 0f, reflectance = 0.45f)
-        }
+        if (mode == PresentationMode.REALISTIC) return realisticCover(null)
         val rgb = HouseLooks.linear(HOME_COVER)
         return SurfaceAppearance(red = rgb[0], green = rgb[1], blue = rgb[2], alpha = 1f, roughness = 0.85f, metallic = 0f, reflectance = 0.3f)
     }
+
+    /**
+     * REALISTIC (MARCOWKI-AUDIT V1): the model's own finish where it has one. The colour of the material the
+     * analysis assigned (white render, dark render, timber, roof covering — facts read from the source, not this
+     * look's guesses) on every part that takes a model colour; the surface response (roughness, metalness,
+     * reflectance) of the REALISTIC swatch for the part's group, so render stays matte and frames satin. Panes,
+     * frames, handles and markers never take a model colour (a window's material is its glazing): they keep the
+     * swatch, so glass stays dark and mirror-like. Without a material, the swatch as before.
+     */
+    fun realisticOf(part: GeometryPart, group: SemanticGroup, modelMaterial: BundleMaterial?): SurfaceAppearance {
+        // A door's frame is joinery like a window's (anthracite), not the leaf's timber; its handle is metal.
+        val surfaceGroup = if (part == GeometryPart.DOOR_FRAME || part == GeometryPart.DOOR_HANDLE) SemanticGroup.WINDOW_FRAME else group
+        val base = appearanceOf(PresentationMode.REALISTIC, part, surfaceGroup)
+        if (modelMaterial == null || part.isTranslucent || !RenderStyle.acceptsModelMaterial(part)) return base
+        val rgb = RenderStyle.parseHexColor(modelMaterial.color)
+        return base.copy(
+            red = RenderStyle.srgbToLinear(rgb[0]),
+            green = RenderStyle.srgbToLinear(rgb[1]),
+            blue = RenderStyle.srgbToLinear(rgb[2]),
+        )
+    }
+
+    /** The REALISTIC tiles: the roof's own covering colour a step lighter (the glaze catching the sky), else the swatch. */
+    fun realisticCover(roofMaterial: BundleMaterial?): SurfaceAppearance {
+        val rgb = roofMaterial?.let { RenderStyle.parseHexColor(it.color) }
+        val linear = if (rgb != null) {
+            FloatArray(3) { (RenderStyle.srgbToLinear(rgb[it]) * REALISTIC_COVER_LIFT).coerceAtMost(1f) }
+        } else {
+            HouseLooks.linear(REALISTIC_COVER)
+        }
+        return SurfaceAppearance(red = linear[0], green = linear[1], blue = linear[2], alpha = 1f, roughness = 0.5f, metallic = 0f, reflectance = 0.45f)
+    }
+
+    /** How much lighter the tiles read than the roof plane under them, in linear light (about +4 L* on a dark roof). */
+    const val REALISTIC_COVER_LIFT = 1.25f
 
     /** A window's, a door's or a rooflight's pane: the parts a look may light. Read from the part, never the object's kind. */
     fun isGlazing(part: GeometryPart): Boolean =

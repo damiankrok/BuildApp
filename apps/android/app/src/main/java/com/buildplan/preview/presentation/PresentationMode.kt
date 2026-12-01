@@ -37,9 +37,12 @@ enum class LookFamily { HOME, STUDY, TECHNICAL }
  *   warm sun and sky fill, gentle occlusion, the roof tiles, a warm ground.
  * - [DUSK] is the same home palette at dusk: a low warm sun under a cool sky,
  *   long shadows, and glazing that gives off a warm light.
- * - [REALISTIC] is the house as it would stand built: white plaster, anthracite
- *   tiles and frames, timber, dark mirror-like glazing, a full daylight sun
- *   with a blue sky fill and shadow on a lawn-coloured ground, and no lines.
+ * - [REALISTIC] is the house as it would stand built: the model's OWN finishes
+ *   (the colour of each material the analysis assigned — render, dark render,
+ *   timber, roof covering), given the surface response of real materials,
+ *   dark mirror-like glazing, a full daylight sun with a blue sky fill and
+ *   shadow on a lawn-coloured ground, and no lines. Where the model names no
+ *   material, the look's own swatch stands in.
  * - [SUNLIGHT] is for a phone read in daylight on the plot: a strong value
  *   ladder, black contours on every edge, saturated glazing.
  * - [TECHNICAL] is the dark technical view: graphite ground, cool restrained
@@ -59,7 +62,7 @@ enum class PresentationMode(val label: String, val description: String, val fami
     LINE("LINE", "Line study: flat surfaces, every architectural edge, no shadows", LookFamily.STUDY),
     COZY("COZY", "Home: warm plaster, terracotta and timber in a soft warm light", LookFamily.HOME),
     DUSK("DUSK", "The home palette at dusk: low warm sun, cool sky, lit windows", LookFamily.HOME),
-    REALISTIC("REALISTIC", "The house as built: plaster, anthracite tiles and frames, mirror glass, daylight and sky", LookFamily.HOME),
+    REALISTIC("REALISTIC", "The house as built: the model's own finishes as real materials, mirror glass, daylight and sky", LookFamily.HOME),
     SUNLIGHT("SUNLIGHT", "Daylight on site: strong value ladder, black contours", LookFamily.STUDY),
     TECHNICAL("TECHNICAL", "Dark technical view: cool values, light contours, legible openings", LookFamily.TECHNICAL),
     XRAY("XRAY", "See-through shell: every edge, rooms and storeys read through", LookFamily.TECHNICAL),
@@ -110,11 +113,16 @@ enum class PresentationMode(val label: String, val description: String, val fami
     fun appearanceOf(style: RenderStyle, part: ScenePart, modelMaterial: BundleMaterial?, styling: BundleStyling?): SurfaceAppearance = when (this) {
         MODEL -> style.appearanceOf(part, modelMaterial, styling)
         CLAY, LINE -> StudyPalette.appearanceOf(this, part)
+        REALISTIC -> LookPalette.realisticOf(part.part, part.semanticGroup, modelMaterial)
         else -> LookPalette.appearanceOf(this, part)
     }
 
     /** The roof covering's appearance in this mode (drawn only where [showsRoofCover]). */
-    fun coverAppearance(): SurfaceAppearance = if (this == COZY || this == DUSK || this == REALISTIC) LookPalette.coverAppearance(this) else StudyPalette.coverAppearance()
+    fun coverAppearance(roofMaterial: BundleMaterial? = null): SurfaceAppearance = when (this) {
+        REALISTIC -> LookPalette.realisticCover(roofMaterial)
+        COZY, DUSK -> LookPalette.coverAppearance(this)
+        else -> StudyPalette.coverAppearance()
+    }
 }
 
 /** Screen-space ambient occlusion settings; `null` on a look means off. */

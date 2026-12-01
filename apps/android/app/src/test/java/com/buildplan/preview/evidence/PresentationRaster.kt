@@ -97,7 +97,7 @@ class PresentationRaster(private val width: Int, private val height: Int, privat
             }
             if (mode.showsRoofCover) {
                 presentation.coverByObject[obj.id]?.let { cover ->
-                    val a = mode.coverAppearance()
+                    val a = mode.coverAppearance(obj.parts.firstNotNullOfOrNull { p -> p.materialId?.let { scene.materials[it] } })
                     val tri = FloatArray(9)
                     for (t in 0 until cover.indices.size / 3) {
                         for (v in 0 until 3) {

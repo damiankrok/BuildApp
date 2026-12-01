@@ -169,6 +169,9 @@ enum class RenderStyle(val label: String, val description: String) {
 
         private val DEFAULT_ENTRY = Entry(floatArrayOf(0.70f, 0.70f, 0.70f))
 
+        /** Whether a primitive of [part] may take its object's model material colour (a wall yes; a pane or a frame never). */
+        fun acceptsModelMaterial(part: GeometryPart): Boolean = PALETTE[part]?.acceptsModelMaterial ?: false
+
         /**
          * The construction palette, kept in step with the web viewer's
          * `scene-adapter.ts` so that the same building reads the same way on a

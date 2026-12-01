@@ -22,18 +22,18 @@ class ShowcaseCatalogTest {
     private val repository = SceneRepository(BundledScenes { TestScenes.text(it) })
 
     @Test
-    fun `exactly one shipped scene is the showcase, and it is the frozen Marcowki delivery`() {
+    fun `exactly one shipped scene is the showcase, and it is the Marcowki delivery of the 1-1 audit`() {
         val marked = TestScenes.index.filter { it.showcase != null }
-        assertEquals(listOf("marcowki-c-v35414"), marked.map { it.key })
+        assertEquals(listOf("marcowki-c-v35422"), marked.map { it.key })
         val entry = marked.single()
         assertEquals("Dom w marcówkach", entry.showcase?.title)
         assertTrue("the showcase says it is a demonstration model", entry.showcase?.subtitle.orEmpty().contains("Model demonstracyjny"))
         // the record keeps its technical title; the showcase name is presentation beside it
-        assertEquals("Marcówki — poprawka v3.54.14 (oddany)", entry.title)
-        // the freeze of the OWNER's brief: the scene's logical hash and the raw file's bytes
-        assertEquals("3dc4d3bb843dc58c144459aec9cf9591da93f564681df35c9cbe7d30aea0ffb7", entry.contentHash)
+        assertEquals("Marcówki — audyt 1:1 v3.54.22 (oddany)", entry.title)
+        // MARCOWKI-AUDIT: the scene's logical hash and the raw file's bytes (v35414 stays shipped, frozen, for comparison)
+        assertEquals("2761c90f7431e6813b66d17555df0bb96e96e01816e0ea8829f3e31ab54bd64e", entry.contentHash)
         val raw = MessageDigest.getInstance("SHA-256").digest(TestScenes.text(entry.asset).toByteArray(Charsets.UTF_8))
-        assertEquals("680a3f4bb731d77430c2c81db968f243076dcc65c2648dcda2348a3023d47166", raw.joinToString("") { "%02x".format(it) })
+        assertEquals("b7d06b1d5bc2145e700cf1605b874b3a35531474f646fa90d3d1304c0434b35e", raw.joinToString("") { "%02x".format(it) })
     }
 
     @Test
@@ -42,7 +42,7 @@ class ShowcaseCatalogTest {
         assertEquals(TestScenes.index.map { it.key }, entries.map { it.key })
         val showcase = entries.single { it.showcase }
         assertEquals("Dom w marcówkach", showcase.title)
-        assertEquals("Marcówki — poprawka v3.54.14 (oddany)", showcase.recordTitle)
+        assertEquals("Marcówki — audyt 1:1 v3.54.22 (oddany)", showcase.recordTitle)
         assertFalse(showcase.isDevelopment)
         for ((index, entry) in TestScenes.index.zip(entries)) {
             assertEquals(index.title, entry.recordTitle)
@@ -61,22 +61,22 @@ class ShowcaseCatalogTest {
         assertTrue(loaded is SceneLoadResult.Ok)
         val scene = (loaded as SceneLoadResult.Ok).scene
         assertEquals("Dom w marcówkach", scene.title)
-        assertEquals("marcowki-c-v35414", scene.key)
-        assertEquals("3dc4d3bb843dc58c144459aec9cf9591da93f564681df35c9cbe7d30aea0ffb7", scene.bundle.contentHash)
+        assertEquals("marcowki-c-v35422", scene.key)
+        assertEquals("2761c90f7431e6813b66d17555df0bb96e96e01816e0ea8829f3e31ab54bd64e", scene.bundle.contentHash)
     }
 
     @Test
     fun `a clean start opens the showcase, not the first scene of the list`() {
         val entries = repository.entries()
         assertTrue("the first scene listed is not the showcase", !entries.first().showcase)
-        assertEquals("marcowki-c-v35414", StartChoice.of(entries, null)?.key)
+        assertEquals("marcowki-c-v35422", StartChoice.of(entries, null)?.key)
     }
 
     @Test
     fun `the house the owner chose is restored while the list has it, otherwise the showcase`() {
         val entries = repository.entries()
         assertEquals("anna-v35421", StartChoice.of(entries, "anna-v35421")?.key)
-        assertEquals("marcowki-c-v35414", StartChoice.of(entries, "analysis-gone")?.key)
+        assertEquals("marcowki-c-v35422", StartChoice.of(entries, "analysis-gone")?.key)
         val analysis = SceneEntry("analysis-abc", "Mój dom", "", SceneSourceKind.DOWNLOADED)
         assertEquals("analysis-abc", StartChoice.of(entries + analysis, "analysis-abc")?.key)
         assertFalse(analysis.isDevelopment)

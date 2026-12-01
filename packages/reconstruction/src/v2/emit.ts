@@ -25,6 +25,9 @@ import { partyFarFace, sideSegments } from './party-wall.js'
 import type { PartySide, PartyWallV2, SideSegment } from './party-wall.js'
 import type { HostBand, PlanDecision, WallTopologyPlan } from './wall-topology.js'
 
+/** MARCOWKI-AUDIT A1: the covering over a gable frame's top — a flashing's thickness (DISPLAY_ASSUMPTION). */
+export const VERGE_CAP_M = 0.05
+
 export type Binding = { featureId: string; objectId: string; objectKind: string; commandIndex: number }
 
 export type TopologyDecision = PlanDecision & { storeyIndex: number }
@@ -758,13 +761,16 @@ export function emitBuilding(b: BuildingV2, modelName: string, onDebug?: (line: 
    * ridge from the closure (the depth of the frame's returns). A gable read
    * at one end only takes its board at that end.
    */
-  function vergeMembers(): { edgeMembers?: { verge: { width: number; depth: number; materialId: string; ends: Array<{ side: 'MIN_X' | 'MAX_X' | 'MIN_Z' | 'MAX_Z'; width: number; depth: number }> } } } {
+  function vergeMembers(): { edgeMembers?: { verge: { width: number; depth: number; materialId: string; ends: Array<{ side: 'MIN_X' | 'MAX_X' | 'MIN_Z' | 'MAX_Z'; width: number; depth: number }>; cap: { thickness: number } } } } {
     const roof = b.mainRoof
     if (!roof || b.verges.length === 0) return {}
     const cos = Math.cos((roof.pitchDeg * Math.PI) / 180)
     const ends = b.verges.map((v) => ({ side: (roof.ridgeAxis === 'Z' ? (v.side === 'FRONT' ? 'MIN_Z' : 'MAX_Z') : v.side === 'FRONT' ? 'MIN_X' : 'MAX_X') as 'MIN_X' | 'MAX_X' | 'MIN_Z' | 'MAX_Z', width: round6((v.member.widthM ?? 0.5) / cos), depth: round6(v.depthM) }))
     const first = ends[0]
-    return { edgeMembers: { verge: { width: first.width, depth: first.depth, materialId: MATERIALS_V2.member, ends } } }
+    // MARCOWKI-AUDIT A1: a gable frame's top is under the roof covering (the covering runs to the gable plane; a
+    // flashing caps the board), so the board takes a covering cap in the roof's material. The cap's thickness is a
+    // display assumption (VERGE_CAP_M); that the covering reaches the gable plane is the frame's reading itself.
+    return { edgeMembers: { verge: { width: first.width, depth: first.depth, materialId: MATERIALS_V2.member, ends, cap: { thickness: VERGE_CAP_M } } } }
   }
   if (b.mainRoof && mainCut) {
     // N8-03C: the main gable as its planes, the slope a wing runs over cut back to the wing's valleys (`valley-cut.ts`)

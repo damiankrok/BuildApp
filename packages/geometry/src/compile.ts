@@ -357,7 +357,9 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
     const r = compileRoofTriangles(roof, level, openings)
     meshes.push({ objectId: id, objectKind: 'roof', part: 'ROOF', levelId: roof.levelId, solidId: id, structural: true, materialId: materialOf(roof), triangles: r.triangles })
     for (const trim of r.trims) {
-      meshes.push({ objectId: id, objectKind: 'roof', part: 'ROOF_TRIM', levelId: roof.levelId, solidId: trim.id, structural: true, materialId: trim.materialId ?? materialOf(roof), triangles: trim.triangles })
+      // A1: a verge's cap is covering — the roof's own part, as a solid of its own (its solid id is the cap's).
+      const part = trim.kind === 'VERGE_CAP' ? 'ROOF' : 'ROOF_TRIM'
+      meshes.push({ objectId: id, objectKind: 'roof', part, levelId: roof.levelId, solidId: trim.id, structural: true, materialId: trim.materialId ?? materialOf(roof), triangles: trim.triangles })
     }
     for (const o of openings) {
       const reveal = r.reveals.get(o.id)
