@@ -611,6 +611,16 @@ export const TerraceSchema = z
     /** The exterior walls the terrace lies against. */
     hostWallIds: z.array(IdSchema).optional(),
     materialId: IdSchema.optional(),
+    /**
+     * v3.55.4 (additive): the covering laid on the platform, as pieces: BOARDS (decking: `width` across, `length`
+     * between butt joints, staggered row by row) or SLABS (paving: `width` × `length` slabs, joints in line), `gap`
+     * between pieces, `thickness` of a piece, pieces running along plan axis `along`. The platform's top is the
+     * covering's underside; each piece is its own closed solid. Absent: a plain platform, as before.
+     */
+    cover: z
+      .object({ kind: z.enum(['BOARDS', 'SLABS']), width: positive, length: positive, gap: nonNegative, thickness: positive, along: z.enum(['X', 'Z']) })
+      .strict()
+      .optional(),
   })
   .strict()
 export type Terrace = z.infer<typeof TerraceSchema>

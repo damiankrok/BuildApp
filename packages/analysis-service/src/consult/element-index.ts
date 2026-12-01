@@ -18,13 +18,13 @@ import { kindOfOpening, modelRevision, openingSpan, sideOfWall } from './correct
 import type { Side } from './correct/execute.js'
 import type { ModelViewPicture } from './model-views.js'
 
-export const ELEMENT_INDEX_VERSION = '1.1.0' as const
+export const ELEMENT_INDEX_VERSION = '1.2.0' as const
 /** The operations whose targetId must be a listed element (or a side / WHOLE where the registry says so). */
-export const LISTED_TARGET_OPERATIONS = ['SET_MODULE', 'UPDATE_OPENING', 'REMOVE_OPENING', 'UPDATE_CHIMNEY', 'SET_PARAMETER', 'SET_ROOF', 'SET_OUTLINE', 'SET_ROOF_OVERHANG'] as const
+export const LISTED_TARGET_OPERATIONS = ['SET_MODULE', 'SET_LINING', 'SET_TERRACE', 'UPDATE_OPENING', 'REMOVE_OPENING', 'UPDATE_CHIMNEY', 'SET_PARAMETER', 'SET_ROOF', 'SET_OUTLINE', 'SET_ROOF_OVERHANG'] as const
 
 export type IndexedElement = {
   id: string
-  type: 'BODY' | 'LEVEL' | 'WALL' | 'OPENING' | 'ROOF' | 'ROOF_PLANE' | 'CHIMNEY' | 'ROOFLIGHT'
+  type: 'BODY' | 'LEVEL' | 'WALL' | 'OPENING' | 'ROOF' | 'ROOF_PLANE' | 'CHIMNEY' | 'ROOFLIGHT' | 'BALCONY' | 'GABLE_FRAME' | 'TERRACE'
   /** WINDOW, DOOR, GLAZED_DOOR, GARAGE_DOOR for an opening; the roof's kind for a roof. */
   kind?: string
   body?: string
@@ -124,6 +124,10 @@ export function elementIndexOf(m: CanonicalBuildingModel, sides?: Pick<ModelView
     const fp = c.footprint
     out.push({ id: c.id, type: 'CHIMNEY', level: c.levelId, heights: [r2(base), r2(base + c.height)], note: `plan ${r2(fp.minX)}..${r2(fp.maxX)} × ${r2(fp.minZ)}..${r2(fp.maxZ)} m` })
   }
+  // v3.55.4 (1.2.0): what SET_LINING and SET_TERRACE name — balconies, gable frames, terraces — listed too
+  for (const b of m.balconies) out.push({ id: b.id, type: 'BALCONY', level: b.levelId, kind: b.kind, note: `plan ${r2(b.footprint.minX)}..${r2(b.footprint.maxX)} × ${r2(b.footprint.minZ)}..${r2(b.footprint.maxZ)} m${b.soffitMaterialId ? `; soffit ${b.soffitMaterialId}` : ''}` })
+  for (const w of m.wallPanels.filter((x) => x.role === 'GABLE_FRAME')) out.push({ id: w.id, type: 'GABLE_FRAME', level: w.levelId, note: `from (${r2(w.start.x)}, ${r2(w.start.z)}) to (${r2(w.end.x)}, ${r2(w.end.z)}) m${w.liningMaterialId ? `; lining ${w.liningMaterialId}` : ''}` })
+  for (const t of m.terraces) out.push({ id: t.id, type: 'TERRACE', kind: t.surface, level: t.levelId, note: `plan ${r2(Math.min(...t.polygon.map((q) => q.x)))}..${r2(Math.max(...t.polygon.map((q) => q.x)))} × ${r2(Math.min(...t.polygon.map((q) => q.z)))}..${r2(Math.max(...t.polygon.map((q) => q.z)))} m${t.cover ? `; ${t.cover.kind} ${r2(t.cover.width * 100)}×${r2(t.cover.length * 100)} cm along ${t.cover.along}` : ''}` })
   const revision = modelRevision(m)
   return { version: ELEMENT_INDEX_VERSION, revision, elements: out, sha256: createHash('sha256').update(JSON.stringify({ revision, out })).digest('hex') }
 }

@@ -509,8 +509,9 @@ object LookPalette {
      * swatch, so glass stays dark and mirror-like. Without a material, the swatch as before.
      */
     fun realisticOf(part: GeometryPart, group: SemanticGroup, modelMaterial: BundleMaterial?): SurfaceAppearance {
-        // A door's frame is joinery like a window's (anthracite), not the leaf's timber; its handle is metal.
-        val surfaceGroup = if (part == GeometryPart.DOOR_FRAME || part == GeometryPart.DOOR_HANDLE || part == GeometryPart.WINDOW_HANDLE) SemanticGroup.WINDOW_FRAME else group
+        // A door's frame is joinery like a window's (anthracite), not the leaf's timber; its handle is metal. v3.55.4
+        // (OWNER: the frame round the rooflights stood out light): a rooflight's frame and sash are joinery too.
+        val surfaceGroup = if (part == GeometryPart.DOOR_FRAME || part == GeometryPart.DOOR_HANDLE || part == GeometryPart.WINDOW_HANDLE || part == GeometryPart.ROOFLIGHT_FRAME) SemanticGroup.WINDOW_FRAME else group
         val base = appearanceOf(PresentationMode.REALISTIC, part, surfaceGroup)
         if (modelMaterial == null || part.isTranslucent || !RenderStyle.acceptsModelMaterial(part)) return base
         val rgb = RenderStyle.parseHexColor(modelMaterial.color)

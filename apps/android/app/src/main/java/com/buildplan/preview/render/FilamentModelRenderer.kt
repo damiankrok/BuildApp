@@ -911,7 +911,7 @@ class ModelEntities(
                 if (opaquePart && !mode.seeThrough) {
                     entity.setOwnDepthOffset(i, instance, look.surfaceDepthOffset)
                     // stage G: the finish's pattern in DETAILED, zeros in every other look (the material as before)
-                    val p = mode.patternOf(part, part.materialId?.let { scene.materials[it] })
+                    val p = mode.patternOf(part, part.materialId?.let { scene.materials[it] }, obj)
                     instance.setParameter("pattern", p[0], p[1], p[2], p[3])
                 }
             }

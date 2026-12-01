@@ -29,7 +29,7 @@ import {
   roofPlaneTopAt,
 } from '@buildapp/model'
 import { compileDoorFill, compileWindowFill } from './fills.js'
-import { compileBalcony, compileBalconyParts, compileChimney, compileRailing, compileRoomFloor, compileSlab, compileStairPlaceholder, compileTerrace } from './features.js'
+import { compileBalcony, compileBalconyParts, compileChimney, compileRailing, compileRoomFloor, compileSlab, compileStairPlaceholder, compileTerrace, compileTerraceCover } from './features.js'
 import { compileRoofTriangles, compileRooflightFill, roofBreaksAlong, roofGeometry, type RoofGeometry } from './roof-compiler.js'
 import { compileStair } from './stair-compiler.js'
 import { compileSurfaceRegion, revealLinings } from './surface-regions.js'
@@ -437,6 +437,9 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
       continue
     }
     meshes.push({ objectId: t.id, objectKind: 'terrace', part: 'TERRACE', levelId: t.levelId, solidId: t.id, structural: true, materialId: materialOf(t), triangles: tris })
+    // v3.55.4: the covering, piece by piece (boards or slabs), on the platform
+    const cover = compileTerraceCover(t, level)
+    if (cover.length > 0) meshes.push({ objectId: t.id, objectKind: 'terrace', part: 'TERRACE_COVER', levelId: t.levelId, solidId: `${t.id}:cover`, structural: false, materialId: materialOf(t), triangles: cover })
   }
 
   for (const c of byId(model.chimneys)) {

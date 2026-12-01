@@ -78,6 +78,8 @@ enum class GeometryPart {
     CHIMNEY, ROOM_FLOOR, STAIR_PLACEHOLDER, STAIR_STEP, SURFACE_REGION, LINEAR_SOLID,
     /** A terrace platform: an exterior floor at or near the ground, distinct from a slab. */
     TERRACE,
+    /** v3.55.4: a terrace's covering laid as pieces — boards or slabs — on the platform. */
+    TERRACE_COVER,
     /** A roof edge member compiled with its roof: a verge board or a fascia. */
     ROOF_TRIM,
     /** BUILDAPP-03G: one planar surface of a roof stated as a plane graph. */
@@ -186,7 +188,7 @@ enum class SemanticGroup {
                 }
                 GeometryPart.SLAB -> SLAB
                 GeometryPart.BALCONY -> BALCONY_SLAB
-                GeometryPart.TERRACE -> TERRACE_SURFACE
+                GeometryPart.TERRACE, GeometryPart.TERRACE_COVER -> TERRACE_SURFACE
                 GeometryPart.RAILING_POST, GeometryPart.RAILING_RAIL -> RAILING
                 GeometryPart.RAILING_INFILL -> if (GLASS_MATERIAL.containsMatchIn(material)) WINDOW_GLASS else RAILING
                 GeometryPart.CHIMNEY -> CHIMNEY

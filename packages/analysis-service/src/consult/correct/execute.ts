@@ -33,7 +33,7 @@ import type { BuildStructure } from '../structure.js'
 import { applyCommands } from '@buildapp/commands'
 import type { BuildingCommand } from '@buildapp/commands'
 import { compileBuilding, geometryClosureAudit, roofGeometry } from '@buildapp/geometry'
-import { moduleProblems, serializeModel, validateModel } from '@buildapp/model'
+import { TERRACE_COVER_DEFAULT, moduleProblems, serializeModel, validateModel } from '@buildapp/model'
 import type { CanonicalBuildingModel, Module, Opening, Wall } from '@buildapp/model'
 import { sha256Hex, stableJson } from '@buildapp/source-common'
 import type { Raster } from '@buildapp/source-package'
@@ -815,6 +815,61 @@ function bindSetLining(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
   }
 }
 
+/**
+ * v3.55.4 SET_TERRACE (registry 1.9.0; OWNER: "API podaje wymiar i współrzędne tarasu, analizator modułowo tworzy
+ * wszystko"): a terrace's surface, the size of its covering's pieces and its depth from its host wall. The covering
+ * itself is the module the compiler lays piece by piece (`Terrace.cover`); a size not stated keeps the catalogue's.
+ * The depth moves the edge opposite the host wall of a rectangular, axis-aligned terrace; any other shape refuses it.
+ */
+function bindSetTerrace(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
+  const m = ctx.model
+  const f = p.patch ?? {}
+  const t = m.terraces.find((x) => x.id === p.targetId)
+  if (!t) return { status: 'INVALID', code: 'UNKNOWN_TARGET', why: `${p.targetId} is not a terrace of this revision` }
+  if (f.picture === undefined || !f.box) return { status: 'NEEDS_EVIDENCE', code: 'NO_SOURCE_LOCATION', why: 'SET_TERRACE must say where a picture shows the terrace (picture and box)' }
+  if (!f.surface && f.pieceWidth === undefined && f.pieceLength === undefined && f.depth === undefined) return { status: 'INVALID', code: 'MISSING_FIELD', why: 'SET_TERRACE states nothing to set' }
+  for (const [k, v, lo, hi] of [['pieceWidth', f.pieceWidth, 0.05, 1.2], ['pieceLength', f.pieceLength, 0.1, 6], ['depth', f.depth, 0.5, 12]] as const) {
+    if (v !== undefined && !(v >= lo && v <= hi)) return { status: 'INVALID', code: 'OUT_OF_RANGE', why: `${k} ${v} m is outside ${lo}..${hi} m` }
+  }
+  let polygon = t.polygon
+  if (f.depth !== undefined) {
+    const xs = t.polygon.map((q) => q.x)
+    const zs = t.polygon.map((q) => q.z)
+    const [x0, x1, z0, z1] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)]
+    const rect = t.polygon.length === 4 && t.polygon.every((q) => (Math.abs(q.x - x0) < 1e-6 || Math.abs(q.x - x1) < 1e-6) && (Math.abs(q.z - z0) < 1e-6 || Math.abs(q.z - z1) < 1e-6))
+    const host = m.walls.find((w) => w.id === t.hostWallIds?.[0])
+    if (!rect || !host) return { status: 'INVALID', code: 'NOT_RECTANGULAR', why: `${t.id} is not a rectangle against one stated wall: its depth cannot be set` }
+    const d = f.depth
+    if (Math.abs(host.start.z - host.end.z) < 1e-6) {
+      const near = Math.abs(z0 - host.start.z) <= Math.abs(z1 - host.start.z) ? z0 : z1
+      const far = near === z0 ? r6(z0 + d) : r6(z1 - d)
+      polygon = t.polygon.map((q) => (Math.abs(q.z - near) < 1e-6 ? q : { x: q.x, z: far }))
+    } else if (Math.abs(host.start.x - host.end.x) < 1e-6) {
+      const near = Math.abs(x0 - host.start.x) <= Math.abs(x1 - host.start.x) ? x0 : x1
+      const far = near === x0 ? r6(x0 + d) : r6(x1 - d)
+      polygon = t.polygon.map((q) => (Math.abs(q.x - near) < 1e-6 ? q : { x: far, z: q.z }))
+    } else return { status: 'INVALID', code: 'NOT_RECTANGULAR', why: `${t.id}'s wall is not on a plan axis` }
+  }
+  const surface = f.surface ?? t.surface
+  const kind = surface === 'DECK' ? 'BOARDS' : surface === 'PAVED' ? 'SLABS' : undefined
+  const base = kind ? { ...TERRACE_COVER_DEFAULT[kind], along: t.cover?.along ?? 'X' } : undefined
+  const cover = base ? { ...base, ...(t.cover && t.cover.kind === kind ? t.cover : {}), ...(f.pieceWidth !== undefined ? { width: r6(f.pieceWidth) } : {}), ...(f.pieceLength !== undefined ? { length: r6(f.pieceLength) } : {}) } : undefined
+  const transform = (x: CanonicalBuildingModel): CanonicalBuildingModel => ({ ...x, terraces: x.terraces.map((q) => (q.id === t.id ? { ...q, surface, polygon, ...(cover ? { cover: { ...cover, kind: cover.kind } } : {}) } : q)) })
+  const measure = (working: CanonicalBuildingModel): { failure?: string; measure: NonNullable<PatchRecord['measure']> } => {
+    const got = working.terraces.find((q) => q.id === t.id)
+    const ok = got && got.surface === surface && (!cover || (got.cover?.width === cover.width && got.cover?.length === cover.length))
+    return ok ? { measure: { builtKind: surface, sourceVerified: null, why: `${t.id}: ${surface}${cover ? `, ${cover.kind} ${cover.width}×${cover.length} m` : ''}${f.depth !== undefined ? `, ${f.depth} m deep` : ''}, read from a picture by the consultant` } } : { failure: 'the terrace does not carry what was set', measure: { sourceVerified: false, why: 'not applied' } }
+  }
+  const pic = pictureOf(ctx, p, f.picture)
+  return {
+    commands: [],
+    transform,
+    allowed: [`terraces:${t.id}`],
+    expect: { kind: 'CUSTOM', measure },
+    record: { bound: { frameId: pic?.frameId ?? p.frameId ?? '', box: f.box, ids: [p.targetId] }, ...(pic ? { source: { frameId: pic.frameId, sourceByteHash: pic.sourceByteHash, crop: f.box } } : {}) },
+  }
+}
+
 function bindPlanOpening(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
   const m = ctx.model
   const f = p.planOpening
@@ -1563,10 +1618,10 @@ export type ExecuteInput = {
 }
 
 /** v3.54.17 R2: the operations whose targetId must name an element of the model (the element index's ids). */
-const LISTED_TARGET_OPS = new Set(['SET_LINING', 'SET_MODULE', 'UPDATE_OPENING', 'REMOVE_OPENING', 'UPDATE_CHIMNEY', 'SET_PARAMETER', 'SET_ROOF', 'SET_OUTLINE', 'SET_ROOF_OVERHANG'])
+const LISTED_TARGET_OPS = new Set(['SET_TERRACE', 'SET_LINING', 'SET_MODULE', 'UPDATE_OPENING', 'REMOVE_OPENING', 'UPDATE_CHIMNEY', 'SET_PARAMETER', 'SET_ROOF', 'SET_OUTLINE', 'SET_ROOF_OVERHANG'])
 /** Any element of the model by its id (collections the operations edit, and the wall rings a body is named by). */
 export function elementExists(m: CanonicalBuildingModel, id: string): boolean {
-  const colls = [m.levels, m.walls, m.wallRings, m.openings, m.roofs, m.roofPlanes, m.chimneys, m.roofOpenings, m.windows, m.doors, m.rooflights, m.balconies, m.wallPanels] as ReadonlyArray<ReadonlyArray<{ id: string }>>
+  const colls = [m.levels, m.walls, m.wallRings, m.openings, m.roofs, m.roofPlanes, m.chimneys, m.roofOpenings, m.windows, m.doors, m.rooflights, m.balconies, m.wallPanels, m.terraces] as ReadonlyArray<ReadonlyArray<{ id: string }>>
   return colls.some((c) => c.some((x) => x.id === id))
 }
 
@@ -1663,7 +1718,7 @@ export function executeCorrections(input: ExecuteInput): CorrectionOutcome {
         continue
       }
       const op = p.operation as PatchOperation
-      const b = (p.operation as string) === 'BUILD_INTERIOR' ? bindBuildInterior(ctx, p) : (p.operation as string) === 'ADD_PLAN_OPENING' ? bindPlanOpening(ctx, p) : op === 'SET_FINISH' ? bindFinish(ctx, p) : op === 'SET_PARAMETER' ? bindParameter(ctx, p) : op === 'ADD_CHIMNEY' || op === 'UPDATE_CHIMNEY' ? bindChimney(ctx, p) : op === 'BUILD_MASSING' ? bindBuildMassing(ctx, p) : op === 'SET_ROOF' ? bindSetRoof(ctx, p) : op === 'SET_OUTLINE' ? bindSetOutline(ctx, p) : op === 'SET_ROOF_OVERHANG' ? bindOverhang(ctx, p) : op === 'ADD_ROOF_WINDOW' ? bindRoofWindow(ctx, p) : op === 'SET_MODULE' ? bindSetModule(ctx, p) : op === 'SET_LINING' ? bindSetLining(ctx, p) : bindOpening(ctx, p)
+      const b = (p.operation as string) === 'BUILD_INTERIOR' ? bindBuildInterior(ctx, p) : (p.operation as string) === 'ADD_PLAN_OPENING' ? bindPlanOpening(ctx, p) : op === 'SET_FINISH' ? bindFinish(ctx, p) : op === 'SET_PARAMETER' ? bindParameter(ctx, p) : op === 'ADD_CHIMNEY' || op === 'UPDATE_CHIMNEY' ? bindChimney(ctx, p) : op === 'BUILD_MASSING' ? bindBuildMassing(ctx, p) : op === 'SET_ROOF' ? bindSetRoof(ctx, p) : op === 'SET_OUTLINE' ? bindSetOutline(ctx, p) : op === 'SET_ROOF_OVERHANG' ? bindOverhang(ctx, p) : op === 'ADD_ROOF_WINDOW' ? bindRoofWindow(ctx, p) : op === 'SET_MODULE' ? bindSetModule(ctx, p) : op === 'SET_LINING' ? bindSetLining(ctx, p) : op === 'SET_TERRACE' ? bindSetTerrace(ctx, p) : bindOpening(ctx, p)
       if ('status' in b) {
         refusal = { p, r: b }
         break

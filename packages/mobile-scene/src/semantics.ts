@@ -184,6 +184,7 @@ export function semanticGroupOf(input: SemanticGroupInput): SemanticGroup {
     case 'BALCONY':
       return kind === 'TERRACE' ? 'TERRACE_SURFACE' : input.materialRole === 'SECONDARY' ? 'WALL_SECONDARY' : 'BALCONY_SLAB'
     case 'TERRACE':
+    case 'TERRACE_COVER':
       return 'TERRACE_SURFACE'
     case 'RAILING_POST':
     case 'RAILING_RAIL':

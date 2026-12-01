@@ -85,3 +85,84 @@ export function assignChimneyCrowns(model: CanonicalBuildingModel): { model: Can
   })
   return crowned.length === 0 ? { model, crowned } : { model: { ...model, chimneys }, crowned }
 }
+
+/**
+ * v3.55.4 (OWNER: "deski na tarasie każda pojedynczo — API podaje wymiar i współrzędne tarasu, analizator modułowo
+ * tworzy wszystko"): every terrace whose surface or material says decking or paving gets its covering as pieces. The
+ * pieces' sizes are the catalogue's display assumptions (a 140 mm board with a 7 mm gap, 25 mm thick, butt joints
+ * every 2.4 m; a 600 mm slab with a 5 mm joint, 30 mm thick); they run along the terrace's longest edge (snapped to
+ * the nearer plan axis). A terrace too thin to take the covering keeps a plain platform.
+ */
+export const TERRACE_COVER_DEFAULT = {
+  BOARDS: { kind: 'BOARDS', width: 0.14, length: 2.4, gap: 0.007, thickness: 0.025 },
+  SLABS: { kind: 'SLABS', width: 0.6, length: 0.6, gap: 0.005, thickness: 0.03 },
+} as const
+
+export function assignTerraceCovers(model: CanonicalBuildingModel): { model: CanonicalBuildingModel; covered: string[] } {
+  const covered: string[] = []
+  const finish = new Map(model.materials.map((m) => [m.id, m.finishClass]))
+  const terraces = model.terraces.map((t) => {
+    if (t.cover) return t
+    const f = t.materialId ? finish.get(t.materialId) : undefined
+    const kind = t.surface === 'DECK' || f === 'DECK_BOARDS' ? 'BOARDS' : t.surface === 'PAVED' || f === 'PAVING' ? 'SLABS' : undefined
+    if (!kind) return t
+    const spec = TERRACE_COVER_DEFAULT[kind]
+    if (t.thickness <= spec.thickness * 2) return t
+    // the longest edge's direction, snapped to the nearer plan axis
+    let best = 0
+    let along: 'X' | 'Z' = 'X'
+    for (let i = 0; i < t.polygon.length; i++) {
+      const p = t.polygon[i]
+      const q = t.polygon[(i + 1) % t.polygon.length]
+      const dx = q.x - p.x
+      const dz = q.z - p.z
+      const len = Math.hypot(dx, dz)
+      if (len > best) {
+        best = len
+        along = Math.abs(dx) >= Math.abs(dz) ? 'X' : 'Z'
+      }
+    }
+    covered.push(t.id)
+    return { ...t, cover: { ...spec, along } }
+  })
+  return covered.length === 0 ? { model, covered } : { model: { ...model, terraces }, covered }
+}
+
+/** v3.55.4: the furthest a flat roof's edge band may stop below its parapet walls' top and still be meant to meet it. */
+export const PARAPET_BAND_SNAP_M = 0.1
+
+/**
+ * v3.55.4 (audit: a 5.6 cm step at the corners of a flat-roofed body): a flat roof's fascia band that stops within
+ * `PARAPET_BAND_SNAP_M` below the top of the walls standing on its footprint's edge (its parapet) is carried up to that
+ * top — the two are one parapet edge, read from two drawings a few centimetres apart. Its bottom stays where it is.
+ */
+export function alignParapetBands(model: CanonicalBuildingModel): { model: CanonicalBuildingModel; aligned: string[] } {
+  const aligned: string[] = []
+  const elevation = new Map(model.levels.map((l) => [l.id, l.elevation]))
+  const roofs = model.roofs.map((r) => {
+    const fascia = r.edgeMembers?.fascia
+    if (r.kind !== 'FLAT' || !fascia) return r
+    const base = elevation.get(r.levelId) ?? 0
+    const fp = r.footprint
+    const onEdge = (x: number, z: number): boolean => {
+      const inX = x >= fp.minX - 0.05 && x <= fp.maxX + 0.05
+      const inZ = z >= fp.minZ - 0.05 && z <= fp.maxZ + 0.05
+      return inX && inZ && (Math.abs(x - fp.minX) < 0.6 || Math.abs(x - fp.maxX) < 0.6 || Math.abs(z - fp.minZ) < 0.6 || Math.abs(z - fp.maxZ) < 0.6)
+    }
+    const bandTop = base + r.eaveOffset + fascia.topOffset
+    // the body's own parapet walls: on the roof's level, standing on its edge, their top just over the band's (a taller
+    // neighbour — the main house's wall along a party edge — is not this roof's parapet)
+    const tops = model.walls
+      .filter((w) => w.kind === 'EXTERIOR' && w.levelId === r.levelId && onEdge(w.start.x, w.start.z) && onEdge(w.end.x, w.end.z))
+      .map((w) => (elevation.get(w.levelId) ?? 0) + w.baseOffset + w.height)
+      .filter((t) => t > bandTop && t - bandTop <= PARAPET_BAND_SNAP_M)
+    if (tops.length === 0) return r
+    const wallTop = Math.max(...tops)
+    const d = wallTop - bandTop
+    if (!(d > 1e-4 && d <= PARAPET_BAND_SNAP_M)) return r
+    aligned.push(r.id)
+    const r6 = (v: number): number => Math.round(v * 1e6) / 1e6
+    return { ...r, edgeMembers: { ...r.edgeMembers, fascia: { ...fascia, topOffset: r6(fascia.topOffset + d), height: r6(fascia.height + d) } } }
+  })
+  return aligned.length === 0 ? { model, aligned } : { model: { ...model, roofs }, aligned }
+}

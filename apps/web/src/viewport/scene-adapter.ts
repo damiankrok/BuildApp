@@ -82,6 +82,7 @@ const STYLE: Record<GeometryPart, PartStyle> = {
   SURFACE_REGION: { color: 0x9a7a4a, roughness: 0.85 },
   LINEAR_SOLID: { color: 0xb0aaa0, roughness: 0.8, edges: true },
   TERRACE: { color: 0x9d9488, roughness: 0.9, edges: true },
+  TERRACE_COVER: { color: 0x9d9488, roughness: 0.9, edges: false },
   ROOF_TRIM: { color: 0xe9e4da, roughness: 0.85, edges: true },
   ROOF_PLANE: { color: 0x6f4a3d, roughness: 0.9, edges: true },
   WALL_PANEL: { color: 0xcfc8bb, roughness: 0.95, edges: true },

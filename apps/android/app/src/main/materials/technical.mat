@@ -9,7 +9,8 @@
 // v3.55.2 (stage G, the "Szczegółowy" look): `pattern` draws a finish's surface
 // procedurally from world coordinates — no textures, no UVs, no geometry:
 //   x = kind (0 none — every other look, 1 vertical boards, 2 horizontal boards,
-//       3 deck boards, 4 render grain, 5 brick, 6 paving, 7 standing seam),
+//       3 deck boards, 4 render grain, 5 brick, 6 paving, 7 standing seam,
+//       8 a covering piece's face, 9 the platform under a covering laid as pieces),
 //   y = module (board / brick course / slab width, metres),
 //   z = strength (how dark a joint is),
 //   w = unused.
@@ -100,8 +101,35 @@ fragment {
                 shade = mix(1.0 - s, 1.0, joint(p.y, w, 0.01) * joint(along + off, 0.25, 0.01)) * (0.9 + 0.1 * hash2(vec2(row, floor((along + off) / 0.25))));
             } else if (kind < 6.5) {
                 shade = mix(1.0 - s, 1.0, joint(p.x, w, 0.006) * joint(p.z, w, 0.006)) * (0.94 + 0.06 * hash2(floor(p.xz / w)));
-            } else {
+            } else if (kind < 7.5) {
                 shade = mix(1.0 - s, 1.0, joint(along, w, 0.02));
+            } else if (kind < 8.5) {
+                // v3.55.4: a covering piece's own faces (the pieces and their gaps are geometry): y = the row pitch,
+                // z = 1 for boards (ribs along, grain), 0 for slabs; w = 1 when the pieces run along z. One tone per
+                // board row / per slab, from its place on the grid the compiler lays them on.
+                bool alongZ = materialParams.pattern.w > 0.5;
+                float acrossC = alongZ ? p.x : p.z;
+                float alongC = alongZ ? p.z : p.x;
+                float row = floor(acrossC / w);
+                if (s > 0.5) {
+                    float f = fract(acrossC / w) * w;
+                    float fa = max(fwidth(acrossC), 1e-5);
+                    float ribs = 1.0 - 0.08 * clamp(1.0 - fa / 0.002, 0.0, 1.0) * (0.5 + 0.5 * sin(f * 6.2832 / 0.0062));
+                    float grain = 0.96 + 0.04 * sin(alongC * 3.1 + row * 5.7 + 2.0 * sin(alongC * 0.7 + row));
+                    shade = (0.84 + 0.16 * hash1(row + 7.0)) * ribs * grain;
+                } else {
+                    shade = 0.9 + 0.1 * hash2(vec2(row, floor(alongC / w)));
+                }
+            } else {
+                // v3.55.4: the platform under a covering laid as pieces: dark where it shows through the gaps, its
+                // edge a fascia of boards for decking (z > 0)
+                if (abs(n.y) > 0.5) {
+                    shade = 0.28;
+                    rough = 1.0;
+                } else if (s > 0.0) {
+                    float id = floor(p.y / w);
+                    shade = mix(1.0 - s * 0.5, 1.0, joint(p.y, w, 0.006)) * (0.88 + 0.12 * hash1(id + 3.0));
+                }
             }
             base.rgb *= shade;
         }

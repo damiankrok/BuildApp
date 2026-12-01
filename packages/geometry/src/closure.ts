@@ -186,7 +186,7 @@ const DEFAULTS: Required<ClosureOptions> = {
   planeToleranceM: 0.003,
   railingEndToleranceM: 0.06,
   gapSearchM: 0.1,
-  parts: ['WALL', 'SLAB', 'ROOF', 'BALCONY', 'TERRACE', 'CHIMNEY', 'LINEAR_SOLID', 'ROOF_TRIM', 'STAIR_STEP', 'ROOF_PLANE', 'WALL_PANEL', 'PLATFORM', 'STEP_RUN'],
+  parts: ['WALL', 'SLAB', 'ROOF', 'BALCONY', 'TERRACE', 'TERRACE_COVER', 'CHIMNEY', 'LINEAR_SOLID', 'ROOF_TRIM', 'STAIR_STEP', 'ROOF_PLANE', 'WALL_PANEL', 'PLATFORM', 'STEP_RUN'],
   sampleStepM: 0.05,
 }
 

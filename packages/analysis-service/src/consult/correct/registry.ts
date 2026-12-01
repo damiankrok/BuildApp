@@ -9,9 +9,9 @@
  */
 import { MODULE_CATALOG, MODULE_CATALOG_VERSION, MODULE_TYPES, ROOFLIGHT_OPERATIONS, SASH_OPERATIONS } from '@buildapp/model'
 
-export const CORRECTION_REGISTRY_VERSION = '1.8.0' as const
+export const CORRECTION_REGISTRY_VERSION = '1.9.0' as const
 
-export const PATCH_OPERATIONS = ['ASSIGN_VIEW', 'SET_PARAMETER', 'ADD_OPENING', 'UPDATE_OPENING', 'REMOVE_OPENING', 'ADD_CHIMNEY', 'UPDATE_CHIMNEY', 'SET_FINISH', 'ROOF_FEATURE', 'BUILD_MASSING', 'SET_ROOF', 'SET_OUTLINE', 'SET_ROOF_OVERHANG', 'ADD_ROOF_WINDOW', 'SET_MODULE', 'SET_LINING'] as const
+export const PATCH_OPERATIONS = ['ASSIGN_VIEW', 'SET_PARAMETER', 'ADD_OPENING', 'UPDATE_OPENING', 'REMOVE_OPENING', 'ADD_CHIMNEY', 'UPDATE_CHIMNEY', 'SET_FINISH', 'ROOF_FEATURE', 'BUILD_MASSING', 'SET_ROOF', 'SET_OUTLINE', 'SET_ROOF_OVERHANG', 'ADD_ROOF_WINDOW', 'SET_MODULE', 'SET_LINING', 'SET_TERRACE'] as const
 export type PatchOperation = (typeof PATCH_OPERATIONS)[number]
 
 export const OPENING_PATCH_KINDS = ['WINDOW', 'DOOR', 'GLAZED_DOOR', 'GARAGE_DOOR'] as const
@@ -161,6 +161,14 @@ export const CAPABILITIES: Record<PatchOperation, Capability> = {
     params: ['picture', 'box', 'material'],
     prompt: 'SET_LINING — a surface the elevations cannot show and a perspective does: the underside of a balcony (its soffit) or the inner faces of a gable frame (the recess it frames), clad in another finish than the element\'s front: targetId (the balcony or the frame panel of the MODEL ELEMENT INDEX), material (LIGHT_RENDER, DARK_RENDER, TIMBER, BRICK), picture and box (where the picture shows it).',
   },
+  SET_TERRACE: {
+    op: 'SET_TERRACE',
+    family: 'ELEMENT',
+    consumer: 'the terrace named by targetId: its surface (DECK or PAVED), the size of the pieces its covering is laid with, and how far it stands out from the wall it lies against; the compiler lays the covering piece by piece (boards staggered, slabs in line) on the platform',
+    measure: 'the terrace carries the surface and covering stated, and its depth from its host wall is the stated one (a rectangular terrace against one wall); picture and box name where the source shows it',
+    params: ['picture', 'box', 'surface', 'pieceWidth', 'pieceLength', 'depth'],
+    prompt: 'SET_TERRACE — a terrace of the MODEL ELEMENT INDEX as the source shows it: targetId (its id), picture and box (where it is shown), surface (DECK for timber or composite boards, PAVED for slabs or tiles), and only what the source gives: pieceWidth and pieceLength (one board or slab, in metres, from a printed dimension or a catalogue the page names), depth (how far the terrace stands out from the wall it lies against, in metres, from a printed dimension). Never a size you estimated from pixels.',
+  },
   SET_MODULE: {
     op: 'SET_MODULE',
     family: 'OPENING',
@@ -222,6 +230,10 @@ export const PATCH_SCHEMA = {
     mullions: { type: 'array', items: { type: 'number' }, description: 'SET_MODULE: fractions of the opening width from its near edge' },
     transoms: { type: 'array', items: { type: 'object', properties: { pane: { type: 'integer' }, height: { type: 'number' } }, required: ['pane', 'height'], additionalProperties: false } },
     leafGlazing: { type: 'string', enum: ['NONE', 'FULL', 'STRIP'] },
+    surface: { type: 'string', enum: ['DECK', 'PAVED'], description: 'SET_TERRACE: boards or slabs' },
+    pieceWidth: { type: 'number', description: 'SET_TERRACE: one board or slab across, metres' },
+    pieceLength: { type: 'number', description: 'SET_TERRACE: one board or slab along, metres' },
+    depth: { type: 'number', description: 'SET_TERRACE: out from the host wall, metres, from a printed dimension' },
     absorbs: { type: 'array', items: { type: 'string' }, description: 'UPDATE_OPENING: ids of other index openings on the same wall that the new shape covers (two openings of the model that are one in the source); they are removed in the same transaction' },
   },
   additionalProperties: false,
@@ -260,6 +272,11 @@ export type PatchFields = {
   mullions?: number[]
   transoms?: Array<{ pane: number; height: number }>
   leafGlazing?: 'NONE' | 'FULL' | 'STRIP'
+  /** v3.55.4 SET_TERRACE (registry 1.9.0). */
+  surface?: 'DECK' | 'PAVED'
+  pieceWidth?: number
+  pieceLength?: number
+  depth?: number
   /** v3.54.18: SET_FINISH from a typed reading — the zone's own outline in the frame's pixels (analyzer-made; the reviewer states a box). */
   outline?: Array<[number, number]>
   /** v3.54.17 R3: UPDATE_OPENING — openings of the same wall the new shape covers (the source's one opening is several in the model). */

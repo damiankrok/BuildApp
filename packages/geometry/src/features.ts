@@ -3,7 +3,7 @@
  * markers and stair placeholders. Each is an independent semantic scene
  * object with its own mesh, never a painted appearance trick.
  */
-import { rectToPolygon, type Balcony, type Chimney, type Level, type Railing, type Room, type Slab, type Stair, type Terrace } from '@buildapp/model'
+import { rectToPolygon, type Balcony, type Chimney, type Level, type Railing, type Room, type Slab, type Stair, type Terrace, type Vec2 } from '@buildapp/model'
 import { extrudePolygon, quadOut, worldBox } from './primitives.js'
 import { extrudePlanRegion } from './region.js'
 import { v3, type GeometryPart, type Triangle, type Vec3 } from './types.js'
@@ -200,9 +200,143 @@ export function compileRailing(r: Railing, level: Level): RailingPiece[] {
   return out
 }
 
-/** A terrace: its polygon extruded from `top − thickness` to `top`, one closed platform. */
+/**
+ * A terrace: its polygon extruded from `top − thickness` to `top`, one closed platform. v3.55.4: with a `cover`, the
+ * platform stops at the covering's underside (`top − cover.thickness`) and the covering is laid on it as pieces
+ * ([compileTerraceCover]).
+ */
 export function compileTerrace(t: Terrace, level: Level): Triangle[] | null {
-  const top = level.elevation + t.topOffset
+  const top = level.elevation + t.topOffset - (t.cover ? t.cover.thickness : 0)
   const out: Triangle[] = []
-  return extrudePolygon(out, t.polygon, top - t.thickness, top) ? out : null
+  return extrudePolygon(out, t.polygon, level.elevation + t.topOffset - t.thickness, top) ? out : null
+}
+
+/** v3.55.4: the most pieces one terrace's covering is laid with; beyond it the platform stays plain (a phone's budget). */
+export const TERRACE_COVER_MAX_PIECES = 1500
+/** v3.55.4: the clearance between a covering's pieces and the platform under them. */
+export const TERRACE_COVER_CLEAR_M = 0.001
+
+/**
+ * v3.55.4: a terrace's covering, piece by piece, each a closed solid standing on the platform: rows `width` wide with
+ * `gap` between them across `along`, each row cut every `length` with a `gap` butt joint — staggered row by row for
+ * BOARDS (by 2/5 of a length), in line for SLABS. Rows and joints lie on a grid anchored at the plan origin; every piece is the
+ * board's rectangle clipped to the polygon (a piece too small to lay is left out). Empty when there is no cover or the
+ * count would pass [TERRACE_COVER_MAX_PIECES].
+ */
+export function compileTerraceCover(t: Terrace, level: Level): Triangle[] {
+  const c = t.cover
+  if (!c) return []
+  const top = level.elevation + t.topOffset
+  const xs = t.polygon.map((p) => p.x)
+  const zs = t.polygon.map((p) => p.z)
+  const [a0, a1, b0, b1] = c.along === 'X' ? [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)] : [Math.min(...zs), Math.max(...zs), Math.min(...xs), Math.max(...xs)]
+  // rows and pieces on a grid anchored at the plan origin, so a viewer finds each piece's row and column from its
+  // position alone (one tone per piece); the first and last rows are cut to the polygon like a ripped board
+  const pitch = c.width + c.gap
+  const stride = c.length + c.gap
+  const k0 = Math.floor(b0 / pitch)
+  const rows = Math.ceil((b1 - k0 * pitch) / pitch)
+  const perRow = Math.ceil((a1 - a0) / stride) + 2
+  if (rows * perRow > TERRACE_COVER_MAX_PIECES) return []
+  const plan = (a: number, b: number): Vec2 => (c.along === 'X' ? { x: a, z: b } : { x: b, z: a })
+  const out: Triangle[] = []
+  for (let k = k0; k < k0 + rows; k++) {
+    // a row the polygon's edge cuts short of a whole gap keeps on to that edge: no sliver of platform at the border
+    const r0 = Math.max(k * pitch, b0)
+    const r1 = b1 - (k * pitch + c.width) < c.gap ? b1 : k * pitch + c.width
+    if (r1 - r0 < 0.02) continue
+    const shift = c.kind === 'BOARDS' ? (((k % 5) + 5) * 2 % 5) * 0.2 * stride : 0
+    let first = true
+    for (let s = Math.floor(a0 / stride) * stride - shift; s < a1; s += stride) {
+      // the row's first piece starts at the polygon's edge, however little of its stride is left there
+      if (first && s + c.length - a0 < 0.05) continue
+      const p0 = first ? a0 : Math.max(s, a0)
+      first = false
+      const p1 = a1 - (s + c.length) < c.gap ? a1 : s + c.length
+      if (p1 - p0 < 0.05) continue
+      const rect = [plan(p0, r0), plan(p1, r0), plan(p1, r1), plan(p0, r1)]
+      const piece = dropCollinear(clipToConvex(t.polygon, rect))
+      // a concave terrace can clip into a piece pinched at a vertex or bridged along an edge: such a piece is not laid
+      if (piece.length < 3 || Math.abs(signedArea(piece)) < 0.001 || !isSimple(piece)) continue
+      // 1 mm clear of the platform: the two never share a face or an edge (joists hold a deck off its base too)
+      extrudePolygon(out, piece, top - c.thickness + TERRACE_COVER_CLEAR_M, top)
+    }
+  }
+  return out
+}
+
+/** The polygon without a vertex standing on the straight line between its neighbours. */
+function dropCollinear(p: readonly Vec2[]): Vec2[] {
+  const out = [...p]
+  for (let changed = true; changed && out.length > 3; ) {
+    changed = false
+    for (let i = 0; i < out.length; i++) {
+      const a = out[(i + out.length - 1) % out.length]
+      const b = out[i]
+      const c = out[(i + 1) % out.length]
+      if (Math.abs((b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x)) < 1e-10) {
+        out.splice(i, 1)
+        changed = true
+        break
+      }
+    }
+  }
+  return out
+}
+
+/** No repeated vertex and no two non-neighbouring edges touching. */
+function isSimple(p: readonly Vec2[]): boolean {
+  const n = p.length
+  const keys = new Set(p.map((q) => `${q.x.toFixed(9)},${q.z.toFixed(9)}`))
+  if (keys.size !== n) return false
+  const cross = (o: Vec2, a: Vec2, b: Vec2): number => (a.x - o.x) * (b.z - o.z) - (a.z - o.z) * (b.x - o.x)
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      if (j === i + 1 || (i === 0 && j === n - 1)) continue
+      const [a, b, c, d] = [p[i], p[(i + 1) % n], p[j], p[(j + 1) % n]]
+      const d1 = cross(c, d, a)
+      const d2 = cross(c, d, b)
+      const d3 = cross(a, b, c)
+      const d4 = cross(a, b, d)
+      if (((d1 > 1e-12 && d2 < -1e-12) || (d1 < -1e-12 && d2 > 1e-12)) && ((d3 > 1e-12 && d4 < -1e-12) || (d3 < -1e-12 && d4 > 1e-12))) return false
+      if (Math.abs(d1) <= 1e-12 || Math.abs(d2) <= 1e-12 || Math.abs(d3) <= 1e-12 || Math.abs(d4) <= 1e-12) {
+        const on = (q: Vec2, u: Vec2, v: Vec2): boolean => Math.abs(cross(u, v, q)) <= 1e-12 && q.x >= Math.min(u.x, v.x) - 1e-12 && q.x <= Math.max(u.x, v.x) + 1e-12 && q.z >= Math.min(u.z, v.z) - 1e-12 && q.z <= Math.max(u.z, v.z) + 1e-12
+        if (on(a, c, d) || on(b, c, d) || on(c, a, b) || on(d, a, b)) return false
+      }
+    }
+  }
+  return true
+}
+
+const signedArea = (p: readonly Vec2[]): number => {
+  let s = 0
+  for (let i = 0; i < p.length; i++) s += p[i].x * p[(i + 1) % p.length].z - p[(i + 1) % p.length].x * p[i].z
+  return s / 2
+}
+
+/** Sutherland–Hodgman: `subject` clipped by the convex `clip` (either winding). */
+function clipToConvex(subject: readonly Vec2[], clip: readonly Vec2[]): Vec2[] {
+  const sign = signedArea(clip) >= 0 ? 1 : -1
+  let out: Vec2[] = [...subject]
+  for (let i = 0; i < clip.length && out.length > 0; i++) {
+    const a = clip[i]
+    const b = clip[(i + 1) % clip.length]
+    const side = (p: Vec2): number => sign * ((b.x - a.x) * (p.z - a.z) - (b.z - a.z) * (p.x - a.x))
+    const input = out
+    out = []
+    for (let j = 0; j < input.length; j++) {
+      const p = input[j]
+      const q = input[(j + 1) % input.length]
+      const sp = side(p)
+      const sq = side(q)
+      if (sp >= 0) out.push(p)
+      if ((sp >= 0) !== (sq >= 0)) {
+        const f = sp / (sp - sq)
+        out.push({ x: p.x + (q.x - p.x) * f, z: p.z + (q.z - p.z) * f })
+      }
+    }
+  }
+  const dedup = out.filter((p, i) => i === 0 || Math.abs(p.x - out[i - 1].x) > 1e-9 || Math.abs(p.z - out[i - 1].z) > 1e-9)
+  while (dedup.length > 1 && Math.abs(dedup[0].x - dedup[dedup.length - 1].x) <= 1e-9 && Math.abs(dedup[0].z - dedup[dedup.length - 1].z) <= 1e-9) dedup.pop()
+  return dedup
 }

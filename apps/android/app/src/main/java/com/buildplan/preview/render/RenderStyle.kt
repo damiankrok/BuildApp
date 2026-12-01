@@ -234,6 +234,7 @@ enum class RenderStyle(val label: String, val description: String) {
             GeometryPart.SURFACE_REGION to Entry(hex(0x9a7a4a), roughness = 0.85f, acceptsModelMaterial = true),
             GeometryPart.LINEAR_SOLID to Entry(hex(0xb0aaa0), roughness = 0.8f, acceptsModelMaterial = true),
             GeometryPart.TERRACE to Entry(hex(0x9d9488), roughness = 0.9f, acceptsModelMaterial = true),
+            GeometryPart.TERRACE_COVER to Entry(hex(0x9d9488), roughness = 0.9f, acceptsModelMaterial = true),
             GeometryPart.ROOF_TRIM to Entry(hex(0xe9e4da), roughness = 0.85f, acceptsModelMaterial = true),
             GeometryPart.ROOF_PLANE to Entry(hex(0x6f4a3d), roughness = 0.9f, acceptsModelMaterial = true),
             GeometryPart.WALL_PANEL to Entry(hex(0xcfc8bb), roughness = 0.95f, acceptsModelMaterial = true),

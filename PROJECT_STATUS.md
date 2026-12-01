@@ -12,6 +12,17 @@
 
 ## Current summary (read first)
 
+- **v3.55.5 (2026-12-01): terrace coverings as pieces, SET_TERRACE, parapet bands, a 12-view audit — APK 1367.**
+  ADR `docs/ADR-V3555-TERRACE-PIECES-SET-TERRACE-PARAPET-AUDIT.md`.
+  - `Terrace.cover` + rule `assignTerraceCovers`: decking and paving are compiled board by board and slab by slab
+    (`TERRACE_COVER`, each a closed solid with real gaps, 1 mm off the platform).
+  - Shader kinds 8/9 draw each piece's face and darken the platform under it.
+  - SET_TERRACE (registry 1.9.0), and element index 1.2.0, which lists balconies, gable frames and terraces.
+  - `alignParapetBands`: the garage annex's 5.6 cm parapet step is gone.
+  - The rooflight frame is drawn as joinery.
+
+  129 models: 0 invalid / 0 new compile errors / 0 new closure findings (closure run on every model). Stage H live run
+  started (results recorded separately). Android UI NOT_VERIFIED.
 - **v3.55.4 (2026-12-01): the OWNER's points on APK 1365 — APK 1366.** ADR
   `docs/ADR-V3554-REVEALS-STRAIGHT-FINISHES-TWO-WAY-SASH-DECKING.md`. The changes:
   - Traced finish outlines are straightened (`straightenOutlines`: weld, shared pieces simplified once, near-axis

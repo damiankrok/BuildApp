@@ -6,6 +6,7 @@ import com.buildplan.preview.render.SurfaceAppearance
 import com.buildplan.preview.scene.BundleMaterial
 import com.buildplan.preview.scene.BundleStyling
 import com.buildplan.preview.scene.GeometryPart
+import com.buildplan.preview.scene.SceneObject
 import com.buildplan.preview.scene.ScenePart
 import com.buildplan.preview.scene.SemanticGroup
 
@@ -128,7 +129,7 @@ enum class PresentationMode(val label: String, val description: String, val fami
      * `finishClass`; every other look gets zeros (the material as it always was). The modules are the finish
      * catalogue's (`packages/model/src/modules.ts`, FINISH_CATALOG).
      */
-    fun patternOf(part: ScenePart, modelMaterial: BundleMaterial?): FloatArray {
+    fun patternOf(part: ScenePart, modelMaterial: BundleMaterial?, obj: SceneObject? = null): FloatArray {
         // v3.55.3 (OWNER: the deck is a block in REALISTIC): the as-built look draws boards, decking, paving and brick
         // too; the fine render grain stays DETAILED's
         if (this != DETAILED && this != REALISTIC) return NO_PATTERN
@@ -141,6 +142,11 @@ enum class PresentationMode(val label: String, val description: String, val fami
             walls && finish == "RENDER" -> floatArrayOf(4f, 0.004f, 0f, 0f)
             walls && finish == "BRICK" -> floatArrayOf(5f, 0.075f, 0.4f, 0f)
             walls && (finish == "STANDING_SEAM" || finish == "METAL") -> floatArrayOf(7f, 0.5f, 0.25f, 0f)
+            // v3.55.4: a covering laid as pieces — each board or slab its own tone (and a board its ribs) — and the
+            // platform under it dark where it shows through the gaps, its edge a fascia
+            part.part == GeometryPart.TERRACE_COVER && (finish == "DECK_BOARDS" || finish == "PAVING") ->
+                floatArrayOf(8f, TerraceCover.pitchOf(obj, part), if (finish == "DECK_BOARDS") 1f else 0f, if (TerraceCover.alongZ(obj, part)) 1f else 0f)
+            part.part == GeometryPart.TERRACE && obj?.parts?.any { it.part == GeometryPart.TERRACE_COVER } == true -> floatArrayOf(9f, 0.145f, if (finish == "DECK_BOARDS") 0.85f else 0f, 0f)
             (part.part == GeometryPart.TERRACE || part.part == GeometryPart.BALCONY) && finish == "DECK_BOARDS" -> floatArrayOf(3f, 0.145f, 0.85f, 0f)
             // a soffit or a lining clad in timber: the boards run along it
             part.part == GeometryPart.BALCONY && (finish == "TIMBER_VERTICAL" || finish == "TIMBER_HORIZONTAL") -> floatArrayOf(3f, 0.12f, 0.38f, 0f)

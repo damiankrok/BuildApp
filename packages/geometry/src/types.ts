@@ -45,6 +45,8 @@ export type GeometryPart =
   | 'LINEAR_SOLID'
   /** A terrace platform: an exterior floor at or near the ground datum, distinct from a slab. */
   | 'TERRACE'
+  /** v3.55.4: a terrace's covering laid as pieces (boards, slabs), non-structural, on the platform. */
+  | 'TERRACE_COVER'
   /** A roof edge member compiled with its roof: a verge board along a rake or a fascia along an eave. */
   | 'ROOF_TRIM'
   /** One planar roof surface of a roof stated as a plane graph (1.6.0). */
