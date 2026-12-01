@@ -23,7 +23,7 @@ The tap that lit the element up stays off (v3.55.2).
 
 ## The perspectives, read through the executor
 
-`research/source-to-model/marcowki-audit/observations-v3553.ts` holds what the two ARCHON perspectives show and the elevations cannot:
+`packages/mobile-scene/scripts/observations-v3553.ts` holds what the two ARCHON perspectives show and the elevations cannot:
 - three framed triangular glazings with balcony doors;
 - the glazed entrance leaf;
 - both balconies' timber soffits;

@@ -12,9 +12,9 @@
  *   widok-1 … 6965a4a29ffff6828c320d5f7b3bb7c6__289.jpg  sha256 d32a9a41…a0b9  (front, evening)
  *   widok-2 … c275acb47b6ed48a60468842a964ad20__290.jpg  sha256 5b9c3937…28f1  (garden, day)
  */
-import type { CanonicalBuildingModel } from '../../../packages/model/src/index.js'
-import { executeCorrections, modelRevision } from '../../../packages/analysis-service/src/consult/correct/execute.js'
-import type { BindPicture, CorrectionOutcome, CorrectionProposal } from '../../../packages/analysis-service/src/consult/correct/execute.js'
+import type { CanonicalBuildingModel } from '@buildapp/model'
+import { executeCorrections, modelRevision } from '../../analysis-service/src/consult/correct/execute.js'
+import type { BindPicture, CorrectionOutcome, CorrectionProposal } from '../../analysis-service/src/consult/correct/execute.js'
 
 const FRONT = { n: 1, frameId: 'widok-1-6965a4a29ffff6828c320d5f7b3bb7c6__289', sourceByteHash: 'd32a9a415739bd07cf8cf3800f46dfa0cf0dae7b044be64535429dee2b8da0b9' }
 const GARDEN = { n: 2, frameId: 'widok-2-c275acb47b6ed48a60468842a964ad20__290', sourceByteHash: '5b9c39379f85723eef64d045cfc995ffec5c35c3c1ab6b4e6d2b696b66f228f1' }

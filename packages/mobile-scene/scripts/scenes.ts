@@ -18,7 +18,7 @@ import { modelOf } from '@buildapp/candidates'
 import { parseModel, serializeModel } from '@buildapp/model'
 import type { CanonicalBuildingModel } from '@buildapp/model'
 import { applyDeliveryRules } from '@buildapp/geometry'
-import { applyObservations } from '../../../research/source-to-model/marcowki-audit/observations-v3553.js'
+import { applyObservations } from './observations-v3553.js'
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
 

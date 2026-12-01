@@ -20,7 +20,7 @@
   neighbour); `Balcony.soffitMaterialId`, `WallPanel.liningMaterialId` and SET_LINING (registry 1.8.0); a band runs
   to the door standing in it; mullions inset 2 mm (no coplanar faces); patterns in REALISTIC; appearance consumer
   1.2.0 measures class colours on the source (stage F). The perspectives' facts go through `executeCorrections`
-  (`research/source-to-model/marcowki-audit/observations-v3553.ts`, 7 COMMITTED). 129 models: 0 invalid / 0 new
+  (`packages/mobile-scene/scripts/observations-v3553.ts`, 7 COMMITTED). 129 models: 0 invalid / 0 new
   compile errors / 0 new closure findings. No live API run (no key). Android UI NOT_VERIFIED.
 - **v3.55.2 (2026-12-01): OWNER's corrections to APK 1363 and stages C, B (contract), G — APK 1364.** ADR
   `docs/ADR-V3552-GROUND-TAP-SASH-FINISHES-CONTRACT.md`. One ground layer with no gaps (plinth withdrawn; a piece

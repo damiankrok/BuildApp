@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest'
 import { applyDeliveryRules, compileBuilding, geometryClosureAudit } from '../../geometry/src/index.js'
 import { validateModel } from '../../model/src/index.js'
 import { sealedOwnerModel, SCENES } from '../scripts/scenes.js'
-import { applyObservations, OBSERVATIONS_V3553 } from '../../../research/source-to-model/marcowki-audit/observations-v3553.js'
+import { applyObservations, OBSERVATIONS_V3553 } from '../scripts/observations-v3553.js'
 
 const base = applyDeliveryRules(sealedOwnerModel('marcowki-c-v35423', '2ac7ee126a342a924c7a7fe28cb106708fb19976952209e49b24aaeb1ee1386e', 'owner-v35423')).model
 const observed = applyObservations(base)
