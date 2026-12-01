@@ -12,7 +12,7 @@
 
 ## Current summary (read first)
 
-- **MARCOWKI-REALISTIC (2026-12-01): turntable start fixed, new look "Realistyczny" — APK 1360.** OWNER: the
+- **MARCOWKI-REALISTIC (2026-12-01): turntable start fixed, new look "Realistyczny" — APK 1360.** Hashes in `stage-reports/artifacts/marcowki-realistic/FILES.txt`. OWNER: the
   automatic rotation does not work; improve the Marcówki visuals with an additional, more realistic look. Turntable:
   it started only when the camera was panned < 5 % of the house's radius and stood ≥ 85 % of home's distance, and a
   pinch toward the fingers (round D) pans the camera — after any pinch it waited for "Dopasuj" with the whole house
