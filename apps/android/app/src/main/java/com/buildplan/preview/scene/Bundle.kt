@@ -93,6 +93,19 @@ class BundleMotion(
     val rotate: BundleRotate? = null,
     val translate: BundleTranslate? = null,
     val fold: BundleFold? = null,
+    /** v3.55.3: a sectional door's section on its track (up the opening, on under the ceiling). */
+    val track: BundleTrack? = null,
+)
+
+/** The track a section runs on: from [origin] up [height] metres along [up], then along [inward]; the section's bottom starts [start] up it and is [size] tall. */
+@Serializable
+class BundleTrack(
+    val origin: BundleVec3 = BundleVec3(),
+    val up: BundleVec3 = BundleVec3(),
+    val inward: BundleVec3 = BundleVec3(),
+    val height: Double = 0.0,
+    val start: Double = 0.0,
+    val size: Double = 0.0,
 )
 
 /** About the line through [origin] along unit [axis], by [degrees] (right-hand rule) when fully open. */

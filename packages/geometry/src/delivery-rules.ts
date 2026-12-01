@@ -6,16 +6,17 @@
  * 2. gable frames (stage D): returns + verge board become one GABLE_FRAME plate;
  * 3. ground base (stage E): one underside plane, no gaps under what stands on the ground;
  * 4. finishes (stage C): a finish region runs to its wall's own edges, not a staircase short of them;
- * 5. finish classes (stage G): each material states what it is clad in, where the model says (`classifyFinishes`).
+ * 5. finish classes (stage G): each material states what it is clad in, where the model says (`classifyFinishes`);
+ * 6. chimney crowns (v3.55.3): a stated chimney gets a cap, an open flue and a pot (`assignChimneyCrowns`).
  *
  * Each rule leaves the model as it was where it does not apply, or where its result would not validate.
  */
-import { assignJoineryModules, classifyFinishes, type CanonicalBuildingModel, type FinishAssignment, type JoineryAssignment } from '@buildapp/model'
+import { assignChimneyCrowns, assignJoineryModules, classifyFinishes, type CanonicalBuildingModel, type FinishAssignment, type JoineryAssignment } from '@buildapp/model'
 import { unifyGableFrames, type GableFrameUnification } from './gable-frames.js'
 import { unifyGroundBase, type GroundBase } from './ground-base.js'
 import { tidyFinishRegions, type FinishTidy } from './finish-regions.js'
 
-export type DeliveryRulesRecord = { joinery: JoineryAssignment[]; gableFrames: GableFrameUnification[]; groundBase: GroundBase; finishes: FinishTidy[]; finishClasses: FinishAssignment[] }
+export type DeliveryRulesRecord = { joinery: JoineryAssignment[]; gableFrames: GableFrameUnification[]; groundBase: GroundBase; finishes: FinishTidy[]; finishClasses: FinishAssignment[]; chimneyCrowns: string[] }
 
 export function applyDeliveryRules(model: CanonicalBuildingModel): { model: CanonicalBuildingModel; record: DeliveryRulesRecord } {
   const joinery = assignJoineryModules(model)
@@ -23,5 +24,6 @@ export function applyDeliveryRules(model: CanonicalBuildingModel): { model: Cano
   const base = unifyGroundBase(frames.model)
   const finishes = tidyFinishRegions(base.model)
   const classes = classifyFinishes(finishes.model)
-  return { model: classes.model, record: { joinery: joinery.assigned, gableFrames: frames.unified, groundBase: base.base, finishes: finishes.tidied, finishClasses: classes.assigned } }
+  const crowns = assignChimneyCrowns(classes.model)
+  return { model: crowns.model, record: { joinery: joinery.assigned, gableFrames: frames.unified, groundBase: base.base, finishes: finishes.tidied, finishClasses: classes.assigned, chimneyCrowns: crowns.crowned } }
 }

@@ -9,7 +9,7 @@ import org.junit.Test
 
 /**
  * v3.55.2 stage G: the DETAILED look draws each finish the model states — timber boards on the timber, decking on
- * the deck, grain on the render — and every other look draws none (the material as it was).
+ * the deck, grain on the render; REALISTIC the boards and the deck — and every other look draws none.
  */
 class DetailedLookTest {
     private val scene = TestScenes.scene(OpeningMotionTest.SHOWCASE)
@@ -34,9 +34,13 @@ class DetailedLookTest {
     }
 
     @Test
-    fun `every other look draws no pattern`() {
-        for (mode in PresentationMode.entries.filter { it != PresentationMode.DETAILED }) assertTrue("$mode", patternsOf(mode).isEmpty())
+    fun `the realistic look draws the boards and the deck too, but no render grain, and every other look nothing`() {
+        val r = patternsOf(PresentationMode.REALISTIC)
+        assertEquals(3f, r["DECK_BOARDS:${GeometryPart.TERRACE}"])
+        assertEquals(1f, r["TIMBER_VERTICAL:${GeometryPart.SURFACE_REGION}"])
+        assertTrue(r.keys.none { it.startsWith("RENDER") })
+        for (mode in PresentationMode.entries.filter { it != PresentationMode.DETAILED && it != PresentationMode.REALISTIC }) assertTrue("$mode", patternsOf(mode).isEmpty())
         val o = scene.objects.first { it.hasGeometry }
-        assertArrayEquals(floatArrayOf(0f, 0f, 0f, 0f), PresentationMode.REALISTIC.patternOf(o.parts.first(), null), 0f)
+        assertArrayEquals(floatArrayOf(0f, 0f, 0f, 0f), PresentationMode.MODEL.patternOf(o.parts.first(), null), 0f)
     }
 }

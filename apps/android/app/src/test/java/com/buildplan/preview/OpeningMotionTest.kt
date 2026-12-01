@@ -81,17 +81,22 @@ class OpeningMotionTest {
     }
 
     @Test
-    fun `the garage door rolls up into its head`() {
+    fun `the garage door sections run up their track and lie under the ceiling`() {
         val rolls = motions.filter { (_, m) -> m.groups.any { it.operation == "ROLL_UP" } }
         assertEquals(1, rolls.size)
         val (id, m) = rolls.entries.first()
         val o = obj(id)
-        val g = m.groups.first()
-        val pts = points(o, g.parts)
-        val top = pts.maxOf { it[1] }
-        val open = g.transformAt(1f)
-        for (p in pts) assertTrue("$id rises towards its head", OpeningMotion.apply(open, p[0], p[1], p[2])[1] >= p[1] - 1e-6)
-        assertEquals("the head stays", top, OpeningMotion.apply(open, 0.0, top, 0.0)[1], 1e-5)
+        assertTrue("one group per section", m.groups.size >= 3)
+        val all = m.groups.flatMap { g -> points(o, g.parts) }
+        val top = all.maxOf { it[1] }
+        for (g in m.groups) {
+            val pts = points(o, g.parts)
+            val open = g.transformAt(1f)
+            val moved = pts.map { OpeningMotion.apply(open, it[0], it[1], it[2]) }
+            // fully open, every section lies level (its height span collapses to its thickness) at the head
+            assertTrue("$id: a section lies level", moved.maxOf { it[1] } - moved.minOf { it[1] } < 0.12)
+            assertTrue("$id: under the head", moved.all { it[1] <= top + 0.1 && it[1] >= top - 0.3 })
+        }
     }
 
     @Test

@@ -101,6 +101,13 @@ export type MeshMotion = {
   rotate?: { origin: Vec3; axis: Vec3; degrees: number }
   translate?: { step: Vec3; travel: Vec3 }
   fold?: { top: number; keep: number }
+  /**
+   * v3.55.3: a sectional door's section on its track — up the opening (`up`, `height` metres from `origin`, the door's
+   * bottom on its axis) and on under the ceiling (`inward`); the section's bottom starts `start` metres up the track
+   * and it is `size` tall. Fully open, every section has moved `height` along the track: the door lies under the
+   * ceiling. A viewer places the section's two ends on the path and turns it between them.
+   */
+  track?: { origin: Vec3; up: Vec3; inward: Vec3; height: number; start: number; size: number }
 }
 
 export type CompileDiagnosticCode =

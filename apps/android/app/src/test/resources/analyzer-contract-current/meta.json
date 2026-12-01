@@ -1,7 +1,7 @@
 {
   "jobId": "0123456789abcdef0123456789abcdef",
   "project": "https://drawings.synthetic-publisher.test/projects/larchfield-lf01",
-  "sceneSha256Header": "c1d20417da1bac2f1947eccfc1af6f97171c54a453e67e7dfbccbb6de93bb97b",
+  "sceneSha256Header": "01bd356ae42200742bec7fd2eabe3c0eba8cc81a16c2e8173ab9af6dfa06af87",
   "refusalStatus": 422,
   "notFoundStatus": 404
 }

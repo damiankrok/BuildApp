@@ -124,13 +124,16 @@ enum class PresentationMode(val label: String, val description: String, val fami
 
     /**
      * v3.55.2 (stage G): the finish pattern the opaque `technical` material draws on [part] in this mode, as
-     * (kind, module m, strength, 0) — see `materials/technical.mat`. Only DETAILED draws one, from the model's own
+     * (kind, module m, strength, 0) — see `materials/technical.mat`. DETAILED and REALISTIC draw one, from the model's own
      * `finishClass`; every other look gets zeros (the material as it always was). The modules are the finish
      * catalogue's (`packages/model/src/modules.ts`, FINISH_CATALOG).
      */
     fun patternOf(part: ScenePart, modelMaterial: BundleMaterial?): FloatArray {
-        if (this != DETAILED) return NO_PATTERN
+        // v3.55.3 (OWNER: the deck is a block in REALISTIC): the as-built look draws boards, decking, paving and brick
+        // too; the fine render grain stays DETAILED's
+        if (this != DETAILED && this != REALISTIC) return NO_PATTERN
         val finish = modelMaterial?.finishClass ?: return NO_PATTERN
+        if (this == REALISTIC && finish == "RENDER") return NO_PATTERN
         val walls = part.part == GeometryPart.WALL || part.part == GeometryPart.SURFACE_REGION || part.part == GeometryPart.WALL_PANEL
         return when {
             walls && finish == "TIMBER_VERTICAL" -> floatArrayOf(1f, 0.12f, 0.38f, 0f)
@@ -138,7 +141,9 @@ enum class PresentationMode(val label: String, val description: String, val fami
             walls && finish == "RENDER" -> floatArrayOf(4f, 0.004f, 0f, 0f)
             walls && finish == "BRICK" -> floatArrayOf(5f, 0.075f, 0.4f, 0f)
             walls && (finish == "STANDING_SEAM" || finish == "METAL") -> floatArrayOf(7f, 0.5f, 0.25f, 0f)
-            part.part == GeometryPart.TERRACE && finish == "DECK_BOARDS" -> floatArrayOf(3f, 0.145f, 0.45f, 0f)
+            (part.part == GeometryPart.TERRACE || part.part == GeometryPart.BALCONY) && finish == "DECK_BOARDS" -> floatArrayOf(3f, 0.145f, 0.45f, 0f)
+            // a soffit or a lining clad in timber: the boards run along it
+            part.part == GeometryPart.BALCONY && (finish == "TIMBER_VERTICAL" || finish == "TIMBER_HORIZONTAL") -> floatArrayOf(3f, 0.12f, 0.38f, 0f)
             part.part == GeometryPart.TERRACE && finish == "PAVING" -> floatArrayOf(6f, 0.6f, 0.3f, 0f)
             else -> NO_PATTERN
         }

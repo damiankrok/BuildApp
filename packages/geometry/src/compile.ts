@@ -29,13 +29,13 @@ import {
   roofPlaneTopAt,
 } from '@buildapp/model'
 import { compileDoorFill, compileWindowFill } from './fills.js'
-import { compileBalcony, compileChimney, compileRailing, compileRoomFloor, compileSlab, compileStairPlaceholder, compileTerrace } from './features.js'
+import { compileBalcony, compileBalconyParts, compileChimney, compileRailing, compileRoomFloor, compileSlab, compileStairPlaceholder, compileTerrace } from './features.js'
 import { compileRoofTriangles, compileRooflightFill, roofBreaksAlong, roofGeometry, type RoofGeometry } from './roof-compiler.js'
 import { compileStair } from './stair-compiler.js'
 import { compileSurfaceRegion } from './surface-regions.js'
 import { compileLinearSolid } from './linear-solids.js'
 import { compileWall, type TopFunction } from './wall-compiler.js'
-import { compilePlatform, compileRoofPlane, compileStepRun, compileUnknownAssembly, compileWallPanel, planeSurface, wallTopUnderPlanes, type PlaneSurface } from './architecture-compiler.js'
+import { compilePlatform, compileRoofPlane, compileStepRun, compileUnknownAssembly, compileWallPanel, compileWallPanelParts, planeSurface, wallTopUnderPlanes, type PlaneSurface } from './architecture-compiler.js'
 import { boundsOfTriangles, type Bounds, type CompileDiagnostic, type CompiledMesh, type CompiledScene } from './types.js'
 
 const byId = <T extends { id: string }>(list: readonly T[]): T[] => [...list].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
@@ -165,6 +165,19 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
   const materialOf = (o: { materialId?: string }): string | undefined => o.materialId
 
   // Roofs first: walls need their undersides.
+  // v3.55.3: a rooflight's collar spreads at most halfway to its nearest neighbour in plan — another roof opening or
+  // a stack — so two collars never overlap and none runs into a chimney
+  const neighbours = [...model.roofOpenings.map((x) => ({ id: x.id, r: x.footprint })), ...model.chimneys.map((c) => ({ id: c.id, r: c.footprint }))]
+  const collarRoomOf = (o: { id: string; footprint: { minX: number; maxX: number; minZ: number; maxZ: number } }): number => {
+    let room = Infinity
+    for (const n of neighbours) {
+      if (n.id === o.id) continue
+      const dx = Math.max(0, n.r.minX - o.footprint.maxX, o.footprint.minX - n.r.maxX)
+      const dz = Math.max(0, n.r.minZ - o.footprint.maxZ, o.footprint.minZ - n.r.maxZ)
+      room = Math.min(room, Math.max(dx, dz) / 2)
+    }
+    return room
+  }
   const roofs = new Map<string, { roof: Roof; geometry: RoofGeometry }>()
   for (const roof of byId(model.roofs)) {
     const level = levelOf(roof.levelId, roof.id)
@@ -372,7 +385,7 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
       meshes.push({ objectId: o.id, objectKind: 'roofOpening', part: 'ROOF_REVEAL', levelId: roof.levelId, solidId: id, hostRoofId: id, openingId: o.id, structural: true, materialId: materialOf(roof), triangles: reveal })
       const rl = rooflightByOpening.get(o.id)
       if (rl) {
-        for (const piece of compileRooflightFill(rl, o, geometry, roof)) {
+        for (const piece of compileRooflightFill(rl, o, geometry, roof, collarRoomOf(o))) {
           meshes.push({ objectId: rl.id, objectKind: 'rooflight', part: piece.part, levelId: roof.levelId, solidId: piece.motion ? `${rl.id}:${piece.part}:${piece.motion.group}` : `${rl.id}:${piece.part}`, hostRoofId: id, openingId: o.id, structural: false, materialId: materialOf(rl), triangles: piece.triangles, ...(piece.motion ? { motion: piece.motion } : {}) })
         }
       }
@@ -382,7 +395,11 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
   for (const b of byId(model.balconies)) {
     const level = levelOf(b.levelId, b.id)
     if (!level) continue
-    meshes.push({ objectId: b.id, objectKind: 'balcony', part: 'BALCONY', levelId: b.levelId, solidId: b.id, structural: true, materialId: materialOf(b), triangles: compileBalcony(b, level) })
+    if (b.soffitMaterialId) {
+      const parts = compileBalconyParts(b, level)
+      meshes.push({ objectId: b.id, objectKind: 'balcony', part: 'BALCONY', levelId: b.levelId, solidId: b.id, structural: true, materialId: materialOf(b), triangles: parts.slab })
+      meshes.push({ objectId: b.id, objectKind: 'balcony', part: 'BALCONY', levelId: b.levelId, solidId: b.id, structural: true, materialId: b.soffitMaterialId, triangles: parts.soffit })
+    } else meshes.push({ objectId: b.id, objectKind: 'balcony', part: 'BALCONY', levelId: b.levelId, solidId: b.id, structural: true, materialId: materialOf(b), triangles: compileBalcony(b, level) })
   }
 
   for (const r of byId(model.railings)) {
@@ -460,7 +477,7 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
       const rl = rooflightByPlaneOpening.get(o.id)
       if (rl) {
         const g = planeAsRoofGeometry(plane)
-        for (const piece of compileRooflightFill(rl, o, g, PLANE_ROOF_STANDIN)) {
+        for (const piece of compileRooflightFill(rl, o, g, PLANE_ROOF_STANDIN, collarRoomOf(o))) {
           meshes.push({ objectId: rl.id, objectKind: 'rooflight', part: piece.part, levelId: plane.levelId, solidId: piece.motion ? `${rl.id}:${piece.part}:${piece.motion.group}` : `${rl.id}:${piece.part}`, hostRoofId: plane.id, openingId: o.id, structural: false, materialId: materialOf(rl), triangles: piece.triangles, ...(piece.motion ? { motion: piece.motion } : {}) })
         }
       }
@@ -468,7 +485,11 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
   }
   for (const panel of byId(model.wallPanels)) {
     if (!levelOf(panel.levelId, panel.id)) continue
-    meshes.push({ objectId: panel.id, objectKind: 'wallPanel', part: 'WALL_PANEL', levelId: panel.levelId, solidId: panel.id, structural: true, materialId: materialOf(panel), triangles: compileWallPanel(panel) })
+    if (panel.liningMaterialId) {
+      const parts = compileWallPanelParts(panel)
+      meshes.push({ objectId: panel.id, objectKind: 'wallPanel', part: 'WALL_PANEL', levelId: panel.levelId, solidId: panel.id, structural: true, materialId: materialOf(panel), triangles: parts.main })
+      meshes.push({ objectId: panel.id, objectKind: 'wallPanel', part: 'WALL_PANEL', levelId: panel.levelId, solidId: panel.id, structural: true, materialId: panel.liningMaterialId, triangles: parts.lining })
+    } else meshes.push({ objectId: panel.id, objectKind: 'wallPanel', part: 'WALL_PANEL', levelId: panel.levelId, solidId: panel.id, structural: true, materialId: materialOf(panel), triangles: compileWallPanel(panel) })
   }
   for (const p of byId(model.platforms)) {
     const level = levelOf(p.levelId, p.id)

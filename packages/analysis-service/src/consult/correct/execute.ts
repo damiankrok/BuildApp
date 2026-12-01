@@ -37,7 +37,7 @@ import { moduleProblems, serializeModel, validateModel } from '@buildapp/model'
 import type { CanonicalBuildingModel, Module, Opening, Wall } from '@buildapp/model'
 import { sha256Hex, stableJson } from '@buildapp/source-common'
 import type { Raster } from '@buildapp/source-package'
-import { applyAppearance, usableGeometryFingerprint } from '../../appearance/consumer.js'
+import { applyAppearance, CLASS_MATERIAL, usableGeometryFingerprint } from '../../appearance/consumer.js'
 import { APPEARANCE_OBSERVATION_SCHEMA, APPEARANCE_OBSERVATION_VERSION } from '../../appearance/contract.js'
 import type { AppearanceObservation } from '../../appearance/contract.js'
 import { CAPABILITIES, CORRECTION_REGISTRY_VERSION, isPatchOperation } from './registry.js'
@@ -738,13 +738,34 @@ function bindSetModule(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
     ...(f.sashes && f.sashes.length > 0 ? { sashes: f.sashes.map((operation) => ({ operation, ...(f.hinge && (operation === 'TURN' || operation === 'TURN_TILT') ? { hinge: f.hinge } : {}) })) } : {}),
     ...(f.rooflight ? { rooflight: f.rooflight } : {}),
     ...(typeof f.sections === 'number' ? { sections: f.sections } : {}),
+    ...(f.transoms && f.transoms.length > 0 ? { transoms: f.transoms.map((t) => ({ pane: t.pane, height: t.height })) } : {}),
   }
-  const panes = win ? (win.mullions ? win.mullions.length + 1 : win.divisions) : undefined
+  // the bars the source draws: the window's own mullions (its geometry of panes), restated with the module
+  const mullions = win && f.mullions && f.mullions.length > 0 ? [...f.mullions].sort((a, b) => a - b) : undefined
+  if (mullions && mullions.some((x, i) => x <= 0 || x >= 1 || (i > 0 && x - mullions[i - 1] < 0.05))) return { status: 'INVALID', code: 'MODULE_INVALID', why: 'mullions must be fractions of the width, strictly inside it and apart' }
+  if (f.leafGlazing && !door) return { status: 'INVALID', code: 'MODULE_INVALID', why: 'leafGlazing names a door\'s leaf' }
+  const panes = win ? (mullions ? mullions.length + 1 : win.mullions ? win.mullions.length + 1 : win.divisions) : undefined
   const problems = moduleProblems(module, host, panes)
   if (problems.length > 0) return { status: 'INVALID', code: 'MODULE_INVALID', why: problems.join('; ') }
   const coll = win ? 'windows' : door ? 'doors' : 'rooflights'
+  // a door whose leaf the source shows glazed: one leaf across the whole opening (a light beside it was the leaf's own)
+  const leafHinge = door?.assembly?.panels.find((q) => q.kind === 'LEAF')
+  const assembly = door && f.leafGlazing ? { panels: [{ kind: 'LEAF' as const, fraction: 1, hinge: leafHinge && leafHinge.kind === 'LEAF' ? leafHinge.hinge : door.hingeSide, glazing: f.leafGlazing }], mullionWidth: door.assembly?.mullionWidth ?? 0.04 } : undefined
   const transform = (x: CanonicalBuildingModel): CanonicalBuildingModel =>
-    win ? { ...x, windows: x.windows.map((w) => (w.id === p.targetId ? { ...w, module } : w)) } : door ? { ...x, doors: x.doors.map((d) => (d.id === p.targetId ? { ...d, module } : d)) } : { ...x, rooflights: x.rooflights.map((r) => (r.id === p.targetId ? { ...r, module } : r)) }
+    win
+      ? {
+          ...x,
+          windows: x.windows.map((w) => {
+            if (w.id !== p.targetId) return w
+            if (!mullions) return { ...w, module }
+            // new panes: the module's sashes say how each opens; the older per-pane operations no longer match them
+            const { operations: _ops, ...rest } = w
+            return { ...rest, module, mullions, divisions: mullions.length + 1 }
+          }),
+        }
+      : door
+        ? { ...x, doors: x.doors.map((d) => (d.id === p.targetId ? { ...d, module, ...(assembly ? { assembly } : {}) } : d)) }
+        : { ...x, rooflights: x.rooflights.map((r) => (r.id === p.targetId ? { ...r, module } : r)) }
   const measure = (working: CanonicalBuildingModel): { failure?: string; measure: NonNullable<PatchRecord['measure']> } => {
     const el = [...working.windows, ...working.doors, ...working.rooflights].find((e) => e.id === p.targetId)
     if (!el || JSON.stringify(el.module) !== JSON.stringify(module)) return { failure: `${p.targetId} does not carry the module`, measure: { sourceVerified: false, why: 'the module is not on the element' } }
@@ -755,6 +776,40 @@ function bindSetModule(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
     commands: [],
     transform,
     allowed: [`${coll}:${p.targetId}`],
+    expect: { kind: 'CUSTOM', measure },
+    record: { bound: { frameId: pic?.frameId ?? p.frameId ?? '', box: f.box, ids: [p.targetId] }, ...(pic ? { source: { frameId: pic.frameId, sourceByteHash: pic.sourceByteHash, crop: f.box } } : {}) },
+  }
+}
+
+/**
+ * v3.55.3 SET_LINING (registry 1.8.0): a balcony's soffit or a gable frame's inner faces clad in a finish class the
+ * elevations cannot show (a perspective does). The class's material is the appearance consumer's own; it is added to
+ * the model when the model lacks it.
+ */
+function bindSetLining(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
+  const m = ctx.model
+  const f = p.patch ?? {}
+  if (!f.material) return { status: 'INVALID', code: 'MISSING_FIELD', why: 'SET_LINING names no material' }
+  if (f.picture === undefined || !f.box) return { status: 'NEEDS_EVIDENCE', code: 'NO_SOURCE_LOCATION', why: 'SET_LINING must say where a picture shows the lining (picture and box)' }
+  const mat = CLASS_MATERIAL[f.material]
+  if (!mat) return { status: 'INVALID', code: 'UNKNOWN_FINISH', why: `${f.material} has no material` }
+  const balcony = m.balconies.find((b) => b.id === p.targetId)
+  const panel = m.wallPanels.find((w) => w.id === p.targetId && w.role === 'GABLE_FRAME')
+  if (!balcony && !panel) return { status: 'INVALID', code: 'UNKNOWN_TARGET', why: `${p.targetId} is not a balcony or a gable frame of this revision` }
+  const withMaterial = (x: CanonicalBuildingModel): CanonicalBuildingModel => (x.materials.some((q) => q.id === mat.id) ? x : { ...x, materials: [...x.materials, { id: mat.id, name: mat.name, color: mat.color }].sort((a, b) => (a.id < b.id ? -1 : 1)) })
+  const transform = (x: CanonicalBuildingModel): CanonicalBuildingModel => {
+    const y = withMaterial(x)
+    return balcony ? { ...y, balconies: y.balconies.map((b) => (b.id === p.targetId ? { ...b, soffitMaterialId: mat.id } : b)) } : { ...y, wallPanels: y.wallPanels.map((w) => (w.id === p.targetId ? { ...w, liningMaterialId: mat.id } : w)) }
+  }
+  const measure = (working: CanonicalBuildingModel): { failure?: string; measure: NonNullable<PatchRecord['measure']> } => {
+    const got = balcony ? working.balconies.find((b) => b.id === p.targetId)?.soffitMaterialId : working.wallPanels.find((w) => w.id === p.targetId)?.liningMaterialId
+    return got === mat.id ? { measure: { builtKind: f.material, sourceVerified: null, why: `${p.targetId}'s ${balcony ? 'underside' : 'inner faces'} in ${mat.id}, read from a picture by the consultant` } } : { failure: 'the lining is not on the element', measure: { sourceVerified: false, why: 'not applied' } }
+  }
+  const pic = pictureOf(ctx, p, f.picture)
+  return {
+    commands: [],
+    transform,
+    allowed: [balcony ? `balconies:${p.targetId}` : `wallPanels:${p.targetId}`, `materials:${mat.id}`],
     expect: { kind: 'CUSTOM', measure },
     record: { bound: { frameId: pic?.frameId ?? p.frameId ?? '', box: f.box, ids: [p.targetId] }, ...(pic ? { source: { frameId: pic.frameId, sourceByteHash: pic.sourceByteHash, crop: f.box } } : {}) },
   }
@@ -1508,10 +1563,10 @@ export type ExecuteInput = {
 }
 
 /** v3.54.17 R2: the operations whose targetId must name an element of the model (the element index's ids). */
-const LISTED_TARGET_OPS = new Set(['SET_MODULE', 'UPDATE_OPENING', 'REMOVE_OPENING', 'UPDATE_CHIMNEY', 'SET_PARAMETER', 'SET_ROOF', 'SET_OUTLINE', 'SET_ROOF_OVERHANG'])
+const LISTED_TARGET_OPS = new Set(['SET_LINING', 'SET_MODULE', 'UPDATE_OPENING', 'REMOVE_OPENING', 'UPDATE_CHIMNEY', 'SET_PARAMETER', 'SET_ROOF', 'SET_OUTLINE', 'SET_ROOF_OVERHANG'])
 /** Any element of the model by its id (collections the operations edit, and the wall rings a body is named by). */
 export function elementExists(m: CanonicalBuildingModel, id: string): boolean {
-  const colls = [m.levels, m.walls, m.wallRings, m.openings, m.roofs, m.roofPlanes, m.chimneys, m.roofOpenings, m.windows, m.doors, m.rooflights] as ReadonlyArray<ReadonlyArray<{ id: string }>>
+  const colls = [m.levels, m.walls, m.wallRings, m.openings, m.roofs, m.roofPlanes, m.chimneys, m.roofOpenings, m.windows, m.doors, m.rooflights, m.balconies, m.wallPanels] as ReadonlyArray<ReadonlyArray<{ id: string }>>
   return colls.some((c) => c.some((x) => x.id === id))
 }
 
@@ -1608,7 +1663,7 @@ export function executeCorrections(input: ExecuteInput): CorrectionOutcome {
         continue
       }
       const op = p.operation as PatchOperation
-      const b = (p.operation as string) === 'BUILD_INTERIOR' ? bindBuildInterior(ctx, p) : (p.operation as string) === 'ADD_PLAN_OPENING' ? bindPlanOpening(ctx, p) : op === 'SET_FINISH' ? bindFinish(ctx, p) : op === 'SET_PARAMETER' ? bindParameter(ctx, p) : op === 'ADD_CHIMNEY' || op === 'UPDATE_CHIMNEY' ? bindChimney(ctx, p) : op === 'BUILD_MASSING' ? bindBuildMassing(ctx, p) : op === 'SET_ROOF' ? bindSetRoof(ctx, p) : op === 'SET_OUTLINE' ? bindSetOutline(ctx, p) : op === 'SET_ROOF_OVERHANG' ? bindOverhang(ctx, p) : op === 'ADD_ROOF_WINDOW' ? bindRoofWindow(ctx, p) : op === 'SET_MODULE' ? bindSetModule(ctx, p) : bindOpening(ctx, p)
+      const b = (p.operation as string) === 'BUILD_INTERIOR' ? bindBuildInterior(ctx, p) : (p.operation as string) === 'ADD_PLAN_OPENING' ? bindPlanOpening(ctx, p) : op === 'SET_FINISH' ? bindFinish(ctx, p) : op === 'SET_PARAMETER' ? bindParameter(ctx, p) : op === 'ADD_CHIMNEY' || op === 'UPDATE_CHIMNEY' ? bindChimney(ctx, p) : op === 'BUILD_MASSING' ? bindBuildMassing(ctx, p) : op === 'SET_ROOF' ? bindSetRoof(ctx, p) : op === 'SET_OUTLINE' ? bindSetOutline(ctx, p) : op === 'SET_ROOF_OVERHANG' ? bindOverhang(ctx, p) : op === 'ADD_ROOF_WINDOW' ? bindRoofWindow(ctx, p) : op === 'SET_MODULE' ? bindSetModule(ctx, p) : op === 'SET_LINING' ? bindSetLining(ctx, p) : bindOpening(ctx, p)
       if ('status' in b) {
         refusal = { p, r: b }
         break

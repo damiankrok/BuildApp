@@ -103,6 +103,7 @@ class FilamentModelRenderer(
     private var skybox: Skybox? = null
 
     private var model: ModelEntities? = null
+    private var smoke: ChimneySmoke? = null
     /**
      * The scene whose geometry is currently on the GPU.
      *
@@ -310,6 +311,7 @@ class FilamentModelRenderer(
         val presentation = prepared ?: ScenePresentation.of(scene)
         presentationStats = presentation.stats(scene)
         model = ModelEntities.build(engine, scene, presentation, opaqueMaterial, translucentMaterial, lineMaterial)
+        smoke = ChimneySmoke.build(engine, scene, translucentMaterial)
         val footprint = GroundFootprint.of(scene.bounds)
         grid = LineEntity.grid(engine, lineMaterial, footprint)
         // Uploaded once with the grid; the first state's look decides whether it is in the scene.
@@ -424,6 +426,12 @@ class FilamentModelRenderer(
      * Place the doors and windows: each open one's moving part at its openness, each that shut back at rest.
      * True when anything moved (a frame is needed). Only transforms change; nothing is uploaded.
      */
+    /** v3.55.3: the chimneys' smoke at [nowMs], in the as-built looks only. True when a frame is needed. */
+    fun setSmoke(nowMs: Long): Boolean {
+        val mode = currentState?.presentation ?: return false
+        return smoke?.update(engine, filamentScene, nowMs, mode == PresentationMode.REALISTIC || mode == PresentationMode.DETAILED, visibleNow) ?: false
+    }
+
     fun setOpenings(openness: Map<String, Float>): Boolean {
         val entities = model ?: return false
         if (openness == opennessNow) return false
@@ -581,6 +589,8 @@ class FilamentModelRenderer(
     // -----------------------------------------------------------------------
 
     private fun releaseModel() {
+        smoke?.destroy(engine, filamentScene)
+        smoke = null
         model?.let { entities ->
             for (e in entities.allEntities) filamentScene.removeEntity(e)
             entities.destroy(engine)

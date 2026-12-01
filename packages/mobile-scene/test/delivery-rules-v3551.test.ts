@@ -68,7 +68,7 @@ describe('stage A — the compiler states each moving piece\'s motion', () => {
     expect(moving.length).toBeGreaterThan(30)
     for (const m of moving) {
       expect(['DOOR_FRAME', 'WINDOW_MULLION']).not.toContain(m.part)
-      const kinds = [m.motion.rotate, m.motion.translate, m.motion.fold].filter(Boolean)
+      const kinds = [m.motion.rotate, m.motion.translate, m.motion.fold, m.motion.track].filter(Boolean)
       expect(kinds).toHaveLength(1)
       if (m.motion.rotate) expect(Math.hypot(m.motion.rotate.axis.x, m.motion.rotate.axis.y, m.motion.rotate.axis.z)).toBeCloseTo(1, 9)
     }
@@ -95,7 +95,8 @@ describe('stage A — the compiler states each moving piece\'s motion', () => {
     for (const id of ['opening-0-rear-2-0-unit', 'opening-0-east-1-0-unit']) expect(moving.some((x) => x.objectId === id && x.part === 'WINDOW_HANDLE')).toBe(true)
     const entrance = moving.filter((x) => x.objectId === 'opening-0-front-0-1-leaf' && x.part === 'DOOR_HANDLE')
     expect(entrance).toHaveLength(1)
-    expect(entrance[0].triangles.length).toBe(24)
+    // v3.55.3: real hardware — a pull bar on standoffs and a button outside, a lever on a rosette and an escutcheon inside
+    expect(entrance[0].triangles.length).toBeGreaterThan(200)
   })
 
   it('compiles a model with no modules exactly as before: no motion anywhere', () => {

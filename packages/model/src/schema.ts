@@ -312,7 +312,7 @@ export type Window = z.infer<typeof WindowSchema>
  * blank door). Mullions of `mullionWidth` stand between adjacent panels.
  */
 export const DoorPanelSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('LEAF'), fraction: z.number().gt(0).lte(1), hinge: z.enum(['LEFT', 'RIGHT']), glazing: z.enum(['NONE', 'FULL']) }).strict(),
+  z.object({ kind: z.literal('LEAF'), fraction: z.number().gt(0).lte(1), hinge: z.enum(['LEFT', 'RIGHT']), /** STRIP (v3.55.3): a narrow vertical light inside the leaf, on its hinge side. */ glazing: z.enum(['NONE', 'FULL', 'STRIP']) }).strict(),
   z.object({ kind: z.literal('GLAZED'), fraction: z.number().gt(0).lte(1) }).strict(),
   z.object({ kind: z.literal('PANEL'), fraction: z.number().gt(0).lte(1) }).strict(),
 ])
@@ -552,6 +552,8 @@ export const BalconySchema = z
     topOffset: finite,
     thickness: positive,
     materialId: IdSchema.optional(),
+    /** v3.55.3 (additive): what the slab's underside is clad in, when it is not its own material (boards under a balcony). */
+    soffitMaterialId: IdSchema.optional(),
   })
   .strict()
 export type Balcony = z.infer<typeof BalconySchema>
@@ -621,6 +623,11 @@ export const ChimneySchema = z
     baseOffset: finite,
     height: positive,
     materialId: IdSchema.optional(),
+    /**
+     * v3.55.3 (additive): how the stack is finished at its top — a cap overhanging the shaft by `overhang`, `thickness`
+     * deep, round a flue `flue` square that stays open, with a liner pot rising `pot` above the cap. Absent: a plain block.
+     */
+    crown: z.object({ overhang: nonNegative, thickness: positive, flue: positive, pot: nonNegative }).strict().optional(),
   })
   .strict()
 export type Chimney = z.infer<typeof ChimneySchema>
@@ -917,6 +924,11 @@ export const WallPanelSchema = z
     /** What the panel stands on or rises from (a wall, a roof plane, a slab). A statement of relation; its geometry is its own. */
     hostId: IdSchema.optional(),
     materialId: IdSchema.optional(),
+    /**
+     * v3.55.3 (additive): what the plate's inner faces are clad in — the underside of a frame's band, the inner faces
+     * of its legs, the faces seen from inside the recess — when they are not the plate's own material.
+     */
+    liningMaterialId: IdSchema.optional(),
   })
   .strict()
 export type WallPanel = z.infer<typeof WallPanelSchema>

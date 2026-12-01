@@ -20,6 +20,8 @@ export const FINISH_SNAP_M = 0.1
  * band is drawn with its covering and its shadow on the elevation, a reading a cell or two of trace short of it.
  */
 export const FINISH_UNDER_BAND_M = 0.3
+/** v3.55.3: the widest strip of bare wall left between a finish band and an opening that stands in it. */
+export const FINISH_OPENING_GAP_M = 0.25
 
 export type FinishTidy = { regionId: string; before: number; after: number }
 
@@ -53,8 +55,28 @@ export function tidyFinishRegions(model: CanonicalBuildingModel): { model: Canon
       const band = hiddenFrom(a)
       return band !== undefined && p.b >= band - FINISH_UNDER_BAND_M
     }
+    // v3.55.3: an opening standing at the region's edge, a strip short of it, stands in the band (the elevation draws
+    // the door inside the dark panel): the edge goes to the opening's far jamb; the compiler cuts the opening out
+    const b0r = Math.min(...r.outline.map((q) => q.b))
+    const b1r = Math.max(...r.outline.map((q) => q.b))
+    const inBand = model.openings.filter((o) => o.wallId === w.id).filter((o) => {
+      const lo = Math.max(o.sill, b0r)
+      const hi = Math.min(o.sill + o.height, b1r)
+      return hi - lo >= 0.7 * o.height
+    })
+    const toJamb = (a: number): number => {
+      for (const o of inBand) {
+        const o0 = o.offset
+        const o1 = o.offset + o.width
+        // already on a jamb (a second pass): stays
+        if (a >= o0 - 1e-6 && a <= o1 + 1e-6) continue
+        if (a > o1 && a - o1 <= FINISH_OPENING_GAP_M) return r6(o0)
+        if (a < o0 && o0 - a <= FINISH_OPENING_GAP_M) return r6(o1)
+      }
+      return a
+    }
     const snapped = r.outline.map((p) => ({
-      a: p.a < FINISH_SNAP_M ? 0 : p.a > L - FINISH_SNAP_M ? r6(L) : p.a,
+      a: p.a < FINISH_SNAP_M ? 0 : p.a > L - FINISH_SNAP_M ? r6(L) : toJamb(p.a),
       b: p.b < FINISH_SNAP_M ? 0 : reachesTop(p) ? r6(H) : p.b,
     }))
     const outline = clean(snapped)

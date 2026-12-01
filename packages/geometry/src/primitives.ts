@@ -149,3 +149,33 @@ export function extrudePolygon(out: Triangle[], poly: readonly Vec2[], y0: numbe
   }
   return true
 }
+
+/**
+ * v3.55.3: a closed cylinder from `a` to `b` of radius `r`, `seg` facets — a handle's lever, a pull bar, a rosette.
+ * Every quad and cap triangle faces out of the solid.
+ */
+export function cylinderOut(out: Triangle[], a: Vec3, b: Vec3, r: number, seg = 12): void {
+  const axis = sub(b, a)
+  const len = Math.hypot(axis.x, axis.y, axis.z)
+  if (len < 1e-9 || r <= 0) return
+  const w = { x: axis.x / len, y: axis.y / len, z: axis.z / len }
+  const ref = Math.abs(w.y) < 0.9 ? v3(0, 1, 0) : v3(1, 0, 0)
+  const u0 = cross(w, ref)
+  const ul = Math.hypot(u0.x, u0.y, u0.z)
+  const u = { x: u0.x / ul, y: u0.y / ul, z: u0.z / ul }
+  const vv = cross(w, u)
+  const ring = (c: Vec3, k: number): Vec3 => {
+    const t = (2 * Math.PI * k) / seg
+    return v3(c.x + (u.x * Math.cos(t) + vv.x * Math.sin(t)) * r, c.y + (u.y * Math.cos(t) + vv.y * Math.sin(t)) * r, c.z + (u.z * Math.cos(t) + vv.z * Math.sin(t)) * r)
+  }
+  for (let k = 0; k < seg; k++) {
+    const p0 = ring(a, k)
+    const p1 = ring(a, k + 1)
+    const q0 = ring(b, k)
+    const q1 = ring(b, k + 1)
+    const mid = ring(a, k + 0.5)
+    quadOut(out, p0, p1, q1, q0, sub(mid, a))
+    triOut(out, a, p1, p0, v3(-w.x, -w.y, -w.z))
+    triOut(out, b, q0, q1, w)
+  }
+}

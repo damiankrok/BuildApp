@@ -60,6 +60,10 @@ fragment {
             } else if (kind < 2.5) {
                 float id = floor(p.y / w);
                 shade = mix(1.0 - s, 1.0, joint(p.y, w, 0.008)) * (0.9 + 0.1 * hash1(id));
+            } else if (kind < 3.5 && abs(n.y) < 0.5) {
+                // the deck's edge: fascia boards laid along it
+                float id = floor(p.y / w);
+                shade = mix(1.0 - s, 1.0, joint(p.y, w, 0.006)) * (0.88 + 0.12 * hash1(id + 3.0));
             } else if (kind < 3.5) {
                 // deck boards on a level surface: along x, with staggered butt joints every 2.4 m
                 float id = floor(p.z / w);

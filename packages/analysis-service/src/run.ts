@@ -633,7 +633,8 @@ async function runAnalysisAt(input: AnalysisInput, options: AnalysisOptions, rea
       if (chosen.record.kept.length > 0) trace.record('BUILDING_MODEL', 'WALL_TONES', 'PASSED', { kept: chosen.record.kept.length })
     }
     if (options.appearance && options.appearance.observations.length > 0) {
-      const applied = applyAppearance(reconstruction.model, options.appearance.observations, (_f, h) => options.appearance?.projections[h])
+      // v3.55.3 stage F: the source pictures' pixels, for each class's measured colour
+      const applied = applyAppearance(reconstruction.model, options.appearance.observations, (_f, h) => options.appearance?.projections[h], { rasterOf: (hash) => rasterCache.get(hash) })
       ;(reconstruction as { model: typeof reconstruction.model }).model = applied.model
     }
     if (options.patchedModel) {

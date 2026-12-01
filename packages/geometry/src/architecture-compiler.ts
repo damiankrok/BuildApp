@@ -222,6 +222,22 @@ const profileAt = (points: WallPanel['bottom'], u: number): number => {
 
 /** A wall panel: the prism between its bottom and top polylines, `thickness` deep behind its outer face line. */
 export function compileWallPanel(panel: WallPanel): Triangle[] {
+  const parts = compileWallPanelParts(panel)
+  return [...parts.main, ...parts.lining]
+}
+
+/**
+ * v3.55.3: the plate's faces apart — `main` its outer face, back face, top and ends; `lining` the faces under its
+ * profile's bottom (a frame band's underside, a leg's inner face), which a `liningMaterialId` clads. Without a lining
+ * the triangles are, in order, exactly the plate's as before.
+ */
+export function compileWallPanelParts(panel: WallPanel): { main: Triangle[]; lining: Triangle[] } {
+  const lining: Triangle[] = []
+  const main = compileWallPanelInto(panel, lining)
+  return { main, lining }
+}
+
+function compileWallPanelInto(panel: WallPanel, lining: Triangle[]): Triangle[] {
   const L = Math.hypot(panel.end.x - panel.start.x, panel.end.z - panel.start.z)
   const u = { x: (panel.end.x - panel.start.x) / L, z: (panel.end.z - panel.start.z) / L }
   // outward normal n = up × u; material lies along −n
@@ -242,7 +258,7 @@ export function compileWallPanel(panel: WallPanel): Triangle[] {
     quadOut(out, P(a0, b0, 0), P(a1, b1, 0), P(a1, t1, 0), P(a0, t0, 0), outward)
     quadOut(out, P(a0, b0, t), P(a1, b1, t), P(a1, t1, t), P(a0, t0, t), inward)
     quadOut(out, P(a0, t0, 0), P(a1, t1, 0), P(a1, t1, t), P(a0, t0, t), v3(0, 1, 0))
-    quadOut(out, P(a0, b0, 0), P(a1, b1, 0), P(a1, b1, t), P(a0, b0, t), v3(0, -1, 0))
+    quadOut(panel.liningMaterialId ? lining : out, P(a0, b0, 0), P(a1, b1, 0), P(a1, b1, t), P(a0, b0, t), v3(0, -1, 0))
   }
   const first = breaks[0]
   const last = breaks[breaks.length - 1]

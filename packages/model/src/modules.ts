@@ -173,6 +173,12 @@ export const ModuleSchema = z
     sashes: z.array(ModuleSashSchema).min(1).optional(),
     sections: z.number().int().min(2).max(10).optional(),
     rooflight: z.enum(ROOFLIGHT_OPERATIONS).optional(),
+    /**
+     * v3.55.3: a horizontal transom across pane `pane` at `height` metres above the opening's sill: the cell below it
+     * is the sash the pane's `sashes` entry names (a balcony door under a fixed light), the cell above is fixed glass —
+     * raked under a sloping head, as a gable's triangular glazing is built.
+     */
+    transoms: z.array(z.object({ pane: z.number().int().min(0), height: z.number().gt(0.3) }).strict()).optional(),
   })
   .strict()
 export type Module = z.infer<typeof ModuleSchema>
@@ -193,6 +199,11 @@ export function moduleProblems(module: Module, host: ModuleHost, panes: number |
     if (module.type !== 'SLIDING_HS' && module.sashes.some((s) => s.operation === 'SLIDING')) out.push(`a SLIDING pane belongs to SLIDING_HS, not ${module.type}`)
     if (module.type === 'SLIDING_HS' && (!module.sashes.some((s) => s.operation === 'SLIDING') || !module.sashes.some((s) => s.operation === 'FIXED')))
       out.push('a lift-and-slide unit slides at least one pane over at least one fixed pane')
+  }
+  if (module.transoms) {
+    if (host !== 'WINDOW') out.push('transoms are named only on a window')
+    for (const t of module.transoms) if (panes !== undefined && t.pane >= panes) out.push(`a transom in pane ${t.pane} of ${panes}`)
+    if (new Set(module.transoms.map((t) => t.pane)).size !== module.transoms.length) out.push('two transoms in one pane')
   }
   if (module.sections !== undefined && module.type !== 'GARAGE_SECTIONAL') out.push(`sections belong to GARAGE_SECTIONAL, not ${module.type}`)
   if (module.rooflight !== undefined && module.type !== 'ROOFLIGHT') out.push(`a rooflight opening belongs to ROOFLIGHT, not ${module.type}`)

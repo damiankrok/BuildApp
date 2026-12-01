@@ -18,6 +18,7 @@ import { modelOf } from '@buildapp/candidates'
 import { parseModel, serializeModel } from '@buildapp/model'
 import type { CanonicalBuildingModel } from '@buildapp/model'
 import { applyDeliveryRules } from '@buildapp/geometry'
+import { applyObservations } from '../../../research/source-to-model/marcowki-audit/observations-v3553.js'
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
 
@@ -945,14 +946,21 @@ export const SCENES: readonly SceneSpec[] = [
   // No rule names this house; the showcase, and the one scene the app ships.
   {
     key: 'marcowki-c-v35501',
-    title: 'Marcówki — moduły, rama, podłoże v3.55.1 (oddany)',
-    subtitle: 'ODDANY: v3.54.23 przez reguły ogólne: moduły stolarki z ruchem, rama szczytowa jedną płytą, jeden cokół',
+    title: 'Marcówki — moduły, rama, podłoże v3.55.3 (oddany)',
+    subtitle: 'ODDANY: v3.54.23 przez reguły ogólne i odczyt perspektyw przez wykonawcę korekt (SET_MODULE, SET_LINING)',
     showcase: {
       title: 'Dom w marcówkach',
       subtitle: 'Model demonstracyjny — odtworzony z publicznego projektu, nie dokumentacja budowy',
       short: 'Marcówki',
     },
-    build: () => applyDeliveryRules(sealedOwnerModel('marcowki-c-v35423', '2ac7ee126a342a924c7a7fe28cb106708fb19976952209e49b24aaeb1ee1386e', 'owner-v35423')).model,
+    // v3.55.3: the rules, then what the perspectives show read through the correction executor, then the rules again
+    // (each is idempotent; a gable frame's lining needs the frame the rules make)
+    build: () => {
+      const ruled = applyDeliveryRules(sealedOwnerModel('marcowki-c-v35423', '2ac7ee126a342a924c7a7fe28cb106708fb19976952209e49b24aaeb1ee1386e', 'owner-v35423')).model
+      const observed = applyObservations(ruled)
+      if (observed.records.some((r) => r.status !== 'COMMITTED')) throw new Error(`observations refused: ${observed.records.filter((r) => r.status !== 'COMMITTED').map((r) => `${r.proposalId} ${r.code ?? r.status}`).join(', ')}`)
+      return applyDeliveryRules(observed.model).model
+    },
   },
 ]
 

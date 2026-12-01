@@ -9,9 +9,9 @@
  */
 import { MODULE_CATALOG, MODULE_CATALOG_VERSION, MODULE_TYPES, ROOFLIGHT_OPERATIONS, SASH_OPERATIONS } from '@buildapp/model'
 
-export const CORRECTION_REGISTRY_VERSION = '1.7.0' as const
+export const CORRECTION_REGISTRY_VERSION = '1.8.0' as const
 
-export const PATCH_OPERATIONS = ['ASSIGN_VIEW', 'SET_PARAMETER', 'ADD_OPENING', 'UPDATE_OPENING', 'REMOVE_OPENING', 'ADD_CHIMNEY', 'UPDATE_CHIMNEY', 'SET_FINISH', 'ROOF_FEATURE', 'BUILD_MASSING', 'SET_ROOF', 'SET_OUTLINE', 'SET_ROOF_OVERHANG', 'ADD_ROOF_WINDOW', 'SET_MODULE'] as const
+export const PATCH_OPERATIONS = ['ASSIGN_VIEW', 'SET_PARAMETER', 'ADD_OPENING', 'UPDATE_OPENING', 'REMOVE_OPENING', 'ADD_CHIMNEY', 'UPDATE_CHIMNEY', 'SET_FINISH', 'ROOF_FEATURE', 'BUILD_MASSING', 'SET_ROOF', 'SET_OUTLINE', 'SET_ROOF_OVERHANG', 'ADD_ROOF_WINDOW', 'SET_MODULE', 'SET_LINING'] as const
 export type PatchOperation = (typeof PATCH_OPERATIONS)[number]
 
 export const OPENING_PATCH_KINDS = ['WINDOW', 'DOOR', 'GLAZED_DOOR', 'GARAGE_DOOR'] as const
@@ -153,13 +153,21 @@ export const CAPABILITIES: Record<PatchOperation, Capability> = {
     params: ['picture', 'box'],
     prompt: 'ADD_ROOF_WINDOW — a roof window (a skylight in the plane of a slope, NOT a dormer) the source elevation draws on a roof slope seen face-on and the model lacks: picture, box (the window as drawn on the slope). targetId: the side.',
   },
+  SET_LINING: {
+    op: 'SET_LINING',
+    family: 'FINISH',
+    consumer: 'the lining of a balcony slab\'s underside (soffitMaterialId) or of a gable frame\'s inner faces (liningMaterialId): the finish class\'s material, set on the element named by targetId',
+    measure: 'the element carries the lining material and its compiled underside or inner faces are drawn in it; picture and box name where a perspective or a section shows it',
+    params: ['picture', 'box', 'material'],
+    prompt: 'SET_LINING — a surface the elevations cannot show and a perspective does: the underside of a balcony (its soffit) or the inner faces of a gable frame (the recess it frames), clad in another finish than the element\'s front: targetId (the balcony or the frame panel of the MODEL ELEMENT INDEX), material (LIGHT_RENDER, DARK_RENDER, TIMBER, BRICK), picture and box (where the picture shows it).',
+  },
   SET_MODULE: {
     op: 'SET_MODULE',
     family: 'OPENING',
     consumer: `the joinery module catalogue ${MODULE_CATALOG_VERSION} (model/modules.ts): the module is set on the window, door or rooflight named by targetId, checked against its host and its panes; the compiler then builds its sashes, leaves, sections and their motion`,
     measure: 'the module validates on its element (host, one sash per pane) and the compiled element carries the motion the module states; picture and box name where the source shows it',
-    params: ['picture', 'box', 'module', 'sashes', 'hinge', 'rooflight', 'sections'],
-    prompt: `SET_MODULE — what a window, door or rooflight of the MODEL ELEMENT INDEX IS, as the source shows it (sash lines, handles, the track of a sliding door, a sectional door's grooves): targetId (its id), picture and box (where the source shows it), module (one of the catalogue below), and only what the source shows: sashes (one per pane from the opening's near edge: ${SASH_OPERATIONS.join(', ')}), hinge (LEFT or RIGHT, of a side-hung sash), rooflight (${ROOFLIGHT_OPERATIONS.join(' or ')}), sections. Sizes are the opening's: never state one. A pane with no sash drawn is FIXED. Catalogue: ${MODULE_TYPES.map((t) => `${t} (${MODULE_CATALOG[t].description}; the analyzer builds ${MODULE_CATALOG[t].builds})`).join('; ')}.`,
+    params: ['picture', 'box', 'module', 'sashes', 'hinge', 'rooflight', 'sections', 'mullions', 'transoms', 'leafGlazing'],
+    prompt: `SET_MODULE — what a window, door or rooflight of the MODEL ELEMENT INDEX IS, as the source shows it (sash lines, handles, the track of a sliding door, a sectional door's grooves): targetId (its id), picture and box (where the source shows it), module (one of the catalogue below), and only what the source shows: sashes (one per pane from the opening's near edge: ${SASH_OPERATIONS.join(', ')}), hinge (LEFT or RIGHT, of a side-hung sash), rooflight (${ROOFLIGHT_OPERATIONS.join(' or ')}), sections, mullions (where the vertical bars stand, each a fraction of the opening's width from its near edge, as drawn), transoms (a horizontal bar in a pane: pane index and its height in metres above the sill, from a printed or drawn dimension — a balcony door under a fixed light, a gable's triangular glazing), leafGlazing (a door's leaf: NONE, FULL, or STRIP — a narrow light inside the leaf, not beside it). Sizes are the opening's: never state one otherwise. A pane with no sash drawn is FIXED. Catalogue: ${MODULE_TYPES.map((t) => `${t} (${MODULE_CATALOG[t].description}; the analyzer builds ${MODULE_CATALOG[t].builds})`).join('; ')}.`,
   },
 }
 
@@ -211,6 +219,9 @@ export const PATCH_SCHEMA = {
     hinge: { type: 'string', enum: ['LEFT', 'RIGHT'] },
     rooflight: { type: 'string', enum: [...ROOFLIGHT_OPERATIONS] },
     sections: { type: 'integer' },
+    mullions: { type: 'array', items: { type: 'number' }, description: 'SET_MODULE: fractions of the opening width from its near edge' },
+    transoms: { type: 'array', items: { type: 'object', properties: { pane: { type: 'integer' }, height: { type: 'number' } }, required: ['pane', 'height'], additionalProperties: false } },
+    leafGlazing: { type: 'string', enum: ['NONE', 'FULL', 'STRIP'] },
     absorbs: { type: 'array', items: { type: 'string' }, description: 'UPDATE_OPENING: ids of other index openings on the same wall that the new shape covers (two openings of the model that are one in the source); they are removed in the same transaction' },
   },
   additionalProperties: false,
@@ -246,6 +257,9 @@ export type PatchFields = {
   hinge?: 'LEFT' | 'RIGHT'
   rooflight?: (typeof ROOFLIGHT_OPERATIONS)[number]
   sections?: number
+  mullions?: number[]
+  transoms?: Array<{ pane: number; height: number }>
+  leafGlazing?: 'NONE' | 'FULL' | 'STRIP'
   /** v3.54.18: SET_FINISH from a typed reading — the zone's own outline in the frame's pixels (analyzer-made; the reviewer states a box). */
   outline?: Array<[number, number]>
   /** v3.54.17 R3: UPDATE_OPENING — openings of the same wall the new shape covers (the source's one opening is several in the model). */

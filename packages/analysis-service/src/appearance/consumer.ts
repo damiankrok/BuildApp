@@ -31,8 +31,10 @@ import type { VisibilityMap } from './visibility.js'
  * floor show no bare strip between their finishes. A wall cell nearer to a balustrade or a balcony than the drawing's
  * position is known (the region's uncertainty plus the map's residual, on the source) seeds no finish: its colour may
  * be the neighbour's (a dark balcony band drawn a few pixels high), so it takes the finish of the wall's reliable cells.
+ * 1.2.0 (v3.55.3, stage F): with the source pictures at hand, each class's material takes the median colour measured
+ * inside its outlines on them (`measureClassColours`), noted SOURCE_DERIVED; without them the catalogue colour stays.
  */
-export const APPEARANCE_CONSUMER_VERSION = '1.1.0' as const
+export const APPEARANCE_CONSUMER_VERSION = '1.2.0' as const
 
 /** The solver's registration of a source elevation (facadeAlignment.views[].projection): pixels → facade metres. */
 export type ElevationProjection = { alongAtPx0: number; alongSign: number; mpp: number; zeroRow: number; mppV?: number }
@@ -86,7 +88,7 @@ export function applyAppearance(
   modelIn: CanonicalBuildingModel,
   observationsIn: readonly unknown[],
   projectionOf: (facade: AppearanceObservation['facade'], sourceByteHash: string) => ElevationProjection | undefined,
-  options: { cellM?: number; minAreaM2?: number } = {},
+  options: { cellM?: number; minAreaM2?: number; /** v3.55.3 stage F: the source pictures' pixels, by their bytes' hash. */ rasterOf?: (sourceByteHash: string) => { width: number; height: number; data: Uint8ClampedArray } | undefined } = {},
 ): AppearanceResult {
   const cellM = options.cellM ?? 0.02
   const minArea = options.minAreaM2 ?? 0.15
@@ -338,6 +340,17 @@ export function applyAppearance(
     model.surfaceRegions = [...kept, ...added]
     traces.push(trace)
   }
+  // v3.55.3 stage F: each class's colour measured on the source pictures, where they are at hand
+  if (options.rasterOf) {
+    const measured = measureClassColours(observations, options.rasterOf)
+    for (const [cname, m] of measured) {
+      const mat = CLASS_MATERIAL[cname]
+      const target = mat ? model.materials.find((x) => x.id === mat.id) : undefined
+      if (!target || m.samples < MIN_COLOUR_SAMPLES) continue
+      target.color = m.hex
+      target.note = `SOURCE_DERIVED: the median sRGB of ${m.samples} pixels inside the ${cname.toLowerCase().replace(/_/g, ' ')} outlines on ${m.pictures} source picture(s) (appearance consumer ${APPEARANCE_CONSUMER_VERSION}, stage F)`
+    }
+  }
   model.materials.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
   const v = validateModel(model)
   if (!v.ok || v.issues.some((i) => i.severity === 'ERROR')) throw new Error(`the appearance consumer made an invalid model: ${v.issues.filter((i) => i.severity === 'ERROR').map((i) => i.message).slice(0, 3).join('; ')}`)
@@ -417,5 +430,66 @@ function clipRect(poly: Array<{ a: number; b: number }>, a0: number, a1: number,
   out = half(out, (p) => a1 - p.a)
   out = half(out, (p) => p.b - b0)
   out = half(out, (p) => b1 - p.b)
+  return out
+}
+
+/** Fewer pixels than this and a class keeps its catalogue colour: a sliver is no measurement. */
+export const MIN_COLOUR_SAMPLES = 200
+
+/**
+ * v3.55.3 stage F: the median colour of each class over its outlines (holes left out), taken to the source picture
+ * through each observation's own map, sampled on a grid of at most ~4000 points per outline. A median, not a mean:
+ * the frames, shadows and window glass an outline grazes do not pull it.
+ */
+export function measureClassColours(
+  observations: readonly AppearanceObservation[],
+  rasterOf: (sourceByteHash: string) => { width: number; height: number; data: Uint8ClampedArray } | undefined,
+): Map<AppearanceClass, { hex: string; samples: number; pictures: number }> {
+  const acc = new Map<AppearanceClass, { r: number[]; g: number[]; b: number[]; pics: Set<string> }>()
+  const inside = (x: number, y: number, ring: ReadonlyArray<readonly [number, number]>): boolean => {
+    let c = false
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [xi, yi] = ring[i]
+      const [xj, yj] = ring[j]
+      if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c
+    }
+    return c
+  }
+  for (const obs of observations) {
+    const raster = rasterOf(obs.source.sourceByteHash)
+    if (!raster) continue
+    const channels = raster.data.length / (raster.width * raster.height)
+    for (const region of obs.regions) {
+      if (region.class === 'BACKGROUND' || !CLASS_MATERIAL[region.class]) continue
+      const ring = region.outline.map(([x, y]) => applyAffine(obs.toSource, x, y) as [number, number])
+      const holes = (region.holes ?? []).map((h) => h.map(([x, y]) => applyAffine(obs.toSource, x, y) as [number, number]))
+      const xs = ring.map((p) => p[0])
+      const ys = ring.map((p) => p[1])
+      const x0 = Math.max(0, Math.floor(Math.min(...xs)))
+      const x1 = Math.min(raster.width - 1, Math.ceil(Math.max(...xs)))
+      const y0 = Math.max(0, Math.floor(Math.min(...ys)))
+      const y1 = Math.min(raster.height - 1, Math.ceil(Math.max(...ys)))
+      if (x1 <= x0 || y1 <= y0) continue
+      const step = Math.max(1, Math.round(Math.sqrt(((x1 - x0) * (y1 - y0)) / 4000)))
+      const e = acc.get(region.class) ?? { r: [], g: [], b: [], pics: new Set<string>() }
+      acc.set(region.class, e)
+      for (let y = y0; y <= y1; y += step)
+        for (let x = x0; x <= x1; x += step) {
+          if (!inside(x + 0.5, y + 0.5, ring) || holes.some((h) => inside(x + 0.5, y + 0.5, h))) continue
+          const k = (y * raster.width + x) * channels
+          e.r.push(raster.data[k])
+          e.g.push(raster.data[k + 1])
+          e.b.push(raster.data[k + 2])
+          e.pics.add(obs.source.sourceByteHash)
+        }
+    }
+  }
+  const median = (v: number[]): number => {
+    const s = [...v].sort((a, b) => a - b)
+    return s[Math.floor(s.length / 2)]
+  }
+  const hex = (v: number): string => Math.round(v).toString(16).padStart(2, '0')
+  const out = new Map<AppearanceClass, { hex: string; samples: number; pictures: number }>()
+  for (const [c, e] of [...acc].sort((a, b) => (a[0] < b[0] ? -1 : 1))) if (e.r.length > 0) out.set(c, { hex: `#${hex(median(e.r))}${hex(median(e.g))}${hex(median(e.b))}`, samples: e.r.length, pictures: e.pics.size })
   return out
 }

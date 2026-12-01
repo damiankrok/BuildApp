@@ -473,7 +473,7 @@ export function roofBreaksAlong(g: RoofGeometry, p: Vec2, d: Vec2, L: number): n
 // Rooflight fills
 // ---------------------------------------------------------------------------
 
-export type RooflightPiece = { part: 'ROOFLIGHT_FRAME' | 'ROOFLIGHT_GLASS' | 'WINDOW_HANDLE'; triangles: Triangle[]; motion?: MeshMotion }
+export type RooflightPiece = { part: 'ROOFLIGHT_FRAME' | 'ROOFLIGHT_GLASS' | 'WINDOW_HANDLE' | 'ROOF_TRIM'; triangles: Triangle[]; motion?: MeshMotion }
 
 /** v3.55: how far a rooflight sash opens: a centre-pivot sash turns, a top-hung one lifts its bottom out. */
 export const PIVOT_OPEN_DEGREES = 25
@@ -529,7 +529,7 @@ function ringBetweenPlanes(out: Triangle[], outer: PlanRect, inner: PlanRect, yT
  * pane parallel to the roof at mid-depth inside the frame. Both are
  * separate, non-structural solids.
  */
-export function compileRooflightFill(fill: { frameWidth: number; glassThickness: number; module?: { type: string; rooflight?: 'CENTRE_PIVOT' | 'TOP_HUNG' } }, opening: RoofOpening, g: RoofGeometry, roof: Roof): RooflightPiece[] {
+export function compileRooflightFill(fill: { frameWidth: number; glassThickness: number; module?: { type: string; rooflight?: 'CENTRE_PIVOT' | 'TOP_HUNG' } }, opening: RoofOpening, g: RoofGeometry, roof: Roof, /** v3.55.3: the room the collar has before a neighbour (another opening, a stack): half the gap */ collarRoom = Infinity): RooflightPiece[] {
   const fw = fill.frameWidth
   const outer = opening.footprint
   const inner = { minX: outer.minX + fw, maxX: outer.maxX - fw, minZ: outer.minZ + fw, maxZ: outer.maxZ - fw }
@@ -576,8 +576,19 @@ export function compileRooflightFill(fill: { frameWidth: number; glassThickness:
     const y = surface(cx, cz) - sd
     worldBox(handle, cx - across.x, cx + across.x, y - 0.04, y, cz - across.z, cz + across.z)
   }
+  // v3.55.3: the sash's cladding laps over the frame from above, as a roof window's sash does
+  const lap = { minX: paneRect.minX - Math.min(fw * 0.7, 0.04), maxX: paneRect.maxX + Math.min(fw * 0.7, 0.04), minZ: paneRect.minZ - Math.min(fw * 0.7, 0.04), maxZ: paneRect.maxZ + Math.min(fw * 0.7, 0.04) }
+  ringBetweenPlanes(sash, lap, sashInner, (x, z) => surface(x, z) + sd + ROOFLIGHT_LIP_M, (x, z) => surface(x, z) + sd)
+  // the flashing collar round the frame, lying over the covering: it closes the cut the tiles stop at
+  const collar: Triangle[] = []
+  const cw = Math.min(ROOFLIGHT_COLLAR_M, collarRoom - 0.005)
+  if (cw >= 0.02) {
+    const grown = { minX: outer.minX - cw, maxX: outer.maxX + cw, minZ: outer.minZ - cw, maxZ: outer.maxZ + cw }
+    ringBetweenPlanes(collar, grown, outer, (x, z) => top(x, z) + ROOFLIGHT_COLLAR_RISE_M, (x, z) => top(x, z) + 0.002)
+  }
   const pieces: RooflightPiece[] = [
     { part: 'ROOFLIGHT_FRAME', triangles: frame },
+    ...(collar.length > 0 ? [{ part: 'ROOF_TRIM' as const, triangles: collar }] : []),
     { part: 'ROOFLIGHT_FRAME', triangles: sash, motion },
     { part: 'ROOFLIGHT_GLASS', triangles: pane, motion },
   ]
@@ -588,6 +599,10 @@ export function compileRooflightFill(fill: { frameWidth: number; glassThickness:
 /** A rooflight sash's member width and depth (v3.55.2), display values for the module. */
 export const ROOFLIGHT_SASH_M = 0.06
 export const ROOFLIGHT_SASH_DEPTH_M = 0.07
+/** v3.55.3: the sash cladding's lip over the frame, and the flashing collar's width and its rise over the roof's top. */
+export const ROOFLIGHT_LIP_M = 0.015
+export const ROOFLIGHT_COLLAR_M = 0.1
+export const ROOFLIGHT_COLLAR_RISE_M = 0.07
 
 /** The uphill direction in plan over `r` on the surface `y`, and the rectangle's half length along it. */
 function uphillOf(r: PlanRect, y: (x: number, z: number) => number): { dx: number; dz: number; half: number } | undefined {

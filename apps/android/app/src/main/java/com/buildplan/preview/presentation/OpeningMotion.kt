@@ -47,6 +47,7 @@ class OpeningMotion private constructor(val groups: List<Group>) {
                 val g = ModelFrame.point(m.travel)
                 return translation(s.x * step + g.x * glide, s.y * step + g.y * glide, s.z * step + g.z * glide)
             }
+            motion.track?.let { tr -> return trackAt(tr, k) }
             motion.fold?.let { f ->
                 // Scale y about the head: the sections fold up into it, never through the wall above.
                 val s = 1.0 - (1.0 - f.keep) * k
@@ -80,7 +81,7 @@ class OpeningMotion private constructor(val groups: List<Group>) {
             val byGroup = sortedMapOf<Int, Pair<BundleMotion, MutableList<Int>>>()
             for ((i, part) in obj.parts.withIndex()) {
                 val m = part.motion ?: continue
-                if (m.rotate == null && m.translate == null && m.fold == null) continue
+                if (m.rotate == null && m.translate == null && m.fold == null && m.track == null) continue
                 byGroup.getOrPut(m.group) { m to mutableListOf() }.second.add(i)
             }
             if (byGroup.isEmpty()) return null
@@ -90,6 +91,30 @@ class OpeningMotion private constructor(val groups: List<Group>) {
         /** The motion of every element of [scene] that opens, by id. */
         fun allOf(scene: ModelScene): Map<String, OpeningMotion> =
             scene.objects.filter { it.hasGeometry }.mapNotNull { o -> of(o)?.let { o.id to it } }.toMap()
+
+        /**
+         * A section on its track at openness [k]: its bottom and top end each moved [BundleTrack.height] × k along the
+         * path (up the opening, then on under the ceiling), the section turned from upright to the chord between them.
+         * Render frame (the bundle's world mirrored once).
+         */
+        private fun trackAt(tr: com.buildplan.preview.scene.BundleTrack, k: Double): FloatArray {
+            val o = ModelFrame.point(tr.origin)
+            val up = ModelFrame.point(tr.up)
+            val inw = ModelFrame.point(tr.inward)
+            fun at(s: Double): com.buildplan.preview.math.Vec3 = o + up * minOf(s, tr.height) + inw * maxOf(0.0, s - tr.height)
+            val b0 = o + up * tr.start
+            val pb = at(tr.start + tr.height * k)
+            val pt = at(tr.start + tr.size + tr.height * k)
+            val d = (pt - pb).normalized()
+            // the turn about the horizontal axis up × inward that carries `up` onto `d`
+            val theta = kotlin.math.atan2(d dot inw, d dot up)
+            val axis = up cross inw
+            val r = rotation(0.0, 0.0, 0.0, axis.x, axis.y, axis.z, theta)
+            // x' = pb + R (x − b0): R's translation column is zero, so t = pb − R b0
+            val rb = apply(r, b0.x, b0.y, b0.z)
+            r[12] = (pb.x - rb[0]).toFloat(); r[13] = (pb.y - rb[1]).toFloat(); r[14] = (pb.z - rb[2]).toFloat()
+            return r
+        }
 
         /** Rodrigues about the unit axis (ax, ay, az) through (px, py, pz), by [theta] radians. */
         private fun rotation(px: Double, py: Double, pz: Double, ax0: Double, ay0: Double, az0: Double, theta: Double): FloatArray {

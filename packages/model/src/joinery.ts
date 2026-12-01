@@ -66,3 +66,22 @@ export function assignJoineryModules(model: CanonicalBuildingModel): { model: Ca
   if (assigned.length === 0) return { model, assigned }
   return { model: { ...model, windows, doors, rooflights }, assigned }
 }
+
+/**
+ * v3.55.3: a chimney the model states is finished as a chimney is — a cap overhanging its shaft round an open flue, and
+ * a liner pot — not left a plain block. The sizes are display assumptions (no source here gives them); the flue is
+ * kept within the stack's smaller side. A chimney that states its crown keeps it.
+ */
+export const CHIMNEY_CROWN_DEFAULT = { overhang: 0.04, thickness: 0.08, flue: 0.2, pot: 0.08 } as const
+
+export function assignChimneyCrowns(model: CanonicalBuildingModel): { model: CanonicalBuildingModel; crowned: string[] } {
+  const crowned: string[] = []
+  const chimneys = model.chimneys.map((c) => {
+    if (c.crown) return c
+    const side = Math.min(c.footprint.maxX - c.footprint.minX, c.footprint.maxZ - c.footprint.minZ)
+    if (side < 0.3 || c.height < 1) return c
+    crowned.push(c.id)
+    return { ...c, crown: { ...CHIMNEY_CROWN_DEFAULT, flue: Math.min(CHIMNEY_CROWN_DEFAULT.flue, Math.round(side * 0.45 * 1000) / 1000) } }
+  })
+  return crowned.length === 0 ? { model, crowned } : { model: { ...model, chimneys }, crowned }
+}
