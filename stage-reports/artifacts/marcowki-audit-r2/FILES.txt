@@ -1,0 +1,7 @@
+MARCOWKI-AUDIT round 2 — APK delivered privately (not in Git).
+APK built from commit bf91dd3cea4ff6162468545a011720762a6cf548 with -PpreviewVersionCode=1362; versionCode 1362, versionName 0.1362.0-owner,
+signer SHA-256 6e48fac4afaa3d70e70de5bc608aa4c4194206a9e6bc993dab56382b921ca0da, not testOnly; assets/scenes: index.json (one entry) + marcowki-c-v35423.scene.json 49fc6f0145f2f56113fd0764e770b5cf5b32ad18eb87397adb064b7d561327fd, nothing else.
+Checks: Android JVM 528 green; full vitest 4774 pass, the 10 failing architecture tests are the pre-session ones; lint = pre-existing DescribingPanel error, 38 warnings. Android UI NOT_VERIFIED (no device).
+
+29d22a20a86c675aede5e65004c28cfe6b44f83b378b47982a6c22996fb8ec35  BuildPlan-Model-Preview-1362-arm64-v8a.apk
+261b07db10c2d293738f2ac83c64250b88254f601ee7a99be33162d77846bad3  INSTRUKCJA.txt

@@ -13,7 +13,7 @@
 ## Current summary (read first)
 
 - **MARCOWKI-AUDIT round 2 (2026-12-01): only Marcówki in the app, doors and windows open on a tap, glass reads as
-  glass — showcase `marcowki-c-v35423`, APK 1362.** The old model appeared because the app restored the last chosen
+  glass — showcase `marcowki-c-v35423`, APK 1362.** Hashes `stage-reports/artifacts/marcowki-audit-r2/FILES.txt`; full vitest 4774 pass (10 pre-session architecture failures). The old model appeared because the app restored the last chosen
   house (`marcowki-c-v35414`); now every exported scene lives in `apps/android/app/scenes` and the build ships the
   showcase alone (`ShipShowcaseScenesTask`). Schema: optional `Window.operations`; owner-v35423 (`2ac7ee12…`): the
   garden and east glazings as lift-and-slide doors. Android: `presentation/OpeningMotion` + renderer moving
