@@ -1554,9 +1554,9 @@
     "asset": "marcowki-c-v35501.scene.json",
     "modelId": "m-analysis-m2fa281446a8ca",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "594464635c120738cad58d53c3b7396312a9e0fa6fcca363c489b2a9640cf7bd",
+    "contentHash": "68d854195989a785c1d16a9921e254b3d67c9c6601fd61da0cc8bbdf15dfeacd",
     "meshCount": 185,
-    "triangleCount": 15938,
+    "triangleCount": 7410,
     "objectCount": 122,
     "showcase": {
       "title": "Dom w marcówkach",

@@ -189,3 +189,19 @@ describe('stage E — one ground layer, no gaps (v3.55.2: no second layer under 
     expect(unifyGroundBase(one).model).toBe(one)
   })
 })
+
+describe('stage C — a finish runs to its wall\'s edges (v3.55.2)', () => {
+  it('fills the strip behind each gable frame\'s band: the staircase along the rakes is gone', () => {
+    const before = (id: string) => base.surfaceRegions.find((r) => r.id === id)?.outline?.length ?? 0
+    const after = (id: string) => delivered.model.surfaceRegions.find((r) => r.id === id)?.outline?.length ?? 0
+    for (const id of ['appearance-front-ring-main-1-w0-timber-0', 'appearance-rear-ring-main-1-w2-dark-render-0']) {
+      expect(before(id)).toBeGreaterThan(500)
+      expect(after(id)).toBeLessThan(12)
+    }
+  })
+
+  it('never moves a boundary between two finishes inside a wall, and leaves the regions valid', () => {
+    expect(validateModel(delivered.model).ok).toBe(true)
+    for (const t of delivered.record.finishes) expect(t.after).toBeLessThanOrEqual(t.before)
+  })
+})
