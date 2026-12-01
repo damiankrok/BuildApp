@@ -13,7 +13,7 @@
 ## Current summary (read first)
 
 - **MARCOWKI-AUDIT (2026-12-01): 1:1 audit of Marcówki against the ARCHON page and its fixes — showcase
-  `marcowki-c-v35422`, APK 1361.** Audit and results `stage-reports/MARCOWKI_AUDIT_1TO1.md`, ADR
+  `marcowki-c-v35422`, APK 1361.** APK 1361 (`0.1361.0-owner`, signer `6e48fac4…`, commit `83ff46b4`), hashes `stage-reports/artifacts/marcowki-audit/FILES.txt`; full vitest 4765 pass, the 10 failing architecture tests all pre-date the session (baseline run on `e1effd53`); Android JVM 521 green; lint = the pre-existing DescribingPanel error, 38 warnings. Audit and results `stage-reports/MARCOWKI_AUDIT_1TO1.md`, ADR
   `docs/ADR-V35422-VERGE-CAP-AND-OWNER-AUDIT.md`. Schema 1.9.0 + optional `verge.cap` (covering over a gable frame;
   compiler emits it as ROOF in the roof material; reconstruction caps every frame, 0.05 m display assumption; every
   earlier scene re-exported byte for byte). Owner-v35422 (`230f8560…`, same model id as v35414, derivation

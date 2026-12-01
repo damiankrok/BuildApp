@@ -1,0 +1,10 @@
+MARCOWKI-AUDIT — files delivered privately (APK and comparison images not in Git: they contain ARCHON pictures).
+APK built from commit 83ff46b4c925bcda6f6aae7480ad913e375a5366 with -PpreviewVersionCode=1361; versionCode 1361, versionName 0.1361.0-owner,
+signer SHA-256 6e48fac4afaa3d70e70de5bc608aa4c4194206a9e6bc993dab56382b921ca0da, not testOnly; showcase scene marcowki-c-v35422 b7d06b1d5bc2145e700cf1605b874b3a35531474f646fa90d3d1304c0434b35e; v35414 680a3f4b… kept.
+Comparisons: ARCHON pictures beside JVM evidence-raster renders (no shadows/AO/specular). Android UI NOT_VERIFIED (no device).
+
+4feacad2d81bf6d80d873cce716f91d7c7c6c6369216f11b6393ee9519ee4537  BuildPlan-Model-Preview-1361-arm64-v8a.apk
+7da9bfe3e64d92fe0d8a5d0ac5c622d23d207103845b20a7b18c39cfae4f8530  INSTRUKCJA.txt
+c3167746aae28e2a6e3fc5c21d5be61f72efe41bfa4d82f2116324c5358b9c49  porownanie-bok-zrodlo-przed-po.png
+25bd4a717c7bd12763506b739a178aea3f10c62b81911a48ac79cbf140aa2084  porownanie-front-zrodlo-po.png
+d4c6d9bc31f5d349364baae95929062763b9eb16c006e4647eb1c67a37b9905d  porownanie-ogrod-zrodlo-po.png
