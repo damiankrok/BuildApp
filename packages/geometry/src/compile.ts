@@ -36,7 +36,7 @@ import { compileSurfaceRegion, revealLinings } from './surface-regions.js'
 import { compileLinearSolid } from './linear-solids.js'
 import { compileWall, type TopFunction } from './wall-compiler.js'
 import { compilePlatform, compileRoofPlane, compileStepRun, compileUnknownAssembly, compileWallPanel, compileWallPanelParts, planeSurface, wallTopUnderPlanes, type PlaneSurface } from './architecture-compiler.js'
-import { boundsOfTriangles, type Bounds, type CompileDiagnostic, type CompiledMesh, type CompiledScene } from './types.js'
+import { boundsOfTriangles, type Bounds, type CompileDiagnostic, type CompiledMesh, type CompiledScene, type Triangle } from './types.js'
 
 const byId = <T extends { id: string }>(list: readonly T[]): T[] => [...list].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
 
@@ -392,7 +392,17 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
     for (const trim of r.trims) {
       // A1: a verge's cap is covering — the roof's own part, as a solid of its own (its solid id is the cap's).
       const part = trim.kind === 'VERGE_CAP' ? 'ROOF' : 'ROOF_TRIM'
-      meshes.push({ objectId: id, objectKind: 'roof', part, levelId: roof.levelId, solidId: trim.id, structural: true, materialId: trim.materialId ?? materialOf(roof), triangles: trim.triangles })
+      // v3.55.5: a fascia band with a soffit — its downward faces (a canopy's underside) drawn in the soffit's finish
+      const soffit = trim.kind === 'FASCIA' ? roof.edgeMembers?.fascia?.soffitMaterialId : undefined
+      const down = (t: Triangle): boolean => {
+        const ux = t.b.x - t.a.x, uy = t.b.y - t.a.y, uz = t.b.z - t.a.z
+        const vx = t.c.x - t.a.x, vy = t.c.y - t.a.y, vz = t.c.z - t.a.z
+        const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx
+        return ny < -0.9 * Math.hypot(nx, ny, nz)
+      }
+      const under = soffit ? trim.triangles.filter(down) : []
+      meshes.push({ objectId: id, objectKind: 'roof', part, levelId: roof.levelId, solidId: trim.id, structural: true, materialId: trim.materialId ?? materialOf(roof), triangles: soffit ? trim.triangles.filter((t) => !down(t)) : trim.triangles })
+      if (soffit && under.length > 0) meshes.push({ objectId: id, objectKind: 'roof', part, levelId: roof.levelId, solidId: trim.id, structural: true, materialId: soffit, triangles: under })
     }
     for (const o of openings) {
       const reveal = r.reveals.get(o.id)

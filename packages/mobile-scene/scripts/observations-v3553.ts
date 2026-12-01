@@ -13,6 +13,7 @@
  *   widok-2 … c275acb47b6ed48a60468842a964ad20__290.jpg  sha256 5b9c3937…28f1  (garden, day)
  */
 import type { CanonicalBuildingModel } from '@buildapp/model'
+import { applyCommands, type BuildingCommand } from '@buildapp/commands'
 import { executeCorrections, modelRevision } from '../../analysis-service/src/consult/correct/execute.js'
 import type { BindPicture, CorrectionOutcome, CorrectionProposal } from '../../analysis-service/src/consult/correct/execute.js'
 
@@ -29,21 +30,21 @@ export const OBSERVATIONS_V3553: Observation[] = [
     id: 'front-gable-glazing',
     operation: 'SET_MODULE',
     targetId: 'opening-1-front-4-0-unit',
-    patch: { picture: 1, box: { x0: 276, y0: 172, x1: 418, y1: 330 }, module: 'BALCONY_DOOR', mullions: [0.36], transoms: [{ pane: 0, height: 2.1 }], sashes: ['TURN_TILT', 'FIXED'] },
+    patch: { picture: 1, box: { x0: 276, y0: 172, x1: 418, y1: 330 }, module: 'BALCONY_DOOR', mullions: [0.327], transoms: [{ pane: 0, height: 2.29 }], sashes: ['TURN_TILT', 'FIXED'] },
     justification: 'the triangular glazing over the front balcony is framed: one mullion near its tall edge, a transom over a door-height leaf (a balcony door with its handle), a fixed light above it and a fixed trapezoid beside it',
   },
   {
     id: 'garden-gable-glazing-left',
     operation: 'SET_MODULE',
     targetId: 'opening-1-rear-6-0-unit',
-    patch: { picture: 2, box: { x0: 225, y0: 175, x1: 352, y1: 330 }, module: 'BALCONY_DOOR', mullions: [0.37], transoms: [{ pane: 0, height: 2.1 }], sashes: ['TURN_TILT', 'FIXED'] },
+    patch: { picture: 2, box: { x0: 225, y0: 175, x1: 352, y1: 330 }, module: 'BALCONY_DOOR', mullions: [0.366], transoms: [{ pane: 0, height: 2.15 }], sashes: ['TURN_TILT', 'FIXED'] },
     justification: 'each of the two triangular glazings to the garden balcony has a mullion near its tall edge and a balcony door under a transom there, a fixed light over it and a fixed triangle beside it',
   },
   {
     id: 'garden-gable-glazing-right',
     operation: 'SET_MODULE',
     targetId: 'opening-1-rear-6-1-unit',
-    patch: { picture: 2, box: { x0: 432, y0: 175, x1: 560, y1: 330 }, module: 'BALCONY_DOOR', mullions: [0.63], transoms: [{ pane: 1, height: 2.1 }], sashes: ['FIXED', 'TURN_TILT'] },
+    patch: { picture: 2, box: { x0: 432, y0: 175, x1: 560, y1: 330 }, module: 'BALCONY_DOOR', mullions: [0.688], transoms: [{ pane: 1, height: 2.15 }], sashes: ['FIXED', 'TURN_TILT'] },
     justification: 'the mirror of the left one: the door under its transom at the tall edge, by the middle of the gable',
   },
   {
@@ -68,6 +69,20 @@ export const OBSERVATIONS_V3553: Observation[] = [
     justification: 'under the dark garden balcony band the soffit over the terrace is timber',
   },
   {
+    id: 'garage-canopy-soffit',
+    operation: 'SET_LINING',
+    targetId: 'roof-attached-0',
+    patch: { picture: 1, box: { x0: 240, y0: 370, x1: 712, y1: 386 }, material: 'TIMBER' },
+    justification: 'v3.55.5 (OWNER on APK 1367): the canopy over the entrance and the garage door — the underside of the flat roof\'s dark front band — is timber, lit warm by its downlights, as the soffit beside it',
+  },
+  {
+    id: 'garage-recess-return',
+    operation: 'SET_LINING',
+    targetId: 'return-front-0-1',
+    patch: { picture: 1, box: { x0: 698, y0: 376, x1: 716, y1: 505 }, material: 'TIMBER', face: 'INNER' },
+    justification: 'v3.55.5 (OWNER on APK 1367): the return at the garage recess\'s right — the inner face of the dark post, facing the door — is timber like the soffit above it',
+  },
+  {
     id: 'front-frame-lining',
     operation: 'SET_LINING',
     targetId: 'roof-main:gable-frame-min-z',
@@ -76,8 +91,73 @@ export const OBSERVATIONS_V3553: Observation[] = [
   },
 ]
 
+/**
+ * v3.55.5 (OWNER on APK 1367: "przestrzeń nad oknem za duża, okno na projekcie jest większe — zweryfikuj wielkość okien
+ * trójkątnych"): the three triangular glazings traced on the two elevations (downloaded outside the repository; names and
+ * bytes' sha256 below). Scale from the main body's width between the frame's outer edges (7.90 m, the plan's printed
+ * dimension) on the same picture: front 201.25 px → 25.47 px/m, garden 201.75 px → 25.54 px/m; ground at the drawn
+ * base line. Each opening keeps its printed height at its tall edge (plan 320, 304, 303); its extent along the wall and
+ * the height of its short edge (where the glazing meets the frame's leg) are traced. The plan prints the widths 270 and
+ * 234: the elevations and the front perspective draw the glazing to the frame's leg (3.26 m, 2.54 m, 2.50 m). The
+ * two readings conflict; the drawn one is taken (it is what the OWNER recognises) and the conflict stays in the evidence.
+ * The garden elevation also draws a narrow timber panel between the frame's left leg and the sliding door, the mirror
+ * of the wide one on the right (a region the delivery rules then run to the leg and the jamb).
+ */
+const FRONT_ELEVATION = 'elewacja-frontowa-…-b165fc1dadc0b7ef46c3d1d74725aea3__264.jpg sha256 fecf3358dc06bd19a774003f68f9ae388bfde0c8e44e1eba1b1b9df0365908c0'
+const GARDEN_ELEVATION = 'elewacja-ogrodowa-…-9b95a143134b5e1afdf79034a2391bd8__267.jpg sha256 f156ae82210a277f04aeaec210724204b78a4153da9393820ab3b6980debb13b'
+type Traced = { id: string; offset: number; width: number; height: number; heightFar: number; picture: string; px: string; printed: string }
+export const TRACED_GLAZINGS_V3555: Traced[] = [
+  { id: 'opening-1-front-4-0', offset: 3.965, width: 3.255, height: 3.2, heightFar: 0.96, picture: FRONT_ELEVATION, px: 'glass x 263..346 px, apex y 88.75 px, short edge top y 145 px, base line y 247.5 px, frame 162..363.25 px', printed: '270/320' },
+  { id: 'opening-1-rear-6-0', offset: 4.67, width: 2.54, height: 3.04, heightFar: 1.05, picture: GARDEN_ELEVATION, px: 'glass x 336.25..401.25 px, short edge top y 142.5 px, base line y 247.5 px, frame 217..418.75 px', printed: '234/304' },
+  { id: 'opening-1-rear-6-1', offset: 0.7, width: 2.5, height: 1.05, heightFar: 3.03, picture: GARDEN_ELEVATION, px: 'glass x 235..298.75 px, short edge top y 142.5 px, base line y 247.5 px, frame 217..418.75 px', printed: '234/303' },
+]
+export const TRACED_REGIONS_V3555 = [
+  { id: 'traced-v3555-garden-left-timber', hostId: 'ring-main-0-w2', rect: { a0: 0.7, a1: 0.934175, b0: 0, b1: 3.06 }, materialId: 'mat-timber', picture: GARDEN_ELEVATION, px: 'timber x 235..243 px, y 181..245 px' },
+]
+
+/**
+ * v3.55.5 (OWNER on APK 1367: "czarny element nie jest czarny, to kolor okna"): the dark render measured on the two
+ * daylight elevations — the garden balcony band, the annex wall, the gable infill, the garage band, the garage wall — is
+ * a graphite #535556 (medians 84,86,87 · 81,83,84 · 82,84,85 · 82,84,85 · 84,85,86), the same grey as the window and
+ * door frames there (#4e4e4e); the model's #3a3a3c was the catalogue's dark render, drawn near black.
+ */
+export const TRACED_COLOURS_V3555 = [{ materialId: 'mat-render-dark', color: '#535556', why: `median of five dark-render regions on ${FRONT_ELEVATION} and ${GARDEN_ELEVATION}` }]
+
+/** The traced corrections as commands, each carrying its evidence: the model validates them like any other edit. */
+export function tracedCommands(model: CanonicalBuildingModel): BuildingCommand[] {
+  const out: BuildingCommand[] = []
+  for (const t of TRACED_GLAZINGS_V3555) {
+    const o = model.openings.find((x) => x.id === t.id)
+    if (!o) continue
+    out.push({ type: 'setProperty', targetId: t.id, property: 'offset', value: t.offset })
+    out.push({ type: 'setProperty', targetId: t.id, property: 'width', value: t.width })
+    out.push({ type: 'setProperty', targetId: t.id, property: 'height', value: t.height })
+    out.push({ type: 'setProperty', targetId: t.id, property: 'head', value: { kind: 'RAKED', heightFar: t.heightFar } })
+    out.push({
+      type: 'setEvidence',
+      targetId: t.id,
+      evidence: {
+        status: 'SOURCE_DERIVED',
+        interpretation: `v3.55.5 traced on ${t.picture}: ${t.px}; along the wall and the short edge's height traced, the tall edge's height printed (${t.printed}); the printed width conflicts with the drawn one, the drawn one is taken`,
+        properties: { offset: 'SOURCE_DERIVED', width: 'SOURCE_DERIVED', height: 'SOURCE_EXACT' },
+      },
+    } as BuildingCommand)
+  }
+  for (const c of TRACED_COLOURS_V3555) {
+    if (model.materials.some((x) => x.id === c.materialId)) out.push({ type: 'setProperty', targetId: c.materialId, property: 'color', value: c.color } as BuildingCommand)
+  }
+  for (const r of TRACED_REGIONS_V3555) {
+    if (model.surfaceRegions.some((x) => x.id === r.id)) continue
+    out.push({ type: 'createSurfaceRegion', id: r.id, hostId: r.hostId, face: 'OUTER', rect: r.rect, materialId: r.materialId } as BuildingCommand)
+  }
+  return out
+}
+
 /** The observations applied to [model] through the correction executor; every record kept, refusals included. */
-export function applyObservations(model: CanonicalBuildingModel): CorrectionOutcome {
+export function applyObservations(model0: CanonicalBuildingModel): CorrectionOutcome {
+  const traced = applyCommands(model0, tracedCommands(model0))
+  if (traced.failedAt !== undefined) throw new Error(`traced correction ${traced.failedAt} refused: ${JSON.stringify(traced.results[traced.failedAt])}`)
+  const model = traced.model
   const baseRevision = modelRevision(model)
   const proposals: CorrectionProposal[] = OBSERVATIONS_V3553.map(({ id, ...o }) => ({ ...o, proposalId: `obs-v3553-${id}`, baseRevision, origin: 'REVIEW', uncertainty: 'LOW' }))
   return executeCorrections({ model, views: [], pictures: OBSERVATION_PICTURES, proposals })

@@ -795,21 +795,40 @@ function bindSetLining(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
   if (!mat) return { status: 'INVALID', code: 'UNKNOWN_FINISH', why: `${f.material} has no material` }
   const balcony = m.balconies.find((b) => b.id === p.targetId)
   const panel = m.wallPanels.find((w) => w.id === p.targetId && w.role === 'GABLE_FRAME')
-  if (!balcony && !panel) return { status: 'INVALID', code: 'UNKNOWN_TARGET', why: `${p.targetId} is not a balcony or a gable frame of this revision` }
+  // v3.55.5 (registry 1.10.0): a flat roof's edge band (its underside: a canopy's soffit) and one face of a wall (a
+  // recess's return, a panel beside a glazing) — the face named OUTER or INNER, the whole face clad
+  const roof = m.roofs.find((r) => r.id === p.targetId && r.edgeMembers?.fascia)
+  const wall = m.walls.find((w) => w.id === p.targetId)
+  if (!balcony && !panel && !roof && !wall) return { status: 'INVALID', code: 'UNKNOWN_TARGET', why: `${p.targetId} is not a balcony, a gable frame, a roof with an edge band or a wall of this revision` }
+  if (wall && f.face !== 'OUTER' && f.face !== 'INNER') return { status: 'INVALID', code: 'MISSING_FIELD', why: 'SET_LINING on a wall names its face (OUTER or INNER)' }
+  const regionId = wall ? `lining-${wall.id}-${String(f.face).toLowerCase()}` : ''
   const withMaterial = (x: CanonicalBuildingModel): CanonicalBuildingModel => (x.materials.some((q) => q.id === mat.id) ? x : { ...x, materials: [...x.materials, { id: mat.id, name: mat.name, color: mat.color }].sort((a, b) => (a.id < b.id ? -1 : 1)) })
   const transform = (x: CanonicalBuildingModel): CanonicalBuildingModel => {
     const y = withMaterial(x)
-    return balcony ? { ...y, balconies: y.balconies.map((b) => (b.id === p.targetId ? { ...b, soffitMaterialId: mat.id } : b)) } : { ...y, wallPanels: y.wallPanels.map((w) => (w.id === p.targetId ? { ...w, liningMaterialId: mat.id } : w)) }
+    if (balcony) return { ...y, balconies: y.balconies.map((b) => (b.id === p.targetId ? { ...b, soffitMaterialId: mat.id } : b)) }
+    if (panel) return { ...y, wallPanels: y.wallPanels.map((w) => (w.id === p.targetId ? { ...w, liningMaterialId: mat.id } : w)) }
+    if (roof) return { ...y, roofs: y.roofs.map((r) => (r.id === p.targetId && r.edgeMembers?.fascia ? { ...r, edgeMembers: { ...r.edgeMembers, fascia: { ...r.edgeMembers.fascia, soffitMaterialId: mat.id } } } : r)) }
+    const w = wall as Wall
+    const L = r6(Math.hypot(w.end.x - w.start.x, w.end.z - w.start.z))
+    const region = { id: regionId, hostId: w.id, face: f.face as 'OUTER' | 'INNER', rect: { a0: 0, a1: L, b0: 0, b1: r6(w.height) }, materialId: mat.id }
+    return { ...y, surfaceRegions: [...y.surfaceRegions.filter((q) => q.id !== regionId), region].sort((a, b) => (a.id < b.id ? -1 : 1)) }
   }
   const measure = (working: CanonicalBuildingModel): { failure?: string; measure: NonNullable<PatchRecord['measure']> } => {
-    const got = balcony ? working.balconies.find((b) => b.id === p.targetId)?.soffitMaterialId : working.wallPanels.find((w) => w.id === p.targetId)?.liningMaterialId
-    return got === mat.id ? { measure: { builtKind: f.material, sourceVerified: null, why: `${p.targetId}'s ${balcony ? 'underside' : 'inner faces'} in ${mat.id}, read from a picture by the consultant` } } : { failure: 'the lining is not on the element', measure: { sourceVerified: false, why: 'not applied' } }
+    const got = balcony
+      ? working.balconies.find((b) => b.id === p.targetId)?.soffitMaterialId
+      : panel
+        ? working.wallPanels.find((w) => w.id === p.targetId)?.liningMaterialId
+        : roof
+          ? working.roofs.find((r) => r.id === p.targetId)?.edgeMembers?.fascia?.soffitMaterialId
+          : working.surfaceRegions.find((q) => q.id === regionId)?.materialId
+    const what = balcony || roof ? 'underside' : panel ? 'inner faces' : `${String(f.face).toLowerCase()} face`
+    return got === mat.id ? { measure: { builtKind: f.material, sourceVerified: null, why: `${p.targetId}'s ${what} in ${mat.id}, read from a picture by the consultant` } } : { failure: 'the lining is not on the element', measure: { sourceVerified: false, why: 'not applied' } }
   }
   const pic = pictureOf(ctx, p, f.picture)
   return {
     commands: [],
     transform,
-    allowed: [balcony ? `balconies:${p.targetId}` : `wallPanels:${p.targetId}`, `materials:${mat.id}`],
+    allowed: [balcony ? `balconies:${p.targetId}` : panel ? `wallPanels:${p.targetId}` : roof ? `roofs:${p.targetId}` : `surfaceRegions:${regionId}`, `materials:${mat.id}`],
     expect: { kind: 'CUSTOM', measure },
     record: { bound: { frameId: pic?.frameId ?? p.frameId ?? '', box: f.box, ids: [p.targetId] }, ...(pic ? { source: { frameId: pic.frameId, sourceByteHash: pic.sourceByteHash, crop: f.box } } : {}) },
   }

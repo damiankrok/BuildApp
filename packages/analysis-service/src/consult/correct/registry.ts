@@ -9,7 +9,7 @@
  */
 import { MODULE_CATALOG, MODULE_CATALOG_VERSION, MODULE_TYPES, ROOFLIGHT_OPERATIONS, SASH_OPERATIONS } from '@buildapp/model'
 
-export const CORRECTION_REGISTRY_VERSION = '1.9.0' as const
+export const CORRECTION_REGISTRY_VERSION = '1.10.0' as const
 
 export const PATCH_OPERATIONS = ['ASSIGN_VIEW', 'SET_PARAMETER', 'ADD_OPENING', 'UPDATE_OPENING', 'REMOVE_OPENING', 'ADD_CHIMNEY', 'UPDATE_CHIMNEY', 'SET_FINISH', 'ROOF_FEATURE', 'BUILD_MASSING', 'SET_ROOF', 'SET_OUTLINE', 'SET_ROOF_OVERHANG', 'ADD_ROOF_WINDOW', 'SET_MODULE', 'SET_LINING', 'SET_TERRACE'] as const
 export type PatchOperation = (typeof PATCH_OPERATIONS)[number]
@@ -156,10 +156,10 @@ export const CAPABILITIES: Record<PatchOperation, Capability> = {
   SET_LINING: {
     op: 'SET_LINING',
     family: 'FINISH',
-    consumer: 'the lining of a balcony slab\'s underside (soffitMaterialId) or of a gable frame\'s inner faces (liningMaterialId): the finish class\'s material, set on the element named by targetId',
+    consumer: 'the lining of a balcony slab\'s underside (soffitMaterialId), a gable frame\'s inner faces (liningMaterialId), a flat roof\'s edge band underside (fascia.soffitMaterialId, a canopy) or one whole face of a wall (a finish region): the finish class\'s material, set on the element named by targetId',
     measure: 'the element carries the lining material and its compiled underside or inner faces are drawn in it; picture and box name where a perspective or a section shows it',
-    params: ['picture', 'box', 'material'],
-    prompt: 'SET_LINING — a surface the elevations cannot show and a perspective does: the underside of a balcony (its soffit) or the inner faces of a gable frame (the recess it frames), clad in another finish than the element\'s front: targetId (the balcony or the frame panel of the MODEL ELEMENT INDEX), material (LIGHT_RENDER, DARK_RENDER, TIMBER, BRICK), picture and box (where the picture shows it).',
+    params: ['picture', 'box', 'material', 'face'],
+    prompt: 'SET_LINING — a surface the elevations cannot show and a perspective does: the underside of a balcony (its soffit), the inner faces of a gable frame (the recess it frames), the underside of a flat roof\'s edge band (a canopy over an entrance or a garage) or one face of a wall (the return of a recess, a panel beside a glazing), clad in another finish than the element\'s front: targetId (the balcony, the frame panel, the roof or the wall of the MODEL ELEMENT INDEX), face (a wall only: OUTER or INNER), material (LIGHT_RENDER, DARK_RENDER, TIMBER, BRICK), picture and box (where the picture shows it).',
   },
   SET_TERRACE: {
     op: 'SET_TERRACE',
@@ -231,6 +231,7 @@ export const PATCH_SCHEMA = {
     transoms: { type: 'array', items: { type: 'object', properties: { pane: { type: 'integer' }, height: { type: 'number' } }, required: ['pane', 'height'], additionalProperties: false } },
     leafGlazing: { type: 'string', enum: ['NONE', 'FULL', 'STRIP'] },
     surface: { type: 'string', enum: ['DECK', 'PAVED'], description: 'SET_TERRACE: boards or slabs' },
+    face: { type: 'string', enum: ['OUTER', 'INNER'], description: 'SET_LINING on a wall: which of its faces' },
     pieceWidth: { type: 'number', description: 'SET_TERRACE: one board or slab across, metres' },
     pieceLength: { type: 'number', description: 'SET_TERRACE: one board or slab along, metres' },
     depth: { type: 'number', description: 'SET_TERRACE: out from the host wall, metres, from a printed dimension' },
@@ -272,6 +273,8 @@ export type PatchFields = {
   mullions?: number[]
   transoms?: Array<{ pane: number; height: number }>
   leafGlazing?: 'NONE' | 'FULL' | 'STRIP'
+  /** v3.55.5 SET_LINING on a wall (registry 1.10.0). */
+  face?: 'OUTER' | 'INNER'
   /** v3.55.4 SET_TERRACE (registry 1.9.0). */
   surface?: 'DECK' | 'PAVED'
   pieceWidth?: number

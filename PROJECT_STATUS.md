@@ -12,6 +12,17 @@
 
 ## Current summary (read first)
 
+- **v3.55.6 (2026-12-01): the OWNER's points on APK 1367 — APK 1368.**
+  - The three triangular glazings are traced on the elevations at 25.5 px/m, to the frame legs:
+    - front: 3.26 m wide (the printed width is 270; the conflict is recorded as SOURCE_DERIVED);
+    - rear: 2.54 m and 2.50 m.
+    - The modules' mullions and transoms are traced from the same elevations.
+  - SET_LINING (registry 1.10.0) reaches a flat roof's edge-band underside (`fascia.soffitMaterialId`) and a wall's
+    face. The garage canopy soffit and the recess return are timber.
+  - The garden left timber panel is traced.
+  - The dark render is the elevations' graphite #535556; it was the catalogue's #3a3a3c.
+  - Eave-return bands carry the eave's face over gable frames (rule-made frames only).
+  - 129 models clean; Android UI NOT_VERIFIED.
 - **v3.55.5 (2026-12-01): terrace coverings as pieces, SET_TERRACE, parapet bands, a 12-view audit — APK 1367.**
   ADR `docs/ADR-V3555-TERRACE-PIECES-SET-TERRACE-PARAPET-AUDIT.md`.
   - `Terrace.cover` + rule `assignTerraceCovers`: decking and paving are compiled board by board and slab by slab

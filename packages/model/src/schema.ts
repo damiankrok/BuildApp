@@ -443,7 +443,8 @@ export const RoofEdgeMembersSchema = z
       })
       .strict()
       .optional(),
-    fascia: z.object({ sides: z.array(RoofEdgeSideSchema).min(1), topOffset: finite, height: positive, depth: positive, materialId: IdSchema.optional() }).strict().optional(),
+    /** v3.55.5 (additive): `soffitMaterialId` — the band's underside clad in another finish (a canopy's timber soffit). */
+    fascia: z.object({ sides: z.array(RoofEdgeSideSchema).min(1), topOffset: finite, height: positive, depth: positive, materialId: IdSchema.optional(), soffitMaterialId: IdSchema.optional() }).strict().optional(),
   })
   .strict()
 export type RoofEdgeMembers = z.infer<typeof RoofEdgeMembersSchema>
