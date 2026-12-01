@@ -1,0 +1,7 @@
+v3.55.2 — APK delivered privately (not in Git).
+APK built with -PpreviewVersionCode=1364; versionCode 1364, versionName 0.1364.0-owner, signer SHA-256 6e48fac4afaa3d70e70de5bc608aa4c4194206a9e6bc993dab56382b921ca0da;
+assets/scenes: index.json (one entry) + marcowki-c-v35501.scene.json ea7cd32a7a8ec0b50121355d60bcd17ee0db5daa8b589d0d76a23c6a220ac9b5; technical.filamat rebuilt with matc 1.75.1.
+Checks: Android JVM green; full vitest 4800 pass, failures = the 10 pre-session architecture tests + 2 refreshed after the run (contract snapshot, local-analyzer parity: both green on re-run); lint = pre-existing DescribingPanel error only. Android UI NOT_VERIFIED (no device).
+
+a1d55f323c224ac90100852f6a223a8a4073fa81b5494995347078ec343a55bc  BuildPlan-Model-Preview-1364-arm64-v8a.apk
+ffd1276db7fe50e1f8530410840a735da10b5dfc76ad783474dd19cbb3fcf20a  INSTRUKCJA.txt

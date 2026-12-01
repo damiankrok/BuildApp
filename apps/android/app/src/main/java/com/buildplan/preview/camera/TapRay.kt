@@ -1,9 +1,5 @@
-package com.buildplan.preview.presentation
+package com.buildplan.preview.camera
 
-import com.buildplan.preview.camera.ContentFrame
-import com.buildplan.preview.camera.OrbitCamera
-import com.buildplan.preview.camera.OrbitPose
-import com.buildplan.preview.camera.Projection
 import com.buildplan.preview.math.Vec3
 import com.buildplan.preview.scene.SceneObject
 import kotlin.math.abs

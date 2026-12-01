@@ -5,7 +5,7 @@ import com.buildplan.preview.camera.OrbitCamera
 import com.buildplan.preview.camera.OrbitPose
 import com.buildplan.preview.math.Vec3
 import com.buildplan.preview.presentation.OpeningMotion
-import com.buildplan.preview.presentation.TapRay
+import com.buildplan.preview.camera.TapRay
 import com.buildplan.preview.scene.GeometryPart
 import com.buildplan.preview.scene.SceneObject
 import org.junit.Assert.assertEquals

@@ -850,11 +850,11 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         val shown = viewer.visibleObjectIds(model)
         val doors = operable.filter { it in shown }.mapNotNull { model.objectById(it) }
         if (doors.isEmpty()) return onPicked(pickedId, nowMs)
-        val ray = com.buildplan.preview.presentation.TapRay.through(
+        val ray = com.buildplan.preview.camera.TapRay.through(
             camera, pose, com.buildplan.preview.camera.ContentFrame.of(viewportWidthPx, viewportHeightPx, contentInsets),
             xPx.toDouble(), yPx.toDouble(), viewportWidthPx, viewportHeightPx,
         )
-        val opened = com.buildplan.preview.presentation.TapRay.opening(ray, doors, pickedId?.let { model.objectById(it) })
+        val opened = com.buildplan.preview.camera.TapRay.opening(ray, doors, pickedId?.let { model.objectById(it) })
         return onPicked(opened?.id ?: pickedId, nowMs)
     }
 
