@@ -246,6 +246,23 @@ export function compileWindowFill(win: Window, opening: Opening, f: WallFrame): 
       if (motion) group++
       sashPieces.push({ part: 'WINDOW_FRAME', triangles: ring, ...(motion ? { motion } : {}) })
       sashPieces.push({ part: 'WINDOW_GLASS', triangles: pane, ...(motion ? { motion } : {}) })
+      // v3.55.2 (OWNER): an opening sash carries its handle on the room side, where such sashes have it.
+      if (motion) {
+        const handle: Triangle[] = []
+        const ci = sc0 + sd
+        const mid = (innerB0 + paneTop(pa0)) / 2
+        if (motion.operation === 'TILT' && sash.operation === 'TILT') {
+          const am = (pa0 + pa1) / 2
+          localBox(handle, f, am - 0.08, am + 0.08, paneTop(pa0) - sw / 2 - 0.015, paneTop(pa0) - sw / 2 + 0.015, ci, ci + 0.05)
+        } else {
+          // the free edge: away from the hinge (TURN, TURN_TILT), away from the fixed neighbour (SLIDING)
+          const hingeLeft = motion.operation === 'SLIDING' ? k + 1 < n : (sash.hinge ?? (k < n / 2 ? 'LEFT' : 'RIGHT')) === 'LEFT'
+          const ae = hingeLeft ? pa1 - sw / 2 : pa0 + sw / 2
+          const half = motion.operation === 'SLIDING' ? 0.15 : 0.08
+          localBox(handle, f, ae - 0.015, ae + 0.015, Math.min(mid, innerB0 + 1.05) - half, Math.min(mid, innerB0 + 1.05) + half, ci, ci + 0.05)
+        }
+        sashPieces.push({ part: 'WINDOW_HANDLE', triangles: handle, motion })
+      }
     } else if (hFar === hNear) localBox(glass, f, pa0, pa1, innerB0, paneTop(pa0), gc0, gc1)
     else
       extrudeLocalPolygon(
@@ -415,6 +432,8 @@ export function compileDoorFill(door: Door, opening: Opening, f: WallFrame): { p
     const hLambda1 = leafWidth - 0.06
     const hB0 = Math.min(1.0, leafBottom + leafHeight * 0.5)
     frameBox(handle_, local(hLambda0, lt / 2, hB0), scale(eLambda, hLambda1 - hLambda0), scale(eMu, 0.06), scale(f.up, 0.03))
+    // v3.55.2: a module door has its handle on both faces, as a door does
+    if (modular) frameBox(handle_, local(hLambda0, -lt / 2 - 0.06, hB0), scale(eLambda, hLambda1 - hLambda0), scale(eMu, 0.06), scale(f.up, 0.03))
     return { hingeBase: local(0, 0, leafBottom), across: eLambda, width: leafWidth, height: leafHeight }
   }
 

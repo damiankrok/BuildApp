@@ -388,7 +388,8 @@ class FilamentModelRenderer(
         val selectionChanged = previous?.selectedObjectId != state.selectedObjectId
         if (selectionChanged || lookChanged) {
             previous?.selectedObjectId?.let { entities.byId[it]?.setSelected(false) }
-            state.selectedObjectId?.let { entities.byId[it]?.setSelected(true) }
+            // v3.55.2 (OWNER): a tapped element is not lit up — its words open in the sheet, its colours stay its own.
+            if (Selection.LIGHTS_UP) state.selectedObjectId?.let { entities.byId[it]?.setSelected(true) }
             entities.inkEdges(look, state.selectedObjectId)
         }
         if (selectionChanged || lookChanged || visibleChanged) {
@@ -438,7 +439,7 @@ class FilamentModelRenderer(
 
     private fun updateSelectionBox(scene: ModelScene, selectedId: String?, visible: Set<String>) {
         val box = selectionBox ?: return
-        val target = selectedId?.takeIf { it in visible }?.let { scene.objectById(it) }
+        val target = selectedId?.takeIf { Selection.LIGHTS_UP && it in visible }?.let { scene.objectById(it) }
         if (target == null) {
             filamentScene.removeEntity(box.entity)
             return
@@ -871,7 +872,7 @@ class ModelEntities(
     fun inkEdges(look: PresentationLook, selected: String?) {
         for (line in mergedEdges) line?.setColor(look.edgeInk)
         for ((i, line) in objectEdges.withIndex()) {
-            line?.setColor(if (selected != null && edges.groups[i].objectId == selected) look.selectedEdgeInk else look.edgeInk)
+            line?.setColor(if (Selection.LIGHTS_UP && selected != null && edges.groups[i].objectId == selected) look.selectedEdgeInk else look.edgeInk)
         }
     }
 

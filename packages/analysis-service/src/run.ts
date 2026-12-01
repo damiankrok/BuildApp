@@ -648,8 +648,8 @@ async function runAnalysisAt(input: AnalysisInput, options: AnalysisOptions, rea
       const rules = applyDeliveryRules(reconstruction.model)
       ;(reconstruction as { model: typeof reconstruction.model }).model = rules.model
       const r = rules.record
-      if (r.joinery.length + r.gableFrames.length + r.groundBase.deepened.length > 0 || r.groundBase.plinthId)
-        trace.record('BUILDING_MODEL', 'DELIVERY_RULES', 'PASSED', { modules: r.joinery.length, opening: r.joinery.filter((a) => a.module.type !== 'WINDOW_FIXED').length, gableFrames: r.gableFrames.length, plinth: r.groundBase.plinthId ? 1 : 0 })
+      if (r.joinery.length + r.gableFrames.length + r.groundBase.deepened.length + (r.groundBase.filled?.length ?? 0) > 0)
+        trace.record('BUILDING_MODEL', 'DELIVERY_RULES', 'PASSED', { modules: r.joinery.length, opening: r.joinery.filter((a) => a.module.type !== 'WINDOW_FIXED').length, gableFrames: r.gableFrames.length, groundFilled: r.groundBase.filled?.length ?? 0 })
     }
     const model = reconstruction.model
     const modelText = serializeModel(model)

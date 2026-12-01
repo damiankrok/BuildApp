@@ -65,6 +65,7 @@ const STYLE: Record<GeometryPart, PartStyle> = {
   DOOR_GLASS: { color: 0x9ec7e6, opacity: 0.35, roughness: 0.1, metalness: 0.1 },
   DOOR_PANEL: { color: 0x3a3d42, roughness: 0.7, edges: true },
   DOOR_HANDLE: { color: 0xb8b8b8, roughness: 0.3, metalness: 0.8 },
+  WINDOW_HANDLE: { color: 0xb8b8b8, roughness: 0.3, metalness: 0.8 },
   SLAB: { color: 0x9b9b98, roughness: 0.9, edges: true },
   ROOF: { color: 0x6f4a3d, roughness: 0.9, edges: true },
   ROOF_REVEAL: { color: 0x5e3f34, roughness: 0.9, edges: true },
@@ -216,6 +217,7 @@ function semanticGroupOf(cm: CompiledMesh, materialName: string | undefined, obj
       return 'WINDOW_GLASS'
     case 'WINDOW_FRAME':
     case 'WINDOW_MULLION':
+    case 'WINDOW_HANDLE':
       return 'WINDOW_FRAME'
     case 'DOOR_FRAME':
     case 'DOOR_LEAF':

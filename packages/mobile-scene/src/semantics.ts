@@ -172,6 +172,7 @@ export function semanticGroupOf(input: SemanticGroupInput): SemanticGroup {
       return 'WINDOW_GLASS'
     case 'WINDOW_FRAME':
     case 'WINDOW_MULLION':
+    case 'WINDOW_HANDLE':
       return 'WINDOW_FRAME'
     case 'DOOR_FRAME':
     case 'DOOR_LEAF':

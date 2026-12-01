@@ -841,6 +841,24 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     // -----------------------------------------------------------------------
 
     /**
+     * v3.55.2: a tap at viewport pixel ([xPx], [yPx]) whose pick found [pickedId]. A door, window or rooflight the
+     * ray through the finger meets first — its pane included, which the pick cannot see — takes the tap
+     * ([TapRay]); otherwise the pick's answer stands.
+     */
+    fun onTapAt(pickedId: String?, xPx: Float, yPx: Float, nowMs: Long): Boolean {
+        val model = scene ?: return onPicked(pickedId, nowMs)
+        val shown = viewer.visibleObjectIds(model)
+        val doors = operable.filter { it in shown }.mapNotNull { model.objectById(it) }
+        if (doors.isEmpty()) return onPicked(pickedId, nowMs)
+        val ray = com.buildplan.preview.presentation.TapRay.through(
+            camera, pose, com.buildplan.preview.camera.ContentFrame.of(viewportWidthPx, viewportHeightPx, contentInsets),
+            xPx.toDouble(), yPx.toDouble(), viewportWidthPx, viewportHeightPx,
+        )
+        val opened = com.buildplan.preview.presentation.TapRay.opening(ray, doors, pickedId?.let { model.objectById(it) })
+        return onPicked(opened?.id ?: pickedId, nowMs)
+    }
+
+    /**
      * A tap has resolved to `objectId` (or to nothing).
      *
      * Selection is applied at once — it never waits to see whether a second
@@ -857,11 +875,10 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
             lastTapObjectId = null
             return false
         }
-        // A door or a window that opens: every tap opens or closes it (and selects it, so its words are at hand).
-        // Two quick taps are close-then-open, never "isolate": the owner is working the door, not studying it.
+        // A door or a window that opens: every tap opens or closes it, and does nothing else (v3.55.2, OWNER: it is
+        // not selected or lit up). Two quick taps are close-then-open, never "isolate": the owner is working the door.
         if (objectId in operable) {
             toggleOpening(objectId, nowMs)
-            viewer = viewer.select(objectId)
             lastTapObjectId = null
             return false
         }

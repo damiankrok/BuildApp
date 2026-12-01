@@ -473,7 +473,7 @@ export function roofBreaksAlong(g: RoofGeometry, p: Vec2, d: Vec2, L: number): n
 // Rooflight fills
 // ---------------------------------------------------------------------------
 
-export type RooflightPiece = { part: 'ROOFLIGHT_FRAME' | 'ROOFLIGHT_GLASS'; triangles: Triangle[]; motion?: MeshMotion }
+export type RooflightPiece = { part: 'ROOFLIGHT_FRAME' | 'ROOFLIGHT_GLASS' | 'WINDOW_HANDLE'; triangles: Triangle[]; motion?: MeshMotion }
 
 /** v3.55: how far a rooflight sash opens: a centre-pivot sash turns, a top-hung one lifts its bottom out. */
 export const PIVOT_OPEN_DEGREES = 25
@@ -550,10 +550,58 @@ export function compileRooflightFill(fill: { frameWidth: number; glassThickness:
     (x, z) => top(x, z) - midDepth - gt,
   )
   const motion = fill.module?.type === 'ROOFLIGHT' ? rooflightMotion(fill.module.rooflight ?? 'CENTRE_PIVOT', paneRect, (x, z) => top(x, z) - midDepth) : undefined
-  return [
+  if (!motion) {
+    return [
+      { part: 'ROOFLIGHT_FRAME', triangles: frame },
+      { part: 'ROOFLIGHT_GLASS', triangles: glass },
+    ]
+  }
+  // v3.55.2 (OWNER: "nie może się uchylić sama szyba"): a module rooflight is a fixed frame in the roof and a sash
+  // that turns in it — the sash's own ring with the pane inside it and the handle along its top, one moving group.
+  const sw = Math.min(ROOFLIGHT_SASH_M, (paneRect.maxX - paneRect.minX) / 4, (paneRect.maxZ - paneRect.minZ) / 4)
+  const sd = Math.min(ROOFLIGHT_SASH_DEPTH_M, g.verticalDrop * 0.8) / 2
+  const sashInner = { minX: paneRect.minX + sw, maxX: paneRect.maxX - sw, minZ: paneRect.minZ + sw, maxZ: paneRect.maxZ - sw }
+  const surface = (x: number, z: number): number => top(x, z) - midDepth
+  const sash: Triangle[] = []
+  ringBetweenPlanes(sash, paneRect, sashInner, (x, z) => surface(x, z) + sd, (x, z) => surface(x, z) - sd)
+  const pane: Triangle[] = []
+  prismBetweenPlanes(pane, sashInner, (x, z) => surface(x, z) + gt, (x, z) => surface(x, z) - gt)
+  // the handle: a bar under the sash's top (uphill) member, across the slope, on the room side
+  const handle: Triangle[] = []
+  const up = uphillOf(paneRect, surface)
+  if (up) {
+    const cx = (paneRect.minX + paneRect.maxX) / 2 + up.dx * (up.half - sw / 2)
+    const cz = (paneRect.minZ + paneRect.maxZ) / 2 + up.dz * (up.half - sw / 2)
+    const across = Math.abs(up.dx) > Math.abs(up.dz) ? { x: 0.015, z: Math.min(0.18, (paneRect.maxZ - paneRect.minZ) / 3) } : { x: Math.min(0.18, (paneRect.maxX - paneRect.minX) / 3), z: 0.015 }
+    const y = surface(cx, cz) - sd
+    worldBox(handle, cx - across.x, cx + across.x, y - 0.04, y, cz - across.z, cz + across.z)
+  }
+  const pieces: RooflightPiece[] = [
     { part: 'ROOFLIGHT_FRAME', triangles: frame },
-    { part: 'ROOFLIGHT_GLASS', triangles: glass, ...(motion ? { motion } : {}) },
+    { part: 'ROOFLIGHT_FRAME', triangles: sash, motion },
+    { part: 'ROOFLIGHT_GLASS', triangles: pane, motion },
   ]
+  if (handle.length > 0) pieces.push({ part: 'WINDOW_HANDLE', triangles: handle, motion })
+  return pieces
+}
+
+/** A rooflight sash's member width and depth (v3.55.2), display values for the module. */
+export const ROOFLIGHT_SASH_M = 0.06
+export const ROOFLIGHT_SASH_DEPTH_M = 0.07
+
+/** The uphill direction in plan over `r` on the surface `y`, and the rectangle's half length along it. */
+function uphillOf(r: PlanRect, y: (x: number, z: number) => number): { dx: number; dz: number; half: number } | undefined {
+  const cx = (r.minX + r.maxX) / 2
+  const cz = (r.minZ + r.maxZ) / 2
+  const e = 0.05
+  const gx = (y(cx + e, cz) - y(cx - e, cz)) / (2 * e)
+  const gz = (y(cx, cz + e) - y(cx, cz - e)) / (2 * e)
+  const g = Math.hypot(gx, gz)
+  if (g < 1e-6) return undefined
+  const dx = gx / g
+  const dz = gz / g
+  const half = Math.min(Math.abs(dx) > 1e-9 ? (r.maxX - r.minX) / 2 / Math.abs(dx) : Infinity, Math.abs(dz) > 1e-9 ? (r.maxZ - r.minZ) / 2 / Math.abs(dz) : Infinity)
+  return { dx, dz, half }
 }
 
 /**

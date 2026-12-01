@@ -254,9 +254,9 @@ fun Viewport(
 private fun pickAt(canvas: FilamentCanvas, model: PreviewViewModel, x: Float, y: Float, double: Boolean) {
     canvas.pick(x.toInt(), y.toInt()) { outcome ->
         when (outcome) {
-            is PickOutcome.Hit -> model.onPicked(outcome.objectId, System.currentTimeMillis())
+            is PickOutcome.Hit -> model.onTapAt(outcome.objectId, x, y, System.currentTimeMillis())
             PickOutcome.Empty -> {
-                model.onPicked(null, System.currentTimeMillis())
+                model.onTapAt(null, x, y, System.currentTimeMillis())
                 // A double tap beside the house is "Dopasuj" (round D): the quickest way back when lost.
                 if (double) model.fitOrHome(System.currentTimeMillis())
             }

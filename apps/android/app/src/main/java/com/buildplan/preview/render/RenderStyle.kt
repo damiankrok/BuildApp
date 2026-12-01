@@ -216,6 +216,7 @@ enum class RenderStyle(val label: String, val description: String) {
             GeometryPart.DOOR_GLASS to Entry(hex(0x9ec7e6), alpha = 0.35f, roughness = 0.1f, metallic = 0.1f),
             GeometryPart.DOOR_PANEL to Entry(hex(0x3a3d42), roughness = 0.7f, acceptsModelMaterial = true),
             GeometryPart.DOOR_HANDLE to Entry(hex(0xb8b8b8), roughness = 0.3f, metallic = 0.8f),
+            GeometryPart.WINDOW_HANDLE to Entry(hex(0xb8b8b8), roughness = 0.3f, metallic = 0.8f),
             GeometryPart.SLAB to Entry(hex(0x9b9b98), roughness = 0.9f, acceptsModelMaterial = true),
             GeometryPart.ROOF to Entry(hex(0x6f4a3d), roughness = 0.9f, acceptsModelMaterial = true),
             GeometryPart.ROOF_REVEAL to Entry(hex(0x5e3f34), roughness = 0.9f, acceptsModelMaterial = true),
@@ -333,6 +334,12 @@ object ArchitecturalPalette {
  * draw the outline.
  */
 object Selection {
+    /**
+     * v3.55.2 (OWNER, 2026-12-01: "niepotrzebnie okna i drzwi się podświetlają i ściany jak je dotykam"): a tap
+     * selects (the sheet names the element) but lights nothing up — no tint, no mint edges, no box.
+     */
+    const val LIGHTS_UP = false
+
     /** Mint in linear light at about a sixth of its strength: a tint over the element's own light and shade. */
     val EMISSIVE = floatArrayOf(0.035f, 0.13f, 0.095f)
 

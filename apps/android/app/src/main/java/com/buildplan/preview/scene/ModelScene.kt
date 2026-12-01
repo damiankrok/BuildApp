@@ -71,6 +71,8 @@ enum class GeometryPart {
     WALL, WALL_REVEAL,
     WINDOW_FRAME, WINDOW_GLASS, WINDOW_MULLION,
     DOOR_FRAME, DOOR_LEAF, DOOR_GLASS, DOOR_PANEL, DOOR_HANDLE,
+    /** v3.55.2: the handle on an opening window or rooflight sash. */
+    WINDOW_HANDLE,
     SLAB, ROOF, ROOF_REVEAL, ROOFLIGHT_FRAME, ROOFLIGHT_GLASS,
     BALCONY, RAILING_POST, RAILING_RAIL, RAILING_INFILL,
     CHIMNEY, ROOM_FLOOR, STAIR_PLACEHOLDER, STAIR_STEP, SURFACE_REGION, LINEAR_SOLID,
@@ -175,7 +177,7 @@ enum class SemanticGroup {
                     if (FLAT_MATERIAL.containsMatchIn(material)) FLAT_ROOF else ROOF_MAIN
                 GeometryPart.ROOF_TRIM -> ROOF_TRIM
                 GeometryPart.WINDOW_GLASS, GeometryPart.DOOR_GLASS, GeometryPart.ROOFLIGHT_GLASS -> WINDOW_GLASS
-                GeometryPart.WINDOW_FRAME, GeometryPart.WINDOW_MULLION -> WINDOW_FRAME
+                GeometryPart.WINDOW_FRAME, GeometryPart.WINDOW_MULLION, GeometryPart.WINDOW_HANDLE -> WINDOW_FRAME
                 GeometryPart.DOOR_FRAME, GeometryPart.DOOR_LEAF, GeometryPart.DOOR_PANEL, GeometryPart.DOOR_HANDLE -> {
                     val sectional = GeometryPart.DOOR_PANEL in objectParts &&
                         GeometryPart.DOOR_LEAF !in objectParts &&

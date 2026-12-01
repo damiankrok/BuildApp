@@ -26,6 +26,8 @@ export type GeometryPart =
   | 'DOOR_GLASS'
   | 'DOOR_PANEL'
   | 'DOOR_HANDLE'
+  /** v3.55.2: the handle on an opening window or rooflight sash, metal like a door's. */
+  | 'WINDOW_HANDLE'
   | 'SLAB'
   | 'ROOF'
   | 'ROOF_REVEAL'

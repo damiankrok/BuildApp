@@ -67,7 +67,7 @@ describe('stage A — the compiler states each moving piece\'s motion', () => {
   it('moves sashes, leaves with their pane and handle, sections and rooflight glazing — never a frame', () => {
     expect(moving.length).toBeGreaterThan(30)
     for (const m of moving) {
-      expect(['DOOR_FRAME', 'ROOFLIGHT_FRAME', 'WINDOW_MULLION']).not.toContain(m.part)
+      expect(['DOOR_FRAME', 'WINDOW_MULLION']).not.toContain(m.part)
       const kinds = [m.motion.rotate, m.motion.translate, m.motion.fold].filter(Boolean)
       expect(kinds).toHaveLength(1)
       if (m.motion.rotate) expect(Math.hypot(m.motion.rotate.axis.x, m.motion.rotate.axis.y, m.motion.rotate.axis.z)).toBeCloseTo(1, 9)
@@ -81,10 +81,21 @@ describe('stage A — the compiler states each moving piece\'s motion', () => {
     }
   })
 
-  it('pivots a rooflight about a level axis across its slope', () => {
+  it('pivots a rooflight\'s sash (its ring, pane and handle) about a level axis across its slope; the frame in the roof stays', () => {
     const r = moving.filter((x) => x.motion.operation === 'CENTRE_PIVOT')
     expect(new Set(r.map((x) => x.objectId)).size).toBe(3)
     for (const m of r) expect(m.motion.rotate?.axis.y).toBe(0)
+    for (const id of new Set(r.map((x) => x.objectId))) {
+      expect(new Set(r.filter((x) => x.objectId === id).map((x) => x.part))).toEqual(new Set(['ROOFLIGHT_FRAME', 'ROOFLIGHT_GLASS', 'WINDOW_HANDLE']))
+      expect(scene.meshes.some((x) => x.objectId === id && x.part === 'ROOFLIGHT_FRAME' && !x.motion)).toBe(true)
+    }
+  })
+
+  it('gives every opening sash a handle that moves with it, and a module door a handle on both faces', () => {
+    for (const id of ['opening-0-rear-2-0-unit', 'opening-0-east-1-0-unit']) expect(moving.some((x) => x.objectId === id && x.part === 'WINDOW_HANDLE')).toBe(true)
+    const entrance = moving.filter((x) => x.objectId === 'opening-0-front-0-1-leaf' && x.part === 'DOOR_HANDLE')
+    expect(entrance).toHaveLength(1)
+    expect(entrance[0].triangles.length).toBe(24)
   })
 
   it('compiles a model with no modules exactly as before: no motion anywhere', () => {
@@ -139,20 +150,24 @@ describe('stage D — a gable frame is one plate', () => {
   })
 })
 
-describe('stage E — one ground base', () => {
-  it('puts every ground piece\'s underside in one plane and the plinth under all of them', () => {
+describe('stage E — one ground layer, no gaps (v3.55.2: no second layer under it)', () => {
+  it('puts every ground piece\'s underside in one plane and adds no plinth', () => {
     const b = delivered.record.groundBase
-    expect(b.plinthId).toBe('lvl-0:plinth')
     expect(b.deepened.sort()).toEqual(['terrace-front-66', 'terrace-rear-66'])
-    const ground = delivered.model.levels.find((l) => l.id === 'lvl-0')
     const bottoms = [
       ...delivered.model.slabs.filter((s) => s.levelId === 'lvl-0').map((s) => s.topOffset - s.thickness),
       ...delivered.model.terraces.filter((t) => t.levelId === 'lvl-0').map((t) => t.topOffset - t.thickness),
     ]
     for (const y of bottoms) expect(y).toBeCloseTo(b.datum ?? NaN, 6)
-    const plinth = delivered.model.platforms.find((p) => p.id === b.plinthId)
-    expect(plinth?.topOffset).toBeCloseTo((b.datum ?? NaN) - (ground?.elevation ?? 0), 6)
-    expect(plinth?.polygon).toHaveLength(6)
+    expect(delivered.model.platforms.some((p) => p.role === 'PLINTH')).toBe(false)
+  })
+
+  it('carries the front terrace on under the frame leg and the garage pier that stood on nothing', () => {
+    expect(delivered.record.groundBase.filled?.slice().sort()).toEqual(['terrace-front-66', 'terrace-rear-66'])
+    const t = delivered.model.terraces.find((x) => x.id === 'terrace-front-66')
+    const xs = (t?.polygon ?? []).map((p) => p.x)
+    expect(Math.min(...xs)).toBe(0)
+    expect(Math.max(...xs)).toBe(12.05)
   })
 
   it('never moves a top: what is walked on is unchanged', () => {
@@ -170,6 +185,7 @@ describe('stage E — one ground base', () => {
 
   it('leaves a one-piece ground floor alone', () => {
     const one = { ...base, terraces: [], slabs: base.slabs.filter((s) => s.id !== 'slab-attached-0-0') }
-    expect(unifyGroundBase(one).base.plinthId).toBeUndefined()
+    expect(unifyGroundBase(one).base.deepened).toEqual([])
+    expect(unifyGroundBase(one).model).toBe(one)
   })
 })

@@ -44,7 +44,11 @@ class OpeningMotionTest {
             val o = obj(id)
             for (i in m.movingParts) {
                 val part = o.parts[i].part
-                assertTrue("$id: a ${part} does not move", part != GeometryPart.DOOR_FRAME && part != GeometryPart.ROOFLIGHT_FRAME)
+                assertTrue("$id: a ${part} does not move", part != GeometryPart.DOOR_FRAME && part != GeometryPart.WINDOW_MULLION)
+            }
+            // a rooflight's frame in the roof stays; only its sash's ring moves
+            if (o.parts.any { it.part == GeometryPart.ROOFLIGHT_FRAME }) {
+                assertTrue("$id: the frame in the roof stays", o.parts.indices.any { it !in m.movingParts && o.parts[it].part == GeometryPart.ROOFLIGHT_FRAME })
             }
             if (o.parts.any { it.part == GeometryPart.DOOR_LEAF }) {
                 val swing = m.groups.first { it.operation == "SWING" }
@@ -98,7 +102,7 @@ class OpeningMotionTest {
             val o = obj(id)
             val g = m.groups.first { it.operation == "SLIDING" }
             val moved = g.parts.map { o.parts[it].part }.toSet()
-            assertEquals("$id: the sash and its pane", setOf(GeometryPart.WINDOW_FRAME, GeometryPart.WINDOW_GLASS), moved)
+            assertEquals("$id: the sash, its pane and its handle", setOf(GeometryPart.WINDOW_FRAME, GeometryPart.WINDOW_GLASS, GeometryPart.WINDOW_HANDLE), moved)
             val shift = OpeningMotion.apply(g.transformAt(1f), 0.0, 0.0, 0.0)
             assertTrue("$id slides more than a metre", hypot(shift[0], shift[2]) > 1.0)
             assertEquals("$id stays level", 0.0, shift[1], 1e-6)
@@ -109,13 +113,14 @@ class OpeningMotionTest {
     }
 
     @Test
-    fun `a rooflight pivots its glazing out of the slope`() {
+    fun `a rooflight pivots its sash — ring, pane and handle — out of the slope`() {
         val pivots = motions.filter { (_, m) -> m.groups.any { it.operation == "CENTRE_PIVOT" } }
         assertEquals("three rooflights", 3, pivots.size)
         for ((id, m) in pivots) {
             val o = obj(id)
             val g = m.groups.first()
-            val pts = points(o, g.parts)
+            assertEquals("$id: the sash moves whole", setOf(GeometryPart.ROOFLIGHT_FRAME, GeometryPart.ROOFLIGHT_GLASS, GeometryPart.WINDOW_HANDLE), g.parts.map { o.parts[it].part }.toSet())
+            val pts = points(o, g.parts.filter { o.parts[it].part == GeometryPart.ROOFLIGHT_GLASS }.toIntArray())
             val c = centroid(pts)
             val open = g.transformAt(1f)
             val lowest = pts.minBy { it[1] }

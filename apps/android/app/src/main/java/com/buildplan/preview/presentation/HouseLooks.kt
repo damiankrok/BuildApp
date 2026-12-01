@@ -510,7 +510,7 @@ object LookPalette {
      */
     fun realisticOf(part: GeometryPart, group: SemanticGroup, modelMaterial: BundleMaterial?): SurfaceAppearance {
         // A door's frame is joinery like a window's (anthracite), not the leaf's timber; its handle is metal.
-        val surfaceGroup = if (part == GeometryPart.DOOR_FRAME || part == GeometryPart.DOOR_HANDLE) SemanticGroup.WINDOW_FRAME else group
+        val surfaceGroup = if (part == GeometryPart.DOOR_FRAME || part == GeometryPart.DOOR_HANDLE || part == GeometryPart.WINDOW_HANDLE) SemanticGroup.WINDOW_FRAME else group
         val base = appearanceOf(PresentationMode.REALISTIC, part, surfaceGroup)
         if (modelMaterial == null || part.isTranslucent || !RenderStyle.acceptsModelMaterial(part)) return base
         val rgb = RenderStyle.parseHexColor(modelMaterial.color)

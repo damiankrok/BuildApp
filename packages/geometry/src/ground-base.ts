@@ -7,18 +7,16 @@
  *
  * 1. Every ground piece (a slab on the lowest level at its floor, a terrace with a PLINTH edge) is deepened to the
  *    deepest piece's underside, so all undersides lie in one plane. Tops never move: what is walked on is unchanged.
- * 2. Under them, one PLINTH platform over the union of their outlines and of the ground walls' and gable frames'
- *    footprints: one solid, one material, the base the house stands on. Built only when the union is one simple
- *    ring of axis-aligned edges (computed exactly on the pieces' own coordinates); otherwise step 1 alone.
+ * 2. (v3.55.2, OWNER: one layer, made right — not a second one under it) What stands on the ground — an exterior
+ *    wall of the ground level, a gable frame's leg — with no ground piece under it is a hole in that layer: the piece
+ *    beside it is carried on under it (its top hidden under what stands there), so the layer has no gaps. Only where
+ *    the piece stays one simple axis-aligned ring; otherwise the hole is left and said.
  */
-import { validateModel, type CanonicalBuildingModel, type Material, type Platform, type Vec2 } from '@buildapp/model'
-
-export const PLINTH_DEPTH_M = 0.25
-export const PLINTH_MATERIAL: Material = { id: 'mat-plinth', name: 'Plinth', color: '#77746e', note: 'v3.55 ground base: a display assumption (the sources draw no plinth colour)' }
+import { validateModel, type CanonicalBuildingModel, type Vec2 } from '@buildapp/model'
 
 const r6 = (v: number): number => Math.round(v * 1e6) / 1e6
 
-export type GroundBase = { deepened: string[]; plinthId?: string; datum?: number; why: string }
+export type GroundBase = { deepened: string[]; filled?: string[]; datum?: number; why: string }
 
 function axisAligned(poly: readonly Vec2[]): boolean {
   return poly.every((a, i) => {
@@ -106,7 +104,6 @@ export function unifyGroundBase(model: CanonicalBuildingModel): { model: Canonic
   const none = (why: string) => ({ model, base: { deepened: [], why } })
   if (model.levels.length === 0) return none('no levels')
   const ground = [...model.levels].sort((a, b) => a.elevation - b.elevation)[0]
-  if (model.platforms.some((p) => p.role === 'PLINTH' && p.levelId === ground.id)) return none('the model already states a plinth')
   const slabs = model.slabs.filter((s) => s.levelId === ground.id && Math.abs(s.topOffset) <= 0.05)
   const terraces = model.terraces.filter((t) => t.levelId === ground.id && t.edge === 'PLINTH' && Math.abs(t.topOffset) <= 0.05)
   if (slabs.length + terraces.length < 2) return none('the ground floor is one piece')
@@ -124,47 +121,83 @@ export function unifyGroundBase(model: CanonicalBuildingModel): { model: Canonic
     slabs: model.slabs.map((s) => (slabs.includes(s) ? deepen(s) : s)),
     terraces: model.terraces.map((t) => (terraces.includes(t) ? deepen(t) : t)),
   }
-  // The plinth's outline: the ground pieces, the ground walls and anything standing on the ground in a gable frame.
-  const rect = (a: Vec2, b: Vec2, t: number): Vec2[] => {
+  // v3.55.2: no second layer. What stands on the ground (an exterior wall of the ground level, a gable frame's leg)
+  // and has no ground piece under it is a hole in the base, seen from any low angle: the ground piece beside it is
+  // carried on under it (its top hidden under what stands there), so the base is one layer with no gaps.
+  const rect = (a: Vec2, b: Vec2, t: number, u0 = 0, u1?: number): Vec2[] => {
     const L = Math.hypot(b.x - a.x, b.z - a.z)
-    const bx = (-(b.z - a.z) / L) * t
-    const bz = ((b.x - a.x) / L) * t
-    const xs = [a.x, b.x, a.x + bx, b.x + bx]
-    const zs = [a.z, b.z, a.z + bz, b.z + bz]
+    const ux = (b.x - a.x) / L
+    const uz = (b.z - a.z) / L
+    const e = u1 ?? L
+    const bx = -uz * t
+    const bz = ux * t
+    const p0 = { x: a.x + ux * u0, z: a.z + uz * u0 }
+    const p1 = { x: a.x + ux * e, z: a.z + uz * e }
+    const xs = [p0.x, p1.x, p0.x + bx, p1.x + bx]
+    const zs = [p0.z, p1.z, p0.z + bz, p1.z + bz]
     const x0 = Math.min(...xs)
     const x1 = Math.max(...xs)
     const z0 = Math.min(...zs)
     const z1 = Math.max(...zs)
     return [{ x: x0, z: z0 }, { x: x1, z: z0 }, { x: x1, z: z1 }, { x: x0, z: z1 }]
   }
-  const outlines: Vec2[][] = [
-    ...slabs.map((s) => s.polygon),
-    ...terraces.map((t) => t.polygon),
+  const standing: Vec2[][] = [
     ...model.walls.filter((w) => w.levelId === ground.id && w.kind === 'EXTERIOR' && w.baseOffset <= 0.05).map((w) => rect(w.start, w.end, w.thickness)),
-    ...model.wallPanels.filter((p) => p.role === 'GABLE_FRAME' && Math.min(...p.bottom.map((q) => q.y)) <= ground.elevation + 0.05).map((p) => rect(p.start, p.end, p.thickness)),
+    ...model.wallPanels
+      .filter((p) => p.role === 'GABLE_FRAME')
+      .flatMap((p) => {
+        // each leg: a run of the bottom profile at the ground
+        const out: Vec2[][] = []
+        const at = p.bottom
+        let i = 0
+        while (i < at.length) {
+          if (at[i].y > ground.elevation + 0.05) { i += 1; continue }
+          let j = i
+          while (j + 1 < at.length && at[j + 1].y <= ground.elevation + 0.05) j += 1
+          if (at[j].u - at[i].u > 0.01) out.push(rect(p.start, p.end, p.thickness, at[i].u, at[j].u))
+          i = j + 1
+        }
+        return out
+      }),
   ]
-  const union = outlines.every(axisAligned) ? orthogonalUnion(outlines) : undefined
-  let plinthId: string | undefined
-  if (union) {
-    plinthId = `${ground.id}:plinth`
-    const plinth: Platform = {
-      id: plinthId,
-      name: 'Plinth',
-      levelId: ground.id,
-      role: 'PLINTH',
-      polygon: union.map((p) => ({ x: r6(p.x), z: r6(p.z) })),
-      topOffset: r6(datum - ground.elevation),
-      thickness: PLINTH_DEPTH_M,
-      materialId: PLINTH_MATERIAL.id,
-      evidence: { status: 'ASSUMED', interpretation: 'one base under the ground floor\'s pieces, walls and frames (v3.55 ground base rule); its depth and colour are display assumptions' },
+  const pieces = [
+    ...terraces.map((t) => ({ kind: 'terrace' as const, id: t.id, polygon: t.polygon as Vec2[] })),
+    ...slabs.map((s) => ({ kind: 'slab' as const, id: s.id, polygon: s.polygon as Vec2[] })),
+  ]
+  const covered = (c: Vec2): boolean => pieces.some((q) => inside(c, q.polygon))
+  const filled: string[] = []
+  for (const r of standing) {
+    if (!pieces.every((q) => axisAligned(q.polygon))) break
+    // the parts of the footprint no piece covers, cell by cell on the coordinates of the footprint and the pieces
+    const xs = [...new Set([...r.map((q) => q.x), ...pieces.flatMap((q) => q.polygon.map((v) => v.x))])].sort((a, b) => a - b)
+    const zs = [...new Set([...r.map((q) => q.z), ...pieces.flatMap((q) => q.polygon.map((v) => v.z))])].sort((a, b) => a - b)
+    const [rx0, rx1] = [Math.min(...r.map((q) => q.x)), Math.max(...r.map((q) => q.x))]
+    const [rz0, rz1] = [Math.min(...r.map((q) => q.z)), Math.max(...r.map((q) => q.z))]
+    const holes: Vec2[][] = []
+    for (let i = 0; i + 1 < xs.length; i++)
+      for (let j = 0; j + 1 < zs.length; j++) {
+        if (xs[i] < rx0 - 1e-9 || xs[i + 1] > rx1 + 1e-9 || zs[j] < rz0 - 1e-9 || zs[j + 1] > rz1 + 1e-9) continue
+        if (xs[i + 1] - xs[i] < 0.001 || zs[j + 1] - zs[j] < 0.001) continue
+        const c = { x: (xs[i] + xs[i + 1]) / 2, z: (zs[j] + zs[j + 1]) / 2 }
+        if (!covered(c)) holes.push([{ x: xs[i], z: zs[j] }, { x: xs[i + 1], z: zs[j] }, { x: xs[i + 1], z: zs[j + 1] }, { x: xs[i], z: zs[j + 1] }])
+      }
+    if (holes.length === 0) continue
+    // the first piece (terraces before slabs) that takes the holes and stays one simple ring
+    for (const q of pieces) {
+      const ring = orthogonalUnion([q.polygon, ...holes])
+      if (!ring) continue
+      q.polygon = ring.map((v) => ({ x: r6(v.x), z: r6(v.z) }))
+      if (!filled.includes(q.id)) filled.push(q.id)
+      break
     }
-    next = {
-      ...next,
-      platforms: [...next.platforms, plinth],
-      materials: next.materials.some((m) => m.id === PLINTH_MATERIAL.id) ? next.materials : [...next.materials, PLINTH_MATERIAL],
-    }
+  }
+  const polygonOf = new Map(pieces.map((q) => [q.id, q.polygon]))
+  next = {
+    ...next,
+    slabs: next.slabs.map((s) => (filled.includes(s.id) ? { ...s, polygon: polygonOf.get(s.id) ?? s.polygon } : s)),
+    terraces: next.terraces.map((t) => (filled.includes(t.id) ? { ...t, polygon: polygonOf.get(t.id) ?? t.polygon } : t)),
   }
   const check = validateModel(next)
   if (!check.ok) return none(`the base would leave the model invalid: ${check.issues.find((i) => i.severity === 'ERROR')?.message ?? ''}`)
-  return { model: check.model ?? next, base: { deepened, plinthId, datum: r6(datum), why: union ? 'undersides levelled and one plinth under the union' : 'undersides levelled; the outline is not one axis-aligned ring, so no plinth' } }
+  return { model: check.model ?? next, base: { deepened, filled, datum: r6(datum), why: `undersides levelled${filled.length > 0 ? `; ${filled.join(', ')} carried on under what stands on the ground beside them` : ''}` } }
 }
