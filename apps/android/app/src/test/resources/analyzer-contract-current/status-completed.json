@@ -79,9 +79,9 @@
     "label": "Larchfield (analysis)",
     "candidateHash": "adc5b8401efb2cb0c305a2cb8028870a7f565ba101a15e911f85e169f95bdf90",
     "modelHash": "8efe7dac4319ff15aae349ed1e9bc0e961d421807182730bb13e70d71ef0177c",
-    "sceneSha256": "fd19c7ffc6e295b9cf62ec0d919a693dd9a63b95062031e81528872657506397",
-    "sceneContentHash": "61535bcfe24f47d0bfac71b6ee62f414c2a382ea7c3d977120d9e2755aaaefb5",
-    "sceneBytes": 87820,
+    "sceneSha256": "96ecc3eeabf536f9678c53ff36bc4ed5a9bf7774d4659efedb5594f065efde13",
+    "sceneContentHash": "f69f19673c59647b69951b816c91d34fc6dc1294ca84da853a1c20cf3d17aa45",
+    "sceneBytes": 88979,
     "quality": {
       "L0": 0,
       "L1": 10,

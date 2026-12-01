@@ -130,8 +130,9 @@ describe('v3.54.3 the correction loop through the host', () => {
       expect(result.modelHash).not.toBe(f.localHash)
       // the second look was of exactly the revision the first one's correction made, and it is the one delivered
       expect(model.looks).toHaveLength(2)
-      expect(model.looks[1].revision).toBe(result.modelHash.slice(0, 12))
-      expect(result.sourceCheck).toMatchObject({ status: 'CHECKED', checkedRevision: result.modelHash.slice(0, 12), deliveredRevision: result.modelHash.slice(0, 12) })
+      // v3.55.1: the delivered model is the candidate's through the general delivery rules: its bytes are modelSha256
+      expect(model.looks[1].revision).toBe(result.modelSha256.slice(0, 12))
+      expect(result.sourceCheck).toMatchObject({ status: 'CHECKED', checkedRevision: result.modelSha256.slice(0, 12), deliveredRevision: result.modelSha256.slice(0, 12) })
       expect(result.sourceCheck.corrections).toEqual([expect.objectContaining({ operation: 'ROOF_FEATURE', featureId: id, state: 'APPLIED', review: 'MATCHES' })])
       expect(result.sourceCheck.knownDefects.map((d: Json) => d.code)).toContain('ROOF_FEATURE_APPROXIMATE')
       expect(result.sourceCheck.axes).toMatchObject({ roof: 'CORRECTED_APPROXIMATE', interior: 'NOT_CHECKED', sourceCheck: 'CHECKED' })

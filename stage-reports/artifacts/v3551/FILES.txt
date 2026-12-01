@@ -1,0 +1,7 @@
+v3.55.1 (stages A + D + E) — APK delivered privately (not in Git).
+APK built with -PpreviewVersionCode=1363; versionCode 1363, versionName 0.1363.0-owner,
+signer SHA-256 6e48fac4afaa3d70e70de5bc608aa4c4194206a9e6bc993dab56382b921ca0da, not testOnly; assets/scenes: index.json (one entry) + marcowki-c-v35501.scene.json 564df5c67e5f5c4344d2cced44d3de081098c6c9ba677c0090c8bf9606efecc6, nothing else.
+Checks: Android JVM green; lint = pre-existing DescribingPanel error only; full vitest: see PROJECT_STATUS. Android UI NOT_VERIFIED (no device).
+
+3d606d8fdc083a875faedbea68cd88eaf13b73867f01a95416a0a53d097469ef  BuildPlan-Model-Preview-1363-arm64-v8a.apk
+3a14b054f4c215a248d89ea8ea2ed55112d7ad864121b5876cfbe54a5e6fbeeb  INSTRUKCJA.txt

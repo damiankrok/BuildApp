@@ -14,15 +14,15 @@ const sha256 = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex
 describe('the showcase scene', () => {
   it('is exactly one scene of the registry: the Marcówki delivery of the 1:1 audit, under the owner’s words', () => {
     const marked = SCENES.filter((s) => s.showcase)
-    // MARCOWKI-AUDIT (2026-12-01): the showcase moved from v35414 to v35422; v35414 stays, frozen, for comparison
-    expect(marked.map((s) => s.key)).toEqual(['marcowki-c-v35423'])
+    // v3.55.1: the showcase is v35423 through the general delivery rules; v35423 stays, frozen, for comparison
+    expect(marked.map((s) => s.key)).toEqual(['marcowki-c-v35501'])
     const [spec] = marked
     expect(spec.showcase?.title).toBe('Dom w marcówkach')
     expect(spec.showcase?.subtitle).toContain('Model demonstracyjny')
     // variant C (APK 1356): the short name the small house pill over the 3D shows
     expect(spec.showcase?.short).toBe('Marcówki')
     // the registry's own record stays the technical one
-    expect(spec.title).toBe('Marcówki — audyt 1:1 v3.54.23 (oddany)')
+    expect(spec.title).toBe('Marcówki — moduły, rama, podłoże v3.55.1 (oddany)')
   })
 
   it('keeps the frozen model and scene bytes of the earlier delivery, and seals the new one', () => {
@@ -42,8 +42,8 @@ describe('the showcase scene', () => {
     if (!existsSync(indexPath)) return
     const index = JSON.parse(readFileSync(indexPath, 'utf8')) as { key: string; contentHash: string; showcase?: { title: string; subtitle: string } }[]
     const marked = index.filter((e) => e.showcase)
-    expect(marked.map((e) => e.key)).toEqual(['marcowki-c-v35423'])
-    expect(marked[0].showcase).toEqual(SCENES.find((s) => s.key === 'marcowki-c-v35423')?.showcase)
-    expect(marked[0].contentHash).toBe('16eb822d560e2a02f64459b973b6b15c831226776bede4161d689a99b711060b')
+    expect(marked.map((e) => e.key)).toEqual(['marcowki-c-v35501'])
+    expect(marked[0].showcase).toEqual(SCENES.find((s) => s.key === 'marcowki-c-v35501')?.showcase)
+    expect(marked[0].contentHash).toBe('746911930db5f7fa46eabd6c02007b7238953b43aaed9610afa2add7cc6d8d9e')
   })
 })
