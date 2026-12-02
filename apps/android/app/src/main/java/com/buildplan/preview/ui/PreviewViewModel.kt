@@ -156,7 +156,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     private val prefs = application.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
 
     init {
-        viewer = viewer.copy(grid = prefs.getBoolean(KEY_GRID, false))
+        viewer = viewer.copy(grid = prefs.getBoolean(KEY_GRID, false), presentation = StartLook.of(prefs.getString(KEY_LOOK, null)))
         (StartChoice.of(scenes, lastChosen()))?.let { open(it, chosen = false) }
             ?: run { screen = ScreenState.Failed("no scene bundles in this build", null) }
     }
@@ -255,6 +255,15 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                 twoWay = motions.filterValues { it.hasAlternate }.keys
                 openedSecondWay.clear()
                 openings.clear()
+                ambientCandidates = com.buildplan.preview.presentation.AmbientOpenings.candidates(
+                    motions.keys.associateWith { id -> model.objectById(id)?.parts?.map { it.part }.orEmpty() },
+                )
+                entrance = null
+                lifts.clear()
+                liftSeen = null
+                liftViewer = null
+                aliveClockMs = 0L
+                stopSway(System.currentTimeMillis())
                 shownView = ViewPreset.WHOLE
                 animation = null
                 screen = ScreenState.Ready(model)
@@ -583,6 +592,10 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         turnElapsedMs = 0L
         kickoffPending = false
         if (showroom) showroom = false
+        // v3.56.0: a touch takes over from everything the house does by itself
+        aliveTouchMs = nowMs
+        stopSway(nowMs)
+        entrance = null
     }
 
     /** Something opened or closed over the house. Once all is closed after the switch was turned on, it starts soon. */
@@ -700,9 +713,214 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         if (reducedMotion || !arrived.add(model.key)) return
         val target = home ?: return
         if (pose != target) return
+        // v3.56.0: alive, the house is built before the owner's eyes while the camera flies in (Entrance); otherwise
+        // the short arrival shot as before
+        val steps = if (aliveOn && !touchExploration && viewer.construction == null && !viewer.isIsolating) entranceSteps(model) else emptyList()
+        if (steps.isNotEmpty()) {
+            val e = com.buildplan.preview.presentation.Entrance
+            pose = camera.clamp(target.copy(yawDeg = target.yawDeg + e.FLIGHT_TURN_DEG, pitchDeg = target.pitchDeg + e.FLIGHT_RISE_DEG, distance = target.distance * e.FLIGHT_DISTANCE))
+            animation = Animation(pose, target, nowMs, e.flightMs(steps.size))
+            entrance = EntranceRun(nowMs, steps)
+            // nothing stands yet: every stage's objects come into view with their lift
+            liftSeen = emptySet()
+            liftViewer = null
+            lastInteractionMs = nowMs
+            aliveTouchMs = nowMs
+            swayIdleFromMs = nowMs + e.flightMs(steps.size)
+            return
+        }
         pose = camera.clamp(target.copy(yawDeg = target.yawDeg + ARRIVAL_TURN_DEG, pitchDeg = target.pitchDeg + ARRIVAL_RISE_DEG, distance = target.distance * ARRIVAL_DISTANCE))
         animation = Animation(pose, target, nowMs, ARRIVAL_MS)
         lastInteractionMs = nowMs
+    }
+
+    // -----------------------------------------------------------------------
+    // v3.56.0: the house alive (presentation.Liveliness). Presentation only: the camera, the light, which uploaded
+    // objects are in the scene and where their renderables stand for a moment. Nothing here is saved but the switch.
+    // -----------------------------------------------------------------------
+
+    /** The house does things by itself (OWNER: "brakuje życia"): on unless the owner turns it off. */
+    var aliveOn by mutableStateOf(prefs.getBoolean(KEY_ALIVE, true))
+        private set
+
+    fun setAlive(on: Boolean) {
+        if (aliveOn == on) return
+        aliveOn = on
+        prefs.edit().putBoolean(KEY_ALIVE, on).apply()
+        noteInteraction(System.currentTimeMillis())
+    }
+
+    /** What holds everything the house does by itself: the turntable's own holds, less its switch. */
+    private val aliveHeld: Boolean
+        get() = !aliveOn || reducedMotion || touchExploration || powerSave || thermalHold || turntablePaused || menuOpen
+
+    /** The house's own clock: it runs only while the house is alive, so nothing jumps when a hold lifts. */
+    private var aliveClockMs = 0L
+
+    /** The last touch (or hold change): left alone longer than the sway's longest run, the house rests. */
+    private var aliveTouchMs = 0L
+
+    private class EntranceRun(val startMs: Long, val steps: List<Set<String>>)
+
+    private var entrance: EntranceRun? = null
+
+    /** What stands after each construction stage that has geometry in [model], in the planned order (the time machine's own rule). */
+    private fun entranceSteps(model: ModelScene): List<Set<String>> {
+        val projection = com.buildplan.preview.progress.StageProjection(model)
+        return com.buildplan.preview.progress.ConstructionStageKey.entries
+            .filter { projection.hasGeometry(it) }
+            .mapNotNull { projection.visibleIds(com.buildplan.preview.progress.ConstructionView.AtStage(it)) }
+    }
+
+    /** True while the house is being built at its entrance. */
+    val isEntering: Boolean get() = entrance != null
+
+    private var frameViewerFor: ViewerState? = null
+    private var frameViewerStep = -1
+    private var frameViewerNow: ViewerState? = null
+
+    /**
+     * What the renderer draws at [nowMs]: the viewer's own state, less — during the entrance — what has not been
+     * built yet. The owner's state is not touched: the timeline, the layers and the selection read [viewer].
+     */
+    fun frameViewer(nowMs: Long): ViewerState {
+        val run = entrance ?: return viewer
+        val step = com.buildplan.preview.presentation.Entrance.stageAt(nowMs - run.startMs, run.steps.size)
+        if (step == null) {
+            entrance = null
+            return viewer
+        }
+        if (frameViewerFor !== viewer || frameViewerStep != step) {
+            frameViewerFor = viewer
+            frameViewerStep = step
+            val standing = run.steps[step]
+            frameViewerNow = viewer.copy(construction = viewer.construction?.let { own -> standing.filterTo(LinkedHashSet()) { it in own } } ?: standing)
+        }
+        return frameViewerNow ?: viewer
+    }
+
+    private class LiftRun(val kind: com.buildplan.preview.presentation.LiftKind, val startMs: Long)
+
+    private val lifts = HashMap<String, LiftRun>()
+
+    /** What was in view at the last frame, to tell what has just come into view; null before the first frame of a house. */
+    private var liftSeen: Set<String>? = null
+    private var liftViewer: ViewerState? = null
+
+    /**
+     * Where the objects that have just come into view — a stage of the entrance or of the time machine, a layer
+     * switched back on — and a touched element stand at [nowMs] (`presentation.ObjectLift`); empty at rest.
+     */
+    fun liftsAt(nowMs: Long): Map<String, com.buildplan.preview.presentation.Lift> {
+        val model = scene ?: return emptyMap()
+        val shownBy = frameViewer(nowMs)
+        if (shownBy !== liftViewer) {
+            liftViewer = shownBy
+            val before = liftSeen
+            val now = shownBy.visibleObjectIds(model)
+            liftSeen = now
+            // the first frame of a house (no entrance) shows it standing; so does a house with animations off
+            if (before != null && aliveOn && !reducedMotion) {
+                val arriving = (now - before).mapNotNull { model.objectById(it) }.filter { it.hasGeometry }.sortedBy { it.bounds.min.y }
+                val lift = com.buildplan.preview.presentation.ObjectLift
+                for ((i, obj) in arriving.withIndex()) {
+                    lifts[obj.id] = LiftRun(lift.kindOf(obj.parts.map { it.part }), nowMs + minOf(i * lift.STAGGER_MS, lift.STAGGER_MAX_MS))
+                }
+            }
+        }
+        if (lifts.isEmpty()) return emptyMap()
+        val out = HashMap<String, com.buildplan.preview.presentation.Lift>(lifts.size)
+        val done = ArrayList<String>()
+        for ((id, run) in lifts) {
+            val lift = com.buildplan.preview.presentation.ObjectLift.at(run.kind, nowMs - run.startMs)
+            if (lift == null) done.add(id) else out[id] = lift
+        }
+        for (id in done) lifts.remove(id)
+        return out
+    }
+
+    /** A touched element answers: it swells a little and settles (never with animations off, never while it is coming into view). */
+    private fun pulse(objectId: String, nowMs: Long) {
+        if (!aliveOn || reducedMotion || objectId in lifts) return
+        lifts[objectId] = LiftRun(com.buildplan.preview.presentation.LiftKind.PULSE, nowMs)
+    }
+
+    private var swaying = false
+    private var swayStartMs = 0L
+    private var swayApplied = 0.0
+    private var swayIdleFromMs = 0L
+    private var swayElapsedMs = 0L
+
+    /** True while the camera sways by itself: the display may drop to the slow frame rate. */
+    val isSwaying: Boolean get() = swaying && !com.buildplan.preview.presentation.Sway.finished(System.currentTimeMillis() - swayStartMs)
+
+    private fun stopSway(nowMs: Long) {
+        swaying = false
+        swayApplied = 0.0
+        swayElapsedMs = 0L
+        swayIdleFromMs = maxOf(swayIdleFromMs, nowMs)
+    }
+
+    /**
+     * Advance the idle sway by one frame; true when the camera moved. It runs while the house is alive and left
+     * alone in a perspective view with nothing selected or isolated — and never with the turntable chosen, which
+     * turns the house all the way round instead.
+     */
+    fun swayStep(nowMs: Long, frameMs: Long): Boolean {
+        val held = aliveHeld || turntableOn || fingerDown || manipulating || gliding || animation != null || entrance != null ||
+            viewer.selectedObjectId != null || viewer.isIsolating || nothingShown ||
+            pose.projection != com.buildplan.preview.camera.Projection.PERSPECTIVE
+        if (held) {
+            swaying = false
+            swayApplied = 0.0
+            swayElapsedMs = 0L
+            swayIdleFromMs = maxOf(swayIdleFromMs, nowMs)
+            return false
+        }
+        if (nowMs - swayIdleFromMs < com.buildplan.preview.presentation.Sway.IDLE_BEFORE_MS) return false
+        if (!swaying) {
+            swaying = true
+            swayStartMs = nowMs
+            swayApplied = 0.0
+        }
+        // drawn at most every TURN_FRAME_MS, like the turntable: a fraction of a degree a frame is still smooth
+        swayElapsedMs += frameMs
+        if (swayElapsedMs < TURN_FRAME_MS) return false
+        swayElapsedMs = 0L
+        val target = com.buildplan.preview.presentation.Sway.offsetDeg(nowMs - swayStartMs)
+        val step = target - swayApplied
+        if (kotlin.math.abs(step) < 1e-4) return false
+        swayApplied = target
+        // Swayed by itself, the view keeps its name, like the turntable's.
+        pose = camera.orbit(pose, step, 0.0)
+        return true
+    }
+
+    /**
+     * Advance the house's own clock by one frame. True while the house is alive: the light and the elements that
+     * open by themselves follow this clock, and it stands still while anything holds the house or it has been left
+     * alone longer than the sway's longest run.
+     */
+    fun aliveStep(nowMs: Long, frameMs: Long): Boolean {
+        val running = !aliveHeld && entrance == null && scene != null && !nothingShown &&
+            nowMs - aliveTouchMs < com.buildplan.preview.presentation.Sway.MAX_MS
+        if (running && frameMs > 0) aliveClockMs += frameMs.coerceAtMost(com.buildplan.preview.camera.Turntable.MAX_FRAME_MS)
+        return running
+    }
+
+    /** How far the wandering sun has turned from the look's own bearing. */
+    fun sunDriftDeg(): Double = if (aliveOn && !reducedMotion) com.buildplan.preview.presentation.SunDrift.angleDeg(aliveClockMs) else 0.0
+
+    /** The elements worth opening by themselves in the open model, in order. */
+    private var ambientCandidates: List<String> = emptyList()
+
+    /** The element the house has opened by itself now, and how far; never one the owner opened. */
+    private fun ambientOpening(): Pair<String, Float>? {
+        if (!aliveOn || reducedMotion) return null
+        val model = scene ?: return null
+        val open = com.buildplan.preview.presentation.AmbientOpenings.at(aliveClockMs, ambientCandidates) ?: return null
+        if (open.first in openings || !viewer.isVisible(model, open.first)) return null
+        return open
     }
 
     // -----------------------------------------------------------------------
@@ -731,7 +949,9 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     fun toggleOpening(objectId: String, nowMs: Long) {
         if (objectId !in operable) return
         val run = openings[objectId]
-        val current = kotlin.math.abs(opennessOf(objectId, nowMs))
+        // an element the house had opened by itself goes on from where it stands
+        val ambient = ambientOpening()?.takeIf { it.first == objectId }?.second ?: 0f
+        val current = maxOf(kotlin.math.abs(opennessOf(objectId, nowMs)), ambient)
         val opening = run?.open != true
         val second = when {
             run != null && current > 0f -> run.second
@@ -754,8 +974,10 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
 
     /** Every opened (or moving) door and window at [nowMs], with its openness; closed ones are left out. */
     fun opennessAt(nowMs: Long): Map<String, Float> {
-        if (openings.isEmpty()) return emptyMap()
-        val out = HashMap<String, Float>(openings.size)
+        val ambient = ambientOpening()
+        if (openings.isEmpty()) return ambient?.let { mapOf(it.first to it.second) } ?: emptyMap()
+        val out = HashMap<String, Float>(openings.size + 1)
+        ambient?.let { out[it.first] = it.second }
         val done = ArrayList<String>()
         for (id in openings.keys) {
             val t = opennessOf(id, nowMs)
@@ -904,6 +1126,8 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         }
         val isDoubleTap = objectId == lastTapObjectId && nowMs - lastTapAtMs <= DOUBLE_TAP_MS
         viewer = viewer.select(objectId)
+        // v3.56.0: the touched element answers (it swells a little and settles); its colours stay its own
+        pulse(objectId, nowMs)
         lastTapAtMs = nowMs
         lastTapObjectId = objectId
         if (isDoubleTap) {
@@ -950,8 +1174,10 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         viewer = viewer.withStyle(style)
     }
 
+    /** The look, remembered for the next start (v3.56.0: a start shows the house as a home, not the working model). */
     fun setPresentation(mode: PresentationMode) {
         viewer = viewer.withPresentation(mode)
+        prefs.edit().putString(KEY_LOOK, mode.name).apply()
     }
 
     fun clearSelection() {
@@ -989,6 +1215,12 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         /** Whether the house turns slowly by itself while left alone (round D). */
         const val KEY_TURNTABLE = "idleTurntable"
 
+        /** v3.56.0: whether the house does things by itself (the entrance, the sway, the sun, the openings). */
+        const val KEY_ALIVE = "aliveHouse"
+
+        /** v3.56.0: the look last chosen. */
+        const val KEY_LOOK = "look"
+
         /** The turntable's first step: the camera settles where the whole house stays in view all the way round. */
         const val TURNTABLE_SETTLE_MS = 700L
 
@@ -1023,6 +1255,16 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
 object StartChoice {
     fun of(scenes: List<SceneEntry>, lastChosenKey: String?): SceneEntry? =
         scenes.firstOrNull { it.key == lastChosenKey } ?: scenes.firstOrNull { it.showcase } ?: scenes.firstOrNull()
+}
+
+/**
+ * v3.56.0 (OWNER: the first screen showed the barest look): the look a start shows — the one last chosen, else the
+ * house as built. MODEL stays the working look, one tap away.
+ */
+object StartLook {
+    val DEFAULT = PresentationMode.REALISTIC
+
+    fun of(saved: String?): PresentationMode = PresentationMode.entries.firstOrNull { it.name == saved } ?: DEFAULT
 }
 
 /** Why a chosen turntable is not turning: said in the menu, never only shown by a missing check mark. */

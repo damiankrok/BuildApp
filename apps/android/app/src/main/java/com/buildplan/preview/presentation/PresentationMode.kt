@@ -103,6 +103,12 @@ enum class PresentationMode(val label: String, val description: String, val fami
     /** Whether the roof covering is drawn. Only the looks with a lit, opaque roof lay tiles. */
     val showsRoofCover: Boolean get() = this == CLAY || this == COZY || this == DUSK || this == REALISTIC || this == DETAILED || this == FAIRYTALE
 
+    /**
+     * Whether the chimneys smoke. v3.56.0 (OWNER: "brakuje życia"): in every home look, not only the as-built ones —
+     * the house is lived in however it is drawn. The studies and the technical looks stay still.
+     */
+    val showsSmoke: Boolean get() = family == LookFamily.HOME
+
     /** Whether the Style menu (MODEL's palettes) applies. */
     val usesStyle: Boolean get() = this == MODEL
 

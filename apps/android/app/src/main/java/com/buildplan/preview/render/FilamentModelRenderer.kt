@@ -220,7 +220,11 @@ class FilamentModelRenderer(
         val sun = lights.getInstance(sunEntity)
         lights.setIntensity(sun, look.sunLux)
         lights.setColor(sun, look.sunColor[0], look.sunColor[1], look.sunColor[2])
-        lights.setDirection(sun, look.sunDirection[0], look.sunDirection[1], look.sunDirection[2])
+        sunBase = look.sunDirection
+        sunShadows = look.shadows
+        val sunNow = if (look.shadows) com.buildplan.preview.presentation.SunDrift.rotated(look.sunDirection, sunDriftDeg) else look.sunDirection
+        if (!look.shadows) sunDriftDeg = 0.0
+        lights.setDirection(sun, sunNow[0], sunNow[1], sunNow[2])
         setSkyFill(look)
         view.setShadowingEnabled(look.shadows)
         setAmbientOcclusion(look)
@@ -329,6 +333,8 @@ class FilamentModelRenderer(
         visibleNow = emptySet()
         overlaysNow = emptySet()
         opennessNow = emptyMap()
+        liftsNow = emptyMap()
+        liftedAway = emptySet()
         diagnostics.modelUploads += 1
         diagnostics.renderableObjects = model?.all?.size ?: 0
         diagnostics.visibleObjects = 0
@@ -410,7 +416,9 @@ class FilamentModelRenderer(
     private fun refreshOverlays(state: ViewerState, visible: Set<String>): Set<Int> {
         val entities = model ?: return overlaysNow
         val open = opennessNow.keys
-        val overlays = entities.overlaysFor(if (open.isEmpty()) visible else visible - open, state.presentation, state.selectedObjectId)
+        // v3.56.0: an object on its way into view draws no edges either — they were derived where it stands at rest
+        val away = open + liftedAway
+        val overlays = entities.overlaysFor(visible, state.presentation, state.selectedObjectId, if (away.isEmpty()) visible else visible - away)
         if (overlays != overlaysNow) {
             for (e in overlaysNow - overlays) filamentScene.removeEntity(e)
             for (e in overlays - overlaysNow) filamentScene.addEntity(e)
@@ -429,7 +437,56 @@ class FilamentModelRenderer(
     /** v3.55.3: the chimneys' smoke at [nowMs], in the as-built looks only. True when a frame is needed. */
     fun setSmoke(nowMs: Long): Boolean {
         val mode = currentState?.presentation ?: return false
-        return smoke?.update(engine, filamentScene, nowMs, mode == PresentationMode.REALISTIC || mode == PresentationMode.DETAILED || mode == PresentationMode.FAIRYTALE, visibleNow) ?: false
+        return smoke?.update(engine, filamentScene, nowMs, mode.showsSmoke, visibleNow) ?: false
+    }
+
+    /** v3.56.0: where the objects coming into view or answering a touch stand now (`presentation.ObjectLift`). */
+    private var liftsNow: Map<String, com.buildplan.preview.presentation.Lift> = emptyMap()
+
+    /**
+     * Place every lifted object, and put back each one whose lift is over. True when anything moved (a frame is
+     * needed). Only transforms change: nothing is uploaded, added or removed.
+     */
+    fun setLifts(lifts: Map<String, com.buildplan.preview.presentation.Lift>): Boolean {
+        val entities = model ?: return false
+        val scene = uploadedScene ?: return false
+        if (lifts == liftsNow) return false
+        for (id in lifts.keys + liftsNow.keys) {
+            val lift = lifts[id]
+            if (lift == liftsNow[id]) continue
+            val obj = scene.objectById(id) ?: continue
+            entities.setLift(engine, id, lift?.takeUnless { it.atRest }?.let { com.buildplan.preview.presentation.ObjectLift.matrix(it, obj.bounds) })
+        }
+        liftsNow = lifts
+        // away from its place (growing, dropping, popping in): not a touch's small swell, which keeps its edges
+        val away = lifts.filterValues { it.dy != 0f || it.growY < 0.999f || it.scale < 0.97f }.keys
+        if (away != liftedAway) {
+            liftedAway = away.toSet()
+            currentState?.let { refreshOverlays(it, visibleNow) }
+        }
+        return true
+    }
+
+    /** The objects standing away from their place now: their edges wait until they arrive. */
+    private var liftedAway: Set<String> = emptySet()
+
+    /** The look's own sun direction, and how far the wandering sun has turned it (`presentation.SunDrift`). */
+    private var sunBase: FloatArray = PresentationLook.SUN_DIRECTION
+    private var sunDriftDeg = 0.0
+    private var sunShadows = true
+
+    /**
+     * v3.56.0: turn the sun [angleDeg] about the vertical from the look's own direction. Only in a look that casts
+     * shadows (elsewhere a moving sun changes nothing a person reads). True when the light moved.
+     */
+    fun setSunDrift(angleDeg: Double): Boolean {
+        val wanted = if (sunShadows) angleDeg else 0.0
+        if (kotlin.math.abs(wanted - sunDriftDeg) < com.buildplan.preview.presentation.SunDrift.STEP_DEG) return false
+        sunDriftDeg = wanted
+        val d = com.buildplan.preview.presentation.SunDrift.rotated(sunBase, wanted)
+        val lights = engine.lightManager
+        lights.setDirection(lights.getInstance(sunEntity), d[0], d[1], d[2])
+        return true
     }
 
     fun setOpenings(openness: Map<String, Float>): Boolean {
@@ -711,6 +768,12 @@ class ObjectEntity(
     private val movingEntityOf: IntArray? = null,
     /** Per part, its primitive index inside that renderable, or -1. */
     private val movingSlots: IntArray? = null,
+    /**
+     * v3.56.0: the object's own transform, the parent of every renderable it has (its surfaces, its covering, its
+     * moving groups): an object coming into view or answering a touch is placed through it for a moment
+     * (`presentation.ObjectLift`). Identity at rest, so the object is exactly where the model put it.
+     */
+    val root: Int = 0,
 ) {
     /** The object's own surfaces: what visibility adds and removes. */
     val surfaces: List<Int> = listOfNotNull(opaque, translucent) + moving
@@ -785,9 +848,11 @@ class ObjectEntity(
     }
 
     fun destroy(engine: Engine) {
-        opaque?.let { engine.renderableManager.destroy(it); EntityManager.get().destroy(it) }
-        translucent?.let { engine.renderableManager.destroy(it); EntityManager.get().destroy(it) }
+        opaque?.let { engine.renderableManager.destroy(it); engine.transformManager.destroy(it); EntityManager.get().destroy(it) }
+        translucent?.let { engine.renderableManager.destroy(it); engine.transformManager.destroy(it); EntityManager.get().destroy(it) }
         for (it in moving) { engine.renderableManager.destroy(it); engine.transformManager.destroy(it); EntityManager.get().destroy(it) }
+        cover?.let { engine.transformManager.destroy(it.entity) }
+        if (root != 0) { engine.transformManager.destroy(root); EntityManager.get().destroy(root) }
         engine.destroyVertexBuffer(vertexBuffer)
         engine.destroyIndexBuffer(indexBuffer)
         for (instance in instances) engine.destroyMaterialInstance(instance)
@@ -841,6 +906,13 @@ class ModelEntities(
         return true
     }
 
+    /** v3.56.0: place [objectId]'s renderables by [matrix] (column-major), or back where the model put them. */
+    fun setLift(engine: Engine, objectId: String, matrix: FloatArray?) {
+        val root = byId[objectId]?.root?.takeIf { it != 0 } ?: return
+        val tm = engine.transformManager
+        tm.setTransform(tm.getInstance(root), matrix ?: com.buildplan.preview.presentation.ObjectLift.IDENTITY)
+    }
+
     /** Every renderable this model uploaded: surfaces, coverings and lines. */
     val allEntities: List<Int> =
         all.flatMap { it.surfaces + listOfNotNull(it.cover?.entity) } +
@@ -854,19 +926,20 @@ class ModelEntities(
      * roof in a mode that draws coverings, and the feature-edge groups the
      * edge set says are drawn for these objects, tiers and selection.
      */
-    fun overlaysFor(visible: Set<String>, mode: PresentationMode, selected: String?): Set<Int> {
+    fun overlaysFor(visible: Set<String>, mode: PresentationMode, selected: String?, inked: Set<String> = visible): Set<Int> {
         val out = LinkedHashSet<Int>()
         if (mode.showsRoofCover) {
+            // a roof's covering moves with its roof (it hangs from the object's own transform)
             for (id in visible) byId[id]?.cover?.let { out.add(it.entity) }
         }
         val tiers = mode.edgeTiers
         if (tiers.isNotEmpty()) {
-            val drawn = edges.drawn(visible, tiers, selected)
+            val drawn = edges.drawn(inked, tiers, selected)
             for (i in drawn.merged) mergedEdges[i]?.let { out.add(it.entity) }
             for (i in drawn.perObject) objectEdges[i]?.let { out.add(it.entity) }
         } else if (selected != null) {
             // A look that inks nothing still outlines the selection with its own edges (round D).
-            for (i in edges.outlineOf(selected, visible)) objectEdges[i]?.let { out.add(it.entity) }
+            for (i in edges.outlineOf(selected, inked)) objectEdges[i]?.let { out.add(it.entity) }
         }
         return out
     }
@@ -979,6 +1052,11 @@ class ModelEntities(
                 val instances = ArrayList<MaterialInstance>(obj.parts.size)
                 for (part in obj.parts) instances.add((if (part.part.isTranslucent) translucent else opaque).createInstance())
                 val slots = IntArray(obj.parts.size) { -1 }
+                // v3.56.0: one transform per object, the parent of all its renderables (ObjectLift)
+                val tm = engine.transformManager
+                val root = EntityManager.get().create()
+                tm.create(root)
+                fun underRoot(entity: Int) { tm.create(entity, tm.getInstance(root), com.buildplan.preview.presentation.ObjectLift.IDENTITY) }
 
                 fun renderable(translucentParts: Boolean): Int? {
                     val indices = obj.parts.indices.filter { obj.parts[it].part.isTranslucent == translucentParts && !movingPart[it] }
@@ -1002,12 +1080,13 @@ class ModelEntities(
                     // so its glass is drawn after every pane (GlassOrder).
                     if (translucentParts) builder.priority(GlassOrder.priorityOf(indices.map { obj.parts[it].part }))
                     builder.build(engine, entity)
+                    underRoot(entity)
                     byEntity[entity] = obj.id
                     return entity
                 }
 
                 val cover = presentation.coverByObject[obj.id]?.let { batch ->
-                    buildCover(engine, batch, opaque).also { byEntity[it.entity] = obj.id }
+                    buildCover(engine, batch, opaque).also { byEntity[it.entity] = obj.id; underRoot(it.entity) }
                 }
                 val opaqueEntity = renderable(false)
                 val translucentEntity = renderable(true)
@@ -1030,11 +1109,11 @@ class ModelEntities(
                         movingSlots[i] = slot
                     }
                     builder.build(engine, entity)
-                    engine.transformManager.create(entity)
+                    underRoot(entity)
                     byEntity[entity] = obj.id
                     movingEntities.add(entity)
                 }
-                entities.add(ObjectEntity(obj.id, opaqueEntity, translucentEntity, vertexBuffer, indexBuffer, instances, slots, cover, movingEntities, movingEntityOf, movingSlots))
+                entities.add(ObjectEntity(obj.id, opaqueEntity, translucentEntity, vertexBuffer, indexBuffer, instances, slots, cover, movingEntities, movingEntityOf, movingSlots, root))
             }
 
             val edges = presentation.edges

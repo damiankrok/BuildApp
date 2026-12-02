@@ -791,6 +791,13 @@ private fun MoreMenu(model: PreviewViewModel, context: Context) {
                 colors = colors,
                 modifier = Modifier.heightIn(min = Sizes.touch),
             )
+            // v3.56.0: everything the house does by itself (the entrance, the sway, the sun, an element opening)
+            ToggleItem(
+                label = stringResource(R.string.menu_alive),
+                icon = ShellIcons.play,
+                on = model.aliveOn,
+                note = if (model.aliveOn && model.reducedMotion) stringResource(R.string.menu_turntable_held_motion) else null,
+            ) { model.setAlive(!model.aliveOn) }
             val hold = model.turntableHeldBy
             ToggleItem(
                 label = stringResource(R.string.menu_turntable),

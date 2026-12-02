@@ -108,10 +108,15 @@ fun Viewport(
             lastFrameNanos = frameTimeNanos
             // The idle turntable moves the pose only while it turns; at rest it changes nothing, so nothing is drawn.
             model.glideStep(nowMs, frameMs)
-            val turned = model.turntableStep(nowMs, frameMs)
-            // While the house turns by itself, ask the display for 30 Hz (Android 11+): the turn draws at most that.
-            canvas.preferSlowFrames(model.isAutoTurning)
-            val state = canvas.modelRenderer.setState(model.viewer)
+            // v3.56.0: the house alive — its own clock, the idle sway, what is built so far at its entrance, the
+            // objects coming into view, the wandering sun. Each changes a pose, a set or a transform; none uploads.
+            val alive = model.aliveStep(nowMs, frameMs)
+            val turned = model.turntableStep(nowMs, frameMs) or model.swayStep(nowMs, frameMs)
+            // While the house moves by itself, ask the display for 30 Hz (Android 11+): it draws at most that.
+            canvas.preferSlowFrames(model.isAutoTurning || model.isSwaying)
+            val state = canvas.modelRenderer.setState(model.frameViewer(nowMs))
+            val lifted = canvas.modelRenderer.setLifts(model.liftsAt(nowMs))
+            val sun = alive && canvas.modelRenderer.setSunDrift(model.sunDriftDeg())
             // Doors and windows on their way open or shut: their moving part's transform, then a frame.
             val opened = canvas.modelRenderer.setOpenings(model.opennessAt(nowMs))
             // v3.55.3: the chimneys' smoke drifts in the as-built looks: a slow frame now and then, never at rest otherwise
@@ -121,7 +126,7 @@ fun Viewport(
             // the idle turn asks for one frame only; the next step asks again (round D).
             when {
                 state || (camera && !turned) -> FilamentCanvas.SETTLE_FRAMES
-                opened || model.openingsMoving(nowMs) || smoking -> 1
+                opened || model.openingsMoving(nowMs) || smoking || lifted || sun -> 1
                 camera -> 1
                 else -> 0
             }
@@ -256,7 +261,11 @@ fun Viewport(
 private fun pickAt(canvas: FilamentCanvas, model: PreviewViewModel, x: Float, y: Float, double: Boolean) {
     canvas.pick(x.toInt(), y.toInt()) { outcome ->
         when (outcome) {
-            is PickOutcome.Hit -> model.onTapAt(outcome.objectId, x, y, System.currentTimeMillis())
+            is PickOutcome.Hit -> {
+                model.onTapAt(outcome.objectId, x, y, System.currentTimeMillis())
+                // v3.56.0: the house is touched, and the hand feels it (the system's own setting decides whether it buzzes)
+                canvas.view.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK)
+            }
             PickOutcome.Empty -> {
                 model.onTapAt(null, x, y, System.currentTimeMillis())
                 // A double tap beside the house is "Dopasuj" (round D): the quickest way back when lost.
