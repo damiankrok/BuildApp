@@ -27,8 +27,17 @@
     with a 3.5 cm joint, the platform in the base's material; pieces toned as themselves; boards arrive as the tiles do.
   - `SET_ROOF_MODULE` (registry / executor 1.12.0): a reader states a pitched roof's module and its finished edges.
   - The house's menu has "Animacja budowania": the entrance once more, on request (`replayEntrance`).
-  - **Stage H3** (the body arbitration weighing what a replacement loses; live runs) is committed on its own, with
-    its report at `stage-reports/artifacts/v3590/STAGE_H3.md`.
+  - **Stage H3** (`stage-reports/artifacts/v3590/STAGE_H3.md`, ADR
+    `docs/ADR-V3590-BODY-ARBITRATION-CHARGES-A-REPLACEMENT-FOR-WHAT-IT-LOSES.md`): body arbitration 1.6.0 charges a
+    replacement for what no operation lays again (storeys, rooms, stairs, balconies): it then takes a statement about
+    the plan or two independent statements; otherwise LOCAL stands and the statements stay as open contradictions. On
+    a 0-USD replay of the H2 exchanges the decision turns from REPLACED_BY_SOURCE_BODY (1 storey, 0 rooms) to
+    LOCAL_STANDS (2 storeys, 13 rooms, 2 balconies). Two new live runs (1.42 USD; ledger 2.99 USD) kept LOCAL by the
+    older rule — the new refusal was NOT exercised live. The reader's kept corrections did not move the house toward
+    the showcase (exterior openings matching it: 9 of 12 untouched, 8 and 6 after corrections); no run proposed
+    SET_MODULE, SET_LINING, SET_TERRACE or `alignTo`. Named next: one facade reading as one observation for gable
+    finishes, a registration that takes its scale from two heights, operations for a balcony / a storey on an
+    outline-built body. APK 1378 was built before this merge; nothing of H3 runs on the phone.
   - **Not done:** the analyzer reading rooflight callouts from the attic plan; roofs stated as planes; a general
     coplanar-merge detector (v3.59.0's open point); the link → showcase path (stage H3).
   - Android UI: the OWNER tests on a phone.

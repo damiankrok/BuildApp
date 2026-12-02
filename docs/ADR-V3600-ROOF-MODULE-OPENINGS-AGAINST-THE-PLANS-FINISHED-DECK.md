@@ -54,7 +54,7 @@ OWNER (2026-12-02, during the stage): "dołóż przycisk animacja budowania w us
 
 ## The link through the live API
 
-Stage H3 (the body arbitration weighing what a replacement loses, measured over live runs) runs beside this stage and is committed on its own, with its report at `stage-reports/artifacts/v3590/STAGE_H3.md`. This commit changes nothing of the link path but the registry's new operation; nothing is claimed here about H3's result.
+Stage H3 ran beside this stage and is merged after it: `stage-reports/artifacts/v3590/STAGE_H3.md`, `docs/ADR-V3590-BODY-ARBITRATION-CHARGES-A-REPLACEMENT-FOR-WHAT-IT-LOSES.md`. In short: the arbitration no longer replaces the analyzer's two-storey body by an outline shell on one unregistered elevation (shown on a replay of the H2 exchanges; the two new live runs kept the analyzer's body by the older rule, so the new refusal was not exercised live); the remote reader's kept corrections did not bring the delivered house nearer the showcase. Pasting the link still does not give the showcase.
 
 ## What is not verified
 

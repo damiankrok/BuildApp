@@ -98,6 +98,23 @@ graphs/commands/compiler are the starting point; topology detection and host
 binding are separate capabilities. A roof covering an area does not make it an
 enclosed body: garage, carport, canopy and open approach remain distinct.
 
+A body built from the plan outline and the elevations is a shell: walls of one
+storey and a roof. When it is weighed against the analyzer's own body (body
+arbitration 1.6.0, `consult/body-arbitration.ts`) the replacement is charged for
+what it cannot lay again. What each body holds is counted; a kind a listed
+operation lays afterwards (opening, rooflight, chimney, terrace) costs a
+correction, a kind none lays (storey, room, stair, balcony) is lost for good.
+Where the replacement loses something for good, one statement about one side or
+one height (an elevation that does not register, the published height) does not
+replace the body: it takes a statement about the plan the interior stands on (a
+printed overall dimension, the structure agreed across the elevations) or a
+second independent statement. Otherwise the analyzer's body stands and every
+statement against it stays in the record as an OPEN contradiction, named with
+what would settle it. Where nothing is lost for good the decision is unchanged.
+A printed overall dimension contradicts a body only when neither its walled
+box nor the extent of its wall rings is that long: a wall outside every ring may
+or may not lie inside the dimension line.
+
 ### 4.1 The roof's module (v3.60.0)
 
 How a roof is BUILT is a fact of the model, separate from its form: `Roof.assembly`
