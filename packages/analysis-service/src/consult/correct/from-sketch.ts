@@ -23,7 +23,7 @@ import { kindOfOpening, openingBoxes, openingSpan, OVERHANG_MIN_CHANGE_M, prefer
 const openingSideWalls = (m: CanonicalBuildingModel, side: Side): string[] => m.walls.filter((w) => w.kind === 'EXTERIOR' && sideOfWall(m, w) === side).map((w) => w.id)
 import type { BindView, CorrectionProposal, Side } from './execute.js'
 
-export const SKETCH_PROPOSALS_VERSION = '1.7.0' as const
+export const SKETCH_PROPOSALS_VERSION = '1.8.0' as const
 /** Below this overlap a model opening and a sketch opening are two different openings. */
 export const PAIR_MIN_IOU = 0.1
 /** At or above this overlap (and the same kind) a pair agrees: nothing to propose. */
@@ -79,10 +79,15 @@ export function finishProposalsFromSketch(s: ElevationSketch, facade: string, mo
   const side = sideOf ?? sideOfFacade(facade)
   const view = preferredView(views, s.frameId, side) ?? (sideOf ? undefined : preferredView(views, s.frameId))
   if (!view) return { proposals: [], skipped: [] }
-  const wallIds = new Set(model.walls.filter((w) => w.kind === 'EXTERIOR').map((w) => w.id))
-  const onSide = new Set(openingSideWalls(model, view.side))
-  const has = model.surfaceRegions.some((r) => wallIds.has((r as { hostId?: string }).hostId ?? '') && onSide.has((r as { hostId?: string }).hostId ?? ''))
-  if (has) return { proposals: [], skipped: [{ sketchId: s.sketchId, why: `the ${view.side.toLowerCase()} side's walls already carry finish regions: the sketch's zones are not laid twice` }] }
+  // 1.8.0: ONE FACADE READING IS ONE OBSERVATION. Until 1.8.0 a side with ANY finish region got none of the sketch's
+  // zones ("not laid twice") — so a gable wall that carried nothing stayed bare because the ground-storey wall under it
+  // was painted — and each zone travelled as an observation of its own, which on one wall replaced the zone before it.
+  // Now the zones of one elevation share a group (one transaction, consumed together by the executor), and what is "not
+  // laid twice" is decided per WALL FACE by the consumer: a face that already carries regions keeps them. Only when
+  // every wall of the side is painted is nothing proposed.
+  const sideWalls = openingSideWalls(model, view.side)
+  const painted = (id: string): boolean => model.surfaceRegions.some((r) => (r as { hostId?: string }).hostId === id && (r as { face?: string }).face === 'OUTER')
+  if (sideWalls.length > 0 && sideWalls.every(painted)) return { proposals: [], skipped: [{ sketchId: s.sketchId, why: `the ${view.side.toLowerCase()} side's walls already carry finish regions: the sketch's zones are not laid twice` }] }
   const area = (poly: ReadonlyArray<readonly [number, number]>): number => Math.abs(poly.reduce((a, q, i) => a + q[0] * poly[(i + 1) % poly.length][1] - poly[(i + 1) % poly.length][0] * q[1], 0)) / 2
   const out: CorrectionProposal[] = []
   const skipped: Array<{ sketchId: string; why: string }> = []
@@ -95,7 +100,7 @@ export function finishProposalsFromSketch(s: ElevationSketch, facade: string, mo
       skipped.push({ sketchId: w.id, why: `${w.visibility}: a zone the drawing does not show is not painted from it` })
       continue
     }
-    out.push({ proposalId: `sk:${s.frameId.slice(-10)}:finish:${w.id}`, baseRevision, operation: 'SET_FINISH', targetId: view.side, frameId: s.frameId, patch: { box: bbox(w.polygon), outline: w.polygon.map((q) => [q[0], q[1]] as [number, number]), material: w.class as 'LIGHT_RENDER' }, origin: 'SKETCH', uncertainty: 'MEDIUM', justification: `the sketch of this elevation draws a ${w.class} zone (${w.id})` })
+    out.push({ proposalId: `sk:${s.frameId.slice(-10)}:finish:${w.id}`, baseRevision, operation: 'SET_FINISH', targetId: view.side, frameId: s.frameId, group: `finish:${s.frameId.slice(-10)}`, patch: { box: bbox(w.polygon), outline: w.polygon.map((q) => [q[0], q[1]] as [number, number]), material: w.class as 'LIGHT_RENDER' }, origin: 'SKETCH', uncertainty: 'MEDIUM', justification: `the sketch of this elevation draws a ${w.class} zone (${w.id})` })
   }
   return { proposals: out, skipped }
 }
