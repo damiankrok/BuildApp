@@ -21,17 +21,33 @@ material {
         { type : float,  name : roughness },
         { type : float,  name : metallic },
         { type : float,  name : reflectance },
-        { type : float3, name : emissive }
+        { type : float3, name : emissive },
+        { type : float4, name : sheen }
     ]
 }
 
 fragment {
     void material(inout MaterialInputs material) {
         prepareMaterial(material);
-        material.baseColor = materialParams.baseColor;
-        material.roughness = materialParams.roughness;
+        vec4 base = materialParams.baseColor;
+        // v3.57.1 (OWNER, APK 1374: the panes flash as the model is turned): a pane as smooth as a mirror has, with no
+        // sky to reflect, only the sun's own spot — which flashed white the moment the eye crossed it. The surface is
+        // kept soft enough that the sun is a broad sheen, and the reflection a pane does show — the sky, stronger the
+        // more it is seen at a glance — is painted from the look's own backdrop (`sheen`: rgb linear, a strength; zero
+        // leaves the pane as it was).
+        float s = materialParams.sheen.a;
+        if (s > 0.0) {
+            float facing = clamp(abs(dot(normalize(getWorldGeometricNormalVector()), getWorldViewVector())), 0.0, 1.0);
+            float f = s * pow(1.0 - facing, 3.0);
+            float a = max(base.a, 1e-4);
+            vec3 c = mix(base.rgb / a, materialParams.sheen.rgb, f);
+            float a2 = mix(a, 1.0, 0.55 * f);
+            base = vec4(c * a2, a2);
+        }
+        material.baseColor = base;
+        material.roughness = s > 0.0 ? max(materialParams.roughness, 0.42) : materialParams.roughness;
         material.metallic = materialParams.metallic;
-        material.reflectance = materialParams.reflectance;
+        material.reflectance = s > 0.0 ? min(materialParams.reflectance, 0.35) : materialParams.reflectance;
         material.emissive = vec4(materialParams.emissive, 0.0);
     }
 }

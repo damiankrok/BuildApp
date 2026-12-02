@@ -20,39 +20,86 @@ import kotlin.math.sin
 
 /**
  * The entrance: the first time a house is shown, it is built before the owner's eyes — its construction stages stand
- * up one after another while the camera flies in from above — and then it is the whole design. The stages are the
- * time machine's own (`progress.StageProjection`): no second rule says what belongs to a stage.
+ * up one after another, each element set in its place in turn, while the camera flies in from above — and then it is
+ * the whole design. The stages are the time machine's own (`progress.StageProjection`): no second rule says what
+ * belongs to a stage.
+ *
+ * v3.57.1 (OWNER, APK 1374: "stutter na początku — apka się dobrze nie odpali i już się animuje"): the entrance waits
+ * for the app. Until the renderer has drawn [WARM_FRAMES] frames of the whole house — every buffer uploaded, every
+ * shader compiled, drawn as a speck no eye can see — and the last of them came on time, nothing moves; and then it
+ * runs on the frame clock (the sum of frame times, each at most [com.buildplan.preview.camera.Turntable.MAX_FRAME_MS]),
+ * never the wall clock, so a late frame is a pause and not a jump.
  */
 object Entrance {
-    /** How long the whole build takes when the stages fit: long enough to read, short enough to wait for. */
-    const val BUILD_MS = 4_200L
+    /** How many frames of the whole house are drawn before anything moves. */
+    const val WARM_FRAMES = 10
 
-    /** No stage stands for less than this, however many there are. */
-    const val MIN_STEP_MS = 320L
+    /** A frame this late is not "on time": the entrance waits for a quicker one. */
+    const val STEADY_FRAME_MS = 34L
 
-    /** The camera keeps flying this long after the last stage stands: the house settles before the camera does. */
-    const val SETTLE_MS = 700L
+    /** However the frames come, the entrance waits no longer than this. */
+    const val WARM_MAX_MS = 2_500L
+
+    /** The house as a speck while it warms up: drawn (so everything compiles and uploads), not seen. */
+    const val SPECK = 0.0005f
+
+    /** A stage's own time before its elements start arriving, and after the last of them has started. */
+    const val STAGE_LEAD_MS = 120L
+    const val STAGE_TAIL_MS = 420L
+
+    /** The elements of a stage start this far apart, at most; a crowded stage starts them closer, within [STAGE_SPREAD_MAX_MS]. */
+    const val ELEMENT_GAP_MS = 60L
+    const val STAGE_SPREAD_MAX_MS = 1_100L
+
+    /** The whole build never takes longer than this: the spreads shrink together to fit. */
+    const val BUILD_MAX_MS = 7_000L
+
+    /** The camera keeps flying this long after the last stage began to settle: the house lands before the camera does. */
+    const val SETTLE_MS = 900L
 
     /** Where the camera starts from: turned, higher and farther than home. */
     const val FLIGHT_TURN_DEG = 70.0
     const val FLIGHT_RISE_DEG = 20.0
     const val FLIGHT_DISTANCE = 1.7
 
-    fun stepMs(stages: Int): Long = if (stages <= 0) 0L else max(MIN_STEP_MS, BUILD_MS / stages)
+    /** Whether the app is ready for the entrance: enough frames drawn and the last on time, or it has waited long enough. */
+    fun warmedUp(framesDrawn: Int, lastFrameMs: Long, waitedMs: Long): Boolean =
+        waitedMs >= WARM_MAX_MS || (framesDrawn >= WARM_FRAMES && lastFrameMs in 1..STEADY_FRAME_MS)
 
-    /** How long the build takes for [stages] stages. */
-    fun buildMs(stages: Int): Long = stepMs(stages) * max(stages, 0)
-
-    /** How long the camera flies. */
-    fun flightMs(stages: Int): Long = buildMs(stages) + SETTLE_MS
+    /** Over how long a stage of [count] elements spreads their starts. */
+    fun spreadMs(count: Int): Long = if (count <= 1) 0L else minOf((count - 1) * ELEMENT_GAP_MS, STAGE_SPREAD_MAX_MS)
 
     /**
-     * The index of the last stage standing [elapsedMs] after the entrance began, or null once it is over and the
-     * whole design stands (also for a house with no stages: there is nothing to build).
+     * When each stage begins, and when the build is over (the last entry), for stages that add [counts] elements:
+     * each takes its lead, the spread of its elements and its tail. A build longer than [BUILD_MAX_MS] is shortened
+     * by shrinking every spread alike; the leads and tails stay, so no stage only flashes.
      */
-    fun stageAt(elapsedMs: Long, stages: Int): Int? {
-        if (stages <= 0 || elapsedMs >= buildMs(stages)) return null
-        return (max(elapsedMs, 0L) / stepMs(stages)).toInt().coerceAtMost(stages - 1)
+    fun schedule(counts: List<Int>): LongArray {
+        if (counts.isEmpty()) return longArrayOf(0L)
+        val fixed = counts.size * (STAGE_LEAD_MS + STAGE_TAIL_MS)
+        val spreads = counts.map { spreadMs(it) }
+        val room = (BUILD_MAX_MS - fixed).coerceAtLeast(0L)
+        val k = if (spreads.sum() > room && spreads.sum() > 0) room.toDouble() / spreads.sum() else 1.0
+        val out = LongArray(counts.size + 1)
+        for (i in counts.indices) out[i + 1] = out[i] + STAGE_LEAD_MS + (spreads[i] * k).toLong() + STAGE_TAIL_MS
+        return out
+    }
+
+    /** The spread a stage really has in [schedule]: what is left of its slot after its lead and tail. */
+    fun spreadIn(schedule: LongArray, stage: Int): Long = (schedule[stage + 1] - schedule[stage] - STAGE_LEAD_MS - STAGE_TAIL_MS).coerceAtLeast(0L)
+
+    /** How long the camera flies for [schedule]. */
+    fun flightMs(schedule: LongArray): Long = schedule.last() + SETTLE_MS
+
+    /**
+     * The index of the last stage standing at [clockMs] of the entrance's clock, or null once the build is over and
+     * the whole design stands (also for a house with no stages: there is nothing to build).
+     */
+    fun stageAt(clockMs: Long, schedule: LongArray): Int? {
+        if (schedule.size < 2 || clockMs >= schedule.last()) return null
+        var stage = 0
+        while (stage + 1 < schedule.size - 1 && clockMs >= schedule[stage + 1]) stage++
+        return stage
     }
 }
 
@@ -169,41 +216,65 @@ object AmbientOpenings {
     }
 }
 
-/** Where an object's renderables stand for a moment, about its own box: lifted, scaled, or grown from its foot. */
-data class Lift(val dy: Float = 0f, val scale: Float = 1f, val growY: Float = 1f) {
-    val atRest: Boolean get() = dy == 0f && scale == 1f && growY == 1f
+/**
+ * Where an object's renderables stand for a moment, about its own box: raised by [dy], pushed [slide] metres out from
+ * the middle of the house, scaled, grown from its foot — and lit from within by [glow] (0 none … 1 full), the shimmer
+ * of a thing just appearing.
+ */
+data class Lift(val dy: Float = 0f, val scale: Float = 1f, val growY: Float = 1f, val slide: Float = 0f, val glow: Float = 0f) {
+    val atRest: Boolean get() = dy == 0f && scale == 1f && growY == 1f && slide == 0f && glow == 0f
+
+    /** Away from its place (not a touch's small swell or a fading glow): its edges wait until it arrives. */
+    val away: Boolean get() = dy != 0f || slide != 0f || growY < 0.999f || scale < 0.97f
 }
 
 /** How an object comes into view, or answers a touch. */
 enum class LiftKind(val durationMs: Long) {
-    /** What stands on something — a wall, a slab, a stair, a chimney: it grows up from its foot. */
-    GROW(520L),
+    /** What lies on the ground — a slab, a terrace: it rises out of the ground and settles. */
+    RISE(620L),
 
-    /** A roof: it comes down onto the walls from above. */
-    DROP(640L),
+    /** What stands — a wall, a stair, a chimney: it is brought in from outside and above, set down, and settles. */
+    PLACE(680L),
+
+    /** A roof: it comes down onto the walls from above and settles. */
+    DROP(760L),
 
     /** Joinery and glass: it pops into its opening. */
-    POP(380L),
+    POP(420L),
 
     /** A touched element: it swells a little and settles. */
     PULSE(340L),
+
+    /** The house warming up before its entrance: every object a speck, drawn and not seen. */
+    SPECK(Long.MAX_VALUE),
 }
 
 /**
  * An object's way into view (the entrance, a stage of the time machine, a layer switched back on) and its answer to a
  * touch: a rigid placement of the object's own renderables for a few hundred milliseconds, then exactly where the
  * model put it. The kind is read from the object's parts — what it is made of — never from a rule about a house.
+ *
+ * v3.57.1 (OWNER: "za mało ruchu i magii — pojawianie się, ruch, dostawianie elementów"): an element is SET IN PLACE —
+ * brought in from outside the house and above, set down with a small bounce, squashed a little as it lands — and it
+ * appears with a glow that fades as it settles.
  */
 object ObjectLift {
-    /** How far above its place a roof starts. */
-    const val DROP_FROM_M = 1.8f
+    /** How far above its place a roof starts, and a standing element. */
+    const val DROP_FROM_M = 2.6f
+    const val PLACE_FROM_M = 1.1f
+
+    /** How far outside its place a standing element starts. */
+    const val SLIDE_FROM_M = 1.6f
+
+    /** How far below the ground a lying element starts, as a share of its own height (at least [RISE_MIN_M]). */
+    const val RISE_MIN_M = 0.5f
 
     /** How much a touched element swells at its fullest. */
     const val PULSE_SCALE = 0.028f
 
-    /** Objects that come into view together start this far apart, lowest first, and never later than [STAGGER_MAX_MS]. */
-    const val STAGGER_MS = 16L
-    const val STAGGER_MAX_MS = 260L
+    /** Outside the entrance, objects that come into view together start this far apart, and never later than [STAGGER_MAX_MS]. */
+    const val STAGGER_MS = 22L
+    const val STAGGER_MAX_MS = 320L
 
     fun kindOf(parts: Collection<GeometryPart>): LiftKind = when {
         parts.any { it == GeometryPart.ROOF } -> LiftKind.DROP
@@ -211,28 +282,62 @@ object ObjectLift {
             it.isTranslucent || it == GeometryPart.WINDOW_FRAME || it == GeometryPart.DOOR_FRAME || it == GeometryPart.DOOR_LEAF ||
                 it == GeometryPart.DOOR_PANEL || it == GeometryPart.ROOFLIGHT_FRAME
         } -> LiftKind.POP
-        else -> LiftKind.GROW
+        parts.any { it == GeometryPart.SLAB || it == GeometryPart.TERRACE || it == GeometryPart.TERRACE_COVER || it == GeometryPart.BALCONY } -> LiftKind.RISE
+        else -> LiftKind.PLACE
+    }
+
+    /** A landing: 1 at the start, 0 at rest, touching down at 62 % of the way and rebounding 9 % once. */
+    internal fun landing(k: Float): Float {
+        val touch = 0.62f
+        return if (k < touch) {
+            val u = k / touch
+            1f - u * u
+        } else {
+            val u = (k - touch) / (1f - touch)
+            0.09f * sin(PI.toFloat() * u) * (1f - u)
+        }
+    }
+
+    /** The squash of a thing that has just landed: 1 until it touches down, a dip of 5 % and back. */
+    internal fun squash(k: Float): Float {
+        val touch = 0.62f
+        if (k < touch) return 1f
+        val u = (k - touch) / (1f - touch)
+        return 1f - 0.05f * sin(PI.toFloat() * u) * (1f - u)
     }
 
     /**
      * The placement [elapsedMs] after the lift began: its starting pose before it begins (an object waiting its
-     * turn is not yet in place), null once it is over — the object is where the model put it.
+     * turn is not yet in place, and not yet seen: scale 0), null once it is over — the object is where the model
+     * put it.
      */
     fun at(kind: LiftKind, elapsedMs: Long): Lift? {
+        if (kind == LiftKind.SPECK) return Lift(scale = Entrance.SPECK)
         if (elapsedMs >= kind.durationMs) return null
+        // waiting its turn: there, as a speck (drawn, so nothing is uploaded late), not seen
+        if (elapsedMs < 0 && kind != LiftKind.PULSE) return Lift(scale = Entrance.SPECK)
         val k = (max(elapsedMs, 0L).toFloat() / kind.durationMs).coerceIn(0f, 1f)
         val out = 1f - (1f - k) * (1f - k) * (1f - k)
+        // the glow of appearing: full as it starts, gone by the time it has settled
+        val glow = (1f - k) * (1f - k)
+        // it grows to its size in the first fifth of its way: it appears, it is not switched on
+        val arrive = (k / 0.2f).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
         return when (kind) {
-            LiftKind.GROW -> Lift(growY = 0.02f + 0.98f * out)
-            LiftKind.DROP -> Lift(dy = DROP_FROM_M * (1f - out))
+            LiftKind.RISE -> Lift(growY = (0.04f + 0.96f * out) * (1f + 0.06f * sin(PI.toFloat() * k) * (1f - k)), glow = glow)
+            LiftKind.PLACE -> Lift(dy = PLACE_FROM_M * landing(k), slide = SLIDE_FROM_M * (1f - out), scale = 0.55f + 0.45f * arrive, growY = squash(k), glow = glow)
+            LiftKind.DROP -> Lift(dy = DROP_FROM_M * landing(k), scale = 0.8f + 0.2f * arrive, growY = squash(k), glow = glow)
             // past its size and back: a little spring as it seats
-            LiftKind.POP -> Lift(scale = 0.6f + 0.4f * out + 0.05f * sin(PI.toFloat() * k) * k)
+            LiftKind.POP -> Lift(scale = (0.3f + 0.7f * out) * (1f + 0.09f * sin(PI.toFloat() * k) * (1f - k)), glow = glow)
             LiftKind.PULSE -> Lift(scale = 1f + PULSE_SCALE * sin(PI.toFloat() * k))
+            LiftKind.SPECK -> Lift(scale = Entrance.SPECK)
         }
     }
 
-    /** [lift] as a column-major 4×4 about [bounds]: scaled about its centre (grown from its foot), then raised. */
-    fun matrix(lift: Lift, bounds: Bounds): FloatArray {
+    /**
+     * [lift] as a column-major 4×4 about [bounds]: scaled about its centre (grown and squashed from its foot), raised,
+     * and pushed out along ([outX], [outZ]) — the unit direction in plan from the middle of the house to the object.
+     */
+    fun matrix(lift: Lift, bounds: Bounds, outX: Float = 0f, outZ: Float = 0f): FloatArray {
         val cx = ((bounds.min.x + bounds.max.x) / 2.0).toFloat()
         val cz = ((bounds.min.z + bounds.max.z) / 2.0).toFloat()
         val py = if (lift.growY != 1f) bounds.min.y.toFloat() else ((bounds.min.y + bounds.max.y) / 2.0).toFloat()
@@ -242,9 +347,47 @@ object ObjectLift {
             sx, 0f, 0f, 0f,
             0f, sy, 0f, 0f,
             0f, 0f, sx, 0f,
-            cx * (1f - sx), py * (1f - sy) + lift.dy, cz * (1f - sx), 1f,
+            cx * (1f - sx) + outX * lift.slide, py * (1f - sy) + lift.dy, cz * (1f - sx) + outZ * lift.slide, 1f,
         )
     }
 
+    /** The glow of a thing just appearing, as the emissive the renderer adds: a warm white. */
+    val GLOW = floatArrayOf(1.0f, 0.86f, 0.62f)
+    const val GLOW_STRENGTH = 2.6f
+
     val IDENTITY: FloatArray = floatArrayOf(1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f)
+}
+
+/**
+ * v3.57.1 (OWNER: "dachówka po położeniu powinna zrobić falę jak na stadionie, tylko taki organiczny"): once a roof
+ * has landed, a wave runs along it through its covering — each tile lifts off the roof as the front passes and lies
+ * down again, a little early here and a little late there. The covering's material moves its own vertices along the
+ * roof's normal (`technical.mat`, `wave`); the tiles, the roof and the model are untouched, and a still roof draws
+ * exactly as before.
+ */
+object TileWave {
+    /** How long the wave takes to cross the roof. */
+    const val DURATION_MS = 1_900L
+
+    /** How long the lifted band is along the roof, and how high a tile lifts at its crest. */
+    const val WIDTH_M = 2.6
+    const val HEIGHT_M = 0.16
+
+    /**
+     * The material's `wave` for a roof of [bounds] [elapsedMs] after it landed: (direction x, direction z, the front's
+     * position along the direction in metres, height) — the direction is the roof's longer side in plan, the front
+     * runs from before its near end to past its far end. Null when the wave is over (the parameter is then zero).
+     */
+    fun params(bounds: Bounds, elapsedMs: Long): FloatArray? {
+        if (elapsedMs < 0 || elapsedMs >= DURATION_MS || bounds.isEmpty) return null
+        val alongX = bounds.max.x - bounds.min.x >= bounds.max.z - bounds.min.z
+        val lo = if (alongX) bounds.min.x else bounds.min.z
+        val hi = if (alongX) bounds.max.x else bounds.max.z
+        val k = elapsedMs.toDouble() / DURATION_MS
+        // the front runs at an even pace; the band is wholly off the roof at both ends (with room for its wobble)
+        val front = (lo - 0.6) + (hi - lo + WIDTH_M + 1.2) * k
+        // the height swells in and dies away, so the wave neither pops up nor stops dead
+        val swell = sin(PI * k.coerceIn(0.0, 1.0)).let { kotlin.math.sqrt(it.coerceAtLeast(0.0)) }
+        return floatArrayOf(if (alongX) 1f else 0f, if (alongX) 0f else 1f, front.toFloat(), (HEIGHT_M * swell).toFloat())
+    }
 }

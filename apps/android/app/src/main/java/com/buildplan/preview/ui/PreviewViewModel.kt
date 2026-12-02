@@ -146,7 +146,8 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     private var lastTapAtMs = 0L
     private var lastTapObjectId: String? = null
 
-    private class Animation(val from: OrbitPose, val to: OrbitPose, val startedAtMs: Long, val durationMs: Long = PoseAnimation.durationFor(from, to))
+    /** [onMotionClock]: timed by the frame clock ([motionClockMs]) instead of the wall clock — the entrance's flight. */
+    private class Animation(val from: OrbitPose, val to: OrbitPose, val startedAtMs: Long, val durationMs: Long = PoseAnimation.durationFor(from, to), val onMotionClock: Boolean = false)
 
     val scene: ModelScene? get() = (screen as? ScreenState.Ready)?.scene
 
@@ -259,6 +260,9 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                     motions.keys.associateWith { id -> model.objectById(id)?.parts?.map { it.part }.orEmpty() },
                 )
                 entrance = null
+                entrancePending = null
+                speckLifts = emptyMap()
+                waves.clear()
                 visitingRoomId = null
                 loadRoomNames(model.key)
                 lifts.clear()
@@ -304,7 +308,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
      */
     fun poseAt(nowMs: Long): OrbitPose {
         val running = animation ?: return pose
-        val t = (nowMs - running.startedAtMs).toDouble() / running.durationMs
+        val t = ((if (running.onMotionClock) motionClockMs else nowMs) - running.startedAtMs).toDouble() / running.durationMs
         if (t >= 1.0) {
             animation = null
             pose = running.to
@@ -602,6 +606,12 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         aliveTouchMs = nowMs
         stopSway(nowMs)
         entrance = null
+        // a touch while the entrance still waited: the house simply stands, from home
+        entrancePending?.let { pending ->
+            entrancePending = null
+            speckLifts = emptyMap()
+            pose = pending.target
+        }
     }
 
     /** Something opened or closed over the house. Once all is closed after the switch was turned on, it starts soon. */
@@ -724,15 +734,17 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         val steps = if (aliveOn && !touchExploration && viewer.construction == null && !viewer.isIsolating) entranceSteps(model) else emptyList()
         if (steps.isNotEmpty()) {
             val e = com.buildplan.preview.presentation.Entrance
+            // v3.57.1: the camera waits at the start of its flight and the house as a speck (drawn, not seen) until
+            // the app has drawn enough frames on time; only then does anything move ([entranceWarm])
             pose = camera.clamp(target.copy(yawDeg = target.yawDeg + e.FLIGHT_TURN_DEG, pitchDeg = target.pitchDeg + e.FLIGHT_RISE_DEG, distance = target.distance * e.FLIGHT_DISTANCE))
-            animation = Animation(pose, target, nowMs, e.flightMs(steps.size))
-            entrance = EntranceRun(nowMs, steps)
-            // nothing stands yet: every stage's objects come into view with their lift
-            liftSeen = emptySet()
-            liftViewer = null
+            animation = null
+            val geometry = model.objects.filter { it.hasGeometry }.map { it.id }.toSet()
+            val counts = steps.mapIndexed { i, standing -> (standing - (if (i == 0) emptySet() else steps[i - 1])).count { it in geometry } }
+            entrancePending = EntrancePending(steps, e.schedule(counts), target, nowMs)
+            val speck = com.buildplan.preview.presentation.Lift(scale = e.SPECK)
+            speckLifts = geometry.associateWith { speck }
             lastInteractionMs = nowMs
             aliveTouchMs = nowMs
-            swayIdleFromMs = nowMs + e.flightMs(steps.size)
             return
         }
         pose = camera.clamp(target.copy(yawDeg = target.yawDeg + ARRIVAL_TURN_DEG, pitchDeg = target.pitchDeg + ARRIVAL_RISE_DEG, distance = target.distance * ARRIVAL_DISTANCE))
@@ -766,9 +778,26 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     /** The last touch (or hold change): left alone longer than the sway's longest run, the house rests. */
     private var aliveTouchMs = 0L
 
-    private class EntranceRun(val startMs: Long, val steps: List<Set<String>>)
+    /**
+     * The frame clock: the sum of the frame times, each at most [com.buildplan.preview.camera.Turntable.MAX_FRAME_MS].
+     * Everything the house does by itself in a short time (the entrance, an object's way into view, the tiles' wave)
+     * is timed by it, never by the wall clock: a frame that comes late is a pause, not a jump (v3.57.1).
+     */
+    private var motionClockMs = 0L
 
+    /** The entrance waiting for the app: its stages and their times, where the camera will land, and since when it waits. */
+    private class EntrancePending(val steps: List<Set<String>>, val schedule: LongArray, val target: OrbitPose, val sinceMs: Long) {
+        var framesAtStart = -1L
+    }
+
+    /** [startClock] on the frame clock. */
+    private class EntranceRun(val startClock: Long, val steps: List<Set<String>>, val schedule: LongArray)
+
+    private var entrancePending: EntrancePending? = null
     private var entrance: EntranceRun? = null
+
+    /** While the entrance waits: every object a speck. One map, made once. */
+    private var speckLifts: Map<String, com.buildplan.preview.presentation.Lift> = emptyMap()
 
     /** What stands after each construction stage that has geometry in [model], in the planned order (the time machine's own rule). */
     private fun entranceSteps(model: ModelScene): List<Set<String>> {
@@ -778,20 +807,45 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
             .mapNotNull { projection.visibleIds(com.buildplan.preview.progress.ConstructionView.AtStage(it)) }
     }
 
-    /** True while the house is being built at its entrance. */
-    val isEntering: Boolean get() = entrance != null
+    /** True while the house waits for its entrance or is being built at it. */
+    val isEntering: Boolean get() = entrance != null || entrancePending != null
+
+    /** True while the entrance waits for the app: the frames are drawn (that is the waiting), though nothing changes. */
+    val isWarming: Boolean get() = entrancePending != null
+
+    /**
+     * One frame of waiting: [framesDrawn] is the renderer's count of frames drawn so far, [frameMs] the time since
+     * the last frame. Once the app is ready (`Entrance.warmedUp`), the build and the flight begin, on the frame clock.
+     */
+    fun entranceWarm(framesDrawn: Long, frameMs: Long, nowMs: Long) {
+        val pending = entrancePending ?: return
+        if (pending.framesAtStart < 0) pending.framesAtStart = framesDrawn
+        val e = com.buildplan.preview.presentation.Entrance
+        if (!e.warmedUp((framesDrawn - pending.framesAtStart).toInt(), frameMs, nowMs - pending.sinceMs)) return
+        entrancePending = null
+        speckLifts = emptyMap()
+        entrance = EntranceRun(motionClockMs, pending.steps, pending.schedule)
+        animation = Animation(pose, pending.target, motionClockMs, e.flightMs(pending.schedule), onMotionClock = true)
+        // nothing stands yet: every stage's objects come into view with their lift
+        lifts.clear()
+        liftSeen = emptySet()
+        liftViewer = null
+        lastInteractionMs = nowMs
+        aliveTouchMs = nowMs
+        swayIdleFromMs = nowMs + e.flightMs(pending.schedule)
+    }
 
     private var frameViewerFor: ViewerState? = null
     private var frameViewerStep = -1
     private var frameViewerNow: ViewerState? = null
 
     /**
-     * What the renderer draws at [nowMs]: the viewer's own state, less — during the entrance — what has not been
-     * built yet. The owner's state is not touched: the timeline, the layers and the selection read [viewer].
+     * What the renderer draws now: the viewer's own state, less — during the entrance — what has not been built yet.
+     * The owner's state is not touched: the timeline, the layers and the selection read [viewer].
      */
     fun frameViewer(nowMs: Long): ViewerState {
         val run = entrance ?: return viewer
-        val step = com.buildplan.preview.presentation.Entrance.stageAt(nowMs - run.startMs, run.steps.size)
+        val step = com.buildplan.preview.presentation.Entrance.stageAt(motionClockMs - run.startClock, run.schedule)
         if (step == null) {
             entrance = null
             return viewer
@@ -805,9 +859,13 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         return frameViewerNow ?: viewer
     }
 
-    private class LiftRun(val kind: com.buildplan.preview.presentation.LiftKind, val startMs: Long)
+    /** [startClock] on the frame clock. */
+    private class LiftRun(val kind: com.buildplan.preview.presentation.LiftKind, val startClock: Long)
 
     private val lifts = HashMap<String, LiftRun>()
+
+    /** The roofs whose covering is in its wave, with the frame clock at which each landed. */
+    private val waves = HashMap<String, Long>()
 
     /** What was in view at the last frame, to tell what has just come into view; null before the first frame of a house. */
     private var liftSeen: Set<String>? = null
@@ -815,11 +873,17 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
 
     /**
      * Where the objects that have just come into view — a stage of the entrance or of the time machine, a layer
-     * switched back on — and a touched element stand at [nowMs] (`presentation.ObjectLift`); empty at rest.
+     * switched back on — and a touched element stand now (`presentation.ObjectLift`); empty at rest.
+     *
+     * v3.57.1: the elements of one stage are SET IN PLACE one after another going round the house (by the bearing of
+     * each from the middle of the house), not all at once; at the entrance each stage's elements are spread over the
+     * stage's own time (`Entrance.schedule`).
      */
     fun liftsAt(nowMs: Long): Map<String, com.buildplan.preview.presentation.Lift> {
         val model = scene ?: return emptyMap()
+        if (entrancePending != null) return speckLifts
         val shownBy = frameViewer(nowMs)
+        val clock = motionClockMs
         if (shownBy !== liftViewer) {
             liftViewer = shownBy
             val before = liftSeen
@@ -827,28 +891,60 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
             liftSeen = now
             // the first frame of a house (no entrance) shows it standing; so does a house with animations off
             if (before != null && aliveOn && !reducedMotion) {
-                val arriving = (now - before).mapNotNull { model.objectById(it) }.filter { it.hasGeometry }.sortedBy { it.bounds.min.y }
+                val middle = model.bounds.center
+                val arriving = (now - before).mapNotNull { model.objectById(it) }.filter { it.hasGeometry }
+                    // storey by storey from the ground up, and round the house within a storey
+                    .sortedWith(compareBy({ kotlin.math.floor(it.bounds.min.y / 1.5) }, { kotlin.math.atan2(it.bounds.center.z - middle.z, it.bounds.center.x - middle.x) }))
                 val lift = com.buildplan.preview.presentation.ObjectLift
-                for ((i, obj) in arriving.withIndex()) {
-                    lifts[obj.id] = LiftRun(lift.kindOf(obj.parts.map { it.part }), nowMs + minOf(i * lift.STAGGER_MS, lift.STAGGER_MAX_MS))
+                val e = com.buildplan.preview.presentation.Entrance
+                val run = entrance
+                val step = if (run != null) e.stageAt(clock - run.startClock, run.schedule) else null
+                // at the entrance: from the stage's own start, spread over its own time; otherwise from now, close together
+                val first = if (run != null && step != null) run.startClock + run.schedule[step] + e.STAGE_LEAD_MS else clock
+                val gap = when {
+                    arriving.size <= 1 -> 0L
+                    run != null && step != null -> e.spreadIn(run.schedule, step) / (arriving.size - 1)
+                    else -> minOf(lift.STAGGER_MS, lift.STAGGER_MAX_MS / (arriving.size - 1))
                 }
+                for ((i, obj) in arriving.withIndex()) lifts[obj.id] = LiftRun(lift.kindOf(obj.parts.map { it.part }), first + i * gap)
             }
         }
         if (lifts.isEmpty()) return emptyMap()
         val out = HashMap<String, com.buildplan.preview.presentation.Lift>(lifts.size)
         val done = ArrayList<String>()
         for ((id, run) in lifts) {
-            val lift = com.buildplan.preview.presentation.ObjectLift.at(run.kind, nowMs - run.startMs)
+            val lift = com.buildplan.preview.presentation.ObjectLift.at(run.kind, clock - run.startClock)
             if (lift == null) done.add(id) else out[id] = lift
         }
-        for (id in done) lifts.remove(id)
+        for (id in done) {
+            // a roof that has just landed: its covering makes its wave
+            if (lifts[id]?.kind == com.buildplan.preview.presentation.LiftKind.DROP) waves[id] = clock
+            lifts.remove(id)
+        }
+        return out
+    }
+
+    /**
+     * v3.57.1: the material's `wave` for each roof whose covering is in its wave now (`presentation.TileWave`), by
+     * roof id; empty when every roof lies still.
+     */
+    fun wavesAt(): Map<String, List<Float>> {
+        if (waves.isEmpty()) return emptyMap()
+        val model = scene ?: return emptyMap()
+        val out = HashMap<String, List<Float>>(waves.size)
+        val done = ArrayList<String>()
+        for ((id, start) in waves) {
+            val params = model.objectById(id)?.let { com.buildplan.preview.presentation.TileWave.params(it.bounds, motionClockMs - start) }
+            if (params == null) done.add(id) else out[id] = params.toList()
+        }
+        for (id in done) waves.remove(id)
         return out
     }
 
     /** A touched element answers: it swells a little and settles (never with animations off, never while it is coming into view). */
     private fun pulse(objectId: String, nowMs: Long) {
         if (!aliveOn || reducedMotion || objectId in lifts) return
-        lifts[objectId] = LiftRun(com.buildplan.preview.presentation.LiftKind.PULSE, nowMs)
+        lifts[objectId] = LiftRun(com.buildplan.preview.presentation.LiftKind.PULSE, motionClockMs)
     }
 
     private var swaying = false
@@ -873,7 +969,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
      * turns the house all the way round instead.
      */
     fun swayStep(nowMs: Long, frameMs: Long): Boolean {
-        val held = aliveHeld || turntableOn || fingerDown || manipulating || gliding || animation != null || entrance != null ||
+        val held = aliveHeld || turntableOn || fingerDown || manipulating || gliding || animation != null || isEntering ||
             viewer.selectedObjectId != null || viewer.isIsolating || nothingShown || visitingRoomId != null ||
             pose.projection != com.buildplan.preview.camera.Projection.PERSPECTIVE
         if (held) {
@@ -908,7 +1004,9 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
      * alone longer than the sway's longest run.
      */
     fun aliveStep(nowMs: Long, frameMs: Long): Boolean {
-        val running = !aliveHeld && entrance == null && scene != null && !nothingShown &&
+        // the frame clock always runs: a lift or a wave under way finishes whatever holds the house
+        if (frameMs > 0) motionClockMs += frameMs.coerceAtMost(com.buildplan.preview.camera.Turntable.MAX_FRAME_MS)
+        val running = !aliveHeld && !isEntering && scene != null && !nothingShown &&
             nowMs - aliveTouchMs < com.buildplan.preview.presentation.Sway.MAX_MS
         if (running && frameMs > 0) aliveClockMs += frameMs.coerceAtMost(com.buildplan.preview.camera.Turntable.MAX_FRAME_MS)
         return running

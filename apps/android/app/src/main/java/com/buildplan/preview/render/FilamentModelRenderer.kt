@@ -337,6 +337,7 @@ class FilamentModelRenderer(
         opennessNow = emptyMap()
         liftsNow = emptyMap()
         liftedAway = emptySet()
+        wavesNow = emptyMap()
         diagnostics.modelUploads += 1
         diagnostics.renderableObjects = model?.all?.size ?: 0
         diagnostics.visibleObjects = 0
@@ -478,15 +479,27 @@ class FilamentModelRenderer(
         val entities = model ?: return false
         val scene = uploadedScene ?: return false
         if (lifts == liftsNow) return false
+        val middle = scene.bounds.center
         for (id in lifts.keys + liftsNow.keys) {
             val lift = lifts[id]
-            if (lift == liftsNow[id]) continue
+            val before = liftsNow[id]
+            if (lift == before) continue
             val obj = scene.objectById(id) ?: continue
-            entities.setLift(engine, id, lift?.takeUnless { it.atRest }?.let { com.buildplan.preview.presentation.ObjectLift.matrix(it, obj.bounds) })
+            // out of the house in plan: from its middle to the object's (an object at the middle is not pushed)
+            val c = obj.bounds.center
+            val ox = (c.x - middle.x).toFloat()
+            val oz = (c.z - middle.z).toFloat()
+            val len = kotlin.math.sqrt(ox * ox + oz * oz)
+            val outX = if (len > 0.05f) ox / len else 0f
+            val outZ = if (len > 0.05f) oz / len else 0f
+            entities.setLift(engine, id, lift?.takeUnless { it.atRest }?.let { com.buildplan.preview.presentation.ObjectLift.matrix(it, obj.bounds, outX, outZ) })
+            // v3.57.1: the glow of a thing just appearing, over the look's own emissive
+            val glow = lift?.glow ?: 0f
+            if (glow != (before?.glow ?: 0f)) entities.byId[id]?.setGlow(glow)
         }
         liftsNow = lifts
-        // away from its place (growing, dropping, popping in): not a touch's small swell, which keeps its edges
-        val away = lifts.filterValues { it.dy != 0f || it.growY < 0.999f || it.scale < 0.97f }.keys
+        // away from its place (arriving): not a touch's small swell or a fading glow, which keep their edges
+        val away = lifts.filterValues { it.away }.keys
         if (away != liftedAway) {
             liftedAway = away.toSet()
             currentState?.let { refreshOverlays(it, visibleNow) }
@@ -496,6 +509,26 @@ class FilamentModelRenderer(
 
     /** The objects standing away from their place now: their edges wait until they arrive. */
     private var liftedAway: Set<String> = emptySet()
+
+    /** v3.57.1: the roofs whose covering is in its wave now (`presentation.TileWave`), with the material's `wave`. */
+    private var wavesNow: Map<String, List<Float>> = emptyMap()
+
+    /**
+     * Run the wave through each roof's covering: [waves] is the material's `wave` per roof id; a roof left out lies
+     * still (its parameter is zero, the material exactly as before). True when anything changed (a frame is needed).
+     */
+    fun setWaves(waves: Map<String, List<Float>>): Boolean {
+        val entities = model ?: return false
+        if (waves == wavesNow) return false
+        for (id in waves.keys + wavesNow.keys) {
+            val w = waves[id]
+            if (w == wavesNow[id]) continue
+            val cover = entities.byId[id]?.cover ?: continue
+            if (w == null) cover.instance.setParameter("wave", 0f, 0f, 0f, 0f) else cover.instance.setParameter("wave", w[0], w[1], w[2], w[3])
+        }
+        wavesNow = waves
+        return true
+    }
 
     /** The look's own sun direction, and how far the wandering sun has turned it (`presentation.SunDrift`). */
     private var sunBase: FloatArray = PresentationLook.SUN_DIRECTION
@@ -858,6 +891,27 @@ class ObjectEntity(
         target.setPolygonOffset(o, o)
     }
 
+    private var glow = 0f
+
+    /**
+     * v3.57.1: light the object from within by [amount] (0 none … 1 full) over each part's own emissive — the
+     * shimmer of a thing just appearing (`presentation.ObjectLift`). A selected object keeps the selection's light.
+     */
+    fun setGlow(amount: Float) {
+        glow = amount
+        if (selected) return
+        val g = com.buildplan.preview.presentation.ObjectLift.GLOW
+        val k = amount * com.buildplan.preview.presentation.ObjectLift.GLOW_STRENGTH
+        for (i in instances.indices) {
+            val r = ownEmissive[i * 3] + g[0] * k
+            val gr = ownEmissive[i * 3 + 1] + g[1] * k
+            val b = ownEmissive[i * 3 + 2] + g[2] * k
+            instances[i].setParameter("emissive", r, gr, b)
+            seeThrough[i]?.setParameter("emissive", r, gr, b)
+        }
+        cover?.instance?.setParameter("emissive", g[0] * k, g[1] * k, g[2] * k)
+    }
+
     fun setSelected(selected: Boolean) {
         this.selected = selected
         for (i in instances.indices) {
@@ -1012,6 +1066,16 @@ class ModelEntities(
                 instance.setParameter("metallic", a.metallic)
                 instance.setParameter("reflectance", a.reflectance)
                 entity.setOwnEmissive(i, instance, a.emissiveRed, a.emissiveGreen, a.emissiveBlue)
+                if (!opaquePart) {
+                    // v3.57.1 (OWNER, APK 1374: the panes flicker as the model is turned): glass writes depth, so the
+                    // pane nearest the eye hides the panes behind it whatever order they were drawn in — two panes
+                    // blended in a changing order was the flicker. Never in the see-through look (X-ray writes no
+                    // depth, so every edge is drawn), never for a marker (a room's floor zone, a placeholder). And
+                    // the sky's sheen at a glancing angle, in the look's own backdrop colour.
+                    instance.setDepthWrite(!mode.seeThrough && GlassOrder.writesDepth(part.part))
+                    val sheen = if (mode.seeThrough || !GlassOrder.writesDepth(part.part)) 0f else GlassOrder.SHEEN
+                    instance.setParameter("sheen", look.background[0], look.background[1], look.background[2], sheen)
+                }
                 if (opaquePart && !mode.seeThrough) {
                     entity.setOwnDepthOffset(i, instance, look.surfaceDepthOffset)
                     // stage G: the finish's pattern in DETAILED, zeros in every other look (the material as before)

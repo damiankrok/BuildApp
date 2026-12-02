@@ -11,6 +11,8 @@ import com.buildplan.preview.presentation.ObjectLift
 import com.buildplan.preview.presentation.PresentationMode
 import com.buildplan.preview.presentation.SunDrift
 import com.buildplan.preview.presentation.Sway
+import com.buildplan.preview.presentation.TileWave
+import com.buildplan.preview.render.GlassOrder
 import com.buildplan.preview.progress.ConstructionStageKey
 import com.buildplan.preview.progress.ConstructionView
 import com.buildplan.preview.progress.StageProjection
@@ -37,18 +39,37 @@ class LivelinessTest {
     // --- the entrance ---------------------------------------------------------
 
     @Test
-    fun `the entrance stands the stages up one after another and then is over`() {
-        val stages = 6
-        assertEquals(0, Entrance.stageAt(0, stages))
-        assertEquals(0, Entrance.stageAt(-50, stages))
-        val step = Entrance.stepMs(stages)
-        for (i in 0 until stages) assertEquals(i, Entrance.stageAt(i * step + step / 2, stages))
-        assertNull("over: the whole design stands", Entrance.stageAt(Entrance.buildMs(stages), stages))
-        assertNull("nothing to build", Entrance.stageAt(0, 0))
-        // never slower than it is worth waiting for, never a stage that only flashes
-        assertTrue(Entrance.buildMs(stages) in 3_000L..6_000L)
-        assertTrue(Entrance.stepMs(40) >= Entrance.MIN_STEP_MS)
-        assertTrue("the camera lands after the last stage stands", Entrance.flightMs(stages) > Entrance.buildMs(stages))
+    fun `the entrance waits for the app, then stands the stages up one after another and is over`() {
+        // it waits for enough frames, and for one that came on time; and never for ever
+        assertFalse(Entrance.warmedUp(framesDrawn = 3, lastFrameMs = 16, waitedMs = 100))
+        assertFalse("a late frame is not a steady app", Entrance.warmedUp(Entrance.WARM_FRAMES, lastFrameMs = 80, waitedMs = 400))
+        assertFalse("the first callback has no frame time yet", Entrance.warmedUp(Entrance.WARM_FRAMES, lastFrameMs = 0, waitedMs = 400))
+        assertTrue(Entrance.warmedUp(Entrance.WARM_FRAMES, lastFrameMs = 16, waitedMs = 400))
+        assertTrue(Entrance.warmedUp(Entrance.WARM_FRAMES + 30, lastFrameMs = 33, waitedMs = 900))
+        assertTrue("it has waited long enough", Entrance.warmedUp(2, lastFrameMs = 200, waitedMs = Entrance.WARM_MAX_MS))
+
+        val counts = listOf(3, 30, 2, 5, 28, 1)
+        val schedule = Entrance.schedule(counts)
+        assertEquals(counts.size + 1, schedule.size)
+        assertEquals(0L, schedule.first())
+        for (i in counts.indices) {
+            assertTrue("stage $i has its lead and tail", schedule[i + 1] - schedule[i] >= Entrance.STAGE_LEAD_MS + Entrance.STAGE_TAIL_MS)
+            assertTrue("its spread fits its slot", Entrance.spreadIn(schedule, i) <= Entrance.spreadMs(counts[i]))
+        }
+        assertTrue("a crowded stage takes longer than a single element", schedule[2] - schedule[1] > schedule[6] - schedule[5])
+        assertTrue("worth watching, not worth waiting for: ${schedule.last()} ms", schedule.last() in 3_000L..Entrance.BUILD_MAX_MS)
+        assertTrue("the camera lands after the last stage began to settle", Entrance.flightMs(schedule) > schedule.last())
+        // however many elements, the build fits; the spreads shrink, the leads and tails stay
+        val crowded = Entrance.schedule(List(9) { 400 })
+        assertTrue(crowded.last() <= Entrance.BUILD_MAX_MS)
+        assertTrue(Entrance.spreadIn(crowded, 0) > 0)
+
+        assertEquals(0, Entrance.stageAt(0, schedule))
+        assertEquals(0, Entrance.stageAt(-50, schedule))
+        for (i in counts.indices) assertEquals(i, Entrance.stageAt((schedule[i] + schedule[i + 1]) / 2, schedule))
+        for (i in 1 until counts.size) assertEquals("a stage begins on its time", i, Entrance.stageAt(schedule[i], schedule))
+        assertNull("over: the whole design stands", Entrance.stageAt(schedule.last(), schedule))
+        assertNull("nothing to build", Entrance.stageAt(0, Entrance.schedule(emptyList())))
     }
 
     @Test
@@ -151,23 +172,97 @@ class LivelinessTest {
     // --- an object's way into view -------------------------------------------
 
     @Test
-    fun `an object comes into view its own way and ends exactly where the model put it`() {
+    fun `an object is set in its place its own way and ends exactly where the model put it`() {
         assertEquals(LiftKind.DROP, ObjectLift.kindOf(listOf(GeometryPart.ROOF, GeometryPart.ROOF_TRIM)))
         assertEquals(LiftKind.POP, ObjectLift.kindOf(listOf(GeometryPart.WINDOW_FRAME, GeometryPart.WINDOW_GLASS)))
         assertEquals(LiftKind.POP, ObjectLift.kindOf(listOf(GeometryPart.DOOR_FRAME, GeometryPart.DOOR_LEAF)))
-        assertEquals(LiftKind.GROW, ObjectLift.kindOf(listOf(GeometryPart.WALL)))
-        assertEquals(LiftKind.GROW, ObjectLift.kindOf(listOf(GeometryPart.SLAB)))
-        for (kind in LiftKind.entries) {
+        assertEquals("what stands is brought in and set down", LiftKind.PLACE, ObjectLift.kindOf(listOf(GeometryPart.WALL)))
+        assertEquals("what lies rises out of the ground", LiftKind.RISE, ObjectLift.kindOf(listOf(GeometryPart.SLAB)))
+        assertEquals(LiftKind.RISE, ObjectLift.kindOf(listOf(GeometryPart.TERRACE, GeometryPart.TERRACE_COVER)))
+        for (kind in LiftKind.entries - LiftKind.SPECK) {
             assertNull("$kind is over", ObjectLift.at(kind, kind.durationMs))
-            assertNotNull("$kind waits in its starting pose", ObjectLift.at(kind, -200))
-            assertEquals(ObjectLift.at(kind, 0), ObjectLift.at(kind, -200))
             val late = ObjectLift.at(kind, kind.durationMs - 1)!!
-            assertTrue("$kind arrives without a jump: $late", abs(late.dy) < 0.01f && abs(late.scale - 1f) < 0.01f && abs(late.growY - 1f) < 0.01f)
+            assertTrue(
+                "$kind arrives without a jump: $late",
+                abs(late.dy) < 0.01f && abs(late.slide) < 0.01f && abs(late.scale - 1f) < 0.01f && abs(late.growY - 1f) < 0.01f && late.glow < 0.01f,
+            )
         }
-        assertTrue("a wall starts from its foot", ObjectLift.at(LiftKind.GROW, 0)!!.growY < 0.05f)
-        assertEquals("a roof starts above its place", ObjectLift.DROP_FROM_M, ObjectLift.at(LiftKind.DROP, 0)!!.dy, 1e-6f)
-        val swell = ObjectLift.at(LiftKind.PULSE, LiftKind.PULSE.durationMs / 2)!!.scale
-        assertEquals("a touch is answered, gently", 1f + ObjectLift.PULSE_SCALE, swell, 1e-4f)
+        // waiting its turn, an arriving object is a speck: drawn, not seen, its edges not yet drawn
+        for (kind in listOf(LiftKind.RISE, LiftKind.PLACE, LiftKind.DROP, LiftKind.POP)) {
+            val waiting = ObjectLift.at(kind, -200)!!
+            assertEquals(Entrance.SPECK, waiting.scale, 0f)
+            assertTrue(waiting.away)
+            assertTrue("$kind appears with a glow", ObjectLift.at(kind, 0)!!.glow > 0.9f)
+            assertTrue("$kind is away from its place as it starts", ObjectLift.at(kind, 0)!!.away)
+        }
+        assertEquals("the house warming up is a speck for as long as it takes", Entrance.SPECK, ObjectLift.at(LiftKind.SPECK, 1_000_000L)!!.scale, 0f)
+        // a wall comes from outside and above; a roof from higher still; a slab out of the ground
+        val wall = ObjectLift.at(LiftKind.PLACE, 0)!!
+        assertEquals(ObjectLift.SLIDE_FROM_M, wall.slide, 1e-6f)
+        assertEquals(ObjectLift.PLACE_FROM_M, wall.dy, 1e-6f)
+        assertEquals(ObjectLift.DROP_FROM_M, ObjectLift.at(LiftKind.DROP, 0)!!.dy, 1e-6f)
+        assertTrue(ObjectLift.at(LiftKind.RISE, 0)!!.growY < 0.06f)
+        // set down: it touches, rebounds a little once and never goes through its place; it squashes as it lands
+        var touched = false
+        var rebound = 0f
+        var squashed = 1f
+        for (ms in 0L until LiftKind.DROP.durationMs step 8) {
+            val l = ObjectLift.at(LiftKind.DROP, ms)!!
+            assertTrue("never below its place", l.dy >= -1e-6f)
+            if (l.dy < 0.02f) touched = true
+            if (touched) rebound = maxOf(rebound, l.dy)
+            squashed = minOf(squashed, l.growY)
+        }
+        assertTrue("it rebounds, a little: $rebound", rebound in 0.02f..0.2f)
+        assertTrue("it squashes as it lands: $squashed", squashed in 0.94f..0.99f)
+        val swell = ObjectLift.at(LiftKind.PULSE, LiftKind.PULSE.durationMs / 2)!!
+        assertEquals("a touch is answered, gently", 1f + ObjectLift.PULSE_SCALE, swell.scale, 1e-4f)
+        assertFalse("a touched element keeps its edges", swell.away)
+        assertEquals(0f, swell.glow, 0f)
+    }
+
+    @Test
+    fun `the tiles' wave crosses the whole roof along its longer side and leaves it lying still`() {
+        val roof = Bounds(Vec3(0.0, 4.0, -15.0), Vec3(8.0, 8.0, 0.0))
+        assertNull(TileWave.params(roof, -1))
+        assertNull("over: the covering lies still", TileWave.params(roof, TileWave.DURATION_MS))
+        val start = TileWave.params(roof, 0)!!
+        val end = TileWave.params(roof, TileWave.DURATION_MS - 1)!!
+        // along the longer side in plan (here z), a unit direction
+        assertEquals(0f, start[0], 0f)
+        assertEquals(1f, start[1], 0f)
+        // the lifted band is off the roof at both ends, and no height at either
+        assertTrue("it starts before the near end", start[2] <= roof.min.z.toFloat())
+        assertTrue("it ends past the far end: ${end[2]}", end[2] - TileWave.WIDTH_M >= roof.max.z)
+        assertEquals(0f, start[3], 1e-6f)
+        assertTrue(end[3] < 0.05f)
+        var last = start[2]
+        var highest = 0f
+        for (ms in 0L until TileWave.DURATION_MS step 16) {
+            val w = TileWave.params(roof, ms)!!
+            assertTrue("the front only goes forward", w[2] >= last)
+            last = w[2]
+            highest = maxOf(highest, w[3])
+        }
+        assertEquals(TileWave.HEIGHT_M.toFloat(), highest, 0.005f)
+        // a roof longer the other way runs the wave the other way
+        val across = TileWave.params(Bounds(Vec3(0.0, 4.0, 0.0), Vec3(20.0, 8.0, 6.0)), 100)!!
+        assertEquals(1f, across[0], 0f)
+        assertEquals(0f, across[1], 0f)
+    }
+
+    @Test
+    fun `glass writes depth and markers are drawn before it, so the picture does not depend on the order`() {
+        for (part in GeometryPart.entries.filter { it.isTranslucent }) {
+            val glass = part == GeometryPart.WINDOW_GLASS || part == GeometryPart.DOOR_GLASS || part == GeometryPart.ROOFLIGHT_GLASS || part == GeometryPart.RAILING_INFILL
+            assertEquals("$part", glass, GlassOrder.writesDepth(part))
+        }
+        assertTrue(GeometryPart.entries.filter { !it.isTranslucent }.none { GlassOrder.writesDepth(it) })
+        assertTrue(GlassOrder.MARKER < GlassOrder.DEFAULT && GlassOrder.DEFAULT < GlassOrder.RAILING)
+        assertEquals(GlassOrder.MARKER, GlassOrder.priorityOf(listOf(GeometryPart.ROOM_FLOOR)))
+        assertEquals(GlassOrder.DEFAULT, GlassOrder.priorityOf(listOf(GeometryPart.WINDOW_GLASS)))
+        assertEquals(GlassOrder.RAILING, GlassOrder.priorityOf(listOf(GeometryPart.RAILING_INFILL)))
+        assertTrue(GlassOrder.SHEEN > 0f && GlassOrder.SHEEN <= 1f)
     }
 
     @Test
@@ -190,6 +285,14 @@ class LivelinessTest {
         // raised: every point by the same height
         val drop = ObjectLift.matrix(Lift(dy = 1.8f), box)
         assertArrayEquals(floatArrayOf(2f, 1.8f, 4f), apply(drop, 2f, 0f, 4f), 1e-5f)
+        // pushed out of the house along the direction given, and not at all without one
+        val slid = ObjectLift.matrix(Lift(slide = 1.5f), box, 0.6f, -0.8f)
+        assertArrayEquals(floatArrayOf(2.9f, 0f, 2.8f), apply(slid, 2f, 0f, 4f), 1e-5f)
+        assertArrayEquals(floatArrayOf(2f, 0f, 4f), apply(ObjectLift.matrix(Lift(slide = 1.5f), box), 2f, 0f, 4f), 1e-5f)
+        // a glow alone moves nothing
+        assertArrayEquals(ObjectLift.IDENTITY, ObjectLift.matrix(Lift(glow = 0.7f), box), 0f)
+        assertFalse(Lift(glow = 0.7f).atRest)
+        assertFalse(Lift(glow = 0.7f).away)
     }
 
     // --- the looks that live --------------------------------------------------

@@ -12,6 +12,16 @@
 
 ## Current summary (read first)
 
+- **v3.57.1 (2026-12-02): the OWNER's first device test (APK 1374) answered — APK 1375.**
+  ADR `docs/ADR-V3571-ENTRANCE-WARMUP-SET-IN-PLACE-TILE-WAVE-GLASS-DEPTH.md`.
+  - The entrance waits until the app has drawn 10 frames on time (the house a speck meanwhile) and runs on the
+    frame clock, not the wall clock: no stutter at the start.
+  - Elements are set in place one after another round the house (brought in, set down, a rebound and a squash, a
+    glow that fades); each stage has its own time.
+  - A roof that has landed sends a wave through its tiles (`wave` in `technical.mat`, a vertex displacement).
+  - Glass writes depth and its sun spot is softened; the sky's sheen is painted from the look's backdrop: the
+    panes no longer flicker as the model turns.
+  - Android UI: the OWNER tests on a phone.
 - **v3.57.0 (2026-12-02): the scenery — the model on its base, trees, the little people — APK 1374.**
   ADR `docs/ADR-V3570-SCENERY-BASE-TREES-LITTLE-PEOPLE.md`.
   - `presentation/Scenery.kt` (pure): a round base of lawn, a path of slabs to the entrance, swaying trees and

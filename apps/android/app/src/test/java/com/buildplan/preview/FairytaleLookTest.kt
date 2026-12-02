@@ -101,7 +101,7 @@ class FairytaleLookTest {
     fun `a railing's glass is drawn after every pane, panes where they were`() {
         assertTrue(GlassOrder.priorityOf(listOf(GeometryPart.RAILING_INFILL)) > GlassOrder.priorityOf(listOf(GeometryPart.WINDOW_GLASS)))
         assertEquals(GlassOrder.DEFAULT, GlassOrder.priorityOf(listOf(GeometryPart.WINDOW_GLASS, GeometryPart.DOOR_GLASS)))
-        assertEquals(GlassOrder.DEFAULT, GlassOrder.priorityOf(listOf(GeometryPart.ROOM_FLOOR)))
+        assertEquals("a marker is drawn before every pane (v3.57.1)", GlassOrder.MARKER, GlassOrder.priorityOf(listOf(GeometryPart.ROOM_FLOOR)))
         // before the ink and the grid, which stay on top (6, 7), and within Filament's 0..7
         assertTrue(GlassOrder.RAILING in 5..5)
         // the showcase's railings carry their glass in a renderable of their own parts

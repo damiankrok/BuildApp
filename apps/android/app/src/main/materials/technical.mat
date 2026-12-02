@@ -24,6 +24,15 @@
 //   z = hand-painted mottling (soft value noise),
 //   w = the model's top, metres (the painted light's height).
 // A zero `stylize` is the material exactly as it was.
+//
+// v3.57.1 (the tiles' wave): `wave` lifts the surface's own vertices along its
+// normal as a band travels over it — a roof covering's tiles rising and lying
+// down again like a stadium's wave, a little early here and late there:
+//   x, y = the wave's direction in plan (unit, world x and z),
+//   z    = where the front is along that direction, metres,
+//   w    = how high a vertex lifts at the crest, metres (0: no wave).
+// Only vertices move, and only while w > 0; a zero `wave` is the material
+// exactly as it was.
 material {
     name : technical,
     shadingModel : lit,
@@ -37,8 +46,35 @@ material {
         { type : float,  name : reflectance },
         { type : float3, name : emissive },
         { type : float4, name : pattern },
-        { type : float4, name : stylize }
+        { type : float4, name : stylize },
+        { type : float4, name : wave }
     ]
+}
+
+vertex {
+    float whash(highp vec2 i) { return fract(sin(dot(i, vec2(127.1, 311.7))) * 43758.5453); }
+    // soft value noise in [0, 1] over a 1 m lattice
+    float wnoise(highp vec2 x) {
+        highp vec2 i = floor(x);
+        vec2 f = fract(x);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(whash(i), whash(i + vec2(1.0, 0.0)), f.x), mix(whash(i + vec2(0.0, 1.0)), whash(i + vec2(1.0, 1.0)), f.x), f.y);
+    }
+
+    void materialVertex(inout MaterialVertexInputs material) {
+        vec4 w = materialParams.wave;
+        if (w.w > 0.0) {
+            highp vec3 p = (getUserWorldFromWorldMatrix() * material.worldPosition).xyz;
+            // organic: the front arrives up to 0.7 m early or late from place to place
+            float wobble = (wnoise(p.xz * 0.45) - 0.5) * 1.4;
+            float x = (w.z + wobble - dot(p.xz, w.xy)) / 2.6;
+            if (x > 0.0 && x < 1.0) {
+                float crest = sin(3.14159265 * x);
+                float lift = w.w * crest * crest * (0.75 + 0.5 * wnoise(p.xz * 1.3 + 9.0));
+                material.worldPosition.xyz += normalize(material.worldNormal) * lift;
+            }
+        }
+    }
 }
 
 fragment {
