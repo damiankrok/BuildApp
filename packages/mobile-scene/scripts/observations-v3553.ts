@@ -105,12 +105,25 @@ export const OBSERVATIONS_V3553: Observation[] = [
  */
 const FRONT_ELEVATION = 'elewacja-frontowa-…-b165fc1dadc0b7ef46c3d1d74725aea3__264.jpg sha256 fecf3358dc06bd19a774003f68f9ae388bfde0c8e44e1eba1b1b9df0365908c0'
 const GARDEN_ELEVATION = 'elewacja-ogrodowa-…-9b95a143134b5e1afdf79034a2391bd8__267.jpg sha256 f156ae82210a277f04aeaec210724204b78a4153da9393820ab3b6980debb13b'
-type Traced = { id: string; offset: number; width: number; height: number; heightFar: number; picture: string; px: string; printed: string }
+type Traced = { id: string; offset: number; width: number; short: number; tall: 'NEAR' | 'FAR'; roofId: string; picture: string; px: string; printed: string }
+/**
+ * v3.55.6 (OWNER on APK 1368: "linia trójkątnego okna na referencji jest równoległa z dachem"): the raked head runs
+ * parallel to the roof. The extent along the wall and the short edge (where the glazing meets the frame's leg, a band
+ * about 0.3 m under the frame on both elevations) stay traced; the tall edge's height is the short one plus the width
+ * times the roof's pitch. It is then above the printed height (front 3.69 m against 320, garden 3.18 / 3.15 against
+ * 304 / 303): the conflict stays named in the evidence.
+ */
 export const TRACED_GLAZINGS_V3555: Traced[] = [
-  { id: 'opening-1-front-4-0', offset: 3.965, width: 3.255, height: 3.2, heightFar: 0.96, picture: FRONT_ELEVATION, px: 'glass x 263..346 px, apex y 88.75 px, short edge top y 145 px, base line y 247.5 px, frame 162..363.25 px', printed: '270/320' },
-  { id: 'opening-1-rear-6-0', offset: 4.67, width: 2.54, height: 3.04, heightFar: 1.05, picture: GARDEN_ELEVATION, px: 'glass x 336.25..401.25 px, short edge top y 142.5 px, base line y 247.5 px, frame 217..418.75 px', printed: '234/304' },
-  { id: 'opening-1-rear-6-1', offset: 0.7, width: 2.5, height: 1.05, heightFar: 3.03, picture: GARDEN_ELEVATION, px: 'glass x 235..298.75 px, short edge top y 142.5 px, base line y 247.5 px, frame 217..418.75 px', printed: '234/303' },
+  { id: 'opening-1-front-4-0', offset: 3.965, width: 3.255, short: 0.96, tall: 'NEAR', roofId: 'roof-main', picture: FRONT_ELEVATION, px: 'glass x 263..346 px, short edge top y 145 px, base line y 247.5 px, frame 162..363.25 px', printed: '270/320' },
+  { id: 'opening-1-rear-6-0', offset: 4.67, width: 2.54, short: 1.05, tall: 'NEAR', roofId: 'roof-main', picture: GARDEN_ELEVATION, px: 'glass x 336.25..401.25 px, short edge top y 142.5 px, base line y 247.5 px, frame 217..418.75 px', printed: '234/304' },
+  { id: 'opening-1-rear-6-1', offset: 0.7, width: 2.5, short: 1.05, tall: 'FAR', roofId: 'roof-main', picture: GARDEN_ELEVATION, px: 'glass x 235..298.75 px, short edge top y 142.5 px, base line y 247.5 px, frame 217..418.75 px', printed: '234/303' },
 ]
+
+/** A traced glazing's two edge heights (above its sill): the short one traced, the tall one parallel to the roof. */
+export function tracedHeights(t: Traced, pitchDeg: number): { height: number; heightFar: number } {
+  const tall = Math.round((t.short + t.width * Math.tan((pitchDeg * Math.PI) / 180)) * 1e6) / 1e6
+  return t.tall === 'NEAR' ? { height: tall, heightFar: t.short } : { height: t.short, heightFar: tall }
+}
 export const TRACED_REGIONS_V3555 = [
   { id: 'traced-v3555-garden-left-timber', hostId: 'ring-main-0-w2', rect: { a0: 0.7, a1: 0.934175, b0: 0, b1: 3.06 }, materialId: 'mat-timber', picture: GARDEN_ELEVATION, px: 'timber x 235..243 px, y 181..245 px' },
 ]
@@ -128,18 +141,20 @@ export function tracedCommands(model: CanonicalBuildingModel): BuildingCommand[]
   const out: BuildingCommand[] = []
   for (const t of TRACED_GLAZINGS_V3555) {
     const o = model.openings.find((x) => x.id === t.id)
-    if (!o) continue
+    const roof = model.roofs.find((r) => r.id === t.roofId)
+    if (!o || !roof) continue
+    const h = tracedHeights(t, roof.pitchDeg)
     out.push({ type: 'setProperty', targetId: t.id, property: 'offset', value: t.offset })
     out.push({ type: 'setProperty', targetId: t.id, property: 'width', value: t.width })
-    out.push({ type: 'setProperty', targetId: t.id, property: 'height', value: t.height })
-    out.push({ type: 'setProperty', targetId: t.id, property: 'head', value: { kind: 'RAKED', heightFar: t.heightFar } })
+    out.push({ type: 'setProperty', targetId: t.id, property: 'height', value: h.height })
+    out.push({ type: 'setProperty', targetId: t.id, property: 'head', value: { kind: 'RAKED', heightFar: h.heightFar } })
     out.push({
       type: 'setEvidence',
       targetId: t.id,
       evidence: {
         status: 'SOURCE_DERIVED',
-        interpretation: `v3.55.5 traced on ${t.picture}: ${t.px}; along the wall and the short edge's height traced, the tall edge's height printed (${t.printed}); the printed width conflicts with the drawn one, the drawn one is taken`,
-        properties: { offset: 'SOURCE_DERIVED', width: 'SOURCE_DERIVED', height: 'SOURCE_EXACT' },
+        interpretation: `v3.55.6 traced on ${t.picture}: ${t.px}; along the wall and the short edge's height traced, the head parallel to ${t.roofId} (OWNER); the printed ${t.printed} conflicts in width and tall height, the drawn extent and the roof's slope are taken`,
+        properties: { offset: 'SOURCE_DERIVED', width: 'SOURCE_DERIVED', height: 'SOURCE_DERIVED' },
       },
     } as BuildingCommand)
   }

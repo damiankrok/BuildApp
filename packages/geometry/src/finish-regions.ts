@@ -27,7 +27,23 @@ export type FinishTidy = { regionId: string; before: number; after: number }
 
 const r6 = (v: number): number => Math.round(v * 1e6) / 1e6
 
+/**
+ * v3.55.6: run to a fixed point (at most three passes): snapping and straightening each settle what the other leaves, so
+ * a second application of the delivered rules changes nothing.
+ */
 export function tidyFinishRegions(model: CanonicalBuildingModel): { model: CanonicalBuildingModel; tidied: FinishTidy[] } {
+  let current = tidyOnce(model)
+  for (let i = 0; i < 2; i++) {
+    const next = tidyOnce(current.model)
+    if (next.tidied.length === 0) break
+    const before = new Map(current.tidied.map((t) => [t.regionId, t]))
+    for (const t of next.tidied) before.set(t.regionId, { regionId: t.regionId, before: before.get(t.regionId)?.before ?? t.before, after: t.after })
+    current = { model: next.model, tidied: [...before.values()] }
+  }
+  return current
+}
+
+function tidyOnce(model: CanonicalBuildingModel): { model: CanonicalBuildingModel; tidied: FinishTidy[] } {
   const levels = new Map(model.levels.map((l) => [l.id, l]))
   const roofs = new Map<string, { roof: (typeof model.roofs)[number]; geometry: RoofGeometry }>()
   for (const roof of model.roofs) {
@@ -55,10 +71,23 @@ export function tidyFinishRegions(model: CanonicalBuildingModel): { model: Canon
     // the door inside the dark panel): the edge goes to the opening's far jamb; the compiler cuts the opening out
     const b0r = Math.min(...(r.outline ?? []).map((q) => q.b))
     const b1r = Math.max(...(r.outline ?? []).map((q) => q.b))
+    // v3.55.6 (OWNER: "kolory elewacji źle dopasowane przy tych oknach"): an opening the region already covers is not
+    // a reason to move its edge — that rule is for an opening standing just outside the band, beside its edge; moving
+    // an edge to the far jamb of an opening inside the region cut the region back across the opening
+    const ring = r.outline ?? []
+    const covers = (a: number, b: number): boolean => {
+      let inside = false
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const p = ring[i]
+        const q = ring[j]
+        if (p.b > b !== q.b > b && a < ((q.a - p.a) * (b - p.b)) / (q.b - p.b) + p.a) inside = !inside
+      }
+      return inside
+    }
     const inBand = model.openings.filter((o) => o.wallId === w.id).filter((o) => {
       const lo = Math.max(o.sill, b0r)
       const hi = Math.min(o.sill + o.height, b1r)
-      return hi - lo >= 0.7 * o.height
+      return hi - lo >= 0.7 * o.height && !covers(o.offset + o.width / 2, (lo + hi) / 2)
     })
     const toJamb = (a: number): number => {
       for (const o of inBand) {
@@ -66,8 +95,9 @@ export function tidyFinishRegions(model: CanonicalBuildingModel): { model: Canon
         const o1 = o.offset + o.width
         // already on a jamb (a second pass): stays
         if (a >= o0 - 1e-6 && a <= o1 + 1e-6) continue
-        if (a > o1 && a - o1 <= FINISH_OPENING_GAP_M) return r6(o0)
-        if (a < o0 && o0 - a <= FINISH_OPENING_GAP_M) return r6(o1)
+        // the jamb it goes to may itself stand a strip short of a frame's leg: then on to the leg
+        if (a > o1 && a - o1 <= FINISH_OPENING_GAP_M) return toLeg(r6(o0))
+        if (a < o0 && o0 - a <= FINISH_OPENING_GAP_M) return toLeg(r6(o1))
       }
       return toLeg(a)
     }

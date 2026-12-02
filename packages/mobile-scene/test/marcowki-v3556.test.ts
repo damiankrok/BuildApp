@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest'
 import { compileBuilding } from '@buildapp/geometry'
 import { SCENES } from '../scripts/scenes.js'
-import { TRACED_GLAZINGS_V3555 } from '../scripts/observations-v3553.js'
+import { TRACED_GLAZINGS_V3555, tracedHeights } from '../scripts/observations-v3553.js'
 
 const m = SCENES.find((s) => s.key === 'marcowki-c-v35501')!.build()
 const scene = compileBuilding(m)
@@ -15,12 +15,23 @@ describe('Marcówki v3.55.6', () => {
   it('draws the triangular glazings as traced, up to the frame legs, with the printed height at the tall edge', () => {
     for (const t of TRACED_GLAZINGS_V3555) {
       const o = m.openings.find((x) => x.id === t.id)!
-      expect([o.offset, o.width, o.height]).toEqual([t.offset, t.width, t.height])
+      const h = tracedHeights(t, 40)
+      expect([o.offset, o.width, o.height]).toEqual([t.offset, t.width, h.height])
       expect(o.evidence?.status).toBe('SOURCE_DERIVED')
+      // the raked head runs parallel to the 40° roof
+      const far = o.head?.kind === 'RAKED' ? o.head.heightFar : o.height
+      expect(Math.abs(o.height - far) / o.width).toBeCloseTo(Math.tan((40 * Math.PI) / 180), 6)
     }
     // the front glazing ends within 5 cm of the frame's inner leg (7.24 m)
     const f = m.openings.find((x) => x.id === 'opening-1-front-4-0')!
     expect(7.244 - (f.offset + f.width)).toBeLessThan(0.05)
+  })
+
+  it('keeps the gable finishes over the widened glazings (an opening inside a region does not move its edge)', () => {
+    const front = m.surfaceRegions.find((r) => r.id === 'appearance-front-ring-main-1-w0-timber-0')!
+    expect(front.rect.a1).toBeGreaterThan(7.2)
+    const rear = m.surfaceRegions.find((r) => r.id === 'appearance-rear-ring-main-1-w2-dark-render-0')!
+    expect(rear.rect.a0).toBeLessThan(0.75)
   })
 
   it('clads the garage canopy underside, its recess return and the garden left panel in timber', () => {

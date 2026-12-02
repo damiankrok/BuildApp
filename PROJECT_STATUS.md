@@ -12,6 +12,15 @@
 
 ## Current summary (read first)
 
+- **v3.55.7 (2026-12-02): APK 1369.**
+  - The triangular glazings' raked heads run parallel to the 40° roof (OWNER). Their extent to the frame legs and the
+    short edge stay traced; the tall edge is derived from the slope, against the printed 320/304/303 (the conflict is
+    recorded).
+  - A defect in the v3.55.3 rule is fixed: the jamb rule moved a finish edge to the far jamb of an opening the finish
+    already covered, cutting the gable timber and graphite back. Covered openings are now skipped, and a jamb next to
+    a frame leg goes on to the leg.
+  - `tidyFinishRegions` runs to a fixed point, so it is idempotent.
+  - 129 models clean.
 - **v3.55.6 (2026-12-01): the OWNER's points on APK 1367 — APK 1368.**
   - The three triangular glazings are traced on the elevations at 25.5 px/m, to the frame legs:
     - front: 3.26 m wide (the printed width is 270; the conflict is recorded as SOURCE_DERIVED);
