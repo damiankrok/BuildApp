@@ -13,6 +13,17 @@ import com.buildplan.preview.scene.SemanticGroup
 /** No finish pattern: the `technical` material exactly as before stage G. */
 private val NO_PATTERN = floatArrayOf(0f, 0f, 0f, 0f)
 
+/** v3.55.9: a drawn deck board, the width the laid boards have (TERRACE_COVER_DEFAULT, a display assumption). */
+const val DECK_BOARD_M = 0.26f
+
+/** v3.55.9: FAIRYTALE's modules are this much chunkier, and its joints this much deeper. */
+const val FAIRYTALE_MODULE = 1.7f
+const val FAIRYTALE_JOINT = 1.4f
+
+/** v3.55.9: FAIRYTALE's warm rim of light and its painted mottling (see `materials/technical.mat`). */
+const val FAIRYTALE_RIM = 1f
+const val FAIRYTALE_MOTTLE = 0.07f
+
 /**
  * What a look is for, which is how the Wygląd pane groups them: the house as
  * a home, a study of its mass, or a technical reading.
@@ -69,6 +80,12 @@ enum class PresentationMode(val label: String, val description: String, val fami
     REALISTIC("REALISTIC", "The house as built: the model's own finishes as real materials, mirror glass, daylight and sky", LookFamily.HOME),
     /** v3.55.2 (stage G): REALISTIC with each finish drawn — boards, render grain, brick courses, deck boards, tiles. */
     DETAILED("DETAILED", "The house as built, its finishes drawn: timber boards, render, decking and roof tiles", LookFamily.HOME),
+    /**
+     * v3.55.9 (OWNER: "dodatkowy styl wizualny baśniowy, stylizowany"): the same house told as a storybook — its own
+     * finishes repainted in rich storybook colours, a golden sun with lilac shade, a painted gradient and mottling, a
+     * warm rim of light, soft outlines and chunky boards. Presentation only; the geometry is the model's.
+     */
+    FAIRYTALE("FAIRYTALE", "A storybook house: its own finishes in rich painted colours, golden light, lilac shade, soft outlines", LookFamily.HOME),
     SUNLIGHT("SUNLIGHT", "Daylight on site: strong value ladder, black contours", LookFamily.STUDY),
     TECHNICAL("TECHNICAL", "Dark technical view: cool values, light contours, legible openings", LookFamily.TECHNICAL),
     XRAY("XRAY", "See-through shell: every edge, rooms and storeys read through", LookFamily.TECHNICAL),
@@ -79,12 +96,12 @@ enum class PresentationMode(val label: String, val description: String, val fami
     val edgeTiers: Set<EdgeTier>
         get() = when (this) {
             MODEL, DUSK, REALISTIC, DETAILED -> emptySet()
-            CLAY, COZY -> setOf(EdgeTier.STRUCTURAL)
+            CLAY, COZY, FAIRYTALE -> setOf(EdgeTier.STRUCTURAL)
             LINE, SUNLIGHT, TECHNICAL, XRAY, BLUEPRINT -> setOf(EdgeTier.STRUCTURAL, EdgeTier.DETAIL)
         }
 
     /** Whether the roof covering is drawn. Only the looks with a lit, opaque roof lay tiles. */
-    val showsRoofCover: Boolean get() = this == CLAY || this == COZY || this == DUSK || this == REALISTIC || this == DETAILED
+    val showsRoofCover: Boolean get() = this == CLAY || this == COZY || this == DUSK || this == REALISTIC || this == DETAILED || this == FAIRYTALE
 
     /** Whether the Style menu (MODEL's palettes) applies. */
     val usesStyle: Boolean get() = this == MODEL
@@ -105,6 +122,7 @@ enum class PresentationMode(val label: String, val description: String, val fami
         COZY -> HouseLooks.COZY
         DUSK -> HouseLooks.DUSK
         REALISTIC, DETAILED -> HouseLooks.REALISTIC
+        FAIRYTALE -> HouseLooks.FAIRYTALE
         SUNLIGHT -> HouseLooks.SUNLIGHT
         TECHNICAL -> HouseLooks.TECHNICAL
         XRAY -> HouseLooks.XRAY
@@ -120,6 +138,7 @@ enum class PresentationMode(val label: String, val description: String, val fami
         MODEL -> style.appearanceOf(part, modelMaterial, styling)
         CLAY, LINE -> StudyPalette.appearanceOf(this, part)
         REALISTIC, DETAILED -> LookPalette.realisticOf(part.part, part.semanticGroup, modelMaterial)
+        FAIRYTALE -> LookPalette.fairytaleOf(part.part, part.semanticGroup, modelMaterial)
         else -> LookPalette.appearanceOf(this, part)
     }
 
@@ -132,32 +151,49 @@ enum class PresentationMode(val label: String, val description: String, val fami
     fun patternOf(part: ScenePart, modelMaterial: BundleMaterial?, obj: SceneObject? = null): FloatArray {
         // v3.55.3 (OWNER: the deck is a block in REALISTIC): the as-built look draws boards, decking, paving and brick
         // too; the fine render grain stays DETAILED's
-        if (this != DETAILED && this != REALISTIC) return NO_PATTERN
+        if (this != DETAILED && this != REALISTIC && this != FAIRYTALE) return NO_PATTERN
         val finish = modelMaterial?.finishClass ?: return NO_PATTERN
-        if (this == REALISTIC && finish == "RENDER") return NO_PATTERN
+        // FAIRYTALE's render is painted by its stylize layer, not grained
+        if ((this == REALISTIC || this == FAIRYTALE) && finish == "RENDER") return NO_PATTERN
+        // v3.55.9: the storybook look draws every module chunkier and every joint deeper, as a model on the table
+        val k = if (this == FAIRYTALE) FAIRYTALE_MODULE else 1f
+        val j = if (this == FAIRYTALE) FAIRYTALE_JOINT else 1f
         val walls = part.part == GeometryPart.WALL || part.part == GeometryPart.SURFACE_REGION || part.part == GeometryPart.WALL_PANEL
         return when {
-            walls && finish == "TIMBER_VERTICAL" -> floatArrayOf(1f, 0.12f, 0.38f, 0f)
-            walls && finish == "TIMBER_HORIZONTAL" -> floatArrayOf(2f, 0.14f, 0.38f, 0f)
+            walls && finish == "TIMBER_VERTICAL" -> floatArrayOf(1f, 0.12f * k, 0.38f * j, 0f)
+            walls && finish == "TIMBER_HORIZONTAL" -> floatArrayOf(2f, 0.14f * k, 0.38f * j, 0f)
             walls && finish == "RENDER" -> floatArrayOf(4f, 0.004f, 0f, 0f)
-            walls && finish == "BRICK" -> floatArrayOf(5f, 0.075f, 0.4f, 0f)
-            walls && (finish == "STANDING_SEAM" || finish == "METAL") -> floatArrayOf(7f, 0.5f, 0.25f, 0f)
+            walls && finish == "BRICK" -> floatArrayOf(5f, 0.075f * k, 0.4f * j, 0f)
+            walls && (finish == "STANDING_SEAM" || finish == "METAL") -> floatArrayOf(7f, 0.5f, 0.25f * j, 0f)
             // v3.55.4: a covering laid as pieces — each board or slab its own tone (and a board its ribs) — and the
             // platform under it dark where it shows through the gaps, its edge a fascia
             part.part == GeometryPart.TERRACE_COVER && (finish == "DECK_BOARDS" || finish == "PAVING") ->
-                floatArrayOf(8f, TerraceCover.pitchOf(obj, part), if (finish == "DECK_BOARDS") 1f else 0f, if (TerraceCover.alongZ(obj, part)) 1f else 0f)
-            part.part == GeometryPart.TERRACE && obj?.parts?.any { it.part == GeometryPart.TERRACE_COVER } == true -> floatArrayOf(9f, 0.145f, if (finish == "DECK_BOARDS") 0.85f else 0f, 0f)
-            (part.part == GeometryPart.TERRACE || part.part == GeometryPart.BALCONY) && finish == "DECK_BOARDS" -> floatArrayOf(3f, 0.145f, 0.85f, 0f)
+                TerraceCover.pitchOf(obj, part).let { pitch ->
+                    // w: 2 when the pieces run along z, plus the rows' phase (v3.55.9: rows fitted to the terrace)
+                    floatArrayOf(8f, pitch, if (finish == "DECK_BOARDS") 1f else 0f, (if (TerraceCover.alongZ(obj, part)) 2f else 0f) + TerraceCover.phaseOf(obj, part, pitch))
+                }
+            part.part == GeometryPart.TERRACE && obj?.parts?.any { it.part == GeometryPart.TERRACE_COVER } == true -> floatArrayOf(9f, 0.13f, if (finish == "DECK_BOARDS") 0.85f else 0f, 0f)
+            // v3.55.9: a deck drawn (not laid) has the boards the laid deck has: 26 cm with a 2.2 cm joint
+            (part.part == GeometryPart.TERRACE || part.part == GeometryPart.BALCONY) && finish == "DECK_BOARDS" -> floatArrayOf(3f, DECK_BOARD_M, 0.85f, 0f)
             // a soffit or a lining clad in timber: the boards run along it
-            part.part == GeometryPart.BALCONY && (finish == "TIMBER_VERTICAL" || finish == "TIMBER_HORIZONTAL") -> floatArrayOf(3f, 0.12f, 0.38f, 0f)
-            part.part == GeometryPart.TERRACE && finish == "PAVING" -> floatArrayOf(6f, 0.6f, 0.3f, 0f)
+            part.part == GeometryPart.BALCONY && (finish == "TIMBER_VERTICAL" || finish == "TIMBER_HORIZONTAL") -> floatArrayOf(3f, 0.12f * k, 0.38f * j, 0f)
+            part.part == GeometryPart.TERRACE && finish == "PAVING" -> floatArrayOf(6f, 0.6f, 0.3f * j, 0f)
             else -> NO_PATTERN
         }
     }
 
+    /**
+     * v3.55.9: the storybook layer the opaque `technical` material paints over [patternOf] in this mode, as (gradient,
+     * rim, mottling, height m) — see `materials/technical.mat`. FAIRYTALE only; zeros everywhere else (the material as
+     * it was). [height] is the top of the model, so the painted light runs from its foot to its ridge.
+     */
+    fun stylizeOf(height: Float): FloatArray =
+        if (this == FAIRYTALE) floatArrayOf(1f, FAIRYTALE_RIM, FAIRYTALE_MOTTLE, height.coerceAtLeast(3f)) else NO_PATTERN
+
     /** The roof covering's appearance in this mode (drawn only where [showsRoofCover]). */
     fun coverAppearance(roofMaterial: BundleMaterial? = null): SurfaceAppearance = when (this) {
         REALISTIC, DETAILED -> LookPalette.realisticCover(roofMaterial)
+        FAIRYTALE -> LookPalette.fairytaleCover(roofMaterial)
         COZY, DUSK -> LookPalette.coverAppearance(this)
         else -> StudyPalette.coverAppearance()
     }

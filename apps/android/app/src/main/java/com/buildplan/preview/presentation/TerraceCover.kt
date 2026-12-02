@@ -8,8 +8,8 @@ import kotlin.math.round
 /**
  * v3.55.4: what the shader needs to know about a terrace's covering laid as pieces (`TERRACE_COVER`), read from the
  * pieces' own vertices: the direction they run (the longest horizontal edge) and the row pitch (a board and its gap),
- * so each piece gets one tone of its own. The pieces lie on a grid anchored at the plan origin (the compiler's
- * `compileTerraceCover`), so a row's index is its position over the pitch. Nothing here names a house or a coordinate.
+ * so each piece gets one tone of its own. The rows are fitted to the terrace whole (the compiler's
+ * `compileTerraceCover`, v3.55.9), so a row's index is its position over the pitch, less the rows' phase. Nothing here names a house or a coordinate.
  */
 object TerraceCover {
     const val DEFAULT_PITCH = 0.147f
@@ -30,6 +30,31 @@ object TerraceCover {
             if (len > best) { best = len; z = abs(az - bz) > abs(ax - bx) }
         }
         return z
+    }
+
+    /**
+     * v3.55.9: where the rows' boundaries fall, as a fraction of [pitch]: the middle of a gap between two rows. The
+     * compiler fits the rows to the terrace whole (no sliver at either edge), so they are no longer anchored at the
+     * plan origin; the shader counts rows from this phase. 0 when the pieces say nothing.
+     */
+    fun phaseOf(o: SceneObject?, part: ScenePart, pitch: Float): Float {
+        if (o == null || part.count < 3 || pitch <= 0f) return 0f
+        val z = alongZ(o, part)
+        val across = HashSet<Long>()
+        for (v in part.first until part.first + part.count) {
+            val (x, _, zz) = vertex(o, v)
+            across.add(round((if (z) x else zz) * 10000).toLong())
+        }
+        val sorted = across.sorted()
+        if (sorted.size < 4) return 0f
+        val diffs = (0 until sorted.size - 1).map { sorted[it + 1] - sorted[it] }
+        // the gap: the smallest step across (a piece is always wider than its joint); two rows have only one
+        val gap = diffs.filter { it > 5 }.minOrNull() ?: return 0f
+        val i = diffs.indexOfFirst { abs(it - gap) <= 2 }
+        if (i < 0) return 0f
+        val mid = (sorted[i] + sorted[i + 1]) / 2.0 / 10000.0
+        val f = (mid / pitch) - kotlin.math.floor(mid / pitch)
+        return f.toFloat().coerceIn(0f, 0.999f)
     }
 
     /** The row pitch across the pieces: the most common distance from a piece's edge to the next row's same edge. */

@@ -230,20 +230,22 @@ export function compileTerraceCover(t: Terrace, level: Level): Triangle[] {
   const xs = t.polygon.map((p) => p.x)
   const zs = t.polygon.map((p) => p.z)
   const [a0, a1, b0, b1] = c.along === 'X' ? [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)] : [Math.min(...zs), Math.max(...zs), Math.min(...xs), Math.max(...xs)]
-  // rows and pieces on a grid anchored at the plan origin, so a viewer finds each piece's row and column from its
-  // position alone (one tone per piece); the first and last rows are cut to the polygon like a ripped board
-  const pitch = c.width + c.gap
+  // v3.55.9 (OWNER: a 4 cm sliver of board along the deck's edge): the rows fit the terrace whole — as many rows as
+  // fit nearest, every one the same width, the pitch eased by at most half a board over all the rows — so neither
+  // edge ends in a ripped sliver. Along the rows the pieces stay on a grid anchored at the plan origin; a viewer reads
+  // the rows' pitch and phase from the pieces' own vertices (one tone per piece)
+  const nominal = c.width + c.gap
+  const rows = Math.max(1, Math.round((b1 - b0 + c.gap) / nominal))
+  const pitch = (b1 - b0 + c.gap) / rows
+  const width = pitch - c.gap
   const stride = c.length + c.gap
-  const k0 = Math.floor(b0 / pitch)
-  const rows = Math.ceil((b1 - k0 * pitch) / pitch)
   const perRow = Math.ceil((a1 - a0) / stride) + 2
   if (rows * perRow > TERRACE_COVER_MAX_PIECES) return []
   const plan = (a: number, b: number): Vec2 => (c.along === 'X' ? { x: a, z: b } : { x: b, z: a })
   const out: Triangle[] = []
-  for (let k = k0; k < k0 + rows; k++) {
-    // a row the polygon's edge cuts short of a whole gap keeps on to that edge: no sliver of platform at the border
-    const r0 = Math.max(k * pitch, b0)
-    const r1 = b1 - (k * pitch + c.width) < c.gap ? b1 : k * pitch + c.width
+  for (let k = 0; k < rows; k++) {
+    const r0 = b0 + k * pitch
+    const r1 = k === rows - 1 ? b1 : r0 + width
     if (r1 - r0 < 0.02) continue
     const shift = c.kind === 'BOARDS' ? (((k % 5) + 5) * 2 % 5) * 0.2 * stride : 0
     let first = true

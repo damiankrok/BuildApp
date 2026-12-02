@@ -3,11 +3,17 @@
 // Same inputs as `technical`, with alpha blending and no back-face culling so
 // a window reads as a pane seen from either side. Kept a separate material so
 // the opaque building never pays for blending.
+//
+// v3.55.9 (OWNER: glass flickered and showed through at some angles): a pane is
+// a thin closed box, and its faces were blended in index order, so from some
+// views its far face was drawn over its near one. `twoPassesTwoSides` draws
+// every back face first, then every front face.
 material {
     name : translucent,
     shadingModel : lit,
     blending : transparent,
     culling : none,
+    transparency : twoPassesTwoSides,
     refractionMode : none,
     requires : [ tangents ],
     parameters : [

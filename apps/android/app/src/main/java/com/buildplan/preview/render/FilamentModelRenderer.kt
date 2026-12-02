@@ -429,7 +429,7 @@ class FilamentModelRenderer(
     /** v3.55.3: the chimneys' smoke at [nowMs], in the as-built looks only. True when a frame is needed. */
     fun setSmoke(nowMs: Long): Boolean {
         val mode = currentState?.presentation ?: return false
-        return smoke?.update(engine, filamentScene, nowMs, mode == PresentationMode.REALISTIC || mode == PresentationMode.DETAILED, visibleNow) ?: false
+        return smoke?.update(engine, filamentScene, nowMs, mode == PresentationMode.REALISTIC || mode == PresentationMode.DETAILED || mode == PresentationMode.FAIRYTALE, visibleNow) ?: false
     }
 
     fun setOpenings(openness: Map<String, Float>): Boolean {
@@ -896,6 +896,8 @@ class ModelEntities(
      */
     fun applyAppearance(engine: Engine, scene: ModelScene, mode: PresentationMode, style: RenderStyle, look: PresentationLook) {
         val rm = engine.renderableManager
+        // v3.55.9: FAIRYTALE's painted layer runs from the model's foot to its top; zeros in every other look
+        val stylize = mode.stylizeOf(scene.bounds.max.y.toFloat())
         for (entity in all) {
             val obj = scene.objectById(entity.objectId) ?: continue
             for ((i, part) in obj.parts.withIndex()) {
@@ -913,6 +915,7 @@ class ModelEntities(
                     // stage G: the finish's pattern in DETAILED, zeros in every other look (the material as before)
                     val p = mode.patternOf(part, part.materialId?.let { scene.materials[it] }, obj)
                     instance.setParameter("pattern", p[0], p[1], p[2], p[3])
+                    instance.setParameter("stylize", stylize[0], stylize[1], stylize[2], stylize[3])
                 }
             }
             entity.translucent?.let { glass ->
@@ -928,6 +931,7 @@ class ModelEntities(
                 cover.instance.setParameter("metallic", a.metallic)
                 cover.instance.setParameter("reflectance", a.reflectance)
                 cover.instance.setPolygonOffset(look.surfaceDepthOffset, look.surfaceDepthOffset)
+                cover.instance.setParameter("stylize", stylize[0], stylize[1], stylize[2], stylize[3])
             }
         }
     }
@@ -992,6 +996,11 @@ class ModelEntities(
                         builder.material(slot, instances[i])
                         if (translucentParts) builder.blendOrder(slot, 1)
                     }
+                    // v3.55.9 (OWNER: the balcony glass flickers and shows through at some angles): blended renderables
+                    // are sorted by their boxes' centres, so a railing's glass and the glazing behind it swapped order
+                    // as the camera turned. A railing guards the outside of the wall whose glazing it stands before,
+                    // so its glass is drawn after every pane (GlassOrder).
+                    if (translucentParts) builder.priority(GlassOrder.priorityOf(indices.map { obj.parts[it].part }))
                     builder.build(engine, entity)
                     byEntity[entity] = obj.id
                     return entity

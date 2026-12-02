@@ -17,7 +17,7 @@ describe('terrace coverings laid as pieces', () => {
   it('gives a deck boards and paving slabs along the long side, and is idempotent', () => {
     const { model, covered } = assignTerraceCovers(sealed)
     expect(covered.sort()).toEqual(['terrace-front-66', 'terrace-rear-66'])
-    expect(model.terraces.find((t) => t.id === 'terrace-rear-66')?.cover).toMatchObject({ kind: 'BOARDS', along: 'X', width: 0.14, gap: 0.007 })
+    expect(model.terraces.find((t) => t.id === 'terrace-rear-66')?.cover).toMatchObject({ kind: 'BOARDS', along: 'X', width: 0.26, gap: 0.022 })
     expect(model.terraces.find((t) => t.id === 'terrace-front-66')?.cover?.kind).toBe('SLABS')
     expect(assignTerraceCovers(model).covered).toEqual([])
   })
@@ -37,9 +37,11 @@ describe('terrace coverings laid as pieces', () => {
     // rows across z with a gap: the distinct z edges of the tops come in board / gap pairs
     const zs = [...new Set(cover.triangles.flatMap((x) => [x.a, x.b, x.c]).filter((p) => Math.abs(p.y - top) < 1e-6).map((p) => Math.round(p.z * 1e4)))].sort((a, b) => a - b)
     const steps = zs.slice(1).map((z, i) => z - zs[i])
-    expect(steps).toContain(70) // the 7 mm gap
-    expect(steps).toContain(1400) // a 140 mm board
-    expect(cover.triangles.length / 12).toBeGreaterThan(60)
+    // v3.55.9: 26 cm boards with a 2.2 cm joint, the rows eased to fit the terrace whole (3.09 m: 11 rows of 26.09 cm)
+    expect(steps).toContain(220) // the 22 mm gap
+    expect(steps).toContain(2609) // an eased 261 mm board
+    expect(steps.every((d) => Math.abs(d - 220) <= 1 || Math.abs(d - 2609) <= 1)).toBe(true) // no sliver row at either edge
+    expect(cover.triangles.length / 12).toBeGreaterThan(30)
   })
 
   it('brings a flat roof\'s edge band up to its parapet walls\' top (no step at the corners)', () => {

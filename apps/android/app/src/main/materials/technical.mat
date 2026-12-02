@@ -11,10 +11,19 @@
 //   x = kind (0 none — every other look, 1 vertical boards, 2 horizontal boards,
 //       3 deck boards, 4 render grain, 5 brick, 6 paving, 7 standing seam,
 //       8 a covering piece's face, 9 the platform under a covering laid as pieces),
+//   (kind 8: w = 2 when the pieces run along z, plus the rows' phase in [0, 1))
 //   y = module (board / brick course / slab width, metres),
 //   z = strength (how dark a joint is),
 //   w = unused.
 // A zero `pattern` is the material exactly as it was.
+//
+// v3.55.9 (the "Baśniowy" look): `stylize` paints a storybook layer over the
+// lit colour, again from world coordinates only:
+//   x = painted light (darker and cooler at the foot, lighter at the top),
+//   y = a warm rim of light where the surface turns away from the eye,
+//   z = hand-painted mottling (soft value noise),
+//   w = the model's top, metres (the painted light's height).
+// A zero `stylize` is the material exactly as it was.
 material {
     name : technical,
     shadingModel : lit,
@@ -27,13 +36,26 @@ material {
         { type : float,  name : metallic },
         { type : float,  name : reflectance },
         { type : float3, name : emissive },
-        { type : float4, name : pattern }
+        { type : float4, name : pattern },
+        { type : float4, name : stylize }
     ]
 }
 
 fragment {
     float hash1(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
     float hash2(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+    // soft value noise in [0, 1] over a 1 m lattice (highp: world coordinates times the lattice index)
+    float hash3(highp vec3 i) { return fract(sin(dot(i, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+    float vnoise(highp vec3 x) {
+        highp vec3 i = floor(x);
+        vec3 f = fract(x);
+        f = f * f * (3.0 - 2.0 * f);
+        float a = mix(hash3(i), hash3(i + vec3(1.0, 0.0, 0.0)), f.x);
+        float b = mix(hash3(i + vec3(0.0, 1.0, 0.0)), hash3(i + vec3(1.0, 1.0, 0.0)), f.x);
+        float c = mix(hash3(i + vec3(0.0, 0.0, 1.0)), hash3(i + vec3(1.0, 0.0, 1.0)), f.x);
+        float d = mix(hash3(i + vec3(0.0, 1.0, 1.0)), hash3(i + vec3(1.0, 1.0, 1.0)), f.x);
+        return mix(mix(a, b, f.y), mix(c, d, f.y), f.z);
+    }
     // 1 on a board, falling to 0 in the joint at each multiple of `w` along `t` (joint width `j` metres)
     float joint(float t, float w, float j) {
         float f = fract(t / w) * w;
@@ -73,7 +95,8 @@ fragment {
                 // deck does not shimmer at a distance.
                 float id = floor(p.z / w);
                 float across = fract(p.z / w) * w;
-                float gap = 0.007;
+                // v3.55.9: the joint scales with the board (26 cm boards: 2.2 cm), as the laid deck's does
+                float gap = 0.085 * w;
                 float fz = max(fwidth(p.z), 1e-5);
                 // distance from the board's nearer edge (the gap sits at the end of each module)
                 float edge = min(across, w - gap - across);
@@ -107,12 +130,14 @@ fragment {
                 // v3.55.4: a covering piece's own faces (the pieces and their gaps are geometry): y = the row pitch,
                 // z = 1 for boards (ribs along, grain), 0 for slabs; w = 1 when the pieces run along z. One tone per
                 // board row / per slab, from its place on the grid the compiler lays them on.
-                bool alongZ = materialParams.pattern.w > 0.5;
+                // v3.55.9: w = 2 when along z, plus the rows' phase (the rows are fitted to the terrace, not the origin)
+                bool alongZ = materialParams.pattern.w > 1.5;
+                float phase = fract(materialParams.pattern.w);
                 float acrossC = alongZ ? p.x : p.z;
                 float alongC = alongZ ? p.z : p.x;
-                float row = floor(acrossC / w);
+                float row = floor(acrossC / w - phase);
                 if (s > 0.5) {
-                    float f = fract(acrossC / w) * w;
+                    float f = fract(acrossC / w - phase) * w;
                     float fa = max(fwidth(acrossC), 1e-5);
                     float ribs = 1.0 - 0.08 * clamp(1.0 - fa / 0.002, 0.0, 1.0) * (0.5 + 0.5 * sin(f * 6.2832 / 0.0062));
                     float grain = 0.96 + 0.04 * sin(alongC * 3.1 + row * 5.7 + 2.0 * sin(alongC * 0.7 + row));
@@ -133,10 +158,27 @@ fragment {
             }
             base.rgb *= shade;
         }
+        vec3 glow = materialParams.emissive;
+        vec4 st = materialParams.stylize;
+        if (st.x > 0.0) {
+            highp vec3 q = getUserWorldPosition();
+            float h = clamp(q.y / max(st.w, 1.0), 0.0, 1.0);
+            // painted light: a fifth darker and cooler at the foot, a touch lighter at the top
+            float grad = mix(1.0 - 0.20 * st.x, 1.0 + 0.05 * st.x, smoothstep(0.0, 1.0, h));
+            vec3 cool = mix(vec3(0.86, 0.88, 1.06), vec3(1.0), smoothstep(0.0, 0.6, h));
+            base.rgb *= grad * mix(vec3(1.0), cool, st.x);
+            // hand-painted mottling: two octaves, large and soft, never a pattern
+            float m = 0.6 * vnoise(q * 1.1) + 0.4 * vnoise(q * 3.3 + 17.0);
+            base.rgb *= 1.0 + st.z * (m - 0.5) * 2.0;
+            // a warm rim of light where the surface turns away from the eye
+            vec3 nn = normalize(getWorldGeometricNormalVector());
+            float facing = clamp(abs(dot(nn, getWorldViewVector())), 0.0, 1.0);
+            glow += pow(1.0 - facing, 3.0) * st.y * vec3(1.2, 0.95, 0.65);
+        }
         material.baseColor = base;
         material.roughness = rough;
         material.metallic = materialParams.metallic;
         material.reflectance = materialParams.reflectance;
-        material.emissive = vec4(materialParams.emissive, 0.0);
+        material.emissive = vec4(glow, 0.0);
     }
 }

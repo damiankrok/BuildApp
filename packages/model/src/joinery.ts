@@ -93,8 +93,14 @@ export function assignChimneyCrowns(model: CanonicalBuildingModel): { model: Can
  * every 2.4 m; a 600 mm slab with a 5 mm joint, 30 mm thick); they run along the terrace's longest edge (snapped to
  * the nearer plan axis). A terrace too thin to take the covering keeps a plain platform.
  */
+/**
+ * v3.55.9 (OWNER: "z daleka się zlewa, nie widać desek — to miniaturka domu, deski mogą być większe i przerwy większe"):
+ * the board is a DISPLAY_ASSUMPTION drawn at the scale the house is looked at — a model on the table, not a site
+ * survey — so a board is 26 cm across with a 2.2 cm open joint and 4 cm thick, and reads as a board from the whole
+ * house's distance. A size the source gives (SET_TERRACE) still wins.
+ */
 export const TERRACE_COVER_DEFAULT = {
-  BOARDS: { kind: 'BOARDS', width: 0.14, length: 2.4, gap: 0.007, thickness: 0.025 },
+  BOARDS: { kind: 'BOARDS', width: 0.26, length: 3.0, gap: 0.022, thickness: 0.04 },
   SLABS: { kind: 'SLABS', width: 0.6, length: 0.6, gap: 0.005, thickness: 0.03 },
 } as const
 

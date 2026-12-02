@@ -23,17 +23,24 @@ export const FINISH_UNDER_BAND_M = 0.3
 /** v3.55.3: the widest strip of bare wall left between a finish band and an opening that stands in it. */
 export const FINISH_OPENING_GAP_M = 0.25
 
+/**
+ * v3.55.9 (OWNER: "biała linia na kancie przy dachu"): an OUTER region no taller than this that runs along its wall's top
+ * edge is the parapet's coping or flashing the elevation draws as a light line, not a finish of the wall: it is dropped,
+ * and the wall keeps its own finish up to the top.
+ */
+export const FINISH_COPING_MAX_M = 0.15
+
 export type FinishTidy = { regionId: string; before: number; after: number }
 
 const r6 = (v: number): number => Math.round(v * 1e6) / 1e6
 
 /**
- * v3.55.6: run to a fixed point (at most three passes): snapping and straightening each settle what the other leaves, so
+ * v3.55.6: run to a fixed point (at most four passes; v3.55.9: the first may only drop coping lines): snapping and straightening each settle what the other leaves, so
  * a second application of the delivered rules changes nothing.
  */
 export function tidyFinishRegions(model: CanonicalBuildingModel): { model: CanonicalBuildingModel; tidied: FinishTidy[] } {
   let current = tidyOnce(model)
-  for (let i = 0; i < 2; i++) {
+  for (let i = 0; i < 3; i++) {
     const next = tidyOnce(current.model)
     if (next.tidied.length === 0) break
     const before = new Map(current.tidied.map((t) => [t.regionId, t]))
@@ -123,6 +130,20 @@ function tidyOnce(model: CanonicalBuildingModel): { model: CanonicalBuildingMode
       a: p.a < FINISH_SNAP_M ? 0 : p.a > L - FINISH_SNAP_M ? r6(L) : toJamb(p.a),
       b: p.b < FINISH_SNAP_M ? 0 : reachesTop(p) ? r6(H) : p.b,
     }))
+  }
+  // v3.55.9: a coping line read as a finish band along the wall's top goes
+  const coping = new Set<string>()
+  for (const r of model.surfaceRegions) {
+    const w = walls.get(r.hostId)
+    if (!w || r.face !== 'OUTER' || !r.outline) continue
+    const b0 = Math.min(...r.outline.map((q) => q.b))
+    const b1 = Math.max(...r.outline.map((q) => q.b))
+    if (b1 - b0 <= FINISH_COPING_MAX_M && w.height - b1 < FINISH_SNAP_M && b0 > FINISH_SNAP_M) coping.add(r.id)
+  }
+  if (coping.size > 0) {
+    const pruned = { ...model, surfaceRegions: model.surfaceRegions.filter((r) => !coping.has(r.id)) }
+    const check = validateModel(pruned)
+    if (check.ok) return { model: check.model ?? pruned, tidied: [...coping].map((regionId) => ({ regionId, before: 1, after: 0 })) }
   }
   // first each outline onto the wall's edges, then every face's outlines straightened together, then each checked
   const snappedOf = new Map<string, Array<{ a: number; b: number }>>()

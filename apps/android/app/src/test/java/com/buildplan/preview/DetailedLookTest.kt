@@ -39,7 +39,7 @@ class DetailedLookTest {
         assertEquals(3f, r["DECK_BOARDS:${GeometryPart.TERRACE}"])
         assertEquals(1f, r["TIMBER_VERTICAL:${GeometryPart.SURFACE_REGION}"])
         assertTrue(r.keys.none { it.startsWith("RENDER") })
-        for (mode in PresentationMode.entries.filter { it != PresentationMode.DETAILED && it != PresentationMode.REALISTIC }) assertTrue("$mode", patternsOf(mode).isEmpty())
+        for (mode in PresentationMode.entries.filter { it != PresentationMode.DETAILED && it != PresentationMode.REALISTIC && it != PresentationMode.FAIRYTALE }) assertTrue("$mode", patternsOf(mode).isEmpty())
         val o = scene.objects.first { it.hasGeometry }
         assertArrayEquals(floatArrayOf(0f, 0f, 0f, 0f), PresentationMode.MODEL.patternOf(o.parts.first(), null), 0f)
     }

@@ -192,6 +192,30 @@ object HouseLooks {
         ambientTint = floatArrayOf(0.90f, 0.95f, 1.0f),
     )
 
+    /**
+     * FAIRYTALE (v3.55.9): the house as a storybook illustration. A soft turquoise sky, a golden late-afternoon sun
+     * from a lower angle with long soft shadows, a lilac sky fill so the shade reads cool against the warm light (the
+     * painter's warm-light / cool-shadow rule), wide gentle occlusion, a lush meadow ground, and a soft plum outline
+     * on the structural edges like an illustrator's brush line. Presentation values only.
+     */
+    val FAIRYTALE = PresentationLook(
+        background = linear(0x9fd6dc),
+        sunLux = 82_000f,
+        ambientIntensity = 36_000f,
+        shadows = true,
+        ambientOcclusion = AmbientOcclusion(intensity = 0.6f, radius = 0.9f, power = 0.9f),
+        fxaa = true,
+        edgeInk = PresentationLook.premultiplied(0.13f, 0.06f, 0.10f, 0.55f),
+        selectedEdgeInk = SELECTED_INK,
+        grid = PresentationLook.premultiplied(0.20f, 0.30f, 0.12f, 0.16f),
+        surfaceDepthOffset = 1f,
+        glassShadows = false,
+        sunColor = floatArrayOf(1.0f, 0.84f, 0.60f),
+        sunDirection = floatArrayOf(0.62f, -0.50f, -0.60f),
+        ambientTint = floatArrayOf(0.82f, 0.78f, 1.0f),
+        ground = linear(0x79a84a),
+    )
+
     /** `0xrrggbb` (sRGB) to linear RGB. */
     fun linear(rgb: Int): FloatArray = floatArrayOf(
         RenderStyle.srgbToLinear(((rgb shr 16) and 0xff) / 255f),
@@ -447,10 +471,43 @@ object LookPalette {
         SemanticGroup.OTHER to Swatch(0x1a4884, roughness = 1f, reflectance = 0.1f),
     )
 
+    /**
+     * FAIRYTALE (v3.55.9). The storybook palette, used where the model names no colour and for the parts that never
+     * take one (panes, frames, handles): cream plaster, honey timber, a slate-blue roof, deep indigo joinery, a
+     * turquoise glazing with a faint light of its own. Every surface matte, as paint is.
+     */
+    val FAIRYTALE: Map<SemanticGroup, Swatch> = mapOf(
+        SemanticGroup.WALL_MAIN to Swatch(0xf3e6c8, roughness = 0.95f, reflectance = 0.2f),
+        SemanticGroup.WALL_SECONDARY to Swatch(0xc9a27a, roughness = 0.95f, reflectance = 0.2f),
+        SemanticGroup.WALL_INTERIOR to Swatch(0xf1e4cc, roughness = 0.95f, reflectance = 0.2f),
+        SemanticGroup.WALL_CLADDING to Swatch(0xc98a45, roughness = 0.85f, reflectance = 0.2f),
+        SemanticGroup.ROOF_MAIN to Swatch(0x3f5f8f, roughness = 0.8f, reflectance = 0.25f),
+        SemanticGroup.FLAT_ROOF to Swatch(0x5b6f8a, roughness = 0.9f, reflectance = 0.2f),
+        SemanticGroup.ROOF_TRIM to Swatch(0xf6ead2, roughness = 0.9f, reflectance = 0.2f),
+        SemanticGroup.WINDOW_GLASS to glass(0x6fd0d8, alpha = 0.62f, glow = floatArrayOf(0.04f, 0.10f, 0.11f)),
+        SemanticGroup.WINDOW_FRAME to Swatch(0x3d3a5c, roughness = 0.7f, reflectance = 0.25f),
+        SemanticGroup.DOOR to Swatch(0x9a5a2e, roughness = 0.8f, reflectance = 0.2f),
+        SemanticGroup.GARAGE_DOOR to Swatch(0x6b5a8a, roughness = 0.8f, reflectance = 0.2f),
+        SemanticGroup.SLAB to Swatch(0xd9c7a6, roughness = 0.95f, reflectance = 0.2f),
+        SemanticGroup.BALCONY_SLAB to Swatch(0xcdb894, roughness = 0.95f, reflectance = 0.2f),
+        SemanticGroup.RAILING to Swatch(0x3d3a5c, roughness = 0.6f, metallic = 0.2f, reflectance = 0.3f),
+        SemanticGroup.FACADE_FRAME to Swatch(0xf6ead2, roughness = 0.9f, reflectance = 0.2f),
+        SemanticGroup.TERRACE_SURFACE to Swatch(0xc0874a, roughness = 0.9f, reflectance = 0.2f),
+        SemanticGroup.CHIMNEY to Swatch(0x8a5a4a, roughness = 0.95f, reflectance = 0.2f),
+        SemanticGroup.ROOFLIGHT to Swatch(0x3d3a5c, roughness = 0.7f, reflectance = 0.25f),
+        SemanticGroup.STAIR to Swatch(0xc99a62, roughness = 0.9f, reflectance = 0.2f),
+        SemanticGroup.ROOM to Swatch(0xffc97a, alpha = 0.20f, roughness = 1f),
+        SemanticGroup.STRUCTURAL_MEMBER to Swatch(0xb07a45, roughness = 0.9f, reflectance = 0.2f),
+        SemanticGroup.PERGOLA_MEMBER to Swatch(0xb07a45, roughness = 0.9f, reflectance = 0.2f),
+        SemanticGroup.UNKNOWN_ASSEMBLY to Swatch(0xa08cc0, alpha = 0.5f),
+        SemanticGroup.OTHER to Swatch(0xe0d0b0, roughness = 0.95f, reflectance = 0.2f),
+    )
+
     /** The swatch table of a house look. */
     fun tableOf(mode: PresentationMode): Map<SemanticGroup, Swatch> = when (mode) {
         PresentationMode.COZY, PresentationMode.DUSK -> HOME
         PresentationMode.REALISTIC, PresentationMode.DETAILED -> REALISTIC
+        PresentationMode.FAIRYTALE -> FAIRYTALE
         PresentationMode.SUNLIGHT -> SUNLIGHT
         PresentationMode.TECHNICAL -> TECHNICAL
         PresentationMode.XRAY -> XRAY
@@ -531,6 +588,89 @@ object LookPalette {
             HouseLooks.linear(REALISTIC_COVER)
         }
         return SurfaceAppearance(red = linear[0], green = linear[1], blue = linear[2], alpha = 1f, roughness = 0.5f, metallic = 0f, reflectance = 0.45f)
+    }
+
+    /**
+     * FAIRYTALE (v3.55.9): the model's own finish, repainted in storybook colours ([storybook]), so every house keeps
+     * its identity — the dark facade stays the dark facade, the timber stays timber — told in a painter's palette.
+     * Panes, frames, handles and markers keep the swatch, as in REALISTIC.
+     */
+    fun fairytaleOf(part: GeometryPart, group: SemanticGroup, modelMaterial: BundleMaterial?): SurfaceAppearance {
+        val surfaceGroup = if (part == GeometryPart.DOOR_FRAME || part == GeometryPart.DOOR_HANDLE || part == GeometryPart.WINDOW_HANDLE || part == GeometryPart.ROOFLIGHT_FRAME) SemanticGroup.WINDOW_FRAME else group
+        val base = appearanceOf(PresentationMode.FAIRYTALE, part, surfaceGroup)
+        if (modelMaterial == null || part.isTranslucent || !RenderStyle.acceptsModelMaterial(part)) return base
+        val rgb = storybook(RenderStyle.parseHexColor(modelMaterial.color), roofLike = surfaceGroup == SemanticGroup.ROOF_MAIN || surfaceGroup == SemanticGroup.FLAT_ROOF || part == GeometryPart.ROOF)
+        return base.copy(red = RenderStyle.srgbToLinear(rgb[0]), green = RenderStyle.srgbToLinear(rgb[1]), blue = RenderStyle.srgbToLinear(rgb[2]))
+    }
+
+    /** FAIRYTALE's tiles: the repainted roof a step lighter, else the swatch's roof a step lighter. */
+    fun fairytaleCover(roofMaterial: BundleMaterial?): SurfaceAppearance {
+        val srgb = roofMaterial?.let { storybook(RenderStyle.parseHexColor(it.color), roofLike = true) }
+        val linear = if (srgb != null) FloatArray(3) { RenderStyle.srgbToLinear(srgb[it]) } else HouseLooks.linear(0x3f5f8f)
+        return SurfaceAppearance(
+            red = (linear[0] * FAIRYTALE_COVER_LIFT).coerceAtMost(1f),
+            green = (linear[1] * FAIRYTALE_COVER_LIFT).coerceAtMost(1f),
+            blue = (linear[2] * FAIRYTALE_COVER_LIFT).coerceAtMost(1f),
+            alpha = 1f, roughness = 0.8f, metallic = 0f, reflectance = 0.25f,
+        )
+    }
+
+    /** How much lighter FAIRYTALE's tiles read than the roof plane under them, in linear light. */
+    const val FAIRYTALE_COVER_LIFT = 1.3f
+
+    /**
+     * A model colour (sRGB 0..1) in the storybook palette. No black and no paper white: values are lifted into
+     * 0.26–0.96. A near-neutral light becomes a warm cream; a near-neutral dark becomes a deep colour of its own — a
+     * slate blue on a roof, a plum-indigo on a facade — so two dark finishes that met as two greys still read apart;
+     * a colour keeps its hue (timber a little nearer honey) and gains saturation.
+     */
+    fun storybook(srgb: FloatArray, roofLike: Boolean): FloatArray {
+        val r = srgb[0]; val g = srgb[1]; val b = srgb[2]
+        val mx = maxOf(r, g, b); val mn = minOf(r, g, b)
+        val v = mx
+        val s = if (mx <= 1e-6f) 0f else (mx - mn) / mx
+        var h = when {
+            mx - mn < 1e-6f -> 0f
+            mx == r -> 60f * (((g - b) / (mx - mn)) % 6f)
+            mx == g -> 60f * ((b - r) / (mx - mn) + 2f)
+            else -> 60f * ((r - g) / (mx - mn) + 4f)
+        }
+        if (h < 0f) h += 360f
+        // a roof's grey-blue is still a grey to a painter: a roof is neutral up to a higher saturation
+        val neutral = if (roofLike) STORYBOOK_ROOF_NEUTRAL else STORYBOOK_NEUTRAL
+        val (h2, s2, v2) = when {
+            s < neutral && v >= 0.6f -> Triple(42f, 0.13f, 0.96f - (1f - v) * 0.45f)
+            s < neutral && v < 0.45f && roofLike -> Triple(214f, 0.50f, 0.22f + v * 0.55f)
+            s < neutral && v < 0.45f -> Triple(262f, 0.30f, 0.26f + v * 0.62f)
+            s < neutral -> Triple(32f, 0.14f, 0.26f + v * 0.72f)
+            else -> {
+                // timber (orange–yellow) a third of the way nearer honey
+                val warm = if (h in 10f..60f) h + (32f - h) * 0.33f else h
+                Triple(warm, minOf(0.85f, s * 1.35f + 0.05f), 0.26f + v * 0.72f)
+            }
+        }
+        return hsv(h2, s2, v2.coerceIn(0.26f, 0.96f))
+    }
+
+    /** Below this HSV saturation a model colour is a neutral (a white, a grey, a graphite). */
+    const val STORYBOOK_NEUTRAL = 0.12f
+
+    /** A roof's covering is a neutral up to this saturation (an anthracite or slate grey with a cast of blue). */
+    const val STORYBOOK_ROOF_NEUTRAL = 0.2f
+
+    private fun hsv(h: Float, s: Float, v: Float): FloatArray {
+        val c = v * s
+        val x = c * (1f - kotlin.math.abs((h / 60f) % 2f - 1f))
+        val m = v - c
+        val (r, g, b) = when {
+            h < 60f -> Triple(c, x, 0f)
+            h < 120f -> Triple(x, c, 0f)
+            h < 180f -> Triple(0f, c, x)
+            h < 240f -> Triple(0f, x, c)
+            h < 300f -> Triple(x, 0f, c)
+            else -> Triple(c, 0f, x)
+        }
+        return floatArrayOf(r + m, g + m, b + m)
     }
 
     /** How much lighter the tiles read than the roof plane under them, in linear light (about +4 L* on a dark roof). */

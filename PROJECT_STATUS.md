@@ -12,6 +12,20 @@
 
 ## Current summary (read first)
 
+- **v3.55.9 (2026-12-02): glass order, coping line, chunky boards, the storybook look — APK 1371.**
+  ADR `docs/ADR-V3559-GLASS-ORDER-COPING-BOARDS-FAIRYTALE.md`.
+  - Railing glass is drawn after every pane (`GlassOrder`, priority 5).
+  - The translucent material draws back faces before front faces, so the balcony glass no longer flickers.
+  - `tidyFinishRegions` drops a ≤ 15 cm band along a wall's top: a coping line, not a finish. This removes the garage's white line.
+  - Deck boards are a display assumption of 26 cm with a 2.2 cm joint and 4 cm thick. The rows fit the terrace whole, with no edge sliver; the phone reads the rows' phase.
+  - New home look FAIRYTALE ("Baśniowy"):
+    - the model's finishes repainted in storybook colours;
+    - golden sun and lilac shade;
+    - a painted gradient, mottling and a warm rim (`stylize` in `technical.mat`);
+    - a soft outline and chunkier finishes.
+  - Audit: 129 models clean.
+  - Named next: one colour for the ground layer's sides.
+  - Android UI NOT_VERIFIED.
 - **v3.55.8 (2026-12-02): audit of differences, symmetry and lines; interior — APK 1370.**
   ADR `docs/ADR-V3558-AUDIT-RULES-STAIR-SILLS-CATALOGUE.md`.
   - New general delivery rules:
