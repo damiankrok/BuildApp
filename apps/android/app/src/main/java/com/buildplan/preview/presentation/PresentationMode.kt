@@ -109,6 +109,13 @@ enum class PresentationMode(val label: String, val description: String, val fami
      */
     val showsSmoke: Boolean get() = family == LookFamily.HOME
 
+    /**
+     * v3.57.0: whether the scenery round the house (the base, the trees, the little people) belongs to this look: the
+     * home looks, where the house is shown as a place to live. A study or a technical look shows the house alone.
+     * The renderer shows it only where the look also lays a ground (MODEL, the working look, lays none).
+     */
+    val showsScenery: Boolean get() = family == LookFamily.HOME
+
     /** Whether the Style menu (MODEL's palettes) applies. */
     val usesStyle: Boolean get() = this == MODEL
 

@@ -12,6 +12,14 @@
 
 ## Current summary (read first)
 
+- **v3.57.0 (2026-12-02): the scenery — the model on its base, trees, the little people — APK 1374.**
+  ADR `docs/ADR-V3570-SCENERY-BASE-TREES-LITTLE-PEOPLE.md`.
+  - `presentation/Scenery.kt` (pure): a round base of lawn, a path of slabs to the entrance, swaying trees and
+    bushes, a resident walking the terrace, a dog running round the house, a cat by the door — placed from the
+    scene's own facts, the same on every load, for every house.
+  - `render/SceneryEntities.kt`: one renderable per item, one material instance per tone; no pick, no id.
+  - Shown in the home looks that lay a ground, while the whole design is shown and "Żywy dom" is on.
+  - Android UI NOT_VERIFIED.
 - **v3.56.0 (2026-12-02): the house alive, standing inside a room, the owner's room names — APK 1372, 1373.**
   ADR `docs/ADR-V3560-ALIVE-HOUSE-ROOM-VISIT-OWNER-ROOM-NAMES.md`; the audit and the proposals it answers are in
   `stage-reports/artifacts/v3559/AUDYT_I_POMYSLY.md`.

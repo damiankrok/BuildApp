@@ -113,10 +113,12 @@ fun Viewport(
             val alive = model.aliveStep(nowMs, frameMs)
             val turned = model.turntableStep(nowMs, frameMs) or model.swayStep(nowMs, frameMs)
             // While the house moves by itself, ask the display for 30 Hz (Android 11+): it draws at most that.
-            canvas.preferSlowFrames(model.isAutoTurning || model.isSwaying)
+            canvas.preferSlowFrames(model.slowFramesWanted(alive))
             val state = canvas.modelRenderer.setState(model.frameViewer(nowMs))
             val lifted = canvas.modelRenderer.setLifts(model.liftsAt(nowMs))
             val sun = alive && canvas.modelRenderer.setSunDrift(model.sunDriftDeg())
+            // v3.57.0: the scenery round the house (the base, the trees, the little people), moved by the house's clock
+            val scenery = canvas.modelRenderer.setScenery(model.aliveOn, model.sceneryClockMs(), nowMs)
             // Doors and windows on their way open or shut: their moving part's transform, then a frame.
             val opened = canvas.modelRenderer.setOpenings(model.opennessAt(nowMs))
             // v3.55.3: the chimneys' smoke drifts in the as-built looks: a slow frame now and then, never at rest otherwise
@@ -126,7 +128,7 @@ fun Viewport(
             // the idle turn asks for one frame only; the next step asks again (round D).
             when {
                 state || (camera && !turned) -> FilamentCanvas.SETTLE_FRAMES
-                opened || model.openingsMoving(nowMs) || smoking || lifted || sun -> 1
+                opened || model.openingsMoving(nowMs) || smoking || lifted || sun || scenery -> 1
                 camera -> 1
                 else -> 0
             }

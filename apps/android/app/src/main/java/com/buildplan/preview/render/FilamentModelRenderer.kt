@@ -321,6 +321,8 @@ class FilamentModelRenderer(
         // Uploaded once with the grid; the first state's look decides whether it is in the scene.
         ground = GroundEntity.build(engine, opaqueMaterial, footprint)
         groundShown = false
+        // v3.57.0: the scenery round the house, uploaded once; a look with a ground decides whether it is in the scene
+        scenery = com.buildplan.preview.presentation.Scenery.of(scene)?.let { SceneryEntities.build(engine, opaqueMaterial, it) }
         contact = ContactShadow.of(scene)?.let { ContactShadowEntity.build(engine, lineMaterial, it) }
         contactShown = false
         groundLines = if (scene.bounds.isEmpty) emptyList() else LineEntity.groundLines(engine, lineMaterial, scene.bounds, footprint.gridY)
@@ -363,6 +365,7 @@ class FilamentModelRenderer(
         if (lookChanged) {
             entities.applyAppearance(engine, scene, mode, state.style, look)
             applyLook(look)
+            look.ground?.let { scenery?.applyLook(mode, it, mode.stylizeOf(scene.bounds.max.y.toFloat())) }
         }
 
         if (state.grid != gridShown) {
@@ -438,6 +441,30 @@ class FilamentModelRenderer(
     fun setSmoke(nowMs: Long): Boolean {
         val mode = currentState?.presentation ?: return false
         return smoke?.update(engine, filamentScene, nowMs, mode.showsSmoke, visibleNow) ?: false
+    }
+
+    /** v3.57.0: the scenery round the house (`presentation.Scenery`), or null for a scene with nothing standing. */
+    private var scenery: SceneryEntities? = null
+
+    /**
+     * Show the scenery where it belongs and move it to [clockMs] of the house's clock: in a look that lays a ground,
+     * while the whole design is shown (not a stage of the build, not one isolated element), and only when [enabled]
+     * (the owner's "Żywy dom"). Where it is shown, the look's flat ground sheet gives way to the base. True when a
+     * frame is needed.
+     */
+    fun setScenery(enabled: Boolean, clockMs: Long, nowMs: Long): Boolean {
+        val state = currentState ?: return false
+        val items = scenery ?: return false
+        val look = state.presentation.look(state.style)
+        val show = enabled && state.presentation.showsScenery && look.ground != null && state.construction == null && !state.isIsolating
+        val changed = items.update(engine, filamentScene, show, clockMs, nowMs)
+        val sheetWanted = look.ground != null && !show
+        if (sheetWanted != groundShown) {
+            ground?.let { if (sheetWanted) filamentScene.addEntity(it.entity) else filamentScene.removeEntity(it.entity) }
+            groundShown = sheetWanted
+            return true
+        }
+        return changed
     }
 
     /** v3.56.0: where the objects coming into view or answering a touch stand now (`presentation.ObjectLift`). */
@@ -662,6 +689,8 @@ class FilamentModelRenderer(
         ground?.let { filamentScene.removeEntity(it.entity); it.destroy(engine) }
         ground = null
         groundShown = false
+        scenery?.destroy(engine, filamentScene)
+        scenery = null
         contact?.let { filamentScene.removeEntity(it.entity); it.destroy(engine) }
         contact = null
         contactShown = false

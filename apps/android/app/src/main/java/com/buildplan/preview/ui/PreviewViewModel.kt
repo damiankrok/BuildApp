@@ -969,6 +969,19 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         prefs.edit().putString(roomNamesKey(model.key), RoomNames.encode(roomNames)).apply()
     }
 
+    /**
+     * v3.57.0: whether the display may drop to the slow frame rate: the house moves by itself and no hand is on it.
+     * A finger's turn, a glide or a camera move is always drawn at the display's full rate.
+     */
+    fun slowFramesWanted(alive: Boolean): Boolean =
+        isAutoTurning || isSwaying || (alive && !fingerDown && !manipulating && !gliding && animation == null)
+
+    /**
+     * v3.57.0: the clock the scenery moves by — the house's own, in steps of a thirtieth of a second, so the little
+     * people are drawn at most thirty times a second however fast the display runs.
+     */
+    fun sceneryClockMs(): Long = if (reducedMotion) 0L else aliveClockMs / SCENERY_FRAME_MS * SCENERY_FRAME_MS
+
     /** How far the wandering sun has turned from the look's own bearing. */
     fun sunDriftDeg(): Double = if (aliveOn && !reducedMotion) com.buildplan.preview.presentation.SunDrift.angleDeg(aliveClockMs) else 0.0
 
@@ -1280,6 +1293,9 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
 
         /** v3.56.0: whether the house does things by itself (the entrance, the sway, the sun, the openings). */
         const val KEY_ALIVE = "aliveHouse"
+
+        /** v3.57.0: the scenery moves at most this often. */
+        const val SCENERY_FRAME_MS = 33L
 
         /** v3.56.0: the look last chosen. */
         const val KEY_LOOK = "look"
