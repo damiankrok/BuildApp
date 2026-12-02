@@ -144,22 +144,36 @@ class PiecesAndLeversTest {
                 val tails = (0 until RoofCover.VERTICES_ACROSS).map { batch.tileData[first + it * Pieces.STRIDE + 2] }
                 assertTrue(heads.max() <= tails.min() + 1e-6f)
             }
+            // v3.60.0: the timber and the sheet metal are the roof MODULE's, laid by the compiler and read from the scene
+            val roof = scene.objects.first { it.id == batch.objectId }
+            assertTrue("the module's members are not among the roof's own surfaces", roof.parts.none { it.part.isRoofModule })
+            assertEquals(setOf(GeometryPart.ROOF_RAFTER, GeometryPart.ROOF_BATTEN, GeometryPart.ROOF_FLASHING), roof.moduleParts.map { it.part }.toSet())
             val structure = batch.structure ?: error("${batch.objectId} has no timber")
             assertTrue("a batten under every course", structure.battenCount >= 10)
             assertTrue("rafters up the slope", structure.rafterCount >= 4)
             assertEquals(0, structure.indices.size % 3)
             assertTrue(structure.indices.all { it in 0 until structure.vertexCount })
             assertEquals(structure.vertexCount * Pieces.STRIDE, structure.pieceData.size)
-            // a member is a box of its own — 24 vertices, 12 triangles — and every vertex says which member
-            assertEquals((structure.battenCount + structure.rafterCount) * 24, structure.vertexCount)
+            // a member is a closed box of its own — 12 triangles, 36 vertices as compiled — and every vertex says which
+            assertEquals((structure.battenCount + structure.rafterCount) * 36, structure.vertexCount)
             assertEquals(structure.rafterCount * 36, structure.rafterIndexCount)
-            for (m in 0 until structure.vertexCount / 24) for (v in 1 until 24) for (k in listOf(0, 1, 3, 7)) {
-                assertEquals(structure.pieceData[m * 24 * Pieces.STRIDE + k], structure.pieceData[(m * 24 + v) * Pieces.STRIDE + k], 0f)
+            for (m in 0 until structure.vertexCount / 36) for (v in 1 until 36) for (k in listOf(0, 1, 3, 7)) {
+                assertEquals(structure.pieceData[m * 36 * Pieces.STRIDE + k], structure.pieceData[(m * 36 + v) * Pieces.STRIDE + k], 0f)
             }
-            // the sheet metal that closes the covering: this gable roof has four verges and two ridge cappings
+            // rafters stop at the rooflights and a trimmer stands above and below each: more members than bays
+            assertTrue(structure.rafterCount > 2 * 18)
+            // the sheet metal that closes the covering: this gable roof has four verge flashings and two ridge cappings;
+            // the two slopes' meet in the ridge's own plane, so they are three runs of sheet — one over each gable, one
+            // along the ridge
             val flashing = batch.flashing ?: error("${batch.objectId} has no flashing")
-            assertEquals(batch.objectId, 4, flashing.vergeCount)
-            assertEquals(batch.objectId, 2, flashing.ridgeCount)
+            assertEquals(batch.objectId, 3, flashing.pieceCount)
+            // … each verge flashing's end at the eave is PLUMB: its lowest vertices stand in one vertical plane with
+            // the ones above them (the roof's eaves run along z here, so the plane is x = const)
+            val xs = (0 until flashing.vertexCount).map { flashing.positions[it * 3] }
+            val low = (0 until flashing.vertexCount).filter { flashing.positions[it * 3] < xs.min() + 0.002f }
+            assertTrue("the eave end is a plane's worth of vertices at more than one height", low.map { flashing.positions[it * 3 + 1] }.let { ys -> ys.max() - ys.min() > 0.15f })
+            // the roof's own box is its plate's, not its flashings'
+            assertTrue((0 until flashing.vertexCount).any { flashing.positions[it * 3] < roof.bounds.min.x.toFloat() - 0.005f })
             assertTrue(flashing.indices.all { it in 0 until flashing.vertexCount })
         }
     }

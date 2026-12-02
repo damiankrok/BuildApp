@@ -12,6 +12,26 @@
 
 ## Current summary (read first)
 
+- **v3.60.0 (2026-12-02): the OWNER's points on APK 1377 — the roof module in the model, the openings against the plans, a finished deck, stage H3 — APK 1378.**
+  ADR `docs/ADR-V3600-ROOF-MODULE-OPENINGS-AGAINST-THE-PLANS-FINISHED-DECK.md`.
+  - **The roof is a module of the model**: `Roof.assembly` (`RAFTER_TILED`, catalogue `ROOF_ASSEMBLY_CATALOGUE`), the
+    delivered rule `assignRoofAssemblies`, the compiler `compileRoofAssembly` — rafters, trimmers at every roof opening,
+    battens, verge flashings CUT PLUMB at the eave and the ridge, a ridge capping; parts `ROOF_RAFTER`, `ROOF_BATTEN`,
+    `ROOF_FLASHING`. The Android viewer reads them (`SceneObject.moduleParts`, `RoofModule`); it lays only the tiles.
+    Gable roofs on a rectangle; `roofPlanes` roofs, more catalogue entries and dormers as inserts are next.
+  - **Openings against the plans**: ground floor within 3 cm (unchanged). The gable glazings are the analyzer's own
+    again (270/320, 234/303 between pieces of wall) — the v3.55.5 trace to the frame legs is withdrawn. A balcony
+    door's transom meets a raked head (`fills.ts`): its outer top corner is on the head. Rooflights are the printed
+    78/118 about the plan's symbols.
+  - **A finished deck**: `Terrace.cover.border` — a border board along every edge, rows whole inside it, 34 cm boards
+    with a 3.5 cm joint, the platform in the base's material; pieces toned as themselves; boards arrive as the tiles do.
+  - `SET_ROOF_MODULE` (registry / executor 1.12.0): a reader states a pitched roof's module and its finished edges.
+  - The house's menu has "Animacja budowania": the entrance once more, on request (`replayEntrance`).
+  - **Stage H3** (the body arbitration weighing what a replacement loses; live runs) is committed on its own, with
+    its report at `stage-reports/artifacts/v3590/STAGE_H3.md`.
+  - **Not done:** the analyzer reading rooflight callouts from the attic plan; roofs stated as planes; a general
+    coplanar-merge detector (v3.59.0's open point); the link → showcase path (stage H3).
+  - Android UI: the OWNER tests on a phone.
 - **v3.59.0 (2026-12-02): the OWNER's points on APK 1376 — a roof built piece by piece, flashings, a coping, one eave board — APK 1377.**
   ADR `docs/ADR-V3590-ROOF-BUILT-PIECE-BY-PIECE-FLASHINGS-COPING-EAVE-BOARD.md`.
   - A covered roof is BUILT (`RoofBuild`): rafters, then battens, then tiles arriving AS the wave; while it is built

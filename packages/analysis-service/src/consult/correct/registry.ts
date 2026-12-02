@@ -7,11 +7,11 @@
  * change is NOT offered as an operation: the reviewer may still report it as a defect (`UNSUPPORTED_FAMILIES`), and the
  * record says so with the reason — it never reads as something the system can correct.
  */
-import { MODULE_CATALOG, MODULE_CATALOG_VERSION, MODULE_TYPES, ROOFLIGHT_OPERATIONS, SASH_OPERATIONS } from '@buildapp/model'
+import { MODULE_CATALOG, MODULE_CATALOG_VERSION, MODULE_TYPES, ROOFLIGHT_OPERATIONS, ROOF_MODULE_TYPES, SASH_OPERATIONS } from '@buildapp/model'
 
-export const CORRECTION_REGISTRY_VERSION = '1.11.0' as const
+export const CORRECTION_REGISTRY_VERSION = '1.12.0' as const
 
-export const PATCH_OPERATIONS = ['ASSIGN_VIEW', 'SET_PARAMETER', 'ADD_OPENING', 'UPDATE_OPENING', 'REMOVE_OPENING', 'ADD_CHIMNEY', 'UPDATE_CHIMNEY', 'SET_FINISH', 'ROOF_FEATURE', 'BUILD_MASSING', 'SET_ROOF', 'SET_OUTLINE', 'SET_ROOF_OVERHANG', 'ADD_ROOF_WINDOW', 'SET_MODULE', 'SET_LINING', 'SET_TERRACE'] as const
+export const PATCH_OPERATIONS = ['ASSIGN_VIEW', 'SET_PARAMETER', 'ADD_OPENING', 'UPDATE_OPENING', 'REMOVE_OPENING', 'ADD_CHIMNEY', 'UPDATE_CHIMNEY', 'SET_FINISH', 'ROOF_FEATURE', 'BUILD_MASSING', 'SET_ROOF', 'SET_OUTLINE', 'SET_ROOF_OVERHANG', 'ADD_ROOF_WINDOW', 'SET_MODULE', 'SET_LINING', 'SET_TERRACE', 'SET_ROOF_MODULE'] as const
 export type PatchOperation = (typeof PATCH_OPERATIONS)[number]
 
 export const OPENING_PATCH_KINDS = ['WINDOW', 'DOOR', 'GLAZED_DOOR', 'GARAGE_DOOR'] as const
@@ -169,6 +169,14 @@ export const CAPABILITIES: Record<PatchOperation, Capability> = {
     params: ['picture', 'box', 'surface', 'pieceWidth', 'pieceLength', 'depth'],
     prompt: 'SET_TERRACE — a terrace of the MODEL ELEMENT INDEX as the source shows it: targetId (its id), picture and box (where it is shown), surface (DECK for timber or composite boards, PAVED for slabs or tiles), and only what the source gives: pieceWidth and pieceLength (one board or slab, in metres, from a printed dimension or a catalogue the page names), depth (how far the terrace stands out from the wall it lies against, in metres, from a printed dimension). Never a size you estimated from pixels.',
   },
+  SET_ROOF_MODULE: {
+    op: 'SET_ROOF_MODULE',
+    family: 'ELEMENT',
+    consumer: `the roof modules' catalogue (model/joinery.ts ROOF_ASSEMBLY_CATALOGUE: ${ROOF_MODULE_TYPES.join(', ')}): the module is set on the pitched roof named by targetId; the compiler then lays its rafters, trimmers at its roof openings, battens, verge flashings and ridge capping`,
+    measure: 'the roof carries the module, with a verge flashing and a ridge capping exactly where stated, and the model validates; picture and box name where the source shows the roof',
+    params: ['picture', 'box', 'roofModule', 'verge', 'ridge'],
+    prompt: `SET_ROOF_MODULE — how a PITCHED roof of the MODEL ELEMENT INDEX is built and finished, as a picture shows it: targetId (the roof's id), picture and box (where the roof is shown), roofModule (${ROOF_MODULE_TYPES.join(' or ')}: rafters and battens under a covering of tiles), and only what the picture shows of its edges: verge (FLASHING when sheet metal covers the covering's ends along the gable, NONE when the covering simply stops), ridge (CAPPING or NONE). Never a size: the members' sizes are the catalogue's. Not for a flat roof.`,
+  },
   SET_MODULE: {
     op: 'SET_MODULE',
     family: 'OPENING',
@@ -231,6 +239,9 @@ export const PATCH_SCHEMA = {
     transoms: { type: 'array', items: { type: 'object', properties: { pane: { type: 'integer' }, height: { type: 'number' } }, required: ['pane', 'height'], additionalProperties: false } },
     leafGlazing: { type: 'string', enum: ['NONE', 'FULL', 'STRIP'] },
     surface: { type: 'string', enum: ['DECK', 'PAVED'], description: 'SET_TERRACE: boards or slabs' },
+    roofModule: { type: 'string', enum: [...ROOF_MODULE_TYPES], description: 'SET_ROOF_MODULE: the roof module of the catalogue' },
+    verge: { type: 'string', enum: ['FLASHING', 'NONE'], description: 'SET_ROOF_MODULE: sheet metal over the covering\'s ends along the gable, or none' },
+    ridge: { type: 'string', enum: ['CAPPING', 'NONE'], description: 'SET_ROOF_MODULE: a capping over the ridge, or none' },
     face: { type: 'string', enum: ['OUTER', 'INNER'], description: 'SET_LINING on a wall: which of its faces' },
     pieceWidth: { type: 'number', description: 'SET_TERRACE: one board or slab across, metres' },
     pieceLength: { type: 'number', description: 'SET_TERRACE: one board or slab along, metres' },
@@ -276,6 +287,10 @@ export type PatchFields = {
   leafGlazing?: 'NONE' | 'FULL' | 'STRIP'
   /** v3.55.5 SET_LINING on a wall (registry 1.10.0). */
   face?: 'OUTER' | 'INNER'
+  /** v3.60.0 SET_ROOF_MODULE (registry 1.12.0): the roof's module and which of its edges are finished. */
+  roofModule?: (typeof ROOF_MODULE_TYPES)[number]
+  verge?: 'FLASHING' | 'NONE'
+  ridge?: 'CAPPING' | 'NONE'
   /** v3.55.4 SET_TERRACE (registry 1.9.0). */
   surface?: 'DECK' | 'PAVED'
   pieceWidth?: number

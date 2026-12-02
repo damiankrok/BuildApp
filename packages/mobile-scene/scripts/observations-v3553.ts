@@ -30,21 +30,21 @@ export const OBSERVATIONS_V3553: Observation[] = [
     id: 'front-gable-glazing',
     operation: 'SET_MODULE',
     targetId: 'opening-1-front-4-0-unit',
-    patch: { picture: 1, box: { x0: 276, y0: 172, x1: 418, y1: 330 }, module: 'BALCONY_DOOR', mullions: [0.327], transoms: [{ pane: 0, height: 2.29 }], sashes: ['TURN_TILT', 'FIXED'] },
+    patch: { picture: 1, box: { x0: 276, y0: 172, x1: 418, y1: 330 }, module: 'BALCONY_DOOR', mullions: [0.396], transoms: [{ pane: 0, height: 2.3 }], sashes: ['TURN_TILT', 'FIXED'] },
     justification: 'the triangular glazing over the front balcony is framed: one mullion near its tall edge, a transom over a door-height leaf (a balcony door with its handle), a fixed light above it and a fixed trapezoid beside it',
   },
   {
     id: 'garden-gable-glazing-left',
     operation: 'SET_MODULE',
     targetId: 'opening-1-rear-6-0-unit',
-    patch: { picture: 2, box: { x0: 225, y0: 175, x1: 352, y1: 330 }, module: 'BALCONY_DOOR', mullions: [0.366], transoms: [{ pane: 0, height: 2.15 }], sashes: ['TURN_TILT', 'FIXED'] },
-    justification: 'each of the two triangular glazings to the garden balcony has a mullion near its tall edge and a balcony door under a transom there, a fixed light over it and a fixed triangle beside it',
+    patch: { picture: 2, box: { x0: 225, y0: 175, x1: 352, y1: 330 }, module: 'BALCONY_DOOR', mullions: [0.41], transoms: [{ pane: 0, height: 2.23 }], sashes: ['TURN_TILT', 'FIXED'] },
+    justification: 'each of the two triangular glazings to the garden balcony has a mullion near its tall edge and a balcony door under a transom there, a fixed light over it and a fixed light beside it; the door frame’s outer top corner lies ON the raked head (the transom meets the mullion where the mullion meets the head), so the light over the door is a triangle',
   },
   {
     id: 'garden-gable-glazing-right',
     operation: 'SET_MODULE',
     targetId: 'opening-1-rear-6-1-unit',
-    patch: { picture: 2, box: { x0: 432, y0: 175, x1: 560, y1: 330 }, module: 'BALCONY_DOOR', mullions: [0.688], transoms: [{ pane: 1, height: 2.15 }], sashes: ['FIXED', 'TURN_TILT'] },
+    patch: { picture: 2, box: { x0: 432, y0: 175, x1: 560, y1: 330 }, module: 'BALCONY_DOOR', mullions: [0.59], transoms: [{ pane: 1, height: 2.23 }], sashes: ['FIXED', 'TURN_TILT'] },
     justification: 'the mirror of the left one: the door under its transom at the tall edge, by the middle of the gable',
   },
   {
@@ -114,11 +114,37 @@ type Traced = { id: string; offset: number; width: number; short: number; tall: 
  * (3.20..4.67 m, 1.47 m wide) is centred on the ridge (3.215..4.685 m), 1.5 cm from where the trace put it. It is then above the printed height (front 3.69 m against 320, garden 3.18 / 3.15 against
  * 304 / 303): the conflict stays named in the evidence.
  */
-export const TRACED_GLAZINGS_V3555: Traced[] = [
-  { id: 'opening-1-front-4-0', offset: 3.965, width: 3.255, short: 0.96, tall: 'NEAR', roofId: 'roof-main', picture: FRONT_ELEVATION, px: 'glass x 263..346 px, short edge top y 145 px, base line y 247.5 px, frame 162..363.25 px', printed: '270/320' },
-  { id: 'opening-1-rear-6-0', offset: 4.685, width: 2.525, short: 1.05, tall: 'NEAR', roofId: 'roof-main', picture: GARDEN_ELEVATION, px: 'glass x 336.25..401.25 px, short edge top y 142.5 px, base line y 247.5 px, frame 217..418.75 px', printed: '234/304' },
-  { id: 'opening-1-rear-6-1', offset: 0.7, width: 2.515, short: 1.05, tall: 'FAR', roofId: 'roof-main', picture: GARDEN_ELEVATION, px: 'glass x 235..298.75 px, short edge top y 142.5 px, base line y 247.5 px, frame 217..418.75 px', printed: '234/303' },
-]
+/**
+ * v3.60.0 (OWNER on APK 1377, with the source's garden view beside the model: "okna w modelu idą od ściany, a na
+ * referencji są odsunięte … rama okna balkonowego w kąciku dotyka linii trójkątnego okna, a na modelu nie"): the trace
+ * of v3.55.5–v3.55.8 is WITHDRAWN. It took the glass to the frame's legs from 550 px elevations (±4 cm a pixel, the
+ * outer ends hidden behind the balustrades' glass) against the plan, which prints 270/320 and 234/303 and draws each
+ * glazing between a 0.31 m (garden) and 0.60 m (front) piece of wall at the leg and the pillar or the ridge: attic plan
+ * rzut-poddasza-…-117abb705763e8815846decc6fef54fd__11917.gif (853 × 853 px, 37.85 px/m between the outer faces,
+ * 47..346 px), garden wall row y 200: wall 47..82, glass 83..170, pillar 171..220, glass 221..308, wall 309..345;
+ * front wall row y 664: wall 47..195, glass 196..297, wall 298..345. The analyzer's own openings (offsets 3.925 /
+ * 4.604 / 0.982, widths 2.70 / 2.34 / 2.34, tall edges 3.20 / 3.04 / 3.03, heads parallel to the roof) agree with
+ * those rows within 3 cm and are what the model keeps; a plan outranks an elevation on where an opening is along its
+ * wall. Nothing is traced over them.
+ */
+export const TRACED_GLAZINGS_V3555: Traced[] = []
+
+/**
+ * v3.60.0 (OWNER: "sprawdź jeszcze raz rozmieszczenie wszystkich otworów i okien i drzwi"): every exterior opening
+ * held against the plans' own pixels. The ground floor's eight agree within 3 cm and stay. The three rooflights were
+ * taken from light patches on the side renders (0.62 m wide); the attic plan prints 78/118 at each and draws its
+ * dashed outline: rows y 407.5..438 and 488.6..517 (z centres 7.55 and 5.435 m), columns 64.7..95.3 and
+ * 296.7..327.2 px (x centres 0.872 m from each eave wall's outer face, taken as one mirrored pair). The printed size
+ * is laid about the drawn centre: 0.78 m along the ridge, 1.18 m up the slope (its plan length times the pitch's
+ * cosine).
+ */
+export const TRACED_ROOFLIGHTS_V3600 = [
+  { id: 'rooflight-left-0', side: 'MIN', acrossCentre: 0.872, alongCentre: 5.435 },
+  { id: 'rooflight-left-1', side: 'MIN', acrossCentre: 0.872, alongCentre: 7.55 },
+  { id: 'rooflight-right-0', side: 'MAX', acrossCentre: 0.872, alongCentre: 5.435 },
+] as const
+export const ROOFLIGHT_PRINTED = { width: 0.78, length: 1.18, callout: '78/118' } as const
+const ATTIC_PLAN = 'rzut-poddasza-z-powierzchniami-…-117abb705763e8815846decc6fef54fd__11917.gif'
 
 /** A traced glazing's two edge heights (above its sill): the short one traced, the tall one parallel to the roof. */
 export function tracedHeights(t: Traced, pitchDeg: number): { height: number; heightFar: number } {
@@ -193,6 +219,25 @@ export function tracedCommands(model: CanonicalBuildingModel): BuildingCommand[]
         status: 'SOURCE_DERIVED',
         interpretation: `v3.55.6 traced on ${t.picture}: ${t.px}; along the wall and the short edge's height traced, the head parallel to ${t.roofId} (OWNER); the printed ${t.printed} conflicts in width and tall height, the drawn extent and the roof's slope are taken`,
         properties: { offset: 'SOURCE_DERIVED', width: 'SOURCE_DERIVED', height: 'SOURCE_DERIVED' },
+      },
+    } as BuildingCommand)
+  }
+  for (const t of TRACED_ROOFLIGHTS_V3600) {
+    const o = model.roofOpenings.find((x) => x.id === t.id)
+    const roof = o && model.roofs.find((r) => r.id === o.roofId)
+    if (!o || !roof || roof.ridgeAxis !== 'Z') continue
+    const r6 = (v: number): number => Math.round(v * 1e6) / 1e6
+    const half = (ROOFLIGHT_PRINTED.length * Math.cos((roof.pitchDeg * Math.PI) / 180)) / 2
+    const cx = t.side === 'MIN' ? roof.footprint.minX + t.acrossCentre : roof.footprint.maxX - t.acrossCentre
+    const footprint = { minX: r6(cx - half), maxX: r6(cx + half), minZ: r6(t.alongCentre - ROOFLIGHT_PRINTED.width / 2), maxZ: r6(t.alongCentre + ROOFLIGHT_PRINTED.width / 2) }
+    out.push({ type: 'setProperty', targetId: t.id, property: 'footprint', value: footprint } as BuildingCommand)
+    out.push({
+      type: 'setEvidence',
+      targetId: t.id,
+      evidence: {
+        status: 'SOURCE_DERIVED',
+        interpretation: `v3.60.0 the printed ${ROOFLIGHT_PRINTED.callout} laid about the centre of its dashed outline on ${ATTIC_PLAN} (37.85 px/m); the patch read on the side render was ${r6(o.footprint.maxZ - o.footprint.minZ)} m wide`,
+        properties: { footprint: 'SOURCE_DERIVED' },
       },
     } as BuildingCommand)
   }

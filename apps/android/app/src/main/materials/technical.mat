@@ -31,7 +31,9 @@
 // roof covering's tiles, a deck's boards, a terrace's slabs — whose every
 // vertex says which piece it belongs to, so a piece moves as ONE piece:
 //   uv0       = the piece's own centre in plan (world x, z at rest),
-//   uv1.x     = how far down the piece the vertex is (a tile: 0 head, 1 tail),
+//   uv1.x     = how far down the piece the vertex is (a tile: 0 head, 1 tail);
+//               a board or a slab does not tip: 0 when it runs along x, 1/1024
+//               when along z (v3.60.0, read by pattern 8),
 //   uv1.y     = the piece's own number in [0, 1),
 //   custom0   = the direction the piece lifts in (a roof plane's normal; up),
 //               and in w the height of the piece's centre (world y at rest).
@@ -207,11 +209,23 @@ fragment {
                 // z = 1 for boards (ribs along, grain), 0 for slabs; w = 1 when the pieces run along z. One tone per
                 // board row / per slab, from its place on the grid the compiler lays them on.
                 // v3.55.9: w = 2 when along z, plus the rows' phase (the rows are fitted to the terrace, not the origin)
+#if defined(PIECES)
+                // v3.60.0: a piece says which piece it is and which way it runs (uv1: x > 0 when it runs along z, y its
+                // own number) — a border board runs across the rows, a ripped strip shares its row with another: the
+                // tone, the ribs and the grain are the PIECE's, not its row's
+                highp vec2 own = getUV1();
+                bool alongZ = own.x > 0.0005;
+                float acrossC = alongZ ? p.x : p.z;
+                float alongC = alongZ ? p.z : p.x;
+                float row = floor(own.y * 61.0);
+                float phase = 0.0;
+#else
                 bool alongZ = materialParams.pattern.w > 1.5;
                 float phase = fract(materialParams.pattern.w);
                 float acrossC = alongZ ? p.x : p.z;
                 float alongC = alongZ ? p.z : p.x;
                 float row = floor(acrossC / w - phase);
+#endif
                 if (s > 0.5) {
                     float f = fract(acrossC / w - phase) * w;
                     float fa = max(fwidth(acrossC), 1e-5);
@@ -219,7 +233,11 @@ fragment {
                     float grain = 0.96 + 0.04 * sin(alongC * 3.1 + row * 5.7 + 2.0 * sin(alongC * 0.7 + row));
                     shade = (0.84 + 0.16 * hash1(row + 7.0)) * ribs * grain;
                 } else {
+#if defined(PIECES)
+                    shade = 0.9 + 0.1 * hash1(row + 3.0);
+#else
                     shade = 0.9 + 0.1 * hash2(vec2(row, floor(alongC / w)));
+#endif
                 }
             } else {
                 // v3.55.4: the platform under a covering laid as pieces: dark where it shows through the gaps, its

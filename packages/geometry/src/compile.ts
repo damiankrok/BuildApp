@@ -31,6 +31,7 @@ import {
 import { compileDoorFill, compileWindowFill } from './fills.js'
 import { compileBalcony, compileBalconyParts, compileChimney, compileRailing, compileRoomFloor, compileSlab, compileStairPlaceholder, compileTerrace, compileTerraceCover } from './features.js'
 import { compileRoofTriangles, compileRooflightFill, roofBreaksAlong, roofGeometry, type RoofGeometry } from './roof-compiler.js'
+import { compileRoofAssembly } from './roof-assembly.js'
 import { compileStair, compileStairBalustrade } from './stair-compiler.js'
 import { compileSurfaceRegion, revealLinings } from './surface-regions.js'
 import { compileLinearSolid } from './linear-solids.js'
@@ -389,6 +390,14 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
     const openings = roofOpeningsByRoof.get(id) ?? []
     const r = compileRoofTriangles(roof, level, openings)
     meshes.push({ objectId: id, objectKind: 'roof', part: 'ROOF', levelId: roof.levelId, solidId: id, structural: true, materialId: materialOf(roof), triangles: r.triangles })
+    // v3.60.0: the roof's module, laid from the same geometry: its rafters, its battens, its sheet metal — the roof's
+    // own parts (they hide, isolate and answer with it), never structural solids of the closure audit
+    if (roof.assembly) {
+      const built = compileRoofAssembly(roof, geometry, openings)
+      for (const [part, tag, tris] of [['ROOF_RAFTER', 'rafters', built.rafters], ['ROOF_BATTEN', 'battens', built.battens], ['ROOF_FLASHING', 'flashing', built.flashing]] as const) {
+        if (tris.length > 0) meshes.push({ objectId: id, objectKind: 'roof', part, levelId: roof.levelId, solidId: `${id}:${tag}`, structural: false, materialId: materialOf(roof), triangles: tris })
+      }
+    }
     for (const trim of r.trims) {
       // A1: a verge's cap is covering — the roof's own part, as a solid of its own (its solid id is the cap's).
       const part = trim.kind === 'VERGE_CAP' ? 'ROOF' : 'ROOF_TRIM'
@@ -450,7 +459,10 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
     // paving laid as pieces, the platform is the bedding of the house's own base — it takes the ground slab's
     // material, so the exposed side of the base is one colour all the way round. The slabs keep the paving's; a
     // deck's platform keeps the deck's (its edge is a fascia of boards).
-    const baseSlab = t.cover?.kind === 'SLABS' ? model.slabs.find((sl) => sl.levelId === t.levelId && sl.materialId !== undefined) : undefined
+    // v3.60.0 (OWNER on APK 1377: "taras wygląda jak gruby blok paru warstw desek"): so does the platform under a
+    // FINISHED deck (one with a border board): the boards are the deck, 4.5 cm of them, and what carries them is the
+    // base. A deck laid to the edge without a border keeps its own platform, as before.
+    const baseSlab = t.cover?.kind === 'SLABS' || t.cover?.border !== undefined ? model.slabs.find((sl) => sl.levelId === t.levelId && sl.materialId !== undefined) : undefined
     meshes.push({ objectId: t.id, objectKind: 'terrace', part: 'TERRACE', levelId: t.levelId, solidId: t.id, structural: true, materialId: baseSlab ? materialOf(baseSlab) : materialOf(t), triangles: tris })
     // v3.55.4: the covering, piece by piece (boards or slabs), on the platform
     const cover = compileTerraceCover(t, level)

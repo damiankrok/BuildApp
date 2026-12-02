@@ -166,6 +166,12 @@ export function semanticGroupOf(input: SemanticGroupInput): SemanticGroup {
     }
     case 'ROOF_TRIM':
       return input.materialRole === 'SECONDARY' ? 'WALL_SECONDARY' : 'ROOF_TRIM'
+    // v3.60.0: a roof module's members
+    case 'ROOF_RAFTER':
+    case 'ROOF_BATTEN':
+      return 'STRUCTURAL_MEMBER'
+    case 'ROOF_FLASHING':
+      return 'ROOF_TRIM'
     case 'WINDOW_GLASS':
     case 'DOOR_GLASS':
     case 'ROOFLIGHT_GLASS':

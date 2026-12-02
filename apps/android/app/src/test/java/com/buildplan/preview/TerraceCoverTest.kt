@@ -24,25 +24,31 @@ class TerraceCoverTest {
             assertTrue(o.id, o.parts.any { it.part == GeometryPart.TERRACE_COVER })
             assertTrue(o.id, o.parts.any { it.part == GeometryPart.TERRACE })
         }
-        // every piece is a box of 12 triangles (36 vertices) or a clipped one: v3.55.9 boards are 26 cm, so the rear
-        // deck has some forty
+        // v3.60.0: 34 cm boards inside a border board along every edge: the rear deck has its border runs (cut
+        // every 3.6 m) and six rows inside them
         val boards = deck.parts.first { it.part == GeometryPart.TERRACE_COVER }
-        assertTrue("${boards.count} vertices", boards.count / 36 >= 30)
+        val pieces = com.buildplan.preview.presentation.Pieces.countOf(deck)
+        assertTrue("$pieces pieces", pieces in 20..60)
+        // a border board runs along z on the deck's sides, the rows along x: the pieces say which way they run
+        val data = com.buildplan.preview.presentation.Pieces.dataOf(deck) ?: error("no piece data")
+        val runs = (boards.first until boards.first + boards.count).map { data[it * com.buildplan.preview.presentation.Pieces.STRIDE + 2] }.toSet()
+        assertEquals(setOf(0f, com.buildplan.preview.presentation.Pieces.ALONG_Z), runs)
     }
 
     @Test
     fun `the boards run along the deck's long side at a board-and-gap pitch`() {
         val boards = deck.parts.first { it.part == GeometryPart.TERRACE_COVER }
         assertFalse("along x (render x is model x)", TerraceCover.alongZ(deck, boards))
-        // v3.55.9: 26 cm + 2.2 cm, eased so 11 rows fill the 3.09 m deck whole; the 0.99 m paving takes two rows
-        assertEquals(0.2829f, TerraceCover.pitchOf(deck, boards), 2e-4f)
+        // v3.60.0: 34 cm + 3.5 cm, eased so 6 rows fill the 2.34 m between the border boards whole; the 0.99 m paving takes two rows
+        assertEquals(0.3958f, TerraceCover.pitchOf(deck, boards), 2e-4f)
         val slabs = paving.parts.first { it.part == GeometryPart.TERRACE_COVER }
         assertEquals(0.498f, TerraceCover.pitchOf(paving, slabs), 5e-4f)
     }
 
     @Test
     fun `the rows' phase puts every piece in one row of its own`() {
-        for (o in listOf(deck, paving)) {
+        // v3.60.0: a deck with a border is toned piece by piece (its border runs across its rows); slabs keep their rows
+        for (o in listOf(paving)) {
             val part = o.parts.first { it.part == GeometryPart.TERRACE_COVER }
             val pitch = TerraceCover.pitchOf(o, part)
             val phase = TerraceCover.phaseOf(o, part, pitch)

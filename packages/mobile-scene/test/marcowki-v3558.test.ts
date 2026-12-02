@@ -53,6 +53,9 @@ describe('Marcówki v3.55.8', () => {
   it('makes the garden glazings a mirrored pair about the ridge', () => {
     const a = m.openings.find((x) => x.id === 'opening-1-rear-6-1')!
     const b = m.openings.find((x) => x.id === 'opening-1-rear-6-0')!
-    expect((a.offset + a.width + b.offset) / 2).toBeCloseTo(3.95, 6)
+    // v3.60.0: the analyzer's own reading of the plan stands (the trace that centred the pair is withdrawn): the pillar
+    // between them is on the ridge within one plan pixel (2.6 cm)
+    expect(Math.abs((a.offset + a.width + b.offset) / 2 - 3.95)).toBeLessThan(0.026)
+    expect(a.width).toBeCloseTo(b.width, 6)
   })
 })

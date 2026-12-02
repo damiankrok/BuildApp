@@ -12,20 +12,24 @@ const m = SCENES.find((s) => s.key === 'marcowki-c-v35501')!.build()
 const scene = compileBuilding(m)
 
 describe('Marcówki v3.55.6', () => {
-  it('draws the triangular glazings as traced, up to the frame legs, with the printed height at the tall edge', () => {
-    for (const t of TRACED_GLAZINGS_V3555) {
-      const o = m.openings.find((x) => x.id === t.id)!
-      // the traced extent, its edges put on a frame leg within 8 cm (v3.55.8)
-      expect(Math.abs(o.offset - t.offset)).toBeLessThan(0.08)
-      expect(Math.abs(o.offset + o.width - (t.offset + t.width))).toBeLessThan(0.08)
-      expect(o.evidence?.status).toBe('SOURCE_DERIVED')
-      // the raked head runs parallel to the 40° roof
+  it('v3.60.0: keeps the triangular glazings where the plan draws them — the trace to the frame legs is withdrawn', () => {
+    expect(TRACED_GLAZINGS_V3555).toEqual([])
+    // the analyzer's own reading: the printed 270/320 and 234/303(304), each between a piece of wall at the leg and
+    // the pillar or the ridge, heads parallel to the 40° roof
+    const want = { 'opening-1-front-4-0': [2.7, 3.2], 'opening-1-rear-6-0': [2.34, 3.04], 'opening-1-rear-6-1': [2.34, 3.03] } as const
+    for (const [id, [width, tall]] of Object.entries(want)) {
+      const o = m.openings.find((x) => x.id === id)!
+      expect(o.width).toBeCloseTo(width, 6)
       const far = o.head?.kind === 'RAKED' ? o.head.heightFar : o.height
-      expect(Math.abs(o.height - far) / o.width).toBeCloseTo(Math.tan((40 * Math.PI) / 180), 6)
+      expect(Math.max(o.height, far)).toBeCloseTo(tall, 6)
+      expect(Math.abs(o.height - far) / o.width).toBeCloseTo(Math.tan((40 * Math.PI) / 180), 4)
+      expect(o.evidence?.properties?.width).toBe('SOURCE_EXACT')
     }
-    // the front glazing ends within 5 cm of the frame's inner leg (7.24 m)
+    // the front glazing stops 0.6 m short of the frame's inner leg (7.24 m), the garden ones 0.3 m
     const f = m.openings.find((x) => x.id === 'opening-1-front-4-0')!
-    expect(7.244 - (f.offset + f.width)).toBeLessThan(0.05)
+    expect(7.244 - (f.offset + f.width)).toBeGreaterThan(0.55)
+    const r = m.openings.find((x) => x.id === 'opening-1-rear-6-1')!
+    expect(r.offset - 0.645).toBeGreaterThan(0.28)
   })
 
   it('keeps the gable finishes over the widened glazings (an opening inside a region does not move its edge)', () => {

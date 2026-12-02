@@ -33,7 +33,7 @@ import type { BuildStructure } from '../structure.js'
 import { applyCommands } from '@buildapp/commands'
 import type { BuildingCommand } from '@buildapp/commands'
 import { FINISH_EDGE_PROPERTY, compileBuilding, geometryClosureAudit, roofGeometry } from '@buildapp/geometry'
-import { TERRACE_COVER_DEFAULT, moduleProblems, serializeModel, validateModel } from '@buildapp/model'
+import { ROOF_ASSEMBLY_CATALOGUE, ROOF_ASSEMBLY_MIN_PITCH_DEG, TERRACE_COVER_DEFAULT, moduleProblems, serializeModel, validateModel } from '@buildapp/model'
 import type { CanonicalBuildingModel, Module, Opening, Wall } from '@buildapp/model'
 import { sha256Hex, stableJson } from '@buildapp/source-common'
 import type { Raster } from '@buildapp/source-package'
@@ -50,7 +50,7 @@ import type { MassingObservations } from '../massing/ops.js'
 import { bindBuildInterior } from './interior.js'
 import type { InteriorObservation } from './interior.js'
 
-export const CORRECTION_EXECUTOR_VERSION = '1.11.0' as const
+export const CORRECTION_EXECUTOR_VERSION = '1.12.0' as const
 
 export type Side = 'FRONT' | 'RIGHT' | 'REAR' | 'LEFT'
 export const SIDES: readonly Side[] = ['FRONT', 'RIGHT', 'REAR', 'LEFT']
@@ -829,6 +829,49 @@ function bindSetLining(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
     commands: [],
     transform,
     allowed: [balcony ? `balconies:${p.targetId}` : panel ? `wallPanels:${p.targetId}` : roof ? `roofs:${p.targetId}` : `surfaceRegions:${regionId}`, `materials:${mat.id}`],
+    expect: { kind: 'CUSTOM', measure },
+    record: { bound: { frameId: pic?.frameId ?? p.frameId ?? '', box: f.box, ids: [p.targetId] }, ...(pic ? { source: { frameId: pic.frameId, sourceByteHash: pic.sourceByteHash, crop: f.box } } : {}) },
+  }
+}
+
+/**
+ * v3.60.0 SET_ROOF_MODULE (registry 1.12.0; OWNER: "API powie, że tu jest lukarna, a dach wie, że ma łaty, krokwie"):
+ * how a pitched roof is built and which of its edges are finished, as a picture shows it. The module's members and
+ * their sizes are the catalogue's (`ROOF_ASSEMBLY_CATALOGUE`) and the compiler lays them; the reader states only the
+ * module and whether sheet metal closes the verge and the ridge. A flat roof, or one thinner than its rafters, refuses.
+ */
+function bindSetRoofModule(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
+  const m = ctx.model
+  const f = p.patch ?? {}
+  const roof = m.roofs.find((x) => x.id === p.targetId)
+  if (!roof) return { status: 'INVALID', code: 'UNKNOWN_TARGET', why: `${p.targetId} is not a roof of this revision` }
+  if (f.picture === undefined || !f.box) return { status: 'NEEDS_EVIDENCE', code: 'NO_SOURCE_LOCATION', why: 'SET_ROOF_MODULE must say where a picture shows the roof (picture and box)' }
+  if (!f.roofModule) return { status: 'INVALID', code: 'MISSING_FIELD', why: 'SET_ROOF_MODULE names no module' }
+  const spec = ROOF_ASSEMBLY_CATALOGUE[f.roofModule]
+  if (!spec) return { status: 'INVALID', code: 'UNKNOWN_MODULE', why: `${f.roofModule} is not a roof module of the catalogue` }
+  if (roof.kind === 'FLAT' || roof.pitchDeg < ROOF_ASSEMBLY_MIN_PITCH_DEG) return { status: 'INVALID', code: 'NOT_PITCHED', why: `${roof.id} is not a pitched roof (${roof.kind}, ${roof.pitchDeg}°): a tiled module is not for it` }
+  if (roof.thickness < spec.rafter.depth) return { status: 'INVALID', code: 'OUT_OF_RANGE', why: `${roof.id} is ${roof.thickness} m deep, less than the module's ${spec.rafter.depth} m rafters` }
+  const verge = f.verge ?? (roof.assembly ? (roof.assembly.verge ? 'FLASHING' : 'NONE') : 'FLASHING')
+  const ridge = f.ridge ?? (roof.assembly ? (roof.assembly.ridge ? 'CAPPING' : 'NONE') : 'CAPPING')
+  const assembly = {
+    module: spec.module,
+    rafter: { ...spec.rafter },
+    batten: { ...spec.batten },
+    covering: { ...spec.covering },
+    ...(verge === 'FLASHING' ? { verge: { ...spec.verge } } : {}),
+    ...(ridge === 'CAPPING' ? { ridge: { ...spec.ridge } } : {}),
+  }
+  const transform = (x: CanonicalBuildingModel): CanonicalBuildingModel => ({ ...x, roofs: x.roofs.map((q) => (q.id === roof.id ? { ...q, assembly } : q)) })
+  const measure = (working: CanonicalBuildingModel): { failure?: string; measure: NonNullable<PatchRecord['measure']> } => {
+    const got = working.roofs.find((q) => q.id === roof.id)?.assembly
+    const ok = got && got.module === spec.module && !!got.verge === (verge === 'FLASHING') && !!got.ridge === (ridge === 'CAPPING')
+    return ok ? { measure: { builtKind: spec.module, sourceVerified: null, why: `${roof.id}: ${spec.module}, verge ${verge}, ridge ${ridge}, read from a picture by the consultant` } } : { failure: 'the roof does not carry the module that was set', measure: { sourceVerified: false, why: 'not applied' } }
+  }
+  const pic = pictureOf(ctx, p, f.picture)
+  return {
+    commands: [],
+    transform,
+    allowed: [`roofs:${roof.id}`],
     expect: { kind: 'CUSTOM', measure },
     record: { bound: { frameId: pic?.frameId ?? p.frameId ?? '', box: f.box, ids: [p.targetId] }, ...(pic ? { source: { frameId: pic.frameId, sourceByteHash: pic.sourceByteHash, crop: f.box } } : {}) },
   }
@@ -1641,7 +1684,7 @@ export type ExecuteInput = {
 }
 
 /** v3.54.17 R2: the operations whose targetId must name an element of the model (the element index's ids). */
-const LISTED_TARGET_OPS = new Set(['SET_TERRACE', 'SET_LINING', 'SET_MODULE', 'UPDATE_OPENING', 'REMOVE_OPENING', 'UPDATE_CHIMNEY', 'SET_PARAMETER', 'SET_ROOF', 'SET_OUTLINE', 'SET_ROOF_OVERHANG'])
+const LISTED_TARGET_OPS = new Set(['SET_ROOF_MODULE', 'SET_TERRACE', 'SET_LINING', 'SET_MODULE', 'UPDATE_OPENING', 'REMOVE_OPENING', 'UPDATE_CHIMNEY', 'SET_PARAMETER', 'SET_ROOF', 'SET_OUTLINE', 'SET_ROOF_OVERHANG'])
 /** Any element of the model by its id (collections the operations edit, and the wall rings a body is named by). */
 export function elementExists(m: CanonicalBuildingModel, id: string): boolean {
   const colls = [m.levels, m.walls, m.wallRings, m.openings, m.roofs, m.roofPlanes, m.chimneys, m.roofOpenings, m.windows, m.doors, m.rooflights, m.balconies, m.wallPanels, m.terraces] as ReadonlyArray<ReadonlyArray<{ id: string }>>
@@ -1741,7 +1784,7 @@ export function executeCorrections(input: ExecuteInput): CorrectionOutcome {
         continue
       }
       const op = p.operation as PatchOperation
-      const b = (p.operation as string) === 'BUILD_INTERIOR' ? bindBuildInterior(ctx, p) : (p.operation as string) === 'ADD_PLAN_OPENING' ? bindPlanOpening(ctx, p) : op === 'SET_FINISH' ? bindFinish(ctx, p) : op === 'SET_PARAMETER' ? bindParameter(ctx, p) : op === 'ADD_CHIMNEY' || op === 'UPDATE_CHIMNEY' ? bindChimney(ctx, p) : op === 'BUILD_MASSING' ? bindBuildMassing(ctx, p) : op === 'SET_ROOF' ? bindSetRoof(ctx, p) : op === 'SET_OUTLINE' ? bindSetOutline(ctx, p) : op === 'SET_ROOF_OVERHANG' ? bindOverhang(ctx, p) : op === 'ADD_ROOF_WINDOW' ? bindRoofWindow(ctx, p) : op === 'SET_MODULE' ? bindSetModule(ctx, p) : op === 'SET_LINING' ? bindSetLining(ctx, p) : op === 'SET_TERRACE' ? bindSetTerrace(ctx, p) : bindOpening(ctx, p)
+      const b = (p.operation as string) === 'BUILD_INTERIOR' ? bindBuildInterior(ctx, p) : (p.operation as string) === 'ADD_PLAN_OPENING' ? bindPlanOpening(ctx, p) : op === 'SET_FINISH' ? bindFinish(ctx, p) : op === 'SET_PARAMETER' ? bindParameter(ctx, p) : op === 'ADD_CHIMNEY' || op === 'UPDATE_CHIMNEY' ? bindChimney(ctx, p) : op === 'BUILD_MASSING' ? bindBuildMassing(ctx, p) : op === 'SET_ROOF' ? bindSetRoof(ctx, p) : op === 'SET_OUTLINE' ? bindSetOutline(ctx, p) : op === 'SET_ROOF_OVERHANG' ? bindOverhang(ctx, p) : op === 'ADD_ROOF_WINDOW' ? bindRoofWindow(ctx, p) : op === 'SET_MODULE' ? bindSetModule(ctx, p) : op === 'SET_LINING' ? bindSetLining(ctx, p) : op === 'SET_TERRACE' ? bindSetTerrace(ctx, p) : op === 'SET_ROOF_MODULE' ? bindSetRoofModule(ctx, p) : bindOpening(ctx, p)
       if ('status' in b) {
         refusal = { p, r: b }
         break

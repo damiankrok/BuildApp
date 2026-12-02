@@ -49,6 +49,12 @@ export type GeometryPart =
   | 'TERRACE_COVER'
   /** A roof edge member compiled with its roof: a verge board along a rake or a fascia along an eave. */
   | 'ROOF_TRIM'
+  /** v3.60.0: a roof module's rafters and trimmers (`Roof.assembly`), under the roof's plane; each a closed solid. */
+  | 'ROOF_RAFTER'
+  /** v3.60.0: a roof module's battens, on the roof's plane under the covering's courses; each a closed solid. */
+  | 'ROOF_BATTEN'
+  /** v3.60.0: a roof module's sheet metal: the verge flashings and the ridge capping. */
+  | 'ROOF_FLASHING'
   /** One planar roof surface of a roof stated as a plane graph (1.6.0). */
   | 'ROOF_PLANE'
   /** A vertical wall panel: a dormer cheek, a parapet run, a gable infill. */

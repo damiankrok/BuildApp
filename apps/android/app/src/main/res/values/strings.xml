@@ -868,6 +868,8 @@
         <item>Garaż</item>
     </string-array>
     <string name="menu_alive">Żywy dom: ruch bez dotykania</string>
+    <string name="menu_replay_build">Animacja budowania</string>
+    <string name="menu_replay_build_turns_alive">Włączy „Żywy dom”</string>
     <string name="menu_turntable">Obracaj dom, gdy go nie dotykam</string>
     <string name="menu_turntable_held_motion">Wstrzymane: animacje systemu są wyłączone</string>
     <string name="menu_turntable_held_talkback">Wstrzymane, gdy działa TalkBack</string>

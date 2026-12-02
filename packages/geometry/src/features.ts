@@ -227,8 +227,23 @@ export function compileTerraceCover(t: Terrace, level: Level): Triangle[] {
   const c = t.cover
   if (!c) return []
   const top = level.elevation + t.topOffset
-  const xs = t.polygon.map((p) => p.x)
-  const zs = t.polygon.map((p) => p.z)
+  const out: Triangle[] = []
+  // v3.60.0 (OWNER: "taras powinien być zakończony, a nie takie przerwy w zakończeniu desek … obramówka tarasu z deski
+  // całej wzdłuż"): a covering with a `border` is FINISHED: a board runs along every edge of the terrace, mitred at
+  // the corners, and the rows are laid inside it and fill it whole — no row ends at the terrace's edge and no piece
+  // is left out. Without `border` the covering is laid as before, to the same bytes.
+  let field: readonly Vec2[] = t.polygon
+  if (c.border !== undefined) {
+    const ccw = signedArea(t.polygon) >= 0 ? [...t.polygon] : [...t.polygon].reverse()
+    const inner = insetPolygon(ccw, c.border)
+    const within = insetPolygon(ccw, c.border + c.gap)
+    if (inner && within) {
+      layBorder(out, ccw, inner, c.length, c.gap, top - c.thickness + TERRACE_COVER_CLEAR_M, top)
+      field = within
+    }
+  }
+  const xs = field.map((p) => p.x)
+  const zs = field.map((p) => p.z)
   const [a0, a1, b0, b1] = c.along === 'X' ? [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)] : [Math.min(...zs), Math.max(...zs), Math.min(...xs), Math.max(...xs)]
   // v3.55.9 (OWNER: a 4 cm sliver of board along the deck's edge): the rows fit the terrace whole — as many rows as
   // fit nearest, every one the same width, the pitch eased by at most half a board over all the rows — so neither
@@ -240,9 +255,9 @@ export function compileTerraceCover(t: Terrace, level: Level): Triangle[] {
   const width = pitch - c.gap
   const stride = c.length + c.gap
   const perRow = Math.ceil((a1 - a0) / stride) + 2
-  if (rows * perRow > TERRACE_COVER_MAX_PIECES) return []
+  if (rows * perRow > TERRACE_COVER_MAX_PIECES) return c.border !== undefined ? out : []
   const plan = (a: number, b: number): Vec2 => (c.along === 'X' ? { x: a, z: b } : { x: b, z: a })
-  const out: Triangle[] = []
+  const finished = c.border !== undefined
   for (let k = 0; k < rows; k++) {
     const r0 = b0 + k * pitch
     const r1 = k === rows - 1 ? b1 : r0 + width
@@ -251,20 +266,131 @@ export function compileTerraceCover(t: Terrace, level: Level): Triangle[] {
     let first = true
     for (let s = Math.floor(a0 / stride) * stride - shift; s < a1; s += stride) {
       // the row's first piece starts at the polygon's edge, however little of its stride is left there
-      if (first && s + c.length - a0 < 0.05) continue
+      if (first && s + c.length - a0 < (finished ? TERRACE_COVER_MIN_END_M : 0.05)) continue
       const p0 = first ? a0 : Math.max(s, a0)
       first = false
-      const p1 = a1 - (s + c.length) < c.gap ? a1 : s + c.length
+      // a finished covering leaves no stub at a row's end: the last board runs on to the edge
+      const p1 = a1 - (s + c.length) < (finished ? TERRACE_COVER_MIN_END_M + c.gap : c.gap) ? a1 : s + c.length
       if (p1 - p0 < 0.05) continue
       const rect = [plan(p0, r0), plan(p1, r0), plan(p1, r1), plan(p0, r1)]
-      const piece = dropCollinear(clipToConvex(t.polygon, rect))
+      const piece = dropCollinear(clipToConvex(field, rect))
       // a concave terrace can clip into a piece pinched at a vertex or bridged along an edge: such a piece is not laid
-      if (piece.length < 3 || Math.abs(signedArea(piece)) < 0.001 || !isSimple(piece)) continue
+      if (piece.length < 3 || Math.abs(signedArea(piece)) < 0.001 || !isSimple(piece)) {
+        // … whole. A finished covering lays what of it lies on the terrace, strip by strip between the terrace's own
+        // lines (a board ripped along the wall it meets), so the terrace is covered there too
+        if (finished) layStrips(out, field, c.along, p0, p1, r0, r1, top - c.thickness + TERRACE_COVER_CLEAR_M, top)
+        if (finished && p1 >= a1) break
+        continue
+      }
       // 1 mm clear of the platform: the two never share a face or an edge (joists hold a deck off its base too)
       extrudePolygon(out, piece, top - c.thickness + TERRACE_COVER_CLEAR_M, top)
+      if (finished && p1 >= a1) break
     }
   }
   return out
+}
+
+/** v3.60.0: the shortest board a finished covering ends a row with; a shorter end is given to its neighbour. */
+export const TERRACE_COVER_MIN_END_M = 0.45
+
+/**
+ * v3.60.0: [poly] (counter-clockwise, simple) with every edge moved `d` inwards and the neighbours' lines met again
+ * (a mitre). Null when that is not a polygon of the same shape: an edge that would turn round or vanish, a pinch.
+ */
+export function insetPolygon(poly: readonly Vec2[], d: number): Vec2[] | null {
+  const n = poly.length
+  if (n < 3) return null
+  const lines = poly.map((p, i) => {
+    const q = poly[(i + 1) % n]
+    const len = Math.hypot(q.x - p.x, q.z - p.z)
+    if (len < 1e-9) return null
+    const ux = (q.x - p.x) / len
+    const uz = (q.z - p.z) / len
+    // the interior of a counter-clockwise polygon lies to the left of its edge: (−uz, ux)
+    return { px: p.x - uz * d, pz: p.z + ux * d, ux, uz }
+  })
+  if (lines.some((l) => l === null)) return null
+  const out: Vec2[] = []
+  for (let i = 0; i < n; i++) {
+    const l0 = lines[(i + n - 1) % n]!
+    const l1 = lines[i]!
+    const den = l0.ux * l1.uz - l0.uz * l1.ux
+    if (Math.abs(den) < 1e-9) out.push({ x: l1.px, z: l1.pz })
+    else {
+      const k = ((l1.px - l0.px) * l1.uz - (l1.pz - l0.pz) * l1.ux) / den
+      out.push({ x: l0.px + l0.ux * k, z: l0.pz + l0.uz * k })
+    }
+  }
+  for (let i = 0; i < n; i++) {
+    const q0 = out[i]
+    const q1 = out[(i + 1) % n]
+    const l = lines[i]!
+    // every edge still runs its own way, and is long enough to be a board's side
+    if ((q1.x - q0.x) * l.ux + (q1.z - q0.z) * l.uz < 0.05) return null
+  }
+  return signedArea(out) > 0.01 && isSimple(out) ? out : null
+}
+
+/** v3.60.0: the border boards between [outer] and [inner] (its inset): one run per edge, cut every `length`. */
+function layBorder(out: Triangle[], outer: readonly Vec2[], inner: readonly Vec2[], length: number, gap: number, y0: number, y1: number): void {
+  const n = outer.length
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n
+    const p = outer[i]
+    const q = outer[j]
+    const len = Math.hypot(q.x - p.x, q.z - p.z)
+    const ux = (q.x - p.x) / len
+    const uz = (q.z - p.z) / len
+    const t = (v: Vec2): number => (v.x - p.x) * ux + (v.z - p.z) * uz
+    // the mitres stand half a joint back from the corner's own line, along the edge
+    const outerAt = (s: number): Vec2 => ({ x: p.x + ux * s, z: p.z + uz * s })
+    const innerAt = (s: number): Vec2 => ({ x: inner[i].x + ux * (s - t(inner[i])), z: inner[i].z + uz * (s - t(inner[i])) })
+    const o0 = gap * 0.7
+    const o1 = len - gap * 0.7
+    const i0 = t(inner[i]) + gap * 0.7
+    const i1 = t(inner[j]) - gap * 0.7
+    const lo = Math.max(o0, i0)
+    const hi = Math.min(o1, i1)
+    if (o1 - o0 < 0.05 || i1 - i0 < 0.01) continue
+    const count = hi - lo > length ? Math.ceil((hi - lo) / length) : 1
+    for (let k = 0; k < count; k++) {
+      const s0 = k === 0 ? undefined : lo + ((hi - lo) * k) / count + gap / 2
+      const s1 = k === count - 1 ? undefined : lo + ((hi - lo) * (k + 1)) / count - gap / 2
+      const piece = dropCollinear([outerAt(s0 ?? o0), outerAt(s1 ?? o1), innerAt(s1 ?? i1), innerAt(s0 ?? i0)])
+      if (piece.length >= 3 && Math.abs(signedArea(piece)) >= 0.001 && isSimple(piece)) extrudePolygon(out, piece, y0, y1)
+    }
+  }
+}
+
+/**
+ * v3.60.0: what of the rectangle `p0..p1 × r0..r1` (along × across) lies on [field], as strips between the field's own
+ * lines across the rows: each strip the rectangle's stretch inside the field at the strip's middle. Exact for a
+ * terrace with square corners; one with a raked edge is covered to within the strip.
+ */
+function layStrips(out: Triangle[], field: readonly Vec2[], along: 'X' | 'Z', p0: number, p1: number, r0: number, r1: number, y0: number, y1: number): void {
+  const A = (v: Vec2): number => (along === 'X' ? v.x : v.z)
+  const B = (v: Vec2): number => (along === 'X' ? v.z : v.x)
+  const plan = (a: number, b: number): Vec2 => (along === 'X' ? { x: a, z: b } : { x: b, z: a })
+  const cuts = [r0, ...field.map(B).filter((b) => b > r0 + 0.005 && b < r1 - 0.005).sort((x, y) => x - y), r1]
+  for (let k = 0; k + 1 < cuts.length; k++) {
+    const c0 = cuts[k]
+    const c1 = cuts[k + 1]
+    if (c1 - c0 < 0.005) continue
+    const mid = (c0 + c1) / 2
+    const hits: number[] = []
+    for (let i = 0; i < field.length; i++) {
+      const u = field[i]
+      const v = field[(i + 1) % field.length]
+      if (B(u) > mid !== B(v) > mid) hits.push(A(u) + ((mid - B(u)) / (B(v) - B(u))) * (A(v) - A(u)))
+    }
+    hits.sort((x, y) => x - y)
+    for (let h = 0; h + 1 < hits.length; h += 2) {
+      const s0 = Math.max(p0, hits[h])
+      const s1 = Math.min(p1, hits[h + 1])
+      if (s1 - s0 < 0.02) continue
+      extrudePolygon(out, [plan(s0, c0), plan(s1, c0), plan(s1, c1), plan(s0, c1)], y0, y1)
+    }
+  }
 }
 
 /** The polygon without a vertex standing on the straight line between its neighbours. */

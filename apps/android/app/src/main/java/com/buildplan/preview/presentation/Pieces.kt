@@ -24,6 +24,9 @@ object Pieces {
     /** Floats per vertex: the piece's centre in plan (x, z), 0, the piece's number, then up (0, 1, 0) and the centre's height. */
     const val STRIDE = 8
 
+    /** The third float of a board or slab that runs along z: small enough never to tip it (the material's uv1.x). */
+    const val ALONG_Z = 1f / 1024f
+
     /** Positions closer than this are one vertex of one piece (a tenth of a millimetre). */
     private const val WELD = 1e4
 
@@ -41,19 +44,57 @@ object Pieces {
         for ((v, r) in root) bounds[r] = (bounds[r] ?: Bounds.EMPTY).union(Bounds.around(at(obj, v)))
         val out = FloatArray(obj.vertexCount * STRIDE)
         for ((v, r) in root) {
-            val c = bounds.getValue(r).center
+            val b = bounds.getValue(r)
+            val c = b.center
             val o = v * STRIDE
             out[o] = c.x.toFloat(); out[o + 1] = c.z.toFloat()
-            out[o + 2] = 0f; out[o + 3] = numberOf(c.x, c.y, c.z)
+            // v3.60.0: which way the piece runs — a border board runs across the rows it frames
+            out[o + 2] = if (b.max.z - b.min.z > b.max.x - b.min.x) ALONG_Z else 0f
+            out[o + 3] = numberOf(c.x, c.y, c.z)
             out[o + 4] = 0f; out[o + 5] = 1f; out[o + 6] = 0f; out[o + 7] = c.y.toFloat()
         }
         return out
+    }
+
+    /**
+     * v3.60.0: whether [obj]'s pieces run along x (true) or along z (false) in plan — by their own summed extents;
+     * null when it has no piece or they are as long one way as the other. Boards are laid row after row, so the
+     * front that lays them runs ACROSS them.
+     */
+    fun runAlongX(obj: SceneObject): Boolean? {
+        val root = components(obj)
+        if (root.isEmpty()) return null
+        val bounds = HashMap<Int, Bounds>()
+        for ((v, r) in root) bounds[r] = (bounds[r] ?: Bounds.EMPTY).union(Bounds.around(at(obj, v)))
+        var dx = 0.0
+        var dz = 0.0
+        for (b in bounds.values) { dx += b.max.x - b.min.x; dz += b.max.z - b.min.z }
+        return if (dx > dz * 1.5) true else if (dz > dx * 1.5) false else null
     }
 
     /** A piece's own number in [0, 1), from where its centre is: the same piece, the same number, every time. */
     fun numberOf(x: Double, y: Double, z: Double): Float {
         val v = sin(x * 12.9898 + y * 37.719 + z * 78.233) * 43758.5453
         return (v - floor(v)).toFloat().coerceIn(0f, 0.999f)
+    }
+
+    /**
+     * v3.60.0: the pieces of one run of [obj]'s vertices ([part]): [STRIDE] floats per vertex of the run, in the
+     * run's own order, and how many pieces it holds. A roof module's rafters and battens come this way.
+     */
+    fun dataOf(obj: SceneObject, part: com.buildplan.preview.scene.ScenePart): Pair<FloatArray, Int> {
+        val root = rootsOf(obj, part)
+        val bounds = HashMap<Int, Bounds>()
+        for (i in 0 until part.count) bounds[root[i]] = (bounds[root[i]] ?: Bounds.EMPTY).union(Bounds.around(at(obj, part.first + i)))
+        val out = FloatArray(part.count * STRIDE)
+        for (i in 0 until part.count) {
+            val c = bounds.getValue(root[i]).center
+            val o = i * STRIDE
+            out[o] = c.x.toFloat(); out[o + 1] = c.z.toFloat()
+            out[o + 2] = 0f; out[o + 3] = numberOf(c.x, c.y, c.z)
+            out[o + 4] = 0f; out[o + 5] = 1f; out[o + 6] = 0f; out[o + 7] = c.y.toFloat()
+        }
+        return out to bounds.size
     }
 
     private fun at(obj: SceneObject, v: Int) =
@@ -64,31 +105,37 @@ object Pieces {
         val out = HashMap<Int, Int>()
         for (part in obj.parts) {
             if (part.part !in PIECE_PARTS || part.count < 3) continue
-            val parent = IntArray(part.count) { it }
-            fun find(i: Int): Int {
-                var r = i
-                while (parent[r] != r) r = parent[r]
-                var k = i
-                while (parent[k] != r) { val n = parent[k]; parent[k] = r; k = n }
-                return r
-            }
-            fun union(a: Int, b: Int) {
-                val ra = find(a)
-                val rb = find(b)
-                if (ra != rb) parent[maxOf(ra, rb)] = minOf(ra, rb)
-            }
-            val seen = HashMap<Triple<Long, Long, Long>, Int>()
-            for (i in 0 until part.count) {
-                val v = part.first + i
-                val key = Triple((obj.positions[v * 3] * WELD).roundToLong(), (obj.positions[v * 3 + 1] * WELD).roundToLong(), (obj.positions[v * 3 + 2] * WELD).roundToLong())
-                val first = seen.getOrPut(key) { i }
-                if (first != i) union(first, i)
-                // the three corners of a triangle are one piece
-                if (i % 3 != 0) union(i - 1, i)
-            }
-            for (i in 0 until part.count) out[part.first + i] = part.first + find(i)
+            val root = rootsOf(obj, part)
+            for (i in 0 until part.count) out[part.first + i] = part.first + root[i]
         }
         return out
+    }
+
+    /** For each vertex of [part]'s run (by its place in the run): the first vertex of the run in the same connected solid. */
+    private fun rootsOf(obj: SceneObject, part: com.buildplan.preview.scene.ScenePart): IntArray {
+        val parent = IntArray(part.count) { it }
+        fun find(i: Int): Int {
+            var r = i
+            while (parent[r] != r) r = parent[r]
+            var k = i
+            while (parent[k] != r) { val n = parent[k]; parent[k] = r; k = n }
+            return r
+        }
+        fun union(a: Int, b: Int) {
+            val ra = find(a)
+            val rb = find(b)
+            if (ra != rb) parent[maxOf(ra, rb)] = minOf(ra, rb)
+        }
+        val seen = HashMap<Triple<Long, Long, Long>, Int>()
+        for (i in 0 until part.count) {
+            val v = part.first + i
+            val key = Triple((obj.positions[v * 3] * WELD).roundToLong(), (obj.positions[v * 3 + 1] * WELD).roundToLong(), (obj.positions[v * 3 + 2] * WELD).roundToLong())
+            val first = seen.getOrPut(key) { i }
+            if (first != i) union(first, i)
+            // the three corners of a triangle are one piece
+            if (i % 3 != 0) union(i - 1, i)
+        }
+        return IntArray(part.count) { find(it) }
     }
 }
 
@@ -115,6 +162,14 @@ object PieceAssembly {
     /** v3.59.0: how high a tile rises with the crest of the wave it arrives in, metres. */
     const val WAVE_HEIGHT_M = 0.22
 
+    /**
+     * v3.60.0 (OWNER: "przy budowaniu musi być tak jak dachówki: pojedyncze deski podlatujące"): a terrace's pieces
+     * arrive as the tiles do — each appears at the front, flies up over a crest this high and lies down — row after
+     * row (the front runs across the boards), in this long.
+     */
+    const val DECK_CREST_M = 0.38
+    const val DECK_DURATION_MS = 2_600L
+
     /** The `assemble` of an element that is on its way and whose pieces have not begun: none of them is there. */
     val PENDING: List<Float> = listOf(1f, 0f, -1e6f, DROP_M.toFloat())
 
@@ -124,9 +179,9 @@ object PieceAssembly {
      * wave (tiles) — the last component is then minus the crest's height. Before the start no piece is there; null
      * once every piece lies in its place.
      */
-    fun params(bounds: Bounds, elapsedMs: Long, durationMs: Long = DURATION_MS, asWave: Boolean = false): FloatArray? {
+    fun params(bounds: Bounds, elapsedMs: Long, durationMs: Long = DURATION_MS, asWave: Boolean = false, crestM: Double = WAVE_HEIGHT_M, frontAlongX: Boolean? = null): FloatArray? {
         if (elapsedMs >= durationMs || bounds.isEmpty) return null
-        val alongX = bounds.max.x - bounds.min.x >= bounds.max.z - bounds.min.z
+        val alongX = frontAlongX ?: (bounds.max.x - bounds.min.x >= bounds.max.z - bounds.min.z)
         val lo = if (alongX) bounds.min.x else bounds.min.z
         val hi = if (alongX) bounds.max.x else bounds.max.z
         val k = (elapsedMs.coerceAtLeast(0L).toDouble() / durationMs)
@@ -135,7 +190,7 @@ object PieceAssembly {
         val e = 0.5 - 0.5 * kotlin.math.cos(PI * k)
         val pace = if (asWave) 0.6 * k + 0.4 * e else 0.15 * k + 0.85 * e
         val front = (lo - SPREAD_M) + (hi - lo + band + 2 * SPREAD_M) * pace
-        return floatArrayOf(if (alongX) 1f else 0f, if (alongX) 0f else 1f, front.toFloat(), if (asWave) -WAVE_HEIGHT_M.toFloat() else DROP_M.toFloat())
+        return floatArrayOf(if (alongX) 1f else 0f, if (alongX) 0f else 1f, front.toFloat(), if (asWave) -crestM.toFloat() else DROP_M.toFloat())
     }
 }
 

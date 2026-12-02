@@ -101,6 +101,28 @@ function localRing(out: Triangle[], f: WallFrame, a0: number, a1: number, b0: nu
 }
 
 /** A simple polygon in the wall's (a, b) plane extruded from c0 to c1 into one closed solid. */
+/** v3.60.0: the least height of the light left over a transom the head comes down to; under it no transom is laid. */
+export const TRANSOM_LIGHT_MIN_M = 0.15
+/** v3.60.0: how far under the head's inner line the underside of such a transom lies at the pane's low side. */
+export const TRANSOM_HEAD_CLEAR_M = 0.01
+
+/** The part of [poly] (in a wall's (a, b) plane) at or under the line `b = top(a)`, `top` linear in `a`. */
+function underLine(poly: ReadonlyArray<readonly [number, number]>, top: (a: number) => number): Array<[number, number]> {
+  const out: Array<[number, number]> = []
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i]
+    const q = poly[(i + 1) % poly.length]
+    const dp = top(p[0]) - p[1]
+    const dq = top(q[0]) - q[1]
+    if (dp >= 0) out.push([p[0], p[1]])
+    if ((dp > 0 && dq < 0) || (dp < 0 && dq > 0)) {
+      const t = dp / (dp - dq)
+      out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t])
+    }
+  }
+  return out
+}
+
 function extrudeLocalPolygon(out: Triangle[], f: WallFrame, poly: ReadonlyArray<readonly [number, number]>, c0: number, c1: number): void {
   const plan = poly.map(([a, b]) => ({ x: a, z: b }))
   const tri = triangulatePolygon(plan)
@@ -270,6 +292,37 @@ export function compileWindowFill(win: Window, opening: Opening, f: WallFrame): 
         if (hFar === hNear) localBox(glass, f, pa0, pa1, bT + mw / 2, paneTop(pa0), gc0, gc1)
         else extrudeLocalPolygon(glass, f, up, gc0, gc1)
         cellTop = bT - mw / 2
+      } else if (hFar !== hNear && bT - mw > innerB0 + 0.3) {
+        // v3.60.0 (OWNER: "rama okna balkonowego w kąciku dotyka linii trójkątnego okna"): a transom the raked head
+        // comes down to. The bar lies with its underside no higher than the head's inner line at the pane's low
+        // side — the leaf's outer top corner is ON the head — and is cut off under the head; the light over it is
+        // what is left between the bar and the head (a triangle when the head meets the bar within the pane).
+        const topHigh = Math.max(paneTop(pa0), paneTop(pa1))
+        const barB = Math.min(bT - mw / 2, topLow - TRANSOM_HEAD_CLEAR_M)
+        const barT = barB + mw
+        if (topHigh - barT > TRANSOM_LIGHT_MIN_M && barB > innerB0 + 0.3) {
+          const bar = underLine(
+            [
+              [pa0, barB],
+              [pa1, barB],
+              [pa1, barT],
+              [pa0, barT],
+            ],
+            paneTop,
+          )
+          const light = underLine(
+            [
+              [pa0, barT],
+              [pa1, barT],
+              [pa1, topHigh],
+              [pa0, topHigh],
+            ],
+            paneTop,
+          )
+          if (bar.length >= 3) extrudeLocalPolygon(mullions, f, bar, c0 + BAR_INSET_M * 2, c1 - BAR_INSET_M * 2)
+          if (light.length >= 3) extrudeLocalPolygon(glass, f, light, gc0, gc1)
+          cellTop = barB
+        }
       }
     }
     const ringed = !!sash && cellTop !== undefined && (sash.operation !== 'FIXED' || win.module?.type === 'SLIDING_HS')

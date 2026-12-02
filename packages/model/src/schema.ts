@@ -463,6 +463,29 @@ export const RoofPlateInsetSchema = z
   .strict()
 export type RoofPlateInset = z.infer<typeof RoofPlateInsetSchema>
 
+/**
+ * v3.60.0 (additive; OWNER: "dachy modułowe, tak jak mamy okna … dach wie, że ma łaty, krokwie"): how a pitched roof is
+ * BUILT, as a module of the model — what a viewer draws, an estimator counts and a reader may state. `RAFTER_TILED`:
+ * rafters `spacing` apart under the roof's plane, battens across them at every course of the covering, the covering's
+ * courses `exposure` apart, a flashing along each verge and a capping along the ridge. Every roof opening on the roof
+ * is the module's insert: rafters and battens stop at it. The compiler lays the members from this; nothing here is a
+ * mesh. Sizes are those of the module's catalogue entry unless the source gives them.
+ */
+export const RoofAssemblySchema = z
+  .object({
+    module: z.enum(['RAFTER_TILED']),
+    rafter: z.object({ width: positive, depth: positive, spacing: positive }).strict(),
+    batten: z.object({ width: positive, height: positive }).strict(),
+    /** The covering's pieces: `width` across the slope, `length` up it, of which `exposure` shows (the course gauge). */
+    covering: z.object({ kind: z.enum(['TILE']), width: positive, length: positive, exposure: positive }).strict(),
+    /** Sheet metal over the covering's ends at a verge: `lap` over the tiles, `drop` down the gable's face. Absent: none. */
+    verge: z.object({ kind: z.literal('FLASHING'), lap: positive, drop: positive }).strict().optional(),
+    /** A capping over the ridge, `lap` down each slope. Absent: none. */
+    ridge: z.object({ kind: z.literal('CAPPING'), lap: positive }).strict().optional(),
+  })
+  .strict()
+export type RoofAssembly = z.infer<typeof RoofAssemblySchema>
+
 export const RoofSchema = z
   .object({
     ...base,
@@ -477,6 +500,8 @@ export const RoofSchema = z
     edgeMembers: RoofEdgeMembersSchema.optional(),
     plateInset: RoofPlateInsetSchema.optional(),
     materialId: IdSchema.optional(),
+    /** v3.60.0 (additive): the roof's module — how it is built. Absent: a plain plate, as before. */
+    assembly: RoofAssemblySchema.optional(),
   })
   .strict()
 export type Roof = z.infer<typeof RoofSchema>
@@ -619,7 +644,19 @@ export const TerraceSchema = z
      * covering's underside; each piece is its own closed solid. Absent: a plain platform, as before.
      */
     cover: z
-      .object({ kind: z.enum(['BOARDS', 'SLABS']), width: positive, length: positive, gap: nonNegative, thickness: positive, along: z.enum(['X', 'Z']) })
+      .object({
+        kind: z.enum(['BOARDS', 'SLABS']),
+        width: positive,
+        length: positive,
+        gap: nonNegative,
+        thickness: positive,
+        along: z.enum(['X', 'Z']),
+        /**
+         * v3.60.0 (additive): the covering is FINISHED — a border board this wide runs along every edge of the terrace,
+         * mitred at the corners, and the rows are laid inside it, whole to their ends. Absent: rows to the edge, as before.
+         */
+        border: positive.optional(),
+      })
       .strict()
       .optional(),
   })

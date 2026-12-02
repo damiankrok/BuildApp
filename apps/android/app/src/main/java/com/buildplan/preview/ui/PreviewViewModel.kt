@@ -263,6 +263,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                 entrancePending = null
                 speckLifts = emptyMap()
                 assemblies.clear()
+                pieceRuns.clear()
                 roofBuilds.clear()
                 visitingRoomId = null
                 loadRoomNames(model.key)
@@ -753,6 +754,41 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         lastInteractionMs = nowMs
     }
 
+    /** v3.60.0: whether [replayEntrance] can play now — a house is shown and the system's animations are on. */
+    val canReplayEntrance: Boolean get() = scene != null && !reducedMotion
+
+    /**
+     * v3.60.0 (OWNER: "dołóż przycisk animacja budowania w ustawieniach, abym mógł po otworzeniu aplikacji ponownie
+     * obejrzeć animację"): the entrance once more, on request — the whole house from home, every element away, then
+     * built before the owner's eyes as on the first arrival. The request is for motion, so it switches the house
+     * alive if it was not (the menu says so beside the item). Nothing of the model changes; with the system's
+     * animations off nothing plays.
+     */
+    fun replayEntrance(nowMs: Long) {
+        val model = scene ?: return
+        if (reducedMotion) return
+        if (visitingRoomId != null) leaveRoom(nowMs)
+        if (!aliveOn) setAlive(true)
+        // a predictable scene: nothing isolated or selected, every layer, no stage of the time machine, all closed
+        viewer = viewer.showAll().clearSelection().withVisibility(model, VisibilityMode.ALL).withConstruction(null)
+        for (id in openings.keys.toList()) if (openings[id]?.open == true) toggleOpening(id, nowMs)
+        // … and nothing of an earlier run still on its way
+        entrance = null
+        entrancePending = null
+        speckLifts = emptyMap()
+        lifts.clear()
+        assemblies.clear()
+        roofBuilds.clear()
+        pieceRuns.clear()
+        animation = null
+        fitted = null
+        shownView = ViewPreset.WHOLE
+        val target = camera.home(fitSpan).also { home = it }
+        pose = target
+        arrived.remove(model.key)
+        arrive(nowMs)
+    }
+
     // -----------------------------------------------------------------------
     // v3.56.0: the house alive (presentation.Liveliness). Presentation only: the camera, the light, which uploaded
     // objects are in the scene and where their renderables stand for a moment. Nothing here is saved but the switch.
@@ -868,6 +904,9 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     /** v3.58.0: the elements whose pieces are assembling (a deck's boards, a terrace's slabs), with the frame clock at which each took its place. */
     private val assemblies = HashMap<String, Long>()
 
+    /** v3.60.0: which way each assembling element's pieces run (`Pieces.runAlongX`), found once per element. */
+    private val pieceRuns = HashMap<String, Boolean?>()
+
     /**
      * v3.59.0: the roofs being built (`presentation.RoofBuild`), with the frame clock at which each begins. A tiled
      * roof is not set down whole: its rafters, its battens and its tiles come in, in that order.
@@ -956,7 +995,12 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         val done = ArrayList<String>()
         for ((id, start) in assemblies) {
             if (id in lifts) continue
-            val params = model.objectById(id)?.let { a.params(it.bounds, motionClockMs - start) }
+            // v3.60.0: a deck's boards fly in as the tiles do, row after row (the front runs across them)
+            val params = model.objectById(id)?.let { obj ->
+                if (id !in pieceRuns) pieceRuns[id] = com.buildplan.preview.presentation.Pieces.runAlongX(obj)
+                val alongX = pieceRuns[id]
+                a.params(obj.bounds, motionClockMs - start, a.DECK_DURATION_MS, asWave = true, crestM = a.DECK_CREST_M, frontAlongX = alongX?.let { !it })
+            }
             if (params == null) done.add(id) else out[id] = params.toList()
         }
         for (id in done) assemblies.remove(id)

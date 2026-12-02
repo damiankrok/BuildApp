@@ -849,6 +849,24 @@ private fun MoreMenu(model: PreviewViewModel, context: Context) {
                 on = model.aliveOn,
                 note = if (model.aliveOn && model.reducedMotion) stringResource(R.string.menu_turntable_held_motion) else null,
             ) { model.setAlive(!model.aliveOn) }
+            // v3.60.0: the building of the house once more, on request
+            DropdownMenuItem(
+                text = {
+                    Column {
+                        Text(stringResource(R.string.menu_replay_build), style = MaterialTheme.typography.bodyLarge)
+                        val note = if (!model.canReplayEntrance) R.string.menu_turntable_held_motion else if (!model.aliveOn) R.string.menu_replay_build_turns_alive else null
+                        note?.let { Text(stringResource(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    }
+                },
+                leadingIcon = { Icon(ShellIcons.play, contentDescription = null, modifier = Modifier.size(Sizes.icon)) },
+                enabled = model.canReplayEntrance,
+                onClick = {
+                    expanded = false
+                    model.replayEntrance(System.currentTimeMillis())
+                },
+                colors = colors,
+                modifier = Modifier.heightIn(min = Sizes.touch),
+            )
             val hold = model.turntableHeldBy
             ToggleItem(
                 label = stringResource(R.string.menu_turntable),

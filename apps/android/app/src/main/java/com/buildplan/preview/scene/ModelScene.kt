@@ -24,6 +24,12 @@ class SceneObject(
     val bounds: Bounds,
     val triangleCount: Int,
     val metadata: BundleObject?,
+    /**
+     * v3.60.0: the runs of a roof module's members (`GeometryPart.isRoofModule`), in the same buffers as [parts] but
+     * not among them: nothing that walks an element's surfaces — its renderables, its edges, its lift, its box —
+     * meets them; the roof's covering draws them (`presentation.RoofModule`).
+     */
+    val moduleParts: List<ScenePart> = emptyList(),
 ) {
     val vertexCount: Int get() = positions.size / 3
 
@@ -82,6 +88,8 @@ enum class GeometryPart {
     TERRACE_COVER,
     /** A roof edge member compiled with its roof: a verge board or a fascia. */
     ROOF_TRIM,
+    /** v3.60.0: a roof module's rafters and trimmers, its battens, its sheet metal (`Roof.assembly`, compiled). */
+    ROOF_RAFTER, ROOF_BATTEN, ROOF_FLASHING,
     /** BUILDAPP-03G: one planar surface of a roof stated as a plane graph. */
     ROOF_PLANE,
     /** A vertical wall panel: a dormer cheek, a parapet run, a gable infill. */
@@ -93,6 +101,12 @@ enum class GeometryPart {
     /** The restrained diagnostic surface of an unknown assembly: only what was observed. */
     UNKNOWN_ASSEMBLY,
     OTHER;
+
+    /**
+     * v3.60.0: a roof module's member. It is the roof's — it hides, isolates and answers with it — but it is drawn
+     * with the roof's covering, not as one of the roof's own surfaces (`SceneObject.moduleParts`).
+     */
+    val isRoofModule: Boolean get() = this == ROOF_RAFTER || this == ROOF_BATTEN || this == ROOF_FLASHING
 
     /** Glazing and markers read through; they blend and never cast shadows. */
     val isTranslucent: Boolean
@@ -177,7 +191,8 @@ enum class SemanticGroup {
                     if (INTERIOR_MATERIAL.containsMatchIn(material)) WALL_INTERIOR else WALL_MAIN
                 GeometryPart.ROOF, GeometryPart.ROOF_REVEAL ->
                     if (FLAT_MATERIAL.containsMatchIn(material)) FLAT_ROOF else ROOF_MAIN
-                GeometryPart.ROOF_TRIM -> ROOF_TRIM
+                GeometryPart.ROOF_TRIM, GeometryPart.ROOF_FLASHING -> ROOF_TRIM
+                GeometryPart.ROOF_RAFTER, GeometryPart.ROOF_BATTEN -> STRUCTURAL_MEMBER
                 GeometryPart.WINDOW_GLASS, GeometryPart.DOOR_GLASS, GeometryPart.ROOFLIGHT_GLASS -> WINDOW_GLASS
                 GeometryPart.WINDOW_FRAME, GeometryPart.WINDOW_MULLION, GeometryPart.WINDOW_HANDLE -> WINDOW_FRAME
                 GeometryPart.DOOR_FRAME, GeometryPart.DOOR_LEAF, GeometryPart.DOOR_PANEL, GeometryPart.DOOR_HANDLE -> {
@@ -300,6 +315,7 @@ class ModelScene(
                 val positions = FloatArray(vertices * 3)
                 val tangents = FloatArray(vertices * 4)
                 val parts = ArrayList<ScenePart>(meshes.size)
+                val moduleParts = ArrayList<ScenePart>()
 
                 var vertexCursor = 0
                 var objectBounds = Bounds.EMPTY
@@ -317,15 +333,16 @@ class ModelScene(
                         }
                     }
 
+                    val part = GeometryPart.of(mesh.part)
                     var i = 0
-                    while (i + 2 < converted.size) {
+                    // a roof module's members do not make the roof's box (a flashing stands a centimetre proud of it)
+                    while (!part.isRoofModule && i + 2 < converted.size) {
                         val p = Vec3(converted[i].toDouble(), converted[i + 1].toDouble(), converted[i + 2].toDouble())
                         objectBounds = objectBounds.union(Bounds.around(p))
                         i += 3
                     }
 
-                    val part = GeometryPart.of(mesh.part)
-                    parts.add(
+                    (if (part.isRoofModule) moduleParts else parts).add(
                         ScenePart(
                             part = part,
                             rawPart = mesh.part,
@@ -356,6 +373,7 @@ class ModelScene(
                         bounds = objectBounds,
                         triangleCount = triangles,
                         metadata = metadata[objectId],
+                        moduleParts = moduleParts,
                     ),
                 )
             }

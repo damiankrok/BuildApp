@@ -18,13 +18,13 @@
  *
  * Each rule leaves the model as it was where it does not apply, or where its result would not validate.
  */
-import { validateModel, alignOpeningHeads, alignParapetBands, assignParapetCopings, unifyNearColours, unifyRooflights, assignChimneyCrowns, assignStairBalustrades, assignJoineryModules, assignTerraceCovers, classifyFinishes, type CanonicalBuildingModel, type FinishAssignment, type JoineryAssignment } from '@buildapp/model'
+import { validateModel, alignOpeningHeads, alignParapetBands, assignParapetCopings, assignRoofAssemblies, unifyNearColours, unifyRooflights, assignChimneyCrowns, assignStairBalustrades, assignJoineryModules, assignTerraceCovers, classifyFinishes, type CanonicalBuildingModel, type FinishAssignment, type JoineryAssignment } from '@buildapp/model'
 import { unifyGableFrames, type GableFrameUnification } from './gable-frames.js'
 import { unifyGroundBase, type GroundBase } from './ground-base.js'
 import { tidyFinishRegions, seatFinishRegions, type FinishTidy } from './finish-regions.js'
 import { closePartitionGaps, type PartitionClosure } from './partition-gaps.js'
 
-export type DeliveryRulesRecord = { joinery: JoineryAssignment[]; gableFrames: GableFrameUnification[]; groundBase: GroundBase; finishes: FinishTidy[]; finishClasses: FinishAssignment[]; chimneyCrowns: string[]; terraceCovers: string[]; parapetBands: string[]; stairBalustrades: string[]; partitions: PartitionClosure[]; nearColours: Array<{ materialId: string; to: string }>; heads: string[]; rooflights: string[]; seated: string[]; copings: string[] }
+export type DeliveryRulesRecord = { roofAssemblies: string[]; joinery: JoineryAssignment[]; gableFrames: GableFrameUnification[]; groundBase: GroundBase; finishes: FinishTidy[]; finishClasses: FinishAssignment[]; chimneyCrowns: string[]; terraceCovers: string[]; parapetBands: string[]; stairBalustrades: string[]; partitions: PartitionClosure[]; nearColours: Array<{ materialId: string; to: string }>; heads: string[]; rooflights: string[]; seated: string[]; copings: string[] }
 
 export function applyDeliveryRules(model: CanonicalBuildingModel): { model: CanonicalBuildingModel; record: DeliveryRulesRecord } {
   const joinery = assignJoineryModules(model)
@@ -37,12 +37,13 @@ export function applyDeliveryRules(model: CanonicalBuildingModel): { model: Cano
   const covers = assignTerraceCovers(crowns.model)
   const bands = alignParapetBands(covers.model)
   const copings = assignParapetCopings(bands.model)
-  const rails = assignStairBalustrades(copings.model)
+  const built = assignRoofAssemblies(copings.model)
+  const rails = assignStairBalustrades(built.model)
   const parts = closePartitionGaps(rails.model)
   const colours = unifyNearColours(parts.model)
   const heads = alignOpeningHeads(colours.model)
   const lights = unifyRooflights(heads.model)
   const checked = validateModel(lights.model)
   const out = checked.ok ? (checked.model ?? lights.model) : colours.model
-  return { model: out, record: { copings: copings.coped, seated: seats.seated, heads: checked.ok ? heads.aligned : [], rooflights: checked.ok ? lights.unified : [], nearColours: colours.unified, partitions: parts.closed, stairBalustrades: rails.railed, terraceCovers: covers.covered, parapetBands: bands.aligned, joinery: joinery.assigned, gableFrames: frames.unified, groundBase: base.base, finishes: finishes.tidied, finishClasses: classes.assigned, chimneyCrowns: crowns.crowned } }
+  return { model: out, record: { roofAssemblies: built.assembled, copings: copings.coped, seated: seats.seated, heads: checked.ok ? heads.aligned : [], rooflights: checked.ok ? lights.unified : [], nearColours: colours.unified, partitions: parts.closed, stairBalustrades: rails.railed, terraceCovers: covers.covered, parapetBands: bands.aligned, joinery: joinery.assigned, gableFrames: frames.unified, groundBase: base.base, finishes: finishes.tidied, finishClasses: classes.assigned, chimneyCrowns: crowns.crowned } }
 }

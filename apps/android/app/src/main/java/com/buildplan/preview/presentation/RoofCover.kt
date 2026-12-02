@@ -129,11 +129,12 @@ class RoofCoverBatch(
 /**
  * v3.58.0 (OWNER: "pasuje, aby był drewniany strop pod dachem"), v3.59.0 (OWNER, APK 1376: "listewki dachu powinny być
  * przejrzyste pomiędzy … fizycznie model 3D prostokątów … tak że listewki przylatują jak budowanie lego"): the timber
- * of one roof's covering as real members, laid by the same course layout as its tiles — RAFTERS up the slope under
- * the roof's plane, and on them a BATTEN under the head of every course — both stopped at the openings and stacks
- * the tiles are. Each member is a box of its own with nothing between it and the next, and says of every vertex
- * which member it belongs to ([pieceData], the layout `Pieces.STRIDE` names), so the `pieces` material can bring the
- * members in one by one. Presentation like the tiles: no element, no id; the roof's id answers.
+ * of one roof as real members — RAFTERS (and trimmers) under the roof's plane, BATTENS on it. Each member is a closed
+ * solid of its own with nothing between it and the next, and says of every vertex which member it belongs to
+ * ([pieceData], the layout `Pieces.STRIDE` names), so the `pieces` material can bring the members in one by one.
+ *
+ * v3.60.0 (OWNER: "dachy modułowe … zacznij robić"): the members are the MODEL's — the roof's module, laid by the
+ * compiler (`ROOF_RAFTER`, `ROOF_BATTEN`) — and only read here ([RoofModule]); this viewer no longer lays them.
  *
  * The rafters' indices come first ([rafterIndexCount] of them), the battens' after: two draws, two moments.
  */
@@ -152,13 +153,60 @@ class RoofStructureMesh(
 
 /**
  * v3.59.0 (OWNER, APK 1376: "z przodu i tyłu domu jest takie jakby obicie przy dachu zachodzące na elewację, bo
- * w modelu zrobiłeś kończące się dachówki bez wykończenia"): the sheet metal that closes one roof's covering — a
- * VERGE flashing along each edge of a plane that runs straight up the slope (over the tiles' ends, and down onto the
- * gable's face), and a RIDGE capping over each level top edge. Presentation like the tiles, drawn once they lie.
+ * w modelu zrobiłeś kończące się dachówki bez wykończenia"): the sheet metal that closes one roof's covering — the
+ * verge flashings and the ridge capping. v3.60.0: the roof module's own (`ROOF_FLASHING`), compiled with its ends
+ * cut plumb; read here ([RoofModule]), drawn once the tiles lie. [pieceCount]: how many closed pieces of sheet.
  */
-class RoofFlashingMesh(val positions: FloatArray, val tangents: FloatArray, val indices: IntArray, val vergeCount: Int, val ridgeCount: Int) {
+class RoofFlashingMesh(val positions: FloatArray, val tangents: FloatArray, val indices: IntArray, val pieceCount: Int) {
     val vertexCount: Int get() = positions.size / 3
     val triangleCount: Int get() = indices.size / 3
+}
+
+/**
+ * v3.60.0: a roof module's members as the bundle states them (`SceneObject.moduleParts`), in the shape the renderer
+ * draws: the structure with its per-member piece data, the flashing as it is. Nothing is computed about the roof
+ * here — where a rafter stands, where a batten stops and how a flashing ends were decided by the compiler.
+ */
+object RoofModule {
+    fun structureOf(obj: SceneObject): RoofStructureMesh? {
+        val rafters = obj.moduleParts.filter { it.part == GeometryPart.ROOF_RAFTER && it.count >= 3 }
+        val battens = obj.moduleParts.filter { it.part == GeometryPart.ROOF_BATTEN && it.count >= 3 }
+        val runs = rafters + battens
+        if (runs.isEmpty()) return null
+        val n = runs.sumOf { it.count }
+        val positions = FloatArray(n * 3)
+        val tangents = FloatArray(n * 4)
+        val data = FloatArray(n * Pieces.STRIDE)
+        var cursor = 0
+        var rafterCount = 0
+        var battenCount = 0
+        for (run in runs) {
+            System.arraycopy(obj.positions, run.first * 3, positions, cursor * 3, run.count * 3)
+            System.arraycopy(obj.tangents, run.first * 4, tangents, cursor * 4, run.count * 4)
+            val (pieces, count) = Pieces.dataOf(obj, run)
+            System.arraycopy(pieces, 0, data, cursor * Pieces.STRIDE, pieces.size)
+            if (run.part == GeometryPart.ROOF_RAFTER) rafterCount += count else battenCount += count
+            cursor += run.count
+        }
+        return RoofStructureMesh(positions, tangents, IntArray(n) { it }, data, rafters.sumOf { it.count }, battenCount, rafterCount)
+    }
+
+    fun flashingOf(obj: SceneObject): RoofFlashingMesh? {
+        val runs = obj.moduleParts.filter { it.part == GeometryPart.ROOF_FLASHING && it.count >= 3 }
+        if (runs.isEmpty()) return null
+        val n = runs.sumOf { it.count }
+        val positions = FloatArray(n * 3)
+        val tangents = FloatArray(n * 4)
+        var cursor = 0
+        var pieces = 0
+        for (run in runs) {
+            System.arraycopy(obj.positions, run.first * 3, positions, cursor * 3, run.count * 3)
+            System.arraycopy(obj.tangents, run.first * 4, tangents, cursor * 4, run.count * 4)
+            pieces += Pieces.dataOf(obj, run).second
+            cursor += run.count
+        }
+        return RoofFlashingMesh(positions, tangents, IntArray(n) { it }, pieces)
+    }
 }
 
 /**
@@ -302,22 +350,10 @@ object RoofCover {
 
     /** v3.58.0: the battens the tiles hang on: a batten's height off the plane and its width (display assumptions). */
     const val BATTEN_HEIGHT: Double = 0.03
-    const val BATTEN_WIDTH: Double = 0.05
 
-    /** v3.59.0: a rafter's section — its width, and how deep it hangs under the roof's plane (display assumptions). */
-    const val RAFTER_WIDTH: Double = 0.07
-    const val RAFTER_DEPTH: Double = 0.16
 
-    /** v3.58.0: the spacing the rafters are laid at, about; fitted evenly to each plane. */
-    const val RAFTER_SPACING: Double = 0.8
 
-    /** v3.59.0: a verge flashing — how far it laps over the tiles' ends, down the gable's face, and stands off both. */
-    const val VERGE_LAP_M: Double = 0.11
-    const val VERGE_DROP_M: Double = 0.13
-    const val VERGE_CLEAR_M: Double = 0.012
 
-    /** v3.59.0: a ridge capping's width down each slope. */
-    const val RIDGE_LAP_M: Double = 0.14
 
     /** v3.58.0: the least width and length of a piece of a tile cut round a rooflight or a stack. */
     const val MIN_PIECE_M: Double = 0.04
@@ -363,7 +399,7 @@ object RoofCover {
         val blockers = blockersOf(scene)
         val inserts = insertsOf(scene)
         var laid = withinBudget(scene, spec)
-        val lay = { s: RoofCoverSpec -> scene.objects.mapNotNull { obj -> val planes = planesOf(obj, s); if (planes.isEmpty()) null else cover(obj.id, planes, s, blockers, inserts) } }
+        val lay = { s: RoofCoverSpec -> scene.objects.mapNotNull { obj -> val planes = planesOf(obj, s); if (planes.isEmpty()) null else cover(obj.id, planes, s, blockers, inserts, obj) } }
         // v3.54.21: the estimate is held against what is actually laid. A roof of many small planes trims more tiles at
         // its edges than the estimate allows for (a 38 m house of many gables came out at 40 320 triangles against the
         // 40 000 budget): the module is then scaled up once more, by the measured excess, uniformly as before
@@ -452,10 +488,11 @@ object RoofCover {
     }
 
     /** Lays the tiles of [planes] into one batch for [objectId]. */
-    fun cover(objectId: String, planes: List<CoverPlane>, spec: RoofCoverSpec, blockers: List<Bounds>, inserts: List<FloatArray> = emptyList()): RoofCoverBatch? {
+    fun cover(objectId: String, planes: List<CoverPlane>, spec: RoofCoverSpec, blockers: List<Bounds>, inserts: List<FloatArray> = emptyList(), obj: SceneObject? = null): RoofCoverBatch? {
         val batch = Batch(spec, blockers, inserts)
         for (plane in planes) batch.coverPlane(plane)
-        return batch.build(objectId, planes.size)
+        // v3.60.0: the timber and the sheet metal are the roof module's, compiled with the roof — read, not laid here
+        return batch.build(objectId, planes.size, obj?.let { RoofModule.structureOf(it) }, obj?.let { RoofModule.flashingOf(it) })
     }
 
     /**
@@ -482,8 +519,6 @@ object RoofCover {
         val tangents = ArrayList<Float>()
         val indices = ArrayList<Int>()
         val tileData = ArrayList<Float>()
-        val structure = StructureBuilder()
-        val flashing = FlashingBuilder()
         var tiles = 0
 
         /** A piece of a tile: the stretch of `s` it keeps, and the whole tile's own head and tail (its shape is the whole tile's). */
@@ -567,8 +602,6 @@ object RoofCover {
             val gauge = slope / rowCount
             val columnCount = max(1, ceil(width / spec.moduleWidth - 1e-9).toInt())
             val keepOut = keepOuts(plane)
-            structure.lay(plane, spec, keepOut, rowCount, gauge)
-            flashing.lay(plane, spec)
 
             for (row in 0 until rowCount) {
                 val tail = tMin + row * gauge
@@ -780,7 +813,7 @@ object RoofCover {
             return (v - kotlin.math.floor(v)).toFloat().coerceIn(0f, 0.999f)
         }
 
-        fun build(objectId: String, planeCount: Int): RoofCoverBatch? {
+        fun build(objectId: String, planeCount: Int, structure: RoofStructureMesh? = null, flashing: RoofFlashingMesh? = null): RoofCoverBatch? {
             if (tiles == 0 || indices.isEmpty()) return null
             var bounds = Bounds.EMPTY
             for (v in 0 until positions.size / 3) {
@@ -796,177 +829,10 @@ object RoofCover {
                 bounds = bounds,
                 dropped = dropped.toMap(),
                 tileData = tileData.toFloatArray(),
-                structure = structure.build(),
-                flashing = flashing.build(),
+                structure = structure,
+                flashing = flashing,
             )
         }
-    }
-
-    /**
-     * v3.58.0 / v3.59.0: lays the timber of each plane by the plane's own course layout — rafters up the slope under
-     * the plane, a batten on them under the head of every course — on the surface the tiles are proved on, stopped
-     * at the same keep-outs. Every member a box of its own, with its own piece data.
-     */
-    private class StructureBuilder {
-        private class Part {
-            val positions = ArrayList<Float>()
-            val tangents = ArrayList<Float>()
-            val data = ArrayList<Float>()
-            val indices = ArrayList<Int>()
-            var count = 0
-        }
-
-        private val rafters = Part()
-        private val battens = Part()
-
-        fun lay(plane: CoverPlane, spec: RoofCoverSpec, keepOut: List<DoubleArray>, rowCount: Int, gauge: Double) {
-            val tMin = plane.tMin
-            val tMax = plane.tMax
-            val inset = 1e-5
-            fun inside(t: Double): Double = t.coerceIn(tMin + inset, tMax - inset)
-            // rafters: up the slope, course by course, wherever the surface carries their whole width
-            val width = plane.sMax - plane.sMin
-            val lines = max(1, kotlin.math.round(width / RAFTER_SPACING).toInt())
-            val pitch = width / lines
-            val half = RAFTER_WIDTH / 2.0
-            for (k in 0 until lines) {
-                val c = plane.sMin + pitch * (k + 0.5)
-                var from: Double? = null
-                for (row in 0..rowCount) {
-                    val t0 = tMin + row * gauge
-                    val t1 = min(t0 + gauge, tMax)
-                    val carried = row < rowCount && listOf(t0, (t0 + t1) / 2.0, t1).all { t -> plane.coverage(inside(t)).any { it[0] <= c - half && c + half <= it[1] } } &&
-                        keepOut.none { it[0] < c + half && it[1] > c - half && it[2] < t1 && it[3] > t0 }
-                    if (carried && from == null) from = t0
-                    if (!carried && from != null) {
-                        box(rafters, plane, c - half, c + half, max(from, tMin + 0.03), min(t0, tMax - 0.02), -RAFTER_DEPTH, 0.0)
-                        from = null
-                    }
-                }
-            }
-            // battens: one under the head of every course, across the surface it lies on, short of every edge
-            val laid = HashSet<Long>()
-            for (row in 0 until rowCount) {
-                val top = min(tMin + row * gauge + spec.moduleLength, tMax) - 0.012
-                val bottom = top - BATTEN_WIDTH
-                if (bottom <= tMin || !laid.add(kotlin.math.round(top * 1000).toLong())) continue
-                var spans = intersect(plane.coverage(inside(bottom)), plane.coverage(inside(top))).map { doubleArrayOf(it[0] + 0.04, it[1] - 0.04) }
-                // a batten stops under the tiles, a little short of where they are cut
-                for (rect in keepOut) if (rect[2] < top && rect[3] > bottom) spans = spans.flatMap { sp ->
-                    listOf(doubleArrayOf(sp[0], min(sp[1], rect[0] - BATTEN_WIDTH)), doubleArrayOf(max(sp[0], rect[1] + BATTEN_WIDTH), sp[1]))
-                }
-                for (sp in spans) {
-                    if (sp[1] - sp[0] < 0.05) continue
-                    box(battens, plane, sp[0], sp[1], bottom, top, 0.0, BATTEN_HEIGHT)
-                }
-            }
-        }
-
-        /** A box on the plane, `s0..s1` across, `t0..t1` up, `o0..o1` off it: all six faces, one piece. */
-        private fun box(part: Part, plane: CoverPlane, s0: Double, s1: Double, t0: Double, t1: Double, o0: Double, o1: Double) {
-            if (s1 - s0 <= 1e-4 || t1 - t0 <= 1e-4) return
-            fun p(s: Double, t: Double, o: Double) = plane.at(s, t, o)
-            val centre = p((s0 + s1) / 2.0, (t0 + t1) / 2.0, (o0 + o1) / 2.0)
-            val number = Pieces.numberOf(centre.x, centre.y, centre.z)
-            fun quad(a: Vec3, b: Vec3, c: Vec3, d: Vec3, normal: Vec3) {
-                val first = part.positions.size / 3
-                val q = TangentFrames.fromNormal(normal)
-                for (v in listOf(a, b, c, d)) {
-                    part.positions.add(v.x.toFloat()); part.positions.add(v.y.toFloat()); part.positions.add(v.z.toFloat())
-                    part.tangents.add(q[0]); part.tangents.add(q[1]); part.tangents.add(q[2]); part.tangents.add(q[3])
-                    part.data.add(centre.x.toFloat()); part.data.add(centre.z.toFloat()); part.data.add(0f); part.data.add(number)
-                    part.data.add(plane.normal.x.toFloat()); part.data.add(plane.normal.y.toFloat()); part.data.add(plane.normal.z.toFloat()); part.data.add(centre.y.toFloat())
-                }
-                // wound to face along [normal]
-                val facing = (((b - a) cross (c - a)) dot normal) >= 0.0
-                if (facing) part.indices.addAll(listOf(first, first + 1, first + 2, first, first + 2, first + 3)) else part.indices.addAll(listOf(first, first + 2, first + 1, first, first + 3, first + 2))
-            }
-            quad(p(s0, t0, o1), p(s1, t0, o1), p(s1, t1, o1), p(s0, t1, o1), plane.normal)
-            quad(p(s0, t0, o0), p(s1, t0, o0), p(s1, t1, o0), p(s0, t1, o0), plane.normal * -1.0)
-            quad(p(s0, t0, o0), p(s1, t0, o0), p(s1, t0, o1), p(s0, t0, o1), plane.up * -1.0)
-            quad(p(s0, t1, o0), p(s1, t1, o0), p(s1, t1, o1), p(s0, t1, o1), plane.up)
-            quad(p(s0, t0, o0), p(s0, t1, o0), p(s0, t1, o1), p(s0, t0, o1), plane.across * -1.0)
-            quad(p(s1, t0, o0), p(s1, t1, o0), p(s1, t1, o1), p(s1, t0, o1), plane.across)
-            part.count++
-        }
-
-        fun build(): RoofStructureMesh? {
-            if (rafters.indices.isEmpty() && battens.indices.isEmpty()) return null
-            val shift = rafters.positions.size / 3
-            return RoofStructureMesh(
-                positions = (rafters.positions + battens.positions).toFloatArray(),
-                tangents = (rafters.tangents + battens.tangents).toFloatArray(),
-                indices = (rafters.indices + battens.indices.map { it + shift }).toIntArray(),
-                pieceData = (rafters.data + battens.data).toFloatArray(),
-                rafterIndexCount = rafters.indices.size,
-                battenCount = battens.count,
-                rafterCount = rafters.count,
-            )
-        }
-    }
-
-    /**
-     * v3.59.0: lays the sheet metal that closes each plane's covering. A side of the plane that runs straight up the
-     * slope at the plane's own edge is a VERGE: a flashing over the tiles' ends there and down the gable's face. A
-     * level top edge is a RIDGE: a capping down the slope from it, carried on to where the two slopes' cappings meet.
-     */
-    private class FlashingBuilder {
-        private val positions = ArrayList<Float>()
-        private val tangents = ArrayList<Float>()
-        private val indices = ArrayList<Int>()
-        private var verges = 0
-        private var ridges = 0
-
-        fun lay(plane: CoverPlane, spec: RoofCoverSpec) {
-            val tMin = plane.tMin
-            val tMax = plane.tMax
-            if (tMax - tMin < 0.5) return
-            val over = spec.maximumOffset + 0.006
-            val samples = (1..9).map { tMin + (tMax - tMin) * it / 10.0 }.map { plane.coverage(it) }
-            // a verge: the surface's first (last) span begins (ends) at the plane's own side, all the way up
-            if (samples.all { sp -> sp.isNotEmpty() && abs(sp.first()[0] - plane.sMin) < 0.02 }) verge(plane, plane.sMin, -1.0, over)
-            if (samples.all { sp -> sp.isNotEmpty() && abs(sp.last()[1] - plane.sMax) < 0.02 }) verge(plane, plane.sMax, 1.0, over)
-            // a ridge: a level top edge at least a rafter bay long
-            val lean = over * kotlin.math.tan(Math.toRadians(plane.pitchDeg))
-            for (sp in plane.coverage(tMax - 0.01)) {
-                if (sp[1] - sp[0] < RAFTER_SPACING) continue
-                quad(plane.at(sp[0], tMax - RIDGE_LAP_M, over), plane.at(sp[1], tMax - RIDGE_LAP_M, over), plane.at(sp[1], tMax + lean, over), plane.at(sp[0], tMax + lean, over), plane.normal)
-                // its lower edge turned down onto the tiles
-                quad(plane.at(sp[0], tMax - RIDGE_LAP_M, spec.lift), plane.at(sp[1], tMax - RIDGE_LAP_M, spec.lift), plane.at(sp[1], tMax - RIDGE_LAP_M, over), plane.at(sp[0], tMax - RIDGE_LAP_M, over), plane.up * -1.0)
-                ridges++
-            }
-        }
-
-        /** The flashing along the side at [s], the gable to the [out] side of it (−1 towards smaller s, +1 larger). */
-        private fun verge(plane: CoverPlane, s: Double, out: Double, over: Double) {
-            val t0 = plane.tMin - 0.01
-            val t1 = plane.tMax
-            val edge = s + out * VERGE_CLEAR_M
-            val inner = s - out * VERGE_LAP_M
-            // over the tiles' ends
-            quad(plane.at(inner, t0, over), plane.at(edge, t0, over), plane.at(edge, t1, over), plane.at(inner, t1, over), plane.normal)
-            // its inner edge turned down onto the tiles
-            quad(plane.at(inner, t0, over - 0.02), plane.at(inner, t1, over - 0.02), plane.at(inner, t1, over), plane.at(inner, t0, over), plane.across * -out)
-            // down the gable's face
-            quad(plane.at(edge, t0, -VERGE_DROP_M), plane.at(edge, t1, -VERGE_DROP_M), plane.at(edge, t1, over), plane.at(edge, t0, over), plane.across * out)
-            // closed at the eave
-            quad(plane.at(inner, t0, over - 0.02), plane.at(edge, t0, over - 0.02), plane.at(edge, t0, over), plane.at(inner, t0, over), plane.up * -1.0)
-            verges++
-        }
-
-        private fun quad(a: Vec3, b: Vec3, c: Vec3, d: Vec3, normal: Vec3) {
-            val first = positions.size / 3
-            val q = TangentFrames.fromNormal(normal)
-            for (v in listOf(a, b, c, d)) {
-                positions.add(v.x.toFloat()); positions.add(v.y.toFloat()); positions.add(v.z.toFloat())
-                tangents.add(q[0]); tangents.add(q[1]); tangents.add(q[2]); tangents.add(q[3])
-            }
-            val facing = (((b - a) cross (c - a)) dot normal) >= 0.0
-            if (facing) indices.addAll(listOf(first, first + 1, first + 2, first, first + 2, first + 3)) else indices.addAll(listOf(first, first + 2, first + 1, first, first + 3, first + 2))
-        }
-
-        fun build(): RoofFlashingMesh? =
-            if (indices.isEmpty()) null else RoofFlashingMesh(positions.toFloatArray(), tangents.toFloatArray(), indices.toIntArray(), verges, ridges)
     }
 
     /** The span among [spans] that overlaps `[start, end]` most, or null when none does. */

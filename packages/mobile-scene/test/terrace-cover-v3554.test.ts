@@ -17,7 +17,7 @@ describe('terrace coverings laid as pieces', () => {
   it('gives a deck boards and paving slabs along the long side, and is idempotent', () => {
     const { model, covered } = assignTerraceCovers(sealed)
     expect(covered.sort()).toEqual(['terrace-front-66', 'terrace-rear-66'])
-    expect(model.terraces.find((t) => t.id === 'terrace-rear-66')?.cover).toMatchObject({ kind: 'BOARDS', along: 'X', width: 0.26, gap: 0.022 })
+    expect(model.terraces.find((t) => t.id === 'terrace-rear-66')?.cover).toMatchObject({ kind: 'BOARDS', along: 'X', width: 0.34, gap: 0.035, border: 0.34 })
     expect(model.terraces.find((t) => t.id === 'terrace-front-66')?.cover?.kind).toBe('SLABS')
     expect(assignTerraceCovers(model).covered).toEqual([])
   })
@@ -34,14 +34,23 @@ describe('terrace coverings laid as pieces', () => {
     const top = t.topOffset
     expect(Math.max(...cover.triangles.flatMap((x) => [x.a.y, x.b.y, x.c.y]))).toBeCloseTo(top, 6)
     expect(Math.max(...platform.triangles.flatMap((x) => [x.a.y, x.b.y, x.c.y]))).toBeCloseTo(top - (t.cover?.thickness ?? 0), 6)
-    // rows across z with a gap: the distinct z edges of the tops come in board / gap pairs
-    const zs = [...new Set(cover.triangles.flatMap((x) => [x.a, x.b, x.c]).filter((p) => Math.abs(p.y - top) < 1e-6).map((p) => Math.round(p.z * 1e4)))].sort((a, b) => a - b)
-    const steps = zs.slice(1).map((z, i) => z - zs[i])
-    // v3.55.9: 26 cm boards with a 2.2 cm joint, the rows eased to fit the terrace whole (3.09 m: 11 rows of 26.09 cm)
-    expect(steps).toContain(220) // the 22 mm gap
-    expect(steps).toContain(2609) // an eased 261 mm board
-    expect(steps.every((d) => Math.abs(d - 220) <= 1 || Math.abs(d - 2609) <= 1)).toBe(true) // no sliver row at either edge
-    expect(cover.triangles.length / 12).toBeGreaterThan(30)
+    // v3.60.0: a FINISHED deck — a border board along every edge, the rows inside it, the whole terrace covered:
+    // the pieces' top faces add up to the terrace's area less the joints (no piece left out, no hole at a row's end)
+    const area2 = (p: Array<{ x: number; z: number }>): number => Math.abs(p.reduce((a, q, i) => a + q.x * p[(i + 1) % p.length].z - p[(i + 1) % p.length].x * q.z, 0)) / 2
+    let laid = 0
+    for (const x of cover.triangles) if (Math.abs(x.a.y - top) < 1e-6 && Math.abs(x.b.y - top) < 1e-6 && Math.abs(x.c.y - top) < 1e-6) laid += area2([x.a, x.b, x.c])
+    const whole = area2(t.polygon)
+    expect(laid / whole).toBeGreaterThan(0.86)
+    expect(laid / whole).toBeLessThan(0.97)
+    // the border: along the outer edge (z = max) the pieces' outermost 0.34 m is one run of boards, cut only at butt
+    // joints — every top vertex on the edge line belongs to a border board (no row's end shows there)
+    const zMax = Math.max(...t.polygon.map((q) => q.z))
+    const edge = cover.triangles.flatMap((x) => [x.a, x.b, x.c]).filter((q) => Math.abs(q.y - top) < 1e-6 && Math.abs(q.z - zMax) < 1e-6)
+    const xs = [...new Set(edge.map((q) => Math.round(q.x * 1e3)))].sort((a, b) => a - b)
+    expect(xs.length).toBeLessThanOrEqual(8) // three boards' ends at most, against eleven rows' ends before
+    // the platform under a finished deck is the house's base, not a second layer of boards
+    expect(platform.materialId).toBe(ruled.slabs.find((sl) => sl.levelId === t.levelId && sl.materialId !== undefined)?.materialId)
+    expect(cover.materialId).toBe(t.materialId)
   })
 
   it('brings a flat roof\'s edge band up to its parapet walls\' top (no step at the corners)', () => {

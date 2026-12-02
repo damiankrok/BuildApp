@@ -98,9 +98,12 @@ export function assignChimneyCrowns(model: CanonicalBuildingModel): { model: Can
  * the board is a DISPLAY_ASSUMPTION drawn at the scale the house is looked at — a model on the table, not a site
  * survey — so a board is 26 cm across with a 2.2 cm open joint and 4 cm thick, and reads as a board from the whole
  * house's distance. A size the source gives (SET_TERRACE) still wins.
+ * v3.60.0 (OWNER on APK 1377: "jeszcze większe deski i przerwy, aby z daleka było widać, że to taras z desek …
+ * obramówka tarasu z deski całej wzdłuż"): 34 cm boards with a 3.5 cm joint, 4.5 cm thick, inside a border board of
+ * the same width along every edge.
  */
 export const TERRACE_COVER_DEFAULT = {
-  BOARDS: { kind: 'BOARDS', width: 0.26, length: 3.0, gap: 0.022, thickness: 0.04 },
+  BOARDS: { kind: 'BOARDS', width: 0.34, length: 3.6, gap: 0.035, thickness: 0.045, border: 0.34 },
   SLABS: { kind: 'SLABS', width: 0.6, length: 0.6, gap: 0.005, thickness: 0.03 },
 } as const
 
@@ -132,6 +135,42 @@ export function assignTerraceCovers(model: CanonicalBuildingModel): { model: Can
     return { ...t, cover: { ...spec, along } }
   })
   return covered.length === 0 ? { model, covered } : { model: { ...model, terraces }, covered }
+}
+
+/**
+ * v3.60.0: the roof modules' catalogue. One entry so far. Sizes are DISPLAY_ASSUMPTIONs at the scale the house is
+ * looked at (a model on the table): rafters 7 × 16 cm about 0.8 m apart, battens 5 × 3 cm, a 30 × 42 cm tile showing
+ * 33 cm, an 11 cm verge flashing turned 13 cm down the gable, a ridge capping 14 cm down each slope.
+ */
+export const ROOF_ASSEMBLY_CATALOGUE = {
+  RAFTER_TILED: {
+    module: 'RAFTER_TILED',
+    rafter: { width: 0.07, depth: 0.16, spacing: 0.8 },
+    batten: { width: 0.05, height: 0.03 },
+    covering: { kind: 'TILE', width: 0.3, length: 0.42, exposure: 0.33 },
+    verge: { kind: 'FLASHING', lap: 0.11, drop: 0.13 },
+    ridge: { kind: 'CAPPING', lap: 0.14 },
+  },
+} as const
+/** v3.60.0: the catalogue's entries by name, for a reader's operation (`SET_ROOF_MODULE`). */
+export const ROOF_MODULE_TYPES = ['RAFTER_TILED'] as const
+/** v3.60.0: the flattest roof a tiled module is given to (a flatter one is a membrane roof). */
+export const ROOF_ASSEMBLY_MIN_PITCH_DEG = 12
+
+/**
+ * v3.60.0 (a delivered rule): a pitched roof that states no module is a RAFTER_TILED one — the house's roof is built,
+ * not a plate. A roof thinner than its rafters keeps its plate (the members would stand out of it), and so does a
+ * flat roof (its edge is a parapet's: `assignParapetCopings`).
+ */
+export function assignRoofAssemblies(model: CanonicalBuildingModel): { model: CanonicalBuildingModel; assembled: string[] } {
+  const assembled: string[] = []
+  const spec = ROOF_ASSEMBLY_CATALOGUE.RAFTER_TILED
+  const roofs = model.roofs.map((r) => {
+    if (r.assembly || r.kind === 'FLAT' || r.pitchDeg < ROOF_ASSEMBLY_MIN_PITCH_DEG || r.thickness < spec.rafter.depth) return r
+    assembled.push(r.id)
+    return { ...r, assembly: { ...spec, rafter: { ...spec.rafter }, batten: { ...spec.batten }, covering: { ...spec.covering }, verge: { ...spec.verge }, ridge: { ...spec.ridge } } }
+  })
+  return assembled.length === 0 ? { model, assembled } : { model: { ...model, roofs }, assembled }
 }
 
 /** v3.55.4: the furthest a flat roof's edge band may stop below its parapet walls' top and still be meant to meet it. */

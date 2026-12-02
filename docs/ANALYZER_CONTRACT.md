@@ -98,6 +98,25 @@ graphs/commands/compiler are the starting point; topology detection and host
 binding are separate capabilities. A roof covering an area does not make it an
 enclosed body: garage, carport, canopy and open approach remain distinct.
 
+### 4.1 The roof's module (v3.60.0)
+
+How a roof is BUILT is a fact of the model, separate from its form: `Roof.assembly`
+names a module of the catalogue (`ROOF_ASSEMBLY_CATALOGUE`; `RAFTER_TILED` so far:
+rafters, battens, the covering's course, a verge flashing, a ridge capping). The
+compiler lays the members; a viewer draws them and lays nothing of its own but the
+covering's pieces. A roof opening (a rooflight, a stack's penetration, later a
+dormer) is the module's insert: members stop at it and it is trimmed.
+
+- A delivered rule gives a pitched roof the default module; a reader that SEES what
+  the roof is covered with and how its edges are finished states it
+  (`SET_ROOF_MODULE`, registry 1.12.0: the roof's id, a picture and a box, the
+  module, `verge` and `ridge` FLASHING/CAPPING or NONE). What it states is which
+  module and which edges are finished — never a member's size from a perspective.
+- Sizes of members are catalogue values (display assumptions) unless a source
+  prints them. They are not quantities for an estimate.
+- Not yet stated by any module: roofs given as planes (hips, valleys), purlins and
+  plates, a dormer's own cheeks and roof as one insert, coverings other than tile.
+
 Early exterior hypotheses can run alongside plan interpretation. They are not
 a second product model. Slicing an arbitrary mesh is not a substitute for reading
 storeys and rooms. Keep a bounded candidate search and test its incremental value.

@@ -28,7 +28,8 @@ class DetailedLookTest {
     fun `the detailed look draws timber boards, decking and render from the model's finishes`() {
         val p = patternsOf(PresentationMode.DETAILED)
         assertEquals(1f, p["TIMBER_VERTICAL:${GeometryPart.SURFACE_REGION}"])
-        assertEquals(3f, p["DECK_BOARDS:${GeometryPart.TERRACE}"])
+        // v3.60.0: the deck is its boards (pieces) too; the platform under them is the house's base
+        assertEquals(8f, p["DECK_BOARDS:${GeometryPart.TERRACE_COVER}"])
         // v3.56.0: the paving is its slabs (pieces); the platform under them is the house's base, in the slab's material
         assertEquals(8f, p["PAVING:${GeometryPart.TERRACE_COVER}"])
         assertEquals(4f, p["RENDER:${GeometryPart.WALL}"])
@@ -37,7 +38,7 @@ class DetailedLookTest {
     @Test
     fun `the realistic look draws the boards and the deck too, but no render grain, and every other look nothing`() {
         val r = patternsOf(PresentationMode.REALISTIC)
-        assertEquals(3f, r["DECK_BOARDS:${GeometryPart.TERRACE}"])
+        assertEquals(8f, r["DECK_BOARDS:${GeometryPart.TERRACE_COVER}"])
         assertEquals(1f, r["TIMBER_VERTICAL:${GeometryPart.SURFACE_REGION}"])
         assertTrue(r.keys.none { it.startsWith("RENDER") })
         for (mode in PresentationMode.entries.filter { it != PresentationMode.DETAILED && it != PresentationMode.REALISTIC && it != PresentationMode.FAIRYTALE }) assertTrue("$mode", patternsOf(mode).isEmpty())
