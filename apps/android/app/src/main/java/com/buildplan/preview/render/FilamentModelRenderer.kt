@@ -554,7 +554,7 @@ class FilamentModelRenderer(
         val aspect = if (viewportHeight > 0) viewportWidth.toDouble() / viewportHeight.toDouble() else 1.0
         when (pose.projection) {
             Projection.PERSPECTIVE ->
-                camera.setProjection(orbit.fovDeg, aspect, near, far, Camera.Fov.VERTICAL)
+                camera.setProjection(orbit.fovOf(pose), aspect, near, far, Camera.Fov.VERTICAL)
             Projection.ORTHOGRAPHIC -> {
                 // The orthographic extent is the perspective frustum's height
                 // at the focus distance, so switching projection does not

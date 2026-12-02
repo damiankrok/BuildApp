@@ -12,6 +12,21 @@
 
 ## Current summary (read first)
 
+- **v3.56.0 (2026-12-02): the house alive, standing inside a room, the owner's room names — APK 1372, 1373.**
+  ADR `docs/ADR-V3560-ALIVE-HOUSE-ROOM-VISIT-OWNER-ROOM-NAMES.md`; the audit and the proposals it answers are in
+  `stage-reports/artifacts/v3559/AUDYT_I_POMYSLY.md`.
+  - `presentation/Liveliness.kt`: the entrance (the house built stage by stage while the camera flies in), an
+    object's way into view (grow, drop, pop) and its answer to a touch, the idle sway, the wandering sun, an element
+    opening by itself now and then; smoke in every home look; a start shows the look last chosen, else REALISTIC.
+  - Renderer: one transform per object, the parent of its renderables.
+  - `camera/RoomView.kt`: the camera stands in a room's corner at eye height with a wide lens (`OrbitPose.lensDeg`);
+    ways in from the Widok panel and from a chosen room.
+  - The owner names rooms on the phone (`RoomNames`); 8 of 13 rooms have no name from the source, and the plan's
+    segmentation merged rooms — analyzer work, not done.
+  - A paved terrace's platform takes the ground slab's material: one base colour.
+  - Not done: a departing lift for layers that go, a route through a door, the further "life" packages, the cost
+    workspace (needs the OWNER's decision on where amounts come from).
+  - Android UI NOT_VERIFIED.
 - **v3.55.9 (2026-12-02): glass order, coping line, chunky boards, the storybook look — APK 1371.**
   ADR `docs/ADR-V3559-GLASS-ORDER-COPING-BOARDS-FAIRYTALE.md`.
   - Railing glass is drawn after every pane (`GlassOrder`, priority 5).

@@ -840,6 +840,33 @@
     <string name="fit_home">Wróć do widoku całego domu</string>
     <string name="menu_state_on">włączone</string>
     <string name="menu_state_off">wyłączone</string>
+    <string name="layers_rooms">Wejdź do pomieszczenia</string>
+    <string name="room_chip">%1$s · %2$s m²</string>
+    <string name="room_detail">%1$s m² · %2$s</string>
+    <string name="room_enter">Wejdź do środka</string>
+    <string name="room_leave">Wyjdź z pokoju</string>
+    <string name="room_rename">Nazwij</string>
+    <string name="room_rename_title">Nazwa pomieszczenia</string>
+    <string name="room_rename_label">Twoja nazwa</string>
+    <string name="room_rename_note">Nazwa zostaje na tym telefonie. Pusta nazwa przywraca nazwę z projektu.</string>
+    <string name="room_rename_save">Zapisz</string>
+    <string name="room_rename_cancel">Anuluj</string>
+    <string-array name="room_name_suggestions">
+        <item>Salon</item>
+        <item>Kuchnia</item>
+        <item>Sypialnia</item>
+        <item>Pokój</item>
+        <item>Łazienka</item>
+        <item>WC</item>
+        <item>Garderoba</item>
+        <item>Hol</item>
+        <item>Wiatrołap</item>
+        <item>Spiżarnia</item>
+        <item>Kotłownia</item>
+        <item>Pralnia</item>
+        <item>Gabinet</item>
+        <item>Garaż</item>
+    </string-array>
     <string name="menu_alive">Żywy dom: ruch bez dotykania</string>
     <string name="menu_turntable">Obracaj dom, gdy go nie dotykam</string>
     <string name="menu_turntable_held_motion">Wstrzymane: animacje systemu są wyłączone</string>

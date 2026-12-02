@@ -276,8 +276,14 @@ fun metresValue(v: Double): String =
     String.format(Locale.ROOT, "%.2f", abs(v)).trimEnd('0').trimEnd('.').replace('.', ',')
 
 /** The element's headline in the owner's words. */
+/**
+ * v3.56.0: the owner's own names for elements of the open house (today: its rooms), by object id. A name the owner
+ * gave is the element's headline everywhere it is named; the model's own label stays under "Dane techniczne".
+ */
+val LocalOwnerNames = androidx.compose.runtime.compositionLocalOf<Map<String, String>> { emptyMap() }
+
 @Composable
-fun elementTitle(obj: SceneObject): String = when (val t = ElementWords.title(obj)) {
+fun elementTitle(obj: SceneObject): String = LocalOwnerNames.current[obj.id] ?: when (val t = ElementWords.title(obj)) {
     is ElementWords.Title.SourceName -> t.name
     is ElementWords.Title.Words -> stringResource(t.res)
 }

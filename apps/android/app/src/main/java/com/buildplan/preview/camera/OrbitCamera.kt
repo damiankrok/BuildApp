@@ -33,6 +33,12 @@ data class OrbitPose(
     /** Eye distance from the target, and the only zoom scalar in both projections. */
     val distance: Double,
     val projection: Projection = Projection.PERSPECTIVE,
+    /**
+     * v3.56.0: the lens, as a vertical field of view in degrees; 0 is the camera's own ([OrbitCamera.fovDeg]). Only a
+     * pose standing inside a room carries one (a wide lens, [RoomView.lensFor]): every fit and every named view is
+     * made for the camera's own field and puts it back.
+     */
+    val lensDeg: Double = 0.0,
 ) {
     val target: Vec3 get() = focus + pan
 }
@@ -56,6 +62,9 @@ class OrbitCamera(
     hull: List<Vec3> = emptyList(),
 ) {
     private val framePoints: List<Vec3> = hull.ifEmpty { sceneBounds.corners() }
+
+    /** The vertical field of view [pose] is drawn with: its own lens, or the camera's. */
+    fun fovOf(pose: OrbitPose): Double = if (pose.lensDeg > 0.0) pose.lensDeg else fovDeg
 
     private val sceneRadius: Double = max(sceneBounds.radius, 0.5)
 
@@ -104,7 +113,7 @@ class OrbitCamera(
      */
     fun worldPerPixel(pose: OrbitPose, viewportHeightPx: Int): Double {
         if (viewportHeightPx <= 0) return 0.0
-        return 2.0 * pose.distance * tan(Math.toRadians(fovDeg) / 2.0) / viewportHeightPx
+        return 2.0 * pose.distance * tan(Math.toRadians(fovOf(pose)) / 2.0) / viewportHeightPx
     }
 
     /** Half-height of the orthographic box, derived from the same zoom scalar. */
@@ -192,6 +201,7 @@ class OrbitCamera(
         val padded = if (bounds.radius < 0.25) bounds.padded(0.25) else bounds
         return clamp(
             pose.copy(
+                lensDeg = 0.0,
                 focus = padded.center,
                 pan = Vec3.ZERO,
                 yawDeg = yawDeg,
@@ -241,6 +251,7 @@ class OrbitCamera(
         if (bounds == sceneBounds) return frameWhole(pose, yawDeg, pitchDeg, span, margin)
         return clamp(
             pose.copy(
+                lensDeg = 0.0,
                 focus = bounds.center,
                 pan = Vec3.ZERO,
                 yawDeg = yawDeg,
@@ -283,6 +294,7 @@ class OrbitCamera(
         }
         return clamp(
             pose.copy(
+                lensDeg = 0.0,
                 focus = focus,
                 pan = Vec3.ZERO,
                 yawDeg = yawDeg,
@@ -327,6 +339,7 @@ class OrbitCamera(
         if (bounds.isEmpty) return pose
         return clamp(
             pose.copy(
+                lensDeg = 0.0,
                 focus = bounds.center,
                 pan = Vec3.ZERO,
                 yawDeg = yawDeg,

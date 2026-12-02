@@ -58,6 +58,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -138,6 +139,24 @@ fun HouseWorkspace(
     onOpenHouse: (String) -> Unit,
     onAnalyze: () -> Unit,
 ) {
+    // v3.56.0: the owner's names for this house's rooms are the rooms' names everywhere the workspace names them
+    androidx.compose.runtime.CompositionLocalProvider(LocalOwnerNames provides model.roomNames) {
+        HouseWorkspaceContent(model, progress, analyzer, sheet, readyKey, onOpenSheet, onCloseSheet, onOpenHouse, onAnalyze)
+    }
+}
+
+@Composable
+private fun HouseWorkspaceContent(
+    model: PreviewViewModel,
+    progress: ProgressViewModel,
+    analyzer: AnalyzerViewModel,
+    sheet: Sheet?,
+    readyKey: String?,
+    onOpenSheet: (Sheet) -> Unit,
+    onCloseSheet: () -> Unit,
+    onOpenHouse: (String) -> Unit,
+    onAnalyze: () -> Unit,
+) {
     // A model kept with limitations is said once per house per process, on the status pill; after that the
     // fact stays in the menu and on the source sheet (cycle 1, P1-2).
     var limitedSeen by rememberSaveable { mutableStateOf("") }
@@ -181,6 +200,15 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
     var openName by rememberSaveable { mutableStateOf<String?>(null) }
     val open = openName?.let { name -> DockPanel.entries.firstOrNull { it.name == name } }
     var detailsOpen by rememberSaveable { mutableStateOf(false) }
+    // v3.56.0: the room being named, by id
+    var renamingRoom by rememberSaveable { mutableStateOf<String?>(null) }
+    renamingRoom?.let { id ->
+        RoomNameDialog(
+            current = model.roomNames[id].orEmpty(),
+            onSave = { name -> model.nameRoom(id, name); renamingRoom = null },
+            onDismiss = { renamingRoom = null },
+        )
+    }
     var hintShown by rememberSaveable { mutableStateOf(true) }
     val selected = model.selected
     val view = progress.view
@@ -249,7 +277,9 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
 
     BackHandler(enabled = open != null) { openName = null }
     BackHandler(enabled = open == null && detailsOpen) { detailsOpen = false }
-    BackHandler(enabled = open == null && !detailsOpen && selected != null) { model.clearSelection() }
+    // v3.56.0: back from inside a room is the way out of it, before it is a deselection
+    BackHandler(enabled = open == null && !detailsOpen && model.visitingRoomId != null) { model.leaveRoom(System.currentTimeMillis()) }
+    BackHandler(enabled = open == null && !detailsOpen && model.visitingRoomId == null && selected != null) { model.clearSelection() }
     // A look back at a stage is left before the app is: Back returns to the design or the saved state first.
     BackHandler(enabled = open == null && !detailsOpen && selected == null && view?.previewStop != null) { progress.returnToNow() }
     // Touching the house means being back on the house: a tap on the model closes an open panel.
@@ -448,12 +478,27 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
                     val chosen = selected ?: lastSelected.value
                     if (chosen != null) {
                         GlassSurface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(Radius.tile)) {
-                            SelectionRow(
-                                name = elementTitle(chosen),
-                                detail = storeyOf(scene, chosen)?.let { storeyText(it) }.orEmpty(),
-                                onDetails = { detailsOpen = true; openName = null },
-                                onClear = { model.clearSelection() },
-                            )
+                            Column {
+                                SelectionRow(
+                                    name = elementTitle(chosen),
+                                    detail = if (chosen.kind == "room") {
+                                        stringResource(R.string.room_detail, areaValue(com.buildplan.preview.camera.RoomView.floorArea(chosen)), storeyOf(scene, chosen)?.let { storeyText(it) }.orEmpty())
+                                    } else {
+                                        storeyOf(scene, chosen)?.let { storeyText(it) }.orEmpty()
+                                    },
+                                    onDetails = { detailsOpen = true; openName = null },
+                                    onClear = { model.clearSelection() },
+                                )
+                                // v3.56.0: a room's own actions — its name is the owner's to give, and the camera can stand in it
+                                if (chosen.kind == "room") {
+                                    RoomActions(
+                                        visiting = model.visitingRoomId == chosen.id,
+                                        onRename = { renamingRoom = chosen.id },
+                                        onEnter = { model.visitRoom(chosen.id, System.currentTimeMillis()) },
+                                        onLeave = { model.leaveRoom(System.currentTimeMillis()) },
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -481,6 +526,12 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
                             openName = null
                         },
                         onClose = { openName = null },
+                        rooms = model.rooms,
+                        visitingRoomId = model.visitingRoomId,
+                        onRoom = {
+                            model.visitRoom(it, System.currentTimeMillis())
+                            openName = null
+                        },
                     )
                 },
             )
@@ -1041,6 +1092,55 @@ private fun SelectionRow(name: String, detail: String, onDetails: () -> Unit, on
             Icon(ShellIcons.close, contentDescription = null, tint = Palette.InkMuted, modifier = Modifier.size(Sizes.iconSmall))
         }
     }
+}
+
+/** v3.56.0: what can be done with a room: name it, stand in it, leave it. */
+@Composable
+private fun RoomActions(visiting: Boolean, onRename: () -> Unit, onEnter: () -> Unit, onLeave: () -> Unit) {
+    Box(Modifier.fillMaxWidth().height(1.dp).background(Palette.Hairline))
+    Row(Modifier.padding(horizontal = Space.s), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+        TextButton(onClick = if (visiting) onLeave else onEnter, modifier = Modifier.heightIn(min = Sizes.touch)) {
+            Text(stringResource(if (visiting) R.string.room_leave else R.string.room_enter), color = Palette.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        TextButton(onClick = onRename, modifier = Modifier.heightIn(min = Sizes.touch)) {
+            Text(stringResource(R.string.room_rename), color = Palette.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/**
+ * v3.56.0: the owner names a room. The field starts with the name already given (empty when none): a suggestion is a
+ * chip to tap, never a filled field. An empty name takes the owner's name back; the model's room is untouched.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun RoomNameDialog(current: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
+    var text by remember { mutableStateOf(current) }
+    val suggestions = androidx.compose.ui.res.stringArrayResource(R.array.room_name_suggestions)
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Palette.Sheet,
+        title = { Text(stringResource(R.string.room_rename_title), color = Palette.Ink) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
+                androidx.compose.material3.OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it.take(RoomNames.MAX) },
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.room_rename_label)) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+                    for (word in suggestions) {
+                        TextButton(onClick = { text = word }, modifier = Modifier.heightIn(min = Sizes.touch)) { Text(word, color = Palette.Accent) }
+                    }
+                }
+                Text(stringResource(R.string.room_rename_note), style = MaterialTheme.typography.bodySmall, color = Palette.InkMuted)
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(text) }) { Text(stringResource(R.string.room_rename_save), color = Palette.Accent) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.room_rename_cancel), color = Palette.Ink) } },
+    )
 }
 
 /** How to move the house, said once where the eye is; it leaves at the first gesture. */

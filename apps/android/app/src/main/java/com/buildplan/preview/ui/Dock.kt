@@ -588,6 +588,10 @@ fun LayersPanel(
     onShowAll: () -> Unit,
     onPreset: (ViewPreset) -> Unit,
     onClose: () -> Unit,
+    /** v3.56.0: the rooms that can be entered, the one the camera stands in, and the way in. */
+    rooms: List<com.buildplan.preview.scene.SceneObject> = emptyList(),
+    visitingRoomId: String? = null,
+    onRoom: (String) -> Unit = {},
 ) {
     val available = remember(scene) { Visibility.availableModes(scene).toSet() }
     val presets = remember(scene) { ViewPreset.availableIn(scene).toSet() }
@@ -654,9 +658,32 @@ fun LayersPanel(
                     ViewChip(viewName(preset), selected = preset == shownView, onClick = { onPreset(preset) })
                 }
             }
+            if (rooms.isNotEmpty()) {
+                // v3.56.0: the way into a room — the camera comes to stand in it, the house opened down to its storey
+                SectionLabel(stringResource(R.string.layers_rooms), modifier = Modifier.padding(top = Space.xs))
+                val roomChips = rememberScrollState()
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(Space.s),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .selectableGroup()
+                        .fadePastEnd(roomChips, Palette.GlassDense)
+                        .horizontalScroll(roomChips),
+                ) {
+                    for (room in rooms) ViewChip(roomChipLabel(room), selected = room.id == visitingRoomId, onClick = { onRoom(room.id) })
+                }
+            }
         }
     }
 }
+
+/** A room on its chip: the owner's or the source's name, and its floor so two rooms of one name are told apart. */
+@Composable
+internal fun roomChipLabel(room: com.buildplan.preview.scene.SceneObject): String =
+    stringResource(R.string.room_chip, elementTitle(room), areaValue(com.buildplan.preview.camera.RoomView.floorArea(room)))
+
+/** Square metres with one decimal and a decimal comma, as the owner reads them. */
+internal fun areaValue(m2: Double): String = String.format(java.util.Locale.ROOT, "%.1f", m2).replace('.', ',')
 
 /**
  * One layer as a card: its mark over its name in one row of four (mark beside name when the panel is wide);

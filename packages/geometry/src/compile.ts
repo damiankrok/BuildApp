@@ -446,7 +446,12 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
       diagnostics.push({ code: 'POLYGON_NOT_TRIANGULATED', severity: 'ERROR', message: `terrace ${t.id}: polygon could not be triangulated`, objectId: t.id })
       continue
     }
-    meshes.push({ objectId: t.id, objectKind: 'terrace', part: 'TERRACE', levelId: t.levelId, solidId: t.id, structural: true, materialId: materialOf(t), triangles: tris })
+    // v3.56.0 (OWNER audit A2: the base showed two colours where the paved terrace's edge met the slab's): under a
+    // paving laid as pieces, the platform is the bedding of the house's own base — it takes the ground slab's
+    // material, so the exposed side of the base is one colour all the way round. The slabs keep the paving's; a
+    // deck's platform keeps the deck's (its edge is a fascia of boards).
+    const baseSlab = t.cover?.kind === 'SLABS' ? model.slabs.find((sl) => sl.levelId === t.levelId && sl.materialId !== undefined) : undefined
+    meshes.push({ objectId: t.id, objectKind: 'terrace', part: 'TERRACE', levelId: t.levelId, solidId: t.id, structural: true, materialId: baseSlab ? materialOf(baseSlab) : materialOf(t), triangles: tris })
     // v3.55.4: the covering, piece by piece (boards or slabs), on the platform
     const cover = compileTerraceCover(t, level)
     if (cover.length > 0) meshes.push({ objectId: t.id, objectKind: 'terrace', part: 'TERRACE_COVER', levelId: t.levelId, solidId: `${t.id}:cover`, structural: false, materialId: materialOf(t), triangles: cover })

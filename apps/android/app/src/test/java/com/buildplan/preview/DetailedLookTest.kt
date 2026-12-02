@@ -29,7 +29,8 @@ class DetailedLookTest {
         val p = patternsOf(PresentationMode.DETAILED)
         assertEquals(1f, p["TIMBER_VERTICAL:${GeometryPart.SURFACE_REGION}"])
         assertEquals(3f, p["DECK_BOARDS:${GeometryPart.TERRACE}"])
-        assertEquals(6f, p["PAVING:${GeometryPart.TERRACE}"])
+        // v3.56.0: the paving is its slabs (pieces); the platform under them is the house's base, in the slab's material
+        assertEquals(8f, p["PAVING:${GeometryPart.TERRACE_COVER}"])
         assertEquals(4f, p["RENDER:${GeometryPart.WALL}"])
     }
 

@@ -30,7 +30,7 @@ object TapRay {
             val halfH = orbit.orthoHalfHeight(pose)
             Ray(eye + b.right * (sx * halfH * aspect) + b.up * (sy * halfH), b.forward)
         } else {
-            val t = tan(Math.toRadians(orbit.fovDeg) / 2.0)
+            val t = tan(Math.toRadians(orbit.fovOf(pose)) / 2.0)
             Ray(eye, (b.forward + b.right * (sx * t * aspect) + b.up * (sy * t)).normalized())
         }
     }

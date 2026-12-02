@@ -57,8 +57,17 @@ object PoseAnimation {
             // The projection is a step change; switch at the halfway point so
             // it happens while the camera is already moving.
             projection = if (k < 0.5) from.projection else to.projection,
+            // v3.56.0: the lens widens or narrows with the move (0 is the camera's own field)
+            lensDeg = if (from.lensDeg == to.lensDeg) to.lensDeg else {
+                val a = if (from.lensDeg > 0.0) from.lensDeg else OWN_LENS_DEG
+                val b = if (to.lensDeg > 0.0) to.lensDeg else OWN_LENS_DEG
+                a + (b - a) * k
+            },
         )
     }
+
+    /** The camera's own field of view, what a pose without a lens is drawn with (`OrbitCamera.fovDeg`'s default). */
+    const val OWN_LENS_DEG = 45.0
 
     /** Signed degrees from `a` to `b`, in `(-180, 180]`. */
     fun shortestTurn(a: Double, b: Double): Double {

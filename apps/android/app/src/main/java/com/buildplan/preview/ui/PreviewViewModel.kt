@@ -259,6 +259,8 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                     motions.keys.associateWith { id -> model.objectById(id)?.parts?.map { it.part }.orEmpty() },
                 )
                 entrance = null
+                visitingRoomId = null
+                loadRoomNames(model.key)
                 lifts.clear()
                 liftSeen = null
                 liftViewer = null
@@ -400,7 +402,9 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         pose = camera.pan(pose, dxPx, dyPx, viewportHeightPx)
     }
 
-    private fun moveTo(target: OrbitPose, nowMs: Long, durationMs: Long? = null) {
+    private fun moveTo(target0: OrbitPose, nowMs: Long, durationMs: Long? = null) {
+        // v3.56.0: the wide lens belongs to standing in a room; every other move is made with the camera's own
+        val target = if (visitingRoomId == null && target0.lensDeg != 0.0) target0.copy(lensDeg = 0.0) else target0
         gliding = false
         if (reducedMotion) {
             animation = null
@@ -434,6 +438,8 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
      * the whole-house perspective. There is always a one-tap way home.
      */
     fun fitOrHome(nowMs: Long) {
+        // "Dopasuj" from inside a room is the way out: the whole house, from home
+        if (visitingRoomId != null) return leaveRoom(nowMs)
         if (viewer.isIsolating) viewer = viewer.showAll()
         if (fittedHere && animation == null) {
             // Back to the whole house: every layer, from the home angle.
@@ -868,7 +874,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
      */
     fun swayStep(nowMs: Long, frameMs: Long): Boolean {
         val held = aliveHeld || turntableOn || fingerDown || manipulating || gliding || animation != null || entrance != null ||
-            viewer.selectedObjectId != null || viewer.isIsolating || nothingShown ||
+            viewer.selectedObjectId != null || viewer.isIsolating || nothingShown || visitingRoomId != null ||
             pose.projection != com.buildplan.preview.camera.Projection.PERSPECTIVE
         if (held) {
             swaying = false
@@ -906,6 +912,61 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
             nowMs - aliveTouchMs < com.buildplan.preview.presentation.Sway.MAX_MS
         if (running && frameMs > 0) aliveClockMs += frameMs.coerceAtMost(com.buildplan.preview.camera.Turntable.MAX_FRAME_MS)
         return running
+    }
+
+    // -----------------------------------------------------------------------
+    // v3.56.0: standing inside a room (camera.RoomView), and the owner's names for the rooms
+    // -----------------------------------------------------------------------
+
+    /** The room the camera stands in, or null. A view state: nothing is saved, and any named view leaves it. */
+    var visitingRoomId by mutableStateOf<String?>(null)
+        private set
+
+    /** The rooms of the open house that can be entered, lowest storey first. */
+    val rooms: List<com.buildplan.preview.scene.SceneObject>
+        get() = scene?.let { com.buildplan.preview.camera.RoomView.rooms(it) }.orEmpty()
+
+    /**
+     * Enter [roomId]: the house opens down to the room's storey, the room is chosen (its words are one tap away) and
+     * the camera comes to stand in it. False when the room cannot be entered.
+     */
+    fun visitRoom(roomId: String, nowMs: Long): Boolean {
+        val model = scene ?: return false
+        val room = model.objectById(roomId)?.takeIf { it.kind == "room" } ?: return false
+        val stand = com.buildplan.preview.camera.RoomView.stand(room) ?: return false
+        noteInteraction(nowMs)
+        viewer = viewer.showAll().withVisibility(model, com.buildplan.preview.camera.RoomView.visibilityFor(model, room)).select(roomId)
+        lastTapObjectId = null
+        visitingRoomId = roomId
+        shownView = null
+        fitted = null
+        moveTo(com.buildplan.preview.camera.RoomView.pose(camera, stand, viewportWidthPx.toDouble() / viewportHeightPx.coerceAtLeast(1)), nowMs, com.buildplan.preview.camera.RoomView.FLIGHT_MS)
+        return true
+    }
+
+    /** Leave the room: the whole house again, from the home angle. */
+    fun leaveRoom(nowMs: Long) {
+        if (visitingRoomId == null) return
+        visitingRoomId = null
+        reset(nowMs)
+    }
+
+    /** The owner's own names for the rooms of the open house, by room id (v3.56.0). The model's rooms are untouched. */
+    var roomNames by mutableStateOf<Map<String, String>>(emptyMap())
+        private set
+
+    private fun roomNamesKey(sceneKey: String) = "$KEY_ROOM_NAMES:$sceneKey"
+
+    private fun loadRoomNames(sceneKey: String) {
+        roomNames = RoomNames.decode(prefs.getString(roomNamesKey(sceneKey), null))
+    }
+
+    /** Name [roomId] (blank: the name is taken back). Kept on this phone, for this house. */
+    fun nameRoom(roomId: String, name: String) {
+        val model = scene ?: return
+        if (model.objectById(roomId)?.kind != "room") return
+        roomNames = RoomNames.with(roomNames, roomId, name)
+        prefs.edit().putString(roomNamesKey(model.key), RoomNames.encode(roomNames)).apply()
     }
 
     /** How far the wandering sun has turned from the look's own bearing. */
@@ -1059,6 +1120,8 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     fun applyPreset(preset: ViewPreset, nowMs: Long) {
         val model = scene ?: return
         noteInteraction(nowMs)
+        // a named view is outside the room
+        visitingRoomId = null
         val target = preset.poseIn(camera, model, poseAt(nowMs), fitAspect, fitSpan) ?: return
         preset.visibility?.let { viewer = viewer.withVisibility(model, it) }
         // A focus preset is also an answer to "which one?", so it selects the
@@ -1221,6 +1284,9 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         /** v3.56.0: the look last chosen. */
         const val KEY_LOOK = "look"
 
+        /** v3.56.0: the owner's names for a house's rooms, one entry per scene key. */
+        const val KEY_ROOM_NAMES = "roomNames"
+
         /** The turntable's first step: the camera settles where the whole house stays in view all the way round. */
         const val TURNTABLE_SETTLE_MS = 700L
 
@@ -1255,6 +1321,29 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
 object StartChoice {
     fun of(scenes: List<SceneEntry>, lastChosenKey: String?): SceneEntry? =
         scenes.firstOrNull { it.key == lastChosenKey } ?: scenes.firstOrNull { it.showcase } ?: scenes.firstOrNull()
+}
+
+/**
+ * v3.56.0: the owner's names for rooms, as plain data: a map of room id to name, kept as lines of `id<TAB>name`.
+ * A name is trimmed, kept to [MAX] characters and to one line; a blank name removes the entry.
+ */
+object RoomNames {
+    const val MAX = 40
+
+    fun clean(name: String): String = name.replace('\t', ' ').replace('\n', ' ').trim().take(MAX)
+
+    fun with(names: Map<String, String>, roomId: String, name: String): Map<String, String> {
+        val cleaned = clean(name)
+        return if (cleaned.isEmpty()) names - roomId else names + (roomId to cleaned)
+    }
+
+    fun encode(names: Map<String, String>): String = names.entries.sortedBy { it.key }.joinToString("\n") { "${it.key}\t${it.value}" }
+
+    fun decode(text: String?): Map<String, String> =
+        text.orEmpty().lineSequence().mapNotNull { line ->
+            val cut = line.indexOf('\t')
+            if (cut <= 0) null else (line.substring(0, cut) to clean(line.substring(cut + 1))).takeIf { it.second.isNotEmpty() }
+        }.toMap()
 }
 
 /**
