@@ -263,6 +263,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                 entrancePending = null
                 speckLifts = emptyMap()
                 waves.clear()
+                assemblies.clear()
                 visitingRoomId = null
                 loadRoomNames(model.key)
                 lifts.clear()
@@ -867,6 +868,11 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     /** The roofs whose covering is in its wave, with the frame clock at which each landed. */
     private val waves = HashMap<String, Long>()
 
+    /** v3.58.0: the elements whose pieces are assembling, with the frame clock at which each took its place and whether a wave follows (a roof). */
+    private class AssemblyRun(val startClock: Long, val thenWave: Boolean)
+
+    private val assemblies = HashMap<String, AssemblyRun>()
+
     /** What was in view at the last frame, to tell what has just come into view; null before the first frame of a house. */
     private var liftSeen: Set<String>? = null
     private var liftViewer: ViewerState? = null
@@ -917,8 +923,12 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
             if (lift == null) done.add(id) else out[id] = lift
         }
         for (id in done) {
-            // a roof that has just landed: its covering makes its wave
-            if (lifts[id]?.kind == com.buildplan.preview.presentation.LiftKind.DROP) waves[id] = clock
+            // v3.58.0: an element that has just taken its place lays its pieces — a roof its tiles (then their wave),
+            // a terrace its boards — one after another (`PieceAssembly`); an element with no pieces is not affected
+            val kind = lifts[id]?.kind
+            if (kind != null && kind != com.buildplan.preview.presentation.LiftKind.PULSE && kind != com.buildplan.preview.presentation.LiftKind.SPECK) {
+                assemblies[id] = AssemblyRun(clock, thenWave = kind == com.buildplan.preview.presentation.LiftKind.DROP)
+            }
             lifts.remove(id)
         }
         return out
@@ -938,6 +948,32 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
             if (params == null) done.add(id) else out[id] = params.toList()
         }
         for (id in done) waves.remove(id)
+        return out
+    }
+
+    /**
+     * v3.58.0: the material's `assemble` for each element whose pieces are not all laid yet (`presentation.
+     * PieceAssembly`), by element id: an element still on its way has none of its pieces; one that has taken its
+     * place lays them one after another; empty when everything lies whole.
+     */
+    fun assembliesAt(): Map<String, List<Float>> {
+        if (lifts.isEmpty() && assemblies.isEmpty()) return emptyMap()
+        val model = scene ?: return emptyMap()
+        val a = com.buildplan.preview.presentation.PieceAssembly
+        val out = HashMap<String, List<Float>>(lifts.size + assemblies.size)
+        for ((id, run) in lifts) {
+            if (run.kind != com.buildplan.preview.presentation.LiftKind.PULSE && run.kind != com.buildplan.preview.presentation.LiftKind.SPECK) out[id] = a.PENDING
+        }
+        val done = ArrayList<String>()
+        for ((id, run) in assemblies) {
+            if (id in lifts) continue
+            val params = model.objectById(id)?.let { a.params(it.bounds, motionClockMs - run.startClock) }
+            if (params == null) done.add(id) else out[id] = params.toList()
+        }
+        for (id in done) {
+            if (assemblies[id]?.thenWave == true) waves[id] = motionClockMs
+            assemblies.remove(id)
+        }
         return out
     }
 

@@ -30,6 +30,27 @@ export const FINISH_OPENING_GAP_M = 0.25
  */
 export const FINISH_COPING_MAX_M = 0.15
 
+/**
+ * v3.58.0 (OWNER: "czarna elewacja w ogóle nie jest w linii, jak powinna być zgrana z balkonem w jednym miejscu,
+ * a w drugim do okna"): how far a finish boundary may stand from the line of an element it visibly belongs to — the
+ * free end of a balcony standing against the face, the underside of that balcony — and still be that line. A trace
+ * reads the element's shadow and its perspective a cell or a few off; the element's own edge is known exactly.
+ */
+export const FINISH_ALIGN_M = 0.16
+/** v3.58.0: the same for the level head of an opening the finish runs beside or over (a shorter reach: heads differ by a course). */
+export const FINISH_ALIGN_HEAD_M = 0.08
+
+/**
+ * v3.58.0 — a RELATION stated about a finish (OWNER: "takie zależności są potrzebne, bo API powinno to też zaznaczać
+ * dla analizatora i analizator powinien to potrafić rozczytać … nawet jak coś źle API podaje, to będzie wiedział
+ * z informacji o liniach"): an ALIGN constraint with this `property` between a finish region and an opening or a
+ * balcony says that an edge of the finish follows that element's line. It is not a number: where the edge goes is the
+ * element's own geometry. A stated relation reaches further than a guessed one (`FINISH_ALIGN_STATED_M`).
+ */
+export const FINISH_EDGE_PROPERTY = 'finish-edge'
+/** v3.58.0: how far an edge may stand from the line of an element it is STATED to follow and still be put on it. */
+export const FINISH_ALIGN_STATED_M = 0.6
+
 export type FinishTidy = { regionId: string; before: number; after: number }
 
 const r6 = (v: number): number => Math.round(v * 1e6) / 1e6
@@ -61,6 +82,15 @@ function tidyOnce(model: CanonicalBuildingModel): { model: CanonicalBuildingMode
   const planes = (ids: readonly string[]) => planeSurface(ids.map((id) => planeById.get(id)).filter((p): p is RoofPlane => p !== undefined), () => [])
   const walls = new Map(model.walls.map((w) => [w.id, w]))
   const tidied: FinishTidy[] = []
+  // v3.58.0: per wall, the elements a finish on it is stated to follow
+  const NONE: ReadonlySet<string> = new Set()
+  const hostOf = new Map(model.surfaceRegions.map((r) => [r.id, r.hostId]))
+  const statedOn = new Map<string, Set<string>>()
+  for (const c of model.constraints) {
+    if (c.kind !== 'ALIGN' || c.property !== FINISH_EDGE_PROPERTY) continue
+    const hosts = c.targetIds.map((id) => hostOf.get(id)).filter((h): h is string => h !== undefined)
+    for (const h of hosts) for (const id of c.targetIds) if (!hostOf.has(id)) statedOn.set(h, (statedOn.get(h) ?? new Set()).add(id))
+  }
   function snapOutline(r: SurfaceRegion, w: CanonicalBuildingModel['walls'][number], level: CanonicalBuildingModel['levels'][number]): Array<{ a: number; b: number }> {
     const L = Math.hypot(w.end.x - w.start.x, w.end.z - w.start.z)
     const H = w.height
@@ -126,10 +156,39 @@ function tidyOnce(model: CanonicalBuildingModel): { model: CanonicalBuildingMode
       }
       return a
     }
-    return (r.outline ?? []).map((p) => ({
-      a: p.a < FINISH_SNAP_M ? 0 : p.a > L - FINISH_SNAP_M ? r6(L) : toJamb(p.a),
-      b: p.b < FINISH_SNAP_M ? 0 : reachesTop(p) ? r6(H) : p.b,
-    }))
+    // v3.58.0: the lines of what stands on this face. A balcony's slab against it hides the wall between its underside
+    // and its top over its own length, and ends in a line the finish under it follows; an opening's level head is
+    // the line a band beside or over it stops at.
+    const slabs = slabsAgainst(model, w, level.elevation, levels)
+    const a0r = Math.min(...ring.map((q) => q.a))
+    const a1r = Math.max(...ring.map((q) => q.a))
+    // v3.58.0: an element a finish of THIS FACE is stated to follow (`FINISH_EDGE_PROPERTY`) is followed from further
+    // away — by every region of the face, so two finishes that share an edge keep sharing it
+    const stated = statedOn.get(w.id) ?? NONE
+    const reach = (id: string, guessed: number): number => (stated.has(id) ? FINISH_ALIGN_STATED_M : guessed)
+    const near = model.openings.filter((o) => o.wallId === w.id && (stated.has(o.id) || (o.offset < a1r + FINISH_OPENING_GAP_M && o.offset + o.width > a0r - FINISH_OPENING_GAP_M)))
+    const heads = near.filter((o) => !o.head || o.head.kind === 'LEVEL').map((o) => ({ at: r6(o.sill + o.height), reach: reach(o.id, FINISH_ALIGN_HEAD_M) }))
+    const lines = [
+      ...slabs.flatMap((sl) => [sl.a0, sl.a1].map((e) => ({ at: e, reach: reach(sl.id, FINISH_ALIGN_M) }))),
+      // a stated opening's jambs are lines too (a guessed one's are `toJamb`'s, which knows which side the band is on)
+      ...near.filter((o) => stated.has(o.id)).flatMap((o) => [o.offset, o.offset + o.width].map((e) => ({ at: e, reach: FINISH_ALIGN_STATED_M }))),
+    ].filter((l) => l.at >= FINISH_SNAP_M && l.at <= L - FINISH_SNAP_M)
+    const nearest = (v: number, among: ReadonlyArray<{ at: number; reach: number }>): number | undefined => {
+      let best: number | undefined
+      for (const l of among) if (Math.abs(v - l.at) <= l.reach && (best === undefined || Math.abs(v - l.at) < Math.abs(v - best))) best = l.at
+      return best
+    }
+    const toEnd = (a: number): number => r6(nearest(a, lines) ?? a)
+    const behindSlab = (a: number, b: number): number | undefined => {
+      for (const sl of slabs) if (a >= sl.a0 - 1e-6 && a <= sl.a1 + 1e-6 && b >= sl.under - reach(sl.id, FINISH_ALIGN_M) && b <= sl.top + FINISH_SNAP_M) return r6(Math.min(H, sl.top))
+      return undefined
+    }
+    const toHead = (b: number): number => nearest(b, heads) ?? b
+    return (r.outline ?? []).map((p) => {
+      const a = p.a < FINISH_SNAP_M ? 0 : p.a > L - FINISH_SNAP_M ? r6(L) : toEnd(toJamb(p.a))
+      const b = p.b < FINISH_SNAP_M ? 0 : reachesTop(p) ? r6(H) : (behindSlab(a, p.b) ?? toHead(p.b))
+      return { a, b }
+    })
   }
   // v3.55.9: a coping line read as a finish band along the wall's top goes
   const coping = new Set<string>()
@@ -217,6 +276,45 @@ function bandAbove(model: CanonicalBuildingModel, w: CanonicalBuildingModel['wal
     }
     return undefined
   }
+}
+
+/**
+ * v3.58.0: the balcony slabs standing against wall [w]'s outer face — each as the stretch of the face it covers
+ * (`a0`..`a1` along the wall) and the wall-local heights of its underside and its top. A slab stands against the
+ * face when its footprint starts at the wall's outer line and runs outward from it.
+ */
+function slabsAgainst(
+  model: CanonicalBuildingModel,
+  w: CanonicalBuildingModel['walls'][number],
+  baseElevation: number,
+  levels: ReadonlyMap<string, CanonicalBuildingModel['levels'][number]>,
+): Array<{ id: string; a0: number; a1: number; under: number; top: number }> {
+  const L = Math.hypot(w.end.x - w.start.x, w.end.z - w.start.z)
+  if (L < 1e-9) return []
+  const ux = (w.end.x - w.start.x) / L
+  const uz = (w.end.z - w.start.z) / L
+  const baseY = baseElevation + w.baseOffset
+  const out: Array<{ id: string; a0: number; a1: number; under: number; top: number }> = []
+  for (const bal of model.balconies) {
+    const level = levels.get(bal.levelId)
+    if (!level) continue
+    const f = bal.footprint
+    const corners = [
+      [f.minX, f.minZ],
+      [f.maxX, f.minZ],
+      [f.maxX, f.maxZ],
+      [f.minX, f.maxZ],
+    ].map(([x, z]) => ({ a: (x - w.start.x) * ux + (z - w.start.z) * uz, d: (x - w.start.x) * uz + (z - w.start.z) * -ux }))
+    const dMin = Math.min(...corners.map((c) => c.d))
+    const dMax = Math.max(...corners.map((c) => c.d))
+    if (Math.abs(dMin) > 0.05 || dMax < 0.2) continue
+    const a0 = Math.max(0, Math.min(...corners.map((c) => c.a)))
+    const a1 = Math.min(L, Math.max(...corners.map((c) => c.a)))
+    if (a1 - a0 < 0.2) continue
+    const top = level.elevation + bal.topOffset - baseY
+    out.push({ id: bal.id, a0, a1, under: top - bal.thickness, top })
+  }
+  return out.sort((x, y) => (x.id < y.id ? -1 : 1))
 }
 
 /** Repeated points and collinear corners out (a run of steps pushed onto one edge is one straight edge). */
@@ -393,4 +491,18 @@ function douglasPeucker(chain: readonly AB[], tol: number): AB[] {
     stack.push([i0, best], [best, i1])
   }
   return chain.filter((_, i) => keep[i])
+}
+
+/**
+ * v3.58.0 (OWNER: "niektóre krawędzie mają takie linie białe zamiast ładnie zamykać kolorem, może się nie schodzą
+ * płaszczyzny?"): every finish skin is SEATED — its back inside the wall it clads — so the 3 mm of air the skin stood
+ * clear by no longer shows the wall's own colour at the skin's ends, round a corner and beside an opening's reveal.
+ * A general rule over every region; idempotent.
+ */
+export function seatFinishRegions(model: CanonicalBuildingModel): { model: CanonicalBuildingModel; seated: string[] } {
+  const seated = model.surfaceRegions.filter((r) => !r.seated).map((r) => r.id)
+  if (seated.length === 0) return { model, seated }
+  const next = { ...model, surfaceRegions: model.surfaceRegions.map((r): SurfaceRegion => (r.seated ? r : { ...r, seated: true })) }
+  const check = validateModel(next)
+  return check.ok ? { model: check.model ?? next, seated } : { model, seated: [] }
 }

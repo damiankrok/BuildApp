@@ -41,8 +41,11 @@ data class RoofCoverSpec(
     val tailRound: Double = 0.045,
     /** How high the tile's middle rises above its sides. */
     val camber: Double = 0.022,
-    /** How far the tile's head stands off the plane. Never zero, or it fights the plane for depth. */
-    val lift: Double = 0.012,
+    /**
+     * How far the tile's head stands off the plane. Never zero, or it fights the plane for depth. v3.58.0: over the
+     * battens the tiles hang on ([RoofCover.COUNTER_BATTEN_HEIGHT] + [RoofCover.BATTEN_HEIGHT]).
+     */
+    val lift: Double = 0.026,
     /** How much higher the tail stands than the head, because it rests on the course below. */
     val step: Double = 0.02,
     /** The fraction of [moduleWidth] a trimmed tile must keep to be laid at all. */
@@ -106,6 +109,33 @@ class RoofCoverBatch(
     val planeCount: Int,
     val bounds: Bounds,
     val dropped: Map<TileDrop, Int>,
+    /**
+     * v3.58.0 (OWNER: "aby każda dachówka pojedynczo działała jako element, który się podniesie"): what makes a tile
+     * one piece to the material that moves it, 8 floats per vertex — the tile's own centre in plan (render x, z), how
+     * far down the tile the vertex is (0 at its head, 1 at its tail), the tile's own number in [0, 1), and the roof
+     * plane's normal (x, y, z) with the height of the tile's centre (the layout `Pieces.STRIDE` names). Every vertex of a tile carries the same centre, number and normal, so
+     * the tile rises, tips and lies down whole. Still no tile entity, id or pick.
+     */
+    val tileData: FloatArray = FloatArray(positions.size / 3 * 8),
+    /** v3.58.0: the timber the tiles hang on — battens under every course, counter-battens up the slope — or null. */
+    val structure: RoofStructureMesh? = null,
+) {
+    val vertexCount: Int get() = positions.size / 3
+    val triangleCount: Int get() = indices.size / 3
+}
+
+/**
+ * v3.58.0 (OWNER: "pasuje, aby był drewniany strop pod dachem … ładnie będzie wyglądało pod dachówką drewno, jak się
+ * dachówki podniosą falą"): the battens of one roof's covering, laid by the same course layout as its tiles — one
+ * batten under the head of every course, counter-battens up the slope at an even spacing, both stopped at the same
+ * openings and stacks the tiles are. Presentation like the tiles: no element, no id; the roof's id answers.
+ */
+class RoofStructureMesh(
+    val positions: FloatArray,
+    val tangents: FloatArray,
+    val indices: IntArray,
+    val battenCount: Int,
+    val counterBattenCount: Int,
 ) {
     val vertexCount: Int get() = positions.size / 3
     val triangleCount: Int get() = indices.size / 3
@@ -250,6 +280,20 @@ object RoofCover {
 
     const val VERTICES_ACROSS: Int = 5
 
+    /** v3.58.0: the battens the tiles hang on: a counter-batten's height off the plane, a batten's on top of it, their width. */
+    const val COUNTER_BATTEN_HEIGHT: Double = 0.008
+    const val BATTEN_HEIGHT: Double = 0.014
+    const val BATTEN_WIDTH: Double = 0.045
+
+    /** v3.58.0: the spacing the counter-battens (the rafters' lines) are laid at, about; fitted evenly to each plane. */
+    const val RAFTER_SPACING: Double = 0.8
+
+    /** v3.58.0: the least width and length of a piece of a tile cut round a rooflight or a stack. */
+    const val MIN_PIECE_M: Double = 0.04
+
+    /** v3.58.0: how far a cut tile stops short of a rooflight's collar. */
+    const val INSERT_CLEAR_M: Double = 0.006
+
     /** Tail and head rows of the tile, then the skirt's foot. */
     const val VERTICES_PER_TILE: Int = VERTICES_ACROSS * 3
 
@@ -286,8 +330,9 @@ object RoofCover {
      */
     fun of(scene: ModelScene, spec: RoofCoverSpec = RoofCoverSpec.DEFAULT): List<RoofCoverBatch> {
         val blockers = blockersOf(scene)
+        val inserts = insertsOf(scene)
         var laid = withinBudget(scene, spec)
-        val lay = { s: RoofCoverSpec -> scene.objects.mapNotNull { obj -> val planes = planesOf(obj, s); if (planes.isEmpty()) null else cover(obj.id, planes, s, blockers) } }
+        val lay = { s: RoofCoverSpec -> scene.objects.mapNotNull { obj -> val planes = planesOf(obj, s); if (planes.isEmpty()) null else cover(obj.id, planes, s, blockers, inserts) } }
         // v3.54.21: the estimate is held against what is actually laid. A roof of many small planes trims more tiles at
         // its edges than the estimate allows for (a 38 m house of many gables came out at 40 320 triangles against the
         // 40 000 budget): the module is then scaled up once more, by the measured excess, uniformly as before
@@ -376,20 +421,100 @@ object RoofCover {
     }
 
     /** Lays the tiles of [planes] into one batch for [objectId]. */
-    fun cover(objectId: String, planes: List<CoverPlane>, spec: RoofCoverSpec, blockers: List<Bounds>): RoofCoverBatch? {
-        val batch = Batch(spec, blockers)
+    fun cover(objectId: String, planes: List<CoverPlane>, spec: RoofCoverSpec, blockers: List<Bounds>, inserts: List<FloatArray> = emptyList()): RoofCoverBatch? {
+        val batch = Batch(spec, blockers, inserts)
         for (plane in planes) batch.coverPlane(plane)
         return batch.build(objectId, planes.size)
+    }
+
+    /**
+     * v3.58.0 (OWNER: "przy oknach dachowych jest źle dachówka zrobiona, powinna ładnie dolegać do okien, nawet jak ma
+     * być przycięta"): what sits IN a roof plane — each rooflight unit's fixed pieces (its frame and its flashing
+     * collar), as the render-frame positions the model already draws. The tiles are cut to the rectangle they make on
+     * the plane: a tile beside the unit is narrowed, one below or above it shortened, square to the unit, instead of
+     * being trimmed to the opening's edge with a slanted cut.
+     */
+    fun insertsOf(scene: ModelScene): List<FloatArray> = scene.objects.filter { o -> o.parts.any { it.part == GeometryPart.ROOFLIGHT_FRAME } }.mapNotNull { obj ->
+        val fixed = obj.parts.filter { it.motion == null && it.count > 0 && !it.part.isTranslucent }
+        if (fixed.isEmpty()) null else {
+            val out = ArrayList<Float>()
+            for (part in fixed) for (v in 0 until part.count) for (k in 0 until 3) out.add(obj.positions[(part.first + v) * 3 + k])
+            out.toFloatArray()
+        }
     }
 
     private fun vertex(positions: FloatArray, offset: Int): Vec3 =
         Vec3(positions[offset].toDouble(), positions[offset + 1].toDouble(), positions[offset + 2].toDouble())
 
-    private class Batch(private val spec: RoofCoverSpec, private val blockers: List<Bounds>) {
+    private class Batch(private val spec: RoofCoverSpec, private val blockers: List<Bounds>, private val inserts: List<FloatArray> = emptyList()) {
         val positions = ArrayList<Float>()
         val tangents = ArrayList<Float>()
         val indices = ArrayList<Int>()
+        val tileData = ArrayList<Float>()
+        val structure = StructureBuilder()
         var tiles = 0
+
+        /** A piece of a tile: the stretch of `s` it keeps, and the whole tile's own head and tail (its shape is the whole tile's). */
+        private class Piece(val s0: Double, val s1: Double, val head: Double, val tail: Double)
+
+        /**
+         * The rectangles of `(s, t)` on [plane] no tile may cover, as (s0, s1, t0, t1): a stack's plan box lifted
+         * onto the plane (a stack stands plumb through it), and a rooflight unit's own pieces projected onto it (a
+         * unit lies in it). Only what stands at this plane; grown by the gap a tile keeps to each.
+         */
+        private fun keepOuts(plane: CoverPlane): List<DoubleArray> {
+            val out = ArrayList<DoubleArray>()
+            val det = plane.across.x * plane.up.z - plane.across.z * plane.up.x
+            if (abs(det) > 1e-6) for (b in blockers) {
+                var s0 = Double.POSITIVE_INFINITY; var s1 = Double.NEGATIVE_INFINITY
+                var t0 = Double.POSITIVE_INFINITY; var t1 = Double.NEGATIVE_INFINITY
+                var y0 = Double.POSITIVE_INFINITY; var y1 = Double.NEGATIVE_INFINITY
+                for (x in listOf(b.min.x, b.max.x)) for (z in listOf(b.min.z, b.max.z)) {
+                    val dx = x - plane.origin.x
+                    val dz = z - plane.origin.z
+                    val sv = (dx * plane.up.z - dz * plane.up.x) / det
+                    val tv = (plane.across.x * dz - plane.across.z * dx) / det
+                    val y = plane.origin.y + plane.across.y * sv + plane.up.y * tv
+                    s0 = min(s0, sv); s1 = max(s1, sv); t0 = min(t0, tv); t1 = max(t1, tv); y0 = min(y0, y); y1 = max(y1, y)
+                }
+                val m = spec.blockerMargin
+                if (b.max.y < y0 - m || b.min.y > y1 + spec.maximumOffset + m) continue
+                // a tile stands off the plane along its normal, so above a plumb stack it leans down the slope towards it
+                val lean = spec.maximumOffset * kotlin.math.tan(Math.toRadians(plane.pitchDeg))
+                // the margin is a distance in plan: longer measured up the slope
+                val mt = m / max(0.2, kotlin.math.hypot(plane.up.x, plane.up.z))
+                out.add(doubleArrayOf(s0 - m, s1 + m, t0 - mt, t1 + mt + lean))
+            }
+            for (points in inserts) {
+                var s0 = Double.POSITIVE_INFINITY; var s1 = Double.NEGATIVE_INFINITY
+                var t0 = Double.POSITIVE_INFINITY; var t1 = Double.NEGATIVE_INFINITY
+                var near = Double.POSITIVE_INFINITY
+                for (v in 0 until points.size / 3) {
+                    val d = vertex(points, v * 3) - plane.origin
+                    val sv = d dot plane.across
+                    val tv = d dot plane.up
+                    near = min(near, abs(d dot plane.normal))
+                    s0 = min(s0, sv); s1 = max(s1, sv); t0 = min(t0, tv); t1 = max(t1, tv)
+                }
+                // a unit of another plane stands far off this one
+                if (near > 0.05) continue
+                out.add(doubleArrayOf(s0 - INSERT_CLEAR_M, s1 + INSERT_CLEAR_M, t0 - INSERT_CLEAR_M, t1 + INSERT_CLEAR_M))
+            }
+            return out.filter { it[0] < plane.sMax && it[1] > plane.sMin && it[2] < plane.tMax && it[3] > plane.tMin }
+        }
+
+        /** [piece] (s0, s1, t0, t1) with [rect] taken out of it: what is left below, above and beside it. */
+        private fun without(piece: DoubleArray, rect: DoubleArray): List<DoubleArray> {
+            if (rect[0] >= piece[1] || rect[1] <= piece[0] || rect[2] >= piece[3] || rect[3] <= piece[2]) return listOf(piece)
+            val out = ArrayList<DoubleArray>(4)
+            if (rect[2] > piece[2]) out.add(doubleArrayOf(piece[0], piece[1], piece[2], rect[2]))
+            if (rect[3] < piece[3]) out.add(doubleArrayOf(piece[0], piece[1], rect[3], piece[3]))
+            val lo = max(piece[2], rect[2])
+            val hi = min(piece[3], rect[3])
+            if (rect[0] > piece[0]) out.add(doubleArrayOf(piece[0], rect[0], lo, hi))
+            if (rect[1] < piece[1]) out.add(doubleArrayOf(rect[1], piece[1], lo, hi))
+            return out
+        }
         val dropped = LinkedHashMap<TileDrop, Int>().apply { TileDrop.entries.forEach { put(it, 0) } }
 
         private fun drop(reason: TileDrop) { dropped[reason] = dropped.getValue(reason) + 1 }
@@ -409,6 +534,8 @@ object RoofCover {
             val rowCount = max(1, ceil(slope / spec.exposure - 1e-9).toInt())
             val gauge = slope / rowCount
             val columnCount = max(1, ceil(width / spec.moduleWidth - 1e-9).toInt())
+            val keepOut = keepOuts(plane)
+            structure.lay(plane, spec, keepOut, rowCount, gauge)
 
             for (row in 0 until rowCount) {
                 val tail = tMin + row * gauge
@@ -428,7 +555,28 @@ object RoofCover {
 
                 for (column in 0 until columnCount) {
                     val start = sMin + column * spec.moduleWidth
-                    layTile(plane, start, tail, head, round, tailCoverage, headCoverage, samples, sampleCoverage)
+                    val end = start + spec.moduleWidth
+                    val hit = keepOut.filter { it[0] < end && it[1] > start && it[2] < head && it[3] > tail }
+                    if (hit.isEmpty()) {
+                        layTile(plane, start, tail, head, round, tailCoverage, headCoverage, samples, sampleCoverage)
+                        continue
+                    }
+                    // v3.58.0: a tile that meets a rooflight or a stack is cut square to it — what is left of it below,
+                    // above and beside the unit is laid, each piece keeping the whole tile's shape, centre and number
+                    var pieces = listOf(doubleArrayOf(start, end, tail, head))
+                    for (rect in hit) pieces = pieces.flatMap { without(it, rect) }
+                    var laidAny = false
+                    for (piece in pieces) {
+                        if (piece[1] - piece[0] < MIN_PIECE_M || piece[3] - piece[2] < MIN_PIECE_M) continue
+                        val t0 = piece[2]
+                        val t1 = piece[3]
+                        val r = if (t0 <= tail + 1e-9) min(round, (t1 - t0) / 2.0) else 0.0
+                        val pieceTail = if (r > 0.0) intersect(plane.coverage(inside(t0)), plane.coverage(inside(t0 + r))) else plane.coverage(inside(t0))
+                        val pieceMarks = (listOf(t0, t0 + r, t1) + vertexTs.filter { it > t0 && it < t1 }).distinct().sorted()
+                        val pieceSamples = (pieceMarks + pieceMarks.zipWithNext { a, b -> (a + b) / 2.0 }).distinct().sorted()
+                        if (tryTile(plane, start, t0, t1, r, pieceTail, plane.coverage(inside(t1)), pieceSamples, pieceSamples.map { plane.coverage(inside(it)) }, Piece(piece[0], piece[1], head, tail)) == null) laidAny = true
+                    }
+                    if (!laidAny) drop(TileDrop.BLOCKED)
                 }
             }
         }
@@ -482,25 +630,29 @@ object RoofCover {
             headCoverage: List<DoubleArray>,
             samples: List<Double>,
             sampleCoverage: List<List<DoubleArray>>,
+            piece: Piece? = null,
         ): TileDrop? {
             val w = spec.moduleWidth
             val end = start + w
-            val tailSpan = bestSpan(tailCoverage, start, end) ?: return TileDrop.OFF_SURFACE
-            val headSpan = bestSpan(headCoverage, start, end) ?: return TileDrop.OFF_SURFACE
+            val centre = start + w / 2.0
+            val lo = piece?.s0 ?: start
+            val hi = piece?.s1 ?: end
+            val tailSpan = bestSpan(tailCoverage, lo, hi) ?: return TileDrop.OFF_SURFACE
+            val headSpan = bestSpan(headCoverage, lo, hi) ?: return TileDrop.OFF_SURFACE
             val n = VERTICES_ACROSS
             val tailT = DoubleArray(n)
             val tailS = DoubleArray(n)
             val headS = DoubleArray(n)
             for (i in 0 until n) {
-                val x = -1.0 + 2.0 * i / (n - 1)
-                val nominal = start + w * i / (n - 1)
+                val nominal = lo + (hi - lo) * i / (n - 1)
+                val x = ((nominal - centre) * 2.0 / w).coerceIn(-1.0, 1.0)
                 tailT[i] = tail + round * (1.0 - sqrt(max(0.0, 1.0 - x * x)))
                 tailS[i] = nominal.coerceIn(tailSpan[0], tailSpan[1])
                 headS[i] = nominal.coerceIn(headSpan[0], headSpan[1])
             }
             val tailWidth = tailS[n - 1] - tailS[0]
             val headWidth = headS[n - 1] - headS[0]
-            if ((tailWidth + headWidth) / 2.0 < spec.minimumWidthFraction * w) return TileDrop.TOO_NARROW
+            if ((tailWidth + headWidth) / 2.0 < (if (piece != null) MIN_PIECE_M else spec.minimumWidthFraction * w)) return TileDrop.TOO_NARROW
 
             for ((k, t) in samples.withIndex()) {
                 val f = ((t - tail) / (head - tail)).coerceIn(0.0, 1.0)
@@ -510,21 +662,20 @@ object RoofCover {
                 if (!covered) return TileDrop.OFF_SURFACE
             }
 
-            val corners = listOf(
-                plane.at(tailS[0], tail, 0.0),
-                plane.at(tailS[n - 1], tail, 0.0),
-                plane.at(headS[n - 1], head, 0.0),
-                plane.at(headS[0], head, 0.0),
-            )
-            if (blockers.any { blocks(it, corners) }) return TileDrop.BLOCKED
-
             val first = positions.size / 3
-            val centre = start + w / 2.0
             val tilt = -spec.step / spec.moduleLength
-            fun emit(p: Vec3, normal: Vec3) {
+            // the whole tile's own head and tail: a piece keeps the shape, the centre and the number of the tile it is cut from
+            val shapeHead = piece?.head ?: head
+            val shapeTail = piece?.tail ?: tail
+            val middle = plane.at(centre, (shapeTail + shapeHead) / 2.0, 0.0)
+            val number = tileNumber(middle)
+            fun emit(p: Vec3, normal: Vec3, t: Double) {
                 positions.add(p.x.toFloat()); positions.add(p.y.toFloat()); positions.add(p.z.toFloat())
                 val q = TangentFrames.fromNormal(normal)
                 tangents.add(q[0]); tangents.add(q[1]); tangents.add(q[2]); tangents.add(q[3])
+                tileData.add(middle.x.toFloat()); tileData.add(middle.z.toFloat())
+                tileData.add(((shapeHead - t) / spec.moduleLength).coerceIn(0.0, 1.0).toFloat()); tileData.add(number)
+                tileData.add(plane.normal.x.toFloat()); tileData.add(plane.normal.y.toFloat()); tileData.add(plane.normal.z.toFloat()); tileData.add(middle.y.toFloat())
             }
             fun barrelAt(s: Double): Pair<Double, Double> {
                 val x = ((s - centre) * 2.0 / w).coerceIn(-1.0, 1.0)
@@ -532,10 +683,10 @@ object RoofCover {
             }
             fun vertex(s: Double, t: Double) {
                 val (barrel, x) = barrelAt(s)
-                val offset = spec.lift + spec.step * (head - t) / spec.moduleLength + barrel
+                val offset = spec.lift + spec.step * (shapeHead - t) / spec.moduleLength + barrel
                 // The surface's own normal, from its slope along and across the tile.
                 val dBarrel = -4.0 * spec.camber * x / w
-                emit(plane.at(s, t, offset), (plane.normal - plane.up * tilt - plane.across * dBarrel).normalized())
+                emit(plane.at(s, t, offset), (plane.normal - plane.up * tilt - plane.across * dBarrel).normalized(), t)
             }
             for (i in 0 until n) vertex(tailS[i], tailT[i])
             for (i in 0 until n) vertex(headS[i], head)
@@ -545,7 +696,7 @@ object RoofCover {
             val skirtNormal = (plane.up * -1.0 + plane.normal * 0.25).normalized()
             for (i in 0 until n) {
                 val (barrel, _) = barrelAt(tailS[i])
-                emit(plane.at(tailS[i], tailT[i], spec.lift * 0.5 + barrel), skirtNormal)
+                emit(plane.at(tailS[i], tailT[i], spec.lift * 0.5 + barrel), skirtNormal, tailT[i])
             }
 
             // Wound about the plane's normal: across × up = normal, so each
@@ -590,47 +741,10 @@ object RoofCover {
             indices.add(a); indices.add(b); indices.add(c)
         }
 
-        /**
-         * Whether the plan footprint of a tile ([corners], convex) meets
-         * [blocker] grown by the margin, and the two overlap in height.
-         * Separating-axis test on the plan: the rectangle's two axes and the
-         * quad's four edge normals.
-         */
-        private fun blocks(blocker: Bounds, corners: List<Vec3>): Boolean {
-            val m = spec.blockerMargin
-            val lowY = corners.minOf { it.y } - m
-            val highY = corners.maxOf { it.y } + spec.maximumOffset + m
-            if (blocker.max.y < lowY || blocker.min.y > highY) return false
-            val rect = listOf(
-                doubleArrayOf(blocker.min.x - m, blocker.min.z - m),
-                doubleArrayOf(blocker.max.x + m, blocker.min.z - m),
-                doubleArrayOf(blocker.max.x + m, blocker.max.z + m),
-                doubleArrayOf(blocker.min.x - m, blocker.max.z + m),
-            )
-            val quad = corners.map { doubleArrayOf(it.x, it.z) }
-            for (polygon in listOf(rect, quad)) {
-                for (i in polygon.indices) {
-                    val a = polygon[i]
-                    val b = polygon[(i + 1) % polygon.size]
-                    val ax = -(b[1] - a[1])
-                    val az = b[0] - a[0]
-                    if (abs(ax) <= 1e-9 && abs(az) <= 1e-9) continue
-                    val (minA, maxA) = project(rect, ax, az)
-                    val (minB, maxB) = project(quad, ax, az)
-                    if (maxA < minB || maxB < minA) return false
-                }
-            }
-            return true
-        }
-
-        private fun project(points: List<DoubleArray>, ax: Double, az: Double): Pair<Double, Double> {
-            var low = Double.POSITIVE_INFINITY
-            var high = Double.NEGATIVE_INFINITY
-            for (p in points) {
-                val d = p[0] * ax + p[1] * az
-                low = min(low, d); high = max(high, d)
-            }
-            return low to high
+        /** A tile's own number in [0, 1), from where its middle is: the same tile, the same number, every time. */
+        private fun tileNumber(middle: Vec3): Float {
+            val v = kotlin.math.sin(middle.x * 12.9898 + middle.y * 37.719 + middle.z * 78.233) * 43758.5453
+            return (v - kotlin.math.floor(v)).toFloat().coerceIn(0f, 0.999f)
         }
 
         fun build(objectId: String, planeCount: Int): RoofCoverBatch? {
@@ -648,8 +762,93 @@ object RoofCover {
                 planeCount = planeCount,
                 bounds = bounds,
                 dropped = dropped.toMap(),
+                tileData = tileData.toFloatArray(),
+                structure = structure.build(),
             )
         }
+    }
+
+    /**
+     * v3.58.0: lays the battens of each plane by the plane's own course layout — a batten under the head of every
+     * course, counter-battens up the slope — on the surface the tiles are proved on, stopped at the same keep-outs.
+     */
+    private class StructureBuilder {
+        private val positions = ArrayList<Float>()
+        private val tangents = ArrayList<Float>()
+        private val indices = ArrayList<Int>()
+        private var battens = 0
+        private var counters = 0
+
+        fun lay(plane: CoverPlane, spec: RoofCoverSpec, keepOut: List<DoubleArray>, rowCount: Int, gauge: Double) {
+            val tMin = plane.tMin
+            val tMax = plane.tMax
+            val inset = 1e-5
+            fun inside(t: Double): Double = t.coerceIn(tMin + inset, tMax - inset)
+            // counter-battens: up the slope, course by course, wherever the surface carries their whole width
+            val width = plane.sMax - plane.sMin
+            val lines = max(1, kotlin.math.round(width / RAFTER_SPACING).toInt())
+            val pitch = width / lines
+            val half = BATTEN_WIDTH / 2.0
+            for (k in 0 until lines) {
+                val c = plane.sMin + pitch * (k + 0.5)
+                var from: Double? = null
+                for (row in 0..rowCount) {
+                    val t0 = tMin + row * gauge
+                    val t1 = min(t0 + gauge, tMax)
+                    val carried = row < rowCount && listOf(t0, (t0 + t1) / 2.0, t1).all { t -> plane.coverage(inside(t)).any { it[0] <= c - half && c + half <= it[1] } } &&
+                        keepOut.none { it[0] < c + half && it[1] > c - half && it[2] < t1 && it[3] > t0 }
+                    if (carried && from == null) from = t0
+                    if (!carried && from != null) {
+                        box(plane, c - half, c + half, max(from, tMin + 0.03), t0, 0.001, COUNTER_BATTEN_HEIGHT)
+                        counters++
+                        from = null
+                    }
+                }
+            }
+            // battens: one under the head of every course, across the surface it lies on
+            val laid = HashSet<Long>()
+            for (row in 0 until rowCount) {
+                val top = min(tMin + row * gauge + spec.moduleLength, tMax) - 0.012
+                val bottom = top - BATTEN_WIDTH
+                if (bottom <= tMin || !laid.add(kotlin.math.round(top * 1000).toLong())) continue
+                var spans = intersect(plane.coverage(inside(bottom)), plane.coverage(inside(top))).map { doubleArrayOf(it[0] + 0.01, it[1] - 0.01) }
+                // a batten stops under the tiles, a little short of where they are cut
+                for (rect in keepOut) if (rect[2] < top && rect[3] > bottom) spans = spans.flatMap { sp ->
+                    listOf(doubleArrayOf(sp[0], min(sp[1], rect[0] - BATTEN_WIDTH)), doubleArrayOf(max(sp[0], rect[1] + BATTEN_WIDTH), sp[1]))
+                }
+                for (sp in spans) {
+                    if (sp[1] - sp[0] < 0.05) continue
+                    box(plane, sp[0], sp[1], bottom, top, COUNTER_BATTEN_HEIGHT, COUNTER_BATTEN_HEIGHT + BATTEN_HEIGHT)
+                    battens++
+                }
+            }
+        }
+
+        /** A box on the plane, `s0..s1` across, `t0..t1` up, `o0..o1` off it: its top and four sides (it stands on the roof). */
+        private fun box(plane: CoverPlane, s0: Double, s1: Double, t0: Double, t1: Double, o0: Double, o1: Double) {
+            if (s1 - s0 <= 1e-4 || t1 - t0 <= 1e-4) return
+            fun p(s: Double, t: Double, o: Double) = plane.at(s, t, o)
+            quad(p(s0, t0, o1), p(s1, t0, o1), p(s1, t1, o1), p(s0, t1, o1), plane.normal)
+            quad(p(s0, t0, o0), p(s1, t0, o0), p(s1, t0, o1), p(s0, t0, o1), plane.up * -1.0)
+            quad(p(s0, t1, o0), p(s1, t1, o0), p(s1, t1, o1), p(s0, t1, o1), plane.up)
+            quad(p(s0, t0, o0), p(s0, t1, o0), p(s0, t1, o1), p(s0, t0, o1), plane.across * -1.0)
+            quad(p(s1, t0, o0), p(s1, t1, o0), p(s1, t1, o1), p(s1, t0, o1), plane.across)
+        }
+
+        private fun quad(a: Vec3, b: Vec3, c: Vec3, d: Vec3, normal: Vec3) {
+            val first = positions.size / 3
+            val q = TangentFrames.fromNormal(normal)
+            for (v in listOf(a, b, c, d)) {
+                positions.add(v.x.toFloat()); positions.add(v.y.toFloat()); positions.add(v.z.toFloat())
+                tangents.add(q[0]); tangents.add(q[1]); tangents.add(q[2]); tangents.add(q[3])
+            }
+            // wound to face along [normal]
+            val facing = (((b - a) cross (c - a)) dot normal) >= 0.0
+            if (facing) { indices.addAll(listOf(first, first + 1, first + 2, first, first + 2, first + 3)) } else { indices.addAll(listOf(first, first + 2, first + 1, first, first + 3, first + 2)) }
+        }
+
+        fun build(): RoofStructureMesh? =
+            if (indices.isEmpty()) null else RoofStructureMesh(positions.toFloatArray(), tangents.toFloatArray(), indices.toIntArray(), battens, counters)
     }
 
     /** The span among [spans] that overlaps `[start, end]` most, or null when none does. */

@@ -57,6 +57,33 @@ slab is successfully built. Missing emitted slab does not prove a French window.
 A floor-height pane alone does not prove a door or garage gate. Distinct views
 and repeated OCR candidates must not duplicate one physical opening.
 
+### 3.1 Stated relations (v3.58.0, registry 1.11.0)
+
+A reader may state what BELONGS TOGETHER, separately from where it measured it. A
+relation is not a number: the related element's own geometry decides the place,
+so a relation survives a box that is some way off.
+
+- `SET_FINISH.alignTo`: ids of the element index (an OPENING, a BALCONY) whose line
+  an edge of the finish follows — a panel that ends where the balcony over it ends,
+  a band whose top is the head of the window beside it. An id the model does not
+  hold refuses the proposal (`UNKNOWN_TARGET`).
+- Kept in the model as `ALIGN` constraints with property `finish-edge` between each
+  region the finish made and the element. They are semantic facts with their
+  proposal's name, not geometry.
+- Held by the delivery rules (`tidyFinishRegions`): an edge goes onto the line of an
+  element it is STATED to follow from up to 0.6 m away, and onto the line of an
+  element it merely stands beside (a balcony's free end, the underside of its slab,
+  the level head of an opening) from 0.16 m / 0.08 m. Every region of the face
+  moves with it, so two finishes sharing an edge keep sharing it.
+- A correction is made on the DELIVERED model (after the delivery rules); the run
+  that delivers it names that model as its base, and the patched model takes the
+  rules again (they are idempotent).
+
+Not yet stated by any operation: symmetry or a mirror pair of two elements, a head
+parallel to a roof, an opening's edge on a frame's leg, equal sizes, a material's
+colour. Until an operation states one, a rule may infer it only within its own
+tolerance, and a traced value stays a traced value.
+
 ## 4. Roofs and global form
 
 Keep observed2Dprofile, identity/side, metric anchor and emitted geometry separate.

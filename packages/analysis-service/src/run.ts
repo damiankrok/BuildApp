@@ -639,7 +639,12 @@ async function runAnalysisAt(input: AnalysisInput, options: AnalysisOptions, rea
     }
     if (options.patchedModel) {
       const base = sha256(serializeModel(reconstruction.model))
-      if (base === options.patchedModel.baseSha256) {
+      // v3.58.0: corrections are made on the model a run DELIVERS — after the delivery rules below — so the base they
+      // name is this run's model after the rules. Comparing it with the model before the rules (v3.54.16, written
+      // before the rules existed) never agreed once a rule changed anything, and every kept correction was dropped
+      // as PATCH_BASE_MISMATCH. The patched model then takes the rules like any other, which are idempotent.
+      const delivered = base === options.patchedModel.baseSha256 ? base : sha256(serializeModel(applyDeliveryRules(reconstruction.model).model))
+      if (delivered === options.patchedModel.baseSha256) {
         ;(reconstruction as { model: typeof reconstruction.model }).model = options.patchedModel.model
         trace.record('BUILDING_MODEL', 'CORRECTIONS', 'PASSED', { patched: 1 })
       } else trace.record('BUILDING_MODEL', 'CORRECTIONS', 'DEGRADED', { patched: 0 }, { reasonCode: 'PATCH_BASE_MISMATCH', detail: `the corrections were made on ${options.patchedModel.baseSha256.slice(0, 12)}; this run built ${base.slice(0, 12)}` })

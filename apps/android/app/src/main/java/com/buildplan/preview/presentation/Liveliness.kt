@@ -370,8 +370,8 @@ object TileWave {
     const val DURATION_MS = 1_900L
 
     /** How long the lifted band is along the roof, and how high a tile lifts at its crest. */
-    const val WIDTH_M = 2.6
-    const val HEIGHT_M = 0.16
+    const val WIDTH_M = 2.2
+    const val HEIGHT_M = 0.2
 
     /**
      * The material's `wave` for a roof of [bounds] [elapsedMs] after it landed: (direction x, direction z, the front's

@@ -9,7 +9,7 @@
  */
 import { MODULE_CATALOG, MODULE_CATALOG_VERSION, MODULE_TYPES, ROOFLIGHT_OPERATIONS, SASH_OPERATIONS } from '@buildapp/model'
 
-export const CORRECTION_REGISTRY_VERSION = '1.10.0' as const
+export const CORRECTION_REGISTRY_VERSION = '1.11.0' as const
 
 export const PATCH_OPERATIONS = ['ASSIGN_VIEW', 'SET_PARAMETER', 'ADD_OPENING', 'UPDATE_OPENING', 'REMOVE_OPENING', 'ADD_CHIMNEY', 'UPDATE_CHIMNEY', 'SET_FINISH', 'ROOF_FEATURE', 'BUILD_MASSING', 'SET_ROOF', 'SET_OUTLINE', 'SET_ROOF_OVERHANG', 'ADD_ROOF_WINDOW', 'SET_MODULE', 'SET_LINING', 'SET_TERRACE'] as const
 export type PatchOperation = (typeof PATCH_OPERATIONS)[number]
@@ -102,8 +102,8 @@ export const CAPABILITIES: Record<PatchOperation, Capability> = {
     family: 'FINISH',
     consumer: 'appearance/applyAppearance (surface regions on the walls the box covers; openings and the obstacles\' own materials kept)',
     measure: "the model's usable geometry unchanged; the regions added on the side's walls",
-    params: ['picture', 'box', 'material'],
-    prompt: 'SET_FINISH — a finish of a wall area the model gives another colour: picture, box (the area), material (LIGHT_RENDER, DARK_RENDER, TIMBER, BRICK). targetId: the side.',
+    params: ['picture', 'box', 'material', 'alignTo'],
+    prompt: 'SET_FINISH — a finish of a wall area the model gives another colour: picture, box (the area), material (LIGHT_RENDER, DARK_RENDER, TIMBER, BRICK). targetId: the side. alignTo (optional, state it whenever you SEE the relation): ids of the MODEL ELEMENT INDEX (an OPENING, a BALCONY) whose line an edge of this finish follows — the panel that ends where the balcony over it ends, the band whose top is the head of the window beside it. The analyzer then puts that edge on the element\'s own line even where your box is some way off it: say what belongs together, and the element\'s geometry decides where.',
   },
   ROOF_FEATURE: {
     op: 'ROOF_FEATURE',
@@ -235,6 +235,7 @@ export const PATCH_SCHEMA = {
     pieceWidth: { type: 'number', description: 'SET_TERRACE: one board or slab across, metres' },
     pieceLength: { type: 'number', description: 'SET_TERRACE: one board or slab along, metres' },
     depth: { type: 'number', description: 'SET_TERRACE: out from the host wall, metres, from a printed dimension' },
+    alignTo: { type: 'array', items: { type: 'string' }, description: 'SET_FINISH: ids of index elements (an OPENING, a BALCONY) whose line an edge of this finish follows; the analyzer puts the edge on the element\'s own line' },
     absorbs: { type: 'array', items: { type: 'string' }, description: 'UPDATE_OPENING: ids of other index openings on the same wall that the new shape covers (two openings of the model that are one in the source); they are removed in the same transaction' },
   },
   additionalProperties: false,
@@ -282,6 +283,12 @@ export type PatchFields = {
   depth?: number
   /** v3.54.18: SET_FINISH from a typed reading — the zone's own outline in the frame's pixels (analyzer-made; the reviewer states a box). */
   outline?: Array<[number, number]>
+  /**
+   * v3.58.0 SET_FINISH (registry 1.11.0) — a RELATION, not a measurement: the model elements (an opening, a balcony) whose
+   * line an edge of this finish follows. Kept in the model as ALIGN constraints (`FINISH_EDGE_PROPERTY`) between each region
+   * the finish makes and the element; the delivery rules then put the edge on the element's own line (`tidyFinishRegions`).
+   */
+  alignTo?: string[]
   /** v3.54.17 R3: UPDATE_OPENING — openings of the same wall the new shape covers (the source's one opening is several in the model). */
   absorbs?: string[]
   /**

@@ -32,7 +32,7 @@
 import type { BuildStructure } from '../structure.js'
 import { applyCommands } from '@buildapp/commands'
 import type { BuildingCommand } from '@buildapp/commands'
-import { compileBuilding, geometryClosureAudit, roofGeometry } from '@buildapp/geometry'
+import { FINISH_EDGE_PROPERTY, compileBuilding, geometryClosureAudit, roofGeometry } from '@buildapp/geometry'
 import { TERRACE_COVER_DEFAULT, moduleProblems, serializeModel, validateModel } from '@buildapp/model'
 import type { CanonicalBuildingModel, Module, Opening, Wall } from '@buildapp/model'
 import { sha256Hex, stableJson } from '@buildapp/source-common'
@@ -337,7 +337,7 @@ export type Expect =
   /** v3.54.17: the body and roof operations measure their own effect on the compiled candidate (massing/ops.ts). */
   | { kind: 'CUSTOM'; measure: (working: CanonicalBuildingModel, before: CanonicalBuildingModel, pictures: readonly BindPicture[]) => { failure?: string; measure: NonNullable<PatchRecord['measure']> } }
 
-export type Bound = { commands: BuildingCommand[]; appearance?: { obs: AppearanceObservation; projection: Projection }; allowed: string[]; expect: Expect; record: Pick<PatchRecord, 'bound' | 'source' | 'gate' | 'witness' | 'massing'>; /** v3.54.17: registrations the patch made (by the plan), kept with it. */ views?: BindView[]; /** v3.54.17: one edit of several objects at once (a moved ring), validated as a whole after the commands. */ transform?: (m: CanonicalBuildingModel) => CanonicalBuildingModel }
+export type Bound = { commands: BuildingCommand[]; appearance?: { obs: AppearanceObservation; projection: Projection }; allowed: string[]; expect: Expect; record: Pick<PatchRecord, 'bound' | 'source' | 'gate' | 'witness' | 'massing'>; /** v3.54.17: registrations the patch made (by the plan), kept with it. */ views?: BindView[]; /** v3.54.17: one edit of several objects at once (a moved ring), validated as a whole after the commands. */ transform?: (m: CanonicalBuildingModel) => CanonicalBuildingModel; /** v3.58.0 SET_FINISH: the elements an edge of the finish follows (ALIGN constraints on the regions it makes). */ alignTo?: string[] }
 export type Refusal = { status: PatchStatus; code: string; why: string; record?: Pick<PatchRecord, 'bound' | 'source' | 'gate' | 'massing'> }
 
 /** v3.54.17 R3: a registered plan sheet (pixels → world metres), for a printed dimension's line. */
@@ -1114,7 +1114,11 @@ function bindFinish(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
     producer: { kind: p.origin === 'SKETCH' ? 'API_CONTOUR_READING' : 'MANUAL_DIAGNOSTIC', version: CORRECTION_EXECUTOR_VERSION },
   } as AppearanceObservation
   const hosts = exteriorWalls(ctx.model).filter((w) => sideOfWall(ctx.model, w) === view.side).map((w) => w.id)
-  return { commands: [], appearance: { obs, projection: view.projection }, allowed: ['surfaceRegions:*', 'materials:*'], expect: { kind: 'FINISH', hosts }, record: { bound: { frameId: view.frameId, side: view.side, box, ids: hosts }, source: { frameId: pic.frameId, sourceByteHash: pic.sourceByteHash, crop: box } } }
+  // v3.58.0: a stated relation names elements the model holds — an opening or a balcony — or the proposal is refused whole
+  const alignTo = [...new Set(f.alignTo ?? [])]
+  const unknown = alignTo.filter((id) => !ctx.model.openings.some((o) => o.id === id) && !ctx.model.balconies.some((b) => b.id === id))
+  if (unknown.length > 0) return { status: 'INVALID', code: 'UNKNOWN_TARGET', why: `alignTo names ${unknown.join(', ')}, which is not an opening or a balcony of the model` }
+  return { commands: [], appearance: { obs, projection: view.projection }, ...(alignTo.length > 0 ? { alignTo } : {}), allowed: ['surfaceRegions:*', 'materials:*', ...(alignTo.length > 0 ? ['constraints:*'] : [])], expect: { kind: 'FINISH', hosts }, record: { bound: { frameId: view.frameId, side: view.side, box, ids: hosts }, source: { frameId: pic.frameId, sourceByteHash: pic.sourceByteHash, crop: box } } }
 }
 
 /** A3: which printed roles state each property (a ceiling mark is never a floor, a ridge never a wall top). */
@@ -1745,7 +1749,15 @@ export function executeCorrections(input: ExecuteInput): CorrectionOutcome {
       // apply on the working copy now, so a later member of the group binds against it
       if (b.appearance) {
         try {
+          const had = new Set(working.surfaceRegions.map((r) => r.id))
           working = applyAppearance(working, [b.appearance.obs], () => b.appearance?.projection).model
+          // v3.58.0: the relation the proposal states, kept with the regions it made (the delivery rules read it)
+          const made = working.surfaceRegions.filter((r) => !had.has(r.id))
+          if (b.alignTo && b.alignTo.length > 0 && made.length > 0) {
+            const stated = made.flatMap((r) => (b.alignTo ?? []).map((id) => ({ id: `align-${r.id}-${id}`.slice(0, 120), kind: 'ALIGN' as const, targetIds: [r.id, id], property: FINISH_EDGE_PROPERTY, note: `stated by ${p.proposalId}: an edge of this finish follows this element's line` })))
+            const v = validateModel({ ...working, constraints: [...working.constraints.filter((c) => !stated.some((q) => q.id === c.id)), ...stated] })
+            if (v.ok && v.model) working = v.model
+          }
         } catch (e) {
           refusal = { p, r: { status: 'ROLLED_BACK', code: 'CONSUMER_FAILED', why: (e as Error).message.slice(0, 300), record: b.record } }
           break

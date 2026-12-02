@@ -119,7 +119,9 @@ fun Viewport(
             val state = canvas.modelRenderer.setState(model.frameViewer(nowMs))
             val lifted = canvas.modelRenderer.setLifts(model.liftsAt(nowMs))
             // v3.57.1: a roof that has just landed sends a wave through its tiles
-            val waved = canvas.modelRenderer.setWaves(model.wavesAt())
+            // v3.58.0: first the pieces being laid (which may start a roof's wave), then the waves
+            val assembled = canvas.modelRenderer.setAssemblies(model.assembliesAt())
+            val waved = canvas.modelRenderer.setWaves(model.wavesAt()) || assembled
             val sun = alive && canvas.modelRenderer.setSunDrift(model.sunDriftDeg())
             // v3.57.0: the scenery round the house (the base, the trees, the little people), moved by the house's clock
             val scenery = canvas.modelRenderer.setScenery(model.aliveOn && !model.isEntering, model.sceneryClockMs(), nowMs)

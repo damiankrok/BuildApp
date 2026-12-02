@@ -210,7 +210,22 @@ enum class PresentationMode(val label: String, val description: String, val fami
         COZY, DUSK -> LookPalette.coverAppearance(this)
         else -> StudyPalette.coverAppearance()
     }
+
+    /**
+     * v3.58.0: the battens under the tiles, drawn with the covering and seen when the tiles lift: fresh sawn timber
+     * in the home looks (repainted by the storybook in FAIRYTALE), the covering's own clay in a study look.
+     */
+    fun battenAppearance(): SurfaceAppearance = when (this) {
+        REALISTIC, DETAILED, COZY, DUSK, FAIRYTALE -> {
+            val srgb = RenderStyle.parseHexColor(BATTEN_TIMBER).let { if (this == FAIRYTALE) LookPalette.storybook(it, roofLike = false) else it }
+            SurfaceAppearance(red = RenderStyle.srgbToLinear(srgb[0]), green = RenderStyle.srgbToLinear(srgb[1]), blue = RenderStyle.srgbToLinear(srgb[2]), alpha = 1f, roughness = 0.85f, metallic = 0f, reflectance = 0.3f)
+        }
+        else -> StudyPalette.coverAppearance()
+    }
 }
+
+/** v3.58.0: the colour of the battens under the tiles (a display assumption: sawn softwood). */
+const val BATTEN_TIMBER = "#c79a62"
 
 /** Screen-space ambient occlusion settings; `null` on a look means off. */
 data class AmbientOcclusion(val intensity: Float, val radius: Float, val power: Float)

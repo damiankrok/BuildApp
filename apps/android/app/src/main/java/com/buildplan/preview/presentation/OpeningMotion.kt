@@ -21,18 +21,55 @@ import kotlin.math.sin
  */
 class OpeningMotion private constructor(val groups: List<Group>) {
 
-    /** Every part index of the object that moves, in any group. */
-    val movingParts: Set<Int> = groups.flatMap { it.parts.toList() }.toSet()
+    /** Every part index of the object that moves, in any group — its levers with it. */
+    val movingParts: Set<Int> = groups.flatMap { g -> g.parts.toList() + g.levers.flatMap { it.parts.toList() } }.toSet()
+
+    /**
+     * v3.58.0 (OWNER: "dodaj animację naciskania klamek, oraz na oknach też ruch tej rączki okiennej"): a handle's
+     * lever, as the compiler stated it — the parts that are the lever and the line it turns about. It rides its
+     * group (the leaf, the sash) and turns in the group's own closed position, over the first [LEVER_SHARE] of the
+     * opening; a sprung one (a door's) is let go while the leaf swings on, a window's stays turned — level for a
+     * turned sash, upright for a tilted one.
+     */
+    class Lever(val parts: IntArray, private val lever: com.buildplan.preview.scene.BundleLever, private val tiltTurnsTwice: (Float) -> Boolean) {
+        /** How far the lever is turned at openness [t], as a share of its stated angle (0 at rest). */
+        fun turnAt(t: Float): Double {
+            val k = abs(t).coerceIn(0f, 1f).toDouble()
+            val pressed = smooth((k / LEVER_SHARE).coerceIn(0.0, 1.0))
+            val held = if (lever.returns) 1.0 - smooth(((k - LEVER_SHARE) / LEVER_RELEASE).coerceIn(0.0, 1.0)) else 1.0
+            return pressed * held * (if (tiltTurnsTwice(t)) 2.0 else 1.0)
+        }
+
+        /** The lever's own transform at openness [t] (column-major, render frame), in its group's closed position. */
+        fun transformAt(t: Float): FloatArray {
+            val o = ModelFrame.point(lever.origin)
+            val a = ModelFrame.point(lever.axis)
+            return rotation(o.x, o.y, o.z, a.x, a.y, a.z, -Math.toRadians(lever.degrees) * turnAt(t))
+        }
+    }
 
     class Group(
-        /** Part indices of the object (index for index with `SceneObject.parts`) that move together, ascending. */
+        /** Part indices of the object (index for index with `SceneObject.parts`) that move together, ascending — without its levers' parts. */
         val parts: IntArray,
         /** The compiler's name for the motion (SWING, TILT, TURN, SLIDING, ROLL_UP, CENTRE_PIVOT, TOP_HUNG). */
         val operation: String,
         private val motion: BundleMotion,
+        /** v3.58.0: the handle levers riding this group, each turned before the group moves. */
+        val levers: List<Lever> = emptyList(),
     ) {
         /** v3.55.4: the group's second way of opening (a turn-tilt sash), or null. */
         val alternateOperation: String? = motion.alternate?.operation
+
+        /**
+         * v3.58.0: the openness the group itself is at when the element is at [t]: a group with a lever waits while
+         * the lever is turned ([LEVER_SHARE]), then opens over the rest. Without a lever, [t] itself.
+         */
+        fun travelAt(t: Float): Float {
+            if (levers.isEmpty()) return t
+            val k = abs(t).coerceIn(0f, 1f)
+            val moved = ((k - LEVER_SHARE.toFloat()) / (1f - LEVER_SHARE.toFloat())).coerceIn(0f, 1f)
+            return if (t < 0f) -moved else moved
+        }
 
         /**
          * The column-major 4×4 transform of this group at openness [t], render frame: 0 closed, 1 open the first way.
@@ -40,7 +77,7 @@ class OpeningMotion private constructor(val groups: List<Group>) {
          * as t, so every element opens whichever sign it is given.
          */
         fun transformAt(t: Float): FloatArray {
-            val k = abs(t).coerceIn(0f, 1f).toDouble()
+            val k = abs(travelAt(t)).coerceIn(0f, 1f).toDouble()
             val second = motion.alternate?.takeIf { t < 0f }
             (second?.rotate ?: motion.rotate)?.let { r ->
                 val o = ModelFrame.point(r.origin)
@@ -81,6 +118,14 @@ class OpeningMotion private constructor(val groups: List<Group>) {
         /** The share of the opening spent on a sliding pane's first step. */
         const val STEP_SHARE = 0.15
 
+        /** v3.58.0: the share of the opening a handle's lever turns in, before its leaf or sash moves. */
+        const val LEVER_SHARE = 0.16
+
+        /** v3.58.0: the share of the opening over which a sprung lever is let go, after it was pressed. */
+        const val LEVER_RELEASE = 0.22
+
+        private fun smooth(x: Double): Double = x * x * (3 - 2 * x)
+
         private val IDENTITY = column(
             1.0, 0.0, 0.0, 0.0,
             0.0, 1.0, 0.0, 0.0,
@@ -91,13 +136,21 @@ class OpeningMotion private constructor(val groups: List<Group>) {
         /** The motion [obj]'s bundle states, or null when no part of it moves. */
         fun of(obj: SceneObject): OpeningMotion? {
             val byGroup = sortedMapOf<Int, Pair<BundleMotion, MutableList<Int>>>()
+            val levers = sortedMapOf<Int, MutableList<Pair<Int, com.buildplan.preview.scene.BundleLever>>>()
             for ((i, part) in obj.parts.withIndex()) {
                 val m = part.motion ?: continue
                 if (m.rotate == null && m.translate == null && m.fold == null && m.track == null) continue
-                byGroup.getOrPut(m.group) { m to mutableListOf() }.second.add(i)
+                val entry = byGroup.getOrPut(m.group) { m to mutableListOf() }
+                val lever = m.lever
+                if (lever != null) levers.getOrPut(m.group) { mutableListOf() }.add(i to lever) else entry.second.add(i)
             }
             if (byGroup.isEmpty()) return null
-            return OpeningMotion(byGroup.values.map { (m, parts) -> Group(parts.toIntArray(), m.operation, m) })
+            return OpeningMotion(byGroup.entries.map { (g, e) ->
+                val (m, parts) = e
+                // a turn-tilt sash's handle is turned twice as far for the tilt as for the turn
+                val twice = { t: Float -> m.alternate != null && (if (t < 0f) m.alternate.operation else m.operation) == "TILT" }
+                Group(parts.toIntArray(), m.operation, m, levers[g].orEmpty().map { (i, l) -> Lever(intArrayOf(i), l, twice) })
+            })
         }
 
         /** The motion of every element of [scene] that opens, by id. */

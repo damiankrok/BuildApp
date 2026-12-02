@@ -97,7 +97,13 @@ class BundleMotion(
     val track: BundleTrack? = null,
     /** v3.55.4: a turn-tilt sash's second way of opening, played instead of [rotate] when the owner opens it the other way. */
     val alternate: BundleAlternate? = null,
+    /** v3.58.0: this piece is a handle's lever, turned about its own line before its group opens. */
+    val lever: BundleLever? = null,
 )
+
+/** A handle's lever: about the line through [origin] along [axis] by [degrees]; [returns]: sprung, let go once the leaf is on its way. */
+@Serializable
+class BundleLever(val origin: BundleVec3 = BundleVec3(), val axis: BundleVec3 = BundleVec3(), val degrees: Double = 0.0, val returns: Boolean = false)
 
 /** A second rotation of the same pieces, named by [operation] (TURN or TILT). */
 @Serializable

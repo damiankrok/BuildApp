@@ -15,7 +15,7 @@ import { wallPoint, type Door, type DoorPanel, type Opening, type Window, type W
 import { cylinderOut, frameBox, quadOut, triOut, triangulatePolygon } from './primitives.js'
 import { polygonSignedArea } from '@buildapp/model'
 import { extrudeLocalRegion } from './region.js'
-import { cross, dot, scale, add, type GeometryPart, type MeshMotion, type Triangle, type Vec3 } from './types.js'
+import { cross, dot, scale, add, sub, type GeometryPart, type MeshMotion, type Triangle, type Vec3 } from './types.js'
 
 /** EXTERIOR-COMPLETE: the height of one section of a sectional vehicle door, and the groove between two (m). */
 const GARAGE_SECTION_M = 0.55
@@ -291,17 +291,21 @@ export function compileWindowFill(win: Window, opening: Opening, f: WallFrame): 
       // an opening sash carries its handle on the room side, where such sashes have it
       if (motion) {
         const handle: Triangle[] = []
+        const arm: Triangle[] = []
+        let lever: MeshMotion['lever']
         const ci = c1 + SASH_LIP_M
         const hb = Math.min((innerB0 + top) / 2, innerB0 + 1.05)
-        if (sash.operation === 'TILT') windowHandle(handle, f, (pa0 + pa1) / 2, top - sw / 2, ci, 'ACROSS')
+        if (sash.operation === 'TILT') lever = windowHandle(handle, arm, f, (pa0 + pa1) / 2, top - sw / 2, ci, 'ACROSS', 0)
         else if (motion.operation === 'SLIDING') {
           const ae = k + 1 < n ? pa0 + sw / 2 : pa1 - sw / 2
           slidingHandle(handle, f, ae, hb, ci)
         } else {
           const hingeLeft = (sash.hinge ?? (k < n / 2 ? 'LEFT' : 'RIGHT')) === 'LEFT'
-          windowHandle(handle, f, hingeLeft ? pa1 - sw / 2 : pa0 + sw / 2, hb, ci, 'DOWN')
+          lever = windowHandle(handle, arm, f, hingeLeft ? pa1 - sw / 2 : pa0 + sw / 2, hb, ci, 'DOWN', hingeLeft ? -1 : 1)
         }
-        sashPieces.push({ part: 'WINDOW_HANDLE', triangles: handle, motion })
+        if (handle.length > 0) sashPieces.push({ part: 'WINDOW_HANDLE', triangles: handle, motion })
+        // v3.58.0: the handle's lever is a piece of its own, turned before the sash opens
+        if (arm.length > 0 && lever) sashPieces.push({ part: 'WINDOW_HANDLE', triangles: arm, motion: { ...motion, lever } })
       }
     } else if (cellTop !== undefined) localBox(glass, f, pa0, pa1, innerB0, cellTop, gc0, gc1)
     else
@@ -354,13 +358,23 @@ export function compileWindowFill(win: Window, opening: Opening, f: WallFrame): 
 }
 
 /** A window handle on the room face at (`a`, `b`, depth `c`): a base plate, a stem and a lever (DOWN, or ACROSS for a top-hung sash). */
-function windowHandle(out: Triangle[], f: WallFrame, a: number, b: number, c: number, lever: 'DOWN' | 'ACROSS'): void {
+/** v3.58.0: how far a window's handle turns before its sash opens, and how far a door's lever is pressed down. */
+export const WINDOW_HANDLE_TURN_DEGREES = 90
+export const DOOR_LEVER_PRESS_DEGREES = 32
+
+function windowHandle(out: Triangle[], arm: Triangle[], f: WallFrame, a: number, b: number, c: number, lever: 'DOWN' | 'ACROSS', towards: -1 | 0 | 1): NonNullable<MeshMotion['lever']> {
   localBox(out, f, a - 0.016, a + 0.016, b - 0.04, b + 0.04, c, c + 0.012)
   const stem0 = wallPoint(f, a, b + 0.02, c + 0.012)
   const stem1 = wallPoint(f, a, b + 0.02, c + 0.04)
-  cylinderOut(out, stem0, stem1, 0.009, 12)
+  cylinderOut(arm, stem0, stem1, 0.009, 12)
   const end = lever === 'DOWN' ? wallPoint(f, a, b - 0.11, c + 0.04) : wallPoint(f, a + 0.12, b + 0.02, c + 0.04)
-  cylinderOut(out, stem1, end, 0.009, 12)
+  cylinderOut(arm, stem1, end, 0.009, 12)
+  // the lever turns about its stem: a hanging one to level, pointing across the sash away from its closing edge
+  // (`towards` along the wall); a top-hung sash's level one to upright
+  const axis = unit(sub(stem1, stem0))
+  const swept = cross(axis, sub(end, stem1))
+  const want = lever === 'DOWN' ? scale(f.u, towards) : f.up
+  return { origin: stem0, axis, degrees: (dot(swept, want) >= 0 ? 1 : -1) * WINDOW_HANDLE_TURN_DEGREES }
 }
 
 /** A lift-and-slide door's long grip on the room face: two standoffs and a bar. */
@@ -440,7 +454,7 @@ export function compileDoorFill(door: Door, opening: Opening, f: WallFrame): { p
   let pose: DoorLeafPose | undefined
   // v3.55: a door that is a joinery module compiles each leaf (with its pane and handle) as its own moving pieces.
   const modular = !!door.module
-  const movingLeaves: Array<{ leaf: Triangle[]; glass: Triangle[]; handle: Triangle[]; motion: MeshMotion }> = []
+  const movingLeaves: Array<{ leaf: Triangle[]; glass: Triangle[]; handle: Triangle[]; levers: Array<{ triangles: Triangle[]; lever: NonNullable<MeshMotion['lever']> }>; motion: MeshMotion }> = []
   const sectionPieces: FillPiece[] = []
 
   /**
@@ -472,7 +486,7 @@ export function compileDoorFill(door: Door, opening: Opening, f: WallFrame): { p
     const eLambda = add(scale(f.u, eA), scale(f.n, -eC))
     const eMu = add(scale(f.u, tA), scale(f.n, -tC))
     const origin = local(0, -lt / 2, leafBottom)
-    const own = modular ? { leaf: [] as Triangle[], glass: [] as Triangle[], handle: [] as Triangle[] } : { leaf, glass, handle }
+    const own = modular ? { leaf: [] as Triangle[], glass: [] as Triangle[], handle: [] as Triangle[], levers: [] as Array<{ triangles: Triangle[]; lever: NonNullable<MeshMotion['lever']> }> } : { leaf, glass, handle, levers: [] as Array<{ triangles: Triangle[]; lever: NonNullable<MeshMotion['lever']> }> }
     if (modular) {
       // The leaf swings on towards its swing side about the hinge line: rotating eLambda towards that side is about eLambda × side.
       const side = door.swing === 'IN' ? scale(f.n, -1) : f.n
@@ -526,8 +540,15 @@ export function compileDoorFill(door: Door, opening: Opening, f: WallFrame): { p
         const side = (towards * inSide) as 1 | -1
         const face = side * (lt / 2)
         cylinderOut(handle_, local(la, face, hB0), local(la, face + side * 0.01, hB0), 0.026, 16)
-        cylinderOut(handle_, local(la, face + side * 0.01, hB0), local(la, face + side * 0.06, hB0), 0.009, 12)
-        cylinderOut(handle_, local(la, face + side * 0.06, hB0), local(la - 0.135, face + side * 0.06, hB0), 0.0095, 12)
+        // v3.58.0: the spindle and the lever are a piece of their own — pressed down about the spindle before the leaf swings
+        const arm: Triangle[] = []
+        const spindle = local(la, face + side * 0.01, hB0)
+        const elbow = local(la, face + side * 0.06, hB0)
+        const tip = local(la - 0.135, face + side * 0.06, hB0)
+        cylinderOut(arm, spindle, elbow, 0.009, 12)
+        cylinderOut(arm, elbow, tip, 0.0095, 12)
+        const axis = unit(sub(elbow, spindle))
+        own.levers.push({ triangles: arm, lever: { origin: spindle, axis, degrees: (cross(axis, sub(tip, elbow)).y <= 0 ? 1 : -1) * DOOR_LEVER_PRESS_DEGREES, returns: true } })
         cylinderOut(handle_, local(la, face, hB0 - 0.09), local(la, face + side * 0.008, hB0 - 0.09), 0.02, 14)
       }
       lever(1)
@@ -654,6 +675,7 @@ export function compileDoorFill(door: Door, opening: Opening, f: WallFrame): { p
     if (m.leaf.length > 0) pieces.push({ part: 'DOOR_LEAF', triangles: m.leaf, motion: m.motion })
     if (m.glass.length > 0) pieces.push({ part: 'DOOR_GLASS', triangles: m.glass, motion: m.motion })
     if (m.handle.length > 0) pieces.push({ part: 'DOOR_HANDLE', triangles: m.handle, motion: m.motion })
+    for (const l of m.levers) pieces.push({ part: 'DOOR_HANDLE', triangles: l.triangles, motion: { ...m.motion, lever: l.lever } })
   }
   return {
     pieces,

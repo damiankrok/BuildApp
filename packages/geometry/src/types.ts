@@ -115,6 +115,14 @@ export type MeshMotion = {
    * second, a window tilts first and turns second. A viewer plays one of the two per opening, never both at once.
    */
   alternate?: { operation: 'TURN' | 'TILT'; rotate: { origin: Vec3; axis: Vec3; degrees: number } }
+  /**
+   * v3.58.0 (OWNER: "dodaj animację naciskania klamek, oraz na oknach też ruch tej rączki okiennej"): this piece is
+   * a handle's lever. Before its group opens it turns about the line through `origin` along unit `axis` by `degrees`
+   * (right-hand rule), in the group's own closed position — a door's lever pressed down, a window's handle turned.
+   * `returns`: a sprung lever, let go once the leaf is on its way (a door's); absent, it stays turned while the sash
+   * is open (a window's). A viewer plays it over the first part of the opening; the rest of the group waits for it.
+   */
+  lever?: { origin: Vec3; axis: Vec3; degrees: number; returns?: true }
 }
 
 export type CompileDiagnosticCode =

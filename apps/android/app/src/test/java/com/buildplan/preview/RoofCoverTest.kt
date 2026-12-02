@@ -291,4 +291,57 @@ class RoofCoverTest {
         assertNotNull(runCatching { RoofCoverSpec(tailRound = 0.2) }.exceptionOrNull())
         assertNotNull(runCatching { RoofCoverSpec(lift = 0.0) }.exceptionOrNull())
     }
+
+    /**
+     * A developer's aid, never run by the build: with BUILDPLAN_COVER_DUMP set, the showcase's covering — its tiles
+     * and its battens — as JSON at that path, in the scenery dump's layout for the check renderer. With
+     * BUILDPLAN_COVER_WAVE (the front's place, metres) the tiles stand as the `pieces` material lifts them, and with
+     * BUILDPLAN_COVER_ASSEMBLE as it lays them.
+     */
+    @Test
+    fun `dump for the check renderer`() {
+        val path = System.getenv("BUILDPLAN_COVER_DUMP") ?: return
+        val wave = System.getenv("BUILDPLAN_COVER_WAVE")?.toDouble()
+        val assemble = System.getenv("BUILDPLAN_COVER_ASSEMBLE")?.toDouble()
+        val scene = TestScenes.scene(OpeningMotionTest.SHOWCASE)
+        fun thash(n: Double): Double { val v = kotlin.math.sin(n * 91.3458) * 47453.5453; return v - kotlin.math.floor(v) }
+        val out = StringBuilder("[")
+        fun item(tone: String, linear: String, positions: List<Float>) {
+            if (out.length > 1) out.append(',')
+            out.append("{\"tone\":\"$tone\",\"linear\":[$linear],\"positions\":[").append(positions.joinToString(",")).append("]}")
+        }
+        for (batch in RoofCover.of(scene)) {
+            val along = batch.bounds.max.z - batch.bounds.min.z > batch.bounds.max.x - batch.bounds.min.x
+            val tiles = ArrayList<Float>()
+            for (i in batch.indices) {
+                val d = batch.tileData
+                val o = i * 8
+                var p = Vec3(batch.positions[i * 3].toDouble(), batch.positions[i * 3 + 1].toDouble(), batch.positions[i * 3 + 2].toDouble())
+                val c = if (along) d[o + 1].toDouble() else d[o].toDouble()
+                val number = d[o + 3].toDouble()
+                val up = Vec3(d[o + 4].toDouble(), d[o + 5].toDouble(), d[o + 6].toDouble())
+                if (assemble != null) {
+                    val x = (assemble + (number - 0.5) * 0.7 - c) / 1.6
+                    if (x < 1.0) {
+                        val k = x.coerceIn(0.0, 1.0)
+                        val sm = k * k * (3 - 2 * k)
+                        val centre = Vec3(d[o].toDouble(), d[o + 7].toDouble(), d[o + 1].toDouble())
+                        p = centre + (p - centre) * sm + up * (0.45 * (1 - sm) * (1 - sm))
+                    }
+                }
+                if (wave != null) {
+                    val x = (wave + (number - 0.5) * 0.9 - c) / 2.2
+                    if (x > 0.0 && x < 1.0) {
+                        val crest = kotlin.math.sin(Math.PI * x).let { it * it }
+                        val rise = 0.2 * crest * (0.65 + 0.7 * thash(number + 0.37))
+                        p += up * (rise + rise * d[o + 2] * (0.5 + thash(number + 0.71)))
+                    }
+                }
+                tiles.add(p.x.toFloat()); tiles.add(p.y.toFloat()); tiles.add(p.z.toFloat())
+            }
+            item("TILES", "0.10,0.12,0.16", tiles)
+            batch.structure?.let { st -> item("BATTENS", "0.57,0.32,0.12", st.indices.flatMap { i -> listOf(st.positions[i * 3], st.positions[i * 3 + 1], st.positions[i * 3 + 2]) }) }
+        }
+        java.io.File(path).writeText(out.append("]").toString())
+    }
 }

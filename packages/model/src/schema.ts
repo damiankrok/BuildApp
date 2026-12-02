@@ -747,6 +747,13 @@ export const SurfaceRegionSchema = z
      */
     outline: z.array(z.object({ a: finite, b: finite }).strict()).min(3).optional(),
     materialId: IdSchema,
+    /**
+     * v3.58.0 (additive, optional): the skin is SEATED — its back stands a little inside the host's material instead
+     * of a clearance in front of it, and a reveal lining it gives stands into the reveal likewise — so no slit at its
+     * ends, at a corner or beside an opening shows the wall's own colour behind it. Set by the delivered rules
+     * (`seatFinishRegions`); absent: the skin stands clear, as before, and compiles to the same bytes.
+     */
+    seated: z.literal(true).optional(),
   })
   .strict()
 export type SurfaceRegion = z.infer<typeof SurfaceRegionSchema>

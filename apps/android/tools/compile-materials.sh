@@ -32,6 +32,10 @@ fi
 mkdir -p "$out"
 for mat in "$src"/*.mat; do
   name="$(basename "$mat" .mat)"
-  "$matc" --api opengl --platform mobile --feature-level 1 --optimize-size -o "$out/$name.filamat" "$mat"
+  "$matc" --api opengl --platform mobile --feature-level 1 --optimize-size -TNAME="$name" -TREQUIRES="tangents" -o "$out/$name.filamat" "$mat"
   printf '%-14s %8s bytes\n' "$name.filamat" "$(stat -c%s "$out/$name.filamat")"
 done
+# v3.58.0: the opaque surface once more, for meshes made of pieces (tiles, boards, slabs) — the same source with the
+# per-piece vertex attributes required and the per-piece motion compiled in.
+"$matc" --api opengl --platform mobile --feature-level 1 --optimize-size -TNAME=pieces -TREQUIRES="tangents, uv0, uv1, custom0" -DPIECES -o "$out/pieces.filamat" "$src/technical.mat"
+printf '%-14s %8s bytes\n' "pieces.filamat" "$(stat -c%s "$out/pieces.filamat")"

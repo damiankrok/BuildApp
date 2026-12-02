@@ -21,17 +21,18 @@
 import { validateModel, alignOpeningHeads, alignParapetBands, unifyNearColours, unifyRooflights, assignChimneyCrowns, assignStairBalustrades, assignJoineryModules, assignTerraceCovers, classifyFinishes, type CanonicalBuildingModel, type FinishAssignment, type JoineryAssignment } from '@buildapp/model'
 import { unifyGableFrames, type GableFrameUnification } from './gable-frames.js'
 import { unifyGroundBase, type GroundBase } from './ground-base.js'
-import { tidyFinishRegions, type FinishTidy } from './finish-regions.js'
+import { tidyFinishRegions, seatFinishRegions, type FinishTidy } from './finish-regions.js'
 import { closePartitionGaps, type PartitionClosure } from './partition-gaps.js'
 
-export type DeliveryRulesRecord = { joinery: JoineryAssignment[]; gableFrames: GableFrameUnification[]; groundBase: GroundBase; finishes: FinishTidy[]; finishClasses: FinishAssignment[]; chimneyCrowns: string[]; terraceCovers: string[]; parapetBands: string[]; stairBalustrades: string[]; partitions: PartitionClosure[]; nearColours: Array<{ materialId: string; to: string }>; heads: string[]; rooflights: string[] }
+export type DeliveryRulesRecord = { joinery: JoineryAssignment[]; gableFrames: GableFrameUnification[]; groundBase: GroundBase; finishes: FinishTidy[]; finishClasses: FinishAssignment[]; chimneyCrowns: string[]; terraceCovers: string[]; parapetBands: string[]; stairBalustrades: string[]; partitions: PartitionClosure[]; nearColours: Array<{ materialId: string; to: string }>; heads: string[]; rooflights: string[]; seated: string[] }
 
 export function applyDeliveryRules(model: CanonicalBuildingModel): { model: CanonicalBuildingModel; record: DeliveryRulesRecord } {
   const joinery = assignJoineryModules(model)
   const frames = unifyGableFrames(joinery.model)
   const base = unifyGroundBase(frames.model)
   const finishes = tidyFinishRegions(base.model)
-  const classes = classifyFinishes(finishes.model)
+  const seats = seatFinishRegions(finishes.model)
+  const classes = classifyFinishes(seats.model)
   const crowns = assignChimneyCrowns(classes.model)
   const covers = assignTerraceCovers(crowns.model)
   const bands = alignParapetBands(covers.model)
@@ -42,5 +43,5 @@ export function applyDeliveryRules(model: CanonicalBuildingModel): { model: Cano
   const lights = unifyRooflights(heads.model)
   const checked = validateModel(lights.model)
   const out = checked.ok ? (checked.model ?? lights.model) : colours.model
-  return { model: out, record: { heads: checked.ok ? heads.aligned : [], rooflights: checked.ok ? lights.unified : [], nearColours: colours.unified, partitions: parts.closed, stairBalustrades: rails.railed, terraceCovers: covers.covered, parapetBands: bands.aligned, joinery: joinery.assigned, gableFrames: frames.unified, groundBase: base.base, finishes: finishes.tidied, finishClasses: classes.assigned, chimneyCrowns: crowns.crowned } }
+  return { model: out, record: { seated: seats.seated, heads: checked.ok ? heads.aligned : [], rooflights: checked.ok ? lights.unified : [], nearColours: colours.unified, partitions: parts.closed, stairBalustrades: rails.railed, terraceCovers: covers.covered, parapetBands: bands.aligned, joinery: joinery.assigned, gableFrames: frames.unified, groundBase: base.base, finishes: finishes.tidied, finishClasses: classes.assigned, chimneyCrowns: crowns.crowned } }
 }

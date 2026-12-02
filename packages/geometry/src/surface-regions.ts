@@ -23,6 +23,10 @@ import type { Triangle, Vec3 } from './types.js'
 export const SURFACE_REGION_OFFSET = 0.003
 /** Thickness of the skin solid. */
 export const SURFACE_REGION_SKIN = 0.002
+/** v3.58.0: how far a SEATED skin's back stands inside its host's material (and a seated lining inside the reveal). */
+export const SURFACE_REGION_SEAT = 0.002
+/** v3.58.0: how far a seated skin runs past the end of its face, so its end cap is never in the plane of the face round the corner. */
+export const SURFACE_REGION_SEAT_PAST = 0.0005
 
 const EPS = 1e-9
 
@@ -164,7 +168,7 @@ function compileEndCapRegion(
     { a: p1, b: Math.max(b0, t1) },
     { a: p0, b: Math.max(b0, t0) },
   ]
-  extrudeLocalRegion(out, frame, point, poly, [], SURFACE_REGION_OFFSET, SURFACE_REGION_OFFSET + SURFACE_REGION_SKIN)
+  extrudeLocalRegion(out, frame, point, poly, [], region.seated ? -SURFACE_REGION_SEAT : SURFACE_REGION_OFFSET, SURFACE_REGION_OFFSET + SURFACE_REGION_SKIN)
   return out
 }
 
@@ -180,10 +184,13 @@ export function compileSurfaceRegion(
   if (region.face === 'START' || region.face === 'END') return compileEndCapRegion(out, region, f, T, ctx)
   const outer = region.face === 'OUTER'
   const cFace = outer ? 0 : T
-  const cLo = outer ? -(SURFACE_REGION_OFFSET + SURFACE_REGION_SKIN) : T + SURFACE_REGION_OFFSET
-  const cHi = outer ? -SURFACE_REGION_OFFSET : T + SURFACE_REGION_OFFSET + SURFACE_REGION_SKIN
-  const faceA0 = outer ? ctx.extent.start.outer : ctx.extent.start.inner
-  const faceA1 = outer ? ctx.extent.end.outer : ctx.extent.end.inner
+  // v3.58.0: a seated skin's back stands inside the wall, so the wall's own colour is not seen behind its ends
+  const back = region.seated ? -SURFACE_REGION_SEAT : SURFACE_REGION_OFFSET
+  const cLo = outer ? -(SURFACE_REGION_OFFSET + SURFACE_REGION_SKIN) : T + back
+  const cHi = outer ? -back : T + SURFACE_REGION_OFFSET + SURFACE_REGION_SKIN
+  const past = region.seated ? SURFACE_REGION_SEAT_PAST : 0
+  const faceA0 = (outer ? ctx.extent.start.outer : ctx.extent.start.inner) - past
+  const faceA1 = (outer ? ctx.extent.end.outer : ctx.extent.end.inner) + past
   const a0 = Math.max(region.rect.a0, faceA0)
   const a1 = Math.min(region.rect.a1, faceA1)
   const b0 = Math.max(region.rect.b0, 0)
@@ -218,7 +225,9 @@ export function compileSurfaceRegion(
   // strips' pieces one region (their shared edges cancel), every opening it overlaps left out of it
   if (region.outline) {
     const pieces: AB[][] = []
-    const outline = splitAtVerticals(region.outline, breaks)
+    // v3.58.0: a seated outline that ends at the face's end runs past it with the skin
+    const ring: AB[] = past > 0 ? region.outline.map((p) => ({ a: p.a >= faceA1 - past - EPS ? p.a + past : p.a <= faceA0 + past + EPS ? p.a - past : p.a, b: p.b })) : region.outline
+    const outline = splitAtVerticals(ring, breaks)
     for (const [ua, ub] of runs) {
       const us = breaks.filter((u) => u >= ua - EPS && u <= ub + EPS)
       for (let i = 0; i + 1 < us.length; i++) {
@@ -238,7 +247,7 @@ export function compileSurfaceRegion(
     if (pieces.length === 0) return out
     const holes: AB[][] = []
     for (const o of ctx.openings) {
-      const hole = clipConvex(region.outline, [
+      const hole = clipConvex(ring, [
         { a: o.offset, b: o.sill },
         { a: o.offset + o.width, b: o.sill },
         { a: o.offset + o.width, b: openingHeadAt(o, o.offset + o.width) },
@@ -341,13 +350,18 @@ export function revealLinings(
     for (const side of ['OUTER', 'INNER'] as const) {
       const region = faces.find((r) => r.face === side && regionCovers(r, sample.a, sample.b))
       if (!region) continue
-      const [cA, cB] = side === 'OUTER' ? [-far, frame.c0 - 0.002] : [frame.c1 + 0.002, T + far]
+      // v3.58.0 (OWNER: "przy drzwiach też są szare przy ościeżnicach"): a seated lining runs on into the frame instead of
+      // stopping 2 mm short of it, where the wall's own reveal showed as a light line round the frame
+      const meet = region.seated ? -SURFACE_REGION_SEAT : 0.002
+      const [cA, cB] = side === 'OUTER' ? [-far, frame.c0 - meet] : [frame.c1 + meet, T + far]
       if (cB - cA < 0.005) continue
       // into the opening by `near`..`far`, along the edge past both ends by `far`
       const start = { a: p.a - t.a * far - m.a * far, b: p.b - t.b * far - m.b * far }
       const origin = wallPoint(f, start.a, start.b, cA)
       const along = wallPoint(f, start.a + t.a * (len + 2 * far), start.b + t.b * (len + 2 * far), cA)
-      const across = wallPoint(f, start.a + m.a * (far - near), start.b + m.b * (far - near), cA)
+      // v3.58.0: a seated lining runs on into the reveal, so no slit beside the opening shows the wall's own colour
+      const depth = region.seated ? far + SURFACE_REGION_SEAT : far - near
+      const across = wallPoint(f, start.a + m.a * depth, start.b + m.b * depth, cA)
       const deep = wallPoint(f, start.a, start.b, cB)
       const sub = (x: Vec3, y: Vec3): Vec3 => ({ x: x.x - y.x, y: x.y - y.y, z: x.z - y.z })
       const g = byRegion.get(region.id) ?? { region, triangles: [] }

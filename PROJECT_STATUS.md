@@ -12,6 +12,34 @@
 
 ## Current summary (read first)
 
+- **v3.58.0 (2026-12-02): the OWNER's points on APK 1375 — pieces, battens, levers, finishes on their lines, stated relations — APK 1376.**
+  ADR `docs/ADR-V3580-PIECES-BATTENS-LEVERS-FINISH-LINES-STATED-RELATIONS.md`.
+  - `technical.mat` is compiled twice: `technical`, and `pieces` for meshes whose vertices say which piece they
+    belong to. A roof's tiles and a deck's boards each move as ONE piece: the tiles' wave opens the gaps between
+    them (it replaces the cloth-like lift of v3.57.1), and an element that has taken its place lays its pieces one
+    after another (`PieceAssembly`).
+  - Battens and counter-battens under the tiles (`RoofStructureMesh`, presentation from the tiles' own course
+    layout). **Not a roof module of the model** — no rafters, nothing in the schema or the registry; named as the
+    next step for the roof.
+  - Tiles are cut square to a rooflight's collar and to a stack (pieces of a tile), not trimmed with slanted cuts.
+  - The compiler states a handle's lever as a piece of its own (`MeshMotion.lever`); the viewer plays it before
+    the leaf or sash opens. A moving sash's pane is a renderable of its own (no self-shadow: the rooflight flicker).
+  - Finish skins are SEATED in their wall (`SurfaceRegion.seated`, set by a delivered rule): no hairline of the
+    wall's colour at their ends, corners and reveals. Sealed scenes keep their bytes; only the showcase changed.
+  - `tidyFinishRegions` follows a balcony's free end and underside and an opening's level head. A reader can STATE
+    the relation (`SET_FINISH.alignTo`, registry 1.11.0 → `ALIGN` constraints), held from further away.
+  - Kept corrections are delivered: the run compares the base they name with its model AFTER the delivery rules
+    (the stage H defect); regression test `patch-delivery-v3580.test.ts`. Prompt 0.9.0 no longer contradicts
+    SET_MODULE / SET_LINING on perspectives.
+  - **Link → model on the phone is unchanged**: the phone analyses offline with no remote reader (by contract no
+    client holds a key); the remote reader runs only on a host, and no host is configured in this repository.
+  - **Stage H, second live run** (`stage-reports/artifacts/v3580/STAGE_H2.md`, 0.81 USD): the kept corrections are
+    now delivered (23 of 42 sketch proposals; the first run delivered none). The delivered house is still far from
+    the showcase: this run's body arbitration replaced the analyzer's two-storey body with a one-storey body built
+    from the outline (the first run kept it on the same pictures), and the gables' recesses, glazing and balconies
+    have no operation. NEXT for the link path: an arbitration that weighs what a replacement loses; operations for
+    a recess, a balcony and a raked glazing on an outline-built body; then a host.
+  - Android UI: the OWNER tests on a phone.
 - **v3.57.1 (2026-12-02): the OWNER's first device test (APK 1374) answered — APK 1375.**
   ADR `docs/ADR-V3571-ENTRANCE-WARMUP-SET-IN-PLACE-TILE-WAVE-GLASS-DEPTH.md`.
   - The entrance waits until the app has drawn 10 frames on time (the house a speck meanwhile) and runs on the

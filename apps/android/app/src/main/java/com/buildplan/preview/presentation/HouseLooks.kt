@@ -593,13 +593,17 @@ object LookPalette {
     /**
      * FAIRYTALE (v3.55.9): the model's own finish, repainted in storybook colours ([storybook]), so every house keeps
      * its identity — the dark facade stays the dark facade, the timber stays timber — told in a painter's palette.
-     * Panes, frames, handles and markers keep the swatch, as in REALISTIC.
+     * Panes, frames, handles and markers keep the swatch, as in REALISTIC. v3.58.0 (OWNER: "przy okapie dachowym są dwa
+     * ciemne różne kolory"): only the TILES are painted as roof ([fairytaleCover]). The roof's own body and its trim —
+     * the edge under the tiles, the fascia, the verge, the eave's return over a gable frame, a flat roof's edge band —
+     * are painted as the facade's finish of the same colour, so one dark runs under the tiles and round a flat roof's
+     * edge instead of two (the body's edge was painted slate, the trim and the frame beside it plum).
      */
     fun fairytaleOf(part: GeometryPart, group: SemanticGroup, modelMaterial: BundleMaterial?): SurfaceAppearance {
         val surfaceGroup = if (part == GeometryPart.DOOR_FRAME || part == GeometryPart.DOOR_HANDLE || part == GeometryPart.WINDOW_HANDLE || part == GeometryPart.ROOFLIGHT_FRAME) SemanticGroup.WINDOW_FRAME else group
         val base = appearanceOf(PresentationMode.FAIRYTALE, part, surfaceGroup)
         if (modelMaterial == null || part.isTranslucent || !RenderStyle.acceptsModelMaterial(part)) return base
-        val rgb = storybook(RenderStyle.parseHexColor(modelMaterial.color), roofLike = surfaceGroup == SemanticGroup.ROOF_MAIN || surfaceGroup == SemanticGroup.FLAT_ROOF || part == GeometryPart.ROOF)
+        val rgb = storybook(RenderStyle.parseHexColor(modelMaterial.color), roofLike = false)
         return base.copy(red = RenderStyle.srgbToLinear(rgb[0]), green = RenderStyle.srgbToLinear(rgb[1]), blue = RenderStyle.srgbToLinear(rgb[2]))
     }
 

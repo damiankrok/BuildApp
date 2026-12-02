@@ -18,7 +18,7 @@ const run = (p: CorrectionProposal) => executeCorrections({ model: m, views: [],
 
 describe('SET_MODULE: the catalogue is the contract the API is told', () => {
   it('is offered with every module the catalogue has, its fields enumerated from it', () => {
-    expect(CORRECTION_REGISTRY_VERSION).toBe('1.10.0')
+    expect(CORRECTION_REGISTRY_VERSION).toBe('1.11.0')
     for (const t of MODULE_TYPES) expect(CAPABILITIES.SET_MODULE.prompt).toContain(t)
     expect(capabilityPrompt()).toContain('SET_MODULE —')
     expect(PATCH_SCHEMA.properties.module.enum).toEqual([...MODULE_TYPES])
@@ -31,7 +31,9 @@ describe('SET_MODULE: the catalogue is the contract the API is told', () => {
     const w = out.model.windows.find((x) => x.id === id)
     expect(w?.module).toEqual({ type: 'WINDOW_SASH', sashes: [{ operation: 'TURN_TILT' }] })
     const moving = compileBuilding(out.model).meshes.filter((x) => x.objectId === id && x.motion)
-    expect(moving.map((x) => x.part).sort()).toEqual(['WINDOW_FRAME', 'WINDOW_GLASS', 'WINDOW_HANDLE'])
+    // v3.58.0: the handle is its plate and, a piece of its own, the lever that turns before the sash
+    expect(moving.map((x) => x.part).sort()).toEqual(['WINDOW_FRAME', 'WINDOW_GLASS', 'WINDOW_HANDLE', 'WINDOW_HANDLE'])
+    expect(moving.filter((x) => x.motion?.lever)).toHaveLength(1)
     // nothing else changed
     expect(out.model.walls).toEqual(m.walls)
   })

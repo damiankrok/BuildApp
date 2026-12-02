@@ -31,7 +31,7 @@ import { renderModelViews } from './model-views.js'
 import type { ModelViewPicture } from './model-views.js'
 import type { ReviewObservation } from './contract.js'
 import { labelProblemOf } from './problems.js'
-import { compileBuilding } from '@buildapp/geometry'
+import { applyDeliveryRules, compileBuilding } from '@buildapp/geometry'
 import { METRIC_READ_PROMPT_VERSION, METRIC_RESOLVER_VERSION, METRIC_VERIFY_PROMPT_VERSION, localTableOf, measureBuilt, readDimensions, resolveMetric, verifyLocal } from './metric-read.js'
 import type { BuiltMeasure, IndependentRead, LocalCheck, MetricFrame, MetricResolution } from './metric-read.js'
 import { SKETCH_STEP_VERSION, judgeForm, readSketches, readUnregisteredSketches } from './sketch-step.js'
@@ -650,7 +650,7 @@ async function checkSources(l: Local, options: AnalysisOptions, perspectives: Re
   const byCorner: Array<(typeof perspectives)[number]> = []
   for (const q of perspectives) if (!byCorner.some((p) => p.corner && p.corner !== 'OTHER' && p.corner === q.corner)) byCorner.push(q)
   for (const q of perspectives) if (!byCorner.includes(q)) byCorner.push(q)
-  for (const q of byCorner.slice(0, CHECK_PERSPECTIVES)) await add(q.frameId, 'OTHER_SOURCE', `a PERSPECTIVE rendering of the finished house (not an elevation, not to scale${q.corner && q.corner !== 'OTHER' ? `; it looks at the house's ${q.corner.replace('_', '-')} — compare it with the model's axonometric from that corner` : ''}${q.mirrored ? '; it shows the house MIRRORED against the elevations' : ''}): use it only for how volumes and roofs relate — a recess, a porch, the eaves' run, where two roofs meet. A difference you see only here is a qualitative finding: name it, but never give a position or a size from this picture`)
+  for (const q of byCorner.slice(0, CHECK_PERSPECTIVES)) await add(q.frameId, 'OTHER_SOURCE', `a PERSPECTIVE rendering of the finished house (not an elevation, not to scale${q.corner && q.corner !== 'OTHER' ? `; it looks at the house's ${q.corner.replace('_', '-')} — compare it with the model's axonometric from that corner` : ''}${q.mirrored ? '; it shows the house MIRRORED against the elevations' : ''}): use it only for how volumes and roofs relate — a recess, a porch, the eaves' run, where two roofs meet. A difference you see only here is a qualitative finding: name it, but never give a position or a size of the BUILDING from this picture. What an element IS and what it is clad in is read here, though: SET_MODULE and SET_LINING take this picture and the box where it shows the element — the box says where you looked, never how large the element is`)
   return out
 }
 
@@ -1563,7 +1563,9 @@ async function consultAnalysisBody(input: AnalysisInput, options: AnalysisOption
     const lin = lineage.get(from)
     if (!lin || !from.run) return undefined
     const l = await attempt(lin.input, { ...lin.options, patchedModel: { baseSha256: sha256Hex(serializeModel(from.run.reconstruction.model)), model } })
-    const ok = l.run !== undefined && sha256Hex(serializeModel(l.run.reconstruction.model)) === sha256Hex(serializeModel(model))
+    // v3.58.0: the run delivers the patched model THROUGH the delivery rules (a new finish is tidied and seated, a new
+    // opening takes its module), so that is what the delivered model is held against — not the executor's raw model
+    const ok = l.run !== undefined && sha256Hex(serializeModel(l.run.reconstruction.model)) === sha256Hex(serializeModel(applyDeliveryRules(model).model))
     record({ at: now().toISOString(), kind: 'CORRECTIONS_DELIVERED', ok, revision: l.run ? modelRevision(l.run.reconstruction.model) : null })
     if (ok && correctionRuns.length > 0) correctionRuns[correctionRuns.length - 1].delivered = true
     return ok ? l : undefined

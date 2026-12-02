@@ -25,20 +25,36 @@
 //   w = the model's top, metres (the painted light's height).
 // A zero `stylize` is the material exactly as it was.
 //
-// v3.57.1 (the tiles' wave): `wave` lifts the surface's own vertices along its
-// normal as a band travels over it — a roof covering's tiles rising and lying
-// down again like a stadium's wave, a little early here and late there:
-//   x, y = the wave's direction in plan (unit, world x and z),
-//   z    = where the front is along that direction, metres,
-//   w    = how high a vertex lifts at the crest, metres (0: no wave).
-// Only vertices move, and only while w > 0; a zero `wave` is the material
-// exactly as it was.
+// v3.58.0 (pieces): this source is compiled twice (tools/compile-materials.sh).
+// `technical` is the material as above. `pieces` (-DPIECES, with uv0, uv1 and
+// custom0 required) is the same surface for a mesh made of small pieces — a
+// roof covering's tiles, a deck's boards, a terrace's slabs — whose every
+// vertex says which piece it belongs to, so a piece moves as ONE piece:
+//   uv0       = the piece's own centre in plan (world x, z at rest),
+//   uv1.x     = how far down the piece the vertex is (a tile: 0 head, 1 tail),
+//   uv1.y     = the piece's own number in [0, 1),
+//   custom0   = the direction the piece lifts in (a roof plane's normal; up),
+//               and in w the height of the piece's centre (world y at rest).
+// OWNER (APK 1375, with a reference of small elements travelling as a wave):
+// "aby każda dachówka pojedynczo działała jako element, który się podniesie
+// i będzie widać przerwę między nimi"; "taras też może się pojawiać deska po
+// desce". Two motions, both zero at rest (the material exactly as it was):
+//   `wave`     x, y = direction in plan; z = where the front is along it,
+//              metres; w = the lift at the crest, metres. Each piece rises by
+//              one amount along its own direction when the front reaches its
+//              centre — a little early or late by its number — and tips about
+//              its head. Neighbours stand at different heights: the gaps open.
+//   `assemble` x, y = direction in plan; z = where the front is; w = the height
+//              a piece comes down from, metres. A piece the front has not
+//              reached is not there (drawn at no size); behind the front it
+//              grows about its own centre while it comes down into its place.
 material {
-    name : technical,
+    name : ${NAME},
     shadingModel : lit,
     blending : opaque,
     culling : back,
-    requires : [ tangents ],
+    flipUV : false,
+    requires : [ ${REQUIRES} ],
     parameters : [
         { type : float4, name : baseColor },
         { type : float,  name : roughness },
@@ -47,33 +63,50 @@ material {
         { type : float3, name : emissive },
         { type : float4, name : pattern },
         { type : float4, name : stylize },
-        { type : float4, name : wave }
+        { type : float4, name : wave },
+        { type : float4, name : assemble }
     ]
 }
 
 vertex {
-    float whash(highp vec2 i) { return fract(sin(dot(i, vec2(127.1, 311.7))) * 43758.5453); }
-    // soft value noise in [0, 1] over a 1 m lattice
-    float wnoise(highp vec2 x) {
-        highp vec2 i = floor(x);
-        vec2 f = fract(x);
-        f = f * f * (3.0 - 2.0 * f);
-        return mix(mix(whash(i), whash(i + vec2(1.0, 0.0)), f.x), mix(whash(i + vec2(0.0, 1.0)), whash(i + vec2(1.0, 1.0)), f.x), f.y);
-    }
+    float thash(float n) { return fract(sin(n * 91.3458) * 47453.5453); }
 
     void materialVertex(inout MaterialVertexInputs material) {
+#if defined(PIECES)
         vec4 w = materialParams.wave;
-        if (w.w > 0.0) {
-            highp vec3 p = (getUserWorldFromWorldMatrix() * material.worldPosition).xyz;
-            // organic: the front arrives up to 0.7 m early or late from place to place
-            float wobble = (wnoise(p.xz * 0.45) - 0.5) * 1.4;
-            float x = (w.z + wobble - dot(p.xz, w.xy)) / 2.6;
-            if (x > 0.0 && x < 1.0) {
-                float crest = sin(3.14159265 * x);
-                float lift = w.w * crest * crest * (0.75 + 0.5 * wnoise(p.xz * 1.3 + 9.0));
-                material.worldPosition.xyz += normalize(material.worldNormal) * lift;
+        vec4 a = materialParams.assemble;
+        if (w.w > 0.0 || a.w > 0.0) {
+            highp vec2 c = material.uv0;
+            float number = material.uv1.y;
+            highp vec4 own = getCustom0();
+            vec3 up = normalize(own.xyz);
+            if (a.w > 0.0) {
+                // how far behind the front this piece is, in band lengths: below 0 not here yet, 0..1 arriving
+                float x = (a.z + (number - 0.5) * 0.7 - dot(c, a.xy)) / 1.6;
+                if (x < 1.0) {
+                    float k = clamp(x, 0.0, 1.0);
+                    float s = k * k * (3.0 - 2.0 * k);
+                    highp vec3 p = (getUserWorldFromWorldMatrix() * material.worldPosition).xyz;
+                    highp vec3 centre = vec3(c.x, own.w, c.y);
+                    // grows from nothing about its own centre, coming down the last of its way
+                    highp vec3 q = mix(centre, p, s) + up * (a.w * (1.0 - s) * (1.0 - s));
+                    material.worldPosition.xyz += q - p;
+                }
+            }
+            if (w.w > 0.0) {
+                // the front reaches this piece up to 0.45 m early or late: organic, never a ruler's edge
+                float x = (w.z + (number - 0.5) * 0.9 - dot(c, w.xy)) / 2.2;
+                if (x > 0.0 && x < 1.0) {
+                    float crest = sin(3.14159265 * x);
+                    crest *= crest;
+                    float rise = w.w * crest * (0.65 + 0.7 * thash(number + 0.37));
+                    // tipped about its head: the tail up to as much again
+                    float tip = rise * material.uv1.x * (0.5 + thash(number + 0.71));
+                    material.worldPosition.xyz += up * (rise + tip);
+                }
             }
         }
+#endif
     }
 }
 

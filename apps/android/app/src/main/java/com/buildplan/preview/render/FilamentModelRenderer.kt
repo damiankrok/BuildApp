@@ -93,6 +93,8 @@ class FilamentModelRenderer(
 
     private val opaqueMaterial: Material = loadMaterial("materials/technical.filamat")
     private val translucentMaterial: Material = loadMaterial("materials/translucent.filamat")
+    /** v3.58.0: the opaque surface for meshes made of pieces (tiles, boards, slabs): each piece moves as one. */
+    private val piecesMaterial: Material = loadMaterial("materials/pieces.filamat")
     private val lineMaterial: Material = loadMaterial("materials/line.filamat")
     private val colorGrading: ColorGrading = ColorGrading.Builder().toneMapper(ToneMapper.ACESLegacy()).build(engine)
 
@@ -314,7 +316,7 @@ class FilamentModelRenderer(
         // Derived once, from the scene alone; a mode switch never derives anything again.
         val presentation = prepared ?: ScenePresentation.of(scene)
         presentationStats = presentation.stats(scene)
-        model = ModelEntities.build(engine, scene, presentation, opaqueMaterial, translucentMaterial, lineMaterial)
+        model = ModelEntities.build(engine, scene, presentation, opaqueMaterial, translucentMaterial, lineMaterial, piecesMaterial)
         smoke = ChimneySmoke.build(engine, scene, translucentMaterial)
         val footprint = GroundFootprint.of(scene.bounds)
         grid = LineEntity.grid(engine, lineMaterial, footprint)
@@ -527,6 +529,29 @@ class FilamentModelRenderer(
             if (w == null) cover.instance.setParameter("wave", 0f, 0f, 0f, 0f) else cover.instance.setParameter("wave", w[0], w[1], w[2], w[3])
         }
         wavesNow = waves
+        return true
+    }
+
+    /** v3.58.0: the elements whose pieces are assembling now (`presentation.PieceAssembly`), with the material's `assemble`. */
+    private var assembliesNow: Map<String, List<Float>> = emptyMap()
+
+    /**
+     * Assemble each element's pieces — a roof's tiles, a deck's boards, a terrace's slabs: [assemblies] is the
+     * material's `assemble` per element id; an element left out lies whole (its parameter is zero, the material
+     * exactly as before). True when anything changed (a frame is needed).
+     */
+    fun setAssemblies(assemblies: Map<String, List<Float>>): Boolean {
+        val entities = model ?: return false
+        if (assemblies == assembliesNow) return false
+        for (id in assemblies.keys + assembliesNow.keys) {
+            val a = assemblies[id]
+            if (a == assembliesNow[id]) continue
+            val entity = entities.byId[id] ?: continue
+            for (instance in listOfNotNull(entity.cover?.instance) + entity.pieceInstances) {
+                if (a == null) instance.setParameter("assemble", 0f, 0f, 0f, 0f) else instance.setParameter("assemble", a[0], a[1], a[2], a[3])
+            }
+        }
+        assembliesNow = assemblies
         return true
     }
 
@@ -750,6 +775,7 @@ class FilamentModelRenderer(
         skybox?.let { engine.destroySkybox(it) }
         engine.destroyMaterial(opaqueMaterial)
         engine.destroyMaterial(translucentMaterial)
+        engine.destroyMaterial(piecesMaterial)
         engine.destroyMaterial(lineMaterial)
         engine.destroyView(view)
         engine.destroyColorGrading(colorGrading)
@@ -826,8 +852,8 @@ class ObjectEntity(
      * transform; each answers a tap with the same id.
      */
     val moving: List<Int> = emptyList(),
-    /** Per part, which [moving] renderable draws it, or -1 when the part stays. */
-    private val movingEntityOf: IntArray? = null,
+    /** Per part, the moving renderable that draws it (a group's own, its glass or a lever), or 0 when the part stays. */
+    private val movingRenderableOf: IntArray? = null,
     /** Per part, its primitive index inside that renderable, or -1. */
     private val movingSlots: IntArray? = null,
     /**
@@ -836,9 +862,17 @@ class ObjectEntity(
      * (`presentation.ObjectLift`). Identity at rest, so the object is exactly where the model put it.
      */
     val root: Int = 0,
+    /** v3.58.0: the renderables riding the [moving] groups: each group's glass and its handle levers. */
+    val riders: List<Int> = emptyList(),
+    /** v3.58.0: of [riders], the glass ones — they take the look's glass shadows, as [translucent] does. */
+    val movingGlass: List<Int> = emptyList(),
+    /** v3.58.0: per [moving] group, its handle levers' renderables, lever for lever with `OpeningMotion.Group.levers`. */
+    val levers: List<List<Int>> = emptyList(),
+    /** v3.58.0: the instances of the parts laid as pieces (`presentation.Pieces`): they take the `assemble` of the element. */
+    val pieceInstances: List<MaterialInstance> = emptyList(),
 ) {
     /** The object's own surfaces: what visibility adds and removes. */
-    val surfaces: List<Int> = listOfNotNull(opaque, translucent) + moving
+    val surfaces: List<Int> = listOfNotNull(opaque, translucent) + moving + riders
 
     /** Per part, the translucent instance a see-through look binds in place of the opaque one. */
     private val seeThrough = arrayOfNulls<MaterialInstance>(instances.size)
@@ -861,9 +895,9 @@ class ObjectEntity(
      */
     fun surfaceFor(engine: Engine, i: Int, seeThroughLook: Boolean, translucentMaterial: Material): MaterialInstance {
         // A part that moves is drawn by its group's renderable alone; one that stays, by the still opaque one.
-        val e = movingEntityOf?.get(i) ?: -1
-        val renderable = if (e >= 0) moving[e] else opaque
-        val slot = if (e >= 0) movingSlots?.get(i) ?: -1 else slots[i]
+        val e = movingRenderableOf?.get(i) ?: 0
+        val renderable = if (e != 0) e else opaque
+        val slot = if (e != 0) movingSlots?.get(i) ?: -1 else slots[i]
         if (renderable == null || slot < 0) return instances[i]
         val target = if (seeThroughLook) seeThrough[i] ?: translucentMaterial.createInstance().also { seeThrough[i] = it } else instances[i]
         if (seeThroughBound[i] != seeThroughLook) {
@@ -933,6 +967,7 @@ class ObjectEntity(
     fun destroy(engine: Engine) {
         opaque?.let { engine.renderableManager.destroy(it); engine.transformManager.destroy(it); EntityManager.get().destroy(it) }
         translucent?.let { engine.renderableManager.destroy(it); engine.transformManager.destroy(it); EntityManager.get().destroy(it) }
+        for (it in riders) { engine.renderableManager.destroy(it); engine.transformManager.destroy(it); EntityManager.get().destroy(it) }
         for (it in moving) { engine.renderableManager.destroy(it); engine.transformManager.destroy(it); EntityManager.get().destroy(it) }
         cover?.let { engine.transformManager.destroy(it.entity) }
         if (root != 0) { engine.transformManager.destroy(root); EntityManager.get().destroy(root) }
@@ -948,6 +983,18 @@ class ObjectEntity(
     }
 }
 
+/** v3.58.0: the battens of one roof's covering on the GPU: one renderable, timber, answering with the roof's id. */
+class StructureEntity(val entity: Int, private val vertexBuffer: VertexBuffer, private val indexBuffer: IndexBuffer, val instance: MaterialInstance) {
+    fun destroy(engine: Engine) {
+        engine.renderableManager.destroy(entity)
+        engine.transformManager.destroy(entity)
+        engine.destroyVertexBuffer(vertexBuffer)
+        engine.destroyIndexBuffer(indexBuffer)
+        engine.destroyMaterialInstance(instance)
+        EntityManager.get().destroy(entity)
+    }
+}
+
 /** A roof covering batch on the GPU: one renderable for every tile of one roof. */
 class CoverEntity(
     val objectId: String,
@@ -955,13 +1002,19 @@ class CoverEntity(
     private val vertexBuffer: VertexBuffer,
     private val indexBuffer: IndexBuffer,
     val instance: MaterialInstance,
+    /** v3.58.0: the battens under the tiles, drawn with them. */
+    val structure: StructureEntity? = null,
 ) {
+    /** The covering's renderables: the tiles and the battens they hang on. */
+    val entities: List<Int> = listOfNotNull(entity, structure?.entity)
+
     fun destroy(engine: Engine) {
         engine.renderableManager.destroy(entity)
         engine.destroyVertexBuffer(vertexBuffer)
         engine.destroyIndexBuffer(indexBuffer)
         engine.destroyMaterialInstance(instance)
         EntityManager.get().destroy(entity)
+        structure?.destroy(engine)
     }
 }
 
@@ -983,9 +1036,16 @@ class ModelEntities(
     /** Place the opening groups of [objectId] at openness [t] (0 closed, 1 open). False when it has none. */
     fun setOpenness(engine: Engine, objectId: String, t: Float): Boolean {
         val motion = motions[objectId] ?: return false
-        val entities = byId[objectId]?.moving?.takeIf { it.size == motion.groups.size } ?: return false
+        val obj = byId[objectId] ?: return false
+        val entities = obj.moving.takeIf { it.size == motion.groups.size } ?: return false
         val tm = engine.transformManager
-        for ((g, entity) in entities.withIndex()) tm.setTransform(tm.getInstance(entity), motion.groups[g].transformAt(t))
+        for ((g, entity) in entities.withIndex()) {
+            val group = motion.groups[g]
+            tm.setTransform(tm.getInstance(entity), group.transformAt(t))
+            // v3.58.0: each handle lever turned in its group's closed position, under the group's own transform
+            val levers = obj.levers.getOrNull(g).orEmpty()
+            for ((l, lever) in levers.withIndex()) group.levers.getOrNull(l)?.let { tm.setTransform(tm.getInstance(lever), it.transformAt(t)) }
+        }
         return true
     }
 
@@ -998,7 +1058,7 @@ class ModelEntities(
 
     /** Every renderable this model uploaded: surfaces, coverings and lines. */
     val allEntities: List<Int> =
-        all.flatMap { it.surfaces + listOfNotNull(it.cover?.entity) } +
+        all.flatMap { it.surfaces + it.cover?.entities.orEmpty() } +
             mergedEdges.mapNotNull { it?.entity } + objectEdges.mapNotNull { it?.entity }
 
     /** Filament renderable -> semantic object. The whole picking trace. */
@@ -1013,7 +1073,7 @@ class ModelEntities(
         val out = LinkedHashSet<Int>()
         if (mode.showsRoofCover) {
             // a roof's covering moves with its roof (it hangs from the object's own transform)
-            for (id in visible) byId[id]?.cover?.let { out.add(it.entity) }
+            for (id in visible) byId[id]?.cover?.let { out.addAll(it.entities) }
         }
         val tiers = mode.edgeTiers
         if (tiers.isNotEmpty()) {
@@ -1084,7 +1144,7 @@ class ModelEntities(
                     instance.setParameter("stylize", stylize[0], stylize[1], stylize[2], stylize[3])
                 }
             }
-            entity.translucent?.let { glass ->
+            for (glass in listOfNotNull(entity.translucent) + entity.movingGlass) {
                 val ri = rm.getInstance(glass)
                 rm.setCastShadows(ri, look.glassShadows)
                 rm.setReceiveShadows(ri, look.glassShadows)
@@ -1098,6 +1158,16 @@ class ModelEntities(
                 cover.instance.setParameter("reflectance", a.reflectance)
                 cover.instance.setPolygonOffset(look.surfaceDepthOffset, look.surfaceDepthOffset)
                 cover.instance.setParameter("stylize", stylize[0], stylize[1], stylize[2], stylize[3])
+                cover.structure?.let { battens ->
+                    val t = mode.battenAppearance()
+                    battens.instance.setParameter("baseColor", t.red, t.green, t.blue, t.alpha)
+                    battens.instance.setParameter("roughness", t.roughness)
+                    battens.instance.setParameter("metallic", t.metallic)
+                    battens.instance.setParameter("reflectance", t.reflectance)
+                    battens.instance.setParameter("emissive", 0f, 0f, 0f)
+                    battens.instance.setParameter("pattern", 0f, 0f, 0f, 0f)
+                    battens.instance.setParameter("stylize", stylize[0], stylize[1], stylize[2], stylize[3])
+                }
             }
         }
     }
@@ -1127,6 +1197,7 @@ class ModelEntities(
             opaque: Material,
             translucent: Material,
             line: Material,
+            pieces: Material = opaque,
         ): ModelEntities {
             val entities = ArrayList<ObjectEntity>(scene.objects.size)
             val byEntity = HashMap<Int, String>(scene.objects.size * 3)
@@ -1139,11 +1210,18 @@ class ModelEntities(
                 // motion group, with a transform; the rest by the still renderables. Same buffers, same instances.
                 val motion = motions[obj.id]
                 val movingPart = BooleanArray(obj.parts.size) { motion != null && it in motion.movingParts }
-                val vertexBuffer = buildVertexBuffer(engine, obj.positions, obj.tangents, obj.vertexCount)
+                // v3.58.0: an element laid as pieces (a deck's boards, a terrace's slabs) says of every vertex which piece
+                // it belongs to, and its piece parts are drawn by the `pieces` material, which moves each as one
+                val pieceData = if (pieces !== opaque) com.buildplan.preview.presentation.Pieces.dataOf(obj) else null
+                val vertexBuffer = buildVertexBuffer(engine, obj.positions, obj.tangents, obj.vertexCount, pieceData)
                 val indexBuffer = buildIndexBuffer(engine, obj.vertexCount)
 
                 val instances = ArrayList<MaterialInstance>(obj.parts.size)
-                for (part in obj.parts) instances.add((if (part.part.isTranslucent) translucent else opaque).createInstance())
+                val pieceInstances = ArrayList<MaterialInstance>()
+                for (part in obj.parts) {
+                    val ofPieces = pieceData != null && part.part in com.buildplan.preview.presentation.Pieces.PIECE_PARTS
+                    instances.add((if (part.part.isTranslucent) translucent else if (ofPieces) pieces else opaque).createInstance().also { if (ofPieces) pieceInstances.add(it) })
+                }
                 val slots = IntArray(obj.parts.size) { -1 }
                 // v3.56.0: one transform per object, the parent of all its renderables (ObjectLift)
                 val tm = engine.transformManager
@@ -1179,34 +1257,53 @@ class ModelEntities(
                 }
 
                 val cover = presentation.coverByObject[obj.id]?.let { batch ->
-                    buildCover(engine, batch, opaque).also { byEntity[it.entity] = obj.id; underRoot(it.entity) }
+                    buildCover(engine, batch, pieces, opaque).also { c ->
+                        byEntity[c.entity] = obj.id; underRoot(c.entity)
+                        c.structure?.let { byEntity[it.entity] = obj.id; underRoot(it.entity) }
+                    }
                 }
                 val opaqueEntity = renderable(false)
                 val translucentEntity = renderable(true)
+                // v3.58.0: a moving group is its transform (an entity under the object's root) and up to three kinds of
+                // renderable riding it — its opaque parts, its glass (a renderable of its own: glass takes the look's
+                // shadow setting and the panes' draw order, which the opaque sash must not — a sash's pane shadowing
+                // itself was the rooflight's flicker), and each handle lever with a transform of its own under it.
                 val movingEntities = ArrayList<Int>()
-                val movingEntityOf = IntArray(obj.parts.size) { -1 }
+                val movingGlass = ArrayList<Int>()
+                val movingRiders = ArrayList<Int>()
+                val leverEntities = ArrayList<List<Int>>()
+                val movingRenderableOf = IntArray(obj.parts.size)
                 val movingSlots = IntArray(obj.parts.size) { -1 }
-                for (group in motion?.groups.orEmpty()) {
+                fun rider(parts: List<Int>, parent: Int, glass: Boolean): Int {
                     val entity = EntityManager.get().create()
-                    val builder = RenderableManager.Builder(group.parts.size)
+                    val builder = RenderableManager.Builder(parts.size)
                         .boundingBox(boxOf(obj.bounds.padded(obj.bounds.radius)))
                         .culling(true)
                         .castShadows(true)
                         .receiveShadows(true)
-                    for ((slot, i) in group.parts.withIndex()) {
+                    for ((slot, i) in parts.withIndex()) {
                         val part = obj.parts[i]
                         builder.geometry(slot, RenderableManager.PrimitiveType.TRIANGLES, vertexBuffer, indexBuffer, part.first, part.count)
                         builder.material(slot, instances[i])
-                        if (part.part.isTranslucent) builder.blendOrder(slot, 1)
-                        movingEntityOf[i] = movingEntities.size
+                        if (glass) builder.blendOrder(slot, 1)
+                        movingRenderableOf[i] = entity
                         movingSlots[i] = slot
                     }
+                    if (glass) builder.priority(GlassOrder.priorityOf(parts.map { obj.parts[it].part }))
                     builder.build(engine, entity)
-                    underRoot(entity)
+                    if (parent == 0) underRoot(entity) else tm.create(entity, tm.getInstance(parent), com.buildplan.preview.presentation.ObjectLift.IDENTITY)
                     byEntity[entity] = obj.id
-                    movingEntities.add(entity)
+                    return entity
                 }
-                entities.add(ObjectEntity(obj.id, opaqueEntity, translucentEntity, vertexBuffer, indexBuffer, instances, slots, cover, movingEntities, movingEntityOf, movingSlots, root))
+                for (group in motion?.groups.orEmpty()) {
+                    val solid = group.parts.filter { !obj.parts[it].part.isTranslucent }
+                    val panes = group.parts.filter { obj.parts[it].part.isTranslucent }
+                    val holder = if (solid.isNotEmpty()) rider(solid, 0, glass = false) else EntityManager.get().create().also { underRoot(it) }
+                    movingEntities.add(holder)
+                    if (panes.isNotEmpty()) rider(panes, holder, glass = true).also { movingGlass.add(it); movingRiders.add(it) }
+                    leverEntities.add(group.levers.map { lever -> rider(lever.parts.toList(), holder, glass = false).also { movingRiders.add(it) } })
+                }
+                entities.add(ObjectEntity(obj.id, opaqueEntity, translucentEntity, vertexBuffer, indexBuffer, instances, slots, cover, movingEntities, movingRenderableOf, movingSlots, root, movingRiders, movingGlass, leverEntities, pieceInstances))
             }
 
             val edges = presentation.edges
@@ -1225,27 +1322,24 @@ class ModelEntities(
             return model
         }
 
-        private fun buildCover(engine: Engine, batch: RoofCoverBatch, material: Material): CoverEntity {
-            val vb = VertexBuffer.Builder()
-                .bufferCount(2)
+        private fun buildCover(engine: Engine, batch: RoofCoverBatch, material: Material, timber: Material): CoverEntity {
+            // v3.58.0: every vertex says which tile it belongs to (`RoofCoverBatch.tileData`), when the material moves tiles
+            val perTile = material !== timber
+            val builder = VertexBuffer.Builder()
+                .bufferCount(if (perTile) 3 else 2)
                 .vertexCount(batch.vertexCount)
                 .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, 12)
                 .attribute(VertexBuffer.VertexAttribute.TANGENTS, 1, VertexBuffer.AttributeType.FLOAT4, 0, 16)
-                .build(engine)
+            if (perTile) pieceAttributes(builder, 2)
+            val vb = builder.build(engine)
             vb.setBufferAt(engine, 0, directFloats(batch.positions))
             vb.setBufferAt(engine, 1, directFloats(batch.tangents))
-            val indices = ByteBuffer.allocateDirect(batch.indices.size * 4).order(ByteOrder.nativeOrder())
-            indices.asIntBuffer().put(batch.indices)
-            indices.rewind()
-            val ib = IndexBuffer.Builder()
-                .indexCount(batch.indices.size)
-                .bufferType(IndexBuffer.Builder.IndexType.UINT)
-                .build(engine)
-            ib.setBuffer(engine, indices)
+            if (perTile) vb.setBufferAt(engine, 2, directFloats(batch.tileData))
+            val ib = indexBufferOf(engine, batch.indices)
             val instance = material.createInstance()
             val entity = EntityManager.get().create()
             RenderableManager.Builder(1)
-                .boundingBox(boxOf(batch.bounds))
+                .boundingBox(boxOf(batch.bounds.padded(1.0)))
                 .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, 0, batch.indices.size)
                 .material(0, instance)
                 .culling(true)
@@ -1253,20 +1347,65 @@ class ModelEntities(
                 .castShadows(true)
                 .receiveShadows(true)
                 .build(engine, entity)
-            return CoverEntity(batch.objectId, entity, vb, ib, instance)
+            // v3.58.0: the battens the tiles hang on, seen when the tiles lift
+            val structure = batch.structure?.let { mesh ->
+                val svb = VertexBuffer.Builder()
+                    .bufferCount(2)
+                    .vertexCount(mesh.vertexCount)
+                    .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, 12)
+                    .attribute(VertexBuffer.VertexAttribute.TANGENTS, 1, VertexBuffer.AttributeType.FLOAT4, 0, 16)
+                    .build(engine)
+                svb.setBufferAt(engine, 0, directFloats(mesh.positions))
+                svb.setBufferAt(engine, 1, directFloats(mesh.tangents))
+                val sib = indexBufferOf(engine, mesh.indices)
+                val sInstance = timber.createInstance()
+                val sEntity = EntityManager.get().create()
+                RenderableManager.Builder(1)
+                    .boundingBox(boxOf(batch.bounds))
+                    .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, svb, sib, 0, mesh.indices.size)
+                    .material(0, sInstance)
+                    .culling(true)
+                    .castShadows(false)
+                    .receiveShadows(true)
+                    .build(engine, sEntity)
+                StructureEntity(sEntity, svb, sib, sInstance)
+            }
+            return CoverEntity(batch.objectId, entity, vb, ib, instance, structure)
         }
 
-        private fun buildVertexBuffer(engine: Engine, positionValues: FloatArray, tangentValues: FloatArray, vertexCount: Int): VertexBuffer {
+        private fun indexBufferOf(engine: Engine, values: IntArray): IndexBuffer {
+            val indices = ByteBuffer.allocateDirect(values.size * 4).order(ByteOrder.nativeOrder())
+            indices.asIntBuffer().put(values)
+            indices.rewind()
+            val ib = IndexBuffer.Builder()
+                .indexCount(values.size)
+                .bufferType(IndexBuffer.Builder.IndexType.UINT)
+                .build(engine)
+            ib.setBuffer(engine, indices)
+            return ib
+        }
+
+        /** The per-piece attributes of the `pieces` material, read from one buffer of `Pieces.STRIDE` floats per vertex. */
+        private fun pieceAttributes(builder: VertexBuffer.Builder, buffer: Int) {
+            val stride = com.buildplan.preview.presentation.Pieces.STRIDE * 4
+            builder.attribute(VertexBuffer.VertexAttribute.UV0, buffer, VertexBuffer.AttributeType.FLOAT2, 0, stride)
+                .attribute(VertexBuffer.VertexAttribute.UV1, buffer, VertexBuffer.AttributeType.FLOAT2, 8, stride)
+                .attribute(VertexBuffer.VertexAttribute.CUSTOM0, buffer, VertexBuffer.AttributeType.FLOAT4, 16, stride)
+        }
+
+        private fun buildVertexBuffer(engine: Engine, positionValues: FloatArray, tangentValues: FloatArray, vertexCount: Int, pieceData: FloatArray? = null): VertexBuffer {
             val positions = directFloats(positionValues)
             val tangents = directFloats(tangentValues)
-            val vb = VertexBuffer.Builder()
-                .bufferCount(2)
+            val builder = VertexBuffer.Builder()
+                .bufferCount(if (pieceData != null) 3 else 2)
                 .vertexCount(vertexCount)
                 .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, 12)
                 .attribute(VertexBuffer.VertexAttribute.TANGENTS, 1, VertexBuffer.AttributeType.FLOAT4, 0, 16)
-                .build(engine)
+            if (pieceData != null) pieceAttributes(builder, 2)
+            val vb = builder.build(engine)
             vb.setBufferAt(engine, 0, positions)
             vb.setBufferAt(engine, 1, tangents)
+            if (pieceData != null) vb.setBufferAt(engine, 2, directFloats(pieceData))
             return vb
         }
 
