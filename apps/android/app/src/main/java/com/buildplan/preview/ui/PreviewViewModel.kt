@@ -507,7 +507,16 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
             if (field == value) return
             field = value
             gateChanged(System.currentTimeMillis())
+            // v3.60.1: the building asked for from the menu begins once the menu has closed (its closing is an
+            // interaction, and an interaction lets a waiting entrance stand)
+            if (!value && replayRequested) {
+                replayRequested = false
+                startReplay(System.currentTimeMillis())
+            }
         }
+
+    /** v3.60.1: "Animacja budowania" was chosen while the menu was still open. */
+    private var replayRequested = false
 
     /**
      * Set from the system: TalkBack's touch exploration (a turning house would move under the finger that is
@@ -765,6 +774,17 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
      * animations off nothing plays.
      */
     fun replayEntrance(nowMs: Long) {
+        if (scene == null || reducedMotion) return
+        // v3.60.1 (OWNER on APK 1378: "animacja budowania nie usuwa domu i nie puszcza go od nowa"): chosen from the
+        // menu, it was cancelled a moment later by the menu's own closing. It now waits for the menu to close.
+        if (menuOpen) {
+            replayRequested = true
+            return
+        }
+        startReplay(nowMs)
+    }
+
+    private fun startReplay(nowMs: Long) {
         val model = scene ?: return
         if (reducedMotion) return
         if (visitingRoomId != null) leaveRoom(nowMs)
