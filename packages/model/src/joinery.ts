@@ -166,3 +166,152 @@ export function alignParapetBands(model: CanonicalBuildingModel): { model: Canon
   })
   return aligned.length === 0 ? { model, aligned } : { model: { ...model, roofs }, aligned }
 }
+
+/** v3.55.8: a stair handrail's height over the nosings (a display assumption, the common 0.9 m). */
+export const STAIR_BALUSTRADE_HEIGHT_M = 0.9
+
+/**
+ * v3.55.8 (OWNER: "wnętrze — elementy modułowe"): a stair whose landings all turn one way has its open side there —
+ * the well it climbs round — and gets a balustrade on that side. A straight flight, or one turning both ways, states
+ * no side the model can read, and gets none.
+ */
+export function assignStairBalustrades(model: CanonicalBuildingModel): { model: CanonicalBuildingModel; railed: string[] } {
+  const railed: string[] = []
+  const stairs = model.stairs.map((s) => {
+    if (s.kind !== 'FLIGHTS' || s.balustrade) return s
+    const turns = s.segments.flatMap((g) => ((g.kind === 'LANDING' || g.kind === 'WINDER') && g.turn !== 'NONE' ? [g.turn] : []))
+    if (turns.length === 0 || turns.some((t) => t !== turns[0])) return s
+    railed.push(s.id)
+    return { ...s, balustrade: { side: turns[0] as 'LEFT' | 'RIGHT', height: STAIR_BALUSTRADE_HEIGHT_M } }
+  })
+  return railed.length === 0 ? { model, railed } : { model: { ...model, stairs }, railed }
+}
+
+/** v3.55.8: two finishes of one class closer than this (CIE76 ΔE) are one colour read twice. */
+export const NEAR_COLOUR_DE = 3.5
+
+const lab = (hex: string): [number, number, number] => {
+  const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+  const X = (0.4124 * c[0] + 0.3576 * c[1] + 0.1805 * c[2]) / 0.95047
+  const Y = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+  const Z = (0.0193 * c[0] + 0.1192 * c[1] + 0.9505 * c[2]) / 1.08883
+  const f = (t: number): number => (t > 216 / 24389 ? Math.cbrt(t) : (841 / 108) * t + 4 / 29)
+  return [116 * f(Y) - 16, 500 * (f(X) - f(Y)), 200 * (f(Y) - f(Z))]
+}
+
+/**
+ * v3.55.8 (audit: the white frame and the white wall meet in one plane in two whites, #ece9e2 and #e8e4dc — a seam
+ * where the facade is one surface): materials of one finish class whose colours lie within `NEAR_COLOUR_DE` take the
+ * colour of the one more elements use. The ids stay; only the near-duplicate colour goes.
+ */
+export function unifyNearColours(model: CanonicalBuildingModel): { model: CanonicalBuildingModel; unified: Array<{ materialId: string; to: string }> } {
+  const text = JSON.stringify(model)
+  const uses = (id: string): number => text.split(`"materialId":"${id}"`).length - 1 + text.split(`MaterialId":"${id}"`).length - 1
+  const unified: Array<{ materialId: string; to: string }> = []
+  const colour = new Map(model.materials.map((m) => [m.id, m.color]))
+  const byClass = new Map<string, typeof model.materials>()
+  for (const m of model.materials) if (m.finishClass && /^#[0-9a-fA-F]{6}$/.test(m.color)) byClass.set(m.finishClass, [...(byClass.get(m.finishClass) ?? []), m])
+  for (const group of byClass.values()) {
+    const ranked = [...group].sort((a, b) => uses(b.id) - uses(a.id) || (a.id < b.id ? -1 : 1))
+    for (let i = 1; i < ranked.length; i++) {
+      const m = ranked[i]
+      const keeper = ranked.slice(0, i).find((k) => {
+        const [l1, a1, b1] = lab(colour.get(k.id) as string)
+        const [l2, a2, b2] = lab(colour.get(m.id) as string)
+        return Math.hypot(l1 - l2, a1 - a2, b1 - b2) < NEAR_COLOUR_DE
+      })
+      if (keeper && colour.get(m.id) !== colour.get(keeper.id)) {
+        colour.set(m.id, colour.get(keeper.id) as string)
+        unified.push({ materialId: m.id, to: colour.get(keeper.id) as string })
+      }
+    }
+  }
+  if (unified.length === 0) return { model, unified }
+  return { model: { ...model, materials: model.materials.map((m) => (colour.get(m.id) !== m.color ? { ...m, color: colour.get(m.id) as string } : m)) }, unified }
+}
+
+/** v3.55.8: how far a storey's opening head may stray from the storey's common head and still be meant to align. */
+export const HEAD_ALIGN_M = 0.05
+
+/**
+ * v3.55.8 (audit: one ground-floor window's head 3.5 cm above the others'): on each storey, the exterior openings with
+ * a level head whose head stands within `HEAD_ALIGN_M` of the storey's common heads (one at least two openings share
+ * it) are put on the nearest such head — the opening keeps its height and moves; at the floor it keeps its sill and changes height.
+ */
+export function alignOpeningHeads(model: CanonicalBuildingModel): { model: CanonicalBuildingModel; aligned: string[] } {
+  const aligned: string[] = []
+  const walls = new Map(model.walls.map((w) => [w.id, w]))
+  const r6 = (v: number): number => Math.round(v * 1e6) / 1e6
+  const ext = model.openings.filter((o) => walls.get(o.wallId)?.kind === 'EXTERIOR' && (!o.head || o.head.kind === 'LEVEL'))
+  const byLevel = new Map<string, typeof ext>()
+  for (const o of ext) {
+    const w = walls.get(o.wallId)
+    if (w) byLevel.set(w.levelId, [...(byLevel.get(w.levelId) ?? []), o])
+  }
+  const changes = new Map<string, { sill: number; height: number }>()
+  for (const group of byLevel.values()) {
+    // heads by the centimetre, each kept as the exact heads in it (an opening moves onto an exact head, never onto a
+    // rounded one a hair from its neighbours: that would leave slivers between them)
+    const heads = new Map<string, number[]>()
+    const headOf = (o: (typeof ext)[number]): number => (walls.get(o.wallId)?.baseOffset ?? 0) + o.sill + o.height
+    for (const o of group) heads.set(headOf(o).toFixed(2), [...(heads.get(headOf(o).toFixed(2)) ?? []), headOf(o)])
+    // a head at least two other openings of the storey share (their median), the nearest one
+    const shared = [...heads.values()].filter((v) => v.length >= 2).map((v) => [...v].sort((a, b) => a - b)[v.length >> 1])
+    for (const o of group) {
+      const h = headOf(o)
+      // the nearest shared head; an opening a hair off it goes onto it exactly too (a hair is a sliver in the wall)
+      const mode = [...shared].sort((a, b) => Math.abs(a - h) - Math.abs(b - h))[0]
+      if (mode === undefined) continue
+      const d = mode - h
+      if (Math.abs(d) <= 1e-7 || Math.abs(d) > HEAD_ALIGN_M) continue
+      const sill = o.sill + d
+      changes.set(o.id, sill >= -1e-9 ? { sill: r6(Math.max(0, sill)), height: o.height } : { sill: o.sill, height: r6(o.height + d) })
+      aligned.push(o.id)
+    }
+  }
+  if (aligned.length === 0) return { model, aligned }
+  return { model: { ...model, openings: model.openings.map((o) => (changes.has(o.id) ? { ...o, ...changes.get(o.id) } : o)) }, aligned }
+}
+
+/** v3.55.8: rooflights within this share of each other's size are one product; centres this close share a row. */
+export const ROOFLIGHT_SIZE_SHARE = 0.04
+export const ROOFLIGHT_ROW_M = 0.05
+
+/**
+ * v3.55.8 (audit: three rooflights of 76.9, 78.9 and 78.0 cm — one product read three times — two of them a centimetre out
+ * of line): the rooflight openings of one roof whose sizes agree within `ROOFLIGHT_SIZE_SHARE` take their mean size,
+ * each about its own centre; those whose centres across the slope lie within `ROOFLIGHT_ROW_M` take their mean there.
+ */
+export function unifyRooflights(model: CanonicalBuildingModel): { model: CanonicalBuildingModel; unified: string[] } {
+  const unified: string[] = []
+  const r6 = (v: number): number => Math.round(v * 1e6) / 1e6
+  const ros = model.roofOpenings.filter((o) => o.kind === 'ROOFLIGHT' && !o.outline)
+  const next = new Map(ros.map((o) => [o.id, { ...o.footprint }]))
+  const roofs = new Map(model.roofs.map((r) => [r.id, r]))
+  const byRoof = new Map<string, typeof ros>()
+  for (const o of ros) byRoof.set(o.roofId, [...(byRoof.get(o.roofId) ?? []), o])
+  for (const [roofId, group] of byRoof) {
+    if (group.length < 2) continue
+    const w = (o: (typeof ros)[number]): number => o.footprint.maxX - o.footprint.minX
+    const d = (o: (typeof ros)[number]): number => o.footprint.maxZ - o.footprint.minZ
+    const mw = group.reduce((a, o) => a + w(o), 0) / group.length
+    const md = group.reduce((a, o) => a + d(o), 0) / group.length
+    if (!group.every((o) => Math.abs(w(o) - mw) / mw <= ROOFLIGHT_SIZE_SHARE && Math.abs(d(o) - md) / md <= ROOFLIGHT_SIZE_SHARE)) continue
+    // across the slope: x for a ridge along z, z for a ridge along x
+    const acrossX = roofs.get(roofId)?.ridgeAxis !== 'X'
+    const centre = (o: (typeof ros)[number]): number => (acrossX ? (o.footprint.minX + o.footprint.maxX) / 2 : (o.footprint.minZ + o.footprint.maxZ) / 2)
+    const along = (o: (typeof ros)[number]): number => (acrossX ? (o.footprint.minZ + o.footprint.maxZ) / 2 : (o.footprint.minX + o.footprint.maxX) / 2)
+    for (const o of group) {
+      const row = group.filter((q) => Math.abs(centre(q) - centre(o)) <= ROOFLIGHT_ROW_M)
+      const c = row.reduce((a, q) => a + centre(q), 0) / row.length
+      const a = along(o)
+      const [cx, cz] = acrossX ? [c, a] : [a, c]
+      next.set(o.id, { minX: r6(cx - mw / 2), maxX: r6(cx + mw / 2), minZ: r6(cz - md / 2), maxZ: r6(cz + md / 2) })
+      unified.push(o.id)
+    }
+  }
+  if (unified.length === 0) return { model, unified }
+  const changed = unified.filter((id) => JSON.stringify(next.get(id)) !== JSON.stringify(model.roofOpenings.find((o) => o.id === id)?.footprint))
+  if (changed.length === 0) return { model, unified: [] }
+  return { model: { ...model, roofOpenings: model.roofOpenings.map((o) => (next.has(o.id) ? { ...o, footprint: next.get(o.id) as typeof o.footprint } : o)) }, unified: changed }
+}

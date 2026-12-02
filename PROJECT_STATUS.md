@@ -12,6 +12,24 @@
 
 ## Current summary (read first)
 
+- **v3.55.8 (2026-12-02): audit of differences, symmetry and lines; interior — APK 1370.**
+  ADR `docs/ADR-V3558-AUDIT-RULES-STAIR-SILLS-CATALOGUE.md`.
+  - New general delivery rules:
+    - `closePartitionGaps` closed 12 partition ends that stopped 15 mm short of the exterior walls;
+    - `unifyNearColours` makes one white of the frame and the wall;
+    - `alignOpeningHeads` puts a head 3.5 cm off onto the shared head;
+    - `unifyRooflights` gives one size and one row.
+  - The eave band over the frames is flush.
+  - Traced glazing edges snap to the frame legs.
+  - The garden glazings are a mirrored pair.
+  - Interior: `assignStairBalustrades` and `compileStairBalustrade` add a handrail, newels and bars on the well side.
+  - Module windows get outer sills (display assumptions).
+  - Left and named:
+    - the two chimneys differ by 8 cm;
+    - the frames differ by ≤ 2 cm.
+  - The ADR proposes the next catalogue of ready elements.
+  - 129 models clean; TS 385, JVM 539 green.
+  - Android UI NOT_VERIFIED.
 - **v3.55.7 (2026-12-02): APK 1369.**
   - The triangular glazings' raked heads run parallel to the 40° roof (OWNER). Their extent to the frame legs and the
     short edge stay traced; the tall edge is derived from the slope, against the printed 320/304/303 (the conflict is

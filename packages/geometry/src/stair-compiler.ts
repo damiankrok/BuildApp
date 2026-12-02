@@ -30,7 +30,7 @@
  * the void it needs is the slab's own hole.
  */
 import { layoutStair, polygonSignedArea, type FlightStair, type Level, type StairStep, type Vec2 } from '@buildapp/model'
-import { triOut, triangulatePolygon } from './primitives.js'
+import { cylinderOut, triOut, triangulatePolygon } from './primitives.js'
 import { v3, type Triangle, type Vec3 } from './types.js'
 
 export const ARRIVAL_PLATE_DEPTH = 0.04
@@ -242,4 +242,65 @@ export function compileStair(stair: FlightStair, level: Level, toLevel: Level): 
   })
 
   return { triangles: out, steps: cells.length, riserHeight: h, ok: issues.length === 0, issues }
+}
+
+/** v3.55.8: the balustrade's members (display assumptions): handrail radius, newel and bar sections, inset from the edge. */
+export const BALUSTRADE_RAIL_R = 0.022
+export const BALUSTRADE_NEWEL_M = 0.07
+export const BALUSTRADE_BAR_M = 0.018
+export const BALUSTRADE_INSET_M = 0.05
+
+/**
+ * v3.55.8: a FLIGHTS stair's balustrade on its stated side — a handrail through the points `height` over each riser's
+ * end on that side (inset from the edge), a newel where a flight starts and ends, two bars per step. Rails and posts
+ * as their own pieces; empty without a balustrade or a layout.
+ */
+export function compileStairBalustrade(stair: FlightStair, level: Level, toLevel: Level): { rails: Triangle[]; posts: Triangle[] } {
+  const rails: Triangle[] = []
+  const posts: Triangle[] = []
+  const b = stair.balustrade
+  if (!b) return { rails, posts }
+  const layout = layoutStair(stair, level, toLevel)
+  if (!layout.ok || layout.steps.length < 2) return { rails, posts }
+  const pts = layout.steps.map((s) => {
+    const end = b.side === 'LEFT' ? s.line.from : s.line.to
+    const other = b.side === 'LEFT' ? s.line.to : s.line.from
+    const L = Math.hypot(other.x - end.x, other.z - end.z) || 1
+    return { x: end.x + ((other.x - end.x) / L) * BALUSTRADE_INSET_M, z: end.z + ((other.z - end.z) / L) * BALUSTRADE_INSET_M, top: s.top, segment: s.segment }
+  })
+  const box = (cx: number, cz: number, y0: number, y1: number, w: number): void => {
+    const h = w / 2
+    const corners = [v3(cx - h, y0, cz - h), v3(cx + h, y0, cz - h), v3(cx + h, y0, cz + h), v3(cx - h, y0, cz + h)]
+    const tops = corners.map((c) => v3(c.x, y1, c.z))
+    triOut(posts, corners[0], corners[2], corners[1], v3(0, -1, 0))
+    triOut(posts, corners[0], corners[3], corners[2], v3(0, -1, 0))
+    triOut(posts, tops[0], tops[1], tops[2], v3(0, 1, 0))
+    triOut(posts, tops[0], tops[2], tops[3], v3(0, 1, 0))
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4
+      const n = v3((corners[i].x + corners[j].x) / 2 - cx, 0, (corners[i].z + corners[j].z) / 2 - cz)
+      triOut(posts, corners[i], corners[j], tops[j], n)
+      triOut(posts, corners[i], tops[j], tops[i], n)
+    }
+  }
+  // the rail: a cylinder from point to point at the rail height (the arrival point stands on the floor above)
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const a = pts[i]
+    const c = pts[i + 1]
+    cylinderOut(rails, v3(a.x, a.top + b.height, a.z), v3(c.x, c.top + b.height, c.z), BALUSTRADE_RAIL_R, 12)
+  }
+  // newels at the ends of each flight (where the segment changes), bars on every step and between
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i]
+    const ends = i === 0 || i === pts.length - 1 || pts[i - 1].segment !== p.segment || pts[i + 1].segment !== p.segment
+    if (ends) box(p.x, p.z, p.top, p.top + b.height + 0.04, BALUSTRADE_NEWEL_M)
+    else box(p.x, p.z, p.top, p.top + b.height, BALUSTRADE_BAR_M)
+    if (i + 1 < pts.length) {
+      const q = pts[i + 1]
+      const mx = (p.x + q.x) / 2
+      const mz = (p.z + q.z) / 2
+      box(mx, mz, Math.max(p.top, Math.min(p.top, q.top)), (p.top + q.top) / 2 + b.height, BALUSTRADE_BAR_M)
+    }
+  }
+  return { rails, posts }
 }

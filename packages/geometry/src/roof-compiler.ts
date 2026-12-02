@@ -431,7 +431,8 @@ export function compileRoofTrims(roof: Roof, g: RoofGeometry): RoofTrim[] {
       if (k > 0) trims.push({ id: `${roof.id}:verge-cap-${side}`, kind: 'VERGE_CAP', side: end.side, triangles: chevronSolid(0, k), materialId: v.cap?.materialId })
       // v3.55.5 (OWNER: "pod dachem okap nie jest po całej długości"): over a gable frame the eave keeps its face — a band
       // as tall as the plate's eave face (thickness over cos pitch) under the cap, at both eaves, along the frame's
-      // depth, standing EAVE_RETURN_CLEAR_M proud of the frame's side so the two never share a plane
+      // depth: a 1 mm plate standing EAVE_RETURN_CLEAR_M off the frame's side — flush, to the eye, with the plate's own eave
+      // face over the body, yet never in one plane with the frame
       if (end.frameId && k > 0) {
         const h = roof.thickness / Math.cos((roof.pitchDeg * Math.PI) / 180)
         const band: Triangle[] = []
@@ -621,8 +622,8 @@ export const ROOFLIGHT_SASH_DEPTH_M = 0.07
 /** v3.55.3: the sash cladding's lip over the frame, and the flashing collar's width and its rise over the roof's top. */
 export const ROOFLIGHT_LIP_M = 0.015
 /** v3.55.5: the eave's face carried over a gable frame: its clearance off the frame's side and its depth. */
-export const EAVE_RETURN_CLEAR_M = 0.002
-export const EAVE_RETURN_DEPTH_M = 0.02
+export const EAVE_RETURN_CLEAR_M = 0.0005
+export const EAVE_RETURN_DEPTH_M = 0.001
 export const ROOFLIGHT_COLLAR_M = 0.05
 export const ROOFLIGHT_COLLAR_RISE_M = 0.025
 

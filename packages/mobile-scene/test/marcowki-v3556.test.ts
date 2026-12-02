@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest'
 import { compileBuilding } from '@buildapp/geometry'
 import { SCENES } from '../scripts/scenes.js'
-import { TRACED_GLAZINGS_V3555, tracedHeights } from '../scripts/observations-v3553.js'
+import { TRACED_GLAZINGS_V3555 } from '../scripts/observations-v3553.js'
 
 const m = SCENES.find((s) => s.key === 'marcowki-c-v35501')!.build()
 const scene = compileBuilding(m)
@@ -15,8 +15,9 @@ describe('Marcówki v3.55.6', () => {
   it('draws the triangular glazings as traced, up to the frame legs, with the printed height at the tall edge', () => {
     for (const t of TRACED_GLAZINGS_V3555) {
       const o = m.openings.find((x) => x.id === t.id)!
-      const h = tracedHeights(t, 40)
-      expect([o.offset, o.width, o.height]).toEqual([t.offset, t.width, h.height])
+      // the traced extent, its edges put on a frame leg within 8 cm (v3.55.8)
+      expect(Math.abs(o.offset - t.offset)).toBeLessThan(0.08)
+      expect(Math.abs(o.offset + o.width - (t.offset + t.width))).toBeLessThan(0.08)
       expect(o.evidence?.status).toBe('SOURCE_DERIVED')
       // the raked head runs parallel to the 40° roof
       const far = o.head?.kind === 'RAKED' ? o.head.heightFar : o.height

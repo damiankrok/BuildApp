@@ -708,6 +708,11 @@ export const StairSchema = z.discriminatedUnion('kind', [
       waist: positive,
       segments: z.array(StairSegmentSchema).min(1),
       materialId: IdSchema.optional(),
+      /**
+       * v3.55.8 (additive): a balustrade on the stair's open side — LEFT or RIGHT of the climb, the side its turns go
+       * round (the well) — a handrail `height` over the nosings, a newel at each end of a flight, bars between.
+       */
+      balustrade: z.object({ side: z.enum(['LEFT', 'RIGHT']), height: positive }).strict().optional(),
     })
     .strict(),
 ])

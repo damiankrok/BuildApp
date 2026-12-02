@@ -9,16 +9,22 @@
  * 5. finish classes (stage G): each material states what it is clad in, where the model says (`classifyFinishes`);
  * 6. chimney crowns (v3.55.3): a stated chimney gets a cap, an open flue and a pot (`assignChimneyCrowns`);
  * 7. terrace coverings (v3.55.4): decking and paving laid piece by piece (`assignTerraceCovers`);
- * 8. parapet bands (v3.55.4): a flat roof's edge band meets its parapet walls' top (`alignParapetBands`).
+ * 8. parapet bands (v3.55.4): a flat roof's edge band meets its parapet walls' top (`alignParapetBands`);
+ * 9. stair balustrades (v3.55.8): a stair turning one way is railed on that side (`assignStairBalustrades`);
+ * 10. partitions (v3.55.8): an interior wall's end a crack short of a wall face runs on to it (`closePartitionGaps`);
+ * 11. near colours (v3.55.8): two finishes of one class a hair's breadth apart in colour are one (`unifyNearColours`);
+ * 12. heads (v3.55.8): a storey's opening heads a few centimetres off its common head align to it (`alignOpeningHeads`);
+ * 13. rooflights (v3.55.8): one product read several times takes one size, and a row one line (`unifyRooflights`).
  *
  * Each rule leaves the model as it was where it does not apply, or where its result would not validate.
  */
-import { alignParapetBands, assignChimneyCrowns, assignJoineryModules, assignTerraceCovers, classifyFinishes, type CanonicalBuildingModel, type FinishAssignment, type JoineryAssignment } from '@buildapp/model'
+import { validateModel, alignOpeningHeads, alignParapetBands, unifyNearColours, unifyRooflights, assignChimneyCrowns, assignStairBalustrades, assignJoineryModules, assignTerraceCovers, classifyFinishes, type CanonicalBuildingModel, type FinishAssignment, type JoineryAssignment } from '@buildapp/model'
 import { unifyGableFrames, type GableFrameUnification } from './gable-frames.js'
 import { unifyGroundBase, type GroundBase } from './ground-base.js'
 import { tidyFinishRegions, type FinishTidy } from './finish-regions.js'
+import { closePartitionGaps, type PartitionClosure } from './partition-gaps.js'
 
-export type DeliveryRulesRecord = { joinery: JoineryAssignment[]; gableFrames: GableFrameUnification[]; groundBase: GroundBase; finishes: FinishTidy[]; finishClasses: FinishAssignment[]; chimneyCrowns: string[]; terraceCovers: string[]; parapetBands: string[] }
+export type DeliveryRulesRecord = { joinery: JoineryAssignment[]; gableFrames: GableFrameUnification[]; groundBase: GroundBase; finishes: FinishTidy[]; finishClasses: FinishAssignment[]; chimneyCrowns: string[]; terraceCovers: string[]; parapetBands: string[]; stairBalustrades: string[]; partitions: PartitionClosure[]; nearColours: Array<{ materialId: string; to: string }>; heads: string[]; rooflights: string[] }
 
 export function applyDeliveryRules(model: CanonicalBuildingModel): { model: CanonicalBuildingModel; record: DeliveryRulesRecord } {
   const joinery = assignJoineryModules(model)
@@ -29,5 +35,12 @@ export function applyDeliveryRules(model: CanonicalBuildingModel): { model: Cano
   const crowns = assignChimneyCrowns(classes.model)
   const covers = assignTerraceCovers(crowns.model)
   const bands = alignParapetBands(covers.model)
-  return { model: bands.model, record: { terraceCovers: covers.covered, parapetBands: bands.aligned, joinery: joinery.assigned, gableFrames: frames.unified, groundBase: base.base, finishes: finishes.tidied, finishClasses: classes.assigned, chimneyCrowns: crowns.crowned } }
+  const rails = assignStairBalustrades(bands.model)
+  const parts = closePartitionGaps(rails.model)
+  const colours = unifyNearColours(parts.model)
+  const heads = alignOpeningHeads(colours.model)
+  const lights = unifyRooflights(heads.model)
+  const checked = validateModel(lights.model)
+  const out = checked.ok ? (checked.model ?? lights.model) : colours.model
+  return { model: out, record: { heads: checked.ok ? heads.aligned : [], rooflights: checked.ok ? lights.unified : [], nearColours: colours.unified, partitions: parts.closed, stairBalustrades: rails.railed, terraceCovers: covers.covered, parapetBands: bands.aligned, joinery: joinery.assigned, gableFrames: frames.unified, groundBase: base.base, finishes: finishes.tidied, finishClasses: classes.assigned, chimneyCrowns: crowns.crowned } }
 }

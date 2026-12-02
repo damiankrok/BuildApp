@@ -110,13 +110,14 @@ type Traced = { id: string; offset: number; width: number; short: number; tall: 
  * v3.55.6 (OWNER on APK 1368: "linia trójkątnego okna na referencji jest równoległa z dachem"): the raked head runs
  * parallel to the roof. The extent along the wall and the short edge (where the glazing meets the frame's leg, a band
  * about 0.3 m under the frame on both elevations) stay traced; the tall edge's height is the short one plus the width
- * times the roof's pitch. It is then above the printed height (front 3.69 m against 320, garden 3.18 / 3.15 against
+ * times the roof's pitch. v3.55.8: the two garden glazings are one mirrored pair — the traced pillar between them
+ * (3.20..4.67 m, 1.47 m wide) is centred on the ridge (3.215..4.685 m), 1.5 cm from where the trace put it. It is then above the printed height (front 3.69 m against 320, garden 3.18 / 3.15 against
  * 304 / 303): the conflict stays named in the evidence.
  */
 export const TRACED_GLAZINGS_V3555: Traced[] = [
   { id: 'opening-1-front-4-0', offset: 3.965, width: 3.255, short: 0.96, tall: 'NEAR', roofId: 'roof-main', picture: FRONT_ELEVATION, px: 'glass x 263..346 px, short edge top y 145 px, base line y 247.5 px, frame 162..363.25 px', printed: '270/320' },
-  { id: 'opening-1-rear-6-0', offset: 4.67, width: 2.54, short: 1.05, tall: 'NEAR', roofId: 'roof-main', picture: GARDEN_ELEVATION, px: 'glass x 336.25..401.25 px, short edge top y 142.5 px, base line y 247.5 px, frame 217..418.75 px', printed: '234/304' },
-  { id: 'opening-1-rear-6-1', offset: 0.7, width: 2.5, short: 1.05, tall: 'FAR', roofId: 'roof-main', picture: GARDEN_ELEVATION, px: 'glass x 235..298.75 px, short edge top y 142.5 px, base line y 247.5 px, frame 217..418.75 px', printed: '234/303' },
+  { id: 'opening-1-rear-6-0', offset: 4.685, width: 2.525, short: 1.05, tall: 'NEAR', roofId: 'roof-main', picture: GARDEN_ELEVATION, px: 'glass x 336.25..401.25 px, short edge top y 142.5 px, base line y 247.5 px, frame 217..418.75 px', printed: '234/304' },
+  { id: 'opening-1-rear-6-1', offset: 0.7, width: 2.515, short: 1.05, tall: 'FAR', roofId: 'roof-main', picture: GARDEN_ELEVATION, px: 'glass x 235..298.75 px, short edge top y 142.5 px, base line y 247.5 px, frame 217..418.75 px', printed: '234/303' },
 ]
 
 /** A traced glazing's two edge heights (above its sill): the short one traced, the tall one parallel to the roof. */
@@ -136,6 +137,37 @@ export const TRACED_REGIONS_V3555 = [
  */
 export const TRACED_COLOURS_V3555 = [{ materialId: 'mat-render-dark', color: '#535556', why: `median of five dark-render regions on ${FRONT_ELEVATION} and ${GARDEN_ELEVATION}` }]
 
+/** v3.55.8: how near a traced glazing edge must be to a frame leg to be put on it. */
+export const LEG_SNAP_M = 0.08
+
+/** The inner faces of the legs of a gable frame standing in front of wall [wallId], as offsets along that wall. */
+export function frameLegsAlong(model: CanonicalBuildingModel, wallId: string): number[] {
+  const w = model.walls.find((x) => x.id === wallId)
+  if (!w) return []
+  const L = Math.hypot(w.end.x - w.start.x, w.end.z - w.start.z)
+  const ux = (w.end.x - w.start.x) / L
+  const uz = (w.end.z - w.start.z) / L
+  const out: number[] = []
+  for (const p of model.wallPanels.filter((x) => x.role === 'GABLE_FRAME')) {
+    const pl = Math.hypot(p.end.x - p.start.x, p.end.z - p.start.z)
+    const px = (p.end.x - p.start.x) / pl
+    const pz = (p.end.z - p.start.z) / pl
+    if (Math.abs(px * ux + pz * uz) < 0.999) continue
+    // only the frame standing in front of this wall: its line within its own depth (and a little) of the wall's
+    const off = Math.abs((p.start.x - w.start.x) * -uz + (p.start.z - w.start.z) * ux)
+    if (off > p.thickness + 0.2) continue
+    const along = (u: number): number => (p.start.x + px * u - w.start.x) * ux + (p.start.z + pz * u - w.start.z) * uz
+    // a leg's inner face: where the profile's underside rises past the wall's base (or comes back down to it)
+    const base = (model.levels.find((l) => l.id === w.levelId)?.elevation ?? 0) + w.baseOffset + 0.05
+    for (let i = 0; i + 1 < p.bottom.length; i++) {
+      const q0 = p.bottom[i]
+      const q1 = p.bottom[i + 1]
+      if ((q0.y <= base) !== (q1.y <= base) && Math.abs(q1.u - q0.u) < 0.05) out.push(along((q0.u + q1.u) / 2))
+    }
+  }
+  return out
+}
+
 /** The traced corrections as commands, each carrying its evidence: the model validates them like any other edit. */
 export function tracedCommands(model: CanonicalBuildingModel): BuildingCommand[] {
   const out: BuildingCommand[] = []
@@ -143,9 +175,15 @@ export function tracedCommands(model: CanonicalBuildingModel): BuildingCommand[]
     const o = model.openings.find((x) => x.id === t.id)
     const roof = model.roofs.find((r) => r.id === t.roofId)
     if (!o || !roof) continue
-    const h = tracedHeights(t, roof.pitchDeg)
-    out.push({ type: 'setProperty', targetId: t.id, property: 'offset', value: t.offset })
-    out.push({ type: 'setProperty', targetId: t.id, property: 'width', value: t.width })
+    // v3.55.8: an edge traced within LEG_SNAP_M of a gable frame's leg is on the leg (the elevation draws the glass
+    // meeting it; a few centimetres of trace left a sliver of wall between them)
+    const legs = frameLegsAlong(model, o.wallId)
+    const snap = (a: number): number => legs.find((l) => Math.abs(l - a) <= LEG_SNAP_M) ?? a
+    const a0 = Math.round(snap(t.offset) * 1e6) / 1e6
+    const a1 = Math.round(snap(t.offset + t.width) * 1e6) / 1e6
+    const h = tracedHeights({ ...t, width: a1 - a0 }, roof.pitchDeg)
+    out.push({ type: 'setProperty', targetId: t.id, property: 'offset', value: a0 })
+    out.push({ type: 'setProperty', targetId: t.id, property: 'width', value: Math.round((a1 - a0) * 1e6) / 1e6 })
     out.push({ type: 'setProperty', targetId: t.id, property: 'height', value: h.height })
     out.push({ type: 'setProperty', targetId: t.id, property: 'head', value: { kind: 'RAKED', heightFar: h.heightFar } })
     out.push({

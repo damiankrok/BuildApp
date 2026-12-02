@@ -31,7 +31,7 @@ import {
 import { compileDoorFill, compileWindowFill } from './fills.js'
 import { compileBalcony, compileBalconyParts, compileChimney, compileRailing, compileRoomFloor, compileSlab, compileStairPlaceholder, compileTerrace, compileTerraceCover } from './features.js'
 import { compileRoofTriangles, compileRooflightFill, roofBreaksAlong, roofGeometry, type RoofGeometry } from './roof-compiler.js'
-import { compileStair } from './stair-compiler.js'
+import { compileStair, compileStairBalustrade } from './stair-compiler.js'
 import { compileSurfaceRegion, revealLinings } from './surface-regions.js'
 import { compileLinearSolid } from './linear-solids.js'
 import { compileWall, type TopFunction } from './wall-compiler.js'
@@ -481,6 +481,10 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
         continue
       }
       meshes.push({ objectId: s.id, objectKind: 'stair', part: 'STAIR_STEP', levelId: s.levelId, solidId: s.id, structural: true, materialId: materialOf(s), triangles: r.triangles })
+      // v3.55.8: its balustrade, when the model states one
+      const bal = compileStairBalustrade(s, level, to)
+      if (bal.posts.length > 0) meshes.push({ objectId: s.id, objectKind: 'stair', part: 'RAILING_POST', levelId: s.levelId, solidId: `${s.id}:balustrade-posts`, structural: false, triangles: bal.posts })
+      if (bal.rails.length > 0) meshes.push({ objectId: s.id, objectKind: 'stair', part: 'RAILING_RAIL', levelId: s.levelId, solidId: `${s.id}:balustrade-rail`, structural: false, triangles: bal.rails })
       continue
     }
     meshes.push({ objectId: s.id, objectKind: 'stair', part: 'STAIR_PLACEHOLDER', levelId: s.levelId, solidId: s.id, structural: false, triangles: compileStairPlaceholder(s, level) })

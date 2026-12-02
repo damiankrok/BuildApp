@@ -1549,14 +1549,14 @@
   },
   {
     "key": "marcowki-c-v35501",
-    "title": "Marcówki — moduły, rama, podłoże v3.55.7 (oddany)",
+    "title": "Marcówki — moduły, rama, podłoże v3.55.8 (oddany)",
     "subtitle": "ODDANY: v3.54.23 przez reguły ogólne i odczyt perspektyw przez wykonawcę korekt (SET_MODULE, SET_LINING)",
     "asset": "marcowki-c-v35501.scene.json",
     "modelId": "m-analysis-m2fa281446a8ca",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "be70f3a3dc1d42c006c23db93ec9d71663e75a853d4869317c4d1b358827de0b",
-    "meshCount": 222,
-    "triangleCount": 14790,
+    "contentHash": "4c0be4094228de1e18edca04fdcd3be1305484059f5cff566ab863128be09bd7",
+    "meshCount": 225,
+    "triangleCount": 15802,
     "objectCount": 124,
     "showcase": {
       "title": "Dom w marcówkach",

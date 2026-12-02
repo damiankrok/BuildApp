@@ -43,6 +43,13 @@ export const TURN_OPEN_DEGREES = 80
 export const TILT_OPEN_DEGREES = 12
 /** v3.55.4: a sash whose opening starts at most this high stands on the floor: a door to walk through, opened first. */
 export const DOOR_SILL_MAX_M = 0.3
+/** v3.55.8: an outer window sill — only over this sill height, projecting this far past the facade, this thick, this much
+ * wider than the opening each side, its top this far over the reveal's sill (display assumptions). */
+export const OUTER_SILL_MIN_SILL_M = 0.3
+export const OUTER_SILL_PROJECT_M = 0.04
+export const OUTER_SILL_THICK_M = 0.03
+export const OUTER_SILL_SIDE_M = 0.02
+export const OUTER_SILL_CLEAR_M = 0.004
 /** What is left of a rolled-up sectional door in its head, as a share of its height. */
 export const ROLLED_KEEP = 0.06
 /** How much of its own width a sliding pane travels over its fixed neighbour. */
@@ -333,6 +340,14 @@ export function compileWindowFill(win: Window, opening: Opening, f: WallFrame): 
     { part: 'WINDOW_GLASS', triangles: glass },
   ]
   if (mullions.length > 0) out.push({ part: 'WINDOW_MULLION', triangles: mullions })
+  // v3.55.8 (OWNER: "gotowe elementy do dopasowania"): a module window standing over the floor gets an outer sill — a
+  // plate under the opening from the frame out past the facade, a little wider than the opening, its top just over
+  // the reveal's sill (display assumptions: OUTER_SILL_*)
+  if (win.module && b0 >= OUTER_SILL_MIN_SILL_M) {
+    const sill: Triangle[] = []
+    localBox(sill, f, a0 - OUTER_SILL_SIDE_M, a1 + OUTER_SILL_SIDE_M, b0 - OUTER_SILL_THICK_M, b0 + OUTER_SILL_CLEAR_M, -OUTER_SILL_PROJECT_M, c0)
+    out.push({ part: 'WINDOW_FRAME', triangles: sill })
+  }
   if (!modular) return out
   // Panes that went into sashes leave the fixed glass; an empty fixed-glass piece is not emitted.
   return [...out.filter((p) => p.triangles.length > 0), ...sashPieces]
