@@ -23,7 +23,7 @@ import { CONSULTANT_CONTRACT_VERSION, CONSULTANT_PROMPT_VERSION } from './contra
 import type { ConsultantReview } from './contract.js'
 import type { RoofFeatureCorrection, RoofFeatureOutcome } from '@buildapp/reconstruction'
 import { MAX_SIDE, overviewOf } from './tools.js'
-import { DEFAULT_CONSULT_LIMITS, checkModel, consultBoundary, consultLabels, overviewScale, validateBoundary, validateProposals } from './loop.js'
+import { DEFAULT_CONSULT_LIMITS, MODEL_DESCRIBE_PROMPT_VERSION, checkModel, consultBoundary, consultLabels, overviewScale, validateBoundary, validateProposals } from './loop.js'
 import type { BoundaryVerdict, CheckSource, ConsultEvent, ConsultLimits, ConsultOutcome, ConsultSpend, ConsultantModel, ModelCheckResult, Price, ProposalVerdict } from './loop.js'
 import { bindRoofFeature, compareGeometry, geometryStateOf, reviewOutcome } from './geometry.js'
 import type { CheckPicture, GeometryDecision, GeometryVerdict } from './geometry.js'
@@ -49,7 +49,7 @@ import { buildMobileSceneBundle, serializeBundle } from '@buildapp/mobile-scene'
 import type { CanonicalBuildingModel } from '@buildapp/model'
 import { sha256Hex } from '@buildapp/source-common'
 import { renderStoreyCut } from './model-views.js'
-import { CORRECTION_REGISTRY_VERSION } from './correct/registry.js'
+import { CORRECTION_REGISTRY_VERSION, DESCRIBE_OPERATIONS } from './correct/registry.js'
 import { BODY_ARBITRATION_VERSION, CORROBORATION, bodiesExtent, contradictionsOf, decideBodyArbitration, holdingsOf, lossInWords, replacementLoss } from './body-arbitration.js'
 import type { OpenContradiction, ReplacementLoss } from './body-arbitration.js'
 import { sideOfWall, CORRECTION_EXECUTOR_VERSION, elementExists, executeCorrections, modelRevision, PLAN_SPAN_AGREE, planGapsOf, preferredView, registerFromSketch, sideOfFacade, sideOpeningSpans, sideRange, viewsOfRun } from './correct/execute.js'
@@ -139,6 +139,12 @@ export type ConsultantWiring = {
    * against the original picture). Default ON when sketches are read; OFF keeps them a reading only.
    */
   sketchCorrections?: 'ON' | 'OFF'
+  /**
+   * v3.60.0 (stage H4): the MODULAR DESCRIPTION — one request before the checks that asks what each element of the
+   * model's index IS (module, lining, terrace surface, the finish zones of each side, stated relations); its answers go
+   * through the correction executor. Default OFF: a wiring turns it on (it is one more paid request on `model`).
+   */
+  describe?: 'ON' | 'OFF'
   /** v3.54.17: where LOCAL built no model, trace the plan outline and build the mass from it and the elevations (default ON with sketches). */
   massing?: 'ON' | 'OFF'
   /** v3.54.17: the plan outline read's own transport (default: the metric read's). */
@@ -1451,8 +1457,16 @@ async function consultAnalysisBody(input: AnalysisInput, options: AnalysisOption
   let committed: CorrectionProposal[] = []
   const correctionRuns: CorrectionRun[] = []
   const seenPatch = new Set<string>()
-  let sourcesAll: CheckSource[] | undefined
-  const sourcesOf = async (l: Local): Promise<CheckSource[]> => (sourcesAll ??= await checkSources(l, options, structureMemo?.perspectives ?? []))
+  // v3.60.0: the list is made again once the structure read has chosen its perspectives. It was made once, by whoever
+  // asked first — the body arbitration, before the structure read — so the reviewer of every later look was shown NO
+  // perspective rendering, and SET_LINING (the one operation only a perspective can state) could not be proposed.
+  // Perspectives are added at the END of the list, so the numbers of the pictures before them do not move.
+  let sourcesAll: { key: string; list: CheckSource[] } | undefined
+  const sourcesOf = async (l: Local): Promise<CheckSource[]> => {
+    const key = (structureMemo?.perspectives ?? []).map((q) => q.frameId).join('|')
+    if (!sourcesAll || sourcesAll.key !== key) sourcesAll = { key, list: await checkSources(l, options, structureMemo?.perspectives ?? []) }
+    return sourcesAll.list
+  }
   const picturesOf = (sources: readonly CheckSource[]): BindPicture[] => sources.flatMap((src, i) => (src.what === 'ELEVATION' && src.sourceByteHash ? [{ n: i + 1, frameId: src.frameId, projection: src.projection, transform: { x0: src.img.transform.x0, y0: src.img.transform.y0, scale: src.img.transform.scale }, raster: src.raster, sourceByteHash: src.sourceByteHash }] : []))
   // every registered elevation can be bound by its frame (a sketch's own frame), numbered only when the reviewer saw it
   let extraPictures: BindPicture[] | undefined
@@ -2162,6 +2176,52 @@ async function consultAnalysisBody(input: AnalysisInput, options: AnalysisOption
   if (sketchKept.length > 0) {
     lastApplied = sketchKept.map((r) => ({ id: r.bound?.ids[0] ?? r.targetId, what: r.origin === 'PLAN' ? `${r.operation} on the ${(r.bound?.side ?? r.targetId).toLowerCase()} side (${r.bound?.ids[0] ?? r.targetId}), from a gap the ground-floor plan draws in that wall (its kind, sill and height from that side's elevation reading)` : `${r.operation} on the ${(r.bound?.side ?? r.targetId).toLowerCase()} side (${r.bound?.ids[0] ?? r.targetId}), from the sketch of that elevation`, kind: 'PATCH' as const, proposalId: r.proposalId, ...(r.origin ? { origin: r.origin } : {}), operation: r.operation, sourceVerified: (r.measure as { sourceVerified?: boolean | null } | undefined)?.sourceVerified === true }))
     prevLook = { look: 0, defects: sketchKept.map((r) => ({ id: `S:${r.proposalId.slice(-24)}`, about: `${r.operation} ${r.targetId} from the sketch of ${r.bound?.side ?? '?'}`, scope: (r.bound?.side ?? 'WHOLE') as 'FRONT', severity: 'MAJOR' as const, certainty: 'LIKELY' as const, operation: r.operation as 'ADD_OPENING' })), proposals: sketchKept.map((r) => ({ proposalId: r.proposalId, defectId: `S:${r.proposalId.slice(-24)}` })), records: sketchKept }
+  }
+  // --- v3.60.0 (stage H4): THE MODULAR DESCRIPTION -----------------------------------------------------------------------
+  // One request, before the checks: what each element of the model's index IS, as the pictures show it. The check step
+  // reports differences and was never asked this (five live runs: no SET_MODULE, SET_LINING, SET_TERRACE, no stated
+  // relation). The answers are proposals of the same registry, executed and gated like a reviewer's; only the
+  // describing operations are taken from this step (a difference of place or size it volunteers is not applied here).
+  if (wiring.describe === 'ON' && wiring.variant !== 'R' && good.run && good.pkg && good.graph) {
+    const sources = await sourcesOf(good)
+    const run = good.run
+    const revision = modelRevision(run.reconstruction.model)
+    if (sources.length > 0) {
+      stage('DESCRIBE', { revision })
+      const views = viewsOf(run)
+      const index = elementIndexOf(run.reconstruction.model, views.find((v) => v.name === 'SIDES') as ModelViewPicture | undefined)
+      for (const e of index.elements) listedAt.set(e.id, revision)
+      let res: ModelCheckResult | undefined
+      try {
+        res = await checkModel({ mode: 'DESCRIBE', baseRevision: revision, sources, views, elements: index, model: wiring.model, price: wiring.price, ...(wiring.spend ? { spend: wiring.spend } : {}), limits, record: (e) => record({ ...e, round: 'describe' }), ...(options.signal ? { signal: options.signal } : {}), now })
+      } catch (e) {
+        record({ at: now().toISOString(), kind: 'MODULAR_DESCRIPTION', revision, decision: 'FAILED', why: `${(e as Error).name}: ${(e as Error).message.slice(0, 300)} — the model stands as it was` })
+      }
+      if (res) {
+        usd += res.usd
+        const stated = res.review?.proposedCorrections ?? []
+        const describing = new Set<string>(DESCRIBE_OPERATIONS)
+        const proposals: CorrectionProposal[] = stated.filter((q) => describing.has(q.operation)).map((q) => ({ proposalId: `d:${q.proposalId}`, baseRevision: q.baseRevision, operation: q.operation, targetId: q.targetId, ...(q.group ? { group: `d:${q.group}` } : {}), ...(q.patch ? { patch: q.patch } : {}), uncertainty: q.uncertainty, justification: q.justification, origin: 'REVIEW' as const }))
+        const out = proposals.length > 0 ? await executeOn(good, proposals, 'DESCRIBE') : undefined
+        const kept = (out?.records ?? []).filter((r) => r.status === 'COMMITTED')
+        let afterRevision: string | null = null
+        if (out && kept.length > 0) {
+          const from = base ?? good
+          const m = await materialize(from, out.model)
+          if (m) {
+            base = from
+            good = m
+            goodState = stateOf(m)
+            committed.push(...proposals.filter((q) => kept.some((r) => r.proposalId === q.proposalId)))
+            afterRevision = m.run ? modelRevision(m.run.reconstruction.model) : null
+            const last = correctionRuns[correctionRuns.length - 1]
+            if (last && last.stage === 'DESCRIBE') last.delivered = true
+          } else for (const r of kept) Object.assign(r, { status: 'ROLLED_BACK', code: 'NOT_DELIVERED', why: `${r.why}; the described model could not be delivered through the run (its base did not rebuild byte for byte)` })
+        }
+        const count = (rs: ReadonlyArray<{ operation: string }>): Record<string, number> => rs.reduce<Record<string, number>>((a, r) => ({ ...a, [r.operation]: (a[r.operation] ?? 0) + 1 }), {})
+        record({ at: now().toISOString(), kind: 'MODULAR_DESCRIPTION', prompt: MODEL_DESCRIBE_PROMPT_VERSION, revision, afterRevision, decision: !res.review ? 'NO_REVIEW' : afterRevision ? 'APPLIED' : proposals.length > 0 ? 'NONE_KEPT' : 'NOTHING_STATED', pictures: res.pictures.map((q) => ({ n: q.n, what: q.what, label: q.label.slice(0, 60) })), elements: index.elements.length, stated: count(stated), notDescribing: stated.filter((q) => !describing.has(q.operation)).map((q) => q.operation), kept: count(kept.filter((r) => r.status === 'COMMITTED')), relations: proposals.filter((q) => (q.patch?.alignTo ?? []).length > 0).length, notKept: (out?.records ?? []).filter((r) => r.status !== 'COMMITTED').map((r) => ({ operation: r.operation, targetId: r.targetId, status: r.status, code: r.code ?? null, why: r.why.slice(0, 200) })), notChecked: (res.review?.notChecked ?? []).slice(0, 60), usd: res.usd, ...(res.refused ? { refused: res.refused } : {}) })
+      }
+    }
   }
   if ((wiring.check ?? 'ON') === 'ON' && good.run && good.pkg && good.graph) {
     const pkg = good.pkg

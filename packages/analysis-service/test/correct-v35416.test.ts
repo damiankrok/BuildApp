@@ -11,13 +11,13 @@ import { compileBuilding } from '@buildapp/geometry'
 import { createEmptyModel, serializeModel } from '@buildapp/model'
 import type { CanonicalBuildingModel } from '@buildapp/model'
 import { buildMobileSceneBundle, serializeBundle } from '@buildapp/mobile-scene'
-import { executeCorrections, modelRevision, objectDigests } from '../src/consult/correct/execute.js'
+import { executeCorrections, modelRevision, objectDigests, registerFromSketch, sideRange, silhouetteRange } from '../src/consult/correct/execute.js'
 import type { BindPicture, BindView, CorrectionProposal } from '../src/consult/correct/execute.js'
 import { capabilityPrompt, CAPABILITIES, PATCH_OPERATIONS } from '../src/consult/correct/registry.js'
 import { qualityOf, reconcileLedger, settleDefects } from '../src/consult/correct/quality.js'
 import type { DefectEntry } from '../src/consult/correct/quality.js'
 import { compareFill, compareHypotheses } from '../src/consult/correct/source-gate.js'
-import { proposalsFromSketch } from '../src/consult/correct/from-sketch.js'
+import { finishProposalsFromSketch, proposalsFromSketch } from '../src/consult/correct/from-sketch.js'
 import { checkProportions } from '../src/appearance/elevation-sketch.js'
 import type { ElevationSketch } from '../src/appearance/elevation-sketch.js'
 import { ridgeAndEaves } from '../src/consult/sketch-step.js'
@@ -702,5 +702,82 @@ describe('v3.54.17 R3 the sketch channel: what the sketch leaves out, and what i
     const forRoof = acc.proposals.filter((p) => p.proposalId.includes('sR'))
     expect(forRoof.map((p) => p.operation)).toEqual(['ADD_ROOF_WINDOW'])
     expect(acc.proposals.filter((p) => p.operation === 'ADD_OPENING').map((p) => p.proposalId)).toEqual([expect.stringContaining('sC')])
+  })
+})
+
+describe('v3.60.0 (executor 1.13.0, sketch proposals 1.8.0): one facade reading is one observation', () => {
+  const zone = (x0: number, x1: number, y0: number, y1: number) => ({ x0: col(x0), x1: col(x1), y0: row(y1), y1: row(y0) })
+  const matOn = (m: CanonicalBuildingModel, wall: string): string[] => [...new Set(m.surfaceRegions.filter((r) => r.hostId === wall).map((r) => r.materialId))].sort()
+  it('two finishes of one group on one wall share it; the same two stated apart replace one another (as before)', () => {
+    const m = build(program())
+    const two = (group?: string): CorrectionProposal[] => [
+      propose(m, { proposalId: `t${group ?? ''}`, operation: 'SET_FINISH', ...(group ? { group } : {}), patch: { box: zone(0, 5, 0, 2.8), material: 'TIMBER' } }),
+      propose(m, { proposalId: `b${group ?? ''}`, operation: 'SET_FINISH', ...(group ? { group } : {}), patch: { box: zone(5, 10, 0, 2.8), material: 'BRICK' } }),
+    ]
+    const together = run(m, two('facade'))
+    expect(together.records.map((r) => r.status)).toEqual(['COMMITTED', 'COMMITTED'])
+    expect(matOn(together.model, 'g-w0')).toEqual(['mat-brick', 'mat-timber'])
+    expect(usableGeometryFingerprint(together.model)).toBe(usableGeometryFingerprint(m))
+    // apart: each its own observation — the second replaces what the first laid on that wall
+    const apart = run(m, two())
+    expect(matOn(apart.model, 'g-w0')).toEqual(['mat-brick'])
+  })
+  it("a sketch's zones keep the wall faces that are already painted and paint the bare ones", () => {
+    const bare = build(program())
+    const painted = run(bare, [propose(bare, { operation: 'SET_FINISH', patch: { box: zone(0, 10, 0, 2.8), material: 'BRICK' } })]).model
+    expect(matOn(painted, 'g-w0')).toEqual(['mat-brick'])
+    const before = JSON.stringify(painted.surfaceRegions.filter((r) => r.hostId === 'g-w0'))
+    const ring = (b: { x0: number; y0: number; x1: number; y1: number }): Array<[number, number]> => [[b.x0, b.y0], [b.x1, b.y0], [b.x1, b.y1], [b.x0, b.y1]]
+    // the reading of the whole facade: timber over both storeys' left half, dark render over the right half
+    const sketch = { sketchId: 's', frameId: FRAME, openings: [], elements: [], roofs: [], walls: [{ id: 'w-timber', class: 'TIMBER', visibility: 'VISIBLE', polygon: ring(zone(0, 5, 0, 5.6)) }, { id: 'w-dark', class: 'DARK_RENDER', visibility: 'VISIBLE', polygon: ring(zone(5, 10, 0, 5.6)) }] } as unknown as ElevationSketch
+    const fin = finishProposalsFromSketch(sketch, 'FRONT', painted, [view], modelRevision(painted))
+    // proposed although the side carries regions (until 1.8.0: nothing), and as ONE group
+    expect(fin.proposals).toHaveLength(2)
+    expect(new Set(fin.proposals.map((q) => q.group)).size).toBe(1)
+    expect(fin.proposals[0].group).toBeTruthy()
+    const out = run(painted, fin.proposals)
+    expect(out.records.map((r) => r.status)).toEqual(['COMMITTED', 'COMMITTED'])
+    // the bare upper wall takes both finishes; the painted ground wall keeps exactly what it carried
+    expect(matOn(out.model, 'u-w0')).toEqual(['mat-render-dark', 'mat-timber'])
+    expect(JSON.stringify(out.model.surfaceRegions.filter((r) => r.hostId === 'g-w0'))).toBe(before)
+    // every wall of the side painted: nothing is laid twice
+    const again = finishProposalsFromSketch(sketch, 'FRONT', out.model, [view], modelRevision(out.model))
+    expect(again.proposals).toHaveLength(0)
+    expect(again.skipped[0]?.why).toMatch(/not laid twice/)
+  })
+})
+
+describe("v3.60.0 (executor 1.13.0): an elevation is registered at the side's silhouette when its walls' own length fails", () => {
+  // the front's walls run 0..10 m; a screen panel stands on in their plane to 11 m, and the elevation draws it as wall
+  const withScreen = (): CanonicalBuildingModel => {
+    const m = build(program())
+    return { ...m, wallPanels: [{ id: 'screen', levelId: 'l0', role: 'SCREEN', start: { x: 10, z: 0 }, end: { x: 11, z: 0 }, thickness: 0.2, bottom: [{ u: 0, y: 0 }, { u: 1, y: 0 }], top: [{ u: 0, y: 2.8 }, { u: 1, y: 2.8 }] }] } as unknown as CanonicalBuildingModel
+  }
+  const ctxOf = (m: CanonicalBuildingModel) => ({ model: m, views: [], pictures: [picture], witnesses: [] }) as unknown as Parameters<typeof registerFromSketch>[0]
+  it('the silhouette takes in what stands in the outline; the walls alone do not', () => {
+    const m = withScreen()
+    expect(sideRange(m, 'FRONT')).toEqual({ lo: 0, hi: 10 })
+    expect(silhouetteRange(m, 'FRONT')).toEqual({ lo: 0, hi: 11 })
+    expect(silhouetteRange(build(program()), 'FRONT')).toEqual({ lo: 0, hi: 10 })
+  })
+  it('wall ends drawn 11 m apart register at the silhouette, with the eaves on their row; at the walls\' 10 m they do not', () => {
+    const m = withScreen()
+    const anchors = { frameId: FRAME, side: 'FRONT' as const, wallLeftX: col(0), wallRightX: col(11), groundY: row(0), eavesY: row(5.6) }
+    const r = registerFromSketch(ctxOf(m), anchors)
+    expect('status' in r, JSON.stringify(r).slice(0, 300)).toBe(false)
+    if ('status' in r) return
+    expect(r.view.projection.mpp).toBeCloseTo(MPP, 4)
+    expect(r.why).toMatch(/SILHOUETTE \(11\.00 m/)
+    // the same anchors on the house WITHOUT the panel: nothing stands beyond the walls, so the mismatch stays a mismatch
+    const plain = registerFromSketch(ctxOf(build(program())), anchors)
+    expect(plain).toMatchObject({ status: 'REJECTED_BY_SOURCE', code: 'AXIS_MISMATCH' })
+  })
+  it('a side whose walls register is registered as before, panel or not', () => {
+    const anchors = { frameId: FRAME, side: 'FRONT' as const, wallLeftX: col(0), wallRightX: col(10), groundY: row(0), eavesY: row(5.6) }
+    const r = registerFromSketch(ctxOf(withScreen()), anchors)
+    expect('status' in r).toBe(false)
+    if ('status' in r) return
+    expect(r.view.projection.mpp).toBeCloseTo(MPP, 4)
+    expect(r.why).not.toMatch(/SILHOUETTE/)
   })
 })

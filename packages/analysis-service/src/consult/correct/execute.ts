@@ -33,7 +33,7 @@ import type { BuildStructure } from '../structure.js'
 import { applyCommands } from '@buildapp/commands'
 import type { BuildingCommand } from '@buildapp/commands'
 import { FINISH_EDGE_PROPERTY, compileBuilding, geometryClosureAudit, roofGeometry } from '@buildapp/geometry'
-import { ROOF_ASSEMBLY_CATALOGUE, ROOF_ASSEMBLY_MIN_PITCH_DEG, TERRACE_COVER_DEFAULT, moduleProblems, serializeModel, validateModel } from '@buildapp/model'
+import { MODULE_CATALOG, ROOF_ASSEMBLY_CATALOGUE, ROOF_ASSEMBLY_MIN_PITCH_DEG, TERRACE_COVER_DEFAULT, moduleProblems, serializeModel, validateModel } from '@buildapp/model'
 import type { CanonicalBuildingModel, Module, Opening, Wall } from '@buildapp/model'
 import { sha256Hex, stableJson } from '@buildapp/source-common'
 import type { Raster } from '@buildapp/source-package'
@@ -50,7 +50,7 @@ import type { MassingObservations } from '../massing/ops.js'
 import { bindBuildInterior } from './interior.js'
 import type { InteriorObservation } from './interior.js'
 
-export const CORRECTION_EXECUTOR_VERSION = '1.12.0' as const
+export const CORRECTION_EXECUTOR_VERSION = '1.13.0' as const
 
 export type Side = 'FRONT' | 'RIGHT' | 'REAR' | 'LEFT'
 export const SIDES: readonly Side[] = ['FRONT', 'RIGHT', 'REAR', 'LEFT']
@@ -193,6 +193,16 @@ export function sideRange(m: CanonicalBuildingModel, s: Side): { lo: number; hi:
   const a = alongAxis(s)
   const vs = ws.flatMap((w) => [w.start[a], w.end[a]])
   return { lo: Math.min(...vs), hi: Math.max(...vs) }
+}
+/**
+ * v3.60.0 (executor 1.13.0): the range, along a side's axis, of everything that stands in the house's OUTLINE as that
+ * side's elevation draws it: the exterior walls of every side and the wall panels (the legs of a gable frame, a screen,
+ * a return beside an entrance). An elevation draws the house's silhouette; `sideRange` is only the walls that face it.
+ */
+export function silhouetteRange(m: CanonicalBuildingModel, s: Side): { lo: number; hi: number } | undefined {
+  const a = alongAxis(s)
+  const vs = [...exteriorWalls(m).flatMap((w) => [w.start[a], w.end[a]]), ...m.wallPanels.flatMap((q) => [q.start[a], q.end[a]])]
+  return vs.length === 0 ? undefined : { lo: Math.min(...vs), hi: Math.max(...vs) }
 }
 export const levelOf = (m: CanonicalBuildingModel, id: string): { elevation: number; height: number } => m.levels.find((l) => l.id === id) ?? { elevation: 0, height: 3 }
 
@@ -739,6 +749,50 @@ function bindSetModule(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
     ...(f.rooflight ? { rooflight: f.rooflight } : {}),
     ...(typeof f.sections === 'number' ? { sections: f.sections } : {}),
     ...(f.transoms && f.transoms.length > 0 ? { transoms: f.transoms.map((t) => ({ pane: t.pane, height: t.height })) } : {}),
+  }
+  // v3.60.0 (executor 1.13.0): THE MODULE DECIDES THE UNIT'S FAMILY. The catalogue makes a lift-and-slide door a WINDOW
+  // unit (large panes, one sliding over a fixed one); the analyzer fills a floor-height glazed opening with a DOOR. A
+  // reader who states what the source shows — a two-pane sliding unit — named the catalogue's module and was refused
+  // ("cannot fill a door"). Where the module is a window's and the element is a door (never a garage door), the opening
+  // is cut again as it stands — same wall, place and size — and filled with a window unit that carries the module.
+  const asWindow = door && (door as { usage?: string }).usage !== 'GARAGE' && !MODULE_CATALOG[f.module].hosts.includes('DOOR') && MODULE_CATALOG[f.module].hosts.includes('WINDOW') ? door : undefined
+  if (asWindow) {
+    const op = m.openings.find((o) => o.id === asWindow.openingId)
+    const wall = op ? m.walls.find((w) => w.id === op.wallId) : undefined
+    if (!op || !wall) return { status: 'INVALID', code: 'UNKNOWN_TARGET', why: `${asWindow.id} fills no opening of a wall of this revision` }
+    const stated = f.mullions && f.mullions.length > 0 ? [...f.mullions].sort((a, b) => a - b) : undefined
+    if (stated && stated.some((x, i) => x <= 0 || x >= 1 || (i > 0 && x - stated[i - 1] < 0.05))) return { status: 'INVALID', code: 'MODULE_INVALID', why: 'mullions must be fractions of the width, strictly inside it and apart' }
+    // the bars' places: as stated; where only the sashes are named, the panes are equal (an assumption, named in the record)
+    const nSash = module.sashes?.length ?? 1
+    const bars = stated ?? (nSash > 1 ? Array.from({ length: nSash - 1 }, (_, i) => r6((i + 1) / nSash)) : undefined)
+    const problemsW = moduleProblems(module, 'WINDOW', bars ? bars.length + 1 : 1)
+    if (problemsW.length > 0) return { status: 'INVALID', code: 'MODULE_INVALID', why: problemsW.join('; ') }
+    const unitId = `${op.id}-unit`
+    const head = (op as { head?: unknown }).head
+    const commandsW: BuildingCommand[] = [
+      { type: 'removeFeature', targetId: op.id, cascade: true },
+      { type: 'cutOpening', id: op.id, wallId: wall.id, kind: 'WINDOW', offset: op.offset, sill: op.sill, width: op.width, height: op.height, ...(head ? { head } : {}) } as BuildingCommand,
+      ...fillCommands(m, op.id, 'WINDOW', unitId, wall.thickness),
+    ]
+    const transformW = (x: CanonicalBuildingModel): CanonicalBuildingModel => ({
+      ...x,
+      windows: x.windows.map((w) => {
+        if (w.id !== unitId) return w
+        const { operations: _ops, ...rest } = w
+        return bars ? { ...rest, module, mullions: bars, divisions: bars.length + 1 } : { ...rest, module }
+      }),
+    })
+    const measureW = (working: CanonicalBuildingModel): { failure?: string; measure: NonNullable<PatchRecord['measure']> } => {
+      const unit = working.windows.find((w) => w.id === unitId)
+      const again = working.openings.find((o) => o.id === op.id)
+      if (!unit || JSON.stringify(unit.module) !== JSON.stringify(module)) return { failure: `${unitId} does not carry the module`, measure: { sourceVerified: false, why: 'the module is not on the unit' } }
+      if (working.doors.some((d) => d.openingId === op.id)) return { failure: `${op.id} is still filled by a door`, measure: { sourceVerified: false, why: 'the door was not replaced' } }
+      if (!again || again.wallId !== op.wallId || Math.abs(again.offset - op.offset) > 1e-6 || Math.abs(again.width - op.width) > 1e-6 || Math.abs(again.height - op.height) > 1e-6 || Math.abs(again.sill - op.sill) > 1e-6) return { failure: `${op.id} was not cut again where it stood`, measure: { sourceVerified: false, why: 'the opening moved' } }
+      return { measure: { builtKind: module.type, sourceVerified: null, why: `${op.id} is filled by ${unitId}, a ${module.type}${module.sashes ? ` (${module.sashes.map((q) => q.operation).join(', ')})` : ''}, in place of the door ${asWindow.id}: the module is a window's in the catalogue; the opening stands where it stood${!stated && bars ? '; the bars\' places are not stated — the panes are equal (assumed)' : ''}; read from the source by the consultant, not measured by the analyzer` } }
+    }
+    const rels = m.relationships.filter((r) => r.from === op.id || r.to === op.id || r.from === asWindow.id || r.to === asWindow.id).map((r) => `relationships:${r.id}`)
+    const picW = pictureOf(ctx, p, f.picture)
+    return { commands: commandsW, transform: transformW, allowed: [`openings:${op.id}`, `doors:${asWindow.id}`, `windows:${unitId}`, ...rels], expect: { kind: 'CUSTOM', measure: measureW }, record: { bound: { frameId: picW?.frameId ?? p.frameId ?? '', box: f.box, ids: [op.id] }, ...(picW ? { source: { frameId: picW.frameId, sourceByteHash: picW.sourceByteHash, crop: f.box } } : {}) } }
   }
   // the bars the source draws: the window's own mullions (its geometry of panes), restated with the module
   const mullions = win && f.mullions && f.mullions.length > 0 ? [...f.mullions].sort((a, b) => a - b) : undefined
@@ -1552,15 +1606,32 @@ export type SketchAnchors = { frameId: string; side: Side; wallLeftX: number; wa
  * (isotropic drawing). The model's eaves must land on the sketch's eaves row or nothing is registered.
  */
 export function registerFromSketch(ctx: Ctx, a: SketchAnchors): { view: BindView; why: string; /** the model's openings drawn through it, against the picture (z; null: none to test) */ support: number | null } | Refusal {
+  const first = registerFromSketchOn(ctx, a)
+  if (!('status' in first) || first.code !== 'AXIS_MISMATCH') return first
+  // v3.60.0: THE SIDE'S SILHOUETTE. The scale was taken from the side's own walls only. An elevation draws everything
+  // that stands in the house's outline — a gable frame's legs, a return wall — and a reading that gives the drawn
+  // wall ends gives THOSE ends: on four live runs of one page the same elevation failed with eaves and ridge both ~14 %
+  // too high, one scale error, the drawn ends 2 m further apart than the side's walls. Where the walls' own length
+  // fails, the registration is tried at the silhouette's length; it stands only if the model's eaves (or its ridge)
+  // then land on the drawn rows — the same test as ever, at the other length.
+  const [own, sil] = [sideRange(ctx.model, a.side), silhouetteRange(ctx.model, a.side)]
+  if (!own || !sil || sil.hi - sil.lo - (own.hi - own.lo) < SILHOUETTE_MIN_EXTRA_M) return first
+  const second = registerFromSketchOn(ctx, a, sil)
+  if ('status' in second) return first
+  return { ...second, why: `${second.why}; registered at the side's SILHOUETTE (${(sil.hi - sil.lo).toFixed(2)} m: its walls and what stands in their outline) — at the walls' own ${(own.hi - own.lo).toFixed(2)} m it did not: ${first.why}`.slice(0, 700) }
+}
+/** A silhouette no longer than the side's walls by this much is the walls. */
+export const SILHOUETTE_MIN_EXTRA_M = 0.2
+function registerFromSketchOn(ctx: Ctx, a: SketchAnchors, range?: { lo: number; hi: number }): { view: BindView; why: string; support: number | null } | Refusal {
   const p: CorrectionProposal = { proposalId: `sketch-view:${a.frameId}`, baseRevision: modelRevision(ctx.model), operation: 'ASSIGN_VIEW', targetId: a.side, frameId: a.frameId, patch: { side: a.side, wallLeftX: a.wallLeftX, wallRightX: a.wallRightX, groundY: a.groundY, eavesY: a.eavesY }, origin: 'SKETCH', uncertainty: 'MEDIUM', justification: 'the sketch of this elevation: wall ends, ground row and eaves row' }
-  const b = bindView(ctx, p)
+  const b = bindView(ctx, p, range)
   if (!('status' in b)) return { view: { ...b.view, origin: 'SKETCH' }, why: `${b.why}; model eaves on the sketch's eaves row (${String(b.record.bound?.values?.eavesRowModel)} vs ${String(b.record.bound?.values?.eavesRowDrawn)})`, support: b.record.gate?.proposedZ ?? null }
   // an overhang hides the top of the walls under its soffit and fascia: the drawn walls then stop below the model's eaves.
   // The ridge is hidden by nothing — the registration stands when the model's ridge lands on the drawn roof's top instead
   if (b.code !== 'AXIS_MISMATCH' || a.ridgeY === undefined) return b
   const ridgeM = sideRidgeM(ctx.model, a.side)
   if (ridgeM === undefined) return b
-  const noEaves = bindView(ctx, { ...p, patch: { ...p.patch, eavesY: undefined } })
+  const noEaves = bindView(ctx, { ...p, patch: { ...p.patch, eavesY: undefined } }, range)
   if ('status' in noEaves) return noEaves
   const got = pyOf(noEaves.view.projection, ridgeM)
   const tol = Math.max(3, 0.05 * Math.abs(a.groundY - a.ridgeY))
@@ -1583,14 +1654,14 @@ export function sideRidgeM(m: CanonicalBuildingModel, side: Side): number | unde
 }
 
 /** ASSIGN_VIEW: a registration of a source elevation for one side, checked against the side's walls before it is used. */
-function bindView(ctx: Ctx, p: CorrectionProposal): { view: BindView; record: Pick<PatchRecord, 'bound' | 'source' | 'gate'>; why: string } | Refusal {
+function bindView(ctx: Ctx, p: CorrectionProposal, rangeOverride?: { lo: number; hi: number }): { view: BindView; record: Pick<PatchRecord, 'bound' | 'source' | 'gate'>; why: string } | Refusal {
   const m = ctx.model
   const f = p.patch ?? {}
   const pic = pictureOf(ctx, p, f.picture)
   if (!pic || pic.projection !== 'ORTHOGRAPHIC_ELEVATION') return { status: 'INVALID', code: 'NOT_AN_ELEVATION', why: `picture ${String(f.picture)} is not a source orthographic elevation` }
   const side = f.side
   if (!side || typeof f.wallLeftX !== 'number' || typeof f.wallRightX !== 'number' || typeof f.groundY !== 'number' || !(f.wallRightX > f.wallLeftX)) return { status: 'INVALID', code: 'NO_ANCHORS', why: 'ASSIGN_VIEW states side, wallLeftX < wallRightX and groundY' }
-  const range = sideRange(m, side)
+  const range = rangeOverride ?? sideRange(m, side)
   if (!range) return { status: 'INVALID', code: 'NO_SUCH_SIDE', why: `the model has no exterior wall on the ${side.toLowerCase()} side` }
   const left = toFrameX(pic, p, f.wallLeftX)
   const right = toFrameX(pic, p, f.wallRightX)
@@ -1771,6 +1842,12 @@ export function executeCorrections(input: ExecuteInput): CorrectionOutcome {
     let workingViews = input.derivedViews ? [...heldNow, ...input.derivedViews(model, heldNow)] : views
     const pending: Array<{ p: CorrectionProposal; bound?: Bound; view?: BindView; extra: Partial<PatchRecord> }> = []
     let refusal: { p: CorrectionProposal; r: Refusal } | undefined
+    // v3.60.0 (executor 1.13.0): ONE FACADE READING IS ONE OBSERVATION. The finish consumer partitions a wall face among
+    // the zones of one observation and replaces what the face carried; finishes stated one zone per proposal were each an
+    // observation of their own, so on one wall the last zone replaced the others. The SET_FINISH members of one
+    // transaction that are read on the same picture are now consumed together: each member is applied as the zones of
+    // every earlier member of that picture plus its own, on the model without what those earlier members laid.
+    const facade = new Map<string, { regions: AppearanceObservation['regions']; added: Set<string>; removed: CanonicalBuildingModel['surfaceRegions'] }>()
     for (const p of ordered) {
       const ctx: Ctx = { model: working, views: workingViews, pictures: input.pictures, witnesses: input.witnesses ?? [], ...(input.planGaps ? { planGaps: input.planGaps } : {}), ...(input.massing ? { massing: input.massing } : {}), ...(input.interior ? { interior: input.interior } : {}), ...(input.plans ? { plans: input.plans } : {}), ...(input.facts ? { facts: input.facts } : {}), ...(input.claims ? { claims: input.claims } : {}), ...(input.adopted ? { adopted: input.adopted } : {}) }
       if (p.operation === 'ASSIGN_VIEW') {
@@ -1793,7 +1870,15 @@ export function executeCorrections(input: ExecuteInput): CorrectionOutcome {
       if (b.appearance) {
         try {
           const had = new Set(working.surfaceRegions.map((r) => r.id))
-          working = applyAppearance(working, [b.appearance.obs], () => b.appearance?.projection).model
+          const fk = `${b.appearance.obs.facade}:${b.appearance.obs.source.sourceByteHash}`
+          const acc = facade.get(fk) ?? { regions: [], added: new Set<string>(), removed: [] }
+          // the model without what this picture's earlier zones laid (and with what they replaced): the zones are laid again, together
+          const without: CanonicalBuildingModel = acc.regions.length === 0 ? working : { ...working, surfaceRegions: [...working.surfaceRegions.filter((r) => !acc.added.has(r.id)), ...acc.removed].sort((x, y) => (x.id < y.id ? -1 : 1)) }
+          acc.regions = [...acc.regions, ...b.appearance.obs.regions]
+          working = applyAppearance(without, [{ ...b.appearance.obs, regions: acc.regions } as AppearanceObservation], () => b.appearance?.projection, p.origin === 'SKETCH' ? { keepExisting: true } : {}).model
+          acc.added = new Set(working.surfaceRegions.filter((r) => !without.surfaceRegions.some((q) => q.id === r.id)).map((r) => r.id))
+          acc.removed = without.surfaceRegions.filter((r) => !working.surfaceRegions.some((q) => q.id === r.id))
+          facade.set(fk, acc)
           // v3.58.0: the relation the proposal states, kept with the regions it made (the delivery rules read it)
           const made = working.surfaceRegions.filter((r) => !had.has(r.id))
           if (b.alignTo && b.alignTo.length > 0 && made.length > 0) {

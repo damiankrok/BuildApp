@@ -33,8 +33,9 @@ import type { VisibilityMap } from './visibility.js'
  * be the neighbour's (a dark balcony band drawn a few pixels high), so it takes the finish of the wall's reliable cells.
  * 1.2.0 (v3.55.3, stage F): with the source pictures at hand, each class's material takes the median colour measured
  * inside its outlines on them (`measureClassColours`), noted SOURCE_DERIVED; without them the catalogue colour stays.
+ * 1.3.0 (v3.60.0): a pixel is measured for the smallest zone it lies in; `keepExisting` leaves a painted wall face as it is.
  */
-export const APPEARANCE_CONSUMER_VERSION = '1.2.0' as const
+export const APPEARANCE_CONSUMER_VERSION = '1.3.0' as const
 
 /** The solver's registration of a source elevation (facadeAlignment.views[].projection): pixels → facade metres. */
 export type ElevationProjection = { alongAtPx0: number; alongSign: number; mpp: number; zeroRow: number; mppV?: number }
@@ -88,7 +89,7 @@ export function applyAppearance(
   modelIn: CanonicalBuildingModel,
   observationsIn: readonly unknown[],
   projectionOf: (facade: AppearanceObservation['facade'], sourceByteHash: string) => ElevationProjection | undefined,
-  options: { cellM?: number; minAreaM2?: number; /** v3.55.3 stage F: the source pictures' pixels, by their bytes' hash. */ rasterOf?: (sourceByteHash: string) => { width: number; height: number; data: Uint8ClampedArray } | undefined } = {},
+  options: { cellM?: number; minAreaM2?: number; /** v3.60.0: a wall face that already carries regions keeps them — the observation paints only the faces that carry none (the sketch channel on a model with finishes of its own). */ keepExisting?: boolean; /** v3.55.3 stage F: the source pictures' pixels, by their bytes' hash. */ rasterOf?: (sourceByteHash: string) => { width: number; height: number; data: Uint8ClampedArray } | undefined } = {},
 ): AppearanceResult {
   const cellM = options.cellM ?? 0.02
   const minArea = options.minAreaM2 ?? 0.15
@@ -191,6 +192,10 @@ export function applyAppearance(
         if (covered.data[k]) coveredHere++
       }
       if (coveredHere * cellM * cellM < minArea) continue // the observation does not speak for this wall
+      if (options.keepExisting && model.surfaceRegions.some((r) => r.hostId === w.id && r.face === 'OUTER')) {
+        trace.skipped.push({ hostId: w.id, class: 'UNKNOWN', why: 'this wall face already carries finish regions: they are kept, the observation paints only the faces that carry none' })
+        continue
+      }
       for (const r of model.surfaceRegions) {
         if (r.hostId === w.id && r.face === 'OUTER') trace.removed.push({ regionId: r.id, hostId: w.id, why: `replaced by the ${obs.producer.kind.toLowerCase().replace(/_/g, ' ')} outlines of ${obs.observationId} on this face` })
       }
@@ -459,9 +464,18 @@ export function measureClassColours(
     const raster = rasterOf(obs.source.sourceByteHash)
     if (!raster) continue
     const channels = raster.data.length / (raster.width * raster.height)
+    // v3.60.0 (consumer 1.3.0): a pixel belongs to the SMALLEST zone it lies in — the rule the consumer itself paints by
+    // ("larger first, a smaller one inside wins"). A light-render zone drawn round a whole facade was measured over the
+    // dark panel, the timber field and the glazing drawn inside it, and its median — the colour of the wall's own
+    // material, so of every unpainted wall of the house — came out dark grey on one live reading and near white on the
+    // others. The zones of other regions of the same observation that are smaller are left out of a region's sample.
+    const areaOf = (r: ReadonlyArray<readonly [number, number]>): number => Math.abs(r.reduce((t, q, i) => t + q[0] * r[(i + 1) % r.length][1] - r[(i + 1) % r.length][0] * q[1], 0)) / 2
+    const rings = obs.regions.map((q) => ({ id: q.regionId, cls: q.class, ring: q.outline.map(([x, y]) => applyAffine(obs.toSource, x, y) as [number, number]) })).map((q) => ({ ...q, area: areaOf(q.ring) }))
     for (const region of obs.regions) {
       if (region.class === 'BACKGROUND' || !CLASS_MATERIAL[region.class]) continue
       const ring = region.outline.map(([x, y]) => applyAffine(obs.toSource, x, y) as [number, number])
+      const own = areaOf(ring)
+      const smaller = rings.filter((q) => q.id !== region.regionId && q.cls !== region.class && q.area < own)
       const holes = (region.holes ?? []).map((h) => h.map(([x, y]) => applyAffine(obs.toSource, x, y) as [number, number]))
       const xs = ring.map((p) => p[0])
       const ys = ring.map((p) => p[1])
@@ -475,7 +489,7 @@ export function measureClassColours(
       acc.set(region.class, e)
       for (let y = y0; y <= y1; y += step)
         for (let x = x0; x <= x1; x += step) {
-          if (!inside(x + 0.5, y + 0.5, ring) || holes.some((h) => inside(x + 0.5, y + 0.5, h))) continue
+          if (!inside(x + 0.5, y + 0.5, ring) || holes.some((h) => inside(x + 0.5, y + 0.5, h)) || smaller.some((q) => inside(x + 0.5, y + 0.5, q.ring))) continue
           const k = (y * raster.width + x) * channels
           e.r.push(raster.data[k])
           e.g.push(raster.data[k + 1])

@@ -70,7 +70,7 @@ const drawing = [
 
 describe('v3.54.14 the appearance consumer 1.1.0', () => {
   it('is version 1.2.0 (1.1.0 + stage F colours) and reads an observation of contract 1.0.0 as well as 1.1.0', () => {
-    expect(APPEARANCE_CONSUMER_VERSION).toBe('1.2.0')
+    expect(APPEARANCE_CONSUMER_VERSION).toBe('1.3.0')
     expect(APPEARANCE_OBSERVATION_VERSION).toBe('1.1.0')
     expect(parseAppearanceObservation({ ...obs(drawing), schemaVersion: '1.0.0' }).toSourceResidualPx).toBeUndefined()
     expect(() => parseAppearanceObservation({ ...obs(drawing), schemaVersion: '2.0.0' })).toThrow()

@@ -190,6 +190,18 @@ export const CAPABILITIES: Record<PatchOperation, Capability> = {
 export const isPatchOperation = (op: string): op is PatchOperation => (PATCH_OPERATIONS as readonly string[]).includes(op)
 
 /** The reviewer prompt's list of operations, generated from the registry: what is offered is what is executable. */
+/** v3.60.0: the operations by which an element is DESCRIBED (what it is, not where or how large): the description pass offers these only. */
+/**
+ * Not SET_FINISH: the first live descriptions stated two finish zones of a side whose elevation reading (the sketch
+ * channel) had laid three, and as a reviewer's finishes they replaced them — the side lost its timber and the next look
+ * disagreed with all three. A side's finish zones are one reading of one elevation; the description does not restate it.
+ */
+export const DESCRIBE_OPERATIONS = ['SET_MODULE', 'SET_ROOF_MODULE', 'SET_TERRACE', 'SET_LINING'] as const satisfies readonly PatchOperation[]
+/** The prompt lines of some operations only (the description pass), generated from the same declarations. */
+export function operationsPrompt(ops: readonly PatchOperation[]): string {
+  return ops.map((op) => `- ${CAPABILITIES[op].prompt}`).join('\n')
+}
+
 export function capabilityPrompt(): string {
   return [
     `Operations you may propose (registry ${CORRECTION_REGISTRY_VERSION}; each is executed by the analyzer on the model that stands and measured against the source before it is kept):`,

@@ -57,6 +57,31 @@ slab is successfully built. Missing emitted slab does not prove a French window.
 A floor-height pane alone does not prove a door or garage gate. Distinct views
 and repeated OCR candidates must not duplicate one physical opening.
 
+### 3.0 The reader describes, the analyzer places (v3.60.0)
+
+A CHECK reports differences between the sources and the model. A DESCRIPTION
+(`MODEL_DESCRIBE_SYSTEM`, wiring `describe`, off by default) is another question
+with the same typed answer: the geometry stands; for each element of the model's
+index the reader states what it IS as a source picture shows it — module, roof
+module, terrace surface, lining. The model holds where and how large; the
+catalogue and the compiler make the element. Only the describing operations are
+taken from that step, and a side's finish zones are not among them: they are the
+elevation reading's. A field a picture does not show is left out. Every exterior
+opening, rooflight, terrace, balcony, gable frame and pitched roof is accounted
+for by its id — described, already so, or not found — and an answer that leaves
+ids out is asked for once more. Nothing reviews a stated module against the
+source afterwards: its measure is the model taking it.
+
+The finishes of one side stated together are ONE observation: the zones of one
+transaction read on one picture are consumed together and share the wall faces
+they fall on. A sketch's zones keep a face that already carries regions; a
+reviewer's or a description's replace what the faces they speak for carried.
+
+An elevation's scale comes from the side's walls; where that fails by the eaves
+row, it is tried at the side's silhouette (walls of every side and wall panels
+standing in the outline) and stands only if the model's eaves or ridge land on
+the drawn rows.
+
 ### 3.1 Stated relations (v3.58.0, registry 1.11.0)
 
 A reader may state what BELONGS TOGETHER, separately from where it measured it. A
