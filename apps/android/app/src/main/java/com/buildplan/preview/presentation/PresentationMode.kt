@@ -222,7 +222,19 @@ enum class PresentationMode(val label: String, val description: String, val fami
         }
         else -> StudyPalette.coverAppearance()
     }
+
+    /**
+     * v3.59.0: the sheet metal that closes the covering (a verge flashing, a ridge capping): the covering's own
+     * colour, a step darker and smoother — metal beside tile, one roof.
+     */
+    fun flashingAppearance(roofMaterial: BundleMaterial? = null): SurfaceAppearance {
+        val c = coverAppearance(roofMaterial)
+        return c.copy(red = c.red * FLASHING_SHADE, green = c.green * FLASHING_SHADE, blue = c.blue * FLASHING_SHADE, roughness = 0.45f, reflectance = 0.5f)
+    }
 }
+
+/** v3.59.0: how much darker than the roof's own colour its sheet-metal flashings are drawn (a display assumption). */
+const val FLASHING_SHADE = 0.72f
 
 /** v3.58.0: the colour of the battens under the tiles (a display assumption: sawn softwood). */
 const val BATTEN_TIMBER = "#c79a62"
@@ -422,7 +434,9 @@ object StudyPalette {
         SemanticGroup.TERRACE_SURFACE to 0.72f,
         SemanticGroup.STAIR to 0.80f,
         SemanticGroup.CHIMNEY to 0.70f,
-        SemanticGroup.FACADE_FRAME to 0.82f,
+        // v3.59.0 (OWNER, APK 1376: "ściana jest dzielona na elementy w momencie, jak jest płaska"): a facade's frame is
+        // rendered as the wall it stands in the plane of — in clay the two are one surface, not two greys
+        SemanticGroup.FACADE_FRAME to 0.86f,
         SemanticGroup.STRUCTURAL_MEMBER to 0.70f,
         SemanticGroup.PERGOLA_MEMBER to 0.72f,
         SemanticGroup.WINDOW_GLASS to 0.30f,

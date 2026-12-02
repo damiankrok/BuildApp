@@ -357,37 +357,3 @@ object ObjectLift {
 
     val IDENTITY: FloatArray = floatArrayOf(1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f)
 }
-
-/**
- * v3.57.1 (OWNER: "dachówka po położeniu powinna zrobić falę jak na stadionie, tylko taki organiczny"): once a roof
- * has landed, a wave runs along it through its covering — each tile lifts off the roof as the front passes and lies
- * down again, a little early here and a little late there. The covering's material moves its own vertices along the
- * roof's normal (`technical.mat`, `wave`); the tiles, the roof and the model are untouched, and a still roof draws
- * exactly as before.
- */
-object TileWave {
-    /** How long the wave takes to cross the roof. */
-    const val DURATION_MS = 1_900L
-
-    /** How long the lifted band is along the roof, and how high a tile lifts at its crest. */
-    const val WIDTH_M = 2.2
-    const val HEIGHT_M = 0.2
-
-    /**
-     * The material's `wave` for a roof of [bounds] [elapsedMs] after it landed: (direction x, direction z, the front's
-     * position along the direction in metres, height) — the direction is the roof's longer side in plan, the front
-     * runs from before its near end to past its far end. Null when the wave is over (the parameter is then zero).
-     */
-    fun params(bounds: Bounds, elapsedMs: Long): FloatArray? {
-        if (elapsedMs < 0 || elapsedMs >= DURATION_MS || bounds.isEmpty) return null
-        val alongX = bounds.max.x - bounds.min.x >= bounds.max.z - bounds.min.z
-        val lo = if (alongX) bounds.min.x else bounds.min.z
-        val hi = if (alongX) bounds.max.x else bounds.max.z
-        val k = elapsedMs.toDouble() / DURATION_MS
-        // the front runs at an even pace; the band is wholly off the roof at both ends (with room for its wobble)
-        val front = (lo - 0.6) + (hi - lo + WIDTH_M + 1.2) * k
-        // the height swells in and dies away, so the wave neither pops up nor stops dead
-        val swell = sin(PI * k.coerceIn(0.0, 1.0)).let { kotlin.math.sqrt(it.coerceAtLeast(0.0)) }
-        return floatArrayOf(if (alongX) 1f else 0f, if (alongX) 0f else 1f, front.toFloat(), (HEIGHT_M * swell).toFloat())
-    }
-}

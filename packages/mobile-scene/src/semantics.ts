@@ -217,6 +217,8 @@ export function semanticGroupOf(input: SemanticGroupInput): SemanticGroup {
       if (role === 'PERGOLA_POST' || role === 'PERGOLA_BEAM') return 'PERGOLA_MEMBER'
       if (role === 'COLUMN' || role === 'POST' || role === 'BEAM' || role === 'LINTEL' || role === 'RAFTER') return 'STRUCTURAL_MEMBER'
       if (role === 'FASCIA' || role === 'VERGE_BOARD') return input.materialRole === 'SECONDARY' ? 'WALL_SECONDARY' : 'ROOF_TRIM'
+      // v3.59.0: a parapet's sheet-metal coping is roof trim whatever finish its parapet has
+      if (role === 'COPING') return 'ROOF_TRIM'
       return input.materialRole === 'SECONDARY' ? 'WALL_SECONDARY' : 'FACADE_FRAME'
     }
     case 'ROOF_PLANE':

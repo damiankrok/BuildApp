@@ -93,16 +93,18 @@ object Pieces {
 }
 
 /**
- * v3.58.0: the pieces of a covering assembling — the front runs along the longer side of the element in plan; ahead
- * of it nothing lies yet, behind it each piece grows about its own centre while it comes down into its place (the
- * `pieces` material's `assemble`). Pure arithmetic over the frame clock.
+ * v3.58.0: the pieces of an element assembling — the front runs along the longer side of the element in plan; ahead
+ * of it nothing lies yet, behind it each piece arrives (the `pieces` material's `assemble`): a board, a batten or a
+ * rafter grows about its own centre while it comes down into its place; a tile arrives as the wave (v3.59.0). Pure
+ * arithmetic over the frame clock.
  */
 object PieceAssembly {
-    /** How long the front takes to cross the element. */
+    /** How long the front takes to cross an element whose pieces come straight down. */
     const val DURATION_MS = 1_700L
 
-    /** The stretch behind the front in which a piece is arriving, metres — the material's own band. */
+    /** The stretch behind the front in which a piece is arriving, metres — the material's own bands. */
     const val BAND_M = 1.6
+    const val WAVE_BAND_M = 2.4
 
     /** How early or late a piece may meet the front, metres either way — the material's own spread. */
     const val SPREAD_M = 0.35
@@ -110,22 +112,68 @@ object PieceAssembly {
     /** The height a piece comes down from, metres. */
     const val DROP_M = 0.45
 
+    /** v3.59.0: how high a tile rises with the crest of the wave it arrives in, metres. */
+    const val WAVE_HEIGHT_M = 0.22
+
     /** The `assemble` of an element that is on its way and whose pieces have not begun: none of them is there. */
     val PENDING: List<Float> = listOf(1f, 0f, -1e6f, DROP_M.toFloat())
 
     /**
-     * The material's `assemble` for an element of [bounds] [elapsedMs] after it took its place: (direction x,
-     * direction z, the front's position along the direction, the drop). Null once every piece lies in its place.
+     * The material's `assemble` for an element of [bounds] [elapsedMs] after its pieces began: (direction x,
+     * direction z, the front's position along the direction, how they arrive). [asWave]: the pieces arrive as the
+     * wave (tiles) — the last component is then minus the crest's height. Before the start no piece is there; null
+     * once every piece lies in its place.
      */
-    fun params(bounds: Bounds, elapsedMs: Long): FloatArray? {
-        if (elapsedMs >= DURATION_MS || bounds.isEmpty) return null
+    fun params(bounds: Bounds, elapsedMs: Long, durationMs: Long = DURATION_MS, asWave: Boolean = false): FloatArray? {
+        if (elapsedMs >= durationMs || bounds.isEmpty) return null
         val alongX = bounds.max.x - bounds.min.x >= bounds.max.z - bounds.min.z
         val lo = if (alongX) bounds.min.x else bounds.min.z
         val hi = if (alongX) bounds.max.x else bounds.max.z
-        val k = (elapsedMs.coerceAtLeast(0L).toDouble() / DURATION_MS)
-        // eased at both ends: the first pieces do not snap in, the last do not hang
+        val k = (elapsedMs.coerceAtLeast(0L).toDouble() / durationMs)
+        val band = if (asWave) WAVE_BAND_M else BAND_M
+        // eased at both ends: the first pieces do not snap in, the last do not hang (a wave runs at an even pace)
         val e = 0.5 - 0.5 * kotlin.math.cos(PI * k)
-        val front = (lo - SPREAD_M) + (hi - lo + BAND_M + 2 * SPREAD_M) * (0.15 * k + 0.85 * e)
-        return floatArrayOf(if (alongX) 1f else 0f, if (alongX) 0f else 1f, front.toFloat(), DROP_M.toFloat())
+        val pace = if (asWave) 0.6 * k + 0.4 * e else 0.15 * k + 0.85 * e
+        val front = (lo - SPREAD_M) + (hi - lo + band + 2 * SPREAD_M) * pace
+        return floatArrayOf(if (alongX) 1f else 0f, if (alongX) 0f else 1f, front.toFloat(), if (asWave) -WAVE_HEIGHT_M.toFloat() else DROP_M.toFloat())
+    }
+}
+
+/**
+ * v3.59.0 (OWNER, APK 1376: "listewki przylatują jak budowanie lego i na to animacja dachówek. Tak że jak się
+ * listewki pojawią, to będzie widać, co jest pod nimi"; "[fala] powinna być właśnie animacją pojawiania się dachu"):
+ * a tiled roof is BUILT, not set down — its rafters come in one by one, then its battens across them, then its
+ * tiles arrive as a wave; while that goes on the roof's own body is not drawn, so the house under the timber is
+ * seen between the members. When the last tile lies, the body and the flashings are there.
+ *
+ * [at] is what the renderer draws of one roof at a moment: the `assemble` of each kind of piece (null: all of them
+ * lie in their place) and whether the roof is still BARE (its body and flashings not drawn).
+ */
+object RoofBuild {
+    const val RAFTERS_MS = 1_200L
+    const val BATTENS_FROM_MS = 800L
+    const val BATTENS_MS = 1_300L
+    const val TILES_FROM_MS = 1_900L
+    const val TILES_MS = 2_600L
+
+    /** When the roof is whole. */
+    const val DURATION_MS = TILES_FROM_MS + TILES_MS
+
+    class Frame(val rafters: List<Float>?, val battens: List<Float>?, val tiles: List<Float>?, val bare: Boolean) {
+        override fun equals(other: Any?): Boolean = other is Frame && rafters == other.rafters && battens == other.battens && tiles == other.tiles && bare == other.bare
+        override fun hashCode(): Int = listOf(rafters, battens, tiles, bare).hashCode()
+    }
+
+    /** A roof waiting for its turn: nothing of it is there. */
+    val WAITING = Frame(PieceAssembly.PENDING, PieceAssembly.PENDING, PieceAssembly.PENDING, bare = true)
+
+    /** The roof of [bounds] [elapsedMs] after its build began; null once it is whole. */
+    fun at(bounds: Bounds, elapsedMs: Long): Frame? {
+        if (elapsedMs < 0) return WAITING
+        if (elapsedMs >= DURATION_MS) return null
+        val a = PieceAssembly
+        fun phase(from: Long, duration: Long, asWave: Boolean = false): List<Float>? =
+            if (elapsedMs < from) a.PENDING else a.params(bounds, elapsedMs - from, duration, asWave)?.toList()
+        return Frame(phase(0L, RAFTERS_MS), phase(BATTENS_FROM_MS, BATTENS_MS), phase(TILES_FROM_MS, TILES_MS, asWave = true), bare = true)
     }
 }

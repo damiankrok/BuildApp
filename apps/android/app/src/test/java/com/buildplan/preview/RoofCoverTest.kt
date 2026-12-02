@@ -295,13 +295,12 @@ class RoofCoverTest {
     /**
      * A developer's aid, never run by the build: with BUILDPLAN_COVER_DUMP set, the showcase's covering — its tiles
      * and its battens — as JSON at that path, in the scenery dump's layout for the check renderer. With
-     * BUILDPLAN_COVER_WAVE (the front's place, metres) the tiles stand as the `pieces` material lifts them, and with
-     * BUILDPLAN_COVER_ASSEMBLE as it lays them.
+     * BUILDPLAN_COVER_ASSEMBLE (the front's place, metres) the tiles stand as the `pieces` material brings them in, and
+     * with BUILDPLAN_COVER_FLASHING the flashings are in it.
      */
     @Test
     fun `dump for the check renderer`() {
         val path = System.getenv("BUILDPLAN_COVER_DUMP") ?: return
-        val wave = System.getenv("BUILDPLAN_COVER_WAVE")?.toDouble()
         val assemble = System.getenv("BUILDPLAN_COVER_ASSEMBLE")?.toDouble()
         val scene = TestScenes.scene(OpeningMotionTest.SHOWCASE)
         fun thash(n: Double): Double { val v = kotlin.math.sin(n * 91.3458) * 47453.5453; return v - kotlin.math.floor(v) }
@@ -321,26 +320,23 @@ class RoofCoverTest {
                 val number = d[o + 3].toDouble()
                 val up = Vec3(d[o + 4].toDouble(), d[o + 5].toDouble(), d[o + 6].toDouble())
                 if (assemble != null) {
-                    val x = (assemble + (number - 0.5) * 0.7 - c) / 1.6
+                    // as the `pieces` material brings a tile in: grown in the first quarter, carried over the crest
+                    val x = (assemble + (number - 0.5) * 0.7 - c) / 2.4
                     if (x < 1.0) {
                         val k = x.coerceIn(0.0, 1.0)
-                        val sm = k * k * (3 - 2 * k)
+                        val g = (k * 4).coerceIn(0.0, 1.0)
+                        val sm = g * g * (3 - 2 * g)
+                        val crest = kotlin.math.sin(Math.PI * k).let { it * it }
+                        val rise = 0.22 * crest * (0.65 + 0.7 * thash(number + 0.37))
                         val centre = Vec3(d[o].toDouble(), d[o + 7].toDouble(), d[o + 1].toDouble())
-                        p = centre + (p - centre) * sm + up * (0.45 * (1 - sm) * (1 - sm))
-                    }
-                }
-                if (wave != null) {
-                    val x = (wave + (number - 0.5) * 0.9 - c) / 2.2
-                    if (x > 0.0 && x < 1.0) {
-                        val crest = kotlin.math.sin(Math.PI * x).let { it * it }
-                        val rise = 0.2 * crest * (0.65 + 0.7 * thash(number + 0.37))
-                        p += up * (rise + rise * d[o + 2] * (0.5 + thash(number + 0.71)))
+                        p = centre + (p - centre) * sm + up * (rise + rise * d[o + 2] * (0.5 + thash(number + 0.71)))
                     }
                 }
                 tiles.add(p.x.toFloat()); tiles.add(p.y.toFloat()); tiles.add(p.z.toFloat())
             }
             item("TILES", "0.10,0.12,0.16", tiles)
             batch.structure?.let { st -> item("BATTENS", "0.57,0.32,0.12", st.indices.flatMap { i -> listOf(st.positions[i * 3], st.positions[i * 3 + 1], st.positions[i * 3 + 2]) }) }
+            if (System.getenv("BUILDPLAN_COVER_FLASHING") != null) batch.flashing?.let { f -> item("FLASHING", "0.05,0.06,0.08", f.indices.flatMap { i -> listOf(f.positions[i * 3], f.positions[i * 3 + 1], f.positions[i * 3 + 2]) }) }
         }
         java.io.File(path).writeText(out.append("]").toString())
     }

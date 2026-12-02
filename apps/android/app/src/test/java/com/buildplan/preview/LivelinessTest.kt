@@ -11,7 +11,6 @@ import com.buildplan.preview.presentation.ObjectLift
 import com.buildplan.preview.presentation.PresentationMode
 import com.buildplan.preview.presentation.SunDrift
 import com.buildplan.preview.presentation.Sway
-import com.buildplan.preview.presentation.TileWave
 import com.buildplan.preview.render.GlassOrder
 import com.buildplan.preview.progress.ConstructionStageKey
 import com.buildplan.preview.progress.ConstructionView
@@ -222,31 +221,40 @@ class LivelinessTest {
     }
 
     @Test
-    fun `the tiles' wave crosses the whole roof along its longer side and leaves it lying still`() {
+    fun `a roof is built - rafters, then battens, then tiles arriving as the wave - and is bare until it is whole`() {
         val roof = Bounds(Vec3(0.0, 4.0, -15.0), Vec3(8.0, 8.0, 0.0))
-        assertNull(TileWave.params(roof, -1))
-        assertNull("over: the covering lies still", TileWave.params(roof, TileWave.DURATION_MS))
-        val start = TileWave.params(roof, 0)!!
-        val end = TileWave.params(roof, TileWave.DURATION_MS - 1)!!
-        // along the longer side in plan (here z), a unit direction
-        assertEquals(0f, start[0], 0f)
-        assertEquals(1f, start[1], 0f)
-        // the lifted band is off the roof at both ends, and no height at either
-        assertTrue("it starts before the near end", start[2] <= roof.min.z.toFloat())
-        assertTrue("it ends past the far end: ${end[2]}", end[2] - TileWave.WIDTH_M >= roof.max.z)
-        assertEquals(0f, start[3], 1e-6f)
-        assertTrue(end[3] < 0.05f)
-        var last = start[2]
-        var highest = 0f
-        for (ms in 0L until TileWave.DURATION_MS step 16) {
-            val w = TileWave.params(roof, ms)!!
-            assertTrue("the front only goes forward", w[2] >= last)
-            last = w[2]
-            highest = maxOf(highest, w[3])
-        }
-        assertEquals(TileWave.HEIGHT_M.toFloat(), highest, 0.005f)
-        // a roof longer the other way runs the wave the other way
-        val across = TileWave.params(Bounds(Vec3(0.0, 4.0, 0.0), Vec3(20.0, 8.0, 6.0)), 100)!!
+        val b = com.buildplan.preview.presentation.RoofBuild
+        val a = com.buildplan.preview.presentation.PieceAssembly
+        // waiting for its turn: nothing of it is there
+        val waiting = b.at(roof, -1)!!
+        assertTrue(waiting.bare)
+        for (p in listOf(waiting.rafters, waiting.battens, waiting.tiles)) assertEquals(a.PENDING, p)
+        // the order: rafters begin first; battens begin while the last rafters come in; tiles when the battens are well on
+        val early = b.at(roof, 100)!!
+        assertTrue("rafters are coming", early.rafters != a.PENDING && early.rafters != null)
+        assertEquals(a.PENDING, early.battens)
+        assertEquals(a.PENDING, early.tiles)
+        val mid = b.at(roof, b.RAFTERS_MS + 50)!!
+        assertNull("every rafter lies", mid.rafters)
+        assertTrue(mid.battens != a.PENDING && mid.battens != null)
+        assertEquals(a.PENDING, mid.tiles)
+        val late = b.at(roof, b.TILES_FROM_MS + 400)!!
+        assertNull(late.battens)
+        val tiles = late.tiles!!
+        // the tiles arrive AS the wave: along the longer side in plan (here z), the last component minus the crest
+        assertEquals(0f, tiles[0], 0f)
+        assertEquals(1f, tiles[1], 0f)
+        assertEquals(-a.WAVE_HEIGHT_M.toFloat(), tiles[3], 0f)
+        assertTrue(late.bare)
+        // the front only goes forward, from before the near end to past the far end by the wave's band
+        var last = Float.NEGATIVE_INFINITY
+        for (ms in b.TILES_FROM_MS until b.DURATION_MS step 16) { val f = b.at(roof, ms)!!.tiles!![2]; assertTrue(f >= last); last = f }
+        assertTrue("it starts before the near end", b.at(roof, b.TILES_FROM_MS)!!.tiles!![2] + a.SPREAD_M <= roof.min.z.toFloat() + 1e-4f)
+        assertTrue("it ends past the far end", (last - a.SPREAD_M - roof.max.z) / a.WAVE_BAND_M >= 0.98)
+        // whole: no build, the body and the flashings are drawn
+        assertNull(b.at(roof, b.DURATION_MS))
+        // a roof longer the other way is built the other way
+        val across = b.at(Bounds(Vec3(0.0, 4.0, 0.0), Vec3(20.0, 8.0, 6.0)), 100)!!.rafters!!
         assertEquals(1f, across[0], 0f)
         assertEquals(0f, across[1], 0f)
     }

@@ -12,6 +12,20 @@
 
 ## Current summary (read first)
 
+- **v3.59.0 (2026-12-02): the OWNER's points on APK 1376 — a roof built piece by piece, flashings, a coping, one eave board — APK 1377.**
+  ADR `docs/ADR-V3590-ROOF-BUILT-PIECE-BY-PIECE-FLASHINGS-COPING-EAVE-BOARD.md`.
+  - A covered roof is BUILT (`RoofBuild`): rafters, then battens, then tiles arriving AS the wave; while it is built
+    its own body is not drawn, so the house is seen between the timber. No second wave (`TileWave`, `wave` removed).
+  - Rafters and battens are real members (boxes of their own, each a piece), not strips on the roof's plane.
+    Still presentation, not a roof module of the model.
+  - Verge flashings and ridge cappings close the covering (`RoofFlashingMesh`).
+  - `assignParapetCopings` + member role `COPING`: a flat roof's parapet ends in sheet metal; next to a balcony the
+    coping comes down to the balcony's top, so the render of the two meets in one line.
+  - One eave board along the whole roof instead of a piece over each gable frame; in clay a facade frame takes its
+    wall's value.
+  - **Not done:** a general detector that merges coplanar faces of one finish across elements (two symptoms fixed at
+    their causes); the link → showcase path is as v3.58.0 left it.
+  - Android UI: the OWNER tests on a phone.
 - **v3.58.0 (2026-12-02): the OWNER's points on APK 1375 — pieces, battens, levers, finishes on their lines, stated relations — APK 1376.**
   ADR `docs/ADR-V3580-PIECES-BATTENS-LEVERS-FINISH-LINES-STATED-RELATIONS.md`.
   - `technical.mat` is compiled twice: `technical`, and `pieces` for meshes whose vertices say which piece they

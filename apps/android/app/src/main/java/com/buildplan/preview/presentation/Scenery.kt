@@ -287,8 +287,9 @@ class PathAxis(val startX: Double, val startZ: Double, val dirX: Double, val dir
     companion object {
         /**
          * Out of the house through [door] across [terrace]: along the plan axis on which the terrace lies at the
-         * house's edge ([house] is the whole scene's box), starting at the terrace's outer edge opposite the door's
-         * middle and ending 0.4 m inside the base's rim. Null when the terrace lies at no edge or nothing is left.
+         * house's edge ([house] is the whole scene's box) — the axis the door faces along when the terrace lies at
+         * an edge on it — starting at the terrace's outer edge opposite the door's middle and ending 0.4 m inside
+         * the base's rim. Null when the terrace lies at no edge or nothing is left.
          */
         fun from(house: Bounds, terrace: Bounds, door: Bounds, cx: Double, cz: Double, radius: Double): PathAxis? {
             val doorX = (door.min.x + door.max.x) / 2.0
@@ -299,8 +300,12 @@ class PathAxis(val startX: Double, val startZ: Double, val dirX: Double, val dir
                 Triple(abs(terrace.min.x - house.min.x), -1.0 to 0.0, terrace.min.x to doorZ),
                 Triple(abs(terrace.max.x - house.max.x), 1.0 to 0.0, terrace.max.x to doorZ),
             )
-            val (gap, dir, start) = edges.minByOrNull { it.first } ?: return null
-            if (gap > 0.3) return null
+            // the way the door faces first: a door is thin along its own normal. A terrace that reaches two of the
+            // house's edges (a corner) is left through the door, not round the side by a few millimetres' difference
+            val doorFacesX = door.max.x - door.min.x < door.max.z - door.min.z
+            val atEdge = edges.filter { it.first <= 0.3 }
+            val (_, dir, start) = atEdge.filter { (it.second.first != 0.0) == doorFacesX }.minByOrNull { it.first }
+                ?: atEdge.minByOrNull { it.first } ?: return null
             // to the rim along the direction: |start + dir·t − centre| = radius − 0.4
             val ox = start.first - cx
             val oz = start.second - cz

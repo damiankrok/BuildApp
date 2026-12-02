@@ -117,11 +117,12 @@ fun Viewport(
             // While the house moves by itself, ask the display for 30 Hz (Android 11+): it draws at most that.
             canvas.preferSlowFrames(model.slowFramesWanted(alive))
             val state = canvas.modelRenderer.setState(model.frameViewer(nowMs))
+            // v3.59.0: which roofs carry a covering in the look shown — those are built piece by piece, not set down
+            model.coveredRoofs = canvas.modelRenderer.coveredRoofIds()
             val lifted = canvas.modelRenderer.setLifts(model.liftsAt(nowMs))
-            // v3.57.1: a roof that has just landed sends a wave through its tiles
-            // v3.58.0: first the pieces being laid (which may start a roof's wave), then the waves
+            // v3.58.0: the pieces being laid — a deck's boards; v3.59.0: a roof's rafters, battens and tiles (as a wave)
             val assembled = canvas.modelRenderer.setAssemblies(model.assembliesAt())
-            val waved = canvas.modelRenderer.setWaves(model.wavesAt()) || assembled
+            val waved = canvas.modelRenderer.setRoofBuilds(model.roofBuildsAt()) || assembled
             val sun = alive && canvas.modelRenderer.setSunDrift(model.sunDriftDeg())
             // v3.57.0: the scenery round the house (the base, the trees, the little people), moved by the house's clock
             val scenery = canvas.modelRenderer.setScenery(model.aliveOn && !model.isEntering, model.sceneryClockMs(), nowMs)

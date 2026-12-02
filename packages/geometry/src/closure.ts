@@ -586,6 +586,8 @@ function relationOf(a: Solid, b: Solid, s: Semantics): ClosureRelation | null {
     if (p.kind === 'roof' && q.kind === 'roof') return { a: p.id, b: q.id, label: 'MAIN_MASS<->ATTACHED_MASS', kind: 'CONTACT', why: 'two bodies’ roofs may meet along their party line' }
     if (p.kind === 'roof' && (q.kind === 'balcony' || q.kind === 'terrace')) return { a: p.id, b: q.id, label: 'OTHER', kind: 'SEPARATION', why: 'a roof stands clear of the slabs below it' }
     // balconies and members
+    // v3.59.0: a parapet's coping beside a balcony is the roof's member, not the slab's fascia: the two stand apart
+    if (p.kind === 'balcony' && q.kind === 'linearSolid' && s.solids.get(q.id)?.role === 'COPING') return { a: p.id, b: q.id, label: 'OTHER', kind: 'SEPARATION', why: 'a parapet’s coping stands clear of the slab beside it' }
     if (p.kind === 'balcony' && q.kind === 'linearSolid') return { a: p.id, b: q.id, label: 'BALCONY_SLAB<->FASCIA', kind: 'CONTACT', why: 'a fascia runs along the slab edge' }
     if (p.kind === 'balcony' && q.kind === 'balcony') return { a: p.id, b: q.id, label: 'OTHER', kind: 'SEPARATION', why: 'two slabs' }
     if (p.kind === 'balcony' && q.kind === 'chimney') return { a: p.id, b: q.id, label: 'OTHER', kind: 'SEPARATION', why: 'a stack stands clear of a slab' }

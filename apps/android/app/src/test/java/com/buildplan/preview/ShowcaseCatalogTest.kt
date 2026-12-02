@@ -29,11 +29,11 @@ class ShowcaseCatalogTest {
         assertEquals("Dom w marcówkach", entry.showcase?.title)
         assertTrue("the showcase says it is a demonstration model", entry.showcase?.subtitle.orEmpty().contains("Model demonstracyjny"))
         // the record keeps its technical title; the showcase name is presentation beside it
-        assertEquals("Marcówki — moduły, rama, podłoże v3.58.0 (oddany)", entry.title)
+        assertEquals("Marcówki — moduły, rama, podłoże v3.59.0 (oddany)", entry.title)
         // v3.55.1: the scene's logical hash and the raw file's bytes (v35423 stays exported, frozen, for comparison)
-        assertEquals("1921b49a38319ae7d9afeaa285591d2db7ea216293a23042c26fc4696cd74222", entry.contentHash)
+        assertEquals("426fa17f5d0dd4df40b3ef8f1fcfaadc1c6e16b6fff145974ebdd89213c6be46", entry.contentHash)
         val raw = MessageDigest.getInstance("SHA-256").digest(TestScenes.text(entry.asset).toByteArray(Charsets.UTF_8))
-        assertEquals("becee0cc430e38441aacde87173f19336561c283f8c345e30286dd9514908745", raw.joinToString("") { "%02x".format(it) })
+        assertEquals("8e4e17b95ac3219bf5e11a28efb0d2787fe85aead74540544e72b1d7519d6236", raw.joinToString("") { "%02x".format(it) })
     }
 
     @Test
@@ -42,7 +42,7 @@ class ShowcaseCatalogTest {
         assertEquals(TestScenes.index.map { it.key }, entries.map { it.key })
         val showcase = entries.single { it.showcase }
         assertEquals("Dom w marcówkach", showcase.title)
-        assertEquals("Marcówki — moduły, rama, podłoże v3.58.0 (oddany)", showcase.recordTitle)
+        assertEquals("Marcówki — moduły, rama, podłoże v3.59.0 (oddany)", showcase.recordTitle)
         assertFalse(showcase.isDevelopment)
         for ((index, entry) in TestScenes.index.zip(entries)) {
             assertEquals(index.title, entry.recordTitle)
@@ -62,7 +62,7 @@ class ShowcaseCatalogTest {
         val scene = (loaded as SceneLoadResult.Ok).scene
         assertEquals("Dom w marcówkach", scene.title)
         assertEquals("marcowki-c-v35501", scene.key)
-        assertEquals("1921b49a38319ae7d9afeaa285591d2db7ea216293a23042c26fc4696cd74222", scene.bundle.contentHash)
+        assertEquals("426fa17f5d0dd4df40b3ef8f1fcfaadc1c6e16b6fff145974ebdd89213c6be46", scene.bundle.contentHash)
     }
 
     @Test

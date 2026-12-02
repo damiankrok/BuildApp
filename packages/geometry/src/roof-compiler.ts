@@ -429,26 +429,28 @@ export function compileRoofTrims(roof: Roof, g: RoofGeometry): RoofTrim[] {
       // v3.55: an end whose board is a GABLE_FRAME panel compiles only its covering cap here.
       if (!end.frameId) trims.push({ id: `${roof.id}:verge-${side}`, kind: 'VERGE', side: end.side, triangles: chevronSolid(k, end.width - k), materialId: v.materialId })
       if (k > 0) trims.push({ id: `${roof.id}:verge-cap-${side}`, kind: 'VERGE_CAP', side: end.side, triangles: chevronSolid(0, k), materialId: v.cap?.materialId })
-      // v3.55.5 (OWNER: "pod dachem okap nie jest po całej długości"): over a gable frame the eave keeps its face — a band
-      // as tall as the plate's eave face (thickness over cos pitch) under the cap, at both eaves, along the frame's
-      // depth: a 1 mm plate standing EAVE_RETURN_CLEAR_M off the frame's side — flush, to the eye, with the plate's own eave
-      // face over the body, yet never in one plane with the frame
-      if (end.frameId && k > 0) {
-        const h = roof.thickness / Math.cos((roof.pitchDeg * Math.PI) / 180)
-        const band: Triangle[] = []
-        for (const [c, out] of [[cross0, -1], [cross1, 1]] as const) {
-          const cIn = c + out * EAVE_RETURN_CLEAR_M
-          const cOut = c + out * (EAVE_RETURN_CLEAR_M + EAVE_RETURN_DEPTH_M)
-          const lo = Math.min(a0, a1)
-          const hi = Math.max(a0, a1)
-          const yTop = t0 - k
-          const yBot = t0 - Math.max(h, k + 0.02)
-          const origin = P(lo, cIn, yBot)
-          const sub = (q: Vec3): Vec3 => v3(q.x - origin.x, q.y - origin.y, q.z - origin.z)
-          frameBox(band, origin, sub(P(hi, cIn, yBot)), sub(P(lo, cOut, yBot)), sub(P(lo, cIn, yTop)))
-        }
-        trims.push({ id: `${roof.id}:eave-return-${side}`, kind: 'FASCIA', side: end.side, triangles: band })
+    }
+    // v3.55.5 (OWNER: "pod dachem okap nie jest po całej długości"), v3.59.0 (OWNER: "widać, że ściana jest dzielona na
+    // elementy w momencie, jak jest płaska … okap dachu nie był po całej długości"): a roof with a gable frame at an
+    // end has ONE eave board at each eave, along its whole length — over the plate's own eave face and on over the
+    // frames' sides — as tall as the plate's eave face under the cap: a 1 mm plate standing EAVE_RETURN_CLEAR_M off.
+    // It was a piece over each frame only, which met the plate's own face in a seam and read as a second element.
+    if (k > 0 && ends.some((end) => end.frameId)) {
+      const h = roof.thickness / Math.cos((roof.pitchDeg * Math.PI) / 180)
+      const t0 = topOf(cross0)
+      const lo = Math.min(...ends.map((end) => end.e))
+      const hi = Math.max(...ends.map((end) => end.e))
+      const band: Triangle[] = []
+      if (hi - lo > 0.1) for (const [c, out] of [[cross0, -1], [cross1, 1]] as const) {
+        const cIn = c + out * EAVE_RETURN_CLEAR_M
+        const cOut = c + out * (EAVE_RETURN_CLEAR_M + EAVE_RETURN_DEPTH_M)
+        const yTop = t0 - k
+        const yBot = t0 - Math.max(h, k + 0.02)
+        const origin = P(lo, cIn, yBot)
+        const sub = (q: Vec3): Vec3 => v3(q.x - origin.x, q.y - origin.y, q.z - origin.z)
+        frameBox(band, origin, sub(P(hi, cIn, yBot)), sub(P(lo, cOut, yBot)), sub(P(lo, cIn, yTop)))
       }
+      trims.push({ id: `${roof.id}:eave-board`, kind: 'FASCIA', side: ends[0].side, triangles: band })
     }
   }
   if (members.fascia) {

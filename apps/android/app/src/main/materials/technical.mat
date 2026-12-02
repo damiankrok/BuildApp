@@ -38,16 +38,20 @@
 // OWNER (APK 1375, with a reference of small elements travelling as a wave):
 // "aby każda dachówka pojedynczo działała jako element, który się podniesie
 // i będzie widać przerwę między nimi"; "taras też może się pojawiać deska po
-// desce". Two motions, both zero at rest (the material exactly as it was):
-//   `wave`     x, y = direction in plan; z = where the front is along it,
-//              metres; w = the lift at the crest, metres. Each piece rises by
-//              one amount along its own direction when the front reaches its
-//              centre — a little early or late by its number — and tips about
-//              its head. Neighbours stand at different heights: the gaps open.
-//   `assemble` x, y = direction in plan; z = where the front is; w = the height
-//              a piece comes down from, metres. A piece the front has not
-//              reached is not there (drawn at no size); behind the front it
-//              grows about its own centre while it comes down into its place.
+// desce"; (APK 1376) "dach fajnie faluje pojedynczo, ale dzieje się to dopiero
+// po animacji pojawienia się dachówki, a powinno być właśnie to animacją
+// pojawiania się dachu". One motion, zero at rest (the material as it was):
+//   `assemble` x, y = direction in plan; z = where the front is along it,
+//              metres; w = how the pieces arrive (0: all lie in their place).
+//              A piece the front has not reached is not there (drawn at no
+//              size) — it meets the front a little early or late by its own
+//              number. w > 0: behind the front it grows about its own centre
+//              while it comes down w metres into its place (a rafter, a
+//              batten, a board). w < 0: it ARRIVES AS THE WAVE (a tile) — it
+//              appears at the front, rises −w with the crest along its own
+//              direction, tipped about its head, and lies down behind the
+//              crest; neighbours stand at different heights, so the gaps
+//              between them are open while the wave passes.
 material {
     name : ${NAME},
     shadingModel : lit,
@@ -63,7 +67,6 @@ material {
         { type : float3, name : emissive },
         { type : float4, name : pattern },
         { type : float4, name : stylize },
-        { type : float4, name : wave },
         { type : float4, name : assemble }
     ]
 }
@@ -73,36 +76,40 @@ vertex {
 
     void materialVertex(inout MaterialVertexInputs material) {
 #if defined(PIECES)
-        vec4 w = materialParams.wave;
         vec4 a = materialParams.assemble;
-        if (w.w > 0.0 || a.w > 0.0) {
+        if (a.w != 0.0) {
             highp vec2 c = material.uv0;
             float number = material.uv1.y;
             highp vec4 own = getCustom0();
             vec3 up = normalize(own.xyz);
-            if (a.w > 0.0) {
+            {
+                // a.w > 0: a piece comes straight down a.w metres into its place (a rafter, a batten, a board).
+                // a.w < 0: a piece ARRIVES AS THE WAVE (a tile): it appears at the front, rises −a.w with the crest,
+                //          tipped about its head, and lies down behind it — the wave is the laying.
+                bool asWave = a.w < 0.0;
+                float band = asWave ? 2.4 : 1.6;
                 // how far behind the front this piece is, in band lengths: below 0 not here yet, 0..1 arriving
-                float x = (a.z + (number - 0.5) * 0.7 - dot(c, a.xy)) / 1.6;
+                float x = (a.z + (number - 0.5) * 0.7 - dot(c, a.xy)) / band;
                 if (x < 1.0) {
                     float k = clamp(x, 0.0, 1.0);
-                    float s = k * k * (3.0 - 2.0 * k);
                     highp vec3 p = (getUserWorldFromWorldMatrix() * material.worldPosition).xyz;
                     highp vec3 centre = vec3(c.x, own.w, c.y);
-                    // grows from nothing about its own centre, coming down the last of its way
-                    highp vec3 q = mix(centre, p, s) + up * (a.w * (1.0 - s) * (1.0 - s));
+                    highp vec3 q;
+                    if (asWave) {
+                        // grown in the first quarter of its way, then carried over the crest
+                        float g = clamp(k * 4.0, 0.0, 1.0);
+                        float s = g * g * (3.0 - 2.0 * g);
+                        float crest = sin(3.14159265 * k);
+                        crest *= crest;
+                        float rise = -a.w * crest * (0.65 + 0.7 * thash(number + 0.37));
+                        float tip = rise * material.uv1.x * (0.5 + thash(number + 0.71));
+                        q = mix(centre, p, s) + up * (rise + tip);
+                    } else {
+                        float s = k * k * (3.0 - 2.0 * k);
+                        // grows from nothing about its own centre, coming down the last of its way
+                        q = mix(centre, p, s) + up * (a.w * (1.0 - s) * (1.0 - s));
+                    }
                     material.worldPosition.xyz += q - p;
-                }
-            }
-            if (w.w > 0.0) {
-                // the front reaches this piece up to 0.45 m early or late: organic, never a ruler's edge
-                float x = (w.z + (number - 0.5) * 0.9 - dot(c, w.xy)) / 2.2;
-                if (x > 0.0 && x < 1.0) {
-                    float crest = sin(3.14159265 * x);
-                    crest *= crest;
-                    float rise = w.w * crest * (0.65 + 0.7 * thash(number + 0.37));
-                    // tipped about its head: the tail up to as much again
-                    float tip = rise * material.uv1.x * (0.5 + thash(number + 0.71));
-                    material.worldPosition.xyz += up * (rise + tip);
                 }
             }
         }

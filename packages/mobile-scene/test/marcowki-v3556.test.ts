@@ -46,7 +46,13 @@ describe('Marcówki v3.55.6', () => {
 
   it('paints the dark render the elevations\' graphite and carries the eave over both gable frames', () => {
     expect(m.materials.find((x) => x.id === 'mat-render-dark')?.color).toBe('#535556')
-    const returns = scene.meshes.filter((x) => x.objectId === 'roof-main' && x.solidId.startsWith('roof-main:eave-return-'))
-    expect(returns.map((x) => x.solidId).sort()).toEqual(['roof-main:eave-return-max-z', 'roof-main:eave-return-min-z'])
+    // v3.59.0: one eave board at each eave along the whole roof (it was a piece over each frame, met in a seam)
+    const boards = scene.meshes.filter((x) => x.objectId === 'roof-main' && x.solidId === 'roof-main:eave-board')
+    expect(boards).toHaveLength(1)
+    const zs = boards[0].triangles.flatMap((t) => [t.a.z, t.b.z, t.c.z])
+    const frames = m.wallPanels.filter((x) => x.role === 'GABLE_FRAME')
+    expect(Math.min(...zs)).toBeCloseTo(Math.min(...frames.flatMap((f) => [f.start.z, f.end.z])), 6)
+    expect(Math.max(...zs) - Math.min(...zs)).toBeGreaterThan(14)
+    expect(scene.meshes.some((x) => x.solidId.includes(':eave-return-'))).toBe(false)
   })
 })

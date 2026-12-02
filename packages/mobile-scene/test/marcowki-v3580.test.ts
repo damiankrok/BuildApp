@@ -5,7 +5,8 @@
  * the sash opens. General rules and compiler output; nothing names this house.
  */
 import { describe, expect, it } from 'vitest'
-import { FINISH_ALIGN_M, FINISH_ALIGN_STATED_M, FINISH_EDGE_PROPERTY, SURFACE_REGION_OFFSET, SURFACE_REGION_SEAT, SURFACE_REGION_SKIN, applyDeliveryRules, compileBuilding, tidyFinishRegions } from '../../geometry/src/index.js'
+import { COPING_OVERHANG_M } from '../../model/src/index.js'
+import { FINISH_ALIGN_M, FINISH_ALIGN_STATED_M, FINISH_EDGE_PROPERTY, SURFACE_REGION_OFFSET, SURFACE_REGION_SEAT, SURFACE_REGION_SKIN, applyDeliveryRules, compileBuilding, geometryClosureAudit, tidyFinishRegions } from '../../geometry/src/index.js'
 import { serializeModel, validateModel } from '../../model/src/index.js'
 import { SCENES } from '../scripts/scenes.js'
 
@@ -132,5 +133,48 @@ describe("a handle's lever is a piece of its own", () => {
     }
     // a sliding door's grip is no lever, and a fixed handle plate stays a piece of the sash
     expect(scene.meshes.some((m) => m.part === 'WINDOW_HANDLE' && m.motion && !m.motion.lever)).toBe(true)
+  })
+})
+
+describe("v3.59.0: a flat roof's parapet ends in a sheet-metal coping, and the render under it meets the balcony's in one line", () => {
+  const copings = model.linearSolids.filter((x) => x.role === 'COPING')
+  const balcony = model.balconies.find((b) => b.id === 'balcony-front-1')
+  const line = (model.levels.find((l) => l.id === balcony?.levelId)?.elevation ?? Number.NaN) + (balcony?.topOffset ?? Number.NaN)
+
+  it('lays a cap over the parapet and a skirt round its outside, from the balcony\'s top up, in the roof\'s metal', () => {
+    const roof = model.roofs.find((r) => r.id === 'roof-attached-0')
+    const caps = copings.filter((c) => c.id.includes(':coping-cap-'))
+    const skirts = copings.filter((c) => c.id.includes(':coping-skirt-'))
+    expect(caps.length).toBeGreaterThanOrEqual(3)
+    // the outside of this parapet: its front, its far side and its rear — not the side against the house
+    expect(skirts).toHaveLength(3)
+    for (const c of copings) {
+      expect(c.hostId).toBe('roof-attached-0')
+      expect(c.materialId).toBe(roof?.materialId)
+    }
+    // a skirt hangs from over the parapet's top down to the balcony's line, not to the default height
+    for (const c of skirts) expect(c.start.y - c.width / 2).toBeCloseTo(line, 5)
+    // none along the side where the roof meets the house
+    const partyX = roof?.footprint.minX ?? Number.NaN
+    expect(skirts.some((c) => c.start.x === c.end.x && Math.abs(c.start.x - partyX) < 0.2)).toBe(false)
+  })
+
+  it('lies against the parapet, never in it: the band where it was, the skirt proud of it, nothing new for the closure audit', () => {
+    const band = scene.meshes.filter((x) => x.solidId === 'roof-attached-0:fascia-min-z').flatMap((x) => x.triangles.flatMap((t) => [t.a, t.b, t.c]))
+    const slab = scene.meshes.filter((x) => x.objectId === 'balcony-front-1').flatMap((x) => x.triangles.flatMap((t) => [t.a, t.b, t.c]))
+    // the render below the coping is in the balcony's own plane and starts on the balcony's own underside
+    expect(Math.min(...band.map((p) => p.z))).toBeCloseTo(Math.min(...slab.map((p) => p.z)), 6)
+    expect(Math.min(...band.map((p) => p.y))).toBeCloseTo(Math.min(...slab.map((p) => p.y)), 6)
+    const metal = scene.meshes.filter((x) => x.objectId.startsWith('roof-attached-0:coping-')).flatMap((x) => x.triangles.flatMap((t) => [t.a, t.b, t.c]))
+    expect(Math.min(...metal.map((p) => p.z))).toBeCloseTo(Math.min(...band.map((p) => p.z)) - COPING_OVERHANG_M, 5)
+    expect(Math.min(...metal.map((p) => p.y))).toBeCloseTo(line, 5)
+    const key = (f: { code: string; message: string }): string => `${f.code} ${f.message.replace(/[0-9.]+/g, '#')}`
+    const bare = { ...model, linearSolids: model.linearSolids.filter((x) => x.role !== 'COPING') }
+    const before = new Set(geometryClosureAudit(bare, compileBuilding(bare)).findings.map(key))
+    expect(geometryClosureAudit(model, scene).findings.map(key).filter((k) => !before.has(k))).toEqual([])
+  })
+
+  it('is settled: the rules applied again add no second coping', () => {
+    expect(applyDeliveryRules(model).model.linearSolids.filter((x) => x.role === 'COPING')).toHaveLength(copings.length)
   })
 })

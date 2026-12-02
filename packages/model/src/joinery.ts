@@ -173,6 +173,144 @@ export function alignParapetBands(model: CanonicalBuildingModel): { model: Canon
   return aligned.length === 0 ? { model, aligned } : { model: { ...model, roofs }, aligned }
 }
 
+/** v3.59.0: a parapet coping's height where nothing says otherwise, and how far it stands proud of the faces it caps (display assumptions: folded sheet metal). */
+export const COPING_HEIGHT_M = 0.04
+export const COPING_OVERHANG_M = 0.015
+/** v3.59.0: how far over the parapet's top the coping's own top stands (the sheet's fold). */
+export const COPING_RISE_M = 0.006
+
+/**
+ * v3.59.0 (OWNER, APK 1376: "ten gruby pasek nad garażem to tak naprawdę jest blacha … elewacja jest w linii z
+ * kontynuacją na domu, tylko tam jest blacha górą"): the top of a flat roof's parapet is a sheet-metal COPING, an
+ * element of its own, and the render under it ends where the coping begins.
+ *
+ * The parapet of a flat roof is its edge band and the walls standing on its edge (the walls `alignParapetBands`
+ * reads). Round the outside of that parapet — never where it abuts something taller, never on the roof's own side —
+ * runs a SKIRT of sheet metal, `COPING_OVERHANG_M` proud of the face, and over its top lies a CAP, `COPING_RISE_M`
+ * thick: members of role COPING in the roof's material. They lie against the parapet, not in it. Where a balcony
+ * adjoins the roof with its top no more than `PARAPET_BAND_SNAP_M` under the parapet's, the skirt comes down to the
+ * balcony's top — the render of the two then meets in ONE line and what stands above it is metal, not a taller band
+ * of render; otherwise the skirt is `COPING_HEIGHT_M` tall. Nothing of the parapet moves. Parapets square to the
+ * model's axes only (another is left as it is). Idempotent.
+ */
+export function assignParapetCopings(model: CanonicalBuildingModel): { model: CanonicalBuildingModel; coped: string[] } {
+  const coped: string[] = []
+  const r6 = (v: number): number => Math.round(v * 1e6) / 1e6
+  const elevation = new Map(model.levels.map((l) => [l.id, l.elevation]))
+  const added: CanonicalBuildingModel['linearSolids'] = []
+  type Rect = { x0: number; x1: number; z0: number; z1: number }
+  const wallRect = (w: CanonicalBuildingModel['walls'][number]): Rect | undefined => {
+    const dx = w.end.x - w.start.x
+    const dz = w.end.z - w.start.z
+    const L = Math.hypot(dx, dz)
+    if (L < 1e-6 || (Math.abs(dx) > 1e-6 && Math.abs(dz) > 1e-6)) return undefined
+    // inward of the outer-face line: (-uz, ux)
+    const nx = (-dz / L) * w.thickness
+    const nz = (dx / L) * w.thickness
+    const xs = [w.start.x, w.end.x, w.start.x + nx, w.end.x + nx]
+    const zs = [w.start.z, w.end.z, w.start.z + nz, w.end.z + nz]
+    return { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) }
+  }
+  for (const r of model.roofs) {
+    const fascia = r.edgeMembers?.fascia
+    if (r.kind !== 'FLAT' || !fascia || !r.materialId) continue
+    if (model.linearSolids.some((s) => s.role === 'COPING' && s.hostId === r.id)) continue
+    const base = elevation.get(r.levelId) ?? 0
+    const fp = r.footprint
+    const top = base + r.eaveOffset + fascia.topOffset
+    const onEdge = (x: number, z: number): boolean => {
+      const inX = x >= fp.minX - 0.05 && x <= fp.maxX + 0.05
+      const inZ = z >= fp.minZ - 0.05 && z <= fp.maxZ + 0.05
+      return inX && inZ && (Math.abs(x - fp.minX) < 0.6 || Math.abs(x - fp.maxX) < 0.6 || Math.abs(z - fp.minZ) < 0.6 || Math.abs(z - fp.maxZ) < 0.6)
+    }
+    // the parapet in plan: the edge band's strips and the parapet walls
+    const d = fascia.depth
+    const parts: Rect[] = fascia.sides.map((side) =>
+      side === 'MIN_Z' ? { x0: fp.minX, x1: fp.maxX, z0: fp.minZ, z1: fp.minZ + d } : side === 'MAX_Z' ? { x0: fp.minX, x1: fp.maxX, z0: fp.maxZ - d, z1: fp.maxZ } : side === 'MIN_X' ? { x0: fp.minX, x1: fp.minX + d, z0: fp.minZ, z1: fp.maxZ } : { x0: fp.maxX - d, x1: fp.maxX, z0: fp.minZ, z1: fp.maxZ },
+    )
+    const own = new Set<string>()
+    for (const w of model.walls) {
+      if (w.kind !== 'EXTERIOR' || w.levelId !== r.levelId || !onEdge(w.start.x, w.start.z) || !onEdge(w.end.x, w.end.z)) continue
+      if (Math.abs((elevation.get(w.levelId) ?? 0) + w.baseOffset + w.height - top) > 1e-3) continue
+      const rect = wallRect(w)
+      if (!rect) continue
+      parts.push(rect)
+      own.add(w.id)
+    }
+    if (parts.length === 0) continue
+    // what stands taller beside it: there the parapet ends against a wall or a frame, and has no metal
+    const taller: Rect[] = [
+      ...model.walls.filter((w) => !own.has(w.id) && (elevation.get(w.levelId) ?? 0) + w.baseOffset + w.height > top + 0.2).flatMap((w) => wallRect(w) ?? []),
+      ...model.wallPanels.map((p) => {
+        const t = p.thickness
+        return { x0: Math.min(p.start.x, p.end.x) - (Math.abs(p.end.x - p.start.x) < 1e-6 ? t : 0), x1: Math.max(p.start.x, p.end.x) + (Math.abs(p.end.x - p.start.x) < 1e-6 ? t : 0), z0: Math.min(p.start.z, p.end.z) - (Math.abs(p.end.z - p.start.z) < 1e-6 ? t : 0), z1: Math.max(p.start.z, p.end.z) + (Math.abs(p.end.z - p.start.z) < 1e-6 ? t : 0) }
+      }),
+    ]
+    const inside = (q: Rect, x: number, z: number): boolean => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1
+    // the line the render ends at: the top of a balcony that adjoins the roof just under the parapet's top
+    const lines = model.balconies
+      .filter((b) => b.footprint.minX <= fp.maxX + 0.05 && b.footprint.maxX >= fp.minX - 0.05 && b.footprint.minZ <= fp.maxZ + 0.05 && b.footprint.maxZ >= fp.minZ - 0.05)
+      .map((b) => (elevation.get(b.levelId) ?? 0) + b.topOffset)
+      .filter((y) => top - y > 1e-4 && top - y <= PARAPET_BAND_SNAP_M)
+    const bottom = lines.length > 0 ? Math.max(...lines) : top - COPING_HEIGHT_M
+    const why = `the sheet-metal coping of the parapet of flat roof ${r.id}: from ${lines.length > 0 ? 'the top of the balcony that adjoins it' : `${COPING_HEIGHT_M} m under its top`} to its top; its height, rise and overhang are display assumptions (v3.59 coping rule)`
+    const member = (id: string, x0: number, z0: number, x1: number, z1: number, y: number, width: number, depth: number): void => {
+      coped.push(id)
+      added.push({ id, levelId: r.levelId, hostId: r.id, role: 'COPING', start: { x: r6(x0), y: r6(y), z: r6(z0) }, end: { x: r6(x1), y: r6(y), z: r6(z1) }, width: r6(width), depth: r6(depth), materialId: r.materialId as string, evidence: { status: 'GEOMETRIC_INFERRED', interpretation: why } })
+    }
+    // the parapet's cells on the grid of its parts' own edges
+    const xs = [...new Set(parts.flatMap((q) => [r6(q.x0), r6(q.x1)]))].sort((a, b) => a - b)
+    const zs = [...new Set(parts.flatMap((q) => [r6(q.z0), r6(q.z1)]))].sort((a, b) => a - b)
+    const covered = (i: number, j: number): boolean => i >= 0 && j >= 0 && i + 1 < xs.length && j + 1 < zs.length && parts.some((q) => inside(q, (xs[i] + xs[i + 1]) / 2, (zs[j] + zs[j + 1]) / 2))
+    // the cap: over every cell, a run of cells along x one member
+    let caps = 0
+    for (let j = 0; j + 1 < zs.length; j++) {
+      for (let i = 0; i + 1 < xs.length; i++) {
+        if (!covered(i, j)) continue
+        let k = i
+        while (covered(k + 1, j)) k++
+        const [x0, x1, z0, z1] = [xs[i], xs[k + 1], zs[j], zs[j + 1]]
+        const y = top + COPING_RISE_M / 2
+        if (x1 - x0 >= z1 - z0) member(`${r.id}:coping-cap-${caps++}`, x0, (z0 + z1) / 2, x1, (z0 + z1) / 2, y, COPING_RISE_M, z1 - z0)
+        else member(`${r.id}:coping-cap-${caps++}`, (x0 + x1) / 2, z0, (x0 + x1) / 2, z1, y, COPING_RISE_M, x1 - x0)
+        i = k
+      }
+    }
+    // the skirt: along every outside edge of the parapet, runs of cell edges joined
+    const height = top + COPING_RISE_M - bottom
+    const yMid = (top + COPING_RISE_M + bottom) / 2
+    const o = COPING_OVERHANG_M
+    const free = (x: number, z: number): boolean => !(x > fp.minX + 0.01 && x < fp.maxX - 0.01 && z > fp.minZ + 0.01 && z < fp.maxZ - 0.01) && !taller.some((q) => inside(q, x, z))
+    let skirts = 0
+    // edges along x: below (towards −z) and above (towards +z) each row
+    for (let j = 0; j + 1 < zs.length; j++) for (const [dj, zEdge, out] of [[-1, zs[j], -1], [1, zs[j + 1], 1]] as const) {
+      let from: number | undefined
+      for (let i = 0; i <= xs.length - 1; i++) {
+        const edge = i + 1 < xs.length && covered(i, j) && !covered(i, j + dj) && free((xs[i] + xs[i + 1]) / 2, zEdge + out * 0.05)
+        if (edge && from === undefined) from = xs[i]
+        if (!edge && from !== undefined) {
+          member(`${r.id}:coping-skirt-${skirts++}`, from, zEdge + (out * o) / 2, xs[i], zEdge + (out * o) / 2, yMid, height, o)
+          from = undefined
+        }
+      }
+    }
+    // edges along z: left (towards −x) and right (towards +x) of each column
+    for (let i = 0; i + 1 < xs.length; i++) for (const [di, xEdge, out] of [[-1, xs[i], -1], [1, xs[i + 1], 1]] as const) {
+      let from: number | undefined
+      for (let j = 0; j <= zs.length - 1; j++) {
+        const edge = j + 1 < zs.length && covered(i, j) && !covered(i + di, j) && free(xEdge + out * 0.05, (zs[j] + zs[j + 1]) / 2)
+        if (edge && from === undefined) from = zs[j]
+        if (!edge && from !== undefined) {
+          member(`${r.id}:coping-skirt-${skirts++}`, xEdge + (out * o) / 2, from, xEdge + (out * o) / 2, zs[j], yMid, height, o)
+          from = undefined
+        }
+      }
+    }
+  }
+  if (added.length === 0) return { model, coped: [] }
+  return { model: { ...model, linearSolids: [...model.linearSolids, ...added] }, coped }
+}
+
 /** v3.55.8: a stair handrail's height over the nosings (a display assumption, the common 0.9 m). */
 export const STAIR_BALUSTRADE_HEIGHT_M = 0.9
 

@@ -946,7 +946,7 @@ export const SCENES: readonly SceneSpec[] = [
   // No rule names this house; the showcase, and the one scene the app ships.
   {
     key: 'marcowki-c-v35501',
-    title: 'Marcówki — moduły, rama, podłoże v3.58.0 (oddany)',
+    title: 'Marcówki — moduły, rama, podłoże v3.59.0 (oddany)',
     subtitle: 'ODDANY: v3.54.23 przez reguły ogólne i odczyt perspektyw przez wykonawcę korekt (SET_MODULE, SET_LINING)',
     showcase: {
       title: 'Dom w marcówkach',

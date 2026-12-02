@@ -7,7 +7,6 @@ import com.buildplan.preview.presentation.PresentationMode
 import com.buildplan.preview.presentation.RoofCover
 import com.buildplan.preview.presentation.RoofCoverSpec
 import com.buildplan.preview.presentation.LookPalette
-import com.buildplan.preview.presentation.TileWave
 import com.buildplan.preview.render.RenderStyle
 import com.buildplan.preview.scene.BundleMaterial
 import com.buildplan.preview.scene.GeometryPart
@@ -118,15 +117,16 @@ class PiecesAndLeversTest {
         var last = Float.NEGATIVE_INFINITY
         for (t in 0 until a.DURATION_MS step 50) { val f = a.params(b, t)!![2]; assertTrue(f >= last); last = f }
         assertTrue("an element on its way has none of its pieces", a.PENDING[2] < -1e5f && a.PENDING[3] > 0f)
-        // the wave that follows still crosses the whole roof
-        assertNotNull(TileWave.params(b, 0L))
-        assertNull(TileWave.params(b, TileWave.DURATION_MS))
+        // a wave runs at its own band
+        val wave = a.params(b, a.DURATION_MS - 1, asWave = true) ?: error("running until its end")
+        assertTrue((wave[2] - a.SPREAD_M - along.second) / a.WAVE_BAND_M >= 0.995)
+        assertEquals(-a.WAVE_HEIGHT_M.toFloat(), wave[3], 0f)
     }
 
     @Test
     fun `every tile says which tile it is, and stands over the battens`() {
         val spec = RoofCoverSpec.DEFAULT
-        assertTrue("the tiles hang over their battens", spec.lift > RoofCover.COUNTER_BATTEN_HEIGHT + RoofCover.BATTEN_HEIGHT)
+        assertTrue("the tiles hang over their battens", spec.lift > RoofCover.BATTEN_HEIGHT)
         val batches = RoofCover.of(scene)
         assertTrue(batches.isNotEmpty())
         for (batch in batches) {
@@ -144,11 +144,23 @@ class PiecesAndLeversTest {
                 val tails = (0 until RoofCover.VERTICES_ACROSS).map { batch.tileData[first + it * Pieces.STRIDE + 2] }
                 assertTrue(heads.max() <= tails.min() + 1e-6f)
             }
-            val structure = batch.structure ?: error("${batch.objectId} has no battens")
+            val structure = batch.structure ?: error("${batch.objectId} has no timber")
             assertTrue("a batten under every course", structure.battenCount >= 10)
-            assertTrue("counter-battens up the slope", structure.counterBattenCount >= 4)
+            assertTrue("rafters up the slope", structure.rafterCount >= 4)
             assertEquals(0, structure.indices.size % 3)
             assertTrue(structure.indices.all { it in 0 until structure.vertexCount })
+            assertEquals(structure.vertexCount * Pieces.STRIDE, structure.pieceData.size)
+            // a member is a box of its own — 24 vertices, 12 triangles — and every vertex says which member
+            assertEquals((structure.battenCount + structure.rafterCount) * 24, structure.vertexCount)
+            assertEquals(structure.rafterCount * 36, structure.rafterIndexCount)
+            for (m in 0 until structure.vertexCount / 24) for (v in 1 until 24) for (k in listOf(0, 1, 3, 7)) {
+                assertEquals(structure.pieceData[m * 24 * Pieces.STRIDE + k], structure.pieceData[(m * 24 + v) * Pieces.STRIDE + k], 0f)
+            }
+            // the sheet metal that closes the covering: this gable roof has four verges and two ridge cappings
+            val flashing = batch.flashing ?: error("${batch.objectId} has no flashing")
+            assertEquals(batch.objectId, 4, flashing.vergeCount)
+            assertEquals(batch.objectId, 2, flashing.ridgeCount)
+            assertTrue(flashing.indices.all { it in 0 until flashing.vertexCount })
         }
     }
 
@@ -196,5 +208,19 @@ class PiecesAndLeversTest {
         val battens = PresentationMode.REALISTIC.battenAppearance()
         assertTrue(battens.red > battens.green && battens.green > battens.blue)
         assertEquals(RenderStyle.srgbToLinear(RenderStyle.parseHexColor(com.buildplan.preview.presentation.BATTEN_TIMBER)[0]), battens.red, 1e-6f)
+    }
+
+    @Test
+    fun `in clay a facade frame is one surface with its wall, and flashings are the covering a step darker`() {
+        val study = com.buildplan.preview.presentation.StudyPalette
+        val frame = study.appearanceOf(PresentationMode.CLAY, GeometryPart.WALL_PANEL, SemanticGroup.FACADE_FRAME)
+        val wall = study.appearanceOf(PresentationMode.CLAY, GeometryPart.WALL, SemanticGroup.WALL_MAIN)
+        assertEquals(wall.red, frame.red, 0f); assertEquals(wall.green, frame.green, 0f); assertEquals(wall.blue, frame.blue, 0f)
+        for (mode in PresentationMode.entries.filter { it.showsRoofCover }) {
+            val cover = mode.coverAppearance(null)
+            val metal = mode.flashingAppearance(null)
+            assertEquals("$mode", cover.red * com.buildplan.preview.presentation.FLASHING_SHADE, metal.red, 1e-6f)
+            assertTrue("$mode: metal is smoother than tile", metal.roughness <= cover.roughness)
+        }
     }
 }

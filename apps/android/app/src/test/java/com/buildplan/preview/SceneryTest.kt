@@ -1,5 +1,7 @@
 package com.buildplan.preview
 
+import com.buildplan.preview.math.Bounds
+import com.buildplan.preview.math.Vec3
 import com.buildplan.preview.presentation.GroundFootprint
 import com.buildplan.preview.presentation.PathAxis
 import com.buildplan.preview.presentation.PresentationMode
@@ -81,6 +83,22 @@ class SceneryTest {
         for (i in plants.indices) for (j in i + 1 until plants.size) {
             assertTrue("two plants ${i} and ${j} apart", hypot(plants[i].x - plants[j].x, plants[i].z - plants[j].z) >= 1.5)
         }
+    }
+
+    @Test
+    fun `a path leaves the way the door faces, however near the terrace's side lies to the house's`() {
+        // a terrace across a corner: its side is 7 mm from the house's side, its front 15 mm from the house's front
+        val house = Bounds(Vec3(0.0, 0.0, -0.015), Vec3(12.0575, 6.0, 9.0))
+        val terrace = Bounds(Vec3(2.0, 0.0, 0.0), Vec3(12.05, 0.15, 2.0))
+        val door = Bounds(Vec3(4.2, 0.15, 2.0), Vec3(5.2, 2.3, 2.1))
+        val axis = PathAxis.from(house, terrace, door, 6.0, 4.5, 14.0)!!
+        assertEquals(4.7, axis.startX, 1e-9)
+        assertEquals(0.0, axis.startZ, 1e-9)
+        assertEquals(-1.0, axis.dirZ, 1e-9)
+        // a door in the side wall leaves by the side
+        val side = PathAxis.from(house, terrace, Bounds(Vec3(11.9, 0.15, 0.5), Vec3(12.0, 2.3, 1.5)), 6.0, 4.5, 14.0)!!
+        assertEquals(1.0, side.dirX, 1e-9)
+        assertEquals(12.05, side.startX, 1e-9)
     }
 
     @Test

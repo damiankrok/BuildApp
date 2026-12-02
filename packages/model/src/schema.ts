@@ -821,7 +821,7 @@ export const LinearSolidSchema = z
      * The role adds meaning, never geometry: the box is the same box.
      */
     role: z
-      .enum(['COLUMN', 'POST', 'BEAM', 'LINTEL', 'RAFTER', 'PERGOLA_POST', 'PERGOLA_BEAM', 'FASCIA', 'VERGE_BOARD', 'FACADE_MEMBER', 'DECORATIVE', 'UNKNOWN_MEMBER'])
+      .enum(['COLUMN', 'POST', 'BEAM', 'LINTEL', 'RAFTER', 'PERGOLA_POST', 'PERGOLA_BEAM', 'FASCIA', 'VERGE_BOARD', 'FACADE_MEMBER', 'DECORATIVE', 'UNKNOWN_MEMBER', /* v3.59.0 (additive): the sheet-metal cap along a parapet's top */ 'COPING'])
       .optional(),
     /**
      * A stated end cut (1.6.0): the member ends in this plane instead of
@@ -840,7 +840,7 @@ export type MemberRole = NonNullable<LinearSolid['role']>
 /** Roles whose member stands vertically: a column, a post. */
 export const VERTICAL_MEMBER_ROLES: readonly MemberRole[] = ['COLUMN', 'POST', 'PERGOLA_POST']
 /** Roles whose member lies horizontally: a beam, a lintel, a pergola beam, a fascia board along an eave. */
-export const HORIZONTAL_MEMBER_ROLES: readonly MemberRole[] = ['BEAM', 'LINTEL', 'PERGOLA_BEAM', 'FASCIA']
+export const HORIZONTAL_MEMBER_ROLES: readonly MemberRole[] = ['BEAM', 'LINTEL', 'PERGOLA_BEAM', 'FASCIA', 'COPING']
 /** Roles that carry load in the sense a viewer groups as "structural members". */
 export const STRUCTURAL_MEMBER_ROLES: readonly MemberRole[] = ['COLUMN', 'POST', 'BEAM', 'LINTEL', 'RAFTER', 'PERGOLA_POST', 'PERGOLA_BEAM']
 

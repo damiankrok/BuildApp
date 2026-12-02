@@ -262,8 +262,8 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                 entrance = null
                 entrancePending = null
                 speckLifts = emptyMap()
-                waves.clear()
                 assemblies.clear()
+                roofBuilds.clear()
                 visitingRoomId = null
                 loadRoomNames(model.key)
                 lifts.clear()
@@ -865,13 +865,17 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
 
     private val lifts = HashMap<String, LiftRun>()
 
-    /** The roofs whose covering is in its wave, with the frame clock at which each landed. */
-    private val waves = HashMap<String, Long>()
+    /** v3.58.0: the elements whose pieces are assembling (a deck's boards, a terrace's slabs), with the frame clock at which each took its place. */
+    private val assemblies = HashMap<String, Long>()
 
-    /** v3.58.0: the elements whose pieces are assembling, with the frame clock at which each took its place and whether a wave follows (a roof). */
-    private class AssemblyRun(val startClock: Long, val thenWave: Boolean)
+    /**
+     * v3.59.0: the roofs being built (`presentation.RoofBuild`), with the frame clock at which each begins. A tiled
+     * roof is not set down whole: its rafters, its battens and its tiles come in, in that order.
+     */
+    private val roofBuilds = HashMap<String, Long>()
 
-    private val assemblies = HashMap<String, AssemblyRun>()
+    /** The roofs that carry a covering in the look shown (the renderer's word, told every frame): the roofs a build is played on. */
+    var coveredRoofs: Set<String> = emptySet()
 
     /** What was in view at the last frame, to tell what has just come into view; null before the first frame of a house. */
     private var liftSeen: Set<String>? = null
@@ -912,7 +916,11 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                     run != null && step != null -> e.spreadIn(run.schedule, step) / (arriving.size - 1)
                     else -> minOf(lift.STAGGER_MS, lift.STAGGER_MAX_MS / (arriving.size - 1))
                 }
-                for ((i, obj) in arriving.withIndex()) lifts[obj.id] = LiftRun(lift.kindOf(obj.parts.map { it.part }), first + i * gap)
+                for ((i, obj) in arriving.withIndex()) {
+                    // v3.59.0: a roof with a covering is built piece by piece instead of being set down
+                    if (obj.id in coveredRoofs) roofBuilds[obj.id] = first + i * gap
+                    else lifts[obj.id] = LiftRun(lift.kindOf(obj.parts.map { it.part }), first + i * gap)
+                }
             }
         }
         if (lifts.isEmpty()) return emptyMap()
@@ -926,28 +934,9 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
             // v3.58.0: an element that has just taken its place lays its pieces — a roof its tiles (then their wave),
             // a terrace its boards — one after another (`PieceAssembly`); an element with no pieces is not affected
             val kind = lifts[id]?.kind
-            if (kind != null && kind != com.buildplan.preview.presentation.LiftKind.PULSE && kind != com.buildplan.preview.presentation.LiftKind.SPECK) {
-                assemblies[id] = AssemblyRun(clock, thenWave = kind == com.buildplan.preview.presentation.LiftKind.DROP)
-            }
+            if (kind != null && kind != com.buildplan.preview.presentation.LiftKind.PULSE && kind != com.buildplan.preview.presentation.LiftKind.SPECK) assemblies[id] = clock
             lifts.remove(id)
         }
-        return out
-    }
-
-    /**
-     * v3.57.1: the material's `wave` for each roof whose covering is in its wave now (`presentation.TileWave`), by
-     * roof id; empty when every roof lies still.
-     */
-    fun wavesAt(): Map<String, List<Float>> {
-        if (waves.isEmpty()) return emptyMap()
-        val model = scene ?: return emptyMap()
-        val out = HashMap<String, List<Float>>(waves.size)
-        val done = ArrayList<String>()
-        for ((id, start) in waves) {
-            val params = model.objectById(id)?.let { com.buildplan.preview.presentation.TileWave.params(it.bounds, motionClockMs - start) }
-            if (params == null) done.add(id) else out[id] = params.toList()
-        }
-        for (id in done) waves.remove(id)
         return out
     }
 
@@ -965,15 +954,29 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
             if (run.kind != com.buildplan.preview.presentation.LiftKind.PULSE && run.kind != com.buildplan.preview.presentation.LiftKind.SPECK) out[id] = a.PENDING
         }
         val done = ArrayList<String>()
-        for ((id, run) in assemblies) {
+        for ((id, start) in assemblies) {
             if (id in lifts) continue
-            val params = model.objectById(id)?.let { a.params(it.bounds, motionClockMs - run.startClock) }
+            val params = model.objectById(id)?.let { a.params(it.bounds, motionClockMs - start) }
             if (params == null) done.add(id) else out[id] = params.toList()
         }
-        for (id in done) {
-            if (assemblies[id]?.thenWave == true) waves[id] = motionClockMs
-            assemblies.remove(id)
+        for (id in done) assemblies.remove(id)
+        return out
+    }
+
+    /**
+     * v3.59.0: what is drawn of each roof being built now (`presentation.RoofBuild`), by roof id; empty when every
+     * roof is whole. A roof that no longer carries a covering in the look shown is whole at once.
+     */
+    fun roofBuildsAt(): Map<String, com.buildplan.preview.presentation.RoofBuild.Frame> {
+        if (roofBuilds.isEmpty()) return emptyMap()
+        val model = scene ?: return emptyMap()
+        val out = HashMap<String, com.buildplan.preview.presentation.RoofBuild.Frame>(roofBuilds.size)
+        val done = ArrayList<String>()
+        for ((id, start) in roofBuilds) {
+            val frame = if (id in coveredRoofs) model.objectById(id)?.let { com.buildplan.preview.presentation.RoofBuild.at(it.bounds, motionClockMs - start) } else null
+            if (frame == null) done.add(id) else out[id] = frame
         }
+        for (id in done) roofBuilds.remove(id)
         return out
     }
 
