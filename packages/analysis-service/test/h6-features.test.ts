@@ -258,3 +258,18 @@ describe('H6 (ADR-H6-7): an opening in the face another body stands against is o
     expect(facesAnotherBody(m, w, m.openings.find((o) => o.id === 'V') as never)).toBe(false)
   })
 })
+
+describe('H6: a pergola whose inner edge is read a little inside its host wall stands against that wall', () => {
+  const pergola = (m: CanonicalBuildingModel, depth: [number, number]) => propose(m, { proposalId: `pg6-${depth.join('-')}`, operation: 'ADD_PERGOLA', patch: { picture: 2, box: { x0: fCol(2), x1: fCol(6), y0: row(2.6), y1: row(0) }, depthPicture: 3, depthBox: { x0: lCol(depth[1]), x1: lCol(depth[0]), y0: row(2.6), y1: row(0) }, material: 'TIMBER' } })
+  it('read 0.3 m inside the front wall: built against it (live run 3 refused it as standing inside the house)', () => {
+    const m = house()
+    const out = run(m, [pergola(m, [-2.5, 0.3])])
+    expect(out.records[0].status, out.records[0].why).toBe('COMMITTED')
+    const a = out.model.assemblies.find((x) => x.kind === 'PERGOLA')
+    expect(a?.hostIds).toEqual(['g-w0'])
+  })
+  it('counter-trial: a frame whose plan another wall of the house crosses well inside is still refused', () => {
+    const m = house([{ type: 'createWallRing', id: 'k', levelId: 'l0', polygon: [{ x: 3, z: -3 }, { x: 5, z: -3 }, { x: 5, z: -0.01 }, { x: 3, z: -0.01 }], thickness: 0.3, height: 2.8, baseOffset: 0, kind: 'EXTERIOR', cornerOwnership: 'ALTERNATE' }] as BuildingCommand[])
+    expect(run(m, [pergola(m, [-2.5, 0])]).records[0].status).not.toBe('COMMITTED')
+  })
+})

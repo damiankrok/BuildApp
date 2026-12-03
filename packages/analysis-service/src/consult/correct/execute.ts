@@ -1242,7 +1242,9 @@ function bindAddPergola(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
   const overlap = (w: Wall): number => Math.max(0, Math.min(Math.max(w.start[ax], w.end[ax]), a1) - Math.max(Math.min(w.start[ax], w.end[ax]), a0)) / (a1 - a0)
   const host = walls.filter((w) => overlap(w) >= 0.5 && Math.abs(w.start[bx] - near) <= w.thickness + 0.4).sort((u, v) => Math.abs(u.start[bx] - near) - Math.abs(v.start[bx] - near))[0]
   if (!host) return { status: 'INVALID', code: 'NOT_AGAINST_HOUSE', why: `no exterior wall along ${a0.toFixed(2)}..${a1.toFixed(2)} m stands at its inner edge (${near.toFixed(2)} m): a frame seen face-on from the ${view.side.toLowerCase()} side and ${(c1 - c0).toFixed(2)} m deep does not meet the house there` }
-  const inside = walls.find((w) => overlap(w) > 0.2 && w.start[bx] - c0 > 0.2 && c1 - w.start[bx] > 0.2)
+  // H6: the host wall is where the inner edge is snapped (the ledger lies on its face): an inner edge read up to the host's
+  // thickness and 0.4 m past that face is the host's line, never a wall 'inside' the frame (live run 3 lost the garden pergola so)
+  const inside = walls.find((w) => overlap(w) > 0.2 && Math.abs(w.start[bx] - host.start[bx]) > 0.05 && w.start[bx] - c0 > 0.2 && c1 - w.start[bx] > 0.2)
   if (inside) return { status: 'INVALID', code: 'INSIDE_BUILDING', why: `${inside.id} runs through the frame's plan (${c0.toFixed(2)}..${c1.toFixed(2)} m): it would stand inside the house` }
   // one frame seen again (the other orientation of the same pair, a second reader) is that frame: a pergola whose posts
   // stand within this rectangle is not doubled
