@@ -125,6 +125,17 @@ describe('H7: ADD_DORMER — a dormer stated on the elevation it faces, one inse
     const roof = out.model.assemblies.find((a) => a.id === 'roof')
     expect(roof?.kind === 'ROOF' && roof.dormerIds.length).toBe(2)
   })
+  it('a stack may rise through the dormer\'s own roof; one standing on its front wall is two readings of one place', () => {
+    const withStack = (x: number, z: number): CanonicalBuildingModel => {
+      const r = applyCommands(house(), [{ type: 'placeChimney', id: 'stack', levelId: 'l0', footprint: { minX: x, maxX: x + 0.4, minZ: z, maxZ: z + 0.4 }, baseOffset: 0, height: 7.5 }] as BuildingCommand[])
+      if (r.failedAt !== undefined) throw new Error(JSON.stringify(r.results[r.failedAt]))
+      return r.model
+    }
+    const behind = withStack(4.8, 1.2)
+    expect(run(behind, picture([box]), [dormer(behind, box)]).records[0].status).toBe('COMMITTED')
+    const onFront = withStack(4.8, 0.2)
+    expect(run(onFront, picture([box]), [dormer(onFront, box)]).records[0].status).toBe('DUPLICATE')
+  })
   it('a set-back shed dormer stands up the slope', () => {
     const m = house()
     const b = dBox(3, 6, 4.2, 4.6)

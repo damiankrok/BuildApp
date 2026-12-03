@@ -2216,7 +2216,9 @@ function bindAddDormer(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
   if (L.cutOutline.some((q) => !insidePoly(shrink(q), host.boundary))) return { status: 'INVALID', code: 'NOT_ON_THE_SLOPE', why: `the hole it cuts leaves ${host.id} (it reaches past the ridge, a hip or a valley)`, record }
   const cb = { minX: Math.min(...L.cutOutline.map((q) => q.x)), maxX: Math.max(...L.cutOutline.map((q) => q.x)), minZ: Math.min(...L.cutOutline.map((q) => q.z)), maxZ: Math.max(...L.cutOutline.map((q) => q.z)) }
   const hits = (q: { minX: number; maxX: number; minZ: number; maxZ: number }): boolean => Math.min(q.maxX, cb.maxX) - Math.max(q.minX, cb.minX) > 0.02 && Math.min(q.maxZ, cb.maxZ) - Math.max(q.minZ, cb.minZ) > 0.02
-  const clash = [...base.roofOpenings.filter((o) => o.roofId === host.id && hits(o.footprint)).map((o) => o.id), ...base.chimneys.filter((c) => hits(c.footprint)).map((c) => c.id)]
+  // a stack may rise through the dormer's own roof (a penetration the roof module trims round), never through its front wall or a cheek
+  const throughWall = (q: { minX: number; maxX: number; minZ: number; maxZ: number }): boolean => [L.frontWall, ...L.cheeks].some((w) => { const t = w.thickness; const xs = [w.start.x, w.end.x]; const zs = [w.start.z, w.end.z]; return Math.min(q.maxX, Math.max(...xs) + t) - Math.max(q.minX, Math.min(...xs) - t) > 0 && Math.min(q.maxZ, Math.max(...zs) + t) - Math.max(q.minZ, Math.min(...zs) - t) > 0 })
+  const clash = [...base.roofOpenings.filter((o) => o.roofId === host.id && hits(o.footprint)).map((o) => o.id), ...base.chimneys.filter((c) => hits(c.footprint) && throughWall(c.footprint)).map((c) => c.id)]
   if (clash.length > 0) return { status: 'DUPLICATE', code: 'ROOF_OPENING_ALREADY_THERE', why: `${clash.join(', ')} already stand${clash.length === 1 ? 's' : ''} where the dormer would cut ${host.id}: two readings of one place, neither set aside here`, record }
   // the source gate on the roof's own band, as for a roof window: the source draws something distinct in the box
   const sup = placed
