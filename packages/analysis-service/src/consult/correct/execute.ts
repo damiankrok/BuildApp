@@ -271,6 +271,12 @@ export const PLAN_SPAN_AGREE = 0.7
 export const HEAD_CUT_MAX_SHARE = 0.25
 /** v3.54.19: an opening running past the end of a wall is kept in that wall when at least this share of its width lies in it. */
 export const END_CLIP_MIN_SHARE = 0.85
+/** H5 (ADR-H5-2): the share of an absorbed opening's own area that must lie within the new shape (tolerance included). */
+export const ABSORB_MIN_INSIDE_SHARE = 0.6
+/** H5 (ADR-H5-4): how far (m) an elevation sketch's ends may stand from a plan-placed opening's and still be read as the same opening placed by the plan. */
+export const PLAN_ALONG_KEEP_M = 0.4
+/** H5 (ADR-H5-4): the provenance of an offset or a width that the plan (its gap or its print) gave. */
+export const PLAN_PLACED_STATUSES: readonly string[] = ['SOURCE_EXACT', 'SOURCE_CORROBORATED', 'SOURCE_DERIVED']
 export type OpeningPatchKindExact = 'WINDOW' | 'DOOR' | 'GLAZED_DOOR' | 'GARAGE_DOOR'
 /** A2: the exact kind of a model opening, from its fill (a glazed leaf, a garage door), never WINDOW / not-WINDOW. */
 export function kindOfOpening(m: CanonicalBuildingModel, id: string): OpeningPatchKindExact | undefined {
@@ -534,6 +540,23 @@ function bindOpening(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
   let a1 = r6(Math.max(...xs))
   const y0 = r6(yOf(pr, box.y1))
   let y1 = r6(yOf(pr, box.y0))
+  // H5 (ADR-H5-4; independent Marcówki test: three ground-floor openings moved 0.20–0.26 m off the plan by elevation
+  // sketches): along its wall, an opening the PLAN placed (offset and width read from the plan or its print) outranks an
+  // elevation sketch's reading of the same opening. The sketch's update keeps the plan's interval where both its ends lie
+  // within PLAN_ALONG_KEEP_M of the plan's — what the sketch adds (sill, head, kind) is applied; the shift is named.
+  // A larger disagreement is not this case (the plan's gap may be another opening) and is judged as before.
+  let planKept: { fromM: [number, number]; toM: [number, number] } | undefined
+  if (existing && p.origin === 'SKETCH') {
+    const sp = openingSpan(m, existing)
+    const ev = existing.evidence
+    const read = (k: string): boolean => PLAN_PLACED_STATUSES.includes(String(ev?.properties?.[k]))
+    if (sp && sp.side === view.side && read('offset') && read('width') && Math.abs(sp.a0 - a0) <= PLAN_ALONG_KEEP_M && Math.abs(sp.a1 - a1) <= PLAN_ALONG_KEEP_M && Math.max(Math.abs(sp.a0 - a0), Math.abs(sp.a1 - a1)) > 0.02) {
+      planKept = { fromM: [a0, a1], toM: [r6(sp.a0), r6(sp.a1)] }
+      ;[a0, a1] = planKept.toM
+      const px = [pxOf(pr, a0), pxOf(pr, a1)]
+      box = { ...box, x0: Math.min(...px), x1: Math.max(...px) }
+    }
+  }
   // v3.54.19: an opening that lies almost wholly in one wall and runs a few centimetres past its END (the line between two
   // bodies is where the outline's step was traced, the opening where the elevation's registration put it) had no host
   // wall and was refused whole — a garage lost its gate over 5 cm. It is kept in the wall that holds at least
@@ -582,6 +605,7 @@ function bindOpening(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
   // v3.54.17 R3: an update may absorb other openings of the same wall that its new shape covers (the source's one
   // opening is several in the model): each must exist, stand on the host wall, and lie within the new shape along it
   const absorbed: Opening[] = []
+  const absorbedOutside: string[] = []
   for (const aid of f.absorbs ?? []) {
     if (!existing) return { status: 'INVALID', code: 'ABSORB_WITHOUT_TARGET', why: 'only an update of an opening the model has absorbs others' }
     const o = m.openings.find((x) => x.id === aid)
@@ -589,7 +613,16 @@ function bindOpening(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
     const sp = openingSpan(m, o)
     if (!sp || o.wallId !== host.id) return { status: 'INVALID', code: 'ABSORB_OTHER_WALL', why: `${aid} does not stand on ${host.id}, the wall the new shape is cut in` }
     const tolA = Math.max(0.15, 3 * view.alongErrorM)
-    if (sp.a0 < a0 - tolA || sp.a1 > a1 + tolA || sp.y0 < y0 - tolA || sp.y1 > y1 + tolA) return { status: 'INVALID', code: 'ABSORB_OUTSIDE_SHAPE', why: `${aid} stands ${sp.a0.toFixed(2)}..${sp.a1.toFixed(2)} m along, ${sp.y0.toFixed(2)}..${sp.y1.toFixed(2)} m high: not within the new shape ${a0.toFixed(2)}..${a1.toFixed(2)} × ${y0.toFixed(2)}..${y1.toFixed(2)} m` }
+    // H5 (ADR-H5-2): an opening MOSTLY within the new shape is the same source opening the model drew at a wrong size —
+    // the model's guessed strip window (2.80 × 0.70 m, its height a misread print) under a gable glazing the elevation
+    // draws 2.6 × 4.4 m was refused because it stood 0.27 m past the glazing's edge, and the glazing was lost with it.
+    // Absorbed when at least ABSORB_MIN_INSIDE_SHARE of its own area lies inside the new shape; the part outside is
+    // named in the record. Less than that is another opening the source shows beside this one, refused as before.
+    const inside = Math.max(0, Math.min(sp.a1, a1 + tolA) - Math.max(sp.a0, a0 - tolA)) * Math.max(0, Math.min(sp.y1, y1 + tolA) - Math.max(sp.y0, y0 - tolA))
+    const own = Math.max(1e-9, (sp.a1 - sp.a0) * (sp.y1 - sp.y0))
+    const whollyIn = !(sp.a0 < a0 - tolA || sp.a1 > a1 + tolA || sp.y0 < y0 - tolA || sp.y1 > y1 + tolA)
+    if (!whollyIn && inside / own < ABSORB_MIN_INSIDE_SHARE) return { status: 'INVALID', code: 'ABSORB_OUTSIDE_SHAPE', why: `${aid} stands ${sp.a0.toFixed(2)}..${sp.a1.toFixed(2)} m along, ${sp.y0.toFixed(2)}..${sp.y1.toFixed(2)} m high: ${Math.round((100 * inside) / own)} % of it within the new shape ${a0.toFixed(2)}..${a1.toFixed(2)} × ${y0.toFixed(2)}..${y1.toFixed(2)} m (under ${Math.round(100 * ABSORB_MIN_INSIDE_SHARE)} %)` }
+    if (!whollyIn) absorbedOutside.push(`${aid}: ${Math.round((100 * inside) / own)} % of it within the new shape (it stood ${sp.a0.toFixed(2)}..${sp.a1.toFixed(2)} × ${sp.y0.toFixed(2)}..${sp.y1.toFixed(2)} m)`)
     absorbed.push(o)
   }
   // v3.54.18: openings of the host wall the new shape overlaps and the proposing reading does not draw (named by it).
@@ -646,7 +679,7 @@ function bindOpening(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
       head = { kind: 'RAKED', heightFar: r6(far) }
     }
   }
-  const record = { bound: { frameId: view.frameId, side: view.side, box, hostId: host.id, ids: [id], values: { offset: u0, width, sill, height }, ...(headCut ? { headCut } : {}), ...(endClip ? { endClip } : {}) }, source: { frameId: pic.frameId, sourceByteHash: pic.sourceByteHash, crop: box }, gate }
+  const record = { bound: { frameId: view.frameId, side: view.side, box, hostId: host.id, ids: [id], values: { offset: u0, width, sill, height }, ...(headCut ? { headCut } : {}), ...(endClip ? { endClip } : {}), ...(absorbedOutside.length > 0 ? { absorbedOutside } : {}), ...(planKept ? { planKept } : {}) }, source: { frameId: pic.frameId, sourceByteHash: pic.sourceByteHash, crop: box }, gate }
   // v3.54.18 — PER-PROPERTY ARBITRATION. LOCAL's openings say what each of their properties rests on: the place along the
   // wall is a gap traced on the PLAN, the sill and height mostly ASSUMED ("no callout read, not read on an elevation").
   // When an update keeps the plan's span (the elevation reading draws the same opening where the plan has its gap — two
@@ -703,19 +736,26 @@ function bindOpening(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
   if (displaced.length > 0) (record.bound as { displaced?: Record<string, number | null> }).displaced = displacedZ
   if (u0 < -0.01 || u0 + width > L + 0.01) return { status: 'INVALID', code: 'HOST_TOO_SHORT', why: `${host.id} is ${L.toFixed(2)} m long; the opening would run ${u0.toFixed(2)}..${(u0 + width).toFixed(2)} m along it`, record }
   const oldFills = existing ? [...m.windows.filter((w) => w.openingId === existing.id).map((w) => ({ coll: 'windows', id: w.id })), ...m.doors.filter((d) => d.openingId === existing.id).map((d) => ({ coll: 'doors', id: d.id }))] : []
-  const fillId = oldFills[0] && ((oldFills[0].coll === 'windows') === (kind === 'WINDOW')) ? oldFills[0].id : `${id}-${kind === 'WINDOW' ? 'unit' : 'leaf'}`
+  // H5 (ADR-H5-5): a door leaf takes a level head only (the model's rule); a glazed opening the source draws up under a
+  // raked head — a gable glazing read as a GLAZED_WALL or a glazed door — was refused whole (FILL_PROFILE_UNSUPPORTED) and
+  // the glazing lost. It is cut as drawn and glazed with a window unit; a door within it is its module's business
+  // (SET_MODULE: a balcony door with a transom). The kind the reading named is kept in the record.
+  const rakedGlazing = head !== undefined && (kind === 'GLAZED_DOOR' || kind === 'DOOR')
+  if (rakedGlazing) (record.bound as { rakedFill?: string }).rakedFill = `${kind} under a raked head: glazed with a window unit`
+  const fillKind = rakedGlazing ? 'WINDOW' : kind
+  const fillId = oldFills[0] && ((oldFills[0].coll === 'windows') === (fillKind === 'WINDOW')) ? oldFills[0].id : `${id}-${fillKind === 'WINDOW' ? 'unit' : 'leaf'}`
   const commands: BuildingCommand[] = [
     ...absorbed.map((o) => ({ type: 'removeFeature' as const, targetId: o.id, cascade: true })),
     ...displaced.map((o) => ({ type: 'removeFeature' as const, targetId: o.id, cascade: true })),
     ...(existing ? [{ type: 'removeFeature' as const, targetId: existing.id, cascade: true }] : []),
-    { type: 'cutOpening', id, wallId: host.id, kind: kind === 'WINDOW' ? 'WINDOW' : 'DOOR', offset: Math.max(0, u0), sill, width, height, ...(head ? { head } : {}) },
-    ...fillCommands(m, id, kind, fillId, host.thickness),
+    { type: 'cutOpening', id, wallId: host.id, kind: fillKind === 'WINDOW' ? 'WINDOW' : 'DOOR', offset: Math.max(0, u0), sill, width, height, ...(head ? { head } : {}) },
+    ...fillCommands(m, id, fillKind, fillId, host.thickness),
   ]
   // the re-cut opening's own relationships (an alignment LOCAL drew with an opening round the corner) go with the old cut
   const gone = [...(existing ? [existing.id] : []), ...absorbed.map((o) => o.id), ...displaced.map((o) => o.id)]
   const oldRels = m.relationships.filter((r) => gone.includes(r.from) || gone.includes(r.to)).map((r) => `relationships:${r.id}`)
   const absorbedKeys = [...absorbed, ...displaced].flatMap((o) => [`openings:${o.id}`, ...m.windows.filter((w) => w.openingId === o.id).map((w) => `windows:${w.id}`), ...m.doors.filter((d) => d.openingId === o.id).map((d) => `doors:${d.id}`)])
-  return { commands, allowed: [`openings:${id}`, ...oldFills.map((x) => `${x.coll}:${x.id}`), `${kind === 'WINDOW' ? 'windows' : 'doors'}:${fillId}`, ...oldRels, ...absorbedKeys], expect: { kind: 'OPENING', id, view, box, shape: head ? proposedShape : box, levelId: host.levelId, openingKind: kind as OpeningPatchKindExact, ...(fillFrom ? { fillChangeFrom: fillFrom } : {}), ...(followsReading ? { adopted: true as const } : {}) }, record }
+  return { commands, allowed: [`openings:${id}`, ...oldFills.map((x) => `${x.coll}:${x.id}`), `${fillKind === 'WINDOW' ? 'windows' : 'doors'}:${fillId}`, ...oldRels, ...absorbedKeys], expect: { kind: 'OPENING', id, view, box, shape: head ? proposedShape : box, levelId: host.levelId, openingKind: fillKind as OpeningPatchKindExact, ...(fillFrom ? { fillChangeFrom: fillFrom } : {}), ...(followsReading ? { adopted: true as const } : {}) }, record }
 }
 
 /**
@@ -983,6 +1023,135 @@ function bindSetTerrace(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
     allowed: [`terraces:${t.id}`],
     expect: { kind: 'CUSTOM', measure },
     record: { bound: { frameId: pic?.frameId ?? p.frameId ?? '', box: f.box, ids: [p.targetId] }, ...(pic ? { source: { frameId: pic.frameId, sourceByteHash: pic.sourceByteHash, crop: f.box } } : {}) },
+  }
+}
+
+/**
+ * H5 ADD_PERGOLA (registry 1.13.0, ADR-H5-3; OWNER: "ani drewnianej konstrukcji nie ma"): an open frame of members the
+ * source shows in front of a wall — posts, a beam along its outer edge, a ledger on the wall and the beams between — that
+ * the model lacked: the sketch reader named no PERGOLA, the reviewer reported it twice as UNSUPPORTED PERGOLA, while the
+ * model package already holds pergola assemblies of linear solids. Built from TWO registered orthographic elevations:
+ * `picture`/`box` face-on (its run along that side and the top of its beams) and `depthPicture`/`depthBox` an adjacent
+ * side's elevation (how far it stands out). Its plan rectangle is the two pictures' own metres, never a size the reader
+ * estimated. What no elevation states — the members' sections and the spacing of the beams between — is named a display
+ * assumption on the elements (`PERGOLA_*`), and the posts' count is the reader's (two, one at each end, when not given).
+ */
+export const PERGOLA_POST_M = 0.14
+export const PERGOLA_BEAM_HEIGHT_M = 0.22
+export const PERGOLA_BEAM_WIDTH_M = 0.08
+export const PERGOLA_RAFTER_SPACING_M = 0.6
+/** H5: how far (m) a frame's end may be read past the face of a wall across its run and still be put on that face. */
+export const PERGOLA_END_SNAP_M = 0.6
+function bindAddPergola(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
+  const m = ctx.model
+  const f = p.patch ?? {}
+  if (!finiteBox(f.box) || (f.depthPicture === undefined && !f.depthFrameId) || !finiteBox(f.depthBox)) return { status: 'NEEDS_EVIDENCE', code: 'NO_SOURCE_LOCATION', why: 'ADD_PERGOLA states the frame in an elevation that shows it face-on (picture, box) and in the elevation of an adjacent side that shows its depth (depthPicture, depthBox)' }
+  const at = elevationOf(ctx, p, f.picture, 'HEIGHTS')
+  if ('status' in at) return at
+  // the depth's picture: by its number (a reviewer), or by its frame (the elevation reader's pairing, pergola-pairs.ts)
+  const depthP = { ...p, frameId: f.depthFrameId }
+  const second = elevationOf(ctx, depthP, f.depthPicture, 'ALONG')
+  if ('status' in second) return second
+  const { pic, view } = at
+  const ax = alongAxis(view.side)
+  if (alongAxis(second.view.side) === ax) return { status: 'INVALID', code: 'DEPTH_NOT_ACROSS', why: `picture ${second.pic.n} shows the ${second.view.side.toLowerCase()} side, parallel to the ${view.side.toLowerCase()} side: it cannot show the frame's depth` }
+  const bx = ax === 'x' ? 'z' : 'x'
+  const box = toFrame(pic, p, f.box)
+  const box2 = toFrame(second.pic, depthP, f.depthBox as Box)
+  if (!inPicture(pic, box) || !inPicture(second.pic, box2)) return { status: 'INVALID', code: 'OUT_OF_PICTURE', why: 'a box lies outside its picture' }
+  const as = [alongOf(view.projection, box.x0), alongOf(view.projection, box.x1)]
+  const cs = [alongOf(second.view.projection, box2.x0), alongOf(second.view.projection, box2.x1)]
+  let [a0, a1] = [r6(Math.min(...as)), r6(Math.max(...as))]
+  const [c0, c1] = [r6(Math.min(...cs)), r6(Math.max(...cs))]
+  const ground = [...m.levels].sort((x, y) => x.elevation - y.elevation)[0]
+  if (!ground) return { status: 'INVALID', code: 'NO_LEVEL', why: 'the model has no level' }
+  // a frame between two bodies (the inner corner of an L) ends at the face of the wall across its run: an end read within
+  // PERGOLA_END_SNAP_M of such a wall is put on its face (the first live pergola stood 0.29 m into the main body's wall and
+  // was rolled back whole); a wall crossing further inside is the house, refused below as INSIDE_BUILDING
+  const across = exteriorWalls(m).filter((w) => Math.abs(w.start[ax] - w.end[ax]) < 1e-6).filter((w) => {
+    const lo = Math.min(w.start[bx], w.end[bx])
+    const hi = Math.max(w.start[bx], w.end[bx])
+    return (Math.min(hi, c1) - Math.max(lo, c0)) / (c1 - c0) >= 0.5 && w.start[ax] > a0 - 0.05 && w.start[ax] < a1 + 0.05
+  })
+  const snapped: string[] = []
+  for (const w of across) {
+    const at = w.start[ax]
+    if (at - a0 <= PERGOLA_END_SNAP_M && at - a0 < a1 - at) { snapped.push(`${w.id}: start ${a0.toFixed(2)} → ${at.toFixed(2)} m`); a0 = r6(at) }
+    else if (a1 - at <= PERGOLA_END_SNAP_M) { snapped.push(`${w.id}: end ${a1.toFixed(2)} → ${at.toFixed(2)} m`); a1 = r6(at) }
+    else return { status: 'INVALID', code: 'INSIDE_BUILDING', why: `${w.id} crosses the frame's run at ${at.toFixed(2)} m (${a0.toFixed(2)}..${a1.toFixed(2)}): it would stand inside the house` }
+  }
+  const yTop = r6(yOf(view.projection, box.y0))
+  const rise = yTop - ground.elevation
+  if (!(a1 - a0 >= 1 && a1 - a0 <= 15)) return { status: 'INVALID', code: 'OUT_OF_RANGE', why: `the frame runs ${(a1 - a0).toFixed(2)} m along the ${view.side.toLowerCase()} side: not a pergola (1..15 m)` }
+  if (!(c1 - c0 >= 0.8 && c1 - c0 <= 8)) return { status: 'INVALID', code: 'OUT_OF_RANGE', why: `the frame stands ${(c1 - c0).toFixed(2)} m deep on picture ${second.pic.n}: not a pergola (0.8..8 m)` }
+  if (!(rise >= 2 && rise <= 4.5)) return { status: 'INVALID', code: 'OUT_OF_RANGE', why: `the top of its beams lands ${rise.toFixed(2)} m above the ground floor: not a pergola (2..4.5 m)` }
+  // the edge against the house is the one away from the face-on side; the posts stand on the far edge
+  const out = outward(view.side)
+  const near = out > 0 ? c0 : c1
+  const far = out > 0 ? c1 : c0
+  const walls = exteriorWalls(m).filter((w) => Math.abs(w.start[bx] - w.end[bx]) < 1e-6)
+  const overlap = (w: Wall): number => Math.max(0, Math.min(Math.max(w.start[ax], w.end[ax]), a1) - Math.max(Math.min(w.start[ax], w.end[ax]), a0)) / (a1 - a0)
+  const host = walls.filter((w) => overlap(w) >= 0.5 && Math.abs(w.start[bx] - near) <= w.thickness + 0.4).sort((u, v) => Math.abs(u.start[bx] - near) - Math.abs(v.start[bx] - near))[0]
+  if (!host) return { status: 'INVALID', code: 'NOT_AGAINST_HOUSE', why: `no exterior wall along ${a0.toFixed(2)}..${a1.toFixed(2)} m stands at its inner edge (${near.toFixed(2)} m): a frame seen face-on from the ${view.side.toLowerCase()} side and ${(c1 - c0).toFixed(2)} m deep does not meet the house there` }
+  const inside = walls.find((w) => overlap(w) > 0.2 && w.start[bx] - c0 > 0.2 && c1 - w.start[bx] > 0.2)
+  if (inside) return { status: 'INVALID', code: 'INSIDE_BUILDING', why: `${inside.id} runs through the frame's plan (${c0.toFixed(2)}..${c1.toFixed(2)} m): it would stand inside the house` }
+  // one frame seen again (the other orientation of the same pair, a second reader) is that frame: a pergola whose posts
+  // stand within this rectangle is not doubled
+  const lo = { u: a0, c: c0 }
+  const hi = { u: a1, c: c1 }
+  const clash = m.assemblies.find((x) => x.kind === 'PERGOLA' && x.postIds.some((pid) => { const q = m.linearSolids.find((s2) => s2.id === pid); return !!q && q.start[ax] >= lo.u - 0.3 && q.start[ax] <= hi.u + 0.3 && q.start[bx] >= lo.c - 0.3 && q.start[bx] <= hi.c + 0.3 }))
+  if (clash) return { status: 'DUPLICATE', code: 'PERGOLA_ALREADY_THERE', why: `${clash.id} already stands there: a pergola is not doubled` }
+  const id = `pergola-${view.side.toLowerCase()}-${stableShort(p.proposalId, (q) => m.assemblies.some((x) => x.id === q), `pergola-${view.side.toLowerCase()}-`)}`
+  // what its members are is the reader's word; unstated, the model's facade-member material (named, not read)
+  const cls = f.material ?? (m.materials.some((x) => x.id === 'mat-member') ? undefined : 'TIMBER')
+  const matId = cls === undefined ? 'mat-member' : cls === 'DARK_RENDER' ? 'mat-render-dark' : cls === 'LIGHT_RENDER' ? 'mat-wall' : 'mat-timber'
+  const matDef = cls ? CLASS_MATERIAL[cls as keyof typeof CLASS_MATERIAL] : undefined
+  const newMaterial = !m.materials.some((x) => x.id === matId)
+  const commands: BuildingCommand[] = []
+  if (newMaterial) commands.push({ type: 'defineMaterial', id: matId, name: matDef?.name ?? 'Timber', color: matDef?.color ?? '#8a6a4f' })
+  const assumed = (what: string) => ({ status: 'ASSUMED' as const, interpretation: `${what} of the pergola read from pictures ${pic.n} and ${second.pic.n}; its section is a display assumption`, properties: { width: 'ASSUMED' as const, depth: 'ASSUMED' as const } })
+  const P3 = (u: number, c: number, y: number) => (ax === 'x' ? { x: r6(u), y: r6(y), z: r6(c) } : { x: r6(c), y: r6(y), z: r6(u) })
+  const P2 = (u: number, c: number) => (ax === 'x' ? { x: r6(u), z: r6(c) } : { x: r6(c), z: r6(u) })
+  const postC = far - out * (PERGOLA_POST_M / 2)
+  const nPosts = Math.max(2, Math.min(8, Math.round(f.posts ?? 2)))
+  const postIds: string[] = []
+  for (let k = 0; k < nPosts; k += 1) {
+    const u = a0 + PERGOLA_POST_M / 2 + ((a1 - a0 - PERGOLA_POST_M) * k) / (nPosts - 1)
+    const pid = `${id}-post-${k}`
+    postIds.push(pid)
+    commands.push({ type: 'createColumn', id: pid, levelId: ground.id, role: 'PERGOLA_POST', base: P2(u, postC), baseOffset: 0, height: r6(rise - PERGOLA_BEAM_HEIGHT_M), width: PERGOLA_POST_M, depth: PERGOLA_POST_M, materialId: matId, evidence: { status: 'SOURCE_DERIVED', interpretation: `a post of the pergola: its place along the side from picture ${pic.n}, the frame's outer edge from picture ${second.pic.n}${f.posts === undefined ? '; two posts, one at each end (no count stated)' : `; ${nPosts} posts as the picture shows`}`, properties: { width: 'ASSUMED', depth: 'ASSUMED' } } })
+  }
+  const yBeam = r6(ground.elevation + rise - PERGOLA_BEAM_HEIGHT_M / 2)
+  const beamId = `${id}-beam`
+  const ledgerId = `${id}-ledger`
+  // the ledger lies against the host wall's face (the ring line is the outer face): the inner edge read on the picture
+  // is snapped to it — within the wall's thickness and 0.4 m, which is how the host was found
+  const ledgerC = host.start[bx] + out * (PERGOLA_BEAM_WIDTH_M / 2)
+  commands.push({ type: 'createBeam', id: beamId, levelId: ground.id, role: 'PERGOLA_BEAM', start: P3(a0, postC, yBeam), end: P3(a1, postC, yBeam), width: PERGOLA_BEAM_HEIGHT_M, depth: PERGOLA_BEAM_WIDTH_M, materialId: matId, evidence: assumed('the outer beam') })
+  commands.push({ type: 'createBeam', id: ledgerId, levelId: ground.id, role: 'PERGOLA_BEAM', start: P3(a0, ledgerC, yBeam), end: P3(a1, ledgerC, yBeam), width: PERGOLA_BEAM_HEIGHT_M, depth: PERGOLA_BEAM_WIDTH_M, hostId: host.id, materialId: matId, evidence: assumed('the ledger on the wall') })
+  // the beams between lie ON the outer beam and the ledger, from one to the other
+  const rafterIds: string[] = []
+  const nR = Math.max(2, Math.floor((a1 - a0 - PERGOLA_BEAM_WIDTH_M) / PERGOLA_RAFTER_SPACING_M) + 1)
+  const rH = r6(PERGOLA_BEAM_HEIGHT_M * 0.7)
+  const yR = r6(ground.elevation + rise + rH / 2)
+  for (let k = 0; k < nR; k += 1) {
+    const u = a0 + PERGOLA_BEAM_WIDTH_M / 2 + ((a1 - a0 - PERGOLA_BEAM_WIDTH_M) * k) / (nR - 1)
+    const rid = `${id}-rafter-${k}`
+    rafterIds.push(rid)
+    commands.push({ type: 'createBeam', id: rid, levelId: ground.id, role: 'PERGOLA_BEAM', start: P3(u, ledgerC - out * (PERGOLA_BEAM_WIDTH_M / 2), yR), end: P3(u, postC + out * (PERGOLA_POST_M / 2), yR), width: rH, depth: r6(PERGOLA_BEAM_WIDTH_M * 0.6), materialId: matId, evidence: { ...assumed('a beam between'), interpretation: `a beam between of the pergola read from pictures ${pic.n} and ${second.pic.n}; laid every ${PERGOLA_RAFTER_SPACING_M} m and its section are display assumptions (not read)` } })
+  }
+  commands.push({ type: 'createAssembly', assembly: { id, kind: 'PERGOLA', hostIds: [host.id], quality: 'PARTIAL', missing: ["the members' sections and the spacing of the beams between are display assumptions"], postIds, primaryBeamIds: [beamId, ledgerId], secondaryBeamIds: rafterIds, coverage: 'OPEN', evidence: { status: 'SOURCE_DERIVED', interpretation: `a pergola seen face-on on picture ${pic.n} (${view.side.toLowerCase()} side) and end-on on picture ${second.pic.n} (${second.view.side.toLowerCase()} side), against ${host.id}` } } } as BuildingCommand)
+  const all = [...postIds, beamId, ledgerId, ...rafterIds]
+  const measure = (working: CanonicalBuildingModel): { failure?: string; measure: NonNullable<PatchRecord['measure']> } => {
+    const a = working.assemblies.find((x) => x.id === id)
+    const got = all.filter((k) => working.linearSolids.some((q) => q.id === k)).length
+    return a && got === all.length ? { measure: { builtKind: 'PERGOLA', sourceVerified: null, why: `${id}: ${nPosts} posts, a beam, a ledger on ${host.id} and ${nR} beams between, ${(a1 - a0).toFixed(2)} × ${(c1 - c0).toFixed(2)} m, its beams' top ${rise.toFixed(2)} m above the floor — read by the consultant from two registered elevations` } } : { failure: 'the pergola was not built whole', measure: { sourceVerified: false, why: 'not applied' } }
+  }
+  return {
+    commands,
+    allowed: [`assemblies:${id}`, ...all.map((k) => `linearSolids:${k}`), ...(newMaterial ? [`materials:${matId}`] : [])],
+    expect: { kind: 'CUSTOM', measure },
+    record: { bound: { frameId: view.frameId, side: view.side, box, hostId: host.id, ids: [id], values: { a0, a1, c0, c1, top: yTop }, ...(snapped.length > 0 ? { snapped } : {}) }, source: { frameId: pic.frameId, sourceByteHash: pic.sourceByteHash, crop: box } },
   }
 }
 
@@ -1861,7 +2030,7 @@ export function executeCorrections(input: ExecuteInput): CorrectionOutcome {
         continue
       }
       const op = p.operation as PatchOperation
-      const b = (p.operation as string) === 'BUILD_INTERIOR' ? bindBuildInterior(ctx, p) : (p.operation as string) === 'ADD_PLAN_OPENING' ? bindPlanOpening(ctx, p) : op === 'SET_FINISH' ? bindFinish(ctx, p) : op === 'SET_PARAMETER' ? bindParameter(ctx, p) : op === 'ADD_CHIMNEY' || op === 'UPDATE_CHIMNEY' ? bindChimney(ctx, p) : op === 'BUILD_MASSING' ? bindBuildMassing(ctx, p) : op === 'SET_ROOF' ? bindSetRoof(ctx, p) : op === 'SET_OUTLINE' ? bindSetOutline(ctx, p) : op === 'SET_ROOF_OVERHANG' ? bindOverhang(ctx, p) : op === 'ADD_ROOF_WINDOW' ? bindRoofWindow(ctx, p) : op === 'SET_MODULE' ? bindSetModule(ctx, p) : op === 'SET_LINING' ? bindSetLining(ctx, p) : op === 'SET_TERRACE' ? bindSetTerrace(ctx, p) : op === 'SET_ROOF_MODULE' ? bindSetRoofModule(ctx, p) : bindOpening(ctx, p)
+      const b = (p.operation as string) === 'BUILD_INTERIOR' ? bindBuildInterior(ctx, p) : (p.operation as string) === 'ADD_PLAN_OPENING' ? bindPlanOpening(ctx, p) : op === 'SET_FINISH' ? bindFinish(ctx, p) : op === 'SET_PARAMETER' ? bindParameter(ctx, p) : op === 'ADD_CHIMNEY' || op === 'UPDATE_CHIMNEY' ? bindChimney(ctx, p) : op === 'BUILD_MASSING' ? bindBuildMassing(ctx, p) : op === 'SET_ROOF' ? bindSetRoof(ctx, p) : op === 'SET_OUTLINE' ? bindSetOutline(ctx, p) : op === 'SET_ROOF_OVERHANG' ? bindOverhang(ctx, p) : op === 'ADD_ROOF_WINDOW' ? bindRoofWindow(ctx, p) : op === 'SET_MODULE' ? bindSetModule(ctx, p) : op === 'SET_LINING' ? bindSetLining(ctx, p) : op === 'SET_TERRACE' ? bindSetTerrace(ctx, p) : op === 'SET_ROOF_MODULE' ? bindSetRoofModule(ctx, p) : op === 'ADD_PERGOLA' ? bindAddPergola(ctx, p) : bindOpening(ctx, p)
       if ('status' in b) {
         refusal = { p, r: b }
         break

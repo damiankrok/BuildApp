@@ -35,6 +35,9 @@ import { applyDeliveryRules, compileBuilding } from '@buildapp/geometry'
 import { METRIC_READ_PROMPT_VERSION, METRIC_RESOLVER_VERSION, METRIC_VERIFY_PROMPT_VERSION, localTableOf, measureBuilt, readDimensions, resolveMetric, verifyLocal } from './metric-read.js'
 import type { BuiltMeasure, IndependentRead, LocalCheck, MetricFrame, MetricResolution } from './metric-read.js'
 import { SKETCH_STEP_VERSION, judgeForm, readSketches, readUnregisteredSketches } from './sketch-step.js'
+import { COPY_MIN_CORRELATION, copyCorrelation, isSmallerCopy } from './smaller-copy.js'
+import { pergolaProposals } from './correct/pergola-pairs.js'
+import type { SketchedFrame } from './correct/pergola-pairs.js'
 import { CHOOSE_VERSION } from './choose.js'
 import type { ExchangeLog } from './exchange-log.js'
 import { ACCEPTED_CONSULT_SCHEMA, ACCEPTED_CONSULT_VERSION, consultBinding, recordingModel, replayModel } from './accepted-consult.js'
@@ -145,6 +148,9 @@ export type ConsultantWiring = {
    * through the correction executor. Default OFF: a wiring turns it on (it is one more paid request on `model`).
    */
   describe?: 'ON' | 'OFF'
+  /** H5: the description's own transport and price (default: `model`/`price`) — it may read deeper than the checks. */
+  describeModel?: ConsultantModel
+  describePrice?: Price
   /** v3.54.17: where LOCAL built no model, trace the plan outline and build the mass from it and the elevations (default ON with sketches). */
   massing?: 'ON' | 'OFF'
   /** v3.54.17: the plan outline read's own transport (default: the metric read's). */
@@ -168,7 +174,7 @@ export type ConsultantWiring = {
 /** v3.54.14: what the sketch step read, accepted and changed (the rasters are not kept: they are redrawn from the sketches). */
 export type SketchSummary = { reading: Omit<SketchReading, 'elevationSketches'>; form: { decision: 'ACCEPT' | 'ROLLBACK' | 'NOT_RUN'; why: string; measuredBefore?: BuiltMeasure; measuredAfter?: BuiltMeasure }; finish: { decision: 'ACCEPT' | 'ROLLBACK' | 'NOT_RUN'; why: string }; usd: number
   /** v3.54.16: the sketches' elements as proposals of the correction registry, and what the executor did with each. */
-  semantic?: { version: string; decision: 'APPLIED' | 'NONE_KEPT' | 'NOT_RUN'; why: string; /** v3.54.18: per sketched elevation, whether its reading was adopted as a whole facade, on what counts. */ adoption?: Array<{ frameId: string; side?: string; drawn: number; supported: number; refuted: number; pending: number; decision: string; why: string; proposed: number }>; /** v3.54.18: the sketches' finish zones proposed as SET_FINISH (sides without regions). */ finishes?: { proposed: number; skipped: Array<{ sketchId: string; why: string }> }; /** v3.54.18: sides taken by the named miniature convention (source order), not read. */ sidesByConvention?: Array<{ frameId: string; side: string | null; basis: 'MINIATURE_CONVENTION_SOURCE_ORDER' }>; accounts: Array<{ frameId: string; side?: string; proposals: number; agreed: number; agreedIds?: Array<{ sketchId: string; modelId: string }>; skipped: Array<{ sketchId: string; why: string }> }>; /** v3.54.18: one row per element of every reading — what became of it (`buildapp.observation-fate` 1.0.0). */ fates?: ObservationFates; records: PatchRecord[]; transactions: TransactionRecord[]; /** v3.54.17: each sketch held against each body's roof (SET_ROOF proposals or why not), and the side assignment it was read under. */ massing?: MassingProposalAccount[]; orientation?: OrientationHypothesis; /** v3.54.17 R3: stacks of perpendicular sketches paired into one stack with both plan coordinates. */ chimneyFusion?: FusionRecord & { version: string } } }
+  semantic?: { version: string; decision: 'APPLIED' | 'NONE_KEPT' | 'NOT_RUN'; why: string; /** v3.54.18: per sketched elevation, whether its reading was adopted as a whole facade, on what counts. */ adoption?: Array<{ frameId: string; side?: string; drawn: number; supported: number; refuted: number; pending: number; decision: string; why: string; proposed: number }>; /** v3.54.18: the sketches' finish zones proposed as SET_FINISH (sides without regions). */ finishes?: { proposed: number; skipped: Array<{ sketchId: string; why: string }> }; /** v3.54.18: sides taken by the named miniature convention (source order), not read. */ sidesByConvention?: Array<{ frameId: string; side: string | null; basis: 'MINIATURE_CONVENTION_SOURCE_ORDER' }>; accounts: Array<{ frameId: string; side?: string; proposals: number; agreed: number; agreedIds?: Array<{ sketchId: string; modelId: string }>; skipped: Array<{ sketchId: string; why: string }> }>; /** v3.54.18: one row per element of every reading — what became of it (`buildapp.observation-fate` 1.0.0). */ fates?: ObservationFates; records: PatchRecord[]; transactions: TransactionRecord[]; /** v3.54.17: each sketch held against each body's roof (SET_ROOF proposals or why not), and the side assignment it was read under. */ massing?: MassingProposalAccount[]; orientation?: OrientationHypothesis; /** v3.54.17 R3: stacks of perpendicular sketches paired into one stack with both plan coordinates. */ chimneyFusion?: FusionRecord & { version: string }; /** H5: pergolas drawn on two adjacent sides, paired into ADD_PERGOLA. */ pergolaPairs?: { frames: number; proposals: number; unpaired: string[] } } }
 
 /** v3.54.18: tolerances of the body arbitration, fixed before any result (a printed dimension, a published height). */
 /** v3.54.18 R2: which source pictures get a frame changed (a content-disputed orthographic elevation keeps its frame): part of the accepted-revision key. */
@@ -434,7 +440,10 @@ const lineage = new WeakMap<Local, { input: AnalysisInput; options: AnalysisOpti
 /** v3.54.17 R2: an element index as the defect ledger reads it (id → type). */
 const listedOf = (index: ElementIndex | undefined): ListedElements | undefined => (index ? new Map(index.elements.map((e) => [e.id, e.type])) : undefined)
 /** v3.54.21: how many perspective pictures a model check is shown. */
-export const CHECK_PERSPECTIVES = 2
+// H5: every perspective the structure read was given (STRUCTURE_PICTURES.maxPerspectives) — the independent Marcówki
+// test found the description answering "not found in a source picture" for elements the renderings show, having been
+// shown two of the renderings the structure read had; a third 800 px picture costs about a thousand input tokens a request
+export const CHECK_PERSPECTIVES = 3
 /** v3.54.21: the pictures a structure read is asked of — fixed before any result. */
 export const STRUCTURE_PICTURES = { minSidePx: 480, maxElevations: 6, maxPerspectives: 3, /** mean absolute difference of two 8 × 8 grey signatures (0–255) under which two pictures look the same */ sameLook: 6 } as const
 /** An 8 × 8 grey signature of a picture (its mean brightness per cell): two sizes or crops of one rendering have nearly the same. */
@@ -642,7 +651,13 @@ async function checkSources(l: Local, options: AnalysisOptions, perspectives: Re
   // v3.54.21: and not a thumbnail at all where it fills a slot of six — a 120 × 38 px copy was sent beside the large one
   // on seven houses (its skip is recorded by the structure read's inventory, the same rule)
   const elevations = l.graph.coordinateFrames.filter((x) => x.roles.projection === 'ORTHOGRAPHIC_ELEVATION' && Math.max(x.size?.width ?? 0, x.size?.height ?? 0) >= STRUCTURE_PICTURES.minSidePx / 2).sort((a, b) => Number(registered.has(b.id)) - Number(registered.has(a.id)) || area(b) - area(a) || a.id.localeCompare(b.id))
-  for (const f of elevations.slice(0, 6)) {
+  // H5 (ADR-H5-1): a smaller copy of an elevation already chosen is not sent again (its readings register to no side)
+  const chosen: Raster[] = []
+  for (const f of elevations) {
+    if (chosen.length >= 6) break
+    const fr = await frameRaster(l.pkg, l.graph, f.id, options)
+    if (fr?.raster && chosen.some((c) => isSmallerCopy(fr.raster as Raster, c))) continue
+    if (fr?.raster) chosen.push(fr.raster)
     const role = f.roles.view && f.roles.view !== 'NOT_APPLICABLE' && f.roles.view !== 'UNKNOWN' ? `; the publisher's caption says ${f.roles.view}` : ''
     await add(f.id, 'ELEVATION', `a publisher's elevation drawing${role} (which model side it shows is for you to establish)`)
   }
@@ -683,6 +698,8 @@ export async function consultAnalysis(input: AnalysisInput, options: AnalysisOpt
     // without its own transport the outline read uses the metric read's (then the rounds'), recorded under that role and
     // with its step (PLAN_OUTLINE) in the request file
     ...(wiring.outlineModel ? { outlineModel: log.wrap(wiring.outlineModel, 'OUTLINE', { ...v, outline: PLAN_OUTLINE_VERSION }) } : {}),
+    // H5: the description's own transport is recorded too (the first deep run's description went unlogged)
+    ...(wiring.describeModel ? { describeModel: log.wrap(wiring.describeModel, 'ROUNDS', { ...v, describe: MODEL_DESCRIBE_PROMPT_VERSION }) } : {}),
     ...(wiring.spend ? { spend: log.wrapSpend(wiring.spend) } : {}),
   }
   try {
@@ -1266,7 +1283,25 @@ async function consultAnalysisBody(input: AnalysisInput, options: AnalysisOption
     const legible = (f: (typeof candidates)[number]): boolean => (f.size?.width ?? 0) >= MIN_SKETCH_FRAME_PX.width && (f.size?.height ?? 0) >= MIN_SKETCH_FRAME_PX.height
     const thumbnails = candidates.filter((f) => !legible(f))
     if (thumbnails.length > 0) record({ at: now().toISOString(), kind: 'ELEVATION_THUMBNAILS_NOT_READ', frames: thumbnails.map((f) => ({ frameId: f.id, width: f.size?.width ?? 0, height: f.size?.height ?? 0 })), min: MIN_SKETCH_FRAME_PX })
-    const unregistered = candidates.filter(legible).map((f) => ({ frameId: f.id }))
+    // H5 (ADR-H5-1): nor is a smaller COPY of another elevation the run has — the page's 550 px copy of a drawing it also
+    // gives at 1280 px is legible, so the size gate passes it, and its readings were then registered to no side (Bakopy
+    // run 2: 21 statements NOT_REGISTERED, two paid sketches). The test is the pixels' own arrangement (smaller-copy.ts).
+    const copies: Array<{ frameId: string; copyOf: string; correlation: number }> = []
+    const allElevations = (graph0.coordinateFrames ?? []).filter((f) => f.roles.projection === 'ORTHOGRAPHIC_ELEVATION' && legible(f))
+    const unregistered: Array<{ frameId: string }> = []
+    for (const f of candidates.filter(legible)) {
+      const mine = await rasterOf(f.id)
+      let copyOf: { frameId: string; correlation: number } | undefined
+      for (const o of allElevations) {
+        if (o.id === f.id || !mine) continue
+        const theirs = await rasterOf(o.id)
+        const c = theirs ? copyCorrelation(mine.raster, theirs.raster) : undefined
+        if (c !== undefined && c >= COPY_MIN_CORRELATION && (!copyOf || c > copyOf.correlation)) copyOf = { frameId: o.id, correlation: Math.round(c * 1000) / 1000 }
+      }
+      if (copyOf) copies.push({ frameId: f.id, copyOf: copyOf.frameId, correlation: copyOf.correlation })
+      else unregistered.push({ frameId: f.id })
+    }
+    if (copies.length > 0) record({ at: now().toISOString(), kind: 'ELEVATION_COPIES_NOT_READ', frames: copies, min: COPY_MIN_CORRELATION })
     // v3.54.18 R2: an elevation the local content classifier took for another orthographic drawing (a plain gable read as
     // a "section") is read here all the same — named, by the typed verdict of the source inspection, never by its prose
     const vetoedLocally = candidates.filter(legible).filter((f) => run0.result.sources?.sheets.find((x) => x.assetId === f.assetId)?.content?.decision === 'VETOED')
@@ -2015,7 +2050,22 @@ async function consultAnalysisBody(input: AnalysisInput, options: AnalysisOption
     })
     const fusion = fuseChimneys(m2, stacks, accounts.flatMap((a) => a.proposals), pictures2)
     sem.chimneyFusion = { version: CHIMNEY_FUSION_VERSION, ...fusion.record }
-    await phase('SKETCH', fusion.proposals)
+    // H5 (ADR-H5-3): a pergola drawn on two adjacent sides is one frame — its run on one picture, its depth on the other
+    const frames: SketchedFrame[] = sketched.flatMap((x) => {
+      const sk = x.sketch as NonNullable<typeof x.sketch>
+      const side = sketchSideOf?.[x.frameId] ?? sideOfFacade(x.facade)
+      if (!side || !preferredView(views, x.frameId, side)) return []
+      const bb = (ps: Array<[number, number]>) => ({ x0: Math.min(...ps.map((q) => q[0])), y0: Math.min(...ps.map((q) => q[1])), x1: Math.max(...ps.map((q) => q[0])), y1: Math.max(...ps.map((q) => q[1])) })
+      const posts = sk.elements.filter((e) => e.kind === 'POST').map((e) => bb(e.polygon as Array<[number, number]>))
+      return sk.elements.filter((e) => e.kind === 'PERGOLA').map((e) => {
+        const box = bb(e.polygon as Array<[number, number]>)
+        const inside = posts.filter((q) => (q.x0 + q.x1) / 2 >= box.x0 && (q.x0 + q.x1) / 2 <= box.x1).length
+        return { proposalId: `${x.frameId.slice(-10)}:${e.id}`, frameId: x.frameId, side, box, ...(inside >= 2 ? { posts: inside } : {}) }
+      })
+    })
+    const pergolas = pergolaProposals(frames, modelRevision(m2))
+    if (frames.length > 0) sem.pergolaPairs = { frames: frames.length, proposals: pergolas.proposals.length, unpaired: pergolas.unpaired }
+    await phase('SKETCH', [...fusion.proposals, ...pergolas.proposals])
     // v3.54.18: the openings again on the model that now stands, at most twice more. A correction is judged in the
     // order it is given: a window whose place was still taken by an opening corrected after it (OPENINGS_OVERLAP), or
     // whose band was still filled by phantoms removed after it, is proposed afresh from the same reading — pairing and
@@ -2193,7 +2243,7 @@ async function consultAnalysisBody(input: AnalysisInput, options: AnalysisOption
       for (const e of index.elements) listedAt.set(e.id, revision)
       let res: ModelCheckResult | undefined
       try {
-        res = await checkModel({ mode: 'DESCRIBE', baseRevision: revision, sources, views, elements: index, model: wiring.model, price: wiring.price, ...(wiring.spend ? { spend: wiring.spend } : {}), limits, record: (e) => record({ ...e, round: 'describe' }), ...(options.signal ? { signal: options.signal } : {}), now })
+        res = await checkModel({ mode: 'DESCRIBE', baseRevision: revision, sources, views, elements: index, model: wiring.describeModel ?? wiring.model, price: wiring.describePrice ?? wiring.price, ...(wiring.spend ? { spend: wiring.spend } : {}), limits, record: (e) => record({ ...e, round: 'describe' }), ...(options.signal ? { signal: options.signal } : {}), now })
       } catch (e) {
         record({ at: now().toISOString(), kind: 'MODULAR_DESCRIPTION', revision, decision: 'FAILED', why: `${(e as Error).name}: ${(e as Error).message.slice(0, 300)} — the model stands as it was` })
       }

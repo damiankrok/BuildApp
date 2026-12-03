@@ -9,9 +9,9 @@
  */
 import { MODULE_CATALOG, MODULE_CATALOG_VERSION, MODULE_TYPES, ROOFLIGHT_OPERATIONS, ROOF_MODULE_TYPES, SASH_OPERATIONS } from '@buildapp/model'
 
-export const CORRECTION_REGISTRY_VERSION = '1.12.0' as const
+export const CORRECTION_REGISTRY_VERSION = '1.13.0' as const
 
-export const PATCH_OPERATIONS = ['ASSIGN_VIEW', 'SET_PARAMETER', 'ADD_OPENING', 'UPDATE_OPENING', 'REMOVE_OPENING', 'ADD_CHIMNEY', 'UPDATE_CHIMNEY', 'SET_FINISH', 'ROOF_FEATURE', 'BUILD_MASSING', 'SET_ROOF', 'SET_OUTLINE', 'SET_ROOF_OVERHANG', 'ADD_ROOF_WINDOW', 'SET_MODULE', 'SET_LINING', 'SET_TERRACE', 'SET_ROOF_MODULE'] as const
+export const PATCH_OPERATIONS = ['ASSIGN_VIEW', 'SET_PARAMETER', 'ADD_OPENING', 'UPDATE_OPENING', 'REMOVE_OPENING', 'ADD_CHIMNEY', 'UPDATE_CHIMNEY', 'SET_FINISH', 'ROOF_FEATURE', 'BUILD_MASSING', 'SET_ROOF', 'SET_OUTLINE', 'SET_ROOF_OVERHANG', 'ADD_ROOF_WINDOW', 'SET_MODULE', 'SET_LINING', 'SET_TERRACE', 'SET_ROOF_MODULE', 'ADD_PERGOLA'] as const
 export type PatchOperation = (typeof PATCH_OPERATIONS)[number]
 
 export const OPENING_PATCH_KINDS = ['WINDOW', 'DOOR', 'GLAZED_DOOR', 'GARAGE_DOOR'] as const
@@ -25,7 +25,7 @@ export const PATCH_UNITS = ['m', 'cm', 'mm', 'deg'] as const
 /** What a reviewer may name as a defect but no consumer can change in this stage: recorded UNSUPPORTED_OPERATION. */
 /** v3.54.17 R2: why a defect a listed operation corrects comes without a proposal (registry 1.2.0). */
 export const DEFECT_BLOCKERS = ['NONE', 'AMBIGUOUS_TARGET', 'NO_LISTED_ELEMENT', 'NEEDS_EVIDENCE'] as const
-export const UNSUPPORTED_FAMILIES = ['ROOF_FORM', 'OUTLINE_REGION', 'BALCONY', 'PERGOLA', 'CANOPY', 'TERRACE', 'INTERIOR', 'OTHER'] as const
+export const UNSUPPORTED_FAMILIES = ['ROOF_FORM', 'OUTLINE_REGION', 'BALCONY', 'CANOPY', 'TERRACE', 'INTERIOR', 'OTHER'] as const
 
 export type Capability = {
   op: PatchOperation
@@ -177,6 +177,14 @@ export const CAPABILITIES: Record<PatchOperation, Capability> = {
     params: ['picture', 'box', 'roofModule', 'verge', 'ridge'],
     prompt: `SET_ROOF_MODULE — how a PITCHED roof of the MODEL ELEMENT INDEX is built and finished, as a picture shows it: targetId (the roof's id), picture and box (where the roof is shown), roofModule (${ROOF_MODULE_TYPES.join(' or ')}: rafters and battens under a covering of tiles), and only what the picture shows of its edges: verge (FLASHING when sheet metal covers the covering's ends along the gable, NONE when the covering simply stops), ridge (CAPPING or NONE). Never a size: the members' sizes are the catalogue's. Not for a flat roof.`,
   },
+  ADD_PERGOLA: {
+    op: 'ADD_PERGOLA',
+    family: 'ELEMENT',
+    consumer: 'commands/createColumn + createBeam + createAssembly (PERGOLA): posts on its outer edge, a beam over them, a ledger on the wall it stands against and the beams between, as one open pergola assembly of linear solids',
+    measure: 'the plan rectangle from two registered elevations at right angles (its run along one side, its depth on the adjacent side), against an exterior wall at its inner edge and outside the house; the assembly and every member built and validated',
+    params: ['picture', 'box', 'depthPicture', 'depthBox', 'material', 'posts'],
+    prompt: 'ADD_PERGOLA — an open frame of posts and beams (a pergola, timber or steel, over a terrace) the source shows in front of a wall and the model lacks: picture and box (a SOURCE elevation that shows it face-on: x0..x1 its outer ends along that side, y0 the top of its beams, y1 the ground under its posts), depthPicture and depthBox (the elevation of an ADJACENT side, where it is seen end-on: x0..x1 how far it stands out from the house), material (TIMBER, DARK_RENDER or LIGHT_RENDER: what its members are), posts (how many posts the face-on picture shows, when they can be counted). A post that holds up a roof corner over a recess is the same frame. Never a size in metres: the two boxes are the measure.',
+  },
   SET_MODULE: {
     op: 'SET_MODULE',
     family: 'OPENING',
@@ -196,7 +204,7 @@ export const isPatchOperation = (op: string): op is PatchOperation => (PATCH_OPE
  * channel) had laid three, and as a reviewer's finishes they replaced them — the side lost its timber and the next look
  * disagreed with all three. A side's finish zones are one reading of one elevation; the description does not restate it.
  */
-export const DESCRIBE_OPERATIONS = ['SET_MODULE', 'SET_ROOF_MODULE', 'SET_TERRACE', 'SET_LINING'] as const satisfies readonly PatchOperation[]
+export const DESCRIBE_OPERATIONS = ['SET_MODULE', 'SET_ROOF_MODULE', 'SET_TERRACE', 'SET_LINING', 'ADD_PERGOLA'] as const satisfies readonly PatchOperation[]
 /** The prompt lines of some operations only (the description pass), generated from the same declarations. */
 export function operationsPrompt(ops: readonly PatchOperation[]): string {
   return ops.map((op) => `- ${CAPABILITIES[op].prompt}`).join('\n')
@@ -231,6 +239,7 @@ export const PATCH_SCHEMA = {
     eavesY: { type: 'number' },
     depthPicture: { type: 'integer' },
     depthBox: REGION,
+    posts: { type: 'integer', description: 'ADD_PERGOLA: how many posts the face-on picture shows' },
     property: { type: 'string', enum: [...PARAMETER_PROPERTIES] },
     value: { type: 'number' },
     unit: { type: 'string', enum: [...PATCH_UNITS] },
@@ -303,6 +312,10 @@ export type PatchFields = {
   roofModule?: (typeof ROOF_MODULE_TYPES)[number]
   verge?: 'FLASHING' | 'NONE'
   ridge?: 'CAPPING' | 'NONE'
+  /** H5 ADD_PERGOLA (registry 1.13.0): the posts the face-on picture shows. */
+  posts?: number
+  /** H5 ADD_PERGOLA from the elevation reader's pairing (analyzer-made, not offered to a reviewer): the depth's frame. */
+  depthFrameId?: string
   /** v3.55.4 SET_TERRACE (registry 1.9.0). */
   surface?: 'DECK' | 'PAVED'
   pieceWidth?: number

@@ -23,6 +23,7 @@ import type { ElevationSketch } from '../src/appearance/elevation-sketch.js'
 import { ridgeAndEaves } from '../src/consult/sketch-step.js'
 import { usableGeometryFingerprint } from '../src/appearance/consumer.js'
 import { MODEL_CHECK_SYSTEM } from '../src/consult/loop.js'
+import { pergolaProposals } from '../src/consult/correct/pergola-pairs.js'
 
 // ---- the controlled house --------------------------------------------------------------------------------------
 const MPP = 0.025
@@ -693,6 +694,50 @@ describe('v3.54.17 R3 the sketch channel: what the sketch leaves out, and what i
     expect(run(m, [p(['D'])]).records[0].code).toBe('ABSORB_OTHER_WALL')
     expect(run(m, [p(['A'])]).records[0].code).toBe('ABSORB_OUTSIDE_SHAPE')
   })
+  it('H5 (ADR-H5-4): along its wall the plan outranks an elevation sketch — the sketch\'s heights applied, the plan\'s interval kept', () => {
+    const planned = inject(build(program()), [
+      { type: 'cutOpening', id: 'P', wallId: 'g-w0', kind: 'WINDOW', offset: 3.0, sill: 0.9, width: 1.2, height: 1.2, evidence: { status: 'SOURCE_DERIVED', interpretation: 'a gap in the plan', properties: { offset: 'SOURCE_DERIVED', width: 'SOURCE_EXACT' } } }, { type: 'placeWindow', id: 'P-unit', openingId: 'P' },
+    ] as BuildingCommand[])
+    const upd = (origin: string, shift: number) => propose(planned, { proposalId: `plan-${origin}-${shift}`, operation: 'UPDATE_OPENING', targetId: 'P', origin, patch: { box: boxOf(3.0 + shift, 4.2 + shift, 0.9, 2.4), kind: 'WINDOW' } } as Partial<CorrectionProposal> & { operation: string })
+    const r = run(planned, [upd('SKETCH', 0.25)]).records[0]
+    expect(JSON.stringify(r.bound), r.why).toMatch(/planKept/)
+    expect(JSON.stringify((r.bound as { values?: unknown }).values)).toMatch(/"offset":3(\.0+)?[,}]/)
+    // counter-trials: a shift past PLAN_ALONG_KEEP_M is another reading, and a reviewer's update is not a sketch
+    expect(JSON.stringify(run(planned, [upd('SKETCH', 0.6)]).records[0].bound ?? {})).not.toMatch(/planKept/)
+    expect(JSON.stringify(run(planned, [upd('CONTROL', 0.25)]).records[0].bound ?? {})).not.toMatch(/planKept/)
+  })
+  it('H5 (ADR-H5-5): a glazed door read under a raked head is glazed with a window unit, not refused; a level one stays a door', () => {
+    const m = build(program())
+    const add = (raked: boolean) => propose(m, { proposalId: `raked-${raked}`, operation: 'ADD_OPENING', patch: { box: boxOf(4.0, 4.8, 0.9, 2.1), kind: 'GLAZED_DOOR', ...(raked ? { headLeftY: row(2.1), headRightY: row(1.95) } : {}) } })
+    const r = run(m, [add(true)])
+    expect(r.records[0].status, r.records[0].why).toBe('COMMITTED')
+    expect(JSON.stringify(r.records[0].bound)).toMatch(/rakedFill/)
+    const id = (r.records[0].bound as { ids: string[] }).ids[0]
+    expect(r.model.windows.some((w) => w.openingId === id)).toBe(true)
+    expect(r.model.doors.some((d) => d.openingId === id)).toBe(false)
+    const level = run(m, [add(false)])
+    const lid = (level.records[0].bound as { ids: string[] }).ids[0]
+    expect(JSON.stringify(level.records[0].bound)).not.toMatch(/rakedFill/)
+    if (level.records[0].status === 'COMMITTED') expect(level.model.doors.some((d) => d.openingId === lid)).toBe(true)
+  })
+  it('H5 (ADR-H5-2): an opening mostly within the new shape is absorbed, the part outside named; one mostly outside is refused', () => {
+    const withQ = (offset: number, width: number) => inject(build(program()), [
+      { type: 'cutOpening', id: 'P', wallId: 'g-w0', kind: 'WINDOW', offset: 3.0, sill: 0.9, width: 0.6, height: 1.2 }, { type: 'placeWindow', id: 'P-unit', openingId: 'P' },
+      { type: 'cutOpening', id: 'Q', wallId: 'g-w0', kind: 'WINDOW', offset, sill: 0.9, width, height: 1.2 }, { type: 'placeWindow', id: 'Q-unit', openingId: 'Q' },
+    ] as BuildingCommand[])
+    const box = boxOf(3.0, 4.5, 0.9, 2.1)
+    const p = (m: CanonicalBuildingModel) => propose(m, { proposalId: 'abs-most', operation: 'UPDATE_OPENING', targetId: 'P', patch: { box, kind: 'WINDOW', absorbs: ['Q'] } })
+    // Q 4.10..4.70: 0.20 m past the shape's edge (over the tolerance), 92 % of it inside — the same source opening
+    const most = withQ(4.1, 0.6)
+    const r1 = run(most, [p(most)]).records[0]
+    expect(r1.code, r1.why).not.toBe('ABSORB_OUTSIDE_SHAPE')
+    expect(JSON.stringify(r1.bound)).toMatch(/Q: 9\d % of it within the new shape/)
+    // counter-trial: Q 4.20..5.00, 56 % inside — another opening beside this one: refused as before, with the share
+    const half = withQ(4.2, 0.8)
+    const r2 = run(half, [p(half)]).records[0]
+    expect(r2.code).toBe('ABSORB_OUTSIDE_SHAPE')
+    expect(r2.why).toMatch(/5\d % of it within the new shape/)
+  })
   it('an opening drawn on the roof and on no wall zone is a roof window, not a wall opening; one in the wall zone stays one', () => {
     const m = build(program())
     const drawn = [...drawnFive.map(([id, b]) => ({ id, kind: 'WINDOW', polygon: poly(b) })), { id: 'sR', kind: 'WINDOW', polygon: poly(boxOf(3.0, 3.8, 6.4, 7.2)) }]
@@ -779,5 +824,65 @@ describe("v3.60.0 (executor 1.13.0): an elevation is registered at the side's si
     if ('status' in r) return
     expect(r.view.projection.mpp).toBeCloseTo(MPP, 4)
     expect(r.why).not.toMatch(/SILHOUETTE/)
+  })
+})
+
+describe('H5 (ADR-H5-3): ADD_PERGOLA — an open frame from two registered elevations at right angles', () => {
+  // the LEFT side (x = 0) seen from outside: column 0 is z = 3, z falls to the right
+  const LEFT_FRAME = 'frame-left'
+  const leftPicture: BindPicture = { n: 3, frameId: LEFT_FRAME, projection: 'ORTHOGRAPHIC_ELEVATION', transform: { x0: 0, y0: 0, scale: 1 }, raster: RASTER, sourceByteHash: 'b'.repeat(64) }
+  const leftView: BindView = { side: 'LEFT', frameId: LEFT_FRAME, projection: { mpp: MPP, alongAtPx0: 3, alongSign: -1, zeroRow: ZERO }, heights: true, roofAnchored: true, origin: 'ANALYZER', alongErrorM: 0.03, heightErrorM: 0.05 }
+  const zCol = (z: number): number => Math.round((3 - z) / MPP)
+  const runBoth = (m: CanonicalBuildingModel, ps: CorrectionProposal[]) => executeCorrections({ model: m, views: [view, leftView], pictures: [picture, leftPicture], proposals: ps })
+  const pergola = (m: CanonicalBuildingModel, depth: [number, number], patch: Record<string, unknown> = {}) => propose(m, { proposalId: `pg-${depth.join('-')}`, operation: 'ADD_PERGOLA', patch: { box: boxOf(2, 6, 0, 2.6), depthPicture: 3, depthBox: { x0: zCol(depth[1]), x1: zCol(depth[0]), y0: row(2.6), y1: row(0) }, material: 'TIMBER', ...patch } })
+  it('a frame 4 m along the front and 2.5 m out from it is built: posts on its outer edge, a beam, a ledger on the wall, beams between', () => {
+    const m = build(program())
+    // its inner edge read 0.15 m off the wall face: snapped to the wall it stands against
+    const out = runBoth(m, [pergola(m, [-2.5, -0.15])])
+    expect(out.records[0].status, out.records[0].why).toBe('COMMITTED')
+    const a = out.model.assemblies.find((x) => x.kind === 'PERGOLA')
+    expect(a).toBeDefined()
+    if (a?.kind !== 'PERGOLA') return
+    expect(a.hostIds).toEqual(['g-w0'])
+    expect(a.postIds.length).toBe(2)
+    const posts = out.model.linearSolids.filter((s) => a.postIds.includes(s.id))
+    for (const s of posts) expect(s.start.z).toBeCloseTo(-2.5 + 0.07, 2)
+    expect(Math.max(...posts.map((s) => s.end.y))).toBeCloseTo(2.6 - 0.22, 2)
+    expect(a.secondaryBeamIds.length).toBe(7)
+    // the members' sections and spacing are named display assumptions, never read
+    expect(out.model.linearSolids.find((s) => s.id === a.secondaryBeamIds[0])?.evidence?.status).toBe('ASSUMED')
+    expect(out.model.walls.length).toBe(m.walls.length)
+  })
+  it('counter-trial: a depth from a parallel side, a frame that does not meet the house, or one too low, is refused by name', () => {
+    const m = build(program())
+    const rear: BindView = { ...leftView, side: 'REAR' }
+    const parallel = executeCorrections({ model: m, views: [view, rear], pictures: [picture, leftPicture], proposals: [pergola(m, [-2.5, 0])] })
+    expect(parallel.records[0].code).toBe('DEPTH_NOT_ACROSS')
+    expect(runBoth(m, [pergola(m, [-4, -1.5])]).records[0].code).toBe('NOT_AGAINST_HOUSE')
+    expect(runBoth(m, [pergola(m, [-2.5, 0], { box: boxOf(2, 6, 0, 1.2) })]).records[0].code).toBe('OUT_OF_RANGE')
+  })
+  it('in the inner corner of an L, an end read 0.3 m into the wall across its run is put on that wall\'s face', () => {
+    // a wing in front of the front wall, x 6..10, z -3..0: its west wall (x = 6) crosses a frame read from x 2 to 6.3
+    const m = inject(build(program()), [{ type: 'createWallRing', id: 'k', levelId: 'l0', polygon: [{ x: 6, z: -3 }, { x: 10, z: -3 }, { x: 10, z: -0.01 }, { x: 6, z: -0.01 }], thickness: 0.3, height: 2.8, baseOffset: 0, kind: 'EXTERIOR', cornerOwnership: 'ALTERNATE' }] as BuildingCommand[])
+    const out = runBoth(m, [pergola(m, [-2.5, 0], { box: boxOf(2, 6.3, 0, 2.6) })])
+    const r = out.records[0]
+    expect(JSON.stringify(r.bound), r.why).toMatch(/snapped/)
+    expect(Number((r.bound?.values as Record<string, number> | undefined)?.a1)).toBeCloseTo(6, 3)
+    // counter-trial: a wall crossing well inside the run is the house
+    expect(runBoth(m, [pergola(m, [-2.5, 0], { box: boxOf(2, 8, 0, 2.6) })]).records[0].code).toBe('INSIDE_BUILDING')
+  })
+  it('a pergola the elevation reader draws on two adjacent sides is paired: one frame built, the other orientation a duplicate', () => {
+    const m = build(program())
+    const front = { proposalId: 'f:p1', frameId: FRAME, side: 'FRONT' as const, box: boxOf(2, 6, 0, 2.6) }
+    const left = { proposalId: 'l:p1', frameId: 'frame-left', side: 'LEFT' as const, box: { x0: zCol(0), x1: zCol(-2.5), y0: row(2.6), y1: row(0) } }
+    const pairs = pergolaProposals([left, front], modelRevision(m))
+    expect(pairs.proposals.map((p) => p.frameId)).toEqual([FRAME, 'frame-left'])
+    const out = runBoth(m, pairs.proposals)
+    expect(out.records.map((r) => r.status)).toEqual(['COMMITTED', expect.stringMatching(/DUPLICATE|INVALID/)])
+    expect(out.model.assemblies.filter((x) => x.kind === 'PERGOLA').length).toBe(1)
+    // counter-trial: drawn on two PARALLEL sides, or on one side only, nothing is proposed — one picture gives no depth
+    const rear = { ...left, side: 'REAR' as const }
+    expect(pergolaProposals([front, rear], modelRevision(m)).proposals).toEqual([])
+    expect(pergolaProposals([front], modelRevision(m)).unpaired).toEqual(['f:p1'])
   })
 })

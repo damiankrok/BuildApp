@@ -159,7 +159,7 @@ export function exchangeLog(sink: ExchangeSink, meta: { jobId?: string | null; n
         const pictures: Picture[] = []
         const requestSha256 = requestHash(request)
         const messages = externalise(request.messages, sink, pictures)
-        sink.put(`${attemptId}.request.json`, json({ schema: EXCHANGE_LOG_SCHEMA, version: EXCHANGE_LOG_VERSION, attemptId, seq, role, stage: stageNow ?? null, at: now().toISOString(), transport: { id: model.id, model: model.model, maxOutputTokens: model.maxOutputTokens, strict: model.strict === true, cache: model.cache ?? null }, versions, requestSha256, systemSha256: sha(request.system), toolsSha256: sha(JSON.stringify(request.tools)), pictures, system: request.system, messages, tools: request.tools }))
+        sink.put(`${attemptId}.request.json`, json({ schema: EXCHANGE_LOG_SCHEMA, version: EXCHANGE_LOG_VERSION, attemptId, seq, role, stage: stageNow ?? null, at: now().toISOString(), transport: { id: model.id, model: model.model, maxOutputTokens: model.maxOutputTokens, effort: model.effort ?? null, strict: model.strict === true, cache: model.cache ?? null }, versions, requestSha256, systemSha256: sha(request.system), toolsSha256: sha(JSON.stringify(request.tools)), pictures, system: request.system, messages, tools: request.tools }))
         line('SENT', { attemptId, role, stage: stageNow ?? null, requestSha256, pictures: pictures.map((p) => p.sha256) })
         let turn: ModelTurn
         try {
