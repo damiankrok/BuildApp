@@ -1401,15 +1401,62 @@ function bindAddGableFrame(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
   const is = [alongOf(pr, inner.x0), alongOf(pr, inner.x1)]
   const [u0, u1] = [r6(Math.min(...us)), r6(Math.max(...us))]
   const [i0, i1] = [r6(Math.min(...is)), r6(Math.max(...is))]
-  // the roof whose gable faces this side and spans the frame
-  const named = m.roofs.find((r) => r.id === p.targetId)
-  const cands = (named ? [named] : m.roofs).filter((r) => r.kind === 'GABLE' && r.ridgeAxis === ridgeAxis)
-  const crossOf = (r: (typeof m.roofs)[number]): [number, number] => {
+  // the gable that faces this side and spans the frame: a GABLE roof of the model, or two roof planes meeting at a ridge
+  // (a wing's roof stated as planes) — read only; the roof is not changed
+  type Gable = { id: string; levelId: string; pitchDeg: number; cr: [number, number]; ridgeC: number; ridgeTop: number; covers: (x: number, z: number) => boolean; underside: (x: number, z: number) => number; edge: number }
+  const gables: Gable[] = []
+  for (const r of m.roofs) {
+    if (r.kind !== 'GABLE' || r.ridgeAxis !== ridgeAxis) continue
     const g = roofGeometry(r, levelOf(m, r.levelId) as never)
-    return ax === 'x' ? [g.covered.minX, g.covered.maxX] : [g.covered.minZ, g.covered.maxZ]
+    const cr: [number, number] = ax === 'x' ? [g.covered.minX, g.covered.maxX] : [g.covered.minZ, g.covered.maxZ]
+    const ridgeC = (cr[0] + cr[1]) / 2
+    const ridgeTop = ax === 'x' ? g.topAt(ridgeC, (g.covered.minZ + g.covered.maxZ) / 2) : g.topAt((g.covered.minX + g.covered.maxX) / 2, ridgeC)
+    const edge = end === 'MIN_Z' ? g.covered.minZ : end === 'MAX_Z' ? g.covered.maxZ : end === 'MIN_X' ? g.covered.minX : g.covered.maxX
+    gables.push({ id: r.id, levelId: r.levelId, pitchDeg: r.pitchDeg, cr, ridgeC, ridgeTop, covers: (x, z) => g.covers(x, z), underside: (x, z) => g.undersideAt(x, z), edge })
   }
-  const roof = cands.map((r) => ({ r, cr: crossOf(r) })).filter(({ cr }) => Math.min(cr[1], u1) - Math.max(cr[0], u0) >= 0.7 * (cr[1] - cr[0])).sort((a, b) => (Math.min(b.cr[1], u1) - Math.max(b.cr[0], u0)) - (Math.min(a.cr[1], u1) - Math.max(a.cr[0], u0)))[0]
-  if (!roof) return { status: 'INVALID', code: 'NOT_A_GABLE_END', why: `no gable roof of the model shows its gable to the ${view.side.toLowerCase()} side across ${u0.toFixed(2)}..${u1.toFixed(2)} m${named ? ` (${named.id} is ${named.kind}${named.ridgeAxis ? `, its ridge along ${named.ridgeAxis}` : ''})` : ''}` }
+  // two planes whose downslopes run along the side, away from each other, meeting at a ridge: a gable stated in planes
+  const bxx = ax === 'x' ? 'z' : 'x'
+  const along = (v: { x: number; z: number }): number => (ax === 'x' ? v.x : v.z)
+  const planesAcross = m.roofPlanes.filter((q) => Math.abs(along(q.downslope)) > 0.99)
+  for (const a of planesAcross) {
+    for (const b of planesAcross) {
+      if (a.id >= b.id || along(a.downslope) * along(b.downslope) > 0 || Math.abs(a.pitchDeg - b.pitchDeg) > 1) continue
+      const span = (q: (typeof m.roofPlanes)[number]): [number, number] => [Math.min(...q.boundary.map((v) => along(v))), Math.max(...q.boundary.map((v) => along(v)))]
+      const [a0s, a1s] = span(a)
+      const [b0s, b1s] = span(b)
+      const ridgeC = Math.abs(a1s - b0s) < 0.05 ? a1s : Math.abs(b1s - a0s) < 0.05 ? b1s : undefined
+      if (ridgeC === undefined) continue
+      const topOf = (q: (typeof m.roofPlanes)[number], x: number, z: number): number => q.datum.y - Math.tan((q.pitchDeg * Math.PI) / 180) * ((x - q.datum.x) * q.downslope.x + (z - q.datum.z) * q.downslope.z)
+      const perpVals = [...a.boundary, ...b.boundary].map((v) => v[bxx])
+      const edge = outward(view.side) > 0 ? Math.max(...perpVals) : Math.min(...perpVals)
+      const mid = (Math.min(...perpVals) + Math.max(...perpVals)) / 2
+      const ridgeTop = ax === 'x' ? topOf(a, ridgeC, mid) : topOf(a, mid, ridgeC)
+      const inside = (q: (typeof m.roofPlanes)[number], x: number, z: number): boolean => {
+        let c = false
+        const poly = q.boundary
+        for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) if (poly[i].z > z !== poly[j].z > z && x < ((poly[j].x - poly[i].x) * (z - poly[i].z)) / (poly[j].z - poly[i].z) + poly[i].x) c = !c
+        return c
+      }
+      gables.push({
+        id: a.id,
+        levelId: a.levelId,
+        pitchDeg: a.pitchDeg,
+        cr: [Math.min(a0s, b0s), Math.max(a1s, b1s)],
+        ridgeC,
+        ridgeTop,
+        covers: (x, z) => inside(a, x, z) || inside(b, x, z),
+        underside: (x, z) => Math.min(...[a, b].map((q) => topOf(q, x, z) - q.thickness / Math.cos((q.pitchDeg * Math.PI) / 180))),
+        edge,
+      })
+    }
+  }
+  const overlapOf = (gb: Gable): number => Math.min(gb.cr[1], u1) - Math.max(gb.cr[0], u0)
+  const namedPlane = m.roofPlanes.find((q) => q.id === p.targetId)
+  const pool = gables.filter((gb) => !p.targetId || ![...m.roofs.map((r) => r.id), ...m.roofPlanes.map((q) => q.id)].includes(p.targetId) || gb.id === p.targetId || (namedPlane !== undefined && gables.some((x) => x === gb) && gb.id.startsWith(namedPlane.id.replace(/-(low|high)$/, ''))))
+  const roofG = pool.filter((gb) => overlapOf(gb) >= 0.7 * (gb.cr[1] - gb.cr[0])).sort((a, b) => overlapOf(b) - overlapOf(a))[0]
+  const named = m.roofs.find((r) => r.id === p.targetId)
+  if (!roofG) return { status: 'INVALID', code: 'NOT_A_GABLE_END', why: `no gable roof of the model shows its gable to the ${view.side.toLowerCase()} side across ${u0.toFixed(2)}..${u1.toFixed(2)} m${named ? ` (${named.id} is ${named.kind}${named.ridgeAxis ? `, its ridge along ${named.ridgeAxis}` : ''})` : ''}` }
+  const roof = { r: { id: roofG.id, levelId: roofG.levelId, pitchDeg: roofG.pitchDeg }, cr: roofG.cr }
   const level = levelOf(m, roof.r.levelId)
   const [cr0, cr1] = roof.cr
   if (u0 < cr0 - 0.6 || u1 > cr1 + 0.6) return { status: 'INVALID', code: 'OUT_OF_RANGE', why: `the frame ${u0.toFixed(2)}..${u1.toFixed(2)} m runs past the roof's width ${cr0.toFixed(2)}..${cr1.toFixed(2)} m by more than 0.6 m` }
@@ -1422,12 +1469,11 @@ function bindAddGableFrame(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
   const foot = yOf(pr, box.y1)
   if (!(legL >= 0.08 && legL <= 1.5 && legR >= 0.08 && legR <= 1.5)) return { status: 'INVALID', code: 'OUT_OF_RANGE', why: `legs ${legL.toFixed(2)} and ${legR.toFixed(2)} m wide: not a frame's legs (0.08..1.5 m)` }
   if (!(band >= 0.08 && band <= 1.5)) return { status: 'INVALID', code: 'OUT_OF_RANGE', why: `a band ${band.toFixed(2)} m wide across the rake: not a frame's band (0.08..1.5 m)` }
-  const g = roofGeometry(roof.r, level as never)
-  const ridgeC = (cr0 + cr1) / 2
-  const ridgeTop = ax === 'x' ? g.topAt(ridgeC, (g.covered.minZ + g.covered.maxZ) / 2) : g.topAt((g.covered.minX + g.covered.maxX) / 2, ridgeC)
+  const ridgeC = roofG.ridgeC
+  const ridgeTop = roofG.ridgeTop
   if (Math.abs(apex - ridgeTop) > 0.6) return { status: 'INVALID', code: 'APEX_NOT_THE_RIDGE', why: `the frame's apex lands ${apex.toFixed(2)} m above the floor, the roof's ridge ${ridgeTop.toFixed(2)} m: not this roof's gable (tolerance 0.6 m)` }
   if (Math.abs(foot - level.elevation) > 0.6) return { status: 'INVALID', code: 'LEGS_NOT_TO_GROUND', why: `the legs end ${foot.toFixed(2)} m above the floor: a frame's legs stand on the ground (tolerance 0.6 m)` }
-  const dupe = m.wallPanels.find((w) => w.role === 'GABLE_FRAME' && w.hostId === roof.r.id && (w.id.endsWith(end.toLowerCase().replace('_', '-')) || (ax === 'x' ? Math.abs(w.start.z - w.end.z) < 1e-6 && Math.abs(w.start.z - (end === 'MIN_Z' ? g.covered.minZ : g.covered.maxZ)) < 1.2 : Math.abs(w.start.x - w.end.x) < 1e-6 && Math.abs(w.start.x - (end === 'MIN_X' ? g.covered.minX : g.covered.maxX)) < 1.2)))
+  const dupe = m.wallPanels.find((w) => w.role === 'GABLE_FRAME' && (w.hostId === roof.r.id || w.id.startsWith(`${roof.r.id}:`)) && w.id.endsWith(end.toLowerCase().replace('_', '-')))
   if (dupe) return { status: 'DUPLICATE', code: 'FRAME_ALREADY_THERE', why: `${dupe.id} already frames that gable` }
   // the plane: the outermost wall face of this side under the frame, the plate standing proud of it
   const bx = ax === 'x' ? 'z' : 'x'
@@ -1452,7 +1498,14 @@ function bindAddGableFrame(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
   const L = u1 - u0
   const worldOf = (u: number): number => (reversed ? u1 - u : u0 + u)
   const P2 = (u: number) => (ax === 'x' ? { x: r6(worldOf(u)), z: r6(outer) } : { x: r6(outer), z: r6(worldOf(u)) })
-  const top = (u: number): number => apex - Math.abs(worldOf(u) - ridgeC) * Math.tan(pitch)
+  // its top: the drawn apex along the roof's pitch — kept under the roof's underside where the roof covers the plate
+  // (an overhang over the frame: the roof's verge covers its band, the two never intersect)
+  const pt = (u: number, c: number): [number, number] => (ax === 'x' ? [worldOf(u), c] : [c, worldOf(u)])
+  const top = (u: number): number => {
+    const drawn = apex - Math.abs(worldOf(u) - ridgeC) * Math.tan(pitch)
+    const under = [outer - out * 0.01, face + out * 0.01, (outer + face) / 2].map((c) => pt(u, c)).filter(([x, z]) => roofG.covers(x, z)).map(([x, z]) => roofG.underside(x, z) - 0.005)
+    return under.length > 0 ? Math.min(drawn, ...under) : drawn
+  }
   const bandBottom = (u: number): number => top(u) - band / Math.cos(pitch)
   const startLeg = reversed ? legR : legL
   const endLeg = reversed ? legL : legR
@@ -1462,7 +1515,7 @@ function bindAddGableFrame(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
   const apexU = reversed ? u1 - ridgeC : ridgeC - u0
   if (apexU > startLeg + eps && apexU < L - endLeg - eps) bu.add(apexU)
   const bottom = [...bu].sort((a, b) => a - b).map((u) => ({ u: r6(u), y: r6(u <= startLeg + eps / 2 || u >= L - endLeg - eps / 2 ? legFoot : bandBottom(u)) }))
-  const topProfile = [...new Set([0, Math.min(Math.max(apexU, 0), L), L])].sort((a, b) => a - b).map((u) => ({ u: r6(u), y: r6(top(u)) }))
+  const topProfile = [...new Set([0, startLeg, Math.min(Math.max(apexU, 0), L), L - endLeg, L])].sort((a, b) => a - b).map((u) => ({ u: r6(u), y: r6(top(u)) }))
   if (bottom.some((b) => b.y >= top(b.u) - 0.02)) return { status: 'INVALID', code: 'OUT_OF_RANGE', why: 'the band would close the frame: its inner edge meets its top' }
   const cls = f.material ?? 'DARK_RENDER'
   const matDef = CLASS_MATERIAL[cls]

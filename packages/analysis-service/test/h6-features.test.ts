@@ -77,6 +77,20 @@ describe('H6 (ADR-H6-1): ADD_GABLE_FRAME — a frame the elevation draws round a
     expect(out.model.walls).toEqual(m.walls)
     expect(out.model.roofs).toEqual(m.roofs)
   })
+  it('under a roof that overhangs the gable, the frame keeps below the roof\'s underside: the two never intersect (live run 2 rolled it back)', () => {
+    const r = applyCommands(createEmptyModel('m-h6o', 'h6o'), [
+      { type: 'createBuilding', id: 'b', name: 'controlled' },
+      { type: 'createLevel', id: 'l0', name: 'Ground', index: 0, elevation: 0, height: 2.8 },
+      { type: 'createWallRing', id: 'g', levelId: 'l0', polygon: [{ x: 0, z: 0 }, { x: 10, z: 0 }, { x: 10, z: 8 }, { x: 0, z: 8 }], thickness: 0.3, height: 2.8, baseOffset: 0, kind: 'EXTERIOR', cornerOwnership: 'ALTERNATE' },
+      { type: 'createRoof', id: 'roof', levelId: 'l0', kind: 'GABLE', footprint: { minX: 0, maxX: 10, minZ: 0, maxZ: 8 }, eaveOffset: 2.8, pitchDeg: 35, ridgeAxis: 'Z', overhang: 0.3, thickness: 0.25 },
+    ] as BuildingCommand[])
+    const m = r.model
+    const g = roofGeometry(m.roofs[0], m.levels[0])
+    const out = run(m, [frame(m, g.topAt(5, 4))])
+    expect(out.records[0].status, out.records[0].why).toBe('COMMITTED')
+    const p = out.model.wallPanels.find((w) => w.role === 'GABLE_FRAME')
+    for (const t of p?.top ?? []) expect(t.y).toBeLessThanOrEqual(g.undersideAt(Math.min(Math.max(p?.start.x ?? 0, -0.29) + t.u, 10.29), -0.1) + 1e-6)
+  })
   it('counter-trial: an apex far below the ridge, a second frame on the same gable, a frame on the eaves side, are refused by name', () => {
     const m = house()
     expect(run(m, [frame(m, ridge(m) - 1.5)]).records[0].code).toBe('APEX_NOT_THE_RIDGE')
