@@ -35,6 +35,7 @@ import { applyDeliveryRules, compileBuilding } from '@buildapp/geometry'
 import { METRIC_READ_PROMPT_VERSION, METRIC_RESOLVER_VERSION, METRIC_VERIFY_PROMPT_VERSION, localTableOf, measureBuilt, readDimensions, resolveMetric, verifyLocal } from './metric-read.js'
 import type { BuiltMeasure, IndependentRead, LocalCheck, MetricFrame, MetricResolution } from './metric-read.js'
 import { SKETCH_STEP_VERSION, judgeForm, readSketches, readUnregisteredSketches } from './sketch-step.js'
+import { COPY_MIN_CORRELATION, copyCorrelation, isSmallerCopy } from './smaller-copy.js'
 import { CHOOSE_VERSION } from './choose.js'
 import type { ExchangeLog } from './exchange-log.js'
 import { ACCEPTED_CONSULT_SCHEMA, ACCEPTED_CONSULT_VERSION, consultBinding, recordingModel, replayModel } from './accepted-consult.js'
@@ -145,6 +146,9 @@ export type ConsultantWiring = {
    * through the correction executor. Default OFF: a wiring turns it on (it is one more paid request on `model`).
    */
   describe?: 'ON' | 'OFF'
+  /** H5: the description's own transport and price (default: `model`/`price`) — it may read deeper than the checks. */
+  describeModel?: ConsultantModel
+  describePrice?: Price
   /** v3.54.17: where LOCAL built no model, trace the plan outline and build the mass from it and the elevations (default ON with sketches). */
   massing?: 'ON' | 'OFF'
   /** v3.54.17: the plan outline read's own transport (default: the metric read's). */
@@ -642,7 +646,13 @@ async function checkSources(l: Local, options: AnalysisOptions, perspectives: Re
   // v3.54.21: and not a thumbnail at all where it fills a slot of six — a 120 × 38 px copy was sent beside the large one
   // on seven houses (its skip is recorded by the structure read's inventory, the same rule)
   const elevations = l.graph.coordinateFrames.filter((x) => x.roles.projection === 'ORTHOGRAPHIC_ELEVATION' && Math.max(x.size?.width ?? 0, x.size?.height ?? 0) >= STRUCTURE_PICTURES.minSidePx / 2).sort((a, b) => Number(registered.has(b.id)) - Number(registered.has(a.id)) || area(b) - area(a) || a.id.localeCompare(b.id))
-  for (const f of elevations.slice(0, 6)) {
+  // H5 (ADR-H5-1): a smaller copy of an elevation already chosen is not sent again (its readings register to no side)
+  const chosen: Raster[] = []
+  for (const f of elevations) {
+    if (chosen.length >= 6) break
+    const fr = await frameRaster(l.pkg, l.graph, f.id, options)
+    if (fr?.raster && chosen.some((c) => isSmallerCopy(fr.raster as Raster, c))) continue
+    if (fr?.raster) chosen.push(fr.raster)
     const role = f.roles.view && f.roles.view !== 'NOT_APPLICABLE' && f.roles.view !== 'UNKNOWN' ? `; the publisher's caption says ${f.roles.view}` : ''
     await add(f.id, 'ELEVATION', `a publisher's elevation drawing${role} (which model side it shows is for you to establish)`)
   }
@@ -1266,7 +1276,25 @@ async function consultAnalysisBody(input: AnalysisInput, options: AnalysisOption
     const legible = (f: (typeof candidates)[number]): boolean => (f.size?.width ?? 0) >= MIN_SKETCH_FRAME_PX.width && (f.size?.height ?? 0) >= MIN_SKETCH_FRAME_PX.height
     const thumbnails = candidates.filter((f) => !legible(f))
     if (thumbnails.length > 0) record({ at: now().toISOString(), kind: 'ELEVATION_THUMBNAILS_NOT_READ', frames: thumbnails.map((f) => ({ frameId: f.id, width: f.size?.width ?? 0, height: f.size?.height ?? 0 })), min: MIN_SKETCH_FRAME_PX })
-    const unregistered = candidates.filter(legible).map((f) => ({ frameId: f.id }))
+    // H5 (ADR-H5-1): nor is a smaller COPY of another elevation the run has — the page's 550 px copy of a drawing it also
+    // gives at 1280 px is legible, so the size gate passes it, and its readings were then registered to no side (Bakopy
+    // run 2: 21 statements NOT_REGISTERED, two paid sketches). The test is the pixels' own arrangement (smaller-copy.ts).
+    const copies: Array<{ frameId: string; copyOf: string; correlation: number }> = []
+    const allElevations = (graph0.coordinateFrames ?? []).filter((f) => f.roles.projection === 'ORTHOGRAPHIC_ELEVATION' && legible(f))
+    const unregistered: Array<{ frameId: string }> = []
+    for (const f of candidates.filter(legible)) {
+      const mine = await rasterOf(f.id)
+      let copyOf: { frameId: string; correlation: number } | undefined
+      for (const o of allElevations) {
+        if (o.id === f.id || !mine) continue
+        const theirs = await rasterOf(o.id)
+        const c = theirs ? copyCorrelation(mine.raster, theirs.raster) : undefined
+        if (c !== undefined && c >= COPY_MIN_CORRELATION && (!copyOf || c > copyOf.correlation)) copyOf = { frameId: o.id, correlation: Math.round(c * 1000) / 1000 }
+      }
+      if (copyOf) copies.push({ frameId: f.id, copyOf: copyOf.frameId, correlation: copyOf.correlation })
+      else unregistered.push({ frameId: f.id })
+    }
+    if (copies.length > 0) record({ at: now().toISOString(), kind: 'ELEVATION_COPIES_NOT_READ', frames: copies, min: COPY_MIN_CORRELATION })
     // v3.54.18 R2: an elevation the local content classifier took for another orthographic drawing (a plain gable read as
     // a "section") is read here all the same — named, by the typed verdict of the source inspection, never by its prose
     const vetoedLocally = candidates.filter(legible).filter((f) => run0.result.sources?.sheets.find((x) => x.assetId === f.assetId)?.content?.decision === 'VETOED')
@@ -2193,7 +2221,7 @@ async function consultAnalysisBody(input: AnalysisInput, options: AnalysisOption
       for (const e of index.elements) listedAt.set(e.id, revision)
       let res: ModelCheckResult | undefined
       try {
-        res = await checkModel({ mode: 'DESCRIBE', baseRevision: revision, sources, views, elements: index, model: wiring.model, price: wiring.price, ...(wiring.spend ? { spend: wiring.spend } : {}), limits, record: (e) => record({ ...e, round: 'describe' }), ...(options.signal ? { signal: options.signal } : {}), now })
+        res = await checkModel({ mode: 'DESCRIBE', baseRevision: revision, sources, views, elements: index, model: wiring.describeModel ?? wiring.model, price: wiring.describePrice ?? wiring.price, ...(wiring.spend ? { spend: wiring.spend } : {}), limits, record: (e) => record({ ...e, round: 'describe' }), ...(options.signal ? { signal: options.signal } : {}), now })
       } catch (e) {
         record({ at: now().toISOString(), kind: 'MODULAR_DESCRIPTION', revision, decision: 'FAILED', why: `${(e as Error).name}: ${(e as Error).message.slice(0, 300)} — the model stands as it was` })
       }

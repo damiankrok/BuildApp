@@ -52,6 +52,28 @@ mkdirSync(out, { recursive: true })
 const house = opt('house') ?? 'house'
 const modelId = opt('model') ?? 'claude-opus-5-5'
 const PRICES = CONSULT_PRICES
+// H5: depth and model per role — `--effort-<role>` (low|medium|high|xhigh|max) and `--model-<role>` for metric, sketch,
+// check, describe and outline; the defaults are the H4 runner's. Every request records the effort it went with.
+const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
+type Effort = (typeof EFFORTS)[number]
+const effortOf = (role: string, dflt: Effort): Effort => {
+  const v = opt(`effort-${role}`) ?? dflt
+  if (!(EFFORTS as readonly string[]).includes(v)) throw new Error(`--effort-${role} takes ${EFFORTS.join('|')}, not ${v}`)
+  return v as Effort
+}
+const modelOf = (role: string, dflt: string): string => {
+  const v = opt(`model-${role}`) ?? dflt
+  if (!PRICES[v]) throw new Error(`--model-${role}: no price for ${v}`)
+  return v
+}
+const maxTokensOf = (role: string, dflt: number): number => {
+  const v = Number(opt(`max-tokens-${role}`) ?? dflt)
+  if (!(Number.isInteger(v) && v >= 1000 && v <= 128000)) throw new Error(`--max-tokens-${role}: ${opt(`max-tokens-${role}`)} is not a token budget`)
+  return v
+}
+const sketchModelId = modelOf('sketch', 'claude-sonnet-5-5')
+const checkModelId = modelOf('check', opt('check-model') ?? modelId)
+const outlineModelId = modelOf('outline', modelId)
 const strict = argv.includes('--strict')
 const cacheTtl = opt('prompt-cache') === '5m' || opt('prompt-cache') === '1h' ? (opt('prompt-cache') as '5m' | '1h') : undefined
 if (argv.includes('--prompt-cache') && !cacheTtl) throw new Error(`--prompt-cache takes 5m or 1h, not ${opt('prompt-cache')}`)
@@ -65,7 +87,7 @@ let transport: ConsultantModel
 const sketchTurns: Recorded[] = []
 let sketchTransport: ConsultantModel | undefined
 if (argv.includes('--sketch-live')) {
-  const live = anthropicConsultant({ model: 'claude-sonnet-5-5', maxOutputTokens: 6000, timeoutMs: 240_000, effort: 'medium', ...transportOpts })
+  const live = anthropicConsultant({ model: sketchModelId, maxOutputTokens: maxTokensOf('sketch', 6000), timeoutMs: 240_000, effort: effortOf('sketch', 'medium'), ...transportOpts })
   if (!live.available()) throw new Error('no API key in this process environment: --sketch-live refused')
   sketchTransport = { ...live, send: async (req) => { const t0s = Date.now(); const t = await live.send(req); sketchTurns.push({ request: { systemSha: req.system.slice(0, 40), note: 'live', latencyMs: Date.now() - t0s, at: new Date(t0s).toISOString() }, turn: t }); writeFileSync(join(out, 'sketch-turns.json'), `${JSON.stringify(sketchTurns, null, 1)}\n`); return t } }
 } else if (opt('sketch-replay')) {
@@ -73,7 +95,7 @@ if (argv.includes('--sketch-live')) {
   // matched to the recorded sketch's imageSha256 in --sketch-map <sketches.json>), never by position: a run that
   // registers other views must not hand one side's answer to another
   const rec = JSON.parse(readFileSync(opt('sketch-replay') as string, 'utf8')) as Recorded[]
-  const hybridLive = argv.includes('--sketch-live-missing') ? anthropicConsultant({ model: 'claude-sonnet-5-5', maxOutputTokens: 6000, timeoutMs: 240_000, effort: 'medium', ...transportOpts }) : undefined
+  const hybridLive = argv.includes('--sketch-live-missing') ? anthropicConsultant({ model: sketchModelId, maxOutputTokens: maxTokensOf('sketch', 6000), timeoutMs: 240_000, effort: effortOf('sketch', 'medium'), ...transportOpts }) : undefined
   if (hybridLive && !hybridLive.available()) throw new Error('no API key in this process environment: --sketch-live-missing refused')
   const map = opt('sketch-map') ? (JSON.parse(readFileSync(opt('sketch-map') as string, 'utf8')) as { reading: { sketches: Array<{ sketch?: { source: { imageSha256: string } } }> } }).reading.sketches.map((x) => x.sketch?.source.imageSha256) : []
   const byPicture = new Map<string, Recorded>()
@@ -99,7 +121,7 @@ if (argv.includes('--sketch-live')) {
   } }
 }
 if (argv.includes('--live')) {
-  const live = anthropicConsultant({ model: modelId, maxOutputTokens: 16000, timeoutMs: 300_000, effort: 'medium', ...transportOpts })
+  const live = anthropicConsultant({ model: modelId, maxOutputTokens: maxTokensOf('metric', 16000), timeoutMs: 600_000, effort: effortOf('metric', 'medium'), ...transportOpts })
   if (!live.available()) throw new Error('no API key in this process environment: --live refused')
   transport = { ...live, send: async (req) => { const t0m = Date.now(); const t = await live.send(req); turns.push({ request: { systemSha: req.system.slice(0, 40), note: 'live', latencyMs: Date.now() - t0m, at: new Date(t0m).toISOString() }, turn: t }); writeFileSync(join(out, 'turns.json'), `${JSON.stringify(turns, null, 1)}\n`); return t } }
 } else if (opt('replay')) {
@@ -136,10 +158,16 @@ else if (opt('loop-replay')) {
 // v3.54.16: the reviewer of the built model (the post-build check that may change it), live or replayed in order
 const checkTurns: Recorded[] = []
 let checkTransport: ConsultantModel | undefined
+let describeTransport: ConsultantModel | undefined
 if (argv.includes('--check-live')) {
-  const live = anthropicConsultant({ model: opt('check-model') ?? modelId, maxOutputTokens: 16000, timeoutMs: 300_000, effort: 'medium', ...transportOpts })
+  const live = anthropicConsultant({ model: checkModelId, maxOutputTokens: maxTokensOf('check', 16000), timeoutMs: 600_000, effort: effortOf('check', 'medium'), ...transportOpts })
   if (!live.available()) throw new Error('no API key in this process environment: --check-live refused')
   checkTransport = { ...live, send: async (req) => { const t0c = Date.now(); const t = await live.send(req); checkTurns.push({ request: { systemSha: req.system.slice(0, 40), note: 'check', latencyMs: Date.now() - t0c, at: new Date(t0c).toISOString() }, turn: t }); writeFileSync(join(out, 'check-turns.json'), `${JSON.stringify(checkTurns, null, 1)}\n`); return t } }
+  // H5: the description on its own transport when its depth or model is asked apart from the checks' (written with them)
+  if (argv.includes('--describe') && (opt('effort-describe') || opt('model-describe'))) {
+    const dLive = anthropicConsultant({ model: modelOf('describe', checkModelId), maxOutputTokens: maxTokensOf('describe', 16000), timeoutMs: 600_000, effort: effortOf('describe', effortOf('check', 'medium')), ...transportOpts })
+    describeTransport = { ...dLive, send: async (req) => { const t0c = Date.now(); const t = await dLive.send(req); checkTurns.push({ request: { systemSha: req.system.slice(0, 40), note: 'describe', latencyMs: Date.now() - t0c, at: new Date(t0c).toISOString() }, turn: t }); writeFileSync(join(out, 'check-turns.json'), `${JSON.stringify(checkTurns, null, 1)}\n`); return t } }
+  }
 } else if (opt('check-replay')) {
   const rec = JSON.parse(readFileSync(opt('check-replay') as string, 'utf8')) as Recorded[]
   let i = 0
@@ -149,7 +177,7 @@ if (argv.includes('--check-live')) {
 const outlineTurns: Recorded[] = []
 let outlineTransport: ConsultantModel | undefined
 if (argv.includes('--outline-live')) {
-  const live = anthropicConsultant({ model: modelId, maxOutputTokens: 4000, timeoutMs: 180_000, effort: 'low', ...transportOpts })
+  const live = anthropicConsultant({ model: outlineModelId, maxOutputTokens: 4000, timeoutMs: 180_000, effort: effortOf('outline', 'low'), ...transportOpts })
   if (!live.available()) throw new Error('no API key in this process environment: --outline-live refused')
   outlineTransport = { ...live, send: async (req) => { const t0o = Date.now(); const t = await live.send(req); outlineTurns.push({ request: { systemSha: req.system.slice(0, 40), note: 'outline', latencyMs: Date.now() - t0o, at: new Date(t0o).toISOString() }, turn: t }); writeFileSync(join(out, 'outline-turns.json'), `${JSON.stringify(outlineTurns, null, 1)}\n`); return t } }
 } else if (opt('outline-replay')) {
@@ -158,7 +186,7 @@ if (argv.includes('--outline-live')) {
   // hold is not sent — unless --site-live asks for it to be read live once (booked, and written with the replayed ones)
   const rec = JSON.parse(readFileSync(opt('outline-replay') as string, 'utf8')) as Recorded[]
   const used = new Set<number>()
-  const liveSite = argv.includes('--site-live') ? anthropicConsultant({ model: modelId, maxOutputTokens: 4000, timeoutMs: 180_000, effort: 'low', ...transportOpts }) : undefined
+  const liveSite = argv.includes('--site-live') ? anthropicConsultant({ model: outlineModelId, maxOutputTokens: 4000, timeoutMs: 180_000, effort: effortOf('outline', 'low'), ...transportOpts }) : undefined
   if (liveSite && !liveSite.available()) throw new Error('no API key in this process environment: --site-live refused')
   outlineTransport = { id: 'replay', model: rec[0]?.turn.model ?? modelId, maxOutputTokens: 4000, ...(liveSite ? { cache: liveSite.cache } : {}), send: async (req) => {
     const key = req.system.slice(0, 40)
@@ -175,7 +203,7 @@ const t0 = Date.now()
 const r = await consultAnalysis(
   { kind: 'URL', url: opt('url') as string },
   { adapters: [archonAdapter, genericProjectPageAdapter], cache: fileByteCache(opt('cache') as string), offline: true, recogniser, content, ...(process.env.BUILDPLAN_DEBUG === '1' ? { debug: (m: string) => process.stderr.write(`DBG ${m}\n`) } : {}) },
-  { model: loopTransport ?? checkTransport ?? transport, metricModel: transport, price: loopTransport ? PRICES['claude-sonnet-5-5'] : PRICES[opt('check-model') ?? modelId], metricPrice: PRICES[modelId], variant: (opt('variant') as 'C' | 'R') ?? 'C', metricRead: 'ON', ...(sketchTransport ? { sketches: 'ON' as const, sketchModel: sketchTransport, sketchPrice: PRICES['claude-sonnet-5-5'] } : {}), maxRounds: loopTransport ? 2 : 0, maxGeometryRounds: checkTransport ? Number(opt('geometry-rounds') ?? 2) : 0, check: checkTransport ? 'ON' : 'OFF', ...(checkTransport && argv.includes('--describe') ? { describe: 'ON' as const } : {}), ...(opt('sketch-corrections') === 'OFF' ? { sketchCorrections: 'OFF' as const } : {}), keepLocalModel: true, ...(outlineTransport ? { outlineModel: outlineTransport, outlinePrice: PRICES[modelId] } : { massing: 'OFF' as const }), ...(spend ? { spend } : {}), ...(spend ? { exchanges: exchangeLog(fileExchangeSink(join(out, 'exchanges'))) } : {}), record: (e) => events.push(e) },
+  { model: loopTransport ?? checkTransport ?? transport, metricModel: transport, price: loopTransport ? PRICES['claude-sonnet-5-5'] : PRICES[checkModelId], metricPrice: PRICES[modelId], variant: (opt('variant') as 'C' | 'R') ?? 'C', metricRead: 'ON', ...(sketchTransport ? { sketches: 'ON' as const, sketchModel: sketchTransport, sketchPrice: PRICES[sketchModelId] } : {}), maxRounds: loopTransport ? 2 : 0, maxGeometryRounds: checkTransport ? Number(opt('geometry-rounds') ?? 2) : 0, check: checkTransport ? 'ON' : 'OFF', ...(checkTransport && argv.includes('--describe') ? { describe: 'ON' as const } : {}), ...(describeTransport ? { describeModel: describeTransport, describePrice: PRICES[describeTransport.model] } : {}), ...(opt('sketch-corrections') === 'OFF' ? { sketchCorrections: 'OFF' as const } : {}), keepLocalModel: true, ...(outlineTransport ? { outlineModel: outlineTransport, outlinePrice: PRICES[outlineModelId] } : { massing: 'OFF' as const }), ...(spend ? { spend } : {}), ...(spend ? { exchanges: exchangeLog(fileExchangeSink(join(out, 'exchanges'))) } : {}), record: (e) => events.push(e) },
 )
 writeFileSync(join(out, 'metric-read.json'), `${stableJson(r.metricRead ?? null)}\n`)
 if (r.sketches) {

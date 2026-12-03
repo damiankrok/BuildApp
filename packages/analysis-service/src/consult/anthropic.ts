@@ -18,7 +18,7 @@ import { createHash } from 'node:crypto'
  */
 import { providerKeyFromEnvironment } from '@buildapp/source-vision'
 import { ConsultantUnavailable } from './loop.js'
-import type { ConsultantModel, ModelTurn } from './loop.js'
+import type { ConsultantModel, ConsultEffort, ModelTurn } from './loop.js'
 import { RAW_ERROR, RAW_RESPONSE } from './exchange-log.js'
 
 type MessagesLike = { messages: { create(body: Record<string, unknown>, opts?: { signal?: AbortSignal }): Promise<{ content: Array<Record<string, unknown>>; usage?: Record<string, unknown>; stop_reason?: string; model?: string; _request_id?: string | null }> } }
@@ -42,14 +42,14 @@ export function strictInputSchema(schema: unknown): unknown {
 export const STRICT_TOO_LARGE = /compiled grammar is too large|reduce the number of strict tools|too many optional parameters/i
 
 /** The request body as sent (exported for the transport tests): strict tools and the cache breakpoint when asked. */
-export function requestBody(input: { model: string; maxOutputTokens: number; system: string; messages: unknown[]; tools: unknown[]; effort?: 'low' | 'medium' | 'high'; strict?: boolean; cache?: { ttl: '5m' | '1h' } }): Record<string, unknown> {
+export function requestBody(input: { model: string; maxOutputTokens: number; system: string; messages: unknown[]; tools: unknown[]; effort?: ConsultEffort; strict?: boolean; cache?: { ttl: '5m' | '1h' } }): Record<string, unknown> {
   const tools = input.strict ? input.tools.map((t) => ({ ...(t as Record<string, unknown>), input_schema: strictInputSchema((t as { input_schema?: unknown }).input_schema), strict: true })) : input.tools
   const cacheControl = input.cache ? { type: 'ephemeral', ...(input.cache.ttl === '1h' ? { ttl: '1h' } : {}) } : undefined
   const system = cacheControl ? [{ type: 'text', text: input.system, cache_control: cacheControl }] : input.system
   return { model: input.model, max_tokens: input.maxOutputTokens, system, messages: input.messages, tools, tool_choice: { type: 'auto' }, ...(input.effort ? { output_config: { effort: input.effort } } : {}) }
 }
 
-export function anthropicConsultant(options: { model?: string; maxOutputTokens?: number; timeoutMs?: number; effort?: 'low' | 'medium' | 'high'; apiKey?: string; strict?: boolean; cache?: { ttl: '5m' | '1h' }; createClient?: (key: string, timeoutMs: number) => Promise<MessagesLike> } = {}): ConsultantModel & { available(): boolean } {
+export function anthropicConsultant(options: { model?: string; maxOutputTokens?: number; timeoutMs?: number; effort?: ConsultEffort; apiKey?: string; strict?: boolean; cache?: { ttl: '5m' | '1h' }; createClient?: (key: string, timeoutMs: number) => Promise<MessagesLike> } = {}): ConsultantModel & { available(): boolean } {
   const key = options.apiKey ?? providerKeyFromEnvironment()
   const model = options.model ?? 'claude-sonnet-5-5'
   const maxOutputTokens = options.maxOutputTokens ?? 8000
@@ -68,6 +68,7 @@ export function anthropicConsultant(options: { model?: string; maxOutputTokens?:
     id: 'anthropic-messages',
     model,
     maxOutputTokens,
+    ...(options.effort ? { effort: options.effort } : {}),
     ...(options.cache ? { cache: options.cache } : {}),
     ...(options.strict ? { strict: true } : {}),
     available: () => key.length > 0,

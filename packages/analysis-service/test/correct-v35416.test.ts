@@ -693,6 +693,24 @@ describe('v3.54.17 R3 the sketch channel: what the sketch leaves out, and what i
     expect(run(m, [p(['D'])]).records[0].code).toBe('ABSORB_OTHER_WALL')
     expect(run(m, [p(['A'])]).records[0].code).toBe('ABSORB_OUTSIDE_SHAPE')
   })
+  it('H5 (ADR-H5-2): an opening mostly within the new shape is absorbed, the part outside named; one mostly outside is refused', () => {
+    const withQ = (offset: number, width: number) => inject(build(program()), [
+      { type: 'cutOpening', id: 'P', wallId: 'g-w0', kind: 'WINDOW', offset: 3.0, sill: 0.9, width: 0.6, height: 1.2 }, { type: 'placeWindow', id: 'P-unit', openingId: 'P' },
+      { type: 'cutOpening', id: 'Q', wallId: 'g-w0', kind: 'WINDOW', offset, sill: 0.9, width, height: 1.2 }, { type: 'placeWindow', id: 'Q-unit', openingId: 'Q' },
+    ] as BuildingCommand[])
+    const box = boxOf(3.0, 4.5, 0.9, 2.1)
+    const p = (m: CanonicalBuildingModel) => propose(m, { proposalId: 'abs-most', operation: 'UPDATE_OPENING', targetId: 'P', patch: { box, kind: 'WINDOW', absorbs: ['Q'] } })
+    // Q 4.10..4.70: 0.20 m past the shape's edge (over the tolerance), 92 % of it inside — the same source opening
+    const most = withQ(4.1, 0.6)
+    const r1 = run(most, [p(most)]).records[0]
+    expect(r1.code, r1.why).not.toBe('ABSORB_OUTSIDE_SHAPE')
+    expect(JSON.stringify(r1.bound)).toMatch(/Q: 9\d % of it within the new shape/)
+    // counter-trial: Q 4.20..5.00, 56 % inside — another opening beside this one: refused as before, with the share
+    const half = withQ(4.2, 0.8)
+    const r2 = run(half, [p(half)]).records[0]
+    expect(r2.code).toBe('ABSORB_OUTSIDE_SHAPE')
+    expect(r2.why).toMatch(/5\d % of it within the new shape/)
+  })
   it('an opening drawn on the roof and on no wall zone is a roof window, not a wall opening; one in the wall zone stays one', () => {
     const m = build(program())
     const drawn = [...drawnFive.map(([id, b]) => ({ id, kind: 'WINDOW', polygon: poly(b) })), { id: 'sR', kind: 'WINDOW', polygon: poly(boxOf(3.0, 3.8, 6.4, 7.2)) }]

@@ -30,11 +30,16 @@ import type { ToolImage } from './tools.js'
 
 export type ContentBlock = { type: string; text?: string; id?: string; name?: string; input?: unknown }
 export type ModelTurn = { content: ContentBlock[]; usage: TurnUsage; stopReason?: string; requestId?: string; model: string; latencyMs: number; /** v3.54.15: the provider could not compile this request's strict grammar; it was sent again without `strict` (local validation still applies). */ strictFallback?: string }
+/** H5: the provider's depth levels (`output_config.effort`), all of them — the runner sets one per role. */
+export const CONSULT_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
+export type ConsultEffort = (typeof CONSULT_EFFORTS)[number]
 /** One billed request: system, the whole conversation so far, the tools offered. The transport holds the key. */
 export type ConsultantModel = {
   id: string
   model: string
   maxOutputTokens: number
+  /** H5: the depth this transport asks for (absent: the provider's default); recorded with every request. */
+  effort?: ConsultEffort
   /** v3.54.15: the prompt-cache TTL this transport writes with (absent: no caching requested); the reservation uses it. */
   cache?: { ttl: '5m' | '1h' }
   /** v3.54.15: the answer tools go strict (the provider enforces their schema); part of an accepted revision's binding. */

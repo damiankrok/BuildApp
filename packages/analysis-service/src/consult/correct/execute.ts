@@ -271,6 +271,8 @@ export const PLAN_SPAN_AGREE = 0.7
 export const HEAD_CUT_MAX_SHARE = 0.25
 /** v3.54.19: an opening running past the end of a wall is kept in that wall when at least this share of its width lies in it. */
 export const END_CLIP_MIN_SHARE = 0.85
+/** H5 (ADR-H5-2): the share of an absorbed opening's own area that must lie within the new shape (tolerance included). */
+export const ABSORB_MIN_INSIDE_SHARE = 0.6
 export type OpeningPatchKindExact = 'WINDOW' | 'DOOR' | 'GLAZED_DOOR' | 'GARAGE_DOOR'
 /** A2: the exact kind of a model opening, from its fill (a glazed leaf, a garage door), never WINDOW / not-WINDOW. */
 export function kindOfOpening(m: CanonicalBuildingModel, id: string): OpeningPatchKindExact | undefined {
@@ -582,6 +584,7 @@ function bindOpening(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
   // v3.54.17 R3: an update may absorb other openings of the same wall that its new shape covers (the source's one
   // opening is several in the model): each must exist, stand on the host wall, and lie within the new shape along it
   const absorbed: Opening[] = []
+  const absorbedOutside: string[] = []
   for (const aid of f.absorbs ?? []) {
     if (!existing) return { status: 'INVALID', code: 'ABSORB_WITHOUT_TARGET', why: 'only an update of an opening the model has absorbs others' }
     const o = m.openings.find((x) => x.id === aid)
@@ -589,7 +592,16 @@ function bindOpening(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
     const sp = openingSpan(m, o)
     if (!sp || o.wallId !== host.id) return { status: 'INVALID', code: 'ABSORB_OTHER_WALL', why: `${aid} does not stand on ${host.id}, the wall the new shape is cut in` }
     const tolA = Math.max(0.15, 3 * view.alongErrorM)
-    if (sp.a0 < a0 - tolA || sp.a1 > a1 + tolA || sp.y0 < y0 - tolA || sp.y1 > y1 + tolA) return { status: 'INVALID', code: 'ABSORB_OUTSIDE_SHAPE', why: `${aid} stands ${sp.a0.toFixed(2)}..${sp.a1.toFixed(2)} m along, ${sp.y0.toFixed(2)}..${sp.y1.toFixed(2)} m high: not within the new shape ${a0.toFixed(2)}..${a1.toFixed(2)} × ${y0.toFixed(2)}..${y1.toFixed(2)} m` }
+    // H5 (ADR-H5-2): an opening MOSTLY within the new shape is the same source opening the model drew at a wrong size —
+    // the model's guessed strip window (2.80 × 0.70 m, its height a misread print) under a gable glazing the elevation
+    // draws 2.6 × 4.4 m was refused because it stood 0.27 m past the glazing's edge, and the glazing was lost with it.
+    // Absorbed when at least ABSORB_MIN_INSIDE_SHARE of its own area lies inside the new shape; the part outside is
+    // named in the record. Less than that is another opening the source shows beside this one, refused as before.
+    const inside = Math.max(0, Math.min(sp.a1, a1 + tolA) - Math.max(sp.a0, a0 - tolA)) * Math.max(0, Math.min(sp.y1, y1 + tolA) - Math.max(sp.y0, y0 - tolA))
+    const own = Math.max(1e-9, (sp.a1 - sp.a0) * (sp.y1 - sp.y0))
+    const whollyIn = !(sp.a0 < a0 - tolA || sp.a1 > a1 + tolA || sp.y0 < y0 - tolA || sp.y1 > y1 + tolA)
+    if (!whollyIn && inside / own < ABSORB_MIN_INSIDE_SHARE) return { status: 'INVALID', code: 'ABSORB_OUTSIDE_SHAPE', why: `${aid} stands ${sp.a0.toFixed(2)}..${sp.a1.toFixed(2)} m along, ${sp.y0.toFixed(2)}..${sp.y1.toFixed(2)} m high: ${Math.round((100 * inside) / own)} % of it within the new shape ${a0.toFixed(2)}..${a1.toFixed(2)} × ${y0.toFixed(2)}..${y1.toFixed(2)} m (under ${Math.round(100 * ABSORB_MIN_INSIDE_SHARE)} %)` }
+    if (!whollyIn) absorbedOutside.push(`${aid}: ${Math.round((100 * inside) / own)} % of it within the new shape (it stood ${sp.a0.toFixed(2)}..${sp.a1.toFixed(2)} × ${sp.y0.toFixed(2)}..${sp.y1.toFixed(2)} m)`)
     absorbed.push(o)
   }
   // v3.54.18: openings of the host wall the new shape overlaps and the proposing reading does not draw (named by it).
@@ -646,7 +658,7 @@ function bindOpening(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
       head = { kind: 'RAKED', heightFar: r6(far) }
     }
   }
-  const record = { bound: { frameId: view.frameId, side: view.side, box, hostId: host.id, ids: [id], values: { offset: u0, width, sill, height }, ...(headCut ? { headCut } : {}), ...(endClip ? { endClip } : {}) }, source: { frameId: pic.frameId, sourceByteHash: pic.sourceByteHash, crop: box }, gate }
+  const record = { bound: { frameId: view.frameId, side: view.side, box, hostId: host.id, ids: [id], values: { offset: u0, width, sill, height }, ...(headCut ? { headCut } : {}), ...(endClip ? { endClip } : {}), ...(absorbedOutside.length > 0 ? { absorbedOutside } : {}) }, source: { frameId: pic.frameId, sourceByteHash: pic.sourceByteHash, crop: box }, gate }
   // v3.54.18 — PER-PROPERTY ARBITRATION. LOCAL's openings say what each of their properties rests on: the place along the
   // wall is a gap traced on the PLAN, the sill and height mostly ASSUMED ("no callout read, not read on an elevation").
   // When an update keeps the plan's span (the elevation reading draws the same opening where the plan has its gap — two
