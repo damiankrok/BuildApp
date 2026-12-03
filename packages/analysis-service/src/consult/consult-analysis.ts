@@ -2442,7 +2442,10 @@ async function consultAnalysisBody(input: AnalysisInput, options: AnalysisOption
       // new proposals: dormers to the roof-feature consumer; registry operations to the correction executor; ids scoped
       const pictures: CheckPicture[] = res.pictures
       const registeredSides = new Map(run.reconstruction.registrations.elevations.map((e) => [e.frameId, e.side as string]))
-      const present = new Set((run.reconstruction.building.dormers ?? []).map((d) => d.id))
+      // stage H7: a dormer the structure read placed by its own estimate is not "already present" to a reviewer who
+      // places it from a picture: the reviewer's statement replaces it (its box outranks the read's estimate)
+      const byRead = new Set(features.filter((x) => x.proposalId.startsWith('structure:')).map((x) => x.id))
+      const present = new Set((run.reconstruction.building.dormers ?? []).map((d) => d.id).filter((id) => !byRead.has(id)))
       const corrections: RoofFeatureCorrection[] = []
       const patchProposals: CorrectionProposal[] = []
       for (const p of res.review.proposedCorrections) {
@@ -2543,7 +2546,7 @@ async function consultAnalysisBody(input: AnalysisInput, options: AnalysisOption
       const unpatched = base ?? good
       const lin = lineage.get(unpatched)
       const beforeG = geometryStateOf(unpatched.run as AnalysisRun, features.map((f) => f.id))
-      const candidate = await attempt({ kind: 'PACKAGE', pkg, graph }, { ...(lin?.options ?? options), patchedModel: undefined, roofFeatures: [...features, ...corrections] })
+      const candidate = await attempt({ kind: 'PACKAGE', pkg, graph }, { ...(lin?.options ?? options), patchedModel: undefined, roofFeatures: [...features.filter((x) => !corrections.some((c) => c.id === x.id)), ...corrections] })
       const outcomes = candidate.run?.reconstruction.roofFeatures ?? []
       rec.outcomes = outcomes.filter((o) => corrections.some((c) => c.id === o.id))
       const afterG = candidate.run ? geometryStateOf(candidate.run, [...features, ...corrections].map((f) => f.id)) : undefined
@@ -2556,6 +2559,7 @@ async function consultAnalysisBody(input: AnalysisInput, options: AnalysisOption
         good = await rebase(candidate, `REBASE-${g}`)
         goodState = stateOf(good)
         const builtNow = corrections.filter((c) => decision.applied.includes(c.id))
+        for (const c of builtNow) { const k = features.findIndex((x) => x.id === c.id); if (k >= 0) features.splice(k, 1) }
         features.push(...builtNow)
         lastApplied = [...builtNow.map((c) => ({ id: c.id, what: `a ${c.kind.toLowerCase().replace(/_/g, ' ')} on the ${c.side.toLowerCase()} side, ${Math.round(c.fromShare * 100)}–${Math.round(c.toShare * 100)} % along it`, kind: 'ROOF_FEATURE' as const })), ...appliedPatches]
       } else lastApplied = appliedPatches
