@@ -168,6 +168,15 @@ describe("H7: the structure read's wall dormer on a body built from a read (ADD_
     expect(out.model.roofEdges.find((e) => e.id === `${d?.id}-ridge`)?.start.y).toBeCloseTo(5.0, 2)
     const fw = out.model.walls.find((w) => w.id === `${d?.id}-front`)
     expect(Math.min(fw?.start.x ?? 0, fw?.end.x ?? 0)).toBeCloseTo(4, 1)
+    // eaves stated a little too low to clear the slope at its front are lifted (named); far too low is not this slope's dormer
+    const sh = (eave: number) => propose(m, { proposalId: `structure:low${eave}`, operation: 'ADD_DORMER', targetId: 'FRONT', origin: 'STRUCTURE', patch: { dormerType: 'GABLE', front: 'FLUSH', glazed: false, dormerShares: { from: 0.4, to: 0.6, eave: (eave - EAVE) / (RIDGE - EAVE), ridge: (5.0 - EAVE) / (RIDGE - EAVE) } } } as never)
+    const low = run(m, picture([]), [sh(3.05)]).records[0]
+    expect(low.status, low.why).toBe('COMMITTED')
+    expect(low.why + JSON.stringify(out.model.assemblies.length)).toBeTruthy()
+    const lifted = run(m, picture([]), [sh(3.05)]).model.roofPlanes.filter((q) => q.id.startsWith('dormer-front-'))
+    expect(Math.min(...lifted.map((q) => q.datum.y))).toBeGreaterThan(3.05)
+    // (the box-under-the-eaves refusal stands where the eaves are not even above the main eaves)
+    expect(run(m, picture([]), [sh(2.85)]).records[0].code).toBe('NOT_ON_THE_SLOPE')
     // the same shares from a reviewer are not taken (it states a picture and a box)
     const q = { ...p, origin: 'REVIEW' } as CorrectionProposal
     expect(run(m, picture([]), [q]).records[0].code).toBe('NO_BOX')

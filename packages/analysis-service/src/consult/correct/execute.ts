@@ -2052,6 +2052,8 @@ function bindRoofWindow(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
 
 /** Stage H7: the most the main roof's rise drawn between the reader's two rows may differ from the model's (a ratio). */
 export const ROOF_ROWS_RISE_RATIO = 1.33
+/** Stage H7: the most a dormer's stated eaves are lifted to clear the slope at its front (m); more is not that slope's dormer. */
+export const DORMER_EAVE_LIFT_MAX_M = 0.6
 
 /**
  * Stage H7: the height of a row of an elevation for an element ON the roof (a dormer, a roof window). Through the view's
@@ -2208,6 +2210,20 @@ function bindAddDormer(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
   else back = Math.max(faceInset + wallBack, faceInset + B.minSetBackM, (eaveY - B.setBackFaceM - hostEaveY) / tanH)
   const across = r6(edge - sgn * back)
   const front = ax === 'x' ? { start: { x: a0, z: across }, end: { x: a1, z: across } } : { start: { x: across, z: a0 }, end: { x: across, z: a1 } }
+  // a dormer's own eaves stand above the slope at its front (that is what makes it a dormer): eaves read up to
+  // `DORMER_EAVE_LIFT_MAX_M` too low to clear it — an estimate, or the slope built a little higher than drawn — are lifted
+  // to clear it, named; more than that is not this slope's dormer
+  const frontTop = roofPlaneTopAt(host, front.start.x, front.start.z)
+  const dropOf = (e: number): number => (f.dormerType === 'GABLE' && ridgeY !== undefined ? B.roofThicknessM / Math.cos(Math.atan((ridgeY - e) / ((a1 - a0) / 2))) : B.roofThicknessM)
+  let lift = 0
+  for (let k = 0; k < 3; k += 1) { const need = frontTop + dropOf(eaveY + lift) + 0.05 - eaveY; if (need > lift) lift = need }
+  if (lift > 0) {
+    if (lift > DORMER_EAVE_LIFT_MAX_M) return { status: 'INVALID', code: 'LAYOUT_REFUSED', why: `its eaves at ${eaveY.toFixed(2)} m stand ${lift.toFixed(2)} m too low to clear ${host.id} at its front (the slope stands at ${frontTop.toFixed(2)} m there): not a dormer of this slope`, record }
+    const lifted = r6(eaveY + lift)
+    if (f.dormerType === 'GABLE' && ridgeY !== undefined && (Math.atan((ridgeY - lifted) / ((a1 - a0) / 2)) * 180) / Math.PI < B.pitchDeg[0]) return { status: 'INVALID', code: 'LAYOUT_REFUSED', why: `its eaves lifted to clear the slope at its front (${lifted.toFixed(2)} m) would leave its own slopes under ${B.pitchDeg[0]}°`, record }
+    adjustments.push(`its eaves lifted ${lift.toFixed(2)} m (${eaveY.toFixed(2)} → ${lifted.toFixed(2)} m) to clear the slope at its front`)
+    eaveY = lifted
+  }
   const laid = layoutDormer({ type: f.dormerType, host, front, eaveY, ...(ridgeY !== undefined ? { ridgeY } : {}), ...(shedPitchDeg !== undefined ? { shedPitchDeg } : {}), wallThickness: B.wallThicknessM, roofThickness: B.roofThicknessM, frontOverhang: B.frontOverhangM })
   if (!laid.ok) return { status: 'INVALID', code: 'LAYOUT_REFUSED', why: `the model's dormer rule refuses it on ${host.id}: ${laid.reason}`, record }
   const L = laid.layout
