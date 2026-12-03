@@ -1284,7 +1284,7 @@ async function consultAnalysisBody(input: AnalysisInput, options: AnalysisOption
     const thumbnails = candidates.filter((f) => !legible(f))
     if (thumbnails.length > 0) record({ at: now().toISOString(), kind: 'ELEVATION_THUMBNAILS_NOT_READ', frames: thumbnails.map((f) => ({ frameId: f.id, width: f.size?.width ?? 0, height: f.size?.height ?? 0 })), min: MIN_SKETCH_FRAME_PX })
     // H5 (ADR-H5-1): nor is a smaller COPY of another elevation the run has — the page's 550 px copy of a drawing it also
-    // gives at 1280 px is legible, so the size gate passes it, and its readings were then registered to no side (Bakopy
+    // gives at 1280 px is legible, so the size gate passes it, and its readings were then registered to no side (a delivered
     // run 2: 21 statements NOT_REGISTERED, two paid sketches). The test is the pixels' own arrangement (smaller-copy.ts).
     const copies: Array<{ frameId: string; copyOf: string; correlation: number }> = []
     const allElevations = (graph0.coordinateFrames ?? []).filter((f) => f.roles.projection === 'ORTHOGRAPHIC_ELEVATION' && legible(f))

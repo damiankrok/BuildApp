@@ -2,7 +2,7 @@
  * H5 (stage report STAGE_H5, ADR-H5-1): a picture that is a SMALLER COPY of another picture already chosen is not sent
  * again. The publisher's page carries each elevation twice — a large drawing and a small thumbnail of the same drawing
  * (with a slightly different crop) — and the description and the checks were sent both: the thumbnail's readings were
- * registered to no side of the model and wasted (H4 Bakopy run 2: 21 statements NOT_REGISTERED, all from the two small
+ * registered to no side of the model and wasted (an H4 delivered run: 21 statements NOT_REGISTERED, all from the two small
  * copies), while the request paid for the pixels.
  *
  * The test is the drawing's own content, never its name or its position on the page: both pictures are reduced to the
