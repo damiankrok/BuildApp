@@ -18,7 +18,7 @@ const run = (p: CorrectionProposal) => executeCorrections({ model: m, views: [],
 
 describe('SET_MODULE: the catalogue is the contract the API is told', () => {
   it('is offered with every module the catalogue has, its fields enumerated from it', () => {
-    expect(CORRECTION_REGISTRY_VERSION).toBe('1.14.0')
+    expect(CORRECTION_REGISTRY_VERSION).toBe('1.15.0')
     for (const t of MODULE_TYPES) expect(CAPABILITIES.SET_MODULE.prompt).toContain(t)
     expect(capabilityPrompt()).toContain('SET_MODULE —')
     expect(PATCH_SCHEMA.properties.module.enum).toEqual([...MODULE_TYPES])

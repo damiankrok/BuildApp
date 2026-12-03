@@ -15,6 +15,8 @@
  * each job an empty cache of its own, so no job ever reads another's bytes.
  */
 import { applyAppearance } from './appearance/consumer.js'
+import { applyPalette } from './appearance/palette.js'
+import type { PaletteMeasure } from './appearance/palette.js'
 import type { Facade } from './appearance/visibility.js'
 import { chooseDelivered } from './consult/choose.js'
 import type { ElevationProjection } from './appearance/consumer.js'
@@ -152,6 +154,8 @@ export type AnalysisOptions = {
    * refuses any change to the usable geometry, so every measurement stays the reconstruction's. Absent: as before.
    */
   appearance?: { observations: readonly AppearanceObservation[]; projections: Readonly<Record<string, ElevationProjection>> }
+  /** H6 (ADR-H6-5): the house's palette measured on every elevation the run read (`appearance/palette.ts`): colour only. */
+  palette?: PaletteMeasure
   /**
    * v3.54.14 (L-MS, `consult/choose.ts`): with sketches read by the solver, a wall's own tone may change only on a side
    * whose sketch passed the proportion check; on any other side it stays the model's the sketches were compared with.
@@ -636,6 +640,13 @@ async function runAnalysisAt(input: AnalysisInput, options: AnalysisOptions, rea
       // v3.55.3 stage F: the source pictures' pixels, for each class's measured colour
       const applied = applyAppearance(reconstruction.model, options.appearance.observations, (_f, h) => options.appearance?.projections[h], { rasterOf: (hash) => rasterCache.get(hash) })
       ;(reconstruction as { model: typeof reconstruction.model }).model = applied.model
+    }
+    if (options.palette && options.palette.length > 0) {
+      // H6 (ADR-H6-5): after the finish consumer's own measurement (made on the readings it laid only), the palette of
+      // every elevation read — the same rule on all of them; materials only, the geometry untouched
+      const painted = applyPalette(reconstruction.model, options.palette)
+      ;(reconstruction as { model: typeof reconstruction.model }).model = painted.model
+      if (painted.applied.length > 0) trace.record('BUILDING_MODEL', 'PALETTE', 'PASSED', { materials: painted.applied.length })
     }
     if (options.patchedModel) {
       const base = sha256(serializeModel(reconstruction.model))

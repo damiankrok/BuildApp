@@ -12,6 +12,19 @@
 
 ## Current summary (read first)
 
+- **Stage H6 (2026-12-03, branch `h6-api`, not yet wired): what the showcase needed, asked of the API and built by rules.**
+  Report `stage-reports/artifacts/v3610/STAGE_H6.md`, ADR `docs/ADR-H6-FEATURE-CLASSES-THROUGH-THE-API.md`.
+  - Exterior comparison of Bakopy (source renderings and elevations against the model from the same viewpoints): 23
+    differences — QUESTION 2, READER 2, ANALYZER 14, NO_OPERATION 8.
+  - Rules: ADD_GABLE_FRAME, ADD_SLAT_SCREEN, `leafMaterial`, the palette measured on every elevation read (roof,
+    chimney, timber), end clip and junction shift on updates, a smaller finish kept inside a later zone, no reading bound
+    to a party doorway, a pergola's host line. Registry/executor 1.15.0 (after the roof merge), describe prompt 1.5.0,
+    which also states the roof form (SET_ROOF_JOIN).
+  - Live: 5 runs, 7.645 USD (ledger 20.655588). Delivered run 3 (scratchpad `stageH6/bakopy/deliverable/`): both gable
+    frames, the slat screen, the dark entrance leaf, the measured palette, the composite roof's module and the stated
+    join. It lacks the wing gable glazing and the garden pergola, both fixed after that run (run 4 builds the glazing).
+  - Not done: a delivered run on the final code, a live Marcówki run (a 0 USD replay scores 22/34: +1 colours, −3
+    recorded answers stale), the far-jamb delivery rule, a terrace the model lacks, eave band, plinth.
 - **v3.62.0 (2026-12-03): stage R — the composite roof; the "Kinowy" HDR look — APK 1382.**
   Reports `stage-reports/artifacts/v3610/STAGE_R.md`, ADRs `docs/ADR-V3620-THE-COMPOSITE-ROOF-ONE-ROOF-OF-PLANES.md`,
   `docs/ADR-HDR-CINEMATIC-LOOK.md`.

@@ -33,7 +33,7 @@ import type { BuildStructure } from '../structure.js'
 import { applyCommands } from '@buildapp/commands'
 import type { BuildingCommand } from '@buildapp/commands'
 import { FINISH_EDGE_PROPERTY, compileBuilding, geometryClosureAudit, roofGeometry } from '@buildapp/geometry'
-import { MODULE_CATALOG, ROOF_ASSEMBLY_CATALOGUE, ROOF_ASSEMBLY_MIN_PITCH_DEG, ROOF_VALLEY_FLASHING, TERRACE_COVER_DEFAULT, moduleProblems, serializeModel, validateModel } from '@buildapp/model'
+import { MODULE_CATALOG, ROOF_ASSEMBLY_CATALOGUE, ROOF_ASSEMBLY_MIN_PITCH_DEG, ROOF_VALLEY_FLASHING, TERRACE_COVER_DEFAULT, moduleProblems, physicalCore, resolveWallTopology, serializeModel, validateModel } from '@buildapp/model'
 import type { CanonicalBuildingModel, Module, Opening, Wall } from '@buildapp/model'
 import { sha256Hex, stableJson } from '@buildapp/source-common'
 import type { Raster } from '@buildapp/source-package'
@@ -51,7 +51,7 @@ import { bindBuildInterior } from './interior.js'
 import { bindSetRoofJoin } from './roof-join-op.js'
 import type { InteriorObservation } from './interior.js'
 
-export const CORRECTION_EXECUTOR_VERSION = '1.14.0' as const
+export const CORRECTION_EXECUTOR_VERSION = '1.15.0' as const
 
 export type Side = 'FRONT' | 'RIGHT' | 'REAR' | 'LEFT'
 export const SIDES: readonly Side[] = ['FRONT', 'RIGHT', 'REAR', 'LEFT']
@@ -224,7 +224,32 @@ export function openingSpan(m: CanonicalBuildingModel, o: Opening): { side: Side
   const at = (u: number): number => w.start[ax] + ((w.end[ax] - w.start[ax]) * u) / L
   const base = levelOf(m, w.levelId).elevation + w.baseOffset
   const p = [at(o.offset), at(o.offset + o.width)]
+  if (facesAnotherBody(m, w, o)) return undefined
   return { side, a0: Math.min(...p), a1: Math.max(...p), y0: base + o.sill, y1: base + o.sill + o.height, wall: w }
+}
+/**
+ * H6 (ADR-H6-7): an opening in the stretch of an exterior wall that another body of the same storey stands against (the
+ * doorway between the main body and a wing, cut in the face they share) is not seen from outside: no elevation draws it,
+ * so it is on no side. On the second house an elevation's reading of the wing's gable glazing was bound to such a
+ * doorway in the party face (stage H5 moved the doorway out onto the gable; stage H6 run 2 left the glazing undecided).
+ */
+export function facesAnotherBody(m: CanonicalBuildingModel, w: Wall, o: Opening): boolean {
+  const L = wallLen(w)
+  if (!(L > 0)) return false
+  const ux = (w.end.x - w.start.x) / L
+  const uz = (w.end.z - w.start.z) / L
+  const u = o.offset + o.width / 2
+  // just outside the wall's face, at the opening's middle (outward normal: up × u)
+  const x = w.start.x + ux * u + uz * 0.15
+  const z = w.start.z + uz * u - ux * 0.15
+  return m.wallRings.some((r) => {
+    if (r.levelId !== w.levelId || r.wallIds.includes(w.id)) return false
+    const poly = r.wallIds.map((id) => m.walls.find((q) => q.id === id)).filter((q): q is Wall => !!q && q.kind === 'EXTERIOR').map((q) => q.start)
+    if (poly.length < 3) return false
+    let c = false
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) if (poly[i].z > z !== poly[j].z > z && x < ((poly[j].x - poly[i].x) * (z - poly[i].z)) / (poly[j].z - poly[i].z) + poly[i].x) c = !c
+    return c
+  })
 }
 const boxOfSpan = (v: BindView, s: { a0: number; a1: number; y0: number; y1: number }): Box => {
   const xs = [pxOf(v.projection, s.a0), pxOf(v.projection, s.a1)]
@@ -458,6 +483,72 @@ export function cuttableTopM(m: CanonicalBuildingModel, w: Wall, /** v3.54.21: t
   return Math.min(nominal, levelOf(m, roof.levelId).elevation + roof.eaveOffset - (roof.thickness ?? 0) / Math.cos((roof.pitchDeg * Math.PI) / 180))
 }
 
+/**
+ * H6 (ADR-H6-6): a finish zone laid over a wall face replaces the regions it covers there — except a SMALLER region of
+ * another finish lying wholly inside it, which stays (the paint rule of the finish consumer: larger first, a smaller one
+ * inside wins). Stage H5's second look stated a timber strip between two gable windows (kept); the third stated the
+ * whole gable as dark render, and its zone wiped the strip it did not mention. A region the new zones only partly cover,
+ * or one of the same finish, is replaced as before.
+ */
+export function keepSmallerInside(before: CanonicalBuildingModel, after: CanonicalBuildingModel): CanonicalBuildingModel {
+  const ids = new Set(after.surfaceRegions.map((r) => r.id))
+  const added = after.surfaceRegions.filter((r) => !before.surfaceRegions.some((q) => q.id === r.id))
+  const area = (r: (typeof added)[number]): number => (r.rect.a1 - r.rect.a0) * (r.rect.b1 - r.rect.b0)
+  const kept = before.surfaceRegions.filter((r) => !ids.has(r.id) && added.some((n) => n.hostId === r.hostId && n.face === r.face && n.materialId !== r.materialId && area(r) < area(n) && r.rect.a0 >= n.rect.a0 - 0.05 && r.rect.a1 <= n.rect.a1 + 0.05 && r.rect.b0 >= n.rect.b0 - 0.05 && r.rect.b1 <= n.rect.b1 + 0.05))
+  if (kept.length === 0) return after
+  return { ...after, surfaceRegions: [...after.surfaceRegions, ...kept].sort((x, y) => (x.id < y.id ? -1 : 1)) }
+}
+
+/** H6 (ADR-H6-3): how far (m) an opening may run past a joint of two collinear walls and be shifted back whole into the wall holding most of it. */
+export const JUNCTION_SHIFT_MAX_M = 0.25
+/**
+ * H6 (ADR-H6-3): an opening whose interval straddles the JOINT of two exterior walls of one side that stand on one line
+ * (same face line, end to end — the place where the analyzer split one straight wall between two bodies, not a corner of
+ * the source) is shifted back whole into the wall that holds most of it, when it runs past the joint by at most
+ * JUNCTION_SHIFT_MAX_M and that wall holds its whole width. Its width is the source's; only where it stands moves, by
+ * less than the plan-keep rule allows (PLAN_ALONG_KEEP_M), and it keeps out of the wall's junction zones (an interior wall
+ * meeting the joint consumes its end). A corner (no collinear wall beyond the end) is never such a joint.
+ */
+export function collinearJunctionShift(m: CanonicalBuildingModel, side: Side, a0: number, a1: number, y0: number): { toM: [number, number]; wallId: string } | undefined {
+  const ax = alongAxis(side)
+  const perp = ax === 'x' ? 'z' : 'x'
+  const onSide = exteriorWalls(m).filter((w) => {
+    if (sideOfWall(m, w) !== side || Math.abs(w.start[perp] - w.end[perp]) > 1e-6) return false
+    const base = levelOf(m, w.levelId).elevation + w.baseOffset
+    return y0 >= base - 0.05 && y0 < base + w.height - 0.1
+  })
+  const span = (w: Wall): [number, number] => [Math.min(w.start[ax], w.end[ax]), Math.max(w.start[ax], w.end[ax])]
+  const topology = resolveWallTopology(m)
+  for (const w of onSide) {
+    const [lo, hi] = span(w)
+    for (const v of onSide) {
+      if (v === w || Math.abs(v.start[perp] - w.start[perp]) > 0.01 || Math.abs(v.thickness - w.thickness) > 0.02) continue
+      const [vlo, vhi] = span(v)
+      // the joint: w ends where v begins (either way round), and the opening straddles it
+      const joint = Math.abs(hi - vlo) <= 0.03 ? hi : Math.abs(lo - vhi) <= 0.03 ? lo : undefined
+      if (joint === undefined || !(a0 < joint - 0.02 && a1 > joint + 0.02)) continue
+      const inW = Math.min(a1, hi) - Math.max(a0, lo)
+      const inV = Math.min(a1, vhi) - Math.max(a0, vlo)
+      if (inW < inV) continue
+      const width = a1 - a0
+      const over = joint === hi ? a1 - hi : lo - a0
+      // the wall's material left free by its junctions (an interior wall meeting it at the joint consumes its end)
+      const ext = topology.extents.get(w.id)
+      const core = ext ? physicalCore(ext) : { a0: 0, a1: Math.hypot(w.end.x - w.start.x, w.end.z - w.start.z) }
+      const dir = w.end[ax] >= w.start[ax] ? 1 : -1
+      const ends = [w.start[ax] + dir * core.a0, w.start[ax] + dir * core.a1]
+      const cLo = Math.min(...ends) + 0.02
+      const cHi = Math.max(...ends) - 0.02
+      if (over > JUNCTION_SHIFT_MAX_M || width > cHi - cLo) continue
+      const to: [number, number] = joint === hi ? [r6(cHi - width), r6(cHi)] : [r6(cLo), r6(cLo + width)]
+      // never moved further than the plan-keep rule would hold an opening to its place
+      if (Math.abs(to[0] - a0) > PLAN_ALONG_KEEP_M) continue
+      return { toM: to, wallId: w.id }
+    }
+  }
+  return undefined
+}
+
 function hostWall(m: CanonicalBuildingModel, side: Side, a0: number, a1: number, y0: number, y1: number): Wall | undefined {
   const ax = alongAxis(side)
   const perp = ax === 'x' ? 'z' : 'x'
@@ -562,8 +653,20 @@ function bindOpening(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
   // bodies is where the outline's step was traced, the opening where the elevation's registration put it) had no host
   // wall and was refused whole — a garage lost its gate over 5 cm. It is kept in the wall that holds at least
   // `END_CLIP_MIN_SHARE` of it, cut back to that wall's end; less than that is two walls' business and is refused as before.
-  let endClip: { fromM: [number, number]; toM: [number, number]; wallId: string } | undefined
-  if (!existing && !hostWall(m, view.side, a0, a1, y0, Math.min(y1, y0 + 0.3))) {
+  let endClip: { fromM: [number, number]; toM: [number, number]; wallId: string; /** H6: shifted, not cut — the end it ran past is a joint of two collinear walls */ shift?: true } | undefined
+  // H6 (ADR-H6-3): the same for an UPDATE of an opening the model has. On the second house the rear terrace glazing ran
+  // 3 cm past its wall's end at the inner corner and the left garage door straddled the joint where the analyzer split one
+  // straight wall line between two bodies; both updates were refused whole as NO_HOST_WALL (stage H5 "no host wall").
+  if (!hostWall(m, view.side, a0, a1, y0, Math.min(y1, y0 + 0.3))) {
+    const junction = collinearJunctionShift(m, view.side, a0, a1, y0)
+    if (junction) {
+      endClip = { fromM: [a0, a1], toM: junction.toM, wallId: junction.wallId, shift: true }
+      ;[a0, a1] = endClip.toM
+      const px = [pxOf(pr, a0), pxOf(pr, a1)]
+      box = { ...box, x0: Math.min(...px), x1: Math.max(...px) }
+    }
+  }
+  if (!endClip && !hostWall(m, view.side, a0, a1, y0, Math.min(y1, y0 + 0.3))) {
     const ax = alongAxis(view.side)
     const cands = exteriorWalls(m).flatMap((w) => {
       if (sideOfWall(m, w) !== view.side) return []
@@ -838,11 +941,25 @@ function bindSetModule(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
   // the bars the source draws: the window's own mullions (its geometry of panes), restated with the module
   const mullions = win && f.mullions && f.mullions.length > 0 ? [...f.mullions].sort((a, b) => a - b) : undefined
   if (mullions && mullions.some((x, i) => x <= 0 || x >= 1 || (i > 0 && x - mullions[i - 1] < 0.05))) return { status: 'INVALID', code: 'MODULE_INVALID', why: 'mullions must be fractions of the width, strictly inside it and apart' }
-  if (f.leafGlazing && !door) return { status: 'INVALID', code: 'MODULE_INVALID', why: 'leafGlazing names a door\'s leaf' }
+  // H6 (ADR-H6-4): a FULL glass leaf named on a window unit (a glazed door the model fills with a window) is what the unit already is: not restated; any other leaf on a window is refused
+  if (f.leafGlazing && !door && !(win && f.leafGlazing === 'FULL')) return { status: 'INVALID', code: 'MODULE_INVALID', why: 'leafGlazing names a door\'s leaf' }
+  if (f.leafMaterial && !door) return { status: 'INVALID', code: 'MODULE_INVALID', why: 'leafMaterial names a door\'s leaf' }
+  // H6 (ADR-H6-4): a single-leaf door the reader called a TURN sash is the leaf's own operation, already the door's: the
+  // redundant sash is dropped and the module kept (stage H5 refused the whole statement for it). Two or more sashes on a
+  // door, or another operation, are still refused.
+  let droppedSash: string | undefined
+  if (door && module.sashes && module.sashes.length === 1 && (module.sashes[0].operation === 'TURN') && MODULE_CATALOG[module.type].hosts.includes('DOOR')) {
+    droppedSash = `the one TURN sash named on the door ${door.id} is its leaf's own operation: not restated`
+    delete (module as { sashes?: unknown }).sashes
+  }
   const panes = win ? (mullions ? mullions.length + 1 : win.mullions ? win.mullions.length + 1 : win.divisions) : undefined
   const problems = moduleProblems(module, host, panes)
   if (problems.length > 0) return { status: 'INVALID', code: 'MODULE_INVALID', why: problems.join('; ') }
   const coll = win ? 'windows' : door ? 'doors' : 'rooflights'
+  // H6 (ADR-H6-4): what the leaf is made of, as the picture shows it (a dark leaf, a timber leaf): the finish class's
+  // material of the model (measured on the source where it was); a fully glazed leaf keeps the glazing
+  const leaf = door && f.leafMaterial && f.leafGlazing !== 'FULL' ? CLASS_MATERIAL[f.leafMaterial] : undefined
+  const leafNew = leaf && !m.materials.some((x) => x.id === leaf.id) ? leaf : undefined
   // a door whose leaf the source shows glazed: one leaf across the whole opening (a light beside it was the leaf's own)
   const leafHinge = door?.assembly?.panels.find((q) => q.kind === 'LEAF')
   const assembly = door && f.leafGlazing ? { panels: [{ kind: 'LEAF' as const, fraction: 1, hinge: leafHinge && leafHinge.kind === 'LEAF' ? leafHinge.hinge : door.hingeSide, glazing: f.leafGlazing }], mullionWidth: door.assembly?.mullionWidth ?? 0.04 } : undefined
@@ -859,18 +976,19 @@ function bindSetModule(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
           }),
         }
       : door
-        ? { ...x, doors: x.doors.map((d) => (d.id === p.targetId ? { ...d, module, ...(assembly ? { assembly } : {}) } : d)) }
+        ? { ...x, doors: x.doors.map((d) => (d.id === p.targetId ? { ...d, module, ...(assembly ? { assembly } : {}), ...(leaf ? { materialId: leaf.id } : {}) } : d)) }
         : { ...x, rooflights: x.rooflights.map((r) => (r.id === p.targetId ? { ...r, module } : r)) }
   const measure = (working: CanonicalBuildingModel): { failure?: string; measure: NonNullable<PatchRecord['measure']> } => {
     const el = [...working.windows, ...working.doors, ...working.rooflights].find((e) => e.id === p.targetId)
     if (!el || JSON.stringify(el.module) !== JSON.stringify(module)) return { failure: `${p.targetId} does not carry the module`, measure: { sourceVerified: false, why: 'the module is not on the element' } }
-    return { measure: { builtKind: module.type, sourceVerified: null, why: `${p.targetId} is a ${module.type}${module.sashes ? ` (${module.sashes.map((s) => s.operation).join(', ')})` : ''}; read from the source by the consultant, not measured by the analyzer` } }
+    if (leaf && (el as { materialId?: string }).materialId !== leaf.id) return { failure: `${p.targetId}'s leaf is not in ${leaf.id}`, measure: { sourceVerified: false, why: 'the leaf material is not on the door' } }
+    return { measure: { builtKind: module.type, sourceVerified: null, why: `${p.targetId} is a ${module.type}${module.sashes ? ` (${module.sashes.map((s) => s.operation).join(', ')})` : ''}${leaf ? `, its leaf in ${leaf.id}` : ''}${droppedSash ? `; ${droppedSash}` : ''}; read from the source by the consultant, not measured by the analyzer` } }
   }
   const pic = pictureOf(ctx, p, f.picture)
   return {
-    commands: [],
+    commands: leafNew ? [{ type: 'defineMaterial', id: leafNew.id, name: leafNew.name, color: leafNew.color } as BuildingCommand] : [],
     transform,
-    allowed: [`${coll}:${p.targetId}`],
+    allowed: [`${coll}:${p.targetId}`, ...(leafNew ? [`materials:${leafNew.id}`] : [])],
     expect: { kind: 'CUSTOM', measure },
     record: { bound: { frameId: pic?.frameId ?? p.frameId ?? '', box: f.box, ids: [p.targetId] }, ...(pic ? { source: { frameId: pic.frameId, sourceByteHash: pic.sourceByteHash, crop: f.box } } : {}) },
   }
@@ -1124,7 +1242,9 @@ function bindAddPergola(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
   const overlap = (w: Wall): number => Math.max(0, Math.min(Math.max(w.start[ax], w.end[ax]), a1) - Math.max(Math.min(w.start[ax], w.end[ax]), a0)) / (a1 - a0)
   const host = walls.filter((w) => overlap(w) >= 0.5 && Math.abs(w.start[bx] - near) <= w.thickness + 0.4).sort((u, v) => Math.abs(u.start[bx] - near) - Math.abs(v.start[bx] - near))[0]
   if (!host) return { status: 'INVALID', code: 'NOT_AGAINST_HOUSE', why: `no exterior wall along ${a0.toFixed(2)}..${a1.toFixed(2)} m stands at its inner edge (${near.toFixed(2)} m): a frame seen face-on from the ${view.side.toLowerCase()} side and ${(c1 - c0).toFixed(2)} m deep does not meet the house there` }
-  const inside = walls.find((w) => overlap(w) > 0.2 && w.start[bx] - c0 > 0.2 && c1 - w.start[bx] > 0.2)
+  // H6: the host wall is where the inner edge is snapped (the ledger lies on its face): an inner edge read up to the host's
+  // thickness and 0.4 m past that face is the host's line, never a wall 'inside' the frame (live run 3 lost the garden pergola so)
+  const inside = walls.find((w) => overlap(w) > 0.2 && Math.abs(w.start[bx] - host.start[bx]) > 0.05 && w.start[bx] - c0 > 0.2 && c1 - w.start[bx] > 0.2)
   if (inside) return { status: 'INVALID', code: 'INSIDE_BUILDING', why: `${inside.id} runs through the frame's plan (${c0.toFixed(2)}..${c1.toFixed(2)} m): it would stand inside the house` }
   // one frame seen again (the other orientation of the same pair, a second reader) is that frame: a pergola whose posts
   // stand within this rectangle is not doubled
@@ -1183,6 +1303,294 @@ function bindAddPergola(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
     allowed: [`assemblies:${id}`, ...all.map((k) => `linearSolids:${k}`), ...(newMaterial ? [`materials:${matId}`] : [])],
     expect: { kind: 'CUSTOM', measure },
     record: { bound: { frameId: view.frameId, side: view.side, box, hostId: host.id, ids: [id], values: { a0, a1, c0, c1, top: yTop }, ...(snapped.length > 0 ? { snapped } : {}) }, source: { frameId: pic.frameId, sourceByteHash: pic.sourceByteHash, crop: box } },
+  }
+}
+
+/**
+ * H6 ADD_SLAT_SCREEN (registry 1.14.0, ADR-H6-2; OWNER on the second house: "sprawdź, czego brakuje"): a screen of
+ * vertical slats standing free beside the house — closing the side of an entrance recess, screening a terrace. Stage H5's
+ * reader named it in words ("a slatted timber screen between posts closing the side of the entrance recess") and, with
+ * no operation for it, stated it as a PERGOLA: posts and beams overhead where the source draws upright slats. Built from
+ * two registered orthographic elevations: `picture`/`box` face-on (its run along that side, the slats' top and foot) and
+ * `depthPicture`/`depthBox` the adjacent side's elevation, where it is seen end-on (where across it stands). A screen
+ * whose end-on place takes in the face line of an exterior wall parallel to it stands IN that line (it closes the recess
+ * in the facade's line). The slats' count is the reader's (`slats`, counted on the face-on picture); unstated, a slat
+ * every SLAT_SCREEN_SPACING_M — an assumption named on every member, as are the sections.
+ */
+export const SLAT_SCREEN_SLAT_WIDTH_M = 0.05
+export const SLAT_SCREEN_SLAT_DEPTH_M = 0.08
+export const SLAT_SCREEN_SPACING_M = 0.15
+export const SLAT_SCREEN_POST_M = 0.12
+/** H6: how far (m) the end-on place may lie from a parallel wall's face line and the screen still stand in that line. */
+export const SLAT_SCREEN_LINE_SNAP_M = 0.3
+function bindAddSlatScreen(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
+  const m = ctx.model
+  const f = p.patch ?? {}
+  if (!finiteBox(f.box) || f.depthPicture === undefined || !finiteBox(f.depthBox)) return { status: 'NEEDS_EVIDENCE', code: 'NO_SOURCE_LOCATION', why: 'ADD_SLAT_SCREEN states the screen in an elevation that shows it face-on (picture, box) and in the elevation of an adjacent side where it is seen end-on (depthPicture, depthBox)' }
+  const at = elevationOf(ctx, p, f.picture, 'HEIGHTS')
+  if ('status' in at) return at
+  const second = elevationOf(ctx, p, f.depthPicture, 'ALONG')
+  if ('status' in second) return second
+  const { pic, view } = at
+  const ax = alongAxis(view.side)
+  if (alongAxis(second.view.side) === ax) return { status: 'INVALID', code: 'DEPTH_NOT_ACROSS', why: `picture ${second.pic.n} shows the ${second.view.side.toLowerCase()} side, parallel to the ${view.side.toLowerCase()} side: it cannot show where across the screen stands` }
+  const bx = ax === 'x' ? 'z' : 'x'
+  const box = toFrame(pic, p, f.box)
+  const box2 = toFrame(second.pic, p, f.depthBox as Box)
+  if (!inPicture(pic, box) || !inPicture(second.pic, box2)) return { status: 'INVALID', code: 'OUT_OF_PICTURE', why: 'a box lies outside its picture' }
+  const as = [alongOf(view.projection, box.x0), alongOf(view.projection, box.x1)]
+  const cs = [alongOf(second.view.projection, box2.x0), alongOf(second.view.projection, box2.x1)]
+  const [a0, a1] = [r6(Math.min(...as)), r6(Math.max(...as))]
+  const [c0, c1] = [r6(Math.min(...cs)), r6(Math.max(...cs))]
+  const ground = [...m.levels].sort((x, y) => x.elevation - y.elevation)[0]
+  if (!ground) return { status: 'INVALID', code: 'NO_LEVEL', why: 'the model has no level' }
+  const yTop = r6(yOf(view.projection, box.y0))
+  const yFoot = r6(Math.max(ground.elevation, yOf(view.projection, box.y1)))
+  if (!(a1 - a0 >= 0.4 && a1 - a0 <= 12)) return { status: 'INVALID', code: 'OUT_OF_RANGE', why: `the screen runs ${(a1 - a0).toFixed(2)} m along the ${view.side.toLowerCase()} side: not a slat screen (0.4..12 m)` }
+  if (!(yTop - yFoot >= 0.8 && yTop - ground.elevation <= 4.5)) return { status: 'INVALID', code: 'OUT_OF_RANGE', why: `its slats stand from ${yFoot.toFixed(2)} to ${yTop.toFixed(2)} m: not a slat screen (at least 0.8 m tall, its top at most 4.5 m above the ground floor)` }
+  if (!(c1 - c0 <= 1.5)) return { status: 'INVALID', code: 'OUT_OF_RANGE', why: `seen end-on on picture ${second.pic.n} it takes ${(c1 - c0).toFixed(2)} m across: a screen is thin (at most 1.5 m read across, a slat's depth built)` }
+  // the plane: in the face line of a parallel exterior wall the end-on place takes in; otherwise the place's middle
+  const parallel = exteriorWalls(m).filter((w) => Math.abs(w.start[bx] - w.end[bx]) < 1e-6)
+  const line = parallel.map((w) => w.start[bx]).filter((v) => v >= c0 - SLAT_SCREEN_LINE_SNAP_M && v <= c1 + SLAT_SCREEN_LINE_SNAP_M).sort((u, v) => Math.abs(u - (c0 + c1) / 2) - Math.abs(v - (c0 + c1) / 2))[0]
+  const plane = r6(line ?? (c0 + c1) / 2)
+  // it stands outside the house: no ring holds a point of its line
+  const rings = m.wallRings.map((r) => r.wallIds.map((id) => m.walls.find((w) => w.id === id)).filter((w): w is Wall => !!w).map((w) => w.start))
+  const insideRing = (x: number, z: number): boolean => rings.some((poly) => {
+    let c = false
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) if (poly[i].z > z !== poly[j].z > z && x < ((poly[j].x - poly[i].x) * (z - poly[i].z)) / (poly[j].z - poly[i].z) + poly[i].x) c = !c
+    return c
+  })
+  const P2 = (u: number, c: number) => (ax === 'x' ? { x: r6(u), z: r6(c) } : { x: r6(c), z: r6(u) })
+  const out = outward(view.side)
+  const probe = plane - out * (SLAT_SCREEN_SLAT_DEPTH_M / 2)
+  const samples = [0.1, 0.3, 0.5, 0.7, 0.9].map((k) => P2(a0 + (a1 - a0) * k, probe))
+  if (samples.some((q) => insideRing(q.x, q.z))) return { status: 'INVALID', code: 'INSIDE_BUILDING', why: `the screen's line at ${plane.toFixed(2)} m, ${a0.toFixed(2)}..${a1.toFixed(2)} m along, lies inside the house` }
+  const near = parallel.concat(exteriorWalls(m)).some((w) => {
+    const lo = Math.min(w.start[ax], w.end[ax]) - 3
+    const hi = Math.max(w.start[ax], w.end[ax]) + 3
+    const clo = Math.min(w.start[bx], w.end[bx]) - 3
+    const chi = Math.max(w.start[bx], w.end[bx]) + 3
+    return a1 > lo && a0 < hi && plane > clo && plane < chi
+  })
+  if (!near) return { status: 'INVALID', code: 'NOT_AT_HOUSE', why: 'no exterior wall stands within 3 m of the screen' }
+  const clash = m.assemblies.find((x) => x.kind === 'FACADE' && x.memberIds.some((mid) => { const q = m.linearSolids.find((s2) => s2.id === mid); return !!q && q.start[ax] >= a0 - 0.2 && q.start[ax] <= a1 + 0.2 && Math.abs(q.start[bx] - plane) <= 0.3 }))
+  if (clash) return { status: 'DUPLICATE', code: 'SCREEN_ALREADY_THERE', why: `${clash.id} already stands there: a screen is not doubled` }
+  const id = `screen-${view.side.toLowerCase()}-${stableShort(p.proposalId, (q) => m.assemblies.some((x) => x.id === q), `screen-${view.side.toLowerCase()}-`)}`
+  const cls = f.material ?? 'TIMBER'
+  const matDef = CLASS_MATERIAL[cls]
+  if (!matDef) return { status: 'INVALID', code: 'UNKNOWN_MATERIAL', why: `${cls} is no finish class` }
+  const matId = matDef.id
+  const newMaterial = !m.materials.some((x) => x.id === matId)
+  const nPosts = Math.max(0, Math.min(4, Math.round(f.posts ?? 0)))
+  const inner0 = a0 + (nPosts >= 1 ? SLAT_SCREEN_POST_M : 0)
+  const inner1 = a1 - (nPosts >= 2 ? SLAT_SCREEN_POST_M : 0)
+  const counted = typeof f.slats === 'number' && f.slats >= 2 && f.slats <= 80
+  const nSlats = counted ? Math.round(f.slats as number) : Math.max(2, Math.floor((inner1 - inner0 - SLAT_SCREEN_SLAT_WIDTH_M) / SLAT_SCREEN_SPACING_M) + 1)
+  if ((inner1 - inner0) / nSlats < SLAT_SCREEN_SLAT_WIDTH_M * 1.2) return { status: 'INVALID', code: 'OUT_OF_RANGE', why: `${nSlats} slats of ${SLAT_SCREEN_SLAT_WIDTH_M} m do not fit apart in ${(inner1 - inner0).toFixed(2)} m` }
+  const c = r6(plane - out * (SLAT_SCREEN_SLAT_DEPTH_M / 2))
+  const commands: BuildingCommand[] = []
+  if (newMaterial) commands.push({ type: 'defineMaterial', id: matId, name: matDef.name, color: matDef.color })
+  const memberIds: string[] = []
+  const slatIds: string[] = []
+  const sizeWhy = 'its section is a display assumption'
+  for (let k = 0; k < nPosts && k < 2; k += 1) {
+    const u = k === 0 ? a0 + SLAT_SCREEN_POST_M / 2 : a1 - SLAT_SCREEN_POST_M / 2
+    const pid = `${id}-post-${k}`
+    memberIds.push(pid)
+    commands.push({ type: 'createColumn', id: pid, levelId: ground.id, role: 'POST', base: P2(u, c), baseOffset: r6(yFoot - ground.elevation), height: r6(yTop - yFoot), width: SLAT_SCREEN_POST_M, depth: SLAT_SCREEN_POST_M, materialId: matId, evidence: { status: 'SOURCE_DERIVED', interpretation: `a post at an end of the slat screen: its place from pictures ${pic.n} and ${second.pic.n}; ${sizeWhy}`, properties: { width: 'ASSUMED', depth: 'ASSUMED' } } } as BuildingCommand)
+  }
+  for (let k = 0; k < nSlats; k += 1) {
+    const u = nSlats === 1 ? (inner0 + inner1) / 2 : inner0 + SLAT_SCREEN_SLAT_WIDTH_M / 2 + ((inner1 - inner0 - SLAT_SCREEN_SLAT_WIDTH_M) * k) / (nSlats - 1)
+    const sid = `${id}-slat-${k}`
+    memberIds.push(sid)
+    slatIds.push(sid)
+    commands.push({ type: 'createColumn', id: sid, levelId: ground.id, role: 'POST', base: P2(u, c), baseOffset: r6(yFoot - ground.elevation), height: r6(yTop - yFoot), width: ax === 'x' ? SLAT_SCREEN_SLAT_WIDTH_M : SLAT_SCREEN_SLAT_DEPTH_M, depth: ax === 'x' ? SLAT_SCREEN_SLAT_DEPTH_M : SLAT_SCREEN_SLAT_WIDTH_M, materialId: matId, evidence: { status: counted ? 'SOURCE_DERIVED' : 'ASSUMED', interpretation: `a slat of the screen read from pictures ${pic.n} and ${second.pic.n}; ${counted ? `${nSlats} slats as the picture shows` : `one every ${SLAT_SCREEN_SPACING_M} m (no count stated: assumed)`}; ${sizeWhy}`, properties: { width: 'ASSUMED', depth: 'ASSUMED' } } } as BuildingCommand)
+  }
+  const host = parallel.filter((w) => {
+    const lo = Math.min(w.start[ax], w.end[ax])
+    const hi = Math.max(w.start[ax], w.end[ax])
+    return Math.min(hi, a1) - Math.max(lo, a0) > -3
+  }).sort((u, v) => Math.abs(u.start[bx] - plane) - Math.abs(v.start[bx] - plane))[0] ?? exteriorWalls(m)[0]
+  if (!host) return { status: 'INVALID', code: 'NOT_AT_HOUSE', why: 'the model has no exterior wall' }
+  commands.push({ type: 'createAssembly', assembly: { id, name: 'Slat screen', kind: 'FACADE', side: view.side, wallIds: [host.id], openingIds: [], memberIds, regionIds: [], hostIds: [host.id], quality: 'PARTIAL', missing: ["the slats' and posts' sections are display assumptions"], evidence: { status: 'SOURCE_DERIVED', interpretation: `a screen of vertical slats seen face-on on picture ${pic.n} (${view.side.toLowerCase()} side) and end-on on picture ${second.pic.n} (${second.view.side.toLowerCase()} side)${line !== undefined ? ', standing in the face line of the wall beside it' : ''}` } } } as BuildingCommand)
+  // a slat is no post of the structure: the members are restated as what they are (a column command lays them upright)
+  const transform = (x: CanonicalBuildingModel): CanonicalBuildingModel => ({ ...x, linearSolids: x.linearSolids.map((q) => (slatIds.includes(q.id) ? { ...q, role: 'DECORATIVE' as const } : q)) })
+  const measure = (working: CanonicalBuildingModel): { failure?: string; measure: NonNullable<PatchRecord['measure']> } => {
+    const a = working.assemblies.find((x) => x.id === id)
+    const got = memberIds.filter((k) => working.linearSolids.some((q) => q.id === k)).length
+    return a && got === memberIds.length ? { measure: { builtKind: 'SLAT_SCREEN', sourceVerified: null, why: `${id}: ${nSlats} slats${nPosts > 0 ? ` and ${Math.min(nPosts, 2)} post(s)` : ''}, ${(a1 - a0).toFixed(2)} m along the ${view.side.toLowerCase()} side at ${plane.toFixed(2)} m, ${yFoot.toFixed(2)}..${yTop.toFixed(2)} m high — read by the consultant from two registered elevations` } } : { failure: 'the screen was not built whole', measure: { sourceVerified: false, why: 'not applied' } }
+  }
+  return {
+    commands,
+    transform,
+    allowed: [`assemblies:${id}`, ...memberIds.map((k) => `linearSolids:${k}`), ...(newMaterial ? [`materials:${matId}`] : [])],
+    expect: { kind: 'CUSTOM', measure },
+    record: { bound: { frameId: view.frameId, side: view.side, box, hostId: host.id, ids: [id], values: { a0, a1, plane, top: yTop, foot: yFoot } }, source: { frameId: pic.frameId, sourceByteHash: pic.sourceByteHash, crop: box } },
+  }
+}
+
+/**
+ * H6 ADD_GABLE_FRAME (registry 1.14.0, ADR-H6-1): the thick frame edging a gable end — its legs down to the ground and
+ * its band along the rakes, one plate standing proud of the gable — that the source draws and the model lacks. The first
+ * showcase house got its frames from the plan (returns at the eaves, `unifyGableFrames`); the second house draws them
+ * only on its elevations and renderings, and no reader was asked about them (stage H6 difference list). Stated on the
+ * elevation that shows the gable face-on: `box` (the frame's outer outline: x0..x1 its legs' outer edges, y0 its apex,
+ * y1 the legs' foot) and `innerBox` (what it frames: x0..x1 the legs' inner edges, y0 the band's inner apex). Its depth
+ * proud of the wall is read end-on from an adjacent elevation when given (`depthPicture`/`depthBox`), else a display
+ * assumption named on the panel. Its top follows the roof's pitch from the drawn apex; it stands in front of the
+ * outermost wall face of that side under the roof, across the roof's whole width — a leg where no wall stands (beside a
+ * recess) is the post that holds the roof's corner.
+ */
+export const GABLE_FRAME_DEPTH_ASSUMED_M = 0.25
+function bindAddGableFrame(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
+  const m = ctx.model
+  const f = p.patch ?? {}
+  if (!finiteBox(f.box) || !finiteBox(f.innerBox)) return { status: 'NEEDS_EVIDENCE', code: 'NO_SOURCE_LOCATION', why: "ADD_GABLE_FRAME states the frame's outer outline (box) and what it frames (innerBox) in the elevation that shows the gable face-on" }
+  const at = elevationOf(ctx, p, f.picture, 'HEIGHTS')
+  if ('status' in at) return at
+  const { pic, view } = at
+  const box = toFrame(pic, p, f.box)
+  const inner = toFrame(pic, p, f.innerBox as Box)
+  if (!inPicture(pic, box) || !inPicture(pic, inner)) return { status: 'INVALID', code: 'OUT_OF_PICTURE', why: 'a box lies outside its picture' }
+  const ax = alongAxis(view.side)
+  const ridgeAxis = ax === 'x' ? 'Z' : 'X'
+  const end = view.side === 'FRONT' ? 'MIN_Z' : view.side === 'REAR' ? 'MAX_Z' : view.side === 'LEFT' ? 'MIN_X' : 'MAX_X'
+  const pr = view.projection
+  const us = [alongOf(pr, box.x0), alongOf(pr, box.x1)]
+  const is = [alongOf(pr, inner.x0), alongOf(pr, inner.x1)]
+  const [u0, u1] = [r6(Math.min(...us)), r6(Math.max(...us))]
+  const [i0, i1] = [r6(Math.min(...is)), r6(Math.max(...is))]
+  // the gable that faces this side and spans the frame: a GABLE roof of the model, or two roof planes meeting at a ridge
+  // (a wing's roof stated as planes) — read only; the roof is not changed
+  type Gable = { id: string; levelId: string; pitchDeg: number; cr: [number, number]; ridgeC: number; ridgeTop: number; covers: (x: number, z: number) => boolean; underside: (x: number, z: number) => number; edge: number }
+  const gables: Gable[] = []
+  for (const r of m.roofs) {
+    if (r.kind !== 'GABLE' || r.ridgeAxis !== ridgeAxis) continue
+    const g = roofGeometry(r, levelOf(m, r.levelId) as never)
+    const cr: [number, number] = ax === 'x' ? [g.covered.minX, g.covered.maxX] : [g.covered.minZ, g.covered.maxZ]
+    const ridgeC = (cr[0] + cr[1]) / 2
+    const ridgeTop = ax === 'x' ? g.topAt(ridgeC, (g.covered.minZ + g.covered.maxZ) / 2) : g.topAt((g.covered.minX + g.covered.maxX) / 2, ridgeC)
+    const edge = end === 'MIN_Z' ? g.covered.minZ : end === 'MAX_Z' ? g.covered.maxZ : end === 'MIN_X' ? g.covered.minX : g.covered.maxX
+    gables.push({ id: r.id, levelId: r.levelId, pitchDeg: r.pitchDeg, cr, ridgeC, ridgeTop, covers: (x, z) => g.covers(x, z), underside: (x, z) => g.undersideAt(x, z), edge })
+  }
+  // two planes whose downslopes run along the side, away from each other, meeting at a ridge: a gable stated in planes
+  const bxx = ax === 'x' ? 'z' : 'x'
+  const along = (v: { x: number; z: number }): number => (ax === 'x' ? v.x : v.z)
+  const planesAcross = m.roofPlanes.filter((q) => Math.abs(along(q.downslope)) > 0.99)
+  for (const a of planesAcross) {
+    for (const b of planesAcross) {
+      if (a.id >= b.id || along(a.downslope) * along(b.downslope) > 0 || Math.abs(a.pitchDeg - b.pitchDeg) > 1) continue
+      const span = (q: (typeof m.roofPlanes)[number]): [number, number] => [Math.min(...q.boundary.map((v) => along(v))), Math.max(...q.boundary.map((v) => along(v)))]
+      const [a0s, a1s] = span(a)
+      const [b0s, b1s] = span(b)
+      const ridgeC = Math.abs(a1s - b0s) < 0.05 ? a1s : Math.abs(b1s - a0s) < 0.05 ? b1s : undefined
+      if (ridgeC === undefined) continue
+      const topOf = (q: (typeof m.roofPlanes)[number], x: number, z: number): number => q.datum.y - Math.tan((q.pitchDeg * Math.PI) / 180) * ((x - q.datum.x) * q.downslope.x + (z - q.datum.z) * q.downslope.z)
+      const perpVals = [...a.boundary, ...b.boundary].map((v) => v[bxx])
+      const edge = outward(view.side) > 0 ? Math.max(...perpVals) : Math.min(...perpVals)
+      const mid = (Math.min(...perpVals) + Math.max(...perpVals)) / 2
+      const ridgeTop = ax === 'x' ? topOf(a, ridgeC, mid) : topOf(a, mid, ridgeC)
+      const inside = (q: (typeof m.roofPlanes)[number], x: number, z: number): boolean => {
+        let c = false
+        const poly = q.boundary
+        for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) if (poly[i].z > z !== poly[j].z > z && x < ((poly[j].x - poly[i].x) * (z - poly[i].z)) / (poly[j].z - poly[i].z) + poly[i].x) c = !c
+        return c
+      }
+      gables.push({
+        id: a.id,
+        levelId: a.levelId,
+        pitchDeg: a.pitchDeg,
+        cr: [Math.min(a0s, b0s), Math.max(a1s, b1s)],
+        ridgeC,
+        ridgeTop,
+        covers: (x, z) => inside(a, x, z) || inside(b, x, z),
+        underside: (x, z) => Math.min(...[a, b].map((q) => topOf(q, x, z) - q.thickness / Math.cos((q.pitchDeg * Math.PI) / 180))),
+        edge,
+      })
+    }
+  }
+  const overlapOf = (gb: Gable): number => Math.min(gb.cr[1], u1) - Math.max(gb.cr[0], u0)
+  const namedPlane = m.roofPlanes.find((q) => q.id === p.targetId)
+  const pool = gables.filter((gb) => !p.targetId || ![...m.roofs.map((r) => r.id), ...m.roofPlanes.map((q) => q.id)].includes(p.targetId) || gb.id === p.targetId || (namedPlane !== undefined && gables.some((x) => x === gb) && gb.id.startsWith(namedPlane.id.replace(/-(low|high)$/, ''))))
+  const roofG = pool.filter((gb) => overlapOf(gb) >= 0.7 * (gb.cr[1] - gb.cr[0])).sort((a, b) => overlapOf(b) - overlapOf(a))[0]
+  const named = m.roofs.find((r) => r.id === p.targetId)
+  if (!roofG) return { status: 'INVALID', code: 'NOT_A_GABLE_END', why: `no gable roof of the model shows its gable to the ${view.side.toLowerCase()} side across ${u0.toFixed(2)}..${u1.toFixed(2)} m${named ? ` (${named.id} is ${named.kind}${named.ridgeAxis ? `, its ridge along ${named.ridgeAxis}` : ''})` : ''}` }
+  const roof = { r: { id: roofG.id, levelId: roofG.levelId, pitchDeg: roofG.pitchDeg }, cr: roofG.cr }
+  const level = levelOf(m, roof.r.levelId)
+  const [cr0, cr1] = roof.cr
+  if (u0 < cr0 - 0.6 || u1 > cr1 + 0.6) return { status: 'INVALID', code: 'OUT_OF_RANGE', why: `the frame ${u0.toFixed(2)}..${u1.toFixed(2)} m runs past the roof's width ${cr0.toFixed(2)}..${cr1.toFixed(2)} m by more than 0.6 m` }
+  const legL = i0 - u0
+  const legR = u1 - i1
+  const pitch = (roof.r.pitchDeg * Math.PI) / 180
+  const apex = r6(yOf(pr, box.y0))
+  const innerApex = yOf(pr, inner.y0)
+  const band = r6((apex - innerApex) * Math.cos(pitch))
+  const foot = yOf(pr, box.y1)
+  if (!(legL >= 0.08 && legL <= 1.5 && legR >= 0.08 && legR <= 1.5)) return { status: 'INVALID', code: 'OUT_OF_RANGE', why: `legs ${legL.toFixed(2)} and ${legR.toFixed(2)} m wide: not a frame's legs (0.08..1.5 m)` }
+  if (!(band >= 0.08 && band <= 1.5)) return { status: 'INVALID', code: 'OUT_OF_RANGE', why: `a band ${band.toFixed(2)} m wide across the rake: not a frame's band (0.08..1.5 m)` }
+  const ridgeC = roofG.ridgeC
+  const ridgeTop = roofG.ridgeTop
+  if (Math.abs(apex - ridgeTop) > 0.6) return { status: 'INVALID', code: 'APEX_NOT_THE_RIDGE', why: `the frame's apex lands ${apex.toFixed(2)} m above the floor, the roof's ridge ${ridgeTop.toFixed(2)} m: not this roof's gable (tolerance 0.6 m)` }
+  if (Math.abs(foot - level.elevation) > 0.6) return { status: 'INVALID', code: 'LEGS_NOT_TO_GROUND', why: `the legs end ${foot.toFixed(2)} m above the floor: a frame's legs stand on the ground (tolerance 0.6 m)` }
+  const dupe = m.wallPanels.find((w) => w.role === 'GABLE_FRAME' && (w.hostId === roof.r.id || w.id.startsWith(`${roof.r.id}:`)) && w.id.endsWith(end.toLowerCase().replace('_', '-')))
+  if (dupe) return { status: 'DUPLICATE', code: 'FRAME_ALREADY_THERE', why: `${dupe.id} already frames that gable` }
+  // the plane: the outermost wall face of this side under the frame, the plate standing proud of it
+  const bx = ax === 'x' ? 'z' : 'x'
+  const out = outward(view.side)
+  const faces = exteriorWalls(m).filter((w) => sideOfWall(m, w) === view.side && Math.abs(w.start[bx] - w.end[bx]) < 1e-6 && Math.min(Math.max(w.start[ax], w.end[ax]), u1) - Math.max(Math.min(w.start[ax], w.end[ax]), u0) > 0.5).map((w) => w.start[bx])
+  if (faces.length === 0) return { status: 'INVALID', code: 'NO_GABLE_WALL', why: `no wall of the ${view.side.toLowerCase()} side stands under the frame` }
+  const face = out > 0 ? Math.max(...faces) : Math.min(...faces)
+  let depth = GABLE_FRAME_DEPTH_ASSUMED_M
+  let depthRead = false
+  if (f.depthPicture !== undefined && finiteBox(f.depthBox)) {
+    const second = elevationOf(ctx, p, f.depthPicture, 'ALONG')
+    if (!('status' in second) && alongAxis(second.view.side) !== ax) {
+      const b2 = toFrame(second.pic, p, f.depthBox)
+      const cs = [alongOf(second.view.projection, b2.x0), alongOf(second.view.projection, b2.x1)]
+      const d = Math.max(...cs.map((cc) => out * (cc - face)))
+      if (d >= 0.05 && d <= 1.0) { depth = r6(d); depthRead = true }
+    }
+  }
+  const outer = face + out * depth
+  // the panel's own frame: u from its start along the outer face line with the outward normal up × u pointing away
+  const reversed = end === 'MAX_Z' || end === 'MIN_X'
+  const L = u1 - u0
+  const worldOf = (u: number): number => (reversed ? u1 - u : u0 + u)
+  const P2 = (u: number) => (ax === 'x' ? { x: r6(worldOf(u)), z: r6(outer) } : { x: r6(outer), z: r6(worldOf(u)) })
+  // its top: the drawn apex along the roof's pitch — kept under the roof's underside where the roof covers the plate
+  // (an overhang over the frame: the roof's verge covers its band, the two never intersect)
+  const pt = (u: number, c: number): [number, number] => (ax === 'x' ? [worldOf(u), c] : [c, worldOf(u)])
+  const top = (u: number): number => {
+    const drawn = apex - Math.abs(worldOf(u) - ridgeC) * Math.tan(pitch)
+    const under = [outer - out * 0.01, face + out * 0.01, (outer + face) / 2].map((c) => pt(u, c)).filter(([x, z]) => roofG.covers(x, z)).map(([x, z]) => roofG.underside(x, z) - 0.005)
+    return under.length > 0 ? Math.min(drawn, ...under) : drawn
+  }
+  const bandBottom = (u: number): number => top(u) - band / Math.cos(pitch)
+  const startLeg = reversed ? legR : legL
+  const endLeg = reversed ? legL : legR
+  const legFoot = r6(Math.max(level.elevation, Math.min(foot, level.elevation + 0.05)))
+  const eps = 0.002
+  const bu = new Set<number>([0, startLeg, startLeg + eps, L - endLeg - eps, L - endLeg, L])
+  const apexU = reversed ? u1 - ridgeC : ridgeC - u0
+  if (apexU > startLeg + eps && apexU < L - endLeg - eps) bu.add(apexU)
+  const bottom = [...bu].sort((a, b) => a - b).map((u) => ({ u: r6(u), y: r6(u <= startLeg + eps / 2 || u >= L - endLeg - eps / 2 ? legFoot : bandBottom(u)) }))
+  const topProfile = [...new Set([0, startLeg, Math.min(Math.max(apexU, 0), L), L - endLeg, L])].sort((a, b) => a - b).map((u) => ({ u: r6(u), y: r6(top(u)) }))
+  if (bottom.some((b) => b.y >= top(b.u) - 0.02)) return { status: 'INVALID', code: 'OUT_OF_RANGE', why: 'the band would close the frame: its inner edge meets its top' }
+  const cls = f.material ?? 'DARK_RENDER'
+  const matDef = CLASS_MATERIAL[cls]
+  if (!matDef) return { status: 'INVALID', code: 'UNKNOWN_MATERIAL', why: `${cls} is no finish class` }
+  const newMaterial = !m.materials.some((x) => x.id === matDef.id)
+  const id = `${roof.r.id}:gable-frame-${end.toLowerCase().replace('_', '-')}`
+  if (m.wallPanels.some((w) => w.id === id)) return { status: 'DUPLICATE', code: 'FRAME_ALREADY_THERE', why: `${id} already stands` }
+  const commands: BuildingCommand[] = []
+  if (newMaterial) commands.push({ type: 'defineMaterial', id: matDef.id, name: matDef.name, color: matDef.color })
+  commands.push({ type: 'createWallPanel', id, levelId: roof.r.levelId, role: 'GABLE_FRAME', start: P2(0), end: P2(L), thickness: depth, bottom, top: topProfile, hostId: roof.r.id, materialId: matDef.id, name: 'Gable frame', evidence: { status: 'SOURCE_DERIVED', interpretation: `a gable frame drawn on picture ${pic.n} (${view.side.toLowerCase()} side): legs ${legL.toFixed(2)} / ${legR.toFixed(2)} m, band ${band.toFixed(2)} m, apex ${apex.toFixed(2)} m, its top along the roof's ${roof.r.pitchDeg}° pitch; ${depthRead ? `${depth.toFixed(2)} m proud of the wall, read end-on` : `${depth} m proud of the wall: a display assumption (no end-on reading)`}`, properties: { thickness: depthRead ? 'SOURCE_DERIVED' : 'ASSUMED' } } } as BuildingCommand)
+  const measure = (working: CanonicalBuildingModel): { failure?: string; measure: NonNullable<PatchRecord['measure']> } => (working.wallPanels.some((w) => w.id === id) ? { measure: { builtKind: 'GABLE_FRAME', sourceVerified: null, why: `${id}: a frame ${L.toFixed(2)} m across the ${view.side.toLowerCase()} gable of ${roof.r.id}, legs ${legL.toFixed(2)} / ${legR.toFixed(2)} m to the ground, band ${band.toFixed(2)} m, ${depth.toFixed(2)} m proud${depthRead ? '' : ' (assumed)'} — read by the consultant from picture ${pic.n}` } } : { failure: 'the frame was not built', measure: { sourceVerified: false, why: 'not applied' } })
+  return {
+    commands,
+    allowed: [`wallPanels:${id}`, ...(newMaterial ? [`materials:${matDef.id}`] : [])],
+    expect: { kind: 'CUSTOM', measure },
+    record: { bound: { frameId: view.frameId, side: view.side, box, hostId: roof.r.id, ids: [id], values: { u0, u1, legL: r6(legL), legR: r6(legR), band, apex, depth } }, source: { frameId: pic.frameId, sourceByteHash: pic.sourceByteHash, crop: box } },
   }
 }
 
@@ -2062,7 +2470,7 @@ export function executeCorrections(input: ExecuteInput): CorrectionOutcome {
         continue
       }
       const op = p.operation as PatchOperation
-      const b = (p.operation as string) === 'BUILD_INTERIOR' ? bindBuildInterior(ctx, p) : (p.operation as string) === 'ADD_PLAN_OPENING' ? bindPlanOpening(ctx, p) : op === 'SET_FINISH' ? bindFinish(ctx, p) : op === 'SET_PARAMETER' ? bindParameter(ctx, p) : op === 'ADD_CHIMNEY' || op === 'UPDATE_CHIMNEY' ? bindChimney(ctx, p) : op === 'BUILD_MASSING' ? bindBuildMassing(ctx, p) : op === 'SET_ROOF' ? bindSetRoof(ctx, p) : op === 'SET_OUTLINE' ? bindSetOutline(ctx, p) : op === 'SET_ROOF_OVERHANG' ? bindOverhang(ctx, p) : op === 'ADD_ROOF_WINDOW' ? bindRoofWindow(ctx, p) : op === 'SET_MODULE' ? bindSetModule(ctx, p) : op === 'SET_LINING' ? bindSetLining(ctx, p) : op === 'SET_TERRACE' ? bindSetTerrace(ctx, p) : op === 'SET_ROOF_MODULE' ? bindSetRoofModule(ctx, p) : op === 'ADD_PERGOLA' ? bindAddPergola(ctx, p) : op === 'SET_ROOF_JOIN' ? bindSetRoofJoin(ctx, p) : bindOpening(ctx, p)
+      const b = (p.operation as string) === 'BUILD_INTERIOR' ? bindBuildInterior(ctx, p) : (p.operation as string) === 'ADD_PLAN_OPENING' ? bindPlanOpening(ctx, p) : op === 'SET_FINISH' ? bindFinish(ctx, p) : op === 'SET_PARAMETER' ? bindParameter(ctx, p) : op === 'ADD_CHIMNEY' || op === 'UPDATE_CHIMNEY' ? bindChimney(ctx, p) : op === 'BUILD_MASSING' ? bindBuildMassing(ctx, p) : op === 'SET_ROOF' ? bindSetRoof(ctx, p) : op === 'SET_OUTLINE' ? bindSetOutline(ctx, p) : op === 'SET_ROOF_OVERHANG' ? bindOverhang(ctx, p) : op === 'ADD_ROOF_WINDOW' ? bindRoofWindow(ctx, p) : op === 'SET_MODULE' ? bindSetModule(ctx, p) : op === 'SET_LINING' ? bindSetLining(ctx, p) : op === 'SET_TERRACE' ? bindSetTerrace(ctx, p) : op === 'SET_ROOF_MODULE' ? bindSetRoofModule(ctx, p) : op === 'ADD_PERGOLA' ? bindAddPergola(ctx, p) : op === 'ADD_SLAT_SCREEN' ? bindAddSlatScreen(ctx, p) : op === 'ADD_GABLE_FRAME' ? bindAddGableFrame(ctx, p) : op === 'SET_ROOF_JOIN' ? bindSetRoofJoin(ctx, p) : bindOpening(ctx, p)
       if ('status' in b) {
         refusal = { p, r: b }
         break
@@ -2077,6 +2485,7 @@ export function executeCorrections(input: ExecuteInput): CorrectionOutcome {
           const without: CanonicalBuildingModel = acc.regions.length === 0 ? working : { ...working, surfaceRegions: [...working.surfaceRegions.filter((r) => !acc.added.has(r.id)), ...acc.removed].sort((x, y) => (x.id < y.id ? -1 : 1)) }
           acc.regions = [...acc.regions, ...b.appearance.obs.regions]
           working = applyAppearance(without, [{ ...b.appearance.obs, regions: acc.regions } as AppearanceObservation], () => b.appearance?.projection, p.origin === 'SKETCH' ? { keepExisting: true } : {}).model
+          working = keepSmallerInside(without, working)
           acc.added = new Set(working.surfaceRegions.filter((r) => !without.surfaceRegions.some((q) => q.id === r.id)).map((r) => r.id))
           acc.removed = without.surfaceRegions.filter((r) => !working.surfaceRegions.some((q) => q.id === r.id))
           facade.set(fk, acc)
