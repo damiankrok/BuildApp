@@ -694,6 +694,18 @@ describe('v3.54.17 R3 the sketch channel: what the sketch leaves out, and what i
     expect(run(m, [p(['D'])]).records[0].code).toBe('ABSORB_OTHER_WALL')
     expect(run(m, [p(['A'])]).records[0].code).toBe('ABSORB_OUTSIDE_SHAPE')
   })
+  it('H5 (ADR-H5-4): along its wall the plan outranks an elevation sketch — the sketch\'s heights applied, the plan\'s interval kept', () => {
+    const planned = inject(build(program()), [
+      { type: 'cutOpening', id: 'P', wallId: 'g-w0', kind: 'WINDOW', offset: 3.0, sill: 0.9, width: 1.2, height: 1.2, evidence: { status: 'SOURCE_DERIVED', interpretation: 'a gap in the plan', properties: { offset: 'SOURCE_DERIVED', width: 'SOURCE_EXACT' } } }, { type: 'placeWindow', id: 'P-unit', openingId: 'P' },
+    ] as BuildingCommand[])
+    const upd = (origin: string, shift: number) => propose(planned, { proposalId: `plan-${origin}-${shift}`, operation: 'UPDATE_OPENING', targetId: 'P', origin, patch: { box: boxOf(3.0 + shift, 4.2 + shift, 0.9, 2.4), kind: 'WINDOW' } } as Partial<CorrectionProposal> & { operation: string })
+    const r = run(planned, [upd('SKETCH', 0.25)]).records[0]
+    expect(JSON.stringify(r.bound), r.why).toMatch(/planKept/)
+    expect(JSON.stringify((r.bound as { values?: unknown }).values)).toMatch(/"offset":3(\.0+)?[,}]/)
+    // counter-trials: a shift past PLAN_ALONG_KEEP_M is another reading, and a reviewer's update is not a sketch
+    expect(JSON.stringify(run(planned, [upd('SKETCH', 0.6)]).records[0].bound ?? {})).not.toMatch(/planKept/)
+    expect(JSON.stringify(run(planned, [upd('CONTROL', 0.25)]).records[0].bound ?? {})).not.toMatch(/planKept/)
+  })
   it('H5 (ADR-H5-2): an opening mostly within the new shape is absorbed, the part outside named; one mostly outside is refused', () => {
     const withQ = (offset: number, width: number) => inject(build(program()), [
       { type: 'cutOpening', id: 'P', wallId: 'g-w0', kind: 'WINDOW', offset: 3.0, sill: 0.9, width: 0.6, height: 1.2 }, { type: 'placeWindow', id: 'P-unit', openingId: 'P' },

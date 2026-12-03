@@ -440,7 +440,10 @@ const lineage = new WeakMap<Local, { input: AnalysisInput; options: AnalysisOpti
 /** v3.54.17 R2: an element index as the defect ledger reads it (id → type). */
 const listedOf = (index: ElementIndex | undefined): ListedElements | undefined => (index ? new Map(index.elements.map((e) => [e.id, e.type])) : undefined)
 /** v3.54.21: how many perspective pictures a model check is shown. */
-export const CHECK_PERSPECTIVES = 2
+// H5: every perspective the structure read was given (STRUCTURE_PICTURES.maxPerspectives) — the independent Marcówki
+// test found the description answering "not found in a source picture" for elements the renderings show, having been
+// shown two of the renderings the structure read had; a third 800 px picture costs about a thousand input tokens a request
+export const CHECK_PERSPECTIVES = 3
 /** v3.54.21: the pictures a structure read is asked of — fixed before any result. */
 export const STRUCTURE_PICTURES = { minSidePx: 480, maxElevations: 6, maxPerspectives: 3, /** mean absolute difference of two 8 × 8 grey signatures (0–255) under which two pictures look the same */ sameLook: 6 } as const
 /** An 8 × 8 grey signature of a picture (its mean brightness per cell): two sizes or crops of one rendering have nearly the same. */

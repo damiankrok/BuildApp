@@ -273,6 +273,10 @@ export const HEAD_CUT_MAX_SHARE = 0.25
 export const END_CLIP_MIN_SHARE = 0.85
 /** H5 (ADR-H5-2): the share of an absorbed opening's own area that must lie within the new shape (tolerance included). */
 export const ABSORB_MIN_INSIDE_SHARE = 0.6
+/** H5 (ADR-H5-4): how far (m) an elevation sketch's ends may stand from a plan-placed opening's and still be read as the same opening placed by the plan. */
+export const PLAN_ALONG_KEEP_M = 0.4
+/** H5 (ADR-H5-4): the provenance of an offset or a width that the plan (its gap or its print) gave. */
+export const PLAN_PLACED_STATUSES: readonly string[] = ['SOURCE_EXACT', 'SOURCE_CORROBORATED', 'SOURCE_DERIVED']
 export type OpeningPatchKindExact = 'WINDOW' | 'DOOR' | 'GLAZED_DOOR' | 'GARAGE_DOOR'
 /** A2: the exact kind of a model opening, from its fill (a glazed leaf, a garage door), never WINDOW / not-WINDOW. */
 export function kindOfOpening(m: CanonicalBuildingModel, id: string): OpeningPatchKindExact | undefined {
@@ -536,6 +540,23 @@ function bindOpening(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
   let a1 = r6(Math.max(...xs))
   const y0 = r6(yOf(pr, box.y1))
   let y1 = r6(yOf(pr, box.y0))
+  // H5 (ADR-H5-4; independent Marcówki test: three ground-floor openings moved 0.20–0.26 m off the plan by elevation
+  // sketches): along its wall, an opening the PLAN placed (offset and width read from the plan or its print) outranks an
+  // elevation sketch's reading of the same opening. The sketch's update keeps the plan's interval where both its ends lie
+  // within PLAN_ALONG_KEEP_M of the plan's — what the sketch adds (sill, head, kind) is applied; the shift is named.
+  // A larger disagreement is not this case (the plan's gap may be another opening) and is judged as before.
+  let planKept: { fromM: [number, number]; toM: [number, number] } | undefined
+  if (existing && p.origin === 'SKETCH') {
+    const sp = openingSpan(m, existing)
+    const ev = existing.evidence
+    const read = (k: string): boolean => PLAN_PLACED_STATUSES.includes(String(ev?.properties?.[k]))
+    if (sp && sp.side === view.side && read('offset') && read('width') && Math.abs(sp.a0 - a0) <= PLAN_ALONG_KEEP_M && Math.abs(sp.a1 - a1) <= PLAN_ALONG_KEEP_M && Math.max(Math.abs(sp.a0 - a0), Math.abs(sp.a1 - a1)) > 0.02) {
+      planKept = { fromM: [a0, a1], toM: [r6(sp.a0), r6(sp.a1)] }
+      ;[a0, a1] = planKept.toM
+      const px = [pxOf(pr, a0), pxOf(pr, a1)]
+      box = { ...box, x0: Math.min(...px), x1: Math.max(...px) }
+    }
+  }
   // v3.54.19: an opening that lies almost wholly in one wall and runs a few centimetres past its END (the line between two
   // bodies is where the outline's step was traced, the opening where the elevation's registration put it) had no host
   // wall and was refused whole — a garage lost its gate over 5 cm. It is kept in the wall that holds at least
@@ -658,7 +679,7 @@ function bindOpening(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
       head = { kind: 'RAKED', heightFar: r6(far) }
     }
   }
-  const record = { bound: { frameId: view.frameId, side: view.side, box, hostId: host.id, ids: [id], values: { offset: u0, width, sill, height }, ...(headCut ? { headCut } : {}), ...(endClip ? { endClip } : {}), ...(absorbedOutside.length > 0 ? { absorbedOutside } : {}) }, source: { frameId: pic.frameId, sourceByteHash: pic.sourceByteHash, crop: box }, gate }
+  const record = { bound: { frameId: view.frameId, side: view.side, box, hostId: host.id, ids: [id], values: { offset: u0, width, sill, height }, ...(headCut ? { headCut } : {}), ...(endClip ? { endClip } : {}), ...(absorbedOutside.length > 0 ? { absorbedOutside } : {}), ...(planKept ? { planKept } : {}) }, source: { frameId: pic.frameId, sourceByteHash: pic.sourceByteHash, crop: box }, gate }
   // v3.54.18 — PER-PROPERTY ARBITRATION. LOCAL's openings say what each of their properties rests on: the place along the
   // wall is a gap traced on the PLAN, the sill and height mostly ASSUMED ("no callout read, not read on an elevation").
   // When an update keeps the plan's span (the elevation reading draws the same opening where the plan has its gap — two
