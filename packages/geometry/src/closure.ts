@@ -496,6 +496,7 @@ function semanticsOf(model: CanonicalBuildingModel) {
   const levels = new Map(model.levels.map((l) => [l.id, l]))
   const stairs = new Map(model.stairs.map((s) => [s.id, s]))
   const terraces = new Map(model.terraces.map((t) => [t.id, t]))
+  const planes = new Map(model.roofPlanes.map((p) => [p.id, p]))
   const junctions = new Set<string>()
   for (const j of model.wallJunctions) {
     const ids = j.kind === 'CORNER' ? [j.a.wallId, j.b.wallId] : [j.wall.wallId, j.againstWallId]
@@ -504,6 +505,8 @@ function semanticsOf(model: CanonicalBuildingModel) {
   const ringOf = new Map<string, string>()
   for (const ring of model.wallRings) for (const id of ring.wallIds) ringOf.set(id, ring.id)
   const isReturn = (id: string): boolean => /return/i.test(id)
+  // stage H7: a dormer's walls (its front, named by a DORMER assembly) stand on the roof, not against a body
+  const dormerWalls = new Set(model.assemblies.flatMap((a) => (a.kind === 'DORMER' ? a.wallIds : [])))
   // 1.6.0: typed relationships (either direction), roof joins, walls under planes, boards on edges
   const declared = new Map<string, RelationshipKind[]>()
   for (const r of model.relationships) {
@@ -516,7 +519,33 @@ function semanticsOf(model: CanonicalBuildingModel) {
     roofJoins.add(`${e.planeIds[1]}|${e.planeIds[0]}`)
   }
   const edgePlanes = new Map(model.roofEdges.map((e) => [e.id, e.planeIds]))
-  return { walls, slabs, roofs, balconies, railings, solids, chimneys, levels, stairs, terraces, junctions, ringOf, isReturn, declared, roofJoins, edgePlanes }
+  return { walls, slabs, roofs, balconies, railings, solids, chimneys, levels, stairs, terraces, junctions, ringOf, isReturn, dormerWalls, planes, declared, roofJoins, edgePlanes }
+}
+
+/**
+ * Stage H7: does a roof plane stand over a stretch of a wall — some point of the wall's body (its outer-face line moved
+ * half its thickness inward), away from its two ends by the thickness, inside the plane's polygon in plan?
+ */
+function planeOverWall(w: { start: { x: number; z: number }; end: { x: number; z: number }; thickness: number }, plane: { boundary: ReadonlyArray<{ x: number; z: number }> }): boolean {
+  const len = Math.hypot(w.end.x - w.start.x, w.end.z - w.start.z)
+  if (!(len > 2 * w.thickness + 1e-6)) return true
+  const u = { x: (w.end.x - w.start.x) / len, z: (w.end.z - w.start.z) / len }
+  const n = { x: -u.z, z: u.x }
+  const poly = plane.boundary
+  const inside = (q: { x: number; z: number }): boolean => {
+    let c = false
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i, i += 1) if (poly[i].z > q.z !== poly[j].z > q.z && q.x < ((poly[j].x - poly[i].x) * (q.z - poly[i].z)) / (poly[j].z - poly[i].z) + poly[i].x) c = !c
+    return c
+  }
+  const k = 24
+  for (let i = 0; i <= k; i += 1) {
+    const t = w.thickness + ((len - 2 * w.thickness) * i) / k
+    for (const side of [1, -1]) {
+      const q = { x: w.start.x + u.x * t + side * n.x * (w.thickness / 2), z: w.start.z + u.z * t + side * n.z * (w.thickness / 2) }
+      if (inside(q)) return true
+    }
+  }
+  return false
 }
 
 /** The relation the model intends between two solids, and its label. */
@@ -540,6 +569,8 @@ function relationOf(a: Solid, b: Solid, s: Semantics): ClosureRelation | null {
       if (s.junctions.has(`${p.id}|${q.id}`)) return { a: p.id, b: q.id, label: s.isReturn(p.id) || s.isReturn(q.id) ? 'WALL<->RETURN_WALL' : 'WALL<->WALL', kind: 'CONTACT', why: 'a declared junction' }
       if (s.ringOf.get(p.id) && s.ringOf.get(p.id) === s.ringOf.get(q.id)) return { a: p.id, b: q.id, label: 'WALL<->WALL', kind: 'CONTACT', why: 'members of one ring meet at its corners' }
       if (s.isReturn(p.id) !== s.isReturn(q.id)) return { a: p.id, b: q.id, label: 'WALL<->RETURN_WALL', kind: 'CONTACT', why: 'a return stands against the ring wall it springs from' }
+      // stage H7: a dormer's front stands on the slope behind the facade and meets the roof only: no party face, no crack
+      if (s.dormerWalls.has(p.id) !== s.dormerWalls.has(q.id)) return { a: p.id, b: q.id, label: 'WALL<->WALL', kind: 'SEPARATION', why: "a dormer's wall stands on the roof, apart from the walls of the storey under it" }
       if (wp.kind === 'EXTERIOR' && wq.kind === 'EXTERIOR' && s.ringOf.get(p.id) !== s.ringOf.get(q.id) && wp.levelId === wq.levelId) return { a: p.id, b: q.id, label: 'MAIN_MASS<->ATTACHED_MASS', kind: 'CONTACT', why: 'the rings of two bodies share a party face' }
       return { a: p.id, b: q.id, label: 'WALL<->WALL', kind: wp.kind === 'INTERIOR' || wq.kind === 'INTERIOR' ? 'CONTACT' : 'SEPARATION', why: 'walls meet only at their ends' }
     }
@@ -603,8 +634,12 @@ function relationOf(a: Solid, b: Solid, s: Semantics): ClosureRelation | null {
     }
     if (p.kind === 'wall' && q.kind === 'roofPlane') {
       const w = wallOf(p)
-      const follows = w?.topProfile?.kind === 'FOLLOW_ROOF_PLANES' && w.topProfile.planeIds.includes(q.objectId)
-      return { a: p.id, b: q.id, label: 'WALL<->ROOF', kind: follows ? 'CONTACT' : 'SEPARATION', why: follows ? 'the wall top follows the plane underside' : 'the wall does not follow this plane' }
+      const plane = s.planes.get(q.id) ?? s.planes.get(q.objectId)
+      const listed = w?.topProfile?.kind === 'FOLLOW_ROOF_PLANES' && (w.topProfile.planeIds.includes(q.objectId) || w.topProfile.planeIds.includes(q.id))
+      // stage H7: a wall meets only the planes that stand over a stretch of it — a hip's side plane comes down to an end
+      // wall's corner point and no further, and does not meet that wall (it was a "gap" of the wall's thickness)
+      const follows = listed && (!w || !plane || planeOverWall(w, plane))
+      return { a: p.id, b: q.id, label: 'WALL<->ROOF', kind: follows ? 'CONTACT' : 'SEPARATION', why: follows ? 'the wall top follows the plane underside' : listed ? 'the plane stands over no stretch of the wall (it reaches only its end)' : 'the wall does not follow this plane' }
     }
     // As over a one-piece roof: a stack pierces the plane it stands under, whether the plane is cut round it (the
     // overlap is then gone) or the stack stands across a ridge or hip, where no cut confined to one plane can hold it.

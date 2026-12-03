@@ -174,8 +174,10 @@ export function assignRoofAssemblies(model: CanonicalBuildingModel): { model: Ca
   // enough for its rafters — and its valleys are lined (`ROOF_VALLEY_FLASHING`)
   const planeById = new Map(model.roofPlanes.map((p) => [p.id, p]))
   let changed = false
+  // stage H7: a dormer's own small roof is laid by the roof that holds the dormer (its module), never as a roof of its own
+  const dormerRoofs = new Set(model.assemblies.flatMap((a) => (a.kind === 'DORMER' && a.localRoofAssemblyId ? [a.localRoofAssemblyId] : [])))
   const assemblies = model.assemblies.map((a) => {
-    if (a.kind !== 'ROOF' || a.module) return a
+    if (a.kind !== 'ROOF' || a.module || dormerRoofs.has(a.id)) return a
     const planes = a.planeIds.map((id) => planeById.get(id))
     if (planes.length === 0 || planes.some((p) => !p || p.pitchDeg < ROOF_ASSEMBLY_MIN_PITCH_DEG || p.thickness < spec.rafter.depth)) return a
     assembled.push(a.id)

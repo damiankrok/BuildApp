@@ -33,7 +33,8 @@ import type { BuildStructure } from '../structure.js'
 import { applyCommands } from '@buildapp/commands'
 import type { BuildingCommand } from '@buildapp/commands'
 import { FINISH_EDGE_PROPERTY, compileBuilding, geometryClosureAudit, roofGeometry } from '@buildapp/geometry'
-import { MODULE_CATALOG, ROOF_ASSEMBLY_CATALOGUE, ROOF_ASSEMBLY_MIN_PITCH_DEG, ROOF_VALLEY_FLASHING, TERRACE_COVER_DEFAULT, moduleProblems, physicalCore, resolveWallTopology, serializeModel, validateModel } from '@buildapp/model'
+import { MODULE_CATALOG, ROOF_ASSEMBLY_CATALOGUE, ROOF_ASSEMBLY_MIN_PITCH_DEG, ROOF_VALLEY_FLASHING, TERRACE_COVER_DEFAULT, layoutDormer, moduleProblems, physicalCore, resolveWallTopology, restateLegacyGable, roofPlaneTopAt, serializeModel, validateModel } from '@buildapp/model'
+import { ROOF_FEATURE_BOUNDS } from '@buildapp/reconstruction'
 import type { CanonicalBuildingModel, Module, Opening, Wall } from '@buildapp/model'
 import { sha256Hex, stableJson } from '@buildapp/source-common'
 import type { Raster } from '@buildapp/source-package'
@@ -51,7 +52,7 @@ import { bindBuildInterior } from './interior.js'
 import { bindSetRoofJoin } from './roof-join-op.js'
 import type { InteriorObservation } from './interior.js'
 
-export const CORRECTION_EXECUTOR_VERSION = '1.15.0' as const
+export const CORRECTION_EXECUTOR_VERSION = '1.16.0' as const
 
 export type Side = 'FRONT' | 'RIGHT' | 'REAR' | 'LEFT'
 export const SIDES: readonly Side[] = ['FRONT', 'RIGHT', 'REAR', 'LEFT']
@@ -1971,7 +1972,7 @@ function bindRoofWindow(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
   const m = ctx.model
   const f = p.patch ?? {}
   if (!finiteBox(f.box)) return { status: 'INVALID', code: 'NO_BOX', why: 'ADD_ROOF_WINDOW states the window\'s box in a source picture (x0 < x1, y0 < y1)' }
-  const at = elevationOf(ctx, p, f.picture, 'HEIGHTS')
+  const at = elevationOf(ctx, p, f.picture, 'ALONG')
   if ('status' in at) return at
   const { pic, view } = at
   const box = toFrame(pic, p, f.box)
@@ -1980,8 +1981,11 @@ function bindRoofWindow(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
   const xs = [alongOf(pr, box.x0), alongOf(pr, box.x1)]
   const a0 = r6(Math.min(...xs))
   const a1 = r6(Math.max(...xs))
-  const h0 = yOf(pr, box.y1)
-  const h1 = yOf(pr, box.y0)
+  // stage H7: a view without a vertical datum places the window between the roof's own rows (eavesY, ridgeLineY)
+  const direct = view.heights || view.roofAnchored === true
+  if (!direct && (typeof f.eavesY !== 'number' || typeof f.ridgeLineY !== 'number')) return { status: 'NEEDS_EVIDENCE', code: 'VIEW_WITHOUT_HEIGHTS', why: `picture ${pic.n} has no height datum on the ${view.side.toLowerCase()} side (its ground misses the terrain datum): state eavesY and ridgeLineY, the rows of the roof's eaves line and ridge in that picture, and the window is placed between them` }
+  let h0 = direct ? yOf(pr, box.y1) : Number.NaN
+  let h1 = direct ? yOf(pr, box.y0) : Number.NaN
   const ax = alongAxis(view.side)
   const legacy0 = sideRoof(m, view.side, { lo: a0, hi: a1 })
   // v3.54.21: a slope stated as a roof PLANE (a hip, or a roof of a roof system) hosts a roof window as a parametric
@@ -2005,6 +2009,12 @@ function bindRoofWindow(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
   const tan = Math.tan((roof.pitchDeg * Math.PI) / 180)
   const fp = roof.footprint
   const half = roof.half
+  if (!direct) {
+    const heightOf = roofHeightOf(view, pic, p, f, eaves, eaves + half * tan)
+    if (typeof heightOf !== "function") return heightOf
+    h0 = heightOf(box.y1)
+    h1 = heightOf(box.y0)
+  }
   const t0 = r6((h0 - eaves) / tan)
   const t1 = r6((h1 - eaves) / tan)
   const [lo, hi] = ax === 'x' ? [fp.minX, fp.maxX] : [fp.minZ, fp.maxZ]
@@ -2038,6 +2048,193 @@ function bindRoofWindow(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
     return { ...(built && lit ? {} : { failure: `${id} was not built with its light on ${roof.id}` }), measure: { sourceVerified: built && lit ? true : null, builtSupportZ: sup.z, why: built && lit ? `${id} (ROOFLIGHT) cut in ${roof.id} ${t0.toFixed(2)}..${t1.toFixed(2)} m in from the eaves, with its light; the box is supported by the source (z ${sup.z})` : `${id} is not in the candidate` } }
   }
   return { commands: [{ type: 'cutRoofOpening', id, roofId: roof.id, kind: 'ROOFLIGHT', footprint }, { type: 'placeRooflight', id: `${id}-light`, roofOpeningId: id }] as BuildingCommand[], allowed: [`roofOpenings:${id}`, `rooflights:${id}-light`, `${roof.coll}:${roof.id}`], expect: { kind: 'CUSTOM', measure }, record: rec }
+}
+
+/** Stage H7: the most the main roof's rise drawn between the reader's two rows may differ from the model's (a ratio). */
+export const ROOF_ROWS_RISE_RATIO = 1.33
+
+/**
+ * Stage H7: the height of a row of an elevation for an element ON the roof (a dormer, a roof window). Through the view's
+ * own vertical where it has one (the ground datum, or the apex on the ridge datum). Where it has none — the ground row
+ * missed the terrain datum, the commonest refusal of a roof window in live runs — the roof is its own datum: the reader
+ * names the rows of the main roof's eaves line and ridge in that picture (`eavesY`, `ridgeLineY`) and the element is
+ * placed between the model's eaves and top of that slope by the share of the rise it stands at. The two rows must draw a
+ * rise the registration's own scale agrees with (within `ROOF_ROWS_RISE_RATIO`): rows of another roof, or of a drawing
+ * at another scale, are refused, never stretched.
+ */
+function roofHeightOf(view: BindView, pic: BindPicture, p: CorrectionProposal, f: PatchFields & { eavesY?: number }, eaves: number, top: number): ((py: number) => number) | Refusal {
+  if (view.heights || view.roofAnchored) return (py) => yOf(view.projection, py)
+  if (typeof f.eavesY !== 'number' || typeof f.ridgeLineY !== 'number' || !Number.isFinite(f.eavesY) || !Number.isFinite(f.ridgeLineY)) return { status: 'NEEDS_EVIDENCE', code: 'VIEW_WITHOUT_HEIGHTS', why: `picture ${pic.n} has no height datum on the ${view.side.toLowerCase()} side (its ground misses the terrain datum): state eavesY and ridgeLineY, the rows of the main roof's eaves line and ridge in that picture, and the roof element is placed between them` }
+  const e = toFrameY(pic, p, f.eavesY)
+  const r = toFrameY(pic, p, f.ridgeLineY)
+  if (!(e - r > 4)) return { status: 'INVALID', code: 'ROOF_ROWS_INVALID', why: `the eaves row (${f.eavesY}) must stand below the ridge row (${f.ridgeLineY})` }
+  const rise = top - eaves
+  const drawn = (e - r) * (view.projection.mppV ?? view.projection.mpp)
+  if (!(rise > 0.3) || drawn / rise > ROOF_ROWS_RISE_RATIO || rise / drawn > ROOF_ROWS_RISE_RATIO) return { status: 'REJECTED_BY_SOURCE', code: 'ROOF_ROWS_DISAGREE', why: `the rows draw a rise of ${drawn.toFixed(2)} m at the registration's scale, the model's slope rises ${rise.toFixed(2)} m: not the rows of this roof` }
+  return (py) => eaves + ((e - py) / (e - r)) * rise
+}
+
+/**
+ * Stage H7 — ADD_DORMER (registry 1.16.0): a dormer stated on the elevation of the side it faces, built on ANY model.
+ *
+ * Until now a dormer had one consumer, the drawings' solver's rebuild (`ROOF_FEATURE`): a model whose body was built from
+ * a read (massing) — the commonest path on a house the plan reader cannot segment — refused every dormer a reviewer
+ * proposed (ROOF_FEATURE_NEEDS_LOCAL_REBUILD), and the description pass had no operation for one at all. Here the box is
+ * placed through the elevation's registration like a roof window: its run along the side, its own eaves (y1) and apex
+ * (y0) heights. The host is the slope falling towards that side over the box's run; a legacy gable is first restated as
+ * its two planes, one roof (`restateLegacyGable`: the same surfaces), because the model cuts a dormer only in a plane.
+ * The model's own rule then lays it out (`layoutDormer` through `createDormer`): the hole in the slope, the front wall,
+ * the cheeks, its roof dying into the slope along valleys; the host roof's assembly holds the dormer and its cut, so the
+ * roof stays ONE roof and its module trims round the hole. The front stands where `front` says — FLUSH directly behind
+ * the facade wall under it, SET_BACK up the slope by the same convention as the drawings' path (its bounds are shared:
+ * `ROOF_FEATURE_BOUNDS`) — and a glazed front gets a window by the same convention. Refused by name: a gable end seen
+ * from the side (no slope faces it), a view without heights, a box off the slope, narrower than 0.8 m or wider than 60 %
+ * of the eaves (that is a wing or a storey), an own pitch outside 12–70°, a hole that leaves the slope or meets another
+ * roof opening, a source that shows nothing distinct there. Its metres come from a picture through a registration:
+ * visual, not a quantity.
+ */
+function bindAddDormer(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
+  const m = ctx.model
+  const f = p.patch ?? {}
+  const B = ROOF_FEATURE_BOUNDS
+  if (!finiteBox(f.box)) return { status: 'INVALID', code: 'NO_BOX', why: 'ADD_DORMER states the dormer\'s box in a source elevation (x0 < x1, y0 < y1)' }
+  if (f.dormerType !== 'GABLE' && f.dormerType !== 'SHED' && f.dormerType !== 'FLAT') return { status: 'INVALID', code: 'MISSING_FIELD', why: 'ADD_DORMER states its own roof (dormerType GABLE, SHED or FLAT)' }
+  if (f.front !== 'FLUSH' && f.front !== 'SET_BACK') return { status: 'INVALID', code: 'MISSING_FIELD', why: 'ADD_DORMER states where its front stands (front FLUSH or SET_BACK)' }
+  const at = elevationOf(ctx, p, f.picture, 'ALONG')
+  if ('status' in at) return at
+  const { pic, view } = at
+  const box = toFrame(pic, p, f.box)
+  if (!inPicture(pic, box)) return { status: 'INVALID', code: 'OUT_OF_PICTURE', why: `the box lies outside picture ${pic.n}` }
+  const pr = view.projection
+  const side = view.side
+  const ax = alongAxis(side)
+  let a0 = r6(Math.min(alongOf(pr, box.x0), alongOf(pr, box.x1)))
+  let a1 = r6(Math.max(alongOf(pr, box.x0), alongOf(pr, box.x1)))
+  const record = { bound: { frameId: view.frameId, side, box, ids: [] as string[], values: { alongFrom: a0, alongTo: a1 } as Record<string, number> }, source: { frameId: pic.frameId, sourceByteHash: pic.sourceByteHash, crop: box } }
+  // the host: a slope stated as a plane, or a legacy gable restated as its two planes (the same surfaces, one roof)
+  const range = { lo: a0, hi: a1 }
+  let base = m
+  let restated: string | undefined
+  let plane = slopePlane(m, side, range)
+  const legacy = sideRoof(m, side, range)
+  const planeRun = (q: typeof plane): number => (q ? Math.max(0, Math.min(Math.max(...q.boundary.map((v) => (ax === 'x' ? v.x : v.z))), a1) - Math.max(Math.min(...q.boundary.map((v) => (ax === 'x' ? v.x : v.z))), a0)) : 0)
+  if (legacy && legacy.kind === 'GABLE' && legacy.pitchDeg > 0 && planeRun(plane) < a1 - a0 - 0.05) {
+    const legacyRun = Math.max(0, Math.min(ax === 'x' ? legacy.footprint.maxX : legacy.footprint.maxZ, a1) - Math.max(ax === 'x' ? legacy.footprint.minX : legacy.footprint.minZ, a0))
+    if (legacyRun > planeRun(plane)) {
+      if ((legacy.ridgeAxis === 'X') !== (ax === 'x')) return { status: 'NEEDS_EVIDENCE', code: 'SLOPE_SEEN_EDGE_ON', why: `${legacy.id}'s ridge runs across the ${side.toLowerCase()} side (a gable end): no slope faces that side, and a dormer stands in a slope seen face-on`, record }
+      const r = restateLegacyGable(m, legacy.id)
+      if ('why' in r) return { status: 'UNSUPPORTED_OPERATION', code: 'REPRESENTATION_LIMIT', why: `${legacy.id} cannot carry a dormer: the model cuts a dormer only in a roof plane, and the gable cannot be restated as its planes — ${r.why}`, record }
+      base = r.model
+      restated = legacy.id
+      plane = slopePlane(base, side, range)
+    }
+  }
+  if (!plane) return { status: 'NEEDS_EVIDENCE', code: 'NO_PITCHED_ROOF', why: `the model has no pitched slope falling towards the ${side.toLowerCase()} side over ${a0.toFixed(2)}..${a1.toFixed(2)} m`, record }
+  const host = plane
+  const d = host.downslope
+  const out = side === 'FRONT' ? { x: 0, z: -1 } : side === 'REAR' ? { x: 0, z: 1 } : side === 'LEFT' ? { x: -1, z: 0 } : { x: 1, z: 0 }
+  const sgn = ax === 'x' ? out.z : out.x
+  const acrossOf = (v: { x: number; z: number }): number => (ax === 'x' ? v.z : v.x)
+  const alongV = (v: { x: number; z: number }): number => (ax === 'x' ? v.x : v.z)
+  // the slope's eaves edge (its outermost line towards the side), its run along the side there and its top
+  const edge = sgn < 0 ? Math.min(...host.boundary.map(acrossOf)) : Math.max(...host.boundary.map(acrossOf))
+  const onEdge = host.boundary.filter((v) => Math.abs(acrossOf(v) - edge) < 1e-3).map(alongV)
+  const [e0, e1] = onEdge.length >= 2 ? [Math.min(...onEdge), Math.max(...onEdge)] : [Math.min(...host.boundary.map(alongV)), Math.max(...host.boundary.map(alongV))]
+  const hostEaveY = host.datum.y
+  const hostTop = Math.max(...host.boundary.map((v) => roofPlaneTopAt(host, v.x, v.z)))
+  const tanH = Math.tan((host.pitchDeg * Math.PI) / 180)
+  const heightOf = roofHeightOf(view, pic, p, f, hostEaveY, hostTop)
+  if (typeof heightOf !== "function") return { ...heightOf, record }
+  const eaveY = r6(heightOf(box.y1))
+  const topY = r6(heightOf(box.y0))
+  record.bound.values = { ...record.bound.values, eaveY, topY }
+  const adjustments: string[] = []
+  if (a1 - a0 < B.minWidthM) return { status: 'INVALID', code: 'OUT_OF_RANGE', why: `${(a1 - a0).toFixed(2)} m wide: narrower than ${B.minWidthM} m is a stack or a vent, not a dormer`, record }
+  if (a1 - a0 > B.maxEaveShare * (e1 - e0)) return { status: 'INVALID', code: 'OUT_OF_RANGE', why: `${(a1 - a0).toFixed(2)} m wide on eaves of ${(e1 - e0).toFixed(2)} m: more than ${B.maxEaveShare * 100} % of the eaves is a wing or another storey (a body), not a dormer`, record }
+  if (a0 < e0 + B.endMarginM || a1 > e1 - B.endMarginM) {
+    const w = a1 - a0
+    const n0 = Math.min(Math.max(a0, e0 + B.endMarginM), e1 - B.endMarginM - w)
+    if (Math.abs(n0 - a0) > 0.5) return { status: 'INVALID', code: 'NOT_ON_THE_SLOPE', why: `it would stand ${a0.toFixed(2)}..${a1.toFixed(2)} m along eaves that run ${e0.toFixed(2)}..${e1.toFixed(2)} m: off the slope's end`, record }
+    adjustments.push(`moved ${(n0 - a0).toFixed(2)} m along the eaves to keep ${B.endMarginM} m from the slope's end`)
+    a0 = r6(n0)
+    a1 = r6(n0 + w)
+  }
+  if (!(eaveY > hostEaveY + 0.1) || !(topY > eaveY + (f.dormerType === 'FLAT' ? -1 : 0.05))) return { status: 'INVALID', code: 'NOT_ON_THE_SLOPE', why: `its own eaves at ${eaveY.toFixed(2)} m and top at ${topY.toFixed(2)} m do not stand on the slope of ${host.id} (eaves ${hostEaveY.toFixed(2)} m, top ${hostTop.toFixed(2)} m): y1 is the dormer's OWN eaves, above the main eaves`, record }
+  let ridgeY: number | undefined
+  if (f.dormerType === 'GABLE') {
+    ridgeY = topY
+    if (ridgeY > hostTop - B.ridgeClearM) {
+      adjustments.push(`its ridge lowered ${(ridgeY - (hostTop - B.ridgeClearM)).toFixed(2)} m to stay ${B.ridgeClearM} m under the roof's`)
+      ridgeY = r6(hostTop - B.ridgeClearM)
+    }
+    const pitch = (Math.atan((ridgeY - eaveY) / ((a1 - a0) / 2)) * 180) / Math.PI
+    if (pitch < B.pitchDeg[0] || pitch > B.pitchDeg[1]) return { status: 'INVALID', code: 'OUT_OF_RANGE', why: `its own slopes would pitch ${pitch.toFixed(0)}°: outside ${B.pitchDeg[0]}–${B.pitchDeg[1]}°, the box does not describe a gable dormer (y0 its apex, y1 its own eaves)`, record }
+  }
+  const shedPitchDeg = f.dormerType === 'SHED' ? r6(Math.max(6, host.pitchDeg - 22)) : undefined
+  // the front face: directly behind the facade wall under the slope (FLUSH), or up the slope by convention (SET_BACK)
+  const facade = m.walls.filter((w) => w.kind === 'EXTERIOR' && Math.abs(acrossOf(w.start) - acrossOf(w.end)) < 1e-3 && Math.min(Math.max(alongV(w.start), alongV(w.end)), a1) - Math.max(Math.min(alongV(w.start), alongV(w.end)), a0) > 0.2 && (acrossOf(w.start) - edge) * -sgn >= -0.05 && (acrossOf(w.start) - edge) * -sgn < 1.5)
+  const wall = [...facade].sort((x, y) => (acrossOf(y.start) - acrossOf(x.start)) * sgn)[0]
+  // a wall is stated by its outer-face line (its body runs inward by its thickness)
+  const face = wall ? acrossOf(wall.start) : edge
+  const faceInset = (edge - face) * sgn
+  const wallBack = (wall?.thickness ?? B.wallThicknessM) + B.flushInsetM
+  let back = Math.max(B.flushInsetM, faceInset + wallBack)
+  if (f.front === 'FLUSH') adjustments.push(`its front stands ${wallBack.toFixed(2)} m behind the facade's outer face (directly behind ${wall ? wall.id : 'the slope\'s edge'}): the model keeps two walls out of one place`)
+  else back = Math.max(faceInset + wallBack, faceInset + B.minSetBackM, (eaveY - B.setBackFaceM - hostEaveY) / tanH)
+  const across = r6(edge - sgn * back)
+  const front = ax === 'x' ? { start: { x: a0, z: across }, end: { x: a1, z: across } } : { start: { x: across, z: a0 }, end: { x: across, z: a1 } }
+  const laid = layoutDormer({ type: f.dormerType, host, front, eaveY, ...(ridgeY !== undefined ? { ridgeY } : {}), ...(shedPitchDeg !== undefined ? { shedPitchDeg } : {}), wallThickness: B.wallThicknessM, roofThickness: B.roofThicknessM, frontOverhang: B.frontOverhangM })
+  if (!laid.ok) return { status: 'INVALID', code: 'LAYOUT_REFUSED', why: `the model's dormer rule refuses it on ${host.id}: ${laid.reason}`, record }
+  const L = laid.layout
+  const insidePoly = (q: { x: number; z: number }, poly: ReadonlyArray<{ x: number; z: number }>): boolean => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i, i += 1) if (poly[i].z > q.z !== poly[j].z > q.z && q.x < ((poly[j].x - poly[i].x) * (q.z - poly[i].z)) / (poly[j].z - poly[i].z) + poly[i].x) c = !c; return c }
+  const shrink = (q: { x: number; z: number }): { x: number; z: number } => { const cx = L.cutOutline.reduce((s, v) => s + v.x, 0) / L.cutOutline.length; const cz = L.cutOutline.reduce((s, v) => s + v.z, 0) / L.cutOutline.length; return { x: q.x + (cx - q.x) * 1e-3, z: q.z + (cz - q.z) * 1e-3 } }
+  if (L.cutOutline.some((q) => !insidePoly(shrink(q), host.boundary))) return { status: 'INVALID', code: 'NOT_ON_THE_SLOPE', why: `the hole it cuts leaves ${host.id} (it reaches past the ridge, a hip or a valley)`, record }
+  const cb = { minX: Math.min(...L.cutOutline.map((q) => q.x)), maxX: Math.max(...L.cutOutline.map((q) => q.x)), minZ: Math.min(...L.cutOutline.map((q) => q.z)), maxZ: Math.max(...L.cutOutline.map((q) => q.z)) }
+  const hits = (q: { minX: number; maxX: number; minZ: number; maxZ: number }): boolean => Math.min(q.maxX, cb.maxX) - Math.max(q.minX, cb.minX) > 0.02 && Math.min(q.maxZ, cb.maxZ) - Math.max(q.minZ, cb.minZ) > 0.02
+  const clash = [...base.roofOpenings.filter((o) => o.roofId === host.id && hits(o.footprint)).map((o) => o.id), ...base.chimneys.filter((c) => hits(c.footprint)).map((c) => c.id)]
+  if (clash.length > 0) return { status: 'DUPLICATE', code: 'ROOF_OPENING_ALREADY_THERE', why: `${clash.join(', ')} already stand${clash.length === 1 ? 's' : ''} where the dormer would cut ${host.id}: two readings of one place, neither set aside here`, record }
+  // the source gate on the roof's own band, as for a roof window: the source draws something distinct in the box
+  const [lo, hi] = [e0, e1]
+  const band = { x0: Math.min(pxOf(pr, lo), pxOf(pr, hi)), x1: Math.max(pxOf(pr, lo), pxOf(pr, hi)), y0: pyOf(pr, hostTop), y1: pyOf(pr, hostEaveY) }
+  const claimed = ctx.claims?.get(pic.frameId) ?? []
+  const sup = supportOf(pic.raster, box, band, [box, ...claimed], tolPxOf(view), false, [box, ...claimed])
+  const gate = { winner: (sup.z === null ? 'UNDECIDED' : sup.supported ? 'PROPOSED' : sup.z < SUPPORT_Z_MIN - HYPOTHESIS_Z_MARGIN ? 'CURRENT' : 'UNDECIDED') as HypothesisVerdict['winner'], proposedZ: sup.z, nullBoxes: sup.null.n, ...(sup.null.mode ? { nullMode: sup.null.mode } : {}), why: sup.z === null ? 'too few same-size places on the roof band to judge' : sup.supported ? `the source draws an element of its own on the slope in the proposed box (z ${sup.z})` : `the source draws nothing distinct enough on the slope there (z ${sup.z})`, measure: 'BOX' as const }
+  const id = `dormer-${side.toLowerCase()}-${stableShort(p.proposalId, (q) => base.assemblies.some((a) => a.id === q), `dormer-${side.toLowerCase()}-`)}`
+  const rec = { ...record, bound: { ...record.bound, hostId: host.id, ids: [id], values: { ...record.bound.values, alongFrom: a0, alongTo: a1, ...(ridgeY !== undefined ? { ridgeY } : {}), frontAcross: across } }, gate }
+  if (gate.winner === 'CURRENT') return { status: 'REJECTED_BY_SOURCE', code: 'SOURCE_SHOWS_NO_DORMER', why: gate.why, record: rec }
+  if (gate.winner === 'UNDECIDED') return { status: 'NEEDS_EVIDENCE', code: 'SOURCE_UNDECIDED', why: gate.why, record: rec }
+  // a window by convention where the front shows glazing and the wall under the dormer's roof holds one
+  let window: { width: number; height: number; sillAboveRoof: number } | undefined
+  if (f.glazed) {
+    const W = L.width
+    const width = r6(Math.min(W - 0.5, Math.max(0.6, W * 0.6)))
+    const offset = (W - width) / 2
+    const headroom = Math.min(L.frontUndersideAt(offset), L.frontUndersideAt(offset + width)) - L.frontWall.baseY
+    const height = r6(Math.min(1.6, headroom - L.hostDropAtFront - 0.3 - 0.12))
+    if (width >= 0.5 && offset > 0.06 && height >= 0.45) window = { width, height, sillAboveRoof: 0.3 }
+    else adjustments.push('no window placed: the front wall under its roof is too small to hold one by convention')
+  }
+  const hostRoof = base.assemblies.find((a) => a.kind === 'ROOF' && a.planeIds.includes(host.id))
+  const why = `read from a picture by the consultant: a ${f.dormerType.toLowerCase()} dormer${f.front === 'FLUSH' ? ' whose front continues the facade' : ' set back on the slope'} on ${host.id}, ${a0.toFixed(2)}..${a1.toFixed(2)} m along the ${side.toLowerCase()} side, its eaves at ${eaveY.toFixed(2)} m${ridgeY !== undefined ? `, its ridge at ${ridgeY.toFixed(2)} m` : ''} (through the registration of picture ${pic.n}: a visual approximation, not a quantity)${restated ? `; ${restated} restated as its two planes, one roof, to carry it` : ''}${adjustments.length > 0 ? `; ${adjustments.join('; ')}` : ''}`
+  const cmd = { type: 'createDormer', id, evidence: { status: 'VISUAL_INFERRED', interpretation: why }, hostPlaneId: host.id, ...(hostRoof ? { hostRoofAssemblyId: hostRoof.id } : {}), dormerType: f.dormerType, front, eaveY, ...(ridgeY !== undefined ? { ridgeY } : {}), ...(shedPitchDeg !== undefined ? { shedPitchDeg } : {}), wallThickness: B.wallThicknessM, roofThickness: B.roofThicknessM, frontOverhang: B.frontOverhangM, ...(host.materialId ? { roofMaterialId: host.materialId } : {}), ...(wall?.materialId ? { wallMaterialId: wall.materialId } : {}), ...(window ? { window } : {}) } as unknown as BuildingCommand
+  let failed: string | undefined
+  const transform = (x: CanonicalBuildingModel): CanonicalBuildingModel => {
+    let y = x
+    if (restated) {
+      const r = restateLegacyGable(y, restated)
+      if ('why' in r) { failed = r.why; return x }
+      y = r.model
+    }
+    const res = applyCommands(y, [cmd])
+    if (res.failedAt !== undefined) { failed = ((res.results[res.failedAt] as { errors?: Array<{ message: string }> }).errors ?? []).map((e) => e.message).join('; '); return x }
+    return res.model
+  }
+  const measure = (working: CanonicalBuildingModel): { failure?: string; measure: NonNullable<PatchRecord['measure']> } => {
+    const built = working.assemblies.find((a) => a.id === id && a.kind === 'DORMER')
+    const held = working.assemblies.some((a) => a.kind === 'ROOF' && a.dormerIds.includes(id))
+    return built && (held || !hostRoof) ? { measure: { sourceVerified: true, builtSupportZ: sup.z, why } } : { failure: failed ? `the model refused the dormer: ${failed}` : `${id} was not built${built ? ' into its roof' : ''}`, measure: { sourceVerified: null, why: 'not applied' } }
+  }
+  return { commands: [], transform, allowed: ['roofs:*', 'roofPlanes:*', 'roofEdges:*', 'roofOpenings:*', 'assemblies:*', 'walls:*', 'wallPanels:*', 'openings:*', 'windows:*', 'relationships:*'], expect: { kind: 'CUSTOM', measure }, record: rec }
 }
 
 /** v3.54.21: the roof PLANE that falls towards `side` over a stretch of it (the slope an elevation of that side sees face-on), the largest share first. */
@@ -2470,7 +2667,7 @@ export function executeCorrections(input: ExecuteInput): CorrectionOutcome {
         continue
       }
       const op = p.operation as PatchOperation
-      const b = (p.operation as string) === 'BUILD_INTERIOR' ? bindBuildInterior(ctx, p) : (p.operation as string) === 'ADD_PLAN_OPENING' ? bindPlanOpening(ctx, p) : op === 'SET_FINISH' ? bindFinish(ctx, p) : op === 'SET_PARAMETER' ? bindParameter(ctx, p) : op === 'ADD_CHIMNEY' || op === 'UPDATE_CHIMNEY' ? bindChimney(ctx, p) : op === 'BUILD_MASSING' ? bindBuildMassing(ctx, p) : op === 'SET_ROOF' ? bindSetRoof(ctx, p) : op === 'SET_OUTLINE' ? bindSetOutline(ctx, p) : op === 'SET_ROOF_OVERHANG' ? bindOverhang(ctx, p) : op === 'ADD_ROOF_WINDOW' ? bindRoofWindow(ctx, p) : op === 'SET_MODULE' ? bindSetModule(ctx, p) : op === 'SET_LINING' ? bindSetLining(ctx, p) : op === 'SET_TERRACE' ? bindSetTerrace(ctx, p) : op === 'SET_ROOF_MODULE' ? bindSetRoofModule(ctx, p) : op === 'ADD_PERGOLA' ? bindAddPergola(ctx, p) : op === 'ADD_SLAT_SCREEN' ? bindAddSlatScreen(ctx, p) : op === 'ADD_GABLE_FRAME' ? bindAddGableFrame(ctx, p) : op === 'SET_ROOF_JOIN' ? bindSetRoofJoin(ctx, p) : bindOpening(ctx, p)
+      const b = (p.operation as string) === 'BUILD_INTERIOR' ? bindBuildInterior(ctx, p) : (p.operation as string) === 'ADD_PLAN_OPENING' ? bindPlanOpening(ctx, p) : op === 'SET_FINISH' ? bindFinish(ctx, p) : op === 'SET_PARAMETER' ? bindParameter(ctx, p) : op === 'ADD_CHIMNEY' || op === 'UPDATE_CHIMNEY' ? bindChimney(ctx, p) : op === 'BUILD_MASSING' ? bindBuildMassing(ctx, p) : op === 'SET_ROOF' ? bindSetRoof(ctx, p) : op === 'SET_OUTLINE' ? bindSetOutline(ctx, p) : op === 'SET_ROOF_OVERHANG' ? bindOverhang(ctx, p) : op === 'ADD_ROOF_WINDOW' ? bindRoofWindow(ctx, p) : op === 'SET_MODULE' ? bindSetModule(ctx, p) : op === 'SET_LINING' ? bindSetLining(ctx, p) : op === 'SET_TERRACE' ? bindSetTerrace(ctx, p) : op === 'SET_ROOF_MODULE' ? bindSetRoofModule(ctx, p) : op === 'ADD_PERGOLA' ? bindAddPergola(ctx, p) : op === 'ADD_SLAT_SCREEN' ? bindAddSlatScreen(ctx, p) : op === 'ADD_GABLE_FRAME' ? bindAddGableFrame(ctx, p) : op === 'SET_ROOF_JOIN' ? bindSetRoofJoin(ctx, p) : op === 'ADD_DORMER' ? bindAddDormer(ctx, p) : bindOpening(ctx, p)
       if ('status' in b) {
         refusal = { p, r: b }
         break
