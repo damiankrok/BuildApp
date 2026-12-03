@@ -1,5 +1,6 @@
 package com.buildplan.preview.scene
 
+import com.buildplan.preview.presentation.EffectsQuality
 import com.buildplan.preview.presentation.PresentationMode
 import com.buildplan.preview.render.RenderStyle
 
@@ -33,6 +34,11 @@ data class ViewerState(
      * it is not part of the model and never changes what is drawn of it.
      */
     val grid: Boolean = false,
+    /**
+     * How much post-processing the HDR look (CINEMATIC) pays for: FULL, or LIGHT on a weaker phone. A view
+     * setting like the grid; every other look is drawn the same in both.
+     */
+    val effects: EffectsQuality = EffectsQuality.FULL,
 ) {
     val isIsolating: Boolean get() = isolatedObjectId != null
 
@@ -83,6 +89,8 @@ data class ViewerState(
 
     /** Neither does the presentation mode: same objects, same selection, drawn differently. */
     fun withPresentation(mode: PresentationMode): ViewerState = copy(presentation = mode)
+
+    fun withEffects(quality: EffectsQuality): ViewerState = copy(effects = quality)
 
     /**
      * Look at another construction stage. The selection is kept even when its

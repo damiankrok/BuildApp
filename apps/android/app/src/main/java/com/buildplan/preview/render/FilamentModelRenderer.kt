@@ -104,6 +104,20 @@ class FilamentModelRenderer(
     private var ambientTint: FloatArray = PresentationLook.NEUTRAL_TINT
     private var skybox: Skybox? = null
 
+    /**
+     * The HDR look's sky, light and grading (`HdrEnvironment`), built the first time a look with a post-process volume
+     * is shown and kept until [destroy]; null in a session that never shows one.
+     */
+    private var hdr: HdrEnvironment? = null
+    /** Whether the scene and view currently carry [hdr]'s environment and post-processing. */
+    private var volumeShown = false
+    /** The view and sun settings every look without a volume has, read once so leaving the HDR look restores them exactly. */
+    private lateinit var plainBloom: View.BloomOptions
+    private lateinit var plainVignette: View.VignetteOptions
+    private lateinit var plainSoftShadows: View.SoftShadowOptions
+    private var plainHaloSize = 0f
+    private var plainHaloFalloff = 0f
+
     private var model: ModelEntities? = null
     private var smoke: ChimneySmoke? = null
     /**
@@ -154,7 +168,13 @@ class FilamentModelRenderer(
         createEnvironment()
         // Outdoor daylight: the same exposure a photographer would use for the
         // sun intensity set in `createEnvironment`.
-        camera.setExposure(16f, 1f / 125f, 100f)
+        camera.setExposure(PLAIN_APERTURE, PLAIN_SHUTTER, PLAIN_ISO)
+        plainBloom = view.bloomOptions
+        plainVignette = view.vignetteOptions
+        plainSoftShadows = view.softShadowOptions
+        val lights = engine.lightManager.getInstance(sunEntity)
+        plainHaloSize = engine.lightManager.getSunHaloSize(lights)
+        plainHaloFalloff = engine.lightManager.getSunHaloFalloff(lights)
     }
 
     // -----------------------------------------------------------------------
@@ -227,9 +247,15 @@ class FilamentModelRenderer(
         val sunNow = if (look.shadows) com.buildplan.preview.presentation.SunDrift.rotated(look.sunDirection, sunDriftDeg) else look.sunDirection
         if (!look.shadows) sunDriftDeg = 0.0
         lights.setDirection(sun, sunNow[0], sunNow[1], sunNow[2])
-        setSkyFill(look)
+        val volume = look.volume
+        if (volume == null) {
+            leaveVolume()
+            setSkyFill(look)
+        } else {
+            enterVolume(look, volume)
+        }
         view.setShadowingEnabled(look.shadows)
-        setAmbientOcclusion(look)
+        if (volume == null) setAmbientOcclusion(look) else hdr?.let { view.ambientOcclusionOptions = it.occlusionOptions() }
         view.setAntiAliasing(if (look.fxaa) View.AntiAliasing.FXAA else View.AntiAliasing.NONE)
         grid?.setColor(look.grid)
         ground?.let { sheet ->
@@ -241,6 +267,57 @@ class FilamentModelRenderer(
                 groundShown = wanted
             }
         }
+    }
+
+    /**
+     * The HDR look's environment and post-process volume (`presentation.CinematicLook`): the computed sky as skybox,
+     * ambient light and reflections, the film curve and grade, bloom, vignette, the soft shadow filter, the sun's halo
+     * and the camera. Built on first use; rebuilt only when the volume changes (the owner's effects quality).
+     */
+    private fun enterVolume(look: PresentationLook, volume: com.buildplan.preview.presentation.PostProcessVolume) {
+        val env = hdr?.takeIf { it.volume == volume } ?: run {
+            hdr?.let { old ->
+                if (volumeShown) {
+                    filamentScene.skybox = skybox
+                    filamentScene.indirectLight = indirectLight
+                    view.colorGrading = colorGrading
+                }
+                old.destroy(engine)
+            }
+            HdrEnvironment.build(engine, volume, look.ambientIntensity).also { hdr = it; diagnostics.hdrEnvironmentsBuilt += 1 }
+        }
+        env.indirectLight.intensity = look.ambientIntensity
+        filamentScene.skybox = env.skybox
+        filamentScene.indirectLight = env.indirectLight
+        view.colorGrading = env.colorGrading
+        view.bloomOptions = env.bloomOptions()
+        view.vignetteOptions = env.vignetteOptions()
+        view.setShadowType(env.shadowType())
+        view.softShadowOptions = env.softShadowOptions()
+        camera.setExposure(volume.aperture, volume.shutterSeconds, volume.iso)
+        val lights = engine.lightManager
+        val sun = lights.getInstance(sunEntity)
+        lights.setSunHaloSize(sun, volume.sunHaloSize)
+        lights.setSunHaloFalloff(sun, volume.sunHaloFalloff)
+        volumeShown = true
+    }
+
+    /** Back to the plain environment every other look has: its skybox, harmonics, ACES curve, no bloom, no vignette, PCF. */
+    private fun leaveVolume() {
+        if (!volumeShown) return
+        filamentScene.skybox = skybox
+        filamentScene.indirectLight = indirectLight
+        view.colorGrading = colorGrading
+        view.bloomOptions = plainBloom
+        view.vignetteOptions = plainVignette
+        view.setShadowType(View.ShadowType.PCF)
+        view.softShadowOptions = plainSoftShadows
+        camera.setExposure(PLAIN_APERTURE, PLAIN_SHUTTER, PLAIN_ISO)
+        val lights = engine.lightManager
+        val sun = lights.getInstance(sunEntity)
+        lights.setSunHaloSize(sun, plainHaloSize)
+        lights.setSunHaloFalloff(sun, plainHaloFalloff)
+        volumeShown = false
     }
 
     /**
@@ -366,8 +443,8 @@ class FilamentModelRenderer(
         if (previous == state) return false
 
         val mode = state.presentation
-        val look = mode.look(state.style)
-        val lookChanged = previous == null || previous.presentation != mode || previous.style != state.style
+        val look = mode.look(state.style, state.effects)
+        val lookChanged = previous == null || previous.presentation != mode || previous.style != state.style || previous.effects != state.effects
         if (lookChanged) {
             entities.applyAppearance(engine, scene, mode, state.style, look)
             applyLook(look)
@@ -461,7 +538,7 @@ class FilamentModelRenderer(
     fun setScenery(enabled: Boolean, clockMs: Long, nowMs: Long): Boolean {
         val state = currentState ?: return false
         val items = scenery ?: return false
-        val look = state.presentation.look(state.style)
+        val look = state.presentation.look(state.style, state.effects)
         val show = enabled && state.presentation.showsScenery && look.ground != null && state.construction == null && !state.isIsolating
         val changed = items.update(engine, filamentScene, show, clockMs, nowMs)
         val sheetWanted = look.ground != null && !show
@@ -807,6 +884,11 @@ class FilamentModelRenderer(
         // Let the GPU finish with everything before the buffers go away.
         Fence.waitAndDestroy(engine.createFence(), Fence.Mode.FLUSH)
         releaseModel()
+        // the plain environment back on the scene (and the sun's own halo) first, so nothing destroyed below is still
+        // attached to the scene or the view
+        leaveVolume()
+        hdr?.destroy(engine)
+        hdr = null
         filamentScene.removeEntity(sunEntity)
         engine.lightManager.destroy(sunEntity)
         EntityManager.get().destroy(sunEntity)
@@ -829,6 +911,11 @@ class FilamentModelRenderer(
     companion object {
         /** The technical viewport ground of MODEL, in linear space. */
         val BACKGROUND: FloatArray = PresentationLook.MODEL_BACKGROUND
+
+        /** The camera every look without a volume has: "sunny 16" for the viewer's daylight sun (EV100 ≈ 15). */
+        const val PLAIN_APERTURE = 16f
+        const val PLAIN_SHUTTER = 1f / 125f
+        const val PLAIN_ISO = 100f
 
         /** A parallel view within this much of level is an elevation, and gets its ground line. */
         const val ELEVATION_PITCH_DEG = 5.0

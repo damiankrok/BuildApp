@@ -506,7 +506,7 @@ object LookPalette {
     /** The swatch table of a house look. */
     fun tableOf(mode: PresentationMode): Map<SemanticGroup, Swatch> = when (mode) {
         PresentationMode.COZY, PresentationMode.DUSK -> HOME
-        PresentationMode.REALISTIC, PresentationMode.DETAILED -> REALISTIC
+        PresentationMode.REALISTIC, PresentationMode.DETAILED, PresentationMode.CINEMATIC -> REALISTIC
         PresentationMode.FAIRYTALE -> FAIRYTALE
         PresentationMode.SUNLIGHT -> SUNLIGHT
         PresentationMode.TECHNICAL -> TECHNICAL

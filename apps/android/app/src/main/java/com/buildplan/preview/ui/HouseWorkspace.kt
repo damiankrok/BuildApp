@@ -827,6 +827,13 @@ private fun MoreMenu(model: PreviewViewModel, context: Context) {
                         modifier = Modifier.heightIn(min = Sizes.touch).semantics { selected = chosen },
                     )
                 }
+                // The HDR look's cost, under the looks while it is the one chosen: the lighter volume for a weaker phone.
+                if (model.viewer.presentation == com.buildplan.preview.presentation.PresentationMode.CINEMATIC) {
+                    val light = model.viewer.effects == com.buildplan.preview.presentation.EffectsQuality.LIGHT
+                    ToggleItem(label = stringResource(R.string.menu_effects_light), icon = ShellIcons.look, on = light) {
+                        model.setEffects(if (light) com.buildplan.preview.presentation.EffectsQuality.FULL else com.buildplan.preview.presentation.EffectsQuality.LIGHT)
+                    }
+                }
                 return@DropdownMenu
             }
             DropdownMenuItem(

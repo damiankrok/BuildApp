@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.buildplan.preview.R
 import com.buildplan.preview.camera.ViewPreset
+import com.buildplan.preview.presentation.EffectsQuality
 import com.buildplan.preview.presentation.LookFamily
 import com.buildplan.preview.presentation.PresentationMode
 import com.buildplan.preview.render.RenderStyle
@@ -68,7 +69,12 @@ private const val ZOOM_STEP = 0.8
  * on what it shows. MODEL's own lighting styles follow when MODEL is chosen.
  */
 @Composable
-internal fun LookPane(state: ViewerState, onPresentation: (PresentationMode) -> Unit, onStyle: (RenderStyle) -> Unit) {
+internal fun LookPane(
+    state: ViewerState,
+    onPresentation: (PresentationMode) -> Unit,
+    onStyle: (RenderStyle) -> Unit,
+    onEffects: (EffectsQuality) -> Unit = {},
+) {
     for (family in LookFamily.entries) {
         PanelGroupLabel(stringResource(family.labelRes()))
         for (mode in PresentationMode.entries.filter { it.family == family }) {
@@ -86,6 +92,23 @@ internal fun LookPane(state: ViewerState, onPresentation: (PresentationMode) -> 
         for (style in RenderStyle.entries) {
             PanelOption(stringResource(style.labelRes()), selected = style == state.style, onClick = { onStyle(style) })
         }
+    }
+    // The HDR look's cost, chosen where the look is: the full volume, or the lighter one for a weaker phone.
+    if (state.presentation == PresentationMode.CINEMATIC) {
+        PanelRule()
+        PanelGroupLabel(stringResource(R.string.look_effects_heading))
+        PanelOption(
+            label = stringResource(R.string.look_effects_full),
+            supporting = stringResource(R.string.look_effects_full_description),
+            selected = state.effects == EffectsQuality.FULL,
+            onClick = { onEffects(EffectsQuality.FULL) },
+        )
+        PanelOption(
+            label = stringResource(R.string.look_effects_light),
+            supporting = stringResource(R.string.look_effects_light_description),
+            selected = state.effects == EffectsQuality.LIGHT,
+            onClick = { onEffects(EffectsQuality.LIGHT) },
+        )
     }
 }
 

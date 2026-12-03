@@ -234,6 +234,16 @@
     <string name="look_fairytale">Baśniowy</string>
     <string name="look_fairytale_description">Jak z bajki: malowane kolory, złote słońce, lila cień</string>
     <string name="look_rail_fairytale">Baśń</string>
+    <string name="look_cinematic">Kinowy</string>
+    <string name="look_cinematic_description">Kinowe światło HDR: słońce, niebo, poświata, tonacja</string>
+    <string name="look_rail_cinematic">Kino</string>
+    <!-- Jakość efektów wyglądu „Kinowy” (HDR) -->
+    <string name="look_effects_heading">Efekty HDR</string>
+    <string name="look_effects_full">Pełne</string>
+    <string name="look_effects_full_description">Miękkie cienie, pełna poświata i cieniowanie</string>
+    <string name="look_effects_light">Lżejsze</string>
+    <string name="look_effects_light_description">Dla słabszego telefonu: płynniej, mniej detalu w świetle</string>
+    <string name="menu_effects_light">Lżejsze efekty HDR</string>
     <string name="look_sunlight">W słońcu</string>
     <string name="look_sunlight_description">Mocny kontrast i ciemne kontury, czytelne na budowie</string>
     <string name="look_technical">Techniczny</string>

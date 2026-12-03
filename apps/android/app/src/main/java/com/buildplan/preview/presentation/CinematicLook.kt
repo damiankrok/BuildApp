@@ -1,0 +1,239 @@
+package com.buildplan.preview.presentation
+
+/**
+ * How much of the CINEMATIC look's post-processing a phone pays for. FULL is tuned for a mid-range phone; LIGHT
+ * is the fallback the owner can choose (and a low-RAM phone starts with): half-resolution bloom, cheaper occlusion,
+ * hard-edged shadow filtering, no contact cone tracing. Only CINEMATIC reads it — every other look is the same in both.
+ */
+enum class EffectsQuality { FULL, LIGHT }
+
+/** The tone curve a volume draws with. Every look before CINEMATIC draws with ACES (legacy), named in the renderer. */
+enum class FilmCurve { ACES_LEGACY, FILMIC, AGX, AGX_PUNCHY }
+
+/** How the sun's shadow is filtered: Filament's `View.ShadowType` without Filament (PCF is every older look's). */
+enum class ShadowFilter { PCF, DPCF, PCSS }
+
+/** Filament's `View.QualityLevel`, without Filament. */
+enum class EffectLevel { LOW, MEDIUM, HIGH }
+
+/**
+ * The colour grade, applied in the tone mapper's LUT (so per pixel it costs one lookup whatever is set here). The
+ * fields are Filament's `ColorGrading.Builder` parameters, in its units.
+ */
+data class ColorGrade(
+    /** Exposure compensation, EV, on top of the camera's. */
+    val exposureEv: Float,
+    /** 1 = none, in [0, 2]. */
+    val contrast: Float,
+    /** 1 = none: saturation that spares colours already saturated. */
+    val vibrance: Float,
+    /** 1 = none. */
+    val saturation: Float,
+    /** White balance in [−1, 1]: temperature (positive warms the picture — measured off-device, see the ADR) and tint. */
+    val temperature: Float,
+    val tint: Float,
+    /** Shadows / midtones / highlights: rgb multipliers and a weight each, and the tonal ranges (shadow start/end, highlight start/end). */
+    val shadows: FloatArray,
+    val midtones: FloatArray,
+    val highlights: FloatArray,
+    val tonalRanges: FloatArray,
+    /** Gamut mapping in the LUT: saturated light kept in gamut by hue rather than clipped. */
+    val gamutMapping: Boolean,
+)
+
+/** Bloom: only light above diffuse white (a pre-exposed value over 1 when [threshold]) spreads. */
+data class BloomSettings(
+    val strength: Float,
+    /** The bloom chain's base height in pixels (Filament's `resolution`); half of it is half the cost. */
+    val resolution: Int,
+    val levels: Int,
+    val threshold: Boolean,
+    /** The cap on a highlight's contribution, so one sun-lit pane cannot flood the frame. */
+    val highlight: Float,
+    val quality: EffectLevel,
+    val lensFlare: Boolean,
+)
+
+/** The vignette, Filament's `VignetteOptions`: [midPoint] high keeps it in the corners. */
+data class VignetteSettings(val midPoint: Float, val roundness: Float, val feather: Float, val color: FloatArray)
+
+/**
+ * Ambient occlusion with its cost knobs. (Screen-space cone tracing of the sun was tried and left out: at a phone's
+ * sample count it mottles the tiles' relief — see the ADR.)
+ */
+data class OcclusionSettings(
+    val intensity: Float,
+    val radius: Float,
+    val power: Float,
+    val quality: EffectLevel,
+    val upsampling: EffectLevel,
+    /** Of the view's resolution: 0.5 is Filament's default and every older look's. */
+    val resolution: Float,
+)
+
+/**
+ * A post-process "volume" over the whole view, in plain numbers: the tone curve and grade, bloom, vignette,
+ * occlusion, the sun's shadow filtering, the sun's halo in the sky and the sky itself. A [PresentationLook] without
+ * one (every look before CINEMATIC) is drawn exactly as before; with one, the renderer swaps in this volume's
+ * environment and post-processing and gives the old ones back when the look changes.
+ */
+data class PostProcessVolume(
+    val curve: FilmCurve,
+    /** The camera, as a photographer sets it: f-stop, shutter seconds, ISO (EV100 = log2(N²/t) − log2(S/100)). */
+    val aperture: Float,
+    val shutterSeconds: Float,
+    val iso: Float,
+    val grade: ColorGrade,
+    val bloom: BloomSettings,
+    val vignette: VignetteSettings,
+    val occlusion: OcclusionSettings,
+    val shadowFilter: ShadowFilter,
+    /** For DPCF / PCSS: how wide the penumbra is against the sun's angular size (1 = Filament's default). */
+    val penumbraScale: Float,
+    /** The sun's halo drawn in the skybox round its disc (Filament's sun halo size and falloff). */
+    val sunHaloSize: Float,
+    val sunHaloFalloff: Float,
+    val sky: ProceduralSky,
+    /** The sky drawn behind the house: [sky] with a paler, slower ground haze (only the skybox's texture). */
+    val backdrop: ProceduralSky,
+    /** How much brighter the backdrop is drawn than the light the sky gives (the skybox has a texture of its own). */
+    val skyDisplayGain: Float,
+    /** The reflection cubemap's face, texels, and its mip levels (the last is 8 × 8). */
+    val reflectionSize: Int,
+    val reflectionLevels: Int,
+    /** The skybox's face, texels (one level: the sky is smooth and the disc is drawn by the engine). */
+    val skyboxSize: Int,
+) {
+    /** EV100 of the camera. */
+    val ev100: Double get() = kotlin.math.log2(aperture.toDouble() * aperture / shutterSeconds) - kotlin.math.log2(iso / 100.0)
+}
+
+/**
+ * CINEMATIC (OWNER: "styl graficzny wykorzystujący HDR … jakiś post-process volume"): the house as built — the
+ * model's own finishes, the REALISTIC surfaces, tiles, glass and boards unchanged — under a light that earns a
+ * high dynamic range: a warm, lower sun from the same quarter as REALISTIC's, a procedurally computed clear sky as
+ * the ambient light, the reflections and the background, and a film-like post-process over the whole view.
+ * Presentation values only; none of them is a fact about a building.
+ */
+object CinematicLook {
+
+    /** The sun: from REALISTIC's quarter, about 31° up (longer, warmer shadows), a warm 5000 K-ish white. */
+    val SUN_DIRECTION = floatArrayOf(0.58f, -0.52f, -0.62f)
+    val SUN_COLOR = floatArrayOf(1.0f, 0.89f, 0.74f)
+    const val SUN_LUX = 110_000f
+
+    /**
+     * The sky (relative linear radiance; [IBL_INTENSITY] makes it light): a clear blue zenith, a pale haze at the
+     * horizon, a warm neutral plot below it, a warm glow round the sun. Linear values, chosen so the fill is cool
+     * (blue over red about 1.6 from above) without turning the model's own greys and darks blue.
+     */
+    val SKY = ProceduralSky(
+        sunDirection = SUN_DIRECTION,
+        zenith = floatArrayOf(0.34f, 0.44f, 0.62f),
+        horizon = floatArrayOf(0.82f, 0.88f, 0.95f),
+        ground = floatArrayOf(0.30f, 0.29f, 0.25f),
+        glow = floatArrayOf(1.0f, 0.80f, 0.56f),
+        halo = floatArrayOf(3.0f, 2.5f, 1.8f),
+    )
+
+    /**
+     * The backdrop (seen, never lit by): a deeper, clearer blue overhead than the light's, so the sky reads blue
+     * through the film curve's shoulder, and below the horizon a cool haze stepping down from the bright horizon (the
+     * distance seen through air turns blue), behind the warm-lit house.
+     */
+    val BACKDROP = ProceduralSky(
+        sunDirection = SUN_DIRECTION,
+        zenith = floatArrayOf(0.12f, 0.26f, 0.62f),
+        horizon = SKY.horizon,
+        ground = floatArrayOf(0.30f, 0.34f, 0.38f),
+        glow = SKY.glow,
+        halo = SKY.halo,
+        groundFalloff = 2.0f,
+    )
+
+    /** What one unit of the sky's radiance is in the scene's light (Filament's IBL intensity). */
+    const val IBL_INTENSITY = 18_000f
+
+    /** The sky behind the house, brighter than the light it gives (the skybox has a texture of its own). */
+    const val SKY_DISPLAY_GAIN = 1.9f
+
+    /** The volume at a quality. */
+    fun volume(quality: EffectsQuality): PostProcessVolume = if (quality == EffectsQuality.FULL) FULL else LIGHT
+
+    val GRADE = ColorGrade(
+        exposureEv = 1.0f,
+        contrast = 1.05f,
+        vibrance = 1.0f,
+        saturation = 1.0f,
+        temperature = 0.04f,
+        tint = 0f,
+        // cool shade, warm light: the painter's split, gently
+        shadows = floatArrayOf(0.97f, 1.0f, 1.05f, 0f),
+        midtones = floatArrayOf(1f, 1f, 1f, 0f),
+        highlights = floatArrayOf(1.04f, 1.0f, 0.95f, 0f),
+        tonalRanges = floatArrayOf(0.0f, 0.333f, 0.55f, 1.0f),
+        gamutMapping = true,
+    )
+
+    val FULL = PostProcessVolume(
+        curve = FilmCurve.AGX_PUNCHY,
+        // "sunny 16": f/16, 1/125 s, ISO 100 — the camera every look already has (EV100 ≈ 15)
+        aperture = 16f,
+        shutterSeconds = 1f / 125f,
+        iso = 100f,
+        grade = GRADE,
+        bloom = BloomSettings(strength = 0.12f, resolution = 360, levels = 6, threshold = true, highlight = 60f, quality = EffectLevel.MEDIUM, lensFlare = false),
+        vignette = VignetteSettings(midPoint = 0.75f, roundness = 0.55f, feather = 0.65f, color = floatArrayOf(0.02f, 0.016f, 0.012f, 1f)),
+        occlusion = OcclusionSettings(intensity = 0.85f, radius = 0.55f, power = 1.1f, quality = EffectLevel.MEDIUM, upsampling = EffectLevel.HIGH, resolution = 0.5f),
+        shadowFilter = ShadowFilter.DPCF,
+        // the engine's sun is 1.2° in radius, about four times the real one: a quarter keeps a pergola's slats in its shadow
+        penumbraScale = 0.25f,
+        sunHaloSize = 7f,
+        sunHaloFalloff = 60f,
+        sky = SKY,
+        backdrop = BACKDROP,
+        skyDisplayGain = SKY_DISPLAY_GAIN,
+        reflectionSize = 128,
+        reflectionLevels = 5,
+        skyboxSize = 128,
+    )
+
+    /** The fallback: half the bloom's resolution, a level less, LOW occlusion, plain PCF shadows, half-size sky textures. */
+    val LIGHT = FULL.copy(
+        bloom = FULL.bloom.copy(resolution = 180, levels = 5, quality = EffectLevel.LOW),
+        occlusion = FULL.occlusion.copy(quality = EffectLevel.LOW, upsampling = EffectLevel.MEDIUM),
+        shadowFilter = ShadowFilter.PCF,
+        reflectionSize = 64,
+        reflectionLevels = 4,
+        skyboxSize = 64,
+    )
+
+    /**
+     * The look's light and ground. The ambient light is the sky's own (its harmonics and reflections), so
+     * [PresentationLook.ambientTint] is unused here; [PresentationLook.background] is the horizon's haze — what a
+     * pane's glancing sheen shows (`translucent.mat`) — and the occlusion fields mirror FULL's for the code that
+     * reads a look without its volume.
+     */
+    fun look(quality: EffectsQuality): PresentationLook {
+        val v = volume(quality)
+        return PresentationLook(
+            background = SKY.horizon.copyOf(),
+            sunLux = SUN_LUX,
+            ambientIntensity = IBL_INTENSITY,
+            shadows = true,
+            ambientOcclusion = AmbientOcclusion(v.occlusion.intensity, v.occlusion.radius, v.occlusion.power),
+            fxaa = true,
+            edgeInk = floatArrayOf(0f, 0f, 0f, 0f),
+            selectedEdgeInk = PresentationLook.premultiplied(0.13f, 0.42f, 0.95f, 1.0f),
+            grid = PresentationLook.premultiplied(0.16f, 0.20f, 0.12f, 0.16f),
+            surfaceDepthOffset = 0f,
+            glassShadows = false,
+            sunColor = SUN_COLOR,
+            sunDirection = SUN_DIRECTION,
+            ground = HouseLooks.linear(0x6f8a5a),
+            volume = v,
+        )
+    }
+
+    private fun FloatArray.scaled(k: Float): FloatArray = FloatArray(size) { this[it] * k }
+}

@@ -65,6 +65,9 @@ class RenderDiagnostics(val surfaceKind: RenderSurfaceKind) {
     @Volatile var uiHelperReady: Boolean = false
     @Volatile var modelUploads: Int = 0
 
+    /** How many times the HDR look's sky and grading were computed and uploaded (once per session that shows it, per quality). */
+    @Volatile var hdrEnvironmentsBuilt: Int = 0
+
     /** Objects of the uploaded scene that have renderable geometry. */
     @Volatile var renderableObjects: Int = 0
 
