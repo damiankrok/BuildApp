@@ -54,8 +54,15 @@ describe('stage R: an attached gable whose ridge meets the main ridge runs into 
     expect(l.join.kind).toBe('VALLEY')
     if (l.join.kind !== 'VALLEY') return
     for (const v of l.join.valleys) expect(v.end.x).toBeCloseTo(4, 9)
-    // the valleys start where the wing's eave meets the main slope, a few centimetres up it
-    for (const v of l.join.valleys) expect(v.start.x).toBeCloseTo(8 - 0.032 / TAN, 6)
+    // one roof: laid at the main eaves and ridge (named), so the valleys start exactly in the eave corners
+    expect(l.adjusted?.eaveY).toBe(EAVE)
+    expect(l.adjusted?.pitchDeg).toBeGreaterThan(PITCH)
+    expect(l.ridgeY).toBeCloseTo(join.ridgeY, 6)
+    for (const v of l.join.valleys) expect(v.start.x).toBe(8)
+    expect(l.join.why).toMatch(/one roof/)
+    // and the main gable is cut back along exactly those valleys
+    const c = valleyCutMainRoof(main, [{ massId: 'attached-0', pitchDeg: l.adjusted?.pitchDeg ?? PITCH, thicknessM: 0.28, layout: l, planeIds: { LOW: 'roof-attached-0-plane-low', HIGH: 'roof-attached-0-plane-high' } }])
+    expect(isValleyCut(c)).toBe(true)
   })
 
   it('a lower ridge still meets the main slope below the ridge (unchanged), and a ridge above the main one still stops', () => {

@@ -437,6 +437,8 @@ export type Vec2 = { x: number; z: number }
 
 /** Stage R: a wing's ridge this close to the main ridge (m) is level with it: its valleys run to the main ridge. */
 export const RIDGE_LEVEL_M = 0.05
+/** Stage R: … and eaves this close to the main eaves (m) are level with them (the roof-system solver's own snap). */
+export const EAVE_LEVEL_M = 0.25
 
 export type MainRoofForJoin = { ridgeAxis: 'X' | 'Z'; ridgeAt: number; eaveY: number; ridgeY: number; pitchDeg: number; footprint: PlanBox }
 
@@ -457,6 +459,12 @@ export type AttachedGableLayout = {
    * party line against the main body.
    */
   join: { kind: 'VALLEY'; partySide: 'MIN' | 'MAX'; valleys: Array<{ key: 'LOW' | 'HIGH'; start: Vec2; end: Vec2 }>; why: string } | { kind: 'ABUTMENT'; partySide: 'MIN' | 'MAX'; why: string } | { kind: 'FREE'; why: string }
+  /**
+   * Stage R: where the roof was laid at heights other than those asked for — a ridge level with the main ridge and eaves
+   * within `EAVE_LEVEL_M` of the main eaves are ONE roof's eaves and ridge: the planes take the main eaves and ridge, and
+   * the pitch that joins them. The caller builds the planes at these.
+   */
+  adjusted?: { eaveY: number; pitchDeg: number; why: string }
 }
 
 /**
@@ -469,6 +477,21 @@ export type AttachedGableLayout = {
  * through the other. Otherwise they stop at the party line.
  */
 export function attachedGableLayout(body: PlanBox, ridgeAxis: 'X' | 'Z', pitchDeg: number, eaveY: number, main?: MainRoofForJoin, options: { anyEaves?: boolean } = {}): AttachedGableLayout {
+  // Stage R: a ridge level with the main ridge, eaves within EAVE_LEVEL_M of the main eaves — one roof: laid at the main
+  // eaves and ridge (the pitch that joins them), so the valleys run exactly from the eave corners to the point on the main
+  // ridge and both planes meet the main slope along them (as the roof-system solver snaps a wing's eaves and ridge)
+  if (main && main.ridgeAxis !== ridgeAxis && main.pitchDeg > 0) {
+    const [v0, v1] = ridgeAxis === 'Z' ? [body.x0, body.x1] : [body.z0, body.z1]
+    const half = (v1 - v0) / 2
+    const ridge = eaveY + half * Math.tan((pitchDeg * Math.PI) / 180)
+    const level = Math.abs(ridge - main.ridgeY) <= RIDGE_LEVEL_M && Math.abs(eaveY - main.eaveY) <= EAVE_LEVEL_M && (Math.abs(ridge - main.ridgeY) > 1e-9 || Math.abs(eaveY - main.eaveY) > 1e-9)
+    if (level && half > 0) {
+      const pitch = (Math.atan((main.ridgeY - main.eaveY) / half) * 180) / Math.PI
+      const l = attachedGableLayout(body, ridgeAxis, pitch, main.eaveY, main, options)
+      const why = `its ridge (${ridge.toFixed(3)} m) level with the main ridge (${main.ridgeY.toFixed(3)} m) and its eaves (${eaveY.toFixed(3)} m) ${Math.abs(eaveY - main.eaveY).toFixed(3)} m off the main eaves: one roof — laid at the main eaves and ridge, ${pitch.toFixed(2)}° instead of ${pitchDeg.toFixed(2)}°`
+      if (l.join.kind === 'VALLEY') return { ...l, join: { ...l.join, why: `${l.join.why}; ${why}` }, adjusted: { eaveY: main.eaveY, pitchDeg: pitch, why } }
+    }
+  }
   // v3.53 (`anyEaves`): the two surfaces are joined along their line of intersection whatever the two eaves' heights —
   // eaves above the main ones start their valleys up the main slope, eaves below them abut the main wall up to the main
   // eave and run over the slope from there — as long as this ridge stays under the main one. Off (the drawings' path),
