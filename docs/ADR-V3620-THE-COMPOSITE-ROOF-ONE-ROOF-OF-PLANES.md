@@ -40,9 +40,12 @@ planes meet). It moved, unchanged, from `@buildapp/reconstruction` to `@buildapp
 reconstruction re-exports it), so a delivered rule can use it.
 
 - **The analyzer** (`attachedGableLayout`): a ridge LEVEL with the main ridge (within `RIDGE_LEVEL_M` = 5 cm) runs on to
-  the main ridge — the two valleys meet on it — exactly as a lower ridge runs on to where it meets the main slope. The
-  existing valley cut (`valleyCutMainRoof`) then states the main gable as planes cut back to the valleys.
-- **The delivered rule** (`model/roof-join.ts`, `joinRoofSystems`, in `applyDeliveryRules` before the roof modules):
+  the main ridge — the two valleys meet on it — exactly as a lower ridge runs on to where it meets the main slope. With
+  its eaves within `EAVE_LEVEL_M` (25 cm) of the main eaves it is laid AT the main eaves and ridge (the pitch that joins
+  them; `layout.adjusted`, named in the evidence), so the valleys start exactly in the eave corners and the existing
+  valley cut (`valleyCutMainRoof`) meets them vertex for vertex; the delivered rule then groups the planes as one roof.
+- **The delivered rule** (`model/roof-join.ts`, `joinRoofSystems`, the FIRST of `applyDeliveryRules`, so the finish rules see the walls under the
+  roof as delivered):
   recovers each roof's region from the model — a legacy gable's footprint and heights, a pair of planes that make one
   gable over a rectangle — lets the solver decide which wings join, and where one does replaces the legacy gable and the
   wing's planes by the solver's planes and edges (RIDGE / VALLEY / EAVE / VERGE). The legacy gable's planes are named
@@ -94,6 +97,16 @@ reconstruction re-exports it), so a delivered rule can use it.
 - Through the delivery rules (not applied to sealed scenes): `bakopy-g2e-v3610` and `bakopy-v35414` join (the same
   defect), `osika-v35421`'s hip of four planes is grouped as one roof; invalid 0, compile worse 0, closure worse 0 over
   the 131 models.
+
+## Bakopy re-delivered
+
+The H5 final run replays offline (metric turns rebuilt from its exchanges): on the base commit it reproduces the sealed
+model byte for byte. Through the new analyzer the LOCAL roof comes out as one roof with two valleys, but the reader's
+recorded answers, replayed in order against a changed model, no longer land (the two pergolas are lost, two openings
+change family). So the delivered model is the SEALED model through the new delivery rules, unedited: `roof-main` joined
+with `roof-attached-0` (5 planes, 2 valleys on the main ridge; wing eaves 3.270 → 3.238 m and ridge 6.281 → 6.280 m
+named), its module carried over with a valley lining, the chimneys its inserts; compile errors 0, closure findings 17 →
+17. Stage report: `stage-reports/artifacts/v3610/STAGE_R.md`.
 
 ## Not done, named
 

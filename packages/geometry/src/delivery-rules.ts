@@ -15,7 +15,7 @@
  * 11. near colours (v3.55.8): two finishes of one class a hair's breadth apart in colour are one (`unifyNearColours`);
  * 12. heads (v3.55.8): a storey's opening heads a few centimetres off its common head align to it (`alignOpeningHeads`);
  * 13. rooflights (v3.55.8): one product read several times takes one size, and a row one line (`unifyRooflights`).
- * Stage R (v3.62.0), before the roof modules: a wing's gable stated as planes whose ridge ends on another gable's side
+ * Stage R (v3.62.0), first of all: a wing's gable stated as planes whose ridge ends on another gable's side
  * runs on into it along valleys, and the two are ONE roof — a ROOF assembly of planes (`joinRoofSystems`); the roof
  * modules are then given to it as to any pitched roof (`assignRoofAssemblies`).
  *
@@ -30,7 +30,10 @@ import { closePartitionGaps, type PartitionClosure } from './partition-gaps.js'
 export type DeliveryRulesRecord = { roofAssemblies: string[]; roofJoins?: { joined: RoofJoinRecord[]; refused: RoofJoinRefusal[]; grouped: string[] }; joinery: JoineryAssignment[]; gableFrames: GableFrameUnification[]; groundBase: GroundBase; finishes: FinishTidy[]; finishClasses: FinishAssignment[]; chimneyCrowns: string[]; terraceCovers: string[]; parapetBands: string[]; stairBalustrades: string[]; partitions: PartitionClosure[]; nearColours: Array<{ materialId: string; to: string }>; heads: string[]; rooflights: string[]; seated: string[]; copings: string[] }
 
 export function applyDeliveryRules(model: CanonicalBuildingModel): { model: CanonicalBuildingModel; record: DeliveryRulesRecord } {
-  const joinery = assignJoineryModules(model)
+  // stage R: the roofs are joined first — every later rule (the finishes cut to a wall's top above all) sees the walls
+  // under the roof as delivered
+  const joins = joinRoofSystems(model)
+  const joinery = assignJoineryModules(joins.model)
   const frames = unifyGableFrames(joinery.model)
   const base = unifyGroundBase(frames.model)
   const finishes = tidyFinishRegions(base.model)
@@ -40,8 +43,7 @@ export function applyDeliveryRules(model: CanonicalBuildingModel): { model: Cano
   const covers = assignTerraceCovers(crowns.model)
   const bands = alignParapetBands(covers.model)
   const copings = assignParapetCopings(bands.model)
-  const joins = joinRoofSystems(copings.model)
-  const built = assignRoofAssemblies(joins.model)
+  const built = assignRoofAssemblies(copings.model)
   const rails = assignStairBalustrades(built.model)
   const parts = closePartitionGaps(rails.model)
   const colours = unifyNearColours(parts.model)
