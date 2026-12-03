@@ -24,8 +24,22 @@ object Visibility {
      * Kinds that belong to the roof plane. Rooflights and the reveals of roof
      * openings go with it: a rooflight left hovering where its roof used to be
      * would be a lie about the building.
+     *
+     * Stage R (OWNER on APK 1381: "gdy daję «zdejmij dach», nie znika cały dach"): a roof stated as PLANES is the roof
+     * too — a wing's planes (`roofPlane`) stayed standing when the roof was taken off, and so would any edge of the roof
+     * graph that ever owned geometry (`roofEdge`). A roof of planes the model holds together is one `roof` object, its
+     * module and its covering with it.
      */
-    val ROOF_KINDS = setOf("roof", "roofOpening", "rooflight")
+    val ROOF_KINDS = setOf("roof", "roofPlane", "roofEdge", "roofOpening", "rooflight")
+
+    /** The kinds of what sits IN a roof (its windows and the reveals of its openings), as against the roof's own surfaces. */
+    private val ROOF_INSERT_KINDS = setOf("roofOpening", "rooflight")
+
+    /**
+     * Whether [o] is the roof's: by its kind, or — whatever a producer called it — by owning a roof surface (a `ROOF` or
+     * `ROOF_PLANE` part). Every mode reads the roof through this one test.
+     */
+    fun isRoof(o: SceneObject): Boolean = o.kind in ROOF_KINDS || o.parts.any { it.part == GeometryPart.ROOF || it.part == GeometryPart.ROOF_PLANE }
 
     /**
      * The objects a mode shows.
@@ -56,8 +70,8 @@ object Visibility {
         var roofWindowsHidden = false
         for (o in scene.objects) {
             val shown = isVisible(o, mode, ground)
-            val roof = o.kind in ROOF_KINDS
-            if (roof && !shown && o.kind != "roof") roofWindowsHidden = true
+            val roof = isRoof(o)
+            if (roof && !shown && o.kind in ROOF_INSERT_KINDS) roofWindowsHidden = true
             when {
                 roof && shown -> roofKept = true
                 roof -> roofHidden = true
@@ -84,10 +98,10 @@ object Visibility {
      * together by every mode (isolation aside), which is what lets derived
      * overlays be batched per class instead of per object.
      */
-    fun classOf(o: SceneObject): String = "${if (o.kind in ROOF_KINDS) "roof" else "body"}@${o.levelId ?: "-"}"
+    fun classOf(o: SceneObject): String = "${if (isRoof(o)) "roof" else "body"}@${o.levelId ?: "-"}"
 
     fun isVisible(o: SceneObject, mode: VisibilityMode, groundLevelId: String?): Boolean {
-        val isRoof = o.kind in ROOF_KINDS
+        val isRoof = isRoof(o)
         return when (mode) {
             VisibilityMode.ALL -> true
             VisibilityMode.ROOF_OFF -> !isRoof

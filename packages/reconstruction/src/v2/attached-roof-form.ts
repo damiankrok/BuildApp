@@ -435,6 +435,11 @@ export function readAttachedRoofForm(input: AttachedRoofFormInput): AttachedRoof
 
 export type Vec2 = { x: number; z: number }
 
+/** Stage R: a wing's ridge this close to the main ridge (m) is level with it: its valleys run to the main ridge. */
+export const RIDGE_LEVEL_M = 0.05
+/** Stage R: … and eaves this close to the main eaves (m) are level with them (the roof-system solver's own snap). */
+export const EAVE_LEVEL_M = 0.25
+
 export type MainRoofForJoin = { ridgeAxis: 'X' | 'Z'; ridgeAt: number; eaveY: number; ridgeY: number; pitchDeg: number; footprint: PlanBox }
 
 export type AttachedGablePlane = { key: 'LOW' | 'HIGH'; boundary: Vec2[]; downslope: Vec2; datum: { x: number; y: number; z: number } }
@@ -454,6 +459,12 @@ export type AttachedGableLayout = {
    * party line against the main body.
    */
   join: { kind: 'VALLEY'; partySide: 'MIN' | 'MAX'; valleys: Array<{ key: 'LOW' | 'HIGH'; start: Vec2; end: Vec2 }>; why: string } | { kind: 'ABUTMENT'; partySide: 'MIN' | 'MAX'; why: string } | { kind: 'FREE'; why: string }
+  /**
+   * Stage R: where the roof was laid at heights other than those asked for — a ridge level with the main ridge and eaves
+   * within `EAVE_LEVEL_M` of the main eaves are ONE roof's eaves and ridge: the planes take the main eaves and ridge, and
+   * the pitch that joins them. The caller builds the planes at these.
+   */
+  adjusted?: { eaveY: number; pitchDeg: number; why: string }
 }
 
 /**
@@ -466,6 +477,21 @@ export type AttachedGableLayout = {
  * through the other. Otherwise they stop at the party line.
  */
 export function attachedGableLayout(body: PlanBox, ridgeAxis: 'X' | 'Z', pitchDeg: number, eaveY: number, main?: MainRoofForJoin, options: { anyEaves?: boolean } = {}): AttachedGableLayout {
+  // Stage R: a ridge level with the main ridge, eaves within EAVE_LEVEL_M of the main eaves — one roof: laid at the main
+  // eaves and ridge (the pitch that joins them), so the valleys run exactly from the eave corners to the point on the main
+  // ridge and both planes meet the main slope along them (as the roof-system solver snaps a wing's eaves and ridge)
+  if (main && main.ridgeAxis !== ridgeAxis && main.pitchDeg > 0) {
+    const [v0, v1] = ridgeAxis === 'Z' ? [body.x0, body.x1] : [body.z0, body.z1]
+    const half = (v1 - v0) / 2
+    const ridge = eaveY + half * Math.tan((pitchDeg * Math.PI) / 180)
+    const level = Math.abs(ridge - main.ridgeY) <= RIDGE_LEVEL_M && Math.abs(eaveY - main.eaveY) <= EAVE_LEVEL_M && (Math.abs(ridge - main.ridgeY) > 1e-9 || Math.abs(eaveY - main.eaveY) > 1e-9)
+    if (level && half > 0) {
+      const pitch = (Math.atan((main.ridgeY - main.eaveY) / half) * 180) / Math.PI
+      const l = attachedGableLayout(body, ridgeAxis, pitch, main.eaveY, main, options)
+      const why = `its ridge (${ridge.toFixed(3)} m) level with the main ridge (${main.ridgeY.toFixed(3)} m) and its eaves (${eaveY.toFixed(3)} m) ${Math.abs(eaveY - main.eaveY).toFixed(3)} m off the main eaves: one roof — laid at the main eaves and ridge, ${pitch.toFixed(2)}° instead of ${pitchDeg.toFixed(2)}°`
+      if (l.join.kind === 'VALLEY') return { ...l, join: { ...l.join, why: `${l.join.why}; ${why}` }, adjusted: { eaveY: main.eaveY, pitchDeg: pitch, why } }
+    }
+  }
   // v3.53 (`anyEaves`): the two surfaces are joined along their line of intersection whatever the two eaves' heights —
   // eaves above the main ones start their valleys up the main slope, eaves below them abut the main wall up to the main
   // eave and run over the slope from there — as long as this ridge stays under the main one. Off (the drawings' path),
@@ -500,11 +526,15 @@ export function attachedGableLayout(body: PlanBox, ridgeAxis: 'X' | 'Z', pitchDe
       const partyAt = partySide === 'MAX' ? t1 : t0
       const s = partySide === 'MAX' ? 1 : -1
       const toRidge = Math.abs(main.ridgeAt - partyAt)
-      if (within && crosswise && mainTan > 1e-6 && ridgeY < main.ridgeY - 0.05 && (anyEaves ? eaveY >= main.eaveY - 0.25 : Math.abs(eaveY - main.eaveY) <= 0.25)) {
-        const meet = (y: number): number => partyAt + s * Math.max(0, (y - main.eaveY) / mainTan)
+      // Stage R: a ridge LEVEL with the main ridge (within RIDGE_LEVEL_M) runs on to the main ridge — the two valleys
+      // meet on it — exactly as a lower ridge runs on to where it meets the main slope. Until v3.61 only a ridge more
+      // than 5 cm under the main one was joined, and a wing whose ridge met the main ridge stopped "at the party line",
+      // in the air over the main slope (Bakopy G2E: a separate gable standing on the main roof's eave).
+      if (within && crosswise && mainTan > 1e-6 && ridgeY <= main.ridgeY + RIDGE_LEVEL_M && (anyEaves ? eaveY >= main.eaveY - 0.25 : Math.abs(eaveY - main.eaveY) <= 0.25)) {
+        const meet = (y: number): number => partyAt + s * Math.min(toRidge, Math.max(0, (y - main.eaveY) / mainTan))
         const tR = meet(ridgeY)
         const tE = meet(eaveY)
-        if (Math.abs(tR - partyAt) < toRidge) {
+        if (Math.abs(tR - partyAt) <= toRidge + 1e-9 && Math.abs(tE - partyAt) < Math.abs(tR - partyAt)) {
           if (partySide === 'MAX') tHigh = tE
           else tLow = tE
           valleyLow = [P(u0, tE), P(uR, tR)]

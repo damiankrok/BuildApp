@@ -465,8 +465,10 @@ function solidsOf(scene: CompiledScene, parts: ReadonlyArray<CompiledMesh['part'
     // Reveals belong to the wall's solid; fills and markers are not structure.
     if (m.part === 'WALL_REVEAL' || m.part === 'ROOF_REVEAL') continue
     // A roof's edge members — and a verge's covering cap (part ROOF, its own solid id) — are solids of their own.
-    const key = m.part === 'ROOF_TRIM' || (m.part === 'ROOF' && m.solidId !== m.objectId) ? m.solidId : m.objectId
-    const s = by.get(key) ?? { id: key, objectId: m.objectId, kind: m.objectKind, part: m.part, tris: [], bounds: { min: { x: 0, y: 0, z: 0 }, max: { x: 0, y: 0, z: 0 } }, levelId: m.levelId }
+    const key = m.part === 'ROOF_TRIM' || (m.part === 'ROOF' && m.solidId !== m.objectId) || m.part === 'ROOF_PLANE' ? m.solidId : m.objectId
+    // Stage R: a plane of a roof of planes (a ROOF assembly, compiled as one roof) is a roof-plane solid of its own
+    const plane = m.part === 'ROOF_PLANE' && m.solidId !== m.objectId
+    const s = by.get(key) ?? { id: key, objectId: plane ? m.solidId : m.objectId, kind: plane ? 'roofPlane' : m.objectKind, part: m.part, tris: [], bounds: { min: { x: 0, y: 0, z: 0 }, max: { x: 0, y: 0, z: 0 } }, levelId: m.levelId }
     s.tris.push(...m.triangles)
     by.set(key, s)
   }

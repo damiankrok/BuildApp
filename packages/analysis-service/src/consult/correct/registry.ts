@@ -9,9 +9,9 @@
  */
 import { MODULE_CATALOG, MODULE_CATALOG_VERSION, MODULE_TYPES, ROOFLIGHT_OPERATIONS, ROOF_MODULE_TYPES, SASH_OPERATIONS } from '@buildapp/model'
 
-export const CORRECTION_REGISTRY_VERSION = '1.13.0' as const
+export const CORRECTION_REGISTRY_VERSION = '1.14.0' as const
 
-export const PATCH_OPERATIONS = ['ASSIGN_VIEW', 'SET_PARAMETER', 'ADD_OPENING', 'UPDATE_OPENING', 'REMOVE_OPENING', 'ADD_CHIMNEY', 'UPDATE_CHIMNEY', 'SET_FINISH', 'ROOF_FEATURE', 'BUILD_MASSING', 'SET_ROOF', 'SET_OUTLINE', 'SET_ROOF_OVERHANG', 'ADD_ROOF_WINDOW', 'SET_MODULE', 'SET_LINING', 'SET_TERRACE', 'SET_ROOF_MODULE', 'ADD_PERGOLA'] as const
+export const PATCH_OPERATIONS = ['ASSIGN_VIEW', 'SET_PARAMETER', 'ADD_OPENING', 'UPDATE_OPENING', 'REMOVE_OPENING', 'ADD_CHIMNEY', 'UPDATE_CHIMNEY', 'SET_FINISH', 'ROOF_FEATURE', 'BUILD_MASSING', 'SET_ROOF', 'SET_OUTLINE', 'SET_ROOF_OVERHANG', 'ADD_ROOF_WINDOW', 'SET_MODULE', 'SET_LINING', 'SET_TERRACE', 'SET_ROOF_MODULE', 'ADD_PERGOLA', 'SET_ROOF_JOIN'] as const
 export type PatchOperation = (typeof PATCH_OPERATIONS)[number]
 
 export const OPENING_PATCH_KINDS = ['WINDOW', 'DOOR', 'GLAZED_DOOR', 'GARAGE_DOOR'] as const
@@ -185,6 +185,15 @@ export const CAPABILITIES: Record<PatchOperation, Capability> = {
     params: ['picture', 'box', 'depthPicture', 'depthBox', 'material', 'posts'],
     prompt: 'ADD_PERGOLA — an open frame of posts and beams (a pergola, timber or steel, over a terrace) the source shows in front of a wall and the model lacks: picture and box (a SOURCE elevation that shows it face-on: x0..x1 its outer ends along that side, y0 the top of its beams, y1 the ground under its posts), depthPicture and depthBox (the elevation of an ADJACENT side, where it is seen end-on: x0..x1 how far it stands out from the house), material (TIMBER, DARK_RENDER or LIGHT_RENDER: what its members are), posts (how many posts the face-on picture shows, when they can be counted). A post that holds up a roof corner over a recess is the same frame. Never a size in metres: the two boxes are the measure.',
   },
+  // Stage R (registry 1.14.0): how two roofs meet, stated — not inferred — by a reader that sees it
+  SET_ROOF_JOIN: {
+    op: 'SET_ROOF_JOIN',
+    family: 'ROOF_FORM',
+    consumer: 'correct/roof-join-op.ts bindSetRoofJoin → model/roof-join.ts: VALLEY joins the wing’s gable of planes into the other gable as ONE roof (the roof-system solver lays the valleys and cuts the slope under the wing; a ridge stated LEVEL takes the other ridge’s height by its eaves and span); STOP keeps the two apart through every later delivery (a NOTE constraint the delivered rule honours)',
+    measure: 'VALLEY: the two are one roof (a ROOF assembly under the other roof’s id) with at least two valleys along the wing’s planes; STOP: the statement is held and the wing’s roof is not joined; picture and box name where the source shows the junction',
+    params: ['picture', 'box', 'joinTo', 'meets', 'ridgeAt'],
+    prompt: "SET_ROOF_JOIN — how a wing's pitched roof MEETS another roof, as a picture shows it (a perspective or an elevation): targetId (one of the wing roof's planes, or its roof, from the MODEL ELEMENT INDEX), joinTo (the roof it meets: a roof or one of its planes), meets (VALLEY when the wing's slopes run into the other roof's slope along two valleys and the two are one roof — a T or L junction; STOP when the wing's roof ends against a wall rising above it, with no valley), ridgeAt (LEVEL when the wing's ridge meets the other ridge at the same height, BELOW when it dies into the other slope under that ridge), picture and box (where the junction is shown). Never a height or a length: the analyzer computes where the valleys run.",
+  },
   SET_MODULE: {
     op: 'SET_MODULE',
     family: 'OPENING',
@@ -269,6 +278,9 @@ export const PATCH_SCHEMA = {
     depth: { type: 'number', description: 'SET_TERRACE: out from the host wall, metres, from a printed dimension' },
     alignTo: { type: 'array', items: { type: 'string' }, description: 'SET_FINISH: ids of index elements (an OPENING, a BALCONY) whose line an edge of this finish follows; the analyzer puts the edge on the element\'s own line' },
     absorbs: { type: 'array', items: { type: 'string' }, description: 'UPDATE_OPENING: ids of other index openings on the same wall that the new shape covers (two openings of the model that are one in the source); they are removed in the same transaction' },
+    joinTo: { type: 'string', description: 'SET_ROOF_JOIN: the roof (or one of its planes) the wing’s roof meets' },
+    meets: { type: 'string', enum: ['VALLEY', 'STOP'], description: 'SET_ROOF_JOIN: valleys (one roof) or the wing’s roof stops against the other' },
+    ridgeAt: { type: 'string', enum: ['LEVEL', 'BELOW'], description: 'SET_ROOF_JOIN: the wing’s ridge level with the other ridge, or below it' },
   },
   additionalProperties: false,
 } as const
@@ -314,6 +326,10 @@ export type PatchFields = {
   ridge?: 'CAPPING' | 'NONE'
   /** H5 ADD_PERGOLA (registry 1.13.0): the posts the face-on picture shows. */
   posts?: number
+  /** Stage R SET_ROOF_JOIN (registry 1.14.0): the roof the wing's roof meets, how, and where its ridge stands. */
+  joinTo?: string
+  meets?: 'VALLEY' | 'STOP'
+  ridgeAt?: 'LEVEL' | 'BELOW'
   /** H5 ADD_PERGOLA from the elevation reader's pairing (analyzer-made, not offered to a reviewer): the depth's frame. */
   depthFrameId?: string
   /** v3.55.4 SET_TERRACE (registry 1.9.0). */

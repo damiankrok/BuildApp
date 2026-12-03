@@ -66,6 +66,43 @@ class RoofCoverTest {
         assertTrue(batch.triangleCount >= batch.tileCount * RoofCover.TRIANGLES_PER_TILE * 9 / 10)
     }
 
+    /**
+     * Stage R (OWNER on APK 1381: "modułowy dach nie działa tutaj … złożony dach"): a composite roof is ONE object whose
+     * surface is several planes — the main slope cut back at two valleys, a wing's two slopes running into it, the two
+     * ridges level so the valleys meet on the main ridge. Every plane is covered, each on its own courses, and no tile
+     * hangs past a valley into the other plane's air: tiles are trimmed to the valley line.
+     */
+    @Test
+    fun `a composite roof is tiled on every plane, trimmed at its valleys`() {
+        val k = kotlin.math.tan(Math.toRadians(35.0))
+        val t = Tris()
+        fun face(vararg plan: Pair<Double, Double>, y: (Double, Double) -> Double) {
+            val ps = plan.map { (x, z) -> Vec3(x, y(x, z), z) }
+            for (i in 1 until ps.size - 1) {
+                val n = (ps[i] - ps[0]) cross (ps[i + 1] - ps[0])
+                if (n.y > 0) t.tri(ps[0], ps[i], ps[i + 1]) else t.tri(ps[0], ps[i + 1], ps[i])
+            }
+        }
+        val main = { x: Double, _: Double -> 3.0 + (8.0 - x) * k }
+        face(8.0 to 0.0, 8.0 to 1.0, 4.0 to 5.0, 4.0 to 0.0, y = main)
+        face(4.0 to 5.0, 8.0 to 9.0, 8.0 to 10.0, 4.0 to 10.0, y = main)
+        face(12.0 to 1.0, 12.0 to 5.0, 4.0 to 5.0, 8.0 to 1.0) { _, z -> 3.0 + (z - 1.0) * k }
+        face(12.0 to 5.0, 12.0 to 9.0, 8.0 to 9.0, 4.0 to 5.0) { _, z -> 3.0 + (9.0 - z) * k }
+        val scene = PresentationFixtures.scene("fixture-composite", listOf(Mesh("roof-main", "roof", "ROOF_PLANE", t, levelId = null, semanticGroup = "ROOF_MAIN")))
+        val planes = RoofCover.planesOf(scene.objectById("roof-main")!!)
+        assertEquals("the main slope (two pieces, one plane) and the wing's two slopes", 3, planes.size)
+        val batch = RoofCover.of(scene).single()
+        assertEquals("roof-main", batch.objectId)
+        assertEquals(3, batch.planeCount)
+        val perPlane = HashMap<CoverPlane, Int>()
+        for (p in corners(batch)) {
+            val own = ownPlane(planes, p)
+            assertNotNull("a tile corner at $p hangs off the roof", own)
+            perPlane[own!!] = (perPlane[own] ?: 0) + 1
+        }
+        for (plane in planes) assertTrue("plane at pitch ${plane.pitchDeg} has tiles: ${perPlane[plane]}", (perPlane[plane] ?: 0) > 100 * RoofCover.VERTICES_PER_TILE)
+    }
+
     @Test
     fun `a plane flatter than the minimum pitch is left plain`() {
         assertTrue(RoofCover.of(gableScene(pitchDeg = 8.0)).isEmpty())
@@ -302,7 +339,17 @@ class RoofCoverTest {
     fun `dump for the check renderer`() {
         val path = System.getenv("BUILDPLAN_COVER_DUMP") ?: return
         val assemble = System.getenv("BUILDPLAN_COVER_ASSEMBLE")?.toDouble()
-        val scene = TestScenes.scene(OpeningMotionTest.SHOWCASE)
+        // stage R: BUILDPLAN_COVER_SCENE names another shipped scene (its key) or a bundle file outside the assets
+        val named = System.getenv("BUILDPLAN_COVER_SCENE")
+        val scene = when {
+            named == null -> TestScenes.scene(OpeningMotionTest.SHOWCASE)
+            java.io.File(named).isFile -> when (val r = com.buildplan.preview.scene.BundleParser.parse(java.io.File(named).readText())) {
+                is com.buildplan.preview.scene.BundleResult.Ok -> ModelScene.from(r.bundle, "dump", "dump", "dump")
+                is com.buildplan.preview.scene.BundleResult.Failure -> error("$named did not parse: ${r.message}")
+            }
+            else -> TestScenes.scene(named)
+        }
+        val summary = System.getenv("BUILDPLAN_COVER_SUMMARY")?.let { StringBuilder() }
         fun thash(n: Double): Double { val v = kotlin.math.sin(n * 91.3458) * 47453.5453; return v - kotlin.math.floor(v) }
         val out = StringBuilder("[")
         fun item(tone: String, linear: String, positions: List<Float>) {
@@ -310,6 +357,7 @@ class RoofCoverTest {
             out.append("{\"tone\":\"$tone\",\"linear\":[$linear],\"positions\":[").append(positions.joinToString(",")).append("]}")
         }
         for (batch in RoofCover.of(scene)) {
+            summary?.append("${batch.objectId} planes=${batch.planeCount} tiles=${batch.tileCount} dropped=${batch.dropped} rafters=${batch.structure?.rafterCount ?: 0} battens=${batch.structure?.battenCount ?: 0} flashings=${batch.flashing?.pieceCount ?: 0}\n")
             val along = batch.bounds.max.z - batch.bounds.min.z > batch.bounds.max.x - batch.bounds.min.x
             val tiles = ArrayList<Float>()
             for (i in batch.indices) {
@@ -339,5 +387,6 @@ class RoofCoverTest {
             if (System.getenv("BUILDPLAN_COVER_FLASHING") != null) batch.flashing?.let { f -> item("FLASHING", "0.05,0.06,0.08", f.indices.flatMap { i -> listOf(f.positions[i * 3], f.positions[i * 3 + 1], f.positions[i * 3 + 2]) }) }
         }
         java.io.File(path).writeText(out.append("]").toString())
+        summary?.let { java.io.File(System.getenv("BUILDPLAN_COVER_SUMMARY")).writeText(it.toString()) }
     }
 }

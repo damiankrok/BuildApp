@@ -139,6 +139,7 @@
     <string name="el_roof">Dach</string>
     <string name="el_roof_flat">Dach płaski</string>
     <string name="el_roof_gable">Dach dwuspadowy</string>
+    <string name="el_roof_composite">Dach złożony</string>
     <string name="el_stair">Schody</string>
     <string name="el_other">Element</string>
     <string name="storey_ground">Parter</string>

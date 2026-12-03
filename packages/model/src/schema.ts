@@ -482,6 +482,11 @@ export const RoofAssemblySchema = z
     verge: z.object({ kind: z.literal('FLASHING'), lap: positive, drop: positive }).strict().optional(),
     /** A capping over the ridge, `lap` down each slope. Absent: none. */
     ridge: z.object({ kind: z.literal('CAPPING'), lap: positive }).strict().optional(),
+    /**
+     * Stage R (additive): a sheet lining each valley, `lap` up each of the two slopes from the crease, under the
+     * covering's cut ends. Only a roof of planes has valleys; absent: none.
+     */
+    valley: z.object({ kind: z.literal('FLASHING'), lap: positive }).strict().optional(),
   })
   .strict()
 export type RoofAssembly = z.infer<typeof RoofAssemblySchema>
@@ -1132,6 +1137,13 @@ export const AssemblySchema = z.discriminatedUnion('kind', [
       chimneyIds: z.array(IdSchema),
       /** Edge boards (linear solids) and parapet panels belonging to the roof. */
       trimIds: z.array(IdSchema),
+      /**
+       * Stage R (v3.62.0, additive): how this roof of planes is BUILT — the same module a legacy roof states as
+       * `Roof.assembly` (`RoofAssemblySchema`). The compiler lays its members plane by plane: rafters fitted to each
+       * plane's polygon (cut at its valleys), battens per course, flashings on its verges, cappings on its ridges and a
+       * sheet in each valley. Absent: plain plates, as before.
+       */
+      module: RoofAssemblySchema.optional(),
     })
     .strict(),
   z

@@ -277,7 +277,8 @@ object ObjectLift {
     const val STAGGER_MAX_MS = 320L
 
     fun kindOf(parts: Collection<GeometryPart>): LiftKind = when {
-        parts.any { it == GeometryPart.ROOF } -> LiftKind.DROP
+        // stage R: a roof of planes drops as a roof does
+        parts.any { it == GeometryPart.ROOF || it == GeometryPart.ROOF_PLANE } -> LiftKind.DROP
         parts.any {
             it.isTranslucent || it == GeometryPart.WINDOW_FRAME || it == GeometryPart.DOOR_FRAME || it == GeometryPart.DOOR_LEAF ||
                 it == GeometryPart.DOOR_PANEL || it == GeometryPart.ROOFLIGHT_FRAME
