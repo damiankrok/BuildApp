@@ -1,25 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A gabled house silhouette drawn as an axonometric line study. -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <path
-        android:pathData="M32,52 L54,36 L76,52 L76,76 L32,76 Z"
-        android:strokeColor="#FF8FC6F0"
-        android:strokeWidth="3.5"
-        android:fillColor="#3345B0F0"
-        android:strokeLineJoin="round" />
-    <path
-        android:pathData="M26,54 L54,33 L82,54"
-        android:strokeColor="#FFE0A24D"
-        android:strokeWidth="4"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
-    <path
-        android:pathData="M48,76 L48,62 L60,62 L60,76"
-        android:strokeColor="#FFE8EEF5"
-        android:strokeWidth="3"
-        android:strokeLineJoin="round" />
+<!-- BuildPlan: an axonometric gabled house (timber gable, battened roof, glazing) standing on its dashed plan outline: from the plan to the model. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:pathData="M58.33,50.50 L60.63,51.83 M62.37,52.83 L64.68,54.16 M66.41,55.17 L68.72,56.50 M70.45,57.50 L72.76,58.83 M74.50,59.83 L76.80,61.16 M78.54,62.17 L80.84,63.50 M82.58,64.50 L80.50,65.70 M78.92,66.61 L76.84,67.81 M75.27,68.72 L73.18,69.93 M71.61,70.83 L69.53,72.04 M67.95,72.94 L65.87,74.15 M64.30,75.06 L62.21,76.26 M60.64,77.17 L58.56,78.37 M56.98,79.28 L54.90,80.48 M53.33,81.39 L51.24,82.59 M49.67,83.50 L47.37,82.17 M45.63,81.17 L43.32,79.84 M41.59,78.83 L39.28,77.50 M37.55,76.50 L35.24,75.17 M33.50,74.17 L31.20,72.84 M29.46,71.83 L27.16,70.50 M25.42,69.50 L27.50,68.30 M29.08,67.39 L31.16,66.19 M32.73,65.28 L34.82,64.07 M36.39,63.17 L38.47,61.96 M40.05,61.06 L42.13,59.85 M43.70,58.94 L45.79,57.74 M47.36,56.83 L49.44,55.63 M51.02,54.72 L53.10,53.52 M54.67,52.61 L56.76,51.41" android:strokeColor="#FF7FE3C4" android:strokeWidth="1.6" android:strokeLineCap="round"/>
+    <path android:pathData="M78.77,50.8 L51.23,66.7 L41.01,48.5 L68.55,32.6 Z" android:fillColor="#FF33404D"/>
+    <path android:pathData="M70.72,38.1 L44.3,53.35 M73.17,42.46 L46.76,57.71 M75.62,46.83 L49.21,62.08" android:strokeColor="#FF4C5D6E" android:strokeWidth="1.0" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+    <path android:pathData="M68.55,32.3 L41.01,48.2" android:strokeColor="#FF7FE3C4" android:strokeWidth="2.2" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+    <path android:pathData="M75.65,64.5 L49.67,79.5 L49.67,64.0 L75.65,49.0 Z" android:fillColor="#FFE9E5DD"/>
+    <path android:pathData="M72.19,61.0 L65.69,64.75 L65.69,58.25 L72.19,54.5 Z" android:fillColor="#FF2C3A47"/>
+    <path android:pathData="M62.23,66.75 L55.3,70.75 L55.3,64.25 L62.23,60.25 Z" android:fillColor="#FF2C3A47"/>
+    <path android:pathData="M32.35,69.5 L49.67,79.5 L49.67,64.0 L41.01,48.5 L32.35,54.0 Z" android:fillColor="#FFC98F55"/>
+    <path android:pathData="M34.52,70.15 L34.52,53.62 M36.68,71.4 L36.68,52.25 M38.84,72.65 L38.84,50.88 M41.01,73.9 L41.01,49.5 M43.17,75.15 L43.17,53.38 M45.34,76.4 L45.34,57.25 M47.5,77.65 L47.5,61.12" android:strokeColor="#FFA9733F" android:strokeWidth="0.9" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+    <path android:pathData="M41.44,74.75 L47.25,78.1 L47.25,65.1 L41.44,61.75 Z" android:fillColor="#FF9FF0D6"/>
+    <path android:pathData="M44.34,76.42 L44.34,63.42" android:strokeColor="#FF26313C" android:strokeWidth="0.9" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+    <path android:pathData="M32.35,69.5 L32.35,54.0 L41.01,48.5 L49.67,64.0 L49.67,79.5" android:strokeColor="#FF1E2833" android:strokeWidth="2.6" android:strokeLineCap="round" android:strokeLineJoin="round"/>
 </vector>

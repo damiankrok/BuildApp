@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- BuildPlan: an axonometric gabled house (timber gable, battened roof, glazing) standing on its dashed plan outline: from the plan to the model. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:pathData="M78.77,50.8 L51.23,66.7 L41.01,48.5 L68.55,32.6 Z" android:fillColor="#FF000000"/>
+    <path android:pathData="M68.55,32.3 L41.01,48.2" android:strokeColor="#FF000000" android:strokeWidth="2.2" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+    <path android:pathData="M75.65,64.5 L49.67,79.5 L49.67,64.0 L75.65,49.0 Z" android:fillColor="#FF000000"/>
+    <path android:pathData="M32.35,69.5 L49.67,79.5 L49.67,64.0 L41.01,48.5 L32.35,54.0 Z" android:fillColor="#FF000000"/>
+</vector>
