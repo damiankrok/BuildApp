@@ -916,7 +916,8 @@ function bindSetModule(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
   // the bars the source draws: the window's own mullions (its geometry of panes), restated with the module
   const mullions = win && f.mullions && f.mullions.length > 0 ? [...f.mullions].sort((a, b) => a - b) : undefined
   if (mullions && mullions.some((x, i) => x <= 0 || x >= 1 || (i > 0 && x - mullions[i - 1] < 0.05))) return { status: 'INVALID', code: 'MODULE_INVALID', why: 'mullions must be fractions of the width, strictly inside it and apart' }
-  if (f.leafGlazing && !door) return { status: 'INVALID', code: 'MODULE_INVALID', why: 'leafGlazing names a door\'s leaf' }
+  // H6 (ADR-H6-4): a FULL glass leaf named on a window unit (a glazed door the model fills with a window) is what the unit already is: not restated; any other leaf on a window is refused
+  if (f.leafGlazing && !door && !(win && f.leafGlazing === 'FULL')) return { status: 'INVALID', code: 'MODULE_INVALID', why: 'leafGlazing names a door\'s leaf' }
   if (f.leafMaterial && !door) return { status: 'INVALID', code: 'MODULE_INVALID', why: 'leafMaterial names a door\'s leaf' }
   // H6 (ADR-H6-4): a single-leaf door the reader called a TURN sash is the leaf's own operation, already the door's: the
   // redundant sash is dropped and the module kept (stage H5 refused the whole statement for it). Two or more sashes on a

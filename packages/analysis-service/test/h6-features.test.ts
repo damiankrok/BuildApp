@@ -178,6 +178,11 @@ describe('H6 (ADR-H6-4): SET_MODULE — a door\'s leaf material, and a single TU
     const m = house([{ type: 'cutOpening', id: 'A', wallId: 'g-w0', kind: 'WINDOW', offset: 2, sill: 0.9, width: 1.2, height: 1.2 }, { type: 'placeWindow', id: 'A-unit', openingId: 'A' }] as BuildingCommand[])
     const out = run(m, [propose(m, { proposalId: 'lm-4', operation: 'SET_MODULE', targetId: 'A', patch: { picture: 2, box, module: 'WINDOW_FIXED', leafMaterial: 'DARK_RENDER' } })])
     expect(out.records[0].code).toBe('MODULE_INVALID')
+    // a FULL glass leaf on a window unit is what it already is (kept); a STRIP on a window stays refused
+    const full = run(m, [propose(m, { proposalId: 'lm-5', operation: 'SET_MODULE', targetId: 'A', patch: { picture: 2, box, module: 'WINDOW_FIXED', leafGlazing: 'FULL' } })])
+    expect(full.records[0].status, full.records[0].why).toBe('COMMITTED')
+    const strip = run(m, [propose(m, { proposalId: 'lm-6', operation: 'SET_MODULE', targetId: 'A', patch: { picture: 2, box, module: 'WINDOW_FIXED', leafGlazing: 'STRIP' } })])
+    expect(strip.records[0].code).toBe('MODULE_INVALID')
   })
 })
 
