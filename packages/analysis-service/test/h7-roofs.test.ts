@@ -5,12 +5,17 @@
 import { describe, expect, it } from 'vitest'
 import { applyCommands } from '@buildapp/commands'
 import type { BuildingCommand } from '@buildapp/commands'
-import { compileBuilding } from '@buildapp/geometry'
+import { applyDeliveryRules, compileBuilding, compilePlaneRoofAssembly, geometryClosureAudit } from '@buildapp/geometry'
 import { createEmptyModel, restateLegacyGable, validateModel } from '@buildapp/model'
 import type { CanonicalBuildingModel } from '@buildapp/model'
 import { executeCorrections, modelRevision } from '../src/consult/correct/execute.js'
 import type { BindPicture, BindView, CorrectionProposal } from '../src/consult/correct/execute.js'
 import { CAPABILITIES, CORRECTION_REGISTRY_VERSION, DESCRIBE_OPERATIONS } from '../src/consult/correct/registry.js'
+import { massingCommands } from '../src/consult/massing/massing.js'
+import type { MassingHypothesis } from '../src/consult/massing/massing.js'
+import { bindRoofFeature, wallDormersOfStructure } from '../src/consult/geometry.js'
+import { elementIndexOf } from '../src/consult/element-index.js'
+import { MODEL_DESCRIBE_SYSTEM, MODEL_CHECK_SYSTEM } from '../src/consult/loop.js'
 
 const MPP = 0.025
 const ZERO = 400
@@ -53,7 +58,7 @@ const house = (): CanonicalBuildingModel => {
     { type: 'createBuilding', id: 'b', name: 'controlled' },
     { type: 'createLevel', id: 'l0', name: 'Ground', index: 0, elevation: 0, height: EAVE },
     { type: 'createWallRing', id: 'g', levelId: 'l0', polygon: [{ x: 0, z: 0 }, { x: 10, z: 0 }, { x: 10, z: 8 }, { x: 0, z: 8 }], thickness: 0.3, height: EAVE, baseOffset: 0, kind: 'EXTERIOR', cornerOwnership: 'ALTERNATE' },
-    { type: 'createRoof', id: 'roof', levelId: 'l0', kind: 'GABLE', footprint: { minX: 0, maxX: 10, minZ: 0, maxZ: 8 }, eaveOffset: EAVE, pitchDeg: PITCH, ridgeAxis: 'X', overhang: 0, thickness: 0.25 },
+    { type: 'createRoof', id: 'roof', levelId: 'l0', kind: 'GABLE', footprint: { minX: 0, maxX: 10, minZ: 0, maxZ: 8 }, eaveOffset: EAVE, pitchDeg: PITCH, ridgeAxis: 'X', overhang: 0, thickness: 0.25, capWallIds: ['g-w0', 'g-w1', 'g-w2', 'g-w3'] },
   ] as BuildingCommand[])
   if (r.failedAt !== undefined) throw new Error(`fixture: ${JSON.stringify(r.results[r.failedAt])}`)
   return r.model
@@ -181,5 +186,107 @@ describe('H7: the registry offers ADD_DORMER to the description and the checks',
     expect(DESCRIBE_OPERATIONS).toContain('ADD_DORMER')
     expect(CAPABILITIES.ADD_DORMER.params).toEqual(['picture', 'box', 'dormerType', 'front', 'glazed', 'eavesY', 'ridgeLineY'])
     expect(CAPABILITIES.ADD_DORMER.prompt).toMatch(/NOT a roof window/)
+  })
+  it('the description asks for the roof part by part and for every dormer; the check names a wall dormer a dormer', () => {
+    expect(MODEL_DESCRIBE_SYSTEM).toMatch(/THE ROOF, PART BY PART/)
+    expect(MODEL_DESCRIBE_SYSTEM).toMatch(/ADD_DORMER, one proposal per dormer/)
+    expect(MODEL_DESCRIBE_SYSTEM).toMatch(/ROOF FORM/)
+    expect(MODEL_CHECK_SYSTEM).toMatch(/wall dormer, the Polish "jaskółka"/)
+  })
+})
+
+describe('H7: the element index states the roof form the model holds', () => {
+  it('a roof with its heights, each plane with the side it falls to, the roof of planes with its dormer, the dormer itself', () => {
+    const m = house()
+    const legacy = elementIndexOf(m).elements.find((e) => e.id === 'roof')
+    expect(legacy?.heights?.[1]).toBeCloseTo(RIDGE, 2)
+    const box = dBox(4, 6, 4.0, 5.0)
+    const out = run(m, picture([box]), [dormer(m, box)])
+    const idx = elementIndexOf(out.model).elements
+    const roof = idx.find((e) => e.id === 'roof')
+    expect(roof?.type).toBe('ROOF')
+    expect(roof?.note).toMatch(/one roof of 2 planes/)
+    expect(roof?.note).toMatch(/dormers dormer-front-/)
+    expect(idx.find((e) => e.id === 'roof-plane-low')?.side).toBe('FRONT')
+    const d = idx.find((e) => e.type === 'DORMER')
+    expect(d?.kind).toBe('GABLE')
+    expect(d?.side).toBe('FRONT')
+    // the dormer's own planes are the dormer's, not planes of the roof to describe apart
+    expect(idx.some((e) => e.type === 'ROOF_PLANE' && e.id.startsWith('dormer-'))).toBe(false)
+  })
+})
+
+describe('H7: a dormer is one insert of the one roof in the compiled scene', () => {
+  it("its own roof answers with the roof's id; the roof's module lays it and lines its valleys; nothing laid twice", () => {
+    const m = house()
+    const box = dBox(4, 6, 4.0, 5.0)
+    const out = run(m, picture([box]), [dormer(m, box)])
+    const delivered = applyDeliveryRules(out.model).model
+    const scene = compileBuilding(delivered)
+    const roofIds = new Set(scene.meshes.filter((x) => x.objectKind === 'roof').map((x) => x.objectId))
+    expect([...roofIds]).toEqual(['roof'])
+    const planes = new Set(scene.meshes.filter((x) => x.part === 'ROOF_PLANE').map((x) => x.solidId))
+    expect([...planes].some((id) => String(id).startsWith('dormer-'))).toBe(true)
+    expect(delivered.assemblies.find((a) => a.kind === 'ROOF' && a.id.endsWith('-roof-assembly') && a.module)).toBeUndefined()
+    expect(geometryClosureAudit(delivered, scene).findings.filter((x) => x.severity === 'ERROR').map((x) => `${x.code} ${x.message}`.slice(0, 220))).toEqual([])
+  })
+})
+
+describe("H7: hip cappings — the ridge's capping runs down every hip", () => {
+  it('four hips, four cappings; a gable has none', () => {
+    const t = Math.tan((30 * Math.PI) / 180)
+    const plane = (id: string, boundary: Array<{ x: number; z: number }>, datum: { x: number; z: number }, d: { x: number; z: number }) => ({ id, levelId: 'l0', boundary, datum: { ...datum, y: 3 }, pitchDeg: 30, downslope: d, thickness: 0.25 })
+    // a 10 × 8 hip: ridge along x from (4, 4) to (6, 4)
+    const planes = [plane('s', [{ x: 0, z: 0 }, { x: 10, z: 0 }, { x: 6, z: 4 }, { x: 4, z: 4 }], { x: 0, z: 0 }, { x: 0, z: -1 }), plane('n', [{ x: 10, z: 8 }, { x: 0, z: 8 }, { x: 4, z: 4 }, { x: 6, z: 4 }], { x: 0, z: 8 }, { x: 0, z: 1 }), plane('w', [{ x: 0, z: 8 }, { x: 0, z: 0 }, { x: 4, z: 4 }], { x: 0, z: 0 }, { x: -1, z: 0 }), plane('e', [{ x: 10, z: 0 }, { x: 10, z: 8 }, { x: 6, z: 4 }], { x: 10, z: 0 }, { x: 1, z: 0 })]
+    const top = 3 + 4 * t
+    const e = (id: string, kind: 'HIP' | 'RIDGE' | 'EAVE', planeIds: string[], a: [number, number, number], b: [number, number, number]) => ({ id, kind, planeIds, start: { x: a[0], y: a[1], z: a[2] }, end: { x: b[0], y: b[1], z: b[2] } })
+    const edges = [e('r', 'RIDGE', ['s', 'n'], [4, top, 4], [6, top, 4]), e('h1', 'HIP', ['s', 'w'], [0, 3, 0], [4, top, 4]), e('h2', 'HIP', ['s', 'e'], [10, 3, 0], [6, top, 4]), e('h3', 'HIP', ['n', 'w'], [0, 3, 8], [4, top, 4]), e('h4', 'HIP', ['n', 'e'], [10, 3, 8], [6, top, 4])]
+    const module = { type: 'RAFTER_TILED', rafter: { width: 0.08, depth: 0.16, spacing: 0.9 }, batten: { width: 0.05, height: 0.03 }, covering: { kind: 'TILE', width: 0.3, length: 0.42, exposure: 0.33 }, verge: { kind: 'FLASHING', lap: 0.11, drop: 0.13 }, ridge: { kind: 'CAPPING', lap: 0.14 } }
+    const built = compilePlaneRoofAssembly({ planes, edges, module } as unknown as Parameters<typeof compilePlaneRoofAssembly>[0])
+    expect(built.count.hips).toBe(4)
+    expect(built.count.ridges).toBe(2)
+    const gable = compilePlaneRoofAssembly({ planes: planes.slice(0, 2), edges: edges.slice(0, 1), module } as unknown as Parameters<typeof compilePlaneRoofAssembly>[0])
+    expect(gable.count.hips).toBeUndefined()
+  })
+})
+
+describe('H7: a hip roof system whose walls follow its planes is closed — a side plane meets an end wall at its corner only', () => {
+  it('a hipped body with a small cross gable on its end: compiled, no GAP between an end wall and the side planes', () => {
+    const rect = { minX: 0, maxX: 9.7, minZ: 0, maxZ: 10.5 }
+    const h: MassingHypothesis = { version: 't', status: 'BUILDABLE', bodies: [{ id: 'mass-main', rect, roof: { kind: 'HIP', ridgeAxis: 'Z', pitchDeg: 38, eavesM: 4.3, ridgeM: 8.1, hipRunM: 4.27 }, provenance: {} }], crossRoofs: [{ id: 'roof-mass-main-cross-left', over: 'mass-main', side: 'LEFT', rect: { minX: 0, maxX: 1.6, minZ: 5.2, maxZ: 7.8 }, ridgeAxis: 'X', eavesM: 4.3, ridgeM: 5.3, pitchDeg: 38, provenance: { fidelity: 'TRACE_UNCERTAIN', source: 'control', why: 'control' } }], views: [], alternatives: [], missing: [], views_used: [], wallThicknessM: 0.3, why: 'control' } as unknown as MassingHypothesis
+    const r = applyCommands(createEmptyModel('m', 'control'), massingCommands(h, createEmptyModel('m', 'control')))
+    if (r.failedAt !== undefined) throw new Error(JSON.stringify(r.results[r.failedAt]).slice(0, 300))
+    const scene = compileBuilding(r.model)
+    const audit = geometryClosureAudit(r.model, scene)
+    expect(audit.findings.filter((x) => x.code === 'GAP').map((x) => x.objects.join('+'))).toEqual([])
+    // and the walls still meet the planes over them
+    expect(r.model.walls.some((w) => w.topProfile?.kind === 'FOLLOW_ROOF_PLANES')).toBe(true)
+  })
+})
+
+describe("H7: the structure read's narrow cross roofs are wall dormers", () => {
+  const W = <T,>(value: T) => ({ value, standing: 'UNWITNESSED' as const, witnesses: [], why: 'read' })
+  const agreed = (span: { fromShare: number; toShare: number }, eaves: number, ridge: number) => ({ eavesM: W({ m: 3.1, status: 'PRINTED' as const }), ridgeM: W({ m: 8.2, status: 'PRINTED' as const }), roofs: [{ id: 'R2', of: 'CROSS' as const, kind: W({ kind: 'GABLE' as const }), ridgeAlong: W({ along: 'SIDE' as const }), pitchDeg: W({ deg: 45, status: 'ESTIMATED' as const }), eavesM: W({ m: eaves, status: 'ESTIMATED' as const }), ridgeM: W({ m: ridge, status: 'ESTIMATED' as const }), seenOn: 'FRONT' as const, span, meets: 'R1', join: W({ join: 'VALLEY' as const }) }] })
+  it('narrow, its eaves above the main eaves: a FLUSH gable dormer by the read\'s own shares, no window invented', () => {
+    const r = wallDormersOfStructure(agreed({ fromShare: 0.37, toShare: 0.63 }, 4.6, 6.3) as never, new Set())
+    expect(r.corrections).toHaveLength(1)
+    const c = r.corrections[0]
+    expect(c).toMatchObject({ kind: 'GABLE_DORMER', side: 'FRONT', front: 'FLUSH', glazed: false, fromShare: 0.37, toShare: 0.63 })
+    expect(c.eaveShare).toBeCloseTo((4.6 - 3.1) / 5.1, 3)
+    expect(c.ridgeShare).toBeCloseTo((6.3 - 3.1) / 5.1, 3)
+  })
+  it('a cross gable spanning most of the side, or with its eaves at the main eaves, is not a dormer', () => {
+    expect(wallDormersOfStructure(agreed({ fromShare: 0.1, toShare: 0.9 }, 4.6, 6.3) as never, new Set()).corrections).toHaveLength(0)
+    expect(wallDormersOfStructure(agreed({ fromShare: 0.37, toShare: 0.63 }, 3.1, 6.3) as never, new Set()).corrections).toHaveLength(0)
+  })
+  it("a reviewer's narrow CROSS_GABLE with its eaves on the roof is bound as a gable dormer; a wide one keeps no consumer", () => {
+    const pictures = [{ n: 1, what: 'ELEVATION', projection: 'ORTHOGRAPHIC_ELEVATION', frameId: 'f', width: 1000, height: 600 }]
+    const p = (x0: number, x1: number) => ({ proposalId: `p${x0}`, baseRevision: 'r', operation: 'ROOF_FEATURE', targetId: 'FRONT', feature: { kind: 'CROSS_GABLE', picture: 1, modelSide: 'FRONT', mirrored: false, facade: { leftX: 100, rightX: 900, eavesY: 400, ridgeY: 150 }, box: { x0, x1, y0: 220, y1: 330 }, front: 'FLUSH_WITH_FACADE', glazed: true }, uncertainty: 'LOW', justification: 'control' })
+    const narrow = bindRoofFeature(p(400, 600) as never, { revision: 'r', pictures: pictures as never, registeredSides: new Map(), present: new Set(), seen: new Set() })
+    expect(narrow.verdict.status).toBe('ACCEPTED')
+    expect(narrow.correction?.kind).toBe('GABLE_DORMER')
+    expect(narrow.correction?.front).toBe('FLUSH')
+    const wide = bindRoofFeature(p(120, 880) as never, { revision: 'r', pictures: pictures as never, registeredSides: new Map(), present: new Set(), seen: new Set() })
+    expect(wide.verdict.code).toBe('KIND_WITHOUT_CONSUMER')
   })
 })

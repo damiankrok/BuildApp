@@ -25,7 +25,7 @@ import type { RoofFeatureCorrection, RoofFeatureOutcome } from '@buildapp/recons
 import { MAX_SIDE, overviewOf } from './tools.js'
 import { DEFAULT_CONSULT_LIMITS, MODEL_DESCRIBE_PROMPT_VERSION, checkModel, consultBoundary, consultLabels, overviewScale, validateBoundary, validateProposals } from './loop.js'
 import type { BoundaryVerdict, CheckSource, ConsultEvent, ConsultLimits, ConsultOutcome, ConsultSpend, ConsultantModel, ModelCheckResult, Price, ProposalVerdict } from './loop.js'
-import { bindRoofFeature, compareGeometry, geometryStateOf, reviewOutcome } from './geometry.js'
+import { bindRoofFeature, compareGeometry, geometryStateOf, reviewOutcome, wallDormersOfStructure } from './geometry.js'
 import type { CheckPicture, GeometryDecision, GeometryVerdict } from './geometry.js'
 import { renderModelViews } from './model-views.js'
 import type { ModelViewPicture } from './model-views.js'
@@ -2241,6 +2241,29 @@ async function consultAnalysisBody(input: AnalysisInput, options: AnalysisOption
     lastApplied = sketchKept.map((r) => ({ id: r.bound?.ids[0] ?? r.targetId, what: r.origin === 'PLAN' ? `${r.operation} on the ${(r.bound?.side ?? r.targetId).toLowerCase()} side (${r.bound?.ids[0] ?? r.targetId}), from a gap the ground-floor plan draws in that wall (its kind, sill and height from that side's elevation reading)` : `${r.operation} on the ${(r.bound?.side ?? r.targetId).toLowerCase()} side (${r.bound?.ids[0] ?? r.targetId}), from the sketch of that elevation`, kind: 'PATCH' as const, proposalId: r.proposalId, ...(r.origin ? { origin: r.origin } : {}), operation: r.operation, sourceVerified: (r.measure as { sourceVerified?: boolean | null } | undefined)?.sourceVerified === true }))
     prevLook = { look: 0, defects: sketchKept.map((r) => ({ id: `S:${r.proposalId.slice(-24)}`, about: `${r.operation} ${r.targetId} from the sketch of ${r.bound?.side ?? '?'}`, scope: (r.bound?.side ?? 'WHOLE') as 'FRONT', severity: 'MAJOR' as const, certainty: 'LIKELY' as const, operation: r.operation as 'ADD_OPENING' })), proposals: sketchKept.map((r) => ({ proposalId: r.proposalId, defectId: `S:${r.proposalId.slice(-24)}` })), records: sketchKept }
   }
+  // --- stage H7: the structure read's narrow cross roofs, built as wall dormers on a LOCAL model ----------------------------
+  // The read stated them (form-read/3 CROSS regions) and nothing consumed them on a model the drawings' solver built: the
+  // same rebuild a reviewer's ROOF_FEATURE takes, before the description (so it describes the dormer the model then holds)
+  if (wiring.variant !== 'R' && good.run && good.pkg && good.graph && !massingOf.has(base ?? good) && structureMemo?.agreed) {
+    const present = new Set((good.run.reconstruction.building.dormers ?? []).map((d) => d.id))
+    const asked = wallDormersOfStructure(structureMemo.agreed, present)
+    if (asked.corrections.length > 0) {
+      stage('STRUCTURE_DORMERS', { revision: modelRevision(good.run.reconstruction.model) })
+      const unpatched = base ?? good
+      const lin = lineage.get(unpatched)
+      const beforeG = geometryStateOf(unpatched.run as AnalysisRun, features.map((x) => x.id))
+      const candidate = await attempt({ kind: 'PACKAGE', pkg: good.pkg, graph: good.graph }, { ...(lin?.options ?? options), patchedModel: undefined, roofFeatures: [...features, ...asked.corrections] })
+      const outcomes = (candidate.run?.reconstruction.roofFeatures ?? []).filter((o) => asked.corrections.some((c) => c.id === o.id))
+      const afterG = candidate.run ? geometryStateOf(candidate.run, [...features, ...asked.corrections].map((x) => x.id)) : undefined
+      const decision = compareGeometry(beforeG, afterG, asked.corrections, outcomes, candidate.error ? `${candidate.error.failure().code}/${candidate.error.failure().reasonCode ?? ''}` : undefined)
+      if (decision.decision === 'ACCEPT') {
+        good = await rebase(candidate, 'REBASE-STRUCTURE-DORMERS')
+        goodState = stateOf(good)
+        features.push(...asked.corrections.filter((c) => decision.applied.includes(c.id)))
+      }
+      record({ at: now().toISOString(), kind: 'GEOMETRY_ROUND', round: 0, decision: decision.decision, why: `the structure read's cross roofs as wall dormers: ${decision.why}`, corrections: asked.corrections, outcomes, skipped: asked.skipped } as unknown as ConsultEvent)
+    } else if (asked.skipped.length > 0) record({ at: now().toISOString(), kind: 'GEOMETRY_ROUND', round: 0, decision: 'NO_CHANGE', why: `the structure read's cross roofs are not wall dormers: ${asked.skipped.map((s) => `${s.id}: ${s.why}`).join('; ')}` } as unknown as ConsultEvent)
+  }
   // --- v3.60.0 (stage H4): THE MODULAR DESCRIPTION -----------------------------------------------------------------------
   // One request, before the checks: what each element of the model's index IS, as the pictures show it. The check step
   // reports differences and was never asked this (five live runs: no SET_MODULE, SET_LINING, SET_TERRACE, no stated
@@ -2402,6 +2425,15 @@ async function consultAnalysisBody(input: AnalysisInput, options: AnalysisOption
           continue
         }
         const bound = bindRoofFeature({ ...p, proposalId: id }, { revision, pictures, registeredSides, present, seen: seenG })
+        // stage H7: a model built without LOCAL has no rebuild to hand a dormer to; it takes the same statement as the
+        // registry's ADD_DORMER — the same picture, box and roof rows — executed on the model that stands
+        if (bound.correction && p.feature && massingOf.has(base ?? good)) {
+          const c = bound.correction
+          const f = p.feature
+          patchProposals.push({ proposalId: id, baseRevision: p.baseRevision, operation: 'ADD_DORMER', targetId: c.side, ...(p.defectId ? { defectId: p.defectId } : {}), patch: { picture: f.picture, box: f.box, dormerType: c.kind === 'SHED_DORMER' ? 'SHED' : c.kind === 'FLAT_DORMER' ? 'FLAT' : 'GABLE', front: c.front, glazed: c.glazed, eavesY: f.facade.eavesY, ridgeLineY: f.facade.ridgeY }, uncertainty: p.uncertainty, justification: p.justification, origin: 'REVIEW' })
+          rec.verdicts.push({ ...bound.verdict, why: `${bound.verdict.why}; the model was built without LOCAL: stated to the correction executor as ADD_DORMER` })
+          continue
+        }
         if (bound.correction && corrections.some((c) => c.id === bound.correction?.id)) bound.verdict = { ...bound.verdict, status: 'REJECTED', code: 'ALREADY_PRESENT', why: `a second proposal for ${bound.correction.id} in one look` }
         else if (bound.correction) corrections.push(bound.correction)
         rec.verdicts.push(bound.verdict)

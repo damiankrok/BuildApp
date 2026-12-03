@@ -13,18 +13,19 @@
  */
 import { createHash } from 'node:crypto'
 import type { CanonicalBuildingModel, Wall } from '@buildapp/model'
+import { roofPlaneTopAt } from '@buildapp/model'
 import { bodiesOf } from './massing/massing.js'
 import { kindOfOpening, modelRevision, openingSpan, sideOfWall } from './correct/execute.js'
 import type { Side } from './correct/execute.js'
 import type { ModelViewPicture } from './model-views.js'
 
-export const ELEMENT_INDEX_VERSION = '1.2.0' as const
+export const ELEMENT_INDEX_VERSION = '1.3.0' as const
 /** The operations whose targetId must be a listed element (or a side / WHOLE where the registry says so). */
 export const LISTED_TARGET_OPERATIONS = ['SET_MODULE', 'SET_LINING', 'SET_TERRACE', 'SET_ROOF_MODULE', 'UPDATE_OPENING', 'REMOVE_OPENING', 'UPDATE_CHIMNEY', 'SET_PARAMETER', 'SET_ROOF', 'SET_OUTLINE', 'SET_ROOF_OVERHANG'] as const
 
 export type IndexedElement = {
   id: string
-  type: 'BODY' | 'LEVEL' | 'WALL' | 'OPENING' | 'ROOF' | 'ROOF_PLANE' | 'CHIMNEY' | 'ROOFLIGHT' | 'BALCONY' | 'GABLE_FRAME' | 'TERRACE'
+  type: 'BODY' | 'LEVEL' | 'WALL' | 'OPENING' | 'ROOF' | 'ROOF_PLANE' | 'DORMER' | 'CHIMNEY' | 'ROOFLIGHT' | 'BALCONY' | 'GABLE_FRAME' | 'TERRACE'
   /** WINDOW, DOOR, GLAZED_DOOR, GARAGE_DOOR for an opening; the roof's kind for a roof. */
   kind?: string
   body?: string
@@ -116,8 +117,43 @@ export function elementIndexOf(m: CanonicalBuildingModel, sides?: Pick<ModelView
     const ro = m.roofOpenings.find((x) => x.id === rl.roofOpeningId)
     out.push({ id: rl.id, type: 'ROOFLIGHT', ...(ro ? { host: ro.roofId, note: `plan ${r2(ro.footprint.minX)}..${r2(ro.footprint.maxX)} × ${r2(ro.footprint.minZ)}..${r2(ro.footprint.maxZ)} m${rl.module ? `; ${rl.module.type}${rl.module.rooflight ? ` ${rl.module.rooflight}` : ''}` : ''}` } : {}) })
   }
-  for (const r of m.roofs) out.push({ id: r.id, type: 'ROOF', kind: r.kind, ...(bodyOfRoof.get(r.id) ? { body: bodyOfRoof.get(r.id) } : {}), level: r.levelId, note: `pitch ${r2(r.pitchDeg)}°, ridge along ${r.ridgeAxis}` })
-  for (const p of m.roofPlanes) out.push({ id: p.id, type: 'ROOF_PLANE', ...(bodyOfRoof.get(p.id) ? { body: bodyOfRoof.get(p.id) } : {}), level: p.levelId, note: `pitch ${r2(p.pitchDeg)}°` })
+  // Stage H7 (1.3.0): the ROOF FORM as the model holds it, so that a reader can confirm or contradict it part by part — each
+  // roof's eaves and ridge heights, each plane's fall and its creases, each roof of planes with its dormers, each dormer
+  const dormerRoofs = new Set(m.assemblies.flatMap((a) => (a.kind === 'DORMER' && a.localRoofAssemblyId ? [a.localRoofAssemblyId] : [])))
+  const dormerPlanes = new Set(m.assemblies.filter((a) => a.kind === 'ROOF' && dormerRoofs.has(a.id)).flatMap((a) => (a.kind === 'ROOF' ? a.planeIds : [])))
+  const falls = (d: { x: number; z: number }): Side | undefined => (d.z < -0.7 ? 'FRONT' : d.z > 0.7 ? 'REAR' : d.x < -0.7 ? 'LEFT' : d.x > 0.7 ? 'RIGHT' : undefined)
+  const topOf = (p: CanonicalBuildingModel['roofPlanes'][number]): number => Math.max(...p.boundary.map((v) => roofPlaneTopAt(p, v.x, v.z)))
+  const lowOf = (p: CanonicalBuildingModel['roofPlanes'][number]): number => Math.min(...p.boundary.map((v) => roofPlaneTopAt(p, v.x, v.z)))
+  for (const r of m.roofs) {
+    const e = (levelElevation.get(r.levelId) ?? 0) + r.eaveOffset
+    const span0 = r.kind === 'FLAT' ? 0 : (r.ridgeAxis === 'Z' ? r.footprint.maxX - r.footprint.minX : r.footprint.maxZ - r.footprint.minZ) / 2
+    const ridge = e + span0 * Math.tan((r.pitchDeg * Math.PI) / 180)
+    out.push({ id: r.id, type: 'ROOF', kind: r.kind, ...(bodyOfRoof.get(r.id) ? { body: bodyOfRoof.get(r.id) } : {}), level: r.levelId, heights: [r2(e), r2(ridge)], note: `pitch ${r2(r.pitchDeg)}°, ridge along ${r.ridgeAxis}; eaves at ${r2(e)} m, ${r.kind === 'FLAT' ? 'flat' : `ridge at ${r2(ridge)} m`}; no dormer` })
+  }
+  for (const a of m.assemblies) {
+    if (a.kind !== 'ROOF' || dormerRoofs.has(a.id)) continue
+    const ps = m.roofPlanes.filter((p) => a.planeIds.includes(p.id))
+    if (ps.length === 0) continue
+    const edges = m.roofEdges.filter((e) => a.edgeIds.includes(e.id))
+    const count = (k: string): number => edges.filter((e) => e.kind === k).length
+    const ridges = [...new Set(edges.filter((e) => e.kind === 'RIDGE').map((e) => r2(Math.max(e.start.y, e.end.y))))].sort((x, y) => y - x)
+    const eaves = [...new Set(ps.map((p) => r2(lowOf(p))))].sort((x, y) => x - y)
+    out.push({ id: a.id, type: 'ROOF', kind: a.classification, heights: [eaves[0], Math.max(...ps.map((p) => r2(topOf(p))))], note: `one roof of ${ps.length} planes (${ps.map((p) => p.id).join(', ')}); eaves at ${eaves.join(' / ')} m; ridge${ridges.length === 1 ? '' : 's'} at ${ridges.join(' / ') || 'none'} m; hips ${count('HIP')}, valleys ${count('VALLEY')}; ${a.dormerIds.length > 0 ? `dormers ${a.dormerIds.join(', ')}` : 'no dormer'}` })
+  }
+  for (const p of m.roofPlanes) {
+    if (dormerPlanes.has(p.id)) continue
+    const s = falls(p.downslope)
+    const creases = m.roofEdges.filter((e) => e.planeIds.includes(p.id) && ['HIP', 'VALLEY', 'RIDGE', 'ROOF_STEP'].includes(e.kind)).map((e) => e.kind.toLowerCase())
+    out.push({ id: p.id, type: 'ROOF_PLANE', ...(bodyOfRoof.get(p.id) ? { body: bodyOfRoof.get(p.id) } : {}), level: p.levelId, ...(s ? { side: s } : {}), heights: [r2(lowOf(p)), r2(topOf(p))], note: `pitch ${r2(p.pitchDeg)}°${s ? `, falls to the ${s.toLowerCase()}` : ''}${creases.length > 0 ? `; ${[...new Set(creases)].map((k) => `${creases.filter((c) => c === k).length} ${k}`).join(', ')}` : ''}` })
+  }
+  for (const d of m.assemblies) {
+    if (d.kind !== 'DORMER') continue
+    const host = m.roofPlanes.find((p) => d.hostPlaneIds.includes(p.id))
+    const s = host ? falls(host.downslope) : undefined
+    const own = m.roofPlanes.filter((p) => (m.assemblies.find((a) => a.id === d.localRoofAssemblyId && a.kind === 'ROOF') as { planeIds?: string[] } | undefined)?.planeIds?.includes(p.id))
+    const xs = d.footprintOnRoof.map((v) => (s && alongAxis(s) === 'z' ? v.z : v.x))
+    out.push({ id: d.id, type: 'DORMER', kind: d.dormerType, ...(host ? { host: host.id, level: host.levelId } : {}), ...(s ? { side: s, ...span(s, Math.min(...xs), Math.max(...xs)) } : {}), ...(own.length > 0 ? { heights: [r2(Math.min(...own.map(lowOf))), r2(Math.max(...own.map(topOf)))] } : {}), note: `a ${d.dormerType.toLowerCase()} dormer${s ? ` on the slope falling to the ${s.toLowerCase()}` : ''}` })
+  }
   for (const c of m.chimneys) {
     const base = (levelElevation.get(c.levelId) ?? 0) + c.baseOffset
     // v3.54.17 R3: a stack's footprint is a plan rectangle (minX..maxX × minZ..maxZ); R2 read it as x/width and printed NaN

@@ -23,7 +23,7 @@ const valleysOf = (m: M) => m.roofEdges.filter((e) => e.kind === 'VALLEY')
 
 describe('SET_ROOF_JOIN: a reader states how two roofs meet; the analyzer lays the junction', () => {
   it('is offered to the consultant with its fields (registry 1.14.0)', () => {
-    expect(CORRECTION_REGISTRY_VERSION).toBe('1.15.0')
+    expect(CORRECTION_REGISTRY_VERSION).toBe('1.16.0')
     expect(PATCH_OPERATIONS).toContain('SET_ROOF_JOIN')
     expect(capabilityPrompt()).toContain('SET_ROOF_JOIN —')
     expect(CAPABILITIES.SET_ROOF_JOIN.params).toEqual(['picture', 'box', 'joinTo', 'meets', 'ridgeAt'])
