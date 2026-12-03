@@ -969,17 +969,20 @@ export const SCENES: readonly SceneSpec[] = [
   // "nie zgadzają się okna ani wymiary … okno na pół ściany … słup … ani drewnianej konstrukcji nie ma"): replaced by
   // what stage H5's final live run delivered after the reader↔analyzer fixes (the half-wall glazing built, the pergolas
   // built by the new ADD_PERGOLA). The model is exactly what that run delivered; nothing is edited by hand. What is
-  // still wrong with it is listed in stage-reports/artifacts/v3600/STAGE_H5.md.
+  // still wrong with it is listed in stage-reports/artifacts/v3600/STAGE_H5.md. v3.62.0 (OWNER on APK 1381: "oba dachy
+  // powinny być połączone w jedno … złożony dach … zdejmij dach — nie znika cały dach"): the same delivered model through
+  // the stage R delivery rules (joinRoofSystems: one roof of planes with two valleys and its module), no hand edits
+  // (stage-reports/artifacts/v3610/STAGE_R.md).
   {
-    key: 'bakopy-g2e-v3610',
-    title: 'Bakopy G2E — z linku przez analizator i API v3.61.0 (oddany, bez poprawek ręcznych)',
-    subtitle: 'ODDANY przez bieg H5/final: przeszklenie szczytu skrzydła, pergole; skrzydło bez modułu dachu, część otworów niezbudowana',
+    key: 'bakopy-g2e-v3620',
+    title: 'Bakopy G2E — z linku przez analizator i API v3.62.0 (oddany, bez poprawek ręcznych)',
+    subtitle: 'ODDANY przez bieg H5/final + reguły etapu R: dach złożony z koszami i modułem; część otworów niezbudowana',
     showcase: {
       title: 'Dom w bakopach',
       subtitle: 'Z linku przez analizator i API — bez ręcznych poprawek',
       short: 'Bakopy',
     },
-    build: () => sealedOwnerModel('bakopy-g2e-v3610', 'b5de2fd46676af945314c9d3e9edc1758bd08a41d661526844d6071338801a20', 'owner-v3610'),
+    build: () => sealedOwnerModel('bakopy-g2e-v3620', '39dcc5b1add3762a4d0f824d70a3e3132302d97a4ac9fc4b35205bc48146ccf5', 'owner-v3620'),
   },
 ]
 

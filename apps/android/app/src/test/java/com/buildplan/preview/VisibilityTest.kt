@@ -1,5 +1,6 @@
 package com.buildplan.preview
 
+import com.buildplan.preview.math.Vec3
 import com.buildplan.preview.scene.Visibility
 import com.buildplan.preview.scene.VisibilityMode
 import org.junit.Assert.assertEquals
@@ -36,10 +37,10 @@ class VisibilityTest {
         val hidden = all - visible
         assertTrue("something must be hidden", hidden.isNotEmpty())
         for (id in hidden) {
-            assertTrue("$id is not roof geometry", scene.objectById(id)!!.kind in Visibility.ROOF_KINDS)
+            assertTrue("$id is not roof geometry", Visibility.isRoof(scene.objectById(id)!!))
         }
         for (id in visible) {
-            assertFalse("roof geometry $id is still visible", scene.objectById(id)!!.kind in Visibility.ROOF_KINDS)
+            assertFalse("roof geometry $id is still visible", Visibility.isRoof(scene.objectById(id)!!))
         }
     }
 
@@ -86,6 +87,38 @@ class VisibilityTest {
         val groundWithoutRoof = ground.filter { scene.objectById(it)!!.kind !in Visibility.ROOF_KINDS }.toSet()
         assertTrue("a cutaway must keep the whole ground storey below its roof", visible.containsAll(groundWithoutRoof))
         assertTrue("a cutaway is a section, so it removes roof geometry the ground filter kept", ground.size > groundWithoutRoof.size)
+    }
+
+    /**
+     * Stage R (OWNER on APK 1381: "gdy daję «zdejmij dach», nie znika cały dach"): a roof stated as planes is the roof.
+     * A composite roof is ONE `roof` object (its planes and its module's members are its parts); a plane the model
+     * leaves on its own (`roofPlane`) is roof geometry too. Roof off takes both and leaves the walls; the words say the
+     * roof went, not that a roof window did, when no window was there.
+     */
+    @Test
+    fun `Roof off takes a composite roof and any plane of a roof, whole`() {
+        val wall = PresentationFixtures.Tris().box(Vec3(0.0, 0.0, 0.0), Vec3(6.0, 3.0, 0.3))
+        val gable = PresentationFixtures.gableRoof(span = 6.0, length = 9.0, pitchDeg = 35.0, eaveY = 3.0)
+        val timber = PresentationFixtures.Tris().box(Vec3(1.0, 3.2, 1.0), Vec3(1.07, 4.0, 2.0))
+        val wingPlane = PresentationFixtures.gableRoof(span = 4.0, length = 4.0, pitchDeg = 35.0, eaveY = 3.0)
+        val composite = PresentationFixtures.scene(
+            "composite-roof",
+            listOf(
+                PresentationFixtures.Mesh("wall-a", "wall", "WALL", wall),
+                PresentationFixtures.Mesh("roof-main", "roof", "ROOF_PLANE", gable),
+                PresentationFixtures.Mesh("roof-main", "roof", "ROOF_RAFTER", timber),
+                PresentationFixtures.Mesh("roof-wing-plane-low", "roofPlane", "ROOF_PLANE", wingPlane),
+            ),
+        )
+        val shown = Visibility.visibleObjectIds(composite, VisibilityMode.ROOF_OFF)
+        assertEquals(setOf("wall-a"), shown)
+        for (o in composite.objects) assertEquals(o.id, o.kind != "wall", Visibility.isRoof(o))
+        val words = Visibility.hidden(composite, VisibilityMode.ROOF_OFF)
+        assertTrue(words.roofHidden)
+        assertFalse("no roof window stands in this roof", words.roofWindowsHidden)
+        assertEquals(composite.objects.map { it.id }.toSet(), Visibility.visibleObjectIds(composite, VisibilityMode.ALL))
+        // isolating the composite roof shows the whole roof: one id for every plane and member
+        assertEquals(setOf("roof-main"), Visibility.visibleObjectIds(composite, VisibilityMode.ROOF_OFF, isolated = "roof-main"))
     }
 
     @Test

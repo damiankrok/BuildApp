@@ -291,7 +291,7 @@ fun ToolsSheet(preview: PreviewViewModel, onDismiss: () -> Unit) {
                     )
                     PanelRule()
                     PanelGroupLabel(stringResource(R.string.tools_look))
-                    LookPane(preview.viewer, onPresentation = { preview.setPresentation(it) }, onStyle = { preview.setStyle(it) })
+                    LookPane(preview.viewer, onPresentation = { preview.setPresentation(it) }, onStyle = { preview.setStyle(it) }, onEffects = { preview.setEffects(it) })
                 }
             }
         }

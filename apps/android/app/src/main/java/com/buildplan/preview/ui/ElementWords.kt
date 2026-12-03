@@ -70,6 +70,8 @@ object ElementWords {
         "wall" to "Interior" -> R.string.el_wall_interior
         "roof" to "Flat" -> R.string.el_roof_flat
         "roof" to "Gable" -> R.string.el_roof_gable
+        // stage R: a roof of planes that meet in valleys (a T or L junction), or of several forms
+        "roof" to "Intersecting", "roof" to "Composite" -> R.string.el_roof_composite
         "slab" to "Balcony" -> R.string.el_balcony
         "slab" to "Terrace" -> R.string.el_terrace
         else -> null

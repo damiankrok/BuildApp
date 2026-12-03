@@ -67,6 +67,11 @@ enum class LookFamily { HOME, STUDY, TECHNICAL }
  *   the presentation grid under the house stays in view.
  * - [BLUEPRINT] is the drawing on the sheet: light lines on navy, surfaces
  *   nearly the colour of the paper so that only the lines carry the form.
+ * - [CINEMATIC] is REALISTIC's house under a light that earns HDR: a warm
+ *   lower sun with its disc, a sky computed in code as the ambient light, the
+ *   reflections and the background, and a post-process volume over the view
+ *   (`CinematicLook`: a filmic tone curve and grade, bloom, vignette, finer
+ *   occlusion, soft shadows).
  *
  * Looks live in `HouseLooks.kt` (`HouseLooks` for light and ground,
  * `LookPalette` for the surfaces); MODEL, CLAY and LINE keep theirs here.
@@ -86,6 +91,12 @@ enum class PresentationMode(val label: String, val description: String, val fami
      * warm rim of light, soft outlines and chunky boards. Presentation only; the geometry is the model's.
      */
     FAIRYTALE("FAIRYTALE", "A storybook house: its own finishes in rich painted colours, golden light, lilac shade, soft outlines", LookFamily.HOME),
+    /**
+     * OWNER: "daj jakiś styl graficzny wykorzystujący HDR … jakiś post-process volume". REALISTIC's surfaces (the
+     * model's own finishes, tiles, boards, glass) under an HDR light rig and a filmic post-process (`CinematicLook`).
+     * Only light and post-processing differ from REALISTIC; the geometry and the entities are the same.
+     */
+    CINEMATIC("CINEMATIC", "The house as built in a cinematic HDR light: low warm sun, computed sky, filmic grade, bloom", LookFamily.HOME),
     SUNLIGHT("SUNLIGHT", "Daylight on site: strong value ladder, black contours", LookFamily.STUDY),
     TECHNICAL("TECHNICAL", "Dark technical view: cool values, light contours, legible openings", LookFamily.TECHNICAL),
     XRAY("XRAY", "See-through shell: every edge, rooms and storeys read through", LookFamily.TECHNICAL),
@@ -95,13 +106,13 @@ enum class PresentationMode(val label: String, val description: String, val fami
     /** The edge tiers this mode inks. */
     val edgeTiers: Set<EdgeTier>
         get() = when (this) {
-            MODEL, DUSK, REALISTIC, DETAILED -> emptySet()
+            MODEL, DUSK, REALISTIC, DETAILED, CINEMATIC -> emptySet()
             CLAY, COZY, FAIRYTALE -> setOf(EdgeTier.STRUCTURAL)
             LINE, SUNLIGHT, TECHNICAL, XRAY, BLUEPRINT -> setOf(EdgeTier.STRUCTURAL, EdgeTier.DETAIL)
         }
 
     /** Whether the roof covering is drawn. Only the looks with a lit, opaque roof lay tiles. */
-    val showsRoofCover: Boolean get() = this == CLAY || this == COZY || this == DUSK || this == REALISTIC || this == DETAILED || this == FAIRYTALE
+    val showsRoofCover: Boolean get() = this == CLAY || this == COZY || this == DUSK || this == REALISTIC || this == DETAILED || this == FAIRYTALE || this == CINEMATIC
 
     /**
      * Whether the chimneys smoke. v3.56.0 (OWNER: "brakuje życia"): in every home look, not only the as-built ones —
@@ -127,8 +138,8 @@ enum class PresentationMode(val label: String, val description: String, val fami
      */
     val seeThrough: Boolean get() = this == XRAY
 
-    /** The look of this mode for a given MODEL style. */
-    fun look(style: RenderStyle): PresentationLook = when (this) {
+    /** The look of this mode for a given MODEL style; [effects] matters to CINEMATIC only. */
+    fun look(style: RenderStyle, effects: EffectsQuality = EffectsQuality.FULL): PresentationLook = when (this) {
         MODEL -> PresentationLook.model(style)
         CLAY -> PresentationLook.CLAY
         LINE -> PresentationLook.LINE
@@ -136,6 +147,7 @@ enum class PresentationMode(val label: String, val description: String, val fami
         DUSK -> HouseLooks.DUSK
         REALISTIC, DETAILED -> HouseLooks.REALISTIC
         FAIRYTALE -> HouseLooks.FAIRYTALE
+        CINEMATIC -> CinematicLook.look(effects)
         SUNLIGHT -> HouseLooks.SUNLIGHT
         TECHNICAL -> HouseLooks.TECHNICAL
         XRAY -> HouseLooks.XRAY
@@ -150,7 +162,7 @@ enum class PresentationMode(val label: String, val description: String, val fami
     fun appearanceOf(style: RenderStyle, part: ScenePart, modelMaterial: BundleMaterial?, styling: BundleStyling?): SurfaceAppearance = when (this) {
         MODEL -> style.appearanceOf(part, modelMaterial, styling)
         CLAY, LINE -> StudyPalette.appearanceOf(this, part)
-        REALISTIC, DETAILED -> LookPalette.realisticOf(part.part, part.semanticGroup, modelMaterial)
+        REALISTIC, DETAILED, CINEMATIC -> LookPalette.realisticOf(part.part, part.semanticGroup, modelMaterial)
         FAIRYTALE -> LookPalette.fairytaleOf(part.part, part.semanticGroup, modelMaterial)
         else -> LookPalette.appearanceOf(this, part)
     }
@@ -164,10 +176,10 @@ enum class PresentationMode(val label: String, val description: String, val fami
     fun patternOf(part: ScenePart, modelMaterial: BundleMaterial?, obj: SceneObject? = null): FloatArray {
         // v3.55.3 (OWNER: the deck is a block in REALISTIC): the as-built look draws boards, decking, paving and brick
         // too; the fine render grain stays DETAILED's
-        if (this != DETAILED && this != REALISTIC && this != FAIRYTALE) return NO_PATTERN
+        if (this != DETAILED && this != REALISTIC && this != FAIRYTALE && this != CINEMATIC) return NO_PATTERN
         val finish = modelMaterial?.finishClass ?: return NO_PATTERN
-        // FAIRYTALE's render is painted by its stylize layer, not grained
-        if ((this == REALISTIC || this == FAIRYTALE) && finish == "RENDER") return NO_PATTERN
+        // FAIRYTALE's render is painted by its stylize layer, not grained; CINEMATIC draws exactly REALISTIC's finishes
+        if ((this == REALISTIC || this == FAIRYTALE || this == CINEMATIC) && finish == "RENDER") return NO_PATTERN
         // v3.55.9: the storybook look draws every module chunkier and every joint deeper, as a model on the table
         val k = if (this == FAIRYTALE) FAIRYTALE_MODULE else 1f
         val j = if (this == FAIRYTALE) FAIRYTALE_JOINT else 1f
@@ -205,7 +217,7 @@ enum class PresentationMode(val label: String, val description: String, val fami
 
     /** The roof covering's appearance in this mode (drawn only where [showsRoofCover]). */
     fun coverAppearance(roofMaterial: BundleMaterial? = null): SurfaceAppearance = when (this) {
-        REALISTIC, DETAILED -> LookPalette.realisticCover(roofMaterial)
+        REALISTIC, DETAILED, CINEMATIC -> LookPalette.realisticCover(roofMaterial)
         FAIRYTALE -> LookPalette.fairytaleCover(roofMaterial)
         COZY, DUSK -> LookPalette.coverAppearance(this)
         else -> StudyPalette.coverAppearance()
@@ -216,7 +228,7 @@ enum class PresentationMode(val label: String, val description: String, val fami
      * in the home looks (repainted by the storybook in FAIRYTALE), the covering's own clay in a study look.
      */
     fun battenAppearance(): SurfaceAppearance = when (this) {
-        REALISTIC, DETAILED, COZY, DUSK, FAIRYTALE -> {
+        REALISTIC, DETAILED, CINEMATIC, COZY, DUSK, FAIRYTALE -> {
             val srgb = RenderStyle.parseHexColor(BATTEN_TIMBER).let { if (this == FAIRYTALE) LookPalette.storybook(it, roofLike = false) else it }
             SurfaceAppearance(red = RenderStyle.srgbToLinear(srgb[0]), green = RenderStyle.srgbToLinear(srgb[1]), blue = RenderStyle.srgbToLinear(srgb[2]), alpha = 1f, roughness = 0.85f, metallic = 0f, reflectance = 0.3f)
         }
@@ -295,6 +307,11 @@ class PresentationLook(
      * sun's shadow so the house stands on something.
      */
     val ground: FloatArray? = null,
+    /**
+     * The post-process volume and the sky of a look drawn in HDR (CINEMATIC), or null: every other look, drawn
+     * with the viewer's colour backdrop, harmonics, ACES (legacy) curve and no bloom or vignette, exactly as before.
+     */
+    val volume: PostProcessVolume? = null,
 ) {
     /**
      * The ambient light's nine RGB spherical-harmonic coefficients, as

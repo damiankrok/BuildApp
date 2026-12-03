@@ -12,6 +12,18 @@
 
 ## Current summary (read first)
 
+- **v3.62.0 (2026-12-03): stage R — the composite roof; the "Kinowy" HDR look — APK 1382.**
+  Reports `stage-reports/artifacts/v3610/STAGE_R.md`, ADRs `docs/ADR-V3620-THE-COMPOSITE-ROOF-ONE-ROOF-OF-PLANES.md`,
+  `docs/ADR-HDR-CINEMATIC-LOOK.md`.
+  - A wing whose ridge and eaves agree with the main roof's (within 5 cm / 25 cm) runs into the main slope along two
+    valleys (the analyzer's `attachedGableLayout`); the delivery rule `joinRoofSystems` makes a gable and a wing's planes
+    ONE roof of planes (a ROOF assembly under the gable's id). `compilePlaneRoofAssembly` lays the module on any plane
+    (jack rafters at valleys, battens per course, verge flashings, ridge cappings, a valley sheet). Android: roofPlane and
+    roofEdge are roof kinds, so "Bez dachu" takes the whole roof. Reader: SET_ROOF_JOIN (registry/executor 1.14.0).
+  - Scenes changed: seven v35421 scenes with a ROOF assembly (one roof object now), Bakopy (`bakopy-g2e-v3620`: H5's
+    delivered model through the new rules, no hand edits). The showcase is unchanged.
+  - „Kinowy" look: AgX tone mapping, a grade, bloom, vignette, SSAO, soft sun shadows, a procedural sky (SH light,
+    reflection cubemap, gradient background); a lighter quality setting. Rendered off-device with desktop Filament only.
 - **v3.61.0 (2026-12-03): stage H5 — what the reader says reaches the model; Bakopy re-delivered — APK 1381.**
   Report `stage-reports/artifacts/v3600/STAGE_H5.md`, ADR `docs/ADR-H5-WHAT-THE-READER-SAYS-REACHES-THE-MODEL.md`.
   - An information trace per run (`research/source-to-model/trace/information-trace.ts`): every statement of the

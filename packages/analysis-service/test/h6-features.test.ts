@@ -185,6 +185,9 @@ describe('H6: the new operations are offered to the description, from the regist
   it('ADD_SLAT_SCREEN and ADD_GABLE_FRAME are describing operations with prompts', () => {
     expect(DESCRIBE_OPERATIONS).toContain('ADD_SLAT_SCREEN')
     expect(DESCRIBE_OPERATIONS).toContain('ADD_GABLE_FRAME')
+    // after the roof stage: the reader states the roof form where two roofs meet
+    expect(DESCRIBE_OPERATIONS).toContain('SET_ROOF_JOIN')
+    expect(MODEL_DESCRIBE_SYSTEM).toContain('SET_ROOF_JOIN —')
     expect(operationsPrompt(DESCRIBE_OPERATIONS)).toContain(CAPABILITIES.ADD_GABLE_FRAME.prompt)
     expect(MODEL_DESCRIBE_SYSTEM).toContain('ADD_SLAT_SCREEN')
   })

@@ -170,8 +170,25 @@ export function assignRoofAssemblies(model: CanonicalBuildingModel): { model: Ca
     assembled.push(r.id)
     return { ...r, assembly: { ...spec, rafter: { ...spec.rafter }, batten: { ...spec.batten }, covering: { ...spec.covering }, verge: { ...spec.verge }, ridge: { ...spec.ridge } } }
   })
-  return assembled.length === 0 ? { model, assembled } : { model: { ...model, roofs }, assembled }
+  // Stage R: a roof of planes (a ROOF assembly) is built the same way — every plane pitched as a tiled roof is and deep
+  // enough for its rafters — and its valleys are lined (`ROOF_VALLEY_FLASHING`)
+  const planeById = new Map(model.roofPlanes.map((p) => [p.id, p]))
+  let changed = false
+  const assemblies = model.assemblies.map((a) => {
+    if (a.kind !== 'ROOF' || a.module) return a
+    const planes = a.planeIds.map((id) => planeById.get(id))
+    if (planes.length === 0 || planes.some((p) => !p || p.pitchDeg < ROOF_ASSEMBLY_MIN_PITCH_DEG || p.thickness < spec.rafter.depth)) return a
+    assembled.push(a.id)
+    changed = true
+    const hasValley = model.roofEdges.some((e) => e.kind === 'VALLEY' && a.edgeIds.includes(e.id))
+    return { ...a, module: { ...spec, rafter: { ...spec.rafter }, batten: { ...spec.batten }, covering: { ...spec.covering }, verge: { ...spec.verge }, ridge: { ...spec.ridge }, ...(hasValley ? { valley: { ...ROOF_VALLEY_FLASHING } } : {}) } }
+  })
+  if (assembled.length === 0) return { model, assembled }
+  return { model: { ...model, roofs, ...(changed ? { assemblies } : {}) }, assembled }
 }
+
+/** Stage R: the sheet lining a valley of a roof of planes, 15 cm up each slope from the crease (a display assumption). */
+export const ROOF_VALLEY_FLASHING = { kind: 'FLASHING', lap: 0.15 } as const
 
 /** v3.55.4: the furthest a flat roof's edge band may stop below its parapet walls' top and still be meant to meet it. */
 export const PARAPET_BAND_SNAP_M = 0.1
