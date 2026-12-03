@@ -12,6 +12,20 @@
 
 ## Current summary (read first)
 
+- **v3.61.0 (2026-12-03): stage H5 — what the reader says reaches the model; Bakopy re-delivered — APK 1381.**
+  Report `stage-reports/artifacts/v3600/STAGE_H5.md`, ADR `docs/ADR-H5-WHAT-THE-READER-SAYS-REACHES-THE-MODEL.md`.
+  - An information trace per run (`research/source-to-model/trace/information-trace.ts`): every statement of the
+    remote reader with its fate in the analyzer. On Bakopy the half-wall glazing WAS named three times and refused by
+    the analyzer; the pergola was named twice and had no operation; the post was named by nobody.
+  - Five general rules, each tested: a smaller copy of a picture is not sent again; an opening mostly (≥ 60 %) inside a
+    new opening is absorbed; ADD_PERGOLA (registry and executor 1.13.0); the plan keeps an opening's place against an
+    elevation sketch (≤ 0.4 m); a glazed opening under a raked head gets a window fill. No change asked in prose.
+  - Depth per role: description at the higher effort reads more (14 → 18 statements); by itself it built nothing
+    better. Larger source pictures do not exist on the page.
+  - The independent test (stage B, `STAGE_B_MARCOWKI_FROM_SCRATCH.md`): Marcówki from scratch 21/34 OWNER look points
+    (H5 settings 24/34) against the showcase's 34/34.
+  - The shipped Bakopy scene is H5's final delivered run, unedited (`bakopy-g2e-v3610`, owner-v3610). Still missing: the
+    wing roof's module, two glazed doors ("no host wall"), the slat screen, run-to-run variance (6–8 of 13 openings).
 - **v3.60.2 (2026-12-03): stage H4 — the reader DESCRIBES, the analyzer PLACES; a second house through the link — APK 1380.**
   Report `stage-reports/artifacts/v3600/STAGE_H4.md`, ADR `docs/ADR-V3600-THE-READER-DESCRIBES-THE-ANALYZER-PLACES.md`.
   - Why no run ever proposed a module (read from the recorded H3 exchanges): the question was never asked (the check

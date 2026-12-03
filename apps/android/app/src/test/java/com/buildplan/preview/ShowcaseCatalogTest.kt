@@ -25,7 +25,7 @@ class ShowcaseCatalogTest {
     fun `exactly one shipped scene is the showcase, and it is the Marcowki delivery of the 1-1 audit`() {
         val marked = TestScenes.index.filter { it.showcase != null }
         // v3.60.2: the showcase first, then the first house delivered through the link (stage H4), honestly named
-        assertEquals(listOf("marcowki-c-v35501", "bakopy-g2e-v3600"), marked.map { it.key })
+        assertEquals(listOf("marcowki-c-v35501", "bakopy-g2e-v3610"), marked.map { it.key })
         assertEquals("Dom w bakopach", marked[1].showcase?.title)
         assertTrue(marked[1].showcase?.subtitle.orEmpty().contains("bez ręcznych poprawek"))
         val entry = marked.first()

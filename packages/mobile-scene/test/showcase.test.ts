@@ -16,7 +16,7 @@ describe('the showcase scene', () => {
     const marked = SCENES.filter((s) => s.showcase)
     // v3.55.1: the showcase is v35423 through the general delivery rules; v35423 stays, frozen, for comparison
     // v3.60.2: the app also ships the first house delivered through the link (stage H4), honestly named
-    expect(marked.map((s) => s.key)).toEqual(['marcowki-c-v35501', 'bakopy-g2e-v3600'])
+    expect(marked.map((s) => s.key)).toEqual(['marcowki-c-v35501', 'bakopy-g2e-v3610'])
     expect(marked[1].showcase).toEqual({ title: 'Dom w bakopach', subtitle: 'Z linku przez analizator i API — bez ręcznych poprawek', short: 'Bakopy' })
     const [spec] = marked
     expect(spec.showcase?.title).toBe('Dom w marcówkach')
@@ -44,7 +44,7 @@ describe('the showcase scene', () => {
     if (!existsSync(indexPath)) return
     const index = JSON.parse(readFileSync(indexPath, 'utf8')) as { key: string; contentHash: string; showcase?: { title: string; subtitle: string } }[]
     const marked = index.filter((e) => e.showcase)
-    expect(marked.map((e) => e.key)).toEqual(['marcowki-c-v35501', 'bakopy-g2e-v3600'])
+    expect(marked.map((e) => e.key)).toEqual(['marcowki-c-v35501', 'bakopy-g2e-v3610'])
     expect(marked[0].showcase).toEqual(SCENES.find((s) => s.key === 'marcowki-c-v35501')?.showcase)
     expect(marked[0].contentHash).toBe('c89ac4ef412337addfc53d56de2088876a8db741926359cb41936e888f5acc0a')
   })

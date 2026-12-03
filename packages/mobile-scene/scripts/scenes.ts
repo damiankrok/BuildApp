@@ -965,19 +965,21 @@ export const SCENES: readonly SceneSpec[] = [
   },
   // v3.60.2 (OWNER, 2026-12-02: "zrób dom w Bakopach. Z API nie poprawiaj ręcznie, tylko poprawiaj komunikację między
   // nimi … ma działać uniwersalnie"): the first house delivered THROUGH THE LINK — its public project page read by the
-  // analyzer, described and corrected by the remote reader (stage H4, live run 2), through the delivery rules. The
-  // model is exactly what that run delivered; nothing is edited by hand. What is wrong with it (the wing's roof has
-  // no module, no gable frame, most joinery default) is listed in stage-reports/artifacts/v3600/STAGE_H4.md.
+  // analyzer, described and corrected by the remote reader, through the delivery rules. v3.61.0 (OWNER on APK 1380:
+  // "nie zgadzają się okna ani wymiary … okno na pół ściany … słup … ani drewnianej konstrukcji nie ma"): replaced by
+  // what stage H5's final live run delivered after the reader↔analyzer fixes (the half-wall glazing built, the pergolas
+  // built by the new ADD_PERGOLA). The model is exactly what that run delivered; nothing is edited by hand. What is
+  // still wrong with it is listed in stage-reports/artifacts/v3600/STAGE_H5.md.
   {
-    key: 'bakopy-g2e-v3600',
-    title: 'Bakopy G2E — z linku przez analizator i API v3.60.2 (oddany, bez poprawek ręcznych)',
-    subtitle: 'ODDANY przez bieg H4/2: opis modułów i korekty zdalnego czytnika; skrzydło bez modułu dachu, bez ramy szczytu',
+    key: 'bakopy-g2e-v3610',
+    title: 'Bakopy G2E — z linku przez analizator i API v3.61.0 (oddany, bez poprawek ręcznych)',
+    subtitle: 'ODDANY przez bieg H5/final: przeszklenie szczytu skrzydła, pergole; skrzydło bez modułu dachu, część otworów niezbudowana',
     showcase: {
       title: 'Dom w bakopach',
       subtitle: 'Z linku przez analizator i API — bez ręcznych poprawek',
       short: 'Bakopy',
     },
-    build: () => sealedOwnerModel('bakopy-g2e-v3600', 'fa04d893678bec885b53c770246149729e9a1f5d0e9f41ce3240a7fbb386d8ad', 'owner-v3600'),
+    build: () => sealedOwnerModel('bakopy-g2e-v3610', 'b5de2fd46676af945314c9d3e9edc1758bd08a41d661526844d6071338801a20', 'owner-v3610'),
   },
 ]
 

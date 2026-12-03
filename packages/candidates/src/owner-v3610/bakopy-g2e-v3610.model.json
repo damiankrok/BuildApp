@@ -1,5 +1,74 @@
 {
-  "assemblies": [],
+  "assemblies": [
+    {
+      "coverage": "OPEN",
+      "evidence": {
+        "interpretation": "a pergola seen face-on on picture 5 (rear side) and end-on on picture 3 (right side), against ring-attached-0-0-w2",
+        "status": "SOURCE_DERIVED"
+      },
+      "hostIds": [
+        "ring-attached-0-0-w2"
+      ],
+      "id": "pergola-rear-55a59d",
+      "kind": "PERGOLA",
+      "missing": [
+        "the members' sections and the spacing of the beams between are display assumptions"
+      ],
+      "postIds": [
+        "pergola-rear-55a59d-post-0",
+        "pergola-rear-55a59d-post-1"
+      ],
+      "primaryBeamIds": [
+        "pergola-rear-55a59d-beam",
+        "pergola-rear-55a59d-ledger"
+      ],
+      "quality": "PARTIAL",
+      "secondaryBeamIds": [
+        "pergola-rear-55a59d-rafter-0",
+        "pergola-rear-55a59d-rafter-1",
+        "pergola-rear-55a59d-rafter-2",
+        "pergola-rear-55a59d-rafter-3",
+        "pergola-rear-55a59d-rafter-4",
+        "pergola-rear-55a59d-rafter-5",
+        "pergola-rear-55a59d-rafter-6",
+        "pergola-rear-55a59d-rafter-7",
+        "pergola-rear-55a59d-rafter-8",
+        "pergola-rear-55a59d-rafter-9",
+        "pergola-rear-55a59d-rafter-10"
+      ]
+    },
+    {
+      "coverage": "OPEN",
+      "evidence": {
+        "interpretation": "a pergola seen face-on on picture 3 (right side) and end-on on picture 4 (front side), against ring-attached-1-0-w1",
+        "status": "SOURCE_DERIVED"
+      },
+      "hostIds": [
+        "ring-attached-1-0-w1"
+      ],
+      "id": "pergola-right-0b4f03",
+      "kind": "PERGOLA",
+      "missing": [
+        "the members' sections and the spacing of the beams between are display assumptions"
+      ],
+      "postIds": [
+        "pergola-right-0b4f03-post-0",
+        "pergola-right-0b4f03-post-1"
+      ],
+      "primaryBeamIds": [
+        "pergola-right-0b4f03-beam",
+        "pergola-right-0b4f03-ledger"
+      ],
+      "quality": "PARTIAL",
+      "secondaryBeamIds": [
+        "pergola-right-0b4f03-rafter-0",
+        "pergola-right-0b4f03-rafter-1",
+        "pergola-right-0b4f03-rafter-2",
+        "pergola-right-0b4f03-rafter-3",
+        "pergola-right-0b4f03-rafter-4"
+      ]
+    }
+  ],
   "balconies": [],
   "building": {
     "id": "bld-auto-v2",
@@ -16,11 +85,11 @@
       },
       "footprint": {
         "maxX": 3.924161,
-        "maxZ": 7.964046,
+        "maxZ": 7.913563,
         "minX": 3.302529,
-        "minZ": 7.143677
+        "minZ": 7.090078
       },
-      "height": 6.783051,
+      "height": 6.78873,
       "id": "chimney-fix-left-429d0c",
       "levelId": "lvl-0",
       "materialId": "mat-chimney"
@@ -35,11 +104,11 @@
       },
       "footprint": {
         "maxX": 7.828787,
-        "maxZ": 12.162979,
+        "maxZ": 12.128899,
         "minX": 7.187729,
-        "minZ": 11.543847
+        "minZ": 11.511503
       },
-      "height": 6.510872,
+      "height": 6.512532,
       "id": "chimney-fix-right-6382c3",
       "levelId": "lvl-0",
       "materialId": "mat-chimney"
@@ -209,15 +278,15 @@
           }
         ]
       },
-      "frameDepth": 0.078632,
-      "frameInset": 0.01,
+      "frameDepth": 0.12,
+      "frameInset": 0.1,
       "frameWidth": 0.06,
       "hingeSide": "LEFT",
       "id": "opening-0-east-1-0-leaf",
-      "leafThickness": 0.039316,
+      "leafThickness": 0.045,
       "materialId": "mat-glass",
       "module": {
-        "type": "ENTRANCE_DOOR"
+        "type": "BALCONY_DOOR"
       },
       "openAngle": 0,
       "openingId": "opening-0-east-1-0",
@@ -228,45 +297,38 @@
         "mullionWidth": 0.04,
         "panels": [
           {
-            "fraction": 1,
+            "fraction": 0.453394,
+            "kind": "GLAZED"
+          },
+          {
+            "fraction": 0.546606,
             "glazing": "FULL",
-            "hinge": "LEFT",
+            "hinge": "RIGHT",
             "kind": "LEAF"
           }
         ]
       },
-      "frameDepth": 0.078632,
-      "frameInset": 0.01,
+      "frameDepth": 0.12,
+      "frameInset": 0.1,
       "frameWidth": 0.06,
-      "hingeSide": "LEFT",
+      "hingeSide": "RIGHT",
       "id": "opening-0-east-1-1-leaf",
-      "leafThickness": 0.039316,
+      "leafThickness": 0.045,
       "materialId": "mat-glass",
       "module": {
-        "type": "ENTRANCE_DOOR"
+        "type": "BALCONY_DOOR"
       },
       "openAngle": 0,
       "openingId": "opening-0-east-1-1",
       "swing": "IN"
     },
     {
-      "assembly": {
-        "mullionWidth": 0.04,
-        "panels": [
-          {
-            "fraction": 1,
-            "glazing": "NONE",
-            "hinge": "LEFT",
-            "kind": "LEAF"
-          }
-        ]
-      },
-      "frameDepth": 0.078632,
-      "frameInset": 0.01,
+      "frameDepth": 0.12,
+      "frameInset": 0.1,
       "frameWidth": 0.06,
       "hingeSide": "LEFT",
       "id": "opening-0-front-0-2-leaf",
-      "leafThickness": 0.039316,
+      "leafThickness": 0.045,
       "materialId": "mat-timber",
       "module": {
         "type": "ENTRANCE_DOOR"
@@ -325,21 +387,6 @@
       },
       "openAngle": 0,
       "openingId": "opening-0-west-3-2",
-      "swing": "IN"
-    },
-    {
-      "frameDepth": 0.12,
-      "frameInset": 0.1,
-      "frameWidth": 0.06,
-      "hingeSide": "LEFT",
-      "id": "shared-opening-0-east-1-2-leaf",
-      "leafThickness": 0.045,
-      "materialId": "mat-timber",
-      "module": {
-        "type": "ENTRANCE_DOOR"
-      },
-      "openAngle": 0,
-      "openingId": "shared-opening-0-east-1-2",
       "swing": "IN"
     },
     {
@@ -439,7 +486,634 @@
       "name": "Ground"
     }
   ],
-  "linearSolids": [],
+  "linearSolids": [
+    {
+      "depth": 0.08,
+      "end": {
+        "x": 14.996981,
+        "y": 2.629066,
+        "z": 18.053615
+      },
+      "evidence": {
+        "interpretation": "the outer beam of the pergola read from pictures 5 and 3; its section is a display assumption",
+        "properties": {
+          "depth": "ASSUMED",
+          "width": "ASSUMED"
+        },
+        "status": "ASSUMED"
+      },
+      "id": "pergola-rear-55a59d-beam",
+      "levelId": "lvl-0",
+      "materialId": "mat-render-dark",
+      "role": "PERGOLA_BEAM",
+      "start": {
+        "x": 8.689249,
+        "y": 2.629066,
+        "z": 18.053615
+      },
+      "width": 0.22
+    },
+    {
+      "depth": 0.08,
+      "end": {
+        "x": 14.996981,
+        "y": 2.629066,
+        "z": 14.89
+      },
+      "evidence": {
+        "interpretation": "the ledger on the wall of the pergola read from pictures 5 and 3; its section is a display assumption",
+        "properties": {
+          "depth": "ASSUMED",
+          "width": "ASSUMED"
+        },
+        "status": "ASSUMED"
+      },
+      "hostId": "ring-attached-0-0-w2",
+      "id": "pergola-rear-55a59d-ledger",
+      "levelId": "lvl-0",
+      "materialId": "mat-render-dark",
+      "role": "PERGOLA_BEAM",
+      "start": {
+        "x": 8.689249,
+        "y": 2.629066,
+        "z": 14.89
+      },
+      "width": 0.22
+    },
+    {
+      "depth": 0.14,
+      "end": {
+        "x": 8.759249,
+        "y": 2.519066,
+        "z": 18.053615
+      },
+      "evidence": {
+        "interpretation": "a post of the pergola: its place along the side from picture 5, the frame's outer edge from picture 3; two posts, one at each end (no count stated)",
+        "properties": {
+          "depth": "ASSUMED",
+          "width": "ASSUMED"
+        },
+        "status": "SOURCE_DERIVED"
+      },
+      "id": "pergola-rear-55a59d-post-0",
+      "levelId": "lvl-0",
+      "materialId": "mat-render-dark",
+      "role": "PERGOLA_POST",
+      "start": {
+        "x": 8.759249,
+        "y": 0,
+        "z": 18.053615
+      },
+      "width": 0.14
+    },
+    {
+      "depth": 0.14,
+      "end": {
+        "x": 14.926981,
+        "y": 2.519066,
+        "z": 18.053615
+      },
+      "evidence": {
+        "interpretation": "a post of the pergola: its place along the side from picture 5, the frame's outer edge from picture 3; two posts, one at each end (no count stated)",
+        "properties": {
+          "depth": "ASSUMED",
+          "width": "ASSUMED"
+        },
+        "status": "SOURCE_DERIVED"
+      },
+      "id": "pergola-rear-55a59d-post-1",
+      "levelId": "lvl-0",
+      "materialId": "mat-render-dark",
+      "role": "PERGOLA_POST",
+      "start": {
+        "x": 14.926981,
+        "y": 0,
+        "z": 18.053615
+      },
+      "width": 0.14
+    },
+    {
+      "depth": 0.048,
+      "end": {
+        "x": 8.729249,
+        "y": 2.816066,
+        "z": 18.123615
+      },
+      "evidence": {
+        "interpretation": "a beam between of the pergola read from pictures 5 and 3; laid every 0.6 m and its section are display assumptions (not read)",
+        "properties": {
+          "depth": "ASSUMED",
+          "width": "ASSUMED"
+        },
+        "status": "ASSUMED"
+      },
+      "id": "pergola-rear-55a59d-rafter-0",
+      "levelId": "lvl-0",
+      "materialId": "mat-render-dark",
+      "role": "PERGOLA_BEAM",
+      "start": {
+        "x": 8.729249,
+        "y": 2.816066,
+        "z": 14.85
+      },
+      "width": 0.154
+    },
+    {
+      "depth": 0.048,
+      "end": {
+        "x": 9.352022,
+        "y": 2.816066,
+        "z": 18.123615
+      },
+      "evidence": {
+        "interpretation": "a beam between of the pergola read from pictures 5 and 3; laid every 0.6 m and its section are display assumptions (not read)",
+        "properties": {
+          "depth": "ASSUMED",
+          "width": "ASSUMED"
+        },
+        "status": "ASSUMED"
+      },
+      "id": "pergola-rear-55a59d-rafter-1",
+      "levelId": "lvl-0",
+      "materialId": "mat-render-dark",
+      "role": "PERGOLA_BEAM",
+      "start": {
+        "x": 9.352022,
+        "y": 2.816066,
+        "z": 14.85
+      },
+      "width": 0.154
+    },
+    {
+      "depth": 0.048,
+      "end": {
+        "x": 14.956981,
+        "y": 2.816066,
+        "z": 18.123615
+      },
+      "evidence": {
+        "interpretation": "a beam between of the pergola read from pictures 5 and 3; laid every 0.6 m and its section are display assumptions (not read)",
+        "properties": {
+          "depth": "ASSUMED",
+          "width": "ASSUMED"
+        },
+        "status": "ASSUMED"
+      },
+      "id": "pergola-rear-55a59d-rafter-10",
+      "levelId": "lvl-0",
+      "materialId": "mat-render-dark",
+      "role": "PERGOLA_BEAM",
+      "start": {
+        "x": 14.956981,
+        "y": 2.816066,
+        "z": 14.85
+      },
+      "width": 0.154
+    },
+    {
+      "depth": 0.048,
+      "end": {
+        "x": 9.974795,
+        "y": 2.816066,
+        "z": 18.123615
+      },
+      "evidence": {
+        "interpretation": "a beam between of the pergola read from pictures 5 and 3; laid every 0.6 m and its section are display assumptions (not read)",
+        "properties": {
+          "depth": "ASSUMED",
+          "width": "ASSUMED"
+        },
+        "status": "ASSUMED"
+      },
+      "id": "pergola-rear-55a59d-rafter-2",
+      "levelId": "lvl-0",
+      "materialId": "mat-render-dark",
+      "role": "PERGOLA_BEAM",
+      "start": {
+        "x": 9.974795,
+        "y": 2.816066,
+        "z": 14.85
+      },
+      "width": 0.154
+    },
+    {
+      "depth": 0.048,
+      "end": {
+        "x": 10.597569,
+        "y": 2.816066,
+        "z": 18.123615
+      },
+      "evidence": {
+        "interpretation": "a beam between of the pergola read from pictures 5 and 3; laid every 0.6 m and its section are display assumptions (not read)",
+        "properties": {
+          "depth": "ASSUMED",
+          "width": "ASSUMED"
+        },
+        "status": "ASSUMED"
+      },
+      "id": "pergola-rear-55a59d-rafter-3",
+      "levelId": "lvl-0",
+      "materialId": "mat-render-dark",
+      "role": "PERGOLA_BEAM",
+      "start": {
+        "x": 10.597569,
+        "y": 2.816066,
+        "z": 14.85
+      },
+      "width": 0.154
+    },
+    {
+      "depth": 0.048,
+      "end": {
+        "x": 11.220342,
+        "y": 2.816066,
+        "z": 18.123615
+      },
+      "evidence": {
+        "interpretation": "a beam between of the pergola read from pictures 5 and 3; laid every 0.6 m and its section are display assumptions (not read)",
+        "properties": {
+          "depth": "ASSUMED",
+          "width": "ASSUMED"
+        },
+        "status": "ASSUMED"
+      },
+      "id": "pergola-rear-55a59d-rafter-4",
+      "levelId": "lvl-0",
+      "materialId": "mat-render-dark",
+      "role": "PERGOLA_BEAM",
+      "start": {
+        "x": 11.220342,
+        "y": 2.816066,
+        "z": 14.85
+      },
+      "width": 0.154
+    },
+    {
+      "depth": 0.048,
+      "end": {
+        "x": 11.843115,
+        "y": 2.816066,
+        "z": 18.123615
+      },
+      "evidence": {
+        "interpretation": "a beam between of the pergola read from pictures 5 and 3; laid every 0.6 m and its section are display assumptions (not read)",
+        "properties": {
+          "depth": "ASSUMED",
+          "width": "ASSUMED"
+        },
+        "status": "ASSUMED"
+      },
+      "id": "pergola-rear-55a59d-rafter-5",
+      "levelId": "lvl-0",
+      "materialId": "mat-render-dark",
+      "role": "PERGOLA_BEAM",
+      "start": {
+        "x": 11.843115,
+        "y": 2.816066,
+        "z": 14.85
+      },
+      "width": 0.154
+    },
+    {
+      "depth": 0.048,
+      "end": {
+        "x": 12.465888,
+        "y": 2.816066,
+        "z": 18.123615
+      },
+      "evidence": {
+        "interpretation": "a beam between of the pergola read from pictures 5 and 3; laid every 0.6 m and its section are display assumptions (not read)",
+        "properties": {
+          "depth": "ASSUMED",
+          "width": "ASSUMED"
+        },
+        "status": "ASSUMED"
+      },
+      "id": "pergola-rear-55a59d-rafter-6",
+      "levelId": "lvl-0",
+      "materialId": "mat-render-dark",
+      "role": "PERGOLA_BEAM",
+      "start": {
+        "x": 12.465888,
+        "y": 2.816066,
+        "z": 14.85
+      },
+      "width": 0.154
+    },
+    {
+      "depth": 0.048,
+      "end": {
+        "x": 13.088661,
+        "y": 2.816066,
+        "z": 18.123615
+      },
+      "evidence": {
+        "interpretation": "a beam between of the pergola read from pictures 5 and 3; laid every 0.6 m and its section are display assumptions (not read)",
+        "properties": {
+          "depth": "ASSUMED",
+          "width": "ASSUMED"
+        },
+        "status": "ASSUMED"
+      },
+      "id": "pergola-rear-55a59d-rafter-7",
+      "levelId": "lvl-0",
+      "materialId": "mat-render-dark",
+      "role": "PERGOLA_BEAM",
+      "start": {
+        "x": 13.088661,
+        "y": 2.816066,
+        "z": 14.85
+      },
+      "width": 0.154
+    },
+    {
+      "depth": 0.048,
+      "end": {
+        "x": 13.711435,
+        "y": 2.816066,
+        "z": 18.123615
+      },
+      "evidence": {
+        "interpretation": "a beam between of the pergola read from pictures 5 and 3; laid every 0.6 m and its section are display assumptions (not read)",
+        "properties": {
+          "depth": "ASSUMED",
+          "width": "ASSUMED"
+        },
+        "status": "ASSUMED"
+      },
+      "id": "pergola-rear-55a59d-rafter-8",
+      "levelId": "lvl-0",
+      "materialId": "mat-render-dark",
+      "role": "PERGOLA_BEAM",
+      "start": {
+        "x": 13.711435,
+        "y": 2.816066,
+        "z": 14.85
+      },
+      "width": 0.154
+    },
+    {
+      "depth": 0.048,
+      "end": {
+        "x": 14.334208,
+        "y": 2.816066,
+        "z": 18.123615
+      },
+      "evidence": {
+        "interpretation": "a beam between of the pergola read from pictures 5 and 3; laid every 0.6 m and its section are display assumptions (not read)",
+        "properties": {
+          "depth": "ASSUMED",
+          "width": "ASSUMED"
+        },
+        "status": "ASSUMED"
+      },
+      "id": "pergola-rear-55a59d-rafter-9",
+      "levelId": "lvl-0",
+      "materialId": "mat-render-dark",
+      "role": "PERGOLA_BEAM",
+      "start": {
+        "x": 14.334208,
+        "y": 2.816066,
+        "z": 14.85
+      },
+      "width": 0.154
+    },
+    {
+      "depth": 0.08,
+      "end": {
+        "x": 8.30515,
+        "y": 2.937148,
+        "z": 2.728547
+      },
+      "evidence": {
+        "interpretation": "the outer beam of the pergola read from pictures 3 and 4; its section is a display assumption",
+        "properties": {
+          "depth": "ASSUMED",
+          "width": "ASSUMED"
+        },
+        "status": "ASSUMED"
+      },
+      "id": "pergola-right-0b4f03-beam",
+      "levelId": "lvl-0",
+      "materialId": "mat-timber",
+      "role": "PERGOLA_BEAM",
+      "start": {
+        "x": 8.30515,
+        "y": 2.937148,
+        "z": 0.039887
+      },
+      "width": 0.22
+    },
+    {
+      "depth": 0.08,
+      "end": {
+        "x": 6.859249,
+        "y": 2.937148,
+        "z": 2.728547
+      },
+      "evidence": {
+        "interpretation": "the ledger on the wall of the pergola read from pictures 3 and 4; its section is a display assumption",
+        "properties": {
+          "depth": "ASSUMED",
+          "width": "ASSUMED"
+        },
+        "status": "ASSUMED"
+      },
+      "hostId": "ring-attached-1-0-w1",
+      "id": "pergola-right-0b4f03-ledger",
+      "levelId": "lvl-0",
+      "materialId": "mat-timber",
+      "role": "PERGOLA_BEAM",
+      "start": {
+        "x": 6.859249,
+        "y": 2.937148,
+        "z": 0.039887
+      },
+      "width": 0.22
+    },
+    {
+      "depth": 0.14,
+      "end": {
+        "x": 8.30515,
+        "y": 2.827148,
+        "z": 0.109887
+      },
+      "evidence": {
+        "interpretation": "a post of the pergola: its place along the side from picture 3, the frame's outer edge from picture 4; 2 posts as the picture shows",
+        "properties": {
+          "depth": "ASSUMED",
+          "width": "ASSUMED"
+        },
+        "status": "SOURCE_DERIVED"
+      },
+      "id": "pergola-right-0b4f03-post-0",
+      "levelId": "lvl-0",
+      "materialId": "mat-timber",
+      "role": "PERGOLA_POST",
+      "start": {
+        "x": 8.30515,
+        "y": 0,
+        "z": 0.109887
+      },
+      "width": 0.14
+    },
+    {
+      "depth": 0.14,
+      "end": {
+        "x": 8.30515,
+        "y": 2.827148,
+        "z": 2.658547
+      },
+      "evidence": {
+        "interpretation": "a post of the pergola: its place along the side from picture 3, the frame's outer edge from picture 4; 2 posts as the picture shows",
+        "properties": {
+          "depth": "ASSUMED",
+          "width": "ASSUMED"
+        },
+        "status": "SOURCE_DERIVED"
+      },
+      "id": "pergola-right-0b4f03-post-1",
+      "levelId": "lvl-0",
+      "materialId": "mat-timber",
+      "role": "PERGOLA_POST",
+      "start": {
+        "x": 8.30515,
+        "y": 0,
+        "z": 2.658547
+      },
+      "width": 0.14
+    },
+    {
+      "depth": 0.048,
+      "end": {
+        "x": 8.37515,
+        "y": 3.124148,
+        "z": 0.079887
+      },
+      "evidence": {
+        "interpretation": "a beam between of the pergola read from pictures 3 and 4; laid every 0.6 m and its section are display assumptions (not read)",
+        "properties": {
+          "depth": "ASSUMED",
+          "width": "ASSUMED"
+        },
+        "status": "ASSUMED"
+      },
+      "id": "pergola-right-0b4f03-rafter-0",
+      "levelId": "lvl-0",
+      "materialId": "mat-timber",
+      "role": "PERGOLA_BEAM",
+      "start": {
+        "x": 6.819249,
+        "y": 3.124148,
+        "z": 0.079887
+      },
+      "width": 0.154
+    },
+    {
+      "depth": 0.048,
+      "end": {
+        "x": 8.37515,
+        "y": 3.124148,
+        "z": 0.732052
+      },
+      "evidence": {
+        "interpretation": "a beam between of the pergola read from pictures 3 and 4; laid every 0.6 m and its section are display assumptions (not read)",
+        "properties": {
+          "depth": "ASSUMED",
+          "width": "ASSUMED"
+        },
+        "status": "ASSUMED"
+      },
+      "id": "pergola-right-0b4f03-rafter-1",
+      "levelId": "lvl-0",
+      "materialId": "mat-timber",
+      "role": "PERGOLA_BEAM",
+      "start": {
+        "x": 6.819249,
+        "y": 3.124148,
+        "z": 0.732052
+      },
+      "width": 0.154
+    },
+    {
+      "depth": 0.048,
+      "end": {
+        "x": 8.37515,
+        "y": 3.124148,
+        "z": 1.384217
+      },
+      "evidence": {
+        "interpretation": "a beam between of the pergola read from pictures 3 and 4; laid every 0.6 m and its section are display assumptions (not read)",
+        "properties": {
+          "depth": "ASSUMED",
+          "width": "ASSUMED"
+        },
+        "status": "ASSUMED"
+      },
+      "id": "pergola-right-0b4f03-rafter-2",
+      "levelId": "lvl-0",
+      "materialId": "mat-timber",
+      "role": "PERGOLA_BEAM",
+      "start": {
+        "x": 6.819249,
+        "y": 3.124148,
+        "z": 1.384217
+      },
+      "width": 0.154
+    },
+    {
+      "depth": 0.048,
+      "end": {
+        "x": 8.37515,
+        "y": 3.124148,
+        "z": 2.036382
+      },
+      "evidence": {
+        "interpretation": "a beam between of the pergola read from pictures 3 and 4; laid every 0.6 m and its section are display assumptions (not read)",
+        "properties": {
+          "depth": "ASSUMED",
+          "width": "ASSUMED"
+        },
+        "status": "ASSUMED"
+      },
+      "id": "pergola-right-0b4f03-rafter-3",
+      "levelId": "lvl-0",
+      "materialId": "mat-timber",
+      "role": "PERGOLA_BEAM",
+      "start": {
+        "x": 6.819249,
+        "y": 3.124148,
+        "z": 2.036382
+      },
+      "width": 0.154
+    },
+    {
+      "depth": 0.048,
+      "end": {
+        "x": 8.37515,
+        "y": 3.124148,
+        "z": 2.688547
+      },
+      "evidence": {
+        "interpretation": "a beam between of the pergola read from pictures 3 and 4; laid every 0.6 m and its section are display assumptions (not read)",
+        "properties": {
+          "depth": "ASSUMED",
+          "width": "ASSUMED"
+        },
+        "status": "ASSUMED"
+      },
+      "id": "pergola-right-0b4f03-rafter-4",
+      "levelId": "lvl-0",
+      "materialId": "mat-timber",
+      "role": "PERGOLA_BEAM",
+      "start": {
+        "x": 6.819249,
+        "y": 3.124148,
+        "z": 2.688547
+      },
+      "width": 0.154
+    }
+  ],
   "materials": [
     {
       "color": "#6d6a66",
@@ -469,11 +1143,11 @@
       "name": "Partition"
     },
     {
-      "color": "#65767d",
+      "color": "#657787",
       "finishClass": "RENDER",
       "id": "mat-render-dark",
       "name": "Dark render",
-      "note": "SOURCE_DERIVED: the median sRGB of 6042 pixels inside the dark render outlines on 1 source picture(s) (appearance consumer 1.2.0, stage F)"
+      "note": "SOURCE_DERIVED: the median sRGB of 3872 pixels inside the dark render outlines on 1 source picture(s) (appearance consumer 1.3.0, stage F)"
     },
     {
       "color": "#8e8983",
@@ -498,11 +1172,11 @@
       "name": "Terrace paving"
     },
     {
-      "color": "#7c5745",
+      "color": "#7d5846",
       "finishClass": "TIMBER_VERTICAL",
       "id": "mat-timber",
       "name": "Timber cladding",
-      "note": "SOURCE_DERIVED: the median sRGB of 2451 pixels inside the timber outlines on 1 source picture(s) (appearance consumer 1.2.0, stage F)"
+      "note": "SOURCE_DERIVED: the median sRGB of 2494 pixels inside the timber outlines on 1 source picture(s) (appearance consumer 1.3.0, stage F)"
     },
     {
       "color": "#ece9e2",
@@ -678,61 +1352,76 @@
       "width": 0.868672
     },
     {
-      "height": 2.176948,
-      "id": "opening-0-east-1-0",
-      "kind": "DOOR",
-      "offset": 12.264075,
-      "sill": 0.084069,
-      "wallId": "ring-main-0-w1",
-      "width": 1.657676
-    },
-    {
-      "height": 2.19692,
-      "id": "opening-0-east-1-1",
-      "kind": "DOOR",
-      "offset": 9.128471,
-      "sill": 0.064097,
-      "wallId": "ring-main-0-w1",
-      "width": 1.677648
-    },
-    {
       "evidence": {
-        "interpretation": "a 2.79 m gap in the east wall of attached-0 on storey 0, printed 280/70, not read on an elevation",
+        "interpretation": "a 1.80 m gap in the east wall of main on storey 0, no callout read, not read on an elevation; drawn like opening-0-east-1-1 (the same width on this wall, printed)",
         "properties": {
           "head": "SOURCE_DERIVED",
-          "height": "UNRESOLVED",
+          "height": "ASSUMED",
           "kind": "VISUAL_INFERRED",
           "offset": "SOURCE_DERIVED",
           "sill": "ASSUMED",
+          "width": "SOURCE_DERIVED"
+        },
+        "status": "ASSUMED"
+      },
+      "height": 2.3,
+      "id": "opening-0-east-1-0",
+      "kind": "DOOR",
+      "offset": 11.918103,
+      "sill": 0,
+      "wallId": "ring-main-0-w1",
+      "width": 1.801897
+    },
+    {
+      "evidence": {
+        "interpretation": "a 1.78 m gap in the east wall of main on storey 0, printed 180/230, not read on an elevation",
+        "properties": {
+          "head": "SOURCE_DERIVED",
+          "height": "SOURCE_EXACT",
+          "kind": "SOURCE_DERIVED",
+          "offset": "SOURCE_DERIVED",
+          "sill": "SOURCE_DERIVED",
           "width": "SOURCE_EXACT"
         },
-        "status": "SOURCE_DERIVED"
+        "status": "SOURCE_CORROBORATED"
       },
-      "height": 0.7,
-      "id": "opening-0-east-5-0",
-      "kind": "WINDOW",
-      "offset": 4.951527,
-      "sill": 1.5,
-      "wallId": "ring-attached-0-0-w1",
-      "width": 2.8
+      "height": 2.3,
+      "id": "opening-0-east-1-1",
+      "kind": "DOOR",
+      "offset": 8.794597,
+      "sill": 0,
+      "wallId": "ring-main-0-w1",
+      "width": 1.8
     },
     {
-      "height": 1.981452,
+      "evidence": {
+        "interpretation": "a 1.05 m gap in the front wall of main on storey 0, printed 105/210, not read on an elevation",
+        "properties": {
+          "head": "SOURCE_DERIVED",
+          "height": "SOURCE_EXACT",
+          "kind": "VISUAL_INFERRED",
+          "offset": "SOURCE_DERIVED",
+          "sill": "SOURCE_DERIVED",
+          "width": "SOURCE_EXACT"
+        },
+        "status": "SOURCE_CORROBORATED"
+      },
+      "height": 2.1,
       "id": "opening-0-front-0-2",
       "kind": "DOOR",
-      "offset": 6.721372,
-      "sill": 0.038852,
+      "offset": 6.9996,
+      "sill": 0,
       "wallId": "ring-main-0-w0",
-      "width": 0.9713
+      "width": 1.05
     },
     {
-      "height": 2.117434,
+      "height": 2.14247,
       "id": "opening-0-front-4-0",
       "kind": "WINDOW",
-      "offset": 1.761915,
-      "sill": 0.082566,
+      "offset": 1.789417,
+      "sill": 0.05753,
       "wallId": "ring-attached-0-0-w0",
-      "width": 2.797344
+      "width": 2.824165
     },
     {
       "evidence": {
@@ -759,10 +1448,10 @@
       "height": 2.156286,
       "id": "opening-0-rear-2-0",
       "kind": "WINDOW",
-      "offset": 5.48385,
-      "sill": 0.043714,
+      "offset": 5.353926,
+      "sill": 0.143714,
       "wallId": "ring-main-0-w2",
-      "width": 0.699336
+      "width": 0.792552
     },
     {
       "evidence": {
@@ -807,53 +1496,89 @@
       "width": 4
     },
     {
-      "height": 1.320594,
-      "id": "opening-0-west-3-0",
+      "evidence": {
+        "interpretation": "a 0.53 m gap in the west wall of attached-1 on storey 0, no callout read, not read on an elevation",
+        "properties": {
+          "head": "SOURCE_DERIVED",
+          "height": "ASSUMED",
+          "kind": "ASSUMED",
+          "offset": "SOURCE_DERIVED",
+          "sill": "ASSUMED",
+          "width": "SOURCE_DERIVED"
+        },
+        "status": "ASSUMED"
+      },
+      "height": 1.3,
+      "id": "opening-0-west-11-0",
       "kind": "WINDOW",
-      "offset": 4.401958,
-      "sill": 0.940423,
-      "wallId": "ring-main-0-w3",
-      "width": 2.120954
-    },
-    {
-      "height": 1.320594,
-      "id": "opening-0-west-3-1",
-      "kind": "WINDOW",
-      "offset": 7.983569,
-      "sill": 0.940423,
-      "wallId": "ring-main-0-w3",
-      "width": 2.100945
-    },
-    {
-      "height": 2.220999,
-      "id": "opening-0-west-3-2",
-      "kind": "DOOR",
-      "offset": 12.065405,
-      "sill": 0.040018,
-      "wallId": "ring-main-0-w3",
-      "width": 0.920414
+      "offset": 0.517611,
+      "sill": 0.9,
+      "wallId": "ring-attached-1-0-w3",
+      "width": 0.436337
     },
     {
       "evidence": {
-        "interpretation": "a 2.30 m gap in the east wall of main on storey 0, no callout read, not read on an elevation; this face is shared with attached-0, so the gap is a doorway between the two bodies",
+        "interpretation": "a 2.15 m gap in the west wall of main on storey 0, printed 220/140, not read on an elevation",
         "properties": {
-          "height": "ASSUMED"
+          "head": "SOURCE_DERIVED",
+          "height": "UNRESOLVED",
+          "kind": "VISUAL_INFERRED",
+          "offset": "SOURCE_DERIVED",
+          "sill": "ASSUMED",
+          "width": "SOURCE_EXACT"
         },
         "status": "SOURCE_DERIVED"
       },
-      "height": 2.1,
-      "id": "shared-opening-0-east-1-2",
+      "height": 1.4,
+      "id": "opening-0-west-3-0",
+      "kind": "WINDOW",
+      "offset": 4.585948,
+      "sill": 0.8,
+      "wallId": "ring-main-0-w3",
+      "width": 2.2
+    },
+    {
+      "evidence": {
+        "interpretation": "a 2.20 m gap in the west wall of main on storey 0, printed 220/140, not read on an elevation",
+        "properties": {
+          "head": "SOURCE_DERIVED",
+          "height": "SOURCE_EXACT",
+          "kind": "VISUAL_INFERRED",
+          "offset": "SOURCE_DERIVED",
+          "sill": "ASSUMED",
+          "width": "SOURCE_EXACT"
+        },
+        "status": "SOURCE_CORROBORATED"
+      },
+      "height": 1.4,
+      "id": "opening-0-west-3-1",
+      "kind": "WINDOW",
+      "offset": 8.139312,
+      "sill": 0.8,
+      "wallId": "ring-main-0-w3",
+      "width": 2.2
+    },
+    {
+      "height": 2.24952,
+      "id": "opening-0-west-3-2",
       "kind": "DOOR",
-      "leaves": [
-        {
-          "offset": 0.517611,
-          "wallId": "ring-attached-0-0-w3"
-        }
-      ],
-      "offset": 5.900817,
-      "sill": 0,
-      "wallId": "ring-main-0-w1",
-      "width": 2.239641
+      "offset": 12.111252,
+      "sill": 0.05048,
+      "wallId": "ring-main-0-w3",
+      "width": 0.943995
+    },
+    {
+      "head": {
+        "heightFar": 2.828072,
+        "kind": "RAKED"
+      },
+      "height": 4.38152,
+      "id": "shared-opening-0-east-1-2",
+      "kind": "WINDOW",
+      "offset": 5.341167,
+      "sill": 0.079664,
+      "wallId": "ring-attached-0-0-w1",
+      "width": 2.58908
     },
     {
       "evidence": {
@@ -1201,7 +1926,7 @@
         "maxX": 8.689249,
         "maxZ": 21.41,
         "minX": 0,
-        "minZ": -0.24
+        "minZ": -0.32
       },
       "id": "roof-main",
       "kind": "GABLE",
@@ -2102,46 +2827,7 @@
   "surfaceRegions": [
     {
       "evidence": {
-        "interpretation": "a dark render outline from finish-0f9648 (API_CONTOUR_READING): colour, not geometry",
-        "status": "VISUAL_INFERRED"
-      },
-      "face": "OUTER",
-      "hostId": "ring-attached-0-0-w1",
-      "id": "appearance-east-ring-attached-0-0-w1-dark-render-0",
-      "materialId": "mat-render-dark",
-      "outline": [
-        {
-          "a": 0.874,
-          "b": 2.983051
-        },
-        {
-          "a": 0.934,
-          "b": 2.983051
-        },
-        {
-          "a": 0.934,
-          "b": 0
-        },
-        {
-          "a": 0.454,
-          "b": 0
-        },
-        {
-          "a": 0.454,
-          "b": 3.083051
-        }
-      ],
-      "rect": {
-        "a0": 0.454,
-        "a1": 0.934,
-        "b0": 0,
-        "b1": 3.083051
-      },
-      "seated": true
-    },
-    {
-      "evidence": {
-        "interpretation": "a timber outline from finish-0f9648 (API_CONTOUR_READING): colour, not geometry",
+        "interpretation": "a timber outline from finish-d684cb (API_CONTOUR_READING): colour, not geometry",
         "status": "VISUAL_INFERRED"
       },
       "face": "OUTER",
@@ -2150,41 +2836,33 @@
       "materialId": "mat-timber",
       "outline": [
         {
-          "a": 5.324,
-          "b": 0
-        },
-        {
-          "a": 0.934,
-          "b": 0
-        },
-        {
-          "a": 0.934,
-          "b": 2.983051
-        },
-        {
-          "a": 0.994,
-          "b": 3.003051
-        },
-        {
-          "a": 4.594,
-          "b": 5.533051
-        },
-        {
-          "a": 7.751527,
+          "a": 7.930247,
           "b": 6.780892
         },
         {
-          "a": 4.954,
-          "b": 5.333051
+          "a": 7.930247,
+          "b": 0
         },
         {
-          "a": 5.324,
-          "b": 5.023051
+          "a": 0.894,
+          "b": 0
+        },
+        {
+          "a": 0.894,
+          "b": 3.00873
+        },
+        {
+          "a": 4.574,
+          "b": 5.54873
+        },
+        {
+          "a": 5.074,
+          "b": 5.18873
         }
       ],
       "rect": {
-        "a0": 0.934,
-        "a1": 7.751527,
+        "a0": 0.894,
+        "a1": 7.930247,
         "b0": 0,
         "b1": 6.780892
       },
@@ -2192,7 +2870,7 @@
     },
     {
       "evidence": {
-        "interpretation": "a timber outline from finish-0f9648 (API_CONTOUR_READING): colour, not geometry",
+        "interpretation": "a timber outline from finish-d684cb (API_CONTOUR_READING): colour, not geometry",
         "status": "VISUAL_INFERRED"
       },
       "face": "OUTER",
@@ -2201,33 +2879,68 @@
       "materialId": "mat-timber",
       "outline": [
         {
-          "a": 0.544,
-          "b": 2.723051
+          "a": 5.794,
+          "b": 2.70873
         },
         {
-          "a": 5.804,
-          "b": 2.723051
-        },
-        {
-          "a": 5.804,
+          "a": 5.794,
           "b": 0
         },
         {
-          "a": 0.544,
+          "a": 2.724,
           "b": 0
+        },
+        {
+          "a": 2.724,
+          "b": 2.70873
         }
       ],
       "rect": {
-        "a0": 0.544,
-        "a1": 5.804,
+        "a0": 2.724,
+        "a1": 5.794,
         "b0": 0,
-        "b1": 2.723051
+        "b1": 2.70873
       },
       "seated": true
     },
     {
       "evidence": {
-        "interpretation": "a dark render outline from finish-0f9648 (API_CONTOUR_READING): colour, not geometry",
+        "interpretation": "a timber outline from finish-d684cb (API_CONTOUR_READING): colour, not geometry",
+        "status": "VISUAL_INFERRED"
+      },
+      "face": "OUTER",
+      "hostId": "ring-attached-1-0-w1",
+      "id": "appearance-east-ring-attached-1-0-w1-timber-1",
+      "materialId": "mat-timber",
+      "outline": [
+        {
+          "a": 2.494,
+          "b": 2.70873
+        },
+        {
+          "a": 2.494,
+          "b": 0
+        },
+        {
+          "a": 0.524,
+          "b": 0
+        },
+        {
+          "a": 0.524,
+          "b": 2.70873
+        }
+      ],
+      "rect": {
+        "a0": 0.524,
+        "a1": 2.494,
+        "b0": 0,
+        "b1": 2.70873
+      },
+      "seated": true
+    },
+    {
+      "evidence": {
+        "interpretation": "a dark render outline from finish-d684cb (API_CONTOUR_READING): colour, not geometry",
         "status": "VISUAL_INFERRED"
       },
       "face": "OUTER",
@@ -2240,27 +2953,27 @@
           "b": 0
         },
         {
-          "a": 11.694,
+          "a": 11.634,
           "b": 0
         },
         {
-          "a": 11.694,
-          "b": 2.261017
+          "a": 11.634,
+          "b": 2.3
         },
         {
-          "a": 10.894,
-          "b": 2.261017
+          "a": 10.834,
+          "b": 2.3
         },
         {
-          "a": 10.894,
+          "a": 10.834,
           "b": 0
         },
         {
-          "a": 8.954,
+          "a": 8.914,
           "b": 0
         },
         {
-          "a": 8.954,
+          "a": 8.914,
           "b": 6.28
         },
         {
@@ -2269,7 +2982,7 @@
         }
       ],
       "rect": {
-        "a0": 8.954,
+        "a0": 8.914,
         "a1": 14.554,
         "b0": 0,
         "b1": 6.28
@@ -2278,7 +2991,7 @@
     },
     {
       "evidence": {
-        "interpretation": "a timber outline from finish-0f9648 (API_CONTOUR_READING): colour, not geometry",
+        "interpretation": "a timber outline from finish-d684cb (API_CONTOUR_READING): colour, not geometry",
         "status": "VISUAL_INFERRED"
       },
       "face": "OUTER",
@@ -2287,33 +3000,33 @@
       "materialId": "mat-timber",
       "outline": [
         {
-          "a": 9.128471,
-          "b": 2.261017
+          "a": 8.794597,
+          "b": 2.3
         },
         {
-          "a": 11.694,
-          "b": 2.261017
+          "a": 11.634,
+          "b": 2.3
         },
         {
-          "a": 11.694,
+          "a": 11.634,
           "b": 0
         },
         {
-          "a": 9.128471,
+          "a": 8.794597,
           "b": 0
         }
       ],
       "rect": {
-        "a0": 9.128471,
-        "a1": 11.694,
+        "a0": 8.794597,
+        "a1": 11.634,
         "b0": 0,
-        "b1": 2.261017
+        "b1": 2.3
       },
       "seated": true
     },
     {
       "evidence": {
-        "interpretation": "a dark render outline from finish-b1d846 (API_CONTOUR_READING): colour, not geometry",
+        "interpretation": "a dark render outline from finish-a0f9a5 (API_CONTOUR_READING): colour, not geometry",
         "status": "VISUAL_INFERRED"
       },
       "face": "OUTER",
@@ -2348,7 +3061,7 @@
     },
     {
       "evidence": {
-        "interpretation": "a timber outline from finish-b1d846 (API_CONTOUR_READING): colour, not geometry",
+        "interpretation": "a timber outline from finish-a0f9a5 (API_CONTOUR_READING): colour, not geometry",
         "status": "VISUAL_INFERRED"
       },
       "face": "OUTER",
@@ -2358,18 +3071,10 @@
       "outline": [
         {
           "a": 6.819249,
-          "b": 3.523051
+          "b": 3.54873
         },
         {
           "a": 6.819249,
-          "b": 3.023051
-        },
-        {
-          "a": 6.713658,
-          "b": 3.023051
-        },
-        {
-          "a": 6.713658,
           "b": 0
         },
         {
@@ -2378,67 +3083,63 @@
         },
         {
           "a": 0.553658,
-          "b": 2.823051
+          "b": 2.82873
         },
         {
-          "a": 4.013658,
-          "b": 5.343051
+          "a": 4.093658,
+          "b": 5.36873
         },
         {
-          "a": 4.153658,
-          "b": 5.323051
-        },
-        {
-          "a": 6.713658,
-          "b": 3.523051
+          "a": 6.653658,
+          "b": 3.58873
         }
       ],
       "rect": {
         "a0": 0.553658,
         "a1": 6.819249,
         "b0": 0,
-        "b1": 5.343051
+        "b1": 5.36873
       },
       "seated": true
     },
     {
       "evidence": {
-        "interpretation": "a dark render outline from sketch-688912c6-5efba8a34834-appearance (API_CONTOUR_READING): colour, not geometry",
+        "interpretation": "a timber outline from finish-41fec4 (MANUAL_DIAGNOSTIC): colour, not geometry",
         "status": "VISUAL_INFERRED"
       },
       "face": "OUTER",
       "hostId": "ring-attached-0-0-w2",
-      "id": "appearance-rear-ring-attached-0-0-w2-dark-render-0",
-      "materialId": "mat-render-dark",
+      "id": "appearance-rear-ring-attached-0-0-w2-timber-0",
+      "materialId": "mat-timber",
       "outline": [
         {
-          "a": 6.23,
-          "b": 6.780892
+          "a": 0.525591,
+          "b": 2.3
         },
         {
-          "a": 0,
-          "b": 6.780892
+          "a": 0.525591,
+          "b": 0
         },
         {
-          "a": 0,
-          "b": 0.160892
+          "a": 2.225591,
+          "b": 0
         },
         {
-          "a": 6.23,
-          "b": 0.160892
+          "a": 2.225591,
+          "b": 2.3
         }
       ],
       "rect": {
-        "a0": 0,
-        "a1": 6.23,
-        "b0": 0.160892,
-        "b1": 6.780892
+        "a0": 0.525591,
+        "a1": 2.225591,
+        "b0": 0,
+        "b1": 2.3
       },
       "seated": true
     },
     {
       "evidence": {
-        "interpretation": "a dark render outline from sketch-688912c6-5efba8a34834-appearance (API_CONTOUR_READING): colour, not geometry",
+        "interpretation": "a dark render outline from finish-3abaf4 (MANUAL_DIAGNOSTIC): colour, not geometry",
         "status": "VISUAL_INFERRED"
       },
       "face": "OUTER",
@@ -2447,16 +3148,16 @@
       "materialId": "mat-render-dark",
       "outline": [
         {
-          "a": 0.269249,
+          "a": 0.315591,
           "b": 6.28
         },
         {
-          "a": 0.269249,
-          "b": 0.160892
+          "a": 0.315591,
+          "b": 0
         },
         {
           "a": 8.689249,
-          "b": 0.160892
+          "b": 0
         },
         {
           "a": 8.689249,
@@ -2464,44 +3165,9 @@
         }
       ],
       "rect": {
-        "a0": 0.269249,
+        "a0": 0.315591,
         "a1": 8.689249,
-        "b0": 0.160892,
-        "b1": 6.28
-      },
-      "seated": true
-    },
-    {
-      "evidence": {
-        "interpretation": "a dark render outline from sketch-688912c6-5efba8a34834-appearance (API_CONTOUR_READING): colour, not geometry",
-        "status": "VISUAL_INFERRED"
-      },
-      "face": "OUTER",
-      "hostId": "ring-main-0-w2",
-      "id": "appearance-rear-ring-main-0-w2-dark-render-1",
-      "materialId": "mat-render-dark",
-      "outline": [
-        {
-          "a": 0,
-          "b": 6.28
-        },
-        {
-          "a": 0,
-          "b": 0.160892
-        },
-        {
-          "a": 0.269249,
-          "b": 0.160892
-        },
-        {
-          "a": 0.269249,
-          "b": 6.28
-        }
-      ],
-      "rect": {
-        "a0": 0,
-        "a1": 0.269249,
-        "b0": 0.160892,
+        "b0": 0,
         "b1": 6.28
       },
       "seated": true
@@ -2517,44 +3183,76 @@
       "materialId": "mat-render-dark",
       "outline": [
         {
-          "a": 6.566,
-          "b": 2.261017
-        },
-        {
-          "a": 7.966,
-          "b": 2.261017
-        },
-        {
-          "a": 7.966,
+          "a": 0.446,
           "b": 0
         },
         {
-          "a": 10.126,
+          "a": 6.586,
           "b": 0
         },
         {
-          "a": 10.126,
-          "b": 2.261017
+          "a": 6.586,
+          "b": 0.96873
         },
         {
-          "a": 12.046,
-          "b": 2.261017
+          "a": 6.066,
+          "b": 1.46873
         },
         {
-          "a": 12.046,
+          "a": 6.546,
+          "b": 1.94873
+        },
+        {
+          "a": 6.586,
+          "b": 2.297183
+        },
+        {
+          "a": 7.986,
+          "b": 2.297183
+        },
+        {
+          "a": 7.986,
           "b": 0
         },
         {
-          "a": 13.046,
+          "a": 10.156,
           "b": 0
         },
         {
-          "a": 13.046,
-          "b": 2.261017
+          "a": 10.156,
+          "b": 0.94873
+        },
+        {
+          "a": 9.626,
+          "b": 1.46873
+        },
+        {
+          "a": 10.166,
+          "b": 2.00873
+        },
+        {
+          "a": 10.166,
+          "b": 2.3
+        },
+        {
+          "a": 12.086,
+          "b": 2.3
+        },
+        {
+          "a": 12.086,
+          "b": 0
+        },
+        {
+          "a": 13.055247,
+          "b": 0
+        },
+        {
+          "a": 13.055247,
+          "b": 2.3
         },
         {
           "a": 14.546,
-          "b": 2.261017
+          "b": 2.3
         },
         {
           "a": 14.546,
@@ -2563,14 +3261,6 @@
         {
           "a": 0.446,
           "b": 6.28
-        },
-        {
-          "a": 0.446,
-          "b": 0
-        },
-        {
-          "a": 6.566,
-          "b": 0
         }
       ],
       "rect": {
@@ -2592,27 +3282,39 @@
       "materialId": "mat-timber",
       "outline": [
         {
-          "a": 12.985819,
-          "b": 2.261017
+          "a": 9.626,
+          "b": 1.46873
         },
         {
-          "a": 7.966,
-          "b": 2.261017
+          "a": 10.156,
+          "b": 0.94873
         },
         {
-          "a": 7.966,
+          "a": 10.156,
           "b": 0
         },
         {
-          "a": 12.985819,
+          "a": 13.055247,
           "b": 0
+        },
+        {
+          "a": 13.055247,
+          "b": 2.3
+        },
+        {
+          "a": 10.166,
+          "b": 2.3
+        },
+        {
+          "a": 10.166,
+          "b": 2.00873
         }
       ],
       "rect": {
-        "a0": 7.966,
-        "a1": 12.985819,
+        "a0": 9.626,
+        "a1": 13.055247,
         "b0": 0,
-        "b1": 2.261017
+        "b1": 2.3
       },
       "seated": true
     },
@@ -2627,27 +3329,39 @@
       "materialId": "mat-timber",
       "outline": [
         {
-          "a": 14.546,
-          "b": 2.261017
+          "a": 10.339312,
+          "b": 2.294365
         },
         {
-          "a": 12.046,
-          "b": 2.261017
+          "a": 6.586,
+          "b": 2.297183
         },
         {
-          "a": 12.046,
+          "a": 6.546,
+          "b": 1.94873
+        },
+        {
+          "a": 6.066,
+          "b": 1.46873
+        },
+        {
+          "a": 6.586,
+          "b": 0.96873
+        },
+        {
+          "a": 6.586,
           "b": 0
         },
         {
-          "a": 14.546,
+          "a": 10.339312,
           "b": 0
         }
       ],
       "rect": {
-        "a0": 12.046,
-        "a1": 14.546,
+        "a0": 6.066,
+        "a1": 10.339312,
         "b0": 0,
-        "b1": 2.261017
+        "b1": 2.297183
       },
       "seated": true
     },
@@ -2662,27 +3376,27 @@
       "materialId": "mat-timber",
       "outline": [
         {
-          "a": 10.084514,
-          "b": 2.261017
+          "a": 14.546,
+          "b": 2.3
         },
         {
-          "a": 4.401958,
-          "b": 2.261017
+          "a": 12.086,
+          "b": 2.3
         },
         {
-          "a": 4.401958,
+          "a": 12.086,
           "b": 0
         },
         {
-          "a": 10.084514,
+          "a": 14.546,
           "b": 0
         }
       ],
       "rect": {
-        "a0": 4.401958,
-        "a1": 10.084514,
+        "a0": 12.086,
+        "a1": 14.546,
         "b0": 0,
-        "b1": 2.261017
+        "b1": 2.3
       },
       "seated": true
     },
@@ -3672,20 +4386,7 @@
   ],
   "windows": [
     {
-      "divisions": 1,
-      "frameDepth": 0.08,
-      "frameInset": 0.12,
-      "frameWidth": 0.07,
-      "glassThickness": 0.024,
-      "id": "opening-0-east-5-0-unit",
-      "materialId": "mat-glass",
-      "module": {
-        "type": "WINDOW_FIXED"
-      },
-      "openingId": "opening-0-east-5-0"
-    },
-    {
-      "divisions": 1,
+      "divisions": 2,
       "frameDepth": 0.08,
       "frameInset": 0.12,
       "frameWidth": 0.07,
@@ -3695,6 +4396,9 @@
       "module": {
         "type": "WINDOW_FIXED"
       },
+      "mullions": [
+        0.75
+      ],
       "openingId": "opening-0-front-4-0"
     },
     {
@@ -3724,7 +4428,7 @@
       "openingId": "opening-0-rear-2-1"
     },
     {
-      "divisions": 1,
+      "divisions": 2,
       "frameDepth": 0.08,
       "frameInset": 0.12,
       "frameWidth": 0.07,
@@ -3734,10 +4438,31 @@
       "module": {
         "type": "WINDOW_FIXED"
       },
+      "mullions": [
+        0.3
+      ],
       "openingId": "opening-0-rear-6-0"
     },
     {
       "divisions": 1,
+      "frameDepth": 0.08,
+      "frameInset": 0.12,
+      "frameWidth": 0.07,
+      "glassThickness": 0.024,
+      "id": "opening-0-west-11-0-unit",
+      "materialId": "mat-glass",
+      "module": {
+        "sashes": [
+          {
+            "operation": "TURN"
+          }
+        ],
+        "type": "BALCONY_DOOR"
+      },
+      "openingId": "opening-0-west-11-0"
+    },
+    {
+      "divisions": 2,
       "frameDepth": 0.08,
       "frameInset": 0.12,
       "frameWidth": 0.07,
@@ -3747,10 +4472,13 @@
       "module": {
         "type": "WINDOW_FIXED"
       },
+      "mullions": [
+        0.67
+      ],
       "openingId": "opening-0-west-3-0"
     },
     {
-      "divisions": 1,
+      "divisions": 2,
       "frameDepth": 0.08,
       "frameInset": 0.12,
       "frameWidth": 0.07,
@@ -3760,7 +4488,36 @@
       "module": {
         "type": "WINDOW_FIXED"
       },
+      "mullions": [
+        0.36
+      ],
       "openingId": "opening-0-west-3-1"
+    },
+    {
+      "divisions": 2,
+      "frameDepth": 0.08,
+      "frameInset": 0.12,
+      "frameWidth": 0.07,
+      "glassThickness": 0.024,
+      "id": "shared-opening-0-east-1-2-unit",
+      "materialId": "mat-glass",
+      "module": {
+        "transoms": [
+          {
+            "height": 2.1,
+            "pane": 0
+          },
+          {
+            "height": 2.1,
+            "pane": 1
+          }
+        ],
+        "type": "WINDOW_FIXED"
+      },
+      "mullions": [
+        0.5
+      ],
+      "openingId": "shared-opening-0-east-1-2"
     }
   ]
 }
