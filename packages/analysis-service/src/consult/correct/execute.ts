@@ -1040,6 +1040,8 @@ export const PERGOLA_POST_M = 0.14
 export const PERGOLA_BEAM_HEIGHT_M = 0.22
 export const PERGOLA_BEAM_WIDTH_M = 0.08
 export const PERGOLA_RAFTER_SPACING_M = 0.6
+/** H5: how far (m) a frame's end may be read past the face of a wall across its run and still be put on that face. */
+export const PERGOLA_END_SNAP_M = 0.6
 function bindAddPergola(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
   const m = ctx.model
   const f = p.patch ?? {}
@@ -1059,10 +1061,25 @@ function bindAddPergola(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
   if (!inPicture(pic, box) || !inPicture(second.pic, box2)) return { status: 'INVALID', code: 'OUT_OF_PICTURE', why: 'a box lies outside its picture' }
   const as = [alongOf(view.projection, box.x0), alongOf(view.projection, box.x1)]
   const cs = [alongOf(second.view.projection, box2.x0), alongOf(second.view.projection, box2.x1)]
-  const [a0, a1] = [r6(Math.min(...as)), r6(Math.max(...as))]
+  let [a0, a1] = [r6(Math.min(...as)), r6(Math.max(...as))]
   const [c0, c1] = [r6(Math.min(...cs)), r6(Math.max(...cs))]
   const ground = [...m.levels].sort((x, y) => x.elevation - y.elevation)[0]
   if (!ground) return { status: 'INVALID', code: 'NO_LEVEL', why: 'the model has no level' }
+  // a frame between two bodies (the inner corner of an L) ends at the face of the wall across its run: an end read within
+  // PERGOLA_END_SNAP_M of such a wall is put on its face (the first live pergola stood 0.29 m into the main body's wall and
+  // was rolled back whole); a wall crossing further inside is the house, refused below as INSIDE_BUILDING
+  const across = exteriorWalls(m).filter((w) => Math.abs(w.start[ax] - w.end[ax]) < 1e-6).filter((w) => {
+    const lo = Math.min(w.start[bx], w.end[bx])
+    const hi = Math.max(w.start[bx], w.end[bx])
+    return (Math.min(hi, c1) - Math.max(lo, c0)) / (c1 - c0) >= 0.5 && w.start[ax] > a0 - 0.05 && w.start[ax] < a1 + 0.05
+  })
+  const snapped: string[] = []
+  for (const w of across) {
+    const at = w.start[ax]
+    if (at - a0 <= PERGOLA_END_SNAP_M && at - a0 < a1 - at) { snapped.push(`${w.id}: start ${a0.toFixed(2)} → ${at.toFixed(2)} m`); a0 = r6(at) }
+    else if (a1 - at <= PERGOLA_END_SNAP_M) { snapped.push(`${w.id}: end ${a1.toFixed(2)} → ${at.toFixed(2)} m`); a1 = r6(at) }
+    else return { status: 'INVALID', code: 'INSIDE_BUILDING', why: `${w.id} crosses the frame's run at ${at.toFixed(2)} m (${a0.toFixed(2)}..${a1.toFixed(2)}): it would stand inside the house` }
+  }
   const yTop = r6(yOf(view.projection, box.y0))
   const rise = yTop - ground.elevation
   if (!(a1 - a0 >= 1 && a1 - a0 <= 15)) return { status: 'INVALID', code: 'OUT_OF_RANGE', why: `the frame runs ${(a1 - a0).toFixed(2)} m along the ${view.side.toLowerCase()} side: not a pergola (1..15 m)` }
@@ -1134,7 +1151,7 @@ function bindAddPergola(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
     commands,
     allowed: [`assemblies:${id}`, ...all.map((k) => `linearSolids:${k}`), ...(newMaterial ? [`materials:${matId}`] : [])],
     expect: { kind: 'CUSTOM', measure },
-    record: { bound: { frameId: view.frameId, side: view.side, box, hostId: host.id, ids: [id], values: { a0, a1, c0, c1, top: yTop } }, source: { frameId: pic.frameId, sourceByteHash: pic.sourceByteHash, crop: box } },
+    record: { bound: { frameId: view.frameId, side: view.side, box, hostId: host.id, ids: [id], values: { a0, a1, c0, c1, top: yTop }, ...(snapped.length > 0 ? { snapped } : {}) }, source: { frameId: pic.frameId, sourceByteHash: pic.sourceByteHash, crop: box } },
   }
 }
 

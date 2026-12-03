@@ -861,6 +861,16 @@ describe('H5 (ADR-H5-3): ADD_PERGOLA — an open frame from two registered eleva
     expect(runBoth(m, [pergola(m, [-4, -1.5])]).records[0].code).toBe('NOT_AGAINST_HOUSE')
     expect(runBoth(m, [pergola(m, [-2.5, 0], { box: boxOf(2, 6, 0, 1.2) })]).records[0].code).toBe('OUT_OF_RANGE')
   })
+  it('in the inner corner of an L, an end read 0.3 m into the wall across its run is put on that wall\'s face', () => {
+    // a wing in front of the front wall, x 6..10, z -3..0: its west wall (x = 6) crosses a frame read from x 2 to 6.3
+    const m = inject(build(program()), [{ type: 'createWallRing', id: 'k', levelId: 'l0', polygon: [{ x: 6, z: -3 }, { x: 10, z: -3 }, { x: 10, z: -0.01 }, { x: 6, z: -0.01 }], thickness: 0.3, height: 2.8, baseOffset: 0, kind: 'EXTERIOR', cornerOwnership: 'ALTERNATE' }] as BuildingCommand[])
+    const out = runBoth(m, [pergola(m, [-2.5, 0], { box: boxOf(2, 6.3, 0, 2.6) })])
+    const r = out.records[0]
+    expect(JSON.stringify(r.bound), r.why).toMatch(/snapped/)
+    expect((r.bound as { values: { a1: number } }).values.a1).toBeCloseTo(6, 3)
+    // counter-trial: a wall crossing well inside the run is the house
+    expect(runBoth(m, [pergola(m, [-2.5, 0], { box: boxOf(2, 8, 0, 2.6) })]).records[0].code).toBe('INSIDE_BUILDING')
+  })
   it('a pergola the elevation reader draws on two adjacent sides is paired: one frame built, the other orientation a duplicate', () => {
     const m = build(program())
     const front = { proposalId: 'f:p1', frameId: FRAME, side: 'FRONT' as const, box: boxOf(2, 6, 0, 2.6) }
