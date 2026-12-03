@@ -1015,17 +1015,19 @@ export const PERGOLA_RAFTER_SPACING_M = 0.6
 function bindAddPergola(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
   const m = ctx.model
   const f = p.patch ?? {}
-  if (!finiteBox(f.box) || f.depthPicture === undefined || !finiteBox(f.depthBox)) return { status: 'NEEDS_EVIDENCE', code: 'NO_SOURCE_LOCATION', why: 'ADD_PERGOLA states the frame in an elevation that shows it face-on (picture, box) and in the elevation of an adjacent side that shows its depth (depthPicture, depthBox)' }
+  if (!finiteBox(f.box) || (f.depthPicture === undefined && !f.depthFrameId) || !finiteBox(f.depthBox)) return { status: 'NEEDS_EVIDENCE', code: 'NO_SOURCE_LOCATION', why: 'ADD_PERGOLA states the frame in an elevation that shows it face-on (picture, box) and in the elevation of an adjacent side that shows its depth (depthPicture, depthBox)' }
   const at = elevationOf(ctx, p, f.picture, 'HEIGHTS')
   if ('status' in at) return at
-  const second = elevationOf(ctx, { ...p, frameId: undefined }, f.depthPicture, 'ALONG')
+  // the depth's picture: by its number (a reviewer), or by its frame (the elevation reader's pairing, pergola-pairs.ts)
+  const depthP = { ...p, frameId: f.depthFrameId }
+  const second = elevationOf(ctx, depthP, f.depthPicture, 'ALONG')
   if ('status' in second) return second
   const { pic, view } = at
   const ax = alongAxis(view.side)
   if (alongAxis(second.view.side) === ax) return { status: 'INVALID', code: 'DEPTH_NOT_ACROSS', why: `picture ${second.pic.n} shows the ${second.view.side.toLowerCase()} side, parallel to the ${view.side.toLowerCase()} side: it cannot show the frame's depth` }
   const bx = ax === 'x' ? 'z' : 'x'
   const box = toFrame(pic, p, f.box)
-  const box2 = toFrame(second.pic, p, f.depthBox as Box)
+  const box2 = toFrame(second.pic, depthP, f.depthBox as Box)
   if (!inPicture(pic, box) || !inPicture(second.pic, box2)) return { status: 'INVALID', code: 'OUT_OF_PICTURE', why: 'a box lies outside its picture' }
   const as = [alongOf(view.projection, box.x0), alongOf(view.projection, box.x1)]
   const cs = [alongOf(second.view.projection, box2.x0), alongOf(second.view.projection, box2.x1)]
@@ -1048,12 +1050,17 @@ function bindAddPergola(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
   if (!host) return { status: 'INVALID', code: 'NOT_AGAINST_HOUSE', why: `no exterior wall along ${a0.toFixed(2)}..${a1.toFixed(2)} m stands at its inner edge (${near.toFixed(2)} m): a frame seen face-on from the ${view.side.toLowerCase()} side and ${(c1 - c0).toFixed(2)} m deep does not meet the house there` }
   const inside = walls.find((w) => overlap(w) > 0.2 && w.start[bx] - c0 > 0.2 && c1 - w.start[bx] > 0.2)
   if (inside) return { status: 'INVALID', code: 'INSIDE_BUILDING', why: `${inside.id} runs through the frame's plan (${c0.toFixed(2)}..${c1.toFixed(2)} m): it would stand inside the house` }
-  const clash = m.assemblies.find((x) => x.kind === 'PERGOLA')
-  if (clash) return { status: 'DUPLICATE', code: 'PERGOLA_ALREADY_THERE', why: `${clash.id} already stands in this model: a pergola is updated, never doubled` }
+  // one frame seen again (the other orientation of the same pair, a second reader) is that frame: a pergola whose posts
+  // stand within this rectangle is not doubled
+  const lo = { u: a0, c: c0 }
+  const hi = { u: a1, c: c1 }
+  const clash = m.assemblies.find((x) => x.kind === 'PERGOLA' && x.postIds.some((pid) => { const q = m.linearSolids.find((s2) => s2.id === pid); return !!q && q.start[ax] >= lo.u - 0.3 && q.start[ax] <= hi.u + 0.3 && q.start[bx] >= lo.c - 0.3 && q.start[bx] <= hi.c + 0.3 }))
+  if (clash) return { status: 'DUPLICATE', code: 'PERGOLA_ALREADY_THERE', why: `${clash.id} already stands there: a pergola is not doubled` }
   const id = `pergola-${view.side.toLowerCase()}-${stableShort(p.proposalId, (q) => m.assemblies.some((x) => x.id === q), `pergola-${view.side.toLowerCase()}-`)}`
-  const cls = f.material ?? 'TIMBER'
-  const matId = cls === 'DARK_RENDER' ? 'mat-render-dark' : cls === 'LIGHT_RENDER' ? 'mat-wall' : 'mat-timber'
-  const matDef = CLASS_MATERIAL[cls as keyof typeof CLASS_MATERIAL]
+  // what its members are is the reader's word; unstated, the model's facade-member material (named, not read)
+  const cls = f.material ?? (m.materials.some((x) => x.id === 'mat-member') ? undefined : 'TIMBER')
+  const matId = cls === undefined ? 'mat-member' : cls === 'DARK_RENDER' ? 'mat-render-dark' : cls === 'LIGHT_RENDER' ? 'mat-wall' : 'mat-timber'
+  const matDef = cls ? CLASS_MATERIAL[cls as keyof typeof CLASS_MATERIAL] : undefined
   const newMaterial = !m.materials.some((x) => x.id === matId)
   const commands: BuildingCommand[] = []
   if (newMaterial) commands.push({ type: 'defineMaterial', id: matId, name: matDef?.name ?? 'Timber', color: matDef?.color ?? '#8a6a4f' })

@@ -159,6 +159,28 @@ dormer) is the module's insert: members stop at it and it is trimmed.
 - Not yet stated by any module: roofs given as planes (hips, valleys), purlins and
   plates, a dormer's own cheeks and roof as one insert, coverings other than tile.
 
+### 4.2 What a reader states, and what reaches the model (H5)
+
+- Every live run writes, beside its exchange log, an information trace
+  (`research/source-to-model/trace/information-trace.ts`): each request with its
+  role, model, depth (`effort`, now recorded with every request), tokens, cost and
+  pictures; each statement with its fate — applied (element, property,
+  before → after), refused (code, why), dropped (why), kept only as a note — and the
+  elements a reader was asked about and said nothing of.
+- A picture that is a smaller copy of an elevation already chosen (the page's
+  thumbnail of the same drawing) is neither sketched nor shown to the description
+  and the checks; the test is the pixels' own arrangement (`smaller-copy.ts`),
+  never a name or a position on the page.
+- An update that absorbs another opening takes it when at least 60 % of that
+  opening's own area lies within the new shape; what stood outside is named in the
+  record. Less than that is another opening and is refused, as before.
+- An open frame of posts and beams the source shows (a pergola; posts holding a
+  roof corner over a recess) is stated with `ADD_PERGOLA` (registry 1.13.0) and
+  built as a PERGOLA assembly of linear solids. Its plan rectangle comes from two
+  registered elevations at right angles — the face-on run and the adjacent side's
+  depth — never from a size the reader estimated; members' sections and the spacing
+  of the beams between are display assumptions marked ASSUMED on each member.
+
 Early exterior hypotheses can run alongside plan interpretation. They are not
 a second product model. Slicing an arbitrary mesh is not a substitute for reading
 storeys and rooms. Keep a bounded candidate search and test its incremental value.

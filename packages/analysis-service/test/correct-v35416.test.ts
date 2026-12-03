@@ -23,6 +23,7 @@ import type { ElevationSketch } from '../src/appearance/elevation-sketch.js'
 import { ridgeAndEaves } from '../src/consult/sketch-step.js'
 import { usableGeometryFingerprint } from '../src/appearance/consumer.js'
 import { MODEL_CHECK_SYSTEM } from '../src/consult/loop.js'
+import { pergolaProposals } from '../src/consult/correct/pergola-pairs.js'
 
 // ---- the controlled house --------------------------------------------------------------------------------------
 const MPP = 0.025
@@ -833,5 +834,19 @@ describe('H5 (ADR-H5-3): ADD_PERGOLA — an open frame from two registered eleva
     expect(parallel.records[0].code).toBe('DEPTH_NOT_ACROSS')
     expect(runBoth(m, [pergola(m, [-4, -1.5])]).records[0].code).toBe('NOT_AGAINST_HOUSE')
     expect(runBoth(m, [pergola(m, [-2.5, 0], { box: boxOf(2, 6, 0, 1.2) })]).records[0].code).toBe('OUT_OF_RANGE')
+  })
+  it('a pergola the elevation reader draws on two adjacent sides is paired: one frame built, the other orientation a duplicate', () => {
+    const m = build(program())
+    const front = { proposalId: 'f:p1', frameId: FRAME, side: 'FRONT' as const, box: boxOf(2, 6, 0, 2.6) }
+    const left = { proposalId: 'l:p1', frameId: 'frame-left', side: 'LEFT' as const, box: { x0: zCol(0), x1: zCol(-2.5), y0: row(2.6), y1: row(0) } }
+    const pairs = pergolaProposals([left, front], modelRevision(m))
+    expect(pairs.proposals.map((p) => p.frameId)).toEqual([FRAME, 'frame-left'])
+    const out = runBoth(m, pairs.proposals)
+    expect(out.records.map((r) => r.status)).toEqual(['COMMITTED', expect.stringMatching(/DUPLICATE|INVALID/)])
+    expect(out.model.assemblies.filter((x) => x.kind === 'PERGOLA').length).toBe(1)
+    // counter-trial: drawn on two PARALLEL sides, or on one side only, nothing is proposed — one picture gives no depth
+    const rear = { ...left, side: 'REAR' as const }
+    expect(pergolaProposals([front, rear], modelRevision(m)).proposals).toEqual([])
+    expect(pergolaProposals([front], modelRevision(m)).unpaired).toEqual(['f:p1'])
   })
 })

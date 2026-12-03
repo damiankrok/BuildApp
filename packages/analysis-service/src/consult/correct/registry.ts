@@ -314,6 +314,8 @@ export type PatchFields = {
   ridge?: 'CAPPING' | 'NONE'
   /** H5 ADD_PERGOLA (registry 1.13.0): the posts the face-on picture shows. */
   posts?: number
+  /** H5 ADD_PERGOLA from the elevation reader's pairing (analyzer-made, not offered to a reviewer): the depth's frame. */
+  depthFrameId?: string
   /** v3.55.4 SET_TERRACE (registry 1.9.0). */
   surface?: 'DECK' | 'PAVED'
   pieceWidth?: number

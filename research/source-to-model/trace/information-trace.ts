@@ -55,7 +55,10 @@ function elementsOf(model: J | undefined): Map<string, J> {
   const out = new Map<string, J>()
   const m = (model?.model ?? model) as J | undefined
   if (!m) return out
-  for (const k of ['openings', 'windows', 'doors', 'rooflights', 'roofs', 'roofPlanes', 'terraces', 'balconies', 'wallPanels', 'chimneys', 'walls', 'linearSolids', 'levels']) for (const e of arr<J>(m[k])) out.set(String(e.id), { ...e, __coll: k })
+  for (const k of ['openings', 'windows', 'doors', 'rooflights', 'roofs', 'roofPlanes', 'terraces', 'balconies', 'wallPanels', 'chimneys', 'walls', 'linearSolids', 'levels', 'assemblies', 'surfaceRegions']) for (const e of arr<J>(m[k])) out.set(String(e.id), { ...e, __coll: k })
+  // a host's finish: the regions on it, by material (SET_FINISH changes these, not the wall)
+  const regions = arr<J>(m.surfaceRegions)
+  for (const [id, e] of out) { const on = regions.filter((r) => r.hostId === id).map((r) => String(r.materialId)).sort(); if (on.length > 0) out.set(id, { ...e, finishRegions: on.join(',') }) }
   return out
 }
 const SKIP = new Set(['evidence', '__coll', 'materialId'])

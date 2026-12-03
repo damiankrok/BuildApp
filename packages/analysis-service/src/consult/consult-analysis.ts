@@ -36,6 +36,8 @@ import { METRIC_READ_PROMPT_VERSION, METRIC_RESOLVER_VERSION, METRIC_VERIFY_PROM
 import type { BuiltMeasure, IndependentRead, LocalCheck, MetricFrame, MetricResolution } from './metric-read.js'
 import { SKETCH_STEP_VERSION, judgeForm, readSketches, readUnregisteredSketches } from './sketch-step.js'
 import { COPY_MIN_CORRELATION, copyCorrelation, isSmallerCopy } from './smaller-copy.js'
+import { pergolaProposals } from './correct/pergola-pairs.js'
+import type { SketchedFrame } from './correct/pergola-pairs.js'
 import { CHOOSE_VERSION } from './choose.js'
 import type { ExchangeLog } from './exchange-log.js'
 import { ACCEPTED_CONSULT_SCHEMA, ACCEPTED_CONSULT_VERSION, consultBinding, recordingModel, replayModel } from './accepted-consult.js'
@@ -172,7 +174,7 @@ export type ConsultantWiring = {
 /** v3.54.14: what the sketch step read, accepted and changed (the rasters are not kept: they are redrawn from the sketches). */
 export type SketchSummary = { reading: Omit<SketchReading, 'elevationSketches'>; form: { decision: 'ACCEPT' | 'ROLLBACK' | 'NOT_RUN'; why: string; measuredBefore?: BuiltMeasure; measuredAfter?: BuiltMeasure }; finish: { decision: 'ACCEPT' | 'ROLLBACK' | 'NOT_RUN'; why: string }; usd: number
   /** v3.54.16: the sketches' elements as proposals of the correction registry, and what the executor did with each. */
-  semantic?: { version: string; decision: 'APPLIED' | 'NONE_KEPT' | 'NOT_RUN'; why: string; /** v3.54.18: per sketched elevation, whether its reading was adopted as a whole facade, on what counts. */ adoption?: Array<{ frameId: string; side?: string; drawn: number; supported: number; refuted: number; pending: number; decision: string; why: string; proposed: number }>; /** v3.54.18: the sketches' finish zones proposed as SET_FINISH (sides without regions). */ finishes?: { proposed: number; skipped: Array<{ sketchId: string; why: string }> }; /** v3.54.18: sides taken by the named miniature convention (source order), not read. */ sidesByConvention?: Array<{ frameId: string; side: string | null; basis: 'MINIATURE_CONVENTION_SOURCE_ORDER' }>; accounts: Array<{ frameId: string; side?: string; proposals: number; agreed: number; agreedIds?: Array<{ sketchId: string; modelId: string }>; skipped: Array<{ sketchId: string; why: string }> }>; /** v3.54.18: one row per element of every reading — what became of it (`buildapp.observation-fate` 1.0.0). */ fates?: ObservationFates; records: PatchRecord[]; transactions: TransactionRecord[]; /** v3.54.17: each sketch held against each body's roof (SET_ROOF proposals or why not), and the side assignment it was read under. */ massing?: MassingProposalAccount[]; orientation?: OrientationHypothesis; /** v3.54.17 R3: stacks of perpendicular sketches paired into one stack with both plan coordinates. */ chimneyFusion?: FusionRecord & { version: string } } }
+  semantic?: { version: string; decision: 'APPLIED' | 'NONE_KEPT' | 'NOT_RUN'; why: string; /** v3.54.18: per sketched elevation, whether its reading was adopted as a whole facade, on what counts. */ adoption?: Array<{ frameId: string; side?: string; drawn: number; supported: number; refuted: number; pending: number; decision: string; why: string; proposed: number }>; /** v3.54.18: the sketches' finish zones proposed as SET_FINISH (sides without regions). */ finishes?: { proposed: number; skipped: Array<{ sketchId: string; why: string }> }; /** v3.54.18: sides taken by the named miniature convention (source order), not read. */ sidesByConvention?: Array<{ frameId: string; side: string | null; basis: 'MINIATURE_CONVENTION_SOURCE_ORDER' }>; accounts: Array<{ frameId: string; side?: string; proposals: number; agreed: number; agreedIds?: Array<{ sketchId: string; modelId: string }>; skipped: Array<{ sketchId: string; why: string }> }>; /** v3.54.18: one row per element of every reading — what became of it (`buildapp.observation-fate` 1.0.0). */ fates?: ObservationFates; records: PatchRecord[]; transactions: TransactionRecord[]; /** v3.54.17: each sketch held against each body's roof (SET_ROOF proposals or why not), and the side assignment it was read under. */ massing?: MassingProposalAccount[]; orientation?: OrientationHypothesis; /** v3.54.17 R3: stacks of perpendicular sketches paired into one stack with both plan coordinates. */ chimneyFusion?: FusionRecord & { version: string }; /** H5: pergolas drawn on two adjacent sides, paired into ADD_PERGOLA. */ pergolaPairs?: { frames: number; proposals: number; unpaired: string[] } } }
 
 /** v3.54.18: tolerances of the body arbitration, fixed before any result (a printed dimension, a published height). */
 /** v3.54.18 R2: which source pictures get a frame changed (a content-disputed orthographic elevation keeps its frame): part of the accepted-revision key. */
@@ -2043,7 +2045,22 @@ async function consultAnalysisBody(input: AnalysisInput, options: AnalysisOption
     })
     const fusion = fuseChimneys(m2, stacks, accounts.flatMap((a) => a.proposals), pictures2)
     sem.chimneyFusion = { version: CHIMNEY_FUSION_VERSION, ...fusion.record }
-    await phase('SKETCH', fusion.proposals)
+    // H5 (ADR-H5-3): a pergola drawn on two adjacent sides is one frame — its run on one picture, its depth on the other
+    const frames: SketchedFrame[] = sketched.flatMap((x) => {
+      const sk = x.sketch as NonNullable<typeof x.sketch>
+      const side = sketchSideOf?.[x.frameId] ?? sideOfFacade(x.facade)
+      if (!side || !preferredView(views, x.frameId, side)) return []
+      const bb = (ps: Array<[number, number]>) => ({ x0: Math.min(...ps.map((q) => q[0])), y0: Math.min(...ps.map((q) => q[1])), x1: Math.max(...ps.map((q) => q[0])), y1: Math.max(...ps.map((q) => q[1])) })
+      const posts = sk.elements.filter((e) => e.kind === 'POST').map((e) => bb(e.polygon as Array<[number, number]>))
+      return sk.elements.filter((e) => e.kind === 'PERGOLA').map((e) => {
+        const box = bb(e.polygon as Array<[number, number]>)
+        const inside = posts.filter((q) => (q.x0 + q.x1) / 2 >= box.x0 && (q.x0 + q.x1) / 2 <= box.x1).length
+        return { proposalId: `${x.frameId.slice(-10)}:${e.id}`, frameId: x.frameId, side, box, ...(inside >= 2 ? { posts: inside } : {}) }
+      })
+    })
+    const pergolas = pergolaProposals(frames, modelRevision(m2))
+    if (frames.length > 0) sem.pergolaPairs = { frames: frames.length, proposals: pergolas.proposals.length, unpaired: pergolas.unpaired }
+    await phase('SKETCH', [...fusion.proposals, ...pergolas.proposals])
     // v3.54.18: the openings again on the model that now stands, at most twice more. A correction is judged in the
     // order it is given: a window whose place was still taken by an opening corrected after it (OPENINGS_OVERLAP), or
     // whose band was still filled by phantoms removed after it, is proposed afresh from the same reading — pairing and
