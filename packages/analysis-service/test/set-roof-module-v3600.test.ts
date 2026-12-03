@@ -21,7 +21,7 @@ const parts = (m: typeof sealed) => new Set(compileBuilding(m).meshes.filter((x)
 
 describe('SET_ROOF_MODULE: the roof as the source shows it, built by the compiler', () => {
   it('is offered to the consultant with its fields, and the roofs are in the element index', () => {
-    expect(CORRECTION_REGISTRY_VERSION).toBe('1.15.0')
+    expect(CORRECTION_REGISTRY_VERSION).toBe('1.16.0')
     expect(capabilityPrompt()).toContain('SET_ROOF_MODULE —')
     expect(CAPABILITIES.SET_ROOF_MODULE.params).toEqual(['picture', 'box', 'roofModule', 'verge', 'ridge'])
     expect(PATCH_SCHEMA.properties.roofModule.enum).toEqual(['RAFTER_TILED'])

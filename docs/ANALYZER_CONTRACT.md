@@ -184,6 +184,23 @@ dormer) is the module's insert: members stop at it and it is trimmed.
   length. LEVEL takes the other ridge's height by eaves and span; BELOW against a
   level model, or STOP against a joined roof, is a contradiction left open.
 
+### 4.1.2 Dormers and the roof form (stage H7)
+
+- A dormer is ONE insert of the one roof: a hole in a slope, a front wall and two cheeks, its own small roof dying into
+  the slope along valleys. The host roof (a ROOF assembly) holds it (`dormerIds`); its planes answer with the roof's id;
+  the roof's module lays its rafters and battens and lines its valleys; "Bez dachu" takes it with the roof.
+- A reader STATES a dormer with `ADD_DORMER` (registry 1.16.0): on the elevation of the side it faces, a box (cheeks,
+  own apex, own eaves), its type, FLUSH or SET_BACK, glazed — never a size. It is built on any model; a legacy gable is
+  restated as its two planes (the same surfaces) to carry it. Bounds are the drawings' path's (`ROOF_FEATURE_BOUNDS`).
+- A roof element on an elevation with no height datum is placed between the rows of the main roof's eaves and ridge the
+  reader names (`eavesY`, `ridgeLineY`), when their drawn rise agrees with the registration's scale (≤ 1.33×).
+- A cross gable no wider than a dormer (≤ 60 % of its facade) with its eaves on the main roof is a wall dormer; the
+  structure read's CROSS regions of that size are built as wall dormers on a LOCAL model by the read's own shares.
+- The description states the roof form part by part (describe prompt 1.6.0, step b3) against the index's ROOF,
+  ROOF_PLANE and DORMER elements (index 1.3.0: heights, falls, creases, dormers); what no operation can state goes into
+  one ROOF FORM observation on the record.
+- Not yet: a wider cross gable or a lower roof at another level on a LOCAL model, curved dormer roofs, swept eaves.
+
 ### 4.2 What a reader states, and what reaches the model (H5)
 
 - Every live run writes, beside its exchange log, an information trace

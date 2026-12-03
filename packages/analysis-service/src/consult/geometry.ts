@@ -16,7 +16,10 @@
  */
 import { createHash } from 'node:crypto'
 import type { RoofFeatureCorrection, RoofFeatureOutcome } from '@buildapp/reconstruction'
+import { ROOF_FEATURE_BOUNDS } from '@buildapp/reconstruction'
 import type { AnalysisRun } from '../run.js'
+import type { AgreedStructure } from './structure.js'
+import { wallDormerShares } from './structure.js'
 import { GEOMETRY_OPERATIONS } from './contract.js'
 import type { AppliedReview, ProposedCorrection } from './contract.js'
 
@@ -52,7 +55,12 @@ export function bindRoofFeature(p: ProposedCorrection, ctx: { revision: string; 
   if (p.baseRevision !== ctx.revision) return v('REJECTED', 'STALE_REVISION', `names model ${p.baseRevision}; the analyzer is at ${ctx.revision}: a proposal about another revision is never applied silently`)
   const f = p.feature
   if (!f) return v('REJECTED', 'NO_FEATURE', 'a ROOF_FEATURE proposal states where the feature is (`feature`); this one does not')
-  if (!DORMER_KINDS.has(f.kind)) return v('CAPABILITY_MISSING', 'KIND_WITHOUT_CONSUMER', `${f.kind}: the analyzer builds dormers on a slope (gable, shed, flat); a ${f.kind.toLowerCase().replace(/_/g, ' ')} has no consumer yet`)
+  // stage H7: a "cross gable" no wider than a dormer may be (a share of its facade) whose eaves stand on the main roof is a
+  // WALL DORMER — the Polish jaskółka over an entrance: its front continues the facade, its roof stands on the slope. A real
+  // cross gable spans most of a side or is a body of its own; that one still has no consumer here.
+  const asDormer = f.kind === 'CROSS_GABLE' && Number.isFinite(f.box.x1 - f.box.x0) && Number.isFinite(f.facade.rightX - f.facade.leftX) && f.facade.rightX > f.facade.leftX && (f.box.x1 - f.box.x0) / (f.facade.rightX - f.facade.leftX) <= ROOF_FEATURE_BOUNDS.maxEaveShare && f.box.y1 <= f.facade.eavesY + 0.08 * (f.facade.eavesY - f.facade.ridgeY)
+  const kind = asDormer ? 'GABLE_DORMER' : f.kind
+  if (!DORMER_KINDS.has(kind)) return v('CAPABILITY_MISSING', 'KIND_WITHOUT_CONSUMER', `${f.kind}: the analyzer builds dormers on a slope (gable, shed, flat); a ${f.kind.toLowerCase().replace(/_/g, ' ')} wider than ${ROOF_FEATURE_BOUNDS.maxEaveShare * 100} % of its facade, or with its eaves below the main roof's, has no consumer yet`)
   const pic = ctx.pictures.find((x) => x.n === f.picture)
   if (!pic || pic.what !== 'ELEVATION') return v('REJECTED', 'NOT_AN_ELEVATION', `picture ${f.picture} is not one of the source elevation drawings shown: a feature is placed from an elevation, never from the model's own views or a plan`)
   if (pic.projection !== 'ORTHOGRAPHIC_ELEVATION') return v('REJECTED', 'NOT_ORTHOGRAPHIC', `picture ${f.picture} is not an orthographic elevation (${pic.projection ?? 'unknown projection'}): shares of a perspective picture are not shares of a facade`)
@@ -81,17 +89,54 @@ export function bindRoofFeature(p: ProposedCorrection, ctx: { revision: string; 
   const correction: RoofFeatureCorrection = {
     id,
     proposalId: p.proposalId,
-    kind: f.kind as RoofFeatureCorrection['kind'],
+    kind: kind as RoofFeatureCorrection['kind'],
     side: f.modelSide,
     fromShare: r4(fromShare),
     toShare: r4(toShare),
     eaveShare,
-    ...(f.kind === 'GABLE_DORMER' ? { ridgeShare } : {}),
+    ...(kind === 'GABLE_DORMER' ? { ridgeShare } : {}),
     front: f.front === 'SET_BACK_ON_SLOPE' ? 'SET_BACK' : 'FLUSH',
     glazed: f.glazed,
-    why: `a ${f.kind.toLowerCase().replace(/_/g, ' ')} the consultant sees on source picture ${f.picture}${analyzerSide ? ` (which the analyzer's own registration also reads as the ${analyzerSide.toLowerCase()} side)` : ' (a side the analyzer did not register itself)'}: ${p.justification.slice(0, 240)}`,
+    why: `${asDormer ? 'a cross gable as narrow as a dormer with its eaves on the main roof, built as a wall dormer: ' : ''}a ${f.kind.toLowerCase().replace(/_/g, ' ')} the consultant sees on source picture ${f.picture}${analyzerSide ? ` (which the analyzer's own registration also reads as the ${analyzerSide.toLowerCase()} side)` : ' (a side the analyzer did not register itself)'}: ${p.justification.slice(0, 240)}`,
   }
   return { ...v('ACCEPTED', undefined, `bound to ${id}: ${(fromShare * 100).toFixed(0)}–${(toShare * 100).toFixed(0)} % of the ${f.modelSide.toLowerCase()} side, eaves at ${(eaveShare * 100).toFixed(0)} % and top at ${(ridgeShare * 100).toFixed(0)} % of the roof's rise; handed to the analyzer`, id), correction }
+}
+
+/**
+ * Stage H7: the structure read's CROSS roof regions that are wall dormers. The read (form-read/3) states every roof
+ * region on its own, and names a gabled wall dormer more than about 2 m wide a CROSS region with its span on the
+ * elevation that shows it, its own eaves and ridge. A model built by LOCAL holds one roof per body: until now such a
+ * statement reached no consumer (lucernie-style houses: "R2 CROSS on the FRONT, 0.37–0.63, eaves 4.6 m, VALLEY with
+ * R1" — and no dormer built). A region no wider than a dormer may be (`ROOF_FEATURE_BOUNDS.maxEaveShare` of the side)
+ * whose own eaves stand clearly above the main eaves (a share of the main rise) is a wall dormer over the facade: it is
+ * handed to the drawings' solver's rebuild as a GABLE_DORMER with a FLUSH front, by the read's own shares — of its
+ * span and of the main roof's rise — never by its metres. A wider one, or one whose eaves stand at the main eaves, is a
+ * cross gable or a wing (no consumer here). No window is invented: the read does not say what its front holds.
+ */
+export function wallDormersOfStructure(agreed: Pick<AgreedStructure, 'eavesM' | 'ridgeM' | 'roofs'> | undefined, present: ReadonlySet<string>): { corrections: RoofFeatureCorrection[]; skipped: Array<{ id: string; why: string }> } {
+  const corrections: RoofFeatureCorrection[] = []
+  const skipped: Array<{ id: string; why: string }> = []
+  const e = agreed?.eavesM.value.m
+  const r = agreed?.ridgeM.value.m
+  if (!agreed || typeof e !== 'number' || typeof r !== 'number' || !(r - e > 0.5)) return { corrections, skipped }
+  const rise = r - e
+  const r4 = (x: number): number => Math.round(x * 1e4) / 1e4
+  for (const q of agreed.roofs ?? []) {
+    if (q.of !== 'CROSS' || q.seenOn === 'NONE' || !q.span) continue
+    if (q.kind.value.kind !== 'GABLE') { skipped.push({ id: q.id, why: `a ${String(q.kind.value.kind).toLowerCase()} cross roof: only a gable one is a gable wall dormer` }); continue }
+    const ce = q.eavesM.value.m
+    const cr = q.ridgeM.value.m
+    if (typeof ce !== 'number' || typeof cr !== 'number') { skipped.push({ id: q.id, why: 'its own eaves or ridge is not stated' }); continue }
+    const from = Math.min(q.span.fromShare, q.span.toShare)
+    const to = Math.max(q.span.fromShare, q.span.toShare)
+    const shares = wallDormerShares({ fromShare: from, toShare: to }, ce, cr, e, r)
+    if ('why' in shares) { skipped.push({ id: q.id, why: shares.why }); continue }
+    const { eaveShare, ridgeShare } = shares
+    const id = roofFeatureId(q.seenOn, from, to)
+    if (present.has(id) || corrections.some((c) => c.id === id)) continue
+    corrections.push({ id, proposalId: `structure:${q.id}`, kind: 'GABLE_DORMER', side: q.seenOn, fromShare: r4(from), toShare: r4(to), eaveShare: r4(eaveShare), ridgeShare: r4(ridgeShare), front: 'FLUSH', glazed: false, why: `the structure read states a cross roof ${q.id} on the ${q.seenOn.toLowerCase()} side (${Math.round(from * 100)}–${Math.round(to * 100)} %), its eaves above the main eaves: as narrow as a dormer, a wall dormer over the facade (its span and heights as shares of the read's own numbers, ${q.eavesM.value.status}: a visual approximation)` })
+  }
+  return { corrections, skipped }
 }
 
 // ---------------------------------------------------------------------------------------------------------------

@@ -13,6 +13,7 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { CONSULT_PRICES } from '../../../packages/analysis-service/src/consult/cost.js'
+import { DESCRIBE_OPERATIONS } from '../../../packages/analysis-service/src/consult/correct/registry.js'
 
 type J = Record<string, unknown>
 const read = <T = J>(dir: string, name: string): T | undefined => (existsSync(join(dir, name)) ? (JSON.parse(readFileSync(join(dir, name), 'utf8')) as T) : undefined)
@@ -124,7 +125,8 @@ export function traceRun(dir: string): { md: string; html: string; summary: stri
   const reviewReqs = reqs.filter((r) => r.role === 'ROUNDS' && r.input)
   const byStage = new Map<string, Req>()
   for (const r of reviewReqs) byStage.set(r.stage, r) // the last answer of a stage is the one that stood (a re-ask replaces the first)
-  const DESCRIBING = new Set(['SET_MODULE', 'SET_ROOF_MODULE', 'SET_TERRACE', 'SET_LINING'])
+  // stage H7: the registry's own list (it had stayed at the four of v3.60.0 and misreported every later describing operation)
+  const DESCRIBING = new Set<string>(DESCRIBE_OPERATIONS)
   for (const [stage, r] of byStage) {
     const input = r.input as J
     const look = /REVIEW-(\d+)/.exec(stage)?.[1]
@@ -186,7 +188,7 @@ export function traceRun(dir: string): { md: string; html: string; summary: stri
   L.push('')
   // H6: what every reader said about the ROOF's form and finish, gathered in one place (the roof is built by its own stage;
   // this is the record of what the API states about it, whatever its fate)
-  const roofy = statements.filter((s) => /ROOF/i.test(s.kind) || /^(mainRoofKind|mainRidgeAlong|pitchDeg|pitchStatus|eavesM|ridgeM|dormers|roofWindows|chimneys)$/.test(s.target) || /\broof|\bridge|\bvalley|\bgable|\bhip\b|\beaves?\b|\bverge/i.test(`${s.target} ${s.text}`))
+  const roofy = statements.filter((s) => /ROOF|DORMER/i.test(s.kind) || /ROOF FORM|DORMER/i.test(s.target) || /^(mainRoofKind|mainRidgeAlong|pitchDeg|pitchStatus|eavesM|ridgeM|dormers|roofWindows|chimneys)$/.test(s.target) || /\broof|\bridge|\bvalley|\bgable|\bhip\b|\beaves?\b|\bverge/i.test(`${s.target} ${s.text}`))
   L.push(`## What the API said about the roof (${roofy.length})`, '', '| from | kind | target | stated | fate | what the analyzer did |', '|---|---|---|---|---|---|')
   for (const s of roofy) L.push(`| ${md(s.from)} | ${md(s.kind)} | ${md(s.target)} | ${md(s.text)} | ${s.fate} | ${md(s.detail)} |`)
   L.push('')

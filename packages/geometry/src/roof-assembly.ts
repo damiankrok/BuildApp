@@ -38,7 +38,7 @@ export type RoofAssemblyMeshes = {
   battens: Triangle[]
   flashing: Triangle[]
   /** What was laid, for a record and for tests. */
-  count: { rafters: number; trimmers: number; battens: number; verges: number; ridges: number }
+  count: { rafters: number; trimmers: number; battens: number; verges: number; ridges: number; /** stage H7: cappings down the hips (absent where the roof has none) */ hips?: number }
 }
 
 const sub = (a: Vec3, b: Vec3): Vec3 => v3(a.x - b.x, a.y - b.y, a.z - b.z)
@@ -627,6 +627,40 @@ export function compilePlaneRoofAssembly(input: PlaneRoofModuleInput): RoofAssem
         profilePrism(meshes.flashing, profile, (t, o, end) => f.at(end === 0 ? s0 : s1, t, o))
         meshes.count.ridges++
       }
+    }
+  }
+
+  // stage H7: hip cappings — where two slopes meet in a sloping convex crease (a hip), the ridge's capping runs down it: an
+  // inverted chevron lying on the covering of both slopes, lapping each by the ridge capping's own lap
+  if (a.ridge) {
+    const o0 = over + 0.004
+    const o1 = over + 0.004 + th
+    const lap = a.ridge.lap
+    for (const e of input.edges) {
+      if (e.kind !== 'HIP' || e.planeIds.length !== 2) continue
+      const fa = frames.get(e.planeIds[0])
+      const fb = frames.get(e.planeIds[1])
+      if (!fa || !fb) continue
+      const P0 = v3(e.start.x, e.start.y, e.start.z)
+      const P1 = v3(e.end.x, e.end.y, e.end.z)
+      const dv = sub(P1, P0)
+      if (Math.hypot(dv.x, dv.y, dv.z) < 0.3) continue
+      const v = unit(dv)
+      const mid = v3((P0.x + P1.x) / 2, (P0.y + P1.y) / 2, (P0.z + P1.z) / 2)
+      const into = (f: PlaneFrame): Vec3 => {
+        const w = unit(cross(unit(f.normal), v))
+        return onPoly(f.poly, f.st({ x: mid.x + w.x * 0.05, z: mid.z + w.z * 0.05 })) ? w : v3(-w.x, -w.y, -w.z)
+      }
+      const wa = into(fa)
+      const wb = into(fb)
+      const na = unit(fa.normal)
+      const nb = unit(fb.normal)
+      const k = 1 / (1 + dot(na, nb))
+      const bis = v3((na.x + nb.x) * k, (na.y + nb.y) * k, (na.z + nb.z) * k)
+      const off = (P: Vec3, w: Vec3, n: Vec3, o: number): Vec3 => v3(P.x + w.x * lap + n.x * o, P.y + w.y * lap + n.y * o, P.z + w.z * lap + n.z * o)
+      const ring = (P: Vec3): Vec3[] => [off(P, wa, na, o1), v3(P.x + bis.x * o1, P.y + bis.y * o1, P.z + bis.z * o1), off(P, wb, nb, o1), off(P, wb, nb, o0), v3(P.x + bis.x * o0, P.y + bis.y * o0, P.z + bis.z * o0), off(P, wa, na, o0)]
+      ringPrism(meshes.flashing, [{ x: -1, z: 1.2 }, { x: 0, z: 1 }, { x: 1, z: 1.2 }, { x: 1, z: 0.2 }, { x: 0, z: 0 }, { x: -1, z: 0.2 }], ring(P0), ring(P1))
+      meshes.count.hips = (meshes.count.hips ?? 0) + 1
     }
   }
 

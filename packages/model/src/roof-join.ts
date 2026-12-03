@@ -272,6 +272,36 @@ function joinLegacyGables(model: CanonicalBuildingModel): { model: CanonicalBuil
   return { model: m, joined, refused }
 }
 
+/**
+ * Stage H7: a legacy gable restated as ONE roof of planes — its two slopes under its own id (`<id>-plane-low`,
+ * `<id>-plane-high`), held by a ROOF assembly under the gable's id, the very same surfaces (the roof-system solver with
+ * that one region) — so that a dormer can be cut in a slope (the model cuts dormers only in planes). The walls that
+ * followed the gable follow its planes; its roof openings move to the plane that holds each; its module goes with it.
+ * Refused, the model unchanged, exactly where the join would refuse it (projecting eaves, edge members, an inset plate,
+ * any other reference to the gable, a result that does not validate).
+ */
+export function restateLegacyGable(model: CanonicalBuildingModel, roofId: string): { model: CanonicalBuildingModel; planeIds: string[] } | { why: string } {
+  const roof = model.roofs.find((r) => r.id === roofId)
+  if (!roof) return { why: `${roofId} is not a legacy roof of this model` }
+  const main = legacyRegion(model, roof)
+  if (!('rect' in main)) return { why: main.why }
+  const others = otherReferences(model, roof.id)
+  if (others.length > 0) return { why: `the gable is referenced by ${others.join(', ')}, which its planes would not hold: kept whole` }
+  const sol = solveRoofSystem([main])
+  if (sol.violations.length > 0) return { why: `the gable is not one roof's: ${sol.violations.map((v) => v.why).join('; ')}` }
+  const next = applyJoin(model, roof, [], sol)
+  if ('why' in next) return next
+  const restated: CanonicalBuildingModel = {
+    ...next.model,
+    assemblies: next.model.assemblies.map((a) =>
+      a.id === roof.id && a.kind === 'ROOF' ? { ...a, classification: 'GABLE' as const, evidence: { status: 'GEOMETRIC_INFERRED' as const, interpretation: `the ${roof.pitchDeg}° gable ${roof.id} restated as its two planes, one roof (roof join ${ROOF_JOIN_VERSION}): the same surfaces, so that a slope can carry a dormer` } } : a,
+    ),
+  }
+  const checked = validateModel(restated)
+  if (!checked.ok) return { why: `the restated gable does not validate (${checked.issues.filter((i) => i.severity === 'ERROR').slice(0, 3).map((i) => i.message).join('; ')}): kept whole` }
+  return { model: restated, planeIds: next.record.planeIds }
+}
+
 /** A region for a gable the rule will not restate, only to ask the solver whether a wing would have joined it. */
 function regionOfRoofForProbe(model: CanonicalBuildingModel, r: Roof): RoofRegion {
   const level = model.levels.find((l) => l.id === r.levelId)

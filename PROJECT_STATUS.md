@@ -12,6 +12,18 @@
 
 ## Current summary (read first)
 
+- **Stage H7 (2026-12-03, branch `h7-roofs`, not yet wired): difficult roofs through the API, two iterations, four houses.**
+  Report `stage-reports/artifacts/v3620/STAGE_H7.md`, ADR `docs/ADR-H7-DIFFICULT-ROOFS-THROUGH-THE-API.md`.
+  - Houses: lucernie ver. 3 (gable + wall dormer), rukoli 4 (hip, lower garage, two wall dormers), werbenach 4 (hip,
+    three wall dormers, lower garage), jabłonkach 24 G (gable + wide wall dormer).
+  - Rules: ADD_DORMER on any model as one insert of the one roof (registry/executor 1.16.0), roof rows as the height
+    datum, a narrow cross gable is a wall dormer (reviewer and structure read; LOCAL and massing), describe prompt 1.6.0
+    (the roof part by part), index 1.3.0 (roof form), dormer planes under the roof's id with the module, hip cappings,
+    closure (hip side plane / dormer walls), arbitration 1.7.0 (plan-confirmed LOCAL keeps its detail), viewer: a
+    dormer goes with the roof.
+  - Live: 6 runs, 6.27 USD (H7 ledger). Sealed scenes: 0 bytes changed. Not done: a lower roof at another level the
+    outline does not split, restating a present dormer (glazing), a live run on the final commit.
+
 - **Stage H6 (2026-12-03, branch `h6-api`, not yet wired): what the showcase needed, asked of the API and built by rules.**
   Report `stage-reports/artifacts/v3610/STAGE_H6.md`, ADR `docs/ADR-H6-FEATURE-CLASSES-THROUGH-THE-API.md`.
   - Exterior comparison of Bakopy (source renderings and elevations against the model from the same viewpoints): 23

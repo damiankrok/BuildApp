@@ -29,6 +29,7 @@ import {
   roofPlaneTopAt,
   pointInPolygonStrict,
   pointOnPolygonBoundary,
+  ROOF_VALLEY_FLASHING,
 } from '@buildapp/model'
 import { compileDoorFill, compileWindowFill } from './fills.js'
 import { compileBalcony, compileBalconyParts, compileChimney, compileRailing, compileRoomFloor, compileSlab, compileStairPlaceholder, compileTerrace, compileTerraceCover } from './features.js'
@@ -514,6 +515,16 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
   // Stage R: a roof of planes held together by a ROOF assembly is ONE roof — its planes, and the members of its module,
   // answer with the assembly's id (hidden, picked and isolated as one); each plane stays a solid of its own
   const roofOfPlane = new Map<string, string>()
+  // Stage H7: a dormer the roof holds (its `dormerIds`) is the roof's insert — its own small roof's planes answer with the
+  // host roof's id too, so the roof stays ONE roof (hidden, picked and isolated as one, with its dormers)
+  const dormerPlanesOf = (a: { dormerIds: readonly string[] }): string[] =>
+    a.dormerIds.flatMap((id) => {
+      const d = model.assemblies.find((x) => x.id === id)
+      const local = d && d.kind === 'DORMER' && d.localRoofAssemblyId ? model.assemblies.find((x) => x.id === d.localRoofAssemblyId) : undefined
+      return local && local.kind === 'ROOF' ? local.planeIds : []
+    })
+  for (const a of model.assemblies) if (a.kind === 'ROOF') for (const id of dormerPlanesOf(a)) if (!roofOfPlane.has(id)) roofOfPlane.set(id, a.id)
+  const heldDormerRoofs = new Set(model.assemblies.flatMap((a) => (a.kind === 'ROOF' ? a.dormerIds : [])).flatMap((id) => { const d = model.assemblies.find((x) => x.id === id); return d && d.kind === 'DORMER' && d.localRoofAssemblyId ? [d.localRoofAssemblyId] : [] }))
   for (const a of model.assemblies) if (a.kind === 'ROOF') for (const id of a.planeIds) if (!roofOfPlane.has(id)) roofOfPlane.set(id, a.id)
   for (const plane of byId(model.roofPlanes)) {
     const level = levelOf(plane.levelId, plane.id)
@@ -545,14 +556,18 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
   // Stage R: the module of a roof of planes, laid plane by plane (`compilePlaneRoofAssembly`): the roof's own parts
   for (const a of byId(model.assemblies)) {
     if (a.kind !== 'ROOF' || !a.module) continue
-    const planes = a.planeIds.map((id) => planeById.get(id)).filter((p): p is RoofPlane => p !== undefined)
+    // Stage H7: a dormer's own roof held by a host roof is laid with the host's module, never twice
+    if (heldDormerRoofs.has(a.id)) continue
+    const dormerPlanes = dormerPlanesOf(a)
+    // Stage H7: with its dormers' own planes (their battens and rafters, valley sheets where they die into the slope)
+    const planes = [...a.planeIds, ...dormerPlanes].map((id) => planeById.get(id)).filter((p): p is RoofPlane => p !== undefined)
     if (planes.length === 0) continue
     const edgeIds = new Set(a.edgeIds)
-    const planeIds = new Set(a.planeIds)
+    const planeIds = new Set(planes.map((p) => p.id))
     const built = compilePlaneRoofAssembly({
       planes,
       edges: model.roofEdges.filter((e) => edgeIds.has(e.id) || e.planeIds.every((id) => planeIds.has(id))),
-      module: a.module,
+      module: dormerPlanes.length > 0 && !a.module.valley ? { ...a.module, valley: { ...ROOF_VALLEY_FLASHING } } : a.module,
       openings: model.roofOpenings.filter((o) => planeIds.has(o.roofId)),
       // every stack whose middle stands on one of the roof's planes and whose top stands above it there — a chimney a
       // reader added later is the roof's insert as surely as one the roof's record lists

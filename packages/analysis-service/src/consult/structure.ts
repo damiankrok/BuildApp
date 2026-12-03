@@ -170,7 +170,7 @@ export type BuildStructure = {
   /** structure 2.0.0: a part carries its OWN roof numbers and how its roof meets the main one, where the read states them and nothing disputes them */
   parts: Array<{ what: string; where: StructureSide; fullStoreys: 1 | 2; roof?: StructureRoof; ridge?: 'X' | 'Z'; pitchDeg?: number; eavesM?: { m: number; status: ValueStatus }; ridgeM?: { m: number; status: ValueStatus }; join?: 'VALLEY' | 'ABUTS_WALL' | 'SAME_PLANE' | 'APART'; roofId?: string }>
   /** structure 2.0.0: second ridges on the main volume's own walls (cross gables), where the read states them */
-  cross?: Array<{ id: string; side: StructureSide; ridge: 'X' | 'Z'; span?: { fromShare: number; toShare: number }; pitchDeg?: number; /** v3.54.21: the status of the stated pitch (an ESTIMATED one places an estimated cross gable, it never binds a body) */ pitchStatus?: ValueStatus; ridgeM?: { m: number; status: ValueStatus } }>
+  cross?: Array<{ id: string; side: StructureSide; ridge: 'X' | 'Z'; span?: { fromShare: number; toShare: number }; pitchDeg?: number; /** v3.54.21: the status of the stated pitch (an ESTIMATED one places an estimated cross gable, it never binds a body) */ pitchStatus?: ValueStatus; ridgeM?: { m: number; status: ValueStatus }; /** stage H7: the region's own eaves (a wall dormer's stand above the main eaves) */ eavesM?: { m: number; status: ValueStatus } }>
 }
 const buildable = (k: string): StructureRoof | undefined => (k === 'GABLE' || k === 'HIP' || k === 'FLAT' ? k : undefined)
 const axisOf = (a: 'FRONT' | 'SIDE' | 'NONE'): 'X' | 'Z' | undefined => (a === 'FRONT' ? 'X' : a === 'SIDE' ? 'Z' : undefined)
@@ -197,7 +197,7 @@ export function buildStructureOf(a: AgreedStructure): BuildStructure {
       const num = own ? { ...(ok(own.pitchDeg) && own.pitchDeg.value.deg !== null && own.pitchDeg.value.status !== 'ESTIMATED' ? { pitchDeg: own.pitchDeg.value.deg } : {}), ...(ok(own.eavesM) && own.eavesM.value.m !== null ? { eavesM: { m: own.eavesM.value.m, status: own.eavesM.value.status } } : {}), ...(ok(own.ridgeM) && own.ridgeM.value.m !== null ? { ridgeM: { m: own.ridgeM.value.m, status: own.ridgeM.value.status } } : {}), ...(ok(own.join) && own.join.value.join !== 'NONE' ? { join: own.join.value.join as 'VALLEY' | 'ABUTS_WALL' | 'SAME_PLANE' | 'APART' } : {}), roofId: own.id } : {}
       return { what: p.value.what, where: p.value.where, fullStoreys: p.value.full, ...(k ? { roof: k } : {}), ...(r ? { ridge: r } : {}), ...num }
     }),
-    ...((a.roofs ?? []).some((q) => q.of === 'CROSS') ? { cross: (a.roofs ?? []).filter((q) => q.of === 'CROSS' && q.seenOn !== 'NONE' && ok(q.kind) && ok(q.ridgeAlong) && (q.kind.value.kind === 'GABLE' || q.kind.value.kind === 'HIP')).map((q) => ({ id: q.id, side: q.seenOn as StructureSide, ridge: (q.seenOn === 'FRONT' || q.seenOn === 'REAR' ? 'Z' : 'X') as 'X' | 'Z', ...(q.span ? { span: q.span } : {}), ...(ok(q.pitchDeg) && q.pitchDeg.value.deg !== null ? { pitchDeg: q.pitchDeg.value.deg, pitchStatus: q.pitchDeg.value.status } : {}), ...(ok(q.ridgeM) && q.ridgeM.value.m !== null ? { ridgeM: { m: q.ridgeM.value.m, status: q.ridgeM.value.status } } : {}) })) } : {}),
+    ...((a.roofs ?? []).some((q) => q.of === 'CROSS') ? { cross: (a.roofs ?? []).filter((q) => q.of === 'CROSS' && q.seenOn !== 'NONE' && ok(q.kind) && ok(q.ridgeAlong) && (q.kind.value.kind === 'GABLE' || q.kind.value.kind === 'HIP')).map((q) => ({ id: q.id, side: q.seenOn as StructureSide, ridge: (q.seenOn === 'FRONT' || q.seenOn === 'REAR' ? 'Z' : 'X') as 'X' | 'Z', ...(q.span ? { span: q.span } : {}), ...(ok(q.pitchDeg) && q.pitchDeg.value.deg !== null ? { pitchDeg: q.pitchDeg.value.deg, pitchStatus: q.pitchDeg.value.status } : {}), ...(ok(q.ridgeM) && q.ridgeM.value.m !== null ? { ridgeM: { m: q.ridgeM.value.m, status: q.ridgeM.value.status } } : {}), ...(ok(q.eavesM) && q.eavesM.value.m !== null ? { eavesM: { m: q.eavesM.value.m, status: q.eavesM.value.status } } : {}) })) } : {}),
   }
 }
 
@@ -236,4 +236,22 @@ export function structureAgainstBody(a: AgreedStructure, main: { roof: string; r
     if (main.ridgeAxis !== want) out.push(`the ridge ${along === 'FRONT' ? 'parallel' : 'perpendicular'} to the front is agreed (${a.mainRidge.witnesses.join(', ')}), the body's ridge runs along ${main.ridgeAxis}`)
   }
   return out
+}
+
+/** Stage H7: a wall dormer is at most this share of the facade it stands on (the drawings' path's dormer bound). */
+export const WALL_DORMER_MAX_SHARE = 0.6
+/**
+ * Stage H7: whether a CROSS roof region the read states is a WALL DORMER rather than a cross gable — no wider than
+ * `WALL_DORMER_MAX_SHARE` of its side, its own eaves clearly above the main eaves (more than 5 % of the main rise) and
+ * its ridge above them and not over the main ridge — and then its eaves and ridge as shares of the main roof's rise.
+ */
+export function wallDormerShares(span: { fromShare: number; toShare: number }, eavesM: number, ridgeM: number, mainEavesM: number, mainRidgeM: number): { eaveShare: number; ridgeShare: number } | { why: string } {
+  const rise = mainRidgeM - mainEavesM
+  if (!(rise > 0.5)) return { why: 'the main roof has no rise to measure it against' }
+  const width = Math.abs(span.toShare - span.fromShare)
+  if (width > WALL_DORMER_MAX_SHARE) return { why: `${Math.round(width * 100)} % of the side: a cross gable, not a dormer` }
+  const eaveShare = (eavesM - mainEavesM) / rise
+  const ridgeShare = (ridgeM - mainEavesM) / rise
+  if (!(eaveShare > 0.05) || !(ridgeShare > eaveShare + 0.05) || ridgeShare > 1.1) return { why: `its eaves at ${eavesM} m and ridge at ${ridgeM} m do not stand on the main roof (eaves ${mainEavesM} m, ridge ${mainRidgeM} m): a cross gable or a wing, not a dormer` }
+  return { eaveShare, ridgeShare }
 }

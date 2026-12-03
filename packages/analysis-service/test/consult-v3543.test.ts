@@ -69,7 +69,9 @@ describe('v3.54.3 binding: a proposal in picture pixels becomes shares of the si
     expect(bindRoofFeature(P({ uncertainty: 'HIGH' }), ctx()).verdict).toMatchObject({ status: 'HELD', code: 'HIGH_UNCERTAINTY' })
     // LOW uncertainty does not carry a dormer onto a perspective, or a kind without a consumer into the model
     expect(bindRoofFeature(P({ uncertainty: 'LOW' }, { picture: 3 }), ctx()).correction).toBeUndefined()
-    expect(bindRoofFeature(P({}, { kind: 'CROSS_GABLE' }), ctx()).verdict).toMatchObject({ status: 'CAPABILITY_MISSING', code: 'KIND_WITHOUT_CONSUMER' })
+    // stage H7: a CROSS_GABLE as narrow as a dormer with its eaves on the roof is a wall dormer (bound); one spanning most of the facade has no consumer
+    expect(bindRoofFeature(P({}, { kind: 'CROSS_GABLE' }), ctx()).correction?.kind).toBe('GABLE_DORMER')
+    expect(bindRoofFeature(P({}, { kind: 'CROSS_GABLE', box: { x0: 330, y0: 268, x1: 1080, y1: 400 } }), ctx()).verdict).toMatchObject({ status: 'CAPABILITY_MISSING', code: 'KIND_WITHOUT_CONSUMER' })
     expect(bindRoofFeature(P({}, { kind: 'CANOPY' }), ctx()).verdict.status).toBe('CAPABILITY_MISSING')
     expect(bindRoofFeature(P({ operation: 'OPENING', feature: undefined }), ctx()).verdict).toMatchObject({ status: 'CAPABILITY_MISSING', code: 'NO_CONSUMER' })
   })

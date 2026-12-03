@@ -25,7 +25,7 @@ import type { RoofFeatureCorrection, RoofFeatureOutcome } from '@buildapp/recons
 import { MAX_SIDE, overviewOf } from './tools.js'
 import { DEFAULT_CONSULT_LIMITS, MODEL_DESCRIBE_PROMPT_VERSION, checkModel, consultBoundary, consultLabels, overviewScale, validateBoundary, validateProposals } from './loop.js'
 import type { BoundaryVerdict, CheckSource, ConsultEvent, ConsultLimits, ConsultOutcome, ConsultSpend, ConsultantModel, ModelCheckResult, Price, ProposalVerdict } from './loop.js'
-import { bindRoofFeature, compareGeometry, geometryStateOf, reviewOutcome } from './geometry.js'
+import { bindRoofFeature, compareGeometry, geometryStateOf, reviewOutcome, wallDormersOfStructure } from './geometry.js'
 import type { CheckPicture, GeometryDecision, GeometryVerdict } from './geometry.js'
 import { renderModelViews } from './model-views.js'
 import type { ModelViewPicture } from './model-views.js'
@@ -182,7 +182,7 @@ export type SketchSummary = { reading: Omit<SketchReading, 'elevationSketches'>;
 export const SOURCE_FRAMES_RULE = 'frames2' as const
 export const BODY_ARBITRATION = { version: BODY_ARBITRATION_VERSION, dimAgreeM: 0.3, dimAgreeShare: 0.04, heightAgreeM: 0.6, heightAgreeShare: 0.1, corroboration: CORROBORATION } as const
 export type BodyEvidence = { bodies: number; registrations: Array<{ frameId: string; side: string; ok: boolean; code: string; why?: string }>; printed: Array<{ literal: string; valueM: number; modelM: number; agrees: boolean; /** arbitration 1.3.0: the traced outline's own extent, where the dimension agrees with it and the body leaves out only the small steps the massing's convention names */ outlineM?: number; /** arbitration 1.6.0: the extent of the body's wall rings, where the dimension agrees with it and the walled box is longer by a wall outside every ring */ bodiesM?: number }>; height?: { publishedM: number; modelRidgeM: number; agrees: boolean }; /** v3.54.19: what the typed form of the house (form-read) says of this body's roofs. */ form?: { verdict: 'CONTRADICTS' | 'AGREES' | 'SILENT'; flatVolumes: number; reportedFlatVolumes: number; reportedMainRoof: string; reportedVolumes: number; /** arbitration 1.5.0: what the AGREED structure holds against this body's main volume (storeys, ridge direction) */ structure?: string[] }; contradictions: number; supports: number }
-export type BodyArbitration = { version: string; local: BodyEvidence; /** LOCAL's body was judged with this many roof corrections from the same elevations applied (on a copy). */ localAfterRoofCorrections?: number; alternative?: BodyEvidence; massing?: { decision: string; why: string; usd: number }; /** 1.2.0: elevations that register on neither body, set aside on both sides. */ setAside?: { frames: string[]; why: string }; /** v3.54.21 review F1: LOCAL's form judged again on the ring where the source body's MAIN stands (one main-body rule for both bodies) */ localForm?: { main: string; before: string; after: string }; /** 1.6.0: what each body holds, and what the replacement would lose (the kinds no operation lays again, and those one does). */ loss?: ReplacementLoss; /** 1.6.0: the replacement was refused for what it would lose, on evidence that is not corroborated. */ refusedForLoss?: boolean; /** 1.6.0: the source statements LOCAL's body contradicts and the run did not act on, named with what would settle each. */ open?: OpenContradiction[]; decision: 'LOCAL_STANDS' | 'REPLACED_BY_SOURCE_BODY'; why: string }
+export type BodyArbitration = { version: string; local: BodyEvidence; /** LOCAL's body was judged with this many roof corrections from the same elevations applied (on a copy). */ localAfterRoofCorrections?: number; alternative?: BodyEvidence; massing?: { decision: string; why: string; usd: number }; /** 1.2.0: elevations that register on neither body, set aside on both sides. */ setAside?: { frames: string[]; why: string }; /** v3.54.21 review F1: LOCAL's form judged again on the ring where the source body's MAIN stands (one main-body rule for both bodies) */ localForm?: { main: string; before: string; after: string }; /** 1.6.0: what each body holds, and what the replacement would lose (the kinds no operation lays again, and those one does). */ loss?: ReplacementLoss; /** 1.6.0: the replacement was refused for what it would lose, on evidence that is not corroborated. */ refusedForLoss?: boolean; /** 1.7.0: refused because the printed plan confirms LOCAL and the replacement only loses detail. */ keptForPlan?: boolean; /** 1.6.0: the source statements LOCAL's body contradicts and the run did not act on, named with what would settle each. */ open?: OpenContradiction[]; decision: 'LOCAL_STANDS' | 'REPLACED_BY_SOURCE_BODY'; why: string }
 
 /** v3.54.17: the no-model path's delivery: a mass built from the source, or the anchors it lacks. */
 export type MassingDelivery = {
@@ -1865,6 +1865,9 @@ async function consultAnalysisBody(input: AnalysisInput, options: AnalysisOption
           if (decided.refusedForLoss) {
             arb.refusedForLoss = true
             arb.why = `the sources contradict LOCAL's body ${localC} time(s)${failsBoth.length > 0 ? ` (${failsBoth.length} elevation(s) that register on neither body set aside)` : ''} and the body built from the plan outline and the elevations ${altC} — but that body is a shell: replacing LOCAL's would lose ${lossInWords(loss.notRelayable)}, which no operation lays again (and ${lossInWords(loss.relayable)} that corrections would have to lay again). The evidence against LOCAL's body is ${decided.against.sideOrHeight} statement(s) about one side or one height and none about the plan the interior stands on: not corroborated (${BODY_ARBITRATION.corroboration} independent statements, or one about the plan, replace such a body). LOCAL's stands; the contradiction stays open, named: ${decided.open.map((o) => `${o.kind}${o.side ? ` ${o.side}` : ''}`).join(', ')}`
+          } else if (decided.keptForPlan) {
+            arb.keptForPlan = true
+            arb.why = `the body built from the plan outline and the elevations is contradicted ${altC} time(s), LOCAL's ${localC} — but every printed overall dimension agrees with LOCAL's outline and nothing about the plan stands against it: the statements about one side or one height (${decided.open.map((o) => o.kind.toLowerCase()).join(', ') || 'none'}) are corrected on LOCAL's body, which a replacement would lose detail of (${lossInWords({ ...loss.notRelayable, ...loss.relayable })}); LOCAL's stands, the statements open (arbitration ${BODY_ARBITRATION_VERSION})`
           } else arb.why = `LOCAL's body is contradicted ${localEv.contradictions} time(s) (supported ${localEv.supports}), the other body ${altEv.contradictions} (supported ${altEv.supports}): ${altC > 0 ? 'the sources contradict the other body too — a contradicted body replaces nothing' : 'not clearly better'}; LOCAL's stands, both on the record`
         }
       }
@@ -2241,6 +2244,53 @@ async function consultAnalysisBody(input: AnalysisInput, options: AnalysisOption
     lastApplied = sketchKept.map((r) => ({ id: r.bound?.ids[0] ?? r.targetId, what: r.origin === 'PLAN' ? `${r.operation} on the ${(r.bound?.side ?? r.targetId).toLowerCase()} side (${r.bound?.ids[0] ?? r.targetId}), from a gap the ground-floor plan draws in that wall (its kind, sill and height from that side's elevation reading)` : `${r.operation} on the ${(r.bound?.side ?? r.targetId).toLowerCase()} side (${r.bound?.ids[0] ?? r.targetId}), from the sketch of that elevation`, kind: 'PATCH' as const, proposalId: r.proposalId, ...(r.origin ? { origin: r.origin } : {}), operation: r.operation, sourceVerified: (r.measure as { sourceVerified?: boolean | null } | undefined)?.sourceVerified === true }))
     prevLook = { look: 0, defects: sketchKept.map((r) => ({ id: `S:${r.proposalId.slice(-24)}`, about: `${r.operation} ${r.targetId} from the sketch of ${r.bound?.side ?? '?'}`, scope: (r.bound?.side ?? 'WHOLE') as 'FRONT', severity: 'MAJOR' as const, certainty: 'LIKELY' as const, operation: r.operation as 'ADD_OPENING' })), proposals: sketchKept.map((r) => ({ proposalId: r.proposalId, defectId: `S:${r.proposalId.slice(-24)}` })), records: sketchKept }
   }
+  // --- stage H7: the structure read's narrow cross roofs, built as wall dormers on a LOCAL model ----------------------------
+  // The read stated them (form-read/3 CROSS regions) and nothing consumed them on a model the drawings' solver built: the
+  // same rebuild a reviewer's ROOF_FEATURE takes, before the description (so it describes the dormer the model then holds)
+  // on a body built from a read the same wall dormers go to the correction executor (ADD_DORMER by the read's own shares;
+  // the massing left them out as cross gables for that reason)
+  if (wiring.variant !== 'R' && good.run && good.pkg && good.graph && massingOf.has(base ?? good) && structureMemo?.agreed) {
+    const present = new Set(good.run.reconstruction.model.assemblies.filter((a) => a.kind === 'DORMER').map((a) => a.id))
+    const asked = wallDormersOfStructure(structureMemo.agreed, present)
+    const revision = modelRevision(good.run.reconstruction.model)
+    const proposals: CorrectionProposal[] = asked.corrections.map((c) => ({ proposalId: c.proposalId, baseRevision: revision, operation: 'ADD_DORMER', targetId: c.side, patch: { dormerType: 'GABLE', front: c.front, glazed: c.glazed, dormerShares: { from: c.fromShare, to: c.toShare, eave: c.eaveShare, ridge: c.ridgeShare ?? c.eaveShare } }, uncertainty: 'MEDIUM', justification: c.why, origin: 'STRUCTURE' }))
+    if (proposals.length > 0) {
+      stage('STRUCTURE_DORMERS', { revision })
+      const out = await executeOn(good, proposals, 'STRUCTURE')
+      const kept = (out?.records ?? []).filter((r) => r.status === 'COMMITTED')
+      if (out && kept.length > 0) {
+        const from = base ?? good
+        const mm = await materialize(from, out.model)
+        if (mm) {
+          base = from
+          good = mm
+          goodState = stateOf(mm)
+          committed.push(...proposals.filter((q) => kept.some((r) => r.proposalId === q.proposalId)))
+        } else for (const r of kept) Object.assign(r, { status: 'ROLLED_BACK', code: 'NOT_DELIVERED', why: `${r.why}; the model with the dormer could not be delivered through the run` })
+      }
+      record({ at: now().toISOString(), kind: 'GEOMETRY_ROUND', round: 0, decision: kept.length > 0 ? 'ACCEPT' : 'NO_CHANGE', why: `the structure read's cross roofs as wall dormers on the body built from a read: ${(out?.records ?? []).map((r) => `${r.proposalId} ${r.status}${r.code ? ` ${r.code}` : ''}: ${r.why.slice(0, 160)}`).join('; ')}`, skipped: asked.skipped } as unknown as ConsultEvent)
+    }
+  }
+  if (wiring.variant !== 'R' && good.run && good.pkg && good.graph && !massingOf.has(base ?? good) && structureMemo?.agreed) {
+    const present = new Set((good.run.reconstruction.building.dormers ?? []).map((d) => d.id))
+    const asked = wallDormersOfStructure(structureMemo.agreed, present)
+    if (asked.corrections.length > 0) {
+      stage('STRUCTURE_DORMERS', { revision: modelRevision(good.run.reconstruction.model) })
+      const unpatched = base ?? good
+      const lin = lineage.get(unpatched)
+      const beforeG = geometryStateOf(unpatched.run as AnalysisRun, features.map((x) => x.id))
+      const candidate = await attempt({ kind: 'PACKAGE', pkg: good.pkg, graph: good.graph }, { ...(lin?.options ?? options), patchedModel: undefined, roofFeatures: [...features, ...asked.corrections] })
+      const outcomes = (candidate.run?.reconstruction.roofFeatures ?? []).filter((o) => asked.corrections.some((c) => c.id === o.id))
+      const afterG = candidate.run ? geometryStateOf(candidate.run, [...features, ...asked.corrections].map((x) => x.id)) : undefined
+      const decision = compareGeometry(beforeG, afterG, asked.corrections, outcomes, candidate.error ? `${candidate.error.failure().code}/${candidate.error.failure().reasonCode ?? ''}` : undefined)
+      if (decision.decision === 'ACCEPT') {
+        good = await rebase(candidate, 'REBASE-STRUCTURE-DORMERS')
+        goodState = stateOf(good)
+        features.push(...asked.corrections.filter((c) => decision.applied.includes(c.id)))
+      }
+      record({ at: now().toISOString(), kind: 'GEOMETRY_ROUND', round: 0, decision: decision.decision, why: `the structure read's cross roofs as wall dormers: ${decision.why}`, corrections: asked.corrections, outcomes, skipped: asked.skipped } as unknown as ConsultEvent)
+    } else if (asked.skipped.length > 0) record({ at: now().toISOString(), kind: 'GEOMETRY_ROUND', round: 0, decision: 'NO_CHANGE', why: `the structure read's cross roofs are not wall dormers: ${asked.skipped.map((s) => `${s.id}: ${s.why}`).join('; ')}` } as unknown as ConsultEvent)
+  }
   // --- v3.60.0 (stage H4): THE MODULAR DESCRIPTION -----------------------------------------------------------------------
   // One request, before the checks: what each element of the model's index IS, as the pictures show it. The check step
   // reports differences and was never asked this (five live runs: no SET_MODULE, SET_LINING, SET_TERRACE, no stated
@@ -2392,7 +2442,10 @@ async function consultAnalysisBody(input: AnalysisInput, options: AnalysisOption
       // new proposals: dormers to the roof-feature consumer; registry operations to the correction executor; ids scoped
       const pictures: CheckPicture[] = res.pictures
       const registeredSides = new Map(run.reconstruction.registrations.elevations.map((e) => [e.frameId, e.side as string]))
-      const present = new Set((run.reconstruction.building.dormers ?? []).map((d) => d.id))
+      // stage H7: a dormer the structure read placed by its own estimate is not "already present" to a reviewer who
+      // places it from a picture: the reviewer's statement replaces it (its box outranks the read's estimate)
+      const byRead = new Set(features.filter((x) => x.proposalId.startsWith('structure:')).map((x) => x.id))
+      const present = new Set((run.reconstruction.building.dormers ?? []).map((d) => d.id).filter((id) => !byRead.has(id)))
       const corrections: RoofFeatureCorrection[] = []
       const patchProposals: CorrectionProposal[] = []
       for (const p of res.review.proposedCorrections) {
@@ -2402,6 +2455,15 @@ async function consultAnalysisBody(input: AnalysisInput, options: AnalysisOption
           continue
         }
         const bound = bindRoofFeature({ ...p, proposalId: id }, { revision, pictures, registeredSides, present, seen: seenG })
+        // stage H7: a model built without LOCAL has no rebuild to hand a dormer to; it takes the same statement as the
+        // registry's ADD_DORMER — the same picture, box and roof rows — executed on the model that stands
+        if (bound.correction && p.feature && massingOf.has(base ?? good)) {
+          const c = bound.correction
+          const f = p.feature
+          patchProposals.push({ proposalId: id, baseRevision: p.baseRevision, operation: 'ADD_DORMER', targetId: c.side, ...(p.defectId ? { defectId: p.defectId } : {}), patch: { picture: f.picture, box: f.box, dormerType: c.kind === 'SHED_DORMER' ? 'SHED' : c.kind === 'FLAT_DORMER' ? 'FLAT' : 'GABLE', front: c.front, glazed: c.glazed, eavesY: f.facade.eavesY, ridgeLineY: f.facade.ridgeY }, uncertainty: p.uncertainty, justification: p.justification, origin: 'REVIEW' })
+          rec.verdicts.push({ ...bound.verdict, why: `${bound.verdict.why}; the model was built without LOCAL: stated to the correction executor as ADD_DORMER` })
+          continue
+        }
         if (bound.correction && corrections.some((c) => c.id === bound.correction?.id)) bound.verdict = { ...bound.verdict, status: 'REJECTED', code: 'ALREADY_PRESENT', why: `a second proposal for ${bound.correction.id} in one look` }
         else if (bound.correction) corrections.push(bound.correction)
         rec.verdicts.push(bound.verdict)
@@ -2484,7 +2546,7 @@ async function consultAnalysisBody(input: AnalysisInput, options: AnalysisOption
       const unpatched = base ?? good
       const lin = lineage.get(unpatched)
       const beforeG = geometryStateOf(unpatched.run as AnalysisRun, features.map((f) => f.id))
-      const candidate = await attempt({ kind: 'PACKAGE', pkg, graph }, { ...(lin?.options ?? options), patchedModel: undefined, roofFeatures: [...features, ...corrections] })
+      const candidate = await attempt({ kind: 'PACKAGE', pkg, graph }, { ...(lin?.options ?? options), patchedModel: undefined, roofFeatures: [...features.filter((x) => !corrections.some((c) => c.id === x.id)), ...corrections] })
       const outcomes = candidate.run?.reconstruction.roofFeatures ?? []
       rec.outcomes = outcomes.filter((o) => corrections.some((c) => c.id === o.id))
       const afterG = candidate.run ? geometryStateOf(candidate.run, [...features, ...corrections].map((f) => f.id)) : undefined
@@ -2497,6 +2559,7 @@ async function consultAnalysisBody(input: AnalysisInput, options: AnalysisOption
         good = await rebase(candidate, `REBASE-${g}`)
         goodState = stateOf(good)
         const builtNow = corrections.filter((c) => decision.applied.includes(c.id))
+        for (const c of builtNow) { const k = features.findIndex((x) => x.id === c.id); if (k >= 0) features.splice(k, 1) }
         features.push(...builtNow)
         lastApplied = [...builtNow.map((c) => ({ id: c.id, what: `a ${c.kind.toLowerCase().replace(/_/g, ' ')} on the ${c.side.toLowerCase()} side, ${Math.round(c.fromShare * 100)}–${Math.round(c.toShare * 100)} % along it`, kind: 'ROOF_FEATURE' as const })), ...appliedPatches]
       } else lastApplied = appliedPatches

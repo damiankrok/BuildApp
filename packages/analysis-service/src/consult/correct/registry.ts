@@ -9,9 +9,9 @@
  */
 import { MODULE_CATALOG, MODULE_CATALOG_VERSION, MODULE_TYPES, ROOFLIGHT_OPERATIONS, ROOF_MODULE_TYPES, SASH_OPERATIONS } from '@buildapp/model'
 
-export const CORRECTION_REGISTRY_VERSION = '1.15.0' as const
+export const CORRECTION_REGISTRY_VERSION = '1.16.0' as const
 
-export const PATCH_OPERATIONS = ['ASSIGN_VIEW', 'SET_PARAMETER', 'ADD_OPENING', 'UPDATE_OPENING', 'REMOVE_OPENING', 'ADD_CHIMNEY', 'UPDATE_CHIMNEY', 'SET_FINISH', 'ROOF_FEATURE', 'BUILD_MASSING', 'SET_ROOF', 'SET_OUTLINE', 'SET_ROOF_OVERHANG', 'ADD_ROOF_WINDOW', 'SET_MODULE', 'SET_LINING', 'SET_TERRACE', 'SET_ROOF_MODULE', 'ADD_PERGOLA', 'ADD_SLAT_SCREEN', 'ADD_GABLE_FRAME', 'SET_ROOF_JOIN'] as const
+export const PATCH_OPERATIONS = ['ASSIGN_VIEW', 'SET_PARAMETER', 'ADD_OPENING', 'UPDATE_OPENING', 'REMOVE_OPENING', 'ADD_CHIMNEY', 'UPDATE_CHIMNEY', 'SET_FINISH', 'ROOF_FEATURE', 'BUILD_MASSING', 'SET_ROOF', 'SET_OUTLINE', 'SET_ROOF_OVERHANG', 'ADD_ROOF_WINDOW', 'SET_MODULE', 'SET_LINING', 'SET_TERRACE', 'SET_ROOF_MODULE', 'ADD_PERGOLA', 'ADD_SLAT_SCREEN', 'ADD_GABLE_FRAME', 'SET_ROOF_JOIN', 'ADD_DORMER'] as const
 export type PatchOperation = (typeof PATCH_OPERATIONS)[number]
 
 export const OPENING_PATCH_KINDS = ['WINDOW', 'DOOR', 'GLAZED_DOOR', 'GARAGE_DOOR'] as const
@@ -150,8 +150,8 @@ export const CAPABILITIES: Record<PatchOperation, Capability> = {
     family: 'ROOF_FEATURE',
     consumer: 'commands/cutRoofOpening (ROOFLIGHT) + placeRooflight on the pitched roof seen face-on from that side: the box placed up the slope by its height over the eaves and the roof\'s pitch (v3.54.18)',
     measure: 'the box against the ORIGINAL elevation on the roof\'s own band (source gate, a framed element on the covering); the roof opening and its light built on the named roof, nothing else changed',
-    params: ['picture', 'box'],
-    prompt: 'ADD_ROOF_WINDOW — a roof window (a skylight in the plane of a slope, NOT a dormer) the source elevation draws on a roof slope seen face-on and the model lacks: picture, box (the window as drawn on the slope). targetId: the side.',
+    params: ['picture', 'box', 'eavesY', 'ridgeLineY'],
+    prompt: 'ADD_ROOF_WINDOW — a roof window (a skylight in the plane of a slope, NOT a dormer) the source elevation draws on a roof slope seen face-on and the model lacks: picture, box (the window as drawn on the slope), eavesY and ridgeLineY (the rows of that roof\'s eaves line and ridge in the picture: the window is placed between them). targetId: the side.',
   },
   SET_LINING: {
     op: 'SET_LINING',
@@ -210,6 +210,16 @@ export const CAPABILITIES: Record<PatchOperation, Capability> = {
     params: ['picture', 'box', 'joinTo', 'meets', 'ridgeAt'],
     prompt: "SET_ROOF_JOIN — how a wing's pitched roof MEETS another roof, as a picture shows it (a perspective or an elevation): targetId (one of the wing roof's planes, or its roof, from the MODEL ELEMENT INDEX), joinTo (the roof it meets: a roof or one of its planes), meets (VALLEY when the wing's slopes run into the other roof's slope along two valleys and the two are one roof — a T or L junction; STOP when the wing's roof ends against a wall rising above it, with no valley), ridgeAt (LEVEL when the wing's ridge meets the other ridge at the same height, BELOW when it dies into the other slope under that ridge), picture and box (where the junction is shown). Never a height or a length: the analyzer computes where the valleys run.",
   },
+  // Stage H7 (registry 1.16.0): a dormer stated on ANY model (a body built from a read as well as LOCAL's), as one insert of
+  // the one roof — its hole in the slope, its front wall and cheeks, its own small roof
+  ADD_DORMER: {
+    op: 'ADD_DORMER',
+    family: 'ROOF_FEATURE',
+    consumer: "correct/execute.ts bindAddDormer → model/roof-join.ts restateLegacyGable (a legacy gable becomes its two planes, one roof) + commands/createDormer (model/dormer.ts layoutDormer): the hole cut in the host slope, the front wall, two cheeks and the dormer's own roof planes dying into the slope along valleys, held by the one roof (its dormerIds); the roof module trims its rafters round the hole",
+    measure: "the box on the source elevation of the side the dormer faces, through that elevation's registration: its run along the side and its own eaves and apex heights; the host slope falling towards that side under it; the model's dormer rule (front level across the slope, hole inside the slope, own pitch 12–70°, ridge under the host's); the dormer, its cut and its planes built and validated",
+    params: ['picture', 'box', 'dormerType', 'front', 'glazed', 'eavesY', 'ridgeLineY'],
+    prompt: 'ADD_DORMER — a DORMER the source shows on a pitched roof and the model lacks: a small roof standing out of a slope with its own front wall and cheeks — a gable dormer, a wall dormer over an entrance whose front continues the facade (the Polish "jaskółka", "lukarna", "facjata"), a shed or a flat dormer. NOT a roof window lying in the plane of the slope (ADD_ROOF_WINDOW), NOT a wing with its own walls down to the ground (a body). One proposal per dormer: targetId (the roof, or one of its planes, from the MODEL ELEMENT INDEX), picture (the SOURCE elevation of the side the dormer FACES, where its front is seen face-on), box (x0..x1 the outer faces of its two cheeks; y0 the top of its own roof — a gable dormer\'s apex, a shed or flat dormer\'s highest roof edge; y1 its OWN EAVES, where its own roof begins — the lower ends of a gable dormer\'s sloping edges, the front edge of a shed or flat dormer\'s roof; never its window sill, never the main roof\'s eaves), dormerType (GABLE, SHED or FLAT), front (FLUSH when its front wall continues the facade below it, SET_BACK when roof covering is seen below its front wall), glazed (whether its front holds a window or a door), eavesY and ridgeLineY (the rows of the MAIN roof\'s eaves line and ridge in that picture: the dormer is placed between them). Never a size in metres: the box against the roof\'s own rows is the measure.',
+  },
   SET_MODULE: {
     op: 'SET_MODULE',
     family: 'OPENING',
@@ -229,7 +239,7 @@ export const isPatchOperation = (op: string): op is PatchOperation => (PATCH_OPE
  * channel) had laid three, and as a reviewer's finishes they replaced them — the side lost its timber and the next look
  * disagreed with all three. A side's finish zones are one reading of one elevation; the description does not restate it.
  */
-export const DESCRIBE_OPERATIONS = ['SET_MODULE', 'SET_ROOF_MODULE', 'SET_TERRACE', 'SET_LINING', 'ADD_PERGOLA', 'ADD_SLAT_SCREEN', 'ADD_GABLE_FRAME', 'SET_ROOF_JOIN'] as const satisfies readonly PatchOperation[]
+export const DESCRIBE_OPERATIONS = ['SET_MODULE', 'SET_ROOF_MODULE', 'SET_TERRACE', 'SET_LINING', 'ADD_PERGOLA', 'ADD_SLAT_SCREEN', 'ADD_GABLE_FRAME', 'SET_ROOF_JOIN', 'ADD_DORMER'] as const satisfies readonly PatchOperation[]
 /** The prompt lines of some operations only (the description pass), generated from the same declarations. */
 export function operationsPrompt(ops: readonly PatchOperation[]): string {
   return ops.map((op) => `- ${CAPABILITIES[op].prompt}`).join('\n')
@@ -262,6 +272,7 @@ export const PATCH_SCHEMA = {
     wallRightX: { type: 'number' },
     groundY: { type: 'number' },
     eavesY: { type: 'number' },
+    ridgeLineY: { type: 'number', description: "ADD_DORMER, ADD_ROOF_WINDOW: the row of the main roof's ridge in the picture, with eavesY the row of its eaves line — the roof element is placed between them when the picture has no height datum of its own" },
     depthPicture: { type: 'integer' },
     depthBox: REGION,
     posts: { type: 'integer', description: 'ADD_PERGOLA: how many posts the face-on picture shows' },
@@ -300,6 +311,9 @@ export const PATCH_SCHEMA = {
     joinTo: { type: 'string', description: 'SET_ROOF_JOIN: the roof (or one of its planes) the wing’s roof meets' },
     meets: { type: 'string', enum: ['VALLEY', 'STOP'], description: 'SET_ROOF_JOIN: valleys (one roof) or the wing’s roof stops against the other' },
     ridgeAt: { type: 'string', enum: ['LEVEL', 'BELOW'], description: 'SET_ROOF_JOIN: the wing’s ridge level with the other ridge, or below it' },
+    dormerType: { type: 'string', enum: ['GABLE', 'SHED', 'FLAT'], description: "ADD_DORMER: the dormer's own roof" },
+    front: { type: 'string', enum: ['FLUSH', 'SET_BACK'], description: 'ADD_DORMER: its front wall continues the facade below (FLUSH) or stands on the slope behind roof covering (SET_BACK)' },
+    glazed: { type: 'boolean', description: 'ADD_DORMER: its front holds a window or a door' },
   },
   additionalProperties: false,
 } as const
@@ -355,6 +369,12 @@ export type PatchFields = {
   joinTo?: string
   meets?: 'VALLEY' | 'STOP'
   ridgeAt?: 'LEVEL' | 'BELOW'
+  /** Stage H7 ADD_DORMER (registry 1.16.0): the dormer's own roof, where its front stands, whether it is glazed. */
+  dormerType?: 'GABLE' | 'SHED' | 'FLAT'
+  front?: 'FLUSH' | 'SET_BACK'
+  glazed?: boolean
+  /** Stage H7 ADD_DORMER from the structure read (analyzer-made, never offered to a reviewer): its span on the side and its eaves and ridge as shares of the main rise. */
+  dormerShares?: { from: number; to: number; eave: number; ridge: number }
   /** H5 ADD_PERGOLA from the elevation reader's pairing (analyzer-made, not offered to a reviewer): the depth's frame. */
   depthFrameId?: string
   /** v3.55.4 SET_TERRACE (registry 1.9.0). */
@@ -404,6 +424,8 @@ export type PatchFields = {
   wallRightX?: number
   groundY?: number
   eavesY?: number
+  /** Stage H7 (registry 1.16.0): ADD_DORMER and ADD_ROOF_WINDOW — the main roof's ridge row (with eavesY its eaves row), the roof's own height anchor. */
+  ridgeLineY?: number
   depthPicture?: number
   depthBox?: { x0: number; y0: number; x1: number; y1: number }
   property?: ParameterProperty
