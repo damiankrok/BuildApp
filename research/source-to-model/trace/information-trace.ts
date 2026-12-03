@@ -184,6 +184,12 @@ export function traceRun(dir: string): { md: string; html: string; summary: stri
   L.push(`## Asked, and no statement (${unasked.length})`, '', '| asked by | element / feature | why |', '|---|---|---|')
   for (const u of unasked) L.push(`| ${u.what} | ${md(u.id)} | ${md(u.why)} |`)
   L.push('')
+  // H6: what every reader said about the ROOF's form and finish, gathered in one place (the roof is built by its own stage;
+  // this is the record of what the API states about it, whatever its fate)
+  const roofy = statements.filter((s) => /ROOF/i.test(s.kind) || /^(mainRoofKind|mainRidgeAlong|pitchDeg|pitchStatus|eavesM|ridgeM|dormers|roofWindows|chimneys)$/.test(s.target) || /\broof|\bridge|\bvalley|\bgable|\bhip\b|\beaves?\b|\bverge/i.test(`${s.target} ${s.text}`))
+  L.push(`## What the API said about the roof (${roofy.length})`, '', '| from | kind | target | stated | fate | what the analyzer did |', '|---|---|---|---|---|---|')
+  for (const s of roofy) L.push(`| ${md(s.from)} | ${md(s.kind)} | ${md(s.target)} | ${md(s.text)} | ${s.fate} | ${md(s.detail)} |`)
+  L.push('')
   const H: string[] = []
   H.push('<!doctype html><meta charset="utf-8"><title>Information trace</title><style>body{font:13px system-ui;margin:16px}table{border-collapse:collapse;margin:8px 0}td,th{border:1px solid #bbb;padding:2px 6px;vertical-align:top}th{background:#eee}</style>')
   H.push(`<h1>Information trace</h1><p>${esc(summary)}</p><table><tr><th>#</th><th>role</th><th>stage</th><th>model</th><th>effort</th><th>max</th><th>stop</th><th>in/out</th><th>USD</th><th>pictures</th></tr>`)

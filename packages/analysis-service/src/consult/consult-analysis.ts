@@ -46,6 +46,7 @@ import { ELEVATION_SKETCH_PARSER_VERSION, ELEVATION_SKETCH_PROMPT_VERSION } from
 import { SOLVER_V2_VERSION, planCounts } from '@buildapp/reconstruction'
 import type { SketchReading } from './sketch-step.js'
 import { usableGeometryFingerprint } from '../appearance/consumer.js'
+import { measurePalette, PALETTE_VERSION } from '../appearance/palette.js'
 import type { LabelProblem } from './problems.js'
 import { createEmptyModel, serializeModel } from '@buildapp/model'
 import { buildMobileSceneBundle, serializeBundle } from '@buildapp/mobile-scene'
@@ -1308,6 +1309,19 @@ async function consultAnalysisBody(input: AnalysisInput, options: AnalysisOption
     if (vetoedLocally.length > 0) record({ at: now().toISOString(), kind: 'ELEVATION_READ_DESPITE_LOCAL_CONTENT_VETO', frames: vetoedLocally.map((f) => ({ frameId: f.id, assetId: f.assetId, localVerdict: run0.result.sources?.sheets.find((x) => x.assetId === f.assetId)?.content ?? null })), why: 'the publisher captions these elevations and their pixels are an orthographic drawing; the local facade readers did not read them, the elevation reading does (its proposals pass the same source gate)' })
     const reading = await readSketches({ metrics: metrics0, model: run0.reconstruction.model, views: run0.reconstruction.facadeAlignment.views.map((v) => ({ facade: v.facade, frameId: v.frameId, projection: v.projection })), unregistered, ...(metricRead ? { metricReads: metricRead.reads } : {}), rasterOf, ctx: { model: wiring.sketchModel ?? wiring.model, price: wiring.sketchPrice ?? wiring.price, ...(wiring.spend ? { spend: wiring.spend } : {}), ...(options.signal ? { signal: options.signal } : {}) } })
     usd += reading.usd
+    // H6 (ADR-H6-5): the palette is measured on EVERY elevation read, each reading on its own picture — not only on the
+    // readings whose zones pass the proportion check below (one shadowed elevation coloured the second house's timber)
+    {
+      const measured: Array<{ sketch: NonNullable<(typeof reading.sketches)[number]['sketch']>; raster: Raster; sourceByteHash: string }> = []
+      for (const s of reading.sketches) {
+        if (!s.sketch) continue
+        const fr = await rasterOf(s.frameId)
+        if (fr) measured.push({ sketch: s.sketch, raster: fr.raster, sourceByteHash: fr.sourceByteHash })
+      }
+      const palette = measurePalette(measured)
+      record({ at: now().toISOString(), kind: 'PALETTE', version: PALETTE_VERSION, readings: measured.length, classes: palette })
+      if (palette.length > 0) options = { ...options, palette }
+    }
     const { elevationSketches, ...kept } = reading
     sketchSummary = { reading: kept, form: { decision: 'NOT_RUN', why: '' }, finish: { decision: 'NOT_RUN', why: '' }, usd: reading.usd }
     if (wiring.variant === 'R') sketchSummary.form.why = sketchSummary.finish.why = 'variant R: read and checked; nothing handed to the analyzer'

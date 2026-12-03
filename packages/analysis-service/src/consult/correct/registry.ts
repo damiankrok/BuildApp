@@ -9,9 +9,9 @@
  */
 import { MODULE_CATALOG, MODULE_CATALOG_VERSION, MODULE_TYPES, ROOFLIGHT_OPERATIONS, ROOF_MODULE_TYPES, SASH_OPERATIONS } from '@buildapp/model'
 
-export const CORRECTION_REGISTRY_VERSION = '1.13.0' as const
+export const CORRECTION_REGISTRY_VERSION = '1.14.0' as const
 
-export const PATCH_OPERATIONS = ['ASSIGN_VIEW', 'SET_PARAMETER', 'ADD_OPENING', 'UPDATE_OPENING', 'REMOVE_OPENING', 'ADD_CHIMNEY', 'UPDATE_CHIMNEY', 'SET_FINISH', 'ROOF_FEATURE', 'BUILD_MASSING', 'SET_ROOF', 'SET_OUTLINE', 'SET_ROOF_OVERHANG', 'ADD_ROOF_WINDOW', 'SET_MODULE', 'SET_LINING', 'SET_TERRACE', 'SET_ROOF_MODULE', 'ADD_PERGOLA'] as const
+export const PATCH_OPERATIONS = ['ASSIGN_VIEW', 'SET_PARAMETER', 'ADD_OPENING', 'UPDATE_OPENING', 'REMOVE_OPENING', 'ADD_CHIMNEY', 'UPDATE_CHIMNEY', 'SET_FINISH', 'ROOF_FEATURE', 'BUILD_MASSING', 'SET_ROOF', 'SET_OUTLINE', 'SET_ROOF_OVERHANG', 'ADD_ROOF_WINDOW', 'SET_MODULE', 'SET_LINING', 'SET_TERRACE', 'SET_ROOF_MODULE', 'ADD_PERGOLA', 'ADD_SLAT_SCREEN', 'ADD_GABLE_FRAME'] as const
 export type PatchOperation = (typeof PATCH_OPERATIONS)[number]
 
 export const OPENING_PATCH_KINDS = ['WINDOW', 'DOOR', 'GLAZED_DOOR', 'GARAGE_DOOR'] as const
@@ -185,13 +185,29 @@ export const CAPABILITIES: Record<PatchOperation, Capability> = {
     params: ['picture', 'box', 'depthPicture', 'depthBox', 'material', 'posts'],
     prompt: 'ADD_PERGOLA — an open frame of posts and beams (a pergola, timber or steel, over a terrace) the source shows in front of a wall and the model lacks: picture and box (a SOURCE elevation that shows it face-on: x0..x1 its outer ends along that side, y0 the top of its beams, y1 the ground under its posts), depthPicture and depthBox (the elevation of an ADJACENT side, where it is seen end-on: x0..x1 how far it stands out from the house), material (TIMBER, DARK_RENDER or LIGHT_RENDER: what its members are), posts (how many posts the face-on picture shows, when they can be counted). A post that holds up a roof corner over a recess is the same frame. Never a size in metres: the two boxes are the measure.',
   },
+  ADD_SLAT_SCREEN: {
+    op: 'ADD_SLAT_SCREEN',
+    family: 'ELEMENT',
+    consumer: 'commands/createColumn (one upright member per slat, restated DECORATIVE; posts at its ends when drawn) + createAssembly (FACADE): a screen of vertical slats standing free beside the house (H6)',
+    measure: "its run and height from the face-on elevation, where across it stands from the adjacent side's elevation (in the face line of a parallel wall that place takes in); outside the house, within 3 m of a wall; every slat built",
+    params: ['picture', 'box', 'depthPicture', 'depthBox', 'material', 'slats', 'posts'],
+    prompt: 'ADD_SLAT_SCREEN — a screen of UPRIGHT slats with gaps between them (louvres, a slatted fence or wall, timber or metal) standing free beside the house — closing the side of an entrance recess, screening a terrace — that the model lacks: picture and box (a SOURCE elevation that shows it face-on: x0..x1 its ends along that side, y0 the slats\' top, y1 their foot), depthPicture and depthBox (the elevation of an ADJACENT side, where it is seen end-on: x0..x1 where across it stands), material (TIMBER, DARK_RENDER or LIGHT_RENDER), slats (how many slats the face-on picture shows, when they can be counted), posts (0, 1 or 2: thicker posts at its ends, when drawn). Not a pergola: a pergola has beams overhead. Not cladding: boards laid ON a wall are a finish. Never a size in metres: the two boxes are the measure.',
+  },
+  ADD_GABLE_FRAME: {
+    op: 'ADD_GABLE_FRAME',
+    family: 'ELEMENT',
+    consumer: "commands/createWallPanel (GABLE_FRAME): one plate in front of the gable's outermost wall face — its legs to the ground and its band along the rakes, its top along the roof's pitch from the drawn apex (H6)",
+    measure: "the frame's outer outline and what it frames on the face-on elevation (legs and band 0.08–1.5 m, the apex within 0.6 m of the roof's ridge, the legs to the ground); its depth read end-on when an adjacent elevation shows it, else named a display assumption; one frame per gable",
+    params: ['picture', 'box', 'innerBox', 'depthPicture', 'depthBox', 'material'],
+    prompt: "ADD_GABLE_FRAME — a thick FRAME edging a gable end (its two legs standing down to the ground and a band along both rakes to the apex, standing proud of the gable wall, the gable's field set inside it) that the model lacks: targetId (the pitched roof's id from the MODEL ELEMENT INDEX), picture (the SOURCE elevation that shows that gable face-on), box (the frame's OUTER outline: x0..x1 the outer edges of its two legs, y0 the top of its apex, y1 the foot of its legs), innerBox (what it frames: x0..x1 the INNER edges of the legs, y0 the band's inner apex, y1 the foot again), depthPicture and depthBox (optional: an ADJACENT side's elevation where the frame's leg is seen end-on: x0..x1 from the wall's face to the frame's front), material (DARK_RENDER, LIGHT_RENDER or TIMBER: the frame's own finish). A leg standing free beside a recess (a post under the roof's corner) is the frame's leg. Not a verge board or a flashing (those are the roof's): a frame has legs. Never a size in metres.",
+  },
   SET_MODULE: {
     op: 'SET_MODULE',
     family: 'OPENING',
     consumer: `the joinery module catalogue ${MODULE_CATALOG_VERSION} (model/modules.ts): the module is set on the window, door or rooflight named by targetId, checked against its host and its panes; the compiler then builds its sashes, leaves, sections and their motion`,
     measure: 'the module validates on its element (host, one sash per pane) and the compiled element carries the motion the module states; picture and box name where the source shows it',
-    params: ['picture', 'box', 'module', 'sashes', 'hinge', 'rooflight', 'sections', 'mullions', 'transoms', 'leafGlazing'],
-    prompt: `SET_MODULE — what a window, door or rooflight of the MODEL ELEMENT INDEX IS, as the source shows it (sash lines, handles, the track of a sliding door, a sectional door's grooves): targetId (its id), picture and box (where the source shows it), module (one of the catalogue below), and only what the source shows: sashes (one per pane from the opening's near edge: ${SASH_OPERATIONS.join(', ')}), hinge (LEFT or RIGHT, of a side-hung sash), rooflight (${ROOFLIGHT_OPERATIONS.join(' or ')}), sections, mullions (where the vertical bars stand, each a fraction of the opening's width from its near edge, as drawn), transoms (a horizontal bar in a pane: pane index and its height in metres above the sill, from a printed or drawn dimension — a balcony door under a fixed light, a gable's triangular glazing), leafGlazing (a door's leaf: NONE, FULL, or STRIP — a narrow light inside the leaf, not beside it). Sizes are the opening's: never state one otherwise. A pane with no sash drawn is FIXED. Catalogue: ${MODULE_TYPES.map((t) => `${t} (${MODULE_CATALOG[t].description}; the analyzer builds ${MODULE_CATALOG[t].builds})`).join('; ')}.`,
+    params: ['picture', 'box', 'module', 'sashes', 'hinge', 'rooflight', 'sections', 'mullions', 'transoms', 'leafGlazing', 'leafMaterial'],
+    prompt: `SET_MODULE — what a window, door or rooflight of the MODEL ELEMENT INDEX IS, as the source shows it (sash lines, handles, the track of a sliding door, a sectional door's grooves): targetId (its id), picture and box (where the source shows it), module (one of the catalogue below), and only what the source shows: sashes (one per pane from the opening's near edge: ${SASH_OPERATIONS.join(', ')}), hinge (LEFT or RIGHT, of a side-hung sash), rooflight (${ROOFLIGHT_OPERATIONS.join(' or ')}), sections, mullions (where the vertical bars stand, each a fraction of the opening's width from its near edge, as drawn), transoms (a horizontal bar in a pane: pane index and its height in metres above the sill, from a printed or drawn dimension — a balcony door under a fixed light, a gable's triangular glazing), leafGlazing (a door's leaf: NONE, FULL, or STRIP — a narrow light inside the leaf, not beside it), leafMaterial (a door's leaf that is not glass, as the picture shows it: DARK_RENDER for a dark or anthracite leaf, LIGHT_RENDER for a light one, TIMBER for a timber one). Sizes are the opening's: never state one otherwise. A pane with no sash drawn is FIXED. Catalogue: ${MODULE_TYPES.map((t) => `${t} (${MODULE_CATALOG[t].description}; the analyzer builds ${MODULE_CATALOG[t].builds})`).join('; ')}.`,
   },
 }
 
@@ -204,7 +220,7 @@ export const isPatchOperation = (op: string): op is PatchOperation => (PATCH_OPE
  * channel) had laid three, and as a reviewer's finishes they replaced them — the side lost its timber and the next look
  * disagreed with all three. A side's finish zones are one reading of one elevation; the description does not restate it.
  */
-export const DESCRIBE_OPERATIONS = ['SET_MODULE', 'SET_ROOF_MODULE', 'SET_TERRACE', 'SET_LINING', 'ADD_PERGOLA'] as const satisfies readonly PatchOperation[]
+export const DESCRIBE_OPERATIONS = ['SET_MODULE', 'SET_ROOF_MODULE', 'SET_TERRACE', 'SET_LINING', 'ADD_PERGOLA', 'ADD_SLAT_SCREEN', 'ADD_GABLE_FRAME'] as const satisfies readonly PatchOperation[]
 /** The prompt lines of some operations only (the description pass), generated from the same declarations. */
 export function operationsPrompt(ops: readonly PatchOperation[]): string {
   return ops.map((op) => `- ${CAPABILITIES[op].prompt}`).join('\n')
@@ -259,6 +275,9 @@ export const PATCH_SCHEMA = {
     mullions: { type: 'array', items: { type: 'number' }, description: 'SET_MODULE: fractions of the opening width from its near edge' },
     transoms: { type: 'array', items: { type: 'object', properties: { pane: { type: 'integer' }, height: { type: 'number' } }, required: ['pane', 'height'], additionalProperties: false } },
     leafGlazing: { type: 'string', enum: ['NONE', 'FULL', 'STRIP'] },
+    leafMaterial: { type: 'string', enum: [...FINISH_CLASSES], description: "SET_MODULE: what a door's leaf is made of when it is not glass" },
+    innerBox: REGION,
+    slats: { type: 'integer', description: 'ADD_SLAT_SCREEN: how many slats the face-on picture shows' },
     surface: { type: 'string', enum: ['DECK', 'PAVED'], description: 'SET_TERRACE: boards or slabs' },
     roofModule: { type: 'string', enum: [...ROOF_MODULE_TYPES], description: 'SET_ROOF_MODULE: the roof module of the catalogue' },
     verge: { type: 'string', enum: ['FLASHING', 'NONE'], description: 'SET_ROOF_MODULE: sheet metal over the covering\'s ends along the gable, or none' },
@@ -306,6 +325,12 @@ export type PatchFields = {
   mullions?: number[]
   transoms?: Array<{ pane: number; height: number }>
   leafGlazing?: 'NONE' | 'FULL' | 'STRIP'
+  /** H6 SET_MODULE (registry 1.14.0): what a door's leaf is made of, as the picture shows it. */
+  leafMaterial?: FinishClass
+  /** H6 ADD_GABLE_FRAME (registry 1.14.0): what the frame frames, in the face-on picture's pixels. */
+  innerBox?: { x0: number; y0: number; x1: number; y1: number }
+  /** H6 ADD_SLAT_SCREEN (registry 1.14.0): the slats the face-on picture shows. */
+  slats?: number
   /** v3.55.5 SET_LINING on a wall (registry 1.10.0). */
   face?: 'OUTER' | 'INNER'
   /** v3.60.0 SET_ROOF_MODULE (registry 1.12.0): the roof's module and which of its edges are finished. */
