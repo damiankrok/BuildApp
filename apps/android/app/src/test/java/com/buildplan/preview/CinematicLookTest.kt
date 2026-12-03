@@ -33,7 +33,7 @@ class CinematicLookTest {
 
     @Test
     fun `the look keeps the model's own surfaces - REALISTIC's appearance, finishes, tiles, battens and flashings`() {
-        for (scene in listOf(TestScenes.scene("marcowki-c-v35501"), TestScenes.scene("bakopy-g2e-v3610"), TestScenes.demo)) {
+        for (scene in listOf(TestScenes.scene("marcowki-c-v35501"), TestScenes.scene("bakopy-g2e-v3620"), TestScenes.demo)) {
             for (o in scene.objects) for (p in o.parts) {
                 val m = p.materialId?.let { scene.materials[it] }
                 for (style in RenderStyle.entries) {

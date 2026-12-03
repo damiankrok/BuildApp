@@ -529,7 +529,7 @@ export function attachedGableLayout(body: PlanBox, ridgeAxis: 'X' | 'Z', pitchDe
       // Stage R: a ridge LEVEL with the main ridge (within RIDGE_LEVEL_M) runs on to the main ridge — the two valleys
       // meet on it — exactly as a lower ridge runs on to where it meets the main slope. Until v3.61 only a ridge more
       // than 5 cm under the main one was joined, and a wing whose ridge met the main ridge stopped "at the party line",
-      // in the air over the main slope (Bakopy G2E: a separate gable standing on the main roof's eave).
+      // in the air over the main slope.
       if (within && crosswise && mainTan > 1e-6 && ridgeY <= main.ridgeY + RIDGE_LEVEL_M && (anyEaves ? eaveY >= main.eaveY - 0.25 : Math.abs(eaveY - main.eaveY) <= 0.25)) {
         const meet = (y: number): number => partyAt + s * Math.min(toRidge, Math.max(0, (y - main.eaveY) / mainTan))
         const tR = meet(ridgeY)

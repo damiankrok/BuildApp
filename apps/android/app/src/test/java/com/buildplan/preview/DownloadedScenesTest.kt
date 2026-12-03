@@ -286,7 +286,7 @@ class DownloadedScenesTest {
         // the bundled scenes are the shipped index, in its order (owner review scenes first, then the earlier five)
         assertEquals(TestScenes.index.map { it.key }, before.map { it.key })
         // MARCOWKI-AUDIT: the 1:1 audit's Marcówki is listed after them
-        assertEquals(listOf("marcowki", "marcowki-auto-v3", "marcowki-auto", "marcowki-auto-v2", "demo", "marcowki-c-v35422", "marcowki-c-v35423", "marcowki-c-v35501", "bakopy-g2e-v3610"), before.map { it.key }.takeLast(9))
+        assertEquals(listOf("marcowki", "marcowki-auto-v3", "marcowki-auto", "marcowki-auto-v2", "demo", "marcowki-c-v35422", "marcowki-c-v35423", "marcowki-c-v35501", "bakopy-g2e-v3620"), before.map { it.key }.takeLast(9))
         assertTrue(before.all { it.source == SceneSourceKind.BUNDLED })
         // MARCOWKI-UI: each keeps its exported record; the showcase alone is called by its showcase name (ShowcaseCatalogTest)
         assertEquals(TestScenes.index.map { it.title }, before.map { it.recordTitle })
