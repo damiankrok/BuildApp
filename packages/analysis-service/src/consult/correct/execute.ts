@@ -224,7 +224,32 @@ export function openingSpan(m: CanonicalBuildingModel, o: Opening): { side: Side
   const at = (u: number): number => w.start[ax] + ((w.end[ax] - w.start[ax]) * u) / L
   const base = levelOf(m, w.levelId).elevation + w.baseOffset
   const p = [at(o.offset), at(o.offset + o.width)]
+  if (facesAnotherBody(m, w, o)) return undefined
   return { side, a0: Math.min(...p), a1: Math.max(...p), y0: base + o.sill, y1: base + o.sill + o.height, wall: w }
+}
+/**
+ * H6 (ADR-H6-7): an opening in the stretch of an exterior wall that another body of the same storey stands against (the
+ * doorway between the main body and a wing, cut in the face they share) is not seen from outside: no elevation draws it,
+ * so it is on no side. On the second house an elevation's reading of the wing's gable glazing was bound to such a
+ * doorway in the party face (stage H5 moved the doorway out onto the gable; stage H6 run 2 left the glazing undecided).
+ */
+export function facesAnotherBody(m: CanonicalBuildingModel, w: Wall, o: Opening): boolean {
+  const L = wallLen(w)
+  if (!(L > 0)) return false
+  const ux = (w.end.x - w.start.x) / L
+  const uz = (w.end.z - w.start.z) / L
+  const u = o.offset + o.width / 2
+  // just outside the wall's face, at the opening's middle (outward normal: up × u)
+  const x = w.start.x + ux * u + uz * 0.15
+  const z = w.start.z + uz * u - ux * 0.15
+  return m.wallRings.some((r) => {
+    if (r.levelId !== w.levelId || r.wallIds.includes(w.id)) return false
+    const poly = r.wallIds.map((id) => m.walls.find((q) => q.id === id)).filter((q): q is Wall => !!q && q.kind === 'EXTERIOR').map((q) => q.start)
+    if (poly.length < 3) return false
+    let c = false
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) if (poly[i].z > z !== poly[j].z > z && x < ((poly[j].x - poly[i].x) * (z - poly[i].z)) / (poly[j].z - poly[i].z) + poly[i].x) c = !c
+    return c
+  })
 }
 const boxOfSpan = (v: BindView, s: { a0: number; a1: number; y0: number; y1: number }): Box => {
   const xs = [pxOf(v.projection, s.a0), pxOf(v.projection, s.a1)]

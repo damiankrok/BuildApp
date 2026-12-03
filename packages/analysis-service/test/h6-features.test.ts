@@ -10,7 +10,7 @@ import type { BuildingCommand } from '@buildapp/commands'
 import { roofGeometry } from '@buildapp/geometry'
 import { createEmptyModel, validateModel } from '@buildapp/model'
 import type { CanonicalBuildingModel } from '@buildapp/model'
-import { collinearJunctionShift, executeCorrections, GABLE_FRAME_DEPTH_ASSUMED_M, keepSmallerInside, modelRevision } from '../src/consult/correct/execute.js'
+import { collinearJunctionShift, executeCorrections, facesAnotherBody, GABLE_FRAME_DEPTH_ASSUMED_M, keepSmallerInside, modelRevision } from '../src/consult/correct/execute.js'
 import type { BindPicture, BindView, CorrectionProposal } from '../src/consult/correct/execute.js'
 import { CAPABILITIES, DESCRIBE_OPERATIONS, operationsPrompt } from '../src/consult/correct/registry.js'
 import { MODEL_DESCRIBE_SYSTEM } from '../src/consult/loop.js'
@@ -240,5 +240,21 @@ describe('H6 (ADR-H6-6): a later finish zone keeps a smaller region of another f
     expect(keepSmallerInside(before, after).surfaceRegions.map((r) => r.id).sort()).toEqual(['strip', 'wall'])
     // nothing to keep: the model is returned as it is
     expect(keepSmallerInside(after, after)).toBe(after)
+  })
+})
+
+describe('H6 (ADR-H6-7): an opening in the face another body stands against is on no side', () => {
+  it('the doorway in the shared face is not offered to an elevation; an opening of the same wall outside the other body is', () => {
+    // a wing x 10..14, z 2..6 against the main body's right wall (x = 10): a doorway at z 3..4 and a window at z 6.5..7.5
+    const m = house([
+      { type: 'createWallRing', id: 'k', levelId: 'l0', polygon: [{ x: 10, z: 2 }, { x: 14, z: 2 }, { x: 14, z: 6 }, { x: 10, z: 6 }], thickness: 0.3, height: 2.8, baseOffset: 0, kind: 'EXTERIOR', cornerOwnership: 'ALTERNATE' },
+      { type: 'cutOpening', id: 'S', wallId: 'g-w1', kind: 'DOOR', offset: 3, sill: 0, width: 1, height: 2.1 },
+      { type: 'cutOpening', id: 'V', wallId: 'g-w1', kind: 'WINDOW', offset: 6.5, sill: 0.9, width: 1, height: 1.2 },
+    ] as BuildingCommand[])
+    const w = m.walls.find((x) => x.id === 'g-w1')
+    expect(w).toBeDefined()
+    if (!w) return
+    expect(facesAnotherBody(m, w, m.openings.find((o) => o.id === 'S') as never)).toBe(true)
+    expect(facesAnotherBody(m, w, m.openings.find((o) => o.id === 'V') as never)).toBe(false)
   })
 })
