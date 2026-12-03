@@ -1,0 +1,1494 @@
+{
+ "label": "scratch",
+ "showcase": {
+  "storeys": 2,
+  "rooms": 13,
+  "stairs": 1,
+  "openings": 22,
+  "exteriorOpenings": 12,
+  "balconies": [
+   [
+    "balcony-front-1",
+    "mat-render-dark",
+    "mat-timber",
+    {
+     "maxX": 7.9,
+     "maxZ": 0.991425,
+     "minX": 3.310168,
+     "minZ": 0
+    }
+   ],
+   [
+    "balcony-rear-1",
+    "mat-render-dark",
+    "mat-timber",
+    {
+     "maxX": 7.259338,
+     "maxZ": 14.601425,
+     "minX": 0.645218,
+     "minZ": 13.591425
+    }
+   ]
+  ],
+  "railings": [
+   [
+    "railing-front-1",
+    "GLASS",
+    "balcony-front-1"
+   ],
+   [
+    "railing-rear-1",
+    "GLASS",
+    "balcony-rear-1"
+   ]
+  ],
+  "rooflights": [
+   [
+    "rooflight-left-0",
+    {
+     "maxX": 1.323966,
+     "maxZ": 5.825,
+     "minX": 0.420034,
+     "minZ": 5.045
+    },
+    0.904,
+    0.78
+   ],
+   [
+    "rooflight-left-1",
+    {
+     "maxX": 1.323966,
+     "maxZ": 7.94,
+     "minX": 0.420034,
+     "minZ": 7.16
+    },
+    0.904,
+    0.78
+   ],
+   [
+    "rooflight-right-0",
+    {
+     "maxX": 7.479966,
+     "maxZ": 5.825,
+     "minX": 6.576034,
+     "minZ": 5.045
+    },
+    0.904,
+    0.78
+   ]
+  ],
+  "rooflightModules": [
+   [
+    "rooflight-left-0-unit",
+    "CENTRE_PIVOT"
+   ],
+   [
+    "rooflight-left-1-unit",
+    "CENTRE_PIVOT"
+   ],
+   [
+    "rooflight-right-0-unit",
+    "CENTRE_PIVOT"
+   ]
+  ],
+  "chimneys": [
+   [
+    "chimney-0",
+    {
+     "maxX": 6.062791,
+     "maxZ": 9.172218,
+     "minX": 5.43289,
+     "minZ": 8.435684
+    },
+    7.862072,
+    true
+   ],
+   [
+    "chimney-1",
+    {
+     "maxX": 5.984053,
+     "maxZ": 4.831926,
+     "minX": 5.43289,
+     "minZ": 4.174306
+    },
+    7.861447,
+    true
+   ]
+  ],
+  "terraces": [
+   [
+    "terrace-front-66",
+    "PAVED",
+    "SLABS",
+    null,
+    [
+     {
+      "x": 0,
+      "z": 0
+     },
+     {
+      "x": 0,
+      "z": 0.991425
+     },
+     {
+      "x": 12.05,
+      "z": 0.991425
+     },
+     {
+      "x": 12.05,
+      "z": 0
+     }
+    ]
+   ],
+   [
+    "terrace-rear-66",
+    "DECK",
+    "BOARDS",
+    0.34,
+    [
+     {
+      "x": 0,
+      "z": 13.591425
+     },
+     {
+      "x": 0,
+      "z": 16.681399
+     },
+     {
+      "x": 7.9,
+      "z": 16.681399
+     },
+     {
+      "x": 7.9,
+      "z": 13.591425
+     }
+    ]
+   ]
+  ],
+  "roofs": [
+   [
+    "roof-attached-0",
+    "FLAT",
+    0,
+    null,
+    null,
+    null,
+    [
+     "fascia"
+    ]
+   ],
+   [
+    "roof-main",
+    "GABLE",
+    40,
+    "RAFTER_TILED",
+    "FLASHING",
+    {
+     "thickness": 0.05
+    },
+    [
+     "verge"
+    ]
+   ]
+  ],
+  "roofEdgeMembers": {
+   "roof-attached-0": {
+    "fascia": {
+     "depth": 0.991425,
+     "height": 0.794875,
+     "materialId": "mat-render-dark",
+     "sides": [
+      "MIN_Z"
+     ],
+     "soffitMaterialId": "mat-timber",
+     "topOffset": 0.234382
+    }
+   },
+   "roof-main": {
+    "verge": {
+     "cap": {
+      "thickness": 0.05
+     },
+     "depth": 0.991425,
+     "ends": [
+      {
+       "depth": 0.991425,
+       "frameId": "roof-main:gable-frame-min-z",
+       "side": "MIN_Z",
+       "width": 0.792091
+      },
+      {
+       "depth": 1.01,
+       "frameId": "roof-main:gable-frame-max-z",
+       "side": "MAX_Z",
+       "width": 0.789882
+      }
+     ],
+     "materialId": "mat-member",
+     "width": 0.792091
+    }
+   }
+  },
+  "gableFrames": [
+   [
+    "roof-main:gable-frame-max-z",
+    "GABLE_FRAME",
+    "mat-member",
+    null
+   ],
+   [
+    "roof-main:gable-frame-min-z",
+    "GABLE_FRAME",
+    "mat-member",
+    "mat-timber"
+   ]
+  ],
+  "linearSolids": {
+   "COPING": 7
+  },
+  "surfaceRegions": 9,
+  "regionsByMaterial": {
+   "mat-render-dark": 4,
+   "mat-timber": 5
+  },
+  "paintedWalls": 7,
+  "materials": {
+   "mat-chimney": "#666b70",
+   "mat-deck": "#e3c69b",
+   "mat-door-dark": "#3d3e42",
+   "mat-gate": "#55585c",
+   "mat-glass": "#9fc3d8",
+   "mat-member": "#e8e4dc",
+   "mat-partition": "#d9d5cc",
+   "mat-render-dark": "#535556",
+   "mat-render-mid": "#8e8983",
+   "mat-roof": "#5a6069",
+   "mat-slab": "#c9c6c0",
+   "mat-terrace": "#a49c92",
+   "mat-timber": "#ad8d70",
+   "mat-wall": "#e8e4dc"
+  },
+  "wallMaterials": {
+   "mat-render-dark": 4,
+   "mat-wall": 9
+  }
+ },
+ "other": {
+  "storeys": 2,
+  "rooms": 13,
+  "stairs": 1,
+  "openings": 22,
+  "exteriorOpenings": 12,
+  "balconies": [
+   [
+    "balcony-front-1",
+    "mat-render-dark",
+    null,
+    {
+     "maxX": 7.9,
+     "maxZ": 0.991425,
+     "minX": 3.310168,
+     "minZ": 0
+    }
+   ],
+   [
+    "balcony-rear-1",
+    "mat-render-dark",
+    null,
+    {
+     "maxX": 7.259338,
+     "maxZ": 14.601425,
+     "minX": 0.645218,
+     "minZ": 13.591425
+    }
+   ]
+  ],
+  "railings": [
+   [
+    "railing-front-1",
+    "GLASS",
+    "balcony-front-1"
+   ],
+   [
+    "railing-rear-1",
+    "GLASS",
+    "balcony-rear-1"
+   ]
+  ],
+  "rooflights": [
+   [
+    "rooflight-left-0",
+    {
+     "maxX": 1.247239,
+     "maxZ": 5.63278,
+     "minX": 0.46768,
+     "minZ": 5.011915
+    },
+    0.78,
+    0.621
+   ],
+   [
+    "rooflight-left-1",
+    {
+     "maxX": 1.247239,
+     "maxZ": 7.809763,
+     "minX": 0.46768,
+     "minZ": 7.188897
+    },
+    0.78,
+    0.621
+   ],
+   [
+    "rooflight-right-0",
+    {
+     "maxX": 7.470106,
+     "maxZ": 5.790082,
+     "minX": 6.690547,
+     "minZ": 5.169217
+    },
+    0.78,
+    0.621
+   ]
+  ],
+  "rooflightModules": [
+   [
+    "rooflight-left-0-unit",
+    "CENTRE_PIVOT"
+   ],
+   [
+    "rooflight-left-1-unit",
+    "CENTRE_PIVOT"
+   ],
+   [
+    "rooflight-right-0-unit",
+    "CENTRE_PIVOT"
+   ]
+  ],
+  "chimneys": [
+   [
+    "chimney-0",
+    {
+     "maxX": 6.062791,
+     "maxZ": 9.172218,
+     "minX": 5.43289,
+     "minZ": 8.435684
+    },
+    7.862072,
+    true
+   ],
+   [
+    "chimney-1",
+    {
+     "maxX": 5.984053,
+     "maxZ": 4.831926,
+     "minX": 5.43289,
+     "minZ": 4.174306
+    },
+    7.861447,
+    true
+   ]
+  ],
+  "terraces": [
+   [
+    "terrace-front-66",
+    "PAVED",
+    "SLABS",
+    null,
+    [
+     {
+      "x": 0,
+      "z": 0
+     },
+     {
+      "x": 0,
+      "z": 0.991425
+     },
+     {
+      "x": 12.05,
+      "z": 0.991425
+     },
+     {
+      "x": 12.05,
+      "z": 0
+     }
+    ]
+   ],
+   [
+    "terrace-rear-66",
+    "PAVED",
+    "SLABS",
+    null,
+    [
+     {
+      "x": 0,
+      "z": 13.591425
+     },
+     {
+      "x": 0,
+      "z": 16.681399
+     },
+     {
+      "x": 7.9,
+      "z": 16.681399
+     },
+     {
+      "x": 7.9,
+      "z": 13.591425
+     }
+    ]
+   ]
+  ],
+  "roofs": [
+   [
+    "roof-attached-0",
+    "FLAT",
+    0,
+    null,
+    null,
+    null,
+    [
+     "fascia"
+    ]
+   ],
+   [
+    "roof-main",
+    "GABLE",
+    40,
+    "RAFTER_TILED",
+    "FLASHING",
+    {
+     "thickness": 0.05
+    },
+    [
+     "verge"
+    ]
+   ]
+  ],
+  "roofEdgeMembers": {
+   "roof-attached-0": {
+    "fascia": {
+     "depth": 0.991425,
+     "height": 0.794875,
+     "materialId": "mat-render-dark",
+     "sides": [
+      "MIN_Z"
+     ],
+     "topOffset": 0.234382
+    }
+   },
+   "roof-main": {
+    "verge": {
+     "cap": {
+      "thickness": 0.05
+     },
+     "depth": 0.991425,
+     "ends": [
+      {
+       "depth": 0.991425,
+       "frameId": "roof-main:gable-frame-min-z",
+       "side": "MIN_Z",
+       "width": 0.792091
+      },
+      {
+       "depth": 1.01,
+       "frameId": "roof-main:gable-frame-max-z",
+       "side": "MAX_Z",
+       "width": 0.789882
+      }
+     ],
+     "materialId": "mat-member",
+     "width": 0.792091
+    }
+   }
+  },
+  "gableFrames": [
+   [
+    "roof-main:gable-frame-max-z",
+    "GABLE_FRAME",
+    "mat-member",
+    null
+   ],
+   [
+    "roof-main:gable-frame-min-z",
+    "GABLE_FRAME",
+    "mat-member",
+    null
+   ]
+  ],
+  "linearSolids": {
+   "COPING": 7
+  },
+  "surfaceRegions": 9,
+  "regionsByMaterial": {
+   "mat-render-dark": 5,
+   "mat-timber": 4
+  },
+  "paintedWalls": 6,
+  "materials": {
+   "mat-chimney": "#6d6a66",
+   "mat-gate": "#55585c",
+   "mat-glass": "#9fc3d8",
+   "mat-member": "#ececea",
+   "mat-partition": "#d9d5cc",
+   "mat-render-dark": "#515254",
+   "mat-render-mid": "#8e8983",
+   "mat-roof": "#5a5550",
+   "mat-slab": "#c9c6c0",
+   "mat-terrace": "#a49c92",
+   "mat-timber": "#9a896d",
+   "mat-wall": "#ececea"
+  },
+  "wallMaterials": {
+   "mat-render-dark": 4,
+   "mat-wall": 9
+  }
+ },
+ "openings": [
+  {
+   "id": "opening-0-east-1-0",
+   "facade": "EAST(maxX)",
+   "match": "opening-0-east-1-0",
+   "how": "id",
+   "sameWall": true,
+   "maxDiff_m": 0.0,
+   "within5cm": true,
+   "within20cm": true,
+   "dims_showcase": [
+    1.679155,
+    3,
+    2.3,
+    0,
+    [
+     "FLAT",
+     null
+    ]
+   ],
+   "dims_other": [
+    1.679155,
+    3,
+    2.3,
+    0,
+    [
+     "FLAT",
+     null
+    ]
+   ],
+   "module_showcase": "SLIDING_HS",
+   "module_other": "WINDOW_FIXED",
+   "moduleSameType": false,
+   "moduleDetail_showcase": {
+    "sashes": [
+     {
+      "operation": "SLIDING"
+     },
+     {
+      "operation": "FIXED"
+     }
+    ],
+    "type": "SLIDING_HS"
+   },
+   "moduleDetail_other": {
+    "type": "WINDOW_FIXED"
+   },
+   "leaf_showcase": {
+    "material": "mat-glass",
+    "assembly": null
+   },
+   "leaf_other": {
+    "material": "mat-glass",
+    "assembly": null
+   }
+  },
+  {
+   "id": "opening-0-front-0-0",
+   "facade": "FRONT(minZ)",
+   "match": "opening-0-front-0-0",
+   "how": "id",
+   "sameWall": true,
+   "maxDiff_m": 0.0,
+   "within5cm": true,
+   "within20cm": true,
+   "dims_showcase": [
+    1.405184,
+    1.1,
+    2.3,
+    0,
+    [
+     "FLAT",
+     null
+    ]
+   ],
+   "dims_other": [
+    1.405184,
+    1.1,
+    2.3,
+    0,
+    [
+     "FLAT",
+     null
+    ]
+   ],
+   "module_showcase": "WINDOW_FIXED",
+   "module_other": "WINDOW_FIXED",
+   "moduleSameType": true,
+   "moduleDetail_showcase": {
+    "type": "WINDOW_FIXED"
+   },
+   "moduleDetail_other": {
+    "type": "WINDOW_FIXED"
+   },
+   "leaf_showcase": {
+    "material": "mat-glass",
+    "assembly": null
+   },
+   "leaf_other": {
+    "material": "mat-glass",
+    "assembly": null
+   }
+  },
+  {
+   "id": "opening-0-front-0-1",
+   "facade": "FRONT(minZ)",
+   "match": "opening-0-front-0-1",
+   "how": "id",
+   "sameWall": true,
+   "maxDiff_m": 0.0,
+   "within5cm": true,
+   "within20cm": true,
+   "dims_showcase": [
+    4.180224,
+    1.05,
+    2.1,
+    0,
+    [
+     "FLAT",
+     null
+    ]
+   ],
+   "dims_other": [
+    4.180224,
+    1.05,
+    2.1,
+    0,
+    [
+     "FLAT",
+     null
+    ]
+   ],
+   "module_showcase": "ENTRANCE_DOOR",
+   "module_other": "ENTRANCE_DOOR",
+   "moduleSameType": true,
+   "moduleDetail_showcase": {
+    "type": "ENTRANCE_DOOR"
+   },
+   "moduleDetail_other": {
+    "type": "ENTRANCE_DOOR"
+   },
+   "leaf_showcase": {
+    "material": "mat-door-dark",
+    "assembly": {
+     "mullionWidth": 0.04,
+     "panels": [
+      {
+       "fraction": 1,
+       "glazing": "STRIP",
+       "hinge": "RIGHT",
+       "kind": "LEAF"
+      }
+     ]
+    }
+   },
+   "leaf_other": {
+    "material": "mat-glass",
+    "assembly": {
+     "mullionWidth": 0.04,
+     "panels": [
+      {
+       "fraction": 1,
+       "glazing": "FULL",
+       "hinge": "RIGHT",
+       "kind": "LEAF"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "opening-0-front-8-0",
+   "facade": "FRONT(minZ)",
+   "match": "opening-0-front-8-0",
+   "how": "id",
+   "sameWall": true,
+   "maxDiff_m": 0.0,
+   "within5cm": true,
+   "within20cm": true,
+   "dims_showcase": [
+    0.660083,
+    2.75,
+    2.2,
+    0,
+    [
+     "FLAT",
+     null
+    ]
+   ],
+   "dims_other": [
+    0.660083,
+    2.75,
+    2.2,
+    0,
+    [
+     "FLAT",
+     null
+    ]
+   ],
+   "module_showcase": "GARAGE_SECTIONAL",
+   "module_other": "GARAGE_SECTIONAL",
+   "moduleSameType": true,
+   "moduleDetail_showcase": {
+    "type": "GARAGE_SECTIONAL"
+   },
+   "moduleDetail_other": {
+    "sections": 4,
+    "type": "GARAGE_SECTIONAL"
+   },
+   "leaf_showcase": {
+    "material": "mat-gate",
+    "assembly": {
+     "mullionWidth": 0.04,
+     "panels": [
+      {
+       "fraction": 1,
+       "kind": "PANEL"
+      }
+     ]
+    }
+   },
+   "leaf_other": {
+    "material": "mat-gate",
+    "assembly": {
+     "mullionWidth": 0.04,
+     "panels": [
+      {
+       "fraction": 1,
+       "kind": "PANEL"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "opening-0-rear-10-0",
+   "facade": "REAR(maxZ)",
+   "match": "opening-0-rear-10-0",
+   "how": "id",
+   "sameWall": true,
+   "maxDiff_m": 0.0,
+   "within5cm": true,
+   "within20cm": true,
+   "dims_showcase": [
+    1.110345,
+    1,
+    2.1,
+    0,
+    [
+     "FLAT",
+     null
+    ]
+   ],
+   "dims_other": [
+    1.110345,
+    1,
+    2.1,
+    0,
+    [
+     "FLAT",
+     null
+    ]
+   ],
+   "module_showcase": "ENTRANCE_DOOR",
+   "module_other": "ENTRANCE_DOOR",
+   "moduleSameType": true,
+   "moduleDetail_showcase": {
+    "type": "ENTRANCE_DOOR"
+   },
+   "moduleDetail_other": {
+    "type": "ENTRANCE_DOOR"
+   },
+   "leaf_showcase": {
+    "material": "mat-door-dark",
+    "assembly": {
+     "mullionWidth": 0.04,
+     "panels": [
+      {
+       "fraction": 1,
+       "glazing": "FULL",
+       "hinge": "LEFT",
+       "kind": "LEAF"
+      }
+     ]
+    }
+   },
+   "leaf_other": {
+    "material": "mat-timber",
+    "assembly": null
+   }
+  },
+  {
+   "id": "opening-0-rear-2-0",
+   "facade": "REAR(maxZ)",
+   "match": "opening-0-rear-2-0",
+   "how": "id",
+   "sameWall": true,
+   "maxDiff_m": 0.199,
+   "within5cm": false,
+   "within20cm": true,
+   "dims_showcase": [
+    0.934175,
+    4.7,
+    2.3,
+    0,
+    [
+     "FLAT",
+     null
+    ]
+   ],
+   "dims_other": [
+    1.127084,
+    4.504008,
+    2.10075,
+    0.118339,
+    [
+     "FLAT",
+     null
+    ]
+   ],
+   "module_showcase": "SLIDING_HS",
+   "module_other": "SLIDING_HS",
+   "moduleSameType": true,
+   "moduleDetail_showcase": {
+    "sashes": [
+     {
+      "operation": "SLIDING"
+     },
+     {
+      "operation": "FIXED"
+     }
+    ],
+    "type": "SLIDING_HS"
+   },
+   "moduleDetail_other": {
+    "sashes": [
+     {
+      "operation": "FIXED"
+     },
+     {
+      "operation": "SLIDING"
+     }
+    ],
+    "type": "SLIDING_HS"
+   },
+   "leaf_showcase": {
+    "material": "mat-glass",
+    "assembly": null
+   },
+   "leaf_other": {
+    "material": "mat-glass",
+    "assembly": null
+   }
+  },
+  {
+   "id": "opening-0-west-3-0",
+   "facade": "WEST(minX)",
+   "match": "opening-0-west-3-0",
+   "how": "id",
+   "sameWall": true,
+   "maxDiff_m": 0.259,
+   "within5cm": false,
+   "within20cm": false,
+   "dims_showcase": [
+    3.664197,
+    0.9,
+    2.3,
+    0,
+    [
+     "FLAT",
+     null
+    ]
+   ],
+   "dims_other": [
+    3.92339,
+    0.72842,
+    2.135595,
+    0.164405,
+    [
+     "FLAT",
+     null
+    ]
+   ],
+   "module_showcase": "WINDOW_FIXED",
+   "module_other": "ENTRANCE_DOOR",
+   "moduleSameType": false,
+   "moduleDetail_showcase": {
+    "type": "WINDOW_FIXED"
+   },
+   "moduleDetail_other": {
+    "type": "ENTRANCE_DOOR"
+   },
+   "leaf_showcase": {
+    "material": "mat-glass",
+    "assembly": null
+   },
+   "leaf_other": {
+    "material": "mat-glass",
+    "assembly": {
+     "mullionWidth": 0.04,
+     "panels": [
+      {
+       "fraction": 1,
+       "glazing": "FULL",
+       "hinge": "LEFT",
+       "kind": "LEAF"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "opening-0-west-3-1",
+   "facade": "WEST(minX)",
+   "match": "opening-0-west-3-1",
+   "how": "id",
+   "sameWall": true,
+   "maxDiff_m": 0.258,
+   "within5cm": false,
+   "within20cm": false,
+   "dims_showcase": [
+    5.383386,
+    1.4,
+    1.4,
+    0.8,
+    [
+     "FLAT",
+     null
+    ]
+   ],
+   "dims_other": [
+    5.57889,
+    1.274735,
+    1.241625,
+    1.058375,
+    [
+     "FLAT",
+     null
+    ]
+   ],
+   "module_showcase": "WINDOW_FIXED",
+   "module_other": "WINDOW_FIXED",
+   "moduleSameType": true,
+   "moduleDetail_showcase": {
+    "type": "WINDOW_FIXED"
+   },
+   "moduleDetail_other": {
+    "type": "WINDOW_FIXED"
+   },
+   "leaf_showcase": {
+    "material": "mat-glass",
+    "assembly": null
+   },
+   "leaf_other": {
+    "material": "mat-glass",
+    "assembly": null
+   }
+  },
+  {
+   "id": "opening-1-front-4-0",
+   "facade": "FRONT(minZ)",
+   "match": "opening-1-front-4-0",
+   "how": "id",
+   "sameWall": true,
+   "maxDiff_m": 0.0,
+   "within5cm": true,
+   "within20cm": true,
+   "dims_showcase": [
+    3.925415,
+    2.7,
+    3.2,
+    0,
+    [
+     "RAKED",
+     0.934431
+    ]
+   ],
+   "dims_other": [
+    3.925415,
+    2.7,
+    3.2,
+    0,
+    [
+     "RAKED",
+     0.934431
+    ]
+   ],
+   "module_showcase": "BALCONY_DOOR",
+   "module_other": "WINDOW_FIXED",
+   "moduleSameType": false,
+   "moduleDetail_showcase": {
+    "sashes": [
+     {
+      "operation": "TURN_TILT"
+     },
+     {
+      "operation": "FIXED"
+     }
+    ],
+    "transoms": [
+     {
+      "height": 2.3,
+      "pane": 0
+     }
+    ],
+    "type": "BALCONY_DOOR"
+   },
+   "moduleDetail_other": {
+    "type": "WINDOW_FIXED"
+   },
+   "leaf_showcase": {
+    "material": "mat-glass",
+    "assembly": null
+   },
+   "leaf_other": {
+    "material": "mat-glass",
+    "assembly": null
+   }
+  },
+  {
+   "id": "opening-1-rear-6-0",
+   "facade": "REAR(maxZ)",
+   "match": "opening-1-rear-6-0",
+   "how": "id",
+   "sameWall": true,
+   "maxDiff_m": 0.0,
+   "within5cm": true,
+   "within20cm": true,
+   "dims_showcase": [
+    4.604087,
+    2.34,
+    3.04,
+    0,
+    [
+     "RAKED",
+     1.076507
+    ]
+   ],
+   "dims_other": [
+    4.604087,
+    2.34,
+    3.04,
+    0,
+    [
+     "RAKED",
+     1.076507
+    ]
+   ],
+   "module_showcase": "BALCONY_DOOR",
+   "module_other": "WINDOW_FIXED",
+   "moduleSameType": false,
+   "moduleDetail_showcase": {
+    "sashes": [
+     {
+      "operation": "TURN_TILT"
+     },
+     {
+      "operation": "FIXED"
+     }
+    ],
+    "transoms": [
+     {
+      "height": 2.23,
+      "pane": 0
+     }
+    ],
+    "type": "BALCONY_DOOR"
+   },
+   "moduleDetail_other": {
+    "type": "WINDOW_FIXED"
+   },
+   "leaf_showcase": {
+    "material": "mat-glass",
+    "assembly": null
+   },
+   "leaf_other": {
+    "material": "mat-glass",
+    "assembly": null
+   }
+  },
+  {
+   "id": "opening-1-rear-6-1",
+   "facade": "REAR(maxZ)",
+   "match": "opening-1-rear-6-1",
+   "how": "id",
+   "sameWall": true,
+   "maxDiff_m": 0.0,
+   "within5cm": true,
+   "within20cm": true,
+   "dims_showcase": [
+    0.982159,
+    2.34,
+    1.066507,
+    0,
+    [
+     "RAKED",
+     3.03
+    ]
+   ],
+   "dims_other": [
+    0.982159,
+    2.34,
+    1.066507,
+    0,
+    [
+     "RAKED",
+     3.03
+    ]
+   ],
+   "module_showcase": "BALCONY_DOOR",
+   "module_other": "WINDOW_FIXED",
+   "moduleSameType": false,
+   "moduleDetail_showcase": {
+    "sashes": [
+     {
+      "operation": "FIXED"
+     },
+     {
+      "operation": "TURN_TILT"
+     }
+    ],
+    "transoms": [
+     {
+      "height": 2.23,
+      "pane": 1
+     }
+    ],
+    "type": "BALCONY_DOOR"
+   },
+   "moduleDetail_other": {
+    "type": "WINDOW_FIXED"
+   },
+   "leaf_showcase": {
+    "material": "mat-glass",
+    "assembly": null
+   },
+   "leaf_other": {
+    "material": "mat-glass",
+    "assembly": null
+   }
+  },
+  {
+   "id": "shared-party-0-east-1-0",
+   "facade": "EAST(maxX)",
+   "match": "shared-party-0-east-1-0",
+   "how": "id",
+   "sameWall": true,
+   "maxDiff_m": 0.0,
+   "within5cm": true,
+   "within20cm": true,
+   "dims_showcase": [
+    0.742696,
+    0.90067,
+    2.1,
+    0,
+    [
+     "FLAT",
+     null
+    ]
+   ],
+   "dims_other": [
+    0.742696,
+    0.90067,
+    2.1,
+    0,
+    [
+     "FLAT",
+     null
+    ]
+   ],
+   "module_showcase": "ENTRANCE_DOOR",
+   "module_other": "ENTRANCE_DOOR",
+   "moduleSameType": true,
+   "moduleDetail_showcase": {
+    "type": "ENTRANCE_DOOR"
+   },
+   "moduleDetail_other": {
+    "type": "ENTRANCE_DOOR"
+   },
+   "leaf_showcase": {
+    "material": "mat-timber",
+    "assembly": null
+   },
+   "leaf_other": {
+    "material": "mat-timber",
+    "assembly": null
+   }
+  }
+ ],
+ "otherExtraExterior": [],
+ "openingsWithin5cm": 9,
+ "openingsWithin20cm": 10,
+ "moduleSameType": 7,
+ "exteriorShowcase": 12,
+ "finishes_showcase": {
+  "EAST(maxX)": [
+   {
+    "host": "ring-main-0-w1-0",
+    "level": "lvl-0",
+    "face": "OUTER",
+    "material": "mat-render-dark",
+    "rect": {
+     "a0": 0.467678,
+     "a1": 1.727678,
+     "b0": 0,
+     "b1": 3.06
+    },
+    "area_m2": 3.86
+   },
+   {
+    "host": "return-front-0-1",
+    "level": "lvl-0",
+    "face": "INNER",
+    "material": "mat-timber",
+    "rect": {
+     "a0": 0,
+     "a1": 0.991425,
+     "b0": 0,
+     "b1": 3.06
+    },
+    "area_m2": 3.03
+   }
+  ],
+  "FRONT(minZ)": [
+   {
+    "host": "ring-main-0-w0",
+    "level": "lvl-0",
+    "face": "OUTER",
+    "material": "mat-render-dark",
+    "rect": {
+     "a0": 3.310168,
+     "a1": 7.9,
+     "b0": 0,
+     "b1": 3.06
+    },
+    "area_m2": 14.04
+   },
+   {
+    "host": "ring-main-0-w0",
+    "level": "lvl-0",
+    "face": "OUTER",
+    "material": "mat-timber",
+    "rect": {
+     "a0": 0.645241,
+     "a1": 3.310168,
+     "b0": 0,
+     "b1": 3.06
+    },
+    "area_m2": 8.15
+   },
+   {
+    "host": "ring-main-1-w0",
+    "level": "lvl-1",
+    "face": "OUTER",
+    "material": "mat-timber",
+    "rect": {
+     "a0": 0.633318,
+     "a1": 7.25189,
+     "b0": 0,
+     "b1": 4.89
+    },
+    "area_m2": 32.36
+   }
+  ],
+  "REAR(maxZ)": [
+   {
+    "host": "ring-main-0-w2",
+    "level": "lvl-0",
+    "face": "OUTER",
+    "material": "mat-timber",
+    "rect": {
+     "a0": 0.640662,
+     "a1": 7.254782,
+     "b0": 0,
+     "b1": 3.06
+    },
+    "area_m2": 20.24
+   },
+   {
+    "host": "ring-main-1-w2",
+    "level": "lvl-1",
+    "face": "OUTER",
+    "material": "mat-render-dark",
+    "rect": {
+     "a0": 0.640662,
+     "a1": 7.254782,
+     "b0": 0,
+     "b1": 4.89
+    },
+    "area_m2": 32.34
+   },
+   {
+    "host": "ring-main-0-w2",
+    "level": "lvl-0",
+    "face": "OUTER",
+    "material": "mat-timber",
+    "rect": {
+     "a0": 0.7,
+     "a1": 0.934175,
+     "b0": 0,
+     "b1": 3.06
+    },
+    "area_m2": 0.72
+   }
+  ],
+  "WEST(minX)": [
+   {
+    "host": "ring-main-0-w3",
+    "level": "lvl-0",
+    "face": "OUTER",
+    "material": "mat-render-dark",
+    "rect": {
+     "a0": 3.664197,
+     "a1": 9.971425,
+     "b0": 0,
+     "b1": 2.3
+    },
+    "area_m2": 14.51
+   }
+  ]
+ },
+ "finishes_other": {
+  "EAST(maxX)": [
+   {
+    "host": "ring-main-0-w1-0",
+    "level": "lvl-0",
+    "face": "OUTER",
+    "material": "mat-render-dark",
+    "rect": {
+     "a0": 0.471678,
+     "a1": 3.161678,
+     "b0": 0,
+     "b1": 3.06
+    },
+    "area_m2": 8.23
+   }
+  ],
+  "FRONT(minZ)": [
+   {
+    "host": "ring-main-1-w0",
+    "level": "lvl-1",
+    "face": "OUTER",
+    "material": "mat-timber",
+    "rect": {
+     "a0": 0.646636,
+     "a1": 7.248804,
+     "b0": 0,
+     "b1": 4.89
+    },
+    "area_m2": 32.28
+   },
+   {
+    "host": "ring-main-0-w0",
+    "level": "lvl-0",
+    "face": "OUTER",
+    "material": "mat-render-dark",
+    "rect": {
+     "a0": 3.188485,
+     "a1": 7.9,
+     "b0": 0,
+     "b1": 3.06
+    },
+    "area_m2": 14.42
+   },
+   {
+    "host": "ring-main-0-w0",
+    "level": "lvl-0",
+    "face": "OUTER",
+    "material": "mat-timber",
+    "rect": {
+     "a0": 0.645218,
+     "a1": 3.188485,
+     "b0": 0,
+     "b1": 3.06
+    },
+    "area_m2": 7.78
+   }
+  ],
+  "REAR(maxZ)": [
+   {
+    "host": "ring-main-0-w2",
+    "level": "lvl-0",
+    "face": "OUTER",
+    "material": "mat-render-dark",
+    "rect": {
+     "a0": 0.68,
+     "a1": 7.26,
+     "b0": 2.41,
+     "b1": 3.06
+    },
+    "area_m2": 4.28
+   },
+   {
+    "host": "ring-main-0-w2",
+    "level": "lvl-0",
+    "face": "OUTER",
+    "material": "mat-timber",
+    "rect": {
+     "a0": 0.934175,
+     "a1": 7.254782,
+     "b0": 0,
+     "b1": 3.06
+    },
+    "area_m2": 19.34
+   },
+   {
+    "host": "ring-main-0-w2",
+    "level": "lvl-0",
+    "face": "OUTER",
+    "material": "mat-timber",
+    "rect": {
+     "a0": 0.640662,
+     "a1": 5.631092,
+     "b0": 0,
+     "b1": 3.06
+    },
+    "area_m2": 15.27
+   },
+   {
+    "host": "ring-main-1-w2",
+    "level": "lvl-1",
+    "face": "OUTER",
+    "material": "mat-render-dark",
+    "rect": {
+     "a0": 0.98,
+     "a1": 7.254782,
+     "b0": 0,
+     "b1": 4.89
+    },
+    "area_m2": 30.68
+   }
+  ],
+  "WEST(minX)": [
+   {
+    "host": "ring-main-0-w3",
+    "level": "lvl-0",
+    "face": "OUTER",
+    "material": "mat-render-dark",
+    "rect": {
+     "a0": 3.847425,
+     "a1": 9.947425,
+     "b0": 0,
+     "b1": 2.3
+    },
+    "area_m2": 14.03
+   }
+  ]
+ }
+}
