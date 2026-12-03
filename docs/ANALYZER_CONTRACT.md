@@ -156,8 +156,33 @@ dormer) is the module's insert: members stop at it and it is trimmed.
   module and which edges are finished — never a member's size from a perspective.
 - Sizes of members are catalogue values (display assumptions) unless a source
   prints them. They are not quantities for an estimate.
-- Not yet stated by any module: roofs given as planes (hips, valleys), purlins and
-  plates, a dormer's own cheeks and roof as one insert, coverings other than tile.
+- Not yet stated by any module: purlins and plates, a dormer's own cheeks and roof
+  as one insert, coverings other than tile, hip cappings.
+
+### 4.1.1 The composite roof (stage R)
+
+- Where a wing's gable meets the main gable at right angles it RUNS ON into it: its
+  planes are cut where the two top surfaces meet (two VALLEYS), the main slope is cut
+  away under it, and its ridge runs to where it meets the main roof — the main ridge
+  when the two stand level (within 5 cm), a point on the main slope when it is lower.
+  A wing's roof stops at the party line only when its ridge stands above the main
+  one, when its roof would show nothing over the main eaves, or when a reader states
+  it stops (`SET_ROOF_JOIN … STOP`, kept on the model as a NOTE constraint).
+- The joined roof is ONE roof: a ROOF assembly of planes under the main roof's id.
+  The compiler gives every plane and every member the roof's id (hidden, picked and
+  isolated as one); each plane stays a solid of its own for the closure audit.
+- The delivered rule `joinRoofSystems` makes the join with the roof-system solver
+  (the massing's: upper envelope, run-on, creases) wherever a legacy gable and a
+  wing stated as two planes meet, and gives one ROOF to planes the model already
+  joins by creases. The analyzer decides the same at layout (`attachedGableLayout`,
+  `RIDGE_LEVEL_M`).
+- A roof of planes carries the module as one roof (`Assembly.module`): rafters fitted
+  to each plane's polygon (jacks cut at valleys), battens per course clipped to it,
+  flashings on verges, cappings on ridges, a sheet in each valley, stacks as inserts.
+- A reader STATES the form it sees with `SET_ROOF_JOIN` (registry 1.14.0): which roof
+  runs into which, VALLEY or STOP, the ridge LEVEL or BELOW — never a height or a
+  length. LEVEL takes the other ridge's height by eaves and span; BELOW against a
+  level model, or STOP against a joined roof, is a contradiction left open.
 
 ### 4.2 What a reader states, and what reaches the model (H5)
 
