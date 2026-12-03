@@ -51,7 +51,7 @@ describe('arbitration 1.6.0: what a replacement costs', () => {
   })
 
   it('the version is 1.6.0 and corroboration means a second witness', () => {
-    expect(BODY_ARBITRATION.version).toBe('1.6.0')
+    expect(BODY_ARBITRATION.version).toBe('1.7.0')
     expect(CORROBORATION).toBe(2)
   })
 })
@@ -82,12 +82,13 @@ describe('arbitration 1.6.0: the decision', () => {
     }
   })
 
-  it('two independent statements against LOCAL corroborate each other: the body is replaced, loss or not', () => {
+  // 1.7.0: these two cases hold where no printed dimension confirms LOCAL's outline (printed: []); with one, see the 1.7.0 block
+  it('two independent statements against LOCAL corroborate each other: the body is replaced, loss or not (no printed dimension confirms LOCAL)', () => {
     const alt = ev([reg('RIGHT', true), reg('LEFT', true), reg('FRONT', true)])
     // two elevations
-    expect(decideBodyArbitration(ev([reg('RIGHT', false), reg('LEFT', false), reg('FRONT', true)]), alt, loss)).toMatchObject({ decision: 'REPLACED_BY_SOURCE_BODY', route: 'UNCONTRADICTED', against: { plan: 0, sideOrHeight: 2 } })
+    expect(decideBodyArbitration(ev([reg('RIGHT', false), reg('LEFT', false), reg('FRONT', true)], { printed: [] }), alt, loss)).toMatchObject({ decision: 'REPLACED_BY_SOURCE_BODY', route: 'UNCONTRADICTED', against: { plan: 0, sideOrHeight: 2 } })
     // an elevation and the page's height
-    expect(decideBodyArbitration(ev([reg('RIGHT', true), reg('LEFT', false), reg('FRONT', true)], { height: { publishedM: 8.27, modelRidgeM: 5.5, agrees: false } }), alt, loss)).toMatchObject({ decision: 'REPLACED_BY_SOURCE_BODY', against: { plan: 0, sideOrHeight: 2 } })
+    expect(decideBodyArbitration(ev([reg('RIGHT', true), reg('LEFT', false), reg('FRONT', true)], { printed: [], height: { publishedM: 8.27, modelRidgeM: 5.5, agrees: false } }), alt, loss)).toMatchObject({ decision: 'REPLACED_BY_SOURCE_BODY', against: { plan: 0, sideOrHeight: 2 } })
   })
 
   it('ONE statement about the plan the interior stands on is enough: a printed dimension the outline contradicts', () => {
@@ -105,7 +106,7 @@ describe('arbitration 1.6.0: the decision', () => {
   })
 
   it('a replacement that loses nothing for good is decided exactly as before, on one contradiction', () => {
-    const local = ev([reg('RIGHT', true), reg('LEFT', false), reg('FRONT', true)])
+    const local = ev([reg('RIGHT', true), reg('LEFT', false), reg('FRONT', true)], { printed: [] })
     const alt = ev([reg('RIGHT', true), reg('LEFT', true), reg('FRONT', true)])
     // LOCAL is a shell too (no room, one storey): only relayable things differ
     const shellLoss = replacementLoss({ ...SHELL, openings: 6, chimneys: 1 }, SHELL)
@@ -133,5 +134,25 @@ describe('arbitration 1.6.0: a printed dimension is held against the bodies too'
     // 12.6 m, not the 13.59 m of the box that takes the return wall in
     expect(e?.z).toBeCloseTo(12.6, 6)
     expect(bodiesExtent(createEmptyModel('m', 'm'))).toBeUndefined()
+  })
+})
+
+describe('arbitration 1.7.0 (stage H7): a body the printed plan confirms is not replaced for one side or one height', () => {
+  const alt = ev([reg('RIGHT', true), reg('LEFT', true), reg('FRONT', true)])
+  it('every printed dimension agrees, nothing about the plan against it: LOCAL stands when the other body would lose any detail', () => {
+    const detail = replacementLoss({ ...SHELL, openings: 28, terraces: 1 }, { ...SHELL, openings: 25 })
+    expect(detail.notRelayable).toEqual({})
+    const one = decideBodyArbitration(ev([reg('RIGHT', true), reg('LEFT', false), reg('FRONT', true)]), alt, detail)
+    expect(one).toMatchObject({ decision: 'LOCAL_STANDS', keptForPlan: true, against: { plan: 0, sideOrHeight: 1 } })
+    // the statements against it stay open, named
+    expect(one.open.map((o) => o.kind)).toEqual(['ELEVATION_NOT_REGISTERED'])
+    const two = decideBodyArbitration(ev([reg('RIGHT', false), reg('LEFT', false), reg('FRONT', true)]), alt, detail)
+    expect(two).toMatchObject({ decision: 'LOCAL_STANDS', keptForPlan: true })
+  })
+  it('a printed dimension against LOCAL, the agreed form against it, or nothing to lose: decided as before', () => {
+    const detail = replacementLoss({ ...SHELL, openings: 28 }, { ...SHELL, openings: 25 })
+    expect(decideBodyArbitration(ev([reg('RIGHT', true), reg('LEFT', true), reg('FRONT', true)], { printed: [{ literal: '925', valueM: 9.25, modelM: 7.83, agrees: false }] }), alt, detail)).toMatchObject({ decision: 'REPLACED_BY_SOURCE_BODY' })
+    expect(decideBodyArbitration(ev([reg('RIGHT', true), reg('LEFT', false), reg('FRONT', true)]), alt, replacementLoss(SHELL, SHELL))).toMatchObject({ decision: 'REPLACED_BY_SOURCE_BODY' })
+    expect(decideBodyArbitration(ev([reg('RIGHT', true), reg('LEFT', false), reg('FRONT', true)], { printed: [] }), alt, detail)).toMatchObject({ decision: 'REPLACED_BY_SOURCE_BODY' })
   })
 })

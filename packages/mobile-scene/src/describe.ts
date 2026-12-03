@@ -235,6 +235,9 @@ export function describeObject(
   relate(ctx, 'storey', levelIdOf(object))
   // 1.6.0: what the object is part of — its assemblies, then the typed relationships it takes part in.
   for (const a of assembliesContaining(model, (object as { id: string }).id)) relate(ctx, `part of ${phraseOf(a.kind)}`, a.id)
+  // stage H7: the window or door filling a dormer's opening is the dormer's too (it goes with the roof, as its wall does)
+  const filled = (object as { openingId?: unknown }).openingId
+  if ((kind === 'window' || kind === 'door') && typeof filled === 'string') for (const a of model.assemblies) if (a.kind === 'DORMER' && a.openingIds.includes(filled)) relate(ctx, 'part of dormer', a.id)
   for (const r of model.relationships) {
     const id = (object as { id: string }).id
     if (r.from === id) relate(ctx, phraseOf(r.kind), r.to)

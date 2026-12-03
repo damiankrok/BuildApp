@@ -33,7 +33,7 @@ import type { CanonicalBuildingModel } from '@buildapp/model'
 import type { PatchOperation } from './correct/registry.js'
 import { bodiesOf } from './massing/massing.js'
 
-export const BODY_ARBITRATION_VERSION = '1.6.0' as const
+export const BODY_ARBITRATION_VERSION = '1.7.0' as const
 /** A witness and one that corroborates it. */
 export const CORROBORATION = 2 as const
 
@@ -138,6 +138,8 @@ export type ArbitrationDecision = {
   altC: number
   /** 1.6.0: the replacement was refused for what it would lose, on evidence that is not corroborated. */
   refusedForLoss: boolean
+  /** 1.7.0 (stage H7): the replacement was refused because the plan confirms LOCAL's body (every printed overall dimension agrees, no statement about the plan against it) and the other body would only lose detail. */
+  keptForPlan?: boolean
   /** Statements against LOCAL of each kind, after the set-aside. */
   against: { plan: number; sideOrHeight: number }
   /** The statements against LOCAL's body that stay open when it stands. */
@@ -179,6 +181,15 @@ export function decideBodyArbitration(local: ArbitrationEvidence, alternative: A
   const losesForGood = !!loss && Object.keys(loss.notRelayable).length > 0
   const corroborated = against.plan >= 1 || against.plan + against.sideOrHeight >= CORROBORATION
   const refusedForLoss = would && losesForGood && !corroborated
+  // 1.7.0 (stage H7): a body whose outline the printed plan confirms — every printed overall dimension agrees, nothing
+  // about the plan stands against it — is not replaced for statements about one side or one height: those are corrected on
+  // it (SET_ROOF, SET_PARAMETER, SET_OUTLINE). Replacing it would only lose detail (its openings, terraces, rooms); the
+  // statements stay open. (A live run lost three openings, the wing's glazing and a terrace to a shell that agreed on the
+  // outline just as well, and the next run of the same page kept them: one elevation's reading was the switch.)
+  const planConfirmed = local.printed.length > 0 && local.printed.every((q) => q.agrees) && against.plan === 0 && local.form?.verdict !== 'CONTRADICTS'
+  const losesAny = !!loss && (Object.keys(loss.notRelayable).length > 0 || Object.keys(loss.relayable).length > 0)
+  const keptForPlan = would && !refusedForLoss && planConfirmed && losesAny
+  if (keptForPlan) return { decision: 'LOCAL_STANDS', failsBoth, localC, altC, refusedForLoss: false, keptForPlan: true, against, open }
   if (would && !refusedForLoss) return { decision: 'REPLACED_BY_SOURCE_BODY', route: uncontradicted ? 'UNCONTRADICTED' : 'FORM', failsBoth, localC, altC, refusedForLoss: false, against, open: [] }
   return { decision: 'LOCAL_STANDS', failsBoth, localC, altC, refusedForLoss, against, open }
 }

@@ -39,7 +39,14 @@ object Visibility {
      * Whether [o] is the roof's: by its kind, or — whatever a producer called it — by owning a roof surface (a `ROOF` or
      * `ROOF_PLANE` part). Every mode reads the roof through this one test.
      */
-    fun isRoof(o: SceneObject): Boolean = o.kind in ROOF_KINDS || o.parts.any { it.part == GeometryPart.ROOF || it.part == GeometryPart.ROOF_PLANE }
+    fun isRoof(o: SceneObject): Boolean = o.kind in ROOF_KINDS || o.parts.any { it.part == GeometryPart.ROOF || it.part == GeometryPart.ROOF_PLANE } || isDormerPart(o)
+
+    /**
+     * Stage H7: a dormer is the roof's insert — its front wall, its cheeks, its opening and the window in it stand on the
+     * slope and go with the roof ("Bez dachu" takes all of it; nothing floats over the attic). The bundle names them
+     * by a "part of dormer" relation.
+     */
+    fun isDormerPart(o: SceneObject): Boolean = o.metadata?.relations?.any { it.role == "part of dormer" } == true
 
     /**
      * The objects a mode shows.
