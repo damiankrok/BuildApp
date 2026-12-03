@@ -12,6 +12,29 @@
 
 ## Current summary (read first)
 
+- **v3.60.2 (2026-12-03): stage H4 — the reader DESCRIBES, the analyzer PLACES; a second house through the link — APK 1380.**
+  Report `stage-reports/artifacts/v3600/STAGE_H4.md`, ADR `docs/ADR-V3600-THE-READER-DESCRIBES-THE-ANALYZER-PLACES.md`.
+  - Why no run ever proposed a module (read from the recorded H3 exchanges): the question was never asked (the check
+    prompt forbids describing the house) and no perspective reached the reviewer. Now: a DESCRIPTION step
+    (`wiring.describe`, off by default; the research runner's `--describe`) — one request, every element of the index
+    accounted for by id, only SET_MODULE / SET_ROOF_MODULE / SET_TERRACE / SET_LINING taken from it; perspectives
+    reach every look.
+  - One facade reading is one observation (gable finishes are delivered: Marcówki 3 → 14–15 finishes committed); an
+    elevation is tried at the side's silhouette when its walled length fails (the 14 % "scale error" was the gable
+    frames' ends); the module decides the unit's family (a sliding unit on a door-filled opening is placed, not
+    refused); a pixel's colour is measured for the smallest zone it lies in.
+  - **Measured live (four runs, 2.69 USD; ledger 5.68 USD):** Marcówki — LOCAL stands uncontradicted, 16–17 of 36–37
+    sketch proposals kept, 7 of 22 elements described and kept, quality RECOGNIZABLE_PARTIAL with 2 open, 0 KEY.
+    **Dom w bakopach (G2E)** — a house the analyzer had never seen, from its public page: 3 masses, 14 rooms, 28
+    openings, 2 chimneys, 15 finish regions, 3 of 20 elements described and kept, RECOGNIZABLE_PARTIAL with 1 open.
+    It ships in the app as the second house, exactly as run 2 delivered it (`bakopy-g2e-v3600`, sealed model
+    `packages/candidates/src/owner-v3600/`), named "Z linku przez analizator i API — bez ręcznych poprawek".
+  - **Not done, measured:** the description finds about a third of a house's elements in the pictures (one
+    description per side with that side's elevation enlarged is the next step); no operation for a balcony, a gable
+    frame, a pergola, a roof module on a roof stated in planes (the Bakopy wing's roof is bare), an opening on a wing
+    gable the model lacks; nothing reviews a stated module against the source; `SET_FINISH.alignTo` has no reader
+    that states it; `wiring.describe` is used by the research runner only — no host turns it on.
+  - v3.60.1: "Animacja budowania" begins once the menu has closed (APK 1379).
 - **v3.60.0 (2026-12-02): the OWNER's points on APK 1377 — the roof module in the model, the openings against the plans, a finished deck, stage H3 — APK 1378.**
   ADR `docs/ADR-V3600-ROOF-MODULE-OPENINGS-AGAINST-THE-PLANS-FINISHED-DECK.md`.
   - **The roof is a module of the model**: `Roof.assembly` (`RAFTER_TILED`, catalogue `ROOF_ASSEMBLY_CATALOGUE`), the

@@ -48,7 +48,8 @@ export function sealedOwnerModel(key: string, sha256: string, dir = 'owner-005t'
  * MARCOWKI-UI (2026-11-26, OWNER): the one house the app opens on a clean start, under the owner's words. It is
  * product presentation, not a claim about the model: [title] and [subtitle] are what the house is called on the phone;
  * the registry's own title and subtitle stay the scene's technical record (versions, outcomes, failures), shown in the
- * developer gallery and the house's details. At most one scene carries it; a test holds that.
+ * developer gallery and the house's details. v3.60.2: the houses the app SHIPS carry it — the hand-audited showcase
+ * first (the one a clean start opens), then each house delivered through the link; a test holds the list.
  */
 /** `short` (variant C): the house's short name for the small house pill over the 3D; `title` stays the full name. */
 export type SceneShowcase = { title: string; subtitle: string; short?: string }
@@ -961,6 +962,22 @@ export const SCENES: readonly SceneSpec[] = [
       if (observed.records.some((r) => r.status !== 'COMMITTED')) throw new Error(`observations refused: ${observed.records.filter((r) => r.status !== 'COMMITTED').map((r) => `${r.proposalId} ${r.code ?? r.status}`).join(', ')}`)
       return applyDeliveryRules(observed.model).model
     },
+  },
+  // v3.60.2 (OWNER, 2026-12-02: "zrób dom w Bakopach. Z API nie poprawiaj ręcznie, tylko poprawiaj komunikację między
+  // nimi … ma działać uniwersalnie"): the first house delivered THROUGH THE LINK — its public project page read by the
+  // analyzer, described and corrected by the remote reader (stage H4, live run 2), through the delivery rules. The
+  // model is exactly what that run delivered; nothing is edited by hand. What is wrong with it (the wing's roof has
+  // no module, no gable frame, most joinery default) is listed in stage-reports/artifacts/v3600/STAGE_H4.md.
+  {
+    key: 'bakopy-g2e-v3600',
+    title: 'Bakopy G2E — z linku przez analizator i API v3.60.2 (oddany, bez poprawek ręcznych)',
+    subtitle: 'ODDANY przez bieg H4/2: opis modułów i korekty zdalnego czytnika; skrzydło bez modułu dachu, bez ramy szczytu',
+    showcase: {
+      title: 'Dom w bakopach',
+      subtitle: 'Z linku przez analizator i API — bez ręcznych poprawek',
+      short: 'Bakopy',
+    },
+    build: () => sealedOwnerModel('bakopy-g2e-v3600', 'fa04d893678bec885b53c770246149729e9a1f5d0e9f41ce3240a7fbb386d8ad', 'owner-v3600'),
   },
 ]
 

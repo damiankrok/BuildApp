@@ -1563,5 +1563,22 @@
       "subtitle": "Model demonstracyjny — odtworzony z publicznego projektu, nie dokumentacja budowy",
       "short": "Marcówki"
     }
+  },
+  {
+    "key": "bakopy-g2e-v3600",
+    "title": "Bakopy G2E — z linku przez analizator i API v3.60.2 (oddany, bez poprawek ręcznych)",
+    "subtitle": "ODDANY przez bieg H4/2: opis modułów i korekty zdalnego czytnika; skrzydło bez modułu dachu, bez ramy szczytu",
+    "asset": "bakopy-g2e-v3600.scene.json",
+    "modelId": "m-analysis-mbb9288266b05e",
+    "modelSchemaVersion": "1.9.0",
+    "contentHash": "8f147130875a2f6d102e9226095996e49ed354812b3012c11ed3bd8f84a419c0",
+    "meshCount": 231,
+    "triangleCount": 15292,
+    "objectCount": 121,
+    "showcase": {
+      "title": "Dom w bakopach",
+      "subtitle": "Z linku przez analizator i API — bez ręcznych poprawek",
+      "short": "Bakopy"
+    }
   }
 ]

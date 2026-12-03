@@ -422,7 +422,7 @@ android {
     }
 }
 
-/** Copies the showcase scene and a one-entry index into a generated folder AGP adds to the variant's assets. */
+/** Copies the shipped scenes (the showcase, then the houses delivered through the link) and their index into a generated folder AGP adds to the variant's assets. */
 abstract class ShipShowcaseScenesTask : DefaultTask() {
     @get:InputDirectory abstract val scenes: DirectoryProperty
 
@@ -437,7 +437,8 @@ abstract class ShipShowcaseScenesTask : DefaultTask() {
         val parsed = groovy.json.JsonSlurper().parse(File(source, "index.json"))
         val entries = (parsed as? List<*>)?.filterIsInstance<Map<*, *>>() ?: throw GradleException("app/scenes/index.json is not a list of scenes")
         val shipped = entries.filter { it["showcase"] != null }
-        if (shipped.size != 1) throw GradleException("exactly one exported scene must be the showcase; found ${shipped.size}")
+        // v3.60.2: the showcase first, then each house delivered through the link (the registry marks them all)
+        if (shipped.isEmpty()) throw GradleException("no exported scene is marked as shipped (showcase)")
         for (e in shipped) {
             val asset = e["asset"] as? String ?: throw GradleException("the showcase entry names no asset")
             File(source, asset).copyTo(File(out, asset), overwrite = true)

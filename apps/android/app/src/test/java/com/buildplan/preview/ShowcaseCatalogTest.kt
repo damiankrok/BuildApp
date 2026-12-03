@@ -24,8 +24,11 @@ class ShowcaseCatalogTest {
     @Test
     fun `exactly one shipped scene is the showcase, and it is the Marcowki delivery of the 1-1 audit`() {
         val marked = TestScenes.index.filter { it.showcase != null }
-        assertEquals(listOf("marcowki-c-v35501"), marked.map { it.key })
-        val entry = marked.single()
+        // v3.60.2: the showcase first, then the first house delivered through the link (stage H4), honestly named
+        assertEquals(listOf("marcowki-c-v35501", "bakopy-g2e-v3600"), marked.map { it.key })
+        assertEquals("Dom w bakopach", marked[1].showcase?.title)
+        assertTrue(marked[1].showcase?.subtitle.orEmpty().contains("bez ręcznych poprawek"))
+        val entry = marked.first()
         assertEquals("Dom w marcówkach", entry.showcase?.title)
         assertTrue("the showcase says it is a demonstration model", entry.showcase?.subtitle.orEmpty().contains("Model demonstracyjny"))
         // the record keeps its technical title; the showcase name is presentation beside it
@@ -40,7 +43,7 @@ class ShowcaseCatalogTest {
     fun `the showcase is listed under its showcase name, every other scene under its record, in the exported order`() {
         val entries = repository.entries()
         assertEquals(TestScenes.index.map { it.key }, entries.map { it.key })
-        val showcase = entries.single { it.showcase }
+        val showcase = entries.first { it.showcase }
         assertEquals("Dom w marcówkach", showcase.title)
         assertEquals("Marcówki — moduły, rama, podłoże v3.60.0 (oddany)", showcase.recordTitle)
         assertFalse(showcase.isDevelopment)
@@ -52,12 +55,12 @@ class ShowcaseCatalogTest {
                 assertTrue("${entry.key} is a development scene", entry.isDevelopment)
             }
         }
-        assertEquals(entries.size - 1, entries.count { it.isDevelopment })
+        assertEquals(entries.size - 2, entries.count { it.isDevelopment })
     }
 
     @Test
     fun `the showcase opens under the name the owner reads`() {
-        val loaded = repository.load(repository.entries().single { it.showcase })
+        val loaded = repository.load(repository.entries().first { it.showcase })
         assertTrue(loaded is SceneLoadResult.Ok)
         val scene = (loaded as SceneLoadResult.Ok).scene
         assertEquals("Dom w marcówkach", scene.title)

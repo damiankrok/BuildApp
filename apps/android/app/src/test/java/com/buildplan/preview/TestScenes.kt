@@ -87,7 +87,8 @@ object TestScenes {
      * LOCAL analyzer's lineage like the earlier owner scenes listed above (v3.54.20's basiaiadam shared 15 wall ids with
      * the auto candidates; the list had not been extended since v3.54.17).
      */
-    private val ownerStage = Regex("-v35(4(1[8-9]|[2-9][0-9])|5[0-9]{2})$")
+    // v3.60.2: … and so does every house delivered through the link from v3.60 on (`<house>-v36NN`)
+    private val ownerStage = Regex("-v3(5(4(1[8-9]|[2-9][0-9])|5[0-9]{2})|6[0-9]{2,3})$")
     private fun lineageOf(key: String): Int? = analyzerLineages.indexOfFirst { key in it }.takeIf { it >= 0 } ?: if (ownerStage.containsMatchIn(key)) 0 else null
 
     fun sameAnalyzer(a: String, b: String): Boolean { val la = lineageOf(a); return la != null && la == lineageOf(b) }
