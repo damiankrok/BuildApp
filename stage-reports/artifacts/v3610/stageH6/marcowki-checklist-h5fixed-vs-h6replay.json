@@ -1,0 +1,278 @@
+{
+ "h5fixed": {
+  "01 gable frames front and rear": [
+   "PASS",
+   "2 GABLE_FRAME panels"
+  ],
+  "02 front frame lined in timber inside": [
+   "PASS",
+   "lining ['mat-timber']"
+  ],
+  "03 front gable field timber": [
+   "PASS",
+   "timber on the upper front wall 32.3 m2"
+  ],
+  "04 front ground: timber left, dark under the balcony": [
+   "PASS",
+   "timber [(8.23, 0.62, 3.31)], dark [(14.04, 3.31, 7.9)]"
+  ],
+  "05 front dark render ends in line with the balcony end": [
+   "PASS",
+   "balcony minX 3.310168, dark edges [(3.31, 7.9)]"
+  ],
+  "06 rear ground floor timber": [
+   "PASS",
+   "timber 33.5 m2 in 2 region(s)"
+  ],
+  "07 rear gable dark render": [
+   "PASS",
+   "dark 30.5 m2"
+  ],
+  "08 side walls: dark render panels west and east": [
+   "PASS",
+   "west [14.03], east [8.23]"
+  ],
+  "09 west dark panel in line with the window (jamb/head)": [
+   "PASS",
+   "aligned edges [('opening-0-west-3-0', 'head', 2.3), ('opening-0-west-3-1', 'head', 2.3)]"
+  ],
+  "10 dark render is graphite #535556, not near-black": [
+   "PASS",
+   "mat-render-dark #525355"
+  ],
+  "11 two balconies, timber soffits": [
+   "FAIL",
+   "[('balcony-front-1', None), ('balcony-rear-1', 'mat-timber')]"
+  ],
+  "12 glass balustrade on both balconies": [
+   "PASS",
+   "[('railing-front-1', 'GLASS', 'balcony-front-1'), ('railing-rear-1', 'GLASS', 'balcony-rear-1')]"
+  ],
+  "13 three triangular gable glazings at the printed 270/320, 234/303": [
+   "FAIL",
+   "{'FRONT': [(2.7, 3.2)], 'REAR': [(2.34, 3.04)]}"
+  ],
+  "14 gable glazings hold balcony doors (transom)": [
+   "FAIL",
+   "[('opening-1-front-4-0', 'BALCONY_DOOR'), ('opening-1-rear-6-0', 'BALCONY_DOOR')]"
+  ],
+  "15 balcony door's top corner on the raked line": [
+   "FAIL",
+   "['(a transom at or above the head is laid ON it) transom 2.2 m, raked head at the mullion (0.37) 2.362 m', '(a transom at or above the head is laid ON it) transom 2.1 m, raked head at the mullion (0.37) 2.314 m']"
+  ],
+  "16 garage front band (flat roof fascia)": [
+   "PASS",
+   "[{'sides': ['MIN_Z'], 'height': 0.794875, 'materialId': 'mat-render-dark'}]"
+  ],
+  "17 sheet-metal coping on the garage parapet": [
+   "PASS",
+   "7 COPING solids"
+  ],
+  "18 garage canopy soffit and recess return in timber": [
+   "FAIL",
+   "fascia soffit [None], inner timber linings []"
+  ],
+  "19 one eave board along the whole roof": [
+   "PASS",
+   "['roof-main:eave-board']"
+  ],
+  "20 verge flashing (cut plumb) on the tiled roof": [
+   "PASS",
+   "[{'drop': 0.13, 'kind': 'FLASHING', 'lap': 0.11}]"
+  ],
+  "21 covering runs over the gable frames (verge cap)": [
+   "PASS",
+   "[{'thickness': 0.05}]"
+  ],
+  "22 tiled roof module (rafters, battens, tiles)": [
+   "PASS",
+   "['RAFTER_TILED']"
+  ],
+  "23 three rooflights 78/118 at the attic plan symbols": [
+   "FAIL",
+   "[('rooflight-left-0', 0.621, 0.78, 0.857, 5.322, 'size off', 'place off'), ('rooflight-left-1', 0.621, 0.78, 0.857, 7.499, 'size off', 'place off'), ('rooflight-right-0', 0.621, 0.78, 0.82, 5.48, 'size off', 'place off')]"
+  ],
+  "24 rooflights are modules (frame + sash)": [
+   "PASS",
+   "[('rooflight-left-0-unit', 'CENTRE_PIVOT'), ('rooflight-left-1-unit', 'CENTRE_PIVOT'), ('rooflight-right-0-unit', 'CENTRE_PIVOT')]"
+  ],
+  "25 chimneys above the roof, finished with a crown": [
+   "PASS",
+   "2 stacks, crowns [True, True]"
+  ],
+  "26 garden terrace: deck of boards with a border": [
+   "PASS",
+   "[('terrace-rear-66', 'DECK', 'BOARDS', 0.34)]"
+  ],
+  "27 window and door positions (12 exterior openings within 5 cm)": [
+   "PASS",
+   "off by more than 5 cm: []; exterior openings 11 vs 11"
+  ],
+  "28 sliding garden door (lift-and-slide)": [
+   "PASS",
+   "rear 4.70 m glazing: SLIDING_HS"
+  ],
+  "29 east glazing sliding": [
+   "FAIL",
+   "east 3.00 m glazing: WINDOW_FIXED"
+  ],
+  "30 entrance door: dark leaf with a glazed strip": [
+   "FAIL",
+   "ENTRANCE_DOOR, strip True, leaf mat-glass, assembly {'mullionWidth': 0.04, 'panels': [{'fraction': 1, 'glazing': 'STRIP', 'hinge': 'RIGHT', 'kind': 'LEAF'}]}"
+  ],
+  "31 sectional garage door": [
+   "PASS",
+   "GARAGE_SECTIONAL, module {'sections': 4, 'type': 'GARAGE_SECTIONAL'}"
+  ],
+  "32 garage-to-garden door glazed in a dark frame": [
+   "FAIL",
+   "leaf mat-timber, assembly {'mullionWidth': 0.04, 'panels': [{'fraction': 1, 'glazing': 'FULL', 'hinge': 'LEFT', 'kind': 'LEAF'}]}, module {'type': 'ENTRANCE_DOOR'}"
+  ],
+  "33 measured colours: roof, timber, chimney (not the catalogue defaults)": [
+   "FAIL",
+   "roof #5a5550 timber #96886f chimney #6d6a66"
+  ],
+  "34 light walls": [
+   "PASS",
+   "mat-wall #ebece9"
+  ]
+ },
+ "h6replay": {
+  "01 gable frames front and rear": [
+   "PASS",
+   "2 GABLE_FRAME panels"
+  ],
+  "02 front frame lined in timber inside": [
+   "FAIL",
+   "lining [None]"
+  ],
+  "03 front gable field timber": [
+   "PASS",
+   "timber on the upper front wall 32.3 m2"
+  ],
+  "04 front ground: timber left, dark under the balcony": [
+   "PASS",
+   "timber [(8.23, 0.62, 3.31)], dark [(14.04, 3.31, 7.9)]"
+  ],
+  "05 front dark render ends in line with the balcony end": [
+   "PASS",
+   "balcony minX 3.310168, dark edges [(3.31, 7.9)]"
+  ],
+  "06 rear ground floor timber": [
+   "PASS",
+   "timber 33.5 m2 in 2 region(s)"
+  ],
+  "07 rear gable dark render": [
+   "PASS",
+   "dark 30.5 m2"
+  ],
+  "08 side walls: dark render panels west and east": [
+   "PASS",
+   "west [14.03], east [8.23]"
+  ],
+  "09 west dark panel in line with the window (jamb/head)": [
+   "PASS",
+   "aligned edges [('opening-0-west-3-0', 'head', 2.3), ('opening-0-west-3-1', 'head', 2.3)]"
+  ],
+  "10 dark render is graphite #535556, not near-black": [
+   "PASS",
+   "mat-render-dark #525456"
+  ],
+  "11 two balconies, timber soffits": [
+   "FAIL",
+   "[('balcony-front-1', None), ('balcony-rear-1', None)]"
+  ],
+  "12 glass balustrade on both balconies": [
+   "PASS",
+   "[('railing-front-1', 'GLASS', 'balcony-front-1'), ('railing-rear-1', 'GLASS', 'balcony-rear-1')]"
+  ],
+  "13 three triangular gable glazings at the printed 270/320, 234/303": [
+   "FAIL",
+   "{'FRONT': [(2.7, 3.2)], 'REAR': [(2.34, 3.04)]}"
+  ],
+  "14 gable glazings hold balcony doors (transom)": [
+   "FAIL",
+   "[('opening-1-front-4-0', 'WINDOW_FIXED'), ('opening-1-rear-6-0', 'WINDOW_FIXED')]"
+  ],
+  "15 balcony door's top corner on the raked line": [
+   "FAIL",
+   "['module WINDOW_FIXED transoms None mullions None', 'module WINDOW_FIXED transoms None mullions None']"
+  ],
+  "16 garage front band (flat roof fascia)": [
+   "PASS",
+   "[{'sides': ['MIN_Z'], 'height': 0.794875, 'materialId': 'mat-render-dark'}]"
+  ],
+  "17 sheet-metal coping on the garage parapet": [
+   "PASS",
+   "7 COPING solids"
+  ],
+  "18 garage canopy soffit and recess return in timber": [
+   "FAIL",
+   "fascia soffit [None], inner timber linings []"
+  ],
+  "19 one eave board along the whole roof": [
+   "PASS",
+   "['roof-main:eave-board']"
+  ],
+  "20 verge flashing (cut plumb) on the tiled roof": [
+   "PASS",
+   "[{'drop': 0.13, 'kind': 'FLASHING', 'lap': 0.11}]"
+  ],
+  "21 covering runs over the gable frames (verge cap)": [
+   "PASS",
+   "[{'thickness': 0.05}]"
+  ],
+  "22 tiled roof module (rafters, battens, tiles)": [
+   "PASS",
+   "['RAFTER_TILED']"
+  ],
+  "23 three rooflights 78/118 at the attic plan symbols": [
+   "FAIL",
+   "[('rooflight-left-0', 0.621, 0.78, 0.857, 5.322, 'size off', 'place off'), ('rooflight-left-1', 0.621, 0.78, 0.857, 7.499, 'size off', 'place off'), ('rooflight-right-0', 0.621, 0.78, 0.82, 5.48, 'size off', 'place off')]"
+  ],
+  "24 rooflights are modules (frame + sash)": [
+   "PASS",
+   "[('rooflight-left-0-unit', 'CENTRE_PIVOT'), ('rooflight-left-1-unit', 'CENTRE_PIVOT'), ('rooflight-right-0-unit', 'CENTRE_PIVOT')]"
+  ],
+  "25 chimneys above the roof, finished with a crown": [
+   "PASS",
+   "2 stacks, crowns [True, True]"
+  ],
+  "26 garden terrace: deck of boards with a border": [
+   "FAIL",
+   "[('terrace-rear-66', 'PAVED', 'SLABS', None)]"
+  ],
+  "27 window and door positions (12 exterior openings within 5 cm)": [
+   "PASS",
+   "off by more than 5 cm: []; exterior openings 11 vs 11"
+  ],
+  "28 sliding garden door (lift-and-slide)": [
+   "FAIL",
+   "rear 4.70 m glazing: WINDOW_FIXED"
+  ],
+  "29 east glazing sliding": [
+   "FAIL",
+   "east 3.00 m glazing: WINDOW_FIXED"
+  ],
+  "30 entrance door: dark leaf with a glazed strip": [
+   "FAIL",
+   "ENTRANCE_DOOR, strip False, leaf mat-glass, assembly {'mullionWidth': 0.04, 'panels': [{'fraction': 1, 'glazing': 'FULL', 'hinge': 'RIGHT', 'kind': 'LEAF'}]}"
+  ],
+  "31 sectional garage door": [
+   "PASS",
+   "GARAGE_SECTIONAL, module {'type': 'GARAGE_SECTIONAL'}"
+  ],
+  "32 garage-to-garden door glazed in a dark frame": [
+   "FAIL",
+   "leaf mat-timber, assembly None, module {'type': 'ENTRANCE_DOOR'}"
+  ],
+  "33 measured colours: roof, timber, chimney (not the catalogue defaults)": [
+   "PASS",
+   "roof #616871 timber #96846e chimney #63686f"
+  ],
+  "34 light walls": [
+   "PASS",
+   "mat-wall #ebece9"
+  ]
+ }
+}

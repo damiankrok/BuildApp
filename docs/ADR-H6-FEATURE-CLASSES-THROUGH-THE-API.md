@@ -56,7 +56,13 @@ the reader stated and the analyzer could not take (a dark door leaf, a door call
    it. This is the consumer's own paint rule (larger first, a smaller one inside wins). In stage H5
    the third look stated a whole gable as dark render and wiped the timber strip the second look
    had stated between two windows.
-7. **The description asks for the feature classes** (describe prompt 1.4.0). It asks for each
+7. **ADR-H6-7 — an opening in a face another body covers is on no side.** No elevation draws
+   it, so no reading is bound to it. A doorway between the main body and a wing, cut in the face
+   they share, had taken the wing gable's glazing reading. Stage H5 moved the doorway out onto the
+   gable; run 2 of H6 left the glazing undecided and run 3 refused it.
+8. **A pergola against its host.** An inner edge read up to the host's thickness and 0.4 m past
+   the host wall's face is the host's line, never a wall "inside" the frame.
+9. **The description asks for the feature classes** (describe prompt 1.4.0). It asks for each
    opening's division (mullions, and transoms with their height, a raked glazing's too) and each
    door's leaf. It asks about every gable end that a source draws inside a frame, about slat
    screens, and about pergolas. Before answering, the reader walks each side once more with its
