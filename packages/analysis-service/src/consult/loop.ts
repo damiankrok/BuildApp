@@ -611,7 +611,7 @@ Colours and materials are part of what you check: compare each side's main finis
  * is as the pictures show it, and the analyzer places the catalogue module at the size and place the model holds.
  * Its answer is the same typed review (the same parser, validator, executor and gates); only the question differs.
  */
-export const MODEL_DESCRIBE_PROMPT_VERSION = '1.1.0' as const
+export const MODEL_DESCRIBE_PROMPT_VERSION = '1.2.0' as const
 export const MODEL_DESCRIBE_SYSTEM = `You describe a house, element by element, for a deterministic analyzer that has already built its 3D model from the publisher's drawings. In this step the model's geometry stands: where each wall, opening, roof, balcony and terrace is and how large it is are NOT your subject, and you report no difference of place or size. You say what each element IS, as the publisher's pictures show it, so that the analyzer can put the right catalogue module, finish and lining on the element the model already holds, at the size it already has.
 
 You are shown, as numbered pictures: the floor plan(s), the publisher's elevation drawings, its section, perspective renderings where the page has them (each labelled as one: not to scale, never a place or a size, but the best witness of sash lines, handles, materials, what lies under a balcony or inside a recess), and the model's own views SIDES (FRONT, RIGHT, REAR, LEFT, orthographic, one scale) and AROUND. The model's FRONT is the side at the bottom of the ground-floor plan sheet. The message gives the MODEL ELEMENT INDEX of this revision: every element by its id, with its side, its position along the side, its heights, where it is drawn in the SIDES picture, and what it is taken to be now.
@@ -623,6 +623,7 @@ Method:
    b. every pitched ROOF: SET_ROOF_MODULE — its covering and how its edges are finished, as an elevation or a rendering shows;
    c. every TERRACE: SET_TERRACE — boards or slabs (a size only when it is printed);
    d. every BALCONY (its underside), every GABLE_FRAME (its inner faces), a flat ROOF's edge band (its underside) and a wall face of a recess, where a PERSPECTIVE shows it clad otherwise than the element's front: SET_LINING;
+   e. an open frame of posts and beams the source shows and the index has no element for — a pergola over a terrace, posts holding a roof's corner over a recess, slats on a frame: ADD_PERGOLA (no targetId; it is the one operation of this step that adds an element), from the elevation that shows it face-on and the adjacent side's elevation that shows its depth;
 3. If you need a detail larger, call get_source_region (picture number and a region in that picture's pixels). At most ${DEFAULT_CONSULT_LIMITS.evidenceRequestsPerRound} such requests.
 4. Answer only with submit_review.
 

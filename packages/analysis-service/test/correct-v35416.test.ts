@@ -799,3 +799,39 @@ describe("v3.60.0 (executor 1.13.0): an elevation is registered at the side's si
     expect(r.why).not.toMatch(/SILHOUETTE/)
   })
 })
+
+describe('H5 (ADR-H5-3): ADD_PERGOLA — an open frame from two registered elevations at right angles', () => {
+  // the LEFT side (x = 0) seen from outside: column 0 is z = 3, z falls to the right
+  const LEFT_FRAME = 'frame-left'
+  const leftPicture: BindPicture = { n: 3, frameId: LEFT_FRAME, projection: 'ORTHOGRAPHIC_ELEVATION', transform: { x0: 0, y0: 0, scale: 1 }, raster: RASTER, sourceByteHash: 'b'.repeat(64) }
+  const leftView: BindView = { side: 'LEFT', frameId: LEFT_FRAME, projection: { mpp: MPP, alongAtPx0: 3, alongSign: -1, zeroRow: ZERO }, heights: true, roofAnchored: true, origin: 'ANALYZER', alongErrorM: 0.03, heightErrorM: 0.05 }
+  const zCol = (z: number): number => Math.round((3 - z) / MPP)
+  const runBoth = (m: CanonicalBuildingModel, ps: CorrectionProposal[]) => executeCorrections({ model: m, views: [view, leftView], pictures: [picture, leftPicture], proposals: ps })
+  const pergola = (m: CanonicalBuildingModel, depth: [number, number], patch: Record<string, unknown> = {}) => propose(m, { proposalId: `pg-${depth.join('-')}`, operation: 'ADD_PERGOLA', patch: { box: boxOf(2, 6, 0, 2.6), depthPicture: 3, depthBox: { x0: zCol(depth[1]), x1: zCol(depth[0]), y0: row(2.6), y1: row(0) }, material: 'TIMBER', ...patch } })
+  it('a frame 4 m along the front and 2.5 m out from it is built: posts on its outer edge, a beam, a ledger on the wall, beams between', () => {
+    const m = build(program())
+    // its inner edge read 0.15 m off the wall face: snapped to the wall it stands against
+    const out = runBoth(m, [pergola(m, [-2.5, -0.15])])
+    expect(out.records[0].status, out.records[0].why).toBe('COMMITTED')
+    const a = out.model.assemblies.find((x) => x.kind === 'PERGOLA')
+    expect(a).toBeDefined()
+    if (a?.kind !== 'PERGOLA') return
+    expect(a.hostIds).toEqual(['g-w0'])
+    expect(a.postIds.length).toBe(2)
+    const posts = out.model.linearSolids.filter((s) => a.postIds.includes(s.id))
+    for (const s of posts) expect(s.start.z).toBeCloseTo(-2.5 + 0.07, 2)
+    expect(Math.max(...posts.map((s) => s.end.y))).toBeCloseTo(2.6 - 0.22, 2)
+    expect(a.secondaryBeamIds.length).toBe(7)
+    // the members' sections and spacing are named display assumptions, never read
+    expect(out.model.linearSolids.find((s) => s.id === a.secondaryBeamIds[0])?.evidence?.status).toBe('ASSUMED')
+    expect(out.model.walls.length).toBe(m.walls.length)
+  })
+  it('counter-trial: a depth from a parallel side, a frame that does not meet the house, or one too low, is refused by name', () => {
+    const m = build(program())
+    const rear: BindView = { ...leftView, side: 'REAR' }
+    const parallel = executeCorrections({ model: m, views: [view, rear], pictures: [picture, leftPicture], proposals: [pergola(m, [-2.5, 0])] })
+    expect(parallel.records[0].code).toBe('DEPTH_NOT_ACROSS')
+    expect(runBoth(m, [pergola(m, [-4, -1.5])]).records[0].code).toBe('NOT_AGAINST_HOUSE')
+    expect(runBoth(m, [pergola(m, [-2.5, 0], { box: boxOf(2, 6, 0, 1.2) })]).records[0].code).toBe('OUT_OF_RANGE')
+  })
+})
