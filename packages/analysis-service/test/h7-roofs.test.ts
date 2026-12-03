@@ -147,6 +147,22 @@ describe('H7: ADD_DORMER — a dormer stated on the elevation it faces, one inse
   })
 })
 
+describe("H7: the structure read's wall dormer on a body built from a read (ADD_DORMER by the read's own shares)", () => {
+  it('placed by its span on the side and its eaves and ridge as shares of the rise; never offered to a reviewer', () => {
+    const m = house()
+    const p = propose(m, { proposalId: 'structure:R2', operation: 'ADD_DORMER', targetId: 'FRONT', origin: 'STRUCTURE', patch: { dormerType: 'GABLE', front: 'FLUSH', glazed: false, dormerShares: { from: 0.4, to: 0.6, eave: (4.0 - EAVE) / (RIDGE - EAVE), ridge: (5.0 - EAVE) / (RIDGE - EAVE) } } } as never)
+    const out = run(m, picture([]), [p])
+    expect(out.records[0].status, out.records[0].why).toBe('COMMITTED')
+    const d = out.model.assemblies.find((a) => a.kind === 'DORMER')
+    expect(out.model.roofEdges.find((e) => e.id === `${d?.id}-ridge`)?.start.y).toBeCloseTo(5.0, 2)
+    const fw = out.model.walls.find((w) => w.id === `${d?.id}-front`)
+    expect(Math.min(fw?.start.x ?? 0, fw?.end.x ?? 0)).toBeCloseTo(4, 1)
+    // the same shares from a reviewer are not taken (it states a picture and a box)
+    const q = { ...p, origin: 'REVIEW' } as CorrectionProposal
+    expect(run(m, picture([]), [q]).records[0].code).toBe('NO_BOX')
+  })
+})
+
 describe('H7: a roof element on a picture without a height datum is placed between the roof\'s own rows', () => {
   const noHeights: BindView = { ...frontView, heights: false, roofAnchored: false }
   const runNH = (m: CanonicalBuildingModel, pic: BindPicture, ps: CorrectionProposal[]) => executeCorrections({ model: m, views: [noHeights, leftView], pictures: [pic, left], proposals: ps })

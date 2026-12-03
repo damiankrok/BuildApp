@@ -2247,6 +2247,30 @@ async function consultAnalysisBody(input: AnalysisInput, options: AnalysisOption
   // --- stage H7: the structure read's narrow cross roofs, built as wall dormers on a LOCAL model ----------------------------
   // The read stated them (form-read/3 CROSS regions) and nothing consumed them on a model the drawings' solver built: the
   // same rebuild a reviewer's ROOF_FEATURE takes, before the description (so it describes the dormer the model then holds)
+  // on a body built from a read the same wall dormers go to the correction executor (ADD_DORMER by the read's own shares;
+  // the massing left them out as cross gables for that reason)
+  if (wiring.variant !== 'R' && good.run && good.pkg && good.graph && massingOf.has(base ?? good) && structureMemo?.agreed) {
+    const present = new Set(good.run.reconstruction.model.assemblies.filter((a) => a.kind === 'DORMER').map((a) => a.id))
+    const asked = wallDormersOfStructure(structureMemo.agreed, present)
+    const revision = modelRevision(good.run.reconstruction.model)
+    const proposals: CorrectionProposal[] = asked.corrections.map((c) => ({ proposalId: c.proposalId, baseRevision: revision, operation: 'ADD_DORMER', targetId: c.side, patch: { dormerType: 'GABLE', front: c.front, glazed: c.glazed, dormerShares: { from: c.fromShare, to: c.toShare, eave: c.eaveShare, ridge: c.ridgeShare ?? c.eaveShare } }, uncertainty: 'MEDIUM', justification: c.why, origin: 'STRUCTURE' }))
+    if (proposals.length > 0) {
+      stage('STRUCTURE_DORMERS', { revision })
+      const out = await executeOn(good, proposals, 'STRUCTURE')
+      const kept = (out?.records ?? []).filter((r) => r.status === 'COMMITTED')
+      if (out && kept.length > 0) {
+        const from = base ?? good
+        const mm = await materialize(from, out.model)
+        if (mm) {
+          base = from
+          good = mm
+          goodState = stateOf(mm)
+          committed.push(...proposals.filter((q) => kept.some((r) => r.proposalId === q.proposalId)))
+        } else for (const r of kept) Object.assign(r, { status: 'ROLLED_BACK', code: 'NOT_DELIVERED', why: `${r.why}; the model with the dormer could not be delivered through the run` })
+      }
+      record({ at: now().toISOString(), kind: 'GEOMETRY_ROUND', round: 0, decision: kept.length > 0 ? 'ACCEPT' : 'NO_CHANGE', why: `the structure read's cross roofs as wall dormers on the body built from a read: ${(out?.records ?? []).map((r) => `${r.proposalId} ${r.status}${r.code ? ` ${r.code}` : ''}: ${r.why.slice(0, 160)}`).join('; ')}`, skipped: asked.skipped } as unknown as ConsultEvent)
+    }
+  }
   if (wiring.variant !== 'R' && good.run && good.pkg && good.graph && !massingOf.has(base ?? good) && structureMemo?.agreed) {
     const present = new Set((good.run.reconstruction.building.dormers ?? []).map((d) => d.id))
     const asked = wallDormersOfStructure(structureMemo.agreed, present)

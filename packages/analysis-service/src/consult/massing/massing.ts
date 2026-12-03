@@ -29,6 +29,7 @@ import type { Poly } from '../correct/source-gate.js'
 export const MASSING_VERSION = '1.13.0' as const
 
 import type { BuildStructure, StructureSide } from '../structure.js'
+import { wallDormerShares } from '../structure.js'
 export type Rect = { minX: number; maxX: number; minZ: number; maxZ: number }
 export type Fidelity = 'SOURCE_EXACT' | 'SOURCE_DERIVED' | 'SOURCE_TRACED' | 'DISPLAY_ASSUMPTION' | 'TRACE_UNCERTAIN'
 export type Prov = { fidelity: Fidelity; source: string; why: string }
@@ -1108,6 +1109,13 @@ export function solveMassing(input: MassingInput): MassingHypothesis {
   // estimate, named as one.
   for (const c of input.structure?.cross ?? []) {
     if (boundCross.has(c.id)) continue
+    // stage H7: a region as narrow as a dormer with its own eaves above the main eaves is a WALL DORMER — the run builds it
+    // on the body as a dormer (its eaves are not the main roof's, as a cross gable's are); it is not a second ridge here
+    const st = input.structure
+    if (c.span && c.eavesM && c.ridgeM && st?.eavesM && st.ridgeM && !('why' in wallDormerShares(c.span, c.eavesM.m, c.ridgeM.m, st.eavesM.m, st.ridgeM.m))) {
+      unbuiltParts.push({ part: { what: 'CROSS_ROOF', where: c.side, fullStoreys: 1 as const, roof: 'GABLE' as const, ridge: c.ridge, roofId: c.id }, why: `a wall dormer (its eaves at ${c.eavesM.m} m above the main eaves at ${st.eavesM.m} m, ${Math.round(Math.abs(c.span.toShare - c.span.fromShare) * 100)} % of the side): built on the body as a dormer, not as a cross gable` })
+      continue
+    }
     if (crossCands.some((q) => q.side === c.side)) continue
     const part = { what: 'CROSS_ROOF', where: c.side, fullStoreys: 1 as const, roof: 'GABLE' as const, ridge: c.ridge, ...(c.pitchDeg !== undefined ? { pitchDeg: c.pitchDeg } : {}), roofId: c.id }
     const seen = byView.get(c.side as Side)

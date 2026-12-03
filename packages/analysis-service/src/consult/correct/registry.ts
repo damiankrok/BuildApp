@@ -373,6 +373,8 @@ export type PatchFields = {
   dormerType?: 'GABLE' | 'SHED' | 'FLAT'
   front?: 'FLUSH' | 'SET_BACK'
   glazed?: boolean
+  /** Stage H7 ADD_DORMER from the structure read (analyzer-made, never offered to a reviewer): its span on the side and its eaves and ridge as shares of the main rise. */
+  dormerShares?: { from: number; to: number; eave: number; ridge: number }
   /** H5 ADD_PERGOLA from the elevation reader's pairing (analyzer-made, not offered to a reviewer): the depth's frame. */
   depthFrameId?: string
   /** v3.55.4 SET_TERRACE (registry 1.9.0). */

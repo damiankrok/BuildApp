@@ -110,7 +110,7 @@ export type CorrectionProposal = {
   /** v3.54.19 ADD_PLAN_OPENING: a gap the plan draws in a wall (its span along the side, metres of the model) with the kind, sill and height one metric reading of that side's elevation gives for the same stretch. */
   planOpening?: { side: Side; a0: number; a1: number; kind: OpeningPatchKindExact; sillM: number; heightM: number; gapId: string; frameId: string; share: number }
   /** PLAN (v3.54.19): made by the analyzer from the plan skeleton (BUILD_INTERIOR, ADD_PLAN_OPENING). */
-  origin: 'REVIEW' | 'SKETCH' | 'CONTROL' | 'METRIC' | 'PLAN'
+  origin: 'REVIEW' | 'SKETCH' | 'CONTROL' | 'METRIC' | 'PLAN' | 'STRUCTURE'
 }
 
 export type PatchStatus = 'COMMITTED' | 'REJECTED_BY_SOURCE' | 'NEEDS_EVIDENCE' | 'UNSUPPORTED_OPERATION' | 'INVALID' | 'STALE_REVISION' | 'DUPLICATE' | 'HELD' | 'ROLLED_BACK' | 'GROUP_ROLLED_BACK' | 'DEFERRED_ROOF_FEATURE' | 'NO_EFFECT'
@@ -2097,20 +2097,37 @@ function bindAddDormer(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
   const m = ctx.model
   const f = p.patch ?? {}
   const B = ROOF_FEATURE_BOUNDS
-  if (!finiteBox(f.box)) return { status: 'INVALID', code: 'NO_BOX', why: 'ADD_DORMER states the dormer\'s box in a source elevation (x0 < x1, y0 < y1)' }
+  // stage H7: the structure read's wall dormer on a body built from a read — the read's own shares of the side and of the
+  // main rise (analyzer-made, never offered to a reviewer); no picture to place it through and none to gate it against
+  const read = p.origin === 'STRUCTURE' && f.dormerShares ? f.dormerShares : undefined
+  if (!read && !finiteBox(f.box)) return { status: 'INVALID', code: 'NO_BOX', why: 'ADD_DORMER states the dormer\'s box in a source elevation (x0 < x1, y0 < y1)' }
   if (f.dormerType !== 'GABLE' && f.dormerType !== 'SHED' && f.dormerType !== 'FLAT') return { status: 'INVALID', code: 'MISSING_FIELD', why: 'ADD_DORMER states its own roof (dormerType GABLE, SHED or FLAT)' }
   if (f.front !== 'FLUSH' && f.front !== 'SET_BACK') return { status: 'INVALID', code: 'MISSING_FIELD', why: 'ADD_DORMER states where its front stands (front FLUSH or SET_BACK)' }
-  const at = elevationOf(ctx, p, f.picture, 'ALONG')
-  if ('status' in at) return at
-  const { pic, view } = at
-  const box = toFrame(pic, p, f.box)
-  if (!inPicture(pic, box)) return { status: 'INVALID', code: 'OUT_OF_PICTURE', why: `the box lies outside picture ${pic.n}` }
-  const pr = view.projection
-  const side = view.side
+  let placed: { pic: BindPicture; view: BindView; box: Box; pr: Projection } | undefined
+  let side: Side
+  let a0: number
+  let a1: number
+  if (read) {
+    if (!(SIDES as readonly string[]).includes(p.targetId)) return { status: 'INVALID', code: 'UNKNOWN_TARGET', why: `${p.targetId} is not a side` }
+    side = p.targetId as Side
+    const sr = sideRange(m, side)
+    if (!sr) return { status: 'NEEDS_EVIDENCE', code: 'NO_SIDE', why: `the model has no walls on the ${side.toLowerCase()} side` }
+    // shares run from the side's left end as seen from outside (FRONT and RIGHT: the low coordinate)
+    const at = (s: number): number => (side === 'FRONT' || side === 'RIGHT' ? sr.lo + s * (sr.hi - sr.lo) : sr.hi - s * (sr.hi - sr.lo))
+    a0 = r6(Math.min(at(read.from), at(read.to)))
+    a1 = r6(Math.max(at(read.from), at(read.to)))
+  } else {
+    const at = elevationOf(ctx, p, f.picture, 'ALONG')
+    if ('status' in at) return at
+    const box = toFrame(at.pic, p, f.box as Box)
+    if (!inPicture(at.pic, box)) return { status: 'INVALID', code: 'OUT_OF_PICTURE', why: `the box lies outside picture ${at.pic.n}` }
+    placed = { pic: at.pic, view: at.view, box, pr: at.view.projection }
+    side = at.view.side
+    a0 = r6(Math.min(alongOf(placed.pr, box.x0), alongOf(placed.pr, box.x1)))
+    a1 = r6(Math.max(alongOf(placed.pr, box.x0), alongOf(placed.pr, box.x1)))
+  }
   const ax = alongAxis(side)
-  let a0 = r6(Math.min(alongOf(pr, box.x0), alongOf(pr, box.x1)))
-  let a1 = r6(Math.max(alongOf(pr, box.x0), alongOf(pr, box.x1)))
-  const record = { bound: { frameId: view.frameId, side, box, ids: [] as string[], values: { alongFrom: a0, alongTo: a1 } as Record<string, number> }, source: { frameId: pic.frameId, sourceByteHash: pic.sourceByteHash, crop: box } }
+  const record = { bound: { frameId: placed?.view.frameId ?? '', side, ...(placed ? { box: placed.box } : {}), ids: [] as string[], values: { alongFrom: a0, alongTo: a1 } as Record<string, number> }, ...(placed ? { source: { frameId: placed.pic.frameId, sourceByteHash: placed.pic.sourceByteHash, crop: placed.box } } : {}) }
   // the host: a slope stated as a plane, or a legacy gable restated as its two planes (the same surfaces, one roof)
   const range = { lo: a0, hi: a1 }
   let base = m
@@ -2143,10 +2160,18 @@ function bindAddDormer(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
   const hostEaveY = host.datum.y
   const hostTop = Math.max(...host.boundary.map((v) => roofPlaneTopAt(host, v.x, v.z)))
   const tanH = Math.tan((host.pitchDeg * Math.PI) / 180)
-  const heightOf = roofHeightOf(view, pic, p, f, hostEaveY, hostTop)
-  if (typeof heightOf !== "function") return { ...heightOf, record }
-  const eaveY = r6(heightOf(box.y1))
-  const topY = r6(heightOf(box.y0))
+  let eaveY: number
+  let topY: number
+  if (placed) {
+    const heightOf = roofHeightOf(placed.view, placed.pic, p, f, hostEaveY, hostTop)
+    if (typeof heightOf !== 'function') return { ...heightOf, record }
+    eaveY = r6(heightOf(placed.box.y1))
+    topY = r6(heightOf(placed.box.y0))
+  } else {
+    // the read's shares of the main rise, on this slope's own eaves and top
+    eaveY = r6(hostEaveY + (read?.eave ?? 0) * (hostTop - hostEaveY))
+    topY = r6(hostEaveY + (read?.ridge ?? 0) * (hostTop - hostEaveY))
+  }
   record.bound.values = { ...record.bound.values, eaveY, topY }
   const adjustments: string[] = []
   if (a1 - a0 < B.minWidthM) return { status: 'INVALID', code: 'OUT_OF_RANGE', why: `${(a1 - a0).toFixed(2)} m wide: narrower than ${B.minWidthM} m is a stack or a vent, not a dormer`, record }
@@ -2194,11 +2219,10 @@ function bindAddDormer(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
   const clash = [...base.roofOpenings.filter((o) => o.roofId === host.id && hits(o.footprint)).map((o) => o.id), ...base.chimneys.filter((c) => hits(c.footprint)).map((c) => c.id)]
   if (clash.length > 0) return { status: 'DUPLICATE', code: 'ROOF_OPENING_ALREADY_THERE', why: `${clash.join(', ')} already stand${clash.length === 1 ? 's' : ''} where the dormer would cut ${host.id}: two readings of one place, neither set aside here`, record }
   // the source gate on the roof's own band, as for a roof window: the source draws something distinct in the box
-  const [lo, hi] = [e0, e1]
-  const band = { x0: Math.min(pxOf(pr, lo), pxOf(pr, hi)), x1: Math.max(pxOf(pr, lo), pxOf(pr, hi)), y0: pyOf(pr, hostTop), y1: pyOf(pr, hostEaveY) }
-  const claimed = ctx.claims?.get(pic.frameId) ?? []
-  const sup = supportOf(pic.raster, box, band, [box, ...claimed], tolPxOf(view), false, [box, ...claimed])
-  const gate = { winner: (sup.z === null ? 'UNDECIDED' : sup.supported ? 'PROPOSED' : sup.z < SUPPORT_Z_MIN - HYPOTHESIS_Z_MARGIN ? 'CURRENT' : 'UNDECIDED') as HypothesisVerdict['winner'], proposedZ: sup.z, nullBoxes: sup.null.n, ...(sup.null.mode ? { nullMode: sup.null.mode } : {}), why: sup.z === null ? 'too few same-size places on the roof band to judge' : sup.supported ? `the source draws an element of its own on the slope in the proposed box (z ${sup.z})` : `the source draws nothing distinct enough on the slope there (z ${sup.z})`, measure: 'BOX' as const }
+  const sup = placed
+    ? supportOf(placed.pic.raster, placed.box, { x0: Math.min(pxOf(placed.pr, e0), pxOf(placed.pr, e1)), x1: Math.max(pxOf(placed.pr, e0), pxOf(placed.pr, e1)), y0: pyOf(placed.pr, hostTop), y1: pyOf(placed.pr, hostEaveY) }, [placed.box, ...(ctx.claims?.get(placed.pic.frameId) ?? [])], tolPxOf(placed.view), false, [placed.box, ...(ctx.claims?.get(placed.pic.frameId) ?? [])])
+    : { z: 0, supported: true, null: { n: 0, mode: undefined as "JOINT" | "CLAIMS_ROBUST" | "DISPLACED" | undefined } }
+  const gate = !placed ? { winner: 'PROPOSED' as HypothesisVerdict['winner'], proposedZ: null, nullBoxes: 0, why: 'stated by the structure read (its own shares of the side and of the rise): no picture to hold it against', measure: 'BOX' as const } : { winner: (sup.z === null ? 'UNDECIDED' : sup.supported ? 'PROPOSED' : sup.z < SUPPORT_Z_MIN - HYPOTHESIS_Z_MARGIN ? 'CURRENT' : 'UNDECIDED') as HypothesisVerdict['winner'], proposedZ: sup.z, nullBoxes: sup.null.n, ...(sup.null.mode ? { nullMode: sup.null.mode } : {}), why: sup.z === null ? 'too few same-size places on the roof band to judge' : sup.supported ? `the source draws an element of its own on the slope in the proposed box (z ${sup.z})` : `the source draws nothing distinct enough on the slope there (z ${sup.z})`, measure: 'BOX' as const }
   const id = `dormer-${side.toLowerCase()}-${stableShort(p.proposalId, (q) => base.assemblies.some((a) => a.id === q), `dormer-${side.toLowerCase()}-`)}`
   const rec = { ...record, bound: { ...record.bound, hostId: host.id, ids: [id], values: { ...record.bound.values, alongFrom: a0, alongTo: a1, ...(ridgeY !== undefined ? { ridgeY } : {}), frontAcross: across } }, gate }
   if (gate.winner === 'CURRENT') return { status: 'REJECTED_BY_SOURCE', code: 'SOURCE_SHOWS_NO_DORMER', why: gate.why, record: rec }
@@ -2215,7 +2239,7 @@ function bindAddDormer(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
     else adjustments.push('no window placed: the front wall under its roof is too small to hold one by convention')
   }
   const hostRoof = base.assemblies.find((a) => a.kind === 'ROOF' && a.planeIds.includes(host.id))
-  const why = `read from a picture by the consultant: a ${f.dormerType.toLowerCase()} dormer${f.front === 'FLUSH' ? ' whose front continues the facade' : ' set back on the slope'} on ${host.id}, ${a0.toFixed(2)}..${a1.toFixed(2)} m along the ${side.toLowerCase()} side, its eaves at ${eaveY.toFixed(2)} m${ridgeY !== undefined ? `, its ridge at ${ridgeY.toFixed(2)} m` : ''} (through the registration of picture ${pic.n}: a visual approximation, not a quantity)${restated ? `; ${restated} restated as its two planes, one roof, to carry it` : ''}${adjustments.length > 0 ? `; ${adjustments.join('; ')}` : ''}`
+  const why = `${placed ? 'read from a picture by the consultant' : 'stated by the structure read'}: a ${f.dormerType.toLowerCase()} dormer${f.front === 'FLUSH' ? ' whose front continues the facade' : ' set back on the slope'} on ${host.id}, ${a0.toFixed(2)}..${a1.toFixed(2)} m along the ${side.toLowerCase()} side, its eaves at ${eaveY.toFixed(2)} m${ridgeY !== undefined ? `, its ridge at ${ridgeY.toFixed(2)} m` : ''} (${placed ? `through the registration of picture ${placed.pic.n}` : 'by the read’s own shares of the side and of the rise'}: a visual approximation, not a quantity)${restated ? `; ${restated} restated as its two planes, one roof, to carry it` : ''}${adjustments.length > 0 ? `; ${adjustments.join('; ')}` : ''}`
   const cmd = { type: 'createDormer', id, evidence: { status: 'VISUAL_INFERRED', interpretation: why }, hostPlaneId: host.id, ...(hostRoof ? { hostRoofAssemblyId: hostRoof.id } : {}), dormerType: f.dormerType, front, eaveY, ...(ridgeY !== undefined ? { ridgeY } : {}), ...(shedPitchDeg !== undefined ? { shedPitchDeg } : {}), wallThickness: B.wallThicknessM, roofThickness: B.roofThicknessM, frontOverhang: B.frontOverhangM, ...(host.materialId ? { roofMaterialId: host.materialId } : {}), ...(wall?.materialId ? { wallMaterialId: wall.materialId } : {}), ...(window ? { window } : {}) } as unknown as BuildingCommand
   let failed: string | undefined
   const transform = (x: CanonicalBuildingModel): CanonicalBuildingModel => {

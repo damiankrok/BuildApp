@@ -19,6 +19,7 @@ import type { RoofFeatureCorrection, RoofFeatureOutcome } from '@buildapp/recons
 import { ROOF_FEATURE_BOUNDS } from '@buildapp/reconstruction'
 import type { AnalysisRun } from '../run.js'
 import type { AgreedStructure } from './structure.js'
+import { wallDormerShares } from './structure.js'
 import { GEOMETRY_OPERATIONS } from './contract.js'
 import type { AppliedReview, ProposedCorrection } from './contract.js'
 
@@ -128,10 +129,9 @@ export function wallDormersOfStructure(agreed: Pick<AgreedStructure, 'eavesM' | 
     if (typeof ce !== 'number' || typeof cr !== 'number') { skipped.push({ id: q.id, why: 'its own eaves or ridge is not stated' }); continue }
     const from = Math.min(q.span.fromShare, q.span.toShare)
     const to = Math.max(q.span.fromShare, q.span.toShare)
-    const eaveShare = (ce - e) / rise
-    const ridgeShare = (cr - e) / rise
-    if (to - from > ROOF_FEATURE_BOUNDS.maxEaveShare) { skipped.push({ id: q.id, why: `${Math.round((to - from) * 100)} % of the side: a cross gable, not a dormer` }); continue }
-    if (!(eaveShare > 0.05) || !(ridgeShare > eaveShare + 0.05) || ridgeShare > 1.1) { skipped.push({ id: q.id, why: `its eaves at ${ce} m and ridge at ${cr} m do not stand on the main roof (eaves ${e} m, ridge ${r} m): a cross gable or a wing, not a dormer` }); continue }
+    const shares = wallDormerShares({ fromShare: from, toShare: to }, ce, cr, e, r)
+    if ('why' in shares) { skipped.push({ id: q.id, why: shares.why }); continue }
+    const { eaveShare, ridgeShare } = shares
     const id = roofFeatureId(q.seenOn, from, to)
     if (present.has(id) || corrections.some((c) => c.id === id)) continue
     corrections.push({ id, proposalId: `structure:${q.id}`, kind: 'GABLE_DORMER', side: q.seenOn, fromShare: r4(from), toShare: r4(to), eaveShare: r4(eaveShare), ridgeShare: r4(ridgeShare), front: 'FLUSH', glazed: false, why: `the structure read states a cross roof ${q.id} on the ${q.seenOn.toLowerCase()} side (${Math.round(from * 100)}–${Math.round(to * 100)} %), its eaves above the main eaves: as narrow as a dormer, a wall dormer over the facade (its span and heights as shares of the read's own numbers, ${q.eavesM.value.status}: a visual approximation)` })
