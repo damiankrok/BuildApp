@@ -435,6 +435,9 @@ export function readAttachedRoofForm(input: AttachedRoofFormInput): AttachedRoof
 
 export type Vec2 = { x: number; z: number }
 
+/** Stage R: a wing's ridge this close to the main ridge (m) is level with it: its valleys run to the main ridge. */
+export const RIDGE_LEVEL_M = 0.05
+
 export type MainRoofForJoin = { ridgeAxis: 'X' | 'Z'; ridgeAt: number; eaveY: number; ridgeY: number; pitchDeg: number; footprint: PlanBox }
 
 export type AttachedGablePlane = { key: 'LOW' | 'HIGH'; boundary: Vec2[]; downslope: Vec2; datum: { x: number; y: number; z: number } }
@@ -500,11 +503,15 @@ export function attachedGableLayout(body: PlanBox, ridgeAxis: 'X' | 'Z', pitchDe
       const partyAt = partySide === 'MAX' ? t1 : t0
       const s = partySide === 'MAX' ? 1 : -1
       const toRidge = Math.abs(main.ridgeAt - partyAt)
-      if (within && crosswise && mainTan > 1e-6 && ridgeY < main.ridgeY - 0.05 && (anyEaves ? eaveY >= main.eaveY - 0.25 : Math.abs(eaveY - main.eaveY) <= 0.25)) {
-        const meet = (y: number): number => partyAt + s * Math.max(0, (y - main.eaveY) / mainTan)
+      // Stage R: a ridge LEVEL with the main ridge (within RIDGE_LEVEL_M) runs on to the main ridge — the two valleys
+      // meet on it — exactly as a lower ridge runs on to where it meets the main slope. Until v3.61 only a ridge more
+      // than 5 cm under the main one was joined, and a wing whose ridge met the main ridge stopped "at the party line",
+      // in the air over the main slope (Bakopy G2E: a separate gable standing on the main roof's eave).
+      if (within && crosswise && mainTan > 1e-6 && ridgeY <= main.ridgeY + RIDGE_LEVEL_M && (anyEaves ? eaveY >= main.eaveY - 0.25 : Math.abs(eaveY - main.eaveY) <= 0.25)) {
+        const meet = (y: number): number => partyAt + s * Math.min(toRidge, Math.max(0, (y - main.eaveY) / mainTan))
         const tR = meet(ridgeY)
         const tE = meet(eaveY)
-        if (Math.abs(tR - partyAt) < toRidge) {
+        if (Math.abs(tR - partyAt) <= toRidge + 1e-9 && Math.abs(tE - partyAt) < Math.abs(tR - partyAt)) {
           if (partySide === 'MAX') tHigh = tE
           else tLow = tE
           valleyLow = [P(u0, tE), P(uR, tR)]

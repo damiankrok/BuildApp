@@ -27,11 +27,13 @@ import {
   STRUCTURAL_MEMBER_ROLES,
   roofPlaneDrop,
   roofPlaneTopAt,
+  pointInPolygonStrict,
+  pointOnPolygonBoundary,
 } from '@buildapp/model'
 import { compileDoorFill, compileWindowFill } from './fills.js'
 import { compileBalcony, compileBalconyParts, compileChimney, compileRailing, compileRoomFloor, compileSlab, compileStairPlaceholder, compileTerrace, compileTerraceCover } from './features.js'
 import { compileRoofTriangles, compileRooflightFill, roofBreaksAlong, roofGeometry, type RoofGeometry } from './roof-compiler.js'
-import { compileRoofAssembly } from './roof-assembly.js'
+import { compilePlaneRoofAssembly, compileRoofAssembly } from './roof-assembly.js'
 import { compileStair, compileStairBalustrade } from './stair-compiler.js'
 import { compileSurfaceRegion, revealLinings } from './surface-regions.js'
 import { compileLinearSolid } from './linear-solids.js'
@@ -509,6 +511,10 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
 
   // --- schema 1.6.0 primitives ---------------------------------------------
   const rooflightByPlaneOpening = new Map(model.rooflights.map((r) => [r.roofOpeningId, r]))
+  // Stage R: a roof of planes held together by a ROOF assembly is ONE roof — its planes, and the members of its module,
+  // answer with the assembly's id (hidden, picked and isolated as one); each plane stays a solid of its own
+  const roofOfPlane = new Map<string, string>()
+  for (const a of model.assemblies) if (a.kind === 'ROOF') for (const id of a.planeIds) if (!roofOfPlane.has(id)) roofOfPlane.set(id, a.id)
   for (const plane of byId(model.roofPlanes)) {
     const level = levelOf(plane.levelId, plane.id)
     if (!level) continue
@@ -518,7 +524,8 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
       diagnostics.push({ code: 'ROOF_PLANE_NOT_TRIANGULATED', severity: 'ERROR', message: `roof plane ${plane.id}: its region could not be tessellated`, objectId: plane.id })
       continue
     }
-    meshes.push({ objectId: plane.id, objectKind: 'roofPlane', part: 'ROOF_PLANE', levelId: plane.levelId, solidId: plane.id, structural: true, materialId: materialOf(plane), triangles: r.triangles })
+    const owner = roofOfPlane.get(plane.id)
+    meshes.push({ objectId: owner ?? plane.id, objectKind: owner ? 'roof' : 'roofPlane', part: 'ROOF_PLANE', levelId: plane.levelId, solidId: plane.id, structural: true, materialId: materialOf(plane), triangles: r.triangles })
     for (const o of openings) {
       const reveal = r.reveals.get(o.id)
       if (!reveal) {
@@ -533,6 +540,28 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
           meshes.push({ objectId: rl.id, objectKind: 'rooflight', part: piece.part, levelId: plane.levelId, solidId: piece.motion ? `${rl.id}:${piece.part}:${piece.motion.group}` : `${rl.id}:${piece.part}`, hostRoofId: plane.id, openingId: o.id, structural: false, materialId: piece.part === 'ROOF_TRIM' ? materialOf(plane) : materialOf(rl), triangles: piece.triangles, ...(piece.motion ? { motion: piece.motion } : {}) })
         }
       }
+    }
+  }
+  // Stage R: the module of a roof of planes, laid plane by plane (`compilePlaneRoofAssembly`): the roof's own parts
+  for (const a of byId(model.assemblies)) {
+    if (a.kind !== 'ROOF' || !a.module) continue
+    const planes = a.planeIds.map((id) => planeById.get(id)).filter((p): p is RoofPlane => p !== undefined)
+    if (planes.length === 0) continue
+    const edgeIds = new Set(a.edgeIds)
+    const planeIds = new Set(a.planeIds)
+    const built = compilePlaneRoofAssembly({
+      planes,
+      edges: model.roofEdges.filter((e) => edgeIds.has(e.id) || e.planeIds.every((id) => planeIds.has(id))),
+      module: a.module,
+      openings: model.roofOpenings.filter((o) => planeIds.has(o.roofId)),
+      // every stack whose middle stands on one of the roof's planes and whose top stands above it there — a chimney a
+      // reader added later is the roof's insert as surely as one the roof's record lists
+      stacks: model.chimneys.filter((c) => stackThrough(c, planes, levels.get(c.levelId)?.elevation ?? 0)).map((c) => c.footprint),
+    })
+    const levelId = planes[0].levelId
+    const material = materialOf(planes[0])
+    for (const [part, tag, tris] of [['ROOF_RAFTER', 'rafters', built.rafters], ['ROOF_BATTEN', 'battens', built.battens], ['ROOF_FLASHING', 'flashing', built.flashing]] as const) {
+      if (tris.length > 0) meshes.push({ objectId: a.id, objectKind: 'roof', part, levelId, solidId: `${a.id}:${tag}`, structural: false, materialId: material, triangles: tris })
     }
   }
   for (const panel of byId(model.wallPanels)) {
@@ -582,6 +611,12 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
     objects.add(m.objectId)
   }
   return { modelId: model.id, meshes, diagnostics, bounds, stats: { triangleCount, meshCount: meshes.length, objectCount: objects.size } }
+}
+
+/** Stage R: does a chimney stand through one of these planes (its middle on the plane, its top above it there)? */
+function stackThrough(c: { footprint: { minX: number; maxX: number; minZ: number; maxZ: number }; height: number; baseOffset: number; levelId: string }, planes: readonly RoofPlane[], elevation = 0): boolean {
+  const q = { x: (c.footprint.minX + c.footprint.maxX) / 2, z: (c.footprint.minZ + c.footprint.maxZ) / 2 }
+  return planes.some((p) => (pointInPolygonStrict(q, p.boundary) || pointOnPolygonBoundary(q, p.boundary, 1e-9)) && elevation + c.baseOffset + c.height > roofPlaneTopAt(p, q.x, q.z))
 }
 
 /** A legacy roof shape the rooflight compiler can read for a plane: only a VERTICAL cut is taken on planes, for which it reads no roof field. */

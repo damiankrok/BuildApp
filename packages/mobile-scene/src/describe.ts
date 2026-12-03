@@ -17,6 +17,7 @@ import {
   polygonArea,
   rectDepth,
   rectWidth,
+  type AssemblyOf,
   type CanonicalBuildingModel,
   type Level,
   type PlanRect,
@@ -116,7 +117,38 @@ export function labelOf(model: CanonicalBuildingModel, id: string): string {
     const l = hit.object as Level
     return `Storey ${l.index}`
   }
+  // Stage R: a roof of planes is the roof
+  if (hit.kind === 'assembly' && (hit.object as { kind?: string }).kind === 'ROOF') return `${KIND_LABEL.roof} ${id}`
   return `${kindLabel(hit.kind)} ${id}`
+}
+
+/** Stage R: the roof of planes (a ROOF assembly) a plane belongs to, or undefined. */
+export function roofOfPlane(model: CanonicalBuildingModel, planeId: string): AssemblyOf<'ROOF'> | undefined {
+  return model.assemblies.find((a): a is AssemblyOf<'ROOF'> => a.kind === 'ROOF' && a.planeIds.includes(planeId))
+}
+
+/**
+ * Stage R: what the viewer is told of a roof of planes, compiled as ONE roof object: what kind of roof it is, its planes,
+ * pitches and area, its valleys, and how it is built. Its planes are not objects of their own any more.
+ */
+export function describeRoofAssembly(model: CanonicalBuildingModel, roof: AssemblyOf<'ROOF'>): { relations: MobileRelation[]; facts: MobileFact[] } {
+  const ctx: Ctx = { model, relations: [], facts: [] }
+  const planes = model.roofPlanes.filter((p) => roof.planeIds.includes(p.id))
+  relate(ctx, 'storey', planes[0]?.levelId)
+  fact(ctx, 'Type', titleCase(roof.classification))
+  fact(ctx, 'Planes', String(planes.length))
+  const pitches = [...new Set(planes.map((p) => Number(p.pitchDeg.toFixed(2))))].sort((a, b) => a - b)
+  if (pitches.length > 0) fact(ctx, 'Pitch', pitches.map((p) => deg(p)).join(', '))
+  fact(ctx, 'Area in plan', area(planes.reduce((t, p) => t + Math.abs(polygonArea(p.boundary)), 0)))
+  const edges = model.roofEdges.filter((e) => roof.edgeIds.includes(e.id))
+  const valleys = edges.filter((e) => e.kind === 'VALLEY').length
+  if (valleys > 0) fact(ctx, 'Valleys', String(valleys))
+  if (planes[0]) fact(ctx, 'Thickness', len(planes[0].thickness))
+  if (roof.module) fact(ctx, 'Module', titleCase(roof.module.module.replace(/_/g, ' ')))
+  const holes = model.roofOpenings.filter((x) => roof.planeIds.includes(x.roofId))
+  if (holes.length > 0) fact(ctx, 'Openings', String(holes.length))
+  for (const id of roof.chimneyIds) relate(ctx, 'chimney', id)
+  return { relations: ctx.relations, facts: ctx.facts }
 }
 
 /** The storey an object stands on, when the schema gives it one directly. */
@@ -313,7 +345,7 @@ export function describeObject(
       break
     }
     case 'roofOpening': {
-      relate(ctx, 'hosting roof', any.roofId as string)
+      relate(ctx, 'hosting roof', roofOfPlane(model, any.roofId as string)?.id ?? (any.roofId as string))
       relate(ctx, 'passes', any.throughId as string | undefined)
       fact(ctx, 'Type', titleCase(String(any.kind)))
       fact(ctx, 'Footprint', rectSize(any.footprint as PlanRect))
@@ -325,7 +357,7 @@ export function describeObject(
       relate(ctx, 'fills roof opening', roId)
       const ro = model.roofOpenings.find((x) => x.id === roId)
       if (ro) {
-        relate(ctx, 'hosting roof', ro.roofId)
+        relate(ctx, 'hosting roof', roofOfPlane(model, ro.roofId)?.id ?? ro.roofId)
         fact(ctx, 'Opening size', rectSize(ro.footprint))
       }
       fact(ctx, 'Frame width', len(any.frameWidth as number))

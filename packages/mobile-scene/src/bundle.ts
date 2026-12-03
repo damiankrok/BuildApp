@@ -8,8 +8,8 @@
  * with.
  */
 import { compileBuilding, boundsOfTriangles, type Bounds, type CompiledMesh, type CompiledScene, type GeometryPart } from '@buildapp/geometry'
-import { findObject, serializeModel, type CanonicalBuildingModel, type SemanticKind } from '@buildapp/model'
-import { describeObject, kindLabelOf, labelOf, levelIdOf, materialIdOf } from './describe.js'
+import { findObject, serializeModel, type AssemblyOf, type CanonicalBuildingModel, type SemanticKind } from '@buildapp/model'
+import { describeObject, describeRoofAssembly, kindLabelOf, labelOf, levelIdOf, materialIdOf } from './describe.js'
 import { bundleStyling, semanticGroupOf, TONE_HINTABLE_GROUPS, toneOfColor, type ObjectFacts, type SemanticGroup, type ToneHints } from './semantics.js'
 import { bundleContentHash, sha256 } from './serialize.js'
 import {
@@ -155,6 +155,12 @@ export function objectFactsOf(model: CanonicalBuildingModel, objectId: string, f
       return typeof o.role === 'string' ? { role: o.role } : undefined
     case 'roofPlane':
       return { roofKind: o.pitchDeg === 0 ? 'FLAT' : 'PITCHED' }
+    case 'assembly': {
+      // Stage R: a roof of planes, compiled as one roof
+      if (o.kind !== 'ROOF') return undefined
+      const ids = new Set(o.planeIds as string[])
+      return { roofKind: model.roofPlanes.some((p) => ids.has(p.id) && p.pitchDeg > 0) ? 'PITCHED' : 'FLAT' }
+    }
     case 'wallPanel':
       return { role: String(o.role), wallKind: 'EXTERIOR' }
     case 'platform':
@@ -223,17 +229,19 @@ function objectMetadata(model: CanonicalBuildingModel, scene: CompiledScene): Mo
   for (const [id, g] of geometry) {
     const hit = findObject(model, id)
     if (!hit) continue
-    const kind: SemanticKind = hit.kind
+    // Stage R: a roof of planes (a ROOF assembly) is compiled as one roof and told to the viewer as a roof
+    const roofOfPlanes = hit.kind === 'assembly' && (hit.object as { kind?: string }).kind === 'ROOF' ? (hit.object as AssemblyOf<'ROOF'>) : undefined
+    const kind: SemanticKind = roofOfPlanes ? 'roof' : hit.kind
     const object = hit.object
-    const { relations, facts } = describeObject(model, kind, object)
+    const { relations, facts } = roofOfPlanes ? describeRoofAssembly(model, roofOfPlanes) : describeObject(model, kind, object)
     const levelId = levelIdOf(object) ?? meshLevelOf(scene, id)
-    const materialId = materialIdOf(object)
+    const materialId = roofOfPlanes ? model.roofPlanes.find((p) => p.id === roofOfPlanes.planeIds[0])?.materialId : materialIdOf(object)
     const evidence = (object as { evidence?: MobileEvidence }).evidence
     out.push({
       id,
       kind,
       label: labelOf(model, id),
-      kindLabel: kindLabelOf(kind, object),
+      kindLabel: roofOfPlanes ? kindLabelOf('roof', object) : kindLabelOf(kind, object),
       name: (object as { name?: string }).name,
       levelId,
       levelLabel: levelId ? levelName.get(levelId) : undefined,
