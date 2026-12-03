@@ -1580,5 +1580,73 @@
       "subtitle": "Z linku przez analizator i API — bez ręcznych poprawek",
       "short": "Bakopy"
     }
+  },
+  {
+    "key": "lucernie-v3630",
+    "title": "Dom w lucernie — z linku przez analizator i API v3.63.0 (etap H7, trudne dachy)",
+    "subtitle": "ODDANY: powtórka 3: nagrane odpowiedzi API przez końcowe reguły; dach dwuspadowy z lukarną ścienną (jaskółką) i oknami dachowymi",
+    "asset": "lucernie-v3630.scene.json",
+    "modelId": "m-analysis-m176211e82a669",
+    "modelSchemaVersion": "1.9.0",
+    "contentHash": "eebb0c88307753314502bbe65693a6f7f76e64543f382a1cf839501a19302c8a",
+    "meshCount": 174,
+    "triangleCount": 8644,
+    "objectCount": 94,
+    "showcase": {
+      "title": "Dom w lucernie",
+      "subtitle": "Trudny dach z linku przez API: dach dwuspadowy z lukarną ścienną (jaskółką) i oknami dachowymi",
+      "short": "Lucerna"
+    }
+  },
+  {
+    "key": "rukoli-v3630",
+    "title": "Dom w rukoli — z linku przez analizator i API v3.63.0 (etap H7, trudne dachy)",
+    "subtitle": "ODDANY: powtórka 3: nagrane odpowiedzi API przez końcowe reguły; dach kopertowy z koszami i dwiema lukarnami",
+    "asset": "rukoli-v3630.scene.json",
+    "modelId": "m-analysis-m52d7f2491c6af",
+    "modelSchemaVersion": "1.9.0",
+    "contentHash": "f1f94eabfbc83c6f62709f5b9064a45cd84e28cf64323473659b30be86a9e299",
+    "meshCount": 97,
+    "triangleCount": 2580,
+    "objectCount": 74,
+    "showcase": {
+      "title": "Dom w rukoli",
+      "subtitle": "Trudny dach z linku przez API: dach kopertowy z koszami i dwiema lukarnami",
+      "short": "Rukola"
+    }
+  },
+  {
+    "key": "werbenach-v3630",
+    "title": "Dom w werbenach — z linku przez analizator i API v3.63.0 (etap H7, trudne dachy)",
+    "subtitle": "ODDANY: powtórka 2: nagrane odpowiedzi API przez końcowe reguły; dach kopertowy z trzema lukarnami i niższym garażem",
+    "asset": "werbenach-v3630.scene.json",
+    "modelId": "m-analysis-m47fe17e58215b",
+    "modelSchemaVersion": "1.9.0",
+    "contentHash": "97210ed96206454473f4a4faa5a892588c12b4257f782b8e18ec3b259a9553ef",
+    "meshCount": 110,
+    "triangleCount": 2632,
+    "objectCount": 87,
+    "showcase": {
+      "title": "Dom w werbenach",
+      "subtitle": "Trudny dach z linku przez API: dach kopertowy z trzema lukarnami i niższym garażem",
+      "short": "Werbena"
+    }
+  },
+  {
+    "key": "jablonkach-v3630",
+    "title": "Dom w jabłonkach — z linku przez analizator i API v3.63.0 (etap H7, trudne dachy)",
+    "subtitle": "ODDANY: bieg 1 na żywo, bez poprawek; dach dwuspadowy z szeroką lukarną",
+    "asset": "jablonkach-v3630.scene.json",
+    "modelId": "m-analysis-m53e28ec04b3e0",
+    "modelSchemaVersion": "1.9.0",
+    "contentHash": "b79648b48738b62df53ce47de66b259afe5fec05157a86d0667710151f5ebd64",
+    "meshCount": 103,
+    "triangleCount": 5336,
+    "objectCount": 74,
+    "showcase": {
+      "title": "Dom w jabłonkach",
+      "subtitle": "Trudny dach z linku przez API: dach dwuspadowy z szeroką lukarną",
+      "short": "Jabłonki"
+    }
   }
 ]

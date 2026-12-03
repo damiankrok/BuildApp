@@ -1,0 +1,3426 @@
+{
+  "assemblies": [
+    {
+      "cutOpeningId": "dormer-front-c50-cut",
+      "dormerType": "GABLE",
+      "evidence": {
+        "interpretation": "a gable dormer the consultant sees on source picture 3 (a side the analyzer did not register itself): The front wall of the dormer continues the entrance bay below it. Its apex is at y 215 and its own eaves are at about y 380.; placed from shares of the front side as a picture shows it (reconstruction.roof-feature 0.1.0): its position and heights are a visual approximation, not a measurement; its front stands 0.52 m behind the facade's outer face (directly behind the storey's own wall): the model keeps two walls out of one place",
+        "status": "VISUAL_INFERRED"
+      },
+      "footprintOnRoof": [
+        {
+          "x": 3.92607,
+          "z": 1.024264
+        },
+        {
+          "x": 7.215,
+          "z": 1.024264
+        },
+        {
+          "x": 7.215,
+          "z": 1.8955608548550646
+        },
+        {
+          "x": 5.570535,
+          "z": 3.738110330844774
+        },
+        {
+          "x": 3.92607,
+          "z": 1.8955608548550646
+        }
+      ],
+      "hostIds": [
+        "roof-main-plane-low"
+      ],
+      "hostPlaneIds": [
+        "roof-main-plane-low"
+      ],
+      "id": "dormer-front-c50",
+      "kind": "DORMER",
+      "localRoofAssemblyId": "dormer-front-c50-roof-assembly",
+      "openingIds": [
+        "dormer-front-c50-window-opening"
+      ],
+      "quality": "COMPLETE",
+      "wallIds": [
+        "dormer-front-c50-front",
+        "dormer-front-c50-cheek-l",
+        "dormer-front-c50-cheek-r"
+      ]
+    },
+    {
+      "chimneyIds": [],
+      "classification": "GABLE",
+      "dormerIds": [],
+      "edgeIds": [
+        "dormer-front-c50-ridge",
+        "dormer-front-c50-eave-l",
+        "dormer-front-c50-eave-r",
+        "dormer-front-c50-verge-l",
+        "dormer-front-c50-verge-r",
+        "dormer-front-c50-valley-l",
+        "dormer-front-c50-valley-r"
+      ],
+      "hostIds": [
+        "roof-main-plane-low"
+      ],
+      "id": "dormer-front-c50-roof-assembly",
+      "kind": "ROOF",
+      "openingIds": [],
+      "planeIds": [
+        "dormer-front-c50-roof-l",
+        "dormer-front-c50-roof-r"
+      ],
+      "quality": "COMPLETE",
+      "trimIds": []
+    },
+    {
+      "chimneyIds": [
+        "chimney-0",
+        "chimney-1"
+      ],
+      "classification": "GABLE",
+      "dormerIds": [],
+      "edgeIds": [
+        "roof-main-eave-high",
+        "roof-main-eave-low",
+        "roof-main-ridge-low-high",
+        "roof-main-verge-high-0",
+        "roof-main-verge-high-11100",
+        "roof-main-verge-low-0",
+        "roof-main-verge-low-11100"
+      ],
+      "evidence": {
+        "interpretation": "one roof (roof join 1.0.0): 2 planes the model joins by ridge",
+        "status": "GEOMETRIC_INFERRED"
+      },
+      "hostIds": [
+        "ring-main-1"
+      ],
+      "id": "roof-main",
+      "kind": "ROOF",
+      "module": {
+        "batten": {
+          "height": 0.03,
+          "width": 0.05
+        },
+        "covering": {
+          "exposure": 0.33,
+          "kind": "TILE",
+          "length": 0.42,
+          "width": 0.3
+        },
+        "module": "RAFTER_TILED",
+        "rafter": {
+          "depth": 0.16,
+          "spacing": 0.8,
+          "width": 0.07
+        },
+        "ridge": {
+          "kind": "CAPPING",
+          "lap": 0.14
+        },
+        "verge": {
+          "drop": 0.13,
+          "kind": "FLASHING",
+          "lap": 0.11
+        }
+      },
+      "openingIds": [
+        "chimney-0-pen",
+        "chimney-1-pen",
+        "dormer-front-c50-cut",
+        "rooflight-plan-high-0"
+      ],
+      "planeIds": [
+        "roof-main-plane-high",
+        "roof-main-plane-low"
+      ],
+      "quality": "COMPLETE",
+      "trimIds": []
+    }
+  ],
+  "balconies": [
+    {
+      "evidence": {
+        "interpretation": "an outline 1.01 m out from the west face spans 2.47..7.11 in front of the doors at 3.86..5.66, closed back to the face at both ends (100 % and 100 % of its depth drawn); nearer lines passed over: 0.67 m: the line covers 80 % of 2.47..7.11; the slab is 0.2 m thick and its balustrade 1.1 m high for viewing (DISPLAY_ASSUMPTION: a plan draws neither)",
+        "status": "SOURCE_DERIVED"
+      },
+      "footprint": {
+        "maxX": 0,
+        "maxZ": 7.111447,
+        "minX": -1.013424,
+        "minZ": 2.469157
+      },
+      "id": "balcony-west-1-proud",
+      "kind": "BALCONY",
+      "levelId": "lvl-1",
+      "materialId": "mat-render-dark",
+      "thickness": 0.2,
+      "topOffset": 0
+    }
+  ],
+  "building": {
+    "id": "bld-auto-v2",
+    "name": "Dom w lucernie Opis projektu (analysis)"
+  },
+  "chimneys": [
+    {
+      "baseOffset": 0,
+      "crown": {
+        "flue": 0.2,
+        "overhang": 0.04,
+        "pot": 0.08,
+        "thickness": 0.08
+      },
+      "evidence": {
+        "interpretation": "a 0.77 × 0.54 m solid block drawn on storeys 0, 1, not seen above the roof on any render",
+        "properties": {
+          "height": "ASSUMED"
+        },
+        "status": "SOURCE_DERIVED"
+      },
+      "footprint": {
+        "maxX": 8.031743,
+        "maxZ": 6.529426,
+        "minX": 7.25703,
+        "minZ": 5.989333
+      },
+      "height": 7.701737,
+      "id": "chimney-0",
+      "levelId": "lvl-0",
+      "materialId": "mat-chimney"
+    },
+    {
+      "baseOffset": 0,
+      "crown": {
+        "flue": 0.2,
+        "overhang": 0.04,
+        "pot": 0.08,
+        "thickness": 0.08
+      },
+      "evidence": {
+        "interpretation": "a 0.76 × 0.77 m solid block drawn on storeys 0, 1, not seen above the roof on any render",
+        "properties": {
+          "height": "ASSUMED"
+        },
+        "status": "SOURCE_DERIVED"
+      },
+      "footprint": {
+        "maxX": 5.277209,
+        "maxZ": 6.320357,
+        "minX": 4.519712,
+        "minZ": 5.553774
+      },
+      "height": 7.701737,
+      "id": "chimney-1",
+      "levelId": "lvl-0",
+      "materialId": "mat-chimney"
+    }
+  ],
+  "constraints": [],
+  "doors": [
+    {
+      "frameDepth": 0.1,
+      "frameInset": 0.01,
+      "frameWidth": 0.06,
+      "hingeSide": "LEFT",
+      "id": "main-idoor-0-0-leaf",
+      "leafThickness": 0.045,
+      "materialId": "mat-timber",
+      "module": {
+        "type": "INTERIOR_DOOR"
+      },
+      "openAngle": 0,
+      "openingId": "main-idoor-0-0",
+      "swing": "IN"
+    },
+    {
+      "frameDepth": 0.082651,
+      "frameInset": 0.01,
+      "frameWidth": 0.06,
+      "hingeSide": "LEFT",
+      "id": "main-idoor-0-1-leaf",
+      "leafThickness": 0.041326,
+      "materialId": "mat-timber",
+      "module": {
+        "type": "INTERIOR_DOOR"
+      },
+      "openAngle": 0,
+      "openingId": "main-idoor-0-1",
+      "swing": "IN"
+    },
+    {
+      "frameDepth": 0.1,
+      "frameInset": 0.01,
+      "frameWidth": 0.06,
+      "hingeSide": "LEFT",
+      "id": "main-idoor-0-2-leaf",
+      "leafThickness": 0.045,
+      "materialId": "mat-timber",
+      "module": {
+        "type": "INTERIOR_DOOR"
+      },
+      "openAngle": 0,
+      "openingId": "main-idoor-0-2",
+      "swing": "IN"
+    },
+    {
+      "frameDepth": 0.072349,
+      "frameInset": 0.01,
+      "frameWidth": 0.06,
+      "hingeSide": "LEFT",
+      "id": "main-idoor-1-0-leaf",
+      "leafThickness": 0.036175,
+      "materialId": "mat-timber",
+      "module": {
+        "type": "INTERIOR_DOOR"
+      },
+      "openAngle": 0,
+      "openingId": "main-idoor-1-0",
+      "swing": "IN"
+    },
+    {
+      "frameDepth": 0.062014,
+      "frameInset": 0.01,
+      "frameWidth": 0.06,
+      "hingeSide": "LEFT",
+      "id": "main-idoor-1-1-leaf",
+      "leafThickness": 0.031007,
+      "materialId": "mat-timber",
+      "module": {
+        "type": "INTERIOR_DOOR"
+      },
+      "openAngle": 0,
+      "openingId": "main-idoor-1-1",
+      "swing": "IN"
+    },
+    {
+      "assembly": {
+        "mullionWidth": 0.04,
+        "panels": [
+          {
+            "fraction": 1,
+            "kind": "PANEL"
+          }
+        ]
+      },
+      "frameDepth": 0.12,
+      "frameInset": 0.1,
+      "frameWidth": 0.06,
+      "hingeSide": "LEFT",
+      "id": "opening-0-front-0-2-leaf",
+      "leafThickness": 0.045,
+      "materialId": "mat-wall",
+      "module": {
+        "type": "GARAGE_SECTIONAL"
+      },
+      "openAngle": 0,
+      "openingId": "opening-0-front-0-2",
+      "swing": "IN",
+      "usage": "GARAGE"
+    },
+    {
+      "assembly": {
+        "mullionWidth": 0.04,
+        "panels": [
+          {
+            "fraction": 1,
+            "kind": "PANEL"
+          }
+        ]
+      },
+      "frameDepth": 0.12,
+      "frameInset": 0.1,
+      "frameWidth": 0.06,
+      "hingeSide": "LEFT",
+      "id": "opening-0-rear-2-0-leaf",
+      "leafThickness": 0.045,
+      "materialId": "mat-gate",
+      "module": {
+        "type": "GARAGE_SECTIONAL"
+      },
+      "openAngle": 0,
+      "openingId": "opening-0-rear-2-0",
+      "swing": "IN",
+      "usage": "GARAGE"
+    },
+    {
+      "assembly": {
+        "mullionWidth": 0.04,
+        "panels": [
+          {
+            "fraction": 1,
+            "glazing": "FULL",
+            "hinge": "LEFT",
+            "kind": "LEAF"
+          }
+        ]
+      },
+      "frameDepth": 0.12,
+      "frameInset": 0.1,
+      "frameWidth": 0.06,
+      "hingeSide": "LEFT",
+      "id": "opening-1-west-7-0-leaf",
+      "leafThickness": 0.045,
+      "materialId": "mat-glass",
+      "module": {
+        "type": "ENTRANCE_DOOR"
+      },
+      "openAngle": 0,
+      "openingId": "opening-1-west-7-0",
+      "swing": "IN"
+    }
+  ],
+  "evidenceSources": [],
+  "frame": {
+    "handedness": "LEFT_HANDED_AS_SPECIFIED",
+    "origin": "finished ground-floor level is y = 0; the front facade outer face is z = 0",
+    "viewerNote": "renderers working in a right-handed frame mirror z when building their scene",
+    "wallConvention": "a wall runs from start to end along its OUTER face at its base; its outward normal is up x u, so exterior rings are traversed counter-clockwise on a plan drawn with the front facade at the bottom and material lies to the left of the direction of travel",
+    "x": "right when looking at the front facade",
+    "y": "up (vertical)",
+    "z": "away from the front facade, into the building"
+  },
+  "id": "m-analysis-m176211e82a669",
+  "levels": [
+    {
+      "buildingId": "bld-auto-v2",
+      "elevation": 0,
+      "height": 2.8,
+      "id": "lvl-0",
+      "index": 0,
+      "name": "Ground"
+    },
+    {
+      "buildingId": "bld-auto-v2",
+      "elevation": 2.8,
+      "height": 5.001737,
+      "id": "lvl-1",
+      "index": 1,
+      "name": "Level 1"
+    }
+  ],
+  "linearSolids": [],
+  "materials": [
+    {
+      "color": "#7b402c",
+      "finishClass": "BRICK",
+      "id": "mat-brick",
+      "name": "Facing brick",
+      "note": "SOURCE_DERIVED: the median sRGB of 24307 pixels inside the brick zones of 4 elevation reading(s) (palette 1.0.0, stage H6)"
+    },
+    {
+      "color": "#834635",
+      "id": "mat-chimney",
+      "name": "Chimney",
+      "note": "SOURCE_DERIVED: the median sRGB of 34839 pixels inside the chimney zones of 4 elevation reading(s) (palette 1.0.0, stage H6)"
+    },
+    {
+      "color": "#55585c",
+      "id": "mat-gate",
+      "name": "Garage door"
+    },
+    {
+      "color": "#9fc3d8",
+      "id": "mat-glass",
+      "name": "Glazing",
+      "opacity": 0.35
+    },
+    {
+      "color": "#ece9e2",
+      "finishClass": "RENDER",
+      "id": "mat-member",
+      "name": "Facade member"
+    },
+    {
+      "color": "#d9d5cc",
+      "id": "mat-partition",
+      "name": "Partition"
+    },
+    {
+      "color": "#3a3a3c",
+      "finishClass": "RENDER",
+      "id": "mat-render-dark",
+      "name": "Dark render"
+    },
+    {
+      "color": "#8e8983",
+      "finishClass": "RENDER",
+      "id": "mat-render-mid",
+      "name": "Grey render"
+    },
+    {
+      "color": "#909ba4",
+      "id": "mat-roof",
+      "name": "Roof covering",
+      "note": "SOURCE_DERIVED: the median sRGB of 40607 pixels inside the roof zones of 4 elevation reading(s) (palette 1.0.0, stage H6)"
+    },
+    {
+      "color": "#c9c6c0",
+      "finishClass": "CONCRETE",
+      "id": "mat-slab",
+      "name": "Concrete slab"
+    },
+    {
+      "color": "#a49c92",
+      "finishClass": "PAVING",
+      "id": "mat-terrace",
+      "name": "Terrace paving"
+    },
+    {
+      "color": "#b07a4a",
+      "finishClass": "TIMBER_VERTICAL",
+      "id": "mat-timber",
+      "name": "Timber cladding"
+    },
+    {
+      "color": "#9da8b2",
+      "finishClass": "RENDER",
+      "id": "mat-wall",
+      "name": "Rendered wall",
+      "note": "SOURCE_DERIVED: the median sRGB of 22120 pixels inside the light render zones of 4 elevation reading(s) (palette 1.0.0, stage H6)"
+    }
+  ],
+  "meta": {
+    "createdWith": "buildapp",
+    "notes": []
+  },
+  "name": "Dom w lucernie Opis projektu (analysis)",
+  "openings": [
+    {
+      "height": 0.744036,
+      "id": "dormer-front-c50-window-opening",
+      "kind": "WINDOW",
+      "offset": 0.6577859999999999,
+      "sill": 0.6767771642897853,
+      "wallId": "dormer-front-c50-front",
+      "width": 1.973358
+    },
+    {
+      "evidence": {
+        "interpretation": "a 0.89 m break between two pieces of the same partition",
+        "properties": {
+          "height": "ASSUMED"
+        },
+        "status": "SOURCE_DERIVED"
+      },
+      "height": 2.1,
+      "id": "main-idoor-0-0",
+      "kind": "DOOR",
+      "offset": 1.366779,
+      "sill": 0,
+      "wallId": "main-iwall-0-z-6",
+      "width": 0.890168
+    },
+    {
+      "evidence": {
+        "interpretation": "a 0.89 m break between two pieces of the same partition",
+        "properties": {
+          "height": "ASSUMED"
+        },
+        "status": "SOURCE_DERIVED"
+      },
+      "height": 2.1,
+      "id": "main-idoor-0-1",
+      "kind": "DOOR",
+      "offset": 0.888406,
+      "sill": 0,
+      "wallId": "main-iwall-0-x-2",
+      "width": 0.894883
+    },
+    {
+      "evidence": {
+        "interpretation": "a 1.00 m break between two pieces of the same partition",
+        "properties": {
+          "height": "ASSUMED"
+        },
+        "status": "SOURCE_DERIVED"
+      },
+      "height": 2.1,
+      "id": "main-idoor-0-2",
+      "kind": "DOOR",
+      "offset": 1.118605,
+      "sill": 0,
+      "wallId": "main-iwall-0-x-5",
+      "width": 0.998139
+    },
+    {
+      "evidence": {
+        "interpretation": "a 0.89 m break between two pieces of the same partition",
+        "properties": {
+          "height": "ASSUMED"
+        },
+        "status": "SOURCE_DERIVED"
+      },
+      "height": 2.1,
+      "id": "main-idoor-1-0",
+      "kind": "DOOR",
+      "offset": 0.626889,
+      "sill": 0,
+      "wallId": "main-iwall-1-z-1",
+      "width": 0.892429
+    },
+    {
+      "evidence": {
+        "interpretation": "a 0.90 m break between two pieces of the same partition",
+        "properties": {
+          "height": "ASSUMED"
+        },
+        "status": "SOURCE_DERIVED"
+      },
+      "height": 2.1,
+      "id": "main-idoor-1-1",
+      "kind": "DOOR",
+      "offset": 2.892262,
+      "sill": 0,
+      "wallId": "main-iwall-1-x-1",
+      "width": 0.895223
+    },
+    {
+      "evidence": {
+        "interpretation": "a 1.01 m gap in the east wall of main on storey 0, printed 100/135, not read on an elevation",
+        "properties": {
+          "head": "SOURCE_DERIVED",
+          "height": "SOURCE_EXACT",
+          "kind": "VISUAL_INFERRED",
+          "offset": "SOURCE_DERIVED",
+          "sill": "ASSUMED",
+          "width": "SOURCE_EXACT"
+        },
+        "status": "SOURCE_CORROBORATED"
+      },
+      "height": 1.35,
+      "id": "opening-0-east-1-0",
+      "kind": "WINDOW",
+      "offset": 5.112198,
+      "sill": 0.85,
+      "wallId": "ring-main-0-w1",
+      "width": 1
+    },
+    {
+      "evidence": {
+        "interpretation": "a 0.98 m gap in the east wall of main on storey 0, printed 100/135, not read on an elevation",
+        "properties": {
+          "head": "SOURCE_DERIVED",
+          "height": "SOURCE_EXACT",
+          "kind": "VISUAL_INFERRED",
+          "offset": "SOURCE_DERIVED",
+          "sill": "ASSUMED",
+          "width": "SOURCE_EXACT"
+        },
+        "status": "SOURCE_CORROBORATED"
+      },
+      "height": 1.35,
+      "id": "opening-0-east-1-1",
+      "kind": "WINDOW",
+      "offset": 2.418725,
+      "sill": 0.85,
+      "wallId": "ring-main-0-w1",
+      "width": 1
+    },
+    {
+      "evidence": {
+        "interpretation": "a 1.69 m gap in the front wall of main on storey 0, printed 170/130, not read on an elevation",
+        "properties": {
+          "head": "SOURCE_DERIVED",
+          "height": "SOURCE_EXACT",
+          "kind": "VISUAL_INFERRED",
+          "offset": "SOURCE_DERIVED",
+          "sill": "ASSUMED",
+          "width": "SOURCE_EXACT"
+        },
+        "status": "SOURCE_CORROBORATED"
+      },
+      "height": 1.3,
+      "id": "opening-0-front-0-0",
+      "kind": "WINDOW",
+      "offset": 1.163489,
+      "sill": 0.9,
+      "wallId": "ring-main-0-w0",
+      "width": 1.7
+    },
+    {
+      "evidence": {
+        "interpretation": "a 1.00 m gap in the front wall of main on storey 0, printed 100/210, not read on an elevation",
+        "properties": {
+          "head": "SOURCE_DERIVED",
+          "height": "SOURCE_EXACT",
+          "kind": "VISUAL_INFERRED",
+          "offset": "SOURCE_DERIVED",
+          "sill": "SOURCE_DERIVED",
+          "width": "SOURCE_EXACT"
+        },
+        "status": "SOURCE_CORROBORATED"
+      },
+      "height": 2.1,
+      "id": "opening-0-front-0-1",
+      "kind": "WINDOW",
+      "offset": 5.058605,
+      "sill": 0,
+      "wallId": "ring-main-0-w0",
+      "width": 1
+    },
+    {
+      "evidence": {
+        "interpretation": "a 2.39 m gap in the front wall of main on storey 0, no callout read, not read on an elevation",
+        "properties": {
+          "head": "SOURCE_DERIVED",
+          "height": "ASSUMED",
+          "kind": "SOURCE_DERIVED",
+          "offset": "SOURCE_DERIVED",
+          "sill": "ASSUMED",
+          "width": "SOURCE_DERIVED"
+        },
+        "status": "ASSUMED"
+      },
+      "height": 2.2,
+      "id": "opening-0-front-0-2",
+      "kind": "DOOR",
+      "offset": 7.950698,
+      "sill": 0,
+      "wallId": "ring-main-0-w0",
+      "width": 2.392093
+    },
+    {
+      "evidence": {
+        "interpretation": "a 2.68 m gap in the rear wall of main on storey 0, printed 270/220, not read on an elevation",
+        "properties": {
+          "head": "SOURCE_DERIVED",
+          "height": "SOURCE_EXACT",
+          "kind": "VISUAL_INFERRED",
+          "offset": "SOURCE_DERIVED",
+          "sill": "SOURCE_DERIVED",
+          "width": "SOURCE_EXACT"
+        },
+        "status": "SOURCE_CORROBORATED"
+      },
+      "height": 2.2,
+      "id": "opening-0-rear-2-0",
+      "kind": "DOOR",
+      "offset": 6.617907,
+      "sill": 0,
+      "wallId": "ring-main-0-w2",
+      "width": 2.7
+    },
+    {
+      "evidence": {
+        "interpretation": "a 1.69 m gap in the rear wall of main on storey 0, printed 170/130, not read on an elevation",
+        "properties": {
+          "head": "SOURCE_DERIVED",
+          "height": "SOURCE_EXACT",
+          "kind": "VISUAL_INFERRED",
+          "offset": "SOURCE_DERIVED",
+          "sill": "ASSUMED",
+          "width": "SOURCE_EXACT"
+        },
+        "status": "SOURCE_CORROBORATED"
+      },
+      "height": 1.3,
+      "id": "opening-0-rear-2-1",
+      "kind": "WINDOW",
+      "offset": 1.197907,
+      "sill": 0.9,
+      "wallId": "ring-main-0-w2",
+      "width": 1.7
+    },
+    {
+      "evidence": {
+        "interpretation": "a 2.31 m gap in the west wall of main on storey 0, printed 230/170, not read on an elevation",
+        "properties": {
+          "head": "SOURCE_DERIVED",
+          "height": "SOURCE_EXACT",
+          "kind": "VISUAL_INFERRED",
+          "offset": "SOURCE_DERIVED",
+          "sill": "ASSUMED",
+          "width": "SOURCE_EXACT"
+        },
+        "status": "SOURCE_CORROBORATED"
+      },
+      "height": 1.7,
+      "id": "opening-0-west-3-0",
+      "kind": "WINDOW",
+      "offset": 3.181893,
+      "sill": 0.5,
+      "wallId": "ring-main-0-w3",
+      "width": 2.3
+    },
+    {
+      "evidence": {
+        "interpretation": "a 0.91 m gap in the east wall of main on storey 1, printed 90/135, not read on an elevation",
+        "properties": {
+          "head": "SOURCE_DERIVED",
+          "height": "SOURCE_EXACT",
+          "kind": "VISUAL_INFERRED",
+          "offset": "SOURCE_DERIVED",
+          "sill": "ASSUMED",
+          "width": "SOURCE_EXACT"
+        },
+        "status": "SOURCE_CORROBORATED"
+      },
+      "height": 1.35,
+      "id": "opening-1-east-5-0",
+      "kind": "WINDOW",
+      "offset": 5.214205,
+      "sill": 0.85,
+      "wallId": "ring-main-1-w1",
+      "width": 0.9
+    },
+    {
+      "evidence": {
+        "interpretation": "a 1.39 m gap in the east wall of main on storey 1, printed 140/220, not read on an elevation",
+        "properties": {
+          "head": "SOURCE_DERIVED",
+          "height": "SOURCE_EXACT",
+          "kind": "VISUAL_INFERRED",
+          "offset": "SOURCE_DERIVED",
+          "sill": "SOURCE_DERIVED",
+          "width": "SOURCE_EXACT"
+        },
+        "status": "SOURCE_CORROBORATED"
+      },
+      "height": 2.2,
+      "id": "opening-1-east-5-1",
+      "kind": "WINDOW",
+      "offset": 3.57204,
+      "sill": 0,
+      "wallId": "ring-main-1-w1",
+      "width": 1.4
+    },
+    {
+      "evidence": {
+        "interpretation": "a 0.89 m gap in the east wall of main on storey 1, printed 90/135, not read on an elevation",
+        "properties": {
+          "head": "SOURCE_DERIVED",
+          "height": "SOURCE_EXACT",
+          "kind": "VISUAL_INFERRED",
+          "offset": "SOURCE_DERIVED",
+          "sill": "ASSUMED",
+          "width": "SOURCE_EXACT"
+        },
+        "status": "SOURCE_CORROBORATED"
+      },
+      "height": 1.35,
+      "id": "opening-1-east-5-2",
+      "kind": "WINDOW",
+      "offset": 2.424639,
+      "sill": 0.85,
+      "wallId": "ring-main-1-w1",
+      "width": 0.9
+    },
+    {
+      "evidence": {
+        "interpretation": "a 1.79 m gap in the west wall of main on storey 1, printed 180/240, not read on an elevation",
+        "properties": {
+          "head": "SOURCE_DERIVED",
+          "height": "SOURCE_EXACT",
+          "kind": "VISUAL_INFERRED",
+          "offset": "SOURCE_DERIVED",
+          "sill": "SOURCE_DERIVED",
+          "width": "SOURCE_EXACT"
+        },
+        "status": "SOURCE_CORROBORATED"
+      },
+      "height": 2.4,
+      "id": "opening-1-west-7-0",
+      "kind": "DOOR",
+      "offset": 3.434888,
+      "sill": 0,
+      "wallId": "ring-main-1-w3",
+      "width": 1.8
+    }
+  ],
+  "platforms": [],
+  "railings": [
+    {
+      "baseOffset": 0,
+      "end": {
+        "x": -0.05,
+        "z": 7.061447
+      },
+      "evidence": {
+        "interpretation": "round the three free edges of balcony-west-1-proud; 1.1 m high for viewing (DISPLAY_ASSUMPTION)",
+        "properties": {
+          "path": "SOURCE_DERIVED"
+        },
+        "status": "SOURCE_DERIVED"
+      },
+      "height": 1.1,
+      "hostId": "balcony-west-1-proud",
+      "id": "railing-west-1-proud",
+      "infill": "GLASS",
+      "levelId": "lvl-1",
+      "materialId": "mat-glass",
+      "path": [
+        {
+          "x": -0.05,
+          "z": 2.519157
+        },
+        {
+          "x": -0.963424,
+          "z": 2.519157
+        },
+        {
+          "x": -0.963424,
+          "z": 7.061447
+        },
+        {
+          "x": -0.05,
+          "z": 7.061447
+        }
+      ],
+      "postSpacing": 1,
+      "start": {
+        "x": -0.05,
+        "z": 2.519157
+      }
+    }
+  ],
+  "relationships": [
+    {
+      "from": "dormer-front-c50-cheek-l",
+      "id": "dormer-front-c50-rel-cheek-l-hosted-by-roof-main-plane-low",
+      "kind": "HOSTED_BY",
+      "to": "roof-main-plane-low"
+    },
+    {
+      "from": "dormer-front-c50-cheek-r",
+      "id": "dormer-front-c50-rel-cheek-r-hosted-by-roof-main-plane-low",
+      "kind": "HOSTED_BY",
+      "to": "roof-main-plane-low"
+    },
+    {
+      "from": "dormer-front-c50-front",
+      "id": "dormer-front-c50-rel-front-hosted-by-roof-main-plane-low",
+      "kind": "HOSTED_BY",
+      "to": "roof-main-plane-low"
+    },
+    {
+      "from": "dormer-front-c50-roof-l",
+      "id": "dormer-front-c50-rel-roof-l-meets-roof-main-plane-low",
+      "kind": "MEETS",
+      "to": "roof-main-plane-low"
+    },
+    {
+      "from": "dormer-front-c50-roof-l",
+      "id": "dormer-front-c50-rel-roof-l-supported-by-cheek-l",
+      "kind": "SUPPORTED_BY",
+      "to": "dormer-front-c50-cheek-l"
+    },
+    {
+      "from": "dormer-front-c50-roof-l",
+      "id": "dormer-front-c50-rel-roof-l-supported-by-front",
+      "kind": "SUPPORTED_BY",
+      "to": "dormer-front-c50-front"
+    },
+    {
+      "from": "dormer-front-c50-roof-r",
+      "id": "dormer-front-c50-rel-roof-r-meets-roof-main-plane-low",
+      "kind": "MEETS",
+      "to": "roof-main-plane-low"
+    },
+    {
+      "from": "dormer-front-c50-roof-r",
+      "id": "dormer-front-c50-rel-roof-r-supported-by-cheek-r",
+      "kind": "SUPPORTED_BY",
+      "to": "dormer-front-c50-cheek-r"
+    },
+    {
+      "from": "dormer-front-c50-roof-r",
+      "id": "dormer-front-c50-rel-roof-r-supported-by-front",
+      "kind": "SUPPORTED_BY",
+      "to": "dormer-front-c50-front"
+    },
+    {
+      "from": "roof-main-plane-high",
+      "id": "rel-roof-main-plane-high-supported-by-ring-main-1-w2",
+      "kind": "SUPPORTED_BY",
+      "note": "the plane bears on the wall under its eave",
+      "to": "ring-main-1-w2"
+    },
+    {
+      "from": "roof-main-plane-low",
+      "id": "rel-roof-main-plane-low-supported-by-ring-main-1-w0",
+      "kind": "SUPPORTED_BY",
+      "note": "the plane bears on the wall under its eave",
+      "to": "ring-main-1-w0"
+    }
+  ],
+  "roofEdges": [
+    {
+      "end": {
+        "x": 3.92607,
+        "y": 5.187153,
+        "z": 1.8955608548550646
+      },
+      "id": "dormer-front-c50-eave-l",
+      "kind": "EAVE",
+      "planeIds": [
+        "dormer-front-c50-roof-l"
+      ],
+      "start": {
+        "x": 3.92607,
+        "y": 5.187153,
+        "z": 0.724264
+      }
+    },
+    {
+      "end": {
+        "x": 7.215,
+        "y": 5.187153,
+        "z": 1.8955608548550646
+      },
+      "id": "dormer-front-c50-eave-r",
+      "kind": "EAVE",
+      "planeIds": [
+        "dormer-front-c50-roof-r"
+      ],
+      "start": {
+        "x": 7.215,
+        "y": 5.187153,
+        "z": 0.724264
+      }
+    },
+    {
+      "end": {
+        "x": 5.570535,
+        "y": 6.846192,
+        "z": 3.738110330844774
+      },
+      "id": "dormer-front-c50-ridge",
+      "kind": "RIDGE",
+      "planeIds": [
+        "dormer-front-c50-roof-l",
+        "dormer-front-c50-roof-r"
+      ],
+      "start": {
+        "x": 5.570535,
+        "y": 6.846192,
+        "z": 0.724264
+      }
+    },
+    {
+      "end": {
+        "x": 5.570535,
+        "y": 6.846192,
+        "z": 3.738110330844774
+      },
+      "id": "dormer-front-c50-valley-l",
+      "kind": "VALLEY",
+      "planeIds": [
+        "dormer-front-c50-roof-l",
+        "roof-main-plane-low"
+      ],
+      "start": {
+        "x": 3.92607,
+        "y": 5.187153,
+        "z": 1.8955608548550646
+      }
+    },
+    {
+      "end": {
+        "x": 7.215,
+        "y": 5.187153,
+        "z": 1.8955608548550646
+      },
+      "id": "dormer-front-c50-valley-r",
+      "kind": "VALLEY",
+      "planeIds": [
+        "dormer-front-c50-roof-r",
+        "roof-main-plane-low"
+      ],
+      "start": {
+        "x": 5.570535,
+        "y": 6.846192,
+        "z": 3.738110330844774
+      }
+    },
+    {
+      "end": {
+        "x": 5.570535,
+        "y": 6.846192,
+        "z": 0.724264
+      },
+      "id": "dormer-front-c50-verge-l",
+      "kind": "VERGE",
+      "planeIds": [
+        "dormer-front-c50-roof-l"
+      ],
+      "start": {
+        "x": 3.92607,
+        "y": 5.187153,
+        "z": 0.724264
+      }
+    },
+    {
+      "end": {
+        "x": 7.215,
+        "y": 5.187153,
+        "z": 0.724264
+      },
+      "id": "dormer-front-c50-verge-r",
+      "kind": "VERGE",
+      "planeIds": [
+        "dormer-front-c50-roof-r"
+      ],
+      "start": {
+        "x": 5.570535,
+        "y": 6.846192,
+        "z": 0.724264
+      }
+    },
+    {
+      "end": {
+        "x": 11.1,
+        "y": 3.93,
+        "z": 9.099351
+      },
+      "id": "roof-main-eave-high",
+      "kind": "EAVE",
+      "planeIds": [
+        "roof-main-plane-high"
+      ],
+      "start": {
+        "x": 0,
+        "y": 3.93,
+        "z": 9.099351
+      }
+    },
+    {
+      "end": {
+        "x": 11.1,
+        "y": 3.93,
+        "z": 0.499351
+      },
+      "id": "roof-main-eave-low",
+      "kind": "EAVE",
+      "planeIds": [
+        "roof-main-plane-low"
+      ],
+      "start": {
+        "x": 0,
+        "y": 3.93,
+        "z": 0.499351
+      }
+    },
+    {
+      "end": {
+        "x": 11.1,
+        "y": 7.801737390480712,
+        "z": 4.799351
+      },
+      "id": "roof-main-ridge-low-high",
+      "kind": "RIDGE",
+      "planeIds": [
+        "roof-main-plane-low",
+        "roof-main-plane-high"
+      ],
+      "start": {
+        "x": 0,
+        "y": 7.801737390480712,
+        "z": 4.799351
+      }
+    },
+    {
+      "end": {
+        "x": 0,
+        "y": 3.93,
+        "z": 9.099351
+      },
+      "id": "roof-main-verge-high-0",
+      "kind": "VERGE",
+      "planeIds": [
+        "roof-main-plane-high"
+      ],
+      "start": {
+        "x": 0,
+        "y": 7.801737390480712,
+        "z": 4.799351
+      }
+    },
+    {
+      "end": {
+        "x": 11.1,
+        "y": 7.801737390480712,
+        "z": 4.799351
+      },
+      "id": "roof-main-verge-high-11100",
+      "kind": "VERGE",
+      "planeIds": [
+        "roof-main-plane-high"
+      ],
+      "start": {
+        "x": 11.1,
+        "y": 3.93,
+        "z": 9.099351
+      }
+    },
+    {
+      "end": {
+        "x": 0,
+        "y": 7.801737390480712,
+        "z": 4.799351
+      },
+      "id": "roof-main-verge-low-0",
+      "kind": "VERGE",
+      "planeIds": [
+        "roof-main-plane-low"
+      ],
+      "start": {
+        "x": 0,
+        "y": 3.93,
+        "z": 0.499351
+      }
+    },
+    {
+      "end": {
+        "x": 11.1,
+        "y": 3.93,
+        "z": 0.499351
+      },
+      "id": "roof-main-verge-low-11100",
+      "kind": "VERGE",
+      "planeIds": [
+        "roof-main-plane-low"
+      ],
+      "start": {
+        "x": 11.1,
+        "y": 7.801737390480712,
+        "z": 4.799351
+      }
+    }
+  ],
+  "roofOpenings": [
+    {
+      "cut": "VERTICAL",
+      "footprint": {
+        "maxX": 8.031743,
+        "maxZ": 6.529426,
+        "minX": 7.25703,
+        "minZ": 5.989333
+      },
+      "id": "chimney-0-pen",
+      "kind": "PENETRATION",
+      "roofId": "roof-main-plane-high",
+      "throughId": "chimney-0"
+    },
+    {
+      "cut": "VERTICAL",
+      "footprint": {
+        "maxX": 5.277209,
+        "maxZ": 6.320357,
+        "minX": 4.519712,
+        "minZ": 5.553774
+      },
+      "id": "chimney-1-pen",
+      "kind": "PENETRATION",
+      "roofId": "roof-main-plane-high",
+      "throughId": "chimney-1"
+    },
+    {
+      "footprint": {
+        "maxX": 7.215,
+        "maxZ": 3.738110330844774,
+        "minX": 3.92607,
+        "minZ": 1.024264
+      },
+      "id": "dormer-front-c50-cut",
+      "kind": "DORMER",
+      "outline": [
+        {
+          "x": 3.92607,
+          "z": 1.024264
+        },
+        {
+          "x": 7.215,
+          "z": 1.024264
+        },
+        {
+          "x": 7.215,
+          "z": 1.8955608548550646
+        },
+        {
+          "x": 5.570535,
+          "z": 3.738110330844774
+        },
+        {
+          "x": 3.92607,
+          "z": 1.8955608548550646
+        }
+      ],
+      "roofId": "roof-main-plane-low"
+    },
+    {
+      "cut": "VERTICAL",
+      "evidence": {
+        "interpretation": "a 78/118 callout inside the storey under the roof, on the higher-coordinate slope at 5.78 m along the ridge (a 36 px ring on a tinted field (darker than both sides on 100 % of its circumference; disc 236, ring 140, field 236 grey), split by a bar at row 195; read \"78\" over \"118\"; the recogniser read 78/118 (callout-ring-recogniser-0c641de5c2), outright, both halves); up the slope where its symbol is drawn: a rectangle of light lines 0.72 m deep (the printed length's plan projection 0.88 m), 0.78 m wide, the ring between its edges, -0.26 m from the ring; no render confirms it (watermark, contrast or no registered view of that slope)",
+        "status": "SOURCE_DERIVED"
+      },
+      "footprint": {
+        "maxX": 6.166468,
+        "maxZ": 8.451284,
+        "minX": 5.386468,
+        "minZ": 7.574373
+      },
+      "id": "rooflight-plan-high-0",
+      "kind": "ROOFLIGHT",
+      "roofId": "roof-main-plane-high"
+    },
+    {
+      "footprint": {
+        "maxX": 3.469629,
+        "maxZ": 7.847452,
+        "minX": 2.883579,
+        "minZ": 7.030997
+      },
+      "id": "rw-fix-rear-2ef786",
+      "kind": "ROOFLIGHT",
+      "roofId": "roof-main-plane-high"
+    }
+  ],
+  "roofPlanes": [
+    {
+      "boundary": [
+        {
+          "x": 3.92607,
+          "z": 0.724264
+        },
+        {
+          "x": 5.570535,
+          "z": 0.724264
+        },
+        {
+          "x": 5.570535,
+          "z": 3.738110330844774
+        },
+        {
+          "x": 3.92607,
+          "z": 1.8955608548550646
+        }
+      ],
+      "datum": {
+        "x": 3.92607,
+        "y": 5.187153,
+        "z": 1.024264
+      },
+      "downslope": {
+        "x": -1,
+        "z": 0
+      },
+      "id": "dormer-front-c50-roof-l",
+      "levelId": "lvl-1",
+      "materialId": "mat-roof",
+      "pitchDeg": 45.252768960874015,
+      "thickness": 0.2
+    },
+    {
+      "boundary": [
+        {
+          "x": 5.570535,
+          "z": 0.724264
+        },
+        {
+          "x": 7.215,
+          "z": 0.724264
+        },
+        {
+          "x": 7.215,
+          "z": 1.8955608548550646
+        },
+        {
+          "x": 5.570535,
+          "z": 3.738110330844774
+        }
+      ],
+      "datum": {
+        "x": 7.215,
+        "y": 5.187153,
+        "z": 1.024264
+      },
+      "downslope": {
+        "x": 1,
+        "z": 0
+      },
+      "id": "dormer-front-c50-roof-r",
+      "levelId": "lvl-1",
+      "materialId": "mat-roof",
+      "pitchDeg": 45.252768960874015,
+      "thickness": 0.2
+    },
+    {
+      "boundary": [
+        {
+          "x": 0,
+          "z": 4.799351
+        },
+        {
+          "x": 0,
+          "z": 9.099351
+        },
+        {
+          "x": 11.1,
+          "z": 9.099351
+        },
+        {
+          "x": 11.1,
+          "z": 4.799351
+        }
+      ],
+      "datum": {
+        "x": 0,
+        "y": 3.93,
+        "z": 9.099351
+      },
+      "downslope": {
+        "x": 0,
+        "z": 1
+      },
+      "evidence": {
+        "interpretation": "42° gable on the authority of published specification, restated as its two planes to carry a dormer; the side renders span the walled depth only",
+        "properties": {
+          "boundary": "SOURCE_DERIVED",
+          "pitchDeg": "SOURCE_DERIVED"
+        },
+        "status": "SOURCE_DERIVED"
+      },
+      "id": "roof-main-plane-high",
+      "levelId": "lvl-1",
+      "materialId": "mat-roof",
+      "pitchDeg": 42,
+      "thickness": 0.28
+    },
+    {
+      "boundary": [
+        {
+          "x": 0,
+          "z": 0.499351
+        },
+        {
+          "x": 0,
+          "z": 4.799351
+        },
+        {
+          "x": 11.1,
+          "z": 4.799351
+        },
+        {
+          "x": 11.1,
+          "z": 0.499351
+        }
+      ],
+      "datum": {
+        "x": 0,
+        "y": 3.93,
+        "z": 0.499351
+      },
+      "downslope": {
+        "x": 0,
+        "z": -1
+      },
+      "evidence": {
+        "interpretation": "42° gable on the authority of published specification, restated as its two planes to carry a dormer; the side renders span the walled depth only",
+        "properties": {
+          "boundary": "SOURCE_DERIVED",
+          "pitchDeg": "SOURCE_DERIVED"
+        },
+        "status": "SOURCE_DERIVED"
+      },
+      "id": "roof-main-plane-low",
+      "levelId": "lvl-1",
+      "materialId": "mat-roof",
+      "pitchDeg": 42,
+      "thickness": 0.28
+    }
+  ],
+  "rooflights": [
+    {
+      "frameWidth": 0.07,
+      "glassThickness": 0.024,
+      "id": "rooflight-plan-high-0-unit",
+      "materialId": "mat-glass",
+      "module": {
+        "rooflight": "CENTRE_PIVOT",
+        "type": "ROOFLIGHT"
+      },
+      "roofOpeningId": "rooflight-plan-high-0"
+    },
+    {
+      "frameWidth": 0.07,
+      "glassThickness": 0.024,
+      "id": "rw-fix-rear-2ef786-light",
+      "module": {
+        "rooflight": "CENTRE_PIVOT",
+        "type": "ROOFLIGHT"
+      },
+      "roofOpeningId": "rw-fix-rear-2ef786"
+    }
+  ],
+  "roofs": [],
+  "rooms": [
+    {
+      "evidence": {
+        "interpretation": "40.31 m² enclosed by 28 wall faces; several published rooms may share it (open plan); numbered 2 = Hol 3.6 m² published (1020 % off); 4 published numbers are printed inside it (2 Hol, 3 Kuchnia, 4 Salon + Jadalnia, 5 Toaleta): several published rooms in one region, none of them its number",
+        "status": "SOURCE_DERIVED"
+      },
+      "id": "main-room-0-0",
+      "levelId": "lvl-0",
+      "polygon": [
+        {
+          "x": 0.464913,
+          "z": 0.964264
+        },
+        {
+          "x": 4.114913,
+          "z": 0.964264
+        },
+        {
+          "x": 4.114913,
+          "z": 2.664264
+        },
+        {
+          "x": 4.714913,
+          "z": 2.664264
+        },
+        {
+          "x": 4.714913,
+          "z": 3.264264
+        },
+        {
+          "x": 4.114913,
+          "z": 3.264264
+        },
+        {
+          "x": 4.114913,
+          "z": 3.564264
+        },
+        {
+          "x": 7.214913,
+          "z": 3.564264
+        },
+        {
+          "x": 7.214913,
+          "z": 7.314264
+        },
+        {
+          "x": 5.264913,
+          "z": 7.314264
+        },
+        {
+          "x": 5.264913,
+          "z": 7.214264
+        },
+        {
+          "x": 6.264913,
+          "z": 7.214264
+        },
+        {
+          "x": 6.264913,
+          "z": 5.164264
+        },
+        {
+          "x": 5.264913,
+          "z": 5.164264
+        },
+        {
+          "x": 5.264913,
+          "z": 4.864264
+        },
+        {
+          "x": 4.914913,
+          "z": 4.864264
+        },
+        {
+          "x": 4.914913,
+          "z": 5.614264
+        },
+        {
+          "x": 4.614913,
+          "z": 5.614264
+        },
+        {
+          "x": 4.614913,
+          "z": 6.214264
+        },
+        {
+          "x": 4.914913,
+          "z": 6.214264
+        },
+        {
+          "x": 4.914913,
+          "z": 7.464264
+        },
+        {
+          "x": 7.214913,
+          "z": 7.464264
+        },
+        {
+          "x": 7.214913,
+          "z": 8.614264
+        },
+        {
+          "x": 0.464913,
+          "z": 8.614264
+        },
+        {
+          "x": 0.464913,
+          "z": 3.564264
+        },
+        {
+          "x": 1.114913,
+          "z": 3.564264
+        },
+        {
+          "x": 1.114913,
+          "z": 3.264264
+        },
+        {
+          "x": 0.464913,
+          "z": 3.264264
+        }
+      ]
+    },
+    {
+      "evidence": {
+        "interpretation": "6.30 m² enclosed by 8 wall faces; numbered 1 = Wiatrołap 6.43 m² published (-2 % off)",
+        "status": "SOURCE_CORROBORATED"
+      },
+      "id": "main-room-0-1",
+      "levelId": "lvl-0",
+      "polygon": [
+        {
+          "x": 4.264913,
+          "z": 0.964264
+        },
+        {
+          "x": 7.214913,
+          "z": 0.964264
+        },
+        {
+          "x": 7.214913,
+          "z": 3.264264
+        },
+        {
+          "x": 4.864913,
+          "z": 3.264264
+        },
+        {
+          "x": 4.864913,
+          "z": 2.664264
+        },
+        {
+          "x": 4.914913,
+          "z": 2.664264
+        },
+        {
+          "x": 4.914913,
+          "z": 2.464264
+        },
+        {
+          "x": 4.264913,
+          "z": 2.464264
+        }
+      ],
+      "usage": "Wiatrołap"
+    },
+    {
+      "evidence": {
+        "interpretation": "16.95 m² enclosed by 12 wall faces; numbered 1 = Wiatrołap 6.43 m² published (164 % off); 2 published numbers are printed inside it (1 Wiatrołap, 7 Garaż): several published rooms in one region, none of them its number",
+        "status": "SOURCE_DERIVED"
+      },
+      "id": "main-room-0-2",
+      "levelId": "lvl-0",
+      "polygon": [
+        {
+          "x": 7.514913,
+          "z": 0.964264
+        },
+        {
+          "x": 10.614913,
+          "z": 0.964264
+        },
+        {
+          "x": 10.614913,
+          "z": 6.614264
+        },
+        {
+          "x": 9.364913,
+          "z": 6.614264
+        },
+        {
+          "x": 9.364913,
+          "z": 6.514264
+        },
+        {
+          "x": 8.414913,
+          "z": 6.514264
+        },
+        {
+          "x": 8.414913,
+          "z": 6.614264
+        },
+        {
+          "x": 7.964913,
+          "z": 6.614264
+        },
+        {
+          "x": 7.964913,
+          "z": 5.964264
+        },
+        {
+          "x": 7.564913,
+          "z": 5.964264
+        },
+        {
+          "x": 7.564913,
+          "z": 2.314264
+        },
+        {
+          "x": 7.514913,
+          "z": 2.314264
+        }
+      ]
+    },
+    {
+      "evidence": {
+        "interpretation": "5.55 m² enclosed by 8 wall faces; numbered 6 = Kotłownia z pralnią 5.68 m² published (-2 % off)",
+        "status": "SOURCE_CORROBORATED"
+      },
+      "id": "main-room-0-3",
+      "levelId": "lvl-0",
+      "polygon": [
+        {
+          "x": 7.564913,
+          "z": 6.764264
+        },
+        {
+          "x": 8.414913,
+          "z": 6.764264
+        },
+        {
+          "x": 8.414913,
+          "z": 6.864264
+        },
+        {
+          "x": 9.364913,
+          "z": 6.864264
+        },
+        {
+          "x": 9.364913,
+          "z": 6.764264
+        },
+        {
+          "x": 10.614913,
+          "z": 6.764264
+        },
+        {
+          "x": 10.614913,
+          "z": 8.614264
+        },
+        {
+          "x": 7.564913,
+          "z": 8.614264
+        }
+      ],
+      "usage": "Kotłownia z pralnią"
+    },
+    {
+      "evidence": {
+        "interpretation": "26.81 m² enclosed by 18 wall faces; several published rooms may share it (open plan); numbered 5 = Pokój 19 m² published (41 % off)",
+        "status": "SOURCE_CORROBORATED"
+      },
+      "id": "main-room-1-0",
+      "levelId": "lvl-1",
+      "polygon": [
+        {
+          "x": 0.464913,
+          "z": 0.964264
+        },
+        {
+          "x": 2.414913,
+          "z": 0.964264
+        },
+        {
+          "x": 2.414913,
+          "z": 3.864264
+        },
+        {
+          "x": 5.114913,
+          "z": 3.864264
+        },
+        {
+          "x": 5.114913,
+          "z": 4.464264
+        },
+        {
+          "x": 5.064913,
+          "z": 4.464264
+        },
+        {
+          "x": 5.064913,
+          "z": 5.414264
+        },
+        {
+          "x": 5.114913,
+          "z": 5.414264
+        },
+        {
+          "x": 5.114913,
+          "z": 5.514264
+        },
+        {
+          "x": 4.514913,
+          "z": 5.514264
+        },
+        {
+          "x": 4.514913,
+          "z": 6.364264
+        },
+        {
+          "x": 5.114913,
+          "z": 6.364264
+        },
+        {
+          "x": 5.114913,
+          "z": 8.614264
+        },
+        {
+          "x": 0.464913,
+          "z": 8.614264
+        },
+        {
+          "x": 0.464913,
+          "z": 3.464264
+        },
+        {
+          "x": 1.214913,
+          "z": 3.464264
+        },
+        {
+          "x": 1.214913,
+          "z": 2.964264
+        },
+        {
+          "x": 0.464913,
+          "z": 2.964264
+        }
+      ],
+      "usage": "Pokój"
+    },
+    {
+      "evidence": {
+        "interpretation": "12.56 m² enclosed by 8 wall faces",
+        "status": "SOURCE_DERIVED"
+      },
+      "id": "main-room-1-1",
+      "levelId": "lvl-1",
+      "polygon": [
+        {
+          "x": 2.614913,
+          "z": 0.964264
+        },
+        {
+          "x": 7.214913,
+          "z": 0.964264
+        },
+        {
+          "x": 7.214913,
+          "z": 3.714264
+        },
+        {
+          "x": 6.264913,
+          "z": 3.714264
+        },
+        {
+          "x": 6.264913,
+          "z": 3.614264
+        },
+        {
+          "x": 5.314913,
+          "z": 3.614264
+        },
+        {
+          "x": 5.314913,
+          "z": 3.714264
+        },
+        {
+          "x": 2.614913,
+          "z": 3.714264
+        }
+      ]
+    },
+    {
+      "evidence": {
+        "interpretation": "31.15 m² enclosed by 28 wall faces; several published rooms may share it (open plan); numbered 3 = Pokój 11.19 m² published (178 % off)",
+        "status": "SOURCE_CORROBORATED"
+      },
+      "id": "main-room-1-2",
+      "levelId": "lvl-1",
+      "polygon": [
+        {
+          "x": 7.414913,
+          "z": 0.964264
+        },
+        {
+          "x": 10.614913,
+          "z": 0.964264
+        },
+        {
+          "x": 10.614913,
+          "z": 5.464264
+        },
+        {
+          "x": 8.864913,
+          "z": 5.464264
+        },
+        {
+          "x": 8.864913,
+          "z": 5.614264
+        },
+        {
+          "x": 10.614913,
+          "z": 5.614264
+        },
+        {
+          "x": 10.614913,
+          "z": 8.614264
+        },
+        {
+          "x": 7.414913,
+          "z": 8.614264
+        },
+        {
+          "x": 7.414913,
+          "z": 6.564264
+        },
+        {
+          "x": 8.064913,
+          "z": 6.564264
+        },
+        {
+          "x": 8.064913,
+          "z": 5.964264
+        },
+        {
+          "x": 7.414913,
+          "z": 5.964264
+        },
+        {
+          "x": 7.414913,
+          "z": 5.864264
+        },
+        {
+          "x": 7.214913,
+          "z": 5.864264
+        },
+        {
+          "x": 7.214913,
+          "z": 8.614264
+        },
+        {
+          "x": 5.314913,
+          "z": 8.614264
+        },
+        {
+          "x": 5.314913,
+          "z": 7.214264
+        },
+        {
+          "x": 6.264913,
+          "z": 7.214264
+        },
+        {
+          "x": 6.264913,
+          "z": 5.164264
+        },
+        {
+          "x": 5.364913,
+          "z": 5.164264
+        },
+        {
+          "x": 5.364913,
+          "z": 4.464264
+        },
+        {
+          "x": 5.314913,
+          "z": 4.464264
+        },
+        {
+          "x": 5.314913,
+          "z": 3.964264
+        },
+        {
+          "x": 6.264913,
+          "z": 3.964264
+        },
+        {
+          "x": 6.264913,
+          "z": 3.864264
+        },
+        {
+          "x": 7.214913,
+          "z": 3.864264
+        },
+        {
+          "x": 7.214913,
+          "z": 4.014264
+        },
+        {
+          "x": 7.414913,
+          "z": 4.014264
+        }
+      ],
+      "usage": "Pokój"
+    }
+  ],
+  "schema": "buildapp.canonical-building-model",
+  "schemaVersion": "1.9.0",
+  "slabs": [
+    {
+      "id": "slab-main-0",
+      "levelId": "lvl-0",
+      "materialId": "mat-slab",
+      "polygon": [
+        {
+          "x": 0,
+          "z": 0.499351
+        },
+        {
+          "x": 11.1,
+          "z": 0.499351
+        },
+        {
+          "x": 11.1,
+          "z": 9.099351
+        },
+        {
+          "x": 0,
+          "z": 9.099351
+        }
+      ],
+      "thickness": 0.28,
+      "topOffset": 0
+    },
+    {
+      "evidence": {
+        "interpretation": "the floor of storey 1",
+        "properties": {
+          "thickness": "ASSUMED"
+        },
+        "status": "SOURCE_DERIVED"
+      },
+      "holes": [
+        [
+          {
+            "x": 5.248838,
+            "z": 5.190112
+          },
+          {
+            "x": 6.264186,
+            "z": 5.190112
+          },
+          {
+            "x": 6.264186,
+            "z": 7.199529
+          },
+          {
+            "x": 5.248838,
+            "z": 7.199529
+          }
+        ]
+      ],
+      "id": "slab-main-1",
+      "levelId": "lvl-1",
+      "materialId": "mat-slab",
+      "polygon": [
+        {
+          "x": 0.464913,
+          "z": 0.964264
+        },
+        {
+          "x": 10.635087,
+          "z": 0.964264
+        },
+        {
+          "x": 10.635087,
+          "z": 8.634438
+        },
+        {
+          "x": 0.464913,
+          "z": 8.634438
+        }
+      ],
+      "thickness": 0.28,
+      "topOffset": 0
+    }
+  ],
+  "stairs": [
+    {
+      "evidence": {
+        "interpretation": "2 tread ladders (5 risers plus z at 0.267 m, 5 risers plus z at 0.267 m) with 1 corner square between them; 10 risers over 2.80 m = 0.280 m each; the arrowhead at (5.72482, 7.505077) fixes the climb",
+        "status": "UNRESOLVED"
+      },
+      "footprint": {
+        "maxX": 6.264186,
+        "maxZ": 7.084653,
+        "minX": 5.248838,
+        "minZ": 5.190112
+      },
+      "id": "stair-main",
+      "kind": "PLACEHOLDER",
+      "levelId": "lvl-0",
+      "toLevelId": "lvl-1"
+    }
+  ],
+  "stepRuns": [],
+  "surfaceRegions": [
+    {
+      "evidence": {
+        "interpretation": "a brick outline from sketch-e7b1116e-e04decc212ed-appearance (API_CONTOUR_READING): colour, not geometry",
+        "status": "VISUAL_INFERRED"
+      },
+      "face": "OUTER",
+      "hostId": "ring-main-0-w0",
+      "id": "appearance-front-ring-main-0-w0-brick-0",
+      "materialId": "mat-brick",
+      "outline": [
+        {
+          "a": 6.576576,
+          "b": 2.221737
+        },
+        {
+          "a": 6.576576,
+          "b": 0
+        },
+        {
+          "a": 4.546576,
+          "b": 0
+        },
+        {
+          "a": 4.546576,
+          "b": 2.221737
+        },
+        {
+          "a": 4.996576,
+          "b": 2.221737
+        },
+        {
+          "a": 4.996576,
+          "b": 0.121737
+        },
+        {
+          "a": 5.126576,
+          "b": 0.121737
+        },
+        {
+          "a": 5.126576,
+          "b": 2.1
+        },
+        {
+          "a": 6.186576,
+          "b": 2.1
+        },
+        {
+          "a": 6.186576,
+          "b": 0.121737
+        },
+        {
+          "a": 6.306576,
+          "b": 0.121737
+        },
+        {
+          "a": 6.306576,
+          "b": 2.221737
+        }
+      ],
+      "rect": {
+        "a0": 4.546576,
+        "a1": 6.576576,
+        "b0": 0,
+        "b1": 2.221737
+      },
+      "seated": true
+    },
+    {
+      "evidence": {
+        "interpretation": "a brick outline from sketch-e7b1116e-e04decc212ed-appearance (API_CONTOUR_READING): colour, not geometry",
+        "status": "VISUAL_INFERRED"
+      },
+      "face": "OUTER",
+      "hostId": "ring-main-0-w0",
+      "id": "appearance-front-ring-main-0-w0-brick-1",
+      "materialId": "mat-brick",
+      "outline": [
+        {
+          "a": 3.926576,
+          "b": 0.111737
+        },
+        {
+          "a": 3.926576,
+          "b": 0
+        },
+        {
+          "a": 0,
+          "b": 0
+        },
+        {
+          "a": 0,
+          "b": 0.111737
+        }
+      ],
+      "rect": {
+        "a0": 0,
+        "a1": 3.926576,
+        "b0": 0,
+        "b1": 0.111737
+      },
+      "seated": true
+    },
+    {
+      "evidence": {
+        "interpretation": "a brick outline from sketch-e7b1116e-e04decc212ed-appearance (API_CONTOUR_READING): colour, not geometry",
+        "status": "VISUAL_INFERRED"
+      },
+      "face": "OUTER",
+      "hostId": "ring-main-0-w0",
+      "id": "appearance-front-ring-main-0-w0-brick-2",
+      "materialId": "mat-brick",
+      "outline": [
+        {
+          "a": 7.286576,
+          "b": 2.2
+        },
+        {
+          "a": 7.286576,
+          "b": 0.101737
+        },
+        {
+          "a": 9.186576,
+          "b": 0.101737
+        },
+        {
+          "a": 9.186576,
+          "b": 0
+        },
+        {
+          "a": 7.186576,
+          "b": 0
+        },
+        {
+          "a": 7.186576,
+          "b": 2.2
+        }
+      ],
+      "rect": {
+        "a0": 7.186576,
+        "a1": 9.186576,
+        "b0": 0,
+        "b1": 2.2
+      },
+      "seated": true
+    },
+    {
+      "evidence": {
+        "interpretation": "a brick outline from sketch-5a74867a-431114176f00-appearance (API_CONTOUR_READING): colour, not geometry",
+        "status": "VISUAL_INFERRED"
+      },
+      "face": "OUTER",
+      "hostId": "ring-main-0-w2",
+      "id": "appearance-rear-ring-main-0-w2-brick-0",
+      "materialId": "mat-brick",
+      "outline": [
+        {
+          "a": 0,
+          "b": 0
+        },
+        {
+          "a": 11.1,
+          "b": 0
+        },
+        {
+          "a": 11.1,
+          "b": 0.131737
+        },
+        {
+          "a": 7.953424,
+          "b": 0.131737
+        },
+        {
+          "a": 7.933424,
+          "b": 0.191737
+        },
+        {
+          "a": 6.573424,
+          "b": 0.191737
+        },
+        {
+          "a": 6.493424,
+          "b": 0.111737
+        },
+        {
+          "a": 0,
+          "b": 0.111737
+        }
+      ],
+      "rect": {
+        "a0": 0,
+        "a1": 11.1,
+        "b0": 0,
+        "b1": 0.191737
+      },
+      "seated": true
+    }
+  ],
+  "terraces": [
+    {
+      "cover": {
+        "along": "X",
+        "gap": 0.005,
+        "kind": "SLABS",
+        "length": 0.6,
+        "thickness": 0.03,
+        "width": 0.6
+      },
+      "edge": "PLINTH",
+      "evidence": {
+        "interpretation": "the floor of the front recess",
+        "properties": {
+          "thickness": "ASSUMED"
+        },
+        "status": "SOURCE_DERIVED"
+      },
+      "hostWallIds": [
+        "ring-main-0-w0"
+      ],
+      "id": "terrace-front-0",
+      "levelId": "lvl-0",
+      "materialId": "mat-terrace",
+      "polygon": [
+        {
+          "x": 0,
+          "z": 0
+        },
+        {
+          "x": 0,
+          "z": 0.499351
+        },
+        {
+          "x": 4.560466,
+          "z": 0.499351
+        },
+        {
+          "x": 4.560466,
+          "z": 0
+        }
+      ],
+      "surface": "UNKNOWN",
+      "thickness": 0.28,
+      "topOffset": 0
+    },
+    {
+      "cover": {
+        "along": "X",
+        "gap": 0.005,
+        "kind": "SLABS",
+        "length": 0.6,
+        "thickness": 0.03,
+        "width": 0.6
+      },
+      "edge": "PLINTH",
+      "evidence": {
+        "interpretation": "the floor of the front recess",
+        "properties": {
+          "thickness": "ASSUMED"
+        },
+        "status": "SOURCE_DERIVED"
+      },
+      "hostWallIds": [
+        "ring-main-0-w0"
+      ],
+      "id": "terrace-front-456",
+      "levelId": "lvl-0",
+      "materialId": "mat-terrace",
+      "polygon": [
+        {
+          "x": 4.560466,
+          "z": 0
+        },
+        {
+          "x": 4.560466,
+          "z": 0.499351
+        },
+        {
+          "x": 7.210698,
+          "z": 0.499351
+        },
+        {
+          "x": 7.210698,
+          "z": 0
+        }
+      ],
+      "surface": "PAVED",
+      "thickness": 0.28,
+      "topOffset": 0
+    },
+    {
+      "cover": {
+        "along": "X",
+        "gap": 0.005,
+        "kind": "SLABS",
+        "length": 0.6,
+        "thickness": 0.03,
+        "width": 0.6
+      },
+      "edge": "PLINTH",
+      "evidence": {
+        "interpretation": "the floor of the front recess",
+        "properties": {
+          "thickness": "ASSUMED"
+        },
+        "status": "SOURCE_DERIVED"
+      },
+      "hostWallIds": [
+        "ring-main-0-w0"
+      ],
+      "id": "terrace-front-721",
+      "levelId": "lvl-0",
+      "materialId": "mat-terrace",
+      "polygon": [
+        {
+          "x": 7.210698,
+          "z": 0
+        },
+        {
+          "x": 11.1,
+          "z": 0
+        },
+        {
+          "x": 11.1,
+          "z": 0.499351
+        },
+        {
+          "x": 7.210698,
+          "z": 0.499351
+        }
+      ],
+      "surface": "PAVED",
+      "thickness": 0.28,
+      "topOffset": 0
+    }
+  ],
+  "units": {
+    "angle": "deg",
+    "length": "m"
+  },
+  "wallJunctions": [
+    {
+      "a": {
+        "end": "END",
+        "wallId": "ring-main-0-w3"
+      },
+      "b": {
+        "end": "START",
+        "wallId": "ring-main-0-w0"
+      },
+      "id": "ring-main-0-j0",
+      "kind": "CORNER",
+      "owner": "ring-main-0-w0",
+      "tolerance": 0.001
+    },
+    {
+      "a": {
+        "end": "END",
+        "wallId": "ring-main-0-w0"
+      },
+      "b": {
+        "end": "START",
+        "wallId": "ring-main-0-w1"
+      },
+      "id": "ring-main-0-j1",
+      "kind": "CORNER",
+      "owner": "ring-main-0-w0",
+      "tolerance": 0.001
+    },
+    {
+      "a": {
+        "end": "END",
+        "wallId": "ring-main-0-w1"
+      },
+      "b": {
+        "end": "START",
+        "wallId": "ring-main-0-w2"
+      },
+      "id": "ring-main-0-j2",
+      "kind": "CORNER",
+      "owner": "ring-main-0-w2",
+      "tolerance": 0.001
+    },
+    {
+      "a": {
+        "end": "END",
+        "wallId": "ring-main-0-w2"
+      },
+      "b": {
+        "end": "START",
+        "wallId": "ring-main-0-w3"
+      },
+      "id": "ring-main-0-j3",
+      "kind": "CORNER",
+      "owner": "ring-main-0-w2",
+      "tolerance": 0.001
+    },
+    {
+      "a": {
+        "end": "END",
+        "wallId": "ring-main-1-w3"
+      },
+      "b": {
+        "end": "START",
+        "wallId": "ring-main-1-w0"
+      },
+      "id": "ring-main-1-j0",
+      "kind": "CORNER",
+      "owner": "ring-main-1-w0",
+      "tolerance": 0.001
+    },
+    {
+      "a": {
+        "end": "END",
+        "wallId": "ring-main-1-w0"
+      },
+      "b": {
+        "end": "START",
+        "wallId": "ring-main-1-w1"
+      },
+      "id": "ring-main-1-j1",
+      "kind": "CORNER",
+      "owner": "ring-main-1-w0",
+      "tolerance": 0.001
+    },
+    {
+      "a": {
+        "end": "END",
+        "wallId": "ring-main-1-w1"
+      },
+      "b": {
+        "end": "START",
+        "wallId": "ring-main-1-w2"
+      },
+      "id": "ring-main-1-j2",
+      "kind": "CORNER",
+      "owner": "ring-main-1-w2",
+      "tolerance": 0.001
+    },
+    {
+      "a": {
+        "end": "END",
+        "wallId": "ring-main-1-w2"
+      },
+      "b": {
+        "end": "START",
+        "wallId": "ring-main-1-w3"
+      },
+      "id": "ring-main-1-j3",
+      "kind": "CORNER",
+      "owner": "ring-main-1-w2",
+      "tolerance": 0.001
+    }
+  ],
+  "wallPanels": [
+    {
+      "bottom": [
+        {
+          "u": 0,
+          "y": 4.810375835710215
+        },
+        {
+          "u": 0.6712968548550646,
+          "y": 4.205937432674295
+        }
+      ],
+      "end": {
+        "x": 3.92607,
+        "z": 1.224264
+      },
+      "hostId": "roof-main-plane-low",
+      "id": "dormer-front-c50-cheek-l",
+      "levelId": "lvl-1",
+      "materialId": "mat-wall",
+      "role": "DORMER_CHEEK",
+      "start": {
+        "x": 3.92607,
+        "z": 1.8955608548550646
+      },
+      "thickness": 0.2,
+      "top": [
+        {
+          "u": 0,
+          "y": 4.903054182211963
+        },
+        {
+          "u": 0.6712968548550646,
+          "y": 4.903054182211963
+        }
+      ]
+    },
+    {
+      "bottom": [
+        {
+          "u": 0,
+          "y": 4.205937432674295
+        },
+        {
+          "u": 0.6712968548550646,
+          "y": 4.810375835710215
+        }
+      ],
+      "end": {
+        "x": 7.215,
+        "z": 1.8955608548550646
+      },
+      "hostId": "roof-main-plane-low",
+      "id": "dormer-front-c50-cheek-r",
+      "levelId": "lvl-1",
+      "materialId": "mat-wall",
+      "role": "DORMER_CHEEK",
+      "start": {
+        "x": 7.215,
+        "z": 1.224264
+      },
+      "thickness": 0.2,
+      "top": [
+        {
+          "u": 0,
+          "y": 4.903054182211963
+        },
+        {
+          "u": 0.6712968548550646,
+          "y": 4.903054182211963
+        }
+      ]
+    }
+  ],
+  "wallRings": [
+    {
+      "evidence": {
+        "interpretation": "11.10 × 8.60 m body from the plan's printed chains and wall bands",
+        "status": "SOURCE_EXACT"
+      },
+      "id": "ring-main-0",
+      "junctionIds": [
+        "ring-main-0-j0",
+        "ring-main-0-j1",
+        "ring-main-0-j2",
+        "ring-main-0-j3"
+      ],
+      "levelId": "lvl-0",
+      "wallIds": [
+        "ring-main-0-w0",
+        "ring-main-0-w1",
+        "ring-main-0-w2",
+        "ring-main-0-w3"
+      ]
+    },
+    {
+      "id": "ring-main-1",
+      "junctionIds": [
+        "ring-main-1-j0",
+        "ring-main-1-j1",
+        "ring-main-1-j2",
+        "ring-main-1-j3"
+      ],
+      "levelId": "lvl-1",
+      "wallIds": [
+        "ring-main-1-w0",
+        "ring-main-1-w1",
+        "ring-main-1-w2",
+        "ring-main-1-w3"
+      ]
+    }
+  ],
+  "walls": [
+    {
+      "baseOffset": 1.2258566238147273,
+      "end": {
+        "x": 7.215,
+        "z": 1.024264
+      },
+      "height": 2.5362365583972357,
+      "id": "dormer-front-c50-front",
+      "kind": "EXTERIOR",
+      "levelId": "lvl-1",
+      "materialId": "mat-wall",
+      "start": {
+        "x": 3.92607,
+        "z": 1.024264
+      },
+      "thickness": 0.2,
+      "topProfile": {
+        "kind": "FOLLOW_ROOF_PLANES",
+        "planeIds": [
+          "dormer-front-c50-roof-l",
+          "dormer-front-c50-roof-r"
+        ]
+      }
+    },
+    {
+      "baseOffset": 0,
+      "end": {
+        "x": 7.238639,
+        "z": 7.322631
+      },
+      "evidence": {
+        "interpretation": "1 piece of partition ink on the plan",
+        "properties": {
+          "height": "ASSUMED"
+        },
+        "status": "SOURCE_DERIVED"
+      },
+      "height": 2.52,
+      "id": "main-iwall-0-x-0",
+      "kind": "INTERIOR",
+      "levelId": "lvl-0",
+      "materialId": "mat-partition",
+      "start": {
+        "x": 5.007907,
+        "z": 7.322631
+      },
+      "thickness": 0.120533
+    },
+    {
+      "baseOffset": 0,
+      "end": {
+        "x": 10.635087,
+        "z": 6.6261
+      },
+      "evidence": {
+        "interpretation": "2 pieces of partition ink on the plan with 1 door gap",
+        "properties": {
+          "height": "ASSUMED"
+        },
+        "status": "SOURCE_DERIVED"
+      },
+      "height": 2.52,
+      "id": "main-iwall-0-x-2",
+      "kind": "INTERIOR",
+      "levelId": "lvl-0",
+      "materialId": "mat-partition",
+      "start": {
+        "x": 7.561362,
+        "z": 6.6261
+      },
+      "thickness": 0.137752
+    },
+    {
+      "baseOffset": 0,
+      "end": {
+        "x": 1.066977,
+        "z": 3.280424
+      },
+      "evidence": {
+        "interpretation": "1 piece of partition ink on the plan",
+        "properties": {
+          "height": "ASSUMED"
+        },
+        "status": "SOURCE_DERIVED"
+      },
+      "height": 2.52,
+      "id": "main-iwall-0-x-4",
+      "kind": "INTERIOR",
+      "levelId": "lvl-0",
+      "materialId": "mat-partition",
+      "start": {
+        "x": 0.464913,
+        "z": 3.280424
+      },
+      "thickness": 0.241066
+    },
+    {
+      "baseOffset": 0,
+      "end": {
+        "x": 7.238639,
+        "z": 3.280424
+      },
+      "evidence": {
+        "interpretation": "2 pieces of partition ink on the plan with 1 door gap",
+        "properties": {
+          "height": "ASSUMED"
+        },
+        "status": "SOURCE_DERIVED"
+      },
+      "height": 2.52,
+      "id": "main-iwall-0-x-5",
+      "kind": "INTERIOR",
+      "levelId": "lvl-0",
+      "materialId": "mat-partition",
+      "start": {
+        "x": 4.147442,
+        "z": 3.280424
+      },
+      "thickness": 0.241066
+    },
+    {
+      "baseOffset": 0,
+      "end": {
+        "x": 4.870233,
+        "z": 2.510438
+      },
+      "evidence": {
+        "interpretation": "1 piece of partition ink on the plan",
+        "properties": {
+          "height": "ASSUMED"
+        },
+        "status": "SOURCE_DERIVED"
+      },
+      "height": 2.52,
+      "id": "main-iwall-0-x-7",
+      "kind": "INTERIOR",
+      "levelId": "lvl-0",
+      "materialId": "mat-partition",
+      "start": {
+        "x": 4.147442,
+        "z": 2.510438
+      },
+      "thickness": 0.120533
+    },
+    {
+      "baseOffset": 0,
+      "end": {
+        "x": 4.259337,
+        "z": 2.495438
+      },
+      "evidence": {
+        "interpretation": "1 piece of partition ink on the plan",
+        "properties": {
+          "height": "ASSUMED"
+        },
+        "status": "SOURCE_DERIVED"
+      },
+      "height": 2.52,
+      "id": "main-iwall-0-z-1",
+      "kind": "INTERIOR",
+      "levelId": "lvl-0",
+      "materialId": "mat-partition",
+      "start": {
+        "x": 4.259337,
+        "z": 0.964264
+      },
+      "thickness": 0.120533
+    },
+    {
+      "baseOffset": 0,
+      "end": {
+        "x": 4.861667,
+        "z": 3.265424
+      },
+      "evidence": {
+        "interpretation": "1 piece of partition ink on the plan",
+        "properties": {
+          "height": "ASSUMED"
+        },
+        "status": "SOURCE_DERIVED"
+      },
+      "height": 2.52,
+      "id": "main-iwall-0-z-3",
+      "kind": "INTERIOR",
+      "levelId": "lvl-0",
+      "materialId": "mat-partition",
+      "start": {
+        "x": 4.861667,
+        "z": 2.645971
+      },
+      "thickness": 0.137752
+    },
+    {
+      "baseOffset": 0,
+      "end": {
+        "x": 5.25753,
+        "z": 7.307631
+      },
+      "evidence": {
+        "interpretation": "1 piece of partition ink on the plan",
+        "properties": {
+          "height": "ASSUMED"
+        },
+        "status": "SOURCE_DERIVED"
+      },
+      "height": 2.52,
+      "id": "main-iwall-0-z-4",
+      "kind": "INTERIOR",
+      "levelId": "lvl-0",
+      "materialId": "mat-partition",
+      "start": {
+        "x": 5.25753,
+        "z": 4.864599
+      },
+      "thickness": 0.309942
+    },
+    {
+      "baseOffset": 0,
+      "end": {
+        "x": 7.546362,
+        "z": 8.634438
+      },
+      "evidence": {
+        "interpretation": "2 pieces of partition ink on the plan with 1 door gap",
+        "properties": {
+          "height": "ASSUMED"
+        },
+        "status": "SOURCE_DERIVED"
+      },
+      "height": 2.52,
+      "id": "main-iwall-0-z-6",
+      "kind": "INTERIOR",
+      "levelId": "lvl-0",
+      "materialId": "mat-partition",
+      "start": {
+        "x": 7.546362,
+        "z": 0.964264
+      },
+      "thickness": 0.292723
+    },
+    {
+      "baseOffset": 0,
+      "end": {
+        "x": 10.635087,
+        "z": 5.493385
+      },
+      "evidence": {
+        "interpretation": "1 piece of partition ink on the plan",
+        "properties": {
+          "height": "SOURCE_DERIVED"
+        },
+        "status": "SOURCE_DERIVED"
+      },
+      "height": 5.001737,
+      "id": "main-iwall-1-x-0",
+      "kind": "INTERIOR",
+      "levelId": "lvl-1",
+      "materialId": "mat-partition",
+      "start": {
+        "x": 8.875319,
+        "z": 5.493385
+      },
+      "thickness": 0.103356,
+      "topProfile": {
+        "kind": "FOLLOW_ROOF_PLANES",
+        "planeIds": [
+          "roof-main-plane-low",
+          "roof-main-plane-high"
+        ]
+      }
+    },
+    {
+      "baseOffset": 0,
+      "end": {
+        "x": 7.233387,
+        "z": 3.741877
+      },
+      "evidence": {
+        "interpretation": "2 pieces of partition ink on the plan with 1 door gap",
+        "properties": {
+          "height": "SOURCE_DERIVED"
+        },
+        "status": "SOURCE_DERIVED"
+      },
+      "height": 5.001737,
+      "id": "main-iwall-1-x-1",
+      "kind": "INTERIOR",
+      "levelId": "lvl-1",
+      "materialId": "mat-partition",
+      "start": {
+        "x": 2.471026,
+        "z": 3.741877
+      },
+      "thickness": 0.103356,
+      "topProfile": {
+        "kind": "FOLLOW_ROOF_PLANES",
+        "planeIds": [
+          "roof-main-plane-low",
+          "roof-main-plane-high"
+        ]
+      }
+    },
+    {
+      "baseOffset": 0,
+      "end": {
+        "x": 2.565744,
+        "z": 3.726877
+      },
+      "evidence": {
+        "interpretation": "1 piece of partition ink on the plan",
+        "properties": {
+          "height": "SOURCE_DERIVED"
+        },
+        "status": "SOURCE_DERIVED"
+      },
+      "height": 5.001737,
+      "id": "main-iwall-1-z-0",
+      "kind": "INTERIOR",
+      "levelId": "lvl-1",
+      "materialId": "mat-partition",
+      "start": {
+        "x": 2.565744,
+        "z": 0.964264
+      },
+      "thickness": 0.103356,
+      "topProfile": {
+        "kind": "FOLLOW_ROOF_PLANES",
+        "planeIds": [
+          "roof-main-plane-low",
+          "roof-main-plane-high"
+        ]
+      }
+    },
+    {
+      "baseOffset": 0,
+      "end": {
+        "x": 5.268636,
+        "z": 8.634438
+      },
+      "evidence": {
+        "interpretation": "2 pieces of partition ink on the plan with 1 door gap",
+        "properties": {
+          "height": "SOURCE_DERIVED"
+        },
+        "status": "SOURCE_DERIVED"
+      },
+      "height": 5.001737,
+      "id": "main-iwall-1-z-1",
+      "kind": "INTERIOR",
+      "levelId": "lvl-1",
+      "materialId": "mat-partition",
+      "start": {
+        "x": 5.268636,
+        "z": 3.860233
+      },
+      "thickness": 0.120582,
+      "topProfile": {
+        "kind": "FOLLOW_ROOF_PLANES",
+        "planeIds": [
+          "roof-main-plane-low",
+          "roof-main-plane-high"
+        ]
+      }
+    },
+    {
+      "baseOffset": 0,
+      "end": {
+        "x": 7.368969,
+        "z": 8.634438
+      },
+      "evidence": {
+        "interpretation": "1 piece of partition ink on the plan",
+        "properties": {
+          "height": "SOURCE_DERIVED"
+        },
+        "status": "SOURCE_DERIVED"
+      },
+      "height": 5.001737,
+      "id": "main-iwall-1-z-3",
+      "kind": "INTERIOR",
+      "levelId": "lvl-1",
+      "materialId": "mat-partition",
+      "start": {
+        "x": 7.368969,
+        "z": 5.867376
+      },
+      "thickness": 0.120582,
+      "topProfile": {
+        "kind": "FOLLOW_ROOF_PLANES",
+        "planeIds": [
+          "roof-main-plane-low",
+          "roof-main-plane-high"
+        ]
+      }
+    },
+    {
+      "baseOffset": 0,
+      "end": {
+        "x": 7.368969,
+        "z": 3.973369
+      },
+      "evidence": {
+        "interpretation": "1 piece of partition ink on the plan",
+        "properties": {
+          "height": "SOURCE_DERIVED"
+        },
+        "status": "SOURCE_DERIVED"
+      },
+      "height": 5.001737,
+      "id": "main-iwall-1-z-4",
+      "kind": "INTERIOR",
+      "levelId": "lvl-1",
+      "materialId": "mat-partition",
+      "start": {
+        "x": 7.368969,
+        "z": 0.964264
+      },
+      "thickness": 0.120582,
+      "topProfile": {
+        "kind": "FOLLOW_ROOF_PLANES",
+        "planeIds": [
+          "roof-main-plane-low",
+          "roof-main-plane-high"
+        ]
+      }
+    },
+    {
+      "baseOffset": 0,
+      "end": {
+        "x": 4.560466,
+        "z": 0.499351
+      },
+      "evidence": {
+        "interpretation": "a 0.65 m return standing in the 0.50 m front zone on the storey 0 plan",
+        "status": "SOURCE_DERIVED"
+      },
+      "height": 2.8,
+      "id": "return-front-0-0",
+      "kind": "EXTERIOR",
+      "levelId": "lvl-0",
+      "materialId": "mat-member",
+      "start": {
+        "x": 4.560466,
+        "z": 0
+      },
+      "thickness": 0.653954
+    },
+    {
+      "baseOffset": 0,
+      "end": {
+        "x": 7.210698,
+        "z": 0.499351
+      },
+      "evidence": {
+        "interpretation": "a 0.65 m return standing in the 0.50 m front zone on the storey 0 plan",
+        "status": "SOURCE_DERIVED"
+      },
+      "height": 2.8,
+      "id": "return-front-0-1",
+      "kind": "EXTERIOR",
+      "levelId": "lvl-0",
+      "materialId": "mat-member",
+      "start": {
+        "x": 7.210698,
+        "z": 0
+      },
+      "thickness": 0.653953
+    },
+    {
+      "baseOffset": 0,
+      "end": {
+        "x": 11.1,
+        "z": 0.499351
+      },
+      "height": 2.8,
+      "id": "ring-main-0-w0",
+      "kind": "EXTERIOR",
+      "levelId": "lvl-0",
+      "materialId": "mat-wall",
+      "start": {
+        "x": 0,
+        "z": 0.499351
+      },
+      "thickness": 0.464913
+    },
+    {
+      "baseOffset": 0,
+      "end": {
+        "x": 11.1,
+        "z": 9.099351
+      },
+      "height": 2.8,
+      "id": "ring-main-0-w1",
+      "kind": "EXTERIOR",
+      "levelId": "lvl-0",
+      "materialId": "mat-wall",
+      "start": {
+        "x": 11.1,
+        "z": 0.499351
+      },
+      "thickness": 0.464913
+    },
+    {
+      "baseOffset": 0,
+      "end": {
+        "x": 0,
+        "z": 9.099351
+      },
+      "height": 2.8,
+      "id": "ring-main-0-w2",
+      "kind": "EXTERIOR",
+      "levelId": "lvl-0",
+      "materialId": "mat-wall",
+      "start": {
+        "x": 11.1,
+        "z": 9.099351
+      },
+      "thickness": 0.464913
+    },
+    {
+      "baseOffset": 0,
+      "end": {
+        "x": 0,
+        "z": 0.499351
+      },
+      "height": 2.8,
+      "id": "ring-main-0-w3",
+      "kind": "EXTERIOR",
+      "levelId": "lvl-0",
+      "materialId": "mat-wall",
+      "start": {
+        "x": 0,
+        "z": 9.099351
+      },
+      "thickness": 0.464913
+    },
+    {
+      "baseOffset": 0,
+      "end": {
+        "x": 11.1,
+        "z": 0.499351
+      },
+      "height": 5.501737,
+      "id": "ring-main-1-w0",
+      "kind": "EXTERIOR",
+      "levelId": "lvl-1",
+      "materialId": "mat-wall",
+      "start": {
+        "x": 0,
+        "z": 0.499351
+      },
+      "thickness": 0.464913,
+      "topProfile": {
+        "kind": "FOLLOW_ROOF_PLANES",
+        "planeIds": [
+          "roof-main-plane-low",
+          "roof-main-plane-high"
+        ]
+      }
+    },
+    {
+      "baseOffset": 0,
+      "end": {
+        "x": 11.1,
+        "z": 9.099351
+      },
+      "height": 5.501737,
+      "id": "ring-main-1-w1",
+      "kind": "EXTERIOR",
+      "levelId": "lvl-1",
+      "materialId": "mat-wall",
+      "start": {
+        "x": 11.1,
+        "z": 0.499351
+      },
+      "thickness": 0.464913,
+      "topProfile": {
+        "kind": "FOLLOW_ROOF_PLANES",
+        "planeIds": [
+          "roof-main-plane-low",
+          "roof-main-plane-high"
+        ]
+      }
+    },
+    {
+      "baseOffset": 0,
+      "end": {
+        "x": 0,
+        "z": 9.099351
+      },
+      "height": 5.501737,
+      "id": "ring-main-1-w2",
+      "kind": "EXTERIOR",
+      "levelId": "lvl-1",
+      "materialId": "mat-wall",
+      "start": {
+        "x": 11.1,
+        "z": 9.099351
+      },
+      "thickness": 0.464913,
+      "topProfile": {
+        "kind": "FOLLOW_ROOF_PLANES",
+        "planeIds": [
+          "roof-main-plane-low",
+          "roof-main-plane-high"
+        ]
+      }
+    },
+    {
+      "baseOffset": 0,
+      "end": {
+        "x": 0,
+        "z": 0.499351
+      },
+      "height": 5.501737,
+      "id": "ring-main-1-w3",
+      "kind": "EXTERIOR",
+      "levelId": "lvl-1",
+      "materialId": "mat-wall",
+      "start": {
+        "x": 0,
+        "z": 9.099351
+      },
+      "thickness": 0.464913,
+      "topProfile": {
+        "kind": "FOLLOW_ROOF_PLANES",
+        "planeIds": [
+          "roof-main-plane-low",
+          "roof-main-plane-high"
+        ]
+      }
+    }
+  ],
+  "windows": [
+    {
+      "divisions": 1,
+      "frameDepth": 0.08,
+      "frameInset": 0.06,
+      "frameWidth": 0.07,
+      "glassThickness": 0.024,
+      "id": "dormer-front-c50-window",
+      "materialId": "mat-glass",
+      "module": {
+        "type": "WINDOW_FIXED"
+      },
+      "openingId": "dormer-front-c50-window-opening"
+    },
+    {
+      "divisions": 1,
+      "frameDepth": 0.08,
+      "frameInset": 0.12,
+      "frameWidth": 0.07,
+      "glassThickness": 0.024,
+      "id": "opening-0-east-1-0-unit",
+      "materialId": "mat-glass",
+      "module": {
+        "type": "WINDOW_FIXED"
+      },
+      "openingId": "opening-0-east-1-0"
+    },
+    {
+      "divisions": 1,
+      "frameDepth": 0.08,
+      "frameInset": 0.12,
+      "frameWidth": 0.07,
+      "glassThickness": 0.024,
+      "id": "opening-0-east-1-1-unit",
+      "materialId": "mat-glass",
+      "module": {
+        "type": "WINDOW_FIXED"
+      },
+      "openingId": "opening-0-east-1-1"
+    },
+    {
+      "divisions": 2,
+      "frameDepth": 0.08,
+      "frameInset": 0.12,
+      "frameWidth": 0.07,
+      "glassThickness": 0.024,
+      "id": "opening-0-front-0-0-unit",
+      "materialId": "mat-glass",
+      "module": {
+        "type": "WINDOW_FIXED"
+      },
+      "mullions": [
+        0.5
+      ],
+      "openingId": "opening-0-front-0-0"
+    },
+    {
+      "divisions": 1,
+      "frameDepth": 0.08,
+      "frameInset": 0.12,
+      "frameWidth": 0.07,
+      "glassThickness": 0.024,
+      "id": "opening-0-front-0-1-unit",
+      "materialId": "mat-glass",
+      "module": {
+        "type": "WINDOW_FIXED"
+      },
+      "openingId": "opening-0-front-0-1"
+    },
+    {
+      "divisions": 2,
+      "frameDepth": 0.08,
+      "frameInset": 0.12,
+      "frameWidth": 0.07,
+      "glassThickness": 0.024,
+      "id": "opening-0-rear-2-1-unit",
+      "materialId": "mat-glass",
+      "module": {
+        "type": "WINDOW_FIXED"
+      },
+      "mullions": [
+        0.5
+      ],
+      "openingId": "opening-0-rear-2-1"
+    },
+    {
+      "divisions": 2,
+      "frameDepth": 0.08,
+      "frameInset": 0.12,
+      "frameWidth": 0.07,
+      "glassThickness": 0.024,
+      "id": "opening-0-west-3-0-unit",
+      "materialId": "mat-glass",
+      "module": {
+        "type": "WINDOW_FIXED"
+      },
+      "mullions": [
+        0.5
+      ],
+      "openingId": "opening-0-west-3-0"
+    },
+    {
+      "divisions": 1,
+      "frameDepth": 0.08,
+      "frameInset": 0.12,
+      "frameWidth": 0.07,
+      "glassThickness": 0.024,
+      "id": "opening-1-east-5-0-unit",
+      "materialId": "mat-glass",
+      "module": {
+        "type": "WINDOW_FIXED"
+      },
+      "openingId": "opening-1-east-5-0"
+    },
+    {
+      "divisions": 2,
+      "frameDepth": 0.08,
+      "frameInset": 0.12,
+      "frameWidth": 0.07,
+      "glassThickness": 0.024,
+      "id": "opening-1-east-5-1-unit",
+      "materialId": "mat-glass",
+      "module": {
+        "sashes": [
+          {
+            "operation": "TURN"
+          },
+          {
+            "operation": "TURN"
+          }
+        ],
+        "type": "BALCONY_DOOR"
+      },
+      "mullions": [
+        0.5
+      ],
+      "openingId": "opening-1-east-5-1"
+    },
+    {
+      "divisions": 1,
+      "frameDepth": 0.08,
+      "frameInset": 0.12,
+      "frameWidth": 0.07,
+      "glassThickness": 0.024,
+      "id": "opening-1-east-5-2-unit",
+      "materialId": "mat-glass",
+      "module": {
+        "type": "WINDOW_FIXED"
+      },
+      "openingId": "opening-1-east-5-2"
+    }
+  ]
+}

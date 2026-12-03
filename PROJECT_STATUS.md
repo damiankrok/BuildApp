@@ -12,6 +12,12 @@
 
 ## Current summary (read first)
 
+- **v3.63.0 (2026-12-03): stage H7's four difficult-roof houses ship; a new launcher icon — APK 1383.**
+  Report `stage-reports/artifacts/v3620/STAGE_H7.md`. Shipped beside Marcówki and Bakopy (`lucernie-v3630`,
+  `rukoli-v3630`, `werbenach-v3630`, `jablonkach-v3630`, owner-v3630): three are recorded API answers replayed through the
+  final rules, one a live run; none edited by hand. Bakopy stays `bakopy-g2e-v3620`: the final-code live run (stage H7
+  folder `bakopy/final1`) was worse — the API outline body replaced the analyzer's (cause handed to H7: body arbitration
+  1.7.0). Launcher icon: an axonometric house with a gable frame on its dashed plan outline, adaptive + monochrome.
 - **Stage H7 (2026-12-03, branch `h7-roofs`, not yet wired): difficult roofs through the API, two iterations, four houses.**
   Report `stage-reports/artifacts/v3620/STAGE_H7.md`, ADR `docs/ADR-H7-DIFFICULT-ROOFS-THROUGH-THE-API.md`.
   - Houses: lucernie ver. 3 (gable + wall dormer), rukoli 4 (hip, lower garage, two wall dormers), werbenach 4 (hip,

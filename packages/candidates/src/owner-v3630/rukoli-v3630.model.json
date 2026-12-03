@@ -1,0 +1,2457 @@
+{
+  "assemblies": [
+    {
+      "cutOpeningId": "dormer-front-15816e-cut",
+      "dormerType": "GABLE",
+      "evidence": {
+        "interpretation": "stated by the structure read: a gable dormer whose front continues the facade on roof-mass-main-minZ, 3.10..6.01 m along the front side, its eaves at 5.47 m, its ridge at 6.98 m (by the read’s own shares of the side and of the rise: a visual approximation, not a quantity); its front stands 0.36 m behind the facade's outer face (directly behind ring-mass-main-w0): the model keeps two walls out of one place",
+        "status": "VISUAL_INFERRED"
+      },
+      "footprintOnRoof": [
+        {
+          "x": 3.102912,
+          "z": 3.7097
+        },
+        {
+          "x": 6.011892,
+          "z": 3.7097
+        },
+        {
+          "x": 6.011892,
+          "z": 4.624050064983237
+        },
+        {
+          "x": 4.557402,
+          "z": 6.331877963263643
+        },
+        {
+          "x": 3.102912,
+          "z": 4.624050064983237
+        }
+      ],
+      "hostIds": [
+        "roof-mass-main-minZ"
+      ],
+      "hostPlaneIds": [
+        "roof-mass-main-minZ"
+      ],
+      "id": "dormer-front-15816e",
+      "kind": "DORMER",
+      "localRoofAssemblyId": "dormer-front-15816e-roof-assembly",
+      "openingIds": [],
+      "quality": "COMPLETE",
+      "wallIds": [
+        "dormer-front-15816e-front",
+        "dormer-front-15816e-cheek-l",
+        "dormer-front-15816e-cheek-r"
+      ]
+    },
+    {
+      "chimneyIds": [],
+      "classification": "GABLE",
+      "dormerIds": [],
+      "edgeIds": [
+        "dormer-front-15816e-ridge",
+        "dormer-front-15816e-eave-l",
+        "dormer-front-15816e-eave-r",
+        "dormer-front-15816e-verge-l",
+        "dormer-front-15816e-verge-r",
+        "dormer-front-15816e-valley-l",
+        "dormer-front-15816e-valley-r"
+      ],
+      "evidence": {
+        "interpretation": "stated by the structure read: a gable dormer whose front continues the facade on roof-mass-main-minZ, 3.10..6.01 m along the front side, its eaves at 5.47 m, its ridge at 6.98 m (by the read’s own shares of the side and of the rise: a visual approximation, not a quantity); its front stands 0.36 m behind the facade's outer face (directly behind ring-mass-main-w0): the model keeps two walls out of one place",
+        "status": "VISUAL_INFERRED"
+      },
+      "hostIds": [
+        "roof-mass-main-minZ"
+      ],
+      "id": "dormer-front-15816e-roof-assembly",
+      "kind": "ROOF",
+      "openingIds": [],
+      "planeIds": [
+        "dormer-front-15816e-roof-l",
+        "dormer-front-15816e-roof-r"
+      ],
+      "quality": "COMPLETE",
+      "trimIds": []
+    },
+    {
+      "cutOpeningId": "dormer-left-f83a90-cut",
+      "dormerType": "GABLE",
+      "evidence": {
+        "interpretation": "stated by the structure read: a gable dormer whose front continues the facade on roof-mass-main-minX, 8.61..11.14 m along the left side, its eaves at 5.47 m, its ridge at 6.98 m (by the read’s own shares of the side and of the rise: a visual approximation, not a quantity); its front stands 0.36 m behind the facade's outer face (directly behind ring-mass-main-w3): the model keeps two walls out of one place",
+        "status": "VISUAL_INFERRED"
+      },
+      "footprintOnRoof": [
+        {
+          "x": 0.36,
+          "z": 11.140272
+        },
+        {
+          "x": 0.36,
+          "z": 8.6136
+        },
+        {
+          "x": 1.4457589755777218,
+          "z": 8.6136
+        },
+        {
+          "x": 3.383300711250959,
+          "z": 9.876936
+        },
+        {
+          "x": 1.4457589755777218,
+          "z": 11.140272
+        }
+      ],
+      "hostIds": [
+        "roof-mass-main-minX"
+      ],
+      "hostPlaneIds": [
+        "roof-mass-main-minX"
+      ],
+      "id": "dormer-left-f83a90",
+      "kind": "DORMER",
+      "localRoofAssemblyId": "dormer-left-f83a90-roof-assembly",
+      "openingIds": [],
+      "quality": "COMPLETE",
+      "wallIds": [
+        "dormer-left-f83a90-front",
+        "dormer-left-f83a90-cheek-l",
+        "dormer-left-f83a90-cheek-r"
+      ]
+    },
+    {
+      "chimneyIds": [],
+      "classification": "GABLE",
+      "dormerIds": [],
+      "edgeIds": [
+        "dormer-left-f83a90-ridge",
+        "dormer-left-f83a90-eave-l",
+        "dormer-left-f83a90-eave-r",
+        "dormer-left-f83a90-verge-l",
+        "dormer-left-f83a90-verge-r",
+        "dormer-left-f83a90-valley-l",
+        "dormer-left-f83a90-valley-r"
+      ],
+      "evidence": {
+        "interpretation": "stated by the structure read: a gable dormer whose front continues the facade on roof-mass-main-minX, 8.61..11.14 m along the left side, its eaves at 5.47 m, its ridge at 6.98 m (by the read’s own shares of the side and of the rise: a visual approximation, not a quantity); its front stands 0.36 m behind the facade's outer face (directly behind ring-mass-main-w3): the model keeps two walls out of one place",
+        "status": "VISUAL_INFERRED"
+      },
+      "hostIds": [
+        "roof-mass-main-minX"
+      ],
+      "id": "dormer-left-f83a90-roof-assembly",
+      "kind": "ROOF",
+      "openingIds": [],
+      "planeIds": [
+        "dormer-left-f83a90-roof-l",
+        "dormer-left-f83a90-roof-r"
+      ],
+      "quality": "COMPLETE",
+      "trimIds": []
+    }
+  ],
+  "balconies": [],
+  "building": {
+    "id": "building",
+    "name": "massing"
+  },
+  "chimneys": [
+    {
+      "baseOffset": 0,
+      "footprint": {
+        "maxX": 4.391984,
+        "maxZ": 6.052435,
+        "minX": 4.058004,
+        "minZ": 5.718455
+      },
+      "height": 7.698239,
+      "id": "chimney-fix-front-6549ac",
+      "levelId": "lvl-0",
+      "materialId": "mat-chimney"
+    },
+    {
+      "baseOffset": 0,
+      "footprint": {
+        "maxX": 3.847532,
+        "maxZ": 11.646728,
+        "minX": 3.030188,
+        "minZ": 10.829384
+      },
+      "height": 8.752392,
+      "id": "chimney-fix-left-a3302b",
+      "levelId": "lvl-0",
+      "materialId": "mat-chimney"
+    },
+    {
+      "baseOffset": 0,
+      "footprint": {
+        "maxX": 5.335088,
+        "maxZ": 11.903537,
+        "minX": 4.900238,
+        "minZ": 11.468687
+      },
+      "height": 8.145075,
+      "id": "chimney-fix-rear-f54cfe",
+      "levelId": "lvl-0",
+      "materialId": "mat-chimney"
+    },
+    {
+      "baseOffset": 0,
+      "footprint": {
+        "maxX": 7.030035,
+        "maxZ": 9.602804,
+        "minX": 6.207885,
+        "minZ": 8.780654
+      },
+      "height": 8.188614,
+      "id": "chimney-fix-right-991cd3",
+      "levelId": "lvl-0",
+      "materialId": "mat-chimney"
+    }
+  ],
+  "constraints": [],
+  "doors": [
+    {
+      "assembly": {
+        "mullionWidth": 0.04,
+        "panels": [
+          {
+            "fraction": 1,
+            "kind": "PANEL"
+          }
+        ]
+      },
+      "frameDepth": 0.12,
+      "frameInset": 0.1,
+      "frameWidth": 0.06,
+      "hingeSide": "LEFT",
+      "id": "op-fix-front-29fdae-leaf",
+      "leafThickness": 0.045,
+      "materialId": "mat-gate",
+      "openAngle": 0,
+      "openingId": "op-fix-front-29fdae",
+      "swing": "IN",
+      "usage": "GARAGE"
+    },
+    {
+      "frameDepth": 0.12,
+      "frameInset": 0.1,
+      "frameWidth": 0.06,
+      "hingeSide": "LEFT",
+      "id": "op-fix-front-d95a24-leaf",
+      "leafThickness": 0.045,
+      "materialId": "mat-timber",
+      "openAngle": 0,
+      "openingId": "op-fix-front-d95a24",
+      "swing": "IN"
+    },
+    {
+      "assembly": {
+        "mullionWidth": 0.04,
+        "panels": [
+          {
+            "fraction": 1,
+            "glazing": "FULL",
+            "hinge": "LEFT",
+            "kind": "LEAF"
+          }
+        ]
+      },
+      "frameDepth": 0.12,
+      "frameInset": 0.1,
+      "frameWidth": 0.06,
+      "hingeSide": "LEFT",
+      "id": "op-fix-rear-b5d697-leaf",
+      "leafThickness": 0.045,
+      "materialId": "mat-glass",
+      "openAngle": 0,
+      "openingId": "op-fix-rear-b5d697",
+      "swing": "IN"
+    }
+  ],
+  "evidenceSources": [
+    {
+      "id": "src-frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-d28831c6e0",
+      "kind": "DRAWING",
+      "label": "frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-d28831c6e0",
+      "note": "frame frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-d28831c6e0"
+    },
+    {
+      "id": "src-frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-ea0071d6fd",
+      "kind": "DRAWING",
+      "label": "frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-ea0071d6fd",
+      "note": "frame frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-ea0071d6fd"
+    },
+    {
+      "id": "src-frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-fro-42ab897a1d",
+      "kind": "DRAWING",
+      "label": "frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-fro-42ab897a1d",
+      "note": "frame frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-fro-42ab897a1d"
+    },
+    {
+      "id": "src-frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-ogr-0666ba7633",
+      "kind": "DRAWING",
+      "label": "frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-ogr-0666ba7633",
+      "note": "frame frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-ogr-0666ba7633"
+    },
+    {
+      "id": "src-frame-asset-rzut-9c5a6a3685-ab2e021dac",
+      "kind": "DRAWING",
+      "label": "frame-asset-rzut-9c5a6a3685-ab2e021dac",
+      "note": "frame frame-asset-rzut-9c5a6a3685-ab2e021dac"
+    }
+  ],
+  "frame": {
+    "handedness": "LEFT_HANDED_AS_SPECIFIED",
+    "origin": "finished ground-floor level is y = 0; the front facade outer face is z = 0",
+    "viewerNote": "renderers working in a right-handed frame mirror z when building their scene",
+    "wallConvention": "a wall runs from start to end along its OUTER face at its base; its outward normal is up x u, so exterior rings are traversed counter-clockwise on a plan drawn with the front facade at the bottom and material lies to the left of the direction of travel",
+    "x": "right when looking at the front facade",
+    "y": "up (vertical)",
+    "z": "away from the front facade, into the building"
+  },
+  "id": "m-analysis-m52d7f2491c6af",
+  "levels": [
+    {
+      "buildingId": "building",
+      "elevation": 0,
+      "height": 8.126859,
+      "id": "lvl-0",
+      "index": 0,
+      "name": "Massing"
+    }
+  ],
+  "linearSolids": [],
+  "materials": [
+    {
+      "color": "#9a7b66",
+      "id": "mat-brick",
+      "name": "Facing brick"
+    },
+    {
+      "color": "#6d6a66",
+      "id": "mat-chimney",
+      "name": "Chimney"
+    },
+    {
+      "color": "#55585c",
+      "id": "mat-gate",
+      "name": "Garage door"
+    },
+    {
+      "color": "#9fc3d8",
+      "id": "mat-glass",
+      "name": "Glazing",
+      "opacity": 0.35
+    },
+    {
+      "color": "#d9d5cc",
+      "id": "mat-partition",
+      "name": "Partition"
+    },
+    {
+      "color": "#5a5550",
+      "id": "mat-roof",
+      "name": "Roof covering (tone not read: miniature convention)"
+    },
+    {
+      "color": "#b07a4a",
+      "id": "mat-timber",
+      "name": "Timber (door leaf, cladding)"
+    },
+    {
+      "color": "#e8e4dc",
+      "id": "mat-wall",
+      "name": "Rendered wall (tone not read: miniature convention)"
+    }
+  ],
+  "meta": {
+    "createdWith": "buildapp",
+    "notes": []
+  },
+  "name": "Dom w rukoli 4 Opis projektu (analysis)",
+  "openings": [
+    {
+      "evidence": {
+        "interpretation": "a door gap between two pieces of the same partition on the plan; its height is not read",
+        "properties": {
+          "height": "ASSUMED",
+          "offset": "SOURCE_DERIVED",
+          "width": "SOURCE_DERIVED"
+        },
+        "source": "frame-asset-rzut-9c5a6a3685-ab2e021dac",
+        "status": "SOURCE_DERIVED"
+      },
+      "height": 2.05,
+      "id": "id-H295-386",
+      "kind": "DOOR",
+      "offset": 0.062965,
+      "sill": 0,
+      "wallId": "iw-H295-374",
+      "width": 0.906696
+    },
+    {
+      "evidence": {
+        "interpretation": "a door gap between two pieces of the same partition on the plan; its height is not read",
+        "properties": {
+          "height": "ASSUMED",
+          "offset": "SOURCE_DERIVED",
+          "width": "SOURCE_DERIVED"
+        },
+        "source": "frame-asset-rzut-9c5a6a3685-ab2e021dac",
+        "status": "SOURCE_DERIVED"
+      },
+      "height": 2.05,
+      "id": "id-H355-489",
+      "kind": "DOOR",
+      "offset": 1.523753,
+      "sill": 0,
+      "wallId": "iw-H355-424",
+      "width": 0.906696
+    },
+    {
+      "evidence": {
+        "interpretation": "a door gap between two pieces of the same partition on the plan; its height is not read",
+        "properties": {
+          "height": "ASSUMED",
+          "offset": "SOURCE_DERIVED",
+          "width": "SOURCE_DERIVED"
+        },
+        "source": "frame-asset-rzut-9c5a6a3685-ab2e021dac",
+        "status": "SOURCE_DERIVED"
+      },
+      "height": 2.05,
+      "id": "id-H470-351",
+      "kind": "DOOR",
+      "offset": 0.08,
+      "sill": 0,
+      "wallId": "iw-H471-391",
+      "width": 1.00744
+    },
+    {
+      "evidence": {
+        "interpretation": "a door gap between two pieces of the same partition on the plan; its height is not read",
+        "properties": {
+          "height": "ASSUMED",
+          "offset": "SOURCE_DERIVED",
+          "width": "SOURCE_DERIVED"
+        },
+        "source": "frame-asset-rzut-9c5a6a3685-ab2e021dac",
+        "status": "SOURCE_DERIVED"
+      },
+      "height": 2.05,
+      "id": "id-V426-383",
+      "kind": "DOOR",
+      "offset": 0.08,
+      "sill": 0,
+      "wallId": "iw-V426-338",
+      "width": 0.944475
+    },
+    {
+      "evidence": {
+        "interpretation": "a door gap between two pieces of the same partition on the plan; its height is not read",
+        "properties": {
+          "height": "ASSUMED",
+          "offset": "SOURCE_DERIVED",
+          "width": "SOURCE_DERIVED"
+        },
+        "source": "frame-asset-rzut-9c5a6a3685-ab2e021dac",
+        "status": "SOURCE_DERIVED"
+      },
+      "height": 2.05,
+      "id": "id-V427-302",
+      "kind": "DOOR",
+      "offset": 2.157845,
+      "sill": 0,
+      "wallId": "iw-V426-338",
+      "width": 0.906696
+    },
+    {
+      "evidence": {
+        "interpretation": "a door gap between two pieces of the same partition on the plan; its height is not read",
+        "properties": {
+          "height": "ASSUMED",
+          "offset": "SOURCE_DERIVED",
+          "width": "SOURCE_DERIVED"
+        },
+        "source": "frame-asset-rzut-9c5a6a3685-ab2e021dac",
+        "status": "SOURCE_DERIVED"
+      },
+      "height": 2.05,
+      "id": "id-V429-539",
+      "kind": "DOOR",
+      "offset": 0.178572,
+      "sill": 0,
+      "wallId": "iw-V429-465",
+      "width": 0.931882
+    },
+    {
+      "height": 2.070676,
+      "id": "op-fix-front-29fdae",
+      "kind": "DOOR",
+      "offset": 7.113921,
+      "sill": 0.016699,
+      "wallId": "ring-mass-main-w0",
+      "width": 2.552679
+    },
+    {
+      "height": 1.436114,
+      "id": "op-fix-front-827f2f",
+      "kind": "WINDOW",
+      "offset": 2.237813,
+      "sill": 1.00194,
+      "wallId": "ring-mass-main-w0",
+      "width": 0.901746
+    },
+    {
+      "height": 1.719997,
+      "id": "op-fix-front-c6a1cb",
+      "kind": "WINDOW",
+      "offset": 0.217234,
+      "sill": 0.718057,
+      "wallId": "ring-mass-main-w0",
+      "width": 0.601164
+    },
+    {
+      "height": 2.087375,
+      "id": "op-fix-front-d95a24",
+      "kind": "DOOR",
+      "offset": 4.759362,
+      "sill": 0.16699,
+      "wallId": "ring-mass-main-w0",
+      "width": 0.985241
+    },
+    {
+      "height": 1.396296,
+      "id": "op-fix-left-186390",
+      "kind": "WINDOW",
+      "offset": 1.31126,
+      "sill": 1.379268,
+      "wallId": "ring-mass-main-w3",
+      "width": 1.583604
+    },
+    {
+      "height": 1.396296,
+      "id": "op-fix-left-3c834a",
+      "kind": "WINDOW",
+      "offset": 8.003264,
+      "sill": 1.379268,
+      "wallId": "ring-mass-main-w3",
+      "width": 1.583604
+    },
+    {
+      "height": 1.736856,
+      "id": "op-fix-left-53fca0",
+      "kind": "WINDOW",
+      "offset": 6.436688,
+      "sill": 1.038708,
+      "wallId": "ring-mass-main-w3",
+      "width": 0.544896
+    },
+    {
+      "height": 1.736856,
+      "id": "op-fix-left-9421cd",
+      "kind": "WINDOW",
+      "offset": 4.955252,
+      "sill": 1.038708,
+      "wallId": "ring-mass-main-w3",
+      "width": 0.953568
+    },
+    {
+      "height": 1.736856,
+      "id": "op-fix-left-eed9cf",
+      "kind": "WINDOW",
+      "offset": 3.814376,
+      "sill": 1.038708,
+      "wallId": "ring-mass-main-w3",
+      "width": 0.613008
+    },
+    {
+      "height": 1.70595,
+      "id": "op-fix-rear-40bd3f",
+      "kind": "WINDOW",
+      "offset": 8.843812,
+      "sill": 0.551925,
+      "wallId": "ring-mass-main-w2",
+      "width": 0.551925
+    },
+    {
+      "height": 2.257875,
+      "id": "op-fix-rear-b5d697",
+      "kind": "DOOR",
+      "offset": 4.879987,
+      "sill": 0,
+      "wallId": "ring-mass-main-w2",
+      "width": 2.676
+    },
+    {
+      "height": 2.257875,
+      "id": "op-fix-rear-c5e5c3",
+      "kind": "WINDOW",
+      "offset": 1.601887,
+      "sill": 0,
+      "wallId": "ring-mass-main-w2",
+      "width": 1.087125
+    },
+    {
+      "height": 1.052352,
+      "id": "op-fix-right-ca1751",
+      "kind": "WINDOW",
+      "offset": 6.713508,
+      "sill": 1.660743,
+      "wallId": "ring-mass-main-w1",
+      "width": 0.641277
+    }
+  ],
+  "platforms": [],
+  "railings": [],
+  "relationships": [
+    {
+      "from": "dormer-front-15816e-cheek-l",
+      "id": "dormer-front-15816e-rel-cheek-l-hosted-by-roof-mass-main-minZ",
+      "kind": "HOSTED_BY",
+      "to": "roof-mass-main-minZ"
+    },
+    {
+      "from": "dormer-front-15816e-cheek-r",
+      "id": "dormer-front-15816e-rel-cheek-r-hosted-by-roof-mass-main-minZ",
+      "kind": "HOSTED_BY",
+      "to": "roof-mass-main-minZ"
+    },
+    {
+      "from": "dormer-front-15816e-front",
+      "id": "dormer-front-15816e-rel-front-hosted-by-roof-mass-main-minZ",
+      "kind": "HOSTED_BY",
+      "to": "roof-mass-main-minZ"
+    },
+    {
+      "from": "dormer-front-15816e-roof-l",
+      "id": "dormer-front-15816e-rel-roof-l-meets-roof-mass-main-minZ",
+      "kind": "MEETS",
+      "to": "roof-mass-main-minZ"
+    },
+    {
+      "from": "dormer-front-15816e-roof-l",
+      "id": "dormer-front-15816e-rel-roof-l-supported-by-cheek-l",
+      "kind": "SUPPORTED_BY",
+      "to": "dormer-front-15816e-cheek-l"
+    },
+    {
+      "from": "dormer-front-15816e-roof-l",
+      "id": "dormer-front-15816e-rel-roof-l-supported-by-front",
+      "kind": "SUPPORTED_BY",
+      "to": "dormer-front-15816e-front"
+    },
+    {
+      "from": "dormer-front-15816e-roof-r",
+      "id": "dormer-front-15816e-rel-roof-r-meets-roof-mass-main-minZ",
+      "kind": "MEETS",
+      "to": "roof-mass-main-minZ"
+    },
+    {
+      "from": "dormer-front-15816e-roof-r",
+      "id": "dormer-front-15816e-rel-roof-r-supported-by-cheek-r",
+      "kind": "SUPPORTED_BY",
+      "to": "dormer-front-15816e-cheek-r"
+    },
+    {
+      "from": "dormer-front-15816e-roof-r",
+      "id": "dormer-front-15816e-rel-roof-r-supported-by-front",
+      "kind": "SUPPORTED_BY",
+      "to": "dormer-front-15816e-front"
+    },
+    {
+      "from": "dormer-left-f83a90-cheek-l",
+      "id": "dormer-left-f83a90-rel-cheek-l-hosted-by-roof-mass-main-minX",
+      "kind": "HOSTED_BY",
+      "to": "roof-mass-main-minX"
+    },
+    {
+      "from": "dormer-left-f83a90-cheek-r",
+      "id": "dormer-left-f83a90-rel-cheek-r-hosted-by-roof-mass-main-minX",
+      "kind": "HOSTED_BY",
+      "to": "roof-mass-main-minX"
+    },
+    {
+      "from": "dormer-left-f83a90-front",
+      "id": "dormer-left-f83a90-rel-front-hosted-by-roof-mass-main-minX",
+      "kind": "HOSTED_BY",
+      "to": "roof-mass-main-minX"
+    },
+    {
+      "from": "dormer-left-f83a90-roof-l",
+      "id": "dormer-left-f83a90-rel-roof-l-meets-roof-mass-main-minX",
+      "kind": "MEETS",
+      "to": "roof-mass-main-minX"
+    },
+    {
+      "from": "dormer-left-f83a90-roof-l",
+      "id": "dormer-left-f83a90-rel-roof-l-supported-by-cheek-l",
+      "kind": "SUPPORTED_BY",
+      "to": "dormer-left-f83a90-cheek-l"
+    },
+    {
+      "from": "dormer-left-f83a90-roof-l",
+      "id": "dormer-left-f83a90-rel-roof-l-supported-by-front",
+      "kind": "SUPPORTED_BY",
+      "to": "dormer-left-f83a90-front"
+    },
+    {
+      "from": "dormer-left-f83a90-roof-r",
+      "id": "dormer-left-f83a90-rel-roof-r-meets-roof-mass-main-minX",
+      "kind": "MEETS",
+      "to": "roof-mass-main-minX"
+    },
+    {
+      "from": "dormer-left-f83a90-roof-r",
+      "id": "dormer-left-f83a90-rel-roof-r-supported-by-cheek-r",
+      "kind": "SUPPORTED_BY",
+      "to": "dormer-left-f83a90-cheek-r"
+    },
+    {
+      "from": "dormer-left-f83a90-roof-r",
+      "id": "dormer-left-f83a90-rel-roof-r-supported-by-front",
+      "kind": "SUPPORTED_BY",
+      "to": "dormer-left-f83a90-front"
+    }
+  ],
+  "roofEdges": [
+    {
+      "end": {
+        "x": 3.102912,
+        "y": 5.469461,
+        "z": 4.624050064983237
+      },
+      "evidence": {
+        "interpretation": "stated by the structure read: a gable dormer whose front continues the facade on roof-mass-main-minZ, 3.10..6.01 m along the front side, its eaves at 5.47 m, its ridge at 6.98 m (by the read’s own shares of the side and of the rise: a visual approximation, not a quantity); its front stands 0.36 m behind the facade's outer face (directly behind ring-mass-main-w0): the model keeps two walls out of one place",
+        "status": "VISUAL_INFERRED"
+      },
+      "id": "dormer-front-15816e-eave-l",
+      "kind": "EAVE",
+      "planeIds": [
+        "dormer-front-15816e-roof-l"
+      ],
+      "start": {
+        "x": 3.102912,
+        "y": 5.469461,
+        "z": 3.4097000000000004
+      }
+    },
+    {
+      "end": {
+        "x": 6.011892,
+        "y": 5.469461,
+        "z": 4.624050064983237
+      },
+      "evidence": {
+        "interpretation": "stated by the structure read: a gable dormer whose front continues the facade on roof-mass-main-minZ, 3.10..6.01 m along the front side, its eaves at 5.47 m, its ridge at 6.98 m (by the read’s own shares of the side and of the rise: a visual approximation, not a quantity); its front stands 0.36 m behind the facade's outer face (directly behind ring-mass-main-w0): the model keeps two walls out of one place",
+        "status": "VISUAL_INFERRED"
+      },
+      "id": "dormer-front-15816e-eave-r",
+      "kind": "EAVE",
+      "planeIds": [
+        "dormer-front-15816e-roof-r"
+      ],
+      "start": {
+        "x": 6.011892,
+        "y": 5.469461,
+        "z": 3.4097000000000004
+      }
+    },
+    {
+      "end": {
+        "x": 4.557402,
+        "y": 6.98269,
+        "z": 6.331877963263643
+      },
+      "evidence": {
+        "interpretation": "stated by the structure read: a gable dormer whose front continues the facade on roof-mass-main-minZ, 3.10..6.01 m along the front side, its eaves at 5.47 m, its ridge at 6.98 m (by the read’s own shares of the side and of the rise: a visual approximation, not a quantity); its front stands 0.36 m behind the facade's outer face (directly behind ring-mass-main-w0): the model keeps two walls out of one place",
+        "status": "VISUAL_INFERRED"
+      },
+      "id": "dormer-front-15816e-ridge",
+      "kind": "RIDGE",
+      "planeIds": [
+        "dormer-front-15816e-roof-l",
+        "dormer-front-15816e-roof-r"
+      ],
+      "start": {
+        "x": 4.557402,
+        "y": 6.98269,
+        "z": 3.4097000000000004
+      }
+    },
+    {
+      "end": {
+        "x": 4.557402,
+        "y": 6.98269,
+        "z": 6.331877963263643
+      },
+      "evidence": {
+        "interpretation": "stated by the structure read: a gable dormer whose front continues the facade on roof-mass-main-minZ, 3.10..6.01 m along the front side, its eaves at 5.47 m, its ridge at 6.98 m (by the read’s own shares of the side and of the rise: a visual approximation, not a quantity); its front stands 0.36 m behind the facade's outer face (directly behind ring-mass-main-w0): the model keeps two walls out of one place",
+        "status": "VISUAL_INFERRED"
+      },
+      "id": "dormer-front-15816e-valley-l",
+      "kind": "VALLEY",
+      "planeIds": [
+        "dormer-front-15816e-roof-l",
+        "roof-mass-main-minZ"
+      ],
+      "start": {
+        "x": 3.102912,
+        "y": 5.469461,
+        "z": 4.624050064983237
+      }
+    },
+    {
+      "end": {
+        "x": 6.011892,
+        "y": 5.469461,
+        "z": 4.624050064983237
+      },
+      "evidence": {
+        "interpretation": "stated by the structure read: a gable dormer whose front continues the facade on roof-mass-main-minZ, 3.10..6.01 m along the front side, its eaves at 5.47 m, its ridge at 6.98 m (by the read’s own shares of the side and of the rise: a visual approximation, not a quantity); its front stands 0.36 m behind the facade's outer face (directly behind ring-mass-main-w0): the model keeps two walls out of one place",
+        "status": "VISUAL_INFERRED"
+      },
+      "id": "dormer-front-15816e-valley-r",
+      "kind": "VALLEY",
+      "planeIds": [
+        "dormer-front-15816e-roof-r",
+        "roof-mass-main-minZ"
+      ],
+      "start": {
+        "x": 4.557402,
+        "y": 6.98269,
+        "z": 6.331877963263643
+      }
+    },
+    {
+      "end": {
+        "x": 4.557402,
+        "y": 6.98269,
+        "z": 3.4097000000000004
+      },
+      "evidence": {
+        "interpretation": "stated by the structure read: a gable dormer whose front continues the facade on roof-mass-main-minZ, 3.10..6.01 m along the front side, its eaves at 5.47 m, its ridge at 6.98 m (by the read’s own shares of the side and of the rise: a visual approximation, not a quantity); its front stands 0.36 m behind the facade's outer face (directly behind ring-mass-main-w0): the model keeps two walls out of one place",
+        "status": "VISUAL_INFERRED"
+      },
+      "id": "dormer-front-15816e-verge-l",
+      "kind": "VERGE",
+      "planeIds": [
+        "dormer-front-15816e-roof-l"
+      ],
+      "start": {
+        "x": 3.102912,
+        "y": 5.469461,
+        "z": 3.4097000000000004
+      }
+    },
+    {
+      "end": {
+        "x": 6.011892,
+        "y": 5.469461,
+        "z": 3.4097000000000004
+      },
+      "evidence": {
+        "interpretation": "stated by the structure read: a gable dormer whose front continues the facade on roof-mass-main-minZ, 3.10..6.01 m along the front side, its eaves at 5.47 m, its ridge at 6.98 m (by the read’s own shares of the side and of the rise: a visual approximation, not a quantity); its front stands 0.36 m behind the facade's outer face (directly behind ring-mass-main-w0): the model keeps two walls out of one place",
+        "status": "VISUAL_INFERRED"
+      },
+      "id": "dormer-front-15816e-verge-r",
+      "kind": "VERGE",
+      "planeIds": [
+        "dormer-front-15816e-roof-r"
+      ],
+      "start": {
+        "x": 4.557402,
+        "y": 6.98269,
+        "z": 3.4097000000000004
+      }
+    },
+    {
+      "end": {
+        "x": 1.4457589755777218,
+        "y": 5.469462,
+        "z": 11.140272
+      },
+      "evidence": {
+        "interpretation": "stated by the structure read: a gable dormer whose front continues the facade on roof-mass-main-minX, 8.61..11.14 m along the left side, its eaves at 5.47 m, its ridge at 6.98 m (by the read’s own shares of the side and of the rise: a visual approximation, not a quantity); its front stands 0.36 m behind the facade's outer face (directly behind ring-mass-main-w3): the model keeps two walls out of one place",
+        "status": "VISUAL_INFERRED"
+      },
+      "id": "dormer-left-f83a90-eave-l",
+      "kind": "EAVE",
+      "planeIds": [
+        "dormer-left-f83a90-roof-l"
+      ],
+      "start": {
+        "x": 0.06,
+        "y": 5.469462,
+        "z": 11.140272
+      }
+    },
+    {
+      "end": {
+        "x": 1.4457589755777218,
+        "y": 5.469462,
+        "z": 8.6136
+      },
+      "evidence": {
+        "interpretation": "stated by the structure read: a gable dormer whose front continues the facade on roof-mass-main-minX, 8.61..11.14 m along the left side, its eaves at 5.47 m, its ridge at 6.98 m (by the read’s own shares of the side and of the rise: a visual approximation, not a quantity); its front stands 0.36 m behind the facade's outer face (directly behind ring-mass-main-w3): the model keeps two walls out of one place",
+        "status": "VISUAL_INFERRED"
+      },
+      "id": "dormer-left-f83a90-eave-r",
+      "kind": "EAVE",
+      "planeIds": [
+        "dormer-left-f83a90-roof-r"
+      ],
+      "start": {
+        "x": 0.06,
+        "y": 5.469462,
+        "z": 8.6136
+      }
+    },
+    {
+      "end": {
+        "x": 3.383300711250959,
+        "y": 6.982691,
+        "z": 9.876936
+      },
+      "evidence": {
+        "interpretation": "stated by the structure read: a gable dormer whose front continues the facade on roof-mass-main-minX, 8.61..11.14 m along the left side, its eaves at 5.47 m, its ridge at 6.98 m (by the read’s own shares of the side and of the rise: a visual approximation, not a quantity); its front stands 0.36 m behind the facade's outer face (directly behind ring-mass-main-w3): the model keeps two walls out of one place",
+        "status": "VISUAL_INFERRED"
+      },
+      "id": "dormer-left-f83a90-ridge",
+      "kind": "RIDGE",
+      "planeIds": [
+        "dormer-left-f83a90-roof-l",
+        "dormer-left-f83a90-roof-r"
+      ],
+      "start": {
+        "x": 0.06,
+        "y": 6.982691,
+        "z": 9.876936
+      }
+    },
+    {
+      "end": {
+        "x": 3.383300711250959,
+        "y": 6.982691,
+        "z": 9.876936
+      },
+      "evidence": {
+        "interpretation": "stated by the structure read: a gable dormer whose front continues the facade on roof-mass-main-minX, 8.61..11.14 m along the left side, its eaves at 5.47 m, its ridge at 6.98 m (by the read’s own shares of the side and of the rise: a visual approximation, not a quantity); its front stands 0.36 m behind the facade's outer face (directly behind ring-mass-main-w3): the model keeps two walls out of one place",
+        "status": "VISUAL_INFERRED"
+      },
+      "id": "dormer-left-f83a90-valley-l",
+      "kind": "VALLEY",
+      "planeIds": [
+        "dormer-left-f83a90-roof-l",
+        "roof-mass-main-minX"
+      ],
+      "start": {
+        "x": 1.4457589755777218,
+        "y": 5.469462,
+        "z": 11.140272
+      }
+    },
+    {
+      "end": {
+        "x": 1.4457589755777218,
+        "y": 5.469462,
+        "z": 8.6136
+      },
+      "evidence": {
+        "interpretation": "stated by the structure read: a gable dormer whose front continues the facade on roof-mass-main-minX, 8.61..11.14 m along the left side, its eaves at 5.47 m, its ridge at 6.98 m (by the read’s own shares of the side and of the rise: a visual approximation, not a quantity); its front stands 0.36 m behind the facade's outer face (directly behind ring-mass-main-w3): the model keeps two walls out of one place",
+        "status": "VISUAL_INFERRED"
+      },
+      "id": "dormer-left-f83a90-valley-r",
+      "kind": "VALLEY",
+      "planeIds": [
+        "dormer-left-f83a90-roof-r",
+        "roof-mass-main-minX"
+      ],
+      "start": {
+        "x": 3.383300711250959,
+        "y": 6.982691,
+        "z": 9.876936
+      }
+    },
+    {
+      "end": {
+        "x": 0.06,
+        "y": 6.982691,
+        "z": 9.876936
+      },
+      "evidence": {
+        "interpretation": "stated by the structure read: a gable dormer whose front continues the facade on roof-mass-main-minX, 8.61..11.14 m along the left side, its eaves at 5.47 m, its ridge at 6.98 m (by the read’s own shares of the side and of the rise: a visual approximation, not a quantity); its front stands 0.36 m behind the facade's outer face (directly behind ring-mass-main-w3): the model keeps two walls out of one place",
+        "status": "VISUAL_INFERRED"
+      },
+      "id": "dormer-left-f83a90-verge-l",
+      "kind": "VERGE",
+      "planeIds": [
+        "dormer-left-f83a90-roof-l"
+      ],
+      "start": {
+        "x": 0.06,
+        "y": 5.469462,
+        "z": 11.140272
+      }
+    },
+    {
+      "end": {
+        "x": 0.06,
+        "y": 5.469462,
+        "z": 8.6136
+      },
+      "evidence": {
+        "interpretation": "stated by the structure read: a gable dormer whose front continues the facade on roof-mass-main-minX, 8.61..11.14 m along the left side, its eaves at 5.47 m, its ridge at 6.98 m (by the read’s own shares of the side and of the rise: a visual approximation, not a quantity); its front stands 0.36 m behind the facade's outer face (directly behind ring-mass-main-w3): the model keeps two walls out of one place",
+        "status": "VISUAL_INFERRED"
+      },
+      "id": "dormer-left-f83a90-verge-r",
+      "kind": "VERGE",
+      "planeIds": [
+        "dormer-left-f83a90-roof-r"
+      ],
+      "start": {
+        "x": 0.06,
+        "y": 6.982691,
+        "z": 9.876936
+      }
+    }
+  ],
+  "roofOpenings": [
+    {
+      "evidence": {
+        "interpretation": "stated by the structure read: a gable dormer whose front continues the facade on roof-mass-main-minZ, 3.10..6.01 m along the front side, its eaves at 5.47 m, its ridge at 6.98 m (by the read’s own shares of the side and of the rise: a visual approximation, not a quantity); its front stands 0.36 m behind the facade's outer face (directly behind ring-mass-main-w0): the model keeps two walls out of one place",
+        "status": "VISUAL_INFERRED"
+      },
+      "footprint": {
+        "maxX": 6.011892,
+        "maxZ": 6.331877963263643,
+        "minX": 3.102912,
+        "minZ": 3.7097
+      },
+      "id": "dormer-front-15816e-cut",
+      "kind": "DORMER",
+      "outline": [
+        {
+          "x": 3.102912,
+          "z": 3.7097
+        },
+        {
+          "x": 6.011892,
+          "z": 3.7097
+        },
+        {
+          "x": 6.011892,
+          "z": 4.624050064983237
+        },
+        {
+          "x": 4.557402,
+          "z": 6.331877963263643
+        },
+        {
+          "x": 3.102912,
+          "z": 4.624050064983237
+        }
+      ],
+      "roofId": "roof-mass-main-minZ"
+    },
+    {
+      "evidence": {
+        "interpretation": "stated by the structure read: a gable dormer whose front continues the facade on roof-mass-main-minX, 8.61..11.14 m along the left side, its eaves at 5.47 m, its ridge at 6.98 m (by the read’s own shares of the side and of the rise: a visual approximation, not a quantity); its front stands 0.36 m behind the facade's outer face (directly behind ring-mass-main-w3): the model keeps two walls out of one place",
+        "status": "VISUAL_INFERRED"
+      },
+      "footprint": {
+        "maxX": 3.383300711250959,
+        "maxZ": 11.140272,
+        "minX": 0.36,
+        "minZ": 8.6136
+      },
+      "id": "dormer-left-f83a90-cut",
+      "kind": "DORMER",
+      "outline": [
+        {
+          "x": 0.36,
+          "z": 11.140272
+        },
+        {
+          "x": 0.36,
+          "z": 8.6136
+        },
+        {
+          "x": 1.4457589755777218,
+          "z": 8.6136
+        },
+        {
+          "x": 3.383300711250959,
+          "z": 9.876936
+        },
+        {
+          "x": 1.4457589755777218,
+          "z": 11.140272
+        }
+      ],
+      "roofId": "roof-mass-main-minX"
+    },
+    {
+      "footprint": {
+        "maxX": 1.659338,
+        "maxZ": 11.834036,
+        "minX": 0.743625,
+        "minZ": 11.204
+      },
+      "id": "rw-fix-left-04883d",
+      "kind": "ROOFLIGHT",
+      "roofId": "roof-mass-main-minX"
+    },
+    {
+      "footprint": {
+        "maxX": 1.659338,
+        "maxZ": 5.49962,
+        "minX": 0.743625,
+        "minZ": 4.90364
+      },
+      "id": "rw-fix-left-3051fb",
+      "kind": "ROOFLIGHT",
+      "roofId": "roof-mass-main-minX"
+    },
+    {
+      "footprint": {
+        "maxX": 9.169446,
+        "maxZ": 11.329319,
+        "minX": 8.222032,
+        "minZ": 10.556498
+      },
+      "id": "rw-fix-right-275dc4",
+      "kind": "ROOFLIGHT",
+      "roofId": "roof-mass-main-maxX"
+    },
+    {
+      "footprint": {
+        "maxX": 9.169446,
+        "maxZ": 8.057162,
+        "minX": 8.222032,
+        "minZ": 7.366556
+      },
+      "id": "rw-fix-right-3c2b7f",
+      "kind": "ROOFLIGHT",
+      "roofId": "roof-mass-main-maxX"
+    },
+    {
+      "footprint": {
+        "maxX": 9.169446,
+        "maxZ": 6.314204,
+        "minX": 8.222032,
+        "minZ": 5.590712
+      },
+      "id": "rw-fix-right-611281",
+      "kind": "ROOFLIGHT",
+      "roofId": "roof-mass-main-maxX"
+    }
+  ],
+  "roofPlanes": [
+    {
+      "boundary": [
+        {
+          "x": 3.102912,
+          "z": 3.4097000000000004
+        },
+        {
+          "x": 4.557402,
+          "z": 3.4097000000000004
+        },
+        {
+          "x": 4.557402,
+          "z": 6.331877963263643
+        },
+        {
+          "x": 3.102912,
+          "z": 4.624050064983237
+        }
+      ],
+      "datum": {
+        "x": 3.102912,
+        "y": 5.469461,
+        "z": 3.7097
+      },
+      "downslope": {
+        "x": -1,
+        "z": 0
+      },
+      "evidence": {
+        "interpretation": "stated by the structure read: a gable dormer whose front continues the facade on roof-mass-main-minZ, 3.10..6.01 m along the front side, its eaves at 5.47 m, its ridge at 6.98 m (by the read’s own shares of the side and of the rise: a visual approximation, not a quantity); its front stands 0.36 m behind the facade's outer face (directly behind ring-mass-main-w0): the model keeps two walls out of one place",
+        "status": "VISUAL_INFERRED"
+      },
+      "id": "dormer-front-15816e-roof-l",
+      "levelId": "lvl-0",
+      "materialId": "mat-roof",
+      "pitchDeg": 46.13388680659414,
+      "thickness": 0.2
+    },
+    {
+      "boundary": [
+        {
+          "x": 4.557402,
+          "z": 3.4097000000000004
+        },
+        {
+          "x": 6.011892,
+          "z": 3.4097000000000004
+        },
+        {
+          "x": 6.011892,
+          "z": 4.624050064983237
+        },
+        {
+          "x": 4.557402,
+          "z": 6.331877963263643
+        }
+      ],
+      "datum": {
+        "x": 6.011892,
+        "y": 5.469461,
+        "z": 3.7097
+      },
+      "downslope": {
+        "x": 1,
+        "z": 0
+      },
+      "evidence": {
+        "interpretation": "stated by the structure read: a gable dormer whose front continues the facade on roof-mass-main-minZ, 3.10..6.01 m along the front side, its eaves at 5.47 m, its ridge at 6.98 m (by the read’s own shares of the side and of the rise: a visual approximation, not a quantity); its front stands 0.36 m behind the facade's outer face (directly behind ring-mass-main-w0): the model keeps two walls out of one place",
+        "status": "VISUAL_INFERRED"
+      },
+      "id": "dormer-front-15816e-roof-r",
+      "levelId": "lvl-0",
+      "materialId": "mat-roof",
+      "pitchDeg": 46.13388680659414,
+      "thickness": 0.2
+    },
+    {
+      "boundary": [
+        {
+          "x": 0.06,
+          "z": 11.140272
+        },
+        {
+          "x": 0.06,
+          "z": 9.876936
+        },
+        {
+          "x": 3.383300711250959,
+          "z": 9.876936
+        },
+        {
+          "x": 1.4457589755777218,
+          "z": 11.140272
+        }
+      ],
+      "datum": {
+        "x": 0.36,
+        "y": 5.469462,
+        "z": 11.140272
+      },
+      "downslope": {
+        "x": 0,
+        "z": 1
+      },
+      "evidence": {
+        "interpretation": "stated by the structure read: a gable dormer whose front continues the facade on roof-mass-main-minX, 8.61..11.14 m along the left side, its eaves at 5.47 m, its ridge at 6.98 m (by the read’s own shares of the side and of the rise: a visual approximation, not a quantity); its front stands 0.36 m behind the facade's outer face (directly behind ring-mass-main-w3): the model keeps two walls out of one place",
+        "status": "VISUAL_INFERRED"
+      },
+      "id": "dormer-left-f83a90-roof-l",
+      "levelId": "lvl-0",
+      "materialId": "mat-roof",
+      "pitchDeg": 50.1428085677053,
+      "thickness": 0.2
+    },
+    {
+      "boundary": [
+        {
+          "x": 0.06,
+          "z": 9.876936
+        },
+        {
+          "x": 0.06,
+          "z": 8.6136
+        },
+        {
+          "x": 1.4457589755777218,
+          "z": 8.6136
+        },
+        {
+          "x": 3.383300711250959,
+          "z": 9.876936
+        }
+      ],
+      "datum": {
+        "x": 0.36,
+        "y": 5.469462,
+        "z": 8.6136
+      },
+      "downslope": {
+        "x": 0,
+        "z": -1
+      },
+      "evidence": {
+        "interpretation": "stated by the structure read: a gable dormer whose front continues the facade on roof-mass-main-minX, 8.61..11.14 m along the left side, its eaves at 5.47 m, its ridge at 6.98 m (by the read’s own shares of the side and of the rise: a visual approximation, not a quantity); its front stands 0.36 m behind the facade's outer face (directly behind ring-mass-main-w3): the model keeps two walls out of one place",
+        "status": "VISUAL_INFERRED"
+      },
+      "id": "dormer-left-f83a90-roof-r",
+      "levelId": "lvl-0",
+      "materialId": "mat-roof",
+      "pitchDeg": 50.1428085677053,
+      "thickness": 0.2
+    },
+    {
+      "boundary": [
+        {
+          "x": 4.8483,
+          "z": 9.604013
+        },
+        {
+          "x": 4.8483,
+          "z": 7.623187
+        },
+        {
+          "x": 10.6966,
+          "z": 2.46826
+        },
+        {
+          "x": 10.6966,
+          "z": 14.75894
+        }
+      ],
+      "datum": {
+        "x": 10.6966,
+        "y": 3.559313,
+        "z": 2.46826
+      },
+      "downslope": {
+        "x": 1,
+        "z": 0
+      },
+      "evidence": {
+        "interpretation": "a hip, ridge along Z: the side(s) along it draw a trapezoid, the ridge ends 4.27 m in from the end walls (4.27 m taken); main pitch 38° from the drawn roof's lowest edge at 3.24 m up to the ridge over 5.85 m (half the span and the 1.00 m the eaves are drawn past the walls), hip ends 41.5°; the roof's top surface at the wall face 4.34 m, the walls end under it at 4.02 m",
+        "properties": {
+          "datum": "UNRESOLVED",
+          "pitchDeg": "UNRESOLVED"
+        },
+        "source": "frame-asset-rzut-9c5a6a3685-ab2e021dac + frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-fro-42ab897a1d + frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-ogr-0666ba7633 + frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-d28831c6e0 + frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-ea0071d6fd",
+        "sourceIds": [
+          "src-frame-asset-rzut-9c5a6a3685-ab2e021dac",
+          "src-frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-fro-42ab897a1d",
+          "src-frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-ogr-0666ba7633",
+          "src-frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-d28831c6e0",
+          "src-frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-ea0071d6fd"
+        ],
+        "status": "UNRESOLVED"
+      },
+      "id": "roof-mass-main-maxX",
+      "levelId": "lvl-0",
+      "materialId": "mat-roof",
+      "pitchDeg": 37.99,
+      "thickness": 0.25
+    },
+    {
+      "boundary": [
+        {
+          "x": 4.8483,
+          "z": 9.604013
+        },
+        {
+          "x": 10.6966,
+          "z": 14.75894
+        },
+        {
+          "x": -1,
+          "z": 14.75894
+        }
+      ],
+      "datum": {
+        "x": -1,
+        "y": 3.559313,
+        "z": 14.75894
+      },
+      "downslope": {
+        "x": 0,
+        "z": 1
+      },
+      "evidence": {
+        "interpretation": "a hip, ridge along Z: the side(s) along it draw a trapezoid, the ridge ends 4.27 m in from the end walls (4.27 m taken); main pitch 38° from the drawn roof's lowest edge at 3.24 m up to the ridge over 5.85 m (half the span and the 1.00 m the eaves are drawn past the walls), hip ends 41.5°; the roof's top surface at the wall face 4.34 m, the walls end under it at 4.02 m",
+        "properties": {
+          "datum": "UNRESOLVED",
+          "pitchDeg": "UNRESOLVED"
+        },
+        "source": "frame-asset-rzut-9c5a6a3685-ab2e021dac + frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-fro-42ab897a1d + frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-ogr-0666ba7633 + frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-d28831c6e0 + frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-ea0071d6fd",
+        "sourceIds": [
+          "src-frame-asset-rzut-9c5a6a3685-ab2e021dac",
+          "src-frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-fro-42ab897a1d",
+          "src-frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-ogr-0666ba7633",
+          "src-frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-d28831c6e0",
+          "src-frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-ea0071d6fd"
+        ],
+        "status": "UNRESOLVED"
+      },
+      "id": "roof-mass-main-maxZ",
+      "levelId": "lvl-0",
+      "materialId": "mat-roof",
+      "pitchDeg": 41.5427,
+      "thickness": 0.25
+    },
+    {
+      "boundary": [
+        {
+          "x": 4.8483,
+          "z": 7.623187
+        },
+        {
+          "x": 4.8483,
+          "z": 9.604013
+        },
+        {
+          "x": -1,
+          "z": 14.75894
+        },
+        {
+          "x": -1,
+          "z": 2.46826
+        }
+      ],
+      "datum": {
+        "x": -1,
+        "y": 3.559313,
+        "z": 2.46826
+      },
+      "downslope": {
+        "x": -1,
+        "z": 0
+      },
+      "evidence": {
+        "interpretation": "a hip, ridge along Z: the side(s) along it draw a trapezoid, the ridge ends 4.27 m in from the end walls (4.27 m taken); main pitch 38° from the drawn roof's lowest edge at 3.24 m up to the ridge over 5.85 m (half the span and the 1.00 m the eaves are drawn past the walls), hip ends 41.5°; the roof's top surface at the wall face 4.34 m, the walls end under it at 4.02 m",
+        "properties": {
+          "datum": "UNRESOLVED",
+          "pitchDeg": "UNRESOLVED"
+        },
+        "source": "frame-asset-rzut-9c5a6a3685-ab2e021dac + frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-fro-42ab897a1d + frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-ogr-0666ba7633 + frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-d28831c6e0 + frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-ea0071d6fd",
+        "sourceIds": [
+          "src-frame-asset-rzut-9c5a6a3685-ab2e021dac",
+          "src-frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-fro-42ab897a1d",
+          "src-frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-ogr-0666ba7633",
+          "src-frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-d28831c6e0",
+          "src-frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-ea0071d6fd"
+        ],
+        "status": "UNRESOLVED"
+      },
+      "id": "roof-mass-main-minX",
+      "levelId": "lvl-0",
+      "materialId": "mat-roof",
+      "pitchDeg": 37.99,
+      "thickness": 0.25
+    },
+    {
+      "boundary": [
+        {
+          "x": 4.8483,
+          "z": 7.623187
+        },
+        {
+          "x": -1,
+          "z": 2.46826
+        },
+        {
+          "x": 10.6966,
+          "z": 2.46826
+        }
+      ],
+      "datum": {
+        "x": -1,
+        "y": 3.559313,
+        "z": 2.46826
+      },
+      "downslope": {
+        "x": 0,
+        "z": -1
+      },
+      "evidence": {
+        "interpretation": "a hip, ridge along Z: the side(s) along it draw a trapezoid, the ridge ends 4.27 m in from the end walls (4.27 m taken); main pitch 38° from the drawn roof's lowest edge at 3.24 m up to the ridge over 5.85 m (half the span and the 1.00 m the eaves are drawn past the walls), hip ends 41.5°; the roof's top surface at the wall face 4.34 m, the walls end under it at 4.02 m",
+        "properties": {
+          "datum": "UNRESOLVED",
+          "pitchDeg": "UNRESOLVED"
+        },
+        "source": "frame-asset-rzut-9c5a6a3685-ab2e021dac + frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-fro-42ab897a1d + frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-ogr-0666ba7633 + frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-d28831c6e0 + frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-ea0071d6fd",
+        "sourceIds": [
+          "src-frame-asset-rzut-9c5a6a3685-ab2e021dac",
+          "src-frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-fro-42ab897a1d",
+          "src-frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-ogr-0666ba7633",
+          "src-frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-d28831c6e0",
+          "src-frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-ea0071d6fd"
+        ],
+        "status": "UNRESOLVED"
+      },
+      "id": "roof-mass-main-minZ",
+      "levelId": "lvl-0",
+      "materialId": "mat-roof",
+      "pitchDeg": 41.5427,
+      "thickness": 0.25
+    }
+  ],
+  "rooflights": [
+    {
+      "frameWidth": 0.07,
+      "glassThickness": 0.024,
+      "id": "rw-fix-left-04883d-light",
+      "roofOpeningId": "rw-fix-left-04883d"
+    },
+    {
+      "frameWidth": 0.07,
+      "glassThickness": 0.024,
+      "id": "rw-fix-left-3051fb-light",
+      "roofOpeningId": "rw-fix-left-3051fb"
+    },
+    {
+      "frameWidth": 0.07,
+      "glassThickness": 0.024,
+      "id": "rw-fix-right-275dc4-light",
+      "roofOpeningId": "rw-fix-right-275dc4"
+    },
+    {
+      "frameWidth": 0.07,
+      "glassThickness": 0.024,
+      "id": "rw-fix-right-3c2b7f-light",
+      "roofOpeningId": "rw-fix-right-3c2b7f"
+    },
+    {
+      "frameWidth": 0.07,
+      "glassThickness": 0.024,
+      "id": "rw-fix-right-611281-light",
+      "roofOpeningId": "rw-fix-right-611281"
+    }
+  ],
+  "roofs": [],
+  "rooms": [],
+  "schema": "buildapp.canonical-building-model",
+  "schemaVersion": "1.9.0",
+  "slabs": [],
+  "stairs": [],
+  "stepRuns": [],
+  "surfaceRegions": [
+    {
+      "evidence": {
+        "interpretation": "a brick outline from finish-6b5de0 (API_CONTOUR_READING): colour, not geometry",
+        "status": "VISUAL_INFERRED"
+      },
+      "face": "OUTER",
+      "hostId": "ring-mass-main-w1",
+      "id": "appearance-east-ring-mass-main-w1-brick-0",
+      "materialId": "mat-brick",
+      "outline": [
+        {
+          "a": 0.27856,
+          "b": 0.452392
+        },
+        {
+          "a": 10.23856,
+          "b": 0.452392
+        },
+        {
+          "a": 10.23856,
+          "b": 0
+        },
+        {
+          "a": 0.27856,
+          "b": 0
+        }
+      ],
+      "rect": {
+        "a0": 0.27856,
+        "a1": 10.23856,
+        "b0": 0,
+        "b1": 0.452392
+      }
+    },
+    {
+      "evidence": {
+        "interpretation": "a brick outline from finish-5168d5 (API_CONTOUR_READING): colour, not geometry",
+        "status": "VISUAL_INFERRED"
+      },
+      "face": "OUTER",
+      "hostId": "ring-mass-main-w3",
+      "id": "appearance-west-ring-mass-main-w3-brick-0",
+      "materialId": "mat-brick",
+      "outline": [
+        {
+          "a": 10.24924,
+          "b": 0.612392
+        },
+        {
+          "a": 0.28924,
+          "b": 0.612392
+        },
+        {
+          "a": 0.28924,
+          "b": 0
+        },
+        {
+          "a": 10.24924,
+          "b": 0
+        }
+      ],
+      "rect": {
+        "a0": 0.28924,
+        "a1": 10.24924,
+        "b0": 0,
+        "b1": 0.612392
+      }
+    }
+  ],
+  "terraces": [],
+  "units": {
+    "angle": "deg",
+    "length": "m"
+  },
+  "wallJunctions": [
+    {
+      "a": {
+        "end": "END",
+        "wallId": "ring-mass-main-w3"
+      },
+      "b": {
+        "end": "START",
+        "wallId": "ring-mass-main-w0"
+      },
+      "evidence": {
+        "interpretation": "the outer wall faces traced on frame-asset-rzut-9c5a6a3685-ab2e021dac (MAIN, GARAGE), at the analyzer's own scale: 2.5186 cm/px, STRONG / CONFIRMED with 3 independent witnesses; heights: 4 registered elevation(s) give eaves 2.86 / 3.26 / 3.22 / 3.85 m and top 8.03 / 7.83 / 8.22 / 8.50 m (they disagree by 0.99 m)",
+        "properties": {
+          "height": "UNRESOLVED",
+          "polygon": "GEOMETRIC_INFERRED",
+          "thickness": "ASSUMED"
+        },
+        "source": "frame-asset-rzut-9c5a6a3685-ab2e021dac + frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-fro-42ab897a1d + frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-ogr-0666ba7633 + frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-d28831c6e0 + frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-ea0071d6fd",
+        "sourceIds": [
+          "src-frame-asset-rzut-9c5a6a3685-ab2e021dac",
+          "src-frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-fro-42ab897a1d",
+          "src-frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-ogr-0666ba7633",
+          "src-frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-d28831c6e0",
+          "src-frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-ea0071d6fd"
+        ],
+        "status": "GEOMETRIC_INFERRED"
+      },
+      "id": "ring-mass-main-j0",
+      "kind": "CORNER",
+      "owner": "ring-mass-main-w0",
+      "tolerance": 0.001
+    },
+    {
+      "a": {
+        "end": "END",
+        "wallId": "ring-mass-main-w0"
+      },
+      "b": {
+        "end": "START",
+        "wallId": "ring-mass-main-w1"
+      },
+      "evidence": {
+        "interpretation": "the outer wall faces traced on frame-asset-rzut-9c5a6a3685-ab2e021dac (MAIN, GARAGE), at the analyzer's own scale: 2.5186 cm/px, STRONG / CONFIRMED with 3 independent witnesses; heights: 4 registered elevation(s) give eaves 2.86 / 3.26 / 3.22 / 3.85 m and top 8.03 / 7.83 / 8.22 / 8.50 m (they disagree by 0.99 m)",
+        "properties": {
+          "height": "UNRESOLVED",
+          "polygon": "GEOMETRIC_INFERRED",
+          "thickness": "ASSUMED"
+        },
+        "source": "frame-asset-rzut-9c5a6a3685-ab2e021dac + frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-fro-42ab897a1d + frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-ogr-0666ba7633 + frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-d28831c6e0 + frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-ea0071d6fd",
+        "sourceIds": [
+          "src-frame-asset-rzut-9c5a6a3685-ab2e021dac",
+          "src-frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-fro-42ab897a1d",
+          "src-frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-ogr-0666ba7633",
+          "src-frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-d28831c6e0",
+          "src-frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-ea0071d6fd"
+        ],
+        "status": "GEOMETRIC_INFERRED"
+      },
+      "id": "ring-mass-main-j1",
+      "kind": "CORNER",
+      "owner": "ring-mass-main-w0",
+      "tolerance": 0.001
+    },
+    {
+      "a": {
+        "end": "END",
+        "wallId": "ring-mass-main-w1"
+      },
+      "b": {
+        "end": "START",
+        "wallId": "ring-mass-main-w2"
+      },
+      "evidence": {
+        "interpretation": "the outer wall faces traced on frame-asset-rzut-9c5a6a3685-ab2e021dac (MAIN, GARAGE), at the analyzer's own scale: 2.5186 cm/px, STRONG / CONFIRMED with 3 independent witnesses; heights: 4 registered elevation(s) give eaves 2.86 / 3.26 / 3.22 / 3.85 m and top 8.03 / 7.83 / 8.22 / 8.50 m (they disagree by 0.99 m)",
+        "properties": {
+          "height": "UNRESOLVED",
+          "polygon": "GEOMETRIC_INFERRED",
+          "thickness": "ASSUMED"
+        },
+        "source": "frame-asset-rzut-9c5a6a3685-ab2e021dac + frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-fro-42ab897a1d + frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-ogr-0666ba7633 + frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-d28831c6e0 + frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-ea0071d6fd",
+        "sourceIds": [
+          "src-frame-asset-rzut-9c5a6a3685-ab2e021dac",
+          "src-frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-fro-42ab897a1d",
+          "src-frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-ogr-0666ba7633",
+          "src-frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-d28831c6e0",
+          "src-frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-ea0071d6fd"
+        ],
+        "status": "GEOMETRIC_INFERRED"
+      },
+      "id": "ring-mass-main-j2",
+      "kind": "CORNER",
+      "owner": "ring-mass-main-w2",
+      "tolerance": 0.001
+    },
+    {
+      "a": {
+        "end": "END",
+        "wallId": "ring-mass-main-w2"
+      },
+      "b": {
+        "end": "START",
+        "wallId": "ring-mass-main-w3"
+      },
+      "evidence": {
+        "interpretation": "the outer wall faces traced on frame-asset-rzut-9c5a6a3685-ab2e021dac (MAIN, GARAGE), at the analyzer's own scale: 2.5186 cm/px, STRONG / CONFIRMED with 3 independent witnesses; heights: 4 registered elevation(s) give eaves 2.86 / 3.26 / 3.22 / 3.85 m and top 8.03 / 7.83 / 8.22 / 8.50 m (they disagree by 0.99 m)",
+        "properties": {
+          "height": "UNRESOLVED",
+          "polygon": "GEOMETRIC_INFERRED",
+          "thickness": "ASSUMED"
+        },
+        "source": "frame-asset-rzut-9c5a6a3685-ab2e021dac + frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-fro-42ab897a1d + frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-ogr-0666ba7633 + frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-d28831c6e0 + frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-ea0071d6fd",
+        "sourceIds": [
+          "src-frame-asset-rzut-9c5a6a3685-ab2e021dac",
+          "src-frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-fro-42ab897a1d",
+          "src-frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-ogr-0666ba7633",
+          "src-frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-d28831c6e0",
+          "src-frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-ea0071d6fd"
+        ],
+        "status": "GEOMETRIC_INFERRED"
+      },
+      "id": "ring-mass-main-j3",
+      "kind": "CORNER",
+      "owner": "ring-mass-main-w2",
+      "tolerance": 0.001
+    }
+  ],
+  "wallPanels": [
+    {
+      "bottom": [
+        {
+          "u": 0,
+          "y": 5.135442568834127
+        },
+        {
+          "u": 0.714350064983237,
+          "y": 4.502489309566643
+        }
+      ],
+      "end": {
+        "x": 3.102912,
+        "z": 3.9097000000000004
+      },
+      "evidence": {
+        "interpretation": "stated by the structure read: a gable dormer whose front continues the facade on roof-mass-main-minZ, 3.10..6.01 m along the front side, its eaves at 5.47 m, its ridge at 6.98 m (by the read’s own shares of the side and of the rise: a visual approximation, not a quantity); its front stands 0.36 m behind the facade's outer face (directly behind ring-mass-main-w0): the model keeps two walls out of one place",
+        "status": "VISUAL_INFERRED"
+      },
+      "hostId": "roof-mass-main-minZ",
+      "id": "dormer-front-15816e-cheek-l",
+      "levelId": "lvl-0",
+      "materialId": "mat-wall",
+      "role": "DORMER_CHEEK",
+      "start": {
+        "x": 3.102912,
+        "z": 4.624050064983237
+      },
+      "thickness": 0.2,
+      "top": [
+        {
+          "u": 0,
+          "y": 5.1808505275345835
+        },
+        {
+          "u": 0.714350064983237,
+          "y": 5.1808505275345835
+        }
+      ]
+    },
+    {
+      "bottom": [
+        {
+          "u": 0,
+          "y": 4.502489309566643
+        },
+        {
+          "u": 0.714350064983237,
+          "y": 5.135442568834127
+        }
+      ],
+      "end": {
+        "x": 6.011892,
+        "z": 4.624050064983237
+      },
+      "evidence": {
+        "interpretation": "stated by the structure read: a gable dormer whose front continues the facade on roof-mass-main-minZ, 3.10..6.01 m along the front side, its eaves at 5.47 m, its ridge at 6.98 m (by the read’s own shares of the side and of the rise: a visual approximation, not a quantity); its front stands 0.36 m behind the facade's outer face (directly behind ring-mass-main-w0): the model keeps two walls out of one place",
+        "status": "VISUAL_INFERRED"
+      },
+      "hostId": "roof-mass-main-minZ",
+      "id": "dormer-front-15816e-cheek-r",
+      "levelId": "lvl-0",
+      "materialId": "mat-wall",
+      "role": "DORMER_CHEEK",
+      "start": {
+        "x": 6.011892,
+        "z": 3.9097000000000004
+      },
+      "thickness": 0.2,
+      "top": [
+        {
+          "u": 0,
+          "y": 5.1808505275345835
+        },
+        {
+          "u": 0.714350064983237,
+          "y": 5.1808505275345835
+        }
+      ]
+    },
+    {
+      "bottom": [
+        {
+          "u": 0,
+          "y": 5.152250696354472
+        },
+        {
+          "u": 0.8857589755777218,
+          "y": 4.460468865709794
+        }
+      ],
+      "end": {
+        "x": 0.56,
+        "z": 11.140272
+      },
+      "evidence": {
+        "interpretation": "stated by the structure read: a gable dormer whose front continues the facade on roof-mass-main-minX, 8.61..11.14 m along the left side, its eaves at 5.47 m, its ridge at 6.98 m (by the read’s own shares of the side and of the rise: a visual approximation, not a quantity); its front stands 0.36 m behind the facade's outer face (directly behind ring-mass-main-w3): the model keeps two walls out of one place",
+        "status": "VISUAL_INFERRED"
+      },
+      "hostId": "roof-mass-main-minX",
+      "id": "dormer-left-f83a90-cheek-l",
+      "levelId": "lvl-0",
+      "materialId": "mat-wall",
+      "role": "DORMER_CHEEK",
+      "start": {
+        "x": 1.4457589755777218,
+        "z": 11.140272
+      },
+      "thickness": 0.2,
+      "top": [
+        {
+          "u": 0,
+          "y": 5.157389278653136
+        },
+        {
+          "u": 0.8857589755777218,
+          "y": 5.157389278653136
+        }
+      ]
+    },
+    {
+      "bottom": [
+        {
+          "u": 0,
+          "y": 4.460468865709794
+        },
+        {
+          "u": 0.8857589755777218,
+          "y": 5.152250696354472
+        }
+      ],
+      "end": {
+        "x": 1.4457589755777218,
+        "z": 8.6136
+      },
+      "evidence": {
+        "interpretation": "stated by the structure read: a gable dormer whose front continues the facade on roof-mass-main-minX, 8.61..11.14 m along the left side, its eaves at 5.47 m, its ridge at 6.98 m (by the read’s own shares of the side and of the rise: a visual approximation, not a quantity); its front stands 0.36 m behind the facade's outer face (directly behind ring-mass-main-w3): the model keeps two walls out of one place",
+        "status": "VISUAL_INFERRED"
+      },
+      "hostId": "roof-mass-main-minX",
+      "id": "dormer-left-f83a90-cheek-r",
+      "levelId": "lvl-0",
+      "materialId": "mat-wall",
+      "role": "DORMER_CHEEK",
+      "start": {
+        "x": 0.56,
+        "z": 8.6136
+      },
+      "thickness": 0.2,
+      "top": [
+        {
+          "u": 0,
+          "y": 5.157389278653136
+        },
+        {
+          "u": 0.8857589755777218,
+          "y": 5.157389278653136
+        }
+      ]
+    }
+  ],
+  "wallRings": [
+    {
+      "evidence": {
+        "interpretation": "the outer wall faces traced on frame-asset-rzut-9c5a6a3685-ab2e021dac (MAIN, GARAGE), at the analyzer's own scale: 2.5186 cm/px, STRONG / CONFIRMED with 3 independent witnesses; heights: 4 registered elevation(s) give eaves 2.86 / 3.26 / 3.22 / 3.85 m and top 8.03 / 7.83 / 8.22 / 8.50 m (they disagree by 0.99 m)",
+        "properties": {
+          "height": "UNRESOLVED",
+          "polygon": "GEOMETRIC_INFERRED",
+          "thickness": "ASSUMED"
+        },
+        "source": "frame-asset-rzut-9c5a6a3685-ab2e021dac + frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-fro-42ab897a1d + frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-ogr-0666ba7633 + frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-d28831c6e0 + frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-ea0071d6fd",
+        "sourceIds": [
+          "src-frame-asset-rzut-9c5a6a3685-ab2e021dac",
+          "src-frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-fro-42ab897a1d",
+          "src-frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-ogr-0666ba7633",
+          "src-frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-d28831c6e0",
+          "src-frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-ea0071d6fd"
+        ],
+        "status": "GEOMETRIC_INFERRED"
+      },
+      "id": "ring-mass-main",
+      "junctionIds": [
+        "ring-mass-main-j0",
+        "ring-mass-main-j1",
+        "ring-mass-main-j2",
+        "ring-mass-main-j3"
+      ],
+      "levelId": "lvl-0",
+      "wallIds": [
+        "ring-mass-main-w0",
+        "ring-mass-main-w1",
+        "ring-mass-main-w2",
+        "ring-mass-main-w3"
+      ]
+    }
+  ],
+  "walls": [
+    {
+      "baseOffset": 4.325278362079059,
+      "end": {
+        "x": 6.011892,
+        "z": 3.7097
+      },
+      "evidence": {
+        "interpretation": "stated by the structure read: a gable dormer whose front continues the facade on roof-mass-main-minZ, 3.10..6.01 m along the front side, its eaves at 5.47 m, its ridge at 6.98 m (by the read’s own shares of the side and of the rise: a visual approximation, not a quantity); its front stands 0.36 m behind the facade's outer face (directly behind ring-mass-main-w0): the model keeps two walls out of one place",
+        "status": "VISUAL_INFERRED"
+      },
+      "height": 2.3688011654555243,
+      "id": "dormer-front-15816e-front",
+      "kind": "EXTERIOR",
+      "levelId": "lvl-0",
+      "materialId": "mat-wall",
+      "start": {
+        "x": 3.102912,
+        "z": 3.7097
+      },
+      "thickness": 0.2,
+      "topProfile": {
+        "kind": "FOLLOW_ROOF_PLANES",
+        "planeIds": [
+          "dormer-front-15816e-roof-l",
+          "dormer-front-15816e-roof-r"
+        ]
+      }
+    },
+    {
+      "baseOffset": 4.3042679465616756,
+      "end": {
+        "x": 0.36,
+        "z": 8.6136
+      },
+      "evidence": {
+        "interpretation": "stated by the structure read: a gable dormer whose front continues the facade on roof-mass-main-minX, 8.61..11.14 m along the left side, its eaves at 5.47 m, its ridge at 6.98 m (by the read’s own shares of the side and of the rise: a visual approximation, not a quantity); its front stands 0.36 m behind the facade's outer face (directly behind ring-mass-main-w3): the model keeps two walls out of one place",
+        "status": "VISUAL_INFERRED"
+      },
+      "height": 2.3663503320914607,
+      "id": "dormer-left-f83a90-front",
+      "kind": "EXTERIOR",
+      "levelId": "lvl-0",
+      "materialId": "mat-wall",
+      "start": {
+        "x": 0.36,
+        "z": 11.140272
+      },
+      "thickness": 0.2,
+      "topProfile": {
+        "kind": "FOLLOW_ROOF_PLANES",
+        "planeIds": [
+          "dormer-left-f83a90-roof-l",
+          "dormer-left-f83a90-roof-r"
+        ]
+      }
+    },
+    {
+      "baseOffset": 0,
+      "end": {
+        "x": 9.3966,
+        "z": 10.842573
+      },
+      "evidence": {
+        "interpretation": "partition ink on the plan (frame-asset-rzut-9c5a6a3685-ab2e021dac), read in the sheet's wall colour; its height is not read",
+        "properties": {
+          "end": "SOURCE_DERIVED",
+          "height": "ASSUMED",
+          "start": "SOURCE_DERIVED",
+          "thickness": "SOURCE_DERIVED"
+        },
+        "source": "frame-asset-rzut-9c5a6a3685-ab2e021dac",
+        "status": "SOURCE_DERIVED"
+      },
+      "height": 2.7,
+      "id": "iw-H295-374",
+      "kind": "INTERIOR",
+      "levelId": "lvl-0",
+      "materialId": "mat-partition",
+      "start": {
+        "x": 5.629071,
+        "z": 10.842573
+      },
+      "thickness": 0.12593
+    },
+    {
+      "baseOffset": 0,
+      "end": {
+        "x": 9.3966,
+        "z": 9.306227
+      },
+      "evidence": {
+        "interpretation": "partition ink on the plan (frame-asset-rzut-9c5a6a3685-ab2e021dac), read in the sheet's wall colour; its height is not read",
+        "properties": {
+          "end": "SOURCE_DERIVED",
+          "height": "ASSUMED",
+          "start": "SOURCE_DERIVED",
+          "thickness": "SOURCE_DERIVED"
+        },
+        "source": "frame-asset-rzut-9c5a6a3685-ab2e021dac",
+        "status": "SOURCE_DERIVED"
+      },
+      "height": 2.7,
+      "id": "iw-H355-424",
+      "kind": "INTERIOR",
+      "levelId": "lvl-0",
+      "materialId": "mat-partition",
+      "start": {
+        "x": 6.762441,
+        "z": 9.306227
+      },
+      "thickness": 0.176302
+    },
+    {
+      "baseOffset": 0,
+      "end": {
+        "x": 9.3966,
+        "z": 9.003995
+      },
+      "evidence": {
+        "interpretation": "partition ink on the plan (frame-asset-rzut-9c5a6a3685-ab2e021dac), read in the sheet's wall colour; its height is not read",
+        "properties": {
+          "end": "SOURCE_DERIVED",
+          "height": "ASSUMED",
+          "start": "SOURCE_DERIVED",
+          "thickness": "SOURCE_DERIVED"
+        },
+        "source": "frame-asset-rzut-9c5a6a3685-ab2e021dac",
+        "status": "SOURCE_DERIVED"
+      },
+      "height": 2.7,
+      "id": "iw-H368-484",
+      "kind": "INTERIOR",
+      "levelId": "lvl-0",
+      "materialId": "mat-partition",
+      "start": {
+        "x": 8.160264,
+        "z": 9.003995
+      },
+      "thickness": 0.12593
+    },
+    {
+      "baseOffset": 0,
+      "end": {
+        "x": 9.3966,
+        "z": 6.334279
+      },
+      "evidence": {
+        "interpretation": "partition ink on the plan (frame-asset-rzut-9c5a6a3685-ab2e021dac), read in the sheet's wall colour; its height is not read",
+        "properties": {
+          "end": "SOURCE_DERIVED",
+          "height": "ASSUMED",
+          "start": "SOURCE_DERIVED",
+          "thickness": "SOURCE_DERIVED"
+        },
+        "source": "frame-asset-rzut-9c5a6a3685-ab2e021dac",
+        "status": "SOURCE_DERIVED"
+      },
+      "height": 2.7,
+      "id": "iw-H471-391",
+      "kind": "INTERIOR",
+      "levelId": "lvl-0",
+      "materialId": "mat-partition",
+      "start": {
+        "x": 4.730526,
+        "z": 6.334279
+      },
+      "thickness": 0.302232
+    },
+    {
+      "baseOffset": 0,
+      "end": {
+        "x": 4.646817,
+        "z": 6.623918
+      },
+      "evidence": {
+        "interpretation": "partition ink on the plan (frame-asset-rzut-9c5a6a3685-ab2e021dac), read in the sheet's wall colour; its height is not read",
+        "properties": {
+          "end": "SOURCE_DERIVED",
+          "height": "ASSUMED",
+          "start": "SOURCE_DERIVED",
+          "thickness": "SOURCE_DERIVED"
+        },
+        "source": "frame-asset-rzut-9c5a6a3685-ab2e021dac",
+        "status": "SOURCE_DERIVED"
+      },
+      "height": 2.7,
+      "id": "iw-V342-465",
+      "kind": "INTERIOR",
+      "levelId": "lvl-0",
+      "materialId": "mat-partition",
+      "start": {
+        "x": 4.646817,
+        "z": 3.6497
+      },
+      "thickness": 0.12593
+    },
+    {
+      "baseOffset": 0,
+      "end": {
+        "x": 5.629071,
+        "z": 13.5775
+      },
+      "evidence": {
+        "interpretation": "partition ink on the plan (frame-asset-rzut-9c5a6a3685-ab2e021dac), read in the sheet's wall colour; its height is not read",
+        "properties": {
+          "end": "SOURCE_DERIVED",
+          "height": "ASSUMED",
+          "start": "SOURCE_DERIVED",
+          "thickness": "SOURCE_DERIVED"
+        },
+        "source": "frame-asset-rzut-9c5a6a3685-ab2e021dac",
+        "status": "SOURCE_DERIVED"
+      },
+      "height": 2.7,
+      "id": "iw-V379-193",
+      "kind": "INTERIOR",
+      "levelId": "lvl-0",
+      "materialId": "mat-partition",
+      "start": {
+        "x": 5.629071,
+        "z": 8.739542
+      },
+      "thickness": 0.25186
+    },
+    {
+      "baseOffset": 0,
+      "end": {
+        "x": 6.762441,
+        "z": 10.809236
+      },
+      "evidence": {
+        "interpretation": "partition ink on the plan (frame-asset-rzut-9c5a6a3685-ab2e021dac), read in the sheet's wall colour; its height is not read",
+        "properties": {
+          "end": "SOURCE_DERIVED",
+          "height": "ASSUMED",
+          "start": "SOURCE_DERIVED",
+          "thickness": "SOURCE_DERIVED"
+        },
+        "source": "frame-asset-rzut-9c5a6a3685-ab2e021dac",
+        "status": "SOURCE_DERIVED"
+      },
+      "height": 2.7,
+      "id": "iw-V426-338",
+      "kind": "INTERIOR",
+      "levelId": "lvl-0",
+      "materialId": "mat-partition",
+      "start": {
+        "x": 6.762441,
+        "z": 7.664695
+      },
+      "thickness": 0.12593
+    },
+    {
+      "baseOffset": 0,
+      "end": {
+        "x": 6.913557,
+        "z": 6.334279
+      },
+      "evidence": {
+        "interpretation": "partition ink on the plan (frame-asset-rzut-9c5a6a3685-ab2e021dac), read in the sheet's wall colour; its height is not read",
+        "properties": {
+          "end": "SOURCE_DERIVED",
+          "height": "ASSUMED",
+          "start": "SOURCE_DERIVED",
+          "thickness": "SOURCE_DERIVED"
+        },
+        "source": "frame-asset-rzut-9c5a6a3685-ab2e021dac",
+        "status": "SOURCE_DERIVED"
+      },
+      "height": 2.7,
+      "id": "iw-V429-465",
+      "kind": "INTERIOR",
+      "levelId": "lvl-0",
+      "materialId": "mat-partition",
+      "start": {
+        "x": 6.913557,
+        "z": 3.6497
+      },
+      "thickness": 0.302232
+    },
+    {
+      "baseOffset": 0,
+      "end": {
+        "x": 9.6966,
+        "z": 3.3497
+      },
+      "evidence": {
+        "interpretation": "the outer wall faces traced on frame-asset-rzut-9c5a6a3685-ab2e021dac (MAIN, GARAGE), at the analyzer's own scale: 2.5186 cm/px, STRONG / CONFIRMED with 3 independent witnesses; heights: 4 registered elevation(s) give eaves 2.86 / 3.26 / 3.22 / 3.85 m and top 8.03 / 7.83 / 8.22 / 8.50 m (they disagree by 0.99 m)",
+        "properties": {
+          "height": "UNRESOLVED",
+          "polygon": "GEOMETRIC_INFERRED",
+          "thickness": "ASSUMED"
+        },
+        "source": "frame-asset-rzut-9c5a6a3685-ab2e021dac + frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-fro-42ab897a1d + frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-ogr-0666ba7633 + frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-d28831c6e0 + frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-ea0071d6fd",
+        "sourceIds": [
+          "src-frame-asset-rzut-9c5a6a3685-ab2e021dac",
+          "src-frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-fro-42ab897a1d",
+          "src-frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-ogr-0666ba7633",
+          "src-frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-d28831c6e0",
+          "src-frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-ea0071d6fd"
+        ],
+        "status": "GEOMETRIC_INFERRED"
+      },
+      "height": 4.006299,
+      "id": "ring-mass-main-w0",
+      "kind": "EXTERIOR",
+      "levelId": "lvl-0",
+      "materialId": "mat-wall",
+      "start": {
+        "x": 0,
+        "z": 3.3497
+      },
+      "thickness": 0.3
+    },
+    {
+      "baseOffset": 0,
+      "end": {
+        "x": 9.6966,
+        "z": 13.8775
+      },
+      "evidence": {
+        "interpretation": "the outer wall faces traced on frame-asset-rzut-9c5a6a3685-ab2e021dac (MAIN, GARAGE), at the analyzer's own scale: 2.5186 cm/px, STRONG / CONFIRMED with 3 independent witnesses; heights: 4 registered elevation(s) give eaves 2.86 / 3.26 / 3.22 / 3.85 m and top 8.03 / 7.83 / 8.22 / 8.50 m (they disagree by 0.99 m)",
+        "properties": {
+          "height": "UNRESOLVED",
+          "polygon": "GEOMETRIC_INFERRED",
+          "thickness": "ASSUMED"
+        },
+        "source": "frame-asset-rzut-9c5a6a3685-ab2e021dac + frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-fro-42ab897a1d + frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-ogr-0666ba7633 + frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-d28831c6e0 + frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-ea0071d6fd",
+        "sourceIds": [
+          "src-frame-asset-rzut-9c5a6a3685-ab2e021dac",
+          "src-frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-fro-42ab897a1d",
+          "src-frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-ogr-0666ba7633",
+          "src-frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-d28831c6e0",
+          "src-frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-ea0071d6fd"
+        ],
+        "status": "GEOMETRIC_INFERRED"
+      },
+      "height": 4.023106,
+      "id": "ring-mass-main-w1",
+      "kind": "EXTERIOR",
+      "levelId": "lvl-0",
+      "materialId": "mat-wall",
+      "start": {
+        "x": 9.6966,
+        "z": 3.3497
+      },
+      "thickness": 0.3
+    },
+    {
+      "baseOffset": 0,
+      "end": {
+        "x": 0,
+        "z": 13.8775
+      },
+      "evidence": {
+        "interpretation": "the outer wall faces traced on frame-asset-rzut-9c5a6a3685-ab2e021dac (MAIN, GARAGE), at the analyzer's own scale: 2.5186 cm/px, STRONG / CONFIRMED with 3 independent witnesses; heights: 4 registered elevation(s) give eaves 2.86 / 3.26 / 3.22 / 3.85 m and top 8.03 / 7.83 / 8.22 / 8.50 m (they disagree by 0.99 m)",
+        "properties": {
+          "height": "UNRESOLVED",
+          "polygon": "GEOMETRIC_INFERRED",
+          "thickness": "ASSUMED"
+        },
+        "source": "frame-asset-rzut-9c5a6a3685-ab2e021dac + frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-fro-42ab897a1d + frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-ogr-0666ba7633 + frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-d28831c6e0 + frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-ea0071d6fd",
+        "sourceIds": [
+          "src-frame-asset-rzut-9c5a6a3685-ab2e021dac",
+          "src-frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-fro-42ab897a1d",
+          "src-frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-ogr-0666ba7633",
+          "src-frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-d28831c6e0",
+          "src-frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-ea0071d6fd"
+        ],
+        "status": "GEOMETRIC_INFERRED"
+      },
+      "height": 4.006299,
+      "id": "ring-mass-main-w2",
+      "kind": "EXTERIOR",
+      "levelId": "lvl-0",
+      "materialId": "mat-wall",
+      "start": {
+        "x": 9.6966,
+        "z": 13.8775
+      },
+      "thickness": 0.3
+    },
+    {
+      "baseOffset": 0,
+      "end": {
+        "x": 0,
+        "z": 3.3497
+      },
+      "evidence": {
+        "interpretation": "the outer wall faces traced on frame-asset-rzut-9c5a6a3685-ab2e021dac (MAIN, GARAGE), at the analyzer's own scale: 2.5186 cm/px, STRONG / CONFIRMED with 3 independent witnesses; heights: 4 registered elevation(s) give eaves 2.86 / 3.26 / 3.22 / 3.85 m and top 8.03 / 7.83 / 8.22 / 8.50 m (they disagree by 0.99 m)",
+        "properties": {
+          "height": "UNRESOLVED",
+          "polygon": "GEOMETRIC_INFERRED",
+          "thickness": "ASSUMED"
+        },
+        "source": "frame-asset-rzut-9c5a6a3685-ab2e021dac + frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-fro-42ab897a1d + frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-ogr-0666ba7633 + frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-d28831c6e0 + frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-ea0071d6fd",
+        "sourceIds": [
+          "src-frame-asset-rzut-9c5a6a3685-ab2e021dac",
+          "src-frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-fro-42ab897a1d",
+          "src-frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-ogr-0666ba7633",
+          "src-frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-d28831c6e0",
+          "src-frame-asset-gotowy-projekt-dom-w-rukoli-4-elewacja-boc-ea0071d6fd"
+        ],
+        "status": "GEOMETRIC_INFERRED"
+      },
+      "height": 4.023106,
+      "id": "ring-mass-main-w3",
+      "kind": "EXTERIOR",
+      "levelId": "lvl-0",
+      "materialId": "mat-wall",
+      "start": {
+        "x": 0,
+        "z": 13.8775
+      },
+      "thickness": 0.3
+    }
+  ],
+  "windows": [
+    {
+      "divisions": 1,
+      "frameDepth": 0.08,
+      "frameInset": 0.12,
+      "frameWidth": 0.07,
+      "glassThickness": 0.024,
+      "id": "op-fix-front-827f2f-unit",
+      "materialId": "mat-glass",
+      "openingId": "op-fix-front-827f2f"
+    },
+    {
+      "divisions": 1,
+      "frameDepth": 0.08,
+      "frameInset": 0.12,
+      "frameWidth": 0.07,
+      "glassThickness": 0.024,
+      "id": "op-fix-front-c6a1cb-unit",
+      "materialId": "mat-glass",
+      "openingId": "op-fix-front-c6a1cb"
+    },
+    {
+      "divisions": 1,
+      "frameDepth": 0.08,
+      "frameInset": 0.12,
+      "frameWidth": 0.07,
+      "glassThickness": 0.024,
+      "id": "op-fix-left-186390-unit",
+      "materialId": "mat-glass",
+      "openingId": "op-fix-left-186390"
+    },
+    {
+      "divisions": 1,
+      "frameDepth": 0.08,
+      "frameInset": 0.12,
+      "frameWidth": 0.07,
+      "glassThickness": 0.024,
+      "id": "op-fix-left-3c834a-unit",
+      "materialId": "mat-glass",
+      "openingId": "op-fix-left-3c834a"
+    },
+    {
+      "divisions": 1,
+      "frameDepth": 0.08,
+      "frameInset": 0.12,
+      "frameWidth": 0.07,
+      "glassThickness": 0.024,
+      "id": "op-fix-left-53fca0-unit",
+      "materialId": "mat-glass",
+      "openingId": "op-fix-left-53fca0"
+    },
+    {
+      "divisions": 1,
+      "frameDepth": 0.08,
+      "frameInset": 0.12,
+      "frameWidth": 0.07,
+      "glassThickness": 0.024,
+      "id": "op-fix-left-9421cd-unit",
+      "materialId": "mat-glass",
+      "openingId": "op-fix-left-9421cd"
+    },
+    {
+      "divisions": 1,
+      "frameDepth": 0.08,
+      "frameInset": 0.12,
+      "frameWidth": 0.07,
+      "glassThickness": 0.024,
+      "id": "op-fix-left-eed9cf-unit",
+      "materialId": "mat-glass",
+      "openingId": "op-fix-left-eed9cf"
+    },
+    {
+      "divisions": 1,
+      "frameDepth": 0.08,
+      "frameInset": 0.12,
+      "frameWidth": 0.07,
+      "glassThickness": 0.024,
+      "id": "op-fix-rear-40bd3f-unit",
+      "materialId": "mat-glass",
+      "openingId": "op-fix-rear-40bd3f"
+    },
+    {
+      "divisions": 1,
+      "frameDepth": 0.08,
+      "frameInset": 0.12,
+      "frameWidth": 0.07,
+      "glassThickness": 0.024,
+      "id": "op-fix-rear-c5e5c3-unit",
+      "materialId": "mat-glass",
+      "openingId": "op-fix-rear-c5e5c3"
+    },
+    {
+      "divisions": 1,
+      "frameDepth": 0.08,
+      "frameInset": 0.12,
+      "frameWidth": 0.07,
+      "glassThickness": 0.024,
+      "id": "op-fix-right-ca1751-unit",
+      "materialId": "mat-glass",
+      "openingId": "op-fix-right-ca1751"
+    }
+  ]
+}
