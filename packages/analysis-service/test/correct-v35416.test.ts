@@ -867,7 +867,7 @@ describe('H5 (ADR-H5-3): ADD_PERGOLA — an open frame from two registered eleva
     const out = runBoth(m, [pergola(m, [-2.5, 0], { box: boxOf(2, 6.3, 0, 2.6) })])
     const r = out.records[0]
     expect(JSON.stringify(r.bound), r.why).toMatch(/snapped/)
-    expect((r.bound as { values: { a1: number } }).values.a1).toBeCloseTo(6, 3)
+    expect(Number((r.bound?.values as Record<string, number> | undefined)?.a1)).toBeCloseTo(6, 3)
     // counter-trial: a wall crossing well inside the run is the house
     expect(runBoth(m, [pergola(m, [-2.5, 0], { box: boxOf(2, 8, 0, 2.6) })]).records[0].code).toBe('INSIDE_BUILDING')
   })
