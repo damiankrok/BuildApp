@@ -157,7 +157,11 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     private val prefs = application.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
 
     init {
-        viewer = viewer.copy(grid = prefs.getBoolean(KEY_GRID, false), presentation = StartLook.of(prefs.getString(KEY_LOOK, null)))
+        viewer = viewer.copy(
+            grid = prefs.getBoolean(KEY_GRID, false),
+            presentation = StartLook.of(prefs.getString(KEY_LOOK, null)),
+            effects = StartEffects.of(prefs.getString(KEY_EFFECTS, null), lowRamDevice()),
+        )
         (StartChoice.of(scenes, lastChosen()))?.let { open(it, chosen = false) }
             ?: run { screen = ScreenState.Failed("no scene bundles in this build", null) }
     }
@@ -1461,6 +1465,17 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         viewer = viewer.clearSelection()
     }
 
+    /** The HDR look's effects (full, or lighter for a weaker phone), remembered for the next start. */
+    fun setEffects(quality: com.buildplan.preview.presentation.EffectsQuality) {
+        if (viewer.effects == quality) return
+        viewer = viewer.withEffects(quality)
+        prefs.edit().putString(KEY_EFFECTS, quality.name).apply()
+    }
+
+    /** A phone the platform itself calls low on memory starts the HDR look with the lighter effects. */
+    private fun lowRamDevice(): Boolean =
+        (getApplication<android.app.Application>().getSystemService(android.content.Context.ACTIVITY_SERVICE) as? android.app.ActivityManager)?.isLowRamDevice == true
+
     /** The reference grid under the house (variant C: off unless the owner turns it on), remembered for the next start. */
     fun setGrid(on: Boolean) {
         if (viewer.grid == on) return
@@ -1500,6 +1515,9 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
 
         /** v3.56.0: the look last chosen. */
         const val KEY_LOOK = "look"
+
+        /** The HDR look's effects quality last chosen (`EffectsQuality`). */
+        const val KEY_EFFECTS = "effectsQuality"
 
         /** v3.56.0: the owner's names for a house's rooms, one entry per scene key. */
         const val KEY_ROOM_NAMES = "roomNames"
@@ -1571,6 +1589,16 @@ object StartLook {
     val DEFAULT = PresentationMode.REALISTIC
 
     fun of(saved: String?): PresentationMode = PresentationMode.entries.firstOrNull { it.name == saved } ?: DEFAULT
+}
+
+/**
+ * The HDR look's effects a start uses: the ones last chosen, else FULL — or LIGHT on a phone the platform calls low
+ * on memory, until the owner chooses.
+ */
+object StartEffects {
+    fun of(saved: String?, lowRamDevice: Boolean): com.buildplan.preview.presentation.EffectsQuality =
+        com.buildplan.preview.presentation.EffectsQuality.entries.firstOrNull { it.name == saved }
+            ?: if (lowRamDevice) com.buildplan.preview.presentation.EffectsQuality.LIGHT else com.buildplan.preview.presentation.EffectsQuality.FULL
 }
 
 /** Why a chosen turntable is not turning: said in the menu, never only shown by a missing check mark. */

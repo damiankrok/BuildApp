@@ -77,6 +77,7 @@ fun PresentationMode.labelRes(): Int = when (this) {
     PresentationMode.REALISTIC -> R.string.look_realistic
     PresentationMode.DETAILED -> R.string.look_detailed
     PresentationMode.FAIRYTALE -> R.string.look_fairytale
+    PresentationMode.CINEMATIC -> R.string.look_cinematic
     PresentationMode.SUNLIGHT -> R.string.look_sunlight
     PresentationMode.TECHNICAL -> R.string.look_technical
     PresentationMode.XRAY -> R.string.look_xray
@@ -93,6 +94,7 @@ fun PresentationMode.descriptionRes(): Int = when (this) {
     PresentationMode.REALISTIC -> R.string.look_realistic_description
     PresentationMode.DETAILED -> R.string.look_detailed_description
     PresentationMode.FAIRYTALE -> R.string.look_fairytale_description
+    PresentationMode.CINEMATIC -> R.string.look_cinematic_description
     PresentationMode.SUNLIGHT -> R.string.look_sunlight_description
     PresentationMode.TECHNICAL -> R.string.look_technical_description
     PresentationMode.XRAY -> R.string.look_xray_description
@@ -114,6 +116,7 @@ fun PresentationMode.railLabelRes(): Int = when (this) {
     PresentationMode.REALISTIC -> R.string.look_rail_realistic
     PresentationMode.DETAILED -> R.string.look_rail_detailed
     PresentationMode.FAIRYTALE -> R.string.look_rail_fairytale
+    PresentationMode.CINEMATIC -> R.string.look_rail_cinematic
     PresentationMode.SUNLIGHT -> R.string.look_rail_sunlight
     PresentationMode.TECHNICAL -> R.string.look_rail_technical
     PresentationMode.XRAY -> R.string.look_rail_xray

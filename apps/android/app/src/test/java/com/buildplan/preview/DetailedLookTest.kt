@@ -41,7 +41,9 @@ class DetailedLookTest {
         assertEquals(8f, r["DECK_BOARDS:${GeometryPart.TERRACE_COVER}"])
         assertEquals(1f, r["TIMBER_VERTICAL:${GeometryPart.SURFACE_REGION}"])
         assertTrue(r.keys.none { it.startsWith("RENDER") })
-        for (mode in PresentationMode.entries.filter { it != PresentationMode.DETAILED && it != PresentationMode.REALISTIC && it != PresentationMode.FAIRYTALE }) assertTrue("$mode", patternsOf(mode).isEmpty())
+        // the HDR look draws exactly the as-built finishes: only its light and post-processing differ
+        assertEquals(r, patternsOf(PresentationMode.CINEMATIC))
+        for (mode in PresentationMode.entries.filter { it != PresentationMode.DETAILED && it != PresentationMode.REALISTIC && it != PresentationMode.FAIRYTALE && it != PresentationMode.CINEMATIC }) assertTrue("$mode", patternsOf(mode).isEmpty())
         val o = scene.objects.first { it.hasGeometry }
         assertArrayEquals(floatArrayOf(0f, 0f, 0f, 0f), PresentationMode.MODEL.patternOf(o.parts.first(), null), 0f)
     }
