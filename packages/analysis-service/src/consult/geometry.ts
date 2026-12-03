@@ -106,7 +106,7 @@ export function bindRoofFeature(p: ProposedCorrection, ctx: { revision: string; 
  * Stage H7: the structure read's CROSS roof regions that are wall dormers. The read (form-read/3) states every roof
  * region on its own, and names a gabled wall dormer more than about 2 m wide a CROSS region with its span on the
  * elevation that shows it, its own eaves and ridge. A model built by LOCAL holds one roof per body: until now such a
- * statement reached no consumer (lucernie-style houses: "R2 CROSS on the FRONT, 0.37–0.63, eaves 4.6 m, VALLEY with
+ * statement reached no consumer (a house of stage H7: "R2 CROSS on the FRONT, 0.37–0.63, eaves 4.6 m, VALLEY with
  * R1" — and no dormer built). A region no wider than a dormer may be (`ROOF_FEATURE_BOUNDS.maxEaveShare` of the side)
  * whose own eaves stand clearly above the main eaves (a share of the main rise) is a wall dormer over the facade: it is
  * handed to the drawings' solver's rebuild as a GABLE_DORMER with a FLUSH front, by the read's own shares — of its
