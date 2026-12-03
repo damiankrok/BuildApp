@@ -698,6 +698,8 @@ export async function consultAnalysis(input: AnalysisInput, options: AnalysisOpt
     // without its own transport the outline read uses the metric read's (then the rounds'), recorded under that role and
     // with its step (PLAN_OUTLINE) in the request file
     ...(wiring.outlineModel ? { outlineModel: log.wrap(wiring.outlineModel, 'OUTLINE', { ...v, outline: PLAN_OUTLINE_VERSION }) } : {}),
+    // H5: the description's own transport is recorded too (the first deep run's description went unlogged)
+    ...(wiring.describeModel ? { describeModel: log.wrap(wiring.describeModel, 'ROUNDS', { ...v, describe: MODEL_DESCRIBE_PROMPT_VERSION }) } : {}),
     ...(wiring.spend ? { spend: log.wrapSpend(wiring.spend) } : {}),
   }
   try {

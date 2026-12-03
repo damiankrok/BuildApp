@@ -706,6 +706,20 @@ describe('v3.54.17 R3 the sketch channel: what the sketch leaves out, and what i
     expect(JSON.stringify(run(planned, [upd('SKETCH', 0.6)]).records[0].bound ?? {})).not.toMatch(/planKept/)
     expect(JSON.stringify(run(planned, [upd('CONTROL', 0.25)]).records[0].bound ?? {})).not.toMatch(/planKept/)
   })
+  it('H5 (ADR-H5-5): a glazed door read under a raked head is glazed with a window unit, not refused; a level one stays a door', () => {
+    const m = build(program())
+    const add = (raked: boolean) => propose(m, { proposalId: `raked-${raked}`, operation: 'ADD_OPENING', patch: { box: boxOf(4.0, 4.8, 0.9, 2.1), kind: 'GLAZED_DOOR', ...(raked ? { headLeftY: row(2.1), headRightY: row(1.95) } : {}) } })
+    const r = run(m, [add(true)])
+    expect(r.records[0].status, r.records[0].why).toBe('COMMITTED')
+    expect(JSON.stringify(r.records[0].bound)).toMatch(/rakedFill/)
+    const id = (r.records[0].bound as { ids: string[] }).ids[0]
+    expect(r.model.windows.some((w) => w.openingId === id)).toBe(true)
+    expect(r.model.doors.some((d) => d.openingId === id)).toBe(false)
+    const level = run(m, [add(false)])
+    const lid = (level.records[0].bound as { ids: string[] }).ids[0]
+    expect(JSON.stringify(level.records[0].bound)).not.toMatch(/rakedFill/)
+    if (level.records[0].status === 'COMMITTED') expect(level.model.doors.some((d) => d.openingId === lid)).toBe(true)
+  })
   it('H5 (ADR-H5-2): an opening mostly within the new shape is absorbed, the part outside named; one mostly outside is refused', () => {
     const withQ = (offset: number, width: number) => inject(build(program()), [
       { type: 'cutOpening', id: 'P', wallId: 'g-w0', kind: 'WINDOW', offset: 3.0, sill: 0.9, width: 0.6, height: 1.2 }, { type: 'placeWindow', id: 'P-unit', openingId: 'P' },

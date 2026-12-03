@@ -736,19 +736,26 @@ function bindOpening(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
   if (displaced.length > 0) (record.bound as { displaced?: Record<string, number | null> }).displaced = displacedZ
   if (u0 < -0.01 || u0 + width > L + 0.01) return { status: 'INVALID', code: 'HOST_TOO_SHORT', why: `${host.id} is ${L.toFixed(2)} m long; the opening would run ${u0.toFixed(2)}..${(u0 + width).toFixed(2)} m along it`, record }
   const oldFills = existing ? [...m.windows.filter((w) => w.openingId === existing.id).map((w) => ({ coll: 'windows', id: w.id })), ...m.doors.filter((d) => d.openingId === existing.id).map((d) => ({ coll: 'doors', id: d.id }))] : []
-  const fillId = oldFills[0] && ((oldFills[0].coll === 'windows') === (kind === 'WINDOW')) ? oldFills[0].id : `${id}-${kind === 'WINDOW' ? 'unit' : 'leaf'}`
+  // H5 (ADR-H5-5): a door leaf takes a level head only (the model's rule); a glazed opening the source draws up under a
+  // raked head — a gable glazing read as a GLAZED_WALL or a glazed door — was refused whole (FILL_PROFILE_UNSUPPORTED) and
+  // the glazing lost. It is cut as drawn and glazed with a window unit; a door within it is its module's business
+  // (SET_MODULE: a balcony door with a transom). The kind the reading named is kept in the record.
+  const rakedGlazing = head !== undefined && (kind === 'GLAZED_DOOR' || kind === 'DOOR')
+  if (rakedGlazing) (record.bound as { rakedFill?: string }).rakedFill = `${kind} under a raked head: glazed with a window unit`
+  const fillKind = rakedGlazing ? 'WINDOW' : kind
+  const fillId = oldFills[0] && ((oldFills[0].coll === 'windows') === (fillKind === 'WINDOW')) ? oldFills[0].id : `${id}-${fillKind === 'WINDOW' ? 'unit' : 'leaf'}`
   const commands: BuildingCommand[] = [
     ...absorbed.map((o) => ({ type: 'removeFeature' as const, targetId: o.id, cascade: true })),
     ...displaced.map((o) => ({ type: 'removeFeature' as const, targetId: o.id, cascade: true })),
     ...(existing ? [{ type: 'removeFeature' as const, targetId: existing.id, cascade: true }] : []),
-    { type: 'cutOpening', id, wallId: host.id, kind: kind === 'WINDOW' ? 'WINDOW' : 'DOOR', offset: Math.max(0, u0), sill, width, height, ...(head ? { head } : {}) },
-    ...fillCommands(m, id, kind, fillId, host.thickness),
+    { type: 'cutOpening', id, wallId: host.id, kind: fillKind === 'WINDOW' ? 'WINDOW' : 'DOOR', offset: Math.max(0, u0), sill, width, height, ...(head ? { head } : {}) },
+    ...fillCommands(m, id, fillKind, fillId, host.thickness),
   ]
   // the re-cut opening's own relationships (an alignment LOCAL drew with an opening round the corner) go with the old cut
   const gone = [...(existing ? [existing.id] : []), ...absorbed.map((o) => o.id), ...displaced.map((o) => o.id)]
   const oldRels = m.relationships.filter((r) => gone.includes(r.from) || gone.includes(r.to)).map((r) => `relationships:${r.id}`)
   const absorbedKeys = [...absorbed, ...displaced].flatMap((o) => [`openings:${o.id}`, ...m.windows.filter((w) => w.openingId === o.id).map((w) => `windows:${w.id}`), ...m.doors.filter((d) => d.openingId === o.id).map((d) => `doors:${d.id}`)])
-  return { commands, allowed: [`openings:${id}`, ...oldFills.map((x) => `${x.coll}:${x.id}`), `${kind === 'WINDOW' ? 'windows' : 'doors'}:${fillId}`, ...oldRels, ...absorbedKeys], expect: { kind: 'OPENING', id, view, box, shape: head ? proposedShape : box, levelId: host.levelId, openingKind: kind as OpeningPatchKindExact, ...(fillFrom ? { fillChangeFrom: fillFrom } : {}), ...(followsReading ? { adopted: true as const } : {}) }, record }
+  return { commands, allowed: [`openings:${id}`, ...oldFills.map((x) => `${x.coll}:${x.id}`), `${fillKind === 'WINDOW' ? 'windows' : 'doors'}:${fillId}`, ...oldRels, ...absorbedKeys], expect: { kind: 'OPENING', id, view, box, shape: head ? proposedShape : box, levelId: host.levelId, openingKind: fillKind as OpeningPatchKindExact, ...(fillFrom ? { fillChangeFrom: fillFrom } : {}), ...(followsReading ? { adopted: true as const } : {}) }, record }
 }
 
 /**
