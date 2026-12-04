@@ -167,10 +167,12 @@ private fun HouseWorkspaceContent(
     )
     Box(Modifier.fillMaxSize().background(Palette.Ground)) {
         when (val screen = model.screen) {
-            is ScreenState.Loading -> WorkspaceMessage(stringResource(R.string.house_loading), null, context)
+            // The loading words are the loader's own, under the house mark (HouseLoaderHost below).
+            is ScreenState.Loading -> WorkspaceMessage("", null, context)
             is ScreenState.Failed -> WorkspaceMessage(stringResource(R.string.house_failed), screen, context)
             is ScreenState.Ready -> ReadyWorkspace(model, progress, screen.scene, context, sheet, onCloseSheet)
         }
+        HouseLoaderHost(loading = model.screen is ScreenState.Loading, failed = model.screen is ScreenState.Failed)
     }
     when (sheet) {
         // The stages are the Etapy panel now: the workspace opens it (and closes this request) itself.
@@ -1192,7 +1194,7 @@ private fun WorkspaceMessage(title: String, failed: ScreenState.Failed?, context
         }
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             Column(Modifier.padding(Space.xxl), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.s)) {
-                Text(title, style = MaterialTheme.typography.titleMedium, color = Palette.Ink)
+                if (title.isNotEmpty()) Text(title, style = MaterialTheme.typography.titleMedium, color = Palette.Ink)
                 if (failed != null) LoadProblem(failed.problem, failed.message)
             }
         }
