@@ -12,6 +12,17 @@
 
 ## Current summary (read first)
 
+- **v3.64.0 (2026-12-04): guest mode, the brand mark as vector layers, the loading mark v2 — APK 1386.**
+  OWNER: a nice app with Marcówki only, analysis and house switching hidden, to send to someone; a professional logo
+  animation; API analysis paused. Guest mode (`PreviewViewModel.guestMode`, on by default): the showcase house alone, no
+  house menu, source sheet, analysis or status pills; a long press on the house pill switches it. The OWNER's logo is
+  rebuilt as named vector layers from one design source (`apps/android/design/brand/design.py` → SVG + generated
+  `ui/brand/BrandMarkArt.kt`, drawn by `BrandMark.kt`; tree line traced from the OWNER's picture, numbers only). Loading
+  mark (`HouseLoaderMotion`, `HouseLoader`): no tile; the roof lifts clear into a ring as long as the roof, the house
+  steps back so the ring never touches it, the ring stops at the top, folds and settles; the logo leaves on the ground
+  and the model is revealed through an opening circle (no cross-fade); the house's entrance waits for the reveal. No
+  system splash icon (values-v31). Launcher icon unchanged (the OWNER's bitmap). Roof-audit agent paused, not merged.
+  `lintDebug` still fails on a pre-existing `ProduceStateDoesNotAssignValue` in `DescribingPanel.kt` (not touched).
 - **v3.63.0 (2026-12-03): stage H7's four difficult-roof houses ship; a new launcher icon — APK 1383.**
   Report `stage-reports/artifacts/v3620/STAGE_H7.md`. Shipped beside Marcówki and Bakopy (`lucernie-v3630`,
   `rukoli-v3630`, `werbenach-v3630`, `jablonkach-v3630`, owner-v3630): three are recorded API answers replayed through the
