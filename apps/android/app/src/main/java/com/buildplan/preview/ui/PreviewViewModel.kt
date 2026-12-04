@@ -159,10 +159,11 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     /**
      * Guest mode (OWNER, 2026-12-04: "ładną apkę tylko z Marcówkami z ukrytą opcją analizy i zmiany domu, chcę komuś
      * wysłać, aby obejrzał dom"): the app shows the showcase house alone — no house menu, no source sheet, no analysis,
-     * no status about analyses. Everything stays in the build; a long press on the house pill turns it off (and on
-     * again). On by default, so a copy sent to someone opens straight on the house.
+     * no status about analyses. Everything stays in the build; a long press on the house pill turns it on and off.
+     * Off by default since v3.64.1 (OWNER, 2026-12-04: "wracamy do normalnej wersji, z wyborem domów"); the key is
+     * new, so a phone that had APK 1386's default does not stay in guest mode.
      */
-    var guestMode by mutableStateOf(prefs.getBoolean(KEY_GUEST, true))
+    var guestMode by mutableStateOf(prefs.getBoolean(KEY_GUEST, false))
         private set
 
     fun switchGuestMode(on: Boolean) {
@@ -1534,7 +1535,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
 
         /** v3.56.0: whether the house does things by itself (the entrance, the sway, the sun, the openings). */
         const val KEY_ALIVE = "aliveHouse"
-        const val KEY_GUEST = "guestMode"
+        const val KEY_GUEST = "guestModeV2"
 
         /** v3.57.0: the scenery moves at most this often. */
         const val SCENERY_FRAME_MS = 33L
