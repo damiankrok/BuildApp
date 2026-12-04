@@ -219,7 +219,8 @@ export function pictureOf(raster: Raster, mark?: (data: Uint8ClampedArray, w: nu
   return { png: encodePng({ width: w, height: h, data }), width: w, height: h, scale: k }
 }
 
-async function send(ctx: Ctx, note: string, system: string, content: unknown[], tool: unknown, pictures: number): Promise<{ turn: ModelTurn; usd: number } | { failed: string }> {
+/** One billed request with its reservation and settlement (H8: also the plan read's). */
+export async function sendOne(ctx: Ctx, note: string, system: string, content: unknown[], tool: unknown, pictures: number): Promise<{ turn: ModelTurn; usd: number } | { failed: string }> {
   const textChars = system.length + JSON.stringify(content.filter((c) => (c as { type: string }).type === 'text')).length + JSON.stringify(tool).length
   const reserveUsd = reserveOf(ctx.price, Math.ceil(textChars / 2.5) + pictures * 2600, ctx.model.maxOutputTokens, ctx.model.cache)
   let reservation: { id: string; usd: number } | undefined
@@ -276,7 +277,7 @@ export async function readDimensions(ctx: Ctx, frames: readonly MetricFrame[]): 
       { type: 'text', text: `A ${f.kind === 'PLAN' ? `floor plan (${f.storey.toLowerCase()} storey)` : 'section'} of a house — "${f.caption}". The picture is ${pic.width} × ${pic.height} px; give every position in its pixels.` },
       { type: 'image', source: { type: 'base64', media_type: 'image/png', data: Buffer.from(pic.png).toString('base64') } },
     ]
-    const r = await send(ctx, `metric read ${f.frameId}`, METRIC_READ_SYSTEM, content, READ_TOOL, 1)
+    const r = await sendOne(ctx, `metric read ${f.frameId}`, METRIC_READ_SYSTEM, content, READ_TOOL, 1)
     if ('failed' in r) {
       ctx.record?.({ at: (ctx.now ?? (() => new Date()))().toISOString(), kind: 'METRIC_READ_FAILED', frameId: f.frameId, why: r.failed })
       out.push({ frameId: f.frameId, raw: null, observations: [], refused: [r.failed], usd: 0, model: ctx.model.model, promptVersion: METRIC_READ_PROMPT_VERSION })
@@ -448,7 +449,7 @@ export async function verifyLocal(ctx: Ctx, frames: readonly MetricFrame[], tabl
       { type: 'text', text: `The analyzer's readings on this ${f.kind === 'PLAN' ? 'floor plan' : 'section'} (picture ${pic.width} × ${pic.height} px):\n${lines.join('\n')}` },
       { type: 'image', source: { type: 'base64', media_type: 'image/png', data: Buffer.from(pic.png).toString('base64') } },
     ]
-    const r = await send(ctx, `metric verify ${f.frameId}`, METRIC_VERIFY_SYSTEM, content, VERIFY_TOOL, 1)
+    const r = await sendOne(ctx, `metric verify ${f.frameId}`, METRIC_VERIFY_SYSTEM, content, VERIFY_TOOL, 1)
     if ('failed' in r) {
       out.push({ frameId: f.frameId, raw: null, verdicts: [], refused: [r.failed], usd: 0, promptVersion: METRIC_VERIFY_PROMPT_VERSION })
       continue

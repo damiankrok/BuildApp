@@ -49,10 +49,12 @@ import { resolveWitness, WITNESS_RESOLVER_VERSION } from './resolve.js'
 import { bindBuildMassing, bindSetOutline, bindSetRoof, MAX_OVERHANG_M } from '../massing/ops.js'
 import type { MassingObservations } from '../massing/ops.js'
 import { bindBuildInterior } from './interior.js'
+import { bindAddDoor, bindAddWall, bindRemoveWall, bindUpdateWall, isWallOperation } from './walls.js'
+import type { WallOpeningStatement, WallStatement } from './walls.js'
 import { bindSetRoofJoin } from './roof-join-op.js'
 import type { InteriorObservation } from './interior.js'
 
-export const CORRECTION_EXECUTOR_VERSION = '1.16.0' as const
+export const CORRECTION_EXECUTOR_VERSION = '1.17.0' as const
 
 export type Side = 'FRONT' | 'RIGHT' | 'REAR' | 'LEFT'
 export const SIDES: readonly Side[] = ['FRONT', 'RIGHT', 'REAR', 'LEFT']
@@ -109,7 +111,11 @@ export type CorrectionProposal = {
   /** METRIC (v3.54.17 R3): made by the analyzer from the independent metric read's printed dimensions. */
   /** v3.54.19 ADD_PLAN_OPENING: a gap the plan draws in a wall (its span along the side, metres of the model) with the kind, sill and height one metric reading of that side's elevation gives for the same stretch. */
   planOpening?: { side: Side; a0: number; a1: number; kind: OpeningPatchKindExact; sillM: number; heightM: number; gapId: string; frameId: string; share: number }
-  /** PLAN (v3.54.19): made by the analyzer from the plan skeleton (BUILD_INTERIOR, ADD_PLAN_OPENING). */
+  /** Stage H8 ADD_WALL / UPDATE_WALL: the wall stated by its centre line in the model's frame (`walls.ts`). */
+  wall?: WallStatement
+  /** Stage H8 ADD_DOOR: an opening stated by its centre in the plan, on a wall that stands (`walls.ts`). */
+  wallOpening?: WallOpeningStatement
+  /** PLAN (v3.54.19): made by the analyzer from the plan skeleton (BUILD_INTERIOR, ADD_PLAN_OPENING); H8: from the reconciled numeric plan read (the wall operations). */
   origin: 'REVIEW' | 'SKETCH' | 'CONTROL' | 'METRIC' | 'PLAN' | 'STRUCTURE'
 }
 
@@ -2647,7 +2653,7 @@ export function executeCorrections(input: ExecuteInput): CorrectionOutcome {
     }
     seen.add(p.proposalId)
     // v3.54.19: BUILD_INTERIOR is the analyzer's own operation (origin PLAN): never offered to a reviewer, so not in the registry
-    if (!isPatchOperation(p.operation) && !((p.operation === 'BUILD_INTERIOR' || p.operation === 'ADD_PLAN_OPENING') && p.origin === 'PLAN')) {
+    if (!isPatchOperation(p.operation) && !((p.operation === 'BUILD_INTERIOR' || p.operation === 'ADD_PLAN_OPENING' || isWallOperation(p.operation)) && p.origin === 'PLAN')) {
       rec(p, 'UNSUPPORTED_OPERATION', 'NOT_IN_REGISTRY', `${p.operation} is not an operation of registry ${CORRECTION_REGISTRY_VERSION}: the analyzer cannot execute it; the defect stays open and named`)
       continue
     }
@@ -2709,7 +2715,7 @@ export function executeCorrections(input: ExecuteInput): CorrectionOutcome {
         continue
       }
       const op = p.operation as PatchOperation
-      const b = (p.operation as string) === 'BUILD_INTERIOR' ? bindBuildInterior(ctx, p) : (p.operation as string) === 'ADD_PLAN_OPENING' ? bindPlanOpening(ctx, p) : op === 'SET_FINISH' ? bindFinish(ctx, p) : op === 'SET_PARAMETER' ? bindParameter(ctx, p) : op === 'ADD_CHIMNEY' || op === 'UPDATE_CHIMNEY' ? bindChimney(ctx, p) : op === 'BUILD_MASSING' ? bindBuildMassing(ctx, p) : op === 'SET_ROOF' ? bindSetRoof(ctx, p) : op === 'SET_OUTLINE' ? bindSetOutline(ctx, p) : op === 'SET_ROOF_OVERHANG' ? bindOverhang(ctx, p) : op === 'ADD_ROOF_WINDOW' ? bindRoofWindow(ctx, p) : op === 'SET_MODULE' ? bindSetModule(ctx, p) : op === 'SET_LINING' ? bindSetLining(ctx, p) : op === 'SET_TERRACE' ? bindSetTerrace(ctx, p) : op === 'SET_ROOF_MODULE' ? bindSetRoofModule(ctx, p) : op === 'ADD_PERGOLA' ? bindAddPergola(ctx, p) : op === 'ADD_SLAT_SCREEN' ? bindAddSlatScreen(ctx, p) : op === 'ADD_GABLE_FRAME' ? bindAddGableFrame(ctx, p) : op === 'SET_ROOF_JOIN' ? bindSetRoofJoin(ctx, p) : op === 'ADD_DORMER' ? bindAddDormer(ctx, p) : bindOpening(ctx, p)
+      const b = (p.operation as string) === 'ADD_WALL' ? bindAddWall(ctx, p) : (p.operation as string) === 'UPDATE_WALL' ? bindUpdateWall(ctx, p) : (p.operation as string) === 'REMOVE_WALL' ? bindRemoveWall(ctx, p) : (p.operation as string) === 'ADD_DOOR' ? bindAddDoor(ctx, p) : (p.operation as string) === 'BUILD_INTERIOR' ? bindBuildInterior(ctx, p) : (p.operation as string) === 'ADD_PLAN_OPENING' ? bindPlanOpening(ctx, p) : op === 'SET_FINISH' ? bindFinish(ctx, p) : op === 'SET_PARAMETER' ? bindParameter(ctx, p) : op === 'ADD_CHIMNEY' || op === 'UPDATE_CHIMNEY' ? bindChimney(ctx, p) : op === 'BUILD_MASSING' ? bindBuildMassing(ctx, p) : op === 'SET_ROOF' ? bindSetRoof(ctx, p) : op === 'SET_OUTLINE' ? bindSetOutline(ctx, p) : op === 'SET_ROOF_OVERHANG' ? bindOverhang(ctx, p) : op === 'ADD_ROOF_WINDOW' ? bindRoofWindow(ctx, p) : op === 'SET_MODULE' ? bindSetModule(ctx, p) : op === 'SET_LINING' ? bindSetLining(ctx, p) : op === 'SET_TERRACE' ? bindSetTerrace(ctx, p) : op === 'SET_ROOF_MODULE' ? bindSetRoofModule(ctx, p) : op === 'ADD_PERGOLA' ? bindAddPergola(ctx, p) : op === 'ADD_SLAT_SCREEN' ? bindAddSlatScreen(ctx, p) : op === 'ADD_GABLE_FRAME' ? bindAddGableFrame(ctx, p) : op === 'SET_ROOF_JOIN' ? bindSetRoofJoin(ctx, p) : op === 'ADD_DORMER' ? bindAddDormer(ctx, p) : bindOpening(ctx, p)
       if ('status' in b) {
         refusal = { p, r: b }
         break

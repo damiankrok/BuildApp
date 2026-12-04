@@ -9,7 +9,7 @@
  */
 import { MODULE_CATALOG, MODULE_CATALOG_VERSION, MODULE_TYPES, ROOFLIGHT_OPERATIONS, ROOF_MODULE_TYPES, SASH_OPERATIONS } from '@buildapp/model'
 
-export const CORRECTION_REGISTRY_VERSION = '1.16.0' as const
+export const CORRECTION_REGISTRY_VERSION = '1.17.0' as const
 
 export const PATCH_OPERATIONS = ['ASSIGN_VIEW', 'SET_PARAMETER', 'ADD_OPENING', 'UPDATE_OPENING', 'REMOVE_OPENING', 'ADD_CHIMNEY', 'UPDATE_CHIMNEY', 'SET_FINISH', 'ROOF_FEATURE', 'BUILD_MASSING', 'SET_ROOF', 'SET_OUTLINE', 'SET_ROOF_OVERHANG', 'ADD_ROOF_WINDOW', 'SET_MODULE', 'SET_LINING', 'SET_TERRACE', 'SET_ROOF_MODULE', 'ADD_PERGOLA', 'ADD_SLAT_SCREEN', 'ADD_GABLE_FRAME', 'SET_ROOF_JOIN', 'ADD_DORMER'] as const
 export type PatchOperation = (typeof PATCH_OPERATIONS)[number]
@@ -229,6 +229,18 @@ export const CAPABILITIES: Record<PatchOperation, Capability> = {
     prompt: `SET_MODULE — what a window, door or rooflight of the MODEL ELEMENT INDEX IS, as the source shows it (sash lines, handles, the track of a sliding door, a sectional door's grooves): targetId (its id), picture and box (where the source shows it), module (one of the catalogue below), and only what the source shows: sashes (one per pane from the opening's near edge: ${SASH_OPERATIONS.join(', ')}), hinge (LEFT or RIGHT, of a side-hung sash), rooflight (${ROOFLIGHT_OPERATIONS.join(' or ')}), sections, mullions (where the vertical bars stand, each a fraction of the opening's width from its near edge, as drawn), transoms (a horizontal bar in a pane: pane index and its height in metres above the sill, from a printed or drawn dimension — a balcony door under a fixed light, a gable's triangular glazing), leafGlazing (a door's leaf: NONE, FULL, or STRIP — a narrow light inside the leaf, not beside it), leafMaterial (a door's leaf that is not glass, as the picture shows it: DARK_RENDER for a dark or anthracite leaf, LIGHT_RENDER for a light one, TIMBER for a timber one). Sizes are the opening's: never state one otherwise. A pane with no sash drawn is FIXED. Catalogue: ${MODULE_TYPES.map((t) => `${t} (${MODULE_CATALOG[t].description}; the analyzer builds ${MODULE_CATALOG[t].builds})`).join('; ')}.`,
   },
 }
+
+/**
+ * Stage H8 (registry 1.17.0): the analyzer's own WALL operations — walls and the doors in them placed from stated
+ * geometry in the model's frame (metres), made from the reconciled numeric plan read (origin PLAN). Declared here with
+ * their consumers and measures; never offered to a reviewer (who places by pixels), so not in PATCH_OPERATIONS.
+ */
+export const PLAN_WALL_CAPABILITIES = {
+  ADD_WALL: { consumer: 'correct/walls.ts bindAddWall → commands/createWall (face line from the stated centre line; each end snapped to the wall it runs into: T inside it, CORNER at its end, else BUTT, else stopped at its face) with the height of its storey (under the floor above, or the roof\'s underside on a top storey, or the interior convention)', measure: 'the wall built and validated with the junctions the model resolves; exterior joint errors not increased; nothing else changed' },
+  UPDATE_WALL: { consumer: 'correct/walls.ts bindUpdateWall → removeFeature + createWall under the same id + cutOpening of its openings at their place in the plan', measure: 'the wall restated; every opening still inside it; a wall with filled openings is refused (not in this version)' },
+  REMOVE_WALL: { consumer: 'correct/walls.ts bindRemoveWall → removeFeature (cascade: openings, fills, junctions)', measure: 'the wall is gone with its openings; nothing else changed' },
+  ADD_DOOR: { consumer: 'correct/walls.ts bindAddDoor → commands/cutOpening (the wall compiler cuts the hole) + placeDoor (an interior leaf) on the wall that stands, the offset from the stated centre projected on that wall', measure: 'the opening inside its wall (ends kept clear), overlapping no other; built and cut by the compiler' },
+} as const
 
 export const isPatchOperation = (op: string): op is PatchOperation => (PATCH_OPERATIONS as readonly string[]).includes(op)
 

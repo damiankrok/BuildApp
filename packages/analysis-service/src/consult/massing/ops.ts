@@ -27,16 +27,16 @@ import type { BuildStructure } from '../structure.js'
 import { regionOfPlane } from '../readback.js'
 import { pointInPoly, solveRoofSystem } from '@buildapp/reconstruction'
 import { area, bodiesOf, bodyCommands, extentOn, joinedBodiesOf, roofRegionsOfModel, roofSystemCommands, roofSystemOf, ROOF_SYSTEM_ID, outlineWithFront, pointWithFront, HIP_PLANE_SIDES, hipPlaneCommands, hipSpecFrom, hipWallTopM, MASSING_TOLERANCES, MAX_OVERHANG_M, MASSING_VERSION, massingCommands, MINIATURE_CONVENTIONS, profileOver, readableStretch, registerByPlan, solveMassing, wallCornerTopM } from './massing.js'
-import type { BodySpec, Fidelity, MassingHypothesis, ModelBody, OutlineObservation, Rect, RoofSpec, SilhouetteObservation } from './massing.js'
+import type { BodySpec, Fidelity, MassingHypothesis, ModelBody, OutlineObservation, Rect, RoofPart, RoofSpec, SilhouetteObservation } from './massing.js'
 
-export const MASSING_OPS_VERSION = '1.13.0' as const
+export const MASSING_OPS_VERSION = '1.14.0' as const
 /** v3.54.17 R2: the most overhang a drawn roof may have past its body on a side, and the steepest pitch the kernel builds. */
 export { MAX_OVERHANG_M }
 /** v3.54.18 (ops 1.6.0): an opening whose height the model ASSUMED comes down under a roof the source draws — to this far under the wall top, and only while at least this much of it is left (else the roof patch is refused, as before). */
 export const HEAD_CLEARANCE_M = 0.1
 export const MIN_YIELDED_HEIGHT_M = 0.5
 export const MAX_PITCH_DEG = 85
-export type MassingObservations = { outline?: OutlineObservation; silhouettes: readonly SilhouetteObservation[]; /** the side the plan read marks the main entrance on: which quarter turn a turned set of elevations is */ entranceSide?: Side; /** v3.54.19: the plan's partitions in the outline's frame (where two bodies in line meet) */ planWalls?: ReadonlyArray<{ a: { x: number; z: number }; b: { x: number; z: number } }> }
+export type MassingObservations = { outline?: OutlineObservation; silhouettes: readonly SilhouetteObservation[]; /** the side the plan read marks the main entrance on: which quarter turn a turned set of elevations is */ entranceSide?: Side; /** v3.54.19: the plan's partitions in the outline's frame (where two bodies in line meet) */ planWalls?: ReadonlyArray<{ a: { x: number; z: number }; b: { x: number; z: number } }>; /** H8 (massing 1.14.0): the numeric plan read's roofs in the outline's frame */ roofParts?: readonly RoofPart[] }
 
 const r6 = (v: number): number => Math.round(v * 1e6) / 1e6
 const along = (s: Side): 'x' | 'z' => (s === 'FRONT' || s === 'REAR' ? 'x' : 'z')
@@ -762,7 +762,7 @@ export function massingHypothesisOf(obs: MassingObservations & { outline: NonNul
   const pitchFact = { ...(facts?.roofPitchDeg !== undefined ? { publishedPitchDeg: facts.roofPitchDeg } : {}), ...(facts?.buildingHeightM !== undefined ? { publishedHeightM: facts.buildingHeightM } : {}) }
   const agreeing = (x: MassingHypothesis): number => x.bodies.filter((b) => b.provenance.height?.fidelity === 'SOURCE_DERIVED').length
   const structureFact = facts?.structure ? { structure: facts.structure } : {}
-  const wallsFact = { ...(obs.planWalls && obs.planWalls.length > 0 ? { planWalls: obs.planWalls } : {}), ...structureFact }
+  const wallsFact = { ...(obs.planWalls && obs.planWalls.length > 0 ? { planWalls: obs.planWalls } : {}), ...(obs.roofParts && obs.roofParts.length > 0 ? { roofParts: obs.roofParts } : {}), ...structureFact }
   const asLabelled = solveMassing({ outline: obs.outline, silhouettes: obs.silhouettes, ...pitchFact, ...wallsFact })
   // ops 1.7.0: the same quarter turn the orientation hypothesis takes (the plan's main entrance decides which), so the
   // views this body is built through carry the sides every later consumer reads them on

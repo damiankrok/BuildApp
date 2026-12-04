@@ -72,6 +72,13 @@ import type { AgreedStructure, BuildStructure, StructureSide } from './structure
 import type { Raster } from '@buildapp/source-cv'
 import type { FormRead } from './form-read.js'
 import { outerFaceOutline, PLAN_SKELETON_VERSION, readPlanSkeleton } from './plan-skeleton.js'
+import { PLAN_READ_PROMPT_VERSION, PLAN_READ_VERSION, readPlans } from './plan-read.js'
+import type { PlanReadFrame, PlanReadSummary } from './plan-read.js'
+import { PLAN_RECONCILE_VERSION, planReadProposals, reconcilePlanRead, storeyBox } from './plan-reconcile.js'
+import type { StoreyAnchor, StoreyReconcile } from './plan-reconcile.js'
+import { WALL_OPS_VERSION } from './correct/walls.js'
+import type { RoofPart } from './massing/massing.js'
+import { wallInkOf } from './plan-skeleton.js'
 import type { PlanSkeleton } from './plan-skeleton.js'
 import { INTERIOR_OPS_VERSION, planGapsFromSkeleton, skeletonInModel } from './correct/interior.js'
 import type { InteriorObservation } from './correct/interior.js'
@@ -170,6 +177,18 @@ export type ConsultantWiring = {
    * organic result.
    */
   withholdLocalModel?: true
+  /**
+   * Stage H8: the NUMERIC PLAN READ (`plan-read.ts`) — one request per storey plan, before any request shows the API what
+   * the analyzer built, that states walls, partitions, doors, windows, stairs and rooms in metres with each number's
+   * status; reconciled deterministically against the analyzer's own plan reading (`plan-reconcile.ts`) and built through
+   * the wall operations of the correction executor where the plan's own ink does not contradict it. OFF by default; it
+   * runs only on its own transport (`planReadModel`), so that no other channel's recorded answers shift.
+   */
+  planRead?: 'ON' | 'OFF'
+  planReadModel?: ConsultantModel
+  planReadPrice?: Price
+  /** Stage H8 (research): read only these storeys' plans (absent: every storey's). */
+  planReadStoreys?: readonly string[]
 }
 
 /** v3.54.14: what the sketch step read, accepted and changed (the rasters are not kept: they are redrawn from the sketches). */
@@ -398,6 +417,8 @@ export type ConsultedAnalysis = {
   local: RunState
   /** v3.54.15: LOCAL's model, when the wiring asked to keep it (`keepLocalModel`). */
   localModel?: unknown
+  /** Stage H8: the numeric plan read (every storey's plan) and what the analyzer made of it against its own witnesses. */
+  planRead?: PlanReadSummary & { reconcile?: { version: string; wallOps: string; storeys: StoreyReconcile[] } }
   final: RunState
   rounds: RoundRecord[]
   readings: ConsultedReading[]
@@ -611,6 +632,97 @@ export function compareMetricRead(before: RunState, after: RunState, applied: nu
   return { decision: 'ACCEPT', why: `${applied} printed reading(s) handed with a witness were applied by the metric layer; the scale ${before.metric?.confidence ?? 'none'} → ${after.metric?.confidence ?? 'none'}, the outline not contradicted` }
 }
 
+/**
+ * Stage H8: the plans the numeric plan read is asked about — one per storey (the analyzer's selected plan for its storey,
+ * else that storey's largest floor-plan frame), ground first.
+ */
+async function planReadFramesOf(l: Local, options: AnalysisOptions): Promise<PlanReadFrame[]> {
+  if (!l.pkg || !l.graph) return []
+  const plans = l.graph.coordinateFrames.filter((f) => f.roles.projection === 'ORTHOGRAPHIC_PLAN' && f.roles.document === 'FLOOR_PLAN' && Math.max(f.size?.width ?? 0, f.size?.height ?? 0) >= STRUCTURE_PICTURES.minSidePx)
+  const order = ['GROUND', 'UPPER', 'ATTIC', 'BASEMENT']
+  const storeys = [...new Set(plans.map((f) => String(f.roles.storey ?? 'UNKNOWN')))].sort((a, b) => (order.indexOf(a) + 1 || 9) - (order.indexOf(b) + 1 || 9))
+  const area = (f: (typeof plans)[number]): number => (f.size?.width ?? 0) * (f.size?.height ?? 0)
+  const out: PlanReadFrame[] = []
+  for (const st of storeys) {
+    const mine = plans.filter((f) => String(f.roles.storey ?? 'UNKNOWN') === st).sort((a, b) => Number(b.id === l.plans?.selectedPlanFrameId) - Number(a.id === l.plans?.selectedPlanFrameId) || area(b) - area(a) || a.id.localeCompare(b.id))
+    const f = mine[0]
+    if (!f) continue
+    const fr = await frameRaster(l.pkg, l.graph, f.id, options)
+    if (!fr?.raster) continue
+    out.push({ frameId: f.id, storey: st, raster: fr.raster, caption: (l.pkg.assets.find((a) => a.id === f.assetId)?.caption ?? '').slice(0, 120) })
+  }
+  // plan-read/2: the ground plan's request carries the elevations (the four largest) and a section, for the roofs
+  const big = (x: (typeof l.graph.coordinateFrames)[number]): boolean => Math.max(x.size?.width ?? 0, x.size?.height ?? 0) >= STRUCTURE_PICTURES.minSidePx
+  const sizeOf = (x: (typeof l.graph.coordinateFrames)[number]): number => (x.size?.width ?? 0) * (x.size?.height ?? 0)
+  const ctxFrames = [...l.graph.coordinateFrames.filter((x) => x.roles.projection === 'ORTHOGRAPHIC_ELEVATION' && big(x)).sort((a, b) => sizeOf(b) - sizeOf(a) || a.id.localeCompare(b.id)).slice(0, 4), ...l.graph.coordinateFrames.filter((x) => x.roles.projection === 'ORTHOGRAPHIC_SECTION' && big(x)).sort((a, b) => sizeOf(b) - sizeOf(a) || a.id.localeCompare(b.id)).slice(0, 1)]
+  const ground = out.find((q) => q.storey === 'GROUND') ?? out[0]
+  if (ground && ctxFrames.length > 0) {
+    const context: Array<{ caption: string; raster: Raster }> = []
+    for (const x of ctxFrames) { const fr = await frameRaster(l.pkg, l.graph, x.id, options); if (fr?.raster) context.push({ caption: (l.pkg.assets.find((a) => a.id === x.assetId)?.caption ?? '').slice(0, 120), raster: fr.raster }) }
+    out[out.indexOf(ground)] = { ...ground, context }
+  }
+  return out
+}
+
+/**
+ * Stage H8 (massing 1.14.0): the roofs of the ground plan's numeric read in the massing outline's own frame (x from its
+ * left edge, z up from its foot): the read's frame laid on the outline's box, each axis within 5 % (the trust policy's
+ * closure tolerance), on the very sheet the outline was traced on. Absent: no read, another sheet, or the boxes disagree.
+ */
+export function roofPartsOf(pr: PlanReadSummary | undefined, frameId: string, outline: ReadonlyArray<{ x: number; z: number }>): RoofPart[] | undefined {
+  const read = pr?.reads.find((q) => q.frameId === frameId && q.plan && q.plan.closure?.state !== 'DISPUTED')?.plan
+  if (!read || (read.roofs ?? []).length < 2 || outline.length < 3) return undefined
+  const W = read.frame.widthM.v as number
+  const D = read.frame.depthM.v as number
+  const [x0, x1, z0, z1] = [Math.min(...outline.map((q) => q.x)), Math.max(...outline.map((q) => q.x)), Math.min(...outline.map((q) => q.z)), Math.max(...outline.map((q) => q.z))]
+  const [kx, kz] = [(x1 - x0) / W, (z1 - z0) / D]
+  if (Math.abs(kx - 1) > 0.05 || Math.abs(kz - 1) > 0.05) return undefined
+  const main = [...read.roofs].sort((a, b) => { const ar = (r: typeof a): number => { const xs = r.covers.map((q) => q.x.v as number); const ys = r.covers.map((q) => q.y.v as number); return (Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys)) }; return ar(b) - ar(a) })[0]
+  const known = (n: { v: number | null; s: string }): { m: number; status: string } | undefined => (n.v !== null ? { m: n.v, status: n.s } : undefined)
+  return read.roofs.map((r) => {
+    const xs = r.covers.map((q) => x0 + (q.x.v as number) * kx)
+    const zs = r.covers.map((q) => z0 + (D - (q.y.v as number)) * kz)
+    const rel = r === main ? undefined : (r.meets.find((m) => m.roofId === main.id) ?? main.meets.find((m) => m.roofId === r.id))?.how
+    const relation: RoofPart['relation'] = rel === 'ABUTS_WALL' ? 'ABUTS_WALL' : rel === 'SEPARATE' ? 'SEPARATE' : rel ? 'JOINED' : undefined
+    const kind = r.kind === 'GABLE' || r.kind === 'HIP' || r.kind === 'FLAT' ? r.kind : undefined
+    // the read's ridge along x (left-right on the sheet) is along x of the outline frame too (the sheet's y is z, flipped)
+    const ridge = r.ridge === 'X' ? 'X' as const : r.ridge === 'Y' ? 'Z' as const : undefined
+    return { id: r.id, rect: { minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) }, ...(kind ? { kind } : {}), ...(ridge ? { ridge } : {}), ...(known(r.eavesM) ? { eavesM: known(r.eavesM) } : {}), ...(known(r.ridgeM) ? { ridgeM: known(r.ridgeM) } : {}), ...(r.pitchDeg.v !== null ? { pitchDeg: r.pitchDeg.v } : {}), ...(relation ? { relation } : {}) }
+  })
+}
+
+/**
+ * Stage H8: the analyzer's anchor for laying a plan read on a storey — the directions the plan sheet's axes run in the
+ * model (from the body's own registration of its plan: the massing's three mapped points, or LOCAL's plan frame for that
+ * storey, else its ground plan's), and, where the read was made on that very sheet, the sheet itself for the ink witness.
+ */
+async function planAnchorOf(l: Local, levelIndex: number, readFrameId: string, options: AnalysisOptions): Promise<Omit<StoreyAnchor, 'levelId'> | undefined> {
+  if (!l.run || !l.pkg || !l.graph) return undefined
+  const mm = massingOf.get(l)?.planMap
+  const regs = l.run.reconstruction.registrations.plans
+  const pf = mm ? undefined : regs.find((q) => q.storeyIndex === levelIndex && q.frameId === readFrameId) ?? regs.find((q) => q.storeyIndex === levelIndex) ?? regs.find((q) => q.frameId === l.plans?.selectedPlanFrameId) ?? regs.find((q) => q.storeyIndex === 0)
+  const map = mm ?? (pf ? { frameId: pf.frameId, basis: 'LOCAL_PLAN_REGISTRATION' as const, o: pf.toWorld(0, 0), x1000: pf.toWorld(1000, 0), y1000: pf.toWorld(0, 1000) } : undefined)
+  if (!map) return undefined
+  const sheetX = { x: map.x1000.x - map.o.x, z: map.x1000.z - map.o.z }
+  const sheetY = { x: map.y1000.x - map.o.x, z: map.y1000.z - map.o.z }
+  const base = { sheetX, sheetY, basis: `${map.basis} of ${map.frameId}` }
+  // the sheet as a witness only where it IS the read's sheet and this registration is that storey's
+  const ownStorey = mm ? levelIndex === 0 : pf?.storeyIndex === levelIndex
+  if (map.frameId !== readFrameId || !ownStorey) return base
+  const fr = await frameRaster(l.pkg, l.graph, readFrameId, options)
+  if (!fr?.raster) return base
+  // the inverse of the affine sheet → model map
+  const det = sheetX.x * sheetY.z - sheetX.z * sheetY.x
+  if (Math.abs(det) < 1e-12) return base
+  const toPixel = (x: number, z: number): { x: number; y: number } => { const dx = x - map.o.x; const dz = z - map.o.z; return { x: (1000 * (dx * sheetY.z - dz * sheetY.x)) / det, y: (1000 * (sheetX.x * dz - sheetX.z * dx)) / det } }
+  const mPerPx = Math.hypot(sheetX.x, sheetX.z) / 1000
+  const level = l.run.reconstruction.model.levels.find((q) => q.index === levelIndex)
+  const box = level ? storeyBox(l.run.reconstruction.model, level.id) : undefined
+  if (!box) return base
+  const outlinePx = [toPixel(box.minX, box.minZ), toPixel(box.maxX, box.minZ), toPixel(box.maxX, box.maxZ), toPixel(box.minX, box.maxZ)].map((q) => [q.x, q.y] as [number, number])
+  return { ...base, sheet: { frameId: readFrameId, raster: fr.raster, toPixel, mPerPx, ink: wallInkOf(fr.raster, outlinePx) } }
+}
+
 async function frameRaster(pkg: SourcePackage, graph: SourceObservationGraph, frameId: string, options: AnalysisOptions) {
   await startDecoders()
   const frame = graph.coordinateFrames.find((f) => f.id === frameId)
@@ -746,7 +858,7 @@ async function consultAnalysisBody(input: AnalysisInput, options: AnalysisOption
     const b = consultBinding({
       sourcePackageHash: local.pkg.contentHash,
       analyzer: `${ANALYSIS_SERVICE_VERSION}/${SOLVER_V2_VERSION}`,
-      consultant: [CONSULTANT_CONTRACT_VERSION, CONSULTANT_PROMPT_VERSION, METRIC_READ_PROMPT_VERSION, METRIC_VERIFY_PROMPT_VERSION, METRIC_RESOLVER_VERSION, ELEVATION_SKETCH_PROMPT_VERSION, `parser${ELEVATION_SKETCH_PARSER_VERSION}`, SKETCH_STEP_VERSION, CHOOSE_VERSION, ACCEPTED_CONSULT_VERSION, `registry${CORRECTION_REGISTRY_VERSION}`, `executor${CORRECTION_EXECUTOR_VERSION}`, `gate${SOURCE_GATE_VERSION}`, `sketchProposals${SKETCH_PROPOSALS_VERSION}`, `quality${QUALITY_VERSION}`, `massing${MASSING_OPS_VERSION}`, `massingBody${MASSING_VERSION}`, `bodyArbitration${BODY_ARBITRATION.version}`, SOURCE_FRAMES_RULE, `outline${PLAN_OUTLINE_VERSION}`, `planOpenings${PLAN_OPENINGS_VERSION}`, `skeleton${PLAN_SKELETON_VERSION}`, `interior${INTERIOR_OPS_VERSION}`, `site${SITE_DIMENSIONS_VERSION}`, `facadeMetric${FACADE_METRIC_VERSION}`, `form${FORM_READ_VERSION}`, `structure${STRUCTURE_VERSION}`, `arbitration${BODY_ARBITRATION.version}`].join(','),
+      consultant: [CONSULTANT_CONTRACT_VERSION, CONSULTANT_PROMPT_VERSION, METRIC_READ_PROMPT_VERSION, METRIC_VERIFY_PROMPT_VERSION, METRIC_RESOLVER_VERSION, ELEVATION_SKETCH_PROMPT_VERSION, `parser${ELEVATION_SKETCH_PARSER_VERSION}`, SKETCH_STEP_VERSION, CHOOSE_VERSION, ACCEPTED_CONSULT_VERSION, `registry${CORRECTION_REGISTRY_VERSION}`, `executor${CORRECTION_EXECUTOR_VERSION}`, `gate${SOURCE_GATE_VERSION}`, `sketchProposals${SKETCH_PROPOSALS_VERSION}`, `quality${QUALITY_VERSION}`, `massing${MASSING_OPS_VERSION}`, `massingBody${MASSING_VERSION}`, `bodyArbitration${BODY_ARBITRATION.version}`, SOURCE_FRAMES_RULE, `outline${PLAN_OUTLINE_VERSION}`, `planOpenings${PLAN_OPENINGS_VERSION}`, `skeleton${PLAN_SKELETON_VERSION}`, `planRead${PLAN_READ_VERSION}:${PLAN_READ_PROMPT_VERSION}:${PLAN_RECONCILE_VERSION}:walls${WALL_OPS_VERSION}`, `interior${INTERIOR_OPS_VERSION}`, `site${SITE_DIMENSIONS_VERSION}`, `facadeMetric${FACADE_METRIC_VERSION}`, `form${FORM_READ_VERSION}`, `structure${STRUCTURE_VERSION}`, `arbitration${BODY_ARBITRATION.version}`].join(','),
       models: { ROUNDS: wiring.model.model, ...(wiring.metricRead === 'ON' ? { METRIC: (wiring.metricModel ?? wiring.model).model } : {}), ...(wiring.sketches === 'ON' ? { SKETCH: (wiring.sketchModel ?? wiring.model).model } : {}) },
       settings: `strict=${wiring.model.strict === true || wiring.metricModel?.strict === true || wiring.sketchModel?.strict === true ? 'on' : 'off'};variant=${wiring.variant};metric=${wiring.metricRead ?? 'OFF'};sketches=${wiring.sketches ?? 'OFF'};rounds=${maxRounds};geometryRounds=${wiring.maxGeometryRounds ?? '-'};check=${wiring.check ?? 'ON'};sketchCorrections=${wiring.sketchCorrections ?? 'ON'}`,
     })
@@ -771,6 +883,15 @@ async function consultAnalysisBody(input: AnalysisInput, options: AnalysisOption
   let basis: Local = local
   // v3.54.14: the metric consultant, before the label rounds
   let metricRead: MetricReadSummary | undefined
+  // Stage H8: the numeric plan read — every storey's plan, nothing of the analyzer's in the request
+  let planRead: PlanReadSummary | undefined
+  let planReconcile: { version: string; wallOps: string; storeys: StoreyReconcile[] } | undefined
+  if (wiring.planRead === 'ON' && wiring.planReadModel && local.pkg && local.graph) {
+    stage('PLAN_READ')
+    const frames = (await planReadFramesOf(local, options)).filter((f) => !wiring.planReadStoreys || wiring.planReadStoreys.includes(f.storey))
+    planRead = await readPlans({ model: wiring.planReadModel, price: wiring.planReadPrice ?? wiring.metricPrice ?? wiring.price, ...(wiring.spend ? { spend: wiring.spend } : {}), record: (e) => record(e), ...(options.signal ? { signal: options.signal } : {}), now }, frames)
+    usd += planRead.usd
+  }
   if (wiring.metricRead === 'ON' && local.pkg && local.graph && local.metrics) {
     stage('METRIC_READ')
     const mModel = wiring.metricModel ?? wiring.model
@@ -1129,7 +1250,7 @@ async function consultAnalysisBody(input: AnalysisInput, options: AnalysisOption
           const pitchFact = pkg0.publishedFacts.find((x) => x.key === 'roof_pitch' && x.unit === 'deg')?.value
           const empty = createEmptyModel(`massing-${f.variantByteHash.slice(0, 12)}`, (asset?.caption ?? 'house').slice(0, 60))
           if (sidesByRead.length > 0) record({ at: now().toISOString(), kind: 'ELEVATION_SIDES_BY_STRUCTURE_READ', sides: sidesByRead, why: 'these elevations carry no side in their caption: the body is solved with them on the side the structure read saw (a read side, never a captioned one; the openings\' assignment is decided later by what registers)' })
-          const out = executeCorrections({ model: empty, views: [], pictures, proposals: [{ proposalId: `massing-${f.variantByteHash.slice(0, 12)}`, baseRevision: modelRevision(empty), operation: 'BUILD_MASSING', targetId: 'WHOLE', origin: 'SKETCH', uncertainty: 'MEDIUM', justification: A.why }], massing: { outline: plan.observation, silhouettes, ...(plan.entrance?.side ? { entranceSide: plan.entrance.side } : {}), ...(planWalls.length > 0 ? { planWalls } : {}) }, facts: { ...(typeof pitchFact === 'number' ? { roofPitchDeg: pitchFact } : {}), ...(typeof heightFact === 'number' ? { buildingHeightM: heightFact } : {}), ...(structure?.build ? { structure: structure.build } : {}) } })
+          const out = executeCorrections({ model: empty, views: [], pictures, proposals: [{ proposalId: `massing-${f.variantByteHash.slice(0, 12)}`, baseRevision: modelRevision(empty), operation: 'BUILD_MASSING', targetId: 'WHOLE', origin: 'SKETCH', uncertainty: 'MEDIUM', justification: A.why }], massing: { outline: plan.observation, silhouettes, ...(plan.entrance?.side ? { entranceSide: plan.entrance.side } : {}), ...(planWalls.length > 0 ? { planWalls } : {}), ...(roofPartsOf(planRead, f.id, plan.observation.outline) ? { roofParts: roofPartsOf(planRead, f.id, plan.observation.outline) } : {}) }, facts: { ...(typeof pitchFact === 'number' ? { roofPitchDeg: pitchFact } : {}), ...(typeof heightFact === 'number' ? { buildingHeightM: heightFact } : {}), ...(structure?.build ? { structure: structure.build } : {}) } })
           delivery.records = out.records
           delivery.transactions = out.transactions
           const rec0 = out.records[0]
@@ -2042,6 +2163,27 @@ async function consultAnalysisBody(input: AnalysisInput, options: AnalysisOption
         record({ at: now().toISOString(), kind: 'PLAN_INTERIOR', version: INTERIOR_OPS_VERSION, frameId: io.frameId, walls: io.walls.length, doors: io.doors.length, gaps: io.gaps.length, why: io.why })
         await phase('PLAN_INTERIOR', [{ proposalId: `interior:${io.frameId.slice(-12)}`, baseRevision: modelRevision(mI), operation: 'BUILD_INTERIOR', targetId: 'WHOLE', origin: 'PLAN', uncertainty: 'MEDIUM', justification: io.why }])
       }
+      // Stage H8: the numeric plan read, reconciled storey by storey with the body that now stands, and what it lets the
+      // analyzer build through the wall operations (after the skeleton's interior: the read never replaces a reading)
+      if (planRead && stood.run && stood.pkg && stood.graph) {
+        const storeys: StoreyReconcile[] = []
+        for (const r of planRead.reads) {
+          const mR = stood.run?.reconstruction.model
+          if (!r.plan || !mR) continue
+          const levels = [...mR.levels].sort((a, b) => a.elevation - b.elevation)
+          const lvl = r.storey === 'GROUND' ? levels.find((l) => l.index === 0) ?? levels[0] : r.storey === 'BASEMENT' ? levels.find((l) => l.index < 0) : levels.find((l) => l.index === 1)
+          if (!lvl) { record({ at: now().toISOString(), kind: 'PLAN_READ_RECONCILE', frameId: r.frameId, storey: r.storey, why: 'the model has no storey for this plan' }); continue }
+          const anchor = await planAnchorOf(stood, lvl.index, r.frameId, options)
+          if (!anchor) { record({ at: now().toISOString(), kind: 'PLAN_READ_RECONCILE', frameId: r.frameId, storey: r.storey, why: 'no registration of the plan sheet in the model: the read cannot be laid on it' }); continue }
+          const metricAreas = (metricRead?.reads ?? []).filter((q) => q.frameId === r.frameId).flatMap((q) => q.observations.filter((o) => o.kind === 'AREA' && typeof o.value === 'number').map((o) => o.value as number))
+          const rec = reconcilePlanRead({ read: r.plan, model: mR, anchor: { ...anchor, levelId: lvl.id }, ...(lvl.index === 0 && (massingOf.get(stood)?.interior ?? localInterior) ? { skeleton: (massingOf.get(stood)?.interior ?? localInterior) as InteriorObservation } : {}), metricAreas, pageRooms: (stood.pkg?.publishedRooms ?? []).map((q) => ({ ...(typeof q.index === 'number' ? { index: q.index } : {}), label: String(q.label ?? ''), ...(typeof q.area === 'number' ? { area: q.area } : {}), ...(q.storey ? { storey: String(q.storey) } : {}) })) })
+          storeys.push(rec)
+          const proposals = planReadProposals(rec, mR, modelRevision(mR))
+          record({ at: now().toISOString(), kind: 'PLAN_READ_RECONCILE', version: PLAN_RECONCILE_VERSION, frameId: r.frameId, storey: r.storey, levelId: lvl.id, frame: rec.frame, counts: rec.counts, proposals: proposals.map((q) => q.proposalId) })
+          await phase(`PLAN_READ_${r.storey}`, proposals)
+        }
+        planReconcile = { version: PLAN_RECONCILE_VERSION, wallOps: WALL_OPS_VERSION, storeys }
+      }
     }
     // the heights the roof phase corrected may let an unlabelled elevation register now
     await decideSides((stood.run ?? run).reconstruction.model, massingViews(stood) ?? viewsOfRun((stood.run ?? run).reconstruction.facadeAlignment.views), stood, true)
@@ -2685,7 +2827,7 @@ async function consultAnalysisBody(input: AnalysisInput, options: AnalysisOption
     if (planFrame) record({ at: now().toISOString(), kind: 'PLAN_FRAME_OF_MODEL', ...planFrame })
   }
   record({ at: now().toISOString(), kind: 'FINAL', local: localState, final: finalState, usd, readings, roofFeatures: features, sourceCheck: sourceCheck ?? null })
-  return { ...(bodyArbitration ? { bodyArbitration } : {}), contract: CONSULTANT_CONTRACT_VERSION, prompt: CONSULTANT_PROMPT_VERSION, variant: wiring.variant, ...(good.run ? { run: good.run } : {}), ...(good.error ? { error: good.error } : {}), local: localState, ...(wiring.keepLocalModel && local.run ? { localModel: local.run.reconstruction.model } : {}), final: finalState, rounds, readings: good === local ? [] : readings, spans: good === local ? [] : spans, usd, ...(boundary ? { boundary } : {}), geometry, roofFeatures: features, ...(sourceCheck ? { sourceCheck } : {}), consultation, ...(metricRead ? { metricRead } : {}), ...(sketchSummary ? { sketches: sketchSummary } : {}), ...(unregisteredSketches ? { sketchesWithoutModel: unregisteredSketches } : {}), ...(massingDelivery ? { massing: massingDelivery } : {}), ...(massingRejected ? { massingRejected } : {}), ...(structureMemo ? { structureRead: { promptVersion: structureMemo.read.promptVersion, sent: structureMemo.read.sent ?? [], sentText: structureMemo.read.sentText ?? [], raw: structureMemo.read.raw, refused: structureMemo.read.refused, ...(structureMemo.agreed ? { agreed: structureMemo.agreed } : {}), ...(structureMemo.build ? { build: structureMemo.build } : {}), ...(structureMemo.features ? { features: structureMemo.features } : {}) } } : {}), globalDescription: 'DISABLED' }
+  return { ...(bodyArbitration ? { bodyArbitration } : {}), contract: CONSULTANT_CONTRACT_VERSION, prompt: CONSULTANT_PROMPT_VERSION, variant: wiring.variant, ...(good.run ? { run: good.run } : {}), ...(good.error ? { error: good.error } : {}), local: localState, ...(wiring.keepLocalModel && local.run ? { localModel: local.run.reconstruction.model } : {}), final: finalState, rounds, readings: good === local ? [] : readings, spans: good === local ? [] : spans, usd, ...(boundary ? { boundary } : {}), geometry, roofFeatures: features, ...(sourceCheck ? { sourceCheck } : {}), consultation, ...(metricRead ? { metricRead } : {}), ...(planRead ? { planRead: { ...planRead, ...(planReconcile ? { reconcile: planReconcile } : {}) } } : {}), ...(sketchSummary ? { sketches: sketchSummary } : {}), ...(unregisteredSketches ? { sketchesWithoutModel: unregisteredSketches } : {}), ...(massingDelivery ? { massing: massingDelivery } : {}), ...(massingRejected ? { massingRejected } : {}), ...(structureMemo ? { structureRead: { promptVersion: structureMemo.read.promptVersion, sent: structureMemo.read.sent ?? [], sentText: structureMemo.read.sentText ?? [], raw: structureMemo.read.raw, refused: structureMemo.read.refused, ...(structureMemo.agreed ? { agreed: structureMemo.agreed } : {}), ...(structureMemo.build ? { build: structureMemo.build } : {}), ...(structureMemo.features ? { features: structureMemo.features } : {}) } } : {}), globalDescription: 'DISABLED' }
 }
 
 /** What the looks established, for the result: the delivered revision, the findings still open, each correction's fate. */

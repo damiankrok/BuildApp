@@ -26,7 +26,7 @@ import type { RoofRegion, RoofSystemSolution } from '@buildapp/reconstruction'
 import type { BindView, Projection, Side } from '../correct/execute.js'
 import type { Poly } from '../correct/source-gate.js'
 
-export const MASSING_VERSION = '1.13.0' as const
+export const MASSING_VERSION = '1.14.0' as const
 
 import type { BuildStructure, StructureSide } from '../structure.js'
 import { wallDormerShares } from '../structure.js'
@@ -661,7 +661,9 @@ export function wingsOf(outline: ReadonlyArray<{ x: number; z: number }>, minAre
   return { rects, coveredM2: r6(rects.reduce((t, q) => t + area(q), 0)), outlineM2: r6(outlineM2) }
 }
 
-export type MassingInput = { outline: OutlineObservation; silhouettes: readonly SilhouetteObservation[]; /** massing 1.9.0: the agreed structure (structure.ts) — the parts that are bodies of their own, the roof's kind and ridge, the storeys under the eaves */ structure?: BuildStructure; wallThicknessM?: { value: number; prov: Prov }; /** the roof pitch the page publishes (degrees): used only where no view shows the wall's corner under the roof, and only when the drawn walls allow it */ publishedPitchDeg?: number; /** massing 1.11.0: the building's height the page publishes (metres, from the ground): a witness of the house's top from outside the silhouettes */ publishedHeightM?: number; /** massing 1.7.0: the partitions the plan draws inside the outline, in the outline's own frame (metres): where two bodies in line meet */ planWalls?: ReadonlyArray<{ a: { x: number; z: number }; b: { x: number; z: number } }> }
+export type MassingInput = { outline: OutlineObservation; silhouettes: readonly SilhouetteObservation[]; /** massing 1.9.0: the agreed structure (structure.ts) — the parts that are bodies of their own, the roof's kind and ridge, the storeys under the eaves */ structure?: BuildStructure; wallThicknessM?: { value: number; prov: Prov }; /** the roof pitch the page publishes (degrees): used only where no view shows the wall's corner under the roof, and only when the drawn walls allow it */ publishedPitchDeg?: number; /** massing 1.11.0: the building's height the page publishes (metres, from the ground): a witness of the house's top from outside the silhouettes */ publishedHeightM?: number; /** massing 1.7.0: the partitions the plan draws inside the outline, in the outline's own frame (metres): where two bodies in line meet */ planWalls?: ReadonlyArray<{ a: { x: number; z: number }; b: { x: number; z: number } }>; /** massing 1.14.0 (H8): every roof the numeric plan read states, in the outline's own frame — what it covers, its form and heights, how it meets the main roof */ roofParts?: readonly RoofPart[] }
+/** massing 1.14.0 (H8): one roof of the numeric plan read in the outline's frame. */
+export type RoofPart = { id: string; rect: Rect; kind?: 'GABLE' | 'HIP' | 'FLAT'; ridge?: 'X' | 'Z'; eavesM?: { m: number; status: string }; ridgeM?: { m: number; status: string }; pitchDeg?: number; /** how it meets the largest roof of the read: JOINED, ABUTS_WALL, SEPARATE (none: it is that roof, or nothing is said) */ relation?: 'JOINED' | 'ABUTS_WALL' | 'SEPARATE' }
 
 /** A reported part is a body only where the outline steps out by at least this (metres): a garage holds a car between two walls; a 2 m slab of the main house's own wall line is not one. */
 export const STRUCTURE_WING_MIN_M = 2.8
@@ -1024,6 +1026,40 @@ export function solveMassing(input: MassingInput): MassingHypothesis {
       break
     }
   }
+  // massing 1.14.0 (H8, the OWNER's decision): a lower roof the outline does not split. Where the outline is one
+  // rectangle and no elevation step was found, the numeric plan read may state a roof over a strip at one END of it that
+  // ABUTS a wall of the higher body or stands SEPARATE at another level (its eaves lower than the main roof's where both are
+  // stated): the rectangle is split there — on the wall the plan draws across it within reach — into two bodies with
+  // their own roofs, never joined. Taken as the read states it (API_STATED), named as an alternative.
+  const readParts = new Map<Rect, RoofPart>()
+  if (rects.length === 1 && wingBodies.length === 0 && (input.roofParts ?? []).length >= 2) {
+    const rect = rects[0]
+    const parts = [...(input.roofParts ?? [])].sort((a, b) => area(b.rect) - area(a.rect))
+    const main = parts[0]
+    for (const p of parts.slice(1)) {
+      if (p.relation !== 'ABUTS_WALL' && p.relation !== 'SEPARATE') continue
+      if (p.eavesM && main.eavesM && p.eavesM.m > main.eavesM.m - 0.3) continue
+      let done = false
+      for (const axis of ['x', 'z'] as const) {
+        const [lo, hi, plo, phi, dlo, dhi, qlo, qhi] = axis === 'x' ? [rect.minX, rect.maxX, p.rect.minX, p.rect.maxX, rect.minZ, rect.maxZ, p.rect.minZ, p.rect.maxZ] : [rect.minZ, rect.maxZ, p.rect.minZ, p.rect.maxZ, rect.minX, rect.maxX, p.rect.minX, p.rect.maxX]
+        if (Math.min(dhi, qhi) - Math.max(dlo, qlo) < 0.8 * (dhi - dlo)) continue
+        const atLo = Math.abs(plo - lo) <= 0.6
+        const atHi = Math.abs(phi - hi) <= 0.6
+        if (atLo === atHi) continue
+        const at0 = atLo ? phi : plo
+        if (at0 - lo < MASSING_TOLERANCES.minBodyM || hi - at0 < MASSING_TOLERANCES.minBodyM) continue
+        const across = (input.planWalls ?? []).filter((w) => (axis === 'x' ? Math.abs(w.a.x - w.b.x) < 0.05 : Math.abs(w.a.z - w.b.z) < 0.05)).map((w) => ({ at: axis === 'x' ? (w.a.x + w.b.x) / 2 : (w.a.z + w.b.z) / 2, len: axis === 'x' ? Math.abs(w.a.z - w.b.z) : Math.abs(w.a.x - w.b.x) })).filter((w) => w.len >= 0.5 * (dhi - dlo) && Math.abs(w.at - at0) <= 0.6).sort((a, b) => Math.abs(a.at - at0) - Math.abs(b.at - at0))
+        const at = across[0]?.at ?? at0
+        const [r0, r1] = axis === 'x' ? [{ ...rect, maxX: at }, { ...rect, minX: at }] : [{ ...rect, maxZ: at }, { ...rect, minZ: at }]
+        rects = [r0, r1]
+        readParts.set(atLo ? r0 : r1, p)
+        base.alternatives.push(`PLAN_READ_ROOF: the outline is one rectangle and no elevation step was found, but the numeric plan read states roof ${p.id} over the ${atLo ? 'low' : 'high'} ${axis} end (${(Math.abs(phi - plo)).toFixed(2)} m), ${p.relation === 'SEPARATE' ? 'separate at another level' : 'abutting the higher body\'s wall'}${p.eavesM ? `, eaves ${p.eavesM.m} m (${p.eavesM.status})` : ''}${main.eavesM ? ` against the main roof's ${main.eavesM.m} m` : ''}: two bodies split at ${at.toFixed(2)} m${across[0] ? ' (on the wall the plan draws across there)' : ''}, their roofs not joined`)
+        done = true
+        break
+      }
+      if (done) break
+    }
+  }
   rects.sort((a, b) => area(b) - area(a))
   rects = [...rects, ...wingBodies.map((q) => q.rect)]
   const bodies: BodySpec[] = []
@@ -1057,6 +1093,12 @@ export function solveMassing(input: MassingInput): MassingHypothesis {
   // the rear, slopes on both sides: the cross wing itself), the part is that body's description — and the main roof's
   // is the bodies' beside it. Nothing is turned against four views of its own because a larger label was nearer.
   const partOf = new Map<Rect, BuildStructure['parts'][number]>(wingBodies.map((q) => [q.rect, q.part]))
+  // massing 1.14.0: a body split off by the read's lower roof is that roof's part (its form and heights; never joined)
+  for (const [rect, p] of readParts) {
+    const other = rects.find((q) => q !== rect) ?? rect
+    const where: StructureSide = rect.minX >= other.maxX - 0.05 ? 'RIGHT' : rect.maxX <= other.minX + 0.05 ? 'LEFT' : rect.minZ >= other.maxZ - 0.05 ? 'REAR' : 'FRONT'
+    partOf.set(rect, { what: 'ROOF_PART', where, fullStoreys: 1, ...(p.kind ? { roof: p.kind } : {}), ...(p.ridge ? { ridge: p.ridge } : {}), ...(p.pitchDeg !== undefined ? { pitchDeg: p.pitchDeg } : {}), ...(p.eavesM ? { eavesM: p.eavesM as { m: number; status: 'PRINTED' } } : {}), ...(p.ridgeM ? { ridgeM: p.ridgeM as { m: number; status: 'PRINTED' } } : {}), join: 'APART', roofId: p.id })
+  }
   /** cross roofs of the read bound to a body of the outline as that body's own roof (not looked for as a cross gable) */
   const boundCross = new Set<string>()
   let mainRects = new Set<Rect>(rects.length > 0 ? [rects[0]] : [])
@@ -1151,6 +1193,20 @@ export function solveMassing(input: MassingInput): MassingHypothesis {
   for (const [i, rect] of rects.entries()) {
     const id = i === 0 ? 'mass-main' : `mass-wing-${i}`
     const reads = allReads[i]
+    // massing 1.14.0: a body split off by the read's lower roof that no elevation reads on its own (it stands in line with
+    // the main body, its views given to the larger one) is built from the read's own numbers — API_STATED, named
+    const rp = readParts.get(rect)
+    if (reads.length === 0 && rp?.eavesM && (rp.ridgeM || rp.pitchDeg !== undefined || rp.kind === 'FLAT')) {
+      const kind: RoofSpec['kind'] = rp.kind ?? 'GABLE'
+      const axis = rp.ridge ?? ((rect.maxX - rect.minX) >= (rect.maxZ - rect.minZ) ? 'X' : 'Z')
+      const half = (axis === 'X' ? rect.maxZ - rect.minZ : rect.maxX - rect.minX) / 2
+      const ridgeM = kind === 'FLAT' ? undefined : rp.ridgeM ? rp.ridgeM.m : rp.eavesM.m + Math.tan(((rp.pitchDeg as number) * Math.PI) / 180) * half
+      const pitchDeg = ridgeM !== undefined ? r6((Math.atan2(ridgeM - rp.eavesM.m, half) * 180) / Math.PI) : undefined
+      const roof: RoofSpec = { kind, ...(kind !== 'FLAT' ? { ridgeAxis: axis } : {}), eavesM: r6(rp.eavesM.m), ...(ridgeM !== undefined ? { ridgeM: r6(ridgeM) } : {}), ...(pitchDeg !== undefined ? { pitchDeg } : {}) }
+      const prov: Prov = { fidelity: 'SOURCE_DERIVED', source: `plan-read roof ${rp.id}`, why: `the numeric plan read's roof ${rp.id}: ${kind}${roof.ridgeAxis ? ` along ${roof.ridgeAxis}` : ''}, eaves ${rp.eavesM.m} m (${rp.eavesM.status})${rp.ridgeM ? `, ridge ${rp.ridgeM.m} m (${rp.ridgeM.status})` : ''} — taken as stated (no elevation reads this body on its own)` }
+      bodies.push({ id, rect: { minX: r6(rect.minX), maxX: r6(rect.maxX), minZ: r6(rect.minZ), maxZ: r6(rect.maxZ) }, roof, provenance: { outline: { fidelity: input.outline.fidelity, source: input.outline.by, why: input.outline.why }, height: prov, roof: prov, wallThickness: input.wallThicknessM?.prov ?? { fidelity: 'DISPLAY_ASSUMPTION', source: 'MINIATURE', why: `${MINIATURE_CONVENTIONS.wallThicknessM} m: no wall thickness was measured` } }, ...(input.structure ? { describes: 'PART' as const } : {}) })
+      continue
+    }
     if (reads.length === 0) {
       base.missing.push({ anchor: `HEIGHT:${id}`, why: `no registered elevation shows ${id}` })
       continue
@@ -1401,6 +1457,7 @@ export function solveMassing(input: MassingInput): MassingHypothesis {
   for (const [rect, part] of partOf) {
     const id = idOf(rect)
     if (!id || !part.join || !hostSpec || id === hostSpec.id) continue
+    // (a part split off by the read's lower roof is never joined, whatever the heights say)
     if (part.join === 'APART') separateRoofs.push([id, hostSpec.id])
   }
   let solved = solveRoofSystem(roofRegionsOf({ bodies, crossRoofs, separateRoofs }))

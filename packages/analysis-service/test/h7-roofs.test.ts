@@ -217,8 +217,8 @@ describe('H7: a roof element on a picture without a height datum is placed betwe
 })
 
 describe('H7: the registry offers ADD_DORMER to the description and the checks', () => {
-  it('registry 1.16.0; ADD_DORMER is a describing operation with picture, box, dormerType, front and glazed', () => {
-    expect(CORRECTION_REGISTRY_VERSION).toBe('1.16.0')
+  it('registry 1.17.0 (ADD_DORMER since 1.16.0); ADD_DORMER is a describing operation with picture, box, dormerType, front and glazed', () => {
+    expect(CORRECTION_REGISTRY_VERSION).toBe('1.17.0')
     expect(DESCRIBE_OPERATIONS).toContain('ADD_DORMER')
     expect(CAPABILITIES.ADD_DORMER.params).toEqual(['picture', 'box', 'dormerType', 'front', 'glazed', 'eavesY', 'ridgeLineY'])
     expect(CAPABILITIES.ADD_DORMER.prompt).toMatch(/NOT a roof window/)

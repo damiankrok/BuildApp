@@ -109,6 +109,31 @@ parallel to a roof, an opening's edge on a frame's leg, equal sizes, a material'
 colour. Until an operation states one, a rule may infer it only within its own
 tolerance, and a traced value stays a traced value.
 
+### 3.2 The numeric plan read and modular walls (stage H8)
+
+A storey's plan may be READ AS NUMBERS (`plan-read.ts`, `buildapp.plan-read` 1.0.0, wiring `planRead`, off by default,
+on its own transport, before any request shows the analyzer's work): metres in the plan's own frame anchored to its
+printed overall dimensions (x right, y down the sheet, origin at the top-left outer corner), the printed chains, the
+outline, every wall run by its centre line and thickness (EXTERIOR / PARTITION, the rooms it separates), every opening
+IN its wall (offset, width, height, sill, swing, the printed callout), stairs and rooms — no pixel. Each number carries
+PRINTED / DERIVED (which chain) / MEASURED / ESTIMATED, or UNKNOWN with no number. Self-contradictions are refused by
+name (frame unknown, outline not the frame, a partition meeting nothing, an opening past its wall or overlapping
+another, a room polygon against its printed area); a DERIVED position no printed chain reproduces is read ESTIMATED.
+
+The read is laid on the model by the ANALYZER's anchor (`plan-reconcile.ts` 1.0.0): the sheet's axes as the body's own
+plan registration maps them, the read's box on the storey's walled box (AGREED within max(0.12 m, 1.2 %); stretched and
+named up to 4 %; DISPUTED beyond — nothing placed). Each wall, opening and room is then AGREED (a witness that is not the
+read: the plan skeleton, the model's own partition, opening or exterior wall, the sheet's wall ink along the line or its
+gap at a door, the page's room table), DISPUTED (a witness says otherwise; not taken, both kept) or UNWITNESSED.
+
+What it builds, through the wall operations of the executor (registry / executor 1.17.0, origin PLAN, never a
+reviewer's): on a storey without interior walls every partition not disputed with its doors not disputed; elsewhere
+only an ink-witnessed partition or door the model lacks. `ADD_WALL` places a wall from its centre line, snapping each end
+to the wall it runs into (T inside it, CORNER at its end, else BUTT, else stopped at its face) with its storey's height;
+`UPDATE_WALL` keeps the wall's openings where the plan has them; `REMOVE_WALL` takes its openings; `ADD_DOOR` cuts a door,
+passage or window at a centre point on a wall that stands — the compiler cuts the hole, the wall is one solid less the
+opening. Exterior walls and windows of the read are evaluation, not rebuilt: the outline and the elevations stand.
+
 ## 4. Roofs and global form
 
 Keep observed2Dprofile, identity/side, metric anchor and emitted geometry separate.
