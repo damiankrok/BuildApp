@@ -12,21 +12,25 @@ import kotlin.math.sin
  * catches up), and when the model is ready the ring slows to a stop at the top, folds in half and settles as the
  * roof again. Plain JVM, no Compose, so it is tested frame by frame.
  *
- * Coordinates are the mark's own unit box (0..100 across, y down); angles in degrees, −90 at the top, growing
+ * Coordinates are the logo tile's (0..100 across, y down); angles in degrees, −90 at the top, growing
  * clockwise. The roof stroke is [SAMPLES] points from the left eave to the right eave; every pose is a blend of
  * the roof ("V") and an arc of the ring, so the line is one continuous stroke through every phase.
  */
 object HouseLoaderMotion {
     const val SAMPLES = 73
 
-    /** The roof at rest: left eave, ridge, right eave. */
-    val EAVE_LEFT = Point(13f, 50f)
-    val RIDGE = Point(50f, 15f)
-    val EAVE_RIGHT = Point(87f, 50f)
+    /**
+     * The roof at rest, on the centre line of the roof band of the OWNER's logo (the tile is 100 units across):
+     * left eave, ridge, right eave; and the band's width.
+     */
+    val EAVE_LEFT = Point(15.84f, 47.46f)
+    val RIDGE = Point(50.25f, 17.92f)
+    val EAVE_RIGHT = Point(83.35f, 47.47f)
+    const val ROOF_WIDTH = 5.7f
 
-    /** The ring the roof becomes: around the whole house. */
-    val RING_CENTRE = Point(50f, 56f)
-    const val RING_RADIUS = 46f
+    /** The ring the roof becomes: around the whole house, inside the tile. */
+    val RING_CENTRE = Point(50.25f, 52f)
+    const val RING_RADIUS = 37f
 
     /** The shortest arc (what the roof opens into and folds back from) and how much longer a lap makes it. */
     const val SWEEP_MIN = 100f
