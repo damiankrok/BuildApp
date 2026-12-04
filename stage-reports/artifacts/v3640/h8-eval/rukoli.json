@@ -1,0 +1,83 @@
+{
+ "run": "/tmp/claude-0/-home-user/5eccf0e3-4ef3-5405-aafb-08cd5094f39b/scratchpad/stageH8/rukoli/final/out",
+ "truth": null,
+ "storeys": [
+  {
+   "storey": "GROUND",
+   "frameId": "frame-asset-rzut-9c5a6a3685-ab2e021dac",
+   "level": "lvl-0",
+   "frame": {
+    "basis": "OUTLINE_SCALE of frame-asset-rzut-9c5a6a3685-ab2e021dac",
+    "modelM": [
+     9.697,
+     10.528
+    ],
+    "readM": [
+     10.62,
+     14
+    ],
+    "standing": "DISPUTED",
+    "stretch": [
+     0.913,
+     0.752
+    ],
+    "why": "the read's frame 10.62 × 14 m (overall 1062 along the top (chain 90+872+100), overall 1400 along the left (chain 1055+345)) against the storey's walled box 9.70 × 10.53 m: more than 5 % apart on the sheet's width; the read is not placed"
+   },
+   "counts": {
+    "AGREED": 0,
+    "DISPUTED": 0,
+    "UNWITNESSED": 0
+   },
+   "partitions": {
+    "n": 0,
+    "standing": {}
+   },
+   "exterior": {
+    "n": 0,
+    "standing": {},
+    "acrossCm": []
+   },
+   "trust": {
+    "closure": {
+     "proportionScalePxPerM": 40,
+     "scale": {
+      "x": 1,
+      "y": 1
+     },
+     "state": "CLOSED",
+     "why": "x: outer faces 0.000..10.620 m on the frame 0..10.62 m (misclosure 0.00 %, distributed proportionally); y: outer faces 0.000..14.000 m on the frame 0..14 m (misclosure 0.00 %, distributed proportionally)"
+    },
+    "adjustments": 2,
+    "orthogonal": 0,
+    "oneLine": 0,
+    "snapped": 0,
+    "frame": [],
+    "carried": 2,
+    "checks": {
+     "READER_PROPORTION_FLAG": 1
+    },
+    "readerSelfChecks": {
+     "n": 7,
+     "flagged": 1
+    }
+   },
+   "policy": {
+    "oldWouldBuild": [],
+    "newBuilds": [],
+    "signalDisputed": []
+   },
+   "rooms": []
+  }
+ ],
+ "delivered": {
+  "added": [],
+  "lost": [],
+  "addedWalls": [],
+  "addedOpenings": [],
+  "addedWallsVsTruth": [],
+  "interiorWalls": {
+   "base": 8,
+   "delivered": 8
+  }
+ }
+}

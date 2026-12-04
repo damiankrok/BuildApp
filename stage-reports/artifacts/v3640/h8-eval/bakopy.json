@@ -1,0 +1,654 @@
+{
+ "run": "/tmp/claude-0/-home-user/5eccf0e3-4ef3-5405-aafb-08cd5094f39b/scratchpad/stageH8/bakopy/final/out",
+ "truth": "/tmp/claude-0/-home-user/5eccf0e3-4ef3-5405-aafb-08cd5094f39b/scratchpad/stageH8/bakopy/base/out/model.json",
+ "storeys": [
+  {
+   "storey": "GROUND",
+   "frameId": "frame-asset-rzut-ae1cfaa426-3f4ae744e6",
+   "level": "lvl-0",
+   "frame": {
+    "basis": "OUTLINE_SCALE of frame-asset-rzut-ae1cfaa426-3f4ae744e6",
+    "modelM": [
+     14.925,
+     21.397
+    ],
+    "readM": [
+     15,
+     21.25
+    ],
+    "standing": "AGREED",
+    "stretch": [
+     1,
+     1
+    ],
+    "why": "the read's frame 15 × 21.25 m (overall 1500 along the bottom (690+810), 860+640 along the top; overall 2125 along the right (640+860+625)) is the storey's walled box 14.92 × 21.40 m within 0.26 m"
+   },
+   "counts": {
+    "AGREED": 48,
+    "DISPUTED": 4,
+    "UNWITNESSED": 13
+   },
+   "partitions": {
+    "n": 18,
+    "standing": {
+     "AGREED": 18
+    }
+   },
+   "exterior": {
+    "n": 8,
+    "standing": {
+     "AGREED": 7,
+     "DISPUTED": 1
+    },
+    "acrossCm": [
+     22,
+     13,
+     25,
+     0,
+     5,
+     8,
+     8
+    ]
+   },
+   "partitionsVsTruth": {
+    "truth": 21,
+    "matched": 16,
+    "extra": [
+     "P16",
+     "P17"
+    ],
+    "missed": [
+     "iw-V175-330-x",
+     "iw-V175-330-x-x",
+     "iw-V215-398-x",
+     "iw-V275-398-x",
+     "iw-V311-255-x"
+    ],
+    "acrossCm": [
+     1,
+     7,
+     5,
+     5,
+     1,
+     4,
+     4,
+     2,
+     2,
+     2,
+     1,
+     0,
+     3,
+     1,
+     2,
+     2
+    ],
+    "meanAcrossCm": 2.63,
+    "rows": [
+     {
+      "id": "P1",
+      "standing": "AGREED",
+      "truth": "iw-V175-330",
+      "acrossCm": 1,
+      "lengthCm": 732
+     },
+     {
+      "id": "P2",
+      "standing": "AGREED",
+      "truth": "iw-H115-82",
+      "acrossCm": 7,
+      "lengthCm": 13
+     },
+     {
+      "id": "P3",
+      "standing": "AGREED",
+      "truth": "iw-H162-82",
+      "acrossCm": 5,
+      "lengthCm": -1
+     },
+     {
+      "id": "P4",
+      "standing": "AGREED",
+      "truth": "iw-H173-173",
+      "acrossCm": 5,
+      "lengthCm": 10
+     },
+     {
+      "id": "P5",
+      "standing": "AGREED",
+      "truth": "iw-V215-342",
+      "acrossCm": 1,
+      "lengthCm": -6
+     },
+     {
+      "id": "P6",
+      "standing": "AGREED",
+      "truth": "iw-H281-82",
+      "acrossCm": 4,
+      "lengthCm": -1
+     },
+     {
+      "id": "P7",
+      "standing": "AGREED",
+      "truth": "iw-H281-213",
+      "acrossCm": 4,
+      "lengthCm": 10
+     },
+     {
+      "id": "P8",
+      "standing": "AGREED",
+      "truth": "iw-V311-255",
+      "acrossCm": 2,
+      "lengthCm": 11
+     },
+     {
+      "id": "P9",
+      "standing": "AGREED",
+      "truth": "iw-H358-213",
+      "acrossCm": 2,
+      "lengthCm": -29
+     },
+     {
+      "id": "P10",
+      "standing": "AGREED",
+      "truth": "iw-H400-208",
+      "acrossCm": 2,
+      "lengthCm": -149
+     },
+     {
+      "id": "P11",
+      "standing": "AGREED",
+      "truth": "iw-V215-398",
+      "acrossCm": 1,
+      "lengthCm": 299
+     },
+     {
+      "id": "P12",
+      "standing": "AGREED",
+      "truth": "iw-H443-213",
+      "acrossCm": 0,
+      "lengthCm": -4
+     },
+     {
+      "id": "P13",
+      "standing": "AGREED",
+      "truth": "iw-V275-398",
+      "acrossCm": 3,
+      "lengthCm": 254
+     },
+     {
+      "id": "P14",
+      "standing": "AGREED",
+      "truth": "iw-H482-82",
+      "acrossCm": 1,
+      "lengthCm": -1
+     },
+     {
+      "id": "P15",
+      "standing": "AGREED",
+      "truth": "iw-H501-209",
+      "acrossCm": 2,
+      "lengthCm": -2
+     },
+     {
+      "id": "P16",
+      "standing": "AGREED",
+      "truth": null,
+      "acrossCm": null,
+      "lengthCm": null
+     },
+     {
+      "id": "P17",
+      "standing": "AGREED",
+      "truth": null,
+      "acrossCm": null,
+      "lengthCm": null
+     },
+     {
+      "id": "P18",
+      "standing": "AGREED",
+      "truth": "iw-H400-208-b1",
+      "acrossCm": 2,
+      "lengthCm": 14
+     }
+    ]
+   },
+   "doorsVsTruth": {
+    "truth": 11,
+    "read": 10,
+    "matched": 6,
+    "centreCm": [
+     46,
+     6,
+     28,
+     2,
+     15,
+     17
+    ],
+    "rows": [
+     {
+      "id": "O14",
+      "kind": "DOOR",
+      "interior": true,
+      "standing": "AGREED",
+      "truth": "id-V175-68",
+      "centreCm": 46,
+      "widthCm": -16
+     },
+     {
+      "id": "O15",
+      "kind": "DOOR",
+      "interior": true,
+      "standing": "AGREED",
+      "truth": "id-H173-182",
+      "centreCm": 6,
+      "widthCm": -6
+     },
+     {
+      "id": "O16",
+      "kind": "DOOR",
+      "interior": true,
+      "standing": "AGREED",
+      "truth": "id-V175-232",
+      "centreCm": 28,
+      "widthCm": -9
+     },
+     {
+      "id": "O17",
+      "kind": "DOOR",
+      "interior": true,
+      "standing": "DISPUTED",
+      "truth": null,
+      "centreCm": 107,
+      "widthCm": null
+     },
+     {
+      "id": "O18",
+      "kind": "DOOR",
+      "interior": true,
+      "standing": "AGREED",
+      "truth": "id-V215-232",
+      "centreCm": 2,
+      "widthCm": -9
+     },
+     {
+      "id": "O19",
+      "kind": "DOOR",
+      "interior": true,
+      "standing": "AGREED",
+      "truth": "id-V215-314",
+      "centreCm": 15,
+      "widthCm": -12
+     },
+     {
+      "id": "O20",
+      "kind": "DOOR",
+      "interior": true,
+      "standing": "AGREED",
+      "truth": "id-H400-182",
+      "centreCm": 17,
+      "widthCm": -6
+     },
+     {
+      "id": "O21",
+      "kind": "DOOR",
+      "interior": true,
+      "standing": "DISPUTED",
+      "truth": null,
+      "centreCm": 114,
+      "widthCm": null
+     },
+     {
+      "id": "O22",
+      "kind": "DOOR",
+      "interior": true,
+      "standing": "DISPUTED",
+      "truth": null,
+      "centreCm": 153,
+      "widthCm": null
+     },
+     {
+      "id": "O24",
+      "kind": "DOOR",
+      "interior": true,
+      "standing": "AGREED",
+      "truth": null,
+      "centreCm": 307,
+      "widthCm": null
+     }
+    ]
+   },
+   "exteriorOpeningsVsTruth": {
+    "truth": 14,
+    "read": 13,
+    "matched": 11,
+    "centreCm": [
+     23,
+     22,
+     57,
+     38,
+     43,
+     46,
+     8,
+     33,
+     15,
+     17,
+     47
+    ],
+    "widthCm": [
+     8,
+     10,
+     11,
+     27,
+     19,
+     18,
+     26,
+     5,
+     3,
+     6,
+     6
+    ],
+    "rows": [
+     {
+      "id": "O1",
+      "kind": "WINDOW",
+      "interior": false,
+      "standing": "UNWITNESSED",
+      "truth": "op-fix-rear-c5ae9f",
+      "centreCm": 23,
+      "widthCm": 8
+     },
+     {
+      "id": "O2",
+      "kind": "WINDOW",
+      "interior": false,
+      "standing": "UNWITNESSED",
+      "truth": "op-fix-rear-ddd06f",
+      "centreCm": 22,
+      "widthCm": 10
+     },
+     {
+      "id": "O3",
+      "kind": "GLAZED_DOOR",
+      "interior": false,
+      "standing": "UNWITNESSED",
+      "truth": null,
+      "centreCm": 62,
+      "widthCm": null
+     },
+     {
+      "id": "O4",
+      "kind": "GLAZED_DOOR",
+      "interior": false,
+      "standing": "UNWITNESSED",
+      "truth": "op-fix-right-efce31",
+      "centreCm": 57,
+      "widthCm": 11
+     },
+     {
+      "id": "O5",
+      "kind": "GLAZED_DOOR",
+      "interior": false,
+      "standing": "UNWITNESSED",
+      "truth": "op-fix-rear-1683da",
+      "centreCm": 38,
+      "widthCm": 27
+     },
+     {
+      "id": "O6",
+      "kind": "WINDOW",
+      "interior": false,
+      "standing": "UNWITNESSED",
+      "truth": "op-fix-right-9311e3",
+      "centreCm": 43,
+      "widthCm": 19
+     },
+     {
+      "id": "O7",
+      "kind": "GLAZED_DOOR",
+      "interior": false,
+      "standing": "UNWITNESSED",
+      "truth": "op-fix-front-173c36",
+      "centreCm": 46,
+      "widthCm": 18
+     },
+     {
+      "id": "O8",
+      "kind": "DOOR",
+      "interior": false,
+      "standing": "UNWITNESSED",
+      "truth": null,
+      "centreCm": 416,
+      "widthCm": null
+     },
+     {
+      "id": "O9",
+      "kind": "GARAGE_DOOR",
+      "interior": false,
+      "standing": "UNWITNESSED",
+      "truth": "op-fix-front-0cee38",
+      "centreCm": 8,
+      "widthCm": 26
+     },
+     {
+      "id": "O10",
+      "kind": "DOOR",
+      "interior": false,
+      "standing": "UNWITNESSED",
+      "truth": "op-fix-left-414e5a",
+      "centreCm": 33,
+      "widthCm": 5
+     },
+     {
+      "id": "O11",
+      "kind": "DOOR",
+      "interior": false,
+      "standing": "UNWITNESSED",
+      "truth": "op-fix-left-66c08c",
+      "centreCm": 15,
+      "widthCm": 3
+     },
+     {
+      "id": "O12",
+      "kind": "WINDOW",
+      "interior": false,
+      "standing": "UNWITNESSED",
+      "truth": "op-fix-left-d6ab74",
+      "centreCm": 17,
+      "widthCm": 6
+     },
+     {
+      "id": "O13",
+      "kind": "WINDOW",
+      "interior": false,
+      "standing": "UNWITNESSED",
+      "truth": "op-fix-left-cf8fe3",
+      "centreCm": 47,
+      "widthCm": 6
+     }
+    ]
+   },
+   "trust": {
+    "closure": {
+     "scale": {
+      "x": 1,
+      "y": 1
+     },
+     "state": "CLOSED",
+     "why": "x: outer faces 0.000..15.000 m on the frame 0..15 m (misclosure 0.00 %, distributed proportionally); y: outer faces 0.000..21.250 m on the frame 0..21.25 m (misclosure 0.00 %, distributed proportionally)"
+    },
+    "adjustments": 0,
+    "orthogonal": 0,
+    "oneLine": 0,
+    "snapped": 0,
+    "frame": [],
+    "carried": 0,
+    "checks": {
+     "CHAIN_DOES_NOT_CLOSE": 1,
+     "DERIVED_NOT_ON_A_CHAIN": 10,
+     "FREE_END": 1,
+     "OPENING_BEYOND_WALL": 1
+    },
+    "readerSelfChecks": {
+     "n": 0,
+     "flagged": 0
+    }
+   },
+   "policy": {
+    "oldWouldBuild": [
+     "P17"
+    ],
+    "newBuilds": [
+     "P17"
+    ],
+    "signalDisputed": []
+   },
+   "rooms": [
+    {
+     "id": "R9",
+     "name": "9 Łazienka",
+     "pageM2": 4.29,
+     "polygonM2": 4.47,
+     "standing": "AGREED"
+    },
+    {
+     "id": "R10",
+     "name": "10 Garderoba",
+     "pageM2": 4.03,
+     "polygonM2": 4.2,
+     "standing": "AGREED"
+    },
+    {
+     "id": "R8",
+     "name": "8 Pokój",
+     "pageM2": 15.3,
+     "polygonM2": 15.6178,
+     "standing": "AGREED"
+    },
+    {
+     "id": "R11",
+     "name": "11 Pokój",
+     "pageM2": 11.11,
+     "polygonM2": 11.4,
+     "standing": "AGREED"
+    },
+    {
+     "id": "R12",
+     "name": "12 Pokój",
+     "pageM2": 11.11,
+     "polygonM2": 11.4,
+     "standing": "AGREED"
+    },
+    {
+     "id": "R7",
+     "name": "7 Pokój",
+     "pageM2": 10.65,
+     "polygonM2": 11.084,
+     "standing": "AGREED"
+    },
+    {
+     "id": "R6",
+     "name": "6 Łazienka",
+     "pageM2": 7.03,
+     "polygonM2": 7.3872,
+     "standing": "AGREED"
+    },
+    {
+     "id": "R2",
+     "name": "2 Korytarz",
+     "pageM2": 12.44,
+     "polygonM2": 12.884,
+     "standing": "AGREED"
+    },
+    {
+     "id": "R5",
+     "name": "5 Salon + Jadalnia",
+     "pageM2": 28.6,
+     "polygonM2": 28.925,
+     "standing": "AGREED"
+    },
+    {
+     "id": "R4",
+     "name": "4 Kuchnia",
+     "pageM2": 13.85,
+     "polygonM2": 14.56,
+     "standing": "AGREED"
+    },
+    {
+     "id": "R3",
+     "name": "3 Spiżarnia",
+     "pageM2": 4.25,
+     "polygonM2": 3.8812,
+     "standing": "AGREED"
+    },
+    {
+     "id": "R1",
+     "name": "1 Wiatrołap",
+     "pageM2": 5.41,
+     "polygonM2": 5.85,
+     "standing": "AGREED"
+    },
+    {
+     "id": "R13",
+     "name": "13 Kotłownia z pralnią",
+     "pageM2": 10.53,
+     "polygonM2": 10.9296,
+     "standing": "AGREED"
+    },
+    {
+     "id": "R14",
+     "name": "14 Toaleta",
+     "pageM2": 2.27,
+     "polygonM2": 2.392,
+     "standing": "AGREED"
+    },
+    {
+     "id": "R15",
+     "name": "15 Garderoba",
+     "pageM2": 3.01,
+     "polygonM2": 3.1464,
+     "standing": "AGREED"
+    },
+    {
+     "id": "R16",
+     "name": "16 Garaż",
+     "pageM2": 38.01,
+     "polygonM2": 38.592,
+     "standing": "AGREED"
+    }
+   ]
+  }
+ ],
+ "delivered": {
+  "added": [
+   "pr-ground-P17",
+   "prd-ground-O24"
+  ],
+  "lost": [],
+  "addedWalls": [
+   {
+    "id": "pr-ground-P17",
+    "level": "lvl-0",
+    "lengthM": 3.48,
+    "t": 0.06
+   }
+  ],
+  "addedOpenings": [
+   {
+    "id": "prd-ground-O24",
+    "level": "lvl-0",
+    "widthM": 0.8
+   }
+  ],
+  "addedWallsVsTruth": [
+   {
+    "id": "pr-ground-P17",
+    "truth": "ring-mass-wing-1-w3",
+    "acrossCm": 124
+   }
+  ],
+  "interiorWalls": {
+   "base": 21,
+   "delivered": 22
+  }
+ }
+}

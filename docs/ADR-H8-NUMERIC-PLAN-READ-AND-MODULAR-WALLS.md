@@ -115,6 +115,10 @@ really cut) — so the "melting in" exists; what was missing is walls placed fro
 
 ## Consequences and limits
 
+- Measured (stage report): Marcówki ground — 9 of 11 showcase partitions within 0–12 cm, exterior openings' widths
+  exact, both roofs agree, delivered model byte-identical; Bakopy — 16 of 16 rooms within the page's areas, a missed
+  pantry wall and door built; rukoli 4 — the read is right about a garage the massing body leaves out, and is
+  therefore not placed. One plan-read/2 answer (Bakopy) was cut off at 32 000 output tokens.
 - A storey plan without printed overall dimensions (an attic plan that prints only room sizes) gives a MEASURED frame;
   on the evaluation house it was 18 % off the storey and the read was DISPUTED as a whole — correctly not placed. An
   anchor from the ground plan's printed dimensions for such a storey is not done.

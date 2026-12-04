@@ -12,6 +12,18 @@
 
 ## Current summary (read first)
 
+- **Stage H8 (2026-12-04, branch `h8-plan-read`, not wired, not shipped): the numeric plan read, modular walls, roofs
+  part by part, the API trust policy.** Report `stage-reports/artifacts/v3640/STAGE_H8.md`, ADR
+  `docs/ADR-H8-NUMERIC-PLAN-READ-AND-MODULAR-WALLS.md`, contract §3.2.
+  - `plan-read.ts` (`plan-read/2`): per storey plan, metres in the plan's printed frame — walls by centre line and
+    thickness, partitions with their rooms, openings in their walls, stairs, rooms, every roof (footprint, kind, heights,
+    JOINED/ABUTS/SEPARATE) — each number with its status; refusals by name. Trust policy (OWNER): taken as stated, closed
+    within 5 % (misclosure distributed), snapped, held against the picture's proportions; witnesses are signals.
+  - `plan-reconcile.ts`: laid on the body by the analyzer's own sheet registration; AGREED/UNWITNESSED/DISPUTED signals.
+    Wall operations ADD_WALL / UPDATE_WALL / REMOVE_WALL / ADD_DOOR (registry/executor 1.17.0, origin PLAN); massing
+    1.14.0 splits a one-rectangle outline on a read's lower end roof.
+  - Live 3.095 USD (7 requests). Marcówki byte-identical (9/11 showcase partitions within 12 cm); Bakopy +1 pantry wall
+    and door; rukoli's body lacks the garage the read states (not placed). Sealed scenes: 0 bytes changed.
 - **v3.64.0 (2026-12-04): guest mode, the brand mark as vector layers, the loading mark v2 — APK 1386.**
   OWNER: a nice app with Marcówki only, analysis and house switching hidden, to send to someone; a professional logo
   animation; API analysis paused. Guest mode (`PreviewViewModel.guestMode`, on by default): the showcase house alone, no

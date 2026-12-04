@@ -1,0 +1,539 @@
+{
+ "run": "/tmp/claude-0/-home-user/5eccf0e3-4ef3-5405-aafb-08cd5094f39b/scratchpad/stageH8/marcowki/final/out",
+ "truth": "apps/android/app/scenes/marcowki-c-v35501.scene.json",
+ "storeys": [
+  {
+   "storey": "GROUND",
+   "frameId": "frame-asset-rzut-19a11bc745-33a5ff46cd",
+   "level": "lvl-0",
+   "frame": {
+    "basis": "LOCAL_PLAN_REGISTRATION of frame-asset-rzut-19a11bc745-33a5ff46cd",
+    "modelM": [
+     12.05,
+     12.6
+    ],
+    "readM": [
+     12.05,
+     12.6
+    ],
+    "standing": "AGREED",
+    "stretch": [
+     1,
+     1
+    ],
+    "why": "the read's frame 12.05 × 12.6 m (overall 1205 (790+415) along the top; 1260 (510+750) along the right side for the walled body (the outer 100 pieces are terrace/wing walls)) is the storey's walled box 12.05 × 12.60 m within 0.15 m"
+   },
+   "counts": {
+    "AGREED": 36,
+    "DISPUTED": 2,
+    "UNWITNESSED": 0
+   },
+   "partitions": {
+    "n": 10,
+    "standing": {
+     "AGREED": 10
+    }
+   },
+   "exterior": {
+    "n": 6,
+    "standing": {
+     "AGREED": 6
+    },
+    "acrossCm": [
+     2,
+     2,
+     2,
+     2,
+     1,
+     4
+    ]
+   },
+   "partitionsVsTruth": {
+    "truth": 11,
+    "matched": 9,
+    "extra": [
+     "W7"
+    ],
+    "missed": [
+     "main-iwall-0-x-1",
+     "main-iwall-0-z-10"
+    ],
+    "acrossCm": [
+     1,
+     1,
+     0,
+     0,
+     1,
+     7,
+     6,
+     1,
+     12
+    ],
+    "meanAcrossCm": 3.22,
+    "rows": [
+     {
+      "id": "W7",
+      "standing": "AGREED",
+      "truth": null,
+      "acrossCm": null,
+      "lengthCm": null
+     },
+     {
+      "id": "P1",
+      "standing": "AGREED",
+      "truth": "main-iwall-0-x-3",
+      "acrossCm": 1,
+      "lengthCm": -45
+     },
+     {
+      "id": "P2",
+      "standing": "AGREED",
+      "truth": "main-iwall-0-x-4",
+      "acrossCm": 1,
+      "lengthCm": 35
+     },
+     {
+      "id": "P3",
+      "standing": "AGREED",
+      "truth": "main-iwall-0-z-0",
+      "acrossCm": 0,
+      "lengthCm": 33
+     },
+     {
+      "id": "P4",
+      "standing": "AGREED",
+      "truth": "main-iwall-0-x-6",
+      "acrossCm": 0,
+      "lengthCm": 17
+     },
+     {
+      "id": "P5",
+      "standing": "AGREED",
+      "truth": "main-iwall-0-z-5",
+      "acrossCm": 1,
+      "lengthCm": 35
+     },
+     {
+      "id": "P6",
+      "standing": "AGREED",
+      "truth": "main-iwall-0-x-5",
+      "acrossCm": 7,
+      "lengthCm": 18
+     },
+     {
+      "id": "P7",
+      "standing": "AGREED",
+      "truth": "main-iwall-0-z-3",
+      "acrossCm": 6,
+      "lengthCm": 76
+     },
+     {
+      "id": "P8",
+      "standing": "AGREED",
+      "truth": "main-iwall-0-x-0",
+      "acrossCm": 1,
+      "lengthCm": 27
+     },
+     {
+      "id": "P9",
+      "standing": "AGREED",
+      "truth": "main-iwall-0-x-2",
+      "acrossCm": 12,
+      "lengthCm": 152
+     }
+    ]
+   },
+   "doorsVsTruth": {
+    "truth": 5,
+    "read": 5,
+    "matched": 4,
+    "centreCm": [
+     25,
+     5,
+     1,
+     25
+    ],
+    "rows": [
+     {
+      "id": "O9",
+      "kind": "DOOR",
+      "interior": true,
+      "standing": "AGREED",
+      "truth": "main-idoor-0-1",
+      "centreCm": 25,
+      "widthCm": -5
+     },
+     {
+      "id": "O10",
+      "kind": "DOOR",
+      "interior": true,
+      "standing": "AGREED",
+      "truth": "main-idoor-0-0",
+      "centreCm": 5,
+      "widthCm": 3
+     },
+     {
+      "id": "O11",
+      "kind": "DOOR",
+      "interior": true,
+      "standing": "AGREED",
+      "truth": "main-idoor-0-4",
+      "centreCm": 1,
+      "widthCm": -10
+     },
+     {
+      "id": "O12",
+      "kind": "DOOR",
+      "interior": true,
+      "standing": "AGREED",
+      "truth": "main-idoor-0-2",
+      "centreCm": 25,
+      "widthCm": -10
+     },
+     {
+      "id": "O13",
+      "kind": "DOOR",
+      "interior": true,
+      "standing": "AGREED",
+      "truth": null,
+      "centreCm": 225,
+      "widthCm": null
+     }
+    ]
+   },
+   "exteriorOpeningsVsTruth": {
+    "truth": 9,
+    "read": 8,
+    "matched": 8,
+    "centreCm": [
+     4,
+     6,
+     6,
+     9,
+     24,
+     5,
+     16,
+     7
+    ],
+    "widthCm": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "rows": [
+     {
+      "id": "O1",
+      "kind": "GLAZED_DOOR",
+      "interior": false,
+      "standing": "AGREED",
+      "truth": "opening-0-rear-2-0",
+      "centreCm": 4,
+      "widthCm": 0
+     },
+     {
+      "id": "O2",
+      "kind": "WINDOW",
+      "interior": false,
+      "standing": "AGREED",
+      "truth": "opening-0-east-1-0",
+      "centreCm": 6,
+      "widthCm": 0
+     },
+     {
+      "id": "O3",
+      "kind": "WINDOW",
+      "interior": false,
+      "standing": "AGREED",
+      "truth": "opening-0-west-3-0",
+      "centreCm": 6,
+      "widthCm": 0
+     },
+     {
+      "id": "O4",
+      "kind": "WINDOW",
+      "interior": false,
+      "standing": "AGREED",
+      "truth": "opening-0-west-3-1",
+      "centreCm": 9,
+      "widthCm": 0
+     },
+     {
+      "id": "O5",
+      "kind": "WINDOW",
+      "interior": false,
+      "standing": "AGREED",
+      "truth": "opening-0-front-0-0",
+      "centreCm": 24,
+      "widthCm": 0
+     },
+     {
+      "id": "O6",
+      "kind": "DOOR",
+      "interior": false,
+      "standing": "AGREED",
+      "truth": "opening-0-front-0-1",
+      "centreCm": 5,
+      "widthCm": 0
+     },
+     {
+      "id": "O7",
+      "kind": "GARAGE_DOOR",
+      "interior": false,
+      "standing": "AGREED",
+      "truth": "opening-0-front-8-0",
+      "centreCm": 16,
+      "widthCm": 0
+     },
+     {
+      "id": "O8",
+      "kind": "DOOR",
+      "interior": false,
+      "standing": "AGREED",
+      "truth": "opening-0-rear-10-0",
+      "centreCm": 7,
+      "widthCm": 0
+     }
+    ]
+   },
+   "trust": {
+    "closure": {
+     "proportionScalePxPerM": 38.118812,
+     "scale": {
+      "x": 1,
+      "y": 1
+     },
+     "state": "CLOSED",
+     "why": "x: outer faces 0.000..12.050 m on the frame 0..12.05 m (misclosure 0.00 %, distributed proportionally); y: outer faces 0.000..12.600 m on the frame 0..12.6 m (misclosure 0.00 %, distributed proportionally)"
+    },
+    "adjustments": 0,
+    "orthogonal": 0,
+    "oneLine": 0,
+    "snapped": 0,
+    "frame": [],
+    "carried": 0,
+    "checks": {},
+    "readerSelfChecks": {
+     "n": 7,
+     "flagged": 0
+    }
+   },
+   "policy": {
+    "oldWouldBuild": [],
+    "newBuilds": [],
+    "signalDisputed": []
+   },
+   "roofs": [
+    {
+     "eavesM": 4.67,
+     "footprint": {
+      "maxX": 7.9,
+      "maxZ": 13.591,
+      "minX": 0,
+      "minZ": 0.991
+     },
+     "id": "RF1",
+     "kind": "GABLE",
+     "meets": [
+      {
+       "how": "SEPARATE",
+       "roofId": "RF2"
+      }
+     ],
+     "model": [
+      {
+       "eavesM": 4.64,
+       "id": "roof-main",
+       "kind": "GABLE",
+       "overlap": 1,
+       "ridgeAxis": "Z"
+      }
+     ],
+     "ridge": "Z",
+     "ridgeM": 7.95,
+     "standing": "AGREED",
+     "status": {
+      "eaves": "PRINTED",
+      "ridge": "PRINTED"
+     },
+     "why": "the model's roof-main (GABLE, eaves 4.64 m, 100 % of it); the read's eaves 4.67 m (PRINTED)"
+    },
+    {
+     "eavesM": 3.2,
+     "footprint": {
+      "maxX": 12.05,
+      "maxZ": 8.491,
+      "minX": 7.9,
+      "minZ": 0.991
+     },
+     "id": "RF2",
+     "kind": "FLAT",
+     "meets": [
+      {
+       "how": "ABUTS_WALL",
+       "roofId": "RF1"
+      }
+     ],
+     "model": [
+      {
+       "eavesM": 2.88,
+       "id": "roof-attached-0",
+       "kind": "FLAT",
+       "overlap": 1,
+       "ridgeAxis": "X"
+      }
+     ],
+     "ridge": "NONE",
+     "ridgeM": 3.2,
+     "standing": "AGREED",
+     "status": {
+      "eaves": "MEASURED",
+      "ridge": "MEASURED"
+     },
+     "why": "the model's roof-attached-0 (FLAT, eaves 2.88 m, 100 % of it); the read's eaves 3.2 m (MEASURED)"
+    }
+   ],
+   "rooms": [
+    {
+     "id": "R4",
+     "name": "4 Salon + Jadalnia",
+     "pageM2": 29.52,
+     "polygonM2": 29.668,
+     "standing": "AGREED"
+    },
+    {
+     "id": "R3",
+     "name": "3 Kuchnia",
+     "pageM2": 9.63,
+     "polygonM2": 12.8525,
+     "standing": "DISPUTED"
+    },
+    {
+     "id": "R6",
+     "name": "6 Łazienka",
+     "pageM2": 3.95,
+     "polygonM2": 4.118,
+     "standing": "AGREED"
+    },
+    {
+     "id": "R7",
+     "name": "7 Pokój",
+     "pageM2": 9.18,
+     "polygonM2": 9.425,
+     "standing": "AGREED"
+    },
+    {
+     "id": "R2",
+     "name": "2 Hol",
+     "pageM2": 9.18,
+     "polygonM2": 9.7711,
+     "standing": "AGREED"
+    },
+    {
+     "id": "R1",
+     "name": "1 Wiatrołap",
+     "pageM2": 3.7,
+     "polygonM2": 3.857,
+     "standing": "AGREED"
+    },
+    {
+     "id": "R8",
+     "name": "8 Kotłownia",
+     "pageM2": 5.8,
+     "polygonM2": 6.1152,
+     "standing": "AGREED"
+    },
+    {
+     "id": "R5",
+     "name": "5 Spiżarnia",
+     "pageM2": 1.44,
+     "polygonM2": 3.248,
+     "standing": "DISPUTED"
+    },
+    {
+     "id": "R9",
+     "name": "9 Garaż",
+     "pageM2": 24.1,
+     "polygonM2": 24.75,
+     "standing": "AGREED"
+    }
+   ]
+  },
+  {
+   "storey": "UPPER",
+   "frameId": "frame-asset-rzut-117027f690-fed2722c38",
+   "level": "lvl-1",
+   "frame": {
+    "basis": "LOCAL_PLAN_REGISTRATION of frame-asset-rzut-117027f690-fed2722c38",
+    "modelM": [
+     0,
+     0
+    ],
+    "readM": [
+     8.2,
+     14.9
+    ],
+    "standing": "DISPUTED",
+    "stretch": [
+     1,
+     1
+    ],
+    "why": "the read does not close: y: the exterior walls' outer faces span 12.870 m, the frame 14.9 m (13.6 % > 5 %): the read does not close"
+   },
+   "counts": {
+    "AGREED": 0,
+    "DISPUTED": 0,
+    "UNWITNESSED": 0
+   },
+   "partitions": {
+    "n": 0,
+    "standing": {}
+   },
+   "exterior": {
+    "n": 0,
+    "standing": {},
+    "acrossCm": []
+   },
+   "trust": {
+    "closure": {
+     "state": "DISPUTED",
+     "why": "y: the exterior walls' outer faces span 12.870 m, the frame 14.9 m (13.6 % > 5 %): the read does not close"
+    },
+    "adjustments": 0,
+    "orthogonal": 0,
+    "oneLine": 0,
+    "snapped": 0,
+    "frame": [],
+    "carried": 0,
+    "checks": {
+     "CLOSURE_DISPUTED": 1
+    },
+    "readerSelfChecks": {
+     "n": 0,
+     "flagged": 0
+    }
+   },
+   "policy": {
+    "oldWouldBuild": [],
+    "newBuilds": [],
+    "signalDisputed": []
+   },
+   "rooms": []
+  }
+ ],
+ "delivered": {
+  "added": [],
+  "lost": [],
+  "addedWalls": [],
+  "addedOpenings": [],
+  "addedWallsVsTruth": [],
+  "interiorWalls": {
+   "base": 20,
+   "delivered": 20
+  }
+ }
+}
