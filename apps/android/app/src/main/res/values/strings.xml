@@ -22,6 +22,8 @@
 
     <!-- Dom: stan modelu i jego źródła (przestrzeń domu, menu i arkusz źródła) -->
     <string name="house_loading">Wczytuję model…</string>
+    <string name="guest_mode_on">Tryb prezentacji: tylko ten dom</string>
+    <string name="guest_mode_off">Tryb pełny: wszystkie domy i analiza</string>
     <string name="house_failed">Nie udało się wczytać modelu</string>
     <string name="house_no_bundles">Na tym telefonie nie ma jeszcze żadnego modelu domu.</string>
     <string name="load_problem_missing">Tego modelu nie ma już na telefonie. Wybierz inny dom albo przeanalizuj link ponownie.</string>

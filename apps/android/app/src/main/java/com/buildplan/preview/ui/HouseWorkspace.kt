@@ -17,6 +17,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.pointer.pointerInput
@@ -172,9 +173,12 @@ private fun HouseWorkspaceContent(
             is ScreenState.Failed -> WorkspaceMessage(stringResource(R.string.house_failed), screen, context)
             is ScreenState.Ready -> ReadyWorkspace(model, progress, screen.scene, context, sheet, onCloseSheet)
         }
-        HouseLoaderHost(loading = model.screen is ScreenState.Loading, failed = model.screen is ScreenState.Failed)
+        HouseLoaderHost(loading = model.screen is ScreenState.Loading, failed = model.screen is ScreenState.Failed, onCovering = { model.loaderCovering = it })
     }
-    when (sheet) {
+    // Guest mode: the house alone — no house menu, no source, no gallery (a stale request simply closes).
+    val barred = model.guestMode && (sheet == Sheet.MENU || sheet == Sheet.SOURCE || sheet == Sheet.GALLERY)
+    if (barred) LaunchedEffect(sheet) { onCloseSheet() }
+    when (if (barred) null else sheet) {
         // The stages are the Etapy panel now: the workspace opens it (and closes this request) itself.
         null, Sheet.STAGES -> Unit
         Sheet.MENU -> HouseMenuSheet(model, analyzer, onDismiss = onCloseSheet, onPick = { onOpenHouse(it.key) }, onAnalyze = onAnalyze, onOpenSheet = onOpenSheet)
@@ -664,6 +668,7 @@ private fun DockGlass(
  * chevron that says it opens the houses. The full name and what the model is
  * stand in the house menu it opens.
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun HousePill(scene: ModelScene, context: Context) {
     val entry = context.model.scenes.firstOrNull { it.key == scene.key }
@@ -680,11 +685,24 @@ private fun HousePill(scene: ModelScene, context: Context) {
         entry.isDevelopment -> stringResource(R.string.house_status_development)
         else -> stringResource(R.string.house_kind_from_link)
     }
+    val guest = context.model.guestMode
+    val appContext = androidx.compose.ui.platform.LocalContext.current
+    val switchedToFull = stringResource(R.string.guest_mode_off)
+    val switchedToGuest = stringResource(R.string.guest_mode_on)
+    // The hidden switch: a long press on the pill turns guest mode off (the owner's houses, the analysis) and on again.
+    val toggleGuest = {
+        context.model.switchGuestMode(!guest)
+        android.widget.Toast.makeText(appContext, if (guest) switchedToFull else switchedToGuest, android.widget.Toast.LENGTH_SHORT).show()
+    }
     GlassSurface(shape = RoundedCornerShape(Radius.pill)) {
         Row(
             Modifier
                 .heightIn(min = Sizes.touch)
-                .clickable(role = Role.Button, onClickLabel = stringResource(R.string.house_pill_open)) { context.onOpenSheet(Sheet.MENU) }
+                .combinedClickable(
+                    role = Role.Button,
+                    onClickLabel = if (guest) null else stringResource(R.string.house_pill_open),
+                    onLongClick = toggleGuest,
+                ) { if (!guest) context.onOpenSheet(Sheet.MENU) }
                 .semantics(mergeDescendants = true) { if (kind != null) stateDescription = kind }
                 .padding(start = Space.m, end = Space.m),
             verticalAlignment = Alignment.CenterVertically,
@@ -692,8 +710,8 @@ private fun HousePill(scene: ModelScene, context: Context) {
         ) {
             Icon(ShellIcons.house, contentDescription = null, tint = Palette.Ink, modifier = Modifier.size(Sizes.iconSmall))
             Text(name, style = MaterialTheme.typography.titleSmall, color = Palette.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            if (badge != null) Badge(badge)
-            Icon(ShellIcons.chevronDown, contentDescription = null, tint = Palette.InkMutedOnGlass, modifier = Modifier.size(Sizes.iconSmall))
+            if (badge != null && !guest) Badge(badge)
+            if (!guest) Icon(ShellIcons.chevronDown, contentDescription = null, tint = Palette.InkMutedOnGlass, modifier = Modifier.size(Sizes.iconSmall))
         }
     }
 }
@@ -905,7 +923,7 @@ private fun MoreMenu(model: PreviewViewModel, context: Context) {
                 colors = colors,
                 modifier = Modifier.heightIn(min = Sizes.touch),
             )
-            DropdownMenuItem(
+            if (!model.guestMode) DropdownMenuItem(
                 text = { Text(stringResource(R.string.menu_source), style = MaterialTheme.typography.bodyLarge) },
                 leadingIcon = { Icon(ShellIcons.page, contentDescription = null, modifier = Modifier.size(Sizes.icon)) },
                 onClick = {
@@ -993,6 +1011,7 @@ private fun ModelShades() {
  */
 @Composable
 private fun StatusPill(context: Context) {
+    if (context.model.guestMode) return
     val ready = context.readyKey?.let { key -> context.model.scenes.firstOrNull { it.key == key } }
     val analyzer = context.analyzer
     val scene = context.model.scene

@@ -1,11 +1,10 @@
 package com.buildplan.preview.ui
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -19,36 +18,39 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.res.imageResource
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
-import kotlin.math.roundToInt
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.buildplan.preview.R
-import com.buildplan.preview.ui.HouseLoaderMotion.Point
+import com.buildplan.preview.ui.brand.BrandMarkPose
+import com.buildplan.preview.ui.brand.drawBrandMark
 import kotlinx.coroutines.delay
+import kotlin.math.hypot
 import kotlin.math.min
 
 /**
- * The house loading mark over the workspace: shown while a model loads, and kept a moment after it is ready so the
- * ring can stop at the top and fold back into the roof ([HouseLoaderMotion]); then it fades and the model is there.
- * While the model still loads it is see-through and lets the menu button under it work; once the model is ready
- * underneath it is opaque and takes the touches for the second it lasts. With animations off it is the still logo.
+ * The loading mark: the OWNER's logo drawn from its vector layers on the app's ground — no tile, no picture of a
+ * logo laid over the screen. Its roof lifts off and becomes the ring that turns while the model loads
+ * ([HouseLoaderMotion]); when the model is ready the roof comes home, the logo rests a moment, and the model is
+ * revealed through a circle opening from the house. Nothing is cross-faded over the model: the ground is opaque
+ * until the circle opens, and the circle's edge is the only boundary.
+ *
+ * [onCovering] says whether the mark still hides the model; the workspace holds the house's entrance (the
+ * fly-in and the build) until it does not, so the house is built before the owner's eyes, not behind the mark.
+ * With animations off: the still logo while loading, gone the moment the model is ready.
  */
 @Composable
-fun HouseLoaderHost(loading: Boolean, failed: Boolean) {
+fun HouseLoaderHost(loading: Boolean, failed: Boolean, onCovering: (Boolean) -> Unit) {
     val reduced = LocalMotionPolicy.current.reduced
     var visible by remember { mutableStateOf(false) }
     var startNanos by remember { mutableLongStateOf(0L) }
@@ -57,7 +59,7 @@ fun HouseLoaderHost(loading: Boolean, failed: Boolean) {
 
     LaunchedEffect(loading) {
         if (loading) {
-            // A model that is back within a blink never shows the mark at all.
+            // A model back within a blink never shows the mark at all.
             if (!visible) delay(SHOW_DELAY_MS)
             startNanos = withFrameNanos { it }
             nowNanos = startNanos
@@ -67,89 +69,84 @@ fun HouseLoaderHost(loading: Boolean, failed: Boolean) {
             if (failed || reduced) visible = false else finishAt = (nowNanos - startNanos) / 1e6f
         }
     }
+    val t = (nowNanos - startNanos) / 1e6f
+    val finish = finishAt
+    val pose = when {
+        reduced -> HouseLoaderMotion.REST
+        else -> HouseLoaderMotion.pose(t, finish)
+    }
+    val covering = visible && pose.phase != HouseLoaderMotion.Phase.EXIT && pose.phase != HouseLoaderMotion.Phase.DONE
+    LaunchedEffect(covering) { onCovering(covering) }
     if (!visible) return
     LaunchedEffect(startNanos) {
         while (true) withFrameNanos { nowNanos = it }
     }
-    val t = (nowNanos - startNanos) / 1e6f
-    val finish = finishAt
-    val fade = if (finish == null) 0f else ((t - HouseLoaderMotion.settledAtMs(finish)) / FADE_MS).coerceIn(0f, 1f)
-    LaunchedEffect(fade >= 1f) { if (fade >= 1f) visible = false }
+    LaunchedEffect(pose.phase == HouseLoaderMotion.Phase.DONE) { if (pose.phase == HouseLoaderMotion.Phase.DONE) visible = false }
 
-    val pose = if (reduced) HouseLoaderMotion.Pose(HouseLoaderMotion.Phase.SETTLED, 0f, -140f, -40f, 0f) else HouseLoaderMotion.pose(t, finish)
-    val covering = !loading
-    Box(
+    val label = stringResource(R.string.house_loading)
+    val exit = pose.exit
+    BoxWithConstraints(
         Modifier
             .fillMaxSize()
-            .graphicsLayer { alpha = 1f - fade }
-            .then(
-                if (covering) {
-                    Modifier.background(Palette.Ground).pointerInput(Unit) {
-                        awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } }
-                    }
-                } else {
-                    Modifier
-                },
-            ),
-        contentAlignment = Alignment.Center,
+            .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }
+            .semantics { contentDescription = label },
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.l)) {
-            val house = ImageBitmap.imageResource(R.drawable.loader_house)
-            val roofArt = ImageBitmap.imageResource(R.drawable.loader_roof)
-            Canvas(Modifier.size(MARK_SIZE)) { drawHouseMark(pose, house, roofArt) }
-            Text(
-                stringResource(R.string.house_loading),
-                style = MaterialTheme.typography.titleMedium,
-                color = Palette.Ink,
-                modifier = Modifier.graphicsLayer { alpha = 1f - pose.settle },
+        val markSize = min(maxWidth.value, maxHeight.value * 0.62f).coerceAtMost(MARK_MAX.value).dp
+        val centre = Offset(constraints.maxWidth / 2f, constraints.maxHeight * MARK_CENTRE_Y)
+        // The ground, with a deep blue light behind the house (the logo's own night), cut by the reveal circle.
+        Box(
+            Modifier.fillMaxSize().drawBehind {
+                val opening = HouseLoaderMotion.revealOpening(exit)
+                val far = hypot(size.width, size.height)
+                val hole = opening * far
+                val ground = Path().apply {
+                    fillType = PathFillType.EvenOdd
+                    addRect(Rect(Offset.Zero, size))
+                    if (hole > 0.5f) addOval(Rect(centre, hole))
+                }
+                drawPath(ground, Palette.Ground)
+                drawPath(ground, Brush.radialGradient(listOf(NightGlow, Color.Transparent), center = centre, radius = size.minDimension * 0.75f))
+            },
+        )
+        Canvas(
+            Modifier
+                .size(markSize)
+                .offset(x = (maxWidth - markSize) / 2, y = maxHeight * MARK_CENTRE_Y - markSize / 2)
+                .graphicsLayer {
+                    alpha = HouseLoaderMotion.markAlpha(exit)
+                    val s = HouseLoaderMotion.markScale(exit)
+                    scaleX = s
+                    scaleY = s
+                },
+        ) {
+            val roof = if (pose.blend == 0f) null else HouseLoaderMotion.stroke(pose).map { Offset(it.x, it.y) }
+            drawBrandMark(
+                BrandMarkPose(
+                    houseScale = pose.houseScale,
+                    roofLine = roof,
+                    roofGlow = pose.blend.coerceIn(0f, 1f),
+                    roofRestDetail = (1f - pose.blend * 2.5f).coerceIn(0f, 1f),
+                ),
+                HouseLoaderMotion.BOX,
+                Offset(HouseLoaderMotion.RING_CENTRE.x, HouseLoaderMotion.RING_CENTRE.y),
             )
         }
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = Palette.InkMuted,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .offset(y = maxHeight * MARK_CENTRE_Y + markSize / 2 + Space.l)
+                .graphicsLayer { alpha = (1f - pose.settle) * HouseLoaderMotion.markAlpha(exit) },
+        )
     }
 }
 
-/**
- * The OWNER's logo itself: the house without its roof (the bitmap cut from the logo, roof band removed and the gable
- * rim kept), the roof band as its own bitmap at rest, and between them the roof as a line that becomes the ring.
- * The line is white with the logo's warm light around it; the roof bitmap and the line cross-fade at the start
- * and the end, so the first and last frames are the logo pixel for pixel.
- */
-private fun DrawScope.drawHouseMark(pose: HouseLoaderMotion.Pose, house: ImageBitmap, roofArt: ImageBitmap) {
-    val unit = min(size.width, size.height) / 100f
-    val ox = (size.width - 100f * unit) / 2f
-    val oy = (size.height - 100f * unit) / 2f
-    fun p(pt: Point) = Offset(ox + pt.x * unit, oy + pt.y * unit)
-    val side = IntSize((100f * unit).roundToInt(), (100f * unit).roundToInt())
-    val origin = IntOffset(ox.roundToInt(), oy.roundToInt())
-
-    drawImage(house, dstOffset = origin, dstSize = side, filterQuality = FilterQuality.High)
-
-    val pts = HouseLoaderMotion.stroke(pose)
-    val lifted = pts[HouseLoaderMotion.SAMPLES / 2]
-    val artAlpha = 1f - smooth(0.0f, 0.35f, pose.blend)
-    val lineAlpha = smooth(0.08f, 0.4f, pose.blend)
-    if (artAlpha > 0f) {
-        val shift = IntOffset(((lifted.x - HouseLoaderMotion.RIDGE.x) * unit).roundToInt(), ((lifted.y - HouseLoaderMotion.RIDGE.y) * unit).roundToInt())
-        drawImage(roofArt, dstOffset = origin + shift, dstSize = side, alpha = artAlpha, filterQuality = FilterQuality.High)
-    }
-    if (lineAlpha > 0f) {
-        val roof = Path().apply {
-            moveTo(p(pts[0]).x, p(pts[0]).y)
-            for (i in 1 until pts.size) lineTo(p(pts[i]).x, p(pts[i]).y)
-        }
-        val w = HouseLoaderMotion.ROOF_WIDTH * unit
-        for ((scale, a) in GLOW) drawPath(roof, Warm.copy(alpha = a * lineAlpha), style = Stroke(width = w * scale, cap = StrokeCap.Round, join = StrokeJoin.Round))
-        drawPath(roof, RoofWhite.copy(alpha = lineAlpha), style = Stroke(width = w * 0.78f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-    }
-}
-
-private fun smooth(from: Float, to: Float, x: Float): Float = HouseLoaderMotion.easeInOut((x - from) / (to - from))
-
-/** The warm light around the moving roof: wider and fainter outwards. */
-private val GLOW = listOf(3.2f to 0.07f, 2.3f to 0.14f, 1.55f to 0.32f)
-
-private val MARK_SIZE = 200.dp
+/** The mark's widest, and where its centre stands on the screen (a little above the middle, optically centred). */
+private val MARK_MAX = 300.dp
+private const val MARK_CENTRE_Y = 0.44f
 private const val SHOW_DELAY_MS = 150L
-private const val FADE_MS = 220f
 
-private val Warm = Color(0xFFFFB02E)
-private val RoofWhite = Color(0xFFF4F5F8)
+/** The logo's night blue, as a soft light on the ground behind the house. */
+private val NightGlow = Color(0x8C0E2A4C)

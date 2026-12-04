@@ -5,24 +5,45 @@ import com.buildplan.preview.ui.HouseLoaderMotion.Phase
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.abs
 import kotlin.math.hypot
 
 class HouseLoaderMotionTest {
     private val m = HouseLoaderMotion
 
+    private fun maxStep(a: List<HouseLoaderMotion.Point>, b: List<HouseLoaderMotion.Point>) = a.indices.maxOf { hypot(a[it].x - b[it].x, a[it].y - b[it].y) }
+
     @Test
-    fun `the mark starts and ends as the roof`() {
-        val start = m.stroke(m.pose(0f, null))
-        assertEquals(m.EAVE_LEFT, start.first())
-        assertEquals(m.RIDGE, start[m.SAMPLES / 2])
-        assertEquals(m.EAVE_RIGHT, start.last())
+    fun `the mark starts and ends as the logo`() {
+        val start = m.pose(0f, null)
+        assertEquals(0f, start.blend, 0f)
+        assertEquals(1f, start.houseScale, 0f)
+        val line = m.stroke(start)
+        assertEquals(m.EAVE_LEFT, line.first())
+        assertEquals(m.RIDGE, line[m.SAMPLES / 2])
+        assertEquals(m.EAVE_RIGHT, line.last())
         val finish = 2_000f
-        val settled = m.pose(m.settledAtMs(finish) + 1f, finish)
-        assertEquals(Phase.SETTLED, settled.phase)
-        val end = m.stroke(settled)
-        assertEquals(m.RIDGE.x, end[m.SAMPLES / 2].x, 1e-3f)
-        assertEquals(m.RIDGE.y, end[m.SAMPLES / 2].y, 1e-3f)
+        val home = m.pose(m.settledAtMs(finish) + 1f, finish)
+        assertEquals(m.REST, home)
+    }
+
+    @Test
+    fun `the roof lifts clear of the house and the ring never touches it`() {
+        // The house's farthest point from the ring's centre is a bottom corner of the walls (296, 922 in the art).
+        val farthest = hypot(296f - m.RING_CENTRE.x, 922f - m.RING_CENTRE.y)
+        val halfRoof = com.buildplan.preview.ui.brand.BrandMarkArt.ROOF_WIDTH / 2f
+        assertTrue(farthest * m.HOUSE_SCALE_SPIN < m.RING_RADIUS - halfRoof - 35f)
+        // At the end of the lift every point of the roof stands on the ring: none is left on the house.
+        val lifted = m.stroke(m.pose(m.INTRO_MS, null))
+        for (p in lifted) assertEquals(m.RING_RADIUS, hypot(p.x - m.RING_CENTRE.x, p.y - m.RING_CENTRE.y), 0.5f)
+        // The eaves rise well above where they rest.
+        assertTrue(lifted.first().y < m.EAVE_LEFT.y - 150f)
+    }
+
+    @Test
+    fun `the arc is as long as the roof`() {
+        val roof = hypot(m.RIDGE.x - m.EAVE_LEFT.x, m.RIDGE.y - m.EAVE_LEFT.y) + hypot(m.EAVE_RIGHT.x - m.RIDGE.x, m.EAVE_RIGHT.y - m.RIDGE.y)
+        val arc = m.SWEEP_MIN / 180f * Math.PI.toFloat() * m.RING_RADIUS
+        assertEquals(roof, arc, 1f)
     }
 
     @Test
@@ -31,23 +52,19 @@ class HouseLoaderMotionTest {
         var t = 4f
         while (t < 6_000f) {
             val cur = m.stroke(m.pose(t, null))
-            val step = cur.indices.maxOf { hypot(cur[it].x - prev[it].x, cur[it].y - prev[it].y) }
-            assertTrue("jump of $step at $t ms", step < 3.5f)
+            val step = maxStep(cur, prev)
+            assertTrue("jump of $step at $t ms", step < 25f)
             prev = cur
             t += 4f
         }
     }
 
     @Test
-    fun `one end runs ahead then the other catches up`() {
+    fun `one end runs ahead then the other catches up, never backwards`() {
         val lap = m.LAP_MS
-        val atLapStart = m.pose(m.INTRO_MS, null).sweep
-        val atHalf = m.pose(m.INTRO_MS + lap / 2f, null).sweep
-        val atLapEnd = m.pose(m.INTRO_MS + lap - 0.01f, null).sweep
-        assertEquals(m.SWEEP_MIN, atLapStart, 1e-3f)
-        assertEquals(m.SWEEP_MIN + m.SWEEP_GROWTH, atHalf, 1e-2f)
-        assertEquals(m.SWEEP_MIN, atLapEnd, 0.5f)
-        // Both ends always move forward (clockwise): the ring never runs backwards.
+        assertEquals(m.SWEEP_MIN, m.pose(m.INTRO_MS, null).sweep, 1e-3f)
+        assertEquals(m.SWEEP_MIN + m.SWEEP_GROWTH, m.pose(m.INTRO_MS + lap / 2f, null).sweep, 1e-2f)
+        assertEquals(m.SWEEP_MIN, m.pose(m.INTRO_MS + lap - 0.01f, null).sweep, 0.5f)
         var tail = m.pose(m.INTRO_MS, null).tail
         var head = m.pose(m.INTRO_MS, null).head
         var t = m.INTRO_MS + 5f
@@ -61,28 +78,42 @@ class HouseLoaderMotionTest {
     }
 
     @Test
-    fun `when the model is ready the ring stops at the top, folds and settles without a jump`() {
+    fun `when the model is ready the ring stops at the top, folds, settles and the reveal follows`() {
         for (finish in listOf(100f, 700f, 1_333f, 2_900f, 4_100f)) {
-            val settled = m.settledAtMs(finish)
             var prev = m.stroke(m.pose(finish, finish))
             var t = finish + 4f
-            var sawStopAtTop = false
-            while (t < settled + 50f) {
+            var sawFoldAtTop = false
+            while (t < m.settledAtMs(finish) + 50f) {
                 val p = m.pose(t, finish)
                 if (p.phase == Phase.FOLDING) {
                     val centre = (p.head + p.tail) / 2f
                     assertEquals(0f, ((centre + 90f) % 360f + 360f) % 360f, 1e-2f)
-                    assertEquals(m.SWEEP_MIN, p.sweep, 1e-3f)
-                    sawStopAtTop = true
+                    sawFoldAtTop = true
                 }
                 val cur = m.stroke(p)
-                val step = cur.indices.maxOf { hypot(cur[it].x - prev[it].x, cur[it].y - prev[it].y) }
-                assertTrue("jump of $step at $t ms (ready at $finish)", step < 4.5f)
+                val step = maxStep(cur, prev)
+                assertTrue("jump of $step at $t ms (ready at $finish)", step < 35f)
                 prev = cur
                 t += 4f
             }
-            assertTrue(sawStopAtTop)
-            assertTrue(abs(settled - finish) < 4_000f)
+            assertTrue(sawFoldAtTop)
+            assertEquals(Phase.HOLD, m.pose(m.settledAtMs(finish) + 10f, finish).phase)
+            assertEquals(Phase.EXIT, m.pose(m.exitAtMs(finish) + 10f, finish).phase)
+            assertEquals(Phase.DONE, m.pose(m.doneAtMs(finish) + 1f, finish).phase)
+        }
+    }
+
+    @Test
+    fun `the reveal opens from nothing to the far corner while the logo fades`() {
+        assertEquals(0f, m.revealOpening(0f), 0f)
+        assertEquals(1f, m.revealOpening(1f), 1e-4f)
+        assertEquals(1f, m.markAlpha(0f), 0f)
+        assertEquals(0f, m.markAlpha(0.5f), 0f)
+        // the circle has barely begun while the logo is still there: never the logo over the model
+        var e = 0f
+        while (e <= 1f) {
+            if (m.markAlpha(e) > 0.05f) assertTrue("reveal ${m.revealOpening(e)} at $e", m.revealOpening(e) < 0.01f)
+            e += 0.01f
         }
     }
 }

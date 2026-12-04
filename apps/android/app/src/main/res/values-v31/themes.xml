@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      Android 12+: the system splash is the app's ground with no icon, so the start goes straight into the loading
+      mark (the logo drawn in vector, whose roof lifts into the ring) instead of a tile icon cut to a second logo.
+    -->
+    <style name="Theme.BuildPlanPreview" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/viewport_background</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowSplashScreenBackground">@color/viewport_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_blank</item>
+    </style>
+</resources>

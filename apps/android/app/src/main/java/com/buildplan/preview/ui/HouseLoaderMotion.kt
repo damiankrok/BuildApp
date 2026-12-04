@@ -1,5 +1,6 @@
 package com.buildplan.preview.ui
 
+import com.buildplan.preview.ui.brand.BrandMarkArt
 import kotlin.math.PI
 import kotlin.math.ceil
 import kotlin.math.cos
@@ -7,91 +8,138 @@ import kotlin.math.floor
 import kotlin.math.sin
 
 /**
- * The loading mark's motion, as pure arithmetic of time: the roof of the app's house lifts, opens into a ring
- * around the house that turns with one end running ahead of the other (the line lengthens, then the other end
- * catches up), and when the model is ready the ring slows to a stop at the top, folds in half and settles as the
- * roof again. Plain JVM, no Compose, so it is tested frame by frame.
+ * The loading mark's motion, as pure arithmetic of time, in the coordinates of the brand mark's art
+ * ([BrandMarkArt], the OWNER's logo rebuilt as vector layers):
  *
- * Coordinates are the logo tile's (0..100 across, y down); angles in degrees, −90 at the top, growing
- * clockwise. The roof stroke is [SAMPLES] points from the left eave to the right eave; every pose is a blend of
- * the roof ("V") and an arc of the ring, so the line is one continuous stroke through every phase.
+ * 1. the roof lifts clear off the house and opens into an arc of a ring around it, while the house steps back
+ *    a little so the ring never touches it;
+ * 2. the ring turns, one end running ahead (the line lengthens), then the other catching up (it shortens);
+ * 3. when the model is ready the ring slows to a stop at the top, folds in half and settles on the house as its
+ *    roof, the house coming forward to meet it — the first and last frames are the logo itself;
+ * 4. the logo steps back and the model is revealed through a circle opening from the house.
+ *
+ * Angles in degrees, −90 at the top, growing clockwise. The roof is [SAMPLES] points from the left eave to the
+ * right eave; every pose blends the roof ("V") and an arc of the ring, so the line is one continuous stroke.
+ * The arc is as long as the roof (the line neither stretches nor shrinks when it lifts).
  */
 object HouseLoaderMotion {
     const val SAMPLES = 73
 
-    /**
-     * The roof at rest, on the centre line of the roof band of the OWNER's logo (the tile is 100 units across):
-     * left eave, ridge, right eave; and the band's width.
-     */
-    val EAVE_LEFT = Point(15.84f, 47.46f)
-    val RIDGE = Point(50.25f, 17.92f)
-    val EAVE_RIGHT = Point(83.35f, 47.47f)
-    const val ROOF_WIDTH = 5.7f
+    val EAVE_LEFT = Point(BrandMarkArt.EAVE_LEFT_X, BrandMarkArt.EAVE_LEFT_Y)
+    val RIDGE = Point(BrandMarkArt.RIDGE_X, BrandMarkArt.RIDGE_Y)
+    val EAVE_RIGHT = Point(BrandMarkArt.EAVE_RIGHT_X, BrandMarkArt.EAVE_RIGHT_Y)
 
-    /** The ring the roof becomes: around the whole house, inside the tile. */
-    val RING_CENTRE = Point(50.25f, 52f)
-    const val RING_RADIUS = 37f
+    /** The ring, centred on the house; and the point the house scales about. */
+    val RING_CENTRE = Point(622f, 590f)
+    const val RING_RADIUS = 455f
 
-    /** The shortest arc (what the roof opens into and folds back from) and how much longer a lap makes it. */
-    const val SWEEP_MIN = 100f
-    const val SWEEP_GROWTH = 170f
+    /** How far the house steps back while the ring turns, so the ring clears it with room to spare. */
+    const val HOUSE_SCALE_SPIN = 0.82f
 
-    /** One lengthen-shorten lap and the steady turn under it. */
-    const val LAP_MS = 1_250f
-    const val TURN_DEG_PER_MS = 0.24f
+    /** The art box the mark is drawn in: the ring and its glow, all round. */
+    val BOX = floatArrayOf(RING_CENTRE.x - 535f, RING_CENTRE.y - 535f, RING_CENTRE.x + 535f, RING_CENTRE.y + 535f)
 
-    const val INTRO_MS = 560f
-    const val FOLD_MS = 620f
+    /** The shortest arc: the roof's own length on the ring. A lap lengthens it by [SWEEP_GROWTH]. */
+    val SWEEP_MIN: Float = run {
+        val l = hypot(RIDGE.x - EAVE_LEFT.x, RIDGE.y - EAVE_LEFT.y) + hypot(EAVE_RIGHT.x - RIDGE.x, EAVE_RIGHT.y - RIDGE.y)
+        (l / RING_RADIUS * 180.0 / PI).toFloat()
+    }
+    const val SWEEP_GROWTH = 150f
 
-    /** The ring travels at least this far after the last lap before it stops at the top: a visible slowing, not a jerk. */
+    const val LAP_MS = 1_300f
+    const val TURN_DEG_PER_MS = 0.22f
+
+    const val INTRO_MS = 700f
+    const val FOLD_MS = 700f
+
+    /** The whole logo, held a moment once the roof is home. */
+    const val HOLD_MS = 260f
+
+    /** The reveal: the logo steps back and fades on the ground first, then a circle opens on the model. */
+    const val EXIT_MS = 820f
+
+    /** The ring travels at least this far after its last lap before it stops at the top: a visible slowing. */
     const val STOP_MIN_DEG = 150f
 
     data class Point(val x: Float, val y: Float)
 
-    enum class Phase { INTRO, SPIN, STOPPING, FOLDING, SETTLED }
+    enum class Phase { INTRO, SPIN, STOPPING, FOLDING, HOLD, EXIT, DONE }
 
     /**
-     * One frame. [blend] is 0 for the roof and 1 for the arc (it may dip a little below 0 as the roof settles);
-     * [tail]/[head] are the arc's ends; [settle] runs 0→1 over the fold (the roof's warm underline, the bar filling).
+     * One frame. [blend] is 0 for the roof and 1 for the arc (a touch below 0 as the roof settles); [tail]/[head]
+     * are the arc's ends; [houseScale] the house's scale about [RING_CENTRE]; [settle] runs 0→1 over the fold;
+     * [exit] 0→1 over the reveal.
      */
-    data class Pose(val phase: Phase, val blend: Float, val tail: Float, val head: Float, val settle: Float) {
+    data class Pose(
+        val phase: Phase,
+        val blend: Float,
+        val tail: Float,
+        val head: Float,
+        val houseScale: Float,
+        val settle: Float,
+        val exit: Float = 0f,
+    ) {
         val sweep: Float get() = head - tail
     }
+
+    /** The logo at rest. */
+    val REST = Pose(Phase.HOLD, 0f, -90f - SWEEP_MIN / 2, -90f + SWEEP_MIN / 2, 1f, 1f)
 
     /** The pose [tMs] after the mark appeared; [finishAtMs] is when the model became ready (null while loading). */
     fun pose(tMs: Float, finishAtMs: Float?): Pose {
         val top = -90f
         if (tMs < INTRO_MS) {
-            return Pose(Phase.INTRO, easeInOut(tMs / INTRO_MS), top - SWEEP_MIN / 2, top + SWEEP_MIN / 2, 0f)
+            val u = tMs / INTRO_MS
+            // the roof lifts first, the arc opens as it rises; the house steps back under it
+            return Pose(Phase.INTRO, easeInOut(u), top - SWEEP_MIN / 2, top + SWEEP_MIN / 2, lerp(1f, HOUSE_SCALE_SPIN, easeInOut(u)), 0f)
         }
         val stop = finishAtMs?.let { stopPlan(it) }
         if (stop == null || tMs < stop.startMs) return spin(tMs - INTRO_MS)
         val s = tMs - stop.startMs
         if (s < stop.durationMs) {
-            val u = s / stop.durationMs
-            val centre = hermite(stop.fromDeg, stop.speed * stop.durationMs, stop.toDeg, u)
-            return Pose(Phase.STOPPING, 1f, centre - SWEEP_MIN / 2, centre + SWEEP_MIN / 2, 0f)
+            val centre = hermite(stop.fromDeg, stop.speed * stop.durationMs, stop.toDeg, s / stop.durationMs)
+            return Pose(Phase.STOPPING, 1f, centre - SWEEP_MIN / 2, centre + SWEEP_MIN / 2, HOUSE_SCALE_SPIN, 0f)
         }
-        val f = s - stop.durationMs
-        val centre = stop.toDeg
+        val tail = top - SWEEP_MIN / 2
+        val head = top + SWEEP_MIN / 2
+        var f = s - stop.durationMs
         if (f < FOLD_MS) {
             val u = f / FOLD_MS
-            return Pose(Phase.FOLDING, 1f - easeOutBack(u), centre - SWEEP_MIN / 2, centre + SWEEP_MIN / 2, easeInOut(u))
+            return Pose(Phase.FOLDING, 1f - easeOutBack(u), tail, head, lerp(HOUSE_SCALE_SPIN, 1f, easeInOut(u * 1.15f)), easeInOut(u))
         }
-        return Pose(Phase.SETTLED, 0f, centre - SWEEP_MIN / 2, centre + SWEEP_MIN / 2, 1f)
+        f -= FOLD_MS
+        if (f < HOLD_MS) return REST
+        f -= HOLD_MS
+        if (f < EXIT_MS) return REST.copy(phase = Phase.EXIT, exit = f / EXIT_MS)
+        return REST.copy(phase = Phase.DONE, exit = 1f)
     }
 
-    /** When the mark is done, for a model that became ready at [finishAtMs]: the host fades it out from here. */
+    /** When the roof is home again, for a model that became ready at [finishAtMs]. */
     fun settledAtMs(finishAtMs: Float): Float = stopPlan(finishAtMs).let { it.startMs + it.durationMs + FOLD_MS }
 
-    /** The stroke's points for [pose], in the unit box. */
+    /** When the reveal begins and when the mark is gone. */
+    fun exitAtMs(finishAtMs: Float): Float = settledAtMs(finishAtMs) + HOLD_MS
+    fun doneAtMs(finishAtMs: Float): Float = exitAtMs(finishAtMs) + EXIT_MS
+
+    /** The roof's centre line for [pose], in the art's coordinates. */
     fun stroke(pose: Pose): List<Point> = List(SAMPLES) { i ->
         val s = i / (SAMPLES - 1f)
         val roof = if (s <= 0.5f) lerp(EAVE_LEFT, RIDGE, s * 2f) else lerp(RIDGE, EAVE_RIGHT, s * 2f - 1f)
-        val a = ((pose.tail + (pose.head - pose.tail) * s) * PI / 180.0)
+        val a = (pose.tail + (pose.head - pose.tail) * s) * PI / 180.0
         val arc = Point(RING_CENTRE.x + RING_RADIUS * cos(a).toFloat(), RING_CENTRE.y + RING_RADIUS * sin(a).toFloat())
         lerp(roof, arc, pose.blend)
     }
+
+    /**
+     * The reveal, 0→1 of the way to the screen's far corner. It opens only once the logo has all but gone, so the
+     * logo is never seen through or over the model — no blend of the two, one hand-over.
+     */
+    fun revealOpening(exit: Float): Float = easeInOutCubic((exit - REVEAL_FROM) / (1f - REVEAL_FROM))
+    fun markAlpha(exit: Float): Float = 1f - easeInOut(exit / MARK_OUT)
+    fun markScale(exit: Float): Float = 1f - 0.1f * easeInOut(exit / MARK_OUT)
+
+    private const val MARK_OUT = 0.26f
+    private const val REVEAL_FROM = 0.2f
 
     private fun spin(tau: Float): Pose {
         val lap = tau / LAP_MS
@@ -101,23 +149,25 @@ object HouseLoaderMotion {
         val headRun = SWEEP_GROWTH * (k + easeInOut((u * 2f).coerceAtMost(1f)))
         val tailRun = SWEEP_GROWTH * (k + easeInOut((u * 2f - 1f).coerceAtLeast(0f)))
         val base = -90f + TURN_DEG_PER_MS * tau
-        return Pose(Phase.SPIN, 1f, base + tailRun - SWEEP_MIN / 2, base + headRun + SWEEP_MIN / 2, 0f)
+        return Pose(Phase.SPIN, 1f, base + tailRun - SWEEP_MIN / 2, base + headRun + SWEEP_MIN / 2, HOUSE_SCALE_SPIN, 0f)
     }
 
     private class StopPlan(val startMs: Float, val durationMs: Float, val fromDeg: Float, val toDeg: Float, val speed: Float)
 
     /** The ring stops only where a lap ends (the line is shortest there), then glides to the nearest top ahead. */
     private fun stopPlan(finishAtMs: Float): StopPlan {
-        val tau = (finishAtMs.coerceAtLeast(INTRO_MS) - INTRO_MS)
+        val tau = finishAtMs.coerceAtLeast(INTRO_MS) - INTRO_MS
         val laps = ceil(tau / LAP_MS - 1e-4f).coerceAtLeast(0f)
         val tauStop = laps * LAP_MS
         val from = -90f + TURN_DEG_PER_MS * tauStop + SWEEP_GROWTH * laps
         var to = -90f + 360f * ceil((from + 90f) / 360f)
         if (to - from < STOP_MIN_DEG) to += 360f
-        val duration = 420f + (to - from) * 0.9f
+        val duration = 460f + (to - from) * 0.9f
         return StopPlan(INTRO_MS + tauStop, duration, from, to, TURN_DEG_PER_MS)
     }
 
+    private fun hypot(x: Float, y: Float) = kotlin.math.sqrt(x * x + y * y)
+    private fun lerp(a: Float, b: Float, t: Float) = a + (b - a) * t
     private fun lerp(a: Point, b: Point, t: Float) = Point(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)
 
     /** Cubic Hermite from [p0] (leaving with [m0], already scaled by the duration) to [p1] at rest. */
@@ -130,6 +180,12 @@ object HouseLoaderMotion {
     internal fun easeInOut(t: Float): Float {
         val x = t.coerceIn(0f, 1f)
         return x * x * (3f - 2f * x)
+    }
+
+    /** Slow start, brisk middle, gentle end: an opening that is seen to open. */
+    private fun easeInOutCubic(t: Float): Float {
+        val x = t.coerceIn(0f, 1f)
+        return if (x < 0.5f) 4f * x * x * x else 1f - (-2f * x + 2f).let { it * it * it } / 2f
     }
 
     /** Arrives a touch past the roof and comes back: the roof settles, it does not stamp. */

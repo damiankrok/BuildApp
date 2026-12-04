@@ -156,13 +156,29 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     /** The house the owner had open, kept across process death and cold starts (cycle 3, H-03). */
     private val prefs = application.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
 
+    /**
+     * Guest mode (OWNER, 2026-12-04: "ładną apkę tylko z Marcówkami z ukrytą opcją analizy i zmiany domu, chcę komuś
+     * wysłać, aby obejrzał dom"): the app shows the showcase house alone — no house menu, no source sheet, no analysis,
+     * no status about analyses. Everything stays in the build; a long press on the house pill turns it off (and on
+     * again). On by default, so a copy sent to someone opens straight on the house.
+     */
+    var guestMode by mutableStateOf(prefs.getBoolean(KEY_GUEST, true))
+        private set
+
+    fun switchGuestMode(on: Boolean) {
+        if (guestMode == on) return
+        guestMode = on
+        prefs.edit().putBoolean(KEY_GUEST, on).apply()
+        if (on) showcase?.let { entry -> if (scene?.key != entry.key) open(entry, chosen = false) }
+    }
+
     init {
         viewer = viewer.copy(
             grid = prefs.getBoolean(KEY_GRID, false),
             presentation = StartLook.of(prefs.getString(KEY_LOOK, null)),
             effects = StartEffects.of(prefs.getString(KEY_EFFECTS, null), lowRamDevice()),
         )
-        (StartChoice.of(scenes, lastChosen()))?.let { open(it, chosen = false) }
+        (StartChoice.of(scenes, if (guestMode) showcase?.key else lastChosen()))?.let { open(it, chosen = false) }
             ?: run { screen = ScreenState.Failed("no scene bundles in this build", null) }
     }
 
@@ -847,7 +863,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     private var motionClockMs = 0L
 
     /** The entrance waiting for the app: its stages and their times, where the camera will land, and since when it waits. */
-    private class EntrancePending(val steps: List<Set<String>>, val schedule: LongArray, val target: OrbitPose, val sinceMs: Long) {
+    private class EntrancePending(val steps: List<Set<String>>, val schedule: LongArray, val target: OrbitPose, var sinceMs: Long) {
         var framesAtStart = -1L
     }
 
@@ -868,6 +884,9 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
             .mapNotNull { projection.visibleIds(com.buildplan.preview.progress.ConstructionView.AtStage(it)) }
     }
 
+    /** True while the loading mark covers the workspace ([HouseLoaderHost]); the entrance waits for it. */
+    var loaderCovering = false
+
     /** True while the house waits for its entrance or is being built at it. */
     val isEntering: Boolean get() = entrance != null || entrancePending != null
 
@@ -880,6 +899,12 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
      */
     fun entranceWarm(framesDrawn: Long, frameMs: Long, nowMs: Long) {
         val pending = entrancePending ?: return
+        // the loading mark still hides the house: the build waits for the reveal, so it is seen from its first stone
+        if (loaderCovering) {
+            pending.framesAtStart = -1
+            pending.sinceMs = nowMs
+            return
+        }
         if (pending.framesAtStart < 0) pending.framesAtStart = framesDrawn
         val e = com.buildplan.preview.presentation.Entrance
         if (!e.warmedUp((framesDrawn - pending.framesAtStart).toInt(), frameMs, nowMs - pending.sinceMs)) return
@@ -1509,6 +1534,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
 
         /** v3.56.0: whether the house does things by itself (the entrance, the sway, the sun, the openings). */
         const val KEY_ALIVE = "aliveHouse"
+        const val KEY_GUEST = "guestMode"
 
         /** v3.57.0: the scenery moves at most this often. */
         const val SCENERY_FRAME_MS = 33L
