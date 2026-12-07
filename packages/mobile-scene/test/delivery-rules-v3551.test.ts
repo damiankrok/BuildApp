@@ -50,8 +50,20 @@ describe('stage A — joinery modules from what the model states', () => {
     expect(byType('INTERIOR_DOOR')).toHaveLength(10)
   })
 
-  it('never invents a sash: a window with no opening pane stated stays fixed', () => {
-    for (const w of base.windows.filter((x) => !x.operations)) expect(delivered.model.windows.find((x) => x.id === w.id)?.module).toEqual({ type: 'WINDOW_FIXED' })
+  // v3.64.2 (OWNER: windows of houses read through the API did not open): a window with no pane stated gets the
+  // commonest joinery for its size as a display assumption; shaped heads and very wide panes stay fixed glazing.
+  it('gives an unstated ordinary window an assumed sash, and keeps shaped or very wide glazing fixed', () => {
+    const openings = new Map(base.openings.map((o) => [o.id, o]))
+    const unstated = base.windows.filter((x) => !x.operations)
+    expect(unstated.length).toBeGreaterThan(0)
+    for (const w of unstated) {
+      const o = openings.get(w.openingId)!
+      const m = delivered.model.windows.find((x) => x.id === w.id)!
+      const panes = m.mullions ? m.mullions.length + 1 : m.divisions
+      if (o.head) expect(m.module).toEqual({ type: 'WINDOW_FIXED' })
+      else if (o.width / panes <= 1.2) expect(['WINDOW_SASH', 'BALCONY_DOOR']).toContain(m.module?.type)
+      if (m.module && m.module.type !== 'WINDOW_FIXED') expect(m.module.sashes).toHaveLength(panes)
+    }
   })
 
   it('keeps a module the model already names, and is idempotent', () => {

@@ -34,9 +34,9 @@ class ShowcaseCatalogTest {
         // the record keeps its technical title; the showcase name is presentation beside it
         assertEquals("Marcówki — moduły, rama, podłoże v3.60.0 (oddany)", entry.title)
         // v3.55.1: the scene's logical hash and the raw file's bytes (v35423 stays exported, frozen, for comparison)
-        assertEquals("c89ac4ef412337addfc53d56de2088876a8db741926359cb41936e888f5acc0a", entry.contentHash)
+        assertEquals("01800e16a1468291ba7fcfd1aee48b6f04a797aec6559d8a3dbd5016412f24ae", entry.contentHash)
         val raw = MessageDigest.getInstance("SHA-256").digest(TestScenes.text(entry.asset).toByteArray(Charsets.UTF_8))
-        assertEquals("6a7cc8f67074f0a0c40063b7a9e488f5f1503522d3bd0c3420aa924f235599f9", raw.joinToString("") { "%02x".format(it) })
+        assertEquals("ae065f5cc32f90a02c29b2f6a1d01488147e1bf59c12a954041af0cceb06e271", raw.joinToString("") { "%02x".format(it) })
     }
 
     @Test
@@ -65,7 +65,7 @@ class ShowcaseCatalogTest {
         val scene = (loaded as SceneLoadResult.Ok).scene
         assertEquals("Dom w marcówkach", scene.title)
         assertEquals("marcowki-c-v35501", scene.key)
-        assertEquals("c89ac4ef412337addfc53d56de2088876a8db741926359cb41936e888f5acc0a", scene.bundle.contentHash)
+        assertEquals("01800e16a1468291ba7fcfd1aee48b6f04a797aec6559d8a3dbd5016412f24ae", scene.bundle.contentHash)
     }
 
     @Test

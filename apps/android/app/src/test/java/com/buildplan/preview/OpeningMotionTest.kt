@@ -157,9 +157,9 @@ class OpeningMotionTest {
     }
 
     @Test
-    fun `an undivided window states no sash and stays`() {
+    fun `a window that is fixed glazing states no sash and stays`() {
+        // v3.64.2: the showcase's ordinary windows now carry an assumed sash; any window still fixed must not move
         val fixed = scene.objects.filter { o -> o.parts.any { it.part == GeometryPart.WINDOW_GLASS } && o.metadata?.facts?.any { it.label == "Module" && it.value == "Window fixed" } == true }
-        assertTrue(fixed.isNotEmpty())
         for (o in fixed) assertNull(o.id, motions[o.id])
         assertNotNull(motions.keys.firstOrNull())
     }

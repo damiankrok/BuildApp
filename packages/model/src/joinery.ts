@@ -2,9 +2,15 @@
  * v3.55 stage A: the joinery module every window, door and rooflight IS, read off what the model already states —
  * one general rule for every house, never a list of elements of one.
  *
- * Precision before reach: a module names only what the model says. A window opens only where the model names how its
- * panes open (`operations`, read from the source by the analyzer or its consultant); an undivided pane with nothing
- * named stays WINDOW_FIXED — there is no sash to move. A door's module follows from its stated usage, its assembly and
+ * Precision before reach: a module names only what the model says. A window opens as the model names how its panes
+ * open (`operations`, read from the source by the analyzer or its consultant).
+ * v3.64.2 (OWNER: "domy z API nie miały działających otwieranych okien i drzwi"): a window whose panes are NOT named
+ * is no longer left fixed by default — on houses read through the API nearly no window names its panes, so nearly no
+ * window opened. An ordinary pane (a level head, at most `ASSUMED_SASH_MAX_PANE` wide) is given the commonest sash —
+ * TURN_TILT in a window, TURN in one that reaches the floor — as a DISPLAY_ASSUMPTION, said so in `because`. Kept
+ * fixed: a shaped head (raked or gable glazing), a pane wider than that, and every pane the model states FIXED. A
+ * window that already carries a module keeps it, except a WINDOW_FIXED with no stated panes, which the earlier rule
+ * assigned for want of a statement: it is derived again. A door's module follows from its stated usage, its assembly and
  * its host wall (exterior or interior). A rooflight in a pitched roof is a ROOFLIGHT; its opening style is the
  * catalogue's default (CENTRE_PIVOT) unless already stated. An element that already names a module keeps it.
  */
@@ -15,14 +21,42 @@ export type JoineryAssignment = { elementId: string; module: Module; because: st
 
 const OPERATION_OF: Record<string, SashOperation> = { FIXED: 'FIXED', SLIDING: 'SLIDING', TILT: 'TILT', TURN_TILT: 'TURN_TILT' }
 
-export function windowModule(w: Window, reachesFloor: boolean): { module: Module; because: string } {
+/** v3.64.2: the widest pane given an assumed sash; a wider one is fixed glazing (a picture window, a glass wall). */
+export const ASSUMED_SASH_MAX_PANE = 1.2
+
+export function windowModule(w: Window, reachesFloor: boolean, opening?: { width: number; head?: unknown }): { module: Module; because: string; divisions?: number } {
   const panes = w.mullions ? w.mullions.length + 1 : w.divisions
   const ops = w.operations && w.operations.length === panes ? w.operations.map((o) => OPERATION_OF[o] ?? 'FIXED') : undefined
-  if (!ops || ops.every((o) => o === 'FIXED')) return { module: { type: 'WINDOW_FIXED' }, because: ops ? 'every pane is stated fixed' : 'no pane is stated to open' }
+  if (!ops) return assumedWindowModule(panes, reachesFloor, opening)
+  if (ops.every((o) => o === 'FIXED')) return { module: { type: 'WINDOW_FIXED' }, because: 'every pane is stated fixed' }
   const sashes = ops.map((operation) => ({ operation }))
   if (ops.includes('SLIDING') && ops.includes('FIXED')) return { module: { type: 'SLIDING_HS', sashes: sashes.map((s) => (s.operation === 'SLIDING' ? s : { operation: 'FIXED' as const })) }, because: 'a sliding pane over a fixed one is stated' }
   const clean = sashes.map((s) => (s.operation === 'SLIDING' ? { operation: 'FIXED' as const } : s))
   return { module: { type: reachesFloor ? 'BALCONY_DOOR' : 'WINDOW_SASH', sashes: clean }, because: reachesFloor ? 'opening panes are stated and the opening reaches the floor' : 'opening panes are stated' }
+}
+
+/** v3.64.2: an undivided window up to this wide (not reaching the floor) is two sashes behind a central mullion. */
+export const ASSUMED_TWO_SASH_MAX = 2.4
+/** v3.64.2: floor-length panes up to this wide are a lift-and-slide door (one pane slides over the next). */
+export const ASSUMED_SLIDING_MAX_PANE = 2.6
+
+/** v3.64.2: no pane named — the commonest joinery for its size, as a display assumption; shaped or very wide glazing fixed. */
+function assumedWindowModule(panes: number, reachesFloor: boolean, opening?: { width: number; head?: unknown }): { module: Module; because: string; divisions?: number } {
+  if (!opening) return { module: { type: 'WINDOW_FIXED' }, because: 'no pane is stated to open and the opening is not known' }
+  if (opening.head) return { module: { type: 'WINDOW_FIXED' }, because: 'no pane is stated to open; a shaped head (raked or gable glazing) is fixed glazing' }
+  const paneWidth = opening.width / Math.max(1, panes)
+  const assumed = 'DISPLAY_ASSUMPTION: no pane is stated;'
+  if (paneWidth <= ASSUMED_SASH_MAX_PANE) {
+    const operation = reachesFloor ? ('TURN' as const) : ('TURN_TILT' as const)
+    return { module: { type: reachesFloor ? 'BALCONY_DOOR' : 'WINDOW_SASH', sashes: Array.from({ length: panes }, () => ({ operation })) }, because: `${assumed} an ordinary pane opens ${operation} (the commonest sash)` }
+  }
+  if (!reachesFloor && panes === 1 && opening.width <= ASSUMED_TWO_SASH_MAX) {
+    return { module: { type: 'WINDOW_SASH', sashes: [{ operation: 'TURN_TILT' }, { operation: 'TURN_TILT' }] }, divisions: 2, because: `${assumed} an undivided window ${opening.width.toFixed(2)} m wide is two TURN_TILT sashes behind a central mullion (the commonest)` }
+  }
+  if (reachesFloor && panes >= 2 && paneWidth <= ASSUMED_SLIDING_MAX_PANE) {
+    return { module: { type: 'SLIDING_HS', sashes: Array.from({ length: panes }, (_, i) => ({ operation: i === 0 ? ('SLIDING' as const) : ('FIXED' as const) })) }, because: `${assumed} floor-length panes ${paneWidth.toFixed(2)} m wide are a lift-and-slide door, the near pane sliding over the next` }
+  }
+  return { module: { type: 'WINDOW_FIXED' }, because: `no pane is stated to open; panes ${paneWidth.toFixed(2)} m wide are fixed glazing` }
 }
 
 export function doorModule(d: Door, exterior: boolean): { module: Module; because: string } {
@@ -43,11 +77,13 @@ export function assignJoineryModules(model: CanonicalBuildingModel): { model: Ca
   const openings = new Map(model.openings.map((o) => [o.id, o]))
   const walls = new Map(model.walls.map((w) => [w.id, w]))
   const windows = model.windows.map((w) => {
-    if (w.module) return w
+    // a module stated by the source or a consultant stays; the earlier rule's "fixed for want of a statement" is derived again
+    if (w.module && !(w.module.type === 'WINDOW_FIXED' && !w.operations)) return w
     const o = openings.get(w.openingId)
-    const { module, because } = windowModule(w, !!o && o.sill <= 0.05)
+    const { module, because, divisions } = windowModule(w, !!o && o.sill <= 0.05, o)
+    if (w.module && module.type === 'WINDOW_FIXED') return w
     assigned.push({ elementId: w.id, module, because })
-    return { ...w, module }
+    return divisions ? { ...w, module, divisions } : { ...w, module }
   })
   const doors = model.doors.map((d) => {
     if (d.module) return d

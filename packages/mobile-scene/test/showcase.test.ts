@@ -46,6 +46,6 @@ describe('the showcase scene', () => {
     const marked = index.filter((e) => e.showcase)
     expect(marked.map((e) => e.key)).toEqual(['marcowki-c-v35501', 'bakopy-g2e-v3620', 'lucernie-v3630', 'rukoli-v3630', 'werbenach-v3630', 'jablonkach-v3630'])
     expect(marked[0].showcase).toEqual(SCENES.find((s) => s.key === 'marcowki-c-v35501')?.showcase)
-    expect(marked[0].contentHash).toBe('c89ac4ef412337addfc53d56de2088876a8db741926359cb41936e888f5acc0a')
+    expect(marked[0].contentHash).toBe('01800e16a1468291ba7fcfd1aee48b6f04a797aec6559d8a3dbd5016412f24ae')
   })
 })
