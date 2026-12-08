@@ -142,7 +142,8 @@ function structureOf(m: CanonicalBuildingModel, printed: readonly number[], fact
   for (const g of groups) {
     const ps = m.roofPlanes.filter((p) => g.planeIds.includes(p.id))
     const falls = new Set(ps.map((p) => `${Math.round(p.downslope.x)},${Math.round(p.downslope.z)}`))
-    g.classification = falls.size >= 4 ? 'HIP' : falls.size === 2 ? 'GABLE' : 'OTHER'
+    // a hip has its ends as triangles; four falls without one are two gables meeting (an intersecting roof, named OTHER)
+    g.classification = falls.size >= 4 && ps.some((p) => p.boundary.length === 3) ? 'HIP' : falls.size === 2 ? 'GABLE' : 'OTHER'
   }
   for (const a of [...m.assemblies.filter((x) => x.kind === 'ROOF'), ...groups]) {
     const planes = m.roofPlanes.filter((p) => (a as { planeIds?: string[] }).planeIds?.includes(p.id))
