@@ -176,6 +176,14 @@ Two things, and only two, differ from the desktop runtime:
    no result is delivered. The general fix — a nodejs-mobile build with ICU —
    would remove the repertoire limit at a size cost not measured here.
 
+## The local describer (stage L1)
+
+The phone's run sets `localDescribe: 'ON'`: after the solver, the analyzer's own readers state what the remote reader's
+description stated — a window's panes and a garage door's sections read on the elevation that draws them, and the
+structure as a record — and the statements go through the correction executor before the delivery rules
+(`packages/analysis-service/src/describe/`, ADR `docs/ADR-L1-LOCAL-DESCRIBER.md`). The run carries `localDescribe`
+(statements, what was executed, what was not stated and why). The analyzer API's deterministic path does not set it.
+
 ## Secrets
 
 None. The local wiring has no vision member; the bundle contains no provider

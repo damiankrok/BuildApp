@@ -12,6 +12,17 @@
 
 ## Current summary (read first)
 
+- **Stage L1 (2026-12-08, branch `l1-local-describe`, not merged): the local analyzer describes the house itself — no
+  API, 0 USD.** Report `stage-reports/artifacts/v3650/STAGE_L1.md`, ADR `docs/ADR-L1-LOCAL-DESCRIBER.md`.
+  - Baseline (phone path on 9 ARCHON houses): LOCAL fails on Lucerna and Rukola (plan outline), builds Werbena/Jabłonki
+    with wrong storeys/eaves, misses dormers (0 of 1–3), chimneys (0–1 of 2–4) and openings the API's sketches added.
+  - `describe/local-describer.ts` 1.0.0: the structure record in the structure read's shape + SET_MODULE (window panes,
+    garage sections) through the correction executor (origin LOCAL); dormer readings named only (TRACE_UNCERTAIN).
+    Executor 1.18.0 (BALCONY_DOOR with > 1 pane on a door → window unit). `runAnalysis({ localDescribe: 'ON' })`, set by
+    `apps/local-analyzer`; off everywhere else (byte-identical).
+  - Measured: panes/sections 5 of 5 comparable statements agree with the recorded API answers (4 houses); structure
+    record 30 of 44 properties agree; modules only change (Marcówki, Bakopy, Werbena); no geometry change; nothing to ship.
+
 - **Stage H8 (2026-12-04, branch `h8-plan-read`, not wired, not shipped): the numeric plan read, modular walls, roofs
   part by part, the API trust policy.** Report `stage-reports/artifacts/v3640/STAGE_H8.md`, ADR
   `docs/ADR-H8-NUMERIC-PLAN-READ-AND-MODULAR-WALLS.md`, contract §3.2.

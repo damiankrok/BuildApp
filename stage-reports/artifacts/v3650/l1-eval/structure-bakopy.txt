@@ -1,0 +1,12 @@
+{"agree": 7, "compared": 11}
+{"property": "storeys", "local": "ONE", "api": "ONE", "agree": true}
+{"property": "main roof kind", "local": "OTHER", "api": "GABLE", "agree": false}
+{"property": "main ridge along", "local": "SIDE", "api": "SIDE", "agree": true}
+{"property": "main eavesM", "local": "3.24 (SOURCE_DERIVED)", "api": "3.27 (PRINTED)", "agree": true}
+{"property": "main ridgeM", "local": "6.28 (SOURCE_EXACT)", "api": "6.28 (PRINTED)", "agree": true}
+{"property": "main pitch", "local": 35.28, "api": "35 (PRINTED)", "agree": true}
+{"property": "parts", "local": [], "api": [["WING", "RIGHT"]], "agree": false}
+{"property": "dormers", "local": 0, "api": 0, "agree": true}
+{"property": "chimneys", "local": 0, "api": 2, "agree": false}
+{"property": "roofWindows", "local": 0, "api": 0, "agree": true}
+{"property": "balconies/terraces/dormers (kind, side)", "local": [["TERRACE", "FRONT"]], "api": [["TERRACE", "REAR"], ["TERRACE", "RIGHT"]], "agree": false}

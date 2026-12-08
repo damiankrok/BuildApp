@@ -1,0 +1,183 @@
+{
+ "summary": {
+  "apiSetModule": 16,
+  "matchedToLocal": 11,
+  "localStated": 2,
+  "agree": 1,
+  "disagree": 0,
+  "notComparable": 1,
+  "localStatementsTotal": 2,
+  "apiDormers": [
+   "roof-mass-main-minZ",
+   "roof-mass-main-maxZ",
+   "roof-mass-main-maxX"
+  ],
+  "localDormers": [],
+  "executed": {
+   "COMMITTED": 2
+  }
+ },
+ "rows": [
+  {
+   "api": "op-fix-front-a41c80",
+   "local": "opening-0-front-0-1",
+   "side": "FRONT",
+   "apiModule": "ENTRANCE_DOOR",
+   "apiPanes": null,
+   "apiMullions": null,
+   "apiSections": null,
+   "notStated": "NO_VIEW"
+  },
+  {
+   "api": "op-fix-front-8b1fe4",
+   "local": "opening-0-front-8-0",
+   "side": "FRONT",
+   "apiModule": "GARAGE_SECTIONAL",
+   "apiPanes": null,
+   "apiMullions": null,
+   "apiSections": 4,
+   "notStated": "NO_VIEW"
+  },
+  {
+   "api": "op-fix-front-da988a",
+   "local": "opening-0-front-0-0",
+   "side": "FRONT",
+   "apiModule": "WINDOW_SASH",
+   "apiPanes": 2,
+   "apiMullions": [
+    0.5
+   ],
+   "apiSections": null,
+   "notStated": "NO_VIEW"
+  },
+  {
+   "api": "op-fix-front-2fd218",
+   "local": "opening-0-front-0-2",
+   "side": "FRONT",
+   "apiModule": "WINDOW_SASH",
+   "apiPanes": 2,
+   "apiMullions": [
+    0.5
+   ],
+   "apiSections": null,
+   "notStated": "NO_VIEW"
+  },
+  {
+   "api": "op-fix-right-d74e3b",
+   "local": "opening-0-east-1-0",
+   "side": "RIGHT",
+   "apiModule": "BALCONY_DOOR",
+   "apiPanes": 4,
+   "apiMullions": [
+    0.25,
+    0.5,
+    0.75
+   ],
+   "apiSections": null,
+   "notStated": "NARROW_PANE"
+  },
+  {
+   "api": "op-fix-rear-2e6ecc",
+   "local": "opening-0-rear-2-3",
+   "side": "REAR",
+   "apiModule": "WINDOW_SASH",
+   "apiPanes": 2,
+   "apiMullions": [
+    0.5
+   ],
+   "apiSections": null,
+   "notStated": "GRILLE"
+  },
+  {
+   "api": "op-fix-rear-d85edf",
+   "local": "opening-0-rear-2-2",
+   "side": "REAR",
+   "apiModule": "WINDOW_SASH",
+   "apiPanes": 2,
+   "apiMullions": [
+    0.5
+   ],
+   "apiSections": null,
+   "localModule": "WINDOW_SASH",
+   "localPanes": 2,
+   "localMullions": [
+    0.45
+   ],
+   "localSections": null,
+   "executed": "COMMITTED",
+   "agree": true
+  },
+  {
+   "api": "op-fix-rear-fabdca",
+   "local": "opening-0-rear-2-1",
+   "side": "REAR",
+   "apiModule": "WINDOW_SASH",
+   "apiPanes": null,
+   "apiMullions": null,
+   "apiSections": null,
+   "localModule": "WINDOW_SASH",
+   "localPanes": 1,
+   "localMullions": [],
+   "localSections": null,
+   "executed": "COMMITTED",
+   "agree": null
+  },
+  {
+   "api": "op-fix-rear-3ea554",
+   "local": "opening-0-rear-2-0",
+   "side": "REAR",
+   "apiModule": "WINDOW_SASH",
+   "apiPanes": null,
+   "apiMullions": null,
+   "apiSections": null,
+   "notStated": "LOW_CONTRAST"
+  },
+  {
+   "api": "op-fix-rear-bac0b9",
+   "local": "opening-0-rear-10-0",
+   "side": "REAR",
+   "apiModule": "ENTRANCE_DOOR",
+   "apiPanes": null,
+   "apiMullions": null,
+   "apiSections": null,
+   "notStated": "VIEW_WITHOUT_HEIGHTS"
+  },
+  {
+   "api": "op-fix-left-e557b7",
+   "local": "opening-0-west-11-0",
+   "side": "LEFT",
+   "apiModule": "WINDOW_SASH",
+   "apiPanes": 2,
+   "apiMullions": [
+    0.5
+   ],
+   "apiSections": null,
+   "notStated": "NO_VIEW"
+  },
+  {
+   "api": "rw-fix-front-9daad5-light",
+   "match": null,
+   "why": "not an exterior opening of the recorded model"
+  },
+  {
+   "api": "rw-fix-front-302751-light",
+   "match": null,
+   "why": "not an exterior opening of the recorded model"
+  },
+  {
+   "api": "rw-fix-rear-29b51c-light",
+   "match": null,
+   "why": "not an exterior opening of the recorded model"
+  },
+  {
+   "api": "rw-fix-rear-7935e4-light",
+   "match": null,
+   "why": "not an exterior opening of the recorded model"
+  },
+  {
+   "api": "rw-fix-left-bfa65e-light",
+   "match": null,
+   "why": "not an exterior opening of the recorded model"
+  }
+ ]
+}

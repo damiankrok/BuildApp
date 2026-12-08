@@ -1,0 +1,2690 @@
+{
+ "marcowki": {
+  "status": "COMPLETED",
+  "local": {
+   "storeys": 2,
+   "footprint": {
+    "x": 12.05,
+    "z": 13.59,
+    "ringArea": 87.74
+   },
+   "ridge": 8.06,
+   "eaves": 2.32,
+   "roofs": [
+    "FLAT",
+    "GABLE/Z/40°"
+   ],
+   "roofPlanes": 0,
+   "dormers": [],
+   "chimneys": 2,
+   "rooflights": 3,
+   "terraces": 2,
+   "balconies": 2,
+   "gableFrames": 2,
+   "pergolas": 0,
+   "slatScreens": 0,
+   "finishes": 3,
+   "linings": 0,
+   "roofModule": "RAFTER_TILED",
+   "openings": [
+    {
+     "id": "opening-0-east-1-0",
+     "side": "RIGHT",
+     "kind": "WINDOW",
+     "c": 11.19,
+     "w": 3,
+     "y0": 0,
+     "y1": 2.3,
+     "module": "WINDOW_FIXED",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-front-0-0",
+     "side": "FRONT",
+     "kind": "WINDOW",
+     "c": 1.96,
+     "w": 1.1,
+     "y0": 0,
+     "y1": 2.3,
+     "module": "BALCONY_DOOR",
+     "sashes": 1,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-front-0-1",
+     "side": "FRONT",
+     "kind": "DOOR",
+     "c": 4.71,
+     "w": 1.05,
+     "y0": 0,
+     "y1": 2.1,
+     "module": "ENTRANCE_DOOR",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-front-8-0",
+     "side": "FRONT",
+     "kind": "DOOR",
+     "c": 9.94,
+     "w": 2.75,
+     "y0": 0,
+     "y1": 2.2,
+     "module": "GARAGE_SECTIONAL",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-rear-10-0",
+     "side": "REAR",
+     "kind": "DOOR",
+     "c": 10.44,
+     "w": 1,
+     "y0": 0,
+     "y1": 2.1,
+     "module": "ENTRANCE_DOOR",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-rear-2-0",
+     "side": "REAR",
+     "kind": "WINDOW",
+     "c": 4.62,
+     "w": 4.7,
+     "y0": 0,
+     "y1": 2.3,
+     "module": "WINDOW_FIXED",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-west-3-0",
+     "side": "LEFT",
+     "kind": "WINDOW",
+     "c": 9.48,
+     "w": 0.9,
+     "y0": 0,
+     "y1": 2.3,
+     "module": "BALCONY_DOOR",
+     "sashes": 1,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-west-3-1",
+     "side": "LEFT",
+     "kind": "WINDOW",
+     "c": 7.51,
+     "w": 1.4,
+     "y0": 0.8,
+     "y1": 2.2,
+     "module": "WINDOW_SASH",
+     "sashes": 2,
+     "bars": 0
+    },
+    {
+     "id": "opening-1-front-4-0",
+     "side": "FRONT",
+     "kind": "WINDOW",
+     "c": 5.28,
+     "w": 2.7,
+     "y0": 3.06,
+     "y1": 6.26,
+     "module": "WINDOW_FIXED",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "opening-1-rear-6-0",
+     "side": "REAR",
+     "kind": "WINDOW",
+     "c": 2.13,
+     "w": 2.34,
+     "y0": 3.06,
+     "y1": 6.1,
+     "module": "WINDOW_FIXED",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "opening-1-rear-6-1",
+     "side": "REAR",
+     "kind": "WINDOW",
+     "c": 5.75,
+     "w": 2.34,
+     "y0": 3.06,
+     "y1": 4.13,
+     "module": "WINDOW_FIXED",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "shared-party-0-east-1-0",
+     "side": "RIGHT",
+     "kind": "DOOR",
+     "c": 2.67,
+     "w": 0.9,
+     "y0": 0,
+     "y1": 2.1,
+     "module": "ENTRANCE_DOOR",
+     "sashes": 0,
+     "bars": 0
+    }
+   ],
+   "interiorWalls": 20,
+   "interiorWallLength": 52.44,
+   "interiorDoors": 10,
+   "rooms": 13,
+   "roomArea": 162.64
+  },
+  "shipped": {
+   "storeys": 2,
+   "footprint": {
+    "x": 12.05,
+    "z": 13.59,
+    "ringArea": 87.74
+   },
+   "ridge": 8.06,
+   "eaves": 2.32,
+   "roofs": [
+    "FLAT",
+    "GABLE/Z/40°"
+   ],
+   "roofPlanes": 0,
+   "dormers": [],
+   "chimneys": 2,
+   "rooflights": 3,
+   "terraces": 2,
+   "balconies": 2,
+   "gableFrames": 2,
+   "pergolas": 0,
+   "slatScreens": 0,
+   "finishes": 9,
+   "linings": 1,
+   "roofModule": "RAFTER_TILED",
+   "openings": [
+    {
+     "id": "opening-0-east-1-0",
+     "side": "RIGHT",
+     "kind": "WINDOW",
+     "c": 11.19,
+     "w": 3,
+     "y0": 0,
+     "y1": 2.3,
+     "module": "SLIDING_HS",
+     "sashes": 2,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-front-0-0",
+     "side": "FRONT",
+     "kind": "WINDOW",
+     "c": 1.96,
+     "w": 1.1,
+     "y0": 0,
+     "y1": 2.3,
+     "module": "BALCONY_DOOR",
+     "sashes": 1,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-front-0-1",
+     "side": "FRONT",
+     "kind": "DOOR",
+     "c": 4.71,
+     "w": 1.05,
+     "y0": 0,
+     "y1": 2.1,
+     "module": "ENTRANCE_DOOR",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-front-8-0",
+     "side": "FRONT",
+     "kind": "DOOR",
+     "c": 9.94,
+     "w": 2.75,
+     "y0": 0,
+     "y1": 2.2,
+     "module": "GARAGE_SECTIONAL",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-rear-10-0",
+     "side": "REAR",
+     "kind": "DOOR",
+     "c": 10.44,
+     "w": 1,
+     "y0": 0,
+     "y1": 2.1,
+     "module": "ENTRANCE_DOOR",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-rear-2-0",
+     "side": "REAR",
+     "kind": "WINDOW",
+     "c": 4.62,
+     "w": 4.7,
+     "y0": 0,
+     "y1": 2.3,
+     "module": "SLIDING_HS",
+     "sashes": 2,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-west-3-0",
+     "side": "LEFT",
+     "kind": "WINDOW",
+     "c": 9.48,
+     "w": 0.9,
+     "y0": 0,
+     "y1": 2.3,
+     "module": "BALCONY_DOOR",
+     "sashes": 1,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-west-3-1",
+     "side": "LEFT",
+     "kind": "WINDOW",
+     "c": 7.51,
+     "w": 1.4,
+     "y0": 0.8,
+     "y1": 2.2,
+     "module": "WINDOW_SASH",
+     "sashes": 2,
+     "bars": 0
+    },
+    {
+     "id": "opening-1-front-4-0",
+     "side": "FRONT",
+     "kind": "WINDOW",
+     "c": 5.28,
+     "w": 2.7,
+     "y0": 3.06,
+     "y1": 6.26,
+     "module": "BALCONY_DOOR",
+     "sashes": 2,
+     "bars": 0
+    },
+    {
+     "id": "opening-1-rear-6-0",
+     "side": "REAR",
+     "kind": "WINDOW",
+     "c": 2.13,
+     "w": 2.34,
+     "y0": 3.06,
+     "y1": 6.1,
+     "module": "BALCONY_DOOR",
+     "sashes": 2,
+     "bars": 0
+    },
+    {
+     "id": "opening-1-rear-6-1",
+     "side": "REAR",
+     "kind": "WINDOW",
+     "c": 5.75,
+     "w": 2.34,
+     "y0": 3.06,
+     "y1": 4.13,
+     "module": "BALCONY_DOOR",
+     "sashes": 2,
+     "bars": 0
+    },
+    {
+     "id": "shared-party-0-east-1-0",
+     "side": "RIGHT",
+     "kind": "DOOR",
+     "c": 2.67,
+     "w": 0.9,
+     "y0": 0,
+     "y1": 2.1,
+     "module": "ENTRANCE_DOOR",
+     "sashes": 0,
+     "bars": 0
+    }
+   ],
+   "interiorWalls": 20,
+   "interiorWallLength": 52.44,
+   "interiorDoors": 10,
+   "rooms": 13,
+   "roomArea": 162.64
+  },
+  "match": {
+   "matched": 12,
+   "meanErr": 0,
+   "perSide": {
+    "FRONT": [
+     4,
+     4
+    ],
+    "REAR": [
+     4,
+     4
+    ],
+    "LEFT": [
+     2,
+     2
+    ],
+    "RIGHT": [
+     2,
+     2
+    ]
+   },
+   "moduleAgree": 7
+  },
+  "facts": {
+   "footprint": 131.16,
+   "height": 8.27,
+   "roomsPublished": 18,
+   "roomAreaPublished": 158.94
+  },
+  "localDescribe": null
+ },
+ "bakopy": {
+  "status": "COMPLETED",
+  "local": {
+   "storeys": 1,
+   "footprint": {
+    "x": 14.92,
+    "z": 21.25,
+    "ringArea": 226.32
+   },
+   "ridge": 6.39,
+   "eaves": 2.89,
+   "roofs": [
+    "ASM:INTERSECTING"
+   ],
+   "roofPlanes": 5,
+   "dormers": [],
+   "chimneys": 0,
+   "rooflights": 0,
+   "terraces": 1,
+   "balconies": 0,
+   "gableFrames": 0,
+   "pergolas": 0,
+   "slatScreens": 0,
+   "finishes": 1,
+   "linings": 0,
+   "roofModule": "RAFTER_TILED",
+   "openings": [
+    {
+     "id": "opening-0-east-1-0",
+     "side": "RIGHT",
+     "kind": "DOOR",
+     "c": 19.07,
+     "w": 1.8,
+     "y0": 0,
+     "y1": 2.3,
+     "module": "ENTRANCE_DOOR",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-east-1-1",
+     "side": "RIGHT",
+     "kind": "DOOR",
+     "c": 15.94,
+     "w": 1.8,
+     "y0": 0,
+     "y1": 2.3,
+     "module": "ENTRANCE_DOOR",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-east-5-0",
+     "side": "RIGHT",
+     "kind": "WINDOW",
+     "c": 12.6,
+     "w": 2.8,
+     "y0": 1.5,
+     "y1": 2.2,
+     "module": "WINDOW_FIXED",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-front-0-2",
+     "side": "FRONT",
+     "kind": "DOOR",
+     "c": 7.52,
+     "w": 1.05,
+     "y0": 0,
+     "y1": 2.1,
+     "module": "ENTRANCE_DOOR",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-front-4-0",
+     "side": "FRONT",
+     "kind": "WINDOW",
+     "c": 12.29,
+     "w": 3,
+     "y0": 0,
+     "y1": 2.3,
+     "module": "WINDOW_FIXED",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-front-8-0",
+     "side": "FRONT",
+     "kind": "DOOR",
+     "c": 3.47,
+     "w": 5.02,
+     "y0": 0,
+     "y1": 2.2,
+     "module": "GARAGE_SECTIONAL",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-rear-2-0",
+     "side": "REAR",
+     "kind": "WINDOW",
+     "c": 2.94,
+     "w": 0.79,
+     "y0": 0.9,
+     "y1": 2.2,
+     "module": "WINDOW_SASH",
+     "sashes": 1,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-rear-2-1",
+     "side": "REAR",
+     "kind": "WINDOW",
+     "c": 4.19,
+     "w": 0.8,
+     "y0": 0,
+     "y1": 2.3,
+     "module": "BALCONY_DOOR",
+     "sashes": 1,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-rear-6-0",
+     "side": "REAR",
+     "kind": "WINDOW",
+     "c": 10.96,
+     "w": 4,
+     "y0": 0,
+     "y1": 2.3,
+     "module": "WINDOW_FIXED",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-west-11-0",
+     "side": "LEFT",
+     "kind": "WINDOW",
+     "c": 5.51,
+     "w": 0.44,
+     "y0": 0.9,
+     "y1": 2.2,
+     "module": "WINDOW_SASH",
+     "sashes": 1,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-west-3-0",
+     "side": "LEFT",
+     "kind": "WINDOW",
+     "c": 15.56,
+     "w": 2.2,
+     "y0": 0.8,
+     "y1": 2.2,
+     "module": "WINDOW_SASH",
+     "sashes": 2,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-west-3-1",
+     "side": "LEFT",
+     "kind": "WINDOW",
+     "c": 12.01,
+     "w": 2.2,
+     "y0": 0.8,
+     "y1": 2.2,
+     "module": "WINDOW_SASH",
+     "sashes": 2,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-west-3-2",
+     "side": "LEFT",
+     "kind": "WINDOW",
+     "c": 8.49,
+     "w": 0.97,
+     "y0": 0.9,
+     "y1": 2.2,
+     "module": "WINDOW_SASH",
+     "sashes": 1,
+     "bars": 0
+    },
+    {
+     "id": "shared-opening-0-east-1-2",
+     "side": "RIGHT",
+     "kind": "DOOR",
+     "c": 13.27,
+     "w": 2.24,
+     "y0": 0,
+     "y1": 2.1,
+     "module": "ENTRANCE_DOOR",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "shared-opening-0-east-1-3",
+     "side": "RIGHT",
+     "kind": "DOOR",
+     "c": 10.73,
+     "w": 1.54,
+     "y0": 0,
+     "y1": 2.1,
+     "module": "ENTRANCE_DOOR",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "shared-opening-0-east-1-4",
+     "side": "RIGHT",
+     "kind": "DOOR",
+     "c": 9.26,
+     "w": 0.88,
+     "y0": 0,
+     "y1": 2.1,
+     "module": "ENTRANCE_DOOR",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "shared-opening-0-east-1-5",
+     "side": "RIGHT",
+     "kind": "DOOR",
+     "c": 7.75,
+     "w": 2.06,
+     "y0": 0,
+     "y1": 2.1,
+     "module": "ENTRANCE_DOOR",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "shared-opening-0-front-0-0",
+     "side": "FRONT",
+     "kind": "DOOR",
+     "c": 2.56,
+     "w": 4.19,
+     "y0": 0,
+     "y1": 2.1,
+     "module": "ENTRANCE_DOOR",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "shared-opening-0-front-0-1",
+     "side": "FRONT",
+     "kind": "DOOR",
+     "c": 5.99,
+     "w": 0.89,
+     "y0": 0,
+     "y1": 2.1,
+     "module": "ENTRANCE_DOOR",
+     "sashes": 0,
+     "bars": 0
+    }
+   ],
+   "interiorWalls": 15,
+   "interiorWallLength": 60.08,
+   "interiorDoors": 10,
+   "rooms": 14,
+   "roomArea": 167.69
+  },
+  "shipped": {
+   "storeys": 1,
+   "footprint": {
+    "x": 14.92,
+    "z": 21.25,
+    "ringArea": 226.32
+   },
+   "ridge": 6.39,
+   "eaves": 2.89,
+   "roofs": [
+    "ASM:INTERSECTING"
+   ],
+   "roofPlanes": 5,
+   "dormers": [],
+   "chimneys": 2,
+   "rooflights": 0,
+   "terraces": 1,
+   "balconies": 0,
+   "gableFrames": 0,
+   "pergolas": 2,
+   "slatScreens": 0,
+   "finishes": 14,
+   "linings": 0,
+   "roofModule": "RAFTER_TILED",
+   "openings": [
+    {
+     "id": "opening-0-east-1-0",
+     "side": "RIGHT",
+     "kind": "DOOR",
+     "c": 19.07,
+     "w": 1.8,
+     "y0": 0,
+     "y1": 2.3,
+     "module": "BALCONY_DOOR",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-east-1-1",
+     "side": "RIGHT",
+     "kind": "DOOR",
+     "c": 15.94,
+     "w": 1.8,
+     "y0": 0,
+     "y1": 2.3,
+     "module": "BALCONY_DOOR",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-front-0-2",
+     "side": "FRONT",
+     "kind": "DOOR",
+     "c": 7.52,
+     "w": 1.05,
+     "y0": 0,
+     "y1": 2.1,
+     "module": "ENTRANCE_DOOR",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-front-4-0",
+     "side": "FRONT",
+     "kind": "WINDOW",
+     "c": 11.89,
+     "w": 2.82,
+     "y0": 0.06,
+     "y1": 2.2,
+     "module": "WINDOW_FIXED",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-front-8-0",
+     "side": "FRONT",
+     "kind": "DOOR",
+     "c": 3.47,
+     "w": 5.02,
+     "y0": 0,
+     "y1": 2.2,
+     "module": "GARAGE_SECTIONAL",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-rear-2-0",
+     "side": "REAR",
+     "kind": "WINDOW",
+     "c": 2.94,
+     "w": 0.79,
+     "y0": 0.14,
+     "y1": 2.3,
+     "module": "WINDOW_SASH",
+     "sashes": 1,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-rear-2-1",
+     "side": "REAR",
+     "kind": "WINDOW",
+     "c": 4.19,
+     "w": 0.8,
+     "y0": 0,
+     "y1": 2.3,
+     "module": "BALCONY_DOOR",
+     "sashes": 1,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-rear-6-0",
+     "side": "REAR",
+     "kind": "WINDOW",
+     "c": 10.96,
+     "w": 4,
+     "y0": 0,
+     "y1": 2.3,
+     "module": "SLIDING_HS",
+     "sashes": 2,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-west-11-0",
+     "side": "LEFT",
+     "kind": "WINDOW",
+     "c": 5.51,
+     "w": 0.44,
+     "y0": 0.9,
+     "y1": 2.2,
+     "module": "BALCONY_DOOR",
+     "sashes": 1,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-west-3-0",
+     "side": "LEFT",
+     "kind": "WINDOW",
+     "c": 15.56,
+     "w": 2.2,
+     "y0": 0.8,
+     "y1": 2.2,
+     "module": "WINDOW_SASH",
+     "sashes": 2,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-west-3-1",
+     "side": "LEFT",
+     "kind": "WINDOW",
+     "c": 12.01,
+     "w": 2.2,
+     "y0": 0.8,
+     "y1": 2.2,
+     "module": "WINDOW_SASH",
+     "sashes": 2,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-west-3-2",
+     "side": "LEFT",
+     "kind": "DOOR",
+     "c": 8.67,
+     "w": 0.94,
+     "y0": 0.05,
+     "y1": 2.3,
+     "module": "ENTRANCE_DOOR",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "shared-opening-0-east-1-2",
+     "side": "RIGHT",
+     "kind": "WINDOW",
+     "c": 12.89,
+     "w": 2.59,
+     "y0": 0.08,
+     "y1": 4.46,
+     "module": "WINDOW_FIXED",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "shared-opening-0-east-1-3",
+     "side": "RIGHT",
+     "kind": "DOOR",
+     "c": 10.73,
+     "w": 1.54,
+     "y0": 0,
+     "y1": 2.1,
+     "module": "ENTRANCE_DOOR",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "shared-opening-0-east-1-4",
+     "side": "RIGHT",
+     "kind": "DOOR",
+     "c": 9.26,
+     "w": 0.88,
+     "y0": 0,
+     "y1": 2.1,
+     "module": "ENTRANCE_DOOR",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "shared-opening-0-east-1-5",
+     "side": "RIGHT",
+     "kind": "DOOR",
+     "c": 7.75,
+     "w": 2.06,
+     "y0": 0,
+     "y1": 2.1,
+     "module": "ENTRANCE_DOOR",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "shared-opening-0-front-0-0",
+     "side": "FRONT",
+     "kind": "DOOR",
+     "c": 2.56,
+     "w": 4.19,
+     "y0": 0,
+     "y1": 2.1,
+     "module": "ENTRANCE_DOOR",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "shared-opening-0-front-0-1",
+     "side": "FRONT",
+     "kind": "DOOR",
+     "c": 5.99,
+     "w": 0.89,
+     "y0": 0,
+     "y1": 2.1,
+     "module": "ENTRANCE_DOOR",
+     "sashes": 0,
+     "bars": 0
+    }
+   ],
+   "interiorWalls": 15,
+   "interiorWallLength": 60.08,
+   "interiorDoors": 10,
+   "rooms": 14,
+   "roomArea": 167.69
+  },
+  "match": {
+   "matched": 17,
+   "meanErr": 0.05,
+   "perSide": {
+    "FRONT": [
+     5,
+     5
+    ],
+    "REAR": [
+     3,
+     3
+    ],
+    "LEFT": [
+     4,
+     4
+    ],
+    "RIGHT": [
+     7,
+     6
+    ]
+   },
+   "moduleAgree": 12
+  },
+  "facts": {
+   "footprint": 227.89,
+   "height": 6.6,
+   "roomsPublished": 16,
+   "roomAreaPublished": 181.89
+  },
+  "localDescribe": null
+ },
+ "lucernie": {
+  "status": "FAILED",
+  "reasonCode": null,
+  "shipped": {
+   "storeys": 2,
+   "footprint": {
+    "x": 11.1,
+    "z": 9.1,
+    "ringArea": 96.79
+   },
+   "ridge": 7.92,
+   "eaves": 3.55,
+   "roofs": [
+    "ASM:GABLE"
+   ],
+   "roofPlanes": 2,
+   "dormers": [
+    "FRONT"
+   ],
+   "chimneys": 2,
+   "rooflights": 2,
+   "terraces": 3,
+   "balconies": 1,
+   "gableFrames": 2,
+   "pergolas": 0,
+   "slatScreens": 0,
+   "finishes": 4,
+   "linings": 0,
+   "roofModule": "RAFTER_TILED",
+   "openings": [
+    {
+     "id": "dormer-front-c50-window-opening",
+     "side": "FRONT",
+     "kind": "WINDOW",
+     "c": 5.57,
+     "w": 1.97,
+     "y0": 4.7,
+     "y1": 5.45,
+     "module": "WINDOW_SASH",
+     "sashes": 2,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-east-1-0",
+     "side": "RIGHT",
+     "kind": "WINDOW",
+     "c": 6.11,
+     "w": 1,
+     "y0": 0.85,
+     "y1": 2.2,
+     "module": "WINDOW_SASH",
+     "sashes": 1,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-east-1-1",
+     "side": "RIGHT",
+     "kind": "WINDOW",
+     "c": 3.42,
+     "w": 1,
+     "y0": 0.85,
+     "y1": 2.2,
+     "module": "WINDOW_SASH",
+     "sashes": 1,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-front-0-0",
+     "side": "FRONT",
+     "kind": "WINDOW",
+     "c": 2.01,
+     "w": 1.7,
+     "y0": 0.9,
+     "y1": 2.2,
+     "module": "WINDOW_SASH",
+     "sashes": 2,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-front-0-1",
+     "side": "FRONT",
+     "kind": "WINDOW",
+     "c": 5.56,
+     "w": 1,
+     "y0": 0,
+     "y1": 2.1,
+     "module": "BALCONY_DOOR",
+     "sashes": 1,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-front-0-2",
+     "side": "FRONT",
+     "kind": "DOOR",
+     "c": 9.15,
+     "w": 2.39,
+     "y0": 0,
+     "y1": 2.2,
+     "module": "GARAGE_SECTIONAL",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-rear-2-0",
+     "side": "REAR",
+     "kind": "DOOR",
+     "c": 3.13,
+     "w": 2.7,
+     "y0": 0,
+     "y1": 2.2,
+     "module": "GARAGE_SECTIONAL",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-rear-2-1",
+     "side": "REAR",
+     "kind": "WINDOW",
+     "c": 9.05,
+     "w": 1.7,
+     "y0": 0.9,
+     "y1": 2.2,
+     "module": "WINDOW_SASH",
+     "sashes": 2,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-west-3-0",
+     "side": "LEFT",
+     "kind": "WINDOW",
+     "c": 4.77,
+     "w": 2.3,
+     "y0": 0.5,
+     "y1": 2.2,
+     "module": "WINDOW_SASH",
+     "sashes": 2,
+     "bars": 0
+    },
+    {
+     "id": "opening-1-east-5-0",
+     "side": "RIGHT",
+     "kind": "WINDOW",
+     "c": 6.16,
+     "w": 0.9,
+     "y0": 3.65,
+     "y1": 5,
+     "module": "WINDOW_SASH",
+     "sashes": 1,
+     "bars": 0
+    },
+    {
+     "id": "opening-1-east-5-1",
+     "side": "RIGHT",
+     "kind": "WINDOW",
+     "c": 4.77,
+     "w": 1.4,
+     "y0": 2.8,
+     "y1": 5,
+     "module": "BALCONY_DOOR",
+     "sashes": 2,
+     "bars": 0
+    },
+    {
+     "id": "opening-1-east-5-2",
+     "side": "RIGHT",
+     "kind": "WINDOW",
+     "c": 3.37,
+     "w": 0.9,
+     "y0": 3.65,
+     "y1": 5,
+     "module": "WINDOW_SASH",
+     "sashes": 1,
+     "bars": 0
+    },
+    {
+     "id": "opening-1-west-7-0",
+     "side": "LEFT",
+     "kind": "DOOR",
+     "c": 4.76,
+     "w": 1.8,
+     "y0": 2.8,
+     "y1": 5.2,
+     "module": "ENTRANCE_DOOR",
+     "sashes": 0,
+     "bars": 0
+    }
+   ],
+   "interiorWalls": 15,
+   "interiorWallLength": 41.82,
+   "interiorDoors": 5,
+   "rooms": 7,
+   "roomArea": 139.61
+  }
+ },
+ "rukoli": {
+  "status": "FAILED",
+  "reasonCode": null,
+  "shipped": {
+   "storeys": 1,
+   "footprint": {
+    "x": 9.7,
+    "z": 10.53,
+    "ringArea": 101.44
+   },
+   "ridge": 8.13,
+   "eaves": 3.23,
+   "roofs": [],
+   "roofPlanes": 4,
+   "dormers": [
+    "FRONT",
+    "LEFT"
+   ],
+   "chimneys": 4,
+   "rooflights": 5,
+   "terraces": 0,
+   "balconies": 0,
+   "gableFrames": 4,
+   "pergolas": 0,
+   "slatScreens": 0,
+   "finishes": 2,
+   "linings": 0,
+   "roofModule": null,
+   "openings": [
+    {
+     "id": "op-fix-front-29fdae",
+     "side": "FRONT",
+     "kind": "DOOR",
+     "c": 8.39,
+     "w": 2.55,
+     "y0": 0.02,
+     "y1": 2.09,
+     "module": "GARAGE_SECTIONAL",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "op-fix-front-827f2f",
+     "side": "FRONT",
+     "kind": "WINDOW",
+     "c": 2.69,
+     "w": 0.9,
+     "y0": 1,
+     "y1": 2.44,
+     "module": "WINDOW_SASH",
+     "sashes": 1,
+     "bars": 0
+    },
+    {
+     "id": "op-fix-front-c6a1cb",
+     "side": "FRONT",
+     "kind": "WINDOW",
+     "c": 0.52,
+     "w": 0.6,
+     "y0": 0.72,
+     "y1": 2.44,
+     "module": "WINDOW_SASH",
+     "sashes": 1,
+     "bars": 0
+    },
+    {
+     "id": "op-fix-front-d95a24",
+     "side": "FRONT",
+     "kind": "DOOR",
+     "c": 5.25,
+     "w": 0.99,
+     "y0": 0.17,
+     "y1": 2.25,
+     "module": "ENTRANCE_DOOR",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "op-fix-left-186390",
+     "side": "LEFT",
+     "kind": "WINDOW",
+     "c": 8.42,
+     "w": 1.58,
+     "y0": 1.38,
+     "y1": 2.78,
+     "module": "WINDOW_SASH",
+     "sashes": 2,
+     "bars": 0
+    },
+    {
+     "id": "op-fix-left-3c834a",
+     "side": "LEFT",
+     "kind": "WINDOW",
+     "c": 1.73,
+     "w": 1.58,
+     "y0": 1.38,
+     "y1": 2.78,
+     "module": "WINDOW_SASH",
+     "sashes": 2,
+     "bars": 0
+    },
+    {
+     "id": "op-fix-left-53fca0",
+     "side": "LEFT",
+     "kind": "WINDOW",
+     "c": 3.82,
+     "w": 0.54,
+     "y0": 1.04,
+     "y1": 2.78,
+     "module": "WINDOW_SASH",
+     "sashes": 1,
+     "bars": 0
+    },
+    {
+     "id": "op-fix-left-9421cd",
+     "side": "LEFT",
+     "kind": "WINDOW",
+     "c": 5.1,
+     "w": 0.95,
+     "y0": 1.04,
+     "y1": 2.78,
+     "module": "WINDOW_SASH",
+     "sashes": 1,
+     "bars": 0
+    },
+    {
+     "id": "op-fix-left-eed9cf",
+     "side": "LEFT",
+     "kind": "WINDOW",
+     "c": 6.41,
+     "w": 0.61,
+     "y0": 1.04,
+     "y1": 2.78,
+     "module": "WINDOW_SASH",
+     "sashes": 1,
+     "bars": 0
+    },
+    {
+     "id": "op-fix-rear-40bd3f",
+     "side": "REAR",
+     "kind": "WINDOW",
+     "c": 0.58,
+     "w": 0.55,
+     "y0": 0.55,
+     "y1": 2.26,
+     "module": "WINDOW_SASH",
+     "sashes": 1,
+     "bars": 0
+    },
+    {
+     "id": "op-fix-rear-b5d697",
+     "side": "REAR",
+     "kind": "DOOR",
+     "c": 3.48,
+     "w": 2.68,
+     "y0": 0,
+     "y1": 2.26,
+     "module": "ENTRANCE_DOOR",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "op-fix-rear-c5e5c3",
+     "side": "REAR",
+     "kind": "WINDOW",
+     "c": 7.55,
+     "w": 1.09,
+     "y0": 0,
+     "y1": 2.26,
+     "module": "BALCONY_DOOR",
+     "sashes": 1,
+     "bars": 0
+    },
+    {
+     "id": "op-fix-right-ca1751",
+     "side": "RIGHT",
+     "kind": "WINDOW",
+     "c": 7.03,
+     "w": 0.64,
+     "y0": 1.66,
+     "y1": 2.71,
+     "module": "WINDOW_SASH",
+     "sashes": 1,
+     "bars": 0
+    }
+   ],
+   "interiorWalls": 8,
+   "interiorWallLength": 25.95,
+   "interiorDoors": 6,
+   "rooms": 0,
+   "roomArea": 0
+  }
+ },
+ "werbenach": {
+  "status": "COMPLETED",
+  "local": {
+   "storeys": 2,
+   "footprint": {
+    "x": 14.62,
+    "z": 8.17,
+    "ringArea": 89.58
+   },
+   "ridge": 7.67,
+   "eaves": 3.5,
+   "roofs": [
+    "FLAT",
+    "ASM:HIP"
+   ],
+   "roofPlanes": 4,
+   "dormers": [],
+   "chimneys": 1,
+   "rooflights": 3,
+   "terraces": 0,
+   "balconies": 0,
+   "gableFrames": 0,
+   "pergolas": 0,
+   "slatScreens": 0,
+   "finishes": 0,
+   "linings": 0,
+   "roofModule": "RAFTER_TILED",
+   "openings": [
+    {
+     "id": "opening-0-east-1-0",
+     "side": "RIGHT",
+     "kind": "WINDOW",
+     "c": 4.05,
+     "w": 3.24,
+     "y0": 0,
+     "y1": 2.3,
+     "module": "WINDOW_FIXED",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-front-0-0",
+     "side": "FRONT",
+     "kind": "WINDOW",
+     "c": 5.87,
+     "w": 1.8,
+     "y0": 0.7,
+     "y1": 2.2,
+     "module": "WINDOW_SASH",
+     "sashes": 2,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-front-0-1",
+     "side": "FRONT",
+     "kind": "WINDOW",
+     "c": 9.07,
+     "w": 1,
+     "y0": 0,
+     "y1": 2.1,
+     "module": "BALCONY_DOOR",
+     "sashes": 1,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-front-0-2",
+     "side": "FRONT",
+     "kind": "WINDOW",
+     "c": 12.27,
+     "w": 1.8,
+     "y0": 0.7,
+     "y1": 2.2,
+     "module": "WINDOW_SASH",
+     "sashes": 2,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-front-8-0",
+     "side": "FRONT",
+     "kind": "DOOR",
+     "c": 1.83,
+     "w": 2.4,
+     "y0": 0,
+     "y1": 2.1,
+     "module": "GARAGE_SECTIONAL",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-rear-10-0",
+     "side": "REAR",
+     "kind": "DOOR",
+     "c": 1.83,
+     "w": 1,
+     "y0": 0,
+     "y1": 2.1,
+     "module": "ENTRANCE_DOOR",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-rear-2-0",
+     "side": "REAR",
+     "kind": "WINDOW",
+     "c": 5.27,
+     "w": 0.6,
+     "y0": 1,
+     "y1": 2.2,
+     "module": "WINDOW_SASH",
+     "sashes": 1,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-rear-2-1",
+     "side": "REAR",
+     "kind": "WINDOW",
+     "c": 6.27,
+     "w": 0.6,
+     "y0": 1,
+     "y1": 2.2,
+     "module": "WINDOW_SASH",
+     "sashes": 1,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-rear-2-2",
+     "side": "REAR",
+     "kind": "WINDOW",
+     "c": 9.07,
+     "w": 1.5,
+     "y0": 0.8,
+     "y1": 2.2,
+     "module": "WINDOW_SASH",
+     "sashes": 2,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-rear-2-3",
+     "side": "REAR",
+     "kind": "WINDOW",
+     "c": 12.52,
+     "w": 1.5,
+     "y0": 0.8,
+     "y1": 2.2,
+     "module": "WINDOW_SASH",
+     "sashes": 2,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-west-11-0",
+     "side": "LEFT",
+     "kind": "WINDOW",
+     "c": 4.05,
+     "w": 1.5,
+     "y0": 1,
+     "y1": 2.2,
+     "module": "WINDOW_SASH",
+     "sashes": 2,
+     "bars": 0
+    },
+    {
+     "id": "opening-1-east-5-0",
+     "side": "RIGHT",
+     "kind": "WINDOW",
+     "c": 4.68,
+     "w": 1,
+     "y0": 2.8,
+     "y1": 5,
+     "module": "BALCONY_DOOR",
+     "sashes": 1,
+     "bars": 0
+    },
+    {
+     "id": "opening-1-east-5-1",
+     "side": "RIGHT",
+     "kind": "WINDOW",
+     "c": 3.42,
+     "w": 1,
+     "y0": 2.8,
+     "y1": 5,
+     "module": "BALCONY_DOOR",
+     "sashes": 1,
+     "bars": 0
+    },
+    {
+     "id": "opening-1-front-4-0",
+     "side": "FRONT",
+     "kind": "WINDOW",
+     "c": 9.08,
+     "w": 1.5,
+     "y0": 2.8,
+     "y1": 5.1,
+     "module": "WINDOW_FIXED",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "shared-party-0-west-3-0",
+     "side": "LEFT",
+     "kind": "DOOR",
+     "c": 4.58,
+     "w": 0.92,
+     "y0": 0,
+     "y1": 2.1,
+     "module": "ENTRANCE_DOOR",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "shared-party-1-west-7-0",
+     "side": "LEFT",
+     "kind": "DOOR",
+     "c": 4.58,
+     "w": 0.92,
+     "y0": 2.8,
+     "y1": 4.9,
+     "module": "ENTRANCE_DOOR",
+     "sashes": 0,
+     "bars": 0
+    }
+   ],
+   "interiorWalls": 20,
+   "interiorWallLength": 49.04,
+   "interiorDoors": 10,
+   "rooms": 11,
+   "roomArea": 169.6
+  },
+  "shipped": {
+   "storeys": 1,
+   "footprint": {
+    "x": 14.43,
+    "z": 8.01,
+    "ringArea": 55.03
+   },
+   "ridge": 8.18,
+   "eaves": 3.01,
+   "roofs": [],
+   "roofPlanes": 8,
+   "dormers": [
+    "FRONT",
+    "REAR",
+    "RIGHT"
+   ],
+   "chimneys": 3,
+   "rooflights": 5,
+   "terraces": 0,
+   "balconies": 0,
+   "gableFrames": 6,
+   "pergolas": 0,
+   "slatScreens": 0,
+   "finishes": 3,
+   "linings": 0,
+   "roofModule": null,
+   "openings": [
+    {
+     "id": "op-fix-front-2fd218",
+     "side": "FRONT",
+     "kind": "WINDOW",
+     "c": 12.11,
+     "w": 1.7,
+     "y0": 1.42,
+     "y1": 2.8,
+     "module": "WINDOW_SASH",
+     "sashes": 2,
+     "bars": 0
+    },
+    {
+     "id": "op-fix-front-8b1fe4",
+     "side": "FRONT",
+     "kind": "DOOR",
+     "c": 1.75,
+     "w": 2.31,
+     "y0": 0,
+     "y1": 2.08,
+     "module": "GARAGE_SECTIONAL",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "op-fix-front-a41c80",
+     "side": "FRONT",
+     "kind": "DOOR",
+     "c": 8.97,
+     "w": 1.06,
+     "y0": 0.56,
+     "y1": 2.74,
+     "module": "ENTRANCE_DOOR",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "op-fix-front-da988a",
+     "side": "FRONT",
+     "kind": "WINDOW",
+     "c": 5.76,
+     "w": 1.63,
+     "y0": 1.42,
+     "y1": 2.8,
+     "module": "WINDOW_SASH",
+     "sashes": 2,
+     "bars": 0
+    },
+    {
+     "id": "op-fix-left-e557b7",
+     "side": "LEFT",
+     "kind": "WINDOW",
+     "c": 4.03,
+     "w": 1.67,
+     "y0": 0.83,
+     "y1": 2.14,
+     "module": "WINDOW_SASH",
+     "sashes": 2,
+     "bars": 0
+    },
+    {
+     "id": "op-fix-rear-2e6ecc",
+     "side": "REAR",
+     "kind": "WINDOW",
+     "c": 12.4,
+     "w": 1.52,
+     "y0": 1.55,
+     "y1": 2.87,
+     "module": "WINDOW_SASH",
+     "sashes": 2,
+     "bars": 0
+    },
+    {
+     "id": "op-fix-rear-3ea554",
+     "side": "REAR",
+     "kind": "WINDOW",
+     "c": 5.18,
+     "w": 0.63,
+     "y0": 1.67,
+     "y1": 2.87,
+     "module": "WINDOW_SASH",
+     "sashes": 1,
+     "bars": 0
+    },
+    {
+     "id": "op-fix-rear-bac0b9",
+     "side": "REAR",
+     "kind": "DOOR",
+     "c": 1.75,
+     "w": 0.92,
+     "y0": 0.03,
+     "y1": 2.08,
+     "module": "ENTRANCE_DOOR",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "op-fix-rear-d85edf",
+     "side": "REAR",
+     "kind": "WINDOW",
+     "c": 8.94,
+     "w": 1.52,
+     "y0": 1.55,
+     "y1": 2.87,
+     "module": "WINDOW_SASH",
+     "sashes": 2,
+     "bars": 0
+    },
+    {
+     "id": "op-fix-rear-fabdca",
+     "side": "REAR",
+     "kind": "WINDOW",
+     "c": 6.18,
+     "w": 0.63,
+     "y0": 1.67,
+     "y1": 2.87,
+     "module": "WINDOW_SASH",
+     "sashes": 1,
+     "bars": 0
+    },
+    {
+     "id": "op-fix-right-d74e3b",
+     "side": "RIGHT",
+     "kind": "DOOR",
+     "c": 3.99,
+     "w": 3.21,
+     "y0": 0.17,
+     "y1": 2.35,
+     "module": "ENTRANCE_DOOR",
+     "sashes": 0,
+     "bars": 0
+    }
+   ],
+   "interiorWalls": 12,
+   "interiorWallLength": 25.23,
+   "interiorDoors": 6,
+   "rooms": 0,
+   "roomArea": 0
+  },
+  "match": {
+   "matched": 11,
+   "meanErr": 0.09,
+   "perSide": {
+    "FRONT": [
+     5,
+     4
+    ],
+    "REAR": [
+     5,
+     5
+    ],
+    "LEFT": [
+     3,
+     1
+    ],
+    "RIGHT": [
+     3,
+     1
+    ]
+   },
+   "moduleAgree": 9
+  },
+  "facts": {
+   "footprint": 115.08,
+   "height": 8.46,
+   "roomsPublished": 17,
+   "roomAreaPublished": 145.54
+  },
+  "localDescribe": null
+ },
+ "jablonkach": {
+  "status": "COMPLETED",
+  "local": {
+   "storeys": 1,
+   "footprint": {
+    "x": 11.61,
+    "z": 8.1,
+    "ringArea": 93.96
+   },
+   "ridge": 8.51,
+   "eaves": 4.64,
+   "roofs": [
+    "GABLE/X/40°"
+   ],
+   "roofPlanes": 0,
+   "dormers": [],
+   "chimneys": 0,
+   "rooflights": 1,
+   "terraces": 0,
+   "balconies": 0,
+   "gableFrames": 0,
+   "pergolas": 0,
+   "slatScreens": 0,
+   "finishes": 0,
+   "linings": 0,
+   "roofModule": "RAFTER_TILED",
+   "openings": [
+    {
+     "id": "opening-0-east-1-0",
+     "side": "RIGHT",
+     "kind": "WINDOW",
+     "c": 3.55,
+     "w": 2,
+     "y0": 0,
+     "y1": 2.3,
+     "module": "WINDOW_FIXED",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-front-0-0",
+     "side": "FRONT",
+     "kind": "WINDOW",
+     "c": 2.19,
+     "w": 3.46,
+     "y0": 0.9,
+     "y1": 2.2,
+     "module": "WINDOW_FIXED",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-front-0-1",
+     "side": "FRONT",
+     "kind": "WINDOW",
+     "c": 5.85,
+     "w": 1.05,
+     "y0": 0,
+     "y1": 2.1,
+     "module": "BALCONY_DOOR",
+     "sashes": 1,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-front-0-2",
+     "side": "FRONT",
+     "kind": "WINDOW",
+     "c": 9.45,
+     "w": 3.44,
+     "y0": 0.9,
+     "y1": 2.2,
+     "module": "WINDOW_FIXED",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-rear-2-0",
+     "side": "REAR",
+     "kind": "WINDOW",
+     "c": 1.57,
+     "w": 0.7,
+     "y0": 0.8,
+     "y1": 2.2,
+     "module": "WINDOW_SASH",
+     "sashes": 1,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-rear-2-1",
+     "side": "REAR",
+     "kind": "WINDOW",
+     "c": 3.61,
+     "w": 0.7,
+     "y0": 0.8,
+     "y1": 2.2,
+     "module": "WINDOW_SASH",
+     "sashes": 1,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-rear-2-2",
+     "side": "REAR",
+     "kind": "WINDOW",
+     "c": 8.6,
+     "w": 3,
+     "y0": 0,
+     "y1": 2.3,
+     "module": "WINDOW_FIXED",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-west-3-0",
+     "side": "LEFT",
+     "kind": "WINDOW",
+     "c": 3.56,
+     "w": 0.8,
+     "y0": 0,
+     "y1": 2.3,
+     "module": "BALCONY_DOOR",
+     "sashes": 1,
+     "bars": 0
+    }
+   ],
+   "interiorWalls": 10,
+   "interiorWallLength": 21.4,
+   "interiorDoors": 5,
+   "rooms": 4,
+   "roomArea": 70.9
+  },
+  "shipped": {
+   "storeys": 1,
+   "footprint": {
+    "x": 11.68,
+    "z": 8.96,
+    "ringArea": 104.72
+   },
+   "ridge": 8.65,
+   "eaves": 4.03,
+   "roofs": [
+    "ASM:GABLE"
+   ],
+   "roofPlanes": 2,
+   "dormers": [
+    "FRONT"
+   ],
+   "chimneys": 3,
+   "rooflights": 2,
+   "terraces": 0,
+   "balconies": 0,
+   "gableFrames": 2,
+   "pergolas": 1,
+   "slatScreens": 0,
+   "finishes": 5,
+   "linings": 0,
+   "roofModule": "RAFTER_TILED",
+   "openings": [
+    {
+     "id": "op-fix-front-1b58dd",
+     "side": "FRONT",
+     "kind": "WINDOW",
+     "c": 9.62,
+     "w": 1.99,
+     "y0": 0.94,
+     "y1": 2.34,
+     "module": "WINDOW_SASH",
+     "sashes": 2,
+     "bars": 0
+    },
+    {
+     "id": "op-fix-front-ee0b92",
+     "side": "FRONT",
+     "kind": "DOOR",
+     "c": 2.09,
+     "w": 2.5,
+     "y0": 0.03,
+     "y1": 2.3,
+     "module": "GARAGE_SECTIONAL",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "op-fix-front-f883eb",
+     "side": "FRONT",
+     "kind": "DOOR",
+     "c": 5.89,
+     "w": 1.06,
+     "y0": 0.03,
+     "y1": 2.14,
+     "module": "ENTRANCE_DOOR",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "op-fix-left-0deff6",
+     "side": "LEFT",
+     "kind": "WINDOW",
+     "c": 2.6,
+     "w": 1.56,
+     "y0": 3.04,
+     "y1": 5.2,
+     "module": "WINDOW_SASH",
+     "sashes": 2,
+     "bars": 0
+    },
+    {
+     "id": "op-fix-left-7f352d",
+     "side": "LEFT",
+     "kind": "WINDOW",
+     "c": 4.47,
+     "w": 0.78,
+     "y0": 3.04,
+     "y1": 5.2,
+     "module": "WINDOW_SASH",
+     "sashes": 1,
+     "bars": 0
+    },
+    {
+     "id": "op-fix-left-81b19e",
+     "side": "LEFT",
+     "kind": "WINDOW",
+     "c": 4.47,
+     "w": 0.78,
+     "y0": 0.03,
+     "y1": 2.3,
+     "module": "BALCONY_DOOR",
+     "sashes": 1,
+     "bars": 0
+    },
+    {
+     "id": "op-fix-left-9bf274",
+     "side": "LEFT",
+     "kind": "WINDOW",
+     "c": 6.7,
+     "w": 0.77,
+     "y0": 3.04,
+     "y1": 5.2,
+     "module": "WINDOW_SASH",
+     "sashes": 1,
+     "bars": 0
+    },
+    {
+     "id": "op-fix-rear-8d92db",
+     "side": "REAR",
+     "kind": "WINDOW",
+     "c": 1.56,
+     "w": 0.68,
+     "y0": 1.02,
+     "y1": 2.42,
+     "module": "WINDOW_SASH",
+     "sashes": 1,
+     "bars": 0
+    },
+    {
+     "id": "op-fix-rear-9a9025",
+     "side": "REAR",
+     "kind": "DOOR",
+     "c": 8.65,
+     "w": 3.01,
+     "y0": 0.12,
+     "y1": 2.4,
+     "module": "ENTRANCE_DOOR",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "op-fix-rear-ac85c5",
+     "side": "REAR",
+     "kind": "WINDOW",
+     "c": 3.63,
+     "w": 0.7,
+     "y0": 1.02,
+     "y1": 2.42,
+     "module": "WINDOW_SASH",
+     "sashes": 1,
+     "bars": 0
+    },
+    {
+     "id": "op-fix-right-2d154f",
+     "side": "RIGHT",
+     "kind": "WINDOW",
+     "c": 6.45,
+     "w": 1.55,
+     "y0": 3.01,
+     "y1": 5.18,
+     "module": "WINDOW_SASH",
+     "sashes": 2,
+     "bars": 0
+    },
+    {
+     "id": "op-fix-right-bc06e3",
+     "side": "RIGHT",
+     "kind": "WINDOW",
+     "c": 2.51,
+     "w": 1.56,
+     "y0": 3.01,
+     "y1": 5.18,
+     "module": "WINDOW_SASH",
+     "sashes": 2,
+     "bars": 0
+    },
+    {
+     "id": "op-fix-right-cdd87d",
+     "side": "RIGHT",
+     "kind": "DOOR",
+     "c": 4.48,
+     "w": 1.97,
+     "y0": 0,
+     "y1": 2.27,
+     "module": "ENTRANCE_DOOR",
+     "sashes": 0,
+     "bars": 0
+    }
+   ],
+   "interiorWalls": 8,
+   "interiorWallLength": 21.08,
+   "interiorDoors": 5,
+   "rooms": 0,
+   "roomArea": 0
+  },
+  "match": {
+   "matched": 7,
+   "meanErr": 0.3,
+   "perSide": {
+    "FRONT": [
+     3,
+     3
+    ],
+    "REAR": [
+     3,
+     3
+    ],
+    "LEFT": [
+     1,
+     4
+    ],
+    "RIGHT": [
+     1,
+     3
+    ]
+   },
+   "moduleAgree": 3
+  },
+  "facts": {
+   "footprint": 104.81,
+   "height": 8.72,
+   "roomsPublished": 15,
+   "roomAreaPublished": 146.48
+  },
+  "localDescribe": null
+ },
+ "klematisach": {
+  "status": "COMPLETED",
+  "local": {
+   "storeys": 2,
+   "footprint": {
+    "x": 8.72,
+    "z": 11.67,
+    "ringArea": 84.44
+   },
+   "ridge": null,
+   "eaves": null,
+   "roofs": [],
+   "roofPlanes": 0,
+   "dormers": [],
+   "chimneys": 0,
+   "rooflights": 0,
+   "terraces": 5,
+   "balconies": 1,
+   "gableFrames": 0,
+   "pergolas": 0,
+   "slatScreens": 0,
+   "finishes": 0,
+   "linings": 0,
+   "roofModule": null,
+   "openings": [
+    {
+     "id": "opening-0-east-1-0",
+     "side": "RIGHT",
+     "kind": "WINDOW",
+     "c": 6.5,
+     "w": 2.05,
+     "y0": 0.9,
+     "y1": 2.2,
+     "module": "WINDOW_SASH",
+     "sashes": 2,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-front-0-0",
+     "side": "FRONT",
+     "kind": "WINDOW",
+     "c": 1.83,
+     "w": 3.11,
+     "y0": 0.9,
+     "y1": 2.2,
+     "module": "WINDOW_FIXED",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-front-0-1",
+     "side": "FRONT",
+     "kind": "WINDOW",
+     "c": 4.46,
+     "w": 1.02,
+     "y0": 0.9,
+     "y1": 2.2,
+     "module": "WINDOW_SASH",
+     "sashes": 1,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-front-0-2",
+     "side": "FRONT",
+     "kind": "WINDOW",
+     "c": 6.43,
+     "w": 0.9,
+     "y0": 1,
+     "y1": 2.2,
+     "module": "WINDOW_SASH",
+     "sashes": 1,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-rear-2-0",
+     "side": "REAR",
+     "kind": "WINDOW",
+     "c": 1.6,
+     "w": 1.2,
+     "y0": 1.8,
+     "y1": 2.2,
+     "module": "WINDOW_SASH",
+     "sashes": 1,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-rear-2-1",
+     "side": "REAR",
+     "kind": "WINDOW",
+     "c": 3.78,
+     "w": 1.8,
+     "y0": 0.3,
+     "y1": 2.2,
+     "module": "WINDOW_SASH",
+     "sashes": 2,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-rear-2-2",
+     "side": "REAR",
+     "kind": "WINDOW",
+     "c": 5.94,
+     "w": 1.2,
+     "y0": 0.7,
+     "y1": 2.2,
+     "module": "WINDOW_SASH",
+     "sashes": 1,
+     "bars": 0
+    },
+    {
+     "id": "opening-1-east-5-0",
+     "side": "RIGHT",
+     "kind": "WINDOW",
+     "c": 8.6,
+     "w": 0.9,
+     "y0": 3.43,
+     "y1": 4.63,
+     "module": "WINDOW_SASH",
+     "sashes": 1,
+     "bars": 0
+    },
+    {
+     "id": "opening-1-east-5-1",
+     "side": "RIGHT",
+     "kind": "WINDOW",
+     "c": 6.41,
+     "w": 0.89,
+     "y0": 3.43,
+     "y1": 4.63,
+     "module": "WINDOW_SASH",
+     "sashes": 1,
+     "bars": 0
+    },
+    {
+     "id": "opening-1-east-5-2",
+     "side": "RIGHT",
+     "kind": "WINDOW",
+     "c": 4.21,
+     "w": 0.89,
+     "y0": 3.43,
+     "y1": 4.63,
+     "module": "WINDOW_SASH",
+     "sashes": 1,
+     "bars": 0
+    },
+    {
+     "id": "opening-1-front-4-0",
+     "side": "FRONT",
+     "kind": "WINDOW",
+     "c": 2.54,
+     "w": 2.34,
+     "y0": 3.33,
+     "y1": 4.63,
+     "module": "WINDOW_SASH",
+     "sashes": 2,
+     "bars": 0
+    },
+    {
+     "id": "opening-1-rear-6-0",
+     "side": "REAR",
+     "kind": "DOOR",
+     "c": 2.92,
+     "w": 1.5,
+     "y0": 2.43,
+     "y1": 4.53,
+     "module": "ENTRANCE_DOOR",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "opening-1-rear-6-1",
+     "side": "REAR",
+     "kind": "DOOR",
+     "c": 4.63,
+     "w": 1.47,
+     "y0": 2.43,
+     "y1": 4.53,
+     "module": "ENTRANCE_DOOR",
+     "sashes": 0,
+     "bars": 0
+    }
+   ],
+   "interiorWalls": 14,
+   "interiorWallLength": 43.52,
+   "interiorDoors": 9,
+   "rooms": 10,
+   "roomArea": 130.54
+  },
+  "shipped": null,
+  "match": null,
+  "facts": {
+   "footprint": 90.52,
+   "height": 8.17,
+   "roomsPublished": 14,
+   "roomAreaPublished": 116.8
+  },
+  "localDescribe": null
+ },
+ "narcyzach": {
+  "status": "COMPLETED",
+  "local": {
+   "storeys": 2,
+   "footprint": {
+    "x": 7.9,
+    "z": 10.8,
+    "ringArea": 85.32
+   },
+   "ridge": 8.84,
+   "eaves": 4.62,
+   "roofs": [
+    "GABLE/X/35°"
+   ],
+   "roofPlanes": 0,
+   "dormers": [],
+   "chimneys": 2,
+   "rooflights": 0,
+   "terraces": 0,
+   "balconies": 0,
+   "gableFrames": 0,
+   "pergolas": 0,
+   "slatScreens": 0,
+   "finishes": 0,
+   "linings": 0,
+   "roofModule": "RAFTER_TILED",
+   "openings": [
+    {
+     "id": "opening-0-east-1-0",
+     "side": "RIGHT",
+     "kind": "WINDOW",
+     "c": 5.66,
+     "w": 1.35,
+     "y0": 0.9,
+     "y1": 2.25,
+     "module": "WINDOW_SASH",
+     "sashes": 2,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-front-0-0",
+     "side": "FRONT",
+     "kind": "WINDOW",
+     "c": 1.91,
+     "w": 2.75,
+     "y0": 0,
+     "y1": 2.25,
+     "module": "WINDOW_FIXED",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-front-0-1",
+     "side": "FRONT",
+     "kind": "WINDOW",
+     "c": 4.53,
+     "w": 1.05,
+     "y0": 0,
+     "y1": 2.1,
+     "module": "BALCONY_DOOR",
+     "sashes": 1,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-front-0-2",
+     "side": "FRONT",
+     "kind": "WINDOW",
+     "c": 6.25,
+     "w": 0.8,
+     "y0": 0,
+     "y1": 2.1,
+     "module": "BALCONY_DOOR",
+     "sashes": 1,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-rear-2-0",
+     "side": "REAR",
+     "kind": "WINDOW",
+     "c": 3.81,
+     "w": 3.5,
+     "y0": 0,
+     "y1": 2.25,
+     "module": "WINDOW_FIXED",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "opening-1-east-5-0",
+     "side": "RIGHT",
+     "kind": "WINDOW",
+     "c": 4.13,
+     "w": 1.35,
+     "y0": 3.86,
+     "y1": 5.16,
+     "module": "WINDOW_SASH",
+     "sashes": 2,
+     "bars": 0
+    },
+    {
+     "id": "opening-1-rear-6-0",
+     "side": "REAR",
+     "kind": "WINDOW",
+     "c": 2.71,
+     "w": 1.2,
+     "y0": 2.96,
+     "y1": 5.26,
+     "module": "BALCONY_DOOR",
+     "sashes": 1,
+     "bars": 0
+    },
+    {
+     "id": "opening-1-rear-6-1",
+     "side": "REAR",
+     "kind": "WINDOW",
+     "c": 5.02,
+     "w": 1.2,
+     "y0": 2.96,
+     "y1": 5.26,
+     "module": "BALCONY_DOOR",
+     "sashes": 1,
+     "bars": 0
+    }
+   ],
+   "interiorWalls": 16,
+   "interiorWallLength": 48.16,
+   "interiorDoors": 10,
+   "rooms": 13,
+   "roomArea": 110.14
+  },
+  "shipped": null,
+  "match": null,
+  "facts": {
+   "footprint": 91.68,
+   "height": 8.93,
+   "roomsPublished": 16,
+   "roomAreaPublished": 131.58
+  },
+  "localDescribe": null
+ },
+ "zefirantach": {
+  "status": "COMPLETED",
+  "local": {
+   "storeys": 2,
+   "footprint": {
+    "x": 11.2,
+    "z": 12.17,
+    "ringArea": 126.36
+   },
+   "ridge": 9.05,
+   "eaves": 3.87,
+   "roofs": [
+    "ASM:HIP"
+   ],
+   "roofPlanes": 4,
+   "dormers": [],
+   "chimneys": 2,
+   "rooflights": 4,
+   "terraces": 1,
+   "balconies": 0,
+   "gableFrames": 0,
+   "pergolas": 0,
+   "slatScreens": 0,
+   "finishes": 0,
+   "linings": 0,
+   "roofModule": "RAFTER_TILED",
+   "openings": [
+    {
+     "id": "opening-0-east-1-0",
+     "side": "RIGHT",
+     "kind": "DOOR",
+     "c": 7.41,
+     "w": 0.7,
+     "y0": 0,
+     "y1": 2.1,
+     "module": "ENTRANCE_DOOR",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-east-1-1",
+     "side": "RIGHT",
+     "kind": "WINDOW",
+     "c": 4.77,
+     "w": 2.23,
+     "y0": 0.9,
+     "y1": 2.2,
+     "module": "WINDOW_SASH",
+     "sashes": 2,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-east-1-2",
+     "side": "RIGHT",
+     "kind": "WINDOW",
+     "c": 2.26,
+     "w": 2.28,
+     "y0": 0.9,
+     "y1": 2.2,
+     "module": "WINDOW_SASH",
+     "sashes": 2,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-east-1-3",
+     "side": "RIGHT",
+     "kind": "WINDOW",
+     "c": 0.8,
+     "w": 0.59,
+     "y0": 0.9,
+     "y1": 2.2,
+     "module": "WINDOW_SASH",
+     "sashes": 1,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-front-0-2",
+     "side": "FRONT",
+     "kind": "DOOR",
+     "c": 7.46,
+     "w": 1.5,
+     "y0": 0,
+     "y1": 2.1,
+     "module": "ENTRANCE_DOOR",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-front-0-3",
+     "side": "FRONT",
+     "kind": "WINDOW",
+     "c": 9.96,
+     "w": 0.7,
+     "y0": 0,
+     "y1": 2.1,
+     "module": "BALCONY_DOOR",
+     "sashes": 1,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-rear-2-0",
+     "side": "REAR",
+     "kind": "WINDOW",
+     "c": 2.46,
+     "w": 2.8,
+     "y0": 0,
+     "y1": 2.4,
+     "module": "WINDOW_FIXED",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-rear-2-1",
+     "side": "REAR",
+     "kind": "WINDOW",
+     "c": 5.99,
+     "w": 1,
+     "y0": 0,
+     "y1": 2.4,
+     "module": "BALCONY_DOOR",
+     "sashes": 1,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-rear-2-2",
+     "side": "REAR",
+     "kind": "DOOR",
+     "c": 8.03,
+     "w": 1,
+     "y0": 0,
+     "y1": 2.4,
+     "module": "ENTRANCE_DOOR",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-rear-2-3",
+     "side": "REAR",
+     "kind": "WINDOW",
+     "c": 10.06,
+     "w": 1,
+     "y0": 0,
+     "y1": 2.4,
+     "module": "BALCONY_DOOR",
+     "sashes": 1,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-west-3-0",
+     "side": "LEFT",
+     "kind": "WINDOW",
+     "c": 10.45,
+     "w": 2.8,
+     "y0": 0,
+     "y1": 2.4,
+     "module": "WINDOW_FIXED",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-west-3-1",
+     "side": "LEFT",
+     "kind": "WINDOW",
+     "c": 5.56,
+     "w": 3.3,
+     "y0": 0.9,
+     "y1": 2.2,
+     "module": "WINDOW_FIXED",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "opening-0-west-3-2",
+     "side": "LEFT",
+     "kind": "WINDOW",
+     "c": 0.81,
+     "w": 0.61,
+     "y0": 0.9,
+     "y1": 2.2,
+     "module": "WINDOW_SASH",
+     "sashes": 1,
+     "bars": 0
+    },
+    {
+     "id": "opening-1-east-5-0",
+     "side": "RIGHT",
+     "kind": "WINDOW",
+     "c": 0.83,
+     "w": 0.64,
+     "y0": 3.75,
+     "y1": 5.15,
+     "module": "WINDOW_SASH",
+     "sashes": 1,
+     "bars": 0
+    },
+    {
+     "id": "opening-1-front-4-0",
+     "side": "FRONT",
+     "kind": "WINDOW",
+     "c": 3.74,
+     "w": 4.98,
+     "y0": 3.85,
+     "y1": 4.15,
+     "module": "WINDOW_FIXED",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "opening-1-rear-6-0",
+     "side": "REAR",
+     "kind": "WINDOW",
+     "c": 5.98,
+     "w": 1.8,
+     "y0": 2.95,
+     "y1": 5.15,
+     "module": "WINDOW_FIXED",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "shared-opening-0-front-0-0",
+     "side": "FRONT",
+     "kind": "DOOR",
+     "c": 3.14,
+     "w": 3.87,
+     "y0": 0,
+     "y1": 2.1,
+     "module": "ENTRANCE_DOOR",
+     "sashes": 0,
+     "bars": 0
+    },
+    {
+     "id": "shared-opening-0-front-0-1",
+     "side": "FRONT",
+     "kind": "DOOR",
+     "c": 5.73,
+     "w": 1.05,
+     "y0": 0,
+     "y1": 2.1,
+     "module": "ENTRANCE_DOOR",
+     "sashes": 0,
+     "bars": 0
+    }
+   ],
+   "interiorWalls": 24,
+   "interiorWallLength": 67.03,
+   "interiorDoors": 11,
+   "rooms": 11,
+   "roomArea": 194.77
+  },
+  "shipped": null,
+  "match": null,
+  "facts": {
+   "footprint": 138.25,
+   "height": 9.43,
+   "roomsPublished": 17,
+   "roomAreaPublished": 187.57
+  },
+  "localDescribe": null
+ }
+}

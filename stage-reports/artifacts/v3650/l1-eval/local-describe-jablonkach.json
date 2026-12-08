@@ -1,0 +1,172 @@
+{
+  "baseRevision": "3a5706013fe6",
+  "executed": [
+    {
+      "operation": "SET_MODULE",
+      "proposalId": "local:opening-0-front-0-1:panes",
+      "status": "COMMITTED",
+      "targetId": "opening-0-front-0-1",
+      "why": "applied, compiled and measured"
+    },
+    {
+      "operation": "SET_MODULE",
+      "proposalId": "local:opening-0-rear-2-1:panes",
+      "status": "COMMITTED",
+      "targetId": "opening-0-rear-2-1",
+      "why": "applied, compiled and measured"
+    }
+  ],
+  "notStated": [
+    {
+      "code": "VIEW_WITHOUT_HEIGHTS",
+      "subject": "opening-0-front-0-2",
+      "why": "the front elevation is registered along the side only and its reading drew no rectangle for this opening: its rows are unknown"
+    },
+    {
+      "code": "GRILLE",
+      "subject": "opening-0-front-0-0",
+      "why": "6 vertical bars: a glazing grille, not a division into sashes — nothing stated"
+    },
+    {
+      "code": "NO_VIEW",
+      "subject": "opening-0-east-1-0",
+      "why": "no elevation is registered to the right side"
+    },
+    {
+      "code": "VIEW_WITHOUT_HEIGHTS",
+      "subject": "opening-0-rear-2-2",
+      "why": "the rear elevation is registered along the side only and its reading drew no rectangle for this opening: its rows are unknown"
+    },
+    {
+      "code": "NARROW_PANE",
+      "subject": "opening-0-rear-2-0",
+      "why": "a pane 0.147 of the width wide (bars at 0.853): narrower than 0.21 — a reading too many, nothing stated"
+    },
+    {
+      "code": "NO_VIEW",
+      "subject": "opening-0-west-3-0",
+      "why": "no elevation is registered to the left side"
+    },
+    {
+      "code": "NONE_READ",
+      "subject": "dormers:FRONT",
+      "why": "roof rgb 116,118,131, wall rgb 107,108,108; 0 dormers read"
+    },
+    {
+      "code": "VIEW_WITHOUT_HEIGHTS",
+      "subject": "dormers:REAR",
+      "why": "the rear elevation has no vertical registration: the roof band cannot be placed"
+    }
+  ],
+  "revision": "6e0f3f15534b",
+  "statements": [
+    {
+      "box": {
+        "x0": 539,
+        "x1": 727.9999999999999,
+        "y0": 585.8081011888522,
+        "y1": 760.6379985333842
+      },
+      "frameId": "frame-asset-gotowy-projekt-dom-w-jab-onkach-24-g-elewa-aae195c660",
+      "method": "window-panes 1.0.0 readPanes",
+      "operation": "SET_MODULE",
+      "sourceByteHash": "e958b65fe590a356703af1077c5c0b2a75a8638014aa0a2e472be12ae4f5f198",
+      "status": "SOURCE_TRACED",
+      "subject": "opening-0-front-0-1",
+      "value": {
+        "horizontalBars": 0,
+        "module": "BALCONY_DOOR",
+        "moduleStatus": "DISPLAY_ASSUMPTION",
+        "moduleWhy": "DISPLAY_ASSUMPTION: no pane is stated; an ordinary pane opens TURN (the commonest sash)",
+        "mullions": [],
+        "panes": 1,
+        "sashes": [
+          "TURN"
+        ]
+      },
+      "why": "no bar across the glass (frame rgb 171,133,112, 90 % glass): one pane"
+    },
+    {
+      "box": {
+        "x0": 731,
+        "x1": 818,
+        "y0": 583.0000089044112,
+        "y1": 698.0000089044112
+      },
+      "frameId": "frame-asset-gotowy-projekt-dom-w-jab-onkach-24-g-elewa-85888f1fcb",
+      "method": "window-panes 1.0.0 readPanes",
+      "operation": "SET_MODULE",
+      "sourceByteHash": "1109c9ac403c7f79a6610fbeaecd9d642e475919d0abe955fadb66ae1ba88783",
+      "status": "SOURCE_TRACED",
+      "subject": "opening-0-rear-2-1",
+      "value": {
+        "horizontalBars": 0,
+        "module": "WINDOW_SASH",
+        "moduleStatus": "DISPLAY_ASSUMPTION",
+        "moduleWhy": "DISPLAY_ASSUMPTION: no pane is stated; an ordinary pane opens TURN_TILT (the commonest sash)",
+        "mullions": [],
+        "panes": 1,
+        "sashes": [
+          "TURN_TILT"
+        ]
+      },
+      "why": "no bar across the glass (frame rgb 194,197,212, 94 % glass): one pane"
+    }
+  ],
+  "structure": {
+    "chimneys": {
+      "from": "chimneys in the model",
+      "status": "SOURCE_DERIVED",
+      "v": 0
+    },
+    "dormers": {
+      "from": "dormers in the model",
+      "status": "SOURCE_TRACED",
+      "v": 0
+    },
+    "notVolumes": [],
+    "parts": [],
+    "roofWindows": {
+      "from": "rooflights in the model",
+      "status": "SOURCE_DERIVED",
+      "v": 1
+    },
+    "roofs": [
+      {
+        "covers": {
+          "maxX": 11.61,
+          "maxZ": 9,
+          "minX": 0,
+          "minZ": 0.9
+        },
+        "eavesM": {
+          "from": "the roof's level and eave offset",
+          "status": "SOURCE_DERIVED",
+          "v": 5
+        },
+        "id": "roof-main",
+        "kind": "GABLE",
+        "meets": [],
+        "of": "MAIN",
+        "pitchDeg": {
+          "from": "the model's roof as the analyzer built it from the section and elevations",
+          "status": "SOURCE_DERIVED",
+          "v": 40
+        },
+        "ridgeAlong": "FRONT",
+        "ridgeM": {
+          "from": "eaves plus half the span at the pitch",
+          "status": "SOURCE_EXACT",
+          "v": 8.4
+        }
+      }
+    ],
+    "storeys": {
+      "from": "1 storey in the model",
+      "status": "SOURCE_DERIVED",
+      "v": "ONE"
+    }
+  },
+  "version": "1.0.0"
+}
+

@@ -1,0 +1,264 @@
+{
+  "baseRevision": "5b8aefc1cfb5",
+  "executed": [
+    {
+      "operation": "SET_MODULE",
+      "proposalId": "local:opening-0-rear-2-1:panes",
+      "status": "COMMITTED",
+      "targetId": "opening-0-rear-2-1",
+      "why": "applied, compiled and measured"
+    },
+    {
+      "operation": "SET_MODULE",
+      "proposalId": "local:opening-0-rear-2-2:panes",
+      "status": "COMMITTED",
+      "targetId": "opening-0-rear-2-2",
+      "why": "applied, compiled and measured"
+    }
+  ],
+  "notStated": [
+    {
+      "code": "NO_VIEW",
+      "subject": "opening-0-front-0-0",
+      "why": "no elevation is registered to the front side"
+    },
+    {
+      "code": "NO_VIEW",
+      "subject": "opening-0-front-0-1",
+      "why": "no elevation is registered to the front side"
+    },
+    {
+      "code": "NO_VIEW",
+      "subject": "opening-0-front-0-2",
+      "why": "no elevation is registered to the front side"
+    },
+    {
+      "code": "NO_VIEW",
+      "subject": "opening-1-front-4-0",
+      "why": "no elevation is registered to the front side"
+    },
+    {
+      "code": "NO_VIEW",
+      "subject": "opening-0-front-8-0",
+      "why": "no elevation is registered to the front side"
+    },
+    {
+      "code": "VIEW_WITHOUT_HEIGHTS",
+      "subject": "opening-1-east-5-0",
+      "why": "the right elevation is registered along the side only and its reading drew no rectangle for this opening: its rows are unknown"
+    },
+    {
+      "code": "VIEW_WITHOUT_HEIGHTS",
+      "subject": "opening-1-east-5-1",
+      "why": "the right elevation is registered along the side only and its reading drew no rectangle for this opening: its rows are unknown"
+    },
+    {
+      "code": "NARROW_PANE",
+      "subject": "opening-0-east-1-0",
+      "why": "a pane 0.2 of the width wide (bars at 0.455, 0.655): narrower than 0.21 — a reading too many, nothing stated"
+    },
+    {
+      "code": "VIEW_WITHOUT_HEIGHTS",
+      "subject": "opening-0-rear-10-0",
+      "why": "the rear elevation is registered along the side only and its reading drew no rectangle for this opening: its rows are unknown"
+    },
+    {
+      "code": "LOW_CONTRAST",
+      "subject": "opening-0-rear-2-0",
+      "why": "frame (rgb 149,161,162) and glass (rgb 175,192,204) are too alike to read a bar"
+    },
+    {
+      "code": "GRILLE",
+      "subject": "opening-0-rear-2-3",
+      "why": "3 vertical bars: a glazing grille, not a division into sashes — nothing stated"
+    },
+    {
+      "code": "NO_VIEW",
+      "subject": "opening-0-west-11-0",
+      "why": "no elevation is registered to the left side"
+    },
+    {
+      "code": "NO_VIEW",
+      "subject": "shared-party-0-west-3-0",
+      "why": "no elevation is registered to the left side"
+    },
+    {
+      "code": "NO_VIEW",
+      "subject": "shared-party-1-west-7-0",
+      "why": "no elevation is registered to the left side"
+    },
+    {
+      "code": "VIEW_WITHOUT_HEIGHTS",
+      "subject": "dormers:RIGHT",
+      "why": "the right elevation has no vertical registration: the roof band cannot be placed"
+    },
+    {
+      "code": "VIEW_WITHOUT_HEIGHTS",
+      "subject": "dormers:REAR",
+      "why": "the rear elevation has no vertical registration: the roof band cannot be placed"
+    }
+  ],
+  "revision": "7b466c1be3ca",
+  "statements": [
+    {
+      "box": {
+        "x0": 727.0000000000001,
+        "x1": 756,
+        "y0": 479.7744760524249,
+        "y1": 505.51772664129976
+      },
+      "frameId": "frame-asset-gotowy-projekt-dom-w-werbenach-4-elewacja-513b9b3851",
+      "method": "window-panes 1.0.0 readPanes",
+      "operation": "SET_MODULE",
+      "sourceByteHash": "3bf0ae927413d84fd5063cbdbde3e4edf0c60b546456b724a9da3d89335ec777",
+      "status": "SOURCE_TRACED",
+      "subject": "opening-0-rear-2-1",
+      "value": {
+        "horizontalBars": 0,
+        "module": "WINDOW_SASH",
+        "moduleStatus": "DISPLAY_ASSUMPTION",
+        "moduleWhy": "DISPLAY_ASSUMPTION: no pane is stated; an ordinary pane opens TURN_TILT (the commonest sash)",
+        "mullions": [],
+        "panes": 1,
+        "sashes": [
+          "TURN_TILT"
+        ]
+      },
+      "why": "no bar across the glass (frame rgb 153,165,164, 88 % glass): one pane"
+    },
+    {
+      "box": {
+        "x0": 522,
+        "x1": 632.0000000000001,
+        "y0": 473.15099353747655,
+        "y1": 517.0067645104789
+      },
+      "frameId": "frame-asset-gotowy-projekt-dom-w-werbenach-4-elewacja-513b9b3851",
+      "method": "window-panes 1.0.0 readPanes",
+      "operation": "SET_MODULE",
+      "sourceByteHash": "3bf0ae927413d84fd5063cbdbde3e4edf0c60b546456b724a9da3d89335ec777",
+      "status": "SOURCE_TRACED",
+      "subject": "opening-0-rear-2-2",
+      "value": {
+        "horizontalBars": 0,
+        "module": "WINDOW_SASH",
+        "moduleStatus": "DISPLAY_ASSUMPTION",
+        "moduleWhy": "DISPLAY_ASSUMPTION: no pane is stated; an ordinary pane opens TURN_TILT (the commonest sash)",
+        "mullions": [
+          0.45
+        ],
+        "panes": 2,
+        "sashes": [
+          "TURN_TILT",
+          "TURN_TILT"
+        ]
+      },
+      "why": "1 bar across the whole height at 0.45 of the width (frame rgb 247,242,223, 74 % glass)"
+    }
+  ],
+  "structure": {
+    "chimneys": {
+      "from": "chimneys in the model",
+      "status": "SOURCE_DERIVED",
+      "v": 1
+    },
+    "dormers": {
+      "from": "dormers in the model",
+      "status": "SOURCE_TRACED",
+      "v": 0
+    },
+    "notVolumes": [],
+    "parts": [
+      {
+        "lowerThanMain": true,
+        "roofId": "roof-attached-0",
+        "status": "SOURCE_DERIVED",
+        "what": "GARAGE",
+        "where": "LEFT",
+        "why": "a garage door of the model stands under this roof"
+      }
+    ],
+    "roofWindows": {
+      "from": "rooflights in the model",
+      "status": "SOURCE_DERIVED",
+      "v": 3
+    },
+    "roofs": [
+      {
+        "covers": {
+          "maxX": 3.72,
+          "maxZ": 7.58,
+          "minX": 0,
+          "minZ": 0.59
+        },
+        "eavesM": {
+          "from": "the roof's level and eave offset",
+          "status": "SOURCE_DERIVED",
+          "v": 5.6
+        },
+        "id": "roof-attached-0",
+        "kind": "FLAT",
+        "meets": [
+          {
+            "how": "ABUTS",
+            "roofId": "planes:roof-main-plane-low",
+            "why": "the footprints touch and the eaves differ (5.60 / 3.88 m) or one is flat"
+          }
+        ],
+        "of": "PART",
+        "pitchDeg": {
+          "from": "the model's roof as the analyzer built it from the section and elevations",
+          "status": "SOURCE_DERIVED",
+          "v": 0
+        },
+        "ridgeAlong": "NONE",
+        "ridgeM": {
+          "from": "a flat roof: its top",
+          "status": "SOURCE_DERIVED",
+          "v": 5.6
+        }
+      },
+      {
+        "covers": {
+          "maxX": 14.62,
+          "maxZ": 8.17,
+          "minX": 3.5,
+          "minZ": 0
+        },
+        "eavesM": {
+          "from": "the lowest plane datum",
+          "status": "SOURCE_DERIVED",
+          "v": 3.88
+        },
+        "id": "planes:roof-main-plane-low",
+        "kind": "HIP",
+        "meets": [
+          {
+            "how": "ABUTS",
+            "roofId": "roof-attached-0",
+            "why": "the footprints touch and the eaves differ (3.88 / 5.60 m) or one is flat"
+          }
+        ],
+        "of": "MAIN",
+        "pitchDeg": {
+          "from": "the roof's planes",
+          "status": "SOURCE_DERIVED",
+          "v": 42
+        },
+        "ridgeAlong": "FRONT",
+        "ridgeM": {
+          "from": "the planes' highest point",
+          "status": "SOURCE_DERIVED",
+          "v": 7.56
+        }
+      }
+    ],
+    "storeys": {
+      "from": "2 storeys in the model, the top one under the roof (its walls follow the roof)",
+      "status": "SOURCE_DERIVED",
+      "v": "ONE_WITH_ATTIC"
+    }
+  },
+  "version": "1.0.0"
+}
+

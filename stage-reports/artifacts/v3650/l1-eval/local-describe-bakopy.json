@@ -1,0 +1,236 @@
+{
+  "baseRevision": "052dfbdb0a8d",
+  "executed": [
+    {
+      "operation": "SET_MODULE",
+      "proposalId": "local:opening-0-front-4-0:panes",
+      "status": "COMMITTED",
+      "targetId": "opening-0-front-4-0",
+      "why": "applied, compiled and measured"
+    }
+  ],
+  "notStated": [
+    {
+      "code": "VIEW_WITHOUT_HEIGHTS",
+      "subject": "opening-0-front-0-2",
+      "why": "the front elevation is registered along the side only and its reading drew no rectangle for this opening: its rows are unknown"
+    },
+    {
+      "code": "VIEW_WITHOUT_HEIGHTS",
+      "subject": "opening-0-front-8-0",
+      "why": "the front elevation is registered along the side only and its reading drew no rectangle for this opening: its rows are unknown"
+    },
+    {
+      "code": "VIEW_WITHOUT_HEIGHTS",
+      "subject": "shared-opening-0-front-0-0",
+      "why": "the front elevation is registered along the side only and its reading drew no rectangle for this opening: its rows are unknown"
+    },
+    {
+      "code": "VIEW_WITHOUT_HEIGHTS",
+      "subject": "shared-opening-0-front-0-1",
+      "why": "the front elevation is registered along the side only and its reading drew no rectangle for this opening: its rows are unknown"
+    },
+    {
+      "code": "VIEW_WITHOUT_HEIGHTS",
+      "subject": "shared-opening-0-east-1-2",
+      "why": "the right elevation is registered along the side only and its reading drew no rectangle for this opening: its rows are unknown"
+    },
+    {
+      "code": "VIEW_WITHOUT_HEIGHTS",
+      "subject": "shared-opening-0-east-1-3",
+      "why": "the right elevation is registered along the side only and its reading drew no rectangle for this opening: its rows are unknown"
+    },
+    {
+      "code": "VIEW_WITHOUT_HEIGHTS",
+      "subject": "shared-opening-0-east-1-4",
+      "why": "the right elevation is registered along the side only and its reading drew no rectangle for this opening: its rows are unknown"
+    },
+    {
+      "code": "VIEW_WITHOUT_HEIGHTS",
+      "subject": "shared-opening-0-east-1-5",
+      "why": "the right elevation is registered along the side only and its reading drew no rectangle for this opening: its rows are unknown"
+    },
+    {
+      "code": "NOT_A_WINDOW",
+      "subject": "opening-0-east-1-0",
+      "why": "a door leaf: its leaf and glazing are not read by this version (a glazed entrance door's sidelight reads as bars)"
+    },
+    {
+      "code": "NOT_A_WINDOW",
+      "subject": "opening-0-east-1-1",
+      "why": "a door leaf: its leaf and glazing are not read by this version (a glazed entrance door's sidelight reads as bars)"
+    },
+    {
+      "code": "LOW_CONTRAST",
+      "subject": "opening-0-east-5-0",
+      "why": "frame (rgb 99,91,74) and glass (rgb 127,135,118) are too alike to read a bar"
+    },
+    {
+      "code": "VIEW_WITHOUT_HEIGHTS",
+      "subject": "opening-0-rear-2-0",
+      "why": "the rear elevation is registered along the side only and its reading drew no rectangle for this opening: its rows are unknown"
+    },
+    {
+      "code": "VIEW_WITHOUT_HEIGHTS",
+      "subject": "opening-0-rear-2-1",
+      "why": "the rear elevation is registered along the side only and its reading drew no rectangle for this opening: its rows are unknown"
+    },
+    {
+      "code": "NARROW_PANE",
+      "subject": "opening-0-rear-6-0",
+      "why": "a pane 0.145 of the width wide (bars at 0.145, 0.265): narrower than 0.21 — a reading too many, nothing stated"
+    },
+    {
+      "code": "VIEW_WITHOUT_HEIGHTS",
+      "subject": "opening-0-west-3-1",
+      "why": "the left elevation is registered along the side only and its reading drew no rectangle for this opening: its rows are unknown"
+    },
+    {
+      "code": "VIEW_WITHOUT_HEIGHTS",
+      "subject": "opening-0-west-11-0",
+      "why": "the left elevation is registered along the side only and its reading drew no rectangle for this opening: its rows are unknown"
+    },
+    {
+      "code": "NARROW_PANE",
+      "subject": "opening-0-west-3-0",
+      "why": "a pane 0.174 of the width wide (bars at 0.826): narrower than 0.21 — a reading too many, nothing stated"
+    },
+    {
+      "code": "NARROW_PANE",
+      "subject": "opening-0-west-3-2",
+      "why": "a pane 0.062 of the width wide (bars at 0.635, 0.697): narrower than 0.21 — a reading too many, nothing stated"
+    },
+    {
+      "code": "NO_ROOF_BAND",
+      "subject": "dormers:FRONT",
+      "why": "only 57 % of the band between the model's eaves and ridge rows takes one colour (rgb 104,123,135): the roof is not where the registration puts it, or not one surface"
+    },
+    {
+      "code": "NONE_READ",
+      "subject": "dormers:REAR",
+      "why": "roof rgb 102,123,144, wall rgb 102,117,132; 0 dormers read"
+    },
+    {
+      "code": "NONE_READ",
+      "subject": "dormers:LEFT",
+      "why": "roof rgb 105,125,145, wall rgb 102,120,135; 0 dormers read"
+    }
+  ],
+  "revision": "1b4e1f5ac17c",
+  "statements": [
+    {
+      "box": {
+        "x0": 766.9999999999999,
+        "x1": 917,
+        "y0": 281.00002334661394,
+        "y1": 400.00002334661394
+      },
+      "frameId": "frame-asset-gotowy-projekt-dom-w-bakopach-g2e-elewacja-fcc668ca45",
+      "method": "window-panes 1.0.0 readPanes",
+      "operation": "SET_MODULE",
+      "sourceByteHash": "ead9b9aafe8042ec8b5a62331664bf645d178bf9556c3520510f720d0a6f0dbc",
+      "status": "SOURCE_TRACED",
+      "subject": "opening-0-front-4-0",
+      "value": {
+        "horizontalBars": 0,
+        "module": "SLIDING_HS",
+        "moduleStatus": "DISPLAY_ASSUMPTION",
+        "moduleWhy": "DISPLAY_ASSUMPTION: no pane is stated; floor-length panes 1.50 m wide are a lift-and-slide door, the near pane sliding over the next",
+        "mullions": [
+          0.738
+        ],
+        "panes": 2,
+        "sashes": [
+          "SLIDING",
+          "FIXED"
+        ]
+      },
+      "why": "1 bar across the whole height at 0.738 of the width (frame rgb 117,129,128, 73 % glass)"
+    },
+    {
+      "box": {
+        "x0": 589,
+        "x1": 736,
+        "y0": 133,
+        "y1": 189
+      },
+      "frameId": "frame-asset-gotowy-projekt-dom-w-bakopach-g2e-elewacja-ed8402da03",
+      "method": "dormers 1.0.0",
+      "operation": "ADD_DORMER",
+      "sourceByteHash": "0e96b5bd7b6c7ba9bf2719a71a554631ae585efeefd2b4fdb7a14ca6e0cab7ad",
+      "status": "TRACE_UNCERTAIN",
+      "subject": "dormer:RIGHT:0",
+      "value": {
+        "dormerType": "GABLE",
+        "executed": false,
+        "front": "FLUSH",
+        "glazed": false,
+        "widthM": 2.89
+      },
+      "why": "columns 589..736 (2.89 m) are neither roof nor sky over the lower 40 % of the roof band, under a gable of their own from row 189 to its apex at row 133; the wall colour runs on across the eaves row (front FLUSH); no glass read in its front; named, not built: the reading does not tell a dormer from a wing's gable (stage L1)"
+    }
+  ],
+  "structure": {
+    "chimneys": {
+      "from": "chimneys in the model",
+      "status": "SOURCE_DERIVED",
+      "v": 0
+    },
+    "dormers": {
+      "from": "dormers in the model",
+      "status": "SOURCE_TRACED",
+      "v": 0
+    },
+    "notVolumes": [
+      {
+        "id": "terrace-front-682",
+        "status": "SOURCE_DERIVED",
+        "what": "TERRACE",
+        "where": "FRONT"
+      }
+    ],
+    "parts": [],
+    "roofWindows": {
+      "from": "rooflights in the model",
+      "status": "SOURCE_DERIVED",
+      "v": 0
+    },
+    "roofs": [
+      {
+        "covers": {
+          "maxX": 14.92,
+          "maxZ": 21.25,
+          "minX": 0,
+          "minZ": 0
+        },
+        "eavesM": {
+          "from": "the lowest plane datum",
+          "status": "SOURCE_DERIVED",
+          "v": 3.24
+        },
+        "id": "planes:roof-attached-0-plane-low",
+        "kind": "OTHER",
+        "meets": [],
+        "of": "MAIN",
+        "pitchDeg": {
+          "from": "the roof's planes",
+          "status": "SOURCE_DERIVED",
+          "v": 35.28
+        },
+        "ridgeAlong": "SIDE",
+        "ridgeM": {
+          "from": "the planes' highest point",
+          "status": "SOURCE_EXACT",
+          "v": 6.28
+        }
+      }
+    ],
+    "storeys": {
+      "from": "1 storey in the model",
+      "status": "SOURCE_DERIVED",
+      "v": "ONE"
+    }
+  },
+  "version": "1.0.0"
+}
+
