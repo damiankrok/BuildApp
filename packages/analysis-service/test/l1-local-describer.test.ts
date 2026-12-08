@@ -4,6 +4,10 @@
 import { describe, expect, it } from 'vitest'
 import { readPanes, readSections } from '../src/describe/window-panes.js'
 import { readDormers } from '../src/describe/dormers.js'
+import { sealedOwnerModel } from '../../mobile-scene/scripts/scenes.js'
+import { CORRECTION_EXECUTOR_VERSION, executeCorrections, modelRevision } from '../src/consult/correct/execute.js'
+import type { BindPicture, CorrectionProposal } from '../src/consult/correct/execute.js'
+import { describeLocally } from '../src/describe/local-describer.js'
 
 type RGB = [number, number, number]
 function canvas(w: number, h: number, bg: RGB) {
@@ -116,5 +120,43 @@ describe('readDormers', () => {
     const c = canvas(500, 300, [150, 190, 230])
     c.rect(50, 100, 450, 290, WALL)
     expect(readDormers({ raster: c.raster, x0: 50, x1: 450, eavesRow: 200, ridgeRow: 100, mpp: 0.03 }).status).toBe('NOT_READ')
+  })
+})
+
+describe('executor 1.18.0: a balcony door stated with two panes on a door becomes a window unit', () => {
+  const m = sealedOwnerModel('marcowki-c-v35423', '2ac7ee126a342a924c7a7fe28cb106708fb19976952209e49b24aaeb1ee1386e', 'owner-v35423')
+  const picture = { n: 1, frameId: 'f', projection: 'ELEVATION', transform: { x0: 0, y0: 0, scale: 1 }, raster: { width: 10, height: 10, data: new Uint8ClampedArray(400) }, sourceByteHash: 'a'.repeat(64) } as unknown as BindPicture
+  const door = m.doors.find((d) => d.module?.type !== 'GARAGE_SECTIONAL' && d.usage !== 'GARAGE' && m.openings.some((o) => o.id === d.openingId && m.walls.some((w) => w.id === o.wallId && w.kind === 'EXTERIOR')))
+  it('cuts the opening again where it stood and fills it with the module and its bar (refused before as two sashes on a door)', () => {
+    expect(CORRECTION_EXECUTOR_VERSION).toBe('1.18.0')
+    expect(door).toBeDefined()
+    if (!door) return
+    const p: CorrectionProposal = { proposalId: 'l', baseRevision: modelRevision(m), operation: 'SET_MODULE', targetId: door.openingId, origin: 'LOCAL', uncertainty: 'MEDIUM', patch: { picture: 1, box: { x0: 1, y0: 1, x1: 4, y1: 5 }, module: 'BALCONY_DOOR', sashes: ['TURN', 'TURN'], mullions: [0.5] } }
+    const out = executeCorrections({ model: m, views: [], pictures: [picture], proposals: [p] })
+    expect(out.records[0].status).toBe('COMMITTED')
+    const unit = out.model.windows.find((w) => w.openingId === door.openingId)
+    expect(unit?.module?.type).toBe('BALCONY_DOOR')
+    expect(unit?.mullions).toEqual([0.5])
+    expect(out.model.doors.some((d) => d.openingId === door.openingId)).toBe(false)
+  })
+  it('keeps a balcony door of one pane on the door (its leaf)', () => {
+    if (!door) return
+    const p: CorrectionProposal = { proposalId: 'l1', baseRevision: modelRevision(m), operation: 'SET_MODULE', targetId: door.openingId, origin: 'LOCAL', uncertainty: 'MEDIUM', patch: { picture: 1, box: { x0: 1, y0: 1, x1: 4, y1: 5 }, module: 'BALCONY_DOOR', sashes: ['TURN'] } }
+    const out = executeCorrections({ model: m, views: [], pictures: [picture], proposals: [p] })
+    expect(out.model.doors.some((d) => d.openingId === door.openingId)).toBe(true)
+  })
+})
+
+describe('describeLocally without registered views', () => {
+  it('states no module and no dormer, names every exterior opening it could not look at, and still gives the structure', () => {
+    const m = sealedOwnerModel('marcowki-c-v35423', '2ac7ee126a342a924c7a7fe28cb106708fb19976952209e49b24aaeb1ee1386e', 'owner-v35423')
+    const d = describeLocally({ model: m, views: [], pictures: [] })
+    expect(d.proposals).toHaveLength(0)
+    expect(d.notStated.filter((n) => n.code === 'NO_VIEW').length).toBeGreaterThan(0)
+    expect(d.structure.storeys.v).toBe('ONE_WITH_ATTIC')
+    const main = d.structure.roofs.find((r) => r.of === 'MAIN')
+    expect(main?.kind).toBe('GABLE')
+    expect(main?.ridgeAlong).toBe('SIDE')
+    expect(d.structure.chimneys.v).toBe(2)
   })
 })

@@ -61,7 +61,9 @@ def api_statements(rec_dir):
 def main():
     local_dir, rec_dir = sys.argv[1], sys.argv[2]
     lm = json.load(open(f'{local_dir}/model.json'))
-    ld = json.load(open(f'{local_dir}/local-describe.json'))
+    import os
+    ld = json.load(open(f'{local_dir}/local-describe.json' if os.path.exists(f'{local_dir}/local-describe.json') else sys.argv[sys.argv.index('--describe') + 1]))
+    ld.setdefault('executed', [])
     rm = json.load(open(f'{rec_dir}/model.json'))
     lo, ro = openings_of(lm), openings_of(rm)
     unit_to_open = {v.get('unit'): k for k, v in ro.items() if v.get('unit')}

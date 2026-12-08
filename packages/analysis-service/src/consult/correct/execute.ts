@@ -54,7 +54,7 @@ import type { WallOpeningStatement, WallStatement } from './walls.js'
 import { bindSetRoofJoin } from './roof-join-op.js'
 import type { InteriorObservation } from './interior.js'
 
-export const CORRECTION_EXECUTOR_VERSION = '1.17.0' as const
+export const CORRECTION_EXECUTOR_VERSION = '1.18.0' as const
 
 export type Side = 'FRONT' | 'RIGHT' | 'REAR' | 'LEFT'
 export const SIDES: readonly Side[] = ['FRONT', 'RIGHT', 'REAR', 'LEFT']
@@ -907,7 +907,10 @@ function bindSetModule(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
   // reader who states what the source shows — a two-pane sliding unit — named the catalogue's module and was refused
   // ("cannot fill a door"). Where the module is a window's and the element is a door (never a garage door), the opening
   // is cut again as it stands — same wall, place and size — and filled with a window unit that carries the module.
-  const asWindow = door && (door as { usage?: string }).usage !== 'GARAGE' && !MODULE_CATALOG[f.module].hosts.includes('DOOR') && MODULE_CATALOG[f.module].hosts.includes('WINDOW') ? door : undefined
+  // Stage L1 (executor 1.18.0): the same for a module both families take (a balcony door) stated with more than one pane —
+  // two sashes or a bar: one door leaf cannot carry them, a window unit can (it was refused as "two sashes on a door")
+  const manyPanes = (f.sashes?.length ?? 0) >= 2 || (f.mullions?.length ?? 0) >= 1
+  const asWindow = door && (door as { usage?: string }).usage !== 'GARAGE' && MODULE_CATALOG[f.module].hosts.includes('WINDOW') && (!MODULE_CATALOG[f.module].hosts.includes('DOOR') || manyPanes) ? door : undefined
   if (asWindow) {
     const op = m.openings.find((o) => o.id === asWindow.openingId)
     const wall = op ? m.walls.find((w) => w.id === op.wallId) : undefined
