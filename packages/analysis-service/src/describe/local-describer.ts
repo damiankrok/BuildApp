@@ -75,6 +75,12 @@ export type LocalDescribeInput = {
   views: readonly BindView[]
   /** Every registered elevation's raster, numbered from 1 (the proposals name them by number). */
   pictures: readonly BindPicture[]
+  /**
+   * The rectangle each model opening's elevation reading DREW, in that picture's pixels (the solver's own reading,
+   * paired with the opening by the facade alignment): the window as drawn, also where the view's heights are not
+   * trusted (its rows are the drawing's, only their metres are doubtful). Absent for an opening: its box is projected.
+   */
+  drawn?: ReadonlyArray<{ openingId: string; frameId: string; box: PixelBox }>
   /** Printed level marks (metres) the analyzer read on the section, for a height's status. */
   printedLevels?: readonly number[]
   /** The page's facts (a printed roof pitch). */
@@ -215,18 +221,21 @@ export function describeLocally(input: LocalDescribeInput): LocalDescription {
       for (const o of sideOpenings) notStated.push({ subject: o.id, code: 'NO_PICTURE', why: `the ${side.toLowerCase()} elevation's raster is not at hand` })
       continue
     }
-    if (!v.heights) {
-      for (const o of sideOpenings) notStated.push({ subject: o.id, code: 'VIEW_WITHOUT_HEIGHTS', why: `the ${side.toLowerCase()} elevation is registered along the side only: its rows do not place a window's sill and head` })
-      continue
-    }
-    for (const { id, box } of openingBoxes(m, v)) {
+    const drawnOf = new Map((input.drawn ?? []).filter((d) => d.frameId === v.frameId).map((d) => [d.openingId, d.box]))
+    const projected = v.heights ? openingBoxes(m, v) : []
+    const ids = new Set([...projected.map((q) => q.id), ...[...drawnOf.keys()].filter((id) => sideOpenings.some((o) => o.id === id))])
+    for (const o of sideOpenings) if (!ids.has(o.id)) notStated.push({ subject: o.id, code: v.heights ? 'NOT_PROJECTED' : 'VIEW_WITHOUT_HEIGHTS', why: v.heights ? 'the opening does not project into its side\'s elevation' : `the ${side.toLowerCase()} elevation is registered along the side only and its reading drew no rectangle for this opening: its rows are unknown` })
+    for (const id of [...ids].sort()) {
+      const drawnBox = drawnOf.get(id)
+      const box = drawnBox ?? projected.find((q) => q.id === id)?.box
+      if (!box) continue
       const o = m.openings.find((q) => q.id === id)
       if (!o) continue
       const win = m.windows.find((w) => w.openingId === id)
       const door = m.doors.find((d) => d.openingId === id)
       const tolPx = v.alongErrorM / v.projection.mpp
       const wPx = box.x1 - box.x0
-      if (tolPx > 0.12 * wPx) { notStated.push({ subject: id, code: 'REGISTRATION_LOOSE', why: `the ${side.toLowerCase()} elevation is registered within ${v.alongErrorM.toFixed(2)} m along: ${tolPx.toFixed(1)} px on an opening ${wPx.toFixed(0)} px wide — its frame legs could be read as bars` }); continue }
+      if (!drawnBox && tolPx > 0.12 * wPx) { notStated.push({ subject: id, code: 'REGISTRATION_LOOSE', why: `the ${side.toLowerCase()} elevation is registered within ${v.alongErrorM.toFixed(2)} m along: ${tolPx.toFixed(1)} px on an opening ${wPx.toFixed(0)} px wide — its frame legs could be read as bars` }); continue }
       const pbox = toPic(pic, box)
       if (door && (door.usage === 'GARAGE' || door.module?.type === 'GARAGE_SECTIONAL')) {
         const s = readSections(pic.raster, pbox)

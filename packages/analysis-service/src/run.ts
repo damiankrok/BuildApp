@@ -676,7 +676,18 @@ async function runAnalysisAt(input: AnalysisInput, options: AnalysisOptions, rea
         if (f && r) pictures.push({ n: pictures.length + 1, frameId: f.id, projection: f.roles.projection, transform: { x0: 0, y0: 0, scale: 1 }, raster: r, sourceByteHash: f.variantByteHash })
       }
       const printedLevels = metrics.evidence.filter((e) => e.kind === 'LEVEL_DATUM' && typeof e.value === 'number').map((e) => e.value as number)
-      const described = describeAndApply({ model: reconstruction.model, views, pictures, printedLevels, facts: pkg.publishedFacts })
+      // the rectangle each opening's reading drew, back in its picture's pixels (the inverse of the view's projection)
+      const fa = reconstruction.facadeAlignment
+      const drawn = fa.comparisons.flatMap((c) => {
+        const rd = c.openingId && c.readingId ? fa.readings.find((x) => x.id === c.readingId) : undefined
+        const fv = rd ? fa.views.find((x) => x.frameId === rd.frameId) : undefined
+        if (!rd || !fv || !c.openingId) return []
+        const p = fv.projection
+        const xa = (rd.from - p.alongAtPx0) / (p.alongSign * p.mpp)
+        const xb = (rd.to - p.alongAtPx0) / (p.alongSign * p.mpp)
+        return [{ openingId: c.openingId, frameId: rd.frameId, box: { x0: Math.min(xa, xb), x1: Math.max(xa, xb), y0: p.zeroRow - rd.headY / p.mpp, y1: p.zeroRow - rd.sillY / p.mpp } }]
+      })
+      const described = describeAndApply({ model: reconstruction.model, views, pictures, drawn, printedLevels, facts: pkg.publishedFacts })
       ;(reconstruction as { model: typeof reconstruction.model }).model = described.model
       localDescribe = described.record
       const kept = described.record.executed.filter((x) => x.status === 'COMMITTED').length

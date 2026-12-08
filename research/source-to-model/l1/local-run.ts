@@ -15,6 +15,10 @@ import { workerImageEmbedder, workerRecogniser, workspaceAssetPaths, workspaceIm
 // @ts-expect-error — a plain ES module without type declarations
 import { bundleImageRoleWorker, bundleRecogniserWorker } from '../../../packages/numeric-recogniser-ort/build.mjs'
 import { runAnalysis } from '../../../packages/analysis-service/src/run.js'
+import { viewsOfRun } from '../../../packages/analysis-service/src/consult/correct/execute.js'
+import { encodePng } from '../../../packages/analysis-service/src/diagnostics.js'
+import { decodeImage } from '@buildapp/source-package'
+import { frameRasters } from '@buildapp/source-cv'
 
 const argv = process.argv.slice(2).filter((a) => a !== '--')
 const opt = (n: string): string | undefined => (argv.indexOf(`--${n}`) >= 0 ? argv[argv.indexOf(`--${n}`) + 1] : undefined)
@@ -38,6 +42,42 @@ try {
   if (r.localDescribe) writeFileSync(join(out, 'local-describe.json'), `${stableJson(r.localDescribe)}\n`)
   writeFileSync(join(out, 'facts.json'), `${stableJson({ publishedFacts: run.pkg.publishedFacts, publishedRooms: run.pkg.publishedRooms })}\n`)
   writeFileSync(join(out, 'result.json'), `${stableJson({ house, status: 'COMPLETED', modelHash: run.reconstruction.candidate.modelHash, localDescribe: r.localDescribe ? { statements: (r.localDescribe as { statements: unknown[] }).statements.length, executed: (r.localDescribe as { executed: Array<{ status: string }> }).executed.reduce<Record<string, number>>((a, x) => ({ ...a, [x.status]: (a[x.status] ?? 0) + 1 }), {}) } : null })}\n`)
+  if (opt('dump')) {
+    // the describer's inputs, for the fast harness (describe-harness.ts): the registered views, the drawn rectangles and
+    // each registered elevation's raster at the solver's reading size — scratch output, never in Git
+    const dump = opt('dump') as string
+    mkdirSync(dump, { recursive: true })
+    const fa = run.reconstruction.facadeAlignment
+    const views = viewsOfRun(fa.views)
+    const cache = fileByteCache(opt('cache') as string)
+    const rasters = frameRasters()
+    rasters.useFrames(run.graph.coordinateFrames)
+    const pictures: Array<{ n: number; frameId: string; projection: string; sourceByteHash: string; file: string }> = []
+    for (const v of views) {
+      if (pictures.some((q) => q.frameId === v.frameId)) continue
+      const f = run.graph.coordinateFrames.find((x) => x.id === v.frameId)
+      const asset = f ? run.pkg.assets.find((a) => a.id === f.assetId) : undefined
+      const variant = asset?.variants.find((x) => x.byteHash === f?.variantByteHash)
+      const got = variant ? await cache.get(variant.url) : undefined
+      if (!f || !got) continue
+      rasters.set(f.variantByteHash, decodeImage(got.bytes))
+      const ras = rasters.get(f.variantByteHash)
+      if (!ras) continue
+      const file = `picture-${pictures.length + 1}.png`
+      writeFileSync(join(dump, file), encodePng(ras))
+      pictures.push({ n: pictures.length + 1, frameId: f.id, projection: f.roles.projection, sourceByteHash: f.variantByteHash, file })
+    }
+    const drawn = fa.comparisons.flatMap((c) => {
+      const rd = c.openingId && c.readingId ? fa.readings.find((x) => x.id === c.readingId) : undefined
+      const fv = rd ? fa.views.find((x) => x.frameId === rd.frameId) : undefined
+      if (!rd || !fv || !c.openingId) return []
+      const p = fv.projection
+      const xa = (rd.from - p.alongAtPx0) / (p.alongSign * p.mpp)
+      const xb = (rd.to - p.alongAtPx0) / (p.alongSign * p.mpp)
+      return [{ openingId: c.openingId, frameId: rd.frameId, box: { x0: Math.min(xa, xb), x1: Math.max(xa, xb), y0: p.zeroRow - rd.headY / p.mpp, y1: p.zeroRow - rd.sillY / p.mpp } }]
+    })
+    writeFileSync(join(dump, 'inputs.json'), `${stableJson({ views, pictures, drawn, printedLevels: run.metrics.evidence.filter((e) => e.kind === 'LEVEL_DATUM').map((e) => e.value), facts: run.pkg.publishedFacts })}\n`)
+  }
   process.stdout.write(`${house}: COMPLETED in ${Date.now() - t0} ms\n`)
 } catch (e) {
   const err = e as { code?: string; reasonCode?: string; message?: string; details?: { reasonCode?: string } }
