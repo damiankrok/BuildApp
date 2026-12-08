@@ -26,7 +26,7 @@ const value = (name: string): string | undefined => {
 const project = value('project') ?? FIXTURE_PROJECTS.larchfield
 const wiring = fixtureWiring()
 const recogniser = inlineRecogniser({ paths: workspaceAssetPaths() })
-const run = await runAnalysis({ kind: 'URL', url: fixturePageUrl(project) }, { adapters: wiring.adapters, deps: wiring.deps, cache: memoryByteCache(), recogniser })
+const run = await runAnalysis({ kind: 'URL', url: fixturePageUrl(project) }, { adapters: wiring.adapters, deps: wiring.deps, cache: memoryByteCache(), recogniser, localDescribe: 'ON' })
 const selfTest = await ocrSelfTest(recogniser, { wasmPath: workspaceAssetPaths().wasm })
 await recogniser.release()
 const out = {

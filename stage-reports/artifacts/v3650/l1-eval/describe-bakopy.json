@@ -1,0 +1,159 @@
+{
+ "summary": {
+  "apiSetModule": 13,
+  "matchedToLocal": 10,
+  "localStated": 1,
+  "agree": 1,
+  "disagree": 0,
+  "notComparable": 0,
+  "localStatementsTotal": 1,
+  "apiDormers": [],
+  "localDormers": [
+   "dormer:RIGHT:0"
+  ],
+  "executed": {
+   "COMMITTED": 1
+  }
+ },
+ "rows": [
+  {
+   "api": "op-fix-front-0cee38",
+   "local": "opening-0-front-8-0",
+   "side": "FRONT",
+   "apiModule": "GARAGE_SECTIONAL",
+   "apiPanes": null,
+   "apiMullions": null,
+   "apiSections": 4,
+   "notStated": "VIEW_WITHOUT_HEIGHTS"
+  },
+  {
+   "api": "op-fix-front-5beea3",
+   "local": "opening-0-front-0-2",
+   "side": "FRONT",
+   "apiModule": "ENTRANCE_DOOR",
+   "apiPanes": null,
+   "apiMullions": null,
+   "apiSections": null,
+   "notStated": "VIEW_WITHOUT_HEIGHTS"
+  },
+  {
+   "api": "op-fix-front-173c36",
+   "local": "opening-0-front-4-0",
+   "side": "FRONT",
+   "apiModule": "WINDOW_FIXED",
+   "apiPanes": 2,
+   "apiMullions": [
+    0.74
+   ],
+   "apiSections": null,
+   "localModule": "SLIDING_HS",
+   "localPanes": 2,
+   "localMullions": [
+    0.738
+   ],
+   "localSections": null,
+   "executed": "COMMITTED",
+   "agree": true
+  },
+  {
+   "api": "op-fix-right-9311e3",
+   "local": "shared-opening-0-east-1-2",
+   "side": "RIGHT",
+   "apiModule": "WINDOW_FIXED",
+   "apiPanes": 2,
+   "apiMullions": [
+    0.5
+   ],
+   "apiSections": null,
+   "notStated": "VIEW_WITHOUT_HEIGHTS"
+  },
+  {
+   "api": "op-fix-right-efce31",
+   "local": "opening-0-east-1-1",
+   "side": "RIGHT",
+   "apiModule": "BALCONY_DOOR",
+   "apiPanes": 2,
+   "apiMullions": [
+    0.5
+   ],
+   "apiSections": null,
+   "notStated": "NOT_A_WINDOW"
+  },
+  {
+   "api": "op-fix-right-63b9e7",
+   "local": "opening-0-east-1-0",
+   "side": "RIGHT",
+   "apiModule": "BALCONY_DOOR",
+   "apiPanes": 2,
+   "apiMullions": [
+    0.5
+   ],
+   "apiSections": null,
+   "notStated": "NOT_A_WINDOW"
+  },
+  {
+   "api": "op-fix-rear-1683da",
+   "local": "opening-0-rear-6-0",
+   "side": "REAR",
+   "apiModule": "SLIDING_HS",
+   "apiPanes": 2,
+   "apiMullions": [
+    0.32
+   ],
+   "apiSections": null,
+   "notStated": "NARROW_PANE"
+  },
+  {
+   "api": "op-fix-rear-ddd06f",
+   "local": "opening-0-rear-2-1",
+   "side": "REAR",
+   "apiModule": "WINDOW_FIXED",
+   "apiPanes": null,
+   "apiMullions": null,
+   "apiSections": null,
+   "notStated": "VIEW_WITHOUT_HEIGHTS"
+  },
+  {
+   "api": "op-fix-rear-c5ae9f",
+   "side": "REAR",
+   "match": null,
+   "why": "LOCAL has no opening there"
+  },
+  {
+   "api": "op-fix-left-cf8fe3",
+   "local": "opening-0-west-3-0",
+   "side": "LEFT",
+   "apiModule": "WINDOW_FIXED",
+   "apiPanes": 2,
+   "apiMullions": [
+    0.67
+   ],
+   "apiSections": null,
+   "notStated": "NARROW_PANE"
+  },
+  {
+   "api": "op-fix-left-d6ab74",
+   "local": "opening-0-west-3-1",
+   "side": "LEFT",
+   "apiModule": "WINDOW_FIXED",
+   "apiPanes": 2,
+   "apiMullions": [
+    0.36
+   ],
+   "apiSections": null,
+   "notStated": "VIEW_WITHOUT_HEIGHTS"
+  },
+  {
+   "api": "op-fix-left-66c08c",
+   "side": "LEFT",
+   "match": null,
+   "why": "LOCAL has no opening there"
+  },
+  {
+   "api": "op-fix-left-414e5a",
+   "side": "LEFT",
+   "match": null,
+   "why": "LOCAL has no opening there"
+  }
+ ]
+}

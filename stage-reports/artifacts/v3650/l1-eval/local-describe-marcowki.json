@@ -1,0 +1,331 @@
+{
+  "baseRevision": "2a07a1cb3141",
+  "executed": [
+    {
+      "operation": "SET_MODULE",
+      "proposalId": "local:opening-0-front-8-0:sections",
+      "status": "COMMITTED",
+      "targetId": "opening-0-front-8-0",
+      "why": "applied, compiled and measured"
+    },
+    {
+      "operation": "SET_MODULE",
+      "proposalId": "local:opening-0-east-1-0:panes",
+      "status": "COMMITTED",
+      "targetId": "opening-0-east-1-0",
+      "why": "applied, compiled and measured"
+    },
+    {
+      "operation": "SET_MODULE",
+      "proposalId": "local:opening-0-rear-2-0:panes",
+      "status": "COMMITTED",
+      "targetId": "opening-0-rear-2-0",
+      "why": "applied, compiled and measured"
+    },
+    {
+      "operation": "SET_MODULE",
+      "proposalId": "local:opening-0-west-3-0:panes",
+      "status": "COMMITTED",
+      "targetId": "opening-0-west-3-0",
+      "why": "applied, compiled and measured"
+    }
+  ],
+  "notStated": [
+    {
+      "code": "GRILLE",
+      "subject": "opening-0-front-0-0",
+      "why": "6 vertical bars: a glazing grille, not a division into sashes — nothing stated"
+    },
+    {
+      "code": "NOT_A_WINDOW",
+      "subject": "opening-0-front-0-1",
+      "why": "a door leaf: its leaf and glazing are not read by this version (a glazed entrance door's sidelight reads as bars)"
+    },
+    {
+      "code": "SHAPED_HEAD",
+      "subject": "opening-1-front-4-0",
+      "why": "a shaped head (raked glazing): its panes are not read by this version"
+    },
+    {
+      "code": "NOT_A_WINDOW",
+      "subject": "shared-party-0-east-1-0",
+      "why": "a door leaf: its leaf and glazing are not read by this version (a glazed entrance door's sidelight reads as bars)"
+    },
+    {
+      "code": "NOT_A_WINDOW",
+      "subject": "opening-0-rear-10-0",
+      "why": "a door leaf: its leaf and glazing are not read by this version (a glazed entrance door's sidelight reads as bars)"
+    },
+    {
+      "code": "SHAPED_HEAD",
+      "subject": "opening-1-rear-6-0",
+      "why": "a shaped head (raked glazing): its panes are not read by this version"
+    },
+    {
+      "code": "SHAPED_HEAD",
+      "subject": "opening-1-rear-6-1",
+      "why": "a shaped head (raked glazing): its panes are not read by this version"
+    },
+    {
+      "code": "NO_GLASS_EXTENT",
+      "subject": "opening-0-west-3-1",
+      "why": "no glass spans at least half of the drawn box: the box is off the window, or the window is not glazed there"
+    },
+    {
+      "code": "NO_FACING_SLOPE",
+      "subject": "dormers:FRONT",
+      "why": "no pitched slope faces the front side: no dormer is read there"
+    },
+    {
+      "code": "NONE_READ",
+      "subject": "dormers:RIGHT",
+      "why": "roof rgb 98,104,113, wall rgb 84,86,88; 0 dormers read"
+    },
+    {
+      "code": "NO_FACING_SLOPE",
+      "subject": "dormers:REAR",
+      "why": "no pitched slope faces the rear side: no dormer is read there"
+    },
+    {
+      "code": "NONE_READ",
+      "subject": "dormers:LEFT",
+      "why": "roof rgb 99,106,116, wall rgb 233,235,233; 0 dormers read"
+    }
+  ],
+  "revision": "1f1ab0360d7f",
+  "statements": [
+    {
+      "box": {
+        "x0": 879,
+        "x1": 1047,
+        "y0": 444.99998404889334,
+        "y1": 575.721992
+      },
+      "frameId": "frame-asset-gotowy-projekt-dom-w-marcowkach-ge-elewacj-f8462d58b4",
+      "method": "window-panes 1.0.0 readSections",
+      "operation": "SET_MODULE",
+      "sourceByteHash": "130edece308d06a680c969633cfcd27c9f8ddd6052b3cf7b608b77cd12d00142",
+      "status": "SOURCE_TRACED",
+      "subject": "opening-0-front-8-0",
+      "value": {
+        "module": "GARAGE_SECTIONAL",
+        "sections": 4
+      },
+      "why": "2 evenly spaced grooves across the door at 0.497, 0.75 of its height, 0.253 apart: 4 sections (1 groove not drawn distinctly, at the same spacing)"
+    },
+    {
+      "box": {
+        "x0": 784,
+        "x1": 963.0000000000001,
+        "y0": 436.9999967974736,
+        "y1": 573.686644
+      },
+      "frameId": "frame-asset-gotowy-projekt-dom-w-marcowkach-ge-elewacj-62c53f7671",
+      "method": "window-panes 1.0.0 readPanes",
+      "operation": "SET_MODULE",
+      "sourceByteHash": "93e150872f599485c653ceba5d54655d6e117780c088cb3aff4b9390625562dd",
+      "status": "SOURCE_TRACED",
+      "subject": "opening-0-east-1-0",
+      "value": {
+        "horizontalBars": 0,
+        "module": "SLIDING_HS",
+        "moduleStatus": "DISPLAY_ASSUMPTION",
+        "moduleWhy": "DISPLAY_ASSUMPTION: no pane is stated; floor-length panes 1.50 m wide are a lift-and-slide door, the near pane sliding over the next",
+        "mullions": [
+          0.485
+        ],
+        "panes": 2,
+        "sashes": [
+          "SLIDING",
+          "FIXED"
+        ]
+      },
+      "why": "1 bar across the whole height at 0.485 of the width (frame rgb 98,98,101, 91 % glass)"
+    },
+    {
+      "box": {
+        "x0": 541.9999999999999,
+        "x1": 872.9999999999999,
+        "y0": 428.0000207166488,
+        "y1": 577.041494
+      },
+      "frameId": "frame-asset-gotowy-projekt-dom-w-marcowkach-ge-elewacj-f3a4552876",
+      "method": "window-panes 1.0.0 readPanes",
+      "operation": "SET_MODULE",
+      "sourceByteHash": "84ebf5b30670882bd566c8b9bd0ab1f848f3252fa5fa28cda053ab5d5c9ce26e",
+      "status": "SOURCE_TRACED",
+      "subject": "opening-0-rear-2-0",
+      "value": {
+        "horizontalBars": 0,
+        "module": "SLIDING_HS",
+        "moduleStatus": "DISPLAY_ASSUMPTION",
+        "moduleWhy": "DISPLAY_ASSUMPTION: no pane is stated; floor-length panes 2.35 m wide are a lift-and-slide door, the near pane sliding over the next",
+        "mullions": [
+          0.483
+        ],
+        "panes": 2,
+        "sashes": [
+          "SLIDING",
+          "FIXED"
+        ]
+      },
+      "why": "1 bar across the whole height at 0.483 of the width (frame rgb 115,102,102, 84 % glass)"
+    },
+    {
+      "box": {
+        "x0": 481.3435215946843,
+        "x1": 535.7077620054364,
+        "y0": 441.28941539474476,
+        "y1": 580.220252
+      },
+      "frameId": "frame-asset-gotowy-projekt-dom-w-marcowkach-ge-elewacj-9a66c9827c",
+      "method": "window-panes 1.0.0 readPanes",
+      "operation": "SET_MODULE",
+      "sourceByteHash": "0015dfde66b5657c771e703e2cfdb3e068f6e30ff2f8e1435ce950e98a3b11c6",
+      "status": "SOURCE_TRACED",
+      "subject": "opening-0-west-3-0",
+      "value": {
+        "horizontalBars": 0,
+        "module": "BALCONY_DOOR",
+        "moduleStatus": "DISPLAY_ASSUMPTION",
+        "moduleWhy": "DISPLAY_ASSUMPTION: no pane is stated; an ordinary pane opens TURN (the commonest sash)",
+        "mullions": [],
+        "panes": 1,
+        "sashes": [
+          "TURN"
+        ]
+      },
+      "why": "no bar across the glass (frame rgb 126,148,166, 99 % glass): one pane"
+    }
+  ],
+  "structure": {
+    "chimneys": {
+      "from": "chimneys in the model",
+      "status": "SOURCE_DERIVED",
+      "v": 2
+    },
+    "dormers": {
+      "from": "dormers in the model",
+      "status": "SOURCE_TRACED",
+      "v": 0
+    },
+    "notVolumes": [
+      {
+        "id": "balcony-front-1",
+        "status": "SOURCE_DERIVED",
+        "what": "BALCONY",
+        "where": "FRONT"
+      },
+      {
+        "id": "balcony-rear-1",
+        "status": "SOURCE_DERIVED",
+        "what": "BALCONY",
+        "where": "REAR"
+      },
+      {
+        "id": "terrace-front-66",
+        "status": "SOURCE_DERIVED",
+        "what": "TERRACE",
+        "where": "FRONT"
+      },
+      {
+        "id": "terrace-rear-66",
+        "status": "SOURCE_DERIVED",
+        "what": "TERRACE",
+        "where": "REAR"
+      }
+    ],
+    "parts": [
+      {
+        "lowerThanMain": true,
+        "roofId": "roof-attached-0",
+        "status": "SOURCE_DERIVED",
+        "what": "GARAGE",
+        "where": "RIGHT",
+        "why": "a garage door of the model stands under this roof"
+      }
+    ],
+    "roofWindows": {
+      "from": "rooflights in the model",
+      "status": "SOURCE_DERIVED",
+      "v": 3
+    },
+    "roofs": [
+      {
+        "covers": {
+          "maxX": 7.9,
+          "maxZ": 14.6,
+          "minX": 0,
+          "minZ": 0
+        },
+        "eavesM": {
+          "from": "the roof's level and eave offset",
+          "status": "SOURCE_DERIVED",
+          "v": 4.64
+        },
+        "id": "roof-main",
+        "kind": "GABLE",
+        "meets": [
+          {
+            "how": "ABUTS",
+            "roofId": "roof-attached-0",
+            "why": "the footprints touch and the eaves differ (4.64 / 2.88 m) or one is flat"
+          }
+        ],
+        "of": "MAIN",
+        "pitchDeg": {
+          "from": "the model's roof as the analyzer built it from the section and elevations",
+          "status": "SOURCE_DERIVED",
+          "v": 40
+        },
+        "ridgeAlong": "SIDE",
+        "ridgeM": {
+          "from": "eaves plus half the span at the pitch",
+          "status": "SOURCE_EXACT",
+          "v": 7.95
+        }
+      },
+      {
+        "covers": {
+          "maxX": 12.05,
+          "maxZ": 8.5,
+          "minX": 7.87,
+          "minZ": 0
+        },
+        "eavesM": {
+          "from": "the roof's level and eave offset",
+          "status": "SOURCE_DERIVED",
+          "v": 2.88
+        },
+        "id": "roof-attached-0",
+        "kind": "FLAT",
+        "meets": [
+          {
+            "how": "ABUTS",
+            "roofId": "roof-main",
+            "why": "the footprints touch and the eaves differ (2.88 / 4.64 m) or one is flat"
+          }
+        ],
+        "of": "PART",
+        "pitchDeg": {
+          "from": "the model's roof as the analyzer built it from the section and elevations",
+          "status": "SOURCE_DERIVED",
+          "v": 0
+        },
+        "ridgeAlong": "NONE",
+        "ridgeM": {
+          "from": "a flat roof: its top",
+          "status": "SOURCE_DERIVED",
+          "v": 2.88
+        }
+      }
+    ],
+    "storeys": {
+      "from": "2 storeys in the model, the top one under the roof (its walls follow the roof)",
+      "status": "SOURCE_DERIVED",
+      "v": "ONE_WITH_ATTIC"
+    }
+  },
+  "version": "1.0.0"
+}
+

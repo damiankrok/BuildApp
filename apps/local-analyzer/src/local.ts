@@ -100,6 +100,8 @@ export async function runLocalAnalysis(request: LocalAnalysisRequest): Promise<L
         onPhaseStats: request.onPhaseStats,
         rss: () => process.memoryUsage.rss(),
         recogniser: request.recogniser,
+        // stage L1: no remote reader on the phone — the analyzer's own describer states what the elevations draw
+        localDescribe: 'ON',
         ...(request.content ? { content: request.content } : {}),
         ...(request.live ? { live: request.live } : {}),
       },

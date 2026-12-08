@@ -1,0 +1,171 @@
+{
+  "baseRevision": "3ce75f7665ff",
+  "executed": [],
+  "notStated": [
+    {
+      "code": "NO_VIEW",
+      "subject": "opening-0-front-0-2",
+      "why": "no elevation is registered to the front side"
+    },
+    {
+      "code": "NO_VIEW",
+      "subject": "opening-0-front-0-3",
+      "why": "no elevation is registered to the front side"
+    },
+    {
+      "code": "NO_VIEW",
+      "subject": "opening-1-front-4-0",
+      "why": "no elevation is registered to the front side"
+    },
+    {
+      "code": "NO_VIEW",
+      "subject": "shared-opening-0-front-0-0",
+      "why": "no elevation is registered to the front side"
+    },
+    {
+      "code": "NO_VIEW",
+      "subject": "shared-opening-0-front-0-1",
+      "why": "no elevation is registered to the front side"
+    },
+    {
+      "code": "NO_VIEW",
+      "subject": "opening-0-east-1-0",
+      "why": "no elevation is registered to the right side"
+    },
+    {
+      "code": "NO_VIEW",
+      "subject": "opening-0-east-1-1",
+      "why": "no elevation is registered to the right side"
+    },
+    {
+      "code": "NO_VIEW",
+      "subject": "opening-0-east-1-2",
+      "why": "no elevation is registered to the right side"
+    },
+    {
+      "code": "NO_VIEW",
+      "subject": "opening-0-east-1-3",
+      "why": "no elevation is registered to the right side"
+    },
+    {
+      "code": "NO_VIEW",
+      "subject": "opening-1-east-5-0",
+      "why": "no elevation is registered to the right side"
+    },
+    {
+      "code": "VIEW_WITHOUT_HEIGHTS",
+      "subject": "opening-0-rear-2-1",
+      "why": "the rear elevation is registered along the side only and its reading drew no rectangle for this opening: its rows are unknown"
+    },
+    {
+      "code": "VIEW_WITHOUT_HEIGHTS",
+      "subject": "opening-0-rear-2-3",
+      "why": "the rear elevation is registered along the side only and its reading drew no rectangle for this opening: its rows are unknown"
+    },
+    {
+      "code": "VIEW_WITHOUT_HEIGHTS",
+      "subject": "opening-1-rear-6-0",
+      "why": "the rear elevation is registered along the side only and its reading drew no rectangle for this opening: its rows are unknown"
+    },
+    {
+      "code": "LOW_CONTRAST",
+      "subject": "opening-0-rear-2-0",
+      "why": "frame (rgb 85,97,86) and glass (rgb 48,63,61) are too alike to read a bar"
+    },
+    {
+      "code": "NOT_A_WINDOW",
+      "subject": "opening-0-rear-2-2",
+      "why": "a door leaf: its leaf and glazing are not read by this version (a glazed entrance door's sidelight reads as bars)"
+    },
+    {
+      "code": "VIEW_WITHOUT_HEIGHTS",
+      "subject": "opening-0-west-3-0",
+      "why": "the left elevation is registered along the side only and its reading drew no rectangle for this opening: its rows are unknown"
+    },
+    {
+      "code": "VIEW_WITHOUT_HEIGHTS",
+      "subject": "opening-0-west-3-1",
+      "why": "the left elevation is registered along the side only and its reading drew no rectangle for this opening: its rows are unknown"
+    },
+    {
+      "code": "VIEW_WITHOUT_HEIGHTS",
+      "subject": "opening-0-west-3-2",
+      "why": "the left elevation is registered along the side only and its reading drew no rectangle for this opening: its rows are unknown"
+    },
+    {
+      "code": "NO_ROOF_BAND",
+      "subject": "dormers:REAR",
+      "why": "only 49 % of the band between the model's eaves and ridge rows takes one colour (rgb 82,90,101): the roof is not where the registration puts it, or not one surface"
+    },
+    {
+      "code": "VIEW_WITHOUT_HEIGHTS",
+      "subject": "dormers:LEFT",
+      "why": "the left elevation has no vertical registration: the roof band cannot be placed"
+    }
+  ],
+  "revision": "3ce75f7665ff",
+  "statements": [],
+  "structure": {
+    "chimneys": {
+      "from": "chimneys in the model",
+      "status": "SOURCE_DERIVED",
+      "v": 2
+    },
+    "dormers": {
+      "from": "dormers in the model",
+      "status": "SOURCE_TRACED",
+      "v": 0
+    },
+    "notVolumes": [
+      {
+        "id": "terrace-west-0",
+        "status": "SOURCE_DERIVED",
+        "what": "TERRACE",
+        "where": "LEFT"
+      }
+    ],
+    "parts": [],
+    "roofWindows": {
+      "from": "rooflights in the model",
+      "status": "SOURCE_DERIVED",
+      "v": 4
+    },
+    "roofs": [
+      {
+        "covers": {
+          "maxX": 10.4,
+          "maxZ": 12.7,
+          "minX": 0,
+          "minZ": 0.53
+        },
+        "eavesM": {
+          "from": "the lowest plane datum",
+          "status": "SOURCE_DERIVED",
+          "v": 4.25
+        },
+        "id": "planes:roof-main-plane-low",
+        "kind": "HIP",
+        "meets": [],
+        "of": "MAIN",
+        "pitchDeg": {
+          "from": "the roof's planes",
+          "status": "SOURCE_DERIVED",
+          "v": 42
+        },
+        "ridgeAlong": "SIDE",
+        "ridgeM": {
+          "from": "the planes' highest point",
+          "status": "SOURCE_EXACT",
+          "v": 8.93
+        }
+      }
+    ],
+    "storeys": {
+      "from": "2 storeys in the model, the top one under the roof (its walls follow the roof)",
+      "status": "SOURCE_DERIVED",
+      "v": "ONE_WITH_ATTIC"
+    }
+  },
+  "version": "1.0.0"
+}
+

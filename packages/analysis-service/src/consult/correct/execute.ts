@@ -54,7 +54,7 @@ import type { WallOpeningStatement, WallStatement } from './walls.js'
 import { bindSetRoofJoin } from './roof-join-op.js'
 import type { InteriorObservation } from './interior.js'
 
-export const CORRECTION_EXECUTOR_VERSION = '1.17.0' as const
+export const CORRECTION_EXECUTOR_VERSION = '1.18.0' as const
 
 export type Side = 'FRONT' | 'RIGHT' | 'REAR' | 'LEFT'
 export const SIDES: readonly Side[] = ['FRONT', 'RIGHT', 'REAR', 'LEFT']
@@ -116,7 +116,8 @@ export type CorrectionProposal = {
   /** Stage H8 ADD_DOOR: an opening stated by its centre in the plan, on a wall that stands (`walls.ts`). */
   wallOpening?: WallOpeningStatement
   /** PLAN (v3.54.19): made by the analyzer from the plan skeleton (BUILD_INTERIOR, ADD_PLAN_OPENING); H8: from the reconciled numeric plan read (the wall operations). */
-  origin: 'REVIEW' | 'SKETCH' | 'CONTROL' | 'METRIC' | 'PLAN' | 'STRUCTURE'
+  /** LOCAL (stage L1): made by the analyzer's own deterministic describer from the source pictures (`describe/local-describer.ts`). */
+  origin: 'REVIEW' | 'SKETCH' | 'CONTROL' | 'METRIC' | 'PLAN' | 'STRUCTURE' | 'LOCAL'
 }
 
 export type PatchStatus = 'COMMITTED' | 'REJECTED_BY_SOURCE' | 'NEEDS_EVIDENCE' | 'UNSUPPORTED_OPERATION' | 'INVALID' | 'STALE_REVISION' | 'DUPLICATE' | 'HELD' | 'ROLLED_BACK' | 'GROUP_ROLLED_BACK' | 'DEFERRED_ROOF_FEATURE' | 'NO_EFFECT'
@@ -906,7 +907,10 @@ function bindSetModule(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
   // reader who states what the source shows — a two-pane sliding unit — named the catalogue's module and was refused
   // ("cannot fill a door"). Where the module is a window's and the element is a door (never a garage door), the opening
   // is cut again as it stands — same wall, place and size — and filled with a window unit that carries the module.
-  const asWindow = door && (door as { usage?: string }).usage !== 'GARAGE' && !MODULE_CATALOG[f.module].hosts.includes('DOOR') && MODULE_CATALOG[f.module].hosts.includes('WINDOW') ? door : undefined
+  // Stage L1 (executor 1.18.0): the same for a module both families take (a balcony door) stated with more than one pane —
+  // two sashes or a bar: one door leaf cannot carry them, a window unit can (it was refused as "two sashes on a door")
+  const manyPanes = (f.sashes?.length ?? 0) >= 2 || (f.mullions?.length ?? 0) >= 1
+  const asWindow = door && (door as { usage?: string }).usage !== 'GARAGE' && MODULE_CATALOG[f.module].hosts.includes('WINDOW') && (!MODULE_CATALOG[f.module].hosts.includes('DOOR') || manyPanes) ? door : undefined
   if (asWindow) {
     const op = m.openings.find((o) => o.id === asWindow.openingId)
     const wall = op ? m.walls.find((w) => w.id === op.wallId) : undefined

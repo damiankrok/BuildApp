@@ -1,0 +1,147 @@
+{
+  "baseRevision": "100a0ed0a588",
+  "executed": [],
+  "notStated": [
+    {
+      "code": "VIEW_WITHOUT_HEIGHTS",
+      "subject": "opening-0-front-0-0",
+      "why": "the front elevation is registered along the side only and its reading drew no rectangle for this opening: its rows are unknown"
+    },
+    {
+      "code": "VIEW_WITHOUT_HEIGHTS",
+      "subject": "opening-0-front-0-1",
+      "why": "the front elevation is registered along the side only and its reading drew no rectangle for this opening: its rows are unknown"
+    },
+    {
+      "code": "VIEW_WITHOUT_HEIGHTS",
+      "subject": "opening-0-front-0-2",
+      "why": "the front elevation is registered along the side only and its reading drew no rectangle for this opening: its rows are unknown"
+    },
+    {
+      "code": "NO_FRAME",
+      "subject": "opening-1-front-4-0",
+      "why": "the window's frame cannot be told from its glass (rgb 171,202,229) round the box: its bars are not read"
+    },
+    {
+      "code": "NO_VIEW",
+      "subject": "opening-0-east-1-0",
+      "why": "no elevation is registered to the right side"
+    },
+    {
+      "code": "NO_VIEW",
+      "subject": "opening-1-east-5-0",
+      "why": "no elevation is registered to the right side"
+    },
+    {
+      "code": "NO_VIEW",
+      "subject": "opening-1-east-5-1",
+      "why": "no elevation is registered to the right side"
+    },
+    {
+      "code": "NO_VIEW",
+      "subject": "opening-1-east-5-2",
+      "why": "no elevation is registered to the right side"
+    },
+    {
+      "code": "NO_VIEW",
+      "subject": "opening-0-rear-2-0",
+      "why": "no elevation is registered to the rear side"
+    },
+    {
+      "code": "NO_VIEW",
+      "subject": "opening-0-rear-2-1",
+      "why": "no elevation is registered to the rear side"
+    },
+    {
+      "code": "NO_VIEW",
+      "subject": "opening-0-rear-2-2",
+      "why": "no elevation is registered to the rear side"
+    },
+    {
+      "code": "NO_VIEW",
+      "subject": "opening-1-rear-6-0",
+      "why": "no elevation is registered to the rear side"
+    },
+    {
+      "code": "NO_VIEW",
+      "subject": "opening-1-rear-6-1",
+      "why": "no elevation is registered to the rear side"
+    },
+    {
+      "code": "NO_FACING_SLOPE",
+      "subject": "dormers:FRONT",
+      "why": "no pitched slope faces the front side: no dormer is read there"
+    },
+    {
+      "code": "NO_FACING_SLOPE",
+      "subject": "dormers:LEFT",
+      "why": "no pitched slope faces the left side: no dormer is read there"
+    }
+  ],
+  "revision": "100a0ed0a588",
+  "statements": [],
+  "structure": {
+    "chimneys": {
+      "from": "chimneys in the model",
+      "status": "SOURCE_DERIVED",
+      "v": 0
+    },
+    "dormers": {
+      "from": "dormers in the model",
+      "status": "SOURCE_TRACED",
+      "v": 0
+    },
+    "notVolumes": [
+      {
+        "id": "balcony-rear-1-proud",
+        "status": "SOURCE_DERIVED",
+        "what": "BALCONY",
+        "where": "REAR"
+      },
+      {
+        "id": "terrace-east-150",
+        "status": "SOURCE_DERIVED",
+        "what": "TERRACE",
+        "where": "RIGHT"
+      },
+      {
+        "id": "terrace-east-603",
+        "status": "SOURCE_DERIVED",
+        "what": "TERRACE",
+        "where": "RIGHT"
+      },
+      {
+        "id": "terrace-east-734",
+        "status": "SOURCE_DERIVED",
+        "what": "TERRACE",
+        "where": "RIGHT"
+      },
+      {
+        "id": "terrace-front-59",
+        "status": "SOURCE_DERIVED",
+        "what": "TERRACE",
+        "where": "FRONT"
+      },
+      {
+        "id": "terrace-front-383",
+        "status": "SOURCE_DERIVED",
+        "what": "TERRACE",
+        "where": "FRONT"
+      }
+    ],
+    "parts": [],
+    "roofWindows": {
+      "from": "rooflights in the model",
+      "status": "SOURCE_DERIVED",
+      "v": 0
+    },
+    "roofs": [],
+    "storeys": {
+      "from": "2 storeys in the model",
+      "status": "SOURCE_DERIVED",
+      "v": "TWO"
+    }
+  },
+  "version": "1.0.0"
+}
+

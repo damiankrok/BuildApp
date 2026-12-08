@@ -1,0 +1,115 @@
+{
+ "summary": {
+  "apiSetModule": 7,
+  "matchedToLocal": 7,
+  "localStated": 3,
+  "agree": 3,
+  "disagree": 0,
+  "notComparable": 0,
+  "localStatementsTotal": 4,
+  "apiDormers": [],
+  "localDormers": [],
+  "executed": {
+   "COMMITTED": 4
+  }
+ },
+ "rows": [
+  {
+   "api": "opening-1-front-4-0",
+   "local": "opening-1-front-4-0",
+   "side": "FRONT",
+   "apiModule": "BALCONY_DOOR",
+   "apiPanes": 2,
+   "apiMullions": [
+    0.37
+   ],
+   "apiSections": null,
+   "notStated": "SHAPED_HEAD"
+  },
+  {
+   "api": "opening-0-front-0-1",
+   "local": "opening-0-front-0-1",
+   "side": "FRONT",
+   "apiModule": "ENTRANCE_DOOR",
+   "apiPanes": null,
+   "apiMullions": null,
+   "apiSections": null,
+   "notStated": "NOT_A_WINDOW"
+  },
+  {
+   "api": "opening-0-front-8-0",
+   "local": "opening-0-front-8-0",
+   "side": "FRONT",
+   "apiModule": "GARAGE_SECTIONAL",
+   "apiPanes": null,
+   "apiMullions": null,
+   "apiSections": 4,
+   "localModule": "GARAGE_SECTIONAL",
+   "localPanes": null,
+   "localMullions": null,
+   "localSections": 4,
+   "executed": "COMMITTED",
+   "agree": true
+  },
+  {
+   "api": "opening-0-east-1-0",
+   "local": "opening-0-east-1-0",
+   "side": "RIGHT",
+   "apiModule": "WINDOW_FIXED",
+   "apiPanes": 2,
+   "apiMullions": [
+    0.5
+   ],
+   "apiSections": null,
+   "localModule": "SLIDING_HS",
+   "localPanes": 2,
+   "localMullions": [
+    0.485
+   ],
+   "localSections": null,
+   "executed": "COMMITTED",
+   "agree": true
+  },
+  {
+   "api": "opening-0-rear-2-0",
+   "local": "opening-0-rear-2-0",
+   "side": "REAR",
+   "apiModule": "SLIDING_HS",
+   "apiPanes": 2,
+   "apiMullions": [
+    0.5
+   ],
+   "apiSections": null,
+   "localModule": "SLIDING_HS",
+   "localPanes": 2,
+   "localMullions": [
+    0.483
+   ],
+   "localSections": null,
+   "executed": "COMMITTED",
+   "agree": true
+  },
+  {
+   "api": "opening-1-rear-6-0",
+   "local": "opening-1-rear-6-0",
+   "side": "REAR",
+   "apiModule": "BALCONY_DOOR",
+   "apiPanes": 2,
+   "apiMullions": [
+    0.37
+   ],
+   "apiSections": null,
+   "notStated": "SHAPED_HEAD"
+  },
+  {
+   "api": "opening-0-rear-10-0",
+   "local": "opening-0-rear-10-0",
+   "side": "REAR",
+   "apiModule": "ENTRANCE_DOOR",
+   "apiPanes": null,
+   "apiMullions": null,
+   "apiSections": null,
+   "notStated": "NOT_A_WINDOW"
+  }
+ ]
+}

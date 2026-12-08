@@ -23,7 +23,7 @@ describe('runLocalAnalysis is the production pipeline', () => {
   it('gives the desktop runAnalysis hashes and delivery files, byte for byte', async () => {
     const url = fixturePageUrl(FIXTURE_PROJECTS.larchfield)
     const wiring = fixtureWiring()
-    const desktop = await runAnalysis({ kind: 'URL', url }, { adapters: wiring.adapters, deps: wiring.deps, cache: memoryByteCache(), now, jobId: 'parity' })
+    const desktop = await runAnalysis({ kind: 'URL', url }, { adapters: wiring.adapters, deps: wiring.deps, cache: memoryByteCache(), now, jobId: 'parity', localDescribe: 'ON' })
     const local = await runLocalAnalysis({ url, workDir: workDir(), wiring: fixtureWiring(), now, jobId: 'parity' })
     expect(hashesOf(local.run.result)).toEqual(hashesOf(desktop.result))
     const files = analysisFilesOf(desktop)
@@ -33,6 +33,18 @@ describe('runLocalAnalysis is the production pipeline', () => {
     expect(local.files.summary).toBe(files.summary)
     expect(local.run.result.verification.replay).toBe('BYTE_IDENTICAL')
     expect(local.run.result.vision.mode).toBe('DETERMINISTIC_ONLY')
+    // stage L1: the phone's run is described by the analyzer's own readers, and says what it stated and what was kept
+    expect(local.run.localDescribe?.version).toBe(desktop.localDescribe?.version)
+    expect(local.run.localDescribe?.structure.storeys.v).toBeDefined()
+    expect(local.run.localDescribe?.executed.every((e) => e.status !== 'UNSUPPORTED_OPERATION')).toBe(true)
+  })
+
+  it('without the local describer the same package gives the run it gave before (consulted paths and replays unchanged)', async () => {
+    const url = fixturePageUrl(FIXTURE_PROJECTS.larchfield)
+    const wiring = fixtureWiring()
+    const plain = await runAnalysis({ kind: 'URL', url }, { adapters: wiring.adapters, deps: wiring.deps, cache: memoryByteCache(), now, jobId: 'parity' })
+    expect(plain.localDescribe).toBeUndefined()
+    expect(plain.trace.entries.some((s) => s.substage === 'LOCAL_DESCRIBE')).toBe(false)
   })
 
   it('reports where the time went, phase by phase, and the memory the process used', async () => {

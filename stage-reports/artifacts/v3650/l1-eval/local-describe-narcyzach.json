@@ -1,0 +1,146 @@
+{
+  "baseRevision": "897d17699144",
+  "executed": [
+    {
+      "operation": "SET_MODULE",
+      "proposalId": "local:opening-0-front-0-0:panes",
+      "status": "COMMITTED",
+      "targetId": "opening-0-front-0-0",
+      "why": "applied, compiled and measured"
+    }
+  ],
+  "notStated": [
+    {
+      "code": "NARROW_PANE",
+      "subject": "opening-0-front-0-1",
+      "why": "a pane 0.069 of the width wide (bars at 0.726, 0.795): narrower than 0.21 — a reading too many, nothing stated"
+    },
+    {
+      "code": "WIDE_STRIPE",
+      "subject": "opening-0-front-0-2",
+      "why": "a frame-coloured stripe 24 px wide at 0.773 of the width is wider than a bar: a pier, a reflection or two openings in one box — nothing stated"
+    },
+    {
+      "code": "VIEW_WITHOUT_HEIGHTS",
+      "subject": "opening-1-east-5-0",
+      "why": "the right elevation is registered along the side only and its reading drew no rectangle for this opening: its rows are unknown"
+    },
+    {
+      "code": "GRILLE",
+      "subject": "opening-0-east-1-0",
+      "why": "4 vertical bars: a glazing grille, not a division into sashes — nothing stated"
+    },
+    {
+      "code": "VIEW_WITHOUT_HEIGHTS",
+      "subject": "opening-0-rear-2-0",
+      "why": "the rear elevation is registered along the side only and its reading drew no rectangle for this opening: its rows are unknown"
+    },
+    {
+      "code": "VIEW_WITHOUT_HEIGHTS",
+      "subject": "opening-1-rear-6-0",
+      "why": "the rear elevation is registered along the side only and its reading drew no rectangle for this opening: its rows are unknown"
+    },
+    {
+      "code": "VIEW_WITHOUT_HEIGHTS",
+      "subject": "opening-1-rear-6-1",
+      "why": "the rear elevation is registered along the side only and its reading drew no rectangle for this opening: its rows are unknown"
+    },
+    {
+      "code": "NO_ROOF_BAND",
+      "subject": "dormers:FRONT",
+      "why": "only 48 % of the band between the model's eaves and ridge rows takes one colour (rgb 110,115,129): the roof is not where the registration puts it, or not one surface"
+    },
+    {
+      "code": "NO_FACING_SLOPE",
+      "subject": "dormers:RIGHT",
+      "why": "no pitched slope faces the right side: no dormer is read there"
+    },
+    {
+      "code": "VIEW_WITHOUT_HEIGHTS",
+      "subject": "dormers:REAR",
+      "why": "the rear elevation has no vertical registration: the roof band cannot be placed"
+    }
+  ],
+  "revision": "462c914a858a",
+  "statements": [
+    {
+      "box": {
+        "x0": 613,
+        "x1": 794,
+        "y0": 429.9999999678035,
+        "y1": 567.9999999678034
+      },
+      "frameId": "frame-asset-gotowy-projekt-dom-w-narcyzach-14-b-elewac-f1785c4888",
+      "method": "window-panes 1.0.0 readPanes",
+      "operation": "SET_MODULE",
+      "sourceByteHash": "470a412a3137089223848f1930ada976b07f8fd1d33306e980043985dc9c6ff4",
+      "status": "SOURCE_TRACED",
+      "subject": "opening-0-front-0-0",
+      "value": {
+        "horizontalBars": 0,
+        "module": "WINDOW_FIXED",
+        "moduleStatus": "DISPLAY_ASSUMPTION",
+        "moduleWhy": "no pane is stated to open; panes 2.75 m wide are fixed glazing",
+        "mullions": [],
+        "panes": 1
+      },
+      "why": "no bar across the glass (frame rgb 235,227,226, 100 % glass): one pane"
+    }
+  ],
+  "structure": {
+    "chimneys": {
+      "from": "chimneys in the model",
+      "status": "SOURCE_DERIVED",
+      "v": 2
+    },
+    "dormers": {
+      "from": "dormers in the model",
+      "status": "SOURCE_TRACED",
+      "v": 0
+    },
+    "notVolumes": [],
+    "parts": [],
+    "roofWindows": {
+      "from": "rooflights in the model",
+      "status": "SOURCE_DERIVED",
+      "v": 0
+    },
+    "roofs": [
+      {
+        "covers": {
+          "maxX": 7.9,
+          "maxZ": 11.6,
+          "minX": 0,
+          "minZ": 0.8
+        },
+        "eavesM": {
+          "from": "the roof's level and eave offset",
+          "status": "SOURCE_DERIVED",
+          "v": 4.96
+        },
+        "id": "roof-main",
+        "kind": "GABLE",
+        "meets": [],
+        "of": "MAIN",
+        "pitchDeg": {
+          "from": "the model's roof as the analyzer built it from the section and elevations",
+          "status": "SOURCE_DERIVED",
+          "v": 35
+        },
+        "ridgeAlong": "FRONT",
+        "ridgeM": {
+          "from": "eaves plus half the span at the pitch",
+          "status": "SOURCE_EXACT",
+          "v": 8.74
+        }
+      }
+    ],
+    "storeys": {
+      "from": "2 storeys in the model, the top one under the roof (its walls follow the roof)",
+      "status": "SOURCE_DERIVED",
+      "v": "ONE_WITH_ATTIC"
+    }
+  },
+  "version": "1.0.0"
+}
+

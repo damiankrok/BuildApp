@@ -166,13 +166,20 @@ describe('H6 (ADR-H6-4): SET_MODULE — a door\'s leaf material, and a single TU
     expect(out.model.doors.find((d) => d.id === 'D-leaf')?.materialId).toBe('mat-render-dark')
     expect(out.model.materials.some((x) => x.id === 'mat-render-dark')).toBe(true)
   })
-  it('a BALCONY_DOOR stated with one TURN sash on a door is kept, the sash not restated; two sashes on a door stay refused', () => {
+  // Stage L1 (executor 1.18.0): the invariant is that a door LEAF never carries two sashes. It was held by refusing the
+  // statement; now the opening is cut again as it stands and filled with a window unit that carries the module (the
+  // 1.13.0 family rule extended to a module both families take, stated with more than one pane).
+  it('a BALCONY_DOOR stated with one TURN sash on a door is kept, the sash not restated; with two sashes the door becomes a window unit, never a two-sash leaf', () => {
     const m = withDoor()
     const one = run(m, [propose(m, { proposalId: 'lm-2', operation: 'SET_MODULE', targetId: 'D', patch: { picture: 2, box, module: 'BALCONY_DOOR', sashes: ['TURN'] } })])
     expect(one.records[0].status, one.records[0].why).toBe('COMMITTED')
     expect(JSON.stringify(one.records[0])).toMatch(/not restated/)
     const two = run(m, [propose(m, { proposalId: 'lm-3', operation: 'SET_MODULE', targetId: 'D', patch: { picture: 2, box, module: 'BALCONY_DOOR', sashes: ['TURN', 'FIXED'] } })])
-    expect(two.records[0].status).not.toBe('COMMITTED')
+    expect(two.records[0].status, two.records[0].why).toBe('COMMITTED')
+    expect(two.model.doors.some((d) => d.openingId === 'D' && (d.module?.sashes?.length ?? 0) >= 2)).toBe(false)
+    expect(two.model.doors.some((d) => d.openingId === 'D')).toBe(false)
+    const unit = two.model.windows.find((w) => w.openingId === 'D')
+    expect(unit?.module).toEqual({ type: 'BALCONY_DOOR', sashes: [{ operation: 'TURN' }, { operation: 'FIXED' }] })
   })
   it('counter-trial: a leaf material on a window is refused', () => {
     const m = house([{ type: 'cutOpening', id: 'A', wallId: 'g-w0', kind: 'WINDOW', offset: 2, sill: 0.9, width: 1.2, height: 1.2 }, { type: 'placeWindow', id: 'A-unit', openingId: 'A' }] as BuildingCommand[])
