@@ -13,6 +13,7 @@ import com.buildplan.preview.costs.Money
 import com.buildplan.preview.costs.Quantity
 import com.buildplan.preview.costs.QuantityUnit
 import com.buildplan.preview.costs.RoomRef
+import com.buildplan.preview.costs.RoomShare
 import com.buildplan.preview.costs.RoomTable
 import com.buildplan.preview.costs.SceneLevelRef
 import com.buildplan.preview.costs.Shares
@@ -147,6 +148,73 @@ class CostStoreTest {
             ),
         )
         assertEquals(listOf("GROUND#1"), table?.rooms?.map { it.key })
+    }
+
+    /** The bytes APK 1390 (K1, schema 1) wrote for a cost split between two table rooms. */
+    private fun schema1(): String = """
+        {
+            "schema": "buildplan.costs",
+            "schemaVersion": 1,
+            "houseId": "${house.value}",
+            "currency": "PLN",
+            "customCategories": [],
+            "costs": [
+                {
+                    "id": "k1",
+                    "name": "Panele",
+                    "amountMinor": 130000,
+                    "currency": "PLN",
+                    "date": "2026-12-08",
+                    "categoryKey": "flooring",
+                    "minor": false,
+                    "target": {
+                        "kind": "ROOMS",
+                        "storeyKey": null,
+                        "rooms": [
+                            { "roomKey": "GROUND#4", "basisPoints": 5000 },
+                            { "roomKey": "ATTIC#2", "basisPoints": 5000 }
+                        ]
+                    },
+                    "type": "MATERIAL",
+                    "stage": null,
+                    "quantityThousandths": null,
+                    "quantityUnit": null,
+                    "note": null,
+                    "createdAtEpochMs": 1000,
+                    "updatedAtEpochMs": 1000
+                }
+            ]
+        }
+    """.trimIndent()
+
+    @Test
+    fun `K1 costs (schema 1, a table key per room) load as table rooms, nothing dropped`() {
+        dir.mkdirs()
+        store.fileFor(house).writeText(schema1())
+        val load = store.load(house) as CostLoad.Loaded
+        assertEquals(0, load.dropped)
+        val target = load.book.costs.single().target as CostTarget.Rooms
+        assertEquals(listOf(RoomRef.table("GROUND#4"), RoomRef.table("ATTIC#2")), target.rooms)
+        assertEquals(listOf(5_000, 5_000), target.shares.map { it.basisPoints })
+    }
+
+    @Test
+    fun `the first save over schema 1 writes schema 2 and keeps the old file beside it, once`() {
+        dir.mkdirs()
+        val file = store.fileFor(house)
+        file.writeText(schema1())
+        val book = (store.load(house) as CostLoad.Loaded).book
+        val edited = book.update(book.costs.single().copy(target = CostTarget.Rooms(listOf(RoomShare(RoomRef("main-room-0-3", listOf("GROUND#2", "GROUND#4")), 6_000), RoomShare(RoomRef.table("ATTIC#2"), 4_000)))))
+        assertEquals(CostSave.Saved, store.save(edited))
+        val text = file.readText()
+        assertTrue(text.contains("\"schemaVersion\": 2"))
+        assertTrue(text.contains("\"regionId\": \"main-room-0-3\""))
+        assertFalse("schema 2 never writes the K1 field", text.contains("roomKey"))
+        val old = java.io.File(dir, "${file.nameWithoutExtension}.schema-1.json")
+        assertEquals(schema1(), old.readText())
+        assertEquals(CostLoad.Loaded(edited), CostStore(dir).load(house))
+        store.save(edited.delete("k1").first)
+        assertEquals("kept once, not replaced by a later save", schema1(), old.readText())
     }
 
     private fun <T> assertNotNullAnd(value: T?): T {

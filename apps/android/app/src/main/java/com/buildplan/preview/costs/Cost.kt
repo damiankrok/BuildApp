@@ -167,5 +167,7 @@ object Shares {
     }
 
     /** Re-split after the picked rooms changed: equal shares in the new order. */
-    fun reset(rooms: List<RoomRef>): List<RoomShare> = rooms.zip(equal(rooms.size)).map { (r, bp) -> RoomShare(r, bp) }
+    fun reset(rooms: List<RoomRef>): List<RoomShare> =
+        // no rooms left (the last one unpicked) is no split, not an error (K1 threw here)
+        if (rooms.isEmpty()) emptyList() else rooms.zip(equal(rooms.size)).map { (r, bp) -> RoomShare(r, bp) }
 }
