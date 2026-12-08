@@ -97,6 +97,17 @@ function heightStatus(y: number | null, printed: readonly number[]): Fidelity {
   return printed.some((p) => Math.abs(p - y) <= 0.03) ? 'SOURCE_EXACT' : 'SOURCE_DERIVED'
 }
 
+/** A roof of planes: its ridge runs across the fall of its largest planes (FRONT where they fall to the front and rear). */
+function ridgeAlongOf(planes: ReadonlyArray<{ downslope: { x: number; z: number }; boundary: ReadonlyArray<{ x: number; z: number }> }>): 'FRONT' | 'SIDE' | 'NONE' {
+  const area = (p: (typeof planes)[number]): number => Math.abs(p.boundary.reduce((t, a, i) => { const b = p.boundary[(i + 1) % p.boundary.length]; return t + a.x * b.z - b.x * a.z }, 0)) / 2
+  let toFront = 0
+  let toSide = 0
+  for (const p of planes) { if (Math.abs(p.downslope.z) >= Math.abs(p.downslope.x)) toFront += area(p); else toSide += area(p) }
+  if (toFront > 1.2 * toSide) return 'FRONT'
+  if (toSide > 1.2 * toFront) return 'SIDE'
+  return 'NONE'
+}
+
 function structureOf(m: CanonicalBuildingModel, printed: readonly number[], facts: LocalDescribeInput['facts']): LocalStructure {
   const lvl = new Map(m.levels.map((l) => [l.id, l]))
   const printedPitch = facts?.find((f) => f.key === 'roof_pitch' && typeof f.value === 'number')?.value as number | undefined
@@ -131,7 +142,7 @@ function structureOf(m: CanonicalBuildingModel, printed: readonly number[], fact
     roofs.push({
       id: a.id, of: dormer ? 'DORMER' : 'PART', kind: cls === 'GABLE' ? 'GABLE' : cls === 'HIP' ? 'HIP' : 'OTHER',
       covers: { minX: r2(Math.min(...xs)), maxX: r2(Math.max(...xs)), minZ: r2(Math.min(...zs)), maxZ: r2(Math.max(...zs)) },
-      ridgeAlong: 'NONE', pitchDeg: { v: r2(planes[0].pitchDeg), status: 'SOURCE_DERIVED', from: 'the roof\'s planes' },
+      ridgeAlong: ridgeAlongOf(planes), pitchDeg: { v: r2(planes[0].pitchDeg), status: 'SOURCE_DERIVED', from: 'the roof\'s planes' },
       eavesM: { v: r2(eaves), status: heightStatus(eaves, printed), from: 'the lowest plane datum' }, ridgeM: { v: r2(ridge), status: heightStatus(r2(ridge), printed), from: 'the planes\' highest point' }, meets: [],
     })
   }

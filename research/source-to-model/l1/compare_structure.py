@@ -6,7 +6,8 @@ only; the recorded answer is the target, never an input).
 import json
 import sys
 
-local = json.load(open(f'{sys.argv[1]}/local-describe.json'))['structure']
+import os
+local = json.load(open(f'{sys.argv[1]}/local-describe.json' if os.path.exists(f'{sys.argv[1]}/local-describe.json') else f'{sys.argv[1]}/describe.json'))['structure']
 api = json.load(open(sys.argv[2]))['raw']
 main = next((r for r in local['roofs'] if r['of'] == 'MAIN'), None)
 rows = []
