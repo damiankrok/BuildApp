@@ -191,7 +191,10 @@ fun CostPlanPicker(
     plan: CostPlan,
     storey: StoreyPlan,
     storeyName: String,
+    /** The names written inside the rooms (short). */
     labels: Map<String, String>,
+    /** The names TalkBack says (whole). */
+    spokenLabels: Map<String, String>,
     selection: PlanSelection,
     onRegion: (CostRegion) -> Unit,
     onStorey: () -> Unit,
@@ -207,7 +210,7 @@ fun CostPlanPicker(
     val regions = plan.regionsOn(storey.levelId)
 
     val selectedNames = regions.filter { selection.regions[it.id] != null }
-        .joinToString(", ") { "${labels[it.id].orEmpty()} ${percentText(selection.regions.getValue(it.id).second)} %" }
+        .joinToString(", ") { "${spokenLabels[it.id].orEmpty()} ${percentText(selection.regions.getValue(it.id).second)} %" }
     val state = when {
         selection.storey -> stringResource(R.string.costs_plan_state_storey)
         selectedNames.isNotEmpty() -> stringResource(R.string.costs_plan_state_rooms, selectedNames)
@@ -215,7 +218,8 @@ fun CostPlanPicker(
     }
     val description = stringResource(R.string.costs_plan_description, storeyName)
     val selectWords = regions.associate { r ->
-        r.id to if (selection.regions[r.id] != null) stringResource(R.string.costs_plan_unselect, labels[r.id].orEmpty()) else stringResource(R.string.costs_plan_select, labels[r.id].orEmpty())
+        val name = spokenLabels[r.id].orEmpty()
+        r.id to if (selection.regions[r.id] != null) stringResource(R.string.costs_plan_unselect, name) else stringResource(R.string.costs_plan_select, name)
     }
     val storeyWords = stringResource(R.string.costs_plan_select_storey, storeyName)
 
@@ -315,12 +319,16 @@ private fun DrawScope.drawNames(storey: StoreyPlan, labels: Map<String, String>,
         val badge: TextLayoutResult? = chosen?.let { measurer.measure("${percentText(it.second)} %", badgeStyle) }
         val badgeH = badge?.let { it.size.height + 4.dp.toPx() } ?: 0f
         val name: TextLayoutResult? = if (w >= 34.dp.toPx() && h >= 20.dp.toPx()) {
+            val text = labels[r.id].orEmpty()
+            val maxWidth = max(1, (w * 0.9f).roundToInt())
+            // a second line only between words: a word too long for the room is cut with an ellipsis, never split
+            val wordsFit = text.split(' ').all { measurer.measure(it, nameStyle).size.width <= maxWidth }
             measurer.measure(
-                labels[r.id].orEmpty(),
+                text,
                 nameStyle,
                 overflow = TextOverflow.Ellipsis,
-                maxLines = if (h - badgeH >= 40.dp.toPx()) 2 else 1,
-                constraints = Constraints(maxWidth = max(1, (w * 0.9f).roundToInt())),
+                maxLines = if (wordsFit && h - badgeH >= 40.dp.toPx()) 2 else 1,
+                constraints = Constraints(maxWidth = maxWidth),
             )
         } else {
             null

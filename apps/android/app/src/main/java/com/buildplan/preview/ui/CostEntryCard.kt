@@ -468,13 +468,15 @@ private fun PlanTargetSection(draft: CostDraft, choices: CostTargetChoices) {
             }.toMap(),
             storey = draft.targetKind == TargetKind.STOREY && draft.storeyKey == storeyKey,
         )
-        val labels = plan.regionsOn(storey.levelId).associate { it.id to regionLabel(it, choices) }
+        val labels = plan.regionsOn(storey.levelId).associate { it.id to regionLabel(it, choices, short = true) }
+        val spoken = plan.regionsOn(storey.levelId).associate { it.id to regionLabel(it, choices) }
         val storeyName = storeyLabel(choices.storey(storeyKey) ?: storeyChoiceOf(storey))
         CostPlanPicker(
             plan = plan,
             storey = storey,
             storeyName = storeyName,
             labels = labels,
+            spokenLabels = spoken,
             selection = selection,
             onRegion = { draft.toggleRoom(it.ref) },
             onStorey = { draft.toggleStorey(storeyKey) },

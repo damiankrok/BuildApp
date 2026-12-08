@@ -112,7 +112,7 @@ fun roomLabel(key: String, choices: CostTargetChoices): String =
  * for it, or its area ("Pomieszczenie 5,8 m²").
  */
 @Composable
-fun regionLabel(region: CostRegion, choices: CostTargetChoices): String {
+fun regionLabel(region: CostRegion, choices: CostTargetChoices, short: Boolean = false): String {
     fun rows(keys: List<String>) = keys.map { k -> choices.room(k)?.label ?: k }.joinToString(" / ")
     return when (val n = region.name) {
         is RegionName.Table -> rows(n.keys)
@@ -124,7 +124,10 @@ fun regionLabel(region: CostRegion, choices: CostTargetChoices): String {
                 readings.drop(1).fold(readings[0]) { acc, r -> stringResource(R.string.costs_region_or, acc, r) }
             }
         }
-        RegionName.Unnamed -> region.region.usage ?: stringResource(R.string.costs_region_area, String.format(PRODUCT_LOCALE, "%.1f", region.region.areaM2))
+        // inside its own outline on the plan an unnamed room is just its area ("5,8 m²")
+        RegionName.Unnamed -> region.region.usage ?: String.format(PRODUCT_LOCALE, "%.1f", region.region.areaM2).let {
+            stringResource(if (short) R.string.costs_area else R.string.costs_region_area, it)
+        }
     }
 }
 

@@ -197,7 +197,8 @@ fun CostNoticeBar(notice: CostNotice, onUndo: () -> Unit, onGone: () -> Unit, mo
         is CostNotice.Deleted -> stringResource(R.string.costs_deleted, notice.cost.name)
         is CostNotice.SaveFailed -> stringResource(R.string.costs_save_failed)
     }
-    GlassSurface(modifier = modifier, shape = RoundedCornerShape(Radius.tile), tint = Palette.GlassOpaque, depth = Depth.panel) {
+    // Fully opaque: over the cost list a row's words showed through the 95 % glass.
+    GlassSurface(modifier = modifier, shape = RoundedCornerShape(Radius.tile), tint = Palette.GlassOpaque.copy(alpha = 1f), depth = Depth.panel) {
         Row(
             Modifier.heightIn(min = 56.dp).padding(start = Space.l, end = Space.xs),
             verticalAlignment = Alignment.CenterVertically,
@@ -218,5 +219,9 @@ fun CostNoticeBar(notice: CostNotice, onUndo: () -> Unit, onGone: () -> Unit, mo
 /** How long the counter counts to a new total. */
 private const val COUNT_MS = 650
 
-/** How long a notice stays before it leaves by itself. */
-private const val NOTICE_MS = 5_000L
+/**
+ * How long a notice stays before it leaves by itself (at least; longer when the system asks). K1.5: 5 s was short for
+ * a notice whose one action undoes a delete — a tap that arrives as it leaves lands on the list row beneath it (seen
+ * on the emulator, where one input takes about 6 s). 8 s, under Compose's own 10 s for a snackbar with an action.
+ */
+private const val NOTICE_MS = 8_000L
