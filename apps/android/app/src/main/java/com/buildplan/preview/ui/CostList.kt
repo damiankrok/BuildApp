@@ -181,14 +181,16 @@ private fun TargetLine(target: CostTarget, choices: CostTargetChoices) {
         Text(targetText(target, choices), style = MaterialTheme.typography.bodySmall, color = Palette.InkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         return
     }
+    // K1 shares that land on one region (two rows of one open plan) are shown as that region, once
+    val shown = choices.plan.resolveShares(target.shares)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-        target.shares.forEachIndexed { i, share ->
+        shown.forEachIndexed { i, share ->
             if (i >= ROOMS_IN_ROW) return@forEachIndexed
             Box(Modifier.size(8.dp).background(RoomColors.of(i), CircleShape))
-            val words = if (target.shares.size > 1) "${roomLabel(share.room, choices)} ${percentText(share.basisPoints)} %" else roomLabel(share.room, choices)
+            val words = if (shown.size > 1) "${roomLabel(share.room, choices)} ${percentText(share.basisPoints)} %" else roomLabel(share.room, choices)
             Text(words, style = MaterialTheme.typography.bodySmall, color = Palette.InkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         }
-        if (target.shares.size > ROOMS_IN_ROW) Text("+${target.shares.size - ROOMS_IN_ROW}", style = MaterialTheme.typography.bodySmall, color = Palette.InkMuted, maxLines = 1)
+        if (shown.size > ROOMS_IN_ROW) Text("+${shown.size - ROOMS_IN_ROW}", style = MaterialTheme.typography.bodySmall, color = Palette.InkMuted, maxLines = 1)
     }
 }
 
@@ -204,7 +206,7 @@ private fun TargetPlans(target: CostTarget, choices: CostTargetChoices) {
     val drawn: List<Pair<com.buildplan.preview.costs.StoreyPlan, PlanSelection>> = when (target) {
         is CostTarget.Storey -> listOfNotNull(plan.storeyOf(target.storeyKey)?.let { it to PlanSelection(storey = true) })
         is CostTarget.Rooms -> {
-            val chosen = target.shares.mapIndexedNotNull { i, s -> plan.resolve(s.room)?.let { r -> r to (RoomColors.of(i) to s.basisPoints) } }
+            val chosen = plan.resolveShares(target.shares).mapIndexedNotNull { i, s -> plan.resolve(s.room)?.let { r -> r to (RoomColors.of(i) to s.basisPoints) } }
             chosen.map { it.first.region.levelId }.distinct().mapNotNull { level ->
                 plan.storeys.firstOrNull { it.levelId == level }?.let { s ->
                     s to PlanSelection(regions = chosen.filter { it.first.region.levelId == level }.associate { it.first.id to it.second })

@@ -149,6 +149,9 @@ object FloorPlans {
      */
     const val CUT_ABOVE_FLOOR = 0.3
 
+    /** The farthest two open ends of a wall's section are joined: thicker than any wall, narrower than any door. */
+    const val JAMB_REACH_M = 0.7
+
     private val EXTERIOR = setOf(SemanticGroup.WALL_MAIN, SemanticGroup.WALL_SECONDARY, SemanticGroup.WALL_CLADDING)
 
     /** Every storey that has a floor region or a wall, from the ground up. */
@@ -255,7 +258,7 @@ object FloorPlans {
             }
         }
         if (segments.isEmpty() || (!exterior && !interior)) return null
-        val loops = chain(segments).filter { it.size >= 3 }
+        val loops = closeOpenEnds(chain(segments)).filter { it.size >= 3 }
         return if (loops.isEmpty()) null else PlanWall(o.id, exterior, loops)
     }
 
@@ -303,24 +306,64 @@ object FloorPlans {
         else -> p[a + 2] < p[b + 2]
     }
 
-    /** Join section segments end to end into outlines; an outline that does not close is kept as it is. */
-    private fun chain(segments: List<PlanSegment>): List<List<PlanPoint>> {
+    private class Chain(val points: MutableList<PlanPoint>, var closed: Boolean)
+
+    /**
+     * A wall's own triangles stop at an opening (its jambs belong to the opening), so its section there is two open
+     * lines — the wall's two faces. Each open end is joined to the nearest other open end within [JAMB_REACH_M],
+     * nearest pairs first: across the wall's thickness, never across a door (wider than any wall is thick). What
+     * still does not close is dropped rather than drawn as a wedge.
+     */
+    private fun closeOpenEnds(chains: List<Chain>): List<List<PlanPoint>> {
+        val open = chains.filter { !it.closed && it.points.size >= 2 }.toMutableList()
+        while (true) {
+            var best: Triple<Int, Int, Double>? = null // (end a, end b, distance); end = chain index * 2 + (0 start, 1 end)
+            for (i in open.indices) for (j in i until open.size) for (ea in 0..1) for (eb in 0..1) {
+                if (i == j && ea >= eb) continue
+                val a = if (ea == 0) open[i].points.first() else open[i].points.last()
+                val b = if (eb == 0) open[j].points.first() else open[j].points.last()
+                val d = hypot(a.x - b.x, a.z - b.z)
+                if (d <= JAMB_REACH_M && (best == null || d < best.third)) best = Triple(i * 2 + ea, j * 2 + eb, d)
+            }
+            val (ea, eb, _) = best ?: break
+            val ci = ea / 2
+            val cj = eb / 2
+            if (ci == cj) {
+                open[ci].closed = true
+                open.removeAt(ci)
+                continue
+            }
+            // make chain i end at its joined end and chain j start at its joined end, then append j to i
+            val a = open[ci]
+            val b = open[cj]
+            if (ea % 2 == 0) a.points.reverse()
+            if (eb % 2 == 1) b.points.reverse()
+            a.points.addAll(b.points)
+            open.removeAt(cj)
+        }
+        return chains.filter { it.closed }.map { it.points }
+    }
+
+    /** Join section segments end to end into outlines, each marked closed or not. */
+    private fun chain(segments: List<PlanSegment>): List<Chain> {
         val at = HashMap<Long, MutableList<Int>>()
         for ((i, s) in segments.withIndex()) {
             at.getOrPut(key(s.a)) { mutableListOf() }.add(i)
             at.getOrPut(key(s.b)) { mutableListOf() }.add(i)
         }
         val used = BooleanArray(segments.size)
-        val loops = ArrayList<List<PlanPoint>>()
+        val loops = ArrayList<Chain>()
         for (start in segments.indices) {
             if (used[start]) continue
             used[start] = true
             val loop = mutableListOf(segments[start].a, segments[start].b)
+            var closed = false
             val first = key(segments[start].a)
             while (true) {
                 val end = key(loop.last())
                 if (end == first) {
                     loop.removeAt(loop.size - 1)
+                    closed = true
                     break
                 }
                 val next = at[end]?.firstOrNull { !used[it] } ?: break
@@ -328,7 +371,7 @@ object FloorPlans {
                 val s = segments[next]
                 loop.add(if (key(s.a) == end) s.b else s.a)
             }
-            loops.add(loop)
+            loops.add(Chain(loop, closed))
         }
         return loops
     }

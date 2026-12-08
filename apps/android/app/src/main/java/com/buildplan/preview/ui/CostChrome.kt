@@ -182,9 +182,14 @@ fun CostMenu(onAdd: () -> Unit, onClose: () -> Unit) {
  */
 @Composable
 fun CostNoticeBar(notice: CostNotice, onUndo: () -> Unit, onGone: () -> Unit, modifier: Modifier = Modifier) {
+    // K1.5: the time the system asks for a notice with an action (longer with TalkBack or a user's own setting),
+    // never less than our own; read once per notice, so a recomposition does not restart the count.
+    val accessibility = androidx.compose.ui.platform.LocalAccessibilityManager.current
+    val gone by rememberUpdatedState(onGone)
     LaunchedEffect(notice) {
-        kotlinx.coroutines.delay(NOTICE_MS)
-        onGone()
+        val ms = accessibility?.calculateRecommendedTimeoutMillis(NOTICE_MS, containsIcons = false, containsText = true, containsControls = notice !is CostNotice.SaveFailed) ?: NOTICE_MS
+        kotlinx.coroutines.delay(maxOf(NOTICE_MS, ms))
+        gone()
     }
     val text = when (notice) {
         is CostNotice.Added -> stringResource(R.string.costs_saved, notice.cost.name)
