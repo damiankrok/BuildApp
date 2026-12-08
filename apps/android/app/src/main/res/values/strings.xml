@@ -958,7 +958,6 @@
     <string name="costs_split_title">Podział kwoty</string>
     <string name="costs_split_hint">Przeciągnij granice kolorów, żeby ustawić, jaka część kwoty przypada na każde pomieszczenie.</string>
     <string name="costs_split_equal">Po równo</string>
-    <string name="costs_split_state">%1$s, %2$s</string>
     <string name="costs_share_more">Zwiększ udział</string>
     <string name="costs_share_less">Zmniejsz udział</string>
     <string name="costs_area">%1$s m²</string>
