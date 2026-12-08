@@ -160,7 +160,7 @@ class CostModelTest {
     }
 
     @Test
-    fun `an edit keeps the id and the first-recorded time; a delete can be restored`() {
+    fun `an edit keeps the id and the first-recorded time, and a delete can be restored`() {
         var book = CostBook(HouseId("h")).add(cost("a", 100, 1, 10))
         book = book.update(cost("a", 250, 1, 99, name = "Pustaki 25"))
         assertEquals(10L, book.cost("a")?.createdAtEpochMs)

@@ -12,6 +12,23 @@
 
 ## Current summary (read first)
 
+- **Stage K1 (2026-12-08, branch `k1-costs`, not merged; APK 1390 built): recording real construction costs on the
+  phone.** OWNER: a quick way to record what the house actually cost, so it adds up to statistics later.
+  - Pure model `apps/android/.../costs/` (no Android/Compose): `Money` exact in groszy (ported from the prototype:
+    overflow and currency mismatch refused), `Cost` (one gross amount; category, "drobne" flag, target, `CostType`, stage,
+    exact `Quantity` in thousandths with an explicit unit, note classify it), `CostTarget` (whole house / storey / rooms
+    with basis-point shares summing to 10 000 / outside), `Shares` (largest remainder in groszy, ties by pick order;
+    divider moves), the 22-category catalog with stable keys and suggested stages, custom categories, `CostBook` (total =
+    sum of amounts, never of splits), `CostStore` (JSON per HouseId under `files/costs`, atomic, versioned, tolerant).
+  - UI: "Wydano … zł" glass counter under the house pill (counts up; a cut with animations off) → the cost list; a "+"
+    tile above the dock that grows (the dock's `MorphSurface`) into "Dodaj koszt" / "Zeskanuj paragon" (disabled, "wkrótce
+    · w subskrypcji"); the modal entry card with the room colour bar and draggable borders; notice with "Cofnij"; the
+    house menu's Koszty row opens the list. Hidden in guest mode and on developer-gallery scenes.
+  - Rooms from the project page's table, not the 3D model: the scene export writes `roomTable` into the shipped
+    Marcówki index entry (18 rows, keys `GROUND#4` …; `roomTableOf` in packages/mobile-scene/src). No scene bytes or hashes
+    changed. The other shipped houses have no source table in the repo → whole house / storey / outside only.
+  - Not verified on a device beyond the emulator screenshots listed in the stage report/handoff.
+
 - **Stage L1 (2026-12-08, merged into `main`, on the phone in APK 1389): the local analyzer describes the house itself — no
   API, 0 USD.** Report `stage-reports/artifacts/v3650/STAGE_L1.md`, ADR `docs/ADR-L1-LOCAL-DESCRIBER.md`.
   - Baseline (phone path on 9 ARCHON houses): LOCAL fails on Lucerna and Rukola (plan outline), builds Werbena/Jabłonki
