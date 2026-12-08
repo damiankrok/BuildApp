@@ -77,10 +77,10 @@
   "result": {
     "title": "Larchfield",
     "label": "Larchfield (analysis)",
-    "candidateHash": "adc5b8401efb2cb0c305a2cb8028870a7f565ba101a15e911f85e169f95bdf90",
+    "candidateHash": "c3286f09a578f58b49061bf748f72fcb624866d2696c05bb8d8ce1c7bfb5e3a1",
     "modelHash": "8efe7dac4319ff15aae349ed1e9bc0e961d421807182730bb13e70d71ef0177c",
-    "sceneSha256": "01bd356ae42200742bec7fd2eabe3c0eba8cc81a16c2e8173ab9af6dfa06af87",
-    "sceneContentHash": "b13b1890c052aacd31d366e117eee90f00da9c9175420fa6300d1359f9a3960b",
+    "sceneSha256": "37bceb7917e3d969fa5c08dbbf00befe365e36d2acba73487431e7d910f70891",
+    "sceneContentHash": "9440be7f18c26c9984f94e70ada33b5122ad9c2c3dd95e0028499ed1dba46f6c",
     "sceneBytes": 251538,
     "quality": {
       "L0": 0,
