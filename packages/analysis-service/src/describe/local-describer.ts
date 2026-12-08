@@ -1,0 +1,302 @@
+/**
+ * Stage L1 — THE LOCAL DESCRIBER: the statements a remote reader made about a house (the structure read and the
+ * describing operations), made here deterministically from the analyzer's own readers, and executed through the SAME
+ * correction executor the remote answers went through — so the catalogue's modular elements (joinery modules, dormers
+ * in one roof) are reused, never rebuilt.
+ *
+ * What it states, each with its provenance and status (`SOURCE_EXACT` printed, `SOURCE_TRACED` read off the
+ * publisher's pixels, `SOURCE_DERIVED` computed from what the analyzer measured, `DISPLAY_ASSUMPTION` a convention named
+ * as one, `TRACE_UNCERTAIN` a reading that is named but not acted on):
+ *
+ *   - THE STRUCTURE (`structure`), in the shape of the remote structure read: storeys, every roof as its own item (what
+ *     it covers, kind, ridge direction, eaves and ridge heights, how it meets the others: JOINED / ABUTS / SEPARATE),
+ *     the parts (a garage, a wing), what is not a volume (balcony, terrace, dormer) and the counts of dormers, chimneys
+ *     and roof windows. It is what the analyzer's model and readings say, restated with each value's status — on the
+ *     phone it is a record (the model already holds it), and the yardstick against which a remote read is compared.
+ *   - SET_MODULE: a window's or glazed door's pane division where its elevation draws the bars (`window-panes.ts`), a
+ *     sectional garage door's sections where it draws the grooves. The bars are SOURCE_TRACED; the module family and
+ *     the sash operations follow from the panes, the opening's size and its sill by the joinery catalogue's own rule
+ *     (`windowModule`) and stay DISPLAY_ASSUMPTION where no opening symbol is drawn — the reading never invents a sash.
+ *   - ADD_DORMER: a dormer read on the elevation of the side it faces (`dormers.ts`), through that picture's registration.
+ *
+ * What it does not state is named (`notStated`), with why: a window whose box the registration does not trust, a
+ * picture too small, a profile that reads two ways. Ambiguity is not resolved by choosing.
+ */
+import type { CanonicalBuildingModel } from '@buildapp/model'
+import { windowModule } from '@buildapp/model'
+import type { Raster } from '@buildapp/source-cv'
+import { alongAxis, executeCorrections, modelRevision, openingBoxes, sideEavesM, sideOfWall, sideRange, sideRidgeM, SIDES, slopePlane } from '../consult/correct/execute.js'
+import type { BindPicture, BindView, CorrectionOutcome, CorrectionProposal, Side } from '../consult/correct/execute.js'
+import { readDormers, LOCAL_DORMERS_VERSION } from './dormers.js'
+import { readPanes, readSections, WINDOW_PANES_VERSION } from './window-panes.js'
+import type { PixelBox } from './window-panes.js'
+
+export const LOCAL_DESCRIBER_VERSION = '1.0.0' as const
+
+export type Fidelity = 'SOURCE_EXACT' | 'SOURCE_TRACED' | 'SOURCE_DERIVED' | 'DISPLAY_ASSUMPTION' | 'TRACE_UNCERTAIN'
+export type Valued<T> = { v: T; status: Fidelity; from: string }
+
+export type LocalRoof = {
+  id: string
+  of: 'MAIN' | 'PART' | 'DORMER'
+  kind: 'GABLE' | 'HIP' | 'FLAT' | 'SHED' | 'OTHER'
+  covers: { minX: number; maxX: number; minZ: number; maxZ: number }
+  ridgeAlong: 'FRONT' | 'SIDE' | 'NONE'
+  pitchDeg: Valued<number | null>
+  eavesM: Valued<number | null>
+  ridgeM: Valued<number | null>
+  meets: Array<{ roofId: string; how: 'JOINED' | 'ABUTS' | 'SEPARATE'; why: string }>
+}
+
+export type LocalStructure = {
+  storeys: Valued<'ONE' | 'ONE_WITH_ATTIC' | 'TWO' | 'TWO_WITH_ATTIC' | 'OTHER'>
+  roofs: LocalRoof[]
+  parts: Array<{ what: 'GARAGE' | 'WING'; where: 'LEFT' | 'RIGHT' | 'FRONT' | 'REAR'; roofId: string; lowerThanMain: boolean; status: Fidelity; why: string }>
+  notVolumes: Array<{ what: 'BALCONY' | 'TERRACE' | 'DORMER'; where: Side; id: string; status: Fidelity }>
+  dormers: Valued<number>
+  chimneys: Valued<number>
+  roofWindows: Valued<number>
+}
+
+export type LocalStatement = { subject: string; operation: string; status: Fidelity; method: string; value: Record<string, unknown>; frameId?: string; sourceByteHash?: string; box?: PixelBox; why: string }
+export type LocalDescription = {
+  version: string
+  readers: { panes: string; dormers: string }
+  baseRevision: string
+  structure: LocalStructure
+  statements: LocalStatement[]
+  proposals: CorrectionProposal[]
+  notStated: Array<{ subject: string; code: string; why: string }>
+}
+
+export type LocalDescribeInput = {
+  model: CanonicalBuildingModel
+  /** The analyzer's own registrations of the elevations (`viewsOfRun` of the reconstruction's facade alignment). */
+  views: readonly BindView[]
+  /** Every registered elevation's raster, numbered from 1 (the proposals name them by number). */
+  pictures: readonly BindPicture[]
+  /** Printed level marks (metres) the analyzer read on the section, for a height's status. */
+  printedLevels?: readonly number[]
+  /** The page's facts (a printed roof pitch). */
+  facts?: ReadonlyArray<{ key: string; value: number | string; unit?: string }>
+}
+
+const r2 = (v: number): number => Math.round(v * 100) / 100
+const pxOf = (v: BindView, along: number): number => (along - v.projection.alongAtPx0) / (v.projection.alongSign * v.projection.mpp)
+const rowOf = (v: BindView, y: number): number => v.projection.zeroRow - y / (v.projection.mppV ?? v.projection.mpp)
+
+/** A height's status: printed where a level mark the analyzer read on the section agrees within 3 cm. */
+function heightStatus(y: number | null, printed: readonly number[]): Fidelity {
+  if (y === null) return 'TRACE_UNCERTAIN'
+  return printed.some((p) => Math.abs(p - y) <= 0.03) ? 'SOURCE_EXACT' : 'SOURCE_DERIVED'
+}
+
+function structureOf(m: CanonicalBuildingModel, printed: readonly number[], facts: LocalDescribeInput['facts']): LocalStructure {
+  const lvl = new Map(m.levels.map((l) => [l.id, l]))
+  const printedPitch = facts?.find((f) => f.key === 'roof_pitch' && typeof f.value === 'number')?.value as number | undefined
+  const roofs: LocalRoof[] = []
+  for (const r of m.roofs) {
+    const l = lvl.get(r.levelId)
+    const eaves = (l?.elevation ?? 0) + r.eaveOffset
+    const f = r.footprint
+    const span = r.kind === 'FLAT' ? 0 : r.ridgeAxis === 'Z' ? f.maxX - f.minX : f.maxZ - f.minZ
+    const ridge = r.kind === 'FLAT' ? eaves : eaves + (span / 2) * Math.tan((r.pitchDeg * Math.PI) / 180)
+    const kind = (['GABLE', 'HIP', 'FLAT', 'SHED'] as const).includes(r.kind as 'GABLE') ? (r.kind as LocalRoof['kind']) : 'OTHER'
+    roofs.push({
+      id: r.id, of: 'PART', kind, covers: { minX: r2(f.minX), maxX: r2(f.maxX), minZ: r2(f.minZ), maxZ: r2(f.maxZ) },
+      ridgeAlong: r.kind === 'FLAT' ? 'NONE' : r.ridgeAxis === 'X' ? 'FRONT' : 'SIDE',
+      pitchDeg: { v: r.kind === 'FLAT' ? 0 : r2(r.pitchDeg), status: printedPitch !== undefined && Math.abs(printedPitch - r.pitchDeg) < 0.5 ? 'SOURCE_EXACT' : 'SOURCE_DERIVED', from: printedPitch !== undefined ? `the page prints ${printedPitch}°` : 'the model\'s roof as the analyzer built it from the section and elevations' },
+      eavesM: { v: r2(eaves), status: heightStatus(eaves, printed), from: 'the roof\'s level and eave offset' },
+      ridgeM: { v: r2(ridge), status: heightStatus(r2(ridge), printed), from: r.kind === 'FLAT' ? 'a flat roof: its top' : 'eaves plus half the span at the pitch' },
+      meets: [],
+    })
+  }
+  // a roof of planes (a ROOF assembly) is one roof
+  for (const a of m.assemblies.filter((x) => x.kind === 'ROOF')) {
+    const planes = m.roofPlanes.filter((p) => (a as { planeIds?: string[] }).planeIds?.includes(p.id))
+    if (planes.length === 0 || roofs.some((r) => r.id === a.id)) continue
+    const xs = planes.flatMap((p) => p.boundary.map((q) => q.x))
+    const zs = planes.flatMap((p) => p.boundary.map((q) => q.z))
+    const top = (p: (typeof planes)[number]): number => Math.max(...p.boundary.map((q) => p.datum.y - Math.tan((p.pitchDeg * Math.PI) / 180) * ((q.x - p.datum.x) * p.downslope.x + (q.z - p.datum.z) * p.downslope.z)))
+    const eaves = Math.min(...planes.map((p) => p.datum.y))
+    const ridge = Math.max(...planes.map(top))
+    const cls = String((a as { classification?: string }).classification ?? 'OTHER')
+    const dormer = /dormer/.test(a.id)
+    roofs.push({
+      id: a.id, of: dormer ? 'DORMER' : 'PART', kind: cls === 'GABLE' ? 'GABLE' : cls === 'HIP' ? 'HIP' : 'OTHER',
+      covers: { minX: r2(Math.min(...xs)), maxX: r2(Math.max(...xs)), minZ: r2(Math.min(...zs)), maxZ: r2(Math.max(...zs)) },
+      ridgeAlong: 'NONE', pitchDeg: { v: r2(planes[0].pitchDeg), status: 'SOURCE_DERIVED', from: 'the roof\'s planes' },
+      eavesM: { v: r2(eaves), status: heightStatus(eaves, printed), from: 'the lowest plane datum' }, ridgeM: { v: r2(ridge), status: heightStatus(r2(ridge), printed), from: 'the planes\' highest point' }, meets: [],
+    })
+  }
+  const area = (r: LocalRoof): number => (r.covers.maxX - r.covers.minX) * (r.covers.maxZ - r.covers.minZ)
+  const main = [...roofs].filter((r) => r.of !== 'DORMER').sort((a, b) => Number(b.kind !== 'FLAT') - Number(a.kind !== 'FLAT') || area(b) - area(a))[0]
+  if (main) main.of = 'MAIN'
+  // how two roofs meet: touching footprints with eaves within 0.25 m are JOINED (one roof system); touching with the
+  // eaves apart is ABUTS (a lower roof against the higher body's wall); apart, SEPARATE
+  const touch = (a: LocalRoof, b: LocalRoof): boolean => a.covers.minX <= b.covers.maxX + 0.05 && b.covers.minX <= a.covers.maxX + 0.05 && a.covers.minZ <= b.covers.maxZ + 0.05 && b.covers.minZ <= a.covers.maxZ + 0.05
+  for (const a of roofs) for (const b of roofs) {
+    if (a === b || a.of === 'DORMER' || b.of === 'DORMER') continue
+    const ea = a.eavesM.v ?? 0
+    const eb = b.eavesM.v ?? 0
+    const how = !touch(a, b) ? 'SEPARATE' : Math.abs(ea - eb) <= 0.25 && a.kind !== 'FLAT' && b.kind !== 'FLAT' ? 'JOINED' : 'ABUTS'
+    a.meets.push({ roofId: b.id, how, why: how === 'SEPARATE' ? 'the footprints do not touch' : how === 'JOINED' ? `the footprints touch and the eaves agree (${ea.toFixed(2)} / ${eb.toFixed(2)} m)` : `the footprints touch and the eaves differ (${ea.toFixed(2)} / ${eb.toFixed(2)} m) or one is flat` })
+  }
+  const garageDoors = m.doors.filter((d) => d.usage === 'GARAGE' || d.module?.type === 'GARAGE_SECTIONAL')
+  const garageAt = garageDoors.map((d) => {
+    const o = m.openings.find((q) => q.id === d.openingId)
+    const w = o ? m.walls.find((q) => q.id === o.wallId) : undefined
+    if (!o || !w) return undefined
+    const L = Math.hypot(w.end.x - w.start.x, w.end.z - w.start.z)
+    const t = (o.offset + o.width / 2) / L
+    return { x: w.start.x + (w.end.x - w.start.x) * t, z: w.start.z + (w.end.z - w.start.z) * t }
+  }).filter((p): p is { x: number; z: number } => !!p)
+  const parts: LocalStructure['parts'] = []
+  for (const r of roofs.filter((q) => q.of === 'PART')) {
+    if (!main) break
+    const cx = (r.covers.minX + r.covers.maxX) / 2
+    const cz = (r.covers.minZ + r.covers.maxZ) / 2
+    const mx = (main.covers.minX + main.covers.maxX) / 2
+    const mz = (main.covers.minZ + main.covers.maxZ) / 2
+    const where = Math.abs(cx - mx) >= Math.abs(cz - mz) ? (cx < mx ? 'LEFT' : 'RIGHT') : cz < mz ? 'FRONT' : 'REAR'
+    const garage = garageAt.some((p) => p.x >= r.covers.minX - 0.4 && p.x <= r.covers.maxX + 0.4 && p.z >= r.covers.minZ - 0.4 && p.z <= r.covers.maxZ + 0.4)
+    parts.push({ what: garage ? 'GARAGE' : 'WING', where, roofId: r.id, lowerThanMain: (r.ridgeM.v ?? 0) < (main.ridgeM.v ?? 0) - 0.3, status: 'SOURCE_DERIVED', why: garage ? 'a garage door of the model stands under this roof' : 'a roof of its own beside the main roof' })
+  }
+  const notVolumes: LocalStructure['notVolumes'] = []
+  const sideOfPoly = (poly: ReadonlyArray<{ x: number; z: number }>): Side => {
+    const xs = m.walls.flatMap((w) => [w.start.x, w.end.x])
+    const zs = m.walls.flatMap((w) => [w.start.z, w.end.z])
+    const cx = poly.reduce((s, q) => s + q.x, 0) / poly.length
+    const cz = poly.reduce((s, q) => s + q.z, 0) / poly.length
+    const dx = [cx - Math.min(...xs), Math.max(...xs) - cx]
+    const dz = [cz - Math.min(...zs), Math.max(...zs) - cz]
+    const best = Math.min(dx[0], dx[1], dz[0], dz[1])
+    return best === dz[0] ? 'FRONT' : best === dz[1] ? 'REAR' : best === dx[0] ? 'LEFT' : 'RIGHT'
+  }
+  for (const b of m.balconies) notVolumes.push({ what: 'BALCONY', where: sideOfPoly([{ x: b.footprint.minX, z: b.footprint.minZ }, { x: b.footprint.maxX, z: b.footprint.maxZ }]), id: b.id, status: 'SOURCE_DERIVED' })
+  for (const t of m.terraces) notVolumes.push({ what: 'TERRACE', where: sideOfPoly(t.polygon), id: t.id, status: 'SOURCE_DERIVED' })
+  for (const d of m.assemblies.filter((x) => x.kind === 'DORMER')) notVolumes.push({ what: 'DORMER', where: (SIDES.find((s) => d.id.includes(s.toLowerCase())) ?? 'FRONT') as Side, id: d.id, status: 'SOURCE_TRACED' })
+  const levels = [...m.levels].sort((a, b) => a.elevation - b.elevation)
+  const topIsAttic = levels.length >= 2 && m.walls.some((w) => w.levelId === levels[levels.length - 1].id && w.kind === 'EXTERIOR' && (w.topProfile?.kind === 'FOLLOW_ROOF' || w.topProfile?.kind === 'FOLLOW_ROOF_PLANES'))
+  const storeys = levels.length === 1 ? 'ONE' : levels.length === 2 ? (topIsAttic ? 'ONE_WITH_ATTIC' : 'TWO') : levels.length === 3 && topIsAttic ? 'TWO_WITH_ATTIC' : 'OTHER'
+  return {
+    storeys: { v: storeys, status: 'SOURCE_DERIVED', from: `${levels.length} storey${levels.length === 1 ? '' : 's'} in the model${topIsAttic ? ', the top one under the roof (its walls follow the roof)' : ''}` },
+    roofs, parts, notVolumes,
+    dormers: { v: m.assemblies.filter((x) => x.kind === 'DORMER').length, status: 'SOURCE_TRACED', from: 'dormers in the model' },
+    chimneys: { v: m.chimneys.length, status: 'SOURCE_DERIVED', from: 'chimneys in the model' },
+    roofWindows: { v: m.rooflights.length, status: 'SOURCE_DERIVED', from: 'rooflights in the model' },
+  }
+}
+
+/** The best registered view of a side (the analyzer's own, its smallest error along). */
+function viewOfSide(views: readonly BindView[], side: Side): BindView | undefined {
+  return [...views].filter((v) => v.side === side).sort((a, b) => a.alongErrorM - b.alongErrorM)[0]
+}
+
+export function describeLocally(input: LocalDescribeInput): LocalDescription {
+  const m = input.model
+  const baseRevision = modelRevision(m)
+  const statements: LocalStatement[] = []
+  const proposals: CorrectionProposal[] = []
+  const notStated: LocalDescription['notStated'] = []
+  const pictureOf = (frameId: string): BindPicture | undefined => input.pictures.find((p) => p.frameId === frameId)
+  const toPic = (pic: BindPicture, b: PixelBox): PixelBox => ({ x0: b.x0 * pic.transform.scale + pic.transform.x0, y0: b.y0 * pic.transform.scale + pic.transform.y0, x1: b.x1 * pic.transform.scale + pic.transform.x0, y1: b.y1 * pic.transform.scale + pic.transform.y0 })
+  const r3 = (v: number): number => Math.round(v * 1000) / 1000
+  // --- joinery: the panes and sections the elevations draw ---------------------------------------------------------
+  for (const side of SIDES) {
+    const v = viewOfSide(input.views, side)
+    const sideOpenings = m.openings.filter((o) => { const w = m.walls.find((q) => q.id === o.wallId); return w && w.kind === 'EXTERIOR' && sideOfWall(m, w) === side })
+    if (!v) {
+      for (const o of sideOpenings) notStated.push({ subject: o.id, code: 'NO_VIEW', why: `no elevation is registered to the ${side.toLowerCase()} side` })
+      continue
+    }
+    const pic = pictureOf(v.frameId)
+    if (!pic) {
+      for (const o of sideOpenings) notStated.push({ subject: o.id, code: 'NO_PICTURE', why: `the ${side.toLowerCase()} elevation's raster is not at hand` })
+      continue
+    }
+    if (!v.heights) {
+      for (const o of sideOpenings) notStated.push({ subject: o.id, code: 'VIEW_WITHOUT_HEIGHTS', why: `the ${side.toLowerCase()} elevation is registered along the side only: its rows do not place a window's sill and head` })
+      continue
+    }
+    for (const { id, box } of openingBoxes(m, v)) {
+      const o = m.openings.find((q) => q.id === id)
+      if (!o) continue
+      const win = m.windows.find((w) => w.openingId === id)
+      const door = m.doors.find((d) => d.openingId === id)
+      const tolPx = v.alongErrorM / v.projection.mpp
+      const wPx = box.x1 - box.x0
+      if (tolPx > 0.12 * wPx) { notStated.push({ subject: id, code: 'REGISTRATION_LOOSE', why: `the ${side.toLowerCase()} elevation is registered within ${v.alongErrorM.toFixed(2)} m along: ${tolPx.toFixed(1)} px on an opening ${wPx.toFixed(0)} px wide — its frame legs could be read as bars` }); continue }
+      const pbox = toPic(pic, box)
+      if (door && (door.usage === 'GARAGE' || door.module?.type === 'GARAGE_SECTIONAL')) {
+        const s = readSections(pic.raster, pbox)
+        if (s.status !== 'READ') { notStated.push({ subject: id, code: s.code, why: s.why }); continue }
+        statements.push({ subject: id, operation: 'SET_MODULE', status: 'SOURCE_TRACED', method: `window-panes ${WINDOW_PANES_VERSION} readSections`, value: { module: 'GARAGE_SECTIONAL', sections: s.sections }, frameId: pic.frameId, sourceByteHash: pic.sourceByteHash, box: pbox, why: s.why })
+        proposals.push({ proposalId: `local:${id}:sections`, baseRevision, operation: 'SET_MODULE', targetId: id, origin: 'LOCAL', uncertainty: 'MEDIUM', justification: s.why, patch: { picture: pic.n, box: pbox, module: 'GARAGE_SECTIONAL', sections: s.sections } })
+        continue
+      }
+      if (!win) { notStated.push({ subject: id, code: 'NOT_A_WINDOW', why: 'a door leaf: its glazing and leaf are not read by this version' }); continue }
+      if ((o as { head?: unknown }).head) { notStated.push({ subject: id, code: 'SHAPED_HEAD', why: 'a shaped head (raked glazing): its panes are not read by this version' }); continue }
+      const read = readPanes(pic.raster, pbox)
+      if (read.status !== 'READ') { notStated.push({ subject: id, code: read.code, why: read.why }); continue }
+      const panes = read.mullions.length + 1
+      const reachesFloor = o.sill <= 0.05
+      // the module family and the sash operations: the catalogue's rule on the read panes; one read pane stays one pane
+      let chosen = windowModule({ ...win, mullions: read.mullions.length > 0 ? read.mullions : undefined, divisions: panes, operations: undefined }, reachesFloor, { width: o.width })
+      if (chosen.divisions && chosen.divisions !== panes) chosen = { module: { type: 'WINDOW_FIXED' }, because: `the picture draws ${panes} pane${panes === 1 ? '' : 's'} where the catalogue would assume ${chosen.divisions}: the drawn pane stands, fixed glazing (no opening symbol is drawn)` }
+      const sashes = chosen.module.sashes?.map((q) => q.operation)
+      statements.push({ subject: id, operation: 'SET_MODULE', status: 'SOURCE_TRACED', method: `window-panes ${WINDOW_PANES_VERSION} readPanes`, value: { mullions: read.mullions, panes, horizontalBars: read.horizontalBars, module: chosen.module.type, ...(sashes ? { sashes } : {}), moduleStatus: 'DISPLAY_ASSUMPTION', moduleWhy: chosen.because }, frameId: pic.frameId, sourceByteHash: pic.sourceByteHash, box: pbox, why: read.why })
+      proposals.push({ proposalId: `local:${id}:panes`, baseRevision, operation: 'SET_MODULE', targetId: id, origin: 'LOCAL', uncertainty: 'MEDIUM', justification: `${read.why}; module: ${chosen.because}`, patch: { picture: pic.n, box: pbox, module: chosen.module.type, ...(sashes ? { sashes } : {}), ...(read.mullions.length > 0 ? { mullions: read.mullions.map(r3) } : {}) } })
+    }
+  }
+  // --- dormers: on each side a slope faces ---------------------------------------------------------------------------
+  for (const side of SIDES) {
+    const v = viewOfSide(input.views, side)
+    const pic = v ? pictureOf(v.frameId) : undefined
+    if (!v || !pic) continue
+    const range = sideRange(m, side)
+    if (!range) continue
+    const plane = slopePlane(m, side, range)
+    const roofFacing = plane ?? m.roofs.find((r) => r.kind === 'GABLE' && r.pitchDeg > 0 && ((r.ridgeAxis === 'X') === (alongAxis(side) === 'x')))
+    if (!roofFacing) { notStated.push({ subject: `dormers:${side}`, code: 'NO_FACING_SLOPE', why: `no pitched slope faces the ${side.toLowerCase()} side: no dormer is read there` }); continue }
+    if (!v.heights && !v.roofAnchored) { notStated.push({ subject: `dormers:${side}`, code: 'VIEW_WITHOUT_HEIGHTS', why: `the ${side.toLowerCase()} elevation has no vertical registration: the roof band cannot be placed` }); continue }
+    const eaves = sideEavesM(m, side, range)
+    const ridge = sideRidgeM(m, side)
+    if (ridge === undefined || !(ridge > eaves + 0.5)) { notStated.push({ subject: `dormers:${side}`, code: 'NO_RIDGE', why: `the model gives no ridge above the ${side.toLowerCase()} eaves` }); continue }
+    const xa = pxOf(v, range.lo) * pic.transform.scale + pic.transform.x0
+    const xb = pxOf(v, range.hi) * pic.transform.scale + pic.transform.x0
+    const reading = readDormers({ raster: pic.raster, x0: xa, x1: xb, eavesRow: rowOf(v, eaves) * pic.transform.scale + pic.transform.y0, ridgeRow: rowOf(v, ridge) * pic.transform.scale + pic.transform.y0, mpp: v.projection.mpp / pic.transform.scale })
+    if (reading.status !== 'READ') { notStated.push({ subject: `dormers:${side}`, code: reading.code, why: reading.why }); continue }
+    if (reading.candidates.length === 0) { notStated.push({ subject: `dormers:${side}`, code: 'NONE_READ', why: reading.why }); continue }
+    reading.candidates.forEach((c, i) => {
+      statements.push({ subject: `dormer:${side}:${i}`, operation: 'ADD_DORMER', status: 'SOURCE_TRACED', method: `dormers ${LOCAL_DORMERS_VERSION}`, value: { front: c.front, glazed: c.glazed, widthM: c.widthM, dormerType: 'GABLE' }, frameId: pic.frameId, sourceByteHash: pic.sourceByteHash, box: c.box, why: c.why })
+      proposals.push({ proposalId: `local:dormer:${side}:${i}`, baseRevision, operation: 'ADD_DORMER', targetId: 'id' in roofFacing ? roofFacing.id : side, origin: 'LOCAL', uncertainty: 'MEDIUM', justification: c.why, patch: { picture: pic.n, box: c.box, dormerType: 'GABLE', front: c.front, glazed: c.glazed } })
+    })
+  }
+  return { version: LOCAL_DESCRIBER_VERSION, readers: { panes: WINDOW_PANES_VERSION, dormers: LOCAL_DORMERS_VERSION }, baseRevision, structure: structureOf(m, input.printedLevels ?? [], input.facts), statements, proposals, notStated }
+}
+
+/** The description's operations through the correction executor (the remote answers' path), on the model it describes. */
+export function applyLocalDescription(input: LocalDescribeInput, d: LocalDescription): CorrectionOutcome {
+  return executeCorrections({ model: input.model, views: input.views, pictures: input.pictures, proposals: d.proposals })
+}
+
+/** What a run keeps of a local description: the statements, what the executor did with each, and what was not stated. */
+export type LocalDescribeRecord = {
+  version: string
+  structure: LocalStructure
+  statements: LocalStatement[]
+  notStated: LocalDescription['notStated']
+  executed: Array<{ proposalId: string; operation: string; targetId: string; status: string; code?: string; why: string }>
+  baseRevision: string
+  revision: string
+}
+
+export function describeAndApply(input: LocalDescribeInput): { model: CanonicalBuildingModel; record: LocalDescribeRecord } {
+  const d = describeLocally(input)
+  if (d.proposals.length === 0) return { model: input.model, record: { version: d.version, structure: d.structure, statements: d.statements, notStated: d.notStated, executed: [], baseRevision: d.baseRevision, revision: d.baseRevision } }
+  const out = applyLocalDescription(input, d)
+  return { model: out.model, record: { version: d.version, structure: d.structure, statements: d.statements, notStated: d.notStated, executed: out.records.map((r) => ({ proposalId: r.proposalId, operation: r.operation, targetId: r.targetId, status: r.status, ...(r.code ? { code: r.code } : {}), why: r.why })), baseRevision: out.baseRevision, revision: out.revision } }
+}
+
+export type { Raster }

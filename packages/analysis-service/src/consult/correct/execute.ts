@@ -116,7 +116,8 @@ export type CorrectionProposal = {
   /** Stage H8 ADD_DOOR: an opening stated by its centre in the plan, on a wall that stands (`walls.ts`). */
   wallOpening?: WallOpeningStatement
   /** PLAN (v3.54.19): made by the analyzer from the plan skeleton (BUILD_INTERIOR, ADD_PLAN_OPENING); H8: from the reconciled numeric plan read (the wall operations). */
-  origin: 'REVIEW' | 'SKETCH' | 'CONTROL' | 'METRIC' | 'PLAN' | 'STRUCTURE'
+  /** LOCAL (stage L1): made by the analyzer's own deterministic describer from the source pictures (`describe/local-describer.ts`). */
+  origin: 'REVIEW' | 'SKETCH' | 'CONTROL' | 'METRIC' | 'PLAN' | 'STRUCTURE' | 'LOCAL'
 }
 
 export type PatchStatus = 'COMMITTED' | 'REJECTED_BY_SOURCE' | 'NEEDS_EVIDENCE' | 'UNSUPPORTED_OPERATION' | 'INVALID' | 'STALE_REVISION' | 'DUPLICATE' | 'HELD' | 'ROLLED_BACK' | 'GROUP_ROLLED_BACK' | 'DEFERRED_ROOF_FEATURE' | 'NO_EFFECT'

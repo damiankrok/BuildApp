@@ -19,6 +19,10 @@ import { applyPalette } from './appearance/palette.js'
 import type { PaletteMeasure } from './appearance/palette.js'
 import type { Facade } from './appearance/visibility.js'
 import { chooseDelivered } from './consult/choose.js'
+import { viewsOfRun } from './consult/correct/execute.js'
+import type { BindPicture } from './consult/correct/execute.js'
+import { describeAndApply } from './describe/local-describer.js'
+import type { LocalDescribeRecord } from './describe/local-describer.js'
 import type { ElevationProjection } from './appearance/consumer.js'
 import type { AppearanceObservation } from './appearance/contract.js'
 import { stableJson } from '@buildapp/source-common'
@@ -169,6 +173,14 @@ export type AnalysisOptions = {
    * patches belong to another revision and are not applied (the trace says so and the result keeps the base).
    */
   patchedModel?: { baseSha256: string; model: CanonicalBuildingModel }
+  /**
+   * Stage L1: THE LOCAL DESCRIBER (`describe/local-describer.ts`) — the analyzer's own deterministic readers state what
+   * the remote reader's description stated (the panes a window's elevation draws, a garage door's sections, a dormer on
+   * the side it faces, and the structure as a record), and the statements go through the correction executor on this
+   * run's model before the delivery rules. ON in the phone's local analysis (no remote reader there); absent or OFF, the
+   * run is byte for byte what it was (every consulted path, every recorded replay). Never with `patchedModel`.
+   */
+  localDescribe?: 'ON' | 'OFF'
   /** Override the derived identity. The CLI does, to reproduce a sealed candidate under its sealed name. */
   identity?: Partial<AnalysisIdentity>
   signal?: AbortSignal
@@ -229,6 +241,8 @@ export type AnalysisRun = {
   planDiagnostics: PlanDiagnosticsReport
   /** What each phase cost. Diagnostics only: never part of a result or a hash. */
   phases: PhaseStats[]
+  /** Stage L1: what the local describer stated and what the executor did with it (only with `localDescribe: 'ON'`). */
+  localDescribe?: LocalDescribeRecord
 }
 
 /** The solver's phases, as telemetry phases. */
@@ -648,6 +662,26 @@ async function runAnalysisAt(input: AnalysisInput, options: AnalysisOptions, rea
       ;(reconstruction as { model: typeof reconstruction.model }).model = painted.model
       if (painted.applied.length > 0) trace.record('BUILDING_MODEL', 'PALETTE', 'PASSED', { materials: painted.applied.length })
     }
+    let localDescribe: LocalDescribeRecord | undefined
+    if (options.localDescribe === 'ON' && !options.patchedModel) {
+      // stage L1: the analyzer's own readers describe the house on the pictures the solver registered, and the
+      // statements are executed as a remote reader's were (the same executor, the same catalogue)
+      checkpoint.tick({ subphase: { id: 'LOCAL_DESCRIBE', label: 'describing the elevations' } })
+      const views = viewsOfRun(reconstruction.facadeAlignment.views)
+      const pictures: BindPicture[] = []
+      for (const v of views) {
+        if (pictures.some((q) => q.frameId === v.frameId)) continue
+        const f = graph.coordinateFrames.find((x) => x.id === v.frameId)
+        const r = f ? raster(f) : undefined
+        if (f && r) pictures.push({ n: pictures.length + 1, frameId: f.id, projection: f.roles.projection, transform: { x0: 0, y0: 0, scale: 1 }, raster: r, sourceByteHash: f.variantByteHash })
+      }
+      const printedLevels = metrics.evidence.filter((e) => e.kind === 'LEVEL_DATUM' && typeof e.value === 'number').map((e) => e.value as number)
+      const described = describeAndApply({ model: reconstruction.model, views, pictures, printedLevels, facts: pkg.publishedFacts })
+      ;(reconstruction as { model: typeof reconstruction.model }).model = described.model
+      localDescribe = described.record
+      const kept = described.record.executed.filter((x) => x.status === 'COMMITTED').length
+      trace.record('BUILDING_MODEL', 'LOCAL_DESCRIBE', 'PASSED', { statements: described.record.statements.length, committed: kept, notStated: described.record.notStated.length })
+    }
     if (options.patchedModel) {
       const base = sha256(serializeModel(reconstruction.model))
       // v3.58.0: corrections are made on the model a run DELIVERS — after the delivery rules below — so the base they
@@ -857,7 +891,7 @@ async function runAnalysisAt(input: AnalysisInput, options: AnalysisOptions, rea
     const verificationMs = lap()
     const timings: AnalysisTimings = { acquisitionMs, observationMs, metricExtractionMs, reconstructionMs, compileMs, verificationMs, totalMs: Math.round(mark - t0) }
     checkpoint.end()
-    return { result, pkg, graph, metrics, reconstruction, sceneText, closure, timings, trace: trace.finish('COMPLETED'), planDiagnostics: reconstruction.planDiagnostics, phases: checkpoint.stats() }
+    return { result, pkg, graph, metrics, reconstruction, sceneText, closure, timings, trace: trace.finish('COMPLETED'), planDiagnostics: reconstruction.planDiagnostics, phases: checkpoint.stats(), ...(localDescribe ? { localDescribe } : {}) }
   } catch (error) {
     checkpoint.end()
     const mapped = toAnalysisError(error, signal, { stage: current })
