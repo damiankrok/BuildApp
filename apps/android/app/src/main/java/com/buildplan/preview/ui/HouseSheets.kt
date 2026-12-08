@@ -66,9 +66,7 @@ import com.buildplan.preview.scene.SceneSourceKind
 /**
  * The house menu: the houses on this phone (the open one marked), adding a
  * house from a link, and the ways to the other matters of this house —
- * its stages, its source, and the named place where the cost workspace
- * will stand. Nothing here pretends to exist: Koszty is a row that says it
- * is not built yet, never a page.
+ * its stages, its source, and its costs (K1: the list, with the total).
  *
  * MARCOWKI-UI: the houses are those of ordinary use — the showcase, then the
  * analyses made on this phone. The scenes shipped for development and review
@@ -85,6 +83,8 @@ fun HouseMenuSheet(
     onPick: (SceneEntry) -> Unit,
     onAnalyze: () -> Unit,
     onOpenSheet: (Sheet) -> Unit,
+    /** K1: what has been spent on the open house, or null when its costs are not kept (no row then). */
+    costsTotal: com.buildplan.preview.costs.Money? = null,
 ) {
     HouseSheet(onDismiss) {
         val openKey = preview.scene?.key
@@ -130,9 +130,10 @@ fun HouseMenuSheet(
             PanelGroupLabel(stringResource(R.string.menu_this_house))
             MenuRow(ShellIcons.stages, stringResource(R.string.stages_title), onClick = { onOpenSheet(Sheet.STAGES) })
             MenuRow(ShellIcons.page, stringResource(R.string.menu_source), onClick = { onOpenSheet(Sheet.SOURCE) })
-            // The cost workspace's place, named and closed: a future deep workspace that will keep this
-            // house's context and return here — never an empty tab, never a page that says nothing.
-            MenuRow(ShellIcons.receipt, stringResource(R.string.menu_costs), onClick = null, supporting = stringResource(R.string.menu_costs_not_built))
+            // K1: this house's recorded costs — the list, with the total said here (absent where costs are not kept).
+            costsTotal?.let { total ->
+                MenuRow(ShellIcons.receipt, stringResource(R.string.menu_costs), onClick = { onOpenSheet(Sheet.COSTS) }, supporting = stringResource(R.string.costs_counter, com.buildplan.preview.costs.MoneyText.format(total)))
+            }
             // The analyzer's history apart from ordinary use: one quiet row, never the house list itself (MARCOWKI-UI).
             val development = preview.developmentScenes.size
             if (development > 0) {

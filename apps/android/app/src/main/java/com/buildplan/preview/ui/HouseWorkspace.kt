@@ -131,6 +131,7 @@ import kotlin.math.roundToInt
 fun HouseWorkspace(
     model: PreviewViewModel,
     progress: ProgressViewModel,
+    costs: CostsViewModel,
     analyzer: AnalyzerViewModel,
     sheet: Sheet?,
     /** A house analysed on this phone while this one was open, offered by its key; null when there is none. */
@@ -142,7 +143,7 @@ fun HouseWorkspace(
 ) {
     // v3.56.0: the owner's names for this house's rooms are the rooms' names everywhere the workspace names them
     androidx.compose.runtime.CompositionLocalProvider(LocalOwnerNames provides model.roomNames) {
-        HouseWorkspaceContent(model, progress, analyzer, sheet, readyKey, onOpenSheet, onCloseSheet, onOpenHouse, onAnalyze)
+        HouseWorkspaceContent(model, progress, costs, analyzer, sheet, readyKey, onOpenSheet, onCloseSheet, onOpenHouse, onAnalyze)
     }
 }
 
@@ -150,6 +151,7 @@ fun HouseWorkspace(
 private fun HouseWorkspaceContent(
     model: PreviewViewModel,
     progress: ProgressViewModel,
+    costs: CostsViewModel,
     analyzer: AnalyzerViewModel,
     sheet: Sheet?,
     readyKey: String?,
@@ -161,17 +163,57 @@ private fun HouseWorkspaceContent(
     // A model kept with limitations is said once per house per process, on the status pill; after that the
     // fact stays in the menu and on the source sheet (cycle 1, P1-2).
     var limitedSeen by rememberSaveable { mutableStateOf("") }
+    // K1: the cost list, an in-window modal sheet (the entry card and the notice stand over it); hidden for a guest.
+    var costListOpen by rememberSaveable { mutableStateOf(false) }
+    val costsShown = !model.guestMode && costs.enabled && model.screen is ScreenState.Ready
+    if (!costsShown && (costListOpen || costs.draft != null)) {
+        LaunchedEffect(Unit) {
+            costListOpen = false
+            costs.closeDraft()
+        }
+    }
     val context = Context(
         model, progress, analyzer, readyKey, onOpenSheet, onOpenHouse, onAnalyze,
         limitedSeen = limitedSeen.split('\n').filter { it.isNotEmpty() }.toSet(),
         onLimitedSeen = { key -> limitedSeen = (limitedSeen.split('\n').filter { it.isNotEmpty() } + key).distinct().joinToString("\n") },
+        costs = costs,
+        costsShown = costsShown,
+        costsOverlay = costListOpen || costs.draft != null,
+        onOpenCostList = { costListOpen = true },
+        onAddCost = { costs.startNew() },
     )
+    LaunchedEffect(sheet) {
+        if (sheet == Sheet.COSTS) {
+            onCloseSheet()
+            if (costsShown) costListOpen = true
+        }
+    }
     Box(Modifier.fillMaxSize().background(Palette.Ground)) {
         when (val screen = model.screen) {
             // The loading words are the loader's own, under the house mark (HouseLoaderHost below).
             is ScreenState.Loading -> WorkspaceMessage("", null, context)
             is ScreenState.Failed -> WorkspaceMessage(stringResource(R.string.house_failed), screen, context)
             is ScreenState.Ready -> ReadyWorkspace(model, progress, screen.scene, context, sheet, onCloseSheet)
+        }
+        if (costsShown) {
+            if (costListOpen) CostListSheet(costs, onAdd = { costs.startNew() }, onEdit = { costs.startEdit(it) }, onDismiss = { costListOpen = false })
+            costs.draft?.let { d -> CostEntryCard(costs, d, onDismiss = { costs.closeDraft() }) }
+            costs.notice?.let { n ->
+                androidx.compose.runtime.key(n) {
+                    CostNoticeBar(
+                        notice = n,
+                        onUndo = { costs.undo(n) },
+                        onGone = { costs.consumeNotice(n) },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
+                            .padding(horizontal = Space.m)
+                            .padding(bottom = Space.m + Sizes.tile + Space.s)
+                            .widthIn(max = PANEL_MAX_WIDTH)
+                            .fillMaxWidth(),
+                    )
+                }
+            }
         }
         HouseLoaderHost(loading = model.screen is ScreenState.Loading, failed = model.screen is ScreenState.Failed, onCovering = { model.loaderCovering = it })
     }
@@ -180,8 +222,8 @@ private fun HouseWorkspaceContent(
     if (barred) LaunchedEffect(sheet) { onCloseSheet() }
     when (if (barred) null else sheet) {
         // The stages are the Etapy panel now: the workspace opens it (and closes this request) itself.
-        null, Sheet.STAGES -> Unit
-        Sheet.MENU -> HouseMenuSheet(model, analyzer, onDismiss = onCloseSheet, onPick = { onOpenHouse(it.key) }, onAnalyze = onAnalyze, onOpenSheet = onOpenSheet)
+        null, Sheet.STAGES, Sheet.COSTS -> Unit
+        Sheet.MENU -> HouseMenuSheet(model, analyzer, onDismiss = onCloseSheet, onPick = { onOpenHouse(it.key) }, onAnalyze = onAnalyze, onOpenSheet = onOpenSheet, costsTotal = costs.book?.takeIf { costsShown }?.total)
         Sheet.SOURCE -> SourceSheet(model, analyzer, progress, onDismiss = onCloseSheet, onAnalyze = onAnalyze)
         Sheet.GALLERY -> DevelopmentGallerySheet(model, onDismiss = onCloseSheet, onPick = { onOpenHouse(it.key) })
         Sheet.TOOLS -> ToolsSheet(model, onDismiss = onCloseSheet)
@@ -199,6 +241,13 @@ private class Context(
     val onAnalyze: () -> Unit,
     val limitedSeen: Set<String>,
     val onLimitedSeen: (String) -> Unit,
+    val costs: CostsViewModel,
+    /** K1: the counter and the "+" stand over the house (a house whose costs are kept, not in guest mode). */
+    val costsShown: Boolean,
+    /** The cost list or the entry card is open over the house. */
+    val costsOverlay: Boolean,
+    val onOpenCostList: () -> Unit,
+    val onAddCost: () -> Unit,
 )
 
 @Composable
@@ -216,6 +265,8 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         )
     }
     var hintShown by rememberSaveable { mutableStateOf(true) }
+    // K1: the "+" tile and the small cost menu it grows into (one glass, like a dock tile and its panel).
+    var costMenuOpen by rememberSaveable { mutableStateOf(false) }
     val selected = model.selected
     val view = progress.view
     val motion = LocalMotionPolicy.current
@@ -278,8 +329,16 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
     val docked by remember { derivedStateOf { layersMorph.value == 0f && stagesMorph.value == 0f } }
     val toggle: (DockPanel) -> Unit = { panel ->
         detailsOpen = false
+        costMenuOpen = false
         openName = if (open == panel) null else panel.name
     }
+    val costMorph = remember { Animatable(if (costMenuOpen) 1f else 0f) }
+    LaunchedEffect(costMenuOpen, motion.reduced) {
+        val to = if (costMenuOpen) 1f else 0f
+        if (motion.reduced) costMorph.snapTo(to) else costMorph.animateTo(to, if (costMenuOpen) motion.morphOpen() else motion.morphClose())
+    }
+    if (!context.costsShown && costMenuOpen) LaunchedEffect(Unit) { costMenuOpen = false }
+    BackHandler(enabled = costMenuOpen) { costMenuOpen = false }
 
     BackHandler(enabled = open != null) { openName = null }
     BackHandler(enabled = open == null && detailsOpen) { detailsOpen = false }
@@ -292,7 +351,10 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
     // Only taps made since this screen was composed: a panel restored after a rotation stays open (round D).
     val tapsSeen = remember { mutableIntStateOf(model.taps) }
     LaunchedEffect(model.taps) {
-        if (model.taps > tapsSeen.intValue) openName = null
+        if (model.taps > tapsSeen.intValue) {
+            openName = null
+            costMenuOpen = false
+        }
         tapsSeen.intValue = model.taps
     }
 
@@ -363,7 +425,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         }
         SideEffect {
             // The house holds still while something is open over it; it may turn again once all is closed.
-            model.turntablePaused = open != null || details || sheet != null
+            model.turntablePaused = open != null || details || sheet != null || costMenuOpen || context.costsOverlay
         }
         val sheetMax = minOf(SHEET_MAX, maxHeight * 0.55f)
         Viewport(scene = scene, model = model, modifier = Modifier.fillMaxSize())
@@ -448,6 +510,10 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
                 Box {
                     HousePill(scene, context)
                 }
+                // K1: what has been spent on this house, always in view while its costs are kept
+                context.costs.book?.takeIf { context.costsShown }?.let { book ->
+                    androidx.compose.runtime.key(book.houseId) { CostCounterPill(book.total, onOpen = context.onOpenCostList) }
+                }
                 // On its side a panel is as tall as the column: the status pill steps aside rather than lie under it.
                 if (!(sidePanel && open != null)) StatusPill(context)
             }
@@ -466,7 +532,9 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
             // Above the dock, only while every glass is home: the chosen element's pill, or the gesture hint at first.
             // They stand on the dock's own column, so the foot of the screen reads as one stack.
             val dockLeftDp = with(density) { dockLeft.toDp() }
-            val dockWidthDp = with(density) { dockW.toDp() }
+            // K1: upright, the "+" tile stands at the end of this band; the pills above the dock leave it its place.
+            val fabReserve = if (context.costsShown && !sidePanel) with(density) { (tileH + gap).toDp() } else 0.dp
+            val dockWidthDp = with(density) { dockW.toDp() } - fabReserve
             Column(
                 Modifier
                     .align(Alignment.BottomStart)
@@ -558,6 +626,44 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
                         active = open == DockPanel.STAGES,
                     )
                 },
+            )
+
+            // K1: the "+" tile at the end, above the dock (beside it on a phone on its side), growing as the same
+            // glass into the small cost menu. It steps aside while a dock panel or the details are open.
+            val fabVisible = context.costsShown && (costMenuOpen || (open == null && docked && !details))
+            val fabSlot = if (!fabVisible) {
+                Rect.Zero
+            } else {
+                val top = if (sidePanel) containerH - tileH else dock.top - gap - tileH
+                Rect(containerW - tileH, top, containerW, top + tileH)
+            }
+            val menuW = minOf(containerW, with(density) { COST_MENU_WIDTH.toPx() })
+            val fabFrame = PanelFrame(containerW - menuW, fabSlot.bottom, menuW, (fabSlot.bottom - headerBottom - gap).coerceAtLeast(tileH))
+            val fabTileShown by remember { derivedStateOf { costMorph.value < 1f } }
+            val fabMenuShown by remember(costMenuOpen) { derivedStateOf { costMenuOpen || costMorph.value > 0f } }
+            MorphSurface(
+                progress = { costMorph.value },
+                tile = fabSlot,
+                frame = fabFrame,
+                tileShown = fabTileShown,
+                panelShown = fabMenuShown,
+                tileContent = {
+                    CostFabTile(onOpen = {
+                        openName = null
+                        detailsOpen = false
+                        costMenuOpen = true
+                    })
+                },
+                panelContent = {
+                    CostMenu(
+                        onAdd = {
+                            costMenuOpen = false
+                            context.onAddCost()
+                        },
+                        onClose = { costMenuOpen = false },
+                    )
+                },
+                restAlpha = { recede },
             )
         }
 
@@ -1244,6 +1350,9 @@ private const val VIGNETTE_ALPHA = 0.4f
 
 /** The details sheet's tallest, on a tall screen (and never more than 55 % of it). */
 private val SHEET_MAX = 460.dp
+
+/** The cost menu's width when the "+" has grown into it. */
+private val COST_MENU_WIDTH = 300.dp
 
 /** The details panel's width on a phone on its side. */
 private val SIDE_PANEL_WIDTH = 360.dp

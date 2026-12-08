@@ -31,7 +31,7 @@ private val ShellStateSaver = Saver<ShellState, String>(save = { it.encode() }, 
  * cursor resets then, and with the process, never on a sheet or a task.
  */
 @Composable
-fun AppShell(preview: PreviewViewModel, analyzer: AnalyzerViewModel, progress: ProgressViewModel, initial: ShellState) {
+fun AppShell(preview: PreviewViewModel, analyzer: AnalyzerViewModel, progress: ProgressViewModel, costs: CostsViewModel, initial: ShellState) {
     val motion = rememberSystemMotionPolicy()
     preview.reducedMotion = motion.reduced
     var state by rememberSaveable(stateSaver = ShellStateSaver) { mutableStateOf(initial) }
@@ -44,7 +44,10 @@ fun AppShell(preview: PreviewViewModel, analyzer: AnalyzerViewModel, progress: P
     // A scene from the developer gallery is looked at, never recorded (MARCOWKI-UI): its progress is preview-only.
     LaunchedEffect(preview.scene) {
         val scene = preview.scene
-        progress.bind(scene, development = scene != null && preview.scenes.firstOrNull { it.key == scene.key }?.isDevelopment == true)
+        val development = scene != null && preview.scenes.firstOrNull { it.key == scene.key }?.isDevelopment == true
+        progress.bind(scene, development = development)
+        // K1: the costs belong to the house (its canonical id); a gallery scene records none, like its progress.
+        costs.bind(scene, development = development, table = scene?.let { preview.roomTable(it.key) })
     }
 
     // An analysis on this phone takes minutes in this process: the screen stays on while it runs,
@@ -112,6 +115,7 @@ fun AppShell(preview: PreviewViewModel, analyzer: AnalyzerViewModel, progress: P
             else -> HouseWorkspace(
                 model = preview,
                 progress = progress,
+                costs = costs,
                 analyzer = analyzer,
                 sheet = state.sheet,
                 readyKey = readyKey,

@@ -11,8 +11,9 @@ package com.buildplan.preview.ui
  * gallery, the scenes shipped for development and review, apart from the houses.
  * Since variant C (APK 1356) `STAGES` opens the workspace's Etapy panel rather than a sheet,
  * and `TOOLS` is the full set of views, layers and looks, one tap away in the menu.
+ * K1: `COSTS` is the house's cost list; like `STAGES` the workspace opens it itself (an in-window modal sheet).
  */
-enum class Sheet { MENU, STAGES, SOURCE, GALLERY, TOOLS }
+enum class Sheet { MENU, STAGES, SOURCE, GALLERY, TOOLS, COSTS }
 
 /**
  * A task the owner leaves the house for, and comes back from to the same
@@ -67,7 +68,7 @@ data class ShellState(
         /**
          * The launch extra that opens a surface directly, used for screenshots
          * and shortcuts: `HOUSE` (or the older `MODEL`) for the workspace,
-         * `STAGES`, `SOURCE`, `MENU` or `GALLERY` for the workspace with that sheet, and
+         * `STAGES`, `SOURCE`, `MENU`, `GALLERY` or `COSTS` for the workspace with that sheet, and
          * `ANALYZER` for the task.
          */
         const val EXTRA_PLACE = "com.buildplan.preview.PLACE"

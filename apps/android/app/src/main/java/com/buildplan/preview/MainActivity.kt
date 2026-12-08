@@ -11,6 +11,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.buildplan.preview.render.RenderSurfaceKind
 import com.buildplan.preview.ui.AnalyzerViewModel
+import com.buildplan.preview.ui.CostsViewModel
 import com.buildplan.preview.ui.AppShell
 import com.buildplan.preview.ui.PreviewTheme
 import com.buildplan.preview.ui.PreviewViewModel
@@ -71,7 +72,8 @@ class MainActivity : ComponentActivity() {
                 if (withoutBundled) model.hideBundled()
                 val analyzer: AnalyzerViewModel = viewModel()
                 val progress: ProgressViewModel = viewModel()
-                AppShell(preview = model, analyzer = analyzer, progress = progress, initial = initial)
+                val costs: CostsViewModel = viewModel()
+                AppShell(preview = model, analyzer = analyzer, progress = progress, costs = costs, initial = initial)
             }
         }
     }

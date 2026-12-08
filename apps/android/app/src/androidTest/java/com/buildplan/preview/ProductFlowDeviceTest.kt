@@ -276,7 +276,6 @@ class ProductFlowDeviceTest {
         compose.onNode(evidence.menuButton()).performClick()
         evidence.awaitNode(hasText(evidence.string(R.string.house_saved_heading)))
         evidence.awaitNode(hasText(evidence.string(R.string.menu_costs)))
-        compose.onNode(hasText(evidence.string(R.string.menu_costs_not_built))).assertExists()
         evidence.capture("13-menu")
 
         // 14. The source sheet from the menu: where the model came from, the technical figures folded.

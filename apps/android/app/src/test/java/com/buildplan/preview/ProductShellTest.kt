@@ -72,7 +72,8 @@ class ProductShellTest {
         assertEquals(ShellState().open(Sheet.STAGES), ShellState.decode("stages"))
         assertEquals(ShellState().open(Sheet.MENU), ShellState.decode("house:menu"))
         assertEquals(ShellState().openAnalyzer(), ShellState.decode("ANALYZER"))
-        assertNull("Koszty is not a place", ShellState.decode("COSTS"))
+        // K1: Koszty is built — the house's cost list, opened over the workspace like the stages
+        assertEquals(ShellState().open(Sheet.COSTS), ShellState.decode("COSTS"))
         assertNull(ShellState.decode("nowhere"))
         assertNull(ShellState.decode(null))
     }
@@ -126,9 +127,9 @@ class ProductShellTest {
         for (name in listOf("place_house", "place_model", "place_stages", "place_costs", "place_documents", "empty_costs_body", "empty_documents_body")) {
             assertFalse("$name is a string of the five-place shell", strings.containsKey(name))
         }
-        val costs = strings.getValue("menu_costs_not_built")
-        assertTrue("the cost boundary must say the part is not built", costs.contains("jeszcze nie powstała"))
-        assertFalse("the cost boundary shows a figure: $costs", costs.any { it.isDigit() })
+        // K1 replaced the closed "not built yet" row with the cost list: the boundary string is gone, the costs speak Polish.
+        assertFalse("the closed cost row is gone", strings.containsKey("menu_costs_not_built"))
+        assertEquals("Wydano %1${'$'}s", strings.getValue("costs_counter"))
         val ui = uiDir()
         assertFalse("EmptyPlace.kt is gone", File(ui, "EmptyPlace.kt").exists())
         assertFalse("HouseScreen.kt (the Dom page) is gone", File(ui, "HouseScreen.kt").exists())
