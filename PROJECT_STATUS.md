@@ -27,7 +27,11 @@
   - Rooms from the project page's table, not the 3D model: the scene export writes `roomTable` into the shipped
     Marcówki index entry (18 rows, keys `GROUND#4` …; `roomTableOf` in packages/mobile-scene/src). No scene bytes or hashes
     changed. The other shipped houses have no source table in the repo → whole house / storey / outside only.
-  - Not verified on a device beyond the emulator screenshots listed in the stage report/handoff.
+  - Checks: Android unit tests 633 (22 new), mobile-scene/reference vitest 320, `tsc` clean; `lintDebug` only the
+    pre-existing `DescribingPanel.kt` error. Seen on the bp29 emulator (TCG, very slow, display lagging): counter, + menu,
+    list, edit card with a 3-room split, a border drag (50/14/36 % = 1 300 + 364 + 936 zł) saved, a delete, list at font
+    scale 1.3. NOT seen: the "Cofnij" notice (the lagging display never showed it within its 5 s), the date picker, a new
+    entry with the keyboard, ANIMATOR_DURATION_SCALE=0, a real phone.
 
 - **Stage L1 (2026-12-08, merged into `main`, on the phone in APK 1389): the local analyzer describes the house itself — no
   API, 0 USD.** Report `stage-reports/artifacts/v3650/STAGE_L1.md`, ADR `docs/ADR-L1-LOCAL-DESCRIBER.md`.
