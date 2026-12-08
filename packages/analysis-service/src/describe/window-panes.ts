@@ -40,7 +40,7 @@ export const BAR = {
   /** RGB distance under which a pixel is frame coloured. */
   frameDistance: 46,
   /** Two bars closer than this share of the width are one reading too many: nothing is stated. */
-  minPaneShare: 0.14,
+  minPaneShare: 0.21,
   /** A ridge column: within this RGB distance of the frame colour… */
   ridgeNear: 34,
   /** …with the columns either side farther from it by at least this… */
@@ -48,7 +48,7 @@ export const BAR = {
   /** …on at least this share of the rows. */
   ridgeCover: 0.62,
   /** At most this many vertical bars are stated (more is a grille, named, not stated). */
-  maxBars: 4,
+  maxBars: 2,
 } as const
 
 const px = (r: Raster, x: number, y: number): [number, number, number] => {
