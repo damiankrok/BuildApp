@@ -185,7 +185,8 @@ fun CostMenu(onAdd: () -> Unit, onClose: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(Space.m),
         ) {
             Icon(CostIcons.camera, contentDescription = null, tint = Palette.InkFaint, modifier = Modifier.size(Sizes.icon))
-            Text(stringResource(R.string.costs_menu_scan), style = MaterialTheme.typography.bodyLarge, color = Palette.InkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            // Two lines at most, broken between words (at font scale 1.3 one line cut "paragon" short).
+            Text(stringResource(R.string.costs_menu_scan), style = MaterialTheme.typography.bodyLarge, color = Palette.InkFaint, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             // K1.6: one short word in a badge instead of a second line of small print.
             Text(
                 soon,

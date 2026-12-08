@@ -1,7 +1,6 @@
 package com.buildplan.preview.ui
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -18,15 +17,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DatePicker
@@ -67,7 +60,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -91,6 +83,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.unit.Dp
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.foundation.layout.WindowInsets
@@ -174,25 +167,29 @@ fun CostCardHost(costs: CostsViewModel, link: CostCardLink, returnToTile: Boolea
     val progress = remember { Animatable(if (draft != null) 1f else 0f) }
     val scope = rememberCoroutineScope()
     // Where the glass grows from (while opening and open) and goes back to (while closing); null: the bottom edge.
-    var end by remember { mutableStateOf<MorphEnd?>(null) }
+    // The opening end is decided in the very composition the draft appears in: the "+" glass has stood aside in that
+    // same frame, so the card's glass must already be there, at the menu's place (no frame without either).
+    val openEnd = remember(draft) { draft?.let { link.origin?.let { MorphEnd(it, Palette.GlassDense, Radius.panel, Depth.panel) } } }
+    var closeEnd by remember { mutableStateOf<MorphEnd?>(null) }
+    val end = if (draft != null) openEnd else closeEnd
     val toTile by rememberUpdatedState(returnToTile)
     LaunchedEffect(draft) {
         if (draft != null) {
             shown = draft
             link.alive = true
-            end = link.origin?.let { MorphEnd(it, Palette.GlassDense, Radius.panel, Depth.panel) }
-            backdrop?.capture(scope)
+            backdrop?.ensure(scope)
             if (motion.reduced) progress.snapTo(1f) else progress.animateTo(1f, motion.morphOpen())
         } else if (shown != null) {
-            end = link.tile.takeIf { toTile && link.origin != null && !it.isEmpty }?.let { MorphEnd(it, Palette.Glass, Radius.tile, Depth.tile) }
+            closeEnd = link.tile.takeIf { toTile && link.origin != null && !it.isEmpty }?.let { MorphEnd(it, Palette.Glass, Radius.tile, Depth.tile) }
             if (motion.reduced) progress.snapTo(0f) else progress.animateTo(0f, motion.morphClose())
             shown = null
+            closeEnd = null
             link.alive = false
             link.origin = null
             backdrop?.release()
         }
     }
-    val current = shown ?: return
+    val current = draft ?: shown ?: return
     val book = costs.book ?: return
     val read = { progress.value.coerceIn(0f, 1f) }
     val live by remember { derivedStateOf { progress.value >= CARD_LIVE_AT } }
@@ -201,6 +198,12 @@ fun CostCardHost(costs: CostsViewModel, link: CostCardLink, returnToTile: Boolea
     val ime = WindowInsets.ime
     val geometry = remember { CardGeometry() }
     val frosted = backdrop?.frosted
+    // The frost arrives a moment after the glass (one copy, blurred off the main thread): it fades in, never pops.
+    val frost = remember { Animatable(if (frosted != null) 1f else 0f) }
+    LaunchedEffect(frosted != null) {
+        val to = if (frosted != null) 1f else 0f
+        if (motion.reduced || to == 0f) frost.snapTo(to) else frost.animateTo(to, tween(FROST_IN_MS))
+    }
     Box(
         Modifier
             .fillMaxSize()
@@ -256,7 +259,7 @@ fun CostCardHost(costs: CostsViewModel, link: CostCardLink, returnToTile: Boolea
                 .matteGlass(
                     shape,
                     tint = {
-                        val to = if (frosted != null) Palette.GlassFrost else Palette.GlassOpaque.copy(alpha = 1f)
+                        val to = androidx.compose.ui.graphics.lerp(Palette.GlassOpaque.copy(alpha = 1f), Palette.GlassFrost, if (frosted != null) frost.value else 0f)
                         end?.let { androidx.compose.ui.graphics.lerp(it.tint, to, read()) } ?: to
                     },
                     depth = { end?.let { lerp(it.depth.value, Depth.panel.value, read()).dp } ?: Depth.panel },
@@ -268,7 +271,7 @@ fun CostCardHost(costs: CostsViewModel, link: CostCardLink, returnToTile: Boolea
                                 f.image,
                                 dstOffset = IntOffset((f.origin.x - at.x).roundToInt(), (f.origin.y - at.y).roundToInt()),
                                 dstSize = IntSize(f.image.width * f.scale, f.image.height * f.scale),
-                                alpha = read(),
+                                alpha = read() * frost.value,
                                 filterQuality = FilterQuality.Low,
                             )
                         }
@@ -916,6 +919,9 @@ private const val CARD_WORDS_FROM = 0.85f
 
 /** From this much open the card answers the finger and TalkBack. */
 private const val CARD_LIVE_AT = 0.95f
+
+/** How long the frosted copy takes to fade in under the card's tint. */
+private const val FROST_IN_MS = 220
 
 /** The shade over the house while the card is open: light — the house stays in view — but it takes the gesture. */
 private const val SHADE_ALPHA = 0.28f

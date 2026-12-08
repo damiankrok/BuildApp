@@ -41,12 +41,25 @@ class HouseBackdrop {
 
     private var generation = 0
 
+    /** A copy is being taken or frosted. */
+    private var pending = false
+
+    /** Take and frost a copy unless one is there or on its way (the "+" menu asks first, the card after it). */
+    fun ensure(scope: CoroutineScope) {
+        if (frosted == null && !pending) capture(scope)
+    }
+
     /** Take and frost a new copy; a newer request or a [release] in the meantime drops this one. */
     fun capture(scope: CoroutineScope) {
         val copy = source ?: return
         val gen = ++generation
+        pending = true
         copy(DOWNSCALE) { bitmap ->
-            if (bitmap == null || gen != generation) return@copy
+            if (gen != generation) return@copy
+            if (bitmap == null) {
+                pending = false
+                return@copy
+            }
             val origin = sourceOrigin()
             scope.launch {
                 val image = withContext(Dispatchers.Default) {
@@ -57,7 +70,10 @@ class HouseBackdrop {
                     val out = Frost.frost(pixels, w, h, BLUR_RADIUS, Palette.Ground.toArgb())
                     Bitmap.createBitmap(out, w, h, Bitmap.Config.ARGB_8888).asImageBitmap()
                 }
-                if (gen == generation) frosted = FrostedHouse(image, origin, DOWNSCALE)
+                if (gen == generation) {
+                    frosted = FrostedHouse(image, origin, DOWNSCALE)
+                    pending = false
+                }
             }
         }
     }
@@ -65,6 +81,7 @@ class HouseBackdrop {
     /** Forget the copy (the card is gone): the next card takes a fresh one. */
     fun release() {
         generation++
+        pending = false
         frosted = null
     }
 

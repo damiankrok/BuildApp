@@ -14,13 +14,8 @@ import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -35,6 +30,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.StrokeCap
@@ -229,86 +226,87 @@ fun CostPlanPicker(
     }
     val storeyWords = stringResource(R.string.costs_plan_select_storey, storeyName)
 
-    run {
-        Box(
-            modifier
-                .clip(RoundedCornerShape(Radius.control))
-                .background(PlanInk.Paper),
-        ) {
-            Canvas(
-                Modifier
-                    .fillMaxSize()
-                    .semantics {
-                        contentDescription = description
-                        stateDescription = state
-                        customActions = regions.map { r -> CustomAccessibilityAction(selectWords.getValue(r.id)) { tapRegion(r); true } } +
-                            CustomAccessibilityAction(storeyWords) { tapStorey(); true }
-                    }
-                    .pointerInput(plan) {
-                        awaitEachGesture {
-                            val down = awaitFirstDown(requireUnconsumed = false)
-                            var travelled = 0f
-                            var multi = false
-                            var handled = false
-                            do {
-                                val event = awaitPointerEvent()
-                                val pressed = event.changes.count { it.pressed }
-                                if (pressed >= 2) {
-                                    multi = true
-                                    val z = event.calculateZoom()
-                                    val c = event.calculateCentroid()
-                                    val next = (zoom * z).coerceIn(1f, MAX_ZOOM)
-                                    val base = (c - pan) / zoom
-                                    pan = clampPan(c - base * next + event.calculatePan(), next, size.width.toFloat(), size.height.toFloat())
-                                    zoom = next
-                                    event.changes.forEach { it.consume() }
-                                } else {
-                                    val c = event.changes.firstOrNull { it.id == down.id }
-                                    if (c != null) {
-                                        travelled += c.positionChange().getDistance()
-                                        if (c.isConsumed) handled = true
-                                        if (zoom > 1.01f && travelled > viewConfiguration.touchSlop && !handled) {
-                                            pan = clampPan(pan + c.positionChange(), zoom, size.width.toFloat(), size.height.toFloat())
-                                            c.consume()
-                                        }
+    Box(
+        modifier
+            // K1.6: drawn into its own layer, re-rasterised only when the plan itself changes — a caret blinking in the
+            // card, or the card's own redraws, then cost the plan's thousands of triangles nothing.
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .clip(RoundedCornerShape(Radius.control))
+            .background(PlanInk.Paper),
+    ) {
+        Canvas(
+            Modifier
+                .fillMaxSize()
+                .semantics {
+                    contentDescription = description
+                    stateDescription = state
+                    customActions = regions.map { r -> CustomAccessibilityAction(selectWords.getValue(r.id)) { tapRegion(r); true } } +
+                        CustomAccessibilityAction(storeyWords) { tapStorey(); true }
+                }
+                .pointerInput(plan) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        var travelled = 0f
+                        var multi = false
+                        var handled = false
+                        do {
+                            val event = awaitPointerEvent()
+                            val pressed = event.changes.count { it.pressed }
+                            if (pressed >= 2) {
+                                multi = true
+                                val z = event.calculateZoom()
+                                val c = event.calculateCentroid()
+                                val next = (zoom * z).coerceIn(1f, MAX_ZOOM)
+                                val base = (c - pan) / zoom
+                                pan = clampPan(c - base * next + event.calculatePan(), next, size.width.toFloat(), size.height.toFloat())
+                                zoom = next
+                                event.changes.forEach { it.consume() }
+                            } else {
+                                val c = event.changes.firstOrNull { it.id == down.id }
+                                if (c != null) {
+                                    travelled += c.positionChange().getDistance()
+                                    if (c.isConsumed) handled = true
+                                    if (zoom > 1.01f && travelled > viewConfiguration.touchSlop && !handled) {
+                                        pan = clampPan(pan + c.positionChange(), zoom, size.width.toFloat(), size.height.toFloat())
+                                        c.consume()
                                     }
                                 }
-                            } while (event.changes.any { it.pressed })
-                            if (!multi && !handled && travelled <= viewConfiguration.touchSlop) {
-                                val base = fit(plan.frame, Size(size.width.toFloat(), size.height.toFloat()), PAD.toPx())
-                                val t = PlanTransform(base.scale * zoom, base.tx * zoom + pan.x, base.tz * zoom + pan.y)
-                                val slop = TAP_REACH.toPx() / t.scale
-                                when (val hit = currentStorey.hit(t.toPlan(down.position), slop.toDouble())) {
-                                    PlanHit.Storey -> tapStorey()
-                                    is PlanHit.Region -> plan.region(hit.id)?.let { tapRegion(it) }
-                                    null -> Unit
-                                }
+                            }
+                        } while (event.changes.any { it.pressed })
+                        if (!multi && !handled && travelled <= viewConfiguration.touchSlop) {
+                            val base = fit(plan.frame, Size(size.width.toFloat(), size.height.toFloat()), PAD.toPx())
+                            val t = PlanTransform(base.scale * zoom, base.tx * zoom + pan.x, base.tz * zoom + pan.y)
+                            val slop = TAP_REACH.toPx() / t.scale
+                            when (val hit = currentStorey.hit(t.toPlan(down.position), slop.toDouble())) {
+                                PlanHit.Storey -> tapStorey()
+                                is PlanHit.Region -> plan.region(hit.id)?.let { tapRegion(it) }
+                                null -> Unit
                             }
                         }
-                    },
-            ) {
-                val base = fit(plan.frame, size, PAD.toPx())
-                val t = PlanTransform(base.scale * zoom, base.tx * zoom + pan.x, base.tz * zoom + pan.y)
-                drawStorey(storey, paths, t, selection, fine = true)
-                drawNames(storey, labels, selection, t, measurer, compact)
-            }
-            if (zoom > 1.01f) {
-                // K1.6: an icon, not a word — on a half-width plan the word covered a room.
-                val fitWords = stringResource(R.string.costs_plan_fit)
-                Box(
-                    Modifier
-                        .align(Alignment.TopEnd)
-                        .size(Sizes.touch)
-                        .clickable(role = Role.Button) {
-                            zoom = 1f
-                            pan = Offset.Zero
-                        }
-                        .semantics { contentDescription = fitWords },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Box(Modifier.size(32.dp).background(PlanInk.Badge, CircleShape), contentAlignment = Alignment.Center) {
-                        Icon(ShellIcons.fit, contentDescription = null, tint = PlanInk.OnBadge, modifier = Modifier.size(Sizes.iconSmall))
                     }
+                },
+        ) {
+            val base = fit(plan.frame, size, PAD.toPx())
+            val t = PlanTransform(base.scale * zoom, base.tx * zoom + pan.x, base.tz * zoom + pan.y)
+            drawStorey(storey, paths, t, selection, fine = true)
+            drawNames(storey, labels, selection, t, measurer, compact)
+        }
+        if (zoom > 1.01f) {
+            // K1.6: an icon, not a word — on a half-width plan the word covered a room.
+            val fitWords = stringResource(R.string.costs_plan_fit)
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .size(Sizes.touch)
+                    .clickable(role = Role.Button) {
+                        zoom = 1f
+                        pan = Offset.Zero
+                    }
+                    .semantics { contentDescription = fitWords },
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(Modifier.size(32.dp).background(PlanInk.Badge, CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(ShellIcons.fit, contentDescription = null, tint = PlanInk.OnBadge, modifier = Modifier.size(Sizes.iconSmall))
                 }
             }
         }
@@ -369,6 +367,7 @@ fun PlanThumbnail(plan: CostPlan, storey: StoreyPlan, selection: PlanSelection, 
     val paths = remember(storey) { StoreyPaths(storey) }
     Canvas(
         modifier
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             .clip(RoundedCornerShape(Radius.tick * 3))
             .background(PlanInk.Paper)
             .clearAndSetSemantics { },

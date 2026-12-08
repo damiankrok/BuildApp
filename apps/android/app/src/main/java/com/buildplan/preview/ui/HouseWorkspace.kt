@@ -352,6 +352,13 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         if (motion.reduced || context.costCard.alive) costMorph.snapTo(to) else costMorph.animateTo(to, if (costMenuOpen) motion.morphOpen() else motion.morphClose())
     }
     if (!context.costsShown && costMenuOpen) LaunchedEffect(Unit) { costMenuOpen = false }
+    // K1.6: the house stands still while the "+" menu is open, so its frosted copy for the entry card is taken now,
+    // ready before the card grows; a menu closed without a card lets it go.
+    val backdrop = LocalHouseBackdrop.current
+    val backdropScope = androidx.compose.runtime.rememberCoroutineScope()
+    LaunchedEffect(costMenuOpen) {
+        if (costMenuOpen) backdrop?.ensure(backdropScope) else if (!context.costCard.alive) backdrop?.release()
+    }
     BackHandler(enabled = costMenuOpen) { costMenuOpen = false }
 
     BackHandler(enabled = open != null) { openName = null }
@@ -1367,7 +1374,7 @@ private const val VIGNETTE_ALPHA = 0.4f
 private val SHEET_MAX = 460.dp
 
 /** The cost menu's width when the "+" has grown into it. */
-private val COST_MENU_WIDTH = 300.dp
+private val COST_MENU_WIDTH = 320.dp
 
 /** The details panel's width on a phone on its side. */
 private val SIDE_PANEL_WIDTH = 360.dp
