@@ -12,6 +12,43 @@
 
 ## Current summary (read first)
 
+- **Stage K1.5 (2026-12-08, branch `k15-plan-picker` from main 72090242, not merged, not pushed; APK 1391 built): rooms
+  of a cost picked on a plan of the house.** OWNER: instead of room-name buttons, a top-down plan of each storey drawn
+  from the finished house; tap a room to fill it with its split colour; tap the exterior walls for the whole storey;
+  "Cały dom" / "Na zewnątrz" beside it; under the split bar only percentages.
+  - Where: Kotlin at load time (`costs/FloorPlan.kt`, `costs/RoomRegions.kt`), from the open scene's own triangles —
+    every scene the app opens (shipped, downloaded, analysed on the phone) gets a plan, and no scene byte, hash or the
+    bundle schema changed (`mobile:export-scenes` rewrote identical bytes). A region = a room object's `ROOM_FLOOR` top
+    face; walls = their triangles cut 0.3 m above the storey floor (doors are gaps, windows over a parapet are not),
+    open section ends joined across the wall's thickness (≤ 0.7 m); windows drawn as the glazing's line.
+  - Names (per storey, ambiguity named, never resolved): the model's usage word narrows to table rows of that name;
+    then areas (one row within perimeter × 5 cm, or 2–4 rows summing to it = open plan), propagated only when sure; a
+    storey whose name-confirmed rows are mostly off by more than that tolerance does no area matching. Marcówki ground:
+    all 7 regions named, all 9 rows used once (open plan = Hol / Kuchnia / Salon + Jadalnia; 1.75 m² = Spiżarnia sits
+    exactly on its tolerance, 0.31 m²); attic: 4 named by usage (Korytarz, Łazienka, Pralnia, Pokój #6), 18.3 m² and
+    13.1 m² unnamed (the page's attic areas are 16–20 % under the model's floors). Other five shipped houses: no table →
+    regions called by usage or area; Rukola, Werbena, Jabłonki have no room regions → outline only, storey pickable.
+  - Costs: `RoomShare(RoomRef(regionId, tableKeys), bp)`; store schema 2 (reads schema 1's `roomKey` as a table key;
+    the first save over a schema-1 file keeps it beside as `<file>.schema-1.json`; a newer schema is still never
+    overwritten). K1 shares resolve to a region only where unambiguous (`GROUND#4` → the open-plan region), otherwise stay
+    under the table's name; nothing is rewritten until the owner saves that cost.
+  - UI: `ui/CostPlanView.kt` (paper, light floors, dark exterior / grey interior walls, % badge on each chosen room,
+    chosen outline, storey walls lit, pinch-zoom/pan, TalkBack actions per room and for the storey, `stateDescription`);
+    entry card: chips + storey tabs (with counts) + plan + "Zaznaczone też gdzie indziej" chips + split bar with % only
+    (TalkBack hears name, %, zł); list rows: a small plan per storey touched, the text line kept.
+  - Fixed on the way: unpicking the last room threw (K1, `Shares.reset([])`); the undo notice is 8 s (was 5 s) or the
+    system's recommended time, and fully opaque. The K1 "Cofnij never seen": not a logic bug — on this emulator one
+    `adb input` takes ~6 s, so the 5 s notice had gone when the tap arrived and the tap opened the row beneath.
+  - Checked: Android unit tests 653 (3 skipped, 0 failed; 20 new: plan on the 6 shipped houses, matcher rules on
+    synthetic regions, schema 1 → 2, draft taps), `tsc` clean, mobile-scene vitest 216, `lintDebug` only the
+    pre-existing `DescribingPanel.kt` error; `tests/architecture/android.test.ts` has 4 failures that name files and
+    assets this stage did not touch (OrbitCamera.kt, shipped scene count, materials, palette). On emulator-5570 (bp29,
+    TCG, font scale 1.3, animations 0): plan on both storeys, 1 and 3 rooms, a border drag (53 / 13,67 / 33,33 %),
+    whole storey by the outline, save, list thumbnails, a K1 cost (GROUND#4/#3/#7) shown as region 64 % + Pokój 36 %,
+    delete → "Cofnij" → restored, the schema-1 file kept byte-identical beside the schema-2 one.
+  - NOT checked: a real phone, TalkBack itself, pinch-zoom by two fingers (adb cannot), font scale 1.3 after the
+    word-wrap fix (seen at 1.0), the other houses' plans on the device (drawn off-device only), the date picker.
+
 - **Stage K1 (2026-12-08, branch `k1-costs`, not merged; APK 1390 built): recording real construction costs on the
   phone.** OWNER: a quick way to record what the house actually cost, so it adds up to statistics later.
   - Pure model `apps/android/.../costs/` (no Android/Compose): `Money` exact in groszy (ported from the prototype:
