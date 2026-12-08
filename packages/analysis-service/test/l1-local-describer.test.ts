@@ -116,9 +116,10 @@ describe('readDormers', () => {
     const r = readDormers({ raster: eavesSide(false), x0: 50, x1: 450, eavesRow: 200, ridgeRow: 100, mpp: 0.03 })
     expect(r.status === 'READ' && r.candidates.length).toBe(0)
   })
-  it('states nothing where roof and wall cannot be told apart', () => {
+  it('states nothing where the band the registration gives is not one roof surface', () => {
     const c = canvas(500, 300, [150, 190, 230])
-    c.rect(50, 100, 450, 290, WALL)
+    for (let x = 50; x < 450; x += 20) c.rect(x, 100, x + 9, 290, x % 40 === 10 ? WALL : ROOF)
+    for (let x = 60; x < 450; x += 20) c.rect(x, 100, x + 9, 290, [200, 40, 40])
     expect(readDormers({ raster: c.raster, x0: 50, x1: 450, eavesRow: 200, ridgeRow: 100, mpp: 0.03 }).status).toBe('NOT_READ')
   })
 })

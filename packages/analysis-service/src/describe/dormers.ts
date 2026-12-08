@@ -9,7 +9,9 @@
  *   1. the roof colour is the median of the band's pixels, the wall colour the median of the wall just under the eaves
  *      row (both on this picture, over the side's run);
  *   2. a column is a FRONT column where, in the lower `DORMER.lowerBand` of the band, at least `DORMER.wallCover` of the
- *      pixels are wall coloured (or glass: a dormer's window) and at most `DORMER.roofMax` are roof coloured;
+ *      pixels are neither roof coloured nor sky (its wall, its window, its trim) and at most `DORMER.roofMax` are roof
+ *      coloured (stage L1 log: a wall colour sampled on the facade below is not the dormer's — a modern front mixes
+ *      render, panels and timber);
  *   3. adjacent front columns are one candidate; it is kept only between `DORMER.minWidthM` and `DORMER.maxEaveShare`
  *      of the side's walled run (the executor's own bounds: narrower is a stack, wider is a wing or a storey), and not
  *      within `DORMER.endMarginM` of a side's end (a gable frame, a corner);
@@ -54,6 +56,8 @@ const med = (v: number[]): number => {
   return s.length ? s[Math.floor(s.length / 2)] : 0
 }
 const medianColour = (cs: Array<[number, number, number]>): [number, number, number] => [med(cs.map((c) => c[0])), med(cs.map((c) => c[1])), med(cs.map((c) => c[2]))]
+/** Sky: clearly blue and bright (a render's sky), or near-white paper above a drawing's roof line. */
+const isSky = (c: readonly number[]): boolean => (c[2] > c[0] + 25 && c[2] > 150) || (c[0] > 245 && c[1] > 245 && c[2] > 245)
 const isGlass = (c: readonly number[], wall: readonly number[]): boolean => {
   const l = 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]
   const lw = 0.299 * wall[0] + 0.587 * wall[1] + 0.114 * wall[2]
@@ -69,6 +73,8 @@ export type DormerBandInput = {
   ridgeRow: number
   /** Metres per pixel along the side. */
   mpp: number
+  /** Rows (top, bottom) where the facade's wall colour is sampled; absent: just under the eaves row. */
+  wallRows?: [number, number]
 }
 
 export type DormerCandidate = { box: PixelBox; front: 'FLUSH' | 'SET_BACK'; glazed: boolean; widthM: number; why: string }
@@ -88,11 +94,15 @@ export function readDormers(input: DormerBandInput): DormerReading {
   const step = Math.max(1, Math.floor((x1 - x0) / 120))
   for (let x = x0; x <= x1; x += step) {
     for (let y = ridge + Math.round(0.35 * band); y <= ridge + Math.round(0.75 * band); y += Math.max(1, Math.floor(band / 20))) roofSamples.push(px(r, x, y))
-    for (let y = eaves + 3; y <= eaves + Math.max(6, Math.round(0.25 * band)); y += 2) wallSamples.push(px(r, x, y))
+    const [w0, w1] = input.wallRows ? [Math.round(input.wallRows[0]), Math.round(input.wallRows[1])] : [eaves + 3, eaves + Math.max(6, Math.round(0.25 * band))]
+    for (let y = w0; y <= w1; y += Math.max(1, Math.floor((w1 - w0) / 12))) wallSamples.push(px(r, x, y))
   }
   const roof = medianColour(roofSamples)
   const wall = medianColour(wallSamples)
-  if (dist(roof, wall) < DORMER.minContrast) return { status: 'NOT_READ', code: 'NO_CONTRAST', why: `the roof (rgb ${roof.join(',')}) and the wall under it (rgb ${wall.join(',')}) are too alike on this picture to tell a dormer's front from the slope` }
+  // the roof must be one colour on this picture (a band most of whose pixels take its median): else the band is not the roof
+  let onRoof = 0
+  for (const c of roofSamples) if (dist(c, roof) <= DORMER.colourDistance) onRoof++
+  if (onRoof < 0.6 * roofSamples.length) return { status: 'NOT_READ', code: 'NO_ROOF_BAND', why: `only ${Math.round((onRoof / roofSamples.length) * 100)} % of the band between the model's eaves and ridge rows takes one colour (rgb ${roof.join(',')}): the roof is not where the registration puts it, or not one surface` }
   const lowTop = eaves - Math.max(3, Math.round(DORMER.lowerBand * band))
   const front: boolean[] = []
   for (let x = x0; x <= x1; x++) {
@@ -102,7 +112,7 @@ export function readDormers(input: DormerBandInput): DormerReading {
     for (let y = lowTop; y <= eaves - 2; y++) {
       const c = px(r, x, y)
       if (dist(c, roof) <= DORMER.colourDistance) f++
-      else if (dist(c, wall) <= DORMER.colourDistance || isGlass(c, wall)) w++
+      else if (!isSky(c)) w++
       n++
     }
     front.push(n > 0 && w / n >= DORMER.wallCover && f / n <= DORMER.roofMax)
@@ -140,14 +150,14 @@ export function readDormers(input: DormerBandInput): DormerReading {
       let across = 0
       let n = 0
       for (let x = a + edgeIn; x <= b - edgeIn; x++) {
-        for (let y = eaves - 2; y <= eaves + 2; y++) { const c = px(r, x, y); if (dist(c, wall) <= DORMER.colourDistance || isGlass(c, wall)) across++; n++ }
+        for (let y = eaves - 2; y <= eaves + 2; y++) { const c = px(r, x, y); if (dist(c, roof) > DORMER.colourDistance && !isSky(c)) across++; n++ }
       }
       let glass = 0
       let gn = 0
       for (let x = a + edgeIn; x <= b - edgeIn; x++) for (let y = eavesY; y <= eaves - 2; y++) { if (isGlass(px(r, x, y), wall)) glass++; gn++ }
       const flush = n > 0 && across / n >= 0.6
       const glazed = gn > 0 && glass / gn >= DORMER.glassShare
-      candidates.push({ box: { x0: a, y0: apexY, x1: b, y1: eavesY }, front: flush ? 'FLUSH' : 'SET_BACK', glazed, widthM: Math.round(widthM * 100) / 100, why: `columns ${a}..${b} (${widthM.toFixed(2)} m) are wall coloured over the lower ${Math.round(DORMER.lowerBand * 100)} % of the roof band, under a gable of their own from row ${eavesY} to its apex at row ${apexY}; ${flush ? 'the wall colour runs on across the eaves row (front FLUSH)' : 'the eaves line runs on under it (front SET_BACK)'}; ${glazed ? `${Math.round((glass / gn) * 100)} % glass in its front` : 'no glass read in its front'}` })
+      candidates.push({ box: { x0: a, y0: apexY, x1: b, y1: eavesY }, front: flush ? 'FLUSH' : 'SET_BACK', glazed, widthM: Math.round(widthM * 100) / 100, why: `columns ${a}..${b} (${widthM.toFixed(2)} m) are neither roof nor sky over the lower ${Math.round(DORMER.lowerBand * 100)} % of the roof band, under a gable of their own from row ${eavesY} to its apex at row ${apexY}; ${flush ? 'the wall colour runs on across the eaves row (front FLUSH)' : 'the eaves line runs on under it (front SET_BACK)'}; ${glazed ? `${Math.round((glass / gn) * 100)} % glass in its front` : 'no glass read in its front'}` })
     }
   }
   return { status: 'READ', candidates, roof, wall, why: `roof rgb ${roof.join(',')}, wall rgb ${wall.join(',')}; ${candidates.length} dormer${candidates.length === 1 ? '' : 's'} read${notes.length ? `; not read: ${notes.join('; ')}` : ''}` }

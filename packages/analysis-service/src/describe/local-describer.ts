@@ -244,17 +244,16 @@ export function describeLocally(input: LocalDescribeInput): LocalDescription {
         proposals.push({ proposalId: `local:${id}:sections`, baseRevision, operation: 'SET_MODULE', targetId: id, origin: 'LOCAL', uncertainty: 'MEDIUM', justification: s.why, patch: { picture: pic.n, box: pbox, module: 'GARAGE_SECTIONAL', sections: s.sections } })
         continue
       }
-      // a door whose leaf is all glass is read as glazing (its panes); any other door leaf is not read by this version
-      const glazedDoor = door && (door.assembly?.panels ?? []).length > 0 && (door.assembly?.panels ?? []).every((q) => q.kind === 'LEAF' && q.glazing === 'FULL')
-      if (!win && !glazedDoor) { notStated.push({ subject: id, code: 'NOT_A_WINDOW', why: 'a door leaf that is not all glass: its leaf and glazing are not read by this version' }); continue }
+      // a door leaf is not read: on the evaluation houses a glazed entrance door's sidelight and its leaf's glazing strip
+      // read as bars (a door would have been cut into a window), and a two-leaf terrace door read as one pane (stage L1 log)
+      if (!win) { notStated.push({ subject: id, code: 'NOT_A_WINDOW', why: 'a door leaf: its leaf and glazing are not read by this version (a glazed entrance door\'s sidelight reads as bars)' }); continue }
       if ((o as { head?: unknown }).head) { notStated.push({ subject: id, code: 'SHAPED_HEAD', why: 'a shaped head (raked glazing): its panes are not read by this version' }); continue }
       const read = readPanes(pic.raster, pbox)
       if (read.status !== 'READ') { notStated.push({ subject: id, code: read.code, why: read.why }); continue }
       const panes = read.mullions.length + 1
       const reachesFloor = o.sill <= 0.05
       // the module family and the sash operations: the catalogue's rule on the read panes; one read pane stays one pane
-      if (!win && panes < 2) { notStated.push({ subject: id, code: 'ONE_LEAF', why: `${read.why}: one glazed leaf, which the door already is` }); continue }
-      let chosen = windowModule({ id, openingId: id, divisions: panes, ...(win ?? {}), mullions: read.mullions.length > 0 ? read.mullions : undefined, operations: undefined } as Parameters<typeof windowModule>[0], reachesFloor, { width: o.width })
+      let chosen = windowModule({ ...win, divisions: panes, mullions: read.mullions.length > 0 ? read.mullions : undefined, operations: undefined } as Parameters<typeof windowModule>[0], reachesFloor, { width: o.width })
       if (chosen.divisions && chosen.divisions !== panes) chosen = { module: { type: 'WINDOW_FIXED' }, because: `the picture draws ${panes} pane${panes === 1 ? '' : 's'} where the catalogue would assume ${chosen.divisions}: the drawn pane stands, fixed glazing (no opening symbol is drawn)` }
       const sashes = chosen.module.sashes?.map((q) => q.operation)
       statements.push({ subject: id, operation: 'SET_MODULE', status: 'SOURCE_TRACED', method: `window-panes ${WINDOW_PANES_VERSION} readPanes`, value: { mullions: read.mullions, panes, horizontalBars: read.horizontalBars, module: chosen.module.type, ...(sashes ? { sashes } : {}), moduleStatus: 'DISPLAY_ASSUMPTION', moduleWhy: chosen.because }, frameId: pic.frameId, sourceByteHash: pic.sourceByteHash, box: pbox, why: read.why })
@@ -277,13 +276,19 @@ export function describeLocally(input: LocalDescribeInput): LocalDescription {
     if (ridge === undefined || !(ridge > eaves + 0.5)) { notStated.push({ subject: `dormers:${side}`, code: 'NO_RIDGE', why: `the model gives no ridge above the ${side.toLowerCase()} eaves` }); continue }
     const xa = pxOf(v, range.lo) * pic.transform.scale + pic.transform.x0
     const xb = pxOf(v, range.hi) * pic.transform.scale + pic.transform.x0
-    const reading = readDormers({ raster: pic.raster, x0: xa, x1: xb, eavesRow: rowOf(v, eaves) * pic.transform.scale + pic.transform.y0, ridgeRow: rowOf(v, ridge) * pic.transform.scale + pic.transform.y0, mpp: v.projection.mpp / pic.transform.scale })
+    // the wall's colour is sampled on the middle of the facade (0.35–0.7 of the eaves height), not just under the model's
+    // eaves row: where the model's eaves stand too high, the rows under them are still roof
+    const wallRows: [number, number] = [rowOf(v, 0.7 * eaves) * pic.transform.scale + pic.transform.y0, rowOf(v, 0.35 * eaves) * pic.transform.scale + pic.transform.y0]
+    const reading = readDormers({ raster: pic.raster, x0: xa, x1: xb, eavesRow: rowOf(v, eaves) * pic.transform.scale + pic.transform.y0, ridgeRow: rowOf(v, ridge) * pic.transform.scale + pic.transform.y0, mpp: v.projection.mpp / pic.transform.scale, wallRows })
     if (reading.status !== 'READ') { notStated.push({ subject: `dormers:${side}`, code: reading.code, why: reading.why }); continue }
     if (reading.candidates.length === 0) { notStated.push({ subject: `dormers:${side}`, code: 'NONE_READ', why: reading.why }); continue }
+    // stage L1 (log, iteration 2): on the evaluation houses the band reading named a wing's gable as a dormer (one house
+    // with none) and missed the one wide wall dormer (its front narrows under its own eaves): a dormer reading is NAMED,
+    // TRACE_UNCERTAIN, and not handed to the executor — an invented dormer costs more than a missed one
     reading.candidates.forEach((c, i) => {
-      statements.push({ subject: `dormer:${side}:${i}`, operation: 'ADD_DORMER', status: 'SOURCE_TRACED', method: `dormers ${LOCAL_DORMERS_VERSION}`, value: { front: c.front, glazed: c.glazed, widthM: c.widthM, dormerType: 'GABLE' }, frameId: pic.frameId, sourceByteHash: pic.sourceByteHash, box: c.box, why: c.why })
-      proposals.push({ proposalId: `local:dormer:${side}:${i}`, baseRevision, operation: 'ADD_DORMER', targetId: 'id' in roofFacing ? roofFacing.id : side, origin: 'LOCAL', uncertainty: 'MEDIUM', justification: c.why, patch: { picture: pic.n, box: c.box, dormerType: 'GABLE', front: c.front, glazed: c.glazed } })
+      statements.push({ subject: `dormer:${side}:${i}`, operation: 'ADD_DORMER', status: 'TRACE_UNCERTAIN', method: `dormers ${LOCAL_DORMERS_VERSION}`, value: { front: c.front, glazed: c.glazed, widthM: c.widthM, dormerType: 'GABLE', executed: false }, frameId: pic.frameId, sourceByteHash: pic.sourceByteHash, box: c.box, why: `${c.why}; named, not built: the reading does not tell a dormer from a wing's gable (stage L1)` })
     })
+    void roofFacing
   }
   return { version: LOCAL_DESCRIBER_VERSION, readers: { panes: WINDOW_PANES_VERSION, dormers: LOCAL_DORMERS_VERSION }, baseRevision, structure: structureOf(m, input.printedLevels ?? [], input.facts), statements, proposals, notStated }
 }
