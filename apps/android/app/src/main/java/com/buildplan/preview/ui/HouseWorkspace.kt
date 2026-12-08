@@ -207,7 +207,7 @@ private fun HouseWorkspaceContent(
         }
         if (costsShown) {
             if (costListOpen) CostListSheet(costs, onAdd = { costs.startNew() }, onEdit = { costs.startEdit(it) }, onDismiss = { costListOpen = false })
-            CostCardHost(costs, costCard, returnToTile = !costListOpen)
+            CostCardHost(costs, costCard, overHouse = !costListOpen)
             costs.notice?.let { n ->
                 androidx.compose.runtime.key(n) {
                     CostNoticeBar(

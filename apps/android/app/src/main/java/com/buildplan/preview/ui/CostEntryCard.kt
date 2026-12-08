@@ -150,7 +150,7 @@ private class MorphEnd(val rect: Rect, val tint: Color, val corner: Dp, val dept
  * is nearly the card, as in the dock's [MorphSurface]. With animations off both are a cut.
  *
  * The glass is frosted: a still copy of the house, blurred once ([HouseBackdrop]), drawn under a thin graphite tint
- * ([Palette.GlassFrost]), so the house's colour and light read through it. Without a copy it is the opaque glass.
+ * ([Palette.GlassFrost]), so the house's colour and light read through it. Without a copy, or over the cost list, it is the opaque glass.
  * Either way nothing under it shows through as words, so the dock beneath never stacks a second layer of text.
  *
  * Modal to the end: a light shade over everything else takes every gesture, and a tap on it closes; the title and
@@ -158,7 +158,15 @@ private class MorphEnd(val rect: Rect, val tint: Color, val corner: Dp, val dept
  * up to [CARD_MAX_SHARE] of the height, so the top of the house stays in view.
  */
 @Composable
-fun CostCardHost(costs: CostsViewModel, link: CostCardLink, returnToTile: Boolean) {
+fun CostCardHost(
+    costs: CostsViewModel,
+    link: CostCardLink,
+    /**
+     * The card stands over the house (not over the cost list): it is frosted with the house, and a card grown out of
+     * the "+" goes back into it. Over the list it is chrome over chrome — the opaque glass, rising from the bottom.
+     */
+    overHouse: Boolean,
+) {
     val motion = LocalMotionPolicy.current
     val backdrop = LocalHouseBackdrop.current
     val density = LocalDensity.current
@@ -172,12 +180,12 @@ fun CostCardHost(costs: CostsViewModel, link: CostCardLink, returnToTile: Boolea
     val openEnd = remember(draft) { draft?.let { link.origin?.let { MorphEnd(it, Palette.GlassDense, Radius.panel, Depth.panel) } } }
     var closeEnd by remember { mutableStateOf<MorphEnd?>(null) }
     val end = if (draft != null) openEnd else closeEnd
-    val toTile by rememberUpdatedState(returnToTile)
+    val toTile by rememberUpdatedState(overHouse)
     LaunchedEffect(draft) {
         if (draft != null) {
             shown = draft
             link.alive = true
-            backdrop?.ensure(scope)
+            if (overHouse) backdrop?.ensure(scope)
             if (motion.reduced) progress.snapTo(1f) else progress.animateTo(1f, motion.morphOpen())
         } else if (shown != null) {
             closeEnd = link.tile.takeIf { toTile && link.origin != null && !it.isEmpty }?.let { MorphEnd(it, Palette.Glass, Radius.tile, Depth.tile) }
@@ -191,13 +199,15 @@ fun CostCardHost(costs: CostsViewModel, link: CostCardLink, returnToTile: Boolea
     }
     val current = draft ?: shown ?: return
     val book = costs.book ?: return
-    val read = { progress.value.coerceIn(0f, 1f) }
+    // With animations off the glass is where it is going from the first frame: a cut, not one frame at the "+".
+    val target = if (draft != null) 1f else 0f
+    val read = { if (motion.reduced) target else progress.value.coerceIn(0f, 1f) }
     val live by remember { derivedStateOf { progress.value >= CARD_LIVE_AT } }
     androidx.activity.compose.BackHandler(enabled = draft != null) { costs.closeDraft() }
     val insets = WindowInsets.systemBars.union(WindowInsets.displayCutout).union(WindowInsets.ime)
     val ime = WindowInsets.ime
     val geometry = remember { CardGeometry() }
-    val frosted = backdrop?.frosted
+    val frosted = backdrop?.frosted?.takeIf { overHouse }
     // The frost arrives a moment after the glass (one copy, blurred off the main thread): it fades in, never pops.
     val frost = remember { Animatable(if (frosted != null) 1f else 0f) }
     LaunchedEffect(frosted != null) {
