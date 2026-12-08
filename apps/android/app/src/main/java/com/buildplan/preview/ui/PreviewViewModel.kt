@@ -54,6 +54,9 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     var scenes: List<SceneEntry> by mutableStateOf(repository.entries())
         private set
 
+    /** K1: the published room table of a shipped house (the cost targets), or null when it has none. */
+    fun roomTable(key: String): com.buildplan.preview.costs.RoomTable? = repository.roomTable(key)
+
     /**
      * MARCOWKI-UI: the one house a clean start opens — the scene the exporter marked as the showcase — or null in a
      * build without one (then the first scene, as before).

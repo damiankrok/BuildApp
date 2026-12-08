@@ -1,0 +1,205 @@
+package com.buildplan.preview.ui
+
+import android.app.Application
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.buildplan.preview.costs.Cost
+import com.buildplan.preview.costs.CostBook
+import com.buildplan.preview.costs.CostCategory
+import com.buildplan.preview.costs.CostLoad
+import com.buildplan.preview.costs.CostSave
+import com.buildplan.preview.costs.CostStore
+import com.buildplan.preview.costs.CostTargetChoices
+import com.buildplan.preview.costs.RoomTable
+import com.buildplan.preview.costs.SceneLevelRef
+import com.buildplan.preview.progress.HouseId
+import com.buildplan.preview.scene.ModelScene
+import java.io.File
+import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** What the last change was, for the notice with "Cofnij". Undo puts the book back as it was before it. */
+sealed interface CostNotice {
+    val cost: Cost
+
+    data class Added(override val cost: Cost) : CostNotice
+
+    data class Updated(override val cost: Cost, val before: Cost) : CostNotice
+
+    data class Deleted(override val cost: Cost) : CostNotice
+
+    /** The phone did not keep the change: said once, nothing to undo. */
+    data class SaveFailed(override val cost: Cost) : CostNotice
+}
+
+/** Why the open house's costs are not plain and editable. */
+enum class CostProblem { UNSUPPORTED, CORRUPT, DROPPED }
+
+/**
+ * The open house's recorded costs for the screens: a [CostBook] bound to the house's [HouseId], read from and written
+ * to [CostStore] off the main thread, one write at a time. A house without a canonical id, or a scene from the
+ * developer gallery (several share the showcase's id), records nothing: [enabled] is false and the costs UI hides.
+ */
+class CostsViewModel(application: Application) : AndroidViewModel(application) {
+    private val store = CostStore(File(application.filesDir, "costs"))
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val io = Dispatchers.IO.limitedParallelism(1)
+
+    var book: CostBook? by mutableStateOf(null)
+        private set
+
+    var choices: CostTargetChoices by mutableStateOf(CostTargetChoices(emptyList(), emptyList()))
+        private set
+
+    var problem: CostProblem? by mutableStateOf(null)
+        private set
+
+    var notice: CostNotice? by mutableStateOf(null)
+        private set
+
+    /** Read-only: a newer app wrote this house's costs. */
+    var readOnly: Boolean by mutableStateOf(false)
+        private set
+
+    val enabled: Boolean get() = book != null
+
+    private var boundScene: ModelScene? = null
+    private var boundDevelopment = false
+
+    fun bind(scene: ModelScene?, development: Boolean, table: RoomTable?) {
+        if (scene === boundScene && development == boundDevelopment) return
+        boundScene = scene
+        boundDevelopment = development
+        book = null
+        notice = null
+        draft = null
+        problem = null
+        readOnly = false
+        val house = scene?.let { HouseId.of(it) }
+        choices = CostTargetChoices.of(table, scene?.levels.orEmpty().map { SceneLevelRef(it.index, it.label.ifBlank { null }) })
+        if (scene == null || house == null || development) return
+        viewModelScope.launch {
+            val loaded = withContext(io) { store.load(house) }
+            if (boundScene !== scene) return@launch
+            book = when (loaded) {
+                CostLoad.Missing -> CostBook(house)
+                is CostLoad.Loaded -> {
+                    if (loaded.dropped > 0) problem = CostProblem.DROPPED
+                    loaded.book
+                }
+                is CostLoad.Corrupt -> {
+                    problem = CostProblem.CORRUPT
+                    CostBook(house)
+                }
+                is CostLoad.Unsupported -> {
+                    problem = CostProblem.UNSUPPORTED
+                    readOnly = true
+                    CostBook(house)
+                }
+            }
+        }
+    }
+
+    /** The entry card's contents while it is open (kept here, so a rotation does not lose what was typed). */
+    var draft: CostDraft? by mutableStateOf(null)
+        private set
+
+    fun startNew() {
+        if (book == null || readOnly) return
+        draft = CostDraft(editing = null, today = java.time.LocalDate.now())
+    }
+
+    fun startEdit(id: String) {
+        val cost = book?.cost(id) ?: return
+        if (readOnly) return
+        draft = CostDraft(editing = cost, today = java.time.LocalDate.now())
+    }
+
+    fun closeDraft() {
+        draft = null
+    }
+
+    /** Save the open draft; false while it cannot be saved. [fallbackName] names a cost left without a name. */
+    fun saveDraft(fallbackName: String): Boolean {
+        val d = draft ?: return false
+        val cost = d.toCost(UUID.randomUUID().toString(), System.currentTimeMillis(), fallbackName) ?: return false
+        if (d.editing != null) update(cost) else add(cost)
+        draft = null
+        return true
+    }
+
+    fun deleteDraft() {
+        val editing = draft?.editing ?: return
+        draft = null
+        delete(editing.id)
+    }
+
+    fun add(cost: Cost) = change(CostNotice.Added(cost)) { it.add(cost) }
+
+    fun update(cost: Cost) {
+        val before = book?.cost(cost.id) ?: return
+        change(CostNotice.Updated(cost, before)) { it.update(cost) }
+    }
+
+    fun delete(id: String) {
+        val b = book ?: return
+        val (_, removed) = b.delete(id)
+        if (removed == null) return
+        change(CostNotice.Deleted(removed)) { it.delete(id).first }
+    }
+
+    fun addCategory(label: String): CostCategory.Custom? {
+        val b = book ?: return null
+        if (readOnly) return null
+        val trimmed = label.trim().take(CostCategory.Custom.MAX_LABEL)
+        if (trimmed.isEmpty()) return null
+        b.customCategories.firstOrNull { it.label.equals(trimmed, ignoreCase = true) }?.let { return it }
+        val category = CostCategory.Custom(CostCategory.Custom.PREFIX + UUID.randomUUID().toString().take(12), trimmed)
+        commit(b.addCustomCategory(category), null)
+        return category
+    }
+
+    /** Undo the change [notice] says: the book goes back to what it was before it. */
+    fun undo(notice: CostNotice) {
+        val b = book ?: return
+        val reverted = when (notice) {
+            is CostNotice.Added -> b.delete(notice.cost.id).first
+            is CostNotice.Updated -> if (b.cost(notice.before.id) != null) b.update(notice.before) else b
+            is CostNotice.Deleted -> if (b.cost(notice.cost.id) == null) b.add(notice.cost) else b
+            is CostNotice.SaveFailed -> return
+        }
+        if (this.notice === notice) this.notice = null
+        commit(reverted, null)
+    }
+
+    fun consumeNotice(n: CostNotice) {
+        if (notice === n) notice = null
+    }
+
+    private fun change(n: CostNotice, edit: (CostBook) -> CostBook) {
+        val b = book ?: return
+        if (readOnly) return
+        val next = try {
+            edit(b)
+        } catch (e: IllegalArgumentException) {
+            return
+        }
+        commit(next, n)
+    }
+
+    private fun commit(next: CostBook, n: CostNotice?) {
+        book = next
+        notice = n
+        viewModelScope.launch {
+            val saved = withContext(io) { store.save(next) }
+            if (saved is CostSave.Failed && n != null && book === next) notice = CostNotice.SaveFailed(n.cost)
+        }
+    }
+}

@@ -318,3 +318,50 @@ fun Modifier.fadePastEnd(scroll: androidx.compose.foundation.gestures.Scrollable
         )
     }
 }
+
+/**
+ * A choice as a pill: the chosen one with the mint rim, a wash and a check (or the colour it stands for), every label
+ * full ink. A radio choice by default; a multiple choice says [role] Checkbox. Shared by the named views and the cost
+ * entry's chips.
+ */
+@Composable
+fun PillChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    role: Role = Role.RadioButton,
+    /** A colour the choice stands for (a room in a split), shown as a dot when chosen instead of the check. */
+    dot: Color? = null,
+    enabled: Boolean = true,
+) {
+    val shape = RoundedCornerShape(Radius.pill)
+    val press = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    Row(
+        modifier
+            .heightIn(min = Sizes.touch)
+            .selectable(selected = selected, enabled = enabled, interactionSource = press, indication = androidx.compose.foundation.LocalIndication.current, onClick = onClick, role = role)
+            .pressDip(press)
+            .background(if (selected) Palette.AccentWash else Palette.CardFill, shape)
+            .border(if (selected) 1.5.dp else 1.dp, if (selected) Palette.Accent else Palette.GlassRimHigh, shape)
+            .padding(horizontal = Space.l),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Space.xs),
+    ) {
+        if (selected) {
+            if (dot != null) {
+                Box(Modifier.size(12.dp).background(dot, CircleShape))
+            } else {
+                Icon(ShellIcons.check, contentDescription = null, tint = Palette.Accent, modifier = Modifier.size(Sizes.iconSmall))
+            }
+        }
+        Text(
+            label,
+            style = MaterialTheme.typography.labelLarge,
+            color = if (enabled) Palette.Ink else Palette.InkFaint,
+            fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.SemiBold else null,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}

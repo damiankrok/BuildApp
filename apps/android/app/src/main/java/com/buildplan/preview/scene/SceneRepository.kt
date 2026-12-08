@@ -141,6 +141,10 @@ class SceneRepository(
 ) {
     constructor(assets: AssetManager, downloaded: DownloadedScenes? = null) : this(BundledScenes.fromAssets(assets), downloaded)
 
+    /** K1: the published room table shipped beside a bundled scene; a downloaded analysis carries none (yet). */
+    fun roomTable(key: String): com.buildplan.preview.costs.RoomTable? =
+        com.buildplan.preview.costs.RoomTable.of(bundled.index().firstOrNull { it.key == key }?.roomTable)
+
     fun entries(): List<SceneEntry> {
         val shipped = bundled.catalog()
         val shippedKeys = shipped.mapTo(HashSet()) { it.key }

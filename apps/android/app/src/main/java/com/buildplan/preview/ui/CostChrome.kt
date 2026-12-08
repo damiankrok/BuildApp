@@ -1,0 +1,217 @@
+package com.buildplan.preview.ui
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.buildplan.preview.R
+import com.buildplan.preview.costs.Money
+import com.buildplan.preview.costs.MoneyText
+import kotlin.math.roundToLong
+
+/**
+ * The cost chrome over the house (K1): the total counter under the house pill, the "+" tile that grows into the
+ * small cost menu, and the notice with "Cofnij". All matte glass on the model, one layer each.
+ */
+
+/** The plus and the camera, in the shell's own outline grammar. */
+object CostIcons {
+    private fun outline(name: String, block: androidx.compose.ui.graphics.vector.PathBuilder.() -> Unit): ImageVector =
+        ImageVector.Builder(name = name, defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
+            .path(stroke = SolidColor(Color.Black), strokeLineWidth = 1.75f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round, pathBuilder = block)
+            .build()
+
+    val plus: ImageVector by lazy {
+        outline("Plus") {
+            moveTo(12f, 5f); lineTo(12f, 19f)
+            moveTo(5f, 12f); lineTo(19f, 12f)
+        }
+    }
+
+    val camera: ImageVector by lazy {
+        outline("Camera") {
+            moveTo(3.5f, 8f); lineTo(7.5f, 8f); lineTo(9f, 5.5f); lineTo(15f, 5.5f); lineTo(16.5f, 8f); lineTo(20.5f, 8f); lineTo(20.5f, 19f); lineTo(3.5f, 19f); close()
+            moveTo(15.5f, 13f); curveTo(15.5f, 14.93f, 13.93f, 16.5f, 12f, 16.5f); curveTo(10.07f, 16.5f, 8.5f, 14.93f, 8.5f, 13f); curveTo(8.5f, 11.07f, 10.07f, 9.5f, 12f, 9.5f); curveTo(13.93f, 9.5f, 15.5f, 11.07f, 15.5f, 13f); close()
+        }
+    }
+}
+
+/**
+ * "Wydano 128 450 zł": what has been spent on this house, always in view while the costs are kept. A change counts
+ * up (or down) to the new total; with animations off it is a cut. The figure read out is always the exact total.
+ */
+@Composable
+fun CostCounterPill(total: Money, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+    val motion = LocalMotionPolicy.current
+    val target = total.minorUnits
+    var shown by remember { mutableLongStateOf(target) }
+    val from = remember { mutableLongStateOf(target) }
+    val progress = remember { Animatable(1f) }
+    val latest by rememberUpdatedState(target)
+    LaunchedEffect(target, motion.reduced) {
+        if (motion.reduced || shown == target) {
+            shown = target
+            return@LaunchedEffect
+        }
+        from.longValue = shown
+        progress.snapTo(0f)
+        progress.animateTo(1f, tween(COUNT_MS, easing = MotionPolicy.EmphasizedDecelerate)) {
+            shown = from.longValue + ((latest - from.longValue) * value).roundToLong()
+        }
+        shown = latest
+    }
+    val text = stringResource(R.string.costs_counter, MoneyText.format(Money(shown, total.currency)))
+    val exact = stringResource(R.string.costs_counter, MoneyText.format(total))
+    GlassSurface(modifier = modifier, shape = RoundedCornerShape(Radius.pill)) {
+        Row(
+            Modifier
+                .heightIn(min = Sizes.touch)
+                .clickable(role = Role.Button, onClickLabel = stringResource(R.string.costs_counter_open), onClick = onOpen)
+                // The running figure is not read mid-count: TalkBack hears the total it is counting to, as the state.
+                .semantics(mergeDescendants = true) { stateDescription = exact }
+                .padding(start = Space.m, end = Space.m),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Space.s),
+        ) {
+            Icon(ShellIcons.receipt, contentDescription = null, tint = Palette.Ink, modifier = Modifier.size(Sizes.iconSmall))
+            Text(text, style = MaterialTheme.typography.titleSmall, color = Palette.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.clearAndSetSemantics { })
+        }
+    }
+}
+
+/** The "+" tile at rest: the glass's own words while it is the tile. */
+@Composable
+fun CostFabTile(onOpen: () -> Unit) {
+    val label = stringResource(R.string.costs_fab_open)
+    Box(
+        Modifier
+            .fillMaxSize()
+            .clickable(role = Role.Button, onClick = onOpen)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(CostIcons.plus, contentDescription = null, tint = Palette.Ink, modifier = Modifier.size(Sizes.icon))
+    }
+}
+
+/** The small menu the "+" grows into: add a cost; receipt scanning named, disabled, and said to come later. */
+@Composable
+fun CostMenu(onAdd: () -> Unit, onClose: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(vertical = Space.xs)) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .clickable(role = Role.Button, onClick = onAdd)
+                .padding(start = Space.l, end = Space.xs),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Space.m),
+        ) {
+            Icon(CostIcons.plus, contentDescription = null, tint = Palette.Accent, modifier = Modifier.size(Sizes.icon))
+            Text(stringResource(R.string.costs_menu_add), style = MaterialTheme.typography.bodyLarge, color = Palette.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            val close = stringResource(R.string.costs_fab_close)
+            Box(
+                Modifier
+                    .size(Sizes.touch)
+                    .clickable(role = Role.Button, onClick = onClose)
+                    .semantics { contentDescription = close },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(ShellIcons.close, contentDescription = null, tint = Palette.InkMuted, modifier = Modifier.size(Sizes.iconSmall))
+            }
+        }
+        val soon = stringResource(R.string.costs_menu_scan_soon)
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                // Disabled, and said why in words: not a button that does nothing.
+                .semantics(mergeDescendants = true) { stateDescription = soon }
+                .padding(start = Space.l, end = Space.l, top = Space.xs, bottom = Space.xs),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Space.m),
+        ) {
+            Icon(CostIcons.camera, contentDescription = null, tint = Palette.InkFaint, modifier = Modifier.size(Sizes.icon))
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.costs_menu_scan), style = MaterialTheme.typography.bodyLarge, color = Palette.InkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(soon, style = MaterialTheme.typography.labelMedium, color = Palette.InkMuted, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.clearAndSetSemantics { })
+            }
+        }
+    }
+}
+
+/**
+ * The notice after a save, an edit or a delete, with "Cofnij"; it leaves by itself. Chrome over chrome, so opaque.
+ */
+@Composable
+fun CostNoticeBar(notice: CostNotice, onUndo: () -> Unit, onGone: () -> Unit, modifier: Modifier = Modifier) {
+    LaunchedEffect(notice) {
+        kotlinx.coroutines.delay(NOTICE_MS)
+        onGone()
+    }
+    val text = when (notice) {
+        is CostNotice.Added -> stringResource(R.string.costs_saved, notice.cost.name)
+        is CostNotice.Updated -> stringResource(R.string.costs_updated, notice.cost.name)
+        is CostNotice.Deleted -> stringResource(R.string.costs_deleted, notice.cost.name)
+        is CostNotice.SaveFailed -> stringResource(R.string.costs_save_failed)
+    }
+    GlassSurface(modifier = modifier, shape = RoundedCornerShape(Radius.tile), tint = Palette.GlassOpaque, depth = Depth.panel) {
+        Row(
+            Modifier.heightIn(min = 56.dp).padding(start = Space.l, end = Space.xs),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Space.s),
+        ) {
+            Text(text, style = MaterialTheme.typography.bodyMedium, color = Palette.Ink, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            if (notice !is CostNotice.SaveFailed) {
+                TextButton(onClick = onUndo, modifier = Modifier.heightIn(min = Sizes.touch)) {
+                    Text(stringResource(R.string.costs_undo), color = Palette.Accent, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            } else {
+                Box(Modifier.width(Space.s))
+            }
+        }
+    }
+}
+
+/** How long the counter counts to a new total. */
+private const val COUNT_MS = 650
+
+/** How long a notice stays before it leaves by itself. */
+private const val NOTICE_MS = 5_000L

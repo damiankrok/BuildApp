@@ -247,6 +247,26 @@ data class SceneIndexEntry(
     val objectCount: Int = 0,
     /** MARCOWKI-UI: present on the one scene a clean start opens, with the owner's name for it; absent everywhere else. */
     val showcase: SceneShowcase? = null,
+    /** K1: the project page's room table, on a shipped house that has one; absent everywhere else. */
+    val roomTable: SceneRoomTableDto? = null,
+)
+
+/** K1: `buildapp.published-room-table@1` as the exporter writes it into an index entry (transport, not a model). */
+@Serializable
+data class SceneRoomTableDto(
+    val schema: String = "",
+    val schemaVersion: Int = 0,
+    val source: String = "",
+    val rooms: List<SceneRoomTableRowDto> = emptyList(),
+)
+
+@Serializable
+data class SceneRoomTableRowDto(
+    val key: String = "",
+    val storey: String = "",
+    val index: Int = 0,
+    val label: String = "",
+    val areaM2: Double = 0.0,
 )
 
 /**

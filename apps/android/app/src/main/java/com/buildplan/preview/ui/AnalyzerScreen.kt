@@ -1292,7 +1292,7 @@ private fun Body(text: String) {
 }
 
 @Composable
-private fun fieldColors() = OutlinedTextFieldDefaults.colors(
+internal fun fieldColors() = OutlinedTextFieldDefaults.colors(
     focusedBorderColor = Palette.Ink,
     unfocusedBorderColor = Palette.RuleEmpty,
     focusedLabelColor = Palette.Ink,

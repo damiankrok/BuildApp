@@ -1,0 +1,195 @@
+package com.buildplan.preview.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.buildplan.preview.R
+import com.buildplan.preview.costs.Cost
+import com.buildplan.preview.costs.CostCategory
+import com.buildplan.preview.costs.CostTarget
+import com.buildplan.preview.costs.CostTargetChoices
+import com.buildplan.preview.costs.MoneyText
+
+/**
+ * The cost list (K1): this house's recorded costs, newest first — category, target (rooms with their colours) and
+ * amount — under the total, with the way to add one. A row opens the entry card to edit or delete it. Modal like the
+ * card: an opaque sheet on a scrim that takes the gesture and closes; its head stands outside the scroll.
+ */
+@Composable
+fun CostListSheet(costs: CostsViewModel, onAdd: () -> Unit, onEdit: (String) -> Unit, onDismiss: () -> Unit) {
+    val book = costs.book ?: return
+    val choices = costs.choices
+    androidx.activity.compose.BackHandler(onBack = onDismiss)
+    Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Palette.Scrim.copy(alpha = 0.6f))
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false).consume()
+                        do {
+                            val event = awaitPointerEvent()
+                            event.changes.forEach { it.consume() }
+                        } while (event.changes.any { it.pressed })
+                        onDismiss()
+                    }
+                }
+                .clearAndSetSemantics { },
+        )
+        BoxWithConstraints(Modifier.fillMaxSize().statusBarsPadding().padding(top = Space.xxl), contentAlignment = Alignment.BottomCenter) {
+            Column(
+                Modifier
+                    .widthIn(max = Sizes.contentMax)
+                    .fillMaxWidth()
+                    .heightIn(max = maxHeight)
+                    .solidToFinger()
+                    .background(Palette.Sheet, RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet))
+                    .navigationBarsPadding(),
+            ) {
+                val count = book.costs.size
+                PanelHeader(
+                    title = stringResource(R.string.costs_list_title),
+                    closeLabel = stringResource(R.string.costs_close),
+                    onClose = onDismiss,
+                    supporting = pluralStringResource(R.plurals.costs_list_count, count, count),
+                    modifier = Modifier.padding(top = Space.s),
+                )
+                Column(Modifier.padding(horizontal = Space.l), verticalArrangement = Arrangement.spacedBy(Space.s)) {
+                    Text(
+                        stringResource(R.string.costs_counter, MoneyText.format(book.total)),
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = Palette.Ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    costs.problem?.let { p ->
+                        Text(
+                            stringResource(
+                                when (p) {
+                                    CostProblem.UNSUPPORTED -> R.string.costs_problem_unsupported
+                                    CostProblem.CORRUPT -> R.string.costs_problem_corrupt
+                                    CostProblem.DROPPED -> R.string.costs_problem_dropped
+                                },
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Palette.InkMuted,
+                        )
+                    }
+                    if (!costs.readOnly) {
+                        InkButton(stringResource(R.string.costs_menu_add), onClick = onAdd, icon = CostIcons.plus, modifier = Modifier.padding(bottom = Space.s))
+                    }
+                }
+                PanelRule(inset = 0.dp)
+                val list = rememberLazyListState()
+                val rows = book.newestFirst
+                if (rows.isEmpty()) {
+                    Text(
+                        stringResource(R.string.costs_list_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Palette.InkMuted,
+                        modifier = Modifier.padding(Space.l),
+                    )
+                }
+                LazyColumn(
+                    state = list,
+                    modifier = Modifier.fillMaxWidth().weight(1f, fill = false).fadeBelowFold(list, Palette.Sheet),
+                    contentPadding = PaddingValues(bottom = Space.xl),
+                ) {
+                    items(rows, key = { it.id }) { cost ->
+                        CostRow(cost, book.customCategories, choices, enabled = !costs.readOnly, onClick = { onEdit(cost.id) })
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CostRow(cost: Cost, custom: List<CostCategory.Custom>, choices: CostTargetChoices, enabled: Boolean, onClick: () -> Unit) {
+    val category = categoryLabel(cost.categoryKey, custom)
+    val minorWord = stringResource(R.string.costs_list_minor)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .clickable(enabled = enabled, role = Role.Button, onClickLabel = stringResource(R.string.costs_list_edit), onClick = onClick)
+            .padding(horizontal = Space.l, vertical = Space.s),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Space.m),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(cost.name, style = MaterialTheme.typography.bodyLarge, color = Palette.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                if (cost.minor) "$category · $minorWord" else category,
+                style = MaterialTheme.typography.bodySmall,
+                color = Palette.InkMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            TargetLine(cost.target, choices)
+        }
+        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(MoneyText.format(cost.amount), style = MaterialTheme.typography.titleSmall, color = Palette.Ink, maxLines = 1)
+            Text(shortDayText(cost.date), style = MaterialTheme.typography.bodySmall, color = Palette.InkMuted, maxLines = 1)
+        }
+        if (enabled) Icon(ShellIcons.chevronRight, contentDescription = null, tint = Palette.InkMuted, modifier = Modifier.size(Sizes.iconSmall))
+    }
+}
+
+/** The target in one line; rooms each with their colour from the split and their share. */
+@Composable
+private fun TargetLine(target: CostTarget, choices: CostTargetChoices) {
+    if (target !is CostTarget.Rooms) {
+        Text(targetText(target, choices), style = MaterialTheme.typography.bodySmall, color = Palette.InkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        return
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+        target.shares.forEachIndexed { i, share ->
+            if (i >= ROOMS_IN_ROW) return@forEachIndexed
+            Box(Modifier.size(8.dp).background(RoomColors.of(i), CircleShape))
+            val words = if (target.shares.size > 1) "${roomLabel(share.roomKey, choices)} ${percentText(share.basisPoints)} %" else roomLabel(share.roomKey, choices)
+            Text(words, style = MaterialTheme.typography.bodySmall, color = Palette.InkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        }
+        if (target.shares.size > ROOMS_IN_ROW) Text("+${target.shares.size - ROOMS_IN_ROW}", style = MaterialTheme.typography.bodySmall, color = Palette.InkMuted, maxLines = 1)
+    }
+}
+
+/** How many rooms a list row names before "+n". */
+private const val ROOMS_IN_ROW = 3

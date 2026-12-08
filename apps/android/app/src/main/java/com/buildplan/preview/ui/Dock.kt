@@ -767,24 +767,7 @@ private fun HiddenLine(scene: ModelScene, state: ViewerState, onShowAll: () -> U
 
 /** One named view: a pill; the one on screen with the mint rim and a check. */
 @Composable
-private fun ViewChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(Radius.pill)
-    val press = remember { MutableInteractionSource() }
-    Row(
-        Modifier
-            .heightIn(min = Sizes.touch)
-            .selectable(selected = selected, interactionSource = press, indication = LocalIndication.current, onClick = onClick, role = Role.RadioButton)
-            .pressDip(press)
-            .background(if (selected) Palette.AccentWash else Palette.CardFill, shape)
-            .border(if (selected) 1.5.dp else 1.dp, if (selected) Palette.Accent else Palette.GlassRimHigh, shape)
-            .padding(horizontal = Space.l),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Space.xs),
-    ) {
-        if (selected) Icon(ShellIcons.check, contentDescription = null, tint = Palette.Accent, modifier = Modifier.size(Sizes.iconSmall))
-        Text(label, style = MaterialTheme.typography.labelLarge, color = Palette.Ink, fontWeight = if (selected) FontWeight.SemiBold else null, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
+private fun ViewChip(label: String, selected: Boolean, onClick: () -> Unit) = PillChip(label, selected, onClick)
 
 /**
  * The Etapy panel (round D). It opens LOW — the head (what is saved, and nothing when nothing is), the
@@ -968,7 +951,7 @@ private const val PLAYBACK_STEP_MS = 750L
  * drawn only (a layer scale), so nothing beside it moves; none with animations off.
  */
 @Composable
-private fun Modifier.pressDip(source: MutableInteractionSource): Modifier {
+internal fun Modifier.pressDip(source: MutableInteractionSource): Modifier {
     val motion = LocalMotionPolicy.current
     val pressed by source.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed && !motion.reduced) PRESS_SCALE else 1f, tween(PRESS_MS), label = "pressDip")

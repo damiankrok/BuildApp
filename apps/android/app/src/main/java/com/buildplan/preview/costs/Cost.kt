@@ -1,0 +1,148 @@
+package com.buildplan.preview.costs
+
+import com.buildplan.preview.progress.ConstructionStageKey
+import java.time.LocalDate
+
+/** The nature of an expense: the groupings the statistics will report on. Anything finer is a category. */
+enum class CostType { MATERIAL, LABOR, SERVICE, TRANSPORT, RENTAL, FORMALITIES, OTHER }
+
+/**
+ * One room's share of a cost, in basis points (10 000 = 100 %). A share, never an amount: no split can turn one
+ * 1 000 zł cost into more than 1 000 zł. The room is named by the project page's room table key (`GROUND#4`), which
+ * survives a regeneration of the model; a 3D room id would not.
+ */
+data class RoomShare(val roomKey: String, val basisPoints: Int) {
+    init {
+        require(roomKey.isNotBlank()) { "a room share names its room" }
+        require(basisPoints in 0..Shares.FULL) { "a room share is within 0..${Shares.FULL} bp (was $basisPoints)" }
+    }
+}
+
+/** What a cost is for. It classifies the one amount and never adds another. */
+sealed interface CostTarget {
+    /** The whole house, or the build as a whole (a permit, a site toilet). */
+    data object WholeHouse : CostTarget
+
+    /** One storey, by its key: the room table's storey (`GROUND`, `ATTIC`) or, without a table, `LEVEL#<index>`. */
+    data class Storey(val storeyKey: String) : CostTarget {
+        init {
+            require(storeyKey.isNotBlank()) { "a storey target names its storey" }
+        }
+    }
+
+    /**
+     * One room or several, in the order the owner picked them (that order gives each its colour and breaks ties when
+     * groszy are shared out). The shares sum to exactly 10 000 bp.
+     */
+    data class Rooms(val shares: List<RoomShare>) : CostTarget {
+        init {
+            require(shares.isNotEmpty()) { "a rooms target names at least one room" }
+            require(shares.map { it.roomKey }.toSet().size == shares.size) { "a room appears once in a cost's split" }
+            require(shares.sumOf { it.basisPoints } == Shares.FULL) { "room shares sum to ${shares.sumOf { it.basisPoints }} bp, not ${Shares.FULL}" }
+        }
+
+        val roomKeys: List<String> get() = shares.map { it.roomKey }
+
+        /** Each room's part of [amount], exact to the grosz and summing to it ([Shares.allocate]). */
+        fun split(amount: Money): List<Pair<RoomShare, Money>> = shares.zip(Shares.allocate(amount, shares.map { it.basisPoints }))
+    }
+
+    /** Outside the house: the plot, the fence, the drive, the garden. */
+    data object Outside : CostTarget
+}
+
+/**
+ * One recorded expense of one house.
+ *
+ * [amount] is the gross amount actually paid and the only figure totals are built from. The category, the "drobne"
+ * flag, the target, the type and the stage classify that same money. [date] is a calendar day with no time zone.
+ * The id is stable across edits; [createdAtEpochMs] never changes after the first save.
+ *
+ * @property minor "Drobne / akcesoria": nails, screws, cleaners bought for this category — the same category, flagged,
+ *   so a later statistic can say "główne 2 600 + drobne 600".
+ */
+data class Cost(
+    val id: String,
+    val name: String,
+    val amount: Money,
+    val date: LocalDate,
+    val categoryKey: String,
+    val minor: Boolean,
+    val target: CostTarget,
+    val type: CostType,
+    val stage: ConstructionStageKey?,
+    val quantity: Quantity?,
+    val note: String?,
+    val createdAtEpochMs: Long,
+    val updatedAtEpochMs: Long,
+) {
+    init {
+        require(id.isNotBlank()) { "a cost has an id" }
+        require(name.isNotBlank() && name.length <= MAX_NAME) { "cost $id: a name of 1..$MAX_NAME characters" }
+        require(name == name.trim()) { "cost $id: the name is stored trimmed" }
+        require(amount.isPositive) { "cost $id: the amount paid is positive (refunds are not recorded yet)" }
+        require(categoryKey.isNotBlank()) { "cost $id: a category" }
+        require(note == null || (note.isNotBlank() && note.length <= MAX_NOTE)) { "cost $id: a note is text of at most $MAX_NOTE characters, or absent" }
+        require(updatedAtEpochMs >= createdAtEpochMs) { "cost $id: updated before it was created" }
+    }
+
+    companion object {
+        const val MAX_NAME = 120
+        const val MAX_NOTE = 1_000
+    }
+}
+
+/**
+ * Splitting one amount between rooms, exactly.
+ *
+ * Shares are integer basis points summing to [FULL]. Money is split by the largest-remainder method in the minor
+ * unit: each room first gets the floor of its exact part, then the groszy left over go one each to the rooms with the
+ * largest remainders, ties going to the room picked first. The parts always sum to the amount, and the same input
+ * gives the same parts on every phone.
+ */
+object Shares {
+    const val FULL = 10_000
+
+    /** [n] equal shares; the basis points that do not divide go one each to the first rooms. */
+    fun equal(n: Int): List<Int> {
+        require(n > 0) { "at least one room" }
+        val base = FULL / n
+        val rest = FULL % n
+        return List(n) { i -> base + if (i < rest) 1 else 0 }
+    }
+
+    fun allocate(amount: Money, shares: List<Int>): List<Money> {
+        require(shares.isNotEmpty() && shares.all { it in 0..FULL } && shares.sum() == FULL) { "shares are 0..$FULL bp and sum to $FULL" }
+        require(!amount.isNegative) { "a split amount is not negative" }
+        val exact = shares.map { Math.multiplyExact(amount.minorUnits, it.toLong()) }
+        val floors = exact.map { it / FULL }
+        var left = amount.minorUnits - floors.sum()
+        val order = shares.indices.sortedWith(compareByDescending<Int> { exact[it] % FULL }.thenBy { it })
+        val parts = floors.toMutableList()
+        for (i in order) {
+            if (left == 0L) break
+            parts[i] += 1
+            left -= 1
+        }
+        return parts.map { Money(it, amount.currency) }
+    }
+
+    /**
+     * Move the divider between room [divider] and room [divider] + 1 to [positionBp] of the bar (0..[FULL]), snapped
+     * to [step] and held between its neighbouring dividers. Only the two rooms beside it change; the sum stays [FULL].
+     */
+    fun moveDivider(shares: List<Int>, divider: Int, positionBp: Int, step: Int = 100): List<Int> {
+        require(divider in 0 until shares.size - 1) { "divider $divider of ${shares.size - 1}" }
+        val before = shares.take(divider).sum()
+        val after = before + shares[divider] + shares[divider + 1]
+        val snapped = if (step > 1) Math.floorDiv(positionBp + step / 2, step) * step else positionBp
+        val at = snapped.coerceIn(before, after)
+        return shares.toMutableList().also {
+            it[divider] = at - before
+            it[divider + 1] = after - at
+        }
+    }
+
+    /** Re-split after the picked rooms changed: equal shares in the new order. */
+    fun reset(roomKeys: List<String>): List<RoomShare> = roomKeys.zip(equal(roomKeys.size)).map { (k, bp) -> RoomShare(k, bp) }
+}
