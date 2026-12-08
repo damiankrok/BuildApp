@@ -103,9 +103,17 @@ describe('the bundle, run as the phone runs it, gives the desktop pipeline’s b
     expect(done.metrics.memory.peakRssBytes).toBeGreaterThan(0)
     expect(done.sources.assets.length).toBe(done.summary.counts.assets)
     expect(done.sources.pageHash).toMatch(/^[0-9a-f]{64}$/)
-    // and it is the very scene the analyzer API served for this link (captured in BUILDAPP-03Y1)
+    // and, without the stage L1 local describer (which the phone adds and the analyzer API's deterministic path does not
+    // run), it is the very scene the analyzer API served for this link (captured in BUILDAPP-03Y1)
     const served = readFileSync(join(import.meta.dirname, '../../android/app/src/test/resources/analyzer-contract-current/scene.json'))
-    expect(readFileSync(join(result.outDir, 'scene.json')).equals(served)).toBe(true)
+    const wiring = fixtureWiring()
+    const recogniser = inlineRecogniser({ paths: workspaceAssetPaths() })
+    try {
+      const plain = await runAnalysis({ kind: 'URL', url: fixturePageUrl(FIXTURE_PROJECTS.larchfield) }, { adapters: wiring.adapters, deps: wiring.deps, cache: memoryByteCache(), recogniser })
+      expect(Buffer.from(plain.sceneText, 'utf8').equals(served)).toBe(true)
+    } finally {
+      await recogniser.release()
+    }
   })
 
   it('Holloway: a second building, every hash equal to the desktop runAnalysis', async () => {
