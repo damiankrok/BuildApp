@@ -128,8 +128,23 @@ function structureOf(m: CanonicalBuildingModel, printed: readonly number[], fact
       meets: [],
     })
   }
-  // a roof of planes (a ROOF assembly) is one roof
-  for (const a of m.assemblies.filter((x) => x.kind === 'ROOF')) {
+  // a roof of planes (a ROOF assembly) is one roof; planes no assembly holds yet (before the delivery rules join them)
+  // are one roof per connected group (planes whose outlines touch)
+  const held = new Set(m.assemblies.flatMap((a) => (a.kind === 'ROOF' ? ((a as { planeIds?: string[] }).planeIds ?? []) : [])))
+  const loose = m.roofPlanes.filter((p) => !held.has(p.id) && !/dormer/.test(p.id))
+  const groups: Array<{ id: string; kind: 'ROOF'; classification: string; planeIds: string[] }> = []
+  const near = (a: (typeof loose)[number], b: (typeof loose)[number]): boolean => a.boundary.some((p) => b.boundary.some((q) => Math.hypot(p.x - q.x, p.z - q.z) < 0.05))
+  for (const p of loose) {
+    const into = groups.filter((g) => g.planeIds.some((id) => near(p, loose.find((q) => q.id === id) as (typeof loose)[number])))
+    if (into.length === 0) groups.push({ id: `planes:${p.id}`, kind: 'ROOF', classification: 'OTHER', planeIds: [p.id] })
+    else { into[0].planeIds.push(p.id); for (const g of into.slice(1)) { into[0].planeIds.push(...g.planeIds); groups.splice(groups.indexOf(g), 1) } }
+  }
+  for (const g of groups) {
+    const ps = m.roofPlanes.filter((p) => g.planeIds.includes(p.id))
+    const falls = new Set(ps.map((p) => `${Math.round(p.downslope.x)},${Math.round(p.downslope.z)}`))
+    g.classification = falls.size >= 4 ? 'HIP' : falls.size === 2 ? 'GABLE' : 'OTHER'
+  }
+  for (const a of [...m.assemblies.filter((x) => x.kind === 'ROOF'), ...groups]) {
     const planes = m.roofPlanes.filter((p) => (a as { planeIds?: string[] }).planeIds?.includes(p.id))
     if (planes.length === 0 || roofs.some((r) => r.id === a.id)) continue
     const xs = planes.flatMap((p) => p.boundary.map((q) => q.x))
