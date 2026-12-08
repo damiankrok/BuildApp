@@ -12,6 +12,40 @@
 
 ## Current summary (read first)
 
+- **Stage K1.6 (2026-12-08, branch `k16-cost-look` from main c25e54d1, not merged, not pushed; APK 1392 built): the
+  cost flow made to look right.** OWNER: "it looks bad" — two storeys side by side, the "+" morphs into the card, a
+  milky glass card with the house visible, far less text.
+  - Card: `CostCardHost` (`ui/CostEntryCard.kt`). The "+" menu's glass is handed over to the card in the same frame
+    (`CostCardLink`: the `MorphSurface` reports where its glass stands, `onGlass`) and grows on into it along the dock's
+    morph spring — rectangle, corner, tint, depth; words only from 85 % of the way; on close it shrinks back into the
+    "+" tile. Opened from the list it rises from the bottom over the opaque glass. Animations off: a cut. Bottom-anchored,
+    as tall as its content up to 78 % of the height; title and actions outside the scroll; the scroll's last rows fade
+    into the glass (`fadeContentBelowFold`). A light shade (28 %) takes every gesture; a tap on it or Back closes.
+  - Frost: the model is Filament's own surface, which the window cannot blur live. While the menu/card is open the
+    house is paused, so one copy of the surface (`FilamentCanvas.snapshot`: PixelCopy on SurfaceView, API 24, or
+    TextureView's bitmap), 8× smaller, blurred once off the main thread (`ui/Frost.kt`, three box passes, held under
+    150/255), is drawn inside the card's glass, aligned to the surface, under `Palette.GlassFrost` (72 % graphite).
+    Same path on API 26 and 34; no RenderEffect, no new dependency. No copy, or over the list → the opaque glass.
+    Muted ink keeps ≥ 4.5:1 over a pure-white copy (`CostCardGlassTest`).
+  - Plans: every storey's plan at once, two to a row at one scale (cells of one size, each fitted to the house's one
+    frame), storey name above each, a check on the name when the whole storey is chosen; three+ wrap. Pinch-zoom per
+    plan stays; a button beside "Na co" stacks them full width for small rooms. Half-width plans write a room name only
+    where it fits whole. The plan is drawn into its own layer (re-rasterised only when it changes). Tabs and the
+    "Zaznaczone też gdzie indziej" chips are gone (chips remain only for rooms no plan can show).
+  - Words: 19 strings removed (hints under amount and name, "Wpisywane wcześniej", "Wybierz kategorię", the "drobne"
+    explanation, the plan and split hints, "Cała kwota przypada…", "Cała kondygnacja: …", the stage note, "Koszty"
+    title, …); "wkrótce · w subskrypcji" → a "wkrótce" badge; list head = the total; list row: category and a non-room
+    target on one line, no chevron; empty list "Brak kosztów.". 2 strings added (the plans' layout button).
+  - Checked: Android unit tests 659 (3 skipped, 0 failed; 6 new in `CostCardGlassTest`); `lintDebug` only the
+    pre-existing `DescribingPanel.kt` error; `previewApks` 1392. On emulator-5570 (bp29, TCG, `-gpu guest`, font scale
+    1.3 as found): menu at 1.3, card grown from the menu (hand-over frame and landing-at-tile frame recorded), frosted
+    card over the REALISTIC and the pale CLAY look, keyboard up, two rooms on two storeys in one go (50/50 split),
+    whole storey by the outline (check + lit walls), stacked plans, tap outside closes without touching the house,
+    save → notice, edit over the list (opaque), delete, animations off (cut). Screens: scratchpad `k16/`.
+  - NOT checked: the morph's in-between frames (the emulator composes ~1 frame/s; only its first and last frames were
+    caught), a real phone, TalkBack, two-finger pinch on a half-width plan, a house with three storeys, landscape.
+    For speed the device run used the CLAY look with "Żywy dom" off for part of it (app prefs restored afterwards).
+
 - **Stage K1.5 (2026-12-08, branch `k15-plan-picker` from main 72090242, not merged, not pushed; APK 1391 built): rooms
   of a cost picked on a plan of the house.** OWNER: instead of room-name buttons, a top-down plan of each storey drawn
   from the finished house; tap a room to fill it with its split colour; tap the exterior walls for the whole storey;
