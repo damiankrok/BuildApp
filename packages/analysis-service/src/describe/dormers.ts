@@ -122,12 +122,12 @@ export function readDormers(input: DormerBandInput): DormerReading {
       if (widthM < DORMER.minWidthM) continue
       if (widthM > DORMER.maxEaveShare * sideM) { notes.push(`a wall-coloured run ${widthM.toFixed(2)} m wide is more than ${DORMER.maxEaveShare * 100} % of the side: a wing or a storey, not a dormer`); continue }
       if ((a - x0) * mpp < DORMER.endMarginM || (x1 - b) * mpp < DORMER.endMarginM) { notes.push(`a wall-coloured run at the side's end (${((a - x0) * mpp).toFixed(2)}..${((b - x0) * mpp).toFixed(2)} m): a gable frame or a corner, not a dormer`); continue }
-      // its own eaves: where the wall colour stops going up at the run's edges; its apex: at the run's middle
+      // its own eaves: where its front stops going up at the run's edges (the first roof-coloured pixel: its own roof);
+      // its apex: the same at the run's middle (a window in its front is passed through, never the roof)
       const upTo = (x: number): number => {
         let y = eaves - 2
-        while (y > ridge - Math.round(0.2 * band)) {
-          const c = px(r, x, y)
-          if (!(dist(c, wall) <= DORMER.colourDistance || isGlass(c, wall))) break
+        while (y > ridge) {
+          if (dist(px(r, x, y), roof) <= DORMER.colourDistance) break
           y--
         }
         return y + 1

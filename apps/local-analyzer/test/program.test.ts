@@ -62,7 +62,7 @@ const desktopHashes = async (code: string): Promise<Record<string, string>> => {
   const wiring = fixtureWiring()
   const recogniser = inlineRecogniser({ paths: workspaceAssetPaths() })
   try {
-    const run = await runAnalysis({ kind: 'URL', url: fixturePageUrl(code) }, { adapters: wiring.adapters, deps: wiring.deps, cache: memoryByteCache(), recogniser })
+    const run = await runAnalysis({ kind: 'URL', url: fixturePageUrl(code) }, { adapters: wiring.adapters, deps: wiring.deps, cache: memoryByteCache(), recogniser, localDescribe: 'ON' })
     expect(run.result.recogniser?.crops ?? 0).toBeGreaterThan(0)
     return hashesOf(run.result)
   } finally {

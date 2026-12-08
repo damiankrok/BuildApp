@@ -68,16 +68,17 @@ function summarise(m: CanonicalBuildingModel, sceneText: string): Summary {
   const zs = ext.flatMap((w) => [w.start.z, w.end.z])
   const minX = Math.min(...xs)
   const minZ = Math.min(...zs)
-  // ring area: shoelace over the starts of each ground ring's walls
-  let ringArea = 0
+  // footprint area: a 5 cm grid inside the ground storey's exterior walls' outer faces (ray parity over every segment)
   const groundLevels = new Set(m.levels.filter((l) => l.elevation <= 0.01).map((l) => l.id))
-  for (const ring of m.wallRings ?? []) {
-    if (!groundLevels.has(ring.levelId)) continue
-    const pts = ring.wallIds.map((id) => m.walls.find((w) => w.id === id)?.start).filter((p): p is { x: number; z: number } => !!p)
-    let a = 0
-    for (let i = 0; i < pts.length; i++) { const p = pts[i]; const q = pts[(i + 1) % pts.length]; a += p.x * q.z - q.x * p.z }
-    ringArea += Math.abs(a) / 2
+  const segs = ext.filter((w) => groundLevels.has(w.levelId)).map((w) => [w.start.x, w.start.z, w.end.x, w.end.z] as const)
+  let cells = 0
+  const g = 0.05
+  for (let x = minX + g / 2; x < Math.max(...xs); x += g) for (let z = minZ + g / 2; z < Math.max(...zs); z += g) {
+    let inside = false
+    for (const [ax, az, bx, bz] of segs) if ((az > z) !== (bz > z) && x < ax + ((z - az) * (bx - ax)) / (bz - az)) inside = !inside
+    if (inside) cells++
   }
+  const ringArea = cells * g * g
   const scene = JSON.parse(sceneText) as { objects: Array<{ kind: string; id: string; bounds: { min: { y: number }; max: { y: number } } }> }
   const roofObjs = scene.objects.filter((o) => (o.kind === 'roof' || o.kind === 'roofPlane') && !/dormer/.test(o.id))
   const ridge = roofObjs.length ? r2(Math.max(...roofObjs.map((o) => o.bounds.max.y))) : null

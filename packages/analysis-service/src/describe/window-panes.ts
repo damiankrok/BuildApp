@@ -62,30 +62,25 @@ export type PaneReading =
   | { status: 'READ'; mullions: number[]; frame: [number, number, number]; glassShare: number; bars: Array<{ at: number; cover: number; widthPx: number }>; horizontalBars: number; why: string }
   | { status: 'NOT_READ'; code: string; why: string }
 
-/** The frame colour: the median of a ring 3–8 % inside the box. */
-function frameColour(r: Raster, b: PixelBox): [number, number, number] {
+/**
+ * The glass colour: the median of the box's middle (its inner 60 %). The frame colour: the median of the pixels of a
+ * ring 1–8 % inside the box that are NOT glass coloured (the frame's own legs and head, wherever the box's edge lies
+ * within them). Undetermined where too few ring pixels differ from the glass.
+ */
+function colours(r: Raster, b: PixelBox): { glass: [number, number, number]; frame?: [number, number, number] } {
   const w = b.x1 - b.x0
   const h = b.y1 - b.y0
-  const R: number[] = []
-  const G: number[] = []
-  const B: number[] = []
-  const push = (x: number, y: number): void => {
-    const c = px(r, x, y)
-    R.push(c[0])
-    G.push(c[1])
-    B.push(c[2])
+  const G: Array<[number, number, number]> = []
+  for (let y = b.y0 + 0.2 * h; y <= b.y1 - 0.2 * h; y += Math.max(1, h / 40)) for (let x = b.x0 + 0.2 * w; x <= b.x1 - 0.2 * w; x += Math.max(1, w / 40)) G.push(px(r, x, y))
+  const glass: [number, number, number] = [median(G.map((c) => c[0])), median(G.map((c) => c[1])), median(G.map((c) => c[2]))]
+  const ring: Array<[number, number, number]> = []
+  for (const f of [0.01, 0.025, 0.04, 0.06, 0.08]) {
+    for (let x = b.x0 + f * w; x <= b.x1 - f * w; x += Math.max(1, w / 60)) { ring.push(px(r, x, b.y0 + f * h)); ring.push(px(r, x, b.y1 - f * h)) }
+    for (let y = b.y0 + f * h; y <= b.y1 - f * h; y += Math.max(1, h / 60)) { ring.push(px(r, b.x0 + f * w, y)); ring.push(px(r, b.x1 - f * w, y)) }
   }
-  for (const f of [0.03, 0.05, 0.07]) {
-    for (let x = b.x0 + f * w; x <= b.x1 - f * w; x += Math.max(1, w / 60)) {
-      push(x, b.y0 + f * h)
-      push(x, b.y1 - f * h)
-    }
-    for (let y = b.y0 + f * h; y <= b.y1 - f * h; y += Math.max(1, h / 60)) {
-      push(b.x0 + f * w, y)
-      push(b.x1 - f * w, y)
-    }
-  }
-  return [median(R), median(G), median(B)]
+  const off = ring.filter((c) => dist(c, glass) > BAR.frameDistance)
+  if (off.length < 0.2 * ring.length) return { glass }
+  return { glass, frame: [median(off.map((c) => c[0])), median(off.map((c) => c[1])), median(off.map((c) => c[2]))] }
 }
 
 /** The share of each column (or row) of the inner box that is frame coloured. */
@@ -133,7 +128,10 @@ export function readPanes(raster: Raster, box: PixelBox): PaneReading {
   const h = box.y1 - box.y0
   if (w < BAR.minWidthPx || h < BAR.minHeightPx) return { status: 'NOT_READ', code: 'TOO_SMALL', why: `the opening is drawn ${Math.round(w)} × ${Math.round(h)} px: too small to read its bars (at least ${BAR.minWidthPx} × ${BAR.minHeightPx})` }
   if (box.x0 < 0 || box.y0 < 0 || box.x1 >= raster.width || box.y1 >= raster.height) return { status: 'NOT_READ', code: 'OUT_OF_PICTURE', why: 'the opening runs past the picture' }
-  const frame = frameColour(raster, box)
+  const cs = colours(raster, box)
+  if (!cs.frame) return { status: 'NOT_READ', code: 'NO_FRAME', why: `the window's frame cannot be told from its glass (rgb ${cs.glass.join(',')}) round the box: its bars are not read` }
+  if (dist(cs.frame, cs.glass) < 1.5 * BAR.frameDistance) return { status: 'NOT_READ', code: 'LOW_CONTRAST', why: `frame (rgb ${cs.frame.join(',')}) and glass (rgb ${cs.glass.join(',')}) are too alike to read a bar` }
+  const frame = cs.frame
   const col = profile(raster, box, frame, 'COLUMNS')
   if (col.glass < BAR.minGlass) return { status: 'NOT_READ', code: 'NO_GLASS', why: `only ${Math.round(col.glass * 100)} % of the inside differs from its frame colour: a solid leaf, a shutter, or a box off the window` }
   const W = col.cover.length

@@ -183,7 +183,7 @@ describe('installation', () => {
     it('WITHOUT the adapter the analyzer is handed wrong orderings; WITH it, none, and the desktop’s building hash for hash', async () => {
       const url = fixturePageUrl(FIXTURE_PROJECTS.larchfield)
       const wiring = fixtureWiring()
-      const desktop = hashesOf((await runAnalysis({ kind: 'URL', url }, { adapters: wiring.adapters, deps: wiring.deps, cache: memoryByteCache() })).result)
+      const desktop = hashesOf((await runAnalysis({ kind: 'URL', url }, { adapters: wiring.adapters, deps: wiring.deps, cache: memoryByteCache(), localDescribe: 'ON' })).result)
       const bare = await withoutIcu(() => runLocalAnalysis({ url, workDir: join(scratch, 'bare'), wiring: fixtureWiring() }))
       // V8 without ICU orders a large share of what the analyzer compares differently from ICU
       expect(bare.comparisons).toBeGreaterThan(1000)
