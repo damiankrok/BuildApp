@@ -112,6 +112,12 @@ object Palette {
     /** The sheen across the top of the glass, fading out by its middle. */
     val GlassSheen = Color(0x17FFFFFF)
 
+    /**
+     * K1.6: the cost card's tint over its frosted copy of the house ([HouseBackdrop]): thin enough that the house's
+     * colours and light read through it, dense enough that muted ink keeps 4.5:1 over the brightest copy (FrostTest).
+     */
+    val GlassFrost = Color(0xB81D2329)
+
     /** A pane over another pane, or a surface carrying a long list: glass is a one-layer material. */
     val GlassOpaque = Color(0xF2161B21)
     val GlassRimHigh = Color(0x4DFFFFFF)

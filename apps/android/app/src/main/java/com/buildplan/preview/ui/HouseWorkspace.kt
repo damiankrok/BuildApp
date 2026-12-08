@@ -166,6 +166,9 @@ private fun HouseWorkspaceContent(
     // K1: the cost list, an in-window modal sheet (the entry card and the notice stand over it); hidden for a guest.
     var costListOpen by rememberSaveable { mutableStateOf(false) }
     val costsShown = !model.guestMode && costs.enabled && model.screen is ScreenState.Ready
+    // K1.6: the "+" glass the entry card grows out of, and the frosted copy of the house behind the card.
+    val costCard = remember { CostCardLink() }
+    val backdrop = remember { HouseBackdrop() }
     if (!costsShown && (costListOpen || costs.draft != null)) {
         LaunchedEffect(Unit) {
             costListOpen = false
@@ -178,9 +181,15 @@ private fun HouseWorkspaceContent(
         onLimitedSeen = { key -> limitedSeen = (limitedSeen.split('\n').filter { it.isNotEmpty() } + key).distinct().joinToString("\n") },
         costs = costs,
         costsShown = costsShown,
-        costsOverlay = costListOpen || costs.draft != null,
+        costsOverlay = costListOpen || costs.draft != null || costCard.alive,
         onOpenCostList = { costListOpen = true },
-        onAddCost = { costs.startNew() },
+        onAddCost = {
+            costCard.growFromMenu()
+            costs.startNew()
+            // The "+" glass is the card from this frame on: it must not shrink back beside it.
+            if (costs.draft != null) costCard.alive = true
+        },
+        costCard = costCard,
     )
     LaunchedEffect(sheet) {
         if (sheet == Sheet.COSTS) {
@@ -188,6 +197,7 @@ private fun HouseWorkspaceContent(
             if (costsShown) costListOpen = true
         }
     }
+    androidx.compose.runtime.CompositionLocalProvider(LocalHouseBackdrop provides backdrop) {
     Box(Modifier.fillMaxSize().background(Palette.Ground)) {
         when (val screen = model.screen) {
             // The loading words are the loader's own, under the house mark (HouseLoaderHost below).
@@ -197,7 +207,7 @@ private fun HouseWorkspaceContent(
         }
         if (costsShown) {
             if (costListOpen) CostListSheet(costs, onAdd = { costs.startNew() }, onEdit = { costs.startEdit(it) }, onDismiss = { costListOpen = false })
-            costs.draft?.let { d -> CostEntryCard(costs, d, onDismiss = { costs.closeDraft() }) }
+            CostCardHost(costs, costCard, returnToTile = !costListOpen)
             costs.notice?.let { n ->
                 androidx.compose.runtime.key(n) {
                     CostNoticeBar(
@@ -216,6 +226,7 @@ private fun HouseWorkspaceContent(
             }
         }
         HouseLoaderHost(loading = model.screen is ScreenState.Loading, failed = model.screen is ScreenState.Failed, onCovering = { model.loaderCovering = it })
+    }
     }
     // Guest mode: the house alone — no house menu, no source, no gallery (a stale request simply closes).
     val barred = model.guestMode && (sheet == Sheet.MENU || sheet == Sheet.SOURCE || sheet == Sheet.GALLERY)
@@ -248,6 +259,8 @@ private class Context(
     val costsOverlay: Boolean,
     val onOpenCostList: () -> Unit,
     val onAddCost: () -> Unit,
+    /** K1.6: where the entry card grows from; while its glass is on screen the "+" stands aside. */
+    val costCard: CostCardLink,
 )
 
 @Composable
@@ -335,7 +348,8 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
     val costMorph = remember { Animatable(if (costMenuOpen) 1f else 0f) }
     LaunchedEffect(costMenuOpen, motion.reduced) {
         val to = if (costMenuOpen) 1f else 0f
-        if (motion.reduced) costMorph.snapTo(to) else costMorph.animateTo(to, if (costMenuOpen) motion.morphOpen() else motion.morphClose())
+        // K1.6: a menu that has grown on into the entry card is not shrunk back — the card is that glass now.
+        if (motion.reduced || context.costCard.alive) costMorph.snapTo(to) else costMorph.animateTo(to, if (costMenuOpen) motion.morphOpen() else motion.morphClose())
     }
     if (!context.costsShown && costMenuOpen) LaunchedEffect(Unit) { costMenuOpen = false }
     BackHandler(enabled = costMenuOpen) { costMenuOpen = false }
@@ -630,7 +644,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
 
             // K1: the "+" tile at the end, above the dock (beside it on a phone on its side), growing as the same
             // glass into the small cost menu. It steps aside while a dock panel or the details are open.
-            val fabVisible = context.costsShown && (costMenuOpen || (open == null && docked && !details))
+            val fabVisible = context.costsShown && !context.costCard.alive && (costMenuOpen || (open == null && docked && !details))
             val fabSlot = if (!fabVisible) {
                 Rect.Zero
             } else {
@@ -664,6 +678,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
                     )
                 },
                 restAlpha = { recede },
+                onGlass = { rect, p -> context.costCard.seen(rect, p) },
             )
         }
 

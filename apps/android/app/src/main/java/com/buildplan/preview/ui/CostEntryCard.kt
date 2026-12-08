@@ -86,105 +86,307 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import androidx.compose.runtime.Stable
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.unit.Dp
+import androidx.compose.animation.core.Animatable
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 
 /**
- * The entry card (K1): one cost, added or edited. Modal to the end — an opaque card on a scrim that takes every
- * gesture and closes — with its head and its actions outside the scroll, so "Zapisz" is always in view, also over
- * the keyboard. Amount, name, date, category, the "drobne" flag and the target come first; quantity, type, stage and
- * note wait under "Więcej".
+ * Where the cost card grows from and returns to (K1.6): the "+" glass, as the workspace last placed it. The glass
+ * rectangles are plain fields, read at the moment of a tap (the "+" reports them each time it is placed); what
+ * the workspace must react to is state.
  */
-@OptIn(ExperimentalLayoutApi::class)
+@Stable
+class CostCardLink {
+    /** The "+" glass in the root as last placed, and as last placed at rest (the tile). */
+    private var glass: Rect = Rect.Zero
+    var tile: Rect = Rect.Zero
+        private set
+
+    /** Where the open card grows from: the menu glass at the moment "Dodaj koszt" was tapped; null rises from below. */
+    var origin: Rect? by mutableStateOf(null)
+
+    /** The card's glass is on screen — opening, open or closing. The "+" stands aside meanwhile. */
+    var alive by mutableStateOf(false)
+
+    fun seen(rect: Rect, progress: Float) {
+        glass = rect
+        if (progress == 0f) tile = rect
+    }
+
+    /** The card is about to grow out of the menu glass as it stands now. */
+    fun growFromMenu() {
+        origin = glass.takeUnless { it.isEmpty }
+    }
+}
+
+/** One end of the card's morph: a rectangle in the root and the glass it is there. */
+private class MorphEnd(val rect: Rect, val tint: Color, val corner: Dp, val depth: Dp)
+
+/**
+ * The entry card (K1, reshaped in K1.6): one cost, added or edited, on frosted glass over the house.
+ *
+ * It is not a second card popping up: the "+" menu's glass grows on into it — position, size, corner, tint and
+ * depth, the same matte glass ([matteGlass]) along the dock's morph spring — and on close it shrinks back into the
+ * "+" tile (opened from the list, it rises from and sinks to the bottom edge). Its words arrive only once the glass
+ * is nearly the card, as in the dock's [MorphSurface]. With animations off both are a cut.
+ *
+ * The glass is frosted: a still copy of the house, blurred once ([HouseBackdrop]), drawn under a thin graphite tint
+ * ([Palette.GlassFrost]), so the house's colour and light read through it. Without a copy it is the opaque glass.
+ * Either way nothing under it shows through as words, so the dock beneath never stacks a second layer of text.
+ *
+ * Modal to the end: a light shade over everything else takes every gesture, and a tap on it closes; the title and
+ * the actions stand outside the scroll, the actions also over the keyboard. Bottom-anchored, as tall as its content
+ * up to [CARD_MAX_SHARE] of the height, so the top of the house stays in view.
+ */
 @Composable
-fun CostEntryCard(costs: CostsViewModel, draft: CostDraft, onDismiss: () -> Unit) {
+fun CostCardHost(costs: CostsViewModel, link: CostCardLink, returnToTile: Boolean) {
+    val motion = LocalMotionPolicy.current
+    val backdrop = LocalHouseBackdrop.current
+    val density = LocalDensity.current
+    val draft = costs.draft
+    var shown by remember { mutableStateOf(draft) }
+    val progress = remember { Animatable(if (draft != null) 1f else 0f) }
+    val scope = rememberCoroutineScope()
+    // Where the glass grows from (while opening and open) and goes back to (while closing); null: the bottom edge.
+    var end by remember { mutableStateOf<MorphEnd?>(null) }
+    val toTile by rememberUpdatedState(returnToTile)
+    LaunchedEffect(draft) {
+        if (draft != null) {
+            shown = draft
+            link.alive = true
+            end = link.origin?.let { MorphEnd(it, Palette.GlassDense, Radius.panel, Depth.panel) }
+            backdrop?.capture(scope)
+            if (motion.reduced) progress.snapTo(1f) else progress.animateTo(1f, motion.morphOpen())
+        } else if (shown != null) {
+            end = link.tile.takeIf { toTile && link.origin != null && !it.isEmpty }?.let { MorphEnd(it, Palette.Glass, Radius.tile, Depth.tile) }
+            if (motion.reduced) progress.snapTo(0f) else progress.animateTo(0f, motion.morphClose())
+            shown = null
+            link.alive = false
+            link.origin = null
+            backdrop?.release()
+        }
+    }
+    val current = shown ?: return
     val book = costs.book ?: return
-    val choices = costs.choices
-    val custom = book.customCategories
-    val categoryName = draft.categoryKey?.let { categoryLabel(it, custom) }.orEmpty()
-    androidx.activity.compose.BackHandler(onBack = onDismiss)
-    Box(Modifier.fillMaxSize()) {
-        // The scrim: it takes the gesture (nothing under the card can be touched) and a tap on it closes.
+    val read = { progress.value.coerceIn(0f, 1f) }
+    val live by remember { derivedStateOf { progress.value >= CARD_LIVE_AT } }
+    androidx.activity.compose.BackHandler(enabled = draft != null) { costs.closeDraft() }
+    val insets = WindowInsets.systemBars.union(WindowInsets.displayCutout).union(WindowInsets.ime)
+    val ime = WindowInsets.ime
+    val geometry = remember { CardGeometry() }
+    val frosted = backdrop?.frosted
+    Box(
+        Modifier
+            .fillMaxSize()
+            .onGloballyPositioned {
+                geometry.hostInRoot = it.positionInRoot()
+                geometry.hostInWindow = it.positionInWindow()
+            },
+    ) {
+        // The shade: light, so the house stays in view, but it takes every gesture; a tap on it closes the card.
         Box(
             Modifier
                 .fillMaxSize()
-                .background(Palette.Scrim.copy(alpha = 0.6f))
+                .drawBehind { drawRect(Palette.Scrim, alpha = SHADE_ALPHA * read()) }
                 .pointerInput(Unit) {
                     awaitEachGesture {
                         awaitFirstDown(requireUnconsumed = false).consume()
-                        var up = false
                         do {
                             val event = awaitPointerEvent()
                             event.changes.forEach { it.consume() }
-                            up = event.changes.none { it.pressed }
-                        } while (!up)
-                        onDismiss()
+                        } while (event.changes.any { it.pressed })
+                        if (costs.draft != null) costs.closeDraft()
                     }
                 }
                 .clearAndSetSemantics { },
         )
+        val shape = remember { CardShape { geometry.corner } }
+        Layout(
+            content = {
+                Box(
+                    Modifier
+                        .graphicsLayer { alpha = cardContentAlpha(read()) }
+                        .pointerInput(Unit) {
+                            // A card still growing (or already closing) takes no tap: its words are not there yet.
+                            awaitPointerEventScope {
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                                    if (progress.value < CARD_LIVE_AT) event.changes.forEach { it.consume() }
+                                }
+                            }
+                        }
+                        .then(if (live) Modifier else Modifier.clearAndSetSemantics { }),
+                ) { CardContent(costs, current, book, live) }
+            },
+            modifier = Modifier
+                // Placed in the host's own pixels: this node fills it, the glass after it is only the current rectangle.
+                .layout { measurable, constraints ->
+                    geometry.hostW = constraints.maxWidth
+                    geometry.hostH = constraints.maxHeight
+                    val placeable = measurable.measure(Constraints())
+                    layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(geometry.left, geometry.top) }
+                }
+                .solidToFinger()
+                .matteGlass(
+                    shape,
+                    tint = {
+                        val to = if (frosted != null) Palette.GlassFrost else Palette.GlassOpaque.copy(alpha = 1f)
+                        end?.let { androidx.compose.ui.graphics.lerp(it.tint, to, read()) } ?: to
+                    },
+                    depth = { end?.let { lerp(it.depth.value, Depth.panel.value, read()).dp } ?: Depth.panel },
+                    backdrop = frosted?.let { f ->
+                        {
+                            // The copy, aligned to where the surface stands, under the glass at its current place.
+                            val at = geometry.hostInWindow + Offset(geometry.left.toFloat(), geometry.top.toFloat())
+                            drawImage(
+                                f.image,
+                                dstOffset = IntOffset((f.origin.x - at.x).roundToInt(), (f.origin.y - at.y).roundToInt()),
+                                dstSize = IntSize(f.image.width * f.scale, f.image.height * f.scale),
+                                alpha = read(),
+                                filterQuality = FilterQuality.Low,
+                            )
+                        }
+                    },
+                ),
+        ) { measurables, _ ->
+            val w = geometry.hostW
+            val h = geometry.hostH
+            val left = insets.getLeft(this, layoutDirection)
+            val right = insets.getRight(this, layoutDirection)
+            val top = insets.getTop(this)
+            val bottom = insets.getBottom(this)
+            val margin = Space.m.roundToPx()
+            val availW = (w - left - right - 2 * margin).coerceAtLeast(1)
+            val availH = (h - top - bottom - 2 * margin).coerceAtLeast(1)
+            val cardW = minOf(availW, CARD_MAX_WIDTH.roundToPx())
+            // With the keyboard up the card may take all that is left; otherwise the top of the house stays in view.
+            val cardMaxH = if (ime.getBottom(this) > 0) availH else (availH * CARD_MAX_SHARE).roundToInt()
+            val content = measurables.first().measure(Constraints(minWidth = cardW, maxWidth = cardW, maxHeight = cardMaxH))
+            val cardLeft = left + margin + (availW - cardW) / 2
+            val cardBottom = h - bottom - margin
+            val card = Rect(cardLeft.toFloat(), (cardBottom - content.height).toFloat(), (cardLeft + cardW).toFloat(), cardBottom.toFloat())
+            val t = read()
+            val from = end?.rect?.translate(-geometry.hostInRoot) ?: card.translate(0f, card.height + bottom + margin)
+            val rect = Rect(lerp(from.left, card.left, t), lerp(from.top, card.top, t), lerp(from.right, card.right, t), lerp(from.bottom, card.bottom, t))
+            geometry.corner = with(density) { lerp((end?.corner ?: Radius.panel).toPx(), Radius.panel.toPx(), t) }
+            val l = rect.left.roundToInt()
+            val r = rect.right.roundToInt().coerceAtLeast(l + 1)
+            val tp = rect.top.roundToInt()
+            val b = rect.bottom.roundToInt().coerceAtLeast(tp + 1)
+            geometry.left = l
+            geometry.top = tp
+            // The words are pinned where the open card stands; the growing glass reveals them, never carries them.
+            layout(r - l, b - tp) { content.place(card.left.roundToInt() - l, card.top.roundToInt() - tp) }
+        }
+    }
+}
+
+/** The card's place, from the inner measurement to the outer placement and the drawing of the same pass. */
+private class CardGeometry {
+    var left = 0
+    var top = 0
+    var hostW = 0
+    var hostH = 0
+    var corner = 0f
+    var hostInRoot = Offset.Zero
+    var hostInWindow = Offset.Zero
+}
+
+/** A rounded rectangle whose corner is read at draw time (the morph's corner). */
+private class CardShape(private val corner: () -> Float) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
+        Outline.Rounded(RoundRect(0f, 0f, size.width, size.height, CornerRadius(corner().coerceAtMost(minOf(size.width, size.height) / 2f))))
+}
+
+/** The card's words, by progress: only once the glass is nearly the card (they leave in a closing card's first frames). */
+internal fun cardContentAlpha(p: Float): Float = smoothstep((p - CARD_WORDS_FROM) / (1f - CARD_WORDS_FROM))
+
+/** The card: its title, the fields in one scroll, the actions. */
+@Composable
+private fun CardContent(costs: CostsViewModel, draft: CostDraft, book: com.buildplan.preview.costs.CostBook, live: Boolean) {
+    val choices = costs.choices
+    val custom = book.customCategories
+    val categoryName = draft.categoryKey?.let { categoryLabel(it, custom) }.orEmpty()
+    Column(Modifier.fillMaxWidth()) {
+        Text(
+            stringResource(if (draft.editing != null) R.string.costs_entry_edit else R.string.costs_entry_new),
+            style = MaterialTheme.typography.titleMedium,
+            color = Palette.Ink,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = Space.l, end = Space.l, top = Space.l, bottom = Space.s).semantics { heading() },
+        )
+        val scroll = rememberScrollState()
         Column(
             Modifier
-                .align(Alignment.BottomCenter)
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding()
-                .padding(top = Space.l)
-                .widthIn(max = CARD_MAX_WIDTH)
-                .fillMaxWidth()
-                .solidToFinger()
-                .background(Palette.Sheet, RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet)),
+                .weight(1f, fill = false)
+                .fadeContentBelowFold(scroll)
+                .verticalScroll(scroll)
+                .padding(horizontal = Space.l)
+                .padding(bottom = Space.m),
+            verticalArrangement = Arrangement.spacedBy(Space.m),
         ) {
-            PanelHeader(
-                title = stringResource(if (draft.editing != null) R.string.costs_entry_edit else R.string.costs_entry_new),
-                closeLabel = stringResource(R.string.costs_close),
-                onClose = onDismiss,
-                modifier = Modifier.padding(top = Space.s),
-            )
-            val scroll = rememberScrollState()
-            Column(
-                Modifier
-                    .weight(1f, fill = false)
-                    .fadeBelowFold(scroll, Palette.Sheet)
-                    .verticalScroll(scroll)
-                    .padding(horizontal = Space.l)
-                    .padding(bottom = Space.m),
-                verticalArrangement = Arrangement.spacedBy(Space.m),
-            ) {
-                AmountField(draft)
-                NameField(draft, book.nameSuggestions(draft.name))
-                DateRow(draft)
-                CategorySection(costs, draft, CostCatalog.ordered(book.recentCategoryKeys(), custom))
-                MinorRow(draft)
-                TargetSection(draft, choices)
-                Foldout(stringResource(R.string.costs_more), draft.moreOpen, onToggle = { draft.moreOpen = !draft.moreOpen }) {
-                    MoreSection(draft)
+            AmountField(draft, live)
+            NameField(draft, book.nameSuggestions(draft.name))
+            DateRow(draft)
+            CategorySection(costs, draft, CostCatalog.ordered(book.recentCategoryKeys(), custom))
+            MinorRow(draft)
+            TargetSection(draft, choices)
+            Foldout(stringResource(R.string.costs_more), draft.moreOpen, onToggle = { draft.moreOpen = !draft.moreOpen }) {
+                MoreSection(draft)
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(start = Space.s, end = Space.l, top = Space.xs, bottom = Space.m),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Space.s),
+        ) {
+            if (draft.editing != null) {
+                TextButton(onClick = { costs.deleteDraft() }, modifier = Modifier.heightIn(min = Sizes.touch)) {
+                    Text(stringResource(R.string.costs_delete), color = Palette.Error, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            Box(Modifier.fillMaxWidth().height(1.dp).background(Palette.Hairline))
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.s),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Space.s),
-            ) {
-                if (draft.editing != null) {
-                    TextButton(onClick = { costs.deleteDraft() }, modifier = Modifier.heightIn(min = Sizes.touch)) {
-                        Text(stringResource(R.string.costs_delete), color = Palette.Error, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-                Box(Modifier.weight(1f))
-                TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = Sizes.touch)) {
-                    Text(stringResource(R.string.costs_cancel), color = Palette.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                InkButton(stringResource(R.string.costs_save), onClick = { costs.saveDraft(categoryName) }, enabled = draft.canSave && !costs.readOnly)
+            Box(Modifier.weight(1f))
+            TextButton(onClick = { costs.closeDraft() }, modifier = Modifier.heightIn(min = Sizes.touch)) {
+                Text(stringResource(R.string.costs_cancel), color = Palette.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            InkButton(stringResource(R.string.costs_save), onClick = { costs.saveDraft(categoryName) }, enabled = draft.canSave && !costs.readOnly)
         }
     }
 }
 
 @Composable
-private fun AmountField(draft: CostDraft) {
+private fun AmountField(draft: CostDraft, live: Boolean) {
     val focus = remember { FocusRequester() }
-    // A new cost starts at the amount, with the numeric keypad up: the one thing every entry has.
-    LaunchedEffect(Unit) { if (draft.editing == null) runCatching { focus.requestFocus() } }
+    // A new cost starts at the amount, with the numeric keypad up: the one thing every entry has. Only once the card
+    // stands open — a keyboard rising mid-morph would move the card it is growing into.
+    LaunchedEffect(live) { if (live && draft.editing == null) runCatching { focus.requestFocus() } }
     OutlinedTextField(
         value = draft.amountText,
         onValueChange = { text -> draft.amountText = text.filter { it.isDigit() || it == ',' || it == '.' || it == ' ' }.take(16) },
@@ -192,7 +394,7 @@ private fun AmountField(draft: CostDraft) {
         suffix = { Text(MoneyText.symbol(com.buildplan.preview.costs.CurrencyCode.PLN)) },
         singleLine = true,
         isError = draft.amountInvalid,
-        supportingText = { Text(stringResource(if (draft.amountInvalid) R.string.costs_amount_invalid else R.string.costs_amount_hint)) },
+        supportingText = if (draft.amountInvalid) ({ Text(stringResource(R.string.costs_amount_invalid)) }) else null,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         textStyle = MaterialTheme.typography.headlineSmall,
         colors = fieldColors(),
@@ -208,16 +410,14 @@ private fun NameField(draft: CostDraft, suggestions: List<String>) {
             onValueChange = { draft.name = it.take(com.buildplan.preview.costs.Cost.MAX_NAME) },
             label = { Text(stringResource(R.string.costs_name)) },
             placeholder = { Text(stringResource(R.string.costs_name_placeholder)) },
-            supportingText = { Text(stringResource(R.string.costs_name_default)) },
             singleLine = true,
             colors = fieldColors(),
             modifier = Modifier.fillMaxWidth(),
         )
         if (suggestions.isNotEmpty()) {
-            Text(stringResource(R.string.costs_name_suggestions), style = MaterialTheme.typography.labelMedium, color = Palette.InkMuted)
             val row = rememberScrollState()
             Row(
-                Modifier.fillMaxWidth().fadePastEnd(row, Palette.Sheet).horizontalScroll(row),
+                Modifier.fillMaxWidth().fadeContentPastEnd(row).horizontalScroll(row),
                 horizontalArrangement = Arrangement.spacedBy(Space.xs),
             ) {
                 for (s in suggestions) PillChip(s, selected = false, onClick = { draft.name = s }, role = Role.Button)
@@ -277,7 +477,6 @@ private fun CategorySection(costs: CostsViewModel, draft: CostDraft, ordered: Li
     var newName by rememberSaveable { mutableStateOf("") }
     Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
         FieldLabel(stringResource(R.string.costs_category))
-        if (draft.categoryKey == null) Text(stringResource(R.string.costs_category_required), style = MaterialTheme.typography.bodySmall, color = Palette.InkMuted)
         val shown = if (all) ordered else ordered.take(FIRST_CATEGORIES).let { first ->
             // The chosen one stays in view even when it is not among the first.
             val chosen = ordered.firstOrNull { it.key == draft.categoryKey }
@@ -323,10 +522,7 @@ private fun MinorRow(draft: CostDraft) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Space.m),
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.costs_minor), style = MaterialTheme.typography.bodyLarge, color = Palette.Ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(stringResource(R.string.costs_minor_detail), style = MaterialTheme.typography.bodySmall, color = Palette.InkMuted)
-        }
+        Text(stringResource(R.string.costs_minor), style = MaterialTheme.typography.bodyLarge, color = Palette.Ink, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         Switch(
             checked = draft.minor,
             onCheckedChange = null,
@@ -363,10 +559,8 @@ private fun TargetSection(draft: CostDraft, choices: CostTargetChoices) {
                 )
             }
         }
-        if (!choices.hasRooms) Text(stringResource(R.string.costs_target_no_rooms), style = MaterialTheme.typography.bodySmall, color = Palette.InkMuted)
         when (draft.targetKind) {
             TargetKind.STOREY -> {
-                if (draft.storeyKey == null) Text(stringResource(R.string.costs_storey_required), style = MaterialTheme.typography.bodySmall, color = Palette.InkMuted)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                     for (s in choices.storeys) PillChip(storeyLabel(s), selected = draft.storeyKey == s.key, onClick = { draft.storeyKey = s.key })
                 }
@@ -382,7 +576,6 @@ private fun TargetSection(draft: CostDraft, choices: CostTargetChoices) {
 private fun RoomsSection(draft: CostDraft, choices: CostTargetChoices) {
     val picked = draft.shares.map { it.room }
     val pickedIds = picked.map { it.identity }
-    if (picked.isEmpty()) Text(stringResource(R.string.costs_rooms_required), style = MaterialTheme.typography.bodySmall, color = Palette.InkMuted)
     for (storey in choices.storeys) {
         val rooms = choices.roomsOf(storey.key)
         if (rooms.isEmpty()) continue
@@ -408,105 +601,117 @@ private fun RoomsSection(draft: CostDraft, choices: CostTargetChoices) {
             for (r in orphans) PillChip(roomLabel(r, choices), selected = true, onClick = { draft.toggleRoom(r) }, role = Role.Checkbox, dot = RoomColors.of(pickedIds.indexOf(r.identity)))
         }
     }
-    when {
-        picked.size == 1 -> Text(stringResource(R.string.costs_rooms_single), style = MaterialTheme.typography.bodySmall, color = Palette.InkMuted)
-        picked.size >= 2 -> SplitSection(draft, choices)
-    }
+    if (picked.size >= 2) SplitSection(draft, choices)
 }
 
 /**
- * K1.5: what a cost is for, picked on the plan. "Cały dom" and "Na zewnątrz" stand beside it; a tap on a room picks
- * it (rooms of every storey in one cost), a tap on the exterior walls the whole storey. Under it the split bar, with
- * only each room's share: which colour is which room, the plan says.
+ * K1.5, laid out again in K1.6: what a cost is for, picked on the plans. "Cały dom" and "Na zewnątrz" stand above;
+ * every storey's plan is in view at once — two side by side, at one scale, so a room upstairs and a room downstairs
+ * are picked in one go (three or more: two to a row). A tap on a room picks it, a tap on a storey's exterior walls
+ * that whole storey (its name above the plan then carries a check). Two fingers zoom one plan; the button beside
+ * "Na co" stacks the plans at the card's full width for small rooms. Under them the split bar, with only each
+ * room's share: which colour is which room, the plans say.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PlanTargetSection(draft: CostDraft, choices: CostTargetChoices) {
     val plan = choices.plan
     val shares = draft.shares
-    val selectedIds = if (draft.targetKind == TargetKind.ROOMS) shares.mapNotNull { s -> plan.resolve(s.room)?.id } else emptyList()
-    val firstShown = when {
-        draft.targetKind == TargetKind.STOREY -> draft.storeyKey?.let { plan.storeyOf(it)?.levelId }
-        selectedIds.isNotEmpty() -> plan.region(selectedIds[0])?.region?.levelId
-        else -> null
-    } ?: plan.storeys.first().levelId
-    var shownLevel by rememberSaveable { mutableStateOf(firstShown) }
-    val storey = plan.storeys.firstOrNull { it.levelId == shownLevel } ?: plan.storeys.first()
-    val storeyKey = plan.storeyKeyOf(storey.levelId) ?: "LEVEL#${storey.levelIndex}"
+    val rooms = draft.targetKind == TargetKind.ROOMS
+    val colorOf = shares.mapIndexed { i, s -> s.room.identity to i }.toMap()
+    var stacked by rememberSaveable { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-        FieldLabel(stringResource(R.string.costs_target))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            FieldLabel(stringResource(R.string.costs_target), Modifier.weight(1f))
+            if (plan.storeys.size > 1) {
+                val words = stringResource(if (stacked) R.string.costs_plan_side else R.string.costs_plan_stacked)
+                Box(
+                    Modifier
+                        .size(Sizes.touch)
+                        .clickable(role = Role.Button) { stacked = !stacked }
+                        .semantics { contentDescription = words },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(if (stacked) CostIcons.sideBySide else CostIcons.stacked, contentDescription = null, tint = Palette.InkMuted, modifier = Modifier.size(Sizes.iconSmall))
+                }
+            }
+        }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
             PillChip(stringResource(R.string.costs_target_house), selected = draft.targetKind == TargetKind.HOUSE, onClick = { draft.chooseKind(TargetKind.HOUSE) })
             PillChip(stringResource(R.string.costs_target_outside), selected = draft.targetKind == TargetKind.OUTSIDE, onClick = { draft.chooseKind(TargetKind.OUTSIDE) })
         }
-        Text(
-            stringResource(if (plan.hasRegions) R.string.costs_plan_hint else R.string.costs_plan_hint_no_rooms),
-            style = MaterialTheme.typography.bodySmall,
-            color = Palette.InkMuted,
-        )
-        if (plan.storeys.size > 1) {
-            val tabs = rememberScrollState()
-            Row(Modifier.fillMaxWidth().fadePastEnd(tabs, Palette.Sheet).horizontalScroll(tabs), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-                for (s in plan.storeys) {
-                    val name = storeyLabel(choices.storey(plan.storeyKeyOf(s.levelId).orEmpty()) ?: storeyChoiceOf(s))
-                    val count = selectedIds.count { plan.region(it)?.region?.levelId == s.levelId }
-                    PillChip(
-                        if (count > 0) stringResource(R.string.costs_plan_tab_count, name, count) else name,
-                        selected = s.levelId == storey.levelId,
-                        onClick = { shownLevel = s.levelId },
-                        role = Role.Tab,
+        PlanGrid(count = plan.storeys.size, columns = if (stacked) 1 else 2, aspect = (plan.frame.depth / maxOf(plan.frame.width, 0.5)).toFloat()) { index, compact, mapModifier ->
+            val storey = plan.storeys[index]
+            val storeyKey = plan.storeyKeyOf(storey.levelId) ?: "LEVEL#${storey.levelIndex}"
+            val storeyName = storeyLabel(choices.storey(storeyKey) ?: storeyChoiceOf(storey))
+            val wholeStorey = draft.targetKind == TargetKind.STOREY && draft.storeyKey == storeyKey
+            Column(verticalArrangement = Arrangement.spacedBy(Space.xxs)) {
+                // The storey's name; with a check when the whole storey is chosen — never the walls' colour alone.
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xxs), modifier = Modifier.clearAndSetSemantics { }) {
+                    if (wholeStorey) Icon(ShellIcons.check, contentDescription = null, tint = Palette.Accent, modifier = Modifier.size(Sizes.iconSmall))
+                    Text(
+                        storeyName,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (wholeStorey) Palette.Ink else Palette.InkMuted,
+                        fontWeight = if (wholeStorey) androidx.compose.ui.text.font.FontWeight.SemiBold else null,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
+                CostPlanPicker(
+                    plan = plan,
+                    storey = storey,
+                    storeyName = storeyName,
+                    labels = plan.regionsOn(storey.levelId).associate { it.id to regionLabel(it, choices, short = true) },
+                    spokenLabels = plan.regionsOn(storey.levelId).associate { it.id to regionLabel(it, choices) },
+                    selection = PlanSelection(
+                        regions = if (!rooms) emptyMap() else shares.mapNotNull { s ->
+                            val region = plan.resolve(s.room) ?: return@mapNotNull null
+                            region.id to (RoomColors.of(colorOf.getValue(s.room.identity)) to s.basisPoints)
+                        }.toMap(),
+                        storey = wholeStorey,
+                    ),
+                    onRegion = { draft.toggleRoom(it.ref) },
+                    onStorey = { draft.toggleStorey(storeyKey) },
+                    modifier = mapModifier,
+                    compact = compact,
+                )
             }
         }
-        val colorOf = shares.mapIndexed { i, s -> s.room.identity to i }.toMap()
-        val selection = PlanSelection(
-            regions = shares.mapNotNull { s ->
-                val region = plan.resolve(s.room) ?: return@mapNotNull null
-                if (draft.targetKind != TargetKind.ROOMS) return@mapNotNull null
-                region.id to (RoomColors.of(colorOf.getValue(s.room.identity)) to s.basisPoints)
-            }.toMap(),
-            storey = draft.targetKind == TargetKind.STOREY && draft.storeyKey == storeyKey,
-        )
-        val labels = plan.regionsOn(storey.levelId).associate { it.id to regionLabel(it, choices, short = true) }
-        val spoken = plan.regionsOn(storey.levelId).associate { it.id to regionLabel(it, choices) }
-        val storeyName = storeyLabel(choices.storey(storeyKey) ?: storeyChoiceOf(storey))
-        CostPlanPicker(
-            plan = plan,
-            storey = storey,
-            storeyName = storeyName,
-            labels = labels,
-            spokenLabels = spoken,
-            selection = selection,
-            onRegion = { draft.toggleRoom(it.ref) },
-            onStorey = { draft.toggleStorey(storeyKey) },
-        )
-        // Chosen rooms the drawn storey does not show (another storey; a room gone from the model): named, and
-        // can be let go.
-        if (draft.targetKind == TargetKind.ROOMS) {
-            val elsewhere = shares.filter { s -> plan.resolve(s.room)?.region?.levelId != storey.levelId }
-            if (elsewhere.isNotEmpty()) {
-                Text(stringResource(R.string.costs_plan_elsewhere), style = MaterialTheme.typography.labelMedium, color = Palette.InkMuted, modifier = Modifier.padding(top = Space.xs))
+        // Chosen rooms no plan shows (gone from the model): named, and can be let go.
+        if (rooms) {
+            val lost = shares.filter { s -> plan.resolve(s.room) == null }
+            if (lost.isNotEmpty()) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-                    for (s in elsewhere) {
-                        val region = plan.resolve(s.room)
-                        val where = region?.let { r -> plan.storeys.firstOrNull { it.levelId == r.region.levelId } }
-                        val name = roomLabel(s.room, choices)
-                        val label = if (where != null) stringResource(R.string.costs_plan_room_on, name, storeyLabel(choices.storey(region.storeyKey) ?: storeyChoiceOf(where))) else name
-                        PillChip(label, selected = true, onClick = { draft.toggleRoom(s.room) }, role = Role.Checkbox, dot = RoomColors.of(colorOf.getValue(s.room.identity)))
+                    for (s in lost) PillChip(roomLabel(s.room, choices), selected = true, onClick = { draft.toggleRoom(s.room) }, role = Role.Checkbox, dot = RoomColors.of(colorOf.getValue(s.room.identity)))
+                }
+            }
+            if (shares.size >= 2) SplitSection(draft, choices)
+        }
+    }
+}
+
+/**
+ * The storeys' plans in rows of [columns], each cell the same size — so every plan, fitted to the house's one frame,
+ * is drawn at one scale. A single plan, or a lone last one, keeps the cell's size and stands centred. A cell's
+ * height follows the house's proportions ([aspect], depth over width), held within reason.
+ */
+@Composable
+private fun PlanGrid(count: Int, columns: Int, aspect: Float, cell: @Composable (index: Int, compact: Boolean, mapModifier: Modifier) -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val cols = columns.coerceIn(1, maxOf(1, count))
+        val gap = Space.s
+        val cellW = (maxWidth - gap * (cols - 1)) / cols
+        val compact = cols > 1
+        val mapH = (cellW * aspect.coerceIn(0.55f, 1.3f)).coerceAtMost(if (compact) 260.dp else 340.dp)
+        Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
+            for (row in (0 until count).chunked(cols)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap, Alignment.CenterHorizontally)) {
+                    for (i in row) {
+                        Box(Modifier.width(cellW)) { cell(i, compact, Modifier.fillMaxWidth().height(mapH)) }
                     }
                 }
             }
-        }
-        when {
-            draft.targetKind == TargetKind.STOREY && draft.storeyKey != null ->
-                Text(stringResource(R.string.costs_plan_storey_chosen, storeyLabel(draft.storeyKey.orEmpty(), choices)), style = MaterialTheme.typography.bodySmall, color = Palette.InkMuted)
-            draft.targetKind == TargetKind.ROOMS && shares.isEmpty() ->
-                Text(stringResource(R.string.costs_plan_nothing), style = MaterialTheme.typography.bodySmall, color = Palette.InkMuted)
-            draft.targetKind == TargetKind.ROOMS && shares.size == 1 ->
-                Text(stringResource(R.string.costs_rooms_single), style = MaterialTheme.typography.bodySmall, color = Palette.InkMuted)
-            draft.targetKind == TargetKind.ROOMS && shares.size >= 2 -> SplitSection(draft, choices)
-            else -> Unit
         }
     }
 }
@@ -533,7 +738,6 @@ private fun SplitSection(draft: CostDraft, choices: CostTargetChoices) {
                 Text(stringResource(R.string.costs_split_equal), color = if (equal) Palette.InkFaint else Palette.Accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        Text(stringResource(R.string.costs_split_hint), style = MaterialTheme.typography.bodySmall, color = Palette.InkMuted)
         ShareBar(shares.map { it.basisPoints }, shares.indices.map { RoomColors.of(it) }, onChange = { draft.setShareBasisPoints(it) })
         val more = stringResource(R.string.costs_share_more)
         val less = stringResource(R.string.costs_share_less)
@@ -683,7 +887,6 @@ private fun MoreSection(draft: CostDraft) {
             for (t in CostType.entries) PillChip(stringResource(t.labelRes()), selected = draft.type == t, onClick = { draft.type = t })
         }
         FieldLabel(stringResource(R.string.costs_stage))
-        Text(stringResource(R.string.costs_stage_note), style = MaterialTheme.typography.bodySmall, color = Palette.InkMuted)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
             PillChip(stringResource(R.string.costs_stage_none), selected = draft.stage == null, onClick = { draft.chooseStage(null) })
             for (s in ConstructionStageKey.entries) PillChip(stringResource(s.labelRes()), selected = draft.stage == s, onClick = { draft.chooseStage(s) })
@@ -704,3 +907,15 @@ private const val FIRST_CATEGORIES = 8
 
 /** The card's width on a wide window: a readable column, not the whole tablet. */
 private val CARD_MAX_WIDTH = 600.dp
+
+/** Without the keyboard the card takes at most this share of the height: the top of the house stays in view. */
+internal const val CARD_MAX_SHARE = 0.78f
+
+/** The card's words arrive from this much of the morph on (so they are never seen cut by a growing edge). */
+private const val CARD_WORDS_FROM = 0.85f
+
+/** From this much open the card answers the finger and TalkBack. */
+private const val CARD_LIVE_AT = 0.95f
+
+/** The shade over the house while the card is open: light — the house stays in view — but it takes the gesture. */
+private const val SHADE_ALPHA = 0.28f

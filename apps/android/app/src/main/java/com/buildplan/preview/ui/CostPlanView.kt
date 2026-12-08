@@ -2,13 +2,17 @@ package com.buildplan.preview.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -199,6 +203,8 @@ fun CostPlanPicker(
     onRegion: (CostRegion) -> Unit,
     onStorey: () -> Unit,
     modifier: Modifier = Modifier,
+    /** K1.6: a plan in half the card's width — a name is written only where it fits whole. */
+    compact: Boolean = false,
 ) {
     val paths = remember(storey) { StoreyPaths(storey) }
     val measurer = rememberTextMeasurer()
@@ -223,13 +229,9 @@ fun CostPlanPicker(
     }
     val storeyWords = stringResource(R.string.costs_plan_select_storey, storeyName)
 
-    BoxWithConstraints(modifier.fillMaxWidth()) {
-        val aspect = (plan.frame.depth / max(plan.frame.width, 0.5)).toFloat().coerceIn(0.55f, 1.15f)
-        val height = (maxWidth * aspect).coerceIn(200.dp, 340.dp)
+    run {
         Box(
-            Modifier
-                .fillMaxWidth()
-                .height(height)
+            modifier
                 .clip(RoundedCornerShape(Radius.control))
                 .background(PlanInk.Paper),
         ) {
@@ -288,17 +290,25 @@ fun CostPlanPicker(
                 val base = fit(plan.frame, size, PAD.toPx())
                 val t = PlanTransform(base.scale * zoom, base.tx * zoom + pan.x, base.tz * zoom + pan.y)
                 drawStorey(storey, paths, t, selection, fine = true)
-                drawNames(storey, labels, selection, t, measurer)
+                drawNames(storey, labels, selection, t, measurer, compact)
             }
             if (zoom > 1.01f) {
-                TextButton(
-                    onClick = {
-                        zoom = 1f
-                        pan = Offset.Zero
-                    },
-                    modifier = Modifier.align(Alignment.TopEnd).padding(Space.xs).heightIn(min = Sizes.touch),
+                // K1.6: an icon, not a word — on a half-width plan the word covered a room.
+                val fitWords = stringResource(R.string.costs_plan_fit)
+                Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .size(Sizes.touch)
+                        .clickable(role = Role.Button) {
+                            zoom = 1f
+                            pan = Offset.Zero
+                        }
+                        .semantics { contentDescription = fitWords },
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Text(stringResource(R.string.costs_plan_fit), color = PlanInk.Name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Box(Modifier.size(32.dp).background(PlanInk.Badge, CircleShape), contentAlignment = Alignment.Center) {
+                        Icon(ShellIcons.fit, contentDescription = null, tint = PlanInk.OnBadge, modifier = Modifier.size(Sizes.iconSmall))
+                    }
                 }
             }
         }
@@ -306,8 +316,8 @@ fun CostPlanPicker(
 }
 
 /** Names inside the rooms, and each chosen room's share as a badge. A name that does not fit is cut with an ellipsis. */
-private fun DrawScope.drawNames(storey: StoreyPlan, labels: Map<String, String>, selection: PlanSelection, t: PlanTransform, measurer: TextMeasurer) {
-    val nameStyle = TextStyle(color = PlanInk.Name, fontSize = 11.sp, textAlign = TextAlign.Center, fontWeight = FontWeight.Medium)
+private fun DrawScope.drawNames(storey: StoreyPlan, labels: Map<String, String>, selection: PlanSelection, t: PlanTransform, measurer: TextMeasurer, compact: Boolean) {
+    val nameStyle = TextStyle(color = PlanInk.Name, fontSize = if (compact) 10.sp else 11.sp, textAlign = TextAlign.Center, fontWeight = FontWeight.Medium)
     val badgeStyle = TextStyle(color = PlanInk.OnBadge, fontSize = 11.sp, fontWeight = FontWeight.Bold)
     for (r in storey.regions) {
         val tl = t.toScreen(PlanPoint(r.bounds.minX, r.bounds.minZ))
@@ -329,7 +339,7 @@ private fun DrawScope.drawNames(storey: StoreyPlan, labels: Map<String, String>,
                 overflow = TextOverflow.Ellipsis,
                 maxLines = if (wordsFit && h - badgeH >= 40.dp.toPx()) 2 else 1,
                 constraints = Constraints(maxWidth = maxWidth),
-            )
+            ).takeUnless { compact && (it.hasVisualOverflow || !wordsFit) }
         } else {
             null
         }

@@ -68,7 +68,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -243,8 +245,11 @@ fun MorphSurface(
     modifier: Modifier = Modifier,
     /** The resting glass's opacity (the chrome steps back while a finger turns the model); an open panel stays. */
     restAlpha: () -> Float = { 1f },
+    /** K1.6: where the glass stands in the root, with its progress, each time it is placed (the cost card grows on from it). */
+    onGlass: ((Rect, Float) -> Unit)? = null,
 ) {
     if (tile.isEmpty) return
+    val glassSeen by rememberUpdatedState(onGlass)
     val density = LocalDensity.current
     val read by rememberUpdatedState(progress)
     val rest by rememberUpdatedState(restAlpha)
@@ -297,6 +302,7 @@ fun MorphSurface(
                     placeable.place(geometry.left, geometry.top)
                 }
             }
+            .onGloballyPositioned { glassSeen?.invoke(it.boundsInRoot(), read()) }
             // On the glass-sized node: the resting tile recedes with the header, continuously with the morph.
             .graphicsLayer {
                 alpha = lerp(rest(), 1f, growOf(read()))
@@ -347,7 +353,7 @@ private val CHEVRON_SIZE = 14.dp
 private const val PANEL_LIVE_AT = 0.95f
 
 /** A rounded rectangle whose corner follows the morph: the tile's radius at rest, the panel's when open. */
-private class MorphShape(private val from: Float, private val to: Float, private val progress: () -> Float) : Shape {
+internal class MorphShape(private val from: Float, private val to: Float, private val progress: () -> Float) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
         val r = lerp(from, to, progress()).coerceAtMost(minOf(size.width, size.height) / 2f)
         return Outline.Rounded(RoundRect(0f, 0f, size.width, size.height, CornerRadius(r)))

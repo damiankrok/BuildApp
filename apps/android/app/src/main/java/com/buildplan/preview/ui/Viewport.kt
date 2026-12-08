@@ -78,6 +78,28 @@ fun Viewport(
         onDispose { if (model.renderDiagnostics === canvas.diagnostics) model.renderDiagnostics = null }
     }
 
+    // K1.6: the frosted cost card copies this surface once as it opens (never per frame).
+    val backdrop = LocalHouseBackdrop.current
+    DisposableEffect(canvas, backdrop) {
+        if (backdrop != null) {
+            val copy: (Int, (android.graphics.Bitmap?) -> Unit) -> Unit = { scale, done -> canvas.snapshot(scale, done) }
+            backdrop.source = copy
+            backdrop.sourceOrigin = {
+                val at = IntArray(2)
+                canvas.view.getLocationInWindow(at)
+                androidx.compose.ui.unit.IntOffset(at[0], at[1])
+            }
+            onDispose {
+                if (backdrop.source === copy) {
+                    backdrop.source = null
+                    backdrop.release()
+                }
+            }
+        } else {
+            onDispose { }
+        }
+    }
+
     // Upload geometry once per model, never per frame. Keyed on the scene
     // itself, so opening a different building — or the same one again after a
     // reload — always re-uploads.

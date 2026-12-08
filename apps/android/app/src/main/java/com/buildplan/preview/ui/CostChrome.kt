@@ -2,6 +2,7 @@ package com.buildplan.preview.ui
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -62,6 +63,21 @@ object CostIcons {
         outline("Plus") {
             moveTo(12f, 5f); lineTo(12f, 19f)
             moveTo(5f, 12f); lineTo(19f, 12f)
+        }
+    }
+
+    /** K1.6: two plans side by side, and one above the other — the layout the plans' button switches to. */
+    val sideBySide: ImageVector by lazy {
+        outline("SideBySide") {
+            moveTo(3.5f, 6f); lineTo(10.5f, 6f); lineTo(10.5f, 18f); lineTo(3.5f, 18f); close()
+            moveTo(13.5f, 6f); lineTo(20.5f, 6f); lineTo(20.5f, 18f); lineTo(13.5f, 18f); close()
+        }
+    }
+
+    val stacked: ImageVector by lazy {
+        outline("Stacked") {
+            moveTo(5f, 3.5f); lineTo(19f, 3.5f); lineTo(19f, 10.5f); lineTo(5f, 10.5f); close()
+            moveTo(5f, 13.5f); lineTo(19f, 13.5f); lineTo(19f, 20.5f); lineTo(5f, 20.5f); close()
         }
     }
 
@@ -169,10 +185,19 @@ fun CostMenu(onAdd: () -> Unit, onClose: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(Space.m),
         ) {
             Icon(CostIcons.camera, contentDescription = null, tint = Palette.InkFaint, modifier = Modifier.size(Sizes.icon))
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.costs_menu_scan), style = MaterialTheme.typography.bodyLarge, color = Palette.InkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(soon, style = MaterialTheme.typography.labelMedium, color = Palette.InkMuted, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.clearAndSetSemantics { })
-            }
+            Text(stringResource(R.string.costs_menu_scan), style = MaterialTheme.typography.bodyLarge, color = Palette.InkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            // K1.6: one short word in a badge instead of a second line of small print.
+            Text(
+                soon,
+                style = MaterialTheme.typography.labelSmall,
+                color = Palette.InkMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .border(1.dp, Palette.Hairline, RoundedCornerShape(Radius.pill))
+                    .padding(horizontal = Space.s, vertical = Space.xxs)
+                    .clearAndSetSemantics { },
+            )
         }
     }
 }

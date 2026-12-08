@@ -34,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -305,6 +306,41 @@ fun Modifier.fadeBelowFold(scroll: androidx.compose.foundation.gestures.Scrollab
         )
     }
 }
+
+/**
+ * K1.6: the same signal on glass whose colour is not one colour (the frosted cost card): the last rows themselves
+ * fade out into the glass, instead of a band of a fixed colour being laid over them.
+ */
+fun Modifier.fadeContentBelowFold(scroll: androidx.compose.foundation.gestures.ScrollableState, height: Dp = 32.dp): Modifier =
+    graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            if (scroll.canScrollForward) {
+                val h = height.toPx()
+                drawRect(
+                    brush = Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = size.height - h, endY = size.height),
+                    topLeft = Offset(0f, size.height - h),
+                    size = Size(size.width, h),
+                    blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+                )
+            }
+        }
+
+/** [fadeContentBelowFold] for a row of choices cut at its end. */
+fun Modifier.fadeContentPastEnd(scroll: androidx.compose.foundation.gestures.ScrollableState, width: Dp = 40.dp): Modifier =
+    graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            if (scroll.canScrollForward) {
+                val w = width.toPx()
+                drawRect(
+                    brush = Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = size.width - w, endX = size.width),
+                    topLeft = Offset(size.width - w, 0f),
+                    size = Size(w, size.height),
+                    blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+                )
+            }
+        }
 
 /** Darkens the end of a row that continues past its edge, so a cut row of choices never looks complete. */
 fun Modifier.fadePastEnd(scroll: androidx.compose.foundation.gestures.ScrollableState, color: Color, width: Dp = 40.dp): Modifier = drawWithContent {

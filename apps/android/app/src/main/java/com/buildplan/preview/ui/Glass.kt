@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.pointer.pointerInput
@@ -97,7 +98,14 @@ fun Modifier.matteGlass(shape: Shape, tint: Color = Palette.Glass, rim: Boolean 
  * the top start; the fixed grain; the content; and a bevel — a light stroke over the top 24 dp only, the edge
  * catching the light, fading to nothing down the sides.
  */
-fun Modifier.matteGlass(shape: Shape, tint: () -> Color, rim: Boolean = true, depth: () -> Dp = { Depth.tile }): Modifier =
+fun Modifier.matteGlass(
+    shape: Shape,
+    tint: () -> Color,
+    rim: Boolean = true,
+    depth: () -> Dp = { Depth.tile },
+    /** K1.6: what lies under the glass, drawn inside its shape before the tint (the cost card's frosted house). */
+    backdrop: (DrawScope.() -> Unit)? = null,
+): Modifier =
     this
         .softDepth(shape, depth)
         .drawWithCache {
@@ -121,6 +129,7 @@ fun Modifier.matteGlass(shape: Shape, tint: () -> Color, rim: Boolean = true, de
             val bevel = Brush.verticalGradient(0f to Palette.GlassRimHigh, 1f to Color.Transparent, startY = 0f, endY = bevelHeight)
             val rimWidth = 1.dp.toPx()
             onDrawWithContent {
+                backdrop?.invoke(this)
                 drawOutline(outline, tint())
                 drawOutline(outline, sheen)
                 drawOutline(outline, GrainBrush, alpha = GRAIN_ALPHA)

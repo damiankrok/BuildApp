@@ -157,6 +157,42 @@ class FilamentCanvas(context: Context, val surfaceKind: RenderSurfaceKind = Rend
         requestRender()
     }
 
+    /**
+     * K1.6: one still copy of what the surface shows now, downscaled by [downscale], answered on the main thread
+     * (null when there is nothing to copy). For the frosted cost card: the house stands still while the card is open,
+     * so one copy blurred once is the glass's backdrop for as long as it stays. A SurfaceView is copied by
+     * [android.view.PixelCopy] (API 24), a TextureView by its own bitmap. Never per frame.
+     */
+    fun snapshot(downscale: Int, onResult: (android.graphics.Bitmap?) -> Unit) {
+        val w = (view.width / downscale).coerceAtLeast(1)
+        val h = (view.height / downscale).coerceAtLeast(1)
+        if (destroyed || view.width <= 0 || view.height <= 0) {
+            onResult(null)
+            return
+        }
+        when (val v = view) {
+            is TextureView -> onResult(runCatching { v.getBitmap(w, h) }.getOrNull())
+            is SurfaceView -> {
+                val surface = v.holder.surface
+                if (surface == null || !surface.isValid) {
+                    onResult(null)
+                    return
+                }
+                val bitmap = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+                try {
+                    android.view.PixelCopy.request(v, bitmap, { result ->
+                        onResult(if (result == android.view.PixelCopy.SUCCESS) bitmap else null)
+                    }, handler)
+                } catch (e: IllegalArgumentException) {
+                    // The surface went away between the check and the request: no copy, the card keeps its plain tint.
+                    Log.w(RenderDiagnostics.TAG, "snapshot refused: ${e.message}")
+                    onResult(null)
+                }
+            }
+            else -> onResult(null)
+        }
+    }
+
     fun resume() {
         if (destroyed || running) return
         running = true

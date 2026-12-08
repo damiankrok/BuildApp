@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,6 +35,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -83,22 +85,24 @@ fun CostListSheet(costs: CostsViewModel, onAdd: () -> Unit, onEdit: (String) -> 
                     .navigationBarsPadding(),
             ) {
                 val count = book.costs.size
-                PanelHeader(
-                    title = stringResource(R.string.costs_list_title),
-                    closeLabel = stringResource(R.string.costs_close),
-                    onClose = onDismiss,
-                    supporting = pluralStringResource(R.plurals.costs_list_count, count, count),
-                    modifier = Modifier.padding(top = Space.s),
-                )
-                Column(Modifier.padding(horizontal = Space.l), verticalArrangement = Arrangement.spacedBy(Space.s)) {
-                    Text(
-                        stringResource(R.string.costs_counter, MoneyText.format(book.total)),
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = Palette.Ink,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.semantics { heading() },
-                    )
+                // K1.6: one head — the total is the title (it was "Koszty" over a second, larger line with the total).
+                Row(Modifier.fillMaxWidth().padding(start = Space.l, end = Space.xs, top = Space.m), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).semantics(mergeDescendants = true) { heading() }) {
+                        Text(
+                            stringResource(R.string.costs_counter, MoneyText.format(book.total)),
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = Palette.Ink,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(pluralStringResource(R.plurals.costs_list_count, count, count), style = MaterialTheme.typography.bodySmall, color = Palette.InkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    val close = stringResource(R.string.costs_close)
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(Sizes.touch).semantics { contentDescription = close }) {
+                        Icon(ShellIcons.close, contentDescription = null, tint = Palette.InkMuted, modifier = Modifier.size(Sizes.iconSmall))
+                    }
+                }
+                Column(Modifier.padding(horizontal = Space.l).padding(top = Space.s), verticalArrangement = Arrangement.spacedBy(Space.s)) {
                     costs.problem?.let { p ->
                         Text(
                             stringResource(
@@ -157,30 +161,27 @@ private fun CostRow(cost: Cost, custom: List<CostCategory.Custom>, choices: Cost
         TargetPlans(cost.target, choices)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(cost.name, style = MaterialTheme.typography.bodyLarge, color = Palette.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // K1.6: category and a target that is not rooms share one line; rooms keep theirs (names and shares).
+            val kind = if (cost.minor) "$category · $minorWord" else category
             Text(
-                if (cost.minor) "$category · $minorWord" else category,
+                if (cost.target is CostTarget.Rooms) kind else "$kind · ${targetText(cost.target, choices)}",
                 style = MaterialTheme.typography.bodySmall,
                 color = Palette.InkMuted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            TargetLine(cost.target, choices)
+            if (cost.target is CostTarget.Rooms) TargetLine(cost.target, choices)
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(MoneyText.format(cost.amount), style = MaterialTheme.typography.titleSmall, color = Palette.Ink, maxLines = 1)
-            Text(shortDayText(cost.date), style = MaterialTheme.typography.bodySmall, color = Palette.InkMuted, maxLines = 1)
+            Text(MoneyText.format(cost.amount), style = MaterialTheme.typography.titleSmall, color = Palette.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(shortDayText(cost.date), style = MaterialTheme.typography.bodySmall, color = Palette.InkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (enabled) Icon(ShellIcons.chevronRight, contentDescription = null, tint = Palette.InkMuted, modifier = Modifier.size(Sizes.iconSmall))
     }
 }
 
-/** The target in one line; rooms each with their colour from the split and their share. */
+/** Rooms in one line, each with its colour from the split and its share. */
 @Composable
-private fun TargetLine(target: CostTarget, choices: CostTargetChoices) {
-    if (target !is CostTarget.Rooms) {
-        Text(targetText(target, choices), style = MaterialTheme.typography.bodySmall, color = Palette.InkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        return
-    }
+private fun TargetLine(target: CostTarget.Rooms, choices: CostTargetChoices) {
     // K1 shares that land on one region (two rows of one open plan) are shown as that region, once
     val shown = choices.plan.resolveShares(target.shares)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
