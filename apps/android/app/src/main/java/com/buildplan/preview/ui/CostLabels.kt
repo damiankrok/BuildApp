@@ -9,9 +9,12 @@ import com.buildplan.preview.R
 import com.buildplan.preview.costs.CostCategory
 import com.buildplan.preview.costs.CostCatalog
 import com.buildplan.preview.costs.CostTarget
+import com.buildplan.preview.costs.CostRegion
 import com.buildplan.preview.costs.CostTargetChoices
 import com.buildplan.preview.costs.CostType
 import com.buildplan.preview.costs.QuantityUnit
+import com.buildplan.preview.costs.RegionName
+import com.buildplan.preview.costs.RoomRef
 import com.buildplan.preview.costs.StoreyChoice
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -103,6 +106,39 @@ fun storeyLabel(key: String, choices: CostTargetChoices): String =
 fun roomLabel(key: String, choices: CostTargetChoices): String =
     choices.room(key)?.label ?: stringResource(R.string.costs_room_unknown, key)
 
+/**
+ * A plan region's name (K1.5): the table rows it is, joined ("Hol / Kuchnia / Salon + Jadalnia" for an open plan);
+ * readings that both fit, said as such ("Hol lub Pokój") unless they share one name; otherwise the model's own word
+ * for it, or its area ("Pomieszczenie 5,8 m²").
+ */
+@Composable
+fun regionLabel(region: CostRegion, choices: CostTargetChoices): String {
+    fun rows(keys: List<String>) = keys.map { k -> choices.room(k)?.label ?: k }.joinToString(" / ")
+    return when (val n = region.name) {
+        is RegionName.Table -> rows(n.keys)
+        is RegionName.Ambiguous -> {
+            val readings = n.readings.map { rows(it) }.distinct()
+            if (readings.size == 1) {
+                readings[0]
+            } else {
+                readings.drop(1).fold(readings[0]) { acc, r -> stringResource(R.string.costs_region_or, acc, r) }
+            }
+        }
+        RegionName.Unnamed -> region.region.usage ?: stringResource(R.string.costs_region_area, String.format(PRODUCT_LOCALE, "%.1f", region.region.areaM2))
+    }
+}
+
+/**
+ * The room of a saved share: its region's name when the plan resolves it; else what the room table calls its keys
+ * (a K1 cost, or a room the model no longer has); else that it is gone from the model.
+ */
+@Composable
+fun roomLabel(room: RoomRef, choices: CostTargetChoices): String {
+    choices.plan.resolve(room)?.let { return regionLabel(it, choices) }
+    if (room.tableKeys.isNotEmpty()) return room.tableKeys.map { roomLabel(it, choices) }.joinToString(" / ")
+    return stringResource(R.string.costs_region_gone)
+}
+
 /** "29,52" — an area as the page prints it, Polish decimal comma. */
 fun areaText(areaM2: Double): String = String.format(PRODUCT_LOCALE, "%.2f", areaM2).trimEnd('0').trimEnd(',')
 
@@ -119,7 +155,7 @@ fun targetText(target: CostTarget, choices: CostTargetChoices): String = when (t
     CostTarget.WholeHouse -> stringResource(R.string.costs_target_house)
     CostTarget.Outside -> stringResource(R.string.costs_target_outside)
     is CostTarget.Storey -> storeyLabel(target.storeyKey, choices)
-    is CostTarget.Rooms -> target.roomKeys.map { roomLabel(it, choices) }.joinToString(", ")
+    is CostTarget.Rooms -> target.rooms.map { roomLabel(it, choices) }.joinToString(", ")
 }
 
 /** "8 grudnia 2026" in Polish, whatever the phone's language. */
@@ -130,7 +166,8 @@ fun shortDayText(date: LocalDate): String = DateTimeFormatter.ofPattern("d MMM",
 
 /**
  * The colours rooms take in a split, by the order they were picked: distinct hues of the same lightness, legible on
- * the dark sheet. A colour is never the only sign: every room is also named with its share and amount.
+ * the dark sheet and on the plan's light floors. A colour is never the only sign: on the plan every chosen room also
+ * carries its share as a badge beside its name, and TalkBack hears the name, the share and the amount.
  */
 object RoomColors {
     private val palette = listOf(

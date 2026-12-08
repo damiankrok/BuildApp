@@ -11,6 +11,7 @@ import com.buildplan.preview.costs.Money
 import com.buildplan.preview.costs.MoneyText
 import com.buildplan.preview.costs.Quantity
 import com.buildplan.preview.costs.QuantityUnit
+import com.buildplan.preview.costs.RoomRef
 import com.buildplan.preview.costs.RoomShare
 import com.buildplan.preview.costs.Shares
 import com.buildplan.preview.progress.ConstructionStageKey
@@ -118,10 +119,10 @@ class CostModelTest {
 
     @Test
     fun `a rooms target holds shares summing to exactly 100 percent, each room once`() {
-        assertThrows(IllegalArgumentException::class.java) { CostTarget.Rooms(listOf(RoomShare("GROUND#1", 5_000), RoomShare("GROUND#2", 4_999))) }
-        assertThrows(IllegalArgumentException::class.java) { CostTarget.Rooms(listOf(RoomShare("GROUND#1", 5_000), RoomShare("GROUND#1", 5_000))) }
+        assertThrows(IllegalArgumentException::class.java) { CostTarget.Rooms(listOf(RoomShare(RoomRef.table("GROUND#1"), 5_000), RoomShare(RoomRef.table("GROUND#2"), 4_999))) }
+        assertThrows(IllegalArgumentException::class.java) { CostTarget.Rooms(listOf(RoomShare(RoomRef.table("GROUND#1"), 5_000), RoomShare(RoomRef.table("GROUND#1"), 5_000))) }
         assertThrows(IllegalArgumentException::class.java) { CostTarget.Rooms(emptyList()) }
-        val rooms = CostTarget.Rooms(Shares.reset(listOf("GROUND#4", "GROUND#3", "ATTIC#2")))
+        val rooms = CostTarget.Rooms(Shares.reset(listOf("GROUND#4", "GROUND#3", "ATTIC#2").map { RoomRef.table(it) }))
         assertEquals(Money.pln(100_001), Money.sum(rooms.split(Money.pln(100_001)).map { it.second }, CurrencyCode.PLN))
     }
 
@@ -152,7 +153,7 @@ class CostModelTest {
     fun `the total sums the amounts paid, never the room splits`() {
         val house = HouseId("m-analysis-test")
         var book = CostBook(house)
-        book = book.add(cost("a", 100_000, 1, 1, target = CostTarget.Rooms(Shares.reset(listOf("GROUND#1", "GROUND#2", "GROUND#3")))))
+        book = book.add(cost("a", 100_000, 1, 1, target = CostTarget.Rooms(Shares.reset(listOf("GROUND#1", "GROUND#2", "GROUND#3").map { RoomRef.table(it) }))))
         book = book.add(cost("b", 1, 2, 2, target = CostTarget.Storey("GROUND")))
         assertEquals(Money.pln(100_001), book.total)
         assertEquals(listOf("b", "a"), book.newestFirst.map { it.id })

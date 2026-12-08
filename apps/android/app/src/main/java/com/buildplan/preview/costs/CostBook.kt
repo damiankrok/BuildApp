@@ -69,6 +69,7 @@ data class CostBook(
     }
 
     companion object {
-        const val SCHEMA_VERSION = 1
+        // 2 (K1.5): a room share names its plan region and the room table keys beside it (1: one table key)
+        const val SCHEMA_VERSION = 2
     }
 }

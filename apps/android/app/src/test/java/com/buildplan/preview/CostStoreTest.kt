@@ -12,6 +12,7 @@ import com.buildplan.preview.costs.CostType
 import com.buildplan.preview.costs.Money
 import com.buildplan.preview.costs.Quantity
 import com.buildplan.preview.costs.QuantityUnit
+import com.buildplan.preview.costs.RoomRef
 import com.buildplan.preview.costs.RoomTable
 import com.buildplan.preview.costs.SceneLevelRef
 import com.buildplan.preview.costs.Shares
@@ -46,7 +47,7 @@ class CostStoreTest {
         return CostBook(house)
             .addCustomCategory(custom)
             .add(Cost("a", "Pustaki 25 cm", Money.pln(1_284_500), LocalDate.of(2026, 12, 1), "walls", false, CostTarget.WholeHouse, CostType.MATERIAL, ConstructionStageKey.WALLS, Quantity(2_500, QuantityUnit.CUBIC_METRE), "z rozładunkiem", 1_000, 2_000))
-            .add(Cost("b", "Wkręty", Money.pln(1), LocalDate.of(2026, 12, 2), "drywall", true, CostTarget.Rooms(Shares.reset(listOf("GROUND#4", "GROUND#3", "ATTIC#2"))), CostType.MATERIAL, null, null, null, 3_000, 3_000))
+            .add(Cost("b", "Wkręty", Money.pln(1), LocalDate.of(2026, 12, 2), "drywall", true, CostTarget.Rooms(Shares.reset(listOf("GROUND#4", "GROUND#3", "ATTIC#2").map { RoomRef.table(it) })), CostType.MATERIAL, null, null, null, 3_000, 3_000))
             .add(Cost("c", "Kontener", Money.pln(45_000), LocalDate.of(2026, 12, 3), "custom-1", false, CostTarget.Storey("GROUND"), CostType.RENTAL, null, null, null, 4_000, 4_000))
             .add(Cost("d", "Brama", Money.pln(500_000), LocalDate.of(2026, 12, 4), "windows_doors_gate", false, CostTarget.Outside, CostType.LABOR, ConstructionStageKey.JOINERY, null, null, 5_000, 5_000))
     }

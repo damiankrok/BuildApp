@@ -10,6 +10,8 @@ import com.buildplan.preview.costs.Cost
 import com.buildplan.preview.costs.CostBook
 import com.buildplan.preview.costs.CostCategory
 import com.buildplan.preview.costs.CostLoad
+import com.buildplan.preview.costs.CostPlan
+import com.buildplan.preview.costs.FloorPlans
 import com.buildplan.preview.costs.CostSave
 import com.buildplan.preview.costs.CostStore
 import com.buildplan.preview.costs.CostTargetChoices
@@ -83,9 +85,14 @@ class CostsViewModel(application: Application) : AndroidViewModel(application) {
         problem = null
         readOnly = false
         val house = scene?.let { HouseId.of(it) }
-        choices = CostTargetChoices.of(table, scene?.levels.orEmpty().map { SceneLevelRef(it.index, it.label.ifBlank { null }) })
+        val levels = scene?.levels.orEmpty().map { SceneLevelRef(it.index, it.label.ifBlank { null }) }
+        choices = CostTargetChoices.of(table, levels)
         if (scene == null || house == null || development) return
         viewModelScope.launch {
+            // K1.5: the plan is drawn from this scene's own triangles, off the main thread, before the book opens
+            val plan = withContext(Dispatchers.Default) { CostPlan.of(FloorPlans.of(scene), table) }
+            if (boundScene !== scene) return@launch
+            choices = CostTargetChoices.of(table, levels, plan)
             val loaded = withContext(io) { store.load(house) }
             if (boundScene !== scene) return@launch
             book = when (loaded) {
@@ -119,7 +126,11 @@ class CostsViewModel(application: Application) : AndroidViewModel(application) {
     fun startEdit(id: String) {
         val cost = book?.cost(id) ?: return
         if (readOnly) return
-        draft = CostDraft(editing = cost, today = java.time.LocalDate.now())
+        draft = CostDraft(editing = cost, today = java.time.LocalDate.now()).also { d ->
+            // a K1 share (`GROUND#4`) or a region the model no longer has, put in the plan's terms where it is
+            // without doubt; the rest stay as saved and are shown under their old name
+            if (d.shares.isNotEmpty()) d.shares = choices.plan.resolveShares(d.shares)
+        }
     }
 
     fun closeDraft() {

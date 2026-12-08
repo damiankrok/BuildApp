@@ -7,13 +7,33 @@ import java.time.LocalDate
 enum class CostType { MATERIAL, LABOR, SERVICE, TRANSPORT, RENTAL, FORMALITIES, OTHER }
 
 /**
- * One room's share of a cost, in basis points (10 000 = 100 %). A share, never an amount: no split can turn one
- * 1 000 zł cost into more than 1 000 zł. The room is named by the project page's room table key (`GROUND#4`), which
- * survives a regeneration of the model; a 3D room id would not.
+ * Which room a share is for (K1.5). A room is a region of the model's plan, named by the scene's room object id
+ * ([regionId]); beside it the project page's room table keys ([tableKeys], e.g. `GROUND#4`) when the region is those
+ * rows without doubt, so a cost still finds its room when the model is regenerated. A cost saved by K1 has only the
+ * table key: it stays as it is, and is shown under that name, until it is edited.
  */
-data class RoomShare(val roomKey: String, val basisPoints: Int) {
+data class RoomRef(val regionId: String?, val tableKeys: List<String> = emptyList()) {
     init {
-        require(roomKey.isNotBlank()) { "a room share names its room" }
+        require(regionId == null || regionId.isNotBlank()) { "a region id is not blank" }
+        require(regionId != null || tableKeys.isNotEmpty()) { "a room is named by its region or by the room table" }
+        require(tableKeys.all { it.isNotBlank() } && tableKeys.toSet().size == tableKeys.size) { "table keys are distinct and not blank" }
+    }
+
+    /** What makes two shares the same room: the region when there is one, else the table rows. */
+    val identity: String get() = regionId?.let { "region:$it" } ?: ("table:" + tableKeys.joinToString("+"))
+
+    companion object {
+        /** A K1 share: one table key. */
+        fun table(key: String) = RoomRef(null, listOf(key))
+    }
+}
+
+/**
+ * One room's share of a cost, in basis points (10 000 = 100 %). A share, never an amount: no split can turn one
+ * 1 000 zł cost into more than 1 000 zł.
+ */
+data class RoomShare(val room: RoomRef, val basisPoints: Int) {
+    init {
         require(basisPoints in 0..Shares.FULL) { "a room share is within 0..${Shares.FULL} bp (was $basisPoints)" }
     }
 }
@@ -23,7 +43,10 @@ sealed interface CostTarget {
     /** The whole house, or the build as a whole (a permit, a site toilet). */
     data object WholeHouse : CostTarget
 
-    /** One storey, by its key: the room table's storey (`GROUND`, `ATTIC`) or, without a table, `LEVEL#<index>`. */
+    /**
+     * One storey, by its key: the room table's storey (`GROUND`, `ATTIC`) when the table's storeys pair with the
+     * model's, otherwise the scene level's `LEVEL#<index>`.
+     */
     data class Storey(val storeyKey: String) : CostTarget {
         init {
             require(storeyKey.isNotBlank()) { "a storey target names its storey" }
@@ -37,11 +60,11 @@ sealed interface CostTarget {
     data class Rooms(val shares: List<RoomShare>) : CostTarget {
         init {
             require(shares.isNotEmpty()) { "a rooms target names at least one room" }
-            require(shares.map { it.roomKey }.toSet().size == shares.size) { "a room appears once in a cost's split" }
+            require(shares.map { it.room.identity }.toSet().size == shares.size) { "a room appears once in a cost's split" }
             require(shares.sumOf { it.basisPoints } == Shares.FULL) { "room shares sum to ${shares.sumOf { it.basisPoints }} bp, not ${Shares.FULL}" }
         }
 
-        val roomKeys: List<String> get() = shares.map { it.roomKey }
+        val rooms: List<RoomRef> get() = shares.map { it.room }
 
         /** Each room's part of [amount], exact to the grosz and summing to it ([Shares.allocate]). */
         fun split(amount: Money): List<Pair<RoomShare, Money>> = shares.zip(Shares.allocate(amount, shares.map { it.basisPoints }))
@@ -144,5 +167,5 @@ object Shares {
     }
 
     /** Re-split after the picked rooms changed: equal shares in the new order. */
-    fun reset(roomKeys: List<String>): List<RoomShare> = roomKeys.zip(equal(roomKeys.size)).map { (k, bp) -> RoomShare(k, bp) }
+    fun reset(rooms: List<RoomRef>): List<RoomShare> = rooms.zip(equal(rooms.size)).map { (r, bp) -> RoomShare(r, bp) }
 }

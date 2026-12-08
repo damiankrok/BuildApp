@@ -154,6 +154,7 @@ private fun CostRow(cost: Cost, custom: List<CostCategory.Custom>, choices: Cost
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Space.m),
     ) {
+        TargetPlans(cost.target, choices)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(cost.name, style = MaterialTheme.typography.bodyLarge, color = Palette.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
@@ -184,12 +185,42 @@ private fun TargetLine(target: CostTarget, choices: CostTargetChoices) {
         target.shares.forEachIndexed { i, share ->
             if (i >= ROOMS_IN_ROW) return@forEachIndexed
             Box(Modifier.size(8.dp).background(RoomColors.of(i), CircleShape))
-            val words = if (target.shares.size > 1) "${roomLabel(share.roomKey, choices)} ${percentText(share.basisPoints)} %" else roomLabel(share.roomKey, choices)
+            val words = if (target.shares.size > 1) "${roomLabel(share.room, choices)} ${percentText(share.basisPoints)} %" else roomLabel(share.room, choices)
             Text(words, style = MaterialTheme.typography.bodySmall, color = Palette.InkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         }
         if (target.shares.size > ROOMS_IN_ROW) Text("+${target.shares.size - ROOMS_IN_ROW}", style = MaterialTheme.typography.bodySmall, color = Palette.InkMuted, maxLines = 1)
     }
 }
+
+/**
+ * K1.5: a small plan of each storey the cost touches — its rooms filled with their split colours, or the whole storey
+ * lit — beside the row's words, which still name the rooms and their shares. A cost for the whole house, outside, or
+ * rooms the plan cannot find shows none.
+ */
+@Composable
+private fun TargetPlans(target: CostTarget, choices: CostTargetChoices) {
+    val plan = choices.plan
+    if (plan.isEmpty) return
+    val drawn: List<Pair<com.buildplan.preview.costs.StoreyPlan, PlanSelection>> = when (target) {
+        is CostTarget.Storey -> listOfNotNull(plan.storeyOf(target.storeyKey)?.let { it to PlanSelection(storey = true) })
+        is CostTarget.Rooms -> {
+            val chosen = target.shares.mapIndexedNotNull { i, s -> plan.resolve(s.room)?.let { r -> r to (RoomColors.of(i) to s.basisPoints) } }
+            chosen.map { it.first.region.levelId }.distinct().mapNotNull { level ->
+                plan.storeys.firstOrNull { it.levelId == level }?.let { s ->
+                    s to PlanSelection(regions = chosen.filter { it.first.region.levelId == level }.associate { it.first.id to it.second })
+                }
+            }
+        }
+        else -> emptyList()
+    }
+    if (drawn.isEmpty()) return
+    Row(horizontalArrangement = Arrangement.spacedBy(Space.xxs)) {
+        for ((storey, selection) in drawn.take(2)) PlanThumbnail(plan, storey, selection, Modifier.size(THUMB))
+    }
+}
+
+/** The list's small plan. */
+private val THUMB = 44.dp
 
 /** How many rooms a list row names before "+n". */
 private const val ROOMS_IN_ROW = 3

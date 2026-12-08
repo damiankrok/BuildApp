@@ -8,6 +8,8 @@ import java.io.IOException
 import java.security.MessageDigest
 import java.time.LocalDate
 import java.time.format.DateTimeParseException
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -85,6 +87,12 @@ class CostStore(private val dir: File) {
         }
         return try {
             dir.mkdirs()
+            // The first write over an older schema keeps that file beside it, once: the app that wrote it can no
+            // longer read the new one, and the owner's record in its old form stays on the phone.
+            if (existing != null && existing < CostBook.SCHEMA_VERSION) {
+                val old = File(dir, "${file.nameWithoutExtension}.schema-$existing.json")
+                if (!old.exists()) file.copyTo(old)
+            }
             val tmp = File(dir, "${file.name}.tmp")
             FileOutputStream(tmp).use { out ->
                 out.write(encode(book).toByteArray(Charsets.UTF_8))
@@ -180,8 +188,27 @@ private data class StoredCategory(val key: String, val label: String, val defaul
     fun toCategory() = CostCategory.Custom(key, label, defaultStage?.let { ConstructionStageKey.of(it) })
 }
 
+/**
+ * A room share. Schema 2 (K1.5): the plan region's id and, when the match was without doubt, the room table's keys.
+ * Schema 1 (K1) wrote one table key as `roomKey`; it is read as that key alone and never written again.
+ */
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
-private data class StoredShare(val roomKey: String, val basisPoints: Int)
+private data class StoredShare(
+    val regionId: String? = null,
+    val tableKeys: List<String> = emptyList(),
+    val basisPoints: Int,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val roomKey: String? = null,
+) {
+    fun toShare(): RoomShare {
+        val keys = (tableKeys + listOfNotNull(roomKey)).distinct()
+        return RoomShare(RoomRef(regionId, keys), basisPoints)
+    }
+
+    companion object {
+        fun of(s: RoomShare) = StoredShare(regionId = s.room.regionId, tableKeys = s.room.tableKeys, basisPoints = s.basisPoints)
+    }
+}
 
 @Serializable
 private data class StoredTarget(val kind: String, val storeyKey: String? = null, val rooms: List<StoredShare>? = null) {
@@ -189,7 +216,7 @@ private data class StoredTarget(val kind: String, val storeyKey: String? = null,
         "WHOLE_HOUSE" -> CostTarget.WholeHouse
         "OUTSIDE" -> CostTarget.Outside
         "STOREY" -> CostTarget.Storey(requireNotNull(storeyKey) { "a storey target without its storey" })
-        "ROOMS" -> CostTarget.Rooms(requireNotNull(rooms) { "a rooms target without rooms" }.map { RoomShare(it.roomKey, it.basisPoints) })
+        "ROOMS" -> CostTarget.Rooms(requireNotNull(rooms) { "a rooms target without rooms" }.map { it.toShare() })
         else -> throw IllegalArgumentException("unknown target '$kind'")
     }
 
@@ -198,7 +225,7 @@ private data class StoredTarget(val kind: String, val storeyKey: String? = null,
             CostTarget.WholeHouse -> StoredTarget("WHOLE_HOUSE")
             CostTarget.Outside -> StoredTarget("OUTSIDE")
             is CostTarget.Storey -> StoredTarget("STOREY", storeyKey = t.storeyKey)
-            is CostTarget.Rooms -> StoredTarget("ROOMS", rooms = t.shares.map { StoredShare(it.roomKey, it.basisPoints) })
+            is CostTarget.Rooms -> StoredTarget("ROOMS", rooms = t.shares.map { StoredShare.of(it) })
         }
     }
 }

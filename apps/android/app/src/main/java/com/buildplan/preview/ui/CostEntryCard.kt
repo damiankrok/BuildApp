@@ -63,6 +63,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -337,6 +338,11 @@ private fun MinorRow(draft: CostDraft) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TargetSection(draft: CostDraft, choices: CostTargetChoices) {
+    if (!choices.plan.isEmpty) {
+        PlanTargetSection(draft, choices)
+        return
+    }
+    // No plan of the model (a scene with neither rooms nor walls): K1's chips.
     Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
         FieldLabel(stringResource(R.string.costs_target))
         val kinds = TargetKind.entries.filter { it != TargetKind.ROOMS || choices.hasRooms || draft.targetKind == TargetKind.ROOMS }
@@ -374,7 +380,8 @@ private fun TargetSection(draft: CostDraft, choices: CostTargetChoices) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RoomsSection(draft: CostDraft, choices: CostTargetChoices) {
-    val picked = draft.shares.map { it.roomKey }
+    val picked = draft.shares.map { it.room }
+    val pickedIds = picked.map { it.identity }
     if (picked.isEmpty()) Text(stringResource(R.string.costs_rooms_required), style = MaterialTheme.typography.bodySmall, color = Palette.InkMuted)
     for (storey in choices.storeys) {
         val rooms = choices.roomsOf(storey.key)
@@ -382,22 +389,23 @@ private fun RoomsSection(draft: CostDraft, choices: CostTargetChoices) {
         Text(storeyLabel(storey), style = MaterialTheme.typography.labelMedium, color = Palette.InkMuted, modifier = Modifier.padding(top = Space.xs))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
             for (room in rooms) {
-                val order = picked.indexOf(room.key)
+                val ref = com.buildplan.preview.costs.RoomRef.table(room.key)
+                val order = pickedIds.indexOf(ref.identity)
                 PillChip(
                     stringResource(R.string.costs_room_with_area, room.label, stringResource(R.string.costs_area, areaText(room.areaM2))),
                     selected = order >= 0,
-                    onClick = { draft.toggleRoom(room.key) },
+                    onClick = { draft.toggleRoom(ref) },
                     role = Role.Checkbox,
                     dot = if (order >= 0) RoomColors.of(order) else null,
                 )
             }
         }
     }
-    // A key the table no longer has (an edited old cost) stays listed and can be unpicked.
-    val orphans = picked.filter { choices.room(it) == null }
+    // A room the table no longer has (an edited old cost) stays listed and can be unpicked.
+    val orphans = picked.filter { r -> r.regionId != null || r.tableKeys.size != 1 || choices.room(r.tableKeys[0]) == null }
     if (orphans.isNotEmpty()) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-            for (key in orphans) PillChip(roomLabel(key, choices), selected = true, onClick = { draft.toggleRoom(key) }, role = Role.Checkbox, dot = RoomColors.of(picked.indexOf(key)))
+            for (r in orphans) PillChip(roomLabel(r, choices), selected = true, onClick = { draft.toggleRoom(r) }, role = Role.Checkbox, dot = RoomColors.of(pickedIds.indexOf(r.identity)))
         }
     }
     when {
@@ -406,7 +414,110 @@ private fun RoomsSection(draft: CostDraft, choices: CostTargetChoices) {
     }
 }
 
-/** The split: a bar of the rooms' colours with draggable borders, and each room's share in % and zł, live. */
+/**
+ * K1.5: what a cost is for, picked on the plan. "Cały dom" and "Na zewnątrz" stand beside it; a tap on a room picks
+ * it (rooms of every storey in one cost), a tap on the exterior walls the whole storey. Under it the split bar, with
+ * only each room's share: which colour is which room, the plan says.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PlanTargetSection(draft: CostDraft, choices: CostTargetChoices) {
+    val plan = choices.plan
+    val shares = draft.shares
+    val selectedIds = if (draft.targetKind == TargetKind.ROOMS) shares.mapNotNull { s -> plan.resolve(s.room)?.id } else emptyList()
+    val firstShown = when {
+        draft.targetKind == TargetKind.STOREY -> draft.storeyKey?.let { plan.storeyOf(it)?.levelId }
+        selectedIds.isNotEmpty() -> plan.region(selectedIds[0])?.region?.levelId
+        else -> null
+    } ?: plan.storeys.first().levelId
+    var shownLevel by rememberSaveable { mutableStateOf(firstShown) }
+    val storey = plan.storeys.firstOrNull { it.levelId == shownLevel } ?: plan.storeys.first()
+    val storeyKey = plan.storeyKeyOf(storey.levelId) ?: "LEVEL#${storey.levelIndex}"
+    Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+        FieldLabel(stringResource(R.string.costs_target))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+            PillChip(stringResource(R.string.costs_target_house), selected = draft.targetKind == TargetKind.HOUSE, onClick = { draft.chooseKind(TargetKind.HOUSE) })
+            PillChip(stringResource(R.string.costs_target_outside), selected = draft.targetKind == TargetKind.OUTSIDE, onClick = { draft.chooseKind(TargetKind.OUTSIDE) })
+        }
+        Text(
+            stringResource(if (plan.hasRegions) R.string.costs_plan_hint else R.string.costs_plan_hint_no_rooms),
+            style = MaterialTheme.typography.bodySmall,
+            color = Palette.InkMuted,
+        )
+        if (plan.storeys.size > 1) {
+            val tabs = rememberScrollState()
+            Row(Modifier.fillMaxWidth().fadePastEnd(tabs, Palette.Sheet).horizontalScroll(tabs), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+                for (s in plan.storeys) {
+                    val name = storeyLabel(choices.storey(plan.storeyKeyOf(s.levelId).orEmpty()) ?: storeyChoiceOf(s))
+                    val count = selectedIds.count { plan.region(it)?.region?.levelId == s.levelId }
+                    PillChip(
+                        if (count > 0) stringResource(R.string.costs_plan_tab_count, name, count) else name,
+                        selected = s.levelId == storey.levelId,
+                        onClick = { shownLevel = s.levelId },
+                        role = Role.Tab,
+                    )
+                }
+            }
+        }
+        val colorOf = shares.mapIndexed { i, s -> s.room.identity to i }.toMap()
+        val selection = PlanSelection(
+            regions = shares.mapNotNull { s ->
+                val region = plan.resolve(s.room) ?: return@mapNotNull null
+                if (draft.targetKind != TargetKind.ROOMS) return@mapNotNull null
+                region.id to (RoomColors.of(colorOf.getValue(s.room.identity)) to s.basisPoints)
+            }.toMap(),
+            storey = draft.targetKind == TargetKind.STOREY && draft.storeyKey == storeyKey,
+        )
+        val labels = plan.regionsOn(storey.levelId).associate { it.id to regionLabel(it, choices) }
+        val storeyName = storeyLabel(choices.storey(storeyKey) ?: storeyChoiceOf(storey))
+        CostPlanPicker(
+            plan = plan,
+            storey = storey,
+            storeyName = storeyName,
+            labels = labels,
+            selection = selection,
+            onRegion = { draft.toggleRoom(it.ref) },
+            onStorey = { draft.toggleStorey(storeyKey) },
+        )
+        // Chosen rooms the drawn storey does not show (another storey; a room gone from the model): named, and
+        // can be let go.
+        if (draft.targetKind == TargetKind.ROOMS) {
+            val elsewhere = shares.filter { s -> plan.resolve(s.room)?.region?.levelId != storey.levelId }
+            if (elsewhere.isNotEmpty()) {
+                Text(stringResource(R.string.costs_plan_elsewhere), style = MaterialTheme.typography.labelMedium, color = Palette.InkMuted, modifier = Modifier.padding(top = Space.xs))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+                    for (s in elsewhere) {
+                        val region = plan.resolve(s.room)
+                        val where = region?.let { r -> plan.storeys.firstOrNull { it.levelId == r.region.levelId } }
+                        val name = roomLabel(s.room, choices)
+                        val label = if (where != null) stringResource(R.string.costs_plan_room_on, name, storeyLabel(choices.storey(region.storeyKey) ?: storeyChoiceOf(where))) else name
+                        PillChip(label, selected = true, onClick = { draft.toggleRoom(s.room) }, role = Role.Checkbox, dot = RoomColors.of(colorOf.getValue(s.room.identity)))
+                    }
+                }
+            }
+        }
+        when {
+            draft.targetKind == TargetKind.STOREY && draft.storeyKey != null ->
+                Text(stringResource(R.string.costs_plan_storey_chosen, storeyLabel(draft.storeyKey.orEmpty(), choices)), style = MaterialTheme.typography.bodySmall, color = Palette.InkMuted)
+            draft.targetKind == TargetKind.ROOMS && shares.isEmpty() ->
+                Text(stringResource(R.string.costs_plan_nothing), style = MaterialTheme.typography.bodySmall, color = Palette.InkMuted)
+            draft.targetKind == TargetKind.ROOMS && shares.size == 1 ->
+                Text(stringResource(R.string.costs_rooms_single), style = MaterialTheme.typography.bodySmall, color = Palette.InkMuted)
+            draft.targetKind == TargetKind.ROOMS && shares.size >= 2 -> SplitSection(draft, choices)
+            else -> Unit
+        }
+    }
+}
+
+/** A plan storey as a storey choice, for its name when the choices do not list it. */
+private fun storeyChoiceOf(s: com.buildplan.preview.costs.StoreyPlan) =
+    com.buildplan.preview.costs.StoreyChoice(key = "LEVEL#${s.levelIndex}", role = null, levelIndex = s.levelIndex, levelLabel = s.levelLabel.ifBlank { null })
+
+/**
+ * The split: a bar of the rooms' colours with draggable borders and, under each colour, only its share in per cent —
+ * the plan says which colour is which room. TalkBack hears each room by name with its share and amount, and moves
+ * the share by 1 % with two actions (the bar's borders are for the finger).
+ */
 @Composable
 private fun SplitSection(draft: CostDraft, choices: CostTargetChoices) {
     val shares = draft.shares
@@ -424,30 +535,51 @@ private fun SplitSection(draft: CostDraft, choices: CostTargetChoices) {
         ShareBar(shares.map { it.basisPoints }, shares.indices.map { RoomColors.of(it) }, onChange = { draft.setShareBasisPoints(it) })
         val more = stringResource(R.string.costs_share_more)
         val less = stringResource(R.string.costs_share_less)
-        shares.forEachIndexed { i, share ->
-            val name = roomLabel(share.roomKey, choices)
-            val percent = stringResource(R.string.costs_percent, percentText(share.basisPoints))
-            val money = MoneyText.format(parts[i])
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 40.dp)
-                    // One node per room for TalkBack: the name, then its share and amount as the state; the share
-                    // moves by 1 % with the two actions (the bar's borders are for the finger).
-                    .semantics(mergeDescendants = true) {
-                        stateDescription = "$percent, $money"
+        val described = shares.mapIndexed { i, s ->
+            stringResource(R.string.costs_share_described, roomLabel(s.room, choices), stringResource(R.string.costs_percent, percentText(s.basisPoints)), MoneyText.format(parts[i]))
+        }
+        SharePercents(shares.map { it.basisPoints }) { i ->
+            Text(
+                stringResource(R.string.costs_percent, percentText(shares[i].basisPoints)),
+                style = MaterialTheme.typography.labelLarge,
+                color = Palette.Ink,
+                maxLines = 1,
+                modifier = Modifier
+                    .heightIn(min = 32.dp)
+                    .padding(horizontal = Space.xxs)
+                    .clearAndSetSemantics {
+                        contentDescription = described[i]
                         customActions = listOf(
                             CustomAccessibilityAction(more) { draft.nudgeShare(i, 100); true },
                             CustomAccessibilityAction(less) { draft.nudgeShare(i, -100); true },
                         )
                     },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Space.s),
-            ) {
-                Box(Modifier.size(14.dp).background(RoomColors.of(i), CircleShape))
-                Text(name, style = MaterialTheme.typography.bodyMedium, color = Palette.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                Text(percent, style = MaterialTheme.typography.bodyMedium, color = Palette.InkMuted, maxLines = 1, modifier = Modifier.clearAndSetSemantics { })
-                Text(money, style = MaterialTheme.typography.bodyMedium, color = Palette.Ink, maxLines = 1, modifier = Modifier.widthIn(min = 88.dp).clearAndSetSemantics { }, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+            )
+        }
+    }
+}
+
+/**
+ * Each share's label centred under its colour on the bar, held inside the bar's width; a label that would run into
+ * the one before it moves along rather than over it.
+ */
+@Composable
+private fun SharePercents(shares: List<Int>, label: @Composable (Int) -> Unit) {
+    androidx.compose.ui.layout.Layout(content = { shares.indices.forEach { label(it) } }, modifier = Modifier.fillMaxWidth()) { measurables, constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val placeables = measurables.map { it.measure(loose) }
+        val width = constraints.maxWidth
+        val height = placeables.maxOfOrNull { it.height } ?: 0
+        layout(width, height) {
+            var start = 0
+            var lastEnd = 0
+            placeables.forEachIndexed { i, p ->
+                val centre = (start + shares[i] / 2.0) / Shares.FULL * width
+                var x = (centre - p.width / 2.0).roundToInt().coerceIn(0, maxOf(0, width - p.width))
+                if (i > 0 && x < lastEnd) x = minOf(lastEnd, maxOf(0, width - p.width))
+                p.place(x, 0)
+                lastEnd = x + p.width
+                start += shares[i]
             }
         }
     }

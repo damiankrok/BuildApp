@@ -10,6 +10,7 @@ import com.buildplan.preview.costs.CostType
 import com.buildplan.preview.costs.CurrencyCode
 import com.buildplan.preview.costs.Money
 import com.buildplan.preview.costs.Quantity
+import com.buildplan.preview.costs.RoomRef
 import com.buildplan.preview.costs.RoomShare
 import com.buildplan.preview.costs.Shares
 import com.buildplan.preview.progress.ConstructionStageKey
@@ -67,19 +68,45 @@ class CostDraft(val editing: Cost?, today: LocalDate, private val currency: Curr
         stageChosen = true
     }
 
-    /** Pick or unpick a room; the split goes back to equal shares in the picking order. */
-    fun toggleRoom(key: String) {
-        val keys = shares.map { it.roomKey }
-        shares = Shares.reset(if (key in keys) keys - key else keys + key)
+    /**
+     * Pick or unpick a room (a plan region, or a K1 table row); the split goes back to equal shares in the picking
+     * order. Picking a room makes the cost a rooms cost, also when a storey or the whole house was chosen before;
+     * unpicking the last leaves nothing chosen (the card asks), never quietly the whole house.
+     */
+    fun toggleRoom(room: RoomRef) {
+        val rooms = if (targetKind == TargetKind.ROOMS) shares.map { it.room } else emptyList()
+        val next = if (rooms.any { it.identity == room.identity }) rooms.filterNot { it.identity == room.identity } else rooms + room
+        targetKind = TargetKind.ROOMS
+        storeyKey = null
+        shares = Shares.reset(next)
+    }
+
+    /** The plan's exterior walls were tapped: the whole storey, or — tapped again — nothing. */
+    fun toggleStorey(key: String) {
+        if (targetKind == TargetKind.STOREY && storeyKey == key) {
+            targetKind = TargetKind.ROOMS
+            storeyKey = null
+        } else {
+            targetKind = TargetKind.STOREY
+            storeyKey = key
+        }
+        shares = emptyList()
+    }
+
+    /** "Cały dom" or "Na zewnątrz": the plan's selection is let go. */
+    fun chooseKind(kind: TargetKind) {
+        targetKind = kind
+        if (kind != TargetKind.STOREY) storeyKey = null
+        if (kind != TargetKind.ROOMS) shares = emptyList()
     }
 
     fun equalShares() {
-        shares = Shares.reset(shares.map { it.roomKey })
+        shares = Shares.reset(shares.map { it.room })
     }
 
     fun setShareBasisPoints(bp: List<Int>) {
         if (bp.size != shares.size || bp.sum() != Shares.FULL) return
-        shares = shares.zip(bp).map { (s, p) -> RoomShare(s.roomKey, p) }
+        shares = shares.zip(bp).map { (s, p) -> RoomShare(s.room, p) }
     }
 
     /** The room [index]'s share moved by [deltaBp], taken from or given to its neighbour (accessibility actions). */
