@@ -41,6 +41,12 @@ export const BAR = {
   frameDistance: 46,
   /** Two bars closer than this share of the width are one reading too many: nothing is stated. */
   minPaneShare: 0.14,
+  /** A ridge column: within this RGB distance of the frame colour… */
+  ridgeNear: 34,
+  /** …with the columns either side farther from it by at least this… */
+  ridgeStep: 18,
+  /** …on at least this share of the rows. */
+  ridgeCover: 0.62,
   /** At most this many vertical bars are stated (more is a grille, named, not stated). */
   maxBars: 4,
 } as const
@@ -104,6 +110,68 @@ function profile(r: Raster, b: PixelBox, frame: readonly number[], axis: 'COLUMN
   return { cover, glass: glass / (W * H) }
 }
 
+/**
+ * A bar as a RIDGE of frame colour: per row, the pixel is near the frame colour (within `BAR.ridgeNear`) and the pixels
+ * `k` columns to either side are clearly farther from it (by `BAR.ridgeStep`) — a thin bar of the frame's colour against
+ * glass that may itself be dark (reflections of trees). The column's cover is the share of rows where one of its three
+ * columns is such a ridge.
+ */
+function ridgeProfile(r: Raster, b: PixelBox, frame: readonly number[]): number[] {
+  const x0 = Math.round(b.x0)
+  const x1 = Math.round(b.x1)
+  const y0 = Math.round(b.y0 + 0.1 * (b.y1 - b.y0))
+  const y1 = Math.round(b.y1 - 0.1 * (b.y1 - b.y0))
+  const W = x1 - x0 + 1
+  const H = y1 - y0 + 1
+  const k = Math.max(2, Math.round(0.02 * W))
+  const d = new Float32Array(W * H)
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) d[y * W + x] = dist(px(r, x0 + x, y0 + y), frame)
+  const ridge = new Uint8Array(W * H)
+  for (let y = 0; y < H; y++) for (let x = k; x < W - k; x++) {
+    const c = d[y * W + x]
+    if (c <= BAR.ridgeNear && d[y * W + x - k] > c + BAR.ridgeStep && d[y * W + x + k] > c + BAR.ridgeStep) ridge[y * W + x] = 1
+  }
+  const cover: number[] = []
+  for (let x = 0; x < W; x++) {
+    let n = 0
+    for (let y = 0; y < H; y++) if (ridge[y * W + x] || (x > 0 && ridge[y * W + x - 1]) || (x < W - 1 && ridge[y * W + x + 1])) n++
+    cover.push(n / H)
+  }
+  return cover
+}
+
+/**
+ * The glass of the window inside a drawn box that may be wider or taller than the window (a reading's rectangle takes
+ * in a strip of wall or cladding): the columns and rows where at least 40 % of the pixels are neither frame coloured nor
+ * of the colour round the box (the wall). The bars are then read across the glass's own extent.
+ */
+function glassExtent(r: Raster, b: PixelBox, frame: readonly number[]): PixelBox | undefined {
+  const w = b.x1 - b.x0
+  const h = b.y1 - b.y0
+  const out: Array<[number, number, number]> = []
+  for (const f of [0.03, 0.06]) {
+    for (let x = b.x0; x <= b.x1; x += Math.max(1, w / 50)) { out.push(px(r, x, b.y0 - f * h)); out.push(px(r, x, b.y1 + f * h)) }
+    for (let y = b.y0; y <= b.y1; y += Math.max(1, h / 50)) { out.push(px(r, b.x0 - f * w, y)); out.push(px(r, b.x1 + f * w, y)) }
+  }
+  const wall: [number, number, number] = [median(out.map((c) => c[0])), median(out.map((c) => c[1])), median(out.map((c) => c[2]))]
+  const x0 = Math.round(b.x0)
+  const x1 = Math.round(b.x1)
+  const y0 = Math.round(b.y0)
+  const y1 = Math.round(b.y1)
+  const isGlass = (x: number, y: number): boolean => { const c = px(r, x, y); return dist(c, frame) > BAR.frameDistance && dist(c, wall) > BAR.frameDistance }
+  const colShare = (x: number): number => { let n = 0; let t = 0; for (let y = Math.round(y0 + 0.25 * h); y <= Math.round(y1 - 0.25 * h); y++) { t++; if (isGlass(x, y)) n++ } return t ? n / t : 0 }
+  const rowShare = (y: number, a: number, c: number): number => { let n = 0; let t = 0; for (let x = a; x <= c; x++) { t++; if (isGlass(x, y)) n++ } return t ? n / t : 0 }
+  let gx0 = -1
+  let gx1 = -1
+  for (let x = x0; x <= x1; x++) if (colShare(x) >= 0.4) { if (gx0 < 0) gx0 = x; gx1 = x }
+  if (gx0 < 0 || gx1 - gx0 < 0.5 * w) return undefined
+  let gy0 = -1
+  let gy1 = -1
+  for (let y = y0; y <= y1; y++) if (rowShare(y, gx0, gx1) >= 0.4) { if (gy0 < 0) gy0 = y; gy1 = y }
+  if (gy0 < 0 || gy1 - gy0 < 0.5 * h) return undefined
+  return { x0: gx0, y0: gy0, x1: gx1, y1: gy1 }
+}
+
 /** Runs of indices whose cover is at least `min`. */
 function runs(cover: readonly number[], min: number, lo: number, hi: number): Array<[number, number]> {
   const out: Array<[number, number]> = []
@@ -123,7 +191,8 @@ function runs(cover: readonly number[], min: number, lo: number, hi: number): Ar
  * The vertical bars of a glazed opening drawn in `box` of `raster`. `box` is the opening's outline in the picture's
  * pixels (x right, y down).
  */
-export function readPanes(raster: Raster, box: PixelBox): PaneReading {
+export function readPanes(raster: Raster, drawnBox: PixelBox): PaneReading {
+  let box = drawnBox
   const w = box.x1 - box.x0
   const h = box.y1 - box.y0
   if (w < BAR.minWidthPx || h < BAR.minHeightPx) return { status: 'NOT_READ', code: 'TOO_SMALL', why: `the opening is drawn ${Math.round(w)} × ${Math.round(h)} px: too small to read its bars (at least ${BAR.minWidthPx} × ${BAR.minHeightPx})` }
@@ -132,6 +201,10 @@ export function readPanes(raster: Raster, box: PixelBox): PaneReading {
   if (!cs.frame) return { status: 'NOT_READ', code: 'NO_FRAME', why: `the window's frame cannot be told from its glass (rgb ${cs.glass.join(',')}) round the box: its bars are not read` }
   if (dist(cs.frame, cs.glass) < 1.5 * BAR.frameDistance) return { status: 'NOT_READ', code: 'LOW_CONTRAST', why: `frame (rgb ${cs.frame.join(',')}) and glass (rgb ${cs.glass.join(',')}) are too alike to read a bar` }
   const frame = cs.frame
+  // the bars are read across the glass's own extent (the frame's legs, and a strip of wall a drawn box took in, left out)
+  const glassBox = glassExtent(raster, box, frame)
+  if (!glassBox) return { status: 'NOT_READ', code: 'NO_GLASS_EXTENT', why: 'no glass spans at least half of the drawn box: the box is off the window, or the window is not glazed there' }
+  box = glassBox
   const col = profile(raster, box, frame, 'COLUMNS')
   if (col.glass < BAR.minGlass) return { status: 'NOT_READ', code: 'NO_GLASS', why: `only ${Math.round(col.glass * 100)} % of the inside differs from its frame colour: a solid leaf, a shutter, or a box off the window` }
   const W = col.cover.length
@@ -148,6 +221,18 @@ export function readPanes(raster: Raster, box: PixelBox): PaneReading {
     const at = r3((a + b + 1) / 2 / W)
     bars.push({ at, cover: r3(Math.max(...col.cover.slice(a, b + 1))), widthPx })
   }
+  if (bars.length > BAR.maxBars) return { status: 'NOT_READ', code: 'GRILLE', why: `${bars.length} vertical bars: a glazing grille, not a division into sashes — nothing stated` }
+  // the ridge channel: a bar of the frame's colour against dark glass, where the plain colour cover cannot tell it from the glass
+  const ridge = ridgeProfile(raster, box, frame)
+  for (const [a, b] of runs(ridge, BAR.ridgeCover, lo, hi)) {
+    const widthPx = b - a + 1
+    if (widthPx > Math.max(4, BAR.maxWidthShare * W)) continue
+    const at = r3((a + b + 1) / 2 / W)
+    if (bars.some((q) => Math.abs(q.at - at) < 0.04)) continue
+    bars.push({ at, cover: r3(Math.max(...ridge.slice(a, b + 1))), widthPx })
+  }
+  bars.sort((p, q) => p.at - q.at)
+  for (let i = bars.length - 1; i > 0; i--) if (bars[i].at - bars[i - 1].at < 0.06) { bars[i - 1] = { at: r3((bars[i].at + bars[i - 1].at) / 2), cover: Math.max(bars[i].cover, bars[i - 1].cover), widthPx: bars[i].widthPx + bars[i - 1].widthPx }; bars.splice(i, 1) }
   if (bars.length > BAR.maxBars) return { status: 'NOT_READ', code: 'GRILLE', why: `${bars.length} vertical bars: a glazing grille, not a division into sashes — nothing stated` }
   const at = bars.map((b) => b.at)
   for (let i = 0; i <= at.length; i++) {
@@ -203,5 +288,10 @@ export function readSections(raster: Raster, box: PixelBox): SectionReading {
   const spread = Math.max(...gaps.map((g) => Math.abs(g - mean))) / mean
   if (spread > 0.22) return { status: 'NOT_READ', code: 'UNEVEN', why: `grooves at ${grooves.join(', ')} of the height are not evenly spaced (spread ${Math.round(spread * 100)} %) — nothing stated` }
   void rowLuma
-  return { status: 'READ', sections: grooves.length + 1, grooves, why: `${grooves.length} evenly spaced grooves across the door at ${grooves.join(', ')} of its height: ${grooves.length + 1} sections` }
+  // the sections are the door's height over the grooves' spacing (a groove lost in a dark band or a reflection does not
+  // change the spacing the others keep); where that is not close to a whole number, nothing is stated
+  const bySpacing = 1 / mean
+  const sections = Math.round(bySpacing)
+  if (Math.abs(bySpacing - sections) > 0.18 || sections < grooves.length + 1 || sections > 8) return { status: 'NOT_READ', code: 'UNEVEN', why: `grooves at ${grooves.join(', ')} of the height: a spacing of ${r3(mean)} does not divide the door into whole sections — nothing stated` }
+  return { status: 'READ', sections, grooves, why: `${grooves.length} evenly spaced grooves across the door at ${grooves.join(', ')} of its height, ${r3(mean)} apart: ${sections} sections${sections > grooves.length + 1 ? ` (${sections - grooves.length - 1} groove${sections - grooves.length - 1 === 1 ? '' : 's'} not drawn distinctly, at the same spacing)` : ''}` }
 }
