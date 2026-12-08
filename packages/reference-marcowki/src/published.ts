@@ -45,3 +45,18 @@ export const PUBLISHED_ROOMS: readonly PublishedRoom[] = [
   { roomId: 'u-garderoba-ne', label: 'Garderoba', index: 8, net: 1.62, gross: 2.38, counted: true },
   { roomId: 'u-stairs', label: 'Schody', index: 9, net: 5.63, counted: false },
 ]
+
+/**
+ * K1: the same room table in the source package's shape (`publishedRooms`: storey, index, label, area) for the phone's
+ * cost targets. The storey is the table's own heading — the page lists the ground floor and the attic (poddasze)
+ * separately; the reference's room ids carry it as their `g-` / `u-` prefix. The area is the printed net figure.
+ */
+export type PublishedRoomRow = { storey: 'GROUND' | 'ATTIC'; index: number; label: string; area: number }
+
+export function publishedRoomRows(): PublishedRoomRow[] {
+  return PUBLISHED_ROOMS.map((r) => {
+    const storey = r.roomId.startsWith('g-') ? 'GROUND' : r.roomId.startsWith('u-') ? 'ATTIC' : null
+    if (storey === null) throw new Error(`published room ${r.roomId} names no storey`)
+    return { storey, index: r.index, label: r.label, area: r.net }
+  })
+}

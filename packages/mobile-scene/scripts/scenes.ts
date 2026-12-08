@@ -13,13 +13,14 @@ import { readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createDemoBuilding } from '@buildapp/demo'
-import { createMarcowkiReferenceBuilding } from '@buildapp/reference-marcowki'
+import { createMarcowkiReferenceBuilding, PROJECT_URL as MARCOWKI_PAGE, publishedRoomRows } from '@buildapp/reference-marcowki'
 import { modelOf } from '@buildapp/candidates'
 import { parseModel, serializeModel } from '@buildapp/model'
 import type { CanonicalBuildingModel } from '@buildapp/model'
 import { applyDeliveryRules } from '@buildapp/geometry'
 import { assignJoineryModules } from '@buildapp/model'
 import { applyObservations } from './observations-v3553.js'
+import { roomTableOf, type SceneRoomTable } from '../src/rooms.js'
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
 
@@ -65,7 +66,19 @@ export function sealedOwnerModel(key: string, sha256: string, dir = 'owner-005t'
 /** `short` (variant C): the house's short name for the small house pill over the 3D; `title` stays the full name. */
 export type SceneShowcase = { title: string; subtitle: string; short?: string }
 
-export type SceneSpec = { key: string; title: string; subtitle: string; showcase?: SceneShowcase; build: () => CanonicalBuildingModel }
+/**
+ * K1: the project page's own room table for a shipped house, written into its index entry for the phone's cost
+ * targets (`roomTableOf`: storey + the page's number, never a 3D room id). Only where a source table exists; a house
+ * without one gets whole house / storey / outside on the phone. It never touches the scene's bytes.
+ */
+export type SceneSpec = {
+  key: string
+  title: string
+  subtitle: string
+  showcase?: SceneShowcase
+  roomTable?: () => SceneRoomTable
+  build: () => CanonicalBuildingModel
+}
 
 /**
  * Presentation order in the app. It has no effect on any bundle's bytes or
@@ -965,6 +978,8 @@ export const SCENES: readonly SceneSpec[] = [
       subtitle: 'Model demonstracyjny — odtworzony z publicznego projektu, nie dokumentacja budowy',
       short: 'Marcówki',
     },
+    // K1: the page's room table, as the reference package records it (the same 18 rows the analyzer reads there)
+    roomTable: () => roomTableOf(`${MARCOWKI_PAGE} (tabela pomieszczeń, odczyt 2026-09-15)`, publishedRoomRows()),
     // v3.55.3: the rules, then what the perspectives show read through the correction executor, then the rules again
     // (each is idempotent; a gable frame's lining needs the frame the rules make)
     build: () => {
@@ -1041,4 +1056,6 @@ export type SceneIndexEntry = {
   objectCount: number
   /** Only on the showcase scene (MARCOWKI-UI); absent everywhere else, so their index bytes are unchanged. */
   showcase?: SceneShowcase
+  /** K1: only on a shipped house with a source room table; absent everywhere else. */
+  roomTable?: SceneRoomTable
 }

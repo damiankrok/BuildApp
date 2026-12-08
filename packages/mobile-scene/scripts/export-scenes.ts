@@ -31,6 +31,7 @@ function main(): void {
       triangleCount: bundle.scene.stats.triangleCount,
       objectCount: bundle.scene.stats.objectCount,
       ...(spec.showcase ? { showcase: spec.showcase } : {}),
+      ...(spec.roomTable ? { roomTable: spec.roomTable() } : {}),
     })
     const kb = (Buffer.byteLength(text, 'utf8') / 1024).toFixed(0)
     process.stdout.write(

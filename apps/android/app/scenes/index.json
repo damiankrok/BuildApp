@@ -1562,6 +1562,139 @@
       "title": "Dom w marcówkach",
       "subtitle": "Model demonstracyjny — odtworzony z publicznego projektu, nie dokumentacja budowy",
       "short": "Marcówki"
+    },
+    "roomTable": {
+      "schema": "buildapp.published-room-table",
+      "schemaVersion": 1,
+      "source": "https://www.archon.pl/projekty-domow/projekt-dom-w-marcowkach-ge-m2fa281446a8ca (tabela pomieszczeń, odczyt 2026-09-15)",
+      "rooms": [
+        {
+          "key": "GROUND#1",
+          "storey": "GROUND",
+          "index": 1,
+          "label": "Wiatrołap",
+          "areaM2": 3.7
+        },
+        {
+          "key": "GROUND#2",
+          "storey": "GROUND",
+          "index": 2,
+          "label": "Hol",
+          "areaM2": 9.18
+        },
+        {
+          "key": "GROUND#3",
+          "storey": "GROUND",
+          "index": 3,
+          "label": "Kuchnia",
+          "areaM2": 9.63
+        },
+        {
+          "key": "GROUND#4",
+          "storey": "GROUND",
+          "index": 4,
+          "label": "Salon + Jadalnia",
+          "areaM2": 29.52
+        },
+        {
+          "key": "GROUND#5",
+          "storey": "GROUND",
+          "index": 5,
+          "label": "Spiżarnia",
+          "areaM2": 1.44
+        },
+        {
+          "key": "GROUND#6",
+          "storey": "GROUND",
+          "index": 6,
+          "label": "Łazienka",
+          "areaM2": 3.95
+        },
+        {
+          "key": "GROUND#7",
+          "storey": "GROUND",
+          "index": 7,
+          "label": "Pokój",
+          "areaM2": 9.18
+        },
+        {
+          "key": "GROUND#8",
+          "storey": "GROUND",
+          "index": 8,
+          "label": "Kotłownia",
+          "areaM2": 5.8
+        },
+        {
+          "key": "GROUND#9",
+          "storey": "GROUND",
+          "index": 9,
+          "label": "Garaż",
+          "areaM2": 24.1
+        },
+        {
+          "key": "ATTIC#1",
+          "storey": "ATTIC",
+          "index": 1,
+          "label": "Korytarz",
+          "areaM2": 6.17
+        },
+        {
+          "key": "ATTIC#2",
+          "storey": "ATTIC",
+          "index": 2,
+          "label": "Pokój",
+          "areaM2": 10.25
+        },
+        {
+          "key": "ATTIC#3",
+          "storey": "ATTIC",
+          "index": 3,
+          "label": "Garderoba",
+          "areaM2": 5.19
+        },
+        {
+          "key": "ATTIC#4",
+          "storey": "ATTIC",
+          "index": 4,
+          "label": "Łazienka",
+          "areaM2": 6.4
+        },
+        {
+          "key": "ATTIC#5",
+          "storey": "ATTIC",
+          "index": 5,
+          "label": "Pralnia",
+          "areaM2": 5.59
+        },
+        {
+          "key": "ATTIC#6",
+          "storey": "ATTIC",
+          "index": 6,
+          "label": "Pokój",
+          "areaM2": 12.57
+        },
+        {
+          "key": "ATTIC#7",
+          "storey": "ATTIC",
+          "index": 7,
+          "label": "Pokój",
+          "areaM2": 9.02
+        },
+        {
+          "key": "ATTIC#8",
+          "storey": "ATTIC",
+          "index": 8,
+          "label": "Garderoba",
+          "areaM2": 1.62
+        },
+        {
+          "key": "ATTIC#9",
+          "storey": "ATTIC",
+          "index": 9,
+          "label": "Schody",
+          "areaM2": 5.63
+        }
+      ]
     }
   },
   {
