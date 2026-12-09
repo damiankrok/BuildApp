@@ -116,7 +116,7 @@ private val MESH_CELL = 4.dp
 internal fun DrawScope.drawLiquidBackdrop(house: FrostedHouse, glass: LiquidGlass, corner: Float, alpha: Float) {
     if (alpha <= 0f || size.width <= 1f || size.height <= 1f) return
     val band = LensMath.band(size.width, size.height, corner, LENS_BAND.toPx())
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && LensShader.usable) {
         drawLensShader(house, glass, corner, band, alpha)
     } else {
         drawLensMesh(house, glass, corner, band, alpha)
@@ -176,7 +176,7 @@ private fun DrawScope.drawLensMesh(house: FrostedHouse, glass: LiquidGlass, corn
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 private fun DrawScope.drawLensShader(house: FrostedHouse, glass: LiquidGlass, corner: Float, band: Float, alpha: Float) {
     val cache = glass.cache
-    val shader = (cache.shader as? RuntimeShader) ?: RuntimeShader(LENS_AGSL).also { cache.shader = it }
+    val shader = (cache.shader as? RuntimeShader) ?: LensShader.create()?.also { cache.shader = it } ?: return drawLensMesh(house, glass, corner, band, alpha)
     val bitmapShader = if (cache.shaderHouse === house) cache.bitmapShader as BitmapShader else {
         BitmapShader(house.bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply { filterMode = BitmapShader.FILTER_MODE_LINEAR }.also {
             cache.bitmapShader = it
@@ -198,6 +198,25 @@ private fun DrawScope.drawLensShader(house: FrostedHouse, glass: LiquidGlass, co
     shader.setFloatUniform("strength", LensMath.STRENGTH)
     shader.setFloatUniform("chroma", LensMath.CHROMA)
     drawRect(ShaderBrush(shader), alpha = alpha)
+}
+
+/**
+ * The AGSL lens, once compiled: a device whose runtime refuses the shader (a driver that cannot compile it) draws every
+ * pane with the mesh instead, said once in the log — never a crash, never a blank pane.
+ */
+internal object LensShader {
+    @Volatile
+    var usable = true
+        private set
+
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    fun create(): RuntimeShader? = try {
+        RuntimeShader(LENS_AGSL)
+    } catch (e: IllegalArgumentException) {
+        android.util.Log.w("BuildPlanGlass", "the lens shader was refused, the mesh draws the glass: ${e.message}")
+        usable = false
+        null
+    }
 }
 
 /**
@@ -268,7 +287,7 @@ internal fun DrawScope.drawLiquidRim(outline: Outline, alpha: Float) {
     // a stroke centred on the clipped edge shows its inner half
     drawOutline(outline, rim, style = Stroke(width = 6.dp.toPx()), alpha = alpha * 0.22f)
     drawOutline(outline, rim, style = Stroke(width = 2.5.dp.toPx()), alpha = alpha)
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || !LensShader.usable) {
         drawOutline(outline, diagonal(Fringe), style = Stroke(width = 5.dp.toPx()), alpha = alpha)
     }
 }

@@ -19,14 +19,15 @@ class GlassRecipeTest {
             val tint = GlassRecipe.tint(under)
             assertTrue("ink over $under", GlassRecipe.contrast(Palette.Ink, under, tint.alpha) >= 7.0)
             assertTrue("muted over $under", GlassRecipe.contrast(Palette.InkMutedOnGlass, under, tint.alpha) >= 4.5)
+            assertTrue("the panels' muted over $under", GlassRecipe.contrast(Palette.InkMuted, under, tint.alpha) >= 4.5)
         }
     }
 
     @Test
-    fun `over the palest frosted pixel the tint is the K1_7 card's, no denser`() {
+    fun `over the palest frosted pixel the tint stays under its ceiling, far clearer than the matte glass`() {
         val palest = Frost.fold(255f, 255f, 255f) and 0xFF
-        assertTrue(GlassRecipe.tintAlpha(palest) <= Palette.GlassFrost.alpha + 1e-3f)
-        assertTrue(GlassRecipe.tintAlpha(Frost.CAP) <= Palette.GlassFrost.alpha + 1e-3f)
+        for (u in listOf(palest, Frost.CAP)) assertTrue(GlassRecipe.tintAlpha(u) <= GlassRecipe.CEILING_ALPHA)
+        assertTrue(GlassRecipe.CEILING_ALPHA < Palette.Glass.alpha)
     }
 
     @Test

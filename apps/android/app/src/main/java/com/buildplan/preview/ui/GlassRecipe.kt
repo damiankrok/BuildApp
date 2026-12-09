@@ -14,21 +14,22 @@ import kotlin.math.pow
  * palest house fell to 3.7:1 — the K1.7 test counted neither). Its light is on the rim only, where no words stand.
  *
  * The adaptive part: a pane over a dark part of the house needs less tint to keep its words readable than a pane over
- * a white wall, so it is clearer. [tintAlpha] is the least alpha (never under [FLOOR_ALPHA], never over
- * [Palette.GlassFrost]'s own) at which, over a grey as bright as the brightest channel under the pane — the palest
- * pixel that brightness allows — ink keeps [INK_CONTRAST] and muted ink [MUTED_CONTRAST]. A pane over the palest
- * house is exactly the K1.7 card's tint.
+ * a white wall, so it is clearer. [tintAlpha] is the least alpha (never under [FLOOR_ALPHA]; at most [CEILING_ALPHA],
+ * GlassRecipeTest) at which, over a grey as bright as the brightest channel under the pane — the palest
+ * pixel that brightness allows — ink keeps [INK_CONTRAST] and both muted inks [MUTED_CONTRAST]. Over the palest house
+ * that is a little denser than the K1.7 card's tint (the dock's panels carry [Palette.InkMuted], darker than the
+ * card's muted ink); over a darker house it is clearer.
  */
 object GlassRecipe {
     /** The clearest the glass gets: below this the pane stops reading as a pane. */
     const val FLOOR_ALPHA = 0.2f
 
+    /** The densest it may need to be (over the palest frosted pixel): still well under the K1.7 matte glass's 88 %. */
+    const val CEILING_ALPHA = 0.58f
+
     /** The contrast the glass keeps under its words (a little above the WCAG thresholds: tints are quantised to bytes). */
     const val INK_CONTRAST = 7.05
     const val MUTED_CONTRAST = 4.55
-
-    /** The densest tint: the K1.7 card's, which keeps both contrasts over the palest frosted pixel. */
-    val maxAlpha: Float get() = Palette.GlassFrost.alpha
 
     private val table: FloatArray by lazy { FloatArray(256) { solve(it) } }
 
@@ -53,8 +54,14 @@ object GlassRecipe {
         return ratio(luminance(text.red.toDouble(), text.green.toDouble(), text.blue.toDouble()), luminance(p[0], p[1], p[2]))
     }
 
+    /**
+     * The muted inks words on the workspace's panes are drawn in: [Palette.InkMutedOnGlass] (the cost chrome) and
+     * [Palette.InkMuted] (the dock's panels and the header, written for the denser K1.7 glass). Both keep 4.5:1.
+     */
+    private val muted = listOf(Palette.InkMutedOnGlass, Palette.InkMuted)
+
     private fun passes(under: Int, alpha: Float) =
-        contrast(Palette.Ink, under, alpha) >= INK_CONTRAST && contrast(Palette.InkMutedOnGlass, under, alpha) >= MUTED_CONTRAST
+        contrast(Palette.Ink, under, alpha) >= INK_CONTRAST && muted.all { contrast(it, under, alpha) >= MUTED_CONTRAST }
 
     private fun solve(under: Int): Float {
         if (passes(under, FLOOR_ALPHA)) return FLOOR_ALPHA
@@ -64,7 +71,7 @@ object GlassRecipe {
             val mid = (lo + hi) / 2f
             if (passes(under, mid)) hi = mid else lo = mid
         }
-        // the least alpha that passes; over the palest frosted pixel it is at most the K1.7 card's tint (GlassRecipeTest)
+        // the least alpha that passes; over the palest frosted pixel it stays under CEILING_ALPHA (GlassRecipeTest)
         return hi
     }
 
