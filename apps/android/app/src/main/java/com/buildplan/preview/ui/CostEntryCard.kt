@@ -501,7 +501,7 @@ private fun AmountField(draft: CostDraft, live: Boolean) {
     val unit = MoneyText.symbol(com.buildplan.preview.costs.CurrencyCode.PLN)
     val shown = groupAmount(draft.amountText)
     val style = Measure.amount.copy(fontSize = amountSize(shown.length), lineHeight = amountSize(shown.length) * 1.1f)
-    var textRight by remember { mutableStateOf(0f) }
+    var textRight by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     val unitGap = Space.m
     // The unit's baseline on the figure's: both faces are the same, so the difference of their descents.
     val unitLift = with(LocalDensity.current) { ((style.lineHeight.toPx() - Measure.amountUnit.lineHeight.toPx()) * 0.18f).toDp() }

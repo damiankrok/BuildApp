@@ -12,6 +12,57 @@
 
 ## Current summary (read first)
 
+- **Stage K1.7 (2026-12-09, branch `k17-cost-craft` from main 627bcea4, not merged, not pushed; APK 1393 built): the
+  add-cost card crafted (impeccable: audit → craft, Operate mode).** OWNER: "the liquid glass still doesn't work and doesn't
+  look good; the amount field, the place/target pickers and the rest of the card look like AI slop."
+  - Audit (before, on 1392): P0 the glass read as a flat grey slab — the frost let a quarter of the house through a 72 %
+    graphite tint over a copy held under 150/255, and the copy was frozen while the house kept moving behind it; P1 the
+    amount, the one figure of the card, was a stock outlined M3 field with a small number; P1 22 category pills stood one
+    per row at font scale 1.3 (the card a column of buttons); P1 "Cały dom"/"Na zewnątrz" were loose pills unrelated to
+    the plans below; P2 every field a stock outlined box, a Material switch on its own row, "Po równo" in mint (an action
+    in the chosen colour), a disabled "Zapisz" as a dark hole in the glass, the 17 stages under "Więcej" wrapped into a
+    column; P2 the K1.6 notice covered the "+" (a late "Cofnij" opened the menu). Screens `k17/before-*.png`.
+  - Glass: the frost recut (`ui/Frost.kt`: blur σ ≈ 2.4 copy px (radius 2, was 3), colour lifted ×1.4, each pixel's
+    glare folded by a soft knee 60 → 104/255 keeping its hue) under 6 % milk and a 42 % tint (`GlassFrost`, was 72 %), a
+    whole light rim and an inner light from the top edge (`matteGlass(specular)`). Live: `HouseBackdrop` takes a new 1/8
+    copy whenever the renderer has drawn a new frame, at most every 80 ms, never two at once; a still house costs one copy.
+    The copy is read only in the draw phase (derived "has a copy" in composition), so a refresh redraws the glass without
+    recomposing the card or the workspace. The "+" menu uses the same recipe (`MorphSurface(frosted = MorphFrost)`), so
+    the hand-over to the card has the same tint. Over the list or without a copy: the opaque glass, as before. Contrast
+    (CostCardGlassTest): over the palest pixel the recipe can give, ink ≥ 7:1, `InkMutedOnGlass` ≥ 4.5:1.
+  - Cost (measured on emulator-5570, bp29, TCG software CPU and GPU, 720×1600): copy 0.1–3 s, blur of 90×200 px 0.3–2.2 s
+    — the emulator emulates every instruction; on it the as-built looks' smoke kept the house drawing, so the glass
+    refreshed every ~4 s and the app's main thread was saturated (UI updates fell to minutes). Not measured on a phone; by
+    arithmetic the blur is ~0.5 M float operations (< 2 ms on a mid-range ARM core) and the copy a GPU downscale of one
+    surface. Battery trade-off: the copies happen only while the house itself draws (smoke, "Żywy dom"), ≤ 12 a second; the
+    smoke is not paused while the card is open (the brief's alternative), because the glass now shows it.
+  - Controls: amount = Barlow Condensed 44 sp tabular (`Measure.amount`, steps to 36/30 sp when long) grouped while typed
+    with a narrow no-break space (drawn only, `AmountGrouping`; the field keeps raw figures; `amountInput` lets in figures
+    and one comma, ≤ 2 places, ≤ 12 figures), "zł" quieter right after the figure, on a dimension line (end ticks; ink and
+    2 dp while typed; error colour + caution mark + "Kwota większa od zera" — the only invalid amount left is zero),
+    "Kwota brutto" under it. Name/date/quantity/note = caption over words over a line (`GlassField`, `DateField`); no
+    outlined boxes; date "dziś, 9 grudnia" (year only when not this year). Category = one sideways row led by
+    "Wszystkie (22)" (opens all categories wrapped in place; a choice there closes it and stands first), the chosen one
+    leading when editing; a choice in the row never reorders it. "Drobne / akcesoria" = a check-box pill at the end of the
+    category head (was a switch row). "Na co" = one segmented control "Cały dom | Na zewnątrz" (wash + check + semibold)
+    over the two plans side by side, which dim to 50 % while a segment holds the choice and stay tappable; rooms/outline
+    as before. Split bar 14 dp with ink grips, tabular per cents, "Po równo" an ink action (shown as words when already
+    equal). Actions: hairline above, "Usuń" with a bin, "Anuluj" text, "Zapisz" ink button ≥ 112 dp, an outline while it
+    cannot save. "Więcej": every choice list is one sideways row. Money in the counter pill and the list in tabular
+    figures. The notice now ends before the "+" column (seen beside it on the device).
+  - Strings: changed `costs_amount_invalid` ("Kwota większa od zera"), `costs_category_all` ("Wszystkie (%1$d)");
+    removed `costs_unit` (unused); none added. `CostIcons.trash` added. DESIGN.md: the frosted exception and the card.
+  - Checked: Android unit tests 665 (3 skipped, 0 failed; new `CostAmountInputTest` 4, `CostCardGlassTest` recut 8);
+    `lintDebug` only the pre-existing `DescribingPanel.kt` error; `previewApks` 1393. On emulator-5570 (font 1.3 and 1.0,
+    animations on and off, REALISTIC and CLAY): frosted menu over the house, card with the keyboard, "12 450,5 zł"
+    grouped with the unit after it, categories row and "Wszystkie" open, segmented target, two rooms on two storeys
+    (50/50 split bar), save → notice beside the "+", list, edit over the list (opaque, "Usuń" with the bin), delete.
+    Screens `k17/after-*.png`. Font 1.3, animations 1 and the app prefs restored; test costs removed (back to 2 600 zł).
+  - NOT checked: a real phone (glass cost, look of the live refresh), the morph's in-between frames, TalkBack, the date
+    picker, the custom-category field, landscape. Seen once on the emulator and not reproduced: after a category tap the
+    keyboard came back on a text field (possibly the emulator's input lag). For speed part of the device run had "Żywy
+    dom" off and the CLAY look (prefs restored).
+
 - **Stage K1.6 (2026-12-08, branch `k16-cost-look` from main c25e54d1, not merged, not pushed; APK 1392 built): the
   cost flow made to look right.** OWNER: "it looks bad" — two storeys side by side, the "+" morphs into the card, a
   milky glass card with the house visible, far less text.
