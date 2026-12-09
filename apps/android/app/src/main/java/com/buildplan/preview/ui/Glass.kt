@@ -105,6 +105,11 @@ fun Modifier.matteGlass(
     depth: () -> Dp = { Depth.tile },
     /** K1.6: what lies under the glass, drawn inside its shape before the tint (the cost card's frosted house). */
     backdrop: (DrawScope.() -> Unit)? = null,
+    /**
+     * K1.7: how much the glass is a pane catching the light (0 matte … 1 frosted): a whole hairline rim instead of the
+     * faint one, and a soft inner light down from the top edge. The frosted cost chrome turns it up with its frost.
+     */
+    specular: () -> Float = { 0f },
 ): Modifier =
     this
         .softDepth(shape, depth)
@@ -128,15 +133,20 @@ fun Modifier.matteGlass(
             val bevelHeight = 24.dp.toPx()
             val bevel = Brush.verticalGradient(0f to Palette.GlassRimHigh, 1f to Color.Transparent, startY = 0f, endY = bevelHeight)
             val rimWidth = 1.dp.toPx()
+            val innerLightHeight = 44.dp.toPx().coerceAtMost(size.height / 2f)
+            val innerLight = Brush.verticalGradient(0f to Palette.GlassInnerLight, 1f to Color.Transparent, startY = 0f, endY = innerLightHeight)
             onDrawWithContent {
                 backdrop?.invoke(this)
                 drawOutline(outline, tint())
+                val shine = specular().coerceIn(0f, 1f)
+                if (shine > 0f) drawRect(innerLight, size = Size(size.width, innerLightHeight), alpha = shine)
                 drawOutline(outline, sheen)
                 drawOutline(outline, GrainBrush, alpha = GRAIN_ALPHA)
                 drawContent()
                 if (rim) {
                     // The stroke is centred on the clipped edge: half of it shows, a 1 dp bevel; the faint rest of the rim below.
                     drawOutline(outline, Palette.GlassRimLow, style = Stroke(width = rimWidth * 2))
+                    if (shine > 0f) drawOutline(outline, Palette.GlassRimFrost, style = Stroke(width = rimWidth * 2), alpha = shine)
                     drawOutline(outline, bevel, style = Stroke(width = rimWidth * 2))
                 }
             }

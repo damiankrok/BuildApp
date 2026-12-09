@@ -72,17 +72,21 @@ fun InkButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     icon: ImageVector? = null,
+    /** K1.7: on glass a disabled action is an outline, not a dark slab (the cost card passes transparent + a rim). */
+    disabledContainer: Color = Palette.Raised,
+    disabledBorder: Color? = null,
 ) {
     Button(
         onClick = onClick,
         enabled = enabled,
         shape = RoundedCornerShape(Radius.control),
+        border = if (!enabled && disabledBorder != null) androidx.compose.foundation.BorderStroke(1.dp, disabledBorder) else null,
         // Disabled keeps a readable label (InkFaint on Raised, above 4.5:1), never Material's faded default.
         colors = ButtonDefaults.buttonColors(
             containerColor = Palette.Ink,
             contentColor = Palette.Ground,
-            disabledContainerColor = Palette.Raised,
-            disabledContentColor = Palette.InkFaint,
+            disabledContainerColor = disabledContainer,
+            disabledContentColor = if (disabledBorder != null) Palette.InkMutedOnGlass else Palette.InkFaint,
         ),
         contentPadding = PaddingValues(horizontal = Space.l, vertical = Space.s),
         modifier = modifier.heightIn(min = Sizes.touch),
@@ -370,6 +374,8 @@ fun PillChip(
     /** A colour the choice stands for (a room in a split), shown as a dot when chosen instead of the check. */
     dot: Color? = null,
     enabled: Boolean = true,
+    /** K1.7: a mark before the label while not chosen (the "+" of "Własna kategoria"). */
+    icon: ImageVector? = null,
 ) {
     val shape = RoundedCornerShape(Radius.pill)
     val press = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
@@ -384,6 +390,7 @@ fun PillChip(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Space.xs),
     ) {
+        if (!selected && icon != null) Icon(icon, contentDescription = null, tint = Palette.InkMuted, modifier = Modifier.size(Sizes.iconSmall))
         if (selected) {
             if (dot != null) {
                 Box(Modifier.size(12.dp).background(dot, CircleShape))

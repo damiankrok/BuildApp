@@ -1,22 +1,39 @@
 package com.buildplan.preview.ui
 
+import kotlin.math.exp
+
 /**
- * K1.6: frosting a still copy of the house for the cost card's glass. Pure arithmetic on ARGB pixels (no Android),
- * so the rule is a unit test: the copy is already small (the surface downscaled), three box passes each way make
- * it a soft Gaussian, every pixel is laid over the ground colour (the copy carries no transparency into the card),
- * and its brightness is held under [CAP] so the card's tint over the palest wall still keeps text readable
- * ([FrostTest] checks the contrast over pure white).
+ * K1.6, recut in K1.7: frosting a small copy of the house for the cost chrome's glass. Pure arithmetic on ARGB pixels
+ * (no Android), so the rule is a unit test.
+ *
+ * K1.6 held every channel under 150 and laid a 72 % graphite tint over it: the house contributed a quarter of what
+ * the card showed, so the card read as a flat grey slab with a smudge (OWNER, K1.7: "the glass still does not work").
+ * Glass reads as glass when what is behind it stays recognisable — its shapes, its colours, its light — and only
+ * its glare is taken away. So, in order:
+ *  1. every pixel is laid over the ground colour (the copy carries no transparency into the card);
+ *  2. three box passes each way — a soft Gaussian, small enough that a roof, a lawn and a wall stay told apart;
+ *  3. the colour is lifted ([SATURATION]): blurred colour goes grey, real frosted glass keeps it;
+ *  4. the glare is folded down hue by hue: a pixel's brightest channel follows a soft knee from [KNEE] to [CAP], so a
+ *     white wall becomes a pale, still-white patch and the darks are untouched — not one flat cut for everything.
+ * The glass's own tint over it is thin ([Palette.GlassFrost]); [CostCardGlassTest] checks that the card's words keep
+ * their contrast over the palest pixel this can produce.
  */
 object Frost {
-    /** The brightest a channel of the frosted copy may be, of 255: a white wall reads as pale, never as glare. */
-    const val CAP = 150
+    /** The brightest a channel of the frosted copy may become, of 255 (white folds to this, never past it). */
+    const val CAP = 104
+
+    /** Below this a channel is left as it is; above it the glare folds softly towards [CAP]. */
+    const val KNEE = 60
+
+    /** How much the blurred colour is lifted away from its own grey. */
+    const val SATURATION = 1.4f
 
     /** Box passes each way: three approximate a Gaussian closely enough that no box edge shows. */
     private const val PASSES = 3
 
     /**
      * The frosted pixels of [src] ([w] × [h], ARGB), blurred by boxes of [radius] pixels, laid over [ground]
-     * (an opaque RGB) and held under [CAP]. Always opaque.
+     * (an opaque RGB), lifted in colour and folded under [CAP]. Always opaque.
      */
     fun frost(src: IntArray, w: Int, h: Int, radius: Int, ground: Int): IntArray {
         require(w > 0 && h > 0 && src.size == w * h) { "pixels do not match $w × $h" }
@@ -42,13 +59,28 @@ object Frost {
                 }
             }
         }
-        val scale = CAP / 255f
-        return IntArray(w * h) { i ->
-            val rr = (r[i] * scale).toInt().coerceIn(0, CAP)
-            val gg2 = (g[i] * scale).toInt().coerceIn(0, CAP)
-            val bb = (b[i] * scale).toInt().coerceIn(0, CAP)
-            (0xFF shl 24) or (rr shl 16) or (gg2 shl 8) or bb
+        return IntArray(w * h) { i -> fold(r[i], g[i], b[i]) }
+    }
+
+    /** One pixel's colour lift and glare fold (steps 3 and 4), as an opaque ARGB. */
+    internal fun fold(r0: Float, g0: Float, b0: Float): Int {
+        val y = 0.2126f * r0 + 0.7152f * g0 + 0.0722f * b0
+        var r = (y + (r0 - y) * SATURATION).coerceIn(0f, 255f)
+        var g = (y + (g0 - y) * SATURATION).coerceIn(0f, 255f)
+        var b = (y + (b0 - y) * SATURATION).coerceIn(0f, 255f)
+        val m = maxOf(r, g, b)
+        if (m > KNEE) {
+            val room = (CAP - KNEE).toFloat()
+            val folded = KNEE + room * (1f - exp(-(m - KNEE) / room))
+            val k = folded / m
+            r *= k
+            g *= k
+            b *= k
         }
+        val rr = r.toInt().coerceIn(0, CAP)
+        val gg = g.toInt().coerceIn(0, CAP)
+        val bb = b.toInt().coerceIn(0, CAP)
+        return (0xFF shl 24) or (rr shl 16) or (gg shl 8) or bb
     }
 
     /** One horizontal box pass, edges held (the copy's border pixel repeats past the edge). */

@@ -81,6 +81,17 @@ object CostIcons {
         }
     }
 
+    /** K1.7: "Usuń" on the card — a bin, so the one destructive word is not told by its colour alone. */
+    val trash: ImageVector by lazy {
+        outline("Trash") {
+            moveTo(4.5f, 7f); lineTo(19.5f, 7f)
+            moveTo(9.5f, 7f); lineTo(9.5f, 4.5f); lineTo(14.5f, 4.5f); lineTo(14.5f, 7f)
+            moveTo(6.5f, 7f); lineTo(7.5f, 19.5f); lineTo(16.5f, 19.5f); lineTo(17.5f, 7f)
+            moveTo(10.5f, 10.5f); lineTo(10.5f, 16f)
+            moveTo(13.5f, 10.5f); lineTo(13.5f, 16f)
+        }
+    }
+
     val camera: ImageVector by lazy {
         outline("Camera") {
             moveTo(3.5f, 8f); lineTo(7.5f, 8f); lineTo(9f, 5.5f); lineTo(15f, 5.5f); lineTo(16.5f, 8f); lineTo(20.5f, 8f); lineTo(20.5f, 19f); lineTo(3.5f, 19f); close()

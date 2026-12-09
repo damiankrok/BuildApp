@@ -57,6 +57,9 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -247,6 +250,12 @@ fun MorphSurface(
     restAlpha: () -> Float = { 1f },
     /** K1.6: where the glass stands in the root, with its progress, each time it is placed (the cost card grows on from it). */
     onGlass: ((Rect, Float) -> Unit)? = null,
+    /**
+     * K1.7: the glass frosted with the house (the "+" menu, so the card it grows into has nothing to jump): what lies
+     * under it, given where the glass's top-left stands in the window, its tint by how far it has grown, and how much
+     * it catches the light. Null keeps the dock's matte glass.
+     */
+    frosted: MorphFrost? = null,
 ) {
     if (tile.isEmpty) return
     val glassSeen by rememberUpdatedState(onGlass)
@@ -263,6 +272,7 @@ fun MorphSurface(
     val rise = with(density) { PANEL_LIFT.toPx() }
     // Measured once per layout and shared with the placement below, so the content is pinned where it will stand.
     val geometry = remember { MorphGeometry() }
+    val frost by rememberUpdatedState(frosted)
     Layout(
         contents = listOf(
             {
@@ -302,7 +312,10 @@ fun MorphSurface(
                     placeable.place(geometry.left, geometry.top)
                 }
             }
-            .onGloballyPositioned { glassSeen?.invoke(it.boundsInRoot(), read()) }
+            .onGloballyPositioned {
+                glassSeen?.invoke(it.boundsInRoot(), read())
+                if (frost != null) geometry.inWindow = it.positionInWindow()
+            }
             // On the glass-sized node: the resting tile recedes with the header, continuously with the morph.
             .graphicsLayer {
                 alpha = lerp(rest(), 1f, growOf(read()))
@@ -312,8 +325,10 @@ fun MorphSurface(
             .solidToFinger()
             .matteGlass(
                 shape,
-                tint = { lerp(Palette.Glass, Palette.GlassDense, growOf(read())) },
+                tint = { frost?.tint?.invoke(growOf(read())) ?: lerp(Palette.Glass, Palette.GlassDense, growOf(read())) },
                 depth = { lerp(Depth.tile.value, Depth.panel.value, growOf(read())).dp },
+                backdrop = { frost?.let { f -> f.backdrop(this, geometry.inWindow, growOf(read())) } },
+                specular = { frost?.specular?.invoke(growOf(read())) ?: 0f },
             ),
     ) { (tileMeasurables, panelMeasurables), _ ->
         val p = read()
@@ -341,7 +356,17 @@ fun MorphSurface(
 private class MorphGeometry {
     var left = 0
     var top = 0
+
+    /** K1.7: where the glass stands in the window (read by a frosted glass's drawing, so it redraws as it moves). */
+    var inWindow by mutableStateOf(Offset.Zero)
 }
+
+/** K1.7: a [MorphSurface] frosted with the house; each reads how far the glass has grown (0 tile … 1 panel). */
+class MorphFrost(
+    val tint: (Float) -> Color,
+    val backdrop: DrawScope.(glassInWindow: Offset, grown: Float) -> Unit,
+    val specular: (Float) -> Float,
+)
 
 /** How far the panel's content rises into place as it fades in. */
 private val PANEL_LIFT = 6.dp

@@ -113,10 +113,19 @@ object Palette {
     val GlassSheen = Color(0x17FFFFFF)
 
     /**
-     * K1.6: the cost card's tint over its frosted copy of the house ([HouseBackdrop]): thin enough that the house's
-     * colours and light read through it, dense enough that muted ink keeps 4.5:1 over the brightest copy (FrostTest).
+     * K1.6, thinned in K1.7: the cost chrome's tint over its frosted copy of the house ([HouseBackdrop], [Frost]).
+     * 42 % (was 72 %): the house — its colours, its shapes, its light — is more than half of what the glass shows;
+     * [Frost] folds the copy's glare, so the card's muted words ([InkMutedOnGlass]) keep 4.5:1 over its palest pixel
+     * and ink keeps 7:1 (CostCardGlassTest).
      */
-    val GlassFrost = Color(0xB81D2329)
+    val GlassFrost = Color(0x6B1B2128)
+
+    /** K1.7: the milk in frosted glass — a faint white veil over the copy that makes it read as frosted, not dimmed. */
+    val GlassMilk = Color(0x0FFFFFFF)
+
+    /** K1.7: the frosted glass's whole rim and its inner light along the top: the edge of a pane catching the light. */
+    val GlassRimFrost = Color(0x29FFFFFF)
+    val GlassInnerLight = Color(0x14FFFFFF)
 
     /** A pane over another pane, or a surface carrying a long list: glass is a one-layer material. */
     val GlassOpaque = Color(0xF2161B21)
@@ -197,6 +206,28 @@ object Measure {
         fontWeight = FontWeight.SemiBold,
         fontSize = 20.sp,
         lineHeight = 22.sp,
+        fontFeatureSettings = "tnum",
+    )
+
+    /**
+     * K1.7: the amount of a cost being entered — the one figure the cost card is about. Large, condensed, tabular, so
+     * "12 450,00" holds its width while it is typed.
+     */
+    val amount = TextStyle(
+        fontFamily = MeasureFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 44.sp,
+        lineHeight = 48.sp,
+        letterSpacing = (-0.005).em,
+        fontFeatureSettings = "tnum",
+    )
+
+    /** K1.7: the unit after an entered amount ("zł"): the same face, quieter. */
+    val amountUnit = TextStyle(
+        fontFamily = MeasureFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 26.sp,
+        lineHeight = 30.sp,
         fontFeatureSettings = "tnum",
     )
 

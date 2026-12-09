@@ -218,6 +218,9 @@ private fun HouseWorkspaceContent(
                             .align(Alignment.BottomCenter)
                             .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
                             .padding(horizontal = Space.m)
+                            // K1.7: the notice stands in the "+" tile's row but ends before its column (the tile sits
+                            // at the end, just above the dock): a late tap on "Cofnij" can no longer open the menu.
+                            .padding(end = if (costListOpen) 0.dp else Sizes.tile + Space.s)
                             .padding(bottom = Space.m + Sizes.tile + Space.s)
                             .widthIn(max = PANEL_MAX_WIDTH)
                             .fillMaxWidth(),
@@ -360,6 +363,20 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         if (costMenuOpen) backdrop?.ensure(backdropScope) else if (!context.costCard.alive) backdrop?.release()
     }
     BackHandler(enabled = costMenuOpen) { costMenuOpen = false }
+    // K1.7: the menu is the same frosted glass as the card it grows into (one recipe, nothing to jump at the hand-over).
+    val menuFrosted = backdrop?.frosted
+    val menuFrostIn = remember { Animatable(if (menuFrosted != null) 1f else 0f) }
+    LaunchedEffect(menuFrosted != null) {
+        val to = if (menuFrosted != null) 1f else 0f
+        if (motion.reduced || to == 0f) menuFrostIn.snapTo(to) else menuFrostIn.animateTo(to, tween(FROST_IN_MS))
+    }
+    val menuFrost = remember(backdrop) {
+        MorphFrost(
+            tint = { grown -> androidx.compose.ui.graphics.lerp(Palette.Glass, androidx.compose.ui.graphics.lerp(Palette.GlassDense, Palette.GlassFrost, menuFrostIn.value), grown) },
+            backdrop = { at, grown -> backdrop?.frosted?.let { drawFrostedHouse(it, at, grown * menuFrostIn.value) } },
+            specular = { grown -> grown * menuFrostIn.value },
+        )
+    }
 
     BackHandler(enabled = open != null) { openName = null }
     BackHandler(enabled = open == null && detailsOpen) { detailsOpen = false }
@@ -686,6 +703,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
                 },
                 restAlpha = { recede },
                 onGlass = { rect, p -> context.costCard.seen(rect, p) },
+                frosted = menuFrost,
             )
         }
 

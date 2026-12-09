@@ -84,6 +84,8 @@ fun Viewport(
         if (backdrop != null) {
             val copy: (Int, (android.graphics.Bitmap?) -> Unit) -> Unit = { scale, done -> canvas.snapshot(scale, done) }
             backdrop.source = copy
+            // K1.7: the frosted glass follows the house only when it has drawn something new.
+            backdrop.frames = { canvas.diagnostics.framesRendered.get() }
             backdrop.sourceOrigin = {
                 val at = IntArray(2)
                 canvas.view.getLocationInWindow(at)
