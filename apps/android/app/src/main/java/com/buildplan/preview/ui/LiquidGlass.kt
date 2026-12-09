@@ -292,6 +292,45 @@ internal fun DrawScope.drawLiquidRim(outline: Outline, alpha: Float) {
     }
 }
 
+/**
+ * The tint laid over the lensed house: its full [color] over the middle, where the words stand, thinning across the
+ * rim band towards the edge (to [RIM_TINT_SHARE] of it at the very edge), so the rim — where the lens bends the house
+ * and no words stand — is the clearest, brightest part of the pane, as a thick slab's edge is. Drawn as the middle
+ * plus a few concentric rings across the band (no step can be seen between rings a few per cent apart).
+ */
+internal fun DrawScope.drawLiquidTint(outline: Outline, color: Color, corner: Float) {
+    val band = LensMath.band(size.width, size.height, corner, LENS_BAND.toPx())
+    if (outline !is Outline.Rounded || band < 1f) {
+        drawOutline(outline, color)
+        return
+    }
+    val r = LensMath.corner(size.width, size.height, corner)
+    val step = band / RIM_TINT_RINGS
+    // the middle, inside the band
+    drawRoundRect(
+        color,
+        topLeft = Offset(band, band),
+        size = androidx.compose.ui.geometry.Size(size.width - 2 * band, size.height - 2 * band),
+        cornerRadius = androidx.compose.ui.geometry.CornerRadius((r - band).coerceAtLeast(0f)),
+    )
+    for (i in 0 until RIM_TINT_RINGS) {
+        // ring i spans depths [i·step, (i+1)·step]; its alpha from the edge's share up to the full tint
+        val share = RIM_TINT_SHARE + (1f - RIM_TINT_SHARE) * (i + 0.5f) / RIM_TINT_RINGS
+        val mid = (i + 0.5f) * step
+        drawRoundRect(
+            color.copy(alpha = color.alpha * share),
+            topLeft = Offset(mid, mid),
+            size = androidx.compose.ui.geometry.Size(size.width - 2 * mid, size.height - 2 * mid),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius((r - mid).coerceAtLeast(0f)),
+            style = Stroke(width = step),
+        )
+    }
+}
+
+/** How much of the tint is left at the very edge of the rim band, and in how many rings it thins. */
+private const val RIM_TINT_SHARE = 0.35f
+private const val RIM_TINT_RINGS = 7
+
 /** The pane's tint over its backdrop: as clear as the brightest frosted channel under it allows ([GlassRecipe]). */
 internal fun DrawScope.liquidTint(house: FrostedHouse, glass: LiquidGlass): Color =
     GlassRecipe.tint(house.brightestUnder(glass.inWindow, size.width, size.height))

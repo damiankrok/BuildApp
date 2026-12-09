@@ -374,6 +374,15 @@ private fun CardContent(costs: CostsViewModel, draft: CostDraft, book: com.build
     val choices = costs.choices
     val custom = book.customCategories
     val categoryName = draft.categoryKey?.let { categoryLabel(it, custom) }.orEmpty()
+    // K1.8: the keyboard put away (Back) puts the typing away too: a field left focused under a hidden keyboard brought
+    // the keyboard back at the next tap anywhere on the card (seen in K1.7 and K1.8 after choosing a category).
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    val imeUp = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    var imeWasUp by remember { mutableStateOf(false) }
+    LaunchedEffect(imeUp) {
+        if (imeWasUp && !imeUp) focusManager.clearFocus()
+        imeWasUp = imeUp
+    }
     Column(Modifier.fillMaxWidth()) {
         Text(
             stringResource(if (draft.editing != null) R.string.costs_entry_edit else R.string.costs_entry_new),
@@ -393,7 +402,7 @@ private fun CardContent(costs: CostsViewModel, draft: CostDraft, book: com.build
                 .verticalScroll(scroll)
                 .padding(horizontal = Space.l)
                 .padding(top = Space.xxs, bottom = Space.s),
-            verticalArrangement = Arrangement.spacedBy(Space.l),
+            verticalArrangement = Arrangement.spacedBy(Space.m),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
                 AmountField(draft, live)
@@ -1175,7 +1184,8 @@ private fun PlanGrid(count: Int, columns: Int, aspect: Float, cell: @Composable 
         val gap = Space.s
         val cellW = (maxWidth - gap * (cols - 1)) / cols
         val compact = cols > 1
-        val mapH = (cellW * aspect.coerceIn(0.55f, 1.3f)).coerceAtMost(if (compact) 260.dp else 340.dp)
+        // K1.8: half-width plans at most 176 dp tall (the card fits a phone unscrolled); stacked ones keep 340 dp.
+        val mapH = (cellW * aspect.coerceIn(0.55f, 1.3f)).coerceAtMost(if (compact) 176.dp else 340.dp)
         Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
             for (row in (0 until count).chunked(cols)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap, Alignment.CenterHorizontally)) {
@@ -1519,7 +1529,7 @@ private val PLAN_NAME_BAND = 22.dp
 private const val PLANS_ASIDE_ALPHA = 0.5f
 
 /** Without the keyboard the card leaves at least this much of the house in view above it. */
-internal val HOUSE_PEEK = 64.dp
+internal val HOUSE_PEEK = 48.dp
 
 /** The card's words arrive from this much of the morph on (so they are never seen cut by a growing edge). */
 private const val CARD_WORDS_FROM = 0.85f

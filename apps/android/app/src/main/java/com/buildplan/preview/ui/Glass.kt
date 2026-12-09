@@ -146,7 +146,7 @@ fun Modifier.matteGlass(
                 val matte = 1f - amount
                 if (house != null && amount > 0f) {
                     drawLiquidBackdrop(house, liquid, corner, amount)
-                    drawOutline(outline, androidx.compose.ui.graphics.lerp(tint(), liquidTint(house, liquid), amount))
+                    drawLiquidTint(outline, androidx.compose.ui.graphics.lerp(tint(), liquidTint(house, liquid), amount), corner)
                 } else {
                     drawOutline(outline, tint())
                 }

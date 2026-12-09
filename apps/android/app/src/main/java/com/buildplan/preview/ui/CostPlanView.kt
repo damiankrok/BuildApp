@@ -388,7 +388,8 @@ private fun DrawScope.drawNames(storey: StoreyPlan, labels: Map<String, String>,
         val badge: TextLayoutResult? = chosen?.let { measurer.measure("${percentText(it.second)} %", badgeStyle) }
         val badgeH = badge?.let { it.size.height + 4.dp.toPx() } ?: 0f
         val name: TextLayoutResult? = if (w >= 34.dp.toPx() && h >= 20.dp.toPx()) {
-            val text = labels[r.id].orEmpty().uppercase(com.buildplan.preview.PRODUCT_LOCALE)
+            // a name in capitals; a measure ("13,1 m²") as written — "M²" is not a unit
+            val text = labels[r.id].orEmpty().let { if (it.any(Char::isDigit)) it else it.uppercase(com.buildplan.preview.PRODUCT_LOCALE) }
             val maxWidth = max(1, (w * 0.9f).roundToInt())
             // a second line only between words: a word too long for the room is cut with an ellipsis, never split
             val wordsFit = text.split(' ').all { measurer.measure(it, nameStyle).size.width <= maxWidth }
