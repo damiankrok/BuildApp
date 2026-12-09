@@ -19,7 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -201,10 +201,11 @@ internal object PlanGeometry {
 /** The storey's paths, made off the main thread on first use; null for the frames until they are. */
 @Composable
 private fun rememberStoreyPaths(storey: StoreyPlan, names: Map<String, String>): StoreyPaths? {
-    val made by produceState(PlanGeometry.cached(storey, names), storey, names) {
-        if (value == null) value = withContext(Dispatchers.Default) { PlanGeometry.of(storey, names) }
+    val made = remember(storey, names) { mutableStateOf(PlanGeometry.cached(storey, names)) }
+    LaunchedEffect(made) {
+        if (made.value == null) made.value = withContext(Dispatchers.Default) { PlanGeometry.of(storey, names) }
     }
-    return made
+    return made.value
 }
 
 /** The drawing itself, shared by the picker and the list's small plan: on the glass, no paper and no floor fill. */
