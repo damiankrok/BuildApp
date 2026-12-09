@@ -1138,7 +1138,8 @@ private fun PlanTargetSection(draft: CostDraft, choices: CostTargetChoices) {
                     onStorey = { draft.toggleStorey(storeyKey) },
                     modifier = mapModifier,
                     compact = compact,
-                    headerPad = PLAN_NAME_BAND,
+                    // the band grows with the font scale (the name is in sp), so the name never sits on the top wall
+                    headerPad = PLAN_NAME_BAND + with(LocalDensity.current) { MaterialTheme.typography.labelMedium.lineHeight.toDp() },
                 )
                 // K1.8: the storey's name written on the plan's paper, in the band kept for it at its top (it stood on
                 // a line of its own above); with a check when the whole storey is chosen — never the walls' colour alone.
@@ -1522,8 +1523,8 @@ private val SAVE_MIN_WIDTH = 112.dp
 /** The split bar's height (K1.7: 14 dp, was 20 — a measure, not a slab). */
 private val SHARE_BAR_HEIGHT = 14.dp
 
-/** The band at the top of each plan's paper where its storey's name is written. */
-private val PLAN_NAME_BAND = 22.dp
+/** The band at the top of each plan's paper where its storey's name is written: its line, and this much around it. */
+private val PLAN_NAME_BAND = 6.dp
 
 /** How far the plans step back while the whole house or the outside is chosen. */
 private const val PLANS_ASIDE_ALPHA = 0.5f
