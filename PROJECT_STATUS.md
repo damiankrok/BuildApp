@@ -12,6 +12,63 @@
 
 ## Current summary (read first)
 
+- **Stage K1.9 (2026-12-09, branch `k19-compact-card` from main e09a3ab4, not merged, not pushed; APK 1395 built): the
+  card compacted with pictures, the plans drawn on the card's glass, the glass and the house throttled under the card.**
+  OWNER on 1394 (a ~1080×2400 phone): sluggish; no storey labels; no white paper behind the plans, which may be larger
+  and must belong to the card; colour only on chosen rooms; no "45 % / 55 %" row under the slider (the plan has it);
+  audit what is needed every time, pictures instead of words.
+  - Audit before (1394, emulator-5570 at 411 × 914 dp): every cost showed a title, an amount with its own "Kwota brutto",
+    a name and a date field (56 dp each, captioned), a category field with a captioned "Drobne / akcesoria" pill, a
+    captioned "Na co" segmented control with a layout button, two plans on white paper with storey names, the split
+    with a "Podział kwoty" heading, "Po równo" and a per-cent row repeating the plan's badges, and a "Więcej" row. Only
+    the amount, the category and the target are needed every time; the name (blank → the category), the day (today),
+    "Drobne", quantity/kind/stage/note are occasional. Screens `k19/before-*.png`.
+  - Card (`ui/CostEntryCard.kt`, `ui/CategoryIcons.kt`): title → the pane title (TalkBack); amount line = the figure,
+    "zł brutto" and a day chip (calendar leaf + "dziś" / "wczoraj" / "8 gru"); the name one 48 dp line with its
+    placeholder ("Nazwa, np. pustaki 25 cm"); the category field with its picture, up to three latest categories as
+    one-tap pictures, "Drobne" as a 🔩 picture toggle (check badge when on); the list has a picture per category and no
+    longer repeats the latest under its own heading; under the plans one row: "Cały dom" | "Na zewnątrz" as picture
+    segments (house section, tree; check badge) and the split bar with a picture "Po równo"; no per cents under the bar
+    (TalkBack: the bar's state lists each room's share and amount, actions per room); "Więcej" moved into the actions'
+    row; the K1.6 stacked-plans button removed (larger plans, pinch-zoom stays). Pictures: emoji for all 22 catalogue
+    categories (🧱 🔌 🚿 …; custom 🏷️), each checked with `Paint.hasGlyph`, else the receipt line icon; on the emulator
+    (API 29) all render; 🔲 (drywall) read as an empty check box on the device and became 📏.
+  - Plans (`ui/CostPlanView.kt`): no paper, no floor fill, no storey names (TalkBack keeps them); light ink on the glass —
+    exterior walls `Ink` at real thickness, partitions #C7CED6, doors/windows #9BA5B0 thin, the window opening cut out of
+    the plan's layer; chosen rooms: their colour, a dark outline and dark name, the % badge; a chosen storey: mint walls,
+    halo, wash and a check badge. Half-width plans write names only (no bare areas). Two plans across the card's whole
+    width (10 dp bleed, 6 dp gap), cell height by the house's proportions (≤ 230 dp). Paths made once per storey off the
+    main thread (`PlanGeometry`).
+  - Height at font 1.0, two rooms on two storeys, keyboard down: 767 dp (1394) → 524 dp (1395); empty card 638 → 524 dp;
+    with the category list open the card still fits unscrolled; font 1.3: 524 dp, nothing stacked, no scroll. Plan cells
+    ≈ 173 × 175 dp (paper with 14 dp margin and a name band) → ≈ 177 × 200 dp, drawn to a 4 dp margin (the drawing itself ≈ 30 % larger).
+  - Performance (`ui/HouseBackdrop.kt`, `ui/Frost.kt`, `ui/Viewport.kt`, `render/FilamentCanvas.kt`): the copy is frozen
+    under a modal pane (the "+" menu, the card) and retaken only for a camera move (K1.8 boosted it to every 80 ms); at
+    rest a copy per camera move (≥ 160 ms) and at most one a second for smoke/"Żywy dom"; one background-priority frost
+    thread; reused copy bitmap, pixel array, float planes and two output bitmaps (K1.8 allocated ~5 MB per copy on a
+    1080 × 2400 phone); under a modal pane the house's own animations draw at most every 120 ms (they continue). The
+    copy is read in the draw phase only (unchanged). GPU blur (RenderEffect, API 31+) not adopted: the frost is off the
+    main thread already, its cost on a phone is a few ms by arithmetic, and the only allowed device is API 29, so a GPU
+    path could not be verified here.
+  - Measured on emulator-5570 (bp29, API 29, TCG software CPU, swangle software GL — every frame of the 3D costs ~1.5 s
+    there, so frame times cannot show a phone's jank): 90 s with the card open, font 1.0: 1394 → 4 copies + frosts
+    (copy 0.1–2 s, frost 2.3–6.9 s), 4 UI frames, main thread skipped 4 746 frames; 1395 → 0 copies, 0 UI frames
+    (nothing on the card redraws), main thread skipped 4 913 frames (the emulator's software 3D still saturates it).
+    Whole flow (menu → card → two rooms → category list): 1394 78 UI frames, p50 3 150 ms, 8 copies; 1395 38 UI frames,
+    p50 4 100 ms, 1 copy. NOT measured: a real phone; whether the OWNER's sluggishness is gone is unverified.
+  - Strings: added `costs_amount_gross`, `_name_hint`, `_date_today_short`, `_date_yesterday`, `_category_quick`,
+    `_target_hint`, `_target_on_plan`, `_share_more_room`, `_share_less_room`; changed `costs_category_none` ("nie
+    wybrano", TalkBack only); removed `costs_category_recent`, `_every`, `costs_plan_stacked`, `_side`,
+    `costs_share_more`, `_less`, `costs_name_placeholder`. No new dependency. Cost model, store format, split rules
+    unchanged.
+  - Checked: Android unit tests 694 (3 skipped, 0 failed) (new `CostCardCompactTest` 8: picture per catalogue category, % written once,
+    no paper/floor ink, compact labels, plan ink contrast over all 256 frosted greys, frozen-glass refresh rule, frost
+    buffer reuse, date chip); `previewApks` 1395; `lintDebug` only the pre-existing `DescribingPanel.kt` error (one of mine of the same kind fixed). On emulator-5570: card empty and with two rooms at
+    font 1.0 and 1.3 (animations 0), category list with pictures, home, menu. Screens `k19/after-*.png`.
+  - NOT checked: a real phone (speed, emoji font, contrast in daylight), TalkBack itself, the date picker, editing a cost
+    (bin + "Usuń"), a custom category, "Więcej" opened on the device, landscape, the morph's in-between frames, API 31+ /
+    33+ paths. Device state restored (font 1.3, animations 1, prefs and the costs file from backup); no test cost saved.
+
 - **Stage K1.8 (2026-12-09, branch `k18-liquid-glass` from main e64f1c1d, not merged, not pushed; APK 1394 built): liquid
   glass on every pane, the category as one field, the card fits unscrolled, architectural room plans (impeccable: audit →
   polish, Operate mode).** OWNER on 1393: "liquid glass like Apple's" (lens at the edges, glossy rim, clear-frosted middle,
