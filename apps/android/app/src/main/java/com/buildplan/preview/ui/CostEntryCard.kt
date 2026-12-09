@@ -203,7 +203,7 @@ fun CostCardHost(
     // same frame, so the card's glass must already be there, at the menu's place (no frame without either).
     // K1.7: the menu is frosted with the same recipe, so the card starts from the menu's own tint.
     val openEnd = remember(draft) {
-        draft?.let { link.origin?.let { MorphEnd(it, if (backdrop?.frosted != null && overHouse) Palette.GlassFrost else Palette.GlassDense, Radius.panel, Depth.panel) } }
+        draft?.let { link.origin?.let { MorphEnd(it, if (backdrop?.let { b -> androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { b.frosted } } != null && overHouse) Palette.GlassFrost else Palette.GlassDense, Radius.panel, Depth.panel) } }
     }
     var closeEnd by remember { mutableStateOf<MorphEnd?>(null) }
     val end = if (draft != null) openEnd else closeEnd
@@ -234,7 +234,11 @@ fun CostCardHost(
     val insets = WindowInsets.systemBars.union(WindowInsets.displayCutout).union(WindowInsets.ime)
     val ime = WindowInsets.ime
     val geometry = remember { CardGeometry() }
-    val frosted = backdrop?.frosted?.takeIf { overHouse }
+    // K1.7: whether there is a copy at all — derived, so the live copy refreshing (≈ 12 a second) redraws the glass
+    // without recomposing the card; the copy itself is read only where it is drawn.
+    val frostedOn by rememberUpdatedState(overHouse)
+    val hasCopy by remember(backdrop) { derivedStateOf { backdrop?.frosted != null } }
+    val frosted = if (hasCopy && overHouse) backdrop else null
     // The frost arrives a moment after the glass (one copy, blurred off the main thread): it fades in, never pops.
     val frost = remember { Animatable(if (frosted != null) 1f else 0f) }
     LaunchedEffect(frosted != null) {
@@ -302,7 +306,7 @@ fun CostCardHost(
                     depth = { end?.let { lerp(it.depth.value, Depth.panel.value, read()).dp } ?: Depth.panel },
                     // The copy, aligned to where the surface stands, under the glass at its current place (a state, so
                     // the drawing follows the glass also when only its place changes — the keyboard lifting the card).
-                    backdrop = frosted?.let { f -> { drawFrostedHouse(f, geometry.glassInWindow, read() * frost.value) } },
+                    backdrop = frosted?.let { b -> { if (frostedOn) b.frosted?.let { drawFrostedHouse(it, geometry.glassInWindow, read() * frost.value) } } },
                     specular = { if (frosted != null) frost.value * read() else 0f },
                 ),
         ) { measurables, _ ->

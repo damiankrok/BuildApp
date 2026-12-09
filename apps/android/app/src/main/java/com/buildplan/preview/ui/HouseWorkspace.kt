@@ -364,10 +364,11 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
     }
     BackHandler(enabled = costMenuOpen) { costMenuOpen = false }
     // K1.7: the menu is the same frosted glass as the card it grows into (one recipe, nothing to jump at the hand-over).
-    val menuFrosted = backdrop?.frosted
-    val menuFrostIn = remember { Animatable(if (menuFrosted != null) 1f else 0f) }
-    LaunchedEffect(menuFrosted != null) {
-        val to = if (menuFrosted != null) 1f else 0f
+    // Derived: the live copy refreshing redraws the menu's glass without recomposing the workspace.
+    val menuHasCopy by remember(backdrop) { derivedStateOf { backdrop?.frosted != null } }
+    val menuFrostIn = remember { Animatable(if (menuHasCopy) 1f else 0f) }
+    LaunchedEffect(menuHasCopy) {
+        val to = if (menuHasCopy) 1f else 0f
         if (motion.reduced || to == 0f) menuFrostIn.snapTo(to) else menuFrostIn.animateTo(to, tween(FROST_IN_MS))
     }
     val menuFrost = remember(backdrop) {
