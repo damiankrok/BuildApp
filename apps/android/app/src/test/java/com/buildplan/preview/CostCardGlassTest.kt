@@ -40,27 +40,54 @@ class CostCardGlassTest {
 
     private fun lum(c: Color) = luminance(c.red.toDouble(), c.green.toDouble(), c.blue.toDouble())
 
+    private fun fold(r: Int, g: Int, b: Int) = Frost.fold(r.toFloat(), g.toFloat(), b.toFloat())
+
     @Test
-    fun `a uniform picture stays uniform, held under the cap`() {
+    fun `a uniform picture stays uniform, its colour lifted and its glare folded under the cap`() {
         val w = 20
         val h = 12
-        val grey = (0xFF shl 24) or (200 shl 16) or (100 shl 8) or 50
-        val out = Frost.frost(IntArray(w * h) { grey }, w, h, radius = 3, ground = ground)
-        val expected = intArrayOf(200 * Frost.CAP / 255, 100 * Frost.CAP / 255, 50 * Frost.CAP / 255)
+        val colour = (0xFF shl 24) or (200 shl 16) or (100 shl 8) or 50
+        val out = Frost.frost(IntArray(w * h) { colour }, w, h, radius = 3, ground = ground)
+        val expected = fold(200, 100, 50)
         for (p in out) {
             assertEquals(0xFF, (p ushr 24) and 0xFF)
-            assertEquals(expected[0].toDouble(), channel(p, 16).toDouble(), 1.0)
-            assertEquals(expected[1].toDouble(), channel(p, 8).toDouble(), 1.0)
-            assertEquals(expected[2].toDouble(), channel(p, 0).toDouble(), 1.0)
+            for (shift in intArrayOf(16, 8, 0)) assertEquals(channel(expected, shift).toDouble(), channel(p, shift).toDouble(), 1.0)
         }
+        // its hue is kept: red stays the brightest, blue the darkest, and nothing passes the cap
+        assertTrue(channel(expected, 16) > channel(expected, 8) && channel(expected, 8) > channel(expected, 0))
+        assertTrue(channel(expected, 16) <= Frost.CAP)
+    }
+
+    @Test
+    fun `the darks are left as they are, the glare folds softly, white stays white`() {
+        // a dark grey under the knee is untouched (no flat cut that greys the whole house)
+        val dark = fold(40, 40, 40)
+        assertEquals(40, channel(dark, 16))
+        // brighter keeps reading brighter, up to the cap
+        val mid = channel(fold(120, 120, 120), 16)
+        val bright = channel(fold(200, 200, 200), 16)
+        val white = fold(255, 255, 255)
+        assertTrue("$mid < $bright <= ${Frost.CAP}", mid < bright && bright <= Frost.CAP)
+        assertTrue(channel(white, 16) in (Frost.CAP - 3)..Frost.CAP)
+        assertEquals(channel(white, 16), channel(white, 0))
+    }
+
+    @Test
+    fun `colour is lifted, not greyed`() {
+        // a muted green lawn comes out further from its own grey than it went in
+        val p = fold(60, 90, 50)
+        val spreadIn = 90 - 50
+        val spreadOut = channel(p, 8) - channel(p, 0)
+        assertTrue("$spreadOut > $spreadIn", spreadOut > spreadIn)
     }
 
     @Test
     fun `a transparent copy becomes the ground, never a hole in the card`() {
         val out = Frost.frost(IntArray(16) { 0 }, 4, 4, radius = 1, ground = ground)
+        val expected = fold(0x10, 0x14, 0x19)
         for (p in out) {
             assertEquals(0xFF, (p ushr 24) and 0xFF)
-            assertEquals((0x10 * Frost.CAP / 255).toDouble(), channel(p, 16).toDouble(), 1.0)
+            assertEquals(channel(expected, 16).toDouble(), channel(p, 16).toDouble(), 1.0)
         }
     }
 
@@ -75,31 +102,42 @@ class CostCardGlassTest {
         val edge = channel(out[15 * w + 19], 16)
         val outside = channel(out[15 * w + 21], 16)
         val far = channel(out[0], 16)
-        assertTrue("the patch is softened: $centre at its centre", centre in 1 until Frost.CAP)
+        assertTrue("the patch is softened: $centre at its centre", centre in 1..Frost.CAP)
         assertTrue("its light falls off: $centre > $edge > $outside > 0", centre > edge && edge > outside && outside > 0)
         assertEquals(0, far)
+    }
+
+    /** What the glass shows over a frosted pixel of grey [under]: the milk, then the tint, as the glass draws them. */
+    private fun glassOver(under: Int): Double {
+        val milked = under / 255.0 + Palette.GlassMilk.alpha * (1 - under / 255.0)
+        val t = Palette.GlassFrost
+        val a = t.alpha.toDouble()
+        return luminance(t.red * a + milked * (1 - a), t.green * a + milked * (1 - a), t.blue * a + milked * (1 - a))
     }
 
     @Test
     fun `the card's words read over the palest and the darkest frosted house`() {
         val ink = lum(Palette.Ink)
-        val muted = lum(Palette.InkMuted)
-        // The palest the frosted copy can be: pure white held at the cap; the darkest: black.
-        for (under in listOf(Frost.CAP, 0)) {
-            val bg = over(Palette.GlassFrost, under).let { luminance(it[0], it[1], it[2]) }
-            assertTrue("ink over ${under}: ${contrast(ink, bg)}", contrast(ink, bg) >= 7.0)
-            assertTrue("muted ink over ${under}: ${contrast(muted, bg)}", contrast(muted, bg) >= 4.5)
+        val muted = lum(Palette.InkMutedOnGlass)
+        // The palest the frosted copy can be: pure white folded to its cap; the darkest: black.
+        val palest = channel(Frost.frost(IntArray(9) { -1 }, 3, 3, radius = 1, ground = ground)[4], 16)
+        for (under in listOf(palest, Frost.CAP, 0)) {
+            val bg = glassOver(under)
+            assertTrue("ink over $under: ${contrast(ink, bg)}", contrast(ink, bg) >= 7.0)
+            assertTrue("muted ink over $under: ${contrast(muted, bg)}", contrast(muted, bg) >= 4.5)
         }
         // Without a copy the card is the opaque glass.
         val opaque = lum(Palette.GlassOpaque.copy(alpha = 1f))
-        assertTrue(contrast(muted, opaque) >= 4.5)
+        assertTrue(contrast(lum(Palette.InkMuted), opaque) >= 4.5)
     }
 
     @Test
-    fun `the frost is thin enough for the house to show through`() {
-        // The house's own light is at least a fifth of what the card shows; the tint alone would be a wall.
-        assertTrue(Palette.GlassFrost.alpha <= 0.8f)
+    fun `the house is more than half of what the glass shows`() {
+        // K1.6 let a quarter of the house through a 72 % tint and it read as a grey slab (OWNER, K1.7).
+        assertTrue(Palette.GlassFrost.alpha <= 0.5f)
         assertTrue(Palette.GlassFrost.alpha < Palette.GlassDense.alpha)
+        // and the milk is a veil, not a fog
+        assertTrue(Palette.GlassMilk.alpha <= 0.08f)
     }
 
     @Test
