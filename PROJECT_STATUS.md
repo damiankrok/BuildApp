@@ -12,6 +12,53 @@
 
 ## Current summary (read first)
 
+- **Stage K1.8 (2026-12-09, branch `k18-liquid-glass` from main e64f1c1d, not merged, not pushed; APK 1394 built): liquid
+  glass on every pane, the category as one field, the card fits unscrolled, architectural room plans (impeccable: audit →
+  polish, Operate mode).** OWNER on 1393: "liquid glass like Apple's" (lens at the edges, glossy rim, clear-frosted middle,
+  on all buttons, animations kept); category from a list, not chips; the card without scrolling; plans like a real plan.
+  - Audit before (1393, device + code): P1 the card at font 1.0 without the keyboard showed only amount → "Na co"; plans,
+    split and "Więcej" below the fold (78 % height cap, 2-line category, a name-suggestion row always shown); P1 the K1.7
+    contrast test ignored the grain (7 %) and the inner light (8 %): muted words under the card's title band measured
+    3.7:1 over the palest frosted pixel; P2 only the cost chrome was frosted, the pills and dock stayed matte slabs; P2 the
+    amount error not announced; P2 after Back hid the keyboard, a tap elsewhere (a category) brought it back (seen on the
+    device, as in K1.7); P2 plans: grey partitions, pale paper, no door swings, windows a blue line. OK: targets ≥ 48 dp,
+    TalkBack order, IME Next/Done. Screens `k18/before-*.png` (+ `before-plans-k17-1393.png`, K1.7's 1393 capture).
+  - Glass (`ui/LiquidGlass.kt`, `LensMath.kt`, `GlassRecipe.kt`; one recipe in `matteGlass`, used by `GlassSurface`,
+    `MorphSurface` and the card): one shared frosted copy (`HouseBackdrop`, now 1/4 size, blur radius 3) drawn in each pane
+    through a rounded-slab lens — x → x + A·(1 − x/B)², B = 14 dp within the corner, A = 0.42 B (never folds; exact inverse).
+    API 33+: AGSL `RuntimeShader` per pane with a ±12 % red/blue split at the rim; API 26–32 (and a refused shader): a
+    `drawBitmapMesh` of the crop with vertices placed by the inverse lens, plus a faint cool-to-warm fringe line. Adaptive
+    tint (`GlassRecipe`): the least alpha in 20–58 % keeping ink 7:1 and both muted inks 4.5:1 over the brightest frosted
+    channel under that pane (`BrightnessGrid`), thinning to 35 % across the rim band; no grain, sheen or inner light on
+    liquid panes; light only on the rim (top-left highlight, bottom-right glint, bevel glow). Live: copies only when the
+    house drew a new frame, ≥ 80 ms apart with a large pane up, ≥ 160 ms otherwise, and ≥ 6 × the last copy+frost time.
+    Panes: house pill, counter, header capsule, selection/status/hint pills, both dock tiles and their panels, "+" and its
+    menu, the cost card. Opaque: the card over the list, the undo notice.
+  - Card: amount 40 sp with "Kwota brutto" on its line; name | date on one line ≤ font 1.15; suggestions only while typing;
+    category = one field + "Drobne" on the same line, tapping opens an inline list ("Ostatnio używane" ×3, every category,
+    "Własna kategoria"; 48 dp radio rows in a 264 dp scrolling well; a choice closes it); "Na co" caption over the segmented
+    control + layout button; storey names on the plans' paper; sections 12 dp; half-width plans ≤ 176 dp; height up to all
+    but 48 dp of the house; a hidden keyboard clears focus; the amount error is a live region.
+  - Plans (`costs/PlanSymbols.kt`, `ui/CostPlanView.kt`): white paper, light grey floors, walls solid black at their real
+    thickness (showcase exterior 0.33–0.47 m, partitions 0.07–0.13 m), door swings (quarter arc + leaf) on every door gap
+    from the scene's own door frames, > 2.4 m or leafless doors as two thin lines, windows as thin lines on both wall faces
+    with the glazing between, names in condensed capitals (areas keep "m²", held to their figure). Swing/hinge = DISPLAY
+    ASSUMPTION (the scene's doors all state "Left / In"): into a room not a hall/corridor, into the house, else into the
+    larger room; hinge on the jamb with a nearer wall on the swing side; ties canonical.
+  - Strings: added `costs_category_none`, `_open`, `_close`, `_recent`, `_every`; removed `costs_category_all`,
+    `costs_category_fewer`. No new dependency. Cost model, store format and split semantics unchanged.
+  - Checked: Android unit tests 686 (3 skipped, 0 failed) (new `LensMathTest` 8, `GlassRecipeTest` 4, `PlanSymbolsTest` 9; `CostCardGlassTest`
+    card-height case rewritten to the 48 dp band); `lintDebug` only the pre-existing `DescribingPanel.kt` error;
+    `previewApks` 1394. On emulator-5570 (bp29 = API 29, TCG, swangle; mesh path): pills, dock and "+" with the rim light,
+    thinning tint and fringe on REALISTIC and CLAY; the lens bending the lawn into the "+" tile's rim; the frosted menu;
+    the card with the keyboard; the card at font 1.0 with two rooms on two storeys, split and "Więcej" all unscrolled
+    (769 dp of 914 dp); category list open and a choice closing it; plans with arcs and both selections; font 1.3 (scrolls,
+    name/date stacked); animations 0 (menu and card cut). Measured on the emulator: copy 13–2 291 ms, frost 2.5–7.8 s at
+    180 × 400, so the glass refreshed every 18–60 s; the UI stayed janky (gfxinfo p50 250 ms) as with 1393. Screens `k18/`.
+  - NOT checked: the AGSL path (no API 33+ run; bp34 not started), a real phone (cost, look), TalkBack itself, the focus
+    fix and the font-1.3 plan-label fixes on the device (made after the last device round), the morph's in-between frames,
+    the date picker, landscape. Prefs, font 1.3 and animations 1 restored; no test cost saved.
+
 - **Stage K1.7 (2026-12-09, branch `k17-cost-craft` from main 627bcea4, not merged, not pushed; APK 1393 built): the
   add-cost card crafted (impeccable: audit → craft, Operate mode).** OWNER: "the liquid glass still doesn't work and doesn't
   look good; the amount field, the place/target pickers and the rest of the card look like AI slop."
