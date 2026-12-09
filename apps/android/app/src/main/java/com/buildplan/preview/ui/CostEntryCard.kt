@@ -8,6 +8,7 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -500,6 +501,10 @@ private fun AmountField(draft: CostDraft, live: Boolean) {
     val unit = MoneyText.symbol(com.buildplan.preview.costs.CurrencyCode.PLN)
     val shown = groupAmount(draft.amountText)
     val style = Measure.amount.copy(fontSize = amountSize(shown.length), lineHeight = amountSize(shown.length) * 1.1f)
+    var textRight by remember { mutableStateOf(0f) }
+    val unitGap = Space.s
+    // The unit's baseline on the figure's: both faces are the same, so the difference of their descents.
+    val unitLift = with(LocalDensity.current) { ((style.lineHeight.toPx() - Measure.amountUnit.lineHeight.toPx()) * 0.18f).toDp() }
     Column(
         Modifier
             .fillMaxWidth()
@@ -521,15 +526,21 @@ private fun AmountField(draft: CostDraft, live: Boolean) {
                     contentDescription = label
                     if (draft.amountInvalid) error(problem)
                 },
+            onTextLayout = { textRight = it.getLineRight(0) },
             decorationBox = { inner ->
-                Row(Modifier.fillMaxWidth().padding(top = Space.xs), verticalAlignment = Alignment.Bottom) {
-                    Box(Modifier.weight(1f, fill = false)) { inner() }
+                // The unit follows the figure, wherever it ends: placed after the drawn text, not after the field's
+                // minimum width (an empty text field is ten "H" wide, which left "zł" floating mid-line).
+                Box(Modifier.fillMaxWidth().padding(top = Space.xs)) {
+                    inner()
                     Text(
                         unit,
                         style = Measure.amountUnit,
                         color = Palette.InkMutedOnGlass,
                         maxLines = 1,
-                        modifier = Modifier.padding(start = Space.s, bottom = Space.xs).clearAndSetSemantics { },
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .offset { IntOffset((textRight + unitGap.toPx()).roundToInt(), -unitLift.roundToPx()) }
+                            .clearAndSetSemantics { },
                     )
                 }
             },
