@@ -16,6 +16,10 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
@@ -365,10 +369,15 @@ private class CardShape(private val corner: () -> Float) : Shape {
 internal fun cardContentAlpha(p: Float): Float = smoothstep((p - CARD_WORDS_FROM) / (1f - CARD_WORDS_FROM))
 
 /**
- * The card (K1.7): a head, one scroll, the actions. The scroll reads like a receipt line before it reads like a form —
- * the amount, large, standing on its dimension line with the name under it; then when and under what; then what the
- * money was for, on the plans; the rest folded away.
+ * The card (K1.7, compacted in K1.8, again in K1.9): one scroll, then the actions. It reads like a receipt line before it
+ * reads like a form — the amount, large, with its day beside it; the name; the category; then what the money was for,
+ * on the plans. K1.9 (OWNER on APK 1394: "not everything is chosen every time"): what every cost has stays in view, what
+ * only some costs have folds away or is one picture — the title went to TalkBack (the card's pane title: it grew out of
+ * "Dodaj koszt"), "Więcej" went into the actions' row, the day is a chip, "Drobne" a picture toggle, the categories carry
+ * pictures and the latest ones stand as one-tap pictures, "Cały dom | Na zewnątrz" are two picture segments on the split's
+ * row, and the split's per cents are written only on the plans.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CardContent(costs: CostsViewModel, draft: CostDraft, book: com.buildplan.preview.costs.CostBook, live: Boolean) {
     val choices = costs.choices
@@ -383,37 +392,32 @@ private fun CardContent(costs: CostsViewModel, draft: CostDraft, book: com.build
         if (imeWasUp && !imeUp) focusManager.clearFocus()
         imeWasUp = imeUp
     }
-    Column(Modifier.fillMaxWidth()) {
-        Text(
-            stringResource(if (draft.editing != null) R.string.costs_entry_edit else R.string.costs_entry_new),
-            style = MaterialTheme.typography.titleMedium,
-            color = Palette.Ink,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = Space.l, end = Space.l, top = Space.m).semantics { heading() },
-        )
+    val title = stringResource(if (draft.editing != null) R.string.costs_entry_edit else R.string.costs_entry_new)
+    Column(Modifier.fillMaxWidth().semantics { paneTitle = title }) {
         val scroll = rememberScrollState()
-        // K1.8: the common path — amount, name and day, category, what for on the plans, the split — fits a phone's
-        // card unscrolled at font scale 1.0; sections a step apart (16 dp), each field's own caption close above it.
         Column(
             Modifier
                 .weight(1f, fill = false)
                 .fadeContentBelowFold(scroll)
                 .verticalScroll(scroll)
                 .padding(horizontal = Space.l)
-                .padding(top = Space.xxs, bottom = Space.s),
-            verticalArrangement = Arrangement.spacedBy(Space.m),
+                .padding(top = Space.m, bottom = Space.s),
+            verticalArrangement = Arrangement.spacedBy(Space.s),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
-                AmountField(draft, live)
-                NameAndDate(draft, book.nameSuggestions(draft.name))
-            }
+            AmountField(draft, live)
+            NameLine(draft, book.nameSuggestions(draft.name))
             val every = CostCatalog.ordered(emptyList(), custom)
-            val recent = book.recentCategoryKeys().mapNotNull { k -> every.firstOrNull { it.key == k } }.take(RECENT_CATEGORIES)
-            CategorySection(costs, draft, recent, every, custom)
+            val recent = book.recentCategoryKeys().mapNotNull { k -> every.firstOrNull { it.key == k } }
+            CategorySection(costs, draft, recent, every)
             TargetSection(draft, choices)
-            Foldout(stringResource(R.string.costs_more), draft.moreOpen, onToggle = { draft.moreOpen = !draft.moreOpen }) {
-                MoreSection(draft)
+            val motion = LocalMotionPolicy.current
+            val more = remember { BringIntoViewRequester() }
+            LaunchedEffect(draft.moreOpen) { if (draft.moreOpen) more.bringIntoView() }
+            androidx.compose.animation.AnimatedVisibility(visible = draft.moreOpen, enter = motion.foldEnter(), exit = motion.foldExit()) {
+                Column(Modifier.bringIntoViewRequester(more).padding(top = Space.xs)) {
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(Palette.GlassRimLow))
+                    Box(Modifier.padding(top = Space.m)) { MoreSection(draft) }
+                }
             }
         }
         // The actions, outside the scroll: always in reach, also over the keyboard. A hairline says where the scroll ends.
@@ -421,12 +425,13 @@ private fun CardContent(costs: CostsViewModel, draft: CostDraft, book: com.build
         Row(
             Modifier.fillMaxWidth().padding(start = Space.xs, end = Space.m, top = Space.xs, bottom = Space.s),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Space.xs),
+            horizontalArrangement = Arrangement.spacedBy(Space.xxs),
         ) {
+            MoreToggle(draft, Modifier.weight(1f, fill = false))
             if (draft.editing != null) {
-                CardTextAction(stringResource(R.string.costs_delete), color = Palette.Error, icon = CostIcons.trash, onClick = { costs.deleteDraft() })
+                IconAction(CostIcons.trash, stringResource(R.string.costs_delete), tint = Palette.Error, onClick = { costs.deleteDraft() })
             }
-            Box(Modifier.weight(1f))
+            Box(Modifier.weight(0.01f))
             CardTextAction(stringResource(R.string.costs_cancel), color = Palette.Ink, onClick = { costs.closeDraft() })
             InkButton(
                 stringResource(R.string.costs_save),
@@ -455,6 +460,57 @@ private fun CardTextAction(text: String, color: Color, onClick: () -> Unit, icon
     ) {
         if (icon != null) Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(Sizes.iconSmall))
         Text(text, style = MaterialTheme.typography.labelLarge, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** An action that is only a picture: a 48 dp target, its words for TalkBack ([description]). */
+@Composable
+private fun IconAction(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, tint: Color, onClick: () -> Unit, enabled: Boolean = true) {
+    Box(
+        Modifier
+            .size(Sizes.touch)
+            .clip(RoundedCornerShape(Radius.control))
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = if (enabled) tint else tint.copy(alpha = DISABLED_ALPHA), modifier = Modifier.size(Sizes.icon))
+    }
+}
+
+/**
+ * "Więcej" (K1.9: in the actions' row, no longer a row of its own under the plans): quantity, kind, stage and note — what
+ * only some costs have. A chevron says which way it folds; its state is said in words.
+ */
+@Composable
+private fun MoreToggle(draft: CostDraft, modifier: Modifier = Modifier) {
+    val open = draft.moreOpen
+    val state = stringResource(if (open) R.string.state_expanded else R.string.state_collapsed)
+    Row(
+        modifier
+            .heightIn(min = Sizes.touch)
+            .clip(RoundedCornerShape(Radius.control))
+            .clickable(role = Role.Button) { draft.moreOpen = !open }
+            .semantics(mergeDescendants = true) { stateDescription = state }
+            .padding(horizontal = Space.s),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Space.xxs),
+    ) {
+        Text(
+            stringResource(R.string.costs_more),
+            style = MaterialTheme.typography.labelLarge,
+            color = Palette.Ink,
+            fontWeight = if (open) FontWeight.SemiBold else null,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        Icon(
+            ShellIcons.chevronUp,
+            contentDescription = null,
+            tint = Palette.InkMutedOnGlass,
+            modifier = Modifier.size(Sizes.iconSmall).graphicsLayer { rotationZ = if (open) 180f else 0f },
+        )
     }
 }
 
@@ -494,8 +550,9 @@ private fun FieldProblem(text: String, modifier: Modifier = Modifier) {
 
 /**
  * The amount — the hero of the card (K1.7). Large condensed tabular figures grouped while they are typed
- * ("12 450,00"), the unit set quieter right after them, standing on a dimension line with "Kwota brutto" under it.
- * The number keypad; only figures and one comma get in, at most two places after it. No outlined box.
+ * ("12 450,00"), the unit set quieter right after them with "brutto" (K1.9: the field's name, once its own words at the
+ * end of the line), standing on a dimension line; the day as a chip at the end of the same line (K1.9, was a field of
+ * its own). The number keypad; only figures and one comma get in, at most two places after it. No outlined box.
  */
 @Composable
 private fun AmountField(draft: CostDraft, live: Boolean) {
@@ -508,64 +565,68 @@ private fun AmountField(draft: CostDraft, live: Boolean) {
     val label = stringResource(R.string.costs_amount)
     val problem = stringResource(R.string.costs_amount_invalid)
     val unit = MoneyText.symbol(com.buildplan.preview.costs.CurrencyCode.PLN)
+    val gross = stringResource(R.string.costs_amount_gross)
     val shown = groupAmount(draft.amountText)
     val style = Measure.amount.copy(fontSize = amountSize(shown.length), lineHeight = amountSize(shown.length) * 1.1f)
     var textRight by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
-    val unitGap = Space.m
+    val unitGap = Space.s
     // The unit's baseline on the figure's: both faces are the same, so the difference of their descents.
     val unitLift = with(LocalDensity.current) { ((style.lineHeight.toPx() - Measure.amountUnit.lineHeight.toPx()) * 0.18f).toDp() }
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { runCatching { focus.requestFocus() } },
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-            BasicTextField(
-                value = draft.amountText,
-                onValueChange = { draft.amountText = amountInput(it) },
-                singleLine = true,
-                textStyle = style.copy(color = Palette.Ink),
-                cursorBrush = SolidColor(Palette.Ink),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
-                visualTransformation = AmountGrouping,
-                interactionSource = interaction,
-                modifier = Modifier
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+            Column(
+                Modifier
                     .weight(1f)
-                    .focusRequester(focus)
-                    .semantics {
-                        contentDescription = label
-                        if (draft.amountInvalid) error(problem)
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { runCatching { focus.requestFocus() } },
+            ) {
+                BasicTextField(
+                    value = draft.amountText,
+                    onValueChange = { draft.amountText = amountInput(it) },
+                    singleLine = true,
+                    textStyle = style.copy(color = Palette.Ink),
+                    cursorBrush = SolidColor(Palette.Ink),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
+                    visualTransformation = AmountGrouping,
+                    interactionSource = interaction,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(focus)
+                        .semantics {
+                            contentDescription = label
+                            if (draft.amountInvalid) error(problem)
+                        },
+                    onTextLayout = { textRight = it.getLineRight(0) },
+                    decorationBox = { inner ->
+                        // The unit follows the figure, wherever it ends: placed after the drawn text, not after the field's
+                        // minimum width (an empty text field is ten "H" wide, which left "zł" floating mid-line).
+                        Box(Modifier.fillMaxWidth().padding(top = Space.xxs)) {
+                            inner()
+                            Row(
+                                verticalAlignment = Alignment.Bottom,
+                                modifier = Modifier
+                                    .align(Alignment.BottomStart)
+                                    .offset { IntOffset((textRight + unitGap.toPx()).roundToInt(), -unitLift.roundToPx()) }
+                                    .clearAndSetSemantics { },
+                            ) {
+                                Text(unit, style = Measure.amountUnit, color = Palette.InkMutedOnGlass, maxLines = 1)
+                                // "brutto" while the figure leaves room for it (a long figure takes the line)
+                                if (shown.length <= GROSS_SHOWN_UP_TO) {
+                                    Text(
+                                        gross,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = Palette.InkMutedOnGlass,
+                                        maxLines = 1,
+                                        modifier = Modifier.padding(start = Space.xs, bottom = Space.xs),
+                                    )
+                                }
+                            }
+                        }
                     },
-                onTextLayout = { textRight = it.getLineRight(0) },
-                decorationBox = { inner ->
-                    // The unit follows the figure, wherever it ends: placed after the drawn text, not after the field's
-                    // minimum width (an empty text field is ten "H" wide, which left "zł" floating mid-line).
-                    Box(Modifier.fillMaxWidth().padding(top = Space.xxs)) {
-                        inner()
-                        Text(
-                            unit,
-                            style = Measure.amountUnit,
-                            color = Palette.InkMutedOnGlass,
-                            maxLines = 1,
-                            modifier = Modifier
-                                .align(Alignment.BottomStart)
-                                .offset { IntOffset((textRight + unitGap.toPx()).roundToInt(), -unitLift.roundToPx()) }
-                                .clearAndSetSemantics { },
-                        )
-                    }
-                },
-            )
-            // K1.8: the field's name at the end of its own line, not on a row of its own (the card fits unscrolled).
-            Text(
-                label,
-                style = MaterialTheme.typography.labelMedium,
-                color = Palette.InkMutedOnGlass,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = Space.s, bottom = Space.s).widthIn(max = AMOUNT_LABEL_MAX).clearAndSetSemantics { },
-            )
+                )
+                DimensionLine(focused = focused, error = draft.amountInvalid, ticks = true, modifier = Modifier.padding(top = Space.xxs))
+            }
+            DateChip(draft)
         }
-        DimensionLine(focused = focused, error = draft.amountInvalid, ticks = true, modifier = Modifier.padding(top = Space.xxs))
         // A wrong amount is said where it is and announced (a live region), not only coloured.
         if (draft.amountInvalid) FieldProblem(problem, Modifier.padding(top = Space.xs).semantics { liveRegion = LiveRegionMode.Polite })
     }
@@ -573,7 +634,9 @@ private fun AmountField(draft: CostDraft, live: Boolean) {
 
 /**
  * A plain field on glass (K1.7): its name small above, the words, a line under — the same grammar as a dock tile's
- * caption over its state. Replaces Material's outlined box, which on glass read as a form pasted onto the pane.
+ * caption over its state. Replaces Material's outlined box, which on glass read as a form pasted onto the pane. K1.9:
+ * [captionShown] false keeps the name for TalkBack only and the words in a 48 dp line (the name field: its placeholder
+ * says what it is).
  */
 @Composable
 private fun GlassField(
@@ -586,17 +649,20 @@ private fun GlassField(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     problem: String? = null,
     interaction: MutableInteractionSource = remember { MutableInteractionSource() },
+    captionShown: Boolean = true,
 ) {
     val focus = remember { FocusRequester() }
     val focused by interaction.collectIsFocusedAsState()
     Column(
         modifier
             .fillMaxWidth()
-            .heightIn(min = FIELD_MIN_HEIGHT)
+            .heightIn(min = if (captionShown) FIELD_MIN_HEIGHT else Sizes.touch)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { runCatching { focus.requestFocus() } },
-        verticalArrangement = Arrangement.spacedBy(Space.xxs),
+        verticalArrangement = Arrangement.spacedBy(Space.xxs, Alignment.Bottom),
     ) {
-        Text(caption, style = MaterialTheme.typography.labelMedium, color = if (focused) Palette.Ink else Palette.InkMutedOnGlass, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.clearAndSetSemantics { })
+        if (captionShown) {
+            Text(caption, style = MaterialTheme.typography.labelMedium, color = if (focused) Palette.Ink else Palette.InkMutedOnGlass, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.clearAndSetSemantics { })
+        }
         BasicTextField(
             value = value,
             onValueChange = onValueChange,
@@ -628,44 +694,26 @@ private fun GlassField(
 }
 
 /**
- * K1.8: the name and the day on one line where they fit (a phone at font scale 1.0), stacked where they do not (font
- * scale 1.3, a narrow window): the name is the wider of the two, the day a short "dziś, 9 grudnia".
+ * K1.9: the name — one line, its placeholder saying what it is ("Nazwa, np. pustaki 25 cm"); a blank name takes the
+ * category's. Earlier names appear as chips only while it is typed.
  */
 @Composable
-private fun NameAndDate(draft: CostDraft, suggestions: List<String>) {
+private fun NameLine(draft: CostDraft, suggestions: List<String>) {
     val interaction = remember { MutableInteractionSource() }
     val typing by interaction.collectIsFocusedAsState()
-    val wide = LocalDensity.current.fontScale <= SIDE_BY_SIDE_MAX_FONT_SCALE
     Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            if (wide && maxWidth >= SIDE_BY_SIDE_MIN_WIDTH) {
-                Row(horizontalArrangement = Arrangement.spacedBy(Space.l)) {
-                    NameField(draft, interaction, Modifier.weight(1.45f))
-                    DateField(draft, Modifier.weight(1f))
-                }
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
-                    NameField(draft, interaction)
-                    DateField(draft)
-                }
-            }
-        }
+        GlassField(
+            value = draft.name,
+            onValueChange = { draft.name = it.take(com.buildplan.preview.costs.Cost.MAX_NAME) },
+            caption = stringResource(R.string.costs_name),
+            placeholder = stringResource(R.string.costs_name_hint),
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+            interaction = interaction,
+            captionShown = false,
+        )
         // Earlier names only while the name is being typed (the keyboard is up then, and the card may take the height).
         if (typing) NameSuggestions(draft, suggestions)
     }
-}
-
-@Composable
-private fun NameField(draft: CostDraft, interaction: MutableInteractionSource, modifier: Modifier = Modifier) {
-    GlassField(
-        value = draft.name,
-        onValueChange = { draft.name = it.take(com.buildplan.preview.costs.Cost.MAX_NAME) },
-        caption = stringResource(R.string.costs_name),
-        placeholder = stringResource(R.string.costs_name_placeholder),
-        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-        interaction = interaction,
-        modifier = modifier,
-    )
 }
 
 @Composable
@@ -680,30 +728,44 @@ private fun NameSuggestions(draft: CostDraft, suggestions: List<String>) {
     }
 }
 
-/** The day: a field that opens the calendar — its caption above, the day, a chevron, the same line under. */
+/**
+ * K1.9: the day as a chip at the end of the amount's line — a calendar leaf and "dziś" ("wczoraj", "8 gru", a year only
+ * when not this year); a tap opens the calendar. TalkBack hears "Data" and the whole day.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DateField(draft: CostDraft, modifier: Modifier = Modifier) {
+private fun DateChip(draft: CostDraft) {
     var picking by rememberSaveable { mutableStateOf(false) }
     val today = LocalDate.now()
+    val short = when (draft.date) {
+        today -> stringResource(R.string.costs_date_today_short)
+        today.minusDays(1) -> stringResource(R.string.costs_date_yesterday)
+        else -> shortDayText(draft.date, today)
+    }
     val day = if (draft.date.year == today.year) dayOfYearText(draft.date) else dayText(draft.date)
-    val text = if (draft.date == today) stringResource(R.string.costs_date_today, day) else day
+    val full = if (draft.date == today) stringResource(R.string.costs_date_today, day) else day
     val caption = stringResource(R.string.costs_date)
     val change = stringResource(R.string.costs_date_change)
-    Column(
-        modifier
-            .fillMaxWidth()
-            .heightIn(min = FIELD_MIN_HEIGHT)
+    val shape = RoundedCornerShape(Radius.pill)
+    Row(
+        Modifier
+            .heightIn(min = Sizes.touch)
+            .clip(shape)
             .clickable(role = Role.Button, onClickLabel = change) { picking = true }
-            .semantics(mergeDescendants = true) { contentDescription = caption; stateDescription = text },
-        verticalArrangement = Arrangement.spacedBy(Space.xxs),
+            .clearAndSetSemantics {
+                contentDescription = caption
+                stateDescription = full
+                role = Role.Button
+                onClick(label = change) { picking = true; true }
+            }
+            .padding(vertical = Space.xs)
+            .border(1.dp, Palette.GlassRimHigh, shape)
+            .padding(start = Space.s, end = Space.m, top = Space.xs, bottom = Space.xs),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Space.xs),
     ) {
-        Text(caption, style = MaterialTheme.typography.labelMedium, color = Palette.InkMutedOnGlass, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.clearAndSetSemantics { })
-        Row(Modifier.fillMaxWidth().padding(vertical = Space.xs), verticalAlignment = Alignment.CenterVertically) {
-            Text(text, style = MaterialTheme.typography.bodyLarge, color = Palette.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).clearAndSetSemantics { })
-            Icon(ShellIcons.chevronRight, contentDescription = null, tint = Palette.InkMutedOnGlass, modifier = Modifier.size(Sizes.iconSmall))
-        }
-        DimensionLine(focused = false, error = false, ticks = false)
+        Icon(CostIcons.calendar, contentDescription = null, tint = Palette.InkMutedOnGlass, modifier = Modifier.size(Sizes.iconSmall))
+        Text(short, style = MaterialTheme.typography.labelLarge, color = Palette.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = DATE_CHIP_TEXT_MAX))
     }
     if (picking) {
         // The picker speaks UTC midnights; a cost's date is a calendar day with no zone, so it is read back in UTC.
@@ -731,57 +793,46 @@ private fun FieldLabel(text: String, modifier: Modifier = Modifier) {
 }
 
 /**
- * The "drobne / akcesoria" mark as a check box on a pill (K1.7, was a Material switch on its own row): it is a
- * property of what was bought, so it stands at the end of the category's head. Chosen: the box filled with a tick,
- * the mint wash and rim — never the colour alone.
+ * "Drobne / akcesoria" (K1.9: a picture toggle, 48 dp, was a check-box pill with words): a nut and bolt. Chosen: the
+ * mint wash and rim and a check in its corner — never the colour alone; TalkBack hears its name and a check box's state.
  */
 @Composable
 private fun MinorToggle(draft: CostDraft) {
-    val shape = RoundedCornerShape(Radius.pill)
+    val shape = RoundedCornerShape(Radius.control)
     val on = draft.minor
-    Row(
+    val words = stringResource(R.string.costs_minor)
+    Box(
         Modifier
-            .heightIn(min = Sizes.touch)
+            .size(Sizes.touch)
             .clip(shape)
             .toggleable(value = on, role = Role.Checkbox, onValueChange = { draft.minor = it })
-            .padding(vertical = Space.xs)
+            .semantics { contentDescription = words }
             .background(if (on) Palette.AccentWash else Color.Transparent, shape)
-            .border(if (on) 1.5.dp else 1.dp, if (on) Palette.Accent else Palette.GlassRimHigh, shape)
-            .padding(start = Space.s, end = Space.m, top = Space.xs, bottom = Space.xs),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Space.s),
+            .border(if (on) 1.5.dp else 1.dp, if (on) Palette.Accent else Palette.GlassRimHigh, shape),
+        contentAlignment = Alignment.Center,
     ) {
-        val box = RoundedCornerShape(4.dp)
-        Box(
-            Modifier
-                .size(18.dp)
-                .background(if (on) Palette.Accent else Color.Transparent, box)
-                .border(1.5.dp, if (on) Palette.Accent else Palette.InkMutedOnGlass, box),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (on) Icon(ShellIcons.check, contentDescription = null, tint = Palette.OnAccent, modifier = Modifier.size(14.dp))
+        EmojiGlyph(CategoryIcons.MINOR, size = 24.dp, modifier = Modifier.graphicsLayer { alpha = if (on) 1f else 0.72f })
+        if (on) {
+            Box(
+                Modifier.align(Alignment.TopEnd).padding(3.dp).size(14.dp).background(Palette.Accent, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(ShellIcons.check, contentDescription = null, tint = Palette.OnAccent, modifier = Modifier.size(11.dp))
+            }
         }
-        Text(
-            stringResource(R.string.costs_minor),
-            style = MaterialTheme.typography.labelLarge,
-            color = Palette.Ink,
-            fontWeight = if (on) FontWeight.SemiBold else null,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }
 
 /**
- * The category (K1.8): one compact field — its caption, the chosen category (or "Wybierz"), a chevron — with the
- * "drobne / akcesoria" check at the end of the same line. A tap opens the list in place, inside the card (no second
- * pane over the glass): the categories used lately first, then every category in the catalogue's order, then the
- * owner's own; the list scrolls within a bounded height. A choice closes it. K1.7's row of chips took two lines and,
- * at font scale 1.3, a column of buttons.
+ * The category (K1.8, pictures in K1.9): one compact field — the chosen category's picture and name (or "Kategoria"), a
+ * chevron — then, while there is room, the latest categories used as one-tap pictures (the chosen one left out), and
+ * "Drobne" at the end of the line. A tap on the field opens the list in place, inside the card: every category with its
+ * picture, in the catalogue's order, then the owner's own; it scrolls within a bounded height; a choice closes it.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun CategorySection(costs: CostsViewModel, draft: CostDraft, recent: List<CostCategory>, every: List<CostCategory>, custom: List<CostCategory.Custom>) {
+private fun CategorySection(costs: CostsViewModel, draft: CostDraft, recent: List<CostCategory>, every: List<CostCategory>) {
+    val custom = every.filterIsInstance<CostCategory.Custom>()
     var open by rememberSaveable(draft) { mutableStateOf(false) }
     val caption = stringResource(R.string.costs_category)
     val value = draft.categoryKey?.let { categoryLabel(it, custom) }
@@ -791,53 +842,77 @@ private fun CategorySection(costs: CostsViewModel, draft: CostDraft, recent: Lis
     val shown = remember { BringIntoViewRequester() }
     LaunchedEffect(open) { if (open) shown.bringIntoView() }
     Column(Modifier.bringIntoViewRequester(shown)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-            Column(
-                Modifier
-                    .weight(1f)
-                    .heightIn(min = FIELD_MIN_HEIGHT)
-                    .clickable(role = Role.Button, onClickLabel = toggleWords) { open = !open }
-                    .semantics(mergeDescendants = true) {
-                        contentDescription = caption
-                        stateDescription = "${value ?: none}, $state"
-                    },
-                verticalArrangement = Arrangement.spacedBy(Space.xxs),
-            ) {
-                Text(caption, style = MaterialTheme.typography.labelMedium, color = if (open) Palette.Ink else Palette.InkMutedOnGlass, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.clearAndSetSemantics { })
-                Row(Modifier.fillMaxWidth().padding(vertical = Space.xs), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        value ?: none,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = if (value != null) Palette.Ink else Palette.InkMutedOnGlass,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f).clearAndSetSemantics { },
-                    )
-                    Icon(
-                        ShellIcons.chevronDown,
-                        contentDescription = null,
-                        tint = Palette.InkMutedOnGlass,
-                        modifier = Modifier.size(Sizes.iconSmall).graphicsLayer { rotationZ = if (open) 180f else 0f },
-                    )
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            // as many latest categories as leave the field its room (none at a large font scale on a narrow card)
+            val room = ((maxWidth - Sizes.touch - CATEGORY_FIELD_MIN) / (Sizes.touch + Space.xxs)).toInt().coerceIn(0, RECENT_CATEGORIES)
+            val quick = recent.filter { it.key != draft.categoryKey }.take(room)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xxs)) {
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .heightIn(min = Sizes.touch)
+                        .clickable(role = Role.Button, onClickLabel = toggleWords) { open = !open }
+                        .semantics(mergeDescendants = true) {
+                            contentDescription = caption
+                            stateDescription = "${value ?: none}, $state"
+                        },
+                    verticalArrangement = Arrangement.Bottom,
+                ) {
+                    Row(Modifier.fillMaxWidth().padding(vertical = Space.xs), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                        val key = draft.categoryKey
+                        if (key != null) CategoryGlyph(key) else Icon(ShellIcons.receipt, contentDescription = null, tint = Palette.InkMutedOnGlass, modifier = Modifier.size(22.dp))
+                        Text(
+                            value ?: caption,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = if (value != null) Palette.Ink else Palette.InkMutedOnGlass,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f).clearAndSetSemantics { },
+                        )
+                        Icon(
+                            ShellIcons.chevronDown,
+                            contentDescription = null,
+                            tint = Palette.InkMutedOnGlass,
+                            modifier = Modifier.size(Sizes.iconSmall).graphicsLayer { rotationZ = if (open) 180f else 0f },
+                        )
+                    }
+                    DimensionLine(focused = open, error = false, ticks = false)
                 }
-                DimensionLine(focused = open, error = false, ticks = false)
+                for (c in quick) QuickCategory(c) { draft.chooseCategory(c); open = false }
+                MinorToggle(draft)
             }
-            MinorToggle(draft)
         }
         val motion = LocalMotionPolicy.current
         androidx.compose.animation.AnimatedVisibility(visible = open, enter = motion.foldEnter(), exit = motion.foldExit()) {
-            CategoryList(costs, draft, recent, every, onChosen = { open = false })
+            CategoryList(costs, draft, every, onChosen = { open = false })
         }
     }
 }
 
+/** One of the latest categories as a picture only: 48 dp, its name for TalkBack ("Kategoria: Dach"). */
+@Composable
+private fun QuickCategory(category: CostCategory, onClick: () -> Unit) {
+    val words = stringResource(R.string.costs_category_quick, categoryLabel(category))
+    Box(
+        Modifier
+            .size(Sizes.touch)
+            .clip(RoundedCornerShape(Radius.control))
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = words },
+        contentAlignment = Alignment.Center,
+    ) {
+        CategoryGlyph(category.key, size = 24.dp)
+    }
+}
+
 /**
- * The open category list: rows of 48 dp, one choice (a check and heavier words mark it, never the colour alone), in a
- * bounded height that scrolls on its own and fades at its cut edge. "Ostatnio używane" leads when there is anything
- * recent; the owner's own category is added at its end.
+ * The open category list: rows of 48 dp with each category's picture, one choice (a check and heavier words mark it,
+ * never the colour alone), in a bounded height that scrolls on its own and fades at its cut edge; the owner's own
+ * category is added at its end. (K1.9: the latest ones stand as pictures beside the field, so the list no longer
+ * repeats them under a heading of their own.)
  */
 @Composable
-private fun CategoryList(costs: CostsViewModel, draft: CostDraft, recent: List<CostCategory>, every: List<CostCategory>, onChosen: () -> Unit) {
+private fun CategoryList(costs: CostsViewModel, draft: CostDraft, every: List<CostCategory>, onChosen: () -> Unit) {
     var adding by rememberSaveable { mutableStateOf(false) }
     var newName by rememberSaveable { mutableStateOf("") }
     val scroll = rememberScrollState()
@@ -856,12 +931,7 @@ private fun CategoryList(costs: CostsViewModel, draft: CostDraft, recent: List<C
                 .verticalScroll(scroll)
                 .selectableGroup(),
         ) {
-            if (recent.isNotEmpty()) {
-                ListHeading(stringResource(R.string.costs_category_recent))
-                for (c in recent) CategoryRow(categoryLabel(c), draft.categoryKey == c.key) { choose(c) }
-                ListHeading(stringResource(R.string.costs_category_every))
-            }
-            for (c in every) CategoryRow(categoryLabel(c), draft.categoryKey == c.key) { choose(c) }
+            for (c in every) CategoryRow(c, draft.categoryKey == c.key) { choose(c) }
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -871,7 +941,9 @@ private fun CategoryList(costs: CostsViewModel, draft: CostDraft, recent: List<C
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Space.s),
             ) {
-                Icon(CostIcons.plus, contentDescription = null, tint = Palette.Ink, modifier = Modifier.size(Sizes.iconSmall))
+                Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
+                    Icon(CostIcons.plus, contentDescription = null, tint = Palette.Ink, modifier = Modifier.size(Sizes.iconSmall))
+                }
                 Text(stringResource(R.string.costs_category_custom), style = MaterialTheme.typography.bodyLarge, color = Palette.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (adding) {
@@ -895,22 +967,9 @@ private fun CategoryList(costs: CostsViewModel, draft: CostDraft, recent: List<C
     }
 }
 
-/** A small heading inside the category list. */
+/** One category in the list: a radio row, 48 dp — its picture, its name; the chosen one with a check and semibold words. */
 @Composable
-private fun ListHeading(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.labelMedium,
-        color = Palette.InkMutedOnGlass,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.padding(start = Space.xs, top = Space.s, bottom = Space.xxs).semantics { heading() },
-    )
-}
-
-/** One category in the list: a radio row, 48 dp, the chosen one with a check and semibold words. */
-@Composable
-private fun CategoryRow(label: String, chosen: Boolean, onClick: () -> Unit) {
+private fun CategoryRow(category: CostCategory, chosen: Boolean, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -922,19 +981,22 @@ private fun CategoryRow(label: String, chosen: Boolean, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Space.s),
     ) {
-        Box(Modifier.size(Sizes.iconSmall), contentAlignment = Alignment.Center) {
-            if (chosen) Icon(ShellIcons.check, contentDescription = null, tint = Palette.Accent, modifier = Modifier.size(Sizes.iconSmall))
-        }
+        CategoryGlyph(category.key)
         Text(
-            label,
+            categoryLabel(category),
             style = MaterialTheme.typography.bodyLarge,
             color = Palette.Ink,
             fontWeight = if (chosen) FontWeight.SemiBold else null,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
         )
+        Box(Modifier.size(Sizes.iconSmall), contentAlignment = Alignment.Center) {
+            if (chosen) Icon(ShellIcons.check, contentDescription = null, tint = Palette.Accent, modifier = Modifier.size(Sizes.iconSmall))
+        }
     }
 }
+
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -1038,8 +1100,11 @@ private fun RoomsSection(draft: CostDraft, choices: CostTargetChoices) {
             for (room in rooms) {
                 val ref = com.buildplan.preview.costs.RoomRef.table(room.key)
                 val order = pickedIds.indexOf(ref.identity)
+                // no plan to write the share on: a chosen room's chip carries it ([SharePlace.CHIP])
+                val share = draft.shares.getOrNull(order)?.takeIf { picked.size >= 2 }
+                val words = stringResource(R.string.costs_room_with_area, room.label, stringResource(R.string.costs_area, areaText(room.areaM2)))
                 PillChip(
-                    stringResource(R.string.costs_room_with_area, room.label, stringResource(R.string.costs_area, areaText(room.areaM2))),
+                    if (share != null) "$words ${stringResource(R.string.costs_percent, percentText(share.basisPoints))}" else words,
                     selected = order >= 0,
                     onClick = { draft.toggleRoom(ref) },
                     role = Role.Checkbox,
@@ -1055,17 +1120,68 @@ private fun RoomsSection(draft: CostDraft, choices: CostTargetChoices) {
             for (r in orphans) PillChip(roomLabel(r, choices), selected = true, onClick = { draft.toggleRoom(r) }, role = Role.Checkbox, dot = RoomColors.of(pickedIds.indexOf(r.identity)))
         }
     }
-    if (picked.size >= 2) SplitSection(draft, choices)
+    if (picked.size >= 2) SplitBar(draft, choices)
+}
+
+/** One picture segment of an [IconSegmented] control: its picture, and its words for TalkBack. */
+private class IconSegment(val icon: androidx.compose.ui.graphics.vector.ImageVector, val words: String, val selected: Boolean, val onClick: () -> Unit)
+
+/**
+ * K1.9: exclusive choices as pictures only — "Cały dom" (the house's section) and "Na zewnątrz" (a tree) — in one outlined
+ * track, each 48 dp. The chosen one carries the mint wash, the mint picture and a check in its corner (never the colour
+ * alone); TalkBack hears its words and "zaznaczone" as a radio button's state. None may be chosen (the plans hold it).
+ */
+@Composable
+private fun IconSegmented(segments: List<IconSegment>, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(Radius.control)
+    Row(
+        modifier
+            .height(Sizes.touch)
+            .clip(shape)
+            .border(1.dp, Palette.GlassRimHigh, shape)
+            .selectableGroup(),
+    ) {
+        segments.forEachIndexed { i, seg ->
+            if (i > 0) Box(Modifier.fillMaxHeight().width(1.dp).background(Palette.GlassRimHigh))
+            Box(
+                Modifier
+                    .width(ICON_SEGMENT_WIDTH)
+                    .fillMaxHeight()
+                    .selectable(selected = seg.selected, role = Role.RadioButton, onClick = seg.onClick)
+                    .semantics { contentDescription = seg.words }
+                    .background(if (seg.selected) Palette.AccentWash else Color.Transparent),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(seg.icon, contentDescription = null, tint = if (seg.selected) Palette.Accent else Palette.Ink, modifier = Modifier.size(Sizes.icon))
+                if (seg.selected) {
+                    Box(
+                        Modifier.align(Alignment.TopEnd).padding(3.dp).size(13.dp).background(Palette.Accent, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(ShellIcons.check, contentDescription = null, tint = Palette.OnAccent, modifier = Modifier.size(10.dp))
+                    }
+                }
+            }
+        }
+    }
 }
 
 /**
- * K1.5, laid out again in K1.6 and K1.7: what a cost is for. One segmented control — "Cały dom" | "Na zewnątrz" —
- * and under it every storey's plan at once, two side by side at one scale: a tap on a room picks it, a tap on a
- * storey's exterior walls that whole storey (its name above the plan then carries a check). The plans are the third
- * answer of the same control: while the whole house or the outside is chosen they step back (dimmed, still live —
- * a tap on a room is the way back); while rooms or a storey are chosen, neither segment is. Two fingers zoom one
- * plan; the button beside "Na co" stacks the plans at the card's full width for small rooms. Under them the split
- * bar, with only each room's share: which colour is which room, the plans say.
+ * Where a chosen room's share is written, once (K1.9, OWNER on APK 1394: "the per cents are on the plan, don't repeat them
+ * under the slider"): on its plan, as the room's badge; only a room no plan can show carries it on its chip. The split
+ * bar never writes per cents (TalkBack hears them in its state).
+ */
+internal enum class SharePlace { PLAN_BADGE, CHIP }
+
+internal fun sharePlace(onPlan: Boolean): SharePlace = if (onPlan) SharePlace.PLAN_BADGE else SharePlace.CHIP
+
+/**
+ * K1.5, laid out again in K1.6, K1.7 and K1.9: what a cost is for. Every storey's plan at once, two side by side at one
+ * scale across the card's whole width, drawn on the card's glass (K1.9: no paper, no storey names): a tap on a room picks
+ * it, a tap on a storey's exterior walls that whole storey. Under them one row: the two picture segments "Cały dom" |
+ * "Na zewnątrz" and, once two rooms or more are chosen, the split bar — its per cents are on the plans. While the whole
+ * house or the outside is chosen the plans step back (dimmed, still live — a tap on a room is the way back). Two fingers
+ * zoom one plan (K1.9: the stacked layout and its button are gone — the plans are larger and zoom).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -1075,7 +1191,6 @@ private fun PlanTargetSection(draft: CostDraft, choices: CostTargetChoices) {
     val rooms = draft.targetKind == TargetKind.ROOMS
     val onPlans = draft.targetKind == TargetKind.ROOMS || draft.targetKind == TargetKind.STOREY
     val colorOf = shares.mapIndexed { i, s -> s.room.identity to i }.toMap()
-    var stacked by rememberSaveable { mutableStateOf(false) }
     val motion = LocalMotionPolicy.current
     val plansAlpha by androidx.compose.animation.core.animateFloatAsState(
         if (onPlans) 1f else PLANS_ASIDE_ALPHA,
@@ -1083,205 +1198,144 @@ private fun PlanTargetSection(draft: CostDraft, choices: CostTargetChoices) {
         label = "plans",
     )
     Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-        // K1.8: the caption, then the segmented control and the plans' layout button on one line (was a line each).
-        Text(
-            stringResource(R.string.costs_target),
-            style = MaterialTheme.typography.labelMedium,
-            color = Palette.InkMutedOnGlass,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.semantics { heading() },
-        )
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-            Segmented(
-                listOf(
-                    Segment(stringResource(R.string.costs_target_house), draft.targetKind == TargetKind.HOUSE) { draft.chooseKind(TargetKind.HOUSE) },
-                    Segment(stringResource(R.string.costs_target_outside), draft.targetKind == TargetKind.OUTSIDE) { draft.chooseKind(TargetKind.OUTSIDE) },
-                ),
-                modifier = Modifier.weight(1f),
-            )
-            if (plan.storeys.size > 1) {
-                val words = stringResource(if (stacked) R.string.costs_plan_side else R.string.costs_plan_stacked)
-                Box(
-                    Modifier
-                        .size(Sizes.touch)
-                        .clip(RoundedCornerShape(Radius.control))
-                        .clickable(role = Role.Button) { stacked = !stacked }
-                        .semantics { contentDescription = words },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(if (stacked) CostIcons.sideBySide else CostIcons.stacked, contentDescription = null, tint = Palette.InkMutedOnGlass, modifier = Modifier.size(Sizes.iconSmall))
-                }
-            }
-        }
-        Box(Modifier.height(Space.xs))
-        PlanGrid(count = plan.storeys.size, columns = if (stacked) 1 else 2, aspect = (plan.frame.depth / maxOf(plan.frame.width, 0.5)).toFloat()) { index, compact, mapModifier ->
+        PlanGrid(count = plan.storeys.size, aspect = (plan.frame.depth / maxOf(plan.frame.width, 0.5)).toFloat()) { index, mapModifier ->
             val storey = plan.storeys[index]
             val storeyKey = plan.storeyKeyOf(storey.levelId) ?: "LEVEL#${storey.levelIndex}"
             val storeyName = storeyLabel(choices.storey(storeyKey) ?: storeyChoiceOf(storey))
             val wholeStorey = draft.targetKind == TargetKind.STOREY && draft.storeyKey == storeyKey
-            Box(Modifier.graphicsLayer { alpha = plansAlpha }) {
-                CostPlanPicker(
-                    plan = plan,
-                    storey = storey,
-                    storeyName = storeyName,
-                    labels = plan.regionsOn(storey.levelId).associate { it.id to regionLabel(it, choices, short = true) },
-                    spokenLabels = plan.regionsOn(storey.levelId).associate { it.id to regionLabel(it, choices) },
-                    selection = PlanSelection(
-                        regions = if (!rooms) emptyMap() else shares.mapNotNull { s ->
-                            val region = plan.resolve(s.room) ?: return@mapNotNull null
-                            region.id to (RoomColors.of(colorOf.getValue(s.room.identity)) to s.basisPoints)
-                        }.toMap(),
-                        storey = wholeStorey,
-                    ),
-                    onRegion = { draft.toggleRoom(it.ref) },
-                    onStorey = { draft.toggleStorey(storeyKey) },
-                    modifier = mapModifier,
-                    compact = compact,
-                    // the band grows with the font scale (the name is in sp), so the name never sits on the top wall
-                    headerPad = PLAN_NAME_BAND + with(LocalDensity.current) { MaterialTheme.typography.labelMedium.lineHeight.toDp() },
-                )
-                // K1.8: the storey's name written on the plan's paper, in the band kept for it at its top (it stood on
-                // a line of its own above); with a check when the whole storey is chosen — never the walls' colour alone.
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Space.xxs),
-                    modifier = Modifier.padding(start = Space.s, top = Space.xs, end = Space.s).clearAndSetSemantics { },
-                ) {
-                    if (wholeStorey) Icon(ShellIcons.check, contentDescription = null, tint = PlanInk.StoreyWall, modifier = Modifier.size(14.dp))
-                    Text(
-                        storeyName,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (wholeStorey) PlanInk.StoreyWall else PlanInk.Name,
-                        fontWeight = if (wholeStorey) FontWeight.Bold else FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+            val onStorey = plan.regionsOn(storey.levelId)
+            CostPlanPicker(
+                plan = plan,
+                storey = storey,
+                storeyName = storeyName,
+                labels = onStorey.associate { it.id to regionLabel(it, choices, short = true) },
+                spokenLabels = onStorey.associate { it.id to regionLabel(it, choices) },
+                selection = PlanSelection(
+                    regions = if (!rooms) emptyMap() else shares.mapNotNull { s ->
+                        val region = plan.resolve(s.room) ?: return@mapNotNull null
+                        region.id to (RoomColors.of(colorOf.getValue(s.room.identity)) to s.basisPoints)
+                    }.toMap(),
+                    storey = wholeStorey,
+                ),
+                onRegion = { draft.toggleRoom(it.ref) },
+                onStorey = { draft.toggleStorey(storeyKey) },
+                modifier = mapModifier.graphicsLayer { alpha = plansAlpha },
+                compact = true,
+            )
+        }
+        // Chosen rooms no plan shows (gone from the model): named with their share — the one place it is written.
+        if (rooms) {
+            val lost = shares.filter { s -> sharePlace(plan.resolve(s.room) != null) == SharePlace.CHIP }
+            if (lost.isNotEmpty()) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+                    for (s in lost) {
+                        val words = "${roomLabel(s.room, choices)} ${stringResource(R.string.costs_percent, percentText(s.basisPoints))}"
+                        PillChip(words, selected = true, onClick = { draft.toggleRoom(s.room) }, role = Role.Checkbox, dot = RoomColors.of(colorOf.getValue(s.room.identity)))
+                    }
                 }
             }
         }
-        // Chosen rooms no plan shows (gone from the model): named, and can be let go.
-        if (rooms) {
-            val lost = shares.filter { s -> plan.resolve(s.room) == null }
-            if (lost.isNotEmpty()) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-                    for (s in lost) PillChip(roomLabel(s.room, choices), selected = true, onClick = { draft.toggleRoom(s.room) }, role = Role.Checkbox, dot = RoomColors.of(colorOf.getValue(s.room.identity)))
-                }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+            IconSegmented(
+                listOf(
+                    IconSegment(ShellIcons.layerAll, stringResource(R.string.costs_target_house), draft.targetKind == TargetKind.HOUSE) { draft.chooseKind(TargetKind.HOUSE) },
+                    IconSegment(CostIcons.tree, stringResource(R.string.costs_target_outside), draft.targetKind == TargetKind.OUTSIDE) { draft.chooseKind(TargetKind.OUTSIDE) },
+                ),
+            )
+            if (rooms && shares.size >= 2) {
+                SplitBar(draft, choices, Modifier.weight(1f))
+            } else {
+                // what the row's segments mean, while the plans hold no rooms: a few quiet words, no second control
+                Text(
+                    stringResource(if (onPlans) R.string.costs_target_on_plan else R.string.costs_target_hint),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Palette.InkMutedOnGlass,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).clearAndSetSemantics { },
+                )
             }
-            if (shares.size >= 2) SplitSection(draft, choices)
         }
     }
 }
 
 /**
- * The storeys' plans in rows of [columns], each cell the same size — so every plan, fitted to the house's one frame,
- * is drawn at one scale. A single plan, or a lone last one, keeps the cell's size and stands centred. A cell's
- * height follows the house's proportions ([aspect], depth over width), held within reason.
+ * The storeys' plans, two to a row across the card's whole width (K1.9: they bleed into the card's side padding, a small
+ * gap between them), each cell the same size — so every plan, fitted to the house's one frame, is drawn at one scale. A
+ * lone last plan keeps the cell's size and stands centred. A cell's height follows the house's proportions ([aspect],
+ * depth over width), held within reason.
  */
 @Composable
-private fun PlanGrid(count: Int, columns: Int, aspect: Float, cell: @Composable (index: Int, compact: Boolean, mapModifier: Modifier) -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val cols = columns.coerceIn(1, maxOf(1, count))
-        val gap = Space.s
-        val cellW = (maxWidth - gap * (cols - 1)) / cols
-        val compact = cols > 1
-        // K1.8: half-width plans at most 176 dp tall (the card fits a phone unscrolled); stacked ones keep 340 dp.
-        val mapH = (cellW * aspect.coerceIn(0.55f, 1.3f)).coerceAtMost(if (compact) 176.dp else 340.dp)
-        Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
+private fun PlanGrid(count: Int, aspect: Float, cell: @Composable (index: Int, mapModifier: Modifier) -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth().bleed(PLAN_BLEED)) {
+        val cols = PLAN_COLUMNS.coerceIn(1, maxOf(1, count))
+        val gap = PLAN_GAP
+        val cellW = (maxWidth - gap * (PLAN_COLUMNS - 1)) / PLAN_COLUMNS
+        val mapH = (cellW * aspect.coerceIn(0.55f, 1.3f)).coerceAtMost(PLAN_MAX_HEIGHT)
+        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
             for (row in (0 until count).chunked(cols)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap, Alignment.CenterHorizontally)) {
-                    for (i in row) {
-                        Box(Modifier.width(cellW)) { cell(i, compact, Modifier.fillMaxWidth().height(mapH)) }
-                    }
+                    for (i in row) cell(i, Modifier.width(cellW).height(mapH))
                 }
             }
         }
     }
+}
+
+/** Widen a child by [by] on each side, past its parent's padding (the plans use the card's whole width). */
+private fun Modifier.bleed(by: Dp): Modifier = layout { measurable, constraints ->
+    val px = by.roundToPx()
+    val wide = constraints.copy(
+        minWidth = (constraints.minWidth + 2 * px).coerceAtMost(constraints.maxWidth + 2 * px),
+        maxWidth = constraints.maxWidth + 2 * px,
+    )
+    val placeable = measurable.measure(wide)
+    layout(constraints.maxWidth, placeable.height) { placeable.place(-px, 0) }
 }
 
 /** A plan storey as a storey choice, for its name when the choices do not list it. */
 private fun storeyChoiceOf(s: com.buildplan.preview.costs.StoreyPlan) =
     com.buildplan.preview.costs.StoreyChoice(key = "LEVEL#${s.levelIndex}", role = null, levelIndex = s.levelIndex, levelLabel = s.levelLabel.ifBlank { null })
 
+/** What TalkBack hears as the split's state: every room with its share and its amount, in the bar's order. */
+internal fun shareStateText(described: List<String>): String = described.joinToString("; ")
+
 /**
- * The split: a bar of the rooms' colours with draggable borders and, under each colour, only its share in per cent —
- * the plan says which colour is which room. TalkBack hears each room by name with its share and amount, and moves
- * the share by 1 % with two actions (the bar's borders are for the finger). K1.7: "Po równo" is an ink action (the
- * mint means chosen or measured, never an action), the shares are tabular figures, the handles are grips.
+ * The split (K1.9): only the bar of the rooms' colours with draggable borders, and a picture button "Po równo" — no per
+ * cents under it: each room's share is written on its plan. TalkBack hears the bar as "Podział kwoty" with every room's
+ * share and amount as its state, and moves a room's share by 1 % with two actions per room.
  */
 @Composable
-private fun SplitSection(draft: CostDraft, choices: CostTargetChoices) {
+private fun SplitBar(draft: CostDraft, choices: CostTargetChoices, modifier: Modifier = Modifier) {
     val shares = draft.shares
     val amount = draft.amount ?: Money.zero(com.buildplan.preview.costs.CurrencyCode.PLN)
     val parts = Shares.allocate(amount, shares.map { it.basisPoints })
-    Column(verticalArrangement = Arrangement.spacedBy(Space.xxs)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            FieldLabel(stringResource(R.string.costs_split_title), Modifier.weight(1f))
-            val equal = Shares.equal(shares.size) == shares.map { it.basisPoints }
-            if (!equal) {
-                CardTextAction(stringResource(R.string.costs_split_equal), color = Palette.Ink, onClick = { draft.equalShares() })
-            } else {
-                // Already equal: said, not offered (a button that does nothing is not a button).
-                Text(
-                    stringResource(R.string.costs_split_equal),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = Palette.InkMutedOnGlass,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.heightIn(min = Sizes.touch).padding(horizontal = Space.m).wrapContentHeight(),
-                )
-            }
-        }
-        ShareBar(shares.map { it.basisPoints }, shares.indices.map { RoomColors.of(it) }, onChange = { draft.setShareBasisPoints(it) })
-        val more = stringResource(R.string.costs_share_more)
-        val less = stringResource(R.string.costs_share_less)
-        val described = shares.mapIndexed { i, s ->
-            stringResource(R.string.costs_share_described, roomLabel(s.room, choices), stringResource(R.string.costs_percent, percentText(s.basisPoints)), MoneyText.format(parts[i]))
-        }
-        SharePercents(shares.map { it.basisPoints }) { i ->
-            Text(
-                stringResource(R.string.costs_percent, percentText(shares[i].basisPoints)),
-                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-                color = Palette.Ink,
-                maxLines = 1,
-                modifier = Modifier
-                    .heightIn(min = 24.dp)
-                    .padding(horizontal = Space.xxs)
-                    .clearAndSetSemantics {
-                        contentDescription = described[i]
-                        customActions = listOf(
-                            CustomAccessibilityAction(more) { draft.nudgeShare(i, 100); true },
-                            CustomAccessibilityAction(less) { draft.nudgeShare(i, -100); true },
-                        )
-                    },
-            )
-        }
+    val title = stringResource(R.string.costs_split_title)
+    val described = shares.mapIndexed { i, s ->
+        stringResource(R.string.costs_share_described, roomLabel(s.room, choices), stringResource(R.string.costs_percent, percentText(s.basisPoints)), MoneyText.format(parts[i]))
     }
-}
-
-/**
- * Each share's label centred under its colour on the bar, held inside the bar's width; a label that would run into
- * the one before it moves along rather than over it.
- */
-@Composable
-private fun SharePercents(shares: List<Int>, label: @Composable (Int) -> Unit) {
-    androidx.compose.ui.layout.Layout(content = { shares.indices.forEach { label(it) } }, modifier = Modifier.fillMaxWidth()) { measurables, constraints ->
-        val loose = constraints.copy(minWidth = 0, minHeight = 0)
-        val placeables = measurables.map { it.measure(loose) }
-        val width = constraints.maxWidth
-        val height = placeables.maxOfOrNull { it.height } ?: 0
-        layout(width, height) {
-            var start = 0
-            var lastEnd = 0
-            placeables.forEachIndexed { i, p ->
-                val centre = (start + shares[i] / 2.0) / Shares.FULL * width
-                var x = (centre - p.width / 2.0).roundToInt().coerceIn(0, maxOf(0, width - p.width))
-                if (i > 0 && x < lastEnd) x = minOf(lastEnd, maxOf(0, width - p.width))
-                p.place(x, 0)
-                lastEnd = x + p.width
-                start += shares[i]
-            }
-        }
+    val actions = shares.flatMapIndexed { i, s ->
+        val name = roomLabel(s.room, choices)
+        listOf(
+            CustomAccessibilityAction(stringResource(R.string.costs_share_more_room, name)) { draft.nudgeShare(i, 100); true },
+            CustomAccessibilityAction(stringResource(R.string.costs_share_less_room, name)) { draft.nudgeShare(i, -100); true },
+        )
+    }
+    val state = shareStateText(described)
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        ShareBar(
+            shares.map { it.basisPoints },
+            shares.indices.map { RoomColors.of(it) },
+            onChange = { draft.setShareBasisPoints(it) },
+            modifier = Modifier.weight(1f).semantics {
+                contentDescription = title
+                stateDescription = state
+                customActions = actions
+            },
+        )
+        val equal = Shares.equal(shares.size) == shares.map { it.basisPoints }
+        // Already equal: shown, not offered (a button that does nothing is not a button).
+        IconAction(CostIcons.equalSplit, stringResource(R.string.costs_split_equal), tint = Palette.Ink, enabled = !equal, onClick = { draft.equalShares() })
     }
 }
 
@@ -1292,12 +1346,12 @@ private fun SharePercents(shares: List<Int>, label: @Composable (Int) -> Unit) {
  * always be opened again. K1.7: a slimmer bar on a faint track; each handle an ink grip with a dark rim.
  */
 @Composable
-private fun ShareBar(shares: List<Int>, colors: List<Color>, onChange: (List<Int>) -> Unit) {
+private fun ShareBar(shares: List<Int>, colors: List<Color>, onChange: (List<Int>) -> Unit, modifier: Modifier = Modifier) {
     val current by rememberUpdatedState(shares)
     val change by rememberUpdatedState(onChange)
     val density = LocalDensity.current
     val handleReach = with(density) { (Sizes.touch / 2).toPx() }
-    BoxWithConstraints(Modifier.fillMaxWidth().height(Sizes.touch).clearAndSetSemantics { }) {
+    BoxWithConstraints(modifier.fillMaxWidth().height(Sizes.touch)) {
         val width = constraints.maxWidth.toFloat().coerceAtLeast(1f)
         Canvas(
             Modifier
@@ -1357,6 +1411,7 @@ private fun ShareBar(shares: List<Int>, colors: List<Color>, onChange: (List<Int
         }
     }
 }
+
 
 /** The borders between rooms, in basis points from the bar's start. */
 private fun borders(shares: List<Int>): List<Int> = shares.dropLast(1).runningReduce { acc, bp -> acc + bp }
@@ -1489,27 +1544,33 @@ private fun amountSize(chars: Int) = when {
     else -> 28.sp
 }
 
-/** "Kwota brutto" beside the figure takes at most this much of the line. */
-private val AMOUNT_LABEL_MAX = 112.dp
+/** "brutto" stands after "zł" while the drawn figure is at most this long (then the figure takes the line). */
+private const val GROSS_SHOWN_UP_TO = 9
 
 /** "8 grudnia" — a day of this year needs no year. */
 private fun dayOfYearText(date: LocalDate): String = java.time.format.DateTimeFormatter.ofPattern("d MMMM", com.buildplan.preview.PRODUCT_LOCALE).format(date)
 
+/** The date chip's short day: "8 gru", with the year only when it is not this year's. */
+internal fun shortDayText(date: LocalDate, today: LocalDate): String =
+    java.time.format.DateTimeFormatter.ofPattern(if (date.year == today.year) "d MMM" else "d MMM yyyy", com.buildplan.preview.PRODUCT_LOCALE).format(date).trimEnd('.')
+
 /** The narrow no-break space between thousands of an amount being typed. */
-private const val GROUP_SPACE = ' '
+private const val GROUP_SPACE = ' '
 
 /** The open category list's height: five and a half rows, so it is plain that it scrolls. */
 private val CATEGORY_LIST_MAX = 264.dp
 
-/** How many recently used categories lead the list. */
+/** At most this many latest categories stand as pictures beside the field. */
 private const val RECENT_CATEGORIES = 3
+
+/** The category field keeps at least this much of its line (picture, a word or two, chevron) before pictures join it. */
+private val CATEGORY_FIELD_MIN = 150.dp
+
+/** The date chip's day never takes more than this of the amount's line. */
+private val DATE_CHIP_TEXT_MAX = 112.dp
 
 /** The card's width on a wide window: a readable column, not the whole tablet. */
 private val CARD_MAX_WIDTH = 600.dp
-
-/** The name and the day stand side by side up to this font scale, and from this width of the card's column. */
-private const val SIDE_BY_SIDE_MAX_FONT_SCALE = 1.15f
-private val SIDE_BY_SIDE_MIN_WIDTH = 300.dp
 
 /** A field's height: caption, one line of words, its line — at least a touch target and a breath. */
 private val FIELD_MIN_HEIGHT = 56.dp
@@ -1523,11 +1584,22 @@ private val SAVE_MIN_WIDTH = 112.dp
 /** The split bar's height (K1.7: 14 dp, was 20 — a measure, not a slab). */
 private val SHARE_BAR_HEIGHT = 14.dp
 
-/** The band at the top of each plan's paper where its storey's name is written: its line, and this much around it. */
-private val PLAN_NAME_BAND = 6.dp
+/** A picture segment's width ("Cały dom", "Na zewnątrz"). */
+private val ICON_SEGMENT_WIDTH = 52.dp
+
+/** K1.9: the plans, two to a row, reach this far into the card's side padding, with this gap between them. */
+private val PLAN_BLEED = 10.dp
+private val PLAN_GAP = 6.dp
+private const val PLAN_COLUMNS = 2
+
+/** A plan cell is never taller than this (a deep house), so the card still fits a phone unscrolled. */
+private val PLAN_MAX_HEIGHT = 230.dp
 
 /** How far the plans step back while the whole house or the outside is chosen. */
 private const val PLANS_ASIDE_ALPHA = 0.5f
+
+/** A picture action that cannot act now is drawn at this alpha. */
+private const val DISABLED_ALPHA = 0.38f
 
 /** Without the keyboard the card leaves at least this much of the house in view above it. */
 internal val HOUSE_PEEK = 48.dp

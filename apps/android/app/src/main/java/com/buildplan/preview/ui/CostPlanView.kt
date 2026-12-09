@@ -14,21 +14,21 @@ import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
@@ -70,39 +70,49 @@ import com.buildplan.preview.costs.PlanDoorSymbol
 import com.buildplan.preview.costs.PlanSymbols
 import com.buildplan.preview.costs.PlanWindowSymbol
 import androidx.compose.ui.unit.em
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * K1.5, restyled in K1.8: the storey plan the owner picks rooms on. Drawn from the model's own triangles
- * ([com.buildplan.preview.costs.FloorPlans]) as an architect draws a plan: walls cut and filled solid black at their
- * real thickness (so the exterior walls stand heavy and the partitions, a third as thick, clearly thinner), a light
- * floor fill on white paper, a door swing at every door gap (a quarter arc and the leaf, thin), a window as thin double
- * lines across its wall with the glazing between, room names in condensed capitals. Which way a door swings is a
- * display assumption ([com.buildplan.preview.costs.PlanSymbols]), never read from the project. A chosen room is filled
- * with its split colour and carries its share as a badge (never colour alone); a chosen storey lights its exterior walls.
+ * K1.5, restyled in K1.8, drawn on the glass in K1.9: the storey plan the owner picks rooms on. Drawn from the model's
+ * own triangles ([com.buildplan.preview.costs.FloorPlans]) as an architect draws a plan, inverted for the dark glass of
+ * the card (OWNER on APK 1394: "no white paper — the plans belong to the card"): walls cut and filled solid in light ink
+ * at their real thickness (so the exterior walls stand heavy and the partitions, a third as thick, clearly thinner and a
+ * step quieter), a door swing at every door gap (a quarter arc and the leaf) and a window as thin double lines across
+ * its wall, both thinner and muted. No paper and no floor fill: an unchosen room is only its drawing on the glass. A
+ * chosen room is filled with its split colour, outlined and carries its share as a badge (never colour alone); a chosen
+ * storey lights its exterior walls in mint, washes its floors and carries a check in its corner. The storey's name is
+ * not written (the owner tells the storeys by their shape); TalkBack hears it. Which way a door swings is a display
+ * assumption ([com.buildplan.preview.costs.PlanSymbols]), never read from the project.
  */
 
-/** The plan's inks: a white sheet of paper on the dark card, black walls, light floors. */
+/**
+ * The plan's inks on the card's glass. Each keeps its contrast over the palest pane the adaptive tint allows
+ * ([GlassRecipe]; `PlanInkContrastTest`): the exterior walls as the card's ink (7:1), the partitions and the names as
+ * its muted ink (4.5:1), the door and window symbols as a graphic (3:1).
+ */
 object PlanInk {
-    val Paper = Color(0xFFFBFBFA)
-    val Floor = Color(0xFFE9EBEE)
-    val Exterior = Color(0xFF101215)
-    val Interior = Color(0xFF22262B)
+    val Exterior = Palette.Ink
+    val Interior = Color(0xFFC7CED6)
 
-    /** Door swings and window lines: thin, a little lighter than the walls so the walls lead. */
-    val Symbol = Color(0xFF3B4148)
-    val Name = Color(0xFF2A2F35)
-    val Outline = Color(0xFF1A1F25)
-    val Badge = Color(0xF21A1F25)
+    /** Door swings and window lines: thin, quieter than the walls so the walls lead. */
+    val Symbol = Color(0xFF9BA5B0)
+    val Name = Palette.InkMutedOnGlass
+
+    /** Words and the outline on a chosen room's light colour. */
+    val NameOnFill = Color(0xFF0E1216)
+    val Outline = Color(0xFF0E1216)
+    val Badge = Color(0xF20E1216)
     val OnBadge = Color(0xFFF8F9FA)
 
-    /** The chosen storey's walls: the accent, deepened to read on paper. */
-    val StoreyWall = Color(0xFF17876B)
-    val StoreyHalo = Color(0x8C7FE3C4)
-    val StoreyWash = Color(0x337FE3C4)
+    /** The chosen storey's walls: the accent (chosen), with a halo, a wash over its floors and a check. */
+    val StoreyWall = Palette.Accent
+    val StoreyHalo = Color(0x667FE3C4)
+    val StoreyWash = Color(0x247FE3C4)
 }
 
 /** What the plan shows as chosen: each chosen region's colour and share; or the whole storey. */
@@ -115,18 +125,21 @@ private class PlanTransform(val scale: Float, val tx: Float, val tz: Float) {
     fun toPlan(o: Offset) = PlanPoint(((o.x - tx) / scale).toDouble(), ((o.y - tz) / scale).toDouble())
 }
 
-/** The house fitted to [size] with [padPx] around it ([topPx] above it: K1.8, the band where the storey is named). */
-private fun fit(frame: PlanBounds, size: Size, padPx: Float, topPx: Float = padPx): PlanTransform {
+/** The house fitted to [size] with [padPx] around it. */
+private fun fit(frame: PlanBounds, size: Size, padPx: Float): PlanTransform {
     val w = max(1f, size.width - 2 * padPx)
-    val h = max(1f, size.height - topPx - padPx)
+    val h = max(1f, size.height - 2 * padPx)
     val fw = max(frame.width, 0.5).toFloat()
     val fd = max(frame.depth, 0.5).toFloat()
     val s = min(w / fw, h / fd)
-    return PlanTransform(s, (size.width - fw * s) / 2f - frame.minX.toFloat() * s, topPx + (h - fd * s) / 2f - frame.minZ.toFloat() * s)
+    return PlanTransform(s, (size.width - fw * s) / 2f - frame.minX.toFloat() * s, padPx + (h - fd * s) / 2f - frame.minZ.toFloat() * s)
 }
 
-/** One storey's shapes as paths in metres, made once per storey. */
-private class StoreyPaths(storey: StoreyPlan, circulation: (com.buildplan.preview.costs.PlanRegion) -> Boolean = { PlanSymbols.isCirculation(it) }) {
+/**
+ * One storey's shapes as paths in metres. K1.9: made once per house and storey, off the main thread ([PlanGeometry]):
+ * a card opening no longer builds thousands of triangles' paths and every door's swing in the middle of its morph.
+ */
+internal class StoreyPaths(storey: StoreyPlan, circulation: (com.buildplan.preview.costs.PlanRegion) -> Boolean = { PlanSymbols.isCirculation(it) }) {
     val regions: Map<String, Path> = storey.regions.associate { r ->
         r.id to Path().apply {
             for (t in 0 until r.triangleCount) {
@@ -163,25 +176,57 @@ private class StoreyPaths(storey: StoreyPlan, circulation: (com.buildplan.previe
     }
 }
 
-/** The drawing itself, shared by the picker and the list's small plan. */
+/**
+ * K1.9: each storey's paths, kept per storey of the house together with the names that tell its halls (a door swings
+ * out of a hall), made on a worker thread the first time a plan asks and reused by every later card and the list.
+ */
+internal object PlanGeometry {
+    private class Entry(val names: Map<String, String>, val paths: StoreyPaths)
+
+    private val cache = java.util.WeakHashMap<StoreyPlan, Entry>()
+
+    /** The paths if they are made already, else null (the plan draws once [of] has made them). */
+    @Synchronized
+    fun cached(storey: StoreyPlan, names: Map<String, String>): StoreyPaths? = cache[storey]?.takeIf { it.names == names }?.paths
+
+    /** The paths, made now if need be (call it off the main thread). */
+    fun of(storey: StoreyPlan, names: Map<String, String>): StoreyPaths {
+        cached(storey, names)?.let { return it }
+        val made = StoreyPaths(storey) { r -> PlanSymbols.isCirculation(r, listOfNotNull(names[r.id])) }
+        synchronized(this) { cache[storey] = Entry(names, made) }
+        return made
+    }
+}
+
+/** The storey's paths, made off the main thread on first use; null for the frames until they are. */
+@Composable
+private fun rememberStoreyPaths(storey: StoreyPlan, names: Map<String, String>): StoreyPaths? {
+    val made by produceState(PlanGeometry.cached(storey, names), storey, names) {
+        if (value == null) value = withContext(Dispatchers.Default) { PlanGeometry.of(storey, names) }
+    }
+    return made
+}
+
+/** The drawing itself, shared by the picker and the list's small plan: on the glass, no paper and no floor fill. */
 private fun DrawScope.drawStorey(storey: StoreyPlan, paths: StoreyPaths, t: PlanTransform, selection: PlanSelection, fine: Boolean) {
     val px = 1f / t.scale
     withTransform({
         translate(t.tx, t.tz)
         scale(t.scale, t.scale, pivot = Offset.Zero)
     }) {
+        // only a chosen room has a floor colour; every other room is its drawing on the glass
         for (r in storey.regions) {
-            val chosen = selection.regions[r.id]
-            drawPath(paths.regions.getValue(r.id), chosen?.first ?: PlanInk.Floor)
+            val chosen = selection.regions[r.id] ?: continue
+            drawPath(paths.regions.getValue(r.id), chosen.first)
         }
         if (selection.storey) for (r in storey.regions) drawPath(paths.regions.getValue(r.id), PlanInk.StoreyWash)
-        // a chosen room's outline: its shape stays readable whatever its colour
+        // a chosen room's outline, dark between its light colour and the light walls: its shape stays readable
         for (r in storey.regions) {
             if (selection.regions[r.id] == null) continue
-            drawPath(paths.outlines.getValue(r.id), PlanInk.Outline, style = Stroke(width = (if (fine) 1.5f else 1f) * density * px))
+            drawPath(paths.outlines.getValue(r.id), PlanInk.Outline, style = Stroke(width = (if (fine) 3f else 2f) * density * px))
         }
         for (p in paths.interior) drawPath(p, PlanInk.Interior)
-        if (selection.storey) for (p in paths.exterior) drawPath(p, PlanInk.StoreyHalo, style = Stroke(width = 7f * density * px))
+        if (selection.storey) for (p in paths.exterior) drawPath(p, PlanInk.StoreyHalo, style = Stroke(width = 6f * density * px))
         for (p in paths.exterior) drawPath(p, if (selection.storey) PlanInk.StoreyWall else PlanInk.Exterior)
         if (fine) {
             val thin = 0.9f * density * px
@@ -208,7 +253,9 @@ private fun DrawScope.drawWindow(w: PlanWindowSymbol, thin: Float) {
         lineTo((a + inn).x, (a + inn).y)
         close()
     }
-    drawPath(opening, PlanInk.Paper)
+    // K1.9: the wall opened under the window is cut out of the plan's own layer (no paper to paint it with: the glass
+    // shows through)
+    drawPath(opening, Color.Black, blendMode = BlendMode.Clear)
     drawLine(PlanInk.Symbol, a + out, b + out, strokeWidth = thin, cap = StrokeCap.Butt)
     drawLine(PlanInk.Symbol, a + inn, b + inn, strokeWidth = thin, cap = StrokeCap.Butt)
     drawLine(PlanInk.Symbol, a, b, strokeWidth = thin, cap = StrokeCap.Butt)
@@ -242,6 +289,7 @@ private fun DrawScope.drawDoor(d: PlanDoorSymbol, thin: Float) {
 fun CostPlanPicker(
     plan: CostPlan,
     storey: StoreyPlan,
+    /** The storey's name: said by TalkBack, never written on the plan (K1.9). */
     storeyName: String,
     /** The names written inside the rooms (short). */
     labels: Map<String, String>,
@@ -253,10 +301,8 @@ fun CostPlanPicker(
     modifier: Modifier = Modifier,
     /** K1.6: a plan in half the card's width — a name is written only where it fits whole. */
     compact: Boolean = false,
-    /** K1.8: a band kept clear at the top of the paper (the storey's name is written there). */
-    headerPad: androidx.compose.ui.unit.Dp = 0.dp,
 ) {
-    val paths = remember(storey, spokenLabels) { StoreyPaths(storey) { r -> PlanSymbols.isCirculation(r, listOfNotNull(spokenLabels[r.id])) } }
+    val paths = rememberStoreyPaths(storey, spokenLabels)
     val measurer = rememberTextMeasurer()
     var zoom by remember { mutableFloatStateOf(1f) }
     var pan by remember { mutableStateOf(Offset.Zero) }
@@ -282,10 +328,9 @@ fun CostPlanPicker(
     Box(
         modifier
             // K1.6: drawn into its own layer, re-rasterised only when the plan itself changes — a caret blinking in the
-            // card, or the card's own redraws, then cost the plan's thousands of triangles nothing.
-            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-            .clip(RoundedCornerShape(Radius.control))
-            .background(PlanInk.Paper),
+            // card, or the card's own redraws, then cost the plan's thousands of triangles nothing. K1.9: the layer is
+            // also what a window's opening is cut out of (no paper: the card's glass shows through).
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen },
     ) {
         Canvas(
             Modifier
@@ -327,7 +372,7 @@ fun CostPlanPicker(
                             }
                         } while (event.changes.any { it.pressed })
                         if (!multi && !handled && travelled <= viewConfiguration.touchSlop) {
-                            val base = fit(plan.frame, Size(size.width.toFloat(), size.height.toFloat()), PAD.toPx(), maxOf(PAD, headerPad).toPx())
+                            val base = fit(plan.frame, Size(size.width.toFloat(), size.height.toFloat()), PAD.toPx())
                             val t = PlanTransform(base.scale * zoom, base.tx * zoom + pan.x, base.tz * zoom + pan.y)
                             val slop = TAP_REACH.toPx() / t.scale
                             when (val hit = currentStorey.hit(t.toPlan(down.position), slop.toDouble())) {
@@ -339,10 +384,20 @@ fun CostPlanPicker(
                     }
                 },
         ) {
-            val base = fit(plan.frame, size, PAD.toPx(), maxOf(PAD, headerPad).toPx())
+            val drawn = paths ?: return@Canvas
+            val base = fit(plan.frame, size, PAD.toPx())
             val t = PlanTransform(base.scale * zoom, base.tx * zoom + pan.x, base.tz * zoom + pan.y)
-            drawStorey(storey, paths, t, selection, fine = true)
+            drawStorey(storey, drawn, t, selection, fine = true)
             drawNames(storey, labels, selection, t, measurer, compact)
+        }
+        if (selection.storey) {
+            // the whole storey chosen: a check in the plan's corner, so it is never told by the walls' colour alone
+            Box(
+                Modifier.align(Alignment.TopStart).padding(Space.xxs).size(20.dp).background(PlanInk.StoreyWall, CircleShape).clearAndSetSemantics { },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(ShellIcons.check, contentDescription = null, tint = Palette.OnAccent, modifier = Modifier.size(14.dp))
+            }
         }
         if (zoom > 1.01f) {
             // K1.6: an icon, not a word — on a half-width plan the word covered a room.
@@ -366,9 +421,19 @@ fun CostPlanPicker(
     }
 }
 
-/** Names inside the rooms, and each chosen room's share as a badge. A name that does not fit is cut with an ellipsis. */
+/**
+ * What a room's label on the plan says (K1.9): its name where it helps choosing; a bare area ("5,8 m²", an unnamed room)
+ * only on a full-size plan — on a half-width plan figures in every corner are clutter, and TalkBack still hears them.
+ */
+internal fun planLabel(label: String, compact: Boolean): String? = when {
+    label.isBlank() -> null
+    label.trimEnd().endsWith("m²") -> if (compact) null else label.replace(" m²", " m²")
+    else -> label.uppercase(com.buildplan.preview.PRODUCT_LOCALE)
+}
+
+/** Names inside the rooms, and each chosen room's share as a badge. A name that does not fit whole is left out. */
 private fun DrawScope.drawNames(storey: StoreyPlan, labels: Map<String, String>, selection: PlanSelection, t: PlanTransform, measurer: TextMeasurer, compact: Boolean) {
-    // K1.8: a plan's room names: condensed capitals, a little tracking, quiet ink.
+    // K1.8: a plan's room names: condensed capitals, a little tracking, quiet ink (dark on a chosen room's colour).
     val nameStyle = TextStyle(
         color = PlanInk.Name,
         fontFamily = MeasureFamily,
@@ -387,16 +452,15 @@ private fun DrawScope.drawNames(storey: StoreyPlan, labels: Map<String, String>,
         val chosen = selection.regions[r.id]
         val badge: TextLayoutResult? = chosen?.let { measurer.measure("${percentText(it.second)} %", badgeStyle) }
         val badgeH = badge?.let { it.size.height + 4.dp.toPx() } ?: 0f
-        val name: TextLayoutResult? = if (w >= 34.dp.toPx() && h >= 20.dp.toPx()) {
-            // a name in capitals; a measure ("13,1 m²") as written — "M²" is not a unit
-            // (the figure and its unit held together: "13,1" never ends a line with "m²" on the next)
-            val text = labels[r.id].orEmpty().let { if (it.any(Char::isDigit)) it.replace(" m²", "\u00A0m²") else it.uppercase(com.buildplan.preview.PRODUCT_LOCALE) }
+        val text = planLabel(labels[r.id].orEmpty(), compact)
+        val name: TextLayoutResult? = if (text != null && w >= 34.dp.toPx() && h >= 20.dp.toPx()) {
             val maxWidth = max(1, (w * 0.9f).roundToInt())
-            // a second line only between words: a word too long for the room is cut with an ellipsis, never split
-            val wordsFit = text.split(' ').all { measurer.measure(it, nameStyle).size.width <= maxWidth }
+            // a second line only between words: a word too long for the room leaves the name out, never split
+            val style = if (chosen != null) nameStyle.copy(color = PlanInk.NameOnFill) else nameStyle
+            val wordsFit = text.split(' ').all { measurer.measure(it, style).size.width <= maxWidth }
             measurer.measure(
                 text,
-                nameStyle,
+                style,
                 overflow = TextOverflow.Ellipsis,
                 maxLines = if (wordsFit && h - badgeH >= 40.dp.toPx()) 2 else 1,
                 constraints = Constraints(maxWidth = maxWidth),
@@ -427,23 +491,22 @@ private fun clampPan(p: Offset, zoom: Float, w: Float, h: Float): Offset =
 /** The list's small plan of a cost: the storey with its chosen rooms (or the whole storey) filled; nothing to touch. */
 @Composable
 fun PlanThumbnail(plan: CostPlan, storey: StoreyPlan, selection: PlanSelection, modifier: Modifier = Modifier) {
-    val paths = remember(storey) { StoreyPaths(storey) }
+    val paths = rememberStoreyPaths(storey, emptyMap())
     Canvas(
         modifier
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-            .clip(RoundedCornerShape(Radius.tick * 3))
-            .background(PlanInk.Paper)
             .clearAndSetSemantics { },
     ) {
-        drawStorey(storey, paths, fit(plan.frame, size, 3.dp.toPx()), selection, fine = false)
+        val drawn = paths ?: return@Canvas
+        drawStorey(storey, drawn, fit(plan.frame, size, 2.dp.toPx()), selection, fine = false)
     }
 }
 
 /** How far into the drawing two fingers can zoom. */
 private const val MAX_ZOOM = 6f
 
-/** The paper's margin round the house. */
-private val PAD = 14.dp
+/** The margin round the house: K1.9, small — no paper's edge to keep off, the plan uses its whole cell. */
+private val PAD = 4.dp
 
 /** How far from a room or a wall a fingertip still counts, on screen. */
 private val TAP_REACH = 14.dp

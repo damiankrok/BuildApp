@@ -66,18 +66,36 @@ object CostIcons {
         }
     }
 
-    /** K1.6: two plans side by side, and one above the other — the layout the plans' button switches to. */
-    val sideBySide: ImageVector by lazy {
-        outline("SideBySide") {
-            moveTo(3.5f, 6f); lineTo(10.5f, 6f); lineTo(10.5f, 18f); lineTo(3.5f, 18f); close()
-            moveTo(13.5f, 6f); lineTo(20.5f, 6f); lineTo(20.5f, 18f); lineTo(13.5f, 18f); close()
+    /** K1.9: the day of a cost — a calendar leaf, beside "dziś" on the date chip. */
+    val calendar: ImageVector by lazy {
+        outline("Calendar") {
+            moveTo(4.5f, 6.5f); lineTo(19.5f, 6.5f); lineTo(19.5f, 19.5f); lineTo(4.5f, 19.5f); close()
+            moveTo(4.5f, 10.5f); lineTo(19.5f, 10.5f)
+            moveTo(8.5f, 4f); lineTo(8.5f, 8f)
+            moveTo(15.5f, 4f); lineTo(15.5f, 8f)
         }
     }
 
-    val stacked: ImageVector by lazy {
-        outline("Stacked") {
-            moveTo(5f, 3.5f); lineTo(19f, 3.5f); lineTo(19f, 10.5f); lineTo(5f, 10.5f); close()
-            moveTo(5f, 13.5f); lineTo(19f, 13.5f); lineTo(19f, 20.5f); lineTo(5f, 20.5f); close()
+    /** K1.9: "Na zewnątrz" — a tree beside the house segment ([ShellIcons.layerAll]) of the target control. */
+    val tree: ImageVector by lazy {
+        outline("Tree") {
+            moveTo(12f, 20.5f); lineTo(12f, 13.5f)
+            moveTo(12f, 3.5f)
+            curveTo(15.6f, 3.5f, 18.5f, 6.4f, 18.5f, 10f)
+            curveTo(18.5f, 12.5f, 16.5f, 14.5f, 14f, 14.5f)
+            lineTo(10f, 14.5f)
+            curveTo(7.5f, 14.5f, 5.5f, 12.5f, 5.5f, 10f)
+            curveTo(5.5f, 6.4f, 8.4f, 3.5f, 12f, 3.5f)
+            close()
+            moveTo(8.5f, 20.5f); lineTo(15.5f, 20.5f)
+        }
+    }
+
+    /** K1.9: "Po równo" — two equal halves on one bar, the split's own picture. */
+    val equalSplit: ImageVector by lazy {
+        outline("EqualSplit") {
+            moveTo(3.5f, 9f); lineTo(20.5f, 9f); lineTo(20.5f, 15f); lineTo(3.5f, 15f); close()
+            moveTo(12f, 6.5f); lineTo(12f, 17.5f)
         }
     }
 
