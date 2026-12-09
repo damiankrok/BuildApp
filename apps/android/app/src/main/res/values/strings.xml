@@ -935,7 +935,7 @@
     <string name="costs_date_change">Zmień datę</string>
     <string name="costs_date_ok">Wybierz</string>
     <string name="costs_category">Kategoria</string>
-    <string name="costs_category_all">Wszystkie kategorie (%1$d)</string>
+    <string name="costs_category_all">Wszystkie (%1$d)</string>
     <string name="costs_category_fewer">Mniej kategorii</string>
     <string name="costs_category_custom">Własna kategoria</string>
     <string name="costs_category_custom_label">Nazwa kategorii</string>

@@ -502,7 +502,7 @@ private fun AmountField(draft: CostDraft, live: Boolean) {
     val shown = groupAmount(draft.amountText)
     val style = Measure.amount.copy(fontSize = amountSize(shown.length), lineHeight = amountSize(shown.length) * 1.1f)
     var textRight by remember { mutableStateOf(0f) }
-    val unitGap = Space.s
+    val unitGap = Space.m
     // The unit's baseline on the figure's: both faces are the same, so the difference of their descents.
     val unitLift = with(LocalDensity.current) { ((style.lineHeight.toPx() - Measure.amountUnit.lineHeight.toPx()) * 0.18f).toDp() }
     Column(
@@ -726,7 +726,7 @@ private fun MinorToggle(draft: CostDraft) {
 /**
  * The category (K1.7). One row of chips that scrolls sideways — the categories used lately first — instead of 22
  * pills that at font scale 1.3 stood one per row and made the card a column of buttons. "Wszystkie" opens every
- * category, wrapped, in place; a choice there closes it again and stands first in the row. The owner's own category
+ * category, wrapped, in place (it leads the row); a choice there closes it again and stands first after it. The owner's own category
  * is added from the open list. "Drobne / akcesoria" stands at the end of the head.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -752,8 +752,9 @@ private fun CategorySection(costs: CostsViewModel, draft: CostDraft, ordered: Li
                 Modifier.fillMaxWidth().fadeContentPastEnd(row).horizontalScroll(row),
                 horizontalArrangement = Arrangement.spacedBy(Space.xs),
             ) {
-                for (c in shown) PillChip(categoryLabel(c), selected = draft.categoryKey == c.key, onClick = { draft.chooseCategory(c) })
+                // The way to every category first, where it is seen without scrolling (at the end it was off-screen).
                 MoreChip(stringResource(R.string.costs_category_all, ordered.size), onClick = { all = true })
+                for (c in shown) PillChip(categoryLabel(c), selected = draft.categoryKey == c.key, onClick = { draft.chooseCategory(c) })
             }
         } else {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
