@@ -1555,7 +1555,7 @@ internal fun shortDayText(date: LocalDate, today: LocalDate): String =
     java.time.format.DateTimeFormatter.ofPattern(if (date.year == today.year) "d MMM" else "d MMM yyyy", com.buildplan.preview.PRODUCT_LOCALE).format(date).trimEnd('.')
 
 /** The narrow no-break space between thousands of an amount being typed. */
-private const val GROUP_SPACE = ' '
+private const val GROUP_SPACE = '\u202F'
 
 /** The open category list's height: five and a half rows, so it is plain that it scrolls. */
 private val CATEGORY_LIST_MAX = 264.dp
