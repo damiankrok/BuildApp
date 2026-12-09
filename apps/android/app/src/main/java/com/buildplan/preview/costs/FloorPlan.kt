@@ -113,6 +113,8 @@ class StoreyPlan(
     val walls: List<PlanWall>,
     val windows: List<PlanWindow>,
     val bounds: PlanBounds,
+    /** K1.8: the storey's doors seen from above — where their gaps are; how they swing is the drawing's ([PlanSymbols]). */
+    val doorways: List<PlanDoorway> = emptyList(),
 ) {
     val exteriorWalls: List<PlanWall> get() = walls.filter { it.exterior }
 
@@ -161,11 +163,12 @@ object FloorPlans {
         val cut = level.elevation + CUT_ABOVE_FLOOR
         val walls = onLevel.filter { it.kind == "wall" }.mapNotNull { wallOf(it, cut) }
         val windows = onLevel.filter { it.kind == "window" }.mapNotNull { windowOf(it) }
+        val doorways = onLevel.filter { it.kind == "door" }.mapNotNull { doorwayOf(it) }
         if (regions.isEmpty() && walls.isEmpty()) return@mapNotNull null
         var bounds = PlanBounds.EMPTY
         for (r in regions) bounds = bounds.union(r.bounds)
         for (w in walls) for (loop in w.loops) for (p in loop) bounds = bounds.include(p)
-        StoreyPlan(level.id, level.index, level.label, regions, walls, windows, bounds)
+        StoreyPlan(level.id, level.index, level.label, regions, walls, windows, bounds, doorways)
     }
 
     /** All storeys drawn in one frame, so turning from one storey to the next keeps the house where it was. */
@@ -277,6 +280,51 @@ object FloorPlans {
             if (best == null || s.length > best.length) best = s
         }
         return best?.takeIf { it.length > 0.05 }?.let { PlanWindow(o.id, it) }
+    }
+
+    private val DOOR_PARTS = setOf(GeometryPart.DOOR_FRAME, GeometryPart.DOOR_LEAF, GeometryPart.DOOR_PANEL, GeometryPart.DOOR_GLASS)
+
+    /**
+     * K1.8: a door's gap seen from above — its frame and leaf (or panels), their points' long axis: the jambs are the
+     * two ends of their extent along it, on the line through their middle. Hinged when it has a leaf.
+     */
+    private fun doorwayOf(o: SceneObject): PlanDoorway? {
+        val parts = o.parts.filter { it.part in DOOR_PARTS }
+        var n = 0
+        var sx = 0.0
+        var sz = 0.0
+        for (part in parts) for (v in part.first until part.first + part.count) {
+            sx += o.positions[v * 3]
+            sz += o.positions[v * 3 + 2]
+            n++
+        }
+        if (n < 3) return null
+        val cx = sx / n
+        val cz = sz / n
+        var xx = 0.0
+        var xz = 0.0
+        var zz = 0.0
+        for (part in parts) for (v in part.first until part.first + part.count) {
+            val dx = o.positions[v * 3] - cx
+            val dz = o.positions[v * 3 + 2] - cz
+            xx += dx * dx
+            xz += dx * dz
+            zz += dz * dz
+        }
+        // the principal axis of the points' spread (the gap's direction)
+        val angle = 0.5 * kotlin.math.atan2(2 * xz, xx - zz)
+        val ux = kotlin.math.cos(angle)
+        val uz = kotlin.math.sin(angle)
+        var lo = Double.POSITIVE_INFINITY
+        var hi = Double.NEGATIVE_INFINITY
+        for (part in parts) for (v in part.first until part.first + part.count) {
+            val t = (o.positions[v * 3] - cx) * ux + (o.positions[v * 3 + 2] - cz) * uz
+            lo = min(lo, t)
+            hi = max(hi, t)
+        }
+        if (hi - lo < 0.2) return null
+        val hinged = o.parts.any { it.part == GeometryPart.DOOR_LEAF }
+        return PlanDoorway(o.id, PlanPoint(cx + ux * lo, cz + uz * lo), PlanPoint(cx + ux * hi, cz + uz * hi), hinged)
     }
 
     /**

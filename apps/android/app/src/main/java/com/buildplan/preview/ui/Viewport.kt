@@ -78,7 +78,7 @@ fun Viewport(
         onDispose { if (model.renderDiagnostics === canvas.diagnostics) model.renderDiagnostics = null }
     }
 
-    // K1.6: the frosted cost card copies this surface once as it opens (never per frame).
+    // K1.6/K1.8: the liquid glass's backdrop — a small copy of this surface, taken only when it has drawn something new.
     val backdrop = LocalHouseBackdrop.current
     DisposableEffect(canvas, backdrop) {
         if (backdrop != null) {
@@ -91,6 +91,7 @@ fun Viewport(
                 canvas.view.getLocationInWindow(at)
                 androidx.compose.ui.unit.IntOffset(at[0], at[1])
             }
+            backdrop.sourceSize = { androidx.compose.ui.unit.IntSize(canvas.view.width, canvas.view.height) }
             onDispose {
                 if (backdrop.source === copy) {
                     backdrop.source = null

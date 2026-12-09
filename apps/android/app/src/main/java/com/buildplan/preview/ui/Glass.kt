@@ -24,7 +24,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawOutline
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.pointer.pointerInput
@@ -71,12 +70,19 @@ fun GlassSurface(
     tint: Color = Palette.Glass,
     rim: Boolean = true,
     depth: Dp = Depth.tile,
+    /**
+     * K1.8: liquid glass over the house ([LiquidGlass]) where the workspace provides its backdrop. False for a pane
+     * that stands over another pane (glass is a one-layer material) or must be opaque (the undo notice).
+     */
+    liquid: Boolean = true,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val glass = rememberLiquidGlass(liquid)
     Box(
         modifier = modifier
             .solidToFinger()
-            .matteGlass(shape, tint, rim, depth),
+            .placeLiquid(glass)
+            .matteGlass(shape, { tint }, rim, { depth }, liquid = glass),
         content = content,
     )
 }
@@ -97,19 +103,19 @@ fun Modifier.matteGlass(shape: Shape, tint: Color = Palette.Glass, rim: Boolean 
  * edge, so the glass stays a separate object over the palest wall; the frosted tint; a diagonal sheen from
  * the top start; the fixed grain; the content; and a bevel — a light stroke over the top 24 dp only, the edge
  * catching the light, fading to nothing down the sides.
+ *
+ * K1.8: with a [liquid] glass and a copy of the house, the pane is liquid glass instead ([LiquidGlass]): the house
+ * through the lens, milk, the adaptive tint ([GlassRecipe]) in place of [tint], no sheen and no grain, and the light on
+ * the rim. [liquidAmount] (0 … 1) blends from the matte glass to it — a card growing out of the "+" while its frost
+ * arrives; the frost's own fade-in is the glass's.
  */
 fun Modifier.matteGlass(
     shape: Shape,
     tint: () -> Color,
     rim: Boolean = true,
     depth: () -> Dp = { Depth.tile },
-    /** K1.6: what lies under the glass, drawn inside its shape before the tint (the cost card's frosted house). */
-    backdrop: (DrawScope.() -> Unit)? = null,
-    /**
-     * K1.7: how much the glass is a pane catching the light (0 matte … 1 frosted): a whole hairline rim instead of the
-     * faint one, and a soft inner light down from the top edge. The frosted cost chrome turns it up with its frost.
-     */
-    specular: () -> Float = { 0f },
+    liquid: LiquidGlass? = null,
+    liquidAmount: () -> Float = { 1f },
 ): Modifier =
     this
         .softDepth(shape, depth)
@@ -133,21 +139,29 @@ fun Modifier.matteGlass(
             val bevelHeight = 24.dp.toPx()
             val bevel = Brush.verticalGradient(0f to Palette.GlassRimHigh, 1f to Color.Transparent, startY = 0f, endY = bevelHeight)
             val rimWidth = 1.dp.toPx()
-            val innerLightHeight = 44.dp.toPx().coerceAtMost(size.height / 2f)
-            val innerLight = Brush.verticalGradient(0f to Palette.GlassInnerLight, 1f to Color.Transparent, startY = 0f, endY = innerLightHeight)
+            val corner = outline.cornerPx()
             onDrawWithContent {
-                backdrop?.invoke(this)
-                drawOutline(outline, tint())
-                val shine = specular().coerceIn(0f, 1f)
-                if (shine > 0f) drawRect(innerLight, size = Size(size.width, innerLightHeight), alpha = shine)
-                drawOutline(outline, sheen)
-                drawOutline(outline, GrainBrush, alpha = GRAIN_ALPHA)
+                val house = liquid?.house
+                val amount = if (house != null) (liquid.fade() * liquidAmount()).coerceIn(0f, 1f) else 0f
+                val matte = 1f - amount
+                if (house != null && amount > 0f) {
+                    drawLiquidBackdrop(house, liquid, corner, amount)
+                    drawOutline(outline, androidx.compose.ui.graphics.lerp(tint(), liquidTint(house, liquid), amount))
+                } else {
+                    drawOutline(outline, tint())
+                }
+                if (matte > 0f) {
+                    drawOutline(outline, sheen, alpha = matte)
+                    drawOutline(outline, GrainBrush, alpha = GRAIN_ALPHA * matte)
+                }
                 drawContent()
                 if (rim) {
-                    // The stroke is centred on the clipped edge: half of it shows, a 1 dp bevel; the faint rest of the rim below.
-                    drawOutline(outline, Palette.GlassRimLow, style = Stroke(width = rimWidth * 2))
-                    if (shine > 0f) drawOutline(outline, Palette.GlassRimFrost, style = Stroke(width = rimWidth * 2), alpha = shine)
-                    drawOutline(outline, bevel, style = Stroke(width = rimWidth * 2))
+                    if (matte > 0f) {
+                        // The stroke is centred on the clipped edge: half of it shows, a 1 dp bevel; the faint rest of the rim below.
+                        drawOutline(outline, Palette.GlassRimLow, style = Stroke(width = rimWidth * 2), alpha = matte)
+                        drawOutline(outline, bevel, style = Stroke(width = rimWidth * 2), alpha = matte)
+                    }
+                    drawLiquidRim(outline, amount)
                 }
             }
         }

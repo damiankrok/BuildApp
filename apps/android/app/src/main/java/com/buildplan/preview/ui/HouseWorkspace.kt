@@ -355,29 +355,21 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         if (motion.reduced || context.costCard.alive) costMorph.snapTo(to) else costMorph.animateTo(to, if (costMenuOpen) motion.morphOpen() else motion.morphClose())
     }
     if (!context.costsShown && costMenuOpen) LaunchedEffect(Unit) { costMenuOpen = false }
-    // K1.6: the house stands still while the "+" menu is open, so its frosted copy for the entry card is taken now,
-    // ready before the card grows; a menu closed without a card lets it go.
+    // K1.8: the liquid glass's backdrop follows the house while the workspace shows it (every pane reads one copy);
+    // it follows closely while the "+" menu is up, a large pane over the house.
     val backdrop = LocalHouseBackdrop.current
     val backdropScope = androidx.compose.runtime.rememberCoroutineScope()
-    LaunchedEffect(costMenuOpen) {
-        if (costMenuOpen) backdrop?.ensure(backdropScope) else if (!context.costCard.alive) backdrop?.release()
+    DisposableEffect(backdrop) {
+        backdrop?.ensure(backdropScope)
+        onDispose { backdrop?.release() }
+    }
+    if (costMenuOpen && backdrop != null) {
+        DisposableEffect(backdrop) {
+            backdrop.boost()
+            onDispose { backdrop.unboost() }
+        }
     }
     BackHandler(enabled = costMenuOpen) { costMenuOpen = false }
-    // K1.7: the menu is the same frosted glass as the card it grows into (one recipe, nothing to jump at the hand-over).
-    // Derived: the live copy refreshing redraws the menu's glass without recomposing the workspace.
-    val menuHasCopy by remember(backdrop) { derivedStateOf { backdrop?.frosted != null } }
-    val menuFrostIn = remember { Animatable(if (menuHasCopy) 1f else 0f) }
-    LaunchedEffect(menuHasCopy) {
-        val to = if (menuHasCopy) 1f else 0f
-        if (motion.reduced || to == 0f) menuFrostIn.snapTo(to) else menuFrostIn.animateTo(to, tween(FROST_IN_MS))
-    }
-    val menuFrost = remember(backdrop) {
-        MorphFrost(
-            tint = { grown -> androidx.compose.ui.graphics.lerp(Palette.Glass, androidx.compose.ui.graphics.lerp(Palette.GlassDense, Palette.GlassFrost, menuFrostIn.value), grown) },
-            backdrop = { at, grown -> backdrop?.frosted?.let { drawFrostedHouse(it, at, grown * menuFrostIn.value) } },
-            specular = { grown -> grown * menuFrostIn.value },
-        )
-    }
 
     BackHandler(enabled = open != null) { openName = null }
     BackHandler(enabled = open == null && detailsOpen) { detailsOpen = false }
@@ -704,7 +696,6 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
                 },
                 restAlpha = { recede },
                 onGlass = { rect, p -> context.costCard.seen(rect, p) },
-                frosted = menuFrost,
             )
         }
 

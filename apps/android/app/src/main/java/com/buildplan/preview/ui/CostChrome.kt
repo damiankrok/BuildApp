@@ -236,7 +236,7 @@ fun CostNoticeBar(notice: CostNotice, onUndo: () -> Unit, onGone: () -> Unit, mo
         is CostNotice.SaveFailed -> stringResource(R.string.costs_save_failed)
     }
     // Fully opaque: over the cost list a row's words showed through the 95 % glass.
-    GlassSurface(modifier = modifier, shape = RoundedCornerShape(Radius.tile), tint = Palette.GlassOpaque.copy(alpha = 1f), depth = Depth.panel) {
+    GlassSurface(modifier = modifier, shape = RoundedCornerShape(Radius.tile), tint = Palette.GlassOpaque.copy(alpha = 1f), depth = Depth.panel, liquid = false) {
         Row(
             Modifier.heightIn(min = 56.dp).padding(start = Space.l, end = Space.xs),
             verticalAlignment = Alignment.CenterVertically,

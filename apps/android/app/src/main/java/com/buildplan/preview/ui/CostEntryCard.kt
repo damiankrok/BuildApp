@@ -198,13 +198,12 @@ fun CostCardHost(
     val draft = costs.draft
     var shown by remember { mutableStateOf(draft) }
     val progress = remember { Animatable(if (draft != null) 1f else 0f) }
-    val scope = rememberCoroutineScope()
     // Where the glass grows from (while opening and open) and goes back to (while closing); null: the bottom edge.
     // The opening end is decided in the very composition the draft appears in: the "+" glass has stood aside in that
     // same frame, so the card's glass must already be there, at the menu's place (no frame without either).
-    // K1.7: the menu is frosted with the same recipe, so the card starts from the menu's own tint.
+    // K1.8: the menu and the card are the same liquid glass over the house; these tints are only the fallback without a copy.
     val openEnd = remember(draft) {
-        draft?.let { link.origin?.let { MorphEnd(it, if (backdrop?.let { b -> androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { b.frosted } } != null && overHouse) Palette.GlassFrost else Palette.GlassDense, Radius.panel, Depth.panel) } }
+        draft?.let { link.origin?.let { MorphEnd(it, Palette.GlassDense, Radius.panel, Depth.panel) } }
     }
     var closeEnd by remember { mutableStateOf<MorphEnd?>(null) }
     val end = if (draft != null) openEnd else closeEnd
@@ -213,7 +212,6 @@ fun CostCardHost(
         if (draft != null) {
             shown = draft
             link.alive = true
-            if (overHouse) backdrop?.ensure(scope)
             if (motion.reduced) progress.snapTo(1f) else progress.animateTo(1f, motion.morphOpen())
         } else if (shown != null) {
             closeEnd = link.tile.takeIf { toTile && link.origin != null && !it.isEmpty }?.let { MorphEnd(it, Palette.Glass, Radius.tile, Depth.tile) }
@@ -222,7 +220,13 @@ fun CostCardHost(
             closeEnd = null
             link.alive = false
             link.origin = null
-            backdrop?.release()
+        }
+    }
+    // K1.8: a large pane over the house — the backdrop follows the house closely while it is up.
+    if (draft != null && overHouse && backdrop != null) {
+        androidx.compose.runtime.DisposableEffect(backdrop) {
+            backdrop.boost()
+            onDispose { backdrop.unboost() }
         }
     }
     val current = draft ?: shown ?: return
@@ -235,17 +239,8 @@ fun CostCardHost(
     val insets = WindowInsets.systemBars.union(WindowInsets.displayCutout).union(WindowInsets.ime)
     val ime = WindowInsets.ime
     val geometry = remember { CardGeometry() }
-    // K1.7: whether there is a copy at all — derived, so the live copy refreshing (≈ 12 a second) redraws the glass
-    // without recomposing the card; the copy itself is read only where it is drawn.
-    val frostedOn by rememberUpdatedState(overHouse)
-    val hasCopy by remember(backdrop) { derivedStateOf { backdrop?.frosted != null } }
-    val frosted = if (hasCopy && overHouse) backdrop else null
-    // The frost arrives a moment after the glass (one copy, blurred off the main thread): it fades in, never pops.
-    val frost = remember { Animatable(if (frosted != null) 1f else 0f) }
-    LaunchedEffect(frosted != null) {
-        val to = if (frosted != null) 1f else 0f
-        if (motion.reduced || to == 0f) frost.snapTo(to) else frost.animateTo(to, tween(FROST_IN_MS))
-    }
+    // K1.8: liquid glass over the house (the same recipe as the "+" it grows out of); over the list, the opaque glass.
+    val glass = rememberLiquidGlass(overHouse)
     Box(
         Modifier
             .fillMaxSize()
@@ -300,15 +295,13 @@ fun CostCardHost(
                 .solidToFinger()
                 .matteGlass(
                     shape,
+                    // Without a copy (or over the list): the opaque glass, from the tile's tint while it grows.
                     tint = {
-                        val to = androidx.compose.ui.graphics.lerp(Palette.GlassOpaque.copy(alpha = 1f), Palette.GlassFrost, if (frosted != null) frost.value else 0f)
+                        val to = Palette.GlassOpaque.copy(alpha = 1f)
                         end?.let { androidx.compose.ui.graphics.lerp(it.tint, to, read()) } ?: to
                     },
                     depth = { end?.let { lerp(it.depth.value, Depth.panel.value, read()).dp } ?: Depth.panel },
-                    // The copy, aligned to where the surface stands, under the glass at its current place (a state, so
-                    // the drawing follows the glass also when only its place changes — the keyboard lifting the card).
-                    backdrop = frosted?.let { b -> { if (frostedOn) b.frosted?.let { drawFrostedHouse(it, geometry.glassInWindow, read() * frost.value) } } },
-                    specular = { if (frosted != null) frost.value * read() else 0f },
+                    liquid = glass,
                 ),
         ) { measurables, _ ->
             val w = geometry.hostW
@@ -337,7 +330,8 @@ fun CostCardHost(
             val b = rect.bottom.roundToInt().coerceAtLeast(tp + 1)
             geometry.left = l
             geometry.top = tp
-            geometry.glassInWindow = geometry.hostInWindow + Offset(l.toFloat(), tp.toFloat())
+            // The lens follows the glass also when only its place changes (the keyboard lifting the card).
+            glass?.inWindow = geometry.hostInWindow + Offset(l.toFloat(), tp.toFloat())
             // The words are pinned where the open card stands; the growing glass reveals them, never carries them.
             layout(r - l, b - tp) { content.place(card.left.roundToInt() - l, card.top.roundToInt() - tp) }
         }
@@ -353,9 +347,6 @@ private class CardGeometry {
     var corner = 0f
     var hostInRoot = Offset.Zero
     var hostInWindow = Offset.Zero
-
-    /** K1.7: the glass's top-left in the window, read by the frosted drawing (so it redraws when the glass moves). */
-    var glassInWindow by mutableStateOf(Offset.Zero)
 }
 
 /** A rounded rectangle whose corner is read at draw time (the morph's corner). */
