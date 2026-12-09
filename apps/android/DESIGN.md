@@ -221,7 +221,7 @@ Confirmed rejections, from the owner's briefs: a permanent side rail, a permanen
 **Key Characteristics:**
 - The house fills most of the width upright and stays centred; the camera frames it in what the chrome leaves free AT REST.
 - Two dock tiles; each morphs into its panel. One panel at a time; the other tile, the header and the house never move.
-- Smoky matte glass: tint, sheen, fixed grain, light rim, soft depth outside the shape. No backdrop blur (see Elevation & Depth).
+- Smoky matte glass: tint, sheen, fixed grain, light rim, soft depth outside the shape. No backdrop blur on the dock and header (see Elevation & Depth); the cost menu and the cost card alone are frosted with a live copy of the house (K1.7).
 - One accent, mint, for chosen and measured things, never alone: a check, a filled mark, a heavier label go with it.
 - Rounded, soft shapes from one scale (12 / 18 / 22 / 26 dp and pills).
 - Every colour, space, corner, size, depth and motion comes from `Theme.kt` and `Motion.kt`.
@@ -279,6 +279,8 @@ The workspace (`HouseWorkspace.kt`) is the root whenever a house exists.
 
 **What it is not: a backdrop blur.** The model is drawn by Filament into its own `SurfaceView`, a separate layer composited by the system below the window. Compose's `Modifier.blur` blurs only the window's own content, and the window cannot sample the surface beneath it; a true blur would need the scene drawn twice or read back from the GPU every frame, and neither is done. The glass is static: its grain is one cached bitmap, and it is redrawn only when the glass itself changes. No animation runs at rest.
 
+**The one frosted exception: the cost chrome (K1.6, made live and recut in K1.7).** The "+" menu and the cost card it grows into carry the house inside their glass: a copy of the Filament surface at 1/8 of its size (`FilamentCanvas.snapshot`: PixelCopy on a SurfaceView, the TextureView's own bitmap), frosted off the main thread (`Frost`: three box passes, σ ≈ 2.4 copy pixels; colour lifted ×1.4; each pixel's glare folded by a soft knee from 60 to 104 of 255, hue kept), drawn aligned to the surface under 6 % milk (`GlassMilk`), a 42 % graphite tint (`GlassFrost`), a whole light rim (`GlassRimFrost`) and a soft inner light from the top edge (`GlassInnerLight`). The copy follows the house: a new one whenever the renderer has drawn a new frame, at most every 80 ms, never two at once; a house that does not move costs one copy. Over the cost list, or without a copy, the card is the opaque glass. Muted words on it are `InkMutedOnGlass` (≥ 4.5:1 over the palest pixel the recipe can produce; ink ≥ 7:1 — `CostCardGlassTest`).
+
 ### Named Rules
 **The One Layer Rule.** Glass is a one-layer material: two tints stacked never reach cover. A popup over glass (the ⋮ menu) takes `GlassOpaque`; dense lists live in opaque sheets.
 
@@ -323,6 +325,9 @@ Done: solid mint. In progress: mint outline filled to its completion. Not starte
 ### Buttons
 `InkButton` (filled Ink, Ground text, 12 dp corners, 48 dp), `LineButton` (1 dp outline, Ink text), `QuietAction` (text only). Actions are ink, never mint.
 
+### The cost card (K1.7)
+Frosted glass grown out of the "+" menu, bottom-anchored, at most 78 % of the height; the head and the actions stand outside the scroll, a hairline over the actions. The amount is the hero: Barlow Condensed SemiBold 44 sp tabular (`Measure.amount`, stepping to 36 and 30 sp for long figures), grouped while typed ("12 450,00", a narrow no-break space, drawn only), "zł" quieter after it (`Measure.amountUnit`), standing on a dimension line — a hairline with an end tick each side, ink and 2 dp while typed, the error colour with a caution mark and a few words when the amount is not above zero — and "Kwota brutto" under it. Fields are plain: a caption over the words over a line (name, date, quantity, note); no outlined boxes. The category is one sideways row of chips (lately used first) ending in "Wszystkie (N)", which opens every category wrapped in place; "Drobne / akcesoria" is a check-box pill at the end of the category's head. "Na co" is one segmented control ("Cały dom" | "Na zewnątrz": chosen = wash, check, semibold) over the storeys' plans side by side, which step back to half strength while a segment is chosen and hold the choice otherwise. The split bar is 14 dp on the plans' colours with ink grips; "Po równo" is an ink action. "Zapisz" is the ink button, an outline while it cannot save; "Anuluj" and "Usuń" (with a bin) are text actions.
+
 ### Sheets over the house
 Opaque `Sheet` with 26 dp top corners on a scrim, no drag pill: the house menu (houses, "Dodaj dom z linku", Etapy budowy — which opens the Etapy panel —, the source, the named cost boundary, the developer gallery), the full tools sheet, the source sheet, the developer gallery.
 
@@ -342,7 +347,7 @@ Opaque `Sheet` with 26 dp top corners on a scrim, no drag pill: the house menu (
 ### Don't:
 - **Don't** bring back the side rail, the permanent timeline panel, a navigation bar or a vertical axis.
 - **Don't** stack translucent glass, or let a panel cover almost the whole screen on its side.
-- **Don't** claim a backdrop blur, sample the 3D surface or read it back from the GPU.
+- **Don't** claim a backdrop blur, sample the 3D surface or read it back from the GPU — except the frosted cost chrome above, at 1/8 size, ≤ 12 copies a second and only while the house draws.
 - **Don't** run an animation loop at rest, or redraw the 3D when nothing changed — and don't fake it with a static picture. The opt-in turntable is the one exception, and it holds for every reason listed under Motion.
 - **Don't** let a tile's state, a pill or the keyboard change the size or place of anything else.
 - **Don't** show an invented percentage, stage or date when nothing is saved; a preview never saves.

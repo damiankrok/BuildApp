@@ -90,7 +90,8 @@ fun CostListSheet(costs: CostsViewModel, onAdd: () -> Unit, onEdit: (String) -> 
                     Column(Modifier.weight(1f).semantics(mergeDescendants = true) { heading() }) {
                         Text(
                             stringResource(R.string.costs_counter, MoneyText.format(book.total)),
-                            style = MaterialTheme.typography.headlineSmall,
+                            // K1.7: money in tabular figures everywhere in the cost flow.
+                            style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
                             color = Palette.Ink,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -173,7 +174,7 @@ private fun CostRow(cost: Cost, custom: List<CostCategory.Custom>, choices: Cost
             if (cost.target is CostTarget.Rooms) TargetLine(cost.target, choices)
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(MoneyText.format(cost.amount), style = MaterialTheme.typography.titleSmall, color = Palette.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(MoneyText.format(cost.amount), style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"), color = Palette.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(shortDayText(cost.date), style = MaterialTheme.typography.bodySmall, color = Palette.InkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }

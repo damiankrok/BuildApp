@@ -927,7 +927,7 @@
     <string name="costs_entry_edit">Edytuj koszt</string>
     <string name="costs_close">Zamknij</string>
     <string name="costs_amount">Kwota brutto</string>
-    <string name="costs_amount_invalid">Wpisz kwotę, np. 1 250,50</string>
+    <string name="costs_amount_invalid">Kwota większa od zera</string>
     <string name="costs_name">Nazwa</string>
     <string name="costs_name_placeholder">np. pustaki 25 cm</string>
     <string name="costs_date">Data</string>
@@ -971,7 +971,6 @@
     <string name="costs_more">Więcej</string>
     <string name="costs_quantity">Ilość</string>
     <string name="costs_quantity_invalid">Wpisz ilość, np. 2,5, i wybierz jednostkę</string>
-    <string name="costs_unit">Jednostka</string>
     <string name="costs_unit_pcs">szt.</string>
     <string name="costs_unit_kg">kg</string>
     <string name="costs_unit_t">t</string>

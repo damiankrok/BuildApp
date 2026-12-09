@@ -138,7 +138,8 @@ fun CostCounterPill(total: Money, onOpen: () -> Unit, modifier: Modifier = Modif
             horizontalArrangement = Arrangement.spacedBy(Space.s),
         ) {
             Icon(ShellIcons.receipt, contentDescription = null, tint = Palette.Ink, modifier = Modifier.size(Sizes.iconSmall))
-            Text(text, style = MaterialTheme.typography.titleSmall, color = Palette.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.clearAndSetSemantics { })
+            // Tabular figures (K1.7): the count-up does not jitter the pill's width digit by digit.
+            Text(text, style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"), color = Palette.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.clearAndSetSemantics { })
         }
     }
 }
