@@ -123,6 +123,7 @@ fun Viewport(
     // object ids against the wrong model.
     LaunchedEffect(canvas, model) {
         var lastFrameNanos = 0L
+        var lastAnimatedMs = 0L
         canvas.onFrame = { frameTimeNanos ->
             // Every caller stamps a transition with System.currentTimeMillis():
             // the presets, reset, "frame this", the double tap and the gesture
@@ -163,7 +164,11 @@ fun Viewport(
             when {
                 // while the entrance waits, frames are drawn although nothing changes: drawing them is the waiting
                 state || (camera && !turned) || model.isWarming -> FilamentCanvas.SETTLE_FRAMES
-                opened || model.openingsMoving(nowMs) || smoking || lifted || waved || sun || scenery -> 1
+                // K1.9: under a modal pane (the "+" menu, the cost card: a shade over the house, the glass's copy held) the
+                // house's own animations draw at most every MODAL_ANIMATION_FRAME_MS — they go on, a band of the house
+                // still lives above the card, but the main thread and the GPU are the card's
+                opened || model.openingsMoving(nowMs) || smoking || lifted || waved || sun || scenery ->
+                    if (backdrop?.held == true && nowMs - lastAnimatedMs < MODAL_ANIMATION_FRAME_MS) 0 else 1.also { lastAnimatedMs = nowMs }
                 camera -> 1
                 else -> 0
             }
@@ -344,3 +349,6 @@ private fun PointerEvent.isSystemCancel(): Boolean {
 /** TalkBack's turn and tilt steps on the 3D view. */
 private const val A11Y_TURN_DEG = 45.0
 private const val A11Y_TILT_DEG = 15.0
+
+/** K1.9: the house's own animations under a modal pane draw at most this often (about 8 frames a second). */
+private const val MODAL_ANIMATION_FRAME_MS = 120L

@@ -102,6 +102,9 @@ class HouseBackdrop {
         holds++
     }
 
+    /** A modal pane holds the copy now (the house behind it is under a shade). */
+    val held: Boolean get() = holds > 0
+
     fun unhold() {
         holds = (holds - 1).coerceAtLeast(0)
     }

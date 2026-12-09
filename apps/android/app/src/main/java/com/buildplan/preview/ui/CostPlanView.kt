@@ -471,7 +471,10 @@ private fun DrawScope.drawNames(storey: StoreyPlan, labels: Map<String, String>,
         val total = (name?.size?.height ?: 0) + badgeH
         var y = at.y - total / 2f
         if (name != null) {
-            drawText(name, topLeft = Offset(at.x - name.size.width / 2f, y))
+            // held inside the room's box (an L-shaped room's label point can stand near its edge; at font scale 1.3 a
+            // centred name then ran under the wall)
+            val left = min(max(at.x - name.size.width / 2f, min(tl.x, br.x)), max(tl.x, br.x) - name.size.width)
+            drawText(name, topLeft = Offset(left, y))
             y += name.size.height + 2.dp.toPx()
         }
         if (badge != null) {
