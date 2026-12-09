@@ -427,11 +427,11 @@ private fun CardContent(costs: CostsViewModel, draft: CostDraft, book: com.build
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Space.xxs),
         ) {
-            MoreToggle(draft, Modifier.weight(1f, fill = false))
+            MoreToggle(draft, Modifier.widthIn(max = MORE_MAX_WIDTH))
             if (draft.editing != null) {
                 IconAction(CostIcons.trash, stringResource(R.string.costs_delete), tint = Palette.Error, onClick = { costs.deleteDraft() })
             }
-            Box(Modifier.weight(0.01f))
+            Box(Modifier.weight(1f))
             CardTextAction(stringResource(R.string.costs_cancel), color = Palette.Ink, onClick = { costs.closeDraft() })
             InkButton(
                 stringResource(R.string.costs_save),
@@ -811,7 +811,7 @@ private fun MinorToggle(draft: CostDraft) {
             .border(if (on) 1.5.dp else 1.dp, if (on) Palette.Accent else Palette.GlassRimHigh, shape),
         contentAlignment = Alignment.Center,
     ) {
-        EmojiGlyph(CategoryIcons.MINOR, size = 24.dp, modifier = Modifier.graphicsLayer { alpha = if (on) 1f else 0.72f })
+        EmojiGlyph(CategoryIcons.MINOR, size = 24.dp, modifier = Modifier.graphicsLayer { alpha = if (on) 1f else 0.88f })
         if (on) {
             Box(
                 Modifier.align(Alignment.TopEnd).padding(3.dp).size(14.dp).background(Palette.Accent, CircleShape),
@@ -1600,6 +1600,9 @@ private const val PLANS_ASIDE_ALPHA = 0.5f
 
 /** A picture action that cannot act now is drawn at this alpha. */
 private const val DISABLED_ALPHA = 0.38f
+
+/** "Więcej" takes at most this much of the actions' row (an ellipsis at a large font scale, never pushing "Zapisz" off). */
+private val MORE_MAX_WIDTH = 132.dp
 
 /** Without the keyboard the card leaves at least this much of the house in view above it. */
 internal val HOUSE_PEEK = 48.dp

@@ -39,7 +39,7 @@ object CategoryIcons {
         "heating" to "🔥", // 🔥
         "plastering" to "🧽", // 🧽
         "screed" to "〰️", // 〰️
-        "drywall" to "🔲", // 🔲
+        "drywall" to "📏", // 📏 (K1.9 device round: 🔲 read as an empty check box)
         "insulation_facade" to "🧣", // 🧣
         "flooring" to "👣", // 👣
         "bathroom_fixtures" to "🚿", // 🚿
