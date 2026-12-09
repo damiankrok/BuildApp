@@ -1479,7 +1479,7 @@ private fun amountSize(chars: Int) = when {
 }
 
 /** "Kwota brutto" beside the figure takes at most this much of the line. */
-private val AMOUNT_LABEL_MAX = 96.dp
+private val AMOUNT_LABEL_MAX = 112.dp
 
 /** "8 grudnia" — a day of this year needs no year. */
 private fun dayOfYearText(date: LocalDate): String = java.time.format.DateTimeFormatter.ofPattern("d MMMM", com.buildplan.preview.PRODUCT_LOCALE).format(date)
