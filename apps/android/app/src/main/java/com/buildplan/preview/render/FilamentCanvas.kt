@@ -163,7 +163,7 @@ class FilamentCanvas(context: Context, val surfaceKind: RenderSurfaceKind = Rend
      * so one copy blurred once is the glass's backdrop for as long as it stays. A SurfaceView is copied by
      * [android.view.PixelCopy] (API 24), a TextureView by its own bitmap. Never per frame.
      */
-    fun snapshot(downscale: Int, onResult: (android.graphics.Bitmap?) -> Unit) {
+    fun snapshot(downscale: Int, reuse: android.graphics.Bitmap? = null, onResult: (android.graphics.Bitmap?) -> Unit) {
         val w = (view.width / downscale).coerceAtLeast(1)
         val h = (view.height / downscale).coerceAtLeast(1)
         if (destroyed || view.width <= 0 || view.height <= 0) {
@@ -178,7 +178,9 @@ class FilamentCanvas(context: Context, val surfaceKind: RenderSurfaceKind = Rend
                     onResult(null)
                     return
                 }
-                val bitmap = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+                // K1.9: the caller's last copy is written over when it has this size (one copy in flight at a time)
+                val bitmap = reuse?.takeIf { it.isMutable && !it.isRecycled && it.width == w && it.height == h }
+                    ?: android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
                 try {
                     android.view.PixelCopy.request(v, bitmap, { result ->
                         onResult(if (result == android.view.PixelCopy.SUCCESS) bitmap else null)

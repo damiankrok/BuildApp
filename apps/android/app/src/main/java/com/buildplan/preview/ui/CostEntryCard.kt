@@ -231,11 +231,11 @@ fun CostCardHost(
             link.origin = null
         }
     }
-    // K1.8: a large pane over the house — the backdrop follows the house closely while it is up.
+    // K1.9: a modal pane over the house — the backdrop is held (frozen) while it is up; only a camera move retakes it.
     if (draft != null && overHouse && backdrop != null) {
         androidx.compose.runtime.DisposableEffect(backdrop) {
-            backdrop.boost()
-            onDispose { backdrop.unboost() }
+            backdrop.hold()
+            onDispose { backdrop.unhold() }
         }
     }
     val current = draft ?: shown ?: return

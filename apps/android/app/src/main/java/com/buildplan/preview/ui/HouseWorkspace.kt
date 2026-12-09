@@ -356,7 +356,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
     }
     if (!context.costsShown && costMenuOpen) LaunchedEffect(Unit) { costMenuOpen = false }
     // K1.8: the liquid glass's backdrop follows the house while the workspace shows it (every pane reads one copy);
-    // it follows closely while the "+" menu is up, a large pane over the house.
+    // K1.9: while the "+" menu is up (modal: the camera stands) the copy is held, taken again only for a camera move.
     val backdrop = LocalHouseBackdrop.current
     val backdropScope = androidx.compose.runtime.rememberCoroutineScope()
     DisposableEffect(backdrop) {
@@ -365,8 +365,8 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
     }
     if (costMenuOpen && backdrop != null) {
         DisposableEffect(backdrop) {
-            backdrop.boost()
-            onDispose { backdrop.unboost() }
+            backdrop.hold()
+            onDispose { backdrop.unhold() }
         }
     }
     BackHandler(enabled = costMenuOpen) { costMenuOpen = false }

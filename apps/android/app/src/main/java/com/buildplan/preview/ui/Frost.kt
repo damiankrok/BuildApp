@@ -35,11 +35,12 @@ object Frost {
      * The frosted pixels of [src] ([w] × [h], ARGB), blurred by boxes of [radius] pixels, laid over [ground]
      * (an opaque RGB), lifted in colour and folded under [CAP]. Always opaque.
      */
-    fun frost(src: IntArray, w: Int, h: Int, radius: Int, ground: Int): IntArray {
+    fun frost(src: IntArray, w: Int, h: Int, radius: Int, ground: Int, work: Work = Work()): IntArray {
         require(w > 0 && h > 0 && src.size == w * h) { "pixels do not match $w × $h" }
-        val r = FloatArray(w * h)
-        val g = FloatArray(w * h)
-        val b = FloatArray(w * h)
+        work.fit(w * h)
+        val r = work.r
+        val g = work.g
+        val b = work.b
         val gr = (ground shr 16) and 0xFF
         val gg = (ground shr 8) and 0xFF
         val gb = ground and 0xFF
@@ -51,7 +52,7 @@ object Frost {
             b[i] = (p and 0xFF) * a + gb * (1f - a)
         }
         if (radius > 0) {
-            val tmp = FloatArray(w * h)
+            val tmp = work.tmp
             for (channel in arrayOf(r, g, b)) {
                 repeat(PASSES) {
                     boxRows(channel, tmp, w, h, radius)
@@ -59,7 +60,31 @@ object Frost {
                 }
             }
         }
-        return IntArray(w * h) { i -> fold(r[i], g[i], b[i]) }
+        val out = work.out
+        for (i in 0 until w * h) out[i] = fold(r[i], g[i], b[i])
+        return out
+    }
+
+    /**
+     * K1.9: the frost's buffers, kept by the caller and reused copy after copy (K1.8 allocated about 5 MB a copy on a
+     * phone's 1/4 copy — four float planes and two int arrays — a dozen times a second while the card was open). The
+     * array [frost] returns is [out]: read it before the next frost with the same work.
+     */
+    class Work {
+        var r = FloatArray(0); private set
+        var g = FloatArray(0); private set
+        var b = FloatArray(0); private set
+        var tmp = FloatArray(0); private set
+        var out = IntArray(0); private set
+
+        internal fun fit(n: Int) {
+            if (r.size == n) return
+            r = FloatArray(n)
+            g = FloatArray(n)
+            b = FloatArray(n)
+            tmp = FloatArray(n)
+            out = IntArray(n)
+        }
     }
 
     /** One pixel's colour lift and glare fold (steps 3 and 4), as an opaque ARGB. */

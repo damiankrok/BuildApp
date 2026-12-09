@@ -82,8 +82,10 @@ fun Viewport(
     val backdrop = LocalHouseBackdrop.current
     DisposableEffect(canvas, backdrop) {
         if (backdrop != null) {
-            val copy: (Int, (android.graphics.Bitmap?) -> Unit) -> Unit = { scale, done -> canvas.snapshot(scale, done) }
+            val copy: (Int, android.graphics.Bitmap?, (android.graphics.Bitmap?) -> Unit) -> Unit = { scale, reuse, done -> canvas.snapshot(scale, reuse, done) }
             backdrop.source = copy
+            // K1.9: the glass is taken again for a camera move, not for every frame of the smoke ([refreshWanted])
+            backdrop.camera = { model.pose }
             // K1.7: the frosted glass follows the house only when it has drawn something new.
             backdrop.frames = { canvas.diagnostics.framesRendered.get() }
             backdrop.sourceOrigin = {
