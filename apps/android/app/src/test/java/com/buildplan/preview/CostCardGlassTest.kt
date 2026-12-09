@@ -1,7 +1,7 @@
 package com.buildplan.preview
 
 import androidx.compose.ui.graphics.Color
-import com.buildplan.preview.ui.CARD_MAX_SHARE
+import com.buildplan.preview.ui.HOUSE_PEEK
 import com.buildplan.preview.ui.Frost
 import com.buildplan.preview.ui.Palette
 import com.buildplan.preview.ui.cardContentAlpha
@@ -147,6 +147,6 @@ class CostCardGlassTest {
         assertEquals(1f, cardContentAlpha(1f), 0f)
         assertTrue(cardContentAlpha(0.95f) in 0.1f..0.95f)
         // and the card leaves room above it for the house
-        assertTrue(CARD_MAX_SHARE in 0.7f..0.8f)
+        assertTrue(HOUSE_PEEK.value >= 48f)
     }
 }

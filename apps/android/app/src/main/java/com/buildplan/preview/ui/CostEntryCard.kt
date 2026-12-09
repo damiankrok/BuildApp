@@ -1,6 +1,9 @@
 package com.buildplan.preview.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -17,6 +20,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.error
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -180,7 +185,7 @@ private class MorphEnd(val rect: Rect, val tint: Color, val corner: Dp, val dept
  *
  * Modal to the end: a light shade over everything else takes every gesture, and a tap on it closes; the title and
  * the actions stand outside the scroll, the actions also over the keyboard. Bottom-anchored, as tall as its content
- * up to [CARD_MAX_SHARE] of the height, so the top of the house stays in view.
+ * up to all but [HOUSE_PEEK] of the height, so a band of the house stays in view.
  */
 @Composable
 fun CostCardHost(
@@ -314,8 +319,9 @@ fun CostCardHost(
             val availW = (w - left - right - 2 * margin).coerceAtLeast(1)
             val availH = (h - top - bottom - 2 * margin).coerceAtLeast(1)
             val cardW = minOf(availW, CARD_MAX_WIDTH.roundToPx())
-            // With the keyboard up the card may take all that is left; otherwise the top of the house stays in view.
-            val cardMaxH = if (ime.getBottom(this) > 0) availH else (availH * CARD_MAX_SHARE).roundToInt()
+            // With the keyboard up the card may take all that is left; otherwise a band of the house stays in view above
+            // it (K1.8: a band, no longer a share — the common path fits a phone's card unscrolled).
+            val cardMaxH = if (ime.getBottom(this) > 0) availH else (availH - HOUSE_PEEK.roundToPx()).coerceAtLeast(availH / 2)
             val content = measurables.first().measure(Constraints(minWidth = cardW, maxWidth = cardW, maxHeight = cardMaxH))
             val cardLeft = left + margin + (availW - cardW) / 2
             val cardBottom = h - bottom - margin
@@ -375,24 +381,27 @@ private fun CardContent(costs: CostsViewModel, draft: CostDraft, book: com.build
             color = Palette.Ink,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = Space.l, end = Space.l, top = Space.l, bottom = Space.xs).semantics { heading() },
+            modifier = Modifier.padding(start = Space.l, end = Space.l, top = Space.m).semantics { heading() },
         )
         val scroll = rememberScrollState()
+        // K1.8: the common path — amount, name and day, category, what for on the plans, the split — fits a phone's
+        // card unscrolled at font scale 1.0; sections a step apart (16 dp), each field's own caption close above it.
         Column(
             Modifier
                 .weight(1f, fill = false)
                 .fadeContentBelowFold(scroll)
                 .verticalScroll(scroll)
                 .padding(horizontal = Space.l)
-                .padding(top = Space.xs, bottom = Space.l),
-            verticalArrangement = Arrangement.spacedBy(Space.xl),
+                .padding(top = Space.xxs, bottom = Space.s),
+            verticalArrangement = Arrangement.spacedBy(Space.l),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
+            Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
                 AmountField(draft, live)
-                NameField(draft, book.nameSuggestions(draft.name))
-                DateField(draft)
+                NameAndDate(draft, book.nameSuggestions(draft.name))
             }
-            CategorySection(costs, draft, CostCatalog.ordered(book.recentCategoryKeys(), custom))
+            val every = CostCatalog.ordered(emptyList(), custom)
+            val recent = book.recentCategoryKeys().mapNotNull { k -> every.firstOrNull { it.key == k } }.take(RECENT_CATEGORIES)
+            CategorySection(costs, draft, recent, every, custom)
             TargetSection(draft, choices)
             Foldout(stringResource(R.string.costs_more), draft.moreOpen, onToggle = { draft.moreOpen = !draft.moreOpen }) {
                 MoreSection(draft)
@@ -401,7 +410,7 @@ private fun CardContent(costs: CostsViewModel, draft: CostDraft, book: com.build
         // The actions, outside the scroll: always in reach, also over the keyboard. A hairline says where the scroll ends.
         Box(Modifier.fillMaxWidth().height(1.dp).background(Palette.GlassRimLow))
         Row(
-            Modifier.fillMaxWidth().padding(start = Space.xs, end = Space.m, top = Space.s, bottom = Space.m),
+            Modifier.fillMaxWidth().padding(start = Space.xs, end = Space.m, top = Space.xs, bottom = Space.s),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Space.xs),
         ) {
@@ -501,46 +510,55 @@ private fun AmountField(draft: CostDraft, live: Boolean) {
             .fillMaxWidth()
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { runCatching { focus.requestFocus() } },
     ) {
-        BasicTextField(
-            value = draft.amountText,
-            onValueChange = { draft.amountText = amountInput(it) },
-            singleLine = true,
-            textStyle = style.copy(color = Palette.Ink),
-            cursorBrush = SolidColor(Palette.Ink),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
-            visualTransformation = AmountGrouping,
-            interactionSource = interaction,
-            modifier = Modifier
-                .fillMaxWidth()
-                .focusRequester(focus)
-                .semantics {
-                    contentDescription = label
-                    if (draft.amountInvalid) error(problem)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+            BasicTextField(
+                value = draft.amountText,
+                onValueChange = { draft.amountText = amountInput(it) },
+                singleLine = true,
+                textStyle = style.copy(color = Palette.Ink),
+                cursorBrush = SolidColor(Palette.Ink),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
+                visualTransformation = AmountGrouping,
+                interactionSource = interaction,
+                modifier = Modifier
+                    .weight(1f)
+                    .focusRequester(focus)
+                    .semantics {
+                        contentDescription = label
+                        if (draft.amountInvalid) error(problem)
+                    },
+                onTextLayout = { textRight = it.getLineRight(0) },
+                decorationBox = { inner ->
+                    // The unit follows the figure, wherever it ends: placed after the drawn text, not after the field's
+                    // minimum width (an empty text field is ten "H" wide, which left "zł" floating mid-line).
+                    Box(Modifier.fillMaxWidth().padding(top = Space.xxs)) {
+                        inner()
+                        Text(
+                            unit,
+                            style = Measure.amountUnit,
+                            color = Palette.InkMutedOnGlass,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .offset { IntOffset((textRight + unitGap.toPx()).roundToInt(), -unitLift.roundToPx()) }
+                                .clearAndSetSemantics { },
+                        )
+                    }
                 },
-            onTextLayout = { textRight = it.getLineRight(0) },
-            decorationBox = { inner ->
-                // The unit follows the figure, wherever it ends: placed after the drawn text, not after the field's
-                // minimum width (an empty text field is ten "H" wide, which left "zł" floating mid-line).
-                Box(Modifier.fillMaxWidth().padding(top = Space.xs)) {
-                    inner()
-                    Text(
-                        unit,
-                        style = Measure.amountUnit,
-                        color = Palette.InkMutedOnGlass,
-                        maxLines = 1,
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .offset { IntOffset((textRight + unitGap.toPx()).roundToInt(), -unitLift.roundToPx()) }
-                            .clearAndSetSemantics { },
-                    )
-                }
-            },
-        )
-        DimensionLine(focused = focused, error = draft.amountInvalid, ticks = true, modifier = Modifier.padding(top = Space.xxs))
-        Row(Modifier.fillMaxWidth().padding(top = Space.xs), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, style = MaterialTheme.typography.labelMedium, color = Palette.InkMutedOnGlass, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).clearAndSetSemantics { })
-            if (draft.amountInvalid) FieldProblem(problem, Modifier.padding(start = Space.s).clearAndSetSemantics { })
+            )
+            // K1.8: the field's name at the end of its own line, not on a row of its own (the card fits unscrolled).
+            Text(
+                label,
+                style = MaterialTheme.typography.labelMedium,
+                color = Palette.InkMutedOnGlass,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = Space.s, bottom = Space.s).widthIn(max = AMOUNT_LABEL_MAX).clearAndSetSemantics { },
+            )
         }
+        DimensionLine(focused = focused, error = draft.amountInvalid, ticks = true, modifier = Modifier.padding(top = Space.xxs))
+        // A wrong amount is said where it is and announced (a live region), not only coloured.
+        if (draft.amountInvalid) FieldProblem(problem, Modifier.padding(top = Space.xs).semantics { liveRegion = LiveRegionMode.Polite })
     }
 }
 
@@ -558,9 +576,9 @@ private fun GlassField(
     singleLine: Boolean = true,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     problem: String? = null,
+    interaction: MutableInteractionSource = remember { MutableInteractionSource() },
 ) {
     val focus = remember { FocusRequester() }
-    val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     Column(
         modifier
@@ -600,32 +618,63 @@ private fun GlassField(
     }
 }
 
+/**
+ * K1.8: the name and the day on one line where they fit (a phone at font scale 1.0), stacked where they do not (font
+ * scale 1.3, a narrow window): the name is the wider of the two, the day a short "dziś, 9 grudnia".
+ */
 @Composable
-private fun NameField(draft: CostDraft, suggestions: List<String>) {
+private fun NameAndDate(draft: CostDraft, suggestions: List<String>) {
+    val interaction = remember { MutableInteractionSource() }
+    val typing by interaction.collectIsFocusedAsState()
+    val wide = LocalDensity.current.fontScale <= SIDE_BY_SIDE_MAX_FONT_SCALE
     Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
-        GlassField(
-            value = draft.name,
-            onValueChange = { draft.name = it.take(com.buildplan.preview.costs.Cost.MAX_NAME) },
-            caption = stringResource(R.string.costs_name),
-            placeholder = stringResource(R.string.costs_name_placeholder),
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-        )
-        if (suggestions.isNotEmpty()) {
-            val row = rememberScrollState()
-            Row(
-                Modifier.fillMaxWidth().fadeContentPastEnd(row).horizontalScroll(row),
-                horizontalArrangement = Arrangement.spacedBy(Space.xs),
-            ) {
-                for (s in suggestions) PillChip(s, selected = false, onClick = { draft.name = s }, role = Role.Button)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            if (wide && maxWidth >= SIDE_BY_SIDE_MIN_WIDTH) {
+                Row(horizontalArrangement = Arrangement.spacedBy(Space.l)) {
+                    NameField(draft, interaction, Modifier.weight(1.45f))
+                    DateField(draft, Modifier.weight(1f))
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
+                    NameField(draft, interaction)
+                    DateField(draft)
+                }
             }
         }
+        // Earlier names only while the name is being typed (the keyboard is up then, and the card may take the height).
+        if (typing) NameSuggestions(draft, suggestions)
+    }
+}
+
+@Composable
+private fun NameField(draft: CostDraft, interaction: MutableInteractionSource, modifier: Modifier = Modifier) {
+    GlassField(
+        value = draft.name,
+        onValueChange = { draft.name = it.take(com.buildplan.preview.costs.Cost.MAX_NAME) },
+        caption = stringResource(R.string.costs_name),
+        placeholder = stringResource(R.string.costs_name_placeholder),
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+        interaction = interaction,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun NameSuggestions(draft: CostDraft, suggestions: List<String>) {
+    if (suggestions.isEmpty()) return
+    val row = rememberScrollState()
+    Row(
+        Modifier.fillMaxWidth().fadeContentPastEnd(row).horizontalScroll(row),
+        horizontalArrangement = Arrangement.spacedBy(Space.xs),
+    ) {
+        for (s in suggestions) PillChip(s, selected = false, onClick = { draft.name = s }, role = Role.Button)
     }
 }
 
 /** The day: a field that opens the calendar — its caption above, the day, a chevron, the same line under. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DateField(draft: CostDraft) {
+private fun DateField(draft: CostDraft, modifier: Modifier = Modifier) {
     var picking by rememberSaveable { mutableStateOf(false) }
     val today = LocalDate.now()
     val day = if (draft.date.year == today.year) dayOfYearText(draft.date) else dayText(draft.date)
@@ -633,7 +682,7 @@ private fun DateField(draft: CostDraft) {
     val caption = stringResource(R.string.costs_date)
     val change = stringResource(R.string.costs_date_change)
     Column(
-        Modifier
+        modifier
             .fillMaxWidth()
             .heightIn(min = FIELD_MIN_HEIGHT)
             .clickable(role = Role.Button, onClickLabel = change) { picking = true }
@@ -715,50 +764,106 @@ private fun MinorToggle(draft: CostDraft) {
 }
 
 /**
- * The category (K1.7). One row of chips that scrolls sideways — the categories used lately first — instead of 22
- * pills that at font scale 1.3 stood one per row and made the card a column of buttons. "Wszystkie" opens every
- * category, wrapped, in place (it leads the row); a choice there closes it again and stands first after it. The owner's own category
- * is added from the open list. "Drobne / akcesoria" stands at the end of the head.
+ * The category (K1.8): one compact field — its caption, the chosen category (or "Wybierz"), a chevron — with the
+ * "drobne / akcesoria" check at the end of the same line. A tap opens the list in place, inside the card (no second
+ * pane over the glass): the categories used lately first, then every category in the catalogue's order, then the
+ * owner's own; the list scrolls within a bounded height. A choice closes it. K1.7's row of chips took two lines and,
+ * at font scale 1.3, a column of buttons.
  */
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun CategorySection(costs: CostsViewModel, draft: CostDraft, ordered: List<CostCategory>) {
-    var all by rememberSaveable { mutableStateOf(false) }
-    var adding by rememberSaveable { mutableStateOf(false) }
-    var newName by rememberSaveable { mutableStateOf("") }
-    // Which category leads the row: the one chosen when the card opened, or the one last chosen from the full list.
-    // A choice IN the row never reorders it — the chip the finger is on stays under the finger.
-    var lead by remember(draft) { mutableStateOf(draft.categoryKey) }
-    val row = rememberScrollState()
-    val scope = rememberCoroutineScope()
-    Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
+private fun CategorySection(costs: CostsViewModel, draft: CostDraft, recent: List<CostCategory>, every: List<CostCategory>, custom: List<CostCategory.Custom>) {
+    var open by rememberSaveable(draft) { mutableStateOf(false) }
+    val caption = stringResource(R.string.costs_category)
+    val value = draft.categoryKey?.let { categoryLabel(it, custom) }
+    val none = stringResource(R.string.costs_category_none)
+    val state = stringResource(if (open) R.string.state_expanded else R.string.state_collapsed)
+    val toggleWords = stringResource(if (open) R.string.costs_category_close else R.string.costs_category_open)
+    val shown = remember { BringIntoViewRequester() }
+    LaunchedEffect(open) { if (open) shown.bringIntoView() }
+    Column(Modifier.bringIntoViewRequester(shown)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-            FieldLabel(stringResource(R.string.costs_category), Modifier.weight(1f))
+            Column(
+                Modifier
+                    .weight(1f)
+                    .heightIn(min = FIELD_MIN_HEIGHT)
+                    .clickable(role = Role.Button, onClickLabel = toggleWords) { open = !open }
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = caption
+                        stateDescription = "${value ?: none}, $state"
+                    },
+                verticalArrangement = Arrangement.spacedBy(Space.xxs),
+            ) {
+                Text(caption, style = MaterialTheme.typography.labelMedium, color = if (open) Palette.Ink else Palette.InkMutedOnGlass, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.clearAndSetSemantics { })
+                Row(Modifier.fillMaxWidth().padding(vertical = Space.xs), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        value ?: none,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = if (value != null) Palette.Ink else Palette.InkMutedOnGlass,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).clearAndSetSemantics { },
+                    )
+                    Icon(
+                        ShellIcons.chevronDown,
+                        contentDescription = null,
+                        tint = Palette.InkMutedOnGlass,
+                        modifier = Modifier.size(Sizes.iconSmall).graphicsLayer { rotationZ = if (open) 180f else 0f },
+                    )
+                }
+                DimensionLine(focused = open, error = false, ticks = false)
+            }
             MinorToggle(draft)
         }
-        if (!all) {
-            val leading = ordered.firstOrNull { it.key == lead }
-            val shown = listOfNotNull(leading) + ordered.filter { it.key != lead }.take(ROW_CATEGORIES)
-            Row(
-                Modifier.fillMaxWidth().fadeContentPastEnd(row).horizontalScroll(row),
-                horizontalArrangement = Arrangement.spacedBy(Space.xs),
-            ) {
-                // The way to every category first, where it is seen without scrolling (at the end it was off-screen).
-                MoreChip(stringResource(R.string.costs_category_all, ordered.size), onClick = { all = true })
-                for (c in shown) PillChip(categoryLabel(c), selected = draft.categoryKey == c.key, onClick = { draft.chooseCategory(c) })
+        val motion = LocalMotionPolicy.current
+        androidx.compose.animation.AnimatedVisibility(visible = open, enter = motion.foldEnter(), exit = motion.foldExit()) {
+            CategoryList(costs, draft, recent, every, onChosen = { open = false })
+        }
+    }
+}
+
+/**
+ * The open category list: rows of 48 dp, one choice (a check and heavier words mark it, never the colour alone), in a
+ * bounded height that scrolls on its own and fades at its cut edge. "Ostatnio używane" leads when there is anything
+ * recent; the owner's own category is added at its end.
+ */
+@Composable
+private fun CategoryList(costs: CostsViewModel, draft: CostDraft, recent: List<CostCategory>, every: List<CostCategory>, onChosen: () -> Unit) {
+    var adding by rememberSaveable { mutableStateOf(false) }
+    var newName by rememberSaveable { mutableStateOf("") }
+    val scroll = rememberScrollState()
+    val choose = { c: CostCategory ->
+        draft.chooseCategory(c)
+        adding = false
+        onChosen()
+    }
+    Column(Modifier.padding(top = Space.xs)) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Palette.GlassRimLow))
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(max = CATEGORY_LIST_MAX)
+                .fadeContentBelowFold(scroll)
+                .verticalScroll(scroll)
+                .selectableGroup(),
+        ) {
+            if (recent.isNotEmpty()) {
+                ListHeading(stringResource(R.string.costs_category_recent))
+                for (c in recent) CategoryRow(categoryLabel(c), draft.categoryKey == c.key) { choose(c) }
+                ListHeading(stringResource(R.string.costs_category_every))
             }
-        } else {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-                for (c in ordered) {
-                    PillChip(categoryLabel(c), selected = draft.categoryKey == c.key, onClick = {
-                        draft.chooseCategory(c)
-                        lead = c.key
-                        all = false
-                        adding = false
-                        scope.launch { row.scrollTo(0) }
-                    })
-                }
-                PillChip(stringResource(R.string.costs_category_custom), selected = adding, onClick = { adding = !adding }, role = Role.Button, icon = CostIcons.plus)
+            for (c in every) CategoryRow(categoryLabel(c), draft.categoryKey == c.key) { choose(c) }
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = Sizes.touch)
+                    .clickable(role = Role.Button) { adding = !adding }
+                    .padding(horizontal = Space.xs),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Space.s),
+            ) {
+                Icon(CostIcons.plus, contentDescription = null, tint = Palette.Ink, modifier = Modifier.size(Sizes.iconSmall))
+                Text(stringResource(R.string.costs_category_custom), style = MaterialTheme.typography.bodyLarge, color = Palette.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (adding) {
                 Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
@@ -770,37 +875,55 @@ private fun CategorySection(costs: CostsViewModel, draft: CostDraft, ordered: Li
                         modifier = Modifier.weight(1f),
                     )
                     LineButton(stringResource(R.string.costs_category_custom_add), enabled = newName.isNotBlank(), onClick = {
-                        costs.addCategory(newName)?.let {
-                            draft.chooseCategory(it)
-                            lead = it.key
-                        }
+                        costs.addCategory(newName)?.let { choose(it) }
                         newName = ""
                         adding = false
-                        all = false
                     })
                 }
             }
-            CardTextAction(stringResource(R.string.costs_category_fewer), color = Palette.InkMutedOnGlass, onClick = { all = false; adding = false })
         }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Palette.GlassRimLow))
     }
 }
 
-/** The chip that opens a longer list in place: an outline, the grid mark, and how many there are. */
+/** A small heading inside the category list. */
 @Composable
-private fun MoreChip(label: String, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(Radius.pill)
+private fun ListHeading(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelMedium,
+        color = Palette.InkMutedOnGlass,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.padding(start = Space.xs, top = Space.s, bottom = Space.xxs).semantics { heading() },
+    )
+}
+
+/** One category in the list: a radio row, 48 dp, the chosen one with a check and semibold words. */
+@Composable
+private fun CategoryRow(label: String, chosen: Boolean, onClick: () -> Unit) {
     Row(
         Modifier
+            .fillMaxWidth()
             .heightIn(min = Sizes.touch)
-            .clip(shape)
-            .clickable(role = Role.Button, onClick = onClick)
-            .border(1.dp, Palette.RuleEmpty, shape)
-            .padding(horizontal = Space.l),
+            .clip(RoundedCornerShape(Radius.control))
+            .selectable(selected = chosen, role = Role.RadioButton, onClick = onClick)
+            .background(if (chosen) Palette.AccentWash else Color.Transparent)
+            .padding(horizontal = Space.xs),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Space.xs),
+        horizontalArrangement = Arrangement.spacedBy(Space.s),
     ) {
-        Icon(ShellIcons.grid, contentDescription = null, tint = Palette.InkMutedOnGlass, modifier = Modifier.size(Sizes.iconSmall))
-        Text(label, style = MaterialTheme.typography.labelLarge, color = Palette.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Box(Modifier.size(Sizes.iconSmall), contentAlignment = Alignment.Center) {
+            if (chosen) Icon(ShellIcons.check, contentDescription = null, tint = Palette.Accent, modifier = Modifier.size(Sizes.iconSmall))
+        }
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = Palette.Ink,
+            fontWeight = if (chosen) FontWeight.SemiBold else null,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -950,9 +1073,24 @@ private fun PlanTargetSection(draft: CostDraft, choices: CostTargetChoices) {
         motion.settle(),
         label = "plans",
     )
-    Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            FieldLabel(stringResource(R.string.costs_target), Modifier.weight(1f))
+    Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+        // K1.8: the caption, then the segmented control and the plans' layout button on one line (was a line each).
+        Text(
+            stringResource(R.string.costs_target),
+            style = MaterialTheme.typography.labelMedium,
+            color = Palette.InkMutedOnGlass,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.semantics { heading() },
+        )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+            Segmented(
+                listOf(
+                    Segment(stringResource(R.string.costs_target_house), draft.targetKind == TargetKind.HOUSE) { draft.chooseKind(TargetKind.HOUSE) },
+                    Segment(stringResource(R.string.costs_target_outside), draft.targetKind == TargetKind.OUTSIDE) { draft.chooseKind(TargetKind.OUTSIDE) },
+                ),
+                modifier = Modifier.weight(1f),
+            )
             if (plan.storeys.size > 1) {
                 val words = stringResource(if (stacked) R.string.costs_plan_side else R.string.costs_plan_stacked)
                 Box(
@@ -967,30 +1105,13 @@ private fun PlanTargetSection(draft: CostDraft, choices: CostTargetChoices) {
                 }
             }
         }
-        Segmented(
-            listOf(
-                Segment(stringResource(R.string.costs_target_house), draft.targetKind == TargetKind.HOUSE) { draft.chooseKind(TargetKind.HOUSE) },
-                Segment(stringResource(R.string.costs_target_outside), draft.targetKind == TargetKind.OUTSIDE) { draft.chooseKind(TargetKind.OUTSIDE) },
-            ),
-        )
+        Box(Modifier.height(Space.xs))
         PlanGrid(count = plan.storeys.size, columns = if (stacked) 1 else 2, aspect = (plan.frame.depth / maxOf(plan.frame.width, 0.5)).toFloat()) { index, compact, mapModifier ->
             val storey = plan.storeys[index]
             val storeyKey = plan.storeyKeyOf(storey.levelId) ?: "LEVEL#${storey.levelIndex}"
             val storeyName = storeyLabel(choices.storey(storeyKey) ?: storeyChoiceOf(storey))
             val wholeStorey = draft.targetKind == TargetKind.STOREY && draft.storeyKey == storeyKey
-            Column(Modifier.graphicsLayer { alpha = plansAlpha }, verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-                // The storey's name; with a check when the whole storey is chosen — never the walls' colour alone.
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xxs), modifier = Modifier.heightIn(min = 20.dp).clearAndSetSemantics { }) {
-                    if (wholeStorey) Icon(ShellIcons.check, contentDescription = null, tint = Palette.Accent, modifier = Modifier.size(16.dp))
-                    Text(
-                        storeyName,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (wholeStorey) Palette.Ink else Palette.InkMutedOnGlass,
-                        fontWeight = if (wholeStorey) FontWeight.SemiBold else null,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+            Box(Modifier.graphicsLayer { alpha = plansAlpha }) {
                 CostPlanPicker(
                     plan = plan,
                     storey = storey,
@@ -1008,7 +1129,25 @@ private fun PlanTargetSection(draft: CostDraft, choices: CostTargetChoices) {
                     onStorey = { draft.toggleStorey(storeyKey) },
                     modifier = mapModifier,
                     compact = compact,
+                    headerPad = PLAN_NAME_BAND,
                 )
+                // K1.8: the storey's name written on the plan's paper, in the band kept for it at its top (it stood on
+                // a line of its own above); with a check when the whole storey is chosen — never the walls' colour alone.
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Space.xxs),
+                    modifier = Modifier.padding(start = Space.s, top = Space.xs, end = Space.s).clearAndSetSemantics { },
+                ) {
+                    if (wholeStorey) Icon(ShellIcons.check, contentDescription = null, tint = PlanInk.StoreyWall, modifier = Modifier.size(14.dp))
+                    Text(
+                        storeyName,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (wholeStorey) PlanInk.StoreyWall else PlanInk.Name,
+                        fontWeight = if (wholeStorey) FontWeight.Bold else FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
         // Chosen rooms no plan shows (gone from the model): named, and can be let go.
@@ -1064,7 +1203,7 @@ private fun SplitSection(draft: CostDraft, choices: CostTargetChoices) {
     val shares = draft.shares
     val amount = draft.amount ?: Money.zero(com.buildplan.preview.costs.CurrencyCode.PLN)
     val parts = Shares.allocate(amount, shares.map { it.basisPoints })
-    Column(Modifier.padding(top = Space.s), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+    Column(verticalArrangement = Arrangement.spacedBy(Space.xxs)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             FieldLabel(stringResource(R.string.costs_split_title), Modifier.weight(1f))
             val equal = Shares.equal(shares.size) == shares.map { it.basisPoints }
@@ -1095,7 +1234,7 @@ private fun SplitSection(draft: CostDraft, choices: CostTargetChoices) {
                 color = Palette.Ink,
                 maxLines = 1,
                 modifier = Modifier
-                    .heightIn(min = 32.dp)
+                    .heightIn(min = 24.dp)
                     .padding(horizontal = Space.xxs)
                     .clearAndSetSemantics {
                         contentDescription = described[i]
@@ -1334,10 +1473,13 @@ internal object AmountGrouping : VisualTransformation {
 
 /** The amount's size by how long it is drawn: the figure steps down rather than running out of the card. */
 private fun amountSize(chars: Int) = when {
-    chars <= 10 -> 44.sp
-    chars <= 13 -> 36.sp
-    else -> 30.sp
+    chars <= 9 -> 40.sp
+    chars <= 12 -> 34.sp
+    else -> 28.sp
 }
+
+/** "Kwota brutto" beside the figure takes at most this much of the line. */
+private val AMOUNT_LABEL_MAX = 96.dp
 
 /** "8 grudnia" — a day of this year needs no year. */
 private fun dayOfYearText(date: LocalDate): String = java.time.format.DateTimeFormatter.ofPattern("d MMMM", com.buildplan.preview.PRODUCT_LOCALE).format(date)
@@ -1345,11 +1487,18 @@ private fun dayOfYearText(date: LocalDate): String = java.time.format.DateTimeFo
 /** The narrow no-break space between thousands of an amount being typed. */
 private const val GROUP_SPACE = ' '
 
-/** How many categories stand in the row after the leading one (the rest are under "Wszystkie"). */
-private const val ROW_CATEGORIES = 8
+/** The open category list's height: five and a half rows, so it is plain that it scrolls. */
+private val CATEGORY_LIST_MAX = 264.dp
+
+/** How many recently used categories lead the list. */
+private const val RECENT_CATEGORIES = 3
 
 /** The card's width on a wide window: a readable column, not the whole tablet. */
 private val CARD_MAX_WIDTH = 600.dp
+
+/** The name and the day stand side by side up to this font scale, and from this width of the card's column. */
+private const val SIDE_BY_SIDE_MAX_FONT_SCALE = 1.15f
+private val SIDE_BY_SIDE_MIN_WIDTH = 300.dp
 
 /** A field's height: caption, one line of words, its line — at least a touch target and a breath. */
 private val FIELD_MIN_HEIGHT = 56.dp
@@ -1363,11 +1512,14 @@ private val SAVE_MIN_WIDTH = 112.dp
 /** The split bar's height (K1.7: 14 dp, was 20 — a measure, not a slab). */
 private val SHARE_BAR_HEIGHT = 14.dp
 
+/** The band at the top of each plan's paper where its storey's name is written. */
+private val PLAN_NAME_BAND = 22.dp
+
 /** How far the plans step back while the whole house or the outside is chosen. */
 private const val PLANS_ASIDE_ALPHA = 0.5f
 
-/** Without the keyboard the card takes at most this share of the height: the top of the house stays in view. */
-internal const val CARD_MAX_SHARE = 0.78f
+/** Without the keyboard the card leaves at least this much of the house in view above it. */
+internal val HOUSE_PEEK = 64.dp
 
 /** The card's words arrive from this much of the morph on (so they are never seen cut by a growing edge). */
 private const val CARD_WORDS_FROM = 0.85f

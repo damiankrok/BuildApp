@@ -65,26 +65,36 @@ import com.buildplan.preview.costs.PlanBounds
 import com.buildplan.preview.costs.PlanHit
 import com.buildplan.preview.costs.PlanPoint
 import com.buildplan.preview.costs.StoreyPlan
+import com.buildplan.preview.costs.DoorSymbol
+import com.buildplan.preview.costs.PlanDoorSymbol
+import com.buildplan.preview.costs.PlanSymbols
+import com.buildplan.preview.costs.PlanWindowSymbol
+import androidx.compose.ui.unit.em
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * K1.5: the storey plan the owner picks rooms on. Drawn from the model's own triangles ([com.buildplan.preview.costs.FloorPlans])
- * in an architectural hand: light floors, thick dark exterior walls, thinner interior walls, gaps where the doors are,
- * a pale line where a window is, small names inside the rooms. A chosen room is filled with its split colour and
- * carries its share as a badge (never colour alone); a chosen storey lights its exterior walls.
+ * K1.5, restyled in K1.8: the storey plan the owner picks rooms on. Drawn from the model's own triangles
+ * ([com.buildplan.preview.costs.FloorPlans]) as an architect draws a plan: walls cut and filled solid black at their
+ * real thickness (so the exterior walls stand heavy and the partitions, a third as thick, clearly thinner), a light
+ * floor fill on white paper, a door swing at every door gap (a quarter arc and the leaf, thin), a window as thin double
+ * lines across its wall with the glazing between, room names in condensed capitals. Which way a door swings is a
+ * display assumption ([com.buildplan.preview.costs.PlanSymbols]), never read from the project. A chosen room is filled
+ * with its split colour and carries its share as a badge (never colour alone); a chosen storey lights its exterior walls.
  */
 
-/** The plan's inks: a light sheet of paper on the dark card. */
+/** The plan's inks: a white sheet of paper on the dark card, black walls, light floors. */
 object PlanInk {
-    val Paper = Color(0xFFDDE2E7)
-    val Floor = Color(0xFFF8F9FA)
-    val Exterior = Color(0xFF1A1F25)
-    val Interior = Color(0xFF5A636D)
-    val Window = Color(0xFFBFDDF2)
-    val Name = Color(0xFF353D46)
+    val Paper = Color(0xFFFBFBFA)
+    val Floor = Color(0xFFE9EBEE)
+    val Exterior = Color(0xFF101215)
+    val Interior = Color(0xFF22262B)
+
+    /** Door swings and window lines: thin, a little lighter than the walls so the walls lead. */
+    val Symbol = Color(0xFF3B4148)
+    val Name = Color(0xFF2A2F35)
     val Outline = Color(0xFF1A1F25)
     val Badge = Color(0xF21A1F25)
     val OnBadge = Color(0xFFF8F9FA)
@@ -105,18 +115,18 @@ private class PlanTransform(val scale: Float, val tx: Float, val tz: Float) {
     fun toPlan(o: Offset) = PlanPoint(((o.x - tx) / scale).toDouble(), ((o.y - tz) / scale).toDouble())
 }
 
-/** The house fitted to [size] with [padPx] around it. */
-private fun fit(frame: PlanBounds, size: Size, padPx: Float): PlanTransform {
+/** The house fitted to [size] with [padPx] around it ([topPx] above it: K1.8, the band where the storey is named). */
+private fun fit(frame: PlanBounds, size: Size, padPx: Float, topPx: Float = padPx): PlanTransform {
     val w = max(1f, size.width - 2 * padPx)
-    val h = max(1f, size.height - 2 * padPx)
+    val h = max(1f, size.height - topPx - padPx)
     val fw = max(frame.width, 0.5).toFloat()
     val fd = max(frame.depth, 0.5).toFloat()
     val s = min(w / fw, h / fd)
-    return PlanTransform(s, (size.width - fw * s) / 2f - frame.minX.toFloat() * s, (size.height - fd * s) / 2f - frame.minZ.toFloat() * s)
+    return PlanTransform(s, (size.width - fw * s) / 2f - frame.minX.toFloat() * s, topPx + (h - fd * s) / 2f - frame.minZ.toFloat() * s)
 }
 
 /** One storey's shapes as paths in metres, made once per storey. */
-private class StoreyPaths(storey: StoreyPlan) {
+private class StoreyPaths(storey: StoreyPlan, circulation: (com.buildplan.preview.costs.PlanRegion) -> Boolean = { PlanSymbols.isCirculation(it) }) {
     val regions: Map<String, Path> = storey.regions.associate { r ->
         r.id to Path().apply {
             for (t in 0 until r.triangleCount) {
@@ -138,6 +148,10 @@ private class StoreyPaths(storey: StoreyPlan) {
     }
     val exterior: List<Path> = storey.walls.filter { it.exterior }.map { wallPath(it.loops) }
     val interior: List<Path> = storey.walls.filter { !it.exterior }.map { wallPath(it.loops) }
+
+    /** K1.8: the doors' swings and the windows' lines (the swing is a display assumption, [PlanSymbols]). */
+    val doors: List<PlanDoorSymbol> = PlanSymbols.doors(storey, circulation)
+    val windows: List<PlanWindowSymbol> = PlanSymbols.windows(storey)
 
     private fun wallPath(loops: List<List<PlanPoint>>) = Path().apply {
         fillType = PathFillType.EvenOdd
@@ -170,16 +184,53 @@ private fun DrawScope.drawStorey(storey: StoreyPlan, paths: StoreyPaths, t: Plan
         if (selection.storey) for (p in paths.exterior) drawPath(p, PlanInk.StoreyHalo, style = Stroke(width = 7f * density * px))
         for (p in paths.exterior) drawPath(p, if (selection.storey) PlanInk.StoreyWall else PlanInk.Exterior)
         if (fine) {
-            for (w in storey.windows) {
-                drawLine(
-                    PlanInk.Window,
-                    Offset(w.line.a.x.toFloat(), w.line.a.z.toFloat()),
-                    Offset(w.line.b.x.toFloat(), w.line.b.z.toFloat()),
-                    strokeWidth = 3f * density * px,
-                    cap = StrokeCap.Butt,
-                )
-            }
+            val thin = 0.9f * density * px
+            for (w in paths.windows) drawWindow(w, thin)
+            for (d in paths.doors) drawDoor(d, thin)
         }
+    }
+}
+
+private fun PlanPoint.o() = Offset(x.toFloat(), z.toFloat())
+
+/** A window: the wall opened across its thickness, thin lines at both faces and the glazing between. */
+private fun DrawScope.drawWindow(w: PlanWindowSymbol, thin: Float) {
+    val nx = w.nx.toFloat()
+    val nz = w.nz.toFloat()
+    val a = w.a.o()
+    val b = w.b.o()
+    val out = Offset(nx * w.outer.toFloat(), nz * w.outer.toFloat())
+    val inn = Offset(-nx * w.inner.toFloat(), -nz * w.inner.toFloat())
+    val opening = Path().apply {
+        moveTo((a + out).x, (a + out).y)
+        lineTo((b + out).x, (b + out).y)
+        lineTo((b + inn).x, (b + inn).y)
+        lineTo((a + inn).x, (a + inn).y)
+        close()
+    }
+    drawPath(opening, PlanInk.Paper)
+    drawLine(PlanInk.Symbol, a + out, b + out, strokeWidth = thin, cap = StrokeCap.Butt)
+    drawLine(PlanInk.Symbol, a + inn, b + inn, strokeWidth = thin, cap = StrokeCap.Butt)
+    drawLine(PlanInk.Symbol, a, b, strokeWidth = thin, cap = StrokeCap.Butt)
+}
+
+/** A door: each leaf a line from its hinge, open at right angles, and the quarter arc its free end sweeps; a door too wide to swing, two thin lines across the gap. */
+private fun DrawScope.drawDoor(d: PlanDoorSymbol, thin: Float) {
+    if (d.symbol == DoorSymbol.PLAIN) {
+        drawLine(PlanInk.Symbol, d.a.o(), d.b.o(), strokeWidth = thin, cap = StrokeCap.Butt)
+        drawLine(PlanInk.Symbol, d.faceA.o(), d.faceB.o(), strokeWidth = thin, cap = StrokeCap.Butt)
+        return
+    }
+    for (leaf in d.leaves) {
+        val h = leaf.hinge.o()
+        val r = leaf.radius.toFloat()
+        val start = Math.toDegrees(kotlin.math.atan2(leaf.shut.z - leaf.hinge.z, leaf.shut.x - leaf.hinge.x)).toFloat()
+        val end = Math.toDegrees(kotlin.math.atan2(leaf.open.z - leaf.hinge.z, leaf.open.x - leaf.hinge.x)).toFloat()
+        var sweep = end - start
+        while (sweep > 180f) sweep -= 360f
+        while (sweep <= -180f) sweep += 360f
+        drawArc(PlanInk.Symbol, start, sweep, useCenter = false, topLeft = Offset(h.x - r, h.y - r), size = Size(2 * r, 2 * r), style = Stroke(width = thin * 0.85f))
+        drawLine(PlanInk.Symbol, h, leaf.open.o(), strokeWidth = thin * 1.6f, cap = StrokeCap.Butt)
     }
 }
 
@@ -202,8 +253,10 @@ fun CostPlanPicker(
     modifier: Modifier = Modifier,
     /** K1.6: a plan in half the card's width — a name is written only where it fits whole. */
     compact: Boolean = false,
+    /** K1.8: a band kept clear at the top of the paper (the storey's name is written there). */
+    headerPad: androidx.compose.ui.unit.Dp = 0.dp,
 ) {
-    val paths = remember(storey) { StoreyPaths(storey) }
+    val paths = remember(storey, spokenLabels) { StoreyPaths(storey) { r -> PlanSymbols.isCirculation(r, listOfNotNull(spokenLabels[r.id])) } }
     val measurer = rememberTextMeasurer()
     var zoom by remember { mutableFloatStateOf(1f) }
     var pan by remember { mutableStateOf(Offset.Zero) }
@@ -274,7 +327,7 @@ fun CostPlanPicker(
                             }
                         } while (event.changes.any { it.pressed })
                         if (!multi && !handled && travelled <= viewConfiguration.touchSlop) {
-                            val base = fit(plan.frame, Size(size.width.toFloat(), size.height.toFloat()), PAD.toPx())
+                            val base = fit(plan.frame, Size(size.width.toFloat(), size.height.toFloat()), PAD.toPx(), maxOf(PAD, headerPad).toPx())
                             val t = PlanTransform(base.scale * zoom, base.tx * zoom + pan.x, base.tz * zoom + pan.y)
                             val slop = TAP_REACH.toPx() / t.scale
                             when (val hit = currentStorey.hit(t.toPlan(down.position), slop.toDouble())) {
@@ -286,7 +339,7 @@ fun CostPlanPicker(
                     }
                 },
         ) {
-            val base = fit(plan.frame, size, PAD.toPx())
+            val base = fit(plan.frame, size, PAD.toPx(), maxOf(PAD, headerPad).toPx())
             val t = PlanTransform(base.scale * zoom, base.tx * zoom + pan.x, base.tz * zoom + pan.y)
             drawStorey(storey, paths, t, selection, fine = true)
             drawNames(storey, labels, selection, t, measurer, compact)
@@ -315,7 +368,15 @@ fun CostPlanPicker(
 
 /** Names inside the rooms, and each chosen room's share as a badge. A name that does not fit is cut with an ellipsis. */
 private fun DrawScope.drawNames(storey: StoreyPlan, labels: Map<String, String>, selection: PlanSelection, t: PlanTransform, measurer: TextMeasurer, compact: Boolean) {
-    val nameStyle = TextStyle(color = PlanInk.Name, fontSize = if (compact) 10.sp else 11.sp, textAlign = TextAlign.Center, fontWeight = FontWeight.Medium)
+    // K1.8: a plan's room names: condensed capitals, a little tracking, quiet ink.
+    val nameStyle = TextStyle(
+        color = PlanInk.Name,
+        fontFamily = MeasureFamily,
+        fontSize = if (compact) 10.sp else 11.sp,
+        letterSpacing = 0.06.em,
+        textAlign = TextAlign.Center,
+        fontWeight = FontWeight.SemiBold,
+    )
     val badgeStyle = TextStyle(color = PlanInk.OnBadge, fontSize = 11.sp, fontWeight = FontWeight.Bold)
     for (r in storey.regions) {
         val tl = t.toScreen(PlanPoint(r.bounds.minX, r.bounds.minZ))
@@ -327,7 +388,7 @@ private fun DrawScope.drawNames(storey: StoreyPlan, labels: Map<String, String>,
         val badge: TextLayoutResult? = chosen?.let { measurer.measure("${percentText(it.second)} %", badgeStyle) }
         val badgeH = badge?.let { it.size.height + 4.dp.toPx() } ?: 0f
         val name: TextLayoutResult? = if (w >= 34.dp.toPx() && h >= 20.dp.toPx()) {
-            val text = labels[r.id].orEmpty()
+            val text = labels[r.id].orEmpty().uppercase(com.buildplan.preview.PRODUCT_LOCALE)
             val maxWidth = max(1, (w * 0.9f).roundToInt())
             // a second line only between words: a word too long for the room is cut with an ellipsis, never split
             val wordsFit = text.split(' ').all { measurer.measure(it, nameStyle).size.width <= maxWidth }

@@ -935,8 +935,11 @@
     <string name="costs_date_change">Zmień datę</string>
     <string name="costs_date_ok">Wybierz</string>
     <string name="costs_category">Kategoria</string>
-    <string name="costs_category_all">Wszystkie (%1$d)</string>
-    <string name="costs_category_fewer">Mniej kategorii</string>
+    <string name="costs_category_none">Wybierz</string>
+    <string name="costs_category_open">Pokaż kategorie</string>
+    <string name="costs_category_close">Zwiń kategorie</string>
+    <string name="costs_category_recent">Ostatnio używane</string>
+    <string name="costs_category_every">Wszystkie kategorie</string>
     <string name="costs_category_custom">Własna kategoria</string>
     <string name="costs_category_custom_label">Nazwa kategorii</string>
     <string name="costs_category_custom_add">Dodaj</string>
