@@ -373,7 +373,7 @@ fun CostPlanPicker(
                             }
                         } while (event.changes.any { it.pressed })
                         if (!multi && !handled && travelled <= viewConfiguration.touchSlop) {
-                            val base = fit(plan.frame, Size(size.width.toFloat(), size.height.toFloat()), PAD.toPx())
+                            val base = fit(plan.frameOf(currentStorey), Size(size.width.toFloat(), size.height.toFloat()), PAD.toPx())
                             val t = PlanTransform(base.scale * zoom, base.tx * zoom + pan.x, base.tz * zoom + pan.y)
                             val slop = TAP_REACH.toPx() / t.scale
                             when (val hit = currentStorey.hit(t.toPlan(down.position), slop.toDouble())) {
@@ -386,7 +386,7 @@ fun CostPlanPicker(
                 },
         ) {
             val drawn = paths ?: return@Canvas
-            val base = fit(plan.frame, size, PAD.toPx())
+            val base = fit(plan.frameOf(storey), size, PAD.toPx())
             val t = PlanTransform(base.scale * zoom, base.tx * zoom + pan.x, base.tz * zoom + pan.y)
             drawStorey(storey, drawn, t, selection, fine = true)
             drawNames(storey, labels, selection, t, measurer, compact)

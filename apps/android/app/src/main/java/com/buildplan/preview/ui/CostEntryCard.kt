@@ -1198,7 +1198,7 @@ private fun PlanTargetSection(draft: CostDraft, choices: CostTargetChoices) {
         label = "plans",
     )
     Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-        PlanGrid(count = plan.storeys.size, aspect = (plan.frame.depth / maxOf(plan.frame.width, 0.5)).toFloat()) { index, mapModifier ->
+        PlanGrid(widths = plan.storeys.map { plan.frameOf(it).width.toFloat() }, depth = plan.frame.depth.toFloat()) { index, mapModifier ->
             val storey = plan.storeys[index]
             val storeyKey = plan.storeyKeyOf(storey.levelId) ?: "LEVEL#${storey.levelIndex}"
             val storeyName = storeyLabel(choices.storey(storeyKey) ?: storeyChoiceOf(storey))
@@ -1261,25 +1261,54 @@ private fun PlanTargetSection(draft: CostDraft, choices: CostTargetChoices) {
 
 /**
  * The storeys' plans, two to a row across the card's whole width (K1.9: they bleed into the card's side padding, a small
- * gap between them), each cell the same size — so every plan, fitted to the house's one frame, is drawn at one scale. A
- * lone last plan keeps the cell's size and stands centred. A cell's height follows the house's proportions ([aspect],
- * depth over width), held within reason.
+ * gap between them). K1.10: each cell is as wide as its own storey ([planRowCells]) at one shared scale and height, so a
+ * narrower storey leaves no empty strip and both plans grow into the width it frees.
  */
 @Composable
-private fun PlanGrid(count: Int, aspect: Float, cell: @Composable (index: Int, mapModifier: Modifier) -> Unit) {
+private fun PlanGrid(widths: List<Float>, depth: Float, cell: @Composable (index: Int, mapModifier: Modifier) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth().bleed(PLAN_BLEED)) {
-        val cols = PLAN_COLUMNS.coerceIn(1, maxOf(1, count))
-        val gap = PLAN_GAP
-        val cellW = (maxWidth - gap * (PLAN_COLUMNS - 1)) / PLAN_COLUMNS
-        val mapH = (cellW * aspect.coerceIn(0.55f, 1.3f)).coerceAtMost(PLAN_MAX_HEIGHT)
-        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
-            for (row in (0 until count).chunked(cols)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap, Alignment.CenterHorizontally)) {
-                    for (i in row) cell(i, Modifier.width(cellW).height(mapH))
+        val density = LocalDensity.current
+        val rows = widths.indices.chunked(PLAN_COLUMNS)
+        val available = maxWidth
+        Column(verticalArrangement = Arrangement.spacedBy(PLAN_GAP)) {
+            for (row in rows) {
+                val cells = with(density) {
+                    planRowCells(
+                        widths = row.map { widths[it] },
+                        depth = depth,
+                        availablePx = available.toPx(),
+                        gapPx = PLAN_GAP.toPx(),
+                        padPx = PLAN_PAD.toPx(),
+                        maxHeightPx = PLAN_MAX_HEIGHT.toPx(),
+                    )
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(PLAN_GAP, Alignment.CenterHorizontally)) {
+                    row.forEachIndexed { k, i ->
+                        val c = cells[k]
+                        cell(i, with(density) { Modifier.width(c.width.toDp()).height(c.height.toDp()) })
+                    }
                 }
             }
         }
     }
+}
+
+/** One plan's cell on screen, in pixels. */
+internal data class PlanCell(val width: Float, val height: Float)
+
+/**
+ * K1.10: the plans of one row share one scale (metres per pixel) and one height; each takes the width its own storey
+ * needs (+ [padPx] each side), so a storey without the garage leaves no empty strip and the freed width enlarges both.
+ * The scale is the largest at which the row fits [availablePx] and no plan is taller than [maxHeightPx].
+ */
+internal fun planRowCells(widths: List<Float>, depth: Float, availablePx: Float, gapPx: Float, padPx: Float, maxHeightPx: Float): List<PlanCell> {
+    if (widths.isEmpty()) return emptyList()
+    val w = widths.map { maxOf(it, 0.5f) }
+    val d = maxOf(depth, 0.5f)
+    val free = availablePx - gapPx * (w.size - 1) - 2 * padPx * w.size
+    val scale = maxOf(0f, minOf(free / w.sum(), (maxHeightPx - 2 * padPx) / d))
+    val h = d * scale + 2 * padPx
+    return w.map { PlanCell(it * scale + 2 * padPx, h) }
 }
 
 /** Widen a child by [by] on each side, past its parent's padding (the plans use the card's whole width). */
@@ -1590,6 +1619,9 @@ private val ICON_SEGMENT_WIDTH = 52.dp
 /** K1.9: the plans, two to a row, reach this far into the card's side padding, with this gap between them. */
 private val PLAN_BLEED = 10.dp
 private val PLAN_GAP = 6.dp
+
+/** Must equal the picker's own margin round the house (CostPlanView PAD), so the cell's scale is the drawing's. */
+private val PLAN_PAD = 4.dp
 private const val PLAN_COLUMNS = 2
 
 /** A plan cell is never taller than this (a deep house), so the card still fits a phone unscrolled. */

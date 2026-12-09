@@ -167,6 +167,13 @@ class CostRegion(val region: PlanRegion, val storeyKey: String, val name: Region
 class CostPlan(val storeys: List<StoreyPlan>, val regions: List<CostRegion>, private val storeyKeys: Map<String, String>, val table: RoomTable?) {
     val frame: PlanBounds = FloorPlans.frame(storeys)
 
+    /**
+     * K1.10: one storey's own width under the house's common depth — a storey narrower than the house (an attic
+     * without the garage) is drawn without the garage's empty strip, at the same scale and height as the others.
+     */
+    fun frameOf(storey: StoreyPlan): PlanBounds =
+        if (storey.bounds.isEmpty) frame else PlanBounds(storey.bounds.minX, frame.minZ, storey.bounds.maxX, frame.maxZ)
+
     val isEmpty: Boolean get() = storeys.isEmpty()
 
     val hasRegions: Boolean get() = regions.isNotEmpty()
