@@ -5,11 +5,9 @@ import com.buildplan.preview.ui.LensMath
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.hypot
 
 /**
- * K1.8: the liquid glass's lens as arithmetic — clear in the middle, bent inward along the rim, never folding the
- * picture, and exactly invertible (the mesh path draws with the inverse, the shader with the forward map).
+ * The shader's lens is clear in the middle and bends inward at the rim without folding.
  */
 class LensMathTest {
     private val w = 400f
@@ -56,36 +54,6 @@ class LensMathTest {
     }
 
     @Test
-    fun `the depth map has an exact inverse`() {
-        var x = 0f
-        while (x <= band * 2) {
-            assertEquals("depth $x", x, LensMath.screenDepth(LensMath.sampleDepth(x, band), band), 1e-3f)
-            x += 0.5f
-        }
-        // backdrop nearer the edge than A is shown by no point of the glass: placed outside it
-        assertTrue(LensMath.screenDepth(LensMath.STRENGTH * band * 0.5f, band) < 0f)
-    }
-
-    @Test
-    fun `refract and unrefract undo each other over the whole pane, corners included`() {
-        val p = FloatArray(2)
-        val q = FloatArray(2)
-        var worst = 0f
-        var y = 0.5f
-        while (y < h) {
-            var x = 0.5f
-            while (x < w) {
-                LensMath.refract(x, y, w, h, corner, band, p)
-                LensMath.unrefract(p[0], p[1], w, h, corner, band, q)
-                worst = maxOf(worst, hypot(q[0] - x, q[1] - y))
-                x += 3f
-            }
-            y += 3f
-        }
-        assertTrue("worst round trip $worst px", worst < 0.02f)
-    }
-
-    @Test
     fun `the refraction looks inward along the corner's radius`() {
         val p = FloatArray(2)
         // the top-left corner's arc, at 45°: the backdrop point lies on the line to the corner's centre
@@ -95,30 +63,6 @@ class LensMathTest {
         LensMath.refract(x + 1f, y + 1f, w, h, corner, band, p)
         assertEquals(p[0] - c, p[1] - c, 1e-3f)
         assertTrue(p[0] > x + 1f)
-    }
-
-    @Test
-    fun `the mesh places every picture point where the glass shows it`() {
-        val cols = 20
-        val rows = 7
-        val verts = LensMath.meshVertices(w, h, corner, band, -2f, -3f, w + 4f, h + 6f, cols, rows)
-        assertEquals((cols + 1) * (rows + 1) * 2, verts.size)
-        val p = FloatArray(2)
-        // a vertex in the clear middle stands on its own picture point
-        val k = (rows / 2) * (cols + 1) + cols / 2
-        val px = -2f + (w + 4f) * (cols / 2) / cols
-        val py = -3f + (h + 6f) * (rows / 2) / rows
-        assertEquals(px, verts[k * 2], 1e-3f)
-        assertEquals(py, verts[k * 2 + 1], 1e-3f)
-        // and every vertex inside the pane shows, through the forward lens, its picture point
-        for (j in 0..rows) for (i in 0..cols) {
-            val vx = verts[(j * (cols + 1) + i) * 2]
-            val vy = verts[(j * (cols + 1) + i) * 2 + 1]
-            if (vx < 0.5f || vy < 0.5f || vx > w - 0.5f || vy > h - 0.5f) continue
-            LensMath.refract(vx, vy, w, h, corner, band, p)
-            assertEquals(-2f + (w + 4f) * i / cols, p[0], 0.02f)
-            assertEquals(-3f + (h + 6f) * j / rows, p[1], 0.02f)
-        }
     }
 
     @Test

@@ -92,7 +92,7 @@ import kotlin.math.roundToInt
 
 /**
  * The plan's inks on the card's glass. Each keeps its contrast over the palest pane the adaptive tint allows
- * ([GlassRecipe]; `PlanInkContrastTest`): the exterior walls as the card's ink (7:1), the partitions and the names as
+ * (`CostCardCompactTest`): the exterior walls as the card's ink (7:1), the partitions and the names as
  * its muted ink (4.5:1), the door and window symbols as a graphic (3:1).
  */
 object PlanInk {

@@ -144,7 +144,7 @@ fun CostCounterPill(total: Money, onOpen: () -> Unit, modifier: Modifier = Modif
     }
     val text = stringResource(R.string.costs_counter, MoneyText.format(Money(shown, total.currency)))
     val exact = stringResource(R.string.costs_counter, MoneyText.format(total))
-    GlassSurface(modifier = modifier, shape = RoundedCornerShape(Radius.pill)) {
+    GlassSurface(modifier = modifier, shape = RoundedCornerShape(Radius.pill), bright = true) {
         Row(
             Modifier
                 .heightIn(min = Sizes.touch)
@@ -155,9 +155,9 @@ fun CostCounterPill(total: Money, onOpen: () -> Unit, modifier: Modifier = Modif
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Space.s),
         ) {
-            Icon(ShellIcons.receipt, contentDescription = null, tint = Palette.Ink, modifier = Modifier.size(Sizes.iconSmall))
+            Icon(ShellIcons.receipt, contentDescription = null, tint = glassInk(), modifier = Modifier.size(Sizes.iconSmall))
             // Tabular figures (K1.7): the count-up does not jitter the pill's width digit by digit.
-            Text(text, style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"), color = Palette.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.clearAndSetSemantics { })
+            Text(text, style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"), color = glassInk(), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.clearAndSetSemantics { })
         }
     }
 }
@@ -173,7 +173,7 @@ fun CostFabTile(onOpen: () -> Unit) {
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(CostIcons.plus, contentDescription = null, tint = Palette.Ink, modifier = Modifier.size(Sizes.icon))
+        Icon(CostIcons.plus, contentDescription = null, tint = glassInk(), modifier = Modifier.size(Sizes.icon))
     }
 }
 
@@ -190,8 +190,8 @@ fun CostMenu(onAdd: () -> Unit, onClose: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Space.m),
         ) {
-            Icon(CostIcons.plus, contentDescription = null, tint = Palette.Accent, modifier = Modifier.size(Sizes.icon))
-            Text(stringResource(R.string.costs_menu_add), style = MaterialTheme.typography.bodyLarge, color = Palette.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Icon(CostIcons.plus, contentDescription = null, tint = glassAccent(), modifier = Modifier.size(Sizes.icon))
+            Text(stringResource(R.string.costs_menu_add), style = MaterialTheme.typography.bodyLarge, color = glassInk(), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             val close = stringResource(R.string.costs_fab_close)
             Box(
                 Modifier
@@ -200,7 +200,7 @@ fun CostMenu(onAdd: () -> Unit, onClose: () -> Unit) {
                     .semantics { contentDescription = close },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(ShellIcons.close, contentDescription = null, tint = Palette.InkMuted, modifier = Modifier.size(Sizes.iconSmall))
+                Icon(ShellIcons.close, contentDescription = null, tint = glassMuted(), modifier = Modifier.size(Sizes.iconSmall))
             }
         }
         val soon = stringResource(R.string.costs_menu_scan_soon)
@@ -214,14 +214,14 @@ fun CostMenu(onAdd: () -> Unit, onClose: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Space.m),
         ) {
-            Icon(CostIcons.camera, contentDescription = null, tint = Palette.InkFaint, modifier = Modifier.size(Sizes.icon))
+            Icon(CostIcons.camera, contentDescription = null, tint = glassMuted().copy(alpha = 0.75f), modifier = Modifier.size(Sizes.icon))
             // Two lines at most, broken between words (at font scale 1.3 one line cut "paragon" short).
-            Text(stringResource(R.string.costs_menu_scan), style = MaterialTheme.typography.bodyLarge, color = Palette.InkFaint, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Text(stringResource(R.string.costs_menu_scan), style = MaterialTheme.typography.bodyLarge, color = glassMuted().copy(alpha = 0.75f), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             // K1.6: one short word in a badge instead of a second line of small print.
             Text(
                 soon,
                 style = MaterialTheme.typography.labelSmall,
-                color = Palette.InkMuted,
+                color = glassMuted(),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier

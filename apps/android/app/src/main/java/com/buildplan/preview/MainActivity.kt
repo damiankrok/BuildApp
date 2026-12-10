@@ -68,7 +68,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             PreviewTheme {
                 val model: PreviewViewModel = viewModel()
-                surface?.let { model.renderSurfaceKind = it }
+                model.renderSurfaceOverride = surface
                 if (withoutBundled) model.hideBundled()
                 val analyzer: AnalyzerViewModel = viewModel()
                 val progress: ProgressViewModel = viewModel()

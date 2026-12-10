@@ -237,6 +237,7 @@ class FilamentModelRenderer(
      * the values the viewer was created with.
      */
     private fun applyLook(look: PresentationLook) {
+        lookHasGround = look.ground != null
         skybox?.setColor(look.background[0], look.background[1], look.background[2], 1.0f)
         val lights = engine.lightManager
         val sun = lights.getInstance(sunEntity)
@@ -528,6 +529,7 @@ class FilamentModelRenderer(
 
     /** v3.57.0: the scenery round the house (`presentation.Scenery`), or null for a scene with nothing standing. */
     private var scenery: SceneryEntities? = null
+    private var lookHasGround = false
 
     /**
      * Show the scenery where it belongs and move it to [clockMs] of the house's clock: in a look that lays a ground,
@@ -538,10 +540,9 @@ class FilamentModelRenderer(
     fun setScenery(enabled: Boolean, clockMs: Long, nowMs: Long): Boolean {
         val state = currentState ?: return false
         val items = scenery ?: return false
-        val look = state.presentation.look(state.style, state.effects)
-        val show = enabled && state.presentation.showsScenery && look.ground != null && state.construction == null && !state.isIsolating
+        val show = enabled && state.presentation.showsScenery && lookHasGround && state.construction == null && !state.isIsolating
         val changed = items.update(engine, filamentScene, show, clockMs, nowMs)
-        val sheetWanted = look.ground != null && !show
+        val sheetWanted = lookHasGround && !show
         if (sheetWanted != groundShown) {
             ground?.let { if (sheetWanted) filamentScene.addEntity(it.entity) else filamentScene.removeEntity(it.entity) }
             groundShown = sheetWanted

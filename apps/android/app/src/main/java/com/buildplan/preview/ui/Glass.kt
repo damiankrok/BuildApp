@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -31,38 +33,18 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.random.Random
 
-/**
- * The one material the 3D chrome is made of: smoky matte glass over the house
- * (OWNER, variant C "Minimalny dok").
- *
- * What it is, layer by layer, all drawn by Compose in the window above the
- * model: a soft depth falling outside the shape (concentric low-alpha rings,
- * never under the glass, so the glass stays clear), a translucent graphite
- * tint, a sheen across the top half, a fixed fine grain that makes the tint
- * read as frosted rather than as flat plastic, and a hairline rim brighter
- * along the top edge.
- *
- * What it is NOT: a backdrop blur. The model is drawn by Filament into its own
- * `SurfaceView`, a separate layer composited by the system under the window;
- * Compose's `Modifier.blur` blurs only the window's own content (the glass's
- * children), and the window cannot sample the surface beneath it. A true blur
- * would need the scene drawn twice or read back from the GPU every frame —
- * neither is done. The matte look comes from the tint, grain and rim alone,
- * and every piece of it is drawn only when the glass itself redraws (a static
- * cached grain, no animation, no per-frame cost at rest).
- *
- * Text on it is always ink or muted ink; the tint is dense enough that ink
- * stays above 7:1 over the palest wall of the model. A pane over another pane
- * takes [Palette.GlassOpaque] — glass is a one-layer material, and two tints
- * stacked never reach cover.
- *
- * A pane is solid to the finger. Compose lets a touch fall through any area
- * with no pointer handling of its own, and under every pane is the model,
- * whose handler would orbit the camera or pick a wall from behind a label.
- * The pane therefore takes part in hit testing over its whole area without
- * consuming anything, so its own buttons still work and the model behind it
- * is left alone.
- */
+internal val LocalBrightGlass = staticCompositionLocalOf { false }
+
+@Composable
+internal fun glassInk() = if (LocalBrightGlass.current) Palette.GlassInk else Palette.Ink
+
+@Composable
+internal fun glassMuted() = if (LocalBrightGlass.current) Palette.GlassMuted else Palette.InkMutedOnGlass
+
+@Composable
+internal fun glassAccent() = if (LocalBrightGlass.current) Palette.GlassAccent else Palette.Accent
+
+/** Glass with an optional live filter over the 3D viewport. Content stays sharp above the filter. */
 @Composable
 fun GlassSurface(
     modifier: Modifier = Modifier,
@@ -75,6 +57,7 @@ fun GlassSurface(
      * that stands over another pane (glass is a one-layer material) or must be opaque (the undo notice).
      */
     liquid: Boolean = true,
+    bright: Boolean = false,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val glass = rememberLiquidGlass(liquid)
@@ -82,9 +65,10 @@ fun GlassSurface(
         modifier = modifier
             .solidToFinger()
             .placeLiquid(glass)
-            .matteGlass(shape, { tint }, rim, { depth }, liquid = glass),
-        content = content,
-    )
+            .matteGlass(shape, { if (bright) Palette.GlassLight else tint }, rim, { depth }, liquid = glass, clearFinish = { bright }),
+    ) {
+        CompositionLocalProvider(LocalBrightGlass provides bright) { content() }
+    }
 }
 
 /**
@@ -104,10 +88,7 @@ fun Modifier.matteGlass(shape: Shape, tint: Color = Palette.Glass, rim: Boolean 
  * the top start; the fixed grain; the content; and a bevel — a light stroke over the top 24 dp only, the edge
  * catching the light, fading to nothing down the sides.
  *
- * K1.8: with a [liquid] glass and a copy of the house, the pane is liquid glass instead ([LiquidGlass]): the house
- * through the lens, milk, the adaptive tint ([GlassRecipe]) in place of [tint], no sheen and no grain, and the light on
- * the rim. [liquidAmount] (0 … 1) blends from the matte glass to it — a card growing out of the "+" while its frost
- * arrives; the frost's own fade-in is the glass's.
+ * The GPU filter is drawn before the tint and content. Light chrome uses a thin finish in both rendering modes.
  */
 fun Modifier.matteGlass(
     shape: Shape,
@@ -115,16 +96,16 @@ fun Modifier.matteGlass(
     rim: Boolean = true,
     depth: () -> Dp = { Depth.tile },
     liquid: LiquidGlass? = null,
-    liquidAmount: () -> Float = { 1f },
+    clearFinish: () -> Boolean = { false },
 ): Modifier =
     this
-        .softDepth(shape, depth)
+        .softDepth(shape) { if (clearFinish()) depth() * 0.5f else depth() }
         .drawWithCache {
             val outline = shape.createOutline(size, layoutDirection, this)
             val hairline = 1.dp.toPx()
             onDrawBehind {
                 // Outside the clip: half of a 2 dp stroke lands outside the glass, a 1 dp dark line round it.
-                if (rim) drawOutline(outline, Palette.GlassContact, style = Stroke(width = hairline * 2))
+                if (rim) drawOutline(outline, Palette.GlassContact, style = Stroke(width = hairline * 2), alpha = if (clearFinish()) 0.4f else 1f)
             }
         }
         .clip(shape)
@@ -141,27 +122,21 @@ fun Modifier.matteGlass(
             val rimWidth = 1.dp.toPx()
             val corner = outline.cornerPx()
             onDrawWithContent {
-                val house = liquid?.house
-                val amount = if (house != null) (liquid.fade() * liquidAmount()).coerceIn(0f, 1f) else 0f
-                val matte = 1f - amount
-                if (house != null && amount > 0f) {
-                    drawLiquidBackdrop(house, liquid, corner, amount)
-                    drawLiquidTint(outline, androidx.compose.ui.graphics.lerp(tint(), liquidTint(house, liquid), amount), corner)
-                } else {
-                    drawOutline(outline, tint())
-                }
-                if (matte > 0f) {
-                    drawOutline(outline, sheen, alpha = matte)
-                    drawOutline(outline, GrainBrush, alpha = GRAIN_ALPHA * matte)
+                val live = drawLiveGlass(liquid, corner)
+                val clean = live || clearFinish()
+                drawOutline(outline, tint())
+                if (!clean) {
+                    drawOutline(outline, sheen)
+                    drawOutline(outline, GrainBrush, alpha = GRAIN_ALPHA)
                 }
                 drawContent()
                 if (rim) {
-                    if (matte > 0f) {
-                        // The stroke is centred on the clipped edge: half of it shows, a 1 dp bevel; the faint rest of the rim below.
-                        drawOutline(outline, Palette.GlassRimLow, style = Stroke(width = rimWidth * 2), alpha = matte)
-                        drawOutline(outline, bevel, style = Stroke(width = rimWidth * 2), alpha = matte)
+                    if (clean) {
+                        drawLiquidRim(outline, 1f)
+                    } else {
+                        drawOutline(outline, Palette.GlassRimLow, style = Stroke(width = rimWidth * 2))
+                        drawOutline(outline, bevel, style = Stroke(width = rimWidth * 2))
                     }
-                    drawLiquidRim(outline, amount)
                 }
             }
         }

@@ -166,9 +166,11 @@ private fun HouseWorkspaceContent(
     // K1: the cost list, an in-window modal sheet (the entry card and the notice stand over it); hidden for a guest.
     var costListOpen by rememberSaveable { mutableStateOf(false) }
     val costsShown = !model.guestMode && costs.enabled && model.screen is ScreenState.Ready
-    // K1.6: the "+" glass the entry card grows out of, and the frosted copy of the house behind the card.
+    // The "+" glass the entry card grows out of.
     val costCard = remember { CostCardLink() }
-    val backdrop = remember { HouseBackdrop() }
+    val backdrop = if (android.os.Build.VERSION.SDK_INT >= 31 && model.canUseLiveGlass && model.liveGlass) {
+        remember { HouseBackdrop() }
+    } else null
     if (!costsShown && (costListOpen || costs.draft != null)) {
         LaunchedEffect(Unit) {
             costListOpen = false
@@ -355,20 +357,6 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         if (motion.reduced || context.costCard.alive) costMorph.snapTo(to) else costMorph.animateTo(to, if (costMenuOpen) motion.morphOpen() else motion.morphClose())
     }
     if (!context.costsShown && costMenuOpen) LaunchedEffect(Unit) { costMenuOpen = false }
-    // K1.8: the liquid glass's backdrop follows the house while the workspace shows it (every pane reads one copy);
-    // K1.9: while the "+" menu is up (modal: the camera stands) the copy is held, taken again only for a camera move.
-    val backdrop = LocalHouseBackdrop.current
-    val backdropScope = androidx.compose.runtime.rememberCoroutineScope()
-    DisposableEffect(backdrop) {
-        backdrop?.ensure(backdropScope)
-        onDispose { backdrop?.release() }
-    }
-    if (costMenuOpen && backdrop != null) {
-        DisposableEffect(backdrop) {
-            backdrop.hold()
-            onDispose { backdrop.unhold() }
-        }
-    }
     BackHandler(enabled = costMenuOpen) { costMenuOpen = false }
 
     BackHandler(enabled = open != null) { openName = null }
@@ -459,7 +447,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
             model.turntablePaused = open != null || details || sheet != null || costMenuOpen || context.costsOverlay
         }
         val sheetMax = minOf(SHEET_MAX, maxHeight * 0.55f)
-        Viewport(scene = scene, model = model, modifier = Modifier.fillMaxSize())
+        Viewport(scene = scene, model = model, modifier = Modifier.fillMaxSize(), modalChrome = costMenuOpen || context.costsOverlay)
         ModelShades()
 
         BoxWithConstraints(
@@ -696,6 +684,8 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
                 },
                 restAlpha = { recede },
                 onGlass = { rect, p -> context.costCard.seen(rect, p) },
+                brightTile = true,
+                brightPanel = true,
             )
         }
 
@@ -797,6 +787,7 @@ private fun DockGlass(
         tileContent = tile,
         panelContent = content,
         restAlpha = restAlpha,
+        brightTile = true,
     )
 }
 
@@ -832,7 +823,7 @@ private fun HousePill(scene: ModelScene, context: Context) {
         context.model.switchGuestMode(!guest)
         android.widget.Toast.makeText(appContext, if (guest) switchedToFull else switchedToGuest, android.widget.Toast.LENGTH_SHORT).show()
     }
-    GlassSurface(shape = RoundedCornerShape(Radius.pill)) {
+    GlassSurface(shape = RoundedCornerShape(Radius.pill), bright = true) {
         Row(
             Modifier
                 .heightIn(min = Sizes.touch)
@@ -846,10 +837,10 @@ private fun HousePill(scene: ModelScene, context: Context) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Space.s),
         ) {
-            Icon(ShellIcons.house, contentDescription = null, tint = Palette.Ink, modifier = Modifier.size(Sizes.iconSmall))
-            Text(name, style = MaterialTheme.typography.titleSmall, color = Palette.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Icon(ShellIcons.house, contentDescription = null, tint = glassInk(), modifier = Modifier.size(Sizes.iconSmall))
+            Text(name, style = MaterialTheme.typography.titleSmall, color = glassInk(), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             if (badge != null && !guest) Badge(badge)
-            if (!guest) Icon(ShellIcons.chevronDown, contentDescription = null, tint = Palette.InkMutedOnGlass, modifier = Modifier.size(Sizes.iconSmall))
+            if (!guest) Icon(ShellIcons.chevronDown, contentDescription = null, tint = glassMuted(), modifier = Modifier.size(Sizes.iconSmall))
         }
     }
 }
@@ -860,7 +851,7 @@ private fun Badge(text: String) {
     Text(
         text,
         style = MaterialTheme.typography.labelMedium,
-        color = Palette.Accent,
+        color = glassAccent(),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         // A filled mint wash, not an outline (round D): a small badge, not a second button.
@@ -879,7 +870,7 @@ private fun Badge(text: String) {
  */
 @Composable
 private fun HeaderCapsule(model: PreviewViewModel, context: Context, modifier: Modifier = Modifier) {
-    GlassSurface(modifier = modifier, shape = RoundedCornerShape(Radius.pill)) {
+    GlassSurface(modifier = modifier, shape = RoundedCornerShape(Radius.pill), bright = true) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             val fitLabel = stringResource(if (model.fittedHere) R.string.fit_home else R.string.tool_fit)
             IconButton(
@@ -888,7 +879,7 @@ private fun HeaderCapsule(model: PreviewViewModel, context: Context, modifier: M
             ) {
                 // Its two stages are seen, not only spoken: a frame fits, a house goes home (round D).
                 androidx.compose.animation.Crossfade(targetState = model.fittedHere, animationSpec = LocalMotionPolicy.current.enter(), label = "fitGlyph") { home ->
-                    Icon(if (home) ShellIcons.house else ShellIcons.fit, contentDescription = null, tint = Palette.Ink, modifier = Modifier.size(Sizes.icon))
+                    Icon(if (home) ShellIcons.house else ShellIcons.fit, contentDescription = null, tint = glassInk(), modifier = Modifier.size(Sizes.icon))
                 }
             }
             Box(Modifier.width(1.dp).height(Sizes.touch - Space.xl).background(Palette.GlassRimHigh.copy(alpha = 0.5f)))
@@ -956,7 +947,7 @@ private fun MoreMenu(model: PreviewViewModel, context: Context) {
     Box {
         val more = stringResource(R.string.header_more)
         IconButton(onClick = { looks = false; expanded = true }, modifier = Modifier.size(Sizes.touch).semantics { contentDescription = more }) {
-            Icon(ShellIcons.more, contentDescription = null, tint = Palette.Ink, modifier = Modifier.size(Sizes.icon))
+            Icon(ShellIcons.more, contentDescription = null, tint = glassInk(), modifier = Modifier.size(Sizes.icon))
         }
         DropdownMenu(
             expanded = expanded,
@@ -1007,6 +998,19 @@ private fun MoreMenu(model: PreviewViewModel, context: Context) {
                 colors = colors,
                 modifier = Modifier.heightIn(min = Sizes.touch),
             )
+            if (model.canUseLiveGlass) {
+                val mode = stringResource(if (model.liveGlass) R.string.menu_glass_live else R.string.menu_glass_economy)
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.menu_glass_mode, mode), style = MaterialTheme.typography.bodyLarge) },
+                    leadingIcon = { Icon(ShellIcons.look, contentDescription = null, modifier = Modifier.size(Sizes.icon)) },
+                    onClick = {
+                        expanded = false
+                        model.toggleGlassMode()
+                    },
+                    colors = colors,
+                    modifier = Modifier.heightIn(min = Sizes.touch),
+                )
+            }
             // v3.56.0: everything the house does by itself (the entrance, the sway, the sun, an element opening)
             ToggleItem(
                 label = stringResource(R.string.menu_alive),

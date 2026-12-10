@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -47,9 +48,12 @@ fun Viewport(
     scene: ModelScene,
     model: PreviewViewModel,
     modifier: Modifier = Modifier,
+    modalChrome: Boolean = false,
 ) {
     val context = LocalContext.current
-    val canvas = remember { FilamentCanvas(context, model.renderSurfaceKind) }
+    val surface = model.renderSurfaceKind
+    val canvas = remember(surface) { FilamentCanvas(context, surface) }
+    val modal by androidx.compose.runtime.rememberUpdatedState(modalChrome)
     val viewportDescription = stringResource(R.string.viewport_description)
     val a11yLabels = listOf(
         R.string.a11y_turn_left, R.string.a11y_turn_right, R.string.a11y_turn_up, R.string.a11y_turn_down,
@@ -78,31 +82,9 @@ fun Viewport(
         onDispose { if (model.renderDiagnostics === canvas.diagnostics) model.renderDiagnostics = null }
     }
 
-    // K1.6/K1.8: the liquid glass's backdrop — a small copy of this surface, taken only when it has drawn something new.
     val backdrop = LocalHouseBackdrop.current
     DisposableEffect(canvas, backdrop) {
-        if (backdrop != null) {
-            val copy: (Int, android.graphics.Bitmap?, (android.graphics.Bitmap?) -> Unit) -> Unit = { scale, reuse, done -> canvas.snapshot(scale, reuse, done) }
-            backdrop.source = copy
-            // K1.9: the glass is taken again for a camera move, not for every frame of the smoke ([refreshWanted])
-            backdrop.camera = { model.pose }
-            // K1.7: the frosted glass follows the house only when it has drawn something new.
-            backdrop.frames = { canvas.diagnostics.framesRendered.get() }
-            backdrop.sourceOrigin = {
-                val at = IntArray(2)
-                canvas.view.getLocationInWindow(at)
-                androidx.compose.ui.unit.IntOffset(at[0], at[1])
-            }
-            backdrop.sourceSize = { androidx.compose.ui.unit.IntSize(canvas.view.width, canvas.view.height) }
-            onDispose {
-                if (backdrop.source === copy) {
-                    backdrop.source = null
-                    backdrop.release()
-                }
-            }
-        } else {
-            onDispose { }
-        }
+        onDispose { if (android.os.Build.VERSION.SDK_INT >= 31) backdrop?.release() }
     }
 
     // Upload geometry once per model, never per frame. Keyed on the scene
@@ -151,24 +133,20 @@ fun Viewport(
             // v3.58.0: the pieces being laid — a deck's boards; v3.59.0: a roof's rafters, battens and tiles (as a wave)
             val assembled = canvas.modelRenderer.setAssemblies(model.assembliesAt())
             val waved = canvas.modelRenderer.setRoofBuilds(model.roofBuildsAt()) || assembled
-            val sun = alive && canvas.modelRenderer.setSunDrift(model.sunDriftDeg())
-            // v3.57.0: the scenery round the house (the base, the trees, the little people), moved by the house's clock
-            val scenery = canvas.modelRenderer.setScenery(model.aliveOn && !model.isEntering, model.sceneryClockMs(), nowMs)
-            // Doors and windows on their way open or shut: their moving part's transform, then a frame.
+            // Sample ambient animation less often under an open pane, before updating Filament transforms.
+            val ambientDue = !modal || nowMs - lastAnimatedMs >= MODAL_ANIMATION_FRAME_MS
+            val ambient = if (ambientDue) {
+                lastAnimatedMs = nowMs
+                val sun = alive && canvas.modelRenderer.setSunDrift(model.sunDriftDeg())
+                val scenery = canvas.modelRenderer.setScenery(model.aliveOn && !model.isEntering, model.sceneryClockMs(), nowMs)
+                val smoke = canvas.modelRenderer.setSmoke(nowMs)
+                sun || scenery || smoke
+            } else false
             val opened = canvas.modelRenderer.setOpenings(model.opennessAt(nowMs))
-            // v3.55.3: the chimneys' smoke drifts in the as-built looks: a slow frame now and then, never at rest otherwise
-            val smoking = canvas.modelRenderer.setSmoke(nowMs)
             val camera = canvas.modelRenderer.setCamera(model.camera, model.poseAt(nowMs), model.contentInsets)
-            // Drawn only when something on screen changed (APK 1356): an idle house costs no GPU frames. A step of
-            // the idle turn asks for one frame only; the next step asks again (round D).
             when {
-                // while the entrance waits, frames are drawn although nothing changes: drawing them is the waiting
                 state || (camera && !turned) || model.isWarming -> FilamentCanvas.SETTLE_FRAMES
-                // K1.9: under a modal pane (the "+" menu, the cost card: a shade over the house, the glass's copy held) the
-                // house's own animations draw at most every MODAL_ANIMATION_FRAME_MS — they go on, a band of the house
-                // still lives above the card, but the main thread and the GPU are the card's
-                opened || model.openingsMoving(nowMs) || smoking || lifted || waved || sun || scenery ->
-                    if (backdrop?.held == true && nowMs - lastAnimatedMs < MODAL_ANIMATION_FRAME_MS) 0 else 1.also { lastAnimatedMs = nowMs }
+                opened || model.openingsMoving(nowMs) || lifted || waved || ambient -> 1
                 camera -> 1
                 else -> 0
             }
@@ -296,7 +274,11 @@ fun Viewport(
                 }
             },
     ) {
-        AndroidView(factory = { canvas.view }, modifier = Modifier.fillMaxSize())
+        val frame = Modifier.fillMaxSize()
+        val viewModifier = if (android.os.Build.VERSION.SDK_INT >= 31 && backdrop != null) backdrop.recordViewport(frame) else frame
+        androidx.compose.runtime.key(canvas) {
+            AndroidView(factory = { canvas.view }, modifier = viewModifier)
+        }
     }
 }
 

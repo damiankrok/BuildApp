@@ -108,7 +108,21 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
      * Which Android surface the viewport renders into. A launch extra can pick
      * the other one for a device comparison ([RenderSurfaceKind.EXTRA]).
      */
-    var renderSurfaceKind: RenderSurfaceKind = RenderSurfaceKind.DEFAULT
+    var renderSurfaceOverride: RenderSurfaceKind? = null
+
+    val renderSurfaceKind: RenderSurfaceKind
+        get() = renderSurfaceOverride ?: if (liveGlass && canUseLiveGlass) RenderSurfaceKind.TEXTURE_VIEW else RenderSurfaceKind.DEFAULT
+
+    val canUseLiveGlass: Boolean
+        get() = android.os.Build.VERSION.SDK_INT >= 31 && renderSurfaceOverride != RenderSurfaceKind.SURFACE_VIEW
+
+    var liveGlass by mutableStateOf(false)
+        private set
+
+    fun toggleGlassMode() {
+        liveGlass = !liveGlass
+        prefs.edit().putBoolean(KEY_LIVE_GLASS, liveGlass).apply()
+    }
 
     /** The counters of the viewport on screen now, or null when no viewport is composed. */
     @Volatile var renderDiagnostics: RenderDiagnostics? = null
@@ -177,6 +191,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     }
 
     init {
+        liveGlass = prefs.getBoolean(KEY_LIVE_GLASS, true)
         viewer = viewer.copy(
             grid = prefs.getBoolean(KEY_GRID, false),
             presentation = StartLook.of(prefs.getString(KEY_LOOK, null)),
@@ -1548,6 +1563,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
 
         /** The HDR look's effects quality last chosen (`EffectsQuality`). */
         const val KEY_EFFECTS = "effectsQuality"
+        const val KEY_LIVE_GLASS = "liveGlass"
 
         /** v3.56.0: the owner's names for a house's rooms, one entry per scene key. */
         const val KEY_ROOM_NAMES = "roomNames"

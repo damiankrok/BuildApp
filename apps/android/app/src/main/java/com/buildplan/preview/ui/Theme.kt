@@ -94,8 +94,7 @@ object Palette {
     val MarkUnused = Color(0xFF888888)
 
     /**
-     * Matte glass over the model: a smoky translucent tint. Not a blur — the model is drawn
-     * by Filament on its own surface, which the window cannot sample (see [GlassSurface]).
+     * Matte tint for dark glass over the model.
      * Round D: 88 % (was 78 %), so muted words on it keep 4.5:1 over every look's backdrop (HouseLooksTest).
      */
     val Glass = Color(0xE02A3038)
@@ -112,20 +111,11 @@ object Palette {
     /** The sheen across the top of the glass, fading out by its middle. */
     val GlassSheen = Color(0x17FFFFFF)
 
-    /**
-     * K1.6, thinned in K1.7: the cost chrome's tint over its frosted copy of the house ([HouseBackdrop], [Frost]).
-     * 42 % (was 72 %): the house — its colours, its shapes, its light — is more than half of what the glass shows;
-     * [Frost] folds the copy's glare, so the card's muted words ([InkMutedOnGlass]) keep 4.5:1 over its palest pixel
-     * and ink keeps 7:1 (CostCardGlassTest).
-     */
-    val GlassFrost = Color(0x6B1B2128)
-
-    /** K1.7: the milk in frosted glass — a faint white veil over the copy that makes it read as frosted, not dimmed. */
-    val GlassMilk = Color(0x0FFFFFFF)
-
-    /** K1.7: the frosted glass's whole rim and its inner light along the top: the edge of a pane catching the light. */
-    val GlassRimFrost = Color(0x29FFFFFF)
-    val GlassInnerLight = Color(0x14FFFFFF)
+    val GlassLight = Color(0x94F7FAFF)
+    val GlassForm = Color(0xD2151B22)
+    val GlassInk = Color(0xFF101820)
+    val GlassMuted = Color(0xFF1B252E)
+    val GlassAccent = Color(0xFF073027)
 
     /** A pane over another pane, or a surface carrying a long list: glass is a one-layer material. */
     val GlassOpaque = Color(0xF2161B21)

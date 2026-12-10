@@ -245,6 +245,9 @@
     <string name="look_effects_full_description">Miękkie cienie, pełna poświata i cieniowanie</string>
     <string name="look_effects_light">Lżejsze</string>
     <string name="look_effects_light_description">Dla słabszego telefonu: płynniej, mniej detalu w świetle</string>
+    <string name="menu_glass_mode">Szkło: %1$s</string>
+    <string name="menu_glass_live">na żywo</string>
+    <string name="menu_glass_economy">oszczędne</string>
     <string name="menu_effects_light">Lżejsze efekty HDR</string>
     <string name="look_sunlight">W słońcu</string>
     <string name="look_sunlight_description">Mocny kontrast i ciemne kontury, czytelne na budowie</string>

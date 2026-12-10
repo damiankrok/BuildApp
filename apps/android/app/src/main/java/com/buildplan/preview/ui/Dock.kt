@@ -249,6 +249,8 @@ fun MorphSurface(
     onGlass: ((Rect, Float) -> Unit)? = null,
     /** K1.8: the workspace's liquid glass ([LiquidGlass]) — every tile and the panel it grows into, and the "+" menu. */
     liquid: Boolean = true,
+    brightTile: Boolean = false,
+    brightPanel: Boolean = false,
 ) {
     if (tile.isEmpty) return
     val glassSeen by rememberUpdatedState(onGlass)
@@ -270,7 +272,9 @@ fun MorphSurface(
         contents = listOf(
             {
                 if (tileShown) {
-                    Box(Modifier.graphicsLayer { alpha = tileAlpha(read()) }) { tileContent() }
+                    Box(Modifier.graphicsLayer { alpha = tileAlpha(read()) }) {
+                        androidx.compose.runtime.CompositionLocalProvider(LocalBrightGlass provides brightTile) { tileContent() }
+                    }
                 }
             },
             {
@@ -293,7 +297,9 @@ fun MorphSurface(
                                 }
                             }
                             .then(if (live) Modifier else Modifier.clearAndSetSemantics {}),
-                    ) { panelContent() }
+                    ) {
+                        androidx.compose.runtime.CompositionLocalProvider(LocalBrightGlass provides brightPanel) { panelContent() }
+                    }
                 }
             },
         ),
@@ -318,9 +324,16 @@ fun MorphSurface(
             .solidToFinger()
             .matteGlass(
                 shape,
-                tint = { lerp(Palette.Glass, Palette.GlassDense, growOf(read())) },
+                tint = {
+                    lerp(
+                        if (brightTile) Palette.GlassLight else Palette.Glass,
+                        if (brightPanel) Palette.GlassLight else Palette.GlassDense,
+                        growOf(read()),
+                    )
+                },
                 depth = { lerp(Depth.tile.value, Depth.panel.value, growOf(read())).dp },
                 liquid = glass,
+                clearFinish = { brightPanel || (brightTile && growOf(read()) < 0.5f) },
             ),
     ) { (tileMeasurables, panelMeasurables), _ ->
         val p = read()
@@ -404,7 +417,7 @@ fun LayersTileContent(state: ViewerState, isolatedName: String?, interactive: Bo
     val whole = state.visibility == VisibilityMode.ALL && !state.isIsolating
     TileRow(interactive = interactive, onClick = onOpen, onClickLabel = stringResource(R.string.dock_layers_open), state = spoken) {
         // A layer that leaves something out is marked in mint: the house is not whole now (said in words too).
-        Icon(state.visibility.mark(), contentDescription = null, tint = if (whole) Palette.Ink else Palette.Accent, modifier = Modifier.size(Sizes.icon))
+        Icon(state.visibility.mark(), contentDescription = null, tint = if (whole) glassInk() else glassAccent(), modifier = Modifier.size(Sizes.icon))
         TileWords(caption = stringResource(R.string.dock_view_caption), value = AnnotatedString(label), opens = true, modifier = Modifier.weight(1f))
     }
 }
@@ -438,7 +451,7 @@ fun StagesTileContent(view: ProgressView?, interactive: Boolean, onOpen: () -> U
                 Box(Modifier.size(Sizes.icon), contentAlignment = Alignment.Center) { PreviewMark() }
                 TileWords(caption = stringResource(R.string.dock_preview), value = AnnotatedString(shownName), modifier = Modifier.weight(1f))
                 IconButton(onClick = onReturn, enabled = interactive, modifier = Modifier.size(Sizes.touch).semantics { contentDescription = returnLabel }) {
-                    Icon(ShellIcons.close, contentDescription = null, tint = Palette.Ink, modifier = Modifier.size(Sizes.iconSmall))
+                    Icon(ShellIcons.close, contentDescription = null, tint = glassInk(), modifier = Modifier.size(Sizes.iconSmall))
                 }
             }
         } else {
@@ -464,7 +477,7 @@ private fun StagesTileState(view: ProgressView?, interactive: Boolean, onOpen: (
     // Spoken, the figure is named as the stage's own, so it is not heard as the house's progress.
     val spoken = listOfNotNull(value.text, current?.let { summary.currentStageCompletionPercent }?.let { stringResource(R.string.progress_stage_percent_spoken, it) }).joinToString(", ")
     TileRow(interactive = interactive, onClick = onOpen, onClickLabel = stringResource(R.string.dock_stages_open), state = spoken) {
-        Icon(ShellIcons.stages, contentDescription = null, tint = Palette.Ink, modifier = Modifier.size(Sizes.icon))
+        Icon(ShellIcons.stages, contentDescription = null, tint = glassInk(), modifier = Modifier.size(Sizes.icon))
         TileWords(caption = stringResource(R.string.dock_stages), value = value, figure = figure, opens = true, modifier = Modifier.weight(1f))
     }
 }
@@ -479,8 +492,8 @@ private fun TileWords(caption: String, value: AnnotatedString, modifier: Modifie
     val motion = LocalMotionPolicy.current
     Column(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xxs)) {
-            Text(caption, style = MaterialTheme.typography.labelMedium, color = Palette.InkMutedOnGlass, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            if (opens) Icon(ShellIcons.chevronUp, contentDescription = null, tint = Palette.InkMutedOnGlass, modifier = Modifier.size(CHEVRON_SIZE))
+            Text(caption, style = MaterialTheme.typography.labelMedium, color = glassMuted(), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            if (opens) Icon(ShellIcons.chevronUp, contentDescription = null, tint = glassMuted(), modifier = Modifier.size(CHEVRON_SIZE))
         }
         AnimatedContent(
             targetState = value to figure,
@@ -490,9 +503,9 @@ private fun TileWords(caption: String, value: AnnotatedString, modifier: Modifie
             modifier = Modifier.fillMaxWidth(),
         ) { (shown, measured) ->
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                Text(shown, style = MaterialTheme.typography.titleSmall, color = Palette.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Text(shown, style = MaterialTheme.typography.titleSmall, color = glassInk(), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 if (measured != null) {
-                    Text(measured, style = Measure.inline.copy(fontSize = 18.sp, lineHeight = 20.sp), color = Palette.Accent, maxLines = 1, softWrap = false)
+                    Text(measured, style = Measure.inline.copy(fontSize = 18.sp, lineHeight = 20.sp), color = glassAccent(), maxLines = 1, softWrap = false)
                 }
             }
         }

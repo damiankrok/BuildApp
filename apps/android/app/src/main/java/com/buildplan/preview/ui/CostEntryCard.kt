@@ -181,11 +181,8 @@ private class MorphEnd(val rect: Rect, val tint: Color, val corner: Dp, val dept
  * "+" tile (opened from the list, it rises from and sinks to the bottom edge). Its words arrive only once the glass
  * is nearly the card, as in the dock's [MorphSurface]. With animations off both are a cut.
  *
- * The glass is frosted (K1.7): a live, low-resolution copy of the house ([HouseBackdrop]) — blurred, its colour lifted
- * and its glare folded ([Frost]) — under milk and a thin graphite tint ([Palette.GlassFrost]), with a whole light rim
- * and a soft inner light from the top edge; the same recipe as the "+" menu it grows from. Without a copy, or over
- * the cost list, it is the opaque glass.
- * Either way nothing under it shows through as words, so the dock beneath never stacks a second layer of text.
+ * The card samples the GPU house layer when live glass is enabled. Its dense finish keeps the form and plan readable
+ * over the house or the cost list.
  *
  * Modal to the end: a light shade over everything else takes every gesture, and a tap on it closes; the title and
  * the actions stand outside the scroll, the actions also over the keyboard. Bottom-anchored, as tall as its content
@@ -202,7 +199,6 @@ fun CostCardHost(
     overHouse: Boolean,
 ) {
     val motion = LocalMotionPolicy.current
-    val backdrop = LocalHouseBackdrop.current
     val density = LocalDensity.current
     val draft = costs.draft
     var shown by remember { mutableStateOf(draft) }
@@ -210,9 +206,9 @@ fun CostCardHost(
     // Where the glass grows from (while opening and open) and goes back to (while closing); null: the bottom edge.
     // The opening end is decided in the very composition the draft appears in: the "+" glass has stood aside in that
     // same frame, so the card's glass must already be there, at the menu's place (no frame without either).
-    // K1.8: the menu and the card are the same liquid glass over the house; these tints are only the fallback without a copy.
+    // The card starts with the finish of the menu it grows out of.
     val openEnd = remember(draft) {
-        draft?.let { link.origin?.let { MorphEnd(it, Palette.GlassDense, Radius.panel, Depth.panel) } }
+        draft?.let { link.origin?.let { MorphEnd(it, Palette.GlassLight, Radius.panel, Depth.panel) } }
     }
     var closeEnd by remember { mutableStateOf<MorphEnd?>(null) }
     val end = if (draft != null) openEnd else closeEnd
@@ -223,19 +219,12 @@ fun CostCardHost(
             link.alive = true
             if (motion.reduced) progress.snapTo(1f) else progress.animateTo(1f, motion.morphOpen())
         } else if (shown != null) {
-            closeEnd = link.tile.takeIf { toTile && link.origin != null && !it.isEmpty }?.let { MorphEnd(it, Palette.Glass, Radius.tile, Depth.tile) }
+            closeEnd = link.tile.takeIf { toTile && link.origin != null && !it.isEmpty }?.let { MorphEnd(it, Palette.GlassLight, Radius.tile, Depth.tile) }
             if (motion.reduced) progress.snapTo(0f) else progress.animateTo(0f, motion.morphClose())
             shown = null
             closeEnd = null
             link.alive = false
             link.origin = null
-        }
-    }
-    // K1.9: a modal pane over the house — the backdrop is held (frozen) while it is up; only a camera move retakes it.
-    if (draft != null && overHouse && backdrop != null) {
-        androidx.compose.runtime.DisposableEffect(backdrop) {
-            backdrop.hold()
-            onDispose { backdrop.unhold() }
         }
     }
     val current = draft ?: shown ?: return
@@ -304,9 +293,9 @@ fun CostCardHost(
                 .solidToFinger()
                 .matteGlass(
                     shape,
-                    // Without a copy (or over the list): the opaque glass, from the tile's tint while it grows.
+                    // A dense tint keeps the form legible as it grows out of the light menu.
                     tint = {
-                        val to = Palette.GlassOpaque.copy(alpha = 1f)
+                        val to = if (overHouse && glass != null) Palette.GlassForm else Palette.GlassOpaque.copy(alpha = 1f)
                         end?.let { androidx.compose.ui.graphics.lerp(it.tint, to, read()) } ?: to
                     },
                     depth = { end?.let { lerp(it.depth.value, Depth.panel.value, read()).dp } ?: Depth.panel },

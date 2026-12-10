@@ -3,18 +3,13 @@ package com.buildplan.preview
 import androidx.compose.ui.graphics.Color
 import com.buildplan.preview.costs.CostCatalog
 import com.buildplan.preview.ui.CategoryIcons
-import com.buildplan.preview.ui.Frost
-import com.buildplan.preview.ui.GlassRecipe
-import com.buildplan.preview.ui.HouseBackdrop
 import com.buildplan.preview.ui.Palette
 import com.buildplan.preview.ui.PlanInk
 import com.buildplan.preview.ui.SharePlace
 import com.buildplan.preview.ui.planLabel
-import com.buildplan.preview.ui.refreshWanted
 import com.buildplan.preview.ui.sharePlace
 import com.buildplan.preview.ui.shareStateText
 import com.buildplan.preview.ui.shortDayText
-import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -25,7 +20,7 @@ import java.time.LocalDate
 /**
  * K1.9: the compacted cost card as rules — every category has its own picture, a share's per cent is written once (on
  * the plan), the plans are drawn on the glass without paper or storey names in inks that keep their contrast over the
- * palest pane, and the live glass is frozen under a modal pane.
+ * palest pane.
  */
 class CostCardCompactTest {
     @Test
@@ -74,14 +69,13 @@ class CostCardCompactTest {
     }
 
     @Test
-    fun `the plan's inks keep their contrast over every pane the adaptive tint allows`() {
+    fun `the plan's inks keep their contrast over the live card tint`() {
         for (under in 0..255) {
-            val a = GlassRecipe.tintAlpha(under)
-            assertTrue("walls over $under", GlassRecipe.contrast(PlanInk.Exterior, under, a) >= 7.0)
-            assertTrue("partitions over $under", GlassRecipe.contrast(PlanInk.Interior, under, a) >= 4.5)
-            assertTrue("names over $under", GlassRecipe.contrast(PlanInk.Name, under, a) >= 4.5)
-            assertTrue("doors and windows over $under", GlassRecipe.contrast(PlanInk.Symbol, under, a) >= 3.0)
-            assertTrue("a chosen storey's walls over $under", GlassRecipe.contrast(PlanInk.StoreyWall, under, a) >= 3.0)
+            assertTrue("walls over $under", contrastOver(PlanInk.Exterior, Palette.GlassForm, under) >= 7.0)
+            assertTrue("partitions over $under", contrastOver(PlanInk.Interior, Palette.GlassForm, under) >= 4.5)
+            assertTrue("names over $under", contrastOver(PlanInk.Name, Palette.GlassForm, under) >= 4.5)
+            assertTrue("doors and windows over $under", contrastOver(PlanInk.Symbol, Palette.GlassForm, under) >= 3.0)
+            assertTrue("a chosen storey's walls over $under", contrastOver(PlanInk.StoreyWall, Palette.GlassForm, under) >= 3.0)
         }
         // the hierarchy: exterior walls lead, the partitions a step quieter, the symbols quieter still
         assertTrue(lum(PlanInk.Exterior) > lum(PlanInk.Interior) && lum(PlanInk.Interior) > lum(PlanInk.Symbol))
@@ -89,38 +83,6 @@ class CostCardCompactTest {
         val (l1, l2) = lum(Color(0xFFF2B66D)) to lum(PlanInk.NameOnFill)
         assertTrue((l1 + 0.05) / (l2 + 0.05) >= 4.5)
         assertEquals(Palette.Ink, PlanInk.Exterior)
-    }
-
-    @Test
-    fun `the live glass is frozen under a modal pane and slow for smoke`() {
-        val i = 160L
-        // no copy yet: as soon as the cost allows
-        assertTrue(refreshWanted(held = true, cameraMoved = false, drew = false, hasCopy = false, sinceMs = i, interval = i))
-        // held (the card is open): smoke never retakes it, a camera move does
-        assertFalse(refreshWanted(held = true, cameraMoved = false, drew = true, hasCopy = true, sinceMs = 60_000, interval = i))
-        assertTrue(refreshWanted(held = true, cameraMoved = true, drew = true, hasCopy = true, sinceMs = i, interval = i))
-        // at rest: a camera move every interval, the house's own animation at most once a second
-        assertTrue(refreshWanted(held = false, cameraMoved = true, drew = true, hasCopy = true, sinceMs = i, interval = i))
-        assertFalse(refreshWanted(held = false, cameraMoved = false, drew = true, hasCopy = true, sinceMs = 500, interval = i))
-        assertTrue(refreshWanted(held = false, cameraMoved = false, drew = true, hasCopy = true, sinceMs = HouseBackdrop.ANIMATED_REFRESH_MS, interval = i))
-        // a still house: never
-        assertFalse(refreshWanted(held = false, cameraMoved = false, drew = false, hasCopy = true, sinceMs = 60_000, interval = i))
-        // and never sooner than the cost share
-        assertFalse(refreshWanted(held = false, cameraMoved = true, drew = true, hasCopy = true, sinceMs = 100, interval = 900))
-    }
-
-    @Test
-    fun `the frost reuses its buffers and gives the same picture`() {
-        val w = 17
-        val h = 9
-        val src = IntArray(w * h) { i -> (0xFF shl 24) or ((i * 37 % 256) shl 16) or ((i * 11 % 256) shl 8) or (i * 5 % 256) }
-        val ground = 0xFF101419.toInt()
-        val fresh = Frost.frost(src, w, h, 3, ground).copyOf()
-        val work = Frost.Work()
-        Frost.frost(IntArray(w * h) { -1 }, w, h, 3, ground, work)
-        val again = Frost.frost(src, w, h, 3, ground, work)
-        assertArrayEquals(fresh, again)
-        assertTrue("the same buffer is handed back", again === work.out)
     }
 
     @Test

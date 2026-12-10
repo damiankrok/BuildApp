@@ -1,232 +1,151 @@
 package com.buildplan.preview.ui
 
-import android.graphics.Bitmap
-import android.graphics.BitmapShader
-import android.graphics.Matrix
-import android.graphics.Paint
+import android.graphics.Canvas as AndroidCanvas
+import android.graphics.RenderEffect
+import android.graphics.RenderNode
 import android.graphics.RuntimeShader
 import android.graphics.Shader
 import android.os.Build
+import android.util.Log
 import androidx.annotation.RequiresApi
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.Stable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
-import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.unit.dp
 import kotlin.math.ceil
-import kotlin.math.floor
-import kotlin.math.roundToInt
 
-/**
- * K1.8: the workspace's one glass recipe — liquid glass over the house (OWNER on APK 1393: "like Apple's").
- *
- * Every pane over the house (the house pill, the counter, the header capsule, the dock and its panels, the "+" and its
- * menu, the cost card) is drawn by [matteGlass] with a [LiquidGlass]: one shared frosted copy of the house
- * ([HouseBackdrop]), seen through the pane's own lens, under a tint as clear as what lies under that pane allows.
- * Layers, bottom to top:
- *  1. the frosted house through the lens ([LensMath]): clear in the middle, magnified and bent along the rim, the
- *     colour channels a hair apart at the rim (API 33+: an AGSL shader per pixel; API 26–32: a bitmap mesh, with the
- *     fringe drawn as a faint coloured line instead — see [drawLiquidBackdrop]);
- *  2. the milk ([Palette.GlassMilk]) and the adaptive graphite tint ([GlassRecipe]): words keep 7:1 / 4.5:1;
- *  3. the content;
- *  4. the light: a bright thin rim catching the light from the top left, its far edge glinting back at the bottom
- *     right, and a soft bevel glow just inside it ([drawLiquidRim]). Nothing over the middle — no grain, no sheen.
- * The soft depth outside the pane and its dark contact hairline stay ([matteGlass]).
- *
- * A pane over another pane (the card over the cost list, the notice) is the opaque glass: it takes no [LiquidGlass].
- */
-@Stable
+internal val LocalHouseBackdrop = staticCompositionLocalOf<HouseBackdrop?> { null }
+
 class LiquidGlass internal constructor(internal val backdrop: HouseBackdrop) {
-    /** Where the pane's top-left stands in the window (set by [placeLiquid]); a state, so the lens follows a move. */
-    var inWindow by mutableStateOf(Offset.Zero)
-        internal set
-
-    /** How far the frost has faded in (it arrives a moment after the pane: one copy, frosted off the main thread). */
-    internal var fade: () -> Float = { 1f }
-
-    internal val cache = LensCache()
-
-    /** The current frosted copy, or null (then the pane is the plain matte glass). */
-    val house: FrostedHouse? get() = backdrop.frosted
+    internal var inWindow by mutableStateOf(Offset.Unspecified)
+    internal val filter = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) GlassFilter() else null
 }
 
-/**
- * The pane's [LiquidGlass], bound to the workspace's backdrop; null where there is no house (or [enabled] is false: a
- * pane over another pane). The frost fades in over [FROST_IN_MS] when the first copy arrives (a cut with reduced
- * motion).
- */
 @Composable
 fun rememberLiquidGlass(enabled: Boolean = true): LiquidGlass? {
     val backdrop = LocalHouseBackdrop.current ?: return null
-    if (!enabled) return null
-    val motion = LocalMotionPolicy.current
-    val glass = remember(backdrop) { LiquidGlass(backdrop) }
-    val hasCopy by remember(backdrop) { derivedStateOf { backdrop.frosted != null } }
-    val fade = remember { Animatable(if (hasCopy) 1f else 0f) }
-    LaunchedEffect(hasCopy) {
-        val to = if (hasCopy) 1f else 0f
-        if (motion.reduced || to == 0f) fade.snapTo(to) else fade.animateTo(to, tween(FROST_IN_MS))
-    }
-    glass.fade = { fade.value }
-    return glass
+    return if (enabled) remember(backdrop) { LiquidGlass(backdrop) } else null
 }
 
-/** Keep [glass] told where its pane stands in the window. */
 fun Modifier.placeLiquid(glass: LiquidGlass?): Modifier =
     if (glass == null) this else onGloballyPositioned { glass.inWindow = it.positionInWindow() }
 
-/** The corner radius of an outline, in pixels (0 for a rectangle or a free shape). */
 internal fun Outline.cornerPx(): Float = when (this) {
     is Outline.Rounded -> roundRect.topLeftCornerRadius.x
     else -> 0f
 }
 
-/** The rim's band of refraction, in dp: wide enough to read as a thick slab's edge, held within the corner. */
-private val LENS_BAND = 14.dp
+/** One padded, half-resolution GPU layer per visible pane. The rounded clip is applied after filtering. */
+@RequiresApi(Build.VERSION_CODES.S)
+internal class GlassFilter {
+    private val node = RenderNode("BuildApp glass")
+    private val lens = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) LiveLens() else null
+    private var sample: Sample? = null
 
-/** About how far apart the mesh's vertices stand (API 26–32). */
-private val MESH_CELL = 4.dp
+    private data class Sample(val offset: Offset, val width: Int, val height: Int, val pad: Int)
+    private data class Effect(val width: Float, val height: Float, val corner: Float, val radius: Float, val pad: Int)
 
-/**
- * Draws the frosted house through the pane's lens, at [alpha], then the milk. API 33+: one AGSL shader evaluates the
- * lens per pixel, with the red and blue channels refracted a little more and less than green (the rim's colour
- * fringe). Below API 33: the crop of the copy under the pane is drawn as a bitmap mesh whose vertices are placed by
- * the inverse lens ([LensMath.meshVertices]) — the same bend, interpolated between vertices about [MESH_CELL] apart;
- * the fringe is a faint coloured line drawn with the rim ([drawLiquidRim]).
- */
-internal fun DrawScope.drawLiquidBackdrop(house: FrostedHouse, glass: LiquidGlass, corner: Float, alpha: Float) {
-    if (alpha <= 0f || size.width <= 1f || size.height <= 1f) return
-    val band = LensMath.band(size.width, size.height, corner, LENS_BAND.toPx())
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && LensShader.usable) {
-        drawLensShader(house, glass, corner, band, alpha)
-    } else {
-        drawLensMesh(house, glass, corner, band, alpha)
+    private var effect: Effect? = null
+    private var gaussian: RenderEffect? = null
+
+    fun draw(canvas: AndroidCanvas, source: RenderNode, offset: Offset, width: Float, height: Float, corner: Float, radius: Float, band: Float) {
+        val w = width * FILTER_SCALE
+        val h = height * FILTER_SCALE
+        val blur = radius * FILTER_SCALE
+        val pad = ceil(blur * 3f).toInt()
+        val region = Sample(offset, ceil(w).toInt() + pad * 2, ceil(h).toInt() + pad * 2, pad)
+        if (sample != region || !node.hasDisplayList()) {
+            node.setPosition(0, 0, region.width, region.height)
+            val recording = node.beginRecording()
+            try {
+                recording.translate(pad - offset.x * FILTER_SCALE, pad - offset.y * FILTER_SCALE)
+                recording.scale(FILTER_SCALE, FILTER_SCALE)
+                recording.drawRenderNode(source)
+            } finally {
+                node.endRecording()
+            }
+            sample = region
+        }
+
+        val next = Effect(w, h, corner * FILTER_SCALE, blur, pad)
+        if (effect != next) {
+            val blurEffect = gaussian?.takeIf { effect?.radius == blur }
+                ?: RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.CLAMP).also { gaussian = it }
+            val refraction = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                lens?.effect(w, h, next.corner, band * FILTER_SCALE, pad)
+            } else null
+            node.setRenderEffect(if (refraction == null) blurEffect else RenderEffect.createChainEffect(refraction, blurEffect))
+            effect = next
+        }
+
+        val saved = canvas.save()
+        try {
+            canvas.scale(1f / FILTER_SCALE, 1f / FILTER_SCALE)
+            canvas.translate(-pad.toFloat(), -pad.toFloat())
+            canvas.drawRenderNode(node)
+        } finally {
+            canvas.restoreToCount(saved)
+        }
     }
-    drawRect(Palette.GlassMilk, alpha = alpha)
-}
 
-/** What a pane keeps between frames: its mesh (and the crop it was made for) or its shader. */
-internal class LensCache {
-    var key: Any? = null
-    var crop: Bitmap? = null
-    var cropHouse: FrostedHouse? = null
-    var cropRect: IntArray? = null
-    var verts: FloatArray = FloatArray(0)
-    var cols = 0
-    var rows = 0
-    val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-    var shader: Any? = null
-    var shaderHouse: FrostedHouse? = null
-    var bitmapShader: Any? = null
-}
-
-private data class MeshKey(val house: FrostedHouse, val crop: List<Int>, val w: Float, val h: Float, val corner: Float, val dx: Float, val dy: Float)
-
-private fun DrawScope.drawLensMesh(house: FrostedHouse, glass: LiquidGlass, corner: Float, band: Float, alpha: Float) {
-    val at = glass.inWindow
-    val copyRect = house.toCopy(androidx.compose.ui.geometry.Rect(at.x, at.y, at.x + size.width, at.y + size.height))
-    val l = floor(copyRect.left).toInt().coerceIn(0, house.width - 1)
-    val t = floor(copyRect.top).toInt().coerceIn(0, house.height - 1)
-    val r = ceil(copyRect.right).toInt().coerceIn(l + 1, house.width)
-    val b = ceil(copyRect.bottom).toInt().coerceIn(t + 1, house.height)
-    val cache = glass.cache
-    val cropKey = listOf(l, t, r, b)
-    if (cache.cropHouse !== house || cache.cropRect?.toList() != cropKey) {
-        cache.crop = Bitmap.createBitmap(house.bitmap, l, t, r - l, b - t)
-        cache.cropHouse = house
-        cache.cropRect = intArrayOf(l, t, r, b)
+    private companion object {
+        const val FILTER_SCALE = 0.5f
     }
-    val crop = cache.crop ?: return
-    // where the crop's top-left lies in the pane's own pixels, and its size there
-    val dx = l * house.scaleX + house.origin.x - at.x
-    val dy = t * house.scaleY + house.origin.y - at.y
-    val key = MeshKey(house, cropKey, size.width, size.height, corner, dx, dy)
-    if (cache.key != key) {
-        val cw = (r - l) * house.scaleX
-        val ch = (b - t) * house.scaleY
-        val cell = MESH_CELL.toPx()
-        cache.cols = LensMath.cells(cw, cell)
-        cache.rows = LensMath.cells(ch, cell)
-        cache.verts = LensMath.meshVertices(size.width, size.height, corner, band, dx, dy, cw, ch, cache.cols, cache.rows)
-        cache.key = key
-    }
-    cache.paint.alpha = (alpha * 255).roundToInt().coerceIn(0, 255)
-    drawIntoCanvas { it.nativeCanvas.drawBitmapMesh(crop, cache.cols, cache.rows, cache.verts, 0, null, 0, cache.paint) }
 }
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-private fun DrawScope.drawLensShader(house: FrostedHouse, glass: LiquidGlass, corner: Float, band: Float, alpha: Float) {
-    val cache = glass.cache
-    val shader = (cache.shader as? RuntimeShader) ?: LensShader.create()?.also { cache.shader = it } ?: return drawLensMesh(house, glass, corner, band, alpha)
-    val bitmapShader = if (cache.shaderHouse === house) cache.bitmapShader as BitmapShader else {
-        BitmapShader(house.bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply { filterMode = BitmapShader.FILTER_MODE_LINEAR }.also {
-            cache.bitmapShader = it
-            cache.shaderHouse = house
+private class LiveLens {
+    private var enabled = true
+    private val shader by lazy { RuntimeShader(LENS_AGSL) }
+
+    fun effect(width: Float, height: Float, corner: Float, band: Float, padding: Int): RenderEffect? {
+        if (!enabled || band <= 0f) return null
+        return try {
+            shader.setFloatUniform("size", width, height)
+            shader.setFloatUniform("corner", corner)
+            shader.setFloatUniform("band", band)
+            shader.setFloatUniform("padding", padding.toFloat())
+            shader.setFloatUniform("strength", LensMath.STRENGTH)
+            shader.setFloatUniform("chroma", LensMath.CHROMA)
+            RenderEffect.createRuntimeShaderEffect(shader, "backdrop")
+        } catch (e: IllegalArgumentException) {
+            enabled = false
+            Log.w("BuildPlanGlass", "Refraction shader unavailable, using GPU blur", e)
+            null
         }
     }
-    val at = glass.inWindow
-    // the copy's pixels → the pane's own pixels
-    bitmapShader.setLocalMatrix(
-        Matrix().apply {
-            setScale(house.scaleX, house.scaleY)
-            postTranslate(house.origin.x - at.x, house.origin.y - at.y)
-        },
-    )
-    shader.setInputShader("backdrop", bitmapShader)
-    shader.setFloatUniform("size", size.width, size.height)
-    shader.setFloatUniform("corner", LensMath.corner(size.width, size.height, corner))
-    shader.setFloatUniform("band", band)
-    shader.setFloatUniform("strength", LensMath.STRENGTH)
-    shader.setFloatUniform("chroma", LensMath.CHROMA)
-    drawRect(ShaderBrush(shader), alpha = alpha)
 }
 
-/**
- * The AGSL lens, once compiled: a device whose runtime refuses the shader (a driver that cannot compile it) draws every
- * pane with the mesh instead, said once in the log — never a crash, never a blank pane.
- */
-internal object LensShader {
-    @Volatile
-    var usable = true
-        private set
-
-    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-    fun create(): RuntimeShader? = try {
-        RuntimeShader(LENS_AGSL)
-    } catch (e: IllegalArgumentException) {
-        android.util.Log.w("BuildPlanGlass", "the lens shader was refused, the mesh draws the glass: ${e.message}")
-        usable = false
-        null
-    }
+internal fun DrawScope.drawLiveGlass(glass: LiquidGlass?, corner: Float): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || glass == null || size.minDimension <= 1f) return false
+    val canvas = drawContext.canvas.nativeCanvas
+    if (!canvas.isHardwareAccelerated || glass.inWindow == Offset.Unspecified) return false
+    val filter = glass.filter ?: return false
+    val source = glass.backdrop.sourceFor(glass.inWindow) ?: return false
+    val radius = 5.dp.toPx()
+    val band = LensMath.band(size.width, size.height, corner, 14.dp.toPx())
+    filter.draw(canvas, source, glass.inWindow - glass.backdrop.origin, size.width, size.height, corner, radius, band)
+    return true
 }
 
-/**
- * The lens per pixel, the same arithmetic as [LensMath.refract] (kept in step by LensMathTest's reading of this text):
- * the signed distance to the rounded rectangle and its normal, the rim's shift `A·(1 − x/B)²` inward, red a little
- * further and blue a little less ([LensMath.CHROMA]).
- */
 internal const val LENS_AGSL = """
 uniform shader backdrop;
 uniform float2 size;
+uniform float padding;
 uniform float corner;
 uniform float band;
 uniform float strength;
@@ -234,7 +153,7 @@ uniform float chroma;
 
 half4 main(float2 xy) {
     float2 h = size * 0.5;
-    float2 p = xy - h;
+    float2 p = xy - float2(padding) - h;
     float2 s = float2(p.x < 0.0 ? -1.0 : 1.0, p.y < 0.0 ? -1.0 : 1.0);
     float2 q = abs(p) - (h - float2(corner));
     float2 n;
@@ -287,50 +206,7 @@ internal fun DrawScope.drawLiquidRim(outline: Outline, alpha: Float) {
     // a stroke centred on the clipped edge shows its inner half
     drawOutline(outline, rim, style = Stroke(width = 6.dp.toPx()), alpha = alpha * 0.22f)
     drawOutline(outline, rim, style = Stroke(width = 2.5.dp.toPx()), alpha = alpha)
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || !LensShader.usable) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
         drawOutline(outline, diagonal(Fringe), style = Stroke(width = 5.dp.toPx()), alpha = alpha)
     }
 }
-
-/**
- * The tint laid over the lensed house: its full [color] over the middle, where the words stand, thinning across the
- * rim band towards the edge (to [RIM_TINT_SHARE] of it at the very edge), so the rim — where the lens bends the house
- * and no words stand — is the clearest, brightest part of the pane, as a thick slab's edge is. Drawn as the middle
- * plus a few concentric rings across the band (no step can be seen between rings a few per cent apart).
- */
-internal fun DrawScope.drawLiquidTint(outline: Outline, color: Color, corner: Float) {
-    val band = LensMath.band(size.width, size.height, corner, LENS_BAND.toPx())
-    if (outline !is Outline.Rounded || band < 1f) {
-        drawOutline(outline, color)
-        return
-    }
-    val r = LensMath.corner(size.width, size.height, corner)
-    val step = band / RIM_TINT_RINGS
-    // the middle, inside the band
-    drawRoundRect(
-        color,
-        topLeft = Offset(band, band),
-        size = androidx.compose.ui.geometry.Size(size.width - 2 * band, size.height - 2 * band),
-        cornerRadius = androidx.compose.ui.geometry.CornerRadius((r - band).coerceAtLeast(0f)),
-    )
-    for (i in 0 until RIM_TINT_RINGS) {
-        // ring i spans depths [i·step, (i+1)·step]; its alpha from the edge's share up to the full tint
-        val share = RIM_TINT_SHARE + (1f - RIM_TINT_SHARE) * (i + 0.5f) / RIM_TINT_RINGS
-        val mid = (i + 0.5f) * step
-        drawRoundRect(
-            color.copy(alpha = color.alpha * share),
-            topLeft = Offset(mid, mid),
-            size = androidx.compose.ui.geometry.Size(size.width - 2 * mid, size.height - 2 * mid),
-            cornerRadius = androidx.compose.ui.geometry.CornerRadius((r - mid).coerceAtLeast(0f)),
-            style = Stroke(width = step),
-        )
-    }
-}
-
-/** How much of the tint is left at the very edge of the rim band, and in how many rings it thins. */
-private const val RIM_TINT_SHARE = 0.35f
-private const val RIM_TINT_RINGS = 7
-
-/** The pane's tint over its backdrop: as clear as the brightest frosted channel under it allows ([GlassRecipe]). */
-internal fun DrawScope.liquidTint(house: FrostedHouse, glass: LiquidGlass): Color =
-    GlassRecipe.tint(house.brightestUnder(glass.inWindow, size.width, size.height))
