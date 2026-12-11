@@ -12,6 +12,11 @@
 
 ## Current summary (read first)
 
+- **House statistics and wall cutaway (2026-12-11, `codex/statystyki-przekroj`, owner test APK v3).**
+  From a house, floor or room, a category or stage now opens its underlying costs and their existing editor.
+  The exposed walls carry model-derived conduits. Chart drawing, camera fitting, smoke and ledger reads reuse work.
+  The [performance and usability audit](stage-reports/AUDYT_STATYSTYK_I_PRZEKROJU.md) includes the measurements, model coverage and verification limits.
+
 - **Stage K1.9 (2026-12-09, branch `k19-compact-card` from main e09a3ab4, not merged, not pushed; APK 1395 built): the
   card compacted with pictures, the plans drawn on the card's glass, the glass and the house throttled under the card.**
   OWNER on 1394 (a ~1080×2400 phone): sluggish; no storey labels; no white paper behind the plans, which may be larger
