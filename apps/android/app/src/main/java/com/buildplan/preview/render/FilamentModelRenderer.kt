@@ -139,8 +139,23 @@ class FilamentModelRenderer(
     private var grid: LineEntity? = null
     private var gridShown = false
     /** The ground sheet: uploaded with the grid, in the scene only in a look that lays it. */
-    private var ground: GroundEntity? = null
+    private var ground: StaticSurface? = null
     private var groundShown = false
+    private var serviceRuns: Map<String, List<com.buildplan.preview.presentation.WallRun>> = emptyMap()
+    private val serviceMeshes = mutableMapOf<String, StaticSurface>()
+    private var serviceLevel: String? = null
+
+    internal fun setServiceLevel(level: String?): Boolean {
+        if (serviceLevel == level) return false
+        serviceMeshes[serviceLevel]?.let { filamentScene.removeEntity(it.entity) }
+        serviceLevel = level
+        if (level != null) serviceRuns[level]?.let { runs ->
+            val mesh = serviceMeshes.getOrPut(level) { buildWallServices(engine, opaqueMaterial, runs) }
+            filamentScene.addEntity(mesh.entity)
+        }
+        return true
+    }
+
     /** The contact shadow (round D): uploaded with the model, in the scene only in MODEL. */
     private var contact: ContactShadowEntity? = null
     private var contactShown = false
@@ -394,16 +409,17 @@ class FilamentModelRenderer(
         // Derived once, from the scene alone; a mode switch never derives anything again.
         val presentation = prepared ?: ScenePresentation.of(scene)
         presentationStats = presentation.stats(scene)
+        serviceRuns = presentation.wallServices
         model = ModelEntities.build(engine, scene, presentation, opaqueMaterial, translucentMaterial, lineMaterial, piecesMaterial)
         smoke = ChimneySmoke.build(engine, scene, translucentMaterial)
         val footprint = GroundFootprint.of(scene.bounds)
         grid = LineEntity.grid(engine, lineMaterial, footprint)
         // Uploaded once with the grid; the first state's look decides whether it is in the scene.
-        ground = GroundEntity.build(engine, opaqueMaterial, footprint)
+        ground = StaticSurface.build(engine, opaqueMaterial, footprint)
         groundShown = false
         // v3.57.0: the scenery round the house, uploaded once; a look with a ground decides whether it is in the scene
-        scenery = com.buildplan.preview.presentation.Scenery.of(scene)?.let { SceneryEntities.build(engine, opaqueMaterial, it) }
-        contact = ContactShadow.of(scene)?.let { ContactShadowEntity.build(engine, lineMaterial, it) }
+        scenery = presentation.scenery?.let { SceneryEntities.build(engine, opaqueMaterial, it) }
+        contact = presentation.contact?.let { ContactShadowEntity.build(engine, lineMaterial, it) }
         contactShown = false
         groundLines = if (scene.bounds.isEmpty) emptyList() else LineEntity.groundLines(engine, lineMaterial, scene.bounds, footprint.gridY)
         groundLineShown = -1
@@ -718,9 +734,10 @@ class FilamentModelRenderer(
 
     fun setCamera(orbit: OrbitCamera, pose: OrbitPose, insets: ContentInsets = ContentInsets.NONE): Boolean {
         // Called every frame: the same camera in the same viewport changes nothing on screen.
-        val key = CameraKey(orbit, pose, insets, viewportWidth, viewportHeight)
-        if (key == lastCamera) return false
-        lastCamera = key
+        val prior = lastCamera
+        if (prior != null && prior.orbit === orbit && prior.pose == pose && prior.insets == insets &&
+            prior.width == viewportWidth && prior.height == viewportHeight) return false
+        lastCamera = CameraKey(orbit, pose, insets, viewportWidth, viewportHeight)
         // Presentation from the camera alone: the ground line belongs to an elevation, a level parallel view. It
         // fades in over the last few degrees towards level, so a hand orbit never makes it pop in or out.
         val level = if (pose.projection == Projection.ORTHOGRAPHIC) {
@@ -732,9 +749,10 @@ class FilamentModelRenderer(
         if (groundLines.size == GROUND_EDGES) {
             // Only the stroke along the edge that faces the camera: the near foot of the house, never a second line
             // behind it a few degrees off level.
-            val d = orbit.direction(pose)
-            val facing = intArrayOf(0, 1, 2, 3).maxByOrNull { i -> GROUND_NORMALS[i * 2] * d.x + GROUND_NORMALS[i * 2 + 1] * d.z } ?: 0
-            val wanted = if (level > 0.01f) facing else -1
+            val wanted = if (level > 0.01f) {
+                val d = orbit.direction(pose)
+                (0 until GROUND_EDGES).maxBy { i -> GROUND_NORMALS[i * 2] * d.x + GROUND_NORMALS[i * 2 + 1] * d.z }
+            } else -1
             if (wanted >= 0) groundLines[wanted].setColor(LineEntity.groundInk(level))
             if (wanted != groundLineShown) {
                 if (groundLineShown >= 0) filamentScene.removeEntity(groundLines[groundLineShown].entity)
@@ -844,6 +862,13 @@ class FilamentModelRenderer(
     // -----------------------------------------------------------------------
 
     private fun releaseModel() {
+        for (mesh in serviceMeshes.values) {
+            filamentScene.removeEntity(mesh.entity)
+            mesh.destroy(engine)
+        }
+        serviceLevel = null
+        serviceRuns = emptyMap()
+        serviceMeshes.clear()
         smoke?.destroy(engine, filamentScene)
         smoke = null
         model?.let { entities ->
@@ -1591,7 +1616,7 @@ class ModelEntities(
                 .attribute(VertexBuffer.VertexAttribute.CUSTOM0, buffer, VertexBuffer.AttributeType.FLOAT4, 16, stride)
         }
 
-        private fun buildVertexBuffer(engine: Engine, positionValues: FloatArray, tangentValues: FloatArray, vertexCount: Int, pieceData: FloatArray? = null): VertexBuffer {
+        internal fun buildVertexBuffer(engine: Engine, positionValues: FloatArray, tangentValues: FloatArray, vertexCount: Int, pieceData: FloatArray? = null): VertexBuffer {
             val positions = directFloats(positionValues)
             val tangents = directFloats(tangentValues)
             val builder = VertexBuffer.Builder()
@@ -1612,7 +1637,7 @@ class ModelEntities(
          * identity. It exists because Filament addresses a primitive's range
          * through indices.
          */
-        private fun buildIndexBuffer(engine: Engine, vertexCount: Int): IndexBuffer {
+        internal fun buildIndexBuffer(engine: Engine, vertexCount: Int): IndexBuffer {
             val buffer = ByteBuffer.allocateDirect(vertexCount * 4).order(ByteOrder.nativeOrder())
             val ints = buffer.asIntBuffer()
             for (i in 0 until vertexCount) ints.put(i)
@@ -1880,7 +1905,7 @@ class ContactShadowEntity(
  * uploaded once with the model and only enters the scene in a look that has
  * a ground colour.
  */
-class GroundEntity(
+class StaticSurface(
     val entity: Int,
     private val vertexBuffer: VertexBuffer,
     private val indexBuffer: IndexBuffer,
@@ -1900,7 +1925,7 @@ class GroundEntity(
     }
 
     companion object {
-        fun build(engine: Engine, material: Material, footprint: GroundFootprint): GroundEntity {
+        fun build(engine: Engine, material: Material, footprint: GroundFootprint): StaticSurface {
             val y = footprint.sheetY.toFloat()
             val x0 = footprint.minX.toFloat(); val x1 = footprint.maxX.toFloat()
             val z0 = footprint.minZ.toFloat(); val z1 = footprint.maxZ.toFloat()
@@ -1944,7 +1969,7 @@ class GroundEntity(
                 .castShadows(false)
                 .receiveShadows(true)
                 .build(engine, entity)
-            return GroundEntity(entity, vb, ib, instance)
+            return StaticSurface(entity, vb, ib, instance)
         }
     }
 }

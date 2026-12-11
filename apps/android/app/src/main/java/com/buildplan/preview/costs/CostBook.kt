@@ -22,10 +22,10 @@ data class CostBook(
     }
 
     /** What has been spent: the sum of the amounts paid. */
-    val total: Money get() = Money.sum(costs.map { it.amount }, currency)
+    val total: Money by lazy { costs.fold(Money.zero(currency)) { sum, cost -> sum + cost.amount } }
 
     /** Newest first: by the day paid, then by when it was recorded. */
-    val newestFirst: List<Cost> get() = costs.sortedWith(compareByDescending<Cost> { it.date }.thenByDescending { it.createdAtEpochMs }.thenBy { it.id })
+    val newestFirst: List<Cost> by lazy { costs.sortedWith(compareByDescending<Cost> { it.date }.thenByDescending { it.createdAtEpochMs }.thenBy { it.id }) }
 
     fun cost(id: String): Cost? = costs.firstOrNull { it.id == id }
 
@@ -54,8 +54,11 @@ data class CostBook(
     }
 
     /** The category keys most recently used, newest use first, each once. */
-    fun recentCategoryKeys(): List<String> =
-        costs.sortedByDescending { maxOf(it.createdAtEpochMs, it.updatedAtEpochMs) }.map { it.categoryKey }.distinct()
+    private val byRecentChange by lazy { costs.sortedByDescending { maxOf(it.createdAtEpochMs, it.updatedAtEpochMs) } }
+    private val recentCategories by lazy { byRecentChange.map { it.categoryKey }.distinct() }
+    private val recentNames by lazy { byRecentChange.map { it.name }.distinctBy { it.lowercase() } }
+
+    fun recentCategoryKeys(): List<String> = recentCategories
 
     /**
      * Earlier names for the name field: each once (letter case aside), the most recently used first, those starting
@@ -63,7 +66,7 @@ data class CostBook(
      */
     fun nameSuggestions(typed: String, limit: Int = 5): List<String> {
         val q = typed.trim()
-        val names = costs.sortedByDescending { maxOf(it.createdAtEpochMs, it.updatedAtEpochMs) }.map { it.name }.distinctBy { it.lowercase() }
+        val names = recentNames
         val matching = if (q.isEmpty()) names else names.filter { it.contains(q, ignoreCase = true) && !it.equals(q, ignoreCase = true) }
         return matching.sortedBy { if (q.isNotEmpty() && it.startsWith(q, ignoreCase = true)) 0 else 1 }.take(limit)
     }

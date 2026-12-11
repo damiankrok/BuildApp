@@ -299,7 +299,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
     var hintShown by rememberSaveable { mutableStateOf(true) }
     // K1: the "+" tile and the small cost menu it grows into (one glass, like a dock tile and its panel).
     var costMenuOpen by rememberSaveable { mutableStateOf(false) }
-    var statistics by remember(scene) { mutableStateOf<StatisticsFocus?>(null) }
+    var statistics by rememberSaveable(scene.key) { mutableStateOf<StatisticsFocus?>(null) }
     var statisticsTop by remember(scene) { mutableIntStateOf(0) }
     var statisticsBottom by remember(scene) { mutableIntStateOf(0) }
     val statisticsBook = context.costs.book?.takeIf { context.costsShown }
@@ -321,7 +321,12 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         onDispose { model.closeStatistics(System.currentTimeMillis()) }
     }
     LaunchedEffect(statisticsBook, sheet) {
-        if (statisticsBook == null || sheet != null) closeStatistics()
+        val saved = statistics
+        if (sheet != null || model.guestMode) closeStatistics()
+        else if (saved != null && statisticsBook != null && !model.statisticsOpen) {
+            model.showStatistics(saved.storey(choices), saved.roomId?.let(choices.plan::region)?.region,
+                saved.pie(scene, choices), System.currentTimeMillis())
+        }
     }
     val selected = model.selected
     val view = progress.view
@@ -502,19 +507,20 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
             modifier = Modifier.fillMaxSize(),
             modalChrome = focus != null || costMenuOpen || context.costsOverlay,
             onStatisticsTap = if (focus == null) null else onTap@{ x, y ->
-                val now = System.currentTimeMillis()
-                if (!model.statisticsFloorReady(now)) return@onTap
+                if (!model.statisticsFloorReady) return@onTap
                 val at = focus.storey(choices) ?: return@onTap
                 val projection = model.statisticsProjection(model.viewportWidthPx, model.viewportHeightPx)
                 val point = projection.onPlane(x, y, at.floorElevation(scene)) ?: return@onTap
-                val hit = at.regions.firstOrNull { it.contains(com.buildplan.preview.costs.PlanPoint(point.x, point.z)) } ?: return@onTap
+                val tap = com.buildplan.preview.costs.PlanPoint(point.x, point.z)
+                val hit = at.regions.firstOrNull { it.contains(tap) } ?: return@onTap
                 focusStatistics(StatisticsFocus(at.levelId, hit.id))
             },
         )
         ModelShades()
         if (focus != null && statisticsBook != null) {
             HouseStatistics(
-                model, scene, statisticsBook, choices, focus, ::focusStatistics, ::backFromStatistics,
+                model, scene, statisticsBook, choices, focus, ::focusStatistics, ::backFromStatistics, ::closeStatistics,
+                onEdit = context.costs::startEdit, editable = !context.costs.readOnly, editing = context.costs.draft != null,
                 onTop = { statisticsTop = it }, onBottom = { statisticsBottom = it },
             )
             return@BoxWithConstraints

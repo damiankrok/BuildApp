@@ -128,10 +128,11 @@ fun Viewport(
             val turned = model.turntableStep(nowMs, frameMs) or model.swayStep(nowMs, frameMs)
             // While the house moves by itself, ask the display for 30 Hz (Android 11+): it draws at most that.
             canvas.preferSlowFrames(model.slowFramesWanted(alive))
-            val state = canvas.modelRenderer.setState(model.frameViewer(nowMs))
+            val frameViewer = model.frameViewer(nowMs)
+            val state = canvas.modelRenderer.setState(frameViewer)
             // v3.59.0: which roofs carry a covering in the look shown — those are built piece by piece, not set down
             model.coveredRoofs = canvas.modelRenderer.coveredRoofIds()
-            val lifted = canvas.modelRenderer.setLifts(model.liftsAt(nowMs))
+            val lifted = canvas.modelRenderer.setLifts(model.liftsAt(nowMs, frameViewer))
             // v3.58.0: the pieces being laid — a deck's boards; v3.59.0: a roof's rafters, battens and tiles (as a wave)
             val assembled = canvas.modelRenderer.setAssemblies(model.assembliesAt())
             val waved = canvas.modelRenderer.setRoofBuilds(model.roofBuildsAt(nowMs)) || assembled
@@ -144,13 +145,14 @@ fun Viewport(
                 val smoke = canvas.modelRenderer.setSmoke(nowMs)
                 sun || scenery || smoke
             } else false
+            val services = canvas.modelRenderer.setServiceLevel(model.updateExposedStorey(nowMs))
             val opened = canvas.modelRenderer.setOpenings(model.opennessAt(nowMs))
             val pose = model.poseAt(nowMs)
             val camera = canvas.modelRenderer.setCamera(model.camera, pose, model.contentInsets)
             model.updateStatisticsPose(pose)
             when {
                 state || (camera && !turned) || model.isWarming -> FilamentCanvas.SETTLE_FRAMES
-                opened || model.openingsMoving(nowMs) || lifted || waved || ambient -> 1
+                opened || model.openingsMoving(nowMs) || lifted || waved || services || ambient -> 1
                 camera -> 1
                 else -> 0
             }
@@ -201,7 +203,7 @@ fun Viewport(
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        canvas.resume()
+        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) canvas.resume()
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
             canvas.destroy()

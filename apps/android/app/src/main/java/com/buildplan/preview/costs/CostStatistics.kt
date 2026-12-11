@@ -6,6 +6,7 @@ internal data class Spending(
     val total: Money,
     val categories: Map<String, Money>,
     val stages: Map<Stage?, Money>,
+    val allocations: Map<String, Money>,
 ) {
     val design: Money get() = stages[Stage.DESIGN] ?: Money.zero(total.currency)
     val openShell: Money get() = Money.sum(
@@ -17,7 +18,7 @@ internal data class Spending(
 
 /** A house, a storey and a room are different views of the same ledger. A room split is allocated once, in groszy. */
 internal class CostStatistics(book: CostBook, choices: CostTargetChoices) {
-    private val empty = Spending(Money.zero(book.currency), emptyMap(), emptyMap())
+    private val empty = Spending(Money.zero(book.currency), emptyMap(), emptyMap(), emptyMap())
     private val house = Bucket(book.currency)
     private val floors = mutableMapOf<String, Bucket>()
     private val rooms = mutableMapOf<String, Bucket>()
@@ -36,11 +37,11 @@ internal class CostStatistics(book: CostBook, choices: CostTargetChoices) {
                     if (region != null) {
                         rooms.getOrPut(region.id) { Bucket(book.currency) }.add(cost, amount)
                     }
-                    val tableStorey = share.room.tableKeys
+                    val storey = region?.storeyKey ?: share.room.tableKeys
                         .mapNotNull { choices.room(it)?.storey }
                         .takeIf { it.size == share.room.tableKeys.size }
-                        ?.distinct()?.singleOrNull()
-                    addFloor(region?.storeyKey ?: tableStorey?.let(::canonical), cost, amount)
+                        ?.distinct()?.singleOrNull()?.let(::canonical)
+                    addFloor(storey, cost, amount)
                 }
                 CostTarget.WholeHouse, CostTarget.Outside -> Unit
             }
@@ -61,15 +62,17 @@ internal class CostStatistics(book: CostBook, choices: CostTargetChoices) {
 
     private class Bucket(currency: CurrencyCode) {
         private var total = Money.zero(currency)
+        private val allocations = linkedMapOf<String, Money>()
         private val categories = linkedMapOf<String, Money>()
         private val stages = linkedMapOf<Stage?, Money>()
 
         fun add(cost: Cost, amount: Money) {
             total += amount
+            allocations.merge(cost.id, amount, Money::plus)
             categories.merge(cost.categoryKey, amount, Money::plus)
             stages.merge(cost.stage, amount, Money::plus)
         }
 
-        fun result() = Spending(total, categories.toMap(), stages.toMap())
+        fun result() = Spending(total, categories, stages, allocations)
     }
 }

@@ -29,10 +29,14 @@ object SmokePlan {
     const val MAX_ALPHA = 0.2f
 
     /** Puff [i] at [nowMs]: (rise, drift, scale, alpha). Born small and faint at the flue, grows, fades as it rises. */
-    fun puffAt(nowMs: Long, i: Int): FloatArray {
+    fun puffAt(nowMs: Long, i: Int, out: FloatArray = FloatArray(4)): FloatArray {
         val phase = ((nowMs / CYCLE_MS) + i.toDouble() / PUFFS) % 1.0
         val fadeIn = (phase * 6).coerceAtMost(1.0)
-        return floatArrayOf((0.12 + RISE_M * phase).toFloat(), (DRIFT_M * phase * phase).toFloat(), (0.12 + 0.38 * phase).toFloat(), (MAX_ALPHA * fadeIn * (1 - phase)).toFloat())
+        out[0] = (0.12 + RISE_M * phase).toFloat()
+        out[1] = (DRIFT_M * phase * phase).toFloat()
+        out[2] = (0.12 + 0.38 * phase).toFloat()
+        out[3] = (MAX_ALPHA * fadeIn * (1 - phase)).toFloat()
+        return out
     }
 
     /** The flue's top over each chimney of [scene] (render frame): the top centre of its own triangles. */
@@ -50,30 +54,49 @@ class ChimneySmoke private constructor(
     private val vb: VertexBuffer,
     private val ib: IndexBuffer,
 ) {
-    private var shown = false
+    private val active = BooleanArray(flues.size)
+    private val phases = Array(SmokePlan.PUFFS) { FloatArray(4) }
+    private val matrix = FloatArray(16).apply { this[15] = 1f }
+    private var visibility: Set<String>? = null
+    private var activeCount = 0
     private var lastMs = 0L
 
-    /** Place the puffs at [nowMs]; shown only when [on] and the chimney is visible. True when a frame is needed. */
     fun update(engine: Engine, scene: Scene, nowMs: Long, on: Boolean, visible: Set<String>): Boolean {
-        val want = on && flues.any { it.first in visible }
-        if (want != shown) {
-            for ((k, e) in entities.withIndex()) {
-                val flueVisible = flues[k / SmokePlan.PUFFS].first in visible
-                if (want && flueVisible) scene.addEntity(e) else scene.removeEntity(e)
+        val wanted = if (on) visible else null
+        var changed = false
+        if (visibility !== wanted) {
+            visibility = wanted
+            for ((i, flue) in flues.withIndex()) {
+                val show = wanted?.contains(flue.first) == true
+                if (active[i] == show) continue
+                active[i] = show
+                activeCount += if (show) 1 else -1
+                for (j in phases.indices) {
+                    val entity = entities[i * SmokePlan.PUFFS + j]
+                    if (show) scene.addEntity(entity) else scene.removeEntity(entity)
+                }
+                changed = true
             }
-            shown = want
-            lastMs = 0L
         }
-        if (!shown || nowMs - lastMs < FRAME_MS) return false
+        if (activeCount == 0 || (!changed && nowMs - lastMs < FRAME_MS)) return changed
         lastMs = nowMs
         val tm = engine.transformManager
-        for ((k, e) in entities.withIndex()) {
-            val top = flues[k / SmokePlan.PUFFS].second
-            val p = SmokePlan.puffAt(nowMs, k % SmokePlan.PUFFS)
-            val s = p[2]
-            tm.setTransform(tm.getInstance(e), floatArrayOf(s, 0f, 0f, 0f, 0f, s, 0f, 0f, 0f, 0f, s, 0f, (top.x + p[1]).toFloat(), (top.y + p[0]).toFloat(), top.z.toFloat(), 1f))
-            val a = p[3]
-            instances[k].setParameter("baseColor", 0.86f * a, 0.86f * a, 0.88f * a, a)
+        for (j in phases.indices) SmokePlan.puffAt(nowMs, j, phases[j])
+        for ((i, flue) in flues.withIndex()) {
+            if (!active[i]) continue
+            val top = flue.second
+            for ((j, phase) in phases.withIndex()) {
+                val k = i * SmokePlan.PUFFS + j
+                matrix[0] = phase[2]
+                matrix[5] = phase[2]
+                matrix[10] = phase[2]
+                matrix[12] = (top.x + phase[1]).toFloat()
+                matrix[13] = (top.y + phase[0]).toFloat()
+                matrix[14] = top.z.toFloat()
+                tm.setTransform(tm.getInstance(entities[k]), matrix)
+                val a = phase[3]
+                instances[k].setParameter("baseColor", 0.86f * a, 0.86f * a, 0.88f * a, a)
+            }
         }
         return true
     }

@@ -55,6 +55,24 @@ class CostStatisticsTest {
     }
 
     @Test
+    fun `entries group two shares of the same invoice on one floor and update after an edit`() {
+        val rooms = plan.regionsOn(plan.storeys.first().levelId).take(2)
+        assertEquals(2, rooms.size)
+        val target = CostTarget.Rooms(rooms.map { RoomShare(it.ref, 5_000) })
+        val invoice = cost("invoice", 13_001, target, Stage.WALLS)
+        val book = bookOf(invoice, cost("outside", 9, CostTarget.Outside, null))
+        val stats = CostStatistics(book, choices)
+        assertEquals(mapOf("invoice" to Money.pln(13_001)), stats.spending(storey = rooms.first().storeyKey).allocations)
+        assertEquals(Money.pln(13_001), Money.sum(rooms.map { stats.spending(room = it.id).allocations.getValue("invoice") }, book.currency))
+        val moved = book.update(invoice.copy(amount = Money.pln(300), target = CostTarget.WholeHouse, stage = Stage.ROOF))
+        val after = CostStatistics(moved, choices)
+        assertTrue(after.spending(storey = rooms.first().storeyKey).allocations.isEmpty())
+        assertEquals(Money.pln(300), after.spending().stages[Stage.ROOF])
+        assertEquals(Money.pln(309), moved.total)
+        assertEquals(2, moved.newestFirst.size)
+    }
+
+    @Test
     fun `closed shell adds joinery and stage totals exclude unassigned spending`() {
         val stats = CostStatistics(bookOf(
             cost("design", 1_000, CostTarget.WholeHouse, Stage.DESIGN),

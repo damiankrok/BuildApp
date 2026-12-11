@@ -367,6 +367,8 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
 
     private var beforeStatistics: OrbitPose? = null
     private var statisticsState: ViewerState? = null
+    private var statisticsLevel: String? = null
+    private var floorExposed by mutableStateOf(false)
     private var roofRemoval: RoofRemoval? = null
     private var statisticsFrame by mutableStateOf<Pair<OrbitPose, ContentInsets>?>(null)
 
@@ -390,6 +392,8 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
             scene.objects.asSequence().filter { it.levelId == floor.levelId && !Visibility.isRoof(it) }
                 .map { it.id }.toSet()
         }
+        statisticsLevel = storey?.levelId
+        floorExposed = false
         statisticsState = base.withConstruction(shown)
         if (shown == null || reducedMotion) {
             roofRemoval = null
@@ -417,6 +421,8 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         val saved = beforeStatistics ?: return
         beforeStatistics = null
         statisticsState = null
+        statisticsLevel = null
+        floorExposed = false
         statisticsFrame = null
         roofRemoval = null
         moveTo(saved, now)
@@ -428,7 +434,15 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         if (previous?.first != pose || previous.second != contentInsets) statisticsFrame = pose to contentInsets
     }
 
-    internal fun statisticsFloorReady(now: Long): Boolean = roofRemoval?.running(now) != true
+    internal val statisticsOpen get() = statisticsState != null
+
+    internal fun updateExposedStorey(now: Long): String? {
+        val level = statisticsLevel?.takeUnless { roofRemoval?.running(now) == true }
+        if (floorExposed != (level != null)) floorExposed = level != null
+        return level
+    }
+
+    internal val statisticsFloorReady: Boolean get() = floorExposed
 
     internal fun statisticsProjection(width: Int, height: Int): SceneProjection {
         val frame = statisticsFrame
@@ -696,19 +710,19 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     var thermalHold by mutableStateOf(false)
 
     /** Nothing stands at the previewed stage: there is nothing to turn. */
-    private val nothingShown: Boolean
-        get() {
-            val model = scene ?: return true
-            val state = viewer
-            // Asked every frame while the turntable is on: answered once per viewer state.
-            if (state !== shownFor) {
-                shownFor = state
-                shownEmpty = state.visibleObjectIds(model).isEmpty()
-            }
-            return shownEmpty
+    private fun visibleForViewer(model: ModelScene): Set<String> {
+        if (model !== visibleScene || viewer !== shownFor) {
+            visibleScene = model
+            shownFor = viewer
+            shownIds = viewer.visibleObjectIds(model)
         }
+        return shownIds
+    }
+
+    private val nothingShown: Boolean get() = scene?.let { visibleForViewer(it).isEmpty() } ?: true
+    private var visibleScene: ModelScene? = null
     private var shownFor: ViewerState? = null
-    private var shownEmpty = false
+    private var shownIds: Set<String> = emptySet()
 
     /** Ends a turn (and its showroom) without counting as a touch: the idle clock starts again from now. */
     private fun stopTurn(nowMs: Long) = noteInteraction(nowMs)
@@ -770,6 +784,10 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         noteInteraction(nowMs)
     }
 
+    private data class FitCheck(val camera: OrbitCamera, val pose: OrbitPose, val insets: ContentInsets,
+        val width: Int, val height: Int, val fits: Boolean)
+    private var fitCheck: FitCheck? = null
+
     /**
      * Whether the whole house is in view: every corner of every object's box inside the content frame. Only then
      * does the turntable start — a close-up, an isolated or a selected element is something the owner chose to
@@ -783,7 +801,14 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     private fun showsWholeHouse(): Boolean {
         if (viewer.selectedObjectId != null || viewer.isIsolating) return false
         if (pose.projection != com.buildplan.preview.camera.Projection.PERSPECTIVE || framePoints.isEmpty()) return false
-        return com.buildplan.preview.camera.Turntable.wholeHouseInView(camera, framePoints, pose, fitSpan)
+        val previous = fitCheck
+        if (previous != null && previous.camera === camera && previous.pose == pose &&
+            previous.insets == restInsets && previous.width == viewportWidthPx && previous.height == viewportHeightPx) {
+            return previous.fits
+        }
+        val fits = com.buildplan.preview.camera.Turntable.wholeHouseInView(camera, framePoints, pose, fitSpan)
+        fitCheck = FitCheck(camera, pose, restInsets, viewportWidthPx, viewportHeightPx, fits)
+        return fits
     }
 
     /**
@@ -1077,10 +1102,9 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
      * each from the middle of the house), not all at once; at the entrance each stage's elements are spread over the
      * stage's own time (`Entrance.schedule`).
      */
-    fun liftsAt(nowMs: Long): Map<String, com.buildplan.preview.presentation.Lift> {
+    fun liftsAt(nowMs: Long, shownBy: ViewerState = frameViewer(nowMs)): Map<String, com.buildplan.preview.presentation.Lift> {
         val model = scene ?: return emptyMap()
         if (entrancePending != null) return speckLifts
-        val shownBy = frameViewer(nowMs)
         val clock = motionClockMs
         if (shownBy !== liftViewer) {
             liftViewer = shownBy
@@ -1329,7 +1353,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         if (!aliveOn || reducedMotion) return null
         val model = scene ?: return null
         val open = com.buildplan.preview.presentation.AmbientOpenings.at(aliveClockMs, ambientCandidates) ?: return null
-        if (open.first in openings || !viewer.isVisible(model, open.first)) return null
+        if (open.first in openings || open.first !in visibleForViewer(model)) return null
         return open
     }
 

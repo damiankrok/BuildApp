@@ -182,7 +182,9 @@ class CostPlan(val storeys: List<StoreyPlan>, val regions: List<CostRegion>, pri
 
     fun storeyOf(storeyKey: String): StoreyPlan? = storeys.firstOrNull { storeyKeys[it.levelId] == storeyKey }
 
-    fun region(id: String): CostRegion? = regions.firstOrNull { it.id == id }
+    private val regionsById = regions.associateBy { it.id }
+
+    fun region(id: String): CostRegion? = regionsById[id]
 
     fun regionsOn(levelId: String): List<CostRegion> = regions.filter { it.region.levelId == levelId }
 

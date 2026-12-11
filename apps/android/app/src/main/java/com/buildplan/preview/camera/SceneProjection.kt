@@ -24,14 +24,22 @@ internal class SceneProjection(
 
     data class Pixel(val x: Float, val y: Float)
 
-    fun project(point: Vec3): Pixel? {
-        val relative = point - eye
-        val depth = relative dot axes.forward
-        if (depth < near || height <= 0 || width <= 0) return null
+    fun project(point: Vec3): Pixel? = project(point, { null }, ::Pixel)
+
+    /** The drawing pass consumes the two coordinates directly, without a vector and a Pixel per vertex. */
+    inline fun <T> project(point: Vec3, clipped: () -> T, pixel: (Float, Float) -> T): T {
+        val x = point.x - eye.x
+        val y = point.y - eye.y
+        val z = point.z - eye.z
+        val f = axes.forward
+        val depth = x * f.x + y * f.y + z * f.z
+        if (depth < near || height <= 0 || width <= 0) return clipped()
         val pixels = if (perspective) scale / depth else scale
-        val x = centerX + (relative dot axes.right) * pixels
-        val y = centerY - (relative dot axes.up) * pixels
-        return if (x.isFinite() && y.isFinite()) Pixel(x.toFloat(), y.toFloat()) else null
+        val r = axes.right
+        val u = axes.up
+        val screenX = centerX + (x * r.x + y * r.y + z * r.z) * pixels
+        val screenY = centerY - (x * u.x + y * u.y + z * u.z) * pixels
+        return if (screenX.isFinite() && screenY.isFinite()) pixel(screenX.toFloat(), screenY.toFloat()) else clipped()
     }
 
     fun onPlane(x: Float, y: Float, elevation: Double): Vec3? {

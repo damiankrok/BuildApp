@@ -14,6 +14,9 @@ import com.buildplan.preview.scene.ModelScene
 class ScenePresentation private constructor(
     val edges: FeatureEdgeSet,
     val roofCovers: List<RoofCoverBatch>,
+    val scenery: Scenery?,
+    val contact: ContactShadow.Shape?,
+    internal val wallServices: Map<String, List<WallRun>>,
     /** Milliseconds spent deriving the edges and the covering on this device. */
     val buildMillis: Long,
 ) {
@@ -50,7 +53,10 @@ class ScenePresentation private constructor(
             val started = System.nanoTime()
             val edges = FeatureEdges.of(scene)
             val covers = RoofCover.of(scene, spec)
-            return ScenePresentation(edges, covers, (System.nanoTime() - started) / 1_000_000)
+            val scenery = Scenery.of(scene)
+            val contact = ContactShadow.of(scene)
+            val services = WallServices.of(scene)
+            return ScenePresentation(edges, covers, scenery, contact, services, (System.nanoTime() - started) / 1_000_000)
         }
     }
 }

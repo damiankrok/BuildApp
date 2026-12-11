@@ -1009,6 +1009,13 @@
     <string name="costs_list_empty">Brak kosztów.</string>
     <string name="costs_list_minor">drobne</string>
     <string name="costs_list_edit">Edytuj</string>
+    <string name="stats_exit">Zamknij statystyki</string>
+    <string name="stats_edit_hint">Dotknij wpisu, aby go edytować.</string>
+    <string name="stats_entries">Wpisy</string>
+    <string name="stats_to_chart">Wróć do wykresu</string>
+    <string name="stats_part_of">z %1$s</string>
+    <string name="stats_no_entries">Brak wpisów w tym zestawieniu</string>
+    <string name="stats_milestones">Koszty narastająco</string>
     <string name="stats_title">Statystyki</string>
     <string name="stats_house">Cały dom</string>
     <string name="stats_spent">Wydano brutto</string>
