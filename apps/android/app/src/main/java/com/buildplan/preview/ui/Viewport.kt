@@ -49,11 +49,13 @@ fun Viewport(
     model: PreviewViewModel,
     modifier: Modifier = Modifier,
     modalChrome: Boolean = false,
+    onStatisticsTap: ((Float, Float) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val surface = model.renderSurfaceKind
     val canvas = remember(surface) { FilamentCanvas(context, surface) }
     val modal by androidx.compose.runtime.rememberUpdatedState(modalChrome)
+    val statisticsTap by androidx.compose.runtime.rememberUpdatedState(onStatisticsTap)
     val viewportDescription = stringResource(R.string.viewport_description)
     val a11yLabels = listOf(
         R.string.a11y_turn_left, R.string.a11y_turn_right, R.string.a11y_turn_up, R.string.a11y_turn_down,
@@ -132,7 +134,7 @@ fun Viewport(
             val lifted = canvas.modelRenderer.setLifts(model.liftsAt(nowMs))
             // v3.58.0: the pieces being laid — a deck's boards; v3.59.0: a roof's rafters, battens and tiles (as a wave)
             val assembled = canvas.modelRenderer.setAssemblies(model.assembliesAt())
-            val waved = canvas.modelRenderer.setRoofBuilds(model.roofBuildsAt()) || assembled
+            val waved = canvas.modelRenderer.setRoofBuilds(model.roofBuildsAt(nowMs)) || assembled
             // Sample ambient animation less often under an open pane, before updating Filament transforms.
             val ambientDue = !modal || nowMs - lastAnimatedMs >= MODAL_ANIMATION_FRAME_MS
             val ambient = if (ambientDue) {
@@ -143,7 +145,9 @@ fun Viewport(
                 sun || scenery || smoke
             } else false
             val opened = canvas.modelRenderer.setOpenings(model.opennessAt(nowMs))
-            val camera = canvas.modelRenderer.setCamera(model.camera, model.poseAt(nowMs), model.contentInsets)
+            val pose = model.poseAt(nowMs)
+            val camera = canvas.modelRenderer.setCamera(model.camera, pose, model.contentInsets)
+            model.updateStatisticsPose(pose)
             when {
                 state || (camera && !turned) || model.isWarming -> FilamentCanvas.SETTLE_FRAMES
                 opened || model.openingsMoving(nowMs) || lifted || waved || ambient -> 1
@@ -255,8 +259,19 @@ fun Viewport(
                                     // decides "isolate and frame" when two picks
                                     // land on the same object within its window.
                                     is CameraGestureAction.Fling -> model.fling(action.yawDegPerS, action.pitchDegPerS)
-                                    is CameraGestureAction.Tap -> if (stopper) tracker.forgetLastTap() else pickAt(canvas, model, action.x, action.y, double = false)
-                                    is CameraGestureAction.DoubleTap -> if (!stopper) pickAt(canvas, model, action.x, action.y, double = true)
+                                    is CameraGestureAction.Tap -> {
+                                        val inStats = statisticsTap
+                                        when {
+                                            stopper -> tracker.forgetLastTap()
+                                            inStats != null -> inStats(action.x, action.y)
+                                            else -> pickAt(canvas, model, action.x, action.y, double = false)
+                                        }
+                                    }
+                                    is CameraGestureAction.DoubleTap -> {
+                                        val inStats = statisticsTap
+                                        if (inStats != null) inStats(action.x, action.y)
+                                        else if (!stopper) pickAt(canvas, model, action.x, action.y, double = true)
+                                    }
                                 }
                             }
                             if (!down && anyDown) {

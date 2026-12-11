@@ -246,6 +246,20 @@ private fun HouseWorkspaceContent(
     }
 }
 
+@Composable
+private fun StatisticsPill(onOpen: () -> Unit) {
+    GlassSurface(shape = RoundedCornerShape(Radius.pill), bright = true) {
+        Row(
+            Modifier.heightIn(min = Sizes.touch).clickable(role = Role.Button, onClick = onOpen).padding(horizontal = Space.m),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Space.xs),
+        ) {
+            Icon(ShellIcons.stages, contentDescription = null, tint = glassInk(), modifier = Modifier.size(Sizes.iconSmall))
+            Text(stringResource(R.string.stats_title), color = glassInk(), style = MaterialTheme.typography.titleSmall)
+        }
+    }
+}
+
 /** What the header and the loading message need to know about the house and the ways off it. */
 private class Context(
     val model: PreviewViewModel,
@@ -285,6 +299,30 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
     var hintShown by rememberSaveable { mutableStateOf(true) }
     // K1: the "+" tile and the small cost menu it grows into (one glass, like a dock tile and its panel).
     var costMenuOpen by rememberSaveable { mutableStateOf(false) }
+    var statistics by remember(scene) { mutableStateOf<StatisticsFocus?>(null) }
+    var statisticsTop by remember(scene) { mutableIntStateOf(0) }
+    var statisticsBottom by remember(scene) { mutableIntStateOf(0) }
+    val statisticsBook = context.costs.book?.takeIf { context.costsShown }
+    val choices = context.costs.choices
+    fun focusStatistics(next: StatisticsFocus) {
+        if (next == statistics) return
+        model.showStatistics(next.storey(choices), next.roomId?.let(choices.plan::region)?.region, next.pie(scene, choices), System.currentTimeMillis())
+        statistics = next
+    }
+    fun closeStatistics() {
+        statistics = null
+        model.closeStatistics(System.currentTimeMillis())
+    }
+    fun backFromStatistics() {
+        val parent = statistics?.parent()
+        if (parent == null) closeStatistics() else focusStatistics(parent)
+    }
+    DisposableEffect(scene, model) {
+        onDispose { model.closeStatistics(System.currentTimeMillis()) }
+    }
+    LaunchedEffect(statisticsBook, sheet) {
+        if (statisticsBook == null || sheet != null) closeStatistics()
+    }
     val selected = model.selected
     val view = progress.view
     val motion = LocalMotionPolicy.current
@@ -366,6 +404,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
     BackHandler(enabled = open == null && !detailsOpen && model.visitingRoomId == null && selected != null) { model.clearSelection() }
     // A look back at a stage is left before the app is: Back returns to the design or the saved state first.
     BackHandler(enabled = open == null && !detailsOpen && selected == null && view?.previewStop != null) { progress.returnToNow() }
+    BackHandler(enabled = statistics != null, onBack = ::backFromStatistics)
     // Touching the house means being back on the house: a tap on the model closes an open panel.
     // Only taps made since this screen was composed: a panel restored after a rotation stays open (round D).
     val tapsSeen = remember { mutableIntStateOf(model.taps) }
@@ -430,9 +469,18 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         } else {
             ContentInsets(top = topInset, right = 0, bottom = dockInset)
         }
+        val statisticsFrame by rememberUpdatedState(
+            if (statistics == null) null else ContentInsets(
+                left = chromeLeft,
+                top = maxOf(topInset, statisticsTop),
+                right = chromeRight,
+                bottom = maxOf(chromeBottom, statisticsBottom),
+            ),
+        )
         val restNow by rememberUpdatedState(rest)
         LaunchedEffect(model) {
             snapshotFlow {
+                statisticsFrame?.let { return@snapshotFlow it to it }
                 val r = restNow
                 val side = r.left > 0
                 r to r.copy(
@@ -444,11 +492,33 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         }
         SideEffect {
             // The house holds still while something is open over it; it may turn again once all is closed.
-            model.turntablePaused = open != null || details || sheet != null || costMenuOpen || context.costsOverlay
+            model.turntablePaused = statistics != null || open != null || details || sheet != null || costMenuOpen || context.costsOverlay
         }
         val sheetMax = minOf(SHEET_MAX, maxHeight * 0.55f)
-        Viewport(scene = scene, model = model, modifier = Modifier.fillMaxSize(), modalChrome = costMenuOpen || context.costsOverlay)
+        val focus = statistics
+        Viewport(
+            scene = scene,
+            model = model,
+            modifier = Modifier.fillMaxSize(),
+            modalChrome = focus != null || costMenuOpen || context.costsOverlay,
+            onStatisticsTap = if (focus == null) null else onTap@{ x, y ->
+                val now = System.currentTimeMillis()
+                if (!model.statisticsFloorReady(now)) return@onTap
+                val at = focus.storey(choices) ?: return@onTap
+                val projection = model.statisticsProjection(model.viewportWidthPx, model.viewportHeightPx)
+                val point = projection.onPlane(x, y, at.floorElevation(scene)) ?: return@onTap
+                val hit = at.regions.firstOrNull { it.contains(com.buildplan.preview.costs.PlanPoint(point.x, point.z)) } ?: return@onTap
+                focusStatistics(StatisticsFocus(at.levelId, hit.id))
+            },
+        )
         ModelShades()
+        if (focus != null && statisticsBook != null) {
+            HouseStatistics(
+                model, scene, statisticsBook, choices, focus, ::focusStatistics, ::backFromStatistics,
+                onTop = { statisticsTop = it }, onBottom = { statisticsBottom = it },
+            )
+            return@BoxWithConstraints
+        }
 
         BoxWithConstraints(
             Modifier
@@ -536,14 +606,22 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
                 // On its side a panel is as tall as the column: the status pill steps aside rather than lie under it.
                 if (!(sidePanel && open != null)) StatusPill(context)
             }
-            HeaderCapsule(
-                model = model,
-                context = context,
-                modifier = Modifier.align(Alignment.TopEnd).graphicsLayer {
+            Column(
+                Modifier.align(Alignment.TopEnd).graphicsLayer {
                     alpha = recede
                     compositingStrategy = CompositingStrategy.ModulateAlpha
                 },
-            )
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(Space.s),
+            ) {
+                HeaderCapsule(model, context)
+                if (statisticsBook != null) StatisticsPill {
+                    openName = null
+                    detailsOpen = false
+                    costMenuOpen = false
+                    focusStatistics(StatisticsFocus())
+                }
+            }
 
             val viewer = model.viewer
             val isolatedName = viewer.isolatedObjectId?.let { scene.objectById(it) }?.let { elementTitle(it) }

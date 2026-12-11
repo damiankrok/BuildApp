@@ -12,8 +12,13 @@ import com.buildplan.preview.camera.ContentInsets
 import com.buildplan.preview.camera.OrbitCamera
 import com.buildplan.preview.camera.OrbitPose
 import com.buildplan.preview.camera.PoseAnimation
+import com.buildplan.preview.camera.SceneProjection
 import com.buildplan.preview.camera.ViewPreset
+import com.buildplan.preview.costs.StoreyPlan
+import com.buildplan.preview.costs.PlanRegion
+import com.buildplan.preview.math.Bounds
 import com.buildplan.preview.presentation.PresentationMode
+import com.buildplan.preview.presentation.RoofBuild
 import com.buildplan.preview.render.RenderDiagnostics
 import com.buildplan.preview.render.RenderStyle
 import com.buildplan.preview.render.RenderSurfaceKind
@@ -25,6 +30,7 @@ import com.buildplan.preview.scene.SceneLoadResult
 import com.buildplan.preview.scene.SceneRepository
 import com.buildplan.preview.scene.ViewerState
 import com.buildplan.preview.scene.VisibilityMode
+import com.buildplan.preview.scene.Visibility
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -243,6 +249,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
      * the screens say "Wczytywanie"; a later open replaces an unfinished one.
      */
     fun open(entry: SceneEntry, chosen: Boolean = true) {
+        closeStatistics(System.currentTimeMillis())
         loading?.cancel()
         screen = ScreenState.Loading
         loading = viewModelScope.launch {
@@ -356,6 +363,76 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
             return running.to
         }
         return PoseAnimation.lerp(running.from, running.to, t)
+    }
+
+    private var beforeStatistics: OrbitPose? = null
+    private var statisticsState: ViewerState? = null
+    private var roofRemoval: RoofRemoval? = null
+    private var statisticsFrame by mutableStateOf<Pair<OrbitPose, ContentInsets>?>(null)
+
+    private data class RoofRemoval(
+        val started: Long,
+        val visible: ViewerState,
+        val roofs: Map<String, Bounds>,
+    ) {
+        fun running(now: Long): Boolean = now - started < ROOF_REMOVAL_MS
+    }
+
+    /** Preview-only camera and layers. The normal view and the construction cursor keep their own state. */
+    internal fun showStatistics(storey: StoreyPlan?, room: PlanRegion?, pie: SpendingPiePosition, now: Long) {
+        val scene = scene ?: return
+        noteInteraction(now)
+        val current = poseAt(now)
+        if (beforeStatistics == null) beforeStatistics = current
+        val base = viewer.showAll().clearSelection()
+        val previous = statisticsState
+        val shown = storey?.let { floor ->
+            scene.objects.asSequence().filter { it.levelId == floor.levelId && !Visibility.isRoof(it) }
+                .map { it.id }.toSet()
+        }
+        statisticsState = base.withConstruction(shown)
+        if (shown == null || reducedMotion) {
+            roofRemoval = null
+        } else if (previous?.construction == null) {
+            val roofs = scene.objects.filter { it.id in coveredRoofs && Visibility.isRoof(it) }.associate { it.id to it.bounds }
+            if (roofs.isNotEmpty()) roofRemoval = RoofRemoval(now, base.withConstruction(shown + roofs.keys), roofs)
+        } else {
+            roofRemoval = roofRemoval?.takeIf { it.running(now) }?.let {
+                it.copy(visible = base.withConstruction(shown + it.roofs.keys))
+            }
+        }
+        val subject = when {
+            room != null && storey != null -> room.roomFrame(storey.floorElevation(scene))
+            storey != null -> storey.planFrame(scene)
+            else -> scene.bounds
+        }
+        val target = camera.frameBox(
+            current, subject.union(pie.bounds), if (storey == null) 21.0 else 0.0,
+            if (storey == null) 51.0 else 87.0, fitSpan, margin = 1.17,
+        )
+        moveTo(target, now, durationMs = if (roofRemoval?.running(now) == true) ROOF_REMOVAL_MS else 550L)
+    }
+
+    internal fun closeStatistics(now: Long) {
+        val saved = beforeStatistics ?: return
+        beforeStatistics = null
+        statisticsState = null
+        statisticsFrame = null
+        roofRemoval = null
+        moveTo(saved, now)
+    }
+
+    internal fun updateStatisticsPose(pose: OrbitPose) {
+        if (statisticsState == null) return
+        val previous = statisticsFrame
+        if (previous?.first != pose || previous.second != contentInsets) statisticsFrame = pose to contentInsets
+    }
+
+    internal fun statisticsFloorReady(now: Long): Boolean = roofRemoval?.running(now) != true
+
+    internal fun statisticsProjection(width: Int, height: Int): SceneProjection {
+        val frame = statisticsFrame
+        return SceneProjection(camera, frame?.first ?: pose, width, height, frame?.second ?: contentInsets)
     }
 
     /** Any manual camera input drops an in-flight transition immediately. */
@@ -949,6 +1026,10 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
      * The owner's state is not touched: the timeline, the layers and the selection read [viewer].
      */
     fun frameViewer(nowMs: Long): ViewerState {
+        statisticsState?.let { state ->
+            val removal = roofRemoval
+            return if (removal != null && removal.running(nowMs)) removal.visible else state
+        }
         val run = entrance ?: return viewer
         val step = com.buildplan.preview.presentation.Entrance.stageAt(motionClockMs - run.startClock, run.schedule)
         if (step == null) {
@@ -1079,7 +1160,13 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
      * v3.59.0: what is drawn of each roof being built now (`presentation.RoofBuild`), by roof id; empty when every
      * roof is whole. A roof that no longer carries a covering in the look shown is whole at once.
      */
-    fun roofBuildsAt(): Map<String, com.buildplan.preview.presentation.RoofBuild.Frame> {
+    fun roofBuildsAt(nowMs: Long): Map<String, RoofBuild.Frame> {
+        if (statisticsState != null) {
+            val removal = roofRemoval?.takeIf { it.running(nowMs) } ?: return emptyMap()
+            val passed = (nowMs - removal.started).coerceIn(0L, ROOF_REMOVAL_MS)
+            val reverseTime = (RoofBuild.DURATION_MS - 1) * (ROOF_REMOVAL_MS - passed) / ROOF_REMOVAL_MS
+            return removal.roofs.mapNotNull { (id, bounds) -> RoofBuild.at(bounds, reverseTime)?.let { id to it } }.toMap()
+        }
         if (roofBuilds.isEmpty()) return emptyMap()
         val model = scene ?: return emptyMap()
         val out = HashMap<String, com.buildplan.preview.presentation.RoofBuild.Frame>(roofBuilds.size)
@@ -1562,6 +1649,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         const val KEY_LOOK = "look"
 
         /** The HDR look's effects quality last chosen (`EffectsQuality`). */
+        private const val ROOF_REMOVAL_MS = 850L
         const val KEY_EFFECTS = "effectsQuality"
         const val KEY_LIVE_GLASS = "liveGlass"
 
