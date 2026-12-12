@@ -20,14 +20,14 @@ class WallServicesTest {
         for ((level, walls) in runs) {
             val hosts = scene.objects.filter { it.kind == "wall" && it.levelId == level }
             assertTrue(walls.all { run -> hosts.any { wall ->
-                listOf(run.start,run.end).all { p ->
+                listOf(run.start).all { p ->
                     p.y in (wall.bounds.min.y - 0.001)..(wall.bounds.max.y + 0.001) &&
                         p.x in (wall.bounds.min.x - 0.001)..(wall.bounds.max.x + 0.001) &&
                         p.z in (wall.bounds.min.z - 0.001)..(wall.bounds.max.z + 0.001)
                 }
             } })
-            assertTrue(walls.all { it.normal.y >= 0.45 && kotlin.math.abs((it.end - it.start) dot it.normal) < 1e-5 })
-            assertTrue(walls.all { (it.start - it.end).length > 0.5 && it.radius in 0.001..0.032 })
+            assertTrue(walls.all { it.end.y - it.start.y in 0.19..0.36 })
+            assertTrue(walls.all { kotlin.math.hypot(it.end.x - it.start.x, it.end.z - it.start.z) < 0.036 })
         }
     }
 

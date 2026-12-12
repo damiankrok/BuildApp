@@ -12,41 +12,48 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** One depth-tested copper mesh per visited storey. The lower half is embedded in the wall. */
+/** One depth-tested copper mesh per visited storey. Short pipe and cable ends share the same draw call. */
 internal fun buildWallServices(engine: Engine, material: Material, runs: List<WallRun>): StaticSurface {
-    val sides = 4
-    val count = runs.size * 3 * sides * 6 // a tube and two short sleeves
+    val sides = 8
+    val count = runs.sumOf { (if (it.pipe) 18 else 9) * sides }
     val positions = FloatArray(count * 3)
     val tangents = FloatArray(count * 4)
     var at = 0
     var bounds = Bounds.EMPTY
+    fun triangle(a: Vec3, b: Vec3, c: Vec3) {
+        val q = TangentFrames.fromNormal(((b - a) cross (c - a)).normalized())
+        for (p in arrayOf(a, b, c)) {
+            positions[at * 3] = p.x.toFloat()
+            positions[at * 3 + 1] = p.y.toFloat()
+            positions[at * 3 + 2] = p.z.toFloat()
+            q.copyInto(tangents, at * 4)
+            bounds = bounds.union(Bounds.around(p))
+            at++
+        }
+    }
+    fun quad(a: Vec3, b: Vec3, c: Vec3, d: Vec3) {
+        triangle(a, b, c)
+        triangle(a, c, d)
+    }
     for (run in runs) {
-        val delta = run.end - run.start
-        val across = delta.normalized() cross run.normal
-        fun sleeve(from: Double, to: Double, radius: Double) {
-            val a = run.start + delta * from
-            val b = run.start + delta * to
-            for (i in 0 until sides) {
-                fun radial(k: Int) = across * cos(PI * k / sides) + run.normal * sin(PI * k / sides)
-                val n = radial(i)
-                val m = radial(i + 1)
-                val q = TangentFrames.fromNormal((n + m).normalized())
-                val v = n * radius
-                val w = m * radius
-                for (p in arrayOf(a + v, b + v, b + w, a + v, b + w, a + w)) {
-                    positions[at * 3] = p.x.toFloat()
-                    positions[at * 3 + 1] = p.y.toFloat()
-                    positions[at * 3 + 2] = p.z.toFloat()
-                    q.copyInto(tangents, at * 4)
-                    bounds = bounds.union(Bounds.around(p))
-                    at++
-                }
+        val axis = (run.end - run.start).normalized()
+        val u = (axis cross Vec3(0.0, 0.0, 1.0)).normalized()
+        val v = axis cross u
+        fun radial(i: Int) = (u * cos(2 * PI * i / sides) + v * sin(2 * PI * i / sides)) * run.radius
+        for (i in 0 until sides) {
+            val a = radial(i)
+            val b = radial(i + 1)
+            val tip = run.end
+            quad(run.start + a, run.start + b, tip + b, tip + a)
+            if (run.pipe) {
+                val innerA = a * 0.72
+                val innerB = b * 0.72
+                quad(tip + a, tip + b, tip + innerB, tip + innerA)
+                quad(tip + innerA, tip + innerB, run.start + innerB, run.start + innerA)
+            } else {
+                triangle(tip, tip + a, tip + b)
             }
         }
-        sleeve(0.0, 1.0, run.radius)
-        val width = (0.055 / delta.length).coerceAtMost(0.07)
-        sleeve(0.2, 0.2 + width, run.radius * 1.30)
-        sleeve(0.8 - width, 0.8, run.radius * 1.30)
     }
     val vb = ModelEntities.buildVertexBuffer(engine, positions, tangents, count)
     val ib = ModelEntities.buildIndexBuffer(engine, count)

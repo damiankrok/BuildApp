@@ -6,8 +6,8 @@ import com.buildplan.preview.scene.ModelScene
 import com.buildplan.preview.scene.SceneObject
 import kotlin.math.min
 
-/** A decorative conduit exposed along a wall cap in the statistics cutaway, in render metres. */
-internal data class WallRun(val start: Vec3, val end: Vec3, val normal: Vec3, val radius: Double)
+/** A service stub protruding above a wall cap in the statistics cutaway, in render metres. */
+internal data class WallRun(val start: Vec3, val end: Vec3, val radius: Double, val pipe: Boolean)
 
 /** Follow a single solid cap triangle. An opening, a sloping reveal or a missing wall is never bridged. */
 internal object WallServices {
@@ -46,10 +46,14 @@ internal object WallServices {
                     if (length < 1.0 || length <= bestLength) continue
                     val width = cross.length / length
                     if (width < 0.075) continue
-                    // Both endpoints are strictly inside this triangle, even on rotated walls.
-                    val start = a * 0.68 + b * 0.10 + c * 0.22
-                    val finish = a * 0.10 + b * 0.68 + c * 0.22
-                    best = WallRun(start, finish, normal, min(0.032, width * 0.075))
+                    val anchor = a * 0.39 + b * 0.32 + c * 0.29
+                    val variant = Math.floorMod(wall.id.hashCode(), 12)
+                    val pipe = variant % 3 == 0
+                    val radius = min(if (pipe) 0.026 else 0.009, width * normal.y * 0.12)
+                    val sideways = if (pipe) Vec3.ZERO else Vec3(b.x - a.x, 0.0, b.z - a.z).normalized() * 0.035
+                    val base = anchor - Vec3(0.0, 0.055, 0.0)
+                    val tip = anchor + Vec3(0.0, 0.14 + variant * 0.014, 0.0) + sideways
+                    best = WallRun(base, tip, radius, pipe)
                     bestLength = length
                 }
             }
