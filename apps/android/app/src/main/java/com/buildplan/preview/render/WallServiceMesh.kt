@@ -12,60 +12,102 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** One depth-tested copper mesh per visited storey. Short pipe and cable ends share the same draw call. */
-internal fun buildWallServices(engine: Engine, material: Material, runs: List<WallRun>): StaticSurface {
-    val sides = 8
-    val count = runs.sumOf { (if (it.pipe) 18 else 9) * sides }
-    val positions = FloatArray(count * 3)
-    val tangents = FloatArray(count * 4)
-    var at = 0
-    var bounds = Bounds.EMPTY
-    fun triangle(a: Vec3, b: Vec3, c: Vec3) {
-        val q = TangentFrames.fromNormal(((b - a) cross (c - a)).normalized())
-        for (p in arrayOf(a, b, c)) {
-            positions[at * 3] = p.x.toFloat()
-            positions[at * 3 + 1] = p.y.toFloat()
-            positions[at * 3 + 2] = p.z.toFloat()
-            q.copyInto(tangents, at * 4)
-            bounds = bounds.union(Bounds.around(p))
-            at++
+internal enum class ServiceFinish(val r: Float, val g: Float, val b: Float, val metal: Float) {
+    STEEL(0.20f, 0.17f, 0.14f, 0.65f),
+    RUBBER(0.040f, 0.047f, 0.050f, 0f),
+    RED(0.36f, 0.038f, 0.026f, 0f),
+    BLUE(0.035f, 0.105f, 0.22f, 0f),
+    COPPER(0.58f, 0.25f, 0.085f, 0.6f)
+}
+
+/** Consistently wound rings with uneven cuts at the mouth, in model coordinates. */
+internal fun serviceGeometry(runs: List<WallRun>): Map<ServiceFinish, List<Vec3>> {
+    val batches = mutableMapOf<ServiceFinish, MutableList<Vec3>>()
+    fun tube(path: List<Vec3>, radius: Double, finish: ServiceFinish, hollow: Boolean = false, torn: Boolean = false) {
+        val points = batches.getOrPut(finish) { mutableListOf() }
+        val sides = if (hollow || torn) 8 else 5
+        val rings = path.mapIndexed { i, center ->
+            val axis = (path[minOf(i + 1, path.lastIndex)] - path[maxOf(i - 1, 0)]).normalized()
+            val u = (axis cross Vec3(0.0, 0.0, 1.0)).normalized()
+            val v = axis cross u
+            List(sides) { k ->
+                val angle = 2 * PI * k / sides
+                val cut = if (torn && i == path.lastIndex) radius * (k % 3 - 1) * 0.55 else 0.0
+                center + (u * cos(angle) + v * sin(angle)) * radius + axis * cut
+            }
+        }
+        fun bridge(a: List<Vec3>, b: List<Vec3>) {
+            for (i in a.indices) {
+                val j = (i + 1) % sides
+                points.addAll(listOf(a[i], a[j], b[j], a[i], b[j], b[i]))
+            }
+        }
+        for (i in 1 until rings.size) bridge(rings[i - 1], rings[i])
+        val top = rings.last()
+        if (hollow) {
+            val center = path.last()
+            val inside = top.map { center + (it - center) * 0.72 }
+            bridge(top, inside)
+            bridge(inside, inside.map { it - (center - path[path.lastIndex - 1]).normalized() * (radius * 2.0) })
+        } else {
+            for (i in top.indices) points.addAll(listOf(path.last(), top[i], top[(i + 1) % sides]))
         }
     }
-    fun quad(a: Vec3, b: Vec3, c: Vec3, d: Vec3) {
-        triangle(a, b, c)
-        triangle(a, c, d)
-    }
     for (run in runs) {
-        val axis = (run.end - run.start).normalized()
-        val u = (axis cross Vec3(0.0, 0.0, 1.0)).normalized()
-        val v = axis cross u
-        fun radial(i: Int) = (u * cos(2 * PI * i / sides) + v * sin(2 * PI * i / sides)) * run.radius
-        for (i in 0 until sides) {
-            val a = radial(i)
-            val b = radial(i + 1)
-            val tip = run.end
-            quad(run.start + a, run.start + b, tip + b, tip + a)
-            if (run.pipe) {
-                val innerA = a * 0.72
-                val innerB = b * 0.72
-                quad(tip + a, tip + b, tip + innerB, tip + innerA)
-                quad(tip + innerA, tip + innerB, run.start + innerB, run.start + innerA)
-            } else {
-                triangle(tip, tip + a, tip + b)
+        val delta = run.end - run.start
+        val angle = Math.floorMod(run.seed, 360) * PI / 180
+        val side = Vec3(cos(angle), 0.0, sin(angle))
+        if (run.pipe) {
+            val bend = if (run.seed % 3 == 0) 0.052 else 0.014
+            tube(listOf(run.start, run.start + delta * 0.65, run.end + side * bend), run.radius, ServiceFinish.STEEL, hollow = true)
+        } else {
+            val neck = run.start + delta * 0.60 + side * 0.021
+            tube(listOf(run.start, run.start + delta * 0.35, neck), run.radius, ServiceFinish.RUBBER, torn = true)
+            val colors = listOf(ServiceFinish.RED, ServiceFinish.BLUE, ServiceFinish.RUBBER)
+            val count = 2 + Math.floorMod(run.seed, 2)
+            for (i in 0 until count) {
+                val theta = angle + 2 * PI * i / count
+                val out = Vec3(cos(theta), 0.0, sin(theta))
+                val root = neck + out * (run.radius * 0.46)
+                val mid = root + delta * 0.16 + out * 0.009
+                val tip = root + delta * (0.31 + i * 0.065) + out * (0.032 + i * 0.007)
+                tube(listOf(root - Vec3(0.0, run.radius, 0.0), mid, tip), run.radius * 0.34, colors[i])
+                tube(listOf(tip, tip + (tip - mid).normalized() * (0.012 + i * 0.004)), run.radius * 0.21, ServiceFinish.COPPER)
             }
         }
     }
-    val vb = ModelEntities.buildVertexBuffer(engine, positions, tangents, count)
-    val ib = ModelEntities.buildIndexBuffer(engine, count)
-    val instance = material.createInstance()
-    instance.setParameter("baseColor", 0.43f, 0.17f, 0.075f, 1f)
-    instance.setParameter("roughness", 0.56f)
-    instance.setParameter("metallic", 0.35f)
-    instance.setParameter("reflectance", 0.4f)
-    val entity = EntityManager.get().create()
-    RenderableManager.Builder(1)
-        .boundingBox(ModelEntities.boxOf(bounds.padded(0.01)))
-        .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, 0, count)
-        .material(0, instance).castShadows(false).receiveShadows(true).build(engine, entity)
-    return StaticSurface(entity, vb, ib, instance)
+    return batches
 }
+
+/** Batch by finish across the whole floor. Reused until the scene is released. */
+internal fun buildWallServices(engine: Engine, material: Material, runs: List<WallRun>): List<StaticSurface> =
+    serviceGeometry(runs).map { (finish, points) ->
+        val count = points.size
+        val positions = FloatArray(count * 3)
+        val tangents = FloatArray(count * 4)
+        var bounds = Bounds.EMPTY
+        for (i in points.indices step 3) {
+            val q = TangentFrames.fromNormal(((points[i + 1] - points[i]) cross (points[i + 2] - points[i])).normalized())
+            for (j in i until i + 3) {
+                val p = points[j]
+                positions[j * 3] = p.x.toFloat()
+                positions[j * 3 + 1] = p.y.toFloat()
+                positions[j * 3 + 2] = p.z.toFloat()
+                q.copyInto(tangents, j * 4)
+                bounds = bounds.union(Bounds.around(p))
+            }
+        }
+        val vb = ModelEntities.buildVertexBuffer(engine, positions, tangents, count)
+        val ib = ModelEntities.buildIndexBuffer(engine, count)
+        val instance = material.createInstance()
+        instance.setParameter("baseColor", finish.r, finish.g, finish.b, 1f)
+        instance.setParameter("roughness", 0.56f)
+        instance.setParameter("metallic", finish.metal)
+        instance.setParameter("reflectance", 0.4f)
+        val entity = EntityManager.get().create()
+        RenderableManager.Builder(1)
+            .boundingBox(ModelEntities.boxOf(bounds.padded(0.01)))
+            .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, 0, count)
+            .material(0, instance).castShadows(false).receiveShadows(true).build(engine, entity)
+        StaticSurface(entity, vb, ib, instance)
+    }

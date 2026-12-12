@@ -7,7 +7,7 @@ import com.buildplan.preview.scene.SceneObject
 import kotlin.math.min
 
 /** A service stub protruding above a wall cap in the statistics cutaway, in render metres. */
-internal data class WallRun(val start: Vec3, val end: Vec3, val radius: Double, val pipe: Boolean)
+internal data class WallRun(val start: Vec3, val end: Vec3, val radius: Double, val pipe: Boolean, val seed: Int, val clearance: Double)
 
 /** Follow a single solid cap triangle. An opening, a sloping reveal or a missing wall is never bridged. */
 internal object WallServices {
@@ -19,7 +19,23 @@ internal object WallServices {
             val run = capRun(wall) ?: continue
             levels.getOrPut(level) { mutableListOf() }.add(run)
         }
-        return levels
+        return levels.mapValues { (_, candidates) ->
+            val selected = mutableListOf<WallRun>()
+            val limit = ((candidates.size + 2) / 3).coerceIn(1, 6)
+            for (run in candidates.sortedBy { it.seed }) {
+                if (selected.any { kotlin.math.hypot(it.start.x - run.start.x, it.start.z - run.start.z) < 1.6 }) continue
+                val style = (selected.size + Math.floorMod(candidates.first().seed, 4)) % 4
+                val pipe = style == 0 || style == 2
+                val radius = when (style) {
+                    0 -> 0.045
+                    2 -> 0.022
+                    else -> 0.014
+                }
+                selected += run.copy(radius = min(radius, run.clearance), pipe = pipe)
+                if (selected.size == limit) break
+            }
+            selected
+        }
     }
 
     private fun capRun(wall: SceneObject): WallRun? {
@@ -48,12 +64,12 @@ internal object WallServices {
                     if (width < 0.075) continue
                     val anchor = a * 0.39 + b * 0.32 + c * 0.29
                     val variant = Math.floorMod(wall.id.hashCode(), 12)
-                    val pipe = variant % 3 == 0
-                    val radius = min(if (pipe) 0.026 else 0.009, width * normal.y * 0.12)
-                    val sideways = if (pipe) Vec3.ZERO else Vec3(b.x - a.x, 0.0, b.z - a.z).normalized() * 0.035
+                    val seed = kotlin.random.Random(wall.id.hashCode()).nextInt()
+                    val clearance = width * normal.y * 0.22
+                    val sideways = Vec3(b.x - a.x, 0.0, b.z - a.z).normalized() * (0.008 + variant * 0.002)
                     val base = anchor - Vec3(0.0, 0.055, 0.0)
                     val tip = anchor + Vec3(0.0, 0.14 + variant * 0.014, 0.0) + sideways
-                    best = WallRun(base, tip, radius, pipe)
+                    best = WallRun(base, tip, clearance, false, seed, clearance)
                     bestLength = length
                 }
             }

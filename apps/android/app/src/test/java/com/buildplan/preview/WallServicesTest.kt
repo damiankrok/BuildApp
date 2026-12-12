@@ -19,6 +19,17 @@ class WallServicesTest {
         assertEquals(runs, WallServices.of(scene))
         for ((level, walls) in runs) {
             val hosts = scene.objects.filter { it.kind == "wall" && it.levelId == level }
+            assertTrue(walls.size <= 6 && walls.size * 2 < hosts.size)
+            assertTrue(walls.any { it.pipe } && walls.any { !it.pipe })
+            for (i in walls.indices) for (other in walls.drop(i + 1)) {
+                val d = walls[i].start - other.start
+                assertTrue(kotlin.math.hypot(d.x, d.z) >= 1.6)
+            }
+            val shapes = com.buildplan.preview.render.serviceGeometry(walls)
+            assertEquals(5, shapes.size)
+            for (triangles in shapes.values) {
+                for ((a, b, c) in triangles.chunked(3)) assertTrue(((b - a) cross (c - a)).length > 1e-10)
+            }
             assertTrue(walls.all { run -> hosts.any { wall ->
                 listOf(run.start).all { p ->
                     p.y in (wall.bounds.min.y - 0.001)..(wall.bounds.max.y + 0.001) &&

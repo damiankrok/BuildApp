@@ -40,6 +40,14 @@ Z domu do tej samej karty kosztu prowadzą dwie drogi. Licznik „Wydano” otwi
 | Edycja faktury oglądanej z pokoju | W zestawieniu widać udział pokoju i kwotę całej faktury. Formularz edytuje kwotę całej faktury i jej podział. | Gdy faktura ma wielu odbiorców, przy polu kwoty pokazać udział oglądanego pokoju po zmianie. Przykład do testu to zwiększenie faktury z 1 000 do 1 200 zł z zachowaniem udziału 40%. Pokój powinien pokazać zmianę z 400 na 480 zł. |
 | Wydatek zmienił kategorię | Zapis przelicza zestawienie. Po przeniesieniu ostatniego wydatku do innej kategorii poprzednia lista może stać się pusta. | Komunikat po zapisie może nazwać nową kategorię i prowadzić do niej jednym dotknięciem. Po zamknięciu komunikatu użytkownik powinien zostać w pierwotnym zestawieniu. |
 
+## Rozstaw i rodzaje instalacji w wersji 5
+
+W odsłoniętym przekroju widać metalowe rury o dwóch nominalnych średnicach (4,4 i 9 cm) oraz ciemne przewody. Grubość ściany ogranicza średnicę rury. Z nierówno zakończonej osłony przewodu wychodzą dwie lub trzy rozchylone żyły różnej długości z miedzianymi końcami. Część rur ma dodatkowe wygięcie przy wylocie.
+
+Generator wybiera około jednej trzeciej odpowiednich ścian, najwyżej sześć miejsc na piętro. Zachowuje odstęp co najmniej 1,6 m między punktami osadzenia. Rozstaw i kształty powtarzają się po powrocie na piętro. Geometria jest grupowana według pięciu materiałów i zapamiętywana dla kondygnacji.
+
+![Rozmieszczenie instalacji i detale na parterze Marcówek](artifacts/statystyki-przekroj/instalacje-v5.jpg)
+
 ## Pionowe końcówki w wersji 4
 
 Z odsłoniętej ściany wystają krótkie końce instalacji o wysokości od 14 do około 29 cm. Grubsza rura jest pionowa i ma otwarty wylot z widoczną grubością ścianki. Cieńszy przewód lekko się odchyla. Oba rodzaje powstają z geometrii domu i dzielą jedno wywołanie rysowania na kondygnację.

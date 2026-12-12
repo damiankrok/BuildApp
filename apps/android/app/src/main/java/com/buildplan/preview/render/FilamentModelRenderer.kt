@@ -142,16 +142,16 @@ class FilamentModelRenderer(
     private var ground: StaticSurface? = null
     private var groundShown = false
     private var serviceRuns: Map<String, List<com.buildplan.preview.presentation.WallRun>> = emptyMap()
-    private val serviceMeshes = mutableMapOf<String, StaticSurface>()
+    private val serviceMeshes = mutableMapOf<String, List<StaticSurface>>()
     private var serviceLevel: String? = null
 
     internal fun setServiceLevel(level: String?): Boolean {
         if (serviceLevel == level) return false
-        serviceMeshes[serviceLevel]?.let { filamentScene.removeEntity(it.entity) }
+        serviceMeshes[serviceLevel]?.forEach { filamentScene.removeEntity(it.entity) }
         serviceLevel = level
         if (level != null) serviceRuns[level]?.let { runs ->
             val mesh = serviceMeshes.getOrPut(level) { buildWallServices(engine, opaqueMaterial, runs) }
-            filamentScene.addEntity(mesh.entity)
+            mesh.forEach { filamentScene.addEntity(it.entity) }
         }
         return true
     }
@@ -862,7 +862,7 @@ class FilamentModelRenderer(
     // -----------------------------------------------------------------------
 
     private fun releaseModel() {
-        for (mesh in serviceMeshes.values) {
+        for (mesh in serviceMeshes.values.flatten()) {
             filamentScene.removeEntity(mesh.entity)
             mesh.destroy(engine)
         }
