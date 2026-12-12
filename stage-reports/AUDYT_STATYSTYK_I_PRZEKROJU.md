@@ -40,6 +40,14 @@ Z domu do tej samej karty kosztu prowadzą dwie drogi. Licznik „Wydano” otwi
 | Edycja faktury oglądanej z pokoju | W zestawieniu widać udział pokoju i kwotę całej faktury. Formularz edytuje kwotę całej faktury i jej podział. | Gdy faktura ma wielu odbiorców, przy polu kwoty pokazać udział oglądanego pokoju po zmianie. Przykład do testu to zwiększenie faktury z 1 000 do 1 200 zł z zachowaniem udziału 40%. Pokój powinien pokazać zmianę z 400 na 480 zł. |
 | Wydatek zmienił kategorię | Zapis przelicza zestawienie. Po przeniesieniu ostatniego wydatku do innej kategorii poprzednia lista może stać się pusta. | Komunikat po zapisie może nazwać nową kategorię i prowadzić do niej jednym dotknięciem. Po zamknięciu komunikatu użytkownik powinien zostać w pierwotnym zestawieniu. |
 
+## Stylizowane końcówki w wersji 6
+
+Po odsłonięciu kondygnacji rury mają poszerzony rant, a kable szerzej rozstawione żyły i wyraźne zakończenie osłony. Wysokość wystającej części geometrii jest skalowana 2,15 raza. Rozszerzenie w poziomie rośnie od punktu osadzenia do 5 razy, co zwiększa czytelność także w ujęciu pionowo z góry. Liczba i pozycje instalacji są takie jak w wersji 5.
+
+Renderer włącza siatki dla kondygnacji wybranej w statystykach po zakończeniu zdejmowania dachu. Powrót do całego domu lub wyjście ze statystyk usuwa siatki z widocznej sceny.
+
+![Porównanie parteru Marcówek w tym samym kadrze](artifacts/statystyki-przekroj/instalacje-v6.jpg)
+
 ## Rozstaw i rodzaje instalacji w wersji 5
 
 W odsłoniętym przekroju widać metalowe rury o dwóch nominalnych średnicach (4,4 i 9 cm) oraz ciemne przewody. Grubość ściany ogranicza średnicę rury. Z nierówno zakończonej osłony przewodu wychodzą dwie lub trzy rozchylone żyły różnej długości z miedzianymi końcami. Część rur ma dodatkowe wygięcie przy wylocie.
