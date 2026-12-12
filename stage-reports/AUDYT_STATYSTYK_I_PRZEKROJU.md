@@ -30,6 +30,16 @@ Audyt dotyczy aplikacji Android, od wejścia do domu przez otwarcie statystyk po
 
 Koszt domu obejmuje także wydatki przypisane całemu domowi i działce. Suma samych pokoi może więc być mniejsza od kosztu piętra, a suma pięter mniejsza od kosztu domu. Zmiana kategorii, etapu lub przypisania może usunąć edytowany wpis z aktualnego filtra. Pusty filtr ma własny komunikat i przycisk powrotu do wykresu.
 
+### Dalsza edycja kosztów
+
+Z domu do tej samej karty kosztu prowadzą dwie drogi. Licznik „Wydano” otwiera księgę domu, co pomaga znaleźć znaną fakturę. „Statystyki” pozwalają najpierw wskazać piętro albo pokój, a potem dotknąć kategorii i przejść do faktur składających się na jej kwotę. Na ekranie z otwartą kartą przycisk systemowy Wstecz zamyka kartę. W liście wpisów kolejne naciśnięcie prowadzi do wykresu.
+
+| Sytuacja w następnej iteracji | Zachowanie obecnej wersji | Proponowana zmiana i kryterium sprawdzenia |
+| --- | --- | --- |
+| Przypadkowe zamknięcie formularza | Wstecz i dotknięcie tła zamykają formularz. Niezapisane poprawki przepadają, poprzedni zapis zostaje w księdze. | Po zmianie pola dać wybór „Kontynuuj edycję” lub „Odrzuć zmiany”. Formularz otwarty tylko do wglądu powinien zamknąć się od razu. |
+| Edycja faktury oglądanej z pokoju | W zestawieniu widać udział pokoju i kwotę całej faktury. Formularz edytuje kwotę całej faktury i jej podział. | Gdy faktura ma wielu odbiorców, przy polu kwoty pokazać udział oglądanego pokoju po zmianie. Przykład do testu to zwiększenie faktury z 1 000 do 1 200 zł z zachowaniem udziału 40%. Pokój powinien pokazać zmianę z 400 na 480 zł. |
+| Wydatek zmienił kategorię | Zapis przelicza zestawienie. Po przeniesieniu ostatniego wydatku do innej kategorii poprzednia lista może stać się pusta. | Komunikat po zapisie może nazwać nową kategorię i prowadzić do niej jednym dotknięciem. Po zamknięciu komunikatu użytkownik powinien zostać w pierwotnym zestawieniu. |
+
 ## Instalacje w przekroju
 
 W trybie statystyk na górnych powierzchniach ścian pojawiają się krótkie miedziane przewody z dwiema obejmami. Ich pozycje i nachylenie pochodzą z trójkątów rzeczywistej ściany modelu. Każdy odcinek mieści się na jednej powierzchni i uwzględnia jej szerokość. Przewody są poglądową dekoracją przekroju. Koszty i dane budowlane pochodzą nadal z księgi i modelu źródłowego.
