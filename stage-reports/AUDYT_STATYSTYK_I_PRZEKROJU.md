@@ -67,6 +67,8 @@ Zestaw JVM obejmował 690 testów. **687 przeszło, 3 pominięto, 0 błędów.**
 
 **Próba na Androidzie 13.** W emulatorze x86_64 z programowym rendererem zainstalowałem ten sam wariant aplikacji i otworzyłem Lucernę. Drzewo dostępności potwierdziło model, nazwę projektu oraz przyciski „Dopasuj” i „Więcej”. Przy pierwszym uruchomieniu Android zgłosił brak odpowiedzi na zdarzenie fokusu po 5 s. Zarejestrowany stos wskazuje na początkowe składanie i pomiar interfejsu Compose. Emulator pracował bez sprzętowej wirtualizacji i bez fizycznego GPU. Pomiar czasu klatek podczas obrotu z otwartym „+” na S25 Ultra i na słabszym urządzeniu pozostaje do wykonania.
 
+Ponowną próbę przeprowadziłem na wersji 3, z pięcioma fakturami w testowej księdze Lucerny. Android wyświetlał powtarzające się komunikaty o braku odpowiedzi procesów System UI i system. Próba dotykowa od wykresu do edytora pozostała niepotwierdzona. Testy rozliczeń obejmują zmianę przypisania i aktualizację kwot.
+
 ### Co zmierzyć na słabszym telefonie
 
 - Pierwsze otwarcie domu obejmuje przesłanie geometrii do GPU. Na starcie pozostają synchroniczne odczyty rejestru analiz i stanu etapów. Warto rozdzielić ich czas od czasu pierwszej widocznej klatki.
