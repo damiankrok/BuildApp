@@ -12,6 +12,12 @@
 
 ## Current summary (read first)
 
+- **Android cost entry and statistics (2026-12-13, `codex/statystyki-przekroj`, owner test APK v8).**
+  Improved amount validation, split previews, draft protection, save retry and search. Place and type breakdowns
+  retain exact bill portions. New costs inherit the selected statistics scope and filter. See the
+  [audit and verification notes](stage-reports/AUDYT_KOSZTOW_V8.md). JVM tests and APK signing verified.
+  Physical device UI and low-storage retry remain unverified.
+
 - **House statistics and wall cutaway (2026-12-11, `codex/statystyki-przekroj`, owner test APK v3).**
   From a house, floor or room, a category or stage now opens its underlying costs and their existing editor.
   The exposed walls carry model-derived conduits. Chart drawing, camera fitting, smoke and ledger reads reuse work.

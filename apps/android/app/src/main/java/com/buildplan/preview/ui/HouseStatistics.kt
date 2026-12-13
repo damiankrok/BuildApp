@@ -51,6 +51,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.buildplan.preview.R
 import com.buildplan.preview.costs.Cost
+import com.buildplan.preview.costs.Breakdown
+import com.buildplan.preview.costs.CostCatalog
+import com.buildplan.preview.costs.Place
+import androidx.compose.ui.res.pluralStringResource
 import com.buildplan.preview.costs.CostBook
 import com.buildplan.preview.costs.CostRegion
 import com.buildplan.preview.costs.CostStatistics
@@ -77,6 +81,32 @@ internal data class StatisticsFocus(val levelId: String? = null, val roomId: Str
         } else SpendingPiePosition.beside(scene.bounds)
     }
 
+    fun target(choices: CostTargetChoices): CostTarget? = when {
+        roomId != null -> choices.plan.region(roomId)?.takeIf { it.region.levelId == levelId }
+            ?.let { CostTarget.Rooms(listOf(RoomShare(it.ref, Shares.FULL))) }
+        levelId != null -> choices.plan.storeyKeyOf(levelId)?.let { CostTarget.Storey(it) }
+        else -> CostTarget.WholeHouse
+    }
+
+    fun preset(choices: CostTargetChoices, book: CostBook, group: Breakdown, key: String?): CostPreset? {
+        val scope = target(choices) ?: return null
+        if (key == null) return CostPreset(scope)
+        return when (group) {
+            Breakdown.CATEGORY -> CostCatalog.resolve(key, book.customCategories)?.let { CostPreset(scope, category = it) }
+            Breakdown.TYPE -> CostType.entries.find { it.name == key }?.let { CostPreset(scope, type = it) }
+            Breakdown.STAGE -> CostPreset(scope, stageKey = key)
+            Breakdown.PLACE -> when {
+                key == Place.DIRECT -> CostPreset(scope)
+                key == Place.OUTSIDE -> CostPreset(CostTarget.Outside)
+                key.startsWith("floor:") -> choices.storey(key.substringAfter(':'))?.let { CostPreset(CostTarget.Storey(it.key)) }
+                key.startsWith("room:") -> choices.plan.region(key.substringAfter(':'))?.let {
+                    CostPreset(CostTarget.Rooms(listOf(RoomShare(it.ref, Shares.FULL))))
+                }
+                else -> null // A missing plan location is not a valid new target.
+            }
+        }
+    }
+
     fun parent(): StatisticsFocus? = when {
         roomId != null -> StatisticsFocus(levelId)
         levelId != null -> StatisticsFocus()
@@ -95,23 +125,26 @@ internal fun HouseStatistics(
     onBack: () -> Unit,
     onClose: () -> Unit,
     onEdit: (String) -> Unit,
+    onAdd: (CostPreset) -> Unit,
     editable: Boolean,
     editing: Boolean,
     onTop: (Int) -> Unit,
     onBottom: (Int) -> Unit,
 ) {
     var sample by rememberSaveable { mutableStateOf(false) }
-    var byStage by rememberSaveable { mutableStateOf(false) }
+    var selectedGroup by rememberSaveable { mutableStateOf(Breakdown.CATEGORY) }
+    val group = if (focus.roomId != null && selectedGroup == Breakdown.PLACE) Breakdown.CATEGORY else selectedGroup
     var entries by rememberSaveable(focus.levelId, focus.roomId) { mutableStateOf(false) }
     var filter by rememberSaveable(focus.levelId, focus.roomId) { mutableStateOf<String?>(null) }
     var milestones by rememberSaveable { mutableStateOf(false) }
     val sampleActive = sample && book.costs.isEmpty()
-    val shownBook = remember(book, choices, sampleActive) {
+    val source = remember(book, choices, sampleActive) {
         if (sampleActive) exampleCosts(book, choices) else book
     }
-    val snapshot = androidx.compose.runtime.key(shownBook, choices) {
-        androidx.compose.runtime.produceState<CostStatistics?>(null) {
-            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { CostStatistics(shownBook, choices) }
+    // Keep the last complete snapshot while an edit is being indexed. Never mix real and example data.
+    val snapshot = androidx.compose.runtime.key(book.houseId, choices, sampleActive) {
+        androidx.compose.runtime.produceState<CostStatistics?>(null, source) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { CostStatistics(source, choices) }
         }
     }
     val stats = snapshot.value
@@ -121,13 +154,18 @@ internal fun HouseStatistics(
         }
         return
     }
+    val shownBook = stats.book
     val plan = choices.plan
     val storey = focus.storey(choices)
     val room = focus.roomId?.let(plan::region)
     val spending = remember(stats, focus) { stats.spending(focus.levelId?.let(plan::storeyKeyOf), focus.roomId) }
     val floorName = storey?.let { statisticsStoreyLabel(it, choices) }
     val title = room?.let { statisticsRoomLabel(it, choices) } ?: floorName ?: stringResource(R.string.stats_house)
-    val lines = spendingLines(spending.categories, spending.stages, shownBook, byStage)
+    val lines = spendingLines(spending, shownBook, group, choices, storey == null)
+    val listState = androidx.compose.runtime.key(focus, group) { androidx.compose.foundation.lazy.rememberLazyListState() }
+    val activeFilter = filter.takeIf { entries }
+    val preset = remember(focus, choices, shownBook, group, activeFilter) { focus.preset(choices, shownBook, group, activeFilter) }
+    val addLabel = lines.firstOrNull { it.key == activeFilter }?.title ?: title
     val slices = pieSlices(lines, spending.total)
     val pie = remember(scene, choices, focus) { focus.pie(scene, choices) }
     val insets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
@@ -164,15 +202,28 @@ internal fun HouseStatistics(
                     Icon(ShellIcons.close, stringResource(R.string.stats_exit), tint = Palette.InkMuted)
                 }
             }
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup().padding(horizontal = Space.s)) {
-                StatTab(stringResource(R.string.stats_house), storey == null) { onFocus(StatisticsFocus()) }
-                for (level in plan.storeys) StatTab(statisticsStoreyLabel(level, choices), focus.levelId == level.levelId) {
-                    onFocus(StatisticsFocus(level.levelId))
+            Row(Modifier.fillMaxWidth().padding(horizontal = Space.s), verticalAlignment = Alignment.CenterVertically) {
+                val tabs = rememberScrollState()
+                Row(Modifier.weight(1f).fadeContentPastEnd(tabs).horizontalScroll(tabs).selectableGroup()) {
+                    StatTab(stringResource(R.string.stats_house), storey == null) { entries = false; onFocus(StatisticsFocus()) }
+                    for (level in plan.storeys) StatTab(statisticsStoreyLabel(level, choices), focus.levelId == level.levelId && room == null) {
+                        entries = false
+                        onFocus(StatisticsFocus(level.levelId))
+                    }
+                }
+                if (sampleActive) {
+                    TextButton(onClick = { sample = false; entries = false }) {
+                        Text(stringResource(R.string.stats_real), color = Palette.Accent)
+                    }
+                } else if (editable && preset != null) {
+                    IconButton(onClick = { onAdd(preset) }) {
+                        Icon(CostIcons.plus, stringResource(R.string.stats_scope_add, addLabel), tint = Palette.Accent)
+                    }
                 }
             }
         }
 
-        val panelMax = maxHeight * if (compact) 0.40f else if (entries || milestones) 0.49f else 0.36f
+        val panelMax = maxHeight * if (compact) 0.44f else if (entries || milestones) 0.49f else 0.39f
         Column(
             Modifier.align(Alignment.BottomCenter).widthIn(max = 680.dp).fillMaxWidth()
                 .onSizeChanged { onBottom(it.height) }
@@ -183,29 +234,30 @@ internal fun HouseStatistics(
         ) {
             if (entries) {
                 val selected = filter
-                val filterName = selected?.let { key ->
-                    if (byStage) stringResource(Stage.of(key)?.labelRes() ?: R.string.stats_no_stage)
-                    else categoryLabel(key, shownBook.customCategories)
-                }
+                val rows = remember(spending, shownBook, group, selected) { spending.entries(shownBook, group, selected) }
+                val subtotal = remember(rows) { Money.sum(rows.map { it.amount }, shownBook.currency) }
+                val filterName = selected?.let { k -> lines.firstOrNull { it.key == k }?.title }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { entries = false }) {
                         Icon(ShellIcons.back, stringResource(R.string.stats_to_chart), tint = Palette.Ink)
                     }
-                    Text(filterName ?: stringResource(R.string.stats_entries), style = MaterialTheme.typography.titleSmall, color = Palette.Ink,
-                        modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-                val rows = remember(spending, shownBook, byStage, selected) {
-                    shownBook.newestFirst.filter { cost ->
-                        cost.id in spending.allocations && (selected == null ||
-                            (if (byStage) cost.stage?.key.orEmpty() else cost.categoryKey) == selected)
+                    Column(Modifier.weight(1f).padding(vertical = Space.xs)) {
+                        Text(filterName ?: stringResource(R.string.stats_entries), style = MaterialTheme.typography.titleSmall,
+                            color = Palette.Ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(pluralStringResource(R.plurals.costs_list_count, rows.size, rows.size),
+                            color = Palette.InkMuted, style = MaterialTheme.typography.labelMedium)
                     }
+                    StatAmount(subtotal)
                 }
-                LazyColumn(Modifier.fillMaxWidth()) {
-                    if (rows.isNotEmpty() && !sampleActive && editable) item { PanelNote(stringResource(R.string.stats_edit_hint)) }
+                val shared = remember(rows) { rows.any { it.amount != it.cost.amount } }
+                val entryList = androidx.compose.runtime.key(focus, group, selected) { androidx.compose.foundation.lazy.rememberLazyListState() }
+                LazyColumn(Modifier.fillMaxWidth().fadeBelowFold(entryList, Palette.Sheet), state = entryList) {
+                    if (rows.isNotEmpty() && !sampleActive && editable) item {
+                        PanelNote(stringResource(if (shared) R.string.stats_share_hint else R.string.stats_edit_hint))
+                    }
                     if (rows.isEmpty()) item { PanelNote(stringResource(R.string.stats_no_entries)) }
-                    items(rows, key = { it.id }) { cost ->
-                        val share = spending.allocations.getValue(cost.id)
-                        val canEdit = !sampleActive && editable
+                    items(rows, key = { it.cost.id }) { (cost, share) ->
+                        val canEdit = !sampleActive && editable && shownBook === source
                         Row(Modifier.fillMaxWidth().heightIn(min = 54.dp)
                             .then(if (canEdit) Modifier.clickable(role = Role.Button, onClickLabel = stringResource(R.string.costs_list_edit)) {
                                 onEdit(cost.id)
@@ -214,7 +266,7 @@ internal fun HouseStatistics(
                             Column(Modifier.weight(1f)) {
                                 Text(if (sampleActive) categoryLabel(cost.categoryKey, shownBook.customCategories) else cost.name,
                                     color = Palette.Ink, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                Text(shortDayText(cost.date), color = Palette.InkMuted, style = MaterialTheme.typography.labelMedium)
+                                Text(shortDayText(cost.date, LocalDate.now()), color = Palette.InkMuted, style = MaterialTheme.typography.labelMedium)
                             }
                             Column(horizontalAlignment = Alignment.End) {
                                 StatAmount(share)
@@ -227,18 +279,20 @@ internal fun HouseStatistics(
                     }
                 }
             } else {
-                val listState = androidx.compose.runtime.key(focus, byStage) { androidx.compose.foundation.lazy.rememberLazyListState() }
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
-                    Row(Modifier.selectableGroup()) {
-                        StatTab(stringResource(R.string.stats_categories), !byStage) { byStage = false }
-                        StatTab(stringResource(R.string.stats_stages), byStage) { byStage = true }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    val tabs = rememberScrollState()
+                    Row(Modifier.weight(1f).fadeContentPastEnd(tabs).horizontalScroll(tabs).selectableGroup()) {
+                        StatTab(stringResource(R.string.stats_categories), group == Breakdown.CATEGORY) { selectedGroup = Breakdown.CATEGORY }
+                        StatTab(stringResource(R.string.stats_stages), group == Breakdown.STAGE) { selectedGroup = Breakdown.STAGE }
+                        if (room == null) StatTab(stringResource(R.string.stats_places), group == Breakdown.PLACE) { selectedGroup = Breakdown.PLACE }
+                        StatTab(stringResource(R.string.stats_types), group == Breakdown.TYPE) { selectedGroup = Breakdown.TYPE }
                     }
                     if (lines.isNotEmpty()) TextButton(onClick = { showEntries(null) }) {
                         Text(stringResource(R.string.stats_entries), color = Palette.Accent)
                     }
                 }
                 LazyColumn(state = listState, modifier = Modifier.fillMaxWidth().fadeBelowFold(listState, Palette.Sheet)) {
-                    if (storey != null && room == null && rooms.isNotEmpty()) item {
+                    if (storey != null && room == null && rooms.isNotEmpty() && group != Breakdown.PLACE) item {
                         PanelNote(stringResource(R.string.stats_choose_room))
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
                             for (candidate in rooms) TextButton(onClick = { onFocus(StatisticsFocus(storey.levelId, candidate.id)) }) {
@@ -248,6 +302,9 @@ internal fun HouseStatistics(
                     }
                     if (lines.isEmpty()) item {
                         PanelNote(stringResource(R.string.stats_empty))
+                        if (editable && !sampleActive && preset != null) TextButton(onClick = { onAdd(preset) }) {
+                            Text(stringResource(R.string.stats_scope_add, addLabel), color = Palette.Accent)
+                        }
                         if (book.costs.isEmpty() && !sampleActive) TextButton(onClick = { sample = true }) {
                             Text(stringResource(R.string.stats_show_sample), color = Palette.Accent)
                         }
@@ -319,7 +376,7 @@ private fun statisticsStoreyLabel(level: StoreyPlan, choices: CostTargetChoices)
 }
 
 @Composable
-private fun statisticsRoomLabel(room: CostRegion, choices: CostTargetChoices): String =
+internal fun statisticsRoomLabel(room: CostRegion, choices: CostTargetChoices): String =
     LocalOwnerNames.current[room.id] ?: regionLabel(room, choices, short = true)
 
 /** Temporary data for the demo button in an empty ledger. It is never passed to the store. */

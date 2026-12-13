@@ -21,6 +21,7 @@ import com.buildplan.preview.progress.ConstructionStageKey
 import com.buildplan.preview.progress.HouseId
 import com.buildplan.preview.scene.SceneRoomTableDto
 import com.buildplan.preview.scene.SceneRoomTableRowDto
+import com.buildplan.preview.ui.CostSearch
 import java.io.File
 import java.nio.file.Files
 import java.time.LocalDate
@@ -41,6 +42,31 @@ class CostStoreTest {
     @After
     fun tearDown() {
         dir.deleteRecursively()
+    }
+
+    @Test
+    fun `search finds Polish notes categories normalized amounts and dates and preserves newest order`() {
+        val b = sample()
+        val search = CostSearch(b) { if (it.id == "a") "Ściany" else "" }
+        assertEquals("a", search.find("SCIANY rozladunkiem").single().id)
+        assertEquals("a", search.find("01.12.2026 12845").single().id)
+        assertEquals("b", search.find("wkrety").single().id)
+        assertTrue(search.find("wkrety pustaki").isEmpty())
+        assertEquals(b.newestFirst, search.find("2026"))
+    }
+
+    @Test
+    fun `an edit may reuse its old balance but extra money cannot overflow the book`() {
+        val first = sample().costs.first().copy(amount = Money.pln(Long.MAX_VALUE))
+        val b = CostBook(house).add(first)
+        assertEquals(b, b.update(first))
+        assertFalse(b.fits(Money.pln(1)))
+        assertTrue(runCatching { b.add(first.copy(id = "over", amount = Money.pln(1))) }.isFailure)
+        val oversized = b.copy(costs = listOf(first, first.copy(id = "extra")))
+        val bytes = CostStore.encode(oversized)
+        store.fileFor(house).writeText(bytes)
+        val load = store.load(house) as CostLoad.Corrupt
+        assertEquals(bytes, load.keptAs?.readText())
     }
 
     private fun sample(): CostBook {

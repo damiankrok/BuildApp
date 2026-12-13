@@ -14,6 +14,7 @@ import com.buildplan.preview.costs.CostPlan
 import com.buildplan.preview.costs.FloorPlans
 import com.buildplan.preview.costs.CostSave
 import com.buildplan.preview.costs.CostStore
+import com.buildplan.preview.costs.CostTarget
 import com.buildplan.preview.costs.CostTargetChoices
 import com.buildplan.preview.costs.RoomTable
 import com.buildplan.preview.costs.SceneLevelRef
@@ -28,16 +29,14 @@ import kotlinx.coroutines.withContext
 
 /** What the last change was, for the notice with "Cofnij". Undo puts the book back as it was before it. */
 sealed interface CostNotice {
-    val cost: Cost
 
-    data class Added(override val cost: Cost) : CostNotice
+    data class Added(val cost: Cost) : CostNotice
 
-    data class Updated(override val cost: Cost, val before: Cost) : CostNotice
+    data class Updated(val cost: Cost, val before: Cost) : CostNotice
 
-    data class Deleted(override val cost: Cost) : CostNotice
+    data class Deleted(val cost: Cost) : CostNotice
 
-    /** The phone did not keep the change: said once, nothing to undo. */
-    data class SaveFailed(override val cost: Cost) : CostNotice
+    data object SaveFailed : CostNotice
 }
 
 /** Why the open house's costs are not plain and editable. */
@@ -118,19 +117,26 @@ class CostsViewModel(application: Application) : AndroidViewModel(application) {
     var draft: CostDraft? by mutableStateOf(null)
         private set
 
-    fun startNew() {
-        if (book == null || readOnly) return
-        draft = CostDraft(editing = null, today = java.time.LocalDate.now())
+    fun startNew(preset: CostPreset? = null) {
+        val b = book ?: return
+        if (readOnly || draft != null) return
+        draft = CostDraft(null, java.time.LocalDate.now(), b.currency, preset)
     }
 
     fun startEdit(id: String) {
-        val cost = book?.cost(id) ?: return
-        if (readOnly) return
-        draft = CostDraft(editing = cost, today = java.time.LocalDate.now()).also { d ->
-            // a K1 share (`GROUND#4`) or a region the model no longer has, put in the plan's terms where it is
-            // without doubt; the rest stay as saved and are shown under their old name
-            if (d.shares.isNotEmpty()) d.shares = choices.plan.resolveShares(d.shares)
+        val b = book ?: return
+        val cost = b.cost(id) ?: return
+        if (readOnly || draft != null) return
+        val target = when (val t = cost.target) {
+            is CostTarget.Rooms -> CostTarget.Rooms(choices.plan.resolveShares(t.shares))
+            else -> t
         }
+        draft = CostDraft(cost, java.time.LocalDate.now(), b.currency, initialTarget = target)
+    }
+
+    fun requestClose() {
+        val current = draft ?: return
+        if (current.hasChanges) current.discardRequested = true else closeDraft()
     }
 
     fun closeDraft() {
@@ -141,7 +147,8 @@ class CostsViewModel(application: Application) : AndroidViewModel(application) {
     fun saveDraft(fallbackName: String): Boolean {
         val d = draft ?: return false
         val cost = d.toCost(UUID.randomUUID().toString(), System.currentTimeMillis(), fallbackName) ?: return false
-        if (d.editing != null) update(cost) else add(cost)
+        val saved = if (d.editing != null) update(cost) else add(cost)
+        if (!saved) return false
         draft = null
         return true
     }
@@ -154,15 +161,14 @@ class CostsViewModel(application: Application) : AndroidViewModel(application) {
 
     fun add(cost: Cost) = change(CostNotice.Added(cost)) { it.add(cost) }
 
-    fun update(cost: Cost) {
-        val before = book?.cost(cost.id) ?: return
-        change(CostNotice.Updated(cost, before)) { it.update(cost) }
+    fun update(cost: Cost): Boolean {
+        val before = book?.cost(cost.id) ?: return false
+        return change(CostNotice.Updated(cost, before)) { it.update(cost) }
     }
 
     fun delete(id: String) {
         val b = book ?: return
-        val (_, removed) = b.delete(id)
-        if (removed == null) return
+        val removed = b.cost(id) ?: return
         change(CostNotice.Deleted(removed)) { it.delete(id).first }
     }
 
@@ -180,13 +186,13 @@ class CostsViewModel(application: Application) : AndroidViewModel(application) {
     /** Undo the change [notice] says: the book goes back to what it was before it. */
     fun undo(notice: CostNotice) {
         val b = book ?: return
+        if (this.notice !== notice || readOnly || draft != null) return
         val reverted = when (notice) {
             is CostNotice.Added -> b.delete(notice.cost.id).first
             is CostNotice.Updated -> if (b.cost(notice.before.id) != null) b.update(notice.before) else b
             is CostNotice.Deleted -> if (b.cost(notice.cost.id) == null) b.add(notice.cost) else b
             is CostNotice.SaveFailed -> return
         }
-        if (this.notice === notice) this.notice = null
         commit(reverted, null)
     }
 
@@ -194,23 +200,28 @@ class CostsViewModel(application: Application) : AndroidViewModel(application) {
         if (notice === n) notice = null
     }
 
-    private fun change(n: CostNotice, edit: (CostBook) -> CostBook) {
-        val b = book ?: return
-        if (readOnly) return
+    private fun change(n: CostNotice, edit: (CostBook) -> CostBook): Boolean {
+        val b = book ?: return false
+        if (readOnly) return false
         val next = try {
             edit(b)
         } catch (e: IllegalArgumentException) {
-            return
+            return false
         }
         commit(next, n)
+        return true
+    }
+
+    fun retrySave() {
+        if (notice is CostNotice.SaveFailed && !readOnly) book?.let { commit(it, null) }
     }
 
     private fun commit(next: CostBook, n: CostNotice?) {
         book = next
-        notice = n
+        notice = null
         viewModelScope.launch {
             val saved = withContext(io) { store.save(next) }
-            if (saved is CostSave.Failed && n != null && book === next) notice = CostNotice.SaveFailed(n.cost)
+            if (book === next) notice = if (saved is CostSave.Failed) CostNotice.SaveFailed else n
         }
     }
 }

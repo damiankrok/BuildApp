@@ -137,10 +137,12 @@ object Shares {
     fun allocate(amount: Money, shares: List<Int>): List<Money> {
         require(shares.isNotEmpty() && shares.all { it in 0..FULL } && shares.sum() == FULL) { "shares are 0..$FULL bp and sum to $FULL" }
         require(!amount.isNegative) { "a split amount is not negative" }
-        val exact = shares.map { Math.multiplyExact(amount.minorUnits, it.toLong()) }
-        val floors = exact.map { it / FULL }
+        // Divide before multiplying so even Long.MAX_VALUE groszy can be apportioned.
+        val whole = amount.minorUnits / FULL
+        val residual = shares.map { (amount.minorUnits % FULL) * it }
+        val floors = shares.mapIndexed { i, bp -> whole * bp + residual[i] / FULL }
         var left = amount.minorUnits - floors.sum()
-        val order = shares.indices.sortedWith(compareByDescending<Int> { exact[it] % FULL }.thenBy { it })
+        val order = shares.indices.sortedWith(compareByDescending<Int> { residual[it] % FULL }.thenBy { it })
         val parts = floors.toMutableList()
         for (i in order) {
             if (left == 0L) break

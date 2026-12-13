@@ -40,6 +40,8 @@ data class Money(val minorUnits: Long, val currency: CurrencyCode) {
     }
 
     companion object {
+        private val groupedAmount = Regex("""[0-9]{1,3}(?: [0-9]{3})+(?:[.,][0-9]{0,2})?""")
+
         fun zero(currency: CurrencyCode): Money = Money(0L, currency)
 
         fun pln(minorUnits: Long): Money = Money(minorUnits, CurrencyCode.PLN)
@@ -59,8 +61,10 @@ data class Money(val minorUnits: Long, val currency: CurrencyCode) {
          * minor digits after it. No sign: a recorded cost is money paid. Overflow is not an amount either.
          */
         fun parse(text: String, currency: CurrencyCode = CurrencyCode.PLN): Money? {
-            val t = text.trim().replace(" ", "").replace(" ", "").replace(" ", "")
-                .removeSuffix("zł").removeSuffix("zl").removeSuffix("PLN")
+            val raw = text.trim().removeSuffix("zł").removeSuffix("zl").removeSuffix("PLN").trimEnd()
+            val spaced = raw.replace(' ', ' ').replace(' ', ' ')
+            if (' ' in spaced && !groupedAmount.matches(spaced)) return null
+            val t = spaced.replace(" ", "")
             if (t.isEmpty()) return null
             val parts = t.replace(',', '.').split('.')
             if (parts.size > 2) return null

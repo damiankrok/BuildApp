@@ -5,6 +5,12 @@ import com.buildplan.preview.camera.OrbitCamera
 import com.buildplan.preview.camera.Projection
 import com.buildplan.preview.camera.SceneProjection
 import com.buildplan.preview.costs.Cost
+import com.buildplan.preview.costs.Breakdown
+import com.buildplan.preview.costs.Place
+import com.buildplan.preview.costs.Shares
+import com.buildplan.preview.costs.CostCatalog
+import com.buildplan.preview.ui.CostDraft
+import com.buildplan.preview.ui.StatisticsFocus
 import com.buildplan.preview.costs.CostBook
 import com.buildplan.preview.costs.CostPlan
 import com.buildplan.preview.costs.CostStatistics
@@ -110,6 +116,104 @@ class CostStatisticsTest {
         val position = SpendingPiePosition.beside(scene.bounds)
         assertTrue(position.bounds.min.z > scene.bounds.max.z)
         assertTrue(position.center.y <= scene.bounds.min.y)
+    }
+
+    @Test
+    fun `every place reconciles with the filtered bill portions even when a room is missing`() {
+        val room = plan.regions.first()
+        val split = CostTarget.Rooms(listOf(RoomShare(room.ref, 5000), RoomShare(RoomRef("removed-id"), 5000)))
+        val book = bookOf(
+            cost("common", 111, CostTarget.WholeHouse, null),
+            cost("outside", 200, CostTarget.Outside, null),
+            cost("split", 301, split, Stage.WALLS),
+            cost("floor", 401, CostTarget.Storey(room.storeyKey), Stage.WALLS).copy(type = CostType.LABOR),
+        )
+        val stats = CostStatistics(book, choices)
+        val house = stats.spending()
+        val floor = stats.spending(storey = room.storeyKey)
+        assertEquals(Money.pln(1013), house.total)
+        assertEquals(Money.pln(552), floor.total)
+        assertEquals(Money.pln(150), house.places.getValue(Place.UNKNOWN).total)
+        assertEquals(Money.pln(151), floor.places.getValue(Place.room(room.id)).total)
+        assertEquals(Money.pln(401), floor.places.getValue(Place.DIRECT).total)
+        for (scope in listOf(house, floor)) {
+            assertEquals(scope.total, Money.sum(scope.places.values.map { it.total }, book.currency))
+            assertEquals(scope.total, Money.sum(scope.types.values, book.currency))
+            for ((place, child) in scope.places) {
+                val rows = scope.entries(book, Breakdown.PLACE, place)
+                assertEquals(child.total, Money.sum(rows.map { it.amount }, book.currency))
+                assertEquals(rows.size, rows.distinctBy { it.cost.id }.size)
+            }
+        }
+        assertEquals(Money.pln(151), floor.entries(book, Breakdown.CATEGORY, "split").single().amount)
+        assertEquals(Money.pln(401), house.entries(book, Breakdown.TYPE, "LABOR").single().amount)
+        assertEquals(2, house.entries(book, Breakdown.STAGE, "").size)
+        assertEquals(4, house.entries(book, Breakdown.STAGE, null).size)
+        assertTrue(house.entries(book, Breakdown.PLACE, "removed").isEmpty())
+    }
+
+    @Test
+    fun `adding from statistics selects exactly the chosen floor or room and round trips through the editor`() {
+        val room = plan.regions.first()
+        val focus = StatisticsFocus(room.region.levelId, room.id)
+        assertEquals(CostTarget.WholeHouse, StatisticsFocus().target(choices))
+        assertEquals(CostTarget.Storey(room.storeyKey), focus.parent()?.target(choices))
+        assertEquals(null, focus.copy(roomId = "gone").target(choices))
+        val draft = CostDraft(null, LocalDate.of(2026, 12, 1), initialTarget = focus.target(choices))
+        assertEquals(false, draft.hasChanges)
+        assertEquals(CostTarget.Rooms(listOf(RoomShare(room.ref, Shares.FULL))), draft.target)
+        draft.chooseCategory(requireNotNull(CostCatalog.builtIn("flooring")))
+        draft.amountText = "1240,37"
+        val cost = requireNotNull(draft.toCost("new", 1, "Podłoga"))
+        val stats = CostStatistics(bookOf(cost), choices)
+        assertEquals(Money.pln(124037), stats.spending(room = room.id).total)
+        assertEquals(stats.spending().total, stats.spending(room.storeyKey).total)
+        val edit = CostDraft(cost, cost.date)
+        edit.moreOpen = true
+        assertEquals(false, edit.hasChanges)
+        edit.note = "zmiana"
+        assertTrue(edit.hasChanges)
+        edit.note = ""
+        assertEquals(false, edit.hasChanges)
+        assertEquals(cost, edit.toCost("ignored", 1, "Podłoga"))
+    }
+
+    @Test
+    fun `plus from a filtered list carries both the scope and the visible filter`() {
+        val room = plan.regions.first()
+        val focus = StatisticsFocus(room.region.levelId)
+        val book = bookOf()
+        fun draft(group: Breakdown, key: String) = CostDraft(null, LocalDate.of(2026, 1, 1),
+            preset = requireNotNull(focus.preset(choices, book, group, key)))
+        val stage = draft(Breakdown.STAGE, "")
+        stage.chooseCategory(requireNotNull(CostCatalog.builtIn("roof")))
+        assertEquals(null, stage.stage)
+        val category = draft(Breakdown.CATEGORY, "roof")
+        assertEquals(false, category.hasChanges)
+        assertEquals(Stage.ROOF, category.stage)
+        assertEquals(CostTarget.Storey(room.storeyKey), category.target)
+        assertEquals(CostType.LABOR, draft(Breakdown.TYPE, "LABOR").type)
+        assertEquals(listOf(room.ref), (draft(Breakdown.PLACE, Place.room(room.id)).target as CostTarget.Rooms).rooms)
+        assertEquals(null, focus.preset(choices, book, Breakdown.PLACE, Place.UNKNOWN))
+    }
+
+    @Test
+    fun `slider amount matches saved and edited bill down to the last grosz`() {
+        val rooms = plan.regionsOn(plan.storeys.first().levelId).take(2)
+        val d = CostDraft(null, LocalDate.of(2026, 1, 1))
+        d.chooseCategory(requireNotNull(CostCatalog.builtIn("flooring")))
+        rooms.forEach { d.toggleRoom(it.ref) }
+        d.amountText = "100,01"
+        assertEquals(listOf(Money.pln(5001), Money.pln(5000)), d.splitAmounts)
+        d.setShareBasisPoints(listOf(2700, 7300))
+        val original = requireNotNull(d.toCost("a", 321, "Podłoga"))
+        val edit = CostDraft(original, original.date)
+        edit.amountText = "295,53"
+        val updated = requireNotNull(edit.toCost("other", 444, "Podłoga"))
+        val stats = CostStatistics(bookOf(original).update(updated), choices)
+        assertEquals(edit.splitAmounts, rooms.map { stats.spending(room = it.id).total })
+        assertEquals(Money.pln(29553), stats.spending().total)
+        assertEquals(1, stats.book.costs.size)
     }
 
     private fun bookOf(vararg costs: Cost) = CostBook(requireNotNull(HouseId.of(scene)), costs.toList())

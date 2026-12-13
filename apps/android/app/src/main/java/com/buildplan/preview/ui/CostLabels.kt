@@ -113,6 +113,7 @@ fun roomLabel(key: String, choices: CostTargetChoices): String =
  */
 @Composable
 fun regionLabel(region: CostRegion, choices: CostTargetChoices, short: Boolean = false): String {
+    LocalOwnerNames.current[region.id]?.let { return it }
     fun rows(keys: List<String>) = keys.map { k -> choices.room(k)?.label ?: k }.joinToString(" / ")
     return when (val n = region.name) {
         is RegionName.Table -> rows(n.keys)

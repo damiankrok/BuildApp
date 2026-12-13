@@ -28,6 +28,17 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.layout.imePadding
+import com.buildplan.preview.costs.Money
+import com.buildplan.preview.costs.CostBook
+import com.buildplan.preview.costs.CostType
+import com.buildplan.preview.costs.CostCatalog
+import com.buildplan.preview.progress.ConstructionStageKey
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
@@ -56,7 +67,13 @@ import com.buildplan.preview.costs.MoneyText
 fun CostListSheet(costs: CostsViewModel, onAdd: () -> Unit, onEdit: (String) -> Unit, onDismiss: () -> Unit) {
     val book = costs.book ?: return
     val choices = costs.choices
-    androidx.activity.compose.BackHandler(onBack = onDismiss)
+    var query by rememberSaveable(book.houseId.value) { mutableStateOf("") }
+    val searching = query.isNotBlank()
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    val result = if (searching) filteredCosts(book, choices, query) else book.newestFirst
+    val rows = result.orEmpty()
+    val total = remember(rows, book, searching) { if (searching) Money.sum(rows.map { it.amount }, book.currency) else book.total }
+    androidx.activity.compose.BackHandler { if (searching) query = "" else onDismiss() }
     Box(Modifier.fillMaxSize()) {
         Box(
             Modifier
@@ -74,7 +91,7 @@ fun CostListSheet(costs: CostsViewModel, onAdd: () -> Unit, onEdit: (String) -> 
                 }
                 .clearAndSetSemantics { },
         )
-        BoxWithConstraints(Modifier.fillMaxSize().statusBarsPadding().padding(top = Space.xxl), contentAlignment = Alignment.BottomCenter) {
+        BoxWithConstraints(Modifier.fillMaxSize().statusBarsPadding().imePadding().padding(top = Space.m), contentAlignment = Alignment.BottomCenter) {
             Column(
                 Modifier
                     .widthIn(max = Sizes.contentMax)
@@ -84,19 +101,20 @@ fun CostListSheet(costs: CostsViewModel, onAdd: () -> Unit, onEdit: (String) -> 
                     .background(Palette.Sheet, RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet))
                     .navigationBarsPadding(),
             ) {
-                val count = book.costs.size
+                val count = rows.size
                 // K1.6: one head — the total is the title (it was "Koszty" over a second, larger line with the total).
                 Row(Modifier.fillMaxWidth().padding(start = Space.l, end = Space.xs, top = Space.m), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f).semantics(mergeDescendants = true) { heading() }) {
                         Text(
-                            stringResource(R.string.costs_counter, MoneyText.format(book.total)),
+                            if (result == null) stringResource(R.string.costs_searching)
+                            else stringResource(if (searching) R.string.costs_filtered else R.string.costs_counter, MoneyText.format(total)),
                             // K1.7: money in tabular figures everywhere in the cost flow.
                             style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
                             color = Palette.Ink,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        Text(pluralStringResource(R.plurals.costs_list_count, count, count), style = MaterialTheme.typography.bodySmall, color = Palette.InkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (result != null) Text(pluralStringResource(R.plurals.costs_list_count, count, count), style = MaterialTheme.typography.bodySmall, color = Palette.InkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     val close = stringResource(R.string.costs_close)
                     IconButton(onClick = onDismiss, modifier = Modifier.size(Sizes.touch).semantics { contentDescription = close }) {
@@ -117,16 +135,30 @@ fun CostListSheet(costs: CostsViewModel, onAdd: () -> Unit, onEdit: (String) -> 
                             color = Palette.InkMuted,
                         )
                     }
-                    if (!costs.readOnly) {
+                    if (book.costs.isNotEmpty() || query.isNotEmpty()) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            val label = stringResource(R.string.costs_search)
+                            GlassField(query, { query = it }, label, modifier = Modifier.weight(1f),
+                                placeholder = label, captionShown = false)
+                            if (query.isNotEmpty()) IconButton(onClick = { query = "" }) {
+                                Icon(ShellIcons.close, stringResource(R.string.costs_clear_search), tint = Palette.InkMuted)
+                            }
+                            if (!costs.readOnly) IconButton(onClick = { focus.clearFocus(); onAdd() }) {
+                                Icon(CostIcons.plus, stringResource(R.string.costs_menu_add), tint = Palette.Accent)
+                            }
+                        }
+                    } else if (!costs.readOnly) {
                         InkButton(stringResource(R.string.costs_menu_add), onClick = onAdd, icon = CostIcons.plus, modifier = Modifier.padding(bottom = Space.s))
                     }
                 }
                 PanelRule(inset = 0.dp)
                 val list = rememberLazyListState()
-                val rows = book.newestFirst
-                if (rows.isEmpty()) {
+                androidx.compose.runtime.LaunchedEffect(query) { if (list.firstVisibleItemIndex > 0) list.scrollToItem(0) }
+                if (result == null) {
+                    androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.Accent)
+                } else if (rows.isEmpty()) {
                     Text(
-                        stringResource(R.string.costs_list_empty),
+                        stringResource(if (searching) R.string.costs_no_results else R.string.costs_list_empty),
                         style = MaterialTheme.typography.bodyMedium,
                         color = Palette.InkMuted,
                         modifier = Modifier.padding(Space.l),
@@ -138,7 +170,7 @@ fun CostListSheet(costs: CostsViewModel, onAdd: () -> Unit, onEdit: (String) -> 
                     contentPadding = PaddingValues(bottom = Space.xl),
                 ) {
                     items(rows, key = { it.id }) { cost ->
-                        CostRow(cost, book.customCategories, choices, enabled = !costs.readOnly, onClick = { onEdit(cost.id) })
+                        CostRow(cost, book.customCategories, choices, enabled = !costs.readOnly, onClick = { focus.clearFocus(); onEdit(cost.id) })
                     }
                 }
             }
@@ -175,7 +207,7 @@ private fun CostRow(cost: Cost, custom: List<CostCategory.Custom>, choices: Cost
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(MoneyText.format(cost.amount), style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"), color = Palette.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(shortDayText(cost.date), style = MaterialTheme.typography.bodySmall, color = Palette.InkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(shortDayText(cost.date, java.time.LocalDate.now()), style = MaterialTheme.typography.bodySmall, color = Palette.InkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -228,3 +260,53 @@ private val THUMB = 44.dp
 
 /** How many rooms a list row names before "+n". */
 private const val ROOMS_IN_ROW = 3
+
+
+private val accentMarks = Regex("""\p{M}+""")
+internal fun searchText(text: String): String = java.text.Normalizer.normalize(
+    text.lowercase().replace('ł', 'l'), java.text.Normalizer.Form.NFD,
+).replace(accentMarks, "")
+
+internal class CostSearch(book: CostBook, labels: (Cost) -> String) {
+    private val date = java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy")
+    private val index = book.newestFirst.map { cost ->
+        cost to searchText(listOf(cost.name, cost.note.orEmpty(), cost.date, date.format(cost.date),
+            MoneyText.editable(cost.amount), labels(cost)).joinToString(" "))
+    }
+
+    fun find(query: String): List<Cost> {
+        val words = searchText(query).split(' ').filter(String::isNotBlank)
+        return index.mapNotNull { (cost, text) -> cost.takeIf { words.all(text::contains) } }
+    }
+}
+
+@Composable
+private fun filteredCosts(book: CostBook, choices: CostTargetChoices, query: String): List<Cost>? {
+    val categories = (CostCatalog.BUILT_IN + book.customCategories).associate { it.key to categoryLabel(it) }
+    val types = CostType.entries.associateWith { stringResource(it.labelRes()) }
+    val stages = ConstructionStageKey.entries.associateWith { stringResource(it.labelRes()) }
+    val floors = choices.storeys.associate { it.key to storeyLabel(it) }
+    val rooms = choices.plan.regions.associate { it.id to regionLabel(it, choices) }
+    val house = stringResource(R.string.costs_target_house)
+    val outside = stringResource(R.string.costs_target_outside)
+    val search = androidx.compose.runtime.key(book, choices, rooms, categories, floors, types, stages, house, outside) {
+        androidx.compose.runtime.produceState<CostSearch?>(null) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                CostSearch(book) { cost ->
+                    val where = when (val t = cost.target) {
+                        CostTarget.WholeHouse -> house
+                        CostTarget.Outside -> outside
+                        is CostTarget.Storey -> floors[t.storeyKey].orEmpty()
+                        is CostTarget.Rooms -> t.rooms.joinToString(" ") { ref ->
+                            val region = choices.plan.resolve(ref)
+                            if (region != null) listOfNotNull(rooms[region.id], floors[region.storeyKey]).joinToString(" ")
+                            else ref.tableKeys.mapNotNull { choices.room(it)?.label }.joinToString(" ")
+                        }
+                    }
+                    listOfNotNull(categories[cost.categoryKey], types[cost.type], stages[cost.stage], where).joinToString(" ")
+                }
+            }
+        }
+    }.value ?: return null
+    return remember(search, query) { search.find(query) }
+}

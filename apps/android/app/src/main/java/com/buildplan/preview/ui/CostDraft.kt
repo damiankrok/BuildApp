@@ -16,6 +16,14 @@ import com.buildplan.preview.costs.Shares
 import com.buildplan.preview.progress.ConstructionStageKey
 import java.time.LocalDate
 
+/** Optional context for a new cost. An empty stage key means an explicit "Bez etapu". */
+data class CostPreset(
+    val target: CostTarget,
+    val category: CostCategory? = null,
+    val stageKey: String? = null,
+    val type: CostType? = null,
+)
+
 /** The four kinds of target the entry card offers. */
 enum class TargetKind { HOUSE, STOREY, ROOMS, OUTSIDE }
 
@@ -24,33 +32,54 @@ enum class TargetKind { HOUSE, STOREY, ROOMS, OUTSIDE }
  * field starts empty unless there is a real value to start from (an edited cost, today's date): nothing that looks
  * measured is filled in for the owner.
  */
-class CostDraft(val editing: Cost?, today: LocalDate, private val currency: CurrencyCode = CurrencyCode.PLN) {
+class CostDraft(
+    val editing: Cost?,
+    today: LocalDate,
+    val currency: CurrencyCode = CurrencyCode.PLN,
+    preset: CostPreset? = null,
+    initialTarget: CostTarget? = editing?.target ?: preset?.target,
+) {
     var amountText by mutableStateOf(editing?.let { com.buildplan.preview.costs.MoneyText.editable(it.amount) } ?: "")
     var name by mutableStateOf(editing?.name ?: "")
     var date by mutableStateOf(editing?.date ?: today)
-    var categoryKey by mutableStateOf(editing?.categoryKey)
+    var categoryKey by mutableStateOf(editing?.categoryKey ?: preset?.category?.key)
     var minor by mutableStateOf(editing?.minor ?: false)
     var targetKind by mutableStateOf(
-        when (editing?.target) {
+        when (initialTarget) {
             null, CostTarget.WholeHouse -> TargetKind.HOUSE
             CostTarget.Outside -> TargetKind.OUTSIDE
             is CostTarget.Storey -> TargetKind.STOREY
             is CostTarget.Rooms -> TargetKind.ROOMS
         },
     )
-    var storeyKey by mutableStateOf((editing?.target as? CostTarget.Storey)?.storeyKey)
-    var shares by mutableStateOf((editing?.target as? CostTarget.Rooms)?.shares ?: emptyList())
-    var type by mutableStateOf(editing?.type ?: CostType.MATERIAL)
-    var stage by mutableStateOf(editing?.stage)
+    var storeyKey by mutableStateOf((initialTarget as? CostTarget.Storey)?.storeyKey)
+    var shares by mutableStateOf((initialTarget as? CostTarget.Rooms)?.shares ?: emptyList())
+    var type by mutableStateOf(editing?.type ?: preset?.type ?: CostType.MATERIAL)
+    var stage by mutableStateOf(editing?.stage ?: preset?.stageKey?.let { ConstructionStageKey.of(it) } ?: preset?.category?.defaultStage)
 
     /** False until the owner picks a stage: a category change then moves the stage to that category's suggestion. */
-    var stageChosen by mutableStateOf(editing != null)
+    var stageChosen by mutableStateOf(editing != null || preset?.stageKey != null)
     var quantityText by mutableStateOf(editing?.quantity?.let { Quantity.format(it.thousandths) } ?: "")
     var unit by mutableStateOf(editing?.quantity?.unit)
     var note by mutableStateOf(editing?.note ?: "")
-    var moreOpen by mutableStateOf(editing?.let { it.quantity != null || it.note != null || it.type != CostType.MATERIAL } ?: false)
+    var moreOpen by mutableStateOf(editing?.let { it.quantity != null || it.note != null || it.type != CostType.MATERIAL } ?: (preset?.type != null))
 
-    val amount: Money? get() = Money.parse(amountText, currency)?.takeIf { it.isPositive }
+    // Capture once, including a target preselected by statistics or resolved from a legacy plan.
+    // UI expansion, focus and explicit reselection of the same stage do not change the stored bill.
+    private fun fields() = listOf(amountText, name, date, categoryKey, minor, targetKind, storeyKey,
+        shares, type, stage, quantityText, unit, note)
+    private val initial = fields()
+    val hasChanges: Boolean get() = fields() != initial
+
+    var discardRequested by mutableStateOf(false)
+    var deleteRequested by mutableStateOf(false)
+
+    val amount by androidx.compose.runtime.derivedStateOf { Money.parse(amountText, currency)?.takeIf { it.isPositive } }
+
+    // The accessible slider and the visible room amounts share the same exact allocation.
+    val splitAmounts by androidx.compose.runtime.derivedStateOf {
+        if (shares.isEmpty()) emptyList() else Shares.allocate(amount ?: Money.zero(currency), shares.map { it.basisPoints })
+    }
 
     val amountInvalid: Boolean get() = amountText.isNotBlank() && amount == null
 
@@ -61,6 +90,11 @@ class CostDraft(val editing: Cost?, today: LocalDate, private val currency: Curr
     fun chooseCategory(category: CostCategory) {
         categoryKey = category.key
         if (!stageChosen) stage = category.defaultStage
+    }
+
+    fun suggestStage(category: CostCategory?) {
+        stageChosen = false
+        stage = category?.defaultStage
     }
 
     fun chooseStage(key: ConstructionStageKey?) {

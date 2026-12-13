@@ -210,11 +210,11 @@ private fun HouseWorkspaceContent(
         if (costsShown) {
             if (costListOpen) CostListSheet(costs, onAdd = { costs.startNew() }, onEdit = { costs.startEdit(it) }, onDismiss = { costListOpen = false })
             CostCardHost(costs, costCard, overHouse = !costListOpen)
-            costs.notice?.let { n ->
+            costs.notice?.takeIf { costs.draft == null && !costCard.alive }?.let { n ->
                 androidx.compose.runtime.key(n) {
                     CostNoticeBar(
                         notice = n,
-                        onUndo = { costs.undo(n) },
+                        onAction = { if (n is CostNotice.SaveFailed) costs.retrySave() else costs.undo(n) },
                         onGone = { costs.consumeNotice(n) },
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
@@ -520,7 +520,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         if (focus != null && statisticsBook != null) {
             HouseStatistics(
                 model, scene, statisticsBook, choices, focus, ::focusStatistics, ::backFromStatistics, ::closeStatistics,
-                onEdit = context.costs::startEdit, editable = !context.costs.readOnly, editing = context.costs.draft != null,
+                onEdit = context.costs::startEdit, onAdd = { context.costs.startNew(it) }, editable = !context.costs.readOnly, editing = context.costs.draft != null,
                 onTop = { statisticsTop = it }, onBottom = { statisticsBottom = it },
             )
             return@BoxWithConstraints

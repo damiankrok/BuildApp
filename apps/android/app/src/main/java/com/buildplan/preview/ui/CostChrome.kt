@@ -138,7 +138,9 @@ fun CostCounterPill(total: Money, onOpen: () -> Unit, modifier: Modifier = Modif
         from.longValue = shown
         progress.snapTo(0f)
         progress.animateTo(1f, tween(COUNT_MS, easing = MotionPolicy.EmphasizedDecelerate)) {
-            shown = from.longValue + ((latest - from.longValue) * value).roundToLong()
+            val change = latest - from.longValue
+            val step = (change.toDouble() * value).roundToLong().coerceIn(minOf(change, 0L), maxOf(change, 0L))
+            shown = from.longValue + step
         }
         shown = latest
     }
@@ -237,13 +239,14 @@ fun CostMenu(onAdd: () -> Unit, onClose: () -> Unit) {
  * The notice after a save, an edit or a delete, with "Cofnij"; it leaves by itself. Chrome over chrome, so opaque.
  */
 @Composable
-fun CostNoticeBar(notice: CostNotice, onUndo: () -> Unit, onGone: () -> Unit, modifier: Modifier = Modifier) {
+fun CostNoticeBar(notice: CostNotice, onAction: () -> Unit, onGone: () -> Unit, modifier: Modifier = Modifier) {
     // K1.5: the time the system asks for a notice with an action (longer with TalkBack or a user's own setting),
     // never less than our own; read once per notice, so a recomposition does not restart the count.
     val accessibility = androidx.compose.ui.platform.LocalAccessibilityManager.current
     val gone by rememberUpdatedState(onGone)
     LaunchedEffect(notice) {
-        val ms = accessibility?.calculateRecommendedTimeoutMillis(NOTICE_MS, containsIcons = false, containsText = true, containsControls = notice !is CostNotice.SaveFailed) ?: NOTICE_MS
+        if (notice is CostNotice.SaveFailed) return@LaunchedEffect
+        val ms = accessibility?.calculateRecommendedTimeoutMillis(NOTICE_MS, containsIcons = false, containsText = true, containsControls = true) ?: NOTICE_MS
         kotlinx.coroutines.delay(maxOf(NOTICE_MS, ms))
         gone()
     }
@@ -260,13 +263,10 @@ fun CostNoticeBar(notice: CostNotice, onUndo: () -> Unit, onGone: () -> Unit, mo
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Space.s),
         ) {
-            Text(text, style = MaterialTheme.typography.bodyMedium, color = Palette.Ink, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            if (notice !is CostNotice.SaveFailed) {
-                TextButton(onClick = onUndo, modifier = Modifier.heightIn(min = Sizes.touch)) {
-                    Text(stringResource(R.string.costs_undo), color = Palette.Accent, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            } else {
-                Box(Modifier.width(Space.s))
+            Text(text, style = MaterialTheme.typography.bodyMedium, color = Palette.Ink, maxLines = if (notice is CostNotice.SaveFailed) 5 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            TextButton(onClick = onAction, modifier = Modifier.heightIn(min = Sizes.touch)) {
+                Text(stringResource(if (notice is CostNotice.SaveFailed) R.string.costs_retry else R.string.costs_undo),
+                    color = Palette.Accent, style = MaterialTheme.typography.labelLarge)
             }
         }
     }

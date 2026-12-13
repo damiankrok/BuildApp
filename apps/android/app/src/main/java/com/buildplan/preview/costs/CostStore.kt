@@ -74,6 +74,12 @@ class CostStore(private val dir: File) {
         val costs = stored.costs.mapNotNull { s -> try { s.toCost() } catch (e: IllegalArgumentException) { null } }
             .filter { it.amount.currency == currency }
             .distinctBy { it.id }
+        // All rows may be valid individually while their sum exceeds the currency range.
+        var remaining = Long.MAX_VALUE
+        for (cost in costs) {
+            if (cost.amount.minorUnits > remaining) return CostLoad.Corrupt("total out of range", moveAside(file))
+            remaining -= cost.amount.minorUnits
+        }
         val dropped = stored.costs.size - costs.size + stored.customCategories.size - categories.size
         val kept = if (dropped > 0) copyAside(file) else null
         return CostLoad.Loaded(CostBook(houseId, costs, categories, currency), dropped, kept)

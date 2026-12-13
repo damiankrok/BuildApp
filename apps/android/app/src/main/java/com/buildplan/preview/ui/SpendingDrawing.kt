@@ -29,7 +29,10 @@ import com.buildplan.preview.costs.CostCatalog
 import com.buildplan.preview.costs.CostRegion
 import com.buildplan.preview.costs.Money
 import com.buildplan.preview.math.Vec3
-import com.buildplan.preview.progress.ConstructionStageKey as Stage
+import com.buildplan.preview.costs.Breakdown
+import com.buildplan.preview.costs.CostTargetChoices
+import com.buildplan.preview.costs.Place
+import com.buildplan.preview.costs.Spending
 import kotlin.math.PI
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -47,12 +50,31 @@ private val categoryInks = CostCatalog.BUILT_IN.mapIndexed { i, category -> cate
 private fun keyInk(key: String) = chartInks[Math.floorMod(key.hashCode(), chartInks.size)]
 
 @Composable
-internal fun spendingLines(categories: Map<String, Money>, stages: Map<Stage?, Money>, book: CostBook, byStage: Boolean): List<SpendingLine> {
-    val lines = if (byStage) stages.map { (key, amount) ->
-        SpendingLine(key?.key.orEmpty(), stringResource(key?.labelRes() ?: R.string.stats_no_stage), amount,
-            key?.let { chartInks[it.ordinal % chartInks.size] } ?: OtherInk)
-    } else categories.map { (key, amount) ->
-        SpendingLine(key, categoryLabel(key, book.customCategories), amount, categoryInks[key] ?: keyInk(key))
+internal fun spendingLines(
+    spending: Spending, book: CostBook, breakdown: Breakdown, choices: CostTargetChoices, atHouse: Boolean,
+): List<SpendingLine> {
+    val lines = when (breakdown) {
+        Breakdown.STAGE -> spending.stages.map { (key, amount) ->
+            SpendingLine(key?.key.orEmpty(), stringResource(key?.labelRes() ?: R.string.stats_no_stage), amount,
+                key?.let { chartInks[it.ordinal % chartInks.size] } ?: OtherInk)
+        }
+        Breakdown.CATEGORY -> spending.categories.map { (key, amount) ->
+            SpendingLine(key, categoryLabel(key, book.customCategories), amount, categoryInks[key] ?: keyInk(key))
+        }
+        Breakdown.TYPE -> spending.types.map { (type, amount) ->
+            SpendingLine(type.name, stringResource(type.labelRes()), amount, chartInks[type.ordinal])
+        }
+        Breakdown.PLACE -> spending.places.entries.mapIndexed { index, (key, child) ->
+            val title = when (key) {
+                Place.DIRECT -> stringResource(if (atHouse) R.string.stats_general_house else R.string.stats_general_floor)
+                Place.OUTSIDE -> stringResource(R.string.costs_target_outside)
+                Place.UNKNOWN -> stringResource(R.string.stats_unmapped)
+                else -> if (atHouse) storeyLabel(key.substringAfter(':'), choices)
+                    else choices.plan.region(key.substringAfter(':'))?.let { statisticsRoomLabel(it, choices) }
+                        ?: stringResource(R.string.stats_unmapped)
+            }
+            SpendingLine(key, title, child.total, chartInks[index % chartInks.size])
+        }
     }
     return remember(lines) { lines.sortedWith(compareByDescending<SpendingLine> { it.amount.minorUnits }.thenBy { it.key }) }
 }

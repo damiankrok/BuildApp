@@ -27,16 +27,22 @@ data class CostBook(
     /** Newest first: by the day paid, then by when it was recorded. */
     val newestFirst: List<Cost> by lazy { costs.sortedWith(compareByDescending<Cost> { it.date }.thenByDescending { it.createdAtEpochMs }.thenBy { it.id }) }
 
+    /** Replacing a bill frees its previous amount. Never install a book whose total cannot be displayed. */
+    fun fits(amount: Money, replacing: Cost? = null): Boolean =
+        amount.currency == currency && amount.minorUnits <= Long.MAX_VALUE - (total.minorUnits - (replacing?.amount?.minorUnits ?: 0L))
+
     fun cost(id: String): Cost? = costs.firstOrNull { it.id == id }
 
     fun add(cost: Cost): CostBook {
         require(cost(cost.id) == null) { "cost ${cost.id} is already recorded" }
+        require(fits(cost.amount))
         return copy(costs = costs + cost)
     }
 
     /** The same cost, changed: its id and its first-recorded time stay. */
     fun update(cost: Cost): CostBook {
         val old = requireNotNull(cost(cost.id)) { "cost ${cost.id} is not recorded" }
+        require(fits(cost.amount, old))
         val kept = cost.copy(createdAtEpochMs = old.createdAtEpochMs, updatedAtEpochMs = maxOf(cost.updatedAtEpochMs, old.createdAtEpochMs))
         return copy(costs = costs.map { if (it.id == cost.id) kept else it })
     }
