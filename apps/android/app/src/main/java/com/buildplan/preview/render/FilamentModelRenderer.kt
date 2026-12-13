@@ -166,6 +166,7 @@ class FilamentModelRenderer(
     private var selectionBox: LineEntity? = null
 
     private var currentState: ViewerState? = null
+    internal val appliedLook get() = currentState?.presentation
     private var visibleNow: Set<String> = emptySet()
     /** Overlay entities (edges, covering) currently in the Filament scene. */
     private var overlaysNow: Set<Int> = emptySet()

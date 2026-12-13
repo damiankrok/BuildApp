@@ -106,6 +106,7 @@ fun Viewport(
     // callback holding on to the previously opened building would resolve
     // object ids against the wrong model.
     LaunchedEffect(canvas, model) {
+        canvas.onLookDrawn = model::onLookDrawn
         var lastFrameNanos = 0L
         var lastAnimatedMs = 0L
         canvas.onFrame = { frameTimeNanos ->

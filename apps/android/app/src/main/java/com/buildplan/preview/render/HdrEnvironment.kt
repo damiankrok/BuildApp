@@ -130,13 +130,10 @@ class HdrEnvironment private constructor(
                 .build(engine)
             for ((level, data) in levels.withIndex()) {
                 val side = size shr level
-                val buffer = ByteBuffer.allocateDirect(data.size * 2).order(ByteOrder.nativeOrder())
-                val shorts = buffer.asShortBuffer()
-                for (v in data) shorts.put(HalfFloat.of(v))
-                buffer.rewind()
-                val descriptor = Texture.PixelBufferDescriptor(buffer, Texture.Format.RGBA, Texture.Type.HALF)
-                // a cubemap's faces are its depth: z offset 0, six faces
-                texture.setImage(engine, level, 0, 0, 0, side, side, 6, descriptor)
+                uploadCubemapLevel(level, side, data) { y, height, pixels ->
+                    val descriptor = Texture.PixelBufferDescriptor(pixels, Texture.Format.RGBA, Texture.Type.HALF)
+                    texture.setImage(engine, level, 0, y, 0, side, height, 6, descriptor)
+                }
             }
             return texture
         }
@@ -146,5 +143,31 @@ class HdrEnvironment private constructor(
             EffectLevel.MEDIUM -> View.QualityLevel.MEDIUM
             EffectLevel.HIGH -> View.QualityLevel.HIGH
         }
+    }
+}
+
+/**
+ * Filament 1.75.1's Android nSetImage3D shifts the supplied height a second time for mip levels
+ * above zero. A one-row region gives the same byte count on both sides of JNI. Pack the matching
+ * row of each face together, preserving the prefiltered pixels and the cubemap face order.
+ */
+internal fun uploadCubemapLevel(
+    level: Int, side: Int, rgba: FloatArray, upload: (Int, Int, ByteBuffer) -> Unit,
+) {
+    val componentsPerRow = side * 4
+    require(rgba.size == 6 * side * componentsPerRow)
+    val pixels = ByteBuffer.allocateDirect(rgba.size * 2).order(ByteOrder.nativeOrder())
+    val halves = pixels.asShortBuffer()
+    val height = if (level == 0) side else 1
+    val batchSize = 6 * componentsPerRow * height * 2
+    for (y in 0 until side step height) {
+        for (face in 0 until 6) {
+            val start = (face * side + y) * componentsPerRow
+            for (i in start until start + height * componentsPerRow) halves.put(HalfFloat.of(rgba[i]))
+        }
+        // Each pending upload keeps its own slice of the direct buffer until the driver consumes it.
+        val offset = y / height * batchSize
+        pixels.limit(offset + batchSize).position(offset)
+        upload(y, height, pixels.slice().order(ByteOrder.nativeOrder()))
     }
 }

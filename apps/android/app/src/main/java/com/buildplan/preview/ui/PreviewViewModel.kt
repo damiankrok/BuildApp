@@ -1610,9 +1610,18 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         viewer = viewer.withStyle(style)
     }
 
-    /** The look, remembered for the next start (v3.56.0: a start shows the house as a home, not the working model). */
+    private var lookToRemember: PresentationMode? = null
+
     fun setPresentation(mode: PresentationMode) {
+        if (viewer.presentation == mode) return
+        lookToRemember = mode
         viewer = viewer.withPresentation(mode)
+    }
+
+    /** Keep the previous launch preference until the renderer has drawn the newly selected look. */
+    internal fun onLookDrawn(mode: PresentationMode) {
+        if (lookToRemember != mode || viewer.presentation != mode) return
+        lookToRemember = null
         prefs.edit().putString(KEY_LOOK, mode.name).apply()
     }
 
