@@ -2,10 +2,8 @@ package com.buildplan.preview.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -13,19 +11,19 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -34,28 +32,34 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.buildplan.preview.R
-import com.buildplan.preview.costs.Cost
 import com.buildplan.preview.costs.Breakdown
-import com.buildplan.preview.costs.CostCatalog
-import com.buildplan.preview.costs.Place
-import androidx.compose.ui.res.pluralStringResource
+import com.buildplan.preview.costs.Cost
 import com.buildplan.preview.costs.CostBook
+import com.buildplan.preview.costs.CostCatalog
 import com.buildplan.preview.costs.CostRegion
 import com.buildplan.preview.costs.CostStatistics
 import com.buildplan.preview.costs.CostTarget
@@ -63,12 +67,14 @@ import com.buildplan.preview.costs.CostTargetChoices
 import com.buildplan.preview.costs.CostType
 import com.buildplan.preview.costs.Money
 import com.buildplan.preview.costs.MoneyText
+import com.buildplan.preview.costs.Place
 import com.buildplan.preview.costs.RoomShare
 import com.buildplan.preview.costs.Shares
 import com.buildplan.preview.costs.StoreyPlan
 import com.buildplan.preview.progress.ConstructionStageKey as Stage
 import com.buildplan.preview.scene.ModelScene
 import java.time.LocalDate
+import kotlinx.coroutines.launch
 
 internal data class StatisticsFocus(val levelId: String? = null, val roomId: String? = null) : java.io.Serializable {
     fun storey(choices: CostTargetChoices): StoreyPlan? = choices.plan.storeys.firstOrNull { it.levelId == levelId }
@@ -130,20 +136,24 @@ internal fun HouseStatistics(
     editing: Boolean,
     onTop: (Int) -> Unit,
     onBottom: (Int) -> Unit,
+    onRight: (Int) -> Unit,
+    chartTap: ChartTap,
 ) {
     var sample by rememberSaveable { mutableStateOf(false) }
     var selectedGroup by rememberSaveable { mutableStateOf(Breakdown.CATEGORY) }
     val group = if (focus.roomId != null && selectedGroup == Breakdown.PLACE) Breakdown.CATEGORY else selectedGroup
     var entries by rememberSaveable(focus.levelId, focus.roomId) { mutableStateOf(false) }
     var filter by rememberSaveable(focus.levelId, focus.roomId) { mutableStateOf<String?>(null) }
+    var picker by rememberSaveable { mutableStateOf(false) }
+    var expanded by rememberSaveable(focus, group) { mutableStateOf(false) }
     var milestones by rememberSaveable { mutableStateOf(false) }
     val sampleActive = sample && book.costs.isEmpty()
     val source = remember(book, choices, sampleActive) {
         if (sampleActive) exampleCosts(book, choices) else book
     }
     // Keep the last complete snapshot while an edit is being indexed. Never mix real and example data.
-    val snapshot = androidx.compose.runtime.key(book.houseId, choices, sampleActive) {
-        androidx.compose.runtime.produceState<CostStatistics?>(null, source) {
+    val snapshot = key(book.houseId, choices, sampleActive) {
+        produceState<CostStatistics?>(null, source) {
             value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { CostStatistics(source, choices) }
         }
     }
@@ -162,7 +172,8 @@ internal fun HouseStatistics(
     val floorName = storey?.let { statisticsStoreyLabel(it, choices) }
     val title = room?.let { statisticsRoomLabel(it, choices) } ?: floorName ?: stringResource(R.string.stats_house)
     val lines = spendingLines(spending, shownBook, group, choices, storey == null)
-    val listState = androidx.compose.runtime.key(focus, group) { androidx.compose.foundation.lazy.rememberLazyListState() }
+    val layout = model.statisticsLayout
+    val listState = rememberSaveable(focus, group, layout, saver = LazyListState.Saver) { LazyListState() }
     val activeFilter = filter.takeIf { entries }
     val preset = remember(focus, choices, shownBook, group, activeFilter) { focus.preset(choices, shownBook, group, activeFilter) }
     val addLabel = lines.firstOrNull { it.key == activeFilter }?.title ?: title
@@ -170,174 +181,207 @@ internal fun HouseStatistics(
     val pie = remember(scene, choices, focus) { focus.pie(scene, choices) }
     val insets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
     val rooms = remember(storey, plan) { storey?.let { plan.regionsOn(it.levelId) }.orEmpty() }
+    val scope = rememberCoroutineScope()
+    val reduced = LocalMotionPolicy.current.reduced
     fun showEntries(key: String?) { filter = key; entries = true }
     fun back() { if (entries) entries = false else onBack() }
-    androidx.activity.compose.BackHandler(enabled = entries && !editing) { entries = false }
-
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val compact = maxHeight < 460.dp
-        SpendingDrawing(model, pie, slices, rooms, focus.roomId, storey?.floorElevation(scene))
-
-        Column(
-            Modifier.align(Alignment.TopCenter).widthIn(max = 680.dp).fillMaxWidth()
-                .onSizeChanged { onTop(it.height) }
-                .windowInsetsPadding(insets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                .padding(horizontal = Space.m)
-                .background(Palette.Sheet, RoundedCornerShape(Radius.tile)).solidToFinger(),
-        ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = ::back) { Icon(ShellIcons.back, stringResource(R.string.stats_back), tint = Palette.Ink) }
-                Column(Modifier.weight(1f).semantics(mergeDescendants = true) { heading() }) {
-                    Text(if (room != null && floorName != null) floorName else stringResource(R.string.stats_title),
-                        color = Palette.InkMuted, style = MaterialTheme.typography.labelMedium)
-                    Text(title, style = MaterialTheme.typography.titleMedium, color = Palette.Ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-                Column(Modifier.weight(1.05f).padding(horizontal = Space.xs), horizontalAlignment = Alignment.End) {
-                    Text(stringResource(if (sampleActive) R.string.stats_sample else R.string.stats_spent),
-                        style = MaterialTheme.typography.labelMedium, color = Palette.InkMuted)
-                    Text(MoneyText.format(spending.total), style = MaterialTheme.typography.titleLarge.copy(fontFamily = MeasureFamily),
-                        color = Palette.Ink)
-                }
-                if (focus.levelId != null || entries) IconButton(onClick = onClose) {
-                    Icon(ShellIcons.close, stringResource(R.string.stats_exit), tint = Palette.InkMuted)
-                }
-            }
-            Row(Modifier.fillMaxWidth().padding(horizontal = Space.s), verticalAlignment = Alignment.CenterVertically) {
-                val tabs = rememberScrollState()
-                Row(Modifier.weight(1f).fadeContentPastEnd(tabs).horizontalScroll(tabs).selectableGroup()) {
-                    StatTab(stringResource(R.string.stats_house), storey == null) { entries = false; onFocus(StatisticsFocus()) }
-                    for (level in plan.storeys) StatTab(statisticsStoreyLabel(level, choices), focus.levelId == level.levelId && room == null) {
-                        entries = false
-                        onFocus(StatisticsFocus(level.levelId))
-                    }
-                }
-                if (sampleActive) {
-                    TextButton(onClick = { sample = false; entries = false }) {
-                        Text(stringResource(R.string.stats_real), color = Palette.Accent)
-                    }
-                } else if (editable && preset != null) {
-                    IconButton(onClick = { onAdd(preset) }) {
-                        Icon(CostIcons.plus, stringResource(R.string.stats_scope_add, addLabel), tint = Palette.Accent)
-                    }
-                }
+    fun move(next: StatisticsFocus) {
+        picker = false
+        entries = false
+        if (next != focus) onFocus(next) else model.fitStatistics()
+    }
+    fun openSlice(slice: SpendingSlice) {
+        if (!slice.grouped) {
+            showEntries(slice.line.key)
+        } else {
+            expanded = !expanded
+            if (expanded) scope.launch {
+                if (reduced) listState.scrollToItem(TOP_SLICES)
+                else listState.animateScrollToItem(TOP_SLICES)
             }
         }
+    }
+    androidx.activity.compose.BackHandler(enabled = entries && !editing) { entries = false }
+    if (picker) LocationDialog(choices, stats, focus, ::move) { picker = false }
+    val projected = layout == StatisticsLayout.MODEL
+    val roomTotals = remember(stats, rooms, projected, room) {
+        if (projected || room != null) emptyMap() else rooms.mapNotNull { place ->
+            val total = stats.spending(room = place.id).total
+            if (total.isZero) null else place.id to MoneyText.format(total)
+        }.toMap()
+    }
+    SideEffect {
+        chartTap.consume = tap@{ x, y ->
+            if (!projected || slices.isEmpty() || entries) return@tap false
+            val point = model.statisticsProjection(model.viewportWidthPx, model.viewportHeightPx)
+                .onPlane(x, y, pie.center.y) ?: return@tap false
+            val hit = slices.hitSlice((point.x - pie.center.x) / pie.radius, (point.z - pie.center.z) / pie.radius)
+                ?: return@tap false
+            openSlice(hit)
+            true
+        }
+    }
+    val caption = when {
+        sampleActive -> stringResource(R.string.stats_sample)
+        room != null && floorName != null -> stringResource(R.string.stats_room_position,
+            floorName, rooms.indexOfFirst { it.id == room.id } + 1, rooms.size)
+        rooms.isNotEmpty() -> stringResource(R.string.stats_floor_caption)
+        else -> stringResource(R.string.stats_title)
+    }
 
-        val panelMax = maxHeight * if (compact) 0.44f else if (entries || milestones) 0.49f else 0.39f
+    var viewport by remember { mutableStateOf(IntSize.Zero) }
+    val config = LocalConfiguration.current
+    val density = LocalDensity.current
+    val maxWidth = if (viewport.width == 0) config.screenWidthDp.dp else with(density) { viewport.width.toDp() }
+    val maxHeight = if (viewport.height == 0) config.screenHeightDp.dp else with(density) { viewport.height.toDp() }
+    Box(Modifier.fillMaxSize().onSizeChanged { viewport = it }) {
+        val side = maxWidth >= 660.dp && maxWidth > maxHeight * 1.25f
+        val compact = maxHeight < 498.dp
+        val panelWidth = if (side) minOf(maxWidth * 0.47f, 450.dp) else 0.dp
+        val scale = LocalDensity.current.fontScale
+        SpendingDrawing(model, pie, if (projected) slices else emptyList(), rooms, focus.roomId, storey?.floorElevation(scene), roomTotals)
         Column(
-            Modifier.align(Alignment.BottomCenter).widthIn(max = 680.dp).fillMaxWidth()
-                .onSizeChanged { onBottom(it.height) }
-                .windowInsetsPadding(insets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-                .padding(horizontal = Space.s, vertical = Space.xs)
-                .heightIn(max = panelMax).background(Palette.Sheet, RoundedCornerShape(Radius.tile)).solidToFinger()
-                .padding(horizontal = Space.m),
+            Modifier.align(Alignment.TopCenter).padding(end = panelWidth).widthIn(max = 620.dp).fillMaxWidth()
+                .onSizeChanged { onTop(it.height) }
+                .windowInsetsPadding(insets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                .padding(horizontal = Space.m, vertical = Space.s),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.s),
         ) {
+            val goBack = focus.levelId != null || entries
+            StatisticsBar(layout, { model.chooseStatisticsLayout(it); entries = false }, goBack,
+                { if (goBack) back() else model.fitStatistics() }, onClose, Modifier.fillMaxWidth())
+            if (!compact || side) FloorTabs(choices, focus, ::move)
+        }
+        val rows = remember(spending, shownBook, group, activeFilter, entries) {
+            if (entries) spending.entries(shownBook, group, activeFilter) else emptyList()
+        }
+        val fraction = when {
+            entries || layout == StatisticsLayout.LIST -> 0.46f
+            layout == StatisticsLayout.RING -> 0.414f
+            else -> 0.335f
+        }
+        val panelLimit = when {
+            entries && rows.size < 3 -> (214.dp + 56.dp * rows.size) * scale.coerceAtLeast(1f)
+            !entries && lines.isEmpty() -> 268.dp * scale.coerceAtLeast(1f)
+            else -> 548.dp
+        }
+        val panelHeight = if (compact) maxHeight * 0.54f else
+            (maxHeight * fraction).coerceIn(minOf(258.dp * scale.coerceIn(1f, 1.28f), maxHeight * 0.49f, panelLimit), panelLimit)
+        val footprint = if (side) Modifier.align(Alignment.CenterEnd).width(panelWidth).fillMaxSize()
+            else Modifier.align(Alignment.BottomCenter).widthIn(max = 680.dp).fillMaxWidth()
+        Column(
+            footprint.onSizeChanged {
+                onBottom(if (side) 0 else it.height)
+                onRight(if (side) it.width else 0)
+            }.windowInsetsPadding(if (side) insets.only(WindowInsetsSides.Vertical + WindowInsetsSides.End)
+                else insets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+                .padding(horizontal = Space.s, vertical = Space.s)
+                .then(if (side) Modifier.fillMaxSize() else Modifier.height(panelHeight))
+                .clip(RoundedCornerShape(Radius.sheet)).background(Palette.Sheet).solidToFinger(),
+        ) {
+            ScopeNavigator(focus, rooms, title, caption, spending.total, ::move,
+                if (plan.storeys.isNotEmpty()) ({ picker = true }) else null)
+            Box(Modifier.fillMaxWidth().padding(horizontal = Space.l).height(1.dp).background(Palette.Hairline))
             if (entries) {
-                val selected = filter
-                val rows = remember(spending, shownBook, group, selected) { spending.entries(shownBook, group, selected) }
-                val subtotal = remember(rows) { Money.sum(rows.map { it.amount }, shownBook.currency) }
-                val filterName = selected?.let { k -> lines.firstOrNull { it.key == k }?.title }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { entries = false }) {
-                        Icon(ShellIcons.back, stringResource(R.string.stats_to_chart), tint = Palette.Ink)
-                    }
-                    Column(Modifier.weight(1f).padding(vertical = Space.xs)) {
-                        Text(filterName ?: stringResource(R.string.stats_entries), style = MaterialTheme.typography.titleSmall,
-                            color = Palette.Ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(pluralStringResource(R.plurals.costs_list_count, rows.size, rows.size),
-                            color = Palette.InkMuted, style = MaterialTheme.typography.labelMedium)
-                    }
-                    StatAmount(subtotal)
-                }
-                val shared = remember(rows) { rows.any { it.amount != it.cost.amount } }
-                val entryList = androidx.compose.runtime.key(focus, group, selected) { androidx.compose.foundation.lazy.rememberLazyListState() }
-                LazyColumn(Modifier.fillMaxWidth().fadeBelowFold(entryList, Palette.Sheet), state = entryList) {
-                    if (rows.isNotEmpty() && !sampleActive && editable) item {
-                        PanelNote(stringResource(if (shared) R.string.stats_share_hint else R.string.stats_edit_hint))
-                    }
-                    if (rows.isEmpty()) item { PanelNote(stringResource(R.string.stats_no_entries)) }
-                    items(rows, key = { it.cost.id }) { (cost, share) ->
-                        val canEdit = !sampleActive && editable && shownBook === source
-                        Row(Modifier.fillMaxWidth().heightIn(min = 54.dp)
-                            .then(if (canEdit) Modifier.clickable(role = Role.Button, onClickLabel = stringResource(R.string.costs_list_edit)) {
-                                onEdit(cost.id)
-                            } else Modifier).padding(vertical = Space.xs),
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                            Column(Modifier.weight(1f)) {
-                                Text(if (sampleActive) categoryLabel(cost.categoryKey, shownBook.customCategories) else cost.name,
-                                    color = Palette.Ink, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                Text(shortDayText(cost.date, LocalDate.now()), color = Palette.InkMuted, style = MaterialTheme.typography.labelMedium)
-                            }
-                            Column(horizontalAlignment = Alignment.End) {
-                                StatAmount(share)
-                                if (share != cost.amount) Text(stringResource(R.string.stats_part_of, MoneyText.format(cost.amount)),
-                                    color = Palette.InkMuted, style = MaterialTheme.typography.labelSmall)
-                            }
-                            if (canEdit) Icon(ShellIcons.chevronRight, null, tint = Palette.InkMuted, modifier = Modifier.size(16.dp))
+                Column(Modifier.fillMaxSize().padding(horizontal = Space.m)) {
+                    val selected = filter
+                    val subtotal = remember(rows) { Money.sum(rows.map { it.amount }, shownBook.currency) }
+                    val filterName = selected?.let { k -> lines.firstOrNull { it.key == k }?.title }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { entries = false }) {
+                            Icon(ShellIcons.back, stringResource(R.string.stats_to_chart), tint = Palette.Ink)
                         }
-                        PanelRule(inset = 0.dp)
+                        Column(Modifier.weight(1f).padding(vertical = Space.xs)) {
+                            Text(filterName ?: stringResource(R.string.stats_entries), style = MaterialTheme.typography.titleSmall,
+                                color = Palette.Ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(pluralStringResource(R.plurals.costs_list_count, rows.size, rows.size),
+                                color = Palette.InkMuted, style = MaterialTheme.typography.labelMedium)
+                        }
+                        StatAmount(subtotal)
+                        if (editable && !sampleActive && preset != null) IconButton(onClick = { onAdd(preset) }) {
+                            Icon(CostIcons.plus, stringResource(R.string.stats_scope_add, addLabel), tint = Palette.Accent)
+                        }
+                    }
+                    val shared = remember(rows) { rows.any { it.amount != it.cost.amount } }
+                    val entryList = rememberSaveable(focus, group, selected, saver = LazyListState.Saver) { LazyListState() }
+                    LazyColumn(Modifier.fillMaxWidth().fadeBelowFold(entryList, Palette.Sheet), state = entryList) {
+                        if (rows.isNotEmpty() && !sampleActive && editable) item {
+                            PanelNote(stringResource(if (shared) R.string.stats_share_hint else R.string.stats_edit_hint))
+                        }
+                        if (rows.isEmpty()) item { PanelNote(stringResource(R.string.stats_no_entries)) }
+                        items(rows, key = { it.cost.id }) { (cost, share) ->
+                            val canEdit = !sampleActive && editable && shownBook === source
+                            Row(Modifier.fillMaxWidth().heightIn(min = 54.dp)
+                                .then(if (canEdit) Modifier.clickable(role = Role.Button, onClickLabel = stringResource(R.string.costs_list_edit)) {
+                                    onEdit(cost.id)
+                                } else Modifier).padding(vertical = Space.xs),
+                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(if (sampleActive) categoryLabel(cost.categoryKey, shownBook.customCategories) else cost.name,
+                                        color = Palette.Ink, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Text(shortDayText(cost.date, LocalDate.now()), color = Palette.InkMuted, style = MaterialTheme.typography.labelMedium)
+                                }
+                                Column(horizontalAlignment = Alignment.End) {
+                                    StatAmount(share)
+                                    if (share != cost.amount) Text(stringResource(R.string.stats_part_of, MoneyText.format(cost.amount)),
+                                        color = Palette.InkMuted, style = MaterialTheme.typography.labelSmall)
+                                }
+                                if (canEdit) Icon(ShellIcons.chevronRight, null, tint = Palette.InkMuted, modifier = Modifier.size(16.dp))
+                            }
+                            PanelRule(inset = 0.dp)
+                        }
                     }
                 }
             } else {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    val tabs = rememberScrollState()
-                    Row(Modifier.weight(1f).fadeContentPastEnd(tabs).horizontalScroll(tabs).selectableGroup()) {
-                        StatTab(stringResource(R.string.stats_categories), group == Breakdown.CATEGORY) { selectedGroup = Breakdown.CATEGORY }
-                        StatTab(stringResource(R.string.stats_stages), group == Breakdown.STAGE) { selectedGroup = Breakdown.STAGE }
-                        if (room == null) StatTab(stringResource(R.string.stats_places), group == Breakdown.PLACE) { selectedGroup = Breakdown.PLACE }
-                        StatTab(stringResource(R.string.stats_types), group == Breakdown.TYPE) { selectedGroup = Breakdown.TYPE }
-                    }
+                Row(Modifier.fillMaxWidth().padding(horizontal = Space.s), verticalAlignment = Alignment.CenterVertically) {
+                    BreakdownMenu(group, room == null, { selectedGroup = it }, Modifier.weight(1f))
                     if (lines.isNotEmpty()) TextButton(onClick = { showEntries(null) }) {
-                        Text(stringResource(R.string.stats_entries), color = Palette.Accent)
+                        Text(stringResource(R.string.stats_entries), color = Palette.Ink)
+                        Icon(ShellIcons.chevronRight, null, Modifier.size(16.dp), tint = Palette.InkMuted)
+                    }
+                    if (sampleActive) {
+                        IconButton(onClick = { sample = false }) {
+                            Icon(ShellIcons.close, stringResource(R.string.stats_demo_end), tint = Palette.Ink)
+                        }
+                    } else if (editable && preset != null) {
+                        IconButton(onClick = { onAdd(preset) }) {
+                            Box(Modifier.size(34.dp).background(Palette.AccentWash, CircleShape), contentAlignment = Alignment.Center) {
+                                Icon(CostIcons.plus, stringResource(R.string.stats_scope_add, title), tint = Palette.Accent)
+                            }
+                        }
                     }
                 }
-                LazyColumn(state = listState, modifier = Modifier.fillMaxWidth().fadeBelowFold(listState, Palette.Sheet)) {
-                    if (storey != null && room == null && rooms.isNotEmpty() && group != Breakdown.PLACE) item {
-                        PanelNote(stringResource(R.string.stats_choose_room))
-                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-                            for (candidate in rooms) TextButton(onClick = { onFocus(StatisticsFocus(storey.levelId, candidate.id)) }) {
-                                Text(statisticsRoomLabel(candidate, choices), color = Palette.Accent)
-                            }
-                        }
-                    }
-                    if (lines.isEmpty()) item {
-                        PanelNote(stringResource(R.string.stats_empty))
-                        if (editable && !sampleActive && preset != null) TextButton(onClick = { onAdd(preset) }) {
-                            Text(stringResource(R.string.stats_scope_add, addLabel), color = Palette.Accent)
-                        }
-                        if (book.costs.isEmpty() && !sampleActive) TextButton(onClick = { sample = true }) {
-                            Text(stringResource(R.string.stats_show_sample), color = Palette.Accent)
-                        }
-                    }
-                    items(lines, key = { it.key }) { line ->
-                        val color = slices.firstOrNull { it.line.key == line.key }?.color ?: OtherInk
-                        Row(Modifier.fillMaxWidth().heightIn(min = Sizes.touch).clickable(
-                            role = Role.Button, onClickLabel = stringResource(R.string.stats_entries),
-                        ) { showEntries(line.key) }, horizontalArrangement = Arrangement.spacedBy(Space.s),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(8.dp).background(color, CircleShape))
-                            Text(line.title, Modifier.weight(1f), color = Palette.Ink, style = MaterialTheme.typography.bodyMedium)
-                            Text(remember(line.amount, spending.total) { percent(line.amount.minorUnits.toDouble() / spending.total.minorUnits) },
-                                style = MaterialTheme.typography.labelMedium, color = Palette.InkMuted)
-                            StatAmount(line.amount)
-                            Icon(ShellIcons.chevronRight, null, tint = Palette.InkFaint, modifier = Modifier.size(16.dp))
-                        }
-                        PanelRule(inset = 0.dp)
-                    }
-                    if (storey == null && lines.isNotEmpty()) item {
-                        TextButton(onClick = { milestones = !milestones }) {
-                            Text(stringResource(R.string.stats_milestones), color = Palette.Accent)
-                            Icon(if (milestones) ShellIcons.chevronUp else ShellIcons.chevronDown, null, tint = Palette.Accent)
-                        }
-                        if (milestones) {
-                            for ((label, amount) in listOf(R.string.stage_design to spending.design,
-                                R.string.stats_shell_open to spending.openShell, R.string.stats_shell_closed to spending.closedShell)) {
-                                Row(Modifier.fillMaxWidth().padding(vertical = Space.xs)) {
-                                    Text(stringResource(label), Modifier.weight(1f), color = Palette.Ink, style = MaterialTheme.typography.bodyMedium)
-                                    StatAmount(amount)
+                Box(Modifier.fillMaxSize().padding(horizontal = Space.l)) {
+                    if (lines.isEmpty()) {
+                        LazyColumn(Modifier.fillMaxWidth()) {
+                            item {
+                                PanelNote(stringResource(R.string.stats_empty))
+                                if (editable && !sampleActive && preset != null) TextButton(onClick = { onAdd(preset) }) {
+                                    Text(stringResource(R.string.stats_scope_add, title), color = Palette.Accent)
+                                }
+                                if (book.costs.isEmpty() && !sampleActive) TextButton(onClick = { sample = true }) {
+                                    Text(stringResource(R.string.stats_show_sample), color = Palette.Accent)
                                 }
                             }
-                            PanelNote(stringResource(R.string.stats_shell_explanation))
+                        }
+                    } else {
+                        SpendingChart(layout, lines, slices, spending.total, listState, expanded, ::openSlice, ::showEntries) {
+                            if (storey == null) Column {
+                                TextButton(onClick = { milestones = !milestones }) {
+                                    Text(stringResource(R.string.stats_milestones), color = Palette.Accent)
+                                    Icon(if (milestones) ShellIcons.chevronUp else ShellIcons.chevronDown, null, tint = Palette.Accent)
+                                }
+                                if (milestones) {
+                                    for ((label, amount) in listOf(R.string.stage_design to spending.design,
+                                        R.string.stats_shell_open to spending.openShell, R.string.stats_shell_closed to spending.closedShell)) {
+                                        Row(Modifier.fillMaxWidth().padding(vertical = Space.xs)) {
+                                            Text(stringResource(label), Modifier.weight(1f), color = Palette.Ink, style = MaterialTheme.typography.bodyMedium)
+                                            StatAmount(amount)
+                                        }
+                                    }
+                                    PanelNote(stringResource(R.string.stats_shell_explanation))
+                                }
+                            }
                         }
                     }
                 }
@@ -352,23 +396,13 @@ private fun PanelNote(label: String) {
 }
 
 @Composable
-private fun StatAmount(amount: Money) {
+internal fun StatAmount(amount: Money) {
     Text(remember(amount) { MoneyText.format(amount) }, color = Palette.Ink,
         style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"))
 }
 
 @Composable
-private fun StatTab(label: String, selected: Boolean, onClick: () -> Unit) {
-    Column(Modifier.selectable(selected = selected, role = Role.Tab, onClick = onClick)
-        .heightIn(min = Sizes.touch).padding(horizontal = Space.s),
-        verticalArrangement = Arrangement.Center) {
-        Text(label, color = if (selected) Palette.Ink else Palette.InkMuted, style = MaterialTheme.typography.labelLarge)
-        Box(Modifier.padding(top = 3.dp).size(20.dp, 2.dp).background(if (selected) Palette.Accent else Color.Transparent))
-    }
-}
-
-@Composable
-private fun statisticsStoreyLabel(level: StoreyPlan, choices: CostTargetChoices): String {
+internal fun statisticsStoreyLabel(level: StoreyPlan, choices: CostTargetChoices): String {
     val key = choices.plan.storeyKeyOf(level.levelId)
     return choices.storey(key.orEmpty())?.let { storeyLabel(it) } ?: level.levelLabel.ifBlank {
         stringResource(R.string.stats_storey, level.levelIndex)

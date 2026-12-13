@@ -11,6 +11,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.isUnspecified
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -37,16 +38,21 @@ import kotlin.math.PI
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
-internal data class SpendingLine(val key: String, val title: String, val amount: Money, val color: Color)
-internal data class SpendingSlice(val line: SpendingLine, val share: Double) {
+internal data class SpendingLine(val key: String, val title: String, val amount: Money, val color: Color) {
+    val shortTitle: String get() = title.substringBefore(" (").ifBlank { title }
+}
+internal data class SpendingSlice(val line: SpendingLine, val share: Double, val grouped: Boolean = false) {
     val color get() = line.color
 }
 
-internal val OtherInk = Color(0xFFA7A99D)
-private val chartInks = listOf(0xFF92AD9D, 0xFFD4AB76, 0xFFC58267, 0xFF88AFC4, 0xFF73999A, 0xFFAA93AD,
-    0xFFDBBE79, 0xFF83A9BA, 0xFFC69282, 0xFFB2B99A, 0xFF9CAAC1, 0xFFA39080, 0xFF8AACA4, 0xFFAF9678,
-    0xFFB7A1B5, 0xFFD9AD95, 0xFF799CAD, 0xFF8B95AB, 0xFF9CA979, 0xFFC9A889, 0xFFA8B5C9, 0xFF9D8F9F).map { Color(it) }
-private val categoryInks = CostCatalog.BUILT_IN.mapIndexed { i, category -> category.key to chartInks[i] }.toMap()
+internal val OtherInk = Color(0xFF99A5B1)
+private val chartInks = listOf(
+    0xFF72DCC0, 0xFFFFBD78, 0xFF8DAFFE, 0xFFE992A3, 0xFFB8A0EE, 0xFF87CDDF,
+    0xFF72DCC0, 0xFFC1D886, 0xFFED9276, 0xFF8DAFFE, 0xFF6AC0B3, 0xFFE5ADCD,
+    0xFF9BC486, 0xFFFFBD78, 0xFF6AADE5, 0xFFB8A0EE, 0xFFC6D48C, 0xFFECB968,
+    0xFF7EC990, 0xFFAB98EE, 0xFF86B5CF, 0xFFDF9987,
+).map { Color(it) }
+private val categoryInks = CostCatalog.BUILT_IN.mapIndexed { i, category -> category.key to chartInks[i % chartInks.size] }.toMap()
 private fun keyInk(key: String) = chartInks[Math.floorMod(key.hashCode(), chartInks.size)]
 
 @Composable
@@ -76,66 +82,107 @@ internal fun spendingLines(
             SpendingLine(key, title, child.total, chartInks[index % chartInks.size])
         }
     }
-    return remember(lines) { lines.sortedWith(compareByDescending<SpendingLine> { it.amount.minorUnits }.thenBy { it.key }) }
+    return remember(lines) { rankedLines(lines) }
+}
+
+/** Custom categories and different stages can map to the same swatch. Give each visible slice a distinct ink. */
+internal fun rankedLines(lines: List<SpendingLine>): List<SpendingLine> {
+    val ranked = lines.sortedWith(compareByDescending<SpendingLine> { it.amount.minorUnits }.thenBy { it.key })
+    val used = mutableSetOf<Color>()
+    // A missing stage normally uses grey too. Reserve it for the combined tail when both occur.
+    if (ranked.size > TOP_SLICES + 1) used.add(OtherInk)
+    return ranked.map { line ->
+        if (used.add(line.color)) line
+        else line.copy(color = chartInks.firstOrNull { used.add(it) } ?: line.color)
+    }
 }
 
 @Composable
 internal fun pieSlices(lines: List<SpendingLine>, total: Money): List<SpendingSlice> {
     val other = stringResource(R.string.stats_other)
-    return remember(lines, total, other) {
-        if (total.isZero) return@remember emptyList()
-        val visible = if (lines.size <= 6) lines else lines.take(5) + SpendingLine("remaining", other,
-            Money.sum(lines.drop(5).map { it.amount }, total.currency), OtherInk)
-        visible.map { SpendingSlice(it, it.amount.minorUnits.toDouble() / total.minorUnits) }
-    }
+    return remember(lines, total, other) { sliceData(lines, total, other) }
 }
 
 internal fun percent(share: Double): String = when {
     share > 0 && share < 0.001 -> "<0,1%"
+    share >= 0.9995 && share < 1.0 -> ">99,9%"
     else -> String.format(PRODUCT_LOCALE, "%.1f", share * 100).removeSuffix(",0").removeSuffix(".0") + "%"
 }
 
 private data class Sector(
-    val outline: List<Vec3>, val anchor: Vec3, val elbow: Vec3, val label: TextLayoutResult, val color: Color,
+    val outline: List<Vec3>, val anchor: Vec3, val elbow: Vec3, val label: TextLayoutResult,
+    val number: TextLayoutResult, val color: Color,
 )
 private data class Leader(val anchor: Offset, val elbow: Offset, val sector: Sector)
 
 @Composable
 internal fun SpendingDrawing(model: PreviewViewModel, pie: SpendingPiePosition, slices: List<SpendingSlice>,
-    rooms: List<CostRegion>, selected: String?, floor: Double?) {
+    rooms: List<CostRegion>, selected: String?, floor: Double?, roomTotals: Map<String, String>) {
     val measurer = rememberTextMeasurer()
     val ink = Color(0xFF262C2B)
     val paper = Color(0xFFF6F4ED)
-    val style = MaterialTheme.typography.labelMedium.copy(color = ink, fontFeatureSettings = "tnum")
+    val style = MaterialTheme.typography.labelMedium.copy(color = paper, fontFeatureSettings = "tnum")
     // Content (including font scale and available width) changes this cache. Camera motion only projects it.
     Box(Modifier.fillMaxSize().graphicsLayer().drawWithCache {
         val margin = 6.dp.toPx()
-        val pad = 5.dp.toPx()
-        val labelWidth = (size.width * 0.40f - 2 * pad).toInt().coerceAtLeast(1)
+        val pad = 7.dp.toPx()
+        val labelWidth = (size.width * 0.36f - 2 * pad).toInt().coerceAtLeast(1)
         var angle = -PI / 2
         val sectors = slices.map { slice ->
             val start = angle
             val sweep = 2 * PI * slice.share
             angle += sweep
-            val steps = ceil(sweep / (PI / 26)).toInt().coerceAtLeast(1)
-            val arc = (0..steps).map { start + sweep * it / steps }
-            val outline = arc.map { pie.at(it) } + arc.asReversed().map { pie.at(it, 0.48) }
+            val steps = ceil(sweep / (PI / 45)).toInt().coerceAtLeast(1)
+            val air = if (slices.size == 1) 0.0 else minOf(0.034, sweep * 0.12)
+            val arc = (0..steps).map { start + air / 2 + (sweep - air) * it / steps }
+            val outline = arc.map { pie.at(it) } + arc.asReversed().map { pie.at(it, INNER_RADIUS) }
             val mid = start + sweep / 2
             // Percentage first so it survives truncation. Full names are available in the ledger below.
-            val label = measurer.measure(percent(slice.share) + "  " + slice.line.title, style,
+            val number = measurer.measure(percent(slice.share), style, maxLines = 1)
+            val label = measurer.measure(percent(slice.share) + "  " + slice.line.shortTitle, style,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, constraints = Constraints(maxWidth = labelWidth))
-            Sector(outline, pie.at(mid, 0.96), pie.at(mid, 1.15), label, slice.color)
+            Sector(outline, pie.at(mid, 0.96), pie.at(mid, 1.15), label, number, slice.color)
         }
         val borders = if (floor == null) emptyList() else rooms.sortedBy { it.id == selected }.map { room ->
             (room.id == selected) to room.region.edges.map { Vec3(it.a.x, floor, it.a.z) to Vec3(it.b.x, floor, it.b.z) }
         }
+        val tint = if (floor == null || selected == null) emptyList() else {
+            val region = rooms.find { it.id == selected }?.region
+            val tri = region?.triangles ?: doubleArrayOf()
+            (tri.indices step 2).map { i -> Vec3(tri[i], floor, tri[i + 1]) }
+        }
+        val tags = if (floor == null || roomTotals.isEmpty()) emptyList() else {
+            rooms.sortedByDescending { it.region.areaM2 }.mapNotNull { room ->
+                val text = roomTotals[room.id] ?: return@mapNotNull null
+                val at = room.region.labelAt
+                Vec3(at.x, floor, at.z) to measurer.measure(text, style, maxLines = 1)
+            }
+        }
+        val occupied = ArrayList<Rect>(tags.size)
         val outline = Path()
         val gap = (sectors.maxOfOrNull { it.label.size.height } ?: 0) + pad * 2
-        val stroke = Stroke(width = 0.8.dp.toPx())
+        val stroke = Stroke(width = 0.7.dp.toPx())
         val leaders = ArrayList<Leader>(sectors.size)
         onDrawBehind {
             val projection = model.statisticsProjection(size.width.roundToInt(), size.height.roundToInt())
             fun pixel(p: Vec3): Offset = projection.project(p, { Offset.Unspecified }) { x, y -> Offset(x, y) }
+            val frame = model.contentInsets
+            val leftEdge = frame.left + margin
+            val rightEdge = size.width - frame.right - margin
+            if (model.statisticsFloorReady && tint.isNotEmpty()) {
+                outline.reset()
+                for (i in tint.indices step 3) {
+                    val a = pixel(tint[i])
+                    val b = pixel(tint[i + 1])
+                    val c = pixel(tint[i + 2])
+                    if (a.isUnspecified || b.isUnspecified || c.isUnspecified) continue
+                    outline.moveTo(a.x, a.y)
+                    outline.lineTo(b.x, b.y)
+                    outline.lineTo(c.x, c.y)
+                    outline.close()
+                }
+                drawPath(outline, Palette.Accent.copy(alpha = 0.17f))
+            }
             if (model.statisticsFloorReady) for ((active, edges) in borders) {
                 outline.reset()
                 for ((from, to) in edges) {
@@ -146,25 +193,44 @@ internal fun SpendingDrawing(model: PreviewViewModel, pie: SpendingPiePosition, 
                     outline.moveTo(a.x, a.y)
                     outline.lineTo(b.x, b.y)
                 }
-                drawPath(outline, Palette.Ground.copy(alpha = 0.65f), style = Stroke(if (active) 3.dp.toPx() else 1.8.dp.toPx()))
+                drawPath(outline, Palette.Ground.copy(alpha = 0.65f), style = Stroke(if (active) 4.5.dp.toPx() else 1.8.dp.toPx()))
                 drawPath(outline, if (active) Palette.Accent else paper.copy(alpha = 0.8f),
-                    style = Stroke(if (active) 1.6.dp.toPx() else 0.65.dp.toPx()))
+                    style = Stroke(if (active) 2.5.dp.toPx() else 0.65.dp.toPx()))
+            }
+            if (model.statisticsFloorReady && tags.isNotEmpty()) {
+                occupied.clear()
+                for ((point, label) in tags) {
+                    val p = pixel(point)
+                    if (p.isUnspecified) continue
+                    val w = label.size.width / 2f + pad
+                    val h = (label.size.height + pad) / 2f
+                    val rect = Rect(p.x - w, p.y - h, p.x + w, p.y + h)
+                    if (rect.left < leftEdge || rect.right > rightEdge || rect.top < frame.top ||
+                        rect.bottom > size.height - frame.bottom || occupied.any { it.overlaps(rect) }) continue
+                    occupied.add(rect.inflate(margin))
+                    drawRoundRect(Palette.Sheet.copy(alpha = 0.9f), rect.topLeft, rect.size, CornerRadius(rect.height / 2))
+                    drawText(label, topLeft = Offset(rect.left + pad, rect.top + pad / 2))
+                }
             }
             if (sectors.isEmpty()) return@onDrawBehind
             val center = pixel(pie.center)
             if (center.isUnspecified) return@onDrawBehind
             if (center.x !in 0f..size.width || center.y !in 0f..size.height) return@onDrawBehind
+            var chartLeft = center.x
+            var chartRight = center.x
             leaders.clear()
             for (sector in sectors) {
                 outline.reset()
                 for ((i, point) in sector.outline.withIndex()) {
                     val v = pixel(point)
                     if (v.isUnspecified) return@onDrawBehind
+                    chartLeft = minOf(chartLeft, v.x)
+                    chartRight = maxOf(chartRight, v.x)
                     if (i == 0) outline.moveTo(v.x, v.y) else outline.lineTo(v.x, v.y)
                 }
                 outline.close()
                 drawPath(outline, sector.color)
-                drawPath(outline, ink.copy(alpha = 0.62f), style = stroke)
+                drawPath(outline, Palette.Sheet.copy(alpha = 0.85f), style = stroke)
                 val anchor = pixel(sector.anchor)
                 if (anchor.isUnspecified) continue
                 val elbow = pixel(sector.elbow)
@@ -186,15 +252,21 @@ internal fun SpendingDrawing(model: PreviewViewModel, pie: SpendingPiePosition, 
                     val y = leader.elbow.y.coerceIn(next, maxOf(next, high - left * gap))
                     if (y > high) break
                     next = y + gap
-                    val label = leader.sector.label
+                    // Never slide a label over the ring or under the landscape panel.
+                    val edge = if (right) maxOf(chartRight, leader.elbow.x) + margin else minOf(chartLeft, leader.elbow.x) - margin
+                    val space = if (right) rightEdge - edge else edge - leftEdge
+                    val label = leader.sector.label.takeIf { it.size.width + pad * 2 <= space && !it.hasVisualOverflow }
+                        ?: leader.sector.number
                     val w = label.size.width + 2 * pad
+                    if (w > space) continue
                     val h = label.size.height + pad
-                    val x = (if (right) leader.elbow.x + margin else leader.elbow.x - margin - w)
-                        .coerceIn(margin, maxOf(margin, size.width - margin - w))
+                    val x = if (right) edge else edge - w
                     val join = Offset(if (right) x else x + w, y)
                     drawLine(ink, leader.anchor, leader.elbow, strokeWidth = 1.dp.toPx())
                     drawLine(ink, leader.elbow, join, strokeWidth = 1.dp.toPx())
-                    drawRoundRect(paper, Offset(x, y - h / 2), Size(w, h), CornerRadius(2.dp.toPx()))
+                    drawCircle(ink, 3.dp.toPx(), leader.anchor)
+                    drawCircle(leader.sector.color, 2.dp.toPx(), leader.anchor)
+                    drawRoundRect(Palette.Ground.copy(alpha = 0.90f), Offset(x, y - h / 2), Size(w, h), CornerRadius(h / 2))
                     drawText(label, topLeft = Offset(x + pad, y - label.size.height / 2f))
                 }
             }

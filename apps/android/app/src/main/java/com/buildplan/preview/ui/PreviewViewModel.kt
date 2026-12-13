@@ -365,6 +365,31 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         return PoseAnimation.lerp(running.from, running.to, t)
     }
 
+    internal var statisticsLayout by mutableStateOf(StatisticsLayout.read(prefs.getString("statistics.layout", null)))
+        private set
+
+    private data class StatisticsSubject(val bounds: Bounds, val pie: SpendingPiePosition, val overhead: Boolean)
+    private var statisticsSubject: StatisticsSubject? = null
+
+    internal fun chooseStatisticsLayout(next: StatisticsLayout) {
+        if (next == statisticsLayout) return
+        statisticsLayout = next
+        prefs.edit().putString("statistics.layout", next.name).apply()
+        fitStatistics()
+    }
+
+    private fun statisticsTarget(from: OrbitPose, subject: StatisticsSubject): OrbitPose {
+        val frame = if (statisticsLayout == StatisticsLayout.MODEL) subject.bounds.union(subject.pie.bounds) else subject.bounds
+        return camera.frameBox(from, frame, if (subject.overhead) 0.0 else 21.0,
+            if (subject.overhead) 87.0 else 51.0, fitSpan, margin = 1.13)
+    }
+
+    internal fun fitStatistics() {
+        val subject = statisticsSubject ?: return
+        val now = System.currentTimeMillis()
+        moveTo(statisticsTarget(poseAt(now), subject), now, durationMs = 320L)
+    }
+
     private var beforeStatistics: OrbitPose? = null
     private var statisticsState: ViewerState? = null
     private var statisticsLevel: String? = null
@@ -386,23 +411,26 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         noteInteraction(now)
         val current = poseAt(now)
         if (beforeStatistics == null) beforeStatistics = current
-        val base = viewer.showAll().clearSelection()
-        val previous = statisticsState
-        val shown = storey?.let { floor ->
-            scene.objects.asSequence().filter { it.levelId == floor.levelId && !Visibility.isRoof(it) }
-                .map { it.id }.toSet()
-        }
-        statisticsLevel = storey?.levelId
-        floorExposed = false
-        statisticsState = base.withConstruction(shown)
-        if (shown == null || reducedMotion) {
-            roofRemoval = null
-        } else if (previous?.construction == null) {
-            val roofs = scene.objects.filter { it.id in coveredRoofs && Visibility.isRoof(it) }.associate { it.id to it.bounds }
-            if (roofs.isNotEmpty()) roofRemoval = RoofRemoval(now, base.withConstruction(shown + roofs.keys), roofs)
-        } else {
-            roofRemoval = roofRemoval?.takeIf { it.running(now) }?.let {
-                it.copy(visible = base.withConstruction(shown + it.roofs.keys))
+        // A room change on the same floor only moves the camera. Keep the exposed geometry and roof timing.
+        if (statisticsState == null || statisticsLevel != storey?.levelId) {
+            val base = viewer.showAll().clearSelection()
+            val previous = statisticsState
+            val shown = storey?.let { floor ->
+                scene.objects.asSequence().filter { it.levelId == floor.levelId && !Visibility.isRoof(it) }
+                    .map { it.id }.toSet()
+            }
+            statisticsLevel = storey?.levelId
+            floorExposed = false
+            statisticsState = base.withConstruction(shown)
+            if (shown == null || reducedMotion) {
+                roofRemoval = null
+            } else if (previous?.construction == null) {
+                val roofs = scene.objects.filter { it.id in coveredRoofs && Visibility.isRoof(it) }.associate { it.id to it.bounds }
+                if (roofs.isNotEmpty()) roofRemoval = RoofRemoval(now, base.withConstruction(shown + roofs.keys), roofs)
+            } else {
+                roofRemoval = roofRemoval?.takeIf { it.running(now) }?.let {
+                    it.copy(visible = base.withConstruction(shown + it.roofs.keys))
+                }
             }
         }
         val subject = when {
@@ -410,16 +438,20 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
             storey != null -> storey.planFrame(scene)
             else -> scene.bounds
         }
-        val target = camera.frameBox(
-            current, subject.union(pie.bounds), if (storey == null) 21.0 else 0.0,
-            if (storey == null) 51.0 else 87.0, fitSpan, margin = 1.17,
-        )
-        moveTo(target, now, durationMs = if (roofRemoval?.running(now) == true) ROOF_REMOVAL_MS else 550L)
+        val framing = StatisticsSubject(subject, pie, storey != null)
+        statisticsSubject = framing
+        val target = statisticsTarget(current, framing)
+        moveTo(target, now, durationMs = when {
+            roofRemoval?.running(now) == true -> ROOF_REMOVAL_MS
+            room != null -> 380L
+            else -> 550L
+        })
     }
 
     internal fun closeStatistics(now: Long) {
         val saved = beforeStatistics ?: return
         beforeStatistics = null
+        statisticsSubject = null
         statisticsState = null
         statisticsLevel = null
         floorExposed = false
@@ -1463,6 +1495,20 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     /** Still at home (never turned, zoomed or framed since): fit home again to the space there is now. */
     private fun refitHome() {
         val old = home ?: return
+        // The panel is measured after the first camera request. Retarget that flight instead of
+        // replaying the roof animation. Never replace the saved pre-statistics pose.
+        statisticsSubject?.let { subject ->
+            val flight = animation
+            val next = statisticsTarget(pose, subject)
+            if (flight != null) {
+                animation = Animation(flight.from, next, flight.startedAtMs, flight.durationMs)
+            } else if (reducedMotion) {
+                pose = next
+            } else {
+                moveTo(next, System.currentTimeMillis(), durationMs = 260L)
+            }
+            return
+        }
         // The arrival shot (or a move home) still on its way: aim it at the home for the new space. Any other move
         // keeps going; home itself is for the new space either way.
         animation?.let { a ->

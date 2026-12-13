@@ -302,6 +302,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
     var statistics by rememberSaveable(scene.key) { mutableStateOf<StatisticsFocus?>(null) }
     var statisticsTop by remember(scene) { mutableIntStateOf(0) }
     var statisticsBottom by remember(scene) { mutableIntStateOf(0) }
+    var statisticsRight by remember(scene) { mutableIntStateOf(0) }
     val statisticsBook = context.costs.book?.takeIf { context.costsShown }
     val choices = context.costs.choices
     fun focusStatistics(next: StatisticsFocus) {
@@ -478,7 +479,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
             if (statistics == null) null else ContentInsets(
                 left = chromeLeft,
                 top = maxOf(topInset, statisticsTop),
-                right = chromeRight,
+                right = maxOf(chromeRight, statisticsRight),
                 bottom = maxOf(chromeBottom, statisticsBottom),
             ),
         )
@@ -501,13 +502,14 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         }
         val sheetMax = minOf(SHEET_MAX, maxHeight * 0.55f)
         val focus = statistics
+        val chartTap = remember(focus) { ChartTap() }
         Viewport(
             scene = scene,
             model = model,
             modifier = Modifier.fillMaxSize(),
             modalChrome = focus != null || costMenuOpen || context.costsOverlay,
             onStatisticsTap = if (focus == null) null else onTap@{ x, y ->
-                if (!model.statisticsFloorReady) return@onTap
+                if (chartTap.consume(x, y) || !model.statisticsFloorReady) return@onTap
                 val at = focus.storey(choices) ?: return@onTap
                 val projection = model.statisticsProjection(model.viewportWidthPx, model.viewportHeightPx)
                 val point = projection.onPlane(x, y, at.floorElevation(scene)) ?: return@onTap
@@ -521,7 +523,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
             HouseStatistics(
                 model, scene, statisticsBook, choices, focus, ::focusStatistics, ::backFromStatistics, ::closeStatistics,
                 onEdit = context.costs::startEdit, onAdd = { context.costs.startNew(it) }, editable = !context.costs.readOnly, editing = context.costs.draft != null,
-                onTop = { statisticsTop = it }, onBottom = { statisticsBottom = it },
+                onTop = { statisticsTop = it }, onBottom = { statisticsBottom = it }, onRight = { statisticsRight = it }, chartTap = chartTap,
             )
             return@BoxWithConstraints
         }

@@ -12,6 +12,11 @@
 
 ## Current summary (read first)
 
+- **Android statistics layouts and room navigation (2026-12-13, `codex/statystyki-przekroj`, owner test APK v9).**
+  Switch between a projected chart, a fixed ring and a ranked list without losing the selected room.
+  Use the floor plan, arrows, a header swipe or the room picker. See [visual comparisons and test scope](stage-reports/STATYSTYKI_V9.md).
+  Compose was exercised under Robolectric with simplified plan geometry. Physical-device Filament and frame pacing remain unverified.
+
 - **Android cost entry and statistics (2026-12-13, `codex/statystyki-przekroj`, owner test APK v8).**
   Improved amount validation, split previews, draft protection, save retry and search. Place and type breakdowns
   retain exact bill portions. New costs inherit the selected statistics scope and filter. See the
