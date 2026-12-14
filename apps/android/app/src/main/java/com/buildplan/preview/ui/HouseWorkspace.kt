@@ -647,7 +647,9 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
                     .align(Alignment.TopStart)
                     .fillMaxWidth()
                     .graphicsLayer {
-                        alpha = recede
+                        // H1: under the house list the header steps out of the way: glass is one layer, the list
+                        // never stands on a pill or the capsule.
+                        alpha = recede * (1f - switcherMorph.value.coerceIn(0f, 1f))
                         // Fade the layer's drawing, not an offscreen copy of it: no extra buffer per frame of a fade.
                         compositingStrategy = CompositingStrategy.ModulateAlpha
                     },
@@ -678,7 +680,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
             }
             Column(
                 Modifier.align(Alignment.TopEnd).graphicsLayer {
-                    alpha = recede
+                    alpha = recede * (1f - switcherMorph.value.coerceIn(0f, 1f))
                     compositingStrategy = CompositingStrategy.ModulateAlpha
                 },
                 horizontalAlignment = Alignment.End,

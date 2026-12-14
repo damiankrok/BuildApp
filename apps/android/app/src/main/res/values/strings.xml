@@ -40,6 +40,8 @@
     <string name="switcher_link_placeholder">https://… link do projektu</string>
     <string name="switcher_analyze">Analizuj</string>
     <string name="switcher_more">Więcej</string>
+    <string name="switcher_stages">Etapy</string>
+    <string name="switcher_source">Źródło</string>
     <string name="switcher_more_label">Analiza linku: ustawienia i szczegóły</string>
     <string name="house_status_ready">Model z linku jest gotowy</string>
     <string name="house_status_limited">Model z linku gotowy, z ograniczeniami</string>

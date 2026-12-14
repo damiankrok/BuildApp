@@ -166,7 +166,12 @@ internal fun ThisHouseRows(preview: PreviewViewModel, onOpenSheet: (Sheet) -> Un
     costsSummary?.let { summary ->
         MenuRow(ShellIcons.receipt, stringResource(R.string.menu_costs), onClick = { onOpenSheet(Sheet.COSTS) }, supporting = summary)
     }
-    // The analyzer's history apart from ordinary use: one quiet row, never the house list itself (MARCOWKI-UI).
+    GalleryRow(preview, onOpenSheet)
+}
+
+/** The analyzer's history apart from ordinary use: one quiet row, never the house list itself (MARCOWKI-UI). */
+@Composable
+internal fun GalleryRow(preview: PreviewViewModel, onOpenSheet: (Sheet) -> Unit) {
     val development = preview.developmentScenes.size
     if (development > 0) {
         PanelRule()

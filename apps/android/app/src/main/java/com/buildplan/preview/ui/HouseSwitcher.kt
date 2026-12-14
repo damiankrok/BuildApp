@@ -29,6 +29,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
@@ -210,11 +212,55 @@ internal fun HouseSwitcherPanel(
                 .padding(bottom = Space.xs),
         ) {
             HouseRows(preview, analyzer, onPick)
-            PanelRule()
-            ThisHouseRows(preview, onOpenSheet, costsSummary)
+            GalleryRow(preview, onOpenSheet)
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Palette.Hairline))
         LinkEntry(analyzer, onOpenTask)
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Palette.Hairline))
+        ThisHouseStrip(onOpenSheet, costsSummary)
+    }
+}
+
+/**
+ * This house's other matters at the list's foot, outside the scroll, as one strip of equal tiles — a mark over a
+ * short name (and the costs' total) — so the houses keep the panel's height: its stages, its source, its costs.
+ */
+@Composable
+private fun ThisHouseStrip(onOpenSheet: (Sheet) -> Unit, costsSummary: String?) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = Space.s).padding(bottom = Space.xs)) {
+        Text(
+            stringResource(R.string.menu_this_house),
+            style = MaterialTheme.typography.labelMedium,
+            color = Palette.InkMuted,
+            modifier = Modifier.padding(start = Space.s, top = Space.s).semantics { heading() },
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.xxs)) {
+            StripTile(ShellIcons.stages, stringResource(R.string.switcher_stages), null, Modifier.weight(1f)) { onOpenSheet(Sheet.STAGES) }
+            StripTile(ShellIcons.page, stringResource(R.string.switcher_source), null, Modifier.weight(1f)) { onOpenSheet(Sheet.SOURCE) }
+            // K1: the costs with their total — absent where costs are not kept.
+            if (costsSummary != null) {
+                StripTile(ShellIcons.receipt, stringResource(R.string.menu_costs), costsSummary, Modifier.weight(1f)) { onOpenSheet(Sheet.COSTS) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StripTile(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, supporting: String?, modifier: Modifier, onClick: () -> Unit) {
+    Column(
+        modifier
+            .heightIn(min = STRIP_TILE_HEIGHT)
+            .clip(RoundedCornerShape(Radius.control))
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = Space.xs, vertical = Space.s),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(Space.xxs, Alignment.CenterVertically),
+    ) {
+        Icon(icon, contentDescription = null, tint = Palette.Ink, modifier = Modifier.size(Sizes.icon))
+        Text(label, style = MaterialTheme.typography.labelLarge, color = Palette.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (supporting != null) {
+            Text(supporting, style = MaterialTheme.typography.labelSmall, color = Palette.InkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 
@@ -309,6 +355,9 @@ private fun LinkEntry(analyzer: AnalyzerViewModel, onOpenTask: () -> Unit) {
         AnalysisLine(analyzer, onOpenTask)
     }
 }
+
+/** A tile of the "this house" strip: a mark over a name (and a figure). */
+private val STRIP_TILE_HEIGHT: Dp = 64.dp
 
 /** The logo's side in the pill and in the list's head. */
 internal val LOGO_SIZE: Dp = 28.dp
