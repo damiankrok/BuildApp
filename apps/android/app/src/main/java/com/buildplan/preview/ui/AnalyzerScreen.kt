@@ -129,10 +129,14 @@ fun AnalyzerScreen(model: AnalyzerViewModel, onBack: () -> Unit, onOpenScene: (k
             IconButton(onClick = onBack, modifier = Modifier.size(Sizes.touch).semantics { contentDescription = back }) {
                 Icon(ShellIcons.back, contentDescription = null, tint = Palette.Ink)
             }
+            // H1: the same head as the house list it is reached from — the app's logo by the task's name.
+            AppLogo(Modifier.padding(end = Space.s).size(LOGO_SIZE))
             Text(
                 stringResource(R.string.analyzer_title),
                 style = MaterialTheme.typography.titleMedium,
                 color = Palette.Ink,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 modifier = Modifier.semantics { heading() },
             )
         }
@@ -337,7 +341,7 @@ private fun LinkForm(model: AnalyzerViewModel) {
                     onClick = { model.pasteLink(clipboard.getText()?.text) },
                     enabled = !model.runtimeBusy,
                     modifier = Modifier.heightIn(min = Sizes.touch),
-                ) { Text(stringResource(R.string.analyzer_paste)) }
+                ) { Text(stringResource(R.string.analyzer_paste), color = Palette.Ink, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
             },
             placeholder = { Text("https://www.archon.pl/projekty-domow/…") },
             singleLine = true,

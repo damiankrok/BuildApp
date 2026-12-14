@@ -2,6 +2,7 @@ package com.buildplan.preview.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -106,6 +107,7 @@ fun HouseMenuSheet(
  * in for it while no house is open): the title, one quiet status line, and the open one marked with a check and
  * said "otwarty" — a mark and a word, never the colour alone. Tapping the open house changes nothing.
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun HouseRows(preview: PreviewViewModel, analyzer: AnalyzerViewModel, onPick: (SceneEntry) -> Unit) {
     val openKey = preview.scene?.key
@@ -116,9 +118,13 @@ internal fun HouseRows(preview: PreviewViewModel, analyzer: AnalyzerViewModel, o
         val current = entry.key == openKey
         val download = analyzer.downloads.firstOrNull { it.key == entry.key }
         val limited = download != null && (download.unresolvedCount > 0 || download.warningsCount > 0)
+        // The open house is brought into view when the list opens: never below the fold of a long list.
+        val seen = if (current) androidx.compose.runtime.remember { androidx.compose.foundation.relocation.BringIntoViewRequester() } else null
+        if (seen != null) androidx.compose.runtime.LaunchedEffect(Unit) { seen.bringIntoView() }
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
+                .then(if (seen != null) Modifier.bringIntoViewRequester(seen) else Modifier)
                 .fillMaxWidth()
                 .heightIn(min = HOUSE_ROW_HEIGHT)
                 .clickable(role = Role.Button, onClickLabel = if (current) null else openLabel, onClick = { onPick(entry) })
