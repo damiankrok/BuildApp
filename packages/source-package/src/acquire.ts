@@ -39,6 +39,8 @@ import type { SourceRoute } from './router.js'
 import { sha256Bytes } from '@buildapp/source-common'
 
 export type AcquireOptions = {
+  /** An opt-in small window for downloads. Failures, variants and hashes stay in discovery order. */
+  assetConcurrency?: 1 | 2 | 3
   policy?: FetchPolicy
   deps?: FetchDeps
   /** Try each adapter's resolution convention for a larger copy. On by default: it is how a publisher's originals are found. */
@@ -136,19 +138,14 @@ export async function acquireSourcePackage(requestedUrl: string, adapters: reado
   // --- fetch and decode ---------------------------------------------------
   const measured: Measured[] = []
   const byUrl = new Map<string, SourceVariant>()
-  for (const [index, candidate] of budget.entries()) {
-    options.checkpoint?.tick({ done: index, total: budget.length, counters: { fetched: byUrl.size, notFetched: failures.length } })
-    const existing = byUrl.get(candidate.url)
-    if (existing) {
-      measured.push({ candidate, variant: existing })
-      continue
-    }
+  const width = options.assetConcurrency === 3 ? 3 : options.assetConcurrency === 2 ? 2 : 1
+  const read = async (candidate: DiscoveredCandidate): Promise<SourceVariant | null> => {
     const fetched = await fetchBytes(candidate.url, policy, options, 'ASSET_FETCH', failures, claimOf(adapter, candidate))
-    if (!fetched) continue
+    if (!fetched) return null
     const probe = probeImage(fetched.bytes)
     if (!probe) {
       failures.push({ stage: 'DECODE', target: candidate.url, code: 'UNSUPPORTED_FORMAT', message: `${fetched.bytes.length} bytes served as ${fetched.mediaType} are not an image this layer can measure` })
-      continue
+      return null
     }
     const byteHash = sha256Bytes(fetched.bytes)
     const declared = candidate.declaredWidth !== undefined || candidate.declaredHeight !== undefined ? { width: candidate.declaredWidth, height: candidate.declaredHeight } : undefined
@@ -169,8 +166,26 @@ export async function acquireSourcePackage(requestedUrl: string, adapters: reado
       declaredMismatch,
       aspect: aspectOf(probe.size.width, probe.size.height),
     }
-    byUrl.set(candidate.url, variant)
-    measured.push({ candidate, variant })
+    return variant
+  }
+  // Release the full-resolution bytes inside read(). Only small metadata survives the batch.
+  // Wait for outstanding writes even on cancellation before the phone deletes this job's cache.
+  for (let first = 0; first < budget.length; first += width) {
+    options.checkpoint?.tick({ done: first, total: budget.length, counters: { fetched: byUrl.size, notFetched: failures.length } })
+    const batch = budget.slice(first, first + width)
+    const pending = new Map<string, Promise<SourceVariant | null>>()
+    for (const candidate of batch) {
+      if (!byUrl.has(candidate.url) && !pending.has(candidate.url)) pending.set(candidate.url, read(candidate))
+    }
+    const results = await Promise.allSettled(pending.values())
+    for (const result of results) {
+      if (result.status === 'rejected') throw result.reason
+      if (result.value) byUrl.set(result.value.url, result.value)
+    }
+    for (const candidate of batch) {
+      const variant = byUrl.get(candidate.url)
+      if (variant) measured.push({ candidate, variant })
+    }
   }
 
   // --- group into logical assets -----------------------------------------

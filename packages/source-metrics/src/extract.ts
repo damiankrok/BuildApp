@@ -27,6 +27,7 @@ import type { PixelPoint, PixelRect } from '@buildapp/source-common'
 import { adaptiveInkMask, bandThicknessQuantile, inkChannel, runLengthBands, toGray } from '@buildapp/source-cv'
 import type { Mask } from '@buildapp/source-cv'
 import type { Raster } from '@buildapp/source-cv'
+import { planBackups } from './plan-copies.js'
 import type { SourceCoordinateFrame, SourceObservation, SourceObservationGraph } from '@buildapp/source-observations'
 import { chainsFromLines, chainId, solveFrameChains } from './chains.js'
 import type { RawChain, ScalePlausibility, SolvedChain } from './chains.js'
@@ -103,6 +104,9 @@ export type ExtractOptions = {
   tolerancePx?: number
   /** Frames to read. Defaults to every frame whose projection is orthographic. */
   frameFilter?: (frame: SourceCoordinateFrame) => boolean
+  /** Mobile: keep thumbnail plans as fallbacks until a larger matching sheet has a confirmed scale. */
+  deferPlanCopies?: boolean
+  onPlanCopy?: (copy: string, primary: string) => void
   /**
    * The publisher's printed technical specification, when the package carries
    * one. It is read for the numbers in it — a roof pitch above all — because a
@@ -438,10 +442,21 @@ function* metricEvidenceSteps(options: ExtractOptions, recogniser: Pick<LabelRec
   }
   const frameDone = (f: SourceCoordinateFrame): void => tellFrame({ phase: 'END', frame: f, tokens: ocrTokens.filter((t) => t.frameId === f.id), evidence: evidence.filter((e) => e.frameId === f.id) })
   const frames = [...graph.coordinateFrames].sort((a, b) => a.id.localeCompare(b.id)).filter((f) => keep(f))
+  const backups = options.deferPlanCopies ? planBackups(frames, options.raster) : new Map<string, string>()
+  if (backups.size) frames.sort((a, b) => Number(backups.has(a.id)) - Number(backups.has(b.id)))
+  let active: SourceCoordinateFrame | undefined
   for (const [frameIndex, frame] of frames.entries()) {
     checkpoint.tick({ done: frameIndex, total: frames.length, assetIndex: frameIndex + 1, assetTotal: frames.length, subphase: { id: 'FRAME', label: `${frame.roles.document.toLowerCase().replace(/_/g, ' ')}` }, counters: { tokens: ocrTokens.length, chains: chains.length, evidence: evidence.length } })
     // SHAPE-LIVE-01: the frame before is done; this one begins (write-only)
-    if (frameIndex > 0) frameDone(frames[frameIndex - 1])
+    if (active) frameDone(active)
+    active = undefined
+    const primary = backups.get(frame.id)
+    if (primary && metricSolutions.some(s => s.frameId === primary && s.relation === 'CONFIRMED')
+      && registrations.some(r => r.frameId === primary && r.anchors.length >= 3)) {
+      options.onPlanCopy?.(frame.id, primary)
+      continue
+    }
+    active = frame
     tellFrame({ phase: 'START', frame, tokens: [], evidence: [] })
     const plane = planeOf(frame)
     const raster = options.raster(frame)
@@ -1459,7 +1474,7 @@ function* metricEvidenceSteps(options: ExtractOptions, recogniser: Pick<LabelRec
   }
 
   // --- what the publisher wrote down, as against what it drew ---
-  if (frames.length > 0) frameDone(frames[frames.length - 1])
+  if (active) frameDone(active)
   const spec = options.specifications && options.specifications.length > 0 && options.specificationHash ? readSpecifications(options.specifications, options.specificationHash) : undefined
   if (spec) {
     evidence.push(...spec.evidence)

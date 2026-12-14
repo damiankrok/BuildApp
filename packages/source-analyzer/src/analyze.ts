@@ -59,6 +59,8 @@ export type AnalyzeOptions = {
    * nothing it returns or throws reaches the graph.
    */
   onAsset?: (index: number, total: number, assetId: string | null) => void
+  /** Optional hand-off of the validated raster so downstream readers need not decode it again. */
+  onDecoded?: (hash: string, raster: ReturnType<typeof decodeImage>) => void
   /** Told at each asset and between the steps inside one, for progress and cancellation; nothing it does reaches the graph. */
   checkpoint?: Checkpoint
   /**
@@ -260,6 +262,7 @@ export async function analyzeSourcePackage(pkg: SourcePackage, options: AnalyzeO
       if (decoded.width !== variant.decoded.width || decoded.height !== variant.decoded.height) {
         throw new SealedSizeMismatch(`asset ${asset.id} is sealed as ${variant.decoded.width}x${variant.decoded.height} but its bytes decode to ${decoded.width}x${decoded.height}`)
       }
+      options.onDecoded?.(variant.byteHash, decoded)
       if (document === 'FLOOR_PLAN') {
         const sizes = planReadingSizes(decoded)
         reading = sizes[measure]

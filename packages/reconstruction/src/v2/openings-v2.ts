@@ -1203,7 +1203,8 @@ export function overheadDoorTracks(raster: Raster, plan: PlanFrameV2, host: Wall
   }
   const reachPx = Math.ceil((TRACK_MIN_LENGTH_M * 2.5) / mpp)
   const sidePx = 3
-  const track = (c: number): number | undefined => {
+  type Track = { column: number; last: number; length: number; clear: boolean }
+  const track = (c: number): Track | undefined => {
     let first: number | undefined
     let last: number | undefined
     let inked = 0
@@ -1230,24 +1231,48 @@ export function overheadDoorTracks(raster: Raster, plan: PlanFrameV2, host: Wall
     const samples = last - first + 1
     // Broken: gaps along it, or — a fine dotted line drawn soft — ink that alternates dark and grey; a partition is neither.
     const broken = inked / samples <= TRACK_INK_SHARE[1] || (inked > 1 && swing / (inked - 1) >= TRACK_DOT_SWING_LUMA)
-    if (length < TRACK_MIN_LENGTH_M || inked / samples < TRACK_INK_SHARE[0] || !broken || thin < 0.8 * inked) return undefined
-    return length
+    if (length < TRACK_MIN_LENGTH_M || inked / samples < TRACK_INK_SHARE[0] || !broken || thin < 0.55 * inked) return undefined
+    return { column: c, last, length, clear: thin >= 0.8 * inked }
   }
-  const atJamb = (jamb: number): number | undefined => {
+  const atJamb = (jamb: number): Track | undefined => {
     const from = Math.ceil(Math.min(pxAlong(jamb - TRACK_SEARCH_ALONG_M), pxAlong(jamb + TRACK_SEARCH_ALONG_M)))
     const to = Math.floor(Math.max(pxAlong(jamb - TRACK_SEARCH_ALONG_M), pxAlong(jamb + TRACK_SEARCH_ALONG_M)))
-    let best: number | undefined
+    let best: Track | undefined
     for (let c = from; c <= to; c += 1) {
-      const l = track(c)
-      if (l !== undefined && (best === undefined || l > best)) best = l
+      const t = track(c)
+      if (t && (!best || (t.clear && !best.clear) || (t.clear === best.clear && t.length > best.length))) best = t
     }
     return best
   }
-  const a = atJamb(interval[0])
-  const b = atJamb(interval[1])
-  if (a === undefined || b === undefined) return undefined
+  const left = atJamb(interval[0])
+  const right = atJamb(interval[1])
+  if (!left || !right) return undefined
+  // A watermark or the drawn car may cross ONE track. Require the third,
+  // transverse dashed stroke joining the two ends before admitting that pair.
+  const obscured = !left.clear || !right.clear
+  if (obscured) {
+    if ((!left.clear && !right.clear) || Math.abs(left.last - right.last) > 2) return undefined
+    const lo = Math.min(left.column, right.column), hi = Math.max(left.column, right.column)
+    const span = hi - lo + 1
+    let closed = false
+    for (let k = Math.min(left.last, right.last) - 1; k <= Math.max(left.last, right.last) + 1; k++) {
+      let dashes = 0, hits = 0, thin = 0, wasInk = false
+      for (let c = lo; c <= hi; c++) {
+        const on = ink(pixel(c, k))
+        if (on && !wasInk) dashes++
+        if (on) {
+          hits++
+          if (!ink(pixel(c, k - sidePx)) && !ink(pixel(c, k + sidePx))) thin++
+        }
+        wasInk = on
+      }
+      if (dashes >= 5 && hits >= span * 0.45 && hits <= span * 0.9 && thin >= hits * 0.55) closed = true
+    }
+    if (!closed) return undefined
+  }
+  const a = left.length, b = right.length
   if (Math.abs(a - b) > TRACK_LENGTH_AGREEMENT * Math.max(a, b)) return undefined
-  return { lengthsM: [round6(a), round6(b)], why: `an overhead door's tracks: dashed lines ${a.toFixed(2)} and ${b.toFixed(2)} m long run into the room from both jambs` }
+  return { lengthsM: [round6(a), round6(b)], why: `an overhead door's tracks: dashed lines ${a.toFixed(2)} and ${b.toFixed(2)} m long run into the room from both jambs${obscured ? ', their ends joined by a dashed crossbar' : ''}` }
 }
 
 /** 005U-N4: a room the publisher's list names a garage (the name, in the languages the sources print). */

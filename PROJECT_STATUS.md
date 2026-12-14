@@ -12,6 +12,10 @@
 
 ## Current summary (read first)
 
+- **Local URL analysis (2026-12-14, `codex/statystyki-przekroj`, ARM64 owner test APK v11).**
+  The phone build embeds OCR and image classification. Replaying six ARCHON projects produced six models, up from four. All have open questions.
+  See [measurements, reproduction steps and limits](stage-reports/AUDYT_ANALIZATORA_V11.md). Performance and native runtime on a physical phone remain unverified.
+
 - **Android usability and performance audit (2026-12-14, `codex/statystyki-przekroj`, owner test APK v10).**
   Camera gestures account for open panels. Cost entry fits large text, progress advances in one write and uncertain records are protected.
   See [audit, screenshots and verification limits](stage-reports/AUDYT_BUILDAPP_V10.md). Physical-device GPU and frame pacing remain unverified.

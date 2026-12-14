@@ -147,7 +147,14 @@ fun AnalyzerScreen(model: AnalyzerViewModel, onBack: () -> Unit, onOpenScene: (k
             if (!model.isConfigured) {
                 NotConfigured(model)
             } else {
-                Text(stringResource(R.string.analyzer_intro), style = MaterialTheme.typography.bodyMedium, color = Palette.InkMuted)
+                val local = model.mode == AnalyzerMode.LOCAL
+                Text(
+                    stringResource(if (local) R.string.analyzer_mode_local else R.string.analyzer_mode_service),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = if (local) Palette.Accent else Palette.Ink,
+                )
+                Text(stringResource(if (local) R.string.analyzer_intro else R.string.analyzer_mode_service_body),
+                    style = MaterialTheme.typography.bodyMedium, color = Palette.InkMuted)
                 LinkForm(model)
                 model.notice?.let { StatusText(it, color = Palette.Ink) }
                 // A notice nothing waits on leaves by itself.
@@ -311,6 +318,7 @@ private fun PilotTokenRow(model: AnalyzerViewModel) {
 
 @Composable
 private fun LinkForm(model: AnalyzerViewModel) {
+    val clipboard = LocalClipboardManager.current
     // Starting the analysis puts the keyboard away: what follows is progress to watch, not text to type.
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
@@ -324,6 +332,13 @@ private fun LinkForm(model: AnalyzerViewModel) {
             value = model.link,
             onValueChange = model::onLinkChange,
             label = { Text(stringResource(R.string.analyzer_link)) },
+            trailingIcon = {
+                TextButton(
+                    onClick = { model.pasteLink(clipboard.getText()?.text) },
+                    enabled = !model.runtimeBusy,
+                    modifier = Modifier.heightIn(min = Sizes.touch),
+                ) { Text(stringResource(R.string.analyzer_paste)) }
+            },
             placeholder = { Text("https://www.archon.pl/projekty-domow/…") },
             singleLine = true,
             enabled = !model.runtimeBusy,

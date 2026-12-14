@@ -3,7 +3,7 @@
  * the production publishers, the bundled-equivalent recogniser and image-role encoder, no consultant, no transport),
  * on a byte cache read offline. Writes model.json, scene.json, trace.json, facts.json, result.json to --out.
  *
- *   npx vite-node research/source-to-model/l1/local-run.ts -- --url <page> --cache <dir> --out <dir> --house <name> [--describe OFF]
+ *   npx vite-node research/source-to-model/l1/local-run.ts -- --url <page> --cache <dir> --out <dir> --house <name> --describe ON [--sheets ALL]
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -34,7 +34,25 @@ await bundleImageRoleWorker(cw)
 const content = workerImageEmbedder({ workerUrl: pathToFileURL(cw), paths: workspaceImageRolePaths() })
 const t0 = Date.now()
 try {
-  const run = await runAnalysis({ kind: 'URL', url: opt('url') as string }, { adapters: [archonAdapter, genericProjectPageAdapter], cache: fileByteCache(opt('cache') as string), offline: true, recogniser, content, ...(opt('describe') === 'ON' ? { localDescribe: 'ON' as const } : {}) })
+  const run = await runAnalysis({ kind: 'URL', url: opt('url') as string }, {
+    adapters: [archonAdapter, genericProjectPageAdapter], cache: fileByteCache(opt('cache') as string),
+    offline: true, recogniser, content, assetConcurrency: 3,
+    preferOriginalSheets: opt('sheets') !== 'ALL',
+    ...(opt('describe') === 'ON' ? { localDescribe: 'ON' as const } : {}),
+  })
+  const batches = recogniser.stats()
+  writeFileSync(join(out, 'audit.json'), stableJson({
+    packageHash: run.pkg.contentHash, modelHash: run.reconstruction.candidate.modelHash,
+    measurement: run.result.measurement, timings: run.timings,
+    dimensionCrops: run.result.recogniser?.crops ?? 0,
+    workerOcr: {
+      batches: batches.length, submittedCrops: batches.reduce((n, b) => n + b.crops, 0),
+      readMs: batches.reduce((n, b) => n + b.ocrMs, 0), loadMs: batches.reduce((n, b) => n + b.loadMs, 0),
+    },
+    families: run.reconstruction.building.openings.map(o => ({ id: o.id, side: o.facade, type: o.family, width: o.widthM })),
+    levels: run.reconstruction.model.levels.length, chimneys: run.reconstruction.model.chimneys.length,
+    rooflights: run.reconstruction.model.rooflights.length,
+  }))
   const r = run as unknown as Record<string, unknown>
   writeFileSync(join(out, 'model.json'), serializeModel(run.reconstruction.model))
   writeFileSync(join(out, 'scene.json'), run.sceneText)

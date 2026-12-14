@@ -1,0 +1,493 @@
+{
+  "baseCommit": "681a63cd9da47246e431d01f40cde21949d103ab",
+  "sourceDate": "2026-12-14",
+  "build": {
+    "abi": "arm64-v8a",
+    "versionCode": 11,
+    "versionName": "0.11.0-owner",
+    "applicationId": "com.buildplan.preview.visualglass",
+    "apkBytes": 55377366,
+    "apkSha256": "196d1a7fc9277f8e302376b6a5bfb3337e849156d844d37638cc7e6d635ec2b1",
+    "bundle": {
+      "analyzer.mjs": {
+        "sha256": "713a44e7acbb9ee5335841e78faa220fd5564933aeca19361fd6cc2e57453842",
+        "bytes": 4560269
+      },
+      "models/PP-OCRv6_tiny_rec.onnx": {
+        "sha256": "9ef676d6ed3c88256a2d92c640c44f25b0c40947e111b14b8be8f594091563e6",
+        "bytes": 4462639
+      },
+      "models/image-role-mnv4s.onnx": {
+        "sha256": "237c6cef0a4f73bb48c971075d382d1a032e7a1ce8f760295c65b813c2853645",
+        "bytes": 9944670
+      }
+    },
+    "ocrHostCheck": {
+      "runtime": {
+        "node": "v18.20.4",
+        "v8": "10.2.154.26-node.37",
+        "arch": "x64",
+        "platform": "linux"
+      },
+      "labels": 96,
+      "exact": 92,
+      "parity": "MATCH",
+      "outputSha256": "396c9f54b64b37bfbbf2331a383817d44b1c9d839be4400f7f57b375f8c43f2a"
+    }
+  },
+  "realUrlHostRun": {
+    "house": "lucernie",
+    "host": "v24.22.3",
+    "arch": "x64",
+    "intermediateBundleSha256": "60b854e08dbb04fe4820dc07cdbadd9a7a3e9835c78046abbc12c516639f3e8a",
+    "elapsedMs": 799558,
+    "peakRssBytes": 990015488,
+    "dimensionCrops": 296,
+    "workerSubmittedCrops": 651,
+    "workerLoadMs": 33981,
+    "workerBatches": 33,
+    "ocrMs": 210905,
+    "phaseMs": {
+      "ACQUIRE_PAGE": 7655,
+      "ACQUIRE_ASSETS": 35126,
+      "CLASSIFY": 4,
+      "OBSERVE_ASSETS": 29008,
+      "DECODE_RASTERS": 1,
+      "METRIC_FRAMES": 683771,
+      "REGISTER_VIEWS": 4592,
+      "PLAN_RESOLUTION": 9289,
+      "SOLVE_TOPOLOGY": 4717,
+      "SOLVE_METRICS": 14331,
+      "BUILD_MODEL": 2979,
+      "COMPILE_SCENE": 353,
+      "VERIFY": 7516
+    },
+    "modelJsonIdentical": true,
+    "workEmpty": true
+  },
+  "controlledReconstruction": [
+    {
+      "house": "bakopy",
+      "url": "https://www.archon.pl/projekty-domow/projekt-dom-w-bakopach-g2e-mbb9288266b05e",
+      "source": "db274253454919fe67bde055002877977f82cd4d3bf51ece4fb13b879af12025",
+      "observations": "55fd0e581ee08aa66aea591fcdb674204a4d6c26aa7dda4f12207d1887238622",
+      "metric": "71969d900a0161f3dd5ae5d4a4fdd09469faf97a12d706680b892e430c426f2e",
+      "before": {
+        "status": "COMPLETED",
+        "modelHash": "3de56ff71a882d6695b4dfcb0442797bdb6e55dece67b0ed1532e2119fae4594",
+        "areaM2": 226.537041,
+        "levels": 1
+      },
+      "after": {
+        "status": "COMPLETED",
+        "modelHash": "3de56ff71a882d6695b4dfcb0442797bdb6e55dece67b0ed1532e2119fae4594",
+        "sceneHash": "3c7acd293806d946a6565b09127775e60d6fb299c81c052f0cd10ee816a9dbac",
+        "measurement": {
+          "coverage": {
+            "status": "MATCHES",
+            "builtM2": 226.537041,
+            "publishedM2": 227.89,
+            "share": 0.994063
+          },
+          "scale": {
+            "status": "MEASURED",
+            "builtCmPerPx": 3.3019,
+            "measuredCmPerPx": 3.30198,
+            "ratio": 0.999976,
+            "confidence": "STRONG"
+          },
+          "completeness": "COMPLETE_WITH_OPEN_QUESTIONS",
+          "quantities": "USABLE_IN_SCOPE"
+        },
+        "counts": {
+          "levels": 1,
+          "walls": 27,
+          "windows": 9,
+          "doors": 20,
+          "rooms": 14,
+          "chimneys": 0,
+          "rooflights": 0
+        },
+        "assumedFlatRoofs": [],
+        "frontGroundOpenings": [
+          {
+            "family": "DOOR",
+            "widthM": 1.05
+          },
+          {
+            "family": "MULTI_PANEL_GLAZING",
+            "widthM": 3
+          },
+          {
+            "family": "GARAGE_DOOR",
+            "widthM": 5.019496
+          }
+        ],
+        "gates": [
+          {
+            "facade": "FRONT",
+            "widthM": 5.019496
+          }
+        ]
+      },
+      "withPlanCopiesDeferred": {
+        "originalDimensionCrops": 253,
+        "dimensionCrops": 177,
+        "modelHash": "3de56ff71a882d6695b4dfcb0442797bdb6e55dece67b0ed1532e2119fae4594",
+        "sameModel": true
+      }
+    },
+    {
+      "house": "jablonkach",
+      "url": "https://www.archon.pl/projekty-domow/projekt-dom-w-jablonkach-24-g-m53e28ec04b3e0",
+      "source": "9537d638c5b9c1a8e9504ee3a6956b63d47969b206bd30dc3da7c9189d6b1a72",
+      "observations": "1c248676eb4b6eaa5a5fbf0dba30e43478c1795f6b6a78c12b7d85a6b5730016",
+      "metric": "952bf6918410439577f2879b7f53cf2ea35f8e01a825a8ade3c2c3d4b5c3471c",
+      "before": {
+        "status": "COMPLETED",
+        "modelHash": "5e4d9acfce2b4453a82ca69444be1ce965547ffbad6d6ffcbce6bcc747536e96",
+        "areaM2": 94.041,
+        "levels": 1
+      },
+      "after": {
+        "status": "COMPLETED",
+        "modelHash": "3c828ff3e25899fed33662098de135a08c8c15be154923610782ff9b5c83ff43",
+        "sceneHash": "58ef5483024ddad09ff1b30c9b1040d156428e9dec993edba814df507af524b8",
+        "measurement": {
+          "coverage": {
+            "status": "MATCHES",
+            "builtM2": 104.49,
+            "publishedM2": 104.81,
+            "share": 0.996947
+          },
+          "scale": {
+            "status": "MEASURED",
+            "builtCmPerPx": 2.4339,
+            "measuredCmPerPx": 2.43383,
+            "ratio": 1.000029,
+            "confidence": "STRONG"
+          },
+          "completeness": "COMPLETE_WITH_OPEN_QUESTIONS",
+          "quantities": "USABLE_IN_SCOPE"
+        },
+        "counts": {
+          "levels": 2,
+          "walls": 26,
+          "windows": 13,
+          "doors": 9,
+          "rooms": 9,
+          "chimneys": 1,
+          "rooflights": 1
+        },
+        "assumedFlatRoofs": [],
+        "frontGroundOpenings": [
+          {
+            "family": "GARAGE_DOOR",
+            "widthM": 2.506982
+          },
+          {
+            "family": "WINDOW",
+            "widthM": 2.835763
+          },
+          {
+            "family": "WINDOW",
+            "widthM": 2
+          }
+        ],
+        "gates": [
+          {
+            "facade": "FRONT",
+            "widthM": 2.506982
+          }
+        ]
+      },
+      "withPlanCopiesDeferred": {
+        "originalDimensionCrops": 273,
+        "dimensionCrops": 212,
+        "modelHash": "3c828ff3e25899fed33662098de135a08c8c15be154923610782ff9b5c83ff43",
+        "sameModel": true
+      }
+    },
+    {
+      "house": "lucernie",
+      "url": "https://www.archon.pl/projekty-domow/projekt-dom-w-lucernie-ver-3-m176211e82a669",
+      "source": "0eb373794013eb717c1aeab7cd7dbde1cfe6e6f9d8aae9e138cbfc53715c5037",
+      "observations": "5fb3be5c6ce2835126d69ed9c15e70b8e06875a5300a947a0531b9a5cfb65495",
+      "metric": "cd3ac2c18f311645ad24a2dcc329e42a5a05ca8135f5f57231405cadc700f28d",
+      "before": {
+        "status": "FAILED",
+        "modelHash": null,
+        "areaM2": null,
+        "levels": 0
+      },
+      "after": {
+        "status": "COMPLETED",
+        "modelHash": "21c553b8e9ab2c535ffa4b9989151c54e88dd55a8c6f418dc1f679724179c185",
+        "sceneHash": "c842c0292041b4ae4a7ee90fa427b6ddda603f7012a304409396b8425f09eb2f",
+        "measurement": {
+          "coverage": {
+            "status": "MATCHES",
+            "builtM2": 95.162797,
+            "publishedM2": 97.92,
+            "share": 0.971842
+          },
+          "scale": {
+            "status": "UNVERIFIED",
+            "builtCmPerPx": 1.7235,
+            "measuredCmPerPx": 0.776515,
+            "ratio": null,
+            "confidence": "WEAK"
+          },
+          "completeness": "COMPLETE_WITH_OPEN_QUESTIONS",
+          "quantities": "LIMITED"
+        },
+        "counts": {
+          "levels": 2,
+          "walls": 23,
+          "windows": 9,
+          "doors": 8,
+          "rooms": 7,
+          "chimneys": 2,
+          "rooflights": 1
+        },
+        "assumedFlatRoofs": [],
+        "frontGroundOpenings": [
+          {
+            "family": "WINDOW",
+            "widthM": 1.7
+          },
+          {
+            "family": "GLAZED_DOOR",
+            "widthM": 1
+          },
+          {
+            "family": "GARAGE_DOOR",
+            "widthM": 2.395665
+          }
+        ],
+        "gates": [
+          {
+            "facade": "FRONT",
+            "widthM": 2.395665
+          }
+        ]
+      }
+    },
+    {
+      "house": "marcowki",
+      "url": "https://www.archon.pl/projekty-domow/projekt-dom-w-marcowkach-ge-m2fa281446a8ca",
+      "source": "b92611f73561458715b4b6854e23ebda2c79ed3432ae0bf5bcd346b9ff6147ef",
+      "observations": "7399d72b7cff267ccb805ac294f8709afccd3d2f400fe80a9a54b8a28d50e700",
+      "metric": "e1ca29a21aa5f78de80d0ec84e4588741258396b3ebf1482ce8d700ba7a75f1e",
+      "before": {
+        "status": "COMPLETED",
+        "modelHash": "48bb9e0db83478d98d602f5c8d2656e880b16a072a664e17aa51a379335d26d2",
+        "areaM2": 130.7065,
+        "levels": 2
+      },
+      "after": {
+        "status": "COMPLETED",
+        "modelHash": "dd9bd207a422fe2896008025e8ac57071183418f2651cf168488fb67e69f65b5",
+        "sceneHash": "a9e01e65a154b0bc780a8087f7271d414c7f73eaf777d66b933bb60f9fefba16",
+        "measurement": {
+          "coverage": {
+            "status": "MATCHES",
+            "builtM2": 130.7065,
+            "publishedM2": 131.16,
+            "share": 0.996542
+          },
+          "scale": {
+            "status": "MEASURED",
+            "builtCmPerPx": 2.6426,
+            "measuredCmPerPx": 2.642489,
+            "ratio": 1.000042,
+            "confidence": "STRONG"
+          },
+          "completeness": "COMPLETE_WITH_OPEN_QUESTIONS",
+          "quantities": "USABLE_IN_SCOPE"
+        },
+        "counts": {
+          "levels": 2,
+          "walls": 33,
+          "windows": 8,
+          "doors": 14,
+          "rooms": 13,
+          "chimneys": 2,
+          "rooflights": 3
+        },
+        "assumedFlatRoofs": [],
+        "frontGroundOpenings": [
+          {
+            "family": "WINDOW",
+            "widthM": 1.1
+          },
+          {
+            "family": "GLAZED_DOOR",
+            "widthM": 1.05
+          },
+          {
+            "family": "GARAGE_DOOR",
+            "widthM": 2.75
+          }
+        ],
+        "gates": [
+          {
+            "facade": "FRONT",
+            "widthM": 2.75
+          }
+        ]
+      },
+      "withPlanCopiesDeferred": {
+        "originalDimensionCrops": 300,
+        "dimensionCrops": 268,
+        "modelHash": "dd9bd207a422fe2896008025e8ac57071183418f2651cf168488fb67e69f65b5",
+        "sameModel": true
+      }
+    },
+    {
+      "house": "rukoli",
+      "url": "https://www.archon.pl/projekty-domow/projekt-dom-w-rukoli-4-m52d7f2491c6af",
+      "source": "fff4a9af3e876b17003104ba22fffd76fb20417f5af69f4c406a655d902f4931",
+      "observations": "15ca080a013de6b6e16558afa418da5a7e40dae61453576732bd5abffad72c17",
+      "metric": "600d7b08ef034196c4ba2179f2f51fe63d44a66695863a019c9291adcffb9ff5",
+      "before": {
+        "status": "FAILED",
+        "modelHash": null,
+        "areaM2": null,
+        "levels": 0
+      },
+      "after": {
+        "status": "COMPLETED",
+        "modelHash": "672bfd821f28f81f970b9c56d6277854df9e83e431381b2c943f5a5796f769b8",
+        "sceneHash": "ba0547e73394e320afeb100cacd93b28fcfcd4d58f7b88ccb65e0543d923425a",
+        "measurement": {
+          "coverage": {
+            "status": "MATCHES",
+            "builtM2": 108.407096,
+            "publishedM2": 114.51,
+            "share": 0.946704
+          },
+          "scale": {
+            "status": "MEASURED",
+            "builtCmPerPx": 2.5186,
+            "measuredCmPerPx": 2.518477,
+            "ratio": 1.000049,
+            "confidence": "STRONG"
+          },
+          "completeness": "COMPLETE_WITH_OPEN_QUESTIONS",
+          "quantities": "USABLE_IN_SCOPE"
+        },
+        "counts": {
+          "levels": 2,
+          "walls": 55,
+          "windows": 12,
+          "doors": 16,
+          "rooms": 18,
+          "chimneys": 1,
+          "rooflights": 5
+        },
+        "assumedFlatRoofs": [
+          "attached-0",
+          "attached-1"
+        ],
+        "frontGroundOpenings": [
+          {
+            "family": "GARAGE_DOOR",
+            "widthM": 2.8
+          },
+          {
+            "family": "WINDOW",
+            "widthM": 0.9
+          },
+          {
+            "family": "DOOR",
+            "widthM": 1
+          }
+        ],
+        "gates": [
+          {
+            "facade": "FRONT",
+            "widthM": 2.8
+          }
+        ]
+      },
+      "withPlanCopiesDeferred": {
+        "originalDimensionCrops": 229,
+        "dimensionCrops": 182,
+        "modelHash": "672bfd821f28f81f970b9c56d6277854df9e83e431381b2c943f5a5796f769b8",
+        "sameModel": true
+      }
+    },
+    {
+      "house": "werbenach",
+      "url": "https://www.archon.pl/projekty-domow/projekt-dom-w-werbenach-4-m47fe17e58215b",
+      "source": "9488fe77415f8e4623df95d2f262920e1815da4030e936efeec577a6a7ce69f5",
+      "observations": "a956123ebfe02fc14f186cc3940fc9c1a8edd5c3df092483e7ad52f0df59d9ef",
+      "metric": "762129800bb402edd4143a763e6d4fabc46abf12f63ec35b504e5fbaf06876d2",
+      "before": {
+        "status": "COMPLETED",
+        "modelHash": "2288e6191d6dbd30d88076d59b4171ceef787adb259d5fe07c3387ec12f2ac30",
+        "areaM2": 115.306365,
+        "levels": 2
+      },
+      "after": {
+        "status": "COMPLETED",
+        "modelHash": "6477b7d8ef4e40fa9201daa696a374f5d308a52dc4458c35e2b01bad0252be1a",
+        "sceneHash": "9e0c8bf78d0b7d0b6eaf8ee689b6c8e6208c2094abef041850c47ef697f3a36d",
+        "measurement": {
+          "coverage": {
+            "status": "MATCHES",
+            "builtM2": 115.306365,
+            "publishedM2": 115.08,
+            "share": 1.001967
+          },
+          "scale": {
+            "status": "UNVERIFIED",
+            "builtCmPerPx": 2.499,
+            "measuredCmPerPx": 2.502539,
+            "ratio": null,
+            "confidence": "WEAK"
+          },
+          "completeness": "COMPLETE_WITH_OPEN_QUESTIONS",
+          "quantities": "LIMITED"
+        },
+        "counts": {
+          "levels": 2,
+          "walls": 38,
+          "windows": 12,
+          "doors": 14,
+          "rooms": 11,
+          "chimneys": 1,
+          "rooflights": 3
+        },
+        "assumedFlatRoofs": [
+          "attached-0"
+        ],
+        "frontGroundOpenings": [
+          {
+            "family": "WINDOW",
+            "widthM": 1.8
+          },
+          {
+            "family": "WINDOW",
+            "widthM": 1
+          },
+          {
+            "family": "WINDOW",
+            "widthM": 1.8
+          },
+          {
+            "family": "GARAGE_DOOR",
+            "widthM": 2.4
+          }
+        ],
+        "gates": [
+          {
+            "facade": "FRONT",
+            "widthM": 2.4
+          }
+        ]
+      }
+    }
+  ]
+}

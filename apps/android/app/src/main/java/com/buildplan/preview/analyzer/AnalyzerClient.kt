@@ -73,6 +73,16 @@ object JobIds {
 object ProjectLinks {
     const val MAX_LENGTH = 2048
 
+    /** Share text may include the title. Do not pick a destination from a list of links. */
+    private val sharedAddress = Regex("""(?:^|[\s<(])(https?://[^\s<>]+)""", RegexOption.IGNORE_CASE)
+
+    fun fromClipboard(text: String?): String? {
+        if (text.isNullOrBlank() || text.length > 4 * MAX_LENGTH) return null
+        val match = sharedAddress.findAll(text).take(2).singleOrNull() ?: return null
+        val address = match.groupValues[1].let { if (match.value.startsWith('(')) it.removeSuffix(")") else it }
+        return address.takeIf { problem(it) == null }
+    }
+
     /** Null when the link may be submitted, else the reason it may not. */
     fun problem(raw: String): String? {
         val text = raw.trim()

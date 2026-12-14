@@ -36,6 +36,11 @@ describe('classifyOpeningFamily', () => {
     expect(classifyOpeningFamily(facts({ widthM: 2.75, overheadTracks: { why: 'tracks' } })).family).toBe('GARAGE_DOOR')
     expect(classifyOpeningFamily(facts({ widthM: 2.75 })).family).toBe('MULTI_PANEL_GLAZING')
   })
+  it('a declared garage does not turn a glazed terrace into a second gate', () => {
+    const wide = facts({ garageStated: true, widthM: 2.7, heightM: 2.2, symbols: symbols({ glazed: true }) })
+    expect(classifyOpeningFamily({ ...wide, overheadTracks: { why: 'two tracks' } }).family).toBe('GARAGE_DOOR')
+    expect(classifyOpeningFamily(wide).family).toBe('MULTI_PANEL_GLAZING')
+  })
   it('with assumed heights, a symbol-made vehicle door takes the floor and says its heights are assumed', () => {
     const d = classifyOpeningFamily(facts({ widthM: 2.75, heightsAssumed: true, sillAboveFloorM: 0.9, overheadTracks: { why: 'tracks' } }))
     expect(d.family).toBe('GARAGE_DOOR')

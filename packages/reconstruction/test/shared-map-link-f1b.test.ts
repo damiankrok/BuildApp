@@ -138,6 +138,19 @@ describe('LINK-F1B overheadDoorTracks: the same dashed tracks at every sub-pixel
     const raster = sheet(tracks('DASHED'))
     for (const dx of PHASES) for (const dy of PHASES) expect(overheadDoorTracks(raster, frameAt(dx, dy), HOST, [5, 7.5], 0.4), `${dx},${dy}`).toBeDefined()
   })
+  it('a partly obscured track needs a dashed transverse stroke at both ends', () => {
+    const read = (bar: 'absent' | 'solid' | 'dashed', both = false) => overheadDoorTracks(sheet(set => {
+      tracks('DASHED')(set)
+      for (const x of both ? [272, 393] : [393]) {
+        for (let y = 156; y <= 198; y++) set(x + 3, y, 100)
+      }
+      for (let x = 272; x <= 393; x++) if (bar === 'solid' || (bar === 'dashed' && x % 9 < 6)) set(x, 247, 120)
+    }), frameAt(), HOST, [5, 7.5], 0.4)
+    expect(read('absent')).toBeUndefined()
+    expect(read('solid')).toBeUndefined()
+    expect(read('dashed', true)).toBeUndefined()
+    expect(read('dashed')?.why).toContain('crossbar')
+  })
   it('a solid line from each jamb (a partition, not tracks) is refused at every phase', () => {
     const raster = sheet(tracks('SOLID'))
     for (const dx of PHASES) for (const dy of PHASES) expect(overheadDoorTracks(raster, frameAt(dx, dy), HOST, [5, 7.5], 0.4)).toBeUndefined()

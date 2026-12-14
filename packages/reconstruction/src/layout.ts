@@ -200,6 +200,8 @@ export type PlanReadingChoice = {
   merge: 'LARGEST_FIRST' | 'WALLED_FIRST'
   /** Where a body's side sits when only a wall band, no chain, marks it: on the band's axis (today), or on its outer face. */
   faces: 'AS_GRIDDED' | 'OUTER_FACE'
+  /** Weak chains discarded on a second reading. Snap the surviving pier axes to visible wall faces. */
+  usePierFaces?: boolean
   /** A wide gap in front of a space walled on every other side: the mouth of a pocket (today), or an opening in the wall. */
   mouths: 'AS_DECIDED' | 'SHUT'
   /** Chain statements this reading re-read at another scale: a span resting on one is DERIVED, never MEASURED. */
@@ -2256,7 +2258,7 @@ export function reachesBeyond(rect: PixelRect, envelope: PixelRect): boolean {
   return rect.x0 < envelope.x0 - 0.5 || rect.x1 > envelope.x1 + 0.5 || rect.y0 < envelope.y0 - 0.5 || rect.y1 > envelope.y1 + 0.5
 }
 
-function toOuterFaces(region: PlanRegion, bodies: readonly PlanRegion[], plan: PlanReading): PlanRegion {
+function toOuterFaces(region: PlanRegion, bodies: readonly PlanRegion[], plan: PlanReading, usePierFaces = false): PlanRegion {
   const half = plan.wallPx / 2
   const lineAt = (lines: readonly GridLine[], px: number): GridLine | undefined => lines.find((l) => Math.abs(l.px - px) < 0.5)
   const bandOnly = (line: GridLine | undefined): boolean => line !== undefined && line.support.chainIds.length === 0 && line.support.bandLength > 0
@@ -2277,6 +2279,22 @@ function toOuterFaces(region: PlanRegion, bodies: readonly PlanRegion[], plan: P
   const { linesX, linesY } = plan.decomposition
   const rect = { ...region.rect }
   const moved: string[] = []
+  if (usePierFaces) {
+    // A reinterpreted dimension may have snapped to the axis of a broken wall.
+    // Move only to a face actually drawn on this side, never across a neighbour.
+    for (const side of ['x0', 'x1', 'y0', 'y1'] as const) {
+      if (shared(side)) continue
+      const vertical = side === 'x0' || side === 'x1'
+      const [from, to] = vertical ? [rect.y0, rect.y1] : [rect.x0, rect.x1]
+      const along = plan.bands.filter(b => b.axis === (vertical ? 'VERTICAL' : 'HORIZONTAL')
+        && Math.abs(b.axisPx - rect[side]) <= Math.max(2, 0.15 * b.thickness)
+        && b.segments.reduce((n, s) => n + Math.max(0, Math.min(to, s.to) - Math.max(from, s.from)), 0) >= 0.25 * (to - from))
+      if (along.length !== 1) continue
+      rect[side] = along[0].bounds[side]
+      moved.push(side)
+    }
+    return moved.length ? { ...region, rect, why: `${region.why}, drawn faces of aligned piers on ${moved.join(', ')}` } : region
+  }
   if (bandOnly(lineAt(linesX, rect.x0)) && !shared('x0')) {
     rect.x0 -= half
     moved.push('min x')
@@ -2609,7 +2627,7 @@ export function inferStructuralLayout(given: StructuralLayoutOptions): Structura
   // v3.53.6: only a body an open seam joined is moved onto its drawn wall (`toDrawnWall`): its side is this stage's own
   // product. A body the grid cut on a wall's inner face stays where 005Q's wall strip names it (N1a: named, never moved)
   const regionOf = (found: (typeof built)[number]) => {
-    const faced = recoverFaces((options.plan?.faces === 'OUTER_FACE' && options.plan.frameId === base.frame.id) || reachesBeyond(found.rect, envelope.rect) ? toOuterFaces(found, built, base) : found, built, base, baseChains, minCellPxOf(base))
+    const faced = recoverFaces((options.plan?.faces === 'OUTER_FACE' && options.plan.frameId === base.frame.id) || reachesBeyond(found.rect, envelope.rect) ? toOuterFaces(found, built, base, options.plan?.usePierFaces) : found, built, base, baseChains, minCellPxOf(base))
     return joinedBodies.has(found.id) ? toDrawnWall(faced, found, built, base, (r) => Math.min((r.rect.x1 - r.rect.x0) * frame.metresPerPixelX, (r.rect.y1 - r.rect.y0) * frame.metresPerPixelY) >= minBodySpanM(exteriorM)) : faced
   }
   const strips = bayStripsOf(built.map(regionOf), base.decomposition, frame, minBodySpanM(exteriorM))

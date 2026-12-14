@@ -422,7 +422,9 @@
     <string name="analyzer_keep">Zostaw</string>
     <string name="analyzer_delete_title">Usunąć ten dom z telefonu?</string>
 
-    <string name="analyzer_intro">Wklej link do publicznej strony projektu domu (na przykład z ARCHON). Aplikacja sprawdzi stronę, odczyta rysunki i zbuduje model domu, który zobaczysz w 3D. Czego źródło nie podaje, model nie dopowiada.</string>
+    <string name="analyzer_intro">Wklej link do projektu, np. z ARCHON. Telefon pobierze stronę i rysunki, a model 3D zbuduje lokalnie. Najlepiej działają rzuty z wymiarami i elewacje.</string>
+    <string name="analyzer_paste">Wklej</string>
+    <string name="analyzer_clipboard_problem">Skopiuj jeden link https do strony projektu.</string>
     <string name="analyzer_settings">Ustawienia analizy</string>
     <string name="analyzer_mode_local_body">Analiza działa na tym telefonie: bez konta i bez usługi. Telefon sam pobiera stronę projektu.</string>
     <string name="analyzer_mode_service_body">Link trafia do usługi analizy, a telefon pobiera gotowy model i go sprawdza.</string>

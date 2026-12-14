@@ -81,6 +81,9 @@ export type AnalysisOptions = {
   /** Where this run's fetched bytes live. The API gives every job an empty one of its own. */
   cache: SourceByteCache
   policy?: FetchPolicy
+  assetConcurrency?: 1 | 2 | 3
+  /** Mobile: reuse decoded sheets and defer matching thumbnails with a confirmed larger print. */
+  preferOriginalSheets?: boolean
   /** The network seam. Tests put an in-memory publisher here; production leaves it empty. */
   deps?: FetchDeps
   offline?: boolean
@@ -371,6 +374,7 @@ async function runAnalysisAt(input: AnalysisInput, options: AnalysisOptions, rea
         policy: options.policy,
         offline: options.offline,
         probeResolutionCandidates: options.probeResolutionCandidates,
+        assetConcurrency: options.assetConcurrency,
         checkpoint,
         onRoute: (route) => {
           checkpoint.phase('ACQUIRE_ASSETS')
@@ -454,6 +458,7 @@ async function runAnalysisAt(input: AnalysisInput, options: AnalysisOptions, rea
       const vision = options.vision ?? nullVisionReasoner()
       const analysis = await analyzeSourcePackage(pkg, {
         bytes: bytesFor,
+        ...(options.preferOriginalSheets ? { onDecoded: rasterCache.set } : {}),
         vision,
         checkpoint,
         readingMeasure: reading.measure,
@@ -506,10 +511,12 @@ async function runAnalysisAt(input: AnalysisInput, options: AnalysisOptions, rea
     trace.record('EXTRACTING_OBSERVATIONS', 'OBSERVATIONS', 'PASSED', { frames: graph.coordinateFrames.length, observations: graph.observations.length, relations: graph.relations.length, vision: visionMode })
     report('EXTRACTING_OBSERVATIONS', 0.65, 'reading printed dimensions and callouts')
 
+    const needed = options.preferOriginalSheets && !options.appearance ? new Set(graph.coordinateFrames.map(f => f.variantByteHash)) : undefined
     checkpoint.phase('DECODE_RASTERS', { total: pkg.assets.length })
     for (const [index, asset] of pkg.assets.entries()) {
       checkpoint.tick({ done: index, assetIndex: index + 1, assetTotal: pkg.assets.length })
       const variant = selectedVariant(asset)
+      if (rasterCache.has(variant.byteHash) || (needed && !needed.has(variant.byteHash))) continue
       const fetched = await bytesFor(variant.url)
       if (!fetched) continue
       try {
@@ -561,6 +568,8 @@ async function runAnalysisAt(input: AnalysisInput, options: AnalysisOptions, rea
     try {
       metrics = options.reuseMetrics ?? await extractMetricEvidenceAsync({
         checkpoint: metricCheckpoint,
+        deferPlanCopies: options.preferOriginalSheets,
+        onPlanCopy: (copy, primary) => trace.record('EXTRACTING_OBSERVATIONS', 'PLAN_COPY', 'PASSED', { copy, primary }),
         sourcePackageId: pkg.id,
         sourcePackageHash: pkg.contentHash,
         graph,

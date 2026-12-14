@@ -324,3 +324,35 @@ describe('offline replay', () => {
     expect(replayed.contentHash).not.toBe((await acquire(stubFetch(routes), { cache })).contentHash)
   })
 })
+
+describe('bounded acquisition on the phone', () => {
+  it('overlaps at most three assets and preserves the exact package under reversed completion', async () => {
+    const routes = benchmarkRoutes()
+    const expected = await acquire(stubFetch(routes))
+    const net = stubFetch(routes)
+    let active = 0
+    let peak = 0
+    const fetchImpl: typeof fetch = async (url, init) => {
+      active++
+      peak = Math.max(peak, active)
+      try {
+        await new Promise((resolve) => setTimeout(resolve, (4 - active) * 4))
+        return await net.fetchImpl(url, init)
+      } finally {
+        active--
+      }
+    }
+    const result = await acquire({ ...net, fetchImpl }, { assetConcurrency: 3 })
+    expect(peak).toBe(3)
+    expect(result).toEqual(expected)
+    expect(active).toBe(0)
+  })
+
+  it('keeps the usable drawings and identical failure reasons if another request fails', async () => {
+    const routes = benchmarkRoutes()
+    delete routes[BENCHMARK.elevationOriginal]
+    const concurrent = await acquire(stubFetch(routes), { assetConcurrency: 3 })
+    expect(concurrent.failures.length).toBeGreaterThan(0)
+    expect(concurrent).toEqual(await acquire(stubFetch(routes)))
+  })
+})

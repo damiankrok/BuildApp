@@ -1,6 +1,7 @@
 package com.buildplan.preview.ui
 
 import android.app.Application
+import com.buildplan.preview.R
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -309,6 +310,13 @@ class AnalyzerViewModel(application: Application) : AndroidViewModel(application
         localRuns = localJobs.runs()
         // One line a developer (or CI) can read with `adb logcat -s BuildAppLocalAnalyzer`.
         Log.i(LOG_TAG, "local run ${REPORT_JSON.encodeToString(if (BuildConfig.DEBUG) report else report.copy(sourceUrl = ""))}")
+    }
+
+    fun pasteLink(text: String?) {
+        if (runtimeBusy) return
+        val address = ProjectLinks.fromClipboard(text)
+        if (address != null) onLinkChange(address)
+        else linkProblem = getApplication<Application>().getString(R.string.analyzer_clipboard_problem)
     }
 
     fun onLinkChange(value: String) {

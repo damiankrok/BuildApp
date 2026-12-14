@@ -20,6 +20,7 @@ import { CONVENTIONS, SOLVER_NAME, levelsFrom, registerElevationFrames } from '.
 import type { HeightBasis, LevelBasis, TopDatumCheck } from '../solve.js'
 import { decideGroundClearHeight } from './section-clear-height.js'
 import { finalOpeningRecord } from './opening-final.js'
+import { recoverAmbiguousStorey, recoverFragmentedPlan } from './fragmented-walls.js'
 import { extentContradiction, scaleFromPublishedExtent, scaleFromPublishedFootprint } from './published-scale.js'
 import type { PublishedScaleRefusal } from './published-scale.js'
 import { partialFootprint } from './partial-footprint.js'
@@ -680,7 +681,9 @@ export function reconstructV2(options: ReconstructionV2Options): ReconstructionV
       // after the resolver, and kept only as a partial preview that names what it does not build.
       const partialRefusals: PartialFootprintRefusal[] = []
       const kept = resolution.kind === 'INCONCLUSIVE' && draft === incumbent.draft ? partialFootprint(structuralOptions, incumbent, partialRefusals) : undefined
-      if (resolution.kind === 'INCONCLUSIVE' && !kept && partialRefusals.length > 0 && partialRefusals[0] !== 'NOT_A_FOOTPRINT_REFUSAL') {
+      const recovered = resolution.kind === 'INCONCLUSIVE' && !kept && footprintOnly && !earlyConflict && draft === incumbent.draft
+        ? recoverFragmentedPlan(structuralOptions, incumbent) : undefined
+      if (resolution.kind === 'INCONCLUSIVE' && !kept && !recovered && partialRefusals.length > 0 && partialRefusals[0] !== 'NOT_A_FOOTPRINT_REFUSAL') {
         trace({ phase: 'REGISTRATION', substage: 'PARTIAL_FOOTPRINT_REFUSED', status: 'FAILED', counts: { [partialRefusals[0]]: 1 }, reasonCode: partialRefusals[0], detail: `the first reading was asked whether it is a sound reading of part of the building, and is not: ${partialRefusals[0]}` })
       }
       if (resolution.kind === 'RESOLVED') {
@@ -689,6 +692,14 @@ export function reconstructV2(options: ReconstructionV2Options): ReconstructionV
         metrics = resolution.metrics
         planDiagnostics = { ...planDiagnosticsOf(draft, graph, metrics, layout), resolution: record }
         trace({ phase: 'REGISTRATION', substage: 'PLAN_RESOLUTION', status: 'DEGRADED', counts: record, detail: `the first reading stopped with ${first.code}; ${String(record.chosen)}` })
+      } else if (recovered) {
+        draft = recovered.result.draft
+        layout = recovered.result.layout
+        metrics = recovered.metrics
+        planDiagnostics = { ...planDiagnosticsOf(draft, graph, metrics, layout), resolution: { ...record, outcome: 'PIER_READING', ...recovered.counts } }
+        trace({ phase: 'REGISTRATION', substage: 'PIER_READING', status: 'DEGRADED', counts: recovered.counts, detail: recovered.why })
+        gap({ what: 'the outline across wide openings', reason: recovered.why, status: 'AMBIGUOUS', observationIds: [], evidenceIds: [] })
+        step({ stage: 'massing', what: 'a second reading of aligned wall fragments', method: 'DIRECT', detail: recovered.why, inputs: recovered.counts.joined, outputs: layout.masses.length })
       } else if (kept && resolution.kind === 'INCONCLUSIVE') {
         draft = kept.result.draft
         layout = kept.result.layout
@@ -816,6 +827,16 @@ export function reconstructV2(options: ReconstructionV2Options): ReconstructionV
       trace({ phase: 'REGISTRATION', substage: approximate.basis === 'PLAN_EXTENT' ? 'PUBLISHED_EXTENT_SCALE' : 'PUBLISHED_FOOTPRINT_SCALE', status: 'DEGRADED', counts: { cmPerPx: approximate.cmPerPx, publishedM2: approximate.publishedM2, outlineM2: approximate.outlineM2, iterations: approximate.iterations, ...(approximate.publishedExtentM && approximate.outlineExtentM ? { publishedLongM: approximate.publishedExtentM[0], publishedShortM: approximate.publishedExtentM[1], outlineLongM: approximate.outlineExtentM[0], outlineShortM: approximate.outlineExtentM[1] } : {}) }, detail: approximate.why })
       gap({ what: 'the scale of the base plan', reason: `${approximate.why}. Every length of this model follows from it: proportions for viewing, not measurements`, status: 'AMBIGUOUS', observationIds: [], evidenceIds: [] })
       step({ stage: 'massing', what: approximate.basis === 'PLAN_EXTENT' ? 'an approximate plan scale from the published building dimensions' : 'an approximate plan scale from the published footprint', method: 'DIRECT', detail: approximate.why, inputs: 1, outputs: 1 })
+    }
+  }
+  if (draft === incumbent.draft && !scaleConflictSeen) {
+    const stacked = recoverAmbiguousStorey(structuralOptions, incumbent)
+    if (stacked) {
+      draft = stacked.result.draft
+      layout = stacked.result.layout
+      planDiagnostics = planDiagnosticsOf(draft, graph, metrics, layout)
+      trace({ phase: 'REGISTRATION', substage: 'STOREY_PIER_READING', status: 'DEGRADED', counts: stacked.counts, detail: stacked.why })
+      gap({ what: 'the upper floor placement', reason: stacked.why, status: 'AMBIGUOUS', observationIds: [], evidenceIds: [] })
     }
   }
   const planCountsNow = planCounts(planDiagnostics)
@@ -2036,8 +2057,9 @@ export function reconstructV2(options: ReconstructionV2Options): ReconstructionV
   }
   options.debug?.(`garage-rooms ${garageRooms.map((g) => `${g.massId}:${g.why}`).join(' | ') || 'none'}; mouths ${[...vehicleMouths.keys()].join(',') || 'none'}; stated ${garageStated}`)
   let hostIndex = 0
-  // 005Y-N5 (C3): a body's garage: a room of it the publisher's list names a garage, or — where the room's number was
-  // not read — the whole body, when a vehicle door was read in one of its walls
+  // A vehicle door on one wall says nothing about windows on the remaining walls.
+  // Never feed earlier facade classifications back in as a room label: this made
+  // terrace glazing into a second gate depending on which side was read first.
   // EXTERIOR-COMPLETE: where no room's number was read, the one single-storey attached body whose floor inside its
   // walls is the one garage the publisher's list states (within GARAGE_BODY_AREA_TOLERANCE) is that garage, when no other
   // attached body comes within twice that; otherwise none is bound (named, not chosen)
@@ -2060,9 +2082,7 @@ export function reconstructV2(options: ReconstructionV2Options): ReconstructionV
   const garagesOf = (m: MassV2, r: { x0: number; z0: number; x1: number; z1: number }): Array<{ bounds: { x0: number; z0: number; x1: number; z1: number }; why: string }> => {
     const named = garageRooms.filter((g) => g.massId === m.id)
     if (named.length > 0) return named
-    if (bodyGarage?.massId === m.id) return [{ bounds: r, why: bodyGarage.why }]
-    const vehicle = openings.find((o) => o.massId === m.id && o.storeyIndex === 0 && o.family === 'GARAGE_DOOR')
-    return vehicle ? [{ bounds: r, why: `the body ${m.id} holds a vehicle door (${vehicle.id})` }] : []
+    return bodyGarage?.massId === m.id ? [{ bounds: r, why: bodyGarage.why }] : []
   }
   // A facade's wall as the opening reader sees it: its plane, run and centre line, its storey's floor and height, a
   // gable's or the eaves' cut over its top.

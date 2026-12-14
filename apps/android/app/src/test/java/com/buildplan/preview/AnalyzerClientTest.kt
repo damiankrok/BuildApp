@@ -132,6 +132,17 @@ class AnalyzerClientTest {
     }
 
     @Test
+    fun `paste accepts a single project link or a shared title without sending it`() {
+        assertEquals(LINK, ProjectLinks.fromClipboard("  $LINK  "))
+        assertEquals(LINK, ProjectLinks.fromClipboard("Projekt domu\n($LINK)"))
+        assertNull(ProjectLinks.fromClipboard(null))
+        assertNull(ProjectLinks.fromClipboard("opis bez adresu"))
+        assertNull(ProjectLinks.fromClipboard("$LINK\n$LINK"))
+        assertNull(ProjectLinks.fromClipboard("http://www.archon.pl/x"))
+        assertNull(ProjectLinks.fromClipboard("https://user:pw@www.archon.pl/x"))
+    }
+
+    @Test
     fun `the link is checked on the phone before anything is sent`() {
         assertNull(ProjectLinks.problem(LINK))
         assertNotNull(ProjectLinks.problem(""))
