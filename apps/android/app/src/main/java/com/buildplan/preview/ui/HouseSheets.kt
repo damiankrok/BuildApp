@@ -83,8 +83,8 @@ fun HouseMenuSheet(
     onPick: (SceneEntry) -> Unit,
     onAnalyze: () -> Unit,
     onOpenSheet: (Sheet) -> Unit,
-    /** K1: what has been spent on the open house, or null when its costs are not kept (no row then). */
-    costsTotal: com.buildplan.preview.costs.Money? = null,
+    /** A verified total or the recovery prompt. Hidden where costs are not kept. */
+    costsSummary: String? = null,
 ) {
     HouseSheet(onDismiss) {
         val openKey = preview.scene?.key
@@ -131,8 +131,8 @@ fun HouseMenuSheet(
             MenuRow(ShellIcons.stages, stringResource(R.string.stages_title), onClick = { onOpenSheet(Sheet.STAGES) })
             MenuRow(ShellIcons.page, stringResource(R.string.menu_source), onClick = { onOpenSheet(Sheet.SOURCE) })
             // K1: this house's recorded costs — the list, with the total said here (absent where costs are not kept).
-            costsTotal?.let { total ->
-                MenuRow(ShellIcons.receipt, stringResource(R.string.menu_costs), onClick = { onOpenSheet(Sheet.COSTS) }, supporting = stringResource(R.string.costs_counter, com.buildplan.preview.costs.MoneyText.format(total)))
+            costsSummary?.let { summary ->
+                MenuRow(ShellIcons.receipt, stringResource(R.string.menu_costs), onClick = { onOpenSheet(Sheet.COSTS) }, supporting = summary)
             }
             // The analyzer's history apart from ordinary use: one quiet row, never the house list itself (MARCOWKI-UI).
             val development = preview.developmentScenes.size
@@ -360,7 +360,7 @@ fun SourceSheet(preview: PreviewViewModel, analyzer: AnalyzerViewModel, progress
                 outcomeBody(verdict)?.let { body -> Text(stringResource(body), style = MaterialTheme.typography.bodyMedium, color = Palette.Ink) }
             }
             AnalysisLine(analyzer, onAnalyze)
-            if (outcome != null || download != null || (resultShown && completed != null)) {
+            if (outcome != null || download != null || resultShown) {
                 var details by rememberSaveable { mutableStateOf(false) }
                 Column(Modifier.padding(top = Space.m)) {
                     Foldout(stringResource(R.string.analyzer_details), details, onToggle = { details = !details }) {
@@ -370,7 +370,7 @@ fun SourceSheet(preview: PreviewViewModel, analyzer: AnalyzerViewModel, progress
                             SectionHeading(stringResource(R.string.provenance_title))
                             RunProvenanceDetails(download.provenance)
                         }
-                        if (resultShown && completed != null) AnalysisDiagnostics(completed.summary)
+                        if (resultShown) AnalysisDiagnostics(completed.summary)
                     }
                 }
             }
@@ -449,7 +449,7 @@ private fun SourceStatus(entry: SceneEntry?, download: DownloadedSceneEntry?, re
                 style = MaterialTheme.typography.bodyMedium,
                 color = Palette.Ink,
             )
-            if (limited && download != null) {
+            if (limited) {
                 val unresolved = pluralStringResource(R.plurals.count_unresolved, download.unresolvedCount, download.unresolvedCount)
                 Text(
                     when {

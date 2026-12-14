@@ -123,7 +123,7 @@ object CostIcons {
  * up (or down) to the new total; with animations off it is a cut. The figure read out is always the exact total.
  */
 @Composable
-fun CostCounterPill(total: Money, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+fun CostCounterPill(total: Money, onOpen: () -> Unit, modifier: Modifier = Modifier, unavailable: Boolean = false) {
     val motion = LocalMotionPolicy.current
     val target = total.minorUnits
     var shown by remember { mutableLongStateOf(target) }
@@ -144,8 +144,12 @@ fun CostCounterPill(total: Money, onOpen: () -> Unit, modifier: Modifier = Modif
         }
         shown = latest
     }
-    val text = stringResource(R.string.costs_counter, MoneyText.format(Money(shown, total.currency)))
-    val exact = stringResource(R.string.costs_counter, MoneyText.format(total))
+    val number = remember(shown, total.currency) { MoneyText.format(Money(shown, total.currency)) }
+    val text = if (unavailable) stringResource(R.string.costs_unavailable) else stringResource(R.string.costs_counter, number)
+    val exact = if (unavailable) text else stringResource(R.string.costs_counter, MoneyText.format(total))
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum")
+    val fullWidth = remember(exact, style, measurer) { measurer.measure(exact, style, maxLines = 1).size.width }
     GlassSurface(modifier = modifier, shape = RoundedCornerShape(Radius.pill), bright = true) {
         Row(
             Modifier
@@ -159,7 +163,11 @@ fun CostCounterPill(total: Money, onOpen: () -> Unit, modifier: Modifier = Modif
         ) {
             Icon(ShellIcons.receipt, contentDescription = null, tint = glassInk(), modifier = Modifier.size(Sizes.iconSmall))
             // Tabular figures (K1.7): the count-up does not jitter the pill's width digit by digit.
-            Text(text, style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"), color = glassInk(), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.clearAndSetSemantics { })
+            androidx.compose.foundation.layout.BoxWithConstraints {
+                val short = !unavailable && fullWidth > constraints.maxWidth
+                Text(if (short) number else text, style = if (short) Measure.inline else style, color = glassInk(),
+                    maxLines = if (short) 2 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.clearAndSetSemantics { })
+            }
         }
     }
 }

@@ -105,10 +105,12 @@ fun Viewport(
     // here — the renderer applies viewer state to the model it uploaded, and a
     // callback holding on to the previously opened building would resolve
     // object ids against the wrong model.
+    val frameClock = remember(canvas) { com.buildplan.preview.camera.FrameClock() }
     LaunchedEffect(canvas, model) {
         canvas.onLookDrawn = model::onLookDrawn
-        var lastFrameNanos = 0L
         var lastAnimatedMs = 0L
+        var submittedPose = model.pose
+        canvas.onFrameDrawn = { model.updateStatisticsPose(submittedPose) }
         canvas.onFrame = { frameTimeNanos ->
             // Every caller stamps a transition with System.currentTimeMillis():
             // the presets, reset, "frame this", the double tap and the gesture
@@ -117,8 +119,7 @@ fun Viewport(
             // pose, and the next touch then snapped the camera to the end.
             val nowMs = System.currentTimeMillis()
             // The turn's step, though, is the time between two vsyncs: even steps, free of callback jitter.
-            val frameMs = if (lastFrameNanos == 0L) 0L else (frameTimeNanos - lastFrameNanos) / 1_000_000L
-            lastFrameNanos = frameTimeNanos
+            val frameMs = frameClock.step(frameTimeNanos)
             // The idle turntable moves the pose only while it turns; at rest it changes nothing, so nothing is drawn.
             model.glideStep(nowMs, frameMs)
             // v3.56.0: the house alive — its own clock, the idle sway, what is built so far at its entrance, the
@@ -138,7 +139,7 @@ fun Viewport(
             val assembled = canvas.modelRenderer.setAssemblies(model.assembliesAt())
             val waved = canvas.modelRenderer.setRoofBuilds(model.roofBuildsAt(nowMs)) || assembled
             // Sample ambient animation less often under an open pane, before updating Filament transforms.
-            val ambientDue = !modal || nowMs - lastAnimatedMs >= MODAL_ANIMATION_FRAME_MS
+            val ambientDue = state || !modal || nowMs - lastAnimatedMs >= MODAL_ANIMATION_FRAME_MS
             val ambient = if (ambientDue) {
                 lastAnimatedMs = nowMs
                 val sun = alive && canvas.modelRenderer.setSunDrift(model.sunDriftDeg())
@@ -150,7 +151,7 @@ fun Viewport(
             val opened = canvas.modelRenderer.setOpenings(model.opennessAt(nowMs))
             val pose = model.poseAt(nowMs)
             val camera = canvas.modelRenderer.setCamera(model.camera, pose, model.contentInsets)
-            model.updateStatisticsPose(pose)
+            submittedPose = pose
             when {
                 state || (camera && !turned) || model.isWarming -> FilamentCanvas.SETTLE_FRAMES
                 opened || model.openingsMoving(nowMs) || lifted || waved || services || ambient -> 1
@@ -196,6 +197,7 @@ fun Viewport(
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_RESUME -> {
+                    frameClock.reset()
                     canvas.resume()
                     model.onResumed(System.currentTimeMillis())
                 }
@@ -293,7 +295,7 @@ fun Viewport(
             },
     ) {
         val frame = Modifier.fillMaxSize()
-        val viewModifier = if (android.os.Build.VERSION.SDK_INT >= 31 && backdrop != null) backdrop.recordViewport(frame) else frame
+        val viewModifier = if (android.os.Build.VERSION.SDK_INT >= 31 && backdrop != null) with(backdrop) { frame.recordViewport() } else frame
         androidx.compose.runtime.key(canvas) {
             AndroidView(factory = { canvas.view }, modifier = viewModifier)
         }

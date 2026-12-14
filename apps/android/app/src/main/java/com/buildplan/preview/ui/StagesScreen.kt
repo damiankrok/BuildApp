@@ -130,13 +130,27 @@ fun StagesScreen(
 
 @Composable
 private fun StageList(view: ProgressView, progress: ProgressViewModel, onShowInModel: (ConstructionStageKey?) -> Unit, drawing: (@Composable () -> Unit)?, compact: Boolean) {
-    var openStage by rememberSaveable { mutableStateOf(view.summary.currentStage?.let { "stage-${it.key}" }) }
+    val current = view.stages.indexOfFirst { it.status == StageStatus.IN_PROGRESS }
+    val currentId = view.stages.getOrNull(current)?.stageId
+    var openStage by rememberSaveable { mutableStateOf(currentId) }
+    var previousId by rememberSaveable { mutableStateOf(currentId) }
     val editable = view.summary.availability == ProgressAvailability.EDITABLE
-    // The sheet opens on the stage the owner tapped the header for: the current one, brought into view once.
-    val list = rememberLazyListState()
-    LaunchedEffect(Unit) {
-        val current = view.stages.indexOfFirst { it.stageId == openStage }
-        if (current > 0) list.scrollToItem((if (compact) HEADER_ITEMS - 1 else HEADER_ITEMS) + current)
+    // Start at the current stage without a visible first-frame jump. A restored scroll position takes priority.
+    val anchor = if (current > 0) (if (compact) HEADER_ITEMS - 1 else HEADER_ITEMS) + current else 0
+    val list = rememberLazyListState(initialFirstVisibleItemIndex = anchor)
+    val reduced = LocalMotionPolicy.current.reduced
+    LaunchedEffect(currentId) {
+        val prior = previousId
+        previousId = currentId
+        // Follow a confirmed "finish and start" only if the owner stayed on that stage during the write.
+        if (prior != null && currentId != null && currentId != prior && openStage == prior) {
+            openStage = currentId
+            // Let the new row expand before positioning it, or the end of a short list clamps the scroll.
+            if (reduced) list.requestScrollToItem(anchor) else {
+                androidx.compose.runtime.withFrameNanos { }
+                list.animateScrollToItem(anchor)
+            }
+        }
     }
 
     // A refusal or a failed save is said where the owner is looking — at the foot of the screen,
@@ -250,7 +264,8 @@ private fun Problems(view: ProgressView, development: Boolean = false) {
  */
 @Composable
 internal fun progressProblemText(problem: ProgressProblem?): String? = when (problem) {
-    is ProgressProblem.RecoveredFromCorruption -> stringResource(R.string.progress_problem_corrupt)
+    is ProgressProblem.RecoveredFromCorruption -> stringResource(
+        if (problem.keptAs == null) R.string.progress_problem_unreadable else R.string.progress_problem_corrupt)
     is ProgressProblem.NewerSchema -> stringResource(R.string.progress_problem_newer, problem.schemaVersion)
     is ProgressProblem.SaveFailed -> stringResource(R.string.progress_problem_save_failed)
     null -> null
@@ -403,7 +418,8 @@ private fun CompletionEditor(stage: ConstructionStageProgress, progress: Progres
         }
         if (changed) {
             val host = LocalView.current
-            InkButton(stringResource(R.string.stage_completion_save, StageProgressMetric.format(draft)), onClick = { progress.setCompletion(stage.stageId, draft / 100.0).confirm(host) })
+            InkButton(stringResource(R.string.stage_completion_save, StageProgressMetric.format(draft)), enabled = !progress.saving,
+                onClick = { progress.setCompletion(stage.stageId, draft / 100.0) { confirm(host) } })
         }
         // Said only where it matters: at 100 %, which does not close the stage by itself.
         if (draft == 100) Text(stringResource(R.string.stage_completion_hint), style = MaterialTheme.typography.bodySmall, color = Palette.InkMuted)
@@ -444,9 +460,10 @@ private fun TaskEditor(current: String?, progress: ProgressViewModel) {
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
     val save: () -> Unit = {
-        progress.setCurrentTask(text)
-        focus.clearFocus()
-        keyboard?.hide()
+        if (!progress.saving) progress.setCurrentTask(text) {
+            focus.clearFocus()
+            keyboard?.hide()
+        }
     }
     Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
         OutlinedTextField(
@@ -472,7 +489,7 @@ private fun TaskEditor(current: String?, progress: ProgressViewModel) {
             modifier = Modifier.fillMaxWidth(),
         )
         if (changed) {
-            LineButton(stringResource(R.string.stage_task_save), onClick = save)
+            LineButton(stringResource(R.string.stage_task_save), onClick = save, enabled = !progress.saving)
         }
     }
 }
@@ -500,11 +517,12 @@ private fun StageActions(
                     InkButton(stringResource(R.string.stage_make_current), onClick = {
                         // UI-CRITIQUE: the first record is one flow — where the build is, then one explicit
                         // question about the stages before it. Nothing earlier is marked without that answer.
-                        val outcome = progress.startStage(stage.stageId)
-                        outcome.confirm(host)
-                        if (outcome == EditOutcome.Saved && earlier > 0) askEarlier = earlier
-                    }, enabled = other == null)
-                    LineButton(stringResource(R.string.stage_mark_done), onClick = { progress.markDone(stage.stageId).confirm(host) })
+                        progress.startStage(stage.stageId) {
+                            confirm(host)
+                            if (earlier > 0) askEarlier = earlier
+                        }
+                    }, enabled = other == null && !progress.saving)
+                    LineButton(stringResource(R.string.stage_mark_done), enabled = !progress.saving, onClick = { progress.markDone(stage.stageId) { confirm(host) } })
                 }
                 StageStatus.IN_PROGRESS -> {
                     // Finishing a stage and starting the next is one deliberate action, the common one (round D);
@@ -512,16 +530,16 @@ private fun StageActions(
                     val next = view.stages.filter { it.order > stage.order && it.status == StageStatus.NOT_STARTED }.minByOrNull { it.order }
                     if (next != null) {
                         val nextName = next.stageKey?.let { stringResource(it.labelRes()) } ?: next.definitionKey
-                        InkButton(stringResource(R.string.stage_finish_and_start, nextName), onClick = {
-                            if (progress.markDone(stage.stageId) == EditOutcome.Saved) progress.startStage(next.stageId).confirm(host)
+                        InkButton(stringResource(R.string.stage_finish_and_start, nextName), enabled = !progress.saving, onClick = {
+                            progress.finishAndStart(stage.stageId, next.stageId) { confirm(host) }
                         })
                     } else {
-                        InkButton(stringResource(R.string.stage_mark_done), onClick = { progress.markDone(stage.stageId).confirm(host) })
+                        InkButton(stringResource(R.string.stage_mark_done), enabled = !progress.saving, onClick = { progress.markDone(stage.stageId) { confirm(host) } })
                     }
                 }
                 StageStatus.DONE -> {
-                    LineButton(stringResource(R.string.stage_reopen), onClick = { progress.startStage(stage.stageId, 1.0) }, enabled = other == null)
-                    LineButton(stringResource(R.string.stage_reset), onClick = { confirmReset = true })
+                    LineButton(stringResource(R.string.stage_reopen), onClick = { progress.startStage(stage.stageId, 1.0) }, enabled = other == null && !progress.saving)
+                    LineButton(stringResource(R.string.stage_reset), enabled = !progress.saving, onClick = { confirmReset = true })
                 }
             }
         }
@@ -543,12 +561,12 @@ private fun StageActions(
         AnimatedVisibility(visible = more, enter = motion.foldEnter(), exit = motion.foldExit()) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.s)) {
                 val hasNext = view.stages.any { it.order > stage.order && it.status == StageStatus.NOT_STARTED }
-                if (hasNext) LineButton(stringResource(R.string.stage_mark_done), onClick = { progress.markDone(stage.stageId).confirm(host) })
+                if (hasNext) LineButton(stringResource(R.string.stage_mark_done), enabled = !progress.saving, onClick = { progress.markDone(stage.stageId) { confirm(host) } })
                 // Everything before the current stage finished: one deliberate edit, asked before it is made.
                 if (earlier > 0) {
                     LineButton(pluralStringResource(R.plurals.stage_mark_earlier_done, earlier, earlier), onClick = { askEarlier = earlier })
                 }
-                LineButton(stringResource(R.string.stage_reset), onClick = { confirmReset = true })
+                LineButton(stringResource(R.string.stage_reset), enabled = !progress.saving, onClick = { confirmReset = true })
             }
         }
     }
@@ -560,7 +578,7 @@ private fun StageActions(
             title = { Text(pluralStringResource(R.plurals.stage_mark_earlier_title, count, count)) },
             text = { Text(stringResource(R.string.stage_mark_earlier_body)) },
             confirmButton = {
-                TextButton(onClick = { progress.markDoneBefore(stage.stageId).confirm(host); askEarlier = 0 }, modifier = Modifier.heightIn(min = Sizes.touch)) {
+                TextButton(enabled = !progress.saving, onClick = { progress.markDoneBefore(stage.stageId) { confirm(host) }; askEarlier = 0 }, modifier = Modifier.heightIn(min = Sizes.touch)) {
                     Text(stringResource(R.string.stage_mark_earlier_yes), color = Palette.Ink)
                 }
             },
@@ -585,7 +603,7 @@ private fun StageActions(
             title = { Text(stringResource(R.string.stage_reset_title)) },
             text = { Text(stringResource(R.string.stage_reset_body)) },
             confirmButton = {
-                TextButton(onClick = { progress.resetStage(stage.stageId); confirmReset = false }, modifier = Modifier.heightIn(min = Sizes.touch)) {
+                TextButton(enabled = !progress.saving, onClick = { progress.resetStage(stage.stageId); confirmReset = false }, modifier = Modifier.heightIn(min = Sizes.touch)) {
                     Text(stringResource(R.string.stage_reset), color = Palette.Ink)
                 }
             },
@@ -637,8 +655,8 @@ private const val TASK_COUNTER_FROM = 40
  * One confirm tick when a deliberate edit was kept (round D): the finger feels the save land. Never for browsing,
  * scrolling or a refused edit.
  */
-private fun EditOutcome.confirm(host: android.view.View) {
-    if (this != EditOutcome.Saved) return
+private fun confirm(host: android.view.View) {
+    if (!host.isAttachedToWindow) return
     host.performHapticFeedback(
         if (android.os.Build.VERSION.SDK_INT >= 30) android.view.HapticFeedbackConstants.CONFIRM else android.view.HapticFeedbackConstants.VIRTUAL_KEY,
     )

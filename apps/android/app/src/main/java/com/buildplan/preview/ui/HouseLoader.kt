@@ -57,7 +57,7 @@ fun HouseLoaderHost(loading: Boolean, failed: Boolean, onCovering: (Boolean) -> 
     var nowNanos by remember { mutableLongStateOf(0L) }
     var finishAt by remember { mutableStateOf<Float?>(null) }
 
-    LaunchedEffect(loading) {
+    LaunchedEffect(loading, reduced, failed) {
         if (loading) {
             // A model back within a blink never shows the mark at all.
             if (!visible) delay(SHOW_DELAY_MS)
@@ -78,7 +78,8 @@ fun HouseLoaderHost(loading: Boolean, failed: Boolean, onCovering: (Boolean) -> 
     val covering = visible && pose.phase != HouseLoaderMotion.Phase.EXIT && pose.phase != HouseLoaderMotion.Phase.DONE
     LaunchedEffect(covering) { onCovering(covering) }
     if (!visible) return
-    LaunchedEffect(startNanos) {
+    LaunchedEffect(startNanos, reduced) {
+        if (reduced) return@LaunchedEffect
         while (true) withFrameNanos { nowNanos = it }
     }
     LaunchedEffect(pose.phase == HouseLoaderMotion.Phase.DONE) { if (pose.phase == HouseLoaderMotion.Phase.DONE) visible = false }

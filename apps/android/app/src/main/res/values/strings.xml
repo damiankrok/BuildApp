@@ -60,6 +60,7 @@
     <string name="progress_explain">Procent wynika z postępu ustawionych etapów. Nie oznacza procentu wydanych pieniędzy ani wartości robót.</string>
     <string name="progress_last_done">Ostatnio zakończony: %1$s</string>
     <string name="progress_now_task">Teraz: %1$s</string>
+    <string name="progress_problem_unreadable">Nie udało się bezpiecznie odczytać postępu. Zapis zmian wstrzymany. Sprawdź wolne miejsce i otwórz dom ponownie.</string>
     <string name="progress_problem_corrupt">Zapis postępu tego domu był uszkodzony. Odłożono go jako kopię na tym telefonie i zaczynasz od nowa.</string>
     <string name="progress_problem_newer">Postęp tego domu zapisała nowsza wersja aplikacji (schemat %1$d). Ta wersja go nie nadpisze — zaktualizuj aplikację.</string>
     <string name="progress_problem_save_failed">Nie udało się zapisać zmiany na tym telefonie. Poprzedni stan został bez zmian.</string>
@@ -919,6 +920,8 @@
     <string name="status_tap_missing">Zobacz, czego brakuje</string>
 
     <!-- K1: koszty rzeczywiście poniesione -->
+    <string name="costs_unavailable">Sprawdź koszty</string>
+    <string name="costs_partial_total">Suma widocznych wpisów %1$s</string>
     <string name="costs_counter">Wydano %1$s</string>
     <string name="costs_counter_open">Otwórz listę kosztów</string>
     <string name="costs_fab_open">Dodaj koszt</string>
@@ -954,7 +957,6 @@
     <string name="stats_unmapped">Poza obecnym planem</string>
     <string name="stats_general_house">Ogólne dla domu</string>
     <string name="stats_general_floor">Ogólne dla piętra</string>
-    <string name="stats_real">Moje koszty</string>
     <string name="stats_scope_add">Dodaj koszt · %1$s</string>
     <string name="stats_share_hint">Widzisz udział w koszcie. Edycja zmienia cały wpis.</string>
     <string name="costs_name">Nazwa</string>
@@ -1021,7 +1023,6 @@
     <string name="costs_date_yesterday">wczoraj</string>
     <string name="costs_category_quick">Kategoria: %1$s</string>
     <string name="costs_target_hint">%1$s · Dotknij pokoju lub ściany na rzucie</string>
-    <string name="costs_target_on_plan">zaznaczone na rzucie</string>
     <string name="costs_share_more_room">Zwiększ udział: %1$s</string>
     <string name="costs_share_less_room">Zmniejsz udział: %1$s</string>
     <string name="costs_save">Zapisz</string>
@@ -1049,6 +1050,7 @@
     <string name="stats_next_room">Następne pomieszczenie</string>
     <string name="stats_locations">Wybierz piętro lub pokój</string>
     <string name="stats_room_position">%1$s · %2$d z %3$d</string>
+    <string name="stats_floor_shared">W tym wspólne %1$s</string>
     <string name="stats_floor_caption">Dotknij pokoju na planie</string>
     <string name="stats_grouping">Podziel koszty według</string>
     <string name="stats_reset_view">Dopasuj model</string>
@@ -1056,14 +1058,10 @@
     <string name="stats_exit_picker">Zamknij wybór pomieszczenia</string>
     <string name="stats_title">Statystyki</string>
     <string name="stats_house">Cały dom</string>
-    <string name="stats_spent">Wydano brutto</string>
     <string name="stats_sample">Dane przykładowe</string>
     <string name="stats_show_sample">Pokaż dane przykładowe</string>
     <string name="stats_categories">Kategorie</string>
     <string name="stats_stages">Etapy</string>
-    <string name="stats_details">Rozbicie kwot</string>
-    <string name="stats_hide_details">Zwiń kwoty</string>
-    <string name="stats_choose_room">Dotknij podłogi lub wybierz pomieszczenie</string>
     <string name="stats_empty">Brak wydatków w tym widoku</string>
     <string name="stats_shell_open">Stan surowy otwarty</string>
     <string name="stats_shell_closed">Stan surowy zamknięty</string>
@@ -1076,9 +1074,11 @@
     <string name="costs_storey_attic">Poddasze</string>
     <string name="costs_storey_upper">Piętro</string>
     <string name="costs_storey_basement">Piwnica</string>
+    <string name="costs_problem_unreadable">Nie udało się odczytać kosztów. Oryginał pozostaje na telefonie. Sprawdź wolne miejsce i otwórz dom ponownie.</string>
+    <string name="costs_problem_no_backup">Część kosztów jest nieczytelna. Nie udało się zachować kopii, więc edycja jest wyłączona. Sprawdź wolne miejsce i otwórz dom ponownie.</string>
     <string name="costs_problem_unsupported">Koszty tego domu zapisała nowsza wersja aplikacji, więc tutaj są tylko do odczytu.</string>
     <string name="costs_problem_corrupt">Zapisu kosztów nie dało się odczytać. Plik odłożono obok, a lista zaczyna się od nowa.</string>
-    <string name="costs_problem_dropped">Część wpisów miała błędy i została pominięta; kopia pliku jest zachowana na telefonie.</string>
+    <string name="costs_problem_dropped">Pominięto część uszkodzonych wpisów. Kopię pliku zachowano na telefonie.</string>
     <string name="costs_cat_formalities_design">Formalności i projekt</string>
     <string name="costs_cat_groundworks_foundations">Stan zero i fundamenty</string>
     <string name="costs_cat_walls">Ściany (pustaki, zaprawa, nadproża)</string>

@@ -20,13 +20,18 @@ import com.buildplan.preview.scene.ModelScene
  * A house whose bundle names no model id has no durable identity: its
  * progress is [ProgressAvailability.PREVIEW_ONLY] and nothing is edited.
  */
-class ProgressSession(
+class ProgressSession private constructor(
     val scene: ModelScene,
     private val store: ProgressStore?,
-    private val clock: () -> Long = System::currentTimeMillis,
+    private val clock: () -> Long,
+    val projection: StageProjection,
 ) {
+    constructor(scene: ModelScene, store: ProgressStore?, clock: () -> Long = System::currentTimeMillis) :
+        this(scene, store, clock, StageProjection(scene)) {
+        reload()
+    }
+
     val houseId: HouseId? = HouseId.of(scene)
-    val projection: StageProjection = StageProjection(scene)
     private val timeline = ConstructionTimeline(projection)
 
     /** The saved record, or null while nothing was ever saved for this house (progress unset). */
@@ -43,8 +48,12 @@ class ProgressSession(
     var cursor: TimelineCursor = TimelineCursor.Now
         private set
 
-    init {
-        reload()
+    /** Worker edits never mutate the UI's session. Reuse the immutable projection and the last confirmed state. */
+    internal fun forEdit(): ProgressSession = ProgressSession(scene, store, clock, projection).also {
+        it.state = state
+        it.availability = availability
+        it.problem = problem
+        it.cursor = cursor
     }
 
     /** Read this house's record from the store again (an app restart does exactly this). */
@@ -70,7 +79,7 @@ class ProgressSession(
             is ProgressLoad.Corrupt -> {
                 // Moved aside by the store, never deleted: the owner starts again and is told so.
                 state = null
-                availability = ProgressAvailability.EDITABLE
+                availability = if (load.keptAs == null) ProgressAvailability.READ_ONLY_UNREADABLE else ProgressAvailability.EDITABLE
                 problem = ProgressProblem.RecoveredFromCorruption(load.keptAs?.name)
             }
             is ProgressLoad.Unsupported -> {
@@ -163,6 +172,22 @@ class ProgressSession(
 
     fun markDone(stageId: String): EditOutcome = edit { it.markDone(stageId, clock()) }
 
+    /** Finish and advance in one write. A stale button cannot finish a different stage or skip one. */
+    fun finishAndStart(stageId: String, nextId: String): EditOutcome = edit { current ->
+        val active = current.currentStage
+        if (active == null || active.stageId != stageId) {
+            return@edit ProgressEdit.Rejected(ProgressRejection.STAGE_NOT_IN_PROGRESS)
+        }
+        val next = current.stages.filter { it.order > active.order && it.status == StageStatus.NOT_STARTED }
+            .minByOrNull { it.order }
+        if (next?.stageId != nextId) return@edit ProgressEdit.Rejected(ProgressRejection.UNKNOWN_STAGE)
+        val now = clock()
+        when (val done = current.markDone(stageId, now)) {
+            is ProgressEdit.Rejected -> done
+            is ProgressEdit.Applied -> done.state.startStage(nextId, nowMs = now)
+        }
+    }
+
     fun resetStage(stageId: String): EditOutcome = edit { it.resetStage(stageId, clock()) }
 
     /** Every stage before [stageId] done, as one saved edit. */
@@ -215,6 +240,9 @@ enum class ProgressAvailability {
 
     /** A newer app wrote this house's record: shown as unset here, never overwritten. */
     READ_ONLY_NEWER_SCHEMA,
+
+    /** No safe recovery copy was made. */
+    READ_ONLY_UNREADABLE,
 }
 
 sealed interface ProgressProblem {

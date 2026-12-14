@@ -1,5 +1,8 @@
 package com.buildplan.preview
 
+import com.buildplan.preview.camera.ContentFrame
+import com.buildplan.preview.camera.ContentInsets
+import com.buildplan.preview.camera.SceneProjection
 import com.buildplan.preview.camera.OrbitCamera
 import com.buildplan.preview.camera.OrbitPose
 import com.buildplan.preview.camera.Projection
@@ -35,6 +38,25 @@ class PinchZoomTest {
                     }
                 }
             }
+        }
+    }
+
+    @Test
+    fun `a simultaneous pan and pinch stays on the same point behind any panel`() {
+        for (projection in Projection.entries) for ((width, height, insets) in listOf(
+            Triple(1080, 2340, ContentInsets(top = 420, bottom = 920)),
+            Triple(2340, 1080, ContentInsets(top = 240, right = 1100)),
+            Triple(1080, 1920, ContentInsets.NONE),
+        )) {
+            val scale = ContentFrame.of(width, height, insets).scale
+            val start = camera.home().copy(projection = projection)
+            val point = underFingers(start, 75.0, -42.0, scale, height)
+            val before = requireNotNull(SceneProjection(camera, start, width, height, insets).project(point))
+            val panned = camera.pan(start, 100.0, -85.0, height, scale)
+            val end = camera.zoomAt(panned, 0.73, 175.0, -127.0, scale, height)
+            val after = requireNotNull(SceneProjection(camera, end, width, height, insets).project(point))
+            assertEquals(100f, after.x - before.x, 0.001f)
+            assertEquals(-85f, after.y - before.y, 0.001f)
         }
     }
 

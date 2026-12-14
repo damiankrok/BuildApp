@@ -16,6 +16,7 @@ import com.buildplan.preview.progress.TimelineCursor
 import com.buildplan.preview.scene.ModelScene
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -28,8 +29,6 @@ import kotlinx.coroutines.withContext
  * the saved record or the cursor, so they recompose exactly then. The cursor is view state:
  * it survives a rotation with this view model, returns to `Now` when another
  * house opens, and is never written anywhere.
- *
- * The Dom drawing ([sketch]) is computed once per house, off the main thread.
  */
 class ProgressViewModel(application: Application) : AndroidViewModel(application) {
     private val store = ProgressStore(File(application.filesDir, "progress"))
@@ -41,14 +40,17 @@ class ProgressViewModel(application: Application) : AndroidViewModel(application
     var view: ProgressView? by mutableStateOf(null)
         private set
 
-    var sketch: HouseSketch? by mutableStateOf(null)
+    // A re-open must wait for the preceding write, including a rapid switch away and back to the same house.
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val io = Dispatchers.IO.limitedParallelism(1)
+    private var binding = 0L
+    var saving by mutableStateOf(false)
         private set
 
     /** The last edit's outcome, for a transient notice; cleared by [consumeOutcome]. */
     var lastOutcome: EditOutcome? by mutableStateOf(null)
         private set
 
-    private var boundKey: String? = null
     private var boundScene: ModelScene? = null
 
     /**
@@ -61,24 +63,20 @@ class ProgressViewModel(application: Application) : AndroidViewModel(application
 
     /** Bind to the open scene; a different scene (or the same key reloaded) starts a new session at `Now`. */
     fun bind(scene: ModelScene?, development: Boolean = false) {
-        if (scene == null) {
-            session = null
-            boundKey = null
-            boundScene = null
-            sketch = null
-            refresh()
-            return
-        }
         if (scene === boundScene && development == developmentOnly) return
-        boundKey = scene.key
+        val ticket = ++binding
         boundScene = scene
         developmentOnly = development
-        session = ProgressSession(scene, if (development) null else store)
-        sketch = null
+        session = null
+        lastOutcome = null
+        saving = false
         refresh()
+        if (scene == null) return
         viewModelScope.launch {
-            val drawn = withContext(Dispatchers.Default) { runCatching { HouseSketch.of(scene) }.getOrNull() }
-            if (boundScene === scene) sketch = drawn
+            val loaded = withContext(io) { ProgressSession(scene, if (development) null else store) }
+            if (ticket != binding) return@launch
+            session = loaded
+            refresh()
         }
     }
 
@@ -107,17 +105,22 @@ class ProgressViewModel(application: Application) : AndroidViewModel(application
 
     // -- edits (Etapy only) ------------------------------------------------
 
-    fun startStage(stageId: String, completion: Double = 0.0) = apply { it.startStage(stageId, completion) }
+    fun startStage(stageId: String, completion: Double = 0.0, onSaved: () -> Unit = {}) =
+        submit(onSaved) { it.startStage(stageId, completion) }
 
-    fun setCompletion(stageId: String, completion: Double) = apply { it.setCompletion(stageId, completion) }
+    fun setCompletion(stageId: String, completion: Double, onSaved: () -> Unit = {}) =
+        submit(onSaved) { it.setCompletion(stageId, completion) }
 
-    fun markDone(stageId: String) = apply { it.markDone(stageId) }
+    fun markDone(stageId: String, onSaved: () -> Unit = {}) = submit(onSaved) { it.markDone(stageId) }
 
-    fun resetStage(stageId: String) = apply { it.resetStage(stageId) }
+    fun finishAndStart(stageId: String, nextId: String, onSaved: () -> Unit = {}) =
+        submit(onSaved) { it.finishAndStart(stageId, nextId) }
 
-    fun markDoneBefore(stageId: String) = apply { it.markDoneBefore(stageId) }
+    fun resetStage(stageId: String, onSaved: () -> Unit = {}) = submit(onSaved) { it.resetStage(stageId) }
 
-    fun setCurrentTask(label: String?) = apply { it.setCurrentTask(label) }
+    fun markDoneBefore(stageId: String, onSaved: () -> Unit = {}) = submit(onSaved) { it.markDoneBefore(stageId) }
+
+    fun setCurrentTask(label: String?, onSaved: () -> Unit = {}) = submit(onSaved) { it.setCurrentTask(label) }
 
     /** The screen has said [outcome]; a newer one that arrived meanwhile is kept, never wiped. */
     fun consumeOutcome(outcome: EditOutcome) {
@@ -128,11 +131,24 @@ class ProgressViewModel(application: Application) : AndroidViewModel(application
         view = session?.view()
     }
 
-    private fun apply(edit: (ProgressSession) -> EditOutcome): EditOutcome {
-        val s = session ?: return EditOutcome.NotEditable
-        val outcome = edit(s)
-        lastOutcome = outcome
-        refresh()
-        return outcome
+    private fun submit(onSaved: () -> Unit, edit: (ProgressSession) -> EditOutcome) = viewModelScope.async {
+        val current = session ?: return@async EditOutcome.NotEditable
+        if (saving) return@async EditOutcome.NotEditable
+        val candidate = current.forEdit()
+        saving = true
+        try {
+            val outcome = withContext(io) { edit(candidate) }
+            if (session === current) {
+                // Scrubbing is allowed while saving. Only the record changes, never the chosen preview.
+                candidate.preview(current.cursor)
+                session = candidate
+                refresh()
+                lastOutcome = outcome
+                if (outcome == EditOutcome.Saved) onSaved()
+            }
+            outcome
+        } finally {
+            if (session === current || session === candidate) saving = false
+        }
     }
 }

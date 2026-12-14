@@ -18,7 +18,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -85,8 +88,9 @@ private sealed interface Thumb {
 @Composable
 private fun DescribedThumb(picture: DescribedPicture, loader: DescribedPictureLoader?) {
     // keyed by the original's hash: the same picture is fetched once, whichever poll carried it
-    val state by produceState<Thumb>(Thumb.Loading, picture.original.sha256, picture.original.url) {
-        value = if (loader == null) Thumb.Words(R.string.describing_picture_unverifiable) else withContext(Dispatchers.IO) {
+    var state by remember(picture.original.sha256, picture.original.url, loader) { mutableStateOf<Thumb>(Thumb.Loading) }
+    LaunchedEffect(picture.original.sha256, picture.original.url, loader) {
+        state = if (loader == null) Thumb.Words(R.string.describing_picture_unverifiable) else withContext(Dispatchers.IO) {
             when (val fetched = loader.fetch(picture)) {
                 is PictureFetch.Verified -> decode(fetched.bytes)?.let { Thumb.Shown(it) } ?: Thumb.Words(R.string.describing_picture_unreadable)
                 PictureFetch.HashMismatch -> Thumb.Words(R.string.describing_picture_mismatch)

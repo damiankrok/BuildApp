@@ -96,7 +96,7 @@ class ProductFlowDeviceTest {
         val scenario = ActivityScenario.launch<MainActivity>(Intent(evidence.app, MainActivity::class.java)).also { this.scenario = it }
         val preview = evidence.preview(scenario)
         val progress = evidence.progress(scenario)
-        compose.waitUntil(Evidence.RENDER_TIMEOUT_MS) { progress.view != null && progress.sketch != null }
+        compose.waitUntil(Evidence.RENDER_TIMEOUT_MS) { progress.view != null && progress.session != null }
         val houseId = checkNotNull(progress.session?.houseId) { "the built-in house has a durable id" }
         evidence.fact("houseId", houseId)
         evidence.fact("reducedMotion", preview.reducedMotion)
@@ -324,7 +324,7 @@ class ProductFlowDeviceTest {
         val box = android.graphics.Rect(b.left.toInt(), b.top.toInt(), b.right.toInt(), b.bottom.toInt())
         val ink = Evidence.inkPixels(shot, box)
         evidence.fact("$step: drawing box", box.toShortString())
-        evidence.fact("$step: drawing segments", progress.sketch?.segmentCount)
+        evidence.fact("$step: drawing segments", progress.session?.let { com.buildplan.preview.ui.HouseSketch.of(it.scene).segmentCount })
         evidence.fact("$step: drawing ink pixels", ink)
         if (ink < MIN_DRAWING_INK) {
             // Tell a late frame from a drawing that never comes: look again after a pause, then fail either way.

@@ -118,7 +118,7 @@ internal fun SpendingChart(
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                             if (!listMode) Box(Modifier.size(9.dp).background(color, CircleShape))
                             Column(Modifier.weight(1f)) {
-                                Text(line.title, color = Palette.Ink, style = MaterialTheme.typography.bodyMedium,
+                                Text(if (compact && !listMode) line.shortTitle else line.title, color = Palette.Ink, style = MaterialTheme.typography.bodyMedium,
                                     maxLines = if (compact) 2 else 3, overflow = TextOverflow.Ellipsis)
                                 if (compact) Text(MoneyText.format(line.amount), color = Palette.InkMuted,
                                     style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"))

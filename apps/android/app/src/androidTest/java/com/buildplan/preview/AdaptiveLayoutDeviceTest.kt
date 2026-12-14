@@ -64,12 +64,12 @@ class AdaptiveLayoutDeviceTest {
         val scenario = ActivityScenario.launch<MainActivity>(Intent(evidence.app, MainActivity::class.java)).also { this.scenario = it }
         val preview = evidence.preview(scenario)
         val progress = evidence.progress(scenario)
-        compose.waitUntil(Evidence.RENDER_TIMEOUT_MS) { progress.view != null && progress.sketch != null }
+        compose.waitUntil(Evidence.RENDER_TIMEOUT_MS) { progress.view != null && progress.session != null }
         val upright = evidence.awaitRenderer(preview, "cold start")
 
         // Test-only progress through the app's own edits: stages 1-7 done, Dach current at 40 %.
-        for (key in DONE) assertEquals(EditOutcome.Saved, progress.markDone(stageId(progress, key)))
-        assertEquals(EditOutcome.Saved, progress.startStage(stageId(progress, ConstructionStageKey.ROOF), 0.4))
+        for (key in DONE) assertEquals(EditOutcome.Saved, kotlinx.coroutines.runBlocking { progress.markDone(stageId(progress, key)).await() })
+        assertEquals(EditOutcome.Saved, kotlinx.coroutines.runBlocking { progress.startStage(stageId(progress, ConstructionStageKey.ROOF), 0.4).await() })
 
         scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
         compose.waitUntil(Evidence.RENDER_TIMEOUT_MS) { evidence.app.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE }

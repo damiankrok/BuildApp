@@ -302,6 +302,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                 twoWay = motions.filterValues { it.hasAlternate }.keys
                 openedSecondWay.clear()
                 openings.clear()
+                settledOpenings = null
                 ambientCandidates = com.buildplan.preview.presentation.AmbientOpenings.candidates(
                     motions.keys.associateWith { id -> model.objectById(id)?.parts?.map { it.part }.orEmpty() },
                 )
@@ -370,6 +371,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
 
     private data class StatisticsSubject(val bounds: Bounds, val pie: SpendingPiePosition, val overhead: Boolean)
     private var statisticsSubject: StatisticsSubject? = null
+    private var statisticsManuallyFramed = false
 
     internal fun chooseStatisticsLayout(next: StatisticsLayout) {
         if (next == statisticsLayout) return
@@ -386,6 +388,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
 
     internal fun fitStatistics() {
         val subject = statisticsSubject ?: return
+        statisticsManuallyFramed = false
         val now = System.currentTimeMillis()
         moveTo(statisticsTarget(poseAt(now), subject), now, durationMs = 320L)
     }
@@ -440,6 +443,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         }
         val framing = StatisticsSubject(subject, pie, storey != null)
         statisticsSubject = framing
+        statisticsManuallyFramed = false
         val target = statisticsTarget(current, framing)
         moveTo(target, now, durationMs = when {
             roofRemoval?.running(now) == true -> ROOF_REMOVAL_MS
@@ -495,7 +499,10 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
 
     /** A camera gesture is under way, or has ended (every finger lifted). */
     fun onManipulating(active: Boolean) {
-        if (active) noteInteraction(System.currentTimeMillis())
+        if (active && !manipulating) {
+            if (statisticsOpen) statisticsManuallyFramed = true
+            noteInteraction(System.currentTimeMillis())
+        }
         if (manipulating != active) manipulating = active
     }
 
@@ -548,6 +555,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     fun nudge(dYawDeg: Double, dPitchDeg: Double, factor: Double, nowMs: Long) {
         noteInteraction(nowMs)
         val from = poseAt(nowMs)
+        if (statisticsOpen) statisticsManuallyFramed = true
         val target = camera.zoom(camera.orbit(from, dYawDeg, dPitchDeg), factor)
         if (target.yawDeg != from.yawDeg || target.pitchDeg != from.pitchDeg) shownView = null
         moveTo(target, nowMs)
@@ -567,7 +575,8 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun pan(dxPx: Double, dyPx: Double) {
-        pose = camera.pan(pose, dxPx, dyPx, viewportHeightPx)
+        val frame = ContentFrame.of(viewportWidthPx, viewportHeightPx, contentInsets)
+        pose = camera.pan(pose, dxPx, dyPx, viewportHeightPx, frame.scale)
     }
 
     private fun moveTo(target0: OrbitPose, nowMs: Long, durationMs: Long? = null) {
@@ -1407,6 +1416,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     private class OpeningRun(val open: Boolean, val startMs: Long, val from: Float, val second: Boolean)
 
     private val openings = HashMap<String, OpeningRun>()
+    private var settledOpenings: Map<String, Float>? = null
 
     /**
      * Open a closed door or window, close an open one; a run under way turns round from where it is. v3.55.4: a
@@ -1424,6 +1434,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
             objectId in twoWay -> (openedSecondWay[objectId] == false).also { openedSecondWay[objectId] = it }
             else -> false
         }
+        settledOpenings = null
         openings[objectId] = OpeningRun(opening, nowMs, current, second)
     }
 
@@ -1441,20 +1452,28 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     /** Every opened (or moving) door and window at [nowMs], with its openness; closed ones are left out. */
     fun opennessAt(nowMs: Long): Map<String, Float> {
         val ambient = ambientOpening()
-        if (openings.isEmpty()) return ambient?.let { mapOf(it.first to it.second) } ?: emptyMap()
+        if (openings.isEmpty()) {
+            return ambient?.let { mapOf(it.first to it.second) } ?: emptyMap()
+        }
+        // An open window at rest must not allocate a new map and cleanup list at every vsync.
+        if (ambient == null) settledOpenings?.let { return it }
         val out = HashMap<String, Float>(openings.size + 1)
         ambient?.let { out[it.first] = it.second }
-        val done = ArrayList<String>()
-        for (id in openings.keys) {
+        val iterator = openings.entries.iterator()
+        var moving = false
+        while (iterator.hasNext()) {
+            val (id, run) = iterator.next()
             val t = opennessOf(id, nowMs)
-            if (t != 0f) out[id] = t else if (openings[id]?.open == false) done.add(id)
+            if (t != 0f) out[id] = t else if (!run.open) iterator.remove()
+            if (!reducedMotion && nowMs - run.startMs < OPENING_MS) moving = true
         }
-        for (id in done) openings.remove(id)
+        if (ambient == null && !moving) settledOpenings = out
         return out
     }
 
     /** Whether a door or a window is still on its way: the frame loop keeps drawing until it arrives. */
-    fun openingsMoving(nowMs: Long): Boolean = !reducedMotion && openings.values.any { nowMs - it.startMs < OPENING_MS }
+    fun openingsMoving(nowMs: Long): Boolean = settledOpenings == null && !reducedMotion &&
+        openings.values.any { nowMs - it.startMs < OPENING_MS }
 
     /** Whole house / Reset: a predictable camera AND a predictable scene. */
     fun reset(nowMs: Long) {
@@ -1498,22 +1517,23 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         // The panel is measured after the first camera request. Retarget that flight instead of
         // replaying the roof animation. Never replace the saved pre-statistics pose.
         statisticsSubject?.let { subject ->
+            // Showing a bill, or closing its editor, must not undo the owner's zoom or pan.
+            if (statisticsManuallyFramed) return
+            val now = System.currentTimeMillis()
+            val current = poseAt(now)
             val flight = animation
-            val next = statisticsTarget(pose, subject)
-            if (flight != null) {
-                animation = Animation(flight.from, next, flight.startedAtMs, flight.durationMs)
-            } else if (reducedMotion) {
-                pose = next
-            } else {
-                moveTo(next, System.currentTimeMillis(), durationMs = 260L)
-            }
+            val next = statisticsTarget(current, subject)
+            if (flight?.to == next || (flight == null && current == next)) return
+            // Retarget from the current view, never interpolate a new destination from the old start.
+            val remaining = flight?.let { (it.durationMs - (now - it.startedAtMs)).coerceAtLeast(160L) }
+            moveTo(next, now, durationMs = remaining ?: 260L)
             return
         }
         // The arrival shot (or a move home) still on its way: aim it at the home for the new space. Any other move
         // keeps going; home itself is for the new space either way.
         animation?.let { a ->
             val newHome = camera.home(fitSpan)
-            if (a.to == old) animation = Animation(a.from, newHome, a.startedAtMs, a.durationMs)
+            if (a.to == old) animation = Animation(a.from, newHome, a.startedAtMs, a.durationMs, a.onMotionClock)
             home = newHome
             return
         }

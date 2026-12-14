@@ -53,7 +53,8 @@ class ProgressStore(private val dir: File) {
 
     fun load(houseId: HouseId): ProgressLoad = synchronized(lock) {
         val file = fileFor(houseId)
-        if (!file.isFile) return ProgressLoad.Missing
+        if (!file.exists()) return ProgressLoad.Missing
+        if (!file.isFile) return ProgressLoad.Corrupt("the record is not a regular file", null)
         val text = try {
             file.readText()
         } catch (e: IOException) {
@@ -78,7 +79,16 @@ class ProgressStore(private val dir: File) {
 
     fun save(state: ConstructionProgressState): ProgressSave = synchronized(lock) {
         val file = fileFor(state.houseId)
-        val existing = if (file.isFile) (try { schemaVersionOf(file.readText()) } catch (e: IOException) { null }) else null
+        // A failed read or a file from a different house is not an empty slot.
+        val existing = if (file.exists()) {
+            if (!file.isFile) return ProgressSave.Failed("the record is not a regular file")
+            try {
+                schemaVersionOf(file.readText(), state.houseId)
+                    ?: return ProgressSave.Failed("the existing record could not be verified")
+            } catch (e: IOException) {
+                return ProgressSave.Failed("could not read the previous record: ${e.message}")
+            }
+        } else null
         if (existing != null && existing > ConstructionProgressState.SCHEMA_VERSION) {
             return ProgressSave.Failed("a newer app wrote this house's progress (schema $existing); it is not overwritten")
         }
@@ -118,10 +128,12 @@ class ProgressStore(private val dir: File) {
     }
 
     /** The record's schema version, read leniently; null when the text is not this record type at all. */
-    private fun schemaVersionOf(text: String): Int? = try {
+    private fun schemaVersionOf(text: String, expected: HouseId? = null): Int? = try {
         val root = JSON.parseToJsonElement(text) as? JsonObject
         val schema = (root?.get("schema") as? JsonPrimitive)?.takeIf { it.isString }?.content
-        if (schema != SCHEMA) null else (root["schemaVersion"] as? JsonPrimitive)?.intOrNull
+        val owner = (root?.get("houseId") as? JsonPrimitive)?.takeIf { it.isString }?.content
+        if (schema != SCHEMA || (expected != null && owner != expected.value)) null
+        else (root["schemaVersion"] as? JsonPrimitive)?.intOrNull
     } catch (e: IllegalArgumentException) {
         null
     }

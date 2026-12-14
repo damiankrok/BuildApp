@@ -124,8 +124,10 @@ class OrbitCamera(
      * (y down). The model follows the fingers, so the target moves the other
      * way.
      */
-    fun pan(pose: OrbitPose, dxPx: Double, dyPx: Double, viewportHeightPx: Int): OrbitPose {
-        val scale = worldPerPixel(pose, viewportHeightPx)
+    fun pan(pose: OrbitPose, dxPx: Double, dyPx: Double, viewportHeightPx: Int, frameScale: Double = 1.0): OrbitPose {
+        if (frameScale <= 0.0 || !frameScale.isFinite() || !dxPx.isFinite() || !dyPx.isFinite()) return pose
+        // Both components of the same two-finger gesture use the scale of the visible frame.
+        val scale = worldPerPixel(pose, viewportHeightPx) / frameScale
         if (scale <= 0.0) return pose
         val basis = basis(pose)
         val delta = (basis.right * (-dxPx * scale)) + (basis.up * (dyPx * scale))

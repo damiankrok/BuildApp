@@ -40,7 +40,7 @@ sealed interface CostNotice {
 }
 
 /** Why the open house's costs are not plain and editable. */
-enum class CostProblem { UNSUPPORTED, CORRUPT, DROPPED }
+enum class CostProblem { UNSUPPORTED, CORRUPT, DROPPED, UNREADABLE, NO_BACKUP }
 
 /**
  * The open house's recorded costs for the screens: a [CostBook] bound to the house's [HouseId], read from and written
@@ -65,17 +65,19 @@ class CostsViewModel(application: Application) : AndroidViewModel(application) {
     var notice: CostNotice? by mutableStateOf(null)
         private set
 
-    /** Read-only: a newer app wrote this house's costs. */
+    /** Locked when the record is newer, unreadable, or could not be backed up. */
     var readOnly: Boolean by mutableStateOf(false)
         private set
 
     val enabled: Boolean get() = book != null
 
+    private var binding = 0L
     private var boundScene: ModelScene? = null
     private var boundDevelopment = false
 
     fun bind(scene: ModelScene?, development: Boolean, table: RoomTable?) {
         if (scene === boundScene && development == boundDevelopment) return
+        val ticket = ++binding
         boundScene = scene
         boundDevelopment = development
         book = null
@@ -90,18 +92,30 @@ class CostsViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             // K1.5: the plan is drawn from this scene's own triangles, off the main thread, before the book opens
             val plan = withContext(Dispatchers.Default) { CostPlan.of(FloorPlans.of(scene), table) }
-            if (boundScene !== scene) return@launch
+            if (ticket != binding) return@launch
             choices = CostTargetChoices.of(table, levels, plan)
-            val loaded = withContext(io) { store.load(house) }
-            if (boundScene !== scene) return@launch
+            val loaded = withContext(io) {
+                store.load(house).also {
+                    // Resolve the lazy sum and chronological sort before presenting a long ledger.
+                    if (it is CostLoad.Loaded) {
+                        it.book.total
+                        it.book.newestFirst
+                    }
+                }
+            }
+            if (ticket != binding) return@launch
             book = when (loaded) {
                 CostLoad.Missing -> CostBook(house)
                 is CostLoad.Loaded -> {
-                    if (loaded.dropped > 0) problem = CostProblem.DROPPED
+                    if (loaded.dropped > 0) {
+                        readOnly = loaded.keptAs == null
+                        problem = if (readOnly) CostProblem.NO_BACKUP else CostProblem.DROPPED
+                    }
                     loaded.book
                 }
                 is CostLoad.Corrupt -> {
-                    problem = CostProblem.CORRUPT
+                    readOnly = loaded.keptAs == null
+                    problem = if (readOnly) CostProblem.UNREADABLE else CostProblem.CORRUPT
                     CostBook(house)
                 }
                 is CostLoad.Unsupported -> {

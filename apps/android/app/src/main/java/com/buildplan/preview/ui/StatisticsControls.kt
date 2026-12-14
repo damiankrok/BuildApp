@@ -92,7 +92,7 @@ internal fun FloorTabs(choices: CostTargetChoices, focus: StatisticsFocus, onFoc
 @Composable
 internal fun ScopeNavigator(
     focus: StatisticsFocus, rooms: List<CostRegion>, title: String, caption: String, amount: Money,
-    onFocus: (StatisticsFocus) -> Unit, onPick: (() -> Unit)?,
+    onFocus: (StatisticsFocus) -> Unit, onPick: (() -> Unit)?, narrow: Boolean,
 ) {
     val ids = remember(rooms) { rooms.map { it.id } }
     val step by rememberUpdatedState<(Int) -> Unit> { onFocus(focus.step(ids, it)) }
@@ -110,22 +110,51 @@ internal fun ScopeNavigator(
         if (canStep) IconButton(onClick = { step(-1) }) {
             Icon(ShellIcons.chevronRight, stringResource(R.string.stats_previous_room), Modifier.rotate(180f), tint = Palette.Accent)
         }
-        Row(Modifier.weight(1f).then(if (onPick == null) Modifier else Modifier.clickable(
+        val text = remember(amount) { MoneyText.format(amount) }
+        val stack = narrow || text.length >= 13
+        val clickable = Modifier.weight(1f).then(if (onPick == null) Modifier else Modifier.clickable(
             role = Role.Button, onClickLabel = stringResource(R.string.stats_locations), onClick = onPick,
-        )).heightIn(min = 60.dp).padding(vertical = Space.xs).semantics(mergeDescendants = true) { heading() },
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-            Column(Modifier.weight(1f)) {
-                Text(caption, color = Palette.InkMuted, style = MaterialTheme.typography.labelMedium,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(title, Modifier.weight(1f, fill = false), color = Palette.Ink, style = MaterialTheme.typography.titleMedium,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    if (onPick != null) Icon(ShellIcons.chevronDown, null, Modifier.padding(start = Space.xs).size(16.dp), tint = Palette.Accent)
+        )).heightIn(min = 60.dp).padding(vertical = Space.xs).semantics(mergeDescendants = true) { heading() }
+        @Composable fun name() {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, Modifier.weight(1f, fill = false), color = Palette.Ink,
+                    style = if (stack) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (onPick != null) Icon(ShellIcons.chevronDown, null, Modifier.padding(start = Space.xs).size(16.dp), tint = Palette.Accent)
+            }
+        }
+        @Composable fun contextLine(modifier: Modifier = Modifier) {
+            Text(caption, modifier, color = Palette.InkMuted, style = MaterialTheme.typography.labelMedium,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        @Composable fun sum() {
+            val size = when {
+                text.length > 16 -> 18.sp
+                stack -> 22.sp
+                text.length <= 9 -> 30.sp
+                else -> 23.sp
+            }
+            Text(text, style = Measure.inline.copy(fontSize = size, lineHeight = size * 1.1f), color = Palette.Ink)
+        }
+        if (stack) {
+            Column(clickable, verticalArrangement = Arrangement.Center) {
+                name()
+                if (text.length > 14 || focus.roomId == null) {
+                    contextLine()
+                    sum()
+                } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                    contextLine(Modifier.weight(1f))
+                    sum()
                 }
             }
-            val text = remember(amount) { MoneyText.format(amount) }
-            val size = when { text.length <= 9 -> 30.sp; text.length <= 14 -> 23.sp; else -> 18.sp }
-            Text(text, style = Measure.inline.copy(fontSize = size, lineHeight = size * 1.1f), color = Palette.Ink)
+        } else {
+            Row(clickable, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                Column(Modifier.weight(1f)) {
+                    contextLine()
+                    name()
+                }
+                sum()
+            }
         }
         if (canStep) IconButton(onClick = { step(1) }) {
             Icon(ShellIcons.chevronRight, stringResource(R.string.stats_next_room), tint = Palette.Accent)

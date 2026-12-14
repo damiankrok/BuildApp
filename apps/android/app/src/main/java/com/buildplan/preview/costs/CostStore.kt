@@ -54,7 +54,8 @@ class CostStore(private val dir: File) {
 
     fun load(houseId: HouseId): CostLoad = synchronized(lock) {
         val file = fileFor(houseId)
-        if (!file.isFile) return CostLoad.Missing
+        if (!file.exists()) return CostLoad.Missing
+        if (!file.isFile) return CostLoad.Corrupt("the record is not a regular file", null)
         val text = try {
             file.readText()
         } catch (e: IOException) {
@@ -87,7 +88,16 @@ class CostStore(private val dir: File) {
 
     fun save(book: CostBook): CostSave = synchronized(lock) {
         val file = fileFor(book.houseId)
-        val existing = if (file.isFile) (try { schemaVersionOf(file.readText()) } catch (e: IOException) { null }) else null
+        // A failed read or a file from a different house is not an empty slot.
+        val existing = if (file.exists()) {
+            if (!file.isFile) return CostSave.Failed("the record is not a regular file")
+            try {
+                schemaVersionOf(file.readText(), book.houseId)
+                    ?: return CostSave.Failed("the existing record could not be verified")
+            } catch (e: IOException) {
+                return CostSave.Failed("could not read the previous record: ${e.message}")
+            }
+        } else null
         if (existing != null && existing > CostBook.SCHEMA_VERSION) {
             return CostSave.Failed("a newer app wrote this house's costs (schema $existing); it is not overwritten")
         }
@@ -143,10 +153,12 @@ class CostStore(private val dir: File) {
         null
     }
 
-    private fun schemaVersionOf(text: String): Int? = try {
+    private fun schemaVersionOf(text: String, expected: HouseId? = null): Int? = try {
         val root = JSON.parseToJsonElement(text) as? JsonObject
         val schema = (root?.get("schema") as? JsonPrimitive)?.takeIf { it.isString }?.content
-        if (schema != SCHEMA) null else (root["schemaVersion"] as? JsonPrimitive)?.intOrNull
+        val owner = (root?.get("houseId") as? JsonPrimitive)?.takeIf { it.isString }?.content
+        if (schema != SCHEMA || (expected != null && owner != expected.value)) null
+        else (root["schemaVersion"] as? JsonPrimitive)?.intOrNull
     } catch (e: IllegalArgumentException) {
         null
     }

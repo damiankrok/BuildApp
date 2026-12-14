@@ -39,6 +39,20 @@ object ShellIcons {
         }
     }
 
+    /** The spending chart, deliberately distinct from construction stages. */
+    val statistics: ImageVector by lazy {
+        outline("Statistics") {
+            moveTo(10.5f, 3f)
+            curveTo(5.9f, 3.8f, 2.8f, 7.6f, 2.8f, 12.2f)
+            curveTo(2.8f, 17.2f, 6.8f, 21.2f, 11.8f, 21.2f)
+            curveTo(16.4f, 21.2f, 20.2f, 18.1f, 21f, 13.5f)
+            lineTo(10.5f, 13.5f); close()
+            moveTo(14f, 2.8f)
+            curveTo(17.7f, 3.5f, 20.5f, 6.3f, 21.2f, 10f)
+            lineTo(14f, 10f); close()
+        }
+    }
+
     /** A receipt with a torn foot and two lines. */
     val receipt: ImageVector by lazy {
         outline("Receipt") {

@@ -57,6 +57,9 @@ class FilamentCanvas(context: Context, val surfaceKind: RenderSurfaceKind = Rend
      */
     var onFrame: ((Long) -> Int)? = null
 
+    /** Publish the overlay camera only when Filament accepted this frame. */
+    internal var onFrameDrawn: (() -> Unit)? = null
+
     /**
      * Frames still to draw (APK 1356). Drawing is on demand: a change of camera, viewer state, surface
      * or a pick asks for frames, a few more than one, so a frame the GPU skipped for pacing is drawn
@@ -106,6 +109,7 @@ class FilamentCanvas(context: Context, val surfaceKind: RenderSurfaceKind = Rend
                 return
             }
             if (modelRenderer.render(chain, frameTimeNanos)) {
+                onFrameDrawn?.invoke()
                 modelRenderer.appliedLook?.let { onLookDrawn?.invoke(it) }
                 pendingFrames -= 1
                 val n = diagnostics.framesRendered.incrementAndGet()

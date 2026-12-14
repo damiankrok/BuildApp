@@ -138,7 +138,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.IntSize
 
 /**
@@ -464,7 +464,10 @@ private fun CardContent(costs: CostsViewModel, draft: CostDraft, book: com.build
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Space.xxs),
         ) {
-            Box(Modifier.weight(1f)) { MoreToggle(draft, Modifier.widthIn(max = MORE_MAX_WIDTH)) }
+            BoxWithConstraints(Modifier.weight(1f)) {
+                val compact = maxWidth / LocalDensity.current.fontScale < 90.dp
+                MoreToggle(draft, compact, Modifier.widthIn(max = MORE_MAX_WIDTH))
+            }
             if (draft.editing != null) {
                 IconAction(CostIcons.trash, stringResource(R.string.costs_delete), tint = Palette.Error, onClick = { draft.deleteRequested = true })
                 IconAction(ShellIcons.close, stringResource(R.string.costs_cancel), tint = Palette.Ink, onClick = costs::requestClose)
@@ -521,7 +524,7 @@ private fun IconAction(icon: androidx.compose.ui.graphics.vector.ImageVector, de
  * only some costs have. A chevron says which way it folds; its state is said in words.
  */
 @Composable
-private fun MoreToggle(draft: CostDraft, modifier: Modifier = Modifier) {
+private fun MoreToggle(draft: CostDraft, compact: Boolean, modifier: Modifier = Modifier) {
     val open = draft.moreOpen
     val state = stringResource(if (open) R.string.state_expanded else R.string.state_collapsed)
     Row(
@@ -530,7 +533,7 @@ private fun MoreToggle(draft: CostDraft, modifier: Modifier = Modifier) {
             .clip(RoundedCornerShape(Radius.control))
             .clickable(role = Role.Button) { draft.moreOpen = !open }
             .semantics(mergeDescendants = true) { stateDescription = state }
-            .padding(horizontal = Space.s),
+            .padding(horizontal = if (compact) Space.xs else Space.s),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Space.xxs),
     ) {
@@ -543,7 +546,7 @@ private fun MoreToggle(draft: CostDraft, modifier: Modifier = Modifier) {
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false),
         )
-        Icon(
+        if (!compact) Icon(
             ShellIcons.chevronUp,
             contentDescription = null,
             tint = Palette.InkMutedOnGlass,
@@ -605,16 +608,29 @@ private fun AmountField(draft: CostDraft, live: Boolean) {
     val unit = MoneyText.symbol(draft.currency)
     val gross = stringResource(R.string.costs_amount_gross)
     val shown = groupAmount(draft.amountText)
-    val style = Measure.amount.copy(fontSize = amountSize(shown.length), lineHeight = amountSize(shown.length) * 1.1f)
-    var textRight by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
-    val unitGap = Space.s
-    // The unit's baseline on the figure's: both faces are the same, so the difference of their descents.
-    val unitLift = with(LocalDensity.current) { ((style.lineHeight.toPx() - Measure.amountUnit.lineHeight.toPx()) * 0.18f).toDp() }
-    Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+    val measurer = rememberTextMeasurer()
+    val baseSize = amountSize(shown.length)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+        BoxWithConstraints(Modifier.weight(1f).heightIn(min = with(LocalDensity.current) { 44.sp.toDp() }), contentAlignment = Alignment.CenterStart) {
+            // Reserve room for the unit even when Android scrolls a very long amount under the cursor.
+            // Use the real width left by the date (including its year) and the user's current font scale.
+            val density = LocalDensity.current
+            fun widthOf(text: String, style: androidx.compose.ui.text.TextStyle) =
+                with(density) { measurer.measure(text, style, maxLines = 1).size.width.toDp() }
+            val unitWidth = widthOf(unit, Measure.amountUnit)
+            val limit = (maxWidth - unitWidth - Space.s - 4.dp).coerceAtLeast(1.dp)
+            // Android 14+ scales sp nonlinearly, so a width ratio cannot guarantee that the grosze fit.
+            val style = remember(shown, limit, measurer) {
+                val size = listOf(40.sp, 36.sp, 34.sp, 32.sp, 28.sp, 26.sp, 24.sp, 22.sp, 20.sp)
+                    .firstOrNull { it <= baseSize && widthOf(shown, Measure.amount.copy(fontSize = it)) <= limit } ?: 18.sp
+                Measure.amount.copy(fontSize = size, lineHeight = size * 1.1f)
+            }
+            val figure = widthOf(shown, style).coerceAtMost(limit)
+            val showGross = figure + Space.s + unitWidth + Space.xs + widthOf(gross, MaterialTheme.typography.labelMedium) + 2.dp <= maxWidth
+            val suffixStart = figure + Space.s
+            val unitLift = with(LocalDensity.current) { ((style.lineHeight.toPx() - Measure.amountUnit.lineHeight.toPx()) * 0.18f).toDp() }
             Column(
-                Modifier
-                    .weight(1f)
+                Modifier.fillMaxWidth()
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { runCatching { focus.requestFocus() } },
             ) {
                 BasicTextField(
@@ -633,22 +649,18 @@ private fun AmountField(draft: CostDraft, live: Boolean) {
                             contentDescription = label
                             if (draft.amountInvalid) error(problem)
                         },
-                    onTextLayout = { textRight = it.getLineRight(0) },
                     decorationBox = { inner ->
-                        // The unit follows the figure, wherever it ends: placed after the drawn text, not after the field's
-                        // minimum width (an empty text field is ten "H" wide, which left "zł" floating mid-line).
                         Box(Modifier.fillMaxWidth().padding(top = Space.xxs)) {
-                            inner()
+                            Box(Modifier.fillMaxWidth().padding(end = unitWidth + Space.s)) { inner() }
                             Row(
                                 verticalAlignment = Alignment.Bottom,
                                 modifier = Modifier
                                     .align(Alignment.BottomStart)
-                                    .offset { IntOffset((textRight + unitGap.toPx()).roundToInt(), -unitLift.roundToPx()) }
+                                    .offset(x = suffixStart, y = -unitLift)
                                     .clearAndSetSemantics { },
                             ) {
                                 Text(unit, style = Measure.amountUnit, color = Palette.InkMutedOnGlass, maxLines = 1)
-                                // "brutto" while the figure leaves room for it (a long figure takes the line)
-                                if (shown.length <= GROSS_SHOWN_UP_TO) {
+                                if (showGross) {
                                     Text(
                                         gross,
                                         style = MaterialTheme.typography.labelMedium,
@@ -663,8 +675,8 @@ private fun AmountField(draft: CostDraft, live: Boolean) {
                 )
                 DimensionLine(focused = focused, error = draft.amountInvalid, ticks = true, modifier = Modifier.padding(top = Space.xxs))
             }
-            DateChip(draft)
         }
+        DateChip(draft)
     }
 }
 
@@ -800,7 +812,10 @@ private fun DateChip(draft: CostDraft) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Space.xs),
     ) {
-        Icon(CostIcons.calendar, contentDescription = null, tint = Palette.InkMutedOnGlass, modifier = Modifier.size(Sizes.iconSmall))
+        // Keep the entire earlier year and the grosze visible together at large text sizes.
+        if (draft.date.year == today.year || LocalDensity.current.fontScale < 1.15f) {
+            Icon(CostIcons.calendar, contentDescription = null, tint = Palette.InkMutedOnGlass, modifier = Modifier.size(Sizes.iconSmall))
+        }
         Text(short, style = MaterialTheme.typography.labelLarge, color = Palette.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = DATE_CHIP_TEXT_MAX))
     }
     if (picking) {
@@ -1616,9 +1631,6 @@ private fun amountSize(chars: Int) = when {
     else -> 28.sp
 }
 
-/** "brutto" stands after "zł" while the drawn figure is at most this long (then the figure takes the line). */
-private const val GROSS_SHOWN_UP_TO = 9
-
 /** "8 grudnia" — a day of this year needs no year. */
 private fun dayOfYearText(date: LocalDate): String = java.time.format.DateTimeFormatter.ofPattern("d MMMM", com.buildplan.preview.PRODUCT_LOCALE).format(date)
 
@@ -1651,7 +1663,7 @@ private val FIELD_MIN_HEIGHT = 56.dp
 private val DIMENSION_TICK = 8.dp
 
 /** "Zapisz" is never narrower than this: the one action of the card reads as the one action. */
-private val SAVE_MIN_WIDTH = 112.dp
+private val SAVE_MIN_WIDTH = 88.dp
 
 /** The split bar's height (K1.7: 14 dp, was 20 — a measure, not a slab). */
 private val SHARE_BAR_HEIGHT = 14.dp

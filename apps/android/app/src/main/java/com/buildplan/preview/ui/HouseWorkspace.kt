@@ -165,7 +165,10 @@ private fun HouseWorkspaceContent(
     var limitedSeen by rememberSaveable { mutableStateOf("") }
     // K1: the cost list, an in-window modal sheet (the entry card and the notice stand over it); hidden for a guest.
     var costListOpen by rememberSaveable { mutableStateOf(false) }
-    val costsShown = !model.guestMode && costs.enabled && model.screen is ScreenState.Ready
+    // Keep the same loader until the saved construction state is known. A finished house must
+    // never flash before a foundation-only record, even on a slow filesystem.
+    val waitingForProgress = model.screen is ScreenState.Ready && progress.session?.scene !== model.scene
+    val costsShown = !model.guestMode && costs.enabled && model.screen is ScreenState.Ready && !waitingForProgress
     // The "+" glass the entry card grows out of.
     val costCard = remember { CostCardLink() }
     val backdrop = if (android.os.Build.VERSION.SDK_INT >= 31 && model.canUseLiveGlass && model.liveGlass) {
@@ -205,7 +208,7 @@ private fun HouseWorkspaceContent(
             // The loading words are the loader's own, under the house mark (HouseLoaderHost below).
             is ScreenState.Loading -> WorkspaceMessage("", null, context)
             is ScreenState.Failed -> WorkspaceMessage(stringResource(R.string.house_failed), screen, context)
-            is ScreenState.Ready -> ReadyWorkspace(model, progress, screen.scene, context, sheet, onCloseSheet)
+            is ScreenState.Ready -> if (!waitingForProgress) ReadyWorkspace(model, progress, screen.scene, context, sheet, onCloseSheet)
         }
         if (costsShown) {
             if (costListOpen) CostListSheet(costs, onAdd = { costs.startNew() }, onEdit = { costs.startEdit(it) }, onDismiss = { costListOpen = false })
@@ -230,7 +233,7 @@ private fun HouseWorkspaceContent(
                 }
             }
         }
-        HouseLoaderHost(loading = model.screen is ScreenState.Loading, failed = model.screen is ScreenState.Failed, onCovering = { model.loaderCovering = it })
+        HouseLoaderHost(loading = model.screen is ScreenState.Loading || waitingForProgress, failed = model.screen is ScreenState.Failed, onCovering = { model.loaderCovering = it })
     }
     }
     // Guest mode: the house alone — no house menu, no source, no gallery (a stale request simply closes).
@@ -239,7 +242,14 @@ private fun HouseWorkspaceContent(
     when (if (barred) null else sheet) {
         // The stages are the Etapy panel now: the workspace opens it (and closes this request) itself.
         null, Sheet.STAGES, Sheet.COSTS -> Unit
-        Sheet.MENU -> HouseMenuSheet(model, analyzer, onDismiss = onCloseSheet, onPick = { onOpenHouse(it.key) }, onAnalyze = onAnalyze, onOpenSheet = onOpenSheet, costsTotal = costs.book?.takeIf { costsShown }?.total)
+        Sheet.MENU -> HouseMenuSheet(
+            model, analyzer, onDismiss = onCloseSheet, onPick = { onOpenHouse(it.key) },
+            onAnalyze = onAnalyze, onOpenSheet = onOpenSheet,
+            costsSummary = costs.book?.takeIf { costsShown }?.let {
+                if (costs.readOnly) stringResource(R.string.costs_unavailable)
+                else stringResource(R.string.costs_counter, com.buildplan.preview.costs.MoneyText.format(it.total))
+            },
+        )
         Sheet.SOURCE -> SourceSheet(model, analyzer, progress, onDismiss = onCloseSheet, onAnalyze = onAnalyze)
         Sheet.GALLERY -> DevelopmentGallerySheet(model, onDismiss = onCloseSheet, onPick = { onOpenHouse(it.key) })
         Sheet.TOOLS -> ToolsSheet(model, onDismiss = onCloseSheet)
@@ -247,15 +257,29 @@ private fun HouseWorkspaceContent(
 }
 
 @Composable
-private fun StatisticsPill(onOpen: () -> Unit) {
+internal fun SpendingHeader(
+    total: com.buildplan.preview.costs.Money, onList: () -> Unit, onStatistics: () -> Unit,
+    readOnly: Boolean, compact: Boolean,
+) {
+    // One row owns both targets. The amount takes only the width left by the chart button.
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        CostCounterPill(total, onList, Modifier.weight(1f, fill = false), readOnly)
+        if (!readOnly) Box(Modifier.padding(start = Space.s)) { StatisticsPill(compact, onStatistics) }
+    }
+}
+
+@Composable
+private fun StatisticsPill(compact: Boolean, onOpen: () -> Unit) {
     GlassSurface(shape = RoundedCornerShape(Radius.pill), bright = true) {
         Row(
             Modifier.heightIn(min = Sizes.touch).clickable(role = Role.Button, onClick = onOpen).padding(horizontal = Space.m),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Space.xs),
         ) {
-            Icon(ShellIcons.stages, contentDescription = null, tint = glassInk(), modifier = Modifier.size(Sizes.iconSmall))
-            Text(stringResource(R.string.stats_title), color = glassInk(), style = MaterialTheme.typography.titleSmall)
+            val label = stringResource(R.string.stats_title)
+            Icon(ShellIcons.statistics, contentDescription = if (compact) label else null, tint = glassInk(),
+                modifier = Modifier.size(if (compact) Sizes.icon else Sizes.iconSmall))
+            if (!compact) Text(label, color = glassInk(), style = MaterialTheme.typography.titleSmall)
         }
     }
 }
@@ -321,9 +345,9 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
     DisposableEffect(scene, model) {
         onDispose { model.closeStatistics(System.currentTimeMillis()) }
     }
-    LaunchedEffect(statisticsBook, sheet) {
+    LaunchedEffect(statisticsBook, sheet, context.costs.readOnly) {
         val saved = statistics
-        if (sheet != null || model.guestMode) closeStatistics()
+        if (sheet != null || model.guestMode || context.costs.readOnly) closeStatistics()
         else if (saved != null && statisticsBook != null && !model.statisticsOpen) {
             model.showStatistics(saved.storey(choices), saved.roomId?.let(choices.plan::region)?.region,
                 saved.pie(scene, choices), System.currentTimeMillis())
@@ -461,39 +485,35 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         var sheetInset by remember { mutableIntStateOf(0) }
         var panelInset by remember { mutableIntStateOf(0) }
         val details = detailsOpen && selected != null
-        // Read only by the flow below, never by this composition: the details' frame eases in without recomposing
-        // the workspace on every frame of the ease.
-        val frameBottom = animateIntAsState(if (details) maxOf(dockInset, sheetInset) else dockInset, motion.settle(), label = "frameBottom")
-        val frameRight = animateIntAsState(if (details) panelInset else 0, motion.settle(), label = "frameRight")
-        // On its side, details close every panel: the house may use the column's width again, eased, between the
-        // window's start and the details (a column AND the details left it a sliver).
-        val frameLeft = animateIntAsState(if (details) 0 else sideColumnPx, motion.settle(), label = "frameLeft")
-        // The house is framed in what the chrome at REST leaves free: under the header, above the dock (or beside
-        // the column). An open panel is not part of it — opening one never moves the camera. Only details ease in.
-        val rest = if (sidePanel) {
-            ContentInsets(left = sideColumnPx, top = topInset, right = 0, bottom = (chromeBottom + margin).roundToInt())
+        // A fit uses the final frame once. The renderer follows eased insets on entry AND return
+        // without asking Compose to lay out the whole workspace on every animation frame.
+        val resting = if (sidePanel) {
+            ContentInsets(left = sideColumnPx, top = topInset, bottom = (chromeBottom + margin).roundToInt())
         } else {
-            ContentInsets(top = topInset, right = 0, bottom = dockInset)
+            ContentInsets(top = topInset, bottom = dockInset)
         }
-        val statisticsFrame by rememberUpdatedState(
-            if (statistics == null) null else ContentInsets(
+        val statsMeasured = statisticsTop > 0 && (statisticsBottom > 0 || statisticsRight > 0)
+        val rest = if (statistics != null && statsMeasured) {
+            ContentInsets(
                 left = chromeLeft,
                 top = maxOf(topInset, statisticsTop),
                 right = maxOf(chromeRight, statisticsRight),
                 bottom = maxOf(chromeBottom, statisticsBottom),
-            ),
-        )
+            )
+        } else resting
+        val target = when {
+            statistics != null || !details -> rest
+            sidePanel -> rest.copy(left = 0, right = panelInset, bottom = dockInset)
+            else -> rest.copy(bottom = maxOf(dockInset, sheetInset))
+        }
+        val frameLeft = animateIntAsState(target.left, motion.settle(), label = "frameLeft")
+        val frameTop = animateIntAsState(target.top, motion.settle(), label = "frameTop")
+        val frameRight = animateIntAsState(target.right, motion.settle(), label = "frameRight")
+        val frameBottom = animateIntAsState(target.bottom, motion.settle(), label = "frameBottom")
         val restNow by rememberUpdatedState(rest)
         LaunchedEffect(model) {
             snapshotFlow {
-                statisticsFrame?.let { return@snapshotFlow it to it }
-                val r = restNow
-                val side = r.left > 0
-                r to r.copy(
-                    left = if (side) frameLeft.value else 0,
-                    right = frameRight.value,
-                    bottom = if (side && frameLeft.value == r.left) r.bottom else frameBottom.value,
-                )
+                restNow to ContentInsets(frameLeft.value, frameTop.value, frameRight.value, frameBottom.value)
             }.collect { (r, d) -> model.onChromeInsets(r, d) }
         }
         SideEffect {
@@ -519,7 +539,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
             },
         )
         ModelShades()
-        if (focus != null && statisticsBook != null) {
+        if (focus != null && statisticsBook != null && !context.costs.readOnly) {
             HouseStatistics(
                 model, scene, statisticsBook, choices, focus, ::focusStatistics, ::backFromStatistics, ::closeStatistics,
                 onEdit = context.costs::startEdit, onAdd = { context.costs.startNew(it) }, editable = !context.costs.readOnly, editing = context.costs.draft != null,
@@ -593,10 +613,11 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
             // when there is something to say, a status pill that floats over the model and never moves the camera;
             // "Dopasuj" and the menu in one capsule at the end.
             val buttons = Sizes.touch * 2 + Space.m
+            val headerWidth = maxWidth
             Column(
                 Modifier
                     .align(Alignment.TopStart)
-                    .widthIn(max = maxWidth - buttons)
+                    .fillMaxWidth()
                     .graphicsLayer {
                         alpha = recede
                         // Fade the layer's drawing, not an offscreen copy of it: no extra buffer per frame of a fade.
@@ -604,15 +625,23 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
                     },
                 verticalArrangement = Arrangement.spacedBy(Space.s),
             ) {
-                Box {
-                    HousePill(scene, context)
+                val pillWidth = (headerWidth - buttons).coerceAtLeast(0.dp)
+                Box(Modifier.widthIn(max = pillWidth)) { HousePill(scene, context) }
+                statisticsBook?.let { book ->
+                    androidx.compose.runtime.key(book.houseId) {
+                        SpendingHeader(
+                            book.total, context.onOpenCostList, onStatistics = {
+                                openName = null
+                                detailsOpen = false
+                                costMenuOpen = false
+                                focusStatistics(StatisticsFocus())
+                            },
+                            readOnly = context.costs.readOnly,
+                            compact = headerWidth / density.fontScale < 280.dp,
+                        )
+                    }
                 }
-                // K1: what has been spent on this house, always in view while its costs are kept
-                context.costs.book?.takeIf { context.costsShown }?.let { book ->
-                    androidx.compose.runtime.key(book.houseId) { CostCounterPill(book.total, onOpen = context.onOpenCostList) }
-                }
-                // On its side a panel is as tall as the column: the status pill steps aside rather than lie under it.
-                if (!(sidePanel && open != null)) StatusPill(context)
+                if (!(sidePanel && open != null)) Box(Modifier.widthIn(max = pillWidth)) { StatusPill(context) }
             }
             Column(
                 Modifier.align(Alignment.TopEnd).graphicsLayer {
@@ -623,12 +652,6 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
                 verticalArrangement = Arrangement.spacedBy(Space.s),
             ) {
                 HeaderCapsule(model, context)
-                if (statisticsBook != null) StatisticsPill {
-                    openName = null
-                    detailsOpen = false
-                    costMenuOpen = false
-                    focusStatistics(StatisticsFocus())
-                }
             }
 
             val viewer = model.viewer
@@ -735,7 +758,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
 
             // K1: the "+" tile at the end, above the dock (beside it on a phone on its side), growing as the same
             // glass into the small cost menu. It steps aside while a dock panel or the details are open.
-            val fabVisible = context.costsShown && !context.costCard.alive && (costMenuOpen || (open == null && docked && !details))
+            val fabVisible = context.costsShown && !context.costs.readOnly && !context.costCard.alive && (costMenuOpen || (open == null && docked && !details))
             val fabSlot = if (!fabVisible) {
                 Rect.Zero
             } else {

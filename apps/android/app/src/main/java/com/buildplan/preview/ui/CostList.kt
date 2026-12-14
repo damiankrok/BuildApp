@@ -70,9 +70,11 @@ fun CostListSheet(costs: CostsViewModel, onAdd: () -> Unit, onEdit: (String) -> 
     var query by rememberSaveable(book.houseId.value) { mutableStateOf("") }
     val searching = query.isNotBlank()
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
-    val result = if (searching) filteredCosts(book, choices, query) else book.newestFirst
-    val rows = result.orEmpty()
-    val total = remember(rows, book, searching) { if (searching) Money.sum(rows.map { it.amount }, book.currency) else book.total }
+    val result = if (searching) filteredCosts(book, choices, query) else remember(book) {
+        CostResults(book.newestFirst, book.total)
+    }
+    val rows = result?.rows.orEmpty()
+    val amount = result?.let { MoneyText.format(it.total) }.orEmpty()
     androidx.activity.compose.BackHandler { if (searching) query = "" else onDismiss() }
     Box(Modifier.fillMaxSize()) {
         Box(
@@ -106,15 +108,18 @@ fun CostListSheet(costs: CostsViewModel, onAdd: () -> Unit, onEdit: (String) -> 
                 Row(Modifier.fillMaxWidth().padding(start = Space.l, end = Space.xs, top = Space.m), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f).semantics(mergeDescendants = true) { heading() }) {
                         Text(
-                            if (result == null) stringResource(R.string.costs_searching)
-                            else stringResource(if (searching) R.string.costs_filtered else R.string.costs_counter, MoneyText.format(total)),
+                            if (costs.readOnly && book.costs.isEmpty()) stringResource(R.string.costs_unavailable)
+                            else if (result == null) stringResource(R.string.costs_searching)
+                            else if (costs.readOnly) stringResource(R.string.costs_partial_total, amount)
+                            else stringResource(if (searching) R.string.costs_filtered else R.string.costs_counter, amount),
                             // K1.7: money in tabular figures everywhere in the cost flow.
-                            style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
+                            style = if (amount.length > 13) Measure.inline
+                                else MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
                             color = Palette.Ink,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        if (result != null) Text(pluralStringResource(R.plurals.costs_list_count, count, count), style = MaterialTheme.typography.bodySmall, color = Palette.InkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (result != null && (!costs.readOnly || book.costs.isNotEmpty())) Text(pluralStringResource(R.plurals.costs_list_count, count, count), style = MaterialTheme.typography.bodySmall, color = Palette.InkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     val close = stringResource(R.string.costs_close)
                     IconButton(onClick = onDismiss, modifier = Modifier.size(Sizes.touch).semantics { contentDescription = close }) {
@@ -129,6 +134,8 @@ fun CostListSheet(costs: CostsViewModel, onAdd: () -> Unit, onEdit: (String) -> 
                                     CostProblem.UNSUPPORTED -> R.string.costs_problem_unsupported
                                     CostProblem.CORRUPT -> R.string.costs_problem_corrupt
                                     CostProblem.DROPPED -> R.string.costs_problem_dropped
+                                    CostProblem.UNREADABLE -> R.string.costs_problem_unreadable
+                                    CostProblem.NO_BACKUP -> R.string.costs_problem_no_backup
                                 },
                             ),
                             style = MaterialTheme.typography.bodySmall,
@@ -156,7 +163,7 @@ fun CostListSheet(costs: CostsViewModel, onAdd: () -> Unit, onEdit: (String) -> 
                 androidx.compose.runtime.LaunchedEffect(query) { if (list.firstVisibleItemIndex > 0) list.scrollToItem(0) }
                 if (result == null) {
                     androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.Accent)
-                } else if (rows.isEmpty()) {
+                } else if (rows.isEmpty() && (!costs.readOnly || searching)) {
                     Text(
                         stringResource(if (searching) R.string.costs_no_results else R.string.costs_list_empty),
                         style = MaterialTheme.typography.bodyMedium,
@@ -193,14 +200,18 @@ private fun CostRow(cost: Cost, custom: List<CostCategory.Custom>, choices: Cost
     ) {
         TargetPlans(cost.target, choices)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(cost.name, style = MaterialTheme.typography.bodyLarge, color = Palette.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(cost.name, style = MaterialTheme.typography.bodyLarge, color = Palette.Ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
             // K1.6: category and a target that is not rooms share one line; rooms keep theirs (names and shares).
-            val kind = if (cost.minor) "$category · $minorWord" else category
-            Text(
-                if (cost.target is CostTarget.Rooms) kind else "$kind · ${targetText(cost.target, choices)}",
+            val detail = listOfNotNull(
+                category.takeUnless { it.equals(cost.name, ignoreCase = true) },
+                minorWord.takeIf { cost.minor },
+                if (cost.target !is CostTarget.Rooms) targetText(cost.target, choices) else null,
+            ).joinToString(" · ")
+            if (detail.isNotEmpty()) Text(
+                detail,
                 style = MaterialTheme.typography.bodySmall,
                 color = Palette.InkMuted,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             if (cost.target is CostTarget.Rooms) TargetLine(cost.target, choices)
@@ -264,14 +275,14 @@ private const val ROOMS_IN_ROW = 3
 
 private val accentMarks = Regex("""\p{M}+""")
 internal fun searchText(text: String): String = java.text.Normalizer.normalize(
-    text.lowercase().replace('ł', 'l'), java.text.Normalizer.Form.NFD,
+    text.lowercase().replace('ł', 'l').replace('\u00A0', ' ').replace('\u202F', ' '), java.text.Normalizer.Form.NFD,
 ).replace(accentMarks, "")
 
 internal class CostSearch(book: CostBook, labels: (Cost) -> String) {
     private val date = java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy")
     private val index = book.newestFirst.map { cost ->
         cost to searchText(listOf(cost.name, cost.note.orEmpty(), cost.date, date.format(cost.date),
-            MoneyText.editable(cost.amount), labels(cost)).joinToString(" "))
+            MoneyText.editable(cost.amount), MoneyText.format(cost.amount, alwaysMinor = true), labels(cost)).joinToString(" "))
     }
 
     fun find(query: String): List<Cost> {
@@ -280,8 +291,25 @@ internal class CostSearch(book: CostBook, labels: (Cost) -> String) {
     }
 }
 
+private data class CostResults(val rows: List<Cost>, val total: Money)
+
 @Composable
-private fun filteredCosts(book: CostBook, choices: CostTargetChoices, query: String): List<Cost>? {
+private fun filteredCosts(book: CostBook, choices: CostTargetChoices, query: String): CostResults? {
+    val index = rememberSearchIndex(book, choices) ?: return null
+    // Keep the last complete page until both the new rows and their exact subtotal are ready.
+    // Replacing the book drops the page immediately. A cancelled query cannot publish stale results.
+    var page by remember(index) { mutableStateOf<CostResults?>(null) }
+    androidx.compose.runtime.LaunchedEffect(index, query) {
+        page = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val rows = index.find(query)
+            CostResults(rows, rows.fold(Money.zero(book.currency)) { total, row -> total + row.amount })
+        }
+    }
+    return page
+}
+
+@Composable
+private fun rememberSearchIndex(book: CostBook, choices: CostTargetChoices): CostSearch? {
     val categories = (CostCatalog.BUILT_IN + book.customCategories).associate { it.key to categoryLabel(it) }
     val types = CostType.entries.associateWith { stringResource(it.labelRes()) }
     val stages = ConstructionStageKey.entries.associateWith { stringResource(it.labelRes()) }
@@ -289,7 +317,7 @@ private fun filteredCosts(book: CostBook, choices: CostTargetChoices, query: Str
     val rooms = choices.plan.regions.associate { it.id to regionLabel(it, choices) }
     val house = stringResource(R.string.costs_target_house)
     val outside = stringResource(R.string.costs_target_outside)
-    val search = androidx.compose.runtime.key(book, choices, rooms, categories, floors, types, stages, house, outside) {
+    return androidx.compose.runtime.key(book, choices, rooms, categories, floors, types, stages, house, outside) {
         androidx.compose.runtime.produceState<CostSearch?>(null) {
             value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                 CostSearch(book) { cost ->
@@ -307,6 +335,5 @@ private fun filteredCosts(book: CostBook, choices: CostTargetChoices, query: Str
                 }
             }
         }
-    }.value ?: return null
-    return remember(search, query) { search.find(query) }
+    }.value
 }

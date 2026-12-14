@@ -34,9 +34,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -152,12 +151,11 @@ internal fun HouseStatistics(
         if (sampleActive) exampleCosts(book, choices) else book
     }
     // Keep the last complete snapshot while an edit is being indexed. Never mix real and example data.
-    val snapshot = key(book.houseId, choices, sampleActive) {
-        produceState<CostStatistics?>(null, source) {
-            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { CostStatistics(source, choices) }
-        }
+    var snapshot by remember(book.houseId, choices, sampleActive) { mutableStateOf<CostStatistics?>(null) }
+    LaunchedEffect(source, choices, sampleActive) {
+        snapshot = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { CostStatistics(source, choices) }
     }
-    val stats = snapshot.value
+    val stats = snapshot
     if (stats == null) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             androidx.compose.material3.CircularProgressIndicator(color = Palette.Accent)
@@ -225,6 +223,8 @@ internal fun HouseStatistics(
         sampleActive -> stringResource(R.string.stats_sample)
         room != null && floorName != null -> stringResource(R.string.stats_room_position,
             floorName, rooms.indexOfFirst { it.id == room.id } + 1, rooms.size)
+        rooms.isNotEmpty() && spending.places[Place.DIRECT] != null -> stringResource(
+            R.string.stats_floor_shared, MoneyText.format(spending.places.getValue(Place.DIRECT).total))
         rooms.isNotEmpty() -> stringResource(R.string.stats_floor_caption)
         else -> stringResource(R.string.stats_title)
     }
@@ -256,15 +256,12 @@ internal fun HouseStatistics(
             if (entries) spending.entries(shownBook, group, activeFilter) else emptyList()
         }
         val fraction = when {
-            entries || layout == StatisticsLayout.LIST -> 0.46f
+            layout == StatisticsLayout.LIST -> 0.46f
             layout == StatisticsLayout.RING -> 0.414f
             else -> 0.335f
         }
-        val panelLimit = when {
-            entries && rows.size < 3 -> (214.dp + 56.dp * rows.size) * scale.coerceAtLeast(1f)
-            !entries && lines.isEmpty() -> 268.dp * scale.coerceAtLeast(1f)
-            else -> 548.dp
-        }
+        // Keep the title, gesture area and camera in place while drilling into the underlying bills.
+        val panelLimit = if (!entries && lines.isEmpty()) 268.dp * scale.coerceAtLeast(1f) else 548.dp
         val panelHeight = if (compact) maxHeight * 0.54f else
             (maxHeight * fraction).coerceIn(minOf(258.dp * scale.coerceIn(1f, 1.28f), maxHeight * 0.49f, panelLimit), panelLimit)
         val footprint = if (side) Modifier.align(Alignment.CenterEnd).width(panelWidth).fillMaxSize()
@@ -280,7 +277,8 @@ internal fun HouseStatistics(
                 .clip(RoundedCornerShape(Radius.sheet)).background(Palette.Sheet).solidToFinger(),
         ) {
             ScopeNavigator(focus, rooms, title, caption, spending.total, ::move,
-                if (plan.storeys.isNotEmpty()) ({ picker = true }) else null)
+                if (plan.storeys.isNotEmpty()) ({ picker = true }) else null,
+                narrow = (if (side) panelWidth else maxWidth) / scale < 340.dp)
             Box(Modifier.fillMaxWidth().padding(horizontal = Space.l).height(1.dp).background(Palette.Hairline))
             if (entries) {
                 Column(Modifier.fillMaxSize().padding(horizontal = Space.m)) {

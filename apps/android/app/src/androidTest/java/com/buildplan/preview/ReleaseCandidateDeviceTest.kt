@@ -90,16 +90,16 @@ class ReleaseCandidateDeviceTest {
         val s = ActivityScenario.launch<MainActivity>(Intent(evidence.app, MainActivity::class.java)).also { scenario = it }
         val preview = evidence.preview(s)
         val progress = evidence.progress(s)
-        compose.waitUntil(Evidence.RENDER_TIMEOUT_MS) { progress.view != null && progress.sketch != null }
+        compose.waitUntil(Evidence.RENDER_TIMEOUT_MS) { progress.view != null && progress.session != null }
         return Triple(s, preview, progress)
     }
 
     /** Test-only progress: stages 1-7 done, Dach current at 40 %, a task. */
     private fun record(progress: ProgressViewModel) {
         val roof = stageId(progress, ConstructionStageKey.ROOF)
-        assertEquals(EditOutcome.Saved, progress.startStage(roof, 0.4))
-        assertEquals(EditOutcome.Saved, progress.markDoneBefore(roof))
-        assertEquals(EditOutcome.Saved, progress.setCurrentTask("Montaż więźby"))
+        assertEquals(EditOutcome.Saved, kotlinx.coroutines.runBlocking { progress.startStage(roof, 0.4).await() })
+        assertEquals(EditOutcome.Saved, kotlinx.coroutines.runBlocking { progress.markDoneBefore(roof).await() })
+        assertEquals(EditOutcome.Saved, kotlinx.coroutines.runBlocking { progress.setCurrentTask("Montaż więźby").await() })
     }
 
     /** The headline the app gives an element (ElementWords), as the list shows it. */
@@ -243,7 +243,7 @@ class ReleaseCandidateDeviceTest {
         compose.onNode(hasText(evidence.string(R.string.progress_now_task, "Montaż więźby")) and hasClickAction()).performClick()
         // Opened from the stage in progress, the sheet stands at that stage's editor, its heading scrolled away.
         evidence.awaitStageSheet()
-        assertTrue(progress.startStage(stageId(progress, ConstructionStageKey.JOINERY)) is EditOutcome.Refused)
+        assertTrue(kotlinx.coroutines.runBlocking { progress.startStage(stageId(progress, ConstructionStageKey.JOINERY)).await() } is EditOutcome.Refused)
         evidence.awaitNode(hasText(evidence.string(R.string.stage_other_current, evidence.string(R.string.stage_roof))), unmerged = true)
         evidence.capture("02-refusal-said")
         evidence.closeSheet(evidence.stageSheet())

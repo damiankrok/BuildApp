@@ -43,6 +43,43 @@ class ProgressSessionTest {
     private fun id(key: ConstructionStageKey) = "stage-${key.key}"
 
     @Test
+    fun `advance publishes both changes together and keeps a concurrent preview out of the file`() {
+        val ui = session()
+        val roof = id(ConstructionStageKey.ROOF)
+        val next = id(ConstructionStageKey.JOINERY)
+        ui.startStage(roof, 0.4)
+        ui.setCurrentTask("Więźba")
+        val worker = ui.forEdit()
+        val preview = TimelineCursor.Stage(ConstructionStageKey.FOUNDATIONS)
+        ui.preview(preview)
+        assertTrue(ui.projection === worker.projection)
+        assertEquals(EditOutcome.Saved, worker.finishAndStart(roof, next))
+        assertEquals(ConstructionStageKey.ROOF, ui.summary.currentStage)
+        assertEquals("Więźba", ui.summary.currentTask)
+        worker.preview(ui.cursor)
+        assertEquals(preview, worker.cursor)
+        val reopened = session()
+        assertEquals(TimelineCursor.Now, reopened.cursor)
+        assertEquals(ConstructionStageKey.JOINERY, reopened.summary.currentStage)
+        assertEquals(StageStatus.DONE, reopened.state?.stage(roof)?.status)
+        assertNull(reopened.summary.currentTask)
+        assertEquals(worker.state, reopened.state)
+    }
+
+    @Test
+    fun `stale or invalid next stage leaves progress and task untouched`() {
+        val current = session()
+        val roof = id(ConstructionStageKey.ROOF)
+        current.startStage(roof, 0.65)
+        current.setCurrentTask("Więźba")
+        val before = current.state
+        assertTrue(current.finishAndStart(roof, "missing") is EditOutcome.Refused)
+        assertTrue(current.finishAndStart("missing", roof) is EditOutcome.Refused)
+        assertEquals(before, current.state)
+        assertEquals(before, session().state)
+    }
+
+    @Test
     fun aHouseWithNothingSavedIsUnsetAndShowsTheWholeDesign() {
         val s = session()
         assertEquals(ProgressAvailability.EDITABLE, s.availability)

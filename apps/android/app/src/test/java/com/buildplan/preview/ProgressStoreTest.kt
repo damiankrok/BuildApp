@@ -25,6 +25,26 @@ class ProgressStoreTest {
     private val store = ProgressStore(dir)
     private val house = HouseId("m-analysis-dom-w-testowych")
 
+    @Test
+    fun `a damaged or swapped record is never overwritten by a pending edit`() {
+        val file = store.fileFor(house)
+        for (text in listOf("{", ProgressStore.encode(sample()).replace(house.value, "other-house"))) {
+            file.writeText(text)
+            assertTrue(store.save(sample()) is ProgressSave.Failed)
+            assertEquals(text, file.readText())
+        }
+    }
+
+    @Test
+    fun `an unreadable record is not reported as a first visit`() {
+        val file = store.fileFor(house)
+        assertTrue(file.mkdir())
+        val result = store.load(house) as ProgressLoad.Corrupt
+        assertTrue(result.keptAs == null)
+        assertTrue(store.save(sample()) is ProgressSave.Failed)
+        assertTrue(file.isDirectory)
+    }
+
     @After
     fun tearDown() {
         dir.deleteRecursively()

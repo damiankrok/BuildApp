@@ -31,7 +31,7 @@ internal class HouseBackdrop {
         return source.takeIf { at.x < source.width && at.y < source.height }
     }
 
-    fun recordViewport(modifier: Modifier): Modifier = modifier
+    fun Modifier.recordViewport(): Modifier = this
         .onGloballyPositioned { origin = it.positionInWindow() }
         .drawWithContent {
             val target = drawContext.canvas.nativeCanvas

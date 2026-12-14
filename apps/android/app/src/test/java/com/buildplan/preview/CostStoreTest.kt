@@ -10,6 +10,7 @@ import com.buildplan.preview.costs.CostTarget
 import com.buildplan.preview.costs.CostTargetChoices
 import com.buildplan.preview.costs.CostType
 import com.buildplan.preview.costs.Money
+import com.buildplan.preview.costs.MoneyText
 import com.buildplan.preview.costs.Quantity
 import com.buildplan.preview.costs.QuantityUnit
 import com.buildplan.preview.costs.RoomRef
@@ -39,6 +40,26 @@ class CostStoreTest {
     private val store = CostStore(dir)
     private val house = HouseId("m-analysis-dom-w-testowych")
 
+    @Test
+    fun `a damaged or swapped record is never overwritten by a pending edit`() {
+        val file = store.fileFor(house)
+        for (text in listOf("{", CostStore.encode(sample()).replace(house.value, "other-house"))) {
+            file.writeText(text)
+            assertTrue(store.save(sample()) is CostSave.Failed)
+            assertEquals(text, file.readText())
+        }
+    }
+
+    @Test
+    fun `an unreadable record is not reported as a first visit`() {
+        val file = store.fileFor(house)
+        assertTrue(file.mkdir())
+        val result = store.load(house) as CostLoad.Corrupt
+        assertTrue(result.keptAs == null)
+        assertTrue(store.save(sample()) is CostSave.Failed)
+        assertTrue(file.isDirectory)
+    }
+
     @After
     fun tearDown() {
         dir.deleteRecursively()
@@ -53,6 +74,16 @@ class CostStoreTest {
         assertEquals("b", search.find("wkrety").single().id)
         assertTrue(search.find("wkrety pustaki").isEmpty())
         assertEquals(b.newestFirst, search.find("2026"))
+    }
+
+    @Test
+    fun `search accepts prices copied from the list with Polish grouping and optional grosze`() {
+        val b = sample()
+        val search = CostSearch(b) { "" }
+        assertEquals("a", search.find(MoneyText.format(b.cost("a")!!.amount)).single().id)
+        assertEquals("a", search.find("12\u202F845,00 zł").single().id)
+        assertEquals("b", search.find("0,01 zł").single().id)
+        assertTrue(search.find("12 845,01 zł").isEmpty())
     }
 
     @Test
