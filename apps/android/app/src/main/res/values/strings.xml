@@ -15,7 +15,6 @@
     <string name="menu_costs">Koszty</string>
     <string name="no_house_title">Na tym telefonie nie ma jeszcze żadnego domu</string>
     <string name="no_house_body">Wklej link do publicznej strony projektu domu. Aplikacja sprawdzi stronę, odczyta rysunki i zbuduje model, który zobaczysz w 3D — a Twój postęp budowy zapiszesz przy nim.</string>
-    <string name="state_not_selected">Nie wybrano</string>
     <string name="state_expanded">rozwinięte</string>
     <string name="state_collapsed">zwinięte</string>
 
@@ -35,7 +34,13 @@
     <string name="house_analysis_running_detail">Analizuję link: %1$d%%</string>
     <string name="house_analysis_failed">Ostatnia analiza linku się nie powiodła — zobacz dlaczego</string>
     <string name="house_saved_heading">Domy na tym telefonie</string>
-    <string name="house_saved_current">Wybrano</string>
+    <string name="house_open_state">otwarty</string>
+    <string name="house_open_action">Otwórz ten dom</string>
+    <string name="switcher_close">Zamknij listę domów</string>
+    <string name="switcher_link_placeholder">https://… link do projektu</string>
+    <string name="switcher_analyze">Analizuj</string>
+    <string name="switcher_more">Więcej</string>
+    <string name="switcher_more_label">Analiza linku: ustawienia i szczegóły</string>
     <string name="house_status_ready">Model z linku jest gotowy</string>
     <string name="house_status_limited">Model z linku gotowy, z ograniczeniami</string>
     <string name="house_status_limited_detail">%1$s — zobacz, czego analiza nie rozstrzygnęła</string>

@@ -101,9 +101,17 @@ enum class DockPanel { LAYERS, STAGES }
  * Where a panel stands open, in the workspace's own pixels: its start edge,
  * its bottom edge, its width and the tallest it may grow. Its height is its
  * content's, up to [maxHeight].
+ *
+ * The frame is the box the panel may fill, [x] … [x] + [width] by [top] …
+ * [bottom]. A dock panel stands on its foot ([bottom]) and grows upward; a
+ * panel that [hangs] (H1: the house list out of the house pill) hangs from
+ * [top] and grows downward.
  */
 @Immutable
-data class PanelFrame(val x: Float, val bottom: Float, val width: Float, val maxHeight: Float)
+data class PanelFrame(val x: Float, val bottom: Float, val width: Float, val maxHeight: Float, val hangs: Boolean = false) {
+    /** The highest the panel may reach; where a hanging panel's top edge stands. */
+    val top: Float get() = bottom - maxHeight
+}
 
 /**
  * The dock and where its panels stand open, by arithmetic (round D): a function of the window alone. No label,
@@ -188,11 +196,18 @@ internal fun liftOf(p: Float): Float = smoothstep(p / LIFT_END)
 /** How far the glass has grown from the tile into the panel, 0 … 1: corner, tint and depth follow this. */
 internal fun growOf(p: Float): Float = smoothstep((p - GROW_FROM) / (1f - GROW_FROM))
 
+/**
+ * The growth on either path: a dock panel lifts first and grows after; a hanging panel (the house pill's list) has
+ * nothing to clear — the pill already stands where the list hangs — so it grows from the first frame.
+ */
+internal fun growOf(p: Float, hangs: Boolean): Float = if (hangs) smoothstep(p) else growOf(p)
+
 /** The tile's words, by progress: there at rest, gone early in the lift. */
 internal fun tileAlpha(p: Float): Float = (1f - p / TILE_GONE_AT).coerceIn(0f, 1f)
 
 /** The panel's content, by progress: only once the glass is nearly the panel. */
-internal fun panelAlpha(p: Float): Float = smoothstep((growOf(p) - PANEL_FROM_GROWTH) / (1f - PANEL_FROM_GROWTH))
+internal fun panelAlpha(p: Float, hangs: Boolean = false): Float =
+    smoothstep((growOf(p, hangs) - PANEL_FROM_GROWTH) / (1f - PANEL_FROM_GROWTH))
 
 /**
  * The panel's words arrive only once the glass has grown this much (round D): by then it already holds them, so
@@ -208,6 +223,15 @@ internal fun lerp(a: Float, b: Float, t: Float): Float = a + (b - a) * t
  * grows from there into the panel with its foot fixed (GROW). See [LIFT_END].
  */
 internal fun morphRect(tile: Rect, frame: PanelFrame, panelHeight: Float, p: Float): Rect {
+    if (frame.hangs) {
+        // H1: the pill's own top edge is where the list hangs from; it widens and drops in one movement.
+        val grow = growOf(p, hangs = true)
+        val top = lerp(tile.top, frame.top, grow)
+        val height = lerp(tile.height, panelHeight.coerceAtMost(frame.maxHeight), grow)
+        val left = lerp(tile.left, frame.x, grow)
+        val width = lerp(tile.width, frame.width, grow)
+        return Rect(left, top, left + width, top + height)
+    }
     val lift = liftOf(p)
     val grow = growOf(p)
     val bottom = lerp(tile.bottom, frame.bottom, lift)
@@ -251,14 +275,18 @@ fun MorphSurface(
     liquid: Boolean = true,
     brightTile: Boolean = false,
     brightPanel: Boolean = false,
+    /** The resting glass's corner (H1: the house pill is a pill, the dock's tiles are tiles), at most half its height. */
+    tileCorner: androidx.compose.ui.unit.Dp = Radius.tile,
 ) {
     if (tile.isEmpty) return
+    val hangs = frame.hangs
     val glassSeen by rememberUpdatedState(onGlass)
     val density = LocalDensity.current
     val read by rememberUpdatedState(progress)
     val rest by rememberUpdatedState(restAlpha)
-    val shape = remember(density) {
-        MorphShape(from = with(density) { Radius.tile.toPx() }, to = with(density) { Radius.panel.toPx() }) { growOf(read()) }
+    val shape = remember(density, tileCorner, tile.height, hangs) {
+        val from = minOf(with(density) { tileCorner.toPx() }, tile.height / 2f)
+        MorphShape(from = from, to = with(density) { Radius.panel.toPx() }) { growOf(read(), hangs) }
     }
     val tileW = tile.width.roundToInt()
     val tileH = tile.height.roundToInt()
@@ -284,9 +312,10 @@ fun MorphSurface(
                     Box(
                         Modifier
                             .graphicsLayer {
-                                val a = panelAlpha(read())
+                                val a = panelAlpha(read(), hangs)
                                 alpha = a
-                                translationY = (1f - a) * rise
+                                // A hanging list settles downward into place, a rising panel upward.
+                                translationY = (1f - a) * if (hangs) -rise else rise
                             }
                             .pointerInput(Unit) {
                                 awaitPointerEventScope {
@@ -317,7 +346,7 @@ fun MorphSurface(
             .placeLiquid(glass)
             // On the glass-sized node: the resting tile recedes with the header, continuously with the morph.
             .graphicsLayer {
-                alpha = lerp(rest(), 1f, growOf(read()))
+                alpha = lerp(rest(), 1f, growOf(read(), hangs))
                 // Fade the drawing, not an offscreen copy clipped to the glass: the depth outside its edge stays.
                 compositingStrategy = CompositingStrategy.ModulateAlpha
             }
@@ -328,12 +357,12 @@ fun MorphSurface(
                     lerp(
                         if (brightTile) Palette.GlassLight else Palette.Glass,
                         if (brightPanel) Palette.GlassLight else Palette.GlassDense,
-                        growOf(read()),
+                        growOf(read(), hangs),
                     )
                 },
-                depth = { lerp(Depth.tile.value, Depth.panel.value, growOf(read())).dp },
+                depth = { lerp(Depth.tile.value, Depth.panel.value, growOf(read(), hangs)).dp },
                 liquid = glass,
-                clearFinish = { brightPanel || (brightTile && growOf(read()) < 0.5f) },
+                clearFinish = { brightPanel || (brightTile && growOf(read(), hangs) < 0.5f) },
             ),
     ) { (tileMeasurables, panelMeasurables), _ ->
         val p = read()
@@ -351,8 +380,13 @@ fun MorphSurface(
         layout(r - l, b - t) {
             // The tile's words stay at the tile's place in the glass's column; the panel's are pinned to where the
             // open panel stands, so the growing edges reveal them instead of carrying them.
-            words?.place(tile.left.roundToInt() - l, (rect.bottom - tileH).roundToInt() - t)
-            panel?.place(frame.x.roundToInt() - l, (frame.bottom - panelH).roundToInt() - t)
+            if (hangs) {
+                words?.place(tile.left.roundToInt() - l, rect.top.roundToInt() - t)
+                panel?.place(frame.x.roundToInt() - l, frame.top.roundToInt() - t)
+            } else {
+                words?.place(tile.left.roundToInt() - l, (rect.bottom - tileH).roundToInt() - t)
+                panel?.place(frame.x.roundToInt() - l, (frame.bottom - panelH).roundToInt() - t)
+            }
         }
     }
 }

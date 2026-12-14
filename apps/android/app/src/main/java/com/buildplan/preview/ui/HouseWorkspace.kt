@@ -242,18 +242,24 @@ private fun HouseWorkspaceContent(
     when (if (barred) null else sheet) {
         // The stages are the Etapy panel now: the workspace opens it (and closes this request) itself.
         null, Sheet.STAGES, Sheet.COSTS -> Unit
-        Sheet.MENU -> HouseMenuSheet(
+        // H1: over an open house the menu is the house pill's own glass list (ReadyWorkspace); the sheet only where
+        // there is no pill.
+        Sheet.MENU -> if (model.screen !is ScreenState.Ready) HouseMenuSheet(
             model, analyzer, onDismiss = onCloseSheet, onPick = { onOpenHouse(it.key) },
             onAnalyze = onAnalyze, onOpenSheet = onOpenSheet,
-            costsSummary = costs.book?.takeIf { costsShown }?.let {
-                if (costs.readOnly) stringResource(R.string.costs_unavailable)
-                else stringResource(R.string.costs_counter, com.buildplan.preview.costs.MoneyText.format(it.total))
-            },
+            costsSummary = costsSummary(costs, costsShown),
         )
         Sheet.SOURCE -> SourceSheet(model, analyzer, progress, onDismiss = onCloseSheet, onAnalyze = onAnalyze)
         Sheet.GALLERY -> DevelopmentGallerySheet(model, onDismiss = onCloseSheet, onPick = { onOpenHouse(it.key) })
         Sheet.TOOLS -> ToolsSheet(model, onDismiss = onCloseSheet)
     }
+}
+
+/** K1: this house's costs in the house menu — the total, or the recovery prompt; null where costs are not kept. */
+@Composable
+private fun costsSummary(costs: CostsViewModel, shown: Boolean): String? = costs.book?.takeIf { shown }?.let {
+    if (costs.readOnly) stringResource(R.string.costs_unavailable)
+    else stringResource(R.string.costs_counter, com.buildplan.preview.costs.MoneyText.format(it.total))
 }
 
 @Composable
@@ -357,12 +363,31 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
     val view = progress.view
     val motion = LocalMotionPolicy.current
 
+    // H1: the house pill grows into the glass list of houses — the house menu over an open house. Asked through the
+    // shell (Sheet.MENU), so Back, a rotation and the launch extra treat it as the menu they always were.
+    val switcherAsked = sheet == Sheet.MENU && !model.guestMode
+    val switcherMorph = remember { Animatable(if (switcherAsked) 1f else 0f) }
+    LaunchedEffect(switcherAsked, motion.reduced) {
+        val to = if (switcherAsked) 1f else 0f
+        if (motion.reduced) switcherMorph.snapTo(to) else switcherMorph.animateTo(to, if (switcherAsked) motion.morphOpen() else motion.morphClose())
+    }
+    // The glass is out of the pill: the pill itself stands aside (the list's glass IS the pill until it is home).
+    val switcherOut by remember(switcherAsked) { derivedStateOf { switcherAsked || switcherMorph.value > 0f } }
+    var pillSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+
     // The menu's "Etapy" and the STAGES launch extra open the Etapy panel: one place for the stages, not two.
     LaunchedEffect(sheet) {
         if (sheet == Sheet.STAGES) {
             onCloseSheet()
             detailsOpen = false
             openName = DockPanel.STAGES.name
+        }
+    }
+    // One thing open at a time: the house list sends a dock panel, the "+" menu and the details home.
+    LaunchedEffect(switcherAsked) {
+        if (switcherAsked) {
+            openName = null
+            detailsOpen = false
         }
     }
     LaunchedEffect(selected) { if (selected == null) detailsOpen = false }
@@ -425,6 +450,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         if (motion.reduced || context.costCard.alive) costMorph.snapTo(to) else costMorph.animateTo(to, if (costMenuOpen) motion.morphOpen() else motion.morphClose())
     }
     if (!context.costsShown && costMenuOpen) LaunchedEffect(Unit) { costMenuOpen = false }
+    if (switcherAsked && costMenuOpen) LaunchedEffect(Unit) { costMenuOpen = false }
     BackHandler(enabled = costMenuOpen) { costMenuOpen = false }
 
     BackHandler(enabled = open != null) { openName = null }
@@ -527,7 +553,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
             scene = scene,
             model = model,
             modifier = Modifier.fillMaxSize(),
-            modalChrome = focus != null || costMenuOpen || context.costsOverlay,
+            modalChrome = focus != null || costMenuOpen || context.costsOverlay || switcherOut,
             onStatisticsTap = if (focus == null) null else onTap@{ x, y ->
                 if (chartTap.consume(x, y) || !model.statisticsFloorReady) return@onTap
                 val at = focus.storey(choices) ?: return@onTap
@@ -552,7 +578,9 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
             Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(chromeInsets)
-                .padding(Space.m),
+                .padding(Space.m)
+                // Under the open house list the chrome is not there for TalkBack either: the list is modal.
+                .then(if (switcherAsked) Modifier.clearAndSetSemantics { } else Modifier),
         ) {
             val density = LocalDensity.current
             val gap = with(density) { Space.s.toPx() }
@@ -626,7 +654,12 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
                 verticalArrangement = Arrangement.spacedBy(Space.s),
             ) {
                 val pillWidth = (headerWidth - buttons).coerceAtLeast(0.dp)
-                Box(Modifier.widthIn(max = pillWidth)) { HousePill(scene, context) }
+                Box(
+                    Modifier
+                        .widthIn(max = pillWidth)
+                        .onSizeChanged { pillSize = it }
+                        .graphicsLayer { alpha = if (switcherOut) 0f else 1f },
+                ) { HousePill(scene, context) }
                 statisticsBook?.let { book ->
                     androidx.compose.runtime.key(book.houseId) {
                         SpendingHeader(
@@ -798,6 +831,47 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
             )
         }
 
+        // H1: the house list, grown out of the pill, over everything else in the workspace (its shade takes the gesture).
+        if (switcherOut && pillSize.width > 0 && !model.guestMode) {
+            val pill = Rect(chromeLeft + margin, chromeTop + margin, chromeLeft + margin + pillSize.width, chromeTop + margin + pillSize.height)
+            val hostW = constraints.maxWidth.toFloat()
+            val hostH = constraints.maxHeight.toFloat()
+            val ime = WindowInsets.ime.getBottom(windowDensity)
+            val frame = SwitcherLayout.frame(
+                pill = pill,
+                spaceRight = hostW - chromeRight - margin,
+                spaceBottom = hostH - chromeBottom - margin,
+                maxWidth = with(windowDensity) { SWITCHER_MAX_WIDTH.toPx() },
+                maxHeight = with(windowDensity) { SWITCHER_MAX_HEIGHT.toPx() },
+                footClear = with(windowDensity) { (Sizes.tile + Space.s).toPx() },
+                gap = with(windowDensity) { Space.s.toPx() },
+                keyboardTop = if (ime > chromeBottom) hostH - ime else null,
+            )
+            SwitcherShade(switcherMorph, switcherAsked, onClose = onCloseSheet)
+            val pillShown by remember { derivedStateOf { switcherMorph.value < 1f } }
+            MorphSurface(
+                progress = { switcherMorph.value },
+                tile = pill,
+                frame = frame,
+                tileShown = pillShown,
+                panelShown = true,
+                tileContent = { HousePillRow(scene, context) },
+                panelContent = {
+                    HouseSwitcherPanel(
+                        preview = model,
+                        analyzer = context.analyzer,
+                        costsSummary = costsSummary(context.costs, context.costsShown),
+                        onPick = { context.onOpenHouse(it.key) },
+                        onOpenSheet = context.onOpenSheet,
+                        onOpenTask = context.onAnalyze,
+                        onClose = onCloseSheet,
+                    )
+                },
+                brightTile = true,
+                tileCorner = Radius.pill,
+            )
+        }
+
         AnimatedVisibility(
             visible = details,
             enter = if (sidePanel) motion.panelEnter(TransformOrigin(1f, 0.5f)) else motion.sheetEnter(),
@@ -901,22 +975,15 @@ private fun DockGlass(
 }
 
 /**
- * The house pill: the house, by its short name; a discreet badge for what it
- * is (the demonstration model, a scene from the developer gallery); and the
- * chevron that says it opens the houses. The full name and what the model is
- * stand in the house menu it opens.
+ * The house pill: the app's logo (H1, OWNER: "in the top-left corner, by the house name, the app's logo"), the house
+ * by its short name, a discreet badge for what it is (the demonstration model, a scene from the developer gallery),
+ * and the chevron that says the houses open out of it. A tap grows this glass into the list of houses
+ * ([HouseSwitcherPanel]); a long press is the hidden guest-mode switch. In guest mode it is the house's name only.
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun HousePill(scene: ModelScene, context: Context) {
     val entry = context.model.scenes.firstOrNull { it.key == scene.key }
-    val badge = when {
-        entry == null -> null
-        entry.showcase -> stringResource(R.string.badge_demo)
-        entry.isDevelopment -> stringResource(R.string.badge_gallery)
-        else -> null
-    }
-    val name = entry?.shortTitle ?: scene.title
     val kind = when {
         entry == null -> null
         entry.showcase -> stringResource(R.string.house_showcase_kind)
@@ -933,24 +1000,43 @@ private fun HousePill(scene: ModelScene, context: Context) {
         android.widget.Toast.makeText(appContext, if (guest) switchedToFull else switchedToGuest, android.widget.Toast.LENGTH_SHORT).show()
     }
     GlassSurface(shape = RoundedCornerShape(Radius.pill), bright = true) {
-        Row(
+        HousePillRow(
+            scene,
+            context,
             Modifier
-                .heightIn(min = Sizes.touch)
                 .combinedClickable(
                     role = Role.Button,
                     onClickLabel = if (guest) null else stringResource(R.string.house_pill_open),
                     onLongClick = toggleGuest,
                 ) { if (!guest) context.onOpenSheet(Sheet.MENU) }
-                .semantics(mergeDescendants = true) { if (kind != null) stateDescription = kind }
-                .padding(start = Space.m, end = Space.m),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Space.s),
-        ) {
-            Icon(ShellIcons.house, contentDescription = null, tint = glassInk(), modifier = Modifier.size(Sizes.iconSmall))
-            Text(name, style = MaterialTheme.typography.titleSmall, color = glassInk(), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            if (badge != null && !guest) Badge(badge)
-            if (!guest) Icon(ShellIcons.chevronDown, contentDescription = null, tint = glassMuted(), modifier = Modifier.size(Sizes.iconSmall))
-        }
+                .semantics(mergeDescendants = true) { if (kind != null) stateDescription = kind },
+        )
+    }
+}
+
+/** The pill's words, the same at rest and on the glass growing out of it into the list. */
+@Composable
+private fun HousePillRow(scene: ModelScene, context: Context, modifier: Modifier = Modifier) {
+    val entry = context.model.scenes.firstOrNull { it.key == scene.key }
+    val badge = when {
+        entry == null -> null
+        entry.showcase -> stringResource(R.string.badge_demo)
+        entry.isDevelopment -> stringResource(R.string.badge_gallery)
+        else -> null
+    }
+    val name = entry?.shortTitle ?: scene.title
+    val guest = context.model.guestMode
+    Row(
+        modifier
+            .heightIn(min = Sizes.touch)
+            .padding(start = LOGO_INSET, end = Space.m),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Space.s),
+    ) {
+        AppLogo(Modifier.size(LOGO_SIZE))
+        Text(name, style = MaterialTheme.typography.titleSmall, color = glassInk(), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        if (badge != null && !guest) Badge(badge)
+        if (!guest) Icon(ShellIcons.chevronDown, contentDescription = null, tint = glassMuted(), modifier = Modifier.size(Sizes.iconSmall))
     }
 }
 

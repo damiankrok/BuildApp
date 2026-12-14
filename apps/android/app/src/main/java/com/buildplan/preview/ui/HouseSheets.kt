@@ -73,6 +73,9 @@ import com.buildplan.preview.scene.SceneSourceKind
  * (the analyzer's history, failures kept) are one row at the foot, the way to
  * the developer gallery; a gallery scene that is open is listed here too, so
  * the owner always sees which house the workspace shows.
+ *
+ * H1: over an open house the house pill's own glass list ([HouseSwitcher]) is the house menu; this sheet stands in
+ * for it only where there is no pill (a house that failed to load).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -87,67 +90,97 @@ fun HouseMenuSheet(
     costsSummary: String? = null,
 ) {
     HouseSheet(onDismiss) {
-        val openKey = preview.scene?.key
         val menuScroll = rememberScrollState()
         Column(Modifier.fillMaxWidth().fadeBelowFold(menuScroll, Palette.Sheet).verticalScroll(menuScroll).padding(bottom = Space.xl)) {
             PanelGroupLabel(stringResource(R.string.house_saved_heading))
-            val openDevelopment = preview.scenes.firstOrNull { it.key == openKey && it.isDevelopment }
-            for (entry in preview.houses + listOfNotNull(openDevelopment)) {
-                val current = entry.key == openKey
-                val download = analyzer.downloads.firstOrNull { it.key == entry.key }
-                val limited = download != null && (download.unresolvedCount > 0 || download.warningsCount > 0)
-                val stateText = stringResource(if (current) R.string.house_saved_current else R.string.state_not_selected)
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 64.dp)
-                        .clickable(role = Role.RadioButton, onClick = { onPick(entry) })
-                        .semantics(mergeDescendants = true) { stateDescription = stateText }
-                        .background(if (current) Palette.Well else androidx.compose.ui.graphics.Color.Transparent)
-                        .padding(horizontal = Space.l, vertical = Space.s),
-                    horizontalArrangement = Arrangement.spacedBy(Space.m),
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(entry.title, style = MaterialTheme.typography.bodyLarge, color = Palette.Ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            when {
-                                entry.showcase -> entry.subtitle
-                                entry.isDevelopment -> stringResource(R.string.house_status_development)
-                                else -> stringResource(statusRes(entry.source, limited))
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Palette.InkMuted,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    if (current) Icon(ShellIcons.check, contentDescription = null, tint = Palette.Accent, modifier = Modifier.size(Sizes.icon))
-                }
-            }
+            HouseRows(preview, analyzer, onPick)
             LineButton(stringResource(R.string.house_add_action), onClick = onAnalyze, icon = ShellIcons.link, modifier = Modifier.padding(horizontal = Space.l, vertical = Space.s))
             PanelRule()
-            PanelGroupLabel(stringResource(R.string.menu_this_house))
-            MenuRow(ShellIcons.stages, stringResource(R.string.stages_title), onClick = { onOpenSheet(Sheet.STAGES) })
-            MenuRow(ShellIcons.page, stringResource(R.string.menu_source), onClick = { onOpenSheet(Sheet.SOURCE) })
-            // K1: this house's recorded costs — the list, with the total said here (absent where costs are not kept).
-            costsSummary?.let { summary ->
-                MenuRow(ShellIcons.receipt, stringResource(R.string.menu_costs), onClick = { onOpenSheet(Sheet.COSTS) }, supporting = summary)
-            }
-            // The analyzer's history apart from ordinary use: one quiet row, never the house list itself (MARCOWKI-UI).
-            val development = preview.developmentScenes.size
-            if (development > 0) {
-                PanelRule()
-                MenuRow(
-                    ShellIcons.cube,
-                    stringResource(R.string.menu_gallery),
-                    onClick = { onOpenSheet(Sheet.GALLERY) },
-                    supporting = pluralStringResource(R.plurals.menu_gallery_detail, development, development),
-                )
-            }
+            ThisHouseRows(preview, onOpenSheet, costsSummary)
         }
     }
 }
+
+/**
+ * The houses on this phone, one row each (H1: shared by the house pill's glass list and the menu sheet that stands
+ * in for it while no house is open): the title, one quiet status line, and the open one marked with a check and
+ * said "otwarty" — a mark and a word, never the colour alone. Tapping the open house changes nothing.
+ */
+@Composable
+internal fun HouseRows(preview: PreviewViewModel, analyzer: AnalyzerViewModel, onPick: (SceneEntry) -> Unit) {
+    val openKey = preview.scene?.key
+    val openDevelopment = preview.scenes.firstOrNull { it.key == openKey && it.isDevelopment }
+    val openWord = stringResource(R.string.house_open_state)
+    val openLabel = stringResource(R.string.house_open_action)
+    for (entry in preview.houses + listOfNotNull(openDevelopment)) {
+        val current = entry.key == openKey
+        val download = analyzer.downloads.firstOrNull { it.key == entry.key }
+        val limited = download != null && (download.unresolvedCount > 0 || download.warningsCount > 0)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = HOUSE_ROW_HEIGHT)
+                .clickable(role = Role.Button, onClickLabel = if (current) null else openLabel, onClick = { onPick(entry) })
+                .semantics(mergeDescendants = true) { if (current) stateDescription = openWord }
+                .background(if (current) Palette.Well else androidx.compose.ui.graphics.Color.Transparent)
+                .padding(horizontal = Space.l, vertical = Space.s),
+            horizontalArrangement = Arrangement.spacedBy(Space.m),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    entry.title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = Palette.Ink,
+                    fontWeight = if (current) androidx.compose.ui.text.font.FontWeight.SemiBold else null,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    when {
+                        entry.showcase -> entry.subtitle
+                        entry.isDevelopment -> stringResource(R.string.house_status_development)
+                        else -> stringResource(statusRes(entry.source, limited))
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Palette.InkMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (current) Icon(ShellIcons.check, contentDescription = null, tint = Palette.Accent, modifier = Modifier.size(Sizes.icon))
+        }
+    }
+}
+
+/**
+ * The ways to this house's other matters — its stages, its source, its costs (with the total; absent where costs are
+ * not kept) — and, apart from ordinary use, the developer gallery (MARCOWKI-UI).
+ */
+@Composable
+internal fun ThisHouseRows(preview: PreviewViewModel, onOpenSheet: (Sheet) -> Unit, costsSummary: String?) {
+    PanelGroupLabel(stringResource(R.string.menu_this_house))
+    MenuRow(ShellIcons.stages, stringResource(R.string.stages_title), onClick = { onOpenSheet(Sheet.STAGES) })
+    MenuRow(ShellIcons.page, stringResource(R.string.menu_source), onClick = { onOpenSheet(Sheet.SOURCE) })
+    // K1: this house's recorded costs — the list, with the total said here (absent where costs are not kept).
+    costsSummary?.let { summary ->
+        MenuRow(ShellIcons.receipt, stringResource(R.string.menu_costs), onClick = { onOpenSheet(Sheet.COSTS) }, supporting = summary)
+    }
+    // The analyzer's history apart from ordinary use: one quiet row, never the house list itself (MARCOWKI-UI).
+    val development = preview.developmentScenes.size
+    if (development > 0) {
+        PanelRule()
+        MenuRow(
+            ShellIcons.cube,
+            stringResource(R.string.menu_gallery),
+            onClick = { onOpenSheet(Sheet.GALLERY) },
+            supporting = pluralStringResource(R.plurals.menu_gallery_detail, development, development),
+        )
+    }
+}
+
+/** A house's row: the title and one status line, at least this tall. */
+private val HOUSE_ROW_HEIGHT = 60.dp
 
 /**
  * The developer gallery (MARCOWKI-UI): every scene shipped for development and review, in the exporter's order, each
@@ -222,7 +255,7 @@ fun DevelopmentGallerySheet(preview: PreviewViewModel, onDismiss: () -> Unit, on
 
 /** A row of the menu: an icon, the matter's name, and the way to it — or, disabled, the word that it is not built yet. */
 @Composable
-private fun MenuRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: (() -> Unit)?, supporting: String? = null) {
+internal fun MenuRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: (() -> Unit)?, supporting: String? = null) {
     val enabled = onClick != null
     Row(
         verticalAlignment = Alignment.CenterVertically,
