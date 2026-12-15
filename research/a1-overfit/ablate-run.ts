@@ -2,6 +2,7 @@
  * Stage A1 (audit only) — one house through the phone's path, then replays of its solver on the SAME reading.
  *
  *   dump:   npx vite-node research/a1-overfit/ablate-run.ts -- --mode dump   --url <page> --cache <dir> --house <h> --out <dir>
+ *   (add --online to fetch a page whose bytes are not cached yet; the bytes land in --cache, outside the repository)
  *   replay: npx vite-node research/a1-overfit/ablate-run.ts -- --mode replay --url <page> --cache <dir> --house <h> --in <dumpDir> --out <dir>
  *
  * `dump` runs `runAnalysis` exactly as `apps/local-analyzer/src/local.ts` does (localDescribe ON, preferOriginalSheets)
@@ -87,7 +88,7 @@ function summarise(run: Any): Any {
 
 const opts = (): Any => ({
   adapters: [archonAdapter, genericProjectPageAdapter], cache: fileByteCache(opt('cache') as string),
-  offline: true, recogniser, content, assetConcurrency: 3, preferOriginalSheets: true, localDescribe: 'ON',
+  offline: !argv.includes('--online'), recogniser, content, assetConcurrency: 3, preferOriginalSheets: true, localDescribe: 'ON',
 })
 
 const t0 = Date.now()
