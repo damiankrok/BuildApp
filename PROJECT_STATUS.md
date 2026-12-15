@@ -44,7 +44,8 @@
     morph rest/open/monotonic, growth from the first frame, inline link entry uses the task's methods, no forked
     check); `lintDebug` 0 errors; `previewApks` 1397. On emulator-5570 (API 29, software GL, no live glass — matte
     path): pill closed, list open (font 1.0; font 1.3 with animations 0), keyboard up (font 1.0 and 1.3: the foot with
-    the field stays above it), an http link refused with the task's own message, link field filled. Screens `h1/after-*.png`.
+    the field stays above it), an http link refused with the task's own message, the field filled (the task's saved last link, set in its prefs
+    for the capture and removed after) with "Analizuj" enabled. Screens `h1/after-*.png`.
   - NOT checked: a real phone; the API 31+ live-glass path of the list; the morph's in-between frames and timing; the
     "Wklej" button with a real clipboard (the emulator offers no clipboard tool); starting a real analysis inline
     (no network run, so no house was added); TalkBack itself; landscape; the device tests in `androidTest` that open
