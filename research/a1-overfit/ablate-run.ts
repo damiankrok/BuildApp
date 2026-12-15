@@ -67,6 +67,12 @@ function summarise(run: Any): Any {
       roofOpenings: m.roofOpenings.length, balconies: m.balconies.length, terraces: m.terraces.length, wallPanels: m.wallPanels.length,
     },
     roofKinds: countBy(m.roofs as Any[], (r) => r.kind),
+    modules: countBy([...(m.windows as Any[]), ...(m.doors as Any[]), ...(m.rooflights as Any[])], (e) => e.module?.type ?? 'NONE'),
+    roofModules: { roofsWithAssembly: (m.roofs as Any[]).filter((r) => r.assembly).length, planeAssemblies: (m.assemblies as Any[]).filter((a) => a.kind === 'ROOF' && a.module).length },
+    ridgeAxes: (m.roofs as Any[]).map((r) => `${r.kind}:${r.ridgeAxis ?? '-'}`),
+    wallPanelRoles: countBy(m.wallPanels as Any[], (p) => p.role),
+    facadeAssemblies: countBy((run.reconstruction.building.assemblies ?? []) as Any[], (a) => a.kind),
+    pitches: (m.roofs as Any[]).map((r) => r.pitchDeg).concat((m.roofPlanes as Any[]).map((p) => p.pitchDeg)),
     roofsAssumed: (m.roofs as Any[]).filter((r) => JSON.stringify(r).includes('ASSUMED')).length,
     roofPlanesAssumed: (m.roofPlanes as Any[]).filter((r) => JSON.stringify(r).includes('ASSUMED')).length,
     roofOpeningKinds: countBy(m.roofOpenings as Any[], (r) => r.kind),
@@ -95,6 +101,11 @@ try {
   } else {
     const dir = resolve(opt('in') as string)
     const pkg = SourcePackageSchema.parse(ungz(dir, 'pkg'))
+    // ablation of the page's own figures: --strip-facts footprint_area,garage_area | ALL, --strip-rooms (the room table).
+    // The metric evidence was read with them (it is reused, not re-read): only the solver and later lose them.
+    const strip = (opt('strip-facts') ?? '').split(',').filter(Boolean)
+    if (strip.length > 0) (pkg as Any).publishedFacts = (pkg.publishedFacts as Any[]).filter((f) => !(strip.includes('ALL') || strip.includes(f.key)))
+    if (argv.includes('--strip-rooms')) (pkg as Any).publishedRooms = []
     const graph = ungz(dir, 'graph')
     const metrics = ungz(dir, 'metrics')
     run = await runAnalysis({ kind: 'PACKAGE', pkg, graph: graph as never }, { ...opts(), reuseMetrics: metrics } as never)
