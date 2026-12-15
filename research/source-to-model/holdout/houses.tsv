@@ -1,0 +1,20 @@
+# Stage A2 holdout: 12 ARCHON project pages never used in analyzer development. Chosen 2026-12-15 BEFORE any analyzer run on them.
+# Candidates: a seeded shuffle (sha256('A2-holdout-candidates:'+url)) of holdout/pool.txt, one address per family, after dropping every
+# family in holdout/excluded-families*.txt, every family whose address appears anywhere in the repository or in earlier scratch caches
+# (408 families), semi-detached/terraced/two-family slugs and non-houses. 147 candidate pages were read for their stated facts; the
+# twelve below were picked from those for diversity. Columns: name, url, set (inspect = may be debugged in detail; sealed = numbers only,
+# kept untouched for a later fix stage), why chosen (page facts as stated: storeys, roof, garage, footprint).
+# 'jaskolka' follows docs/ADR-H7: a wall dormer whose front continues the facade (over an entrance). No eyebrow ('wole oko') dormer
+# was found among the 147 candidates; dabrowkach has arched-window gable dormers, the nearest case.
+robiniach	https://www.archon.pl/projekty-domow/projekt-dom-w-robiniach-ver-2-m24d1f70687c5f	inspect	small (86.65 m2), attic, hip roof 42 deg, front wall dormer (jaskolka) over the entrance with a balcony, two chimneys, no garage
+dziewannie	https://www.archon.pl/projekty-domow/projekt-dom-w-dziewannie-2-p-ver-3-mf07239be0a5df	inspect	attic, gable 42 deg plus 24 deg (two ridge heights: lower garage roof), side gable with balcony, rooflights, bay, attached garage
+bursztynkach	https://www.archon.pl/projekty-domow/projekt-dom-w-bursztynkach-m5a2236a9a9062	inspect	attic, gable 37 deg, wide box (flat-roof) dormer on the front, rooflights, attached garage under a flat roof
+diaskiach	https://www.archon.pl/projekty-domow/projekt-dom-w-diaskiach-mba8245b8f6dc3	inspect	two full storeys (pietrowy), flat roof, integrated double garage, large glazing
+kalateach	https://www.archon.pl/projekty-domow/projekt-dom-w-kalateach-2-ver-2-mf861f748a1880	inspect	attic, hip roof 38 deg, front gable wall dormer, rooflight, integrated double garage, bay window
+jalowcach	https://www.archon.pl/projekty-domow/projekt-dom-w-jalowcach-3-g2-m1b326759c3f70	inspect	single storey (parterowy), large (202.19 m2), gable 30 deg plus a flat-roofed front volume with the double garage, three chimneys
+andromedach	https://www.archon.pl/projekty-domow/projekt-dom-w-andromedach-p-ver-2-m41e23a65d5a97	sealed	smallest (60.01 m2), attic, gable 40 deg without eaves, modern box/shed dormers, no garage
+kliwiach	https://www.archon.pl/projekty-domow/projekt-dom-w-kliwiach-10-g2-m7e12454d33be2	sealed	largest (289.57 m2), single storey, gable 35 deg with a cross gable over a glazed gable wall, double garage
+galuszkach	https://www.archon.pl/projekty-domow/projekt-dom-w-galuszkach-g2-m94826707b796c	sealed	single storey, hip roof 30 deg, 239.4 m2, integrated double garage
+plumeriach	https://www.archon.pl/projekty-domow/projekt-dom-w-plumeriach-e-ver-2-md0e26c471a7c5	sealed	single storey, flat roof, 110.46 m2, no garage
+ipomeach	https://www.archon.pl/projekty-domow/projekt-dom-w-ipomeach-mfdc21a3cc249f	sealed	attic, gable 40 deg plus 35 deg, cross gable with a large glazed gable, garage under the main roof
+dabrowkach	https://www.archon.pl/projekty-domow/projekt-dom-w-dabrowkach-g2p-ver-2-m91c2058424fa3	sealed	attic, hip roof 38 deg, gable dormers with arched windows and a hipped dormer, double garage, bay
