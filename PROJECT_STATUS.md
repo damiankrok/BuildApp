@@ -12,6 +12,46 @@
 
 ## Current summary (read first)
 
+- **Stage H1 (2026-12-15, branch `h1-house-switcher` from main 92da9155, not merged, not pushed; APK 1397 built): the
+  house pill carries the app's logo and grows into a glass list of houses with adding a house by link inline.**
+  OWNER: "Improve the place where you add a link and the list of houses. In the top-left corner, by the house name,
+  the app's logo, and then the glass list of houses slides out."
+  - Before (main, emulator-5570 411 × 914 dp): the pill had a house outline icon; a tap opened an opaque bottom sheet
+    (six house rows of up to three lines, a "Dodaj dom z linku" outline button that left the house for the full
+    analysis screen, "Ten dom" rows). Screens `h1/before-*.png`.
+  - Pill (`ui/HouseWorkspace.kt` `HousePill`/`HousePillRow`): the house icon replaced by `AppLogo` (`ui/HouseSwitcher.kt`):
+    the OWNER's mark drawn from `ui/brand` vector layers on its own 28 dp night-blue tile (as on the launcher; the
+    white-and-warm mark does not read on light glass by itself), rasterised once per size. Name, "Demo" badge,
+    chevron, guest-mode long press, TalkBack kind unchanged; in guest mode a tap still does nothing.
+  - House list (`ui/HouseSwitcher.kt`, `ui/Dock.kt`): the pill's glass grows into the list — `MorphSurface` gained a
+    hanging path (`PanelFrame.hangs`, `growOf(p, hangs)`, `tileCorner`), the dock's springs, a cut with animations off.
+    Frame by arithmetic (`SwitcherLayout`): from the pill's top-left, width min(space, 420 dp), down to the dock's row,
+    ≤ 640 dp, above the keyboard. Modal: light shade that takes the gesture and closes, Back closes first, chrome under
+    it out of TalkBack's tree, the header capsule and pills fade out with the morph (one glass layer). Head outside the
+    scroll (logo, "Domy na tym telefonie", chevron up); houses (60 dp rows, two-line title, one muted status line;
+    open one: mint check, heavier title, "otwarty"; brought into view on open) and the gallery row scroll, faded at
+    both cuts; at the foot "Dodaj dom z linku": field + "Wklej", "Więcej ›" (the analysis task: settings, details),
+    "Analizuj" — the same `AnalyzerViewModel.onLinkChange` / `pasteLink` / `analyze` as the task (one validation; no
+    configured analyzer → opens the task); a run in progress or failed is said under it (`AnalysisLine`); then
+    "Ten dom" as three tiles (Etapy, Źródło, Koszty with the total). Asked through the shell's `Sheet.MENU`, so the
+    launch extra, rotation and Back keep working; the opaque `HouseMenuSheet` now only stands in where there is no pill
+    (a house that failed to load); its rows are the shared `HouseRows` / `ThisHouseRows` / `GalleryRow`.
+  - `AnalyzerScreen`: the head carries the logo by the title; "Wklej" in ink. No other change.
+  - Strings: added `house_open_state`, `house_open_action`, `switcher_close`, `switcher_link_placeholder`,
+    `switcher_analyze`, `switcher_more`, `switcher_more_label`, `switcher_stages`, `switcher_source`; removed the unused
+    `house_saved_current`, `state_not_selected`. `fadeContentBelowFold` can also fade the top cut. No new dependency.
+  - Checked: Android unit tests 724 (3 skipped, 0 failed) (new `HouseSwitcherTest` 6: frame width/cap/keyboard/tiny window, hanging
+    morph rest/open/monotonic, growth from the first frame, inline link entry uses the task's methods, no forked
+    check); `lintDebug` 0 errors; `previewApks` 1397. On emulator-5570 (API 29, software GL, no live glass — matte
+    path): pill closed, list open (font 1.0; font 1.3 with animations 0), keyboard up (font 1.0 and 1.3: the foot with
+    the field stays above it), an http link refused with the task's own message, link field filled. Screens `h1/after-*.png`.
+  - NOT checked: a real phone; the API 31+ live-glass path of the list; the morph's in-between frames and timing; the
+    "Wklej" button with a real clipboard (the emulator offers no clipboard tool); starting a real analysis inline
+    (no network run, so no house was added); TalkBack itself; landscape; the device tests in `androidTest` that open
+    the analysis task by the menu's "Dodaj dom z linku" button (that row is now the inline field; they were not run).
+    The emulator's display froze twice after the keyboard appeared (host GL), so typed-text screens were read back
+    through the accessibility tree. Device state restored (font 1.3, animations 1, prefs and costs from backup).
+
 - **Local URL analysis (2026-12-14, `codex/statystyki-przekroj`, ARM64 owner test APK v11).**
   The phone build embeds OCR and image classification. Replaying six ARCHON projects produced six models, up from four. All have open questions.
   See [measurements, reproduction steps and limits](stage-reports/AUDYT_ANALIZATORA_V11.md). Performance and native runtime on a physical phone remain unverified.
