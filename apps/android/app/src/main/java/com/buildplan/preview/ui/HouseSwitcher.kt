@@ -207,9 +207,8 @@ internal fun HouseSwitcherPanel(
         Column(
             Modifier
                 .weight(1f, fill = false)
-                .fadeContentBelowFold(scroll)
-                .verticalScroll(scroll)
-                .padding(bottom = Space.xs),
+                .fadeContentBelowFold(scroll, alsoAbove = true)
+                .verticalScroll(scroll),
         ) {
             HouseRows(preview, analyzer, onPick)
             GalleryRow(preview, onOpenSheet)

@@ -315,10 +315,23 @@ fun Modifier.fadeBelowFold(scroll: androidx.compose.foundation.gestures.Scrollab
  * K1.6: the same signal on glass whose colour is not one colour (the frosted cost card): the last rows themselves
  * fade out into the glass, instead of a band of a fixed colour being laid over them.
  */
-fun Modifier.fadeContentBelowFold(scroll: androidx.compose.foundation.gestures.ScrollableState, height: Dp = 32.dp): Modifier =
+fun Modifier.fadeContentBelowFold(
+    scroll: androidx.compose.foundation.gestures.ScrollableState,
+    height: Dp = 32.dp,
+    /** H1: also fade the rows cut at the top, under a head that stands outside the scroll. */
+    alsoAbove: Boolean = false,
+): Modifier =
     graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
         .drawWithContent {
             drawContent()
+            if (alsoAbove && scroll.canScrollBackward) {
+                val h = height.toPx() / 2f
+                drawRect(
+                    brush = Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = 0f, endY = h),
+                    size = Size(size.width, h),
+                    blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+                )
+            }
             if (scroll.canScrollForward) {
                 val h = height.toPx()
                 drawRect(
