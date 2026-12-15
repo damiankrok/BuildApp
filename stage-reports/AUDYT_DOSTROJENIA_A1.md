@@ -24,13 +24,13 @@ nie zostało zmienione. W repozytorium przybył tylko ten raport i skrypt badawc
    zgadza się z powierzchnią zabudowy podaną na stronie (±8 % / ±6 %). Bez tej liczby Lucerna ma 8 m² zamiast 95,
    Rukola 58 zamiast 108, a Jabłonki tracą piętro. Zgodność powierzchni nie świadczy więc o poprawności tych
    domów, bo ta sama liczba wybrała wynik. Werbena, Lucerna i Rukola bez wysokości budynku ze strony tracą cały dach.
-6. **Na nowych domach jest dużo gorzej.** Z 6 losowo wybranych projektów ARCHON, na których nikt nie pracował,
-   model powstał w 2, a 4 skończyły się odmową. Jeden z dwóch modeli ma skalę wziętą z powierzchni ze strony
-   i nie ma drzwi zewnętrznych. Na 9 domach rozwojowych model powstaje w 9.
-5. **Najbardziej dostrojone elementy**, w kolejności:: odczyty ratunkowe z 14.12 (pod Lucernę, Rukolę i Jabłonki),
+5. **Najbardziej dostrojone elementy**, w kolejności: odczyty ratunkowe z 14.12 (pod Lucernę, Rukolę i Jabłonki),
    okno grubości pasm ścian i udział ścian w bryle (z okresu Marcówek), rama szczytowa (Marcówki), progi otworów
    i bram, reguły EXTERIOR-COMPLETE (Bakopy). Ranking z dowodami jest w części 4. Wiele innych stałych przy
    ±20–30 % nie zmienia niczego.
+6. **Na nowych domach jest dużo gorzej.** Z 6 losowo wybranych projektów ARCHON, na których nikt nie pracował,
+   model powstał w 2, a 4 skończyły się odmową. Jeden z dwóch modeli ma skalę wziętą z powierzchni ze strony
+   i nie ma drzwi zewnętrznych. Na 9 domach rozwojowych model powstaje w 9.
 
 Co zmierzono, a co wynika tylko z czytania kodu, jest zaznaczone przy każdej tezie: **[pomiar]** albo **[kod]**.
 
@@ -141,9 +141,8 @@ Telefon dostaje sześć gotowych scen: każdą pozycję `scenes.ts` z polem `sho
 
 Model wzorcowy odrysowany ręcznie (`reference-marcowki`, scena `marcowki`, `scenes.ts:913`) **nie trafia do APK**.
 Pokazywana scena nie jest jednak także dzisiejszym wynikiem analizatora. To jego zamrożony wynik z listopada
-z dwiema warstwami ręcznych poprawek. Dzisiejszy lokalny bieg na Marcówkach daje model zgodny z nią co do bryły.
-Etap L1 sprawdził, że różnią się tylko wykończenia (`stage-reports/artifacts/v3650/STAGE_L1.md:33`), ale skróty
-są inne. Pozostałe pięć scen (Bakopy, Lucerna, Rukola, Werbena, Jabłonki) to biegi przez **API** z nagranymi
+z dwiema warstwami ręcznych poprawek. Według etapu L1 (8.12) lokalny bieg na Marcówkach daje tę samą bryłę i różni się tylko wykończeniami
+(`stage-reports/artifacts/v3650/STAGE_L1.md:33`). Skróty modeli nie są jednak identyczne. Pozostałe pięć scen (Bakopy, Lucerna, Rukola, Werbena, Jabłonki) to biegi przez **API** z nagranymi
 odpowiedziami czytnika (H5/H7), a nie wyniki ścieżki lokalnej.
 
 **Czy wynik analizatora jest gdzieś porównywany z wzorcem, zastępowany nim albo do niego poprawiany?** W kodzie
@@ -166,7 +165,7 @@ reguła z uzasadnieniem fizycznym. „Zmienione domy” to liczba domów z 9, w 
 | 5 | **Progi rodzin otworów**: brama od `VEHICLE_DOOR_MIN_WIDTH_M = 2.2`, okno wielodzielne od `MULTI_PANEL_MIN_WIDTH_M = 2.0`, drzwi do `DOOR_MAX_WIDTH_M = 1.3` (`reconstruction/src/v2/opening-reading.ts:244-310`). | Wartości z Analyzer v2 (59d56761, 7e018286, kandydat Marcówek), nazwane w refaktorze d789e7ad. Reguła „brama w ścianie garażu w każdej bryle” (d62268bc, v3.45) w komentarzu `:336-337` opisuje bramę 2,75 m w ścianie bryły głównej, czyli bramę Marcówek. | 2,2→2,6 m: znikają bramy Lucerny (2,40), Werbeny (2,40) i Jabłonek (2,51, choć rysunek podaje 2,75). Bramy Marcówek (2,75), Rukoli (2,80) i Bakop (5,02) zostają. Próg okna wielodzielnego 2,0→2,4 zmienia 2 z 5 przeszkleń Marcówek. Próg drzwi 1,3→1,5 zmienia Werbenę, Klematisy i Zefiranty. W drugą stronę (1,8 m; 1,1 m; 1,6 m) zmiany są małe. | **(b)/(c)**: wartości fizycznie sensowne, ale trzy z sześciu bram leżą tuż nad progiem |
 | 6 | **Reguły EXTERIOR-COMPLETE dla Bakop**: drzewa za dachem jako tło (`v2/elevation-background.ts`, 19 stałych) i dopasowanie garażu do powierzchni garażu ze strony `GARAGE_BODY_AREA_TOLERANCE = 0.1` (`v2/reconstruct-v2.ts:519, 2036-2076`). | 601a48b0 (2026-11-04, „E9, Bakopy”). Komentarz `reconstruct-v2.ts:2071` podaje liczby Bakop. | Bez tła z drzew zmieniają się **tylko Bakopy**: dach złożony z 5 połaci zamienia się w płaski i dwuspadowy. Tolerancja 0,1→0,07 zmienia **tylko Bakopy**: z 1 bramy robią się 3, bo oba przeszklenia tarasowe stają się bramami. | **(a)** Bakopy |
 | 7 | **Dach wymaga wysokości budynku ze strony**: `approximateRidge` (`v2/roof-datum.ts:95-125`), gdy przekrój nie podaje kalenicy. | c4618749 (005T-N3), rozszerzone w EXTERIOR-COMPLETE (Zefiranty) i v3.51. | Bez `building_height` Lucerna, Rukola i Werbena tracą cały dach, a z nim kominy i okna dachowe. Marcówki mają kalenicę w przekroju i się nie zmieniają. | **(c)** jako sprawdzenie, ale u 3 z 9 domów dach istnieje tylko dzięki liczbie ze strony |
-| 8 | **Kominy**: blok widoczny na każdej kondygnacji (tolerancja 0,35 m) albo ciemna kolumna ≥ 0,4 m nad dachem na renderze (`v2/roof-details.ts:529-575`, warunek `:564`). | Analyzer v2 59d56761 (Marcówki). | Tolerancja 0,35→0,25: Rukola traci komin. Bez renderów zmienia się tylko wysokość kominów Marcówek. Próg 0,3 m nic nie zmienia. Słaby dowód dostrojenia. Reguła z założenia faworyzuje domy piętrowe z murowanymi kominami na obu rzutach. | **(b)/(c)** |
+| 8 | **Kominy**: blok widoczny na każdej kondygnacji (tolerancja 0,35 m) albo ciemna kolumna ≥ 0,4 m nad dachem na renderze (`v2/roof-details.ts:529-575`, warunek `:564`). | Analyzer v2 59d56761 (Marcówki). | Tolerancja 0,35→0,25: Rukola traci komin. Bez renderów zmienia się tylko skrót modelu Marcówek. Kominy zostają, a różnicy w śledzonych wielkościach nie ma. Próg 0,3 m nic nie zmienia. Słaby dowód dostrojenia. Reguła z założenia faworyzuje domy piętrowe z murowanymi kominami na obu rzutach. | **(b)/(c)** |
 | 9 | **Kalibracja rzutu w pikselach**: arkusz ≤ 853 px, typowa ściana 7–27 px (`source-cv/src/reading-size.ts:42-54`), pasma 5–40 px (`source-cv/src/bands.ts:65`, `layout.ts:621`). | 101f9d72/cda05903 (ANY-LINK-3/4): „the corpus's plans are served at up to 853 px”. | Nie perturbowano, bo działa przed odczytem wymiarów. Z kodu: progi opisują rysunki ARCHON zestawu rozwojowego. | **(b)** wydawca i korpus |
 | 10 | **Podział szyb L1**: `minPaneShare = 0.21` (`analysis-service/src/describe/window-panes.ts:43`) i czytnik lukarn `DORMER` (`describe/dormers.ts`). | eab16f20 i dalsze (L1, 2026-12-08). Raport L1 sam pisze, że 21 % opiera się na 4 niezgodnościach z 3 domów. | 0,16 i 0,26 nic nie zmieniają. Opis L1 zatwierdził podział tylko w 4 z 9 domów (Marcówki 4 wpisy, Werbena 2, Bakopy 1, Narcyzy 1). Czytnik lukarn nazwał jedną lukarnę w Bakopach, które lukarny nie mają. | **(b)**, wpływ mały |
 | – | Bez efektu przy ±20–30 % na tych 9 domach: przedziały powierzchni w wyborze odczytu 0,06/0,2 (`plan-resolution.ts:404`, `layout-gate.ts:162-163`), `CHAIN_REACH_M` (Zefiranty, `v2/thin-body.ts:214`), `GATE_BAY_*` (Bakopy, `plan-decomposition.ts:359-372`), `CONVENTION_WALL_M`, `PLAUSIBLE_WALL_M`, `STOREY_WALL_SHARE` (prawie), `EAVES_OPEN_MIN_M`, powierzchnia garażu ze strony | różne | 0 domów zmienionych | brak dowodu dostrojenia |
@@ -203,8 +202,9 @@ podano wtedy, zanim powstał zestaw porównawczy.
 **Ramy szczytowej szuka się tylko tam, gdzie miały ją Marcówki.** Gałąź z `reconstruct-v2.ts:2806` obsługuje tylko
 szczyt od frontu i od tyłu. Dom z identyczną ramą na szczycie bocznym nie dostanie jej nigdy **[kod]**. Z kolei
 każdy dom ze szczytem od frontu dostanie ją, jeśli pod krawędzią dachu jest 0,25–1,5 m jasnego tonu. Jasny tynk
-szczytu pod ciemną dachówką może dawać taki pas, więc możliwe są fałszywe ramy **[kod, niezmierzone, bo w zestawie
-nie ma drugiego domu ze szczytem od frontu]**. Rama, opaska i portal to cechy rozpoznawcze Marcówek z CLAUDE.md.
+szczytu pod ciemną dachówką może dawać taki pas, więc możliwe są fałszywe ramy **[kod]**. W zestawie
+rozwojowym nie ma drugiego domu ze szczytem od frontu. Taki szczyt ma jeden dom kontrolny (Piórkówki) i ramy
+nie dostał **[pomiar]**. Nie sprawdzono, czy ma ją na elewacji. Rama, opaska i portal to cechy rozpoznawcze Marcówek z CLAUDE.md.
 Analizator czyta je dobrze właśnie tam.
 
 **Reguły z EXTERIOR-COMPLETE działają tylko na Bakopy.** Tło z drzew i tolerancja garażu zmieniają wynik wyłącznie
@@ -347,7 +347,7 @@ funkcji. Lukarny we wszystkich wysłanych scenach pochodzą z API.
 3. **Rama szczytowa (poz. 3): uogólnić albo usunąć.** Gałąź symetryczna dla kalenicy X i test pasa na kontrast
    z tynkiem szczytu, a nie tylko „jasny ton”. Do tego czasu ramę oznaczać `TRACE_UNCERTAIN` i pytać użytkownika.
 4. **Progi otworów (poz. 5): oprzeć bramę na symbolu, nie na szerokości.** Prowadnice, napis „garaż” i panel na
-   elevacji już istnieją. Szerokość 2,2 m niech będzie tylko dolną granicą sensowności (np. 1,8 m). Gdy
+   elewacji już istnieją. Szerokość 2,2 m niech będzie tylko dolną granicą sensowności (np. 1,8 m). Gdy
    szerokość wypada między 2,0 a 2,6 m bez symbolu, zadać pytanie.
 5. **Reguły jednego domu (poz. 6): zostawić, ale znaleźć drugi przypadek.** Tło z drzew i garaż z tabeli są
    sensowne fizycznie. Brakuje im drugiego domu, który by je potwierdzał. Dodać do zestawu dwa domy z drzewami
@@ -355,7 +355,7 @@ funkcji. Lukarny we wszystkich wysłanych scenach pochodzą z API.
 6. **Dach bez kalenicy w przekroju (poz. 7): pytać o wysokość, zamiast cicho rezygnować z dachu.** Brak
    `building_height` daje dziś dom bez dachu. Lepsze jest pytanie albo `DISPLAY_ASSUMPTION` z kątem ze strony.
 7. **Zamrozić reguły i wrócić do ślepej próby.** Wylosować z `holdout/pool.txt` nowe domy (w tym etapie wybrano
-   6 do kontroli, zob. część 7) i nie poprawiać kodu na nich. Blokadę liczb z testów architektury rozszerzyć
+   6 do kontroli, zob. część 1, „Kontrola”) i nie poprawiać kodu na nich. Blokadę liczb z testów architektury rozszerzyć
    na Bakopy, Zefiranty i domy L1/V11.
 8. Stałe bez efektu (koniec tabeli w części 4) można zostawić. Usuwać je dopiero wtedy, gdy któryś z nowych domów
    pokaże, że szkodzą.
@@ -385,6 +385,8 @@ SP=<katalog tymczasowy poza repozytorium z kopiami bajtów z houses.tsv>
 # czysta kopia HEAD z własnymi dowiązaniami @buildapp (skrypt mktree.sh w SP/a1), potem dla każdego domu:
 node_modules/.bin/vite-node research/a1-overfit/ablate-run.ts -- --mode dump   --url <adres> --cache $SP/<cache> --house <dom> --out $SP/a1/out/dump/<dom>
 node_modules/.bin/vite-node research/a1-overfit/ablate-run.ts -- --mode replay --url <adres> --cache $SP/<cache> --house <dom> --in $SP/a1/out/dump/<dom> --out $SP/a1/out/<wariant>/<dom> [--strip-facts footprint_area|ALL] [--strip-rooms]
+# dom kontrolny (pobranie przez sieć do katalogu tymczasowego):
+node_modules/.bin/vite-node research/a1-overfit/ablate-run.ts -- --mode dump --online --url <adres> --cache $SP/a1/controls/<dom>/cache --house <dom> --out $SP/a1/out/dump/<dom>
 ```
 
 Wariant kodu to kopia drzewa z jedną podmianą tekstu. Lista podmian jest w tabeli w części 5. Zrzuty, kopie bajtów,
