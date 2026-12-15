@@ -102,9 +102,15 @@ def summarise(d):
     walls = m.get('walls', [])
     lvl_walls = Counter(w['levelId'] for w in walls)
     rec['storeysWithWalls'] = sum(1 for l in levels if lvl_walls.get(l['id']))
-    low = levels[0]['id'] if levels else None
+    # the ground storey: the level standing at the finished ground floor (elevation >= -0.5 m, nearest 0); a basement
+    # below it is not the footprint. Without such a level the lowest level stands in, and that is reported.
+    at_ground = [l for l in levels if l['elevation'] >= -0.5]
+    low = (min(at_ground, key=lambda l: abs(l['elevation'])) if at_ground else (levels[0] if levels else {})).get('id')
+    rec['groundLevelFound'] = bool(at_ground)
     slabs = [s for s in m.get('slabs', []) if s.get('levelId') == low]
     rec['groundSlabArea'] = round(sum(shoelace(s['polygon']) for s in slabs), 2)
+    lowest = levels[0]['id'] if levels else None
+    rec['lowestSlabArea'] = round(sum(shoelace(s['polygon']) for s in m.get('slabs', []) if s.get('levelId') == lowest), 2)
     rings = [r for r in m.get('wallRings', []) if r.get('levelId') == low]
     rec['groundRings'] = len(rings)
     rec['groundRingWalls'] = [len(r.get('wallIds', [])) for r in rings]
