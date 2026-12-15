@@ -24,7 +24,10 @@ nie zostało zmienione. W repozytorium przybył tylko ten raport i skrypt badawc
    zgadza się z powierzchnią zabudowy podaną na stronie (±8 % / ±6 %). Bez tej liczby Lucerna ma 8 m² zamiast 95,
    Rukola 58 zamiast 108, a Jabłonki tracą piętro. Zgodność powierzchni nie świadczy więc o poprawności tych
    domów, bo ta sama liczba wybrała wynik. Werbena, Lucerna i Rukola bez wysokości budynku ze strony tracą cały dach.
-5. **Najbardziej dostrojone elementy** to w kolejności: odczyty ratunkowe z 14.12 (pod Lucernę, Rukolę i Jabłonki),
+6. **Na nowych domach jest dużo gorzej.** Z 6 losowo wybranych projektów ARCHON, na których nikt nie pracował,
+   model powstał w 2, a 4 skończyły się odmową. Jeden z dwóch modeli ma skalę wziętą z powierzchni ze strony
+   i nie ma drzwi zewnętrznych. Na 9 domach rozwojowych model powstaje w 9.
+5. **Najbardziej dostrojone elementy**, w kolejności:: odczyty ratunkowe z 14.12 (pod Lucernę, Rukolę i Jabłonki),
    okno grubości pasm ścian i udział ścian w bryle (z okresu Marcówek), rama szczytowa (Marcówki), progi otworów
    i bram, reguły EXTERIOR-COMPLETE (Bakopy). Ranking z dowodami jest w części 4. Wiele innych stałych przy
    ±20–30 % nie zmienia niczego.
@@ -72,6 +75,37 @@ Moduły to typy stolarki, które dobrał etap L1 i reguły dostawy.
 
 Różnice względem `AUDYT_ANALIZATORA_V11.md`: tam Klematisy, Narcyzy i Zefiranty nie były w tabeli. Tu mają odpowiednio
 −12,7 %, −6,9 % i −6,2 % powierzchni. Klematisy nadal nie mają dachu.
+
+### Kontrola: 6 domów spoza zestawu [pomiar]
+
+Żeby sprawdzić, jak analizator radzi sobie z domami, na których go nie stroiono, wybrano 6 projektów
+z `holdout/pool.txt`. Wybór był deterministyczny: ziarno `SHA-256("A1-OVERFIT-CONTROL-90a4fbae")`, tylko rodziny,
+które nie występują w żadnym raporcie etapu, w `PROJECT_STATUS.md`, w listach wykluczeń ani w zestawach z
+`research/source-to-model`. Żadna strona nie była wcześniej otwierana. Każdy dom przeszedł tę samą ścieżkę
+telefonu, z pobraniem przez sieć do katalogu tymczasowego. Kodu na tych domach nie zmieniano.
+
+| dom | wynik | zabudowa m² (katalog) | kondygnacje | dachy | okna/drzwi wg rodzin | bramy | kominy | okna dach. | ramy szczytowe | moduły |
+|---|---|---|---|---|---|---|---|---|---|---|
+| [Dom w głogu ver. 2](https://www.archon.pl/projekty-domow/projekt-dom-w-glogu-ver-2-madc211434a156) | ODMOWA METRIC_RESOLUTION_INCONCLUSIVE | | | | | | | | | |
+| [Dom w agreście 2](https://www.archon.pl/projekty-domow/projekt-dom-w-agrescie-2-m8e326993b11c5) | ODMOWA METRIC_RESOLUTION_INCONCLUSIVE | | | | | | | | | |
+| [Dom w perłowce BN](https://www.archon.pl/projekty-domow/projekt-dom-w-perlowce-bn-m5dd21844cde8e) | ODMOWA METRIC_RESOLUTION_INCONCLUSIVE | | | | | | | | | |
+| [Dom w piórkówkach](https://www.archon.pl/projekty-domow/projekt-dom-w-piorkowkach-mc2f27873aa76c) | model | 80.2 (80.16) -0.0% | 1 | FLAT×1, GABLE×1 | WINDOW×11 | 0 | 0 | 0 | 0 | INTERIOR_DOOR×3, WINDOW_FIXED×5, WINDOW_SASH×4 |
+| [Dom w jeżynach 2 (PD) ver. 2](https://www.archon.pl/projekty-domow/projekt-dom-w-jezynach-2-pd-ver-2-m88c2465d2aa21) | model | 101.3 (104.29) -2.8% | 2 | GABLE×1 | DOOR×1, WINDOW×9 | 0 | 1 | 4 | 0 | ENTRANCE_DOOR×1, INTERIOR_DOOR×8, ROOFLIGHT×4, WINDOW_FIXED×1, WINDOW_SASH×8 |
+| [Dom w aromach 5 (G2E OZE)](https://www.archon.pl/projekty-domow/projekt-dom-w-aromach-5-g2e-oze-m9e22797a2148a) | ODMOWA PLAN_RESOLUTION_INCONCLUSIVE | | | | | | | | | |
+
+- **4 z 6 domów dostały odmowę.** Trzy nie ustaliły skali rzutu (`METRIC_RESOLUTION_INCONCLUSIVE`), jeden
+  odczytał parter jako 45,8 m² zamiast 143,3 m² (`PLAN_RESOLUTION_INCONCLUSIVE`). OCR działał tak samo jak w domach
+  rozwojowych: 264–335 odczytów na dom, a w Marcówkach 268.
+- **Piórkówki**: skala pochodzi z powierzchni zabudowy ze strony (`PUBLISHED_FOOTPRINT_SCALE`), więc różnica 0,0 %
+  powstaje z konstrukcji wyniku, a nie z pomiaru. Model jest `PARTIAL` i nie ma żadnych drzwi zewnętrznych:
+  wszystkie 11 otworów to okna. To drugi dom z dachem dwuspadowym ze szczytem od frontu (`GABLE:Z`). Rama
+  szczytowa nie powstała, więc fałszywej ramy tu nie było.
+- **Jeżyny**: jedyny czysty wynik. Skala zmierzona (`STRONG`), −2,8 % względem katalogu, 2 kondygnacje, dach
+  dwuspadowy 35°, 1 komin, 4 okna dachowe.
+
+Na 9 domach rozwojowych model powstaje w 9 przypadkach, a na 6 nowych w 2, z czego jeden opiera się na liczbie
+z katalogu. To najmocniejszy pomiar w tym audycie. Próba jest mała, ale różnica jest zbyt duża, żeby uznać ją
+za przypadek.
 
 ## 2. Bezpośrednie wycieki tożsamości domu [kod]
 
@@ -141,8 +175,8 @@ Inwentarz stałych **[kod, historia]**. W pięciu pakietach rdzenia jest 635 naz
 (bez `single-image`). 213 z nich wprowadziły commity, które w treści nazywają konkretny dom: Rarytasy 113,
 Marcówki 96, A01 74, Sasanki 56, Cieszynianki 56, Arganiach 47, Goździkowce 41, Trytomach 39, Bakopy 31,
 Zefiranty 6, Ballina 6. Jeden commit może nazywać kilka domów. 422 stałe powstały w commitach bez nazwy domu.
-Zmiana wartości już nazwanej stałej zdarza się rzadko: tylko 4 stałe mają więcej niż jeden commit zmieniający
-definicję. Dostrajanie polegało więc głównie na **dopisywaniu nowych reguł i gałęzi pod kolejny dom**, a nie na
+Zmiana wartości już nazwanej stałej zdarza się rzadko: według `git log -G` tylko 4 stałe mają
+więcej niż jeden commit zmieniający definicję. Dostrajanie polegało więc głównie na **dopisywaniu nowych reguł i gałęzi pod kolejny dom**, a nie na
 przesuwaniu progów. Domy rozwojowe nie ograniczają się do dziewięciu z `houses.tsv`. W historii pracowało się też
 na Rarytasach, Kosaćcach, Cieszyniankach, Goździkowcach, A01, Sasankach, Arganiach, Trytomach, Ballinie,
 Jarzmiankach i Zefirantach G2.
@@ -290,7 +324,9 @@ funkcji. Lukarny we wszystkich wysłanych scenach pochodzą z API.
   ścianami, piętro albo poddasze z wysokościami w przekroju, szczyt od frontu i kominy na obu rzutach. Im dalej
   od tego wzoru (ściany przerywane znakiem wodnym, poddasze bez kalenicy w przekroju, dachy kopertowe z lukarnami),
   tym bardziej wynik zależy od liczb ze strony i od reguł dopisanych dla jednego domu.
-- **Domy spoza zestawu.** CONTROLS_SENTENCE
+- **Domy spoza zestawu.** Na 6 losowo wybranych nowych domach ARCHON analizator zbudował model w 2 przypadkach,
+  a odmówił w 4. Jeden z dwóch modeli ma skalę wziętą z liczby z katalogu (część 1, „Kontrola”). Wynik 9/9 na
+  domach rozwojowych opisuje dopasowanie do nich, a nie skuteczność na ofercie wydawcy.
 - **Ostatnia ślepa próba odbyła się 16.10.2026.** To data ostatniego z 13 wpisów w `holdout/LEDGER.ndjson`. Wszystkie późniejsze reguły (EXTERIOR-COMPLETE, v3.5x, L1, V11) oceniano na
   domach, na których je pisano. Raport V11 mówi to wprost: „Zbiór wykorzystany do doboru reguł nie byłby
   wiarygodnym sprawdzianem”.
