@@ -27,7 +27,7 @@ import { windowModule } from '@buildapp/model'
 import type { Raster } from '@buildapp/source-cv'
 import { alongAxis, executeCorrections, modelRevision, openingBoxes, sideEavesM, sideOfWall, sideRange, sideRidgeM, SIDES, slopePlane } from '../consult/correct/execute.js'
 import type { BindPicture, BindView, CorrectionOutcome, CorrectionProposal, Side } from '../consult/correct/execute.js'
-import { readDormers, LOCAL_DORMERS_VERSION } from './dormers.js'
+import { readDormers, readRoofRows, LOCAL_DORMERS_VERSION } from './dormers.js'
 import { readPanes, readSections, WINDOW_PANES_VERSION } from './window-panes.js'
 import type { PixelBox } from './window-panes.js'
 
@@ -332,12 +332,18 @@ export function describeLocally(input: LocalDescribeInput): LocalDescription {
     if (ridge === undefined || !(ridge > eaves + 0.5)) { notStated.push({ subject: `dormers:${side}`, code: 'NO_RIDGE', why: `the model gives no ridge above the ${side.toLowerCase()} eaves` }); continue }
     const xa = pxOf(v, range.lo) * pic.transform.scale + pic.transform.x0
     const xb = pxOf(v, range.hi) * pic.transform.scale + pic.transform.x0
-    // the wall's colour is sampled on the middle of the facade (0.35–0.7 of the eaves height), not just under the model's
-    // eaves row: where the model's eaves stand too high, the rows under them are still roof
-    const wallRows: [number, number] = [rowOf(v, 0.7 * eaves) * pic.transform.scale + pic.transform.y0, rowOf(v, 0.35 * eaves) * pic.transform.scale + pic.transform.y0]
-    const reading = readDormers({ raster: pic.raster, x0: xa, x1: xb, eavesRow: rowOf(v, eaves) * pic.transform.scale + pic.transform.y0, ridgeRow: rowOf(v, ridge) * pic.transform.scale + pic.transform.y0, mpp: v.projection.mpp / pic.transform.scale, wallRows })
-    if (reading.status !== 'READ') { notStated.push({ subject: `dormers:${side}`, code: reading.code, why: reading.why }); continue }
-    if (reading.candidates.length === 0) { notStated.push({ subject: `dormers:${side}`, code: 'NONE_READ', why: reading.why }); continue }
+    const picRow = (y: number): number => rowOf(v, y) * pic.transform.scale + pic.transform.y0
+    // B3: the band is the roof as the PICTURE draws it — its eaves line and ridge read on this side's run — and only
+    // without such lines the model's own rows through the registration (stage B2: those stood up to a metre off)
+    const lines = readRoofRows({ raster: pic.raster, x0: xa, x1: xb, eavesRow: picRow(eaves), ridgeRow: picRow(ridge), groundRow: picRow(0), mppV: (v.projection.mppV ?? v.projection.mpp) / pic.transform.scale })
+    const eavesRow = lines.status === 'READ' ? lines.eavesRow : picRow(eaves)
+    const ridgeRow = lines.status === 'READ' ? lines.ridgeRow : picRow(ridge)
+    const rowsFrom = lines.status === 'READ' ? `the drawn roof lines (${lines.why})` : `the model's rows through the registration (the picture's lines not read: ${lines.why})`
+    // the wall's colour is sampled on the middle of the facade, between the eaves line and the ground (0.3–0.65 of it)
+    const wallRows: [number, number] = [eavesRow + 0.3 * (picRow(0) - eavesRow), eavesRow + 0.65 * (picRow(0) - eavesRow)]
+    const reading = readDormers({ raster: pic.raster, x0: xa, x1: xb, eavesRow, ridgeRow, mpp: v.projection.mpp / pic.transform.scale, wallRows })
+    if (reading.status !== 'READ') { notStated.push({ subject: `dormers:${side}`, code: reading.code, why: `${reading.why}; roof band from ${rowsFrom}` }); continue }
+    if (reading.candidates.length === 0) { notStated.push({ subject: `dormers:${side}`, code: 'NONE_READ', why: `${reading.why}; roof band from ${rowsFrom}` }); continue }
     // stage L1 (log, iteration 2): on the evaluation houses the band reading named a wing's gable as a dormer (one house
     // with none) and missed the one wide wall dormer (its front narrows under its own eaves): a dormer reading was NAMED,
     // TRACE_UNCERTAIN, and not handed to the executor — an invented dormer costs more than a missed one.
@@ -347,8 +353,6 @@ export function describeLocally(input: LocalDescribeInput): LocalDescription {
     // and stays named only; any other goes to the executor (its own bounds and source gate may still refuse it), as a
     // pixel-proportion reading: its size and place are traced from the picture, never measured.
     const frameAlong = (pxPic: number): number => v.projection.alongAtPx0 + v.projection.alongSign * v.projection.mpp * ((pxPic - pic.transform.x0) / pic.transform.scale)
-    const eavesRow = rowOf(v, eaves) * pic.transform.scale + pic.transform.y0
-    const ridgeRow = rowOf(v, ridge) * pic.transform.scale + pic.transform.y0
     reading.candidates.forEach((c, i) => {
       const [a0, a1] = [frameAlong(c.box.x0), frameAlong(c.box.x1)].sort((p, q) => p - q)
       const wing = wingUnder(m, side, a0, a1)
@@ -357,7 +361,7 @@ export function describeLocally(input: LocalDescribeInput): LocalDescription {
         statements.push({ subject, operation: 'ADD_DORMER', status: 'TRACE_UNCERTAIN', method: `dormers ${LOCAL_DORMERS_VERSION}`, value: { front: c.front, glazed: c.glazed, widthM: c.widthM, dormerType: 'GABLE', executed: false }, frameId: pic.frameId, sourceByteHash: pic.sourceByteHash, box: c.box, why: `${c.why}; named, not built: ${wing}` })
         return
       }
-      statements.push({ subject, operation: 'ADD_DORMER', status: 'TRACE_UNCERTAIN', method: `dormers ${LOCAL_DORMERS_VERSION}`, value: { front: c.front, glazed: c.glazed, widthM: c.widthM, dormerType: 'GABLE', executed: true, sizeStatus: 'PIXEL_PROPORTION' }, frameId: pic.frameId, sourceByteHash: pic.sourceByteHash, box: c.box, why: `${c.why}; the model holds no gable facing this side over it: a dormer on the slope, built by the picture's proportions` })
+      statements.push({ subject, operation: 'ADD_DORMER', status: 'TRACE_UNCERTAIN', method: `dormers ${LOCAL_DORMERS_VERSION}`, value: { front: c.front, glazed: c.glazed, widthM: c.widthM, dormerType: 'GABLE', executed: true, sizeStatus: 'PIXEL_PROPORTION', rows: lines.status === 'READ' ? 'PICTURE_LINES' : 'MODEL' }, frameId: pic.frameId, sourceByteHash: pic.sourceByteHash, box: c.box, why: `${c.why}; the model holds no gable facing this side over it: a dormer on the slope, built by the picture's proportions between ${rowsFrom}` })
       proposals.push({ proposalId: `local:${subject}`, baseRevision, operation: 'ADD_DORMER', targetId: side, origin: 'LOCAL', uncertainty: 'MEDIUM', justification: `${c.why} (dormers ${LOCAL_DORMERS_VERSION}, pixel proportion)`, patch: { picture: pic.n, box: { x0: r3(c.box.x0), y0: r3(c.box.y0), x1: r3(c.box.x1), y1: r3(c.box.y1) }, dormerType: 'GABLE', front: c.front, glazed: c.glazed, eavesY: r3(eavesRow), ridgeLineY: r3(ridgeRow) } })
     })
     void roofFacing

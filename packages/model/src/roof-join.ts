@@ -289,7 +289,10 @@ export function restateLegacyGable(model: CanonicalBuildingModel, roofId: string
   if (others.length > 0) return { why: `the gable is referenced by ${others.join(', ')}, which its planes would not hold: kept whole` }
   const sol = solveRoofSystem([main])
   if (sol.violations.length > 0) return { why: `the gable is not one roof's: ${sol.violations.map((v) => v.why).join('; ')}` }
-  const next = applyJoin(model, roof, [], sol)
+  // B3: a roof plane takes vertical cuts only; a rooflight the gable cut square to its slope keeps its plan box, cut
+  // vertically, on the plane that holds it (the same window in the same place; only the cut's direction is the plane's)
+  const vertical = model.roofOpenings.some((o) => o.roofId === roof.id && (o.cut ?? 'VERTICAL') !== 'VERTICAL') ? { ...model, roofOpenings: model.roofOpenings.map((o) => (o.roofId === roof.id && (o.cut ?? 'VERTICAL') !== 'VERTICAL' ? { ...o, cut: 'VERTICAL' as const } : o)) } : model
+  const next = applyJoin(vertical, roof, [], sol)
   if ('why' in next) return next
   const restated: CanonicalBuildingModel = {
     ...next.model,
