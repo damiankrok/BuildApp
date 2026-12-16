@@ -741,9 +741,11 @@ export function emitBuilding(b: BuildingV2, modelName: string, onDebug?: (line: 
           const width = round6(Math.min(d.widthM, runLength - stubTo - offset))
           if (width < 0.5 || offset + width > runLength - Math.min(0.05, stubTo) + 1e-9) continue
           const source = doorById.get(d.id)
+          // B1: an interior door is the module at the place the plan's partition gap gives, between the rooms on either side
+          const between = storey.rooms.filter((room) => room.doorIds.includes(d.id)).map((room) => (room.label ? `${room.label} (${room.id})` : room.id))
           push({ type: 'cutOpening', id: d.id, wallId: piece.id, kind: 'DOOR', offset, sill: 0, width, height: Math.min(CONVENTIONS.doorHeight, round6(piece.height - 0.1)) }, d.id, 'openings')
-          push({ type: 'placeDoor', id: `${d.id}-leaf`, openingId: d.id, frameDepth: round6(Math.min(0.1, run.thicknessM * 0.6)), frameInset: 0.01, leafThickness: round6(Math.min(0.045, run.thicknessM * 0.3)), materialId: MATERIALS_V2.timber }, d.id, 'doors')
-          evidence(d.id, 'SOURCE_DERIVED', source?.why ?? 'a door gap in the partition ink', { height: 'ASSUMED_FOR_RENDERING' })
+          push({ type: 'placeDoor', id: `${d.id}-leaf`, openingId: d.id, frameDepth: round6(Math.min(0.1, run.thicknessM * 0.6)), frameInset: 0.01, leafThickness: round6(Math.min(0.045, run.thicknessM * 0.3)), usage: 'INTERIOR', materialId: MATERIALS_V2.timber }, d.id, 'doors')
+          evidence(d.id, 'SOURCE_DERIVED', `${source?.why ?? 'a door gap in the partition ink'}${between.length > 0 ? `; between ${between.join(' and ')}` : ''}`, { height: 'ASSUMED_FOR_RENDERING' })
         }
       }
     }

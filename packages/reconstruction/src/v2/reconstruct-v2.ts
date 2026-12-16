@@ -324,7 +324,13 @@ export const PARTY_GAP_NOT_A_DOOR_M = 2 * DOOR_MAX_WIDTH_M
 // corrections the geometry is the 2.43.0 geometry; the model hash is compared apart from this version (the candidate's).
 // 2.45.0 (v3.54.4): a level mark above the published building height is not used (`levelDatumsAbovePublishedHeight`): a
 // section mark misread ten metres too high no longer becomes a storey. Without a published height nothing changes.
-export const SOLVER_V2_VERSION = '2.45.0' as const
+// 2.46.0 (B1): a plan every strict reading refuses is delivered as a labelled APPROXIMATION (`approximate-plan.ts`) instead
+// of a refusal; the published footprint that set an approximate scale is named the scale's source, not its check; a
+// basement does not become the ground floor (±0,00 between them); an upper storey whose plan cannot be placed is taken
+// up through the tallest body (approximate); a roof keeps an approximate, labelled datum without a printed knee wall or
+// building height; the rescue readings in `fragmented-walls.ts` no longer accept by the catalogue area; interior doors
+// are stated INTERIOR with the rooms they join.
+export const SOLVER_V2_VERSION = '2.46.0' as const
 
 /** 005L: two pieces of one storey's footprint nearer than a room's narrowest span (`minBodySpanM`, never under 1 m) meet. */
 const PIECES_MEET_M = 1

@@ -48,7 +48,7 @@ import type { EnsembledLattice as LabelLattice } from './ensemble.js'
 import { labelCrop } from './recogniser.js'
 import type { ExternalReading, LabelCrop, LabelRecogniser } from './recogniser.js'
 import { textAxisOf } from './ocr.js'
-import { readOpeningCallouts, readTintedCallouts } from './callouts.js'
+import { RENDER_CACHE_BYTES, boundedRenderCache, readOpeningCallouts, readTintedCallouts } from './callouts.js'
 import type { CalloutReading } from './callouts.js'
 import { CALLOUT_RECOGNISER_NAME, CALLOUT_RECOGNISER_VERSION, corroborateBySibling, corroborateHalfBySibling, judgeCalloutHalf, PLAN_CORROBORATED_WIDTH, planCorroborableWidth, refineRingCircle, ringHalfCrops } from './callout-recogniser.js'
 import type { OcrResult, TextToken } from './ocr.js'
@@ -433,6 +433,9 @@ function* metricEvidenceSteps(options: ExtractOptions, recogniser: Pick<LabelRec
   const latticeCache: LatticeCache = new Map()
 
   const checkpoint = options.checkpoint ?? NO_CHECKPOINT
+  // B1: one bounded render cache for every sheet's callout readers (the same byte bound as one sheet's before): a render
+  // is a pure function of its key, so the readings are the same; copies of a plan are not rendered for again
+  const calloutRenders = boundedRenderCache(RENDER_CACHE_BYTES, () => checkpoint.tick())
   const tellFrame = (e: FrameEvent): void => {
     try {
       options.onFrame?.(e)
@@ -846,7 +849,7 @@ function* metricEvidenceSteps(options: ExtractOptions, recogniser: Pick<LabelRec
     // reconstruction can pick the one its own evidence — the plan gap, the
     // elevation — agrees with.
     if (plane === 'PLAN_XZ') {
-      const openingRings = readOpeningCallouts(raster, { frameId: frame.id, checkpoint })
+      const openingRings = readOpeningCallouts(raster, { frameId: frame.id, checkpoint, renderCache: calloutRenders })
       // 005Y-N1: with a recogniser, every barred ring on a floor plan — the dark opening callouts, and the tinted rings
       // (opening and rooflight callouts printed on a tint) sized as the reconstruction sizes them, 0.15..0.45 m in
       // radius at this sheet's own scale — has its two halves read by the recogniser in one batch. A ring both of whose
@@ -863,7 +866,7 @@ function* metricEvidenceSteps(options: ExtractOptions, recogniser: Pick<LabelRec
         const window = cmpp
           ? { minRadiusPx: Math.max(6, 15 / cmpp), maxRadiusPx: Math.max(10, 45 / cmpp) }
           : { minRadiusPx: TINTED_SEARCH_WITHOUT_SCALE.minRadiusPx, maxRadiusPx: Math.max(10, Math.round(TINTED_SEARCH_WITHOUT_SCALE.maxShareOfSheet * Math.max(raster.width, raster.height))) }
-        const tinted = readTintedCallouts(raster, { frameId: frame.id, ...window, requireBar: true, checkpoint })
+        const tinted = readTintedCallouts(raster, { frameId: frame.id, ...window, requireBar: true, checkpoint, renderCache: calloutRenders })
         type Ring = { reading: CalloutReading; finders: Array<'OPENING' | 'TINTED'>; members: CalloutReading[] }
         const rings: Ring[] = []
         for (const [finder, list] of [['OPENING', openingRings], ['TINTED', tinted]] as const)

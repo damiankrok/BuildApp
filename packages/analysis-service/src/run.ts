@@ -70,7 +70,8 @@ import { warningsOf } from './warnings.js'
 import { previewOf, sourceBasisOf } from './preview.js'
 import type { ReadingMeasure } from '@buildapp/source-cv'
 
-export const ANALYSIS_SERVICE_VERSION = '1.11.0' as const
+/** 1.12.0 (B1): approximate plans are said in the measurement (PLAN_APPROXIMATE, COVERAGE_IS_SCALE_SOURCE) and the roof-datum warning. */
+export const ANALYSIS_SERVICE_VERSION = '1.12.0' as const
 
 /** What to analyse: a live URL, or a package (and optionally its graph) sealed earlier. */
 export type AnalysisInput = { kind: 'URL'; url: string } | { kind: 'PACKAGE'; pkg: SourcePackage; graph?: SourceObservationGraph }

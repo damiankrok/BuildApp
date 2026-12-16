@@ -88,6 +88,11 @@ export type CalloutOptions = {
   checkpoint?: Checkpoint
   /** How many bytes of prototype renders to keep; a bound on memory that changes no reading. */
   renderCacheBytes?: number
+  /**
+   * B1: a render cache shared with the run's other sheets (`boundedRenderCache`): a render is a pure function of its
+   * key, so sharing changes no reading — it only spares rendering the same prototypes again on every copy of a plan.
+   */
+  renderCache?: RenderCache
 }
 
 /** The range the `width/height` convention allows, in centimetres. Anything outside it is not a callout however well it matched. */
@@ -1077,7 +1082,7 @@ export function readOpeningCallouts(raster: Raster, options: CalloutOptions = {}
 
   const merged = mergeSplitRings(kept)
 
-  const cache = boundedRenderCache(options.renderCacheBytes, options.checkpoint ? () => options.checkpoint?.tick() : undefined)
+  const cache = options.renderCache ?? boundedRenderCache(options.renderCacheBytes, options.checkpoint ? () => options.checkpoint?.tick() : undefined)
   const readings: CalloutReading[] = []
   for (const [index, { ring, source }] of merged.entries()) {
     options.checkpoint?.tick({ subphase: CALLOUT_SUBPHASE, counters: { rings: index + 1, ringsTotal: kept.length, readings: readings.length } })
@@ -1147,6 +1152,8 @@ export type TintedCalloutOptions = {
    * condition of the full one, so the readings are the same with it and without it; only the time differs.
    */
   prefilter?: boolean
+  /** B1: see `CalloutOptions.renderCache`. */
+  renderCache?: RenderCache
   /**
    * 005X-N3: return only rings split by a printed bar (what plan rooflights need), with exactly the readings the full
    * reader gives them, and skip the digit OCR of barless rings wherever it cannot change those. Off by default.
@@ -1408,7 +1415,7 @@ export function readTintedCallouts(raster: Raster, options: TintedCalloutOptions
     if (!place) places.push([h])
     else if (place.length < TINT_TRIES_PER_PLACE && place.every((q) => q.cx !== h.cx || q.cy !== h.cy)) place.push(h)
   }
-  const cache = boundedRenderCache()
+  const cache = options.renderCache ?? boundedRenderCache()
   const readings: CalloutReading[] = []
   // The circles a reading has claimed: a circle near one is the same symbol and is not read again.
   const claimed: Array<{ cx: number; cy: number; r: number }> = []
