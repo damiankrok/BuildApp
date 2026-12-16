@@ -292,7 +292,8 @@ export function readRoofRows(input: RoofRowsInput): RoofRowsReading {
   }
   const above = eaves >= 0 ? mean(eaves - k + 1, eaves) : 0
   const drop = eaves >= 0 ? above - mean(eaves + 1, eaves + k) : 0
-  if (eaves < 0 || drop < ROOF_ROWS.minDrop || eaves - ridge < DORMER.minBandPx) return { status: 'NOT_READ', code: 'NO_EAVES_LINE', why: `no row of the side's run where the roof colour (rgb ${roof.join(',')}) stops under the drawn ridge (row ${yA + ridge}): the band's last roof row ${eaves >= 0 ? yA + eaves : '—'} falls by ${(drop * 100).toFixed(0)} % of the columns (at least ${ROOF_ROWS.minDrop * 100} % needed)` }
+  // what stands under the line is seen: the search reaches past it (a side all of one colour ends at the search's end)
+  if (eaves < 0 || eaves + k >= share.length || drop < ROOF_ROWS.minDrop || eaves - ridge < DORMER.minBandPx) return { status: 'NOT_READ', code: 'NO_EAVES_LINE', why: `no row of the side's run where the roof colour (rgb ${roof.join(',')}) stops under the drawn ridge (row ${yA + ridge}): the band's last roof row ${eaves >= 0 ? yA + eaves : '—'}${eaves + k >= share.length ? ' (at the search\'s end: nothing seen under it)' : ''} falls by ${(drop * 100).toFixed(0)} % of the columns (at least ${ROOF_ROWS.minDrop * 100} % needed)` }
   const eavesRow = yA + eaves
   const ridgeRow = yA + ridge
   return { status: 'READ', eavesRow, ridgeRow, roof, drop: Math.round(drop * 100) / 100, why: `the picture draws the roof (rgb ${roof.join(',')}) down to row ${eavesRow}, where it stops on ${Math.round(drop * 100)} % of the side's columns (the eaves line; the model's eaves row ${Math.round(input.eavesRow)}), and its ridge at row ${ridgeRow} (the model's ${Math.round(input.ridgeRow)}): PIXEL_PROPORTION` }
