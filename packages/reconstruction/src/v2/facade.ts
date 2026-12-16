@@ -91,6 +91,9 @@ export function readVergeMember(raster: Raster, view: ElevationFrameV2, gable: {
     const roofRow = view.pyOf(roofY)
     const band = bands.find((b) => b.tone === wallTone && b.from >= roofRow - 6 && b.to - b.from + 1 >= 3)
     if (!band) continue
+    // B2 (A1 #3): a band still running at the scan's bottom is the gable's own plaster, not a member in front of it — a
+    // frame's board ends on a line of another tone (its shadow, the recessed wall) within the scan
+    if (band.to >= Math.max(yTop, yBottom) - 1) continue
     samples.push({ along, top: view.yOf(band.from), bottom: view.yOf(band.to + 1) })
   }
   if (samples.length < 3) return undefined

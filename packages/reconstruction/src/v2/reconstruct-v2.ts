@@ -1732,11 +1732,20 @@ export function reconstructV2(options: ReconstructionV2Options): ReconstructionV
       const why = ranked.length > 1 ? `fitted to both free side walls: ${ranked.map((r) => `${r.side.toLowerCase()} ${r.score.toFixed(2)}`).join(', ')}${ambiguous ? ' — alike: both are named, the first free wall stands (TRACE_UNCERTAIN)' : ''}` : `the ${ranked[0].side.toLowerCase()} elevation as labelled`
       assign.set(f.t.frame.id, { side: ambiguous ? f.t.sides[0] : ranked[0].side, why, ambiguous })
     }
+    // one view per wall, as at the first registration: a second picture of a wall (another rendering of the same drawing)
+    // adds pixels, not evidence — the better fit is taken, and a wall a sound view already holds keeps it
+    const bestOfSide = new Map<FacadeSide, { frameId: string; score: number }>()
+    for (const f of fits) {
+      const a = assign.get(f.t.frame.id)
+      const sc = a ? f.bySide.get(a.side)?.score : undefined
+      if (a && sc !== undefined && sc > (bestOfSide.get(a.side)?.score ?? Number.NEGATIVE_INFINITY)) bestOfSide.set(a.side, { frameId: f.t.frame.id, score: sc })
+    }
     for (const f of fits) {
       const a = assign.get(f.t.frame.id)
       const fit = a ? f.bySide.get(a.side) : undefined
       const outline = a ? f.outlines.get(a.side) : undefined
       if (!a || !fit || !outline) continue
+      if (held.has(a.side) || bestOfSide.get(a.side)?.frameId !== f.t.frame.id) continue
       if (fit.score < FIT_MIN_SCORE) {
         gap({ what: `a body-outline registration for the ${a.side.toLowerCase()} elevation`, reason: `its column heights follow the body's outline on ${(fit.inlierShare * 100).toFixed(0)} % of the fitted columns (score ${fit.score.toFixed(2)}, ${FIT_MIN_SCORE} needed): not taken`, status: 'AMBIGUOUS', observationIds: [], evidenceIds: [] })
         continue
@@ -2628,7 +2637,8 @@ export function reconstructV2(options: ReconstructionV2Options): ReconstructionV
       const mainWallTop = levelOf(topStorey)?.wallTop
       const stated = mainRoof && mainRoof.authority !== 'CONVENTION' ? mainRoof.pitchDeg : undefined
       const buildUp = mainRoof && mainWallTop !== undefined ? round6(Math.max(0, mainRoof.eaveY - mainWallTop)) : 0
-      const occluders = [...masses.filter((x) => x.id !== m.id), ...(mainRoof ? [mainRoof.footprint] : [])]
+      // B2: each body with its walls' head (a roof over it stands higher: the main roof's footprint carries its ridge)
+      const occluders = [...masses.filter((x) => x.id !== m.id).map((x) => ({ x0: x.x0, x1: x.x1, z0: x.z0, z1: x.z1, ...(x.id !== main.id || !mainRoof ? { topY: levelOf(Math.max(...x.storeys))?.wallTop } : {}) })), ...(mainRoof ? [{ ...mainRoof.footprint, topY: mainRoof.ridgeY }] : [])]
       // N8-01: a body whose top storey is the main body's top storey may carry its roof on knee walls, as the main does
       const sharesTop = Math.max(...whole.storeys) === topStorey && topStorey > 0
       const verticalRefused = new Set([...openingHeightRefused].filter((f) => !openingViewOverrides.has(f)))
@@ -2948,17 +2958,27 @@ export function reconstructV2(options: ReconstructionV2Options): ReconstructionV
   const portalHeads: BuildingV2['portalHeads'] = []
   const assemblies: FacadeAssemblyHypothesis[] = []
   const members: FacadeMember[] = []
-  if (mainRoof && mainRoof.ridgeAxis === 'Z') {
-    for (const side of ['FRONT', 'REAR'] as const) {
+  // B2 (A1 #3): the gable frame is read at whichever ends the ridge has — the front and rear where it runs along z, the
+  // two side walls where it runs along x — and never at an end the elevations read as hipped
+  if (mainRoof) {
+    const gableEnds = mainRoof.ridgeAxis === 'Z' ? (['FRONT', 'REAR'] as const) : (['WEST', 'EAST'] as const)
+    for (const side of gableEnds) {
+      const atMin = side === 'FRONT' || side === 'WEST'
+      if (mainRoof.ends?.[atMin ? 'min' : 'max'] === 'HIP') continue
       const recess = recesses.find((r) => r.side === side && r.storeyIndex === topStorey) ?? recesses.find((r) => r.side === side)
+      // a frame is a frame in the plan too: returns standing out of the gable wall. A light band under the roof edge alone
+      // is as often the gable's own plaster or a verge board (B2: on the side gables the generalisation reads, three of
+      // four such bands were plain gables), and is not taken as a frame
+      if (!recess || recess.returns.length === 0) continue
+      const [along0, along1] = mainRoof.ridgeAxis === 'Z' ? [main.x0, main.x1] : [main.z0, main.z1]
       for (const v of viewsOf(side)) {
-        const member = readVergeMember(v.raster, v.view, { along0: main.x0, along1: main.x1, ridgeAlong: mainRoof.ridgeAt, eaveY: mainRoof.eaveY, ridgeY: mainRoof.ridgeY }, recess)
+        const member = readVergeMember(v.raster, v.view, { along0, along1, ridgeAlong: mainRoof.ridgeAt, eaveY: mainRoof.eaveY, ridgeY: mainRoof.ridgeY }, recess)
         if (!member) continue
         members.push(member)
         const frame = frameById.get(v.view.registration.frameId)
         const sids = frame ? [sighting(frame, 'verge band along the rake', member.confidence)] : []
         const featureId = feature('ROOF_MEMBER', member.id, { width: { value: member.widthM ?? 0.5, low: (member.widthM ?? 0.5) - 0.08, high: (member.widthM ?? 0.5) + 0.08 } }, sids, recess && recess.returns.length > 0 ? 'SOURCE_CORROBORATED' : 'IMAGE_METRIC_REGISTERED', member.why, { uncertaintyM: 0.06, unresolvedProperties: ['depth'], parameterProvenance: { depth: 'ASSUMED_FOR_RENDERING' } })
-        verges.push({ id: member.id, side, planeAt: side === 'FRONT' ? world.envelope.z0 : world.envelope.z1, member, depthM: 0.3, featureId, provenance: recess && recess.returns.length > 0 ? 'SOURCE_CORROBORATED' : 'IMAGE_METRIC_REGISTERED' })
+        verges.push({ id: member.id, side, planeAt: side === 'FRONT' ? world.envelope.z0 : side === 'REAR' ? world.envelope.z1 : side === 'WEST' ? world.envelope.x0 : world.envelope.x1, member, depthM: 0.3, featureId, provenance: recess && recess.returns.length > 0 ? 'SOURCE_CORROBORATED' : 'IMAGE_METRIC_REGISTERED' })
         // The assembly: returns + verge = the gable frame.
         const frameReturns = returns.filter((r) => r.side === side)
         if (frameReturns.length > 0) {

@@ -765,7 +765,7 @@ export function emitBuilding(b: BuildingV2, modelName: string, onDebug?: (line: 
     const roof = b.mainRoof
     if (!roof || b.verges.length === 0) return {}
     const cos = Math.cos((roof.pitchDeg * Math.PI) / 180)
-    const ends = b.verges.map((v) => ({ side: (roof.ridgeAxis === 'Z' ? (v.side === 'FRONT' ? 'MIN_Z' : 'MAX_Z') : v.side === 'FRONT' ? 'MIN_X' : 'MAX_X') as 'MIN_X' | 'MAX_X' | 'MIN_Z' | 'MAX_Z', width: round6((v.member.widthM ?? 0.5) / cos), depth: round6(v.depthM) }))
+    const ends = b.verges.map((v) => ({ side: (roof.ridgeAxis === 'Z' ? (v.side === 'FRONT' || v.side === 'WEST' ? 'MIN_Z' : 'MAX_Z') : v.side === 'FRONT' || v.side === 'WEST' ? 'MIN_X' : 'MAX_X') as 'MIN_X' | 'MAX_X' | 'MIN_Z' | 'MAX_Z', width: round6((v.member.widthM ?? 0.5) / cos), depth: round6(v.depthM) }))
     const first = ends[0]
     // AUDIT-1TO1 A1: a gable frame's top is under the roof covering (the covering runs to the gable plane; a
     // flashing caps the board), so the board takes a covering cap in the roof's material. The cap's thickness is a

@@ -31,7 +31,7 @@ import { readDormers, LOCAL_DORMERS_VERSION } from './dormers.js'
 import { readPanes, readSections, WINDOW_PANES_VERSION } from './window-panes.js'
 import type { PixelBox } from './window-panes.js'
 
-export const LOCAL_DESCRIBER_VERSION = '1.0.0' as const
+export const LOCAL_DESCRIBER_VERSION = '1.1.0' as const
 
 export type Fidelity = 'SOURCE_EXACT' | 'SOURCE_TRACED' | 'SOURCE_DERIVED' | 'DISPLAY_ASSUMPTION' | 'TRACE_UNCERTAIN'
 export type Valued<T> = { v: T; status: Fidelity; from: string }
@@ -222,6 +222,35 @@ function structureOf(m: CanonicalBuildingModel, printed: readonly number[], fact
 }
 
 /** The best registered view of a side (the analyzer's own, its smallest error along). */
+/**
+ * B2: whether the model already holds a gable facing `side` over the run a0..a1 — a wing's or a cross gable's roof whose
+ * slopes fall along the facade (a legacy gable with its ridge towards the viewer, or roof planes falling sideways over
+ * the run's middle). Such a gable is drawn on the elevation exactly as a dormer is (a wall-coloured front under a gable
+ * of its own) and is the reading's known false positive (stage L1: a wing's gable named as a dormer). Returns why, or
+ * undefined when the run lies on a slope facing the viewer only.
+ */
+export function wingUnder(m: CanonicalBuildingModel, side: Side, a0: number, a1: number): string | undefined {
+  const ax = alongAxis(side)
+  const mid = (a0 + a1) / 2
+  for (const r of m.roofs) {
+    if (r.kind !== 'GABLE' || !(r.pitchDeg > 0)) continue
+    const towardViewer = ax === 'x' ? r.ridgeAxis === 'Z' : r.ridgeAxis === 'X'
+    const [f0, f1] = ax === 'x' ? [r.footprint.minX, r.footprint.maxX] : [r.footprint.minZ, r.footprint.maxZ]
+    if (towardViewer && mid >= f0 && mid <= f1) return `the model holds the gable ${r.id} facing the ${side.toLowerCase()} side over it: a wing's or a cross gable's end, not a dormer`
+  }
+  for (const p of m.roofPlanes) {
+    if (/dormer/.test(p.id)) continue
+    const sideways = ax === 'x' ? Math.abs(p.downslope.x) > Math.abs(p.downslope.z) : Math.abs(p.downslope.z) > Math.abs(p.downslope.x)
+    if (!sideways) continue
+    const run = p.boundary.map((v) => (ax === 'x' ? v.x : v.z))
+    const [f0, f1] = [Math.min(...run), Math.max(...run)]
+    // a hip's end plane falls sideways too, at the side's ends: it is the main roof's, never a gable over the facade
+    if (/end-(min|max)/.test(p.id)) continue
+    if (mid > f0 + 0.3 && mid < f1 - 0.3 && p.pitchDeg >= 15) return `the model holds the plane ${p.id} falling along the ${side.toLowerCase()} facade over it: a wing's or a cross gable's slope, not a dormer`
+  }
+  return undefined
+}
+
 function viewOfSide(views: readonly BindView[], side: Side): BindView | undefined {
   return [...views].filter((v) => v.side === side).sort((a, b) => a.alongErrorM - b.alongErrorM)[0]
 }
@@ -310,10 +339,26 @@ export function describeLocally(input: LocalDescribeInput): LocalDescription {
     if (reading.status !== 'READ') { notStated.push({ subject: `dormers:${side}`, code: reading.code, why: reading.why }); continue }
     if (reading.candidates.length === 0) { notStated.push({ subject: `dormers:${side}`, code: 'NONE_READ', why: reading.why }); continue }
     // stage L1 (log, iteration 2): on the evaluation houses the band reading named a wing's gable as a dormer (one house
-    // with none) and missed the one wide wall dormer (its front narrows under its own eaves): a dormer reading is NAMED,
-    // TRACE_UNCERTAIN, and not handed to the executor — an invented dormer costs more than a missed one
+    // with none) and missed the one wide wall dormer (its front narrows under its own eaves): a dormer reading was NAMED,
+    // TRACE_UNCERTAIN, and not handed to the executor — an invented dormer costs more than a missed one.
+    // B2 (OWNER: dormers from the elevations, by proportion): a wing's gable stands over walls of its own, outside the
+    // facade's line; a dormer stands on the slope over the facade (a wall dormer's front continues it). A candidate over
+    // a run where the model's walls on this side stand forward of the facade's line by more than `WING_STEP_M` is a wing
+    // and stays named only; any other goes to the executor (its own bounds and source gate may still refuse it), as a
+    // pixel-proportion reading: its size and place are traced from the picture, never measured.
+    const frameAlong = (pxPic: number): number => v.projection.alongAtPx0 + v.projection.alongSign * v.projection.mpp * ((pxPic - pic.transform.x0) / pic.transform.scale)
+    const eavesRow = rowOf(v, eaves) * pic.transform.scale + pic.transform.y0
+    const ridgeRow = rowOf(v, ridge) * pic.transform.scale + pic.transform.y0
     reading.candidates.forEach((c, i) => {
-      statements.push({ subject: `dormer:${side}:${i}`, operation: 'ADD_DORMER', status: 'TRACE_UNCERTAIN', method: `dormers ${LOCAL_DORMERS_VERSION}`, value: { front: c.front, glazed: c.glazed, widthM: c.widthM, dormerType: 'GABLE', executed: false }, frameId: pic.frameId, sourceByteHash: pic.sourceByteHash, box: c.box, why: `${c.why}; named, not built: the reading does not tell a dormer from a wing's gable (stage L1)` })
+      const [a0, a1] = [frameAlong(c.box.x0), frameAlong(c.box.x1)].sort((p, q) => p - q)
+      const wing = wingUnder(m, side, a0, a1)
+      const subject = `dormer:${side}:${i}`
+      if (wing) {
+        statements.push({ subject, operation: 'ADD_DORMER', status: 'TRACE_UNCERTAIN', method: `dormers ${LOCAL_DORMERS_VERSION}`, value: { front: c.front, glazed: c.glazed, widthM: c.widthM, dormerType: 'GABLE', executed: false }, frameId: pic.frameId, sourceByteHash: pic.sourceByteHash, box: c.box, why: `${c.why}; named, not built: ${wing}` })
+        return
+      }
+      statements.push({ subject, operation: 'ADD_DORMER', status: 'TRACE_UNCERTAIN', method: `dormers ${LOCAL_DORMERS_VERSION}`, value: { front: c.front, glazed: c.glazed, widthM: c.widthM, dormerType: 'GABLE', executed: true, sizeStatus: 'PIXEL_PROPORTION' }, frameId: pic.frameId, sourceByteHash: pic.sourceByteHash, box: c.box, why: `${c.why}; the model holds no gable facing this side over it: a dormer on the slope, built by the picture's proportions` })
+      proposals.push({ proposalId: `local:${subject}`, baseRevision, operation: 'ADD_DORMER', targetId: side, origin: 'LOCAL', uncertainty: 'MEDIUM', justification: `${c.why} (dormers ${LOCAL_DORMERS_VERSION}, pixel proportion)`, patch: { picture: pic.n, box: { x0: r3(c.box.x0), y0: r3(c.box.y0), x1: r3(c.box.x1), y1: r3(c.box.y1) }, dormerType: 'GABLE', front: c.front, glazed: c.glazed, eavesY: r3(eavesRow), ridgeLineY: r3(ridgeRow) } })
     })
     void roofFacing
   }

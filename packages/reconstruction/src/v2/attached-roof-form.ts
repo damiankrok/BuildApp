@@ -99,8 +99,12 @@ export type AttachedRoofFormInput = {
   eaveBuildUpM: number
   /** The pitch the source states for the roof, when it states one. */
   statedPitchDeg?: number
-  /** Everything else that stands high in plan: the other bodies and the other roofs' footprints. */
-  occluders: readonly PlanBox[]
+  /**
+   * Everything else that stands high in plan: the other bodies and the other roofs' footprints. B2: with its top (world
+   * y) where it is known — a body standing BEHIND this one (farther from the viewer) whose top is no higher than this
+   * body's wall head cannot stand over its top in the picture, and does not hide it.
+   */
+  occluders: ReadonlyArray<PlanBox & { topY?: number }>
   /** No part of the building stands above this world y. */
   ceilingY: number
   /**
@@ -151,7 +155,10 @@ export function readBodyTop(input: Omit<AttachedRoofFormInput, 'views'>, view: E
   const span = a1 - a0
   if (span <= 0.5) return undefined
   const margin = Math.max(0.15, span * 0.04)
-  const hidden = (a: number): boolean => input.occluders.some((o) => (alongAxis === 'X' ? a >= o.x0 - 0.1 && a <= o.x1 + 0.1 : a >= o.z0 - 0.1 && a <= o.z1 + 0.1))
+  // the viewer stands outside the view's own wall: FRONT at min z, REAR at max z, LEFT at min x, RIGHT at max x
+  const depthOf = (b: PlanBox): number => (view.side === 'FRONT' ? (b.z0 + b.z1) / 2 : view.side === 'REAR' ? -(b.z0 + b.z1) / 2 : view.side === 'LEFT' ? (b.x0 + b.x1) / 2 : -(b.x0 + b.x1) / 2)
+  const behindAndLow = (o: PlanBox & { topY?: number }): boolean => o.topY !== undefined && o.topY <= input.wallTopY + 0.3 && depthOf(o) > depthOf(input.body)
+  const hidden = (a: number): boolean => input.occluders.some((o) => !behindAndLow(o) && (alongAxis === 'X' ? a >= o.x0 - 0.1 && a <= o.x1 + 0.1 : a >= o.z0 - 0.1 && a <= o.z1 + 0.1))
   let mask = input.masks?.get(raster)
   if (!mask) {
     mask = skyMask(raster)
