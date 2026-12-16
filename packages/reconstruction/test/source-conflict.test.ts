@@ -248,7 +248,7 @@ describe('the published figure never chooses among the scales the drawing states
     const trace: SolverTraceEvent[] = []
     let completed = false
     try {
-      reconstructV2({ label: 'fixture', slug: 'fixture', sourcePackageId: 'src-test', sourcePackageHash: 'd'.repeat(64), graph: graphOf([frame]), metrics: stated(), raster: () => house(), publishedAreas: [{ key: 'footprint_area', label: 'footprint', unit: 'm2', value: published }], trace: (e) => trace.push(e) })
+      reconstructV2({ label: 'fixture', slug: 'fixture', sourcePackageId: 'src-test', sourcePackageHash: 'd'.repeat(64), graph: graphOf([frame]), metrics: stated(), raster: () => house(), publishedAreas: [{ key: 'footprint_area', label: 'footprint', unit: 'm2', value: published }], trace: (e) => trace.push(e), approximatePlan: 'OFF' /* B1: the strict reading's rule */ })
       completed = true
     } catch (error) {
       if (!(error instanceof ReconstructionFailure)) throw error

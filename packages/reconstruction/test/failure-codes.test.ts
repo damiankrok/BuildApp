@@ -36,6 +36,8 @@ function attempt(options: { frames?: SourceCoordinateFrame[]; raster?: Raster; r
       raster: () => options.raster,
       publishedAreas: options.publishedFootprintM2 === undefined ? undefined : [{ key: 'footprint_area', label: 'footprint', unit: 'm2', value: options.publishedFootprintM2 }],
       trace: (e) => trace.push(e),
+      // B1: the strict reading's own stops are what this file names; the approximate plan that answers them is below
+      approximatePlan: 'OFF',
     })
   } catch (error) {
     if (error instanceof ReconstructionFailure) return { failure: error, trace }
@@ -131,6 +133,39 @@ describe('an expected structural failure is named by its first missing link', ()
     expect(r.failure.message).toMatch(/192\.00 m² against the 40 m²/)
     // the digest the overlays are drawn from is carried with it
     expect(r.failure.plans?.plans[0].masses.length).toBe(1)
+  })
+})
+
+describe('B1: with the approximate plan (the default), a strict stop on a readable plan is answered, named, not refused', () => {
+  const deliver = (raster: Raster, extra: { registered?: boolean; publishedFootprintM2?: number }) => {
+    const trace: SolverTraceEvent[] = []
+    const result = reconstructV2({
+      label: 'fixture', slug: 'fixture', sourcePackageId: 'src-test', sourcePackageHash: 'd'.repeat(64), graph: graphOf([frame]),
+      metrics: metricsOf(chains(), extra.registered === false ? [] : [onPlan(registration())]),
+      raster: () => raster,
+      publishedAreas: extra.publishedFootprintM2 === undefined ? undefined : [{ key: 'footprint_area', label: 'footprint', unit: 'm2', value: extra.publishedFootprintM2 }],
+      trace: (e) => trace.push(e),
+    })
+    return { result, trace }
+  }
+
+  it('a body whose footprint contradicts the published one: built, the strict refusal traced, the mismatch reported', () => {
+    const r0 = sheet(460, 480)
+    walls(r0, 40, 40, 359, 279, [{ side: 'S', from: 150, to: 197 }])
+    const { result, trace } = deliver(r0, { publishedFootprintM2: 40 })
+    expect(result.building.masses.length).toBeGreaterThan(0)
+    expect(trace.some((e) => e.status === 'FAILED' && e.reasonCode === 'PLAN_LAYOUT_REJECTED')).toBe(true)
+    expect(trace.find((e) => e.substage === 'APPROXIMATE_PLAN')).toMatchObject({ status: 'DEGRADED' })
+    expect(result.planDiagnostics.approximate).toMatchObject({ strictFailure: 'PLAN_LAYOUT_REJECTED', consistencyIndependent: true })
+    expect(result.layout.gate.reasons.some((g) => g.code === 'FOOTPRINT_AREA_MISMATCH' && g.severity === 'DEGRADING')).toBe(true)
+    expect(result.unresolved.some((u) => u.what.includes('(approximate)'))).toBe(true)
+  })
+
+  it('opposite: a plan with nothing drawn on it has nothing to approximate, and the strict stop stays the last word', () => {
+    const trace: SolverTraceEvent[] = []
+    expect(() => reconstructV2({ label: 'fixture', slug: 'fixture', sourcePackageId: 'src-test', sourcePackageHash: 'd'.repeat(64), graph: graphOf([frame]), metrics: metricsOf([], [onPlan(registration())]), raster: () => sheet(460, 480), trace: (e) => trace.push(e) })).toThrow(ReconstructionFailure)
+    expect(trace.at(-1)).toMatchObject({ status: 'FAILED', reasonCode: 'PLAN_NO_WALL_BANDS' })
+    expect(trace.some((e) => e.substage === 'APPROXIMATE_PLAN' && e.reasonCode === 'NO_APPROXIMATE_READING')).toBe(true)
   })
 })
 

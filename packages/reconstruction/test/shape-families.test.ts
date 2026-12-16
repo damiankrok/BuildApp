@@ -13,6 +13,9 @@
  * word, is the one outcome that is never allowed — except the rows listed in
  * KNOWN_SILENT, each with the reason it is open, which the report carries as
  * a measured generalization risk rather than a pass.
+ *
+ * B1: a row the strict reading refuses may now complete as an APPROXIMATE building (the run's default): that is a
+ * word — the result names itself an approximation and the strict stop it answers — so it is allowed like a refusal.
  */
 import { describe, expect, it } from 'vitest'
 import { decodeImage } from '@buildapp/source-package'
@@ -22,7 +25,7 @@ import { ReconstructionFailure, reconstructV2 } from '../src/index.js'
 import type { ReconstructionV2Result } from '../src/index.js'
 import { buildFixture } from './pipeline.js'
 
-type Outcome = { kind: 'CORRECT' } | { kind: 'WRONG'; bodies: number; areaM2: number } | { kind: 'REFUSED'; code: string }
+type Outcome = { kind: 'CORRECT' } | { kind: 'WRONG'; bodies: number; areaM2: number } | { kind: 'REFUSED'; code: string } | { kind: 'APPROXIMATE'; basis: string }
 
 async function outcomeOf(f: ShapeFamily, published: boolean): Promise<{ outcome: Outcome; result?: ReconstructionV2Result }> {
   const fx = await buildFixture(f.house, f.sheet ?? {})
@@ -43,6 +46,9 @@ async function outcomeOf(f: ShapeFamily, published: boolean): Promise<{ outcome:
     })
     const areaM2 = result.building.masses.reduce((a, m) => a + (m.x1 - m.x0) * (m.z1 - m.z0), 0)
     const correct = result.building.masses.length === f.bodies && Math.abs(areaM2 / f.footprintM2 - 1) <= 0.06
+    // B1: a strict stop answered by the approximate plan is not silent — the result names itself an approximation
+    const approximate = result.planDiagnostics.approximate
+    if (!correct && approximate) return { outcome: { kind: 'APPROXIMATE', basis: String(approximate.basis) }, result }
     return { outcome: correct ? { kind: 'CORRECT' } : { kind: 'WRONG', bodies: result.building.masses.length, areaM2 }, result }
   } catch (error) {
     // Only the solver's own, named refusal counts as a refusal; anything else is a defect.
@@ -99,8 +105,8 @@ describe('plan shape families (005A)', () => {
           expect(KNOWN_EMISSION_DEFECTS[row], `${row}: the model's validator stopped a wrong reading`).toBeDefined()
           return
         }
-        // A named refusal or a correct building: both are allowed here.
-        expect(['CORRECT', 'REFUSED']).toContain(outcome.kind)
+        // A named refusal, a correct building, or (B1) a building that names itself an approximation: all allowed here.
+        expect(['CORRECT', 'REFUSED', 'APPROXIMATE']).toContain(outcome.kind)
       }, 60_000)
     }
   }

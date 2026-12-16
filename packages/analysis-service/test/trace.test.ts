@@ -63,7 +63,8 @@ describe('a run the solver cannot finish says why, where, and how far it got', (
   it('a body that contradicts the published footprint: PLAN_LAYOUT_REJECTED, and the bundle carries the plan overlay as a PNG', async () => {
     const { pkg, graph } = await first
     const lying = { ...pkg, publishedFacts: [...pkg.publishedFacts.filter((f) => f.key !== 'footprint_area'), { key: 'footprint_area', label: 'Footprint', raw: '5 m2', unit: 'm2', value: 5 }] }
-    const e = await failure(runAnalysis({ kind: 'PACKAGE', pkg: lying as typeof pkg, graph }, options))
+    // B1: the strict mode's refusal and its bundle (the default answers it with an approximation, below)
+    const e = await failure(runAnalysis({ kind: 'PACKAGE', pkg: lying as typeof pkg, graph }, { ...options, approximatePlan: 'OFF' }))
     expect(e.failure()).toMatchObject({ reasonCode: 'PLAN_LAYOUT_REJECTED', stage: 'REGISTERING_VIEWS', substage: 'STRUCTURAL_LAYOUT' })
     expect(e.failure().diagnostics?.masses).toBeGreaterThanOrEqual(1)
     const overlay = e.attachments?.bundle?.overlay
@@ -72,6 +73,16 @@ describe('a run the solver cannot finish says why, where, and how far it got', (
     expect(png.width).toBeGreaterThan(100)
     // nothing machine-specific in what a client may be shown
     expect(JSON.stringify(e.failure())).not.toMatch(/\/home|\/tmp|node_modules|at [A-Za-z]+ \(/)
+  })
+
+  it('B1: the same body against the same false footprint, by default: delivered, named an approximation, the area reported not confirmed', async () => {
+    const { pkg, graph } = await first
+    const lying = { ...pkg, publishedFacts: [...pkg.publishedFacts.filter((f) => f.key !== 'footprint_area'), { key: 'footprint_area', label: 'Footprint', raw: '5 m2', unit: 'm2', value: 5 }] }
+    const run = await runAnalysis({ kind: 'PACKAGE', pkg: lying as typeof pkg, graph }, options)
+    const codes = (run.result.measurement?.reasons ?? []).map((r) => r.code)
+    expect(codes).toContain('PLAN_APPROXIMATE')
+    expect(run.result.measurement?.quantities).not.toBe('USABLE_IN_SCOPE')
+    expect(run.result.measurement?.coverage.status).toBe('OVER')
   })
 
   it('a cancelled run traces CANCELLED in the stage it was cancelled in', async () => {

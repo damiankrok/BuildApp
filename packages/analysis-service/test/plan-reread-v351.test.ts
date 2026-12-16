@@ -45,7 +45,8 @@ const refusalOf = async (plan: Raster): Promise<{ error: AnalysisError; readings
   for (const [url, entry] of bytes) await cache.put(url, entry.bytes, entry.mediaType)
   let readings = 0
   try {
-    await runAnalysis({ kind: 'PACKAGE', pkg }, { adapters: [], cache, now: () => new Date('2026-01-01T00:00:00Z'), onPhaseStats: () => (readings += 1) })
+    // B1: the re-read mechanics of a REFUSED reading: the strict mode (the default delivers an approximation instead)
+    await runAnalysis({ kind: 'PACKAGE', pkg }, { adapters: [], cache, now: () => new Date('2026-01-01T00:00:00Z'), onPhaseStats: () => (readings += 1), approximatePlan: 'OFF' })
   } catch (e) {
     if (e instanceof AnalysisError) return { error: e, readings }
     throw e

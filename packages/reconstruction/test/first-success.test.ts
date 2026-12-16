@@ -53,6 +53,9 @@ function run(options: { solution?: FrameMetricSolution; chains?: { cx: number[];
   const metrics = { ...metricsOf(chains, [onPlan(registration())]), ...(options.solution ? { metricSolutions: [options.solution] } : {}) }
   try {
     const result = reconstructV2({
+      // B1: this file states the STRICT reading's rules (what it builds, what it names and refuses); the approximate plan
+      // that answers its refusals is the default and is tested in b1-plan-fallbacks / failure-codes
+      approximatePlan: 'OFF',
       label: 'fixture',
       slug: 'fixture',
       sourcePackageId: 'src-test',

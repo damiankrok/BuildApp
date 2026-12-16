@@ -595,7 +595,12 @@ export function reconstructV2(options: ReconstructionV2Options): ReconstructionV
   const incumbent = composeStructuralLayout(structuralOptions)
   let { draft, layout } = incumbent
   let planDiagnostics: PlanDiagnosticsReport = planDiagnosticsOf(draft, graph, metrics, layout)
-  const trace = (event: SolverTraceEvent): void => options.trace?.(event)
+  // B1: the last event traced, so that a strict stop the approximate plan answers is traced once, not twice
+  let lastTraced: SolverTraceEvent | undefined
+  const trace = (event: SolverTraceEvent): void => {
+    lastTraced = event
+    options.trace?.(event)
+  }
   trace({ phase: 'REGISTRATION', substage: 'PLAN_READ', status: draft.plans.length > 0 ? 'PASSED' : 'FAILED', counts: { planFrames: planDiagnostics.planFrames, plansRead: draft.plans.length, plansSkipped: draft.skippedPlans.length, ...(planDiagnostics.selectedPlanFrameId ? { selectedPlanFrameId: planDiagnostics.selectedPlanFrameId } : {}) } })
   // --- 005B: a run that stops on a scale nothing independent supports says so -----
   // When the base plan's scale rests on no printed dimension read as printed, the
@@ -866,11 +871,17 @@ export function reconstructV2(options: ReconstructionV2Options): ReconstructionV
     if (!(error instanceof ReconstructionFailure) || !APPROXIMATE_PLAN_ANSWERS.has(error.code) || options.approximatePlan === 'OFF') throw error
     const approx = approximatePlan(structuralOptions, incumbent, lastResolution)
     const triedCounts = Object.fromEntries((approx?.tried ?? []).map((t, i) => [`${i + 1}:${t.basis}`, t.outcome]))
-    trace({ phase: 'REGISTRATION', substage: error.substage ?? 'PLAN_RESOLUTION', status: 'FAILED', counts: planCounts(planDiagnostics), reasonCode: error.code, detail: error.message })
+    const strictTraced = lastTraced?.status === 'FAILED' && lastTraced.reasonCode === error.code
+    const traceStrict = (): void => {
+      if (!strictTraced) trace({ phase: 'REGISTRATION', substage: error.substage ?? 'PLAN_RESOLUTION', status: 'FAILED', counts: planCounts(planDiagnostics), reasonCode: error.code, detail: error.message })
+    }
     if (!approx) {
+      // asked and answered nothing: said, and the strict stop stays the run's last word
       trace({ phase: 'REGISTRATION', substage: 'APPROXIMATE_PLAN', status: 'FAILED', counts: triedCounts, reasonCode: 'NO_APPROXIMATE_READING', detail: 'no approximate reading of the plan stands as a building either' })
+      trace({ phase: 'REGISTRATION', substage: error.substage ?? 'PLAN_RESOLUTION', status: 'FAILED', counts: planCounts(planDiagnostics), reasonCode: error.code, detail: error.message })
       throw error
     }
+    traceStrict()
     draft = approx.result.draft
     layout = approx.result.layout
     metrics = approx.metrics

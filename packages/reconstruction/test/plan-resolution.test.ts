@@ -51,6 +51,9 @@ function run(options: { publishedFootprintM2?: number; raster?: ReturnType<typeo
   const chains = [onPlan(chain('cx', 'HORIZONTAL', c.cx, { baselinePx: 20 })), onPlan(chain('cy', 'VERTICAL', c.cy, { baselinePx: 20 }))]
   try {
     const result = reconstructV2({
+      // B1: this file states the STRICT reading's rules (what it builds, what it names and refuses); the approximate plan
+      // that answers its refusals is the default and is tested in b1-plan-fallbacks / failure-codes
+      approximatePlan: 'OFF',
       label: 'fixture',
       slug: 'fixture',
       sourcePackageId: 'src-test',
@@ -188,6 +191,9 @@ describe('an unlabelled plan beside a labelled ground plan (post-Council A)', ()
   }
   const runWith = (frames: typeof frame[]) =>
     reconstructV2({
+      // B1: this file states the STRICT reading's rules (what it builds, what it names and refuses); the approximate plan
+      // that answers its refusals is the default and is tested in b1-plan-fallbacks / failure-codes
+      approximatePlan: 'OFF',
       label: 'fixture',
       slug: 'fixture',
       sourcePackageId: 'src-test',
@@ -274,6 +280,9 @@ describe('a wide mouth: an opening in the wall, or the mouth of a pocket', () =>
     const chains = [onPlan(chain('cx', 'HORIZONTAL', [40, 120, 240, 400], { baselinePx: 20 })), onPlan(chain('cy', 'VERTICAL', [40, 160, 280], { baselinePx: 20 }))]
     try {
       const result = reconstructV2({
+        // B1: this file states the STRICT reading's rules (what it builds, what it names and refuses); the approximate plan
+        // that answers its refusals is the default and is tested in b1-plan-fallbacks / failure-codes
+        approximatePlan: 'OFF',
         label: 'fixture',
         slug: 'fixture',
         sourcePackageId: 'src-test',

@@ -150,6 +150,11 @@ export type AnalysisOptions = {
    */
   reuseMetrics?: MetricEvidenceSet
   /**
+   * B1: a plan every strict reading refuses is delivered as a labelled approximation (default ON, `reconstructV2`'s
+   * `approximatePlan`); OFF keeps the strict refusal.
+   */
+  approximatePlan?: 'ON' | 'OFF'
+  /**
    * v3.54.14 (L-MS): a flat-colour sketch of an elevation, drawn locally from the API's typed contours at the frame's
    * exact size (`appearance/elevation-sketch.ts`), read by the SOLVER in place of that elevation's original picture.
    * The metric layer never sees it (a run that passes sketches passes `reuseMetrics` too, so its printed facts are the
@@ -624,6 +629,7 @@ async function runAnalysisAt(input: AnalysisInput, options: AnalysisOptions, rea
     const solverRaster = sketchOf.size === 0 ? raster : (frame: { variantByteHash: string; id?: string }): ReturnType<typeof decodeImage> | undefined => (frame.id !== undefined && sketchOf.get(frame.id)) || raster(frame)
     const reconstruction = reconstructV2({
       debug: options.debug,
+      ...(options.approximatePlan ? { approximatePlan: options.approximatePlan } : {}),
       modelId: identity.modelId,
       label: identity.label,
       slug: identity.slug,
