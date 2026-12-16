@@ -87,6 +87,25 @@ const number = (text: string): number | null => {
 }
 
 /**
+ * Stage B2: every roof pitch the roof's own line prints, in the printed order ("nachylenie 42 st., 24 st." → 42, 24).
+ * The first is the main roof's (`readSpecifications` emits it as the ANGLE evidence); a second one is a lower roof's —
+ * which body it covers the line does not say. Reading only: no evidence is emitted here, so the metric reading of a
+ * page is the same with or without it.
+ */
+export function statedRoofPitches(specifications: readonly PublishedSpecificationInput[]): number[] {
+  const out: number[] = []
+  for (const spec of specifications) {
+    const label = deaccent(spec.label ?? '').trim()
+    if (spec.key !== 'roof' && !/^(kat nachylenia|nachylenie|spadek) dachu$|^dach$/.test(label)) continue
+    for (const m of spec.text.matchAll(new RegExp(ANGLE_PATTERNS[0].source, 'gi'))) {
+      const n = number(m[1])
+      if (n !== null && n >= 3 && n <= 70 && !out.includes(n)) out.push(n)
+    }
+  }
+  return out
+}
+
+/**
  * Turn a publisher's specification list into evidence and findings.
  *
  * `sourceHash` is the sha-256 of the specification text as published

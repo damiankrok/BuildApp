@@ -348,6 +348,8 @@ export type ReconstructionV2Options = {
   raster: (frame: SourceCoordinateFrame) => Raster | undefined
   publishedAreas?: readonly PublishedArea[]
   publishedRooms?: ReadonlyArray<{ storey: string; index: number; label: string; area: number }>
+  /** B2: every roof pitch the page's roof line prints, in order (`statedRoofPitches`): a second one is a lower roof's. */
+  statedRoofPitchesDeg?: readonly number[]
   frameFilter?: (frame: SourceCoordinateFrame) => boolean
   /** Diagnostic lines from the readers, for a developer watching a run; never part of the result. */
   debug?: (message: string) => void
@@ -2673,6 +2675,29 @@ export function reconstructV2(options: ReconstructionV2Options): ReconstructionV
         pitchedAttachedRoofs.push({ massId: m.id, kind: 'GABLE', ridgeAxis: form.ridgeAxis, pitchDeg: layoutOfRoof.adjusted?.pitchDeg ?? form.pitchDeg, pitchSource: form.pitchSource, eaveY: layoutOfRoof.adjusted?.eaveY ?? eaveY, ridgeY: layoutOfRoof.ridgeY, thicknessM: mainRoof?.thicknessM ?? CONVENTIONS.roofThickness, footprint: { x0: m.x0, z0: m.z0, x1: m.x1, z1: m.z1 }, layout: layoutOfRoof, form, featureId, provenance: 'IMAGE_METRIC_REGISTERED' })
         continue
       }
+    }
+    // B2 (A2: every holdout house got a flat box over its lower part): the page prints a second pitch on the roof's own
+    // line ("nachylenie 42 st., 24 st."), a lower roof's; a lower body whose top the elevations did not read as flat
+    // carries a gable at that pitch, its ridge running out from the main body (the way the body projects), its eaves at
+    // its own walls' head. Which body the second pitch belongs to and which way its ridge runs are not printed: a
+    // DISPLAY_ASSUMPTION, named, built as the elevations' gable is (`attachedGableLayout`).
+    const secondPitch = (options.statedRoofPitchesDeg ?? []).find((p) => !mainRoof || Math.abs(p - mainRoof.pitchDeg) >= 3)
+    options.debug?.(`second pitch for ${m.id}: stated ${JSON.stringify(options.statedRoofPitchesDeg ?? [])}, form ${formKind ?? 'none'}, storeys ${whole.storeys.join('/')} of top ${topStorey}, wall head ${l.wallTop} against the main eaves ${mainRoof?.eaveY}`)
+    if (secondPitch !== undefined && mainRoof && formKind !== 'FLAT' && (Math.max(...whole.storeys) < topStorey || l.wallTop < mainRoof.eaveY - 0.3)) {
+      const mainRect = rectAt(main, topStorey)
+      const alongX = Math.abs(m.x1 - mainRect.x0) <= 0.3 || Math.abs(m.x0 - mainRect.x1) <= 0.3
+      const ridgeAxis: 'X' | 'Z' = alongX ? 'X' : 'Z'
+      const eaveY = round6(l.wallTop + Math.max(0.15, mainRoof.buildUpVerticalM))
+      const layoutOfRoof = attachedGableLayout(m, ridgeAxis, secondPitch, eaveY, mainRoof)
+      const why = `DISPLAY_ASSUMPTION: the page prints a second roof pitch, ${secondPitch}° beside the main roof's ${mainRoof.pitchDeg}°, and ${m.id} is a lower body whose roof the elevations did not read as flat${formKind ? ` (${formKind.toLowerCase()})` : ''}: a ${secondPitch}° gable over it, its ridge along ${ridgeAxis.toLowerCase()}, the way it projects from the main body, its eaves at its walls' head; the body the pitch belongs to and the ridge's direction are assumed`
+      const featureId = feature('ATTACHED_ROOF', `roof-${m.id}`, { pitchDeg: { value: secondPitch, low: secondPitch - 1, high: secondPitch + 1, unit: 'deg' }, eaveY: { value: eaveY, low: eaveY - 0.3, high: eaveY + 0.3 }, ridgeY: { value: layoutOfRoof.ridgeY, low: layoutOfRoof.ridgeY - 0.5, high: layoutOfRoof.ridgeY + 0.5 } }, [], 'ASSUMED_FOR_RENDERING', `${why}; ${layoutOfRoof.join.why}`, { hostId: m.featureId, uncertaintyM: 0.5, confidence: 0.35, unresolvedProperties: ['ridgeAxis', 'endForm'], parameterProvenance: { pitchDeg: 'SOURCE_DERIVED', eaveY: 'ASSUMED_FOR_RENDERING', ridgeY: 'ASSUMED_FOR_RENDERING' } })
+      relate('SUPPORTS', m.featureId, featureId, 'the body carries its roof')
+      if (layoutOfRoof.join.kind === 'VALLEY') relate('MEETS_HOST', featureId, mainRoof.featureId, layoutOfRoof.join.why)
+      const form: Extract<AttachedRoofForm, { kind: 'GABLE' }> = { kind: 'GABLE', ridgeAxis, pitchDeg: secondPitch, pitchSource: 'STATED', measuredRiseM: round6(layoutOfRoof.ridgeY - eaveY), expectedRiseM: round6(layoutOfRoof.ridgeY - eaveY), readings: [], confidence: 0.35, why }
+      pitchedAttachedRoofs.push({ massId: m.id, kind: 'GABLE', ridgeAxis, pitchDeg: layoutOfRoof.adjusted?.pitchDeg ?? secondPitch, pitchSource: 'STATED', eaveY: layoutOfRoof.adjusted?.eaveY ?? eaveY, ridgeY: layoutOfRoof.ridgeY, thicknessM: mainRoof.thicknessM, footprint: { x0: m.x0, z0: m.z0, x1: m.x1, z1: m.z1 }, layout: layoutOfRoof, form, featureId, provenance: 'ASSUMED_FOR_RENDERING' })
+      gap({ what: `the roof over ${m.id}`, reason: why, status: 'AMBIGUOUS', observationIds: [], evidenceIds: [] })
+      step({ stage: 'roof-details', what: `B2: the roof over ${m.id} at the page's second pitch`, method: 'DISCRETE_SELECTION', detail: why, inputs: 1, outputs: 1 })
+      continue
     }
     // v3.53.4 — a wing the plan draws under the main roof's own eaves line carries a pitched roof at those eaves, not a
     // slab. The elevations say first (a flat top they read stands, with the eaves line against it on record); where
