@@ -70,7 +70,7 @@ class Evidence(private val compose: ComposeTestRule, folder: String, private val
     }
 
     /** The house menu button in the workspace's top context. */
-    fun menuButton(): SemanticsMatcher = hasContentDescription(string(R.string.workspace_menu))
+    fun menuButton(): SemanticsMatcher = hasClickLabel(string(R.string.house_pill_open))
 
     /** A clickable whose action is labelled [label] (its `onClickLabel`), whatever text it prints. */
     fun hasClickLabel(label: String): SemanticsMatcher =
@@ -112,7 +112,10 @@ class Evidence(private val compose: ComposeTestRule, folder: String, private val
 
     /** Leave the house for the analyzer task through the menu: the viewport and its engine go away. */
     fun openAnalyzerTask(compose: androidx.compose.ui.test.junit4.ComposeTestRule, preview: PreviewViewModel) {
-        openMenu(compose, string(R.string.house_add_action))
+        compose.onNode(menuButton()).performClick()
+        val more = hasContentDescription(string(R.string.switcher_more_label)) and hasClickAction()
+        awaitNode(more)
+        compose.onNode(more).performClick()
         awaitNode(hasText(string(R.string.analyzer_title)))
         compose.waitUntil(RENDER_TIMEOUT_MS) { preview.renderDiagnostics == null }
     }

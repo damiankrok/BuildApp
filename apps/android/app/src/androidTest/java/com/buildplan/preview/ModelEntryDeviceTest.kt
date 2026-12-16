@@ -10,6 +10,9 @@ import android.view.SurfaceView
 import android.view.TextureView
 import android.view.View
 import android.view.ViewGroup
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -101,13 +104,17 @@ class ModelEntryDeviceTest {
 
         // Cold start lands on the house: the workspace is the root (INTEGRATION-004A).
         val first = awaitRenderer(model, "first entry")
-        compose.onNode(hasContentDescription(app.getString(R.string.workspace_menu))).assertExists()
+        val house = SemanticsMatcher("open the house switcher") {
+            it.config.getOrNull(SemanticsActions.OnClick)?.label == app.getString(R.string.house_pill_open)
+        }
+        compose.onNode(house).assertExists()
         val firstPixels = evidence(scenario, first, "$reportName-house-first")
 
         // The analyzer task takes the screen: the viewport and its engine are gone.
-        compose.onNode(hasContentDescription(app.getString(R.string.workspace_menu))).performClick()
-        compose.waitUntil(TIMEOUT_MS) { compose.onAllNodes(hasText(app.getString(R.string.house_add_action)) and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
-        compose.onAllNodes(hasText(app.getString(R.string.house_add_action)) and hasClickAction())[0].performClick()
+        compose.onNode(house).performClick()
+        val more = hasContentDescription(app.getString(R.string.switcher_more_label)) and hasClickAction()
+        compose.waitUntil(TIMEOUT_MS) { compose.onAllNodes(more).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(more).performClick()
         compose.waitUntil(TIMEOUT_MS) { model.renderDiagnostics == null }
         compose.onNode(hasText(app.getString(R.string.analyzer_title))).assertExists()
         assertTrue("the first viewport was destroyed on leaving the house", first.destroyed)
