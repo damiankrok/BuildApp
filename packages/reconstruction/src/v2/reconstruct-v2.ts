@@ -723,7 +723,7 @@ export function reconstructV2(options: ReconstructionV2Options): ReconstructionV
         planDiagnostics = { ...planDiagnosticsOf(draft, graph, metrics, layout), resolution: { ...record, outcome: 'PIER_READING', ...recovered.counts } }
         trace({ phase: 'REGISTRATION', substage: 'PIER_READING', status: 'DEGRADED', counts: recovered.counts, detail: recovered.why })
         gap({ what: 'the outline across wide openings', reason: recovered.why, status: 'AMBIGUOUS', observationIds: [], evidenceIds: [] })
-        step({ stage: 'massing', what: 'a second reading of aligned wall fragments', method: 'DIRECT', detail: recovered.why, inputs: recovered.counts.joined, outputs: layout.masses.length })
+        step({ stage: 'massing', what: 'a second reading of aligned wall fragments', method: 'DIRECT', detail: recovered.why, inputs: Number(recovered.counts.joined), outputs: layout.masses.length })
       } else if (kept && resolution.kind === 'INCONCLUSIVE') {
         draft = kept.result.draft
         layout = kept.result.layout
@@ -852,6 +852,19 @@ export function reconstructV2(options: ReconstructionV2Options): ReconstructionV
       trace({ phase: 'REGISTRATION', substage: approximate.basis === 'PLAN_EXTENT' ? 'PUBLISHED_EXTENT_SCALE' : 'PUBLISHED_FOOTPRINT_SCALE', status: 'DEGRADED', counts: { cmPerPx: approximate.cmPerPx, publishedM2: approximate.publishedM2, outlineM2: approximate.outlineM2, iterations: approximate.iterations, ...(approximate.publishedExtentM && approximate.outlineExtentM ? { publishedLongM: approximate.publishedExtentM[0], publishedShortM: approximate.publishedExtentM[1], outlineLongM: approximate.outlineExtentM[0], outlineShortM: approximate.outlineExtentM[1] } : {}) }, detail: approximate.why })
       gap({ what: 'the scale of the base plan', reason: `${approximate.why}. Every length of this model follows from it: proportions for viewing, not measurements`, status: 'AMBIGUOUS', observationIds: [], evidenceIds: [] })
       step({ stage: 'massing', what: approximate.basis === 'PLAN_EXTENT' ? 'an approximate plan scale from the published building dimensions' : 'an approximate plan scale from the published footprint', method: 'DIRECT', detail: approximate.why, inputs: 1, outputs: 1 })
+    }
+  }
+  // B1: a page that publishes no footprint has nothing to ask the pier reading for; the drawing asks instead, where the
+  // reading that stands explains too little of the plan's dark wall ink (`fragmented-walls.ts`, WALLS_UNEXPLAINED)
+  if (draft === incumbent.draft && !scaleConflictSeen && options.approximatePlan !== 'OFF' && worldFrameFrom(draft) && layout.masses.length > 0 && !layoutRefused(layout)) {
+    const recovered = recoverFragmentedPlan(structuralOptions, incumbent, 'WALLS_UNEXPLAINED')
+    if (recovered) {
+      draft = recovered.result.draft
+      layout = recovered.result.layout
+      metrics = recovered.metrics
+      planDiagnostics = { ...planDiagnosticsOf(draft, graph, metrics, layout), resolution: { outcome: 'PIER_READING', ...recovered.counts } }
+      trace({ phase: 'REGISTRATION', substage: 'PIER_READING', status: 'DEGRADED', counts: recovered.counts, detail: recovered.why })
+      gap({ what: 'the outline across wide openings', reason: recovered.why, status: 'AMBIGUOUS', observationIds: [], evidenceIds: [] })
     }
   }
   if (draft === incumbent.draft && !scaleConflictSeen) {

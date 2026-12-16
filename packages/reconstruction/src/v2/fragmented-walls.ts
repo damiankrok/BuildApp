@@ -89,17 +89,31 @@ function corroborated(metrics: MetricEvidenceSet, reg: CoordinateRegistration, c
   return corrected
 }
 
-export function recoverFragmentedPlan(options: StructuralPassOptions, first: StructuralPassResult) {
+/**
+ * B1: what asks for the pier reading. `PUBLISHED_SHORTFALL` (as before): the first reading covers under 80 % of the
+ * published footprint. `WALLS_UNEXPLAINED` (a page that publishes no footprint): the drawing alone — the first
+ * reading's bodies explain under three quarters of the dark wall ink the piers draw, which the second reading must then
+ * explain, over a larger outline.
+ */
+export type PierTrigger = 'PUBLISHED_SHORTFALL' | 'WALLS_UNEXPLAINED'
+
+export function recoverFragmentedPlan(options: StructuralPassOptions, first: StructuralPassResult, trigger: PierTrigger = 'PUBLISHED_SHORTFALL') {
   const base = first.draft.base
-  const published = options.publishedAreas?.find(p => p.key === 'footprint_area' && p.unit === 'm2')?.value
-  if (!base?.registration || base.frame.roles.storey !== 'GROUND' || !published || published <= 0) return
+  const publishedFigure = options.publishedAreas?.find(p => p.key === 'footprint_area' && p.unit === 'm2')?.value
+  if (!base?.registration || base.frame.roles.storey !== 'GROUND') return
+  if (trigger === 'PUBLISHED_SHORTFALL' && (!publishedFigure || publishedFigure <= 0)) return
+  if (trigger === 'WALLS_UNEXPLAINED' && publishedFigure !== undefined) return
   const before = builtFootprintM2(first.layout.storeys, first.layout.footprintRegions)
-  if (before >= published * 0.8) return
+  if (trigger === 'PUBLISHED_SHORTFALL' && before >= (publishedFigure as number) * 0.8) return
   const image = options.raster(base.frame)
   if (!image) return
   const read = pierSheet(image, base.mask)
   if (!read) return
   const { sheet, cluster, joined } = read
+  if (trigger === 'WALLS_UNEXPLAINED') {
+    const firstBodies = first.draft.footprintRegions.flatMap(r => r.kind === 'BUILT' && r.pixelRect ? [r.pixelRect] : [])
+    if (wallCoverageOf(sheet, cluster, firstBodies) >= 0.75) return
+  }
   const original = base.registration
   const solution = options.metrics.metricSolutions?.find(s => s.frameId === base.frame.id)
   const registered = solution?.relation === 'CONFIRMED' && original.anchors.length >= 3
@@ -123,8 +137,14 @@ export function recoverFragmentedPlan(options: StructuralPassOptions, first: Str
   // B1: the drawing decides (its walls explained, a body, a frame, the layout gate's own refusals); the published
   // footprint asked the question and is not then the answer's judge: how far the reading lies from it is reported
   if (coverage < 0.75 || !result.layout.masses.length || !worldFrameFrom(result.draft) || layoutRefused(result.layout)) return
+  if (trigger === 'WALLS_UNEXPLAINED') {
+    if (!(built > before)) return
+    return { result, metrics, counts: { joined, before, built, coverage, frame: base.frame.id, scaleReRead: !registered, trigger } as Record<string, number | string | boolean>,
+      why: `The first reading's bodies explain under three quarters of the dark wall ink; the dark piers line up across openings on ${joined} bands, and the recovered outline (${built.toFixed(2)} m² against ${before.toFixed(2)} m²) explains ${Math.round(coverage * 100)} % of it. The page publishes no footprint to hold it against. ${registered ? 'The confirmed scale is unchanged.' : scale.note}` }
+  }
+  const published = publishedFigure as number
   const share = round6(built / published)
-  return { result, metrics, counts: { joined, before, built, published, share, coverage, frame: base.frame.id, scaleReRead: !registered },
+  return { result, metrics, counts: { joined, before, built, published, share, coverage, frame: base.frame.id, scaleReRead: !registered } as Record<string, number | string | boolean>,
     why: `The dark piers line up across openings on ${joined} bands. The recovered outline covers ${built.toFixed(2)} m², ${Math.round(share * 100)} % of the ${published} m² the page publishes: the page's figure asked for this second reading (the first covered ${Math.round((before / published) * 100)} % of it), and its agreement is reported, not a confirmation. ${registered ? 'The confirmed scale is unchanged.' : scale.note}` }
 }
 
