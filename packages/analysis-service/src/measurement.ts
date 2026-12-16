@@ -21,7 +21,8 @@
  * Every non-usable verdict carries its reasons as codes and sentences. Pure: numbers in, a record out.
  */
 
-export const MEASUREMENT_SCHEMA_VERSION = '1.0.0' as const
+/** 1.1.0 (B1): an approximate plan says so (PLAN_APPROXIMATE), and a footprint that set the scale is not its coverage check (COVERAGE_IS_SCALE_SOURCE). */
+export const MEASUREMENT_SCHEMA_VERSION = '1.1.0' as const
 /** The share a built scale may differ from the measured one and still be the same scale (a pixel in thirty). */
 export const SCALE_AGREES = 0.03
 
@@ -52,6 +53,11 @@ export type MeasurementInputs = {
   completeness: string
   /** The solver's own sentence for that verdict: what is left out, said in the reason. */
   completenessWhy?: string
+  /**
+   * B1: the plan was read as an APPROXIMATION (the solver's `planDiagnostics.approximate`): its basis, and whether the
+   * published footprint set the scale (then it cannot also be the coverage check: the figure is spent).
+   */
+  approximate?: { basis: string; figureSetScale: boolean }
 }
 
 const r6 = (v: number): number => Math.round(v * 1e6) / 1e6
@@ -61,7 +67,11 @@ export function measurementOf(input: MeasurementInputs): MeasurementAssessment {
   const published = input.publishedFootprintM2 !== undefined && input.publishedFootprintM2 > 0 ? input.publishedFootprintM2 : null
   let coverage: CoverageStatus = 'NOT_ASSESSED'
   let share: number | null = null
-  if (published !== null && input.builtM2 > 0) {
+  if (published !== null && input.builtM2 > 0 && input.approximate?.figureSetScale) {
+    // the figure set the scale: the area meets it by construction, so it says nothing about coverage
+    share = r6(input.builtM2 / published)
+    reasons.push({ code: 'COVERAGE_IS_SCALE_SOURCE', consequence: `the plan's scale was taken from the page's own figures (approximate): the model's ${input.builtM2.toFixed(1)} m² meets the published ${published} m² by construction, so that figure does not check it` })
+  } else if (published !== null && input.builtM2 > 0) {
     share = r6(input.builtM2 / published)
     const error = Math.abs(input.builtM2 - published) / published
     coverage = error <= 0.06 ? 'MATCHES' : error <= 0.2 ? 'NEAR' : input.builtM2 < published ? 'SHORT' : 'OVER'
@@ -83,6 +93,7 @@ export function measurementOf(input: MeasurementInputs): MeasurementAssessment {
       reasons.push({ code: 'SCALE_UNVERIFIED', consequence: `the plan's scale is ${input.metric.confidence.toLowerCase()}: no printed dimension confirms it independently, so lengths and areas are not verified` })
     }
   }
+  if (input.approximate) reasons.push({ code: 'PLAN_APPROXIMATE', consequence: `the plan was read as an approximation (${input.approximate.basis}): no strict reading of it held, so the model's proportions are for viewing and its lengths are not measurements` })
   if (input.completeness === 'PARTIAL') reasons.push({ code: 'READING_PARTIAL', consequence: `the reading the model is built from is partial by its own account: ${input.completenessWhy ?? 'a body, an object or a blocking question is left out'}` })
   const quantities: QuantitiesStatus =
     scale === 'DEPARTS'
@@ -110,7 +121,7 @@ export function measurementOf(input: MeasurementInputs): MeasurementAssessment {
 export function measurementOfReconstruction(
   r: {
     building: { masses: ReadonlyArray<{ storeys: readonly number[]; x0: number; z0: number; x1: number; z1: number; pieceOf?: string; storeyRects?: ReadonlyArray<{ storey: number; x0: number; z0: number; x1: number; z1: number }> }> }
-    planDiagnostics: { selectedPlanFrameId?: string | null; plans: ReadonlyArray<{ frameId: string; scale?: { mppX: number } | null; metric?: { cmPerPixelX?: number; confidence: string } | null }> }
+    planDiagnostics: { selectedPlanFrameId?: string | null; plans: ReadonlyArray<{ frameId: string; scale?: { mppX: number } | null; metric?: { cmPerPixelX?: number; confidence: string } | null }>; approximate?: Record<string, number | string | boolean> }
   },
   publishedAreas: ReadonlyArray<{ key: string; unit: string; value: number }> | undefined,
   completeness: string,
@@ -132,5 +143,6 @@ export function measurementOfReconstruction(
     ...(plan?.metric?.cmPerPixelX !== undefined ? { metric: { cmPerPixelX: plan.metric.cmPerPixelX, confidence: plan.metric.confidence } } : {}),
     completeness,
     ...(completenessWhy ? { completenessWhy } : {}),
+    ...(r.planDiagnostics.approximate ? { approximate: { basis: String(r.planDiagnostics.approximate.basis ?? 'UNKNOWN'), figureSetScale: r.planDiagnostics.approximate.scaleSource === 'PAGE_FIGURE' } } : {}),
   })
 }

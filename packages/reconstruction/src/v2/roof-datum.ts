@@ -54,13 +54,25 @@ export type ApproximateRidgeInput = {
    * attic plan), and whether the sources print it. Absent for every other house.
    */
   singleStoreyWalls?: { heightM: number; printed: boolean }
+  /**
+   * B1 (A1 #7): a house of more than one storey whose page prints no knee wall, or a house whose page prints no building
+   * height, keeps its roof on an APPROXIMATE datum instead of losing it: the eaves from the section's own eaves mark, a
+   * full top storey's own walls, or — over an attic — an assumed knee wall (DISPLAY_ASSUMPTION). Absent, the rule is the
+   * strict one above. With a published height the ridge is still checked against it; without one it is named unchecked.
+   */
+  upperWalls?: { role: 'ATTIC' | 'FULL'; heightM: number; printed: boolean; sectionEavesY?: number }
 }
 
 export type ApproximateRidge = {
   ridgeY: number
   eaveY: number
-  /** What the eaves stand on above the top storey's floor: a printed knee wall, or (v3.51) a single storey's own walls. */
-  eavesBasis: 'PRINTED_KNEE_WALL' | 'SINGLE_STOREY_WALLS'
+  /**
+   * What the eaves stand on above the top storey's floor: a printed knee wall, or (v3.51) a single storey's own walls;
+   * B1: the section's eaves mark, a full top storey's own walls, or an assumed knee wall over an attic.
+   */
+  eavesBasis: 'PRINTED_KNEE_WALL' | 'SINGLE_STOREY_WALLS' | 'SECTION_EAVES' | 'TOP_STOREY_WALLS' | 'ASSUMED_KNEE_WALL'
+  /** B1: whether a published building height checked the ridge (false: the page prints none, and the datum is unchecked). */
+  checked: boolean
   kneeWallM: number
   buildingHeightM: number
   halfSpanM: number
@@ -75,6 +87,8 @@ export type ApproximateRidgeResult = { ok: true; datum: ApproximateRidge } | { o
 const PITCH_AUTHORITIES = new Set(['PUBLISHED_SPECIFICATION', 'PRINTED_ANGLE'])
 
 const NO_KNEE_WALL = 'the page prints no knee wall'
+/** B1: DISPLAY_ASSUMPTION — the knee wall of an attic whose page and section state none (a common attic knee wall). */
+export const ASSUMED_ATTIC_KNEE_WALL_M = 1.0
 
 /** The one knee-wall height the page's specification prints, in metres; several different ones are no answer. */
 function kneeWallOf(metrics: Pick<MetricEvidenceSet, 'evidence'>): { m: number; id: string } | { error: string } {
@@ -97,19 +111,41 @@ export function approximateRidgeDatum(input: ApproximateRidgeInput): Approximate
   const walls = input.singleStoreyWalls
   // a single storey's roof sits on that storey's walls: they stand where a knee wall would, when the page prints none
   const storeyWalls = 'error' in printedKnee && printedKnee.error === NO_KNEE_WALL && walls && walls.heightM >= 2.2 && walls.heightM <= 4 ? walls : undefined
-  if ('error' in printedKnee && !storeyWalls) return { ok: false, reason: printedKnee.error }
-  const knee = 'error' in printedKnee ? { m: round6((storeyWalls as NonNullable<typeof storeyWalls>).heightM), id: undefined } : printedKnee
-  const eavesBasis: ApproximateRidge['eavesBasis'] = storeyWalls ? 'SINGLE_STOREY_WALLS' : 'PRINTED_KNEE_WALL'
+  // B1: no knee wall printed over a house of more storeys than one: the section's eaves, a full top storey's walls, or an assumed attic knee wall
+  const upper = input.upperWalls
+  const upperKnee = 'error' in printedKnee && printedKnee.error === NO_KNEE_WALL && !storeyWalls && upper
+    ? upper.sectionEavesY !== undefined && upper.sectionEavesY - input.topFloorY >= 0.3 && upper.sectionEavesY - input.topFloorY <= 4
+      ? { m: round6(upper.sectionEavesY - input.topFloorY), basis: 'SECTION_EAVES' as const }
+      : upper.role === 'FULL' && upper.heightM >= 2.2 && upper.heightM <= 4
+        ? { m: round6(upper.heightM), basis: 'TOP_STOREY_WALLS' as const }
+        : { m: ASSUMED_ATTIC_KNEE_WALL_M, basis: 'ASSUMED_KNEE_WALL' as const }
+    : undefined
+  if ('error' in printedKnee && !storeyWalls && !upperKnee) return { ok: false, reason: printedKnee.error }
+  const knee = !('error' in printedKnee) ? printedKnee : storeyWalls ? { m: round6(storeyWalls.heightM), id: undefined } : { m: (upperKnee as NonNullable<typeof upperKnee>).m, id: undefined }
+  const eavesBasis: ApproximateRidge['eavesBasis'] = storeyWalls ? 'SINGLE_STOREY_WALLS' : upperKnee ? upperKnee.basis : 'PRINTED_KNEE_WALL'
   const heights = input.publishedFacts.filter((f) => f.key === 'building_height' && f.unit === 'm')
-  if (heights.length !== 1) return { ok: false, reason: heights.length === 0 ? 'the page prints no building height' : 'the page prints more than one building height' }
-  const H = heights[0].value
-  if (!(H >= 3 && H <= 20)) return { ok: false, reason: `a building height of ${H} m is not plausible` }
+  if (heights.length > 1) return { ok: false, reason: 'the page prints more than one building height' }
+  // B1: without a published height the datum is built unchecked, and named so — where the strict rule is asked (no
+  // B1 fallback given), the height is still required
+  if (heights.length === 0 && !upper) return { ok: false, reason: 'the page prints no building height' }
+  const H = heights.length === 1 ? heights[0].value : undefined
+  if (H !== undefined && !(H >= 3 && H <= 20)) return { ok: false, reason: `a building height of ${H} m is not plausible` }
   const [w, d] = [input.body.x1 - input.body.x0, input.body.z1 - input.body.z0]
   const half = round6((roof.kind === 'HIP' ? Math.min(w, d) : roof.ridgeAxis === 'X' ? d : w) / 2)
   if (!(half > 0)) return { ok: false, reason: 'no span across the ridge' }
   const rise = half * Math.tan((roof.pitchDeg * Math.PI) / 180)
   const eaveY = round6(input.topFloorY + knee.m)
   const ridgeY = round6(eaveY + rise)
+  const pitchIdOf = (): string | undefined => input.metrics.evidence.find((e) => e.kind === 'ANGLE' && e.association.kind === 'PUBLISHED_SPECIFICATION')?.id
+  const kneeWords =
+    eavesBasis === 'SECTION_EAVES' ? `the section's eaves mark (${knee.m} m above it)`
+      : eavesBasis === 'TOP_STOREY_WALLS' ? `the walls of the top storey ${knee.m} m${upper?.printed ? '' : ' (a conventional storey height)'}`
+        : eavesBasis === 'ASSUMED_KNEE_WALL' ? `an ASSUMED knee wall of ${knee.m} m (DISPLAY_ASSUMPTION: no knee wall is printed)`
+          : eavesBasis === 'SINGLE_STOREY_WALLS' ? `the walls of its only storey ${knee.m} m` : `the printed knee wall ${knee.m} m`
+  if (H === undefined) {
+    const pitchId = pitchIdOf()
+    return { ok: true, datum: { ridgeY, eaveY, eavesBasis, checked: false, kneeWallM: knee.m, buildingHeightM: 0, halfSpanM: half, heightMarginM: 0, evidenceIds: [...(knee.id ? [knee.id] : []), ...(pitchId ? [pitchId] : [])], why: `no section prints a ridge and the page prints no building height: taken at ${ridgeY} m (APPROXIMATE, unchecked) from the top storey's floor ${input.topFloorY} m${input.topFloorPrinted ? '' : ' (a conventional storey height, not printed)'} + ${kneeWords} + ${half} m × tan ${roof.pitchDeg}° — a datum for rendering, not a measurement` } }
+  }
   const margin = round6(H - ridgeY)
   // H − (R + B) = d for some build-up B ∈ [0, roof] and a terrain depth d.
   const buildUp = CONVENTIONS.roofThickness
@@ -123,9 +159,9 @@ export function approximateRidgeDatum(input: ApproximateRidgeInput): Approximate
   }
   const pitchId = input.metrics.evidence.find((e) => e.kind === 'ANGLE' && e.association.kind === 'PUBLISHED_SPECIFICATION')?.id
   const why =
-    `no section prints a ridge: taken at ${ridgeY} m from the top storey's floor ${input.topFloorY} m${input.topFloorPrinted ? '' : ' (a conventional storey height, not printed)'} + ${storeyWalls ? `the walls of its only storey ${knee.m} m${storeyWalls.printed ? '' : ' (a conventional storey height, not printed)'}` : `the printed knee wall ${knee.m} m`} + ${half} m × tan ${roof.pitchDeg}°${roof.kind === 'HIP' ? ' (a hip rises over half its shorter span)' : ''}; ` +
+    `no section prints a ridge: taken at ${ridgeY} m from the top storey's floor ${input.topFloorY} m${input.topFloorPrinted ? '' : ' (a conventional storey height, not printed)'} + ${storeyWalls ? `the walls of its only storey ${knee.m} m${storeyWalls.printed ? '' : ' (a conventional storey height, not printed)'}` : kneeWords} + ${half} m × tan ${roof.pitchDeg}°${roof.kind === 'HIP' ? ' (a hip rises over half its shorter span)' : ''}; ` +
     `the published building height ${H} m leaves ${margin} m for terrain${input.printedTerrainY === undefined ? ' (not read)' : ''} and roof build-up (assumed nil at the eaves), which is consistent — an approximate datum for rendering, not a printed one`
-  return { ok: true, datum: { ridgeY, eaveY, eavesBasis, kneeWallM: knee.m, buildingHeightM: H, halfSpanM: half, heightMarginM: margin, evidenceIds: [...(knee.id ? [knee.id] : []), ...(pitchId ? [pitchId] : [])], why } }
+  return { ok: true, datum: { ridgeY, eaveY, eavesBasis, checked: true, kneeWallM: knee.m, buildingHeightM: H, halfSpanM: half, heightMarginM: margin, evidenceIds: [...(knee.id ? [knee.id] : []), ...(pitchId ? [pitchId] : [])], why } }
 }
 
 /**

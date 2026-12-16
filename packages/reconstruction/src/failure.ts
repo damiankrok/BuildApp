@@ -261,6 +261,12 @@ export type PlanDiagnosticsReport = {
   /** 005B: when a first reading that completed on weak metric evidence was weighed against its metric alternatives. */
   challenge?: Record<string, number | string | boolean>
   /**
+   * B1: the reading was delivered as an APPROXIMATION (`v2/approximate-plan.ts`, or the published-scale last resort):
+   * its basis, what its scale rests on (`scaleSource`), the strict failure it answers, and whether the published
+   * footprint is an independent check of it (`consistencyIndependent` false when the figure set the scale).
+   */
+  approximate?: Record<string, number | string | boolean>
+  /**
    * 005L (council E5L-6): every other storey's plan, as the storey-support relation decided it — its placement, what
    * the placement's scale rests on, its walled regions and what each stands on. Numbers and ids only.
    */

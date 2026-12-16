@@ -310,8 +310,10 @@ export function levelsFrom(
   // eaves the first-floor level.
   const terrain = (v: number): boolean => v < -0.05 && v > -1.5
   const values = read.filter((v) => !terrain(v))
-  const zeroAdded = values.length > 0 && !values.some((v) => Math.abs(v) < 0.05) && values[0] > 0
-  if (zeroAdded) values.unshift(0)
+  // B1: the same holds under a basement: a basement floor (a datum below the terrain band) and a mark above it do not
+  // make the basement the ground floor — the ±0,00 they are both measured from stands between them
+  const zeroAdded = values.length > 0 && !values.some((v) => Math.abs(v) < 0.05) && values.some((v) => v > 0)
+  if (zeroAdded) values.splice(values.findIndex((v) => v > 0), 0, 0)
   if (values.length < 2) return { floors: [0], heights: [CONVENTIONS.storeyHeight], evidenceIds: datums.map((d) => d.id), measured: false, floorBasis: ['CONVENTION'], heightBasis: ['CONVENTION'] }
   // v3.51 (C1a): the ±0,00 put in where its mark was not read is the datum system's zero, not a reading
   const basisOf = (floors: number[]): LevelBasis[] => floors.map((v) => (zeroAdded && Math.abs(v) < 1e-9 ? 'DATUM_ZERO' : 'PRINTED'))
@@ -392,7 +394,8 @@ export function levelsFrom(
   // under a bungalow's roof, or over a two-storey house's upper storey, is the walls' head and never a storey no plan shows
   const floorsIfEaves = values.slice(0, values.length - 2).filter((v) => v > -0.05).length
   const belowTopOnSlab = planStoreys !== undefined && floorsIfEaves < planStoreys && values.length >= 3 && values[values.length - 2] >= SPLIT_LEVEL_MIN_FLOOR_M && onSlab(values[values.length - 2])
-  const hasEaves = values.length >= 3 && !belowTopOnSlab
+  // B1: and the eaves stand above the ground floor — under a basement the mark below the ridge can be the ±0,00 itself
+  const hasEaves = values.length >= 3 && !belowTopOnSlab && values[values.length - 2] > 0.05
   const eaves = hasEaves ? values[values.length - 2] : undefined
   const floors = hasEaves ? values.slice(0, values.length - 2) : values.slice(0, Math.max(1, values.length - 1))
   const heights: number[] = []

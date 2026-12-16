@@ -822,7 +822,7 @@ async function runAnalysisAt(input: AnalysisInput, options: AnalysisOptions, rea
       ...(reconstruction.wallReconciliation ? { wallReconciliation: reconstruction.wallReconciliation } : {}),
       metric: reconstruction.planDiagnostics.plans.find((p) => p.frameId === reconstruction.planDiagnostics.selectedPlanFrameId)?.metric,
       extentWeak: reconstruction.planDiagnostics.plans.find((p) => p.frameId === reconstruction.planDiagnostics.selectedPlanFrameId)?.extentWeak,
-      ...(reconstruction.roofDatum ? { approximateRoofDatum: { ridgeY: reconstruction.roofDatum.ridgeY, buildingHeightM: reconstruction.roofDatum.buildingHeightM, eavesBasis: reconstruction.roofDatum.eavesBasis } } : {}),
+      ...(reconstruction.roofDatum ? { approximateRoofDatum: { ridgeY: reconstruction.roofDatum.ridgeY, buildingHeightM: reconstruction.roofDatum.buildingHeightM, eavesBasis: reconstruction.roofDatum.eavesBasis, checked: reconstruction.roofDatum.checked } } : {}),
       ...(reconstruction.partialPreview ? { partialPreview: { failure: reconstruction.partialPreview.failures[0], missing: reconstruction.partialPreview.skipped.filter((x) => x.type !== 'setEvidence').length, basis: reconstruction.partialPreview.basis, ...(reconstruction.partialPreview.missingBodies ? { missingBodies: reconstruction.partialPreview.missingBodies.map((b) => b.id) } : {}), ...(reconstruction.partialPreview.layoutBlocking ? { layoutBlocking: reconstruction.partialPreview.layoutBlocking.map((b) => b.code) } : {}) } } : {}),
       ...(reconstruction.heights.measured ? {} : { heightAssumedM: reconstruction.heights.assumedStoreyHeightM }),
     })

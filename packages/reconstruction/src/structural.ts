@@ -38,6 +38,8 @@ export type StructuralPassOptions = StructuralLayoutOptions & {
   resolution?: { reasons: LayoutGateReason[]; alternatives: AlternativeGroup[]; conflicts: LayoutConflict[] }
   /** v3.51 ANY-LINK-3: see `LayoutGateOptions.footprintShortfall` — set only by `v2/partial-footprint.ts`. */
   footprintShortfall?: { why: string }
+  /** B1: see `LayoutGateOptions.footprintReportOnly` — set only by `v2/approximate-plan.ts`. */
+  footprintReportOnly?: { why: string }
 }
 
 export type StructuralPassResult = {
@@ -156,6 +158,7 @@ export function composeStructuralLayout(options: StructuralPassOptions): Structu
     baseFrameId: draft.base?.frame.id ?? '',
     publishedAreas: options.publishedAreas,
     ...(options.footprintShortfall ? { footprintShortfall: options.footprintShortfall } : {}),
+    ...(options.footprintReportOnly ? { footprintReportOnly: options.footprintReportOnly } : {}),
     extraReasons: [...projection.reasons, ...(options.resolution?.reasons ?? [])],
   })
 

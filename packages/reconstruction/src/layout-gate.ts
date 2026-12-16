@@ -67,6 +67,13 @@ export type LayoutGateOptions = {
    */
   footprintShortfall?: { why: string }
   /**
+   * B1 (approximate plan, `v2/approximate-plan.ts`): the reading is delivered as an APPROXIMATION whatever the published
+   * footprint says — its scale or its outline was taken without independent confirmation, and the run says so. A
+   * footprint beyond the gate's 20 % band is then said as `FOOTPRINT_AREA_MISMATCH`: DEGRADING (reported, with the
+   * share, on the record and in the result), never a refusal. The figure is a check here, and a reported one.
+   */
+  footprintReportOnly?: { why: string }
+  /**
    * Findings from a check that runs beside this one and is weighed with it —
    * §21's projection audit, which needs the elevations and so cannot be done
    * from the numbers alone. They are the gate's own reasons once they arrive:
@@ -161,6 +168,7 @@ export function evaluateLayoutGate(options: LayoutGateOptions): LayoutGate {
     const error = Math.abs(builtArea - published.value) / published.value
     if (error <= 0.06) say('FOOTPRINT_AREA_AGREES', 'NOTED', `the lowest storey covers ${builtArea.toFixed(2)} m² against the ${published.value} m² the publisher prints`, `${(error * 100).toFixed(1)}% apart, which is closer than a rounded published figure can distinguish`)
     else if (error <= 0.2) say('FOOTPRINT_AREA_NEAR', 'DEGRADING', `the lowest storey covers ${builtArea.toFixed(2)} m² against the ${published.value} m² the publisher prints`, `${(error * 100).toFixed(1)}% apart: something the plans show is not in the layout, or something in the layout is not built`)
+    else if (options.footprintReportOnly) say('FOOTPRINT_AREA_MISMATCH', 'DEGRADING', `the lowest storey covers ${builtArea.toFixed(2)} m² against the ${published.value} m² the publisher prints`, `${(error * 100).toFixed(1)}% apart: reported, not refused — ${options.footprintReportOnly.why}`)
     else if (options.footprintShortfall && builtArea < published.value) say('FOOTPRINT_AREA_SHORT', 'BLOCKING', `the lowest storey covers ${builtArea.toFixed(2)} m² of the ${published.value} m² the publisher prints`, `${(error * 100).toFixed(1)}% of the published footprint is not in the model: ${options.footprintShortfall.why}`)
     else say('FOOTPRINT_AREA_WRONG', 'BLOCKING', `the lowest storey covers ${builtArea.toFixed(2)} m² against the ${published.value} m² the publisher prints`, `${(error * 100).toFixed(1)}% apart: the decomposition is not of this building`)
   }

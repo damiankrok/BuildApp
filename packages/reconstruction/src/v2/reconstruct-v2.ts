@@ -21,6 +21,7 @@ import type { HeightBasis, LevelBasis, TopDatumCheck } from '../solve.js'
 import { decideGroundClearHeight } from './section-clear-height.js'
 import { finalOpeningRecord } from './opening-final.js'
 import { recoverAmbiguousStorey, recoverFragmentedPlan } from './fragmented-walls.js'
+import { APPROXIMATE_PLAN_ANSWERS, approximatePlan } from './approximate-plan.js'
 import { extentContradiction, scaleFromPublishedExtent, scaleFromPublishedFootprint } from './published-scale.js'
 import type { PublishedScaleRefusal } from './published-scale.js'
 import { partialFootprint } from './partial-footprint.js'
@@ -87,7 +88,7 @@ import { ReconstructionFailure, planCounts } from '../failure.js'
 import type { PlanDiagnosticsReport } from '../failure.js'
 import { LAYOUT_REFUSAL_CODES, dimensionEvidenceOf, layoutRefused, layoutRejectionOf, planDiagnosticsOf, planFailureOf } from '../plan-diagnostics.js'
 import { PLAN_RESOLVER_VERSION, challengeFirstReading, challengeRecord, firstReadingNeedsChallenge, resolutionRecord, resolvePlan, sourceConflictReviewFor, withdrawnRecord } from '../plan-resolution.js'
-import type { SourceConflictReview } from '../plan-resolution.js'
+import type { PlanResolution, SourceConflictReview } from '../plan-resolution.js'
 import { metricSolutionFor, readTintedCallouts } from '@buildapp/source-metrics'
 import type { ResolverProgress } from '../plan-resolution.js'
 import type { PlanSheet } from '../layout.js'
@@ -383,6 +384,12 @@ export type ReconstructionV2Options = {
   trace?: (event: SolverTraceEvent) => void
   /** Told as the plan resolver weighs each reading, when it runs. Nothing it does reaches the result. */
   resolverProgress?: ResolverProgress
+  /**
+   * B1: when every strict reading of the plan stops, deliver an APPROXIMATE reading (`approximate-plan.ts`) instead of
+   * refusing the house. ON by default (the OWNER's direction: a recognisable house over a refusal); OFF restores the
+   * strict refusal, for a caller that must not build on an unconfirmed reading.
+   */
+  approximatePlan?: 'ON' | 'OFF'
   /** Told inside the solver's longer loops (plan copies, perspective cameras), for progress and cancellation. Write-only. */
   checkpoint?: Checkpoint
   /** 005K, experimental: the boundary's drawn-gap rule (`PlanDecompositionOptions.drawnGapRule`). OFF unless asked for; the product never asks. */
@@ -652,6 +659,11 @@ export function reconstructV2(options: ReconstructionV2Options): ReconstructionV
   // contradiction named
   let sizeContradiction: { outlineM: [number, number]; publishedM: [number, number]; factor: number } | undefined
   let scaleConflictSeen = !!earlyConflict
+  // B1: the resolver's verdict on the first reading, when it was asked: the approximate plan below takes its readings
+  let lastResolution: PlanResolution | undefined
+  // B1: every strict path below either leaves a reading that stands or throws; a plan failure is then answered by the
+  // approximate plan (`approximate-plan.ts`) — a house with a readable plan is delivered, named approximate, not refused
+  try {
   try {
     if (earlyConflict) {
       const outcome = challengeFirstReading(structuralOptions, incumbent, options.resolverProgress, { conflict: earlyConflict, footprintRefused: true })
@@ -675,6 +687,7 @@ export function reconstructV2(options: ReconstructionV2Options): ReconstructionV
     if (!worldFrameFrom(draft) || layout.masses.length === 0 || layoutRefused(layout)) {
       const first = !worldFrameFrom(draft) || layout.masses.length === 0 ? planFailureOf(draft, layout, planDiagnostics) : layoutRejectionOf(layout, planDiagnostics)
       const resolution = resolvePlan(structuralOptions, incumbent, options.resolverProgress)
+      lastResolution = resolution
       const record: Record<string, number | string | boolean> = { ...resolutionRecord(resolution), firstReading: first.code }
       // v3.51 ANY-LINK-3: no reading of the whole building was found. A first reading refused only for covering less
       // than the published footprint may still be a sound reading of PART of it (`partial-footprint.ts`): asked last,
@@ -823,7 +836,8 @@ export function reconstructV2(options: ReconstructionV2Options): ReconstructionV
       draft = approximate.result.draft
       layout = approximate.result.layout
       metrics = approximate.metrics
-      planDiagnostics = planDiagnosticsOf(draft, graph, metrics, layout)
+      // B1: the page's figure set this scale: it is named the scale's source, and does not then confirm the area
+      planDiagnostics = { ...planDiagnosticsOf(draft, graph, metrics, layout), approximate: { basis: approximate.basis === 'PLAN_EXTENT' ? 'PUBLISHED_EXTENT' : 'PUBLISHED_FOOTPRINT', scaleSource: 'PAGE_FIGURE', cmPerPx: approximate.cmPerPx, strictFailure: error.code, builtM2: round6(approximate.outlineM2), consistencyIndependent: false } }
       trace({ phase: 'REGISTRATION', substage: approximate.basis === 'PLAN_EXTENT' ? 'PUBLISHED_EXTENT_SCALE' : 'PUBLISHED_FOOTPRINT_SCALE', status: 'DEGRADED', counts: { cmPerPx: approximate.cmPerPx, publishedM2: approximate.publishedM2, outlineM2: approximate.outlineM2, iterations: approximate.iterations, ...(approximate.publishedExtentM && approximate.outlineExtentM ? { publishedLongM: approximate.publishedExtentM[0], publishedShortM: approximate.publishedExtentM[1], outlineLongM: approximate.outlineExtentM[0], outlineShortM: approximate.outlineExtentM[1] } : {}) }, detail: approximate.why })
       gap({ what: 'the scale of the base plan', reason: `${approximate.why}. Every length of this model follows from it: proportions for viewing, not measurements`, status: 'AMBIGUOUS', observationIds: [], evidenceIds: [] })
       step({ stage: 'massing', what: approximate.basis === 'PLAN_EXTENT' ? 'an approximate plan scale from the published building dimensions' : 'an approximate plan scale from the published footprint', method: 'DIRECT', detail: approximate.why, inputs: 1, outputs: 1 })
@@ -838,6 +852,27 @@ export function reconstructV2(options: ReconstructionV2Options): ReconstructionV
       trace({ phase: 'REGISTRATION', substage: 'STOREY_PIER_READING', status: 'DEGRADED', counts: stacked.counts, detail: stacked.why })
       gap({ what: 'the upper floor placement', reason: stacked.why, status: 'AMBIGUOUS', observationIds: [], evidenceIds: [] })
     }
+  }
+  // the strict verdict on what stands, raised here so that the approximate plan can answer it
+  if (!worldFrameFrom(draft) || layout.masses.length === 0) throw boundaryStop(metricStop(planFailureOf(draft, layout, planDiagnostics)))
+  if (layoutRefused(layout)) throw boundaryStop(metricStop(layoutRejectionOf(layout, planDiagnostics)))
+  } catch (error) {
+    if (!(error instanceof ReconstructionFailure) || !APPROXIMATE_PLAN_ANSWERS.has(error.code) || options.approximatePlan === 'OFF') throw error
+    const approx = approximatePlan(structuralOptions, incumbent, lastResolution)
+    const triedCounts = Object.fromEntries((approx?.tried ?? []).map((t, i) => [`${i + 1}:${t.basis}`, t.outcome]))
+    trace({ phase: 'REGISTRATION', substage: error.substage ?? 'PLAN_RESOLUTION', status: 'FAILED', counts: planCounts(planDiagnostics), reasonCode: error.code, detail: error.message })
+    if (!approx) {
+      trace({ phase: 'REGISTRATION', substage: 'APPROXIMATE_PLAN', status: 'FAILED', counts: triedCounts, reasonCode: 'NO_APPROXIMATE_READING', detail: 'no approximate reading of the plan stands as a building either' })
+      throw error
+    }
+    draft = approx.result.draft
+    layout = approx.result.layout
+    metrics = approx.metrics
+    const approximateRecord: Record<string, number | string | boolean> = { basis: approx.basis, scaleSource: approx.scaleSource, cmPerPx: approx.cmPerPx, strictFailure: error.code, builtM2: round6(approx.consistency.builtM2), consistencyIndependent: approx.consistency.independent, ...(approx.consistency.publishedM2 !== undefined ? { publishedM2: approx.consistency.publishedM2 } : {}), ...(approx.consistency.share !== undefined ? { share: approx.consistency.share } : {}) }
+    planDiagnostics = { ...planDiagnosticsOf(draft, graph, metrics, layout), approximate: approximateRecord }
+    trace({ phase: 'REGISTRATION', substage: 'APPROXIMATE_PLAN', status: 'DEGRADED', counts: { ...approximateRecord, ...triedCounts }, reasonCode: approx.basis, detail: approx.why })
+    gap({ what: 'the plan reading and its scale (approximate)', reason: `the strict reading stopped (${error.code}: ${error.message.slice(0, 300)}); ${approx.why}`, status: 'AMBIGUOUS', observationIds: [], evidenceIds: [] })
+    step({ stage: 'massing', what: `an approximate reading of the plan (${approx.basis})`, method: 'DIRECT', detail: approx.why, inputs: approx.tried.length, outputs: layout.masses.length })
   }
   const planCountsNow = planCounts(planDiagnostics)
   const world = worldFrameFrom(draft)
@@ -996,12 +1031,14 @@ export function reconstructV2(options: ReconstructionV2Options): ReconstructionV
     printedTerrainY,
     // v3.51: a house of one storey — no storey above the ground one in any body, no upper or attic plan — carries its roof on that storey's walls
     ...(topStorey === 0 && masses.every((m) => Math.max(...m.storeys) === 0) && !planStoreyRoles.has('UPPER') && !planStoreyRoles.has('ATTIC') ? { singleStoreyWalls: { heightM: levels.heights[groundAt] ?? CONVENTIONS.storeyHeight, printed: levels.measured && levels.heightBasis[groundAt] === 'PRINTED_DIFFERENCE' } } : {}),
+    // B1 (A1 #7): a house of more storeys, or one whose page prints no height, keeps an approximate roof datum
+    ...(options.approximatePlan !== 'OFF' ? { upperWalls: { role: planStoreyRoles.has('ATTIC') ? ('ATTIC' as const) : ('FULL' as const), heightM: levels.heights[groundAt + topStorey] ?? CONVENTIONS.storeyHeight, printed: levels.measured && levels.heightBasis[groundAt + topStorey] === 'PRINTED_DIFFERENCE', ...(levels.eaves !== undefined ? { sectionEavesY: levels.eaves } : {}) } } : {}),
   })
   const roofDatum = approximateRidge.ok ? approximateRidge.datum : undefined
   const roofRidgeY = ridgeY ?? roofDatum?.ridgeY
   if (roofDatum) {
     gap({ what: 'the ridge height of the main roof', reason: `not printed: ${roofDatum.why}`, status: 'AMBIGUOUS', observationIds: [], evidenceIds: roofDatum.evidenceIds })
-    step({ stage: 'roof', what: roofDatum.eavesBasis === 'SINGLE_STOREY_WALLS' ? 'an approximate ridge datum from the single storey\'s walls, the pitch and the span' : 'an approximate ridge datum from the knee wall, the pitch and the span', method: 'DIRECT', detail: roofDatum.why, inputs: roofDatum.evidenceIds.length + 1, outputs: 1 })
+    step({ stage: 'roof', what: roofDatum.eavesBasis === 'SINGLE_STOREY_WALLS' ? 'an approximate ridge datum from the single storey\'s walls, the pitch and the span' : roofDatum.eavesBasis === 'PRINTED_KNEE_WALL' ? 'an approximate ridge datum from the knee wall, the pitch and the span' : `an approximate ridge datum (${roofDatum.eavesBasis}${roofDatum.checked ? '' : ', unchecked'}), the pitch and the span`, method: 'DIRECT', detail: roofDatum.why, inputs: roofDatum.evidenceIds.length + 1, outputs: 1 })
   }
   const levelStoreys = [...new Set(masses.flatMap((m) => m.storeys))].sort((a, b) => a - b)
   // v3.51 (C1a): what each storey's elevation and height rest on, for the result's own summary

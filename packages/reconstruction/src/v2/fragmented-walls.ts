@@ -120,9 +120,12 @@ export function recoverFragmentedPlan(options: StructuralPassOptions, first: Str
   const bodies = result.draft.footprintRegions.flatMap(r => r.kind === 'BUILT' && r.pixelRect ? [r.pixelRect] : [])
   const coverage = wallCoverageOf(sheet, cluster, bodies)
   options.debug?.(`pier reading: ${before} -> ${built}, coverage ${coverage}, ${scale.metresPerPixelX}, ${result.layout.gate.reasons.map(r => r.code)}`)
-  if (Math.abs(built / published - 1) > 0.08 || coverage < 0.75 || !result.layout.masses.length || !worldFrameFrom(result.draft) || layoutRefused(result.layout)) return
-  return { result, metrics, counts: { joined, before, built, published, coverage, frame: base.frame.id, scaleReRead: !registered },
-    why: `The dark piers line up across openings on ${joined} bands. The recovered outline covers ${built.toFixed(2)} m². ${registered ? 'The confirmed scale is unchanged.' : scale.note}` }
+  // B1: the drawing decides (its walls explained, a body, a frame, the layout gate's own refusals); the published
+  // footprint asked the question and is not then the answer's judge: how far the reading lies from it is reported
+  if (coverage < 0.75 || !result.layout.masses.length || !worldFrameFrom(result.draft) || layoutRefused(result.layout)) return
+  const share = round6(built / published)
+  return { result, metrics, counts: { joined, before, built, published, share, coverage, frame: base.frame.id, scaleReRead: !registered },
+    why: `The dark piers line up across openings on ${joined} bands. The recovered outline covers ${built.toFixed(2)} m², ${Math.round(share * 100)} % of the ${published} m² the page publishes: the page's figure asked for this second reading (the first covered ${Math.round((before / published) * 100)} % of it), and its agreement is reported, not a confirmation. ${registered ? 'The confirmed scale is unchanged.' : scale.note}` }
 }
 
 type PierReading = NonNullable<ReturnType<typeof pierSheet>>
@@ -169,11 +172,12 @@ export function recoverAmbiguousStorey(options: StructuralPassOptions, first: St
   if (now?.decision !== 'STACKED' || !now.chosen || Math.abs(now.chosen.scale - 1) > 0.02 ||
     now.chosen.score < 0.7 || (now.margin !== undefined && now.margin <= (now.resolution ?? 0)) ||
     !result.draft.masses.some(m => m.storeySpan.toIndex >= 1) || !worldFrameFrom(result.draft) || layoutRefused(result.layout)) return
+  // B1: the drawings decide (the same wall print on both, a stacked placement at one scale, a clear margin); the
+  // published footprint is reported beside the reading, and chooses nothing
   const published = options.publishedAreas?.find(p => p.key === 'footprint_area' && p.unit === 'm2')?.value
   const built = builtFootprintM2(result.layout.storeys, result.layout.footprintRegions)
-  if (!published || published <= 0 || Math.abs(built / published - 1) > 0.06) return
   const before = builtFootprintM2(first.layout.storeys, first.layout.footprintRegions)
-  if (Math.abs(built - published) > Math.abs(before - published) + 0.01) return
-  return { result, counts: { frame: upper.frame.id, score: now.chosen.score, fit: now.chosen.scale, built, before },
-    why: 'The first upper-floor placement was ambiguous. On both drawings the dark walls span the same width and depth. The second registration fits an upper storey without an independent printed scale.' }
+  const share = published && published > 0 ? round6(built / published) : undefined
+  return { result, counts: { frame: upper.frame.id, score: now.chosen.score, fit: now.chosen.scale, built, before, ...(share !== undefined ? { published: published as number, share } : {}) },
+    why: `The first upper-floor placement was ambiguous. On both drawings the dark walls span the same width and depth. The second registration fits an upper storey without an independent printed scale.${share !== undefined ? ` The lowest storey covers ${built.toFixed(2)} m², ${Math.round(share * 100)} % of the published footprint (reported, not a confirmation).` : ''}` }
 }

@@ -175,6 +175,12 @@ export type PlanResolution =
       counts: PlanResolutionCounts
       message: string
       diagnostics: Record<string, number | string | boolean>
+      /**
+       * B1: the readings composed in full, best first, with what they were read with — handed to the approximate plan
+       * (`v2/approximate-plan.ts`), which may deliver the best of them LABELLED as an approximation. The resolver itself
+       * never accepts one of them here.
+       */
+      composed?: Array<{ reading: RankedReading; metrics: MetricEvidenceSet; plan: PlanReadingChoice }>
     }
 
 /** Told as each reading is weighed, for a caller reporting progress. Nothing it does reaches the result. */
@@ -742,6 +748,7 @@ export function resolvePlan(options: StructuralPassOptions, incumbent: Structura
       considered,
       counts,
       message,
+      composed: [...composed].sort(compareReadings).map((c) => ({ reading: { hypothesis: c.hypothesis, score: c.score, stage: c.stage }, metrics: c.decomposition.metrics, plan: choiceOf(c.hypothesis, c.decomposition) })),
       diagnostics: {
         readingsWeighed: counts.readings,
         distinctOutlines: counts.distinctOutlines,

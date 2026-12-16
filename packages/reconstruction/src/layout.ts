@@ -811,6 +811,14 @@ export function planSheet(frame: SourceCoordinateFrame, options: StructuralLayou
   const survey = runLengthBands(mask, bandOptions)
   const wallPx = bandWallThickness(survey, DEFAULT_BANDS.minThickness * 2)
   const bands = runLengthBands(mask, wallBandWindow(survey, wallPx, bandOptions.maxThickness))
+  // B1-TEMP-PROBE
+  if (process.env.B1_PROBE) {
+    const hist: Record<number, number> = {}
+    for (const b of survey) hist[b.thickness] = (hist[b.thickness] ?? 0) + b.length
+    const longHist: Record<number, number> = {}
+    for (const b of survey.filter((x) => x.length >= 3 * wallPx)) longHist[b.thickness] = (longHist[b.thickness] ?? 0) + b.length
+    console.error(`B1PROBE ${JSON.stringify({ frame: frame.id.slice(-10), storey: frame.roles.storey, size: frame.size.width, wallPx, window: wallBandWindow(survey, wallPx, bandOptions.maxThickness), hist, longHist })}`)
+  }
   const sheet: PlanSheet = { mask, bands, wallPx, decompositions: new Map(), witness: wallWitness(bands, wallPx, mask) }
   options.sheetCache?.set(frame.id, sheet)
   return sheet
