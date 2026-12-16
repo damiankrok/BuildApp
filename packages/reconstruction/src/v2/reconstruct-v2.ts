@@ -99,6 +99,8 @@ import type { BodyArea, BodyCompleteness, ModelCompleteness } from './body-compl
 import type { Checkpoint, PixelRect } from '@buildapp/source-common'
 import type { StructuralPassOptions } from '../structural.js'
 import { rectAt } from './building.js'
+import { FIT_MIN_SCORE, SIDE_MARGIN, chooseSideAssignment, columnHeights, columnSums, edgeFields, facadeOutline, fitOutline, outlineTopAt, type FacadeOutline, type FacadeSide, type OutlineFit, type OutlineMass, type OutlineRoof } from './body-registration.js'
+import { buildingExtent } from '../views.js'
 import { applyRoofFeatures } from './roof-feature.js'
 import type { RoofFeatureCorrection, RoofFeatureOutcome } from './roof-feature.js'
 import type { BandWallV2, CanopyV2, PlaneRoofV2, BuildingV2, EndCondition, MassToneV2, MassV2, PocketV2, ReturnWallV2, TerraceV2 } from './building.js'
@@ -107,7 +109,7 @@ import type { BalconyEnd, ClosureNote } from './assembly-closure.js'
 import { drawnShareOf, readTerraceExtension, terracePolygon } from './terrace.js'
 import { readFinishRuns, readMassTones, readReturnTones } from './tones.js'
 import { readTwinHalf } from './twin-elevation.js'
-import { silhouetteOverBackground } from './elevation-background.js'
+import { elevationBackground, silhouetteOverBackground } from './elevation-background.js'
 import { featureGraphViolations, sealFeatureGraph } from './graph.js'
 import type { ArchitecturalEvidenceGraph, FeatureFamily, FeatureGraphDraft, ProvenanceStatus, SolvedFeature, SourceSighting, ViewFamily } from './graph.js'
 import { ledgerViolations, sealLedger } from './ledger.js'
@@ -330,7 +332,11 @@ export const PARTY_GAP_NOT_A_DOOR_M = 2 * DOOR_MAX_WIDTH_M
 // up through the tallest body (approximate); a roof keeps an approximate, labelled datum without a printed knee wall or
 // building height; the rescue readings in `fragmented-walls.ts` no longer accept by the catalogue area; interior doors
 // are stated INTERIOR with the rooms they join.
-export const SOLVER_V2_VERSION = '2.46.0' as const
+// 2.47.0 (B2, merged over B1's 2.46.0): elevations no datum registered are fitted by pixel proportion onto the body's outline as built
+// (`body-registration.ts`, views of kind BODY_OUTLINE, the unlabelled sides placed by the better fit); an attached body
+// standing behind another and no taller than its walls' head no longer hides it on a view; a gable frame is read at the
+// ends of a ridge along either axis, and only where the plan draws its returns.
+export const SOLVER_V2_VERSION = '2.47.0' as const
 
 /** 005L: two pieces of one storey's footprint nearer than a room's narrowest span (`minBodySpanM`, never under 1 m) meet. */
 const PIECES_MEET_M = 1
@@ -349,6 +355,8 @@ export type ReconstructionV2Options = {
   raster: (frame: SourceCoordinateFrame) => Raster | undefined
   publishedAreas?: readonly PublishedArea[]
   publishedRooms?: ReadonlyArray<{ storey: string; index: number; label: string; area: number }>
+  /** B2: every roof pitch the page's roof line prints, in order (`statedRoofPitches`): a second one is a lower roof's. */
+  statedRoofPitchesDeg?: readonly number[]
   frameFilter?: (frame: SourceCoordinateFrame) => boolean
   /** Diagnostic lines from the readers, for a developer watching a run; never part of the result. */
   debug?: (message: string) => void
@@ -360,7 +368,7 @@ export type ReconstructionV2Options = {
    * extent narrowed right after the bodies are read — and optionally switch the thin-body adjudication off, so a real
    * program can be taken through misreading → refusal → diagnosis → recovery.
    */
-  diagnostics?: { narrowMass?: { id: string; side: 'FRONT' | 'EAST' | 'REAR' | 'WEST'; keepM: number }; skipThinBodies?: boolean }
+  diagnostics?: { narrowMass?: { id: string; side: 'FRONT' | 'EAST' | 'REAR' | 'WEST'; keepM: number }; skipThinBodies?: boolean; skipBodyRegistration?: boolean }
   featureTrace?: (record: Record<string, unknown>) => void
   /** The model's id; defaults to `m-auto-v2-<slug>`. Two sealed candidates of one project side by side need two. */
   modelId?: string
@@ -1707,6 +1715,162 @@ export function reconstructV2(options: ReconstructionV2Options): ReconstructionV
   }
 
   // ---------------------------------------------------------------------------
+  // G1d. B2: the views no datum registered, turned to the body itself (`body-registration.ts`)
+  // ---------------------------------------------------------------------------
+  // A view with no registration for heights (refused by the ridge datum, registered for positions only, or never assigned
+  // a side) is fitted to the outline of the body as built so far — every mass to its walls' head, the main roof by its
+  // ridge, pitch and ends — by scale and slide along the view. A side the publisher leaves unnamed is fitted to both side
+  // walls and the clearer fit decides; alike, both are named and the source order stands. A pixel-proportion
+  // registration: what is read through it is traced from the picture, never printed.
+  const bodyRegistered = new Map<string, { fit: OutlineFit; why: string; ambiguous: boolean }>()
+  if (!options.diagnostics?.skipBodyRegistration) {
+    const groundY = terrain ?? 0
+    const outlineMasses: OutlineMass[] = masses.map((m) => {
+      const top = Math.max(...m.storeys)
+      const r = rectAt(m, top)
+      const coveredByMain = !!mainRoof && r.x0 >= mainRoof.footprint.x0 - 0.06 && r.x1 <= mainRoof.footprint.x1 + 0.06 && r.z0 >= mainRoof.footprint.z0 - 0.06 && r.z1 <= mainRoof.footprint.z1 + 0.06
+      // a body the main roof covers is fitted by that roof; any other's roof is not read yet: its walls' head is not its top
+      return { id: m.id, x0: m.x0, x1: m.x1, z0: m.z0, z1: m.z1, wallTopY: levelOf(top)?.wallTop ?? groundY + 2.8, roofKnown: m.id === main.id ? true : coveredByMain || (!mainRoof && m.role === 'MAIN') }
+    })
+    const outlineRoof: OutlineRoof | undefined = mainRoof ? { ridgeAxis: mainRoof.ridgeAxis, ridgeAt: mainRoof.ridgeAt, ridgeY: mainRoof.ridgeY, eaveY: mainRoof.eaveY, pitchDeg: mainRoof.pitchDeg, footprint: mainRoof.footprint, overhangM: mainRoof.eaves?.overhangM ?? 0, ends: mainRoof.ends ?? { min: 'GABLE', max: 'GABLE' } } : undefined
+    // without a main roof every body's top is its walls' head: a flat-roofed house is fitted on its walls
+    const masses4Outline = outlineRoof ? outlineMasses : outlineMasses.map((m) => ({ ...m, roofKnown: true }))
+    const bandSound = (frameId: string): boolean => { const b = bandRegistrations.get(frameId); return !!b && !openingHeightRefused.has(frameId) && b.anisotropyCheck <= 0.35 }
+    const sound = (frameId: string): boolean => (elevations.some((e) => e.frameId === frameId) && !openingHeightRefused.has(frameId)) || bandSound(frameId)
+    /** What the view already has along the facade: its silhouette's or its walls' ends registration, for the side it holds. */
+    const priorOf = (frameId: string, side: FacadeSide, outline: FacadeOutline): { mpp: number; leftPx: number } | undefined => {
+      const reg = elevations.find((e) => e.frameId === frameId) ?? bandRegistrations.get(frameId) ?? cornerRegistrations.find((e) => e.frameId === frameId)
+      if (!reg || reg.side !== side) return undefined
+      const end = reg.alongSign === 1 ? outline.from : outline.to
+      return { mpp: reg.mpp, leftPx: reg.extent.x0 + (reg.alongSign * (end - reg.alongAtLeft)) / reg.mpp }
+    }
+    const seenAsset = new Set<string>()
+    const targets: Array<{ frame: SourceCoordinateFrame; raster: Raster; groundRow: number; ceilingRow: number; sides: FacadeSide[] }> = []
+    const held = new Set<FacadeSide>([...elevations, ...bandRegistrations.values()].filter((e) => sound(e.frameId)).map((e) => e.side))
+    const elevationFramesAll = graph.coordinateFrames.filter((f) => f.roles.projection === 'ORTHOGRAPHIC_ELEVATION' && (keep ? keep(f) : true)).sort((a, b) => b.size.width - a.size.width || a.id.localeCompare(b.id))
+    for (const frame of elevationFramesAll) {
+      if (seenAsset.has(frame.assetId)) continue
+      seenAsset.add(frame.assetId)
+      if (sound(frame.id)) continue
+      const raster = options.raster(frame)
+      if (!raster) continue
+      const extent = buildingExtent(frame, graph.observations.filter((o) => o.frameId === frame.id), raster)
+      if (!extent) continue
+      const v = frame.roles.view as string
+      const sides: FacadeSide[] = v === 'FRONT' || v === 'REAR' ? [v] : v === 'SIDE_LEFT' || v === 'LEFT' ? ['LEFT'] : v === 'SIDE_RIGHT' || v === 'RIGHT' ? ['RIGHT'] : v === 'SIDE_UNSPECIFIED' ? (['LEFT', 'RIGHT'] as FacadeSide[]).filter((x) => !held.has(x)) : []
+      if (sides.length === 0) continue
+      targets.push({ frame, raster, groundRow: extent.rect.y1, ceilingRow: 0, sides })
+    }
+    const fits = targets.map((t) => {
+      let mask = skyMasks.get(t.raster)
+      if (!mask) {
+        mask = skyMask(t.raster)
+        skyMasks.set(t.raster, mask)
+      }
+      const background = elevationBackground(t.raster, mask)
+      const heights = columnHeights(background, t.groundRow, t.ceilingRow, 3)
+      const sums = columnSums(t.raster, background)
+      const fields = edgeFields(sums)
+      const bySide = new Map<FacadeSide, OutlineFit>()
+      const outlines = new Map<FacadeSide, FacadeOutline>()
+      for (const side of t.sides) {
+        const outline = facadeOutline(side, masses4Outline, outlineRoof, groundY)
+        if (outline) outlines.set(side, outline)
+        const fit = outline ? fitOutline(heights, outline, side, sums, t.groundRow, fields, priorOf(t.frame.id, side, outline)) : undefined
+        if (fit && outline && options.debug) options.debug(`body-registration-profile ${t.frame.id} ${side} ground ${t.groundRow} heights ${Array.from(heights).join(',')} outline ${Array.from({ length: 81 }, (_, k) => { const a = outline.from + ((outline.to - outline.from) * k) / 80; const top = outlineTopAt(outline, a); return `${a.toFixed(2)}:${top ? top.y.toFixed(2) : 'x'}:${top?.fitted ? 1 : 0}` }).join(',')}`)
+        options.debug?.(`body-registration ${t.frame.id} ${side}: ${fit ? `mpp ${fit.mpp} left ${fit.leftPx} score ${fit.score} inliers ${fit.inlierShare} extra ${fit.extraShare} median ${fit.medianResidualM} m over ${fit.columns} columns` : 'no fit'}`)
+        if (fit) bySide.set(side, fit)
+      }
+      return { t, bySide, outlines }
+    })
+    // the unlabelled side views: one wall each, decided together where there are two
+    const assign = new Map<string, { side: FacadeSide; why: string; ambiguous: boolean }>()
+    const unlabelled = fits.filter((f) => f.t.frame.roles.view === 'SIDE_UNSPECIFIED' && f.t.sides.length === 2)
+    if (unlabelled.length === 2) {
+      const [p, q] = unlabelled
+      const given = [p.bySide.get('LEFT'), q.bySide.get('RIGHT')]
+      const swapped = [p.bySide.get('RIGHT'), q.bySide.get('LEFT')]
+      if (given.every((g) => g) && swapped.every((g) => g)) {
+        const c = chooseSideAssignment(given as OutlineFit[], swapped as OutlineFit[])
+        // alike: the wall an earlier decision gave the view (the roof's side profile, the side walls' openings) stands,
+        // and only without one the source order
+        const earlier = [...elevations, ...bandRegistrations.values(), ...cornerRegistrations].find((e) => e.frameId === p.t.frame.id)?.side
+        const asGiven = c.ambiguous && (earlier === 'LEFT' || earlier === 'RIGHT') ? earlier === 'LEFT' : c.chosen === (given as OutlineFit[])
+        const why = c.ambiguous && (earlier === 'LEFT' || earlier === 'RIGHT') ? c.why.replace('the source order stands', 'the walls an earlier reading gave the views stand') : c.why
+        assign.set(p.t.frame.id, { side: asGiven ? 'LEFT' : 'RIGHT', why, ambiguous: c.ambiguous })
+        assign.set(q.t.frame.id, { side: asGiven ? 'RIGHT' : 'LEFT', why, ambiguous: c.ambiguous })
+      }
+    }
+    for (const f of fits) {
+      if (assign.has(f.t.frame.id)) continue
+      const ranked = [...f.bySide.values()].sort((a, b) => b.score - a.score)
+      if (ranked.length === 0) continue
+      const ambiguous = ranked.length > 1 && ranked[0].score - ranked[1].score < SIDE_MARGIN
+      const why = ranked.length > 1 ? `fitted to both free side walls: ${ranked.map((r) => `${r.side.toLowerCase()} ${r.score.toFixed(2)}`).join(', ')}${ambiguous ? ' — alike: both are named, the first free wall stands (TRACE_UNCERTAIN)' : ''}` : `the ${ranked[0].side.toLowerCase()} elevation as labelled`
+      assign.set(f.t.frame.id, { side: ambiguous ? f.t.sides[0] : ranked[0].side, why, ambiguous })
+    }
+    // one view per wall, as at the first registration: a second picture of a wall (another rendering of the same drawing)
+    // adds pixels, not evidence — the better fit is taken, and a wall a sound view already holds keeps it
+    const bestOfSide = new Map<FacadeSide, { frameId: string; score: number }>()
+    for (const f of fits) {
+      const a = assign.get(f.t.frame.id)
+      const sc = a ? f.bySide.get(a.side)?.score : undefined
+      if (a && sc !== undefined && sc > (bestOfSide.get(a.side)?.score ?? Number.NEGATIVE_INFINITY)) bestOfSide.set(a.side, { frameId: f.t.frame.id, score: sc })
+    }
+    for (const f of fits) {
+      const a = assign.get(f.t.frame.id)
+      const fit = a ? f.bySide.get(a.side) : undefined
+      const outline = a ? f.outlines.get(a.side) : undefined
+      if (!a || !fit || !outline) continue
+      if (held.has(a.side) || bestOfSide.get(a.side)?.frameId !== f.t.frame.id) continue
+      if (fit.score < FIT_MIN_SCORE) {
+        gap({ what: `a body-outline registration for the ${a.side.toLowerCase()} elevation`, reason: `its column heights follow the body's outline on ${(fit.inlierShare * 100).toFixed(0)} % of the fitted columns (score ${fit.score.toFixed(2)}, ${FIT_MIN_SCORE} needed): not taken`, status: 'AMBIGUOUS', observationIds: [], evidenceIds: [] })
+        continue
+      }
+      const widthPx = (outline.to - outline.from) / fit.mpp
+      const reg: ElevationRegistrationV2 = {
+        frameId: f.t.frame.id,
+        assetId: f.t.frame.assetId,
+        side: a.side,
+        sideConfidence: a.ambiguous ? 0.3 : 0.55,
+        sideWhy: a.why,
+        mpp: fit.mpp,
+        extent: { x0: Math.round(fit.leftPx), x1: Math.round(fit.leftPx + widthPx), y0: Math.round(f.t.groundRow - (outline.topY - groundY) / fit.mpp), y1: Math.round(f.t.groundRow) },
+        alongAtLeft: round6(fit.alongAtLeft - fit.alongSign * (Math.round(fit.leftPx) - fit.leftPx) * fit.mpp),
+        alongSign: fit.alongSign,
+        zeroRow: round6(f.t.groundRow + groundY / fit.mpp),
+        spanM: round6(widthPx * fit.mpp),
+        spanWhy: `B2 body outline: the picture scaled and slid onto the body's outline as built (${(fit.inlierShare * 100).toFixed(0)} % of ${fit.columns} columns within ${fit.toleranceM.toFixed(2)} m, median ${fit.medianResidualM.toFixed(2)} m)`,
+        bottomY: round6(groundY),
+        // the fit's own quality stands for the ground error a datum registration reports: a full fit is a few cm
+        anisotropyCheck: round6(Math.max(0.05, 2 * (1 - fit.score) * fit.toleranceM)),
+        confidence: round6(Math.max(0.2, Math.min(0.6, fit.score * (a.ambiguous ? 0.5 : 0.75)))),
+        why: `PIXEL_PROPORTION (TRACE_UNCERTAIN): ${fit.mpp.toFixed(5)} m/px from the body's outline, the ground on the silhouette's bottom row ${Math.round(f.t.groundRow)} at ${groundY.toFixed(2)} m; side: ${a.why}`,
+      }
+      const at = elevations.findIndex((e) => e.frameId === reg.frameId)
+      const view = { view: elevationFrameFromV2(reg, world), raster: f.t.raster }
+      if (at >= 0) {
+        elevations[at] = reg
+        const vi = views.findIndex((v) => v.view.registration.frameId === reg.frameId)
+        if (vi >= 0) views[vi] = view
+        else views.push(view)
+      } else {
+        elevations.push(reg)
+        views.push(view)
+      }
+      openingHeightRefused.delete(reg.frameId)
+      for (let i = openingOnlyViews.length - 1; i >= 0; i -= 1) if (openingOnlyViews[i].view.registration.frameId === reg.frameId) openingOnlyViews.splice(i, 1)
+      bandRegistrations.delete(reg.frameId)
+      openingViewOverrides.delete(reg.frameId)
+      for (let i = cornerRegistrations.length - 1; i >= 0; i -= 1) if (cornerRegistrations[i].frameId === reg.frameId) cornerRegistrations.splice(i, 1)
+      viewRefusals.delete(reg.frameId)
+      bodyRegistered.set(reg.frameId, { fit, why: reg.why, ambiguous: a.ambiguous })
+      if (a.ambiguous) gap({ what: `which side wall the elevation ${reg.frameId} shows`, reason: a.why, status: 'AMBIGUOUS', observationIds: [], evidenceIds: [] })
+      step({ stage: 'registration', what: `B2: the ${a.side.toLowerCase()} elevation registered on the body's outline`, method: 'DISCRETE_SELECTION', detail: `${reg.why}; ${reg.spanWhy}`, inputs: f.bySide.size, outputs: 1 })
+    }
+  }
+
+  // ---------------------------------------------------------------------------
   // N7-P2R: an attached body too narrow for its own two walls is adjudicated on the source — the plan's ink across it,
   // the printed chains on its faces, the elevations that see it — before anything is read on its walls
   // ---------------------------------------------------------------------------
@@ -2550,7 +2714,8 @@ export function reconstructV2(options: ReconstructionV2Options): ReconstructionV
       const mainWallTop = levelOf(topStorey)?.wallTop
       const stated = mainRoof && mainRoof.authority !== 'CONVENTION' ? mainRoof.pitchDeg : undefined
       const buildUp = mainRoof && mainWallTop !== undefined ? round6(Math.max(0, mainRoof.eaveY - mainWallTop)) : 0
-      const occluders = [...masses.filter((x) => x.id !== m.id), ...(mainRoof ? [mainRoof.footprint] : [])]
+      // B2: each body with its walls' head (a roof over it stands higher: the main roof's footprint carries its ridge)
+      const occluders = [...masses.filter((x) => x.id !== m.id).map((x) => ({ x0: x.x0, x1: x.x1, z0: x.z0, z1: x.z1, ...(x.id !== main.id || !mainRoof ? { topY: levelOf(Math.max(...x.storeys))?.wallTop } : {}) })), ...(mainRoof ? [{ ...mainRoof.footprint, topY: mainRoof.ridgeY }] : [])]
       // N8-01: a body whose top storey is the main body's top storey may carry its roof on knee walls, as the main does
       const sharesTop = Math.max(...whole.storeys) === topStorey && topStorey > 0
       const verticalRefused = new Set([...openingHeightRefused].filter((f) => !openingViewOverrides.has(f)))
@@ -2581,6 +2746,29 @@ export function reconstructV2(options: ReconstructionV2Options): ReconstructionV
         pitchedAttachedRoofs.push({ massId: m.id, kind: 'GABLE', ridgeAxis: form.ridgeAxis, pitchDeg: layoutOfRoof.adjusted?.pitchDeg ?? form.pitchDeg, pitchSource: form.pitchSource, eaveY: layoutOfRoof.adjusted?.eaveY ?? eaveY, ridgeY: layoutOfRoof.ridgeY, thicknessM: mainRoof?.thicknessM ?? CONVENTIONS.roofThickness, footprint: { x0: m.x0, z0: m.z0, x1: m.x1, z1: m.z1 }, layout: layoutOfRoof, form, featureId, provenance: 'IMAGE_METRIC_REGISTERED' })
         continue
       }
+    }
+    // B2 (A2: every holdout house got a flat box over its lower part): the page prints a second pitch on the roof's own
+    // line ("nachylenie 42 st., 24 st."), a lower roof's; a lower body whose top the elevations did not read as flat
+    // carries a gable at that pitch, its ridge running out from the main body (the way the body projects), its eaves at
+    // its own walls' head. Which body the second pitch belongs to and which way its ridge runs are not printed: a
+    // DISPLAY_ASSUMPTION, named, built as the elevations' gable is (`attachedGableLayout`).
+    const secondPitch = (options.statedRoofPitchesDeg ?? []).find((p) => !mainRoof || Math.abs(p - mainRoof.pitchDeg) >= 3)
+    options.debug?.(`second pitch for ${m.id}: stated ${JSON.stringify(options.statedRoofPitchesDeg ?? [])}, form ${formKind ?? 'none'}, storeys ${whole.storeys.join('/')} of top ${topStorey}, wall head ${l.wallTop} against the main eaves ${mainRoof?.eaveY}`)
+    if (secondPitch !== undefined && mainRoof && formKind !== 'FLAT' && (Math.max(...whole.storeys) < topStorey || l.wallTop < mainRoof.eaveY - 0.3)) {
+      const mainRect = rectAt(main, topStorey)
+      const alongX = Math.abs(m.x1 - mainRect.x0) <= 0.3 || Math.abs(m.x0 - mainRect.x1) <= 0.3
+      const ridgeAxis: 'X' | 'Z' = alongX ? 'X' : 'Z'
+      const eaveY = round6(l.wallTop + Math.max(0.15, mainRoof.buildUpVerticalM))
+      const layoutOfRoof = attachedGableLayout(m, ridgeAxis, secondPitch, eaveY, mainRoof)
+      const why = `DISPLAY_ASSUMPTION: the page prints a second roof pitch, ${secondPitch}° beside the main roof's ${mainRoof.pitchDeg}°, and ${m.id} is a lower body whose roof the elevations did not read as flat${formKind ? ` (${formKind.toLowerCase()})` : ''}: a ${secondPitch}° gable over it, its ridge along ${ridgeAxis.toLowerCase()}, the way it projects from the main body, its eaves at its walls' head; the body the pitch belongs to and the ridge's direction are assumed`
+      const featureId = feature('ATTACHED_ROOF', `roof-${m.id}`, { pitchDeg: { value: secondPitch, low: secondPitch - 1, high: secondPitch + 1, unit: 'deg' }, eaveY: { value: eaveY, low: eaveY - 0.3, high: eaveY + 0.3 }, ridgeY: { value: layoutOfRoof.ridgeY, low: layoutOfRoof.ridgeY - 0.5, high: layoutOfRoof.ridgeY + 0.5 } }, [], 'ASSUMED_FOR_RENDERING', `${why}; ${layoutOfRoof.join.why}`, { hostId: m.featureId, uncertaintyM: 0.5, confidence: 0.35, unresolvedProperties: ['ridgeAxis', 'endForm'], parameterProvenance: { pitchDeg: 'SOURCE_DERIVED', eaveY: 'ASSUMED_FOR_RENDERING', ridgeY: 'ASSUMED_FOR_RENDERING' } })
+      relate('SUPPORTS', m.featureId, featureId, 'the body carries its roof')
+      if (layoutOfRoof.join.kind === 'VALLEY') relate('MEETS_HOST', featureId, mainRoof.featureId, layoutOfRoof.join.why)
+      const form: Extract<AttachedRoofForm, { kind: 'GABLE' }> = { kind: 'GABLE', ridgeAxis, pitchDeg: secondPitch, pitchSource: 'STATED', measuredRiseM: round6(layoutOfRoof.ridgeY - eaveY), expectedRiseM: round6(layoutOfRoof.ridgeY - eaveY), readings: [], confidence: 0.35, why }
+      pitchedAttachedRoofs.push({ massId: m.id, kind: 'GABLE', ridgeAxis, pitchDeg: layoutOfRoof.adjusted?.pitchDeg ?? secondPitch, pitchSource: 'STATED', eaveY: layoutOfRoof.adjusted?.eaveY ?? eaveY, ridgeY: layoutOfRoof.ridgeY, thicknessM: mainRoof.thicknessM, footprint: { x0: m.x0, z0: m.z0, x1: m.x1, z1: m.z1 }, layout: layoutOfRoof, form, featureId, provenance: 'ASSUMED_FOR_RENDERING' })
+      gap({ what: `the roof over ${m.id}`, reason: why, status: 'AMBIGUOUS', observationIds: [], evidenceIds: [] })
+      step({ stage: 'roof-details', what: `B2: the roof over ${m.id} at the page's second pitch`, method: 'DISCRETE_SELECTION', detail: why, inputs: 1, outputs: 1 })
+      continue
     }
     // v3.53.4 — a wing the plan draws under the main roof's own eaves line carries a pitched roof at those eaves, not a
     // slab. The elevations say first (a flat top they read stands, with the eaves line against it on record); where
@@ -2870,17 +3058,27 @@ export function reconstructV2(options: ReconstructionV2Options): ReconstructionV
   const portalHeads: BuildingV2['portalHeads'] = []
   const assemblies: FacadeAssemblyHypothesis[] = []
   const members: FacadeMember[] = []
-  if (mainRoof && mainRoof.ridgeAxis === 'Z') {
-    for (const side of ['FRONT', 'REAR'] as const) {
+  // B2 (A1 #3): the gable frame is read at whichever ends the ridge has — the front and rear where it runs along z, the
+  // two side walls where it runs along x — and never at an end the elevations read as hipped
+  if (mainRoof) {
+    const gableEnds = mainRoof.ridgeAxis === 'Z' ? (['FRONT', 'REAR'] as const) : (['WEST', 'EAST'] as const)
+    for (const side of gableEnds) {
+      const atMin = side === 'FRONT' || side === 'WEST'
+      if (mainRoof.ends?.[atMin ? 'min' : 'max'] === 'HIP') continue
       const recess = recesses.find((r) => r.side === side && r.storeyIndex === topStorey) ?? recesses.find((r) => r.side === side)
+      // a frame is a frame in the plan too: returns standing out of the gable wall. A light band under the roof edge alone
+      // is as often the gable's own plaster or a verge board (B2: on the side gables the generalisation reads, three of
+      // four such bands were plain gables), and is not taken as a frame
+      if (!recess || recess.returns.length === 0) continue
+      const [along0, along1] = mainRoof.ridgeAxis === 'Z' ? [main.x0, main.x1] : [main.z0, main.z1]
       for (const v of viewsOf(side)) {
-        const member = readVergeMember(v.raster, v.view, { along0: main.x0, along1: main.x1, ridgeAlong: mainRoof.ridgeAt, eaveY: mainRoof.eaveY, ridgeY: mainRoof.ridgeY }, recess)
+        const member = readVergeMember(v.raster, v.view, { along0, along1, ridgeAlong: mainRoof.ridgeAt, eaveY: mainRoof.eaveY, ridgeY: mainRoof.ridgeY }, recess)
         if (!member) continue
         members.push(member)
         const frame = frameById.get(v.view.registration.frameId)
         const sids = frame ? [sighting(frame, 'verge band along the rake', member.confidence)] : []
         const featureId = feature('ROOF_MEMBER', member.id, { width: { value: member.widthM ?? 0.5, low: (member.widthM ?? 0.5) - 0.08, high: (member.widthM ?? 0.5) + 0.08 } }, sids, recess && recess.returns.length > 0 ? 'SOURCE_CORROBORATED' : 'IMAGE_METRIC_REGISTERED', member.why, { uncertaintyM: 0.06, unresolvedProperties: ['depth'], parameterProvenance: { depth: 'ASSUMED_FOR_RENDERING' } })
-        verges.push({ id: member.id, side, planeAt: side === 'FRONT' ? world.envelope.z0 : world.envelope.z1, member, depthM: 0.3, featureId, provenance: recess && recess.returns.length > 0 ? 'SOURCE_CORROBORATED' : 'IMAGE_METRIC_REGISTERED' })
+        verges.push({ id: member.id, side, planeAt: side === 'FRONT' ? world.envelope.z0 : side === 'REAR' ? world.envelope.z1 : side === 'WEST' ? world.envelope.x0 : world.envelope.x1, member, depthM: 0.3, featureId, provenance: recess && recess.returns.length > 0 ? 'SOURCE_CORROBORATED' : 'IMAGE_METRIC_REGISTERED' })
         // The assembly: returns + verge = the gable frame.
         const frameReturns = returns.filter((r) => r.side === side)
         if (frameReturns.length > 0) {
@@ -3378,7 +3576,7 @@ export function reconstructV2(options: ReconstructionV2Options): ReconstructionV
   for (const v of views) {
     const reg = elevations.find((e) => e.frameId === v.view.registration.frameId)
     if (!reg) continue
-    facadeViews.push({ frameId: reg.frameId, facade: facadeOf(reg.side), view: v.view, raster: v.raster, registration: 'SILHOUETTE', heights: !openingHeightRefused.has(reg.frameId) && reg.anisotropyCheck <= 0.35, alongErrorM: round6(2 * pxOf(reg)), heightErrorM: round6(Math.max(0.05, reg.anisotropyCheck / 2)) })
+    facadeViews.push({ frameId: reg.frameId, facade: facadeOf(reg.side), view: v.view, raster: v.raster, registration: bodyRegistered.has(reg.frameId) ? 'BODY_OUTLINE' : 'SILHOUETTE', heights: !openingHeightRefused.has(reg.frameId) && reg.anisotropyCheck <= 0.35, alongErrorM: round6(2 * pxOf(reg)), heightErrorM: round6(Math.max(0.05, reg.anisotropyCheck / 2)) })
   }
   for (const v of openingOnlyViews) {
     const frameId = v.view.registration.frameId
@@ -3393,7 +3591,7 @@ export function reconstructV2(options: ReconstructionV2Options): ReconstructionV
     if (!raster || facadeViews.some((f) => f.frameId === reg.frameId)) continue
     facadeViews.push({ frameId: reg.frameId, facade: facadeOf(reg.side), view: elevationFrameFromV2(reg, world), raster, registration: 'CORNERS_AND_GROUND', heights: false, alongErrorM: round6(3 * reg.mpp), heightErrorM: 0.5 })
   }
-  const rank: Record<FacadeView['registration'], number> = { SILHOUETTE: 0, SAME_SHEET: 1, WALL_BAND: 2, CORNERS_AND_GROUND: 3 }
+  const rank: Record<FacadeView['registration'], number> = { SILHOUETTE: 0, BODY_OUTLINE: 1, SAME_SHEET: 2, WALL_BAND: 3, CORNERS_AND_GROUND: 4 }
   facadeViews.sort((a, b) => rank[a.registration] - rank[b.registration] || a.frameId.localeCompare(b.frameId))
   const facadeRead = new Map<string, { measured: MeasuredOpening[]; candidates: FacadeOpeningReading[]; rejected: FacadeOpeningRejection[]; scanned: FacadeOpeningReading[]; foreignShare: (storeyIndex: number, from: number, to: number) => number | undefined }>()
   const xs = masses.flatMap((m) => [m.x0, m.x1])

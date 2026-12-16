@@ -2870,7 +2870,7 @@ export function viewsOfRun(views: ReadonlyArray<{ facade: string; frameId: strin
   return views.flatMap((v) => {
     const side = sideOfFacade(v.facade)
     // SILHOUETTE: one scale with the apex on the ridge datum (frame.ts) — the roof's heights hold where the ground's were refused
-    return side ? [{ side, frameId: v.frameId, projection: { ...v.projection }, heights: v.heights, ...(v.registration === 'SILHOUETTE' ? { roofAnchored: true } : {}), origin: 'ANALYZER' as const, alongErrorM: v.alongErrorM, heightErrorM: v.heightErrorM }] : []
+    return side ? [{ side, frameId: v.frameId, projection: { ...v.projection }, heights: v.heights, ...(v.registration === 'SILHOUETTE' || v.registration === 'BODY_OUTLINE' ? { roofAnchored: true } : {}), origin: 'ANALYZER' as const, alongErrorM: v.alongErrorM, heightErrorM: v.heightErrorM }] : []
   })
 }
 

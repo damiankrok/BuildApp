@@ -59,12 +59,24 @@ function assumedWindowModule(panes: number, reachesFloor: boolean, opening?: { w
   return { module: { type: 'WINDOW_FIXED' }, because: `no pane is stated to open; panes ${paneWidth.toFixed(2)} m wide are fixed glazing` }
 }
 
-export function doorModule(d: Door, exterior: boolean): { module: Module; because: string } {
+/**
+ * Stage B2 (A2 audit: 26 ENTRANCE_DOOR modules on 7 houses, among them 4.6 and 5.6 m "doors" on an attic): an entrance
+ * door stands on the ground storey and is a door's width. An exterior door on a storey above the ground one opens onto a
+ * balcony or a terrace; one wider than `ENTRANCE_DOOR_MAX_WIDTH` (a leaf with one sidelight) is a glazed pair to a terrace.
+ * Both are a BALCONY_DOOR. A usage the source states (ENTRANCE) is kept.
+ */
+export const ENTRANCE_DOOR_MAX_WIDTH = 1.5
+/** A storey whose floor stands this far (m) above the ground storey's is not the ground storey. */
+export const ABOVE_GROUND_STOREY_M = 1.2
+
+export function doorModule(d: Door, exterior: boolean, where?: { aboveGroundM: number; widthM: number }): { module: Module; because: string } {
   const panels = d.assembly?.panels ?? []
   if (d.usage === 'GARAGE' || (panels.length > 0 && panels.every((p) => p.kind === 'PANEL'))) return { module: { type: 'GARAGE_SECTIONAL' }, because: d.usage === 'GARAGE' ? 'stated a garage door' : 'an assembly of solid panels alone' }
   if (d.usage === 'INTERIOR' || !exterior) return { module: { type: 'INTERIOR_DOOR' }, because: d.usage === 'INTERIOR' ? 'stated an interior door' : 'its wall is interior' }
   if (d.usage === 'TERRACE') return { module: { type: 'BALCONY_DOOR' }, because: 'stated a terrace door' }
-  return { module: { type: 'ENTRANCE_DOOR' }, because: d.usage === 'ENTRANCE' ? 'stated the entrance' : 'a hinged door in an exterior wall' }
+  if (d.usage !== 'ENTRANCE' && where && where.aboveGroundM >= ABOVE_GROUND_STOREY_M) return { module: { type: 'BALCONY_DOOR' }, because: `an exterior door on a storey ${where.aboveGroundM.toFixed(2)} m above the ground storey opens onto a balcony or a terrace, not an entrance` }
+  if (d.usage !== 'ENTRANCE' && where && where.widthM > ENTRANCE_DOOR_MAX_WIDTH) return { module: { type: 'BALCONY_DOOR' }, because: `an exterior door ${where.widthM.toFixed(2)} m wide is a glazed pair to the floor, wider than an entrance door with one sidelight (${ENTRANCE_DOOR_MAX_WIDTH} m)` }
+  return { module: { type: 'ENTRANCE_DOOR' }, because: d.usage === 'ENTRANCE' ? 'stated the entrance' : 'a hinged door in an exterior wall of the ground storey' }
 }
 
 export function rooflightModule(r: Rooflight): { module: Module; because: string } {
@@ -85,11 +97,17 @@ export function assignJoineryModules(model: CanonicalBuildingModel): { model: Ca
     assigned.push({ elementId: w.id, module, because })
     return divisions ? { ...w, module, divisions } : { ...w, module }
   })
+  // the ground storey: the level standing nearest ±0 among those not below ground (a basement is not it)
+  const levels = new Map(model.levels.map((l) => [l.id, l]))
+  const atGround = model.levels.filter((l) => l.elevation >= -0.5)
+  const groundElevation = (atGround.length > 0 ? atGround : model.levels).reduce<number | undefined>((g, l) => (g === undefined || Math.abs(l.elevation) < Math.abs(g) ? l.elevation : g), undefined)
   const doors = model.doors.map((d) => {
     if (d.module) return d
     const o = openings.get(d.openingId)
     const wall = o ? walls.get(o.wallId) : undefined
-    const { module, because } = doorModule(d, wall?.kind !== 'INTERIOR')
+    const level = wall ? levels.get(wall.levelId) : undefined
+    const where = o && level && groundElevation !== undefined ? { aboveGroundM: level.elevation - groundElevation, widthM: o.width } : undefined
+    const { module, because } = doorModule(d, wall?.kind !== 'INTERIOR', where)
     assigned.push({ elementId: d.id, module, because })
     return { ...d, module }
   })

@@ -205,7 +205,8 @@ export type ReturnWallV2 = {
   why: string
 }
 export type PortalHeadV2 = { id: string; massId: string; x0: number; x1: number; z0: number; z1: number; y0: number; y1: number; continuesFromId?: string; featureId: string; provenance: ProvenanceStatus; why: string }
-export type VergeV2 = { id: string; side: 'FRONT' | 'REAR'; planeAt: number; member: FacadeMember; depthM: number; depthProvenance?: ProvenanceStatus; depthWhy?: string; featureId: string; provenance: ProvenanceStatus }
+/** B2: a gable end on any side — FRONT/REAR where the ridge runs along z, WEST/EAST where it runs along x. */
+export type VergeV2 = { id: string; side: 'FRONT' | 'REAR' | 'WEST' | 'EAST'; planeAt: number; member: FacadeMember; depthM: number; depthProvenance?: ProvenanceStatus; depthWhy?: string; featureId: string; provenance: ProvenanceStatus }
 
 /**
  * A terrace: an exterior floor at the ground storey, first-class rather than

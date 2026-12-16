@@ -468,7 +468,8 @@ export function buildFacadeGraph(input: {
     nodes.push({ id: r.id, kind: 'RETURN', featureId: r.featureId, facade: r.side, start: { x: r.start.x, y: l.elevation, z: r.start.z }, end: { x: r.end.x, y: l.elevation, z: r.end.z }, depthM: round6(Math.hypot(r.end.x - r.start.x, r.end.z - r.start.z)), termination: { start: 'WALL', end: 'FREE' } })
   }
   for (const v of input.verges) {
-    nodes.push({ id: v.id, kind: 'VERGE', featureId: v.featureId, hostId: 'roof-main', facade: v.side, start: { x: 0, y: input.roofEaveY ?? 0, z: v.planeAt }, end: { x: 0, y: input.roofEaveY ?? 0, z: v.planeAt }, depthM: v.depthM, termination: { start: 'MEETS', end: 'MEETS' } })
+    const onX = v.side === 'WEST' || v.side === 'EAST'
+    nodes.push({ id: v.id, kind: 'VERGE', featureId: v.featureId, hostId: 'roof-main', facade: v.side, start: onX ? { x: v.planeAt, y: input.roofEaveY ?? 0, z: 0 } : { x: 0, y: input.roofEaveY ?? 0, z: v.planeAt }, end: onX ? { x: v.planeAt, y: input.roofEaveY ?? 0, z: 0 } : { x: 0, y: input.roofEaveY ?? 0, z: v.planeAt }, depthM: v.depthM, termination: { start: 'MEETS', end: 'MEETS' } })
     // The top returns of the frame continue as the verge: their tops die into its underside.
     const top = Math.max(...input.returns.filter((r) => r.side === v.side).map((r) => r.storeyIndex))
     for (const r of input.returns.filter((x) => x.side === v.side && x.storeyIndex === top)) {

@@ -45,7 +45,7 @@ import type { SourceInspection } from './sources.js'
 import type { SourceObservationGraph } from '@buildapp/source-observations'
 import { nullVisionReasoner } from '@buildapp/source-vision'
 import type { VisionReasoner } from '@buildapp/source-vision'
-import { extractMetricEvidenceAsync } from '@buildapp/source-metrics'
+import { extractMetricEvidenceAsync, statedRoofPitches } from '@buildapp/source-metrics'
 import type { ConsultedLevel, ConsultedReading, ConsultedSpan, LabelRecogniser, MetricEvidenceSet } from '@buildapp/source-metrics'
 import { SOLVER_V2_VERSION, isReconstructionFailure, reconstructV2, verifyReplay } from '@buildapp/reconstruction'
 import type { PlanDiagnosticsReport, ReconstructionV2Phase, ReconstructionV2Result, RoofFeatureCorrection } from '@buildapp/reconstruction'
@@ -640,6 +640,7 @@ async function runAnalysisAt(input: AnalysisInput, options: AnalysisOptions, rea
       raster: solverRaster,
       publishedAreas: pkg.publishedFacts,
       publishedRooms: pkg.publishedRooms,
+      statedRoofPitchesDeg: statedRoofPitches(pkg.publishedSpecifications ?? []),
       onPhase: (phase) => {
         report(PHASE_STAGE[phase], 0)
         checkpoint.phase(SOLVER_PHASE[phase])

@@ -27,7 +27,7 @@
 import type { Raster } from '@buildapp/source-cv'
 import type { PixelBox } from './window-panes.js'
 
-export const LOCAL_DORMERS_VERSION = '1.0.0' as const
+export const LOCAL_DORMERS_VERSION = '1.1.0' as const
 
 export const DORMER = {
   lowerBand: 0.4,
@@ -80,20 +80,69 @@ export type DormerBandInput = {
 export type DormerCandidate = { box: PixelBox; front: 'FLUSH' | 'SET_BACK'; glazed: boolean; widthM: number; why: string }
 export type DormerReading = { status: 'READ'; candidates: DormerCandidate[]; roof: [number, number, number]; wall: [number, number, number]; why: string } | { status: 'NOT_READ'; code: string; why: string }
 
+/**
+ * Stage B2: the picture's colour averaged over a small square, so a tiled roof reads as one surface. A tile's own
+ * light and shadow stood more than `colourDistance` apart on most of the A2 holdout roofs (the band then took one colour
+ * on 25–54 % of its pixels: NO_ROOF_BAND); averaged over about a tile, the roof is one colour and a dormer's front,
+ * a window and the sky still are not.
+ */
+export function smoothedRaster(r: Raster, radius: number): Raster {
+  if (radius < 1) return r
+  const W = r.width
+  const H = r.height
+  const I = new Float64Array((W + 1) * (H + 1) * 3)
+  for (let y = 0; y < H; y += 1) {
+    const row = [0, 0, 0]
+    for (let x = 0; x < W; x += 1) {
+      const o = (y * W + x) * 4
+      for (let c = 0; c < 3; c += 1) {
+        row[c] += r.data[o + c]
+        I[((y + 1) * (W + 1) + x + 1) * 3 + c] = I[(y * (W + 1) + x + 1) * 3 + c] + row[c]
+      }
+    }
+  }
+  const out = new Uint8ClampedArray(W * H * 4)
+  for (let y = 0; y < H; y += 1) {
+    const ya = Math.max(0, y - radius)
+    const yb = Math.min(H, y + radius + 1)
+    for (let x = 0; x < W; x += 1) {
+      const xa = Math.max(0, x - radius)
+      const xb = Math.min(W, x + radius + 1)
+      const n = (yb - ya) * (xb - xa)
+      const o = (y * W + x) * 4
+      for (let c = 0; c < 3; c += 1) out[o + c] = (I[(yb * (W + 1) + xb) * 3 + c] - I[(ya * (W + 1) + xb) * 3 + c] - I[(yb * (W + 1) + xa) * 3 + c] + I[(ya * (W + 1) + xa) * 3 + c]) / n
+      out[o + 3] = 255
+    }
+  }
+  return { width: W, height: H, data: out }
+}
+
+/** B2: the averaging square's half-side, as a share of the roof band's height (about a tile on a render). */
+export const SMOOTH_SHARE = 1 / 40
+
 export function readDormers(input: DormerBandInput): DormerReading {
-  const { raster: r, mpp } = input
-  const x0 = Math.max(0, Math.round(Math.min(input.x0, input.x1)))
-  const x1 = Math.min(r.width - 1, Math.round(Math.max(input.x0, input.x1)))
+  const { mpp } = input
   const eaves = Math.round(input.eavesRow)
   const ridge = Math.round(input.ridgeRow)
   const band = eaves - ridge
+  // colours are compared on the averaged picture; sky (a hue, not a texture) is told on the picture itself — an average
+  // of glass and a light wall would otherwise read as sky at every window's edge
+  const raw = input.raster
+  const r = smoothedRaster(raw, Math.max(1, Math.round(band * SMOOTH_SHARE)))
+  const x0 = Math.max(0, Math.round(Math.min(input.x0, input.x1)))
+  const x1 = Math.min(r.width - 1, Math.round(Math.max(input.x0, input.x1)))
   if (band < DORMER.minBandPx) return { status: 'NOT_READ', code: 'BAND_TOO_SMALL', why: `the roof band is ${band} px high on this picture: too small to read a dormer in (at least ${DORMER.minBandPx})` }
   if (ridge < 0 || eaves >= r.height || x1 - x0 < 10) return { status: 'NOT_READ', code: 'OUT_OF_PICTURE', why: 'the roof band runs past the picture' }
   const roofSamples: Array<[number, number, number]> = []
   const wallSamples: Array<[number, number, number]> = []
   const step = Math.max(1, Math.floor((x1 - x0) / 120))
   for (let x = x0; x <= x1; x += step) {
-    for (let y = ridge + Math.round(0.35 * band); y <= ridge + Math.round(0.75 * band); y += Math.max(1, Math.floor(band / 20))) roofSamples.push(px(r, x, y))
+    // B2: the roof's colour where dormers do not stand (they stand on the lower part of the slope, over the eaves), and
+    // never the sky a hipped end leaves in the band's corners
+    for (let y = ridge + Math.round(0.2 * band); y <= ridge + Math.round(0.55 * band); y += Math.max(1, Math.floor(band / 20))) {
+      const c = px(r, x, y)
+      if (!isSky(px(raw, x, y))) roofSamples.push(c)
+    }
     const [w0, w1] = input.wallRows ? [Math.round(input.wallRows[0]), Math.round(input.wallRows[1])] : [eaves + 3, eaves + Math.max(6, Math.round(0.25 * band))]
     for (let y = w0; y <= w1; y += Math.max(1, Math.floor((w1 - w0) / 12))) wallSamples.push(px(r, x, y))
   }
@@ -102,7 +151,7 @@ export function readDormers(input: DormerBandInput): DormerReading {
   // the roof must be one colour on this picture (a band most of whose pixels take its median): else the band is not the roof
   let onRoof = 0
   for (const c of roofSamples) if (dist(c, roof) <= DORMER.colourDistance) onRoof++
-  if (onRoof < 0.6 * roofSamples.length) return { status: 'NOT_READ', code: 'NO_ROOF_BAND', why: `only ${Math.round((onRoof / roofSamples.length) * 100)} % of the band between the model's eaves and ridge rows takes one colour (rgb ${roof.join(',')}): the roof is not where the registration puts it, or not one surface` }
+  if (roofSamples.length === 0 || onRoof < 0.6 * roofSamples.length) return { status: 'NOT_READ', code: 'NO_ROOF_BAND', why: `only ${Math.round((onRoof / roofSamples.length) * 100)} % of the band between the model's eaves and ridge rows takes one colour (rgb ${roof.join(',')}): the roof is not where the registration puts it, or not one surface` }
   const lowTop = eaves - Math.max(3, Math.round(DORMER.lowerBand * band))
   const front: boolean[] = []
   for (let x = x0; x <= x1; x++) {
@@ -112,7 +161,7 @@ export function readDormers(input: DormerBandInput): DormerReading {
     for (let y = lowTop; y <= eaves - 2; y++) {
       const c = px(r, x, y)
       if (dist(c, roof) <= DORMER.colourDistance) f++
-      else if (!isSky(c)) w++
+      else if (!isSky(px(raw, x, y))) w++
       n++
     }
     front.push(n > 0 && w / n >= DORMER.wallCover && f / n <= DORMER.roofMax)
@@ -150,7 +199,7 @@ export function readDormers(input: DormerBandInput): DormerReading {
       let across = 0
       let n = 0
       for (let x = a + edgeIn; x <= b - edgeIn; x++) {
-        for (let y = eaves - 2; y <= eaves + 2; y++) { const c = px(r, x, y); if (dist(c, roof) > DORMER.colourDistance && !isSky(c)) across++; n++ }
+        for (let y = eaves - 2; y <= eaves + 2; y++) { const c = px(r, x, y); if (dist(c, roof) > DORMER.colourDistance && !isSky(px(raw, x, y))) across++; n++ }
       }
       let glass = 0
       let gn = 0
