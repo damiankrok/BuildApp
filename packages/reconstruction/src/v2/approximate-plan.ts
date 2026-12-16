@@ -9,6 +9,7 @@
  *
  *   FIRST_READING         the first reading itself, refused only by the published footprint
  *   BEST_DRAWING_READING  the best reading the plan resolver composed in full, which nothing independent confirmed
+ *   SHEET_WINDOW          every plan's walls read again through a window from the sheet's own thickness distribution
  *   PIER_READING          the dark piers joined across wide glazing (`fragmented-walls.ts`), at the registered scale
  *   DRAWING_SCALE         a scale the plan's own dimension readings state (most independent witnesses first)
  *   PUBLISHED_EXTENT      the scale at which the traced outline has the page's two building dimensions
@@ -67,6 +68,7 @@ export const APPROXIMATE_PLAN_ANSWERS: ReadonlySet<string> = new Set([
 export type ApproximatePlanBasis =
   | 'FIRST_READING'
   | 'BEST_DRAWING_READING'
+  | 'SHEET_WINDOW'
   | 'PIER_READING'
   | 'DRAWING_SCALE'
   | 'PUBLISHED_EXTENT'
@@ -74,7 +76,7 @@ export type ApproximatePlanBasis =
   | 'OUTLINE_WALLS'
 
 /** The order the readings are tried in: the drawing's own first, the page's figures next, the bare outline last. */
-export const APPROXIMATE_PLAN_ORDER: readonly ApproximatePlanBasis[] = ['FIRST_READING', 'BEST_DRAWING_READING', 'PIER_READING', 'DRAWING_SCALE', 'PUBLISHED_EXTENT', 'PUBLISHED_FOOTPRINT', 'OUTLINE_WALLS']
+export const APPROXIMATE_PLAN_ORDER: readonly ApproximatePlanBasis[] = ['FIRST_READING', 'BEST_DRAWING_READING', 'SHEET_WINDOW', 'PIER_READING', 'DRAWING_SCALE', 'PUBLISHED_EXTENT', 'PUBLISHED_FOOTPRINT', 'OUTLINE_WALLS']
 
 /** The layout gate's own WRONG band (`layout-gate.ts`): further than this from a figure it was not scaled to, a reading waits for the others. */
 export const APPROXIMATE_CONSISTENT_SHARE = 0.2
@@ -327,6 +329,23 @@ export function approximatePlan(options: StructuralPassOptions, incumbent: Struc
       why: `the ${k === 0 ? 'best' : 'second'} of the readings the plan resolver composed in full (${c.reading.hypothesis.departures.map((x) => x.toLowerCase()).join(', ') || 'as first read'}), which nothing independent confirmed${rival ? `; another reading describes a different building and is not chosen by any source (${rival.reading.score.footprint.areaM2.toFixed(1)} m²)` : ''}`,
     }, 'BEST_DRAWING_READING')
     if (got) return got
+  }
+
+  // --- SHEET_WINDOW --------------------------------------------------------------------------------------------
+  {
+    const inView = options.graph.coordinateFrames.filter((f) => f.roles.projection === 'ORTHOGRAPHIC_PLAN' && f.roles.document === 'FLOOR_PLAN' && (!options.frameFilter || options.frameFilter(f)))
+    const sheetCache = new Map<string, PlanSheet>()
+    for (const f of inView) {
+      const sheet = planSheet(f, { ...options, sheetCache: undefined }, undefined, 'SHEET')
+      if (sheet) sheetCache.set(f.id, sheet)
+    }
+    if (sheetCache.size === 0) tried.push({ basis: 'SHEET_WINDOW', outcome: 'SHEET_NOT_READ' })
+    else {
+      const r = tryCompose({ ...options, sheetCache, footprintReportOnly: reportOnly('SHEET_WINDOW') })
+      const frameId = typeof r === 'string' ? baseFrame?.id ?? '' : r.draft.base?.frame.id ?? ''
+      const got = offer(typeof r === 'string' ? r : { basis: 'SHEET_WINDOW', result: r, metrics: options.metrics, frameId, cmPerPx: cmOf(options.metrics, frameId), scaleSource: 'REGISTRATION_UNCONFIRMED', why: "the plans' walls read again through a thickness window taken from each sheet's own distribution of wall bands (the fixed window found no building), at the registered scale" }, 'SHEET_WINDOW')
+      if (got) return got
+    }
   }
 
   // --- PIER_READING --------------------------------------------------------------------------------------------

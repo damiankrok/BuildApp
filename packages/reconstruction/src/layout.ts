@@ -802,25 +802,45 @@ export function wallBandWindow(survey: readonly SurveyBand[], wallPx: number, ma
   }
 }
 
-export function planSheet(frame: SourceCoordinateFrame, options: StructuralLayoutOptions, bandOptions: Required<PlanBandOptions> = { ...DEFAULT_BANDS, ...options.bands }): PlanSheet | undefined {
-  const cached = options.sheetCache?.get(frame.id)
+/**
+ * B1 (A1 #3): the second pass's window from the sheet's OWN thickness distribution, not from multiples fixed on the
+ * first house read: the length-weighted 5 % and 95 % quantiles of the bands that run three walls or more, widened by
+ * a tenth, and never narrower than the measured wall or the running wall. It is used only where the fixed window has
+ * already failed (`v2/approximate-plan.ts`, SHEET_WINDOW): replayed in place of the fixed window on every house, it
+ * improved two holdout plans and broke two development ones (stage B1 report), so it does not replace it.
+ */
+export function sheetWallWindow(survey: readonly SurveyBand[], wallPx: number, maxThicknessPx: number): Required<Pick<PlanBandOptions, 'minThickness' | 'maxThickness' | 'minLength'>> {
+  const long = survey.filter((b) => b.length >= 3 * wallPx).map((b) => ({ t: b.thickness, w: b.length })).sort((a, b) => a.t - b.t)
+  const total = long.reduce((a, b) => a + b.w, 0)
+  if (!(total > 0)) return wallBandWindow(survey, wallPx, maxThicknessPx)
+  const quantile = (f: number): number => {
+    let run = 0
+    for (const e of long) {
+      run += e.w
+      if (run >= f * total) return e.t
+    }
+    return long[long.length - 1].t
+  }
+  const longest = Math.max(0, ...survey.map((b) => b.length))
+  const runningWallPx = Math.max(0, ...survey.filter((b) => b.length >= longest * RUNNING_WALL_SHARE).map((b) => b.thickness))
+  return {
+    minThickness: Math.max(WALL_WINDOW_MIN_THICKNESS_PX, Math.floor(Math.min(quantile(0.05), wallPx) * 0.9)),
+    maxThickness: Math.min(maxThicknessPx, Math.max(WALL_WINDOW_MIN_MAX_PX, Math.ceil(Math.max(quantile(0.95), wallPx) * 1.1), Math.ceil(runningWallPx) + 1)),
+    minLength: Math.max(WALL_WINDOW_MIN_LENGTH_PX, Math.round(wallPx * WALL_WINDOW_MIN_LENGTH_SHARE)),
+  }
+}
+
+export function planSheet(frame: SourceCoordinateFrame, options: StructuralLayoutOptions, bandOptions: Required<PlanBandOptions> = { ...DEFAULT_BANDS, ...options.bands }, window: 'FIXED' | 'SHEET' = 'FIXED'): PlanSheet | undefined {
+  const cached = window === 'FIXED' ? options.sheetCache?.get(frame.id) : undefined
   if (cached) return cached
   const raster = options.raster(frame)
   if (!raster) return undefined
   const mask = adaptiveInkMask(inkChannel(raster), {})
   const survey = runLengthBands(mask, bandOptions)
   const wallPx = bandWallThickness(survey, DEFAULT_BANDS.minThickness * 2)
-  const bands = runLengthBands(mask, wallBandWindow(survey, wallPx, bandOptions.maxThickness))
-  // B1-TEMP-PROBE
-  if (process.env.B1_PROBE) {
-    const hist: Record<number, number> = {}
-    for (const b of survey) hist[b.thickness] = (hist[b.thickness] ?? 0) + b.length
-    const longHist: Record<number, number> = {}
-    for (const b of survey.filter((x) => x.length >= 3 * wallPx)) longHist[b.thickness] = (longHist[b.thickness] ?? 0) + b.length
-    console.error(`B1PROBE ${JSON.stringify({ frame: frame.id.slice(-10), storey: frame.roles.storey, size: frame.size.width, wallPx, window: wallBandWindow(survey, wallPx, bandOptions.maxThickness), hist, longHist })}`)
-  }
+  const bands = runLengthBands(mask, (window === 'SHEET' ? sheetWallWindow : wallBandWindow)(survey, wallPx, bandOptions.maxThickness))
   const sheet: PlanSheet = { mask, bands, wallPx, decompositions: new Map(), witness: wallWitness(bands, wallPx, mask) }
-  options.sheetCache?.set(frame.id, sheet)
+  if (window === 'FIXED') options.sheetCache?.set(frame.id, sheet)
   return sheet
 }
 
