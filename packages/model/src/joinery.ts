@@ -62,10 +62,10 @@ function assumedWindowModule(panes: number, reachesFloor: boolean, opening?: { w
 /**
  * Stage B2 (A2 audit: 26 ENTRANCE_DOOR modules on 7 houses, among them 4.6 and 5.6 m "doors" on an attic): an entrance
  * door stands on the ground storey and is a door's width. An exterior door on a storey above the ground one opens onto a
- * balcony or a terrace; one wider than `ENTRANCE_DOOR_MAX_WIDTH` (a leaf with its sidelights) is glazing to the floor.
+ * balcony or a terrace; one wider than `ENTRANCE_DOOR_MAX_WIDTH` (a leaf with one sidelight) is a glazed pair to a terrace.
  * Both are a BALCONY_DOOR. A usage the source states (ENTRANCE) is kept.
  */
-export const ENTRANCE_DOOR_MAX_WIDTH = 2.2
+export const ENTRANCE_DOOR_MAX_WIDTH = 1.5
 /** A storey whose floor stands this far (m) above the ground storey's is not the ground storey. */
 export const ABOVE_GROUND_STOREY_M = 1.2
 
@@ -75,7 +75,7 @@ export function doorModule(d: Door, exterior: boolean, where?: { aboveGroundM: n
   if (d.usage === 'INTERIOR' || !exterior) return { module: { type: 'INTERIOR_DOOR' }, because: d.usage === 'INTERIOR' ? 'stated an interior door' : 'its wall is interior' }
   if (d.usage === 'TERRACE') return { module: { type: 'BALCONY_DOOR' }, because: 'stated a terrace door' }
   if (d.usage !== 'ENTRANCE' && where && where.aboveGroundM >= ABOVE_GROUND_STOREY_M) return { module: { type: 'BALCONY_DOOR' }, because: `an exterior door on a storey ${where.aboveGroundM.toFixed(2)} m above the ground storey opens onto a balcony or a terrace, not an entrance` }
-  if (d.usage !== 'ENTRANCE' && where && where.widthM > ENTRANCE_DOOR_MAX_WIDTH) return { module: { type: 'BALCONY_DOOR' }, because: `an exterior door ${where.widthM.toFixed(2)} m wide is glazing to the floor, wider than an entrance door with its sidelights (${ENTRANCE_DOOR_MAX_WIDTH} m)` }
+  if (d.usage !== 'ENTRANCE' && where && where.widthM > ENTRANCE_DOOR_MAX_WIDTH) return { module: { type: 'BALCONY_DOOR' }, because: `an exterior door ${where.widthM.toFixed(2)} m wide is a glazed pair to the floor, wider than an entrance door with one sidelight (${ENTRANCE_DOOR_MAX_WIDTH} m)` }
   return { module: { type: 'ENTRANCE_DOOR' }, because: d.usage === 'ENTRANCE' ? 'stated the entrance' : 'a hinged door in an exterior wall of the ground storey' }
 }
 
