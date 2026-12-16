@@ -1725,9 +1725,13 @@ export function reconstructV2(options: ReconstructionV2Options): ReconstructionV
       const swapped = [p.bySide.get('RIGHT'), q.bySide.get('LEFT')]
       if (given.every((g) => g) && swapped.every((g) => g)) {
         const c = chooseSideAssignment(given as OutlineFit[], swapped as OutlineFit[])
-        const asGiven = c.chosen === (given as OutlineFit[])
-        assign.set(p.t.frame.id, { side: asGiven ? 'LEFT' : 'RIGHT', why: c.why, ambiguous: c.ambiguous })
-        assign.set(q.t.frame.id, { side: asGiven ? 'RIGHT' : 'LEFT', why: c.why, ambiguous: c.ambiguous })
+        // alike: the wall an earlier decision gave the view (the roof's side profile, the side walls' openings) stands,
+        // and only without one the source order
+        const earlier = [...elevations, ...bandRegistrations.values(), ...cornerRegistrations].find((e) => e.frameId === p.t.frame.id)?.side
+        const asGiven = c.ambiguous && (earlier === 'LEFT' || earlier === 'RIGHT') ? earlier === 'LEFT' : c.chosen === (given as OutlineFit[])
+        const why = c.ambiguous && (earlier === 'LEFT' || earlier === 'RIGHT') ? c.why.replace('the source order stands', 'the walls an earlier reading gave the views stand') : c.why
+        assign.set(p.t.frame.id, { side: asGiven ? 'LEFT' : 'RIGHT', why, ambiguous: c.ambiguous })
+        assign.set(q.t.frame.id, { side: asGiven ? 'RIGHT' : 'LEFT', why, ambiguous: c.ambiguous })
       }
     }
     for (const f of fits) {
