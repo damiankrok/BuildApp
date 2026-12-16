@@ -38,6 +38,8 @@ export type StructuralPassOptions = StructuralLayoutOptions & {
   resolution?: { reasons: LayoutGateReason[]; alternatives: AlternativeGroup[]; conflicts: LayoutConflict[] }
   /** v3.51 ANY-LINK-3: see `LayoutGateOptions.footprintShortfall` — set only by `v2/partial-footprint.ts`. */
   footprintShortfall?: { why: string }
+  /** B1: an upper storey a plan shows and no body reaches is taken up through the tallest body, named approximate. */
+  approximateStoreys?: boolean
   /** B1: see `LayoutGateOptions.footprintReportOnly` — set only by `v2/approximate-plan.ts`. */
   footprintReportOnly?: { why: string }
 }
@@ -116,6 +118,25 @@ export function composeStructuralLayout(options: StructuralPassOptions): Structu
           evidenceIds: [...levels.evidenceIds],
         })
       }
+    }
+  }
+  // B1: a storey above the ground that a PLAN shows, which no body reaches because the plan could not be placed on the
+  // one below (two placements too close to tell apart, or none): the house still has that storey. Like a storey only
+  // the section states, it is taken up through the body that reaches highest — named an approximation — so the storey
+  // below is not stretched to the roof (a ground floor eight metres tall is not the house the plans draw).
+  if (options.approximateStoreys) {
+    for (const storey of [...draft.storeys].sort((a, b) => a.index - b.index)) {
+      if (storey.index <= 0 || draft.masses.some((m) => m.storeySpan.fromIndex <= storey.index && storey.index <= m.storeySpan.toIndex)) continue
+      const registration = draft.storeyRegistrations.find((r) => r.storeyId === storey.id)
+      if (!registration || registration.decision === 'STACKED' || !tallest || tallest.storeySpan.toIndex !== storey.index - 1) continue
+      tallest.storeySpan = { fromIndex: tallest.storeySpan.fromIndex, toIndex: storey.index, storeyIds: [...new Set([...tallest.storeySpan.storeyIds, storey.id])] }
+      draft.unresolved.push({
+        id: `gap-storey-unplaced-${storey.index}`,
+        what: `where storey ${storey.index} stands`,
+        reason: `its plan could not be placed on the storey below (${registration.decision.toLowerCase().replace(/_/g, ' ')}: ${registration.why}); APPROXIMATE: ${tallest.id} is taken to continue up through it; the storey's own outline is not placed by its walls, and what is read inside it stands on that assumption`,
+        status: 'AMBIGUOUS',
+        frameIds: [...storey.frameIds],
+      })
     }
   }
   draft.storeys.sort((a, b) => a.index - b.index)

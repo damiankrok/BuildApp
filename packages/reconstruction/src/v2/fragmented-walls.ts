@@ -146,7 +146,8 @@ export function recoverAmbiguousStorey(options: StructuralPassOptions, first: St
   const { base, plans, storeyRegistrations } = first.draft
   if (plans.length !== 2 || !base?.registration || base.frame.roles.storey !== 'GROUND' || layoutRefused(first.layout)) return
   const previous = storeyRegistrations.find(r => r.storeyIndex === 1 && r.decision === 'AMBIGUOUS')
-  if (!previous || first.draft.masses.some(m => m.storeySpan.toIndex >= 1)) return
+  // (B1: a body taken up through the storey only as an approximation, `gap-storey-unplaced-1`, does not place it)
+  if (!previous || (first.draft.masses.some(m => m.storeySpan.toIndex >= 1) && !first.draft.unresolved.some(u => u.id === 'gap-storey-unplaced-1'))) return
   const upper = plans.find(p => p.frame.id === previous.frameId)
   if (!upper || upper.registration || !['UPPER', 'ATTIC'].includes(upper.frame.roles.storey)) return
   const confirmed = options.metrics.metricSolutions?.some(s => s.frameId === base.frame.id && s.relation === 'CONFIRMED' && s.confidence === 'STRONG')
