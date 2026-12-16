@@ -325,7 +325,11 @@ export const PARTY_GAP_NOT_A_DOOR_M = 2 * DOOR_MAX_WIDTH_M
 // corrections the geometry is the 2.43.0 geometry; the model hash is compared apart from this version (the candidate's).
 // 2.45.0 (v3.54.4): a level mark above the published building height is not used (`levelDatumsAbovePublishedHeight`): a
 // section mark misread ten metres too high no longer becomes a storey. Without a published height nothing changes.
-export const SOLVER_V2_VERSION = '2.45.0' as const
+// 2.46.0 (B2): elevations no datum registered are fitted by pixel proportion onto the body's outline as built
+// (`body-registration.ts`, views of kind BODY_OUTLINE, the unlabelled sides placed by the better fit); an attached body
+// standing behind another and no taller than its walls' head no longer hides it on a view; a gable frame is read at the
+// ends of a ridge along either axis, and only where the plan draws its returns.
+export const SOLVER_V2_VERSION = '2.46.0' as const
 
 /** 005L: two pieces of one storey's footprint nearer than a room's narrowest span (`minBodySpanM`, never under 1 m) meet. */
 const PIECES_MEET_M = 1

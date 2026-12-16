@@ -125,7 +125,10 @@ export function readDormers(input: DormerBandInput): DormerReading {
   const eaves = Math.round(input.eavesRow)
   const ridge = Math.round(input.ridgeRow)
   const band = eaves - ridge
-  const r = smoothedRaster(input.raster, Math.max(1, Math.round(band * SMOOTH_SHARE)))
+  // colours are compared on the averaged picture; sky (a hue, not a texture) is told on the picture itself — an average
+  // of glass and a light wall would otherwise read as sky at every window's edge
+  const raw = input.raster
+  const r = smoothedRaster(raw, Math.max(1, Math.round(band * SMOOTH_SHARE)))
   const x0 = Math.max(0, Math.round(Math.min(input.x0, input.x1)))
   const x1 = Math.min(r.width - 1, Math.round(Math.max(input.x0, input.x1)))
   if (band < DORMER.minBandPx) return { status: 'NOT_READ', code: 'BAND_TOO_SMALL', why: `the roof band is ${band} px high on this picture: too small to read a dormer in (at least ${DORMER.minBandPx})` }
@@ -138,7 +141,7 @@ export function readDormers(input: DormerBandInput): DormerReading {
     // never the sky a hipped end leaves in the band's corners
     for (let y = ridge + Math.round(0.2 * band); y <= ridge + Math.round(0.55 * band); y += Math.max(1, Math.floor(band / 20))) {
       const c = px(r, x, y)
-      if (!isSky(c)) roofSamples.push(c)
+      if (!isSky(px(raw, x, y))) roofSamples.push(c)
     }
     const [w0, w1] = input.wallRows ? [Math.round(input.wallRows[0]), Math.round(input.wallRows[1])] : [eaves + 3, eaves + Math.max(6, Math.round(0.25 * band))]
     for (let y = w0; y <= w1; y += Math.max(1, Math.floor((w1 - w0) / 12))) wallSamples.push(px(r, x, y))
@@ -158,7 +161,7 @@ export function readDormers(input: DormerBandInput): DormerReading {
     for (let y = lowTop; y <= eaves - 2; y++) {
       const c = px(r, x, y)
       if (dist(c, roof) <= DORMER.colourDistance) f++
-      else if (!isSky(c)) w++
+      else if (!isSky(px(raw, x, y))) w++
       n++
     }
     front.push(n > 0 && w / n >= DORMER.wallCover && f / n <= DORMER.roofMax)
@@ -196,7 +199,7 @@ export function readDormers(input: DormerBandInput): DormerReading {
       let across = 0
       let n = 0
       for (let x = a + edgeIn; x <= b - edgeIn; x++) {
-        for (let y = eaves - 2; y <= eaves + 2; y++) { const c = px(r, x, y); if (dist(c, roof) > DORMER.colourDistance && !isSky(c)) across++; n++ }
+        for (let y = eaves - 2; y <= eaves + 2; y++) { const c = px(r, x, y); if (dist(c, roof) > DORMER.colourDistance && !isSky(px(raw, x, y))) across++; n++ }
       }
       let glass = 0
       let gn = 0
