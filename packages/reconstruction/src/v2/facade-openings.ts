@@ -22,7 +22,8 @@ import { elevationExtent, wallAppearanceExtent } from './openings-v2.js'
 import type { PixelBox } from './openings-v2.js'
 
 /** How a view was registered: what its readings can be trusted for. */
-export type FacadeViewRegistration = 'SILHOUETTE' | 'WALL_BAND' | 'SAME_SHEET' | 'CORNERS_AND_GROUND'
+/** B2: BODY_OUTLINE — fitted by pixel proportion onto the body's outline as built (`body-registration.ts`), roof-anchored. */
+export type FacadeViewRegistration = 'SILHOUETTE' | 'BODY_OUTLINE' | 'WALL_BAND' | 'SAME_SHEET' | 'CORNERS_AND_GROUND'
 
 export type FacadeView = {
   frameId: string

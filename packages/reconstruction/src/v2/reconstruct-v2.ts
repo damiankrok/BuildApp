@@ -98,7 +98,7 @@ import type { BodyArea, BodyCompleteness, ModelCompleteness } from './body-compl
 import type { Checkpoint, PixelRect } from '@buildapp/source-common'
 import type { StructuralPassOptions } from '../structural.js'
 import { rectAt } from './building.js'
-import { FIT_MIN_SCORE, SIDE_MARGIN, chooseSideAssignment, columnHeights, facadeOutline, fitOutline, type FacadeOutline, type FacadeSide, type OutlineFit, type OutlineMass, type OutlineRoof } from './body-registration.js'
+import { FIT_MIN_SCORE, SIDE_MARGIN, chooseSideAssignment, columnHeights, columnSums, edgeFields, facadeOutline, fitOutline, outlineTopAt, type FacadeOutline, type FacadeSide, type OutlineFit, type OutlineMass, type OutlineRoof } from './body-registration.js'
 import { buildingExtent } from '../views.js'
 import { applyRoofFeatures } from './roof-feature.js'
 import type { RoofFeatureCorrection, RoofFeatureOutcome } from './roof-feature.js'
@@ -1662,10 +1662,18 @@ export function reconstructV2(options: ReconstructionV2Options): ReconstructionV
     const outlineRoof: OutlineRoof | undefined = mainRoof ? { ridgeAxis: mainRoof.ridgeAxis, ridgeAt: mainRoof.ridgeAt, ridgeY: mainRoof.ridgeY, eaveY: mainRoof.eaveY, pitchDeg: mainRoof.pitchDeg, footprint: mainRoof.footprint, overhangM: mainRoof.eaves?.overhangM ?? 0, ends: mainRoof.ends ?? { min: 'GABLE', max: 'GABLE' } } : undefined
     // without a main roof every body's top is its walls' head: a flat-roofed house is fitted on its walls
     const masses4Outline = outlineRoof ? outlineMasses : outlineMasses.map((m) => ({ ...m, roofKnown: true }))
-    const sound = (frameId: string): boolean => elevations.some((e) => e.frameId === frameId) && !openingHeightRefused.has(frameId)
+    const bandSound = (frameId: string): boolean => { const b = bandRegistrations.get(frameId); return !!b && !openingHeightRefused.has(frameId) && b.anisotropyCheck <= 0.35 }
+    const sound = (frameId: string): boolean => (elevations.some((e) => e.frameId === frameId) && !openingHeightRefused.has(frameId)) || bandSound(frameId)
+    /** What the view already has along the facade: its silhouette's or its walls' ends registration, for the side it holds. */
+    const priorOf = (frameId: string, side: FacadeSide, outline: FacadeOutline): { mpp: number; leftPx: number } | undefined => {
+      const reg = elevations.find((e) => e.frameId === frameId) ?? bandRegistrations.get(frameId) ?? cornerRegistrations.find((e) => e.frameId === frameId)
+      if (!reg || reg.side !== side) return undefined
+      const end = reg.alongSign === 1 ? outline.from : outline.to
+      return { mpp: reg.mpp, leftPx: reg.extent.x0 + (reg.alongSign * (end - reg.alongAtLeft)) / reg.mpp }
+    }
     const seenAsset = new Set<string>()
     const targets: Array<{ frame: SourceCoordinateFrame; raster: Raster; groundRow: number; ceilingRow: number; sides: FacadeSide[] }> = []
-    const held = new Set<FacadeSide>(elevations.filter((e) => sound(e.frameId)).map((e) => e.side))
+    const held = new Set<FacadeSide>([...elevations, ...bandRegistrations.values()].filter((e) => sound(e.frameId)).map((e) => e.side))
     const elevationFramesAll = graph.coordinateFrames.filter((f) => f.roles.projection === 'ORTHOGRAPHIC_ELEVATION' && (keep ? keep(f) : true)).sort((a, b) => b.size.width - a.size.width || a.id.localeCompare(b.id))
     for (const frame of elevationFramesAll) {
       if (seenAsset.has(frame.assetId)) continue
@@ -1686,13 +1694,17 @@ export function reconstructV2(options: ReconstructionV2Options): ReconstructionV
         mask = skyMask(t.raster)
         skyMasks.set(t.raster, mask)
       }
-      const heights = columnHeights(elevationBackground(t.raster, mask), t.groundRow, t.ceilingRow, 3)
+      const background = elevationBackground(t.raster, mask)
+      const heights = columnHeights(background, t.groundRow, t.ceilingRow, 3)
+      const sums = columnSums(t.raster, background)
+      const fields = edgeFields(sums)
       const bySide = new Map<FacadeSide, OutlineFit>()
       const outlines = new Map<FacadeSide, FacadeOutline>()
       for (const side of t.sides) {
         const outline = facadeOutline(side, masses4Outline, outlineRoof, groundY)
         if (outline) outlines.set(side, outline)
-        const fit = outline ? fitOutline(heights, outline, side) : undefined
+        const fit = outline ? fitOutline(heights, outline, side, sums, t.groundRow, fields, priorOf(t.frame.id, side, outline)) : undefined
+        if (fit && outline && options.debug) options.debug(`body-registration-profile ${t.frame.id} ${side} ground ${t.groundRow} heights ${Array.from(heights).join(',')} outline ${Array.from({ length: 81 }, (_, k) => { const a = outline.from + ((outline.to - outline.from) * k) / 80; const top = outlineTopAt(outline, a); return `${a.toFixed(2)}:${top ? top.y.toFixed(2) : 'x'}:${top?.fitted ? 1 : 0}` }).join(',')}`)
         options.debug?.(`body-registration ${t.frame.id} ${side}: ${fit ? `mpp ${fit.mpp} left ${fit.leftPx} score ${fit.score} inliers ${fit.inlierShare} extra ${fit.extraShare} median ${fit.medianResidualM} m over ${fit.columns} columns` : 'no fit'}`)
         if (fit) bySide.set(side, fit)
       }
@@ -1744,7 +1756,8 @@ export function reconstructV2(options: ReconstructionV2Options): ReconstructionV
         spanM: round6(widthPx * fit.mpp),
         spanWhy: `B2 body outline: the picture scaled and slid onto the body's outline as built (${(fit.inlierShare * 100).toFixed(0)} % of ${fit.columns} columns within ${fit.toleranceM.toFixed(2)} m, median ${fit.medianResidualM.toFixed(2)} m)`,
         bottomY: round6(groundY),
-        anisotropyCheck: round6(fit.medianResidualM),
+        // the fit's own quality stands for the ground error a datum registration reports: a full fit is a few cm
+        anisotropyCheck: round6(Math.max(0.05, 2 * (1 - fit.score) * fit.toleranceM)),
         confidence: round6(Math.max(0.2, Math.min(0.6, fit.score * (a.ambiguous ? 0.5 : 0.75)))),
         why: `PIXEL_PROPORTION (TRACE_UNCERTAIN): ${fit.mpp.toFixed(5)} m/px from the body's outline, the ground on the silhouette's bottom row ${Math.round(f.t.groundRow)} at ${groundY.toFixed(2)} m; side: ${a.why}`,
       }
@@ -3443,7 +3456,7 @@ export function reconstructV2(options: ReconstructionV2Options): ReconstructionV
   for (const v of views) {
     const reg = elevations.find((e) => e.frameId === v.view.registration.frameId)
     if (!reg) continue
-    facadeViews.push({ frameId: reg.frameId, facade: facadeOf(reg.side), view: v.view, raster: v.raster, registration: 'SILHOUETTE', heights: !openingHeightRefused.has(reg.frameId) && reg.anisotropyCheck <= 0.35, alongErrorM: round6(2 * pxOf(reg)), heightErrorM: round6(Math.max(0.05, reg.anisotropyCheck / 2)) })
+    facadeViews.push({ frameId: reg.frameId, facade: facadeOf(reg.side), view: v.view, raster: v.raster, registration: bodyRegistered.has(reg.frameId) ? 'BODY_OUTLINE' : 'SILHOUETTE', heights: !openingHeightRefused.has(reg.frameId) && reg.anisotropyCheck <= 0.35, alongErrorM: round6(2 * pxOf(reg)), heightErrorM: round6(Math.max(0.05, reg.anisotropyCheck / 2)) })
   }
   for (const v of openingOnlyViews) {
     const frameId = v.view.registration.frameId
@@ -3458,7 +3471,7 @@ export function reconstructV2(options: ReconstructionV2Options): ReconstructionV
     if (!raster || facadeViews.some((f) => f.frameId === reg.frameId)) continue
     facadeViews.push({ frameId: reg.frameId, facade: facadeOf(reg.side), view: elevationFrameFromV2(reg, world), raster, registration: 'CORNERS_AND_GROUND', heights: false, alongErrorM: round6(3 * reg.mpp), heightErrorM: 0.5 })
   }
-  const rank: Record<FacadeView['registration'], number> = { SILHOUETTE: 0, SAME_SHEET: 1, WALL_BAND: 2, CORNERS_AND_GROUND: 3 }
+  const rank: Record<FacadeView['registration'], number> = { SILHOUETTE: 0, BODY_OUTLINE: 1, SAME_SHEET: 2, WALL_BAND: 3, CORNERS_AND_GROUND: 4 }
   facadeViews.sort((a, b) => rank[a.registration] - rank[b.registration] || a.frameId.localeCompare(b.frameId))
   const facadeRead = new Map<string, { measured: MeasuredOpening[]; candidates: FacadeOpeningReading[]; rejected: FacadeOpeningRejection[]; scanned: FacadeOpeningReading[]; foreignShare: (storeyIndex: number, from: number, to: number) => number | undefined }>()
   const xs = masses.flatMap((m) => [m.x0, m.x1])

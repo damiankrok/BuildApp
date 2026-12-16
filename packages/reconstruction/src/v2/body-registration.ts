@@ -51,6 +51,8 @@ export type FacadeOutline = {
   /** The outline's highest point and the ground it stands on (world y). */
   topY: number
   groundY: number
+  /** On the eaves side of a pitched main roof: the eaves' lip, a line the picture draws between the wall and the slope. */
+  eavesLine?: { from: number; to: number; y: number }
 }
 
 export type OutlineMass = { x0: number; x1: number; z0: number; z1: number; wallTopY: number; id: string; roofKnown: boolean }
@@ -75,6 +77,7 @@ const axisOf = (side: FacadeSide): 'X' | 'Z' => (side === 'FRONT' || side === 'R
 export function facadeOutline(side: FacadeSide, masses: readonly OutlineMass[], roof: OutlineRoof | undefined, groundY: number): FacadeOutline | undefined {
   const axis = axisOf(side)
   const spans: OutlineSpan[] = []
+  let eavesLine: FacadeOutline['eavesLine']
   for (const m of masses) {
     const [a0, a1] = axis === 'X' ? [m.x0, m.x1] : [m.z0, m.z1]
     if (!(a1 - a0 > 0.2)) continue
@@ -89,6 +92,7 @@ export function facadeOutline(side: FacadeSide, masses: readonly OutlineMass[], 
       // the ridge runs away from the viewer: a gable or a hip end, its apex over the ridge line
       spans.push({ from: f0 - oh, to: f1 + oh, top: (a) => Math.max(lip, Math.min(roof.ridgeY, roof.ridgeY - Math.abs(a - roof.ridgeAt) * tan)), fitted: true, what: 'the main roof (end on)' })
     } else {
+      eavesLine = { from: f0 - oh, to: f1 + oh, y: lip }
       spans.push({
         from: f0 - oh,
         to: f1 + oh,
@@ -111,7 +115,7 @@ export function facadeOutline(side: FacadeSide, masses: readonly OutlineMass[], 
     const a = from + ((to - from) * k) / 200
     for (const s of spans) if (a >= s.from && a <= s.to) topY = Math.max(topY, s.top(a))
   }
-  return { side, axis, spans, from, to, topY, groundY }
+  return { side, axis, spans, from, to, topY, groundY, ...(eavesLine ? { eavesLine } : {}) }
 }
 
 /** The outline's top at `along`: the highest span there; `fitted` false where only an unknown roof stands highest. */
@@ -172,16 +176,130 @@ export const alongSignOf = (side: FacadeSide): 1 | -1 => (side === 'FRONT' || si
 
 /** Search bounds: the scale from a fifth to the whole picture's width over the outline, in this many log steps. */
 export const FIT_SCALE_STEPS = 72
-/** A column of building this far (m) above the ground where the body has none is a pergola, a tree or a wrong fit. */
-export const EXTRA_MIN_M = 1.2
-/** Columns of extra building cost this share of a fitted one. */
-export const EXTRA_WEIGHT = 0.35
+/** The band (m) read above and below a predicted line: what stands under the line and whether it ends there. */
+export const EDGE_BAND_M = 0.25
+/** Two bands this far apart in mean colour (RGB distance) meet at a drawn line. */
+export const EDGE_CONTRAST = 35
+/** Building under a predicted line: at most this share of the band below it is background. */
+export const SOLID_MAX_BACKGROUND = 0.25
+/** Past the outline's ends, over this share of its width, the roof must not run on: a miss there costs this much. */
+/** The wall band read above the ground (m): over a plinth and the shrubs before it, under the eaves of a low body. */
+export const WALL_BAND_M: readonly [number, number] = [1.0, 2.2]
+/** A wall band is building at most this share background. */
+export const WALL_MAX_BACKGROUND = 0.3
+/** The lines' share of the score; the walls under and beside the outline take the rest. */
+export const LINES_WEIGHT = 0.6
+/** Beside the outline, over this share of its width each side, wall-like columns cost this much of the score. */
+export const OUTSIDE_REACH_SHARE = 0.2
+export const OUTSIDE_WEIGHT = 0.5
+/** With a registration along the facade already in hand: the scale within this share of it, the slide within this share of the width. */
+export const PRIOR_SCALE_SLACK = 0.1
+export const PRIOR_SLIDE_SHARE = 0.08
+
+/** Column-wise running sums of a picture (background share and colour), for band means in constant time. */
+export type ColumnSums = { width: number; height: number; bg: Float32Array; r: Float32Array; g: Float32Array; b: Float32Array }
+
+export function columnSums(raster: Raster, background: Mask): ColumnSums {
+  const W = raster.width
+  const H = raster.height
+  const n = (H + 1) * W
+  const bg = new Float32Array(n)
+  const r = new Float32Array(n)
+  const g = new Float32Array(n)
+  const b = new Float32Array(n)
+  for (let x = 0; x < W; x += 1) {
+    const base = x * (H + 1)
+    for (let y = 0; y < H; y += 1) {
+      const i = y * W + x
+      const o = i * 4
+      bg[base + y + 1] = bg[base + y] + background.data[i]
+      r[base + y + 1] = r[base + y] + raster.data[o]
+      g[base + y + 1] = g[base + y] + raster.data[o + 1]
+      b[base + y + 1] = b[base + y] + raster.data[o + 2]
+    }
+  }
+  return { width: W, height: H, bg, r, g, b }
+}
+
+type Band = { bg: number; c: [number, number, number] }
+function band(s: ColumnSums, x: number, y0: number, y1: number): Band | undefined {
+  const xi = Math.round(x)
+  const a = Math.max(0, Math.round(Math.min(y0, y1)))
+  const z = Math.min(s.height, Math.round(Math.max(y0, y1)))
+  if (xi < 0 || xi >= s.width || z - a < 1) return undefined
+  const base = xi * (s.height + 1)
+  const n = z - a
+  return { bg: (s.bg[base + z] - s.bg[base + a]) / n, c: [(s.r[base + z] - s.r[base + a]) / n, (s.g[base + z] - s.g[base + a]) / n, (s.b[base + z] - s.b[base + a]) / n] }
+}
+const dist3 = (p: readonly number[], q: readonly number[]): number => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])
+
+/** A top line: building under it, and over it at least this share of background (sky, or crowns read in part). */
+export const TOP_OVER_BACKGROUND = 0.35
+/** An eaves line between a wall and a slope: the two bands differ by at least this much in mean colour (RGB). */
+export const EAVES_CONTRAST = 50
+/** Crowns over a roof are this much greener (g − max(r, b), mean) than the roof under them. */
+export const TOP_GREENER = 6
 
 /**
- * The scale and the slide along the view at which the picture's column heights follow the outline best. Columns are
- * sampled over the outline's own run; the tolerance is a share of the outline's height (pixels by eye, not a datum).
+ * Does the picture draw the outline's top here: building under the row and, over it, background in good part (a roof
+ * before crowns the background model read only partly still has them over it, never more roof).
  */
-export function fitOutline(heights: Int32Array, outline: FacadeOutline, side: FacadeSide): OutlineFit | undefined {
+function topAt(s: ColumnSums, x: number, row: number, k: number): boolean {
+  const below = band(s, x, row + 1, row + 1 + k)
+  const above = band(s, x, row - 1 - k, row - 1)
+  if (!below || !above || below.bg > SOLID_MAX_BACKGROUND) return false
+  if (above.bg >= TOP_OVER_BACKGROUND) return true
+  // crowns the background model missed: a different colour, and greener than what stands under the line
+  const green = (c: readonly number[]): number => c[1] - Math.max(c[0], c[2])
+  return dist3(above.c, below.c) >= EDGE_CONTRAST && green(above.c) >= green(below.c) + TOP_GREENER
+}
+
+/** Does the picture draw a line between two materials here (the eaves' lip between a wall and a slope)? */
+function materialLineAt(s: ColumnSums, x: number, row: number, k: number): boolean {
+  const below = band(s, x, row + 1, row + 1 + k)
+  const above = band(s, x, row - 1 - k, row - 1)
+  return !!below && !!above && below.bg <= SOLID_MAX_BACKGROUND && above.bg <= SOLID_MAX_BACKGROUND && dist3(above.c, below.c) >= EAVES_CONTRAST
+}
+
+/** The picture's lines, column by column: for every pixel, how far (px) up or down the nearest top line and the nearest line between two materials are. */
+export type EdgeFields = { width: number; height: number; top: Uint16Array; material: Uint16Array; k: number }
+
+const FAR = 65535
+
+/** Each column's top lines (`topAt`) and material lines (`materialLineAt`) at a band of `k` px, as distance fields along the column. */
+export function edgeFields(s: ColumnSums, k = Math.max(3, Math.round(0.012 * s.height))): EdgeFields {
+  const W = s.width
+  const H = s.height
+  const top = new Uint16Array(W * H).fill(FAR)
+  const material = new Uint16Array(W * H).fill(FAR)
+  for (let x = 0; x < W; x += 1) {
+    for (const [field, test] of [[top, topAt], [material, materialLineAt]] as const) {
+      let last = -FAR
+      for (let y = 0; y < H; y += 1) {
+        if (test(s, x, y, k)) last = y
+        field[y * W + x] = Math.min(FAR, y - last)
+      }
+      last = 2 * FAR
+      for (let y = H - 1; y >= 0; y -= 1) {
+        if (field[y * W + x] === 0) last = y
+        field[y * W + x] = Math.min(field[y * W + x], Math.min(FAR, last - y))
+      }
+    }
+  }
+  return { width: W, height: H, top, material, k }
+}
+
+/** A predicted line this far (m) from the drawn one scores nothing; nearer, it scores in proportion. */
+export const LINE_REACH_M = 0.6
+
+/**
+ * The scale and the slide along the view at which the picture draws the outline best. Per sampled column the outline
+ * predicts its top line, and on the eaves side of a pitched roof its eaves line (the lip under the slope): each is a
+ * hit where the picture draws a line there (`lineAt`) or where the column's top (`heights`) stands within tolerance.
+ * Past the outline's two ends the roof's colour must stop. The ground row is the silhouette's bottom; the scale is one
+ * for both axes, so the height of the top line fixes it and the lines decide between near scales.
+ */
+export function fitOutline(heights: Int32Array, outline: FacadeOutline, side: FacadeSide, sums?: ColumnSums, groundRow?: number, fields?: EdgeFields, prior?: { mpp: number; leftPx: number }): OutlineFit | undefined {
   const W = heights.length
   const alongSign = alongSignOf(side)
   const span = outline.to - outline.from
@@ -194,53 +312,96 @@ export function fitOutline(heights: Int32Array, outline: FacadeOutline, side: Fa
   const mppMin = span / W
   const mppMax = span / (0.2 * W)
   const samples = 160
-  // the outline's top sampled once (along from the outline's left end as drawn)
-  const tops: Array<{ y: number; fitted: boolean } | undefined> = []
+  // the outline's top sampled once (along from the outline's left end as drawn), and its eaves line where it has one
+  const tops: Array<{ y: number; fitted: boolean; eaves?: number } | undefined> = []
   for (let k = 0; k < samples; k += 1) {
     const u = (k + 0.5) / samples
     const along = alongSign === 1 ? outline.from + u * span : outline.to - u * span
-    tops.push(outlineTopAt(outline, along))
+    const t = outlineTopAt(outline, along)
+    const e = outline.eavesLine && along >= outline.eavesLine.from && along <= outline.eavesLine.to && t && t.y > outline.eavesLine.y + 0.4 ? outline.eavesLine.y : undefined
+    tops.push(t ? { ...t, ...(e !== undefined ? { eaves: e } : {}) } : undefined)
   }
   const fittedN = tops.filter((t) => t?.fitted).length
   if (fittedN < samples * 0.3) return undefined
+  const lineN = fittedN + tops.filter((t) => t?.fitted && t.eaves !== undefined).length
+  const g0 = groundRow
   const evaluate = (mpp: number, leftPx: number): { score: number; inl: number; extra: number; med: number } => {
     const widthPx = span / mpp
+    const k = fields?.k ?? Math.max(3, Math.round(EDGE_BAND_M / mpp))
     let inl = 0
     const res: number[] = []
-    for (let k = 0; k < samples; k += 1) {
-      const t = tops[k]
+    const reach = LINE_REACH_M / mpp
+    const near = (field: Uint16Array, x: number, row: number): number => {
+      const yi = Math.round(row)
+      if (!fields || yi < 0 || yi >= fields.height) return 0
+      return Math.max(0, 1 - field[yi * fields.width + x] / reach)
+    }
+    for (let i = 0; i < samples; i += 1) {
+      const t = tops[i]
       if (!t || !t.fitted) continue
-      const x = Math.round(leftPx + ((k + 0.5) / samples) * widthPx)
+      const x = Math.round(leftPx + ((i + 0.5) / samples) * widthPx)
       if (x < 0 || x >= W) continue
       const r = heights[x] * mpp - (t.y - outline.groundY)
       res.push(Math.abs(r))
-      if (Math.abs(r) <= tol) inl += 1
+      // with the picture's lines at hand the drawn line decides (softly, by its distance); the column's first top (trees
+      // over a roof) only without them
+      if (fields && g0 !== undefined) {
+        inl += near(fields.top, x, g0 - (t.y - outline.groundY) / mpp)
+        if (t.eaves !== undefined) inl += near(fields.material, x, g0 - (t.eaves - outline.groundY) / mpp)
+      } else if (Math.abs(r) <= tol) inl += 1
     }
-    // building beyond the outline's ends, within the outline's own width on either side
+    // the walls: the band a little above the ground is building (not background, not foliage) under the outline, and
+    // not beside it — a body fitted too small leaves walls outside, one fitted too large stands on trees or sky
+    let walls = 0
+    let wallN = 0
     let extra = 0
     let outside = 0
-    const stepPx = Math.max(1, widthPx / samples)
-    for (let x = leftPx - widthPx * 0.5; x < leftPx + widthPx * 1.5; x += stepPx) {
-      if (x >= leftPx && x <= leftPx + widthPx) continue
-      const xi = Math.round(x)
-      if (xi < 0 || xi >= W) continue
-      outside += 1
-      if (heights[xi] * mpp >= EXTRA_MIN_M) extra += 1
+    if (sums && g0 !== undefined) {
+      const y0 = g0 - WALL_BAND_M[1] / mpp
+      const y1 = g0 - WALL_BAND_M[0] / mpp
+      const isWall = (x: number): boolean | undefined => {
+        const bd = band(sums, x, y0, y1)
+        if (!bd) return undefined
+        return bd.bg <= WALL_MAX_BACKGROUND && bd.c[1] - Math.max(bd.c[0], bd.c[2]) < TOP_GREENER
+      }
+      for (let i = 0; i < samples; i += 1) {
+        const t = tops[i]
+        if (!t || t.y - outline.groundY < WALL_BAND_M[1] + 0.3) continue
+        const x = Math.round(leftPx + ((i + 0.5) / samples) * widthPx)
+        const w = isWall(x)
+        if (w === undefined) continue
+        wallN += 1
+        if (w) walls += 1
+      }
+      const stepPx = widthPx / samples
+      for (const dir of [-1, 1]) {
+        for (let d = stepPx; d <= OUTSIDE_REACH_SHARE * widthPx; d += stepPx) {
+          const x = Math.round(dir < 0 ? leftPx - d : leftPx + widthPx + d)
+          const w = isWall(x)
+          if (w === undefined) continue
+          outside += 1
+          if (w) extra += 1
+        }
+      }
     }
+    const extraShare = outside > 0 ? extra / outside : 0
     res.sort((a, b) => a - b)
     const med = res.length > 0 ? res[Math.floor(res.length / 2)] : Number.POSITIVE_INFINITY
-    // columns off the picture count as misses: a fit may not slide the body out of view to dodge them
-    const score = inl / fittedN - (EXTRA_WEIGHT * extra) / Math.max(1, fittedN)
-    void outside
-    return { score, inl, extra, med }
+    const lines = inl / lineN
+    const wallShare = wallN > 0 ? walls / wallN : lines
+    const score = sums ? LINES_WEIGHT * lines + (1 - LINES_WEIGHT) * wallShare - OUTSIDE_WEIGHT * extraShare : lines
+    return { score, inl, extra: extraShare, med }
   }
   let best: { mpp: number; leftPx: number; score: number; inl: number; extra: number; med: number } | undefined
+  // a registration the view already has along the facade (its walls' ends, its silhouette's width) bounds the search
+  const [lo, hi] = prior ? [prior.mpp * (1 - PRIOR_SCALE_SLACK), prior.mpp * (1 + PRIOR_SCALE_SLACK)] : [mppMin, mppMax]
   for (let i = 0; i < FIT_SCALE_STEPS; i += 1) {
-    const mpp = mppMin * Math.pow(mppMax / mppMin, i / (FIT_SCALE_STEPS - 1))
+    const mpp = lo * Math.pow(hi / lo, i / (FIT_SCALE_STEPS - 1))
     // the outline's height must stand within the picture's columns at this scale
-    if (height / mpp > tallest * 1.6 || height / mpp < tallest * 0.5) continue
+    if (height / mpp > tallest * 1.6 || height / mpp < tallest * 0.4) continue
     const widthPx = span / mpp
-    for (let leftPx = -0.1 * widthPx; leftPx + widthPx <= W + 0.1 * widthPx; leftPx += 2) {
+    const [from, to] = prior ? [prior.leftPx - PRIOR_SLIDE_SHARE * widthPx, prior.leftPx + PRIOR_SLIDE_SHARE * widthPx] : [-0.1 * widthPx, W + 0.1 * widthPx - widthPx]
+    for (let leftPx = from; leftPx <= to; leftPx += 2) {
       const e = evaluate(mpp, leftPx)
       if (!best || e.score > best.score + 1e-9) best = { mpp, leftPx, ...e }
     }
@@ -262,8 +423,8 @@ export function fitOutline(heights: Int32Array, outline: FacadeOutline, side: Fa
     leftPx: round6(best.leftPx),
     alongAtLeft: round6(alongSign === 1 ? outline.from : outline.to),
     score: round6(best.score),
-    inlierShare: round6(best.inl / fittedN),
-    extraShare: round6(best.extra / fittedN),
+    inlierShare: round6(best.inl / lineN),
+    extraShare: round6(best.extra),
     medianResidualM: round6(best.med),
     columns: fittedN,
     toleranceM: round6(tol),
