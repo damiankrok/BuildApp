@@ -885,7 +885,7 @@ export function reconstructV2(options: ReconstructionV2Options): ReconstructionV
     draft = approx.result.draft
     layout = approx.result.layout
     metrics = approx.metrics
-    const approximateRecord: Record<string, number | string | boolean> = { basis: approx.basis, scaleSource: approx.scaleSource, cmPerPx: approx.cmPerPx, strictFailure: error.code, builtM2: round6(approx.consistency.builtM2), consistencyIndependent: approx.consistency.independent, ...(approx.consistency.publishedM2 !== undefined ? { publishedM2: approx.consistency.publishedM2 } : {}), ...(approx.consistency.share !== undefined ? { share: approx.consistency.share } : {}) }
+    const approximateRecord: Record<string, number | string | boolean> = { basis: approx.basis, scaleSource: approx.scaleSource, cmPerPx: approx.cmPerPx, strictFailure: error.code, builtM2: round6(approx.consistency.builtM2), consistencyIndependent: approx.consistency.independent, figureChoseReading: approx.consistency.figureChose, ...(approx.consistency.publishedM2 !== undefined ? { publishedM2: approx.consistency.publishedM2 } : {}), ...(approx.consistency.share !== undefined ? { share: approx.consistency.share } : {}) }
     planDiagnostics = { ...planDiagnosticsOf(draft, graph, metrics, layout), approximate: approximateRecord }
     trace({ phase: 'REGISTRATION', substage: 'APPROXIMATE_PLAN', status: 'DEGRADED', counts: { ...approximateRecord, ...triedCounts }, reasonCode: approx.basis, detail: approx.why })
     gap({ what: 'the plan reading and its scale (approximate)', reason: `the strict reading stopped (${error.code}: ${error.message.slice(0, 300)}); ${approx.why}`, status: 'AMBIGUOUS', observationIds: [], evidenceIds: [] })

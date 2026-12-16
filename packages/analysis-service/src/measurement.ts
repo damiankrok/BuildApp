@@ -21,7 +21,7 @@
  * Every non-usable verdict carries its reasons as codes and sentences. Pure: numbers in, a record out.
  */
 
-/** 1.1.0 (B1): an approximate plan says so (PLAN_APPROXIMATE), and a footprint that set the scale is not its coverage check (COVERAGE_IS_SCALE_SOURCE). */
+/** 1.1.0 (B1): an approximate plan says so (PLAN_APPROXIMATE), and a footprint that set the scale or chose the reading is not its coverage check (COVERAGE_IS_SCALE_SOURCE, COVERAGE_CHOSE_READING). */
 export const MEASUREMENT_SCHEMA_VERSION = '1.1.0' as const
 /** The share a built scale may differ from the measured one and still be the same scale (a pixel in thirty). */
 export const SCALE_AGREES = 0.03
@@ -57,7 +57,7 @@ export type MeasurementInputs = {
    * B1: the plan was read as an APPROXIMATION (the solver's `planDiagnostics.approximate`): its basis, and whether the
    * published footprint set the scale (then it cannot also be the coverage check: the figure is spent).
    */
-  approximate?: { basis: string; figureSetScale: boolean }
+  approximate?: { basis: string; figureSetScale: boolean; figureChoseReading?: boolean }
 }
 
 const r6 = (v: number): number => Math.round(v * 1e6) / 1e6
@@ -71,6 +71,10 @@ export function measurementOf(input: MeasurementInputs): MeasurementAssessment {
     // the figure set the scale: the area meets it by construction, so it says nothing about coverage
     share = r6(input.builtM2 / published)
     reasons.push({ code: 'COVERAGE_IS_SCALE_SOURCE', consequence: `the plan's scale was taken from the page's own figures (approximate): the model's ${input.builtM2.toFixed(1)} m² meets the published ${published} m² by construction, so that figure does not check it` })
+  } else if (published !== null && input.builtM2 > 0 && input.approximate?.figureChoseReading) {
+    // the figure chose this reading over another: having chosen, it does not also check it
+    share = r6(input.builtM2 / published)
+    reasons.push({ code: 'COVERAGE_CHOSE_READING', consequence: `the page's footprint put another approximate reading behind this one: the model's ${input.builtM2.toFixed(1)} m² against the published ${published} m² (${Math.round(share * 100)} %) is reported, and that figure does not check it` })
   } else if (published !== null && input.builtM2 > 0) {
     share = r6(input.builtM2 / published)
     const error = Math.abs(input.builtM2 - published) / published
@@ -143,6 +147,6 @@ export function measurementOfReconstruction(
     ...(plan?.metric?.cmPerPixelX !== undefined ? { metric: { cmPerPixelX: plan.metric.cmPerPixelX, confidence: plan.metric.confidence } } : {}),
     completeness,
     ...(completenessWhy ? { completenessWhy } : {}),
-    ...(r.planDiagnostics.approximate ? { approximate: { basis: String(r.planDiagnostics.approximate.basis ?? 'UNKNOWN'), figureSetScale: r.planDiagnostics.approximate.scaleSource === 'PAGE_FIGURE' } } : {}),
+    ...(r.planDiagnostics.approximate ? { approximate: { basis: String(r.planDiagnostics.approximate.basis ?? 'UNKNOWN'), figureSetScale: r.planDiagnostics.approximate.scaleSource === 'PAGE_FIGURE', figureChoseReading: r.planDiagnostics.approximate.figureChoseReading === true } } : {}),
   })
 }

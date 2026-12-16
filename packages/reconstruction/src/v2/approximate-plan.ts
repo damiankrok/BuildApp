@@ -94,8 +94,11 @@ export type ApproximatePlan = {
   cmPerPx: number
   /** Where that scale comes from, in words: a printed reading, the page's figure, the registration nothing confirmed. */
   scaleSource: 'DRAWING_READINGS' | 'REGISTRATION_UNCONFIRMED' | 'PAGE_FIGURE'
-  /** The lowest storey's area against the published footprint: reported, and independent only when the figure did not set the scale. */
-  consistency: { builtM2: number; publishedM2?: number; share?: number; independent: boolean }
+  /**
+   * The lowest storey's area against the published footprint: reported, and independent only when the figure neither set
+   * the scale nor put an earlier reading behind this one (`figureChose`): a figure that chose cannot also confirm.
+   */
+  consistency: { builtM2: number; publishedM2?: number; share?: number; independent: boolean; figureChose: boolean }
   why: string
   /** Every reading asked, in order, and what became of it. */
   tried: Array<{ basis: ApproximatePlanBasis; outcome: string }>
@@ -265,14 +268,17 @@ export function approximatePlan(options: StructuralPassOptions, incumbent: Struc
 
   const consistencyOf = (c: Candidate): ApproximatePlan['consistency'] => {
     const builtM2 = builtFootprintM2(c.result.layout.storeys, c.result.layout.footprintRegions)
-    const independent = c.scaleSource !== 'PAGE_FIGURE'
-    return published !== undefined && published > 0 ? { builtM2, publishedM2: published, share: round6(builtM2 / published), independent } : { builtM2, independent }
+    const figureChose = held.deferred !== undefined && held.deferred.c !== c
+    const independent = c.scaleSource !== 'PAGE_FIGURE' && !figureChose
+    return published !== undefined && published > 0 ? { builtM2, publishedM2: published, share: round6(builtM2 / published), independent, figureChose } : { builtM2, independent, figureChose }
   }
   const finish = (c: Candidate, consistency: ApproximatePlan['consistency'], deferredNote?: string): ApproximatePlan => {
     const area = consistency.publishedM2 !== undefined
       ? consistency.independent
         ? `its lowest storey covers ${consistency.builtM2.toFixed(1)} m² against the ${consistency.publishedM2} m² the page publishes (${Math.round((consistency.share ?? 0) * 100)} %), reported, not confirmed`
-        : `its lowest storey covers ${consistency.builtM2.toFixed(1)} m²; the page's figure set the scale, so it does not also confirm the area`
+        : consistency.figureChose
+          ? `its lowest storey covers ${consistency.builtM2.toFixed(1)} m² (${Math.round((consistency.share ?? 0) * 100)} % of the published ${consistency.publishedM2} m²); the page's figure put an earlier reading behind this one, so it does not also confirm the area`
+          : `its lowest storey covers ${consistency.builtM2.toFixed(1)} m²; the page's figure set the scale, so it does not also confirm the area`
       : `its lowest storey covers ${consistency.builtM2.toFixed(1)} m²; the page publishes no footprint to hold it against`
     return {
       result: c.result,
@@ -298,7 +304,7 @@ export function approximatePlan(options: StructuralPassOptions, incumbent: Struc
       return undefined
     }
     const consistency = consistencyOf(c)
-    const far = consistency.independent && consistency.share !== undefined && Math.abs(consistency.share - 1) > APPROXIMATE_CONSISTENT_SHARE
+    const far = c.scaleSource !== 'PAGE_FIGURE' && consistency.share !== undefined && Math.abs(consistency.share - 1) > APPROXIMATE_CONSISTENT_SHARE
     if (far) {
       tried.push({ basis, outcome: `STANDS, ${Math.round((consistency.share ?? 0) * 100)} % of the published footprint: tried after the others` })
       if (!held.deferred) held.deferred = { c, consistency }
@@ -426,7 +432,8 @@ export function approximatePlan(options: StructuralPassOptions, incumbent: Struc
 
   // a reading that stands but lies far from the page's figure is better than the bare outline
   const deferred = held.deferred
-  if (deferred) return finish(deferred.c, deferred.consistency, `it was tried after the others because it lies beyond the ${Math.round(APPROXIMATE_CONSISTENT_SHARE * 100)} % band of the published footprint, and no other reading stood`)
+  // nothing else stood: the figure ordered the readings and chose none, so the mismatch it reports is its own check
+  if (deferred) return finish(deferred.c, { ...deferred.consistency, independent: deferred.c.scaleSource !== 'PAGE_FIGURE', figureChose: false }, `it was tried after the others because it lies beyond the ${Math.round(APPROXIMATE_CONSISTENT_SHARE * 100)} % band of the published footprint, and no other reading stood`)
 
   // --- OUTLINE_WALLS ---------------------------------------------------------------------------------------------
   for (const frame of frames) {
