@@ -323,7 +323,7 @@ export const PATCH_SCHEMA = {
     joinTo: { type: 'string', description: 'SET_ROOF_JOIN: the roof (or one of its planes) the wing’s roof meets' },
     meets: { type: 'string', enum: ['VALLEY', 'STOP'], description: 'SET_ROOF_JOIN: valleys (one roof) or the wing’s roof stops against the other' },
     ridgeAt: { type: 'string', enum: ['LEVEL', 'BELOW'], description: 'SET_ROOF_JOIN: the wing’s ridge level with the other ridge, or below it' },
-    dormerType: { type: 'string', enum: ['GABLE', 'SHED', 'FLAT'], description: "ADD_DORMER: the dormer's own roof" },
+    dormerType: { type: 'string', enum: ['GABLE', 'SHED', 'FLAT', 'EYEBROW'], description: "ADD_DORMER: the dormer's own roof" },
     front: { type: 'string', enum: ['FLUSH', 'SET_BACK'], description: 'ADD_DORMER: its front wall continues the facade below (FLUSH) or stands on the slope behind roof covering (SET_BACK)' },
     glazed: { type: 'boolean', description: 'ADD_DORMER: its front holds a window or a door' },
   },
@@ -382,7 +382,7 @@ export type PatchFields = {
   meets?: 'VALLEY' | 'STOP'
   ridgeAt?: 'LEVEL' | 'BELOW'
   /** Stage H7 ADD_DORMER (registry 1.16.0): the dormer's own roof, where its front stands, whether it is glazed. */
-  dormerType?: 'GABLE' | 'SHED' | 'FLAT'
+  dormerType?: 'GABLE' | 'SHED' | 'FLAT' | 'EYEBROW'
   front?: 'FLUSH' | 'SET_BACK'
   glazed?: boolean
   /** Stage H7 ADD_DORMER from the structure read (analyzer-made, never offered to a reviewer): its span on the side and its eaves and ridge as shares of the main rise. */

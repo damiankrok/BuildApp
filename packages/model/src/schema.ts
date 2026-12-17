@@ -1150,7 +1150,7 @@ export const AssemblySchema = z.discriminatedUnion('kind', [
     .object({
       ...assemblyBase,
       kind: z.literal('DORMER'),
-      dormerType: z.enum(['GABLE', 'SHED', 'FLAT', 'UNKNOWN']),
+      dormerType: z.enum(['GABLE', 'SHED', 'FLAT', 'EYEBROW', 'UNKNOWN']),
       hostRoofAssemblyId: IdSchema.optional(),
       hostPlaneIds: z.array(IdSchema).min(1),
       /** The dormer body's outline on the host roof, in plan. */

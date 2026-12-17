@@ -241,7 +241,7 @@ export function emitBuilding(b: BuildingV2, modelName: string, onDebug?: (line: 
    * ring's corners (even edges own), the one wall it hosts on the band the plan draws, nothing where the other body's
    * one wall stands; a wall of its own meeting that stretch at a corner ends there, no junction to resolve.
    */
-  const emitSplitBody = (m: MassV2, storey: number, r: { x0: number; z0: number; x1: number; z1: number }, ringId: string, segs: Record<PartySide, SideSegment[]>, base: Omit<Extract<BuildingCommand, { type: 'createWall' }>, 'id' | 'start' | 'end' | 'thickness'>): string[] => {
+  const emitSplitBody = (m: MassV2, storey: number, r: { x0: number; z0: number; x1: number; z1: number }, ringId: string, segs: Record<PartySide, SideSegment[]>, materials: string[], base: Omit<Extract<BuildingCommand, { type: 'createWall' }>, 'id' | 'start' | 'end' | 'thickness'>): string[] => {
     const emitted: string[] = []
     const trav = SIDES.map((side, k) => (k >= 2 ? [...segs[side]].reverse() : segs[side]))
     const startAlong = (k: number, s: SideSegment): number => (k >= 2 ? s.to : s.from)
@@ -276,7 +276,7 @@ export function emitBuilding(b: BuildingV2, modelName: string, onDebug?: (line: 
         }
         const thickness = party ? party.thicknessM : tOf(m)
         // no ring record groups these walls: the tag says they are the body's envelope all the same (`ENVELOPE_TAG`)
-        push({ ...base, id, tags: [ENVELOPE_TAG], thickness, start: point(k, round6(a0), party ? partyFarFace(party) : undefined), end: point(k, round6(a1), party ? partyFarFace(party) : undefined), ...(startJunction ? { startJunction } : {}), ...(endJunction ? { endJunction } : {}) }, m.featureId, 'walls')
+        push({ ...base, materialId: party ? base.materialId : materials[k], id, tags: [ENVELOPE_TAG], thickness, start: point(k, round6(a0), party ? partyFarFace(party) : undefined), end: point(k, round6(a1), party ? partyFarFace(party) : undefined), ...(startJunction ? { startJunction } : {}), ...(endJunction ? { endJunction } : {}) }, m.featureId, 'walls')
         if (party) evidence(id, party.provenance, party.why, { thickness: 'SOURCE_DERIVED' })
         else {
           // the body's own walls say what its ring would have said of it, and that it shares a wall
@@ -416,17 +416,24 @@ export function emitBuilding(b: BuildingV2, modelName: string, onDebug?: (line: 
       const groundTone = b.massTones.find((t) => t.massId === m.id && t.storeyIndex === undefined)
       const tone = storey === 0 ? groundTone : (b.massTones.find((t) => t.massId === m.id && t.storeyIndex === storey) ?? groundTone)
       const ringMaterial = tone && tone.share >= 0.5 ? materialForTone(tone.tone, MATERIALS_V2.wall) : MATERIALS_V2.wall
+      const materials = SIDES.map((side) => {
+        // Shadow and timber often occupy most of a light facade. Only a consistently
+        // dark sample warrants darkening the whole wall. Do not copy one face upstairs.
+        const face = tone?.faces?.[side]
+        return face && face.share >= (face.tone === 'DARK' ? 0.8 : 0.6) ? materialForTone(face.tone, MATERIALS_V2.wall) : ringMaterial
+      })
+      const overrides = materials.some((id) => id !== ringMaterial) ? { walls: materials.map((materialId) => ({ materialId })) } : {}
       const topProfile = planeRoof ? { topProfile: { kind: 'FOLLOW_ROOF_PLANES' as const, planeIds: planeRoof.layout.planes.map((pl) => planeRoofPlaneId(planeRoof.massId, pl.key)) } } : pitched ? { topProfile: { kind: 'FOLLOW_ROOF_PLANES' as const, planeIds: pitchedPlaneIds(pitched.massId) } } : {}
       let ownWalls = [0, 1, 2, 3].filter((i) => i !== openIndex(m)).map((i) => `${ringId}-w${i}`)
-      if (segs) ownWalls = emitSplitBody(m, storey, r, ringId, segs, { type: 'createWall', levelId: l.id, height, baseOffset: 0, kind: 'EXTERIOR', ...topProfile, materialId: ringMaterial })
-      else if (openIndex(m) === undefined) push({ type: 'createWallRing', id: ringId, levelId: l.id, polygon, thickness: tOf(m), height, baseOffset: 0, kind: 'EXTERIOR', cornerOwnership: 'ALTERNATE', ...topProfile, materialId: ringMaterial }, m.featureId, 'wallRings')
+      if (segs) ownWalls = emitSplitBody(m, storey, r, ringId, segs, materials, { type: 'createWall', levelId: l.id, height, baseOffset: 0, kind: 'EXTERIOR', ...topProfile, materialId: ringMaterial })
+      else if (openIndex(m) === undefined) push({ type: 'createWallRing', id: ringId, levelId: l.id, polygon, thickness: tOf(m), height, baseOffset: 0, kind: 'EXTERIOR', cornerOwnership: 'ALTERNATE', ...topProfile, ...overrides, materialId: ringMaterial }, m.featureId, 'wallRings')
       else {
         // N7-P2R: the plan draws one wall between this body and the one beside it — the other body's — so this body is
         // built with its other three walls: the ring's edges in the ring's order, its two corners as the ring owns them
         // (even edges own), and no wall on the shared side
         const k = openIndex(m) as number
         const [a, bb, c] = [(k + 1) % 4, (k + 2) % 4, (k + 3) % 4]
-        const edge = (i: number) => ({ start: polygon[i], end: polygon[(i + 1) % 4] })
+        const edge = (i: number) => ({ materialId: materials[i], start: polygon[i], end: polygon[(i + 1) % 4] })
         const wallIdOf = (i: number): string => `${ringId}-w${i}`
         const base = { type: 'createWall' as const, levelId: l.id, thickness: tOf(m), height, baseOffset: 0, kind: 'EXTERIOR' as const, ...topProfile, materialId: ringMaterial }
         push({ ...base, id: wallIdOf(a), ...edge(a) }, m.featureId, 'walls')
@@ -893,6 +900,9 @@ export function emitBuilding(b: BuildingV2, modelName: string, onDebug?: (line: 
     const l = levelOf(Math.max(...(mass?.storeys ?? [0])))
     if (!mass || !l) continue
     const idOf = (key: PlaneRoofKey): string => planeRoofPlaneId(r.massId, key)
+    if (r.layout.planes.length === 1) {
+      push({ type: 'createRoofEdge', id: `roof-${r.massId}-abutment`, kind: 'ABUTMENT', planeId: idOf(r.layout.planes[0].key), start: r.layout.ridge[0], end: r.layout.ridge[1] }, r.featureId, 'roofEdges')
+    }
     for (const j of r.layout.joins) push({ type: 'connectRoofPlanes', id: `roof-${r.massId}-${j.kind.toLowerCase()}-${j.keys.map((k) => k.toLowerCase().replace('_', '-')).join('-')}`, kind: j.kind, planeIds: [idOf(j.keys[0]), idOf(j.keys[1])] }, r.featureId, 'roofEdges')
     for (const e of r.layout.eaves) push({ type: 'createRoofEdge', id: `roof-${r.massId}-eave-${e.key.toLowerCase().replace('_', '-')}`, kind: 'EAVE', planeId: idOf(e.key), start: e.start, end: e.end }, r.featureId, 'roofEdges')
     for (const e of r.layout.verges) push({ type: 'createRoofEdge', id: `roof-${r.massId}-verge-${e.key.toLowerCase()}-${Math.round((r.ridgeAxis === 'Z' ? e.start.z : e.start.x) * 1000)}`, kind: 'VERGE', planeId: idOf(e.key), start: e.start, end: e.end }, r.featureId, 'roofEdges')

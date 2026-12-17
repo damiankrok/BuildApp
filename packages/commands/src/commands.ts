@@ -529,7 +529,7 @@ export const CreateDormerSchema = z
     hostPlaneId: IdSchema,
     /** The host roof assembly this dormer belongs to; it gains the dormer and its cut. */
     hostRoofAssemblyId: IdSchema.optional(),
-    dormerType: z.enum(['GABLE', 'SHED', 'FLAT']),
+    dormerType: z.enum(['GABLE', 'SHED', 'FLAT', 'EYEBROW']),
     front: z.object({ start: Vec2Schema, end: Vec2Schema }).strict(),
     eaveY: finite,
     ridgeY: finite.optional(),

@@ -73,6 +73,7 @@ const px = (r: Raster, x: number, y: number): [number, number, number] => {
 const dist = (a: readonly number[], b: readonly number[]): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
 /** Roof coloured at (x, y) on the median-filtered picture (`medianRaster`). */
 const roofAt = (r: Raster, _raw: Raster, x: number, y: number, roof: readonly number[]): boolean => dist(px(r, x, y), roof) <= DORMER.colourDistance
+const luma = (c: readonly number[]): number => 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]
 const med = (v: number[]): number => {
   const s = [...v].sort((a, b) => a - b)
   return s.length ? s[Math.floor(s.length / 2)] : 0
@@ -113,7 +114,7 @@ export type DormerBandInput = {
   wallRows?: [number, number]
 }
 
-export type DormerCandidate = { box: PixelBox; front: 'FLUSH' | 'SET_BACK'; glazed: boolean; widthM: number; why: string }
+export type DormerCandidate = { dormerType: 'GABLE' | 'EYEBROW'; box: PixelBox; front: 'FLUSH' | 'SET_BACK'; glazed: boolean; widthM: number; why: string }
 export type DormerReading = { status: 'READ'; candidates: DormerCandidate[]; roof: [number, number, number]; wall: [number, number, number]; why: string } | { status: 'NOT_READ'; code: string; why: string }
 
 /**
@@ -299,6 +300,28 @@ export function readRoofRows(input: RoofRowsInput): RoofRowsReading {
   return { status: 'READ', eavesRow, ridgeRow, roof, drop: Math.round(drop * 100) / 100, why: `the picture draws the roof (rgb ${roof.join(',')}) down to row ${eavesRow}, where it stops on ${Math.round(drop * 100)} % of the side's columns (the eaves line; the model's eaves row ${Math.round(input.eavesRow)}), and its ridge at row ${ridgeRow} (the model's ${Math.round(input.ridgeRow)}): PIXEL_PROPORTION` }
 }
 
+// Compare a peaked and a rounded front on the same samples. Fit offset and
+// scale separately, since the edge margin removes part of the arch. Demand
+// a clear win on both halves before selecting the less common shape.
+export function roundedCrown(rows: readonly number[]): boolean {
+  if (rows.length < 15) return false
+  const fits = (side: number[]) => {
+    const score = (degree: number) => {
+      const t = side.map((_, i) => (i / (side.length - 1)) ** degree)
+      const avg = (xs: number[]) => xs.reduce((s, v) => s + v, 0) / xs.length
+      const x = avg(t)
+      const y = avg(side)
+      const rise = avg(t.map((v, i) => (v - x) * (side[i] - y))) / avg(t.map((v) => (v - x) ** 2))
+      const error = avg(t.map((v, i) => Math.abs(side[i] - y - rise * (v - x))))
+      return { rise, error }
+    }
+    const arch = score(2)
+    return arch.rise >= 8 && arch.error < 0.06 * arch.rise && arch.error < 0.55 * score(1).error
+  }
+  const mid = Math.floor(rows.length / 2)
+  return fits(rows.slice(0, Math.ceil(rows.length / 2)).reverse()) && fits(rows.slice(mid))
+}
+
 export function readDormers(input: DormerBandInput): DormerReading {
   const { mpp } = input
   const eaves = Math.round(input.eavesRow)
@@ -335,7 +358,6 @@ export function readDormers(input: DormerBandInput): DormerReading {
   const lowTop = eaves - Math.max(3, Math.round(DORMER.lowerBand * band))
   // B3: the band's lowest rows hold the eaves' fascia and gutter and a wall dormer's balcony, not its front
   const lowBottom = Math.max(lowTop + 2, eaves - Math.max(2, Math.round(DORMER.eavesSkip * band)))
-  const luma = (c: readonly number[]): number => 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]
   const shadeUnder = DORMER.shadeLuma * luma(roof)
   const fs: number[] = []
   const ws: number[] = []
@@ -471,8 +493,72 @@ export function readDormers(input: DormerBandInput): DormerReading {
       for (let x = a + edgeIn; x <= b - edgeIn; x++) for (let y = eavesY; y <= eaves - 2; y++) { if (isGlass(px(r, x, y), wall) || blueSky(px(raw, x, y))) glass++; gn++ }
       const flush = n > 0 && across / n >= 0.6
       const glazed = gn > 0 && glass / gn >= DORMER.glassShare
-      candidates.push({ box: { x0: a, y0: apexY, x1: b, y1: eavesY }, front: flush ? 'FLUSH' : 'SET_BACK', glazed, widthM: Math.round(widthM * 100) / 100, why: `columns ${a}..${b} (${widthM.toFixed(2)} m) are neither roof nor sky over the lower ${Math.round(DORMER.lowerBand * 100)} % of the roof band, under a gable of their own from row ${eavesY} to its apex at row ${apexY}; ${flush ? 'the wall colour runs on across the eaves row (front FLUSH)' : 'the eaves line runs on under it (front SET_BACK)'}; ${glazed ? `${Math.round((glass / gn) * 100)} % glass in its front` : 'no glass read in its front'}` })
+      const dormerType = roundedCrown(profile) ? 'EYEBROW' : 'GABLE'
+      candidates.push({ dormerType, box: { x0: a, y0: apexY, x1: b, y1: eavesY }, front: flush ? 'FLUSH' : 'SET_BACK', glazed, widthM: Math.round(widthM * 100) / 100, why: `columns ${a}..${b} (${widthM.toFixed(2)} m) are neither roof nor sky over the lower ${Math.round(DORMER.lowerBand * 100)} % of the roof band, under a ${dormerType.toLowerCase()} of their own from row ${eavesY} to its apex at row ${apexY}; ${flush ? 'the wall colour runs on across the eaves row (front FLUSH)' : 'the eaves line runs on under it (front SET_BACK)'}; ${glazed ? `${Math.round((glass / gn) * 100)} % glass in its front` : 'no glass read in its front'}` })
     }
   }
+  if (!candidates.length) {
+    const glazed = glazedPeak(input)
+    if (glazed) candidates.push(glazed)
+  }
   return { status: 'READ', candidates, roof, wall, why: `roof rgb ${roof.join(',')}, wall rgb ${wall.join(',')}; ${candidates.length} dormer${candidates.length === 1 ? '' : 's'} read${notes.length ? `; not read: ${notes.join('; ')}` : ''}` }
+}
+
+/** A triangular glazed gable can reflect the sky across its entire face.
+ * Look for a common dark sill and two sloping jambs above it, without
+ * relying on a sample of plaster. A rectangular rooflight has no peak.
+ */
+export function glazedPeak({ raster, x0, x1, mpp, ridgeRow, eavesRow }: DormerBandInput): DormerCandidate | undefined {
+  const start = Math.ceil(Math.min(x0, x1) + DORMER.endMarginM / mpp)
+  const end = Math.floor(Math.max(x0, x1) - DORMER.endMarginM / mpp)
+  const band = eavesRow - ridgeRow
+  if (!(mpp > 0) || start < 0 || end >= raster.width || band < 40 || ridgeRow < 0 || eavesRow >= raster.height) return
+  const sillTolerance = Math.max(2, Math.round(0.06 / mpp))
+  type Column = { x: number; top: number; sill: number }
+  const columns: Column[] = []
+  for (let x = start; x <= end; x++) {
+    let top = -1
+    let glass = 0
+    for (let y = Math.ceil(ridgeRow + band * 0.08); y < eavesRow; y++) {
+      const c = px(raster, x, y)
+      if (luma(c) < 90) {
+        const height = y - top
+        if (top >= 0 && height >= 0.18 / mpp && glass >= height * 0.7 && y > ridgeRow + band * 0.52) {
+          columns.push({ x, top, sill: y })
+        }
+        top = y
+        glass = 0
+      } else if (c[2] - c[0] > 28 && c[2] > 165 && c[1] > c[0]) glass++
+    }
+  }
+  if (columns.length < DORMER.minWidthM / mpp * 0.6) return
+  const groups = new Map<number, Column[]>()
+  for (const c of columns) {
+    for (const k of [Math.floor(c.sill / sillTolerance), Math.floor(c.sill / sillTolerance) + 1]) {
+      const row = groups.get(k) ?? []
+      row.push(c)
+      groups.set(k, row)
+    }
+  }
+  for (const run of [...groups.values()].sort((a, b) => b.length - a.length)) {
+    const a = run[0].x
+    const b = run[run.length - 1].x
+    const width = b - a
+    if (width * mpp < DORMER.minWidthM || width > DORMER.maxEaveShare * Math.abs(x1 - x0) || run.length < 0.68 * width) continue
+    const u = (x: number) => Math.abs(2 * (x - a) / width - 1)
+    const apex = run.filter(c => u(c.x) < 0.22)
+    const left = run.filter(c => c.x < a + width * 0.16)
+    const right = run.filter(c => c.x > b - width * 0.16)
+    if (Math.min(left.length, right.length, apex.length) < 0.06 * width) continue
+    const height = (cs: Column[]) => med(cs.map(c => c.top))
+    const rise = ((height(left) + height(right)) / 2 - height(apex)) / 0.7
+    if (rise < 0.25 * width || rise > width || Math.abs(height(left) - height(right)) > 0.18 * rise) continue
+    const peak = med(run.map(c => c.top - rise * u(c.x)))
+    if (run.filter(c => Math.abs(c.top - peak - rise * u(c.x)) < Math.max(3, rise * 0.13)).length < 0.8 * run.length) continue
+    const sill = med(run.map(c => c.sill))
+    if (peak + rise > sill + sillTolerance || sill >= eavesRow - sillTolerance) continue
+    return { dormerType: 'GABLE', front: 'SET_BACK', glazed: true, widthM: Math.round(width * mpp * 100) / 100,
+      box: { x0: a, x1: b, y0: Math.round(peak), y1: sill },
+      why: 'two matching diagonal frame edges around reflective glazing above a common sill, by pixel proportion' }
+  }
 }

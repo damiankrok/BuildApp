@@ -9,7 +9,9 @@ import type { BuildingCommand } from '@buildapp/commands'
 import { createEmptyModel } from '@buildapp/model'
 import type { CanonicalBuildingModel } from '@buildapp/model'
 import type { Raster } from '@buildapp/source-cv'
-import { medianRaster, readDormers, readRoofRows, skyTestOf } from '../src/describe/dormers.js'
+import { readStacks } from '../src/describe/chimneys.js'
+import { layoutDormer } from '@buildapp/model'
+import { glazedPeak, roundedCrown, medianRaster, readDormers, readRoofRows, skyTestOf } from '../src/describe/dormers.js'
 import { clearPartitionsForFront } from '../src/consult/correct/dormer-clearance.js'
 
 const SKY: [number, number, number] = [150, 190, 230]
@@ -135,5 +137,53 @@ describe('B3: the attic\'s partitions stop at a dormer\'s front', () => {
     expect(r.model.walls.some((w) => w.id === 'p-stub')).toBe(false)
     const side = r.model.walls.find((w) => w.id === 'p-side')
     expect(Math.min(side?.start.x ?? 0, side?.end.x ?? 0)).toBeGreaterThan(6)
+  })
+})
+
+describe('B3 roof details', () => {
+  it('accepts a glazed triangle with a common sill but not a rectangular skylight', () => {
+    const read = (triangular: boolean) => {
+      const c = canvas(280, 260, [118, 120, 132])
+      for (let x = 90; x <= 190; x++) {
+        const y = triangular ? 75 + Math.abs(x - 140) : 75
+        c.rect(x, y - 3, x, 146, [32, 34, 36])
+        if (Math.abs(x - 140) > 2) c.rect(x, y, x, 142, [125, 163, 209])
+      }
+      return glazedPeak({ raster: c.raster, x0: 0, x1: 279, ridgeRow: 15, eavesRow: 205, mpp: 0.02, wallRows: [215, 245] })
+    }
+    expect(read(true)).toMatchObject({ dormerType: 'GABLE', front: 'SET_BACK', glazed: true })
+    expect(read(false)).toBeUndefined()
+  })
+
+  it('distinguishes an arch from a straight gable or a sloping line', () => {
+    const t = Array.from({ length: 41 }, (_, i) => Math.abs(i / 20 - 1))
+    expect(roundedCrown(t.map((x) => Math.round(30 + x * x * 22)))).toBe(true)
+    expect(roundedCrown(t.map((x) => 30 + x * 22))).toBe(false)
+    expect(roundedCrown(t.map((_, i) => i * i))).toBe(false)
+  })
+
+  it('joins the eyebrow to the host without gaps in the crown', () => {
+    const result = layoutDormer({ type: 'EYEBROW', host: { datum: { x: 0, y: 3, z: 0 }, downslope: { x: 0, z: -1 }, thickness: 0.2, pitchDeg: 40 },
+      front: { start: { x: 2, z: 0 }, end: { x: 5, z: 0 } }, eaveY: 4, ridgeY: 4.65, wallThickness: 0.2, roofThickness: 0.1, frontOverhang: 0.1 })
+    if (!result.ok) throw Error(result.reason)
+    const { planes, cutOutline, frontUndersideAt } = result.layout
+    expect(planes.length).toBeGreaterThan(2)
+    expect(frontUndersideAt(1.5) - frontUndersideAt(0)).toBeCloseTo(0.65)
+    expect(cutOutline.length).toBe(planes.length + 3)
+    for (const [i, p] of planes.entries()) {
+      if (i) expect(p.boundary[3]).toEqual(planes[i - 1].boundary[2])
+      expect(p.boundary[3].z * Math.tan(40 * Math.PI / 180) + 3).toBeCloseTo(p.datum.y)
+    }
+  })
+
+  it('reads the cap through different horizontal and vertical scales, excluding foliage and a pole', () => {
+    const c = canvas(300, 180, SKY)
+    c.rect(0, 100, 299, 179, GREY_ROOF)
+    c.rect(90, 50, 119, 100, GREY_ROOF)
+    c.rect(156, 50, 159, 100, GREY_ROOF)
+    c.rect(212, 50, 231, 100, [35, 120, 25])
+    const stacks = readStacks({ raster: c.raster, x0: 0, x1: 299, ridgeRow: 100, eavesRow: 165, mpp: 0.02, mppV: 0.01 })
+    expect(stacks).toHaveLength(1)
+    expect(stacks[0]).toMatchObject({ widthM: 0.6, riseM: 0.5 })
   })
 })

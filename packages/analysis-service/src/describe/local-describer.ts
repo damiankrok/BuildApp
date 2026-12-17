@@ -27,11 +27,13 @@ import { windowModule } from '@buildapp/model'
 import type { Raster } from '@buildapp/source-cv'
 import { alongAxis, executeCorrections, modelRevision, openingBoxes, sideEavesM, sideOfWall, sideRange, sideRidgeM, SIDES, slopePlane } from '../consult/correct/execute.js'
 import type { BindPicture, BindView, CorrectionOutcome, CorrectionProposal, Side } from '../consult/correct/execute.js'
+import { LOCAL_CHIMNEYS_VERSION, readStacks } from './chimneys.js'
+import type { StackCandidate } from './chimneys.js'
 import { readDormers, readRoofRows, LOCAL_DORMERS_VERSION } from './dormers.js'
 import { readPanes, readSections, WINDOW_PANES_VERSION } from './window-panes.js'
 import type { PixelBox } from './window-panes.js'
 
-export const LOCAL_DESCRIBER_VERSION = '1.1.0' as const
+export const LOCAL_DESCRIBER_VERSION = '1.2.0' as const
 
 export type Fidelity = 'SOURCE_EXACT' | 'SOURCE_TRACED' | 'SOURCE_DERIVED' | 'DISPLAY_ASSUMPTION' | 'TRACE_UNCERTAIN'
 export type Valued<T> = { v: T; status: Fidelity; from: string }
@@ -61,7 +63,7 @@ export type LocalStructure = {
 export type LocalStatement = { subject: string; operation: string; status: Fidelity; method: string; value: Record<string, unknown>; frameId?: string; sourceByteHash?: string; box?: PixelBox; why: string }
 export type LocalDescription = {
   version: string
-  readers: { panes: string; dormers: string }
+  readers: { panes: string; dormers: string; chimneys: string }
   baseRevision: string
   structure: LocalStructure
   statements: LocalStatement[]
@@ -143,7 +145,7 @@ function structureOf(m: CanonicalBuildingModel, printed: readonly number[], fact
     const ps = m.roofPlanes.filter((p) => g.planeIds.includes(p.id))
     const falls = new Set(ps.map((p) => `${Math.round(p.downslope.x)},${Math.round(p.downslope.z)}`))
     // a hip has its ends as triangles; four falls without one are two gables meeting (an intersecting roof, named OTHER)
-    g.classification = falls.size >= 4 && ps.some((p) => p.boundary.length === 3) ? 'HIP' : falls.size === 2 ? 'GABLE' : 'OTHER'
+    g.classification = falls.size >= 4 && ps.some((p) => p.boundary.length === 3) ? 'HIP' : falls.size === 2 ? 'GABLE' : ps.length === 1 && ps[0].pitchDeg > 0 ? 'SHED' : 'OTHER'
   }
   for (const a of [...m.assemblies.filter((x) => x.kind === 'ROOF'), ...groups]) {
     const planes = m.roofPlanes.filter((p) => (a as { planeIds?: string[] }).planeIds?.includes(p.id))
@@ -156,7 +158,7 @@ function structureOf(m: CanonicalBuildingModel, printed: readonly number[], fact
     const cls = String((a as { classification?: string }).classification ?? 'OTHER')
     const dormer = /dormer/.test(a.id)
     roofs.push({
-      id: a.id, of: dormer ? 'DORMER' : 'PART', kind: cls === 'GABLE' ? 'GABLE' : cls === 'HIP' ? 'HIP' : 'OTHER',
+      id: a.id, of: dormer ? 'DORMER' : 'PART', kind: cls === 'GABLE' || cls === 'HIP' || cls === 'SHED' ? cls : 'OTHER',
       covers: { minX: r2(Math.min(...xs)), maxX: r2(Math.max(...xs)), minZ: r2(Math.min(...zs)), maxZ: r2(Math.max(...zs)) },
       ridgeAlong: ridgeAlongOf(planes), pitchDeg: { v: r2(planes[0].pitchDeg), status: 'SOURCE_DERIVED', from: 'the roof\'s planes' },
       eavesM: { v: r2(eaves), status: heightStatus(eaves, printed), from: 'the lowest plane datum' }, ridgeM: { v: r2(ridge), status: heightStatus(r2(ridge), printed), from: 'the planes\' highest point' }, meets: [],
@@ -261,6 +263,7 @@ export function describeLocally(input: LocalDescribeInput): LocalDescription {
   const statements: LocalStatement[] = []
   const proposals: CorrectionProposal[] = []
   const notStated: LocalDescription['notStated'] = []
+  const stacks: Array<StackCandidate & { side: Side; pic: BindPicture; top: number; centre: number }> = []
   const pictureOf = (frameId: string): BindPicture | undefined => input.pictures.find((p) => p.frameId === frameId)
   const toPic = (pic: BindPicture, b: PixelBox): PixelBox => ({ x0: b.x0 * pic.transform.scale + pic.transform.x0, y0: b.y0 * pic.transform.scale + pic.transform.y0, x1: b.x1 * pic.transform.scale + pic.transform.x0, y1: b.y1 * pic.transform.scale + pic.transform.y0 })
   const r3 = (v: number): number => Math.round(v * 1000) / 1000
@@ -325,17 +328,25 @@ export function describeLocally(input: LocalDescribeInput): LocalDescription {
     if (!range) continue
     const plane = slopePlane(m, side, range)
     const roofFacing = plane ?? m.roofs.find((r) => r.kind === 'GABLE' && r.pitchDeg > 0 && ((r.ridgeAxis === 'X') === (alongAxis(side) === 'x')))
-    if (!roofFacing) { notStated.push({ subject: `dormers:${side}`, code: 'NO_FACING_SLOPE', why: `no pitched slope faces the ${side.toLowerCase()} side: no dormer is read there` }); continue }
-    if (!v.heights && !v.roofAnchored) { notStated.push({ subject: `dormers:${side}`, code: 'VIEW_WITHOUT_HEIGHTS', why: `the ${side.toLowerCase()} elevation has no vertical registration: the roof band cannot be placed` }); continue }
+    const anchored = v.heights || v.roofAnchored
     const eaves = sideEavesM(m, side, range)
     const ridge = sideRidgeM(m, side)
     if (ridge === undefined || !(ridge > eaves + 0.5)) { notStated.push({ subject: `dormers:${side}`, code: 'NO_RIDGE', why: `the model gives no ridge above the ${side.toLowerCase()} eaves` }); continue }
     const xa = pxOf(v, range.lo) * pic.transform.scale + pic.transform.x0
     const xb = pxOf(v, range.hi) * pic.transform.scale + pic.transform.x0
     const picRow = (y: number): number => rowOf(v, y) * pic.transform.scale + pic.transform.y0
+    // A stack can also stand out against the sky on a gable end.
+    const mpp = v.projection.mpp / pic.transform.scale
+    const mppV = (v.projection.mppV ?? v.projection.mpp) / pic.transform.scale
+    if (anchored) for (const stack of readStacks({ raster: pic.raster, x0: xa, x1: xb, ridgeRow: picRow(ridge), eavesRow: picRow(eaves), mpp, mppV })) {
+      const centre = v.projection.alongAtPx0 + v.projection.alongSign * mpp * ((stack.box.x0 + stack.box.x1) / 2 - pic.transform.x0)
+      stacks.push({ ...stack, side, pic, top: (picRow(0) - stack.box.y0) * mppV, centre })
+    }
+    if (!roofFacing) { notStated.push({ subject: `dormers:${side}`, code: 'NO_FACING_SLOPE', why: `no pitched slope faces the ${side.toLowerCase()} side: no dormer is read there` }); continue }
     // B3: the band is the roof as the PICTURE draws it — its eaves line and ridge read on this side's run — and only
     // without such lines the model's own rows through the registration (stage B2: those stood up to a metre off)
     const lines = readRoofRows({ raster: pic.raster, x0: xa, x1: xb, eavesRow: picRow(eaves), ridgeRow: picRow(ridge), groundRow: picRow(0), mppV: (v.projection.mppV ?? v.projection.mpp) / pic.transform.scale })
+    if (!anchored && lines.status !== 'READ') { notStated.push({ subject: `dormers:${side}`, code: 'VIEW_WITHOUT_HEIGHTS', why: `the ${side.toLowerCase()} elevation has no vertical registration: the roof band cannot be placed` }); continue }
     const eavesRow = lines.status === 'READ' ? lines.eavesRow : picRow(eaves)
     const ridgeRow = lines.status === 'READ' ? lines.ridgeRow : picRow(ridge)
     const rowsFrom = lines.status === 'READ' ? `the drawn roof lines (${lines.why})` : `the model's rows through the registration (the picture's lines not read: ${lines.why})`
@@ -358,15 +369,47 @@ export function describeLocally(input: LocalDescribeInput): LocalDescription {
       const wing = wingUnder(m, side, a0, a1)
       const subject = `dormer:${side}:${i}`
       if (wing) {
-        statements.push({ subject, operation: 'ADD_DORMER', status: 'TRACE_UNCERTAIN', method: `dormers ${LOCAL_DORMERS_VERSION}`, value: { front: c.front, glazed: c.glazed, widthM: c.widthM, dormerType: 'GABLE', executed: false }, frameId: pic.frameId, sourceByteHash: pic.sourceByteHash, box: c.box, why: `${c.why}; named, not built: ${wing}` })
+        statements.push({ subject, operation: 'ADD_DORMER', status: 'TRACE_UNCERTAIN', method: `dormers ${LOCAL_DORMERS_VERSION}`, value: { front: c.front, glazed: c.glazed, widthM: c.widthM, dormerType: c.dormerType, executed: false }, frameId: pic.frameId, sourceByteHash: pic.sourceByteHash, box: c.box, why: `${c.why}; named, not built: ${wing}` })
         return
       }
-      statements.push({ subject, operation: 'ADD_DORMER', status: 'TRACE_UNCERTAIN', method: `dormers ${LOCAL_DORMERS_VERSION}`, value: { front: c.front, glazed: c.glazed, widthM: c.widthM, dormerType: 'GABLE', executed: true, sizeStatus: 'PIXEL_PROPORTION', rows: lines.status === 'READ' ? 'PICTURE_LINES' : 'MODEL' }, frameId: pic.frameId, sourceByteHash: pic.sourceByteHash, box: c.box, why: `${c.why}; the model holds no gable facing this side over it: a dormer on the slope, built by the picture's proportions between ${rowsFrom}` })
-      proposals.push({ proposalId: `local:${subject}`, baseRevision, operation: 'ADD_DORMER', targetId: side, origin: 'LOCAL', uncertainty: 'MEDIUM', justification: `${c.why} (dormers ${LOCAL_DORMERS_VERSION}, pixel proportion)`, patch: { picture: pic.n, box: { x0: r3(c.box.x0), y0: r3(c.box.y0), x1: r3(c.box.x1), y1: r3(c.box.y1) }, dormerType: 'GABLE', front: c.front, glazed: c.glazed, eavesY: r3(eavesRow), ridgeLineY: r3(ridgeRow) } })
+      statements.push({ subject, operation: 'ADD_DORMER', status: 'TRACE_UNCERTAIN', method: `dormers ${LOCAL_DORMERS_VERSION}`, value: { front: c.front, glazed: c.glazed, widthM: c.widthM, dormerType: c.dormerType, executed: true, sizeStatus: 'PIXEL_PROPORTION', rows: lines.status === 'READ' ? 'PICTURE_LINES' : 'MODEL' }, frameId: pic.frameId, sourceByteHash: pic.sourceByteHash, box: c.box, why: `${c.why}; the model holds no gable facing this side over it: a dormer on the slope, built by the picture's proportions between ${rowsFrom}` })
+      proposals.push({ proposalId: `local:${subject}`, baseRevision, operation: 'ADD_DORMER', targetId: side, origin: 'LOCAL', uncertainty: 'MEDIUM', justification: `${c.why} (dormers ${LOCAL_DORMERS_VERSION}, pixel proportion)`, patch: { picture: pic.n, box: { x0: r3(c.box.x0), y0: r3(c.box.y0), x1: r3(c.box.x1), y1: r3(c.box.y1) }, dormerType: c.dormerType, front: c.front, glazed: c.glazed, eavesY: r3(eavesRow), ridgeLineY: r3(ridgeRow) } })
     })
-    void roofFacing
   }
-  return { version: LOCAL_DESCRIBER_VERSION, readers: { panes: WINDOW_PANES_VERSION, dormers: LOCAL_DORMERS_VERSION }, baseRevision, structure: structureOf(m, input.printedLevels ?? [], input.facts), statements, proposals, notStated }
+  // Choose one silhouette as the inventory. Opposite views confirm it, perpendicular ones
+  // supply depth. Two stacks can overlap in projection, so never sum counts across views.
+  const groups = SIDES.map((side) => stacks.filter((s) => s.side === side))
+  const primary = groups.sort((a, b) => b.length - a.length || b.reduce((n, s) => n + s.riseM, 0) - a.reduce((n, s) => n + s.riseM, 0))[0]
+  const depthUsed = new Set<typeof stacks[number]>()
+  // The plan has priority: never add to a complete inventory just because a
+  // cap projects slightly away from the flue below it.
+  for (const [i, stack] of primary.entries()) {
+    if (m.chimneys.length >= primary.length) break
+    const { side, pic, box, centre, top, widthM, riseM } = stack
+    const axis = alongAxis(side)
+    const corroborated = stacks.some((s) => s.side !== side && alongAxis(s.side) === axis && Math.abs(s.centre - centre) < (s.widthM + widthM) / 2 && Math.abs(top - s.top) < 0.6)
+    const matches = stacks.filter((s) => alongAxis(s.side) !== axis && Math.abs(s.top - top) < 0.6)
+      .sort((a, b) => Math.abs(a.top - top) - Math.abs(b.top - top))
+    // Several caps on the same ridge can hide behind one another in profile.
+    // Reuse a depth only if both end views see it at the same height.
+    const shared = matches.filter((s) => Math.abs(s.top - top) <= 0.25 && matches.some((t) =>
+      t.side !== s.side && Math.abs(t.top - top) <= 0.25 && Math.abs(t.centre - s.centre) < (s.widthM + t.widthM) / 2))
+      .sort((a, b) => b.widthM * b.riseM - a.widthM * a.riseM)[0]
+    const depth = matches.find((s) => !depthUsed.has(s)) ?? shared
+    const subject = `stack:${side}:${i}`
+    if (!depth && !corroborated) {
+      notStated.push({ subject, code: 'UNCONFIRMED_STACK', why: 'No second elevation supports this cap' })
+      continue
+    }
+    if (depth) for (const s of stacks) {
+      if (alongAxis(s.side) !== axis && Math.abs(s.centre - depth.centre) < (s.widthM + depth.widthM) / 2) depthUsed.add(s)
+    }
+    const why = `${stack.why}; ${depth ? 'depth from a perpendicular elevation' : 'opposite view confirms cap, depth estimated from the roof'}`
+    statements.push({ subject, operation: 'ADD_CHIMNEY', status: 'TRACE_UNCERTAIN', method: `stacks ${LOCAL_CHIMNEYS_VERSION}`, value: { widthM, riseM, sizeStatus: 'PIXEL_PROPORTION' }, frameId: pic.frameId, sourceByteHash: pic.sourceByteHash, box, why })
+    proposals.push({ proposalId: `local:${subject}`, baseRevision, operation: 'ADD_CHIMNEY', targetId: side, origin: 'LOCAL', uncertainty: 'MEDIUM', justification: why,
+      patch: { picture: pic.n, box, ...(depth ? { depthPicture: depth.pic.n, depthBox: depth.box } : {}) } })
+  }
+  return { version: LOCAL_DESCRIBER_VERSION, readers: { panes: WINDOW_PANES_VERSION, dormers: LOCAL_DORMERS_VERSION, chimneys: LOCAL_CHIMNEYS_VERSION }, baseRevision, structure: structureOf(m, input.printedLevels ?? [], input.facts), statements, proposals, notStated }
 }
 
 /** The description's operations through the correction executor (the remote answers' path), on the model it describes. */

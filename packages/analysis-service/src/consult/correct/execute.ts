@@ -43,7 +43,7 @@ import { APPEARANCE_OBSERVATION_SCHEMA, APPEARANCE_OBSERVATION_VERSION } from '.
 import type { AppearanceObservation } from '../../appearance/contract.js'
 import { CAPABILITIES, CORRECTION_REGISTRY_VERSION, isPatchOperation } from './registry.js'
 import type { PatchFields, PatchOperation } from './registry.js'
-import { compareFill, compareHypotheses, HYPOTHESIS_Z_MARGIN, iou, isRaked, supportOf, SOURCE_GATE_VERSION, SUPPORT_Z_MIN } from './source-gate.js'
+import { compareFill, compareHypotheses, HYPOTHESIS_Z_MARGIN, iou, isRaked, supportOf, supportOfPolygon, SOURCE_GATE_VERSION, SUPPORT_Z_MIN } from './source-gate.js'
 import type { Box, FillVerdict, HypothesisVerdict, Shape } from './source-gate.js'
 import { resolveWitness, WITNESS_RESOLVER_VERSION } from './resolve.js'
 import { clearPartitionsForFront } from './dormer-clearance.js'
@@ -1776,9 +1776,32 @@ function bindChimney(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
   // the roof — near the eaves that is the wall's own plane, and a stack coplanar with a wall face was rolled back whole
   // (COPLANAR_DUPLICATE: two houses lost every chimney). It is slid, along the axis this elevation does not show, just
   // inside that wall; its position along the elevation is the drawn one and is not moved.
-  const footprint = clearOfWalls(m, footprint0, ax === 'x' ? 'z' : 'x')
+  const depthFit = clearOfWalls(m, footprint0, ax === 'x' ? 'z' : 'x')
+  // An automatic cap includes its overhang. Permit a local estimate to
+  // trim a projecting edge by at most a quarter of the width, inside the source box.
+  const inside = p.origin === 'LOCAL' ? clearOfWalls(m, depthFit, ax) : depthFit
+  const shift = Math.hypot(inside.minX - depthFit.minX, inside.minZ - depthFit.minZ)
+  const footprint = shift > 0 && shift <= 0.25 * (a1 - a0) && a1 - a0 - shift >= 0.2
+    ? ax === 'x'
+      ? { ...inside, minX: Math.max(depthFit.minX, inside.minX), maxX: Math.min(depthFit.maxX, inside.maxX) }
+      : { ...inside, minZ: Math.max(depthFit.minZ, inside.minZ), maxZ: Math.min(depthFit.maxZ, inside.maxZ) }
+    : depthFit
   // one stack seen from two sides is one stack: along this side's axis, a chimney already standing over most of the same
   // stretch is that stack (its depth from one view is not known well enough to tell two stacks apart behind each other)
+  if (p.origin === 'LOCAL' && !existing) {
+    const x = (footprint.minX + footprint.maxX) / 2
+    const z = (footprint.minZ + footprint.maxZ) / 2
+    const overRoof = m.roofs.some(({ footprint: r }) => x > r.minX && x < r.maxX && z > r.minZ && z < r.maxZ) ||
+      m.roofPlanes.some(({ boundary }) => {
+        let inside = false
+        for (let i = 0, j = boundary.length - 1; i < boundary.length; j = i++) {
+          const a = boundary[i], b = boundary[j]
+          if ((a.z > z) !== (b.z > z) && x < (b.x - a.x) * (z - a.z) / (b.z - a.z) + a.x) inside = !inside
+        }
+        return inside
+      })
+    if (!overRoof) return { status: 'INVALID', code: 'NOT_ON_THE_SLOPE', why: 'the two readings would place a stack outside every roof' }
+  }
   const alongOfChimney = (c: { footprint: { minX: number; maxX: number; minZ: number; maxZ: number } }): [number, number] => (ax === 'x' ? [c.footprint.minX, c.footprint.maxX] : [c.footprint.minZ, c.footprint.maxZ])
   const clash = m.chimneys.find((c) => {
     if (c.id === existing?.id) return false
@@ -1796,19 +1819,38 @@ function bindChimney(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
     return boxOfSpan(view, { a0: xs2[0], a1: xs2[1], y0: Math.max(lv, eaves), y1: lv + existing.height })
   })() : undefined
   const fp = facadePx(m, view)
-  const g = compareHypotheses(pic.raster, box, currentBox, { x0: Math.min(box.x0, fp.x0), x1: Math.max(box.x1, fp.x1) }, others, tolPxOf(view))
+  let g = compareHypotheses(pic.raster, box, currentBox, { x0: Math.min(box.x0, fp.x0), x1: Math.max(box.x1, fp.x1) }, others, tolPxOf(view))
+  // The end elevation can show a full stack while only a thin cap clears
+  // the ridge on the long side. Require the same top and reproject the built
+  // stack against the stronger witness, with the usual source thresholds.
+  let witness = { view, box, pic }
+  if (g.winner !== 'PROPOSED' && p.origin === 'LOCAL' && !existing && second && !('status' in second) &&
+      depth === 'SECOND_VIEW' && finiteBox(f.depthBox) && (second.view.heights || second.view.roofAnchored)) {
+    const b = toFrame(second.pic, p, f.depthBox)
+    if (inPicture(second.pic, b) && b.y1 - b.y0 > box.y1 - box.y0 &&
+        Math.abs(yOf(second.view.projection, b.y0) - yTop) <= 0.25) {
+      const facade = facadePx(m, second.view)
+      const other = compareHypotheses(second.pic.raster, b, undefined, { x0: Math.min(b.x0, facade.x0), x1: Math.max(b.x1, facade.x1) },
+        openingBoxes(m, second.view).map(o => o.box), tolPxOf(second.view))
+      if (other.winner === 'PROPOSED') {
+        witness = { view: second.view, box: b, pic: second.pic }
+        g = { ...other, why: 'confirmed on the perpendicular view: ' + other.why }
+      }
+    }
+  }
+  const top = witness.view === view ? yTop : r6(yOf(witness.view.projection, witness.box.y0))
   const gate = { winner: g.winner, proposedZ: g.proposed.z, ...(g.current ? { currentZ: g.current.z } : {}), nullBoxes: g.proposed.null.n, why: g.why }
   const ground = m.levels.slice().sort((x, y) => x.elevation - y.elevation)[0]
   const id = existing?.id ?? `chimney-fix-${view.side.toLowerCase()}-${stableShort(p.proposalId, (q) => m.chimneys.some((o) => o.id === q), `chimney-fix-${view.side.toLowerCase()}-`)}`
-  const record = { bound: { frameId: view.frameId, side: view.side, box, ids: [id], depth, values: { a0, a1, top: yTop, meet: yMeet } }, source: { frameId: pic.frameId, sourceByteHash: pic.sourceByteHash, crop: box }, gate }
+  const record = { bound: { frameId: view.frameId, side: view.side, box, ids: [id], depth, values: { a0, a1, top, meet: yMeet, ...(footprint !== depthFit ? { clearanceTrimM: r6(shift) } : {}) } }, source: { frameId: witness.pic.frameId, sourceByteHash: witness.pic.sourceByteHash, crop: witness.box }, gate }
   if (g.winner === 'CURRENT') return { status: 'REJECTED_BY_SOURCE', code: existing ? 'MODEL_BETTER_SUPPORTED' : 'SOURCE_SHOWS_NO_STACK', why: g.why, record }
   if (g.winner === 'UNDECIDED') return { status: 'NEEDS_EVIDENCE', code: 'SOURCE_UNDECIDED', why: g.why, record }
   const material = existing?.materialId ?? m.chimneys.find((c) => c.materialId)?.materialId ?? m.materials.find((x) => /chimney|brick/i.test(`${x.id} ${x.name}`))?.id
   const commands: BuildingCommand[] = [
     ...(existing ? [{ type: 'removeFeature' as const, targetId: existing.id, cascade: true }] : []),
-    { type: 'placeChimney', id, levelId: ground?.id ?? 'lvl-0', footprint, baseOffset: 0, height: r6(yTop - (ground?.elevation ?? 0)), ...(material ? { materialId: material } : {}) },
+    { type: 'placeChimney', id, levelId: ground?.id ?? 'lvl-0', footprint, baseOffset: 0, height: r6(top - (ground?.elevation ?? 0)), ...(material ? { materialId: material } : {}) },
   ]
-  return { commands, allowed: [`chimneys:${id}`, ...(existing ? m.roofOpenings.filter((o) => (o as { throughId?: string }).throughId === existing.id).map((o) => `roofOpenings:${o.id}`) : [])], expect: { kind: 'CHIMNEY', id, view, box }, record }
+  return { commands, allowed: [`chimneys:${id}`, ...(existing ? m.roofOpenings.filter((o) => (o as { throughId?: string }).throughId === existing.id).map((o) => `roofOpenings:${o.id}`) : [])], expect: { kind: 'CHIMNEY', id, view: witness.view, box: witness.box }, record }
 }
 function bindFinish(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
   const f = p.patch ?? {}
@@ -2118,7 +2160,7 @@ function bindAddDormer(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
   // main rise (analyzer-made, never offered to a reviewer); no picture to place it through and none to gate it against
   const read = p.origin === 'STRUCTURE' && f.dormerShares ? f.dormerShares : undefined
   if (!read && !finiteBox(f.box)) return { status: 'INVALID', code: 'NO_BOX', why: 'ADD_DORMER states the dormer\'s box in a source elevation (x0 < x1, y0 < y1)' }
-  if (f.dormerType !== 'GABLE' && f.dormerType !== 'SHED' && f.dormerType !== 'FLAT') return { status: 'INVALID', code: 'MISSING_FIELD', why: 'ADD_DORMER states its own roof (dormerType GABLE, SHED or FLAT)' }
+  if (f.dormerType !== 'GABLE' && f.dormerType !== 'EYEBROW' && f.dormerType !== 'SHED' && f.dormerType !== 'FLAT') return { status: 'INVALID', code: 'MISSING_FIELD', why: 'ADD_DORMER states its own roof (dormerType GABLE, SHED or FLAT)' }
   if (f.front !== 'FLUSH' && f.front !== 'SET_BACK') return { status: 'INVALID', code: 'MISSING_FIELD', why: 'ADD_DORMER states where its front stands (front FLUSH or SET_BACK)' }
   let placed: { pic: BindPicture; view: BindView; box: Box; pr: Projection } | undefined
   let side: Side
@@ -2206,7 +2248,8 @@ function bindAddDormer(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
   }
   if (!(eaveY > hostEaveY + 0.1) || !(topY > eaveY + (f.dormerType === 'FLAT' ? -1 : 0.05))) return { status: 'INVALID', code: 'NOT_ON_THE_SLOPE', why: `its own eaves at ${eaveY.toFixed(2)} m and top at ${topY.toFixed(2)} m do not stand on the slope of ${host.id} (eaves ${hostEaveY.toFixed(2)} m, top ${hostTop.toFixed(2)} m): y1 is the dormer's OWN eaves, above the main eaves`, record }
   let ridgeY: number | undefined
-  if (f.dormerType === 'GABLE') {
+  const crowned = f.dormerType === 'GABLE' || f.dormerType === 'EYEBROW'
+  if (crowned) {
     ridgeY = topY
     if (ridgeY > hostTop - B.ridgeClearM) {
       adjustments.push(`its ridge lowered ${(ridgeY - (hostTop - B.ridgeClearM)).toFixed(2)} m to stay ${B.ridgeClearM} m under the roof's`)
@@ -2232,13 +2275,13 @@ function bindAddDormer(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
   // `DORMER_EAVE_LIFT_MAX_M` too low to clear it — an estimate, or the slope built a little higher than drawn — are lifted
   // to clear it, named; more than that is not this slope's dormer
   const frontTop = roofPlaneTopAt(host, front.start.x, front.start.z)
-  const dropOf = (e: number): number => (f.dormerType === 'GABLE' && ridgeY !== undefined ? B.roofThicknessM / Math.cos(Math.atan((ridgeY - e) / ((a1 - a0) / 2))) : B.roofThicknessM)
+  const dropOf = (e: number): number => (crowned && ridgeY !== undefined ? B.roofThicknessM / Math.cos(Math.atan((ridgeY - e) / ((a1 - a0) / 2) * (f.dormerType === 'EYEBROW' ? 11 / 6 : 1))) : B.roofThicknessM)
   let lift = 0
   for (let k = 0; k < 3; k += 1) { const need = frontTop + dropOf(eaveY + lift) + 0.05 - eaveY; if (need > lift) lift = need }
   if (lift > 0) {
     if (lift > DORMER_EAVE_LIFT_MAX_M) return { status: 'INVALID', code: 'LAYOUT_REFUSED', why: `its eaves at ${eaveY.toFixed(2)} m stand ${lift.toFixed(2)} m too low to clear ${host.id} at its front (the slope stands at ${frontTop.toFixed(2)} m there): not a dormer of this slope`, record }
     const lifted = r6(eaveY + lift)
-    if (f.dormerType === 'GABLE' && ridgeY !== undefined && (Math.atan((ridgeY - lifted) / ((a1 - a0) / 2)) * 180) / Math.PI < B.pitchDeg[0]) return { status: 'INVALID', code: 'LAYOUT_REFUSED', why: `its eaves lifted to clear the slope at its front (${lifted.toFixed(2)} m) would leave its own slopes under ${B.pitchDeg[0]}°`, record }
+    if (crowned && ridgeY !== undefined && (Math.atan((ridgeY - lifted) / ((a1 - a0) / 2)) * 180) / Math.PI < B.pitchDeg[0]) return { status: 'INVALID', code: 'LAYOUT_REFUSED', why: `its eaves lifted to clear the slope at its front (${lifted.toFixed(2)} m) would leave its own slopes under ${B.pitchDeg[0]}°`, record }
     adjustments.push(`its eaves lifted ${lift.toFixed(2)} m (${eaveY.toFixed(2)} → ${lifted.toFixed(2)} m) to clear the slope at its front`)
     eaveY = lifted
   }
@@ -2268,8 +2311,20 @@ function bindAddDormer(ctx: Ctx, p: CorrectionProposal): Bound | Refusal {
   // the front's own rows only: the band over them is the slope beside the dormer, never the sky a hip leaves at the ridge
   const supFront = placed && frontBox ? supportOf(placed.pic.raster, frontBox, { ...bandX, y0: frontBox.y0, y1: frontBox.y1 }, claimsOf([frontBox]), tolPxOf(placed.view), false, claimsOf([frontBox])) : undefined
   const better = supFront && supFront.z !== null && (supBox?.z === null || supBox === undefined || supFront.z > supBox.z) ? supFront : supBox
-  const sup = better ?? { z: 0, supported: true, null: { n: 0, mode: undefined as "JOINT" | "CLAIMS_ROBUST" | "DISPLACED" | undefined } }
-  const gate = !placed ? { winner: 'PROPOSED' as HypothesisVerdict['winner'], proposedZ: null, nullBoxes: 0, why: 'stated by the structure read (its own shares of the side and of the rise): no picture to hold it against', measure: 'BOX' as const } : { winner: (sup.z === null ? 'UNDECIDED' : sup.supported ? 'PROPOSED' : sup.z < SUPPORT_Z_MIN - HYPOTHESIS_Z_MARGIN ? 'CURRENT' : 'UNDECIDED') as HypothesisVerdict['winner'], proposedZ: sup.z, nullBoxes: sup.null.n, ...(sup.null.mode ? { nullMode: sup.null.mode } : {}), why: sup.z === null ? 'too few same-size places on the roof band to judge' : sup.supported ? `the source draws an element of its own on the slope in the proposed box (z ${sup.z})` : `the source draws nothing distinct enough on the slope there (z ${sup.z})`, measure: 'BOX' as const }
+  // A glazed triangular front has no horizontal top edge. Test its actual
+  // two slopes against the same shape elsewhere in the registered roof band.
+  const crown = (() => {
+    if (!placed || !rowsBand || f.dormerType !== 'GABLE' || p.origin !== 'LOCAL' || better?.supported) return
+    const { x0, x1, y0, y1 } = placed.box
+    const poly: [number, number][] = [[x0, y1], [(x0 + x1) / 2, y0], [x1, y1]]
+    if (frontBox && f.front === 'FLUSH') {
+      poly.unshift([x0, frontBox.y1])
+      poly.push([x1, frontBox.y1])
+    }
+    return supportOfPolygon(placed.pic.raster, poly, { ...bandX, ...rowsBand }, claimsOf(frontBox ? [frontBox] : []), tolPxOf(placed.view))
+  })()
+  const sup = (crown?.supported ? crown : better) ?? { z: 0, supported: true, null: { n: 0, mode: undefined as "JOINT" | "CLAIMS_ROBUST" | "DISPLACED" | undefined } }
+  const gate = !placed ? { winner: 'PROPOSED' as HypothesisVerdict['winner'], proposedZ: null, nullBoxes: 0, why: 'stated by the structure read (its own shares of the side and of the rise): no picture to hold it against', measure: 'BOX' as const } : { winner: (sup.z === null ? 'UNDECIDED' : sup.supported ? 'PROPOSED' : sup.z < SUPPORT_Z_MIN - HYPOTHESIS_Z_MARGIN ? 'CURRENT' : 'UNDECIDED') as HypothesisVerdict['winner'], proposedZ: sup.z, nullBoxes: sup.null.n, ...(sup.null.mode ? { nullMode: sup.null.mode } : {}), why: sup.z === null ? 'too few same-size places on the roof band to judge' : sup.supported ? `the source draws an element of its own on the slope in the proposed box (z ${sup.z})` : `the source draws nothing distinct enough on the slope there (z ${sup.z})`, measure: crown?.supported ? 'POLYGON' as const : 'BOX' as const }
   const id = `dormer-${side.toLowerCase()}-${stableShort(p.proposalId, (q) => base.assemblies.some((a) => a.id === q), `dormer-${side.toLowerCase()}-`)}`
   const rec = { ...record, bound: { ...record.bound, hostId: host.id, ids: [id], values: { ...record.bound.values, alongFrom: a0, alongTo: a1, ...(ridgeY !== undefined ? { ridgeY } : {}), frontAcross: across } }, gate }
   if (gate.winner === 'CURRENT') return { status: 'REJECTED_BY_SOURCE', code: 'SOURCE_SHOWS_NO_DORMER', why: gate.why, record: rec }

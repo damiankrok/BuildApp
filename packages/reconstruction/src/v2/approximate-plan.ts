@@ -40,7 +40,7 @@ import { builtFootprintM2 } from '../layout-gate.js'
 import { composeStructuralLayout } from '../structural.js'
 import type { StructuralPassOptions, StructuralPassResult } from '../structural.js'
 import { worldFrameFrom } from './frame.js'
-import { pierSheet } from './fragmented-walls.js'
+import { pierCoverage, pierSheet } from './fragmented-walls.js'
 import { scaleFromPublishedExtent, scaleFromPublishedFootprint } from './published-scale.js'
 import type { PublishedScaleRefusal } from './published-scale.js'
 
@@ -266,6 +266,12 @@ export function approximatePlan(options: StructuralPassOptions, incumbent: Struc
   const frames = lowestPlanFrames(options)
   const baseFrame = incumbent.draft.base?.frame ?? frames[0]
 
+  // Compare readings on the same ink. A plan with no published area can
+  // otherwise accept just one closed room before reaching the pier reading.
+  const base = incumbent.draft.base
+  const image = published === undefined && base ? options.raster(base.frame) : undefined
+  const piers = image && base ? pierSheet(image, base.mask) : undefined
+  const drawings: { incomplete?: { c: Candidate; coverage: number } } = {}
   const consistencyOf = (c: Candidate): ApproximatePlan['consistency'] => {
     const builtM2 = builtFootprintM2(c.result.layout.storeys, c.result.layout.footprintRegions)
     const figureChose = held.deferred !== undefined && held.deferred.c !== c
@@ -302,6 +308,15 @@ export function approximatePlan(options: StructuralPassOptions, incumbent: Struc
     if (refusal) {
       tried.push({ basis, outcome: refusal })
       return undefined
+    }
+    if (piers && c.frameId === base?.frame.id && c.result.draft.base?.frame.id === c.frameId) {
+      const bodies = c.result.draft.footprintRegions.flatMap((r) => r.frameId === c.frameId && r.kind === 'BUILT' && r.pixelRect ? [r.pixelRect] : [])
+      const coverage = pierCoverage(piers.sheet, piers.cluster, bodies)
+      if (coverage !== undefined && coverage < 0.75) {
+        if (!drawings.incomplete || coverage > drawings.incomplete.coverage) drawings.incomplete = { c, coverage }
+        tried.push({ basis, outcome: `STANDS but explains only ${Math.round(coverage * 100)}% of the drawn wall runs` })
+        return undefined
+      }
     }
     const consistency = consistencyOf(c)
     const far = c.scaleSource !== 'PAGE_FIGURE' && consistency.share !== undefined && Math.abs(consistency.share - 1) > APPROXIMATE_CONSISTENT_SHARE
@@ -431,6 +446,10 @@ export function approximatePlan(options: StructuralPassOptions, incumbent: Struc
   } else tried.push({ basis: 'PUBLISHED_FOOTPRINT', outcome: 'NOT_PUBLISHED' })
 
   // a reading that stands but lies far from the page's figure is better than the bare outline
+  const incomplete = drawings.incomplete
+  if (incomplete && !held.deferred) {
+    return finish(incomplete.c, consistencyOf(incomplete.c), `only ${Math.round(incomplete.coverage * 100)}% wall coverage, no more complete reading stood`)
+  }
   const deferred = held.deferred
   // nothing else stood: the figure ordered the readings and chose none, so the mismatch it reports is its own check
   if (deferred) return finish(deferred.c, { ...deferred.consistency, independent: deferred.c.scaleSource !== 'PAGE_FIGURE', figureChose: false }, `it was tried after the others because it lies beyond the ${Math.round(APPROXIMATE_CONSISTENT_SHARE * 100)} % band of the published footprint, and no other reading stood`)

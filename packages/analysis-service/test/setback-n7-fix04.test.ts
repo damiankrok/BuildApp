@@ -30,8 +30,14 @@ const CASES: Record<string, SyntheticHouse> = {
 
 const publisher = syntheticPublisher({ projects: Object.entries(CASES).map(([code, house]) => ({ code, title: house.name, house })) })
 const run = (code: string) => runAnalysis({ kind: 'URL', url: publisher.pageUrl(code) }, { adapters: [publisher.adapter], deps: publisher.deps, cache: memoryByteCache(), now: () => new Date('2026-01-01T00:00:00Z') })
-const runs = Object.fromEntries(Object.keys(CASES).map((c) => [c, run(c)])) as Record<string, ReturnType<typeof run>>
-for (const p of Object.values(runs)) p.catch(() => undefined)
+// Start each analysis inside its test. Launching all seven while Vitest collects
+// the file blocks the worker's snapshot handshake on a two-core machine.
+const runs = new Map<string, ReturnType<typeof run>>()
+function resultFor(code: string) {
+  const result = runs.get(code) ?? run(code)
+  runs.set(code, result)
+  return result
+}
 
 type Out = Awaited<ReturnType<typeof run>>
 const sound = ({ result, sceneText }: Out): void => {
@@ -46,7 +52,7 @@ const READING_M = 0.05
 describe('N7-FIX-04 (A): a set-back garage is built to its own face', () => {
   for (const s of SETBACKS) {
     it(`set back ${s.toFixed(2)} m: the house 8.40 × 10.20, the garage 3.60 × 6.00 from ${s.toFixed(2)} m behind its front, the gate on its own front`, async () => {
-      const o = await runs[`s${Math.round(s * 100)}`]
+      const o = await resultFor(`s${Math.round(s * 100)}`)
       const { building } = o.reconstruction
       const main = building.masses.find((m) => m.id === 'main')
       const garage = building.masses.find((m) => m.role === 'ATTACHED')
@@ -73,7 +79,7 @@ describe('N7-FIX-04 (A): a set-back garage is built to its own face', () => {
 
 describe('N7-FIX-04 (B/C): a chosen layout holding a BLOCKING reason is not complete', () => {
   it('the silhouette check holds the step BLOCKING: the model is built and kept, and the preview says partial, with the reason', async () => {
-    const o = await runs.blocking
+    const o = await resultFor('blocking')
     expect(o.reconstruction.layout.gate.status).toBe('STRUCTURAL_LAYOUT_REJECTED')
     expect(o.result.preview.outcome).toBe('PARTIAL_3D_PREVIEW')
     expect(o.result.preview.partial?.layoutBlocking?.map((b) => b.code)).toEqual(['STRUCTURE_SILHOUETTE_DISAGREES'])
@@ -89,7 +95,7 @@ describe('N7-FIX-04 (B/C): a chosen layout holding a BLOCKING reason is not comp
   })
 
   it('a run with nothing unresolved says COMPLETE, and that its coverage is of its own accepted reading', async () => {
-    const o = await runs.s0
+    const o = await resultFor('s0')
     const c = o.result.preview.completeness
     expect(c?.verdict).toBe('COMPLETE')
     expect(c?.decomposition.basis).toBe('ACCEPTED_DECOMPOSITION')

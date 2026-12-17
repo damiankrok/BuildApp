@@ -67,7 +67,9 @@ import { lumaOf } from './openings-v2.js'
 import { DOOR_MAX_WIDTH_M, FRENCH_WINDOW_NOTE, calloutOwners, passageHead, stepOutDoors } from './opening-reading.js'
 import type { CalloutOwnerGap } from './opening-reading.js'
 import { decideRidgeAxis } from './ridge-axis.js'
-import type { OpeningV2, WallHost } from './openings-v2.js'
+import { recessedEntrance } from './recessed-entrance.js'
+import type { OpeningReadingInput, OpeningV2, WallHost } from './openings-v2.js'
+import { lowerProfile, shedLayout } from './lower-roof.js'
 import { planeAt as roofPlaneAt, planeRoofLayout, rooflightPlaneKey } from './plane-roof.js'
 import type { AttachedRoofForm } from './attached-roof-form.js'
 import type { PlaneRoofKey, RoofEnd } from './plane-roof.js'
@@ -121,7 +123,7 @@ import type { FeatureQualityReport } from './quality.js'
 import { repairFromResiduals, verifyAgainstViews } from './verify.js'
 import type { RepairTrace, SourceViewResidual } from './verify.js'
 import { dominantTone, lumaAt, neutralBands, topNeutralInkRow } from './scan.js'
-import { approximateRidgeDatum, levelDatumsAbovePublishedHeight, printedTerrainOf, topDatumBelowPublishedHeight } from './roof-datum.js'
+import { ridgeForUnmeasuredAxis, levelDatumsAbovePublishedHeight, printedTerrainOf, topDatumBelowPublishedHeight } from './roof-datum.js'
 import { viewAudit } from './view-audit.js'
 import { measureOpeningOnView, scanFacadeOpenings } from './facade-openings.js'
 import type { FacadeBand, FacadeView, FacadeOpeningReading, FacadeOpeningRejection } from './facade-openings.js'
@@ -336,7 +338,8 @@ export const PARTY_GAP_NOT_A_DOOR_M = 2 * DOOR_MAX_WIDTH_M
 // (`body-registration.ts`, views of kind BODY_OUTLINE, the unlabelled sides placed by the better fit); an attached body
 // standing behind another and no taller than its walls' head no longer hides it on a view; a gable frame is read at the
 // ends of a ridge along either axis, and only where the plan draws its returns.
-export const SOLVER_V2_VERSION = '2.47.0' as const
+// 2.48.0: independent elevation tones and lower roofs from the fascia drawn against a taller body.
+export const SOLVER_V2_VERSION = '2.48.0' as const
 
 /** 005L: two pieces of one storey's footprint nearer than a room's narrowest span (`minBodySpanM`, never under 1 m) meet. */
 const PIECES_MEET_M = 1
@@ -1058,7 +1061,7 @@ export function reconstructV2(options: ReconstructionV2Options): ReconstructionV
   // wall and pitch, checked against the published building height (`roof-datum.ts`). It feeds the roof and the top
   // storey only; the elevations stay registered on printed datums alone.
   const mainSupport = layout.roofSupports.find((r) => r.massId === main.sourceMassId)
-  const approximateRidge = approximateRidgeDatum({
+  const { result: approximateRidge, axis: approximateAxis } = ridgeForUnmeasuredAxis({
     printedRidgeY: ridgeY,
     roof: mainSupport ? { kind: mainSupport.kind, pitchDeg: mainSupport.pitchDeg?.value, pitchAuthority: mainSupport.authority, ridgeAxis: mainSupport.ridgeAxis } : undefined,
     body: main,
@@ -1071,7 +1074,7 @@ export function reconstructV2(options: ReconstructionV2Options): ReconstructionV
     ...(topStorey === 0 && masses.every((m) => Math.max(...m.storeys) === 0) && !planStoreyRoles.has('UPPER') && !planStoreyRoles.has('ATTIC') ? { singleStoreyWalls: { heightM: levels.heights[groundAt] ?? CONVENTIONS.storeyHeight, printed: levels.measured && levels.heightBasis[groundAt] === 'PRINTED_DIFFERENCE' } } : {}),
     // B1 (A1 #7): a house of more storeys, or one whose page prints no height, keeps an approximate roof datum
     ...(options.approximatePlan !== 'OFF' ? { upperWalls: { role: planStoreyRoles.has('ATTIC') ? ('ATTIC' as const) : ('FULL' as const), heightM: levels.heights[groundAt + topStorey] ?? CONVENTIONS.storeyHeight, printed: levels.measured && levels.heightBasis[groundAt + topStorey] === 'PRINTED_DIFFERENCE', ...(levels.eaves !== undefined ? { sectionEavesY: levels.eaves } : {}) } } : {}),
-  })
+  }, options.approximatePlan !== 'OFF' && levels.eaves === undefined && mainSupport?.eaveLevelM === undefined && mainSupport?.ridgeLevelM === undefined)
   const roofDatum = approximateRidge.ok ? approximateRidge.datum : undefined
   const roofRidgeY = ridgeY ?? roofDatum?.ridgeY
   if (roofDatum) {
@@ -1330,7 +1333,7 @@ export function reconstructV2(options: ReconstructionV2Options): ReconstructionV
       const raster = frame ? options.raster(frame) : undefined
       if (!frame || !raster) continue
       const allBands = neutralBands(raster, r.extent)
-      const band = allBands
+      let band = allBands
         .filter((b) => b.share >= WALL_BAND_MIN_SHARE && b.x1 - b.x0 >= WALL_BAND_MIN_WIDTH * (r.extent.x1 - r.extent.x0))
         .sort((a, b) => b.x1 - b.x0 - (a.x1 - a.x0) || a.x0 - b.x0)[0]
       options.debug?.(`corner-registration ${r.side} ${r.frameId} extent ${r.extent.x0},${r.extent.y0}..${r.extent.x1},${r.extent.y1} bands ${allBands.map((b) => `${b.x0}..${b.x1}@${b.share.toFixed(2)}`).join(' ')} -> ${band ? `${band.x0}..${band.x1}` : 'none'}`)
@@ -1341,6 +1344,19 @@ export function reconstructV2(options: ReconstructionV2Options): ReconstructionV
       if (refusedBy) viewRefusals.delete(r.frameId)
       const frontRear = r.side === 'FRONT' || r.side === 'REAR'
       const span = frontRear ? { a0: world.walled.x0, a1: world.walled.x1 } : { a0: world.walled.z0, a1: world.walled.z1 }
+      // If the wall run would make the estimated roof nearly twice the
+      // drawn height, check for a faded neighbouring half. Keep the whole
+      // run unless the visible half independently restores the aspect ratio.
+      if (frontRear && roofDatum) {
+        const height = r.extent.y1 - r.extent.y0
+        const rise = roofDatum.ridgeY - (terrain ?? 0)
+        const ratio = (band.x1 - band.x0) * rise / ((span.a1 - span.a0) * height)
+        const twin = ratio > 1.65 && ratio < 2.4 ? readTwinHalf(raster, { ...r.extent, x0: band.x0, x1: band.x1 }) : undefined
+        if (twin) {
+          band = { ...band, x0: twin.extent.x0, x1: twin.extent.x1 }
+          step({ stage: 'registration', what: 'the sheltered unit of a paired elevation', method: 'DISCRETE_SELECTION', detail: twin.why, inputs: 2, outputs: 1 })
+        }
+      }
       const mpp = round6((span.a1 - span.a0) / (band.x1 - band.x0))
       const alongSign: 1 | -1 = r.side === 'FRONT' || r.side === 'RIGHT' ? 1 : -1
       const groundY = terrain ?? 0
@@ -1363,7 +1379,7 @@ export function reconstructV2(options: ReconstructionV2Options): ReconstructionV
   // ---------------------------------------------------------------------------
   // G1. the main roof and whether it covers the zones
   // ---------------------------------------------------------------------------
-  const support = layout.roofSupports.find((r) => r.massId === main.sourceMassId)
+  const support = mainSupport && approximateAxis ? { ...mainSupport, ridgeAxis: approximateAxis } : mainSupport
   let mainRoof: BuildingV2['mainRoof']
   // E13: the section's eaves reading, when it was needed early to tell an eaves' lip from the walls' head
   let earlyEaves: { across: number; reading: ReturnType<typeof readEavesOverhang> } | undefined
@@ -2361,7 +2377,11 @@ export function reconstructV2(options: ReconstructionV2Options): ReconstructionV
         // N7-P2R: no wall of its own on the side it shares: the other body's wall is read for that side's doors
         if (m.openSide === facade) continue
         const host = wallHostOf(m, index, facade)
-        const found = readWallOpenings({ ...(options.featureTrace ? { trace: options.featureTrace } : {}), gaps: facadeGaps.get(`${m.id}:${index}:${facade}`), calloutOwners: ownersByStorey.get(index), onBandViewAccepted: (frameId) => acceptedBandViews.add(frameId), plan: entry.frame, planRaster: entry.raster, host, wallThicknessM: m.wallThicknessM ?? T, callouts, views: [...viewsOf(facade).filter((v) => !openingHeightRefused.has(v.view.registration.frameId) || openingViewOverrides.has(v.view.registration.frameId)), ...openingOnlyViews.filter((v) => v.view.side === (facade === 'WEST' ? 'LEFT' : facade === 'EAST' ? 'RIGHT' : facade))].map((v) => openingViewOverrides.get(v.view.registration.frameId) ?? v), attachedSingleStorey: m.role === 'ATTACHED' && m.storeys.length === 1, onRefused: (r) => gap({ what: `the gap ${r.interval[0].toFixed(2)}..${r.interval[1].toFixed(2)} on the ${facade.toLowerCase()} wall of ${m.id}, storey ${index}`, reason: r.why, status: 'REFUSED', observationIds: [], evidenceIds: [] }), ...(vehicleMouths.has(`${m.id}:${facade}`) && index === 0 ? { vehicleMouth: vehicleMouths.get(`${m.id}:${facade}`) } : {}), ...(index === 0 ? { garageRooms: garagesOf(m, r) } : {}), ...(garageStated ? { garageStated: true } : {}), faceViews: viewsOf(facade).filter((v) => openingHeightRefused.has(v.view.registration.frameId)), ...(terrain !== undefined ? { groundErrorByFrame: new Map([...elevations, ...bandRegistrations.values()].map((e) => [e.frameId, round6(Math.abs(e.bottomY - terrain))])) } : {}), index: hostIndex++ })
+        const wallInput: OpeningReadingInput = { ...(options.featureTrace ? { trace: options.featureTrace } : {}), gaps: facadeGaps.get(`${m.id}:${index}:${facade}`), calloutOwners: ownersByStorey.get(index), onBandViewAccepted: (frameId) => acceptedBandViews.add(frameId), plan: entry.frame, planRaster: entry.raster, host, wallThicknessM: m.wallThicknessM ?? T, callouts, views: [...viewsOf(facade).filter((v) => !openingHeightRefused.has(v.view.registration.frameId) || openingViewOverrides.has(v.view.registration.frameId)), ...openingOnlyViews.filter((v) => v.view.side === (facade === 'WEST' ? 'LEFT' : facade === 'EAST' ? 'RIGHT' : facade))].map((v) => openingViewOverrides.get(v.view.registration.frameId) ?? v), attachedSingleStorey: m.role === 'ATTACHED' && m.storeys.length === 1, onRefused: (r) => gap({ what: `the gap ${r.interval[0].toFixed(2)}..${r.interval[1].toFixed(2)} on the ${facade.toLowerCase()} wall of ${m.id}, storey ${index}`, reason: r.why, status: 'REFUSED', observationIds: [], evidenceIds: [] }), ...(vehicleMouths.has(`${m.id}:${facade}`) && index === 0 ? { vehicleMouth: vehicleMouths.get(`${m.id}:${facade}`) } : {}), ...(index === 0 ? { garageRooms: garagesOf(m, r) } : {}), ...(garageStated ? { garageStated: true } : {}), faceViews: viewsOf(facade).filter((v) => openingHeightRefused.has(v.view.registration.frameId)), ...(terrain !== undefined ? { groundErrorByFrame: new Map([...elevations, ...bandRegistrations.values()].map((e) => [e.frameId, round6(Math.abs(e.bottomY - terrain))])) } : {}), index: hostIndex++ }
+        const ordinary = readWallOpenings(wallInput)
+        const found = facade === 'FRONT' && index === 0 && m.id === main.id
+          ? recessedEntrance(wallInput, masses, ordinary)
+          : ordinary
         const faceIndex = hostIndex - 1
         // N8-02B: over a stretch this face shares as one wall, the gaps are read on that wall (below, or by its host)
         const shared = partyWalls.filter((p) => p.storeyIndex === index && ((p.hostMassId === m.id && p.hostFacade === facade) || (p.otherMassId === m.id && OPPOSITE_SIDE[p.hostFacade] === facade)))
@@ -2639,6 +2659,7 @@ export function reconstructV2(options: ReconstructionV2Options): ReconstructionV
       } else gap({ what: 'the eaves projection of the main roof', reason: 'the section does not draw both eaves past the walls along a slope of the stated pitch, in agreement: the roof ends at the walls', status: 'AMBIGUOUS', observationIds: [], evidenceIds: [] })
     }
   }
+  const lowerPlanes: PlaneRoofV2[] = []
   const pitchedAttachedRoofs: BuildingV2['pitchedAttachedRoofs'] = []
   // v3.53.4: wings under the eaves line the main body's roof is drawn with (`RoofExtent`): each with the rectangle its
   // roof stands on — the wing and the strip of the main body behind it, through to that body's far face
@@ -2753,6 +2774,37 @@ export function reconstructV2(options: ReconstructionV2Options): ReconstructionV
     // its own walls' head. Which body the second pitch belongs to and which way its ridge runs are not printed: a
     // DISPLAY_ASSUMPTION, named, built as the elevations' gable is (`attachedGableLayout`).
     const secondPitch = (options.statedRoofPitchesDeg ?? []).find((p) => !mainRoof || Math.abs(p - mainRoof.pitchDeg) >= 3)
+    if (mainRoof && formKind !== 'FLAT' && Math.max(...whole.storeys) < topStorey) {
+      const host = rectAt(main, topStorey)
+      const profile = lowerProfile(views, m, host, l.wallTop, secondPitch)
+      if (profile) {
+        const { ridgeAxis, pitchDeg, lowAtMin, why } = profile
+        const eaveY = round6(l.wallTop + Math.max(0.15, mainRoof.buildUpVerticalM))
+        const ends: PlaneRoofV2['ends'] = { min: profile.kind === 'HIP' && lowAtMin ? 'HIP' : 'GABLE', max: profile.kind === 'HIP' && !lowAtMin ? 'HIP' : 'GABLE' }
+        const lower = profile.kind === 'SHED' ? shedLayout(m, ridgeAxis, pitchDeg, eaveY, lowAtMin) : planeRoofLayout(m, ridgeAxis, pitchDeg, eaveY, ends)
+        if (lower.ridgeY < mainRoof.ridgeY - 0.3 && (profile.kind === 'HIP' || lower.ridgeY <= mainRoof.eaveY + 0.25)) {
+          const featureId = feature('ATTACHED_ROOF', `roof-${m.id}`, {
+            pitchDeg: { value: pitchDeg, low: pitchDeg - 3, high: pitchDeg + 3, unit: 'deg' },
+            eaveY: { value: eaveY, low: eaveY - 0.3, high: eaveY + 0.3 },
+            ridgeY: { value: lower.ridgeY, low: lower.ridgeY - 0.5, high: lower.ridgeY + 0.5 },
+          }, [], 'ASSUMED_FOR_RENDERING', why)
+          lowerPlanes.push({ massId: m.id, ridgeAxis, pitchDeg, eaveY, ridgeY: lower.ridgeY, ends, thicknessM: mainRoof.thicknessM,
+            layout: lower, featureId, provenance: 'ASSUMED_FOR_RENDERING', why })
+          relate('SUPPORTS', m.featureId, featureId, 'the lower body carries the roof drawn on the elevation')
+          // A projection over a porch must not also cover a separately roofed wing.
+          const f = mainRoof.footprint
+          if (profile.kind !== 'HIP' && mainRoof.ridgeAxis !== ridgeAxis) {
+            if (ridgeAxis === 'Z' && lowAtMin) f.x0 = Math.max(f.x0, host.x0)
+            if (ridgeAxis === 'Z' && !lowAtMin) f.x1 = Math.min(f.x1, host.x1)
+            if (ridgeAxis === 'X' && lowAtMin) f.z0 = Math.max(f.z0, host.z0)
+            if (ridgeAxis === 'X' && !lowAtMin) f.z1 = Math.min(f.z1, host.z1)
+          }
+          gap({ what: `the roof over ${m.id}`, reason: why, status: 'AMBIGUOUS', observationIds: [], evidenceIds: [] })
+          step({ stage: 'roof-details', what: `the lower roof over ${m.id}`, method: 'DISCRETE_SELECTION', detail: why, inputs: views.length, outputs: 1 })
+          continue
+        }
+      }
+    }
     options.debug?.(`second pitch for ${m.id}: stated ${JSON.stringify(options.statedRoofPitchesDeg ?? [])}, form ${formKind ?? 'none'}, storeys ${whole.storeys.join('/')} of top ${topStorey}, wall head ${l.wallTop} against the main eaves ${mainRoof?.eaveY}`)
     if (secondPitch !== undefined && mainRoof && formKind !== 'FLAT' && (Math.max(...whole.storeys) < topStorey || l.wallTop < mainRoof.eaveY - 0.3)) {
       const mainRect = rectAt(main, topStorey)
@@ -3536,6 +3588,7 @@ export function reconstructV2(options: ReconstructionV2Options): ReconstructionV
       }
     }
   }
+  if (lowerPlanes.length) planeRoofs = [...(planeRoofs ?? []), ...lowerPlanes]
   // N8-03C: a doorway in a shared wall the main slope over it was too low for, against the roof as it will be built:
   // where a roof attached to the other body runs over the main slope along valleys, the slope is cut away under it
   // (`valley-cut.ts`) and the wall rises to that roof's underside. The door is cut where the built roof leaves room for

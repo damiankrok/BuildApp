@@ -312,7 +312,7 @@ function createDormer(h: ArchitectureHelpers, c: Extract<ArchitectureCommand, { 
   }
   const localRoofId = `${id}-roof-assembly`
   const planes = [...planeId.values()]
-  const classification = c.dormerType === 'GABLE' ? 'GABLE' : c.dormerType === 'SHED' ? 'SHED' : 'FLAT'
+  const classification = c.dormerType === 'EYEBROW' ? 'COMPOSITE' : c.dormerType
   h.add('assemblies', 'assembly', { id: localRoofId, kind: 'ROOF', evidence: ev, classification, planeIds: planes, edgeIds, openingIds: [], dormerIds: [], chimneyIds: [], trimIds: [], hostIds: [host.id], quality: 'COMPLETE' })
   const dormer: Assembly = {
     id,
@@ -342,7 +342,7 @@ function createDormer(h: ArchitectureHelpers, c: Extract<ArchitectureCommand, { 
     rel('MEETS', p, host.id)
   }
   // each dormer plane bears on the cheek under its eave: L on the left cheek, R on the right, a single plane on both
-  const cheekOf = (key: string): string[] => (key === 'L' ? [cheekIds[0]] : key === 'R' ? [cheekIds[1]] : cheekIds)
+  const cheekOf = (key: string): string[] => (key === 'L' ? [cheekIds[0]] : key === 'R' ? [cheekIds[1]] : key.startsWith('Arc') ? [] : cheekIds)
   for (const p of L.planes) for (const ch of cheekOf(p.key)) rel('SUPPORTED_BY', planeId.get(p.key) as string, ch)
   if (c.hostRoofAssemblyId) {
     const roof = m.assemblies.find((a) => a.id === c.hostRoofAssemblyId)

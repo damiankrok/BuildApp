@@ -172,3 +172,13 @@ describe('EXTERIOR-COMPLETE: the finish of each storey is its own reading', () =
   })
 })
 
+
+it('keeps the light entrance face independent of the darker rear wall', () => {
+  const [ground] = readMassTones([MASS], [
+    { view: view(), raster: raster([{ from: 0, to: 3, rgb: WHITE }]) },
+    { view: { ...view(), side: 'REAR' }, raster: raster([{ from: 0, to: 3, rgb: [45, 45, 45] }]) },
+  ], [], [], LEVELS)
+  expect(ground.faces?.FRONT?.tone).toBe('LIGHT')
+  expect(ground.faces?.REAR?.tone).toBe('DARK')
+  expect(ground.faces?.WEST).toBeUndefined()
+})

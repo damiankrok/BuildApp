@@ -127,6 +127,7 @@ export function readMassTones(masses: readonly MassV2[], views: ReadonlyArray<{ 
       if (gableTop - y0 < MASS_TONE_MIN_BAND_M) continue
       const rels: number[] = []
       const used: string[] = []
+      const faces: NonNullable<MassToneV2['faces']> = {}
       views.forEach(({ view, raster }, vi) => {
         const white = whites[vi]
         const facade = view.side === 'LEFT' ? 'WEST' : view.side === 'RIGHT' ? 'EAST' : view.side
@@ -147,8 +148,8 @@ export function readMassTones(masses: readonly MassV2[], views: ReadonlyArray<{ 
             const oFace = facade === 'FRONT' ? o.z0 : facade === 'REAR' ? o.z1 : facade === 'WEST' ? o.x0 : o.x1
             return facade === 'FRONT' || facade === 'WEST' ? oFace < faceAt - 0.05 : oFace > faceAt + 0.05
           })
-        // A recess on this side at this storey sets this face back over its open intervals.
-        const recessed = (a: number): boolean => recesses.some((r) => r.storeyIndex === storey && r.side === facade && r.open.some((o) => a > o.from - 0.05 && a < o.to + 0.05))
+        // Only the mouth loses its finish. The wall at the back is itself visible.
+        const recessed = (a: number): boolean => recesses.some((r) => r.storeyIndex === storey && r.side === facade && Math.abs(r.mouthAt - faceAt) < 0.05 && r.open.some((o) => a > o.from - 0.05 && a < o.to + 0.05))
         const inOpening = (a: number): boolean => openings.some((o) => o.facade === facade && o.storeyIndex === storey && o.massId === m.id && a > o.interval[0] - 0.15 && a < o.interval[1] + 0.15)
         const behindBalcony = (a: number): boolean => storey > 0 && (context.balconies ?? []).some((b) => b.storeyIndex === storey && b.side === facade && (alongX ? a > b.x0 - 0.15 && a < b.x1 + 0.15 : a > b.z0 - 0.15 && a < b.z1 + 0.15))
         let samples = 0
@@ -165,11 +166,16 @@ export function readMassTones(masses: readonly MassV2[], views: ReadonlyArray<{ 
           }
         }
         if (samples >= 50) used.push(view.side.toLowerCase())
+        // A sliver behind another body is insufficient evidence to repaint the entire wall.
+        if (samples >= 100 && samples > (faces[facade]?.samples ?? 0)) {
+          const { tone, share } = familyOf(rels.slice(-samples))
+          faces[facade] = { tone, share, samples }
+        }
       })
       if (rels.length < 100) continue
       const { tone, share, median: med } = familyOf(rels)
       const where = storey === 0 ? 'its open ground-storey faces' : `its open faces on storey ${storey}`
-      out.push({ massId: m.id, ...(storey === 0 ? {} : { storeyIndex: storey }), tone, share, views: used.length, why: `the median of ${rels.length} samples of ${where} on the ${used.join(', ')} render${used.length === 1 ? '' : 's'} is ${Math.round(med * 100)} % of the render's white: ${tone.toLowerCase()} (${Math.round(share * 100)} % of the samples read ${tone.toLowerCase()})` })
+      out.push({ massId: m.id, ...(Object.keys(faces).length ? { faces } : {}), ...(storey === 0 ? {} : { storeyIndex: storey }), tone, share, views: used.length, why: `the median of ${rels.length} samples of ${where} on the ${used.join(', ')} render${used.length === 1 ? '' : 's'} is ${Math.round(med * 100)} % of the render's white: ${tone.toLowerCase()} (${Math.round(share * 100)} % of the samples read ${tone.toLowerCase()})` })
     }
   }
   return out

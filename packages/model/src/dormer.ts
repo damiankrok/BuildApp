@@ -27,7 +27,7 @@ import type { PlanPolygon, Vec2, Vec3 } from './geometry-types.js'
 import { roofPlaneDrop, roofPlaneSlope, roofPlaneTopAt } from './roof-plane.js'
 import type { RoofEdgeKind, RoofPlane, WallPanelProfilePoint } from './schema.js'
 
-export type DormerType = 'GABLE' | 'SHED' | 'FLAT'
+export type DormerType = 'GABLE' | 'SHED' | 'FLAT' | 'EYEBROW'
 
 export type DormerSpec = {
   type: DormerType
@@ -47,7 +47,7 @@ export type DormerSpec = {
 }
 
 /** A dormer plane: L / R for a gable dormer, S for a shed, F for a flat one. */
-export type DormerPlaneKey = 'L' | 'R' | 'S' | 'F'
+export type DormerPlaneKey = 'L' | 'R' | 'S' | 'F' | `Arc${number}`
 
 export type DormerLayout = {
   /** Unit vector across the slope (front start → end) and the host downslope. */
@@ -115,6 +115,44 @@ export function layoutDormer(spec: DormerSpec): DormerLayoutResult {
   /** Where along w the dormer roof dies into the host, at a = 0 (and a = W, by symmetry). */
   let wSide: number
   let wallTopMax: number
+
+  // Wole oko. A continuous parabolic crown approximated by a fan of narrow
+  // strips. Each strip ends exactly at the host. A common vertical soffit
+  // drop keeps adjacent undersides joined as the pitch changes.
+  if (spec.type === 'EYEBROW') {
+    const crown = spec.ridgeY
+    if (crown === undefined || !(crown > eaveY + 1e-6)) return { ok: false, reason: 'an eyebrow needs a crown above its eaves' }
+    const count = 12
+    const step = W / count
+    const top = (i: number) => eaveY + 4 * (crown - eaveY) * (i / count) * (1 - i / count)
+    const meet = (i: number) => (top(i) - frontY) / tanH
+    const key = (i: number): DormerPlaneKey => i === 0 ? 'L' : i === count - 1 ? 'R' : `Arc${i}`
+    const drop = tr * Math.hypot(1, (top(1) - eaveY) / step)
+    if (eaveY - drop <= frontY + 1e-3) return { ok: false, reason: 'the eyebrow soffit does not clear its host' }
+    cutOutline = [P(0, 0), P(W, 0)]
+    for (let i = 0; i < count; i++) {
+      const a = i * step
+      const b = (i + 1) * step
+      const slope = (top(i + 1) - top(i)) / step
+      const pitchDeg = Math.atan(Math.abs(slope)) * 180 / Math.PI
+      if (pitchDeg > 85) return { ok: false, reason: 'eyebrow pitch exceeds the roof plane limit' }
+      const sign = -Math.sign(slope)
+      planes.push({ key: key(i), boundary: [P(a, -o), P(b, -o), P(b, meet(i + 1)), P(a, meet(i))],
+        datum: P3(a, 0, top(i)), pitchDeg, downslope: { x: sign * u.x, z: sign * u.z }, thickness: drop / Math.hypot(1, slope) })
+      edges.push({ key: `valley-${i}`, kind: 'VALLEY', planes: [key(i), 'HOST'], start: P3(a, meet(i), top(i)), end: P3(b, meet(i + 1), top(i + 1)) })
+      edges.push({ key: `verge-${i}`, kind: 'VERGE', planes: [key(i)], start: P3(a, -o, top(i)), end: P3(b, -o, top(i + 1)) })
+      if (i > 0) edges.push({ key: `arc-${i}`, kind: 'RIDGE', planes: [key(i - 1), key(i)], start: P3(a, -o, top(i)), end: P3(a, meet(i), top(i)) })
+    }
+    for (let i = count; i >= 0; i--) cutOutline.push(P(i * step, meet(i)))
+    wSide = meet(0)
+    for (const i of [0, count]) edges.push({ key: `eave-${i}`, kind: 'EAVE', planes: [key(i ? count - 1 : 0)], start: P3(i * step, -o, eaveY), end: P3(i * step, wSide, eaveY) })
+    frontUndersideAt = (a) => {
+      const i = Math.max(0, Math.min(count - 1, Math.floor(a / step)))
+      return top(i) + (a / step - i) * (top(i + 1) - top(i)) - drop
+    }
+    wallTopMax = crown - drop
+    return finish(Math.min(wSide, wSide + (dropH - drop) / tanH), () => eaveY - drop)
+  }
 
   if (spec.type === 'GABLE') {
     const ridgeY = spec.ridgeY

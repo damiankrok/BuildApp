@@ -100,6 +100,19 @@ function kneeWallOf(metrics: Pick<MetricEvidenceSet, 'evidence'>): { m: number; 
   return { m: values[0], id: read[0].id }
 }
 
+// The layout's default (long-way) axis sometimes makes the stated height
+// impossible. Only use the perpendicular span when independent printed facts
+// corroborate it and neither ridge nor eave fixed the layout's axis.
+export function ridgeForUnmeasuredAxis(input: ApproximateRidgeInput, allowTurn: boolean) {
+  const first = approximateRidgeDatum(input)
+  const roof = input.roof
+  if (first.ok || !allowTurn || !roof?.ridgeAxis || roof.kind !== 'GABLE' || input.printedRidgeY !== undefined) return { result: first }
+  const axis = roof.ridgeAxis === 'X' ? 'Z' as const : 'X' as const
+  const alt = approximateRidgeDatum({ ...input, roof: { ...roof, ridgeAxis: axis } })
+  if (!alt.ok || !alt.datum.checked || alt.datum.eavesBasis !== 'PRINTED_KNEE_WALL') return { result: first }
+  return { axis, result: { ok: true as const, datum: { ...alt.datum, why: `DISPLAY_ASSUMPTION: alternate ridge axis ${axis} because ${first.reason}. ${alt.datum.why}` } } }
+}
+
 export function approximateRidgeDatum(input: ApproximateRidgeInput): ApproximateRidgeResult {
   if (input.printedRidgeY !== undefined) return { ok: false, reason: 'the section prints a ridge datum, which stands' }
   const roof = input.roof

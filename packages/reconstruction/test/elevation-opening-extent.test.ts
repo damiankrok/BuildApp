@@ -8,6 +8,8 @@
  * invented dimensions and colours; no drawing or render of any real building is used.
  */
 import { describe, expect, it } from 'vitest'
+import { recessedEntrance } from '../src/v2/recessed-entrance.js'
+import type { MassV2 } from '../src/v2/building.js'
 import type { Raster } from '@buildapp/source-cv'
 import { elevationExtent, readWallOpenings, wallAppearanceExtent } from '../src/index.js'
 import type { ElevationFrameV2, OpeningReadingInput, PlanFrameV2, WallHost } from '../src/index.js'
@@ -216,5 +218,28 @@ describe('005W the opening read as an object against the wall', () => {
     const r = elevation(GREY, [OPENINGS(GREY)[1]])
     const out = read([{ view: view(), raster: r, bandOnly: true }], [GAPS[1]])
     expect(out[0].provenance.sill).toBe('ASSUMED_FOR_RENDERING')
+  })
+})
+
+describe('a recessed front entrance beside a projecting wing', () => {
+  const wing: MassV2 = { id: 'wing', role: 'ATTACHED', sourceMassId: 'side', featureId: 'side',
+    x0: 7, x1: 14, z0: -3, z1: 0, storeys: [0] }
+  const planGaps = [{ from: 6.1, to: 7.1, glazed: true }]
+  const { plan, raster } = sheet(planGaps)
+  const input = (openings: Opening[]): OpeningReadingInput => ({
+    host: HOST, plan, planRaster: raster, callouts: [], wallThicknessM: 0.4,
+    views: [{ view: view(), raster: elevation(GREY, openings) }], attachedSingleStorey: false, index: 4,
+  })
+  const original = read([], planGaps)
+  it('keeps the opening on the exposed wall when the elevation independently shows floor contact', () => {
+    const values = recessedEntrance(input([{ from: 5.95, to: 6.95, head: 2.2, fill: () => [47, 45, 50] }]), [wing], original)
+    expect(values).toHaveLength(1)
+    expect(values[0]).toMatchObject({ family: 'DOOR', sillY: 0, provenance: { family: 'ASSUMED_FOR_RENDERING' } })
+    expect(values[0].interval[1]).toBeLessThan(wing.x0)
+    expect(values[0].widthM).toBeCloseTo(original[0].widthM)
+  })
+  it('does not cut through a blind facade or invent an upstairs entrance', () => {
+    expect(recessedEntrance(input([]), [wing], original)).toBe(original)
+    expect(recessedEntrance({ ...input([]), host: { ...HOST, storeyIndex: 1 } }, [wing], original)).toBe(original)
   })
 })

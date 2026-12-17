@@ -59,27 +59,34 @@ export function columnTops(r: Raster, x0: number, x1: number, fromRow: number, t
 
 export type StackCandidate = { box: PixelBox; widthM: number; riseM: number; why: string }
 
-export function readStacks(input: { raster: Raster; x0: number; x1: number; ridgeRow: number; eavesRow: number; mpp: number }): StackCandidate[] {
+export function readStacks(input: { raster: Raster; x0: number; x1: number; ridgeRow: number; eavesRow: number; mpp: number; mppV?: number }): StackCandidate[] {
   const { raster: r, mpp } = input
+  const vertical = input.mppV ?? mpp
+  if (!(mpp > 0 && vertical > 0 && input.ridgeRow < input.eavesRow)) return []
   const x0 = Math.max(0, Math.round(Math.min(input.x0, input.x1)))
   const x1 = Math.min(r.width - 1, Math.round(Math.max(input.x0, input.x1)))
   const band = Math.max(4, input.eavesRow - input.ridgeRow)
   // stacks rise up to about the band's height over the ridge
   const fromRow = Math.max(0, Math.round(input.ridgeRow - band))
   const T = columnTops(r, x0, x1, fromRow, Math.round(input.eavesRow))
-  const rise = STACK.minRiseM / mpp
+  // The roof may rise towards a cap. Require the full rise in the neighbourhood
+  // but allow the last few columns of the slope to mask part of the step.
+  const rise = 0.50 * STACK.minRiseM / vertical
   const beside = Math.max(2, Math.round(STACK.besideM / mpp))
   const stepPx = Math.max(2, Math.round(STACK.stepM / mpp))
   const out: StackCandidate[] = []
   // runs of columns standing above both neighbours: start where the top jumps up abruptly, end where it falls abruptly
   for (let i = beside; i < T.length - beside; i++) {
     // a left side: within stepPx the top rises by at least `rise`
-    const left = T[i - stepPx] !== undefined && T[i - stepPx] - T[i] >= rise
+    const left = T[i - 1] - T[i] >= rise || (T[i - stepPx] !== undefined && T[i - stepPx] - T[i] >= STACK.minRiseM / vertical)
     if (!left) continue
     let j = i
     const cap: number[] = []
-    while (j < T.length && j - i < STACK.maxWidthM / mpp + stepPx && !(T[j + stepPx] !== undefined && T[j + stepPx] - T[j] >= rise)) { cap.push(T[j]); j++ }
+    while (j < T.length && j - i < STACK.maxWidthM / mpp + stepPx && !(T[j + 1] - T[j] >= rise || T[j + stepPx] - T[j] >= rise)) { cap.push(T[j]); j++ }
     if (j >= T.length - 1) break
+    // The early step test sees the far edge several pixels before it ends.
+    // Follow the cap right up to the drop rather than shrinking its measured width.
+    while (j + 1 < T.length && j - i < STACK.maxWidthM / mpp && Math.abs(T[j + 1] - T[i]) * vertical <= STACK.capSpreadM) cap.push(T[j++])
     const end = j
     cap.push(T[end])
     const capTop = med(cap)
@@ -87,13 +94,27 @@ export function readStacks(input: { raster: Raster; x0: number; x1: number; ridg
     const right = T[Math.min(T.length - 1, end + stepPx)]
     const widthPx = end - i + 1
     const widthM = widthPx * mpp
-    const spread = (Math.max(...cap) - Math.min(...cap)) * mpp
+    const spread = (Math.max(...cap) - Math.min(...cap)) * vertical
     const lBeside = med(T.slice(Math.max(0, i - beside - stepPx), i - stepPx + 1))
     const rBeside = med(T.slice(end + stepPx, Math.min(T.length, end + stepPx + beside)))
-    const riseM = (Math.min(lBeside, rBeside) - capTop) * mpp
-    if (widthM >= STACK.minWidthM && widthM <= STACK.maxWidthM && spread <= STACK.capSpreadM + 0.25 * widthM && riseM >= STACK.minRiseM && right - capTop >= rise) {
-      const meet = Math.round(Math.min(lBeside, rBeside))
-      out.push({ box: { x0: x0 + i, x1: x0 + end, y0: Math.round(capTop), y1: meet }, widthM: Math.round(widthM * 100) / 100, riseM: Math.round(riseM * 100) / 100, why: `columns ${x0 + i}..${x0 + end} (${widthM.toFixed(2)} m) stand ${riseM.toFixed(2)} m above the roof on both sides, flat across their top (row ${Math.round(capTop)}), with an abrupt side at each end: a stack` })
+    // A pitched neighbour can climb right up to one side. Use the actual
+    // discontinuity there, but still require a full exposed side on the other.
+    const leftRoof = Math.max(lBeside, T[i - 1])
+    const rightRoof = Math.max(rBeside, T[end + 1])
+    const meet = Math.round(Math.min(leftRoof, rightRoof))
+    const riseM = (meet - capTop) * vertical
+    if (widthM >= STACK.minWidthM && widthM <= STACK.maxWidthM && spread <= STACK.capSpreadM + 0.25 * widthM && riseM >= STACK.minRiseM / 2 && (Math.max(lBeside, rBeside) - capTop) * vertical >= STACK.minRiseM && Math.max(right, T[end + 1]) - capTop >= rise) {
+      // A mortar seam through a bright cap can split it in two. Join only
+      // adjacent pieces at the same height, never across a clear patch of sky.
+      const last = out[out.length - 1]
+      const gap = last ? (x0 + i - last.box.x1 - 1) * mpp : Infinity
+      if (last && gap <= 0.08 && (x0 + end - last.box.x0 + 1) * mpp <= STACK.maxWidthM && Math.abs(last.box.y0 - capTop) * vertical < 0.06) {
+        last.box.x1 = x0 + end
+        last.box.y1 = Math.min(last.box.y1, meet)
+        last.widthM = Math.round((last.box.x1 - last.box.x0 + 1) * mpp * 100) / 100
+        last.riseM = Math.round((last.box.y1 - last.box.y0) * vertical * 100) / 100
+        last.why = `one continuous cap across a narrow seam, ${last.widthM} m wide by pixel proportion`
+      } else out.push({ box: { x0: x0 + i, x1: x0 + end, y0: Math.round(capTop), y1: meet }, widthM: Math.round(widthM * 100) / 100, riseM: Math.round(riseM * 100) / 100, why: `columns ${x0 + i}..${x0 + end} (${widthM.toFixed(2)} m) stand ${riseM.toFixed(2)} m above the roof on both sides, flat across their top (row ${Math.round(capTop)}), with an abrupt side at each end: a stack` })
       i = end
     }
   }

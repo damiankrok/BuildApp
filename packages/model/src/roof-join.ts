@@ -457,7 +457,7 @@ function allIds(model: CanonicalBuildingModel): string[] {
 export function groupRoofPlanes(model: CanonicalBuildingModel): { model: CanonicalBuildingModel; grouped: string[] } {
   const held = new Set(model.assemblies.flatMap((a) => (a.kind === 'ROOF' ? a.planeIds : [])))
   const free = model.roofPlanes.filter((p) => !held.has(p.id) && p.pitchDeg > 0)
-  if (free.length < 2) return { model, grouped: [] }
+  if (!free.length) return { model, grouped: [] }
   const freeIds = new Set(free.map((p) => p.id))
   const parent = new Map(free.map((p) => [p.id, p.id]))
   const find = (id: string): string => {
@@ -474,7 +474,13 @@ export function groupRoofPlanes(model: CanonicalBuildingModel): { model: Canonic
   for (const p of free) groups.set(find(p.id), [...(groups.get(find(p.id)) ?? []), p])
   const taken = new Set(allIds(model))
   const added: Assembly[] = []
-  for (const planes of [...groups.values()].filter((g) => g.length >= 2)) {
+  for (const planes of groups.values()) {
+    // A single lean-to is a complete roof if all four edges are stated.
+    if (planes.length === 1) {
+      const edges = model.roofEdges.filter(e => e.planeIds.length === 1 && e.planeIds[0] === planes[0].id)
+      if (edges.length !== 4 || !edges.some(e => e.kind === 'ABUTMENT') || !edges.some(e => e.kind === 'EAVE') ||
+          edges.filter(e => e.kind === 'VERGE').length !== 2) continue
+    }
     const ids = new Set(planes.map((p) => p.id))
     const largest = [...planes].sort((a, b) => Math.abs(polygonArea(b.boundary)) - Math.abs(polygonArea(a.boundary)) || (a.id < b.id ? -1 : 1))[0]
     let id = largest.id.replace(/-plane(-.*)?$/, '').replace(/-(minX|maxX|minZ|maxZ)(-\d+)?$/, '')
@@ -483,7 +489,7 @@ export function groupRoofPlanes(model: CanonicalBuildingModel): { model: Canonic
     taken.add(id)
     const edges = model.roofEdges.filter((e) => e.planeIds.every((x) => ids.has(x)))
     const kinds = new Set(edges.map((e) => e.kind))
-    const classification = kinds.has('VALLEY') ? 'INTERSECTING' : kinds.has('ROOF_STEP') ? 'STEPPED' : kinds.has('HIP') ? 'HIP' : planes.length === 2 ? 'GABLE' : 'COMPOSITE'
+    const classification = planes.length === 1 ? 'SHED' : kinds.has('VALLEY') ? 'INTERSECTING' : kinds.has('ROOF_STEP') ? 'STEPPED' : kinds.has('HIP') ? 'HIP' : planes.length === 2 ? 'GABLE' : 'COMPOSITE'
     const chimneyIds = model.chimneys.filter((c) => planes.some((p) => inside({ x: (c.footprint.minX + c.footprint.maxX) / 2, z: (c.footprint.minZ + c.footprint.maxZ) / 2 }, p.boundary))).map((c) => c.id)
     const planeIdList = planes.map((p) => p.id).sort()
     const hostIds = [...new Set(model.walls.filter((w) => w.topProfile?.kind === 'FOLLOW_ROOF_PLANES' && w.topProfile.planeIds.some((x) => ids.has(x))).flatMap((w) => model.wallRings.filter((r) => r.wallIds.includes(w.id)).map((r) => r.id)))].sort()
@@ -499,7 +505,7 @@ export function groupRoofPlanes(model: CanonicalBuildingModel): { model: Canonic
       trimIds: [],
       hostIds,
       quality: 'COMPLETE',
-      evidence: { status: 'GEOMETRIC_INFERRED', interpretation: `one roof (roof join ${ROOF_JOIN_VERSION}): ${planeIdList.length} planes the model joins by ${[...kinds].filter((k) => ['RIDGE', 'HIP', 'VALLEY', 'ROOF_STEP'].includes(k)).map((k) => k.toLowerCase()).join(', ')}` },
+      evidence: { status: 'GEOMETRIC_INFERRED', interpretation: planes.length === 1 ? 'single slope between eave and abutment' : `one roof (roof join ${ROOF_JOIN_VERSION}): ${planeIdList.length} planes the model joins by ${[...kinds].filter((k) => ['RIDGE', 'HIP', 'VALLEY', 'ROOF_STEP'].includes(k)).map((k) => k.toLowerCase()).join(', ')}` },
     })
   }
   if (added.length === 0) return { model, grouped: [] }

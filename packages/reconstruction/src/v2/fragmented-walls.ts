@@ -4,7 +4,7 @@
  * either pier. Find the bands in dark neutral ink, but keep the ORIGINAL
  * ink and the breaks between pieces for all opening / room readers.
  */
-import { round6, stableId } from '@buildapp/source-common'
+import { round6, stableId, type PixelRect } from '@buildapp/source-common'
 import { runLengthBands } from '@buildapp/source-cv'
 import type { Raster } from '@buildapp/source-cv'
 import type { CoordinateRegistration, MetricEvidenceSet } from '@buildapp/source-metrics'
@@ -95,6 +95,52 @@ function corroborated(metrics: MetricEvidenceSet, reg: CoordinateRegistration, c
  * reading's bodies explain under three quarters of the dark wall ink the piers draw, which the second reading must then
  * explain, over a larger outline.
  */
+/**
+ * A midpoint inside a small rectangle is not evidence that the whole wall
+ * fits inside it. Count the lengths of the actual ink runs covered by the
+ * union of the bodies, omitting the gaps and avoiding overlapping votes.
+ */
+export function pierCoverage(sheet: Pick<PlanSheet, 'bands' | 'wallPx'>, cluster: PixelRect, bodies: readonly PixelRect[]): number | undefined {
+  let total = 0
+  let covered = 0
+  const pad = sheet.wallPx
+  for (const band of sheet.bands) {
+    if (band.length < 2.5 * pad) continue
+    const horizontal = band.axis === 'HORIZONTAL'
+    const interval = (b: PixelRect, margin: number) => {
+      const [x0, x1, y0, y1] = horizontal ? [b.x0, b.x1, b.y0, b.y1] : [b.y0, b.y1, b.x0, b.x1]
+      return band.axisPx >= y0 - margin && band.axisPx <= y1 + margin ? { lo: x0 - margin, hi: x1 + margin } : undefined
+    }
+    const bounds = interval(cluster, 0)
+    if (!bounds) continue
+    const spans = bodies.flatMap((b) => {
+      const span = interval(b, pad)
+      return span ? [span] : []
+    }).sort((a, b) => a.lo - b.lo)
+    for (const segment of band.segments) {
+      let start = Math.max(bounds.lo, segment.from)
+      const end = Math.min(bounds.hi, segment.to)
+      if (end <= start) continue
+      total += end - start
+      for (const span of spans) {
+        covered += Math.max(0, Math.min(end, span.hi) - Math.max(start, span.lo))
+        start = Math.max(start, span.hi)
+        if (start >= end) break
+      }
+    }
+  }
+  if (!total) return undefined
+  if (!bodies.length) return 0
+  // A glazed wing contributes very little ink. The proposed bodies must also
+  // reach the outer wall bands on both axes of this same sheet.
+  const extent = (lo: 'x0' | 'y0', hi: 'x1' | 'y1') => {
+    const low = Math.max(cluster[lo], Math.min(...bodies.map(b => b[lo])) - pad)
+    const high = Math.min(cluster[hi], Math.max(...bodies.map(b => b[hi])) + pad)
+    return cluster[hi] > cluster[lo] ? Math.max(0, high - low) / (cluster[hi] - cluster[lo]) : 1
+  }
+  return round6(Math.min(covered / total, extent('x0', 'x1'), extent('y0', 'y1')))
+}
+
 export type PierTrigger = 'PUBLISHED_SHORTFALL' | 'WALLS_UNEXPLAINED'
 
 export function recoverFragmentedPlan(options: StructuralPassOptions, first: StructuralPassResult, trigger: PierTrigger = 'PUBLISHED_SHORTFALL') {
@@ -111,8 +157,9 @@ export function recoverFragmentedPlan(options: StructuralPassOptions, first: Str
   if (!read) return
   const { sheet, cluster, joined } = read
   if (trigger === 'WALLS_UNEXPLAINED') {
-    const firstBodies = first.draft.footprintRegions.flatMap(r => r.kind === 'BUILT' && r.pixelRect ? [r.pixelRect] : [])
-    if (wallCoverageOf(sheet, cluster, firstBodies) >= 0.75) return
+    const firstBodies = first.draft.footprintRegions.flatMap(r => r.frameId === base.frame.id && r.kind === 'BUILT' && r.pixelRect ? [r.pixelRect] : [])
+    const ink = pierCoverage(sheet, cluster, firstBodies)
+    if ((ink ?? wallCoverageOf(sheet, cluster, firstBodies)) >= 0.75) return
   }
   const original = base.registration
   const solution = options.metrics.metricSolutions?.find(s => s.frameId === base.frame.id)
@@ -131,8 +178,8 @@ export function recoverFragmentedPlan(options: StructuralPassOptions, first: Str
     mouths: 'AS_DECIDED', usePierFaces: !registered, rereadEvidenceIds: revised?.reread ?? new Set(), alignByFitOnly: !registered,
   } })
   const built = builtFootprintM2(result.layout.storeys, result.layout.footprintRegions)
-  const bodies = result.draft.footprintRegions.flatMap(r => r.kind === 'BUILT' && r.pixelRect ? [r.pixelRect] : [])
-  const coverage = wallCoverageOf(sheet, cluster, bodies)
+  const bodies = result.draft.footprintRegions.flatMap(r => r.frameId === base.frame.id && r.kind === 'BUILT' && r.pixelRect ? [r.pixelRect] : [])
+  const coverage = (trigger === 'WALLS_UNEXPLAINED' ? pierCoverage(sheet, cluster, bodies) : undefined) ?? wallCoverageOf(sheet, cluster, bodies)
   options.debug?.(`pier reading: ${before} -> ${built}, coverage ${coverage}, ${scale.metresPerPixelX}, ${result.layout.gate.reasons.map(r => r.code)}`)
   // B1: the drawing decides (its walls explained, a body, a frame, the layout gate's own refusals); the published
   // footprint asked the question and is not then the answer's judge: how far the reading lies from it is reported
@@ -140,7 +187,7 @@ export function recoverFragmentedPlan(options: StructuralPassOptions, first: Str
   if (trigger === 'WALLS_UNEXPLAINED') {
     if (!(built > before)) return
     return { result, metrics, counts: { joined, before, built, coverage, frame: base.frame.id, scaleReRead: !registered, trigger } as Record<string, number | string | boolean>,
-      why: `The first reading's bodies explain under three quarters of the dark wall ink; the dark piers line up across openings on ${joined} bands, and the recovered outline (${built.toFixed(2)} m² against ${before.toFixed(2)} m²) explains ${Math.round(coverage * 100)} % of it. The page publishes no footprint to hold it against. ${registered ? 'The confirmed scale is unchanged.' : scale.note}` }
+      why: `The first reading's bodies explain under three quarters of the wall runs or their span; the dark piers line up across openings on ${joined} bands, and the recovered outline (${built.toFixed(2)} m² against ${before.toFixed(2)} m²) explains ${Math.round(coverage * 100)} % of it. The page publishes no footprint to hold it against. ${registered ? 'The confirmed scale is unchanged.' : scale.note}` }
   }
   const published = publishedFigure as number
   const share = round6(built / published)

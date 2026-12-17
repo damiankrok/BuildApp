@@ -26,7 +26,7 @@ const out = opt('out') as string
 mkdirSync(out, { recursive: true })
 const house = opt('house') ?? 'house'
 await startDecoders()
-const rw = join(process.cwd(), '.cache', 'numeric-recogniser-ort', 'ocr-worker.mjs')
+const rw = join(process.cwd(), '.cache', 'numeric-recogniser-ort', `ocr-worker-${process.pid}.mjs`)
 await bundleRecogniserWorker(rw)
 const recogniser = workerRecogniser({ workerUrl: pathToFileURL(rw), paths: workspaceAssetPaths() })
 const cw = join(process.cwd(), '.cache', 'numeric-recogniser-ort', `image-role-worker-${process.pid}.mjs`)
@@ -54,6 +54,13 @@ try {
     rooflights: run.reconstruction.model.rooflights.length,
   }))
   const r = run as unknown as Record<string, unknown>
+  // Keep the outside mass rectangles separate from the slab polygons.
+  // A slab can end at the interior wall face over a basement.
+  const groundBodies = run.reconstruction.building.masses.filter(m => m.storeys.includes(0)).map(m => {
+    const { x0, x1, z0, z1 } = m.storeyRects?.find(r => r.storey === 0) ?? m
+    return { x0, x1, z0, z1 }
+  })
+  writeFileSync(join(out, 'ground-bodies.json'), stableJson(groundBodies))
   writeFileSync(join(out, 'model.json'), serializeModel(run.reconstruction.model))
   writeFileSync(join(out, 'scene.json'), run.sceneText)
   writeFileSync(join(out, 'trace.json'), `${stableJson((run as unknown as { trace?: unknown }).trace ?? null)}\n`)

@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { approximateRidgeDatum, printedTerrainOf } from '../src/index.js'
+import { ridgeForUnmeasuredAxis } from '../src/v2/roof-datum.js'
 import type { ApproximateRidgeInput } from '../src/index.js'
 
 const knee = (cm: number, tag = 'a') => ({ id: `metric-spec-knee-wall-linear-dimension-${tag}`, kind: 'LINEAR_DIMENSION', unit: 'cm', value: cm, association: { kind: 'PUBLISHED_SPECIFICATION' } })
@@ -175,4 +176,13 @@ describe('v3.51: a single-storey house carries its roof on its only storey\'s wa
     expect(approximateRidgeDatum(bungalow({ singleStoreyWalls: { heightM: 1.2, printed: true } })).ok).toBe(false)
     expect(approximateRidgeDatum(bungalow({ singleStoreyWalls: { heightM: 5.5, printed: true } })).ok).toBe(false)
   })
+})
+
+it('only turns an unmeasured axis with a checked height and printed knee wall', () => {
+  const input = base({ roof: { kind: 'GABLE', pitchDeg: 40, pitchAuthority: 'PRINTED_ANGLE', ridgeAxis: 'Z' } })
+  expect(ridgeForUnmeasuredAxis(input, true)).toMatchObject({ axis: 'X', result: { ok: true, datum: { checked: true } } })
+  expect(ridgeForUnmeasuredAxis(input, false).result.ok).toBe(false)
+  expect(ridgeForUnmeasuredAxis({ ...input, printedRidgeY: 7 }, true).result.ok).toBe(false)
+  expect(ridgeForUnmeasuredAxis({ ...input, publishedFacts: [] }, true).result.ok).toBe(false)
+  expect(ridgeForUnmeasuredAxis(base(), true).axis).toBeUndefined()
 })

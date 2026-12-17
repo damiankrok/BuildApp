@@ -92,6 +92,17 @@ describe('H7: a legacy gable restated as ONE roof of planes (the same surfaces)'
 
 describe('H7: ADD_DORMER — a dormer stated on the elevation it faces, one insert of the one roof', () => {
   const box = dBox(4, 6, 4.0, 5.0)
+  it('builds and compiles a curved eyebrow with one host cut', () => {
+    const m = house()
+    const outline = dBox(3.5, 6.5, 4, 4.65)
+    const out = run(m, picture([outline]), [dormer(m, outline, { dormerType: 'EYEBROW' })])
+    expect(out.records[0].status, out.records[0].why).toBe('COMMITTED')
+    const delivered = applyDeliveryRules(out.model).model
+    expect(delivered.assemblies.filter(a => a.kind === 'DORMER' && a.dormerType === 'EYEBROW')).toHaveLength(1)
+    expect(delivered.roofOpenings.filter(o => o.kind === 'DORMER')).toHaveLength(1)
+    const scene = compileBuilding(delivered)
+    expect(geometryClosureAudit(delivered, scene).findings.filter(x => x.severity === 'ERROR').map(x => x.code)).toEqual([])
+  })
   it('on a legacy gable: the gable becomes its planes, the dormer is cut in the front slope and held by the roof', () => {
     const m = house()
     const out = run(m, picture([box]), [dormer(m, box)])

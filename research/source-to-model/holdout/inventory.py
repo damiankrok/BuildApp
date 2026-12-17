@@ -4,7 +4,7 @@
 
 For each house in <houses.tsv> (name in the first column) it reads <runs>/<name>/{result,audit,model,scene,facts}.json
 and time.log (GNU time -v), and reports: completion, wall time, peak memory, OCR crops, storeys, the ground storey's
-footprint (the lowest level's slab polygons), the outline (wall rings on the lowest level), the roof (kind, pitch,
+slabs and estimated outer area (union of ground-storey mass rectangles), the outline (ground wall rings), the roof (kind, pitch,
 ridge heights from the scene's roof meshes), dormers, chimneys, rooflights, exterior openings by side and module type,
 interior walls and doors, terraces, balconies, finishes, and every element that was built without a module or under an
 assumed fallback. It names no house and holds no expected value: comparing with the page is the report's job.
@@ -31,6 +31,21 @@ def shoelace(poly):
         q = poly[(i + 1) % len(poly)]
         a += p['x'] * q['z'] - q['x'] * p['z']
     return abs(a) / 2
+
+
+def projected_body_area(bodies):
+    """Union of exterior rectangles, before recess cuts. None when not recorded."""
+    if not bodies:
+        return None
+    xs = sorted({b[key] for b in bodies for key in ('x0', 'x1')})
+    area = 0.0
+    for left, right in zip(xs, xs[1:]):
+        intervals = sorted((b['z0'], b['z1']) for b in bodies if b['x0'] < right and b['x1'] > left)
+        high = -math.inf
+        for start, end in intervals:
+            area += (right - left) * max(0, end - max(start, high))
+            high = max(high, end)
+    return round(area, 2)
 
 
 def side_of(w):
@@ -108,6 +123,12 @@ def summarise(d):
     low = (min(at_ground, key=lambda l: abs(l['elevation'])) if at_ground else (levels[0] if levels else {})).get('id')
     rec['groundLevelFound'] = bool(at_ground)
     slabs = [s for s in m.get('slabs', []) if s.get('levelId') == low]
+    bodies = load(os.path.join(d, 'ground-bodies.json'))
+    if bodies is None:  # Offline reconstruction replays.
+        masses = (load(os.path.join(d, 'building.json')) or {}).get('masses', [])
+        bodies = [next((r for r in b.get('storeyRects', []) if r['storey'] == 0), b)
+                  for b in masses if 0 in b['storeys']]
+    rec['groundBodyArea'] = projected_body_area(bodies)
     rec['groundSlabArea'] = round(sum(shoelace(s['polygon']) for s in slabs), 2)
     lowest = levels[0]['id'] if levels else None
     rec['lowestSlabArea'] = round(sum(shoelace(s['polygon']) for s in m.get('slabs', []) if s.get('levelId') == lowest), 2)
@@ -219,14 +240,14 @@ def main():
     if '--json' in sys.argv:
         with open(sys.argv[sys.argv.index('--json') + 1], 'w', encoding='utf8') as f:
             json.dump(out, f, indent=1, ensure_ascii=False, sort_keys=True)
-    rows = ['| dom | wynik | czas s | pamięć MiB | OCR | kond. | zabud. model / strona m² | dach | szczyty (m) | lukarny | kominy | okna dach. | otwory zewn. | bez modułu | ściany wewn. | drzwi wewn. | założone |',
+    rows = ['| dom | wynik | czas s | pamięć MiB | OCR | kond. | płyta / obrys brył ≈ / katalog m² | dach | szczyty (m) | lukarny | kominy | okna dach. | otwory zewn. | bez modułu | ściany wewn. | drzwi wewn. | założone |',
             '|---|---|---:|---:|---:|---:|---|---|---|---|---:|---:|---:|---:|---:|---:|---|']
     for h, r in out.items():
         if r['status'] != 'COMPLETED':
             rows.append(f"| {h} | {r['status']} {r.get('code') or ''} | {r.get('wallS', '')} | {r.get('peakMiB', '')} | – | – | – | – | – | – | – | – | – | – | – | – | – |")
             continue
         roof = ', '.join(f"{x['kind']}{'/' + str(x['pitch']) + '°' if x.get('pitch') else ''}{'*' if x.get('status') in ('ASSUMED', 'ASSUMED_FOR_RENDERING', 'HYPOTHETICAL') else ''}" for x in r['roofs'])
-        rows.append(f"| {h} | OK | {r.get('wallS', '')} | {r.get('peakMiB', '')} | {r.get('ocrSubmittedCrops')} | {len(r['levels'])} | {r['groundSlabArea']} / {r['facts'].get('footprint_area')} | {roof} | {', '.join(str(x) for x in r['roofTopLevels'])} | {', '.join(r['dormers']) or '0'} | {r['chimneys']} | {r['rooflights']} | {r['exteriorOpenings']} | {r['openingsWithoutModule']} | {r['interiorWalls']} | {r['interiorDoors']} | {', '.join(f'{k}:{v}' for k, v in r['assumedElements'].items())} |")
+        rows.append(f"| {h} | OK | {r.get('wallS', '')} | {r.get('peakMiB', '')} | {r.get('ocrSubmittedCrops')} | {len(r['levels'])} | {r['groundSlabArea']} / {r.get('groundBodyArea') or '–'} / {r['facts'].get('footprint_area')} | {roof} | {', '.join(str(x) for x in r['roofTopLevels'])} | {', '.join(r['dormers']) or '0'} | {r['chimneys']} | {r['rooflights']} | {r['exteriorOpenings']} | {r['openingsWithoutModule']} | {r['interiorWalls']} | {r['interiorDoors']} | {', '.join(f'{k}:{v}' for k, v in r['assumedElements'].items())} |")
     md = '\n'.join(rows) + '\n'
     if '--md' in sys.argv:
         with open(sys.argv[sys.argv.index('--md') + 1], 'w', encoding='utf8') as f:
