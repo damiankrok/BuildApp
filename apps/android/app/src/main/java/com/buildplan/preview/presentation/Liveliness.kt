@@ -113,10 +113,10 @@ object Sway {
     const val IDLE_BEFORE_MS = 2_500L
 
     /** The furthest the camera swings either side. */
-    const val AMPLITUDE_DEG = 12.0
+    const val AMPLITUDE_DEG = 10.0
 
     /** One whole swing, there and back. */
-    const val PERIOD_MS = 26_000L
+    const val PERIOD_MS = 17_000L
 
     /**
      * The swing eases in over this long, and out over the same before it rests. Long, because the ease multiplies a
@@ -173,13 +173,13 @@ object SunDrift {
  */
 object AmbientOpenings {
     /** One element's turn: opening, holding, shutting, and the rest before the next. */
-    const val CYCLE_MS = 9_000L
+    const val CYCLE_MS = 5_800L
 
     /** Nothing opens before the house has been alive this long: the entrance comes first. */
-    const val FIRST_AFTER_MS = 6_000L
+    const val FIRST_AFTER_MS = 3_000L
 
     const val MOVE_MS = 1_200L
-    const val HOLD_MS = 2_600L
+    const val HOLD_MS = 1_800L
 
     /** How far an element opens by itself: ajar, not flung wide. */
     const val AMOUNT = 0.55f

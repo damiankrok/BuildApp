@@ -62,7 +62,7 @@ class HouseWeatherTest {
                 assertEquals(phase != SunPhase.DAY, weather.lit)
                 assertEquals(look.volume, CinematicLook.look(quality, weather).volume)
                 assertEquals(day.volume!!.reflectionSize, look.volume!!.reflectionSize)
-                assertEquals(phase == SunPhase.DAY && sky == SkyCondition.CLEAR, look.volume!!.showSun)
+                assertEquals(sky == SkyCondition.CLEAR, look.volume!!.showSun)
                 if (weather.lit) assertTrue(look.sunLux < day.sunLux)
                 assertTrue(look.ambientIntensity > 0f)
             }

@@ -1,5 +1,8 @@
 package com.buildplan.preview.ui
 
+import com.buildplan.preview.presentation.Garden
+import com.buildplan.preview.presentation.LampTint
+import com.buildplan.preview.presentation.Plot
 import com.buildplan.preview.presentation.Circuit
 
 import android.app.Application
@@ -184,8 +187,37 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     internal var lightsOff by mutableStateOf(emptySet<Circuit>())
         private set
 
+    internal var garden by mutableStateOf<Garden?>(null)
+        private set
+    internal var tint by mutableStateOf(LampTint.AMBER)
+        private set
+    private var landscaping: kotlinx.coroutines.Job? = null
+
+    internal fun chooseTint(value: LampTint) {
+        val key = scene?.key ?: return
+        tint = value
+        prefs.edit().putString("tint.$key", value.name).apply()
+    }
+
+    internal fun applyPlot(spec: Plot) {
+        val house = scene ?: return
+        if (!viewer.presentation.showsScenery || viewer.presentation == PresentationMode.MODEL)
+            setPresentation(PresentationMode.CINEMATIC)
+        if (!aliveOn) setAlive(true)
+        landscaping?.cancel()
+        if (garden?.spec == spec) return
+        landscaping = viewModelScope.launch {
+            val result = withContext(Dispatchers.Default) { Garden.build(house, spec) } ?: return@launch
+            if (house === scene) {
+                garden = result
+                prefs.edit().putString("plot."+house.key, spec.encode()).apply()
+            }
+        }
+    }
+
     internal val lightGroups: List<Circuit>
-        get() = scene?.let { preparedPresentation(it)?.exterior?.circuits }.orEmpty()
+        get() = garden?.let { it.exterior.circuits + Circuit.FENCE }
+            ?: scene?.let { preparedPresentation(it)?.exterior?.circuits }.orEmpty()
 
     internal fun switchLights(off: Set<Circuit>) {
         val key = scene?.key ?: return
@@ -289,7 +321,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                 repository.load(entry).also { loaded ->
                     // The presentation (feature edges, roof covers) is derived from the scene alone: here, off the main
                     // thread, so the first frame of a heavy house does not wait for it (MARCOWKI-UI audit PERF-01).
-                    prepared = (loaded as? SceneLoadResult.Ok)?.scene?.let { it to com.buildplan.preview.presentation.ScenePresentation.of(it) }
+                    prepared = (loaded as? SceneLoadResult.Ok)?.scene?.let { it to com.buildplan.preview.presentation.ScenePresentation.of(it, savedPlot = prefs.getString("plot."+it.key, null)) }
                 }
             }
             show(result, entry, chosen)
@@ -346,6 +378,10 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                 roofBuilds.clear()
                 visitingRoomId = null
                 loadRoomNames(model.key)
+                landscaping?.cancel()
+                garden = preparedPresentation(model)?.garden
+                val savedTint = prefs.getString("tint."+model.key, null)
+                tint = LampTint.entries.firstOrNull { it.name == savedTint } ?: LampTint.AMBER
                 val disabled = prefs.getStringSet("exterior.${model.key}", emptySet()).orEmpty()
                 lightsOff = Circuit.entries.filterTo(mutableSetOf()) { it.name in disabled }
                 lifts.clear()

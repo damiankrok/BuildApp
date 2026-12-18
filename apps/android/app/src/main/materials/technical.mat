@@ -74,7 +74,13 @@ material {
         { type : sampler2d, name : facadeLight },
         { type : float4, name : facadeProjection },
         { type : float4, name : facadeSwitches },
-        { type : float2, name : facadeDepth }
+        { type : float2, name : facadeDepth },
+        { type : float3, name : lampColour },
+        { type : sampler2d, name : roomLight },
+        { type : float4, name : roomProjection },
+        { type : float4, name : roomSlice },
+        { type : float4, name : sconce },
+        { type : float, name : roomGain }
     ]
 }
 
@@ -320,7 +326,37 @@ fragment {
             highp vec3 p = getUserWorldPosition();
             float d = abs(waveDistance(p.xz, gap));
             float light = (1.0 - smoothstep(0.67, 2.12, d)) * smoothstep(0.2, 0.65, getWorldGeometricNormalVector().y);
-            glow += vec3(1.60, 0.65, 0.17) * light;
+            glow += 1.55 * materialParams.lampColour * light;
+        }
+        // Two soft cones on the mounting plane. Do not send an unshadowed spot through the pier.
+        if (materialParams.sconce.w > 0.0) {
+            highp vec3 d = getUserWorldPosition() - materialParams.sconce.xyz;
+            float y = abs(d.y) - 0.159;
+            float radius = 0.065 + max(0.0,y) * 0.424;
+            float cone = (1.0 - smoothstep(0.44, 1.0, abs(d.x) / radius)) *
+                (1.0 - smoothstep(0.18, 1.82, y)) * smoothstep(-0.02, 0.10, y);
+            float face = max(0.0, getWorldGeometricNormalVector().z) * (1.0 - smoothstep(0.025,0.09,abs(d.z)));
+            glow += materialParams.lampColour * cone * face * 1.06;
+        }
+        if (materialParams.roomGain > 0.0) {
+            highp vec3 p = getUserWorldPosition();
+            highp vec4 slice = materialParams.roomSlice;
+            highp vec4 rect = materialParams.roomProjection;
+            vec3 normal = getWorldGeometricNormalVector();
+            bool slab = slice.w == 2.0;
+            float y = p.y - slice.z;
+            // Look up the room on this side of the partition. No omnidirectional lamp
+            // crosses the wall and the floor's underside is never a receiver.
+            if ((!slab || (normal.y > 0.85 && abs(y) < 0.18)) && y > -0.10) {
+                highp vec2 uv = (p.xz + normal.xz * 0.09 - rect.xy) * rect.zw;
+                uv.y = (slice.x + clamp(uv.y,0.004,0.996)) * slice.y;
+                vec3 light = texture(materialParams_roomLight, uv).rgb;
+                float high = 1.0 - smoothstep(2.4,4.2,y);
+                float pool = slab ? 0.13 : 0.084;
+                pool += (slab ? 0.73 : 0.64 - 0.12 * abs(y - 1.6)) * light.r;
+                float exterior = slice.w == 1.0 ? 0.30 * light.b * max(0.0,1.0 - abs(y-1.25)*0.46) : 0.0;
+                glow += materialParams.lampColour * (pool * light.g * high + exterior) * materialParams.roomGain;
+            }
         }
         // Both storeys sample one continuous map. Each pair of channels represents one
         // facade. Mask interior surfaces and glass, and fade across the depth of reveals.
@@ -333,7 +369,7 @@ fragment {
             vec2 facing = max(vec2(0.0), vec2(1.0, -1.0) * getWorldGeometricNormalVector().z);
             vec2 fade = 1.0 - smoothstep(vec2(0.22), vec2(0.59), distances);
             float light = dot(vec2(field.x + field.y, field.z + field.w), facing * fade);
-            glow += vec3(1.0, 0.45, 0.15) * light * (0.105 + 1.34 * sqrt(max(base.rgb, vec3(0.0))));
+            glow += materialParams.lampColour * light * (0.105 + 1.34 * sqrt(max(base.rgb, vec3(0.0))));
         }
 #endif
         vec4 st = materialParams.stylize;

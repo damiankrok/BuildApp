@@ -1,0 +1,184 @@
+package com.buildplan.preview.presentation
+
+import com.buildplan.preview.math.Vec3
+import com.buildplan.preview.scene.GeometryPart
+import com.buildplan.preview.scene.ModelScene
+import com.buildplan.preview.scene.SemanticGroup
+import kotlin.math.*
+
+/** Only the sliding gate moves. Everything else is batched by finish, including the lights. */
+internal class Garden private constructor(val spec: Plot, val scenery: Scenery, val exterior: ExteriorLighting) {
+    val panels = ArrayList<Vec3>()
+    val caps = ArrayList<Vec3>()
+    val paving = ArrayList<Vec3>()
+    val inlays = ArrayList<Vec3>()
+    val gate = ArrayList<Vec3>()
+    val posts = ArrayList<Vec3>()
+    var slide = Vec3(0.0, 0.0, 0.0)
+        private set
+
+    /** A circular fence has a concentric track. A single straight translation
+     * would push the open gate through the boundary, off the edge of the lawn. */
+    fun placeGate(u: Float, out: FloatArray) {
+        if (!spec.round) {
+            out[12] = slide.x.toFloat() * u
+            out[14] = slide.z.toFloat() * u
+            return
+        }
+        val theta = slideAngle * u
+        val cs = cos(theta)
+        val sn = sin(theta)
+        out[0] = cs.toFloat()
+        out[2] = sn.toFloat()
+        out[8] = -sn.toFloat()
+        out[10] = cs.toFloat()
+        out[12] = (scenery.centreX * (1-cs) + scenery.centreZ * sn).toFloat()
+        out[14] = (scenery.centreZ * (1-cs) - scenery.centreX * sn).toFloat()
+    }
+    private var slideAngle = 0.0
+
+    private class Gap(val a: Vec3, val b: Vec3, val vehicle: Boolean)
+
+    companion object {
+        private val up = Vec3.UP
+        fun build(scene: ModelScene, spec: Plot, base: Scenery? = Scenery.of(scene, spec)): Garden? {
+            val result = Garden(spec, base ?: return null, ExteriorLighting.of(scene, base))
+            result.layout(scene)
+            return result
+        }
+
+        /** Horizontal beam, centred vertically on its end points. */
+        fun beam(out: MutableList<Vec3>, a: Vec3, b: Vec3, width: Double, height: Double) {
+            if ((b - a).length < 0.001) return
+            val v = ((b - a) cross up).normalized() * (width * 0.5)
+            val h = up * (height * 0.5)
+            fun face(p: Vec3, q: Vec3, r: Vec3, s: Vec3) {
+                out.add(p); out.add(q); out.add(r); out.add(p); out.add(r); out.add(s)
+            }
+            val a0 = a - h - v
+            val a1 = a - h + v
+            val b0 = b - h - v
+            val b1 = b - h + v
+            val a2 = a + h - v
+            val a3 = a + h + v
+            val b2 = b + h - v
+            val b3 = b + h + v
+            face(a0,b0,b1,a1)
+            face(a2,a3,b3,b2)
+            face(a0,a2,b2,b0)
+            face(a1,b1,b3,a3)
+            face(a0,a1,a3,a2)
+            face(b0,b2,b3,b1)
+        }
+
+        fun post(out: MutableList<Vec3>, foot: Vec3, width: Double, height: Double) {
+            val axis = Vec3(width * 0.5, 0.0, 0.0)
+            val middle = foot + up * (height * 0.5)
+            beam(out, middle - axis, middle + axis, width, height)
+        }
+    }
+
+    private fun layout(scene: ModelScene) {
+        val c = Vec3(scenery.centreX, scenery.groundY, scenery.centreZ)
+        val inset = 0.31
+        val gaps = mutableListOf<Gap>()
+        fun opening(axis: PathAxis, half: Double, car: Boolean) {
+            val along = Vec3(axis.dirX, 0.0, axis.dirZ)
+            val across = Vec3(axis.acrossX, 0.0, axis.acrossZ)
+            val start = Vec3(axis.startX, c.y, axis.startZ)
+            fun end(side: Double): Vec3 {
+                val p = start + across * side
+                return p + along * spec.reach(p.x - c.x, p.z - c.z, axis.dirX, axis.dirZ, inset)
+            }
+            val a = end(-half)
+            val b = end(half)
+            if (gaps.any { ((it.a + it.b - a - b) * 0.5).length < half + (it.b - it.a).length / 2 + 0.25 }) return
+            gaps += Gap(a, b, car)
+            if (!car) return
+            val dir = (b - a).normalized()
+            val midpoint = (a + b) * 0.5 - c
+            val travel = (b-a).length + 0.17
+            val footpath = scenery.path?.let { Vec3(it.startX, c.y, it.startZ) - start }
+            val prefer = if (((footpath ?: midpoint) dot dir) > 0) -1.0 else 1.0
+            val room = spec.reach(midpoint.x, midpoint.z, dir.x*prefer, dir.z*prefer, inset)
+            val direction = if (!spec.round && room < travel * 1.5) -prefer else prefer
+            slide = dir * (direction * travel)
+            if (spec.round) {
+                val angle = 2 * asin(((b-a).length/(2 * (spec.east-inset))).coerceIn(0.0,1.0))
+                slideAngle = -direction * (angle + 0.18 / spec.east)
+            }
+            val track = ((a - b) cross up).normalized() * 0.14
+            for (i in 0..8) {
+                val lift = up * (0.17 + i * 0.133) + track
+                beam(gate, a + lift, b + lift, 0.075, 0.112)
+            }
+            // End each strip separately against the curved boundary. Leave the existing apron uncovered.
+            val apron = scene.objects.filter { it.kind == "terrace" && it.hasGeometry }.maxOfOrNull {
+                val box = it.bounds
+                val inLane = if (along.z != 0.0) start.x in box.min.x..box.max.x else start.z in box.min.z..box.max.z
+                val offset = (box.center - start) dot along
+                val reach = abs(along.x) * box.size.x / 2 + abs(along.z) * box.size.z / 2
+                if (inLane && offset - reach < 0.6 && offset + reach > 0) offset + reach else 0.0
+            } ?: 0.0
+            val width = (2 * half - 0.18) / 8
+            for (lane in 0..7) {
+                val side = (lane - 3.5) * width
+                val length = (end(side) - start) dot along
+                val count = ceil((length - apron) / 0.78).toInt().coerceIn(1, 60)
+                val step = (length - apron) / count
+                if (step < 0.055) continue
+                val origin = start + across * side + up * 0.017
+                for (i in 0 until count) {
+                    val p = origin + along * (apron + step * i)
+                    beam(paving, p + along * 0.006, p + along * (step - 0.006), width - 0.012, 0.034)
+                    if ((lane == 0 || lane == 7) && i % 2 == 0) {
+                        val at = p + along * (step * 0.5) + up * 0.021
+                        beam(inlays, at - along * 0.055, at + along * 0.055, 0.11, 0.012)
+                    }
+                }
+            }
+        }
+        Plot.driveway(scene, spec)?.let { drive ->
+            val w = scene.objects.filter { it.parts.any { part -> part.semanticGroup == SemanticGroup.GARAGE_DOOR } }
+                .maxOfOrNull { max(it.bounds.size.x, it.bounds.size.z) } ?: 3.0
+            opening(drive, (w / 2 + 0.22).coerceIn(1.55, 3.5), true)
+        }
+        scenery.path?.let { opening(it, 0.71, false) }
+        val points = gaps.flatMap { listOf(it.a, it.b) }.toMutableList()
+        if (!spec.round) {
+            for (x in listOf(-spec.west + inset, spec.east - inset))
+                for (z in listOf(-spec.rear + inset, spec.front - inset)) points += c + Vec3(x,0.0,z)
+        } else if (points.isEmpty()) {
+            points += c + Vec3(spec.east - inset,0.0,0.0)
+            points += c - Vec3(spec.east - inset,0.0,0.0)
+        }
+        fun angle(p: Vec3) = atan2(p.z - c.z, p.x - c.x)
+        points.sortBy(::angle)
+        for ((i, a) in points.withIndex()) {
+            val b = points[(i + 1) % points.size]
+            val sweep = (angle(b) - angle(a) + 2 * PI) % (2 * PI)
+            val gap = gaps.firstOrNull { (a == it.a && b == it.b || a == it.b && b == it.a) && sweep < PI }
+            val radius = spec.east - inset
+            val len = if (spec.round) radius * sweep else (b - a).length
+            val n = if (gap != null) 1 else ceil(len / 2.45).toInt().coerceIn(1, 120)
+            fun point(k: Int): Vec3 {
+                val f = k.toDouble() / n
+                if (!spec.round) return a + (b - a) * f
+                val theta = angle(a) + f * sweep
+                return c + Vec3(radius * cos(theta), 0.0, radius * sin(theta))
+            }
+            for (k in 0 until n) {
+                val p = point(k)
+                posts += p
+                post(panels, p, 0.119, 1.29)
+                post(caps, p + up * 1.29, 0.134, 0.075)
+                post(panels, p + up * 1.365, 0.147, 0.035)
+                if (gap != null) continue
+                val q = point(k + 1)
+                for (y in listOf(0.17,0.68,1.19)) beam(panels, p + up * y, q + up * y, 0.036, 0.042)
+                val rods = ceil((q - p).length / 0.18).toInt()
+                for (j in 1 until rods) post(panels, p + (q - p) * (j.toDouble()/rods) + up * 0.11, 0.018, 1.115)
+            }
+        }
+    }
+}

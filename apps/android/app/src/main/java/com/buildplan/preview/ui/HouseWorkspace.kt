@@ -1061,10 +1061,8 @@ private fun DockGlass(
 }
 
 /**
- * The house pill: the app's logo (H1, OWNER: "in the top-left corner, by the house name, the app's logo"), the house
- * by its short name, a discreet badge for what it is (the demonstration model, a scene from the developer gallery),
- * and the chevron that says the houses open out of it. A tap grows this glass into the list of houses
- * ([HouseSwitcherPanel]); a long press is the hidden guest-mode switch. In guest mode it is the house's name only.
+ * Bare logo, short name and chevron. The background belongs to the expanded switcher.
+ * The kind is announced to accessibility services. Long press still switches guest mode.
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -1085,44 +1083,39 @@ private fun HousePill(scene: ModelScene, context: Context) {
         context.model.switchGuestMode(!guest)
         android.widget.Toast.makeText(appContext, if (guest) switchedToFull else switchedToGuest, android.widget.Toast.LENGTH_SHORT).show()
     }
-    GlassSurface(shape = RoundedCornerShape(Radius.pill), bright = true) {
-        HousePillRow(
-            scene,
-            context,
-            Modifier
-                .combinedClickable(
-                    role = Role.Button,
-                    onClickLabel = if (guest) null else stringResource(R.string.house_pill_open),
-                    onLongClick = toggleGuest,
-                ) { if (!guest) context.onOpenSheet(Sheet.MENU) }
-                .semantics(mergeDescendants = true) { if (kind != null) stateDescription = kind },
-        )
-    }
+    HousePillRow(
+        scene,
+        context,
+        Modifier.combinedClickable(
+            role = Role.Button,
+            onClickLabel = if (guest) null else stringResource(R.string.house_pill_open),
+            onLongClick = toggleGuest,
+        ) { if (!guest) context.onOpenSheet(Sheet.MENU) }
+            .semantics(mergeDescendants = true) { if (kind != null) stateDescription = kind },
+    )
 }
 
-/** The pill's words, the same at rest and on the glass growing out of it into the list. */
+/** Keep the mark and the title on the same baseline as the panel opens. */
 @Composable
 private fun HousePillRow(scene: ModelScene, context: Context, modifier: Modifier = Modifier) {
-    val entry = context.model.scenes.firstOrNull { it.key == scene.key }
-    val badge = when {
-        entry == null -> null
-        entry.showcase -> stringResource(R.string.badge_demo)
-        entry.isDevelopment -> stringResource(R.string.badge_gallery)
-        else -> null
-    }
-    val name = entry?.shortTitle ?: scene.title
-    val guest = context.model.guestMode
+    val model = context.model
+    val name = model.scenes.firstOrNull { it.key == scene.key }?.shortTitle ?: scene.title
+    val mode = model.viewer.presentation
+    val dark = mode == com.buildplan.preview.presentation.PresentationMode.DUSK ||
+        mode == com.buildplan.preview.presentation.PresentationMode.CINEMATIC && model.viewer.weather.lit
+    val ink = if (dark) androidx.compose.ui.graphics.Color.White else androidx.compose.ui.graphics.Color(0xff14212c)
+    val halo = (if (dark) androidx.compose.ui.graphics.Color.Black else androidx.compose.ui.graphics.Color.White).copy(alpha = 0.82f)
     Row(
-        modifier
-            .heightIn(min = Sizes.touch)
-            .padding(start = LOGO_INSET, end = Space.m),
+        modifier.padding(end = Space.s).heightIn(min = Sizes.touch),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Space.s),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        AppLogo(Modifier.size(LOGO_SIZE))
-        Text(name, style = MaterialTheme.typography.titleSmall, color = glassInk(), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-        if (badge != null && !guest) Badge(badge)
-        if (!guest) Icon(ShellIcons.chevronDown, contentDescription = null, tint = glassMuted(), modifier = Modifier.size(Sizes.iconSmall))
+        AppLogo(Modifier.size(62.dp))
+        Text(name, style = MaterialTheme.typography.titleMedium.copy(
+            shadow = androidx.compose.ui.graphics.Shadow(halo, blurRadius = 7f),
+            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+        ), color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        if (!model.guestMode) Icon(ShellIcons.chevronDown, null, tint = ink, modifier = Modifier.size(22.dp))
     }
 }
 
@@ -1223,7 +1216,9 @@ private fun MoreMenu(model: PreviewViewModel, context: Context, onClimate: () ->
     var expanded by remember { mutableStateOf(false) }
     var looks by remember { mutableStateOf(false) }
     var lighting by remember { mutableStateOf(false) }
-    SideEffect { model.menuOpen = expanded }
+    var plotOpen by remember { mutableStateOf(false) }
+    SideEffect { model.menuOpen = expanded || plotOpen }
+    if (plotOpen) PlotDialog(model) { plotOpen = false }
     // A menu that leaves the screen while open (the chrome recomposed away) must not hold the turntable for good.
     DisposableEffect(model) { onDispose { model.menuOpen = false } }
     Box {
@@ -1248,6 +1243,7 @@ private fun MoreMenu(model: PreviewViewModel, context: Context, onClimate: () ->
                     colors = colors,
                     onClick = { lighting = false },
                 )
+                LightColours(model)
                 val anyOn = groups.any { it !in model.lightsOff }
                 DropdownMenuItem(
                     text = { Text(stringResource(if (anyOn) R.string.lighting_off else R.string.lighting_on), color = Palette.Accent) },
@@ -1265,6 +1261,7 @@ private fun MoreMenu(model: PreviewViewModel, context: Context, onClimate: () ->
                         Circuit.GARAGE -> R.string.light_garage
                         Circuit.PATH -> R.string.light_path
                         Circuit.TREES -> R.string.light_trees
+                        Circuit.FENCE -> R.string.light_fence
                     }
                     ToggleItem(stringResource(label), ShellIcons.lamp, key !in model.lightsOff) { model.toggleLight(key) }
                 }
@@ -1320,6 +1317,15 @@ private fun MoreMenu(model: PreviewViewModel, context: Context, onClimate: () ->
                 colors = colors,
                 modifier = Modifier.heightIn(min = Sizes.touch),
             )
+            if (model.garden != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.plot_title), style = MaterialTheme.typography.bodyLarge) },
+                    leadingIcon = { Icon(ShellIcons.layers, null) },
+                    trailingIcon = { Icon(ShellIcons.chevronRight, null, modifier = Modifier.size(Sizes.iconSmall)) },
+                    colors = colors,
+                    onClick = { expanded = false; plotOpen = true },
+                )
+            }
             if (groups.isNotEmpty()) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.lighting_title), style = MaterialTheme.typography.bodyLarge) },
@@ -1373,23 +1379,11 @@ private fun MoreMenu(model: PreviewViewModel, context: Context, onClimate: () ->
                 colors = colors,
                 modifier = Modifier.heightIn(min = Sizes.touch),
             )
-            val hold = model.turntableHeldBy
             ToggleItem(
                 label = stringResource(R.string.menu_turntable),
                 icon = ShellIcons.turn,
                 on = model.turntableOn,
-                note = hold?.let {
-                    stringResource(
-                        when (it) {
-                            TurntableHold.ANIMATIONS_OFF -> R.string.menu_turntable_held_motion
-                            TurntableHold.TALKBACK -> R.string.menu_turntable_held_talkback
-                            TurntableHold.POWER_SAVE -> R.string.menu_turntable_held_power
-                            TurntableHold.THERMAL -> R.string.menu_turntable_held_thermal
-                            TurntableHold.PARALLEL_VIEW -> R.string.menu_turntable_held_parallel
-                            TurntableHold.CLOSE_UP -> R.string.menu_turntable_held_close_up
-                        },
-                    )
-                },
+                note = model.turntableHeldBy?.let { stringResource(turntableMessage(it)) },
             ) { model.setTurntable(!model.turntableOn) }
             ToggleItem(stringResource(R.string.menu_grid), ShellIcons.grid, model.viewer.grid, onWord = R.string.menu_grid_on, offWord = R.string.menu_grid_off) { model.setGrid(!model.viewer.grid) }
             DropdownMenuItem(
@@ -1743,3 +1737,12 @@ private val DOCK_SIDE_WIDTH = 440.dp
 
 /** From this panel width the four layer cards stand side by side with their names beside the marks. */
 private val WIDE_CARDS = 560.dp
+
+private fun turntableMessage(reason: TurntableHold) = when (reason) {
+    TurntableHold.ANIMATIONS_OFF -> R.string.menu_turntable_held_motion
+    TurntableHold.TALKBACK -> R.string.menu_turntable_held_talkback
+    TurntableHold.POWER_SAVE -> R.string.menu_turntable_held_power
+    TurntableHold.THERMAL -> R.string.menu_turntable_held_thermal
+    TurntableHold.PARALLEL_VIEW -> R.string.menu_turntable_held_parallel
+    TurntableHold.CLOSE_UP -> R.string.menu_turntable_held_close_up
+}

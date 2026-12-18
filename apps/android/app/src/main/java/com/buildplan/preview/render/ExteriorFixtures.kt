@@ -1,7 +1,7 @@
 package com.buildplan.preview.render
 
 import com.buildplan.preview.math.Vec3
-import com.buildplan.preview.presentation.ExteriorLighting
+import com.buildplan.preview.presentation.LampTint
 import com.buildplan.preview.presentation.Circuit
 import com.buildplan.preview.presentation.Fixture
 import com.buildplan.preview.presentation.FixtureKind
@@ -77,8 +77,7 @@ internal class FixtureMesh(fixtures: List<Fixture>) {
                     for (sign in listOf(-1.0, 1.0)) {
                         val end = body + up * (0.159 * sign)
                         drum(end, 0.065, -0.011, 0.011, true)
-                        beams += Beam(end - aim * 0.07, (up * sign + aim * 0.28).normalized(),
-                            42_000f, 1.82f, 23.0)
+                        // The cones themselves are evaluated on exterior receivers in technical.mat.
                     }
                 }
                 FixtureKind.BOLLARD -> {
@@ -103,6 +102,16 @@ internal class FixtureMesh(fixtures: List<Fixture>) {
 
 /** Uploaded at first nightfall. Toggling light or opening a cutaway only changes scene membership. */
 internal class ExteriorFixtures(private val circuit: Circuit, private val fixtures: List<Fixture>, private val strips: List<Strip>) {
+    private var colour = LampTint.AMBER
+    fun tint(engine: Engine, next: LampTint) {
+        colour = next
+        val multiplier = if (strips.isEmpty()) 3.2f else 2.15f
+        glow = floatArrayOf(next.red * multiplier, next.green * multiplier, next.blue * multiplier)
+        if (lit) diffuser?.setEmission(glow)
+        val lm = engine.lightManager
+        for (id in lights) lm.setColor(lm.getInstance(id), next.red, next.green, next.blue)
+    }
+
     private var diffuser: StaticSurface? = null
     private var glow = FloatArray(3)
     private var lit = false
@@ -119,7 +128,7 @@ internal class ExteriorFixtures(private val circuit: Circuit, private val fixtur
         if (shown == on && lit == light) return false
         if (on && mesh.isEmpty()) {
             val geometry = FixtureMesh(fixtures)
-            val rgb = Colors.cct(ExteriorLighting.KELVIN)
+            val rgb = floatArrayOf(colour.red, colour.green, colour.blue)
             // The wall receives baked light. Broad, low-power Filament sources also reach
             // projecting details, movable leaves and paving, with no additional shadow maps.
             for ((i, strip) in strips.withIndex()) {

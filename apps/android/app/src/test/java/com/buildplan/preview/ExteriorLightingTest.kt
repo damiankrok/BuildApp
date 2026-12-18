@@ -62,7 +62,7 @@ class ExteriorLightingTest {
         for (lamp in plan.facade.filter { it.kind == FixtureKind.DOWNLIGHT }) {
             assertTrue(abs(front.strip.start.z - lamp.mount.z) > 0.13)
         }
-        assertEquals(Circuit.entries.toSet(), plan.circuits.toSet())
+        assertEquals(Circuit.entries.toSet() - Circuit.FENCE, plan.circuits.toSet())
         assertEquals(4, plan.strips.size)
     }
 
@@ -143,10 +143,10 @@ class ExteriorLightingTest {
             obj.kind == "wall" && sconce.mount.x in b.min.x..b.max.x &&
                 sconce.mount.y in b.min.y..b.max.y && b.max.z > sconce.mount.z + 0.001
         })
-        val beams = FixtureMesh(listOf(sconce)).beams
-        assertEquals(2, beams.size)
-        assertTrue(beams.first().direction.y * beams.last().direction.y < 0)
-        assertTrue(beams.all { it.direction.z < 0 })
+        val mesh = FixtureMesh(listOf(sconce))
+        assertTrue("no unshadowed spots through the garage wall", mesh.beams.isEmpty())
+        assertTrue(mesh.luminous.any { it.y < sconce.mount.y - 0.14 })
+        assertTrue(mesh.luminous.any { it.y > sconce.mount.y + 0.14 })
     }
 
     @Test fun lowPostsAlternateSidesWithoutObstructingWalkAndTreesStayOnTheLawn() {

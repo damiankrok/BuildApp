@@ -128,9 +128,10 @@ fun Viewport(
             // v3.57.1: the entrance waits until the app has drawn enough frames on time; then it runs on the frame clock
             model.entranceWarm(canvas.diagnostics.framesRendered.get(), frameMs, nowMs)
             val turned = model.turntableStep(nowMs, frameMs) or model.swayStep(nowMs, frameMs)
-            // While the house moves by itself, ask the display for 30 Hz (Android 11+): it draws at most that.
-            canvas.preferSlowFrames(model.slowFramesWanted(alive))
+            val save = modal || model.powerSave || model.thermalHold
+            canvas.preferSlowFrames(model.slowFramesWanted(alive) && (save || model.reducedMotion || !canvas.modelRenderer.hasSmoke))
             val frameViewer = model.frameViewer(nowMs)
+            canvas.modelRenderer.setLandscape(model.garden, model.tint)
             val changed = canvas.modelRenderer.setState(frameViewer)
             val state = canvas.modelRenderer.setLightSwitches(model.lightsOff) || changed
             // v3.59.0: which roofs carry a covering in the look shown — those are built piece by piece, not set down
@@ -145,8 +146,8 @@ fun Viewport(
             val ambient = if (ambientDue) {
                 lastAnimatedMs = nowMs
                 val sun = alive && canvas.modelRenderer.setSunDrift(model.sunDriftDeg())
-                val scenery = canvas.modelRenderer.setScenery(model.aliveOn && !model.isEntering, model.sceneryClockMs(), nowMs)
-                val smoke = canvas.modelRenderer.setSmoke(nowMs)
+                val scenery = canvas.modelRenderer.setScenery(model.aliveOn && !model.isEntering, model.sceneryClockMs(), nowMs, model.reducedMotion)
+                val smoke = canvas.modelRenderer.setSmoke(frameTimeNanos / 1_000_000L, save, model.reducedMotion)
                 sun || scenery || smoke
             } else false
             val services = canvas.modelRenderer.setServiceLevel(model.updateExposedStorey(nowMs))
@@ -307,6 +308,10 @@ fun Viewport(
 private fun pickAt(canvas: FilamentCanvas, model: PreviewViewModel, x: Float, y: Float, double: Boolean) {
     canvas.pick(x.toInt(), y.toInt()) { outcome ->
         when (outcome) {
+            PickOutcome.Gate -> if (!model.statisticsOpen) {
+                canvas.modelRenderer.slideGate()
+                canvas.requestRender()
+            }
             is PickOutcome.Light -> if (!model.statisticsOpen) {
                 model.toggleLight(outcome.circuit)
                 canvas.requestRender()

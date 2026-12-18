@@ -253,9 +253,9 @@
     <string name="look_effects_full_description">Miękkie cienie, pełna poświata i cieniowanie</string>
     <string name="look_effects_light">Lżejsze</string>
     <string name="look_effects_light_description">Dla słabszego telefonu: płynniej, mniej detalu w świetle</string>
-    <string name="lighting_title">Oświetlenie zewnętrzne</string>
-    <string name="lighting_off">Zgaś wszystkie</string>
-    <string name="lighting_on">Włącz wszystkie</string>
+    <string name="lighting_title">Oświetlenie domu i działki</string>
+    <string name="lighting_off">Zgaś zewnętrzne</string>
+    <string name="lighting_on">Włącz zewnętrzne</string>
     <string name="light_front_gable">Skosy od frontu</string>
     <string name="light_rear_gable">Skosy od ogrodu</string>
     <string name="light_front_balcony">Balkon i garaż od frontu</string>
@@ -837,8 +837,6 @@
 
     <!-- Variant C, "Minimalny dok" (OWNER, APK 1356): the house pill, the dock and the panels its tiles grow into. -->
     <string name="house_pill_open">Wybierz dom</string>
-    <string name="badge_demo">Demo</string>
-    <string name="badge_gallery">Galeria</string>
     <string name="header_more">Więcej</string>
     <string name="menu_grid">Siatka pod domem</string>
     <string name="menu_grid_on">włączona</string>
@@ -1166,4 +1164,20 @@
     <string name="climate_reading">%1$s · %2$s · pomiar %3$s</string>
     <string name="climate_privacy">„Telefon” oblicza położenie słońca i księżyca z daty i godziny dla wybranej stacji. Bez stacji przyjmuje Warszawę. Front domu jest skierowany na południe. „W pobliżu” jednorazowo wybiera stację do 100 km od Ciebie. Do NOAA wysyłamy kod stacji. Pomiar może się różnić od pogody na działce.</string>
     <string name="climate_pending">Pogoda</string>
+    <string name="plot_title">Działka i ogrodzenie</string>
+    <string name="light_fence">Ogrodzenie i podjazd</string>
+    <string name="light_colour">Barwa światła</string>
+    <string-array name="lamp_tints">
+        <item>Bursztyn</item><item>Ciepła</item><item>Naturalna</item><item>Chłodna</item><item>Lawendowa</item>
+    </string-array>
+    <string-array name="plot_shapes">
+        <item>Koło</item><item>Kwadrat</item><item>Prostokąt</item><item>Własna</item>
+    </string-array>
+    <string-array name="plot_edges">
+        <item>Lewa</item><item>Prawa</item><item>Tył</item><item>Przód</item>
+    </string-array>
+    <string name="plot_hint">Przesuń granicę palcem lub użyj przycisków. Wymiary są poglądowe. Dotknij bramy na modelu, aby ją przesunąć.</string>
+    <string name="plot_save">Zastosuj</string>
+    <string name="plot_cancel">Anuluj</string>
+    <string name="plot_activate">Zastosowanie włączy widok działki i „Żywy dom”.</string>
 </resources>

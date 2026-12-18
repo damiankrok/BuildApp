@@ -31,11 +31,12 @@ import com.google.android.filament.IndexBuffer
 import com.google.android.filament.IndirectLight
 import com.google.android.filament.LightManager
 import com.buildplan.preview.scene.GeometryPart
-import com.buildplan.preview.presentation.WindowLight
+import com.buildplan.preview.presentation.RoomIrradiance
 import com.buildplan.preview.presentation.WindowView
 import com.buildplan.preview.scene.SemanticGroup
-import com.buildplan.preview.presentation.RoomLight
 import com.buildplan.preview.presentation.RoofRipple
+import com.buildplan.preview.presentation.Garden
+import com.buildplan.preview.presentation.LampTint
 import com.buildplan.preview.presentation.Circuit
 import com.buildplan.preview.presentation.ExteriorLighting
 import com.buildplan.preview.presentation.FacadeLightmap
@@ -109,6 +110,7 @@ class FilamentModelRenderer(
     private val translucentMaterial: Material = loadMaterial("materials/translucent.filamat")
     /** v3.58.0: the opaque surface for meshes made of pieces (tiles, boards, slabs): each piece moves as one. */
     private val piecesMaterial: Material = loadMaterial("materials/pieces.filamat")
+    private val plumeMaterial = loadMaterial("materials/plume.filamat")
     private val lineMaterial: Material = loadMaterial("materials/line.filamat")
     private val colorGrading: ColorGrading = ColorGrading.Builder().toneMapper(ToneMapper.ACESLegacy()).build(engine)
 
@@ -182,73 +184,61 @@ class FilamentModelRenderer(
     private var currentState: ViewerState? = null
     internal val appliedLook get() = currentState?.presentation
     private var visibleNow: Set<String> = emptySet()
-    private var windowCandidates: List<WindowLight>? = null
-    private val lamps = mutableMapOf<WindowLight, Int>()
+    private var roomTexture: Texture? = null
+    private val garageFaces = mutableListOf<MaterialInstance>()
+    private var roomField: RoomIrradiance? = null
+    private val receivers = mutableMapOf<RoomIrradiance.Floor, MutableList<MaterialInstance>>()
+    private val floorGain = mutableMapOf<RoomIrradiance.Floor, Float>()
 
-    private class Interior(val id: Int, var transmission: Float)
-    private var roomCandidates = emptyList<RoomLight>()
-    private val interiors = mutableMapOf<RoomLight, Interior>()
+    private fun installRooms(field: RoomIrradiance?) {
+        val data = field?.cells ?: ByteArray(4)
+        val texture = Texture.Builder().width(if (field != null) RoomIrradiance.SIDE else 1)
+            .height(field?.height ?: 1).levels(1).sampler(Texture.Sampler.SAMPLER_2D)
+            .format(Texture.InternalFormat.RGBA8).build(engine)
+        val pixels = ByteBuffer.allocateDirect(data.size)
+        pixels.put(data).rewind()
+        texture.setImage(engine, 0, Texture.PixelBufferDescriptor(pixels, Texture.Format.RGBA, Texture.Type.UBYTE))
+        opaqueMaterial.setDefaultParameter("roomLight", texture, facadeSampler)
+        piecesMaterial.setDefaultParameter("roomLight", texture, facadeSampler)
+        roomTexture?.let { engine.destroyTexture(it) }
+        roomTexture = texture
+        roomField = field
+    }
 
-    private fun syncInteriors(enabled: Boolean) {
-        val wanted = if (enabled) RoomLight.night(roomCandidates, shownNow) else emptyList()
-        for (lamp in interiors.keys.toList()) if (lamp !in wanted) {
-            destroyLamp(interiors.remove(lamp)!!.id)
-        }
-        for (lamp in wanted) interiors.getOrPut(lamp) {
-            val id = EntityManager.get().create()
-            val amount = lamp.brightness(shownNow, roofBuildsNow)
-            LightManager.Builder(LightManager.Type.POINT)
-                .position(lamp.x, lamp.y, lamp.z)
-                .color(1f, 0.55f, 0.24f)
-                .intensity(lamp.lumens * amount)
-                .falloff(lamp.radius)
-                .castShadows(false)
-                .build(engine, id)
-            filamentScene.addEntity(id)
-            Interior(id, amount)
+    private fun bindRooms(scene: ModelScene, entities: ModelEntities) {
+        val field = roomField ?: return
+        for (obj in scene.objects) {
+            val floor = field.levels[obj.levelId] ?: continue
+            val entity = entities.byId[obj.id] ?: continue
+            for ((i, part) in obj.parts.withIndex()) {
+                // Slabs only receive a pool on their upper face within the room footprint.
+                // Neither the underside nor the perimeter of the foundation can emit.
+                val kind = when (part.part) {
+                    GeometryPart.WALL, GeometryPart.WALL_REVEAL -> 1f
+                    GeometryPart.SLAB -> 2f
+                    GeometryPart.DOOR_LEAF, GeometryPart.DOOR_FRAME, GeometryPart.STAIR_STEP -> 3f
+                    else -> continue
+                }
+                val instance = entity.instances[i]
+                instance.setParameter("roomProjection", field.originX, field.originZ, field.invWidth, field.invDepth)
+                instance.setParameter("roomSlice", floor.index.toFloat(), 1f/field.levels.size, floor.y, kind)
+                receivers.getOrPut(floor) { ArrayList() }.add(instance)
+            }
         }
     }
+
+    private var litRooms = false
+    private fun syncInteriors(enabled: Boolean) { litRooms = enabled }
 
     private fun updateInteriorBrightness() {
-        for ((lamp, light) in interiors) {
-            val amount = lamp.brightness(shownNow, roofBuildsNow)
-            if (light.transmission == amount) continue
-            val manager = engine.lightManager
-            manager.setIntensity(manager.getInstance(light.id), lamp.lumens * amount)
-            light.transmission = amount
+        for ((floor, surfaces) in receivers) {
+            val amount = if (litRooms) floor.lamps.maxOf { it.brightness(shownNow, roofBuildsNow) } else 0f
+            if (floorGain[floor] == amount) continue
+            for (mi in surfaces) mi.setParameter("roomGain",amount)
+            floorGain[floor] = amount
         }
     }
 
-    private fun syncLamps(scene: ModelScene, enabled: Boolean) {
-        val wanted = if (enabled) {
-            val sources = windowCandidates ?: WindowLight.candidates(scene).also { windowCandidates = it }
-            WindowLight.choose(sources, visibleNow)
-        } else emptyList()
-        for (lamp in lamps.keys.toList()) if (lamp !in wanted) removeLamp(lamp)
-        for (lamp in wanted) lamps.getOrPut(lamp) {
-            val id = EntityManager.get().create()
-            // Match the daylight camera exposure. Local lights never allocate shadow maps.
-            LightManager.Builder(LightManager.Type.POINT)
-                .position(lamp.x, lamp.y, lamp.z)
-                .color(1f, 0.44f, 0.13f)
-                .intensity(125_000f + 32_000f * lamp.area.coerceAtMost(5f))
-                .falloff(3.2f)
-                .castShadows(false)
-                .build(engine, id)
-            filamentScene.addEntity(id)
-            id
-        }
-    }
-
-    private fun removeLamp(lamp: WindowLight) {
-        destroyLamp(lamps.remove(lamp) ?: return)
-    }
-
-    private fun destroyLamp(id: Int) {
-        filamentScene.removeEntity(id)
-        engine.lightManager.destroy(id)
-        EntityManager.get().destroy(id)
-    }
     /** Overlay entities (edges, covering) currently in the Filament scene. */
     private var overlaysNow: Set<Int> = emptySet()
 
@@ -496,7 +486,7 @@ class FilamentModelRenderer(
         val presentation = prepared ?: ScenePresentation.of(scene)
         presentationStats = presentation.stats(scene)
         serviceRuns = presentation.wallServices
-        roomCandidates = presentation.roomLights
+        installRooms(presentation.roomField)
         installFacadeLight(presentation.facadeLightmap)
         exterior = presentation.exterior
         for (circuit in presentation.exterior.circuits) {
@@ -504,15 +494,33 @@ class FilamentModelRenderer(
                 presentation.exterior.strips[circuit].orEmpty())
         }
         model = ModelEntities.build(engine, scene, presentation, opaqueMaterial, translucentMaterial, lineMaterial, piecesMaterial)
+        bindRooms(scene, requireNotNull(model))
+        presentation.exterior.fixtures[Circuit.GARAGE]?.firstOrNull()?.let { lamp ->
+            val p = lamp.mount
+            val meshes = requireNotNull(model)
+            for (o in scene.objects) {
+                val b = o.bounds
+                if (p.z !in b.min.z-0.09..b.max.z+0.09 || p.x !in b.min.x-0.9..b.max.x+0.9 ||
+                    p.y !in b.min.y-2.0..b.max.y+2.0) continue
+                val entity = meshes.byId[o.id] ?: continue
+                for ((i,part) in o.parts.withIndex()) when (part.part) {
+                    GeometryPart.WALL, GeometryPart.WALL_PANEL, GeometryPart.SURFACE_REGION,
+                    GeometryPart.DOOR_PANEL, GeometryPart.DOOR_LEAF -> garageFaces.add(entity.instances[i])
+                    else -> Unit
+                }
+            }
+        }
         rippleRoof = model?.coveredIds?.mapNotNull { scene.objectById(it) }
             ?.maxByOrNull { it.bounds.size.x * it.bounds.size.z }
-        smoke = ChimneySmoke.build(engine, scene, translucentMaterial)
+        smoke = ChimneySmoke.build(engine, scene, plumeMaterial)
         val footprint = GroundFootprint.of(scene.bounds)
         grid = LineEntity.grid(engine, lineMaterial, footprint)
         // Uploaded once with the grid; the first state's look decides whether it is in the scene.
         ground = StaticSurface.build(engine, opaqueMaterial, footprint)
         groundShown = false
         // v3.57.0: the scenery round the house, uploaded once; a look with a ground decides whether it is in the scene
+        details = SeasonalRenderer(presentation.details, engine, filamentScene, opaqueMaterial)
+        estate = presentation.garden?.let { GardenRenderer(it, engine, filamentScene, opaqueMaterial) }
         scenery = presentation.scenery?.let { SceneryEntities.build(engine, opaqueMaterial, it) }
         contact = presentation.contact?.let { ContactShadowEntity.build(engine, lineMaterial, it) }
         contactShown = false
@@ -552,15 +560,15 @@ class FilamentModelRenderer(
         val scene = uploadedScene ?: return false
         val previous = currentState
         // Called every frame; nothing below is worth doing when nothing moved.
-        if (previous == state) return false
+        if (previous == state && !appearanceDirty) return false
 
         val mode = state.presentation
         val cinema = mode == PresentationMode.CINEMATIC
         val warm = cinema && state.weather.lit
         val look = if (cinema) CinematicLook.look(state.effects, state.weather) else mode.look(state.style, state.effects)
-        val lookChanged = previous == null || previous.presentation != mode || previous.style != state.style || previous.effects != state.effects || (cinema && previous.weather != state.weather)
+        val lookChanged = appearanceDirty || previous == null || previous.presentation != mode || previous.style != state.style || previous.effects != state.effects || (cinema && previous.weather != state.weather)
         // A new clock minute normally moves only the directional light. No material rewrites or HDR uploads.
-        if (cinema && previous != null && previous.weather.clock != null && state.weather.clock != null &&
+        if (!appearanceDirty && cinema && previous != null && previous.weather.clock != null && state.weather.clock != null &&
             previous.weather.phase == state.weather.phase && previous.weather.sky == state.weather.sky &&
             (previous.weather.clock.source == null) == (state.weather.clock.source == null) && state == previous.copy(weather = state.weather)) {
             applyKeyLight(look, clockDriven = true)
@@ -568,7 +576,8 @@ class FilamentModelRenderer(
             return true
         }
         if (lookChanged) {
-            entities.applyAppearance(engine, scene, mode, state.style, look, warm)
+            appearanceDirty = false
+            entities.applyAppearance(engine, scene, mode, state.style, look, warm, tint)
             applyLook(look, cinema && state.weather.clock != null)
             look.ground?.let { scenery?.applyLook(mode, it, mode.stylizeOf(scene.bounds.max.y.toFloat())) }
         }
@@ -593,7 +602,7 @@ class FilamentModelRenderer(
 
         if (visibleChanged || lookChanged || previous.visibility != state.visibility ||
             previous.construction != state.construction || previous.isIsolating != state.isIsolating) {
-            syncLamps(scene, warm || mode == PresentationMode.DUSK)
+            details?.sync(state, shownNow, liftedAway)
             syncInteriors(warm || mode == PresentationMode.DUSK)
             // Existing lamps survive a direct floor switch, even when there is no roof animation.
             updateInteriorBrightness()
@@ -654,13 +663,43 @@ class FilamentModelRenderer(
      * True when anything moved (a frame is needed). Only transforms change; nothing is uploaded.
      */
     /** v3.55.3: the chimneys' smoke at [nowMs], in the as-built looks only. True when a frame is needed. */
-    fun setSmoke(nowMs: Long): Boolean {
+    val hasSmoke get() = smoke != null && currentState?.presentation?.showsSmoke == true
+
+    fun setSmoke(nowMs: Long, slow: Boolean, reduced: Boolean): Boolean {
         val mode = currentState?.presentation ?: return false
-        return smoke?.update(engine, filamentScene, nowMs, mode.showsSmoke, visibleNow) ?: false
+        return smoke?.update(filamentScene, nowMs, mode.showsSmoke && !reduced, visibleNow, slow) ?: false
     }
 
     /** v3.57.0: the scenery round the house (`presentation.Scenery`), or null for a scene with nothing standing. */
     private var scenery: SceneryEntities? = null
+    private var estate: GardenRenderer? = null
+    private var details: SeasonalRenderer? = null
+    private var tint = LampTint.AMBER
+    private var appearanceDirty = false
+
+    internal fun setLandscape(garden: Garden?, colour: LampTint) {
+        if (tint != colour) {
+            tint = colour
+            appearanceDirty = true
+            for (group in circuits.values) group.tint(engine, colour)
+        }
+        if (garden == null || garden === estate?.garden) return
+        estate?.destroy()
+        scenery?.destroy(engine, filamentScene)
+        estate = GardenRenderer(garden, engine, filamentScene, opaqueMaterial)
+        scenery = SceneryEntities.build(engine, opaqueMaterial, garden.scenery)
+        gardenShown = false
+        exterior = garden.exterior
+        for (key in Circuit.entries.filter { it.garden }) {
+            circuits.remove(key)?.destroy(engine, filamentScene)
+            val fixtures = garden.exterior.fixtures[key] ?: continue
+            circuits[key] = ExteriorFixtures(key, fixtures, emptyList()).also { it.tint(engine, colour) }
+        }
+        appearanceDirty = true
+    }
+
+    internal fun slideGate() { estate?.slide() }
+
     private var lookHasGround = false
     private var exterior: ExteriorLighting? = null
     private var bake: FacadeLightmap? = null
@@ -711,6 +750,12 @@ class FilamentModelRenderer(
             }
             group.show(engine, filamentScene, opaqueMaterial, visible, key !in switchedOff)
         }
+        // The garage fitting illuminates just the outer skin of its own wall.
+        plan.fixtures[Circuit.GARAGE]?.firstOrNull()?.let { lamp ->
+            val at = lamp.mount
+            val power = if (on && Circuit.GARAGE !in switchedOff) 1f else 0f
+            for (mi in garageFaces) mi.setParameter("sconce", at.x.toFloat(), at.y.toFloat(), at.z.toFloat(), power)
+        }
         val field = bake ?: return
         val b = field.bounds
         fun level(key: Circuit) = if (key !in switchedOff && circuits[key]?.shown == true) 1f else 0f
@@ -739,12 +784,15 @@ class FilamentModelRenderer(
      * (the owner's "Żywy dom"). Where it is shown, the look's flat ground sheet gives way to the base. True when a
      * frame is needed.
      */
-    fun setScenery(enabled: Boolean, clockMs: Long, nowMs: Long): Boolean {
+    fun setScenery(enabled: Boolean, clockMs: Long, nowMs: Long, instant: Boolean = false): Boolean {
         val state = currentState ?: return false
         val items = scenery ?: return false
         val show = enabled && state.presentation.showsScenery && lookHasGround && state.construction == null && !state.isIsolating
         val changed = items.update(engine, filamentScene, show, clockMs, nowMs)
         val reveal = show && items.established
+        val lotChanged = estate?.update(reveal && state.visibility == VisibilityMode.ALL,
+            exteriorOn && Circuit.FENCE !in switchedOff, tint, state.presentation == PresentationMode.CINEMATIC &&
+                state.weather.sky == com.buildplan.preview.presentation.SkyCondition.SNOW, nowMs, instant) ?: false
         val gardenChanged = gardenShown != reveal
         if (gardenChanged) {
             gardenShown = reveal
@@ -758,7 +806,7 @@ class FilamentModelRenderer(
             groundShown = sheetWanted
             return true
         }
-        return changed || gardenChanged
+        return changed || gardenChanged || lotChanged
     }
 
     /** v3.56.0: where the objects coming into view or answering a touch stand now (`presentation.ObjectLift`). */
@@ -795,6 +843,7 @@ class FilamentModelRenderer(
         val away = lifts.filterValues { it.away }.keys
         if (away != liftedAway) {
             liftedAway = away.toSet()
+            currentState?.let { details?.sync(it, shownNow, liftedAway) }
             currentState?.let { refreshOverlays(it, visibleNow) }
         }
         return true
@@ -896,6 +945,7 @@ class FilamentModelRenderer(
             syncSurfaces()
             currentState?.let {
                 refreshOverlays(it, visibleNow)
+                details?.sync(it, shownNow, liftedAway)
                 syncExterior(entities, exteriorOn)
                 syncInteriors(it.presentation == PresentationMode.DUSK ||
                     (it.presentation == PresentationMode.CINEMATIC && it.weather.lit))
@@ -1072,6 +1122,8 @@ class FilamentModelRenderer(
                 }
             onResult(
                 when {
+                    estate?.gateHit(result.renderable) == true -> PickOutcome.Gate
+                    exteriorOn && estate?.lampHit(result.renderable) == true -> PickOutcome.Light(Circuit.FENCE)
                     lamp != null -> PickOutcome.Light(lamp)
                     objectId != null -> PickOutcome.Hit(objectId)
                     outline != null && result.renderable == outline -> PickOutcome.Unchanged
@@ -1106,6 +1158,12 @@ class FilamentModelRenderer(
     // -----------------------------------------------------------------------
 
     private fun releaseModel() {
+        details?.destroy()
+        details = null
+        estate?.destroy()
+        estate = null
+        tint = LampTint.AMBER
+        appearanceDirty = false
         circuits.values.forEach { it.destroy(engine, filamentScene) }
         circuits.clear()
         exterior = null
@@ -1114,10 +1172,11 @@ class FilamentModelRenderer(
         exteriorOn = false
         rippleRoof = null
         rippleAt = RoofRipple.REST
-        lamps.keys.toList().forEach(::removeLamp)
-        windowCandidates = null
-        syncInteriors(false)
-        roomCandidates = emptyList()
+        garageFaces.clear()
+        receivers.clear()
+        floorGain.clear()
+        roomField = null
+        litRooms = false
         for (mesh in serviceMeshes.values.flatten()) {
             filamentScene.removeEntity(mesh.entity)
             mesh.destroy(engine)
@@ -1178,10 +1237,13 @@ class FilamentModelRenderer(
         skybox?.let { engine.destroySkybox(it) }
         engine.destroyMaterial(opaqueMaterial)
         engine.destroyMaterial(translucentMaterial)
+        engine.destroyMaterial(plumeMaterial)
         engine.destroyMaterial(piecesMaterial)
         engine.destroyMaterial(lineMaterial)
         facadeTexture?.let { engine.destroyTexture(it) }
         facadeTexture = null
+        roomTexture?.let { engine.destroyTexture(it) }
+        roomTexture = null
         bake = null
         engine.destroyView(view)
         engine.destroyColorGrading(colorGrading)
@@ -1213,6 +1275,7 @@ class FilamentModelRenderer(
 
 /** What a tap landed on. */
 sealed interface PickOutcome {
+    data object Gate : PickOutcome
     class Light internal constructor(internal val circuit: Circuit) : PickOutcome
 
     /** A semantic object: select it. */
@@ -1442,7 +1505,9 @@ class CoverEntity(
     val buildEntities: List<Int> = listOfNotNull(entity, structure?.entity)
 
     /** The covering's renderables, whole: with the flashings. */
-    val entities: List<Int> = buildEntities + listOfNotNull(flashing?.entity)
+    // The deck closes the structure once assembly finishes. Keep the flashings, but
+    // don't expose the temporary timber through the rooflight reveals or along the verge.
+    val entities: List<Int> = listOfNotNull(entity, flashing?.entity)
 
     fun destroy(engine: Engine) {
         engine.renderableManager.destroy(entity)
@@ -1499,7 +1564,7 @@ class ModelEntities(
 
     /** Every renderable this model uploaded: surfaces, coverings and lines. */
     val allEntities: List<Int> =
-        all.flatMap { it.surfaces + it.cover?.entities.orEmpty() } +
+        all.flatMap { it.surfaces + it.cover?.entities.orEmpty() + listOfNotNull(it.cover?.structure?.entity) } +
             mergedEdges.mapNotNull { it?.entity } + objectEdges.mapNotNull { it?.entity }
 
     /** Filament renderable -> semantic object. The whole picking trace. */
@@ -1552,7 +1617,7 @@ class ModelEntities(
      * see-through look, which instance an opaque primitive is bound to follow
      * the look.
      */
-    fun applyAppearance(engine: Engine, scene: ModelScene, mode: PresentationMode, style: RenderStyle, look: PresentationLook, warm: Boolean = false) {
+    internal fun applyAppearance(engine: Engine, scene: ModelScene, mode: PresentationMode, style: RenderStyle, look: PresentationLook, warm: Boolean = false, tint: LampTint = LampTint.AMBER) {
         val rm = engine.renderableManager
         // v3.55.9: FAIRYTALE's painted layer runs from the model's foot to its top; zeros in every other look
         val stylize = mode.stylizeOf(scene.bounds.max.y.toFloat())
@@ -1569,11 +1634,7 @@ class ModelEntities(
                 val a = when {
                     directed -> finish.copy(emissiveRed = 0f, emissiveGreen = 0f, emissiveBlue = 0f)
                     night && part.part == GeometryPart.ROOM_FLOOR ->
-                        finish.copy(emissiveRed = 0.18f, emissiveGreen = 0.084f, emissiveBlue = 0.032f)
-                    night && part.semanticGroup == SemanticGroup.WALL_INTERIOR ->
-                        finish.copy(emissiveRed = 0.104f, emissiveGreen = 0.053f, emissiveBlue = 0.020f)
-                    night && part.part == GeometryPart.SLAB ->
-                        finish.copy(emissiveRed = 0.068f, emissiveGreen = 0.031f, emissiveBlue = 0.012f)
+                        finish.copy(emissiveRed = 0.095f * tint.red, emissiveGreen = 0.095f * tint.green, emissiveBlue = 0.095f * tint.blue)
                     else -> finish
                 }
                 if (glazing) {
@@ -1582,6 +1643,8 @@ class ModelEntities(
                         instance.setParameter("paneView", n.x.toFloat(), n.y.toFloat(), n.z.toFloat(), if (night) 2f else 1f)
                     } else instance.setParameter("paneView", 0f, 0f, 0f, 0f)
                 }
+                if (glazing || opaquePart && !mode.seeThrough)
+                    instance.setParameter("lampColour", tint.red, tint.green, tint.blue)
                 instance.setParameter("baseColor", a.red, a.green, a.blue, a.alpha)
                 instance.setParameter("roughness", a.roughness)
                 instance.setParameter("metallic", a.metallic)

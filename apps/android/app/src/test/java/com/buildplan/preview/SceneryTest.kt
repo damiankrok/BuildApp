@@ -2,7 +2,7 @@ package com.buildplan.preview
 
 import com.buildplan.preview.math.Bounds
 import com.buildplan.preview.math.Vec3
-import com.buildplan.preview.presentation.GroundFootprint
+import com.buildplan.preview.presentation.Plot
 import com.buildplan.preview.presentation.PathAxis
 import com.buildplan.preview.presentation.PresentationMode
 import com.buildplan.preview.presentation.Scenery
@@ -39,11 +39,11 @@ class SceneryTest {
     @Test
     fun `the base lies under the whole house, at the ground the looks always laid`() {
         val b = scene.bounds
-        assertEquals(GroundFootprint.of(b).sheetY, scenery.groundY, 0.0)
+        assertEquals(Plot.grade(scene), scenery.groundY, 0.0)
         for (corner in b.corners()) {
             assertTrue("the house's corner is on the base, with lawn to spare", hypot(corner.x - scenery.centreX, corner.z - scenery.centreZ) < scenery.radius - 1.0)
         }
-        assertTrue("the lawn is below everything that stands", scenery.groundY < b.min.y)
+        assertTrue("foundation buried below the entrance", scenery.groundY > b.min.y)
         assertEquals(1, of(SceneryKind.BASE).size)
         val base = of(SceneryKind.BASE).single()
         assertEquals(setOf(SceneryTone.GRASS, SceneryTone.SOIL), base.meshes.map { it.tone }.toSet())

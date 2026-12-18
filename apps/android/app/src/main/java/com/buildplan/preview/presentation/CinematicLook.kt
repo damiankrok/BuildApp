@@ -249,22 +249,22 @@ object CinematicLook {
             night -> moon
             cloudy -> overcast
             clock != null -> if (dusk) duskSky else daySky
-            dusk -> twilight
+            dusk -> duskSky
             else -> BACKDROP
         }
         val v = if (sky === BACKDROP) base else base.copy(
             backdrop = sky,
             sky = when {
                 night || cloudy -> sky
-                clock != null -> if (dusk) duskSky else dayFill
+                clock != null || dusk -> if (dusk) duskSky else dayFill
                 else -> SKY
             },
-            showSun = !cloudy && clock?.source != null,
+            showSun = !cloudy && (clock == null || clock.source != null),
         )
         return PresentationLook(
             background = sky.horizon.copyOf(),
-            sunLux = (clock?.lux() ?: if (night) 9_000f else if (dusk) 19_000f else SUN_LUX) * (if (cloudy) 0.34f else 1f),
-            ambientIntensity = if (night) 6_800f else if (dusk) 4_900f else IBL_INTENSITY,
+            sunLux = (clock?.lux() ?: if (night) 12_000f else if (dusk) 19_000f else SUN_LUX) * (if (cloudy) 0.34f else 1f),
+            ambientIntensity = if (night) 10_800f else if (dusk) 4_900f else IBL_INTENSITY,
             shadows = clock == null || clock.source != null,
             ambientOcclusion = AmbientOcclusion(v.occlusion.intensity, v.occlusion.radius, v.occlusion.power),
             fxaa = true,
@@ -279,7 +279,7 @@ object CinematicLook {
                 dusk -> floatArrayOf(1f, 0.55f, 0.30f)
                 else -> SUN_COLOR
             },
-            sunDirection = clock?.source?.rays() ?: SUN_DIRECTION,
+            sunDirection = clock?.source?.rays() ?: if (night || dusk) floatArrayOf(0.52f, -0.23f, -0.82f) else SUN_DIRECTION,
             ground = HouseLooks.linear(when (weather.sky) {
                 SkyCondition.SNOW -> 0xd5e2e8
                 SkyCondition.RAIN -> 0x476853

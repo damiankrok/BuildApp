@@ -10,7 +10,7 @@ import kotlin.math.*
 
 /** Each group has one persistent switch. The physical diffuser remains pickable when switched off. */
 internal enum class Circuit(val garden: Boolean = false) {
-    FRONT_GABLE, REAR_GABLE, FRONT_BALCONY, REAR_BALCONY, ENTRY, GARAGE, PATH(true), TREES(true)
+    FRONT_GABLE, REAR_GABLE, FRONT_BALCONY, REAR_BALCONY, ENTRY, GARAGE, PATH(true), TREES(true), FENCE(true)
 }
 
 internal data class Strip(val start: Vec3, val end: Vec3)

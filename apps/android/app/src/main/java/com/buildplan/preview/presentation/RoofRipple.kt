@@ -4,8 +4,8 @@ import com.buildplan.preview.math.Bounds
 
 /** A travelling, curved crest. Unlike assembly, the roof and every tile remain visible throughout. */
 internal object RoofRipple {
-    const val FIRST_MS = 12_000L
-    const val PERIOD_MS = 39_000L
+    const val FIRST_MS = 5_500L
+    const val PERIOD_MS = 15_000L
     const val DURATION_MS = 3_150L
     const val HEIGHT = 0.285f
     const val REST = -1f

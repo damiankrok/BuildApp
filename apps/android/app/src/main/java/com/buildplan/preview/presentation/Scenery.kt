@@ -90,18 +90,26 @@ class Scenery(
          * own facts: the house's box, its terraces (where the resident walks: the largest laid with boards, else the
          * largest), and the door with a leaf that stands at a paved terrace (where the path arrives and the cat sits).
          */
-        fun of(scene: ModelScene): Scenery? {
+        fun of(scene: ModelScene): Scenery? = of(scene, Plot.preset(scene.bounds))
+
+        internal fun of(scene: ModelScene, plot: Plot): Scenery? {
             val b = scene.bounds
             if (b.isEmpty || scene.objects.none { it.hasGeometry }) return null
-            val groundY = GroundFootprint.of(b).sheetY
+            val groundY = Plot.grade(scene)
             val cx = (b.min.x + b.max.x) / 2.0
             val cz = (b.min.z + b.max.z) / 2.0
             // the dog's run: the ellipse through the corners of the house's box (√2 times its half-sizes), and clear of it
             val runX = (b.max.x - b.min.x) / 2.0 * sqrt(2.0) + RUN_CLEAR_M
             val runZ = (b.max.z - b.min.z) / 2.0 * sqrt(2.0) + RUN_CLEAR_M
-            val radius = max(runX, runZ) + LAWN_BEYOND_M
+            val radius = max(max(plot.west, plot.east), max(plot.rear, plot.front))
+            val driveway = Plot.driveway(scene, plot)
+            fun edge(theta: Double) = plot.reach(0.0, 0.0, cos(theta), sin(theta))
             val items = ArrayList<SceneryItem>()
-            items.add(SceneryItem(SceneryKind.BASE, SceneryShapes.base(radius), SceneryMotion.Still(cx, groundY, cz)))
+            val base = if (plot.round) SceneryShapes.base(radius) else listOf(
+                SceneryShapes.Builder(SceneryTone.GRASS).box(-plot.west, -0.07, -plot.rear, plot.east, 0.0, plot.front).build(),
+                SceneryShapes.Builder(SceneryTone.SOIL).box(-plot.west, -BASE_THICK_M, -plot.rear, plot.east, -0.07, plot.front).build(),
+            )
+            items.add(SceneryItem(SceneryKind.BASE, base, SceneryMotion.Still(cx, groundY, cz)))
 
             val terraces = scene.objects.filter { it.kind == "terrace" && it.hasGeometry && !it.bounds.isEmpty }
             // what a terrace is laid with: its covering's finish when it has one, else its own
@@ -117,7 +125,10 @@ class Scenery(
             var pathAxis: PathAxis? = null
             if (entrance != null) {
                 val (terrace, door) = entrance
-                val axis = PathAxis.from(b, terrace.bounds, door.bounds, cx, cz, radius)
+                val axis = PathAxis.from(b, terrace.bounds, door.bounds, cx, cz, radius)?.let {
+                    val len = plot.reach(it.startX - cx, it.startZ - cz, it.dirX, it.dirZ, 0.40)
+                    if (len > 0.5) PathAxis(it.startX, it.startZ, it.dirX, it.dirZ, len) else null
+                }
                 if (axis != null) {
                     pathAxis = axis
                     items.add(SceneryItem(SceneryKind.PATH, SceneryShapes.path(axis.length), SceneryMotion.Still(axis.startX, groundY, axis.startZ, axis.yawDeg)))
@@ -155,14 +166,14 @@ class Scenery(
             val placed = ArrayList<Pair<Double, Double>>()
             fun runRadius(theta: Double): Double = 1.0 / sqrt((cos(theta) / runX).let { it * it } + (sin(theta) / runZ).let { it * it })
             fun free(x: Double, z: Double, clear: Double): Boolean =
-                placed.none { hypot(it.first - x, it.second - z) < clear } && (pathAxis?.distanceTo(x, z) ?: Double.MAX_VALUE) > PATH_WIDTH_M / 2.0 + 1.3
+                (driveway?.distanceTo(x, z) ?: 99.0) > 3.4 && placed.none { hypot(it.first - x, it.second - z) < clear } && (pathAxis?.distanceTo(x, z) ?: Double.MAX_VALUE) > PATH_WIDTH_M / 2.0 + 1.3
             var k = 0
             var trees = 0
             while (trees < TREES && k < 60) {
                 val theta = Math.toRadians(k * 137.50776)
                 val u = hash01(k * 3 + 1)
                 val inner = runRadius(theta) + 1.6
-                val outer = radius - 1.5
+                val outer = edge(theta) - 1.5
                 k++
                 if (outer <= inner) continue
                 // towards the rim rather than the house: a tree in front of a wall hides what the model is for
@@ -185,7 +196,7 @@ class Scenery(
             var bushes = 0
             while (bushes < BUSHES && k < 140) {
                 val theta = Math.toRadians(k * 137.50776 + 40.0)
-                val r = radius - 0.9 - 1.2 * hash01(k * 5 + 3)
+                val r = edge(theta) - 0.9 - 1.2 * hash01(k * 5 + 3)
                 val x = cx + r * cos(theta)
                 val z = cz + r * sin(theta)
                 k++

@@ -18,6 +18,9 @@ class ScenePresentation private constructor(
     val contact: ContactShadow.Shape?,
     internal val wallServices: Map<String, List<WallRun>>,
     internal val roomLights: List<RoomLight>,
+    internal val roomField: RoomIrradiance?,
+    internal val garden: Garden?,
+    internal val details: SeasonalDetails,
     internal val exterior: ExteriorLighting,
     internal val facadeLightmap: FacadeLightmap?,
     /** Milliseconds spent deriving the edges and the covering on this device. */
@@ -52,15 +55,18 @@ class ScenePresentation private constructor(
         private const val POSITION_BYTES = 12L
         private const val INDEX_BYTES = 4L
 
-        fun of(scene: ModelScene, spec: RoofCoverSpec = RoofCoverSpec.DEFAULT): ScenePresentation {
+        fun of(scene: ModelScene, spec: RoofCoverSpec = RoofCoverSpec.DEFAULT, savedPlot: String? = null): ScenePresentation {
             val started = System.nanoTime()
             val edges = FeatureEdges.of(scene)
             val covers = RoofCover.of(scene, spec)
-            val scenery = Scenery.of(scene)
+            val plot = Plot.decode(scene.bounds, savedPlot)
+            val scenery = Scenery.of(scene, plot)
             val contact = ContactShadow.of(scene)
             val services = WallServices.of(scene)
-            val exterior = ExteriorLighting.of(scene, scenery)
-            return ScenePresentation(edges, covers, scenery, contact, services, RoomLight.candidates(scene), exterior,
+            val garden = Garden.build(scene, plot, scenery)
+            val exterior = garden?.exterior ?: ExteriorLighting.of(scene, scenery)
+            val lamps = RoomLight.candidates(scene)
+            return ScenePresentation(edges, covers, scenery, contact, services, lamps, RoomIrradiance.bake(scene, lamps), garden, SeasonalDetails(scene), exterior,
                 FacadeLightmap.bake(scene, exterior), (System.nanoTime() - started) / 1_000_000)
         }
     }

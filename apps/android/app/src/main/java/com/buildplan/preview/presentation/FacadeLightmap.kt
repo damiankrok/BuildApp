@@ -44,7 +44,7 @@ internal class FacadeLightmap private constructor(
                         when (o.parts[i].part) {
                             GeometryPart.WALL, GeometryPart.WALL_REVEAL, GeometryPart.SURFACE_REGION,
                             GeometryPart.WINDOW_FRAME, GeometryPart.DOOR_FRAME, GeometryPart.DOOR_LEAF,
-                            GeometryPart.DOOR_PANEL, GeometryPart.SLAB, GeometryPart.WALL_PANEL -> true
+                            GeometryPart.DOOR_PANEL, GeometryPart.WALL_PANEL -> true
                             else -> false
                         }
                     }
