@@ -12,6 +12,11 @@
 
 ## Current summary (read first)
 
+- **Android 1399, rewizja `4f40ab0`**. Po akceptacji prototypu Marcówek wprowadzono w Compose i Filamencie dolny panel kosztów,
+  skróty stylów, wykresy na podłogach, oświetlenie przy szybach i opcjonalne odczyty pogody ze stacji.
+  Zbudowano APK aktualizujące 1398. Testy jednostkowe i lint przeszły. Ocena zachowania i wydajności na urządzeniu pozostaje otwarta.
+  [Raport i instrukcja sprawdzenia](stage-reports/MARCOWKI_ANDROID_1399.md).
+
 - **Stage H1 (2026-12-15, branch `h1-house-switcher` from main 92da9155, not merged, not pushed; APK 1397 built): the
   house pill carries the app's logo and grows into a glass list of houses with adding a house by link inline.**
   OWNER: "Improve the place where you add a link and the list of houses. In the top-left corner, by the house name,
