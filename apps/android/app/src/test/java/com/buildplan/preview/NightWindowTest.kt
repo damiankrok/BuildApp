@@ -30,6 +30,20 @@ class NightWindowTest {
         assertTrue(RoomLight.night(lamps, lamps.map { it.owner }.toSet()).isEmpty())
     }
 
+    @Test fun sameLampChangesBrightnessWhenCutawayIsInstantAndReversible() {
+        val whole = shown(VisibilityMode.ALL)
+        val ground = shown(VisibilityMode.GROUND_ONLY)
+        val intact = RoomLight.night(lamps, whole)
+        val revealed = RoomLight.night(lamps, ground).filter { it.exposed(ground) }
+        assertTrue(revealed.isNotEmpty())
+        for (lamp in revealed) {
+            assertTrue(lamp in intact)
+            assertEquals(0.76f, lamp.brightness(whole, emptyMap()), 0.001f)
+            assertEquals(1f, lamp.brightness(ground, emptyMap()), 0.001f)
+            assertEquals(0.76f, lamp.brightness(whole, emptyMap()), 0.001f)
+        }
+    }
+
     @Test fun cutawayOnlyKeepsLightsOfRoomsStillShown() {
         for (mode in listOf(VisibilityMode.GROUND_ONLY, VisibilityMode.ROOF_OFF, VisibilityMode.UPPER_ONLY)) {
             val ids = shown(mode)

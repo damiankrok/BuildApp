@@ -209,7 +209,7 @@ class FilamentModelRenderer(
         }
     }
 
-    private fun updateInteriorWave() {
+    private fun updateInteriorBrightness() {
         for ((lamp, light) in interiors) {
             val amount = lamp.brightness(shownNow, roofBuildsNow)
             if (light.transmission == amount) continue
@@ -595,6 +595,8 @@ class FilamentModelRenderer(
             previous.construction != state.construction || previous.isIsolating != state.isIsolating) {
             syncLamps(scene, warm || mode == PresentationMode.DUSK)
             syncInteriors(warm || mode == PresentationMode.DUSK)
+            // Existing lamps survive a direct floor switch, even when there is no roof animation.
+            updateInteriorBrightness()
             val outside = (warm || mode == PresentationMode.DUSK) && state.visibility == VisibilityMode.ALL &&
                 state.construction == null && !state.isIsolating
             syncExterior(entities, outside)
@@ -899,7 +901,7 @@ class FilamentModelRenderer(
                     (it.presentation == PresentationMode.CINEMATIC && it.weather.lit))
             }
         }
-        updateInteriorWave()
+        updateInteriorBrightness()
         return true
     }
 
