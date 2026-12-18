@@ -17,7 +17,7 @@ vertex {
         highp float age = fract(materialParams.phase + seed);
         highp float a = seed * 43.9823 + age * 4.7;
         float scatter = age * (0.11 + 0.13 * age);
-        float radius = 0.12 + age * (0.40 + 0.09 * cos(a));
+        float radius = 0.15 + age * (0.44 + 0.09 * cos(a));
         vec3 drift = vec3(0.61 * age * age + scatter * sin(a),
             0.10 + age * 2.12, scatter * cos(a) + 0.15 * sin(4.0 * age));
         vec3 offset = mat3(getWorldFromViewMatrix()) * vec3(p * radius, 0.0);
@@ -33,7 +33,9 @@ fragment {
         float a = variable_plume.w;
         p += 0.105 * sin(p.yx * 4.2 + a);
         float density = max(0.0, 1.0 - dot(p,p));
-        float alpha = 0.222 * density*density * smoothstep(0.0,0.12,t) * (1.0-smoothstep(0.14,1.0,t));
-        material.baseColor = vec4(vec3(0.60,0.64,0.70) * (0.84 + 0.16*p.y) * alpha, alpha);
+        float alpha = 0.295 * density*density * smoothstep(0.0,0.12,t) * (1.0-smoothstep(0.14,1.0,t));
+        // A cooler core remains visible against pale skies. Backlit edges are softer.
+        vec3 smoke = mix(vec3(0.50,0.56,0.63), vec3(0.23,0.27,0.32), density);
+        material.baseColor = vec4(smoke * (0.92 + 0.18*p.y) * alpha, alpha);
     }
 }

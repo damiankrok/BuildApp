@@ -59,14 +59,18 @@ internal data class Plot(val shape: PlotShape, val west: Double, val east: Doubl
         fun decode(b: Bounds, value: String?): Plot {
             val fields = value?.split('|') ?: return preset(b)
             val shape = PlotShape.entries.firstOrNull { it.name == fields.first() } ?: return preset(b)
-            var plot = preset(b, shape)
-            if (shape != PlotShape.CUSTOM || fields.size != 5) return plot
-            val old = listOf(plot.west, plot.east, plot.rear, plot.front)
-            for (i in old.indices) {
+            if (shape != PlotShape.CUSTOM || fields.size != 5) return preset(b, shape)
+            // Snapping is an editing gesture. A round preset can leave three untouched
+            // radii that are not half-metres. Restoring them must not resize the plot.
+            val min = limits(b)
+            val radius = preset(b).east
+            val v = DoubleArray(4)
+            for (i in v.indices) {
                 val n = fields[i + 1].toDoubleOrNull()?.takeIf { it.isFinite() } ?: return preset(b)
-                plot = plot.move(i, n - old[i], b)
+                val lower = if (i < 2) min.west else min.rear
+                v[i] = n.coerceIn(lower, max(lower + 22.0, ceil(radius)))
             }
-            return plot
+            return Plot(shape, v[0], v[1], v[2], v[3])
         }
 
         /** Finish grade, just below the ground-level threshold. Never infer it from a basement. */

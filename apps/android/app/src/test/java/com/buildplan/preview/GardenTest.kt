@@ -25,6 +25,18 @@ class GardenTest {
         assertEquals(Plot.preset(b),Plot.decode(b,"CUSTOM|NaN|4|5|6"))
     }
 
+    @Test fun roundToCustomPreservesEveryUntouchedRadiusAcrossReloads() {
+        val b = scene.bounds
+        val circle = Plot.preset(b)
+        for (i in 0..3) {
+            val shape = circle.move(i,-2.0,b)
+            var restored = shape
+            repeat(3) { restored = Plot.decode(b,restored.encode()) }
+            assertEquals(shape,restored)
+            assertEquals(3,listOf(restored.west,restored.east,restored.rear,restored.front).count { it == circle.east })
+        }
+    }
+
     @Test fun drivewayAndLightCapsReachFenceForEachShape() {
         for (shape in PlotShape.entries) {
             val plot = Plot.preset(scene.bounds,shape)
