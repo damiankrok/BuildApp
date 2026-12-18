@@ -12,6 +12,11 @@
 
 ## Current summary (read first)
 
+- **Android 1400, rewizja `f1a1e0e`**. Oświetlenie wnętrz reaguje na odsłonięcie piętra i rozbiórkę dachu.
+  W trybie „Telefon” pozycje słońca i księżyca wynikają z czasu i miejsca obserwacji.
+  Testy JVM i lint przeszły. Ocena jasności i płynności na urządzeniu pozostaje otwarta.
+  [Raport i instrukcja sprawdzenia](stage-reports/MARCOWKI_ANDROID_1400.md).
+
 - **Android 1399, rewizja `4f40ab0`**. Po akceptacji prototypu Marcówek wprowadzono w Compose i Filamencie dolny panel kosztów,
   skróty stylów, wykresy na podłogach, oświetlenie przy szybach i opcjonalne odczyty pogody ze stacji.
   Zbudowano APK aktualizujące 1398. Testy jednostkowe i lint przeszły. Ocena zachowania i wydajności na urządzeniu pozostaje otwarta.
