@@ -33,6 +33,9 @@ import com.google.android.filament.LightManager
 import com.buildplan.preview.scene.GeometryPart
 import com.buildplan.preview.presentation.WindowLight
 import com.buildplan.preview.presentation.RoomLight
+import com.buildplan.preview.presentation.RoofRipple
+import com.buildplan.preview.presentation.GableWash
+import com.buildplan.preview.scene.VisibilityMode
 import com.buildplan.preview.presentation.CinematicLook
 import com.google.android.filament.Material
 import com.google.android.filament.MaterialInstance
@@ -487,7 +490,12 @@ class FilamentModelRenderer(
         presentationStats = presentation.stats(scene)
         serviceRuns = presentation.wallServices
         roomCandidates = presentation.roomLights
+        facadeFixtures = ExteriorFixtures(presentation.exterior.facade)
+        gardenFixtures = ExteriorFixtures(presentation.exterior.garden)
+        gables = presentation.exterior.gables
         model = ModelEntities.build(engine, scene, presentation, opaqueMaterial, translucentMaterial, lineMaterial, piecesMaterial)
+        rippleRoof = model?.coveredIds?.mapNotNull { scene.objectById(it) }
+            ?.maxByOrNull { it.bounds.size.x * it.bounds.size.z }
         smoke = ChimneySmoke.build(engine, scene, translucentMaterial)
         val footprint = GroundFootprint.of(scene.bounds)
         grid = LineEntity.grid(engine, lineMaterial, footprint)
@@ -573,9 +581,13 @@ class FilamentModelRenderer(
             diagnostics.visibleObjects = visible.count { entities.byId[it] != null }
         }
 
-        if (visibleChanged || lookChanged) {
+        if (visibleChanged || lookChanged || previous.visibility != state.visibility ||
+            previous.construction != state.construction || previous.isIsolating != state.isIsolating) {
             syncLamps(scene, warm || mode == PresentationMode.DUSK)
             syncInteriors(warm || mode == PresentationMode.DUSK)
+            val outside = (warm || mode == PresentationMode.DUSK) && state.visibility == VisibilityMode.ALL &&
+                state.construction == null && !state.isIsolating
+            syncExterior(entities, outside)
         }
 
         // The contact shadow: MODEL only, and only while what is shown stands over (nearly) the whole footprint —
@@ -638,6 +650,24 @@ class FilamentModelRenderer(
     /** v3.57.0: the scenery round the house (`presentation.Scenery`), or null for a scene with nothing standing. */
     private var scenery: SceneryEntities? = null
     private var lookHasGround = false
+    private var gables = emptyList<GableWash>()
+    private var facadeFixtures: ExteriorFixtures? = null
+    private var gardenFixtures: ExteriorFixtures? = null
+    private var exteriorOn = false
+
+    private fun syncExterior(entities: ModelEntities, on: Boolean) {
+        exteriorOn = on
+        facadeFixtures?.show(engine, filamentScene, opaqueMaterial, on)
+        for (gable in gables) {
+            val obj = entities.byId[gable.owner] ?: continue
+            val active = on && gable.owner in shownNow && gable.roof in shownNow
+            for (i in gable.parts) {
+                val instance = obj.instances[i]
+                if (active) instance.setParameter("gableWash", gable.peakX, gable.peakY, gable.leftPitch, gable.rightPitch)
+                else instance.setParameter("gableWash", 0f, 0f, 0f, 0f)
+            }
+        }
+    }
 
     /**
      * Show the scenery where it belongs and move it to [clockMs] of the house's clock: in a look that lays a ground,
@@ -650,13 +680,15 @@ class FilamentModelRenderer(
         val items = scenery ?: return false
         val show = enabled && state.presentation.showsScenery && lookHasGround && state.construction == null && !state.isIsolating
         val changed = items.update(engine, filamentScene, show, clockMs, nowMs)
+        val gardenChanged = gardenFixtures?.show(engine, filamentScene, opaqueMaterial,
+            exteriorOn && show && items.established) == true
         val sheetWanted = lookHasGround && !show
         if (sheetWanted != groundShown) {
             ground?.let { if (sheetWanted) filamentScene.addEntity(it.entity) else filamentScene.removeEntity(it.entity) }
             groundShown = sheetWanted
             return true
         }
-        return changed
+        return changed || gardenChanged
     }
 
     /** v3.56.0: where the objects coming into view or answering a touch stand now (`presentation.ObjectLift`). */
@@ -726,6 +758,27 @@ class FilamentModelRenderer(
         if (a == null) instance.setParameter("assemble", 0f, 0f, 0f, 0f) else instance.setParameter("assemble", a[0], a[1], a[2], a[3])
     }
 
+    private var rippleRoof: SceneObject? = null
+    private var rippleAt = RoofRipple.REST
+
+    internal fun setRoofRipple(progress: Float): Boolean {
+        if (rippleAt == progress) return false
+        val roof = rippleRoof ?: return false
+        val cover = model?.byId?.get(roof.id)?.cover ?: return false
+        val enabled = roof.id in visibleNow && roof.id !in roofBuildsNow && progress != RoofRipple.REST
+        if (!enabled) {
+            if (rippleAt == RoofRipple.REST) return false
+            cover.instance.setParameter("roofRipple", 0f, 0f, 0f, 0f)
+            rippleAt = RoofRipple.REST
+        } else {
+            val x = roof.bounds.size.x > roof.bounds.size.z
+            cover.instance.setParameter("roofRipple", if (x) 1f else 0f, if (x) 0f else 1f,
+                RoofRipple.front(roof.bounds, progress), RoofRipple.HEIGHT)
+            rippleAt = progress
+        }
+        return true
+    }
+
     /** v3.59.0: the roofs being built now (`presentation.RoofBuild`), each with what is drawn of it. */
     private var roofBuildsNow: Map<String, com.buildplan.preview.presentation.RoofBuild.Frame> = emptyMap()
 
@@ -761,6 +814,7 @@ class FilamentModelRenderer(
             syncSurfaces()
             currentState?.let {
                 refreshOverlays(it, visibleNow)
+                syncExterior(entities, exteriorOn)
                 syncInteriors(it.presentation == PresentationMode.DUSK ||
                     (it.presentation == PresentationMode.CINEMATIC && it.weather.lit))
             }
@@ -959,6 +1013,14 @@ class FilamentModelRenderer(
     // -----------------------------------------------------------------------
 
     private fun releaseModel() {
+        facadeFixtures?.destroy(engine, filamentScene)
+        gardenFixtures?.destroy(engine, filamentScene)
+        facadeFixtures = null
+        gardenFixtures = null
+        gables = emptyList()
+        exteriorOn = false
+        rippleRoof = null
+        rippleAt = RoofRipple.REST
         lamps.keys.toList().forEach(::removeLamp)
         windowCandidates = null
         syncInteriors(false)

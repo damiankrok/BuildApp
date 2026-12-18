@@ -71,6 +71,7 @@ class Scenery(
     val centreZ: Double,
     val radius: Double,
     val groundY: Double,
+    val path: PathAxis? = null,
 ) {
     companion object {
         /** How far beyond the house's corners the dog's run lies, and how much lawn lies beyond that. */
@@ -193,7 +194,7 @@ class Scenery(
                 items.add(SceneryItem(SceneryKind.BUSH, SceneryShapes.bush(0.8 + 0.4 * hash01(k * 19)), SceneryMotion.Sway(x, groundY, z, 1.2, 2_900L, hash01(k * 23) * 2.0 * PI)))
                 bushes++
             }
-            return Scenery(items, cx, cz, radius, groundY)
+            return Scenery(items, cx, cz, radius, groundY, pathAxis)
         }
 
         /** The door with a leaf and a handle standing at [terrace] (its box within 0.4 m of the terrace's in plan); the lowest id of several. */

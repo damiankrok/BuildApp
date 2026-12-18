@@ -69,7 +69,9 @@ material {
         { type : float3, name : emissive },
         { type : float4, name : pattern },
         { type : float4, name : stylize },
-        { type : float4, name : assemble }
+        { type : float4, name : assemble },
+        { type : float4, name : roofRipple },
+        { type : float4, name : gableWash }
     ]
 }
 
@@ -113,6 +115,15 @@ vertex {
                     }
                     material.worldPosition.xyz += q - p;
                 }
+            }
+        } else if (materialParams.roofRipple.w > 0.0) {
+            // An already laid roof: lift along each tile's own normal, without scaling or hiding it.
+            highp vec4 r = materialParams.roofRipple;
+            float u = abs(dot(material.uv0, r.xy) - r.z) / 1.65;
+            if (u < 1.0) {
+                float crest = 0.5 + 0.5 * cos(3.14159265 * u);
+                float rise = r.w * crest * (1.0 + 0.32 * material.uv1.x);
+                material.worldPosition.xyz += normalize(getCustom0().xyz) * rise;
             }
         }
 #endif
@@ -253,6 +264,22 @@ fragment {
             base.rgb *= shade;
         }
         vec3 glow = materialParams.emissive;
+#if !defined(PIECES)
+        // Concealed 2700 K strip. Only the timber receives this wash: existing openings cut it out.
+        highp vec4 led = materialParams.gableWash;
+        if (led.z > 0.0) {
+            highp vec3 p = getUserWorldPosition();
+            float dx = p.x - led.x;
+            float pitch = dx < 0.0 ? led.z : led.w;
+            float distanceBelow = (led.y - abs(dx) * pitch - p.y) * inversesqrt(1.0 + pitch * pitch);
+            float d = max(0.0, distanceBelow);
+            float wash = (0.50 * exp2(-3.3 * d) + 0.78 * exp2(-18.0 * d))
+                    * smoothstep(-0.035, 0.0, distanceBelow);
+            float front = smoothstep(0.3, 0.9, getWorldGeometricNormalVector().z);
+            float boards = 0.91 + 0.09 * hash1(floor(p.x / 0.145));
+            glow += vec3(1.0, 0.43, 0.14) * (wash * front * boards) * (0.50 + 1.6 * base.rgb);
+        }
+#endif
         vec4 st = materialParams.stylize;
         if (st.x > 0.0) {
             highp vec3 q = getUserWorldPosition();

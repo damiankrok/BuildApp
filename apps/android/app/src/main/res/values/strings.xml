@@ -254,6 +254,8 @@
     <string name="look_effects_light">Lżejsze</string>
     <string name="look_effects_light_description">Dla słabszego telefonu: płynniej, mniej detalu w świetle</string>
     <string name="menu_glass_mode">Szkło: %1$s</string>
+    <string name="glass_live_hint">Rozmywa dom pod panelami</string>
+    <string name="glass_eco_hint">Panele bez rozmycia tła</string>
     <string name="menu_glass_live">na żywo</string>
     <string name="menu_glass_economy">oszczędne</string>
     <string name="menu_effects_light">Lżejsze efekty HDR</string>

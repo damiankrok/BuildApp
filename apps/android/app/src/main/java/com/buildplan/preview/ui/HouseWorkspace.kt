@@ -1288,7 +1288,13 @@ private fun MoreMenu(model: PreviewViewModel, context: Context, onClimate: () ->
             if (model.canUseLiveGlass) {
                 val mode = stringResource(if (model.liveGlass) R.string.menu_glass_live else R.string.menu_glass_economy)
                 DropdownMenuItem(
-                    text = { Text(stringResource(R.string.menu_glass_mode, mode), style = MaterialTheme.typography.bodyLarge) },
+                    text = {
+                        Column(Modifier.padding(vertical = Space.xs)) {
+                            Text(stringResource(R.string.menu_glass_mode, mode), style = MaterialTheme.typography.bodyLarge)
+                            val hint = if (model.liveGlass) R.string.glass_live_hint else R.string.glass_eco_hint
+                            Text(stringResource(hint), color = Palette.InkMutedOnGlass, style = MaterialTheme.typography.bodySmall)
+                        }
+                    },
                     leadingIcon = { Icon(ShellIcons.look, contentDescription = null, modifier = Modifier.size(Sizes.icon)) },
                     onClick = {
                         expanded = false

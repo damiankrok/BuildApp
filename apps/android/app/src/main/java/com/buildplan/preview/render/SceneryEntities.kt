@@ -38,6 +38,7 @@ class SceneryEntities private constructor(
     private var shownSinceMs = 0L
     private var placedClock = Long.MIN_VALUE
     private var placedAppear = -1.0
+    val established get() = shown && placedAppear >= 0.99
 
     /** The look's colours: the lawn is the look's own ground, the rest the scenery's palette in that look. */
     fun applyLook(mode: PresentationMode, ground: FloatArray, stylize: FloatArray) {

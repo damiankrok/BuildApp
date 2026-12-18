@@ -1394,6 +1394,14 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
      */
     fun sceneryClockMs(): Long = if (reducedMotion) 0L else aliveClockMs / SCENERY_FRAME_MS * SCENERY_FRAME_MS
 
+    /** The idle clock already handles lifecycle, low power, thermal hold and motion accessibility. */
+    internal fun roofRipple(): Float {
+        if (aliveHeld || isEntering || statisticsOpen || viewer.construction != null || viewer.isIsolating ||
+            viewer.visibility != VisibilityMode.ALL || !viewer.presentation.showsRoofCover || roofBuilds.isNotEmpty())
+            return com.buildplan.preview.presentation.RoofRipple.REST
+        return com.buildplan.preview.presentation.RoofRipple.progress(aliveClockMs)
+    }
+
     /** How far the wandering sun has turned from the look's own bearing. */
     fun sunDriftDeg(): Double = if (aliveOn && !reducedMotion) com.buildplan.preview.presentation.SunDrift.angleDeg(aliveClockMs) else 0.0
 

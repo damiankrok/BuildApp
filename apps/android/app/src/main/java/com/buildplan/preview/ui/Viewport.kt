@@ -137,7 +137,8 @@ fun Viewport(
             val lifted = canvas.modelRenderer.setLifts(model.liftsAt(nowMs, frameViewer))
             // v3.58.0: the pieces being laid — a deck's boards; v3.59.0: a roof's rafters, battens and tiles (as a wave)
             val assembled = canvas.modelRenderer.setAssemblies(model.assembliesAt())
-            val waved = canvas.modelRenderer.setRoofBuilds(model.roofBuildsAt(nowMs)) || assembled
+            val building = canvas.modelRenderer.setRoofBuilds(model.roofBuildsAt(nowMs))
+            val waved = canvas.modelRenderer.setRoofRipple(model.roofRipple()) || building || assembled
             // Sample ambient animation less often under an open pane, before updating Filament transforms.
             val ambientDue = state || !modal || nowMs - lastAnimatedMs >= MODAL_ANIMATION_FRAME_MS
             val ambient = if (ambientDue) {

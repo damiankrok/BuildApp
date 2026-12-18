@@ -96,32 +96,41 @@ internal fun serviceGeometry(runs: List<WallRun>): Map<ServiceFinish, List<Vec3>
 /** Batch by finish across the whole floor. Reused until the scene is released. */
 internal fun buildWallServices(engine: Engine, material: Material, runs: List<WallRun>): List<StaticSurface> =
     serviceGeometry(runs).map { (finish, points) ->
-        val count = points.size
-        val positions = FloatArray(count * 3)
-        val tangents = FloatArray(count * 4)
-        var bounds = Bounds.EMPTY
-        for (i in points.indices step 3) {
-            val q = TangentFrames.fromNormal(((points[i + 1] - points[i]) cross (points[i + 2] - points[i])).normalized())
-            for (j in i until i + 3) {
-                val p = points[j]
-                positions[j * 3] = p.x.toFloat()
-                positions[j * 3 + 1] = p.y.toFloat()
-                positions[j * 3 + 2] = p.z.toFloat()
-                q.copyInto(tangents, j * 4)
-                bounds = bounds.union(Bounds.around(p))
-            }
-        }
-        val vb = ModelEntities.buildVertexBuffer(engine, positions, tangents, count)
-        val ib = ModelEntities.buildIndexBuffer(engine, count)
-        val instance = material.createInstance()
-        instance.setParameter("baseColor", finish.r, finish.g, finish.b, 1f)
-        instance.setParameter("roughness", 0.56f)
-        instance.setParameter("metallic", finish.metal)
-        instance.setParameter("reflectance", 0.4f)
-        val entity = EntityManager.get().create()
-        RenderableManager.Builder(1)
-            .boundingBox(ModelEntities.boxOf(bounds.padded(0.01)))
-            .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, 0, count)
-            .material(0, instance).castShadows(false).receiveShadows(true).build(engine, entity)
-        StaticSurface(entity, vb, ib, instance)
+        staticTriangles(engine, material, points, finish.r, finish.g, finish.b, finish.metal)
     }
+
+/** Non-pickable decoration, batched by finish. The caller owns the buffers and material instance. */
+internal fun staticTriangles(
+    engine: Engine, material: Material, points: List<Vec3>, r: Float, g: Float, b: Float, metal: Float,
+    glow: FloatArray? = null,
+): StaticSurface {
+    val count = points.size
+    val positions = FloatArray(count * 3)
+    val tangents = FloatArray(count * 4)
+    var bounds = Bounds.EMPTY
+    for (i in points.indices step 3) {
+        val q = TangentFrames.fromNormal(((points[i + 1] - points[i]) cross (points[i + 2] - points[i])).normalized())
+        for (j in i until i + 3) {
+            val p = points[j]
+            positions[j * 3] = p.x.toFloat()
+            positions[j * 3 + 1] = p.y.toFloat()
+            positions[j * 3 + 2] = p.z.toFloat()
+            q.copyInto(tangents, j * 4)
+            bounds = bounds.union(Bounds.around(p))
+        }
+    }
+    val vb = ModelEntities.buildVertexBuffer(engine, positions, tangents, count)
+    val ib = ModelEntities.buildIndexBuffer(engine, count)
+    val instance = material.createInstance()
+    instance.setParameter("baseColor", r, g, b, 1f)
+    instance.setParameter("roughness", 0.56f)
+    instance.setParameter("metallic", metal)
+    instance.setParameter("reflectance", 0.4f)
+    if (glow != null) instance.setParameter("emissive", glow[0], glow[1], glow[2])
+    val entity = EntityManager.get().create()
+    RenderableManager.Builder(1)
+        .boundingBox(ModelEntities.boxOf(bounds.padded(0.01)))
+        .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, 0, count)
+        .material(0, instance).castShadows(false).receiveShadows(true).build(engine, entity)
+    return StaticSurface(entity, vb, ib, instance)
+}
