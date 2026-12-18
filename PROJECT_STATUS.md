@@ -12,6 +12,11 @@
 
 ## Current summary (read first)
 
+- **Android 1402, rewizja `2b897a4`**. Po zmroku lampy oświetlają również zamknięte pokoje. Od środka szyby pokazują ogród, a ciepły odblask od zewnątrz słabnie przy otwieraniu.
+  Oświetlenie elewacji korzysta ze wspólnej mapy obu kondygnacji i ośmiu grup opraw. Fala dachówek odsłania ciepłe prześwity.
+  Testy JVM i lint przeszły. Ocena na telefonie pozostaje otwarta.
+  [Raport i instrukcja sprawdzenia](stage-reports/MARCOWKI_ANDROID_1402.md).
+
 - **Android 1401, rewizja `8282a33`**. Po zmroku widać światło pod skosami drewnianego szczytu, przy wejściu, garażu, ścieżce i drzewach.
   „Żywy dom” porusza dachówkami. Menu opisuje działanie szkła pod panelami.
   Testy JVM i lint przeszły. Ocena jasności i płynności na telefonie pozostaje otwarta.
