@@ -1,5 +1,7 @@
 package com.buildplan.preview.ui
 
+import com.buildplan.preview.presentation.Circuit
+
 import android.app.Application
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -179,6 +181,25 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     /** The house the owner had open, kept across process death and cold starts (cycle 3, H-03). */
     private val prefs = application.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
 
+    internal var lightsOff by mutableStateOf(emptySet<Circuit>())
+        private set
+
+    internal val lightGroups: List<Circuit>
+        get() = scene?.let { preparedPresentation(it)?.exterior?.circuits }.orEmpty()
+
+    internal fun switchLights(off: Set<Circuit>) {
+        val key = scene?.key ?: return
+        lightsOff = off
+        prefs.edit().putStringSet("exterior.$key", off.mapTo(mutableSetOf()) { it.name }).apply()
+    }
+
+    internal fun toggleLight(group: Circuit) {
+        if (group !in lightGroups) return
+        switchLights(if (group in lightsOff) lightsOff - group else lightsOff + group)
+        lastTapObjectId = null
+        noteInteraction(System.currentTimeMillis())
+    }
+
     /**
      * Guest mode (OWNER, 2026-12-04: "ładną apkę tylko z Marcówkami z ukrytą opcją analizy i zmiany domu, chcę komuś
      * wysłać, aby obejrzał dom"): the app shows the showcase house alone — no house menu, no source sheet, no analysis,
@@ -325,6 +346,8 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                 roofBuilds.clear()
                 visitingRoomId = null
                 loadRoomNames(model.key)
+                val disabled = prefs.getStringSet("exterior.${model.key}", emptySet()).orEmpty()
+                lightsOff = Circuit.entries.filterTo(mutableSetOf()) { it.name in disabled }
                 lifts.clear()
                 liftSeen = null
                 liftViewer = null

@@ -34,7 +34,12 @@ import com.buildplan.preview.scene.GeometryPart
 import com.buildplan.preview.presentation.WindowLight
 import com.buildplan.preview.presentation.RoomLight
 import com.buildplan.preview.presentation.RoofRipple
-import com.buildplan.preview.presentation.GableWash
+import com.buildplan.preview.presentation.Circuit
+import com.buildplan.preview.presentation.ExteriorLighting
+import com.buildplan.preview.presentation.FacadeLightmap
+import com.google.android.filament.Texture
+import com.google.android.filament.TextureSampler
+import com.buildplan.preview.camera.SceneProjection
 import com.buildplan.preview.scene.VisibilityMode
 import com.buildplan.preview.presentation.CinematicLook
 import com.google.android.filament.Material
@@ -490,9 +495,12 @@ class FilamentModelRenderer(
         presentationStats = presentation.stats(scene)
         serviceRuns = presentation.wallServices
         roomCandidates = presentation.roomLights
-        facadeFixtures = ExteriorFixtures(presentation.exterior.facade)
-        gardenFixtures = ExteriorFixtures(presentation.exterior.garden)
-        gables = presentation.exterior.gables
+        installFacadeLight(presentation.facadeLightmap)
+        exterior = presentation.exterior
+        for (circuit in presentation.exterior.circuits) {
+            circuits[circuit] = ExteriorFixtures(circuit, presentation.exterior.fixtures[circuit].orEmpty(),
+                presentation.exterior.strips[circuit].orEmpty())
+        }
         model = ModelEntities.build(engine, scene, presentation, opaqueMaterial, translucentMaterial, lineMaterial, piecesMaterial)
         rippleRoof = model?.coveredIds?.mapNotNull { scene.objectById(it) }
             ?.maxByOrNull { it.bounds.size.x * it.bounds.size.z }
@@ -650,21 +658,73 @@ class FilamentModelRenderer(
     /** v3.57.0: the scenery round the house (`presentation.Scenery`), or null for a scene with nothing standing. */
     private var scenery: SceneryEntities? = null
     private var lookHasGround = false
-    private var gables = emptyList<GableWash>()
-    private var facadeFixtures: ExteriorFixtures? = null
-    private var gardenFixtures: ExteriorFixtures? = null
+    private var exterior: ExteriorLighting? = null
+    private var bake: FacadeLightmap? = null
+    private var facadeTexture: Texture? = null
+    private val facadeSampler = TextureSampler(TextureSampler.MinFilter.LINEAR,
+        TextureSampler.MagFilter.LINEAR, TextureSampler.WrapMode.CLAMP_TO_EDGE)
+
+    /** Called with the old model released and before creating the first instance for the new model. */
+    private fun installFacadeLight(field: FacadeLightmap?) {
+        val data = field?.rgba ?: ByteArray(4)
+        val texture = Texture.Builder().width(if (field == null) 1 else FacadeLightmap.WIDTH)
+            .height(if (field == null) 1 else FacadeLightmap.HEIGHT).levels(1)
+            .sampler(Texture.Sampler.SAMPLER_2D).format(Texture.InternalFormat.RGBA8).build(engine)
+        val pixels = ByteBuffer.allocateDirect(data.size)
+        pixels.put(data).rewind()
+        texture.setImage(engine, 0, Texture.PixelBufferDescriptor(pixels, Texture.Format.RGBA, Texture.Type.UBYTE))
+        opaqueMaterial.setDefaultParameter("facadeLight", texture, facadeSampler)
+        piecesMaterial.setDefaultParameter("facadeLight", texture, facadeSampler)
+        facadeTexture?.let { engine.destroyTexture(it) }
+        facadeTexture = texture
+        bake = field
+    }
+
+    private val circuits = mutableMapOf<Circuit, ExteriorFixtures>()
+    private var switchedOff = emptySet<Circuit>()
     private var exteriorOn = false
+    private var gardenShown = false
+
+    internal fun setLightSwitches(off: Set<Circuit>): Boolean {
+        if (switchedOff == off) return false
+        switchedOff = off
+        model?.let { syncExterior(it, exteriorOn) }
+        return true
+    }
 
     private fun syncExterior(entities: ModelEntities, on: Boolean) {
         exteriorOn = on
-        facadeFixtures?.show(engine, filamentScene, opaqueMaterial, on)
-        for (gable in gables) {
-            val obj = entities.byId[gable.owner] ?: continue
-            val active = on && gable.owner in shownNow && gable.roof in shownNow
-            for (i in gable.parts) {
+        val plan = exterior ?: return
+        for ((key, group) in circuits) {
+            val visible = on && when (key) {
+                Circuit.FRONT_GABLE, Circuit.REAR_GABLE -> plan.gables.any {
+                    it.circuit == key && it.owner in shownNow && it.roof in shownNow
+                }
+                Circuit.FRONT_BALCONY, Circuit.REAR_BALCONY -> plan.balconies.any {
+                    it.circuit == key && it.owner in shownNow
+                }
+                else -> !key.garden || gardenShown
+            }
+            group.show(engine, filamentScene, opaqueMaterial, visible, key !in switchedOff)
+        }
+        val field = bake ?: return
+        val b = field.bounds
+        fun level(key: Circuit) = if (key !in switchedOff && circuits[key]?.shown == true) 1f else 0f
+        val front = level(Circuit.FRONT_GABLE)
+        val entry = level(Circuit.FRONT_BALCONY)
+        val back = level(Circuit.REAR_GABLE)
+        val terrace = level(Circuit.REAR_BALCONY)
+        for ((id, parts) in field.receivers) {
+            val obj = entities.byId[id] ?: continue
+            for (i in parts) {
                 val instance = obj.instances[i]
-                if (active) instance.setParameter("gableWash", gable.peakX, gable.peakY, gable.leftPitch, gable.rightPitch)
-                else instance.setParameter("gableWash", 0f, 0f, 0f, 0f)
+                instance.setParameter("facadeSwitches", front, entry, back, terrace)
+                if (on) {
+                    instance.setParameter("facadeProjection", b.min.x.toFloat(), b.min.y.toFloat(),
+                        (1 / b.size.x).toFloat(), (1 / b.size.y).toFloat())
+                    instance.setParameter("facadeDepth", field.frontZ, field.rearZ)
+                    instance.setParameter("facadeLight", requireNotNull(facadeTexture), facadeSampler)
+                }
             }
         }
     }
@@ -680,8 +740,14 @@ class FilamentModelRenderer(
         val items = scenery ?: return false
         val show = enabled && state.presentation.showsScenery && lookHasGround && state.construction == null && !state.isIsolating
         val changed = items.update(engine, filamentScene, show, clockMs, nowMs)
-        val gardenChanged = gardenFixtures?.show(engine, filamentScene, opaqueMaterial,
-            exteriorOn && show && items.established) == true
+        val reveal = show && items.established
+        val gardenChanged = gardenShown != reveal
+        if (gardenChanged) {
+            gardenShown = reveal
+            for ((key, group) in circuits) if (key.garden) {
+                group.show(engine, filamentScene, opaqueMaterial, exteriorOn && reveal, key !in switchedOff)
+            }
+        }
         val sheetWanted = lookHasGround && !show
         if (sheetWanted != groundShown) {
             ground?.let { if (sheetWanted) filamentScene.addEntity(it.entity) else filamentScene.removeEntity(it.entity) }
@@ -761,21 +827,33 @@ class FilamentModelRenderer(
     private var rippleRoof: SceneObject? = null
     private var rippleAt = RoofRipple.REST
 
+    private var rippleLit = false
+
     internal fun setRoofRipple(progress: Float): Boolean {
-        if (rippleAt == progress) return false
+        if (rippleAt == RoofRipple.REST && progress == RoofRipple.REST) return false
         val roof = rippleRoof ?: return false
-        val cover = model?.byId?.get(roof.id)?.cover ?: return false
-        val enabled = roof.id in visibleNow && roof.id !in roofBuildsNow && progress != RoofRipple.REST
-        if (!enabled) {
-            if (rippleAt == RoofRipple.REST) return false
-            cover.instance.setParameter("roofRipple", 0f, 0f, 0f, 0f)
-            rippleAt = RoofRipple.REST
-        } else {
-            val x = roof.bounds.size.x > roof.bounds.size.z
-            cover.instance.setParameter("roofRipple", if (x) 1f else 0f, if (x) 0f else 1f,
-                RoofRipple.front(roof.bounds, progress), RoofRipple.HEIGHT)
-            rippleAt = progress
+        val obj = model?.byId?.get(roof.id) ?: return false
+        val cover = obj.cover ?: return false
+        val active = roof.id in visibleNow && roof.id !in roofBuildsNow && progress != RoofRipple.REST
+        val at = if (active) progress else RoofRipple.REST
+        // Inside light is independent of the garden and facade switches.
+        val light = active && exteriorOn
+        if (rippleAt == at && rippleLit == light) return false
+        val alongX = roof.bounds.size.x > roof.bounds.size.z
+        val dx = if (alongX) 1f else 0f
+        val dz = if (alongX) 0f else 1f
+        val front = if (active) RoofRipple.front(roof.bounds, progress) else 0f
+        cover.instance.setParameter("roofRipple", dx, dz, front, if (active) RoofRipple.HEIGHT else 0f)
+        if (light || rippleLit) {
+            for (i in roof.parts.indices) {
+                val type = roof.parts[i].part
+                if (type == GeometryPart.ROOF || type == GeometryPart.ROOF_PLANE) {
+                    obj.instances[i].setParameter("roofRipple", dx, dz, front, if (light) 1f else 0f)
+                }
+            }
         }
+        rippleAt = at
+        rippleLit = light
         return true
     }
 
@@ -974,12 +1052,23 @@ class FilamentModelRenderer(
             return
         }
         val outline = selectionBox?.entity
+        val cameraAtTap = lastCamera
         // Filament's pick origin is the bottom-left of the viewport; Android
         // touch coordinates start at the top-left.
-        view.pick(x, viewportHeight - y, handler) { result ->
+        view.pick(x, viewportHeight - y, handler) picked@{ result ->
+            if (entities !== model) return@picked onResult(PickOutcome.Unchanged)
             val objectId = entities.objectIdOf(result.renderable)
+            val lamp = if (!exteriorOn) null else circuits.entries.firstOrNull { it.value.hit(result.renderable) }?.key
+                ?: cameraAtTap?.let { key ->
+                    val plan = exterior ?: return@let null
+                    if (objectId == null) return@let null
+                    val projection = SceneProjection(key.orbit, key.pose, key.width, key.height, key.insets)
+                    plan.nearStrip(objectId, x, y, projection, key.orbit.eye(key.pose))
+                        ?.takeIf { circuits[it]?.shown == true }
+                }
             onResult(
                 when {
+                    lamp != null -> PickOutcome.Light(lamp)
                     objectId != null -> PickOutcome.Hit(objectId)
                     outline != null && result.renderable == outline -> PickOutcome.Unchanged
                     else -> PickOutcome.Empty
@@ -1013,11 +1102,11 @@ class FilamentModelRenderer(
     // -----------------------------------------------------------------------
 
     private fun releaseModel() {
-        facadeFixtures?.destroy(engine, filamentScene)
-        gardenFixtures?.destroy(engine, filamentScene)
-        facadeFixtures = null
-        gardenFixtures = null
-        gables = emptyList()
+        circuits.values.forEach { it.destroy(engine, filamentScene) }
+        circuits.clear()
+        exterior = null
+        gardenShown = false
+        rippleLit = false
         exteriorOn = false
         rippleRoof = null
         rippleAt = RoofRipple.REST
@@ -1087,6 +1176,9 @@ class FilamentModelRenderer(
         engine.destroyMaterial(translucentMaterial)
         engine.destroyMaterial(piecesMaterial)
         engine.destroyMaterial(lineMaterial)
+        facadeTexture?.let { engine.destroyTexture(it) }
+        facadeTexture = null
+        bake = null
         engine.destroyView(view)
         engine.destroyColorGrading(colorGrading)
         engine.destroyScene(filamentScene)
@@ -1117,6 +1209,8 @@ class FilamentModelRenderer(
 
 /** What a tap landed on. */
 sealed interface PickOutcome {
+    class Light internal constructor(internal val circuit: Circuit) : PickOutcome
+
     /** A semantic object: select it. */
     data class Hit(val objectId: String) : PickOutcome
 
@@ -2082,6 +2176,11 @@ class StaticSurface(
     private val indexBuffer: IndexBuffer,
     private val instance: MaterialInstance,
 ) {
+    internal fun setEmission(rgb: FloatArray?) {
+        if (rgb == null) instance.setParameter("emissive", 0f, 0f, 0f)
+        else instance.setParameter("emissive", rgb[0], rgb[1], rgb[2])
+    }
+
     /** The look's ground colour, linear RGB. A parameter write, nothing else. */
     fun setColor(rgb: FloatArray) {
         instance.setParameter("baseColor", rgb[0], rgb[1], rgb[2], 1f)

@@ -2,8 +2,10 @@ package com.buildplan.preview.render
 
 import com.buildplan.preview.math.Vec3
 import com.buildplan.preview.presentation.ExteriorLighting
+import com.buildplan.preview.presentation.Circuit
 import com.buildplan.preview.presentation.Fixture
 import com.buildplan.preview.presentation.FixtureKind
+import com.buildplan.preview.presentation.Strip
 import com.google.android.filament.*
 import kotlin.math.*
 
@@ -32,6 +34,22 @@ internal class FixtureMesh(fixtures: List<Fixture>) {
         }
     }
 
+    /** A narrow opal profile on the underside, with width along Z. */
+    fun strip(segment: Strip) {
+        val a = segment.start
+        val b = segment.end
+        val across = Vec3(0.0, 0.0, 0.037)
+        val rise = up * 0.033
+        fun face(l: Vec3, r: Vec3, u: Vec3) {
+            luminous.addAll(listOf(l, r, r + u, l, r + u, l + u))
+        }
+        face(a - across, b - across, across * 2.0)
+        face(a + across, b + across, rise)
+        face(b - across, a - across, rise)
+        face(a - across, a + across, rise)
+        face(b + across, b - across, rise)
+    }
+
     private fun tuft(at: Vec3) {
         for (i in 0 until 14) {
             val angle = i * 2.4
@@ -51,7 +69,7 @@ internal class FixtureMesh(fixtures: List<Fixture>) {
                 FixtureKind.DOWNLIGHT -> {
                     drum(p, 0.077, -0.024, 0.0)
                     drum(p, 0.061, -0.032, -0.024, true)
-                    beams += Beam(p - up * 0.055, aim, 74_000f, 3.35f, 39.0)
+                    beams += Beam(p - up * 0.055, aim, 93_000f, 3.35f, 39.0)
                 }
                 FixtureKind.SCONCE -> {
                     val body = p - aim * 0.065
@@ -60,7 +78,7 @@ internal class FixtureMesh(fixtures: List<Fixture>) {
                         val end = body + up * (0.159 * sign)
                         drum(end, 0.065, -0.011, 0.011, true)
                         beams += Beam(end - aim * 0.07, (up * sign + aim * 0.28).normalized(),
-                            34_000f, 1.82f, 23.0)
+                            42_000f, 1.82f, 23.0)
                     }
                 }
                 FixtureKind.BOLLARD -> {
@@ -68,7 +86,7 @@ internal class FixtureMesh(fixtures: List<Fixture>) {
                     drum(p, 0.061, 0.049, 0.52)
                     drum(p, 0.059, 0.52, 0.605, true)
                     drum(p, 0.074, 0.605, 0.645)
-                    beams += Beam(p + up * 0.56 + aim * 0.09, aim, 16_000f, 2.05f, 58.0)
+                    beams += Beam(p + up * 0.56 + aim * 0.09, aim, 20_000f, 2.05f, 58.0)
                 }
                 FixtureKind.UPLIGHT -> {
                     drum(p, 0.105, 0.0, 0.040)
@@ -76,7 +94,7 @@ internal class FixtureMesh(fixtures: List<Fixture>) {
                     val side = Vec3(aim.z, 0.0, -aim.x).normalized()
                     tuft(p + side * 0.32 + aim * 0.05 - up * 0.05)
                     tuft(p - side * 0.35)
-                    beams += Beam(p + up * 0.085, aim, 158_000f, 3.95f, 41.0)
+                    beams += Beam(p + up * 0.085, aim, 185_000f, 3.95f, 41.0)
                 }
             }
         }
@@ -84,19 +102,41 @@ internal class FixtureMesh(fixtures: List<Fixture>) {
 }
 
 /** Uploaded at first nightfall. Toggling light or opening a cutaway only changes scene membership. */
-internal class ExteriorFixtures(private val fixtures: List<Fixture>) {
+internal class ExteriorFixtures(private val circuit: Circuit, private val fixtures: List<Fixture>, private val strips: List<Strip>) {
+    private var diffuser: StaticSurface? = null
+    private var glow = FloatArray(3)
+    private var lit = false
     private val mesh = ArrayList<StaticSurface>()
     private val lights = ArrayList<Int>()
-    private var shown = false
+    var shown = false
+        private set
 
-    fun show(engine: Engine, scene: Scene, material: Material, on: Boolean): Boolean {
-        if (shown == on || fixtures.isEmpty()) return false
+    fun hit(id: Int) = shown && (diffuser?.entity == id || housing?.entity == id)
+    private var housing: StaticSurface? = null
+
+    fun show(engine: Engine, scene: Scene, material: Material, on: Boolean, powered: Boolean): Boolean {
+        val light = on && powered
+        if (shown == on && lit == light) return false
         if (on && mesh.isEmpty()) {
             val geometry = FixtureMesh(fixtures)
             val rgb = Colors.cct(ExteriorLighting.KELVIN)
-            mesh += staticTriangles(engine, material, geometry.graphite, 0.025f, 0.030f, 0.034f, 0.38f)
-            mesh += staticTriangles(engine, material, geometry.luminous, 0.73f, 0.55f, 0.34f, 0f,
-                FloatArray(3) { rgb[it] * 2.8f })
+            // The wall receives baked light. Broad, low-power Filament sources also reach
+            // projecting details, movable leaves and paving, with no additional shadow maps.
+            for ((i, strip) in strips.withIndex()) {
+                geometry.strip(strip)
+                if (i >= 2) continue
+                val front = circuit == Circuit.FRONT_BALCONY || circuit == Circuit.FRONT_GABLE
+                val slope = abs(strip.start.y - strip.end.y) > 0.1
+                val aim = Vec3(0.0, -1.0, if (front) -0.22 else 0.22).normalized()
+                val centre = (strip.start + strip.end) * 0.5
+                geometry.beams += Beam(centre + aim * 0.06, aim, if (slope) 29_000f else 41_000f,
+                    if (slope) 4.3f else 3.8f, 68.0)
+            }
+            if (geometry.graphite.isNotEmpty()) {
+                housing = staticTriangles(engine, material, geometry.graphite, 0.025f, 0.030f, 0.034f, 0.38f).also(mesh::add)
+            }
+            glow = FloatArray(3) { rgb[it] * if (strips.isEmpty()) 3.2f else 2.15f }
+            diffuser = staticTriangles(engine, material, geometry.luminous, 0.25f, 0.23f, 0.20f, 0f).also(mesh::add)
             if (geometry.blades.isNotEmpty())
                 mesh += staticTriangles(engine, material, geometry.blades, 0.26f, 0.30f, 0.09f, 0f)
             for ((p, d, intensity, range, degrees) in geometry.beams) {
@@ -114,11 +154,16 @@ internal class ExteriorFixtures(private val fixtures: List<Fixture>) {
                 lights += id
             }
         }
-        fun toggle(id: Int) {
-            if (on) scene.addEntity(id) else scene.removeEntity(id)
+        if (shown != on) for (surface in mesh) {
+            if (on) scene.addEntity(surface.entity) else scene.removeEntity(surface.entity)
         }
-        for (surface in mesh) toggle(surface.entity)
-        for (id in lights) toggle(id)
+        if (lit != light) {
+            diffuser?.setEmission(if (light) glow else null)
+            for (id in lights) {
+                if (light) scene.addEntity(id) else scene.removeEntity(id)
+            }
+            lit = light
+        }
         shown = on
         return true
     }
@@ -129,12 +174,15 @@ internal class ExteriorFixtures(private val fixtures: List<Fixture>) {
             surface.destroy(engine)
         }
         for (id in lights) {
-            if (shown) scene.removeEntity(id)
+            if (lit) scene.removeEntity(id)
             engine.lightManager.destroy(id)
             EntityManager.get().destroy(id)
         }
         mesh.clear()
         lights.clear()
+        housing = null
+        diffuser = null
+        lit = false
         shown = false
     }
 }

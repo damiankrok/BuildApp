@@ -1,23 +1,67 @@
 package com.buildplan.preview.presentation
 
 import com.buildplan.preview.math.Vec3
+import com.buildplan.preview.camera.SceneProjection
 import com.buildplan.preview.scene.GeometryPart
 import com.buildplan.preview.scene.ModelScene
 import com.buildplan.preview.scene.SceneObject
 import com.buildplan.preview.scene.SemanticGroup
 import kotlin.math.*
 
-/** Presentation only. The geometry is in the same frame as the rendered house (+Z towards the front). */
+/** Each group has one persistent switch. The physical diffuser remains pickable when switched off. */
+internal enum class Circuit(val garden: Boolean = false) {
+    FRONT_GABLE, REAR_GABLE, FRONT_BALCONY, REAR_BALCONY, ENTRY, GARAGE, PATH(true), TREES(true)
+}
+
+internal data class Strip(val start: Vec3, val end: Vec3)
 internal data class GableWash(
     val owner: String, val roof: String, val peakX: Float, val peakY: Float,
     val leftPitch: Float, val rightPitch: Float, val parts: List<Int>,
+    val circuit: Circuit, val strips: List<Strip>, val frame: String?,
 )
 
-internal enum class FixtureKind { DOWNLIGHT, SCONCE, BOLLARD, UPLIGHT }
+internal data class BalconyWash(
+    val owner: String, val circuit: Circuit, val strip: Strip,
+)
+
+internal enum class FixtureKind(val circuit: Circuit) {
+    DOWNLIGHT(Circuit.ENTRY), SCONCE(Circuit.GARAGE), BOLLARD(Circuit.PATH), UPLIGHT(Circuit.TREES)
+}
 internal data class Fixture(val kind: FixtureKind, val mount: Vec3, val aim: Vec3)
 internal class ExteriorLighting(
-    val gables: List<GableWash>, val facade: List<Fixture>, val garden: List<Fixture>,
+    val gables: List<GableWash>, val balconies: List<BalconyWash>, val facade: List<Fixture>, val garden: List<Fixture>,
 ) {
+    val fixtures = (facade + garden).groupBy { it.kind.circuit }
+    val strips = (gables.map { it.circuit to it.strips } + balconies.map { it.circuit to listOf(it.strip) })
+        .groupBy({ it.first }, { it.second }).mapValues { it.value.flatten() }
+    val circuits = Circuit.entries.filter { it in strips || it in fixtures }
+
+    /** A little tolerance for thin diffusers, only on the matching visible wall or soffit.
+     * The exact GPU hit always wins. Doors, glazing and the far side cannot steal a tap. */
+    fun nearStrip(id: String, x: Int, y: Int, projection: SceneProjection, eye: Vec3): Circuit? {
+        fun close(strip: Strip, front: Boolean): Boolean {
+            val p = strip.start
+            if (if (front) eye.z <= p.z else eye.z >= p.z) return false
+            val a = projection.project(p) ?: return false
+            val b = projection.project(strip.end) ?: return false
+            val dx = b.x - a.x
+            val dy = b.y - a.y
+            val length = hypot(dx, dy)
+            if (length < 110f) return false
+            val t = (((x - a.x) * dx + (y - a.y) * dy) / (length * length)).coerceIn(0f, 1f)
+            val tolerance = min(36.0, length * 0.18 / (strip.end - p).length)
+            return hypot(x - a.x - t * dx, y - a.y - t * dy) <= tolerance
+        }
+        for (g in gables) {
+            if ((id == g.owner || id == g.frame) && g.strips.any { close(it, g.circuit == Circuit.FRONT_GABLE) })
+                return g.circuit
+        }
+        for (b in balconies) {
+            if (id == b.owner && close(b.strip, b.circuit == Circuit.FRONT_BALCONY)) return b.circuit
+        }
+        return null
+    }
+
     companion object {
         const val KELVIN = 2700f
 
@@ -25,7 +69,9 @@ internal class ExteriorLighting(
             val roofs = scene.objects.filter { it.hasGeometry && it.parts.any { part ->
                 part.part == GeometryPart.ROOF || part.part == GeometryPart.ROOF_PLANE
             } }
-            val gables = scene.objects.mapNotNull { gable(scene, it, roofs) }
+            val frames = scene.objects.filter { it.hasGeometry && it.parts.any { part -> part.part == GeometryPart.WALL_PANEL } }
+            val gables = scene.objects.mapNotNull { gable(scene, it, roofs, frames) }
+            val balconies = scene.objects.filter { it.hasGeometry && it.kind == "balcony" }.mapNotNull { balcony(scene, it) }
             val ground = scene.objects.filter { it.levelId == scene.groundLevelId && it.hasGeometry }
             val doors = ground.filter { it.kind == "door" && it.bounds.size.x > it.bounds.size.z }
             val facade = mutableListOf<Fixture>()
@@ -40,7 +86,7 @@ internal class ExteriorLighting(
                 }?.bounds
                 if (soffit != null) for (side in listOf(-1, 1)) {
                     facade += Fixture(FixtureKind.DOWNLIGHT,
-                        Vec3(entrance.center.x + side * 0.45, soffit.min.y, soffit.center.z),
+                        Vec3(entrance.center.x + side * 0.45, soffit.min.y, soffit.center.z + soffit.size.z * 0.21),
                         Vec3(0.0, -1.0, -0.20).normalized())
                 }
             }
@@ -100,17 +146,19 @@ internal class ExteriorLighting(
                     garden += Fixture(FixtureKind.UPLIGHT, foot, (root + Vec3(0.0, 1.56, 0.0) - foot).normalized())
                 }
             }
-            return ExteriorLighting(gables, facade, garden)
+            return ExteriorLighting(gables, balconies, facade, garden)
         }
 
         /** Infer both pitches from the high point and the two outside edges of a timber gable. */
-        private fun gable(scene: ModelScene, obj: SceneObject, roofs: List<SceneObject>): GableWash? {
+        private fun gable(scene: ModelScene, obj: SceneObject, roofs: List<SceneObject>, frames: List<SceneObject>): GableWash? {
             val b = obj.bounds
-            if (!obj.hasGeometry || b.size.x < 1.5 || b.size.z > 0.6 || b.center.z < scene.bounds.center.z) return null
+            if (!obj.hasGeometry || b.size.x < 1.5 || b.size.z > 0.6) return null
+            val front = b.center.z >= scene.bounds.center.z
             val parts = obj.parts.indices.filter { i ->
                 val part = obj.parts[i]
-                part.part == GeometryPart.SURFACE_REGION && part.semanticGroup == SemanticGroup.WALL_CLADDING &&
-                    scene.materials[part.materialId]?.finishClass?.startsWith("TIMBER") == true
+                part.part == GeometryPart.SURFACE_REGION &&
+                    (part.semanticGroup == SemanticGroup.WALL_CLADDING || (!front && part.semanticGroup == SemanticGroup.WALL_SECONDARY)) &&
+                    (!front || scene.materials[part.materialId]?.finishClass?.startsWith("TIMBER") == true)
             }
             if (parts.isEmpty()) return null
             var peak = b.min.x
@@ -134,7 +182,63 @@ internal class ExteriorLighting(
                 val r = it.bounds
                 peak in r.min.x..r.max.x && b.center.z in r.min.z..r.max.z && r.max.y - b.max.y in -0.1..1.5
             } ?: return null
-            return GableWash(obj.id, roof.id, peak.toFloat(), b.max.y.toFloat(), a.toFloat(), c.toFloat(), parts)
+            // A projecting portal can sit well below the top edge of the cladding. Measure its
+            // inside apex from the lining itself, then centre the diffuser front-to-back.
+            val face = if (front) b.max.z else b.min.z
+            val lip = if (front) roof.bounds.max.z else roof.bounds.min.z
+            if (abs(lip - face) !in 0.22..3.0) return null
+            val frame = frames.firstOrNull {
+                val r = it.bounds
+                peak in r.min.x..r.max.x && abs(r.center.z - (lip + face) / 2) < 0.15 &&
+                    abs(r.size.z - abs(lip - face)) < 0.18 && abs(r.max.y - b.max.y) < 0.9
+            }
+            var under = b.max.y
+            if (frame != null) {
+                val v = frame.positions
+                for (i in v.indices step 3) {
+                    val y = v[i + 1].toDouble()
+                    if (abs(v[i] - peak) < 0.04 && y > b.max.y - 1.0) under = min(under, y)
+                }
+            }
+            val mid = Vec3(peak, under - 0.05, (lip + face) / 2)
+            fun end(x: Double, slope: Double) = Vec3(x, mid.y - abs(x - peak) * slope, mid.z)
+            val runs = listOf(Strip(end(b.min.x + 0.07, a), mid), Strip(mid, end(b.max.x - 0.07, c)))
+            val circuit = if (front) Circuit.FRONT_GABLE else Circuit.REAR_GABLE
+            return GableWash(obj.id, roof.id, peak.toFloat(), mid.y.toFloat(), a.toFloat(), c.toFloat(),
+                parts, circuit, runs, frame?.id)
+        }
+
+        /** Continue under a flush garage canopy only if its underside actually meets the balcony. */
+        private fun balcony(scene: ModelScene, obj: SceneObject): BalconyWash? {
+            val b = obj.bounds
+            if (b.size.x < 1.25 || b.size.z !in 0.38..2.8) return null
+            val front = b.center.z >= scene.bounds.center.z
+            var left = b.min.x
+            var right = b.max.x
+            for (neighbour in scene.objects) {
+                for (part in neighbour.parts) {
+                    if (part.part != GeometryPart.ROOF_TRIM || part.count == 0) continue
+                    var lo = Double.POSITIVE_INFINITY
+                    var hi = Double.NEGATIVE_INFINITY
+                    var near = Double.POSITIVE_INFINITY
+                    var far = Double.NEGATIVE_INFINITY
+                    for (v in part.first until part.first + part.count) {
+                        val p = neighbour.positions
+                        if (abs(p[v * 3 + 1] - b.min.y) > 0.025) continue
+                        lo = min(lo, p[v * 3].toDouble())
+                        hi = max(hi, p[v * 3].toDouble())
+                        near = min(near, p[v * 3 + 2].toDouble())
+                        far = max(far, p[v * 3 + 2].toDouble())
+                    }
+                    if (b.center.z !in near..far) continue
+                    if (abs(lo - right) < 0.08 && hi > right) right = hi
+                    if (abs(hi - left) < 0.08 && lo < left) left = lo
+                }
+            }
+            val start = Vec3(left + 0.11, b.min.y - 0.035, b.center.z)
+            val end = start.copy(x = right - 0.11)
+            return BalconyWash(obj.id, if (front) Circuit.FRONT_BALCONY else Circuit.REAR_BALCONY,
+                Strip(start, end))
         }
     }
 }

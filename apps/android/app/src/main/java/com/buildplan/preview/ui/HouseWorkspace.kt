@@ -1,5 +1,7 @@
 package com.buildplan.preview.ui
 
+import com.buildplan.preview.presentation.Circuit
+
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -1220,12 +1222,13 @@ private fun ToggleItem(
 private fun MoreMenu(model: PreviewViewModel, context: Context, onClimate: () -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     var looks by remember { mutableStateOf(false) }
+    var lighting by remember { mutableStateOf(false) }
     SideEffect { model.menuOpen = expanded }
     // A menu that leaves the screen while open (the chrome recomposed away) must not hold the turntable for good.
     DisposableEffect(model) { onDispose { model.menuOpen = false } }
     Box {
         val more = stringResource(R.string.header_more)
-        IconButton(onClick = { looks = false; expanded = true }, modifier = Modifier.size(Sizes.touch).semantics { contentDescription = more }) {
+        IconButton(onClick = { looks = false; lighting = false; expanded = true }, modifier = Modifier.size(Sizes.touch).semantics { contentDescription = more }) {
             Icon(ShellIcons.more, contentDescription = null, tint = glassInk(), modifier = Modifier.size(Sizes.icon))
         }
         DropdownMenu(
@@ -1237,6 +1240,38 @@ private fun MoreMenu(model: PreviewViewModel, context: Context, onClimate: () ->
             shadowElevation = Depth.panel,
         ) {
             val colors = MenuDefaults.itemColors(textColor = Palette.Ink, leadingIconColor = Palette.Ink, trailingIconColor = Palette.InkMuted)
+            val groups = model.lightGroups
+            if (lighting && groups.isNotEmpty()) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.lighting_title), fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold) },
+                    leadingIcon = { Icon(ShellIcons.back, null) },
+                    colors = colors,
+                    onClick = { lighting = false },
+                )
+                val anyOn = groups.any { it !in model.lightsOff }
+                DropdownMenuItem(
+                    text = { Text(stringResource(if (anyOn) R.string.lighting_off else R.string.lighting_on), color = Palette.Accent) },
+                    leadingIcon = { Icon(ShellIcons.lamp, null) },
+                    colors = colors,
+                    onClick = { model.switchLights(if (anyOn) groups.toSet() else emptySet()) },
+                )
+                for (key in groups) {
+                    val label = when (key) {
+                        Circuit.FRONT_GABLE -> R.string.light_front_gable
+                        Circuit.REAR_GABLE -> R.string.light_rear_gable
+                        Circuit.FRONT_BALCONY -> R.string.light_front_balcony
+                        Circuit.REAR_BALCONY -> R.string.light_rear_balcony
+                        Circuit.ENTRY -> R.string.light_entry
+                        Circuit.GARAGE -> R.string.light_garage
+                        Circuit.PATH -> R.string.light_path
+                        Circuit.TREES -> R.string.light_trees
+                    }
+                    ToggleItem(stringResource(label), ShellIcons.lamp, key !in model.lightsOff) { model.toggleLight(key) }
+                }
+                Text(stringResource(R.string.lighting_hint), color = Palette.InkMutedOnGlass,
+                    style = MaterialTheme.typography.bodySmall, modifier = Modifier.widthIn(max = 280.dp).padding(16.dp))
+                return@DropdownMenu
+            }
             if (looks) {
                 // The looks in place: the menu stays open, so the change is seen behind it.
                 for (mode in com.buildplan.preview.presentation.PresentationMode.entries) {
@@ -1285,6 +1320,15 @@ private fun MoreMenu(model: PreviewViewModel, context: Context, onClimate: () ->
                 colors = colors,
                 modifier = Modifier.heightIn(min = Sizes.touch),
             )
+            if (groups.isNotEmpty()) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.lighting_title), style = MaterialTheme.typography.bodyLarge) },
+                    leadingIcon = { Icon(ShellIcons.lamp, null) },
+                    trailingIcon = { Icon(ShellIcons.chevronRight, null, modifier = Modifier.size(Sizes.iconSmall)) },
+                    colors = colors,
+                    onClick = { lighting = true },
+                )
+            }
             if (model.canUseLiveGlass) {
                 val mode = stringResource(if (model.liveGlass) R.string.menu_glass_live else R.string.menu_glass_economy)
                 DropdownMenuItem(

@@ -2,12 +2,12 @@ package com.buildplan.preview.presentation
 
 import com.buildplan.preview.math.Bounds
 
-/** One low, travelling crest. Unlike assembly, the roof and every tile remain visible throughout. */
+/** A travelling, curved crest. Unlike assembly, the roof and every tile remain visible throughout. */
 internal object RoofRipple {
     const val FIRST_MS = 12_000L
     const val PERIOD_MS = 39_000L
-    const val DURATION_MS = 2_550L
-    const val HEIGHT = 0.145f
+    const val DURATION_MS = 3_150L
+    const val HEIGHT = 0.285f
     const val REST = -1f
 
     fun progress(clock: Long): Float {
@@ -22,6 +22,6 @@ internal object RoofRipple {
         val x = bounds.size.x > bounds.size.z
         val near = if (x) bounds.min.x else bounds.min.z
         val far = if (x) bounds.max.x else bounds.max.z
-        return (far + 1.95 - (far - near + 3.9) * progress).toFloat()
+        return (far + 4.55 - (far - near + 9.1) * progress).toFloat()
     }
 }

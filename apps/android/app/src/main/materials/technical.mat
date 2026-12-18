@@ -71,12 +71,32 @@ material {
         { type : float4, name : stylize },
         { type : float4, name : assemble },
         { type : float4, name : roofRipple },
-        { type : float4, name : gableWash }
+        { type : sampler2d, name : facadeLight },
+        { type : float4, name : facadeProjection },
+        { type : float4, name : facadeSwitches },
+        { type : float2, name : facadeDepth }
     ]
 }
 
 vertex {
+    // The crest winds around the slope. Its phase evolves as it travels, so a whole
+    // column never jumps together. The attic light uses the same function in the fragment stage.
+    highp float waveDistance(highp vec2 p, highp vec4 r) {
+        highp float across = dot(p, r.yx);
+        highp float phase = 1.36 * sin(1.08 * across + 0.19 * r.z)
+                          + 0.53 * sin(2.31 * across - 0.28 * r.z)
+                          + 0.24 * sin(3.75 * across + 0.16 * r.z);
+        return dot(p, r.xy) - r.z + phase;
+    }
+
     float thash(float n) { return fract(sin(n * 91.3458) * 47453.5453); }
+
+    // Stable across frames and shared by every vertex of a tile. Keep the seed in high precision on GLES.
+    highp float variation(highp float seed) {
+        highp float h = fract(seed * 0.1031);
+        h *= h + 33.33;
+        return fract(h * (h + h));
+    }
 
     void materialVertex(inout MaterialVertexInputs material) {
 #if defined(PIECES)
@@ -117,13 +137,31 @@ vertex {
                 }
             }
         } else if (materialParams.roofRipple.w > 0.0) {
-            // An already laid roof: lift along each tile's own normal, without scaling or hiding it.
             highp vec4 r = materialParams.roofRipple;
-            float u = abs(dot(material.uv0, r.xy) - r.z) / 1.65;
-            if (u < 1.0) {
-                float crest = 0.5 + 0.5 * cos(3.14159265 * u);
-                float rise = r.w * crest * (1.0 + 0.32 * material.uv1.x);
-                material.worldPosition.xyz += normalize(getCustom0().xyz) * rise;
+            highp float along = waveDistance(material.uv0, r);
+            if (abs(along) < 1.93) {
+                highp float seed = material.uv1.y * 173.0;
+                float u = (along + 0.92 * (variation(seed) - 0.5)) / (1.1 + 0.34 * variation(seed + 11.7));
+                if (abs(u) < 1.0) {
+                    // The same travelling front as assembly, but each complete tile takes its own
+                    // short hop. Rotate rigidly about its centre, without stretching the tail.
+                    highp vec4 own = getCustom0();
+                    highp vec3 p = (getUserWorldFromWorldMatrix() * material.worldPosition).xyz;
+                    highp vec3 c = vec3(material.uv0.x, own.w, material.uv0.y);
+                    vec3 up = normalize(own.xyz);
+                    vec3 right = normalize(cross(up, vec3(0.0, 1.0, 0.0)) + vec3(0.0001, 0.0, 0.0));
+                    vec3 down = cross(up, right);
+                    float crest = 0.5 + 0.5 * cos(3.14159265 * u);
+                    float lift = crest * r.w * (0.57 + 0.91 * variation(seed + 1.3));
+                    vec3 axis = normalize(right * (0.36 + variation(seed + 6.1))
+                        + down * (variation(seed + 3.8) - 0.5) * 1.95
+                        + up * (variation(seed + 2.4) - 0.5) * 1.35);
+                    float angle = crest * (0.18 + 0.45 * variation(seed + 8.7)) * (0.90 - 0.6 * u);
+                    vec3 local = p - c;
+                    vec3 turn = cross(axis, local);
+                    material.worldPosition.xyz += up * lift + sin(angle) * turn
+                        + (1.0 - cos(angle)) * cross(axis, turn);
+                }
             }
         }
 #endif
@@ -131,6 +169,16 @@ vertex {
 }
 
 fragment {
+    // The crest winds around the slope. Its phase evolves as it travels, so a whole
+    // column never jumps together. The attic light uses the same function in the fragment stage.
+    highp float waveDistance(highp vec2 p, highp vec4 r) {
+        highp float across = dot(p, r.yx);
+        highp float phase = 1.36 * sin(1.08 * across + 0.19 * r.z)
+                          + 0.53 * sin(2.31 * across - 0.28 * r.z)
+                          + 0.24 * sin(3.75 * across + 0.16 * r.z);
+        return dot(p, r.xy) - r.z + phase;
+    }
+
     float hash1(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
     float hash2(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
     // soft value noise in [0, 1] over a 1 m lattice (highp: world coordinates times the lattice index)
@@ -265,19 +313,27 @@ fragment {
         }
         vec3 glow = materialParams.emissive;
 #if !defined(PIECES)
-        // Concealed 2700 K strip. Only the timber receives this wash: existing openings cut it out.
-        highp vec4 led = materialParams.gableWash;
-        if (led.z > 0.0) {
+        // A warm attic behind the battens. Only the opaque deck under the passing tiles receives
+        // emission. The tiles, flashing and battens themselves occlude it in the depth buffer.
+        highp vec4 gap = materialParams.roofRipple;
+        if (gap.w > 0.0) {
             highp vec3 p = getUserWorldPosition();
-            float dx = p.x - led.x;
-            float pitch = dx < 0.0 ? led.z : led.w;
-            float distanceBelow = (led.y - abs(dx) * pitch - p.y) * inversesqrt(1.0 + pitch * pitch);
-            float d = max(0.0, distanceBelow);
-            float wash = (0.50 * exp2(-3.3 * d) + 0.78 * exp2(-18.0 * d))
-                    * smoothstep(-0.035, 0.0, distanceBelow);
-            float front = smoothstep(0.3, 0.9, getWorldGeometricNormalVector().z);
-            float boards = 0.91 + 0.09 * hash1(floor(p.x / 0.145));
-            glow += vec3(1.0, 0.43, 0.14) * (wash * front * boards) * (0.50 + 1.6 * base.rgb);
+            float d = abs(waveDistance(p.xz, gap));
+            float light = (1.0 - smoothstep(0.67, 2.12, d)) * smoothstep(0.2, 0.65, getWorldGeometricNormalVector().y);
+            glow += vec3(1.60, 0.65, 0.17) * light;
+        }
+        // Both storeys sample one continuous map. Each pair of channels represents one
+        // facade. Mask interior surfaces and glass, and fade across the depth of reveals.
+        vec4 switches = materialParams.facadeSwitches;
+        if (any(greaterThan(switches, vec4(0.0)))) {
+            highp vec3 p = getUserWorldPosition();
+            highp vec4 uv = materialParams.facadeProjection;
+            vec4 field = texture(materialParams_facadeLight, (p.xy - uv.xy) * uv.zw) * switches;
+            vec2 distances = abs(materialParams.facadeDepth - vec2(p.z));
+            vec2 facing = max(vec2(0.0), vec2(1.0, -1.0) * getWorldGeometricNormalVector().z);
+            vec2 fade = 1.0 - smoothstep(vec2(0.22), vec2(0.59), distances);
+            float light = dot(vec2(field.x + field.y, field.z + field.w), facing * fade);
+            glow += vec3(1.0, 0.45, 0.15) * light * (0.105 + 1.34 * sqrt(max(base.rgb, vec3(0.0))));
         }
 #endif
         vec4 st = materialParams.stylize;

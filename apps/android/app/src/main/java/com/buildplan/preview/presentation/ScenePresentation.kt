@@ -19,6 +19,7 @@ class ScenePresentation private constructor(
     internal val wallServices: Map<String, List<WallRun>>,
     internal val roomLights: List<RoomLight>,
     internal val exterior: ExteriorLighting,
+    internal val facadeLightmap: FacadeLightmap?,
     /** Milliseconds spent deriving the edges and the covering on this device. */
     val buildMillis: Long,
 ) {
@@ -58,7 +59,9 @@ class ScenePresentation private constructor(
             val scenery = Scenery.of(scene)
             val contact = ContactShadow.of(scene)
             val services = WallServices.of(scene)
-            return ScenePresentation(edges, covers, scenery, contact, services, RoomLight.candidates(scene), ExteriorLighting.of(scene, scenery), (System.nanoTime() - started) / 1_000_000)
+            val exterior = ExteriorLighting.of(scene, scenery)
+            return ScenePresentation(edges, covers, scenery, contact, services, RoomLight.candidates(scene), exterior,
+                FacadeLightmap.bake(scene, exterior), (System.nanoTime() - started) / 1_000_000)
         }
     }
 }

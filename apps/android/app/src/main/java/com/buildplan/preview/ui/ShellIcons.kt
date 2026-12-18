@@ -22,6 +22,18 @@ object ShellIcons {
             .build()
 
     /** A house: walls and a pitched roof. */
+    val lamp: ImageVector by lazy {
+        outline("Lamp") {
+            moveTo(9f, 16f); lineTo(9f, 15f)
+            curveTo(9f, 13f, 5.5f, 12f, 5.5f, 8.5f)
+            curveTo(5.5f, 0f, 18.5f, 0f, 18.5f, 8.5f)
+            curveTo(18.5f, 12f, 15f, 13f, 15f, 15f)
+            lineTo(15f, 16f); close()
+            moveTo(9f, 19f); lineTo(15f, 19f)
+            moveTo(11f, 22f); lineTo(13f, 22f)
+        }
+    }
+
     val house: ImageVector by lazy {
         outline("House") {
             moveTo(4f, 11f); lineTo(12f, 4f); lineTo(20f, 11f)

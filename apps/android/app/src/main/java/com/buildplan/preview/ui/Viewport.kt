@@ -131,7 +131,8 @@ fun Viewport(
             // While the house moves by itself, ask the display for 30 Hz (Android 11+): it draws at most that.
             canvas.preferSlowFrames(model.slowFramesWanted(alive))
             val frameViewer = model.frameViewer(nowMs)
-            val state = canvas.modelRenderer.setState(frameViewer)
+            val changed = canvas.modelRenderer.setState(frameViewer)
+            val state = canvas.modelRenderer.setLightSwitches(model.lightsOff) || changed
             // v3.59.0: which roofs carry a covering in the look shown — those are built piece by piece, not set down
             model.coveredRoofs = canvas.modelRenderer.coveredRoofIds()
             val lifted = canvas.modelRenderer.setLifts(model.liftsAt(nowMs, frameViewer))
@@ -306,6 +307,11 @@ fun Viewport(
 private fun pickAt(canvas: FilamentCanvas, model: PreviewViewModel, x: Float, y: Float, double: Boolean) {
     canvas.pick(x.toInt(), y.toInt()) { outcome ->
         when (outcome) {
+            is PickOutcome.Light -> if (!model.statisticsOpen) {
+                model.toggleLight(outcome.circuit)
+                canvas.requestRender()
+                canvas.view.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK)
+            }
             is PickOutcome.Hit -> {
                 model.onTapAt(outcome.objectId, x, y, System.currentTimeMillis())
                 // v3.56.0: the house is touched, and the hand feels it (the system's own setting decides whether it buzzes)
