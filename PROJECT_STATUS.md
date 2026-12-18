@@ -12,6 +12,11 @@
 
 ## Current summary (read first)
 
+- **Android 1401, rewizja `8282a33`**. Po zmroku widać światło pod skosami drewnianego szczytu, przy wejściu, garażu, ścieżce i drzewach.
+  „Żywy dom” porusza dachówkami. Menu opisuje działanie szkła pod panelami.
+  Testy JVM i lint przeszły. Ocena jasności i płynności na telefonie pozostaje otwarta.
+  [Raport i instrukcja sprawdzenia](stage-reports/MARCOWKI_ANDROID_1401.md).
+
 - **Android 1400, rewizja `f1a1e0e`**. Oświetlenie wnętrz reaguje na odsłonięcie piętra i rozbiórkę dachu.
   W trybie „Telefon” pozycje słońca i księżyca wynikają z czasu i miejsca obserwacji.
   Testy JVM i lint przeszły. Ocena jasności i płynności na urządzeniu pozostaje otwarta.
