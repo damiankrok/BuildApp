@@ -18,8 +18,13 @@ internal class RoomLight(
     val radius: Float, val lumens: Float, private val covers: List<String>,
     private val walls: List<String>,
 ) {
-    fun exposed(shown: Set<String>): Boolean =
-        owner in shown && walls.any { it in shown } && covers.none { it in shown }
+    private fun standing(shown: Set<String>) = owner in shown && walls.any { it in shown }
+
+    fun exposed(shown: Set<String>): Boolean = standing(shown) && covers.none { it in shown }
+
+    /** Light remains inside a closed building. Revealing the storey adds the cutaway fill. */
+    fun brightness(shown: Set<String>, builds: Map<String, RoofBuild.Frame>): Float =
+        if (exposed(shown)) 0.76f + 0.24f * transmission(builds) else 0.76f
 
     /** Follow the same travelling front as the tiles, in either direction. A solid slab always wins. */
     fun transmission(builds: Map<String, RoofBuild.Frame>): Float {
@@ -39,6 +44,15 @@ internal class RoomLight(
 
         fun choose(candidates: List<RoomLight>, shown: Set<String>): List<RoomLight> =
             candidates.asSequence().filter { it.exposed(shown) }.take(LIMIT).toList()
+
+        /** Prefer the exposed rooms, then light rooms visible through glazing. Keep one
+         * primary source per room ahead of extra sources for large living areas. */
+        const val NIGHT_LIMIT = 16
+        fun night(candidates: List<RoomLight>, shown: Set<String>): List<RoomLight> {
+            val visible = candidates.filter { it.standing(shown) }
+            val (open, enclosed) = visible.partition { it.exposed(shown) }
+            return (open + enclosed).distinctBy { it.owner }.plus(visible).distinct().take(NIGHT_LIMIT)
+        }
 
         fun candidates(scene: ModelScene): List<RoomLight> {
             val overhead = scene.objects.filter { o ->

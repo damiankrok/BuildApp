@@ -22,7 +22,9 @@ material {
         { type : float,  name : metallic },
         { type : float,  name : reflectance },
         { type : float3, name : emissive },
-        { type : float4, name : sheen }
+        { type : float4, name : sheen },
+        { type : float4, name : paneView },
+        { type : float, name : sashTravel }
     ]
 }
 
@@ -36,6 +38,19 @@ fragment {
         // more it is seen at a glance — is painted from the look's own backdrop (`sheen`: rgb linear, a strength; zero
         // leaves the pane as it was).
         float s = materialParams.sheen.a;
+        vec3 glow = materialParams.emissive;
+        vec4 pane = materialParams.paneView;
+        if (pane.w > 0.0) {
+            // The outside is defined by the opening, not by the face of the glass box.
+            // From the room both faces transmit the garden. An open sash loses its warm reflection.
+            float exterior = smoothstep(0.015, 0.32, dot(pane.xyz, getWorldViewVector()));
+            float closed = 1.0 - smoothstep(0.0, 0.9, materialParams.sashTravel);
+            float reflection = exterior * closed;
+            float alpha = mix(0.042, 0.225, reflection);
+            base = vec4(vec3(0.14, 0.19, 0.23) * alpha, alpha);
+            s *= mix(0.07, 0.64, reflection);
+            if (pane.w > 1.5) glow += vec3(0.68, 0.30, 0.095) * reflection;
+        }
         if (s > 0.0) {
             float facing = clamp(abs(dot(normalize(getWorldGeometricNormalVector()), getWorldViewVector())), 0.0, 1.0);
             float f = s * pow(1.0 - facing, 3.0);
@@ -48,6 +63,6 @@ fragment {
         material.roughness = s > 0.0 ? max(materialParams.roughness, 0.42) : materialParams.roughness;
         material.metallic = materialParams.metallic;
         material.reflectance = s > 0.0 ? min(materialParams.reflectance, 0.35) : materialParams.reflectance;
-        material.emissive = vec4(materialParams.emissive, 0.0);
+        material.emissive = vec4(glow, 0.0);
     }
 }

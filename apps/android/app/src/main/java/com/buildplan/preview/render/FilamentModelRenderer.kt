@@ -32,6 +32,8 @@ import com.google.android.filament.IndirectLight
 import com.google.android.filament.LightManager
 import com.buildplan.preview.scene.GeometryPart
 import com.buildplan.preview.presentation.WindowLight
+import com.buildplan.preview.presentation.WindowView
+import com.buildplan.preview.scene.SemanticGroup
 import com.buildplan.preview.presentation.RoomLight
 import com.buildplan.preview.presentation.RoofRipple
 import com.buildplan.preview.presentation.Circuit
@@ -188,13 +190,13 @@ class FilamentModelRenderer(
     private val interiors = mutableMapOf<RoomLight, Interior>()
 
     private fun syncInteriors(enabled: Boolean) {
-        val wanted = if (enabled) RoomLight.choose(roomCandidates, shownNow) else emptyList()
+        val wanted = if (enabled) RoomLight.night(roomCandidates, shownNow) else emptyList()
         for (lamp in interiors.keys.toList()) if (lamp !in wanted) {
             destroyLamp(interiors.remove(lamp)!!.id)
         }
         for (lamp in wanted) interiors.getOrPut(lamp) {
             val id = EntityManager.get().create()
-            val amount = lamp.transmission(roofBuildsNow)
+            val amount = lamp.brightness(shownNow, roofBuildsNow)
             LightManager.Builder(LightManager.Type.POINT)
                 .position(lamp.x, lamp.y, lamp.z)
                 .color(1f, 0.55f, 0.24f)
@@ -209,7 +211,7 @@ class FilamentModelRenderer(
 
     private fun updateInteriorWave() {
         for ((lamp, light) in interiors) {
-            val amount = lamp.transmission(roofBuildsNow)
+            val amount = lamp.brightness(shownNow, roofBuildsNow)
             if (light.transmission == amount) continue
             val manager = engine.lightManager
             manager.setIntensity(manager.getInstance(light.id), lamp.lumens * amount)
@@ -1279,6 +1281,7 @@ class ObjectEntity(
     val levers: List<List<Int>> = emptyList(),
     /** v3.58.0: the instances of the parts laid as pieces (`presentation.Pieces`): they take the `assemble` of the element. */
     val pieceInstances: List<MaterialInstance> = emptyList(),
+    val sashPanes: List<List<MaterialInstance>> = emptyList(),
 ) {
     /** The object's own surfaces: what visibility adds and removes. */
     val surfaces: List<Int> = listOfNotNull(opaque, translucent) + moving + riders
@@ -1477,6 +1480,7 @@ class ModelEntities(
         for ((g, entity) in entities.withIndex()) {
             val group = motion.groups[g]
             tm.setTransform(tm.getInstance(entity), group.transformAt(t))
+            for (pane in obj.sashPanes[g]) pane.setParameter("sashTravel", kotlin.math.abs(group.travelAt(t)))
             // v3.58.0: each handle lever turned in its group's closed position, under the group's own transform
             val levers = obj.levers.getOrNull(g).orEmpty()
             for ((l, lever) in levers.withIndex()) group.levers.getOrNull(l)?.let { tm.setTransform(tm.getInstance(lever), it.transformAt(t)) }
@@ -1557,14 +1561,25 @@ class ModelEntities(
                 val opaquePart = !part.part.isTranslucent
                 val instance = if (opaquePart) entity.surfaceFor(engine, i, mode.seeThrough, translucentMaterial) else entity.instances[i]
                 val finish = mode.appearanceOf(style, part, part.materialId?.let { scene.materials[it] }, scene.styling)
-                val a = if (warm && (part.part == GeometryPart.WINDOW_GLASS || part.part == GeometryPart.DOOR_GLASS ||
-                    part.part == GeometryPart.ROOFLIGHT_GLASS)) {
-                    finish.copy(alpha = 0.78f, emissiveRed = 1.65f, emissiveGreen = 0.68f, emissiveBlue = 0.18f)
-                } else if ((warm || mode == PresentationMode.DUSK) && part.part == GeometryPart.ROOM_FLOOR) {
-                    // Low indirect fill clipped to the floor mesh. The directional variation comes from
-                    // the local lights, including on the walls and the underside of retreating roof tiles.
-                    finish.copy(emissiveRed = 0.045f, emissiveGreen = 0.020f, emissiveBlue = 0.007f)
-                } else finish
+                val night = warm || mode == PresentationMode.DUSK
+                val glazing = WindowView.isPane(part.part)
+                val directed = glazing && (night || mode == PresentationMode.CINEMATIC || mode == PresentationMode.REALISTIC)
+                val a = when {
+                    directed -> finish.copy(emissiveRed = 0f, emissiveGreen = 0f, emissiveBlue = 0f)
+                    night && part.part == GeometryPart.ROOM_FLOOR ->
+                        finish.copy(emissiveRed = 0.18f, emissiveGreen = 0.084f, emissiveBlue = 0.032f)
+                    night && part.semanticGroup == SemanticGroup.WALL_INTERIOR ->
+                        finish.copy(emissiveRed = 0.104f, emissiveGreen = 0.053f, emissiveBlue = 0.020f)
+                    night && part.part == GeometryPart.SLAB ->
+                        finish.copy(emissiveRed = 0.068f, emissiveGreen = 0.031f, emissiveBlue = 0.012f)
+                    else -> finish
+                }
+                if (glazing) {
+                    if (directed) {
+                        val n = WindowView.outward(obj, part, scene.bounds.center)
+                        instance.setParameter("paneView", n.x.toFloat(), n.y.toFloat(), n.z.toFloat(), if (night) 2f else 1f)
+                    } else instance.setParameter("paneView", 0f, 0f, 0f, 0f)
+                }
                 instance.setParameter("baseColor", a.red, a.green, a.blue, a.alpha)
                 instance.setParameter("roughness", a.roughness)
                 instance.setParameter("metallic", a.metallic)
@@ -1753,15 +1768,17 @@ class ModelEntities(
                     byEntity[entity] = obj.id
                     return entity
                 }
+                val sashPanes = ArrayList<List<MaterialInstance>>()
                 for (group in motion?.groups.orEmpty()) {
                     val solid = group.parts.filter { !obj.parts[it].part.isTranslucent }
                     val panes = group.parts.filter { obj.parts[it].part.isTranslucent }
+                    sashPanes.add(panes.map { instances[it] })
                     val holder = if (solid.isNotEmpty()) rider(solid, 0, glass = false) else EntityManager.get().create().also { underRoot(it) }
                     movingEntities.add(holder)
                     if (panes.isNotEmpty()) rider(panes, holder, glass = true).also { movingGlass.add(it); movingRiders.add(it) }
                     leverEntities.add(group.levers.map { lever -> rider(lever.parts.toList(), holder, glass = false).also { movingRiders.add(it) } })
                 }
-                entities.add(ObjectEntity(obj.id, opaqueEntity, translucentEntity, vertexBuffer, indexBuffer, instances, slots, cover, movingEntities, movingRenderableOf, movingSlots, root, movingRiders, movingGlass, leverEntities, pieceInstances))
+                entities.add(ObjectEntity(obj.id, opaqueEntity, translucentEntity, vertexBuffer, indexBuffer, instances, slots, cover, movingEntities, movingRenderableOf, movingSlots, root, movingRiders, movingGlass, leverEntities, pieceInstances, sashPanes))
             }
 
             val edges = presentation.edges
