@@ -39,6 +39,7 @@ data class ViewerState(
      * setting like the grid; every other look is drawn the same in both.
      */
     val effects: EffectsQuality = EffectsQuality.FULL,
+    val weather: com.buildplan.preview.presentation.HouseWeather = com.buildplan.preview.presentation.HouseWeather(),
 ) {
     val isIsolating: Boolean get() = isolatedObjectId != null
 

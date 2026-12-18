@@ -1117,4 +1117,31 @@
         <item quantity="many">%d wpisów</item>
         <item quantity="other">%d wpisu</item>
     </plurals>
+    <string name="home_spent">Wydano</string>
+    <string name="home_layout">Sposób prezentacji kosztów</string>
+    <string name="climate_title">Pogoda i pora dnia</string>
+    <string name="climate_close">Zamknij pogodę</string>
+    <string name="climate_sun">Światło</string>
+    <string name="climate_clock">Telefon</string>
+    <string name="climate_day">Dzień</string>
+    <string name="climate_dusk">Zmierzch</string>
+    <string name="climate_night">Noc</string>
+    <string name="climate_preview">Podgląd pogody</string>
+    <string name="climate_clear">Słońce</string>
+    <string name="climate_cloud">Chmury</string>
+    <string name="climate_rain">Deszcz</string>
+    <string name="climate_snow">Śnieg</string>
+    <string name="climate_fog">Mgła</string>
+    <string name="climate_station">Pogoda ze stacji · Polska</string>
+    <string name="climate_pick">Wybierz miasto</string>
+    <string name="climate_off">Bez stacji</string>
+    <string name="climate_nearby">W pobliżu</string>
+    <string name="climate_searching">Szukam stacji…</string>
+    <string name="climate_denied">Lokalizacja niedostępna. Wybierz miasto z listy.</string>
+    <string name="climate_far">Brak stacji w promieniu 100 km. Wybierz miasto ręcznie.</string>
+    <string name="climate_fetch">Pobieram obserwację…</string>
+    <string name="climate_unavailable">Brak aktualnego pomiaru. Tymczasowo widać zachmurzenie.</string>
+    <string name="climate_reading">%1$s · %2$s · pomiar %3$s</string>
+    <string name="climate_privacy">„Telefon” korzysta z zegara. „W pobliżu” jednorazowo wybiera stację do 100 km od Ciebie. Do NOAA wysyłamy kod stacji. Pomiar może się różnić od pogody na działce.</string>
+    <string name="climate_pending">Pogoda</string>
 </resources>

@@ -201,7 +201,7 @@ internal fun HouseStatistics(
     }
     androidx.activity.compose.BackHandler(enabled = entries && !editing) { entries = false }
     if (picker) LocationDialog(choices, stats, focus, ::move) { picker = false }
-    val projected = layout == StatisticsLayout.MODEL
+    val projected = layout.projectRing(storey != null, room != null)
     val roomTotals = remember(stats, rooms, projected, room) {
         if (projected || room != null) emptyMap() else rooms.mapNotNull { place ->
             val total = stats.spending(room = place.id).total
@@ -248,9 +248,10 @@ internal fun HouseStatistics(
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.s),
         ) {
             val goBack = focus.levelId != null || entries
-            StatisticsBar(layout, { model.chooseStatisticsLayout(it); entries = false }, goBack,
-                { if (goBack) back() else model.fitStatistics() }, onClose, Modifier.fillMaxWidth())
-            if (!compact || side) FloorTabs(choices, focus, ::move)
+            StatisticsBar(
+                layout, { model.chooseStatisticsLayout(it); entries = false }, goBack,
+                { if (goBack) back() else onClose() }, onClose, model::fitStatistics, choices, focus, ::move,
+            )
         }
         val rows = remember(spending, shownBook, group, activeFilter, entries) {
             if (entries) spending.entries(shownBook, group, activeFilter) else emptyList()
@@ -266,6 +267,8 @@ internal fun HouseStatistics(
             (maxHeight * fraction).coerceIn(minOf(258.dp * scale.coerceIn(1f, 1.28f), maxHeight * 0.49f, panelLimit), panelLimit)
         val footprint = if (side) Modifier.align(Alignment.CenterEnd).width(panelWidth).fillMaxSize()
             else Modifier.align(Alignment.BottomCenter).widthIn(max = 680.dp).fillMaxWidth()
+        val panelGlass = rememberLiquidGlass(true)
+        val panelShape = RoundedCornerShape(28.dp)
         Column(
             footprint.onSizeChanged {
                 onBottom(if (side) 0 else it.height)
@@ -274,7 +277,9 @@ internal fun HouseStatistics(
                 else insets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
                 .padding(horizontal = Space.s, vertical = Space.s)
                 .then(if (side) Modifier.fillMaxSize() else Modifier.height(panelHeight))
-                .clip(RoundedCornerShape(Radius.sheet)).background(Palette.Sheet).solidToFinger(),
+                .solidToFinger().placeLiquid(panelGlass)
+                .matteGlass(panelShape, tint = { Palette.GlassNight },
+                    depth = { Depth.panel }, liquid = panelGlass).clip(panelShape),
         ) {
             ScopeNavigator(focus, rooms, title, caption, spending.total, ::move,
                 if (plan.storeys.isNotEmpty()) ({ picker = true }) else null,
@@ -293,7 +298,7 @@ internal fun HouseStatistics(
                             Text(filterName ?: stringResource(R.string.stats_entries), style = MaterialTheme.typography.titleSmall,
                                 color = Palette.Ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text(pluralStringResource(R.plurals.costs_list_count, rows.size, rows.size),
-                                color = Palette.InkMuted, style = MaterialTheme.typography.labelMedium)
+                                color = Palette.InkMutedOnGlass, style = MaterialTheme.typography.labelMedium)
                         }
                         StatAmount(subtotal)
                         if (editable && !sampleActive && preset != null) IconButton(onClick = { onAdd(preset) }) {
@@ -317,14 +322,14 @@ internal fun HouseStatistics(
                                 Column(Modifier.weight(1f)) {
                                     Text(if (sampleActive) categoryLabel(cost.categoryKey, shownBook.customCategories) else cost.name,
                                         color = Palette.Ink, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    Text(shortDayText(cost.date, LocalDate.now()), color = Palette.InkMuted, style = MaterialTheme.typography.labelMedium)
+                                    Text(shortDayText(cost.date, LocalDate.now()), color = Palette.InkMutedOnGlass, style = MaterialTheme.typography.labelMedium)
                                 }
                                 Column(horizontalAlignment = Alignment.End) {
                                     StatAmount(share)
                                     if (share != cost.amount) Text(stringResource(R.string.stats_part_of, MoneyText.format(cost.amount)),
-                                        color = Palette.InkMuted, style = MaterialTheme.typography.labelSmall)
+                                        color = Palette.InkMutedOnGlass, style = MaterialTheme.typography.labelSmall)
                                 }
-                                if (canEdit) Icon(ShellIcons.chevronRight, null, tint = Palette.InkMuted, modifier = Modifier.size(16.dp))
+                                if (canEdit) Icon(ShellIcons.chevronRight, null, tint = Palette.InkMutedOnGlass, modifier = Modifier.size(16.dp))
                             }
                             PanelRule(inset = 0.dp)
                         }
@@ -335,7 +340,7 @@ internal fun HouseStatistics(
                     BreakdownMenu(group, room == null, { selectedGroup = it }, Modifier.weight(1f))
                     if (lines.isNotEmpty()) TextButton(onClick = { showEntries(null) }) {
                         Text(stringResource(R.string.stats_entries), color = Palette.Ink)
-                        Icon(ShellIcons.chevronRight, null, Modifier.size(16.dp), tint = Palette.InkMuted)
+                        Icon(ShellIcons.chevronRight, null, Modifier.size(16.dp), tint = Palette.InkMutedOnGlass)
                     }
                     if (sampleActive) {
                         IconButton(onClick = { sample = false }) {
@@ -390,7 +395,7 @@ internal fun HouseStatistics(
 
 @Composable
 private fun PanelNote(label: String) {
-    Text(label, Modifier.padding(vertical = Space.s), color = Palette.InkMuted, style = MaterialTheme.typography.bodySmall)
+    Text(label, Modifier.padding(vertical = Space.s), color = Palette.InkMutedOnGlass, style = MaterialTheme.typography.bodySmall)
 }
 
 @Composable

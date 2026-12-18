@@ -7,12 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.w3c.dom.Element
 
-/**
- * The app asks for exactly one permission: INTERNET, for the Analyzer. No
- * storage, location, camera, microphone or network-state permission, no
- * network security config and no cleartext traffic — the bundled scenes
- * need nothing, and the analyzer is reached over https only.
- */
+/** Exact allowlist. No fine or background location, camera, storage, microphone or network state. */
 class ManifestPermissionTest {
 
     private val manifest: Element by lazy {
@@ -33,11 +28,11 @@ class ManifestPermissionTest {
     private fun Element.android(attr: String): String = getAttributeNS(ANDROID_NS, attr)
 
     @Test
-    fun `the manifest declares exactly one permission, INTERNET`() {
+    fun `only network and optional approximate location for station selection`() {
         val requested = listOf("uses-permission", "uses-permission-sdk-23", "uses-permission-sdk-m")
             .flatMap { elements(it) }
             .map { it.android("name") }
-        assertEquals(listOf("android.permission.INTERNET"), requested)
+        assertEquals(listOf("android.permission.INTERNET", "android.permission.ACCESS_COARSE_LOCATION"), requested)
     }
 
     @Test

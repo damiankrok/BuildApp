@@ -151,11 +151,12 @@ internal fun SpendingDrawing(model: PreviewViewModel, pie: SpendingPiePosition, 
             val tri = region?.triangles ?: doubleArrayOf()
             (tri.indices step 2).map { i -> Vec3(tri[i], floor, tri[i + 1]) }
         }
-        val tags = if (floor == null || roomTotals.isEmpty()) emptyList() else {
-            rooms.sortedByDescending { it.region.areaM2 }.mapNotNull { room ->
-                val text = roomTotals[room.id] ?: return@mapNotNull null
+        // The large room amounts get first choice of space. A dot still marks the
+        // selectable floor when a room is empty or the printed amounts would collide.
+        val tags = if (floor == null || selected != null) emptyList() else {
+            rooms.sortedByDescending { it.region.areaM2 }.map { room ->
                 val at = room.region.labelAt
-                Vec3(at.x, floor, at.z) to measurer.measure(text, style, maxLines = 1)
+                Vec3(at.x, floor, at.z) to roomTotals[room.id]?.let { measurer.measure(it, style, maxLines = 1) }
             }
         }
         val occupied = ArrayList<Rect>(tags.size)
@@ -202,11 +203,20 @@ internal fun SpendingDrawing(model: PreviewViewModel, pie: SpendingPiePosition, 
                 for ((point, label) in tags) {
                     val p = pixel(point)
                     if (p.isUnspecified) continue
-                    val w = label.size.width / 2f + pad
-                    val h = (label.size.height + pad) / 2f
+                    val w = (label?.size?.width ?: 0) / 2f + pad
+                    val h = ((label?.size?.height ?: 0) + pad) / 2f
                     val rect = Rect(p.x - w, p.y - h, p.x + w, p.y + h)
-                    if (rect.left < leftEdge || rect.right > rightEdge || rect.top < frame.top ||
-                        rect.bottom > size.height - frame.bottom || occupied.any { it.overlaps(rect) }) continue
+                    if (label == null || rect.left < leftEdge || rect.right > rightEdge || rect.top < frame.top ||
+                        rect.bottom > size.height - frame.bottom || occupied.any { it.overlaps(rect) }) {
+                        val dot = Rect(p, pad)
+                        if (dot.left >= leftEdge && dot.right <= rightEdge && dot.top >= frame.top &&
+                            dot.bottom <= size.height - frame.bottom && occupied.none { it.overlaps(dot) }) {
+                            occupied.add(dot)
+                            drawCircle(paper, pad, p)
+                            drawCircle(Palette.GlassAccent, pad * 0.79f, p)
+                        }
+                        continue
+                    }
                     occupied.add(rect.inflate(margin))
                     drawRoundRect(Palette.Sheet.copy(alpha = 0.9f), rect.topLeft, rect.size, CornerRadius(rect.height / 2))
                     drawText(label, topLeft = Offset(rect.left + pad, rect.top + pad / 2))

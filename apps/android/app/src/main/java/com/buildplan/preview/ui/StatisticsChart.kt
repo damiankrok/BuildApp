@@ -61,7 +61,7 @@ private fun SpendingRing(slices: List<SpendingSlice>, onSlice: (SpendingSlice) -
             val label = remember(main.share) { percent(main.share) }
             Text(label, color = main.color, style = Measure.inline.copy(fontSize = if (label.length > 4) 20.sp else 25.sp),
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(main.line.shortTitle, color = Palette.InkMuted, style = MaterialTheme.typography.labelSmall,
+            Text(main.line.shortTitle, color = Palette.InkMutedOnGlass, style = MaterialTheme.typography.labelSmall,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -120,10 +120,10 @@ internal fun SpendingChart(
                             Column(Modifier.weight(1f)) {
                                 Text(if (compact && !listMode) line.shortTitle else line.title, color = Palette.Ink, style = MaterialTheme.typography.bodyMedium,
                                     maxLines = if (compact) 2 else 3, overflow = TextOverflow.Ellipsis)
-                                if (compact) Text(MoneyText.format(line.amount), color = Palette.InkMuted,
+                                if (compact) Text(MoneyText.format(line.amount), color = Palette.InkMutedOnGlass,
                                     style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"))
                             }
-                            Text(label, color = if (compact) color else Palette.InkMuted,
+                            Text(label, color = if (compact) color else Palette.InkMutedOnGlass,
                                 style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"))
                             if (!compact) StatAmount(line.amount)
                             if (tail || !compact) Icon(

@@ -96,6 +96,7 @@ import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.buildplan.preview.R
+import com.buildplan.preview.presentation.PresentationMode
 import com.buildplan.preview.analyzer.AnalysisState
 import com.buildplan.preview.camera.ContentInsets
 import com.buildplan.preview.scene.ModelScene
@@ -359,6 +360,11 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
                 saved.pie(scene, choices), System.currentTimeMillis())
         }
     }
+    val cinema = model.viewer.presentation == PresentationMode.CINEMATIC
+    if (cinema && statistics == null) ClimateEffect(model)
+    var climateOpen by rememberSaveable(scene.key, cinema) { mutableStateOf(false) }
+    var climateHeight by remember { mutableIntStateOf(0) }
+    val climateShown = climateOpen && cinema && statistics == null && sheet == null && !context.costsOverlay
     val selected = model.selected
     val view = progress.view
     val motion = LocalMotionPolicy.current
@@ -461,6 +467,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
     // A look back at a stage is left before the app is: Back returns to the design or the saved state first.
     BackHandler(enabled = open == null && !detailsOpen && selected == null && view?.previewStop != null) { progress.returnToNow() }
     BackHandler(enabled = statistics != null, onBack = ::backFromStatistics)
+    BackHandler(enabled = climateShown) { climateOpen = false }
     // Touching the house means being back on the house: a tap on the model closes an open panel.
     // Only taps made since this screen was composed: a panel restored after a rotation stays open (round D).
     val tapsSeen = remember { mutableIntStateOf(model.taps) }
@@ -498,7 +505,14 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         val chromeRight = chromeInsets.getRight(windowDensity, androidx.compose.ui.unit.LayoutDirection.Ltr)
         val margin = with(windowDensity) { Space.m.toPx() }
         val topInset = (chromeTop + margin + with(windowDensity) { Sizes.touch.toPx() }).roundToInt()
-        val dockInset = (chromeBottom + with(windowDensity) { (Sizes.tile + Space.m).toPx() }).roundToInt()
+        // Keep the full stage/view labels during a stage preview and on short displays.
+        val shelf = !sidePanel && maxHeight >= 560.dp && statisticsBook != null &&
+            !context.costs.readOnly && view?.previewStop == null && windowDensity.fontScale <= 1.35f
+        var measuredShelf by remember { mutableIntStateOf(0) }
+        val shelfHeight = if (shelf) with(windowDensity) {
+            if (measuredShelf > 0) measuredShelf.toDp() else 132.dp
+        } else Sizes.tile
+        val dockInset = (chromeBottom + with(windowDensity) { (shelfHeight + Space.m).toPx() }).roundToInt()
         // On its side the dock and its panels are a column at the start: the house is framed beside it, at rest and
         // with a panel open alike — the column's right edge from the window's, in the viewport's own pixels.
         val sideColumnPx = if (sidePanel) {
@@ -528,6 +542,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
             )
         } else resting
         val target = when {
+            climateShown && !sidePanel -> rest.copy(bottom = maxOf(rest.bottom, climateHeight))
             statistics != null || !details -> rest
             sidePanel -> rest.copy(left = 0, right = panelInset, bottom = dockInset)
             else -> rest.copy(bottom = maxOf(dockInset, sheetInset))
@@ -544,8 +559,9 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         }
         SideEffect {
             // The house holds still while something is open over it; it may turn again once all is closed.
-            model.turntablePaused = statistics != null || open != null || details || sheet != null || costMenuOpen || context.costsOverlay
+            model.turntablePaused = climateShown || statistics != null || open != null || details || sheet != null || costMenuOpen || context.costsOverlay
         }
+        val climateMax = maxHeight * if (sidePanel) 0.85f else 0.58f
         val sheetMax = minOf(SHEET_MAX, maxHeight * 0.55f)
         val focus = statistics
         val chartTap = remember(focus) { ChartTap() }
@@ -553,7 +569,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
             scene = scene,
             model = model,
             modifier = Modifier.fillMaxSize(),
-            modalChrome = focus != null || costMenuOpen || context.costsOverlay || switcherOut,
+            modalChrome = climateShown || focus != null || costMenuOpen || context.costsOverlay || switcherOut,
             onStatisticsTap = if (focus == null) null else onTap@{ x, y ->
                 if (chartTap.consume(x, y) || !model.statisticsFloorReady) return@onTap
                 val at = focus.storey(choices) ?: return@onTap
@@ -564,6 +580,12 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
                 focusStatistics(StatisticsFocus(at.levelId, hit.id))
             },
         )
+        if (cinema && focus == null) {
+            androidx.compose.animation.Crossfade(model.viewer.weather.sky, animationSpec = motion.enter(), label = "weather") { sky ->
+                WeatherLayer(sky, model.aliveOn && !motion.reduced && !model.powerSave &&
+                    !model.thermalHold && !context.costsOverlay)
+            }
+        }
         ModelShades()
         if (focus != null && statisticsBook != null && !context.costs.readOnly) {
             HouseStatistics(
@@ -603,13 +625,18 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
             )
             val dockLeft = dock.left
             val dockW = dock.width
-            val layersSlot = dock.layersSlot
-            val stagesSlot = dock.stagesSlot
+            // The navigation row stays put while a panel rises from the selected third.
+            fun navSlot(index: Int): Rect {
+                val left = dockLeft + index * dockW / 3f
+                return Rect(left, dock.top, left + dockW / 3f, containerH)
+            }
+            val layersSlot = if (shelf) navSlot(0) else dock.layersSlot
+            val stagesSlot = if (shelf) navSlot(1) else dock.stagesSlot
             // The keyboard lifts only the open panel: its foot stands above the keyboard's top, its height shrinks to fit.
             val keyboard = (WindowInsets.ime.getBottom(density) - chromeInsets.getBottom(density) - with(density) { Space.m.toPx() }).coerceAtLeast(0f)
             fun clearOfKeyboard(f: PanelFrame): PanelFrame {
-                if (keyboard <= 0f) return f
-                val bottom = minOf(f.bottom, containerH - keyboard - gap)
+                val reserve = if (shelf) with(density) { shelfHeight.toPx() } else 0f
+                val bottom = minOf(f.bottom, containerH - maxOf(keyboard, reserve) - gap)
                 return f.copy(bottom = bottom, maxHeight = (f.maxHeight - (f.bottom - bottom)).coerceAtLeast(tileH))
             }
             val layersFrame = clearOfKeyboard(dock.layersFrame)
@@ -662,7 +689,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
                         .onSizeChanged { pillSize = it }
                         .graphicsLayer { alpha = if (switcherOut) 0f else 1f },
                 ) { HousePill(scene, context) }
-                statisticsBook?.let { book ->
+                if (!shelf) statisticsBook?.let { book ->
                     androidx.compose.runtime.key(book.houseId) {
                         SpendingHeader(
                             book.total, context.onOpenCostList, onStatistics = {
@@ -686,7 +713,26 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
                 horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(Space.s),
             ) {
-                HeaderCapsule(model, context)
+                val showClimate = {
+                    openName = null
+                    detailsOpen = false
+                    costMenuOpen = false
+                    climateOpen = true
+                }
+                HeaderCapsule(model, context, onClimate = showClimate)
+                if (shelf && cinema && !climateShown && open == null && !details) {
+                    GlassSurface(bright = !model.viewer.weather.lit, shape = RoundedCornerShape(Radius.pill)) {
+                        Row(Modifier.clickable(role = Role.Button, onClickLabel = stringResource(R.string.climate_title)) {
+                            showClimate()
+                        }.heightIn(min = Sizes.touch).padding(horizontal = Space.m),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+                            val badge = if (model.climate.station != null && model.climate.report == null)
+                                R.string.climate_pending else model.viewer.weather.badge()
+                            Text(stringResource(badge), color = glassInk(), style = MaterialTheme.typography.labelLarge)
+                            Icon(ShellIcons.chevronDown, null, tint = glassMuted(), modifier = Modifier.size(Sizes.iconSmall))
+                        }
+                    }
+                }
             }
 
             val viewer = model.viewer
@@ -696,12 +742,12 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
             // They stand on the dock's own column, so the foot of the screen reads as one stack.
             val dockLeftDp = with(density) { dockLeft.toDp() }
             // K1: upright, the "+" tile stands at the end of this band; the pills above the dock leave it its place.
-            val fabReserve = if (context.costsShown && !sidePanel) with(density) { (tileH + gap).toDp() } else 0.dp
+            val fabReserve = if (context.costsShown && !sidePanel && !shelf) with(density) { (tileH + gap).toDp() } else 0.dp
             val dockWidthDp = with(density) { dockW.toDp() } - fabReserve
             Column(
                 Modifier
                     .align(Alignment.BottomStart)
-                    .padding(start = dockLeftDp, bottom = Sizes.tile + Space.s)
+                    .padding(start = dockLeftDp, bottom = shelfHeight + Space.s)
                     .width(dockWidthDp),
             ) {
                 // They leave quickly (90 ms): a glass about to grow must not share the foot of the screen with them.
@@ -741,8 +787,24 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
                 }
             }
 
-            val restAlpha = { recede * dockAlpha }
+            if (shelf && dockVisible && !climateShown) {
+                HomeShelf(
+                    total = statisticsBook.total,
+                    dark = (cinema && model.viewer.weather.lit) || viewer.presentation == PresentationMode.DUSK,
+                    card = context.costCard,
+                    modifier = Modifier.align(Alignment.BottomCenter).width(with(density) { dockW.toDp() })
+                        .onSizeChanged { measuredShelf = it.height }
+                        .graphicsLayer { alpha = recede * (1f - switcherMorph.value.coerceIn(0f, 1f)) },
+                    active = open,
+                    onList = { openName = null; context.onOpenCostList() },
+                    onAdd = { openName = null; context.onAddCost() },
+                    onView = { toggle(DockPanel.LAYERS) }, onStages = { toggle(DockPanel.STAGES) },
+                    onStats = { openName = null; focusStatistics(StatisticsFocus()) },
+                )
+            }
+            val restAlpha = { if (shelf) 0f else recede * dockAlpha }
             DockGlass(
+                shelf = shelf,
                 panel = DockPanel.LAYERS,
                 morph = layersMorph,
                 open = open,
@@ -773,6 +835,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
                 },
             )
             DockGlass(
+                shelf = shelf,
                 panel = DockPanel.STAGES,
                 morph = stagesMorph,
                 open = open,
@@ -793,7 +856,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
 
             // K1: the "+" tile at the end, above the dock (beside it on a phone on its side), growing as the same
             // glass into the small cost menu. It steps aside while a dock panel or the details are open.
-            val fabVisible = context.costsShown && !context.costs.readOnly && !context.costCard.alive && (costMenuOpen || (open == null && docked && !details))
+            val fabVisible = !shelf && context.costsShown && !context.costs.readOnly && !context.costCard.alive && (costMenuOpen || (open == null && docked && !details))
             val fabSlot = if (!fabVisible) {
                 Rect.Zero
             } else {
@@ -804,7 +867,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
             val fabFrame = PanelFrame(containerW - menuW, fabSlot.bottom, menuW, (fabSlot.bottom - headerBottom - gap).coerceAtLeast(tileH))
             val fabTileShown by remember { derivedStateOf { costMorph.value < 1f } }
             val fabMenuShown by remember(costMenuOpen) { derivedStateOf { costMenuOpen || costMorph.value > 0f } }
-            MorphSurface(
+            if (!shelf) MorphSurface(
                 progress = { costMorph.value },
                 tile = fabSlot,
                 frame = fabFrame,
@@ -923,6 +986,23 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
 
         // Showroom: the first touch anywhere only brings the chrome back (and stops the turn); it does not also
         // press a half-seen tile or grab the house. The next touch acts as usual.
+        AnimatedVisibility(
+            visible = climateShown,
+            enter = motion.sheetEnter(), exit = motion.sheetExit(),
+            modifier = Modifier.align(Alignment.BottomCenter),
+        ) {
+            Box(Modifier.fillMaxSize()) {
+                Box(Modifier.fillMaxSize().clickable(
+                    interactionSource = null, indication = null,
+                    onClickLabel = stringResource(R.string.climate_close),
+                ) { climateOpen = false })
+                ClimatePanel(model.climate, onClose = { climateOpen = false },
+                    modifier = Modifier.align(Alignment.BottomCenter).widthIn(max = 520.dp)
+                        .onSizeChanged { climateHeight = it.height }
+                        .windowInsetsPadding(chromeInsets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+                        .padding(Space.m).heightIn(max = climateMax))
+            }
+        }
         if (model.showroom) {
             Box(
                 Modifier
@@ -951,6 +1031,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
  */
 @Composable
 private fun DockGlass(
+    shelf: Boolean,
     panel: DockPanel,
     morph: Animatable<Float, *>,
     open: DockPanel?,
@@ -963,11 +1044,12 @@ private fun DockGlass(
     val asked = open == panel
     val tileShown by remember { derivedStateOf { morph.value < 1f } }
     val panelShown by remember(asked) { derivedStateOf { asked || morph.value > 0f } }
+    if (shelf && !panelShown) return
     MorphSurface(
         progress = { morph.value },
         tile = slot,
         frame = frame,
-        tileShown = tileShown,
+        tileShown = !shelf && tileShown,
         panelShown = panelShown,
         tileContent = tile,
         panelContent = content,
@@ -1066,7 +1148,7 @@ private fun Badge(text: String) {
  * whole-house perspective — so there is always a one-tap way home. Its name says which it will do.
  */
 @Composable
-private fun HeaderCapsule(model: PreviewViewModel, context: Context, modifier: Modifier = Modifier) {
+private fun HeaderCapsule(model: PreviewViewModel, context: Context, onClimate: () -> Unit, modifier: Modifier = Modifier) {
     GlassSurface(modifier = modifier, shape = RoundedCornerShape(Radius.pill), bright = true) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             val fitLabel = stringResource(if (model.fittedHere) R.string.fit_home else R.string.tool_fit)
@@ -1080,7 +1162,7 @@ private fun HeaderCapsule(model: PreviewViewModel, context: Context, modifier: M
                 }
             }
             Box(Modifier.width(1.dp).height(Sizes.touch - Space.xl).background(Palette.GlassRimHigh.copy(alpha = 0.5f)))
-            MoreMenu(model, context)
+            MoreMenu(model, context, onClimate)
         }
     }
 }
@@ -1135,7 +1217,7 @@ private fun ToggleItem(
  * element and every view in the tools sheet, and the source of the model. The houses are the house pill's.
  */
 @Composable
-private fun MoreMenu(model: PreviewViewModel, context: Context) {
+private fun MoreMenu(model: PreviewViewModel, context: Context, onClimate: () -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     var looks by remember { mutableStateOf(false) }
     SideEffect { model.menuOpen = expanded }
@@ -1181,6 +1263,14 @@ private fun MoreMenu(model: PreviewViewModel, context: Context) {
                     }
                 }
                 return@DropdownMenu
+            }
+            if (model.viewer.presentation == PresentationMode.CINEMATIC) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.climate_title), style = MaterialTheme.typography.bodyLarge) },
+                    leadingIcon = { Icon(ShellIcons.view, null) },
+                    colors = colors,
+                    onClick = { expanded = false; onClimate() },
+                )
             }
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.tools_look), style = MaterialTheme.typography.bodyLarge) },

@@ -33,15 +33,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -61,6 +58,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.buildplan.preview.presentation.PresentationMode
 import com.buildplan.preview.R
 import com.buildplan.preview.scene.SceneEntry
 import com.buildplan.preview.ui.brand.BrandMarkPose
@@ -74,12 +72,7 @@ import kotlin.math.roundToInt
  * at the list's foot. One glass, the dock's morph (MorphSurface) on its hanging path; modal to the end.
  */
 
-/**
- * The app's logo at chrome size: the OWNER's mark ([drawBrandMark], the vector layers the loader moves) on its own
- * night-blue tile, as on the launcher. The mark is white and warm, drawn for a dark ground: on the light glass of the
- * pill it reads only on its tile. Drawn once per size into a bitmap, so the glass redrawing over the house never
- * repaints a hundred tree points.
- */
+/** Cache the transparent, tightly cropped brand vector at the actual display size. */
 @Composable
 internal fun AppLogo(modifier: Modifier = Modifier) {
     Box(
@@ -90,10 +83,6 @@ internal fun AppLogo(modifier: Modifier = Modifier) {
                 val h = size.height.roundToInt().coerceAtLeast(1)
                 val image = ImageBitmap(w, h)
                 CanvasDrawScope().draw(this, layoutDirection, Canvas(image), size) {
-                    val corner = CornerRadius(size.minDimension * LOGO_CORNER)
-                    drawRoundRect(Brush.verticalGradient(listOf(LogoTileTop, LogoTileBottom)), cornerRadius = corner)
-                    // A faint lit edge: the tile is an object on the glass, not a hole in it.
-                    drawRoundRect(LogoTileRim, cornerRadius = corner, style = Stroke(width = 1.dp.toPx()))
                     inset(size.minDimension * LOGO_PAD) { drawBrandMark(BrandMarkPose(), LOGO_ART_BOX, Offset.Zero) }
                 }
                 onDrawBehind { drawImage(image) }
@@ -210,6 +199,17 @@ internal fun HouseSwitcherPanel(
                 .fadeContentBelowFold(scroll, alsoAbove = true)
                 .verticalScroll(scroll),
         ) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = Space.m, vertical = Space.s),
+                verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+                Text(stringResource(R.string.tools_look), color = Palette.InkMutedOnGlass, style = MaterialTheme.typography.labelLarge)
+                GlassChoices(
+                    listOf(PresentationMode.MODEL, PresentationMode.CINEMATIC, PresentationMode.REALISTIC, PresentationMode.CLAY),
+                    preview.viewer.presentation, { it.labelRes() },
+                ) { mode ->
+                    preview.setPresentation(mode)
+                    onClose()
+                }
+            }
             HouseRows(preview, analyzer, onPick)
             GalleryRow(preview, onOpenSheet)
         }
@@ -359,10 +359,10 @@ private fun LinkEntry(analyzer: AnalyzerViewModel, onOpenTask: () -> Unit) {
 private val STRIP_TILE_HEIGHT: Dp = 64.dp
 
 /** The logo's side in the pill and in the list's head. */
-internal val LOGO_SIZE: Dp = 28.dp
+internal val LOGO_SIZE: Dp = 42.dp
 
 /** From the pill's start edge to the logo: the same inset above and below it in a 48 dp pill. */
-internal val LOGO_INSET: Dp = 10.dp
+internal val LOGO_INSET: Dp = 5.dp
 
 /** The widest the house list may be. */
 internal val SWITCHER_MAX_WIDTH: Dp = 420.dp
@@ -374,13 +374,9 @@ internal val SWITCHER_MAX_HEIGHT: Dp = 640.dp
 private const val SWITCHER_SHADE_ALPHA = 0.32f
 
 /** The logo tile: its corner and the margin round the mark, as shares of its side. */
-private const val LOGO_CORNER = 0.26f
-private const val LOGO_PAD = 0.1f
+private const val LOGO_PAD = 0.025f
 
 /** The mark's own box in the art's coordinates: the roof's ends and ridge, the chimney, the shadow under the house. */
 private val LOGO_ART_BOX = floatArrayOf(212f, 228f, 1034f, 958f)
 
 /** The launcher's night blue, top to bottom, and the tile's lit edge. */
-private val LogoTileTop = Color(0xFF1A2C45)
-private val LogoTileBottom = Color(0xFF0A1424)
-private val LogoTileRim = Color(0x33FFFFFF)

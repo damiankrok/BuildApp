@@ -10,8 +10,11 @@ import kotlin.math.hypot
 internal enum class StatisticsLayout(val label: Int) {
     MODEL(R.string.stats_layout_model), RING(R.string.stats_layout_ring), LIST(R.string.stats_layout_list);
 
+    /** The storey overview is a pickable plan. A ring belongs beside the whole house or inside a room. */
+    fun projectRing(level: Boolean, room: Boolean): Boolean = this == MODEL && (!level || room)
+
     companion object {
-        fun read(saved: String?) = entries.firstOrNull { it.name == saved } ?: RING
+        fun read(saved: String?) = entries.firstOrNull { it.name == saved } ?: MODEL
     }
 }
 

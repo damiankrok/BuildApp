@@ -1,6 +1,7 @@
 package com.buildplan.preview.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
@@ -35,56 +36,64 @@ internal class ChartTap {
 }
 
 @Composable
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 internal fun StatisticsBar(
     layout: StatisticsLayout, onLayout: (StatisticsLayout) -> Unit, goBack: Boolean,
-    onLeft: () -> Unit, onClose: () -> Unit, modifier: Modifier,
+    onLeft: () -> Unit, onClose: () -> Unit, onFit: () -> Unit, choices: CostTargetChoices,
+    focus: StatisticsFocus, onFocus: (StatisticsFocus) -> Unit,
 ) {
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(Space.s), verticalAlignment = Alignment.CenterVertically) {
+    var menu by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.s),
+        verticalAlignment = Alignment.CenterVertically) {
         GlassSurface(bright = true, shape = CircleShape) {
             IconButton(onClick = onLeft) {
-                Icon(if (goBack) ShellIcons.back else ShellIcons.fit,
-                    stringResource(if (goBack) R.string.stats_back else R.string.stats_reset_view), tint = glassInk())
+                Icon(if (goBack) ShellIcons.back else ShellIcons.close,
+                    stringResource(if (goBack) R.string.stats_back else R.string.stats_exit), tint = glassInk())
             }
         }
         GlassSurface(Modifier.weight(1f), bright = true, shape = RoundedCornerShape(Radius.pill)) {
             val scroll = rememberScrollState()
             Row(Modifier.fillMaxWidth().selectableGroup().fadeContentPastEnd(scroll).horizontalScroll(scroll),
                 horizontalArrangement = Arrangement.SpaceEvenly) {
-                for (item in StatisticsLayout.entries) {
-                    val active = item == layout
-                    Box(Modifier.selectable(active, role = Role.Tab) { onLayout(item) }
+                @Composable fun tab(name: String, level: String?) {
+                    val active = focus.levelId == level
+                    val bring = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+                    LaunchedEffect(active) { if (active) bring.bringIntoView() }
+                    Box(Modifier.bringIntoViewRequester(bring)
+                        .selectable(active, role = Role.Tab) { onFocus(StatisticsFocus(level)) }
                         .heightIn(min = Sizes.touch).widthIn(min = Sizes.touch).padding(3.dp)
-                        .clip(CircleShape).background(if (active) Palette.Sheet else Color.Transparent)
-                        .padding(horizontal = Space.m), contentAlignment = Alignment.Center) {
-                        Text(stringResource(item.label), color = if (active) Palette.Accent else glassInk(),
+                        .clip(CircleShape).background(if (active) Color(0xFF006453) else Color.Transparent)
+                        .padding(horizontal = Space.s), contentAlignment = Alignment.Center) {
+                        Text(name, maxLines = 1, color = if (active) Color.White else glassInk(),
                             style = MaterialTheme.typography.labelLarge)
                     }
                 }
+                tab(stringResource(R.string.stats_house), null)
+                for (floor in choices.plan.storeys) tab(statisticsStoreyLabel(floor, choices), floor.levelId)
             }
         }
-        GlassSurface(bright = true, shape = CircleShape) {
-            IconButton(onClick = onClose) { Icon(ShellIcons.close, stringResource(R.string.stats_exit), tint = glassInk()) }
-        }
-    }
-}
-
-@Composable
-internal fun FloorTabs(choices: CostTargetChoices, focus: StatisticsFocus, onFocus: (StatisticsFocus) -> Unit) {
-    if (choices.plan.storeys.isEmpty()) return
-    val scroll = rememberScrollState()
-    GlassSurface(bright = true, shape = RoundedCornerShape(Radius.pill)) {
-        Row(Modifier.selectableGroup().fadeContentPastEnd(scroll).horizontalScroll(scroll).padding(horizontal = Space.xs)) {
-            @Composable fun tab(name: String, level: String?) {
-                val selected = focus.levelId == level
-                Column(Modifier.selectable(selected, role = Role.Tab) { onFocus(StatisticsFocus(level)) }
-                    .heightIn(min = Sizes.touch).padding(horizontal = Space.m),
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    Text(name, style = MaterialTheme.typography.labelLarge, color = if (selected) glassAccent() else glassInk())
-                    Box(Modifier.padding(top = 3.dp).size(18.dp, 2.dp).background(if (selected) glassAccent() else Color.Transparent))
+        Box {
+            GlassSurface(bright = true, shape = CircleShape) {
+                val current = stringResource(layout.label)
+                IconButton(onClick = { menu = true }, modifier = Modifier.semantics { stateDescription = current }) {
+                    Icon(ShellIcons.more, stringResource(R.string.home_layout), tint = glassInk())
                 }
             }
-            tab(stringResource(R.string.stats_house), null)
-            for (floor in choices.plan.storeys) tab(statisticsStoreyLabel(floor, choices), floor.levelId)
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false },
+                containerColor = Palette.Sheet, shape = RoundedCornerShape(Radius.tile)) {
+                for (item in StatisticsLayout.entries) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(item.label), color = Palette.Ink) },
+                        trailingIcon = { if (layout == item) Icon(ShellIcons.check, null, tint = Palette.Accent) },
+                        modifier = Modifier.semantics { selected = item == layout },
+                        onClick = { menu = false; onLayout(item) },
+                    )
+                }
+                DropdownMenuItem(text = { Text(stringResource(R.string.stats_reset_view), color = Palette.Ink) },
+                    onClick = { menu = false; onFit() })
+                if (goBack) DropdownMenuItem(text = { Text(stringResource(R.string.stats_exit), color = Palette.Ink) },
+                    onClick = { menu = false; onClose() })
+            }
         }
     }
 }
@@ -117,14 +126,17 @@ internal fun ScopeNavigator(
         )).heightIn(min = 60.dp).padding(vertical = Space.xs).semantics(mergeDescendants = true) { heading() }
         @Composable fun name() {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, Modifier.weight(1f, fill = false), color = Palette.Ink,
-                    style = if (stack) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                androidx.compose.animation.Crossfade(title, Modifier.weight(1f, fill = false),
+                    animationSpec = LocalMotionPolicy.current.enter(), label = "roomTitle") { value ->
+                    Text(value, color = Palette.Ink,
+                        style = if (stack) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
                 if (onPick != null) Icon(ShellIcons.chevronDown, null, Modifier.padding(start = Space.xs).size(16.dp), tint = Palette.Accent)
             }
         }
         @Composable fun contextLine(modifier: Modifier = Modifier) {
-            Text(caption, modifier, color = Palette.InkMuted, style = MaterialTheme.typography.labelMedium,
+            Text(caption, modifier, color = Palette.InkMutedOnGlass, style = MaterialTheme.typography.labelMedium,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         @Composable fun sum() {
@@ -183,7 +195,7 @@ internal fun LocationDialog(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.stats_locations), Modifier.weight(1f).padding(start = Space.s).semantics { heading() },
                     style = MaterialTheme.typography.titleMedium, color = Palette.Ink)
-                IconButton(onClick = onClose) { Icon(ShellIcons.close, stringResource(R.string.stats_exit_picker), tint = Palette.InkMuted) }
+                IconButton(onClick = onClose) { Icon(ShellIcons.close, stringResource(R.string.stats_exit_picker), tint = Palette.InkMutedOnGlass) }
             }
             val state = rememberLazyListState((targets.indexOf(focus) - 2).coerceAtLeast(0))
             LazyColumn(Modifier.fillMaxWidth().fadeBelowFold(state, Palette.Sheet).selectableGroup(), state = state) {
@@ -211,7 +223,7 @@ internal fun LocationDialog(
                                 color = if (active) Palette.Accent else Palette.Ink)
                             // The section header may be scrolled away, and names repeat between floors.
                             if (room != null && floor != null) Text(statisticsStoreyLabel(floor, choices),
-                                style = MaterialTheme.typography.labelSmall, color = Palette.InkMuted)
+                                style = MaterialTheme.typography.labelSmall, color = Palette.InkMutedOnGlass)
                         }
                         if (active) Icon(ShellIcons.check, null, Modifier.size(16.dp), tint = Palette.Accent)
                         StatAmount(amount)

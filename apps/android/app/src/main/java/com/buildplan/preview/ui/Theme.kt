@@ -112,6 +112,7 @@ object Palette {
     val GlassSheen = Color(0x17FFFFFF)
 
     val GlassLight = Color(0x94F7FAFF)
+    val GlassNight = Color(0xC9122130)
     val GlassForm = Color(0xD2151B22)
     val GlassInk = Color(0xFF101820)
     val GlassMuted = Color(0xFF1B252E)

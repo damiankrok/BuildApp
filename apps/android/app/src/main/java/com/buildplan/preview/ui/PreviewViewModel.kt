@@ -196,10 +196,17 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         if (on) showcase?.let { entry -> if (scene?.key != entry.key) open(entry, chosen = false) }
     }
 
+    internal val climate = ClimateSettings(prefs)
+
+    internal fun applyWeather(next: com.buildplan.preview.presentation.HouseWeather) {
+        if (next != viewer.weather) viewer = viewer.copy(weather = next)
+    }
+
     init {
         liveGlass = prefs.getBoolean(KEY_LIVE_GLASS, true)
         viewer = viewer.copy(
             grid = prefs.getBoolean(KEY_GRID, false),
+            weather = climate.resolved(java.time.Instant.now()),
             presentation = StartLook.of(prefs.getString(KEY_LOOK, null)),
             effects = StartEffects.of(prefs.getString(KEY_EFFECTS, null), lowRamDevice()),
         )
@@ -295,7 +302,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                 // model and start over; the style and the presentation mode
                 // are how the viewer draws, not part of the model, so they
                 // carry across a model switch.
-                viewer = ViewerState(style = viewer.style, presentation = viewer.presentation, grid = viewer.grid)
+                viewer = ViewerState(style = viewer.style, presentation = viewer.presentation, grid = viewer.grid, effects = viewer.effects, weather = viewer.weather)
                 // The doors and windows that open in this model start closed.
                 val motions = com.buildplan.preview.presentation.OpeningMotion.allOf(model)
                 operable = motions.keys
@@ -369,7 +376,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     internal var statisticsLayout by mutableStateOf(StatisticsLayout.read(prefs.getString("statistics.layout", null)))
         private set
 
-    private data class StatisticsSubject(val bounds: Bounds, val pie: SpendingPiePosition, val overhead: Boolean)
+    private data class StatisticsSubject(val bounds: Bounds, val pie: SpendingPiePosition, val overhead: Boolean, val room: Boolean)
     private var statisticsSubject: StatisticsSubject? = null
     private var statisticsManuallyFramed = false
 
@@ -381,7 +388,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private fun statisticsTarget(from: OrbitPose, subject: StatisticsSubject): OrbitPose {
-        val frame = if (statisticsLayout == StatisticsLayout.MODEL) subject.bounds.union(subject.pie.bounds) else subject.bounds
+        val frame = if (statisticsLayout.projectRing(subject.overhead, subject.room)) subject.bounds.union(subject.pie.bounds) else subject.bounds
         return camera.frameBox(from, frame, if (subject.overhead) 0.0 else 21.0,
             if (subject.overhead) 87.0 else 51.0, fitSpan, margin = 1.13)
     }
@@ -441,7 +448,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
             storey != null -> storey.planFrame(scene)
             else -> scene.bounds
         }
-        val framing = StatisticsSubject(subject, pie, storey != null)
+        val framing = StatisticsSubject(subject, pie, storey != null, room != null)
         statisticsSubject = framing
         statisticsManuallyFramed = false
         val target = statisticsTarget(current, framing)

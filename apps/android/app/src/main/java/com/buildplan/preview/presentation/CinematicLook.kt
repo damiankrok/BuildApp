@@ -103,6 +103,7 @@ data class PostProcessVolume(
     val reflectionLevels: Int,
     /** The skybox's face, texels (one level: the sky is smooth and the disc is drawn by the engine). */
     val skyboxSize: Int,
+    val showSun: Boolean = true,
 ) {
     /** EV100 of the camera. */
     val ev100: Double get() = kotlin.math.log2(aperture.toDouble() * aperture / shutterSeconds) - kotlin.math.log2(iso / 100.0)
@@ -214,12 +215,39 @@ object CinematicLook {
      * pane's glancing sheen shows (`translucent.mat`) — and the occlusion fields mirror FULL's for the code that
      * reads a look without its volume.
      */
-    fun look(quality: EffectsQuality): PresentationLook {
-        val v = volume(quality)
+    // A stable sky identity matters: Filament compares volumes when deciding whether
+    // to upload a new cubemap. Opening a menu or changing selection must not rebuild it.
+    private val twilight = ProceduralSky(
+        SUN_DIRECTION, floatArrayOf(0.10f, 0.18f, 0.36f), floatArrayOf(1.0f, 0.58f, 0.36f),
+        floatArrayOf(0.12f, 0.20f, 0.32f), SKY.glow, SKY.halo, groundFalloff = 3.2f,
+    )
+    private val moon = ProceduralSky(
+        SUN_DIRECTION, floatArrayOf(0.04f, 0.09f, 0.22f), floatArrayOf(0.23f, 0.38f, 0.62f),
+        floatArrayOf(0.05f, 0.10f, 0.18f), FloatArray(3), FloatArray(3),
+    )
+    private val overcast = ProceduralSky(
+        SUN_DIRECTION, floatArrayOf(0.25f, 0.36f, 0.47f), floatArrayOf(0.63f, 0.69f, 0.75f),
+        floatArrayOf(0.22f, 0.30f, 0.38f), FloatArray(3), FloatArray(3), groundFalloff = 2.5f,
+    )
+
+    fun look(quality: EffectsQuality, weather: HouseWeather = HouseWeather()): PresentationLook {
+        val base = volume(quality)
+        val night = weather.phase == SunPhase.NIGHT
+        val dusk = weather.phase == SunPhase.DUSK
+        val cloudy = weather.sky != SkyCondition.CLEAR
+        val sky = when {
+            night -> moon
+            cloudy -> overcast
+            dusk -> twilight
+            else -> BACKDROP
+        }
+        val v = if (sky === BACKDROP) base else base.copy(
+            backdrop = sky, sky = if (night) moon else if (cloudy) overcast else SKY, showSun = false,
+        )
         return PresentationLook(
-            background = SKY.horizon.copyOf(),
-            sunLux = SUN_LUX,
-            ambientIntensity = IBL_INTENSITY,
+            background = sky.horizon.copyOf(),
+            sunLux = (if (night) 9_000f else if (dusk) 19_000f else SUN_LUX) * (if (cloudy) 0.34f else 1f),
+            ambientIntensity = if (night) 6_800f else if (dusk) 4_900f else IBL_INTENSITY,
             shadows = true,
             ambientOcclusion = AmbientOcclusion(v.occlusion.intensity, v.occlusion.radius, v.occlusion.power),
             fxaa = true,
@@ -228,9 +256,18 @@ object CinematicLook {
             grid = PresentationLook.premultiplied(0.16f, 0.20f, 0.12f, 0.16f),
             surfaceDepthOffset = 0f,
             glassShadows = false,
-            sunColor = SUN_COLOR,
+            sunColor = when {
+                night -> floatArrayOf(0.40f, 0.62f, 1f)
+                cloudy -> floatArrayOf(0.78f, 0.87f, 1f)
+                dusk -> floatArrayOf(1f, 0.55f, 0.30f)
+                else -> SUN_COLOR
+            },
             sunDirection = SUN_DIRECTION,
-            ground = HouseLooks.linear(0x6f8a5a),
+            ground = HouseLooks.linear(when (weather.sky) {
+                SkyCondition.SNOW -> 0xd5e2e8
+                SkyCondition.RAIN -> 0x476853
+                else -> 0x6f8a5a
+            }),
             volume = v,
         )
     }

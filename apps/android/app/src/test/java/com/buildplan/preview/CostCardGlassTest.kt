@@ -19,6 +19,16 @@ internal fun contrastOver(ink: Color, tint: Color, grey: Int): Float {
 
 class CostCardGlassTest {
     @Test
+    fun `tinted night glass keeps secondary text and controls legible across the model`() {
+        assertTrue(Palette.GlassNight.alpha < 0.8f)
+        for (under in 0..255) {
+            for (ink in listOf(Palette.Ink, Palette.InkMutedOnGlass, Palette.Accent)) {
+                assertTrue(contrastOver(ink, Palette.GlassNight, under) >= 4.5f)
+            }
+        }
+    }
+
+    @Test
     fun `light chrome stays readable even over the darkest model`() {
         assertTrue(Palette.GlassLight.alpha < 0.60f)
         for (under in 0..255) {

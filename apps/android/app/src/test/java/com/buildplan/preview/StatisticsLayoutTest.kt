@@ -12,6 +12,15 @@ import org.junit.Test
 import kotlin.math.PI
 
 class StatisticsLayoutTest {
+    @Test
+    fun `the camera and projection agree on when a pie needs space`() {
+        for (layout in StatisticsLayout.entries) {
+            assertEquals(layout == StatisticsLayout.MODEL, layout.projectRing(level = false, room = false))
+            assertEquals(false, layout.projectRing(level = true, room = false))
+            assertEquals(layout == StatisticsLayout.MODEL, layout.projectRing(level = true, room = true))
+        }
+    }
+
     private fun lines(vararg cents: Long) = cents.mapIndexed { i, amount ->
         SpendingLine("k$i", "Grupa $i", Money.pln(amount), Color.White)
     }
@@ -34,10 +43,10 @@ class StatisticsLayoutTest {
     }
 
     @Test
-    fun `saved choices round trip and unknown layout falls back to the fixed ring`() {
+    fun `saved choices round trip and unknown layout falls back to the model`() {
         for (layout in StatisticsLayout.entries) assertEquals(layout, StatisticsLayout.read(layout.name))
-        assertEquals(StatisticsLayout.RING, StatisticsLayout.read(null))
-        assertEquals(StatisticsLayout.RING, StatisticsLayout.read("retired"))
+        assertEquals(StatisticsLayout.MODEL, StatisticsLayout.read(null))
+        assertEquals(StatisticsLayout.MODEL, StatisticsLayout.read("retired"))
     }
 
     @Test

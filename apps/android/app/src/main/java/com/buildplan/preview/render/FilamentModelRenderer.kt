@@ -30,6 +30,9 @@ import com.google.android.filament.Fence
 import com.google.android.filament.IndexBuffer
 import com.google.android.filament.IndirectLight
 import com.google.android.filament.LightManager
+import com.buildplan.preview.scene.GeometryPart
+import com.buildplan.preview.presentation.WindowLight
+import com.buildplan.preview.presentation.CinematicLook
 import com.google.android.filament.Material
 import com.google.android.filament.MaterialInstance
 import com.google.android.filament.RenderableManager
@@ -168,6 +171,36 @@ class FilamentModelRenderer(
     private var currentState: ViewerState? = null
     internal val appliedLook get() = currentState?.presentation
     private var visibleNow: Set<String> = emptySet()
+    private var windowCandidates: List<WindowLight>? = null
+    private val lamps = mutableMapOf<WindowLight, Int>()
+
+    private fun syncLamps(scene: ModelScene, enabled: Boolean) {
+        val wanted = if (enabled) {
+            val sources = windowCandidates ?: WindowLight.candidates(scene).also { windowCandidates = it }
+            WindowLight.choose(sources, visibleNow)
+        } else emptyList()
+        for (lamp in lamps.keys.toList()) if (lamp !in wanted) removeLamp(lamp)
+        for (lamp in wanted) lamps.getOrPut(lamp) {
+            val id = EntityManager.get().create()
+            // Match the daylight camera exposure. Local lights never allocate shadow maps.
+            LightManager.Builder(LightManager.Type.POINT)
+                .position(lamp.x, lamp.y, lamp.z)
+                .color(1f, 0.44f, 0.13f)
+                .intensity(125_000f + 32_000f * lamp.area.coerceAtMost(5f))
+                .falloff(3.2f)
+                .castShadows(false)
+                .build(engine, id)
+            filamentScene.addEntity(id)
+            id
+        }
+    }
+
+    private fun removeLamp(lamp: WindowLight) {
+        val id = lamps.remove(lamp) ?: return
+        filamentScene.removeEntity(id)
+        engine.lightManager.destroy(id)
+        EntityManager.get().destroy(id)
+    }
     /** Overlay entities (edges, covering) currently in the Filament scene. */
     private var overlaysNow: Set<Int> = emptySet()
 
@@ -461,10 +494,12 @@ class FilamentModelRenderer(
         if (previous == state) return false
 
         val mode = state.presentation
-        val look = mode.look(state.style, state.effects)
-        val lookChanged = previous == null || previous.presentation != mode || previous.style != state.style || previous.effects != state.effects
+        val cinema = mode == PresentationMode.CINEMATIC
+        val warm = cinema && state.weather.lit
+        val look = if (cinema) CinematicLook.look(state.effects, state.weather) else mode.look(state.style, state.effects)
+        val lookChanged = previous == null || previous.presentation != mode || previous.style != state.style || previous.effects != state.effects || (cinema && previous.weather != state.weather)
         if (lookChanged) {
-            entities.applyAppearance(engine, scene, mode, state.style, look)
+            entities.applyAppearance(engine, scene, mode, state.style, look, warm)
             applyLook(look)
             look.ground?.let { scenery?.applyLook(mode, it, mode.stylizeOf(scene.bounds.max.y.toFloat())) }
         }
@@ -486,6 +521,8 @@ class FilamentModelRenderer(
             syncSurfaces()
             diagnostics.visibleObjects = visible.count { entities.byId[it] != null }
         }
+
+        if (visibleChanged || lookChanged) syncLamps(scene, warm || mode == PresentationMode.DUSK)
 
         // The contact shadow: MODEL only, and only while what is shown stands over (nearly) the whole footprint —
         // never the shadow of hidden parts (an isolated wall, the attic alone, a stage before the foundations).
@@ -863,6 +900,8 @@ class FilamentModelRenderer(
     // -----------------------------------------------------------------------
 
     private fun releaseModel() {
+        lamps.keys.toList().forEach(::removeLamp)
+        windowCandidates = null
         for (mesh in serviceMeshes.values.flatten()) {
             filamentScene.removeEntity(mesh.entity)
             mesh.destroy(engine)
@@ -1290,7 +1329,7 @@ class ModelEntities(
      * see-through look, which instance an opaque primitive is bound to follow
      * the look.
      */
-    fun applyAppearance(engine: Engine, scene: ModelScene, mode: PresentationMode, style: RenderStyle, look: PresentationLook) {
+    fun applyAppearance(engine: Engine, scene: ModelScene, mode: PresentationMode, style: RenderStyle, look: PresentationLook, warm: Boolean = false) {
         val rm = engine.renderableManager
         // v3.55.9: FAIRYTALE's painted layer runs from the model's foot to its top; zeros in every other look
         val stylize = mode.stylizeOf(scene.bounds.max.y.toFloat())
@@ -1300,7 +1339,11 @@ class ModelEntities(
                 if (i >= entity.instances.size) continue
                 val opaquePart = !part.part.isTranslucent
                 val instance = if (opaquePart) entity.surfaceFor(engine, i, mode.seeThrough, translucentMaterial) else entity.instances[i]
-                val a = mode.appearanceOf(style, part, part.materialId?.let { scene.materials[it] }, scene.styling)
+                val finish = mode.appearanceOf(style, part, part.materialId?.let { scene.materials[it] }, scene.styling)
+                val a = if (warm && (part.part == GeometryPart.WINDOW_GLASS || part.part == GeometryPart.DOOR_GLASS ||
+                    part.part == GeometryPart.ROOFLIGHT_GLASS)) {
+                    finish.copy(alpha = 0.78f, emissiveRed = 1.65f, emissiveGreen = 0.68f, emissiveBlue = 0.18f)
+                } else finish
                 instance.setParameter("baseColor", a.red, a.green, a.blue, a.alpha)
                 instance.setParameter("roughness", a.roughness)
                 instance.setParameter("metallic", a.metallic)

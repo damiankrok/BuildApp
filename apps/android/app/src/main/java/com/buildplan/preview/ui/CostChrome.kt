@@ -118,12 +118,9 @@ object CostIcons {
     }
 }
 
-/**
- * "Wydano 128 450 zł": what has been spent on this house, always in view while the costs are kept. A change counts
- * up (or down) to the new total; with animations off it is a cut. The figure read out is always the exact total.
- */
+/** Shared count-up. A new total retargets from the actual displayed amount. */
 @Composable
-fun CostCounterPill(total: Money, onOpen: () -> Unit, modifier: Modifier = Modifier, unavailable: Boolean = false) {
+internal fun animatedSpend(total: Money): String {
     val motion = LocalMotionPolicy.current
     val target = total.minorUnits
     var shown by remember { mutableLongStateOf(target) }
@@ -144,7 +141,16 @@ fun CostCounterPill(total: Money, onOpen: () -> Unit, modifier: Modifier = Modif
         }
         shown = latest
     }
-    val number = remember(shown, total.currency) { MoneyText.format(Money(shown, total.currency)) }
+    return remember(shown, total.currency) { MoneyText.format(Money(shown, total.currency)) }
+}
+
+/**
+ * "Wydano 128 450 zł": what has been spent on this house, always in view while the costs are kept. A change counts
+ * up (or down) to the new total; with animations off it is a cut. The figure read out is always the exact total.
+ */
+@Composable
+fun CostCounterPill(total: Money, onOpen: () -> Unit, modifier: Modifier = Modifier, unavailable: Boolean = false) {
+    val number = animatedSpend(total)
     val text = if (unavailable) stringResource(R.string.costs_unavailable) else stringResource(R.string.costs_counter, number)
     val exact = if (unavailable) text else stringResource(R.string.costs_counter, MoneyText.format(total))
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()

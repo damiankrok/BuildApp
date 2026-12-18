@@ -94,7 +94,7 @@ class HdrEnvironment private constructor(
                 .irradiance(3, sh)
                 .intensity(intensity)
                 .build(engine)
-            val skybox = Skybox.Builder().environment(skyTexture).showSun(true).build(engine)
+            val skybox = Skybox.Builder().environment(skyTexture).showSun(volume.showSun).build(engine)
             return HdrEnvironment(volume, reflections, skyTexture, skybox, light, grading(engine, volume))
         }
 
