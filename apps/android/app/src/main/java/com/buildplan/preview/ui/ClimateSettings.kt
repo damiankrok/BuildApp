@@ -42,10 +42,16 @@ internal class ClimateSettings(private val prefs: SharedPreferences) {
         prefs.edit().putString("weather.station", next?.code).putString("weather.sky", sky.name).apply()
     }
 
-    fun resolved(now: Instant): HouseWeather = HouseWeather(
-        light ?: HouseClimate.phase(now, station),
-        if (station == null) manual else report?.takeIf { it.currentAt(now) }?.sky ?: SkyCondition.CLOUD,
-    )
+    var clockTime by mutableStateOf(Instant.EPOCH)
+        private set
+
+    fun resolved(now: Instant): HouseWeather {
+        val sky = if (station == null) manual else report?.takeIf { it.currentAt(now) }?.sky ?: SkyCondition.CLOUD
+        light?.let { return HouseWeather(it, sky) }
+        clockTime = now.truncatedTo(java.time.temporal.ChronoUnit.MINUTES)
+        val clock = HouseClimate.clock(clockTime, station)
+        return HouseWeather(clock.phase, sky, clock)
+    }
 
     suspend fun refresh(now: Instant) {
         val place = station ?: return
@@ -106,7 +112,7 @@ internal fun ClimateEffect(model: PreviewViewModel) {
                     settings.refresh(now)
                     model.applyWeather(settings.resolved(Instant.now()))
                 } else if (settings.light != null) break
-                delay(60_000L)
+                delay(60_000L - Math.floorMod(System.currentTimeMillis(), 60_000L))
             }
         }
     }

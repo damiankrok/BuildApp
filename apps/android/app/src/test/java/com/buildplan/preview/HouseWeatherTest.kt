@@ -6,7 +6,6 @@ import com.buildplan.preview.scene.GeometryPart
 import org.junit.Assert.*
 import org.junit.Test
 import java.time.Instant
-import java.time.ZoneId
 
 class HouseWeatherTest {
     private val now = Instant.parse("2026-03-19T13:15:00Z")
@@ -44,12 +43,13 @@ class HouseWeatherTest {
         assertEquals(15, HouseClimate.stations.map { it.code }.toSet().size)
     }
 
-    @Test fun clockAloneUsesPhoneZoneAndStationsRespectSeason() {
-        assertEquals(SunPhase.DAY, HouseClimate.phase(now, null, ZoneId.of("Europe/Warsaw")))
-        assertEquals(SunPhase.DUSK, HouseClimate.phase(now, null, ZoneId.of("Asia/Dhaka")))
-        assertEquals(SunPhase.NIGHT, HouseClimate.phase(now, null, ZoneId.of("Asia/Tokyo")))
-        assertEquals(SunPhase.DAY, HouseClimate.phase(Instant.parse("2026-06-20T16:00:00Z"), station))
-        assertEquals(SunPhase.NIGHT, HouseClimate.phase(Instant.parse("2026-12-20T16:00:00Z"), station))
+    @Test fun clockUsesTheCalendarEvenOfflineAndRoundsOnlyToTheMinute() {
+        assertEquals(HouseClimate.clock(now, station), HouseClimate.clock(now.plusSeconds(59), null))
+        assertNotEquals(HouseClimate.clock(now, null), HouseClimate.clock(now.plusSeconds(60), null))
+        for (site in listOf(null, station)) {
+            assertEquals(SunPhase.DAY, HouseClimate.clock(Instant.parse("2026-06-20T16:00:00Z"), site).phase)
+            assertEquals(SunPhase.NIGHT, HouseClimate.clock(Instant.parse("2026-12-20T16:00:00Z"), site).phase)
+        }
     }
 
     @Test fun presetsPreserveQualityAndDoNotRebuildSkyForSelection() {

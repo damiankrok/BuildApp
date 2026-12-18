@@ -199,7 +199,11 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     internal val climate = ClimateSettings(prefs)
 
     internal fun applyWeather(next: com.buildplan.preview.presentation.HouseWeather) {
-        if (next != viewer.weather) viewer = viewer.copy(weather = next)
+        if (next == viewer.weather) return
+        viewer = viewer.copy(weather = next)
+        // The statistics view holds its own visibility snapshot during a cutaway.
+        statisticsState = statisticsState?.copy(weather = next)
+        roofRemoval = roofRemoval?.let { it.copy(visible = it.visible.copy(weather = next)) }
     }
 
     init {

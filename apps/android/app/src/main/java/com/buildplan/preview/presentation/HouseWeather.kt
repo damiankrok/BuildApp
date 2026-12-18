@@ -2,7 +2,6 @@ package com.buildplan.preview.presentation
 
 import java.time.Instant
 import java.time.LocalDateTime
-import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -15,6 +14,7 @@ enum class SkyCondition { CLEAR, CLOUD, RAIN, SNOW, FOG }
 data class HouseWeather(
     val phase: SunPhase = SunPhase.DAY,
     val sky: SkyCondition = SkyCondition.CLEAR,
+    val clock: SkyClock? = null,
 ) {
     val lit get() = phase != SunPhase.DAY
 }
@@ -54,28 +54,12 @@ internal object HouseClimate {
         return stations.minByOrNull(::distance)?.takeIf { distance(it) <= 100 }
     }
 
-    /** With a station use the approximate solar height (NOAA fractional-year equations). */
-    fun phase(now: Instant, station: WeatherStation?, zone: ZoneId = ZoneId.systemDefault()): SunPhase {
-        if (station == null) return when (now.atZone(zone).hour) {
-            in 7..17 -> SunPhase.DAY
-            in 5..6, in 18..19 -> SunPhase.DUSK
-            else -> SunPhase.NIGHT
-        }
-        val utc = now.atZone(ZoneOffset.UTC)
-        val minutes = utc.hour * 60 + utc.minute
-        val g = 2 * PI / utc.toLocalDate().lengthOfYear() * (utc.dayOfYear - 1.5 + minutes / 1440.0)
-        val dec = 0.006918 - 0.399912 * cos(g) + 0.070257 * sin(g) - 0.006758 * cos(2*g) +
-            0.000907 * sin(2*g) - 0.002697 * cos(3*g) + 0.00148 * sin(3*g)
-        val eq = 229.18 * (0.000075 + 0.001868 * cos(g) - 0.032077 * sin(g) -
-            0.014615 * cos(2*g) - 0.040849 * sin(2*g))
-        val angle = Math.toRadians((minutes + eq) / 4 + station.lon - 180)
-        val lat = Math.toRadians(station.lat)
-        val height = Math.toDegrees(asin(sin(lat)*sin(dec) + cos(lat)*cos(dec)*cos(angle)))
-        return when {
-            height > 6 -> SunPhase.DAY
-            height < -6 -> SunPhase.NIGHT
-            else -> SunPhase.DUSK
-        }
+    /** A disclosed reference when the owner has not chosen a weather station. */
+    val defaultSite = stations.single { it.code == "EPWA" }
+
+    fun clock(now: Instant, station: WeatherStation?): SkyClock {
+        val place = station ?: defaultSite
+        return SkyClock.at(now.truncatedTo(java.time.temporal.ChronoUnit.MINUTES), place.lat, place.lon)
     }
 
     private val stamp = DateTimeFormatter.ofPattern("uuuu/MM/dd HH:mm", Locale.ROOT)

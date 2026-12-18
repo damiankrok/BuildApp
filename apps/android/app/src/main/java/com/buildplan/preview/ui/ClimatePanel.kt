@@ -28,6 +28,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.paneTitle
@@ -108,6 +109,28 @@ private suspend fun nearby(context: Context): Location? {
 }
 
 @Composable
+private fun ClockReadout(settings: ClimateSettings) {
+    val now = settings.clockTime
+    if (now == java.time.Instant.EPOCH) return
+    val place = settings.station
+    val sky = remember(now, place) { HouseClimate.clock(now, place) }
+    val city = place?.name ?: stringResource(R.string.climate_reference, HouseClimate.defaultSite.name)
+    val time = now.atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("dd.MM.yyyy · HH:mm"))
+    val compass = stringArrayResource(R.array.climate_compass)
+    @Composable fun angle(name: Int, pos: SkyPosition): String {
+        if (pos.altitude <= 0.0) return stringResource(R.string.climate_below, stringResource(name))
+        val sector = ((pos.azimuth + 22.5) / 45).toInt() % 8
+        return stringResource(R.string.climate_above, stringResource(name), compass[sector],
+            kotlin.math.round(pos.altitude).toInt())
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal = Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+        Text("$time · $city", color = Palette.Ink, style = MaterialTheme.typography.labelLarge)
+        Text(angle(R.string.climate_clear, sky.sun) + "   ·   " + angle(R.string.climate_moon, sky.moon),
+            color = Palette.InkMutedOnGlass, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable
 internal fun ClimatePanel(settings: ClimateSettings, onClose: () -> Unit, modifier: Modifier) {
     val title = stringResource(R.string.climate_title)
     var menu by remember { mutableStateOf(false) }
@@ -142,6 +165,7 @@ internal fun ClimatePanel(settings: ClimateSettings, onClose: () -> Unit, modifi
             @Composable fun label(id: Int) = Text(stringResource(id), color = Palette.InkMutedOnGlass, style = MaterialTheme.typography.labelLarge)
             label(R.string.climate_sun)
             GlassChoices(SunPhase.entries + null, settings.light, { it.label() }, settings::light)
+            if (settings.light == null) ClockReadout(settings)
             label(R.string.climate_preview)
             GlassChoices<SkyCondition?>(SkyCondition.entries, settings.manual.takeIf { settings.station == null },
                 { requireNotNull(it).label() }) {

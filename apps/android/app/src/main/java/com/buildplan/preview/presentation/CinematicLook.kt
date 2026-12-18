@@ -230,25 +230,42 @@ object CinematicLook {
         floatArrayOf(0.22f, 0.30f, 0.38f), FloatArray(3), FloatArray(3), groundFalloff = 2.5f,
     )
 
+    // In clock mode the single live directional light owns the disc and the halo.
+    // A fixed bright patch baked into the cubemap would otherwise leave a second sun.
+    private fun diffuse(sky: ProceduralSky) = ProceduralSky(
+        SUN_DIRECTION, sky.zenith, sky.horizon, sky.ground, FloatArray(3), FloatArray(3), sky.groundFalloff,
+    )
+    private val dayFill = diffuse(SKY)
+    private val daySky = diffuse(BACKDROP)
+    private val duskSky = diffuse(twilight)
+
     fun look(quality: EffectsQuality, weather: HouseWeather = HouseWeather()): PresentationLook {
         val base = volume(quality)
         val night = weather.phase == SunPhase.NIGHT
         val dusk = weather.phase == SunPhase.DUSK
         val cloudy = weather.sky != SkyCondition.CLEAR
+        val clock = weather.clock
         val sky = when {
             night -> moon
             cloudy -> overcast
+            clock != null -> if (dusk) duskSky else daySky
             dusk -> twilight
             else -> BACKDROP
         }
         val v = if (sky === BACKDROP) base else base.copy(
-            backdrop = sky, sky = if (night) moon else if (cloudy) overcast else SKY, showSun = false,
+            backdrop = sky,
+            sky = when {
+                night || cloudy -> sky
+                clock != null -> if (dusk) duskSky else dayFill
+                else -> SKY
+            },
+            showSun = !cloudy && clock?.source != null,
         )
         return PresentationLook(
             background = sky.horizon.copyOf(),
-            sunLux = (if (night) 9_000f else if (dusk) 19_000f else SUN_LUX) * (if (cloudy) 0.34f else 1f),
+            sunLux = (clock?.lux() ?: if (night) 9_000f else if (dusk) 19_000f else SUN_LUX) * (if (cloudy) 0.34f else 1f),
             ambientIntensity = if (night) 6_800f else if (dusk) 4_900f else IBL_INTENSITY,
-            shadows = true,
+            shadows = clock == null || clock.source != null,
             ambientOcclusion = AmbientOcclusion(v.occlusion.intensity, v.occlusion.radius, v.occlusion.power),
             fxaa = true,
             edgeInk = floatArrayOf(0f, 0f, 0f, 0f),
@@ -257,12 +274,12 @@ object CinematicLook {
             surfaceDepthOffset = 0f,
             glassShadows = false,
             sunColor = when {
-                night -> floatArrayOf(0.40f, 0.62f, 1f)
+                night || clock?.moonlight == true -> floatArrayOf(0.40f, 0.62f, 1f)
                 cloudy -> floatArrayOf(0.78f, 0.87f, 1f)
                 dusk -> floatArrayOf(1f, 0.55f, 0.30f)
                 else -> SUN_COLOR
             },
-            sunDirection = SUN_DIRECTION,
+            sunDirection = clock?.source?.rays() ?: SUN_DIRECTION,
             ground = HouseLooks.linear(when (weather.sky) {
                 SkyCondition.SNOW -> 0xd5e2e8
                 SkyCondition.RAIN -> 0x476853

@@ -1120,6 +1120,14 @@
     <string name="home_spent">Wydano</string>
     <string name="home_layout">Sposób prezentacji kosztów</string>
     <string name="climate_title">Pogoda i pora dnia</string>
+    <string name="climate_reference">%1$s (domyślnie)</string>
+    <string name="climate_moon">Księżyc</string>
+    <string name="climate_above">%1$s %2$s %3$d°</string>
+    <string name="climate_below">%1$s pod horyzontem</string>
+    <string-array name="climate_compass">
+        <item>N</item><item>NE</item><item>E</item><item>SE</item>
+        <item>S</item><item>SW</item><item>W</item><item>NW</item>
+    </string-array>
     <string name="climate_close">Zamknij pogodę</string>
     <string name="climate_sun">Światło</string>
     <string name="climate_clock">Telefon</string>
@@ -1142,6 +1150,6 @@
     <string name="climate_fetch">Pobieram obserwację…</string>
     <string name="climate_unavailable">Brak aktualnego pomiaru. Tymczasowo widać zachmurzenie.</string>
     <string name="climate_reading">%1$s · %2$s · pomiar %3$s</string>
-    <string name="climate_privacy">„Telefon” korzysta z zegara. „W pobliżu” jednorazowo wybiera stację do 100 km od Ciebie. Do NOAA wysyłamy kod stacji. Pomiar może się różnić od pogody na działce.</string>
+    <string name="climate_privacy">„Telefon” oblicza położenie słońca i księżyca z daty i godziny dla wybranej stacji. Bez stacji przyjmuje Warszawę. Front domu jest skierowany na południe. „W pobliżu” jednorazowo wybiera stację do 100 km od Ciebie. Do NOAA wysyłamy kod stacji. Pomiar może się różnić od pogody na działce.</string>
     <string name="climate_pending">Pogoda</string>
 </resources>

@@ -174,7 +174,7 @@ object FloorPlans {
     /** All storeys drawn in one frame, so turning from one storey to the next keeps the house where it was. */
     fun frame(plans: List<StoreyPlan>): PlanBounds = plans.fold(PlanBounds.EMPTY) { acc, p -> acc.union(p.bounds) }
 
-    private fun regionOf(o: SceneObject, levelId: String): PlanRegion? {
+    internal fun regionOf(o: SceneObject, levelId: String): PlanRegion? {
         val up = ArrayList<Double>()
         val down = ArrayList<Double>()
         for (part in o.parts) {

@@ -361,7 +361,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         }
     }
     val cinema = model.viewer.presentation == PresentationMode.CINEMATIC
-    if (cinema && statistics == null) ClimateEffect(model)
+    if (cinema) ClimateEffect(model)
     var climateOpen by rememberSaveable(scene.key, cinema) { mutableStateOf(false) }
     var climateHeight by remember { mutableIntStateOf(0) }
     val climateShown = climateOpen && cinema && statistics == null && sheet == null && !context.costsOverlay

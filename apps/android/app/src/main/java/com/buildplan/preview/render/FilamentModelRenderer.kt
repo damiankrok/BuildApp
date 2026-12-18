@@ -32,6 +32,7 @@ import com.google.android.filament.IndirectLight
 import com.google.android.filament.LightManager
 import com.buildplan.preview.scene.GeometryPart
 import com.buildplan.preview.presentation.WindowLight
+import com.buildplan.preview.presentation.RoomLight
 import com.buildplan.preview.presentation.CinematicLook
 import com.google.android.filament.Material
 import com.google.android.filament.MaterialInstance
@@ -174,6 +175,40 @@ class FilamentModelRenderer(
     private var windowCandidates: List<WindowLight>? = null
     private val lamps = mutableMapOf<WindowLight, Int>()
 
+    private class Interior(val id: Int, var transmission: Float)
+    private var roomCandidates = emptyList<RoomLight>()
+    private val interiors = mutableMapOf<RoomLight, Interior>()
+
+    private fun syncInteriors(enabled: Boolean) {
+        val wanted = if (enabled) RoomLight.choose(roomCandidates, shownNow) else emptyList()
+        for (lamp in interiors.keys.toList()) if (lamp !in wanted) {
+            destroyLamp(interiors.remove(lamp)!!.id)
+        }
+        for (lamp in wanted) interiors.getOrPut(lamp) {
+            val id = EntityManager.get().create()
+            val amount = lamp.transmission(roofBuildsNow)
+            LightManager.Builder(LightManager.Type.POINT)
+                .position(lamp.x, lamp.y, lamp.z)
+                .color(1f, 0.55f, 0.24f)
+                .intensity(lamp.lumens * amount)
+                .falloff(lamp.radius)
+                .castShadows(false)
+                .build(engine, id)
+            filamentScene.addEntity(id)
+            Interior(id, amount)
+        }
+    }
+
+    private fun updateInteriorWave() {
+        for ((lamp, light) in interiors) {
+            val amount = lamp.transmission(roofBuildsNow)
+            if (light.transmission == amount) continue
+            val manager = engine.lightManager
+            manager.setIntensity(manager.getInstance(light.id), lamp.lumens * amount)
+            light.transmission = amount
+        }
+    }
+
     private fun syncLamps(scene: ModelScene, enabled: Boolean) {
         val wanted = if (enabled) {
             val sources = windowCandidates ?: WindowLight.candidates(scene).also { windowCandidates = it }
@@ -196,7 +231,10 @@ class FilamentModelRenderer(
     }
 
     private fun removeLamp(lamp: WindowLight) {
-        val id = lamps.remove(lamp) ?: return
+        destroyLamp(lamps.remove(lamp) ?: return)
+    }
+
+    private fun destroyLamp(id: Int) {
         filamentScene.removeEntity(id)
         engine.lightManager.destroy(id)
         EntityManager.get().destroy(id)
@@ -279,24 +317,28 @@ class FilamentModelRenderer(
         }
     }
 
+    private fun applyKeyLight(look: PresentationLook, clockDriven: Boolean) {
+        val lights = engine.lightManager
+        val sun = lights.getInstance(sunEntity)
+        lights.setIntensity(sun, look.sunLux)
+        lights.setColor(sun, look.sunColor[0], look.sunColor[1], look.sunColor[2])
+        sunBase = look.sunDirection
+        sunShadows = look.shadows && !clockDriven
+        if (!sunShadows) sunDriftDeg = 0.0
+        val sunNow = if (sunShadows) com.buildplan.preview.presentation.SunDrift.rotated(look.sunDirection, sunDriftDeg) else look.sunDirection
+        lights.setDirection(sun, sunNow[0], sunNow[1], sunNow[2])
+    }
+
     /**
      * Everything a presentation sets outside the materials: backdrop, sun
      * (strength, colour, direction), sky fill, shadows, occlusion,
      * anti-aliasing, the grid and the ground sheet. MODEL restores exactly
      * the values the viewer was created with.
      */
-    private fun applyLook(look: PresentationLook) {
+    private fun applyLook(look: PresentationLook, clockDriven: Boolean) {
         lookHasGround = look.ground != null
         skybox?.setColor(look.background[0], look.background[1], look.background[2], 1.0f)
-        val lights = engine.lightManager
-        val sun = lights.getInstance(sunEntity)
-        lights.setIntensity(sun, look.sunLux)
-        lights.setColor(sun, look.sunColor[0], look.sunColor[1], look.sunColor[2])
-        sunBase = look.sunDirection
-        sunShadows = look.shadows
-        val sunNow = if (look.shadows) com.buildplan.preview.presentation.SunDrift.rotated(look.sunDirection, sunDriftDeg) else look.sunDirection
-        if (!look.shadows) sunDriftDeg = 0.0
-        lights.setDirection(sun, sunNow[0], sunNow[1], sunNow[2])
+        applyKeyLight(look, clockDriven)
         val volume = look.volume
         if (volume == null) {
             leaveVolume()
@@ -444,6 +486,7 @@ class FilamentModelRenderer(
         val presentation = prepared ?: ScenePresentation.of(scene)
         presentationStats = presentation.stats(scene)
         serviceRuns = presentation.wallServices
+        roomCandidates = presentation.roomLights
         model = ModelEntities.build(engine, scene, presentation, opaqueMaterial, translucentMaterial, lineMaterial, piecesMaterial)
         smoke = ChimneySmoke.build(engine, scene, translucentMaterial)
         val footprint = GroundFootprint.of(scene.bounds)
@@ -498,9 +541,17 @@ class FilamentModelRenderer(
         val warm = cinema && state.weather.lit
         val look = if (cinema) CinematicLook.look(state.effects, state.weather) else mode.look(state.style, state.effects)
         val lookChanged = previous == null || previous.presentation != mode || previous.style != state.style || previous.effects != state.effects || (cinema && previous.weather != state.weather)
+        // A new clock minute normally moves only the directional light. No material rewrites or HDR uploads.
+        if (cinema && previous != null && previous.weather.clock != null && state.weather.clock != null &&
+            previous.weather.phase == state.weather.phase && previous.weather.sky == state.weather.sky &&
+            (previous.weather.clock.source == null) == (state.weather.clock.source == null) && state == previous.copy(weather = state.weather)) {
+            applyKeyLight(look, clockDriven = true)
+            currentState = state
+            return true
+        }
         if (lookChanged) {
             entities.applyAppearance(engine, scene, mode, state.style, look, warm)
-            applyLook(look)
+            applyLook(look, cinema && state.weather.clock != null)
             look.ground?.let { scenery?.applyLook(mode, it, mode.stylizeOf(scene.bounds.max.y.toFloat())) }
         }
 
@@ -522,7 +573,10 @@ class FilamentModelRenderer(
             diagnostics.visibleObjects = visible.count { entities.byId[it] != null }
         }
 
-        if (visibleChanged || lookChanged) syncLamps(scene, warm || mode == PresentationMode.DUSK)
+        if (visibleChanged || lookChanged) {
+            syncLamps(scene, warm || mode == PresentationMode.DUSK)
+            syncInteriors(warm || mode == PresentationMode.DUSK)
+        }
 
         // The contact shadow: MODEL only, and only while what is shown stands over (nearly) the whole footprint —
         // never the shadow of hidden parts (an isolated wall, the attic alone, a stage before the foundations).
@@ -705,8 +759,13 @@ class FilamentModelRenderer(
         if (bare != bareNow) {
             bareNow = bare
             syncSurfaces()
-            currentState?.let { refreshOverlays(it, visibleNow) }
+            currentState?.let {
+                refreshOverlays(it, visibleNow)
+                syncInteriors(it.presentation == PresentationMode.DUSK ||
+                    (it.presentation == PresentationMode.CINEMATIC && it.weather.lit))
+            }
         }
+        updateInteriorWave()
         return true
     }
 
@@ -902,6 +961,8 @@ class FilamentModelRenderer(
     private fun releaseModel() {
         lamps.keys.toList().forEach(::removeLamp)
         windowCandidates = null
+        syncInteriors(false)
+        roomCandidates = emptyList()
         for (mesh in serviceMeshes.values.flatten()) {
             filamentScene.removeEntity(mesh.entity)
             mesh.destroy(engine)
@@ -1343,6 +1404,10 @@ class ModelEntities(
                 val a = if (warm && (part.part == GeometryPart.WINDOW_GLASS || part.part == GeometryPart.DOOR_GLASS ||
                     part.part == GeometryPart.ROOFLIGHT_GLASS)) {
                     finish.copy(alpha = 0.78f, emissiveRed = 1.65f, emissiveGreen = 0.68f, emissiveBlue = 0.18f)
+                } else if ((warm || mode == PresentationMode.DUSK) && part.part == GeometryPart.ROOM_FLOOR) {
+                    // Low indirect fill clipped to the floor mesh. The directional variation comes from
+                    // the local lights, including on the walls and the underside of retreating roof tiles.
+                    finish.copy(emissiveRed = 0.045f, emissiveGreen = 0.020f, emissiveBlue = 0.007f)
                 } else finish
                 instance.setParameter("baseColor", a.red, a.green, a.blue, a.alpha)
                 instance.setParameter("roughness", a.roughness)
