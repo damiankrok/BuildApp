@@ -160,12 +160,29 @@ class Scenery(
             }
 
             // the dog: round the house on the lawn
-            items.add(SceneryItem(SceneryKind.DOG, SceneryShapes.dog(), SceneryMotion.Loop(cx, cz, runX, runZ, groundY, speed = 1.7)))
+            val dogMotion = if (plot.round || min(plot.west,plot.east) >= runX+0.80 &&
+                min(plot.rear,plot.front) >= runZ+0.80) {
+                SceneryMotion.Loop(cx, cz, runX, runZ, groundY, speed = 1.7)
+            } else {
+                // Pick the widest remaining strip of lawn. Never walk through a fence or a wall.
+                val room = listOf(plot.west-b.size.x/2,plot.east-b.size.x/2,plot.rear-b.size.z/2,plot.front-b.size.z/2)
+                val i = room.indices.maxBy { room[it] }
+                val side = (if (i%2 == 0) -1 else 1) * (plot.side(i) - min(1.7, room[i]*0.55))
+                val span = min(3.0,if (i<2) b.size.z*0.35 else b.size.x*0.35)
+                when {
+                    room[i] < 1.5 || span < 0.5 -> null
+                    i < 2 -> SceneryMotion.Walk(cx+side,cz-span,cx+side,cz+span,groundY,1.35,750L)
+                    else -> SceneryMotion.Walk(cx-span,cz+side,cx+span,cz+side,groundY,1.35,750L)
+                }
+            }
+            if (dogMotion != null) items.add(SceneryItem(SceneryKind.DOG,SceneryShapes.dog(),dogMotion))
 
             // trees and bushes: beyond the dog's run, clear of the path and of one another, by the golden angle
             val placed = ArrayList<Pair<Double, Double>>()
             fun runRadius(theta: Double): Double = 1.0 / sqrt((cos(theta) / runX).let { it * it } + (sin(theta) / runZ).let { it * it })
             fun free(x: Double, z: Double, clear: Double): Boolean =
+                (plot.round || x-cx in -plot.west+clear*0.5..plot.east-clear*0.5 &&
+                    z-cz in -plot.rear+clear*0.5..plot.front-clear*0.5) &&
                 (driveway?.distanceTo(x, z) ?: 99.0) > 3.4 && placed.none { hypot(it.first - x, it.second - z) < clear } && (pathAxis?.distanceTo(x, z) ?: Double.MAX_VALUE) > PATH_WIDTH_M / 2.0 + 1.3
             var k = 0
             var trees = 0

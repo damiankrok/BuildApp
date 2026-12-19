@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -31,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.buildplan.preview.R
+import com.buildplan.preview.presentation.FenceLine
 import com.buildplan.preview.presentation.LampTint
 import com.buildplan.preview.presentation.Plot
 import com.buildplan.preview.presentation.PlotShape
@@ -62,6 +64,7 @@ internal fun LightColours(model: PreviewViewModel) {
 internal fun PlotDialog(model: PreviewViewModel, close: () -> Unit) {
     val house = model.scene ?: return
     val b = house.bounds
+    val line = remember(house) { FenceLine(house) }
     var draft by remember(house) { mutableStateOf(model.garden?.spec ?: Plot.preset(b)) }
     var edge by remember { mutableIntStateOf(3) }
     val shapes = stringArrayResource(R.array.plot_shapes)
@@ -69,9 +72,18 @@ internal fun PlotDialog(model: PreviewViewModel, close: () -> Unit) {
     val ink = Color(0xfff0f5f7)
     val muted = Color(0xffbdcbd3)
     val accent = Color(0xff8be1c8)
-    val minRange = max(b.size.x, b.size.z) * 0.71 + 8.0
+    val minRange = max(b.size.x, b.size.z) * 0.5 + 2.0
     var range by remember { mutableDoubleStateOf(max(minRange, maxOf(draft.west, draft.east, draft.rear, draft.front) + 2.0)) }
     fun fit() { range = max(minRange, maxOf(draft.west, draft.east, draft.rear, draft.front) + 2.0) }
+    fun sideAt(p: Plot, at: Offset, w: Int, h: Int): Int {
+        val scale = min(w,h) / (range*2)
+        val x = (at.x - w/2f) / scale
+        val z = (at.y - h/2f) / scale
+        return (0..3).minBy { i ->
+            val coord = when (i) { 0 -> -x; 1 -> x; 2 -> -z; else -> z }
+            abs(coord - (p.side(i)-FenceLine.RIM))
+        }
+    }
     Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth().padding(14.dp),
             color = Color(0xff19242d), contentColor = ink, shape = RoundedCornerShape(26.dp)) {
@@ -83,41 +95,44 @@ internal fun PlotDialog(model: PreviewViewModel, close: () -> Unit) {
                         Box(Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp))
                             .background(if (active) accent else Color.White.copy(alpha = 0.08f))
                             .clickable(role = Role.RadioButton) {
-                                draft = if (kind == PlotShape.CUSTOM) Plot.decode(b, draft.copy(shape = kind).encode()) else Plot.preset(b,kind)
+                                draft = if (kind == PlotShape.CUSTOM) line.decode(draft.copy(shape = kind).encode()) else Plot.preset(b,kind)
                                 fit()
                             }.semantics { selected = active }.padding(horizontal = 11.dp), contentAlignment = Alignment.Center) {
                             Text(shapes[kind.ordinal], color = if (active) Color(0xff112521) else ink, style = MaterialTheme.typography.labelLarge)
                         }
                     }
                 }
-                val area = if (draft.round) PI * draft.east * draft.east else draft.width * draft.depth
-                Text(String.format(Locale.forLanguageTag("pl"), "%.1f × %.1f m   ·   %.0f m²", draft.width, draft.depth, area),
+                val radius = draft.east - FenceLine.RIM
+                val width = draft.width - 2*FenceLine.RIM
+                val depth = draft.depth - 2*FenceLine.RIM
+                val area = if (draft.round) PI * radius * radius else width * depth
+                Text(String.format(Locale.forLanguageTag("pl"), "%.1f × %.1f m   ·   %.0f m²", width, depth, area),
                     style = MaterialTheme.typography.titleMedium, color = accent)
                 Canvas(Modifier.fillMaxWidth().height(223.dp).clip(RoundedCornerShape(16.dp))
-                    .background(Color(0xff101b23)).pointerInput(house) {
+                    .background(Color(0xff101b23))
+                    .pointerInput(house) {
+                        detectTapGestures { at -> edge = sideAt(draft,at,size.width,size.height) }
+                    }.pointerInput(house) {
                         var start = draft
                         var drag = Offset.Zero
                         var scale = 1f
                         detectDragGestures(onDragStart = { at ->
                             start = draft
                             scale = (min(size.width,size.height) / (range*2)).toFloat()
-                            val x = (at.x - size.width/2f) / scale
-                            val z = (at.y - size.height/2f) / scale
-                            val distances = listOf(abs(x + start.west),abs(x - start.east),abs(z + start.rear),abs(z - start.front))
-                            edge = distances.indices.minBy { distances[it] }
+                            edge = sideAt(start,at,size.width,size.height)
                             drag = Offset.Zero
                         }, onDragEnd = { fit() }, onDragCancel = { draft = start; fit() }) { change, delta ->
                             change.consume()
                             drag += delta
                             val amount = (if (edge < 2) drag.x else drag.y).toDouble() / scale
-                            draft = start.move(edge, if (edge % 2 == 0) -amount else amount, b)
+                            draft = line.move(start,edge,if (edge % 2 == 0) -amount else amount)
                         }
                     }) {
                     val k = (size.minDimension / (2 * range)).toFloat()
-                    val l = center.x - draft.west.toFloat()*k
-                    val r = center.x + draft.east.toFloat()*k
-                    val t = center.y - draft.rear.toFloat()*k
-                    val f = center.y + draft.front.toFloat()*k
+                    val l = center.x - (draft.west - FenceLine.RIM).toFloat()*k
+                    val r = center.x + (draft.east - FenceLine.RIM).toFloat()*k
+                    val t = center.y - (draft.rear - FenceLine.RIM).toFloat()*k
+                    val f = center.y + (draft.front - FenceLine.RIM).toFloat()*k
                     val lawn = Color(0xff28514a)
                     if (draft.round) {
                         drawCircle(lawn, r-center.x)
@@ -126,12 +141,39 @@ internal fun PlotDialog(model: PreviewViewModel, close: () -> Unit) {
                         drawRect(lawn, Offset(l,t),Size(r-l,f-t))
                         drawRect(accent, Offset(l,t),Size(r-l,f-t),style = Stroke(1.5.dp.toPx()))
                     }
-                    val houseSize = Size(b.size.x.toFloat()*k,b.size.z.toFloat()*k)
-                    val half = Offset(houseSize.width/2,houseSize.height/2)
-                    drawRect(Color(0xffd0dbd9),center-half,houseSize)
-                    drawLine(Color(0xff354956),center-Offset(0f,half.y),center+Offset(0f,half.y),2.dp.toPx())
+                    // The drawing and the 3D fence use the same wall faces.
+                    val centre = b.center
+                    fun point(x: Double,z: Double) = center + Offset((x-centre.x).toFloat()*k,(z-centre.z).toFloat()*k)
+                    val walls = line.walls.ifEmpty { listOf(line.outline) }
+                    for (wall in walls) {
+                        drawRect(Color(0xffdee9e6),point(wall.min.x,wall.min.z),
+                            Size(max(1.5f,wall.size.x.toFloat()*k),max(1.5f,wall.size.z.toFloat()*k)))
+                    }
+                    for ((a,z) in line.anchors(draft,0.0)) {
+                        drawLine(Color(0xffffcc83),point(a.x,a.z),point(z.x,z.z),3.dp.toPx())
+                    }
                     listOf(Offset(l,center.y),Offset(r,center.y),Offset(center.x,t),Offset(center.x,f)).forEachIndexed { i, point ->
                         drawCircle(if (i==edge) Color(0xffffcc83) else ink, 6.dp.toPx(), point)
+                    }
+                }
+                val margin = line.clearance(draft,edge)
+                val label = when {
+                    draft.round -> stringResource(R.string.plot_round_info)
+                    margin < 0.001 -> stringResource(R.string.plot_wall_anchor,edges[edge])
+                    else -> stringResource(R.string.plot_distance,edges[edge],margin)
+                }
+                Text(label, color = accent, style = MaterialTheme.typography.titleSmall)
+                Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    for (distance in listOf(0.0,0.5,1.0,3.0)) {
+                        val active = !draft.round && abs(margin-distance)<0.001
+                        TextButton(onClick = { draft = line.set(draft,edge,distance); fit() },
+                            modifier = Modifier.heightIn(min=48.dp).semantics { selected = active },
+                            colors = ButtonDefaults.textButtonColors(
+                                containerColor = if (active) accent else Color.White.copy(alpha=0.07f),
+                                contentColor = if (active) Color(0xff112521) else ink)) {
+                            Text(if (distance == 0.0) stringResource(R.string.plot_at_wall) else
+                                String.format(Locale.forLanguageTag("pl"),"%.1f m",distance))
+                        }
                     }
                 }
                 Text(stringResource(R.string.plot_hint), color = muted, style = MaterialTheme.typography.bodyMedium)
@@ -139,7 +181,7 @@ internal fun PlotDialog(model: PreviewViewModel, close: () -> Unit) {
                     TextButton(onClick = { edge = (edge + 1) % 4 }, modifier = Modifier.weight(1f)) {
                         Text(edges[edge] + "  ›", color = ink)
                     }
-                    for (step in listOf(-0.5, 0.5)) TextButton(onClick = { draft = draft.move(edge,step,b); fit() }) {
+                    for (step in listOf(-0.5, 0.5)) TextButton(onClick = { draft = line.move(draft,edge,step); fit() }) {
                         Text(if (step < 0) "− 0,5 m" else "+ 0,5 m", color = accent)
                     }
                 }

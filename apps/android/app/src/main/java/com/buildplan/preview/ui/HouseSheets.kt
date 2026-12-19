@@ -51,6 +51,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.buildplan.preview.PRODUCT_LOCALE
 import com.buildplan.preview.R
+import com.buildplan.preview.presentation.LookFamily
 import com.buildplan.preview.analyzer.AnalysisState
 import com.buildplan.preview.progress.ConstructionStageKey
 import com.buildplan.preview.scene.DownloadedSceneEntry
@@ -286,57 +287,25 @@ internal fun MenuRow(icon: androidx.compose.ui.graphics.vector.ImageVector, labe
     }
 }
 
-/**
- * Every view, layer and look in one sheet (variant C), one tap away in the
- * menu and never a main action: the layers with isolation and the list of
- * elements, the named views with zoom and reset, and the looks. A view, an
- * element or a reset closes the sheet, so the camera's answer is seen; a
- * layer or a look is answered in place, under the sheet's own choice.
- */
+/** Changes are applied in place so the house remains visible above the drawer. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ToolsSheet(preview: PreviewViewModel, onDismiss: () -> Unit) {
-    val scene = preview.scene ?: return
-    HouseSheet(onDismiss) {
+fun LooksSheet(preview: PreviewViewModel, onDismiss: () -> Unit) {
+    var family by rememberSaveable { mutableStateOf(preview.viewer.presentation.family) }
+    HouseSheet(onDismiss, previewing = true) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val scroll = rememberScrollState()
-            Column(Modifier.fillMaxWidth().heightIn(max = maxHeight * STAGE_SHEET_SHARE)) {
-                Text(
-                    stringResource(R.string.tools_title),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = Palette.Ink,
-                    modifier = Modifier.padding(horizontal = Space.l).padding(top = Space.l, bottom = Space.s).semantics { heading() },
-                )
-                Column(Modifier.fillMaxWidth().fadeBelowFold(scroll, Palette.Sheet).verticalScroll(scroll).padding(bottom = Space.xl)) {
-                    PanelGroupLabel(stringResource(R.string.layers_panel_title))
-                    LayersPane(
-                        scene = scene,
-                        state = preview.viewer,
-                        onVisibility = { preview.setVisibility(it) },
-                        onIsolate = { preview.isolateSelected() },
-                        onShowAll = { preview.showAll() },
-                        onSelectElement = { id ->
-                            preview.choose(id, System.currentTimeMillis())
-                            onDismiss()
-                        },
-                    )
-                    PanelRule()
-                    PanelGroupLabel(stringResource(R.string.view_row))
-                    ViewPane(
-                        scene = scene,
-                        onPreset = {
-                            preview.applyPreset(it, System.currentTimeMillis())
-                            onDismiss()
-                        },
-                        onReset = {
-                            preview.reset(System.currentTimeMillis())
-                            onDismiss()
-                        },
-                        onZoom = { preview.zoom(it) },
-                    )
-                    PanelRule()
-                    PanelGroupLabel(stringResource(R.string.tools_look))
-                    LookPane(preview.viewer, onPresentation = { preview.setPresentation(it) }, onStyle = { preview.setStyle(it) }, onEffects = { preview.setEffects(it) })
+            // Stable height as the list changes. Leave space above for the actual model.
+            val height = if (maxHeight < 460.dp) maxHeight * 0.80f else maxHeight * 0.55f
+            Column(Modifier.fillMaxWidth().height(height)) {
+                PanelTop(ShellIcons.look, stringResource(R.string.tools_look), onDismiss)
+                Box(Modifier.padding(horizontal = Space.m, vertical = Space.xs)) {
+                    GlassChoices(LookFamily.entries, family, { it.labelRes() }) { family = it }
+                }
+                androidx.compose.runtime.LaunchedEffect(family) { scroll.scrollTo(0) }
+                Column(Modifier.fillMaxWidth().fadeContentBelowFold(scroll, alsoAbove = true).verticalScroll(scroll).padding(bottom = Space.xl)) {
+                    LookPane(preview.viewer, family, onPresentation = preview::setPresentation,
+                        onStyle = preview::setStyle, onEffects = preview::setEffects)
                 }
             }
         }
@@ -571,14 +540,14 @@ internal fun AnalysisLine(analyzer: AnalyzerViewModel, onAnalyze: () -> Unit) {
 /** One modal sheet over the house: opaque, on a scrim that takes the gesture and closes. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun HouseSheet(onDismiss: () -> Unit, content: @Composable () -> Unit) {
+private fun HouseSheet(onDismiss: () -> Unit, previewing: Boolean = false, content: @Composable () -> Unit) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheet,
-        containerColor = Palette.Sheet,
+        containerColor = if (previewing) Palette.Sheet.copy(alpha = 0.95f) else Palette.Sheet,
         contentColor = Palette.Ink,
-        scrimColor = Palette.Scrim.copy(alpha = 0.6f),
+        scrimColor = Palette.Scrim.copy(alpha = if (previewing) 0.12f else 0.6f),
         shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet),
         // No pill: the sheet is told by its edge and its scrim, and the system's four radii hold.
         dragHandle = null,

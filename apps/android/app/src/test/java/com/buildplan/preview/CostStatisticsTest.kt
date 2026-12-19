@@ -221,4 +221,35 @@ class CostStatisticsTest {
     private fun cost(id: String, cents: Long, target: CostTarget, stage: Stage?) = Cost(
         id, id, Money.pln(cents), LocalDate.of(2026, 1, 1), id, false, target, CostType.OTHER, stage, null, null, 0, 0,
     )
+
+    @Test
+    fun `a query intersects storey and room and recognises the model level alias`() {
+        val ground = plan.storeys.first()
+        val room = plan.regionsOn(ground.levelId).first()
+        val bill = cost("floor", 123, CostTarget.Rooms(listOf(RoomShare(room.ref, Shares.FULL))), null)
+        val stats = CostStatistics(bookOf(bill), choices)
+        val alias = "LEVEL#${ground.levelIndex}"
+        assertEquals(bill.amount, stats.spending(alias).total)
+        assertEquals(bill.amount, stats.spending(alias, room.id).total)
+        assertEquals(bill.amount, stats.spending(room.storeyKey, room.id).total)
+        assertEquals(Money.pln(0), stats.spending("ATTIC", room.id).total)
+        assertTrue(stats.spending("removed", room.id).allocations.isEmpty())
+    }
+
+    @Test
+    fun `two historic table rows merged into one room keep their original groszy`() {
+        val open = plan.regions.single { "GROUND#4" in it.tableKeys }
+        val original = CostTarget.Rooms(listOf(
+            RoomShare(RoomRef.table("GROUND#4"), 3000),
+            RoomShare(RoomRef.table("GROUND#2"), 3000),
+            RoomShare(RoomRef.table("ATTIC#2"), 4000),
+        ))
+        val bill = cost("invoice", 1, original, null)
+        val stats = CostStatistics(bookOf(bill), choices)
+        val displayed = plan.resolveTarget(original)
+        assertEquals(listOf(6000, 4000), displayed.shares.map { it.basisPoints })
+        assertEquals(listOf(Money.pln(0), Money.pln(1)), plan.resolveAmounts(original, bill.amount))
+        assertEquals(stats.spending(room = open.id).total, plan.resolveAmounts(original, bill.amount).first())
+        assertEquals(stats.spending("ATTIC").total, plan.resolveAmounts(original, bill.amount).last())
+    }
 }

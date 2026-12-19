@@ -582,7 +582,7 @@ private fun TileRow(
 
 /** A panel's head, outside its scroll: the mark, what it is, and the one way to close it. */
 @Composable
-private fun PanelTop(icon: ImageVector, title: String, onClose: () -> Unit, supporting: String? = null) {
+internal fun PanelTop(icon: ImageVector, title: String, onClose: () -> Unit, supporting: String? = null) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -613,13 +613,13 @@ private fun SectionLabel(text: String, modifier: Modifier = Modifier, trailing: 
     }
 }
 
-/** The four layers the dock offers, in the owner's words. Others (Przekrój, isolation) stay in the tools sheet. */
+/** Only offer the separate cutaway when it actually changes the ground-floor view. */
 private val DockLayers = listOf(VisibilityMode.ALL, VisibilityMode.ROOF_OFF, VisibilityMode.GROUND_ONLY, VisibilityMode.UPPER_ONLY)
 
 /** The views the Widok panel offers, always in view: the three-quarter view, the four sides, from above, the two plans, the parallel view. */
 private val DockViews = listOf(
     ViewPreset.WHOLE, ViewPreset.FRONT, ViewPreset.REAR, ViewPreset.LEFT, ViewPreset.RIGHT,
-    ViewPreset.TOP, ViewPreset.GROUND_PLAN, ViewPreset.ATTIC_PLAN, ViewPreset.AXONOMETRIC,
+    ViewPreset.TOP, ViewPreset.GROUND_PLAN, ViewPreset.ATTIC_PLAN, ViewPreset.AXONOMETRIC, ViewPreset.ISOMETRIC,
 )
 
 /** The name of a view: the three-quarter view is the perspective; any other, its own name; a hand-turned camera, its own angle. */
@@ -653,7 +653,15 @@ fun LayersPanel(
     visitingRoomId: String? = null,
     onRoom: (String) -> Unit = {},
 ) {
-    val available = remember(scene) { Visibility.availableModes(scene).toSet() }
+    val modes = remember(scene) {
+        val available = Visibility.availableModes(scene)
+        val primary = DockLayers.filter { it in available }
+        val distinctCut = scene.objects.any { obj ->
+            obj.hasGeometry && Visibility.isVisible(obj, VisibilityMode.CUTAWAY, scene.groundLevelId) !=
+                Visibility.isVisible(obj, VisibilityMode.GROUND_ONLY, scene.groundLevelId)
+        }
+        if (distinctCut && VisibilityMode.CUTAWAY in available) primary + VisibilityMode.CUTAWAY else primary
+    }
     val presets = remember(scene) { ViewPreset.availableIn(scene).toSet() }
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     Column(Modifier.fillMaxWidth()) {
@@ -668,10 +676,7 @@ fun LayersPanel(
             verticalArrangement = Arrangement.spacedBy(Space.s),
         ) {
             SectionLabel(stringResource(R.string.layers_what))
-            // One choice among four, for TalkBack too: "1 z 4, zaznaczone". Four in a row while every name's longest
-            // word fits its card at the current text size; otherwise two rows of two, so no word is ever broken
-            // ("Poddasz-e" at large text). Decided by the width and the font alone, never by what is chosen (round D).
-            val modes = DockLayers.filter { it in available }
+            // Keep the labels intact on narrow displays and with large system fonts.
             val labels = modes.map { stringResource(it.railLabelRes()) }
             val measurer = androidx.compose.ui.text.rememberTextMeasurer()
             val wordStyle = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
@@ -681,7 +686,11 @@ fun LayersPanel(
                 val crowded = !wide && labels.any { label ->
                     label.split(' ').any { word -> measurer.measure(word, wordStyle).size.width > slot }
                 }
-                val rows = if (crowded) modes.indices.chunked(2) else listOf(modes.indices.toList())
+                val rows = when {
+                    crowded -> modes.indices.chunked(2)
+                    modes.size > 4 && !wide -> modes.indices.chunked(3)
+                    else -> listOf(modes.indices.toList())
+                }
                 Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(Space.s)) {
                     for (row in rows) {
                         Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {

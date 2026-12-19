@@ -3,6 +3,9 @@ package com.buildplan.preview
 import androidx.compose.ui.text.AnnotatedString
 import com.buildplan.preview.costs.CurrencyCode
 import com.buildplan.preview.costs.Money
+import com.buildplan.preview.costs.CostType
+import com.buildplan.preview.costs.RoomRef
+import com.buildplan.preview.costs.CostTarget
 import com.buildplan.preview.ui.AmountGrouping
 import com.buildplan.preview.ui.amountInput
 import com.buildplan.preview.ui.groupAmount
@@ -56,6 +59,64 @@ class CostAmountInputTest {
         val parts = Shares.allocate(max, listOf(5000, 0, 5000))
         assertEquals(listOf(Money.pln(Long.MAX_VALUE / 2 + 1), Money.pln(0), Money.pln(Long.MAX_VALUE / 2)), parts)
         assertEquals(max, Money.sum(Shares.allocate(max, Shares.equal(7)), max.currency))
+    }
+
+    @Test fun pastedCurrencyMustMatchTheBookAndCannotBeRepeated() {
+        for (invalid in listOf("99 zł", "20 PLN", "10 eur eur", "9 EUR zł")) {
+            assertEquals(null, Money.parse(amountInput(invalid, CurrencyCode.EUR), CurrencyCode.EUR))
+        }
+        assertEquals("1234,56", amountInput("1.234,56 EUR", CurrencyCode.EUR))
+        assertEquals("4,50", amountInput("4.50 €", CurrencyCode.EUR))
+        assertEquals("17", amountInput("17 pln"))
+        assertEquals(null, Money.parse(amountInput("17 PLN zł")))
+    }
+
+    @Test fun typeAndStageAreSuggestedUntilPinnedAndNeverSilentlyChangeOnEdit() {
+        val d = CostDraft(null, LocalDate.of(2026,1,1))
+        d.chooseCategory(CostCatalog.builtIn("formalities_design")!!)
+        d.amountText = "1200"
+        d.name = "Adaptacja projektu"
+        assertEquals(Stage.DESIGN, d.stage)
+        assertEquals(CostType.SERVICE,d.type)
+        d.name = "Pozwolenie na budowę"
+        assertEquals(Stage.PERMITS, d.stage)
+        assertEquals(CostType.FORMALITIES,d.type)
+        d.chooseType(CostType.OTHER)
+        d.chooseStage(null)
+        d.chooseCategory(CostCatalog.builtIn("transport")!!)
+        assertEquals(CostType.OTHER,d.type)
+        val saved = d.toCost("id",1,"Dostawa")!!
+        val edit = CostDraft(saved,d.date)
+        assertEquals(false,edit.hasChanges)
+        edit.name = "Transport"
+        assertEquals(CostType.OTHER,edit.type)
+        assertEquals(null,edit.stage)
+        edit.chooseType(null)
+        assertEquals(CostType.TRANSPORT,edit.type)
+        edit.chooseCategory(CostCatalog.builtIn("equipment_tools")!!)
+        edit.name = "Wynajem rusztowania"
+        assertEquals(CostType.RENTAL,edit.type)
+        edit.chooseCategory(CostCatalog.builtIn("walls")!!)
+        edit.name = "Robocizna przy ścianach"
+        assertEquals(CostType.LABOR,edit.type)
+    }
+
+    @Test fun displayedRoomAmountsMatchTheSavedInvoiceAndExplicitManualSharesWin() {
+        val d = CostDraft(null, LocalDate.of(2026,1,1))
+        d.chooseCategory(CostCatalog.builtIn("flooring")!!)
+        d.amountText = "100000"
+        repeat(3) { d.toggleRoom(RoomRef("id-$it")) }
+        fun checkSaved(amounts: List<Long>) {
+            val bill = d.toCost("id",0,"Podłoga")!!
+            assertEquals(amounts,d.splitAmounts.map { it.minorUnits })
+            assertEquals(d.splitAmounts,(bill.target as CostTarget.Rooms).split(bill.amount).map { it.second })
+            assertEquals(d.splitAmounts,CostDraft(bill,d.date).splitAmounts)
+        }
+        checkSaved(listOf(3333334L,3333333L,3333333L))
+        d.setShareBasisPoints(listOf(1000,2000,7000))
+        checkSaved(listOf(1000000L,2000000L,7000000L))
+        d.equalShares()
+        checkSaved(listOf(3333334L,3333333L,3333333L))
     }
 
     private val nnbsp = ' '

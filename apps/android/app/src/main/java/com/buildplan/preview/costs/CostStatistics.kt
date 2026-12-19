@@ -90,10 +90,11 @@ internal class CostStatistics(val book: CostBook, choices: CostTargetChoices) {
         return floor.child(part).also { it.add(cost, amount) }
     }
 
-    fun spending(storey: String? = null, room: String? = null): Spending = when {
-        room != null -> rooms[room]?.result() ?: empty
-        storey != null -> house.result().places[Place.floor(storey)] ?: empty
-        else -> house.result()
+    fun spending(storey: String? = null, room: String? = null): Spending {
+        if (storey == null) return if (room == null) house.result() else rooms[room]?.result() ?: empty
+        val key = canonical(storey) ?: return empty
+        val floor = house.result().places[Place.floor(key)] ?: return empty
+        return if (room == null) floor else floor.places[Place.room(room)] ?: empty
     }
 
     private class Bucket(currency: CurrencyCode) {

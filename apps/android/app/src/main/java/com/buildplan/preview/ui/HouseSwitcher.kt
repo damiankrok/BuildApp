@@ -58,7 +58,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.buildplan.preview.presentation.PresentationMode
 import com.buildplan.preview.R
 import com.buildplan.preview.scene.SceneEntry
 import com.buildplan.preview.ui.brand.BrandMarkPose
@@ -199,17 +198,21 @@ internal fun HouseSwitcherPanel(
                 .fadeContentBelowFold(scroll, alsoAbove = true)
                 .verticalScroll(scroll),
         ) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = Space.m, vertical = Space.s),
-                verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-                Text(stringResource(R.string.tools_look), color = Palette.InkMutedOnGlass, style = MaterialTheme.typography.labelLarge)
-                GlassChoices(
-                    listOf(PresentationMode.MODEL, PresentationMode.CINEMATIC, PresentationMode.REALISTIC, PresentationMode.CLAY),
-                    preview.viewer.presentation, { it.labelRes() },
-                ) { mode ->
-                    preview.setPresentation(mode)
-                    onClose()
+            Row(
+                Modifier.fillMaxWidth().clickable(role = Role.Button) { onOpenSheet(Sheet.TOOLS) }
+                    .heightIn(min = Sizes.touch).padding(horizontal = Space.m, vertical = Space.s),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Space.s),
+            ) {
+                Icon(ShellIcons.look, null, tint = Palette.Ink, modifier = Modifier.size(Sizes.icon))
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.tools_look), color = Palette.Ink, style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(preview.viewer.presentation.labelRes()), color = Palette.InkMutedOnGlass,
+                        style = MaterialTheme.typography.bodyMedium)
                 }
+                Icon(ShellIcons.chevronRight, null, tint = Palette.InkMuted, modifier = Modifier.size(Sizes.iconSmall))
             }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Palette.Hairline))
             HouseRows(preview, analyzer, onPick)
             GalleryRow(preview, onOpenSheet)
         }

@@ -8,6 +8,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.buildplan.preview.costs.Cost
 import com.buildplan.preview.costs.CostBook
+import com.buildplan.preview.costs.CostCatalog
 import com.buildplan.preview.costs.CostCategory
 import com.buildplan.preview.costs.CostLoad
 import com.buildplan.preview.costs.CostPlan
@@ -142,10 +143,10 @@ class CostsViewModel(application: Application) : AndroidViewModel(application) {
         val cost = b.cost(id) ?: return
         if (readOnly || draft != null) return
         val target = when (val t = cost.target) {
-            is CostTarget.Rooms -> CostTarget.Rooms(choices.plan.resolveShares(t.shares))
+            is CostTarget.Rooms -> choices.plan.resolveTarget(t)
             else -> t
         }
-        draft = CostDraft(cost, java.time.LocalDate.now(), b.currency, initialTarget = target)
+        draft = CostDraft(cost, java.time.LocalDate.now(), b.currency, initialTarget = target, savedPlan = choices.plan)
     }
 
     fun requestClose() {
@@ -191,7 +192,7 @@ class CostsViewModel(application: Application) : AndroidViewModel(application) {
         if (readOnly) return null
         val trimmed = label.trim().take(CostCategory.Custom.MAX_LABEL)
         if (trimmed.isEmpty()) return null
-        b.customCategories.firstOrNull { it.label.equals(trimmed, ignoreCase = true) }?.let { return it }
+        b.customCategories.firstOrNull { CostCatalog.fold(it.label) == CostCatalog.fold(trimmed) }?.let { return it }
         val category = CostCategory.Custom(CostCategory.Custom.PREFIX + UUID.randomUUID().toString().take(12), trimmed)
         commit(b.addCustomCategory(category), null)
         return category

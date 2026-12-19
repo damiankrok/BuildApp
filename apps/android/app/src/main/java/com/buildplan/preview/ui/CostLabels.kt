@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import com.buildplan.preview.PRODUCT_LOCALE
 import com.buildplan.preview.R
+import com.buildplan.preview.costs.Shares
 import com.buildplan.preview.costs.CostCategory
 import com.buildplan.preview.costs.CostCatalog
 import com.buildplan.preview.costs.CostTarget
@@ -152,6 +153,12 @@ fun percentText(basisPoints: Int): String {
     val rest = (basisPoints % 100).toString().padStart(2, '0').trimEnd('0')
     return if (rest.isEmpty()) whole.toString() else "$whole,$rest"
 }
+
+/** Equal thirds are all ⅓, even though a manual percentage slider has only two decimal places. */
+internal fun sharePercentText(basisPoints: Int, equalRoomCount: Int): String =
+    if (equalRoomCount > 0 && Shares.FULL % equalRoomCount != 0) {
+        "≈" + percentText((Shares.FULL + equalRoomCount / 2) / equalRoomCount)
+    } else percentText(basisPoints)
 
 /** The target in one short line. */
 @Composable

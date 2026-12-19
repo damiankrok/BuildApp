@@ -278,4 +278,59 @@ class CostStoreTest {
         assertNotNull(value)
         return value!!
     }
+
+    @Test
+    fun `a missing mandatory field drops one bill only and an edit keeps its original backup`() {
+        val file = store.fileFor(house)
+        val original = sample()
+        val damaged = CostStore.encode(original).replace("\"amountMinor\": 1284500,", "")
+        file.writeText(damaged)
+        assertTrue(store.save(original) is CostSave.Failed)
+        assertEquals(damaged, file.readText())
+        val result = store.load(house) as CostLoad.Loaded
+        assertEquals(1, result.dropped)
+        assertEquals(original.delete("a").first, result.book)
+        assertEquals(CostSave.Saved, store.save(result.book))
+        assertEquals(damaged, result.keptAs!!.readText())
+        assertEquals(CostLoad.Loaded(result.book), CostStore(dir).load(house))
+    }
+
+    @Test
+    fun `a malformed nested share cannot hide the remaining ledger or be overwritten by a stale edit`() {
+        val file = store.fileFor(house)
+        val original = sample()
+        assertEquals(CostSave.Saved, store.save(original))
+        val damaged = file.readText().replace("\"basisPoints\": 3334", "\"basisPoints\": null")
+        file.writeText(damaged)
+        assertTrue(store.save(original) is CostSave.Failed)
+        val result = store.load(house) as CostLoad.Loaded
+        assertEquals(1, result.dropped)
+        assertEquals(original.delete("b").first, result.book)
+        assertEquals(damaged, result.keptAs!!.readText())
+    }
+
+    @Test
+    fun `the optional equal split survives restart while existing records keep their percentages`() {
+        val original = sample()
+        val bill = original.cost("b")!!
+        val manual = bill.target as CostTarget.Rooms
+        assertFalse(CostStore.encode(original).contains("equalAmounts"))
+        val book = original.update(bill.copy(target = manual.copy(equalAmounts = true), amount = Money.pln(10_000_000)))
+        assertEquals(CostSave.Saved, store.save(book))
+        val loaded = (CostStore(dir).load(house) as CostLoad.Loaded).book
+        assertEquals(book, loaded)
+        val saved = loaded.cost("b")!!
+        val target = saved.target as CostTarget.Rooms
+        assertEquals(3_333_334L, target.split(saved.amount).first().second.minorUnits)
+        assertEquals(3_334_000L, manual.split(saved.amount).first().second.minorUnits)
+    }
+
+    @Test
+    fun `a directly constructed overflowing book cannot replace a readable one`() {
+        val original = sample()
+        assertEquals(CostSave.Saved, store.save(original))
+        val overflow = original.copy(costs = original.costs + original.costs.first().copy(id = "too-big", amount = Money.pln(Long.MAX_VALUE)))
+        assertTrue(store.save(overflow) is CostSave.Failed)
+        assertEquals(CostLoad.Loaded(original), store.load(house))
+    }
 }

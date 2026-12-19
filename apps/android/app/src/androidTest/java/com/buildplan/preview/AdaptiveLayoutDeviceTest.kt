@@ -93,12 +93,12 @@ class AdaptiveLayoutDeviceTest {
 
         // A pane open on the short screen never lies under the timeline (cycle 3, H-02): the bottom stack
         // ends before it, and every row of the pane can be tapped.
-        compose.onNode(hasText(evidence.string(R.string.tool_layers)) and hasClickAction()).performClick()
+        compose.onNode(hasText(evidence.string(R.string.dock_view_caption)) and hasClickAction()).performClick()
         evidence.awaitNode(hasText(evidence.string(R.string.layer_roof_off)) and hasClickAction())
         val option = compose.onNode(hasText(evidence.string(R.string.layer_roof_off)) and hasClickAction()).fetchSemanticsNode().boundsInRoot
-        val ruleUnderPane = compose.onNode(hasContentDescription(evidence.string(R.string.timeline_rule_description))).fetchSemanticsNode().boundsInRoot
+        val ruleUnderPane = compose.onNode(hasText(evidence.string(R.string.dock_view_caption)) and hasClickAction()).fetchSemanticsNode().boundsInRoot
         evidence.fact("layers pane option / rule bounds", "$option / $ruleUnderPane")
-        assertFalse("the timeline's rule overlaps the open pane", option.overlaps(ruleUnderPane))
+        assertFalse("the dock overlaps the open pane", option.overlaps(ruleUnderPane))
         evidence.settleFrames(now)
         evidence.capture("06-layers-pane")
         Espresso.pressBack()

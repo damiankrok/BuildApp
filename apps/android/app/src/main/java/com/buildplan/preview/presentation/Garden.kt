@@ -80,9 +80,10 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
 
     private fun layout(scene: ModelScene) {
         val c = Vec3(scenery.centreX, scenery.groundY, scenery.centreZ)
-        val inset = 0.31
+        val inset = FenceLine.RIM
         val gaps = mutableListOf<Gap>()
-        fun opening(axis: PathAxis, half: Double, car: Boolean) {
+        val anchors = FenceLine(scene).anchors(spec,c.y)
+        fun opening(axis: PathAxis, widthWanted: Double, car: Boolean) {
             val along = Vec3(axis.dirX, 0.0, axis.dirZ)
             val across = Vec3(axis.acrossX, 0.0, axis.acrossZ)
             val start = Vec3(axis.startX, c.y, axis.startZ)
@@ -90,8 +91,26 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
                 val p = start + across * side
                 return p + along * spec.reach(p.x - c.x, p.z - c.z, axis.dirX, axis.dirZ, inset)
             }
+            // The pier at a recessed garage may project all the way to the
+            // boundary. Share its corner post instead of closing the driveway.
+            val centre = end(0.0)
+            fun clearRun(sign: Double): Double {
+                var limit = spec.reach(centre.x-c.x,centre.z-c.z,across.x*sign,across.z*sign,inset)
+                for ((l,r) in anchors) {
+                    if (abs((l-centre) dot along) > 0.002 || abs((r-centre) dot along) > 0.002) continue
+                    val x = ((l-centre) dot across)*sign
+                    val y = ((r-centre) dot across)*sign
+                    if (max(x,y) > 0) limit = min(limit,min(x,y))
+                }
+                return limit
+            }
+            val left = if (spec.round) Double.POSITIVE_INFINITY else clearRun(-1.0)
+            val right = if (spec.round) Double.POSITIVE_INFINITY else clearRun(1.0)
+            val half = minOf(widthWanted,left,right)
+            if (half < 0.26) return
             val a = end(-half)
             val b = end(half)
+            if ((a-start) dot along < 0.20 || (b-start) dot along < 0.20) return
             if (gaps.any { ((it.a + it.b - a - b) * 0.5).length < half + (it.b - it.a).length / 2 + 0.25 }) return
             gaps += Gap(a, b, car)
             if (!car) return
@@ -100,9 +119,13 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
             val travel = (b-a).length + 0.17
             val footpath = scenery.path?.let { Vec3(it.startX, c.y, it.startZ) - start }
             val prefer = if (((footpath ?: midpoint) dot dir) > 0) -1.0 else 1.0
-            val room = spec.reach(midpoint.x, midpoint.z, dir.x*prefer, dir.z*prefer, inset)
-            val direction = if (!spec.round && room < travel * 1.5) -prefer else prefer
-            slide = dir * (direction * travel)
+            val preferred = if (prefer > 0) right else left
+            val opposite = if (prefer > 0) left else right
+            val reverse = preferred < travel + half + 0.06 && opposite > preferred
+            val direction = if (reverse) -prefer else prefer
+            val rail = if (reverse) opposite else preferred
+            val allowed = if (spec.round) travel else min(travel, max(0.0,rail-(b-a).length*0.5-0.06))
+            slide = dir * (direction * allowed)
             if (spec.round) {
                 val angle = 2 * asin(((b-a).length/(2 * (spec.east-inset))).coerceIn(0.0,1.0))
                 slideAngle = -direction * (angle + 0.18 / spec.east)
@@ -144,6 +167,7 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
             opening(drive, (w / 2 + 0.22).coerceIn(1.55, 3.5), true)
         }
         scenery.path?.let { opening(it, 0.71, false) }
+        for ((a,b) in anchors) gaps += Gap(a,b,false)
         val points = gaps.flatMap { listOf(it.a, it.b) }.toMutableList()
         if (!spec.round) {
             for (x in listOf(-spec.west + inset, spec.east - inset))
@@ -154,10 +178,12 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
         }
         fun angle(p: Vec3) = atan2(p.z - c.z, p.x - c.x)
         points.sortBy(::angle)
+        for (i in points.lastIndex downTo 1) if ((points[i]-points[i-1]).length < 0.002) points.removeAt(i)
+        if (points.size>2 && (points.first()-points.last()).length<0.002) points.removeAt(points.lastIndex)
         for ((i, a) in points.withIndex()) {
             val b = points[(i + 1) % points.size]
             val sweep = (angle(b) - angle(a) + 2 * PI) % (2 * PI)
-            val gap = gaps.firstOrNull { (a == it.a && b == it.b || a == it.b && b == it.a) && sweep < PI }
+            val gap = gaps.firstOrNull { ((a-it.a).length<0.002 && (b-it.b).length<0.002 || (a-it.b).length<0.002 && (b-it.a).length<0.002) && sweep < PI }
             val radius = spec.east - inset
             val len = if (spec.round) radius * sweep else (b - a).length
             val n = if (gap != null) 1 else ceil(len / 2.45).toInt().coerceIn(1, 120)

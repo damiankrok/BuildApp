@@ -191,4 +191,35 @@ class CostModelTest {
         assertThrows(IllegalArgumentException::class.java) { cost("a", -5, 1, 1) }
         assertThrows(IllegalArgumentException::class.java) { cost("a", 5, 1, 1, name = " ") }
     }
+
+    @Test
+    fun `an equal split rounds only once to the grosz and preserves manual percentages`() {
+        val shares = Shares.equal(3)
+        val amount = Money.pln(10_000_000)
+        assertEquals(listOf(3_333_334L, 3_333_333L, 3_333_333L),
+            Shares.allocate(amount, shares, equalAmounts = true).map { it.minorUnits })
+        assertEquals(listOf(3_334_000L, 3_333_000L, 3_333_000L),
+            Shares.allocate(amount, shares).map { it.minorUnits })
+        assertThrows(IllegalArgumentException::class.java) {
+            Shares.allocate(amount, listOf(1000,9000), equalAmounts = true)
+        }
+        for (n in 1..18) for (value in listOf(0L, 1L, 5L, 123_457L, Long.MAX_VALUE)) {
+            val total = Money(value, CurrencyCode.EUR)
+            val split = Shares.allocate(total, Shares.equal(n), equalAmounts = true)
+            assertEquals(total, Money.sum(split, total.currency))
+            assertTrue(split.first().minorUnits - split.last().minorUnits in 0L..1L)
+        }
+    }
+
+    @Test
+    fun `currency labels and grouped quantities must be unambiguous`() {
+        assertNull(Money.parse("120PLNzlzł"))
+        assertNull(Money.parse("120 zł", CurrencyCode.EUR))
+        assertNull(Money.parse("120 €", CurrencyCode.PLN))
+        val euros = Money(123456, CurrencyCode.EUR)
+        assertEquals(euros, Money.parse(MoneyText.format(euros), CurrencyCode.EUR))
+        assertEquals(1_234_567L, Quantity.parseThousandths("1 234,567"))
+        assertNull(Quantity.parseThousandths("1 2"))
+        assertNull(Quantity.parseThousandths("1,2 5"))
+    }
 }

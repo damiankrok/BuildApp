@@ -102,12 +102,6 @@ class ReleaseCandidateDeviceTest {
         assertEquals(EditOutcome.Saved, kotlinx.coroutines.runBlocking { progress.setCurrentTask("Montaż więźby").await() })
     }
 
-    /** The headline the app gives an element (ElementWords), as the list shows it. */
-    private fun elementTitleOf(obj: com.buildplan.preview.scene.SceneObject): String = when (val t = com.buildplan.preview.ui.ElementWords.title(obj)) {
-        is com.buildplan.preview.ui.ElementWords.Title.SourceName -> t.name
-        is com.buildplan.preview.ui.ElementWords.Title.Words -> evidence.string(t.res)
-    }
-
     private fun stageId(progress: ProgressViewModel, key: ConstructionStageKey): String =
         checkNotNull(progress.view?.stages?.firstOrNull { it.stageKey == key }).stageId
 
@@ -349,22 +343,27 @@ class ReleaseCandidateDeviceTest {
             progress.returnToNow()
         }
 
-        // Without touching the model (cycle 2, C2-10): an element chosen from a list, and zoom by a button.
-        compose.onNode(hasText(evidence.string(R.string.tool_layers)) and hasClickAction()).performClick()
-        val drawn = preview.viewer.visibleObjectIds(scene).count { id -> scene.objects.first { it.id == id }.hasGeometry }
-        compose.onNode(hasText(evidence.string(R.string.layer_elements_show, drawn)) and hasClickAction()).performClick()
-        val chosen = scene.objects.first { it.id in preview.viewer.visibleObjectIds(scene) && it.hasGeometry && it.kind == "roof" }
-        // The list scrolls inside the pane: bring the item into view before tapping it.
-        compose.onAllNodes(hasText(elementTitleOf(chosen)) and hasClickAction())[0].performScrollTo().performClick()
-        compose.waitUntil(5_000) { preview.viewer.selectedObjectId != null }
-        evidence.fact("chosen from the list", preview.viewer.selectedObjectId)
-        evidence.settleFrames(d)
-        evidence.capture("05-element-from-list")
+        // A single appearance route from the house, including the technical family.
+        evidence.openMenu(compose, evidence.string(R.string.tools_look))
+        val technical = hasText(evidence.string(R.string.look_group_technical)) and hasClickAction()
+        evidence.awaitNode(technical)
+        compose.onNode(technical).performClick()
+        val blueprint = hasText(evidence.string(R.string.look_blueprint)) and hasClickAction()
+        evidence.awaitNode(blueprint)
+        compose.onNode(blueprint).performScrollTo().performClick()
+        compose.waitUntil(5_000) { preview.viewer.presentation == PresentationMode.BLUEPRINT }
+        evidence.capture("05-appearance")
+        compose.onNode(hasContentDescription(evidence.string(R.string.pane_close))).performClick()
+        compose.runOnIdle { preview.setPresentation(PresentationMode.MODEL) }
+
+        // Accessible zoom is a viewport action and needs neither a pinch nor the removed element list.
         val before = preview.pose.distance
-        compose.onNode(hasText(evidence.string(R.string.tool_view)) and hasClickAction()).performClick()
-        compose.onNode(hasText(evidence.string(R.string.view_zoom_in)) and hasClickAction()).performScrollTo().performClick()
+        val viewport = compose.onNode(hasContentDescription(evidence.string(R.string.viewport_description)))
+        val zoom = viewport.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.CustomActions]
+            .single { it.label == evidence.string(R.string.a11y_zoom_in) }
+        compose.runOnIdle { assertTrue(zoom.action()) }
         compose.waitUntil(5_000) { preview.pose.distance < before }
-        evidence.fact("zoom by button: distance", "$before -> ${preview.pose.distance}")
+        evidence.fact("accessible zoom", "$before -> ${preview.pose.distance}")
 
         assertNotNull(progress.view)
         assertEquals("previews never touched the record", ConstructionStageKey.ROOF, progress.view?.summary?.currentStage)

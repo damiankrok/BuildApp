@@ -153,7 +153,7 @@ class SceneryEntities private constructor(
                 buffers.add(vb to ib)
 
                 val entity = EntityManager.get().create()
-                val builder = RenderableManager.Builder(ranges.size)
+                val builder = RenderableManager.Builder(ranges.size).lightChannel(1, true)
                     .boundingBox(
                         Box(
                             (lo[0] + hi[0]) / 2f, (lo[1] + hi[1]) / 2f, (lo[2] + hi[2]) / 2f,

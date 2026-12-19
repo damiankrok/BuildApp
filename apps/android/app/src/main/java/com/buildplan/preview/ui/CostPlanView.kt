@@ -116,7 +116,11 @@ object PlanInk {
 }
 
 /** What the plan shows as chosen: each chosen region's colour and share; or the whole storey. */
-data class PlanSelection(val regions: Map<String, Pair<Color, Int>> = emptyMap(), val storey: Boolean = false)
+data class PlanSelection(
+    val regions: Map<String, Pair<Color, Int>> = emptyMap(),
+    val storey: Boolean = false,
+    val equalRoomCount: Int = 0,
+)
 
 /** The plan in metres → the canvas in pixels: [scale] pixels per metre, then [tx], [tz]. */
 private class PlanTransform(val scale: Float, val tx: Float, val tz: Float) {
@@ -313,7 +317,7 @@ fun CostPlanPicker(
     val regions = plan.regionsOn(storey.levelId)
 
     val selectedNames = regions.filter { selection.regions[it.id] != null }
-        .joinToString(", ") { "${spokenLabels[it.id].orEmpty()} ${percentText(selection.regions.getValue(it.id).second)} %" }
+        .joinToString(", ") { "${spokenLabels[it.id].orEmpty()} ${sharePercentText(selection.regions.getValue(it.id).second, selection.equalRoomCount)} %" }
     val state = when {
         selection.storey -> stringResource(R.string.costs_plan_state_storey)
         selectedNames.isNotEmpty() -> stringResource(R.string.costs_plan_state_rooms, selectedNames)
@@ -451,7 +455,7 @@ private fun DrawScope.drawNames(storey: StoreyPlan, labels: Map<String, String>,
         val h = abs(br.y - tl.y)
         val at = t.toScreen(r.labelAt)
         val chosen = selection.regions[r.id]
-        val badge: TextLayoutResult? = chosen?.let { measurer.measure("${percentText(it.second)} %", badgeStyle) }
+        val badge: TextLayoutResult? = chosen?.let { measurer.measure("${sharePercentText(it.second, selection.equalRoomCount)} %", badgeStyle) }
         val badgeH = badge?.let { it.size.height + 4.dp.toPx() } ?: 0f
         val text = planLabel(labels[r.id].orEmpty(), compact)
         val name: TextLayoutResult? = if (text != null && w >= 34.dp.toPx() && h >= 20.dp.toPx()) {

@@ -6,7 +6,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.semantics.selected
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -17,7 +16,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -122,9 +120,8 @@ import kotlin.math.roundToInt
  *
  * Contextual pieces come and go: a status pill under the house pill only when
  * there is something to say, the chosen element's pill above the dock (its
- * details in a sheet), a one-line gesture hint at the first start. The full
- * set of views, layers and looks stays one tap away in the menu, never as a
- * main action.
+ * details in a sheet), a one-line gesture hint at the first start. Looks belong to the
+ * house switcher. Camera and floor choices belong to the dock.
  *
  * Back closes the panel, then the details, then the selection; a modal sheet
  * closes itself; then back leaves the app — the workspace is the root.
@@ -254,7 +251,7 @@ private fun HouseWorkspaceContent(
         )
         Sheet.SOURCE -> SourceSheet(model, analyzer, progress, onDismiss = onCloseSheet, onAnalyze = onAnalyze)
         Sheet.GALLERY -> DevelopmentGallerySheet(model, onDismiss = onCloseSheet, onPick = { onOpenHouse(it.key) })
-        Sheet.TOOLS -> ToolsSheet(model, onDismiss = onCloseSheet)
+        Sheet.TOOLS -> LooksSheet(model, onDismiss = onCloseSheet)
     }
 }
 
@@ -721,7 +718,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
                     costMenuOpen = false
                     climateOpen = true
                 }
-                HeaderCapsule(model, context, onClimate = showClimate)
+                HeaderCapsule(model, onClimate = if (shelf) null else showClimate)
                 if (shelf && cinema && !climateShown && open == null && !details) {
                     GlassSurface(bright = !model.viewer.weather.lit, shape = RoundedCornerShape(Radius.pill)) {
                         Row(Modifier.clickable(role = Role.Button, onClickLabel = stringResource(R.string.climate_title)) {
@@ -1088,9 +1085,9 @@ private fun HousePill(scene: ModelScene, context: Context) {
         context,
         Modifier.combinedClickable(
             role = Role.Button,
-            onClickLabel = if (guest) null else stringResource(R.string.house_pill_open),
+            onClickLabel = stringResource(if (guest) R.string.tools_look else R.string.house_pill_open),
             onLongClick = toggleGuest,
-        ) { if (!guest) context.onOpenSheet(Sheet.MENU) }
+        ) { context.onOpenSheet(if (guest) Sheet.TOOLS else Sheet.MENU) }
             .semantics(mergeDescendants = true) { if (kind != null) stateDescription = kind },
     )
 }
@@ -1100,11 +1097,9 @@ private fun HousePill(scene: ModelScene, context: Context) {
 private fun HousePillRow(scene: ModelScene, context: Context, modifier: Modifier = Modifier) {
     val model = context.model
     val name = model.scenes.firstOrNull { it.key == scene.key }?.shortTitle ?: scene.title
-    val mode = model.viewer.presentation
-    val dark = mode == com.buildplan.preview.presentation.PresentationMode.DUSK ||
-        mode == com.buildplan.preview.presentation.PresentationMode.CINEMATIC && model.viewer.weather.lit
-    val ink = if (dark) androidx.compose.ui.graphics.Color.White else androidx.compose.ui.graphics.Color(0xff14212c)
-    val halo = (if (dark) androidx.compose.ui.graphics.Color.Black else androidx.compose.ui.graphics.Color.White).copy(alpha = 0.82f)
+    // The camera can put a dark roof under the title even at noon.
+    val ink = androidx.compose.ui.graphics.Color.White
+    val halo = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.9f)
     Row(
         modifier.padding(end = Space.s).heightIn(min = Sizes.touch),
         verticalAlignment = Alignment.CenterVertically,
@@ -1112,10 +1107,13 @@ private fun HousePillRow(scene: ModelScene, context: Context, modifier: Modifier
     ) {
         AppLogo(Modifier.size(62.dp))
         Text(name, style = MaterialTheme.typography.titleMedium.copy(
-            shadow = androidx.compose.ui.graphics.Shadow(halo, blurRadius = 7f),
+            shadow = androidx.compose.ui.graphics.Shadow(halo, androidx.compose.ui.geometry.Offset(0f, 1.5f), blurRadius = 5f),
             fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
         ), color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-        if (!model.guestMode) Icon(ShellIcons.chevronDown, null, tint = ink, modifier = Modifier.size(22.dp))
+        Box {
+            Icon(ShellIcons.chevronDown, null, tint = halo, modifier = Modifier.size(22.dp).graphicsLayer { translationY = 1.dp.toPx() })
+            Icon(ShellIcons.chevronDown, null, tint = ink, modifier = Modifier.size(22.dp))
+        }
     }
 }
 
@@ -1143,7 +1141,7 @@ private fun Badge(text: String) {
  * whole-house perspective — so there is always a one-tap way home. Its name says which it will do.
  */
 @Composable
-private fun HeaderCapsule(model: PreviewViewModel, context: Context, onClimate: () -> Unit, modifier: Modifier = Modifier) {
+private fun HeaderCapsule(model: PreviewViewModel, onClimate: (() -> Unit)?, modifier: Modifier = Modifier) {
     GlassSurface(modifier = modifier, shape = RoundedCornerShape(Radius.pill), bright = true) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             val fitLabel = stringResource(if (model.fittedHere) R.string.fit_home else R.string.tool_fit)
@@ -1157,7 +1155,7 @@ private fun HeaderCapsule(model: PreviewViewModel, context: Context, onClimate: 
                 }
             }
             Box(Modifier.width(1.dp).height(Sizes.touch - Space.xl).background(Palette.GlassRimHigh.copy(alpha = 0.5f)))
-            MoreMenu(model, context, onClimate)
+            MoreMenu(model, onClimate)
         }
     }
 }
@@ -1206,15 +1204,10 @@ private fun ToggleItem(
     )
 }
 
-/**
- * The menu at the top end (round D), one name per thing: the look (a short list in place, the change seen
- * behind the menu), the reference grid and the idle turn (view settings, off at the start, remembered), every
- * element and every view in the tools sheet, and the source of the model. The houses are the house pill's.
- */
+/** Scene controls. On compact screens the weather badge also lives here. */
 @Composable
-private fun MoreMenu(model: PreviewViewModel, context: Context, onClimate: () -> Unit) {
+private fun MoreMenu(model: PreviewViewModel, onClimate: (() -> Unit)?) {
     var expanded by remember { mutableStateOf(false) }
-    var looks by remember { mutableStateOf(false) }
     var lighting by remember { mutableStateOf(false) }
     var plotOpen by remember { mutableStateOf(false) }
     SideEffect { model.menuOpen = expanded || plotOpen }
@@ -1223,7 +1216,7 @@ private fun MoreMenu(model: PreviewViewModel, context: Context, onClimate: () ->
     DisposableEffect(model) { onDispose { model.menuOpen = false } }
     Box {
         val more = stringResource(R.string.header_more)
-        IconButton(onClick = { looks = false; lighting = false; expanded = true }, modifier = Modifier.size(Sizes.touch).semantics { contentDescription = more }) {
+        IconButton(onClick = { lighting = false; expanded = true }, modifier = Modifier.size(Sizes.touch).semantics { contentDescription = more }) {
             Icon(ShellIcons.more, contentDescription = null, tint = glassInk(), modifier = Modifier.size(Sizes.icon))
         }
         DropdownMenu(
@@ -1269,34 +1262,7 @@ private fun MoreMenu(model: PreviewViewModel, context: Context, onClimate: () ->
                     style = MaterialTheme.typography.bodySmall, modifier = Modifier.widthIn(max = 280.dp).padding(16.dp))
                 return@DropdownMenu
             }
-            if (looks) {
-                // The looks in place: the menu stays open, so the change is seen behind it.
-                for (mode in com.buildplan.preview.presentation.PresentationMode.entries) {
-                    val chosen = model.viewer.presentation == mode
-                    DropdownMenuItem(
-                        text = { Text(stringResource(mode.labelRes()), style = MaterialTheme.typography.bodyLarge, fontWeight = if (chosen) androidx.compose.ui.text.font.FontWeight.SemiBold else null) },
-                        leadingIcon = {
-                            Box(
-                                Modifier
-                                    .size(10.dp)
-                                    .then(if (chosen) Modifier.background(Palette.Accent, androidx.compose.foundation.shape.CircleShape) else Modifier.border(1.2.dp, Palette.RuleEmpty, androidx.compose.foundation.shape.CircleShape)),
-                            )
-                        },
-                        onClick = { model.setPresentation(mode) },
-                        colors = colors,
-                        modifier = Modifier.heightIn(min = Sizes.touch).semantics { selected = chosen },
-                    )
-                }
-                // The HDR look's cost, under the looks while it is the one chosen: the lighter volume for a weaker phone.
-                if (model.viewer.presentation == com.buildplan.preview.presentation.PresentationMode.CINEMATIC) {
-                    val light = model.viewer.effects == com.buildplan.preview.presentation.EffectsQuality.LIGHT
-                    ToggleItem(label = stringResource(R.string.menu_effects_light), icon = ShellIcons.look, on = light) {
-                        model.setEffects(if (light) com.buildplan.preview.presentation.EffectsQuality.FULL else com.buildplan.preview.presentation.EffectsQuality.LIGHT)
-                    }
-                }
-                return@DropdownMenu
-            }
-            if (model.viewer.presentation == PresentationMode.CINEMATIC) {
+            if (model.viewer.presentation == PresentationMode.CINEMATIC && onClimate != null) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.climate_title), style = MaterialTheme.typography.bodyLarge) },
                     leadingIcon = { Icon(ShellIcons.view, null) },
@@ -1304,19 +1270,6 @@ private fun MoreMenu(model: PreviewViewModel, context: Context, onClimate: () ->
                     onClick = { expanded = false; onClimate() },
                 )
             }
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.tools_look), style = MaterialTheme.typography.bodyLarge) },
-                leadingIcon = { Icon(ShellIcons.look, contentDescription = null, modifier = Modifier.size(Sizes.icon)) },
-                trailingIcon = {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-                        Text(stringResource(model.viewer.presentation.labelRes()), style = MaterialTheme.typography.labelMedium, color = Palette.InkMuted)
-                        Icon(ShellIcons.chevronRight, contentDescription = null, modifier = Modifier.size(Sizes.iconSmall))
-                    }
-                },
-                onClick = { looks = true },
-                colors = colors,
-                modifier = Modifier.heightIn(min = Sizes.touch),
-            )
             if (model.garden != null) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.plot_title), style = MaterialTheme.typography.bodyLarge) },
@@ -1386,26 +1339,7 @@ private fun MoreMenu(model: PreviewViewModel, context: Context, onClimate: () ->
                 note = model.turntableHeldBy?.let { stringResource(turntableMessage(it)) },
             ) { model.setTurntable(!model.turntableOn) }
             ToggleItem(stringResource(R.string.menu_grid), ShellIcons.grid, model.viewer.grid, onWord = R.string.menu_grid_on, offWord = R.string.menu_grid_off) { model.setGrid(!model.viewer.grid) }
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.menu_tools), style = MaterialTheme.typography.bodyLarge) },
-                leadingIcon = { Icon(ShellIcons.view, contentDescription = null, modifier = Modifier.size(Sizes.icon)) },
-                onClick = {
-                    expanded = false
-                    context.onOpenSheet(Sheet.TOOLS)
-                },
-                colors = colors,
-                modifier = Modifier.heightIn(min = Sizes.touch),
-            )
-            if (!model.guestMode) DropdownMenuItem(
-                text = { Text(stringResource(R.string.menu_source), style = MaterialTheme.typography.bodyLarge) },
-                leadingIcon = { Icon(ShellIcons.page, contentDescription = null, modifier = Modifier.size(Sizes.icon)) },
-                onClick = {
-                    expanded = false
-                    context.onOpenSheet(Sheet.SOURCE)
-                },
-                colors = colors,
-                modifier = Modifier.heightIn(min = Sizes.touch),
-            )
+
         }
     }
 }

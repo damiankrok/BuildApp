@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="costs_form_search">Szukaj lub dodaj kategorię</string>
+    <string name="costs_form_create">Dodaj „%1$s”</string>
+    <string name="costs_form_minor_short">Drobne</string>
+    <string name="costs_form_suggested">%1$s · auto</string>
+    <string name="costs_form_automatic">Automatycznie · %1$s</string>
+    <string name="costs_form_quantity_hint">Wpisz u góry łączną kwotę za całość. Ilość służy do opisu i nie zmienia sumy.</string>
+    <string name="costs_form_close_picker">Zwiń</string>
+</resources>

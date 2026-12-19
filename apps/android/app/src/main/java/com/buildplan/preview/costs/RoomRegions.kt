@@ -213,6 +213,24 @@ class CostPlan(val storeys: List<StoreyPlan>, val regions: List<CostRegion>, pri
         return out.values.map { (ref, bp) -> RoomShare(ref, bp) }
     }
 
+    /** Preserve the equal split setting when regeneration only renamed the rooms.
+     * A merged region represents several original shares and needs their combined weight. */
+    fun resolveTarget(target: CostTarget.Rooms): CostTarget.Rooms {
+        val resolved = resolveShares(target.shares)
+        return CostTarget.Rooms(resolved, target.equalAmounts && resolved.size == target.shares.size)
+    }
+
+    /** Group money in the same order as [resolveShares]. Allocate the original invoice
+     * before merging the aliases, exactly as statistics do, to keep the last grosz in its room. */
+    fun resolveAmounts(target: CostTarget.Rooms, amount: Money): List<Money> {
+        val totals = linkedMapOf<String, Money>()
+        for ((share, part) in target.split(amount)) {
+            val identity = (resolve(share.room)?.ref ?: share.room).identity
+            totals.merge(identity, part, Money::plus)
+        }
+        return totals.values.toList()
+    }
+
     companion object {
         val NONE = CostPlan(emptyList(), emptyList(), emptyMap(), null)
 

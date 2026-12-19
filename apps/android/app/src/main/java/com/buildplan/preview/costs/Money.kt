@@ -40,6 +40,8 @@ data class Money(val minorUnits: Long, val currency: CurrencyCode) {
     }
 
     companion object {
+        private val plnSuffixes = listOf("zł", "zl", "PLN")
+        private val eurSuffixes = listOf("€", "EUR")
         private val groupedAmount = Regex("""[0-9]{1,3}(?: [0-9]{3})+(?:[.,][0-9]{0,2})?""")
 
         fun zero(currency: CurrencyCode): Money = Money(0L, currency)
@@ -55,13 +57,23 @@ data class Money(val minorUnits: Long, val currency: CurrencyCode) {
         /** The sum in [currency]; an empty list is that currency's zero. A different currency inside throws. */
         fun sum(amounts: Iterable<Money>, currency: CurrencyCode): Money = amounts.fold(zero(currency)) { acc, m -> acc + m }
 
+        internal fun withoutCurrencyLabel(text: String, currency: CurrencyCode): String {
+            val trimmed = text.trim()
+            // Strip at most one matching currency label. Never silently reinterpret PLN as EUR.
+            val suffix = when (currency) {
+                CurrencyCode.PLN -> plnSuffixes
+                CurrencyCode.EUR -> eurSuffixes
+            }.firstOrNull { trimmed.endsWith(it, ignoreCase = true) }
+            return if (suffix == null) trimmed else trimmed.dropLast(suffix.length).trimEnd()
+        }
+
         /**
          * What the owner typed as an amount ("128 450", "1 234,56", "12.5"), exactly, or null when it is not one.
          * Spaces (also non-breaking) group thousands; a comma or a dot is the decimal mark; at most the currency's
          * minor digits after it. No sign: a recorded cost is money paid. Overflow is not an amount either.
          */
         fun parse(text: String, currency: CurrencyCode = CurrencyCode.PLN): Money? {
-            val raw = text.trim().removeSuffix("zł").removeSuffix("zl").removeSuffix("PLN").trimEnd()
+            val raw = withoutCurrencyLabel(text,currency)
             val spaced = raw.replace(' ', ' ').replace(' ', ' ')
             if (' ' in spaced && !groupedAmount.matches(spaced)) return null
             val t = spaced.replace(" ", "")

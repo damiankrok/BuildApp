@@ -227,12 +227,14 @@ private fun CostRow(cost: Cost, custom: List<CostCategory.Custom>, choices: Cost
 @Composable
 private fun TargetLine(target: CostTarget.Rooms, choices: CostTargetChoices) {
     // K1 shares that land on one region (two rows of one open plan) are shown as that region, once
-    val shown = choices.plan.resolveShares(target.shares)
+    val resolved = choices.plan.resolveTarget(target)
+    val shown = resolved.shares
+    val equalRoomCount = if (resolved.equalAmounts) shown.size else 0
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
         shown.forEachIndexed { i, share ->
             if (i >= ROOMS_IN_ROW) return@forEachIndexed
             Box(Modifier.size(8.dp).background(RoomColors.of(i), CircleShape))
-            val words = if (shown.size > 1) "${roomLabel(share.room, choices)} ${percentText(share.basisPoints)} %" else roomLabel(share.room, choices)
+            val words = if (shown.size > 1) "${roomLabel(share.room, choices)} ${sharePercentText(share.basisPoints, equalRoomCount)} %" else roomLabel(share.room, choices)
             Text(words, style = MaterialTheme.typography.bodySmall, color = Palette.InkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         }
         if (shown.size > ROOMS_IN_ROW) Text("+${shown.size - ROOMS_IN_ROW}", style = MaterialTheme.typography.bodySmall, color = Palette.InkMuted, maxLines = 1)

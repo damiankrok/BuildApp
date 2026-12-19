@@ -222,8 +222,8 @@ class ProductFlowDeviceTest {
         val back = evidence.capture("09-back-to-now")
         evidence.fact("difference now vs back-to-now", Evidence.difference(nowShot, back, Evidence.modelRegion(back)))
 
-        // 10. The layers pane from the rail: progressive disclosure, the house behind it.
-        compose.onNode(hasText(evidence.string(R.string.tool_layers)) and hasClickAction()).performClick()
+        // 10. The layers pane from the bottom dock: progressive disclosure, the house behind it.
+        compose.onNode(hasText(evidence.string(R.string.dock_view_caption)) and hasClickAction()).performClick()
         evidence.awaitNode(hasText(evidence.string(R.string.layer_roof_off)) and hasClickAction())
         evidence.settleFrames(now)
         evidence.capture("10-layers-pane")
@@ -279,7 +279,7 @@ class ProductFlowDeviceTest {
         evidence.capture("13-menu")
 
         // 14. The source sheet from the menu: where the model came from, the technical figures folded.
-        compose.onAllNodes(hasText(evidence.string(R.string.menu_source)) and hasClickAction())[0].performClick()
+        compose.onAllNodes(hasText(evidence.string(R.string.switcher_source)) and hasClickAction())[0].performClick()
         // MARCOWKI-UI: a clean start opens the showcase, whose source says it is a demonstration model
         val showcaseNote = checkNotNull(preview.showcase) { "the build marks a showcase house" }.subtitle
         evidence.awaitNode(hasText(showcaseNote))

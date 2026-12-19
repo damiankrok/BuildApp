@@ -12,6 +12,7 @@ import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
@@ -52,55 +53,92 @@ sealed interface CostSave {
 class CostStore(private val dir: File) {
     private val lock = Any()
 
+    /** Avoid parsing the entire ledger again on every edit. Only a file we loaded
+     * successfully (including any necessary backup), or wrote ourselves, is trusted. */
+    private class Verified(val digest: ByteArray, val version: Int)
+    private val verified = mutableMapOf<HouseId, Verified>()
+    private fun fingerprint(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes)
+
     fun load(houseId: HouseId): CostLoad = synchronized(lock) {
         val file = fileFor(houseId)
+        verified.remove(houseId)
         if (!file.exists()) return CostLoad.Missing
         if (!file.isFile) return CostLoad.Corrupt("the record is not a regular file", null)
-        val text = try {
-            file.readText()
+        val bytes = try {
+            file.readBytes()
         } catch (e: IOException) {
             return CostLoad.Corrupt("the file could not be read: ${e.message}", null)
         }
-        val version = schemaVersionOf(text) ?: return CostLoad.Corrupt("not a costs record", moveAside(file))
+        val root = document(bytes) ?: return CostLoad.Corrupt("not a costs record", moveAside(file))
+        val version = versionOf(root) ?: return CostLoad.Corrupt("not a costs record", moveAside(file))
         if (version > CostBook.SCHEMA_VERSION) return CostLoad.Unsupported(version)
-        val stored = try {
-            JSON.decodeFromString(StoredBook.serializer(), text)
-        } catch (e: IllegalArgumentException) {
-            return CostLoad.Corrupt("not a costs record: ${e.message?.take(200)}", moveAside(file))
-        }
-        if (stored.houseId != houseId.value) return CostLoad.Corrupt("the record belongs to another house", moveAside(file))
-        val currency = CurrencyCode.entries.firstOrNull { it.name == stored.currency }
-            ?: return CostLoad.Corrupt("unknown currency '${stored.currency}'", moveAside(file))
-        val categories = stored.customCategories.mapNotNull { runCatching { it.toCategory() }.getOrNull() }.distinctBy { it.key }
-        val costs = stored.costs.mapNotNull { s -> try { s.toCost() } catch (e: IllegalArgumentException) { null } }
-            .filter { it.amount.currency == currency }
-            .distinctBy { it.id }
-        // All rows may be valid individually while their sum exceeds the currency range.
+        val result = decode(root, houseId)
+        if (result is CostLoad.Corrupt) return result.copy(keptAs = moveAside(file))
+        check(result is CostLoad.Loaded)
+        val kept = if (result.dropped > 0) copyAside(file) else null
+        if (result.dropped == 0 || kept != null) verified[houseId] = Verified(fingerprint(bytes), version)
+        return result.copy(keptAs = kept)
+    }
+
+    /** The envelope must be valid. A missing field or wrong type within one row
+     * should only exclude that row, just like an invalid date or room allocation. */
+    private fun decode(root: JsonObject, houseId: HouseId): CostLoad {
+        if (root["houseId"] != JsonPrimitive(houseId.value)) return CostLoad.Corrupt("the record belongs to another house", null)
+        val currency = CurrencyCode.entries.firstOrNull { JsonPrimitive(it.name) == root["currency"] }
+            ?: return CostLoad.Corrupt("unknown currency", null)
+        val rawCosts = root["costs"] as? JsonArray ?: return CostLoad.Corrupt("missing costs list", null)
+        val rawCategories = (root["customCategories"] ?: JsonArray(emptyList())) as? JsonArray
+            ?: return CostLoad.Corrupt("invalid categories list", null)
+        val categories = rawCategories.mapNotNull {
+            try {
+                JSON.decodeFromJsonElement(StoredCategory.serializer(), it).toCategory()
+            } catch (_: IllegalArgumentException) {
+                null
+            }
+        }.distinctBy { it.key }
+        val costs = rawCosts.mapNotNull {
+            try {
+                JSON.decodeFromJsonElement(StoredCost.serializer(), it).toCost().takeIf { cost -> cost.amount.currency == currency }
+            } catch (_: IllegalArgumentException) {
+                null
+            }
+        }.distinctBy { it.id }
         var remaining = Long.MAX_VALUE
         for (cost in costs) {
-            if (cost.amount.minorUnits > remaining) return CostLoad.Corrupt("total out of range", moveAside(file))
+            if (cost.amount.minorUnits > remaining) return CostLoad.Corrupt("total out of range", null)
             remaining -= cost.amount.minorUnits
         }
-        val dropped = stored.costs.size - costs.size + stored.customCategories.size - categories.size
-        val kept = if (dropped > 0) copyAside(file) else null
-        return CostLoad.Loaded(CostBook(houseId, costs, categories, currency), dropped, kept)
+        val dropped = rawCosts.size - costs.size + rawCategories.size - categories.size
+        return CostLoad.Loaded(CostBook(houseId, costs, categories, currency), dropped)
     }
 
     fun save(book: CostBook): CostSave = synchronized(lock) {
         val file = fileFor(book.houseId)
-        // A failed read or a file from a different house is not an empty slot.
+        try {
+            book.total
+        } catch (_: ArithmeticException) {
+            return CostSave.Failed("total out of range")
+        }
         val existing = if (file.exists()) {
             if (!file.isFile) return CostSave.Failed("the record is not a regular file")
-            try {
-                schemaVersionOf(file.readText(), book.houseId)
-                    ?: return CostSave.Failed("the existing record could not be verified")
+            val bytes = try {
+                file.readBytes()
             } catch (e: IOException) {
                 return CostSave.Failed("could not read the previous record: ${e.message}")
             }
+            val previous = verified[book.houseId]
+            if (previous != null) {
+                if (!previous.digest.contentEquals(fingerprint(bytes))) return CostSave.Failed("the record changed since it was opened")
+                previous.version
+            } else {
+                val root = document(bytes) ?: return CostSave.Failed("the existing record could not be verified")
+                val v = versionOf(root) ?: return CostSave.Failed("unknown record type")
+                if (v > CostBook.SCHEMA_VERSION) return CostSave.Failed("a newer app wrote this house's costs")
+                val prior = decode(root, book.houseId)
+                if (prior !is CostLoad.Loaded || prior.dropped > 0) return CostSave.Failed("the existing record needs recovery")
+                v
+            }
         } else null
-        if (existing != null && existing > CostBook.SCHEMA_VERSION) {
-            return CostSave.Failed("a newer app wrote this house's costs (schema $existing); it is not overwritten")
-        }
         return try {
             dir.mkdirs()
             // The first write over an older schema keeps that file beside it, once: the app that wrote it can no
@@ -110,14 +148,16 @@ class CostStore(private val dir: File) {
                 if (!old.exists()) file.copyTo(old)
             }
             val tmp = File(dir, "${file.name}.tmp")
+            val bytes = encode(book).toByteArray(Charsets.UTF_8)
             FileOutputStream(tmp).use { out ->
-                out.write(encode(book).toByteArray(Charsets.UTF_8))
+                out.write(bytes)
                 out.fd.sync()
             }
             if (!tmp.renameTo(file)) {
                 tmp.delete()
                 CostSave.Failed("could not replace ${file.name}")
             } else {
+                verified[book.houseId] = Verified(fingerprint(bytes), book.schemaVersion)
                 CostSave.Saved
             }
         } catch (e: IOException) {
@@ -153,14 +193,15 @@ class CostStore(private val dir: File) {
         null
     }
 
-    private fun schemaVersionOf(text: String, expected: HouseId? = null): Int? = try {
-        val root = JSON.parseToJsonElement(text) as? JsonObject
-        val schema = (root?.get("schema") as? JsonPrimitive)?.takeIf { it.isString }?.content
-        val owner = (root?.get("houseId") as? JsonPrimitive)?.takeIf { it.isString }?.content
-        if (schema != SCHEMA || (expected != null && owner != expected.value)) null
-        else (root["schemaVersion"] as? JsonPrimitive)?.intOrNull
-    } catch (e: IllegalArgumentException) {
+    private fun document(bytes: ByteArray): JsonObject? = try {
+        JSON.parseToJsonElement(bytes.toString(Charsets.UTF_8)) as? JsonObject
+    } catch (_: IllegalArgumentException) {
         null
+    }
+
+    private fun versionOf(root: JsonObject): Int? {
+        if (root["schema"] != JsonPrimitive(SCHEMA)) return null
+        return (root["schemaVersion"] as? JsonPrimitive)?.intOrNull?.takeIf { it > 0 }
     }
 
     companion object {
@@ -228,13 +269,20 @@ private data class StoredShare(
     }
 }
 
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
-private data class StoredTarget(val kind: String, val storeyKey: String? = null, val rooms: List<StoredShare>? = null) {
+private data class StoredTarget(
+    val kind: String,
+    val storeyKey: String? = null,
+    val rooms: List<StoredShare>? = null,
+    // Optional since schema 2. Old records always use their exact stored basis points.
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val equalAmounts: Boolean = false,
+) {
     fun toTarget(): CostTarget = when (kind) {
         "WHOLE_HOUSE" -> CostTarget.WholeHouse
         "OUTSIDE" -> CostTarget.Outside
         "STOREY" -> CostTarget.Storey(requireNotNull(storeyKey) { "a storey target without its storey" })
-        "ROOMS" -> CostTarget.Rooms(requireNotNull(rooms) { "a rooms target without rooms" }.map { it.toShare() })
+        "ROOMS" -> CostTarget.Rooms(requireNotNull(rooms) { "a rooms target without rooms" }.map { it.toShare() }, equalAmounts)
         else -> throw IllegalArgumentException("unknown target '$kind'")
     }
 
@@ -243,7 +291,7 @@ private data class StoredTarget(val kind: String, val storeyKey: String? = null,
             CostTarget.WholeHouse -> StoredTarget("WHOLE_HOUSE")
             CostTarget.Outside -> StoredTarget("OUTSIDE")
             is CostTarget.Storey -> StoredTarget("STOREY", storeyKey = t.storeyKey)
-            is CostTarget.Rooms -> StoredTarget("ROOMS", rooms = t.shares.map { StoredShare.of(it) })
+            is CostTarget.Rooms -> StoredTarget("ROOMS", rooms = t.shares.map { StoredShare.of(it) }, equalAmounts = t.equalAmounts)
         }
     }
 }

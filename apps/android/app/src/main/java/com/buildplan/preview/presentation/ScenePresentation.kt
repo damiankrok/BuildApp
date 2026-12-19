@@ -18,6 +18,7 @@ class ScenePresentation private constructor(
     val contact: ContactShadow.Shape?,
     internal val wallServices: Map<String, List<WallRun>>,
     internal val roomLights: List<RoomLight>,
+    internal val joins: RoofJunctions,
     internal val roomField: RoomIrradiance?,
     internal val garden: Garden?,
     internal val details: SeasonalDetails,
@@ -59,14 +60,15 @@ class ScenePresentation private constructor(
             val started = System.nanoTime()
             val edges = FeatureEdges.of(scene)
             val covers = RoofCover.of(scene, spec)
-            val plot = Plot.decode(scene.bounds, savedPlot)
+            val plot = FenceLine(scene).decode(savedPlot)
             val scenery = Scenery.of(scene, plot)
             val contact = ContactShadow.of(scene)
             val services = WallServices.of(scene)
             val garden = Garden.build(scene, plot, scenery)
             val exterior = garden?.exterior ?: ExteriorLighting.of(scene, scenery)
             val lamps = RoomLight.candidates(scene)
-            return ScenePresentation(edges, covers, scenery, contact, services, lamps, RoomIrradiance.bake(scene, lamps), garden, SeasonalDetails(scene), exterior,
+            val joins = RoofJunctions(scene)
+            return ScenePresentation(edges, covers, scenery, contact, services, lamps, joins, RoomIrradiance.bake(scene, lamps, joins), garden, SeasonalDetails(scene), exterior,
                 FacadeLightmap.bake(scene, exterior), (System.nanoTime() - started) / 1_000_000)
         }
     }

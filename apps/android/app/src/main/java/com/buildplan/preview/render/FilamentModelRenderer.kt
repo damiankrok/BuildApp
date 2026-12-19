@@ -505,7 +505,8 @@ class FilamentModelRenderer(
                 val entity = meshes.byId[o.id] ?: continue
                 for ((i,part) in o.parts.withIndex()) when (part.part) {
                     GeometryPart.WALL, GeometryPart.WALL_PANEL, GeometryPart.SURFACE_REGION,
-                    GeometryPart.DOOR_PANEL, GeometryPart.DOOR_LEAF -> garageFaces.add(entity.instances[i])
+                    GeometryPart.DOOR_PANEL, GeometryPart.DOOR_LEAF, GeometryPart.ROOF_TRIM,
+                    GeometryPart.LINEAR_SOLID, GeometryPart.BALCONY -> garageFaces.add(entity.instances[i])
                     else -> Unit
                 }
             }
@@ -1750,7 +1751,8 @@ class ModelEntities(
                 // v3.58.0: an element laid as pieces (a deck's boards, a terrace's slabs) says of every vertex which piece
                 // it belongs to, and its piece parts are drawn by the `pieces` material, which moves each as one
                 val pieceData = if (pieces !== opaque) com.buildplan.preview.presentation.Pieces.dataOf(obj) else null
-                val vertexBuffer = buildVertexBuffer(engine, obj.positions, obj.tangents, obj.vertexCount, pieceData)
+                val positions = presentation.joins.aligned[obj.id] ?: obj.positions
+                val vertexBuffer = buildVertexBuffer(engine, positions, obj.tangents, obj.vertexCount, pieceData)
                 val indexBuffer = buildIndexBuffer(engine, obj.vertexCount)
 
                 val instances = ArrayList<MaterialInstance>(obj.parts.size)
@@ -1772,7 +1774,8 @@ class ModelEntities(
                     for ((slot, i) in indices.withIndex()) slots[i] = slot
                     val entity = EntityManager.get().create()
                     val builder = RenderableManager.Builder(indices.size)
-                        .boundingBox(boxOf(obj.bounds))
+                        .lightChannel(1, obj.kind == "terrace" || obj.kind == "balcony" || obj.kind == "platform")
+                        .boundingBox(boxOf(if (positions === obj.positions) obj.bounds else obj.bounds.padded(0.05)))
                         .culling(true)
                         .castShadows(true)
                         .receiveShadows(true)
@@ -2314,6 +2317,7 @@ class StaticSurface(
             val entity = EntityManager.get().create()
             val bounds = Bounds(Vec3(footprint.minX, footprint.sheetY - 0.01, footprint.minZ), Vec3(footprint.maxX, footprint.sheetY + 0.01, footprint.maxZ))
             RenderableManager.Builder(1)
+                .lightChannel(1, true)
                 .boundingBox(ModelEntities.boxOf(bounds))
                 .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, 0, 6)
                 .material(0, instance)

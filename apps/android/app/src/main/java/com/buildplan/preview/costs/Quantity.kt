@@ -28,10 +28,13 @@ data class Quantity(val thousandths: Long, val unit: QuantityUnit) {
 
     companion object {
         const val SCALE = 1_000L
+        private val groupedQuantity = Regex("""[0-9]{1,3}(?: [0-9]{3})+(?:[.,][0-9]{0,3})?""")
 
         /** "12", "2,5", "0.125" → thousandths; null when it is not a positive number with at most three decimals. */
         fun parseThousandths(text: String): Long? {
-            val t = text.trim().replace(" ", "").replace(" ", "").replace(',', '.')
+            val spaced = text.trim().replace(' ', ' ').replace(' ', ' ')
+            if (' ' in spaced && !groupedQuantity.matches(spaced)) return null
+            val t = spaced.replace(" ", "").replace(',', '.')
             if (t.isEmpty()) return null
             val parts = t.split('.')
             if (parts.size > 2) return null

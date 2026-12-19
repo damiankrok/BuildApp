@@ -1,10 +1,13 @@
 package com.buildplan.preview.ui
 
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.buildplan.preview.costs.Cost
+import com.buildplan.preview.costs.CostCatalog
 import com.buildplan.preview.costs.CostCategory
+import com.buildplan.preview.costs.CostPlan
 import com.buildplan.preview.costs.CostTarget
 import com.buildplan.preview.costs.CostType
 import com.buildplan.preview.costs.CurrencyCode
@@ -37,7 +40,8 @@ class CostDraft(
     today: LocalDate,
     val currency: CurrencyCode = CurrencyCode.PLN,
     preset: CostPreset? = null,
-    initialTarget: CostTarget? = editing?.target ?: preset?.target,
+    private val initialTarget: CostTarget? = editing?.target ?: preset?.target,
+    private val savedPlan: CostPlan? = null,
 ) {
     var amountText by mutableStateOf(editing?.let { com.buildplan.preview.costs.MoneyText.editable(it.amount) } ?: "")
     var name by mutableStateOf(editing?.name ?: "")
@@ -54,31 +58,49 @@ class CostDraft(
     )
     var storeyKey by mutableStateOf((initialTarget as? CostTarget.Storey)?.storeyKey)
     var shares by mutableStateOf((initialTarget as? CostTarget.Rooms)?.shares ?: emptyList())
-    var type by mutableStateOf(editing?.type ?: preset?.type ?: CostType.MATERIAL)
-    var stage by mutableStateOf(editing?.stage ?: preset?.stageKey?.let { ConstructionStageKey.of(it) } ?: preset?.category?.defaultStage)
+    var equalAmounts by mutableStateOf((initialTarget as? CostTarget.Rooms)?.equalAmounts == true)
+        private set
 
-    /** False until the owner picks a stage: a category change then moves the stage to that category's suggestion. */
+    // A type or stage supplied by a filtered list or an edit survives category changes.
+    // New entries can return to suggestions, including after an explicit "Bez etapu".
+    private var fixedType by mutableStateOf(editing?.type ?: preset?.type)
+    val typeChosen: Boolean get() = fixedType != null
+    val suggestedType by derivedStateOf { CostCatalog.suggestedType(categoryKey, name) ?: CostType.MATERIAL }
+    val type: CostType get() = fixedType ?: suggestedType
+    private var fixedStage by mutableStateOf(if (editing != null) editing.stage else preset?.stageKey?.let { ConstructionStageKey.of(it) })
     var stageChosen by mutableStateOf(editing != null || preset?.stageKey != null)
+        private set
+    private var defaultStage by mutableStateOf(preset?.category?.defaultStage)
+    val suggestedStage by derivedStateOf {
+        CostCatalog.suggestedStage(categoryKey, name) ?: defaultStage
+    }
+    val stage: ConstructionStageKey? get() = if (stageChosen) fixedStage else suggestedStage
     var quantityText by mutableStateOf(editing?.quantity?.let { Quantity.format(it.thousandths) } ?: "")
     var unit by mutableStateOf(editing?.quantity?.unit)
     var note by mutableStateOf(editing?.note ?: "")
-    var moreOpen by mutableStateOf(editing?.let { it.quantity != null || it.note != null || it.type != CostType.MATERIAL } ?: (preset?.type != null))
+    var moreOpen by mutableStateOf(editing?.let { it.quantity != null || it.note != null } ?: false)
 
     // Capture once, including a target preselected by statistics or resolved from a legacy plan.
     // UI expansion, focus and explicit reselection of the same stage do not change the stored bill.
     private fun fields() = listOf(amountText, name, date, categoryKey, minor, targetKind, storeyKey,
-        shares, type, stage, quantityText, unit, note)
+        shares, equalAmounts, type, stage, quantityText, unit, note)
     private val initial = fields()
     val hasChanges: Boolean get() = fields() != initial
 
     var discardRequested by mutableStateOf(false)
     var deleteRequested by mutableStateOf(false)
 
-    val amount by androidx.compose.runtime.derivedStateOf { Money.parse(amountText, currency)?.takeIf { it.isPositive } }
+    val amount by derivedStateOf { Money.parse(amountText, currency)?.takeIf { it.isPositive } }
 
     // The accessible slider and the visible room amounts share the same exact allocation.
-    val splitAmounts by androidx.compose.runtime.derivedStateOf {
-        if (shares.isEmpty()) emptyList() else Shares.allocate(amount ?: Money.zero(currency), shares.map { it.basisPoints })
+    val splitAmounts by derivedStateOf {
+        val total = amount ?: Money.zero(currency)
+        val original = editing?.target as? CostTarget.Rooms
+        when {
+            shares.isEmpty() -> emptyList()
+            original != null && savedPlan != null && target == initialTarget -> savedPlan.resolveAmounts(original, total)
+            else -> Shares.allocate(total, shares.map { it.basisPoints }, equalAmounts)
+        }
     }
 
     val amountInvalid: Boolean get() = amountText.isNotBlank() && amount == null
@@ -89,16 +111,20 @@ class CostDraft(
 
     fun chooseCategory(category: CostCategory) {
         categoryKey = category.key
-        if (!stageChosen) stage = category.defaultStage
+        defaultStage = category.defaultStage
     }
 
     fun suggestStage(category: CostCategory?) {
+        defaultStage = category?.defaultStage
         stageChosen = false
-        stage = category?.defaultStage
+    }
+
+    fun chooseType(value: CostType?) {
+        fixedType = value
     }
 
     fun chooseStage(key: ConstructionStageKey?) {
-        stage = key
+        fixedStage = key
         stageChosen = true
     }
 
@@ -112,7 +138,7 @@ class CostDraft(
         val next = if (rooms.any { it.identity == room.identity }) rooms.filterNot { it.identity == room.identity } else rooms + room
         targetKind = TargetKind.ROOMS
         storeyKey = null
-        shares = Shares.reset(next)
+        resetShares(next)
     }
 
     /** The plan's exterior walls were tapped: the whole storey, or — tapped again — nothing. */
@@ -124,22 +150,34 @@ class CostDraft(
             targetKind = TargetKind.STOREY
             storeyKey = key
         }
-        shares = emptyList()
+        resetShares(emptyList())
     }
 
     /** "Cały dom" or "Na zewnątrz": the plan's selection is let go. */
     fun chooseKind(kind: TargetKind) {
         targetKind = kind
         if (kind != TargetKind.STOREY) storeyKey = null
-        if (kind != TargetKind.ROOMS) shares = emptyList()
+        if (kind != TargetKind.ROOMS) resetShares(emptyList())
+    }
+
+    private fun resetShares(rooms: List<RoomRef>) {
+        shares = Shares.reset(rooms)
+        equalAmounts = rooms.size >= 3 && Shares.FULL % rooms.size != 0
     }
 
     fun equalShares() {
-        shares = Shares.reset(shares.map { it.room })
+        resetShares(shares.map { it.room })
     }
 
+    val equalRoomCount: Int get() = if (equalAmounts) shares.size else 0
+
+    val splitIsEqual: Boolean get() = shares.isNotEmpty() &&
+        (equalAmounts || (Shares.FULL % shares.size == 0 && shares.all { it.basisPoints == Shares.FULL / shares.size }))
+
     fun setShareBasisPoints(bp: List<Int>) {
-        if (bp.size != shares.size || bp.sum() != Shares.FULL) return
+        if (bp.size != shares.size || bp.any { it !in 0..Shares.FULL } || bp.sum() != Shares.FULL) return
+        if (shares.indices.all { bp[it] == shares[it].basisPoints }) return
+        equalAmounts = false
         shares = shares.zip(bp).map { (s, p) -> RoomShare(s.room, p) }
     }
 
@@ -160,7 +198,7 @@ class CostDraft(
             TargetKind.HOUSE -> CostTarget.WholeHouse
             TargetKind.OUTSIDE -> CostTarget.Outside
             TargetKind.STOREY -> storeyKey?.let { CostTarget.Storey(it) }
-            TargetKind.ROOMS -> shares.takeIf { it.isNotEmpty() }?.let { CostTarget.Rooms(it) }
+            TargetKind.ROOMS -> shares.takeIf { it.isNotEmpty() }?.let { CostTarget.Rooms(it, equalAmounts) }
         }
 
     val canSave: Boolean get() = amount != null && categoryKey != null && target != null && !quantityInvalid
@@ -172,7 +210,10 @@ class CostDraft(
     fun toCost(id: String, nowMs: Long, fallbackName: String): Cost? {
         val money = amount ?: return null
         val key = categoryKey ?: return null
-        val t = target ?: return null
+        // A plan may consolidate several old table rooms into one polygon. Editing the
+        // note or date must not consolidate their historical assignments on disk.
+        val selected = target ?: return null
+        val t = if (editing != null && selected == initialTarget) editing.target else selected
         if (quantityInvalid) return null
         val n = name.trim().ifEmpty { fallbackName.trim() }.take(Cost.MAX_NAME).trim()
         if (n.isEmpty()) return null

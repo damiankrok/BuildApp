@@ -56,18 +56,21 @@ sealed interface CostTarget {
     /**
      * One room or several, in the order the owner picked them (that order gives each its colour and breaks ties when
      * groszy are shared out). The shares sum to exactly 10 000 bp.
+     * [equalAmounts] records a deliberate equal split. Without this flag the saved percentages
+     * are authoritative, even if they happen to match a rounded display of equal shares.
      */
-    data class Rooms(val shares: List<RoomShare>) : CostTarget {
+    data class Rooms(val shares: List<RoomShare>, val equalAmounts: Boolean = false) : CostTarget {
         init {
             require(shares.isNotEmpty()) { "a rooms target names at least one room" }
             require(shares.map { it.room.identity }.toSet().size == shares.size) { "a room appears once in a cost's split" }
-            require(shares.sumOf { it.basisPoints } == Shares.FULL) { "room shares sum to ${shares.sumOf { it.basisPoints }} bp, not ${Shares.FULL}" }
+            require(shares.sumOf { it.basisPoints.toLong() } == Shares.FULL.toLong()) { "room shares must sum to 100 %" }
+            require(!equalAmounts || shares.map { it.basisPoints } == Shares.equal(shares.size)) { "inconsistent equal room split" }
         }
 
         val rooms: List<RoomRef> get() = shares.map { it.room }
 
         /** Each room's part of [amount], exact to the grosz and summing to it ([Shares.allocate]). */
-        fun split(amount: Money): List<Pair<RoomShare, Money>> = shares.zip(Shares.allocate(amount, shares.map { it.basisPoints }))
+        fun split(amount: Money): List<Pair<RoomShare, Money>> = shares.zip(Shares.allocate(amount, shares.map { it.basisPoints }, equalAmounts))
     }
 
     /** Outside the house: the plot, the fence, the drive, the garden. */
@@ -134,9 +137,17 @@ object Shares {
         return List(n) { i -> base + if (i < rest) 1 else 0 }
     }
 
-    fun allocate(amount: Money, shares: List<Int>): List<Money> {
-        require(shares.isNotEmpty() && shares.all { it in 0..FULL } && shares.sum() == FULL) { "shares are 0..$FULL bp and sum to $FULL" }
+    fun allocate(amount: Money, shares: List<Int>, equalAmounts: Boolean = false): List<Money> {
+        require(shares.isNotEmpty() && shares.all { it in 0..FULL } && shares.sumOf { it.toLong() } == FULL.toLong()) { "shares are 0..$FULL bp and sum to $FULL" }
         require(!amount.isNegative) { "a split amount is not negative" }
+        if (equalAmounts) {
+            require(shares == equal(shares.size)) { "inconsistent equal room split" }
+            // Round once, in groszy. A third rounded to 33.34 % first would move
+            // an extra 6.66 zł into the first room on a 100 000 zł invoice.
+            val each = amount.minorUnits / shares.size
+            val extra = amount.minorUnits % shares.size
+            return List(shares.size) { i -> Money(each + if (i < extra) 1L else 0L, amount.currency) }
+        }
         // Divide before multiplying so even Long.MAX_VALUE groszy can be apportioned.
         val whole = amount.minorUnits / FULL
         val residual = shares.map { (amount.minorUnits % FULL) * it }

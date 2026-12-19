@@ -17,12 +17,11 @@ internal data class Plot(val shape: PlotShape, val west: Double, val east: Doubl
 
     fun encode() = listOf(shape.name, west, east, rear, front).joinToString("|")
 
-    fun move(edge: Int, delta: Double, bounds: Bounds): Plot {
-        val min = limits(bounds)
-        val v = doubleArrayOf(west, east, rear, front)
-        val lower = if (edge < 2) min.west else min.rear
-        v[edge] = (round((v[edge] + delta) * 2.0) / 2.0).coerceIn(lower, lower + 22.0)
-        return Plot(PlotShape.CUSTOM, v[0], v[1], v[2], v[3])
+    fun side(edge: Int) = when (edge) {
+        0 -> west
+        1 -> east
+        2 -> rear
+        else -> front
     }
 
     /** Intersection from a point inside the plot, in unit direction dx, dz. */
@@ -41,14 +40,14 @@ internal data class Plot(val shape: PlotShape, val west: Double, val east: Doubl
     }
 
     companion object {
-        private fun limits(b: Bounds): Plot {
+        private fun defaultLawn(b: Bounds): Plot {
             // Reserve room for the dog, the gate track and a clear strip next to the fence.
             val x = ceil(b.size.x * sqrt(0.5) + 2.4)
             val z = ceil(b.size.z * sqrt(0.5) + 2.4)
             return Plot(PlotShape.CUSTOM, x, x, z, z)
         }
         fun preset(b: Bounds, shape: PlotShape = PlotShape.ROUND): Plot {
-            val m = limits(b)
+            val m = defaultLawn(b)
             val r = max(b.size.x, b.size.z) * sqrt(0.5) + Scenery.RUN_CLEAR_M + Scenery.LAWN_BEYOND_M
             return when (shape) {
                 PlotShape.ROUND -> Plot(shape, r, r, r, r)
@@ -56,23 +55,6 @@ internal data class Plot(val shape: PlotShape, val west: Double, val east: Doubl
                 else -> Plot(shape, m.west + 3, m.east + 3, m.rear + 4, m.front + 4)
             }
         }
-        fun decode(b: Bounds, value: String?): Plot {
-            val fields = value?.split('|') ?: return preset(b)
-            val shape = PlotShape.entries.firstOrNull { it.name == fields.first() } ?: return preset(b)
-            if (shape != PlotShape.CUSTOM || fields.size != 5) return preset(b, shape)
-            // Snapping is an editing gesture. A round preset can leave three untouched
-            // radii that are not half-metres. Restoring them must not resize the plot.
-            val min = limits(b)
-            val radius = preset(b).east
-            val v = DoubleArray(4)
-            for (i in v.indices) {
-                val n = fields[i + 1].toDoubleOrNull()?.takeIf { it.isFinite() } ?: return preset(b)
-                val lower = if (i < 2) min.west else min.rear
-                v[i] = n.coerceIn(lower, max(lower + 22.0, ceil(radius)))
-            }
-            return Plot(shape, v[0], v[1], v[2], v[3])
-        }
-
         /** Finish grade, just below the ground-level threshold. Never infer it from a basement. */
         fun grade(scene: ModelScene): Double {
             val ground = scene.objects.filter { it.hasGeometry && it.levelId == scene.groundLevelId }

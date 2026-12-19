@@ -128,7 +128,7 @@ internal fun staticTriangles(
     instance.setParameter("reflectance", 0.4f)
     if (glow != null) instance.setParameter("emissive", glow[0], glow[1], glow[2])
     val entity = EntityManager.get().create()
-    RenderableManager.Builder(1)
+    RenderableManager.Builder(1).lightChannel(1, true)
         .boundingBox(ModelEntities.boxOf(bounds.padded(0.01)))
         .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, 0, count)
         .material(0, instance).castShadows(false).receiveShadows(true).build(engine, entity)

@@ -331,12 +331,14 @@ fragment {
         // Two soft cones on the mounting plane. Do not send an unshadowed spot through the pier.
         if (materialParams.sconce.w > 0.0) {
             highp vec3 d = getUserWorldPosition() - materialParams.sconce.xyz;
-            float y = abs(d.y) - 0.159;
-            float radius = 0.065 + max(0.0,y) * 0.424;
-            float cone = (1.0 - smoothstep(0.44, 1.0, abs(d.x) / radius)) *
-                (1.0 - smoothstep(0.18, 1.82, y)) * smoothstep(-0.02, 0.10, y);
-            float face = max(0.0, getWorldGeometricNormalVector().z) * (1.0 - smoothstep(0.025,0.09,abs(d.z)));
-            glow += materialParams.lampColour * cone * face * 1.06;
+            float h = abs(d.y) - 0.159;
+            float radius = 0.070 + max(0.0,h) * (d.y > 0.0 ? 0.49 : 0.40);
+            float across = abs(d.x) / radius;
+            float cone = (1.0 - smoothstep(0.06, 1.18, across)) * smoothstep(-0.02, 0.085, h);
+            float reach = d.y > 0.0 ? 1.42 : 1.36;
+            float falloff = (1.0 - smoothstep(reach * 0.58, reach, h)) / (1.0 + 2.85 * h * h);
+            float face = max(0.0, getWorldGeometricNormalVector().z) * (1.0 - smoothstep(0.04,0.12,abs(d.z)));
+            glow += materialParams.lampColour * cone * face * falloff * (d.y > 0.0 ? 0.68 : 0.51);
         }
         if (materialParams.roomGain > 0.0) {
             highp vec3 p = getUserWorldPosition();
@@ -350,12 +352,19 @@ fragment {
             if ((!slab || (normal.y > 0.85 && abs(y) < 0.18)) && y > -0.10) {
                 highp vec2 uv = (p.xz + normal.xz * 0.09 - rect.xy) * rect.zw;
                 uv.y = (slice.x + clamp(uv.y,0.004,0.996)) * slice.y;
-                vec3 light = texture(materialParams_roomLight, uv).rgb;
+                vec4 light = texture(materialParams_roomLight, uv);
+                // Ceilings terminate direct light even on a continuous parapet.
+                // Reject interpolated samples outside the room on this side of the wall.
+                float ceiling = light.a * 6.375 / max(light.g,0.015);
+                float inside = smoothstep(0.38,0.92,light.g) *
+                    (1.0 - smoothstep(ceiling - 0.22, ceiling, y));
                 float high = 1.0 - smoothstep(2.4,4.2,y);
                 float pool = slab ? 0.13 : 0.084;
                 pool += (slab ? 0.73 : 0.64 - 0.12 * abs(y - 1.6)) * light.r;
-                float exterior = slice.w == 1.0 ? 0.30 * light.b * max(0.0,1.0 - abs(y-1.25)*0.46) : 0.0;
-                glow += materialParams.lampColour * (pool * light.g * high + exterior) * materialParams.roomGain;
+                // Reflected window light fades before the base and the next storey.
+                float halo = smoothstep(0.03,0.65,y) * (1.0 - smoothstep(1.60,2.52,y));
+                float exterior = slice.w == 1.0 ? 0.105 * light.b * halo * (1.0 - abs(normal.y)) : 0.0;
+                glow += materialParams.lampColour * (pool * inside * high + exterior) * materialParams.roomGain;
             }
         }
         // Both storeys sample one continuous map. Each pair of channels represents one

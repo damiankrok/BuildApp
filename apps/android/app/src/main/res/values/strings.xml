@@ -11,7 +11,6 @@
     <string name="source_delete_action">Usuń ten dom z telefonu</string>
     <string name="house_analysis_failed_short">Analiza linku się nie powiodła — zobacz dlaczego</string>
     <string name="menu_this_house">Ten dom</string>
-    <string name="menu_source">Źródło modelu i analiza</string>
     <string name="menu_costs">Koszty</string>
     <string name="no_house_title">Na tym telefonie nie ma jeszcze żadnego domu</string>
     <string name="no_house_body">Wklej link do publicznej strony projektu domu. Aplikacja sprawdzi stronę, odczyta rysunki i zbuduje model, który zobaczysz w 3D — a Twój postęp budowy zapiszesz przy nim.</string>
@@ -192,10 +191,6 @@
     <string name="material_concrete">beton</string>
     <string name="material_glazing">szkło</string>
     <string name="material_chimney">obudowa komina</string>
-    <string name="layer_elements_show">Wybierz element z listy (%1$d)</string>
-    <string name="layer_elements_hide">Ukryj listę elementów (%1$d)</string>
-    <string name="view_zoom_in">Przybliż</string>
-    <string name="view_zoom_out">Oddal</string>
     <string name="inspector_dimensions">Wymiary (dł. × szer. × wys.)</string>
     <string name="inspector_model_name">Nazwa w modelu</string>
     <string name="inspector_model_kind">Rodzaj w modelu</string>
@@ -218,8 +213,6 @@
     <string name="a11y_zoom_out">Oddal</string>
     <string name="viewport_hint">Przeciągnij, by obrócić. Dwa palce przesuwają i przybliżają.</string>
     <string name="tool_look">Wygląd</string>
-    <string name="tool_layers">Warstwy</string>
-    <string name="tool_view">Widok</string>
     <string name="tool_fit">Dopasuj</string>
     <string name="tool_state_layers">Widoczne: %1$s</string>
     <string name="tool_look_light">Oświetlenie i barwy</string>
@@ -270,7 +263,6 @@
     <string name="glass_eco_hint">Panele bez rozmycia tła</string>
     <string name="menu_glass_live">na żywo</string>
     <string name="menu_glass_economy">oszczędne</string>
-    <string name="menu_effects_light">Lżejsze efekty HDR</string>
     <string name="look_sunlight">W słońcu</string>
     <string name="look_sunlight_description">Mocny kontrast i ciemne kontury, czytelne na budowie</string>
     <string name="look_technical">Techniczny</string>
@@ -281,8 +273,8 @@
     <string name="look_blueprint_description">Jasne linie na granatowym arkuszu</string>
     <!-- Grupy wyglądów w panelu Wygląd -->
     <string name="look_group_home">Dom</string>
-    <string name="look_group_study">Studium bryły</string>
-    <string name="look_group_technical">Rysunek techniczny</string>
+    <string name="look_group_study">Bryła</string>
+    <string name="look_group_technical">Techniczne</string>
     <!-- Wygląd w jednym słowie, które mieści się na przycisku listwy narzędzi przy skali czcionki 1,3 -->
     <string name="look_rail_cozy">Ciepły</string>
     <string name="look_rail_sunlight">Słońce</string>
@@ -306,7 +298,6 @@
     <string name="layer_rail_cutaway">Przekrój</string>
     <string name="layer_rail_isolated">Zaznaczony</string>
     <string name="layer_isolated">Tylko zaznaczony</string>
-    <string name="layer_isolated_needs_selection">Najpierw dotknij elementu modelu</string>
     <string name="layer_show_all">Pokaż wszystko</string>
     <!-- MARCOWKI-UI: what the layers hide, said at the foot of the house while it lasts -->
     <string name="layer_hidden_none">Widać cały dom</string>
@@ -323,9 +314,7 @@
 
     <string name="view_whole">Cały dom</string>
     <string name="view_isometric">Izometria</string>
-    <string name="view_isometric_detail">Trzy osie w równym skrócie, bez perspektywy</string>
     <string name="view_axonometric">Aksonometria</string>
-    <string name="view_axonometric_detail">Pod kątem 45°, bez perspektywy</string>
     <string name="view_front">Z przodu</string>
     <string name="view_rear">Z tyłu</string>
     <string name="view_left">Z lewej</string>
@@ -336,13 +325,6 @@
     <string name="view_stairs">Schody</string>
     <string name="view_entrance">Wejście</string>
     <string name="view_fit">Dopasuj do ekranu</string>
-    <string name="view_group_whole">Cały dom</string>
-    <string name="view_group_elevations">Elewacje</string>
-    <string name="view_group_above">Z góry</string>
-    <string name="view_group_parallel">Rzut równoległy</string>
-    <string name="view_group_places">Miejsca</string>
-    <string name="view_reset">Przywróć widok</string>
-    <string name="view_reset_detail">Cały dom, wszystkie warstwy, bez zaznaczenia</string>
 
     <!-- Szczegóły elementu -->
     <string name="inspector_close">Zamknij szczegóły</string>
@@ -841,15 +823,13 @@
     <string name="menu_grid">Siatka pod domem</string>
     <string name="menu_grid_on">włączona</string>
     <string name="menu_grid_off">wyłączona</string>
-    <string name="menu_tools">Wszystkie narzędzia</string>
-    <string name="tools_title">Widoki, warstwy i wygląd</string>
     <string name="tools_look">Wygląd modelu</string>
+    <string name="menu_source">Źródło modelu i analiza</string>
     <string name="dock_layers_open">Otwórz widok</string>
     <string name="dock_stages_open">Otwórz etapy</string>
     <string name="dock_stages">Etapy</string>
     <string name="dock_preview">Podgląd</string>
     <string name="layers_panel_title">Widok</string>
-    <string name="view_row">Widok</string>
     <string name="view_perspective">Perspektywa</string>
     <string name="view_custom">Własny kąt</string>
     <string name="stages_panel_title">Etapy budowy</string>
@@ -965,9 +945,6 @@
     <string name="costs_missing_amount">Wpisz kwotę brutto</string>
     <string name="costs_missing_category">Wybierz kategorię, aby zapisać koszt</string>
     <string name="costs_missing_target">Wybierz dom, piętro, pomieszczenie lub teren</string>
-    <string name="costs_stage_auto">Z kategorii</string>
-    <string name="costs_stage_manual">Wybrany</string>
-    <string name="costs_stage_suggest">Z kategorii · %1$s</string>
     <string name="costs_search">Szukaj w kosztach</string>
     <string name="costs_searching">Wyszukiwanie…</string>
     <string name="costs_no_results">Brak pasujących kosztów</string>
@@ -989,9 +966,6 @@
     <string name="costs_category_none">nie wybrano</string>
     <string name="costs_category_open">Pokaż kategorie</string>
     <string name="costs_category_close">Zwiń kategorie</string>
-    <string name="costs_category_custom">Własna kategoria</string>
-    <string name="costs_category_custom_label">Nazwa kategorii</string>
-    <string name="costs_category_custom_add">Dodaj</string>
     <string name="costs_minor">Drobne / akcesoria</string>
     <string name="costs_target">Na co</string>
     <string name="costs_target_house">Cały dom</string>
@@ -1102,10 +1076,10 @@
     <string name="costs_problem_dropped">Pominięto część uszkodzonych wpisów. Kopię pliku zachowano na telefonie.</string>
     <string name="costs_cat_formalities_design">Formalności i projekt</string>
     <string name="costs_cat_groundworks_foundations">Stan zero i fundamenty</string>
-    <string name="costs_cat_walls">Ściany (pustaki, zaprawa, nadproża)</string>
+    <string name="costs_cat_walls">Ściany i nadproża</string>
     <string name="costs_cat_floor_slab">Strop</string>
     <string name="costs_cat_roof">Dach</string>
-    <string name="costs_cat_windows_doors_gate">Okna, drzwi i brama</string>
+    <string name="costs_cat_windows_doors_gate">Okna, drzwi i brama garażowa</string>
     <string name="costs_cat_electrical">Elektryka</string>
     <string name="costs_cat_water_sewage">Woda i kanalizacja</string>
     <string name="costs_cat_heating">Ogrzewanie</string>
@@ -1118,10 +1092,10 @@
     <string name="costs_cat_painting">Malowanie</string>
     <string name="costs_cat_kitchen_fitted_furniture">Kuchnia i zabudowy</string>
     <string name="costs_cat_garage">Garaż</string>
-    <string name="costs_cat_site_garden">Teren i ogród</string>
+    <string name="costs_cat_site_garden">Ogród, podjazd i ogrodzenie</string>
     <string name="costs_cat_equipment_tools">Sprzęt i narzędzia</string>
-    <string name="costs_cat_transport">Transport</string>
-    <string name="costs_cat_site_utilities">Media na budowie</string>
+    <string name="costs_cat_transport">Dostawy i przewóz</string>
+    <string name="costs_cat_site_utilities">Prąd i woda na budowie</string>
     <string name="costs_cat_unknown">Kategoria spoza katalogu</string>
     <plurals name="costs_list_count">
         <item quantity="one">%d wpis</item>
@@ -1176,7 +1150,11 @@
     <string-array name="plot_edges">
         <item>Lewa</item><item>Prawa</item><item>Tył</item><item>Przód</item>
     </string-array>
-    <string name="plot_hint">Przesuń granicę palcem lub użyj przycisków. Wymiary są poglądowe. Dotknij bramy na modelu, aby ją przesunąć.</string>
+    <string name="plot_at_wall">0 m</string>
+    <string name="plot_distance">%1$s · %2$.1f m od ściany</string>
+    <string name="plot_wall_anchor">%1$s · mocowanie przy ścianie</string>
+    <string name="plot_round_info">Zmiana odległości utworzy własny prostokąt</string>
+    <string name="plot_hint">Dotknij krawędzi i wybierz odległość lub przeciągnij ją. Przy 0 m ściana zastąpi przęsła. Wymiary są poglądowe.</string>
     <string name="plot_save">Zastosuj</string>
     <string name="plot_cancel">Anuluj</string>
     <string name="plot_activate">Zastosowanie włączy widok działki i „Żywy dom”.</string>

@@ -151,7 +151,10 @@ internal class ExteriorFixtures(private val circuit: Circuit, private val fixtur
             for ((p, d, intensity, range, degrees) in geometry.beams) {
                 val id = EntityManager.get().create()
                 val angle = Math.toRadians(degrees).toFloat()
+                // Decorative spill belongs to the garden and projecting platforms.
+                // The building envelope receives the occlusion-aware baked wash.
                 LightManager.Builder(LightManager.Type.SPOT)
+                    .lightChannel(0, false).lightChannel(1, true)
                     .position(p.x.toFloat(), p.y.toFloat(), p.z.toFloat())
                     .direction(d.x.toFloat(), d.y.toFloat(), d.z.toFloat())
                     .color(rgb[0], rgb[1], rgb[2])

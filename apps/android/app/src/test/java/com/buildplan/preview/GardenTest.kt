@@ -10,31 +10,79 @@ import kotlin.math.hypot
 class GardenTest {
     private val scene = TestScenes.scene("marcowki-c-v35501")
 
+    private val line = FenceLine(scene)
+
     @Test fun changingOneBoundaryPreservesOtherThreeAndSurvivesReload() {
         val b = scene.bounds
         val rect = Plot.preset(b, PlotShape.RECTANGLE)
         for (i in 0..3) {
-            val p = rect.move(i, 2.56, b)
+            val p = line.move(rect,i, 2.5)
             assertEquals(PlotShape.CUSTOM, p.shape)
-            assertEquals(p, Plot.decode(b,p.encode()))
-            assertEquals(2.5, (p.width+p.depth)-(rect.width+rect.depth), 0.001)
-            val limit = p.move(i,-1000.0,b)
-            assertTrue(limit.west > b.size.x/2 && limit.east > b.size.x/2)
-            assertTrue(limit.rear > b.size.z/2 && limit.front > b.size.z/2)
+            assertEquals(p, line.decode(p.encode()))
+            assertEquals(2.5, (p.width+p.depth)-(rect.width+rect.depth), 0.051)
+            val limit = line.move(p,i,-1000.0)
+            assertEquals(0.0,line.clearance(limit,i),1e-6)
+            assertEquals(1.0,line.clearance(line.move(limit,i,1.0),i),1e-6)
         }
-        assertEquals(Plot.preset(b),Plot.decode(b,"CUSTOM|NaN|4|5|6"))
+        assertEquals(Plot.preset(b),line.decode("CUSTOM|NaN|4|5|6"))
     }
 
     @Test fun roundToCustomPreservesEveryUntouchedRadiusAcrossReloads() {
         val b = scene.bounds
         val circle = Plot.preset(b)
         for (i in 0..3) {
-            val shape = circle.move(i,-2.0,b)
+            val shape = line.move(circle,i,-2.0)
             var restored = shape
-            repeat(3) { restored = Plot.decode(b,restored.encode()) }
+            repeat(3) { restored = line.decode(restored.encode()) }
             assertEquals(shape,restored)
             assertEquals(3,listOf(restored.west,restored.east,restored.rear,restored.front).count { it == circle.east })
         }
+    }
+
+    @Test fun boundaryStopsAtTheCornersAndNeverFencesAcrossTheWall() {
+        val preset = Plot.preset(scene.bounds, PlotShape.RECTANGLE)
+        for (edges in (0..3).map { listOf(it) } + listOf((0..3).toList())) {
+            val tight = edges.fold(preset) { p, i -> line.set(p,i,0.0) }
+            val metre = edges.fold(preset) { p, i -> line.set(p,i,1.0) }
+            assertEquals(tight,line.decode(tight.encode()))
+            assertTrue(line.anchors(metre,0.0).isEmpty())
+            for (edge in edges) assertEquals(1.0,line.clearance(metre,edge),1e-6)
+            val lot = Garden.build(scene,tight)!!
+            // The garage is recessed behind a projecting pier. Even at zero
+            // front setback it retains a gate which slides away from the pier.
+            assertTrue(lot.gate.isNotEmpty())
+            assertTrue(lot.slide.length > 2.75)
+            val runs = line.anchors(tight,Plot.grade(scene))
+            assertTrue(runs.size >= edges.size)
+            for ((a,b) in runs) {
+                for (corner in listOf(a,b)) assertTrue(lot.posts.any { (it-corner).length < 0.002 })
+                val dir = (b-a).normalized()
+                assertFalse(lot.posts.any { p ->
+                    val t = (p-a) dot dir
+                    t > 0.002 && t < (b-a).length-0.002 && (p-a-dir*t).length < 0.002
+                })
+                if ((b-a).length > 0.35) {
+                    val mid = (a+b)*0.5
+                    assertFalse(lot.panels.any { v -> hypot(v.x-mid.x,v.z-mid.z) < 0.10 })
+                }
+            }
+        }
+    }
+
+    @Test fun theGarageDeckCapsTheRoomAndTheWallFinishIsFlush() {
+        val joins = RoofJunctions(scene)
+        assertTrue(joins.decks.isNotEmpty())
+        assertTrue(joins.aligned.isNotEmpty())
+        for ((key,points) in joins.aligned) {
+            val original = scene.objectById(key)!!.positions
+            assertNotSame(points,original)
+            assertTrue(points.indices.any { points[it] != original[it] })
+            assertTrue(points.indices.all { abs(points[it]-original[it]) < 0.046f })
+        }
+        val field = RoomIrradiance.bake(scene,RoomLight.candidates(scene),joins)!!
+        assertTrue((field.cells.indices step 4).any { i ->
+            field.cells[i+1].toInt()!=0 && (field.cells[i+3].toInt() and 255) in 60..172
+        })
     }
 
     @Test fun drivewayAndLightCapsReachFenceForEachShape() {

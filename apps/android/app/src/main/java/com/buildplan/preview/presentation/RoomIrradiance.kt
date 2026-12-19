@@ -16,7 +16,7 @@ internal class RoomIrradiance private constructor(
 
     companion object {
         const val SIDE = 160
-        fun bake(scene: ModelScene, lamps: List<RoomLight>): RoomIrradiance? {
+        fun bake(scene: ModelScene, lamps: List<RoomLight>, joins: RoofJunctions = RoofJunctions(scene)): RoomIrradiance? {
             val b = scene.bounds
             if (lamps.isEmpty() || b.size.x < 0.2 || b.size.z < 0.2) return null
             val rooms = lamps.groupBy { it.owner }.entries.mapNotNull { (id, lights) ->
@@ -37,6 +37,7 @@ internal class RoomIrradiance private constructor(
             for ((i, entry) in rooms.withIndex()) {
                 val group = entry.value
                 levels[entry.key] = Floor(i, group.first().second, group.flatMap { it.third })
+                val overhead = joins.decks.filter { it.min.y - group.first().second in 1.5..6.3 }
                 for ((region, floor, sources) in group) {
                     val box = region.bounds
                     for (v in iz(box.minZ)..iz(box.maxZ)) for (u in ix(box.minX)..ix(box.maxX)) {
@@ -53,6 +54,14 @@ internal class RoomIrradiance private constructor(
                         val at = ((i * SIDE + v)*SIDE + u)*4
                         data[at] = (255 * min(energy,1.0)).roundToInt().toByte()
                         data[at+1] = 255.toByte()
+                        // The room can end below the top of a parapet. Pack its
+                        // ceiling in the unused alpha channel (2.5 cm per step).
+                        var ceiling = 6.375
+                        for (deck in overhead) {
+                            if (x in deck.min.x-0.08..deck.max.x+0.08 && z in deck.min.z-0.08..deck.max.z+0.08)
+                                ceiling = min(ceiling, deck.min.y-floor)
+                        }
+                        data[at+3] = (40*ceiling).roundToInt().coerceIn(0,255).toByte()
                     }
                 }
                 // Outside the room footprint retain a small halo at the reveal.

@@ -131,7 +131,7 @@ class VerticalSliceDeviceTest {
         assertEquals(SceneSourceKind.DOWNLOADED, preview.scenes.first { it.key == scene.key }.source)
 
         // The source sheet says what the analysis left open, in the same words as the result.
-        evidence.openMenu(compose, evidence.string(R.string.menu_source))
+        evidence.openMenu(compose, evidence.string(R.string.switcher_source))
         evidence.awaitNode(hasText(evidence.string(if (limited) R.string.house_status_limited else R.string.house_status_ready)))
         if (limited) evidence.awaitNode(hasText(evidence.string(R.string.analyzer_details)))
         evidence.capture("04-source-sheet")
