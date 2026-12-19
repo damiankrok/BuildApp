@@ -12,6 +12,11 @@
 
 ## Current summary (read first)
 
+- **Android 1404, rewizja `31066eb`**. Marcówki mają edytor działki, ogrodzenie, przesuwną bramę, podjazd, kolor światła, barierkę przy schodach, śnieg i dym obliczany na GPU.
+  Oświetlenie wnętrz uwzględnia obrysy pomieszczeń. W 1404 poprawiono odczyt zmienionych granic i kontrast dymu.
+  Przeszło 759 testów, 3 pominięto. Lint zgłosił 0 błędów. Na emulatorze Androida 13 sprawdzono 1403. Wydajność na telefonie pozostaje do zmierzenia.
+  [Raport, suma SHA-256 i instrukcja sprawdzenia](stage-reports/MARCOWKI_ANDROID_1404.md).
+
 - **Android 1402, rewizja `2b897a4`**. Po zmroku lampy oświetlają również zamknięte pokoje. Od środka szyby pokazują ogród, a ciepły odblask od zewnątrz słabnie przy otwieraniu.
   Oświetlenie elewacji korzysta ze wspólnej mapy obu kondygnacji i ośmiu grup opraw. Fala dachówek odsłania ciepłe prześwity.
   Testy JVM i lint przeszły. Ocena na telefonie pozostaje otwarta.
