@@ -9,6 +9,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
@@ -82,14 +86,22 @@ fun FoldingRule(
     description: String = "",
     stateText: String = "",
     stopName: (Int) -> String = { "" },
+    /** In the viewport the rail unfolds from the stages button. Other screens keep the numbered rule. */
+    unfold: (() -> Float)? = null,
+    origin: Float = 0.5f,
+    playback: Boolean = false,
 ) {
     val stopCount = stages.size + 1
     val haptics = LocalHapticFeedback.current
     val motion = LocalMotionPolicy.current
-    val measurer = rememberTextMeasurer()
+    val floating = unfold != null
+    var finger by remember(stopCount) { mutableFloatStateOf(-1f) }
     val scrub by rememberUpdatedState(onScrub)
-    val previewTarget = (previewStop ?: nowStop ?: 0).toFloat()
-    val cursorAt by animateFloatAsState(previewTarget, motion.settle(), label = "ruleCursor")
+    val here = previewStop ?: nowStop ?: if (floating) stages.size else 0
+    val previewTarget = here.toFloat()
+    // A drag follows the finger in draw. When released, snap to its nearest stop immediately.
+    val cursorAt = if (floating && !playback) null else
+        animateFloatAsState(previewTarget, motion.settle(), label = "ruleCursor")
 
     val interaction = if (onScrub == null) {
         Modifier
@@ -97,38 +109,44 @@ fun FoldingRule(
         Modifier
             // A drag along the axis at the screen's edge is the axis's, not the system's Back (round D).
             .systemGestureExclusion()
-            .pointerInput(stopCount) {
+            .pointerInput(stopCount, floating) {
                 awaitEachGesture {
                     // A touch something above already took (a panel not yet live) is not a scrub (round D).
                     val down = awaitFirstDown()
                     down.consume()
-                    var last = stopAt(down.position.x, size.width.toFloat(), stopCount, density)
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    scrub?.invoke(last)
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        if (!change.pressed || change.isConsumed) break
-                        change.consume()
-                        val at = stopAt(change.position.x, size.width.toFloat(), stopCount, density)
-                        if (at != last) {
-                            last = at
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            scrub?.invoke(at)
+                    fun point(x: Float): Int {
+                        if (!floating) return stopAt(x, size.width.toFloat(), stopCount, density)
+                        finger = railStop(x, size.width.toFloat(), stopCount, density)
+                        return finger.roundToInt()
+                    }
+                    try {
+                        var last = point(down.position.x)
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        scrub?.invoke(last)
+                        while (true) {
+                            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed || change.isConsumed) break
+                            change.consume()
+                            val at = point(change.position.x)
+                            if (at != last) {
+                                last = at
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                scrub?.invoke(at)
+                            }
                         }
+                    } finally {
+                        finger = -1f
                     }
                 }
             }
             .semantics {
                 contentDescription = description
                 stateDescription = stateText
-                val current = (previewStop ?: nowStop ?: 0).toFloat()
-                progressBarRangeInfo = ProgressBarRangeInfo(current, 0f..(stopCount - 1).toFloat(), steps = stopCount - 2)
+                progressBarRangeInfo = ProgressBarRangeInfo(previewTarget, 0f..(stopCount - 1).toFloat(), steps = (stopCount - 2).coerceAtLeast(0))
                 setProgress { value ->
                     scrub?.invoke(value.roundToInt().coerceIn(0, stopCount - 1))
                     true
                 }
-                val here = (previewStop ?: nowStop ?: 0)
                 customActions = buildList {
                     if (here > 0) add(CustomAccessibilityAction(stopName(here - 1)) { scrub?.invoke(here - 1); true })
                     if (here < stopCount - 1) add(CustomAccessibilityAction(stopName(here + 1)) { scrub?.invoke(here + 1); true })
@@ -137,13 +155,21 @@ fun FoldingRule(
             }
     }
 
+    if (unfold != null) {
+        Canvas(modifier.fillMaxWidth().height(56.dp).then(interaction)) {
+            val held = finger >= 0f
+            drawStageRail(stopCount, nowStop, if (held) finger else cursorAt?.value ?: previewTarget, held, origin, unfold())
+        }
+        return
+    }
+    val measurer = rememberTextMeasurer()
     // Tall enough for the numerals at the owner's font scale: a fixed height dropped them.
     val density = LocalDensity.current
     val numeralHeight = remember(measurer, density) { with(density) { measurer.measure("15", Measure.numeral).size.height.toDp() } }
     val ruleHeight = maxOf(height, NUMERAL_TOP + numeralHeight + 2.dp)
     Box(modifier.fillMaxWidth().height(ruleHeight).then(interaction)) {
         Canvas(Modifier.fillMaxWidth().height(ruleHeight)) {
-            drawRule(stages, nowStop, previewStop?.let { cursorAt }, measurer)
+            drawRule(stages, nowStop, previewStop?.let { cursorAt?.value }, measurer)
         }
     }
 }
@@ -271,4 +297,54 @@ private fun tag(x: Float, top: Float, h: Float, d: Float): Path = Path().apply {
     lineTo(x, top + h)
     lineTo(x - half, top + h * 0.45f)
     close()
+}
+
+
+/** Give the end stops a thumb radius of space. Use the same inset for drawing, taps and dragging. */
+private fun railInset(width: Float, density: Float) = minOf(19f * density, width * 0.25f)
+
+internal fun railStop(x: Float, width: Float, count: Int, density: Float): Float {
+    if (width <= 0f || count <= 1) return 0f
+    val pad = railInset(width, density)
+    return ((x - pad) / (width - 2f * pad)).coerceIn(0f, 1f) * (count - 1)
+}
+
+internal fun railX(stop: Float, width: Float, count: Int, density: Float): Float {
+    if (count <= 1) return width / 2f
+    val pad = railInset(width, density)
+    return pad + (width - 2f * pad) * (stop / (count - 1)).coerceIn(0f, 1f)
+}
+
+private fun DrawScope.drawStageRail(count: Int, saved: Int?, cursor: Float, held: Boolean, origin: Float, progress: Float) {
+    val p = smoothstep(progress)
+    if (p <= 0f) return
+    val source = size.width * origin
+    fun position(stop: Float) = Offset(lerp(source, railX(stop, size.width, count, density), p), center.y)
+    val left = position(0f)
+    val right = position((count - 1).toFloat())
+    val thumb = position(cursor)
+    val ink = Color(0xff102630)
+    val edge = Offset(0f, 2.dp.toPx())
+    fun track(color: Color, width: Float, end: Offset = right, offset: Offset = Offset.Zero) =
+        drawLine(color, left + offset, end + offset, width * density, StrokeCap.Round)
+    track(ink.copy(alpha = 0.19f), 14f, offset = edge)
+    track(ink.copy(alpha = 0.76f), 11f)
+    track(Color.White.copy(alpha = 0.71f), 8f)
+    track(Palette.Accent, 8f, thumb)
+    track(Color.White.copy(alpha = 0.58f), 1f, offset = -edge)
+    repeat(count) { i ->
+        val xy = position(i.toFloat())
+        if (saved == i) {
+            drawCircle(ink, 5.dp.toPx() * p, xy)
+            drawCircle(Color.White, 3.dp.toPx() * p, xy)
+        } else {
+            drawCircle(ink.copy(alpha = 0.58f), 1.35.dp.toPx() * p, xy)
+        }
+    }
+    val radius = (if (held) 17.dp else 15.dp).toPx() * p
+    drawCircle(ink.copy(alpha = 0.32f), radius + 1.dp.toPx(), thumb + edge)
+    drawCircle(Color.White.copy(alpha = 0.94f), radius, thumb)
+    drawCircle(ink.copy(alpha = 0.48f), radius, thumb, style = Stroke(1.dp.toPx()))
+    drawCircle(Palette.GlassAction, radius * 0.53f, thumb)
+    drawCircle(Palette.Accent, radius * 0.34f, thumb)
 }

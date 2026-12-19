@@ -33,6 +33,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.random.Random
 
+/** The same daylight decision travels with the model, including its statistics. */
+internal val LocalSceneBright = staticCompositionLocalOf { true }
 internal val LocalBrightGlass = staticCompositionLocalOf { false }
 
 @Composable
@@ -43,6 +45,15 @@ internal fun glassMuted() = if (LocalBrightGlass.current) Palette.GlassMuted els
 
 @Composable
 internal fun glassAccent() = if (LocalBrightGlass.current) Palette.GlassAccent else Palette.Accent
+
+// Android popups live in a separate window without the model texture.
+@Composable internal fun glassPopup() = if (LocalBrightGlass.current) Palette.GlassReading.copy(alpha = 0.98f) else Palette.Sheet
+@Composable internal fun glassWash() = if (LocalBrightGlass.current) Palette.GlassAction.copy(alpha = 0.13f) else Palette.AccentWash
+@Composable internal fun glassLine() = glassInk().copy(alpha = 0.14f)
+@Composable internal fun glassFill() = glassInk().copy(alpha = 0.065f)
+@Composable internal fun glassAction() = if (LocalBrightGlass.current) Palette.GlassAction else Palette.Accent
+@Composable internal fun glassOnAction() = if (LocalBrightGlass.current) Color.White else Palette.OnAccent
+@Composable internal fun glassError() = if (LocalBrightGlass.current) Color(0xff842619) else Palette.Error
 
 /** Glass with an optional live filter over the 3D viewport. Content stays sharp above the filter. */
 @Composable
@@ -58,6 +69,7 @@ fun GlassSurface(
      */
     liquid: Boolean = true,
     bright: Boolean = false,
+    reading: Boolean = false,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val glass = rememberLiquidGlass(liquid)
@@ -65,7 +77,7 @@ fun GlassSurface(
         modifier = modifier
             .solidToFinger()
             .placeLiquid(glass)
-            .matteGlass(shape, { if (bright) Palette.GlassLight else tint }, rim, { depth }, liquid = glass, clearFinish = { bright }),
+            .matteGlass(shape, { if (!bright) tint else if (reading) Palette.GlassReading else Palette.GlassLight }, rim, { depth }, liquid = glass, clearFinish = { bright }),
     ) {
         CompositionLocalProvider(LocalBrightGlass provides bright) { content() }
     }
@@ -179,8 +191,8 @@ private fun Path.addOutline(outline: Outline) {
 }
 
 /** How many rings the depth is drawn with, and how dark it is at the shape's edge. */
-private const val DEPTH_RINGS = 8
-private const val DEPTH_ALPHA = 0.55f
+private const val DEPTH_RINGS = 4
+private const val DEPTH_ALPHA = 0.32f
 
 /** The grain's strength: felt, not seen. */
 private const val GRAIN_ALPHA = 0.07f

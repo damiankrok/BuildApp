@@ -45,13 +45,13 @@ internal fun StatisticsBar(
     var menu by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.s),
         verticalAlignment = Alignment.CenterVertically) {
-        GlassSurface(bright = true, shape = CircleShape) {
+        GlassSurface(bright = LocalSceneBright.current, tint = Palette.GlassNight, shape = CircleShape) {
             IconButton(onClick = onLeft) {
                 Icon(if (goBack) ShellIcons.back else ShellIcons.close,
                     stringResource(if (goBack) R.string.stats_back else R.string.stats_exit), tint = glassInk())
             }
         }
-        GlassSurface(Modifier.weight(1f), bright = true, shape = RoundedCornerShape(Radius.pill)) {
+        GlassSurface(Modifier.weight(1f), bright = LocalSceneBright.current, tint = Palette.GlassNight, shape = RoundedCornerShape(Radius.pill)) {
             val scroll = rememberScrollState()
             Row(Modifier.fillMaxWidth().selectableGroup().fadeContentPastEnd(scroll).horizontalScroll(scroll),
                 horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -62,9 +62,9 @@ internal fun StatisticsBar(
                     Box(Modifier.bringIntoViewRequester(bring)
                         .selectable(active, role = Role.Tab) { onFocus(StatisticsFocus(level)) }
                         .heightIn(min = Sizes.touch).widthIn(min = Sizes.touch).padding(3.dp)
-                        .clip(CircleShape).background(if (active) Color(0xFF006453) else Color.Transparent)
+                        .clip(CircleShape).background(if (active) glassAction() else Color.Transparent)
                         .padding(horizontal = Space.s), contentAlignment = Alignment.Center) {
-                        Text(name, maxLines = 1, color = if (active) Color.White else glassInk(),
+                        Text(name, maxLines = 1, color = if (active) glassOnAction() else glassInk(),
                             style = MaterialTheme.typography.labelLarge)
                     }
                 }
@@ -73,25 +73,25 @@ internal fun StatisticsBar(
             }
         }
         Box {
-            GlassSurface(bright = true, shape = CircleShape) {
+            GlassSurface(bright = LocalSceneBright.current, tint = Palette.GlassNight, shape = CircleShape) {
                 val current = stringResource(layout.label)
                 IconButton(onClick = { menu = true }, modifier = Modifier.semantics { stateDescription = current }) {
                     Icon(ShellIcons.more, stringResource(R.string.home_layout), tint = glassInk())
                 }
             }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false },
-                containerColor = Palette.Sheet, shape = RoundedCornerShape(Radius.tile)) {
+                containerColor = glassPopup(), shape = RoundedCornerShape(Radius.tile)) {
                 for (item in StatisticsLayout.entries) {
                     DropdownMenuItem(
-                        text = { Text(stringResource(item.label), color = Palette.Ink) },
-                        trailingIcon = { if (layout == item) Icon(ShellIcons.check, null, tint = Palette.Accent) },
+                        text = { Text(stringResource(item.label), color = glassInk()) },
+                        trailingIcon = { if (layout == item) Icon(ShellIcons.check, null, tint = glassAccent()) },
                         modifier = Modifier.semantics { selected = item == layout },
                         onClick = { menu = false; onLayout(item) },
                     )
                 }
-                DropdownMenuItem(text = { Text(stringResource(R.string.stats_reset_view), color = Palette.Ink) },
+                DropdownMenuItem(text = { Text(stringResource(R.string.stats_reset_view), color = glassInk()) },
                     onClick = { menu = false; onFit() })
-                if (goBack) DropdownMenuItem(text = { Text(stringResource(R.string.stats_exit), color = Palette.Ink) },
+                if (goBack) DropdownMenuItem(text = { Text(stringResource(R.string.stats_exit), color = glassInk()) },
                     onClick = { menu = false; onClose() })
             }
         }
@@ -117,7 +117,7 @@ internal fun ScopeNavigator(
     Row(Modifier.fillMaxWidth().then(swipe).heightIn(min = 68.dp)
         .padding(horizontal = if (canStep) 0.dp else Space.l), verticalAlignment = Alignment.CenterVertically) {
         if (canStep) IconButton(onClick = { step(-1) }) {
-            Icon(ShellIcons.chevronRight, stringResource(R.string.stats_previous_room), Modifier.rotate(180f), tint = Palette.Accent)
+            Icon(ShellIcons.chevronRight, stringResource(R.string.stats_previous_room), Modifier.rotate(180f), tint = glassAccent())
         }
         val text = remember(amount) { MoneyText.format(amount) }
         val stack = narrow || text.length >= 13
@@ -128,15 +128,15 @@ internal fun ScopeNavigator(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 androidx.compose.animation.Crossfade(title, Modifier.weight(1f, fill = false),
                     animationSpec = LocalMotionPolicy.current.enter(), label = "roomTitle") { value ->
-                    Text(value, color = Palette.Ink,
+                    Text(value, color = glassInk(),
                         style = if (stack) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
-                if (onPick != null) Icon(ShellIcons.chevronDown, null, Modifier.padding(start = Space.xs).size(16.dp), tint = Palette.Accent)
+                if (onPick != null) Icon(ShellIcons.chevronDown, null, Modifier.padding(start = Space.xs).size(16.dp), tint = glassAccent())
             }
         }
         @Composable fun contextLine(modifier: Modifier = Modifier) {
-            Text(caption, modifier, color = Palette.InkMutedOnGlass, style = MaterialTheme.typography.labelMedium,
+            Text(caption, modifier, color = glassMuted(), style = MaterialTheme.typography.labelMedium,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         @Composable fun sum() {
@@ -146,7 +146,7 @@ internal fun ScopeNavigator(
                 text.length <= 9 -> 30.sp
                 else -> 23.sp
             }
-            Text(text, style = Measure.inline.copy(fontSize = size, lineHeight = size * 1.1f), color = Palette.Ink)
+            Text(text, style = Measure.inline.copy(fontSize = size, lineHeight = size * 1.1f), color = glassInk())
         }
         if (stack) {
             Column(clickable, verticalArrangement = Arrangement.Center) {
@@ -169,7 +169,7 @@ internal fun ScopeNavigator(
             }
         }
         if (canStep) IconButton(onClick = { step(1) }) {
-            Icon(ShellIcons.chevronRight, stringResource(R.string.stats_next_room), tint = Palette.Accent)
+            Icon(ShellIcons.chevronRight, stringResource(R.string.stats_next_room), tint = glassAccent())
         }
     }
 }
@@ -191,14 +191,14 @@ internal fun LocationDialog(
     }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().fillMaxHeight(0.78f).padding(horizontal = Space.l)
-            .clip(RoundedCornerShape(Radius.sheet)).background(Palette.Sheet).padding(Space.m)) {
+            .clip(RoundedCornerShape(Radius.sheet)).background(glassPopup()).padding(Space.m)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.stats_locations), Modifier.weight(1f).padding(start = Space.s).semantics { heading() },
-                    style = MaterialTheme.typography.titleMedium, color = Palette.Ink)
-                IconButton(onClick = onClose) { Icon(ShellIcons.close, stringResource(R.string.stats_exit_picker), tint = Palette.InkMutedOnGlass) }
+                    style = MaterialTheme.typography.titleMedium, color = glassInk())
+                IconButton(onClick = onClose) { Icon(ShellIcons.close, stringResource(R.string.stats_exit_picker), tint = glassMuted()) }
             }
             val state = rememberLazyListState((targets.indexOf(focus) - 2).coerceAtLeast(0))
-            LazyColumn(Modifier.fillMaxWidth().fadeBelowFold(state, Palette.Sheet).selectableGroup(), state = state) {
+            LazyColumn(Modifier.fillMaxWidth().fadeBelowFold(state, glassPopup()).selectableGroup(), state = state) {
                 items(targets.size) { i ->
                     val next = targets[i]
                     val floor = next.storey(choices)
@@ -209,7 +209,7 @@ internal fun LocationDialog(
                     val active = next == focus
                     if (room == null && i != 0) PanelRule(inset = Space.s)
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.control))
-                        .background(if (active) Palette.AccentWash else Color.Transparent)
+                        .background(if (active) glassWash() else Color.Transparent)
                         .selectable(active, role = Role.RadioButton) { onFocus(next) }
                         .heightIn(min = 60.dp).padding(horizontal = Space.s, vertical = Space.xs),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
@@ -217,15 +217,15 @@ internal fun LocationDialog(
                             val selection = if (room == null) PlanSelection(storey = true)
                                 else PlanSelection(regions = mapOf(room.id to (Palette.Accent to Shares.FULL)))
                             PlanThumbnail(plan, floor, selection, Modifier.size(48.dp))
-                        } else Icon(ShellIcons.house, null, Modifier.size(48.dp).padding(Space.m), tint = Palette.Ink)
+                        } else Icon(ShellIcons.house, null, Modifier.size(48.dp).padding(Space.m), tint = glassInk())
                         Column(Modifier.weight(1f)) {
                             Text(name, style = if (room == null) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium,
-                                color = if (active) Palette.Accent else Palette.Ink)
+                                color = if (active) glassAccent() else glassInk())
                             // The section header may be scrolled away, and names repeat between floors.
                             if (room != null && floor != null) Text(statisticsStoreyLabel(floor, choices),
-                                style = MaterialTheme.typography.labelSmall, color = Palette.InkMutedOnGlass)
+                                style = MaterialTheme.typography.labelSmall, color = glassMuted())
                         }
-                        if (active) Icon(ShellIcons.check, null, Modifier.size(16.dp), tint = Palette.Accent)
+                        if (active) Icon(ShellIcons.check, null, Modifier.size(16.dp), tint = glassAccent())
                         StatAmount(amount)
                     }
                 }
@@ -249,15 +249,15 @@ internal fun BreakdownMenu(group: Breakdown, allowPlaces: Boolean, onSelect: (Br
         Row(Modifier.clip(CircleShape).clickable(role = Role.Button, onClickLabel = stringResource(R.string.stats_grouping)) { open = true }
             .heightIn(min = Sizes.touch).padding(horizontal = Space.s),
             horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalAlignment = Alignment.CenterVertically) {
-            Text(group.word(), Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleSmall, color = Palette.Accent,
+            Text(group.word(), Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleSmall, color = glassAccent(),
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Icon(ShellIcons.chevronDown, null, Modifier.size(16.dp), tint = Palette.Accent)
+            Icon(ShellIcons.chevronDown, null, Modifier.size(16.dp), tint = glassAccent())
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = Palette.Sheet) {
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = glassPopup()) {
             for (candidate in Breakdown.entries) {
                 if (candidate == Breakdown.PLACE && !allowPlaces) continue
-                DropdownMenuItem(text = { Text(candidate.word(), color = if (group == candidate) Palette.Accent else Palette.Ink) },
-                    trailingIcon = { if (group == candidate) Icon(ShellIcons.check, null, tint = Palette.Accent) },
+                DropdownMenuItem(text = { Text(candidate.word(), color = if (group == candidate) glassAccent() else glassInk()) },
+                    trailingIcon = { if (group == candidate) Icon(ShellIcons.check, null, tint = glassAccent()) },
                     onClick = { open = false; onSelect(candidate) })
             }
         }

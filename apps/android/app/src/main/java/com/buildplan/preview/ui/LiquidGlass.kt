@@ -9,6 +9,7 @@ import android.os.Build
 import android.util.Log
 import androidx.annotation.RequiresApi
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,7 +39,12 @@ class LiquidGlass internal constructor(internal val backdrop: HouseBackdrop) {
 @Composable
 fun rememberLiquidGlass(enabled: Boolean = true): LiquidGlass? {
     val backdrop = LocalHouseBackdrop.current ?: return null
-    return if (enabled) remember(backdrop) { LiquidGlass(backdrop) } else null
+    if (!enabled) return null
+    val glass = remember(backdrop) { LiquidGlass(backdrop) }
+    DisposableEffect(glass) {
+        onDispose { if (Build.VERSION.SDK_INT >= 31) glass.filter?.release() }
+    }
+    return glass
 }
 
 fun Modifier.placeLiquid(glass: LiquidGlass?): Modifier =
@@ -49,52 +55,73 @@ internal fun Outline.cornerPx(): Float = when (this) {
     else -> 0f
 }
 
-/** One padded, half-resolution GPU layer per visible pane. The rounded clip is applied after filtering. */
+/** Keep the same optical radius in screen pixels. Densities below 2 retain a finer sample. */
+internal fun glassScale(density: Float): Float = if (density < 2f) 0.5f else 1f / 3f
+
+/** The padded GPU node only covers this pane. The foreground is always full resolution. */
 @RequiresApi(Build.VERSION_CODES.S)
 internal class GlassFilter {
     private val node = RenderNode("BuildApp glass")
     private val lens = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) LiveLens() else null
-    private var sample: Sample? = null
-
-    private data class Sample(val offset: Offset, val width: Int, val height: Int, val pad: Int)
-    private data class Effect(val width: Float, val height: Float, val corner: Float, val radius: Float, val pad: Int)
-
-    private var effect: Effect? = null
+    private var sampledOffset = Offset.Unspecified
+    private var sampledScale = 0f
+    private var sampledPad = -1
+    private var previousW = 0f
+    private var previousH = 0f
+    private var previousCorner = -1f
+    private var previousBand = -1f
+    private var previousBlur = -1f
     private var gaussian: RenderEffect? = null
 
-    fun draw(canvas: AndroidCanvas, source: RenderNode, offset: Offset, width: Float, height: Float, corner: Float, radius: Float, band: Float) {
-        val w = width * FILTER_SCALE
-        val h = height * FILTER_SCALE
-        val blur = radius * FILTER_SCALE
+    fun release() {
+        node.discardDisplayList()
+        node.setRenderEffect(null)
+        gaussian = null
+        previousBlur = -1f
+    }
+
+    fun draw(canvas: AndroidCanvas, source: RenderNode, offset: Offset, width: Float, height: Float, corner: Float, radius: Float, band: Float, scale: Float) {
+        val w = width * scale
+        val h = height * scale
+        val blur = radius * scale
         val pad = ceil(blur * 3f).toInt()
-        val region = Sample(offset, ceil(w).toInt() + pad * 2, ceil(h).toInt() + pad * 2, pad)
-        if (sample != region || !node.hasDisplayList()) {
-            node.setPosition(0, 0, region.width, region.height)
+        val regionWidth = ceil(w).toInt() + pad * 2
+        val regionHeight = ceil(h).toInt() + pad * 2
+        if (sampledOffset != offset || sampledScale != scale || sampledPad != pad ||
+            node.width != regionWidth || node.height != regionHeight || !node.hasDisplayList()) {
+            node.setPosition(0, 0, regionWidth, regionHeight)
             val recording = node.beginRecording()
             try {
-                recording.translate(pad - offset.x * FILTER_SCALE, pad - offset.y * FILTER_SCALE)
-                recording.scale(FILTER_SCALE, FILTER_SCALE)
+                recording.translate(pad - offset.x * scale, pad - offset.y * scale)
+                recording.scale(scale, scale)
                 recording.drawRenderNode(source)
             } finally {
                 node.endRecording()
             }
-            sample = region
+            sampledOffset = offset
+            sampledScale = scale
+            sampledPad = pad
         }
 
-        val next = Effect(w, h, corner * FILTER_SCALE, blur, pad)
-        if (effect != next) {
-            val blurEffect = gaussian?.takeIf { effect?.radius == blur }
+        // A texture update changes the shared child node, never these filter parameters.
+        if (previousW != w || previousH != h || previousCorner != corner || previousBand != band || previousBlur != blur) {
+            val blurEffect = gaussian?.takeIf { previousBlur == blur }
                 ?: RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.CLAMP).also { gaussian = it }
             val refraction = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                lens?.effect(w, h, next.corner, band * FILTER_SCALE, pad)
+                lens?.effect(w, h, corner * scale, band * scale, pad)
             } else null
-            node.setRenderEffect(if (refraction == null) blurEffect else RenderEffect.createChainEffect(refraction, blurEffect))
-            effect = next
+            if (refraction != null) node.setRenderEffect(RenderEffect.createChainEffect(refraction, blurEffect))
+            else node.setRenderEffect(blurEffect)
+            previousW = w
+            previousH = h
+            previousCorner = corner
+            previousBand = band
+            previousBlur = blur
         }
 
         val saved = canvas.save()
         try {
-            canvas.scale(1f / FILTER_SCALE, 1f / FILTER_SCALE)
+            canvas.scale(1f / scale, 1f / scale)
             canvas.translate(-pad.toFloat(), -pad.toFloat())
             canvas.drawRenderNode(node)
         } finally {
@@ -102,9 +129,6 @@ internal class GlassFilter {
         }
     }
 
-    private companion object {
-        const val FILTER_SCALE = 0.5f
-    }
 }
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
@@ -138,7 +162,7 @@ internal fun DrawScope.drawLiveGlass(glass: LiquidGlass?, corner: Float): Boolea
     val source = glass.backdrop.sourceFor(glass.inWindow) ?: return false
     val radius = 5.dp.toPx()
     val band = LensMath.band(size.width, size.height, corner, 14.dp.toPx())
-    filter.draw(canvas, source, glass.inWindow - glass.backdrop.origin, size.width, size.height, corner, radius, band)
+    filter.draw(canvas, source, glass.inWindow - glass.backdrop.origin, size.width, size.height, corner, radius, band, glassScale(density))
     return true
 }
 
@@ -154,6 +178,8 @@ uniform float chroma;
 half4 main(float2 xy) {
     float2 h = size * 0.5;
     float2 p = xy - float2(padding) - h;
+    // Flat interior: one lookup. No normal, square root or colour separation.
+    if (max(abs(p.x) - h.x, abs(p.y) - h.y) <= -max(corner, band)) return backdrop.eval(xy);
     float2 s = float2(p.x < 0.0 ? -1.0 : 1.0, p.y < 0.0 ? -1.0 : 1.0);
     float2 q = abs(p) - (h - float2(corner));
     float2 n;
@@ -167,6 +193,8 @@ half4 main(float2 xy) {
         d = max(q.x, q.y) - corner;
     }
     float depth = -d;
+    // Outside the clip only the first texel can affect edge interpolation.
+    if (depth >= band || depth < -1.0) return backdrop.eval(xy);
     float shift = 0.0;
     if (band > 0.0 && depth < band) {
         float k = 1.0 - max(depth, 0.0) / band;

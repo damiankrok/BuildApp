@@ -20,7 +20,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -28,7 +27,6 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.buildplan.preview.R
 import com.buildplan.preview.costs.Money
 import com.buildplan.preview.costs.MoneyText
 
@@ -59,9 +57,9 @@ private fun SpendingRing(slices: List<SpendingSlice>, onSlice: (SpendingSlice) -
         }
         Column(Modifier.fillMaxWidth(0.58f), horizontalAlignment = Alignment.CenterHorizontally) {
             val label = remember(main.share) { percent(main.share) }
-            Text(label, color = main.color, style = Measure.inline.copy(fontSize = if (label.length > 4) 20.sp else 25.sp),
+            Text(label, color = glassInk(), style = Measure.inline.copy(fontSize = if (label.length > 4) 20.sp else 25.sp),
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(main.line.shortTitle, color = Palette.InkMutedOnGlass, style = MaterialTheme.typography.labelSmall,
+            Text(main.line.shortTitle, color = glassMuted(), style = MaterialTheme.typography.labelSmall,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -95,7 +93,7 @@ internal fun SpendingChart(
                 SpendingRing(slices, onSlice, Modifier.size(side))
                 Spacer(Modifier.width(Space.m))
             }
-            LazyColumn(Modifier.weight(1f).fillMaxHeight().fadeBelowFold(list, Palette.Sheet, 18.dp),
+            LazyColumn(Modifier.weight(1f).fillMaxHeight().fadeContentBelowFold(list, 18.dp),
                 state = list, contentPadding = PaddingValues(bottom = Space.s)) {
                 if (donut && !beside) item {
                     Box(Modifier.fillMaxWidth().padding(vertical = Space.s), contentAlignment = Alignment.Center) {
@@ -118,12 +116,12 @@ internal fun SpendingChart(
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                             if (!listMode) Box(Modifier.size(9.dp).background(color, CircleShape))
                             Column(Modifier.weight(1f)) {
-                                Text(if (compact && !listMode) line.shortTitle else line.title, color = Palette.Ink, style = MaterialTheme.typography.bodyMedium,
+                                Text(if (compact && !listMode) line.shortTitle else line.title, color = glassInk(), style = MaterialTheme.typography.bodyMedium,
                                     maxLines = if (compact) 2 else 3, overflow = TextOverflow.Ellipsis)
-                                if (compact) Text(MoneyText.format(line.amount), color = Palette.InkMutedOnGlass,
+                                if (compact) Text(MoneyText.format(line.amount), color = glassMuted(),
                                     style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"))
                             }
-                            Text(label, color = if (compact) color else Palette.InkMutedOnGlass,
+                            Text(label, color = glassMuted(),
                                 style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"))
                             if (!compact) StatAmount(line.amount)
                             if (tail || !compact) Icon(
@@ -131,17 +129,17 @@ internal fun SpendingChart(
                                     !tail -> ShellIcons.chevronRight
                                     expanded -> ShellIcons.chevronUp
                                     else -> ShellIcons.chevronDown
-                                }, null, tint = Palette.InkFaint, modifier = Modifier.size(14.dp),
+                                }, null, tint = glassMuted(), modifier = Modifier.size(14.dp),
                             )
                         }
                         if (listMode) {
                             Spacer(Modifier.height(6.dp))
-                            Box(Modifier.fillMaxWidth().height(5.dp).background(Palette.Hairline, CircleShape)) {
+                            Box(Modifier.fillMaxWidth().height(5.dp).background(glassLine(), CircleShape)) {
                                 Box(Modifier.fillMaxHeight().fillMaxWidth(share.toFloat().coerceIn(0f, 1f)).background(color, CircleShape))
                             }
                         }
                     }
-                    if (!listMode) Box(Modifier.fillMaxWidth().height(1.dp).background(Palette.Hairline))
+                    if (!listMode) Box(Modifier.fillMaxWidth().height(1.dp).background(glassLine()))
                 }
                 item { footer() }
             }

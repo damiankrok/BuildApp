@@ -136,7 +136,7 @@ class ProceduralSky(
      * Filament samples it at (`lod = (levels − 1) · r(2 − r)`, r perceptual). Multiplied by [gain] (1 for the
      * reflections; the skybox takes its display gain and one level).
      */
-    fun cubemap(size: Int, levels: Int, gain: Float = 1f, sh: FloatArray = harmonics(), landscape: Boolean = false): List<FloatArray> {
+    fun cubemap(size: Int, levels: Int, gain: Float = 1f, sh: FloatArray = harmonics(), landscape: Boolean = false, clouds: Boolean = false): List<FloatArray> {
         require(size > 0 && size and (size - 1) == 0) { "a power-of-two face" }
         require(levels in 1..(Integer.numberOfTrailingZeros(size) + 1)) { "at most a full mip chain" }
         val rgb = FloatArray(3)
@@ -166,6 +166,7 @@ class ProceduralSky(
                         rgb[c] += (close - rgb[c]) * near * haze
                     }
                 }
+                if (clouds) CloudSea.add(dir[0], dir[1], dir[2], horizon, rgb)
                 data[o] = rgb[0] * gain
                 data[o + 1] = rgb[1] * gain
                 data[o + 2] = rgb[2] * gain

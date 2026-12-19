@@ -258,11 +258,6 @@
     <string name="light_path">Słupki przy ścieżce</string>
     <string name="light_trees">Reflektory w ogrodzie</string>
     <string name="lighting_hint">W trybie Kinowym po zmroku dotknij lampy na modelu, aby przełączyć jej grupę. Ogród pojawia się z opcją „Żywy dom”.</string>
-    <string name="menu_glass_mode">Szkło: %1$s</string>
-    <string name="glass_live_hint">Rozmywa dom pod panelami</string>
-    <string name="glass_eco_hint">Panele bez rozmycia tła</string>
-    <string name="menu_glass_live">na żywo</string>
-    <string name="menu_glass_economy">oszczędne</string>
     <string name="look_sunlight">W słońcu</string>
     <string name="look_sunlight_description">Mocny kontrast i ciemne kontury, czytelne na budowie</string>
     <string name="look_technical">Techniczny</string>
@@ -833,6 +828,7 @@
     <string name="view_perspective">Perspektywa</string>
     <string name="view_custom">Własny kąt</string>
     <string name="stages_panel_title">Etapy budowy</string>
+    <string name="stages_scrub_preview">Podgląd bez zapisu</string>
     <string name="stages_panel_design">Widzisz projekt docelowy. Przesuń po osi, by obejrzeć etap. Nic się nie zapisze.</string>
     <string name="stages_panel_preview_note">Tylko podgląd, nic się nie zapisuje.</string>
     <string name="stages_panel_now">Teraz: %1$s</string>
@@ -1140,6 +1136,8 @@
     <string name="climate_pending">Pogoda</string>
     <string name="plot_title">Działka i ogrodzenie</string>
     <string name="light_fence">Ogrodzenie i podjazd</string>
+    <string name="light_house_level">Dom i elewacja</string>
+    <string name="light_garden_level">Ogród i ogrodzenie</string>
     <string name="light_colour">Barwa światła</string>
     <string-array name="lamp_tints">
         <item>Bursztyn</item><item>Ciepła</item><item>Naturalna</item><item>Chłodna</item><item>Lawendowa</item>

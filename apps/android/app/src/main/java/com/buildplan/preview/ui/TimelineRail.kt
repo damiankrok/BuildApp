@@ -77,12 +77,12 @@ fun StageMark(status: StageStatus?, completion: Double, modifier: Modifier = Mod
     val shape = RoundedCornerShape(1.5.dp)
     val base = modifier.size(width = 18.dp, height = 8.dp)
     when {
-        isTarget -> Box(base.border(1.2.dp, Palette.InkMuted, shape))
-        status == StageStatus.DONE -> Box(base.background(Palette.Rule, shape))
-        status == StageStatus.IN_PROGRESS -> Box(base.border(1.2.dp, Palette.Rule, shape)) {
-            Box(Modifier.size(width = (18 * completion.coerceIn(0.0, 1.0)).dp, height = 8.dp).background(Palette.Rule, shape))
+        isTarget -> Box(base.border(1.2.dp, glassMuted(), shape))
+        status == StageStatus.DONE -> Box(base.background(glassAction(), shape))
+        status == StageStatus.IN_PROGRESS -> Box(base.border(1.2.dp, glassAction(), shape)) {
+            Box(Modifier.size(width = (18 * completion.coerceIn(0.0, 1.0)).dp, height = 8.dp).background(glassAction(), shape))
         }
-        else -> Box(base.border(1.2.dp, Palette.RuleEmpty, shape))
+        else -> Box(base.border(1.2.dp, glassMuted(), shape))
     }
 }
 

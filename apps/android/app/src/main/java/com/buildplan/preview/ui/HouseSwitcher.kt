@@ -27,6 +27,10 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -65,10 +69,8 @@ import com.buildplan.preview.ui.brand.drawBrandMark
 import kotlin.math.roundToInt
 
 /*
- * H1 (OWNER: "in the top-left corner, by the house name, the app's logo, and then the glass list of houses slides
- * out"). The house pill carries the logo; a tap grows the same piece of glass downward into the list of houses —
- * the house menu over an open house — with the way to add one by its link inline, and this house's other matters
- * at the list's foot. One glass, the dock's morph (MorphSurface) on its hanging path; modal to the end.
+ * The bare mark stays in the header. The list opens below it and moves up only
+ * when a short window or the keyboard would leave no room for an editable field.
  */
 
 /** Cache the transparent, tightly cropped brand vector at the actual display size. */
@@ -100,6 +102,9 @@ internal object SwitcherLayout {
      * (inside the system bars and the margin). [keyboardTop]: the keyboard's top edge in the same pixels, null when it
      * is down. [maxHeight]: the tallest the list may be on a tall window.
      */
+    fun anchor(top: Float, header: Float, bottom: Float, density: Float): Float =
+        if (bottom - top - header >= 160f * density) top + header else top
+
     fun frame(
         pill: Rect,
         spaceRight: Float,
@@ -153,15 +158,11 @@ internal fun SwitcherShade(morph: Animatable<Float, *>, asked: Boolean, onClose:
     if (asked) BackHandler(onBack = onClose)
 }
 
-/**
- * The glass list of houses (H1), the house pill grown open. Its head stands where the pill stood (the logo in the
- * same place, the name of the list, the way to fold it back up) and outside the scroll; then the houses, this
- * house's matters and the developer gallery, scrolling and faded at the cut; then, outside the scroll at the foot,
- * adding a house by its link.
- */
+/** The stable heading stays in reach while the entire body scrolls above the keyboard. */
 @Composable
 internal fun HouseSwitcherPanel(
     preview: PreviewViewModel,
+    compactHeader: Boolean,
     analyzer: AnalyzerViewModel,
     costsSummary: String?,
     onPick: (SceneEntry) -> Unit,
@@ -171,26 +172,24 @@ internal fun HouseSwitcherPanel(
 ) {
     val title = stringResource(R.string.house_saved_heading)
     Column(Modifier.fillMaxWidth().semantics { paneTitle = title }) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = Sizes.touch).padding(start = LOGO_INSET, end = Space.xxs),
+        if (!compactHeader) Row(
+            Modifier.fillMaxWidth().heightIn(min = Sizes.touch).padding(start = Space.s, end = Space.xxs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            AppLogo(Modifier.size(LOGO_SIZE))
             Text(
                 title,
                 style = MaterialTheme.typography.titleMedium,
-                color = Palette.Ink,
+                color = glassInk(),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).padding(start = Space.s).semantics { heading() },
             )
             val close = stringResource(R.string.switcher_close)
             IconButton(onClick = onClose, modifier = Modifier.size(Sizes.touch).semantics { contentDescription = close }) {
-                // The pill's chevron turned over: the list folds back up into it.
-                Icon(ShellIcons.chevronUp, contentDescription = null, tint = Palette.InkMuted, modifier = Modifier.size(Sizes.iconSmall))
+                Icon(ShellIcons.close, contentDescription = null, tint = glassMuted(), modifier = Modifier.size(Sizes.iconSmall))
             }
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Palette.Hairline))
+        if (!compactHeader) Box(Modifier.fillMaxWidth().height(1.dp).background(glassLine()))
         val scroll = rememberScrollState()
         Column(
             Modifier
@@ -204,40 +203,35 @@ internal fun HouseSwitcherPanel(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Space.s),
             ) {
-                Icon(ShellIcons.look, null, tint = Palette.Ink, modifier = Modifier.size(Sizes.icon))
+                Icon(ShellIcons.look, null, tint = glassInk(), modifier = Modifier.size(Sizes.icon))
                 Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.tools_look), color = Palette.Ink, style = MaterialTheme.typography.titleMedium)
-                    Text(stringResource(preview.viewer.presentation.labelRes()), color = Palette.InkMutedOnGlass,
+                    Text(stringResource(R.string.tools_look), color = glassInk(), style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(preview.viewer.presentation.labelRes()), color = glassMuted(),
                         style = MaterialTheme.typography.bodyMedium)
                 }
-                Icon(ShellIcons.chevronRight, null, tint = Palette.InkMuted, modifier = Modifier.size(Sizes.iconSmall))
+                Icon(ShellIcons.chevronRight, null, tint = glassMuted(), modifier = Modifier.size(Sizes.iconSmall))
             }
-            Box(Modifier.fillMaxWidth().height(1.dp).background(Palette.Hairline))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(glassLine()))
+            LinkEntry(analyzer, onOpenTask)
+            Box(Modifier.fillMaxWidth().height(1.dp).background(glassLine()))
             HouseRows(preview, analyzer, onPick)
             GalleryRow(preview, onOpenSheet)
+            Box(Modifier.fillMaxWidth().height(1.dp).background(glassLine()))
+            ThisHouseStrip(onOpenSheet, costsSummary)
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Palette.Hairline))
-        LinkEntry(analyzer, onOpenTask)
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Palette.Hairline))
-        ThisHouseStrip(onOpenSheet, costsSummary)
     }
 }
 
-/**
- * This house's other matters at the list's foot, outside the scroll, as one strip of equal tiles — a mark over a
- * short name (and the costs' total) — so the houses keep the panel's height: its stages, its source, its costs.
- */
 @Composable
 private fun ThisHouseStrip(onOpenSheet: (Sheet) -> Unit, costsSummary: String?) {
     Column(Modifier.fillMaxWidth().padding(horizontal = Space.s).padding(bottom = Space.xs)) {
         Text(
             stringResource(R.string.menu_this_house),
             style = MaterialTheme.typography.labelMedium,
-            color = Palette.InkMuted,
+            color = glassMuted(),
             modifier = Modifier.padding(start = Space.s, top = Space.s).semantics { heading() },
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.xxs)) {
-            StripTile(ShellIcons.stages, stringResource(R.string.switcher_stages), null, Modifier.weight(1f)) { onOpenSheet(Sheet.STAGES) }
             StripTile(ShellIcons.page, stringResource(R.string.switcher_source), null, Modifier.weight(1f)) { onOpenSheet(Sheet.SOURCE) }
             // K1: the costs with their total — absent where costs are not kept.
             if (costsSummary != null) {
@@ -258,10 +252,10 @@ private fun StripTile(icon: androidx.compose.ui.graphics.vector.ImageVector, lab
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(Space.xxs, Alignment.CenterVertically),
     ) {
-        Icon(icon, contentDescription = null, tint = Palette.Ink, modifier = Modifier.size(Sizes.icon))
-        Text(label, style = MaterialTheme.typography.labelLarge, color = Palette.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Icon(icon, contentDescription = null, tint = glassInk(), modifier = Modifier.size(Sizes.icon))
+        Text(label, style = MaterialTheme.typography.labelLarge, color = glassInk(), maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (supporting != null) {
-            Text(supporting, style = MaterialTheme.typography.labelSmall, color = Palette.InkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(supporting, style = MaterialTheme.typography.labelSmall, color = glassMuted(), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -289,13 +283,30 @@ private fun LinkEntry(analyzer: AnalyzerViewModel, onOpenTask: () -> Unit) {
         }
     }
     val busy = analyzer.runtimeBusy
-    Column(Modifier.fillMaxWidth().padding(start = Space.l, end = Space.l, bottom = Space.m)) {
-        Text(
-            stringResource(R.string.house_add_action),
-            style = MaterialTheme.typography.labelMedium,
-            color = Palette.InkMuted,
-            modifier = Modifier.padding(top = Space.m, bottom = Space.xxs).semantics { heading() },
-        )
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().padding(horizontal = Space.m)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.weight(1f).clickable(role = Role.Button) { expanded = !expanded }.heightIn(min = Sizes.touch),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Space.s),
+            ) {
+                Icon(ShellIcons.link, null, tint = glassAccent(), modifier = Modifier.size(Sizes.icon))
+                Text(stringResource(R.string.house_add_action), style = MaterialTheme.typography.titleMedium,
+                    color = glassAccent(), modifier = Modifier.weight(1f, fill = false))
+                Icon(if (expanded) ShellIcons.chevronUp else ShellIcons.chevronDown, null,
+                    tint = glassAccent(), modifier = Modifier.size(Sizes.iconSmall))
+            }
+            val moreLabel = stringResource(R.string.switcher_more_label)
+            TextButton(
+                onClick = onOpenTask,
+                modifier = Modifier.heightIn(min = Sizes.touch).semantics { contentDescription = moreLabel },
+            ) {
+                Text(stringResource(R.string.switcher_more), color = glassMuted())
+            }
+        }
+        AnalysisLine(analyzer, onOpenTask)
+        if (!expanded) return@Column
         OutlinedTextField(
             value = analyzer.link,
             onValueChange = analyzer::onLinkChange,
@@ -306,7 +317,7 @@ private fun LinkEntry(analyzer: AnalyzerViewModel, onOpenTask: () -> Unit) {
                     onClick = { analyzer.pasteLink(clipboard.getText()?.text) },
                     enabled = !busy,
                     modifier = Modifier.heightIn(min = Sizes.touch),
-                ) { Text(stringResource(R.string.analyzer_paste), color = Palette.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                ) { Text(stringResource(R.string.analyzer_paste), color = glassInk(), maxLines = 1, overflow = TextOverflow.Ellipsis) }
             },
             singleLine = true,
             enabled = !busy,
@@ -322,8 +333,8 @@ private fun LinkEntry(analyzer: AnalyzerViewModel, onOpenTask: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Space.xs),
             ) {
-                Icon(ShellIcons.caution, contentDescription = null, tint = Palette.Error, modifier = Modifier.size(Sizes.iconSmall))
-                Text(problem, style = MaterialTheme.typography.bodySmall, color = Palette.Error, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Icon(ShellIcons.caution, contentDescription = null, tint = glassError(), modifier = Modifier.size(Sizes.iconSmall))
+                Text(problem, style = MaterialTheme.typography.bodySmall, color = glassError(), maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
         }
         Row(
@@ -331,19 +342,6 @@ private fun LinkEntry(analyzer: AnalyzerViewModel, onOpenTask: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Space.s),
         ) {
-            val moreLabel = stringResource(R.string.switcher_more_label)
-            Row(
-                Modifier
-                    .heightIn(min = Sizes.touch)
-                    .clickable(role = Role.Button, onClickLabel = moreLabel, onClick = onOpenTask)
-                    .semantics(mergeDescendants = true) { contentDescription = moreLabel }
-                    .padding(end = Space.s),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Space.xxs),
-            ) {
-                Text(stringResource(R.string.switcher_more), style = MaterialTheme.typography.labelLarge, color = Palette.InkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Icon(ShellIcons.chevronRight, contentDescription = null, tint = Palette.InkMuted, modifier = Modifier.size(Sizes.iconSmall))
-            }
             Box(Modifier.weight(1f))
             InkButton(
                 stringResource(R.string.switcher_analyze),
@@ -351,21 +349,18 @@ private fun LinkEntry(analyzer: AnalyzerViewModel, onOpenTask: () -> Unit) {
                 enabled = !busy && analyzer.link.isNotBlank(),
                 icon = ShellIcons.link,
                 disabledContainer = Color.Transparent,
-                disabledBorder = Palette.Hairline,
+                disabledBorder = glassLine(),
             )
         }
-        AnalysisLine(analyzer, onOpenTask)
+        Box(Modifier.height(Space.m))
     }
 }
 
 /** A tile of the "this house" strip: a mark over a name (and a figure). */
 private val STRIP_TILE_HEIGHT: Dp = 64.dp
 
-/** The logo's side in the pill and in the list's head. */
+/** Mark shown on the standalone analyzer. */
 internal val LOGO_SIZE: Dp = 42.dp
-
-/** From the pill's start edge to the logo: the same inset above and below it in a 48 dp pill. */
-internal val LOGO_INSET: Dp = 5.dp
 
 /** The widest the house list may be. */
 internal val SWITCHER_MAX_WIDTH: Dp = 420.dp
@@ -374,7 +369,7 @@ internal val SWITCHER_MAX_WIDTH: Dp = 420.dp
 internal val SWITCHER_MAX_HEIGHT: Dp = 640.dp
 
 /** The shade under the open list: the house stays in view. */
-private const val SWITCHER_SHADE_ALPHA = 0.32f
+private const val SWITCHER_SHADE_ALPHA = 0.16f
 
 /** The logo tile: its corner and the margin round the mark, as shares of its side. */
 private const val LOGO_PAD = 0.025f

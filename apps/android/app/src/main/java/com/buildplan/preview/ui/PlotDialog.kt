@@ -27,6 +27,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -57,7 +58,30 @@ internal fun LightColours(model: PreviewViewModel) {
                 }
             }
         }
+        PowerSlider(model, false, stringResource(R.string.light_house_level))
+        PowerSlider(model, true, stringResource(R.string.light_garden_level))
     }
+}
+
+@Composable
+private fun PowerSlider(model: PreviewViewModel, outside: Boolean, title: String) {
+    val value = if (outside) model.lampLevels.garden else model.lampLevels.house
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, Modifier.weight(1f), color = Palette.Ink, style = MaterialTheme.typography.labelLarge)
+        Text("$value%", color = Palette.Accent, style = MaterialTheme.typography.labelLarge)
+    }
+    Slider(
+        value = value.toFloat(),
+        valueRange = 0f..200f,
+        onValueChange = { model.adjustPower(outside, it.roundToInt()) },
+        onValueChangeFinished = model::savePower,
+        modifier = Modifier.widthIn(min = 224.dp).semantics {
+            contentDescription = title
+            stateDescription = "$value%"
+        },
+        colors = SliderDefaults.colors(thumbColor = Palette.Accent, activeTrackColor = Palette.Accent,
+            inactiveTrackColor = Palette.RuleEmpty),
+    )
 }
 
 @Composable

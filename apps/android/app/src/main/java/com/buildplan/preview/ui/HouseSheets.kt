@@ -130,7 +130,7 @@ internal fun HouseRows(preview: PreviewViewModel, analyzer: AnalyzerViewModel, o
                 .heightIn(min = HOUSE_ROW_HEIGHT)
                 .clickable(role = Role.Button, onClickLabel = if (current) null else openLabel, onClick = { onPick(entry) })
                 .semantics(mergeDescendants = true) { if (current) stateDescription = openWord }
-                .background(if (current) Palette.Well else androidx.compose.ui.graphics.Color.Transparent)
+                .background(if (current) glassWash() else androidx.compose.ui.graphics.Color.Transparent)
                 .padding(horizontal = Space.l, vertical = Space.s),
             horizontalArrangement = Arrangement.spacedBy(Space.m),
         ) {
@@ -138,7 +138,7 @@ internal fun HouseRows(preview: PreviewViewModel, analyzer: AnalyzerViewModel, o
                 Text(
                     entry.title,
                     style = MaterialTheme.typography.bodyLarge,
-                    color = Palette.Ink,
+                    color = glassInk(),
                     fontWeight = if (current) androidx.compose.ui.text.font.FontWeight.SemiBold else null,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -150,12 +150,12 @@ internal fun HouseRows(preview: PreviewViewModel, analyzer: AnalyzerViewModel, o
                         else -> stringResource(statusRes(entry.source, limited))
                     },
                     style = MaterialTheme.typography.bodySmall,
-                    color = Palette.InkMuted,
+                    color = glassMuted(),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (current) Icon(ShellIcons.check, contentDescription = null, tint = Palette.Accent, modifier = Modifier.size(Sizes.icon))
+            if (current) Icon(ShellIcons.check, contentDescription = null, tint = glassAccent(), modifier = Modifier.size(Sizes.icon))
         }
     }
 }
@@ -278,12 +278,12 @@ internal fun MenuRow(icon: androidx.compose.ui.graphics.vector.ImageVector, labe
             .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
             .padding(horizontal = Space.l, vertical = Space.s),
     ) {
-        Icon(icon, contentDescription = null, tint = if (enabled) Palette.Ink else Palette.InkFaint, modifier = Modifier.size(Sizes.icon))
+        Icon(icon, contentDescription = null, tint = if (enabled) glassInk() else glassMuted(), modifier = Modifier.size(Sizes.icon))
         Column(Modifier.weight(1f)) {
-            Text(label, style = MaterialTheme.typography.bodyLarge, color = if (enabled) Palette.Ink else Palette.InkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (supporting != null) Text(supporting, style = MaterialTheme.typography.bodySmall, color = Palette.InkMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(label, style = MaterialTheme.typography.bodyLarge, color = if (enabled) glassInk() else glassMuted(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (supporting != null) Text(supporting, style = MaterialTheme.typography.bodySmall, color = glassMuted(), maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        if (enabled) Icon(ShellIcons.chevronRight, contentDescription = null, tint = Palette.InkMuted, modifier = Modifier.size(Sizes.iconSmall))
+        if (enabled) Icon(ShellIcons.chevronRight, contentDescription = null, tint = glassMuted(), modifier = Modifier.size(Sizes.iconSmall))
     }
 }
 
@@ -511,11 +511,11 @@ internal fun AnalysisLine(analyzer: AnalyzerViewModel, onAnalyze: () -> Unit) {
                     .padding(vertical = Space.xs),
                 verticalArrangement = Arrangement.spacedBy(Space.xs),
             ) {
-                Text(stringResource(R.string.house_analysis_running_detail, percent), style = MaterialTheme.typography.bodyMedium, color = Palette.Ink)
+                Text(stringResource(R.string.house_analysis_running_detail, percent), style = MaterialTheme.typography.bodyMedium, color = glassInk())
                 LinearProgressIndicator(
                     progress = { percent / 100f },
-                    color = Palette.InkMuted,
-                    trackColor = Palette.Hairline,
+                    color = glassMuted(),
+                    trackColor = glassLine(),
                     modifier = Modifier.fillMaxWidth().semantics { stateDescription = percentWords },
                 )
             }
@@ -529,9 +529,9 @@ internal fun AnalysisLine(analyzer: AnalyzerViewModel, onAnalyze: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Space.s),
         ) {
-            Icon(ShellIcons.caution, contentDescription = null, tint = Palette.Error, modifier = Modifier.size(Sizes.iconSmall))
-            Text(stringResource(R.string.house_analysis_failed), style = MaterialTheme.typography.bodyMedium, color = Palette.Ink, modifier = Modifier.weight(1f))
-            Icon(ShellIcons.chevronRight, contentDescription = null, tint = Palette.InkMuted, modifier = Modifier.size(Sizes.iconSmall))
+            Icon(ShellIcons.caution, contentDescription = null, tint = glassError(), modifier = Modifier.size(Sizes.iconSmall))
+            Text(stringResource(R.string.house_analysis_failed), style = MaterialTheme.typography.bodyMedium, color = glassInk(), modifier = Modifier.weight(1f))
+            Icon(ShellIcons.chevronRight, contentDescription = null, tint = glassMuted(), modifier = Modifier.size(Sizes.iconSmall))
         }
         else -> Unit
     }

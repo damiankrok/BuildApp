@@ -1,7 +1,6 @@
 package com.buildplan.preview.ui
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -83,10 +82,10 @@ fun InkButton(
         border = if (!enabled && disabledBorder != null) androidx.compose.foundation.BorderStroke(1.dp, disabledBorder) else null,
         // Disabled keeps a readable label (InkFaint on Raised, above 4.5:1), never Material's faded default.
         colors = ButtonDefaults.buttonColors(
-            containerColor = Palette.Ink,
-            contentColor = Palette.Ground,
+            containerColor = if (LocalBrightGlass.current) Palette.GlassAction else Palette.Ink,
+            contentColor = if (LocalBrightGlass.current) Color.White else Palette.Ground,
             disabledContainerColor = disabledContainer,
-            disabledContentColor = if (disabledBorder != null) Palette.InkMutedOnGlass else Palette.InkFaint,
+            disabledContentColor = if (disabledBorder != null) glassMuted() else Palette.InkFaint,
         ),
         contentPadding = PaddingValues(horizontal = Space.l, vertical = Space.s),
         modifier = modifier.heightIn(min = Sizes.touch),
@@ -157,14 +156,14 @@ fun LineButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     icon: ImageVector? = null,
-    borderColor: Color = Palette.RuleEmpty,
+    borderColor: Color = if (LocalBrightGlass.current) glassMuted() else Palette.RuleEmpty,
 ) {
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,
         shape = RoundedCornerShape(Radius.control),
         border = androidx.compose.foundation.BorderStroke(1.dp, if (enabled) borderColor else Palette.Hairline),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = Palette.Ink, disabledContentColor = Palette.InkFaint),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = glassInk(), disabledContentColor = glassMuted()),
         contentPadding = PaddingValues(horizontal = Space.l, vertical = Space.s),
         modifier = modifier.heightIn(min = Sizes.touch),
     ) {
@@ -295,7 +294,7 @@ fun PanelGroupLabel(text: String, modifier: Modifier = Modifier) {
 /** A hairline between groups. */
 @Composable
 fun PanelRule(modifier: Modifier = Modifier, inset: Dp = Space.l) {
-    Box(modifier.fillMaxWidth().padding(horizontal = inset, vertical = Space.xs).height(1.dp).background(Palette.Hairline))
+    Box(modifier.fillMaxWidth().padding(horizontal = inset, vertical = Space.xs).height(1.dp).background(glassLine()))
 }
 
 /** Darkens the last rows of a list that continues below its edge, so a cut list never looks complete. */
@@ -397,24 +396,24 @@ fun PillChip(
             .heightIn(min = Sizes.touch)
             .selectable(selected = selected, enabled = enabled, interactionSource = press, indication = androidx.compose.foundation.LocalIndication.current, onClick = onClick, role = role)
             .pressDip(press)
-            .background(if (selected) Palette.AccentWash else Palette.CardFill, shape)
-            .border(if (selected) 1.5.dp else 1.dp, if (selected) Palette.Accent else Palette.GlassRimHigh, shape)
+            .background(if (selected) glassWash() else glassFill(), shape)
+            .border(if (selected) 1.5.dp else 1.dp, if (selected) glassAccent() else glassLine(), shape)
             .padding(horizontal = Space.l),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Space.xs),
     ) {
-        if (!selected && icon != null) Icon(icon, contentDescription = null, tint = Palette.InkMuted, modifier = Modifier.size(Sizes.iconSmall))
+        if (!selected && icon != null) Icon(icon, contentDescription = null, tint = glassMuted(), modifier = Modifier.size(Sizes.iconSmall))
         if (selected) {
             if (dot != null) {
                 Box(Modifier.size(12.dp).background(dot, CircleShape))
             } else {
-                Icon(ShellIcons.check, contentDescription = null, tint = Palette.Accent, modifier = Modifier.size(Sizes.iconSmall))
+                Icon(ShellIcons.check, contentDescription = null, tint = glassAccent(), modifier = Modifier.size(Sizes.iconSmall))
             }
         }
         Text(
             label,
             style = MaterialTheme.typography.labelLarge,
-            color = if (enabled) Palette.Ink else Palette.InkFaint,
+            color = if (enabled) glassInk() else glassMuted(),
             fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.SemiBold else null,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

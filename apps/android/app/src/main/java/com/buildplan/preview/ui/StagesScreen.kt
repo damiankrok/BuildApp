@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
@@ -32,11 +31,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -85,7 +82,6 @@ import com.buildplan.preview.progress.ProgressRejection
 import com.buildplan.preview.progress.ProgressView
 import com.buildplan.preview.progress.StageProgressMetric
 import com.buildplan.preview.progress.StageStatus
-import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 /**
@@ -119,8 +115,8 @@ fun StagesScreen(
     Column(modifier.fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = Sizes.contentMax)) {
         if (view == null) {
             Column(Modifier.padding(Space.l)) {
-                Text(stringResource(R.string.stages_title), style = MaterialTheme.typography.headlineSmall, color = Palette.Ink)
-                Text(stringResource(R.string.house_loading), style = MaterialTheme.typography.bodyMedium, color = Palette.InkMuted)
+                Text(stringResource(R.string.stages_title), style = MaterialTheme.typography.headlineSmall, color = glassInk())
+                Text(stringResource(R.string.house_loading), style = MaterialTheme.typography.bodyMedium, color = glassMuted())
             }
         } else {
             StageList(view, progress, onShowInModel, drawing, compact)
@@ -177,7 +173,7 @@ private fun StageList(view: ProgressView, progress: ProgressViewModel, onShowInM
                     Text(
                         stringResource(R.string.stages_unset_guide),
                         style = MaterialTheme.typography.bodySmall,
-                        color = Palette.Ink,
+                        color = glassInk(),
                         modifier = Modifier.padding(horizontal = Space.l, vertical = Space.s),
                     )
                 }
@@ -275,8 +271,8 @@ internal fun progressProblemText(problem: ProgressProblem?): String? = when (pro
 @Composable
 internal fun ProblemLine(text: String, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.bodyMedium, maxLines: Int = Int.MAX_VALUE) {
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-        Icon(ShellIcons.caution, contentDescription = null, tint = Palette.Error, modifier = Modifier.size(Sizes.iconSmall))
-        Text(text, style = style, color = Palette.Ink, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
+        Icon(ShellIcons.caution, contentDescription = null, tint = glassError(), modifier = Modifier.size(Sizes.iconSmall))
+        Text(text, style = style, color = glassInk(), maxLines = maxLines, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -302,7 +298,7 @@ private fun StageRow(
     val openState = stringResource(if (open) R.string.state_expanded else R.string.state_collapsed)
     val motion = LocalMotionPolicy.current
     // The row opens like the editor under it: the well and the chevron settle, they do not snap (round D).
-    val well by animateColorAsState(if (open) Palette.Well else androidx.compose.ui.graphics.Color.Transparent, motion.settle(), label = "stageWell")
+    val well by animateColorAsState(if (open) glassFill() else androidx.compose.ui.graphics.Color.Transparent, motion.settle(), label = "stageWell")
     val turn by animateFloatAsState(if (open) 90f else 0f, motion.settle(), label = "stageChevron")
     Column(
         Modifier
@@ -320,32 +316,32 @@ private fun StageRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Space.m),
         ) {
-            Text((index + 1).toString(), style = Measure.numeral, color = Palette.InkFaint, modifier = Modifier.width(18.dp))
+            Text((index + 1).toString(), style = Measure.numeral, color = glassMuted(), modifier = Modifier.width(18.dp))
             StageMark(stage.status, stage.completion)
             Column(Modifier.weight(1f)) {
                 Text(
                     name,
                     style = MaterialTheme.typography.bodyLarge,
-                    color = Palette.Ink,
+                    color = glassInk(),
                     fontWeight = if (stage.status == StageStatus.IN_PROGRESS) androidx.compose.ui.text.font.FontWeight.SemiBold else null,
                 )
                 // A stage not started says nothing: its empty mark and the spoken state carry it (no wall of
                 // "Nierozpoczęty"); done and in-progress stages say so in words.
                 if (stage.status != StageStatus.NOT_STARTED) {
-                    Text(state, style = MaterialTheme.typography.bodySmall, color = Palette.InkMuted)
+                    Text(state, style = MaterialTheme.typography.bodySmall, color = glassMuted())
                 }
             }
             Icon(
                 ShellIcons.chevronRight,
                 contentDescription = null,
-                tint = Palette.InkMuted,
+                tint = glassMuted(),
                 modifier = Modifier.size(Sizes.iconSmall).rotate(turn),
             )
         }
         AnimatedVisibility(visible = open, enter = motion.foldEnter(), exit = motion.foldExit()) {
             Column(Modifier.fillMaxWidth().padding(start = Space.l, end = Space.l, bottom = Space.l), verticalArrangement = Arrangement.spacedBy(Space.m)) {
                 if (!hasGeometry) {
-                    Text(stringResource(R.string.stage_no_geometry), style = MaterialTheme.typography.bodySmall, color = Palette.InkMuted)
+                    Text(stringResource(R.string.stage_no_geometry), style = MaterialTheme.typography.bodySmall, color = glassMuted())
                 }
                 if (stage.status == StageStatus.IN_PROGRESS && editable) {
                     CompletionEditor(stage, progress)
@@ -354,7 +350,7 @@ private fun StageRow(
                 StageActions(stage, view, editable, progress, onShowInModel)
             }
         }
-        Box(Modifier.fillMaxWidth().padding(start = Space.l).height(1.dp).background(Palette.Hairline))
+        Box(Modifier.fillMaxWidth().padding(start = Space.l).height(1.dp).background(glassLine()))
     }
 }
 
@@ -373,11 +369,11 @@ private fun CompletionEditor(stage: ConstructionStageProgress, progress: Progres
     val draftWords = stringResource(R.string.percent_state, draft)
     Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.stage_completion), style = MaterialTheme.typography.labelLarge, color = Palette.Ink, modifier = Modifier.weight(1f))
+            Text(stringResource(R.string.stage_completion), style = MaterialTheme.typography.labelLarge, color = glassInk(), modifier = Modifier.weight(1f))
             if (changed) {
-                Text(stringResource(R.string.stage_completion_saved_value, StageProgressMetric.format(saved)), style = MaterialTheme.typography.bodySmall, color = Palette.InkMuted, modifier = Modifier.padding(end = Space.s))
+                Text(stringResource(R.string.stage_completion_saved_value, StageProgressMetric.format(saved)), style = MaterialTheme.typography.bodySmall, color = glassMuted(), modifier = Modifier.padding(end = Space.s))
             }
-            Text(StageProgressMetric.format(draft), style = Measure.inline, color = Palette.Ink, modifier = Modifier.semantics { stateDescription = draftWords })
+            Text(StageProgressMetric.format(draft), style = Measure.inline, color = glassInk(), modifier = Modifier.semantics { stateDescription = draftWords })
         }
         CompletionTrack(draft / 100f, steps = 19)
         // A quarter at a tap; the ±5 steps below for the rest. Nothing is saved until "Zapisz".
@@ -389,8 +385,8 @@ private fun CompletionEditor(stage: ConstructionStageProgress, progress: Progres
                     Modifier
                         .weight(1f)
                         .heightIn(min = Sizes.touch)
-                        .background(if (chosen) Palette.AccentWash else Palette.CardFill, shape)
-                        .border(if (chosen) 1.5.dp else 1.dp, if (chosen) Palette.Accent else Palette.GlassRimHigh, shape)
+                        .background(if (chosen) glassWash() else glassFill(), shape)
+                        .border(if (chosen) 1.5.dp else 1.dp, if (chosen) glassAccent() else Palette.GlassRimHigh, shape)
                         .selectable(selected = chosen, onClick = { draft = quick }, role = Role.RadioButton),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -398,7 +394,7 @@ private fun CompletionEditor(stage: ConstructionStageProgress, progress: Progres
                     Text(
                         StageProgressMetric.format(quick),
                         style = Measure.numeral.copy(fontSize = if (chosen) 17.sp else 15.sp),
-                        color = if (chosen) Palette.Accent else Palette.Ink,
+                        color = if (chosen) glassAccent() else glassInk(),
                         textDecoration = if (chosen) androidx.compose.ui.text.style.TextDecoration.Underline else null,
                     )
                 }
@@ -412,7 +408,7 @@ private fun CompletionEditor(stage: ConstructionStageProgress, progress: Progres
             Box(Modifier.weight(1f))
             if (changed) {
                 TextButton(onClick = { draft = saved }, modifier = Modifier.heightIn(min = Sizes.touch)) {
-                    Text(stringResource(R.string.stage_completion_cancel), color = Palette.InkMuted)
+                    Text(stringResource(R.string.stage_completion_cancel), color = glassMuted())
                 }
             }
         }
@@ -422,7 +418,7 @@ private fun CompletionEditor(stage: ConstructionStageProgress, progress: Progres
                 onClick = { progress.setCompletion(stage.stageId, draft / 100.0) { confirm(host) } })
         }
         // Said only where it matters: at 100 %, which does not close the stage by itself.
-        if (draft == 100) Text(stringResource(R.string.stage_completion_hint), style = MaterialTheme.typography.bodySmall, color = Palette.InkMuted)
+        if (draft == 100) Text(stringResource(R.string.stage_completion_hint), style = MaterialTheme.typography.bodySmall, color = glassMuted())
     }
 }
 
@@ -432,18 +428,22 @@ private const val STEP = 5
 /** The completion as a short rule: graduations at every step, the done share in yellow. */
 @Composable
 private fun CompletionTrack(fraction: Float, steps: Int) {
+    val fill = glassAction()
+    val onFill = glassOnAction()
+    val outline = glassMuted()
+    val track = glassLine()
     Canvas(Modifier.fillMaxWidth().height(8.dp)) {
         val corner = CornerRadius(Radius.tick.toPx())
-        drawRoundRect(Palette.Hairline, cornerRadius = corner)
+        drawRoundRect(track, cornerRadius = corner)
         // The range reads as the rule's "not started": an outline, not a faint fill alone (finish review, F-06).
-        drawRoundRect(Palette.RuleEmpty, cornerRadius = corner, style = Stroke(width = 1.2.dp.toPx()))
-        drawRoundRect(Palette.Rule, size = Size(size.width * fraction, size.height), cornerRadius = corner)
+        drawRoundRect(outline, cornerRadius = corner, style = Stroke(width = 1.2.dp.toPx()))
+        drawRoundRect(fill, size = Size(size.width * fraction, size.height), cornerRadius = corner)
         val segments = steps + 1
         val stroke = 1.dp.toPx()
         for (i in 1 until segments) {
             val x = size.width * i / segments
             drawLine(
-                if (x <= size.width * fraction) Palette.OnRule else Palette.RuleEmpty,
+                if (x <= size.width * fraction) onFill else outline,
                 Offset(x, size.height * 0.25f),
                 Offset(x, size.height * 0.75f),
                 strokeWidth = stroke,
@@ -480,12 +480,7 @@ private fun TaskEditor(current: String?, progress: ProgressViewModel) {
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { if (changed) save() }),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = Palette.Ink,
-                unfocusedBorderColor = Palette.RuleEmpty,
-                focusedLabelColor = Palette.Ink,
-                cursorColor = Palette.Ink,
-            ),
+            colors = fieldColors(),
             modifier = Modifier.fillMaxWidth(),
         )
         if (changed) {
@@ -553,7 +548,7 @@ private fun StageActions(
             TextButton(
                 onClick = { more = !more },
                 modifier = Modifier.heightIn(min = Sizes.touch).semantics { stateDescription = moreState },
-            ) { Text(stringResource(if (more) R.string.stage_more_hide else R.string.stage_more), color = Palette.InkMuted) }
+            ) { Text(stringResource(if (more) R.string.stage_more_hide else R.string.stage_more), color = glassMuted()) }
         }
     }
     if (editable && stage.status == StageStatus.IN_PROGRESS) {
@@ -593,7 +588,7 @@ private fun StageActions(
         Text(
             stringResource(R.string.stage_other_current, other.stageKey?.let { stringResource(it.labelRes()) } ?: other.definitionKey),
             style = MaterialTheme.typography.bodySmall,
-            color = Palette.InkMuted,
+            color = glassMuted(),
         )
     }
     if (confirmReset) {
@@ -621,7 +616,7 @@ private fun Footer() {
     Text(
         stringResource(R.string.stages_footer),
         style = MaterialTheme.typography.bodySmall,
-        color = Palette.InkMuted,
+        color = glassMuted(),
         modifier = Modifier.padding(horizontal = Space.l, vertical = Space.l),
     )
 }

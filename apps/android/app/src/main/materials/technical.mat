@@ -80,6 +80,7 @@ material {
         { type : float4, name : roomProjection },
         { type : float4, name : roomSlice },
         { type : float4, name : sconce },
+        { type : float, name : postRadius },
         { type : float, name : roomGain }
     ]
 }
@@ -328,6 +329,14 @@ fragment {
             float light = (1.0 - smoothstep(0.67, 2.12, d)) * smoothstep(0.2, 0.65, getWorldGeometricNormalVector().y);
             glow += 1.55 * materialParams.lampColour * light;
         }
+        // Ground only. One distance lookup for the entire perimeter, with a soft edge.
+        if (materialParams.postRadius > 0.0) {
+            highp vec4 bounds = materialParams.facadeProjection;
+            highp vec2 uv = (getUserWorldPosition().xz - bounds.xy) * bounds.zw;
+            float d = texture(materialParams_facadeLight, uv).r / materialParams.postRadius;
+            float pool = (1.0 - smoothstep(0.10, 1.0, d)) / (1.0 + 2.8 * d * d);
+            glow += materialParams.lampColour * (0.17 * pool * max(0.0, getWorldGeometricNormalVector().y));
+        }
         // Two soft cones on the mounting plane. Do not send an unshadowed spot through the pier.
         if (materialParams.sconce.w > 0.0) {
             highp vec3 d = getUserWorldPosition() - materialParams.sconce.xyz;
@@ -338,7 +347,7 @@ fragment {
             float reach = d.y > 0.0 ? 1.42 : 1.36;
             float falloff = (1.0 - smoothstep(reach * 0.58, reach, h)) / (1.0 + 2.85 * h * h);
             float face = max(0.0, getWorldGeometricNormalVector().z) * (1.0 - smoothstep(0.04,0.12,abs(d.z)));
-            glow += materialParams.lampColour * cone * face * falloff * (d.y > 0.0 ? 0.68 : 0.51);
+            glow += materialParams.sconce.w * materialParams.lampColour * cone * face * falloff * (d.y > 0.0 ? 0.68 : 0.51);
         }
         if (materialParams.roomGain > 0.0) {
             highp vec3 p = getUserWorldPosition();

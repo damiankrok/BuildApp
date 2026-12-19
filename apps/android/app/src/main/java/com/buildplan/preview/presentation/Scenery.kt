@@ -30,14 +30,14 @@ import kotlin.math.sqrt
  */
 
 /** What a piece of scenery is painted as; a look gives each tone its colour ([SceneryPalette]). */
-enum class SceneryTone { GRASS, SOIL, PATH, TRUNK, LEAF, LEAF_LIGHT, SKIN, HAIR, SHIRT, TROUSERS, DOG, CAT, DARK }
+enum class SceneryTone { GRASS, SOIL, MOSS, GRANITE, SLATE, SHALE, PATH, TRUNK, LEAF, LEAF_LIGHT, SKIN, HAIR, SHIRT, TROUSERS, DOG, CAT, DARK }
 
 /** Triangles of one tone, in the item's own frame: 9 floats a triangle, and a unit normal per vertex. */
 class SceneryMesh(val tone: SceneryTone, val positions: FloatArray, val normals: FloatArray) {
     val triangleCount: Int get() = positions.size / 9
 }
 
-enum class SceneryKind { BASE, PATH, TREE, BUSH, RESIDENT, DOG, CAT }
+enum class SceneryKind { BASE, CLIFF, PATH, TREE, BUSH, RESIDENT, DOG, CAT }
 
 /** How an item stands or moves; every motion is a function of the house's own clock. */
 sealed interface SceneryMotion {
@@ -110,6 +110,7 @@ class Scenery(
                 SceneryShapes.Builder(SceneryTone.SOIL).box(-plot.west, -BASE_THICK_M, -plot.rear, plot.east, -0.07, plot.front).build(),
             )
             items.add(SceneryItem(SceneryKind.BASE, base, SceneryMotion.Still(cx, groundY, cz)))
+            items.add(SceneryItem(SceneryKind.CLIFF, FloatingIsland.meshes(plot), SceneryMotion.Still(cx, groundY, cz)))
 
             val terraces = scene.objects.filter { it.kind == "terrace" && it.hasGeometry && !it.bounds.isEmpty }
             // what a terrace is laid with: its covering's finish when it has one, else its own
@@ -567,6 +568,10 @@ object SceneryShapes {
 object SceneryPalette {
     private val BASE = mapOf(
         SceneryTone.SOIL to 0x6b4a32,
+        SceneryTone.MOSS to 0x52644b,
+        SceneryTone.GRANITE to 0x938a76,
+        SceneryTone.SLATE to 0x635f59,
+        SceneryTone.SHALE to 0x41444b,
         SceneryTone.PATH to 0xcfc8ba,
         SceneryTone.TRUNK to 0x7a5536,
         SceneryTone.LEAF to 0x4c8a3b,

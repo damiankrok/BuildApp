@@ -2,6 +2,7 @@ package com.buildplan.preview.ui
 
 import com.buildplan.preview.presentation.Garden
 import com.buildplan.preview.presentation.LampTint
+import com.buildplan.preview.presentation.LampLevels
 import com.buildplan.preview.presentation.Plot
 import com.buildplan.preview.presentation.Circuit
 
@@ -115,25 +116,12 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     var viewportWidthPx: Int = 1
         private set
 
-    /**
-     * Which Android surface the viewport renders into. A launch extra can pick
-     * the other one for a device comparison ([RenderSurfaceKind.EXTRA]).
-     */
+    /** The live backdrop requires a composited GPU surface on Android 12+.
+     * Only older releases still allow the legacy surface comparison. */
     var renderSurfaceOverride: RenderSurfaceKind? = null
-
     val renderSurfaceKind: RenderSurfaceKind
-        get() = renderSurfaceOverride ?: if (liveGlass && canUseLiveGlass) RenderSurfaceKind.TEXTURE_VIEW else RenderSurfaceKind.DEFAULT
-
-    val canUseLiveGlass: Boolean
-        get() = android.os.Build.VERSION.SDK_INT >= 31 && renderSurfaceOverride != RenderSurfaceKind.SURFACE_VIEW
-
-    var liveGlass by mutableStateOf(false)
-        private set
-
-    fun toggleGlassMode() {
-        liveGlass = !liveGlass
-        prefs.edit().putBoolean(KEY_LIVE_GLASS, liveGlass).apply()
-    }
+        get() = if (android.os.Build.VERSION.SDK_INT >= 31) RenderSurfaceKind.TEXTURE_VIEW
+            else renderSurfaceOverride ?: RenderSurfaceKind.DEFAULT
 
     /** The counters of the viewport on screen now, or null when no viewport is composed. */
     @Volatile var renderDiagnostics: RenderDiagnostics? = null
@@ -192,6 +180,20 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     internal var tint by mutableStateOf(LampTint.AMBER)
         private set
     private var landscaping: kotlinx.coroutines.Job? = null
+
+    internal var lampLevels by mutableStateOf(LampLevels())
+        private set
+
+    internal fun adjustPower(outside: Boolean, value: Int) {
+        val percent = value.coerceIn(0, 200)
+        lampLevels = if (outside) lampLevels.copy(garden = percent) else lampLevels.copy(house = percent)
+    }
+
+    internal fun savePower() {
+        val key = scene?.key ?: return
+        prefs.edit().putInt("housePower.$key", lampLevels.house)
+            .putInt("gardenPower.$key", lampLevels.garden).apply()
+    }
 
     internal fun chooseTint(value: LampTint) {
         val key = scene?.key ?: return
@@ -260,7 +262,6 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     }
 
     init {
-        liveGlass = prefs.getBoolean(KEY_LIVE_GLASS, true)
         viewer = viewer.copy(
             grid = prefs.getBoolean(KEY_GRID, false),
             weather = climate.resolved(java.time.Instant.now()),
@@ -380,6 +381,10 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                 loadRoomNames(model.key)
                 landscaping?.cancel()
                 garden = preparedPresentation(model)?.garden
+                lampLevels = LampLevels(
+                    prefs.getInt("housePower."+model.key, 100).coerceIn(0, 200),
+                    prefs.getInt("gardenPower."+model.key, 100).coerceIn(0, 200),
+                )
                 val savedTint = prefs.getString("tint."+model.key, null)
                 tint = LampTint.entries.firstOrNull { it.name == savedTint } ?: LampTint.AMBER
                 val disabled = prefs.getStringSet("exterior.${model.key}", emptySet()).orEmpty()
@@ -1828,7 +1833,6 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         /** The HDR look's effects quality last chosen (`EffectsQuality`). */
         private const val ROOF_REMOVAL_MS = 850L
         const val KEY_EFFECTS = "effectsQuality"
-        const val KEY_LIVE_GLASS = "liveGlass"
 
         /** v3.56.0: the owner's names for a house's rooms, one entry per scene key. */
         const val KEY_ROOM_NAMES = "roomNames"

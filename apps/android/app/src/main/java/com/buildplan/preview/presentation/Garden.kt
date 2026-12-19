@@ -14,6 +14,8 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
     val inlays = ArrayList<Vec3>()
     val gate = ArrayList<Vec3>()
     val posts = ArrayList<Vec3>()
+    lateinit var postField: PostField
+        private set
     var slide = Vec3(0.0, 0.0, 0.0)
         private set
 
@@ -44,6 +46,7 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
         fun build(scene: ModelScene, spec: Plot, base: Scenery? = Scenery.of(scene, spec)): Garden? {
             val result = Garden(spec, base ?: return null, ExteriorLighting.of(scene, base))
             result.layout(scene)
+            result.postField = PostField(spec, result.scenery.centreX, result.scenery.centreZ, result.posts)
             return result
         }
 

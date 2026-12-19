@@ -3,6 +3,7 @@ package com.buildplan.preview.render
 import com.buildplan.preview.math.Vec3
 import com.buildplan.preview.presentation.PresentationMode
 import com.buildplan.preview.presentation.Scenery
+import com.buildplan.preview.presentation.SceneryKind
 import com.buildplan.preview.presentation.SceneryPalette
 import com.buildplan.preview.presentation.SceneryTone
 import com.buildplan.preview.scene.TangentFrames
@@ -33,6 +34,8 @@ class SceneryEntities private constructor(
     private val buffers: List<Pair<VertexBuffer, IndexBuffer>>,
     private val instances: Map<SceneryTone, MaterialInstance>,
 ) {
+    internal fun groundReceivers() = listOfNotNull(instances[SceneryTone.GRASS], instances[SceneryTone.PATH])
+
     var shown = false
         private set
     private var shownSinceMs = 0L
@@ -153,7 +156,9 @@ class SceneryEntities private constructor(
                 buffers.add(vb to ib)
 
                 val entity = EntityManager.get().create()
-                val builder = RenderableManager.Builder(ranges.size).lightChannel(1, true)
+                // Below grade the rock neither casts onto the lawn nor receives spill from path lights.
+                val aboveGrade = item.kind != SceneryKind.CLIFF
+                val builder = RenderableManager.Builder(ranges.size).lightChannel(1, aboveGrade)
                     .boundingBox(
                         Box(
                             (lo[0] + hi[0]) / 2f, (lo[1] + hi[1]) / 2f, (lo[2] + hi[2]) / 2f,
@@ -161,7 +166,7 @@ class SceneryEntities private constructor(
                         ),
                     )
                     .culling(true)
-                    .castShadows(true)
+                    .castShadows(aboveGrade)
                     .receiveShadows(true)
                 for ((slot, range) in ranges.withIndex()) {
                     builder.geometry(slot, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, range.second, range.third)

@@ -42,15 +42,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -267,122 +264,121 @@ internal fun HouseStatistics(
             (maxHeight * fraction).coerceIn(minOf(258.dp * scale.coerceIn(1f, 1.28f), maxHeight * 0.49f, panelLimit), panelLimit)
         val footprint = if (side) Modifier.align(Alignment.CenterEnd).width(panelWidth).fillMaxSize()
             else Modifier.align(Alignment.BottomCenter).widthIn(max = 680.dp).fillMaxWidth()
-        val panelGlass = rememberLiquidGlass(true)
-        val panelShape = RoundedCornerShape(28.dp)
-        Column(
-            footprint.onSizeChanged {
+        GlassSurface(
+            modifier = footprint.onSizeChanged {
                 onBottom(if (side) 0 else it.height)
                 onRight(if (side) it.width else 0)
             }.windowInsetsPadding(if (side) insets.only(WindowInsetsSides.Vertical + WindowInsetsSides.End)
                 else insets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
                 .padding(horizontal = Space.s, vertical = Space.s)
-                .then(if (side) Modifier.fillMaxSize() else Modifier.height(panelHeight))
-                .solidToFinger().placeLiquid(panelGlass)
-                .matteGlass(panelShape, tint = { Palette.GlassNight },
-                    depth = { Depth.panel }, liquid = panelGlass).clip(panelShape),
+                .then(if (side) Modifier.fillMaxSize() else Modifier.height(panelHeight)),
+            shape = RoundedCornerShape(28.dp), tint = Palette.GlassNight, depth = Depth.panel,
+            bright = LocalSceneBright.current, reading = true,
         ) {
-            ScopeNavigator(focus, rooms, title, caption, spending.total, ::move,
-                if (plan.storeys.isNotEmpty()) ({ picker = true }) else null,
-                narrow = (if (side) panelWidth else maxWidth) / scale < 340.dp)
-            Box(Modifier.fillMaxWidth().padding(horizontal = Space.l).height(1.dp).background(Palette.Hairline))
-            if (entries) {
-                Column(Modifier.fillMaxSize().padding(horizontal = Space.m)) {
-                    val selected = filter
-                    val subtotal = remember(rows) { Money.sum(rows.map { it.amount }, shownBook.currency) }
-                    val filterName = selected?.let { k -> lines.firstOrNull { it.key == k }?.title }
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { entries = false }) {
-                            Icon(ShellIcons.back, stringResource(R.string.stats_to_chart), tint = Palette.Ink)
-                        }
-                        Column(Modifier.weight(1f).padding(vertical = Space.xs)) {
-                            Text(filterName ?: stringResource(R.string.stats_entries), style = MaterialTheme.typography.titleSmall,
-                                color = Palette.Ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text(pluralStringResource(R.plurals.costs_list_count, rows.size, rows.size),
-                                color = Palette.InkMutedOnGlass, style = MaterialTheme.typography.labelMedium)
-                        }
-                        StatAmount(subtotal)
-                        if (editable && !sampleActive && preset != null) IconButton(onClick = { onAdd(preset) }) {
-                            Icon(CostIcons.plus, stringResource(R.string.stats_scope_add, addLabel), tint = Palette.Accent)
-                        }
-                    }
-                    val shared = remember(rows) { rows.any { it.amount != it.cost.amount } }
-                    val entryList = rememberSaveable(focus, group, selected, saver = LazyListState.Saver) { LazyListState() }
-                    LazyColumn(Modifier.fillMaxWidth().fadeBelowFold(entryList, Palette.Sheet), state = entryList) {
-                        if (rows.isNotEmpty() && !sampleActive && editable) item {
-                            PanelNote(stringResource(if (shared) R.string.stats_share_hint else R.string.stats_edit_hint))
-                        }
-                        if (rows.isEmpty()) item { PanelNote(stringResource(R.string.stats_no_entries)) }
-                        items(rows, key = { it.cost.id }) { (cost, share) ->
-                            val canEdit = !sampleActive && editable && shownBook === source
-                            Row(Modifier.fillMaxWidth().heightIn(min = 54.dp)
-                                .then(if (canEdit) Modifier.clickable(role = Role.Button, onClickLabel = stringResource(R.string.costs_list_edit)) {
-                                    onEdit(cost.id)
-                                } else Modifier).padding(vertical = Space.xs),
-                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(if (sampleActive) categoryLabel(cost.categoryKey, shownBook.customCategories) else cost.name,
-                                        color = Palette.Ink, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    Text(shortDayText(cost.date, LocalDate.now()), color = Palette.InkMutedOnGlass, style = MaterialTheme.typography.labelMedium)
-                                }
-                                Column(horizontalAlignment = Alignment.End) {
-                                    StatAmount(share)
-                                    if (share != cost.amount) Text(stringResource(R.string.stats_part_of, MoneyText.format(cost.amount)),
-                                        color = Palette.InkMutedOnGlass, style = MaterialTheme.typography.labelSmall)
-                                }
-                                if (canEdit) Icon(ShellIcons.chevronRight, null, tint = Palette.InkMutedOnGlass, modifier = Modifier.size(16.dp))
+            Column(Modifier.fillMaxSize()) {
+                ScopeNavigator(focus, rooms, title, caption, spending.total, ::move,
+                    if (plan.storeys.isNotEmpty()) ({ picker = true }) else null,
+                    narrow = (if (side) panelWidth else maxWidth) / scale < 340.dp)
+                Box(Modifier.fillMaxWidth().padding(horizontal = Space.l).height(1.dp).background(glassLine()))
+                if (entries) {
+                    Column(Modifier.fillMaxSize().padding(horizontal = Space.m)) {
+                        val selected = filter
+                        val subtotal = remember(rows) { Money.sum(rows.map { it.amount }, shownBook.currency) }
+                        val filterName = selected?.let { k -> lines.firstOrNull { it.key == k }?.title }
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = { entries = false }) {
+                                Icon(ShellIcons.back, stringResource(R.string.stats_to_chart), tint = glassInk())
                             }
-                            PanelRule(inset = 0.dp)
-                        }
-                    }
-                }
-            } else {
-                Row(Modifier.fillMaxWidth().padding(horizontal = Space.s), verticalAlignment = Alignment.CenterVertically) {
-                    BreakdownMenu(group, room == null, { selectedGroup = it }, Modifier.weight(1f))
-                    if (lines.isNotEmpty()) TextButton(onClick = { showEntries(null) }) {
-                        Text(stringResource(R.string.stats_entries), color = Palette.Ink)
-                        Icon(ShellIcons.chevronRight, null, Modifier.size(16.dp), tint = Palette.InkMutedOnGlass)
-                    }
-                    if (sampleActive) {
-                        IconButton(onClick = { sample = false }) {
-                            Icon(ShellIcons.close, stringResource(R.string.stats_demo_end), tint = Palette.Ink)
-                        }
-                    } else if (editable && preset != null) {
-                        IconButton(onClick = { onAdd(preset) }) {
-                            Box(Modifier.size(34.dp).background(Palette.AccentWash, CircleShape), contentAlignment = Alignment.Center) {
-                                Icon(CostIcons.plus, stringResource(R.string.stats_scope_add, title), tint = Palette.Accent)
+                            Column(Modifier.weight(1f).padding(vertical = Space.xs)) {
+                                Text(filterName ?: stringResource(R.string.stats_entries), style = MaterialTheme.typography.titleSmall,
+                                    color = glassInk(), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(pluralStringResource(R.plurals.costs_list_count, rows.size, rows.size),
+                                    color = glassMuted(), style = MaterialTheme.typography.labelMedium)
+                            }
+                            StatAmount(subtotal)
+                            if (editable && !sampleActive && preset != null) IconButton(onClick = { onAdd(preset) }) {
+                                Icon(CostIcons.plus, stringResource(R.string.stats_scope_add, addLabel), tint = glassAccent())
                             }
                         }
-                    }
-                }
-                Box(Modifier.fillMaxSize().padding(horizontal = Space.l)) {
-                    if (lines.isEmpty()) {
-                        LazyColumn(Modifier.fillMaxWidth()) {
-                            item {
-                                PanelNote(stringResource(R.string.stats_empty))
-                                if (editable && !sampleActive && preset != null) TextButton(onClick = { onAdd(preset) }) {
-                                    Text(stringResource(R.string.stats_scope_add, title), color = Palette.Accent)
-                                }
-                                if (book.costs.isEmpty() && !sampleActive) TextButton(onClick = { sample = true }) {
-                                    Text(stringResource(R.string.stats_show_sample), color = Palette.Accent)
-                                }
+                        val shared = remember(rows) { rows.any { it.amount != it.cost.amount } }
+                        val entryList = rememberSaveable(focus, group, selected, saver = LazyListState.Saver) { LazyListState() }
+                        LazyColumn(Modifier.fillMaxWidth().fadeContentBelowFold(entryList), state = entryList) {
+                            if (rows.isNotEmpty() && !sampleActive && editable) item {
+                                PanelNote(stringResource(if (shared) R.string.stats_share_hint else R.string.stats_edit_hint))
                             }
-                        }
-                    } else {
-                        SpendingChart(layout, lines, slices, spending.total, listState, expanded, ::openSlice, ::showEntries) {
-                            if (storey == null) Column {
-                                TextButton(onClick = { milestones = !milestones }) {
-                                    Text(stringResource(R.string.stats_milestones), color = Palette.Accent)
-                                    Icon(if (milestones) ShellIcons.chevronUp else ShellIcons.chevronDown, null, tint = Palette.Accent)
-                                }
-                                if (milestones) {
-                                    for ((label, amount) in listOf(R.string.stage_design to spending.design,
-                                        R.string.stats_shell_open to spending.openShell, R.string.stats_shell_closed to spending.closedShell)) {
-                                        Row(Modifier.fillMaxWidth().padding(vertical = Space.xs)) {
-                                            Text(stringResource(label), Modifier.weight(1f), color = Palette.Ink, style = MaterialTheme.typography.bodyMedium)
-                                            StatAmount(amount)
-                                        }
+                            if (rows.isEmpty()) item { PanelNote(stringResource(R.string.stats_no_entries)) }
+                            items(rows, key = { it.cost.id }) { (cost, share) ->
+                                val canEdit = !sampleActive && editable && shownBook === source
+                                Row(Modifier.fillMaxWidth().heightIn(min = 54.dp)
+                                    .then(if (canEdit) Modifier.clickable(role = Role.Button, onClickLabel = stringResource(R.string.costs_list_edit)) {
+                                        onEdit(cost.id)
+                                    } else Modifier).padding(vertical = Space.xs),
+                                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(if (sampleActive) categoryLabel(cost.categoryKey, shownBook.customCategories) else cost.name,
+                                            color = glassInk(), style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        Text(shortDayText(cost.date, LocalDate.now()), color = glassMuted(), style = MaterialTheme.typography.labelMedium)
                                     }
-                                    PanelNote(stringResource(R.string.stats_shell_explanation))
+                                    Column(horizontalAlignment = Alignment.End) {
+                                        StatAmount(share)
+                                        if (share != cost.amount) Text(stringResource(R.string.stats_part_of, MoneyText.format(cost.amount)),
+                                            color = glassMuted(), style = MaterialTheme.typography.labelSmall)
+                                    }
+                                    if (canEdit) Icon(ShellIcons.chevronRight, null, tint = glassMuted(), modifier = Modifier.size(16.dp))
+                                }
+                                PanelRule(inset = 0.dp)
+                            }
+                        }
+                    }
+                } else {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = Space.s), verticalAlignment = Alignment.CenterVertically) {
+                        BreakdownMenu(group, room == null, { selectedGroup = it }, Modifier.weight(1f))
+                        if (lines.isNotEmpty()) TextButton(onClick = { showEntries(null) }) {
+                            Text(stringResource(R.string.stats_entries), color = glassInk())
+                            Icon(ShellIcons.chevronRight, null, Modifier.size(16.dp), tint = glassMuted())
+                        }
+                        if (sampleActive) {
+                            IconButton(onClick = { sample = false }) {
+                                Icon(ShellIcons.close, stringResource(R.string.stats_demo_end), tint = glassInk())
+                            }
+                        } else if (editable && preset != null) {
+                            IconButton(onClick = { onAdd(preset) }) {
+                                Box(Modifier.size(34.dp).background(glassWash(), CircleShape), contentAlignment = Alignment.Center) {
+                                    Icon(CostIcons.plus, stringResource(R.string.stats_scope_add, title), tint = glassAccent())
+                                }
+                            }
+                        }
+                    }
+                    Box(Modifier.fillMaxSize().padding(horizontal = Space.l)) {
+                        if (lines.isEmpty()) {
+                            LazyColumn(Modifier.fillMaxWidth()) {
+                                item {
+                                    PanelNote(stringResource(R.string.stats_empty))
+                                    if (editable && !sampleActive && preset != null) TextButton(onClick = { onAdd(preset) }) {
+                                        Text(stringResource(R.string.stats_scope_add, title), color = glassAccent())
+                                    }
+                                    if (book.costs.isEmpty() && !sampleActive) TextButton(onClick = { sample = true }) {
+                                        Text(stringResource(R.string.stats_show_sample), color = glassAccent())
+                                    }
+                                }
+                            }
+                        } else {
+                            SpendingChart(layout, lines, slices, spending.total, listState, expanded, ::openSlice, ::showEntries) {
+                                if (storey == null) Column {
+                                    TextButton(onClick = { milestones = !milestones }) {
+                                        Text(stringResource(R.string.stats_milestones), color = glassAccent())
+                                        Icon(if (milestones) ShellIcons.chevronUp else ShellIcons.chevronDown, null, tint = glassAccent())
+                                    }
+                                    if (milestones) {
+                                        for ((label, amount) in listOf(R.string.stage_design to spending.design,
+                                            R.string.stats_shell_open to spending.openShell, R.string.stats_shell_closed to spending.closedShell)) {
+                                            Row(Modifier.fillMaxWidth().padding(vertical = Space.xs)) {
+                                                Text(stringResource(label), Modifier.weight(1f), color = glassInk(), style = MaterialTheme.typography.bodyMedium)
+                                                StatAmount(amount)
+                                            }
+                                        }
+                                        PanelNote(stringResource(R.string.stats_shell_explanation))
+                                    }
                                 }
                             }
                         }
@@ -395,12 +391,12 @@ internal fun HouseStatistics(
 
 @Composable
 private fun PanelNote(label: String) {
-    Text(label, Modifier.padding(vertical = Space.s), color = Palette.InkMutedOnGlass, style = MaterialTheme.typography.bodySmall)
+    Text(label, Modifier.padding(vertical = Space.s), color = glassMuted(), style = MaterialTheme.typography.bodySmall)
 }
 
 @Composable
 internal fun StatAmount(amount: Money) {
-    Text(remember(amount) { MoneyText.format(amount) }, color = Palette.Ink,
+    Text(remember(amount) { MoneyText.format(amount) }, color = glassInk(),
         style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"))
 }
 

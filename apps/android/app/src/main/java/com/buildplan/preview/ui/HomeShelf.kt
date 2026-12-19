@@ -35,7 +35,7 @@ internal fun HomeShelf(
     GlassSurface(modifier, shape = RoundedCornerShape(28.dp), tint = Palette.GlassNight, bright = !dark) {
         Column(Modifier.fillMaxWidth().padding(horizontal = Space.m, vertical = Space.s)) {
             val ink = glassInk()
-            val accent = if (dark) Palette.Accent else Color(0xFF00634F)
+            val accent = glassAction()
             val text = MoneyText.format(total)
             val exact = stringResource(R.string.costs_counter, text)
             BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -56,13 +56,13 @@ internal fun HomeShelf(
                         .clip(RoundedCornerShape(16.dp)).background(accent)
                         .clickable(role = Role.Button, onClick = onAdd).padding(horizontal = Space.m),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs, Alignment.CenterHorizontally)) {
-                        val onAccent = if (dark) Palette.GlassInk else Color.White
+                        val onAccent = glassOnAction()
                         Icon(CostIcons.plus, if (compact) add else null, tint = onAccent, modifier = Modifier.size(Sizes.icon))
                         if (!compact) Text(add, color = onAccent, style = MaterialTheme.typography.titleSmall)
                     }
                 }
             }
-            Spacer(Modifier.padding(top = Space.s).fillMaxWidth().height(1.dp).background(ink.copy(alpha = 0.14f)))
+            Spacer(Modifier.padding(top = Space.s).fillMaxWidth().height(1.dp).background(glassLine()))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 @Composable fun RowScope.action(icon: ImageVector, id: Int, click: () -> Unit, selected: Boolean = false) {
                     val label = stringResource(id)

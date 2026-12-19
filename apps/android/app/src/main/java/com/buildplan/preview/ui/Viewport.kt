@@ -133,7 +133,8 @@ fun Viewport(
             val frameViewer = model.frameViewer(nowMs)
             canvas.modelRenderer.setLandscape(model.garden, model.tint)
             val changed = canvas.modelRenderer.setState(frameViewer)
-            val state = canvas.modelRenderer.setLightSwitches(model.lightsOff) || changed
+            val brightness = canvas.modelRenderer.setLampLevels(model.lampLevels)
+            val state = canvas.modelRenderer.setLightSwitches(model.lightsOff) || brightness || changed
             // v3.59.0: which roofs carry a covering in the look shown — those are built piece by piece, not set down
             model.coveredRoofs = canvas.modelRenderer.coveredRoofIds()
             val lifted = canvas.modelRenderer.setLifts(model.liftsAt(nowMs, frameViewer))

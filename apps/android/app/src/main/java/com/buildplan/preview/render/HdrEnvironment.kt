@@ -88,7 +88,7 @@ class HdrEnvironment private constructor(
             val sky = volume.sky
             val sh = sky.harmonics()
             val reflections = cubemap(engine, volume.reflectionSize, sky.cubemap(volume.reflectionSize, volume.reflectionLevels, 1f, sh))
-            val skyTexture = cubemap(engine, volume.skyboxSize, volume.backdrop.cubemap(volume.skyboxSize, 1, volume.skyDisplayGain, landscape = true))
+            val skyTexture = cubemap(engine, volume.skyboxSize, volume.backdrop.cubemap(volume.skyboxSize, 1, volume.skyDisplayGain, landscape = true, clouds = true))
             val light = IndirectLight.Builder()
                 .reflections(reflections)
                 .irradiance(3, sh)

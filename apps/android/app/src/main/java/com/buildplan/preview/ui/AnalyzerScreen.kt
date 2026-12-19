@@ -1311,7 +1311,13 @@ private fun Body(text: String) {
 }
 
 @Composable
-internal fun fieldColors() = OutlinedTextFieldDefaults.colors(
+internal fun fieldColors() = if (LocalBrightGlass.current) OutlinedTextFieldDefaults.colors(
+    focusedBorderColor = glassAction(), unfocusedBorderColor = glassMuted(),
+    focusedLabelColor = glassAction(), unfocusedLabelColor = glassMuted(),
+    focusedTextColor = glassInk(), unfocusedTextColor = glassInk(),
+    focusedPlaceholderColor = glassMuted(), unfocusedPlaceholderColor = glassMuted(),
+    cursorColor = glassAction(), errorTextColor = glassInk(), errorLabelColor = glassError(),
+) else OutlinedTextFieldDefaults.colors(
     focusedBorderColor = Palette.Ink,
     unfocusedBorderColor = Palette.RuleEmpty,
     focusedLabelColor = Palette.Ink,

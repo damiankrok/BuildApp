@@ -37,6 +37,7 @@ import com.buildplan.preview.scene.SemanticGroup
 import com.buildplan.preview.presentation.RoofRipple
 import com.buildplan.preview.presentation.Garden
 import com.buildplan.preview.presentation.LampTint
+import com.buildplan.preview.presentation.LampLevels
 import com.buildplan.preview.presentation.Circuit
 import com.buildplan.preview.presentation.ExteriorLighting
 import com.buildplan.preview.presentation.FacadeLightmap
@@ -521,8 +522,8 @@ class FilamentModelRenderer(
         groundShown = false
         // v3.57.0: the scenery round the house, uploaded once; a look with a ground decides whether it is in the scene
         details = SeasonalRenderer(presentation.details, engine, filamentScene, opaqueMaterial)
-        estate = presentation.garden?.let { GardenRenderer(it, engine, filamentScene, opaqueMaterial) }
         scenery = presentation.scenery?.let { SceneryEntities.build(engine, opaqueMaterial, it) }
+        estate = presentation.garden?.let { GardenRenderer(it, engine, filamentScene, opaqueMaterial, scenery) }
         contact = presentation.contact?.let { ContactShadowEntity.build(engine, lineMaterial, it) }
         contactShown = false
         groundLines = if (scene.bounds.isEmpty) emptyList() else LineEntity.groundLines(engine, lineMaterial, scene.bounds, footprint.gridY)
@@ -676,6 +677,16 @@ class FilamentModelRenderer(
     private var estate: GardenRenderer? = null
     private var details: SeasonalRenderer? = null
     private var tint = LampTint.AMBER
+    private var lampLevels = LampLevels()
+
+    /** No new geometry, material or light entities on a slider change. */
+    internal fun setLampLevels(next: LampLevels): Boolean {
+        if (next == lampLevels) return false
+        lampLevels = next
+        for (group in circuits.values) group.adjust(engine, next)
+        model?.let { syncExterior(it, exteriorOn) }
+        return true
+    }
     private var appearanceDirty = false
 
     internal fun setLandscape(garden: Garden?, colour: LampTint) {
@@ -685,16 +696,16 @@ class FilamentModelRenderer(
             for (group in circuits.values) group.tint(engine, colour)
         }
         if (garden == null || garden === estate?.garden) return
-        estate?.destroy()
         scenery?.destroy(engine, filamentScene)
-        estate = GardenRenderer(garden, engine, filamentScene, opaqueMaterial)
+        estate?.destroy()
         scenery = SceneryEntities.build(engine, opaqueMaterial, garden.scenery)
+        estate = GardenRenderer(garden, engine, filamentScene, opaqueMaterial, scenery)
         gardenShown = false
         exterior = garden.exterior
         for (key in Circuit.entries.filter { it.garden }) {
             circuits.remove(key)?.destroy(engine, filamentScene)
             val fixtures = garden.exterior.fixtures[key] ?: continue
-            circuits[key] = ExteriorFixtures(key, fixtures, emptyList()).also { it.tint(engine, colour) }
+            circuits[key] = ExteriorFixtures(key, fixtures, emptyList()).also { it.adjust(engine, lampLevels); it.tint(engine, colour) }
         }
         appearanceDirty = true
     }
@@ -754,12 +765,12 @@ class FilamentModelRenderer(
         // The garage fitting illuminates just the outer skin of its own wall.
         plan.fixtures[Circuit.GARAGE]?.firstOrNull()?.let { lamp ->
             val at = lamp.mount
-            val power = if (on && Circuit.GARAGE !in switchedOff) 1f else 0f
+            val power = if (on && Circuit.GARAGE !in switchedOff) lampLevels.power(false) else 0f
             for (mi in garageFaces) mi.setParameter("sconce", at.x.toFloat(), at.y.toFloat(), at.z.toFloat(), power)
         }
         val field = bake ?: return
         val b = field.bounds
-        fun level(key: Circuit) = if (key !in switchedOff && circuits[key]?.shown == true) 1f else 0f
+        fun level(key: Circuit) = if (key !in switchedOff && circuits[key]?.shown == true) lampLevels.power(false) else 0f
         val front = level(Circuit.FRONT_GABLE)
         val entry = level(Circuit.FRONT_BALCONY)
         val back = level(Circuit.REAR_GABLE)
@@ -792,7 +803,7 @@ class FilamentModelRenderer(
         val changed = items.update(engine, filamentScene, show, clockMs, nowMs)
         val reveal = show && items.established
         val lotChanged = estate?.update(reveal && state.visibility == VisibilityMode.ALL,
-            exteriorOn && Circuit.FENCE !in switchedOff, tint, state.presentation == PresentationMode.CINEMATIC &&
+            exteriorOn && Circuit.FENCE !in switchedOff, tint, lampLevels, state.presentation == PresentationMode.CINEMATIC &&
                 state.weather.sky == com.buildplan.preview.presentation.SkyCondition.SNOW, nowMs, instant) ?: false
         val gardenChanged = gardenShown != reveal
         if (gardenChanged) {
@@ -1161,9 +1172,8 @@ class FilamentModelRenderer(
     private fun releaseModel() {
         details?.destroy()
         details = null
-        estate?.destroy()
-        estate = null
         tint = LampTint.AMBER
+        lampLevels = LampLevels()
         appearanceDirty = false
         circuits.values.forEach { it.destroy(engine, filamentScene) }
         circuits.clear()
@@ -1203,6 +1213,8 @@ class FilamentModelRenderer(
         groundShown = false
         scenery?.destroy(engine, filamentScene)
         scenery = null
+        estate?.destroy()
+        estate = null
         contact?.let { filamentScene.removeEntity(it.entity); it.destroy(engine) }
         contact = null
         contactShown = false
@@ -2259,7 +2271,7 @@ class StaticSurface(
     val entity: Int,
     private val vertexBuffer: VertexBuffer,
     private val indexBuffer: IndexBuffer,
-    private val instance: MaterialInstance,
+    internal val instance: MaterialInstance,
 ) {
     internal fun setEmission(rgb: FloatArray?) {
         if (rgb == null) instance.setParameter("emissive", 0f, 0f, 0f)

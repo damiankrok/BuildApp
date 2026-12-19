@@ -237,6 +237,12 @@ object ShellIcons {
     }
 
     /** Play: a triangle. */
+    val stop: ImageVector by lazy {
+        outline("Stop") {
+            moveTo(6f, 6f); lineTo(18f, 6f); lineTo(18f, 18f); lineTo(6f, 18f); close()
+        }
+    }
+
     val play: ImageVector by lazy {
         outline("Play") {
             moveTo(8f, 5.5f); lineTo(18.5f, 12f); lineTo(8f, 18.5f); close()

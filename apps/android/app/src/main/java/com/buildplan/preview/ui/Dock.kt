@@ -3,7 +3,6 @@ package com.buildplan.preview.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -41,7 +40,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -56,7 +54,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -86,7 +83,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.buildplan.preview.R
 import com.buildplan.preview.camera.ViewPreset
-import com.buildplan.preview.progress.ConstructionStageKey
 import com.buildplan.preview.progress.ProgressView
 import com.buildplan.preview.scene.ModelScene
 import com.buildplan.preview.scene.ViewerState
@@ -355,8 +351,8 @@ fun MorphSurface(
                 shape,
                 tint = {
                     lerp(
-                        if (brightTile) Palette.GlassLight else Palette.Glass,
-                        if (brightPanel) Palette.GlassLight else Palette.GlassDense,
+                        if (brightTile) Palette.GlassLight else Palette.GlassNight,
+                        if (brightPanel) Palette.GlassReading else Palette.GlassNight,
                         growOf(read(), hangs),
                     )
                 },
@@ -590,16 +586,16 @@ internal fun PanelTop(icon: ImageVector, title: String, onClose: () -> Unit, sup
             .semantics { paneTitle = title },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = null, tint = Palette.Ink, modifier = Modifier.size(Sizes.icon))
+        Icon(icon, contentDescription = null, tint = glassInk(), modifier = Modifier.size(Sizes.icon))
         Column(Modifier.weight(1f).padding(start = Space.m, top = Space.xs, bottom = Space.xs)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, color = Palette.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
+            Text(title, style = MaterialTheme.typography.titleMedium, color = glassInk(), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
             if (supporting != null) {
-                Text(supporting, style = MaterialTheme.typography.bodySmall, color = Palette.InkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(supporting, style = MaterialTheme.typography.bodySmall, color = glassMuted(), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         val close = stringResource(R.string.pane_close)
         IconButton(onClick = onClose, modifier = Modifier.size(Sizes.touch).semantics { contentDescription = close }) {
-            Icon(ShellIcons.close, contentDescription = null, tint = Palette.InkMuted, modifier = Modifier.size(Sizes.iconSmall))
+            Icon(ShellIcons.close, contentDescription = null, tint = glassMuted(), modifier = Modifier.size(Sizes.iconSmall))
         }
     }
 }
@@ -608,8 +604,8 @@ internal fun PanelTop(icon: ImageVector, title: String, onClose: () -> Unit, sup
 @Composable
 private fun SectionLabel(text: String, modifier: Modifier = Modifier, trailing: String? = null) {
     Row(modifier.fillMaxWidth().padding(horizontal = Space.xs), verticalAlignment = Alignment.CenterVertically) {
-        Text(text, style = MaterialTheme.typography.labelMedium, color = Palette.InkFaint, modifier = Modifier.weight(1f).semantics { heading() })
-        if (trailing != null) Text(trailing, style = MaterialTheme.typography.labelMedium, color = Palette.InkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(text, style = MaterialTheme.typography.labelMedium, color = glassMuted(), modifier = Modifier.weight(1f).semantics { heading() })
+        if (trailing != null) Text(trailing, style = MaterialTheme.typography.labelMedium, color = glassMuted(), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -670,7 +666,7 @@ fun LayersPanel(
         Column(
             Modifier
                 .weight(1f, fill = false)
-                .fadeBelowFold(scroll, Palette.GlassDense)
+                .fadeContentBelowFold(scroll)
                 .verticalScroll(scroll)
                 .padding(start = Space.m, end = Space.m, bottom = Space.m),
             verticalArrangement = Arrangement.spacedBy(Space.s),
@@ -720,7 +716,7 @@ fun LayersPanel(
                 modifier = Modifier
                     .fillMaxWidth()
                     .selectableGroup()
-                    .fadePastEnd(chips, Palette.GlassDense)
+                    .fadeContentPastEnd(chips)
                     .horizontalScroll(chips),
             ) {
                 for (preset in DockViews.filter { it in presets }) {
@@ -736,7 +732,7 @@ fun LayersPanel(
                     modifier = Modifier
                         .fillMaxWidth()
                         .selectableGroup()
-                        .fadePastEnd(roomChips, Palette.GlassDense)
+                        .fadeContentPastEnd(roomChips)
                         .horizontalScroll(roomChips),
                 ) {
                     for (room in rooms) ViewChip(roomChipLabel(room), selected = room.id == visitingRoomId, onClick = { onRoom(room.id) })
@@ -762,8 +758,8 @@ internal fun areaValue(m2: Double): String = String.format(java.util.Locale.ROOT
 private fun LayerCard(icon: ImageVector, label: String, selected: Boolean, wide: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(Radius.control)
     val motion = LocalMotionPolicy.current
-    val wash by animateColorAsState(if (selected) Palette.AccentWash else Palette.CardFill, motion.settle(), label = "cardWash")
-    val rim by animateColorAsState(if (selected) Palette.Accent else Palette.GlassRimHigh, motion.settle(), label = "cardRim")
+    val wash by animateColorAsState(if (selected) glassWash() else glassFill(), motion.settle(), label = "cardWash")
+    val rim by animateColorAsState(if (selected) glassAccent() else glassLine(), motion.settle(), label = "cardRim")
     val press = remember { MutableInteractionSource() }
     Box(
         // The dip scales the drawing only, inside the pointer node: the target under a finger never shrinks.
@@ -776,8 +772,8 @@ private fun LayerCard(icon: ImageVector, label: String, selected: Boolean, wide:
     ) {
         if (wide) {
             Row(Modifier.align(Alignment.CenterStart).padding(horizontal = Space.m), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                Icon(icon, contentDescription = null, tint = if (selected) Palette.Accent else Palette.Ink, modifier = Modifier.size(Sizes.icon))
-                Text(label, style = MaterialTheme.typography.bodyMedium, color = Palette.Ink, fontWeight = if (selected) FontWeight.SemiBold else null, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Icon(icon, contentDescription = null, tint = if (selected) glassAccent() else glassInk(), modifier = Modifier.size(Sizes.icon))
+                Text(label, style = MaterialTheme.typography.bodyMedium, color = glassInk(), fontWeight = if (selected) FontWeight.SemiBold else null, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         } else {
             Column(
@@ -785,11 +781,11 @@ private fun LayerCard(icon: ImageVector, label: String, selected: Boolean, wide:
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(Space.xs),
             ) {
-                Icon(icon, contentDescription = null, tint = if (selected) Palette.Accent else Palette.Ink, modifier = Modifier.size(Sizes.icon + Space.xs))
+                Icon(icon, contentDescription = null, tint = if (selected) glassAccent() else glassInk(), modifier = Modifier.size(Sizes.icon + Space.xs))
                 Text(
                     label,
                     style = MaterialTheme.typography.labelLarge,
-                    color = Palette.Ink,
+                    color = glassInk(),
                     fontWeight = if (selected) FontWeight.SemiBold else null,
                     // Always two lines tall: choosing (a heavier label that may wrap) never changes the card's height.
                     minLines = 2,
@@ -800,7 +796,7 @@ private fun LayerCard(icon: ImageVector, label: String, selected: Boolean, wide:
             }
         }
         if (selected) {
-            Icon(ShellIcons.check, contentDescription = null, tint = Palette.Accent, modifier = Modifier.align(Alignment.TopEnd).padding(Space.xs).size(Space.l - Space.xxs))
+            Icon(ShellIcons.check, contentDescription = null, tint = glassAccent(), modifier = Modifier.align(Alignment.TopEnd).padding(Space.xs).size(Space.l - Space.xxs))
         }
     }
 }
@@ -827,7 +823,7 @@ private fun HiddenLine(scene: ModelScene, state: ViewerState, onShowAll: () -> U
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Space.s),
     ) {
-        Text(words, style = MaterialTheme.typography.bodySmall, color = Palette.InkMuted, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text(words, style = MaterialTheme.typography.bodySmall, color = glassMuted(), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         Box(Modifier.graphicsLayer { alpha = buttonAlpha }.then(if (whole) Modifier.clearAndSetSemantics {} else Modifier)) {
             LineButton(stringResource(R.string.layer_show_all), onClick = onShowAll, enabled = !whole)
         }
@@ -838,141 +834,132 @@ private fun HiddenLine(scene: ModelScene, state: ViewerState, onShowAll: () -> U
 @Composable
 private fun ViewChip(label: String, selected: Boolean, onClick: () -> Unit) = PillChip(label, selected, onClick)
 
-/**
- * The Etapy panel (round D). It opens LOW — the head (what is saved, and nothing when nothing is), the
- * construction axis, one line saying what the 3D shows, and the ways on: "Odtwórz budowę" and the list — so the
- * house it rewinds stays in view above it. The list of 17 stages opens on request, growing the same glass
- * upward; a preview folds it again, because the answer is in the 3D. The axis only PREVIEWS (nothing is saved),
- * the playback only previews, and every edit in the list is an explicit action.
- */
+/** Unfold the button into a bare track. Only the explicit list action opens the editor. */
 @Composable
-fun StagesPanel(progress: ProgressViewModel, onShowInModel: (ConstructionStageKey?) -> Unit, onClose: () -> Unit, active: Boolean = true) {
+internal fun StageStrip(
+    progress: ProgressViewModel,
+    onClose: () -> Unit,
+    active: Boolean,
+    unfold: () -> Float,
+    origin: Float,
+    modifier: Modifier = Modifier,
+) {
     val view = progress.view
     var listOpen by rememberSaveable { mutableStateOf(false) }
     var playing by remember { mutableStateOf(false) }
-    // Closed while playing (the house tapped, Back, the ×): the look back ends with the panel, never stranded on
-    // whichever stage it had reached. A scrub stops the playback first, so its own preview stays.
-    val stillPlaying by rememberUpdatedState(playing)
-    DisposableEffect(Unit) { onDispose { if (stillPlaying) progress.returnToNow() } }
-    val motion = LocalMotionPolicy.current
-    // Only while this panel is the one asked for: a closing or handed-over panel leaves Back to the workspace.
     BackHandler(enabled = listOpen && active) { listOpen = false }
-    Column(Modifier.fillMaxWidth().animateContentSize(motion.settle())) {
-        PanelTop(ShellIcons.stages, stringResource(R.string.stages_panel_title), onClose, supporting = view?.let { savedLine(it) })
-        if (view == null) {
-            Text(stringResource(R.string.house_loading), style = MaterialTheme.typography.bodyMedium, color = Palette.InkMuted, modifier = Modifier.padding(Space.l))
-            return@Column
+    val pane = stringResource(R.string.stages_panel_title)
+    if (view == null) {
+        GlassSurface(modifier, tint = Palette.GlassNight, bright = LocalSceneBright.current) {
+            PanelTop(ShellIcons.stages, stringResource(R.string.house_loading), onClose)
         }
-        val names = stopNames(view.stages)
-        val returnLabel = stringResource(if (view.summary.unset) R.string.timeline_return_design else R.string.timeline_return_now)
-        // A look back folds the list: the answer to a preview is the house, which the list would cover.
-        LaunchedEffect(view.previewStop) { if (view.previewStop != null) listOpen = false }
-        // "Odtwórz budowę": the preview steps through the stages that change the house, then back to what was shown.
-        LaunchedEffect(playing) {
-            if (!playing) return@LaunchedEffect
-            val last = view.nowStop?.takeIf { !view.summary.unset } ?: (names.size - 1)
-            val session = progress.session
-            for (stop in 0..last) {
-                val key = view.stages.getOrNull(stop)?.stageKey
-                if (key != null && session?.projection?.hasGeometry(key) == false) continue
-                progress.previewStop(stop)
-                kotlinx.coroutines.delay(PLAYBACK_STEP_MS)
-            }
-            progress.returnToNow()
+        return
+    }
+    val names = stopNames(view.stages)
+    val returnLabel = stringResource(if (view.summary.unset) R.string.timeline_return_design else R.string.timeline_return_now)
+    LaunchedEffect(playing, active) {
+        if (!active || !playing) {
             playing = false
+            return@LaunchedEffect
         }
-        // Short frames (a phone on its side, split screen, large text): the axis, the line and the actions scroll
-        // inside the panel instead of being cut; with the list open, they stand and the list scrolls (round D).
-        Column(if (listOpen) Modifier else Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-            FoldingRule(
-                stages = view.stages,
-                nowStop = view.nowStop,
-                previewStop = view.previewStop,
-                onScrub = {
-                    playing = false
-                    progress.previewStop(it)
-                },
-                onReturnToNow = if (view.previewStop != null) ({ playing = false; progress.returnToNow() }) else null,
-                returnToNowLabel = returnLabel,
-                description = stringResource(R.string.timeline_rule_description),
-                stateText = view.previewStop?.let { stringResource(R.string.timeline_preview_of, names[it]) }
-                    ?: (view.summary.percentText ?: stringResource(R.string.timeline_target)),
-                stopName = { names[it] },
-                modifier = Modifier.padding(horizontal = Space.l).padding(top = Space.s),
-            )
-            // One line, one fixed height, keyed on its KIND: scrubbing changes the stage's name in place and never
-            // re-runs a transition or moves what is under it.
-            val kind = when {
-                view.previewStop != null -> LineKind.PREVIEW
-                view.summary.unset -> LineKind.DESIGN
-                else -> LineKind.NOW
+        val last = view.nowStop?.takeIf { !view.summary.unset } ?: names.lastIndex
+        val session = progress.session
+        for (stop in 0..last) {
+            val key = view.stages.getOrNull(stop)?.stageKey
+            if (key != null && session?.projection?.hasGeometry(key) == false) continue
+            progress.previewStop(stop)
+            kotlinx.coroutines.delay(PLAYBACK_STEP_MS)
+        }
+        progress.returnToNow()
+        playing = false
+    }
+    if (listOpen) {
+        GlassSurface(modifier, shape = RoundedCornerShape(28.dp), tint = Palette.GlassNight,
+            bright = LocalSceneBright.current, reading = true, depth = Depth.panel) {
+            Column(Modifier.fillMaxWidth().semantics { paneTitle = pane }) {
+                PanelTop(ShellIcons.stages, pane, { listOpen = false }, supporting = savedLine(view))
+                StagesScreen(progress, onShowInModel = { stage ->
+                    if (stage == null) progress.returnToNow() else progress.preview(stage)
+                    listOpen = false
+                }, modifier = Modifier.weight(1f, fill = false), compact = true)
             }
-            // The stage last previewed, kept while the preview line fades out (it would otherwise go blank first).
-            val lastPreview = remember { mutableStateOf(view.previewStop) }
-            if (view.previewStop != null) lastPreview.value = view.previewStop
-            AnimatedContent(
-                targetState = kind,
-                transitionSpec = { (fadeIn(motion.enter()) togetherWith fadeOut(motion.exit())).using(null) },
-                label = "stagesPanelLine",
-            ) { shown ->
+        }
+        return
+    }
+    val selected = view.previewStop ?: view.nowStop ?: names.lastIndex
+    val current = names.getOrNull(selected) ?: names.last()
+    val listLabel = if (view.summary.unset && view.summary.availability == ProgressAvailability.EDITABLE)
+        stringResource(R.string.stages_set_where) else stringResource(R.string.stages_list_open, view.stages.size)
+    val preview = view.previewStop != null
+    val status = when {
+        preview -> stringResource(R.string.stages_scrub_preview)
+        view.summary.unset -> listLabel
+        else -> stringResource(R.string.stages_weighted, view.summary.percentText.orEmpty())
+    }
+    val state = when {
+        preview -> stringResource(R.string.timeline_preview_of, current)
+        view.summary.unset -> current
+        else -> nowWords(view)
+    }
+    Column(modifier.semantics { paneTitle = pane }) {
+        Row(
+            Modifier.fillMaxWidth().weight(1f, fill = false).graphicsLayer {
+                val p = smoothstep((unfold() - 0.18f) / 0.82f)
+                alpha = p
+                translationY = 12.dp.toPx() * (1f - p)
+            },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Space.s),
+        ) {
+            StageAction(
+                if (playing) ShellIcons.stop else ShellIcons.play,
+                stringResource(if (playing) R.string.stages_play_stop else R.string.stages_play),
+                active,
+            ) {
+                if (playing) progress.returnToNow()
+                playing = !playing
+            }
+            GlassSurface(Modifier.weight(1f), shape = RoundedCornerShape(24.dp), tint = Palette.GlassNight,
+                bright = LocalSceneBright.current, reading = true) {
                 Row(
-                    // At least this tall, so scrubbing never moves what is under it; taller only when large text needs it.
-                    Modifier.fillMaxWidth().heightIn(min = NOW_LINE_HEIGHT).padding(start = Space.l, end = Space.m),
+                    Modifier.fillMaxWidth().clickable(enabled = active, role = Role.Button, onClickLabel = listLabel) {
+                        playing = false
+                        progress.returnToNow()
+                        listOpen = true
+                    }.heightIn(min = Sizes.touch).padding(horizontal = Space.m, vertical = Space.xs),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Space.s),
+                    horizontalArrangement = Arrangement.spacedBy(Space.xs),
                 ) {
-                    when (shown) {
-                        LineKind.PREVIEW -> {
-                            PreviewMark()
-                            Column(Modifier.weight(1f)) {
-                                Text((view.previewStop ?: lastPreview.value)?.let { stringResource(R.string.timeline_preview_of, names[it]) }.orEmpty(), style = MaterialTheme.typography.titleSmall, color = Palette.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(stringResource(R.string.stages_panel_preview_note), style = MaterialTheme.typography.bodySmall, color = Palette.InkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                            LineButton(returnLabel, onClick = { playing = false; progress.returnToNow() }, borderColor = Palette.Ink)
-                        }
-                        LineKind.DESIGN -> Text(stringResource(R.string.stages_panel_design), style = MaterialTheme.typography.bodySmall, color = Palette.InkMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        LineKind.NOW -> Text(stringResource(R.string.stages_panel_now, nowWords(view)), style = MaterialTheme.typography.bodySmall, color = Palette.InkMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Column(Modifier.weight(1f)) {
+                        Text(current, style = MaterialTheme.typography.titleSmall, color = glassInk(),
+                            maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(status, style = MaterialTheme.typography.labelMedium, color = glassAccent(),
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
+                    Icon(ShellIcons.chevronUp, null, tint = glassMuted(), modifier = Modifier.size(Sizes.iconSmall))
                 }
             }
-            if (!listOpen) {
-                // The ways on, in one row: play the build back, and open the stages to record where it is.
-                Row(
-                    Modifier.fillMaxWidth().padding(start = Space.m, end = Space.m, bottom = Space.m),
-                    horizontalArrangement = Arrangement.spacedBy(Space.s),
-                ) {
-                    LineButton(
-                        stringResource(if (playing) R.string.stages_play_stop else R.string.stages_play),
-                        onClick = { if (playing) { playing = false; progress.returnToNow() } else playing = true },
-                        icon = if (playing) ShellIcons.close else ShellIcons.play,
-                        modifier = Modifier.weight(1f),
-                    )
-                    val editable = view.summary.availability == ProgressAvailability.EDITABLE
-                    val listLabel = if (view.summary.unset && editable) stringResource(R.string.stages_set_where) else stringResource(R.string.stages_list_open, view.stages.size)
-                    InkButton(
-                        listLabel,
-                        onClick = {
-                            // The list replaces the playback: it stops and the house is back where it was.
-                            if (playing) {
-                                playing = false
-                                progress.returnToNow()
-                            }
-                            listOpen = true
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
+            StageAction(ShellIcons.close, if (preview) returnLabel else stringResource(R.string.pane_close), active, onClose)
         }
-        if (listOpen) {
-            PanelRule(Modifier.padding(top = Space.xs))
-            StagesScreen(progress, onShowInModel, modifier = Modifier.weight(1f, fill = false), compact = true)
-        }
+        FoldingRule(
+            stages = view.stages, nowStop = view.nowStop, previewStop = view.previewStop,
+            onScrub = if (active) ({ stop -> playing = false; progress.previewStop(stop) }) else null,
+            onReturnToNow = if (preview) ({ playing = false; progress.returnToNow() }) else null,
+            returnToNowLabel = returnLabel, description = stringResource(R.string.timeline_rule_description),
+            stateText = state, stopName = { names[it] }, unfold = unfold, origin = origin, playback = playing,
+        )
     }
 }
 
-/** What the Etapy panel's one line says: the design, the saved state, or a preview. */
-private enum class LineKind { DESIGN, NOW, PREVIEW }
+@Composable
+private fun StageAction(icon: ImageVector, label: String, active: Boolean, action: () -> Unit) {
+    GlassSurface(shape = androidx.compose.foundation.shape.CircleShape, tint = Palette.GlassNight,
+        bright = LocalSceneBright.current) {
+        IconButton(onClick = action, enabled = active, modifier = Modifier.size(Sizes.touch)) {
+            Icon(icon, label, tint = glassInk(), modifier = Modifier.size(Sizes.icon))
+        }
+    }
+}
 
 /** The head's second line: the saved weighted percentage and the date; or plainly that nothing is set. */
 @Composable
@@ -1008,9 +995,6 @@ internal const val PANEL_MAX_SHARE = 0.62f
 
 /** A layer card's height in the row of four: the mark over a name of up to two lines. */
 private val LAYER_CARD_HEIGHT = 76.dp
-
-/** The Etapy panel's one line: always this tall, whatever it says. */
-private val NOW_LINE_HEIGHT = 52.dp
 
 /** How long "Odtwórz budowę" stays on each stage. */
 private const val PLAYBACK_STEP_MS = 750L

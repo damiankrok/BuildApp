@@ -2,6 +2,7 @@ package com.buildplan.preview.render
 
 import com.buildplan.preview.math.Vec3
 import com.buildplan.preview.presentation.LampTint
+import com.buildplan.preview.presentation.LampLevels
 import com.buildplan.preview.presentation.Circuit
 import com.buildplan.preview.presentation.Fixture
 import com.buildplan.preview.presentation.FixtureKind
@@ -103,9 +104,27 @@ internal class FixtureMesh(fixtures: List<Fixture>) {
 /** Uploaded at first nightfall. Toggling light or opening a cutaway only changes scene membership. */
 internal class ExteriorFixtures(private val circuit: Circuit, private val fixtures: List<Fixture>, private val strips: List<Strip>) {
     private var colour = LampTint.AMBER
+    private var levels = LampLevels()
+    private val beams = ArrayList<Beam>()
+    private val power get() = levels.power(circuit.garden)
+
+    fun adjust(engine: Engine, next: LampLevels) {
+        if (levels == next) return
+        val before = power
+        levels = next
+        if (power == before) return
+        tint(engine, colour)
+        val lm = engine.lightManager
+        for (i in lights.indices) {
+            val lamp = lm.getInstance(lights[i])
+            lm.setIntensityCandela(lamp, beams[i].candela * power)
+            lm.setFalloff(lamp, beams[i].range * next.range(circuit.garden))
+        }
+    }
+
     fun tint(engine: Engine, next: LampTint) {
         colour = next
-        val multiplier = if (strips.isEmpty()) 3.2f else 2.15f
+        val multiplier = power * (if (strips.isEmpty()) 3.2f else 2.15f)
         glow = floatArrayOf(next.red * multiplier, next.green * multiplier, next.blue * multiplier)
         if (lit) diffuser?.setEmission(glow)
         val lm = engine.lightManager
@@ -124,7 +143,7 @@ internal class ExteriorFixtures(private val circuit: Circuit, private val fixtur
     private var housing: StaticSurface? = null
 
     fun show(engine: Engine, scene: Scene, material: Material, on: Boolean, powered: Boolean): Boolean {
-        val light = on && powered
+        val light = on && powered && power > 0f
         if (shown == on && lit == light) return false
         if (on && mesh.isEmpty()) {
             val geometry = FixtureMesh(fixtures)
@@ -144,11 +163,12 @@ internal class ExteriorFixtures(private val circuit: Circuit, private val fixtur
             if (geometry.graphite.isNotEmpty()) {
                 housing = staticTriangles(engine, material, geometry.graphite, 0.025f, 0.030f, 0.034f, 0.38f).also(mesh::add)
             }
-            glow = FloatArray(3) { rgb[it] * if (strips.isEmpty()) 3.2f else 2.15f }
+            tint(engine, colour)
             diffuser = staticTriangles(engine, material, geometry.luminous, 0.25f, 0.23f, 0.20f, 0f).also(mesh::add)
             if (geometry.blades.isNotEmpty())
                 mesh += staticTriangles(engine, material, geometry.blades, 0.26f, 0.30f, 0.09f, 0f)
-            for ((p, d, intensity, range, degrees) in geometry.beams) {
+            beams.addAll(geometry.beams)
+            for ((p, d, intensity, range, degrees) in beams) {
                 val id = EntityManager.get().create()
                 val angle = Math.toRadians(degrees).toFloat()
                 // Decorative spill belongs to the garden and projecting platforms.
@@ -159,8 +179,8 @@ internal class ExteriorFixtures(private val circuit: Circuit, private val fixtur
                     .direction(d.x.toFloat(), d.y.toFloat(), d.z.toFloat())
                     .color(rgb[0], rgb[1], rgb[2])
                     .spotLightCone(angle * 0.49f, angle)
-                    .intensityCandela(intensity)
-                    .falloff(range)
+                    .intensityCandela(intensity * power)
+                    .falloff(range * levels.range(circuit.garden))
                     .castShadows(false)
                     .build(engine, id)
                 lights += id
@@ -192,6 +212,7 @@ internal class ExteriorFixtures(private val circuit: Circuit, private val fixtur
         }
         mesh.clear()
         lights.clear()
+        beams.clear()
         housing = null
         diffuser = null
         lit = false
