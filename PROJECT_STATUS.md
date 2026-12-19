@@ -12,6 +12,11 @@
 
 ## Current summary (read first)
 
+- **Android 1405, rewizja `e7ce70e`**. Jedna szuflada wyglądu pod logo, regulacja ogrodzenia do 0 m, łagodniejszy kinkiet i wygaszanie światła pod stropem garażu.
+  Równe podziały kosztów liczone w groszach, widoczny rodzaj i etap, wyszukiwanie kategorii i ochrona historii wpisów.
+  Przeszło 776 testów, 3 pominięto. Lint zgłosił 0 błędów i 13 ostrzeżeń. Sprawdzono 1350 układów działek i kod shadera na programowym OpenGL. Pełny render na telefonie pozostaje do sprawdzenia.
+  [Audyt kosztów, wyniki, suma SHA-256 i instrukcja sprawdzenia](stage-reports/MARCOWKI_ANDROID_1405.md).
+
 - **Android 1404, rewizja `31066eb`**. Marcówki mają edytor działki, ogrodzenie, przesuwną bramę, podjazd, kolor światła, barierkę przy schodach, śnieg i dym obliczany na GPU.
   Oświetlenie wnętrz uwzględnia obrysy pomieszczeń. W 1404 poprawiono odczyt zmienionych granic i kontrast dymu.
   Przeszło 759 testów, 3 pominięto. Lint zgłosił 0 błędów. Na emulatorze Androida 13 sprawdzono 1403. Wydajność na telefonie pozostaje do zmierzenia.
