@@ -145,7 +145,7 @@ class ProductShellTest {
     fun `the shell's screens carry no hard-coded text`() {
         val dir = uiDir()
         for (name in listOf(
-            "AppShell.kt", "HouseWorkspace.kt", "HouseSheets.kt", "ToolRail.kt", "TimelineRail.kt",
+            "AppShell.kt", "HouseWorkspace.kt", "HouseSheets.kt", "HouseSwitcher.kt", "LookPane.kt", "TimelineRail.kt",
             "FoldingRule.kt", "Inspector.kt", "StagesScreen.kt", "Chrome.kt", "HouseDrawing.kt",
         )) {
             val code = File(dir, name).readText()
