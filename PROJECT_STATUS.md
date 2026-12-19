@@ -12,6 +12,11 @@
 
 ## Current summary (read first)
 
+- **Android 1406, rewizja `9f6a62a`**. Domyślne szkło GPU na Androidzie 12+, stabilne logo, jasne i nocne panele, oś etapów bez tła.
+  Działka ma proceduralną skalistą podstawę, kinowe niebo z chmurami i dwa niezależne suwaki mocy oświetlenia.
+  Przeszły 783 testy JVM. Sprawdzono 1350 konfiguracji działki. Test na telefonie pozostaje otwarty.
+  [Audyt, pomiary, suma SHA-256 i instrukcja sprawdzenia](stage-reports/MARCOWKI_ANDROID_1406.md).
+
 - **Android 1405, rewizja `e7ce70e`**. Jedna szuflada wyglądu pod logo, regulacja ogrodzenia do 0 m, łagodniejszy kinkiet i wygaszanie światła pod stropem garażu.
   Równe podziały kosztów liczone w groszach, widoczny rodzaj i etap, wyszukiwanie kategorii i ochrona historii wpisów.
   Przeszło 776 testów, 3 pominięto. Lint zgłosił 0 błędów i 13 ostrzeżeń. Sprawdzono 1350 układów działek i kod shadera na programowym OpenGL. Pełny render na telefonie pozostaje do sprawdzenia.
