@@ -102,7 +102,7 @@ internal fun buildWallServices(engine: Engine, material: Material, runs: List<Wa
 /** Non-pickable decoration, batched by finish. The caller owns the buffers and material instance. */
 internal fun staticTriangles(
     engine: Engine, material: Material, points: List<Vec3>, r: Float, g: Float, b: Float, metal: Float,
-    glow: FloatArray? = null,
+    glow: FloatArray? = null, placement: FloatArray? = null,
 ): StaticSurface {
     val count = points.size
     val positions = FloatArray(count * 3)
@@ -119,7 +119,7 @@ internal fun staticTriangles(
             bounds = bounds.union(Bounds.around(p))
         }
     }
-    val vb = ModelEntities.buildVertexBuffer(engine, positions, tangents, count)
+    val vb = ModelEntities.buildVertexBuffer(engine, positions, tangents, count, placement = placement)
     val ib = ModelEntities.buildIndexBuffer(engine, count)
     val instance = material.createInstance()
     instance.setParameter("baseColor", r, g, b, 1f)

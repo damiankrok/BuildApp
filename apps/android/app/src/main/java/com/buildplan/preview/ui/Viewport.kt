@@ -151,7 +151,7 @@ fun Viewport(
             val ambient = if (ambientDue) {
                 lastAnimatedMs = nowMs
                 val sun = alive && canvas.modelRenderer.setSunDrift(model.sunDriftDeg())
-                val scenery = canvas.modelRenderer.setScenery(!model.statisticsOpen, model.sceneryClockMs(), nowMs, model.reducedMotion, model.plotEditing)
+                val scenery = canvas.modelRenderer.setScenery(!model.statisticsOpen, model.sceneryClockMs(), nowMs, model.reducedMotion, model.plotEditing, model.isWarming)
                 val smoke = canvas.modelRenderer.setSmoke(frameTimeNanos / 1_000_000L, save, model.reducedMotion)
                 sun || scenery || smoke
             } else false

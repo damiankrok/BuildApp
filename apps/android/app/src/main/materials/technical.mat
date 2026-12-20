@@ -121,7 +121,21 @@ vertex {
     }
 
     void materialVertex(inout MaterialVertexInputs material) {
-#if defined(PIECES)
+#if defined(GARDEN)
+        // Each post, span, gate and paver has a fixed anchor. One clock for the entire perimeter.
+        if (materialParams.assemble.y > 0.0) {
+            highp vec4 part = getCustom0();
+            float t = clamp((materialParams.assemble.x - part.w) * materialParams.assemble.y, 0.0, 1.0);
+            if (t <= 0.0) {
+                material.worldPosition.xyz = vec3(0.0);
+            } else if (t < 1.0) {
+                float ease = t*t*(3.0-2.0*t);
+                float settle = 1.0 - t;
+                float rise = 1.0 - settle*settle*(2.5*settle-1.5);
+                material.worldPosition.xyz -= part.xyz * (1.0 - vec3(ease,rise,ease));
+            }
+        }
+#elif defined(PIECES)
         vec4 a = materialParams.assemble;
         if (a.w != 0.0) {
             highp vec2 c = material.uv0;

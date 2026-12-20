@@ -20,6 +20,8 @@ internal class Atmosphere(
     deck: Material, assets: AssetManager,
 ) {
     private val lookup = Texture.Builder().width(512).height(512).levels(10)
+        // generateMipmaps is a native precondition. DEFAULT alone aborts the process in strict Filament builds.
+        .usage(Texture.Usage.DEFAULT or Texture.Usage.GEN_MIPMAPPABLE)
         .sampler(Texture.Sampler.SAMPLER_2D).format(Texture.InternalFormat.RGBA8).build(engine)
     private val sampler = TextureSampler(TextureSampler.MinFilter.LINEAR_MIPMAP_LINEAR,
         TextureSampler.MagFilter.LINEAR, TextureSampler.WrapMode.REPEAT)
@@ -69,7 +71,9 @@ internal class Atmosphere(
         basin = Batch(deck,ModelEntities.directFloats(CloudBasin.vertices))
         val ribbons = 6
         val horizon = 24
-        val n = 6 * (horizon + IslandSky.CLOUDS + 1 + CloudBasin.PEAKS + 2 * ribbons + 2)
+        val farStacks = 42
+        val nearStacks = 30
+        val n = 6 * (horizon + farStacks + nearStacks * 2 + IslandSky.CLOUDS + 1 + CloudBasin.PEAKS + 2 * ribbons + 2)
         val data = ByteBuffer.allocateDirect(n * 20).order(ByteOrder.nativeOrder())
         val corners = floatArrayOf(-1f,-1f, 1f,-1f, 1f,1f, -1f,-1f, 1f,1f, -1f,1f)
         fun quad(seed: Float, offset: Float, layer: Float, bottom: Float = -1f, height: Float = 2f) {
@@ -77,9 +81,20 @@ internal class Atmosphere(
                 .putFloat(corners[2*j]).putFloat(bottom + if (corners[2*j+1] > 0) height else 0f)
         }
         quad(-1f, 0f, 0f)
+        // A second skyline emerges through the far cloud belt. Draw the translucent layers back to front.
+        fun skyline(count: Int, layer: Float, turn: Double) {
+            repeat(count) { i ->
+                val seed = Scenery.hash01(67 * i + 143).toFloat()
+                val angle = 2.0 * Math.PI * (i + 0.63 * seed) / count + turn
+                quad(seed, angle.toFloat(), layer)
+            }
+        }
+        skyline(farStacks, 7f, 0.0)
         repeat(horizon) { i ->
             quad(Scenery.hash01(74*i + 63).toFloat(),(2.0*Math.PI*i/horizon).toFloat(),4f)
         }
+        skyline(nearStacks, 6f, 0.73)
+        skyline(nearStacks, 8f, 0.87)
         for (i in CloudBasin.PEAKS - 1 downTo 0) {
             val peak = CloudBasin.peak(i)
             quad(peak.x.toFloat(),peak.z.toFloat(),2f)
@@ -137,7 +152,7 @@ internal class Atmosphere(
             }
             for (target in listOf(instance,basin.instance)) {
                 when (weather.phase) {
-                    SunPhase.DAY -> target.setParameter("weather", 1.15f,1.30f,1.52f,1f)
+                    SunPhase.DAY -> target.setParameter("weather", 1.02f,1.05f,1.09f,1f)
                     SunPhase.DUSK -> target.setParameter("weather", 1.18f,0.72f,0.66f,1f)
                     SunPhase.NIGHT -> target.setParameter("weather", 0.069f,0.14f,0.33f,1f)
                 }

@@ -111,6 +111,7 @@ class FilamentModelRenderer(
     private val translucentMaterial: Material = loadMaterial("materials/translucent.filamat")
     /** v3.58.0: the opaque surface for meshes made of pieces (tiles, boards, slabs): each piece moves as one. */
     private val piecesMaterial: Material = loadMaterial("materials/pieces.filamat")
+    private val gardenMaterial = loadMaterial("materials/garden.filamat")
     private var atmosphere: Atmosphere? = null
     private var airMaterial: Material? = null
     private var basinMaterial: Material? = null
@@ -204,6 +205,7 @@ class FilamentModelRenderer(
         texture.setImage(engine, 0, Texture.PixelBufferDescriptor(pixels, Texture.Format.RGBA, Texture.Type.UBYTE))
         opaqueMaterial.setDefaultParameter("roomLight", texture, facadeSampler)
         piecesMaterial.setDefaultParameter("roomLight", texture, facadeSampler)
+        gardenMaterial.setDefaultParameter("roomLight", texture, facadeSampler)
         roomTexture?.let { engine.destroyTexture(it) }
         roomTexture = texture
         roomField = field
@@ -529,7 +531,7 @@ class FilamentModelRenderer(
         // v3.57.0: the scenery round the house, uploaded once; a look with a ground decides whether it is in the scene
         details = SeasonalRenderer(presentation.details, engine, filamentScene, opaqueMaterial)
         scenery = presentation.scenery?.let { SceneryEntities.build(engine, opaqueMaterial, it) }
-        estate = presentation.garden?.let { GardenRenderer(it, engine, filamentScene, opaqueMaterial, scenery) }
+        estate = presentation.garden?.let { GardenRenderer(it, engine, filamentScene, gardenMaterial, scenery) }
         contact = presentation.contact?.let { ContactShadowEntity.build(engine, lineMaterial, it) }
         contactShown = false
         groundLines = if (scene.bounds.isEmpty) emptyList() else LineEntity.groundLines(engine, lineMaterial, scene.bounds, footprint.gridY)
@@ -705,7 +707,7 @@ class FilamentModelRenderer(
         scenery?.destroy(engine, filamentScene)
         estate?.destroy()
         scenery = SceneryEntities.build(engine, opaqueMaterial, garden.scenery)
-        estate = GardenRenderer(garden, engine, filamentScene, opaqueMaterial, scenery)
+        estate = GardenRenderer(garden, engine, filamentScene, gardenMaterial, scenery, newPlot = true)
         gardenShown = false
         exterior = garden.exterior
         for (key in Circuit.entries.filter { it.garden }) {
@@ -736,6 +738,7 @@ class FilamentModelRenderer(
         texture.setImage(engine, 0, Texture.PixelBufferDescriptor(pixels, Texture.Format.RGBA, Texture.Type.UBYTE))
         opaqueMaterial.setDefaultParameter("facadeLight", texture, facadeSampler)
         piecesMaterial.setDefaultParameter("facadeLight", texture, facadeSampler)
+        gardenMaterial.setDefaultParameter("facadeLight", texture, facadeSampler)
         facadeTexture?.let { engine.destroyTexture(it) }
         facadeTexture = texture
         bake = field
@@ -797,7 +800,7 @@ class FilamentModelRenderer(
     }
 
     /** The island stays in place during construction and while the idle clock is paused. */
-    fun setScenery(enabled: Boolean, clockMs: Long, nowMs: Long, instant: Boolean = false, editing: Boolean = false): Boolean {
+    fun setScenery(enabled: Boolean, clockMs: Long, nowMs: Long, instant: Boolean = false, editing: Boolean = false, warming: Boolean = false): Boolean {
         val state = currentState ?: return false
         val items = scenery ?: return false
         val show = enabled && state.presentation.showsScenery && lookHasGround && !state.isIsolating
@@ -808,14 +811,17 @@ class FilamentModelRenderer(
             val base = basinMaterial ?: loadMaterial("materials/basin.filamat").also { basinMaterial = it }
             atmosphere = Atmosphere(engine, filamentScene, material, base, assets)
         }
-        aerialVolume = island != null && !editing
+        val aerial = island != null && !editing
+        if (aerial != aerialVolume) lastCamera = null
+        aerialVolume = aerial
         val air = atmosphere?.update(island, uploadedScene?.bounds?.radius ?: 1.0, state.weather, clockMs, nowMs) ?: false
-        val reveal = show && !editing && (state.construction == null || state.gardenStage)
+        val building = warming || (state.construction != null && !state.gardenStage)
+        val reveal = show && !editing && !building
         val lotChanged = estate?.update(reveal,
             (exteriorOn || (state.gardenStage && (state.presentation == PresentationMode.DUSK ||
                 state.presentation == PresentationMode.CINEMATIC && state.weather.phase != com.buildplan.preview.presentation.SunPhase.DAY))) &&
                 Circuit.FENCE !in switchedOff, tint, lampLevels, state.presentation == PresentationMode.CINEMATIC &&
-                state.weather.sky == com.buildplan.preview.presentation.SkyCondition.SNOW, nowMs, instant) ?: false
+                state.weather.sky == com.buildplan.preview.presentation.SkyCondition.SNOW, nowMs, instant, building) ?: false
         val gardenChanged = gardenShown != reveal
         if (gardenChanged) {
             gardenShown = reveal
@@ -1121,7 +1127,9 @@ class FilamentModelRenderer(
         camera.lookAt(eye.x, eye.y, eye.z, target.x, target.y, target.z, up.x, up.y, up.z)
 
         val (near, normalFar) = orbit.clipPlanes(pose)
-        val far = maxOf(normalFar, pose.distance + 72.0)
+        // Keep the outer skyline within the orthographic clip volume too.
+        val skyRange = if (aerialVolume) 28.0 * 1.76 * (uploadedScene?.bounds?.radius ?: 1.0) else 0.0
+        val far = maxOf(normalFar, pose.distance + maxOf(72.0, skyRange))
         val aspect = if (viewportHeight > 0) viewportWidth.toDouble() / viewportHeight.toDouble() else 1.0
         when (pose.projection) {
             Projection.PERSPECTIVE ->
@@ -1319,6 +1327,7 @@ class FilamentModelRenderer(
         basinMaterial = null
         engine.destroyMaterial(plumeMaterial)
         engine.destroyMaterial(piecesMaterial)
+        engine.destroyMaterial(gardenMaterial)
         engine.destroyMaterial(lineMaterial)
         facadeTexture?.let { engine.destroyTexture(it) }
         facadeTexture = null
@@ -2069,19 +2078,24 @@ class ModelEntities(
                 .attribute(VertexBuffer.VertexAttribute.CUSTOM0, buffer, VertexBuffer.AttributeType.FLOAT4, 16, stride)
         }
 
-        internal fun buildVertexBuffer(engine: Engine, positionValues: FloatArray, tangentValues: FloatArray, vertexCount: Int, pieceData: FloatArray? = null): VertexBuffer {
+        internal fun buildVertexBuffer(engine: Engine, positionValues: FloatArray, tangentValues: FloatArray, vertexCount: Int, pieceData: FloatArray? = null, placement: FloatArray? = null): VertexBuffer {
             val positions = directFloats(positionValues)
             val tangents = directFloats(tangentValues)
             val builder = VertexBuffer.Builder()
-                .bufferCount(if (pieceData != null) 3 else 2)
+                .bufferCount(if (pieceData != null || placement != null) 3 else 2)
                 .vertexCount(vertexCount)
                 .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, 12)
                 .attribute(VertexBuffer.VertexAttribute.TANGENTS, 1, VertexBuffer.AttributeType.FLOAT4, 0, 16)
             if (pieceData != null) pieceAttributes(builder, 2)
+            if (placement != null) {
+                require(pieceData == null && placement.size == vertexCount * 4)
+                builder.attribute(VertexBuffer.VertexAttribute.CUSTOM0, 2, VertexBuffer.AttributeType.FLOAT4, 0, 16)
+            }
             val vb = builder.build(engine)
             vb.setBufferAt(engine, 0, positions)
             vb.setBufferAt(engine, 1, tangents)
             if (pieceData != null) vb.setBufferAt(engine, 2, directFloats(pieceData))
+            if (placement != null) vb.setBufferAt(engine, 2, directFloats(placement))
             return vb
         }
 

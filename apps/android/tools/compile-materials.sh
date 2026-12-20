@@ -39,3 +39,6 @@ done
 # per-piece vertex attributes required and the per-piece motion compiled in.
 "$matc" --api opengl --platform mobile --feature-level 1 --optimize-size -TNAME=pieces -TREQUIRES="tangents, uv0, uv1, custom0" -DPIECES -o "$out/pieces.filamat" "$src/technical.mat"
 printf '%-14s %8s bytes\n' "pieces.filamat" "$(stat -c%s "$out/pieces.filamat")"
+# Plot fittings share one placement clock. Only these batches carry the anchor offset and delay.
+"$matc" --api opengl --platform mobile --feature-level 1 --optimize-size -TNAME=garden -TREQUIRES="tangents, custom0" -DGARDEN -o "$out/garden.filamat" "$src/technical.mat"
+printf '%-14s %8s bytes\n' "garden.filamat" "$(stat -c%s "$out/garden.filamat")"

@@ -6,7 +6,7 @@ import com.buildplan.preview.scene.ModelScene
 import com.buildplan.preview.scene.SemanticGroup
 import kotlin.math.*
 
-/** Only the sliding gate moves. Everything else is batched by finish, including the lights. */
+/** Geometry stays batched by finish throughout construction, including the lights. */
 internal class Garden private constructor(val spec: Plot, val scenery: Scenery, val exterior: ExteriorLighting) {
     val panels = ArrayList<Vec3>()
     val caps = ArrayList<Vec3>()
@@ -14,6 +14,11 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
     val inlays = ArrayList<Vec3>()
     val gate = ArrayList<Vec3>()
     val posts = ArrayList<Vec3>()
+    val panelSteps = ArrayList<FenceBuild.Section>()
+    val capSteps = ArrayList<FenceBuild.Section>()
+    val driveSteps = ArrayList<FenceBuild.Section>()
+    val inlaySteps = ArrayList<FenceBuild.Section>()
+    val gateSteps = ArrayList<FenceBuild.Section>()
     lateinit var postField: PostField
         private set
     var slide = Vec3(0.0, 0.0, 0.0)
@@ -144,6 +149,7 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
                 val lift = up * (0.17 + i * 0.133) + track
                 beam(gate, a + lift, b + lift, 0.075, 0.112)
             }
+            gateSteps += FenceBuild.Section(gate.size, a + track, FenceBuild.Kind.GATE, 0)
             // End each strip separately against the curved boundary. Leave the existing apron uncovered.
             val apron = scene.objects.filter { it.kind == "terrace" && it.hasGeometry }.maxOfOrNull {
                 val box = it.bounds
@@ -163,9 +169,13 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
                 for (i in 0 until count) {
                     val p = origin + along * (apron + step * i)
                     beam(paving, p + along * 0.006, p + along * (step - 0.006), width - 0.012, 0.034)
+                    val startMs = 540 * i / count + 12 * abs(lane - 3)
+                    val centre = p + along * (step * 0.5)
+                    driveSteps += FenceBuild.Section(paving.size, centre, FenceBuild.Kind.PAVING, startMs)
                     if ((lane == 0 || lane == 7) && i % 2 == 0) {
-                        val at = p + along * (step * 0.5) + up * 0.021
+                        val at = centre + up * 0.021
                         beam(inlays, at - along * 0.055, at + along * 0.055, 0.11, 0.012)
+                        inlaySteps += FenceBuild.Section(inlays.size, centre, FenceBuild.Kind.PAVING, startMs)
                     }
                 }
             }
@@ -207,11 +217,15 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
                 post(panels, p, 0.119, 1.29)
                 post(caps, p + up * 1.29, 0.134, 0.075)
                 post(panels, p + up * 1.365, 0.147, 0.035)
+                val index = posts.lastIndex
+                panelSteps += FenceBuild.Section(panels.size, p, FenceBuild.Kind.POST, index)
+                capSteps += FenceBuild.Section(caps.size, p, FenceBuild.Kind.POST, index)
                 if (gap != null) continue
                 val q = point(k + 1)
                 for (y in listOf(0.17,0.68,1.19)) beam(panels, p + up * y, q + up * y, 0.036, 0.042)
                 val rods = ceil((q - p).length / 0.18).toInt()
                 for (j in 1 until rods) post(panels, p + (q - p) * (j.toDouble()/rods) + up * 0.11, 0.018, 1.115)
+                panelSteps += FenceBuild.Section(panels.size, p, FenceBuild.Kind.SPAN, index)
             }
         }
     }

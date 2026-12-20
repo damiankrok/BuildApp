@@ -2,6 +2,7 @@ package com.buildplan.preview.render
 
 import com.buildplan.preview.math.Vec3
 import com.buildplan.preview.presentation.Garden
+import com.buildplan.preview.presentation.FenceBuild
 import com.buildplan.preview.presentation.LampTint
 import com.buildplan.preview.presentation.LampLevels
 import com.buildplan.preview.presentation.PostField
@@ -15,21 +16,25 @@ import com.google.android.filament.Scene
 /** Owns exactly one draw per finish, regardless of the number of panels and inlaid lamps. */
 internal class GardenRenderer(
     val garden: Garden, private val engine: Engine, private val scene: Scene, private val material: Material,
-    scenery: SceneryEntities?,
+    scenery: SceneryEntities?, newPlot: Boolean = false,
 ) {
     private val surfaces = mutableListOf<StaticSurface>()
-    private fun batch(points: List<Vec3>, red: Float, green: Float, blue: Float, metal: Float) =
-        if (points.isEmpty()) null else staticTriangles(engine, material, points, red, green, blue, metal).also(surfaces::add)
+    private val build = FenceBuild(garden.posts.size, garden.gate.isNotEmpty(), newPlot)
+    private fun batch(points: List<Vec3>, steps: List<FenceBuild.Section>, red: Float, green: Float, blue: Float, metal: Float) =
+        if (points.isEmpty()) null else staticTriangles(engine, material, points, red, green, blue, metal,
+            placement = build.attributes(points, steps)).also(surfaces::add)
 
-    private val panels = batch(garden.panels, 0.045f, 0.063f, 0.080f, 0.48f)
-    private val caps = batch(garden.caps, 0.68f, 0.69f, 0.70f, 0f)
-    private val drive = batch(garden.paving, 0.32f, 0.335f, 0.35f, 0.04f)
-    private val inlays = batch(garden.inlays, 0.65f, 0.67f, 0.68f, 0.02f)
-    private val gate = batch(garden.gate, 0.055f, 0.075f, 0.09f, 0.46f)
+    private val panels = batch(garden.panels, garden.panelSteps, 0.045f, 0.063f, 0.080f, 0.48f)
+    private val caps = batch(garden.caps, garden.capSteps, 0.68f, 0.69f, 0.70f, 0f)
+    private val drive = batch(garden.paving, garden.driveSteps, 0.32f, 0.335f, 0.35f, 0.04f)
+    private val inlays = batch(garden.inlays, garden.inlaySteps, 0.65f, 0.67f, 0.68f, 0.02f)
+    private val gate = batch(garden.gate, garden.gateSteps, 0.055f, 0.075f, 0.09f, 0.46f)
     private val receivers = scenery?.groundReceivers().orEmpty() + listOfNotNull(drive?.instance)
     private val field = Texture.Builder().width(PostField.SIZE).height(PostField.SIZE).levels(1)
         .sampler(Texture.Sampler.SAMPLER_2D).format(Texture.InternalFormat.R8).build(engine)
     private var gardenPower = -1
+    private var drawnMs = -1
+    private var groundFade = 0f
     private var shown = false
     private var lit = false
     private var tint: LampTint? = null
@@ -54,14 +59,14 @@ internal class GardenRenderer(
         }
     }
 
-    fun gateHit(id: Int) = shown && gate?.entity == id
+    fun gateHit(id: Int) = shown && build.elapsed == build.duration && gate?.entity == id
     fun lampHit(id: Int) = shown && (caps?.entity == id || inlays?.entity == id)
     fun slide() {
         open = !open
         previousMs = 0
     }
 
-    fun update(show: Boolean, powered: Boolean, colour: LampTint, levels: LampLevels, snow: Boolean, nowMs: Long, instant: Boolean): Boolean {
+    fun update(show: Boolean, powered: Boolean, colour: LampTint, levels: LampLevels, snow: Boolean, nowMs: Long, instant: Boolean, building: Boolean): Boolean {
         var changed = false
         if (show != shown) {
             for (s in surfaces) if (show) scene.addEntity(s.entity) else scene.removeEntity(s.entity)
@@ -69,15 +74,26 @@ internal class GardenRenderer(
             changed = true
             previousMs = 0L
         }
+        build.step(building, show, instant, nowMs)
+        if (show && drawnMs != build.elapsed) {
+            drawnMs = build.elapsed
+            val speed = if (drawnMs < build.duration) 1f / FenceBuild.RISE_MS else 0f
+            for (s in surfaces) s.instance.setParameter("assemble", drawnMs.toFloat(), speed, 0f, 0f)
+            changed = true
+        }
         // The grass can remain visible during a cutaway after the fence leaves the scene.
         val illuminate = show && powered && levels.garden > 0
-        if (lit != illuminate || tint != colour || levels.garden != gardenPower) {
+        // A cap lights as its post rises. Fade the shared light pools in as the last bays settle.
+        val fade = if (illuminate) ((build.elapsed - build.duration + 380) / 380f).coerceIn(0f, 1f) else 0f
+        val powerChanged = lit != illuminate || tint != colour || levels.garden != gardenPower
+        if (powerChanged || fade != groundFade) {
+            groundFade = fade
             gardenPower = levels.garden
             val gain = if (illuminate) levels.power(true) else 0f
             val light = if (illuminate) floatArrayOf(2f * gain * colour.red, 2f * gain * colour.green, 2f * gain * colour.blue) else null
             for (target in receivers) {
                 target.setParameter("postRadius", if (illuminate) PostField.radius(levels) / PostField.LIMIT else 0f)
-                target.setParameter("lampColour", gain * colour.red, gain * colour.green, gain * colour.blue)
+                target.setParameter("lampColour", gain * fade * colour.red, gain * fade * colour.green, gain * fade * colour.blue)
             }
             caps?.setEmission(light)
             inlays?.setEmission(light)

@@ -20,7 +20,7 @@ internal object CloudBasin {
 
     // Only the GPU moves the deck. Orbit, zoom, weather and plot changes share this mesh.
     val vertices: FloatArray by lazy {
-        val count = GRID * GRID * 6 + PEAKS * (SIDES * 9 * 3 + 4 * 6 * 3)
+        val count = GRID * GRID * 6 + PEAKS * (SIDES * 9 * 3 + 4 * 15 * 3)
         val data = FloatArray(count * STRIDE)
         var at = 0
         fun vertex(v: Vec3, kind: Double, value: Double) {
@@ -77,10 +77,21 @@ internal object CloudBasin {
             repeat(4) { j ->
                 val t = j*1.6+i
                 val centre = top + Vec3(cos(t)*0.49*crownSize*width,0.038,sin(t)*0.49*crownSize*width)
-                val r = width*(0.14 + 0.20*Scenery.hash01(j+i*37))
-                fun edge(k: Int) = centre + Vec3(cos(k*PI/3)*r,0.0,sin(k*PI/3)*r)
-                val crown = centre + Vec3.UP * (r*(1.22 + Scenery.hash01(i+j*17)))
-                repeat(6) { k -> tri(edge(k),crown,edge(k+1),true) }
+                val r = width*(0.17 + 0.21*Scenery.hash01(j+i*37))
+                val h = r*(1.15 + Scenery.hash01(i+j*17))
+                fun edge(k: Int, upper: Boolean): Vec3 {
+                    val angle = k * (2*PI/5) + t
+                    val radius = if (upper) r*0.76 else r
+                    return centre + Vec3(cos(angle)*radius, if (upper) h*0.68 else 0.0, sin(angle)*radius)
+                }
+                val crown = centre + Vec3.UP * h
+                repeat(5) { k ->
+                    val a = edge(k,true)
+                    val b = edge(k+1,true)
+                    tri(edge(k,false),a,edge(k+1,false),true)
+                    tri(a,b,edge(k+1,false),true)
+                    tri(a,crown,b,true)
+                }
             }
         }
         check(at == data.size)
