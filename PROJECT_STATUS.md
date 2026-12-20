@@ -12,6 +12,11 @@
 
 ## Current summary (read first)
 
+- **Android 1408, rewizja `afda4bf`**. Klawiatura kwoty w formularzu, pasek ładowania w logo, trzy warstwy chmur i wodospady.
+  Przytrzymanie brzegu otwiera edycję granic. Po zdjęciu dachu pozostają pas nad garażem i ogrodzenie.
+  Przeszło 799 testów JVM. Sprawdzono 2430 konfiguracji działki. Ocena płynności i obrazu na telefonie pozostaje otwarta.
+  [Audyt wcześniejszych próśb, obsługa i weryfikacja pakietu](stage-reports/MARCOWKI_ANDROID_1408.md).
+
 - **Android 1407, rewizja `eecb2b8`**. Trzy widoki pod ⋮, wysuwane etapy i statystyki otwierane kwotą.
   Dom powstaje na gotowej wyspie do zapisanego etapu. Dotknięcie dachu uruchamia falę. Tryb kinowy ma chmury pod wyspą i fazy Księżyca.
   Przeszło 789 testów JVM. Sprawdzono filtry Marcówek i 17 etapów. Weryfikacja dotyku i grafiki na telefonie pozostaje otwarta.
