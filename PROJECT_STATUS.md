@@ -12,6 +12,11 @@
 
 ## Current summary (read first)
 
+- **Android 1409, rewizja `39cae724`**. Ciągła warstwa chmur, 42 skalne szczyty i wodospady wypływające ze skał.
+  Uchwyt wchodzi w górną krawędź panelu. Dotyk szkła uruchamia lokalną soczewkę na Androidzie 13 i nowszym.
+  Przeszło 801 testów JVM. Zweryfikowano 2430 wariantów działki. Płynność na telefonie pozostaje do sprawdzenia.
+  [Opis zmian i próby techniczne](stage-reports/MARCOWKI_ANDROID_1409.md).
+
 - **Android 1408, rewizja `afda4bf`**. Klawiatura kwoty w formularzu, pasek ładowania w logo, trzy warstwy chmur i wodospady.
   Przytrzymanie brzegu otwiera edycję granic. Po zdjęciu dachu pozostają pas nad garażem i ogrodzenie.
   Przeszło 799 testów JVM. Sprawdzono 2430 konfiguracji działki. Ocena płynności i obrazu na telefonie pozostaje otwarta.
