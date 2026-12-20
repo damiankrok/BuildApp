@@ -8,7 +8,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.paneTitle
 import com.buildplan.preview.progress.ProgressAvailability
-import androidx.compose.foundation.clickable
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -513,10 +513,10 @@ internal fun StageStrip(
                 if (playing) progress.returnToNow()
                 playing = !playing
             }
-            GlassSurface(Modifier.weight(1f), shape = RoundedCornerShape(24.dp), tint = Palette.GlassNight,
+            GlassSurface(Modifier.weight(1f).touchLens(), shape = RoundedCornerShape(24.dp), tint = Palette.GlassNight,
                 bright = LocalSceneBright.current, reading = true) {
                 Row(
-                    Modifier.fillMaxWidth().clickable(enabled = active, role = Role.Button, onClickLabel = listLabel) {
+                    Modifier.fillMaxWidth().clearClick(enabled = active, label = listLabel) {
                         playing = false
                         progress.returnToNow()
                         listOpen = true
@@ -547,9 +547,9 @@ internal fun StageStrip(
 
 @Composable
 private fun StageAction(icon: ImageVector, label: String, active: Boolean, action: () -> Unit) {
-    GlassSurface(shape = androidx.compose.foundation.shape.CircleShape, tint = Palette.GlassNight,
+    GlassSurface(Modifier.touchLens(), shape = androidx.compose.foundation.shape.CircleShape, tint = Palette.GlassNight,
         bright = LocalSceneBright.current) {
-        IconButton(onClick = action, enabled = active, modifier = Modifier.size(Sizes.touch)) {
+        Box(Modifier.size(Sizes.touch).clearClick(active, action = action), contentAlignment = Alignment.Center) {
             Icon(icon, label, tint = glassInk(), modifier = Modifier.size(Sizes.icon))
         }
     }

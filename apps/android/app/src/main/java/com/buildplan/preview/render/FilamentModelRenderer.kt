@@ -113,6 +113,7 @@ class FilamentModelRenderer(
     private val piecesMaterial: Material = loadMaterial("materials/pieces.filamat")
     private var atmosphere: Atmosphere? = null
     private var airMaterial: Material? = null
+    private var basinMaterial: Material? = null
     private val plumeMaterial = loadMaterial("materials/plume.filamat")
     private val lineMaterial: Material = loadMaterial("materials/line.filamat")
     private val colorGrading: ColorGrading = ColorGrading.Builder().toneMapper(ToneMapper.ACESLegacy()).build(engine)
@@ -804,7 +805,8 @@ class FilamentModelRenderer(
         val island = if (show && state.presentation == PresentationMode.CINEMATIC) estate?.garden else null
         if (island != null && atmosphere == null) {
             val material = airMaterial ?: loadMaterial("materials/atmosphere.filamat").also { airMaterial = it }
-            atmosphere = Atmosphere(engine, filamentScene, material)
+            val base = basinMaterial ?: loadMaterial("materials/basin.filamat").also { basinMaterial = it }
+            atmosphere = Atmosphere(engine, filamentScene, material, base, assets)
         }
         aerialVolume = island != null && !editing
         val air = atmosphere?.update(island, uploadedScene?.bounds?.radius ?: 1.0, state.weather, clockMs, nowMs) ?: false
@@ -1060,25 +1062,26 @@ class FilamentModelRenderer(
         val env = hdr ?: return false
         val bounds = uploadedScene?.bounds ?: return false
         val amount = if (aerialVolume) com.buildplan.preview.presentation.IslandSky.panorama(distance,bounds.radius) else 0f
-        val step = (amount * 48f + 0.5f).toInt()
+        // Re-evaluate the clear region beyond the end of the grading ramp too.
+        val step = if (amount == 0f) 0 else (distance/bounds.radius.coerceAtLeast(0.5)*32).toInt()
         if (step == panoramaStep) return false
         panoramaStep = step
-        val t = step/48f
+        val t = amount
         view.fogOptions = View.FogOptions().apply {
             enabled = step > 0
-            // Start beyond the near side of the house. Density rises below grade.
-            this.distance = bounds.radius.toFloat() * (2.1f + 1.65f*t)
+            // Leave the whole house clear at every zoom level. Mist collects below it.
+            this.distance = (distance + bounds.radius * 0.82).toFloat()
             height = bounds.min.y.toFloat() - 2f
-            heightFalloff = 0.082f
-            density = t * 0.0105f
-            maximumOpacity = t * 0.59f
+            heightFalloff = 0.023f
+            density = t * 0.0038f
+            maximumOpacity = t * 0.26f
             color = env.volume.backdrop.horizon.copyOf()
             cutOffDistance = 400f
             inScatteringStart = this.distance + 2f
             inScatteringSize = 21f
         }
-        view.bloomOptions = env.bloomOptions().apply { strength *= 1f + 0.55f*t }
-        view.vignetteOptions = env.vignetteOptions().apply { midPoint -= 0.12f*t }
+        view.bloomOptions = env.bloomOptions().apply { strength *= 1f + 0.34f*t }
+        view.vignetteOptions = env.vignetteOptions().apply { midPoint -= 0.046f*t }
         return true
     }
 
@@ -1312,6 +1315,8 @@ class FilamentModelRenderer(
         engine.destroyMaterial(translucentMaterial)
         airMaterial?.let { engine.destroyMaterial(it) }
         airMaterial = null
+        basinMaterial?.let { engine.destroyMaterial(it) }
+        basinMaterial = null
         engine.destroyMaterial(plumeMaterial)
         engine.destroyMaterial(piecesMaterial)
         engine.destroyMaterial(lineMaterial)

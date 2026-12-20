@@ -156,7 +156,7 @@ fun FoldingRule(
     }
 
     if (unfold != null) {
-        Canvas(modifier.fillMaxWidth().height(56.dp).then(interaction)) {
+        Canvas(modifier.fillMaxWidth().height(56.dp).touchLens().then(interaction)) {
             val held = finger >= 0f
             drawStageRail(stopCount, nowStop, if (held) finger else cursorAt?.value ?: previewTarget, held, origin, unfold())
         }

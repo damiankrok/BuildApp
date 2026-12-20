@@ -1,7 +1,7 @@
 package com.buildplan.preview.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
@@ -95,23 +95,28 @@ internal fun HomeShelf(
         current == ShelfStop.COSTS -> ShelfStop.STAGES
         else -> ShelfStop.COSTS
     }
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.fillMaxWidth().height(Sizes.touch).then(drag)
-            .clickable(role = Role.Button, onClickLabel = action) { onStop(next) }
-            .semantics { contentDescription = action }, contentAlignment = Alignment.Center) {
-            Box(Modifier.width(58.dp).height(7.dp).clip(CircleShape)
-                .background(Color.Black.copy(alpha = 0.38f)).padding(1.dp)
-                .clip(CircleShape).background(Color.White.copy(alpha = 0.92f)))
+    Box(modifier) {
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(top = 32.dp)) {
+            if (total != null && (costsVisible || dragging)) {
+                AmountRow(total, readOnly, card, onAmount, onList, onAdd, onStats,
+                    Modifier.reveal { extent.value + 1f }.then(drag))
+            }
+            if (stagesVisible) {
+                StageStrip(progress, onClose = { onStop(ShelfStop.COSTS) },
+                    active = current == ShelfStop.STAGES && !dragging,
+                    unfold = { extent.value.coerceIn(0f, 1f) }, origin = 0.5f,
+                    modifier = Modifier.weight(1f, fill = false).reveal { extent.value }.padding(top = Space.s))
+            }
         }
-        if (total != null && (costsVisible || dragging)) {
-            AmountRow(total, readOnly, card, onAmount, onList, onAdd, onStats,
-                Modifier.reveal { extent.value + 1f }.then(drag))
-        }
-        if (stagesVisible) {
-            StageStrip(progress, onClose = { onStop(ShelfStop.COSTS) },
-                active = current == ShelfStop.STAGES && !dragging,
-                unfold = { extent.value.coerceIn(0f, 1f) }, origin = 0.5f,
-                modifier = Modifier.weight(1f, fill = false).reveal { extent.value }.padding(top = Space.s))
+        // The last 16 dp of the 48 dp hit target overlap the top inset of
+        // the glass. Once the sheet slides past it, only the handle stays.
+        Box(Modifier.align(Alignment.TopCenter).width(92.dp).height(Sizes.touch)
+            .then(drag).touchLens().clearClick(label = action) { onStop(next) }
+            .semantics { contentDescription = action }.padding(bottom = 5.dp),
+            contentAlignment = Alignment.BottomCenter) {
+            Box(Modifier.width(58.dp).height(6.dp).clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.32f)).padding(1.dp)
+                .clip(CircleShape).background(Color.White.copy(alpha = 0.95f)))
         }
     }
 }
@@ -122,8 +127,8 @@ private fun AmountRow(
     total: Money, readOnly: Boolean, card: CostCardLink, onAmount: (Rect) -> Unit,
     onList: () -> Unit, onAdd: () -> Unit, onStats: () -> Unit, modifier: Modifier,
 ) {
-    GlassSurface(modifier, shape = RoundedCornerShape(28.dp), tint = Palette.GlassNight, bright = LocalSceneBright.current) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = Space.m, vertical = Space.s)) {
+    GlassSurface(modifier.touchLens(), shape = RoundedCornerShape(28.dp), tint = Palette.GlassNight, bright = LocalSceneBright.current) {
+        Column(Modifier.fillMaxWidth().padding(start = Space.m, end = Space.m, top = 16.dp, bottom = Space.s)) {
             val ink = glassInk()
             val accent = glassAction()
             val text = MoneyText.format(total)
@@ -135,7 +140,7 @@ private fun AmountRow(
                     Column(Modifier.weight(1f).clip(RoundedCornerShape(Radius.tile))
                         .onGloballyPositioned { onAmount(it.boundsInRoot()) }
                         .heightIn(min = Sizes.touch)
-                        .combinedClickable(role = Role.Button,
+                        .combinedClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Button,
                             onClickLabel = stringResource(if (readOnly) R.string.costs_counter_open else R.string.stats_title),
                             onClick = if (readOnly) onList else onStats,
                             onLongClickLabel = stringResource(R.string.costs_counter_open),
@@ -150,7 +155,7 @@ private fun AmountRow(
                     if (!readOnly) Row(Modifier.onGloballyPositioned { card.seen(it.boundsInRoot(), 0f) }
                         .heightIn(min = Sizes.touch).widthIn(min = Sizes.touch)
                         .clip(RoundedCornerShape(16.dp)).background(accent)
-                        .clickable(role = Role.Button, onClick = onAdd).padding(horizontal = Space.m),
+                        .clearClick(action = onAdd).padding(horizontal = Space.m),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs, Alignment.CenterHorizontally)) {
                         val onAccent = glassOnAction()
                         Icon(CostIcons.plus, if (compact) add else null, tint = onAccent, modifier = Modifier.size(Sizes.icon))

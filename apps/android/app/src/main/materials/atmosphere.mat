@@ -1,4 +1,4 @@
-// One transparent batch. First the moon at infinity, then the lower and upper cloud banks.
+// One transparent batch. Moon, mist around the spires, springs and drifting cumulus.
 material {
     name : atmosphere,
     shadingModel : unlit,
@@ -10,7 +10,9 @@ material {
     variables : [ veil, illumination ],
     parameters : [
         { type : float4, name : island },
-        { type : float4, name : shore },
+        { type : float4, name : front },
+        { type : float4, name : rear },
+        { type : sampler2d, name : clouds },
         { type : float4, name : moon },
         { type : float4, name : solar },
         { type : float4, name : weather },
@@ -23,7 +25,7 @@ vertex {
         highp vec2 p = material.uv0;
         highp vec3 origin = material.worldPosition.xyz - seed + materialParams.island.xyz;
         highp mat3 axes = mat3(getWorldFromViewMatrix());
-        if (seed.x < 0.0) {
+        if (seed.x < 0.0 && seed.z == 0.0) {
             highp vec3 eye = getWorldFromViewMatrix()[3].xyz;
             highp float distanceToSky = length(eye - origin) + materialParams.island.w * 0.8;
             highp vec3 axis = materialParams.moon.xyz;
@@ -37,47 +39,76 @@ vertex {
             material.illumination = vec4(side,z,1.0);
             material.worldPosition.xyz = eye + distanceToSky * (axis + 0.042 * (east*p.x + up*p.y));
             material.veil = vec4(p*1.72, -1.0, materialParams.moon.w);
+        } else if (seed.z > 4.5) {
+            // Foreground vapour wraps the lowest rocks, below the springs.
+            highp float pulse = 6.2831853 * (materialParams.wind*2.0+seed.x);
+            highp float span = materialParams.island.w;
+            highp vec3 eye = (getWorldFromViewMatrix()[3].xyz-origin)/span;
+            highp vec3 centre = vec3(0.0,-1.53,0.0);
+            centre += (eye-centre)/max(0.01,length(eye-centre))*0.95;
+            highp vec3 offset = axes * vec3(0.99*p.x+seed.y*0.44+0.12*sin(pulse),0.73*p.y,0.0);
+            material.worldPosition.xyz = origin + (centre+offset)*span;
+            float fade = 1.0-smoothstep(0.31,0.82,eye.y/max(0.01,length(eye)));
+            material.veil = vec4(p,seed.x,fade*0.90);
+            material.illumination = vec4(sin(pulse),cos(pulse),sin(2.0*pulse),4.0);
+        } else if (seed.z > 3.5) {
+            // A distant belt rounds off the skyline. Keep the opaque base
+            // beneath it, so gaps reveal haze rather than the underside of sky.
+            highp float pulse = 6.2831853 * (materialParams.wind + seed.x);
+            highp float phi = seed.y + 0.036*sin(pulse);
+            highp vec3 radial = vec3(cos(phi),0.0,sin(phi));
+            highp vec3 centre = radial*15.0 + vec3(0.0,-0.65+0.29*seed.x,0.0);
+            highp vec3 offset = axes * vec3(p.x*4.1,p.y*(1.9+seed.x),0.0);
+            material.worldPosition.xyz = origin + (centre+offset)*materialParams.island.w;
+            material.veil = vec4(p,seed.x,0.75);
+            material.illumination = vec4(sin(pulse),cos(pulse),sin(2.0*pulse),3.0);
         } else if (seed.z > 2.5) {
-            // Water begins under the grass lip, on two opposite sides. Its
-            // attachment follows the actual rectangle or ellipse, including offsets.
-            highp vec4 shore = materialParams.shore;
-            highp float side = seed.y;
-            highp float x = side*0.32;
-            highp float z = side*mix(1.0, sqrt(1.0-x*x),shore.z);
-            highp float drop = (1.0-p.y)*0.5;
-            highp float width = min(shore.x*0.12,1.2) * (0.50+seed.x+0.38*drop);
-            highp vec3 centre = vec3(x*shore.x + p.x*width, -0.46-drop*shore.w*1.14,
-                z*shore.y+side*(0.03+sqrt(drop)*0.79));
+            highp vec4 spring = seed.y > 0.0 ? materialParams.front : materialParams.rear;
+            highp float drop = clamp((1.0-p.y)*0.5,0.0,1.0);
+            highp float width = spring.w * (0.52 + 0.46*sqrt(drop) + 0.82*drop*drop);
+            highp vec3 centre = spring.xyz;
+            centre.y -= drop * max(5.0,1.72*materialParams.island.w+spring.y);
+            centre.z += seed.y * (sqrt(drop)*spring.w*1.13 + 0.08);
+            centre.x += p.x*width;
             material.worldPosition.xyz = origin + centre;
             material.veil = vec4(p,3.0+seed.x,1.0);
             material.illumination = vec4(0.0);
-        } else if (seed.z > 1.5) {
-            // Vertical, camera-facing silhouettes with real parallax. Even their
-            // summits are below grade so they cannot intrude into the floor plan.
-            highp float r = seed.x;
-            highp vec2 radial = vec2(cos(seed.y),sin(seed.y));
-            highp float scale = materialParams.island.w;
-            highp float radius = max(materialParams.shore.x,materialParams.shore.y) + scale*(0.67+1.6*r);
-            highp float h = (0.42+0.36*fract(r*7.0))*scale;
-            highp vec3 c = vec3(radial.x*radius,-(0.23+0.56*r)*scale-h,radial.y*radius);
-            highp vec3 d = getWorldFromViewMatrix()[3].xyz-origin-c;
-            highp vec3 right = normalize(vec3(d.z,0.0001,-d.x));
-            material.worldPosition.xyz = origin + c + right*(p.x*scale*(0.153+0.17*r)) + vec3(0.0,p.y*h,0.0);
-            material.veil = vec4(p,2.0+r,smoothstep(0.30,1.35,length(d.xz)/scale)*(0.90-0.31*r));
-            material.illumination = vec4(0.0);
         } else {
-            // Different speeds, offsets and depths give parallax without any CPU transforms.
-            highp float layer = seed.z;
-            highp float t = fract(seed.x + materialParams.wind * (1.0 + 2.0*layer));
-            float edge = smoothstep(0.0,0.17,min(t,1.0-t));
-            float r = fract(seed.x * 17.27 + seed.z * 11.39);
-            float scale = (0.91 + r*0.47) * (1.0 - 0.49*layer);
-            highp float pulse = 6.2831853 * (materialParams.wind*4.0+r);
-            highp vec3 centre = vec3((t-0.5)*4.65, -1.49+0.79*layer + 0.17*r+0.036*sin(pulse), seed.y);
-            highp vec3 offset = axes * vec3(p.x*scale, p.y*(0.35+0.16*r)*scale, 0.0);
-            material.worldPosition.xyz = origin + (centre+offset) * materialParams.island.w;
-            material.veil = vec4(p,r,edge*(0.97-0.30*layer));
-            material.illumination = vec4(sin(pulse),cos(pulse),sin(2.0*pulse),0.0);
+            // World anchors drift at different speeds. Crest changes are cyclic, including the wrap frame.
+            highp float span = materialParams.island.w;
+            highp float r = fract(seed.x*17.27 + seed.z*11.39);
+            highp float pulse = 6.2831853 * (materialParams.wind*3.0+r);
+            highp vec3 centre;
+            highp float width;
+            float opacity;
+            if (seed.z > 1.5) {
+                centre = vec3(seed.x + 0.19*sin(pulse),-1.24+0.22*r,seed.y + 0.11*cos(pulse));
+                width = 0.72 + 0.40*r;
+                opacity = 0.93;
+            } else {
+                float layer = seed.z;
+                highp float t = fract(seed.x + materialParams.wind * (1.0+2.0*layer));
+                float edge = smoothstep(0.0,0.17,min(t,1.0-t));
+                width = (1.09+r*0.52)*(1.0-0.38*layer);
+                centre = vec3((t-0.5)*6.8,-1.22+0.48*layer+0.095*r,seed.y);
+                opacity = edge*(0.96-0.11*layer);
+            }
+            centre.y += 0.063*sin(pulse);
+            highp vec3 delta = (getWorldFromViewMatrix()[3].xyz-origin)/span-centre;
+            // Keep the house and any overhead cutaway clear of foreground cloud cards.
+            opacity *= smoothstep(0.65,1.85,length(delta));
+            if (seed.z > 1.5) {
+                // Bias each spiral of vapour to the near slope, avoiding a bisected peak.
+                centre += normalize(delta+vec3(0.0,0.0001,0.0))*0.45;
+            } else {
+                // Keep drifting vapour off the sheer sides of the main island.
+                // A wisp intersecting the solid mesh would have a razor-sharp cut.
+                opacity *= smoothstep(0.78,1.56,length(centre.xz));
+            }
+            highp vec3 offset = axes * vec3(p.x*width,p.y*width*(0.78+0.32*r),0.0);
+            material.worldPosition.xyz = origin + (centre+offset)*span;
+            material.veil = vec4(p,r,opacity);
+            material.illumination = vec4(sin(pulse),cos(pulse),sin(2.0*pulse),centre.y+offset.y);
         }
     }
 }
@@ -96,55 +127,33 @@ fragment {
             material.baseColor = vec4(vec3(1.48,1.61,1.78)*a,a);
         } else if (variable_veil.z > 1.5) {
             float seed = fract(variable_veil.z);
-            highp float time = materialParams.wind * 6.2831853;
+            highp float time = materialParams.wind*6.2831853;
             float x = p.x;
             float y = p.y;
-            float lip = 1.0;
-            vec3 tint = vec3(0.0);
-            float rock = 0.0;
-            float stream = 1.0;
-            if (variable_veil.z < 3.0) {
-                // Aerial perspective, ledges of dark stone and a mossy crown.
-                float column = 0.5+0.5*sin(25.0*x + 1.4*y + seed*28.0);
-                float notch = 0.10*sin(x*11.0+seed*32.0) + 0.055*column;
-                lip = 0.80 - 0.47*x*x - notch;
-                float side = 0.52 - 0.22*y + 0.12*sin(5.8*y + seed*18.0) + 0.07*column;
-                rock = (1.0-smoothstep(side-0.055,side+0.03,abs(x))) * smoothstep(0.0,0.075,lip-y);
-                vec3 stone = vec3(0.18,0.30,0.40) * (0.92+0.34*x+0.20*column);
-                tint = mix(stone,vec3(0.16,0.39,0.24),smoothstep(lip-0.29,lip-0.09,y));
-                tint = mix(tint,vec3(0.69,0.78,0.87),(1.0-smoothstep(-0.83,0.46,y))*0.81);
-                x = (x - 0.13*sin(seed*30.0))*8.0;
-                stream = step(0.53,seed)*rock;
-            }
-            float ripples = sin(22.0*y+time*44.0+sin(11.0*x))*0.5 + 0.5;
-            float strands = 0.46 + 0.16*sin(x*18.0+seed*33.0) + 0.11*sin(x*34.0+0.66*y) + 0.18*ripples;
-            float water = stream * (1.0-smoothstep(0.33,0.95,abs(x+0.05*ripples))) * strands;
-            float coverage = max(rock,water);
-            vec3 falls = mix(vec3(0.29,0.85,0.97),vec3(0.98,1.13,1.19),ripples);
-            vec3 rgb = mix(tint,falls,water/max(coverage,0.001));
-            a *= coverage * smoothstep(-0.96,0.09,y);
-            material.baseColor = vec4(rgb * materialParams.weather.xyz * a,a);
+            float spray = 1.0-smoothstep(-0.88,-0.16,y);
+            float ripples = sin(27.0*y + time*59.0 + 1.9*sin(9.0*x))*0.5+0.5;
+            float threads = 0.78+0.13*sin(x*24.0+seed*33.0)+0.085*sin(x*44.0+1.3*y)+0.14*ripples;
+            float fall = 1.0-smoothstep(0.36,0.91,abs(x+0.04*ripples));
+            a *= smoothstep(-1.0,-0.36,y)*(1.0-smoothstep(0.89,1.0,y));
+            a *= clamp(threads*fall + spray*0.21*(1.0-x*x),0.0,1.0);
+            vec3 water = mix(vec3(0.009,0.70,1.06),vec3(0.64,1.67,1.78),0.45*ripples+0.54*spray);
+            material.baseColor = vec4(water*materialParams.weather.xyz*a,a);
         } else {
             float seed = variable_veil.z;
+            float altitude = variable_illumination.w;
+            if (altitude < 2.0) a *= smoothstep(-1.53,-1.14,altitude)*(1.0-smoothstep(-0.66,-0.19,altitude));
             vec3 roll = variable_illumination.xyz;
-            float wave = 6.28*seed + 0.68*roll.x;
-            p.x += 0.055*roll.y*(1.0-p.y*p.y);
-            p.y *= 1.0+0.084*roll.z;
-            // Sunlit caps and cool, feathered shadows, one transparent pass.
-            float fold = sin(p.x*7.0 + wave)*0.106 + sin(p.x*17.0 - wave)*0.059;
-            p.y += fold;
-            vec2 core = p*vec2(1.02,1.30);
-            vec2 lobe = (p-vec2(seed*0.50-0.20+0.12*roll.y,0.21+0.083*roll.x))*vec2(2.2,1.19);
-            vec2 small = (p+vec2(seed*0.53,0.08+0.092*roll.z))*vec2(2.65,1.50);
-            float vapour = min(min(dot(core,core),dot(lobe,lobe)),dot(small,small));
-            float w = 0.065*sin(p.y*11.0+wave)*sin(20.0*p.x+p.y*5.0);
-            float density = 1.0-smoothstep(0.06,1.0,vapour + w);
-            float edge = 1.0-smoothstep(0.72,1.0,max(abs(variable_veil.x),abs(variable_veil.y)));
-            a *= density * edge * materialParams.weather.w;
-            float light = smoothstep(-0.45,0.60, p.y + p.x*0.19 + w);
-            vec3 tint = mix(vec3(0.36,0.47,0.64),vec3(1.20,1.16,1.11),light);
-            vec3 rgb = materialParams.weather.xyz * (tint + 0.18*(1.0-density) + w);
-            material.baseColor = vec4(rgb*a,a);
+            vec2 uv = vec2(p.x*sign(seed-0.5),p.y)*(0.5+0.026*roll.z)+0.5;
+            vec2 ripple = texture(materialParams_clouds,uv*0.78+vec2(seed+roll.x*0.041,roll.y*0.055)).rg;
+            uv += (ripple-0.48)*0.069 + vec2(roll.y,roll.x)*0.029;
+            vec2 puff = texture(materialParams_clouds,uv).ba;
+            a *= puff.y * (1.0-smoothstep(0.74,1.0,max(abs(p.x),abs(p.y))));
+            float sun = smoothstep(0.23,1.07,puff.x+0.16*(ripple.x-0.55)+0.37*p.y);
+            vec3 shade = mix(vec3(0.04,0.11,0.30),vec3(0.24,0.47,0.73),sun);
+            vec3 rgb = mix(shade,vec3(1.63,1.69,1.72),sun*sun*sun);
+            if (altitude > 3.5) a *= smoothstep(-0.31,0.07,p.y);
+            if (altitude > 2.0) rgb = mix(rgb,vec3(0.55,0.73,0.96),0.62);
+            material.baseColor = vec4(rgb*materialParams.weather.xyz*a,a);
         }
     }
 }

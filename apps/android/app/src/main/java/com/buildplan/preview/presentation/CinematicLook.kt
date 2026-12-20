@@ -144,8 +144,8 @@ object CinematicLook {
      */
     val BACKDROP = ProceduralSky(
         sunDirection = SUN_DIRECTION,
-        zenith = floatArrayOf(0.12f, 0.26f, 0.62f),
-        horizon = SKY.horizon,
+        zenith = floatArrayOf(0.048f, 0.24f, 0.72f),
+        horizon = floatArrayOf(0.59f, 0.83f, 1.14f),
         ground = floatArrayOf(0.30f, 0.34f, 0.38f),
         glow = SKY.glow,
         halo = SKY.halo,
@@ -163,9 +163,9 @@ object CinematicLook {
 
     val GRADE = ColorGrade(
         exposureEv = 1.0f,
-        contrast = 1.05f,
-        vibrance = 1.0f,
-        saturation = 1.0f,
+        contrast = 1.08f,
+        vibrance = 1.17f,
+        saturation = 1.065f,
         temperature = 0.04f,
         tint = 0f,
         // cool shade, warm light: the painter's split, gently

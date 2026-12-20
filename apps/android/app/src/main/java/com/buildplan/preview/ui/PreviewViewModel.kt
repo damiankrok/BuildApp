@@ -290,7 +290,11 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     private suspend fun prepareSky(weather: com.buildplan.preview.presentation.HouseWeather) {
         if (viewer.presentation != PresentationMode.CINEMATIC) return
         val volume = com.buildplan.preview.presentation.CinematicLook.look(viewer.effects, weather).volume ?: return
-        withContext(Dispatchers.Default) { com.buildplan.preview.render.BackdropPixels.of(volume) }
+        withContext(Dispatchers.Default) {
+            com.buildplan.preview.presentation.CloudBasin.vertices
+            com.buildplan.preview.render.CloudLookup.pixels(getApplication<Application>().assets)
+            com.buildplan.preview.render.BackdropPixels.of(volume)
+        }
     }
 
     internal suspend fun applyWeather(next: com.buildplan.preview.presentation.HouseWeather) {

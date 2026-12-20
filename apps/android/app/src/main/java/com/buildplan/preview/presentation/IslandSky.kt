@@ -1,12 +1,38 @@
 package com.buildplan.preview.presentation
 
+import com.buildplan.preview.math.Vec3
 import java.time.Instant
 import kotlin.math.sqrt
 
-/** Slow-changing values for a single transparent batch. Sun and Moon directions point out of the scene. */
+/** Shared values for the sky batches. Sun and Moon directions point out of the scene. */
 internal object IslandSky {
-    const val PEAKS = 13
-    const val CLOUDS = 21
+    const val CLOUDS = 26
+
+    /** Pick a real vertex well below the soil. Prefer exposed ledges close to a
+     * cleft, so the stream clears the narrower part of the rock as it drops. */
+    fun spring(plot: Plot, cliff: List<SceneryMesh>, side: Int): Vec3 {
+        val depth = (1.16 * sqrt(plot.width*plot.depth)).coerceIn(9.0,42.0)
+        var best = Double.NEGATIVE_INFINITY
+        var source = Vec3.ZERO
+        for (mesh in cliff) {
+            val p = mesh.positions
+            for (i in p.indices step 3) {
+                val x = p[i] - plot.offsetX
+                val y = p[i+1].toDouble()
+                val z = p[i+2] - plot.offsetZ
+                val drop = -(y + Scenery.BASE_THICK_M) / depth
+                if (drop !in 0.21..0.48 || z*side < 0) continue
+                val dx = x / plot.width - 0.12*side
+                val score = side*z / plot.depth - 1.8*dx*dx -
+                    0.67*kotlin.math.abs(drop - if (side > 0) 0.26 else 0.36)
+                if (score > best) {
+                    source = Vec3(x,y,z)
+                    best = score
+                }
+            }
+        }
+        return source
+    }
     const val PERIOD = 96_000L
     fun wind(clockMs: Long) = (clockMs % PERIOD / 50L * 50L).toFloat() / PERIOD
 

@@ -419,7 +419,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         val margin = with(windowDensity) { Space.m.toPx() }
         val topInset = (chromeTop + margin + with(windowDensity) { Sizes.touch.toPx() }).roundToInt()
         // Keep the camera inset fixed while scrubbing.
-        val shelfHeight = if (stop == ShelfStop.HANDLE || statisticsBook == null) Sizes.touch else 120.dp
+        val shelfHeight = if (stop == ShelfStop.HANDLE || statisticsBook == null) Sizes.touch else 90.dp
         val dockInset = (chromeBottom + with(windowDensity) { (shelfHeight + Space.m).toPx() }).roundToInt()
         // On its side the dock and its panels are a column at the start: the house is framed beside it, at rest and
         // with a panel open alike — the column's right edge from the window's, in the viewport's own pixels.
@@ -838,7 +838,7 @@ private fun HousePill(scene: ModelScene, context: Context, expansion: () -> Floa
         scene,
         context,
         expansion,
-        Modifier.pressDip(press).combinedClickable(
+        Modifier.touchLens().combinedClickable(
             interactionSource = press, indication = null,
             role = Role.Button,
             onClickLabel = stringResource(if (guest) R.string.tools_look else R.string.house_pill_open),
@@ -901,13 +901,11 @@ private fun Badge(text: String) {
  */
 @Composable
 private fun HeaderCapsule(model: PreviewViewModel, onClimate: (() -> Unit)?, modifier: Modifier = Modifier) {
-    GlassSurface(modifier = modifier, shape = RoundedCornerShape(Radius.pill), bright = LocalSceneBright.current, tint = Palette.GlassNight) {
+    GlassSurface(modifier = modifier.touchLens(), shape = RoundedCornerShape(Radius.pill), bright = LocalSceneBright.current, tint = Palette.GlassNight) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             val fitLabel = stringResource(if (model.fittedHere) R.string.fit_home else R.string.tool_fit)
-            IconButton(
-                onClick = { model.fitOrHome(System.currentTimeMillis()) },
-                modifier = Modifier.size(Sizes.touch).semantics { contentDescription = fitLabel },
-            ) {
+            Box(Modifier.size(Sizes.touch).clearClick { model.fitOrHome(System.currentTimeMillis()) }
+                .semantics { contentDescription = fitLabel }, contentAlignment = Alignment.Center) {
                 // Its two stages are seen, not only spoken: a frame fits, a house goes home (round D).
                 androidx.compose.animation.Crossfade(targetState = model.fittedHere, animationSpec = LocalMotionPolicy.current.enter(), label = "fitGlyph") { home ->
                     Icon(if (home) ShellIcons.house else ShellIcons.fit, contentDescription = null, tint = glassInk(), modifier = Modifier.size(Sizes.icon))
@@ -973,7 +971,8 @@ private fun MoreMenu(model: PreviewViewModel, onClimate: (() -> Unit)?) {
     DisposableEffect(model) { onDispose { model.menuOpen = false } }
     Box {
         val more = stringResource(R.string.header_more)
-        IconButton(onClick = { lighting = false; expanded = true }, modifier = Modifier.size(Sizes.touch).semantics { contentDescription = more }) {
+        Box(Modifier.size(Sizes.touch).clearClick { lighting = false; expanded = true }
+            .semantics { contentDescription = more }, contentAlignment = Alignment.Center) {
             Icon(ShellIcons.more, contentDescription = null, tint = glassInk(), modifier = Modifier.size(Sizes.icon))
         }
         DropdownMenu(
