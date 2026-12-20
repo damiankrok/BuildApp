@@ -12,6 +12,11 @@
 
 ## Current summary (read first)
 
+- **Android 1407, rewizja `eecb2b8`**. Trzy widoki pod ⋮, wysuwane etapy i statystyki otwierane kwotą.
+  Dom powstaje na gotowej wyspie do zapisanego etapu. Dotknięcie dachu uruchamia falę. Tryb kinowy ma chmury pod wyspą i fazy Księżyca.
+  Przeszło 789 testów JVM. Sprawdzono filtry Marcówek i 17 etapów. Weryfikacja dotyku i grafiki na telefonie pozostaje otwarta.
+  [Opis sterowania, testów i podpisanego pakietu](stage-reports/MARCOWKI_ANDROID_1407.md).
+
 - **Android 1406, rewizja `9f6a62a`**. Domyślne szkło GPU na Androidzie 12+, stabilne logo, jasne i nocne panele, oś etapów bez tła.
   Działka ma proceduralną skalistą podstawę, kinowe niebo z chmurami i dwa niezależne suwaki mocy oświetlenia.
   Przeszły 783 testy JVM. Sprawdzono 1350 konfiguracji działki. Test na telefonie pozostaje otwarty.
