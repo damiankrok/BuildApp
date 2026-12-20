@@ -113,11 +113,11 @@ class ProductFlowDeviceTest {
         compose.runOnIdle { preview.pan(NUDGE_PX, 0.0) }
         val poseAtRest = preview.pose
 
-        // 2. "Ustaw postęp" on the rail opens the stage sheet over the house, headed by the house drawn in ink.
+        // 2. Open the shelf, then the progress editor from the stage name.
         compose.onNode(hasContentDescription(evidence.string(R.string.shelf_stages))).performClick()
-        val stages = evidence.hasClickLabel(evidence.string(R.string.stages_set_where))
-        evidence.awaitNode(stages)
-        compose.onNode(stages).performClick()
+        val stageEditorButton = evidence.hasClickLabel(evidence.string(R.string.stages_set_where))
+        evidence.awaitNode(stageEditorButton)
+        compose.onNode(stageEditorButton).performClick()
         evidence.awaitNode(hasText(evidence.string(R.string.stages_title)))
         assertDrawingInked(preview, progress, evidence.capture("02-stages-sheet-unset"), "02 stage sheet")
 
