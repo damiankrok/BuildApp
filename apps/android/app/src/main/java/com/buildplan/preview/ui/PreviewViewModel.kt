@@ -95,6 +95,11 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
 
     private var hidingBundled = false
 
+    var loadCycle by mutableStateOf(0)
+        private set
+    var loadPercent by mutableStateOf(0)
+        private set
+
     var screen by mutableStateOf<ScreenState>(ScreenState.Loading)
         private set
 
@@ -201,9 +206,39 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         prefs.edit().putString("tint.$key", value.name).apply()
     }
 
+    private var beforePlot: OrbitPose? by mutableStateOf(null)
+    internal val plotEditing get() = beforePlot != null
+
+    internal fun beginPlot() {
+        if (plotEditing || statisticsOpen || garden == null || isEntering) return
+        val now = System.currentTimeMillis()
+        noteInteraction(now)
+        beforePlot = poseAt(now)
+        statisticsFrame = beforePlot!! to contentInsets
+    }
+
+    internal fun framePlot(spec: Plot, insets: ContentInsets) {
+        val c = scene?.bounds?.center ?: return
+        val y = garden?.scenery?.groundY ?: return
+        val box = com.buildplan.preview.math.Bounds(
+            com.buildplan.preview.math.Vec3(c.x-spec.west, y, c.z-spec.rear),
+            com.buildplan.preview.math.Vec3(c.x+spec.east, y+1.6, c.z+spec.front))
+        val span = ContentFrame.fitSpan(viewportWidthPx, viewportHeightPx, insets)
+        val target = camera.frameBox(beforePlot ?: return, box, 0.0, 64.0, span, margin = 1.32)
+        moveTo(target, System.currentTimeMillis(), 340L)
+    }
+
+    internal fun endPlot(spec: Plot? = null) {
+        val saved = beforePlot ?: return
+        beforePlot = null
+        statisticsFrame = null
+        if (spec != null) applyPlot(spec)
+        moveTo(saved, System.currentTimeMillis())
+    }
+
     internal fun applyPlot(spec: Plot) {
         val house = scene ?: return
-        if (!viewer.presentation.showsScenery || viewer.presentation == PresentationMode.MODEL)
+        if (!viewer.presentation.showsScenery)
             setPresentation(PresentationMode.CINEMATIC)
         landscaping?.cancel()
         if (garden?.spec == spec) return
@@ -322,16 +357,28 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     fun open(entry: SceneEntry, chosen: Boolean = true) {
         closeStatistics(System.currentTimeMillis())
         loading?.cancel()
+        loadCycle += 1
+        val cycle = loadCycle
+        loadPercent = 0
         screen = ScreenState.Loading
         loading = viewModelScope.launch {
-            val result = withContext(Dispatchers.Default) {
-                repository.load(entry).also { loaded ->
-                    // The presentation (feature edges, roof covers) is derived from the scene alone: here, off the main
-                    // thread, so the first frame of a heavy house does not wait for it (MARCOWKI-UI audit PERF-01).
-                    prepared = (loaded as? SceneLoadResult.Ok)?.scene?.let { it to com.buildplan.preview.presentation.ScenePresentation.of(it, savedPlot = prefs.getString("plot."+it.key, null)) }
+            val result = withContext(Dispatchers.Default) { repository.load(entry) }
+            if (result is SceneLoadResult.Ok) {
+                loadPercent = 23
+                val house = result.scene
+                val presentation = withContext(Dispatchers.Default) {
+                    com.buildplan.preview.presentation.ScenePresentation.of(house,
+                        savedPlot = prefs.getString("plot."+house.key, null)) { percent ->
+                        viewModelScope.launch {
+                            if (loadCycle == cycle && percent > loadPercent) loadPercent = percent
+                        }
+                    }
                 }
+                prepared = house to presentation
+                loadPercent = 84
+                prepareSky(viewer.weather)
+                loadPercent = 92
             }
-            if (result is SceneLoadResult.Ok) prepareSky(viewer.weather)
             show(result, entry, chosen)
         }
     }
@@ -370,6 +417,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                 viewer = ViewerState(style = viewer.style, presentation = viewer.presentation, grid = viewer.grid, effects = viewer.effects, weather = viewer.weather)
                 waitingForProgress = viewer.withConstruction(emptySet())
                 gpuReady = false
+                beforePlot = null
                 manualRoof = null
                 // The doors and windows that open in this model start closed.
                 val motions = com.buildplan.preview.presentation.OpeningMotion.allOf(model)
@@ -406,6 +454,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                 stopSway(System.currentTimeMillis())
                 shownView = ViewPreset.WHOLE
                 animation = null
+                loadPercent = 96
                 screen = ScreenState.Ready(model)
                 // SHAPE-LIVE-01: a reading's "show in the model" opened this scene to select that element
                 pendingSelection?.let { id -> if (model.objectById(id) != null) choose(id, System.currentTimeMillis()) }
@@ -550,7 +599,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     }
 
     internal fun updateStatisticsPose(pose: OrbitPose) {
-        if (statisticsState == null) return
+        if (statisticsState == null && !plotEditing) return
         val previous = statisticsFrame
         if (previous?.first != pose || previous.second != contentInsets) statisticsFrame = pose to contentInsets
     }
@@ -1002,6 +1051,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     fun uploaded(building: ModelScene) {
         if (scene !== building) return
         gpuReady = true
+        loadPercent = 100
         arrive(System.currentTimeMillis())
     }
 
@@ -1188,7 +1238,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
             frameViewerFor = viewer
             frameViewerStep = step
             val standing = run.steps[step]
-            frameViewerNow = viewer.copy(construction = viewer.construction?.let { own -> standing.filterTo(LinkedHashSet()) { it in own } } ?: standing)
+            frameViewerNow = viewer.copy(gardenStage = false, construction = viewer.construction?.let { own -> standing.filterTo(LinkedHashSet()) { it in own } } ?: standing)
         }
         return frameViewerNow ?: viewer
     }
@@ -1467,12 +1517,13 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
 
     internal var manualRoof: String? = null
         private set
-    private var manualStart = 0L
+    internal val crests = com.buildplan.preview.presentation.RoofWaves()
+    internal val waveTime get() = motionClockMs
 
     /** Manual taps use the frame clock even when idle animation is off. */
     internal fun roofRipple(): Float {
         manualRoof?.let { id ->
-            val wave = com.buildplan.preview.presentation.RoofRipple.manual(motionClockMs - manualStart)
+            val wave = crests.advance(motionClockMs)
             if (!reducedMotion && !statisticsOpen && !isEntering && id in coveredRoofs && id !in roofBuilds &&
                 wave != com.buildplan.preview.presentation.RoofRipple.REST) return wave
             manualRoof = null
@@ -1716,6 +1767,18 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
      * as "isolate and frame this", which is additional behaviour on top of a
      * selection the user already saw happen.
      */
+    private fun launchWave(id: String) {
+        if (manualRoof != id) crests.clear()
+        manualRoof = id
+        crests.tap(motionClockMs)
+    }
+
+    fun logoWave() {
+        if (reducedMotion || isEntering || viewer.visibility != VisibilityMode.ALL) return
+        val id = coveredRoofs.maxByOrNull { scene?.objectById(it)?.bounds?.radius ?: 0.0 } ?: return
+        launchWave(id)
+    }
+
     fun onPicked(objectId: String?, nowMs: Long): Boolean {
         val model = scene ?: return false
         taps += 1
@@ -1736,8 +1799,9 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         viewer = viewer.select(objectId)
         // v3.56.0: the touched element answers (it swells a little and settles); its colours stay its own
         if (objectId in coveredRoofs && !reducedMotion) {
-            manualRoof = objectId
-            manualStart = motionClockMs
+            launchWave(objectId)
+            lastTapObjectId = null
+            return false
         } else pulse(objectId, nowMs)
         lastTapAtMs = nowMs
         lastTapObjectId = objectId
@@ -1828,9 +1892,11 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
      * design. Only which uploaded objects are in the scene changes — no
      * geometry is uploaded again and the camera does not move.
      */
-    fun setConstruction(building: ModelScene, visible: Set<String>?) {
+    fun setConstruction(building: ModelScene, visible: Set<String>?, garden: Boolean = false) {
         if (scene !== building) return
-        if (viewer.construction != visible) viewer = viewer.withConstruction(visible)
+        val gardenStage = visible != null && garden
+        if (viewer.construction != visible || viewer.gardenStage != gardenStage)
+            viewer = viewer.withConstruction(visible).copy(gardenStage = gardenStage)
         if (waitingForProgress != null) {
             waitingForProgress = null
             arrive(System.currentTimeMillis())

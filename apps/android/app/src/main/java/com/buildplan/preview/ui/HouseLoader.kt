@@ -34,7 +34,7 @@ import androidx.compose.ui.unit.dp
 import com.buildplan.preview.R
 import com.buildplan.preview.ui.brand.BrandMarkPose
 import com.buildplan.preview.ui.brand.drawBrandMark
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlin.math.hypot
 import kotlin.math.min
 
@@ -50,23 +50,31 @@ import kotlin.math.min
  * With animations off: the still logo while loading, gone the moment the model is ready.
  */
 @Composable
-fun HouseLoaderHost(loading: Boolean, failed: Boolean, onCovering: (Boolean) -> Unit) {
+fun HouseLoaderHost(loading: Boolean, percent: Int, failed: Boolean, onCovering: (Boolean) -> Unit) {
     val reduced = LocalMotionPolicy.current.reduced
-    var visible by remember { mutableStateOf(false) }
+    val fill = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(percent, reduced, failed) {
+        if (failed) return@LaunchedEffect
+        val target = percent.coerceIn(0,100) / 100f
+        if (reduced) fill.snapTo(target)
+        else fill.animateTo(target, androidx.compose.animation.core.tween(185))
+    }
+    var visible by remember { mutableStateOf(loading) }
     var startNanos by remember { mutableLongStateOf(0L) }
     var nowNanos by remember { mutableLongStateOf(0L) }
     var finishAt by remember { mutableStateOf<Float?>(null) }
 
     LaunchedEffect(loading, reduced, failed) {
         if (loading) {
-            // A model back within a blink never shows the mark at all.
-            if (!visible) delay(SHOW_DELAY_MS)
             startNanos = withFrameNanos { it }
             nowNanos = startNanos
             finishAt = null
             visible = true
         } else if (visible) {
-            if (failed || reduced) visible = false else finishAt = (nowNanos - startNanos) / 1e6f
+            if (failed || reduced) visible = false else {
+                androidx.compose.runtime.snapshotFlow { fill.value }.first { it >= 1f }
+                finishAt = (nowNanos - startNanos) / 1e6f
+            }
         }
     }
     val t = (nowNanos - startNanos) / 1e6f
@@ -79,7 +87,7 @@ fun HouseLoaderHost(loading: Boolean, failed: Boolean, onCovering: (Boolean) -> 
     LaunchedEffect(covering) { onCovering(covering) }
     if (!visible) return
     LaunchedEffect(startNanos, reduced) {
-        if (reduced) return@LaunchedEffect
+        if (reduced || startNanos == 0L) return@LaunchedEffect
         while (true) withFrameNanos { nowNanos = it }
     }
     LaunchedEffect(pose.phase == HouseLoaderMotion.Phase.DONE) { if (pose.phase == HouseLoaderMotion.Phase.DONE) visible = false }
@@ -123,6 +131,7 @@ fun HouseLoaderHost(loading: Boolean, failed: Boolean, onCovering: (Boolean) -> 
             val roof = if (pose.blend == 0f) null else HouseLoaderMotion.stroke(pose).map { Offset(it.x, it.y) }
             drawBrandMark(
                 BrandMarkPose(
+                    loadFraction = fill.value,
                     houseScale = pose.houseScale,
                     roofLine = roof,
                     roofGlow = pose.blend.coerceIn(0f, 1f),
@@ -133,7 +142,7 @@ fun HouseLoaderHost(loading: Boolean, failed: Boolean, onCovering: (Boolean) -> 
             )
         }
         Text(
-            label,
+            label + "  " + (fill.value * 100).toInt() + "%",
             style = MaterialTheme.typography.bodyLarge,
             color = Palette.InkMuted,
             modifier = Modifier
@@ -147,7 +156,7 @@ fun HouseLoaderHost(loading: Boolean, failed: Boolean, onCovering: (Boolean) -> 
 /** The mark's widest, and where its centre stands on the screen (a little above the middle, optically centred). */
 private val MARK_MAX = 300.dp
 private const val MARK_CENTRE_Y = 0.44f
-private const val SHOW_DELAY_MS = 150L
+
 
 /** The logo's night blue, as a soft light on the ground behind the house. */
 private val NightGlow = Color(0x8C0E2A4C)

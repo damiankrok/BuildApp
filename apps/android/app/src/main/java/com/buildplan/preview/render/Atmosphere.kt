@@ -9,7 +9,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.time.Instant
 
-/** One draw for the moon and two layers of depth-tested clouds. No shadow maps or render targets. */
+/** One draw for the moon and distant peaks, falls and three layers of depth-tested clouds. No shadow maps or render targets. */
 internal class Atmosphere(private val engine: Engine, private val scene: Scene, material: Material) {
     private val instance = material.createInstance()
     private val entity = EntityManager.get().create()
@@ -21,15 +21,23 @@ internal class Atmosphere(private val engine: Engine, private val scene: Scene, 
     private var wind = -1f
 
     init {
-        val n = 6 * (IslandSky.CLOUDS + 1)
+        val n = 6 * (IslandSky.CLOUDS + 1 + IslandSky.PEAKS + 2)
         val data = ByteBuffer.allocateDirect(n * 20).order(ByteOrder.nativeOrder())
         val corners = floatArrayOf(-1f,-1f, 1f,-1f, 1f,1f, -1f,-1f, 1f,1f, -1f,1f)
-        for (i in -1 until IslandSky.CLOUDS) {
-            val seed = if (i < 0) -1f else (0.06f + i * 0.618034f) % 1f
-            val offset = ((i * 3 + 2) % 7 - 3) * 0.34f
-            val layer = if (i >= IslandSky.CLOUDS / 2) 1f else 0f
+        fun quad(seed: Float, offset: Float, layer: Float) {
             for (j in 0..5) data.putFloat(seed).putFloat(offset).putFloat(layer)
                 .putFloat(corners[2*j]).putFloat(corners[2*j+1])
+        }
+        quad(-1f, 0f, 0f)
+        // Paint distant shapes before translucent mist. All anchors remain in world space.
+        for (i in 0 until IslandSky.PEAKS) {
+            val theta = i * 2.39996323
+            quad((0.26f + i*0.381966f)%1f, theta.toFloat(), 2f)
+        }
+        quad(0.19f, 1f, 3f)
+        quad(0.73f, -1f, 3f)
+        for (i in 0 until IslandSky.CLOUDS) {
+            quad((0.06f + i * 0.618034f) % 1f, ((i * 3 + 2 + i / 7) % 7 - 3) * 0.41f, (i / 7) * 0.5f)
         }
         data.rewind()
         vertices = VertexBuffer.Builder().vertexCount(n).bufferCount(1)
@@ -58,6 +66,8 @@ internal class Atmosphere(private val engine: Engine, private val scene: Scene, 
             instance.setParameter("island", (land.centreX + (plot.east - plot.west) * 0.5).toFloat(),
                 land.groundY.toFloat(), (land.centreZ + (plot.front - plot.rear) * 0.5).toFloat(),
                 IslandSky.span(plot, radius))
+            instance.setParameter("shore", (plot.width/2).toFloat(), (plot.depth/2).toFloat(),
+                if (plot.round) 1f else 0f, kotlin.math.sqrt(plot.width*plot.depth).coerceIn(9.0,42.0).toFloat())
             placed = garden
             changed = true
         }

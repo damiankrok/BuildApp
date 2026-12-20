@@ -902,6 +902,10 @@
     <string name="costs_entry_new">Nowy koszt</string>
     <string name="costs_entry_edit">Edytuj koszt</string>
     <string name="costs_close">Zamknij</string>
+    <string name="amount_backspace">Usuń ostatni znak</string>
+    <string name="amount_comma">Przecinek</string>
+    <string name="amount_replace">Pierwsza cyfra zastąpi kwotę</string>
+    <string name="amount_done">Gotowe</string>
     <string name="costs_amount">Kwota brutto</string>
     <string name="costs_amount_invalid">Wpisz dodatnią kwotę, np. 1 250,50 zł</string>
     <string name="costs_retry">Ponów zapis</string>
@@ -1115,19 +1119,17 @@
         <item>Bursztyn</item><item>Ciepła</item><item>Naturalna</item><item>Chłodna</item><item>Lawendowa</item>
     </string-array>
     <string-array name="plot_shapes">
-        <item>Koło</item><item>Kwadrat</item><item>Prostokąt</item><item>Własna</item>
+        <item>Koło / owal</item><item>Kwadrat</item><item>Prostokąt</item>
     </string-array>
     <string-array name="plot_edges">
         <item>Lewa</item><item>Prawa</item><item>Tył</item><item>Przód</item>
     </string-array>
-    <string name="plot_at_wall">0 m</string>
-    <string name="plot_distance">%1$s · %2$.1f m od ściany</string>
-    <string name="plot_wall_anchor">%1$s · mocowanie przy ścianie</string>
-    <string name="plot_round_info">Zmiana odległości utworzy własny prostokąt</string>
-    <string name="plot_hint">Dotknij krawędzi i wybierz odległość lub przeciągnij ją. Przy 0 m ściana zastąpi przęsła. Wymiary są poglądowe.</string>
+    <string name="plot_hint">Przeciągnij uchwyt lub dotknij odległości</string>
+    <string name="plot_size">≈ %1$.1f × %2$.1f m</string>
+    <string name="plot_metres">Odstęp w metrach</string>
+    <string name="plot_side">%1$s · %2$.1f m</string>
     <string name="plot_save">Zastosuj</string>
     <string name="plot_cancel">Anuluj</string>
-    <string name="plot_activate">Zastosowanie włączy widok kinowy.</string>
     <string name="shelf_close">Zwiń etapy</string>
     <string name="shelf_costs">Pokaż koszty</string>
     <string name="shelf_stages">Rozwiń etapy budowy</string>

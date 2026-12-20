@@ -30,12 +30,15 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
         val theta = slideAngle * u
         val cs = cos(theta)
         val sn = sin(theta)
+        val ratio = (spec.width/2-FenceLine.RIM)/(spec.depth/2-FenceLine.RIM)
+        val x = scenery.centreX + spec.offsetX
+        val z = scenery.centreZ + spec.offsetZ
         out[0] = cs.toFloat()
-        out[2] = sn.toFloat()
-        out[8] = -sn.toFloat()
+        out[2] = (sn/ratio).toFloat()
+        out[8] = (-sn*ratio).toFloat()
         out[10] = cs.toFloat()
-        out[12] = (scenery.centreX * (1-cs) + scenery.centreZ * sn).toFloat()
-        out[14] = (scenery.centreZ * (1-cs) - scenery.centreX * sn).toFloat()
+        out[12] = (x*(1-cs) + z*sn*ratio).toFloat()
+        out[14] = (z*(1-cs) - x*sn/ratio).toFloat()
     }
     private var slideAngle = 0.0
 
@@ -84,6 +87,9 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
     private fun layout(scene: ModelScene) {
         val c = Vec3(scenery.centreX, scenery.groundY, scenery.centreZ)
         val inset = FenceLine.RIM
+        val rx = spec.width/2 - inset
+        val rz = spec.depth/2 - inset
+        fun angle(p: Vec3) = atan2((p.z-c.z-spec.offsetZ)/rz, (p.x-c.x-spec.offsetX)/rx)
         val gaps = mutableListOf<Gap>()
         val anchors = FenceLine(scene).anchors(spec,c.y)
         fun opening(axis: PathAxis, widthWanted: Double, car: Boolean) {
@@ -130,8 +136,8 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
             val allowed = if (spec.round) travel else min(travel, max(0.0,rail-(b-a).length*0.5-0.06))
             slide = dir * (direction * allowed)
             if (spec.round) {
-                val angle = 2 * asin(((b-a).length/(2 * (spec.east-inset))).coerceIn(0.0,1.0))
-                slideAngle = -direction * (angle + 0.18 / spec.east)
+                val arc = angle(b) - angle(a)
+                slideAngle = direction * atan2(sin(arc), cos(arc)) * (1.0 + 0.18/(b-a).length)
             }
             val track = ((a - b) cross up).normalized() * 0.14
             for (i in 0..8) {
@@ -176,10 +182,9 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
             for (x in listOf(-spec.west + inset, spec.east - inset))
                 for (z in listOf(-spec.rear + inset, spec.front - inset)) points += c + Vec3(x,0.0,z)
         } else if (points.isEmpty()) {
-            points += c + Vec3(spec.east - inset,0.0,0.0)
-            points += c - Vec3(spec.east - inset,0.0,0.0)
+            points += c + spec.oval(0.0, inset)
+            points += c + spec.oval(PI, inset)
         }
-        fun angle(p: Vec3) = atan2(p.z - c.z, p.x - c.x)
         points.sortBy(::angle)
         for (i in points.lastIndex downTo 1) if ((points[i]-points[i-1]).length < 0.002) points.removeAt(i)
         if (points.size>2 && (points.first()-points.last()).length<0.002) points.removeAt(points.lastIndex)
@@ -187,14 +192,14 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
             val b = points[(i + 1) % points.size]
             val sweep = (angle(b) - angle(a) + 2 * PI) % (2 * PI)
             val gap = gaps.firstOrNull { ((a-it.a).length<0.002 && (b-it.b).length<0.002 || (a-it.b).length<0.002 && (b-it.a).length<0.002) && sweep < PI }
-            val radius = spec.east - inset
+            val radius = max(rx,rz)
             val len = if (spec.round) radius * sweep else (b - a).length
             val n = if (gap != null) 1 else ceil(len / 2.45).toInt().coerceIn(1, 120)
             fun point(k: Int): Vec3 {
                 val f = k.toDouble() / n
                 if (!spec.round) return a + (b - a) * f
                 val theta = angle(a) + f * sweep
-                return c + Vec3(radius * cos(theta), 0.0, radius * sin(theta))
+                return c + spec.oval(theta, inset)
             }
             for (k in 0 until n) {
                 val p = point(k)

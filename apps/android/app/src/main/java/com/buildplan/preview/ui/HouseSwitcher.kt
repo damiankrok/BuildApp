@@ -130,7 +130,7 @@ internal object SwitcherLayout {
  * closes the list. Drawn by the list's own progress; it answers the finger only while the list is asked for.
  */
 @Composable
-internal fun SwitcherShade(morph: Animatable<Float, *>, asked: Boolean, onClose: () -> Unit) {
+internal fun SwitcherShade(morph: Animatable<Float, *>, asked: Boolean, onClose: (Offset) -> Unit) {
     Box(
         Modifier
             .fillMaxSize()
@@ -141,12 +141,13 @@ internal fun SwitcherShade(morph: Animatable<Float, *>, asked: Boolean, onClose:
                 } else {
                     Modifier.pointerInput(Unit) {
                         awaitEachGesture {
-                            awaitFirstDown(requireUnconsumed = false).consume()
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            down.consume()
                             do {
                                 val event = awaitPointerEvent()
                                 event.changes.forEach { it.consume() }
                             } while (event.changes.any { it.pressed })
-                            onClose()
+                            onClose(down.position)
                         }
                     }
                 },

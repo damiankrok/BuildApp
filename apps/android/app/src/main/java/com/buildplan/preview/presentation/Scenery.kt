@@ -105,7 +105,7 @@ class Scenery(
             val driveway = Plot.driveway(scene, plot)
             fun edge(theta: Double) = plot.reach(0.0, 0.0, cos(theta), sin(theta))
             val items = ArrayList<SceneryItem>()
-            val base = if (plot.round) SceneryShapes.base(radius) else listOf(
+            val base = if (plot.round) SceneryShapes.base(radius, plot = plot) else listOf(
                 SceneryShapes.Builder(SceneryTone.GRASS).box(-plot.west, -0.07, -plot.rear, plot.east, 0.0, plot.front).build(),
                 SceneryShapes.Builder(SceneryTone.SOIL).box(-plot.west, -BASE_THICK_M, -plot.rear, plot.east, -0.07, plot.front).build(),
             )
@@ -161,7 +161,10 @@ class Scenery(
             }
 
             // the dog: round the house on the lawn
-            val dogMotion = if (plot.round || min(plot.west,plot.east) >= runX+0.80 &&
+            val dogMotion = if (if (plot.round) (0..31).all {
+                    val t = it * PI/16
+                    plot.insideOval(runX*cos(t), runZ*sin(t), 0.65)
+                } else min(plot.west,plot.east) >= runX+0.80 &&
                 min(plot.rear,plot.front) >= runZ+0.80) {
                 SceneryMotion.Loop(cx, cz, runX, runZ, groundY, speed = 1.7)
             } else {
@@ -172,6 +175,9 @@ class Scenery(
                 val span = min(3.0,if (i<2) b.size.z*0.35 else b.size.x*0.35)
                 when {
                     room[i] < 1.5 || span < 0.5 -> null
+                    plot.round && listOf(-span, span).any { d ->
+                        if (i < 2) !plot.insideOval(side, d, 0.65) else !plot.insideOval(d, side, 0.65)
+                    } -> null
                     i < 2 -> SceneryMotion.Walk(cx+side,cz-span,cx+side,cz+span,groundY,1.35,750L)
                     else -> SceneryMotion.Walk(cx-span,cz+side,cx+span,cz+side,groundY,1.35,750L)
                 }
@@ -182,7 +188,7 @@ class Scenery(
             val placed = ArrayList<Pair<Double, Double>>()
             fun runRadius(theta: Double): Double = 1.0 / sqrt((cos(theta) / runX).let { it * it } + (sin(theta) / runZ).let { it * it })
             fun free(x: Double, z: Double, clear: Double): Boolean =
-                (plot.round || x-cx in -plot.west+clear*0.5..plot.east-clear*0.5 &&
+                (if (plot.round) plot.insideOval(x-cx, z-cz, clear*0.5) else x-cx in -plot.west+clear*0.5..plot.east-clear*0.5 &&
                     z-cz in -plot.rear+clear*0.5..plot.front-clear*0.5) &&
                 (driveway?.distanceTo(x, z) ?: 99.0) > 3.4 && placed.none { hypot(it.first - x, it.second - z) < clear } && (pathAxis?.distanceTo(x, z) ?: Double.MAX_VALUE) > PATH_WIDTH_M / 2.0 + 1.3
             var k = 0
@@ -435,19 +441,27 @@ object SceneryShapes {
      * The base: a disc of lawn of [radius], its rim rounded over into a side of soil
      * [Scenery.BASE_THICK_M] deep — a model's base on a table. Its top is at the origin's height.
      */
-    fun base(radius: Double, sides: Int = 64): List<SceneryMesh> {
+    internal fun base(radius: Double, sides: Int = 64, plot: Plot? = null): List<SceneryMesh> {
+        fun edge(t: Double, y: Double, inset: Double = 0.0) = doubleArrayOf(
+            (plot?.offsetX ?: 0.0) + ((plot?.width?.times(0.5) ?: radius)-inset)*cos(t), y,
+            (plot?.offsetZ ?: 0.0) + ((plot?.depth?.times(0.5) ?: radius)-inset)*sin(t))
+        fun normal(t: Double): DoubleArray {
+            val x = cos(t)/(plot?.width ?: 1.0)
+            val z = sin(t)/(plot?.depth ?: 1.0)
+            val n = hypot(x,z)
+            return doubleArrayOf(x/n, 0.0, z/n)
+        }
         val round = 0.18
         val thick = Scenery.BASE_THICK_M
         val up = doubleArrayOf(0.0, 1.0, 0.0)
         val grass = mesh(SceneryTone.GRASS) {
             for (i in 0 until sides) {
                 val t0 = 2.0 * PI * i / sides; val t1 = 2.0 * PI * (i + 1) / sides
-                val r = radius - round
-                val a = doubleArrayOf(r * cos(t0), 0.0, r * sin(t0)); val b = doubleArrayOf(r * cos(t1), 0.0, r * sin(t1))
+                val a = edge(t0, 0.0, round); val b = edge(t1, 0.0, round)
                 tri(doubleArrayOf(0.0, 0.0, 0.0), a, b, up, up, up)
                 // the rounded shoulder: lawn turning over the edge
-                val n0 = doubleArrayOf(cos(t0), 0.0, sin(t0)); val n1 = doubleArrayOf(cos(t1), 0.0, sin(t1))
-                val c = doubleArrayOf(radius * cos(t1), -round, radius * sin(t1)); val d = doubleArrayOf(radius * cos(t0), -round, radius * sin(t0))
+                val n0 = normal(t0); val n1 = normal(t1)
+                val c = edge(t1, -round); val d = edge(t0, -round)
                 tri(a, b, c, up, up, n1)
                 tri(a, c, d, up, n1, n0)
             }
@@ -456,9 +470,9 @@ object SceneryShapes {
             val down = doubleArrayOf(0.0, -1.0, 0.0)
             for (i in 0 until sides) {
                 val t0 = 2.0 * PI * i / sides; val t1 = 2.0 * PI * (i + 1) / sides
-                val n0 = doubleArrayOf(cos(t0), 0.0, sin(t0)); val n1 = doubleArrayOf(cos(t1), 0.0, sin(t1))
-                val a = doubleArrayOf(radius * cos(t0), -round, radius * sin(t0)); val b = doubleArrayOf(radius * cos(t1), -round, radius * sin(t1))
-                val c = doubleArrayOf(radius * cos(t1), -thick, radius * sin(t1)); val d = doubleArrayOf(radius * cos(t0), -thick, radius * sin(t0))
+                val n0 = normal(t0); val n1 = normal(t1)
+                val a = edge(t0, -round); val b = edge(t1, -round)
+                val c = edge(t1, -thick); val d = edge(t0, -thick)
                 tri(a, b, c, n0, n1, n1)
                 tri(a, c, d, n0, n1, n0)
                 tri(doubleArrayOf(0.0, -thick, 0.0), d, c, down, down, down)

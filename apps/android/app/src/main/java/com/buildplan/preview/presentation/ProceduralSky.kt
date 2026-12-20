@@ -8,7 +8,8 @@ import kotlin.math.sqrt
 
 private fun ridge(offset: Double, shift: Double) = FloatArray(1024) { i ->
     val a = 2 * PI * i / 1024 + shift
-    (offset + 0.032 * sin(7 * a) + 0.021 * cos(13 * a) + 0.011 * sin(33 * a) +
+    (offset + 0.046 * sin(7 * a) + 0.033 * cos(13 * a) + 0.015 * sin(33 * a) +
+        0.092 * kotlin.math.abs(cos(4*a)).let { val v = it*it; v*v*v*v*v*v } +
         0.006 * cos(81 * a) + 0.003 * sin(172 * a)).toFloat()
 }
 private val farRidge = ridge(0.081, 0.0)
@@ -149,7 +150,7 @@ class ProceduralSky(
             for (face in 0 until 6) for (y in 0 until side) for (x in 0 until side) {
                 faceDirection(face, x, y, side, dir)
                 radiance(dir[0], dir[1], dir[2], rgb, alpha, sh)
-                if (landscape && dir[1] in -0.34f..0.18f) {
+                if (landscape && dir[1] in -0.34f..0.32f) {
                     // Periodic world-space silhouettes, independent of cube face and camera pitch.
                     // Keep the original irradiance for the house and fade to the ground below.
                     val bearing = kotlin.math.atan2(dir[2], dir[0])
@@ -160,13 +161,13 @@ class ProceduralSky(
                     val h = dir[1]
                     val farEdge = farRidge[i] + fraction * (farRidge[j] - farRidge[i])
                     val nearEdge = nearRidge[i] + fraction * (nearRidge[j] - nearRidge[i])
-                    val distant = smoothstep(-2.2f, 2.2f, (farEdge - h) * side)
-                    val near = smoothstep(-1.6f, 1.6f, (nearEdge - h) * side)
+                    val distant = smoothstep(-1.35f, 1.35f, (farEdge - h) * side)
+                    val near = smoothstep(-0.88f, 0.88f, (nearEdge - h) * side)
                     val haze = ((h + 0.34f) * 4.1f).coerceIn(0f,1f)
                     val snow = ((h - 0.093f) * 22).coerceIn(0f,1f)
                     for (c in 0..2) {
-                        val far = horizon[c] * (0.50f + c * 0.062f + snow * 0.28f)
-                        val close = horizon[c] * (0.235f + c * 0.054f)
+                        val far = horizon[c] * (0.49f + c * 0.083f + snow * 0.32f)
+                        val close = horizon[c] * (0.20f + c * 0.082f)
                         rgb[c] += (far - rgb[c]) * distant * haze
                         rgb[c] += (close - rgb[c]) * near * haze
                     }

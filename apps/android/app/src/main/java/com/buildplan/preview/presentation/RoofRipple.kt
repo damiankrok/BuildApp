@@ -28,3 +28,25 @@ internal object RoofRipple {
         return (far + 4.55 - (far - near + 9.1) * progress).toFloat()
     }
 }
+
+/** One shared GPU draw, up to five independent crests. Rapid taps wait their
+ * turn instead of rewinding an existing crest or creating more draw calls. */
+internal class RoofWaves {
+    private val starts = ArrayDeque<Long>()
+    fun clear() = starts.clear()
+    fun tap(now: Long) {
+        advance(now)
+        val spaced = starts.lastOrNull()?.plus(300L) ?: now
+        val free = if (starts.size < 5) now else starts[starts.size-5] + RoofRipple.DURATION_MS
+        starts.addLast(maxOf(now, spaced, free))
+    }
+    fun advance(now: Long): Float {
+        while (starts.isNotEmpty() && now - starts.first() >= RoofRipple.DURATION_MS) starts.removeFirst()
+        return progress(0, now)
+    }
+    private fun progress(i: Int, now: Long) = starts.getOrNull(i)?.let { RoofRipple.manual(now - it) } ?: RoofRipple.REST
+    fun front(bounds: Bounds, i: Int, now: Long): Float {
+        val p = progress(i, now)
+        return if (p == RoofRipple.REST) 10000f else RoofRipple.front(bounds, p)
+    }
+}

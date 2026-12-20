@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.setText
 import androidx.compose.ui.semantics.role
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.draw.clip
@@ -387,15 +388,26 @@ private fun CardContent(costs: CostsViewModel, draft: CostDraft, book: com.build
     // K1.8: the keyboard put away (Back) puts the typing away too: a field left focused under a hidden keyboard brought
     // the keyboard back at the next tap anywhere on the card (seen in K1.7 and K1.8 after choosing a category).
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    var pad by rememberSaveable(draft) { mutableStateOf(draft.editing == null) }
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     var picker by rememberSaveable(draft) { mutableStateOf<CostPicker?>(null) }
     fun showPicker(next: CostPicker?) {
+        pad = false
         focusManager.clearFocus()
         picker = if (picker == next) null else next
     }
+    androidx.activity.compose.BackHandler(enabled = live && pad) { pad = false }
     androidx.activity.compose.BackHandler(enabled = picker != null) { showPicker(null) }
     val imeUp = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-    var imeWasUp by remember { mutableStateOf(false) }
+    var imeWasUp by remember { mutableStateOf(imeUp) }
+    LaunchedEffect(draft) {
+        if (pad) {
+            focusManager.clearFocus()
+            keyboard?.hide()
+        }
+    }
     LaunchedEffect(imeUp) {
+        if (imeUp && !imeWasUp) pad = false
         if (imeWasUp && !imeUp) focusManager.clearFocus()
         imeWasUp = imeUp
     }
@@ -411,7 +423,13 @@ private fun CardContent(costs: CostsViewModel, draft: CostDraft, book: com.build
                 .padding(top = Space.m, bottom = Space.s),
             verticalArrangement = Arrangement.spacedBy(Space.s),
         ) {
-            AmountField(draft, live)
+            AmountField(draft, pad) {
+                focusManager.clearFocus()
+                keyboard?.hide()
+                picker = null
+                pad = !pad
+            }
+            if (pad) AmountPad(draft) { pad = false }
             NameLine(draft, remember(book, draft.name) { book.nameSuggestions(draft.name) })
             val every = remember(custom) { CostCatalog.ordered(emptyList(), custom) }
             val recent = remember(book) { book.recentCategoryKeys().mapNotNull(every.associateBy { it.key }::get) }
@@ -598,18 +616,12 @@ private fun FieldProblem(text: String, modifier: Modifier = Modifier) {
  * its own). The number keypad; only figures and one comma get in, at most two places after it. No outlined box.
  */
 @Composable
-private fun AmountField(draft: CostDraft, live: Boolean) {
-    val focus = remember { FocusRequester() }
-    val interaction = remember { MutableInteractionSource() }
-    val focused by interaction.collectIsFocusedAsState()
-    // A new cost starts at the amount, with the numeric keypad up: the one thing every entry has. Only once the card
-    // stands open — a keyboard rising mid-morph would move the card it is growing into.
-    LaunchedEffect(live) { if (live && draft.editing == null) runCatching { focus.requestFocus() } }
+private fun AmountField(draft: CostDraft, focused: Boolean, toggle: () -> Unit) {
     val label = stringResource(R.string.costs_amount)
     val problem = stringResource(R.string.costs_amount_invalid)
     val unit = MoneyText.symbol(draft.currency)
     val gross = stringResource(R.string.costs_amount_gross)
-    val shown = groupAmount(draft.amountText)
+    val shown = groupAmount(draft.amountText).ifEmpty { "0" }
     val measurer = rememberTextMeasurer()
     val baseSize = amountSize(shown.length)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
@@ -628,57 +640,78 @@ private fun AmountField(draft: CostDraft, live: Boolean) {
                 Measure.amount.copy(fontSize = size, lineHeight = size * 1.1f)
             }
             val figure = widthOf(shown, style).coerceAtMost(limit)
-            val showGross = figure + Space.s + unitWidth + Space.xs + widthOf(gross, MaterialTheme.typography.labelMedium) + 2.dp <= maxWidth
-            val suffixStart = figure + Space.s
+            val showGross = figure + Space.s + unitWidth + Space.s + widthOf(gross, MaterialTheme.typography.labelMedium) + 2.dp <= maxWidth
             val unitLift = with(LocalDensity.current) { ((style.lineHeight.toPx() - Measure.amountUnit.lineHeight.toPx()) * 0.18f).toDp() }
-            Column(
-                Modifier.fillMaxWidth()
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { runCatching { focus.requestFocus() } },
-            ) {
-                BasicTextField(
-                    value = draft.amountText,
-                    onValueChange = { draft.amountText = amountInput(it, draft.currency) },
-                    singleLine = true,
-                    textStyle = style.copy(color = Palette.Ink),
-                    cursorBrush = SolidColor(Palette.Ink),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
-                    visualTransformation = if (draft.amountInvalid) VisualTransformation.None else AmountGrouping,
-                    interactionSource = interaction,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .focusRequester(focus)
-                        .semantics {
-                            contentDescription = label
-                            if (draft.amountInvalid) error(problem)
-                        },
-                    decorationBox = { inner ->
-                        Box(Modifier.fillMaxWidth().padding(top = Space.xxs)) {
-                            Box(Modifier.fillMaxWidth().padding(end = unitWidth + Space.s)) { inner() }
-                            Row(
-                                verticalAlignment = Alignment.Bottom,
-                                modifier = Modifier
-                                    .align(Alignment.BottomStart)
-                                    .offset(x = suffixStart, y = -unitLift)
-                                    .clearAndSetSemantics { },
-                            ) {
-                                Text(unit, style = Measure.amountUnit, color = Palette.InkMutedOnGlass, maxLines = 1)
-                                if (showGross) {
-                                    Text(
-                                        gross,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = Palette.InkMutedOnGlass,
-                                        maxLines = 1,
-                                        modifier = Modifier.padding(start = Space.xs, bottom = Space.xs),
-                                    )
-                                }
-                            }
-                        }
-                    },
-                )
+            Column(Modifier.fillMaxWidth().heightIn(min = Sizes.touch)
+                .clickable(role = Role.Button, onClick = toggle)
+                .semantics {
+                    contentDescription = label
+                    stateDescription = shown + " " + unit
+                    if (draft.amountInvalid) error(problem)
+                    setText { input ->
+                        draft.amountText = amountInput(input.text, draft.currency)
+                        true
+                    }
+                }, verticalArrangement = Arrangement.Center) {
+                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                    Text(shown, style = style, color = if (draft.amountText.isEmpty()) Palette.InkMutedOnGlass else Palette.Ink,
+                        maxLines = 1, modifier = Modifier.widthIn(max = limit))
+                    Text(unit, style = Measure.amountUnit, color = Palette.InkMutedOnGlass, maxLines = 1,
+                        modifier = Modifier.offset(y = -unitLift))
+                    if (showGross) Text(gross, style = MaterialTheme.typography.labelMedium,
+                        color = Palette.InkMutedOnGlass, maxLines = 1, modifier = Modifier.offset(y = -unitLift))
+                }
                 DimensionLine(focused = focused, error = draft.amountInvalid, ticks = true, modifier = Modifier.padding(top = Space.xxs))
             }
         }
         DateChip(draft)
+    }
+}
+
+/** Pure decimal entry. Never round an extra digit or turn overflow into a different amount. */
+internal fun amountKey(raw: String, key: Char, currency: CurrencyCode): String {
+    if (key == '⌫') return raw.dropLast(1)
+    if (key == ',') return when {
+        currency.minorUnitDigits == 0 || ',' in raw -> raw
+        raw.isEmpty() -> "0,"
+        else -> raw + ','
+    }
+    if (key !in '0'..'9') return raw
+    val next = raw + key
+    return if (Money.parse(next, currency) == null) raw else amountInput(next, currency)
+}
+
+@Composable
+private fun AmountPad(draft: CostDraft, close: () -> Unit) {
+    var replace by rememberSaveable(draft) { mutableStateOf(draft.editing != null && draft.amountText.isNotEmpty()) }
+    val back = stringResource(R.string.amount_backspace)
+    val comma = stringResource(R.string.amount_comma)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        for (row in listOf("123","456","789",",0⌫")) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (key in row) {
+                    val label = when (key) { '⌫' -> back; ',' -> comma; else -> key.toString() }
+                    Box(Modifier.weight(1f).heightIn(min = Sizes.touch)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Palette.Ink.copy(alpha = if (key.isDigit()) 0.085f else 0.035f))
+                        .clickable(role = Role.Button) {
+                            val raw = if (replace && key != '⌫') "" else draft.amountText
+                            draft.amountText = amountKey(raw, key, draft.currency)
+                            replace = false
+                        }.semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+                        Text(key.toString(), color = if (key.isDigit()) Palette.Ink else Palette.Accent,
+                            style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                            modifier = Modifier.clearAndSetSemantics { })
+                    }
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (replace) Text(stringResource(R.string.amount_replace), Modifier.weight(1f),
+                style = MaterialTheme.typography.bodySmall, color = Palette.InkMutedOnGlass)
+            else Box(Modifier.weight(1f))
+            TextButton(onClick = close) { Text(stringResource(R.string.amount_done), color = Palette.Accent) }
+        }
     }
 }
 

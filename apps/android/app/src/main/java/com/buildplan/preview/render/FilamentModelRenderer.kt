@@ -394,6 +394,7 @@ class FilamentModelRenderer(
         val sun = lights.getInstance(sunEntity)
         lights.setSunHaloSize(sun, volume.sunHaloSize)
         lights.setSunHaloFalloff(sun, volume.sunHaloFalloff)
+        panoramaStep = -1
         volumeShown = true
     }
 
@@ -412,6 +413,8 @@ class FilamentModelRenderer(
         val sun = lights.getInstance(sunEntity)
         lights.setSunHaloSize(sun, plainHaloSize)
         lights.setSunHaloFalloff(sun, plainHaloFalloff)
+        view.fogOptions = View.FogOptions()
+        panoramaStep = -1
         volumeShown = false
     }
 
@@ -605,12 +608,12 @@ class FilamentModelRenderer(
         }
 
         if (visibleChanged || lookChanged || previous.visibility != state.visibility ||
-            previous.construction != state.construction || previous.isIsolating != state.isIsolating) {
+            previous.construction != state.construction || previous.gardenStage != state.gardenStage || previous.isIsolating != state.isIsolating) {
             details?.sync(state, shownNow, liftedAway)
             syncInteriors(warm || mode == PresentationMode.DUSK)
             // Existing lamps survive a direct floor switch, even when there is no roof animation.
             updateInteriorBrightness()
-            val outside = (warm || mode == PresentationMode.DUSK) && state.visibility == VisibilityMode.ALL &&
+            val outside = (warm || mode == PresentationMode.DUSK) &&
                 state.construction == null && !state.isIsolating
             syncExterior(entities, outside)
         }
@@ -793,7 +796,7 @@ class FilamentModelRenderer(
     }
 
     /** The island stays in place during construction and while the idle clock is paused. */
-    fun setScenery(enabled: Boolean, clockMs: Long, nowMs: Long, instant: Boolean = false): Boolean {
+    fun setScenery(enabled: Boolean, clockMs: Long, nowMs: Long, instant: Boolean = false, editing: Boolean = false): Boolean {
         val state = currentState ?: return false
         val items = scenery ?: return false
         val show = enabled && state.presentation.showsScenery && lookHasGround && !state.isIsolating
@@ -803,10 +806,13 @@ class FilamentModelRenderer(
             val material = airMaterial ?: loadMaterial("materials/atmosphere.filamat").also { airMaterial = it }
             atmosphere = Atmosphere(engine, filamentScene, material)
         }
+        aerialVolume = island != null && !editing
         val air = atmosphere?.update(island, uploadedScene?.bounds?.radius ?: 1.0, state.weather, clockMs, nowMs) ?: false
-        val reveal = show
-        val lotChanged = estate?.update(reveal && state.visibility == VisibilityMode.ALL,
-            exteriorOn && Circuit.FENCE !in switchedOff, tint, lampLevels, state.presentation == PresentationMode.CINEMATIC &&
+        val reveal = show && !editing && (state.construction == null || state.gardenStage)
+        val lotChanged = estate?.update(reveal,
+            (exteriorOn || (state.gardenStage && (state.presentation == PresentationMode.DUSK ||
+                state.presentation == PresentationMode.CINEMATIC && state.weather.phase != com.buildplan.preview.presentation.SunPhase.DAY))) &&
+                Circuit.FENCE !in switchedOff, tint, lampLevels, state.presentation == PresentationMode.CINEMATIC &&
                 state.weather.sky == com.buildplan.preview.presentation.SkyCondition.SNOW, nowMs, instant) ?: false
         val gardenChanged = gardenShown != reveal
         if (gardenChanged) {
@@ -898,16 +904,16 @@ class FilamentModelRenderer(
 
     private var rippleLit = false
 
-    internal fun setRoofRipple(progress: Float, target: String?): Boolean {
+    internal fun setRoofRipple(progress: Float, target: String?, waves: com.buildplan.preview.presentation.RoofWaves, now: Long): Boolean {
         if (rippleAt == RoofRipple.REST && progress == RoofRipple.REST) return false
         val roof = target?.let { uploadedScene?.objectById(it) } ?: rippleRoof ?: return false
         val old = wavingRoof
         val reset = if (old != null && old !== roof) wave(old, RoofRipple.REST) else false
         wavingRoof = if (progress == RoofRipple.REST) null else roof
-        return wave(roof, progress) || reset
+        return wave(roof, progress, if (target != null) waves else null, now) || reset
     }
 
-    private fun wave(roof: SceneObject, progress: Float): Boolean {
+    private fun wave(roof: SceneObject, progress: Float, waves: com.buildplan.preview.presentation.RoofWaves? = null, now: Long = 0): Boolean {
         val obj = model?.byId?.get(roof.id) ?: return false
         val cover = obj.cover ?: return false
         val active = roof.id in visibleNow && roof.id !in roofBuildsNow && progress != RoofRipple.REST
@@ -919,11 +925,18 @@ class FilamentModelRenderer(
         val dx = if (alongX) 1f else 0f
         val dz = if (alongX) 0f else 1f
         val front = if (active) RoofRipple.front(roof.bounds, progress) else 0f
+        fun next(i: Int) = waves?.front(roof.bounds, i, now) ?: 10000f
+        val f2 = next(1)
+        val f3 = next(2)
+        val f4 = next(3)
+        val f5 = next(4)
+        cover.instance.setParameter("waveFronts", f2, f3, f4, f5)
         cover.instance.setParameter("roofRipple", dx, dz, front, if (active) RoofRipple.HEIGHT else 0f)
         if (light || rippleLit) {
             for (i in roof.parts.indices) {
                 val type = roof.parts[i].part
                 if (type == GeometryPart.ROOF || type == GeometryPart.ROOF_PLANE) {
+                    obj.instances[i].setParameter("waveFronts", f2, f3, f4, f5)
                     obj.instances[i].setParameter("roofRipple", dx, dz, front, if (light) 1f else 0f)
                 }
             }
@@ -1038,11 +1051,43 @@ class FilamentModelRenderer(
     // Camera
     // -----------------------------------------------------------------------
 
+    private var aerialVolume = false
+    private var panoramaStep = -1
+
+    /** Change only cheap view parameters. The HDR sky, grading and lighting stay resident. */
+    private fun updatePanorama(distance: Double): Boolean {
+        if (!volumeShown) return false
+        val env = hdr ?: return false
+        val bounds = uploadedScene?.bounds ?: return false
+        val amount = if (aerialVolume) com.buildplan.preview.presentation.IslandSky.panorama(distance,bounds.radius) else 0f
+        val step = (amount * 48f + 0.5f).toInt()
+        if (step == panoramaStep) return false
+        panoramaStep = step
+        val t = step/48f
+        view.fogOptions = View.FogOptions().apply {
+            enabled = step > 0
+            // Start beyond the near side of the house. Density rises below grade.
+            this.distance = bounds.radius.toFloat() * (2.1f + 1.65f*t)
+            height = bounds.min.y.toFloat() - 2f
+            heightFalloff = 0.082f
+            density = t * 0.0105f
+            maximumOpacity = t * 0.59f
+            color = env.volume.backdrop.horizon.copyOf()
+            cutOffDistance = 400f
+            inScatteringStart = this.distance + 2f
+            inScatteringSize = 21f
+        }
+        view.bloomOptions = env.bloomOptions().apply { strength *= 1f + 0.55f*t }
+        view.vignetteOptions = env.vignetteOptions().apply { midPoint -= 0.12f*t }
+        return true
+    }
+
     fun setCamera(orbit: OrbitCamera, pose: OrbitPose, insets: ContentInsets = ContentInsets.NONE): Boolean {
+        val graded = updatePanorama(pose.distance)
         // Called every frame: the same camera in the same viewport changes nothing on screen.
         val prior = lastCamera
         if (prior != null && prior.orbit === orbit && prior.pose == pose && prior.insets == insets &&
-            prior.width == viewportWidth && prior.height == viewportHeight) return false
+            prior.width == viewportWidth && prior.height == viewportHeight) return graded
         lastCamera = CameraKey(orbit, pose, insets, viewportWidth, viewportHeight)
         // Presentation from the camera alone: the ground line belongs to an elevation, a level parallel view. It
         // fades in over the last few degrees towards level, so a hand orbit never makes it pop in or out.
@@ -1072,7 +1117,8 @@ class FilamentModelRenderer(
         diagnostics.cameraFinite = eye.isFinite() && target.isFinite() && up.isFinite()
         camera.lookAt(eye.x, eye.y, eye.z, target.x, target.y, target.z, up.x, up.y, up.z)
 
-        val (near, far) = orbit.clipPlanes(pose)
+        val (near, normalFar) = orbit.clipPlanes(pose)
+        val far = maxOf(normalFar, pose.distance + 72.0)
         val aspect = if (viewportHeight > 0) viewportWidth.toDouble() / viewportHeight.toDouble() else 1.0
         when (pose.projection) {
             Projection.PERSPECTIVE ->
@@ -1378,7 +1424,9 @@ class ObjectEntity(
     val sashPanes: List<List<MaterialInstance>> = emptyList(),
 ) {
     /** The object's own surfaces: what visibility adds and removes. */
-    val surfaces: List<Int> = listOfNotNull(opaque, translucent) + moving + riders
+    private val drawn = (listOfNotNull(opaque, translucent) + moving + riders).toMutableList()
+    val surfaces: List<Int> get() = drawn
+    internal fun addFacade(entity: Int) { drawn.add(entity) }
 
     /** Per part, the translucent instance a see-through look binds in place of the opaque one. */
     private val seeThrough = arrayOfNulls<MaterialInstance>(instances.size)
@@ -1562,6 +1610,7 @@ class ModelEntities(
     /** How each door and window that opens moves, by object id. */
     val motions: Map<String, OpeningMotion> = emptyMap(),
 ) {
+    private val facadeEntities = ArrayList<Int>()
     val byId: Map<String, ObjectEntity> = all.associateBy { it.objectId }
 
     /** v3.59.0: the objects that carry a roof covering. */
@@ -1739,6 +1788,12 @@ class ModelEntities(
     }
 
     fun destroy(engine: Engine) {
+        // Facade children share their roof buffers but follow a wall transform.
+        for (id in facadeEntities) {
+            engine.renderableManager.destroy(id)
+            engine.transformManager.destroy(id)
+            EntityManager.get().destroy(id)
+        }
         for (o in all) o.destroy(engine)
         for (line in mergedEdges) line?.destroy(engine)
         for (line in objectEdges) line?.destroy(engine)
@@ -1767,6 +1822,8 @@ class ModelEntities(
         ): ModelEntities {
             val entities = ArrayList<ObjectEntity>(scene.objects.size)
             val byEntity = HashMap<Int, String>(scene.objects.size * 3)
+            val owners = com.buildplan.preview.scene.FacadeBands.owners(scene)
+            val bands = mutableMapOf<Int, String>()
 
             // Derived once per model, the same way the view model derives which elements open.
             val motions = OpeningMotion.allOf(scene)
@@ -1775,7 +1832,8 @@ class ModelEntities(
                 // A door, window or rooflight that opens: the parts its bundle says move are drawn by one renderable per
                 // motion group, with a transform; the rest by the still renderables. Same buffers, same instances.
                 val motion = motions[obj.id]
-                val movingPart = BooleanArray(obj.parts.size) { motion != null && it in motion.movingParts }
+                val trim = owners[obj.id].orEmpty()
+                val movingPart = BooleanArray(obj.parts.size) { it in trim || motion != null && it in motion.movingParts }
                 // v3.58.0: an element laid as pieces (a deck's boards, a terrace's slabs) says of every vertex which piece
                 // it belongs to, and its piece parts are drawn by the `pieces` material, which moves each as one
                 val pieceData = if (pieces !== opaque) com.buildplan.preview.presentation.Pieces.dataOf(obj) else null
@@ -1864,6 +1922,11 @@ class ModelEntities(
                     byEntity[entity] = obj.id
                     return entity
                 }
+                for ((wall, links) in trim.entries.groupBy { it.value }) {
+                    val band = rider(links.map { it.key }, 0, glass = false)
+                    bands[band] = wall
+                    byEntity[band] = wall
+                }
                 val sashPanes = ArrayList<List<MaterialInstance>>()
                 for (group in motion?.groups.orEmpty()) {
                     val solid = group.parts.filter { !obj.parts[it].part.isTranslucent }
@@ -1887,6 +1950,13 @@ class ModelEntities(
             }
 
             val model = ModelEntities(entities, byEntity, translucent, edges, merged, perObject, motions)
+            for ((band, id) in bands) {
+                val wall = model.byId.getValue(id)
+                val transforms = engine.transformManager
+                transforms.setParent(transforms.getInstance(band), transforms.getInstance(wall.root))
+                wall.addFacade(band)
+                model.facadeEntities.add(band)
+            }
             val look = PresentationLook.model(RenderStyle.CONSTRUCTION)
             model.applyAppearance(engine, scene, PresentationMode.MODEL, RenderStyle.CONSTRUCTION, look)
             model.inkEdges(look, null)

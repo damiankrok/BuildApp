@@ -49,6 +49,7 @@ fun Viewport(
     model: PreviewViewModel,
     modifier: Modifier = Modifier,
     modalChrome: Boolean = false,
+    enablePlot: Boolean = false,
     onStatisticsTap: ((Float, Float) -> Unit)? = null,
 ) {
     val context = LocalContext.current
@@ -62,7 +63,9 @@ fun Viewport(
         R.string.a11y_zoom_in, R.string.a11y_zoom_out, if (model.fittedHere) R.string.fit_home else R.string.tool_fit, R.string.selection_clear,
     ).map { stringResource(it) }
     val selectedNow = model.viewer.selectedObjectId != null
-    val a11yActions = remember(a11yLabels, selectedNow) {
+    val editLabel = androidx.compose.ui.res.stringResource(com.buildplan.preview.R.string.plot_title)
+    val canEditPlot = enablePlot && model.garden != null
+    val a11yActions = remember(a11yLabels, selectedNow, canEditPlot, editLabel) {
         fun now() = System.currentTimeMillis()
         listOfNotNull(
             CustomAccessibilityAction(a11yLabels[0]) { model.nudge(-A11Y_TURN_DEG, 0.0, 1.0, now()); true },
@@ -72,6 +75,7 @@ fun Viewport(
             CustomAccessibilityAction(a11yLabels[4]) { model.nudge(0.0, 0.0, 0.8, now()); true },
             CustomAccessibilityAction(a11yLabels[5]) { model.nudge(0.0, 0.0, 1.25, now()); true },
             CustomAccessibilityAction(a11yLabels[6]) { model.fitOrHome(now()); true },
+            if (canEditPlot) CustomAccessibilityAction(editLabel) { model.beginPlot(); true } else null,
             if (selectedNow) CustomAccessibilityAction(a11yLabels[7]) { model.clearSelection(); true } else null,
         )
     }
@@ -141,13 +145,13 @@ fun Viewport(
             // v3.58.0: the pieces being laid — a deck's boards; v3.59.0: a roof's rafters, battens and tiles (as a wave)
             val assembled = canvas.modelRenderer.setAssemblies(model.assembliesAt())
             val building = canvas.modelRenderer.setRoofBuilds(model.roofBuildsAt(nowMs))
-            val waved = canvas.modelRenderer.setRoofRipple(model.roofRipple(), model.manualRoof) || building || assembled
+            val waved = canvas.modelRenderer.setRoofRipple(model.roofRipple(), model.manualRoof, model.crests, model.waveTime) || building || assembled
             // Sample ambient animation less often under an open pane, before updating Filament transforms.
             val ambientDue = state || !modal || nowMs - lastAnimatedMs >= MODAL_ANIMATION_FRAME_MS
             val ambient = if (ambientDue) {
                 lastAnimatedMs = nowMs
                 val sun = alive && canvas.modelRenderer.setSunDrift(model.sunDriftDeg())
-                val scenery = canvas.modelRenderer.setScenery(!model.statisticsOpen, model.sceneryClockMs(), nowMs, model.reducedMotion)
+                val scenery = canvas.modelRenderer.setScenery(!model.statisticsOpen, model.sceneryClockMs(), nowMs, model.reducedMotion, model.plotEditing)
                 val smoke = canvas.modelRenderer.setSmoke(frameTimeNanos / 1_000_000L, save, model.reducedMotion)
                 sun || scenery || smoke
             } else false
@@ -228,7 +232,9 @@ fun Viewport(
                 // Everything a finger does on the house, as actions TalkBack can offer (round D).
                 customActions = a11yActions
             }
-            .pointerInput(scene.key) {
+            .holdPlotEdge(model, canEditPlot)
+            .pointerInput(scene.key, model.plotEditing) {
+                if (model.plotEditing) return@pointerInput
                 // One tracker per pointer-input session: opening another model
                 // restarts this block, so no half-finished gesture carries over.
                 val tracker = CameraGestureTracker()

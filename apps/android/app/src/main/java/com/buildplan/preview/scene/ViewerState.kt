@@ -40,6 +40,7 @@ data class ViewerState(
      */
     val effects: EffectsQuality = EffectsQuality.FULL,
     val weather: com.buildplan.preview.presentation.HouseWeather = com.buildplan.preview.presentation.HouseWeather(),
+    val gardenStage: Boolean = false,
 ) {
     val isIsolating: Boolean get() = isolatedObjectId != null
 

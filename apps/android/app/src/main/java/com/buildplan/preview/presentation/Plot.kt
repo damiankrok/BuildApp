@@ -15,6 +15,15 @@ internal data class Plot(val shape: PlotShape, val west: Double, val east: Doubl
     val depth get() = rear + front
     val round get() = shape == PlotShape.ROUND
 
+    val offsetX get() = (east - west) / 2
+    val offsetZ get() = (front - rear) / 2
+
+    fun oval(t: Double, inset: Double = 0.0, y: Double = 0.0) =
+        Vec3(offsetX + (width/2-inset)*cos(t), y, offsetZ + (depth/2-inset)*sin(t))
+
+    fun insideOval(x: Double, z: Double, inset: Double) =
+        hypot((x-offsetX)/(width/2-inset), (z-offsetZ)/(depth/2-inset)) <= 1.0
+
     fun encode() = listOf(shape.name, west, east, rear, front).joinToString("|")
 
     fun side(edge: Int) = when (edge) {
@@ -27,9 +36,13 @@ internal data class Plot(val shape: PlotShape, val west: Double, val east: Doubl
     /** Intersection from a point inside the plot, in unit direction dx, dz. */
     fun reach(x: Double, z: Double, dx: Double, dz: Double, inset: Double = 0.0): Double {
         if (round) {
-            val dot = x * dx + z * dz
-            val radius = east - inset
-            return sqrt(max(0.0, dot * dot + radius * radius - x * x - z * z)) - dot
+            val rx = max(0.01, width/2 - inset)
+            val rz = max(0.01, depth/2 - inset)
+            val u = (x - offsetX)/rx
+            val v = (z - offsetZ)/rz
+            val a = (dx/rx)*(dx/rx) + (dz/rz)*(dz/rz)
+            val dot = u*dx/rx + v*dz/rz
+            return (sqrt(max(0.0, dot*dot + a*(1-u*u-v*v))) - dot) / a
         }
         fun toSide(p: Double, d: Double, lo: Double, hi: Double) = when {
             d > 1e-8 -> (hi - inset - p) / d

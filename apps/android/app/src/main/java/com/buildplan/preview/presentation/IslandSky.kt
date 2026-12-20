@@ -5,12 +5,19 @@ import kotlin.math.sqrt
 
 /** Slow-changing values for a single transparent batch. Sun and Moon directions point out of the scene. */
 internal object IslandSky {
-    const val CLOUDS = 14
+    const val PEAKS = 13
+    const val CLOUDS = 21
     const val PERIOD = 96_000L
     fun wind(clockMs: Long) = (clockMs % PERIOD / 50L * 50L).toFloat() / PERIOD
 
     fun span(plot: Plot, radius: Double) =
         (0.94 * sqrt(plot.width * plot.depth)).coerceAtMost(1.76 * radius.coerceAtLeast(0.5)).toFloat()
+
+    /** The aerial volume fades in only when the camera backs away from the house. */
+    fun panorama(distance: Double, radius: Double): Float {
+        val t = ((distance / radius.coerceAtLeast(0.5) - 2.45) / 3.65).coerceIn(0.0,1.0)
+        return (t*t*(3-2*t)).toFloat()
+    }
 
     class Disc(val centre: FloatArray, val light: FloatArray, val brightness: Float, val phase: Float)
 

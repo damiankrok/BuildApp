@@ -30,6 +30,7 @@ data class TimelineFrame(
     val progressUnset: Boolean,
     /** The stage previewed has no geometry of its own in this model ("Brak osobnej geometrii 3D dla tego etapu"). */
     val stageWithoutGeometry: Boolean,
+    val showGarden: Boolean = visible == null,
 )
 
 /**
@@ -49,12 +50,16 @@ class ConstructionTimeline(private val projection: StageProjection) {
                 visible = if (unset || progress == null) null else projection.visibleIds(ConstructionView.Actual(progress)),
                 isPreview = false,
                 progressUnset = unset,
+                showGarden = unset || progress?.stages?.any {
+                    it.stageKey == ConstructionStageKey.GARDEN && it.status != StageStatus.NOT_STARTED
+                } == true,
                 stageWithoutGeometry = false,
             )
         }
         is TimelineCursor.Stage -> TimelineFrame(
             cursor = cursor,
             visible = projection.visibleIds(ConstructionView.AtStage(cursor.stage)),
+            showGarden = cursor.stage >= ConstructionStageKey.GARDEN,
             isPreview = true,
             progressUnset = progress == null || progress.isUnset,
             stageWithoutGeometry = !projection.hasGeometry(cursor.stage),

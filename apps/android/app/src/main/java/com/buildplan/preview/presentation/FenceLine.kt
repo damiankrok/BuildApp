@@ -26,7 +26,24 @@ internal class FenceLine(scene: ModelScene) {
     fun set(p: Plot, edge: Int, metres: Double): Plot {
         val v = doubleArrayOf(p.west,p.east,p.rear,p.front)
         v[edge] = (minSize(edge) + round(metres*10.0)/10.0).coerceIn(minSize(edge),maxSize(edge))
-        return Plot(PlotShape.CUSTOM,v[0],v[1],v[2],v[3])
+        fun result() = Plot(if (p.round) PlotShape.ROUND else PlotShape.CUSTOM, v[0],v[1],v[2],v[3])
+        if (p.round && !fits(result())) {
+            // Moving one ellipse tangent inwards can cut the corners of the house.
+            var bad = v[edge]
+            var good = p.side(edge)
+            repeat(14) {
+                v[edge] = (good + bad)/2
+                if (fits(result())) good = v[edge] else bad = v[edge]
+            }
+            v[edge] = good
+        }
+        return result()
+    }
+
+    private fun fits(p: Plot): Boolean {
+        val x = max(abs(outline.min.x-c.x-p.offsetX), abs(outline.max.x-c.x-p.offsetX))
+        val z = max(abs(outline.min.z-c.z-p.offsetZ), abs(outline.max.z-c.z-p.offsetZ))
+        return hypot(x/(p.width/2-RIM), z/(p.depth/2-RIM)) <= 1.0
     }
 
     fun move(p: Plot, edge: Int, delta: Double) = set(p,edge,clearance(p,edge)+delta)
@@ -34,13 +51,13 @@ internal class FenceLine(scene: ModelScene) {
     fun decode(value: String?): Plot {
         val fields = value?.split('|') ?: return Plot.preset(bounds)
         val shape = PlotShape.entries.firstOrNull { it.name == fields.first() } ?: return Plot.preset(bounds)
-        if (shape != PlotShape.CUSTOM || fields.size != 5) return Plot.preset(bounds, shape)
+        if ((shape != PlotShape.CUSTOM && shape != PlotShape.ROUND) || fields.size != 5) return Plot.preset(bounds, shape)
         val v = DoubleArray(4)
         for (i in v.indices) {
             val n = fields[i + 1].toDoubleOrNull()?.takeIf { it.isFinite() } ?: return Plot.preset(bounds)
             v[i] = n.coerceIn(minSize(i), maxSize(i))
         }
-        return Plot(shape,v[0],v[1],v[2],v[3])
+        return Plot(shape,v[0],v[1],v[2],v[3]).takeIf { !it.round || fits(it) } ?: Plot.preset(bounds)
     }
 
     /** At zero the wall acts as a panel. Merge neighbours but keep genuine recesses. */

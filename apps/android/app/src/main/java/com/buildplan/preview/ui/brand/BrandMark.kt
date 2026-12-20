@@ -34,6 +34,7 @@ class BrandMarkPose(
     val roofAlpha: Float = 1f,
     val roofGlow: Float = 0f,
     val roofRestDetail: Float = 1f,
+    val loadFraction: Float? = null,
 )
 
 /** The art's paths, parsed once. */
@@ -60,7 +61,16 @@ fun DrawScope.drawBrandMark(pose: BrandMarkPose, box: FloatArray, pivot: Offset)
         withTransform({ scale(pose.houseScale, pose.houseScale, pivot) }) {
             for (layer in BrandMarkArt.layers) {
                 if (layer.id in BrandMarkArt.ROOF_LAYERS) continue
-                drawLayer(layer, BrandMarkPaths.paths.getValue(layer.id), pose.houseAlpha)
+                val progress = pose.loadFraction
+                if (progress != null && layer.id.startsWith("bar") && layer.id != "barTrack") {
+                    if (progress > 0f) {
+                        // The original fill spans 406 art units. The inside of the track spans 546.
+                        val width = (546f * progress).coerceIn(0f,546f)
+                        withTransform({ scale(width / 406f, 1f, Offset(354f,856f)) }) {
+                            drawLayer(layer, BrandMarkPaths.paths.getValue(layer.id), pose.houseAlpha)
+                        }
+                    }
+                } else drawLayer(layer, BrandMarkPaths.paths.getValue(layer.id), pose.houseAlpha)
             }
         }
         drawRoof(pose)

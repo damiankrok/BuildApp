@@ -48,7 +48,9 @@ class SceneryEntities private constructor(
             instance.setParameter("metallic", 0f)
             instance.setParameter("reflectance", if (tone == SceneryTone.DARK) 0.5f else 0.2f)
             instance.setParameter("emissive", 0f, 0f, 0f)
-            instance.setParameter("pattern", 0f, 0f, 0f, 0f)
+            val cliff = tone == SceneryTone.SHALE || tone == SceneryTone.GRANITE ||
+                tone == SceneryTone.SLATE || tone == SceneryTone.MOSS
+            instance.setParameter("pattern", if (cliff) -1f else 0f, scenery.groundY.toFloat(), 0f, 0f)
             instance.setParameter("stylize", stylize[0], stylize[1], stylize[2], stylize[3])
         }
     }

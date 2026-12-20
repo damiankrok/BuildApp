@@ -96,6 +96,13 @@ internal fun HomeShelf(
         else -> ShelfStop.COSTS
     }
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.fillMaxWidth().height(Sizes.touch).then(drag)
+            .clickable(role = Role.Button, onClickLabel = action) { onStop(next) }
+            .semantics { contentDescription = action }, contentAlignment = Alignment.Center) {
+            Box(Modifier.width(58.dp).height(7.dp).clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.38f)).padding(1.dp)
+                .clip(CircleShape).background(Color.White.copy(alpha = 0.92f)))
+        }
         if (total != null && (costsVisible || dragging)) {
             AmountRow(total, readOnly, card, onAmount, onList, onAdd, onStats,
                 Modifier.reveal { extent.value + 1f }.then(drag))
@@ -105,13 +112,6 @@ internal fun HomeShelf(
                 active = current == ShelfStop.STAGES && !dragging,
                 unfold = { extent.value.coerceIn(0f, 1f) }, origin = 0.5f,
                 modifier = Modifier.weight(1f, fill = false).reveal { extent.value }.padding(top = Space.s))
-        }
-        Box(Modifier.fillMaxWidth().height(Sizes.touch).then(drag)
-            .clickable(role = Role.Button, onClickLabel = action) { onStop(next) }
-            .semantics { contentDescription = action }, contentAlignment = Alignment.Center) {
-            Box(Modifier.width(58.dp).height(7.dp).clip(CircleShape)
-                .background(Color.Black.copy(alpha = 0.38f)).padding(1.dp)
-                .clip(CircleShape).background(Color.White.copy(alpha = 0.92f)))
         }
     }
 }

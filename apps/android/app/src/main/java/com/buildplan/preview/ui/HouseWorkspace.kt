@@ -219,7 +219,12 @@ private fun HouseWorkspaceContent(
                 }
             }
         }
-        HouseLoaderHost(loading = model.screen is ScreenState.Loading || waitingForProgress, failed = model.screen is ScreenState.Failed, onCovering = { model.loaderCovering = it })
+        androidx.compose.runtime.key(model.loadCycle) {
+            HouseLoaderHost(loading = model.screen is ScreenState.Loading || waitingForProgress ||
+                (model.screen is ScreenState.Ready && model.loadPercent < 100),
+                percent = model.loadPercent, failed = model.screen is ScreenState.Failed,
+                onCovering = { model.loaderCovering = it })
+        }
     }
     }
     // Guest mode: the house alone — no house menu, no source, no gallery (a stale request simply closes).
@@ -353,8 +358,8 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
     }
     LaunchedEffect(selected) { if (selected == null) detailsOpen = false }
     // The construction axis decides which uploaded objects stand; nothing is re-uploaded.
-    if (progress.session?.scene === scene && view != null) LaunchedEffect(scene, view?.frame?.visible) {
-        model.setConstruction(scene, view?.frame?.visible)
+    if (progress.session?.scene === scene && view != null) LaunchedEffect(scene, view?.frame?.visible, view?.frame?.showGarden) {
+        model.setConstruction(scene, view?.frame?.visible, view?.frame?.showGarden == true)
     }
     // One gesture teaches the gestures: the hint leaves at the first touch, or by itself.
     LaunchedEffect(model.manipulating) { if (model.manipulating) hintShown = false }
@@ -444,7 +449,11 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
                 bottom = maxOf(chromeBottom, statisticsBottom),
             )
         } else resting
+        var editorHeight by remember(scene) { mutableIntStateOf(0) }
+        val editing = model.plotEditing
         val target = when {
+            editing -> ContentInsets(left = chromeLeft, right = chromeRight, top = chromeTop,
+                bottom = maxOf(chromeBottom, editorHeight))
             climateShown && !sidePanel -> rest.copy(bottom = maxOf(rest.bottom, climateHeight))
             statistics != null || !details -> rest
             sidePanel -> rest.copy(left = 0, right = panelInset, bottom = dockInset)
@@ -462,7 +471,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         }
         SideEffect {
             // The house holds still while something is open over it; it may turn again once all is closed.
-            model.turntablePaused = climateShown || statistics != null || stages || details || sheet != null || context.costsOverlay
+            model.turntablePaused = editing || climateShown || statistics != null || stages || details || sheet != null || context.costsOverlay
         }
         val climateMax = maxHeight * if (sidePanel) 0.85f else 0.58f
         val sheetMax = minOf(SHEET_MAX, maxHeight * 0.55f)
@@ -472,7 +481,9 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
             scene = scene,
             model = model,
             modifier = Modifier.fillMaxSize(),
-            modalChrome = climateShown || focus != null || context.costsOverlay || switcherOut,
+            enablePlot = !editing && focus == null && !climateShown && !switcherOut &&
+                sheet == null && !context.costsOverlay && model.viewer.presentation.showsScenery && !model.viewer.isIsolating,
+            modalChrome = editing || climateShown || focus != null || context.costsOverlay || switcherOut,
             onStatisticsTap = if (focus == null) null else onTap@{ x, y ->
                 if (chartTap.consume(x, y) || !model.statisticsFloorReady) return@onTap
                 val at = focus.storey(choices) ?: return@onTap
@@ -490,6 +501,10 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
             }
         }
         ModelShades()
+        if (editing) {
+            PlotEditor(model, scene, target) { editorHeight = it }
+            return@BoxWithConstraints
+        }
         if (focus != null && statisticsBook != null && !context.costs.readOnly) {
             androidx.compose.runtime.CompositionLocalProvider(LocalBrightGlass provides LocalSceneBright.current) {
                 HouseStatistics(
@@ -675,7 +690,10 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
                 gap = with(windowDensity) { Space.s.toPx() },
                 keyboardTop = if (ime > chromeBottom) hostH - ime else null,
             )
-            SwitcherShade(switcherMorph, switcherAsked, onClose = onCloseSheet)
+            SwitcherShade(switcherMorph, switcherAsked) { tap ->
+                if (tap.x in pill.left..pill.right && tap.y in head..(head + pillSize.height)) model.logoWave()
+                onCloseSheet()
+            }
             GlassSurface(
                 modifier = Modifier
                     .padding(start = with(windowDensity) { frame.x.toDp() }, top = with(windowDensity) { frame.top.toDp() })
@@ -825,7 +843,10 @@ private fun HousePill(scene: ModelScene, context: Context, expansion: () -> Floa
             role = Role.Button,
             onClickLabel = stringResource(if (guest) R.string.tools_look else R.string.house_pill_open),
             onLongClick = toggleGuest,
-        ) { context.onOpenSheet(if (guest) Sheet.TOOLS else Sheet.MENU) }
+        ) {
+            context.model.logoWave()
+            context.onOpenSheet(if (guest) Sheet.TOOLS else Sheet.MENU)
+        }
             .semantics(mergeDescendants = true) { if (kind != null) stateDescription = kind },
     )
 }
@@ -947,9 +968,7 @@ private fun ToggleItem(
 private fun MoreMenu(model: PreviewViewModel, onClimate: (() -> Unit)?) {
     var expanded by remember { mutableStateOf(false) }
     var lighting by remember { mutableStateOf(false) }
-    var plotOpen by remember { mutableStateOf(false) }
-    SideEffect { model.menuOpen = expanded || plotOpen }
-    if (plotOpen) PlotDialog(model) { plotOpen = false }
+    SideEffect { model.menuOpen = expanded }
     // A menu that leaves the screen while open (the chrome recomposed away) must not hold the turntable for good.
     DisposableEffect(model) { onDispose { model.menuOpen = false } }
     Box {
@@ -1024,15 +1043,6 @@ private fun MoreMenu(model: PreviewViewModel, onClimate: (() -> Unit)?) {
                     leadingIcon = { Icon(ShellIcons.view, null) },
                     colors = colors,
                     onClick = { expanded = false; onClimate() },
-                )
-            }
-            if (model.garden != null) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.plot_title), style = MaterialTheme.typography.bodyLarge) },
-                    leadingIcon = { Icon(ShellIcons.layers, null) },
-                    trailingIcon = { Icon(ShellIcons.chevronRight, null, modifier = Modifier.size(Sizes.iconSmall)) },
-                    colors = colors,
-                    onClick = { expanded = false; plotOpen = true },
                 )
             }
             if (groups.isNotEmpty()) {

@@ -71,6 +71,7 @@ material {
         { type : float4, name : stylize },
         { type : float4, name : assemble },
         { type : float4, name : roofRipple },
+        { type : float4, name : waveFronts },
         { type : sampler2d, name : facadeLight },
         { type : float4, name : facadeProjection },
         { type : float4, name : facadeSwitches },
@@ -88,12 +89,26 @@ material {
 vertex {
     // The crest winds around the slope. Its phase evolves as it travels, so a whole
     // column never jumps together. The attic light uses the same function in the fragment stage.
-    highp float waveDistance(highp vec2 p, highp vec4 r) {
+    highp float crestDistance(highp vec2 p, highp vec4 r) {
         highp float across = dot(p, r.yx);
         highp float phase = 1.36 * sin(1.08 * across + 0.19 * r.z)
                           + 0.53 * sin(2.31 * across - 0.28 * r.z)
                           + 0.24 * sin(3.75 * across + 0.16 * r.z);
         return dot(p, r.xy) - r.z + phase;
+    }
+
+    highp float waveDistance(highp vec2 p, highp vec4 r) {
+        highp float d = crestDistance(p, r);
+        highp vec4 fronts = materialParams.waveFronts;
+        for (int i = 0; i < 4; ++i) {
+            if (fronts[i] > 9999.0) break;
+            r.z = fronts[i];
+            if (abs(dot(p, r.xy) - r.z) < 4.1) {
+                highp float nextD = crestDistance(p, r);
+                if (abs(nextD) < abs(d)) d = nextD;
+            }
+        }
+        return d;
     }
 
     float thash(float n) { return fract(sin(n * 91.3458) * 47453.5453); }
@@ -178,12 +193,26 @@ vertex {
 fragment {
     // The crest winds around the slope. Its phase evolves as it travels, so a whole
     // column never jumps together. The attic light uses the same function in the fragment stage.
-    highp float waveDistance(highp vec2 p, highp vec4 r) {
+    highp float crestDistance(highp vec2 p, highp vec4 r) {
         highp float across = dot(p, r.yx);
         highp float phase = 1.36 * sin(1.08 * across + 0.19 * r.z)
                           + 0.53 * sin(2.31 * across - 0.28 * r.z)
                           + 0.24 * sin(3.75 * across + 0.16 * r.z);
         return dot(p, r.xy) - r.z + phase;
+    }
+
+    highp float waveDistance(highp vec2 p, highp vec4 r) {
+        highp float d = crestDistance(p, r);
+        highp vec4 fronts = materialParams.waveFronts;
+        for (int i = 0; i < 4; ++i) {
+            if (fronts[i] > 9999.0) break;
+            r.z = fronts[i];
+            if (abs(dot(p, r.xy) - r.z) < 4.1) {
+                highp float nextD = crestDistance(p, r);
+                if (abs(nextD) < abs(d)) d = nextD;
+            }
+        }
+        return d;
     }
 
     float hash1(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
@@ -211,7 +240,19 @@ fragment {
         vec4 base = materialParams.baseColor;
         float rough = materialParams.roughness;
         float kind = materialParams.pattern.x;
-        if (kind > 0.5) {
+        if (kind < -0.5) {
+            // Fixed to the rock, even as the camera moves. Vertical cracks and
+            // trailing vegetation around the rim, filtered away at a distance.
+            highp vec3 p = getUserWorldPosition();
+            float depth = materialParams.pattern.y - p.y;
+            float strata = vnoise(p * vec3(1.35, 0.21, 1.35));
+            float grain = vnoise(p * vec3(4.7, 0.74, 4.7) + strata * 0.36);
+            float detail = 1.0-smoothstep(0.04, 0.38, length(fwidth(p)));
+            float cut = smoothstep(0.25, 0.66, strata + (grain-0.5)*0.46*detail);
+            base.rgb *= (0.46 + 0.81*cut + (grain-0.5)*0.42*detail) * vec3(0.85,0.96,1.06);
+            float moss = smoothstep(0.62, 0.76, strata + 0.36*grain - 0.094*depth);
+            base.rgb = mix(base.rgb,vec3(0.068,0.15,0.039)*(0.65+grain),moss);
+        } else if (kind > 0.5) {
             highp vec3 p = getUserWorldPosition();
             vec3 n = normalize(getWorldGeometricNormalVector());
             float w = max(materialParams.pattern.y, 0.004);

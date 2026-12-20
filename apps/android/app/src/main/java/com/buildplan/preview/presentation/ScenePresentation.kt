@@ -56,19 +56,24 @@ class ScenePresentation private constructor(
         private const val POSITION_BYTES = 12L
         private const val INDEX_BYTES = 4L
 
-        fun of(scene: ModelScene, spec: RoofCoverSpec = RoofCoverSpec.DEFAULT, savedPlot: String? = null): ScenePresentation {
+        fun of(scene: ModelScene, spec: RoofCoverSpec = RoofCoverSpec.DEFAULT, savedPlot: String? = null, onStep: (Int) -> Unit = {}): ScenePresentation {
             val started = System.nanoTime()
             val edges = FeatureEdges.of(scene)
+            onStep(37)
             val covers = RoofCover.of(scene, spec)
+            onStep(48)
             val plot = FenceLine(scene).decode(savedPlot)
             val scenery = Scenery.of(scene, plot)
             val contact = ContactShadow.of(scene)
             val services = WallServices.of(scene)
             val garden = Garden.build(scene, plot, scenery)
+            onStep(60)
             val exterior = garden?.exterior ?: ExteriorLighting.of(scene, scenery)
             val lamps = RoomLight.candidates(scene)
             val joins = RoofJunctions(scene)
-            return ScenePresentation(edges, covers, scenery, contact, services, lamps, joins, RoomIrradiance.bake(scene, lamps, joins), garden, SeasonalDetails(scene), exterior,
+            val rooms = RoomIrradiance.bake(scene, lamps, joins)
+            onStep(72)
+            return ScenePresentation(edges, covers, scenery, contact, services, lamps, joins, rooms, garden, SeasonalDetails(scene), exterior,
                 FacadeLightmap.bake(scene, exterior), (System.nanoTime() - started) / 1_000_000)
         }
     }
