@@ -31,6 +31,17 @@ import kotlin.math.sin
  * never the wall clock, so a late frame is a pause and not a jump.
  */
 object Entrance {
+    /** Skip empty or unchanged steps after applying the owner's saved progress. */
+    fun through(steps: List<Set<String>>, standing: Set<String>?): List<Set<String>> {
+        val result = mutableListOf<Set<String>>()
+        for (step in steps) {
+            val allowed = if (standing == null) step else step.intersect(standing)
+            if (allowed.isNotEmpty() && allowed != result.lastOrNull()) result.add(allowed)
+            if (allowed == standing) break
+        }
+        return result
+    }
+
     /** How many frames of the whole house are drawn before anything moves. */
     const val WARM_FRAMES = 10
 

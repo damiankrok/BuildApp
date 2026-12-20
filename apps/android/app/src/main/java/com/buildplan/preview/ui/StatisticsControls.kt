@@ -53,8 +53,9 @@ internal fun StatisticsBar(
         }
         GlassSurface(Modifier.weight(1f), bright = LocalSceneBright.current, tint = Palette.GlassNight, shape = RoundedCornerShape(Radius.pill)) {
             val scroll = rememberScrollState()
-            Row(Modifier.fillMaxWidth().selectableGroup().fadeContentPastEnd(scroll).horizontalScroll(scroll),
-                horizontalArrangement = Arrangement.SpaceEvenly) {
+            val small = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp /
+                androidx.compose.ui.platform.LocalDensity.current.fontScale < 340
+            Row(Modifier.fillMaxWidth().selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
                 @Composable fun tab(name: String, level: String?) {
                     val active = focus.levelId == level
                     val bring = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
@@ -64,12 +65,18 @@ internal fun StatisticsBar(
                         .heightIn(min = Sizes.touch).widthIn(min = Sizes.touch).padding(3.dp)
                         .clip(CircleShape).background(if (active) glassAction() else Color.Transparent)
                         .padding(horizontal = Space.s), contentAlignment = Alignment.Center) {
-                        Text(name, maxLines = 1, color = if (active) glassOnAction() else glassInk(),
+                        if (level == null && small) Icon(ShellIcons.house, name,
+                            tint = if (active) glassOnAction() else glassInk(), modifier = Modifier.size(Sizes.iconSmall))
+                        else Text(name, maxLines = 1, color = if (active) glassOnAction() else glassInk(),
                             style = MaterialTheme.typography.labelLarge)
                     }
                 }
                 tab(stringResource(R.string.stats_house), null)
-                for (floor in choices.plan.storeys) tab(statisticsStoreyLabel(floor, choices), floor.levelId)
+                // Keep the home target outside the gesture area of the scrolling floors.
+                Row(Modifier.weight(1f).fadeContentPastEnd(scroll).horizontalScroll(scroll),
+                    horizontalArrangement = Arrangement.SpaceEvenly) {
+                    for (floor in choices.plan.storeys) tab(statisticsStoreyLabel(floor, choices), floor.levelId)
+                }
             }
         }
         Box {

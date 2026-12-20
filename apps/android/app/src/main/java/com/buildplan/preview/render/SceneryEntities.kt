@@ -38,11 +38,7 @@ class SceneryEntities private constructor(
 
     var shown = false
         private set
-    private var shownSinceMs = 0L
     private var placedClock = Long.MIN_VALUE
-    private var placedAppear = -1.0
-    val established get() = shown && placedAppear >= 0.99
-
     /** The look's colours: the lawn is the look's own ground, the rest the scenery's palette in that look. */
     fun applyLook(mode: PresentationMode, ground: FloatArray, stylize: FloatArray) {
         for ((tone, instance) in instances) {
@@ -57,41 +53,21 @@ class SceneryEntities private constructor(
         }
     }
 
-    /**
-     * Show or hide the scenery and put every item where it is at [clockMs] of the house's clock. Shown, it grows in
-     * over [APPEAR_MS]. True when anything changed on screen (a frame is needed).
-     */
-    fun update(engine: Engine, scene: Scene, show: Boolean, clockMs: Long, nowMs: Long): Boolean {
-        if (show != shown) {
+    /** The plot is complete on the first frame, even when the house is still being assembled. */
+    fun update(engine: Engine, scene: Scene, show: Boolean, clockMs: Long): Boolean {
+        val changed = show != shown
+        if (changed) {
             shown = show
-            if (show) {
-                shownSinceMs = nowMs
-                placedAppear = -1.0
-                place(engine, clockMs, 0.0)
-                for (e in entities) scene.addEntity(e)
-            } else {
-                for (e in entities) scene.removeEntity(e)
-            }
-            return true
+            for (e in entities) if (show) scene.addEntity(e) else scene.removeEntity(e)
         }
-        if (!shown) return false
-        val k = ((nowMs - shownSinceMs).toDouble() / APPEAR_MS).coerceIn(0.0, 1.0)
-        val appear = 1.0 - (1.0 - k) * (1.0 - k) * (1.0 - k)
-        if (appear == placedAppear && clockMs == placedClock) return false
-        place(engine, clockMs, appear)
-        return true
-    }
-
-    private fun place(engine: Engine, clockMs: Long, appear: Double) {
+        if (!show || placedClock == clockMs) return changed
         val tm = engine.transformManager
-        val growing = appear != placedAppear
         for ((i, item) in scenery.items.withIndex()) {
-            // what stands still is placed only while it grows in
-            if (!growing && !item.moves) continue
-            tm.setTransform(tm.getInstance(entities[i]), Scenery.matrix(Scenery.placementAt(item, clockMs), appear))
+            if (placedClock != Long.MIN_VALUE && !item.moves) continue
+            tm.setTransform(tm.getInstance(entities[i]), Scenery.matrix(Scenery.placementAt(item, clockMs), 1.0))
         }
         placedClock = clockMs
-        placedAppear = appear
+        return true
     }
 
     fun destroy(engine: Engine, scene: Scene) {
@@ -109,9 +85,6 @@ class SceneryEntities private constructor(
     }
 
     companion object {
-        /** How long the scenery takes to grow in once the whole house stands. */
-        const val APPEAR_MS = 700L
-
         fun build(engine: Engine, material: Material, scenery: Scenery): SceneryEntities {
             val instances = SceneryTone.entries.associateWith { material.createInstance() }
             val entities = IntArray(scenery.items.size)

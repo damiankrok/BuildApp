@@ -104,8 +104,7 @@ class ProductFlowDeviceTest {
         // 1. A cold start lands on the house: the whole design, "Postęp nieustawiony", one engine, no tabs.
         val first = evidence.awaitRenderer(preview, "cold start")
         // MARCOWKI-UI: said once, in the timeline's header under "Projekt docelowy" (what the 3D shows)
-        evidence.awaitNode(hasText(evidence.string(R.string.progress_unset), substring = true))
-        evidence.awaitNode(hasText(evidence.string(R.string.timeline_target)))
+        evidence.awaitNode(hasContentDescription(evidence.string(R.string.shelf_stages)))
         assertNull("unset progress shows the whole design", preview.viewer.construction)
         assertEquals("the workspace is the root", 1, RenderDiagnostics.liveEngines.get())
         evidence.assertHouseInsideFreeArea(preview, evidence.capture("01-house-unset", "visibleObjects" to first.visibleObjects), "01 house, progress unset")
@@ -115,7 +114,10 @@ class ProductFlowDeviceTest {
         val poseAtRest = preview.pose
 
         // 2. "Ustaw postęp" on the rail opens the stage sheet over the house, headed by the house drawn in ink.
-        compose.onNode(hasText(evidence.string(R.string.progress_set_action)) and hasClickAction()).performClick()
+        compose.onNode(hasContentDescription(evidence.string(R.string.shelf_stages))).performClick()
+        val stages = evidence.hasClickLabel(evidence.string(R.string.stages_set_where))
+        evidence.awaitNode(stages)
+        compose.onNode(stages).performClick()
         evidence.awaitNode(hasText(evidence.string(R.string.stages_title)))
         assertDrawingInked(preview, progress, evidence.capture("02-stages-sheet-unset"), "02 stage sheet")
 
@@ -222,8 +224,8 @@ class ProductFlowDeviceTest {
         val back = evidence.capture("09-back-to-now")
         evidence.fact("difference now vs back-to-now", Evidence.difference(nowShot, back, Evidence.modelRegion(back)))
 
-        // 10. The layers pane from the bottom dock: progressive disclosure, the house behind it.
-        compose.onNode(hasText(evidence.string(R.string.dock_view_caption)) and hasClickAction()).performClick()
+        // 10. The view choices in the overflow menu.
+        compose.onNode(hasContentDescription(evidence.string(R.string.header_more)) and hasClickAction()).performClick()
         evidence.awaitNode(hasText(evidence.string(R.string.layer_roof_off)) and hasClickAction())
         evidence.settleFrames(now)
         evidence.capture("10-layers-pane")

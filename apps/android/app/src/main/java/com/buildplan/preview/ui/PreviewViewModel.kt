@@ -205,7 +205,6 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         val house = scene ?: return
         if (!viewer.presentation.showsScenery || viewer.presentation == PresentationMode.MODEL)
             setPresentation(PresentationMode.CINEMATIC)
-        if (!aliveOn) setAlive(true)
         landscaping?.cancel()
         if (garden?.spec == spec) return
         landscaping = viewModelScope.launch {
@@ -253,8 +252,15 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
 
     internal val climate = ClimateSettings(prefs)
 
-    internal fun applyWeather(next: com.buildplan.preview.presentation.HouseWeather) {
+    private suspend fun prepareSky(weather: com.buildplan.preview.presentation.HouseWeather) {
+        if (viewer.presentation != PresentationMode.CINEMATIC) return
+        val volume = com.buildplan.preview.presentation.CinematicLook.look(viewer.effects, weather).volume ?: return
+        withContext(Dispatchers.Default) { com.buildplan.preview.render.BackdropPixels.of(volume) }
+    }
+
+    internal suspend fun applyWeather(next: com.buildplan.preview.presentation.HouseWeather) {
         if (next == viewer.weather) return
+        prepareSky(next)
         viewer = viewer.copy(weather = next)
         // The statistics view holds its own visibility snapshot during a cutaway.
         statisticsState = statisticsState?.copy(weather = next)
@@ -325,6 +331,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                     prepared = (loaded as? SceneLoadResult.Ok)?.scene?.let { it to com.buildplan.preview.presentation.ScenePresentation.of(it, savedPlot = prefs.getString("plot."+it.key, null)) }
                 }
             }
+            if (result is SceneLoadResult.Ok) prepareSky(viewer.weather)
             show(result, entry, chosen)
         }
     }
@@ -361,6 +368,9 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                 // are how the viewer draws, not part of the model, so they
                 // carry across a model switch.
                 viewer = ViewerState(style = viewer.style, presentation = viewer.presentation, grid = viewer.grid, effects = viewer.effects, weather = viewer.weather)
+                waitingForProgress = viewer.withConstruction(emptySet())
+                gpuReady = false
+                manualRoof = null
                 // The doors and windows that open in this model start closed.
                 val motions = com.buildplan.preview.presentation.OpeningMotion.allOf(model)
                 operable = motions.keys
@@ -984,22 +994,24 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         return true
     }
 
-    /** Houses that have made their entrance in this process: the arrival shot plays once per house. */
+    // A view model survives configuration changes. A new launch always gets a new entrance.
     private val arrived = HashSet<String>()
+    private var gpuReady by mutableStateOf(false)
+    private var waitingForProgress by mutableStateOf<ViewerState?>(null)
 
-    /**
-     * The arrival shot (round D): the first time a house is shown in this process, the camera eases into the
-     * home view from a little higher, farther and turned — 900 ms, decelerating. Skipped with animations off,
-     * and any touch takes over at once.
-     */
-    fun arrive(nowMs: Long) {
+    fun uploaded(building: ModelScene) {
+        if (scene !== building) return
+        gpuReady = true
+        arrive(System.currentTimeMillis())
+    }
+
+    private fun arrive(nowMs: Long) {
         val model = scene ?: return
-        if (reducedMotion || !arrived.add(model.key)) return
+        if (!gpuReady || waitingForProgress != null || !arrived.add(model.key)) return
+        if (reducedMotion || touchExploration || statisticsOpen) return
         val target = home ?: return
         if (pose != target) return
-        // v3.56.0: alive, the house is built before the owner's eyes while the camera flies in (Entrance); otherwise
-        // the short arrival shot as before
-        val steps = if (aliveOn && !touchExploration && viewer.construction == null && !viewer.isIsolating) entranceSteps(model) else emptyList()
+        val steps = if (!viewer.isIsolating) entranceSteps(model) else emptyList()
         if (steps.isNotEmpty()) {
             val e = com.buildplan.preview.presentation.Entrance
             // v3.57.1: the camera waits at the start of its flight and the house as a speck (drawn, not seen) until
@@ -1021,15 +1033,9 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /** v3.60.0: whether [replayEntrance] can play now — a house is shown and the system's animations are on. */
-    val canReplayEntrance: Boolean get() = scene != null && !reducedMotion
+    val canReplayEntrance: Boolean get() = scene != null && !reducedMotion && !touchExploration && gpuReady && waitingForProgress == null
 
-    /**
-     * v3.60.0 (OWNER: "dołóż przycisk animacja budowania w ustawieniach, abym mógł po otworzeniu aplikacji ponownie
-     * obejrzeć animację"): the entrance once more, on request — the whole house from home, every element away, then
-     * built before the owner's eyes as on the first arrival. The request is for motion, so it switches the house
-     * alive if it was not (the menu says so beside the item). Nothing of the model changes; with the system's
-     * animations off nothing plays.
-     */
+    /** Rebuild up to the saved stage without changing the idle animation preference. */
     fun replayEntrance(nowMs: Long) {
         if (scene == null || reducedMotion) return
         // v3.60.1 (OWNER on APK 1378: "animacja budowania nie usuwa domu i nie puszcza go od nowa"): chosen from the
@@ -1045,9 +1051,8 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         val model = scene ?: return
         if (reducedMotion) return
         if (visitingRoomId != null) leaveRoom(nowMs)
-        if (!aliveOn) setAlive(true)
-        // a predictable scene: nothing isolated or selected, every layer, no stage of the time machine, all closed
-        viewer = viewer.showAll().clearSelection().withVisibility(model, VisibilityMode.ALL).withConstruction(null)
+        manualRoof = null
+        viewer = viewer.showAll().clearSelection().withVisibility(model, VisibilityMode.ALL)
         for (id in openings.keys.toList()) if (openings[id]?.open == true) toggleOpening(id, nowMs)
         // … and nothing of an earlier run still on its way
         entrance = null
@@ -1100,7 +1105,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     private var motionClockMs = 0L
 
     /** The entrance waiting for the app: its stages and their times, where the camera will land, and since when it waits. */
-    private class EntrancePending(val steps: List<Set<String>>, val schedule: LongArray, val target: OrbitPose, var sinceMs: Long) {
+    private class EntrancePending(val steps: List<Set<String>>, val schedule: LongArray, var target: OrbitPose, var sinceMs: Long) {
         var framesAtStart = -1L
     }
 
@@ -1116,9 +1121,10 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     /** What stands after each construction stage that has geometry in [model], in the planned order (the time machine's own rule). */
     private fun entranceSteps(model: ModelScene): List<Set<String>> {
         val projection = com.buildplan.preview.progress.StageProjection(model)
-        return com.buildplan.preview.progress.ConstructionStageKey.entries
+        val steps = com.buildplan.preview.progress.ConstructionStageKey.entries
             .filter { projection.hasGeometry(it) }
             .mapNotNull { projection.visibleIds(com.buildplan.preview.progress.ConstructionView.AtStage(it)) }
+        return com.buildplan.preview.presentation.Entrance.through(steps, viewer.construction)
     }
 
     /** True while the loading mark covers the workspace ([HouseLoaderHost]); the entrance waits for it. */
@@ -1167,6 +1173,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
      * The owner's state is not touched: the timeline, the layers and the selection read [viewer].
      */
     fun frameViewer(nowMs: Long): ViewerState {
+        waitingForProgress?.let { return it }
         statisticsState?.let { state ->
             val removal = roofRemoval
             return if (removal != null && removal.running(nowMs)) removal.visible else state
@@ -1228,7 +1235,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
             val now = shownBy.visibleObjectIds(model)
             liftSeen = now
             // the first frame of a house (no entrance) shows it standing; so does a house with animations off
-            if (before != null && aliveOn && !reducedMotion) {
+            if (before != null && (isEntering || aliveOn) && !reducedMotion) {
                 val middle = model.bounds.center
                 val arriving = (now - before).mapNotNull { model.objectById(it) }.filter { it.hasGeometry }
                     // storey by storey from the ground up, and round the house within a storey
@@ -1458,8 +1465,18 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
      */
     fun sceneryClockMs(): Long = if (reducedMotion) 0L else aliveClockMs / SCENERY_FRAME_MS * SCENERY_FRAME_MS
 
-    /** The idle clock already handles lifecycle, low power, thermal hold and motion accessibility. */
+    internal var manualRoof: String? = null
+        private set
+    private var manualStart = 0L
+
+    /** Manual taps use the frame clock even when idle animation is off. */
     internal fun roofRipple(): Float {
+        manualRoof?.let { id ->
+            val wave = com.buildplan.preview.presentation.RoofRipple.manual(motionClockMs - manualStart)
+            if (!reducedMotion && !statisticsOpen && !isEntering && id in coveredRoofs && id !in roofBuilds &&
+                wave != com.buildplan.preview.presentation.RoofRipple.REST) return wave
+            manualRoof = null
+        }
         if (aliveHeld || isEntering || statisticsOpen || viewer.construction != null || viewer.isIsolating ||
             viewer.visibility != VisibilityMode.ALL || !viewer.presentation.showsRoofCover || roofBuilds.isNotEmpty())
             return com.buildplan.preview.presentation.RoofRipple.REST
@@ -1612,6 +1629,12 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
             moveTo(next, now, durationMs = remaining ?: 260L)
             return
         }
+        entrancePending?.let { pending ->
+            val next = camera.home(fitSpan)
+            pending.target = next
+            home = next
+            return
+        }
         // The arrival shot (or a move home) still on its way: aim it at the home for the new space. Any other move
         // keeps going; home itself is for the new space either way.
         animation?.let { a ->
@@ -1712,7 +1735,10 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         val isDoubleTap = objectId == lastTapObjectId && nowMs - lastTapAtMs <= DOUBLE_TAP_MS
         viewer = viewer.select(objectId)
         // v3.56.0: the touched element answers (it swells a little and settles); its colours stay its own
-        pulse(objectId, nowMs)
+        if (objectId in coveredRoofs && !reducedMotion) {
+            manualRoof = objectId
+            manualStart = motionClockMs
+        } else pulse(objectId, nowMs)
         lastTapAtMs = nowMs
         lastTapObjectId = objectId
         if (isDoubleTap) {
@@ -1802,8 +1828,13 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
      * design. Only which uploaded objects are in the scene changes — no
      * geometry is uploaded again and the camera does not move.
      */
-    fun setConstruction(visible: Set<String>?) {
+    fun setConstruction(building: ModelScene, visible: Set<String>?) {
+        if (scene !== building) return
         if (viewer.construction != visible) viewer = viewer.withConstruction(visible)
+        if (waitingForProgress != null) {
+            waitingForProgress = null
+            arrive(System.currentTimeMillis())
+        }
     }
 
     private companion object {

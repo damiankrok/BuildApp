@@ -2,39 +2,22 @@ package com.buildplan.preview.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.paneTitle
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.unit.sp
 import com.buildplan.preview.progress.ProgressAvailability
-import com.buildplan.preview.progress.StageProgressMetric
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -58,7 +41,6 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.graphics.graphicsLayer
@@ -74,24 +56,22 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.buildplan.preview.R
-import com.buildplan.preview.camera.ViewPreset
 import com.buildplan.preview.progress.ProgressView
-import com.buildplan.preview.scene.ModelScene
-import com.buildplan.preview.scene.ViewerState
-import com.buildplan.preview.scene.Visibility
 import com.buildplan.preview.scene.VisibilityMode
 import kotlin.math.roundToInt
 
-/** The dock's two tiles (OWNER, variant C), each of which grows into its own panel. */
-enum class DockPanel { LAYERS, STAGES }
+/** Public choices. The ground view also takes off roofs owned by the lowest storey. */
+internal enum class HouseView(val mode: VisibilityMode, val label: Int) {
+    WHOLE(VisibilityMode.ALL, R.string.view_whole),
+    OPEN(VisibilityMode.ROOF_OFF, R.string.layer_roof_off),
+    GROUND(VisibilityMode.CUTAWAY, R.string.storey_ground),
+}
 
 /**
  * Where a panel stands open, in the workspace's own pixels: its start edge,
@@ -422,160 +402,6 @@ internal fun VisibilityMode.mark(): ImageVector = when (this) {
     VisibilityMode.UPPER_ONLY -> ShellIcons.layerUpper
 }
 
-/**
- * The layers tile (round D): a caption over a state, in one fixed rectangle — "Widok" over the layer shown
- * NOW ("Cały dom", "Bez dachu", "Tylko: Ściana"), with that layer's own mark and the chevron that says the
- * tile opens upward. A new state cross-fades in place; nothing about the tile's size depends on its words.
- */
-@Composable
-fun LayersTileContent(state: ViewerState, isolatedName: String?, interactive: Boolean, onOpen: () -> Unit, view: ViewPreset? = ViewPreset.WHOLE) {
-    val layer = when {
-        state.isIsolating && isolatedName != null -> stringResource(R.string.layer_isolated_named, isolatedName)
-        state.isIsolating -> stringResource(R.string.layer_rail_isolated)
-        else -> stringResource(state.visibility.railLabelRes())
-    }
-    // A named view other than the whole house in perspective is part of the answer (round D): "Z tyłu",
-    // "Z tyłu · Bez dachu" — never "Cały dom" under an elevation, which would read as the view's name.
-    val named = view?.takeIf { it != ViewPreset.WHOLE && it != ViewPreset.FIT }
-    val label = when {
-        named == null -> layer
-        state.visibility == VisibilityMode.ALL && !state.isIsolating -> stringResource(named.labelRes())
-        named.visibility != null -> stringResource(named.labelRes())
-        else -> stringResource(R.string.dock_view_and_layer, stringResource(named.labelRes()), layer.replaceFirstChar { it.lowercase() })
-    }
-    val spoken = stringResource(R.string.tool_state_layers, label)
-    val whole = state.visibility == VisibilityMode.ALL && !state.isIsolating
-    TileRow(interactive = interactive, onClick = onOpen, onClickLabel = stringResource(R.string.dock_layers_open), state = spoken) {
-        // A layer that leaves something out is marked in mint: the house is not whole now (said in words too).
-        Icon(state.visibility.mark(), contentDescription = null, tint = if (whole) glassInk() else glassAccent(), modifier = Modifier.size(Sizes.icon))
-        TileWords(caption = stringResource(R.string.dock_view_caption), value = AnnotatedString(label), opens = true, modifier = Modifier.weight(1f))
-    }
-}
-
-/**
- * The stages tile (round D), the same caption-over-state grammar: "Etapy" over where the build stands —
- * "Ściany · 40%" (the stage in progress and its own completion, the figure in mint Barlow), "Ostatni: Dach",
- * or "Ustaw etap budowy" — an invitation, nothing invented while nothing is saved; the weighted percentage is the panel's. While a
- * stage is previewed: the hollow preview mark, "Podgląd" over the stage's name, and a 48 dp × that returns.
- */
-@Composable
-fun StagesTileContent(view: ProgressView?, interactive: Boolean, onOpen: () -> Unit, onReturn: () -> Unit) {
-    val stop = view?.previewStop
-    val names = view?.let { stopNames(it.stages) }
-    val previewName = stop?.let { names?.getOrNull(it) }
-    // The stage last previewed stays written while the preview form fades out (round D: a cross-fade, not a cut).
-    val lastPreview = remember { mutableStateOf(previewName) }
-    if (previewName != null) lastPreview.value = previewName
-    val motion = LocalMotionPolicy.current
-    androidx.compose.animation.Crossfade(
-        targetState = view != null && previewName != null,
-        animationSpec = motion.enter(),
-        modifier = Modifier.fillMaxSize(),
-        label = "stagesTile",
-    ) { previewing ->
-        val shownName = lastPreview.value
-        if (previewing && view != null && shownName != null) {
-            val returnLabel = stringResource(if (view.summary.unset) R.string.timeline_return_design else R.string.timeline_return_now)
-            val text = stringResource(R.string.timeline_preview_of, shownName)
-            TileRow(interactive = interactive, onClick = onOpen, onClickLabel = stringResource(R.string.dock_stages_open), state = text, end = 0.dp) {
-                Box(Modifier.size(Sizes.icon), contentAlignment = Alignment.Center) { PreviewMark() }
-                TileWords(caption = stringResource(R.string.dock_preview), value = AnnotatedString(shownName), modifier = Modifier.weight(1f))
-                IconButton(onClick = onReturn, enabled = interactive, modifier = Modifier.size(Sizes.touch).semantics { contentDescription = returnLabel }) {
-                    Icon(ShellIcons.close, contentDescription = null, tint = glassInk(), modifier = Modifier.size(Sizes.iconSmall))
-                }
-            }
-        } else {
-            StagesTileState(view, interactive, onOpen)
-        }
-    }
-}
-
-/** The Etapy tile at rest: "Etapy" over where the build stands. */
-@Composable
-private fun StagesTileState(view: ProgressView?, interactive: Boolean, onOpen: () -> Unit) {
-    val summary = view?.summary
-    val current = summary?.currentStage
-    val value = when {
-        summary == null || summary.unset -> AnnotatedString(stringResource(R.string.dock_stages_unset))
-        current != null -> AnnotatedString(stringResource(current.labelRes()))
-        summary.lastDone != null -> AnnotatedString(stringResource(R.string.dock_stages_last, stringResource(summary.lastDone.labelRes())))
-        else -> AnnotatedString(summary.percentText.orEmpty())
-    }
-    // The stage's own completion stands after its name as a measured figure — no separator: the face says it is
-    // a number. It is measured first, so the ellipsis cuts the name, never the figure.
-    val figure = if (current != null) summary.currentStageCompletionPercent?.let { StageProgressMetric.format(it) } else null
-    // Spoken, the figure is named as the stage's own, so it is not heard as the house's progress.
-    val spoken = listOfNotNull(value.text, current?.let { summary.currentStageCompletionPercent }?.let { stringResource(R.string.progress_stage_percent_spoken, it) }).joinToString(", ")
-    TileRow(interactive = interactive, onClick = onOpen, onClickLabel = stringResource(R.string.dock_stages_open), state = spoken) {
-        Icon(ShellIcons.stages, contentDescription = null, tint = glassInk(), modifier = Modifier.size(Sizes.icon))
-        TileWords(caption = stringResource(R.string.dock_stages), value = value, figure = figure, opens = true, modifier = Modifier.weight(1f))
-    }
-}
-
-/**
- * A caption over a state, one line each; the state cross-fades in place when it changes, the size never does.
- * [opens]: the small chevron that says the tile opens upward stands beside the caption (round D), so the state
- * below has the tile's whole width.
- */
-@Composable
-private fun TileWords(caption: String, value: AnnotatedString, modifier: Modifier = Modifier, opens: Boolean = false, figure: String? = null) {
-    val motion = LocalMotionPolicy.current
-    Column(modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xxs)) {
-            Text(caption, style = MaterialTheme.typography.labelMedium, color = glassMuted(), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            if (opens) Icon(ShellIcons.chevronUp, contentDescription = null, tint = glassMuted(), modifier = Modifier.size(CHEVRON_SIZE))
-        }
-        AnimatedContent(
-            targetState = value to figure,
-            transitionSpec = { (fadeIn(motion.enter()) togetherWith fadeOut(motion.exit())).using(null) },
-            contentAlignment = Alignment.CenterStart,
-            label = "tileValue",
-            modifier = Modifier.fillMaxWidth(),
-        ) { (shown, measured) ->
-            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                Text(shown, style = MaterialTheme.typography.titleSmall, color = glassInk(), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                if (measured != null) {
-                    Text(measured, style = Measure.inline.copy(fontSize = 18.sp, lineHeight = 20.sp), color = glassAccent(), maxLines = 1, softWrap = false)
-                }
-            }
-        }
-    }
-}
-
-/** A tile's row: the whole tile is the button, its state spoken for TalkBack. */
-@Composable
-private fun TileRow(
-    interactive: Boolean,
-    onClick: () -> Unit,
-    onClickLabel: String,
-    state: String,
-    modifier: Modifier = Modifier,
-    end: androidx.compose.ui.unit.Dp = Space.m,
-    content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
-) {
-    Row(
-        modifier = modifier
-            .fillMaxSize()
-            .then(
-                if (interactive) {
-                    Modifier
-                        .clickable(role = Role.Button, onClickLabel = onClickLabel, onClick = onClick)
-                        .semantics(mergeDescendants = true) { stateDescription = state }
-                } else {
-                    Modifier
-                },
-            )
-            .padding(start = Space.m, end = end),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Space.s + Space.xxs),
-        content = content,
-    )
-}
-
-// ---------------------------------------------------------------------------
-// The panels
-// ---------------------------------------------------------------------------
-
 /** A panel's head, outside its scroll: the mark, what it is, and the one way to close it. */
 @Composable
 internal fun PanelTop(icon: ImageVector, title: String, onClose: () -> Unit, supporting: String? = null) {
@@ -600,239 +426,7 @@ internal fun PanelTop(icon: ImageVector, title: String, onClose: () -> Unit, sup
     }
 }
 
-/** A small section name inside a panel: sentence case, faint, a heading for TalkBack. */
-@Composable
-private fun SectionLabel(text: String, modifier: Modifier = Modifier, trailing: String? = null) {
-    Row(modifier.fillMaxWidth().padding(horizontal = Space.xs), verticalAlignment = Alignment.CenterVertically) {
-        Text(text, style = MaterialTheme.typography.labelMedium, color = glassMuted(), modifier = Modifier.weight(1f).semantics { heading() })
-        if (trailing != null) Text(trailing, style = MaterialTheme.typography.labelMedium, color = glassMuted(), maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-/** Only offer the separate cutaway when it actually changes the ground-floor view. */
-private val DockLayers = listOf(VisibilityMode.ALL, VisibilityMode.ROOF_OFF, VisibilityMode.GROUND_ONLY, VisibilityMode.UPPER_ONLY)
-
-/** The views the Widok panel offers, always in view: the three-quarter view, the four sides, from above, the two plans, the parallel view. */
-private val DockViews = listOf(
-    ViewPreset.WHOLE, ViewPreset.FRONT, ViewPreset.REAR, ViewPreset.LEFT, ViewPreset.RIGHT,
-    ViewPreset.TOP, ViewPreset.GROUND_PLAN, ViewPreset.ATTIC_PLAN, ViewPreset.AXONOMETRIC, ViewPreset.ISOMETRIC,
-)
-
-/** The name of a view: the three-quarter view is the perspective; any other, its own name; a hand-turned camera, its own angle. */
-@Composable
-private fun viewName(preset: ViewPreset?): String = when (preset) {
-    null -> stringResource(R.string.view_custom)
-    ViewPreset.WHOLE -> stringResource(R.string.view_perspective)
-    else -> stringResource(preset.labelRes())
-}
-
-/**
- * The Widok panel (round D): what is shown and from where, in one panel of a constant height — choosing never
- * moves the panel's head or the card under the finger. "Co widać": the four layers as cards in one row (mark
- * over name; the chosen one with a mint rim, a wash, a mint mark and a check — never the colour alone), and one
- * fixed-height line with what the chosen layer leaves out, in words from the filter, and "Pokaż wszystko".
- * "Skąd patrzysz": every named view as a chip, always in view, the one on screen checked. A layer is answered in
- * place; a view closes the panel ([onPreset] does), because its answer is the house.
- */
-@Composable
-fun LayersPanel(
-    scene: ModelScene,
-    state: ViewerState,
-    shownView: ViewPreset?,
-    wide: Boolean,
-    onVisibility: (VisibilityMode) -> Unit,
-    onShowAll: () -> Unit,
-    onPreset: (ViewPreset) -> Unit,
-    onClose: () -> Unit,
-    /** v3.56.0: the rooms that can be entered, the one the camera stands in, and the way in. */
-    rooms: List<com.buildplan.preview.scene.SceneObject> = emptyList(),
-    visitingRoomId: String? = null,
-    onRoom: (String) -> Unit = {},
-) {
-    val modes = remember(scene) {
-        val available = Visibility.availableModes(scene)
-        val primary = DockLayers.filter { it in available }
-        val distinctCut = scene.objects.any { obj ->
-            obj.hasGeometry && Visibility.isVisible(obj, VisibilityMode.CUTAWAY, scene.groundLevelId) !=
-                Visibility.isVisible(obj, VisibilityMode.GROUND_ONLY, scene.groundLevelId)
-        }
-        if (distinctCut && VisibilityMode.CUTAWAY in available) primary + VisibilityMode.CUTAWAY else primary
-    }
-    val presets = remember(scene) { ViewPreset.availableIn(scene).toSet() }
-    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
-    Column(Modifier.fillMaxWidth()) {
-        PanelTop(ShellIcons.layers, stringResource(R.string.layers_panel_title), onClose)
-        val scroll = rememberScrollState()
-        Column(
-            Modifier
-                .weight(1f, fill = false)
-                .fadeContentBelowFold(scroll)
-                .verticalScroll(scroll)
-                .padding(start = Space.m, end = Space.m, bottom = Space.m),
-            verticalArrangement = Arrangement.spacedBy(Space.s),
-        ) {
-            SectionLabel(stringResource(R.string.layers_what))
-            // Keep the labels intact on narrow displays and with large system fonts.
-            val labels = modes.map { stringResource(it.railLabelRes()) }
-            val measurer = androidx.compose.ui.text.rememberTextMeasurer()
-            val wordStyle = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val density = LocalDensity.current
-                val slot = with(density) { ((maxWidth - Space.s * 3) / 4 - Space.xs * 2).toPx() }
-                val crowded = !wide && labels.any { label ->
-                    label.split(' ').any { word -> measurer.measure(word, wordStyle).size.width > slot }
-                }
-                val rows = when {
-                    crowded -> modes.indices.chunked(2)
-                    modes.size > 4 && !wide -> modes.indices.chunked(3)
-                    else -> listOf(modes.indices.toList())
-                }
-                Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(Space.s)) {
-                    for (row in rows) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                            for (i in row) {
-                                val mode = modes[i]
-                                LayerCard(
-                                    icon = mode.mark(),
-                                    label = labels[i],
-                                    selected = mode == state.visibility && !state.isIsolating,
-                                    wide = wide || crowded,
-                                    onClick = {
-                                        haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
-                                        onVisibility(mode)
-                                    },
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-            HiddenLine(scene, state, onShowAll)
-            SectionLabel(stringResource(R.string.layers_from_where), modifier = Modifier.padding(top = Space.xs), trailing = viewName(shownView))
-            val chips = rememberScrollState()
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(Space.s),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .selectableGroup()
-                    .fadeContentPastEnd(chips)
-                    .horizontalScroll(chips),
-            ) {
-                for (preset in DockViews.filter { it in presets }) {
-                    ViewChip(viewName(preset), selected = preset == shownView, onClick = { onPreset(preset) })
-                }
-            }
-            if (rooms.isNotEmpty()) {
-                // v3.56.0: the way into a room — the camera comes to stand in it, the house opened down to its storey
-                SectionLabel(stringResource(R.string.layers_rooms), modifier = Modifier.padding(top = Space.xs))
-                val roomChips = rememberScrollState()
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(Space.s),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .selectableGroup()
-                        .fadeContentPastEnd(roomChips)
-                        .horizontalScroll(roomChips),
-                ) {
-                    for (room in rooms) ViewChip(roomChipLabel(room), selected = room.id == visitingRoomId, onClick = { onRoom(room.id) })
-                }
-            }
-        }
-    }
-}
-
-/** A room on its chip: the owner's or the source's name, and its floor so two rooms of one name are told apart. */
-@Composable
-internal fun roomChipLabel(room: com.buildplan.preview.scene.SceneObject): String =
-    stringResource(R.string.room_chip, elementTitle(room), areaValue(com.buildplan.preview.camera.RoomView.floorArea(room)))
-
-/** Square metres with one decimal and a decimal comma, as the owner reads them. */
 internal fun areaValue(m2: Double): String = String.format(java.util.Locale.ROOT, "%.1f", m2).replace('.', ',')
-
-/**
- * One layer as a card: its mark over its name in one row of four (mark beside name when the panel is wide);
- * chosen, a mint rim, a quiet wash, a mint mark, a heavier name and a small check in the corner.
- */
-@Composable
-private fun LayerCard(icon: ImageVector, label: String, selected: Boolean, wide: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(Radius.control)
-    val motion = LocalMotionPolicy.current
-    val wash by animateColorAsState(if (selected) glassWash() else glassFill(), motion.settle(), label = "cardWash")
-    val rim by animateColorAsState(if (selected) glassAccent() else glassLine(), motion.settle(), label = "cardRim")
-    val press = remember { MutableInteractionSource() }
-    Box(
-        // The dip scales the drawing only, inside the pointer node: the target under a finger never shrinks.
-        modifier = modifier
-            .heightIn(min = if (wide) Sizes.tile else LAYER_CARD_HEIGHT)
-            .selectable(selected = selected, interactionSource = press, indication = LocalIndication.current, onClick = onClick, role = Role.RadioButton)
-            .pressDip(press)
-            .background(wash, shape)
-            .border(if (selected) 1.5.dp else 1.dp, rim, shape),
-    ) {
-        if (wide) {
-            Row(Modifier.align(Alignment.CenterStart).padding(horizontal = Space.m), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                Icon(icon, contentDescription = null, tint = if (selected) glassAccent() else glassInk(), modifier = Modifier.size(Sizes.icon))
-                Text(label, style = MaterialTheme.typography.bodyMedium, color = glassInk(), fontWeight = if (selected) FontWeight.SemiBold else null, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        } else {
-            Column(
-                Modifier.align(Alignment.Center).padding(horizontal = Space.xs, vertical = Space.s),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(Space.xs),
-            ) {
-                Icon(icon, contentDescription = null, tint = if (selected) glassAccent() else glassInk(), modifier = Modifier.size(Sizes.icon + Space.xs))
-                Text(
-                    label,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = glassInk(),
-                    fontWeight = if (selected) FontWeight.SemiBold else null,
-                    // Always two lines tall: choosing (a heavier label that may wrap) never changes the card's height.
-                    minLines = 2,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                )
-            }
-        }
-        if (selected) {
-            Icon(ShellIcons.check, contentDescription = null, tint = glassAccent(), modifier = Modifier.align(Alignment.TopEnd).padding(Space.xs).size(Space.l - Space.xxs))
-        }
-    }
-}
-
-/**
- * What the layers leave out now, in words taken from the filter (true for any building), and the one way back
- * to the whole house. Always the same height, with the button's place always laid out: choosing a layer never
- * moves anything in the panel.
- */
-@Composable
-private fun HiddenLine(scene: ModelScene, state: ViewerState, onShowAll: () -> Unit) {
-    val hidden = remember(scene, state.visibility) { Visibility.hidden(scene, state.visibility).wordsRes() }
-    val isolatedName = state.isolatedObjectId?.let { scene.objectById(it) }?.let { elementTitle(it) }
-    val whole = state.visibility == VisibilityMode.ALL && !state.isIsolating
-    val motion = LocalMotionPolicy.current
-    val buttonAlpha by animateFloatAsState(if (whole) 0f else 1f, motion.settle(), label = "showAll")
-    val words = when {
-        state.isIsolating -> (isolatedName?.let { stringResource(R.string.layer_isolated_named, it) } ?: stringResource(R.string.layer_isolated)) +
-            ". " + stringResource(R.string.layer_hidden_isolated)
-        else -> stringResource(hidden)
-    }
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = Sizes.touch).padding(start = Space.xs),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Space.s),
-    ) {
-        Text(words, style = MaterialTheme.typography.bodySmall, color = glassMuted(), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        Box(Modifier.graphicsLayer { alpha = buttonAlpha }.then(if (whole) Modifier.clearAndSetSemantics {} else Modifier)) {
-            LineButton(stringResource(R.string.layer_show_all), onClick = onShowAll, enabled = !whole)
-        }
-    }
-}
-
-/** One named view: a pill; the one on screen with the mint rim and a check. */
-@Composable
-private fun ViewChip(label: String, selected: Boolean, onClick: () -> Unit) = PillChip(label, selected, onClick)
 
 /** Unfold the button into a bare track. Only the explicit list action opens the editor. */
 @Composable

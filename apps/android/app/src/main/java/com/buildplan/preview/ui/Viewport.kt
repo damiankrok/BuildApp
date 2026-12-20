@@ -96,7 +96,7 @@ fun Viewport(
         canvas.modelRenderer.setModel(scene, model.preparedPresentation(scene))
         canvas.requestRender()
         // The house is on the GPU: its entrance can play now, not while it was still loading.
-        model.arrive(System.currentTimeMillis())
+        model.uploaded(scene)
     }
 
     // The frame callback outlives the composition that installed it, so it may
@@ -141,13 +141,13 @@ fun Viewport(
             // v3.58.0: the pieces being laid — a deck's boards; v3.59.0: a roof's rafters, battens and tiles (as a wave)
             val assembled = canvas.modelRenderer.setAssemblies(model.assembliesAt())
             val building = canvas.modelRenderer.setRoofBuilds(model.roofBuildsAt(nowMs))
-            val waved = canvas.modelRenderer.setRoofRipple(model.roofRipple()) || building || assembled
+            val waved = canvas.modelRenderer.setRoofRipple(model.roofRipple(), model.manualRoof) || building || assembled
             // Sample ambient animation less often under an open pane, before updating Filament transforms.
             val ambientDue = state || !modal || nowMs - lastAnimatedMs >= MODAL_ANIMATION_FRAME_MS
             val ambient = if (ambientDue) {
                 lastAnimatedMs = nowMs
                 val sun = alive && canvas.modelRenderer.setSunDrift(model.sunDriftDeg())
-                val scenery = canvas.modelRenderer.setScenery(model.aliveOn && !model.isEntering, model.sceneryClockMs(), nowMs, model.reducedMotion)
+                val scenery = canvas.modelRenderer.setScenery(!model.statisticsOpen, model.sceneryClockMs(), nowMs, model.reducedMotion)
                 val smoke = canvas.modelRenderer.setSmoke(frameTimeNanos / 1_000_000L, save, model.reducedMotion)
                 sun || scenery || smoke
             } else false

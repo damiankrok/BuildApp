@@ -39,7 +39,6 @@
     <string name="switcher_link_placeholder">https://… link do projektu</string>
     <string name="switcher_analyze">Analizuj</string>
     <string name="switcher_more">Więcej</string>
-    <string name="switcher_stages">Etapy</string>
     <string name="switcher_source">Źródło</string>
     <string name="switcher_more_label">Analiza linku: ustawienia i szczegóły</string>
     <string name="house_status_ready">Model z linku jest gotowy</string>
@@ -214,7 +213,6 @@
     <string name="viewport_hint">Przeciągnij, by obrócić. Dwa palce przesuwają i przybliżają.</string>
     <string name="tool_look">Wygląd</string>
     <string name="tool_fit">Dopasuj</string>
-    <string name="tool_state_layers">Widoczne: %1$s</string>
     <string name="tool_look_light">Oświetlenie i barwy</string>
     <string name="pane_close">Zamknij panel</string>
 
@@ -257,7 +255,7 @@
     <string name="light_garage">Kinkiet przy bramie</string>
     <string name="light_path">Słupki przy ścieżce</string>
     <string name="light_trees">Reflektory w ogrodzie</string>
-    <string name="lighting_hint">W trybie Kinowym po zmroku dotknij lampy na modelu, aby przełączyć jej grupę. Ogród pojawia się z opcją „Żywy dom”.</string>
+    <string name="lighting_hint">W trybie Kinowym po zmroku dotknij lampy na modelu, aby przełączyć jej grupę.</string>
     <string name="look_sunlight">W słońcu</string>
     <string name="look_sunlight_description">Mocny kontrast i ciemne kontury, czytelne na budowie</string>
     <string name="look_technical">Techniczny</string>
@@ -291,8 +289,6 @@
     <string name="layer_rail_ground">Parter</string>
     <string name="layer_rail_upper">Poddasze</string>
     <string name="layer_rail_cutaway">Przekrój</string>
-    <string name="layer_rail_isolated">Zaznaczony</string>
-    <string name="layer_isolated">Tylko zaznaczony</string>
     <string name="layer_show_all">Pokaż wszystko</string>
     <!-- MARCOWKI-UI: what the layers hide, said at the foot of the house while it lasts -->
     <string name="layer_hidden_none">Widać cały dom</string>
@@ -304,8 +300,6 @@
     <string name="layer_hidden_some_roof">Ukryto część dachu</string>
     <string name="layer_hidden_roof_alone">Ukryto dach</string>
     <string name="layer_hidden_roof_ground">Ukryto dach i parter</string>
-    <string name="layer_hidden_isolated">Ukryto resztę domu</string>
-    <string name="layer_isolated_named">Tylko: %1$s</string>
 
     <string name="view_whole">Cały dom</string>
     <string name="view_isometric">Izometria</string>
@@ -820,18 +814,8 @@
     <string name="menu_grid_off">wyłączona</string>
     <string name="tools_look">Wygląd modelu</string>
     <string name="menu_source">Źródło modelu i analiza</string>
-    <string name="dock_layers_open">Otwórz widok</string>
-    <string name="dock_stages_open">Otwórz etapy</string>
-    <string name="dock_stages">Etapy</string>
-    <string name="dock_preview">Podgląd</string>
-    <string name="layers_panel_title">Widok</string>
-    <string name="view_perspective">Perspektywa</string>
-    <string name="view_custom">Własny kąt</string>
     <string name="stages_panel_title">Etapy budowy</string>
     <string name="stages_scrub_preview">Podgląd bez zapisu</string>
-    <string name="stages_panel_design">Widzisz projekt docelowy. Przesuń po osi, by obejrzeć etap. Nic się nie zapisze.</string>
-    <string name="stages_panel_preview_note">Tylko podgląd, nic się nie zapisuje.</string>
-    <string name="stages_panel_now">Teraz: %1$s</string>
     <string name="stage_completion_less" formatted="false">Mniej o 5 %</string>
     <string name="stage_completion_more" formatted="false">Więcej o 5 %</string>
     <string name="stage_completion_save">Zapisz %1$s</string>
@@ -840,11 +824,6 @@
 
     <!-- Round D -->
     <string name="dock_view_caption">Widok</string>
-    <string name="dock_view_and_layer">%1$s, %2$s</string>
-    <string name="dock_stages_unset">Ustaw etap budowy</string>
-    <string name="dock_stages_last">Ostatni: %1$s</string>
-    <string name="layers_what">Co widać</string>
-    <string name="layers_from_where">Skąd patrzysz</string>
     <string name="stages_play">Odtwórz budowę</string>
     <string name="stages_play_stop">Zatrzymaj</string>
     <string name="stages_set_where">Ustaw etap budowy</string>
@@ -853,11 +832,7 @@
     <string name="fit_home">Wróć do widoku całego domu</string>
     <string name="menu_state_on">włączone</string>
     <string name="menu_state_off">wyłączone</string>
-    <string name="layers_rooms">Wejdź do pomieszczenia</string>
-    <string name="room_chip">%1$s · %2$s m²</string>
     <string name="room_detail">%1$s m² · %2$s</string>
-    <string name="room_enter">Wejdź do środka</string>
-    <string name="room_leave">Wyjdź z pokoju</string>
     <string name="room_rename">Nazwij</string>
     <string name="room_rename_title">Nazwa pomieszczenia</string>
     <string name="room_rename_label">Twoja nazwa</string>
@@ -882,7 +857,6 @@
     </string-array>
     <string name="menu_alive">Żywy dom: ruch bez dotykania</string>
     <string name="menu_replay_build">Animacja budowania</string>
-    <string name="menu_replay_build_turns_alive">Włączy „Żywy dom”</string>
     <string name="menu_turntable">Obracaj dom, gdy go nie dotykam</string>
     <string name="menu_turntable_held_motion">Wstrzymane: animacje systemu są wyłączone</string>
     <string name="menu_turntable_held_talkback">Wstrzymane, gdy działa TalkBack</string>
@@ -900,7 +874,6 @@
     <string name="analyzer_liveness_silent_title">Analizator na razie nie odpowiada</string>
     <string name="progress_now_stage_percent">%1$s, %2$d%% etapu</string>
     <string name="progress_now_with_task">%1$s — %2$s</string>
-    <string name="progress_stage_percent_spoken">%1$d procent etapu</string>
     <string name="stage_more">Więcej</string>
     <string name="stage_more_hide">Mniej</string>
     <plurals name="stage_mark_earlier_title">
@@ -1133,7 +1106,6 @@
     <string name="climate_unavailable">Brak aktualnego pomiaru. Tymczasowo widać zachmurzenie.</string>
     <string name="climate_reading">%1$s · %2$s · pomiar %3$s</string>
     <string name="climate_privacy">„Telefon” oblicza położenie słońca i księżyca z daty i godziny dla wybranej stacji. Bez stacji przyjmuje Warszawę. Front domu jest skierowany na południe. „W pobliżu” jednorazowo wybiera stację do 100 km od Ciebie. Do NOAA wysyłamy kod stacji. Pomiar może się różnić od pogody na działce.</string>
-    <string name="climate_pending">Pogoda</string>
     <string name="plot_title">Działka i ogrodzenie</string>
     <string name="light_fence">Ogrodzenie i podjazd</string>
     <string name="light_house_level">Dom i elewacja</string>
@@ -1155,5 +1127,8 @@
     <string name="plot_hint">Dotknij krawędzi i wybierz odległość lub przeciągnij ją. Przy 0 m ściana zastąpi przęsła. Wymiary są poglądowe.</string>
     <string name="plot_save">Zastosuj</string>
     <string name="plot_cancel">Anuluj</string>
-    <string name="plot_activate">Zastosowanie włączy widok działki i „Żywy dom”.</string>
+    <string name="plot_activate">Zastosowanie włączy widok kinowy.</string>
+    <string name="shelf_close">Zwiń etapy</string>
+    <string name="shelf_costs">Pokaż koszty</string>
+    <string name="shelf_stages">Rozwiń etapy budowy</string>
 </resources>

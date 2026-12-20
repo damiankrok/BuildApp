@@ -88,7 +88,7 @@ class HdrEnvironment private constructor(
             val sky = volume.sky
             val sh = sky.harmonics()
             val reflections = cubemap(engine, volume.reflectionSize, sky.cubemap(volume.reflectionSize, volume.reflectionLevels, 1f, sh))
-            val skyTexture = cubemap(engine, volume.skyboxSize, volume.backdrop.cubemap(volume.skyboxSize, 1, volume.skyDisplayGain, landscape = true, clouds = true))
+            val skyTexture = cubemap(engine, volume.skyboxSize, BackdropPixels.of(volume))
             val light = IndirectLight.Builder()
                 .reflections(reflections)
                 .irradiance(3, sh)
@@ -169,5 +169,21 @@ internal fun uploadCubemapLevel(
         val offset = y / height * batchSize
         pixels.limit(offset + batchSize).position(offset)
         upload(y, height, pixels.slice().order(ByteOrder.nativeOrder()))
+    }
+}
+
+/** A single immutable panorama shared with the loading worker. A clock tick changes only light uniforms. */
+internal object BackdropPixels {
+    private class Entry(val key: PostProcessVolume, val pixels: List<FloatArray>)
+    @Volatile private var entry: Entry? = null
+
+    fun of(volume: PostProcessVolume): List<FloatArray> {
+        entry?.let { last ->
+            if (last.key.backdrop === volume.backdrop && last.key.skyboxSize == volume.skyboxSize &&
+                last.key.skyDisplayGain == volume.skyDisplayGain) return last.pixels
+        }
+        val pixels = volume.backdrop.cubemap(volume.skyboxSize, 1, volume.skyDisplayGain, landscape = true, clouds = true)
+        entry = Entry(volume, pixels)
+        return pixels
     }
 }

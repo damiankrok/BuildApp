@@ -167,7 +167,6 @@ internal fun HouseRows(preview: PreviewViewModel, analyzer: AnalyzerViewModel, o
 @Composable
 internal fun ThisHouseRows(preview: PreviewViewModel, onOpenSheet: (Sheet) -> Unit, costsSummary: String?) {
     PanelGroupLabel(stringResource(R.string.menu_this_house))
-    MenuRow(ShellIcons.stages, stringResource(R.string.stages_title), onClick = { onOpenSheet(Sheet.STAGES) })
     MenuRow(ShellIcons.page, stringResource(R.string.menu_source), onClick = { onOpenSheet(Sheet.SOURCE) })
     // K1: this house's recorded costs — the list, with the total said here (absent where costs are not kept).
     costsSummary?.let { summary ->

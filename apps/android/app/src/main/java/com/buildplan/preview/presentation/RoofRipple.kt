@@ -12,8 +12,11 @@ internal object RoofRipple {
 
     fun progress(clock: Long): Float {
         if (clock < FIRST_MS) return REST
-        val elapsed = (clock - FIRST_MS) % PERIOD_MS
-        if (elapsed >= DURATION_MS) return REST
+        return manual((clock - FIRST_MS) % PERIOD_MS)
+    }
+
+    fun manual(elapsed: Long): Float {
+        if (elapsed !in 0 until DURATION_MS) return REST
         return elapsed.toFloat() / DURATION_MS
     }
 

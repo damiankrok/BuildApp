@@ -209,7 +209,7 @@ internal fun PlotDialog(model: PreviewViewModel, close: () -> Unit) {
                         Text(if (step < 0) "− 0,5 m" else "+ 0,5 m", color = accent)
                     }
                 }
-                if (!model.aliveOn || !model.viewer.presentation.showsScenery || model.viewer.presentation == PresentationMode.MODEL)
+                if (!model.viewer.presentation.showsScenery || model.viewer.presentation == PresentationMode.MODEL)
                     Text(stringResource(R.string.plot_activate), color = muted, style = MaterialTheme.typography.bodySmall)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = close) { Text(stringResource(R.string.plot_cancel), color = ink) }

@@ -45,7 +45,7 @@ class SkyClockTest {
         for (quality in EffectsQuality.entries) {
             fun look(clock: SkyClock, sky: SkyCondition = SkyCondition.CLEAR) =
                 CinematicLook.look(quality, HouseWeather(clock.phase, sky, clock))
-            assertTrue(look(night).volume!!.showSun)
+            assertFalse(look(night).volume!!.showSun)
             assertArrayEquals(night.moon.rays(), look(night).sunDirection, 1e-5f)
             assertTrue(look(night).sunLux > look(night.copy(illuminated = 0.5)).sunLux)
             assertTrue(look(night, SkyCondition.CLOUD).sunLux < look(night).sunLux)

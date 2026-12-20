@@ -1,6 +1,9 @@
 package com.buildplan.preview.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -73,7 +76,7 @@ import java.time.LocalDate
 import kotlinx.coroutines.launch
 
 internal data class StatisticsFocus(val levelId: String? = null, val roomId: String? = null) : java.io.Serializable {
-    fun storey(choices: CostTargetChoices): StoreyPlan? = choices.plan.storeys.firstOrNull { it.levelId == levelId }
+    fun storey(choices: CostTargetChoices): StoreyPlan? = levelId?.let { id -> choices.plan.storeys.firstOrNull { it.levelId == id } }
 
     fun pie(scene: ModelScene, choices: CostTargetChoices): SpendingPiePosition {
         val storey = storey(choices)
@@ -134,6 +137,7 @@ internal fun HouseStatistics(
     onBottom: (Int) -> Unit,
     onRight: (Int) -> Unit,
     chartTap: ChartTap,
+    amountOrigin: androidx.compose.ui.geometry.Rect?,
 ) {
     var sample by rememberSaveable { mutableStateOf(false) }
     var selectedGroup by rememberSaveable { mutableStateOf(Breakdown.CATEGORY) }
@@ -182,6 +186,7 @@ internal fun HouseStatistics(
     fun back() { if (entries) entries = false else onBack() }
     fun move(next: StatisticsFocus) {
         picker = false
+        filter = null
         entries = false
         if (next != focus) onFocus(next) else model.fitStatistics()
     }
@@ -264,6 +269,12 @@ internal fun HouseStatistics(
             (maxHeight * fraction).coerceIn(minOf(258.dp * scale.coerceIn(1f, 1.28f), maxHeight * 0.49f, panelLimit), panelLimit)
         val footprint = if (side) Modifier.align(Alignment.CenterEnd).width(panelWidth).fillMaxSize()
             else Modifier.align(Alignment.BottomCenter).widthIn(max = 680.dp).fillMaxWidth()
+        val motion = LocalMotionPolicy.current
+        val reveal = remember { androidx.compose.animation.core.Animatable(if (amountOrigin == null || reduced) 1f else 0f) }
+        val anchor = remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+        androidx.compose.runtime.LaunchedEffect(reduced) {
+            if (reduced) reveal.snapTo(1f) else reveal.animateTo(1f, motion.morphOpen())
+        }
         GlassSurface(
             modifier = footprint.onSizeChanged {
                 onBottom(if (side) 0 else it.height)
@@ -271,7 +282,19 @@ internal fun HouseStatistics(
             }.windowInsetsPadding(if (side) insets.only(WindowInsetsSides.Vertical + WindowInsetsSides.End)
                 else insets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
                 .padding(horizontal = Space.s, vertical = Space.s)
-                .then(if (side) Modifier.fillMaxSize() else Modifier.height(panelHeight)),
+                .then(if (side) Modifier.fillMaxSize() else Modifier.height(panelHeight))
+                .onPlaced { anchor.value = it.positionInRoot() }
+                .graphicsLayer {
+                    val p = reveal.value.coerceIn(0f, 1f)
+                    if (amountOrigin != null && p < 1f && size.width > 0 && size.height > 0) {
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
+                        scaleX = lerp(amountOrigin.width / size.width, 1f, p)
+                        scaleY = lerp(amountOrigin.height / size.height, 1f, p)
+                        translationX = (amountOrigin.left - anchor.value.x) * (1f - p)
+                        translationY = (amountOrigin.top - anchor.value.y) * (1f - p)
+                        alpha = smoothstep(p / 0.48f)
+                    }
+                },
             shape = RoundedCornerShape(28.dp), tint = Palette.GlassNight, depth = Depth.panel,
             bright = LocalSceneBright.current, reading = true,
         ) {

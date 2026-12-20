@@ -153,10 +153,15 @@ class ProceduralSky(
                     // Periodic world-space silhouettes, independent of cube face and camera pitch.
                     // Keep the original irradiance for the house and fade to the ground below.
                     val bearing = kotlin.math.atan2(dir[2], dir[0])
-                    val i = ((bearing / (2 * PI) + 1) * 1024).toInt() and 1023
+                    val index = (bearing / (2 * PI) + 1) * 1024
+                    val i = index.toInt() and 1023
+                    val j = (i + 1) and 1023
+                    val fraction = (index - index.toInt()).toFloat()
                     val h = dir[1]
-                    val distant = ((farRidge[i] - h) * side + 0.5f).coerceIn(0f,1f)
-                    val near = ((nearRidge[i] - h) * side + 0.5f).coerceIn(0f,1f)
+                    val farEdge = farRidge[i] + fraction * (farRidge[j] - farRidge[i])
+                    val nearEdge = nearRidge[i] + fraction * (nearRidge[j] - nearRidge[i])
+                    val distant = smoothstep(-2.2f, 2.2f, (farEdge - h) * side)
+                    val near = smoothstep(-1.6f, 1.6f, (nearEdge - h) * side)
                     val haze = ((h + 0.34f) * 4.1f).coerceIn(0f,1f)
                     val snow = ((h - 0.093f) * 22).coerceIn(0f,1f)
                     for (c in 0..2) {

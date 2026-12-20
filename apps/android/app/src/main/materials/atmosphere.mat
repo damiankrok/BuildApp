@@ -1,0 +1,82 @@
+// One transparent batch. First the moon at infinity, then the lower and upper cloud banks.
+material {
+    name : atmosphere,
+    shadingModel : unlit,
+    blending : transparent,
+    culling : none,
+    depthWrite : false,
+    requires : [ uv0 ],
+    flipUV : false,
+    variables : [ veil, illumination ],
+    parameters : [
+        { type : float4, name : island },
+        { type : float4, name : moon },
+        { type : float4, name : solar },
+        { type : float4, name : weather },
+        { type : float, name : wind }
+    ]
+}
+vertex {
+    void materialVertex(inout MaterialVertexInputs material) {
+        highp vec3 seed = getPosition().xyz;
+        highp vec2 p = material.uv0;
+        highp vec3 origin = material.worldPosition.xyz - seed + materialParams.island.xyz;
+        highp mat3 axes = mat3(getWorldFromViewMatrix());
+        if (seed.x < 0.0) {
+            highp vec3 eye = getWorldFromViewMatrix()[3].xyz;
+            highp float distanceToSky = length(eye - origin) + materialParams.island.w * 0.8;
+            highp vec3 axis = materialParams.moon.xyz;
+            highp vec3 east = cross(axes[1], axis);
+            east /= max(0.001, length(east));
+            highp vec3 up = cross(axis, east);
+            // The disc is tangent to the celestial sphere. Its bright limb always faces the Sun.
+            vec2 side = vec2(dot(east,materialParams.solar.xyz), dot(up,materialParams.solar.xyz));
+            float z = materialParams.solar.w;
+            side *= sqrt(max(0.0,1.0-z*z)) / max(0.0001,length(side));
+            material.illumination = vec4(side,z,1.0);
+            material.worldPosition.xyz = eye + distanceToSky * (axis + 0.042 * (east*p.x + up*p.y));
+            material.veil = vec4(p*1.72, -1.0, materialParams.moon.w);
+        } else {
+            // Different speeds, offsets and depths give parallax without any CPU transforms.
+            highp float layer = step(0.5,seed.z);
+            highp float t = fract(seed.x + materialParams.wind * (1.0 + layer));
+            float edge = smoothstep(0.0,0.17,min(t,1.0-t));
+            float r = fract(seed.x * 17.27 + seed.z * 11.39);
+            float scale = (0.32 + r*0.22) * (1.0 - 0.28*layer);
+            highp vec3 centre = vec3((t-0.5)*3.65, -1.08+0.52*layer + 0.20*r, seed.y);
+            highp vec3 offset = axes * vec3(p.x*scale, p.y*(0.30+0.16*r)*scale, 0.0);
+            material.worldPosition.xyz = origin + (centre+offset) * materialParams.island.w;
+            material.veil = vec4(p,r,edge*(0.65+0.14*layer));
+            material.illumination = vec4(0.0);
+        }
+    }
+}
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        vec2 p = variable_veil.xy;
+        float a = variable_veil.w;
+        if (variable_veil.z < 0.0) {
+            float d = dot(p,p);
+            vec3 normal = vec3(p, sqrt(max(0.0,1.0-d)));
+            float lit = smoothstep(-0.035,0.035,dot(normal,variable_illumination.xyz));
+            float disc = 1.0-smoothstep(0.95,1.03,d);
+            float halo = (1.0-smoothstep(0.80,2.88,d))*0.10*(1.0+variable_illumination.z);
+            a *= max(disc*lit,halo);
+            material.baseColor = vec4(vec3(1.48,1.61,1.78)*a,a);
+        } else {
+            float seed = variable_veil.z;
+            float wave = 6.28*seed;
+            p.y += 0.12*sin(7.0*p.x+wave) + 0.055*sin(18.0*p.x-wave);
+            float w = 0.08*sin(p.y*8.0+wave)*sin(20.0*p.x+p.y*5.0);
+            vec2 core = p*vec2(1.06,1.23);
+            vec2 lobe = (p-vec2(seed*0.57-0.25,0.14))*vec2(2.42,1.26);
+            float vapour = min(dot(core,core),dot(lobe,lobe));
+            float density = 1.0-smoothstep(0.04,1.0,vapour+w);
+            float edge = 1.0-smoothstep(0.76,1.0,max(abs(variable_veil.x),abs(variable_veil.y)));
+            a *= density * edge * materialParams.weather.w;
+            vec3 rgb = materialParams.weather.xyz * (0.94 + p.y*0.22 + 0.08*density + w);
+            material.baseColor = vec4(rgb*a,a);
+        }
+    }
+}

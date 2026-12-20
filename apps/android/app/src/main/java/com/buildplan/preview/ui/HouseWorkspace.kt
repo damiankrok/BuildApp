@@ -6,7 +6,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.runtime.snapshotFlow
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import androidx.activity.compose.BackHandler
@@ -16,6 +15,9 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -104,27 +106,9 @@ import com.buildplan.preview.scene.SceneObject
 import kotlin.math.roundToInt
 
 /**
- * The house workspace: the product root, laid out as variant C, "Minimalny
- * dok" (OWNER, APK 1356).
- *
- * The house is the screen: the model edge to edge on a calm graphite ground,
- * framed large in what the chrome leaves free AT REST. Over it, only small
- * floating pieces of matte glass: at the top start the house pill (the house,
- * a discreet "Demo", the way to the other houses), at the top end "Dopasuj"
- * and the menu; at the foot the dock — a wider "Cały dom" tile that names the
- * layer shown now, and "Etapy". Each tile grows, as the same piece of glass,
- * into its own panel (Warstwy, Etapy) and shrinks back into its slot; one
- * panel at a time, the other tile staying where it is, so switching is one
- * tap. Opening a panel never moves the camera — the frame is the chrome at
- * rest — and the 3D left uncovered stays live.
- *
- * Contextual pieces come and go: a status pill under the house pill only when
- * there is something to say, the chosen element's pill above the dock (its
- * details in a sheet), a one-line gesture hint at the first start. Looks belong to the
- * house switcher. Camera and floor choices belong to the dock.
- *
- * Back closes the panel, then the details, then the selection; a modal sheet
- * closes itself; then back leaves the app — the workspace is the root.
+ * The house occupies the viewport. The top menu controls visibility and weather.
+ * The bottom handle reveals costs and construction progress without leaving the model.
+ * A tap on the total opens the statistics camera and breakdown.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -264,34 +248,6 @@ private fun costsSummary(costs: CostsViewModel, shown: Boolean): String? = costs
     else stringResource(R.string.costs_counter, com.buildplan.preview.costs.MoneyText.format(it.total))
 }
 
-@Composable
-internal fun SpendingHeader(
-    total: com.buildplan.preview.costs.Money, onList: () -> Unit, onStatistics: () -> Unit,
-    readOnly: Boolean, compact: Boolean,
-) {
-    // One row owns both targets. The amount takes only the width left by the chart button.
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-        CostCounterPill(total, onList, Modifier.weight(1f, fill = false), readOnly)
-        if (!readOnly) Box(Modifier.padding(start = Space.s)) { StatisticsPill(compact, onStatistics) }
-    }
-}
-
-@Composable
-private fun StatisticsPill(compact: Boolean, onOpen: () -> Unit) {
-    GlassSurface(shape = RoundedCornerShape(Radius.pill), bright = LocalSceneBright.current, tint = Palette.GlassNight) {
-        Row(
-            Modifier.heightIn(min = Sizes.touch).clickable(role = Role.Button, onClick = onOpen).padding(horizontal = Space.m),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Space.xs),
-        ) {
-            val label = stringResource(R.string.stats_title)
-            Icon(ShellIcons.statistics, contentDescription = if (compact) label else null, tint = glassInk(),
-                modifier = Modifier.size(if (compact) Sizes.icon else Sizes.iconSmall))
-            if (!compact) Text(label, color = glassInk(), style = MaterialTheme.typography.titleSmall)
-        }
-    }
-}
-
 /** What the header and the loading message need to know about the house and the ways off it. */
 private class Context(
     val model: PreviewViewModel,
@@ -316,8 +272,10 @@ private class Context(
 
 @Composable
 private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel, scene: ModelScene, context: Context, sheet: Sheet?, onCloseSheet: () -> Unit) {
-    var openName by rememberSaveable { mutableStateOf<String?>(null) }
-    val open = openName?.let { name -> DockPanel.entries.firstOrNull { it.name == name } }
+    var stop by rememberSaveable(scene.key) { mutableStateOf(ShelfStop.COSTS) }
+    val stages = stop == ShelfStop.STAGES
+    fun foldStages() { if (stages) stop = ShelfStop.COSTS }
+    var amountOrigin by remember(scene) { mutableStateOf<Rect?>(null) }
     var detailsOpen by rememberSaveable { mutableStateOf(false) }
     // v3.56.0: the room being named, by id
     var renamingRoom by rememberSaveable { mutableStateOf<String?>(null) }
@@ -329,8 +287,6 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         )
     }
     var hintShown by rememberSaveable { mutableStateOf(true) }
-    // K1: the "+" tile and the small cost menu it grows into (one glass, like a dock tile and its panel).
-    var costMenuOpen by rememberSaveable { mutableStateOf(false) }
     var statistics by rememberSaveable(scene.key) { mutableStateOf<StatisticsFocus?>(null) }
     var statisticsTop by remember(scene) { mutableIntStateOf(0) }
     var statisticsBottom by remember(scene) { mutableIntStateOf(0) }
@@ -380,24 +336,26 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
     val switcherOut by remember(switcherAsked) { derivedStateOf { switcherAsked || switcherMorph.value > 0f } }
     var pillSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
 
-    // The menu's "Etapy" and the STAGES launch extra open the Etapy panel: one place for the stages, not two.
+    // The STAGES launch extra opens the same controls as the handle.
     LaunchedEffect(sheet) {
         if (sheet == Sheet.STAGES) {
             onCloseSheet()
             detailsOpen = false
-            openName = DockPanel.STAGES.name
+            stop = ShelfStop.STAGES
         }
     }
-    // One thing open at a time: the house list sends a dock panel, the "+" menu and the details home.
+    // Fold the shelf and dismiss element details while choosing a house.
     LaunchedEffect(switcherAsked) {
         if (switcherAsked) {
-            openName = null
+            foldStages()
             detailsOpen = false
         }
     }
     LaunchedEffect(selected) { if (selected == null) detailsOpen = false }
     // The construction axis decides which uploaded objects stand; nothing is re-uploaded.
-    LaunchedEffect(scene, view?.frame?.visible) { model.setConstruction(view?.frame?.visible) }
+    if (progress.session?.scene === scene && view != null) LaunchedEffect(scene, view?.frame?.visible) {
+        model.setConstruction(scene, view?.frame?.visible)
+    }
     // One gesture teaches the gestures: the hint leaves at the first touch, or by itself.
     LaunchedEffect(model.manipulating) { if (model.manipulating) hintShown = false }
     LaunchedEffect(Unit) {
@@ -405,74 +363,18 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         hintShown = false
     }
 
-    // The morph of each tile into its panel: 0 the tile, 1 the panel (critically damped springs). One panel at a
-    // time: on a switch the open glass springs home first and the other starts only once it is nearly in its slot,
-    // so two glasses never lie over each other; each spring starts from wherever the glass is and keeps its
-    // velocity, so a second tap mid-way turns it round smoothly.
-    val layersMorph = remember { Animatable(if (open == DockPanel.LAYERS) 1f else 0f) }
-    val stagesMorph = remember { Animatable(if (open == DockPanel.STAGES) 1f else 0f) }
-    val stagesOut by remember(open) { derivedStateOf { open == DockPanel.STAGES || stagesMorph.value > 0f } }
-    val railReplacesDock by remember { derivedStateOf { stagesMorph.value >= 0.44f } }
-    // A scrub is transient. Back, the close action and tapping the building all return to the saved stage.
     var wasScrubbing by remember { mutableStateOf(false) }
-    LaunchedEffect(open) {
-        if (wasScrubbing && open != DockPanel.STAGES) progress.returnToNow()
-        wasScrubbing = open == DockPanel.STAGES
+    LaunchedEffect(stages) {
+        if (wasScrubbing && !stages) progress.returnToNow()
+        wasScrubbing = stages
     }
-    fun morphOf(panel: DockPanel) = if (panel == DockPanel.LAYERS) layersMorph else stagesMorph
-    val morphVelocity = remember { FloatArray(2) }
-    LaunchedEffect(open, motion.reduced) {
-        val outgoing = DockPanel.entries.filter { it != open }.map { morphOf(it) }.filter { it.value > 0f }
-        if (motion.reduced) {
-            outgoing.forEach { it.snapTo(0f) }
-            open?.let { morphOf(it).snapTo(1f) }
-            return@LaunchedEffect
-        }
-        // A reversal mid-way keeps the glass's speed: a cancelled spring forgets it, so each glass carries its own.
-        fun velocityOf(glass: Animatable<Float, *>) = if (glass === layersMorph) 0 else 1
-        coroutineScope {
-            outgoing.forEach { glass ->
-                launch {
-                    val i = velocityOf(glass)
-                    glass.animateTo(0f, motion.morphClose(), initialVelocity = morphVelocity[i]) { morphVelocity[i] = velocity }
-                    morphVelocity[i] = 0f
-                }
-            }
-            open?.let { panel ->
-                outgoing.forEach { glass -> snapshotFlow { glass.value }.first { it <= MotionPolicy.MORPH_HANDOVER } }
-                val glass = morphOf(panel)
-                val i = velocityOf(glass)
-                // The incoming glass after a hand-over starts from rest; a reversal of the same glass keeps its speed.
-                if (outgoing.isNotEmpty()) morphVelocity[i] = 0f
-                glass.animateTo(1f, motion.morphOpen(), initialVelocity = morphVelocity[i]) { morphVelocity[i] = velocity }
-                morphVelocity[i] = 0f
-            }
-        }
-    }
-    // Every glass at home: only then do the pieces that stand above the dock (selection, hint) come back.
-    val docked by remember { derivedStateOf { layersMorph.value == 0f && stagesMorph.value == 0f } }
-    val toggle: (DockPanel) -> Unit = { panel ->
-        detailsOpen = false
-        costMenuOpen = false
-        openName = if (open == panel) null else panel.name
-    }
-    val costMorph = remember { Animatable(if (costMenuOpen) 1f else 0f) }
-    LaunchedEffect(costMenuOpen, motion.reduced) {
-        val to = if (costMenuOpen) 1f else 0f
-        // K1.6: a menu that has grown on into the entry card is not shrunk back — the card is that glass now.
-        if (motion.reduced || context.costCard.alive) costMorph.snapTo(to) else costMorph.animateTo(to, if (costMenuOpen) motion.morphOpen() else motion.morphClose())
-    }
-    if (!context.costsShown && costMenuOpen) LaunchedEffect(Unit) { costMenuOpen = false }
-    if (switcherAsked && costMenuOpen) LaunchedEffect(Unit) { costMenuOpen = false }
-    BackHandler(enabled = costMenuOpen) { costMenuOpen = false }
-
-    BackHandler(enabled = open != null) { openName = null }
-    BackHandler(enabled = open == null && detailsOpen) { detailsOpen = false }
+    BackHandler(enabled = stages) { foldStages() }
+    BackHandler(enabled = !stages && detailsOpen) { detailsOpen = false }
     // v3.56.0: back from inside a room is the way out of it, before it is a deselection
-    BackHandler(enabled = open == null && !detailsOpen && model.visitingRoomId != null) { model.leaveRoom(System.currentTimeMillis()) }
-    BackHandler(enabled = open == null && !detailsOpen && model.visitingRoomId == null && selected != null) { model.clearSelection() }
+    BackHandler(enabled = !stages && !detailsOpen && model.visitingRoomId != null) { model.leaveRoom(System.currentTimeMillis()) }
+    BackHandler(enabled = !stages && !detailsOpen && model.visitingRoomId == null && selected != null) { model.clearSelection() }
     // A look back at a stage is left before the app is: Back returns to the design or the saved state first.
-    BackHandler(enabled = open == null && !detailsOpen && selected == null && view?.previewStop != null) { progress.returnToNow() }
+    BackHandler(enabled = !stages && !detailsOpen && selected == null && view?.previewStop != null) { progress.returnToNow() }
     BackHandler(enabled = statistics != null, onBack = ::backFromStatistics)
     BackHandler(enabled = climateShown) { climateOpen = false }
     // Touching the house means being back on the house: a tap on the model closes an open panel.
@@ -480,8 +382,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
     val tapsSeen = remember { mutableIntStateOf(model.taps) }
     LaunchedEffect(model.taps) {
         if (model.taps > tapsSeen.intValue) {
-            openName = null
-            costMenuOpen = false
+            foldStages()
         }
         tapsSeen.intValue = model.taps
     }
@@ -513,12 +414,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         val margin = with(windowDensity) { Space.m.toPx() }
         val topInset = (chromeTop + margin + with(windowDensity) { Sizes.touch.toPx() }).roundToInt()
         // Keep the camera inset fixed while scrubbing.
-        val shelf = !sidePanel && maxHeight >= 560.dp && statisticsBook != null &&
-            !context.costs.readOnly && windowDensity.fontScale <= 1.35f
-        var measuredShelf by remember { mutableIntStateOf(0) }
-        val shelfHeight = if (shelf) with(windowDensity) {
-            if (measuredShelf > 0) measuredShelf.toDp() else 132.dp
-        } else Sizes.tile
+        val shelfHeight = if (stop == ShelfStop.HANDLE || statisticsBook == null) Sizes.touch else 120.dp
         val dockInset = (chromeBottom + with(windowDensity) { (shelfHeight + Space.m).toPx() }).roundToInt()
         // On its side the dock and its panels are a column at the start: the house is framed beside it, at rest and
         // with a panel open alike — the column's right edge from the window's, in the viewport's own pixels.
@@ -566,7 +462,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         }
         SideEffect {
             // The house holds still while something is open over it; it may turn again once all is closed.
-            model.turntablePaused = climateShown || statistics != null || open != null || details || sheet != null || costMenuOpen || context.costsOverlay
+            model.turntablePaused = climateShown || statistics != null || stages || details || sheet != null || context.costsOverlay
         }
         val climateMax = maxHeight * if (sidePanel) 0.85f else 0.58f
         val sheetMax = minOf(SHEET_MAX, maxHeight * 0.55f)
@@ -576,7 +472,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
             scene = scene,
             model = model,
             modifier = Modifier.fillMaxSize(),
-            modalChrome = climateShown || focus != null || costMenuOpen || context.costsOverlay || switcherOut,
+            modalChrome = climateShown || focus != null || context.costsOverlay || switcherOut,
             onStatisticsTap = if (focus == null) null else onTap@{ x, y ->
                 if (chartTap.consume(x, y) || !model.statisticsFloorReady) return@onTap
                 val at = focus.storey(choices) ?: return@onTap
@@ -599,7 +495,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
                 HouseStatistics(
                     model, scene, statisticsBook, choices, focus, ::focusStatistics, ::backFromStatistics, ::closeStatistics,
                     onEdit = context.costs::startEdit, onAdd = { context.costs.startNew(it) }, editable = !context.costs.readOnly, editing = context.costs.draft != null,
-                    onTop = { statisticsTop = it }, onBottom = { statisticsBottom = it }, onRight = { statisticsRight = it }, chartTap = chartTap,
+                    onTop = { statisticsTop = it }, onBottom = { statisticsBottom = it }, onRight = { statisticsRight = it }, chartTap = chartTap, amountOrigin = amountOrigin,
                 )
             }
             return@BoxWithConstraints
@@ -634,31 +530,12 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
             )
             val dockLeft = dock.left
             val dockW = dock.width
-            // The navigation row stays put while a panel rises from the selected third.
-            fun navSlot(index: Int): Rect {
-                val left = dockLeft + index * dockW / 3f
-                return Rect(left, dock.top, left + dockW / 3f, containerH)
-            }
-            val layersSlot = if (shelf) navSlot(0) else dock.layersSlot
-            val stagesSlot = if (shelf) navSlot(1) else dock.stagesSlot
-            // The keyboard lifts only the open panel: its foot stands above the keyboard's top, its height shrinks to fit.
             val keyboard = (WindowInsets.ime.getBottom(density) - chromeInsets.getBottom(density) - with(density) { Space.m.toPx() }).coerceAtLeast(0f)
-            fun clearOfKeyboard(f: PanelFrame): PanelFrame {
-                val reserve = if (shelf) with(density) { shelfHeight.toPx() } else 0f
-                val bottom = minOf(f.bottom, containerH - maxOf(keyboard, reserve) - gap)
-                return f.copy(bottom = bottom, maxHeight = (f.maxHeight - (f.bottom - bottom)).coerceAtLeast(tileH))
-            }
-            val layersFrame = clearOfKeyboard(dock.layersFrame)
-            val dockRemaining = { 1f - smoothstep(stagesMorph.value / 0.44f) }
-
-            // Upright, the details sheet takes the foot of the screen: the dock fades under it rather than vanishing.
             val dockVisible = !(details && !sidePanel)
-            val dockAlpha by animateFloatAsState(if (dockVisible) 1f else 0f, if (dockVisible) motion.enter() else motion.exit(), label = "dockAlpha")
-
             // Nothing stands at this point of the build: say so where the house would be.
             val empty = view?.frame?.visible?.isEmpty() == true
             AnimatedVisibility(
-                visible = empty && open == null && docked,
+                visible = empty && !stages,
                 enter = fadeIn(motion.enter()),
                 exit = fadeOut(motion.exit()),
                 modifier = Modifier.align(Alignment.Center).padding(horizontal = Space.xl),
@@ -699,21 +576,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
                     Modifier.graphicsLayer { alpha = 1f - switcherMorph.value.coerceIn(0f, 1f) },
                     verticalArrangement = Arrangement.spacedBy(Space.s),
                 ) {
-                    if (!shelf) statisticsBook?.let { book ->
-                        androidx.compose.runtime.key(book.houseId) {
-                            SpendingHeader(
-                                book.total, context.onOpenCostList, onStatistics = {
-                                    openName = null
-                                    detailsOpen = false
-                                    costMenuOpen = false
-                                    focusStatistics(StatisticsFocus())
-                                },
-                                readOnly = context.costs.readOnly,
-                                compact = headerWidth / density.fontScale < 280.dp,
-                            )
-                        }
-                    }
-                    if (!(sidePanel && open != null)) Box(Modifier.widthIn(max = pillWidth)) { StatusPill(context) }
+                    if (!(sidePanel && stages)) Box(Modifier.widthIn(max = pillWidth)) { StatusPill(context) }
                 }
             }
             Column(
@@ -725,36 +588,17 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
                 verticalArrangement = Arrangement.spacedBy(Space.s),
             ) {
                 val showClimate = {
-                    openName = null
+                    foldStages()
                     detailsOpen = false
-                    costMenuOpen = false
                     climateOpen = true
                 }
-                HeaderCapsule(model, onClimate = if (shelf) null else showClimate)
-                if (shelf && cinema && !climateShown && open == null && !details) {
-                    GlassSurface(bright = LocalSceneBright.current, tint = Palette.GlassNight, shape = RoundedCornerShape(Radius.pill)) {
-                        Row(Modifier.clickable(role = Role.Button, onClickLabel = stringResource(R.string.climate_title)) {
-                            showClimate()
-                        }.heightIn(min = Sizes.touch).padding(horizontal = Space.m),
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-                            val badge = if (model.climate.station != null && model.climate.report == null)
-                                R.string.climate_pending else model.viewer.weather.badge()
-                            Text(stringResource(badge), color = glassInk(), style = MaterialTheme.typography.labelLarge)
-                            Icon(ShellIcons.chevronDown, null, tint = glassMuted(), modifier = Modifier.size(Sizes.iconSmall))
-                        }
-                    }
-                }
+                HeaderCapsule(model, onClimate = showClimate)
             }
-
-            val viewer = model.viewer
-            val isolatedName = viewer.isolatedObjectId?.let { scene.objectById(it) }?.let { elementTitle(it) }
 
             // Above the dock, only while every glass is home: the chosen element's pill, or the gesture hint at first.
             // They stand on the dock's own column, so the foot of the screen reads as one stack.
             val dockLeftDp = with(density) { dockLeft.toDp() }
-            // K1: upright, the "+" tile stands at the end of this band; the pills above the dock leave it its place.
-            val fabReserve = if (context.costsShown && !sidePanel && !shelf) with(density) { (tileH + gap).toDp() } else 0.dp
-            val dockWidthDp = with(density) { dockW.toDp() } - fabReserve
+            val dockWidthDp = with(density) { dockW.toDp() }
             Column(
                 Modifier
                     .align(Alignment.BottomStart)
@@ -762,13 +606,13 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
                     .width(dockWidthDp),
             ) {
                 // They leave quickly (90 ms): a glass about to grow must not share the foot of the screen with them.
-                AnimatedVisibility(visible = hintShown && !model.touchExploration && selected == null && open == null && docked && !details, enter = fadeIn(motion.enter()), exit = fadeOut(motion.quickExit())) {
+                AnimatedVisibility(visible = hintShown && !model.touchExploration && selected == null && !stages && !details, enter = fadeIn(motion.enter()), exit = fadeOut(motion.quickExit())) {
                     GestureHint()
                 }
                 // The last element stays written while the pill fades out, so its exit is a fade, not an empty glass.
                 val lastSelected = remember { mutableStateOf(selected) }
                 if (selected != null) lastSelected.value = selected
-                AnimatedVisibility(visible = selected != null && open == null && docked && !details, enter = fadeIn(motion.enter()) + slideInVertically(motion.enter()) { it / 6 }, exit = fadeOut(motion.quickExit())) {
+                AnimatedVisibility(visible = selected != null && !stages && !details, enter = fadeIn(motion.enter()) + slideInVertically(motion.enter()) { it / 6 }, exit = fadeOut(motion.quickExit())) {
                     val chosen = selected ?: lastSelected.value
                     if (chosen != null) {
                         GlassSurface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(Radius.tile)) {
@@ -780,17 +624,13 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
                                     } else {
                                         storeyOf(scene, chosen)?.let { storeyText(it) }.orEmpty()
                                     },
-                                    onDetails = { detailsOpen = true; openName = null },
+                                    onDetails = { detailsOpen = true; foldStages() },
                                     onClear = { model.clearSelection() },
                                 )
-                                // v3.56.0: a room's own actions — its name is the owner's to give, and the camera can stand in it
                                 if (chosen.kind == "room") {
-                                    RoomActions(
-                                        visiting = model.visitingRoomId == chosen.id,
-                                        onRename = { renamingRoom = chosen.id },
-                                        onEnter = { model.visitRoom(chosen.id, System.currentTimeMillis()) },
-                                        onLeave = { model.leaveRoom(System.currentTimeMillis()) },
-                                    )
+                                    TextButton(onClick = { renamingRoom = chosen.id }, modifier = Modifier.heightIn(min = Sizes.touch)) {
+                                        Text(stringResource(R.string.room_rename), color = Palette.Ink)
+                                    }
                                 }
                             }
                         }
@@ -798,121 +638,21 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
                 }
             }
 
-            if (shelf && dockVisible && !climateShown && !railReplacesDock) {
+            if (dockVisible && !climateShown) {
+                val height = (containerH - headerBottom - gap - keyboard).coerceAtLeast(tileH)
                 HomeShelf(
-                    total = statisticsBook.total,
-                    dark = !LocalSceneBright.current,
-                    card = context.costCard,
-                    modifier = Modifier.align(Alignment.BottomCenter).width(with(density) { dockW.toDp() })
-                        .onSizeChanged { measuredShelf = it.height }
-                        .graphicsLayer { alpha = recede * dockRemaining() * (1f - switcherMorph.value.coerceIn(0f, 1f)) }
-                        .then(if (stagesOut) Modifier.clearAndSetSemantics { }.blockInput() else Modifier),
-                    active = open,
-                    onList = { openName = null; context.onOpenCostList() },
-                    onAdd = { openName = null; context.onAddCost() },
-                    onView = { toggle(DockPanel.LAYERS) }, onStages = { toggle(DockPanel.STAGES) },
-                    onStats = { openName = null; focusStatistics(StatisticsFocus()) },
-                )
-            }
-            val restAlpha = { if (shelf) 0f else recede * dockAlpha * dockRemaining() }
-            if (!railReplacesDock) DockGlass(
-                shelf = shelf,
-                panel = DockPanel.LAYERS,
-                morph = layersMorph,
-                open = open,
-                slot = layersSlot,
-                frame = layersFrame,
-                restAlpha = restAlpha,
-                tile = { LayersTileContent(viewer, isolatedName, interactive = dockVisible && !stagesOut, onOpen = { toggle(DockPanel.LAYERS) }, view = model.shownView) },
-                content = {
-                    LayersPanel(
-                        scene = scene,
-                        state = viewer,
-                        shownView = model.shownView,
-                        wide = with(density) { layersFrame.width.toDp() } >= WIDE_CARDS,
-                        onVisibility = { model.setVisibility(it) },
-                        onShowAll = { model.showAll() },
-                        onPreset = {
-                            model.applyPreset(it, System.currentTimeMillis())
-                            openName = null
-                        },
-                        onClose = { openName = null },
-                        rooms = model.rooms,
-                        visitingRoomId = model.visitingRoomId,
-                        onRoom = {
-                            model.visitRoom(it, System.currentTimeMillis())
-                            openName = null
-                        },
-                    )
-                },
-            )
-            if (!shelf && !railReplacesDock) {
-                GlassSurface(
-                    Modifier.align(Alignment.BottomStart).padding(start = with(density) { stagesSlot.left.toDp() })
-                        .width(with(density) { stagesSlot.width.toDp() }).height(Sizes.tile)
-                        .graphicsLayer { alpha = restAlpha() },
-                    shape = RoundedCornerShape(Radius.tile), tint = Palette.GlassNight, bright = LocalSceneBright.current,
-                ) {
-                    StagesTileContent(view, interactive = dockVisible && !stagesOut,
-                        onOpen = { toggle(DockPanel.STAGES) }, onReturn = { progress.returnToNow() })
-                }
-            }
-            if (stagesOut) {
-                val railReady by remember { derivedStateOf { stagesMorph.value >= 0.95f } }
-                val height = minOf(dock.stagesFrame.maxHeight + tileH, containerH - headerBottom - gap - keyboard)
-                    .coerceAtLeast(tileH)
-                StageStrip(
-                    progress = progress, onClose = { openName = null },
-                    active = open == DockPanel.STAGES && railReady,
-                    unfold = { stagesMorph.value },
-                    origin = (stagesSlot.center.x - dockLeft) / dockW.coerceAtLeast(1f),
+                    total = statisticsBook?.total, readOnly = context.costs.readOnly,
+                    card = context.costCard, progress = progress, stop = stop, onStop = { stop = it },
                     modifier = Modifier.align(Alignment.BottomStart)
                         .padding(start = dockLeftDp, bottom = with(density) { keyboard.toDp() })
-                        .width(with(density) { dockW.toDp() })
-                        .heightIn(max = with(density) { height.toDp() }),
+                        .width(dockWidthDp).heightIn(max = with(density) { height.toDp() })
+                        .graphicsLayer { alpha = recede * (1f - switcherMorph.value.coerceIn(0f, 1f)) },
+                    onAmount = { amountOrigin = it },
+                    onList = { foldStages(); context.onOpenCostList() },
+                    onAdd = { foldStages(); context.onAddCost() },
+                    onStats = { foldStages(); detailsOpen = false; focusStatistics(StatisticsFocus()) },
                 )
             }
-
-            // K1: the "+" tile at the end, above the dock (beside it on a phone on its side), growing as the same
-            // glass into the small cost menu. It steps aside while a dock panel or the details are open.
-            val fabVisible = !shelf && context.costsShown && !context.costs.readOnly && !context.costCard.alive && (costMenuOpen || (open == null && docked && !details))
-            val fabSlot = if (!fabVisible) {
-                Rect.Zero
-            } else {
-                val top = if (sidePanel) containerH - tileH else dock.top - gap - tileH
-                Rect(containerW - tileH, top, containerW, top + tileH)
-            }
-            val menuW = minOf(containerW, with(density) { COST_MENU_WIDTH.toPx() })
-            val fabFrame = PanelFrame(containerW - menuW, fabSlot.bottom, menuW, (fabSlot.bottom - headerBottom - gap).coerceAtLeast(tileH))
-            val fabTileShown by remember { derivedStateOf { costMorph.value < 1f } }
-            val fabMenuShown by remember(costMenuOpen) { derivedStateOf { costMenuOpen || costMorph.value > 0f } }
-            if (!shelf) MorphSurface(
-                progress = { costMorph.value },
-                tile = fabSlot,
-                frame = fabFrame,
-                tileShown = fabTileShown,
-                panelShown = fabMenuShown,
-                tileContent = {
-                    CostFabTile(onOpen = {
-                        openName = null
-                        detailsOpen = false
-                        costMenuOpen = true
-                    })
-                },
-                panelContent = {
-                    CostMenu(
-                        onAdd = {
-                            costMenuOpen = false
-                            context.onAddCost()
-                        },
-                        onClose = { costMenuOpen = false },
-                    )
-                },
-                restAlpha = { recede },
-                onGlass = { rect, p -> context.costCard.seen(rect, p) },
-                brightTile = true,
-                brightPanel = true,
-            )
         }
 
         // Measure the sheet once at its final size. Only the transform changes on opening.
@@ -1050,42 +790,6 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
             )
         }
     }
-}
-
-/**
- * One tile of the dock and the panel it grows into, as one [MorphSurface].
- * The tile's words are composed until the panel stands fully open; the
- * panel's from the moment it is asked for until it has shrunk back — read
- * through derived state, so a frame of the morph recomposes nothing here.
- */
-@Composable
-private fun DockGlass(
-    shelf: Boolean,
-    panel: DockPanel,
-    morph: Animatable<Float, *>,
-    open: DockPanel?,
-    slot: Rect,
-    frame: PanelFrame,
-    restAlpha: () -> Float,
-    tile: @Composable () -> Unit,
-    content: @Composable () -> Unit,
-) {
-    val asked = open == panel
-    val tileShown by remember { derivedStateOf { morph.value < 1f } }
-    val panelShown by remember(asked) { derivedStateOf { asked || morph.value > 0f } }
-    if (shelf && !panelShown) return
-    MorphSurface(
-        progress = { morph.value },
-        tile = slot,
-        frame = frame,
-        tileShown = !shelf && tileShown,
-        panelShown = panelShown,
-        tileContent = tile,
-        panelContent = content,
-        restAlpha = restAlpha,
-        brightTile = LocalSceneBright.current,
-        brightPanel = LocalSceneBright.current,
-    )
 }
 
 /**
@@ -1296,6 +1000,24 @@ private fun MoreMenu(model: PreviewViewModel, onClimate: (() -> Unit)?) {
                     style = MaterialTheme.typography.bodySmall, modifier = Modifier.widthIn(max = 280.dp).padding(16.dp))
                 return@DropdownMenu
             }
+            Row(Modifier.fillMaxWidth().padding(horizontal = Space.s).selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+                for (choice in HouseView.entries) {
+                    val selected = !model.viewer.isIsolating && model.viewer.visibility == choice.mode
+                    Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
+                        .background(if (selected) Palette.AccentWash else Color.Transparent)
+                        .selectable(selected, role = Role.RadioButton) {
+                            model.setVisibility(choice.mode)
+                            expanded = false
+                        }.heightIn(min = 70.dp).padding(vertical = Space.s),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(Space.xs, Alignment.CenterVertically)) {
+                        val ink = if (selected) Palette.Accent else Palette.Ink
+                        Icon(choice.mode.mark(), null, tint = ink, modifier = Modifier.size(Sizes.icon))
+                        Text(stringResource(choice.label), style = MaterialTheme.typography.labelMedium, color = ink)
+                    }
+                }
+            }
             if (model.viewer.presentation == PresentationMode.CINEMATIC && onClimate != null) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.climate_title), style = MaterialTheme.typography.bodyLarge) },
@@ -1334,7 +1056,7 @@ private fun MoreMenu(model: PreviewViewModel, onClimate: (() -> Unit)?) {
                 text = {
                     Column {
                         Text(stringResource(R.string.menu_replay_build), style = MaterialTheme.typography.bodyLarge)
-                        val note = if (!model.canReplayEntrance) R.string.menu_turntable_held_motion else if (!model.aliveOn) R.string.menu_replay_build_turns_alive else null
+                        val note = if (!model.canReplayEntrance) R.string.menu_turntable_held_motion else null
                         note?.let { Text(stringResource(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
                 },
@@ -1558,20 +1280,6 @@ private fun SelectionRow(name: String, detail: String, onDetails: () -> Unit, on
         val clear = stringResource(R.string.selection_clear)
         IconButton(onClick = onClear, modifier = Modifier.size(Sizes.touch).semantics { contentDescription = clear }) {
             Icon(ShellIcons.close, contentDescription = null, tint = Palette.InkMuted, modifier = Modifier.size(Sizes.iconSmall))
-        }
-    }
-}
-
-/** v3.56.0: what can be done with a room: name it, stand in it, leave it. */
-@Composable
-private fun RoomActions(visiting: Boolean, onRename: () -> Unit, onEnter: () -> Unit, onLeave: () -> Unit) {
-    Box(Modifier.fillMaxWidth().height(1.dp).background(Palette.Hairline))
-    Row(Modifier.padding(horizontal = Space.s), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-        TextButton(onClick = if (visiting) onLeave else onEnter, modifier = Modifier.heightIn(min = Sizes.touch)) {
-            Text(stringResource(if (visiting) R.string.room_leave else R.string.room_enter), color = Palette.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        TextButton(onClick = onRename, modifier = Modifier.heightIn(min = Sizes.touch)) {
-            Text(stringResource(R.string.room_rename), color = Palette.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

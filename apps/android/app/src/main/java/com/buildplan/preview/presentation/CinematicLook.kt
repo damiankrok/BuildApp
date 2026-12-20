@@ -196,7 +196,7 @@ object CinematicLook {
         skyDisplayGain = SKY_DISPLAY_GAIN,
         reflectionSize = 128,
         reflectionLevels = 5,
-        skyboxSize = 128,
+        skyboxSize = 256,
     )
 
     /** The fallback: half the bloom's resolution, a level less, LOW occlusion, plain PCF shadows, half-size sky textures. */
@@ -206,7 +206,7 @@ object CinematicLook {
         shadowFilter = ShadowFilter.PCF,
         reflectionSize = 64,
         reflectionLevels = 4,
-        skyboxSize = 64,
+        skyboxSize = 128,
     )
 
     /**
@@ -259,7 +259,7 @@ object CinematicLook {
                 clock != null || dusk -> if (dusk) duskSky else dayFill
                 else -> SKY
             },
-            showSun = !cloudy && (clock == null || clock.source != null),
+            showSun = !cloudy && !night && (clock == null || clock.sun.altitude > 0),
         )
         return PresentationLook(
             background = sky.horizon.copyOf(),

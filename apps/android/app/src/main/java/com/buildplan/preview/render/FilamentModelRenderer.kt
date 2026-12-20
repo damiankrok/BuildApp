@@ -111,6 +111,8 @@ class FilamentModelRenderer(
     private val translucentMaterial: Material = loadMaterial("materials/translucent.filamat")
     /** v3.58.0: the opaque surface for meshes made of pieces (tiles, boards, slabs): each piece moves as one. */
     private val piecesMaterial: Material = loadMaterial("materials/pieces.filamat")
+    private var atmosphere: Atmosphere? = null
+    private var airMaterial: Material? = null
     private val plumeMaterial = loadMaterial("materials/plume.filamat")
     private val lineMaterial: Material = loadMaterial("materials/line.filamat")
     private val colorGrading: ColorGrading = ColorGrading.Builder().toneMapper(ToneMapper.ACESLegacy()).build(engine)
@@ -790,18 +792,19 @@ class FilamentModelRenderer(
         }
     }
 
-    /**
-     * Show the scenery where it belongs and move it to [clockMs] of the house's clock: in a look that lays a ground,
-     * while the whole design is shown (not a stage of the build, not one isolated element), and only when [enabled]
-     * (the owner's "Żywy dom"). Where it is shown, the look's flat ground sheet gives way to the base. True when a
-     * frame is needed.
-     */
+    /** The island stays in place during construction and while the idle clock is paused. */
     fun setScenery(enabled: Boolean, clockMs: Long, nowMs: Long, instant: Boolean = false): Boolean {
         val state = currentState ?: return false
         val items = scenery ?: return false
-        val show = enabled && state.presentation.showsScenery && lookHasGround && state.construction == null && !state.isIsolating
-        val changed = items.update(engine, filamentScene, show, clockMs, nowMs)
-        val reveal = show && items.established
+        val show = enabled && state.presentation.showsScenery && lookHasGround && !state.isIsolating
+        val changed = items.update(engine, filamentScene, show, clockMs)
+        val island = if (show && state.presentation == PresentationMode.CINEMATIC) estate?.garden else null
+        if (island != null && atmosphere == null) {
+            val material = airMaterial ?: loadMaterial("materials/atmosphere.filamat").also { airMaterial = it }
+            atmosphere = Atmosphere(engine, filamentScene, material)
+        }
+        val air = atmosphere?.update(island, uploadedScene?.bounds?.radius ?: 1.0, state.weather, clockMs, nowMs) ?: false
+        val reveal = show
         val lotChanged = estate?.update(reveal && state.visibility == VisibilityMode.ALL,
             exteriorOn && Circuit.FENCE !in switchedOff, tint, lampLevels, state.presentation == PresentationMode.CINEMATIC &&
                 state.weather.sky == com.buildplan.preview.presentation.SkyCondition.SNOW, nowMs, instant) ?: false
@@ -818,7 +821,7 @@ class FilamentModelRenderer(
             groundShown = sheetWanted
             return true
         }
-        return changed || gardenChanged || lotChanged
+        return changed || gardenChanged || lotChanged || air
     }
 
     /** v3.56.0: where the objects coming into view or answering a touch stand now (`presentation.ObjectLift`). */
@@ -890,13 +893,21 @@ class FilamentModelRenderer(
     }
 
     private var rippleRoof: SceneObject? = null
+    private var wavingRoof: SceneObject? = null
     private var rippleAt = RoofRipple.REST
 
     private var rippleLit = false
 
-    internal fun setRoofRipple(progress: Float): Boolean {
+    internal fun setRoofRipple(progress: Float, target: String?): Boolean {
         if (rippleAt == RoofRipple.REST && progress == RoofRipple.REST) return false
-        val roof = rippleRoof ?: return false
+        val roof = target?.let { uploadedScene?.objectById(it) } ?: rippleRoof ?: return false
+        val old = wavingRoof
+        val reset = if (old != null && old !== roof) wave(old, RoofRipple.REST) else false
+        wavingRoof = if (progress == RoofRipple.REST) null else roof
+        return wave(roof, progress) || reset
+    }
+
+    private fun wave(roof: SceneObject, progress: Float): Boolean {
         val obj = model?.byId?.get(roof.id) ?: return false
         val cover = obj.cover ?: return false
         val active = roof.id in visibleNow && roof.id !in roofBuildsNow && progress != RoofRipple.REST
@@ -1182,6 +1193,7 @@ class FilamentModelRenderer(
         rippleLit = false
         exteriorOn = false
         rippleRoof = null
+        wavingRoof = null
         rippleAt = RoofRipple.REST
         garageFaces.clear()
         receivers.clear()
@@ -1195,6 +1207,8 @@ class FilamentModelRenderer(
         serviceLevel = null
         serviceRuns = emptyMap()
         serviceMeshes.clear()
+        atmosphere?.destroy()
+        atmosphere = null
         smoke?.destroy(engine, filamentScene)
         smoke = null
         model?.let { entities ->
@@ -1250,6 +1264,8 @@ class FilamentModelRenderer(
         skybox?.let { engine.destroySkybox(it) }
         engine.destroyMaterial(opaqueMaterial)
         engine.destroyMaterial(translucentMaterial)
+        airMaterial?.let { engine.destroyMaterial(it) }
+        airMaterial = null
         engine.destroyMaterial(plumeMaterial)
         engine.destroyMaterial(piecesMaterial)
         engine.destroyMaterial(lineMaterial)

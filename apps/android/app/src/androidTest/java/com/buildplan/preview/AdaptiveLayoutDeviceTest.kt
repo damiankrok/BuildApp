@@ -83,22 +83,16 @@ class AdaptiveLayoutDeviceTest {
         assertTrue("the capture is landscape", shot.width > shot.height)
         evidence.assertHouseInsideFreeArea(preview, shot, "landscape house now")
 
-        // Cycle 1, C1-02: on the short screen the timeline stops beside the rail — "Dopasuj" is not under it.
-        val fit = compose.onNode(hasText(evidence.string(R.string.tool_fit)) and hasClickAction()).fetchSemanticsNode().boundsInRoot
+        compose.onNode(hasContentDescription(evidence.string(R.string.shelf_stages))).performClick()
+        evidence.awaitNode(hasContentDescription(evidence.string(R.string.timeline_rule_description)))
+        val fit = compose.onNode(hasContentDescription(evidence.string(R.string.tool_fit))).fetchSemanticsNode().boundsInRoot
         val rule = compose.onNode(hasContentDescription(evidence.string(R.string.timeline_rule_description))).fetchSemanticsNode().boundsInRoot
-        val toggle = compose.onNode(hasContentDescription(evidence.string(R.string.timeline_expand))).fetchSemanticsNode().boundsInRoot
-        evidence.fact("rail Fit / rule / toggle bounds", "$fit / $rule / $toggle")
-        assertFalse("the timeline's rule overlaps Dopasuj", fit.overlaps(rule))
-        assertFalse("the timeline's toggle overlaps Dopasuj", fit.overlaps(toggle))
-
-        // A pane open on the short screen never lies under the timeline (cycle 3, H-02): the bottom stack
-        // ends before it, and every row of the pane can be tapped.
-        compose.onNode(hasText(evidence.string(R.string.dock_view_caption)) and hasClickAction()).performClick()
+        assertFalse("the timeline overlaps the fit button", fit.overlaps(rule))
+        compose.onNode(hasContentDescription(evidence.string(R.string.header_more))).performClick()
         evidence.awaitNode(hasText(evidence.string(R.string.layer_roof_off)) and hasClickAction())
         val option = compose.onNode(hasText(evidence.string(R.string.layer_roof_off)) and hasClickAction()).fetchSemanticsNode().boundsInRoot
-        val ruleUnderPane = compose.onNode(hasText(evidence.string(R.string.dock_view_caption)) and hasClickAction()).fetchSemanticsNode().boundsInRoot
-        evidence.fact("layers pane option / rule bounds", "$option / $ruleUnderPane")
-        assertFalse("the dock overlaps the open pane", option.overlaps(ruleUnderPane))
+        val whole = compose.onNode(hasText(evidence.string(R.string.view_whole)) and hasClickAction()).fetchSemanticsNode().boundsInRoot
+        assertFalse("the two view choices overlap", option.overlaps(whole))
         evidence.settleFrames(now)
         evidence.capture("06-layers-pane")
         Espresso.pressBack()
