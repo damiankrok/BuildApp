@@ -130,7 +130,7 @@ internal object SwitcherLayout {
  * closes the list. Drawn by the list's own progress; it answers the finger only while the list is asked for.
  */
 @Composable
-internal fun SwitcherShade(morph: Animatable<Float, *>, asked: Boolean, onClose: (Offset) -> Unit) {
+internal fun SwitcherShade(morph: Animatable<Float, *>, asked: Boolean, onClose: (Offset?) -> Unit) {
     Box(
         Modifier
             .fillMaxSize()
@@ -156,7 +156,7 @@ internal fun SwitcherShade(morph: Animatable<Float, *>, asked: Boolean, onClose:
     )
     // Back closes the list before anything under it (a selection, a panel): composed only while it is asked for,
     // so its handler is the newest and answers first.
-    if (asked) BackHandler(onBack = onClose)
+    if (asked) BackHandler { onClose(null) }
 }
 
 /** The stable heading stays in reach while the entire body scrolls above the keyboard. */

@@ -691,7 +691,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
                 keyboardTop = if (ime > chromeBottom) hostH - ime else null,
             )
             SwitcherShade(switcherMorph, switcherAsked) { tap ->
-                if (tap.x in pill.left..pill.right && tap.y in head..(head + pillSize.height)) model.logoWave()
+                if (tap != null && tap.x in pill.left..pill.right && tap.y in head..(head + pillSize.height)) model.logoWave()
                 onCloseSheet()
             }
             GlassSurface(
