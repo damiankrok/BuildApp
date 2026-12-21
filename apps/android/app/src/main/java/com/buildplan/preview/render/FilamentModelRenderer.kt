@@ -296,6 +296,7 @@ class FilamentModelRenderer(
         // Full resolution, always (round D). Render on demand draws a still house for seconds or minutes
         // from its last few frames; with dynamic resolution that last frame kept whatever scale the burst
         // ended at, so the same pose looked crisp once and soft the next time, and the slow turn pulsed.
+        // Only CINEMATIC scales, and only while the camera travels (`setMoving`, `RenderBudget`).
         view.dynamicResolutionOptions = View.DynamicResolutionOptions().apply { enabled = false }
         // The tone curve, named rather than inherited from the engine's default, so the look (and the
         // measured backdrop) cannot change with a Filament upgrade. The same curve as before: ACES (legacy).
@@ -400,6 +401,7 @@ class FilamentModelRenderer(
         lights.setSunHaloFalloff(sun, volume.sunHaloFalloff)
         panoramaStep = -1
         volumeShown = true
+        applyBudget()
     }
 
     /** Back to the plain environment every other look has: its skybox, harmonics, ACES curve, no bloom, no vignette, PCF. */
@@ -420,6 +422,7 @@ class FilamentModelRenderer(
         view.fogOptions = View.FogOptions()
         panoramaStep = -1
         volumeShown = false
+        applyBudget()
     }
 
     /**
@@ -1188,8 +1191,36 @@ class FilamentModelRenderer(
         viewportWidth = max(1, width)
         viewportHeight = max(1, height)
         view.viewport = Viewport(0, 0, viewportWidth, viewportHeight)
+        applyBudget()
         diagnostics.viewportWidth = width
         diagnostics.viewportHeight = height
+    }
+
+    private var moving = false
+    private var budget: RenderBudget? = null
+
+    /** Tell the renderer whether the picture is travelling. True when the resolution changed and a frame is due. */
+    fun setMoving(now: Boolean): Boolean {
+        if (moving == now) return false
+        moving = now
+        return applyBudget()
+    }
+
+    private fun applyBudget(): Boolean {
+        val next = if (volumeShown) RenderBudget.of(viewportWidth, viewportHeight, moving) else null
+        if (next == budget) return false
+        budget = next
+        view.dynamicResolutionOptions = View.DynamicResolutionOptions().apply {
+            enabled = next != null && next.min < 1f
+            homogeneousScaling = true
+            if (next != null) {
+                minScale = next.min
+                maxScale = next.max
+            }
+            quality = View.QualityLevel.MEDIUM
+            sharpness = 0.6f
+        }
+        return true
     }
 
     // -----------------------------------------------------------------------
@@ -2002,9 +2033,7 @@ class ModelEntities(
                 wall.addFacade(band)
                 model.facadeEntities.add(band)
             }
-            val look = PresentationLook.model(RenderStyle.CONSTRUCTION)
-            model.applyAppearance(engine, scene, PresentationMode.MODEL, RenderStyle.CONSTRUCTION, look)
-            model.inkEdges(look, null)
+            // The first `setState` gives every surface the look actually shown, before any of them enters the scene.
             return model
         }
 

@@ -268,33 +268,26 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         noteInteraction(System.currentTimeMillis())
     }
 
-    /**
-     * Guest mode (OWNER, 2026-12-04: "ładną apkę tylko z Marcówkami z ukrytą opcją analizy i zmiany domu, chcę komuś
-     * wysłać, aby obejrzał dom"): the app shows the showcase house alone — no house menu, no source sheet, no analysis,
-     * no status about analyses. Everything stays in the build; a long press on the house pill turns it on and off.
-     * Off by default since v3.64.1 (OWNER, 2026-12-04: "wracamy do normalnej wersji, z wyborem domów"); the key is
-     * new, so a phone that had APK 1386's default does not stay in guest mode.
-     */
-    var guestMode by mutableStateOf(prefs.getBoolean(KEY_GUEST, false))
-        private set
-
-    fun switchGuestMode(on: Boolean) {
-        if (guestMode == on) return
-        guestMode = on
-        prefs.edit().putBoolean(KEY_GUEST, on).apply()
-        if (on) showcase?.let { entry -> if (scene?.key != entry.key) open(entry, chosen = false) }
-    }
-
     internal val climate = ClimateSettings(prefs)
 
-    private suspend fun prepareSky(weather: com.buildplan.preview.presentation.HouseWeather) {
-        if (viewer.presentation != PresentationMode.CINEMATIC) return
-        val volume = com.buildplan.preview.presentation.CinematicLook.look(viewer.effects, weather).volume ?: return
+    private suspend fun prepareSky(
+        weather: com.buildplan.preview.presentation.HouseWeather,
+        mode: PresentationMode = viewer.presentation,
+        effects: com.buildplan.preview.presentation.EffectsQuality = viewer.effects,
+    ) {
+        if (mode != PresentationMode.CINEMATIC) return
+        val volume = com.buildplan.preview.presentation.CinematicLook.look(effects, weather).volume ?: return
         withContext(Dispatchers.Default) {
             // The cloud deck, the spires and the springs are generated and packed here, never on the UI thread.
             com.buildplan.preview.render.SeaBuffers.warm()
             com.buildplan.preview.render.BackdropPixels.of(volume)
+            com.buildplan.preview.render.SkyLight.of(volume)
         }
+    }
+
+    /** The cinematic look's heavy numbers, computed ahead of a likely choice; a second call finds them ready. */
+    fun warmCinematic() {
+        viewModelScope.launch { prepareSky(viewer.weather, PresentationMode.CINEMATIC) }
     }
 
     internal suspend fun applyWeather(next: com.buildplan.preview.presentation.HouseWeather) {
@@ -307,13 +300,15 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     }
 
     init {
+        // Up to 1412 a long press on the logo hid the costs and the house list for good. Forget it on every phone.
+        prefs.edit().remove(KEY_GUEST).apply()
         viewer = viewer.copy(
             grid = prefs.getBoolean(KEY_GRID, false),
             weather = climate.resolved(java.time.Instant.now()),
             presentation = StartLook.of(prefs.getString(KEY_LOOK, null)),
             effects = StartEffects.of(prefs.getString(KEY_EFFECTS, null), lowRamDevice()),
         )
-        (StartChoice.of(scenes, if (guestMode) showcase?.key else lastChosen()))?.let { open(it, chosen = false) }
+        (StartChoice.of(scenes, lastChosen()))?.let { open(it, chosen = false) }
             ?: run { screen = ScreenState.Failed("no scene bundles in this build", null) }
     }
 
@@ -655,6 +650,9 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     private var glideYaw = 0.0
     private var glidePitch = 0.0
     private var gliding = false
+
+    /** The picture is travelling: a finger, a fling or a camera flight — not the house's own slow life. */
+    internal val cameraMoving: Boolean get() = manipulating || gliding || animation != null
 
     /** A one-finger turn was released while moving: the house glides on and comes to rest (never with animations off). */
     fun fling(yawDegPerS: Double, pitchDegPerS: Double) {
@@ -1855,7 +1853,26 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
 
     private var lookToRemember: PresentationMode? = null
 
+    private var lookChange: Job? = null
+    private var lookAsked by mutableStateOf<PresentationMode?>(null)
+
+    /** The look the owner chose: marked at once, while its sky may still be computing. */
+    val chosenLook: PresentationMode get() = lookAsked ?: viewer.presentation
+
+    /** The cinematic sky and clouds are computed on a worker first, so the switch itself never holds a frame. */
     fun setPresentation(mode: PresentationMode) {
+        if (chosenLook == mode) return
+        lookChange?.cancel()
+        lookAsked = mode
+        if (mode != PresentationMode.CINEMATIC) return showLook(mode)
+        lookChange = viewModelScope.launch {
+            prepareSky(viewer.weather, mode)
+            showLook(mode)
+        }
+    }
+
+    private fun showLook(mode: PresentationMode) {
+        lookAsked = null
         if (viewer.presentation == mode) return
         lookToRemember = mode
         viewer = viewer.withPresentation(mode)
@@ -1874,10 +1891,16 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
 
     /** The HDR look's effects (full, or lighter for a weaker phone), remembered for the next start. */
     fun setEffects(quality: com.buildplan.preview.presentation.EffectsQuality) {
-        if (viewer.effects == quality) return
-        viewer = viewer.withEffects(quality)
+        effectsChange?.cancel()
         prefs.edit().putString(KEY_EFFECTS, quality.name).apply()
+        if (viewer.effects == quality) return
+        effectsChange = viewModelScope.launch {
+            prepareSky(viewer.weather, effects = quality)
+            viewer = viewer.withEffects(quality)
+        }
     }
+
+    private var effectsChange: Job? = null
 
     /** A phone the platform itself calls low on memory starts the HDR look with the lighter effects. */
     private fun lowRamDevice(): Boolean =
@@ -1923,6 +1946,8 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
 
         /** v3.56.0: whether the house does things by itself (the entrance, the sway, the sun, the openings). */
         const val KEY_ALIVE = "aliveHouse"
+
+        /** The removed guest mode's record (APK 1386–1412): only ever deleted. */
         const val KEY_GUEST = "guestModeV2"
 
         /** v3.57.0: the scenery moves at most this often. */

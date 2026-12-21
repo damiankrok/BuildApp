@@ -9,6 +9,7 @@ import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -19,7 +20,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.pointer.pointerInput
@@ -84,6 +84,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -96,6 +97,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.buildplan.preview.R
 import com.buildplan.preview.presentation.PresentationMode
@@ -147,12 +149,12 @@ private fun HouseWorkspaceContent(
     // A model kept with limitations is said once per house per process, on the status pill; after that the
     // fact stays in the menu and on the source sheet (cycle 1, P1-2).
     var limitedSeen by rememberSaveable { mutableStateOf("") }
-    // K1: the cost list, an in-window modal sheet (the entry card and the notice stand over it); hidden for a guest.
+    // K1: the cost list, an in-window modal sheet (the entry card and the notice stand over it); hidden where costs are not kept.
     var costListOpen by rememberSaveable { mutableStateOf(false) }
     // Keep the same loader until the saved construction state is known. A finished house must
     // never flash before a foundation-only record, even on a slow filesystem.
     val waitingForProgress = model.screen is ScreenState.Ready && progress.session?.scene !== model.scene
-    val costsShown = !model.guestMode && costs.enabled && model.screen is ScreenState.Ready && !waitingForProgress
+    val costsShown = costs.enabled && model.screen is ScreenState.Ready && !waitingForProgress
     // The "+" glass the entry card grows out of.
     val costCard = remember { CostCardLink() }
     val backdrop = if (android.os.Build.VERSION.SDK_INT >= 31) {
@@ -227,22 +229,19 @@ private fun HouseWorkspaceContent(
         }
     }
     }
-    // Guest mode: the house alone — no house menu, no source, no gallery (a stale request simply closes).
-    val barred = model.guestMode && (sheet == Sheet.MENU || sheet == Sheet.SOURCE || sheet == Sheet.GALLERY)
-    if (barred) LaunchedEffect(sheet) { onCloseSheet() }
-    when (if (barred) null else sheet) {
+    when (sheet) {
         // The stages are the Etapy panel now: the workspace opens it (and closes this request) itself.
         null, Sheet.STAGES, Sheet.COSTS -> Unit
         // H1: over an open house the menu is the house pill's own glass list (ReadyWorkspace); the sheet only where
-        // there is no pill.
-        Sheet.MENU -> if (model.screen !is ScreenState.Ready) HouseMenuSheet(
+        // there is no pill for good — a house that failed. While one loads, nothing slides in from below: the request
+        // waits for the house and its own list. The looks (TOOLS) are a page of that same list.
+        Sheet.MENU, Sheet.TOOLS -> if (model.screen is ScreenState.Failed) HouseMenuSheet(
             model, analyzer, onDismiss = onCloseSheet, onPick = { onOpenHouse(it.key) },
             onAnalyze = onAnalyze, onOpenSheet = onOpenSheet,
             costsSummary = costsSummary(costs, costsShown),
         )
         Sheet.SOURCE -> SourceSheet(model, analyzer, progress, onDismiss = onCloseSheet, onAnalyze = onAnalyze)
         Sheet.GALLERY -> DevelopmentGallerySheet(model, onDismiss = onCloseSheet, onPick = { onOpenHouse(it.key) })
-        Sheet.TOOLS -> LooksSheet(model, onDismiss = onCloseSheet)
     }
 }
 
@@ -265,7 +264,7 @@ private class Context(
     val limitedSeen: Set<String>,
     val onLimitedSeen: (String) -> Unit,
     val costs: CostsViewModel,
-    /** K1: the counter and the "+" stand over the house (a house whose costs are kept, not in guest mode). */
+    /** K1: the counter and the "+" stand over the house (a house whose costs are kept). */
     val costsShown: Boolean,
     /** The cost list or the entry card is open over the house. */
     val costsOverlay: Boolean,
@@ -303,20 +302,23 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         model.showStatistics(next.storey(choices), next.roomId?.let(choices.plan::region)?.region, next.pie(scene, choices), System.currentTimeMillis())
         statistics = next
     }
+    // The statistics glass first folds back into the amount it grew out of; only then the chrome returns.
+    var statisticsLeaving by remember(scene) { mutableStateOf(false) }
     fun closeStatistics() {
+        statisticsLeaving = false
         statistics = null
         model.closeStatistics(System.currentTimeMillis())
     }
     fun backFromStatistics() {
         val parent = statistics?.parent()
-        if (parent == null) closeStatistics() else focusStatistics(parent)
+        if (parent == null) statisticsLeaving = true else focusStatistics(parent)
     }
     DisposableEffect(scene, model) {
         onDispose { model.closeStatistics(System.currentTimeMillis()) }
     }
     LaunchedEffect(statisticsBook, sheet, context.costs.readOnly) {
         val saved = statistics
-        if (sheet != null || model.guestMode || context.costs.readOnly) closeStatistics()
+        if (sheet != null || context.costs.readOnly) closeStatistics()
         else if (saved != null && statisticsBook != null && !model.statisticsOpen) {
             model.showStatistics(saved.storey(choices), saved.roomId?.let(choices.plan::region)?.region,
                 saved.pie(scene, choices), System.currentTimeMillis())
@@ -332,11 +334,15 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
     val motion = LocalMotionPolicy.current
 
     // Keep the single brand mark in place through open, close and reversals.
-    val switcherAsked = sheet == Sheet.MENU && !model.guestMode
+    val switcherAsked = sheet == Sheet.MENU || sheet == Sheet.TOOLS
+    // One glass, two pages: the houses and the looks. A closing list keeps the page it closed on.
+    val lastPage = remember { arrayOf(Sheet.MENU) }
+    if (switcherAsked && sheet != null) lastPage[0] = sheet
+    val switcherPage = lastPage[0]
     val switcherMorph = remember { Animatable(if (switcherAsked) 1f else 0f) }
     LaunchedEffect(switcherAsked, motion.reduced) {
         val to = if (switcherAsked) 1f else 0f
-        if (motion.reduced) switcherMorph.snapTo(to) else switcherMorph.animateTo(to, if (switcherAsked) motion.enter() else motion.exit())
+        if (motion.reduced) switcherMorph.snapTo(to) else switcherMorph.animateTo(to, if (switcherAsked) motion.morphOpen() else motion.morphClose())
     }
     val switcherOut by remember(switcherAsked) { derivedStateOf { switcherAsked || switcherMorph.value > 0f } }
     var pillSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
@@ -354,6 +360,8 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         if (switcherAsked) {
             foldStages()
             detailsOpen = false
+            // The next tap may be the cinematic look: its sky and clouds are computed now, off the UI thread.
+            model.warmCinematic()
         }
     }
     LaunchedEffect(selected) { if (selected == null) detailsOpen = false }
@@ -454,6 +462,12 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         val target = when {
             editing -> ContentInsets(left = chromeLeft, right = chromeRight, top = chromeTop,
                 bottom = maxOf(chromeBottom, editorHeight))
+            // The looks are judged on the house: it stands below the open page, not under it.
+            sheet == Sheet.TOOLS && sidePanel -> rest.copy(left = (chromeLeft + margin + with(windowDensity) { SWITCHER_MAX_WIDTH.toPx() }).roundToInt())
+            sheet == Sheet.TOOLS -> rest.copy(
+                top = (chromeTop + margin + pillSize.height + constraints.maxHeight * LOOKS_SHARE).roundToInt(),
+                bottom = (chromeBottom + margin).roundToInt(),
+            )
             climateShown && !sidePanel -> rest.copy(bottom = maxOf(rest.bottom, climateHeight))
             statistics != null || !details -> rest
             sidePanel -> rest.copy(left = 0, right = panelInset, bottom = dockInset)
@@ -508,7 +522,8 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         if (focus != null && statisticsBook != null && !context.costs.readOnly) {
             androidx.compose.runtime.CompositionLocalProvider(LocalBrightGlass provides LocalSceneBright.current) {
                 HouseStatistics(
-                    model, scene, statisticsBook, choices, focus, ::focusStatistics, ::backFromStatistics, ::closeStatistics,
+                    model, scene, statisticsBook, choices, focus, ::focusStatistics, ::backFromStatistics, { statisticsLeaving = true },
+                    leaving = statisticsLeaving, onGone = ::closeStatistics,
                     onEdit = context.costs::startEdit, onAdd = { context.costs.startNew(it) }, editable = !context.costs.readOnly, editing = context.costs.draft != null,
                     onTop = { statisticsTop = it }, onBottom = { statisticsBottom = it }, onRight = { statisticsRight = it }, chartTap = chartTap, amountOrigin = amountOrigin,
                 )
@@ -516,6 +531,12 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
             return@BoxWithConstraints
         }
 
+        // Back from the statistics or the plot editor the chrome fades in; it never pops into place.
+        val chromeIn = remember { Animatable(if (motion.reduced) 1f else 0f) }
+        LaunchedEffect(Unit) { chromeIn.animateTo(1f, motion.enter()) }
+        val shelfWanted = !(detailsOpen && selected != null && !sidePanel) && !climateShown
+        val shelfIn = animateFloatAsState(if (shelfWanted) 1f else 0f, if (shelfWanted) motion.enter() else motion.quickExit(), label = "shelfIn")
+        val shelfOut by remember { derivedStateOf { shelfIn.value <= 0f } }
         BoxWithConstraints(
             Modifier
                 .fillMaxSize()
@@ -546,7 +567,6 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
             val dockLeft = dock.left
             val dockW = dock.width
             val keyboard = (WindowInsets.ime.getBottom(density) - chromeInsets.getBottom(density) - with(density) { Space.m.toPx() }).coerceAtLeast(0f)
-            val dockVisible = !(details && !sidePanel)
             // Nothing stands at this point of the build: say so where the house would be.
             val empty = view?.frame?.visible?.isEmpty() == true
             AnimatedVisibility(
@@ -575,7 +595,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
                     .align(Alignment.TopStart)
                     .fillMaxWidth()
                     .graphicsLayer {
-                        alpha = recede
+                        alpha = recede * chromeIn.value
                         // Fade the layer's drawing, not an offscreen copy of it: no extra buffer per frame of a fade.
                         compositingStrategy = CompositingStrategy.ModulateAlpha
                     },
@@ -599,7 +619,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
             }
             Column(
                 Modifier.align(Alignment.TopEnd).graphicsLayer {
-                    alpha = recede * (1f - switcherMorph.value.coerceIn(0f, 1f))
+                    alpha = recede * chromeIn.value * (1f - switcherMorph.value.coerceIn(0f, 1f))
                     compositingStrategy = CompositingStrategy.ModulateAlpha
                 },
                 horizontalAlignment = Alignment.End,
@@ -656,7 +676,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
                 }
             }
 
-            if (dockVisible && !climateShown) {
+            if (shelfWanted || !shelfOut) {
                 val height = (containerH - headerBottom - gap - keyboard).coerceAtLeast(tileH)
                 HomeShelf(
                     total = statisticsBook?.total, readOnly = context.costs.readOnly,
@@ -665,10 +685,12 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
                         .padding(start = dockLeftDp, bottom = with(density) { keyboard.toDp() })
                         .width(dockWidthDp).heightIn(max = with(density) { height.toDp() })
                         .graphicsLayer {
-                            alpha = recede * (1f - switcherMorph.value.coerceIn(0f, 1f))
+                            alpha = recede * chromeIn.value * shelfIn.value * (1f - switcherMorph.value.coerceIn(0f, 1f))
+                            translationY = 20.dp.toPx() * (1f - shelfIn.value)
                             // Not an offscreen copy clipped to the shelf: a part sliding below it stays whole.
                             compositingStrategy = CompositingStrategy.ModulateAlpha
-                        },
+                        }
+                        .then(if (shelfWanted) Modifier else Modifier.clearAndSetSemantics { }.blockInput()),
                     onAmount = { amountOrigin = it },
                     onList = { foldStages(); context.onOpenCostList() },
                     onAdd = { foldStages(); context.onAddCost() },
@@ -677,8 +699,8 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
             }
         }
 
-        // Measure the sheet once at its final size. Only the transform changes on opening.
-        if (switcherOut && pillSize.width > 0 && !model.guestMode) {
+        // One glass unfolds out of the logo's foot: its edges travel, the words are measured once at their final place.
+        if (switcherOut && pillSize.width > 0) {
             val hostW = constraints.maxWidth.toFloat()
             val hostH = constraints.maxHeight.toFloat()
             val ime = WindowInsets.ime.getBottom(windowDensity)
@@ -697,24 +719,19 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
                 gap = with(windowDensity) { Space.s.toPx() },
                 keyboardTop = if (ime > chromeBottom) hostH - ime else null,
             )
-            SwitcherShade(switcherMorph, switcherAsked) { tap ->
-                if (tap != null && tap.x in pill.left..pill.right && tap.y in head..(head + pillSize.height)) model.logoWave()
+            val looks = switcherPage == Sheet.TOOLS
+            val looksHeight = if (sidePanel) frame.maxHeight else minOf(frame.maxHeight, hostH * LOOKS_SHARE)
+            SwitcherShade(switcherMorph, switcherAsked, dim = !looks, onBack = { if (looks) context.onOpenSheet(Sheet.MENU) else onCloseSheet() }) { tap ->
+                if (tap.x in pill.left..pill.right && tap.y in head..(head + pillSize.height)) model.logoWave()
                 onCloseSheet()
             }
             GlassSurface(
                 modifier = Modifier
                     .padding(start = with(windowDensity) { frame.x.toDp() }, top = with(windowDensity) { frame.top.toDp() })
-                    .width(with(windowDensity) { frame.width.toDp() })
-                    .heightIn(max = with(windowDensity) { frame.maxHeight.toDp() })
                     .graphicsLayer {
-                        val p = switcherMorph.value.coerceIn(0f, 1f)
-                        transformOrigin = TransformOrigin(0.12f, 0f)
-                        alpha = p
+                        alpha = smoothstep(switcherMorph.value / SWITCHER_GLASS_IN)
                         // Fade the drawing: an offscreen copy would cut the depth under the glass at its edge.
                         compositingStrategy = CompositingStrategy.ModulateAlpha
-                        scaleX = 0.965f + 0.035f * p
-                        scaleY = scaleX
-                        translationY = -6.dp.toPx() * (1f - p)
                     }
                     .then(if (switcherAsked) Modifier else Modifier.clearAndSetSemantics { }.blockInput()),
                 shape = RoundedCornerShape(28.dp), tint = Palette.GlassNight, depth = Depth.panel,
@@ -722,6 +739,17 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
             ) {
                 HouseSwitcherPanel(
                     preview = model,
+                    page = switcherPage,
+                    looksHeight = with(windowDensity) { looksHeight.toDp() },
+                    modifier = Modifier.layout { measurable, _ ->
+                        val w = frame.width.roundToInt()
+                        val words = measurable.measure(Constraints(minWidth = w, maxWidth = w, maxHeight = frame.maxHeight.roundToInt().coerceAtLeast(1)))
+                        val foot = Rect(frame.x, frame.top, frame.x + pillSize.width, frame.top + SWITCHER_SEED.toPx())
+                        val glass = morphRect(foot, frame, words.height.toFloat(), switcherMorph.value)
+                        layout(glass.width.roundToInt(), glass.height.roundToInt()) {
+                            words.placeWithLayer(0, 0) { alpha = panelAlpha(switcherMorph.value, hangs = true) }
+                        }
+                    },
                     compactHeader = frame.maxHeight < with(windowDensity) { 160.dp.toPx() },
                     analyzer = context.analyzer,
                     costsSummary = costsSummary(context.costs, context.costsShown),
@@ -821,9 +849,8 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
 
 /**
  * Bare logo, short name and chevron. The background belongs to the expanded switcher.
- * The kind is announced to accessibility services. Long press still switches guest mode.
+ * The kind is announced to accessibility services. A long press is a tap: there is no hidden mode behind the logo.
  */
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun HousePill(scene: ModelScene, context: Context, expansion: () -> Float) {
     val entry = context.model.scenes.firstOrNull { it.key == scene.key }
@@ -833,28 +860,13 @@ private fun HousePill(scene: ModelScene, context: Context, expansion: () -> Floa
         entry.isDevelopment -> stringResource(R.string.house_status_development)
         else -> stringResource(R.string.house_kind_from_link)
     }
-    val guest = context.model.guestMode
-    val appContext = androidx.compose.ui.platform.LocalContext.current
-    val switchedToFull = stringResource(R.string.guest_mode_off)
-    val switchedToGuest = stringResource(R.string.guest_mode_on)
-    // The hidden switch: a long press on the pill turns guest mode off (the owner's houses, the analysis) and on again.
-    val toggleGuest = {
-        context.model.switchGuestMode(!guest)
-        android.widget.Toast.makeText(appContext, if (guest) switchedToFull else switchedToGuest, android.widget.Toast.LENGTH_SHORT).show()
-    }
-    val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     HousePillRow(
         scene,
         context,
         expansion,
-        Modifier.touchLens().combinedClickable(
-            interactionSource = press, indication = null,
-            role = Role.Button,
-            onClickLabel = stringResource(if (guest) R.string.tools_look else R.string.house_pill_open),
-            onLongClick = toggleGuest,
-        ) {
+        Modifier.touchLens().clearClick(label = stringResource(R.string.house_pill_open)) {
             context.model.logoWave()
-            context.onOpenSheet(if (guest) Sheet.TOOLS else Sheet.MENU)
+            context.onOpenSheet(Sheet.MENU)
         }
             .semantics(mergeDescendants = true) { if (kind != null) stateDescription = kind },
     )
@@ -994,7 +1006,9 @@ private fun MoreMenu(model: PreviewViewModel, onClimate: (() -> Unit)?) {
         ) {
             val colors = MenuDefaults.itemColors(textColor = Palette.Ink, leadingIconColor = Palette.Ink, trailingIconColor = Palette.InkMuted)
             val groups = model.lightGroups
-            if (lighting && groups.isNotEmpty()) {
+            val motion = LocalMotionPolicy.current
+            AnimatedContent(lighting && groups.isNotEmpty(), transitionSpec = { pageChange(motion, if (targetState) 1 else -1) }, label = "menuPage") { lights -> Column {
+            if (lights) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.lighting_title), fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold) },
                     leadingIcon = { Icon(ShellIcons.back, null) },
@@ -1025,7 +1039,7 @@ private fun MoreMenu(model: PreviewViewModel, onClimate: (() -> Unit)?) {
                 }
                 Text(stringResource(R.string.lighting_hint), color = Palette.InkMutedOnGlass,
                     style = MaterialTheme.typography.bodySmall, modifier = Modifier.widthIn(max = 280.dp).padding(16.dp))
-                return@DropdownMenu
+                return@Column
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = Space.s).selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
@@ -1094,7 +1108,7 @@ private fun MoreMenu(model: PreviewViewModel, onClimate: (() -> Unit)?) {
                 note = model.turntableHeldBy?.let { stringResource(turntableMessage(it)) },
             ) { model.setTurntable(!model.turntableOn) }
             ToggleItem(stringResource(R.string.menu_grid), ShellIcons.grid, model.viewer.grid, onWord = R.string.menu_grid_on, offWord = R.string.menu_grid_off) { model.setGrid(!model.viewer.grid) }
-
+            } }
         }
     }
 }
@@ -1173,7 +1187,6 @@ private fun ModelShades() {
  */
 @Composable
 private fun StatusPill(context: Context) {
-    if (context.model.guestMode) return
     val ready = context.readyKey?.let { key -> context.model.scenes.firstOrNull { it.key == key } }
     val analyzer = context.analyzer
     val scene = context.model.scene
@@ -1392,6 +1405,13 @@ private val NavScrim = Palette.Scrim.copy(alpha = 0.6f)
 
 /** How dark the vignette is in the corners: a quiet depth, never a frame. */
 private const val VIGNETTE_ALPHA = 0.4f
+
+/** How much of the window the looks page may take: the house is seen below it. */
+private const val LOOKS_SHARE = 0.44f
+
+/** The strip of glass at the logo's foot the list unfolds from, and how early in the morph that glass is solid. */
+private val SWITCHER_SEED = 24.dp
+private const val SWITCHER_GLASS_IN = 0.3f
 
 /** The details sheet's tallest, on a tall screen (and never more than 55 % of it). */
 private val SHEET_MAX = 460.dp

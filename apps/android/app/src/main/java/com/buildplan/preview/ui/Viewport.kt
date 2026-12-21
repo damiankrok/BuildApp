@@ -22,6 +22,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.LifecycleEventObserver
 import com.buildplan.preview.R
+import com.buildplan.preview.presentation.PresentationMode
 import com.buildplan.preview.camera.CameraGestureAction
 import com.buildplan.preview.camera.CameraGestureTracker
 import com.buildplan.preview.camera.GestureSample
@@ -113,6 +114,8 @@ fun Viewport(
     LaunchedEffect(canvas, model) {
         canvas.onLookDrawn = model::onLookDrawn
         var lastAnimatedMs = 0L
+        var lastSmokeMs = 0L
+        var lastMovingMs = 0L
         var submittedPose = model.pose
         canvas.onFrameDrawn = { model.updateStatisticsPose(submittedPose) }
         canvas.onFrame = { frameTimeNanos ->
@@ -152,7 +155,11 @@ fun Viewport(
                 lastAnimatedMs = nowMs
                 val sun = alive && canvas.modelRenderer.setSunDrift(model.sunDriftDeg())
                 val scenery = canvas.modelRenderer.setScenery(!model.statisticsOpen, model.sceneryClockMs(), nowMs, model.reducedMotion, model.plotEditing, model.isWarming)
-                val smoke = canvas.modelRenderer.setSmoke(frameTimeNanos / 1_000_000L, save, model.reducedMotion)
+                // CINEMATIC: the smoke moves on frames drawn anyway. On its own clock it doubled the idle frames.
+                val smokeDue = frameViewer.presentation != PresentationMode.CINEMATIC || state || sun || scenery ||
+                    model.cameraMoving || nowMs - lastSmokeMs >= IDLE_FRAME_MS
+                val smoke = smokeDue && canvas.modelRenderer.setSmoke(frameTimeNanos / 1_000_000L, save, model.reducedMotion)
+                if (smokeDue) lastSmokeMs = nowMs
                 sun || scenery || smoke
             } else false
             val services = canvas.modelRenderer.setServiceLevel(model.updateExposedStorey(nowMs))
@@ -160,8 +167,11 @@ fun Viewport(
             val pose = model.poseAt(nowMs)
             val camera = canvas.modelRenderer.setCamera(model.camera, pose, model.contentInsets)
             submittedPose = pose
+            // A moment after the camera rests, the settled frames are drawn at the full, fixed resolution.
+            if (model.cameraMoving) lastMovingMs = nowMs
+            val rescaled = canvas.modelRenderer.setMoving(nowMs - lastMovingMs < REST_AFTER_MS)
             when {
-                state || (camera && !turned) || model.isWarming -> FilamentCanvas.SETTLE_FRAMES
+                state || rescaled || (camera && !turned) || model.isWarming -> FilamentCanvas.SETTLE_FRAMES
                 opened || model.openingsMoving(nowMs) || lifted || waved || services || ambient -> 1
                 camera -> 1
                 else -> 0
@@ -370,6 +380,12 @@ private fun PointerEvent.isSystemCancel(): Boolean {
 /** TalkBack's turn and tilt steps on the 3D view. */
 private const val A11Y_TURN_DEG = 45.0
 private const val A11Y_TILT_DEG = 15.0
+
+/** The house's own slow life in CINEMATIC: at most this often, about 30 frames a second. */
+private const val IDLE_FRAME_MS = 33L
+
+/** How long after the last movement the picture goes back to its resting resolution. */
+private const val REST_AFTER_MS = 160L
 
 /** K1.9: the house's own animations under a modal pane draw at most this often (about 8 frames a second). */
 private const val MODAL_ANIMATION_FRAME_MS = 120L

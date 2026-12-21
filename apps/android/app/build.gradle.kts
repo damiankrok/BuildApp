@@ -383,7 +383,9 @@ android {
     buildTypes {
         debug {
             isMinifyEnabled = false
-            isDebuggable = true
+            // This is the APK the owner uses. Android never compiles a debuggable app ahead of time and Compose runs
+            // several times slower in one, so it is debuggable only on request (-PpreviewDebuggable=true).
+            isDebuggable = providers.gradleProperty("previewDebuggable").orNull == "true"
             // Not the machine's ~/.android/debug.keystore: the same key on
             // every machine and every CI run, so each assembleDebug APK
             // installs as an update over the previous one.

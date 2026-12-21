@@ -129,6 +129,9 @@ internal fun HouseStatistics(
     onFocus: (StatisticsFocus) -> Unit,
     onBack: () -> Unit,
     onClose: () -> Unit,
+    /** Asked to close: the glass folds back into the amount, then [onGone]. */
+    leaving: Boolean,
+    onGone: () -> Unit,
     onEdit: (String) -> Unit,
     onAdd: (CostPreset) -> Unit,
     editable: Boolean,
@@ -155,6 +158,17 @@ internal fun HouseStatistics(
     var snapshot by remember(book.houseId, choices, sampleActive) { mutableStateOf<CostStatistics?>(null) }
     LaunchedEffect(source, choices, sampleActive) {
         snapshot = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { CostStatistics(source, choices) }
+    }
+    val motion = LocalMotionPolicy.current
+    val reveal = remember { androidx.compose.animation.core.Animatable(if (amountOrigin == null || motion.reduced) 1f else 0f) }
+    val gone by androidx.compose.runtime.rememberUpdatedState(onGone)
+    LaunchedEffect(leaving, motion.reduced, snapshot == null) {
+        if (leaving) {
+            if (!motion.reduced && snapshot != null) reveal.animateTo(0f, motion.morphClose())
+            gone()
+        } else if (snapshot != null) {
+            if (motion.reduced) reveal.snapTo(1f) else reveal.animateTo(1f, motion.morphOpen())
+        }
     }
     val stats = snapshot
     if (stats == null) {
@@ -243,7 +257,10 @@ internal fun HouseStatistics(
         val scale = LocalDensity.current.fontScale
         SpendingDrawing(model, pie, if (projected) slices else emptyList(), rooms, focus.roomId, storey?.floorElevation(scene), roomTotals)
         Column(
-            Modifier.align(Alignment.TopCenter).padding(end = panelWidth).widthIn(max = 620.dp).fillMaxWidth()
+            Modifier.align(Alignment.TopCenter).graphicsLayer {
+                alpha = smoothstep(reveal.value)
+                compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
+            }.padding(end = panelWidth).widthIn(max = 620.dp).fillMaxWidth()
                 .onSizeChanged { onTop(it.height) }
                 .windowInsetsPadding(insets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                 .padding(horizontal = Space.m, vertical = Space.s),
@@ -269,12 +286,7 @@ internal fun HouseStatistics(
             (maxHeight * fraction).coerceIn(minOf(258.dp * scale.coerceIn(1f, 1.28f), maxHeight * 0.49f, panelLimit), panelLimit)
         val footprint = if (side) Modifier.align(Alignment.CenterEnd).width(panelWidth).fillMaxSize()
             else Modifier.align(Alignment.BottomCenter).widthIn(max = 680.dp).fillMaxWidth()
-        val motion = LocalMotionPolicy.current
-        val reveal = remember { androidx.compose.animation.core.Animatable(if (amountOrigin == null || reduced) 1f else 0f) }
         val anchor = remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
-        androidx.compose.runtime.LaunchedEffect(reduced) {
-            if (reduced) reveal.snapTo(1f) else reveal.animateTo(1f, motion.morphOpen())
-        }
         GlassSurface(
             modifier = footprint.onSizeChanged {
                 onBottom(if (side) 0 else it.height)

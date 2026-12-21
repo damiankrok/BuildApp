@@ -51,7 +51,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.buildplan.preview.PRODUCT_LOCALE
 import com.buildplan.preview.R
-import com.buildplan.preview.presentation.LookFamily
 import com.buildplan.preview.analyzer.AnalysisState
 import com.buildplan.preview.progress.ConstructionStageKey
 import com.buildplan.preview.scene.DownloadedSceneEntry
@@ -286,31 +285,6 @@ internal fun MenuRow(icon: androidx.compose.ui.graphics.vector.ImageVector, labe
     }
 }
 
-/** Changes are applied in place so the house remains visible above the drawer. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun LooksSheet(preview: PreviewViewModel, onDismiss: () -> Unit) {
-    var family by rememberSaveable { mutableStateOf(preview.viewer.presentation.family) }
-    HouseSheet(onDismiss, previewing = true) {
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val scroll = rememberScrollState()
-            // Stable height as the list changes. Leave space above for the actual model.
-            val height = if (maxHeight < 460.dp) maxHeight * 0.80f else maxHeight * 0.55f
-            Column(Modifier.fillMaxWidth().height(height)) {
-                PanelTop(ShellIcons.look, stringResource(R.string.tools_look), onDismiss)
-                Box(Modifier.padding(horizontal = Space.m, vertical = Space.xs)) {
-                    GlassChoices(LookFamily.entries, family, { it.labelRes() }) { family = it }
-                }
-                androidx.compose.runtime.LaunchedEffect(family) { scroll.scrollTo(0) }
-                Column(Modifier.fillMaxWidth().fadeContentBelowFold(scroll, alsoAbove = true).verticalScroll(scroll).padding(bottom = Space.xl)) {
-                    LookPane(preview.viewer, family, onPresentation = preview::setPresentation,
-                        onStyle = preview::setStyle, onEffects = preview::setEffects)
-                }
-            }
-        }
-    }
-}
-
 /**
  * Where this house came from, said in words: its name and the house as a
  * line drawing inked by the owner's progress, where the model came from with
@@ -542,15 +516,15 @@ internal fun AnalysisLine(analyzer: AnalyzerViewModel, onAnalyze: () -> Unit) {
 /** One modal sheet over the house: opaque, on a scrim that takes the gesture and closes. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun HouseSheet(onDismiss: () -> Unit, previewing: Boolean = false, content: @Composable () -> Unit) {
+private fun HouseSheet(onDismiss: () -> Unit, content: @Composable () -> Unit) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         modifier = Modifier.touchLens(),
         onDismissRequest = onDismiss,
         sheetState = sheet,
-        containerColor = if (previewing) Palette.Sheet.copy(alpha = 0.95f) else Palette.Sheet,
+        containerColor = Palette.Sheet,
         contentColor = Palette.Ink,
-        scrimColor = Palette.Scrim.copy(alpha = if (previewing) 0.12f else 0.6f),
+        scrimColor = Palette.Scrim.copy(alpha = 0.6f),
         shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet),
         // No pill: the sheet is told by its edge and its scrim, and the system's four radii hold.
         dragHandle = null,

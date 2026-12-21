@@ -84,11 +84,11 @@ class HdrEnvironment private constructor(
     }
 
     companion object {
-        /** Compute the sky and upload it; [intensity] is the look's IBL intensity. A few tens of milliseconds, once. */
+        /** Compute the sky and upload it; [intensity] is the look's IBL intensity. The sky itself comes from [SkyLight], computed off this thread. */
         fun build(engine: Engine, volume: PostProcessVolume, intensity: Float): HdrEnvironment {
-            val sky = volume.sky
-            val sh = sky.harmonics()
-            val reflections = cubemap(engine, volume.reflectionSize, sky.cubemap(volume.reflectionSize, volume.reflectionLevels, 1f, sh))
+            val ambient = SkyLight.of(volume)
+            val sh = ambient.harmonics
+            val reflections = cubemap(engine, volume.reflectionSize, ambient.reflections)
             val skyTexture = cubemap(engine, volume.skyboxSize, BackdropPixels.of(volume))
             val light = IndirectLight.Builder()
                 .reflections(reflections)
@@ -170,6 +170,26 @@ internal fun uploadCubemapLevel(
         val offset = y / height * batchSize
         pixels.limit(offset + batchSize).position(offset)
         upload(y, height, pixels.slice().order(ByteOrder.nativeOrder()))
+    }
+}
+
+/** The ambient light of one sky: its harmonics and reflections, computed once and shared with the loading worker. */
+internal class SkyLight private constructor(
+    private val sky: com.buildplan.preview.presentation.ProceduralSky,
+    private val size: Int,
+    private val levels: Int,
+    val harmonics: FloatArray,
+    val reflections: List<FloatArray>,
+) {
+    companion object {
+        @Volatile private var last: SkyLight? = null
+
+        fun of(volume: PostProcessVolume): SkyLight {
+            last?.let { if (it.sky === volume.sky && it.size == volume.reflectionSize && it.levels == volume.reflectionLevels) return it }
+            val sh = volume.sky.harmonics()
+            return SkyLight(volume.sky, volume.reflectionSize, volume.reflectionLevels, sh,
+                volume.sky.cubemap(volume.reflectionSize, volume.reflectionLevels, 1f, sh)).also { last = it }
+        }
     }
 }
 

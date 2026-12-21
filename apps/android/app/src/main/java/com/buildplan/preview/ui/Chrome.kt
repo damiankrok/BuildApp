@@ -239,7 +239,7 @@ fun PanelOption(
     enabled: Boolean = true,
 ) {
     val motion = LocalMotionPolicy.current
-    val mark by animateColorAsState(if (selected) Palette.Accent else Palette.RuleEmpty, motion.settle(), label = "optionMark")
+    val mark by animateColorAsState(if (selected) glassAccent() else glassMuted(), motion.settle(), label = "optionMark")
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -258,13 +258,13 @@ fun PanelOption(
             Text(
                 label,
                 style = MaterialTheme.typography.bodyMedium,
-                color = if (enabled) Palette.Ink else Palette.InkFaint,
+                color = if (enabled) glassInk() else glassMuted(),
                 fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.SemiBold else null,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             if (supporting != null) {
-                Text(supporting, style = MaterialTheme.typography.bodySmall, color = Palette.InkMuted, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Text(supporting, style = MaterialTheme.typography.bodySmall, color = glassMuted(), maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -292,7 +292,7 @@ fun PanelGroupLabel(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
         style = MaterialTheme.typography.labelMedium,
-        color = Palette.InkMuted,
+        color = glassMuted(),
         modifier = modifier.padding(start = Space.l, end = Space.l, top = Space.m, bottom = Space.xxs).semantics { heading() },
     )
 }

@@ -72,12 +72,12 @@ internal fun <T> GlassChoices(items: List<T>, selected: T, title: (T) -> Int, on
             Box(
                 Modifier.heightIn(min = Sizes.touch).widthIn(min = Sizes.touch)
                     .clip(RoundedCornerShape(15.dp))
-                    .background(if (active) Palette.Accent else Palette.Ink.copy(alpha = 0.09f))
+                    .background(if (active) glassAction() else glassInk().copy(alpha = 0.09f))
                     .selectable(active, role = Role.Tab) { onChoose(item) }
                     .padding(horizontal = Space.m),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(stringResource(title(item)), color = if (active) Palette.GlassInk else Palette.Ink,
+                Text(stringResource(title(item)), color = if (active) glassOnAction() else glassInk(),
                     style = MaterialTheme.typography.labelLarge)
             }
         }

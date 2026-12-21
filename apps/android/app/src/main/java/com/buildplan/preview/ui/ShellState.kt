@@ -10,7 +10,7 @@ package com.buildplan.preview.ui
  * left open, and the technical figures; `GALLERY` (MARCOWKI-UI) is the developer
  * gallery, the scenes shipped for development and review, apart from the houses.
  * Since variant C (APK 1356) `STAGES` opens the workspace's Etapy panel rather than a sheet,
- * and `TOOLS` keeps the saved route for the appearance drawer under the house logo.
+ * and `TOOLS` is the looks page of the house logo's own list (`MENU`), not a sheet of its own.
  * K1: `COSTS` is the house's cost list; like `STAGES` the workspace opens it itself (an in-window modal sheet).
  */
 enum class Sheet { MENU, STAGES, SOURCE, GALLERY, TOOLS, COSTS }
