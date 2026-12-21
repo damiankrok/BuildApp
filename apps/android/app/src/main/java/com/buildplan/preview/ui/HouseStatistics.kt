@@ -286,6 +286,8 @@ internal fun HouseStatistics(
                 .onPlaced { anchor.value = it.positionInRoot() }
                 .graphicsLayer {
                     val p = reveal.value.coerceIn(0f, 1f)
+                    // Fade the drawing: an offscreen copy would cut the depth and the lens at the sheet's edge.
+                    compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
                     if (amountOrigin != null && p < 1f && size.width > 0 && size.height > 0) {
                         transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
                         scaleX = lerp(amountOrigin.width / size.width, 1f, p)

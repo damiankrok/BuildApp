@@ -286,6 +286,8 @@ fun MorphSurface(
                             .graphicsLayer {
                                 val a = panelAlpha(read(), hangs)
                                 alpha = a
+                                // Fade the drawing, not an offscreen copy cut at the content's edge.
+                                compositingStrategy = CompositingStrategy.ModulateAlpha
                                 // A hanging list settles downward into place, a rising panel upward.
                                 translationY = (1f - a) * if (hangs) -rise else rise
                             }
@@ -498,6 +500,8 @@ internal fun StageStrip(
                 val p = smoothstep((unfold() - 0.18f) / 0.82f)
                 alpha = p
                 translationY = 12.dp.toPx() * (1f - p)
+                // The round buttons' depth reaches below the row: fade it, never cut it at the row's edge.
+                compositingStrategy = CompositingStrategy.ModulateAlpha
             },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Space.s),

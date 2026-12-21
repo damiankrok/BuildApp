@@ -14,7 +14,7 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.contentDescription
 import kotlin.math.roundToInt
@@ -53,11 +53,32 @@ internal enum class ShelfStop(val extent: Float) {
     }
 }
 
-// Measure content at its final size, exposing more of it as the handle travels.
-private fun Modifier.reveal(portion: () -> Float) = graphicsLayer { clip = portion() < 1f }.layout { measurable, constraints ->
+/**
+ * A shelf part while the handle travels (1412): the column makes room for [slot] of it, and the part itself is
+ * drawn whole from the slot's top, the rest hanging below and fading with what is hidden. Never clipped: a slot
+ * that cut the glass to its height showed the rounded panel sliced flat along the shelf's foot, and cut the
+ * finger's lens and the depth under the glass with it.
+ */
+internal data class ShelfReveal(val slot: Int, val drawnTop: Int, val drawnHeight: Int, val alpha: Float) {
+    companion object {
+        fun of(height: Int, portion: Float): ShelfReveal {
+            val p = portion.coerceIn(0f, 1f)
+            return ShelfReveal(slot = (height * p).roundToInt(), drawnTop = 0, drawnHeight = height, alpha = smoothstep(p))
+        }
+    }
+}
+
+// Measure content at its final size, making room for more of it as the handle travels.
+private fun Modifier.reveal(portion: () -> Float) = layout { measurable, constraints ->
     val child = measurable.measure(constraints.copy(minHeight = 0))
-    val height = (child.height * portion().coerceIn(0f, 1f)).roundToInt()
-    layout(child.width, height) { child.place(0, 0) }
+    val frame = ShelfReveal.of(child.height, portion())
+    layout(child.width, frame.slot) {
+        // Fade the drawing, not an offscreen copy clipped to the part: the glass's depth and lens stay whole.
+        child.placeWithLayer(0, frame.drawnTop) {
+            alpha = ShelfReveal.of(child.height, portion()).alpha
+            compositingStrategy = CompositingStrategy.ModulateAlpha
+        }
+    }
 }
 
 @Composable

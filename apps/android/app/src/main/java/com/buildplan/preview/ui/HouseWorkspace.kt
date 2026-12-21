@@ -588,7 +588,10 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
                         .onSizeChanged { pillSize = it },
                 ) { HousePill(scene, context) { switcherMorph.value } }
                 Column(
-                    Modifier.graphicsLayer { alpha = 1f - switcherMorph.value.coerceIn(0f, 1f) },
+                    Modifier.graphicsLayer {
+                        alpha = 1f - switcherMorph.value.coerceIn(0f, 1f)
+                        compositingStrategy = CompositingStrategy.ModulateAlpha
+                    },
                     verticalArrangement = Arrangement.spacedBy(Space.s),
                 ) {
                     if (!(sidePanel && stages)) Box(Modifier.widthIn(max = pillWidth)) { StatusPill(context) }
@@ -661,7 +664,11 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
                     modifier = Modifier.align(Alignment.BottomStart)
                         .padding(start = dockLeftDp, bottom = with(density) { keyboard.toDp() })
                         .width(dockWidthDp).heightIn(max = with(density) { height.toDp() })
-                        .graphicsLayer { alpha = recede * (1f - switcherMorph.value.coerceIn(0f, 1f)) },
+                        .graphicsLayer {
+                            alpha = recede * (1f - switcherMorph.value.coerceIn(0f, 1f))
+                            // Not an offscreen copy clipped to the shelf: a part sliding below it stays whole.
+                            compositingStrategy = CompositingStrategy.ModulateAlpha
+                        },
                     onAmount = { amountOrigin = it },
                     onList = { foldStages(); context.onOpenCostList() },
                     onAdd = { foldStages(); context.onAddCost() },
@@ -703,6 +710,8 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
                         val p = switcherMorph.value.coerceIn(0f, 1f)
                         transformOrigin = TransformOrigin(0.12f, 0f)
                         alpha = p
+                        // Fade the drawing: an offscreen copy would cut the depth under the glass at its edge.
+                        compositingStrategy = CompositingStrategy.ModulateAlpha
                         scaleX = 0.965f + 0.035f * p
                         scaleY = scaleX
                         translationY = -6.dp.toPx() * (1f - p)
