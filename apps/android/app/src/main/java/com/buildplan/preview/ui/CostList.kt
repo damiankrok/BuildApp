@@ -64,8 +64,8 @@ import com.buildplan.preview.costs.MoneyText
  * card: an opaque sheet on a scrim that takes the gesture and closes; its head stands outside the scroll.
  */
 @Composable
-fun CostListSheet(costs: CostsViewModel, onAdd: () -> Unit, onEdit: (String) -> Unit, onDismiss: () -> Unit) {
-    val book = costs.book ?: return
+fun CostListSheet(costs: CostsViewModel, onAdd: () -> Unit, onEdit: (String) -> Unit, onDismiss: () -> Unit) = LensControls {
+    val book = costs.book ?: return@LensControls
     val choices = costs.choices
     var query by rememberSaveable(book.houseId.value) { mutableStateOf("") }
     val searching = query.isNotBlank()
@@ -99,6 +99,7 @@ fun CostListSheet(costs: CostsViewModel, onAdd: () -> Unit, onEdit: (String) -> 
                     .widthIn(max = Sizes.contentMax)
                     .fillMaxWidth()
                     .heightIn(max = maxHeight)
+                    .touchLens()
                     .solidToFinger()
                     .background(Palette.Sheet, RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet))
                     .navigationBarsPadding(),

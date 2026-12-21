@@ -2,7 +2,6 @@ package com.buildplan.preview.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -40,9 +39,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -277,7 +273,7 @@ fun MorphSurface(
             {
                 if (tileShown) {
                     Box(Modifier.graphicsLayer { alpha = tileAlpha(read()) }) {
-                        androidx.compose.runtime.CompositionLocalProvider(LocalBrightGlass provides brightTile) { tileContent() }
+                        androidx.compose.runtime.CompositionLocalProvider(LocalBrightGlass provides brightTile) { LensControls { tileContent() } }
                     }
                 }
             },
@@ -303,7 +299,7 @@ fun MorphSurface(
                             }
                             .then(if (live) Modifier else Modifier.clearAndSetSemantics {}),
                     ) {
-                        androidx.compose.runtime.CompositionLocalProvider(LocalBrightGlass provides brightPanel) { panelContent() }
+                        androidx.compose.runtime.CompositionLocalProvider(LocalBrightGlass provides brightPanel) { LensControls { panelContent() } }
                     }
                 }
             },
@@ -326,6 +322,7 @@ fun MorphSurface(
                 // Fade the drawing, not an offscreen copy clipped to the glass: the depth outside its edge stays.
                 compositingStrategy = CompositingStrategy.ModulateAlpha
             }
+            .touchLens()
             .solidToFinger()
             .matteGlass(
                 shape,
@@ -513,7 +510,7 @@ internal fun StageStrip(
                 if (playing) progress.returnToNow()
                 playing = !playing
             }
-            GlassSurface(Modifier.weight(1f).touchLens(), shape = RoundedCornerShape(24.dp), tint = Palette.GlassNight,
+            GlassSurface(Modifier.weight(1f), shape = RoundedCornerShape(24.dp), tint = Palette.GlassNight,
                 bright = LocalSceneBright.current, reading = true) {
                 Row(
                     Modifier.fillMaxWidth().clearClick(enabled = active, label = listLabel) {
@@ -547,7 +544,7 @@ internal fun StageStrip(
 
 @Composable
 private fun StageAction(icon: ImageVector, label: String, active: Boolean, action: () -> Unit) {
-    GlassSurface(Modifier.touchLens(), shape = androidx.compose.foundation.shape.CircleShape, tint = Palette.GlassNight,
+    GlassSurface(Modifier, shape = androidx.compose.foundation.shape.CircleShape, tint = Palette.GlassNight,
         bright = LocalSceneBright.current) {
         Box(Modifier.size(Sizes.touch).clearClick(active, action = action), contentAlignment = Alignment.Center) {
             Icon(icon, label, tint = glassInk(), modifier = Modifier.size(Sizes.icon))
@@ -592,21 +589,3 @@ private val LAYER_CARD_HEIGHT = 76.dp
 
 /** How long "Odtwórz budowę" stays on each stage. */
 private const val PLAYBACK_STEP_MS = 750L
-
-/**
- * The press of a card or a chip (round D): it dips to [PRESS_SCALE] while the finger is on it and springs back —
- * drawn only (a layer scale), so nothing beside it moves; none with animations off.
- */
-@Composable
-internal fun Modifier.pressDip(source: MutableInteractionSource): Modifier {
-    val motion = LocalMotionPolicy.current
-    val pressed by source.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed && !motion.reduced) PRESS_SCALE else 1f, tween(PRESS_MS), label = "pressDip")
-    return graphicsLayer {
-        scaleX = scale
-        scaleY = scale
-    }
-}
-
-private const val PRESS_SCALE = 0.96f
-private const val PRESS_MS = 90

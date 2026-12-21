@@ -183,7 +183,7 @@ internal fun ClimatePanel(settings: ClimateSettings, onClose: () -> Unit, modifi
                             Modifier.weight(1f), color = Palette.Ink, style = MaterialTheme.typography.labelLarge)
                         Icon(ShellIcons.chevronDown, null, tint = Palette.Accent)
                     }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = Palette.Sheet) {
+                    DropdownMenu(modifier = Modifier.touchLens(), expanded = menu, onDismissRequest = { menu = false }, containerColor = Palette.Sheet) {
                         for (station in listOf(null) + HouseClimate.stations) {
                             DropdownMenuItem(text = {
                                 Text(station?.name ?: stringResource(R.string.climate_off), color = Palette.Ink)

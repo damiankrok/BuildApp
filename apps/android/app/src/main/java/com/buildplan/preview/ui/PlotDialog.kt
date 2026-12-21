@@ -276,18 +276,20 @@ internal fun BoxScope.PlotEditor(model: PreviewViewModel, scene: ModelScene, ins
         val parsed = value.replace(',','.').toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
         val candidate = parsed?.let { line.set(draft,edge,it) }
         val ok = candidate != null && abs(line.clearance(candidate,edge) - parsed) <= 0.051
-        AlertDialog(onDismissRequest = { numeric = false }, title = { Text(sides[edge]) },
-            text = {
-                OutlinedTextField(value, { value = it }, singleLine = true, isError = !ok,
-                    label = { Text(stringResource(R.string.plot_metres)) },
-                    supportingText = { if (!ok && candidate != null) Text(stringResource(R.string.plot_side,
-                        sides[edge],line.clearance(candidate,edge))) },
-                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal))
-            }, confirmButton = {
-                TextButton(enabled = ok, onClick = { draft = candidate ?: draft; frame = draft; numeric = false }) {
-                    Text(stringResource(R.string.plot_save))
-                }
-            }, dismissButton = { TextButton(onClick = { numeric = false }) { Text(stringResource(R.string.plot_cancel)) } })
+        LensControls {
+            AlertDialog(modifier = Modifier.touchLens(), onDismissRequest = { numeric = false }, title = { Text(sides[edge]) },
+                text = {
+                    OutlinedTextField(value, { value = it }, singleLine = true, isError = !ok,
+                        label = { Text(stringResource(R.string.plot_metres)) },
+                        supportingText = { if (!ok && candidate != null) Text(stringResource(R.string.plot_side,
+                            sides[edge],line.clearance(candidate,edge))) },
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                            keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal))
+                }, confirmButton = {
+                    TextButton(enabled = ok, onClick = { draft = candidate ?: draft; frame = draft; numeric = false }) {
+                        Text(stringResource(R.string.plot_save))
+                    }
+                }, dismissButton = { TextButton(onClick = { numeric = false }) { Text(stringResource(R.string.plot_cancel)) } })
+        }
     }
 }

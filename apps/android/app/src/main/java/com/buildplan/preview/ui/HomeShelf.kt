@@ -14,7 +14,7 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.contentDescription
 import kotlin.math.roundToInt
@@ -54,7 +54,7 @@ internal enum class ShelfStop(val extent: Float) {
 }
 
 // Measure content at its final size, exposing more of it as the handle travels.
-private fun Modifier.reveal(portion: () -> Float) = clipToBounds().layout { measurable, constraints ->
+private fun Modifier.reveal(portion: () -> Float) = graphicsLayer { clip = portion() < 1f }.layout { measurable, constraints ->
     val child = measurable.measure(constraints.copy(minHeight = 0))
     val height = (child.height * portion().coerceIn(0f, 1f)).roundToInt()
     layout(child.width, height) { child.place(0, 0) }
@@ -127,7 +127,7 @@ private fun AmountRow(
     total: Money, readOnly: Boolean, card: CostCardLink, onAmount: (Rect) -> Unit,
     onList: () -> Unit, onAdd: () -> Unit, onStats: () -> Unit, modifier: Modifier,
 ) {
-    GlassSurface(modifier.touchLens(), shape = RoundedCornerShape(28.dp), tint = Palette.GlassNight, bright = LocalSceneBright.current) {
+    GlassSurface(modifier, shape = RoundedCornerShape(28.dp), tint = Palette.GlassNight, bright = LocalSceneBright.current) {
         Column(Modifier.fillMaxWidth().padding(start = Space.m, end = Space.m, top = 16.dp, bottom = Space.s)) {
             val ink = glassInk()
             val accent = glassAction()

@@ -86,20 +86,22 @@ internal fun StatisticsBar(
                     Icon(ShellIcons.more, stringResource(R.string.home_layout), tint = glassInk())
                 }
             }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false },
-                containerColor = glassPopup(), shape = RoundedCornerShape(Radius.tile)) {
-                for (item in StatisticsLayout.entries) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(item.label), color = glassInk()) },
-                        trailingIcon = { if (layout == item) Icon(ShellIcons.check, null, tint = glassAccent()) },
-                        modifier = Modifier.semantics { selected = item == layout },
-                        onClick = { menu = false; onLayout(item) },
-                    )
+            LensControls {
+                DropdownMenu(modifier = Modifier.touchLens(), expanded = menu, onDismissRequest = { menu = false },
+                    containerColor = glassPopup(), shape = RoundedCornerShape(Radius.tile)) {
+                    for (item in StatisticsLayout.entries) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(item.label), color = glassInk()) },
+                            trailingIcon = { if (layout == item) Icon(ShellIcons.check, null, tint = glassAccent()) },
+                            modifier = Modifier.semantics { selected = item == layout },
+                            onClick = { menu = false; onLayout(item) },
+                        )
+                    }
+                    DropdownMenuItem(text = { Text(stringResource(R.string.stats_reset_view), color = glassInk()) },
+                        onClick = { menu = false; onFit() })
+                    if (goBack) DropdownMenuItem(text = { Text(stringResource(R.string.stats_exit), color = glassInk()) },
+                        onClick = { menu = false; onClose() })
                 }
-                DropdownMenuItem(text = { Text(stringResource(R.string.stats_reset_view), color = glassInk()) },
-                    onClick = { menu = false; onFit() })
-                if (goBack) DropdownMenuItem(text = { Text(stringResource(R.string.stats_exit), color = glassInk()) },
-                    onClick = { menu = false; onClose() })
             }
         }
     }
@@ -197,43 +199,45 @@ internal fun LocationDialog(
         }
     }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().fillMaxHeight(0.78f).padding(horizontal = Space.l)
-            .clip(RoundedCornerShape(Radius.sheet)).background(glassPopup()).padding(Space.m)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.stats_locations), Modifier.weight(1f).padding(start = Space.s).semantics { heading() },
-                    style = MaterialTheme.typography.titleMedium, color = glassInk())
-                IconButton(onClick = onClose) { Icon(ShellIcons.close, stringResource(R.string.stats_exit_picker), tint = glassMuted()) }
-            }
-            val state = rememberLazyListState((targets.indexOf(focus) - 2).coerceAtLeast(0))
-            LazyColumn(Modifier.fillMaxWidth().fadeBelowFold(state, glassPopup()).selectableGroup(), state = state) {
-                items(targets.size) { i ->
-                    val next = targets[i]
-                    val floor = next.storey(choices)
-                    val room = next.roomId?.let(plan::region)
-                    val name = room?.let { statisticsRoomLabel(it, choices) } ?: floor?.let { statisticsStoreyLabel(it, choices) }
-                        ?: stringResource(R.string.stats_house)
-                    val amount = stats.spending(next.levelId?.let(plan::storeyKeyOf), next.roomId).total
-                    val active = next == focus
-                    if (room == null && i != 0) PanelRule(inset = Space.s)
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.control))
-                        .background(if (active) glassWash() else Color.Transparent)
-                        .selectable(active, role = Role.RadioButton) { onFocus(next) }
-                        .heightIn(min = 60.dp).padding(horizontal = Space.s, vertical = Space.xs),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                        if (floor != null) {
-                            val selection = if (room == null) PlanSelection(storey = true)
-                                else PlanSelection(regions = mapOf(room.id to (Palette.Accent to Shares.FULL)))
-                            PlanThumbnail(plan, floor, selection, Modifier.size(48.dp))
-                        } else Icon(ShellIcons.house, null, Modifier.size(48.dp).padding(Space.m), tint = glassInk())
-                        Column(Modifier.weight(1f)) {
-                            Text(name, style = if (room == null) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium,
-                                color = if (active) glassAccent() else glassInk())
-                            // The section header may be scrolled away, and names repeat between floors.
-                            if (room != null && floor != null) Text(statisticsStoreyLabel(floor, choices),
-                                style = MaterialTheme.typography.labelSmall, color = glassMuted())
+        LensControls {
+            Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().fillMaxHeight(0.78f).padding(horizontal = Space.l)
+                .touchLens().clip(RoundedCornerShape(Radius.sheet)).background(glassPopup()).padding(Space.m)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.stats_locations), Modifier.weight(1f).padding(start = Space.s).semantics { heading() },
+                        style = MaterialTheme.typography.titleMedium, color = glassInk())
+                    IconButton(onClick = onClose) { Icon(ShellIcons.close, stringResource(R.string.stats_exit_picker), tint = glassMuted()) }
+                }
+                val state = rememberLazyListState((targets.indexOf(focus) - 2).coerceAtLeast(0))
+                LazyColumn(Modifier.fillMaxWidth().fadeBelowFold(state, glassPopup()).selectableGroup(), state = state) {
+                    items(targets.size) { i ->
+                        val next = targets[i]
+                        val floor = next.storey(choices)
+                        val room = next.roomId?.let(plan::region)
+                        val name = room?.let { statisticsRoomLabel(it, choices) } ?: floor?.let { statisticsStoreyLabel(it, choices) }
+                            ?: stringResource(R.string.stats_house)
+                        val amount = stats.spending(next.levelId?.let(plan::storeyKeyOf), next.roomId).total
+                        val active = next == focus
+                        if (room == null && i != 0) PanelRule(inset = Space.s)
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.control))
+                            .background(if (active) glassWash() else Color.Transparent)
+                            .selectable(active, role = Role.RadioButton) { onFocus(next) }
+                            .heightIn(min = 60.dp).padding(horizontal = Space.s, vertical = Space.xs),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                            if (floor != null) {
+                                val selection = if (room == null) PlanSelection(storey = true)
+                                    else PlanSelection(regions = mapOf(room.id to (Palette.Accent to Shares.FULL)))
+                                PlanThumbnail(plan, floor, selection, Modifier.size(48.dp))
+                            } else Icon(ShellIcons.house, null, Modifier.size(48.dp).padding(Space.m), tint = glassInk())
+                            Column(Modifier.weight(1f)) {
+                                Text(name, style = if (room == null) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium,
+                                    color = if (active) glassAccent() else glassInk())
+                                // The section header may be scrolled away, and names repeat between floors.
+                                if (room != null && floor != null) Text(statisticsStoreyLabel(floor, choices),
+                                    style = MaterialTheme.typography.labelSmall, color = glassMuted())
+                            }
+                            if (active) Icon(ShellIcons.check, null, Modifier.size(16.dp), tint = glassAccent())
+                            StatAmount(amount)
                         }
-                        if (active) Icon(ShellIcons.check, null, Modifier.size(16.dp), tint = glassAccent())
-                        StatAmount(amount)
                     }
                 }
             }
@@ -260,7 +264,7 @@ internal fun BreakdownMenu(group: Breakdown, allowPlaces: Boolean, onSelect: (Br
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             Icon(ShellIcons.chevronDown, null, Modifier.size(16.dp), tint = glassAccent())
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = glassPopup()) {
+        DropdownMenu(modifier = Modifier.touchLens(), expanded = open, onDismissRequest = { open = false }, containerColor = glassPopup()) {
             for (candidate in Breakdown.entries) {
                 if (candidate == Breakdown.PLACE && !allowPlaces) continue
                 DropdownMenuItem(text = { Text(candidate.word(), color = if (group == candidate) glassAccent() else glassInk()) },

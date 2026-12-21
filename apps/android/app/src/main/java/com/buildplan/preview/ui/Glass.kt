@@ -75,11 +75,12 @@ fun GlassSurface(
     val glass = rememberLiquidGlass(liquid)
     Box(
         modifier = modifier
+            .panelLens()
             .solidToFinger()
             .placeLiquid(glass)
             .matteGlass(shape, { if (!bright) tint else if (reading) Palette.GlassReading else Palette.GlassLight }, rim, { depth }, liquid = glass, clearFinish = { bright }),
     ) {
-        CompositionLocalProvider(LocalBrightGlass provides bright) { content() }
+        LensControls { CompositionLocalProvider(LocalBrightGlass provides bright) { content() } }
     }
 }
 

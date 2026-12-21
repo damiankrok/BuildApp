@@ -13,9 +13,16 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.RenderEffect
-import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.unit.IntSize
+import kotlin.math.ceil
+import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.asComposeRenderEffect
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
@@ -26,6 +33,31 @@ internal fun Modifier.clearClick(enabled: Boolean = true, label: String? = null,
     clickable(interactionSource = remember { MutableInteractionSource() }, indication = null,
         enabled = enabled, role = Role.Button, onClickLabel = label, onClick = action)
 
+// The largest displacement is at r = R/sqrt(5), below 0.061 R. Include room for
+// the rim, shadow and bilinear filtering. This space is only in the drawing buffer.
+internal object LensProfile {
+    const val radiusDp = 156
+    const val strength = 0.21f
+    fun gutterPx(radius: Float) = ceil(radius * 0.12f).toInt()
+}
+
+private val LocalLensPane = staticCompositionLocalOf { false }
+
+/** The whole panel responds once. Keep the normal semantics and interaction sources. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+internal fun LensControls(content: @Composable () -> Unit) {
+    CompositionLocalProvider(
+        LocalLensPane provides true,
+        androidx.compose.material3.LocalRippleConfiguration provides null,
+        androidx.compose.foundation.LocalIndication provides androidx.compose.material3.ripple(),
+        content = content,
+    )
+}
+
+@Composable
+internal fun Modifier.panelLens() = if (LocalLensPane.current) this else touchLens()
+
 /** Observe, never consume. The actual controls still handle scrolling, long press and accessibility. */
 @Composable
 internal fun Modifier.touchLens(): Modifier {
@@ -33,6 +65,7 @@ internal fun Modifier.touchLens(): Modifier {
     var down by remember { mutableStateOf(false) }
     var point by remember { mutableStateOf(Offset.Zero) }
     val pressure = animateFloatAsState(if (down) 1f else 0f, tween(if (down) 80 else 175), label = "glassPressure")
+    val layer = rememberGraphicsLayer()
     val lens = remember(reduced) {
         if (!reduced && Build.VERSION.SDK_INT >= 33) runCatching { FingerOptics() }.getOrNull() else null
     }
@@ -51,28 +84,38 @@ internal fun Modifier.touchLens(): Modifier {
                 down = false
             }
         }
-    }.graphicsLayer {
-        val p = pressure.value
-        renderEffect = null
-        scaleX = 1f
-        scaleY = 1f
-        alpha = 1f
-        if (p > 0f && size.minDimension > 0f) {
-            val x = point.x.coerceIn(0f,size.width)
-            val y = point.y.coerceIn(0f,size.height)
-            if (reduced) {
-                alpha = 1f - 0.13f*p
-            } else {
-                if (Build.VERSION.SDK_INT >= 33 && lens != null) {
-                    renderEffect = lens.effect(x,y,78.dp.toPx(),p)
-                }
-                // A light lift keeps the outer rim from being cropped by the effect's input layer.
-                transformOrigin = TransformOrigin(x/size.width,y/size.height)
-                val lift = if (renderEffect == null) 0.045f else 0.012f
-                scaleX = 1f + p*lift
-                scaleY = scaleX
-            }
+    }.drawWithContent {
+        val p = pressure.value.coerceIn(0f, 1f)
+        if (p == 0f || size.minDimension <= 0f) {
+            if (layer.renderEffect != null) layer.renderEffect = null
+            drawContent()
+            return@drawWithContent
         }
+        // Keep the centre on the finger, including a drag out of the panel.
+        val at = point
+        val radius = LensProfile.radiusDp.dp.toPx()
+        val margin = LensProfile.gutterPx(radius)
+        val centre = at + Offset(margin.toFloat(), margin.toFloat())
+        val effect = if (Build.VERSION.SDK_INT >= 33 && lens != null) {
+            lens.effect(centre.x, centre.y, radius, p)
+        } else null
+        if (effect == null) {
+            drawContent()
+            // Older devices and reduced motion get a stationary, local highlight.
+            drawRect(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.14f*p),
+                Color.Transparent), center = at, radius = radius))
+            return@drawWithContent
+        }
+        // RenderEffect clips its output to the layer, even with clip=false. Record
+        // the pane into an oversized transparent layer without changing layout,
+        // placement of the live backdrop, hit targets or neighbouring controls.
+        val inset = margin.toFloat()
+        val buffer = IntSize(size.width.roundToInt() + 2*margin, size.height.roundToInt() + 2*margin)
+        layer.renderEffect = effect
+        layer.record(size = buffer) {
+            translate(inset, inset) { this@drawWithContent.drawContent() }
+        }
+        translate(-inset, -inset) { drawLayer(layer) }
     }
 }
 
@@ -88,9 +131,8 @@ private class FingerOptics {
             if (radius2 >= 1.0) return pane.eval(xy);
             float falloff = 1.0 - radius2;
             float pull = lens.w * falloff * falloff;
-            half4 color = pane.eval(xy - d * (0.21 * pull));
-            float glint = 1.0 - smoothstep(0.0,0.12,abs(radius2-0.42));
-            color.rgb += half3(color.a * lens.w * (0.047*falloff + 0.085*glint*max(0.0,-d.y/lens.z)));
+            half4 color = pane.eval(xy - d * (${LensProfile.strength} * pull));
+            color.rgb += half3(color.a * lens.w * (0.055*falloff*falloff));
             return color;
         }
     """)

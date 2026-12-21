@@ -239,21 +239,24 @@ fun CostCardHost(
     if (draft != null && (draft.discardRequested || draft.deleteRequested)) {
         val delete = draft.deleteRequested
         fun stay() { draft.deleteRequested = false; draft.discardRequested = false }
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = ::stay,
-            containerColor = Palette.Sheet,
-            title = { Text(stringResource(if (delete) R.string.costs_confirm_delete else R.string.costs_confirm_discard), color = Palette.Ink) },
-            text = {
-                if (delete) draft.editing?.let { Text("${it.name} · ${MoneyText.format(it.amount)}", color = Palette.InkMuted) }
-                else Text(stringResource(R.string.costs_discard_detail), color = Palette.InkMuted)
-            },
-            confirmButton = {
-                TextButton(onClick = { if (delete) costs.deleteDraft() else costs.closeDraft() }) {
-                    Text(stringResource(if (delete) R.string.costs_delete else R.string.costs_discard), color = Palette.Error)
-                }
-            },
-            dismissButton = { TextButton(onClick = ::stay) { Text(stringResource(R.string.costs_resume), color = Palette.Accent) } },
-        )
+        LensControls {
+            androidx.compose.material3.AlertDialog(
+                modifier = Modifier.touchLens(),
+                onDismissRequest = ::stay,
+                containerColor = Palette.Sheet,
+                title = { Text(stringResource(if (delete) R.string.costs_confirm_delete else R.string.costs_confirm_discard), color = Palette.Ink) },
+                text = {
+                    if (delete) draft.editing?.let { Text("${it.name} · ${MoneyText.format(it.amount)}", color = Palette.InkMuted) }
+                    else Text(stringResource(R.string.costs_discard_detail), color = Palette.InkMuted)
+                },
+                confirmButton = {
+                    TextButton(onClick = { if (delete) costs.deleteDraft() else costs.closeDraft() }) {
+                        Text(stringResource(if (delete) R.string.costs_delete else R.string.costs_discard), color = Palette.Error)
+                    }
+                },
+                dismissButton = { TextButton(onClick = ::stay) { Text(stringResource(R.string.costs_resume), color = Palette.Accent) } },
+            )
+        }
     }
     val insets = WindowInsets.systemBars.union(WindowInsets.displayCutout).union(WindowInsets.ime)
     val ime = WindowInsets.ime
@@ -301,7 +304,7 @@ fun CostCardHost(
                             }
                         }
                         .then(if (live) Modifier else Modifier.clearAndSetSemantics { }),
-                ) { CardContent(costs, current, book, live) }
+                ) { LensControls { CardContent(costs, current, book, live) } }
             },
             modifier = Modifier
                 // Placed in the host's own pixels: this node fills it, the glass after it is only the current rectangle.
@@ -311,6 +314,7 @@ fun CostCardHost(
                     val placeable = measurable.measure(Constraints())
                     layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(geometry.left, geometry.top) }
                 }
+                .touchLens()
                 .solidToFinger()
                 .matteGlass(
                     shape,
@@ -857,6 +861,7 @@ private fun DateChip(draft: CostDraft) {
         // The picker speaks UTC midnights; a cost's date is a calendar day with no zone, so it is read back in UTC.
         val state = rememberDatePickerState(initialSelectedDateMillis = draft.date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
         DatePickerDialog(
+            modifier = Modifier.touchLens(),
             onDismissRequest = { picking = false },
             confirmButton = {
                 TextButton(onClick = {

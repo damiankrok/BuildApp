@@ -75,28 +75,31 @@ fun InkButton(
     disabledContainer: Color = Palette.Raised,
     disabledBorder: Color? = null,
 ) {
-    Button(
-        onClick = onClick,
-        enabled = enabled,
-        shape = RoundedCornerShape(Radius.control),
-        border = if (!enabled && disabledBorder != null) androidx.compose.foundation.BorderStroke(1.dp, disabledBorder) else null,
-        // Disabled keeps a readable label (InkFaint on Raised, above 4.5:1), never Material's faded default.
-        colors = ButtonDefaults.buttonColors(
-            containerColor = if (LocalBrightGlass.current) Palette.GlassAction else Palette.Ink,
-            contentColor = if (LocalBrightGlass.current) Color.White else Palette.Ground,
-            disabledContainerColor = disabledContainer,
-            disabledContentColor = if (disabledBorder != null) glassMuted() else Palette.InkFaint,
-        ),
-        contentPadding = PaddingValues(horizontal = Space.l, vertical = Space.s),
-        modifier = modifier.heightIn(min = Sizes.touch),
-    ) {
-        if (icon != null) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(Sizes.iconSmall))
-            Box(Modifier.size(Space.s))
+    val pane = modifier.panelLens().heightIn(min = Sizes.touch)
+    LensControls {
+        Button(
+            onClick = onClick,
+            enabled = enabled,
+            shape = RoundedCornerShape(Radius.control),
+            border = if (!enabled && disabledBorder != null) androidx.compose.foundation.BorderStroke(1.dp, disabledBorder) else null,
+            // Disabled keeps a readable label (InkFaint on Raised, above 4.5:1), never Material's faded default.
+            colors = ButtonDefaults.buttonColors(
+                containerColor = if (LocalBrightGlass.current) Palette.GlassAction else Palette.Ink,
+                contentColor = if (LocalBrightGlass.current) Color.White else Palette.Ground,
+                disabledContainerColor = disabledContainer,
+                disabledContentColor = if (disabledBorder != null) glassMuted() else Palette.InkFaint,
+            ),
+            contentPadding = PaddingValues(horizontal = Space.l, vertical = Space.s),
+            modifier = pane,
+        ) {
+            if (icon != null) {
+                Icon(icon, contentDescription = null, modifier = Modifier.size(Sizes.iconSmall))
+                Box(Modifier.size(Space.s))
+            }
+            // Two lines before an ellipsis, like LineButton: "Zakończ i zacznij: Instalacja elektryczna" at large text
+            // must not lose the name it is about (round D).
+            Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }
-        // Two lines before an ellipsis, like LineButton: "Zakończ i zacznij: Instalacja elektryczna" at large text
-        // must not lose the name it is about (round D).
-        Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 
@@ -158,20 +161,23 @@ fun LineButton(
     icon: ImageVector? = null,
     borderColor: Color = if (LocalBrightGlass.current) glassMuted() else Palette.RuleEmpty,
 ) {
-    OutlinedButton(
-        onClick = onClick,
-        enabled = enabled,
-        shape = RoundedCornerShape(Radius.control),
-        border = androidx.compose.foundation.BorderStroke(1.dp, if (enabled) borderColor else Palette.Hairline),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = glassInk(), disabledContentColor = glassMuted()),
-        contentPadding = PaddingValues(horizontal = Space.l, vertical = Space.s),
-        modifier = modifier.heightIn(min = Sizes.touch),
-    ) {
-        if (icon != null) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(Sizes.iconSmall))
-            Box(Modifier.size(Space.s))
+    val pane = modifier.panelLens().heightIn(min = Sizes.touch)
+    LensControls {
+        OutlinedButton(
+            onClick = onClick,
+            enabled = enabled,
+            shape = RoundedCornerShape(Radius.control),
+            border = androidx.compose.foundation.BorderStroke(1.dp, if (enabled) borderColor else Palette.Hairline),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = glassInk(), disabledContentColor = glassMuted()),
+            contentPadding = PaddingValues(horizontal = Space.l, vertical = Space.s),
+            modifier = pane,
+        ) {
+            if (icon != null) {
+                Icon(icon, contentDescription = null, modifier = Modifier.size(Sizes.iconSmall))
+                Box(Modifier.size(Space.s))
+            }
+            Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -394,8 +400,8 @@ fun PillChip(
     Row(
         modifier
             .heightIn(min = Sizes.touch)
-            .selectable(selected = selected, enabled = enabled, interactionSource = press, indication = androidx.compose.foundation.LocalIndication.current, onClick = onClick, role = role)
-            .pressDip(press)
+            .panelLens()
+            .selectable(selected = selected, enabled = enabled, interactionSource = press, indication = null, onClick = onClick, role = role)
             .background(if (selected) glassWash() else glassFill(), shape)
             .border(if (selected) 1.5.dp else 1.dp, if (selected) glassAccent() else glassLine(), shape)
             .padding(horizontal = Space.l),

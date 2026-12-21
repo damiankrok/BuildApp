@@ -567,22 +567,25 @@ private fun StageActions(
     }
     if (askEarlier > 0) {
         val count = askEarlier
-        AlertDialog(
-            onDismissRequest = { askEarlier = 0 },
-            containerColor = Palette.Sheet,
-            title = { Text(pluralStringResource(R.plurals.stage_mark_earlier_title, count, count)) },
-            text = { Text(stringResource(R.string.stage_mark_earlier_body)) },
-            confirmButton = {
-                TextButton(enabled = !progress.saving, onClick = { progress.markDoneBefore(stage.stageId) { confirm(host) }; askEarlier = 0 }, modifier = Modifier.heightIn(min = Sizes.touch)) {
-                    Text(stringResource(R.string.stage_mark_earlier_yes), color = Palette.Ink)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { askEarlier = 0 }, modifier = Modifier.heightIn(min = Sizes.touch)) {
-                    Text(stringResource(R.string.stage_mark_earlier_no), color = Palette.InkMuted)
-                }
-            },
-        )
+        LensControls {
+            AlertDialog(
+                modifier = Modifier.touchLens(),
+                onDismissRequest = { askEarlier = 0 },
+                containerColor = Palette.Sheet,
+                title = { Text(pluralStringResource(R.plurals.stage_mark_earlier_title, count, count)) },
+                text = { Text(stringResource(R.string.stage_mark_earlier_body)) },
+                confirmButton = {
+                    TextButton(enabled = !progress.saving, onClick = { progress.markDoneBefore(stage.stageId) { confirm(host) }; askEarlier = 0 }, modifier = Modifier.heightIn(min = Sizes.touch)) {
+                        Text(stringResource(R.string.stage_mark_earlier_yes), color = Palette.Ink)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { askEarlier = 0 }, modifier = Modifier.heightIn(min = Sizes.touch)) {
+                        Text(stringResource(R.string.stage_mark_earlier_no), color = Palette.InkMuted)
+                    }
+                },
+            )
+        }
     }
     if (other != null && stage.status != StageStatus.IN_PROGRESS && editable) {
         Text(
@@ -592,22 +595,25 @@ private fun StageActions(
         )
     }
     if (confirmReset) {
-        AlertDialog(
-            onDismissRequest = { confirmReset = false },
-            containerColor = Palette.Sheet,
-            title = { Text(stringResource(R.string.stage_reset_title)) },
-            text = { Text(stringResource(R.string.stage_reset_body)) },
-            confirmButton = {
-                TextButton(enabled = !progress.saving, onClick = { progress.resetStage(stage.stageId); confirmReset = false }, modifier = Modifier.heightIn(min = Sizes.touch)) {
-                    Text(stringResource(R.string.stage_reset), color = Palette.Ink)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmReset = false }, modifier = Modifier.heightIn(min = Sizes.touch)) {
-                    Text(stringResource(R.string.stage_reset_keep), color = Palette.InkMuted)
-                }
-            },
-        )
+        LensControls {
+            AlertDialog(
+                modifier = Modifier.touchLens(),
+                onDismissRequest = { confirmReset = false },
+                containerColor = Palette.Sheet,
+                title = { Text(stringResource(R.string.stage_reset_title)) },
+                text = { Text(stringResource(R.string.stage_reset_body)) },
+                confirmButton = {
+                    TextButton(enabled = !progress.saving, onClick = { progress.resetStage(stage.stageId); confirmReset = false }, modifier = Modifier.heightIn(min = Sizes.touch)) {
+                        Text(stringResource(R.string.stage_reset), color = Palette.Ink)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmReset = false }, modifier = Modifier.heightIn(min = Sizes.touch)) {
+                        Text(stringResource(R.string.stage_reset_keep), color = Palette.InkMuted)
+                    }
+                },
+            )
+        }
     }
 }
 

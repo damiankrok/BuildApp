@@ -412,27 +412,30 @@ fun SourceSheet(preview: PreviewViewModel, analyzer: AnalyzerViewModel, progress
             }
         }
         if (confirmDelete && download != null) {
-            AlertDialog(
-                onDismissRequest = { confirmDelete = false },
-                containerColor = Palette.Sheet,
-                title = { Text(stringResource(R.string.analyzer_delete_title)) },
-                text = { Text(stringResource(R.string.analyzer_delete_body, scene?.title ?: failed?.entry?.title ?: download.title)) },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            confirmDelete = false
-                            analyzer.deleteDownload(download.key)
-                            onDismiss()
-                        },
-                        modifier = Modifier.heightIn(min = Sizes.touch),
-                    ) { Text(stringResource(R.string.analyzer_delete), color = Palette.Ink) }
-                },
-                dismissButton = {
-                    TextButton(onClick = { confirmDelete = false }, modifier = Modifier.heightIn(min = Sizes.touch)) {
-                        Text(stringResource(R.string.analyzer_keep), color = Palette.InkMuted)
-                    }
-                },
-            )
+            LensControls {
+                AlertDialog(
+                    modifier = Modifier.touchLens(),
+                    onDismissRequest = { confirmDelete = false },
+                    containerColor = Palette.Sheet,
+                    title = { Text(stringResource(R.string.analyzer_delete_title)) },
+                    text = { Text(stringResource(R.string.analyzer_delete_body, scene?.title ?: failed?.entry?.title ?: download.title)) },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                confirmDelete = false
+                                analyzer.deleteDownload(download.key)
+                                onDismiss()
+                            },
+                            modifier = Modifier.heightIn(min = Sizes.touch),
+                        ) { Text(stringResource(R.string.analyzer_delete), color = Palette.Ink) }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { confirmDelete = false }, modifier = Modifier.heightIn(min = Sizes.touch)) {
+                            Text(stringResource(R.string.analyzer_keep), color = Palette.InkMuted)
+                        }
+                    },
+                )
+            }
         }
     }
 }
@@ -542,6 +545,7 @@ internal fun AnalysisLine(analyzer: AnalyzerViewModel, onAnalyze: () -> Unit) {
 private fun HouseSheet(onDismiss: () -> Unit, previewing: Boolean = false, content: @Composable () -> Unit) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
+        modifier = Modifier.touchLens(),
         onDismissRequest = onDismiss,
         sheetState = sheet,
         containerColor = if (previewing) Palette.Sheet.copy(alpha = 0.95f) else Palette.Sheet,
@@ -562,7 +566,7 @@ private fun HouseSheet(onDismiss: () -> Unit, previewing: Boolean = false, conte
                 }
             }
         }
-        content()
+        LensControls { content() }
     }
 }
 

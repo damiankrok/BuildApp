@@ -901,7 +901,7 @@ private fun Badge(text: String) {
  */
 @Composable
 private fun HeaderCapsule(model: PreviewViewModel, onClimate: (() -> Unit)?, modifier: Modifier = Modifier) {
-    GlassSurface(modifier = modifier.touchLens(), shape = RoundedCornerShape(Radius.pill), bright = LocalSceneBright.current, tint = Palette.GlassNight) {
+    GlassSurface(modifier = modifier, shape = RoundedCornerShape(Radius.pill), bright = LocalSceneBright.current, tint = Palette.GlassNight) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             val fitLabel = stringResource(if (model.fittedHere) R.string.fit_home else R.string.tool_fit)
             Box(Modifier.size(Sizes.touch).clearClick { model.fitOrHome(System.currentTimeMillis()) }
@@ -975,7 +975,7 @@ private fun MoreMenu(model: PreviewViewModel, onClimate: (() -> Unit)?) {
             .semantics { contentDescription = more }, contentAlignment = Alignment.Center) {
             Icon(ShellIcons.more, contentDescription = null, tint = glassInk(), modifier = Modifier.size(Sizes.icon))
         }
-        DropdownMenu(
+        DropdownMenu(modifier = Modifier.touchLens(),
             expanded = expanded,
             onDismissRequest = { expanded = false },
             containerColor = Palette.GlassOpaque,
@@ -1302,30 +1302,33 @@ private fun SelectionRow(name: String, detail: String, onDetails: () -> Unit, on
 private fun RoomNameDialog(current: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
     var text by remember { mutableStateOf(current) }
     val suggestions = androidx.compose.ui.res.stringArrayResource(R.array.room_name_suggestions)
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = Palette.Sheet,
-        title = { Text(stringResource(R.string.room_rename_title), color = Palette.Ink) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
-                androidx.compose.material3.OutlinedTextField(
-                    value = text,
-                    onValueChange = { text = it.take(RoomNames.MAX) },
-                    singleLine = true,
-                    label = { Text(stringResource(R.string.room_rename_label)) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-                    for (word in suggestions) {
-                        TextButton(onClick = { text = word }, modifier = Modifier.heightIn(min = Sizes.touch)) { Text(word, color = Palette.Accent) }
+    LensControls {
+        androidx.compose.material3.AlertDialog(
+            modifier = Modifier.touchLens(),
+            onDismissRequest = onDismiss,
+            containerColor = Palette.Sheet,
+            title = { Text(stringResource(R.string.room_rename_title), color = Palette.Ink) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
+                    androidx.compose.material3.OutlinedTextField(
+                        value = text,
+                        onValueChange = { text = it.take(RoomNames.MAX) },
+                        singleLine = true,
+                        label = { Text(stringResource(R.string.room_rename_label)) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+                        for (word in suggestions) {
+                            TextButton(onClick = { text = word }, modifier = Modifier.heightIn(min = Sizes.touch)) { Text(word, color = Palette.Accent) }
+                        }
                     }
+                    Text(stringResource(R.string.room_rename_note), style = MaterialTheme.typography.bodySmall, color = Palette.InkMuted)
                 }
-                Text(stringResource(R.string.room_rename_note), style = MaterialTheme.typography.bodySmall, color = Palette.InkMuted)
-            }
-        },
-        confirmButton = { TextButton(onClick = { onSave(text) }) { Text(stringResource(R.string.room_rename_save), color = Palette.Accent) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.room_rename_cancel), color = Palette.Ink) } },
-    )
+            },
+            confirmButton = { TextButton(onClick = { onSave(text) }) { Text(stringResource(R.string.room_rename_save), color = Palette.Accent) } },
+            dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.room_rename_cancel), color = Palette.Ink) } },
+        )
+    }
 }
 
 /** How to move the house, said once where the eye is; it leaves at the first gesture. */
