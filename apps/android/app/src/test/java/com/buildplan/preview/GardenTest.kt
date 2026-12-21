@@ -150,12 +150,18 @@ class GardenTest {
         }
     }
 
-    @Test fun mountainsAffectOnlyTheHorizon() {
-        val sky = CinematicLook.SKY
-        val plain = sky.cubemap(32,1).single()
-        val landscape = sky.cubemap(32,1, landscape=true).single()
-        assertFalse(plain.contentEquals(landscape))
-        assertArrayEquals(plain.copyOfRange(8192,16384),landscape.copyOfRange(8192,16384),0f)
-        assertTrue(landscape.all { it.isFinite() && it >= 0f })
+    /** OWNER (1412): nothing under the island is painted into the sky; the sky box is the analytic sky alone. */
+    @Test fun skyBoxHoldsNoPaintedCloudsOrRidges() {
+        val sky = CinematicLook.BACKDROP
+        val face = sky.cubemap(32, 1, gain = 1.9f).single()
+        val dir = FloatArray(3)
+        val rgb = FloatArray(3)
+        var o = 0
+        for (f in 0 until 6) for (y in 0 until 32) for (x in 0 until 32) {
+            ProceduralSky.faceDirection(f, x, y, 32, dir)
+            sky.radiance(dir[0], dir[1], dir[2], rgb)
+            for (c in 0..2) assertEquals(rgb[c] * 1.9f, face[o + c], 1e-6f)
+            o += 4
+        }
     }
 }

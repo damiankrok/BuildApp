@@ -15,8 +15,11 @@ class FloatingIslandTest {
             val garden = Garden.build(scene, plot)!!
             val rock = garden.scenery.items.single { it.kind == SceneryKind.CLIFF }
             assertFalse(rock.moves)
-            assertEquals(4, rock.meshes.size)
-            assertTrue(rock.meshes.sumOf { it.triangleCount } <= 1100)
+            // Strata in three stones, moss on the shelves, creepers and roots: one batch per tone, at most seven.
+            val tones = rock.meshes.map { it.tone }
+            assertEquals(tones.toSet().size, tones.size)
+            assertTrue(tones.containsAll(listOf(SceneryTone.GRANITE, SceneryTone.SLATE, SceneryTone.SHALE, SceneryTone.MOSS, SceneryTone.LEAF, SceneryTone.TRUNK)))
+            assertTrue(rock.meshes.sumOf { it.triangleCount } in 5000..10_000)
             val repeat = FloatingIsland.meshes(plot)
             val rim = mutableSetOf<Pair<Float, Float>>()
             val edges = mutableMapOf<Pair<List<Float>, List<Float>>, Int>()
@@ -50,16 +53,29 @@ class FloatingIslandTest {
         }
     }
 
-    @Test fun cloudsStayBelowHorizonAndOutOfTheLighting() {
-        val sky = CinematicLook.SKY
-        val before = sky.harmonics()
-        val regular = sky.cubemap(32, 1).first()
-        val image = sky.cubemap(32, 1, landscape = true, clouds = true).first()
-        assertTrue(image.all { it.isFinite() && it >= 0f })
-        val face = 32 * 32 * 4
-        assertArrayEquals(regular.copyOfRange(2*face, 3*face), image.copyOfRange(2*face, 3*face), 0f)
-        assertTrue((3*face until 4*face step 4).count { abs(regular[it] - image[it]) > 0.01f } > 650)
-        assertArrayEquals(before, sky.harmonics(), 0f)
+    /** The underside reads as strata: shelves facing the sky (moss) over overhangs facing down, on every plot shape. */
+    @Test fun undersideHasShelvesOverhangsAndAPointedKeel() {
+        val plots = PlotShape.entries.map { Plot.preset(scene.bounds, it) }
+        for (plot in plots) {
+            val meshes = FloatingIsland.meshes(plot)
+            var up = 0.0
+            var down = 0.0
+            for (m in meshes.filter { it.tone != SceneryTone.LEAF && it.tone != SceneryTone.TRUNK }) {
+                val n = m.normals
+                for (i in n.indices step 9) {
+                    if (n[i + 1] > 0.42f) up++
+                    if (n[i + 1] < -0.55f) down++
+                }
+            }
+            assertTrue("shelves on $plot", up >= 60)
+            assertTrue("overhangs on $plot", down >= 200)
+            val ys = meshes.flatMap { m -> (m.positions.indices step 3).map { m.positions[it + 1] } }
+            val depth = FloatingIsland.depth(plot)
+            assertTrue(ys.min() < -Scenery.BASE_THICK_M - depth)
+            // Hanging strands stay above the keel and below the lawn.
+            val strands = meshes.filter { it.tone == SceneryTone.LEAF || it.tone == SceneryTone.TRUNK }
+            assertTrue(strands.all { m -> (m.positions.indices step 3).all { m.positions[it + 1] in (-Scenery.BASE_THICK_M - 0.8 * depth).toFloat()..(-Scenery.BASE_THICK_M).toFloat() } })
+        }
     }
 
     @Test fun houseAndGardenAreIndependentAndPostLightExpandsWithoutNewGeometry() {
