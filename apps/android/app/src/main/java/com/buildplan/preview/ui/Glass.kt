@@ -164,7 +164,7 @@ private fun Modifier.softDepth(shape: Shape, depth: () -> Dp): Modifier = drawBe
     if (spread <= 0f) return@drawBehind
     val outline = shape.createOutline(size, layoutDirection, this)
     val inside = Path().apply { addOutline(outline) }
-    val drop = spread * 0.4f
+    val drop = spread * DEPTH_DROP
     val corner = when (outline) {
         is Outline.Rounded -> outline.roundRect.topLeftCornerRadius.x
         else -> 0f
@@ -193,6 +193,9 @@ private fun Path.addOutline(outline: Outline) {
 
 /** How many rings the depth is drawn with, and how dark it is at the shape's edge. */
 private const val DEPTH_RINGS = 4
+
+/** How far the depth drops below the glass, as a share of its spread (the touch lens keeps room for it). */
+internal const val DEPTH_DROP = 0.4f
 private const val DEPTH_ALPHA = 0.32f
 
 /** The grain's strength: felt, not seen. */
