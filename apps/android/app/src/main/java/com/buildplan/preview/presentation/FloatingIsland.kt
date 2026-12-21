@@ -201,20 +201,20 @@ internal object FloatingIsland {
             if (i % 3 != 0 && h(i * 19 + 2) > 0.25) continue
             val u = (i % (AROUND / 4)).toDouble() / (AROUND / 4)
             if (abs(u - 0.0) < 0.05 || abs(u - 1.0) < 0.05) continue
-            val width = (0.32 + 0.45 * h(i * 7 + 1)) * scale
+            val width = (0.5 + 0.7 * h(i * 7 + 1)) * scale
             val top = inset(rings[0][(i / 2) % SIDES] + (rings[0][((i + 1) / 2) % SIDES] - rings[0][(i / 2) % SIDES]) * 0.5, 0.18 + width * 0.5)
-            val tone = if (h(i * 13 + 3) < 0.7) SceneryTone.LEAF else SceneryTone.MOSS
-            strand(tone, top, along(rim, i), width, (0.04 + 0.13 * h(i * 11 + 4)) * height, 0.1 * scale, i)
+            val tone = if (h(i * 13 + 3) < 0.2) SceneryTone.LEAF else SceneryTone.MOSS
+            strand(tone, top, along(rim, i), width, (0.03 + 0.09 * h(i * 11 + 4)) * height, 0.12 * scale, i)
         }
         // From the shelves, longer: the band below is cut back, so these hang free.
         for (k in SHELF) {
             val row = rings[k]
             for (i in 0 until AROUND) {
                 if (h(i * 23 + k * 7) > 0.3) continue
-                val width = (0.28 + 0.4 * h(i * 5 + k)) * scale
+                val width = (0.45 + 0.6 * h(i * 5 + k)) * scale
                 val top = inset(row[i], width * 0.5 + 0.08)
-                strand(if (h(i + k * 3) < 0.6) SceneryTone.LEAF else SceneryTone.MOSS, top, along(row, i), width,
-                    (0.05 + 0.12 * h(i * 3 + k * 5)) * height, 0.09 * scale, i * 31 + k)
+                strand(if (h(i + k * 3) < 0.2) SceneryTone.LEAF else SceneryTone.MOSS, top, along(row, i), width,
+                    (0.04 + 0.1 * h(i * 3 + k * 5)) * height, 0.1 * scale, i * 31 + k)
             }
         }
         // Roots from the first overhang's underside.

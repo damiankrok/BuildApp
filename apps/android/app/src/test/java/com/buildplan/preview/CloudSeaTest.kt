@@ -36,7 +36,7 @@ class CloudSeaTest {
         val m = CloudSea.clouds
         assertSame(m, CloudSea.clouds)
         assertEquals(CloudSea.RINGS * CloudSea.SECTORS + 1, m.vertexCount)
-        assertTrue(m.triangleCount in 40_000..60_000)
+        assertTrue(m.triangleCount in 60_000..85_000)
         assertTrue(m.indices.all { it in 0 until m.vertexCount })
         var area = 0.0
         val p = m.positions
@@ -78,13 +78,33 @@ class CloudSeaTest {
             assertTrue(to > from)
             val top = (from until to).maxOf { s.mesh.positions[s.mesh.indices[it] * 3 + 1] }
             assertTrue(top > site[2])
-            // Close spires stay below a low orbit of the camera; all of them rise above the deck's crests.
-            if (hypot(site[0], site[1]) < 4.5) assertTrue(top < CloudSea.NEAR_CROWN + 0.5)
-            assertTrue(site[2] > 0.15)
+            // Within the camera's reach every pillar, trees included, stays under the camera's lowest eye.
+            if (hypot(site[0], site[1]) < CloudSea.CAMERA_REACH) assertTrue(top < CloudSea.CAMERA_CLEARANCE - 0.1)
+            else assertTrue(hypot(site[0], site[1]) - site[3] * 1.5 > CloudSea.CAMERA_REACH)
+            assertTrue(site[2] > 0.5)
         }
         assertEquals(0, s.firstOutside(0.0))
         assertEquals(s.mesh.indices.size, s.firstOutside(1e9))
         assertTrue(s.firstOutside(2.0) in 1 until s.mesh.indices.size)
+    }
+
+    @Test fun theEyeStaysAboveTheDeckAndEverythingWithinReachStaysBelowIt() {
+        val span = 20.0
+        val deck = -35.0
+        // The farthest orbit (14 house radii, at most ~11 spans) at the lowest pitch would sink into the deck.
+        val far = CloudSea.minimumPitch(4.0, 11 * span, deck, span)!!
+        assertTrue(far > -10.0)
+        val eye = 4.0 + 11 * span * sin(Math.toRadians(far))
+        assertEquals(deck + CloudSea.CAMERA_CLEARANCE * span, eye, 1e-6)
+        // Close to the house every pitch the orbit allows (down to −10°) stays free.
+        assertTrue((CloudSea.minimumPitch(4.0, 10.0, deck, span) ?: -90.0) < -10.0)
+        assertNull(CloudSea.minimumPitch(4.0, 2.0, deck, span))
+        // The deck's crests stay below the lowest eye everywhere the camera can go.
+        val m = CloudSea.clouds
+        for (v in 0 until m.vertexCount) {
+            val rho = hypot(m.positions[v * 3].toDouble(), m.positions[v * 3 + 2].toDouble())
+            if (rho < CloudSea.CAMERA_REACH) assertTrue(m.positions[v * 3 + 1] < CloudSea.CAMERA_CLEARANCE - 0.3)
+        }
     }
 
     @Test fun anchorFollowsThePlotNotTheCameraAndDriftIsAPeriodicTurn() {

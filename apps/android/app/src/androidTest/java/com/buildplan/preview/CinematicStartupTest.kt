@@ -29,11 +29,13 @@ class CinematicStartupTest {
             val scene = engine.createScene()
             val air = material("atmosphere")
             val deck = material("sea")
+            val stone = material("rock")
             repeat(2) {
-                val sky = Atmosphere(engine, scene, air, deck)
+                val sky = Atmosphere(engine, scene, air, deck, stone)
                 engine.flushAndWait()
                 sky.destroy()
             }
+            engine.destroyMaterial(stone)
             engine.destroyMaterial(deck)
             engine.destroyMaterial(air)
             engine.destroyScene(scene)

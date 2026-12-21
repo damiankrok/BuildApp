@@ -17,18 +17,15 @@ import kotlin.math.hypot
 
 /**
  * The island's surroundings in the cinematic look: the opaque cloud deck and the rock spires (world geometry,
- * `sea.mat`, placed by one transform each), and one transparent batch with the Moon and the two springs
+ * `sea.mat` and `rock.mat`, placed by one transform each), and one transparent batch with the Moon and the two springs
  * (`atmosphere.mat`). Static buffers, uploaded once; a plot change is a transform and a few parameters, the drift a
  * transform per 50 ms of the house's clock. Nothing here faces the camera except the Moon, which lives in the sky.
  */
 internal class Atmosphere(
-    private val engine: Engine, private val scene: Scene, air: Material, sea: Material,
+    private val engine: Engine, private val scene: Scene, air: Material, sea: Material, stone: Material,
 ) {
-    private inner class Solid(packed: SeaBuffers.Packed, material: Material, thickness: Float) {
-        val instance: MaterialInstance = material.createInstance().also {
-            it.setParameter("thickness", thickness)
-            it.setParameter("scatter", 0.92f, 0.95f, 1.0f)
-        }
+    private inner class Solid(packed: SeaBuffers.Packed, material: Material) {
+        val instance: MaterialInstance = material.createInstance()
         val entity = EntityManager.get().create()
         private val vertices = VertexBuffer.Builder().vertexCount(packed.vertexCount).bufferCount(1)
             .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, SeaBuffers.STRIDE)
@@ -73,8 +70,13 @@ internal class Atmosphere(
         }
     }
 
-    private val deck = Solid(SeaBuffers.clouds, sea, 0.4f)
-    private val rocks = Solid(SeaBuffers.spires, sea, 1f)
+    private val deck = Solid(SeaBuffers.clouds, sea).also {
+        // Thin to the light, but not so thin that the shade loses its blue.
+        it.instance.setParameter("thickness", 0.8f)
+        it.instance.setParameter("scatter", 0.85f, 0.9f, 1.0f)
+        it.instance.setParameter("brightness", 1.35f)
+    }
+    private val rocks = Solid(SeaBuffers.spires, stone)
 
     private val instance = air.createInstance()
     private val water = EntityManager.get().create()
@@ -129,6 +131,7 @@ internal class Atmosphere(
                     (plot.width * (if (side > 0) 0.054 else 0.038)).coerceIn(0.4, 2.1).toFloat())
             }
             rocks.place(CloudSea.anchor(origin.x, origin.y, origin.z, span))
+            rocks.instance.setParameter("scale", (0.1 * span).toFloat())
             // A spire never stands inside the island: skip those within its widest reach.
             rocks.skip(CloudSea.spires.firstOutside(hypot(plot.width, plot.depth) * 0.5 / span + 0.3))
             spin = Double.NaN
@@ -195,6 +198,27 @@ internal class Atmosphere(
 internal object SeaBuffers {
     /** Position (3 floats), tangent frame (4 floats), albedo and occlusion (4 bytes). */
     const val STRIDE = 32
+
+    @Volatile private var done = false
+    private val started = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** Generate and pack everything now, on the calling (background) thread. */
+    fun warm() {
+        clouds
+        spires
+        water
+        done = true
+    }
+
+    /**
+     * Whether the bytes are ready. If not, start packing them on a background thread and answer false: the frame
+     * loop asks again on the next frame, so a look switched to on the UI thread never waits for the generator.
+     */
+    fun ready(): Boolean {
+        if (done) return true
+        if (started.compareAndSet(false, true)) Thread({ warm() }, "cloud-sea").apply { isDaemon = true }.start()
+        return false
+    }
 
     class Packed(val vertices: ByteBuffer, val indices: ByteBuffer, val vertexCount: Int, val indexCount: Int, val box: FloatArray)
 

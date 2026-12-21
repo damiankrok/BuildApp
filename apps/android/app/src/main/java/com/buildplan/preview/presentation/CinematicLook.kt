@@ -132,7 +132,8 @@ object CinematicLook {
         sunDirection = SUN_DIRECTION,
         zenith = floatArrayOf(0.34f, 0.44f, 0.62f),
         horizon = floatArrayOf(0.82f, 0.88f, 0.95f),
-        ground = floatArrayOf(0.30f, 0.29f, 0.25f),
+        // Below: the sunlit cloud sea, a cool bounce rather than the brown of a field (1412).
+        ground = floatArrayOf(0.28f, 0.3f, 0.34f),
         glow = floatArrayOf(1.0f, 0.80f, 0.56f),
         halo = floatArrayOf(3.0f, 2.5f, 1.8f),
     )
@@ -145,9 +146,9 @@ object CinematicLook {
      */
     val BACKDROP = ProceduralSky(
         sunDirection = SUN_DIRECTION,
-        zenith = floatArrayOf(0.042f, 0.22f, 0.74f),
-        horizon = floatArrayOf(0.6f, 0.84f, 1.16f),
-        ground = floatArrayOf(0.5f, 0.64f, 0.88f),
+        zenith = floatArrayOf(0.03f, 0.17f, 0.66f),
+        horizon = floatArrayOf(0.52f, 0.78f, 1.2f),
+        ground = floatArrayOf(0.46f, 0.64f, 0.98f),
         glow = SKY.glow,
         halo = SKY.halo,
         groundFalloff = 2.0f,

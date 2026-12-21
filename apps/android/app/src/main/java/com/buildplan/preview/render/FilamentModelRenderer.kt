@@ -115,6 +115,7 @@ class FilamentModelRenderer(
     private var atmosphere: Atmosphere? = null
     private var airMaterial: Material? = null
     private var seaMaterial: Material? = null
+    private var rockMaterial: Material? = null
     private val plumeMaterial = loadMaterial("materials/plume.filamat")
     private val lineMaterial: Material = loadMaterial("materials/line.filamat")
     private val colorGrading: ColorGrading = ColorGrading.Builder().toneMapper(ToneMapper.ACESLegacy()).build(engine)
@@ -806,10 +807,12 @@ class FilamentModelRenderer(
         val show = enabled && state.presentation.showsScenery && lookHasGround && !state.isIsolating
         val changed = items.update(engine, filamentScene, show, clockMs)
         val island = if (show && state.presentation == PresentationMode.CINEMATIC) estate?.garden else null
-        if (island != null && atmosphere == null) {
+        // The deck is generated off this thread; until it is ready the island simply has no clouds yet.
+        if (island != null && atmosphere == null && SeaBuffers.ready()) {
             val material = airMaterial ?: loadMaterial("materials/atmosphere.filamat").also { airMaterial = it }
             val sea = seaMaterial ?: loadMaterial("materials/sea.filamat").also { seaMaterial = it }
-            atmosphere = Atmosphere(engine, filamentScene, material, sea)
+            val stone = rockMaterial ?: loadMaterial("materials/rock.filamat").also { rockMaterial = it }
+            atmosphere = Atmosphere(engine, filamentScene, material, sea, stone)
         }
         val aerial = island != null && !editing
         if (aerial != aerialVolume) lastCamera = null
@@ -1089,8 +1092,8 @@ class FilamentModelRenderer(
                 // Leave the whole house clear at every zoom level.
                 this.distance = (distance + bounds.radius * 0.82).toFloat()
                 height = deck[1]
-                heightFalloff = 2.4f / span
-                density = 2.6f / (com.buildplan.preview.presentation.CloudSea.RADIUS.toFloat() * span)
+                heightFalloff = 1.6f / span
+                density = 5.5f / (com.buildplan.preview.presentation.CloudSea.RADIUS.toFloat() * span)
                 maximumOpacity = 1f
                 color = floatArrayOf(1f, 1f, 1f)
                 fogColorFromIbl = true
@@ -1104,7 +1107,20 @@ class FilamentModelRenderer(
         return true
     }
 
-    fun setCamera(orbit: OrbitCamera, pose: OrbitPose, insets: ContentInsets = ContentInsets.NONE): Boolean {
+    /**
+     * While the cloud deck is shown the eye never sinks into it: the pose is drawn (and picked) no lower than
+     * `CloudSea.CAMERA_CLEARANCE` spans above the deck's mean top. Everything within the camera's reach stands below
+     * that, so an orbit never ends inside a cloud or a spire.
+     */
+    private fun aboveDeck(orbit: OrbitCamera, pose: OrbitPose): OrbitPose {
+        val deck = atmosphere?.deckTop ?: return pose
+        val lowest = com.buildplan.preview.presentation.CloudSea.minimumPitch(pose.target.y, orbit.eyeDistance(pose),
+            deck[1].toDouble(), deck[3].toDouble()) ?: return pose
+        return if (pose.pitchDeg >= lowest) pose else pose.copy(pitchDeg = minOf(lowest, OrbitCamera.MAX_PITCH))
+    }
+
+    fun setCamera(orbit: OrbitCamera, requested: OrbitPose, insets: ContentInsets = ContentInsets.NONE): Boolean {
+        val pose = aboveDeck(orbit, requested)
         val graded = updatePanorama(pose.distance)
         // Called every frame: the same camera in the same viewport changes nothing on screen.
         val prior = lastCamera
@@ -1338,6 +1354,8 @@ class FilamentModelRenderer(
         airMaterial = null
         seaMaterial?.let { engine.destroyMaterial(it) }
         seaMaterial = null
+        rockMaterial?.let { engine.destroyMaterial(it) }
+        rockMaterial = null
         engine.destroyMaterial(plumeMaterial)
         engine.destroyMaterial(piecesMaterial)
         engine.destroyMaterial(gardenMaterial)

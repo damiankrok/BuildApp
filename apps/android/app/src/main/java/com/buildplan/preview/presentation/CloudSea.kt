@@ -1,6 +1,8 @@
 package com.buildplan.preview.presentation
 
 import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.asin
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.hypot
@@ -36,34 +38,59 @@ internal class Spires(val mesh: SeaMesh, val distances: DoubleArray, val starts:
  * The cloud deck is a height field over a polar grid, dense under the island and stretched to the horizon, so a
  * cell covers about the same part of the screen near and far. Its surface is the upper envelope of many spheres:
  * a dome per cumulus head, lobes on its shoulders and small florets on top (the cauliflower read of the reference),
- * with the exact sphere normal for soft round shading and an occlusion term baked per vertex for the crevices.
- * Height fog (renderer) lies on top of it and takes it into the horizon.
+ * blended by a smooth maximum so heads meet in rounded creases, with the normal of the drawn surface and an
+ * occlusion term baked per vertex for the crevices. Height fog (renderer) lies on top of it and takes it into the
+ * horizon.
+ *
+ * The camera stays [CAMERA_CLEARANCE] spans above the deck's mean top ([minimumPitch]); everything within its reach
+ * stays below that, so no orbit ever ends inside a cloud or a spire.
  *
  * Presentation only. Deterministic: the same bytes on every run, no clock, no random source.
  */
 internal object CloudSea {
     /** How far the deck reaches, span units. The renderer's far plane is at least 28 spans beyond the house. */
     const val RADIUS = 25.0
-    const val SECTORS = 224
-    const val RINGS = 120
+    const val SECTORS = 288
+    const val RINGS = 136
     private const val INNER = 0.2
 
     /** The rock's lowest fifth dips into the deck: its mean top lies this fraction of the rock's depth below the lip. */
     const val IMMERSION = 0.84
 
-    /** Spires and lobes taller than this above the mean top would cross a low far orbit of the camera. */
-    const val NEAR_CROWN = 0.72
+    /** The lowest the camera's eye goes, spans above the deck's mean top, while the deck is shown. */
+    const val CAMERA_CLEARANCE = 1.55
+
+    /** Beyond this many spans from the axis the camera never comes (its farthest orbit is 14 house radii, at most
+     * about 11 spans): only there may a spire stand taller than the camera's lowest eye. */
+    const val CAMERA_REACH = 12.5
+
+    /**
+     * The lowest pitch (degrees) at which an eye [eyeDistance] from a target at height [targetY] stays [CAMERA_CLEARANCE]
+     * spans above a deck whose mean top is at [deckY] for an island of [span]; null when no pitch can go below it.
+     */
+    fun minimumPitch(targetY: Double, eyeDistance: Double, deckY: Double, span: Double): Double? {
+        val sine = (deckY + CAMERA_CLEARANCE * span - targetY) / eyeDistance.coerceAtLeast(1e-6)
+        if (sine <= -1.0) return null
+        return Math.toDegrees(asin(sine.coerceAtMost(1.0)))
+    }
 
     /** Cumulus head size at [rho] spans from the axis: about the same angle on screen near and far. */
-    fun cell(rho: Double) = 0.32 + 0.16 * rho
+    fun cell(rho: Double) = 0.16 + 0.11 * rho
 
     /** Albedo of a lit cloud top and of the rock and leaves of the spires, linear. */
     private val VAPOUR = floatArrayOf(0.93f, 0.94f, 0.97f)
+    private val SHADE = floatArrayOf(0.5f, 0.6f, 0.82f)
     private val ROCKS = arrayOf(floatArrayOf(0.34f, 0.31f, 0.27f), floatArrayOf(0.22f, 0.21f, 0.2f), floatArrayOf(0.43f, 0.41f, 0.37f))
     private val MOSS = floatArrayOf(0.085f, 0.15f, 0.045f)
-    private val LEAVES = arrayOf(floatArrayOf(0.06f, 0.2f, 0.035f), floatArrayOf(0.13f, 0.31f, 0.06f), floatArrayOf(0.09f, 0.25f, 0.07f))
+    private val LEAVES = arrayOf(floatArrayOf(0.045f, 0.15f, 0.03f), floatArrayOf(0.1f, 0.24f, 0.045f), floatArrayOf(0.065f, 0.19f, 0.06f))
 
     private fun h(i: Int) = Scenery.hash01(i)
+
+    /** Cumulus are taller than wide: the heads are drawn this much higher than their spheres. */
+    private const val RELIEF = 1.35
+
+    /** How far a spire's wooded crown rises above its rock, in foot radii, at most. */
+    private const val CROWN_TREES = 1.0
 
     // ------------------------------------------------------------------ the deck
 
@@ -84,20 +111,25 @@ internal object CloudSea {
 
         fun bin(v: Double) = ((v + half) / cellSize).toInt().coerceIn(0, side - 1)
 
-        /** Height of the envelope at (px, pz) and the lobe it lies on (−1: the floor between heads). */
-        fun height(px: Double, pz: Double, floor: Double, out: IntArray? = null): Double {
+        /**
+         * Height of the envelope at (px, pz) over [floor]: a smooth maximum of the lobes, so two heads meet in a
+         * rounded crease rather than a sharp seam, and every head rises out of the floor in a fillet. [k] is the
+         * blend width (span units).
+         */
+        fun height(px: Double, pz: Double, floor: Double, k: Double): Double {
+            // Only the two highest surfaces blend: many overlapping lobes must not swell the deck.
             var best = floor
-            var which = -1
+            var second = floor - k
             for (i in bins[bin(pz) * side + bin(px)]) {
                 val dx = px - x[i]
                 val dz = pz - z[i]
                 val q = r[i] * r[i] - dx * dx - dz * dz
                 if (q <= 0) continue
                 val top = y[i] + sqrt(q)
-                if (top > best) { best = top; which = i }
+                if (top > best) { second = best; best = top } else if (top > second) second = top
             }
-            out?.set(0, which)
-            return best
+            val gap = k - (best - second)
+            return best + if (gap > 0) gap * gap / (4 * k) else 0.0
         }
     }
 
@@ -105,7 +137,7 @@ internal object CloudSea {
     val spireSites: List<DoubleArray> by lazy {
         val sites = ArrayList<DoubleArray>()
         // Five close to the island, a middle ring and a far skyline; golden-angle bearings with jitter.
-        val bands = listOf(Triple(5, 1.75..4.2, 0.0), Triple(9, 4.6..10.0, 1.3), Triple(13, 10.5..21.0, 2.6))
+        val bands = listOf(Triple(5, 1.8..4.2, 0.0), Triple(9, 4.6..11.5, 1.3), Triple(13, 13.0..22.0, 2.6))
         var k = 0
         for ((count, range, turn) in bands) {
             var placed = 0
@@ -117,11 +149,10 @@ internal object CloudSea {
                 val d = range.start + (range.endInclusive - range.start) * h(k * 17 + 3)
                 val x = d * cos(bearing)
                 val z = d * sin(bearing)
-                val near = d < 4.5
-                val foot = (if (near) 0.15 + 0.13 * h(k * 13) else (0.11 + 0.028 * d) * (0.75 + 0.5 * h(k * 13))).coerceAtMost(0.95)
-                // Close pillars keep below a low far orbit of the camera (it sinks about 0.18 span per span outwards).
-                val crown = if (near) min(NEAR_CROWN, 1.05 - 0.18 * d) * (0.75 + 0.25 * h(k * 19 + 1))
-                else (0.55 + 0.14 * d) * (0.7 + 0.6 * h(k * 19 + 1))
+                val foot = (if (d < 4.5) 0.15 + 0.13 * h(k * 13) else (0.11 + 0.03 * d) * (0.75 + 0.5 * h(k * 13))).coerceAtMost(0.95)
+                // Within the camera's reach the whole pillar, trees included, stays under its lowest eye.
+                val crown = if (d < CAMERA_REACH) (CAMERA_CLEARANCE - 0.2 - CROWN_TREES * foot) * (0.6 + 0.4 * h(k * 19 + 1))
+                else (0.5 + 0.1 * d) * (0.75 + 0.5 * h(k * 19 + 1))
                 if (sites.any { hypot(it[0] - x, it[1] - z) < 1.6 * (it[3] + foot) + 0.25 }) continue
                 sites += doubleArrayOf(x, z, crown, foot)
                 placed++
@@ -210,40 +241,54 @@ internal object CloudSea {
         val pos = FloatArray(count * 3)
         val nor = FloatArray(count * 3)
         val col = FloatArray(count * 4)
-        val which = IntArray(1)
+        fun raw(px: Double, pz: Double): Double {
+            val rho = hypot(px, pz)
+            return field.height(px, pz, floorAt(rho), 0.14 * cell(rho))
+        }
+        // The deck's mean top is y = 0 at every distance, and its relief flattens towards the horizon: the field's
+        // own average, ring by ring (smoothed over neighbouring rings), is taken out.
+        val ringMean = DoubleArray(RINGS) { i ->
+            val rho = ringRadius(i)
+            (0 until SECTORS step 4).sumOf { j -> val a = 2 * PI * j / SECTORS; raw(rho * cos(a), rho * sin(a)) } / (SECTORS / 4)
+        }
+        val smooth = DoubleArray(RINGS) { i -> (-4..4).sumOf { ringMean[(i + it).coerceIn(0, RINGS - 1)] } / 9 }
+        fun meanAt(rho: Double): Double {
+            val t = (ln(max(rho, INNER) / INNER) / ringStep).coerceIn(0.0, RINGS - 1.0)
+            val i = t.toInt().coerceAtMost(RINGS - 2)
+            return smooth[i] + (smooth[i + 1] - smooth[i]) * (t - i)
+        }
+        fun at(px: Double, pz: Double): Double {
+            val rho = hypot(px, pz)
+            return (raw(px, pz) - meanAt(rho)) * RELIEF / (1.0 + rho / 18.0)
+        }
         fun put(v: Int, x: Double, z: Double) {
             val rho = hypot(x, z)
-            val floor = floorAt(rho)
-            val y = field.height(x, z, floor, which)
+            val floor = (floorAt(rho) - meanAt(rho)) * RELIEF / (1.0 + rho / 18.0)
             val size = cell(rho)
-            var nx = 0.0; var ny = 1.0; var nz = 0.0
-            var cavity = 0.62
-            val i = which[0]
-            if (i >= 0) {
-                val r = field.r[i]
-                nx = (x - field.x[i]) / r; ny = (y - field.y[i]) / r; nz = (z - field.z[i]) / r
-                // The rim of a lobe is where it meets its neighbours: a soft crease.
-                cavity = 0.7 + 0.3 * sqrt(ny.coerceIn(0.0, 1.0))
-            }
+            val y = at(x, z)
+            // The normal of the surface actually drawn: central differences at about half a cell of the grid.
+            val e = max(0.004, 0.5 * ringStep * rho)
+            val nx = (at(x - e, z) - at(x + e, z)) / (2 * e)
+            val nz = (at(x, z - e) - at(x, z + e)) / (2 * e)
+            val n = sqrt(nx * nx + 1.0 + nz * nz)
             // Horizon-based occlusion: how much of the deck stands above this point a little way off.
             var occluded = 0.0
-            for ((k, reach) in doubleArrayOf(0.3, 0.75).withIndex()) {
+            for ((ring, reach) in doubleArrayOf(0.22, 0.6).withIndex()) {
                 val step = reach * size
                 for (j in 0 until 6) {
-                    val a = j * PI / 3 + k * 0.5
-                    val above = field.height(x + step * cos(a), z + step * sin(a), floor) - y
+                    val a = j * PI / 3 + ring * 0.5
+                    val above = at(x + step * cos(a), z + step * sin(a)) - y
                     if (above > 0) occluded += min(1.0, above / step)
                 }
             }
-            val ao = cavity * (1.0 - 0.42 * (occluded / 12.0))
-            // Valleys keep a faint blue: the light that reaches them has crossed the cloud.
-            val deep = ((y - floor) / (0.5 * size)).coerceIn(0.0, 1.0)
-            val n = sqrt(nx * nx + ny * ny + nz * nz)
+            // Valleys and the feet of heads: darker and a little bluer (their light has crossed the cloud).
+            val deep = ((y - floor) * (1.0 + rho / 18.0) / (RELIEF * 0.55 * size)).coerceIn(0.0, 1.0)
+            val ao = (0.45 + 0.55 * sqrt(deep)) * (1.0 - 0.6 * (occluded / 12.0))
             pos[v * 3] = x.toFloat(); pos[v * 3 + 1] = y.toFloat(); pos[v * 3 + 2] = z.toFloat()
-            nor[v * 3] = (nx / n).toFloat(); nor[v * 3 + 1] = (ny / n).toFloat(); nor[v * 3 + 2] = (nz / n).toFloat()
-            col[v * 4] = VAPOUR[0] * (0.86f + 0.14f * deep.toFloat())
-            col[v * 4 + 1] = VAPOUR[1] * (0.9f + 0.1f * deep.toFloat())
-            col[v * 4 + 2] = VAPOUR[2]
+            nor[v * 3] = (nx / n).toFloat(); nor[v * 3 + 1] = (1.0 / n).toFloat(); nor[v * 3 + 2] = (nz / n).toFloat()
+            // Crevices and valleys turn blue-grey (the reference's shade), lit crowns stay white.
+            val open = (ao * (0.35 + 0.65 * deep)).toFloat()
+            for (c in 0..2) col[v * 4 + c] = SHADE[c] + (VAPOUR[c] - SHADE[c]) * open
             col[v * 4 + 3] = ao.toFloat()
         }
         for (i in 0 until RINGS) {
@@ -330,8 +375,8 @@ internal object CloudSea {
 
     /** A stratified pillar of rock rising from below the deck to [crown], leaning a little, with a wooded top. */
     private fun pillar(b: Builder, k: Int, x: Double, z: Double, crown: Double, foot: Double) {
-        val sides = 11
-        val levels = 15
+        val sides = 13
+        val levels = 17
         val bottom = -1.15 * cell(hypot(x, z)) - 0.4
         val lean = 0.18 * (h(k * 7 + 3) - 0.5)
         val leanAt = 2 * PI * h(k * 7 + 4)
@@ -352,16 +397,37 @@ internal object CloudSea {
                 doubleArrayOf(ox + rr * cos(a), y + 0.05 * foot * (h(k * 17 + l * 5 + j) - 0.5), oz + rr * sin(a))
             }
         }
+        // Each stratum is smooth around and sharp at its top and bottom edges: rounded pillars with distinct ledges.
         for (l in 0 until levels - 1) {
             val rock = ROCKS[((h(k * 59 + l) * 3).toInt()).coerceAtMost(2)]
             val shade = (0.82 + 0.18 * l / (levels - 1.0)).toFloat()
             val tone = floatArrayOf(rock[0] * shade, rock[1] * shade, rock[2] * shade)
             val ao = 0.55 + 0.45 * l / (levels - 1.0)
+            val lower = rings[l]; val upper = rings[l + 1]
+            val faces = Array(sides) { j ->
+                val n = (j + 1) % sides
+                val u = DoubleArray(3) { upper[j][it] - lower[j][it] }
+                val v = DoubleArray(3) { lower[n][it] - lower[j][it] }
+                doubleArrayOf(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]).also { f ->
+                    val len = sqrt(f[0] * f[0] + f[1] * f[1] + f[2] * f[2]).coerceAtLeast(1e-12)
+                    for (c in 0..2) f[c] /= len
+                }
+            }
+            val first = b.vertices
+            for (j in 0 until sides) {
+                val p = faces[(j + sides - 1) % sides]; val q = faces[j]
+                val nx = p[0] + q[0]; val ny = p[1] + q[1]; val nz = p[2] + q[2]
+                val up = ny / sqrt(nx * nx + ny * ny + nz * nz).coerceAtLeast(1e-12)
+                val colour = if (up > 0.45) MOSS else tone
+                b.vertex(lower[j][0], lower[j][1], lower[j][2], nx, ny, nz, colour, ao)
+                b.vertex(upper[j][0], upper[j][1], upper[j][2], nx, ny, nz, colour, ao + 0.45 / (levels - 1.0))
+            }
             for (j in 0 until sides) {
                 val n = (j + 1) % sides
-                val a = rings[l][j]; val bb = rings[l][n]; val c = rings[l + 1][j]; val d = rings[l + 1][n]
-                b.facet(a, c, bb, tone, MOSS, ao)
-                b.facet(bb, c, d, tone, MOSS, ao)
+                val a = first + 2 * j; val c = a + 1
+                val bb = first + 2 * n; val d = bb + 1
+                b.i += a; b.i += c; b.i += bb
+                b.i += bb; b.i += c; b.i += d
             }
         }
         val top = rings.last()
