@@ -1,7 +1,6 @@
 package com.buildplan.preview.presentation
 
 import kotlin.math.PI
-import kotlin.math.abs
 import kotlin.math.asin
 import kotlin.math.cos
 import kotlin.math.floor
@@ -96,7 +95,7 @@ internal object CloudSea {
 
     /** The spheres whose upper envelope is the deck, binned on a square grid for the height queries. */
     private class Field(val x: DoubleArray, val y: DoubleArray, val z: DoubleArray, val r: DoubleArray) {
-        val cellSize = 0.5
+        val cellSize = 0.35
         val half = RADIUS + 4.0
         val side = (2 * half / cellSize).toInt() + 1
         val bins: Array<IntArray> = run {
@@ -273,17 +272,15 @@ internal object CloudSea {
             val n = sqrt(nx * nx + 1.0 + nz * nz)
             // Horizon-based occlusion: how much of the deck stands above this point a little way off.
             var occluded = 0.0
-            for ((ring, reach) in doubleArrayOf(0.22, 0.6).withIndex()) {
-                val step = reach * size
-                for (j in 0 until 6) {
-                    val a = j * PI / 3 + ring * 0.5
-                    val above = at(x + step * cos(a), z + step * sin(a)) - y
-                    if (above > 0) occluded += min(1.0, above / step)
-                }
+            val step = 0.4 * size
+            for (j in 0 until 6) {
+                val a = j * PI / 3
+                val above = at(x + step * cos(a), z + step * sin(a)) - y
+                if (above > 0) occluded += min(1.0, above / step)
             }
             // Valleys and the feet of heads: darker and a little bluer (their light has crossed the cloud).
             val deep = ((y - floor) * (1.0 + rho / 18.0) / (RELIEF * 0.55 * size)).coerceIn(0.0, 1.0)
-            val ao = (0.45 + 0.55 * sqrt(deep)) * (1.0 - 0.6 * (occluded / 12.0))
+            val ao = (0.45 + 0.55 * sqrt(deep)) * (1.0 - 0.6 * (occluded / 6.0))
             pos[v * 3] = x.toFloat(); pos[v * 3 + 1] = y.toFloat(); pos[v * 3 + 2] = z.toFloat()
             nor[v * 3] = (nx / n).toFloat(); nor[v * 3 + 1] = (1.0 / n).toFloat(); nor[v * 3 + 2] = (nz / n).toFloat()
             // Crevices and valleys turn blue-grey (the reference's shade), lit crowns stay white.
@@ -418,7 +415,8 @@ internal object CloudSea {
                 val p = faces[(j + sides - 1) % sides]; val q = faces[j]
                 val nx = p[0] + q[0]; val ny = p[1] + q[1]; val nz = p[2] + q[2]
                 val up = ny / sqrt(nx * nx + ny * ny + nz * nz).coerceAtLeast(1e-12)
-                val colour = if (up > 0.45) MOSS else tone
+                // Moss only on ledges that really face the sky, and only high on the pillar.
+                val colour = if (up > 0.62 && l > levels / 2) MOSS else tone
                 b.vertex(lower[j][0], lower[j][1], lower[j][2], nx, ny, nz, colour, ao)
                 b.vertex(upper[j][0], upper[j][1], upper[j][2], nx, ny, nz, colour, ao + 0.45 / (levels - 1.0))
             }

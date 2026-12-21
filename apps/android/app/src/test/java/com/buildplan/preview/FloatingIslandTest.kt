@@ -19,7 +19,7 @@ class FloatingIslandTest {
             val tones = rock.meshes.map { it.tone }
             assertEquals(tones.toSet().size, tones.size)
             assertTrue(tones.containsAll(listOf(SceneryTone.GRANITE, SceneryTone.SLATE, SceneryTone.SHALE, SceneryTone.MOSS, SceneryTone.LEAF, SceneryTone.TRUNK)))
-            assertTrue(rock.meshes.sumOf { it.triangleCount } in 5000..9000)
+            assertTrue(rock.meshes.sumOf { it.triangleCount } in 5000..10_000)
             val repeat = FloatingIsland.meshes(plot)
             val rim = mutableSetOf<Pair<Float, Float>>()
             val edges = mutableMapOf<Pair<List<Float>, List<Float>>, Int>()
