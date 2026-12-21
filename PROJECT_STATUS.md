@@ -12,6 +12,11 @@
 
 ## Current summary (read first)
 
+- **Android 1411, rewizja `0c95f843`**. Poprawiony start trybu kinowego z 1409, gęstsze chmury, dalekie sylwetki i budowa ogrodzenia z wersji 1410. Soczewka 156 dp obejmuje też statystyki i formularz kosztu.
+  Przeszły 804 testy JVM. Na emulatorze Androida 13 działały start kinowy i dotyk menu. Formularz i statystyki sprawdzono w widoku liniowym.
+  Otwarte pozostają dwa przypadki braku odpowiedzi na emulatorze przy dodawaniu kosztu i wznawianiu podczas ładowania.
+  [Próby uruchomienia, animacji i dotyku](stage-reports/MARCOWKI_ANDROID_1411.md).
+
 - **Android 1409, rewizja `39cae724`**. Ciągła warstwa chmur, 42 skalne szczyty i wodospady wypływające ze skał.
   Uchwyt wchodzi w górną krawędź panelu. Dotyk szkła uruchamia lokalną soczewkę na Androidzie 13 i nowszym.
   Przeszło 801 testów JVM. Zweryfikowano 2430 wariantów działki. Płynność na telefonie pozostaje do sprawdzenia.
