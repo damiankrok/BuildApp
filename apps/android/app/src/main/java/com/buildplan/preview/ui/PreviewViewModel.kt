@@ -291,8 +291,10 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         if (viewer.presentation != PresentationMode.CINEMATIC) return
         val volume = com.buildplan.preview.presentation.CinematicLook.look(viewer.effects, weather).volume ?: return
         withContext(Dispatchers.Default) {
-            com.buildplan.preview.presentation.CloudBasin.vertices
-            com.buildplan.preview.render.CloudLookup.pixels(getApplication<Application>().assets)
+            // The cloud deck, the spires and the springs are generated and packed here, never on the UI thread.
+            com.buildplan.preview.render.SeaBuffers.clouds
+            com.buildplan.preview.render.SeaBuffers.spires
+            com.buildplan.preview.render.SeaBuffers.water
             com.buildplan.preview.render.BackdropPixels.of(volume)
         }
     }

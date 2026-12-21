@@ -1,0 +1,28 @@
+// The cloud deck and the rock spires under the island: opaque world geometry, lit by the scene's sun and sky.
+// Vertex colour carries the albedo (rgb) and the occlusion baked by the generator (a). Clouds are thin to the
+// light (`thickness` below 1): their shaded side keeps a wrapped glow and their edges shine towards the sun.
+// The view's height fog takes both into the horizon.
+material {
+    name : sea,
+    shadingModel : subsurface,
+    // A camera that sinks below the crests far out sees the deck's underside, not through it.
+    doubleSided : true,
+    requires : [ color, tangents ],
+    parameters : [
+        { type : float, name : thickness },
+        { type : float3, name : scatter }
+    ]
+}
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        vec4 c = getColor();
+        material.baseColor = vec4(c.rgb, 1.0);
+        material.roughness = 0.95;
+        material.reflectance = 0.12;
+        material.ambientOcclusion = c.a;
+        material.thickness = materialParams.thickness;
+        material.subsurfacePower = 5.0;
+        material.subsurfaceColor = materialParams.scatter * c.rgb * c.a;
+    }
+}

@@ -6,15 +6,6 @@ import kotlin.math.exp
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-private fun ridge(offset: Double, shift: Double) = FloatArray(1024) { i ->
-    val a = 2 * PI * i / 1024 + shift
-    (offset + 0.046 * sin(7 * a) + 0.033 * cos(13 * a) + 0.015 * sin(33 * a) +
-        0.092 * kotlin.math.abs(cos(4*a)).let { val v = it*it; v*v*v*v*v*v } +
-        0.006 * cos(81 * a) + 0.003 * sin(172 * a)).toFloat()
-}
-private val farRidge = ridge(0.081, 0.0)
-private val nearRidge = ridge(-0.027, 1.24)
-
 /**
  * A clear afternoon sky computed in code — no HDRI file, nothing downloaded, nothing shipped but these numbers.
  * The CINEMATIC look lights the house with it and shows it behind the house.
@@ -137,7 +128,7 @@ class ProceduralSky(
      * Filament samples it at (`lod = (levels − 1) · r(2 − r)`, r perceptual). Multiplied by [gain] (1 for the
      * reflections; the skybox takes its display gain and one level).
      */
-    fun cubemap(size: Int, levels: Int, gain: Float = 1f, sh: FloatArray = harmonics(), landscape: Boolean = false, clouds: Boolean = false): List<FloatArray> {
+    fun cubemap(size: Int, levels: Int, gain: Float = 1f, sh: FloatArray = harmonics()): List<FloatArray> {
         require(size > 0 && size and (size - 1) == 0) { "a power-of-two face" }
         require(levels in 1..(Integer.numberOfTrailingZeros(size) + 1)) { "at most a full mip chain" }
         val rgb = FloatArray(3)
@@ -150,29 +141,6 @@ class ProceduralSky(
             for (face in 0 until 6) for (y in 0 until side) for (x in 0 until side) {
                 faceDirection(face, x, y, side, dir)
                 radiance(dir[0], dir[1], dir[2], rgb, alpha, sh)
-                if (landscape && dir[1] in -0.34f..0.32f) {
-                    // Periodic world-space silhouettes, independent of cube face and camera pitch.
-                    // Keep the original irradiance for the house and fade to the ground below.
-                    val bearing = kotlin.math.atan2(dir[2], dir[0])
-                    val index = (bearing / (2 * PI) + 1) * 1024
-                    val i = index.toInt() and 1023
-                    val j = (i + 1) and 1023
-                    val fraction = (index - index.toInt()).toFloat()
-                    val h = dir[1]
-                    val farEdge = farRidge[i] + fraction * (farRidge[j] - farRidge[i])
-                    val nearEdge = nearRidge[i] + fraction * (nearRidge[j] - nearRidge[i])
-                    val distant = smoothstep(-1.35f, 1.35f, (farEdge - h) * side)
-                    val near = smoothstep(-0.88f, 0.88f, (nearEdge - h) * side)
-                    val haze = ((h + 0.34f) * 4.1f).coerceIn(0f,1f)
-                    val snow = ((h - 0.093f) * 22).coerceIn(0f,1f)
-                    for (c in 0..2) {
-                        val far = horizon[c] * (0.49f + c * 0.083f + snow * 0.32f)
-                        val close = horizon[c] * (0.20f + c * 0.082f)
-                        rgb[c] += (far - rgb[c]) * distant * haze
-                        rgb[c] += (close - rgb[c]) * near * haze
-                    }
-                }
-                if (clouds) CloudSea.add(dir[0], dir[1], dir[2], horizon, rgb)
                 data[o] = rgb[0] * gain
                 data[o + 1] = rgb[1] * gain
                 data[o + 2] = rgb[2] * gain

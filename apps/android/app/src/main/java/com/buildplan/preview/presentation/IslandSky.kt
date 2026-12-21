@@ -4,17 +4,19 @@ import com.buildplan.preview.math.Vec3
 import java.time.Instant
 import kotlin.math.sqrt
 
-/** Shared values for the sky batches. Sun and Moon directions point out of the scene. */
+/** Shared values for the island's sky: springs, drift clock, scale and the Moon. Sun and Moon directions point out of the scene. */
 internal object IslandSky {
-    const val CLOUDS = 26
+    /** The bare stone the springs may leave from: never a hanging creeper, root or moss. */
+    private val STONE = setOf(SceneryTone.GRANITE, SceneryTone.SLATE, SceneryTone.SHALE)
 
     /** Pick a real vertex well below the soil. Prefer exposed ledges close to a
      * cleft, so the stream clears the narrower part of the rock as it drops. */
     fun spring(plot: Plot, cliff: List<SceneryMesh>, side: Int): Vec3 {
-        val depth = (1.16 * sqrt(plot.width*plot.depth)).coerceIn(9.0,42.0)
+        val depth = FloatingIsland.depth(plot)
         var best = Double.NEGATIVE_INFINITY
         var source = Vec3.ZERO
         for (mesh in cliff) {
+            if (mesh.tone !in STONE) continue
             val p = mesh.positions
             for (i in p.indices step 3) {
                 val x = p[i] - plot.offsetX

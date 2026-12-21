@@ -27,7 +27,8 @@ import java.nio.ByteOrder
 class HdrEnvironment private constructor(
     val volume: PostProcessVolume,
     private val reflections: Texture,
-    private val skyTexture: Texture,
+    /** The sky box's cube; the island's height fog takes its colour from it. */
+    val skyTexture: Texture,
     val skybox: Skybox,
     val indirectLight: IndirectLight,
     val colorGrading: ColorGrading,
@@ -182,7 +183,7 @@ internal object BackdropPixels {
             if (last.key.backdrop === volume.backdrop && last.key.skyboxSize == volume.skyboxSize &&
                 last.key.skyDisplayGain == volume.skyDisplayGain) return last.pixels
         }
-        val pixels = volume.backdrop.cubemap(volume.skyboxSize, 1, volume.skyDisplayGain, landscape = true, clouds = true)
+        val pixels = volume.backdrop.cubemap(volume.skyboxSize, 1, volume.skyDisplayGain)
         entry = Entry(volume, pixels)
         return pixels
     }

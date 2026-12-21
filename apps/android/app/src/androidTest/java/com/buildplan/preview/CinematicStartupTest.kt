@@ -13,7 +13,7 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class CinematicStartupTest {
-    /** Exercise the native texture upload and mip generation, including the packaged material bindings. */
+    /** Upload the cloud deck, the spires and the springs with the packaged materials, twice, on the device backend. */
     @Test fun createAndRecreateSkyWithTheDeviceBackend() {
         val assets = InstrumentationRegistry.getInstrumentation().targetContext.assets
         Filament.init()
@@ -28,9 +28,9 @@ class CinematicStartupTest {
         try {
             val scene = engine.createScene()
             val air = material("atmosphere")
-            val deck = material("basin")
+            val deck = material("sea")
             repeat(2) {
-                val sky = Atmosphere(engine, scene, air, deck, assets)
+                val sky = Atmosphere(engine, scene, air, deck)
                 engine.flushAndWait()
                 sky.destroy()
             }

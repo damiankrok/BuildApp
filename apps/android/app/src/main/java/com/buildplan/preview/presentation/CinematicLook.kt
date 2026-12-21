@@ -139,14 +139,15 @@ object CinematicLook {
 
     /**
      * The backdrop (seen, never lit by): a deeper, clearer blue overhead than the light's, so the sky reads blue
-     * through the film curve's shoulder, and below the horizon a cool haze stepping down from the bright horizon (the
-     * distance seen through air turns blue), behind the warm-lit house.
+     * through the film curve's shoulder. Below the horizon lies the far cloud sea seen through air (1412): a pale,
+     * luminous blue a little below the horizon's, never grey. The island's height fog takes its colour from here, so
+     * the modelled deck runs into it without a seam.
      */
     val BACKDROP = ProceduralSky(
         sunDirection = SUN_DIRECTION,
-        zenith = floatArrayOf(0.048f, 0.24f, 0.72f),
-        horizon = floatArrayOf(0.59f, 0.83f, 1.14f),
-        ground = floatArrayOf(0.30f, 0.34f, 0.38f),
+        zenith = floatArrayOf(0.042f, 0.22f, 0.74f),
+        horizon = floatArrayOf(0.6f, 0.84f, 1.16f),
+        ground = floatArrayOf(0.5f, 0.64f, 0.88f),
         glow = SKY.glow,
         halo = SKY.halo,
         groundFalloff = 2.0f,
@@ -161,17 +162,22 @@ object CinematicLook {
     /** The volume at a quality. */
     fun volume(quality: EffectsQuality): PostProcessVolume = if (quality == EffectsQuality.FULL) FULL else LIGHT
 
+    /**
+     * 1412 (OWNER: daytime colour like the blue reference): a clear, saturated day. Barely any warm white balance, so
+     * the sky stays blue rather than greyed towards the sun; more vibrance for the sky and the leaves; cool blue-grey
+     * shade and only a breath of warmth in the highlights, so the cloud tops read white.
+     */
     val GRADE = ColorGrade(
         exposureEv = 1.0f,
-        contrast = 1.08f,
-        vibrance = 1.17f,
-        saturation = 1.065f,
-        temperature = 0.04f,
+        contrast = 1.1f,
+        vibrance = 1.2f,
+        saturation = 1.06f,
+        temperature = 0.01f,
         tint = 0f,
         // cool shade, warm light: the painter's split, gently
-        shadows = floatArrayOf(0.97f, 1.0f, 1.05f, 0f),
+        shadows = floatArrayOf(0.95f, 1.0f, 1.07f, 0f),
         midtones = floatArrayOf(1f, 1f, 1f, 0f),
-        highlights = floatArrayOf(1.04f, 1.0f, 0.95f, 0f),
+        highlights = floatArrayOf(1.025f, 1.0f, 0.975f, 0f),
         tonalRanges = floatArrayOf(0.0f, 0.333f, 0.55f, 1.0f),
         gamutMapping = true,
     )
@@ -183,7 +189,7 @@ object CinematicLook {
         shutterSeconds = 1f / 125f,
         iso = 100f,
         grade = GRADE,
-        bloom = BloomSettings(strength = 0.12f, resolution = 360, levels = 6, threshold = true, highlight = 60f, quality = EffectLevel.MEDIUM, lensFlare = false),
+        bloom = BloomSettings(strength = 0.14f, resolution = 360, levels = 6, threshold = true, highlight = 60f, quality = EffectLevel.MEDIUM, lensFlare = false),
         vignette = VignetteSettings(midPoint = 0.75f, roundness = 0.55f, feather = 0.65f, color = floatArrayOf(0.02f, 0.016f, 0.012f, 1f)),
         occlusion = OcclusionSettings(intensity = 0.85f, radius = 0.55f, power = 1.1f, quality = EffectLevel.MEDIUM, upsampling = EffectLevel.HIGH, resolution = 0.5f),
         shadowFilter = ShadowFilter.DPCF,
