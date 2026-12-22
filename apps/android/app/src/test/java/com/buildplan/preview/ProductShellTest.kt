@@ -146,7 +146,7 @@ class ProductShellTest {
         val dir = uiDir()
         for (name in listOf(
             "AppShell.kt", "HouseWorkspace.kt", "HouseSheets.kt", "HouseSwitcher.kt", "LookPane.kt", "TimelineRail.kt",
-            "FoldingRule.kt", "Inspector.kt", "StagesScreen.kt", "Chrome.kt", "HouseDrawing.kt",
+            "FoldingRule.kt", "ElementPanel.kt", "ElementLabels.kt", "StagesScreen.kt", "Chrome.kt", "HouseDrawing.kt",
         )) {
             val code = File(dir, name).readText()
             assertFalse("$name passes a literal to Text()", Regex("""Text\(\s*"""").containsMatchIn(code))

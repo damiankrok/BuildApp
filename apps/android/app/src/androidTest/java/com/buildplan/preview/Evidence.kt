@@ -76,8 +76,8 @@ class Evidence(private val compose: ComposeTestRule, folder: String, private val
     fun hasClickLabel(label: String): SemanticsMatcher =
         SemanticsMatcher("click label '$label'") { it.config.getOrNull(SemanticsActions.OnClick)?.label == label }
 
-    /** The selection row's way into the details: the row prints the element's storey, its action says "Szczegóły". */
-    fun detailsHandle(): SemanticsMatcher = hasClickLabel(string(R.string.dock_details))
+    /** The held element's panel stands: its fold at the very end is there. */
+    fun elementPanel(): SemanticsMatcher = hasText(string(R.string.element_technical))
 
     /**
      * The stage sheet is open: its heading is composed when the sheet opens at the top (progress unset),

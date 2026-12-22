@@ -9,6 +9,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
@@ -232,8 +233,11 @@ class ProductFlowDeviceTest {
         Espresso.pressBack()
         compose.waitUntil(5_000) { compose.onAllNodes(hasText(evidence.string(R.string.layer_roof_off)) and hasClickAction()).fetchSemanticsNodes().isEmpty() }
 
-        // 11. An element's details: tap the house; if the tap finds nothing, choose a standing wall.
+        // 11. An element's panel: a tap says nothing; a hold opens it. If the hold finds nothing, a standing wall is held.
         compose.onNode(hasContentDescription(evidence.string(R.string.viewport_description))).performTouchInput { click(center) }
+        compose.waitForIdle()
+        assertEquals("a tap selects nothing", null, preview.selected)
+        compose.onNode(hasContentDescription(evidence.string(R.string.viewport_description))).performTouchInput { longClick(center) }
         val picked = try {
             compose.waitUntil(5_000) { preview.selected != null }
             true
@@ -242,11 +246,10 @@ class ProductFlowDeviceTest {
         }
         if (!picked) {
             val wall = checkNotNull(preview.scene).objects.first { it.kind == "wall" && it.id in actual }.id
-            compose.runOnIdle { preview.onPicked(wall, System.currentTimeMillis()) }
+            compose.runOnIdle { preview.openElement(wall, null, System.currentTimeMillis()) }
         }
-        evidence.fact("inspectorSelectionByTap", picked)
-        compose.onNode(evidence.detailsHandle()).performClick()
-        evidence.awaitNode(hasText(evidence.string(R.string.inspector_about)))
+        evidence.fact("elementPanelByHold", picked)
+        evidence.awaitNode(evidence.elementPanel())
         evidence.settleFrames(now)
         evidence.capture("11-inspector", "selected" to preview.selected?.id)
         // Cycle 1, C1-03: the owner reads Polish; the export's English is folded under "Dane techniczne".
@@ -258,14 +261,13 @@ class ProductFlowDeviceTest {
         for (english in listOf("Ridge axis", "Eave offset", "Footprint", "Type", "Length", "Thickness", "Height")) {
             assertTrue("'$english' is shown unfolded", compose.onAllNodes(hasText(english), useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
         }
-        // The sheet is solid to the finger (cycle 3, H-01): a tap on its own title neither picks the model nor
-        // closes the details.
-        compose.onNode(hasText(evidence.string(R.string.inspector_about))).performTouchInput { click(center) }
+        // The glass is solid to the finger (cycle 3, H-01): a tap on it neither picks the model nor closes it.
+        compose.onNode(evidence.elementPanel()).performTouchInput { click(center) }
         compose.waitForIdle()
-        assertEquals("a tap on the inspector kept the selection", sel.id, preview.selected?.id)
-        compose.onNode(hasText(evidence.string(R.string.inspector_about))).assertExists()
-        compose.onNode(hasContentDescription(evidence.string(R.string.inspector_close))).performClick()
-        compose.onNode(hasContentDescription(evidence.string(R.string.selection_clear))).performClick()
+        assertEquals("a tap on the panel kept it", sel.id, preview.selected?.id)
+        compose.onNode(evidence.elementPanel()).assertExists()
+        compose.onNode(hasContentDescription(evidence.string(R.string.element_close))).performClick()
+        compose.waitUntil(5_000) { compose.onAllNodes(evidence.elementPanel()).fetchSemanticsNodes().isEmpty() }
 
         // 12. The timeline expanded: every stage named with its state.
         compose.onNode(hasContentDescription(evidence.string(R.string.timeline_expand))).performClick()
