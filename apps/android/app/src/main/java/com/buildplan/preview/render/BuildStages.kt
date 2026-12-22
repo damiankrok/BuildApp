@@ -231,6 +231,8 @@ internal class BuildStages(private val engine: Engine, private val scene: Scene,
             face.setCullingMode(Material.CullingMode.BACK, Material.CullingMode.NONE)
             for (s in soils) {
                 s.setParameter("clumps", clumps(), relief)
+                // Until it rains (`WetSurfaces`) nothing reads it, but the material wants a picture here.
+                s.setParameter("basin", clumps(), relief)
                 s.setParameter("frame", of.groundY.toFloat(), 0f, 0.12f, 0.9928f)
             }
         }
@@ -244,6 +246,8 @@ internal class BuildStages(private val engine: Engine, private val scene: Scene,
     private fun soil() = soil ?: load("materials/soil.filamat").also { soil = it }
 
     private var pieces: Pieces? = null
+    /** The bare ground and the pit, for the rain on them. */
+    val soils: List<MaterialInstance>? get() = pieces?.soils
     private var painted: PresentationLook? = null
     private var paintedMode: PresentationMode? = null
     private var paintedKey = 0

@@ -62,8 +62,16 @@ internal class IslandRock(private val engine: Engine, private val scene: Scene, 
             it.stone.setParameter("grain", 0.082f, 0.31f)
             it.leaf.setParameter("leaves", pictures.leaves, WORLD_SAMPLER)
             it.flow.setParameter("water", pictures.water, WORLD_SAMPLER)
+            it.stone.setParameter("wet", wetness)
+            it.leaf.setParameter("wet", wetness)
             kit = it
         }
+    }
+
+    private var wetness = 0f
+    fun wet(amount: Float) {
+        wetness = amount
+        kit?.let { it.stone.setParameter("wet", amount); it.leaf.setParameter("wet", amount) }
     }
 
     /**

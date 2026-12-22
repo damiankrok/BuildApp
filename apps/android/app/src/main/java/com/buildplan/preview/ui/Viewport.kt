@@ -190,6 +190,8 @@ fun Viewport(
                 sun || scenery || smoke
             } else false
             val digging = canvas.modelRenderer.setSite(site, true, model.isWarming)
+            // Wet and drying take their few seconds by the wall clock; the rings in the puddles keep to the house's own.
+            val raining = canvas.modelRenderer.setRain(if (model.reducedMotion || !model.aliveOn) null else model.sceneryClockMs(), nowMs, model.reducedMotion || model.isWarming)
             // The plant in hand keeps up with the finger; only the wind waits for the ambient step.
             val planted = canvas.modelRenderer.setPlants(model.plants, model.gardenEditing, model.gardenSession?.chosen, model.gardenSession?.held,
                 if (ambientDue) model.sceneryClockMs() else null, nowMs, model.reducedMotion)
@@ -203,7 +205,7 @@ fun Viewport(
             coveredFrames = if (!model.isWarming) 0 else if (model.loaderCovering) coveredFrames + 1 else coveredFrames
             when {
                 state || (camera && !turned) || warming -> FilamentCanvas.SETTLE_FRAMES
-                opened || model.openingsMoving(nowMs) || lifted || waved || services || ambient || planted || digging -> 1
+                opened || model.openingsMoving(nowMs) || lifted || waved || services || ambient || planted || digging || raining -> 1
                 camera -> 1
                 else -> 0
             }

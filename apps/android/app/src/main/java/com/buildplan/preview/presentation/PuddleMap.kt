@@ -2,6 +2,8 @@ package com.buildplan.preview.presentation
 
 import com.buildplan.preview.scene.GeometryPart
 import com.buildplan.preview.scene.ModelScene
+import com.buildplan.preview.scene.ScenePart
+import com.buildplan.preview.scene.SemanticGroup
 import kotlin.math.*
 
 /**
@@ -13,12 +15,13 @@ import kotlin.math.*
  * measured, and the level is set so that [LAWN], [HARD] of it lies under water, whatever the plot's size or shape —
  * never the whole of it. No water by the walls, along the fence, on boards, or across the edge of a paved place.
  */
-internal class PuddleMap(scene: ModelScene, plot: Plot, scenery: Scenery) {
+internal class PuddleMap(scene: ModelScene, plot: Plot, scenery: Scenery, tone: (ScenePart) -> Float = { 0.4f }) {
     val west = (scenery.centreX - plot.west).toFloat()
     val rear = (scenery.centreZ - plot.rear).toFloat()
     val du = (1.0 / plot.width).toFloat()
     val dv = (1.0 / plot.depth).toFloat()
-    val pixels = ByteArray(SIZE * SIZE)
+    /** Four bytes a texel: how deep the ground lies; then, for its likeness in the water, how high the house stands over the lawn and how light its walls and its roofs are. */
+    val pixels = ByteArray(4 * SIZE * SIZE)
     /** What of the open ground is under water at its fullest, 0..1. */
     val share: Double
 
@@ -44,8 +47,8 @@ internal class PuddleMap(scene: ModelScene, plot: Plot, scenery: Scenery) {
 
         fun outside(x: Double, z: Double) = x < house.x0 || z < house.z0 || x > house.x0 + house.nx * house.step || z > house.z0 + house.nz * house.step
         /** 0 dry ground, else which kind of ground it is, with how willingly water stays there. */
-        val kinds = ByteArray(pixels.size)
-        val deep = FloatArray(pixels.size)
+        val kinds = ByteArray(SIZE * SIZE)
+        val deep = FloatArray(SIZE * SIZE)
         for (k in 0 until SIZE) for (i in 0 until SIZE) {
             val x = west + (i + 0.5) * stepX
             val z = rear + (k + 0.5) * stepZ
@@ -62,7 +65,7 @@ internal class PuddleMap(scene: ModelScene, plot: Plot, scenery: Scenery) {
             val large = PlanMask.lumps(x * 0.33 + 7, 0.5, z * 0.33 + 3)
             val middle = PlanMask.lumps(x * 0.83 + 19, 4.5, z * 0.83 + 11)
             val small = PlanMask.lumps(x * 2.1 + 31, 9.5, z * 2.1 + 23)
-            deep[at] = (large + 0.46 * middle + 0.13 * small - 0.55 * (1 - (edge / 0.55).coerceIn(0.0, 1.0)).pow(2)).toFloat()
+            deep[at] = (large + 0.30 * middle + 0.05 * small - 0.55 * (1 - (edge / 0.55).coerceIn(0.0, 1.0)).pow(2)).toFloat()
         }
         var wetted = 0
         var open = 0
@@ -71,22 +74,63 @@ internal class PuddleMap(scene: ModelScene, plot: Plot, scenery: Scenery) {
             if (sorted.isEmpty()) continue
             val level = sorted[(sorted.size * (1 - if (kind == GRASS) LAWN else HARD)).toInt().coerceIn(0, sorted.lastIndex)]
             val floor = sorted.last()
-            for (i in pixels.indices) if (kinds[i] == kind) {
+            for (i in kinds.indices) if (kinds[i] == kind) {
                 val d = deep[i] - level
                 val v = if (d >= 0) 0.5f + 0.5f * d / max(floor - level, 1e-3f) else 0.5f + d * 0.62f
-                pixels[i] = (v.coerceIn(0f, 1f) * 255).roundToInt().toByte()
+                pixels[4 * i] = (v.coerceIn(0f, 1f) * 255).roundToInt().toByte()
                 if (d >= 0) wetted++
                 open++
             }
         }
+        for (o in scene.objects) if (o.hasGeometry) for (part in o.parts) if (!part.part.isTranslucent && part.semanticGroup != SemanticGroup.WALL_INTERIOR) raise(o.positions, part, tone(part), scenery.groundY, stepX, stepZ)
+        for (face in 2..3) soften(face)
         share = if (open == 0) 0.0 else wetted.toDouble() / open
+    }
+
+    /** The house's colours run together a little: a mirror a hand's breadth fine would show every post as a flash. */
+    private fun soften(face: Int) {
+        val from = FloatArray(SIZE * SIZE)
+        repeat(2) { pass ->
+            val step = if (pass == 0) 1 else SIZE
+            for (i in from.indices) from[i] = (pixels[4 * i + face].toInt() and 255).toFloat()
+            for (i in from.indices) {
+                if (pixels[4 * i + 1] == 0.toByte()) continue
+                var sum = 0f; var n = 0
+                for (d in -BLUR..BLUR) { val v = from.getOrElse(i + d * step) { 0f }; if (v > 0f) { sum += v; n++ } }
+                if (n > 0) pixels[4 * i + face] = (sum / n).roundToInt().toByte()
+            }
+        }
+    }
+
+    /** Every triangle of [part] into the heights: its highest point over each texel it covers, and what colour it is there. */
+    private fun raise(p: FloatArray, part: ScenePart, tone: Float, groundY: Double, stepX: Double, stepZ: Double) {
+        val fine = min(stepX, stepZ) * 0.8
+        val light = (sqrt(tone.coerceIn(0f, 1f)) * 255).roundToInt().toByte()
+        for (t in part.first * 3 until (part.first + part.count - 2) * 3 step 9) {
+            val ux = p[t + 3] - p[t]; val uy = p[t + 4] - p[t + 1]; val uz = p[t + 5] - p[t + 2]
+            val vx = p[t + 6] - p[t]; val vy = p[t + 7] - p[t + 1]; val vz = p[t + 8] - p[t + 2]
+            // Its face looks aside or up: a wall, or a roof.
+            val face = if (abs(uz * vx - ux * vz) < 0.2f * hypot(uy * vz - uz * vy, ux * vy - uy * vx)) 2 else 3
+            val n = ceil(max(hypot(ux, uz), max(hypot(vx, vz), hypot(ux - vx, uz - vz))) / fine).toInt().coerceIn(1, 800)
+            for (a in 0..n) for (b in 0..n - a) {
+                val s = a.toFloat() / n; val w = b.toFloat() / n
+                val i = ((p[t] + ux * s + vx * w - west) / stepX).toInt(); val k = ((p[t + 2] + uz * s + vz * w - rear) / stepZ).toInt()
+                if (i !in 0 until SIZE || k !in 0 until SIZE) continue
+                val high = ((p[t + 1] + uy * s + vy * w - groundY) * (255 / TALL)).roundToInt().coerceIn(0, 255)
+                val at = 4 * (k * SIZE + i)
+                val was = pixels[at + 1].toInt() and 255
+                if (high > was) pixels[at + 1] = high.toByte()
+                // A wall under the eaves keeps its own colour below the roof's.
+                if (high >= was || pixels[at + face] == 0.toByte()) pixels[at + face] = light
+            }
+        }
     }
 
     /** How deep the ground lies at ([x], [z]) of the world, 0..1. */
     fun at(x: Double, z: Double): Float {
         val i = floor((x - west) * du * SIZE).toInt()
         val k = floor((z - rear) * dv * SIZE).toInt()
-        return if (i !in 0 until SIZE || k !in 0 until SIZE) 0f else (pixels[k * SIZE + i].toInt() and 255) / 255f
+        return if (i !in 0 until SIZE || k !in 0 until SIZE) 0f else (pixels[4 * (k * SIZE + i)].toInt() and 255) / 255f
     }
 
     companion object {
@@ -94,6 +138,9 @@ internal class PuddleMap(scene: ModelScene, plot: Plot, scenery: Scenery) {
         /** What of the lawn, and of the drive and a paved terrace, is under water when it rains long. */
         const val LAWN = 0.075
         const val HARD = 0.12
+        /** The heights' whole byte, metres. */
+        const val TALL = 16.0
+        private const val BLUR = 5
         private const val CLEAR = 3.0
         private const val GRASS: Byte = 1
         private const val LANE: Byte = 2

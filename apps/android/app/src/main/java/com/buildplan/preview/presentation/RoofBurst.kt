@@ -353,6 +353,8 @@ internal class RoofBurst private constructor(val cloud: Cloud, val bounds: Bound
         }
 
         private fun even(a: Double, b: Double) = a + (b - a) * random.nextDouble()
+        private fun anywhere() = field[random.nextInt(field.size)]
+
         /** Snow breaks away in patches: some of the slope gives a lot, the rest a little, and most of it lies by the eaves. */
         private fun tile(): Tile {
             while (true) {
@@ -482,11 +484,11 @@ internal class RoofBurst private constructor(val cloud: Cloud, val bounds: Bound
         /** Water: drops flung off the crest and over the eaves, and a mist of the finest that hangs and goes. */
         fun spray(): List<FloatArray> {
             val out = ArrayList<FloatArray>()
-            val drops = min(MOST_DROPS, (area * 5.0).roundToInt())
+            val drops = min(MOST_DROPS, (area * 6.2).roundToInt())
             repeat(drops) {
-                val t = tile()
+                val t = anywhere()
                 val side = (t.normal cross Vec3.UP).normalized()
-                val size = tailed(0.006, 0.022, 1.6)
+                val size = tailed(0.008, 0.028, 1.5)
                 val v = t.normal * even(1.2, 3.6) + Vec3.UP * even(0.4, 2.2) + travel * even(-0.3, 2.0) + side * (random.nextGaussian() * 0.8)
                 val p = t.at + t.normal * 0.08
                 val k = even(0.8, 1.9)
@@ -500,10 +502,10 @@ internal class RoofBurst private constructor(val cloud: Cloud, val bounds: Bound
                 }
                 out += piece(p, t.time + even(-0.06, 0.12), v, k, NEVER, NEVER, s, size, Vec3(1.0, 1.0, 0.0))
             }
-            repeat(min(MOST_VEILS, (area * 0.36).roundToInt().coerceAtLeast(12))) {
-                val t = tile()
+            repeat(min(MOST_VEILS, (area * 0.42).roundToInt().coerceAtLeast(12))) {
+                val t = anywhere()
                 val v = t.normal * even(0.8, 1.9) + Vec3.UP * even(0.2, 1.0) + travel * even(0.0, 1.0)
-                out += piece(t.at + t.normal * 0.12, t.time + even(-0.02, 0.10), v, even(2.0, 3.2), NEVER, NEVER, even(1.0, 1.9), even(0.30, 0.62), Vec3(0.0, even(0.08, 0.2), 0.8))
+                out += piece(t.at + t.normal * 0.12, t.time + even(-0.02, 0.10), v, even(2.0, 3.2), NEVER, NEVER, even(0.8, 1.5), even(0.28, 0.55), Vec3(0.0, even(0.08, 0.2), 0.8))
             }
             return shuffled(out)
         }

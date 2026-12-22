@@ -1,0 +1,170 @@
+package com.buildplan.preview.render
+
+import com.buildplan.preview.presentation.Garden
+import com.buildplan.preview.presentation.HouseWeather
+import com.buildplan.preview.presentation.PresentationMode
+import com.buildplan.preview.presentation.PuddleMap
+import com.buildplan.preview.presentation.RainCoat
+import com.buildplan.preview.presentation.RoomIrradiance
+import com.buildplan.preview.presentation.SkyCondition
+import com.buildplan.preview.presentation.Wetness
+import com.buildplan.preview.presentation.WorldLight
+import com.buildplan.preview.scene.GeometryPart
+import com.buildplan.preview.scene.ModelScene
+import com.google.android.filament.Engine
+import com.google.android.filament.Material
+import com.google.android.filament.MaterialInstance
+import com.google.android.filament.Texture
+import com.google.android.filament.TextureSampler
+import java.nio.ByteBuffer
+
+/**
+ * Rain on everything out of doors (1416): how wet the uploaded surfaces are, and the puddles on the plot. No geometry
+ * and no pass of its own: a few parameters of the instances the house, the garden and the building plot already have,
+ * written only while the wetness changes, and one small picture of where water stands (`presentation.PuddleMap`), made
+ * off this thread the first time it rains. The rings in the puddles follow the house's own clock and stop with it.
+ */
+internal class WetSurfaces(private val engine: Engine, private val opaque: List<Material>) {
+    private class Coated(val instance: MaterialInstance, val coat: RainCoat, val sheltered: Boolean)
+
+    private val sampler = TextureSampler(TextureSampler.MinFilter.LINEAR, TextureSampler.MagFilter.LINEAR, TextureSampler.WrapMode.CLAMP_TO_EDGE)
+    private val dry = texture(1, ByteArray(4))
+    private val wetness = Wetness()
+    private var house: List<Coated> = emptyList()
+    private var terraces: List<MaterialInstance> = emptyList()
+    private var plot: List<Coated> = emptyList()
+    private var grounds: List<MaterialInstance> = emptyList()
+    private var earth: List<MaterialInstance>? = null
+    private var scenery: SceneryEntities? = null
+    private var estate: GardenRenderer? = null
+    private var making: Later<PuddleMap>? = null
+    private var mapOf: Garden? = null
+    private var basin: Texture? = null
+    private var plan: PuddleMap? = null
+    /** Everything water can stand on: the paved terraces, the lawn, the path, the drive and the building plot. */
+    private var pooled: List<MaterialInstance> = emptyList()
+    private var rings = -1f
+    private var written = false
+    private var fall = 0f
+    private var light = 0f
+
+    /** 0 dry … 1 soaked, as the materials have it. */
+    val amount get() = wetness.amount
+
+    init {
+        // A material wants every picture it names, whether it reads it or not.
+        for (m in opaque) m.setDefaultParameter("basin", dry, sampler)
+    }
+
+    private fun texture(size: Int, pixels: ByteArray): Texture = Texture.Builder().width(size).height(size).levels(1)
+        .sampler(Texture.Sampler.SAMPLER_2D).format(Texture.InternalFormat.RGBA8).build(engine).also {
+            val bytes = ByteBuffer.allocateDirect(pixels.size)
+            bytes.put(pixels).rewind()
+            it.setImage(engine, 0, Texture.PixelBufferDescriptor(bytes, Texture.Format.RGBA, Texture.Type.UBYTE))
+        }
+
+    /** What of a new model the rain reaches. Whatever has a room behind it is told where the rooms are ([field]). */
+    fun open(scene: ModelScene, entities: ModelEntities, field: RoomIrradiance?) {
+        val all = ArrayList<Coated>()
+        val flat = ArrayList<MaterialInstance>()
+        for (o in scene.objects) {
+            val entity = entities.byId[o.id] ?: continue
+            val floor = field?.levels?.get(o.levelId)
+            for ((i, part) in o.parts.withIndex()) {
+                val coat = RainCoat.of(part) ?: continue
+                val instance = entity.instances[i]
+                val sheltered = coat.hasRooms && field != null && floor != null
+                // Without the plan of the rooms nobody can say which side of a wall is indoors: it stays dry.
+                if (coat.hasRooms && !sheltered) continue
+                if (sheltered && field != null && floor != null) {
+                    instance.setParameter("roomProjection", field.originX, field.originZ, field.invWidth, field.invDepth)
+                    if (part.part != GeometryPart.WALL) instance.setParameter("roomSlice", floor.index.toFloat(), 1f / field.levels.size, floor.y, 3f)
+                }
+                all += Coated(instance, coat, sheltered)
+                if (part.part == GeometryPart.TERRACE_COVER || part.part == GeometryPart.TERRACE) flat += instance
+            }
+            entity.cover?.let { c ->
+                all += Coated(c.instance, RainCoat.ROOF, false)
+                c.flashing?.let { all += Coated(it.instance, RainCoat.ROOF, false) }
+            }
+        }
+        house = all
+        terraces = flat
+    }
+
+    /**
+     * Follow the weather. [clockMs] is the house's own clock, or null where nothing may move by itself; [instant] shows
+     * a change at once. [soils] are the building plot's instances when it has any. True when a frame is needed.
+     */
+    fun update(
+        mode: PresentationMode, weather: HouseWeather, scene: ModelScene, garden: Garden?, items: SceneryEntities?, lot: GardenRenderer?, soils: List<MaterialInstance>?,
+        now: WorldLight?, clockMs: Long?, nowMs: Long, instant: Boolean,
+    ): Boolean {
+        // Every other look is the same in any weather.
+        val wanted = if (mode == PresentationMode.CINEMATIC) Wetness.of(weather) else 0f
+        var changed = wetness.step(wanted, nowMs, instant || mode != PresentationMode.CINEMATIC)
+        if (!written && amount == 0f) return changed
+        if (items !== scenery || lot !== estate || soils !== earth) {
+            scenery = items; estate = lot; earth = soils
+            val ground = items?.groundReceivers().orEmpty()
+            plot = ground.mapIndexed { i, m -> Coated(m, if (i == 0) RainCoat.GRASS else RainCoat.PAVING, false) } + lot?.rained().orEmpty().map { (m, coat) -> Coated(m, coat, false) }
+            grounds = ground + listOfNotNull(lot?.driveway)
+            pooled = terraces + grounds + soils.orEmpty()
+            changed = true
+            plan = null
+        }
+        if (garden != null && garden !== mapOf) {
+            mapOf = garden
+            making?.drop()
+            making = Later { PuddleMap(scene, garden.spec, garden.scenery) { part ->
+                PresentationMode.CINEMATIC.appearanceOf(RenderStyle.CONSTRUCTION, part, part.materialId?.let(scene.materials::get), scene.styling)
+                    .let { 0.3f * it.red + 0.6f * it.green + 0.1f * it.blue }
+            } }
+        }
+        val map = making?.get()
+        if (map != null && map !== plan) {
+            plan = map
+            val old = basin
+            val picture = texture(PuddleMap.SIZE, map.pixels)
+            basin = picture
+            for (m in pooled) {
+                m.setParameter("basin", picture, sampler)
+                m.setParameter("basinPlan", map.west, map.rear, map.du, map.dv)
+            }
+            old?.let(engine::destroyTexture)
+            changed = true
+        }
+        val hard = if (clockMs != null && weather.sky == SkyCondition.RAIN) 0.25f + 0.75f * weather.fall else 0f
+        val wall = now?.let { l -> (0..2).sumOf { (0.9f * l.above[it] + 0.35f * l.sun[it]).toDouble() / 3 }.toFloat() } ?: light
+        // The rings come and go with the rain and stand still with the house.
+        val turn = if (wetness.pools > 0f && clockMs != null) Wetness.rings(clockMs) else rings
+        if (changed) for (c in house + plot) c.instance.setParameter("wet", amount * c.coat.takes, c.coat.darkens, c.coat.rough, if (c.sheltered) 1f else 0f)
+        if (changed) for (m in earth.orEmpty()) m.setParameter("wet", amount)
+        if (changed || hard != fall || wall != light || turn != rings) {
+            val full = if (plan == null) 0f else wetness.pools
+            for (m in pooled) m.setParameter("pool", full, turn.coerceAtLeast(0f), hard, wall)
+            changed = changed || full > 0f
+        }
+        fall = hard; light = wall; rings = turn
+        written = amount > 0f || wanted > 0f
+        return changed
+    }
+
+    /** Before the model's instances go. */
+    fun release() {
+        house = emptyList(); terraces = emptyList(); plot = emptyList(); grounds = emptyList(); pooled = emptyList(); earth = null
+        scenery = null; estate = null
+        making?.drop()
+        making = null; mapOf = null; plan = null
+        wetness.clear()
+        written = false
+        rings = -1f
+    }
+
+    fun destroy() {
+        release()
+        basin?.let(engine::destroyTexture)
+        basin = null
+        engine.destroyTexture(dry)
+    }
+}

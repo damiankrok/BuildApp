@@ -69,11 +69,14 @@ internal class PlantLayer(private val engine: Engine, private val scene: Scene, 
             i.setParameter("wind", 0f, 1f)
             i.setParameter("snow", 0f)
             i.setParameter("storybook", 0f)
+            i.setParameter("wet", 0f)
             i.setParameter("wash", 0f, 0f, 0f, 0f)
         }
         chosenPaint.setParameter("baseColor", 0.23f, 1f, 0.74f, 0.95f)
         refused.setParameter("baseColor", 1f, 0.20f, 0.12f, 0.95f)
     }
+
+    fun wet(amount: Float) { for (i in both) i.setParameter("wet", amount) }
 
     fun applyLook(mode: PresentationMode, snow: Boolean) {
         for (i in both) {

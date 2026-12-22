@@ -6,6 +6,7 @@ import com.buildplan.preview.presentation.LampTint
 import com.buildplan.preview.presentation.LampLevels
 import com.buildplan.preview.presentation.PackedTriangles
 import com.buildplan.preview.presentation.PostField
+import com.buildplan.preview.presentation.RainCoat
 import com.google.android.filament.Texture
 import com.google.android.filament.TextureSampler
 import java.nio.ByteBuffer
@@ -81,6 +82,10 @@ internal class GardenRenderer(
             target.setParameter("facadeProjection", map.west, map.rear, map.du, map.dv)
         }
     }
+
+    /** What rain falls on, and the drive's own instance, where water stands. */
+    fun rained() = surfaces.map { it.instance to if (it === drive) RainCoat.PAVING else RainCoat.FENCE }
+    val driveway get() = drive?.instance
 
     fun gateHit(id: Int) = shown && build.elapsed == build.duration && leaves.any { it.surface.entity == id }
     fun lampHit(id: Int) = shown && (caps?.entity == id || inlays?.entity == id)

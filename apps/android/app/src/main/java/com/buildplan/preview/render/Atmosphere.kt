@@ -53,6 +53,8 @@ internal class Atmosphere(
         engine.transformManager.create(moonEntity)
     }
 
+    fun wet(amount: Float) { rock.setParameter("wet", amount); wood.setParameter("wet", amount) }
+
     private var showing = false
     private var moonShown = false
     private var placed: Garden? = null

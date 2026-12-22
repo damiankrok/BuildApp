@@ -126,6 +126,10 @@ class FilamentModelRenderer(
     private val lineMaterial: Material = loadMaterial("materials/line.filamat")
     private val plantMaterial: Material = loadMaterial("materials/plants.filamat")
     private val plants = PlantLayer(engine, filamentScene, plantMaterial, lineMaterial)
+    /** Rain on what is out of doors, and what the tiles' wave throws off a snowy or a wet roof (1416). */
+    private val wet = WetSurfaces(engine, listOf(opaqueMaterial, piecesMaterial, gardenMaterial))
+    private val bursts = RoofBurstRenderer(engine, filamentScene, ::loadMaterial)
+    private var shownWet = -1f
     private val colorGrading: ColorGrading = ColorGrading.Builder().toneMapper(ToneMapper.ACESLegacy()).build(engine)
 
     private var sunEntity: Int = 0
@@ -527,6 +531,8 @@ class FilamentModelRenderer(
         }
         model = ModelEntities.build(engine, scene, presentation, opaqueMaterial, translucentMaterial, lineMaterial, piecesMaterial)
         bindRooms(scene, requireNotNull(model))
+        wet.open(scene, requireNotNull(model), presentation.roomField)
+        bursts.open(scene, presentation.coverByObject, com.buildplan.preview.presentation.Plot.grade(scene))
         stageParts = BuildStages.ScenePartsOf(scene, presentation.stages, requireNotNull(model).byId)
         presentation.exterior.fixtures[Circuit.GARAGE]?.firstOrNull()?.let { lamp ->
             val p = lamp.mount
@@ -901,7 +907,7 @@ class FilamentModelRenderer(
             val sea = seaMaterial ?: loadMaterial("materials/sea.filamat").also { seaMaterial = it }
             val stone = rockMaterial ?: loadMaterial("materials/rock.filamat").also { rockMaterial = it }
             val leaf = leafMaterial ?: loadMaterial("materials/leaves.filamat").also { leafMaterial = it }
-            atmosphere = Atmosphere(engine, filamentScene, material, sea, stone, leaf, worldPictures)
+            atmosphere = Atmosphere(engine, filamentScene, material, sea, stone, leaf, worldPictures).also { it.wet(wet.amount) }
         }
         val aerial = island != null && !editing
         if (aerial != aerialVolume) lastCamera = null
@@ -935,6 +941,30 @@ class FilamentModelRenderer(
             return true
         }
         return changed || gardenChanged || lotChanged || air
+    }
+
+    /**
+     * Rain out of doors: the wet, the puddles and the rings in them. [clockMs] is the house's clock, null where nothing
+     * may move. Called after [setScenery] and [setSite], whose light and ground it needs. True when a frame is needed.
+     */
+    internal fun setRain(clockMs: Long?, nowMs: Long, instant: Boolean): Boolean {
+        val state = currentState ?: return false
+        val scene = uploadedScene ?: return false
+        val changed = wet.update(state.presentation, state.weather, scene, estate?.garden, scenery, estate, stages.soils, worldLight, clockMs, nowMs, instant)
+        if (wet.amount != shownWet) {
+            shownWet = wet.amount
+            plants.wet(shownWet)
+            islandRock.wet(shownWet)
+            atmosphere?.wet(shownWet)
+        }
+        return changed
+    }
+
+    /** Whether a wave on roof [id] can throw anything: the cinematic look with the whole house on its plot. */
+    private fun throwsOff(id: String): Boolean {
+        val state = currentState ?: return false
+        return state.presentation == PresentationMode.CINEMATIC && sceneryShown && !state.isIsolating && !state.underConstruction &&
+            id in visibleNow && id !in roofBuildsNow
     }
 
     /** v3.56.0: where the objects coming into view or answering a touch stand now (`presentation.ObjectLift`). */
@@ -1012,12 +1042,15 @@ class FilamentModelRenderer(
     private var rippleLit = false
 
     internal fun setRoofRipple(progress: Float, target: String?, waves: com.buildplan.preview.presentation.RoofWaves, now: Long): Boolean {
-        if (rippleAt == RoofRipple.REST && progress == RoofRipple.REST) return false
         val roof = target?.let { uploadedScene?.objectById(it) } ?: rippleRoof ?: return false
+        val weather = currentState?.weather
+        val thrown = bursts.update(roof.id, progress, if (target != null) waves else null, { byHand -> weather?.let { com.buildplan.preview.presentation.RoofBurst.dose(it, wet.amount, byHand) } },
+            (weather?.cover ?: 0f) * 0.0085f, ::throwsOff, worldLight, now)
+        if (rippleAt == RoofRipple.REST && progress == RoofRipple.REST) return thrown
         val old = wavingRoof
         val reset = if (old != null && old !== roof) wave(old, RoofRipple.REST) else false
         wavingRoof = if (progress == RoofRipple.REST) null else roof
-        return wave(roof, progress, if (target != null) waves else null, now) || reset
+        return wave(roof, progress, if (target != null) waves else null, now) || reset || thrown
     }
 
     private fun wave(roof: SceneObject, progress: Float, waves: com.buildplan.preview.presentation.RoofWaves? = null, now: Long = 0): Boolean {
@@ -1385,6 +1418,9 @@ class FilamentModelRenderer(
     // -----------------------------------------------------------------------
 
     private fun releaseModel() {
+        wet.release()
+        bursts.release()
+        shownWet = -1f
         stages.release()
         stageParts = null
         shownLook = null
@@ -1478,6 +1514,8 @@ class FilamentModelRenderer(
         indirectLight?.let { engine.destroyIndirectLight(it) }
         skybox?.let { engine.destroySkybox(it) }
         stages.destroy()
+        wet.destroy()
+        bursts.destroy()
         engine.destroyMaterial(opaqueMaterial)
         engine.destroyMaterial(translucentMaterial)
         airMaterial?.let { engine.destroyMaterial(it) }

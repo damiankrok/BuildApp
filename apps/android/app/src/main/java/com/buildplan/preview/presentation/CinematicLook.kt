@@ -240,6 +240,13 @@ object CinematicLook {
         floatArrayOf(0.22f, 0.30f, 0.38f), FloatArray(3), FloatArray(3), groundFalloff = 2.5f,
     )
 
+    // What wet things mirror while it rains: the same grey day, but with its cloud lit through and a paler band low
+    // down. Only the light comes from here; the sky that is seen stays [overcast].
+    private val rainy = ProceduralSky(
+        SUN_DIRECTION, floatArrayOf(0.36f, 0.45f, 0.55f), floatArrayOf(1.12f, 1.20f, 1.28f),
+        floatArrayOf(0.22f, 0.30f, 0.38f), floatArrayOf(0.62f, 0.66f, 0.70f), FloatArray(3), groundFalloff = 2.5f,
+    )
+
     // In clock mode the single live directional light owns the disc and the halo.
     // A fixed bright patch baked into the cubemap would otherwise leave a second sun.
     private fun diffuse(sky: ProceduralSky) = ProceduralSky(
@@ -265,6 +272,7 @@ object CinematicLook {
         val v = if (sky === BACKDROP) base else base.copy(
             backdrop = sky,
             sky = when {
+                !night && weather.sky == SkyCondition.RAIN -> rainy
                 night || cloudy -> sky
                 clock != null || dusk -> if (dusk) duskSky else dayFill
                 else -> SKY

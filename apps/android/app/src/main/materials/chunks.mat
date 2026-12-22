@@ -13,6 +13,7 @@ material {
     variables : [ grain, face ],
     parameters : [
         // x: seconds since the wave set off. y: how large the pieces are. z: the wave was cut short here; nothing leaves later.
+        // w: how deep the snow lies on the slope: they come off its top, not off the tiles.
         { type : float4, name : burst, precision : high },
         // The air the light pieces drift with (`RoofBurst.wind`).
         { type : float3, name : wind },
@@ -51,6 +52,9 @@ vertex {
             at += d * (along * on + 3.0 * on * on) + across * (aside * on);
             if (s > way.y) at = flight(at, d * (along + 6.0 * on) + across * aside, thrown.w, 1.0, s - way.y);
         }
+        // Down from the top of the snow once they are past the eaves.
+        float past = s > way.y ? s - way.y : (way.x > 4.9 ? s - 0.25 : 0.0);
+        at += normalize(slope.xyz) * (materialParams.burst.w * (1.0 - smoothstep(0.0, 0.5, past)));
         // It tumbles in the air and lies calmer on the slope.
         float number = slope.w;
         vec3 axis = normalize(vec3(sin(number * 91.7), 0.35 * cos(number * 57.3), cos(number * 131.1)) + vec3(0.001));
