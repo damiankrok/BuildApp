@@ -38,8 +38,11 @@ internal class HouseEdit(editor: HouseEditor, scope: CoroutineScope, private val
         val projection = model.statisticsProjection(model.viewportWidthPx, model.viewportHeightPx)
         val shown = model.viewer.visibleObjectIds(scene).mapNotNull { scene.objectById(it) }
         val ids = EditPick.candidates(at, picked, scene, shown, ray, { boxOf(it, projection) }, near)
-        if (session.page is EditPage.Place) {
-            val spots = ids.mapNotNull { id -> scene.objectById(id)?.let { o -> EditPick.point(o, ray)?.let { EditSpot(id, it) } } }.toMutableList()
+        val place = session.page as? EditPage.Place
+        if (place != null) {
+            // A wall is drawn across a floor, whatever roof or wall stands between it and the eye.
+            val across = place.what in EditSession.LONG
+            val spots = ids.mapNotNull { id -> scene.objectById(id)?.takeIf { !across || EditPick.isFloor(it) }?.let { o -> EditPick.point(o, ray)?.let { EditSpot(id, it) } } }.toMutableList()
             if (spots.isEmpty()) ground(projection, x, y)?.let { spots += EditSpot(null, it) }
             session.place(spots)
         } else {

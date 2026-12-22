@@ -101,6 +101,7 @@ internal object EditWords {
         "colour" to R.string.edit_params_colour,
         "finish" to R.string.edit_params_finish,
         "frameColour" to R.string.edit_params_frameColour,
+        "scope" to R.string.edit_params_scope,
     )
 
     /** By "param.option". */
@@ -149,6 +150,9 @@ internal object EditWords {
         "operation.SLIDING" to R.string.edit_options_operation_SLIDING,
         "operation.CENTRE_PIVOT" to R.string.edit_options_operation_CENTRE_PIVOT,
         "operation.TOP_HUNG" to R.string.edit_options_operation_TOP_HUNG,
+        "scope.THIS" to R.string.edit_options_scope_THIS,
+        "scope.FACADE" to R.string.edit_options_scope_FACADE,
+        "scope.HOUSE" to R.string.edit_options_scope_HOUSE,
     )
 
     val additions: Map<String, Int> = mapOf(

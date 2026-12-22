@@ -88,6 +88,7 @@
     <string name="edit_params_colour">Kolor</string>
     <string name="edit_params_finish">Materiał</string>
     <string name="edit_params_frameColour">Kolor ramy</string>
+    <string name="edit_params_scope">Pomaluj tak samo</string>
 
     <!-- options -->
     <string name="edit_options_module_WINDOW_FIXED">Stałe</string>
@@ -134,6 +135,9 @@
     <string name="edit_options_operation_SLIDING">Przesuwne</string>
     <string name="edit_options_operation_CENTRE_PIVOT">Obrotowe</string>
     <string name="edit_options_operation_TOP_HUNG">Otwierane od dołu</string>
+    <string name="edit_options_scope_THIS">Tylko to</string>
+    <string name="edit_options_scope_FACADE">Całą elewację</string>
+    <string name="edit_options_scope_HOUSE">Cały dom</string>
 
     <!-- additions -->
     <string name="edit_additions_WALL">Ściana</string>

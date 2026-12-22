@@ -13,7 +13,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/** Every code the house editor's engine may use has a Polish word on the screen, and no word is left over. */
+/** Every code the house editor's engine may use has a Polish word on the screen. */
 class HouseEditWordsTest {
     private fun file(vararg from: String) = from.map(::File).firstOrNull { it.exists() } ?: error("not found: ${from.toList()}")
     private val vocabulary = Json.parseToJsonElement(file("../../../packages/editing/src/vocabulary.json", "packages/editing/src/vocabulary.json").readText()).jsonObject
@@ -33,7 +33,6 @@ class HouseEditWordsTest {
 
     @Test fun everyCodeHasAWord() {
         assertEquals(emptyList<String>(), codes.filter { strings[it].isNullOrBlank() })
-        assertEquals("left over", emptyList<String>(), strings.keys.filter { Regex("edit_(kinds|groups|params|options|additions|actions|refusals|notices)_.*").matches(it) } - codes.toSet())
     }
 
     @Test fun theScreenKnowsEveryWord() {

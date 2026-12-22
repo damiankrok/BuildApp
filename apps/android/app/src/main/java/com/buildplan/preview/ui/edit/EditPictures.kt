@@ -42,11 +42,12 @@ internal object EditDrawings {
     private const val WALL = "M5 5H43V31H5Z"
     private const val ROOF = "M3 30L14 7H45L34 30Z"
     private const val GROUND = "M4 31.5H44"
+    private const val HOUSE = "M8 16V31H42V16M29 16V31M5 16L13 6H36L45 16Z"
     private const val PANE = "M12 7H36V29H12Z"
 
     private val additions: Map<String, EditDrawing> by lazy { mapOf(
         "WALL" to EditDrawing("M7 13L35 6V26L7 33ZM35 6L41 9V29L35 26M7 13L13 16L41 9M13 16V31.5", ""),
-        "PARTITION" to EditDrawing("M23 6V20H26.5V6M23 27V30M26.5 27V30", "M5 6H43V30H5Z"),
+        "PARTITION" to EditDrawing("M5 14.5H25V18.5H5M35 14.5V18.5H43M35 14.5H43M35 18.5V28.5", "M5 6H43V30H5ZM35 28.5A10 10 0 0 1 25 18.5"),
         "WINDOW" to EditDrawing("M15 10H33V23H15ZM24 10V23M13 26H35", WALL, "M15 10H33V23H15Z"),
         "BALCONY_DOOR" to EditDrawing("M14 9H34V31H14ZM24 9V31M27 19V22", WALL, "M14 9H34V31H14Z"),
         "DOOR" to EditDrawing("M17 9H31V31H17ZM28 20V22M20.5 12.5H27.5V17H20.5Z", WALL),
@@ -98,10 +99,13 @@ internal object EditDrawings {
         "operation.FIXED" to EditDrawing(PANE, "M17 23L25 12M23 24L31 13", PANE),
         "operation.TURN" to EditDrawing("$PANE M36 7L12 18L36 29", "", PANE),
         "operation.TILT" to EditDrawing("$PANE M12 29L24 7L36 29", "", PANE),
-        "operation.TURN_TILT" to EditDrawing("$PANE M36 7L12 18L36 29M12 29L24 7L36 29", "", PANE),
+        "operation.TURN_TILT" to EditDrawing("$PANE M36 7L12 18L36 29", "M12 29L24 7L36 29", PANE),
         "operation.SLIDING" to EditDrawing("$PANE M17 18H31M27.5 14.5L31 18L27.5 21.5", "", PANE),
         "operation.CENTRE_PIVOT" to EditDrawing("$PANE M12 18H36M20 14.5L24 11L28 14.5M20 21.5L24 25L28 21.5", "", PANE),
         "operation.TOP_HUNG" to EditDrawing("$PANE M12 7L24 29L36 7", "", PANE),
+        "scope.THIS" to EditDrawing("M8 16H19V31H8Z", "$HOUSE M19 16V31", "M8 16H19V31H8Z"),
+        "scope.FACADE" to EditDrawing("M8 16H29V31H8Z", HOUSE, "M8 16H29V31H8Z"),
+        "scope.HOUSE" to EditDrawing("M8 16H29V31H8ZM29 16H42V31H29", HOUSE, "M8 16H42V31H8Z"),
     ) }
 
     fun addition(code: String): EditDrawing? = additions[code]

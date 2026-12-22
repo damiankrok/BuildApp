@@ -1,0 +1,56 @@
+package com.buildplan.preview
+
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import com.buildplan.preview.camera.TapRay
+import com.buildplan.preview.math.Vec3
+import com.buildplan.preview.scene.SceneObject
+import com.buildplan.preview.ui.edit.EditPick
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** What one touch on the edited house may mean, on the shipped house itself. */
+class HouseEditPickTest {
+    private val house = TestScenes.scene(OpeningMotionTest.SHOWCASE)
+    private val shown = house.objects.filter { it.hasGeometry }
+    private fun hostOf(o: SceneObject) = o.metadata!!.relations.first { it.role == "hosting wall" }.targetId
+    private val window = house.objects.filter { it.kind == "window" }.maxBy { it.bounds.radius }
+    private val wall = house.objectById(hostOf(window))!!
+
+    /** From outside, straight at a point of a wall. */
+    private fun ray(at: Vec3): TapRay.Ray {
+        val s = wall.bounds.size
+        val out = if (s.x < s.z) Vec3(if (wall.bounds.center.x > house.bounds.center.x) 1.0 else -1.0, 0.0, 0.0) else Vec3(0.0, 0.0, if (wall.bounds.center.z > house.bounds.center.z) 1.0 else -1.0)
+        return TapRay.Ray(at + out * 30.0, out * -1.0)
+    }
+    private fun touch(at: Vec3, picked: String?, box: (SceneObject) -> Rect? = { null }) = EditPick.candidates(Offset(100f, 100f), picked, house, shown, ray(at), box, 60f)
+
+    @Test fun aPaneIsTheWindowThenItsWallThenTheStorey() {
+        val ids = touch(window.bounds.center, null)
+        assertEquals(window.id, ids[0])
+        assertTrue(ids.toString(), ids.indexOf(wall.id) in 1..3)
+        assertEquals(listOf(wall.id, wall.levelId), EditPick.hosts(window.id, house))
+        assertEquals(ids.distinct(), ids)
+        assertTrue("an opening is never offered where a window stands in it", ids.none { house.objectById(it)?.kind == "opening" })
+    }
+
+    @Test fun theGlassWinsOverTheRoomSeenThroughIt() {
+        val behind = shown.first { it.kind == "wall" && it.id != wall.id && TapRay.hit(it, ray(window.bounds.center)) != null }
+        assertEquals(window.id, touch(window.bounds.center, behind.id)[0])
+    }
+
+    @Test fun aSmallThingIsHitBesideIt() {
+        val lintel = Vec3(window.bounds.center.x, wall.bounds.min.y + 0.1, window.bounds.center.z)
+        val seen = TapRay.hit(wall, ray(lintel)) != null
+        assertTrue("the wall is under the finger there", seen)
+        assertEquals("on the bare wall it is the wall", wall.id, touch(lintel, wall.id)[0])
+        // The window drawn 40 pixels wide, its edge 30 pixels from the finger.
+        assertEquals(window.id, touch(lintel, wall.id) { if (it === window) Rect(130f, 90f, 170f, 120f) else null }[0])
+        assertEquals("a large one has to be touched itself", wall.id, touch(lintel, wall.id) { if (it === window) Rect(130f, 0f, 530f, 420f) else null }[0])
+    }
+
+    @Test fun nothingUnderTheFingerIsNothing() {
+        assertTrue(touch(house.bounds.max + Vec3(0.0, 20.0, 0.0), null).isEmpty())
+    }
+}

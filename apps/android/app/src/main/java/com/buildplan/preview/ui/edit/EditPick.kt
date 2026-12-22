@@ -26,7 +26,6 @@ internal object EditPick {
 
         // A window's glass and whatever else the ray meets before the wall the renderer saw.
         if (face != null) hits.filter { it.second <= face + REVEAL && it.first !== front && small(it.first) }.forEach { add(it.first) }
-        else hits.filter { small(it.first) && front == null }.forEach { add(it.first) }
         // A small thing beside the finger, on the face the finger touched or before it.
         shown.asSequence().filter { it.hasGeometry && small(it) && it.id !in out }.mapNotNull { o ->
             val b = boxOf(o)?.takeIf { max(it.width, it.height) > 0f && minOf(it.width, it.height) < reach * 2 } ?: return@mapNotNull null
@@ -60,6 +59,9 @@ internal object EditPick {
     /** An opening is only the hole: the owner means what stands in it, where something does. */
     fun meant(o: SceneObject, scene: ModelScene): SceneObject = com.buildplan.preview.ui.ElementMeasures.subject(o, scene)
 
+    /** What one stands on and draws a wall across. */
+    fun isFloor(o: SceneObject): Boolean = o.kind in FLOORS
+
     /** The point of [o] under the ray; null when the ray misses it. */
     fun point(o: SceneObject, ray: TapRay.Ray): Vec3? = TapRay.hit(o, ray)?.let { ray.origin + ray.direction * it }
 
@@ -72,8 +74,9 @@ internal object EditPick {
     }
 
     private val LARGE = setOf("wall", "roof", "roofPlane", "slab", "room", "terrace", "stair")
+    private val FLOORS = setOf("room", "slab", "terrace", "platform", "balcony")
     private val HOLDS = listOf("hosting wall", "hosting roof", "on wall", "guards")
     private const val FAR = 1000.0
-    private const val REVEAL = 0.6
+    private const val REVEAL = 0.06
     private const val BESIDE = 0.8
 }
