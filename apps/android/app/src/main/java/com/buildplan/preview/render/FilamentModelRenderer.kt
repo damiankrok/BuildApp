@@ -1190,7 +1190,8 @@ class FilamentModelRenderer(
                 this.distance = (distance + bounds.radius * 0.82).toFloat()
                 height = deck[1]
                 heightFalloff = 1.6f / span
-                density = 0.104f / span
+                // OWNER (1415): at twice this the far valleys were lakes of plain blue.
+                density = 0.048f / span
                 maximumOpacity = 1f
                 color = floatArrayOf(1f, 1f, 1f)
                 fogColorFromIbl = true

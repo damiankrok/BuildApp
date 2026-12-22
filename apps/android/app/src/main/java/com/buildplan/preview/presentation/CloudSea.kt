@@ -31,13 +31,15 @@ import kotlin.math.sqrt
 internal object CloudSea {
     /** How far the deck reaches, span units. */
     const val RADIUS = 120.0
-    const val SECTORS = 182
+    const val SECTORS = 210
     /** How many draws the full turn is cut into, for the camera to cull. */
     const val SLICES = 14
     private const val NEAR = 1.2
-    private const val STEP = 0.0335
+    private const val STEP = 0.0312
     private const val FIRST = 0.01
-    private const val LEVELS = 23
+    private const val LEVELS = 30
+    /** Height of a cell by its depth. */
+    private const val LIFT = 0.76
 
     /** The rock's lowest tip dips into the deck: its mean top lies this fraction of the rock's depth below the lip. */
     const val IMMERSION = 0.93
@@ -76,7 +78,7 @@ internal object CloudSea {
     val rings = (ln((RADIUS + NEAR) / (FIRST + NEAR)) / STEP).toInt() + 2
     fun ringRadius(k: Int) = (FIRST + NEAR) * exp(k * STEP) - NEAR
     private fun ringAt(rho: Double) = ln((max(rho, 0.0) + NEAR) / (FIRST + NEAR)) / STEP
-    private fun rise(k: Int) = STEP * (ringRadius(k) + NEAR) * 0.92
+    private fun rise(k: Int) = STEP * (ringRadius(k) + NEAR) * LIFT
     private fun foot(k: Int) = -0.85 * cell(ringRadius(k))
 
     private class Lobes {
@@ -116,7 +118,7 @@ internal object CloudSea {
                 val x = d * cos(a); val z = d * sin(a)
                 // Whole districts of towering heads, others low, with open valleys between.
                 val crowd = WorldNoise.value((ln(d + 1.0) * 3.1).toFloat(), 3f, (a * 1.6).toFloat() + 9f) * 0.6 + WorldNoise.value((x / (size * 5)).toFloat(), 1f, (z / (size * 5)).toFloat()) * 0.6
-                if (h(id + 5) < 0.12 - 0.35 * min(0.0, crowd)) continue
+                if (h(id + 5) < (0.12 - 0.35 * min(0.0, crowd)) * (if (d > CAMERA_REACH) 0.35 else 1.0)) continue
                 val sz = size * (0.55 + 0.42 * h(id + 2) + 0.25 * max(0.0, crowd))
                 // Where the camera may come no heap reaches its lowest eye.
                 val roof = if (d < CAMERA_REACH + 3) CAMERA_CLEARANCE - 0.95 else Double.MAX_VALUE
@@ -194,7 +196,8 @@ internal object CloudSea {
             val base = k * LEVELS * (SECTORS + 2)
             val rho = radius[k]
             val size = cell(rho.toDouble()).toFloat()
-            val floor = -0.40f * size
+            // Out where the valleys are seen from the side their floor lies higher, so none of them is a lake of haze.
+            val floor = -(0.40f - 0.20f * ramp(9f, 18f, rho)) * size
             for (j in 0 until LEVELS) for (i in 0..SECTORS + 1) f[base + j * (SECTORS + 2) + i] = low[k] + j * up[k] - floor
             val blend = 0.13f * size
             for (l in touching[k]) {
@@ -242,7 +245,7 @@ internal object CloudSea {
             val a = net.points[v * 3] * 2 * PI / SECTORS
             val k = net.points[v * 3 + 2]
             val rho = (FIRST + NEAR) * exp(k * STEP) - NEAR
-            val y = -0.85 * cell(rho) + net.points[v * 3 + 1] * STEP * (rho + NEAR) * 0.92
+            val y = -0.85 * cell(rho) + net.points[v * 3 + 1] * STEP * (rho + NEAR) * LIFT
             pos[v * 3] = (rho * cos(a)).toFloat(); pos[v * 3 + 1] = y.toFloat(); pos[v * 3 + 2] = (rho * sin(a)).toFloat()
             val o = min(rings - 1, (k + 0.5f).toInt()) * SECTORS + (net.points[v * 3] + 0.5f).toInt() % SECTORS
             if (y > tops[o]) tops[o] = y.toFloat()
@@ -257,8 +260,11 @@ internal object CloudSea {
             val v = ((y - (mean[a] + (mean[a + 1] - mean[a]) * (k - a).coerceIn(0f, 1f))) / (1.0 + rho / 80.0)).toFloat()
             // Where the camera may come the heaps are lower, and the very highest stop under its lowest eye.
             val low = v * (1f - 0.26f * ramp(5f, 11f, rho.toFloat()) * ramp(19f, 13.5f, rho.toFloat()))
-            return if (rho > CAMERA_REACH + 1 || low < 1.12f) low else 1.12f + 0.1f * (1f - exp(-(low - 1.12f) / 0.1f))
+            // Beyond the camera's reach the limit rises with distance: one that ended at a circle cut the heaps there like a wall.
+            val limit = 1.12f + 0.55f * max(0f, (rho - CAMERA_REACH - 1).toFloat())
+            return if (low < limit) low else limit + 0.1f * (1f - exp(-(low - limit) / 0.1f))
         }
+        soften(pos, net.indices)
         for (v in 0 until count) pos[v * 3 + 1] = level(pos[v * 3 + 1], net.points[v * 3 + 2])
         for (k in 0 until rings) for (i in 0 until SECTORS) tops[k * SECTORS + i] = level(tops[k * SECTORS + i], k.toFloat())
         val nor = WorldMesh.smoothNormals(pos, net.indices)
@@ -283,6 +289,18 @@ internal object CloudSea {
         fun slice(x: Float, y: Float, z: Float) = (((atan2(z, x) / (2 * PI) + 1.0) % 1.0) * SLICES).toInt()
         val (mesh, starts) = WorldMesh(pos, nor, col, FloatArray(count * 2), FloatArray(count) { MeshBuilder.NO_CLOUD }, net.indices).ordered(SLICES, ::slice)
         return Deck(mesh, starts, tops)
+    }
+
+    /** Far off a head is a few cells wide, and its corners show against the sky: there every point gives way towards its neighbours. */
+    private fun soften(p: FloatArray, idx: IntArray) {
+        val n = p.size / 3
+        val keep = FloatArray(n) { ramp(10f, 26f, hypot(p[it * 3], p[it * 3 + 2])) }
+        repeat(3) {
+            val sum = FloatArray(p.size); val count = IntArray(n)
+            fun add(a: Int, b: Int) { for (c in 0..2) sum[a * 3 + c] += p[b * 3 + c]; count[a]++ }
+            for (t in idx.indices step 3) { val a = idx[t]; val b = idx[t + 1]; val c = idx[t + 2]; add(a, b); add(b, c); add(c, a) }
+            for (v in 0 until n) if (count[v] > 0 && keep[v] > 0f) for (c in 0..2) p[v * 3 + c] = mix(p[v * 3 + c], sum[v * 3 + c] / count[v], 0.62f * keep[v])
+        }
     }
 
     private val SHADE = arrayOf(0.35f to 0.42f, 0.95f to 0.40f)

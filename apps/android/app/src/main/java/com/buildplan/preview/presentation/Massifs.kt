@@ -92,7 +92,7 @@ internal object Massifs {
         return WorldMesh(cat { it.positions }, cat { it.normals }, cat { it.colours }, cat { it.places }, cat { it.decks }, idx)
     }
 
-    private class Tower(val x: Float, val z: Float, val r: Float, val top: Float, val lx: Float, val lz: Float, val wide: Float, val turn: Float, val taper: Float) {
+    private class Tower(val x: Float, val z: Float, val r: Float, val top: Float, val lx: Float, val lz: Float, val wide: Float, val turn: Float) {
         private val cs = cos(turn); private val sn = sin(turn)
         fun at(px: Float, y: Float, pz: Float): Float {
             val t = (y / top).coerceIn(-0.3f, 1.2f)
@@ -100,8 +100,8 @@ internal object Massifs {
             val a = (dx * cs + dz * sn) / wide; val b = (-dx * sn + dz * cs) * wide
             val across = sqrt(a * a + b * b)
             val s = (1f - t).coerceAtLeast(0f)
-            // A tower keeps its girth; a mountain spreads towards its foot.
-            val w = if (taper > 1f) r * (0.15f + taper * s * sqrt(s)) else r * (1f + taper * s)
+            // A tower keeps its girth, a little wider at the foot.
+            val w = r * (1f + 0.32f * s)
             // Sheer sides, a rounded crown.
             val up = y - top + 0.55f * w * ((across / w).coerceAtMost(1f)).let { it * it }
             return max(across - w, up)
@@ -110,40 +110,36 @@ internal object Massifs {
 
     private fun raise(site: Site): Pair<WorldMesh, WorldMesh> {
         if (site.kind == Kind.ISLAND) return drift(site)
+        if (site.kind == Kind.RANGE) return range(site) to MeshBuilder().build()
         val n = WorldNoise
         val s = site.seed
-        val far = site.kind == Kind.RANGE
         // One metre of rock, in spans: larger for the groups farther out, so their forms stay readable.
-        val metre = (when (site.kind) { Kind.NEAR -> 0.043; Kind.MIDDLE -> 0.036 + 0.0075 * site.distance; else -> 0.006 * site.distance }).toFloat()
+        val metre = (when (site.kind) { Kind.NEAR -> 0.043; else -> 0.036 + 0.0075 * site.distance }).toFloat()
         val foot = (site.foot / metre).toFloat(); val crown = (site.crown / metre).toFloat()
         val base = CloudSea.heightAt(site.x.toFloat(), site.z.toFloat())
         val low = (-0.75f * CloudSea.cell(site.distance).toFloat() / (1f + site.distance.toFloat() / 80f)) / metre
         val towers = ArrayList<Tower>()
-        val count = if (far) 7 else 3 + (h(s * 3) * 3.4).toInt()
+        val count = 3 + (h(s * 3) * 3.4).toInt()
         val spin = (6.28 * h(s * 5)).toFloat()
         for (i in 0 until count) {
             val a = spin + i * 2.399963f
             val out = if (i == 0) 0.12f * foot else foot * (0.38f + 0.5f * n.hash(i, s, 1))
-            // A range is a line of peaks, not a ring of them.
-            val along = if (far) (i - (count - 1) / 2f) / count * 2.1f * foot else 0f
-            val px = if (far) along * cos(spin) + 0.22f * foot * (n.hash(i, s, 6) - 0.5f) else out * cos(a)
-            val pz = if (far) along * sin(spin) + 0.22f * foot * (n.hash(i, s, 7) - 0.5f) else out * sin(a)
-            val share = if (far) 1f - 0.5f * abs(along) / (1.05f * foot) - 0.38f * n.hash(i, s, 2) else if (i == 0) 1f else 0.34f + 0.52f * n.hash(i, s, 2)
-            val r = if (far) foot * 0.125f else foot * (if (i == 0) 0.36f else 0.17f + 0.15f * n.hash(i, s, 3))
-            towers += Tower(px, pz, r, crown * share * (if (far) 1f else 0.94f), 0.05f * (n.hash(i, s, 4) - 0.5f), 0.05f * (n.hash(i, s, 5) - 0.5f), 1f + 0.35f * (n.hash(i, s, 8) - 0.5f), a, if (far) 3.1f else 0.32f)
+            val share = if (i == 0) 1f else 0.34f + 0.52f * n.hash(i, s, 2)
+            val r = foot * (if (i == 0) 0.36f else 0.17f + 0.15f * n.hash(i, s, 3))
+            towers += Tower(out * cos(a), out * sin(a), r, crown * share * 0.94f, 0.05f * (n.hash(i, s, 4) - 0.5f), 0.05f * (n.hash(i, s, 5) - 0.5f), 1f + 0.35f * (n.hash(i, s, 8) - 0.5f), a)
         }
-        val step = when (site.kind) { Kind.NEAR -> 1.1f; Kind.MIDDLE -> 1.85f; else -> 3.0f }
+        val step = if (site.kind == Kind.NEAR) 1.1f else 1.85f
         val pad = 3f
-        val half = foot * (if (far) 1.55f else 1.25f) + pad
+        val half = foot * 1.25f + pad
         val nx = (2 * half / step).toInt() + 2; val ny = ((crown + 2.2f - low) / step).toInt() + 2
         val solid = Volume(nx, ny, nx)
         val cells = Array(nx) { FloatArray(4) }
-        val k0 = if (far) 1f else 1.5f
+        val k0 = 1.5f
         solid.fill { i, j, k ->
             val px = -half + i * step; val y = low + j * step; val pz = -half + k * step
             var d = 9f
-            for (t in towers) d = blendMin(d, t.at(px, y, pz), if (far) 3f else 1.6f)
-            if (d < 4.5f && d > -4.5f) d += RockForm.relief(px * k0 + s * 13f, y * k0, pz * k0, cells[k]) / k0 * (if (far) 0.45f else 1f)
+            for (t in towers) d = blendMin(d, t.at(px, y, pz), 1.6f)
+            if (d < 4.5f && d > -4.5f) d += RockForm.relief(px * k0 + s * 13f, y * k0, pz * k0, cells[k]) / k0
             d
         }
         solid.refine(1.4f) { i, j, k, v -> v + 0.85f * RockForm.blocks(-half + i * step + s * 13f, low + j * step, -half + k * step, cells[k]) }
@@ -172,13 +168,13 @@ internal object Massifs {
             val proud = (solid.sample(gx - ax * r, gy - ay * r, gz - az * r) + solid.sample(gx + ax * r, gy + ay * r, gz + az * r)) / 1.1f
             val px = -half + gx * step; val y = low + gy * step; val pz = -half + gz * step
             val patch = n.value(px * 0.17f + s, y * 0.12f, pz * 0.17f)
-            val green = max(ramp(if (far) 0.3f else 0.2f, 0.65f, ay + 0.3f * patch), 0.75f * ramp(0.05f, 0.6f, patch) * ramp(-0.1f, 0.2f, ay))
+            val green = max(ramp(0.2f, 0.65f, ay + 0.3f * patch), 0.75f * ramp(0.05f, 0.6f, patch) * ramp(-0.1f, 0.2f, ay))
             val lit = light.coerceIn(0.15f, 1f)
-            RockForm.colour(px + s, y, pz, proud * 1.3f, lit, green * (if (far) 0.8f * ramp(0.62f, 0.12f, y / crown) else 1f), rgb)
+            RockForm.colour(px + s, y, pz, proud * 1.3f, lit, green, rgb)
             col[v * 4] = rgb[0]; col[v * 4 + 1] = rgb[1]; col[v * 4 + 2] = rgb[2]; col[v * 4 + 3] = lit
             val deck = CloudSea.heightAt(pos[v * 3], pos[v * 3 + 2])
             decks[v] = deck
-            if (far || pos[v * 3 + 1] < min(deck, base) - 0.02f) continue
+            if (pos[v * 3 + 1] < min(deck, base) - 0.02f) continue
             // Woods on the crowns, shrubs on the ledges: larger and fewer on the farther groups.
             val a = n.hash(v, v shr 8, s)
             val near = site.kind == Kind.NEAR
@@ -193,7 +189,22 @@ internal object Massifs {
                 g.vine(pos[v * 3] + ax * 0.2f * metre, pos[v * 3 + 1], pos[v * 3 + 2] + az * 0.2f * metre, ax / l, az / l, (1.2f + 3.6f * n.hash(v, 9, s)) * metre, 0.8f * metre, max(0.5f, lit), 0.2f + 0.4f * n.hash(v, 10, s), deck)
             }
         }
-        return WorldMesh(pos, nor, col, FloatArray(verts * 2), decks, net.indices) to out.build()
+        return WorldMesh(pos, nor, col, FloatArray(verts * 2), decks, above(pos, decks, net.indices)) to out.build()
+    }
+
+    /** Without what is all inside the cloud: beside a heap that leans it came out of the cloud's flank as a flat grey slab. */
+    private fun above(pos: FloatArray, decks: FloatArray, idx: IntArray): IntArray {
+        val out = IntArray(idx.size); var n = 0
+        for (t in idx.indices step 3) if ((0..2).any { pos[idx[t + it] * 3 + 1] > decks[idx[t + it]] - 0.03f }) for (c in 0..2) out[n++] = idx[t + c]
+        return out.copyOf(n)
+    }
+
+    /** A line of worn mountains. The nearer ones are drawn on a finer grid. */
+    private fun range(site: Site): WorldMesh {
+        val metre = (0.004 * site.distance).toFloat()
+        val base = CloudSea.heightAt(site.x.toFloat(), site.z.toFloat()).coerceIn(-0.4f, 0.2f) * 0.5f
+        return MountainRange((site.foot / metre).toFloat(), (site.crown / metre).toFloat(), site.seed, site.distance < 46)
+            .mesh(site.x, site.z, (6.28 * h(site.seed * 5)).toFloat(), metre, base, CloudSea::heightAt)
     }
 
     /** A floating island far off: the owner's own rock on a rounder plot, coarse, with a wood on it. */

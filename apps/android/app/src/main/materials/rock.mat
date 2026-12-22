@@ -33,14 +33,21 @@ fragment {
         vec3 w = n * n;
         w *= w;
         w /= w.x + w.y + w.z;
-        highp vec3 q = p * materialParams.grain.x;
+        // Farther from the island the same stone grows by whole octaves, one fading into the next: a mountain's faces
+        // are as broken as a tower's, and nothing is finer than a pixel.
+        float away = materialParams.deck.w < 0.5 ? 0.0 : length(p.xz) / materialParams.deck.y;
+        float octave = max(0.0, log2(away * 0.055));
+        float whole = floor(octave);
+        float grown = smoothstep(0.3, 0.9, octave - whole);
+        highp float scale = exp2(-whole - step(0.5, grown));
+        highp vec3 q = p * materialParams.grain.x * scale;
         vec4 a = texture(materialParams_stone, vec2(q.z, -q.y));
         vec4 b = texture(materialParams_stone, vec2(q.x + 0.37, -q.y));
         vec4 d = texture(materialParams_stone, q.xz);
         vec3 tilt = vec3(0.0, b.y - 0.5, b.x - 0.5).zyx * w.z + vec3(0.0, a.y - 0.5, a.x - 0.5) * w.x + vec3(d.x - 0.5, 0.0, d.y - 0.5) * w.y;
         vec2 body = a.ba * w.x + b.ba * w.z + d.ba * w.y;
         // Finer grain close to, from the steepest side only.
-        highp vec3 f = p * materialParams.grain.y;
+        highp vec3 f = p * materialParams.grain.y * scale;
         vec4 e = w.x > w.z ? texture(materialParams_stone, vec2(f.z, -f.y)) : texture(materialParams_stone, vec2(f.x, -f.y));
         tilt += (w.x > w.z ? vec3(0.0, e.y - 0.5, e.x - 0.5) : vec3(e.x - 0.5, e.y - 0.5, 0.0)) * 0.55 * (1.0 - w.y);
         float hollow = body.x * 0.7 + e.z * 0.3;
@@ -61,6 +68,8 @@ fragment {
         float open = c.a * (0.45 + 0.55 * smoothstep(0.05, 0.55, hollow));
         float sun = max(dot(nn, materialParams.toSun), 0.0) * smoothstep(0.12, 0.62, c.a) * smoothstep(-0.25, 0.15, dot(n, materialParams.toSun));
         vec3 light = albedo * (materialParams.sunlight * sun + skyLight(nn) * open);
+        // The air between: what stands far off takes the sky's own light.
+        light = mix(light, materialParams.above * 0.80 + materialParams.sunlight * 0.10, 0.42 * smoothstep(16.0, 72.0, away));
         float m = mist(p.y, variable_facing.w, body.y);
         material.baseColor = vec4(mix(light, mistLight(), m), 1.0);
     }
