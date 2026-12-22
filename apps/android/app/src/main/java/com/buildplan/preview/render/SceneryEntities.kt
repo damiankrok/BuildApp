@@ -1,12 +1,10 @@
 package com.buildplan.preview.render
 
-import com.buildplan.preview.math.Vec3
 import com.buildplan.preview.presentation.PresentationMode
 import com.buildplan.preview.presentation.Scenery
 import com.buildplan.preview.presentation.SceneryKind
 import com.buildplan.preview.presentation.SceneryPalette
 import com.buildplan.preview.presentation.SceneryTone
-import com.buildplan.preview.scene.TangentFrames
 import com.google.android.filament.Box
 import com.google.android.filament.Engine
 import com.google.android.filament.EntityManager
@@ -102,9 +100,8 @@ class SceneryEntities private constructor(
                 for (mesh in item.meshes) {
                     val n = mesh.positions.size / 3
                     System.arraycopy(mesh.positions, 0, positions, at * 3, mesh.positions.size)
+                    System.arraycopy(mesh.tangents, 0, tangents, at * 4, n * 4)
                     for (v in 0 until n) {
-                        val q = TangentFrames.fromNormal(Vec3(mesh.normals[v * 3].toDouble(), mesh.normals[v * 3 + 1].toDouble(), mesh.normals[v * 3 + 2].toDouble()))
-                        System.arraycopy(q, 0, tangents, (at + v) * 4, 4)
                         for (a in 0 until 3) {
                             val c = mesh.positions[v * 3 + a]
                             if (c < lo[a]) lo[a] = c

@@ -44,22 +44,17 @@ internal object FloatingIsland {
     fun depth(plot: Plot) = (sqrt(plot.width * plot.depth) * 1.16).coerceIn(9.0, 42.0)
 
     fun meshes(plot: Plot): List<SceneryMesh> {
-        val cx = (plot.east - plot.west) * 0.5
-        val cz = (plot.front - plot.rear) * 0.5
+        // A plot with cuts is scaled about the house, the one place certain to be inside it (see [Plot]).
+        val cx = if (plot.irregular) 0.0 else plot.offsetX
+        val cz = if (plot.irregular) 0.0 else plot.offsetZ
         val height = depth(plot)
         val lip = -Scenery.BASE_THICK_M
         val tip = Vec3(cx + plot.width * 0.08, lip - KEEL * height, cz - plot.depth * 0.074)
-        fun rim(i: Int, sides: Int): Vec3 {
-            val theta = i * (2 * PI / sides)
-            if (plot.round) return plot.oval(theta, y = lip)
-            val n = sides / 4
-            val u = (i % n).toDouble() / n
-            return when (i / n) {
-                0 -> Vec3(plot.east, lip, -plot.rear + plot.depth * u)
-                1 -> Vec3(plot.east - plot.width * u, lip, plot.front)
-                2 -> Vec3(-plot.west, lip, plot.front - plot.depth * u)
-                else -> Vec3(-plot.west + plot.width * u, lip, -plot.rear)
-            }
+        val top = plot.rim(SIDES, lip)
+        fun rim(i: Int, sides: Int): Vec3 = when {
+            plot.round -> plot.oval(i * 2 * PI / sides, y = lip)
+            sides == SIDES || i % 2 == 0 -> top[if (sides == SIDES) i else i / 2]
+            else -> (top[i / 2] + top[(i / 2 + 1) % SIDES]) * 0.5
         }
         val h = Scenery::hash01
         // Strata dip towards one bearing, a little, so no shelf is a perfect contour line.
@@ -76,7 +71,7 @@ internal object FloatingIsland {
                 val bearing = atan2(top.z - cz, top.x - cx)
                 val oval = Vec3(cx + plot.width / 2 * cos(bearing), lip, cz + plot.depth / 2 * sin(bearing))
                 val round = (T[k] / 0.55).coerceIn(0.0, 1.0).let { it * it * (3 - 2 * it) }
-                val edge = top + (oval - top) * (if (plot.round) 0.0 else round * 0.65)
+                val edge = if (plot.irregular) plot.under(top, W[k]) * (1 / W[k]) else top + (oval - top) * (if (plot.round) 0.0 else round * 0.65)
                 // Buttresses and fissures: smooth swells per band plus narrow cuts that run the band's full height.
                 val swell = 0.045 * sin((3 + band) * theta + 1.7 * band) + 0.03 * sin((9 + 2 * band) * theta + band) +
                     0.018 * cos(17 * theta + 0.6 * band)

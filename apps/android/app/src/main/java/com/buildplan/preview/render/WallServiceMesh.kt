@@ -1,9 +1,8 @@
 package com.buildplan.preview.render
 
-import com.buildplan.preview.math.Bounds
 import com.buildplan.preview.math.Vec3
+import com.buildplan.preview.presentation.PackedTriangles
 import com.buildplan.preview.presentation.WallRun
-import com.buildplan.preview.scene.TangentFrames
 import com.google.android.filament.Engine
 import com.google.android.filament.EntityManager
 import com.google.android.filament.Material
@@ -102,24 +101,16 @@ internal fun buildWallServices(engine: Engine, material: Material, runs: List<Wa
 /** Non-pickable decoration, batched by finish. The caller owns the buffers and material instance. */
 internal fun staticTriangles(
     engine: Engine, material: Material, points: List<Vec3>, r: Float, g: Float, b: Float, metal: Float,
-    glow: FloatArray? = null, placement: FloatArray? = null,
+    glow: FloatArray? = null,
+) = staticTriangles(engine, material, PackedTriangles(points), r, g, b, metal, glow)
+
+internal fun staticTriangles(
+    engine: Engine, material: Material, mesh: PackedTriangles, r: Float, g: Float, b: Float, metal: Float,
+    glow: FloatArray? = null,
 ): StaticSurface {
-    val count = points.size
-    val positions = FloatArray(count * 3)
-    val tangents = FloatArray(count * 4)
-    var bounds = Bounds.EMPTY
-    for (i in points.indices step 3) {
-        val q = TangentFrames.fromNormal(((points[i + 1] - points[i]) cross (points[i + 2] - points[i])).normalized())
-        for (j in i until i + 3) {
-            val p = points[j]
-            positions[j * 3] = p.x.toFloat()
-            positions[j * 3 + 1] = p.y.toFloat()
-            positions[j * 3 + 2] = p.z.toFloat()
-            q.copyInto(tangents, j * 4)
-            bounds = bounds.union(Bounds.around(p))
-        }
-    }
-    val vb = ModelEntities.buildVertexBuffer(engine, positions, tangents, count, placement = placement)
+    val count = mesh.count
+    val bounds = mesh.bounds
+    val vb = ModelEntities.buildVertexBuffer(engine, mesh.positions, mesh.tangents, count, placement = mesh.placement)
     val ib = ModelEntities.buildIndexBuffer(engine, count)
     val instance = material.createInstance()
     instance.setParameter("baseColor", r, g, b, 1f)

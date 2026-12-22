@@ -70,7 +70,7 @@ class SceneryTest {
         val b = scene.bounds
         val plants = (of(SceneryKind.TREE) + of(SceneryKind.BUSH)).map { it.motion as SceneryMotion.Sway }
         for (p in plants) {
-            assertTrue("on the base", hypot(p.x - scenery.centreX, p.z - scenery.centreZ) < scenery.radius - 0.5)
+            assertTrue("on the base", scenery.plot!!.inside(p.x - scenery.centreX, p.z - scenery.centreZ, 0.5))
             val outside = p.x < b.min.x - 1.5 || p.x > b.max.x + 1.5 || p.z < b.min.z - 1.5 || p.z > b.max.z + 1.5
             assertTrue("clear of the house: (${p.x}, ${p.z})", outside)
             assertEquals(scenery.groundY, p.y, 0.0)
@@ -256,7 +256,7 @@ class SceneryTest {
             assertEquals(s.key, 1, made.items.count { it.kind == SceneryKind.BASE })
             for (item in made.items) for (t in listOf(0L, 7_000L, 31_000L)) {
                 val p = Scenery.placementAt(item, t)
-                assertTrue("${s.key} ${item.kind} on the base", hypot(p.x - made.centreX, p.z - made.centreZ) < made.radius)
+                assertTrue("${s.key} ${item.kind} on the base", made.plot!!.inside(p.x - made.centreX, p.z - made.centreZ))
                 assertTrue(p.x.isFinite() && p.y.isFinite() && p.z.isFinite() && p.yawDeg.isFinite())
             }
         }

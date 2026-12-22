@@ -53,7 +53,7 @@ class FloatingEstateTest {
 
     @Test fun aShiftedOvalKeepsTheGatePostsAndLawnOnTheSameCurve() {
         val line = FenceLine(scene)
-        val initial = Plot.preset(scene.bounds)
+        val initial = Plot.preset(scene.bounds, PlotShape.ROUND)
         for (i in 0..3) {
             val p = line.move(initial, i, 5.0)
             assertTrue(p.round)
@@ -88,7 +88,7 @@ class FloatingEstateTest {
     @Test fun inwardDragCannotSliceThroughTheHouse() {
         val line = FenceLine(scene)
         val c = scene.bounds.center
-        var p = Plot.preset(scene.bounds)
+        var p = Plot.preset(scene.bounds, PlotShape.ROUND)
         for (i in 0..3) {
             p = line.move(p, i, -100.0)
             assertEquals(p, line.decode(p.encode()))

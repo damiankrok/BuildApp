@@ -1,10 +1,10 @@
 package com.buildplan.preview.render
 
-import com.buildplan.preview.math.Vec3
 import com.buildplan.preview.presentation.Garden
 import com.buildplan.preview.presentation.FenceBuild
 import com.buildplan.preview.presentation.LampTint
 import com.buildplan.preview.presentation.LampLevels
+import com.buildplan.preview.presentation.PackedTriangles
 import com.buildplan.preview.presentation.PostField
 import com.google.android.filament.Texture
 import com.google.android.filament.TextureSampler
@@ -20,15 +20,14 @@ internal class GardenRenderer(
 ) {
     private val surfaces = mutableListOf<StaticSurface>()
     private val build = FenceBuild(garden.posts.size, garden.gate.isNotEmpty(), newPlot)
-    private fun batch(points: List<Vec3>, steps: List<FenceBuild.Section>, red: Float, green: Float, blue: Float, metal: Float) =
-        if (points.isEmpty()) null else staticTriangles(engine, material, points, red, green, blue, metal,
-            placement = build.attributes(points, steps)).also(surfaces::add)
+    private fun batch(mesh: PackedTriangles?, red: Float, green: Float, blue: Float, metal: Float) =
+        mesh?.let { staticTriangles(engine, material, it, red, green, blue, metal).also(surfaces::add) }
 
-    private val panels = batch(garden.panels, garden.panelSteps, 0.045f, 0.063f, 0.080f, 0.48f)
-    private val caps = batch(garden.caps, garden.capSteps, 0.68f, 0.69f, 0.70f, 0f)
-    private val drive = batch(garden.paving, garden.driveSteps, 0.32f, 0.335f, 0.35f, 0.04f)
-    private val inlays = batch(garden.inlays, garden.inlaySteps, 0.65f, 0.67f, 0.68f, 0.02f)
-    private val gate = batch(garden.gate, garden.gateSteps, 0.055f, 0.075f, 0.09f, 0.46f)
+    private val panels = batch(garden.packed.panels, 0.045f, 0.063f, 0.080f, 0.48f)
+    private val caps = batch(garden.packed.caps, 0.68f, 0.69f, 0.70f, 0f)
+    private val drive = batch(garden.packed.paving, 0.32f, 0.335f, 0.35f, 0.04f)
+    private val inlays = batch(garden.packed.inlays, 0.65f, 0.67f, 0.68f, 0.02f)
+    private val gate = batch(garden.packed.gate, 0.055f, 0.075f, 0.09f, 0.46f)
     private val receivers = scenery?.groundReceivers().orEmpty() + listOfNotNull(drive?.instance)
     private val field = Texture.Builder().width(PostField.SIZE).height(PostField.SIZE).levels(1)
         .sampler(Texture.Sampler.SAMPLER_2D).format(Texture.InternalFormat.R8).build(engine)
@@ -75,6 +74,7 @@ internal class GardenRenderer(
             previousMs = 0L
         }
         build.step(building, show, instant, nowMs)
+        if (build.elapsed == build.duration) garden.built = true
         if (show && drawnMs != build.elapsed) {
             drawnMs = build.elapsed
             val speed = if (drawnMs < build.duration) 1f / FenceBuild.RISE_MS else 0f

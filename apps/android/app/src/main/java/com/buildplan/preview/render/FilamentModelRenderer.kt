@@ -719,7 +719,7 @@ class FilamentModelRenderer(
         scenery?.destroy(engine, filamentScene)
         estate?.destroy()
         scenery = SceneryEntities.build(engine, opaqueMaterial, garden.scenery)
-        estate = GardenRenderer(garden, engine, filamentScene, gardenMaterial, scenery, newPlot = true)
+        estate = GardenRenderer(garden, engine, filamentScene, gardenMaterial, scenery, newPlot = !garden.built)
         gardenShown = false
         exterior = garden.exterior
         for (key in Circuit.entries.filter { it.garden }) {

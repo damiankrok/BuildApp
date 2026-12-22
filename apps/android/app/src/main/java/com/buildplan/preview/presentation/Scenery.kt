@@ -35,6 +35,16 @@ enum class SceneryTone { GRASS, SOIL, MOSS, GRANITE, SLATE, SHALE, PATH, TRUNK, 
 /** Triangles of one tone, in the item's own frame: 9 floats a triangle, and a unit normal per vertex. */
 class SceneryMesh(val tone: SceneryTone, val positions: FloatArray, val normals: FloatArray) {
     val triangleCount: Int get() = positions.size / 9
+
+    /** A tangent quaternion per vertex. Worked out where the mesh is first needed, which [Garden.build] does off the main thread. */
+    internal val tangents: FloatArray by lazy {
+        FloatArray(normals.size / 3 * 4).also { out ->
+            for (v in 0 until normals.size / 3) {
+                val n = com.buildplan.preview.math.Vec3(normals[v * 3].toDouble(), normals[v * 3 + 1].toDouble(), normals[v * 3 + 2].toDouble())
+                com.buildplan.preview.scene.TangentFrames.fromNormal(n).copyInto(out, v * 4)
+            }
+        }
+    }
 }
 
 enum class SceneryKind { BASE, CLIFF, PATH, TREE, BUSH, RESIDENT, DOG, CAT }
@@ -73,6 +83,10 @@ class Scenery(
     val groundY: Double,
     val path: PathAxis? = null,
 ) {
+    /** The plot all this stands on, or null for a scenery put together by hand. */
+    internal var plot: Plot? = null
+        private set
+
     companion object {
         /** How far beyond the house's corners the dog's run lies, and how much lawn lies beyond that. */
         const val RUN_CLEAR_M = 1.2
@@ -103,9 +117,10 @@ class Scenery(
             val runZ = (b.max.z - b.min.z) / 2.0 * sqrt(2.0) + RUN_CLEAR_M
             val radius = max(max(plot.west, plot.east), max(plot.rear, plot.front))
             val driveway = Plot.driveway(scene, plot)
-            fun edge(theta: Double) = plot.reach(0.0, 0.0, cos(theta), sin(theta))
+            // To the far edge of an irregular plot, so a pocket the house hides gets its trees too.
+            fun edge(theta: Double) = plot.farReach(0.0, 0.0, cos(theta), sin(theta))
             val items = ArrayList<SceneryItem>()
-            val base = if (plot.round) SceneryShapes.base(radius, plot = plot) else listOf(
+            val base = if (plot.round) SceneryShapes.base(radius, plot = plot) else if (plot.irregular) SceneryShapes.lawn(plot) else listOf(
                 SceneryShapes.Builder(SceneryTone.GRASS).box(-plot.west, -0.07, -plot.rear, plot.east, 0.0, plot.front).build(),
                 SceneryShapes.Builder(SceneryTone.SOIL).box(-plot.west, -BASE_THICK_M, -plot.rear, plot.east, -0.07, plot.front).build(),
             )
@@ -113,16 +128,10 @@ class Scenery(
             items.add(SceneryItem(SceneryKind.CLIFF, FloatingIsland.meshes(plot), SceneryMotion.Still(cx, groundY, cz)))
 
             val terraces = scene.objects.filter { it.kind == "terrace" && it.hasGeometry && !it.bounds.isEmpty }
-            // what a terrace is laid with: its covering's finish when it has one, else its own
-            fun finishOf(o: SceneObject): String? {
-                fun finish(part: GeometryPart?) = o.parts.filter { part == null || it.part == part }.firstNotNullOfOrNull { p -> p.materialId?.let { scene.materials[it] }?.finishClass }
-                return finish(GeometryPart.TERRACE_COVER) ?: finish(null)
-            }
             fun area(o: SceneObject) = (o.bounds.max.x - o.bounds.min.x) * (o.bounds.max.z - o.bounds.min.z)
 
             // the path: from the door that stands at a paved terrace, straight out to the rim
-            val paved = terraces.filter { finishOf(it) == "PAVING" }.sortedBy { it.id }
-            val entrance = paved.firstNotNullOfOrNull { t -> entranceAt(scene, t)?.let { t to it } }
+            val entrance = entrance(scene)
             var pathAxis: PathAxis? = null
             if (entrance != null) {
                 val (terrace, door) = entrance
@@ -145,7 +154,7 @@ class Scenery(
             }
 
             // the resident: to and fro along the middle of the terrace laid with boards (else the largest terrace)
-            val walked = terraces.filter { finishOf(it) == "DECK_BOARDS" }.maxByOrNull { area(it) } ?: terraces.filter { it !== entrance?.first }.maxByOrNull { area(it) }
+            val walked = terraces.filter { finishOf(scene, it) == "DECK_BOARDS" }.maxByOrNull { area(it) } ?: terraces.filter { it !== entrance?.first }.maxByOrNull { area(it) }
             if (walked != null) {
                 val t = walked.bounds
                 val alongX = t.max.x - t.min.x >= t.max.z - t.min.z
@@ -161,18 +170,21 @@ class Scenery(
             }
 
             // the dog: round the house on the lawn
-            val dogMotion = if (if (plot.round) (0..31).all {
+            val dogMotion = if (if (plot.round || plot.irregular) (0..31).all {
                     val t = it * PI/16
-                    plot.insideOval(runX*cos(t), runZ*sin(t), 0.65)
+                    plot.inside(runX*cos(t), runZ*sin(t), if (plot.round) 0.65 else 0.80)
                 } else min(plot.west,plot.east) >= runX+0.80 &&
                 min(plot.rear,plot.front) >= runZ+0.80) {
                 SceneryMotion.Loop(cx, cz, runX, runZ, groundY, speed = 1.7)
             } else {
                 // Pick the widest remaining strip of lawn. Never walk through a fence or a wall.
-                val room = listOf(plot.west-b.size.x/2,plot.east-b.size.x/2,plot.rear-b.size.z/2,plot.front-b.size.z/2)
+                fun span(i: Int) = min(3.0,if (i<2) b.size.z*0.35 else b.size.x*0.35)
+                // Between two cuts the strip is as wide as its nearest piece.
+                val fence = List(4) { plot.sideWithin(it, -span(it)-0.8, span(it)+0.8) }
+                val room = fence.mapIndexed { i, d -> d - (if (i<2) b.size.x else b.size.z)/2 }
                 val i = room.indices.maxBy { room[it] }
-                val side = (if (i%2 == 0) -1 else 1) * (plot.side(i) - min(1.7, room[i]*0.55))
-                val span = min(3.0,if (i<2) b.size.z*0.35 else b.size.x*0.35)
+                val side = (if (i%2 == 0) -1 else 1) * (fence[i] - min(1.7, room[i]*0.55))
+                val span = span(i)
                 when {
                     room[i] < 1.5 || span < 0.5 -> null
                     plot.round && listOf(-span, span).any { d ->
@@ -188,8 +200,7 @@ class Scenery(
             val placed = ArrayList<Pair<Double, Double>>()
             fun runRadius(theta: Double): Double = 1.0 / sqrt((cos(theta) / runX).let { it * it } + (sin(theta) / runZ).let { it * it })
             fun free(x: Double, z: Double, clear: Double): Boolean =
-                (if (plot.round) plot.insideOval(x-cx, z-cz, clear*0.5) else x-cx in -plot.west+clear*0.5..plot.east-clear*0.5 &&
-                    z-cz in -plot.rear+clear*0.5..plot.front-clear*0.5) &&
+                plot.inside(x-cx, z-cz, clear*0.5) &&
                 (driveway?.distanceTo(x, z) ?: 99.0) > 3.4 && placed.none { hypot(it.first - x, it.second - z) < clear } && (pathAxis?.distanceTo(x, z) ?: Double.MAX_VALUE) > PATH_WIDTH_M / 2.0 + 1.3
             var k = 0
             var trees = 0
@@ -229,7 +240,24 @@ class Scenery(
                 items.add(SceneryItem(SceneryKind.BUSH, SceneryShapes.bush(0.8 + 0.4 * hash01(k * 19)), SceneryMotion.Sway(x, groundY, z, 1.2, 2_900L, hash01(k * 23) * 2.0 * PI)))
                 bushes++
             }
-            return Scenery(items, cx, cz, radius, groundY, pathAxis)
+            return Scenery(items, cx, cz, radius, groundY, pathAxis).also { it.plot = plot }
+        }
+
+        /** What a terrace is laid with: its covering's finish when it has one, else its own. */
+        private fun finishOf(scene: ModelScene, o: SceneObject): String? {
+            fun finish(part: GeometryPart?) = o.parts.filter { part == null || it.part == part }.firstNotNullOfOrNull { p -> p.materialId?.let { scene.materials[it] }?.finishClass }
+            return finish(GeometryPart.TERRACE_COVER) ?: finish(null)
+        }
+
+        /** The paved terrace with the front door, and the door. */
+        private fun entrance(scene: ModelScene): Pair<SceneObject, SceneObject>? =
+            scene.objects.filter { it.kind == "terrace" && it.hasGeometry && !it.bounds.isEmpty && finishOf(scene, it) == "PAVING" }
+                .sortedBy { it.id }.firstNotNullOfOrNull { t -> entranceAt(scene, t)?.let { t to it } }
+
+        /** Where the garden path leaves the house and which way, whatever the plot. */
+        internal fun approach(scene: ModelScene, radius: Double): PathAxis? {
+            val b = scene.bounds
+            return entrance(scene)?.let { (t, d) -> PathAxis.from(b, t.bounds, d.bounds, b.center.x, b.center.z, radius) }
         }
 
         /** The door with a leaf and a handle standing at [terrace] (its box within 0.4 m of the terrace's in plan); the lowest id of several. */
@@ -479,6 +507,54 @@ object SceneryShapes {
             }
         }
         return listOf(grass, soil)
+    }
+
+    /** The lawn of a plot with cuts: the same thin sod over soil as the plain rectangle, on the plot's own corners. */
+    internal fun lawn(plot: Plot): List<SceneryMesh> {
+        val ring = plot.outline()
+        val up = doubleArrayOf(0.0, 1.0, 0.0)
+        val down = doubleArrayOf(0.0, -1.0, 0.0)
+        val faces = triangles(ring)
+        fun at(i: Int, y: Double) = ring[i % ring.size].let { doubleArrayOf(it.x, y, it.z) }
+        fun Builder.sheet(y: Double, n: DoubleArray) {
+            for ((a, b, c) in faces) tri(at(a, y), at(b, y), at(c, y), n, n, n)
+        }
+        fun Builder.skirt(top: Double, foot: Double) {
+            for (i in ring.indices) {
+                val d = (ring[(i+1) % ring.size] - ring[i]).normalized()
+                val n = doubleArrayOf(d.z, 0.0, -d.x)
+                tri(at(i, top), at(i+1, top), at(i+1, foot), n, n, n)
+                tri(at(i, top), at(i+1, foot), at(i, foot), n, n, n)
+            }
+        }
+        return listOf(
+            mesh(SceneryTone.GRASS) { sheet(0.0, up); skirt(0.0, -SOD_M) },
+            mesh(SceneryTone.SOIL) { skirt(-SOD_M, -Scenery.BASE_THICK_M); sheet(-Scenery.BASE_THICK_M, down) },
+        )
+    }
+
+    private const val SOD_M = 0.07
+
+    /** A simple polygon in plan cut into triangles between its own corners, so no seam runs across the lawn. */
+    internal fun triangles(ring: List<com.buildplan.preview.math.Vec3>): List<IntArray> {
+        val left = ring.indices.toMutableList()
+        fun turn(a: Int, b: Int, c: Int) = (ring[b].x-ring[a].x)*(ring[c].z-ring[a].z) - (ring[b].z-ring[a].z)*(ring[c].x-ring[a].x)
+        val out = ArrayList<IntArray>(ring.size - 2)
+        while (left.size > 3) {
+            val i = left.indices.firstOrNull { k ->
+                val a = left[(k + left.size - 1) % left.size]; val b = left[k]; val c = left[(k+1) % left.size]
+                turn(a, b, c) > 1e-9 && left.none { p ->
+                    p != a && p != b && p != c && turn(a, b, p) >= -1e-9 && turn(b, c, p) >= -1e-9 && turn(c, a, p) >= -1e-9
+                }
+            } ?: left.indices.firstOrNull { k ->
+                // Three corners left on one line enclose nothing.
+                abs(turn(left[(k + left.size - 1) % left.size], left[k], left[(k+1) % left.size])) <= 1e-9
+            } ?: error("the plot's edge crosses itself")
+            out += intArrayOf(left[(i + left.size - 1) % left.size], left[i], left[(i+1) % left.size])
+            left.removeAt(i)
+        }
+        out += left.toIntArray()
+        return out
     }
 
     /** Stepping slabs along +z for [length] metres: one every 0.75 m, each 0.55 m long, a hand's height off the lawn. */

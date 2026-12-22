@@ -1,5 +1,6 @@
 package com.buildplan.preview.ui
 
+import com.buildplan.preview.presentation.FenceLine
 import com.buildplan.preview.presentation.Garden
 import com.buildplan.preview.presentation.LampTint
 import com.buildplan.preview.presentation.LampLevels
@@ -208,12 +209,21 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
 
     private var beforePlot: OrbitPose? by mutableStateOf(null)
     internal val plotEditing get() = beforePlot != null
+    /** The draft and its history while the plot is edited. Here, so a turned phone keeps them. */
+    internal var plotSession by mutableStateOf<PlotSession?>(null)
+        private set
+    private var plotBefore: Garden? = null
+    private var plotWanted: Plot? = null
 
     internal fun beginPlot() {
-        if (plotEditing || statisticsOpen || garden == null || isEntering) return
+        val lot = garden ?: return
+        val house = scene ?: return
+        if (plotEditing || statisticsOpen || isEntering) return
         val now = System.currentTimeMillis()
         noteInteraction(now)
         beforePlot = poseAt(now)
+        plotBefore = lot
+        plotSession = PlotSession(FenceLine(house), house.bounds, lot.spec)
         statisticsFrame = beforePlot!! to contentInsets
     }
 
@@ -231,23 +241,34 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     internal fun endPlot(spec: Plot? = null) {
         val saved = beforePlot ?: return
         beforePlot = null
+        plotSession = null
         statisticsFrame = null
-        if (spec != null) applyPlot(spec)
+        if (spec != null) {
+            if (!viewer.presentation.showsScenery) setPresentation(PresentationMode.CINEMATIC)
+            scene?.let { prefs.edit().putString("plot."+it.key, spec.encode()).apply() }
+        }
+        (spec ?: plotBefore?.spec)?.let(::landscape)
         moveTo(saved, System.currentTimeMillis())
     }
 
-    internal fun applyPlot(spec: Plot) {
+    /**
+     * Lawn, fence and island for [spec], built off the main thread. While one build runs only the newest wish waits,
+     * and a result that is no longer wanted is never shown. The editor asks when a finger lifts, not while it drags.
+     */
+    internal fun landscape(spec: Plot) {
         val house = scene ?: return
-        if (!viewer.presentation.showsScenery)
-            setPresentation(PresentationMode.CINEMATIC)
-        landscaping?.cancel()
-        if (garden?.spec == spec) return
+        plotWanted = spec
+        if (landscaping?.isActive == true) return
         landscaping = viewModelScope.launch {
-            val result = withContext(Dispatchers.Default) { Garden.build(house, spec) } ?: return@launch
-            if (house === scene) {
-                garden = result
-                prefs.edit().putString("plot."+house.key, spec.encode()).apply()
+            while (true) {
+                val next = plotWanted ?: break
+                plotWanted = null
+                if (garden?.spec == next) continue
+                val result = plotBefore?.takeIf { it.spec == next } ?: withContext(Dispatchers.Default) { Garden.build(house, next) } ?: continue
+                if (house !== scene) break
+                if (plotWanted == null) garden = result
             }
+            if (!plotEditing) plotBefore = null
         }
     }
 
@@ -417,6 +438,9 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                 waitingForProgress = viewer.withConstruction(emptySet())
                 gpuReady = false
                 beforePlot = null
+                plotSession = null
+                plotBefore = null
+                plotWanted = null
                 manualRoof = null
                 // The doors and windows that open in this model start closed.
                 val motions = preparedPresentation(model)?.motions ?: com.buildplan.preview.presentation.OpeningMotion.allOf(model)

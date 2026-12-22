@@ -1116,8 +1116,26 @@
     <string-array name="plot_edges">
         <item>Lewa</item><item>Prawa</item><item>Tył</item><item>Przód</item>
     </string-array>
-    <string name="plot_hint">Przeciągnij uchwyt lub dotknij odległości</string>
-    <string name="plot_size">≈ %1$.1f × %2$.1f m</string>
+    <string name="plot_hint">Przeciągnij uchwyt, by przesunąć odcinek. Dotknij płotu, by go przeciąć.</string>
+    <string name="plot_size">≈ %1$.1f × %2$.1f m · %3$.0f m²</string>
+    <string name="plot_cut_chip">✂ %1$d</string>
+    <string name="plot_cut_name">%1$s, cięcie %2$d</string>
+    <string name="plot_distance">%1$.1f m</string>
+    <string name="plot_lengths">%1$.1f | %2$.1f m</string>
+    <string name="plot_cut">Przetnij</string>
+    <string name="plot_cut_remove">Usuń cięcie</string>
+    <string name="plot_undo">Cofnij</string>
+    <string name="plot_straighten">Przywróć prostokąt</string>
+    <string name="plot_cut_done">Przecięte. Przesuń odcinek dalej lub bliżej.</string>
+    <string name="plot_cut_oval">Owal zmienił się w prostokąt, żeby można było go przeciąć.</string>
+    <string name="plot_cut_blocked">Tu się nie da: odcinek ma mieć co najmniej 1,5 m i omijać bramę oraz furtkę.</string>
+    <string name="plot_cut_full">Ten bok ma już cztery cięcia.</string>
+    <string name="plot_further">Odsuń o pół metra</string>
+    <string name="plot_closer">Przysuń o pół metra</string>
+    <string name="plot_cut_back">Przesuń cięcie o pół metra w lewo</string>
+    <string name="plot_cut_on">Przesuń cięcie o pół metra w prawo</string>
+    <string name="plot_cut_up">Przesuń cięcie o pół metra do tyłu</string>
+    <string name="plot_cut_down">Przesuń cięcie o pół metra do przodu</string>
     <string name="plot_metres">Odstęp w metrach</string>
     <string name="plot_side">%1$s · %2$.1f m</string>
     <string name="plot_save">Zastosuj</string>
