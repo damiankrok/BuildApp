@@ -374,7 +374,7 @@ export function roofFails(before: Model, draft: Model): Refusal | null {
     const o = before.linearSolids.find((x) => x.id === s.id)
     for (const [k, p] of [s.start, s.end, { x: (s.start.x + s.end.x) / 2, y: (s.start.y + s.end.y) / 2, z: (s.start.z + s.end.z) / 2 }].entries()) {
       const c = over(is, p)
-      if (c.length === 0 || p.y + top < Math.min(...c.map((x) => x.underAt(p))) + 0.01 || p.y - top > Math.max(...c.map((x) => x.topAt(p)))) continue
+      if (c.length === 0 || p.y + top < Math.min(...c.map((x) => x.underAt(p))) + 0.003 || p.y - top > Math.max(...c.map((x) => x.topAt(p)))) continue
       const q = o ? [o.start, o.end, { x: (o.start.x + o.end.x) / 2, y: (o.start.y + o.end.y) / 2, z: (o.start.z + o.end.z) / 2 }][k] : undefined
       const w = q ? over(was, q) : []
       if (q && w.length > 0 && q.y + top >= Math.min(...w.map((x) => x.underAt(q)))) continue

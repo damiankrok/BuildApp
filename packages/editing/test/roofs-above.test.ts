@@ -1,0 +1,40 @@
+import { describe, expect, it } from 'vitest'
+import { HOUSES, add, exercise, objectsOf, pointOn, report, tally, type Tally } from './roofs-support.js'
+
+const finish = (name: string, t: Tally): void => {
+  process.stdout.write(`${report(name, t)}\n`)
+  expect(t.wrong.slice(0, 12)).toEqual([])
+  expect(t.ok).toBeGreaterThan(0)
+}
+
+describe('what stands above the walls, on every shipped house', () => {
+  it('roofs: every edge, height, pitch, shape and look', () => {
+    const t = tally()
+    for (const { key, model } of HOUSES) for (const id of objectsOf(model, ['ROOF'], [...model.roofs, ...model.assemblies, ...model.roofPlanes].map((o) => o.id))) exercise(t, key, model, id)
+    finish('roofs', t)
+  }, 60_000)
+
+  it('dormers: moved, resized, reshaped, doubled, mirrored, taken away; a new one on every slope', () => {
+    const t = tally()
+    for (const { key, model } of HOUSES) {
+      for (const id of objectsOf(model, ['DORMER'], model.assemblies.map((a) => a.id))) exercise(t, key, model, id)
+      const hosts = [...model.roofs.filter((r) => r.kind === 'GABLE').map((r) => ({ host: r.id, at: { x: (r.footprint.minX * 3 + r.footprint.maxX) / 4, y: 5, z: (r.footprint.minZ + r.footprint.maxZ) / 2 } })), ...model.roofPlanes.filter((p) => !p.id.startsWith('dormer')).map((p) => ({ host: p.id, at: pointOn(model, p.id) }))]
+      for (const { host, at } of hosts) {
+        const made = add(t, key, model, 'DORMER', host, at)
+        const id = made?.assemblies.find((a) => a.kind === 'DORMER' && !model.assemblies.some((b) => b.id === a.id))?.id
+        if (made && id) exercise(t, `${key}+dormer`, made, id)
+      }
+    }
+    finish('dormers', t)
+  }, 60_000)
+
+  it('rooflights and chimneys', () => {
+    const t = tally()
+    for (const { key, model } of HOUSES) {
+      for (const id of objectsOf(model, ['ROOFLIGHT', 'CHIMNEY'], [...model.rooflights, ...model.chimneys].map((o) => o.id))) exercise(t, key, model, id)
+      const hosts = [...model.roofs.map((r) => ({ host: r.id, at: { x: (r.footprint.minX * 3 + r.footprint.maxX) / 4, y: 5, z: (r.footprint.minZ + r.footprint.maxZ) / 2 } })), ...model.roofPlanes.filter((p) => !p.id.startsWith('dormer')).map((p) => ({ host: p.id, at: pointOn(model, p.id) }))]
+      for (const { host, at } of hosts) for (const what of ['ROOFLIGHT', 'CHIMNEY']) add(t, key, model, what, host, at)
+    }
+    finish('rooflights and chimneys', t)
+  }, 60_000)
+})
