@@ -42,7 +42,7 @@ Wejście i „Odtwórz budowę” idą: wykop, ławy, ściany fundamentowe, zasy
 
 ## Sprawdzenie
 
-WYNIKI
+- 867 testów JVM: 864 przeszły, 3 pominięte, 0 błędów. Lint: 0 błędów, 44 ostrzeżenia. Testy urządzeniowe się kompilują, nie były uruchamiane.
 
 ## Czego brakuje
 

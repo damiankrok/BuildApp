@@ -312,9 +312,13 @@ internal class BuildStages(private val engine: Engine, private val scene: Scene,
 
     // -----------------------------------------------------------------------
 
-    /** The model is about to leave the card, with the primitives the instances here are bound to. */
+    /** Called while the model is still on the card: its primitives get their own surfaces back first. */
     fun release() {
-        for (b in parts.orEmpty()) engine.destroyMaterialInstance(b.instance)
+        for (b in parts.orEmpty()) {
+            // Never destroyed while a primitive still draws with it.
+            b.entity.bindStage(engine, b.index, null)
+            engine.destroyMaterialInstance(b.instance)
+        }
         parts = null
         dressed = false
         roomsFor = null
