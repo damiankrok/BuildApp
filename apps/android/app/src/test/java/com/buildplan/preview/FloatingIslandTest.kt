@@ -22,7 +22,7 @@ class FloatingIslandTest {
             IslandChecks.closed(made.rock)
             assertTrue("$plot: ${made.rock.triangleCount}", made.rock.triangleCount in 25_000..75_000)
             assertTrue("$plot: ${made.leaves.triangleCount}", made.leaves.triangleCount in 4_000..26_000)
-            IslandChecks.followsThePlot(made.rock, plot)
+            IslandChecks.followsThePlot(made, plot)
         }
     }
 
@@ -121,7 +121,8 @@ internal object IslandChecks {
         }
     }
 
-    fun followsThePlot(rock: WorldMesh, plot: Plot) {
+    fun followsThePlot(island: FloatingIsland.Island, plot: Plot) {
+        val rock = island.rock
         val metres = sqrt(plot.width * plot.depth) / 34
         val p = rock.positions
         // The rock in columns a metre of model wide: its highest and lowest point in each.
@@ -130,7 +131,8 @@ internal object IslandChecks {
         for (v in 0 until rock.vertexCount) {
             val x = p[v * 3].toDouble(); val y = p[v * 3 + 1]; val z = p[v * 3 + 2].toDouble()
             assertTrue(x.isFinite() && y.isFinite() && z.isFinite())
-            assertTrue("over the grass", y < 0f)
+            // Only a boulder in the brow stands over the grass, outside the fence (1417).
+            assertTrue("$y over the grass", y < 0f || y < 0.5f && !plot.inside(x, z))
             if (plot.inside(x, z)) { if (gap(plot, x, z) > 0.7 * metres) assertTrue("$y through the lawn of $plot", y < -0.2 * metres) }
             // Never far outside the edge: a notch is open all the way down.
             else assertTrue("${gap(plot, x, z)} outside $plot", gap(plot, x, z) < 3.2 * metres)
@@ -146,7 +148,8 @@ internal object IslandChecks {
             if (plot.inside(x, z, 1.4 * metres)) assertTrue("nothing under $x, $z of $plot", (near(x, z, low).minOrNull() ?: 0f) < -2.2 * metres)
         }
         // Triangles of one size, however steep: nothing is stretched down a cliff.
-        for (t in rock.indices.indices step 3) for (k in 0..2) {
+        // (The earth's way back into the stone is as long as it has to be; nobody sees it.)
+        for (t in 0 until island.stone step 3) for (k in 0..2) {
             val a = rock.indices[t + k] * 3; val b = rock.indices[t + (k + 1) % 3] * 3
             val long = sqrt(((p[a] - p[b]).pow(2) + (p[a + 1] - p[b + 1]).pow(2) + (p[a + 2] - p[b + 2]).pow(2)).toDouble())
             assertTrue("$long", long < 2.4 * metres)

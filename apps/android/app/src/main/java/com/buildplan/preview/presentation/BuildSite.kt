@@ -135,7 +135,7 @@ internal class BuildSite private constructor(
         private const val STEP = 0.10
         private const val CLODS = 90
         private const val TUFTS = 34
-        private const val RIM_CLODS = 170
+        private const val UNDER = 0.11
 
         fun of(scene: ModelScene, plot: Plot, scenery: Scenery): BuildSite {
             val b = scene.bounds
@@ -201,12 +201,13 @@ internal class BuildSite private constructor(
             }.build()
 
             val ground = Builder()
-            earth(ground, ring.map { Vec3(it.x + cx, groundY, it.z + cz) }, groundY)
-            // Crumbs along the edge, so the earth breaks off over the rock instead of ending in a ruled line.
-            val length = ring.indices.sumOf { i -> val q = ring[(i + 1) % ring.size]; hypot(q.x - ring[i].x, q.z - ring[i].z) }
-            for ((k, p) in PlanMask.even(ring, max(0.55, length / RIM_CLODS)).withIndex()) {
-                val h = Scenery.hash01(k * 29 + 11)
-                if (h > 0.2) clod(ground, Vec3(p.x + cx, groundY - 0.05 - 0.10 * Scenery.hash01(k * 3 + 7), p.z + cz), 0.09 + 0.12 * h, k + 5000)
+            val brow = Brow.of(plot)
+            val middle = Vec3(cx, groundY, cz)
+            earth(ground, brow, middle)
+            // Crumbs where the earth breaks off over the rock.
+            for (i in 0 until brow.size step 3) {
+                val h = Scenery.hash01(i * 29 + 11)
+                if (h > 0.35) clod(ground, brow.rows[1 + (h * 7).toInt() % 3][i] + middle, 0.05 + 0.10 * h * h, i + 5000)
             }
             val trees = scenery.planting.plants.filter { it.kind.tree }.map { Vec3(it.x + cx, groundY, it.z + cz) }
             val drive = Plot.driveway(scene, plot)
@@ -281,13 +282,23 @@ internal class BuildSite private constructor(
             mouth.sheet(edge.map { it.at(groundY + crest(it)) })
         }
 
-        /** The plot itself: earth to its edge and down its side. */
-        private fun earth(out: Builder, ring: List<Vec3>, y: Double) {
-            out.sheet(ring)
-            for (i in ring.indices) {
-                val p = ring[i]; val q = ring[(i + 1) % ring.size]
-                out.quad(p.at(y), q.at(y), q.at(y - Scenery.BASE_THICK_M), p.at(y - Scenery.BASE_THICK_M))
+        /** The plot itself: earth to its brow and over it, closed underneath. */
+        private fun earth(out: Builder, brow: Brow, at: Vec3) {
+            val first = out.size
+            // Rolling over it crumbles and is no longer trodden.
+            for ((k, row) in brow.rows.withIndex()) for ((i, p) in row.withIndex()) out.vertex(p + at, brow.facing[k][i], loose = min(0.7, k * 0.3), tone = 0.4 + 0.3 * PlanMask.lumps(p.x * 1.3, 4.0, p.z * 1.3))
+            for ((a, b, c) in brow.level) out.triangle(first + a, first + c, first + b)
+            val n = brow.size
+            for (k in 1 until brow.rows.size) for (i in 0 until n) {
+                val j = (i + 1) % n
+                val top = first + (k - 1) * n; val low = first + k * n
+                out.triangle(top + i, top + j, low + i); out.triangle(top + j, low + j, low + i)
             }
+            val fringe = out.size
+            for (p in brow.rows.last()) out.vertex(p + at, Vec3(0.0, -1.0, 0.0), loose = 1.0, light = 0.2)
+            for (p in brow.ring) out.vertex(Vec3(p.x + at.x, at.y - UNDER, p.z + at.z), Vec3(0.0, -1.0, 0.0), loose = 1.0, light = 0.2)
+            for (i in 0 until n) { val j = (i + 1) % n; out.triangle(fringe + i, fringe + j, fringe + n + i); out.triangle(fringe + j, fringe + n + j, fringe + n + i) }
+            for ((a, b, c) in brow.level) out.triangle(fringe + n + a, fringe + n + b, fringe + n + c)
         }
 
         private fun heap(plot: Plot, cx: Double, cz: Double, y: Double, piles: MutableList<Pair<Vec3, Double>>, free: (Double, Double, Double) -> Boolean): Mesh? {
@@ -374,12 +385,12 @@ internal class BuildSite private constructor(
             out.smooth(first, from)
         }
 
-        private val BALL: List<Vec3> = run {
+        internal val BALL: List<Vec3> = run {
             val g = (1 + kotlin.math.sqrt(5.0)) / 2
             listOf(Vec3(-1.0, g, 0.0), Vec3(1.0, g, 0.0), Vec3(-1.0, -g, 0.0), Vec3(1.0, -g, 0.0), Vec3(0.0, -1.0, g), Vec3(0.0, 1.0, g),
                 Vec3(0.0, -1.0, -g), Vec3(0.0, 1.0, -g), Vec3(g, 0.0, -1.0), Vec3(g, 0.0, 1.0), Vec3(-g, 0.0, -1.0), Vec3(-g, 0.0, 1.0)).map { it.normalized() }
         }
-        private val FACES = intArrayOf(0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11, 1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8,
+        internal val FACES = intArrayOf(0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11, 1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8,
             3, 9, 4, 3, 4, 2, 3, 2, 6, 3, 6, 8, 3, 8, 9, 4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1)
     }
 }

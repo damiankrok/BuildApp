@@ -6,6 +6,8 @@ import com.buildplan.preview.presentation.Plot
 import com.buildplan.preview.presentation.PathAxis
 import com.buildplan.preview.presentation.PlantKind
 import com.buildplan.preview.presentation.PresentationMode
+import com.buildplan.preview.presentation.Brow
+import com.buildplan.preview.presentation.PlotShape
 import com.buildplan.preview.presentation.Scenery
 import com.buildplan.preview.presentation.SceneryItem
 import com.buildplan.preview.presentation.SceneryKind
@@ -48,9 +50,11 @@ class SceneryTest {
         assertEquals(1, of(SceneryKind.BASE).size)
         val base = of(SceneryKind.BASE).single()
         assertEquals(setOf(SceneryTone.GRASS, SceneryTone.SOIL), base.meshes.map { it.tone }.toSet())
-        // the lawn's top is the origin's height, the soil goes down from it
-        assertEquals(0f, base.meshes.first { it.tone == SceneryTone.GRASS }.positions.filterIndexed { i, _ -> i % 3 == 1 }.max(), 0f)
-        assertEquals(-Scenery.BASE_THICK_M.toFloat(), base.meshes.first { it.tone == SceneryTone.SOIL }.positions.filterIndexed { i, _ -> i % 3 == 1 }.min(), 1e-6f)
+        // the lawn's top is the origin's height; only blades of grass beyond the fence stand over it
+        val grass = base.meshes.first { it.tone == SceneryTone.GRASS }.positions
+        for (v in grass.indices step 3) assertTrue(grass[v + 1] <= 0f || grass[v + 1] < 0.3f && !scenery.plot!!.inside(grass[v].toDouble(), grass[v + 2].toDouble()))
+        // 1417: only as deep as the turf hangs; the earth below it is the island's
+        assertTrue(base.meshes.first { it.tone == SceneryTone.SOIL }.positions.filterIndexed { i, _ -> i % 3 == 1 }.min() in -0.6f..-0.15f)
     }
 
     @Test
@@ -173,7 +177,7 @@ class SceneryTest {
     @Test
     fun `every shape is closed and faces outward`() {
         val shapes = mapOf(
-            "base" to SceneryShapes.base(12.0), "resident" to SceneryShapes.resident(), "dog" to SceneryShapes.dog(), "cat" to SceneryShapes.cat(), "path" to SceneryShapes.path(6.0),
+            "base" to SceneryShapes.base(Brow.of(Plot(PlotShape.ROUND, 12.0, 12.0, 12.0, 12.0))), "resident" to SceneryShapes.resident(), "dog" to SceneryShapes.dog(), "cat" to SceneryShapes.cat(), "path" to SceneryShapes.path(6.0),
         )
         for ((name, meshes) in shapes) for (mesh in meshes) {
             assertTrue("$name ${mesh.tone}", mesh.triangleCount > 0)
