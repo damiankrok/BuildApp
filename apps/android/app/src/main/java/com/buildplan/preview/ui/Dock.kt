@@ -6,6 +6,8 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.paneTitle
+import com.buildplan.preview.presentation.SiteMotion
+import com.buildplan.preview.progress.ConstructionStageKey
 import com.buildplan.preview.progress.ProgressAvailability
 
 import androidx.compose.foundation.layout.Arrangement
@@ -449,19 +451,20 @@ internal fun StageStrip(
         return
     }
     val names = stopNames(view.stages)
-    val returnLabel = stringResource(if (view.summary.unset) R.string.timeline_return_design else R.string.timeline_return_now)
+    val returnLabel = stringResource(if (view.summary.unset && view.nowBuild == null) R.string.timeline_return_design else R.string.timeline_return_now)
     LaunchedEffect(playing, active) {
         if (!active || !playing) {
             playing = false
             return@LaunchedEffect
         }
-        val last = view.nowStop?.takeIf { !view.summary.unset } ?: names.lastIndex
+        val last = view.nowStop ?: names.lastIndex
         val session = progress.session
         for (stop in 0..last) {
             val key = view.stages.getOrNull(stop)?.stageKey
             if (key != null && session?.projection?.hasGeometry(key) == false) continue
             progress.previewStop(stop)
-            kotlinx.coroutines.delay(PLAYBACK_STEP_MS)
+            // The pit, the footings and the foundation walls are all this one stop.
+            kotlinx.coroutines.delay(PLAYBACK_STEP_MS + if (key == ConstructionStageKey.FOUNDATIONS) SiteMotion.LEAD_MS else 0L)
         }
         progress.returnToNow()
         playing = false
@@ -480,12 +483,14 @@ internal fun StageStrip(
         return
     }
     val selected = view.previewStop ?: view.nowStop ?: names.lastIndex
-    val current = names.getOrNull(selected) ?: names.last()
+    val build = view.nowBuild?.takeIf { view.previewStop == null }
+    val current = build?.takeIf { view.summary.unset }?.let { buildWords(it).replaceFirstChar(Char::titlecase) } ?: names.getOrNull(selected) ?: names.last()
     val listLabel = if (view.summary.unset && view.summary.availability == ProgressAvailability.EDITABLE)
         stringResource(R.string.stages_set_where) else stringResource(R.string.stages_list_open, view.stages.size)
     val preview = view.previewStop != null
     val status = when {
         preview -> stringResource(R.string.stages_scrub_preview)
+        build != null -> buildLine(build)
         view.summary.unset -> listLabel
         else -> stringResource(R.string.stages_weighted, view.summary.percentText.orEmpty())
     }

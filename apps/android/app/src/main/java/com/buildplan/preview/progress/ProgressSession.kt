@@ -155,13 +155,15 @@ class ProgressSession private constructor(
     fun view(): ProgressView {
         val stages = stages
         val frame = frame
+        val now = if (frame.cursor == TimelineCursor.Now) frame else timeline.frame(TimelineCursor.Now, state, costs)
         return ProgressView(
             stages = stages,
             summary = summary,
             cursor = cursor,
             frame = frame,
             previewStop = if (frame.isPreview) stopIndexOf(cursor) else null,
-            nowStop = nowStopOf(stages),
+            nowStop = nowStopOf(stages) ?: now.build?.structure?.let { ConstructionStageKey.entries.indexOf(it.stage) },
+            nowBuild = now.build,
             problem = problem,
         )
     }
@@ -298,6 +300,8 @@ data class ProgressView(
     /** The stop NOW stands on: the stage in progress, else the last stage done; null while unset. */
     val nowStop: Int?,
     val problem: ProgressProblem?,
+    /** How the house stands now by the progress and the paid bills, whatever the cursor shows; null while that is the design. */
+    val nowBuild: BuildState? = null,
 ) {
     val stopCount: Int get() = stages.size + 1
 }

@@ -920,7 +920,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         return shownIds
     }
 
-    private val nothingShown: Boolean get() = scene?.let { visibleForViewer(it).isEmpty() } ?: true
+    private val nothingShown: Boolean get() = viewer.build == null && scene?.let { visibleForViewer(it).isEmpty() } ?: true
     private var visibleScene: ModelScene? = null
     private var shownFor: ViewerState? = null
     private var shownIds: Set<String> = emptySet()
@@ -1087,6 +1087,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         if (reducedMotion || touchExploration || statisticsOpen) return
         val target = home ?: return
         if (pose != target) return
+        groundworks.restart()
         val steps = if (!viewer.isIsolating) entranceSteps(model) else emptyList()
         if (steps.isNotEmpty()) {
             val e = com.buildplan.preview.presentation.Entrance
@@ -1229,15 +1230,17 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         if (!e.warmedUp((framesDrawn - pending.framesAtStart).toInt(), frameMs, nowMs - pending.sinceMs)) return
         entrancePending = null
         speckLifts = emptyMap()
-        entrance = EntranceRun(motionClockMs, pending.steps, pending.schedule)
-        animation = Animation(pose, pending.target, motionClockMs, e.flightMs(pending.schedule), onMotionClock = true)
+        // The pit, the footings and the foundation walls first; the slab takes its place on them.
+        val lead = com.buildplan.preview.presentation.SiteMotion.LEAD_MS
+        entrance = EntranceRun(motionClockMs + lead, pending.steps, pending.schedule)
+        animation = Animation(pose, pending.target, motionClockMs, lead + e.flightMs(pending.schedule), onMotionClock = true)
         // nothing stands yet: every stage's objects come into view with their lift
         lifts.clear()
         liftSeen = emptySet()
         liftViewer = null
         lastInteractionMs = nowMs
         aliveTouchMs = nowMs
-        swayIdleFromMs = nowMs + e.flightMs(pending.schedule)
+        swayIdleFromMs = nowMs + lead + e.flightMs(pending.schedule)
     }
 
     private var frameViewerFor: ViewerState? = null
@@ -1254,7 +1257,9 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
             val removal = roofRemoval
             return if (removal != null && removal.running(nowMs)) removal.visible else state
         }
+        if (entrancePending == null && groundworks.holdsHouse) return bareGround()
         val run = entrance ?: return viewer
+        if (motionClockMs < run.startClock) return bareGround()
         val step = com.buildplan.preview.presentation.Entrance.stageAt(motionClockMs - run.startClock, run.schedule)
         if (step == null) {
             entrance = null
@@ -1267,6 +1272,29 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
             frameViewerNow = viewer.copy(gardenStage = false, construction = viewer.construction?.let { own -> standing.filterTo(LinkedHashSet()) { it in own } } ?: standing)
         }
         return frameViewerNow ?: viewer
+    }
+
+    /** The digging and pouring before a house can stand (`presentation.SiteMotion`), on the frame clock. */
+    private val groundworks = com.buildplan.preview.presentation.SiteMotion()
+    private var siteClockMs = 0L
+    private var bareFor: ViewerState? = null
+    private var bareNow: ViewerState? = null
+
+    /** The plot with nothing on it yet: what the house waits behind while its foundations are made. */
+    private fun bareGround(): ViewerState {
+        if (bareFor !== viewer) {
+            bareFor = viewer
+            bareNow = viewer.copy(gardenStage = false, construction = emptySet())
+        }
+        return bareNow ?: viewer
+    }
+
+    /** How far the ground works are now; at rest always the same frame. Call once a frame, before [frameViewer]. */
+    internal fun siteStep(): com.buildplan.preview.presentation.SiteFrame {
+        val passed = motionClockMs - siteClockMs
+        siteClockMs = motionClockMs
+        if (entrancePending != null || loaderCovering) return groundworks.frame
+        return groundworks.step(viewer.build, passed, reducedMotion || !aliveOn && !isEntering, isEntering)
     }
 
     /** [startClock] on the frame clock. */
@@ -1962,13 +1990,14 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
      * design. Only which uploaded objects are in the scene changes — no
      * geometry is uploaded again and the camera does not move.
      */
-    fun setConstruction(building: ModelScene, visible: Set<String>?, garden: Boolean = false) {
+    fun setConstruction(building: ModelScene, visible: Set<String>?, garden: Boolean = false, build: com.buildplan.preview.progress.BuildState? = null) {
         if (scene !== building) return
         val gardenStage = visible != null && garden
-        if (viewer.construction != visible || viewer.gardenStage != gardenStage)
-            viewer = viewer.withConstruction(visible).copy(gardenStage = gardenStage)
+        if (viewer.construction != visible || viewer.gardenStage != gardenStage || viewer.build != build)
+            viewer = viewer.withConstruction(visible, build).copy(gardenStage = gardenStage)
         if (waitingForProgress != null) {
             waitingForProgress = null
+            groundworks.settle(build)
             arrive(System.currentTimeMillis())
         }
     }

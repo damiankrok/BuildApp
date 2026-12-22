@@ -51,6 +51,16 @@ internal class WallFrame(
         fun all(scene: ModelScene): Map<String, WallFrame> = scene.objects.filter { it.hasGeometry && (it.kind == "wall" || it.kind == "wallPanel") }
             .mapNotNull { of(it, scene) }.associateBy { it.id }
 
+        /** The wall each opening is cut in: its reveals are drawn as that wall's own. */
+        fun hosts(scene: ModelScene, frames: Map<String, WallFrame>): Map<String, WallFrame> {
+            val byLevel = frames.values.groupBy { scene.objectById(it.id)?.levelId }
+            return scene.objects.filter { it.kind == "opening" && it.hasGeometry }.mapNotNull { o ->
+                val c = o.bounds.center
+                byLevel[o.levelId].orEmpty().filter { f -> f.along(c.x, c.z) in -0.1..f.length + 0.1 && c.y - f.base in -0.1..f.top - f.base + 0.1 }
+                    .minByOrNull { f -> abs((c.x - f.originX) * -f.dirZ + (c.z - f.originZ) * f.dirX) }?.let { o.id to it }
+            }.toMap()
+        }
+
         private val GAPS = setOf("window", "door", "opening")
 
         fun of(wall: SceneObject, scene: ModelScene): WallFrame? {

@@ -119,7 +119,7 @@ internal fun HomeShelf(
     Box(modifier) {
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(top = 32.dp)) {
             if (total != null && (costsVisible || dragging)) {
-                AmountRow(total, readOnly, card, onAmount, onList, onAdd, onStats,
+                AmountRow(total, readOnly, card, progress, onAmount, onList, onAdd, onStats,
                     Modifier.reveal { extent.value + 1f }.then(drag))
             }
             if (stagesVisible) {
@@ -145,7 +145,7 @@ internal fun HomeShelf(
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun AmountRow(
-    total: Money, readOnly: Boolean, card: CostCardLink, onAmount: (Rect) -> Unit,
+    total: Money, readOnly: Boolean, card: CostCardLink, progress: ProgressViewModel, onAmount: (Rect) -> Unit,
     onList: () -> Unit, onAdd: () -> Unit, onStats: () -> Unit, modifier: Modifier,
 ) {
     GlassSurface(modifier, shape = RoundedCornerShape(28.dp), tint = Palette.GlassNight, bright = LocalSceneBright.current) {
@@ -184,6 +184,7 @@ private fun AmountRow(
                     }
                 }
             }
+            BuildStateLine(progress)
         }
     }
 }

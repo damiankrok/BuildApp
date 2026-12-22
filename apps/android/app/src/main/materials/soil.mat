@@ -31,11 +31,14 @@ fragment {
         vec3 n = normalize(getWorldGeometricNormalVector());
         vec4 mark = getColor();
         float level = smoothstep(0.45, 0.8, n.y);
-        vec3 side = normalize(vec3(-n.z, 0.0, n.x) + vec3(1e-4, 0.0, 0.0));
+        vec3 side;
 
         const float TILE = 0.3125;
         vec4 top = texture(materialParams_clumps, p.xz * TILE);
-        vec4 wall = texture(materialParams_clumps, vec2(dot(p, side), p.y) * TILE + 0.37);
+        // A face is laid from the two sides it can look to, so the picture never winds round a corner of the pit.
+        float turned = smoothstep(0.35, 0.65, abs(n.x) / max(abs(n.x) + abs(n.z), 1e-3));
+        vec4 wall = mix(texture(materialParams_clumps, p.xy * TILE + 0.37), texture(materialParams_clumps, p.zy * TILE + 0.71), turned);
+        side = mix(vec3(1.0, 0.0, 0.0), vec3(0.0, 0.0, 1.0), turned);
         vec4 c = mix(wall, top, level);
         // Far apart and turned, so the tile never shows: damp and dry ground, wide bends in the furrows.
         vec4 wide = texture(materialParams_clumps, vec2(p.x * 0.8 - p.z * 0.6, p.x * 0.6 + p.z * 0.8) * 0.043);
@@ -48,19 +51,19 @@ fragment {
         highp float phase = across * 10.134 + (wide.a - 0.5) * 2.6;
         float far = 1.0 - smoothstep(0.10, 0.34, fwidth(across));
         float ridge = 0.5 + 0.5 * sin(phase);
-        float height = mix(c.b, clamp(ridge * 0.62 + c.b * 0.55 - 0.08, 0.0, 1.0), bare * (0.35 + 0.65 * far));
+        float height = mix(c.b, clamp(ridge * 0.42 + c.b * 0.68 - 0.06, 0.0, 1.0), bare * (0.35 + 0.65 * far));
 
         vec2 s = (c.rg - 0.5) * 2.0;
         vec3 slope = mix(side * s.x + vec3(0.0, s.y, 0.0), vec3(s.x, 0.0, s.y), level) * 1.15;
-        slope.xz += materialParams.frame.zw * (cos(phase) * 0.62 * bare * far);
+        slope.xz += materialParams.frame.zw * (cos(phase) * 0.50 * bare * far);
 
         // What the ground is made of, from the top down: dark topsoil, warm clay, sand with stones.
         float deep = materialParams.frame.x - p.y + (macro - 0.5) * 0.34 + (c.b - 0.5) * 0.10;
-        vec3 dark = vec3(0.066, 0.031, 0.0145);
-        vec3 crumb = vec3(0.245, 0.122, 0.052);
+        vec3 dark = vec3(0.092, 0.056, 0.035);
+        vec3 crumb = vec3(0.285, 0.180, 0.105);
         vec3 earth = mix(dark, crumb, smoothstep(0.12, 0.92, height)) * (0.74 + 0.52 * macro);
-        vec3 clay = mix(vec3(0.20, 0.080, 0.028), vec3(0.47, 0.215, 0.085), smoothstep(0.1, 0.9, c.b));
-        vec3 sand = mix(vec3(0.26, 0.155, 0.075), vec3(0.62, 0.43, 0.245), smoothstep(0.1, 0.85, c.b));
+        vec3 clay = mix(vec3(0.215, 0.108, 0.050), vec3(0.44, 0.245, 0.125), smoothstep(0.1, 0.9, c.b));
+        vec3 sand = mix(vec3(0.33, 0.225, 0.130), vec3(0.56, 0.405, 0.255), smoothstep(0.1, 0.85, c.b));
         float stone = smoothstep(0.76, 0.86, c.a) * smoothstep(0.9, 1.2, deep);
         sand = mix(sand, vec3(0.40, 0.375, 0.34), stone);
         float inClay = smoothstep(0.30, 0.42, deep);
@@ -68,13 +71,17 @@ fragment {
         // The bands are laid, not blended: a darker line where one lies on the other.
         float seam = max(1.0 - abs(deep - 0.36) / 0.055, 1.0 - abs(deep - 1.13) / 0.075);
         vec3 base = mix(mix(earth, clay, inClay), sand, inSand) * (1.0 - 0.28 * max(seam, 0.0));
+        // The floor of the pit is trodden flat.
+        float floor_ = level * mark.g * smoothstep(1.7, 1.9, deep);
+        base = mix(base, mix(vec3(0.36, 0.255, 0.155), vec3(0.50, 0.375, 0.245), macro) * (0.90 + 0.20 * c.b), floor_ * 0.8);
+        slope *= 1.0 - 0.72 * floor_;
         base *= (0.78 + 0.44 * mark.a) * mix(1.0, 0.62 + 0.38 * mark.b, 0.85);
         // Dug earth has some of the clay in it.
-        base = mix(base, base * vec3(1.35, 1.10, 0.88) + vec3(0.030, 0.012, 0.003), mark.g * (1.0 - inClay) * 0.75);
+        base = mix(base, base * vec3(1.22, 1.06, 0.92) + vec3(0.022, 0.011, 0.004), mark.g * (1.0 - inClay) * 0.75);
 
         // Rain stands in a furrow here and there, and in the low corner of the pit.
         float low = bare * smoothstep(0.40, 0.30, macro) * smoothstep(0.40, 0.26, height) + 
-            level * mark.g * inSand * smoothstep(0.42, 0.33, macro) * smoothstep(0.62, 0.40, c.b);
+            floor_ * smoothstep(0.30, 0.24, macro + (c.b - 0.5) * 0.05);
         low = clamp(low, 0.0, 1.0) * (1.0 - materialParams.snow);
         float damp = clamp(low * 2.0, 0.0, 1.0);
         base *= 1.0 - 0.55 * damp;

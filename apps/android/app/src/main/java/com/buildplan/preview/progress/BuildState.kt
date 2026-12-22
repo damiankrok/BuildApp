@@ -32,6 +32,18 @@ enum class BuildPhase {
     FLOOR_SLAB,
     ROOF,
     JOINERY,
+    ;
+
+    /** The stage of the saved list this belongs to. */
+    val stage: ConstructionStageKey
+        get() = when (this) {
+            SITE -> ConstructionStageKey.SITE_PREPARATION
+            EXCAVATION, FOOTINGS, FOUNDATION_WALLS, BASE_SLAB -> ConstructionStageKey.FOUNDATIONS
+            WALLS -> ConstructionStageKey.WALLS
+            FLOOR_SLAB -> ConstructionStageKey.FLOOR_SLAB
+            ROOF -> ConstructionStageKey.ROOF
+            JOINERY -> ConstructionStageKey.JOINERY
+        }
 }
 
 /** What the inner face of a wall is. [rank] is how far the work has got: plaster and boards are two ways to the same step. */

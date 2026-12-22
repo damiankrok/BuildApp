@@ -153,7 +153,7 @@ private fun HouseWorkspaceContent(
     var costListOpen by rememberSaveable { mutableStateOf(false) }
     // Keep the same loader until the saved construction state is known. A finished house must
     // never flash before a foundation-only record, even on a slow filesystem.
-    val waitingForProgress = model.screen is ScreenState.Ready && progress.session?.scene !== model.scene
+    val waitingForProgress = model.screen is ScreenState.Ready && (progress.session?.scene !== model.scene || !costs.settled)
     val costsShown = costs.enabled && model.screen is ScreenState.Ready && !waitingForProgress
     // The "+" glass the entry card grows out of.
     val costCard = remember { CostCardLink() }
@@ -364,9 +364,12 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         }
     }
     LaunchedEffect(selected) { if (selected == null) detailsOpen = false }
+    // What is paid for counts as built (1415): the bills move "Now", nothing else, and are never written into the progress.
+    val paid = remember(statisticsBook, choices) { statisticsBook?.let { com.buildplan.preview.costs.BuildCosts.evidence(it, choices) } ?: com.buildplan.preview.progress.BuildEvidence.NONE }
+    LaunchedEffect(progress.session, paid) { progress.setPaid(paid) }
     // The construction axis decides which uploaded objects stand; nothing is re-uploaded.
-    if (progress.session?.scene === scene && view != null) LaunchedEffect(scene, view?.frame?.visible, view?.frame?.showGarden) {
-        model.setConstruction(scene, view?.frame?.visible, view?.frame?.showGarden == true)
+    if (progress.session?.scene === scene && progress.session?.costs == paid && view != null) LaunchedEffect(scene, view?.frame?.visible, view?.frame?.showGarden, view?.frame?.build) {
+        model.setConstruction(scene, view?.frame?.visible, view?.frame?.showGarden == true, view?.frame?.build)
     }
     // One gesture teaches the gestures: the hint leaves at the first touch, or by itself.
     LaunchedEffect(model.manipulating) { if (model.manipulating) hintShown = false }
@@ -426,7 +429,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         val margin = with(windowDensity) { Space.m.toPx() }
         val topInset = (chromeTop + margin + with(windowDensity) { Sizes.touch.toPx() }).roundToInt()
         // Keep the camera inset fixed while scrubbing.
-        val shelfHeight = if (stop == ShelfStop.HANDLE || statisticsBook == null) Sizes.touch else 90.dp
+        val shelfHeight = if (stop == ShelfStop.HANDLE || statisticsBook == null) Sizes.touch else if (view?.nowBuild != null) 138.dp else 90.dp
         val dockInset = (chromeBottom + with(windowDensity) { (shelfHeight + Space.m).toPx() }).roundToInt()
         // On its side the dock and its panels are a column at the start: the house is framed beside it, at rest and
         // with a panel open alike — the column's right edge from the window's, in the viewport's own pixels.

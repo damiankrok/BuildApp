@@ -142,6 +142,7 @@ fun Viewport(
             val turned = model.turntableStep(nowMs, frameMs) or model.swayStep(nowMs, frameMs)
             val save = modal || model.powerSave || model.thermalHold
             canvas.preferSlowFrames(model.slowFramesWanted(alive) && (save || model.reducedMotion || !canvas.modelRenderer.hasSmoke))
+            val site = model.siteStep()
             val frameViewer = model.frameViewer(nowMs)
             canvas.modelRenderer.setLandscape(model.garden, model.tint)
             fade.before(frameViewer, canvas.view, allowed = !model.reducedMotion && !model.loaderCovering && !model.isEntering)
@@ -169,6 +170,7 @@ fun Viewport(
                 if (smokeDue) lastSmokeMs = nowMs
                 sun || scenery || smoke
             } else false
+            val digging = canvas.modelRenderer.setSite(site, !model.statisticsOpen, model.isWarming)
             val services = canvas.modelRenderer.setServiceLevel(model.updateExposedStorey(nowMs))
             val opened = canvas.modelRenderer.setOpenings(model.opennessAt(nowMs))
             val pose = model.poseAt(nowMs)
@@ -179,7 +181,7 @@ fun Viewport(
             coveredFrames = if (!model.isWarming) 0 else if (model.loaderCovering) coveredFrames + 1 else coveredFrames
             when {
                 state || (camera && !turned) || warming -> FilamentCanvas.SETTLE_FRAMES
-                opened || model.openingsMoving(nowMs) || lifted || waved || services || ambient -> 1
+                opened || model.openingsMoving(nowMs) || lifted || waved || services || ambient || digging -> 1
                 camera -> 1
                 else -> 0
             }

@@ -72,6 +72,10 @@ class CostsViewModel(application: Application) : AndroidViewModel(application) {
 
     val enabled: Boolean get() = book != null
 
+    /** The open house's bills have been read, or it keeps none: its picture may be drawn from them. */
+    var settled: Boolean by mutableStateOf(true)
+        private set
+
     private var binding = 0L
     private var boundScene: ModelScene? = null
     private var boundDevelopment = false
@@ -89,6 +93,7 @@ class CostsViewModel(application: Application) : AndroidViewModel(application) {
         val house = scene?.let { HouseId.of(it) }
         val levels = scene?.levels.orEmpty().map { SceneLevelRef(it.index, it.label.ifBlank { null }) }
         choices = CostTargetChoices.of(table, levels)
+        settled = scene == null || house == null || development
         if (scene == null || house == null || development) return
         viewModelScope.launch {
             // K1.5: the plan is drawn from this scene's own triangles, off the main thread, before the book opens
@@ -125,6 +130,7 @@ class CostsViewModel(application: Application) : AndroidViewModel(application) {
                     CostBook(house)
                 }
             }
+            settled = true
         }
     }
 

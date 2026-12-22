@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.buildplan.preview.progress.BuildEvidence
 import com.buildplan.preview.progress.ConstructionStageKey
 import com.buildplan.preview.progress.ConstructionTimeline
 import com.buildplan.preview.progress.EditOutcome
@@ -80,6 +81,14 @@ class ProgressViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    /** What the paid bills say of the house: it changes the picture of `Now` and nothing that is saved. */
+    internal fun setPaid(evidence: BuildEvidence) {
+        val s = session ?: return
+        if (s.costs == evidence) return
+        s.costs = evidence
+        refresh()
+    }
+
     // -- the cursor --------------------------------------------------------
 
     fun previewStop(stop: Int) {
@@ -141,6 +150,7 @@ class ProgressViewModel(application: Application) : AndroidViewModel(application
             if (session === current) {
                 // Scrubbing is allowed while saving. Only the record changes, never the chosen preview.
                 candidate.preview(current.cursor)
+                candidate.costs = current.costs
                 session = candidate
                 refresh()
                 lastOutcome = outcome

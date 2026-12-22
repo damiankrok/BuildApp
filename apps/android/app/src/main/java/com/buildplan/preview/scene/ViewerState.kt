@@ -41,6 +41,8 @@ data class ViewerState(
     val effects: EffectsQuality = EffectsQuality.FULL,
     val weather: com.buildplan.preview.presentation.HouseWeather = com.buildplan.preview.presentation.HouseWeather(),
     val gardenStage: Boolean = false,
+    /** How what stands is built and finished while the house is not done; null for the design. Read by the renderer alone. */
+    val build: com.buildplan.preview.progress.BuildState? = null,
 ) {
     val isIsolating: Boolean get() = isolatedObjectId != null
 
@@ -98,6 +100,7 @@ data class ViewerState(
      * Look at another construction stage. The selection is kept even when its
      * object does not stand at that stage — scrubbing back and forth must not
      * throw it away; it is simply not drawn, highlighted or pickable meanwhile.
+     * [state] says how unfinished what stands is; without it every surface is the look's own.
      */
-    fun withConstruction(visible: Set<String>?): ViewerState = copy(construction = visible)
+    fun withConstruction(visible: Set<String>?, state: com.buildplan.preview.progress.BuildState? = null): ViewerState = copy(construction = visible, build = state)
 }
