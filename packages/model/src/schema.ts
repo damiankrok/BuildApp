@@ -297,6 +297,8 @@ export const WindowSchema = z
     /** The joinery module this window is (v3.55, additive; `modules.ts`): which panes open and how. */
     module: ModuleSchema.optional(),
     materialId: IdSchema.optional(),
+    /** 1418 (additive): what the frame, the mullions and the sash rings are finished in; absent: not stated (`materialId` is the glazing). */
+    frameMaterialId: IdSchema.optional(),
   })
   .strict()
 export type Window = z.infer<typeof WindowSchema>
@@ -356,6 +358,8 @@ export const DoorSchema = z
     /** The joinery module this door is (v3.55, additive; `modules.ts`). */
     module: ModuleSchema.optional(),
     materialId: IdSchema.optional(),
+    /** 1418 (additive): what the frame, the mullions and the sash rings are finished in; absent: not stated (`materialId` is the leaf). */
+    frameMaterialId: IdSchema.optional(),
   })
   .strict()
 export type Door = z.infer<typeof DoorSchema>
@@ -570,6 +574,8 @@ export const RooflightSchema = z
     /** The joinery module this rooflight is (v3.55, additive; `modules.ts`): how its sash opens. */
     module: ModuleSchema.optional(),
     materialId: IdSchema.optional(),
+    /** 1418 (additive): what the frame, the mullions and the sash rings are finished in; absent: not stated (`materialId` is the glazing). */
+    frameMaterialId: IdSchema.optional(),
   })
   .strict()
 export type Rooflight = z.infer<typeof RooflightSchema>
@@ -796,6 +802,11 @@ export const SurfaceRegionSchema = z
      * (`seatFinishRegions`); absent: the skin stands clear, as before, and compiles to the same bytes.
      */
     seated: z.literal(true).optional(),
+    /**
+     * 1418 (additive, optional): a zone laid over the finishes already on the face, this many of them out: it stands
+     * proud of them by a skin each, so what it covers stays as it is and is whole again when the zone goes.
+     */
+    layer: z.number().int().min(1).max(9).optional(),
   })
   .strict()
 export type SurfaceRegion = z.infer<typeof SurfaceRegionSchema>
