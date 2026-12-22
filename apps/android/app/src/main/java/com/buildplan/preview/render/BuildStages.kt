@@ -91,7 +91,11 @@ internal class BuildStages(private val engine: Engine, private val scene: Scene,
         val raw = state.insideEverywhere != RoomFinish.PAINT || state.facade != FacadeFinish.DONE
         for (b in all) {
             // Concrete is covered last: with the floors inside, with the facade outside.
-            val shown = if (b.surface.kind == StagePlan.Kind.CONCRETE) state.insideEverywhere != RoomFinish.PAINT else raw
+            val shown = when (b.surface.kind) {
+                StagePlan.Kind.CONCRETE -> state.insideEverywhere != RoomFinish.PAINT
+                StagePlan.Kind.CAST -> state.facade != FacadeFinish.DONE
+                else -> raw
+            }
             if (!shown) { b.entity.bindStage(engine, b.index, null); continue }
             val a = appearance(b.part)
             val i = b.instance

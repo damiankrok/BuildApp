@@ -8,7 +8,7 @@
 // A wall has one surface but two sides, and often three or four rooms along it. Which finish a point carries is read
 // from a small plan of the storey (`rooms`): the cell a hand's breadth in front of the face says which room it is in.
 //
-//   kind     = 0 a wall, 1 poured concrete, 2 a foundation wall of concrete blocks
+//   kind     = 0 a wall, 1 poured concrete, 2 a foundation wall of concrete blocks, 4 concrete cast out of doors
 //   wall     = where its middle line starts (x, z) and which way it runs
 //   size     = its length, the height of its foot, one course, its thickness
 //   bond     = which end the bond begins with, a block's length, how many of `gaps` are used, 1 for an outer wall
@@ -59,6 +59,8 @@ fragment {
         vec3 n = normalize(getWorldGeometricNormalVector());
         float kind = materialParams.kind;
         // 3: the faces round an opening, cut from the wall it is in.
+        bool poured = kind > 3.5;
+        if (poured) kind = 1.0;
         bool reveal = kind > 2.5;
         if (reveal) kind = 0.0;
         highp vec2 dir = materialParams.wall.zw;
@@ -101,7 +103,8 @@ fragment {
                 if (materialParams.bond.w > 0.5 && materialParams.outside > 0.5) code = materialParams.outside < 1.5 ? 6.0 : 4.0;
             }
             else if (code < -0.5) code = materialParams.outside < 0.5 ? 0.0 : materialParams.outside < 1.5 ? 6.0 : 4.0;
-        } else code = kind < 1.5 ? 7.0 : 8.0;
+        } else if (poured && materialParams.outside > 0.5) code = 6.0;
+        else code = kind < 1.5 ? 7.0 : 8.0;
 
         if (code < 0.5 || code > 7.5) {
             // --- blocks -------------------------------------------------------------------------------------------
