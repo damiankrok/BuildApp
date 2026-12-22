@@ -232,13 +232,46 @@ internal class WorldPart(private val engine: Engine, private val scene: Scene, p
     }
 }
 
-internal fun worldTexture(engine: Engine, p: SeaBuffers.Pictures.Levels): Texture {
-    val texture = Texture.Builder().width(p.size).height(p.size).levels(p.levels.size)
-        .sampler(Texture.Sampler.SAMPLER_2D).format(Texture.InternalFormat.RGBA8).build(engine)
-    for ((level, pixels) in p.levels.withIndex()) {
-        texture.setImage(engine, level, Texture.PixelBufferDescriptor(pixels.duplicate(), Texture.Format.RGBA, Texture.Type.UBYTE))
+/**
+ * The rows to send for one level of a square picture. Filament 1.75.1's Android `Texture.setImage` divides the height it
+ * is given by 2^level once more when it sizes the pixels (`uploadCubemapLevel` knows the same fault), so below the
+ * first level only single rows come out right.
+ */
+internal inline fun textureRows(level: Int, side: Int, upload: (Int, Int) -> Unit) {
+    val height = if (level == 0) side else 1
+    for (y in 0 until side step height) upload(y, height)
+}
+
+/** The world's pictures on the GPU, each uploaded when first asked for and shared by all that draws with it. */
+internal class WorldPictures(private val engine: Engine) {
+    private val made = ArrayList<Texture>()
+    val stone: Texture by lazy { upload(SeaBuffers.Pictures.stone) }
+    val leaves: Texture by lazy { upload(SeaBuffers.Pictures.leaves) }
+    val water: Texture by lazy { upload(SeaBuffers.Pictures.water) }
+    val billows: Texture by lazy { upload(SeaBuffers.Pictures.billows) }
+
+    private fun upload(p: SeaBuffers.Pictures.Levels): Texture {
+        val whole = p.levels.size == 1
+        val texture = Texture.Builder().width(p.size).height(p.size).levels(if (whole) Integer.numberOfTrailingZeros(p.size) + 1 else p.levels.size)
+            .sampler(Texture.Sampler.SAMPLER_2D).format(Texture.InternalFormat.RGBA8)
+            .usage(if (whole) Texture.Usage.DEFAULT or Texture.Usage.GEN_MIPMAPPABLE else Texture.Usage.DEFAULT).build(engine)
+        for ((level, pixels) in p.levels.withIndex()) {
+            val side = p.size shr level
+            textureRows(level, side) { y, height ->
+                // A view of these rows alone; the driver keeps it until it has read them.
+                val rows = pixels.duplicate().apply { position(y * side * 4).limit((y + height) * side * 4) }.slice()
+                texture.setImage(engine, level, 0, y, side, height, Texture.PixelBufferDescriptor(rows, Texture.Format.RGBA, Texture.Type.UBYTE))
+            }
+        }
+        if (whole) texture.generateMipmaps(engine)
+        made += texture
+        return texture
     }
-    return texture
+
+    fun destroy() {
+        for (t in made) engine.destroyTexture(t)
+        made.clear()
+    }
 }
 
 internal val WORLD_SAMPLER = TextureSampler(TextureSampler.MinFilter.LINEAR_MIPMAP_LINEAR, TextureSampler.MagFilter.LINEAR, TextureSampler.WrapMode.REPEAT)

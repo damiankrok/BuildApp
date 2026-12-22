@@ -15,7 +15,7 @@ import kotlin.math.sqrt
  * seamlessly. RGBA, 8 bits, rows top first.
  */
 internal object WorldTextures {
-    /** One picture and its smaller copies. */
+    /** One picture; with its smaller copies only where they are not plain averages, else the engine makes them. */
     class Picture(val size: Int, val levels: List<ByteArray>)
 
     /**
@@ -92,7 +92,7 @@ internal object WorldTextures {
                 out[o] = byte(r); out[o + 1] = byte(g); out[o + 2] = byte(b); out[o + 3] = byte(a)
             }
         }
-        return Picture(n, mips(n, out, false))
+        return Picture(n, listOf(out))
     }
 
     /**
@@ -173,11 +173,11 @@ internal object WorldTextures {
             val m = more(i)
             out[i * 4] = byte(0.5f - 0.5f * dx * l); out[i * 4 + 1] = byte(0.5f - 0.5f * dy * l); out[i * 4 + 2] = byte(m[0]); out[i * 4 + 3] = byte(m[1])
         }
-        return Picture(n, mips(n, out, false))
+        return Picture(n, listOf(out))
     }
 
     /** Half-size copies down to one texel. A cut-out keeps its share of covered area, so far leaves do not thin away. */
-    private fun mips(size: Int, first: ByteArray, cut: Boolean): List<ByteArray> {
+    internal fun mips(size: Int, first: ByteArray, cut: Boolean): List<ByteArray> {
         val out = arrayListOf(first)
         val covered = if (cut) (3 until first.size step 4).count { (first[it].toInt() and 255) > 127 } / (first.size / 4f) else 0f
         var n = size

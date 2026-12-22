@@ -117,7 +117,8 @@ class FilamentModelRenderer(
     private var seaMaterial: Material? = null
     private var rockMaterial: Material? = null
     private var leafMaterial: Material? = null
-    private val islandRock = IslandRock(engine, filamentScene, ::loadMaterial)
+    private val worldPictures = WorldPictures(engine)
+    private val islandRock = IslandRock(engine, filamentScene, worldPictures, ::loadMaterial)
     /** The light of the island's own materials, renewed whenever the key light is set or the wandering sun turns. */
     private var worldLook: PresentationLook? = null
     private var worldLight: com.buildplan.preview.presentation.WorldLight? = null
@@ -831,7 +832,7 @@ class FilamentModelRenderer(
             val sea = seaMaterial ?: loadMaterial("materials/sea.filamat").also { seaMaterial = it }
             val stone = rockMaterial ?: loadMaterial("materials/rock.filamat").also { rockMaterial = it }
             val leaf = leafMaterial ?: loadMaterial("materials/leaves.filamat").also { leafMaterial = it }
-            atmosphere = Atmosphere(engine, filamentScene, material, sea, stone, leaf)
+            atmosphere = Atmosphere(engine, filamentScene, material, sea, stone, leaf, worldPictures)
         }
         val aerial = island != null && !editing
         if (aerial != aerialVolume) lastCamera = null
@@ -1404,6 +1405,7 @@ class FilamentModelRenderer(
         engine.destroyMaterial(translucentMaterial)
         airMaterial?.let { engine.destroyMaterial(it) }
         airMaterial = null
+        worldPictures.destroy()
         seaMaterial?.let { engine.destroyMaterial(it) }
         seaMaterial = null
         rockMaterial?.let { engine.destroyMaterial(it) }

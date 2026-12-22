@@ -21,11 +21,11 @@ import kotlin.math.hypot
  */
 internal class Atmosphere(
     private val engine: Engine, private val scene: Scene, air: Material, sea: Material, stone: Material, leaf: Material,
+    pictures: WorldPictures,
 ) {
     private val cloud: MaterialInstance = sea.createInstance()
     private val rock: MaterialInstance = stone.createInstance()
     private val wood: MaterialInstance = leaf.createInstance()
-    private val pictures = listOf(SeaBuffers.Pictures.billows, SeaBuffers.Pictures.stone, SeaBuffers.Pictures.leaves).map { worldTexture(engine, it) }
     private val deck = WorldPart(engine, scene, SeaBuffers.clouds, cloud)
     private val rocks = WorldPart(engine, scene, SeaBuffers.massifs, rock)
     private val woods = WorldPart(engine, scene, SeaBuffers.woods, wood)
@@ -39,9 +39,9 @@ internal class Atmosphere(
     private val moonIndices = ModelEntities.buildIndexBuffer(engine, 6)
 
     init {
-        cloud.setParameter("billows", pictures[0], WORLD_SAMPLER)
-        rock.setParameter("stone", pictures[1], WORLD_SAMPLER)
-        wood.setParameter("leaves", pictures[2], WORLD_SAMPLER)
+        cloud.setParameter("billows", pictures.billows, WORLD_SAMPLER)
+        rock.setParameter("stone", pictures.stone, WORLD_SAMPLER)
+        wood.setParameter("leaves", pictures.leaves, WORLD_SAMPLER)
         val quad = ByteBuffer.allocateDirect(6 * 20).order(ByteOrder.nativeOrder())
         val corners = floatArrayOf(-1f, -1f, 1f, -1f, 1f, 1f, -1f, -1f, 1f, 1f, -1f, 1f)
         for (j in 0..5) quad.putFloat(-1f).putFloat(0f).putFloat(0f).putFloat(corners[2 * j]).putFloat(corners[2 * j + 1])
@@ -142,7 +142,6 @@ internal class Atmosphere(
         engine.transformManager.destroy(moonEntity)
         EntityManager.get().destroy(moonEntity)
         for (i in listOf(instance, cloud, rock, wood)) engine.destroyMaterialInstance(i)
-        for (t in pictures) engine.destroyTexture(t)
         engine.destroyVertexBuffer(moonVertices)
         engine.destroyIndexBuffer(moonIndices)
     }

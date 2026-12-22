@@ -32,9 +32,11 @@ class CinematicStartupTest {
             val stone = material("rock")
             val leaf = material("leaves")
             repeat(2) {
-                val sky = Atmosphere(engine, scene, air, deck, stone, leaf)
+                val pictures = com.buildplan.preview.render.WorldPictures(engine)
+                val sky = Atmosphere(engine, scene, air, deck, stone, leaf, pictures)
                 engine.flushAndWait()
                 sky.destroy()
+                pictures.destroy()
             }
             engine.destroyMaterial(leaf)
             engine.destroyMaterial(stone)

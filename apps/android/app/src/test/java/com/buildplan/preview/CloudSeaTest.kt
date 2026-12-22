@@ -1,6 +1,7 @@
 package com.buildplan.preview
 
 import com.buildplan.preview.presentation.*
+import com.buildplan.preview.render.textureRows
 import org.junit.Assert.*
 import org.junit.Test
 import kotlin.math.*
@@ -92,11 +93,26 @@ class CloudSeaTest {
                 assertTrue("rows of $n, $c", rows(0) < 2.5 * listOf(1, 2, n - 1, n - 2).maxOf { rows(it) } + 2 * n)
                 assertTrue("columns of $n, $c", columns(0) < 2.5 * listOf(1, 2, n - 1, n - 2).maxOf { columns(it) } + 2 * n)
             }
-            assertEquals(1, p.levels.last().size / 4)
+            assertEquals(n * n * 4, p.levels.single().size)
         }
         val leaves = WorldTextures.leaves()
         fun covered(l: ByteArray) = (3 until l.size step 4).count { (l[it].toInt() and 255) > 127 } * 4.0 / l.size
         assertEquals(covered(leaves.levels[0]), covered(leaves.levels[4]), 0.12)
+        assertEquals(1, leaves.levels.last().size / 4)
+    }
+
+    /** The engine's Android binding sizes the pixels by the height shifted once more by the level; every region must survive that. */
+    @Test fun everyLevelIsUploadedInRowsTheBindingCountsRight() {
+        for (level in 0..9) {
+            val side = 512 shr level
+            var next = 0
+            textureRows(level, side) { y, height ->
+                assertEquals(next, y)
+                assertEquals(height, max(1, height shr level))
+                next += height
+            }
+            assertEquals(side, next)
+        }
     }
 
     @Test fun theWorldsLightFollowsTheLook() {

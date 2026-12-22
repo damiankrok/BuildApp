@@ -12,8 +12,8 @@ import com.google.android.filament.*
  * sea). The meshes are made off this thread ([IslandBuffers]); while a changed plot's rock is in the making the old
  * one stays. It neither casts nor receives shadows: the lawn above would only shade what already faces down.
  */
-internal class IslandRock(private val engine: Engine, private val scene: Scene, private val load: (String) -> Material) {
-    private class Kit(val stone: MaterialInstance, val leaf: MaterialInstance, val flow: MaterialInstance, val textures: List<Texture>, val materials: List<Material>)
+internal class IslandRock(private val engine: Engine, private val scene: Scene, private val pictures: WorldPictures, private val load: (String) -> Material) {
+    private class Kit(val stone: MaterialInstance, val leaf: MaterialInstance, val flow: MaterialInstance, val materials: List<Material>)
 
     private var kit: Kit? = null
     private var made: IslandBuffers.Packed? = null
@@ -57,12 +57,11 @@ internal class IslandRock(private val engine: Engine, private val scene: Scene, 
 
     private fun kit(): Kit = kit ?: run {
         val stone = load("materials/rock.filamat"); val leaf = load("materials/leaves.filamat"); val flow = load("materials/water.filamat")
-        val pictures = listOf(SeaBuffers.Pictures.stone, SeaBuffers.Pictures.leaves, SeaBuffers.Pictures.water).map { worldTexture(engine, it) }
-        Kit(stone.createInstance(), leaf.createInstance(), flow.createInstance(), pictures, listOf(stone, leaf, flow)).also {
-            it.stone.setParameter("stone", pictures[0], WORLD_SAMPLER)
+        Kit(stone.createInstance(), leaf.createInstance(), flow.createInstance(), listOf(stone, leaf, flow)).also {
+            it.stone.setParameter("stone", pictures.stone, WORLD_SAMPLER)
             it.stone.setParameter("grain", 0.082f, 0.31f)
-            it.leaf.setParameter("leaves", pictures[1], WORLD_SAMPLER)
-            it.flow.setParameter("water", pictures[2], WORLD_SAMPLER)
+            it.leaf.setParameter("leaves", pictures.leaves, WORLD_SAMPLER)
+            it.flow.setParameter("water", pictures.water, WORLD_SAMPLER)
             kit = it
         }
     }
@@ -136,7 +135,6 @@ internal class IslandRock(private val engine: Engine, private val scene: Scene, 
         placed = null
         kit?.let { k ->
             for (i in listOf(k.stone, k.leaf, k.flow)) engine.destroyMaterialInstance(i)
-            for (t in k.textures) engine.destroyTexture(t)
             for (m in k.materials) engine.destroyMaterial(m)
         }
         kit = null
