@@ -134,14 +134,15 @@ export function restated(model: CanonicalBuildingModel, before: Wall, after: Wal
     if (!o.leaves?.some((x) => x.wallId === before.id)) return o
     return { ...o, leaves: o.leaves.map((x) => (x.wallId === before.id ? { ...x, offset: tidy(x.offset - by) } : x)) }
   }
-  // a finish that ran to the wall's end runs to its end still
-  const a = (v: number): number => (v < 0.02 ? Math.max(0, Math.min(v, L1)) : v > L0 - 0.02 ? L1 - Math.min(L0 - v, L1) : Math.min(L1, Math.max(0, v - by)))
+  // a finish that ran to the wall's end runs to its end still; one over most of the wall keeps its margins there
+  const from = (margin: number) => (v: number): number => (v < margin ? Math.max(0, Math.min(v, L1)) : v > L0 - margin ? Math.max(0, L1 - (L0 - v)) : Math.min(L1, Math.max(0, v - by)))
   const regions: SurfaceRegion[] = []
   for (const r of model.surfaceRegions) {
     if (r.hostId !== before.id || r.face === 'START' || r.face === 'END') {
       regions.push(r)
       continue
     }
+    const a = from(r.rect.a1 - r.rect.a0 > L0 / 2 ? 0.8 : 0.02)
     const rect = { ...r.rect, a0: tidy(a(r.rect.a0)), a1: tidy(a(r.rect.a1)) }
     if (rect.a1 - rect.a0 < 0.02) continue
     if (!r.outline) {

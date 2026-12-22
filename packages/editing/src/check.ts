@@ -94,7 +94,7 @@ function runIntoOpenings(model: CanonicalBuildingModel, before?: CanonicalBuildi
           if (s > 0.05 || s < -h.thickness - 0.05) continue
           const t = alongOf(l, p)
           const q = t - w.thickness * dotOf(k.n, l.u)
-          if (Math.max(t, q) > leaf.offset + 0.02 && Math.min(t, q) < leaf.offset + o.width - 0.02) out.set(`${w.id}|${o.id}`, o.id)
+          if (Math.max(t, q) > leaf.offset + 0.02 && Math.min(t, q) < leaf.offset + o.width - 0.02) out.set(`${o.id}|${Math.round(Math.min(t, q) * 50)}|${Math.round(leaf.offset * 50)}`, o.id)
         }
       }
     }
