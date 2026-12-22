@@ -20,11 +20,9 @@ import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellati
 import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -76,30 +74,6 @@ private fun SunPhase.label() = when (this) {
 }
 
 internal fun HouseWeather.badge() = if (sky == SkyCondition.CLEAR) phase.label() else sky.label()
-
-@Composable
-internal fun <T> GlassChoices(items: List<T>, selected: T, title: (T) -> Int, onChoose: (T) -> Unit) {
-    val scroll = rememberScrollState()
-    Row(
-        Modifier.fillMaxWidth().selectableGroup().fadeContentPastEnd(scroll).horizontalScroll(scroll),
-        horizontalArrangement = Arrangement.spacedBy(Space.xs),
-    ) {
-        for (item in items) {
-            val active = item == selected
-            Box(
-                Modifier.heightIn(min = Sizes.touch).widthIn(min = Sizes.touch)
-                    .clip(RoundedCornerShape(15.dp))
-                    .background(if (active) glassAction() else glassInk().copy(alpha = 0.09f))
-                    .selectable(active, role = Role.Tab) { onChoose(item) }
-                    .padding(horizontal = Space.m),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(stringResource(title(item)), color = if (active) glassOnAction() else glassInk(),
-                    style = MaterialTheme.typography.labelLarge)
-            }
-        }
-    }
-}
 
 private const val APPROXIMATE = Manifest.permission.ACCESS_COARSE_LOCATION
 

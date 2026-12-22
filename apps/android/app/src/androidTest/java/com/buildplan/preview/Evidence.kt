@@ -103,6 +103,14 @@ class Evidence(private val compose: ComposeTestRule, folder: String, private val
         }
     }
 
+    /** Pull the shelf up twice by its handle: the looks, then the stages. */
+    fun openStages(compose: androidx.compose.ui.test.junit4.ComposeTestRule) {
+        for (label in listOf(R.string.shelf_look, R.string.shelf_stages)) {
+            awaitNode(hasContentDescription(string(label)))
+            compose.onNode(hasContentDescription(string(label))).performClick()
+        }
+    }
+
     /** Open the house menu and choose a row by its label. */
     fun openMenu(compose: androidx.compose.ui.test.junit4.ComposeTestRule, label: String) {
         compose.onNode(menuButton()).performClick()

@@ -34,7 +34,6 @@
     <string name="house_open_state">otwarty</string>
     <string name="house_open_action">Otwórz ten dom</string>
     <string name="switcher_close">Zamknij listę domów</string>
-    <string name="switcher_back">Wróć do listy domów</string>
     <string name="switcher_link_placeholder">https://… link do projektu</string>
     <string name="switcher_analyze">Analizuj</string>
     <string name="switcher_more">Więcej</string>
@@ -124,7 +123,6 @@
     <string name="refused_completion">Ukończenie musi być między 0 a 100%.</string>
     <string name="refused_no_current">Najpierw ustaw aktualny etap.</string>
     <string name="refused_unknown_stage">Tego etapu nie ma na liście.</string>
-
 
     <!-- The owner's words for a scene element (ElementWords) -->
     <string name="el_wall">Ściana</string>
@@ -223,39 +221,20 @@
     <string name="a11y_zoom_out">Oddal</string>
     <string name="a11y_element">Wymiary elementu na środku widoku</string>
     <string name="viewport_hint">Przeciągnij, by obrócić. Dwa palce przesuwają i przybliżają. Przytrzymaj element, by zobaczyć jego wymiary.</string>
-    <string name="tool_look">Wygląd</string>
     <string name="tool_fit">Dopasuj</string>
-    <string name="tool_look_light">Oświetlenie i barwy</string>
     <string name="pane_close">Zamknij panel</string>
 
+    <string name="look_title">Wygląd domu</string>
     <string name="look_model">Model</string>
     <string name="look_model_description">Materiały i barwy modelu</string>
     <string name="look_clay">Makieta</string>
     <string name="look_clay_description">Jednolita, jasna bryła z cieniem, krawędziami i dachówką</string>
     <string name="look_line">Kreska</string>
     <string name="look_line_description">Płaskie powierzchnie i wszystkie krawędzie, bez cieni</string>
-    <string name="look_cozy">Przytulny</string>
-    <string name="look_cozy_description">Ciepły tynk, dachówka i drewno w miękkim słońcu</string>
-    <string name="look_dusk">Wieczór</string>
-    <string name="look_dusk_description">Niskie słońce, chłodne niebo i światło w oknach</string>
     <string name="look_realistic">Realistyczny</string>
     <string name="look_realistic_description">Jak zbudowany: tynk, ciemna dachówka, szkło i niebo</string>
-    <string name="look_rail_realistic">Realny</string>
-    <string name="look_detailed">Szczegółowy</string>
-    <string name="look_detailed_description">Jak zbudowany, z detalem: deski, tynk, taras, dachówka</string>
-    <string name="look_rail_detailed">Detal</string>
-    <string name="look_fairytale">Baśniowy</string>
-    <string name="look_fairytale_description">Jak z bajki: malowane kolory, złote słońce, lila cień</string>
-    <string name="look_rail_fairytale">Baśń</string>
     <string name="look_cinematic">Kinowy</string>
     <string name="look_cinematic_description">Kinowe światło HDR: słońce, niebo, poświata, tonacja</string>
-    <string name="look_rail_cinematic">Kino</string>
-    <!-- Jakość efektów wyglądu „Kinowy” (HDR) -->
-    <string name="look_effects_heading">Efekty HDR</string>
-    <string name="look_effects_full">Pełne</string>
-    <string name="look_effects_full_description">Miękkie cienie, pełna poświata i cieniowanie</string>
-    <string name="look_effects_light">Lżejsze</string>
-    <string name="look_effects_light_description">Dla słabszego telefonu: płynniej, mniej detalu w świetle</string>
     <string name="lighting_title">Oświetlenie domu i działki</string>
     <string name="lighting_off">Zgaś zewnętrzne</string>
     <string name="lighting_on">Włącz zewnętrzne</string>
@@ -268,28 +247,12 @@
     <string name="light_path">Słupki przy ścieżce</string>
     <string name="light_trees">Reflektory w ogrodzie</string>
     <string name="lighting_hint">W trybie Kinowym po zmroku dotknij lampy na modelu, aby przełączyć jej grupę.</string>
-    <string name="look_sunlight">W słońcu</string>
-    <string name="look_sunlight_description">Mocny kontrast i ciemne kontury, czytelne na budowie</string>
     <string name="look_technical">Techniczny</string>
     <string name="look_technical_description">Ciemne tło, ostre kontury i chłodne szarości</string>
     <string name="look_xray">Prześwietlenie</string>
     <string name="look_xray_description">Przezroczyste ściany: widać pokoje i kondygnacje</string>
     <string name="look_blueprint">Światłokopia</string>
     <string name="look_blueprint_description">Jasne linie na granatowym arkuszu</string>
-    <!-- Grupy wyglądów w panelu Wygląd -->
-    <string name="look_group_home">Dom</string>
-    <string name="look_group_study">Bryła</string>
-    <string name="look_group_technical">Techniczne</string>
-    <!-- Wygląd w jednym słowie, które mieści się na przycisku listwy narzędzi przy skali czcionki 1,3 -->
-    <string name="look_rail_cozy">Ciepły</string>
-    <string name="look_rail_sunlight">Słońce</string>
-    <string name="look_rail_technical">Techn.</string>
-    <string name="look_rail_xray">Rentgen</string>
-    <string name="look_rail_blueprint">Błękit</string>
-
-    <string name="style_construction">Materiały</string>
-    <string name="style_clay">Neutralny</string>
-    <string name="style_architectural">Grupy elementów</string>
 
     <string name="layer_all">Cały dom</string>
     <string name="layer_roof_off">Bez dachu</string>
@@ -806,10 +769,12 @@
     <!-- Variant C, "Minimalny dok" (OWNER, APK 1356): the house pill, the dock and the panels its tiles grow into. -->
     <string name="house_pill_open">Wybierz dom</string>
     <string name="header_more">Więcej</string>
+    <string name="menu_effects">Efekty światła</string>
+    <string name="menu_effects_full">pełne</string>
+    <string name="menu_effects_light">lżejsze</string>
     <string name="menu_grid">Siatka pod domem</string>
     <string name="menu_grid_on">włączona</string>
     <string name="menu_grid_off">wyłączona</string>
-    <string name="tools_look">Wygląd modelu</string>
     <string name="menu_source">Źródło modelu i analiza</string>
     <string name="stages_panel_title">Etapy budowy</string>
     <string name="build_by_costs">Stan wg kosztów: %1$s</string>
@@ -1215,7 +1180,10 @@
         <item>Krzew kulisty</item><item>Hortensja</item><item>Róża</item><item>Lawenda</item><item>Trawy ozdobne</item><item>Rabata kwiatowa</item>
         <item>Słoneczniki</item><item>Żywopłot</item><item>Muchomory</item><item>Głaz z mchem</item><item>Ławka</item><item>Poidło dla ptaków</item>
     </string-array>
-    <string name="shelf_close">Zwiń etapy</string>
+    <string name="shelf_stages_close">Zwiń etapy budowy</string>
+    <string name="shelf_look">Rozwiń wygląd domu</string>
+    <string name="shelf_look_close">Zwiń wygląd domu</string>
+    <string name="shelf_look_back">Wróć do wyglądu domu</string>
     <string name="shelf_costs">Pokaż koszty</string>
     <string name="shelf_stages">Rozwiń etapy budowy</string>
 </resources>

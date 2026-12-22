@@ -7,8 +7,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -16,6 +14,13 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import com.buildplan.preview.presentation.PresentationMode
 import kotlin.math.roundToInt
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,22 +42,6 @@ import androidx.compose.ui.unit.sp
 import com.buildplan.preview.R
 import com.buildplan.preview.costs.Money
 import com.buildplan.preview.costs.MoneyText
-
-internal enum class ShelfStop(val extent: Float) {
-    HANDLE(-1f), COSTS(0f), STAGES(1f);
-
-    fun release(travel: Float, velocityDp: Float, hasCosts: Boolean): ShelfStop {
-        val direction = when {
-            velocityDp > 480f -> 1
-            velocityDp < -480f -> -1
-            travel >= 0.26f -> 1
-            travel <= -0.26f -> -1
-            else -> return this
-        }
-        val next = entries[(ordinal + direction).coerceIn(0, entries.lastIndex)]
-        return if (!hasCosts && next == COSTS) (if (direction > 0) STAGES else HANDLE) else next
-    }
-}
 
 /**
  * A shelf part while the handle travels (1412): the column makes room for [slot] of it, and the part itself is
@@ -85,82 +74,143 @@ private fun Modifier.reveal(portion: () -> Float) = layout { measurable, constra
 @Composable
 internal fun HomeShelf(
     total: Money?, readOnly: Boolean, card: CostCardLink, progress: ProgressViewModel,
+    chosen: PresentationMode, onLook: (PresentationMode) -> Unit,
     stop: ShelfStop, onStop: (ShelfStop) -> Unit, modifier: Modifier,
     statistics: StatisticsLink, onList: () -> Unit, onAdd: () -> Unit, onStats: () -> Unit,
 ) {
     val policy = LocalMotionPolicy.current
-    val current = if (total == null && stop == ShelfStop.COSTS) ShelfStop.HANDLE else stop
-    val density = LocalDensity.current.density
-    var travel by remember { mutableFloatStateOf(0f) }
-    var dragging by remember { mutableStateOf(false) }
-    val state = rememberDraggableState { delta ->
-        travel = (travel - delta / (density * 108f)).coerceIn(-1f, 1f)
+    val rests = remember(total == null) { ShelfStop.rests(total != null) }
+    val current = if (stop in rests) stop else ShelfStop.COSTS
+    val density = LocalDensity.current
+    val motion = remember { ShelfMotion(current) }
+    LaunchedEffect(current, motion.held, policy.reduced) {
+        if (!motion.held) motion.settle(current, if (policy.reduced) null else if (current.open) policy.morphOpen() else policy.morphClose())
     }
-    val target = current.extent + if (dragging) travel * (if (total == null) 2 else 1) else 0f
-    val extent = animateFloatAsState(target.coerceIn(-1f, 1f),
-        if (dragging || policy.reduced) snap() else policy.settle(), label = "shelf")
+    val state = rememberDraggableState { motion.drag(-it) }
     val drag = Modifier.draggable(state, Orientation.Vertical,
-        onDragStarted = { travel = 0f; dragging = true },
-        onDragStopped = { velocity ->
-            dragging = false
-            onStop(current.release(travel, -velocity / density, total != null))
-        })
-    val costsVisible by remember { derivedStateOf { extent.value > -1f } }
-    val stagesVisible by remember { derivedStateOf { extent.value > 0f } }
-    val action = stringResource(when {
-        current == ShelfStop.STAGES -> R.string.shelf_close
-        current == ShelfStop.HANDLE && total != null -> R.string.shelf_costs
-        else -> R.string.shelf_stages
-    })
-    val next = when {
-        current == ShelfStop.HANDLE && total == null -> ShelfStop.STAGES
-        current == ShelfStop.COSTS -> ShelfStop.STAGES
-        else -> ShelfStop.COSTS
-    }
+        onDragStarted = { motion.grab(rests) },
+        onDragStopped = { velocity -> onStop(motion.release(-velocity, density.density)) })
+    // What the next pull can bring is composed as the finger takes hold, not in the frame it first shows.
+    val nothing = rests.first().extent
+    val glassOut by remember(nothing) { derivedStateOf { motion.position > nothing || motion.held } }
+    val looksOut by remember { derivedStateOf { !motion.direct && (motion.position > 0f && motion.position < 2f || motion.held && motion.position >= 0f) } }
+    val stagesOut by remember { derivedStateOf { motion.position > 1f || motion.direct || motion.held && motion.position == 1f } }
+    val looksLive by remember { derivedStateOf { !motion.direct && motion.position in 0.6f..1.4f } }
+    val row = rememberScrollState()
+    val places = remember { LookPlaces() }
+    val estimate = with(density) { ShelfFootprint.below(fontScale).dp.toPx() }
+    val least = with(density) { MORPH_TRAVEL.toPx() }
     Box(modifier) {
-        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(top = 32.dp)) {
-            if (total != null && (costsVisible || dragging)) {
-                AmountRow(total, readOnly, card, progress, statistics, onList, onAdd, onStats,
-                    Modifier.reveal { extent.value + 1f }.then(drag))
-            }
-            if (stagesVisible) {
-                StageStrip(progress, onClose = { onStop(ShelfStop.COSTS) },
-                    active = current == ShelfStop.STAGES && !dragging,
-                    unfold = { extent.value.coerceIn(0f, 1f) }, origin = 0.5f,
-                    modifier = Modifier.weight(1f, fill = false).reveal { extent.value }.padding(top = Space.s))
+        if (glassOut) ShelfGlass(
+            motion,
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(top = 32.dp)
+                // Without a cost the glass itself comes up from nothing; it is never a bare rounded sliver.
+                .reveal { if (total == null) 1f else motion.frame.out }
+                .graphicsLayer {
+                    // The statistics are this very glass on its way: it is never drawn twice.
+                    alpha = if (statistics.open) 0f else if (total == null) smoothstep(motion.position / 0.35f) else 1f
+                    compositingStrategy = CompositingStrategy.ModulateAlpha
+                }
+                .onGloballyPositioned { statistics.glass = it.boundsInRoot() }
+                .then(drag),
+        ) {
+            Layout(contents = listOf(
+                {
+                    if (total != null) Column(Modifier.fillMaxWidth()) {
+                        AmountFace(total, readOnly, statistics, AmountActions(card, onList, onAdd, onStats))
+                        BuildStateLine(progress, Modifier.padding(start = Space.m, end = Space.m, bottom = Space.xs))
+                    } else Box(Modifier.fillMaxWidth().height(16.dp)) // The handle's own strip.
+                },
+                {
+                    if (looksOut) LookRow(chosen, row, places, onLook, live = looksLive)
+                },
+                {
+                    if (stagesOut) StageStrip(progress, onClose = { onStop(ShelfStop.COSTS) },
+                        active = current == ShelfStop.STAGES && !motion.held,
+                        unfold = { motion.frame.unfold }, origin = places.origin)
+                },
+            )) { (amounts, looks, strips), constraints ->
+                val wide = constraints.copy(minHeight = 0)
+                val amount = amounts.firstOrNull()?.measure(wide)
+                val top = amount?.height ?: 0
+                val room = wide.copy(maxHeight = (constraints.maxHeight - top).coerceAtLeast(0))
+                val look = looks.firstOrNull()?.measure(room)
+                val strip = strips.firstOrNull()?.measure(room)
+                motion.span = ShelfSpan(top.toFloat(), look?.height?.toFloat() ?: motion.lookHeight(estimate),
+                    strip?.height?.toFloat() ?: motion.stagesHeight(estimate), least)
+                val frame = motion.frame
+                layout(constraints.maxWidth, top + frame.below(motion.span.look.roundToInt(), motion.span.stages.roundToInt())) {
+                    amount?.place(0, 0)
+                    // Pinned under the cost and uncovered by the growing glass, never carried by it.
+                    look?.placeWithLayer(0, top) {
+                        val now = motion.frame
+                        alpha = now.looks
+                        compositingStrategy = CompositingStrategy.ModulateAlpha
+                        if (policy.reduced) return@placeWithLayer
+                        // The row draws together into the chosen look; from the same place the stages' axis unfolds.
+                        val size = 1f - 0.6f * now.gathered
+                        scaleX = size
+                        scaleY = size
+                        translationY = 26.dp.toPx() * now.gathered
+                        transformOrigin = TransformOrigin(places.centre, 0.5f)
+                    }
+                    strip?.place(0, top)
+                }
             }
         }
-        // The last 16 dp of the 48 dp hit target overlap the top inset of
-        // the glass. Once the sheet slides past it, only the handle stays.
-        Box(Modifier.align(Alignment.TopCenter).width(92.dp).height(Sizes.touch)
-            .then(drag).touchLens().clearClick(label = action) { onStop(next) }
-            .semantics { contentDescription = action }.padding(bottom = 5.dp),
-            contentAlignment = Alignment.BottomCenter) {
-            Box(Modifier.width(58.dp).height(6.dp).clip(CircleShape)
-                .background(Color.Black.copy(alpha = 0.32f)).padding(1.dp)
-                .clip(CircleShape).background(Color.White.copy(alpha = 0.95f)))
-        }
+        ShelfHandle(current, onStop, Modifier.align(Alignment.TopCenter), drag)
+    }
+}
+
+/** The one glass of the shelf: it thickens for reading as the looks and the stages come out under the cost. */
+@Composable
+private fun ShelfGlass(motion: ShelfMotion, modifier: Modifier, content: @Composable () -> Unit) {
+    val bright = LocalSceneBright.current
+    val glass = rememberLiquidGlass()
+    Box(
+        modifier.panelLens().solidToFinger().placeLiquid(glass).matteGlass(
+            SHELF_SHAPE,
+            tint = { if (bright) lerp(Palette.GlassLight, Palette.GlassReading, motion.position.coerceIn(0f, 1f)) else Palette.GlassNight },
+            liquid = glass, clearFinish = { bright },
+        ),
+    ) {
+        LensControls { CompositionLocalProvider(LocalBrightGlass provides bright, content = content) }
     }
 }
 
 @Composable
-private fun AmountRow(
-    total: Money, readOnly: Boolean, card: CostCardLink, progress: ProgressViewModel, statistics: StatisticsLink,
-    onList: () -> Unit, onAdd: () -> Unit, onStats: () -> Unit, modifier: Modifier,
-) {
-    GlassSurface(
-        modifier
-            .onGloballyPositioned { statistics.glass = it.boundsInRoot() }
-            // The statistics are this very glass on its way: it is never drawn twice.
-            .graphicsLayer { alpha = if (statistics.open) 0f else 1f },
-        shape = RoundedCornerShape(28.dp), tint = Palette.GlassNight, bright = LocalSceneBright.current,
-    ) {
-        Column(Modifier.fillMaxWidth()) {
-            AmountFace(total, readOnly, statistics, AmountActions(card, onList, onAdd, onStats))
-            BuildStateLine(progress, Modifier.padding(start = Space.m, end = Space.m, bottom = Space.xs))
-        }
+private fun ShelfHandle(current: ShelfStop, onStop: (ShelfStop) -> Unit, modifier: Modifier, drag: Modifier) {
+    val label = stringResource(when (current) {
+        ShelfStop.HANDLE -> R.string.shelf_costs
+        ShelfStop.COSTS -> R.string.shelf_look
+        ShelfStop.LOOK -> R.string.shelf_stages
+        ShelfStop.STAGES -> R.string.shelf_stages_close
+    })
+    // The tap goes up; what a pull down does is said beside it.
+    val back = stringResource(if (current == ShelfStop.STAGES) R.string.shelf_look_back else R.string.shelf_look_close)
+    val stages = stringResource(R.string.shelf_stages)
+    // The last 16 dp of the 48 dp hit target overlap the top inset of
+    // the glass. Once the sheet slides past it, only the handle stays.
+    Box(modifier.width(92.dp).height(Sizes.touch)
+        .then(drag).touchLens().clearClick(label = label) { onStop(current.tapped()) }
+        .semantics {
+            contentDescription = label
+            customActions = listOfNotNull(
+                if (current.open) CustomAccessibilityAction(back) { onStop(current.back()); true } else null,
+                if (current == ShelfStop.COSTS) CustomAccessibilityAction(stages) { onStop(ShelfStop.STAGES); true } else null,
+            )
+        }.padding(bottom = 5.dp),
+        contentAlignment = Alignment.BottomCenter) {
+        Box(Modifier.width(58.dp).height(6.dp).clip(CircleShape)
+            .background(Color.Black.copy(alpha = 0.32f)).padding(1.dp)
+            .clip(CircleShape).background(Color.White.copy(alpha = 0.95f)))
     }
 }
+
+private val SHELF_SHAPE = RoundedCornerShape(28.dp)
+
+/** How far the finger goes from the looks to the stages: their heights hardly differ, so the way is given. */
+private val MORPH_TRAVEL = 96.dp
 
 internal class AmountActions(val card: CostCardLink, val onList: () -> Unit, val onAdd: () -> Unit, val onStats: () -> Unit)
 

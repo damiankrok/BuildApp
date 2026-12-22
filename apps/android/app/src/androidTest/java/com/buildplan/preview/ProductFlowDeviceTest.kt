@@ -105,7 +105,7 @@ class ProductFlowDeviceTest {
         // 1. A cold start lands on the house: the whole design, "Postęp nieustawiony", one engine, no tabs.
         val first = evidence.awaitRenderer(preview, "cold start")
         // MARCOWKI-UI: said once, in the timeline's header under "Projekt docelowy" (what the 3D shows)
-        evidence.awaitNode(hasContentDescription(evidence.string(R.string.shelf_stages)))
+        evidence.awaitNode(hasContentDescription(evidence.string(R.string.shelf_look)))
         assertNull("unset progress shows the whole design", preview.viewer.construction)
         assertEquals("the workspace is the root", 1, RenderDiagnostics.liveEngines.get())
         evidence.assertHouseInsideFreeArea(preview, evidence.capture("01-house-unset", "visibleObjects" to first.visibleObjects), "01 house, progress unset")
@@ -115,7 +115,7 @@ class ProductFlowDeviceTest {
         val poseAtRest = preview.pose
 
         // 2. Open the shelf, then the progress editor from the stage name.
-        compose.onNode(hasContentDescription(evidence.string(R.string.shelf_stages))).performClick()
+        evidence.openStages(compose)
         val stageEditorButton = evidence.hasClickLabel(evidence.string(R.string.stages_set_where))
         evidence.awaitNode(stageEditorButton)
         compose.onNode(stageEditorButton).performClick()

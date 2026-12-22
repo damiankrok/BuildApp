@@ -83,7 +83,7 @@ class AdaptiveLayoutDeviceTest {
         assertTrue("the capture is landscape", shot.width > shot.height)
         evidence.assertHouseInsideFreeArea(preview, shot, "landscape house now")
 
-        compose.onNode(hasContentDescription(evidence.string(R.string.shelf_stages))).performClick()
+        evidence.openStages(compose)
         evidence.awaitNode(hasContentDescription(evidence.string(R.string.timeline_rule_description)))
         val fit = compose.onNode(hasContentDescription(evidence.string(R.string.tool_fit))).fetchSemanticsNode().boundsInRoot
         val rule = compose.onNode(hasContentDescription(evidence.string(R.string.timeline_rule_description))).fetchSemanticsNode().boundsInRoot

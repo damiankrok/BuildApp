@@ -342,17 +342,16 @@ class ReleaseCandidateDeviceTest {
             progress.returnToNow()
         }
 
-        // A single appearance route from the house, including the technical family.
-        evidence.openMenu(compose, evidence.string(R.string.tools_look))
-        val technical = hasText(evidence.string(R.string.look_group_technical)) and hasClickAction()
-        evidence.awaitNode(technical)
-        compose.onNode(technical).performClick()
-        val blueprint = hasText(evidence.string(R.string.look_blueprint)) and hasClickAction()
+        // The looks are the shelf's first pull: one row, applied at once, the shelf stays open.
+        compose.onNode(hasContentDescription(evidence.string(R.string.shelf_look))).performClick()
+        val blueprint = hasContentDescription(evidence.string(R.string.look_blueprint), substring = true) and hasClickAction()
         evidence.awaitNode(blueprint)
         compose.onNode(blueprint).performScrollTo().performClick()
         compose.waitUntil(5_000) { preview.viewer.presentation == PresentationMode.BLUEPRINT }
+        evidence.awaitNode(hasContentDescription(evidence.string(R.string.shelf_stages)))
         evidence.capture("05-appearance")
-        compose.onNode(hasContentDescription(evidence.string(R.string.pane_close))).performClick()
+        Espresso.pressBack()
+        evidence.awaitNode(hasContentDescription(evidence.string(R.string.shelf_look)))
         compose.runOnIdle { preview.setPresentation(PresentationMode.MODEL) }
 
         // Accessible zoom is a viewport action and needs neither a pinch nor the removed element list.
