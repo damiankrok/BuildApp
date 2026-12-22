@@ -296,7 +296,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         if (mode != PresentationMode.CINEMATIC) return
         val volume = com.buildplan.preview.presentation.CinematicLook.look(effects, weather).volume ?: return
         withContext(Dispatchers.Default) {
-            // The cloud deck, the spires and the springs are generated and packed here, never on the UI thread.
+            // The cloud deck, the rocks in it and their pictures are generated and packed here, never on the UI thread.
             com.buildplan.preview.render.SeaBuffers.warm()
             com.buildplan.preview.render.BackdropPixels.of(volume)
             com.buildplan.preview.render.SkyLight.of(volume)
@@ -381,6 +381,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                 loadPercent = 23
                 val house = result.scene
                 val presentation = withContext(Dispatchers.Default) {
+                    com.buildplan.preview.render.IslandBuffers.prepare(house, prefs.getString("plot."+house.key, null))
                     com.buildplan.preview.presentation.ScenePresentation.of(house,
                         savedPlot = prefs.getString("plot."+house.key, null)) { percent ->
                         viewModelScope.launch {

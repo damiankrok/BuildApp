@@ -13,7 +13,7 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class CinematicStartupTest {
-    /** Upload the cloud deck, the spires and the springs with the packaged materials, twice, on the device backend. */
+    /** Upload the cloud deck, the rocks and the Moon with the packaged materials, twice, on the device backend. */
     @Test fun createAndRecreateSkyWithTheDeviceBackend() {
         val assets = InstrumentationRegistry.getInstrumentation().targetContext.assets
         Filament.init()
@@ -30,11 +30,15 @@ class CinematicStartupTest {
             val air = material("atmosphere")
             val deck = material("sea")
             val stone = material("rock")
+            val leaf = material("leaves")
             repeat(2) {
-                val sky = Atmosphere(engine, scene, air, deck, stone)
+                val pictures = com.buildplan.preview.render.WorldPictures(engine)
+                val sky = Atmosphere(engine, scene, air, deck, stone, leaf, pictures)
                 engine.flushAndWait()
                 sky.destroy()
+                pictures.destroy()
             }
+            engine.destroyMaterial(leaf)
             engine.destroyMaterial(stone)
             engine.destroyMaterial(deck)
             engine.destroyMaterial(air)

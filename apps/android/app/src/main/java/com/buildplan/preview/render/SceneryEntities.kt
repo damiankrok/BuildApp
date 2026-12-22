@@ -2,7 +2,6 @@ package com.buildplan.preview.render
 
 import com.buildplan.preview.presentation.PresentationMode
 import com.buildplan.preview.presentation.Scenery
-import com.buildplan.preview.presentation.SceneryKind
 import com.buildplan.preview.presentation.SceneryPalette
 import com.buildplan.preview.presentation.SceneryTone
 import com.google.android.filament.Box
@@ -46,9 +45,7 @@ class SceneryEntities private constructor(
             instance.setParameter("metallic", 0f)
             instance.setParameter("reflectance", if (tone == SceneryTone.DARK) 0.5f else 0.2f)
             instance.setParameter("emissive", 0f, 0f, 0f)
-            val cliff = tone == SceneryTone.SHALE || tone == SceneryTone.GRANITE ||
-                tone == SceneryTone.SLATE || tone == SceneryTone.MOSS
-            instance.setParameter("pattern", if (cliff) -1f else 0f, scenery.groundY.toFloat(), 0f, 0f)
+            instance.setParameter("pattern", 0f, 0f, 0f, 0f)
             instance.setParameter("stylize", stylize[0], stylize[1], stylize[2], stylize[3])
         }
     }
@@ -58,12 +55,12 @@ class SceneryEntities private constructor(
         val changed = show != shown
         if (changed) {
             shown = show
-            for (e in entities) if (show) scene.addEntity(e) else scene.removeEntity(e)
+            for (e in entities) if (e != 0) { if (show) scene.addEntity(e) else scene.removeEntity(e) }
         }
         if (!show || placedClock == clockMs) return changed
         val tm = engine.transformManager
         for ((i, item) in scenery.items.withIndex()) {
-            if (placedClock != Long.MIN_VALUE && !item.moves) continue
+            if (entities[i] == 0 || placedClock != Long.MIN_VALUE && !item.moves) continue
             tm.setTransform(tm.getInstance(entities[i]), Scenery.matrix(Scenery.placementAt(item, clockMs), 1.0))
         }
         placedClock = clockMs
@@ -86,6 +83,7 @@ class SceneryEntities private constructor(
 
     fun destroy(engine: Engine, scene: Scene) {
         for (e in entities) {
+            if (e == 0) continue
             scene.removeEntity(e)
             engine.renderableManager.destroy(e)
             engine.transformManager.destroy(e)
@@ -105,6 +103,8 @@ class SceneryEntities private constructor(
             val buffers = ArrayList<Pair<VertexBuffer, IndexBuffer>>(scenery.items.size)
             for ((i, item) in scenery.items.withIndex()) {
                 val vertexCount = item.meshes.sumOf { it.positions.size / 3 }
+                // The rock under the lawn has a mesh and a material of its own (`IslandRock`).
+                if (vertexCount == 0) continue
                 val positions = FloatArray(vertexCount * 3)
                 val tangents = FloatArray(vertexCount * 4)
                 var at = 0
@@ -142,9 +142,7 @@ class SceneryEntities private constructor(
                 buffers.add(vb to ib)
 
                 val entity = EntityManager.get().create()
-                // Below grade the rock neither casts onto the lawn nor receives spill from path lights.
-                val aboveGrade = item.kind != SceneryKind.CLIFF
-                val builder = RenderableManager.Builder(ranges.size).lightChannel(1, aboveGrade)
+                val builder = RenderableManager.Builder(ranges.size).lightChannel(1, true)
                     .boundingBox(
                         Box(
                             (lo[0] + hi[0]) / 2f, (lo[1] + hi[1]) / 2f, (lo[2] + hi[2]) / 2f,
@@ -152,7 +150,7 @@ class SceneryEntities private constructor(
                         ),
                     )
                     .culling(true)
-                    .castShadows(aboveGrade)
+                    .castShadows(true)
                     .receiveShadows(true)
                 for ((slot, range) in ranges.withIndex()) {
                     builder.geometry(slot, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, range.second, range.third)
