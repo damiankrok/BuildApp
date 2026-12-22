@@ -28,7 +28,7 @@ internal class SeasonalRenderer(
 
     fun sync(state: ViewerState, shown: Set<String>, moving: Set<String>) {
         val snow = state.presentation == PresentationMode.CINEMATIC && state.weather.sky == SkyCondition.SNOW
-        for (b in batches) b.show((!b.snow || snow) && state.construction == null && !state.isIsolating &&
+        for (b in batches) b.show((!b.snow || snow) && !state.underConstruction && !state.isIsolating &&
             !state.presentation.seeThrough && b.id in shown && b.id !in moving)
     }
 

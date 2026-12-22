@@ -41,7 +41,15 @@ data class ViewerState(
     val effects: EffectsQuality = EffectsQuality.FULL,
     val weather: com.buildplan.preview.presentation.HouseWeather = com.buildplan.preview.presentation.HouseWeather(),
     val gardenStage: Boolean = false,
+    /**
+     * [construction] only leaves out what was lifted off a finished house to open a storey: the garden, the lamps and
+     * the season's trimmings stay as round the whole house.
+     */
+    val cutaway: Boolean = false,
 ) {
+    /** The house is being built: its garden and outdoor lamps are not there yet. */
+    val underConstruction: Boolean get() = construction != null && !cutaway
+
     val isIsolating: Boolean get() = isolatedObjectId != null
 
     /**

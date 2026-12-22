@@ -66,6 +66,13 @@ object PoseAnimation {
         )
     }
 
+    /** The free rectangle on its way with the camera: the same easing, so the two are one movement. */
+    fun lerp(from: ContentInsets, to: ContentInsets, t: Double): ContentInsets {
+        val k = ease(t)
+        fun edge(a: Int, b: Int) = Math.round(a + (b - a) * k).toInt()
+        return ContentInsets(edge(from.left, to.left), edge(from.top, to.top), edge(from.right, to.right), edge(from.bottom, to.bottom))
+    }
+
     /** The camera's own field of view, what a pose without a lens is drawn with (`OrbitCamera.fovDeg`'s default). */
     const val OWN_LENS_DEG = 45.0
 
