@@ -204,6 +204,7 @@
     "SNAPPED",
     "VALUE_LIMITED",
     "FINISH_RESET",
-    "ROOF_NOT_CLOSED"
+    "ROOF_NOT_CLOSED",
+    "EDITS_SKIPPED"
   ]
 }
