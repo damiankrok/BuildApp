@@ -72,8 +72,8 @@ export const ZONES: KindEditor = {
       ? []
       : [
           { key: 'move', shape: 'MOVE', at: at(mid, half), axes: [{ param: 'offset', axis: u, perMetre: 1, min: 0, max: mm(L - (a1 - a0)), step: STEP_M }, { param: 'sill', axis: { x: 0, y: 1, z: 0 }, perMetre: 1, min: 0, max: mm(Math.max(b0, top - (high - b0))), step: STEP_M }] },
-          { key: 'start', shape: 'SIDE', at: at(a0, half), axes: [{ param: 'offsetStart', axis: { x: -u.x, y: 0, z: -u.z }, perMetre: 1, min: mm(Math.min(0, LEAST_M - (a1 - a0))), max: mm(a0), step: STEP_M }] },
-          { key: 'end', shape: 'SIDE', at: at(a1, half), axes: [{ param: 'offsetEnd', axis: u, perMetre: 1, min: mm(Math.min(0, LEAST_M - (a1 - a0))), max: mm(L - a1), step: STEP_M }] },
+          { key: 'start', shape: 'SIDE', at: at(a0, half), axes: [{ param: 'offsetStart', axis: { x: -u.x, y: 0, z: -u.z }, perMetre: 1, min: Math.min(0, Math.ceil((LEAST_M - (a1 - a0)) * 1000 - 1e-6) / 1000), max: mm(a0), step: STEP_M }] },
+          { key: 'end', shape: 'SIDE', at: at(a1, half), axes: [{ param: 'offsetEnd', axis: u, perMetre: 1, min: Math.min(0, Math.ceil((LEAST_M - (a1 - a0)) * 1000 - 1e-6) / 1000), max: mm(L - a1), step: STEP_M }] },
           { key: 'top', shape: 'TOP', at: at(mid, high), axes: [{ param: 'height', axis: { x: 0, y: 1, z: 0 }, perMetre: 1, min: mm(Math.min(LEAST_M, high - b0)), max: mm(top - b0), step: STEP_M }] },
         ]
     return { target: id, kind: 'SURFACE_REGION', name: r.name ?? null, params, handles: handles.map((k) => ({ ...k, axes: k.axes.filter((x) => x.max - x.min > 1e-9) })).filter((k) => k.axes.length > 0), actions: [{ code: 'REMOVE' }], additions: [] }
