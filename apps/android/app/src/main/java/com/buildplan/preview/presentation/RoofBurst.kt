@@ -309,6 +309,16 @@ internal class RoofBurst private constructor(val cloud: Cloud, val bounds: Bound
                 fun v(c: Int) = p.at(p.region[t * 6 + c * 2], p.region[t * 6 + c * 2 + 1], 0.0)
                 sweep(v(0), v(1), v(2)) { at, _ -> if (n < 127) plane[at] = n.toByte() }
             }
+            // The planes stop a hand short of the ridge, under its cap: a piece that crosses it has not left the roof.
+            val laid = plane.copyOf()
+            for (k in GAP until nz - GAP) for (i in GAP until nx - GAP) {
+                val at = k * nx + i
+                if (laid[at] >= 0) continue
+                for (d in intArrayOf(1, nx)) {
+                    val a = (1..GAP).firstOrNull { laid[at - it * d] >= 0 } ?: continue
+                    if ((1..GAP - a + 1).any { laid[at + it * d] >= 0 }) plane[at] = laid[at - a * d]
+                }
+            }
             for (o in scene.objects) {
                 if (o.id == id || !o.hasGeometry || o.bounds.max.x < box.min.x || o.bounds.min.x > box.max.x || o.bounds.max.z < box.min.z || o.bounds.min.z > box.max.z) continue
                 val p = o.positions
@@ -323,7 +333,7 @@ internal class RoofBurst private constructor(val cloud: Cloud, val bounds: Bound
         /** The highest thing at ([x], [z]) that is not this roof. */
         fun under(x: Double, z: Double): Double = cell(x, z).let { if (it < 0) groundY else top[it].toDouble() }
 
-        companion object { const val STEP = 0.16; const val REACH = 3.0 }
+        companion object { const val STEP = 0.16; const val REACH = 3.0; const val GAP = 4 }
     }
 
     /** Sows the pieces over the tiles, each with its whole way worked out. Two builds of one roof are the same. */
@@ -334,6 +344,8 @@ internal class RoofBurst private constructor(val cloud: Cloud, val bounds: Bound
             val time by lazy(LazyThreadSafetyMode.NONE) { crossing(roof, at.x, at.z) }
         }
 
+        /** How fast the crest runs, metres a second: a piece leaves a little before or after it, in metres of roof. */
+        private val pace = (max(roof.size.x, roof.size.z) + 9.1) * 1000 / RoofRipple.DURATION_MS
         private val field: List<Tile>
         private val travel = if (roof.size.x > roof.size.z) Vec3(-1.0, 0.0, 0.0) else Vec3(0.0, 0.0, -1.0)
         val wind = travel * WIND
@@ -411,7 +423,7 @@ internal class RoofBurst private constructor(val cloud: Cloud, val bounds: Bound
             val k = if (parent != null) even(0.35, 0.8) else if (crumb) even(0.7, 2.2) else 0.22 + 0.3 * light
             val rest = size * 0.45 + 0.05
             val p = tile.at + n * (rest + 0.05 * random.nextDouble()) + side * even(-0.15, 0.15)
-            val born = tile.time + even(-0.05, 0.14)
+            val born = tile.time + even(-0.35, 1.0) / pace
             // The hop: until it comes down on a slope, or is past the eaves already.
             var t = 0.0
             var on: CoverPlane? = null
@@ -433,6 +445,8 @@ internal class RoofBurst private constructor(val cloud: Cloud, val bounds: Bound
                 t += TICK
                 val q = slid(t)
                 val under = land.slope(q.x, q.z)
+                // Off a dormer onto the slope below it: a fall like any other.
+                if (under != null && under !== plane && land.height(under, q.x, q.z) < q.y - 0.3) break
                 // A stack or a dormer in the way, or the valley of another slope: it ends there.
                 if (under != null && (under !== plane || land.under(q.x, q.z) > q.y + 0.35)) return piece(p, born, v, k, t1, t, t, size, plane.normal)
                 if (under == null) break
@@ -450,6 +464,7 @@ internal class RoofBurst private constructor(val cloud: Cloud, val bounds: Bound
                 if (q.y <= land.groundY + 0.01) return t
                 // The first hand's breadth past the eaves is still the gutter's and the verge's.
                 if (t > from + 0.12 && q.y <= land.under(q.x, q.z)) return t
+                if (t > from + 0.05 && land.slope(q.x, q.z)?.let { q.y <= land.height(it, q.x, q.z) } == true) return t
             }
             return t
         }
@@ -465,7 +480,7 @@ internal class RoofBurst private constructor(val cloud: Cloud, val bounds: Bound
                 if (from == null) {
                     val t = tile()
                     val v = t.normal * even(0.9, 2.0) + Vec3.UP * even(0.5, 1.4) + travel * even(0.0, 1.2)
-                    out += piece(t.at + t.normal * 0.15, t.time + even(0.0, 0.12), v, even(1.8, 2.8), NEVER, NEVER, even(2.2, 3.8), even(0.55, 1.0), Vec3(0.0, even(0.05, 0.12), 1.0))
+                    out += piece(t.at + t.normal * 0.15, t.time + even(0.0, 0.9) / pace, v, even(1.8, 2.8), NEVER, NEVER, even(2.2, 3.8), even(0.55, 1.0), Vec3(0.0, even(0.05, 0.12), 1.0))
                 } else {
                     val a = Vec3(from[0].toDouble(), from[1].toDouble(), from[2].toDouble())
                     val v0 = Vec3(from[4].toDouble(), from[5].toDouble(), from[6].toDouble())
@@ -500,12 +515,12 @@ internal class RoofBurst private constructor(val cloud: Cloud, val bounds: Bound
                     if (under == null) { s = fall(s) { flight(wind, p, v, k, 1.0, it) }; break }
                     if (q.y <= land.height(under, q.x, q.z) + 0.02) break
                 }
-                out += piece(p, t.time + even(-0.06, 0.12), v, k, NEVER, NEVER, s, size, Vec3(1.0, 1.0, 0.0))
+                out += piece(p, t.time + even(-0.4, 0.9) / pace, v, k, NEVER, NEVER, s, size, Vec3(1.0, 1.0, 0.0))
             }
             repeat(min(MOST_VEILS, (area * 0.42).roundToInt().coerceAtLeast(12))) {
                 val t = anywhere()
                 val v = t.normal * even(0.8, 1.9) + Vec3.UP * even(0.2, 1.0) + travel * even(0.0, 1.0)
-                out += piece(t.at + t.normal * 0.12, t.time + even(-0.02, 0.10), v, even(2.0, 3.2), NEVER, NEVER, even(0.8, 1.5), even(0.28, 0.55), Vec3(0.0, even(0.08, 0.2), 0.8))
+                out += piece(t.at + t.normal * 0.12, t.time + even(-0.1, 0.7) / pace, v, even(2.0, 3.2), NEVER, NEVER, even(0.8, 1.5), even(0.28, 0.55), Vec3(0.0, even(0.08, 0.2), 0.8))
             }
             return shuffled(out)
         }

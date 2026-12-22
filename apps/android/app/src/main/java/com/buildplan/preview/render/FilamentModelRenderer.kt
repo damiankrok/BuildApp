@@ -963,8 +963,7 @@ class FilamentModelRenderer(
     /** Whether a wave on roof [id] can throw anything: the cinematic look with the whole house on its plot. */
     private fun throwsOff(id: String): Boolean {
         val state = currentState ?: return false
-        return state.presentation == PresentationMode.CINEMATIC && sceneryShown && !state.isIsolating && !state.underConstruction &&
-            id in visibleNow && id !in roofBuildsNow
+        return com.buildplan.preview.presentation.BurstWaves.stands(state, sceneryShown, visibleNow, roofBuildsNow.keys, id)
     }
 
     /** v3.56.0: where the objects coming into view or answering a touch stand now (`presentation.ObjectLift`). */

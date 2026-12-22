@@ -1,5 +1,6 @@
 package com.buildplan.preview.render
 
+import com.buildplan.preview.presentation.BurstWaves
 import com.buildplan.preview.presentation.RoofBurst
 import com.buildplan.preview.presentation.RoofCoverBatch
 import com.buildplan.preview.presentation.RoofRipple
@@ -29,10 +30,8 @@ internal class RoofBurstRenderer(private val engine: Engine, private val scene: 
     private inner class Draw(val key: Key, val of: Buffers) {
         val instance: MaterialInstance = material(of.burst.cloud.kind).createInstance()
         val entity = EntityManager.get().create()
-        var startMs = -1L
-        /** Pieces the crest had not reached when the wave was cut short never leave. */
-        var untilS = NEVER
-        var touched = false
+        var wave: BurstWaves.Wave? = null
+            private set
         private var dose: RoofBurst.Dose? = null
         private var depth = 0f
 
@@ -46,13 +45,13 @@ internal class RoofBurstRenderer(private val engine: Engine, private val scene: 
             if (b.cloud.kind != RoofBurst.Kind.CHUNKS) instance.setParameter("ground", groundY)
         }
 
-        fun launch(start: Long, byHand: Boolean, dose: RoofBurst.Dose, depthM: Float, light: WorldLight, now: Long) {
+        fun launch(wave: BurstWaves.Wave, dose: RoofBurst.Dose, depthM: Float, light: WorldLight, now: Long) {
             val cloud = of.burst.cloud
             val count = cloud.drawn(if (cloud.kind == RoofBurst.Kind.CHUNKS) dose.solid else dose.soft)
             if (count == 0) return
             val rm = engine.renderableManager
             rm.setGeometryAt(rm.getInstance(entity), 0, RenderableManager.PrimitiveType.TRIANGLES, of.vertices, of.indices, 0, count)
-            startMs = start; untilS = NEVER; touched = byHand; this.dose = dose; depth = depthM
+            this.wave = wave; this.dose = dose; depth = depthM
             shine(light)
             clock(now)
             scene.addEntity(entity)
@@ -68,15 +67,16 @@ internal class RoofBurstRenderer(private val engine: Engine, private val scene: 
         /** The wave's own time, seconds; the draw leaves the scene when its last piece has gone. */
         fun clock(now: Long) {
             val d = dose ?: return
-            val t = (now - startMs) / 1000f
+            val w = wave ?: return
+            val t = w.age(now)
             if (t > of.burst.cloud.lasts) { stop(); return }
             val last = if (d.snow) (if (of.burst.cloud.kind == RoofBurst.Kind.CHUNKS) depth else -depth) else 1f
-            instance.setParameter("burst", t, d.size, untilS, last)
+            instance.setParameter("burst", t, d.size, w.untilS, last)
         }
 
         fun stop() {
-            if (startMs < 0) return
-            startMs = -1
+            if (wave == null) return
+            wave = null
             scene.removeEntity(entity)
         }
 
@@ -101,8 +101,7 @@ internal class RoofBurstRenderer(private val engine: Engine, private val scene: 
     private val made = HashMap<Key, List<Buffers>>()
     private val draws = ArrayList<Draw>()
     private var shone: WorldLight? = null
-    private var lastTouchedMs = Long.MIN_VALUE
-    private var ownProgress = RoofRipple.REST
+    private val waves = BurstWaves()
     private var lookedMs = Long.MIN_VALUE / 2
 
     fun open(scene: ModelScene, tiles: Map<String, RoofCoverBatch>, groundY: Double) {
@@ -137,57 +136,36 @@ internal class RoofBurstRenderer(private val engine: Engine, private val scene: 
     }
 
     /**
-     * Follow the waves on [roof]: its own at [progress], or with [waves] those a finger started, each of which throws.
+     * Follow the waves on [roof]: its own at [progress], or with [touched] those a finger started, each of which throws.
      * [dose] is what the weather gives one wave (null: a dry roof throws nothing), [standing] says whether a roof is
      * there to throw from. [now] is the frame clock. True when a frame is needed.
      */
-    fun update(roof: String?, progress: Float, waves: RoofWaves?, dose: (Boolean) -> RoofBurst.Dose?, depthM: Float, standing: (String) -> Boolean, sun: WorldLight?, now: Long): Boolean {
+    fun update(roof: String, progress: Float, touched: RoofWaves?, dose: (Boolean) -> RoofBurst.Dose?, depthM: Float, standing: (String) -> Boolean, sun: WorldLight?, now: Long): Boolean {
         // The light is renewed after the waves are asked about: for that one frame the last one does.
         val light = sun ?: shone
         // Between waves only a look now and then whether the weather asks for buffers of its own.
-        val awake = progress != RoofRipple.REST || ownProgress != RoofRipple.REST || waves != null || now - lookedMs !in 0 until LOOK_MS
-        if (awake) lookedMs = now
-        val here = if (awake && roof != null && light != null && standing(roof)) roof else null
-        val worth = here?.let { dose(true) }
-        val ready = if (here != null && worth != null) buffers(Key(here, worth.snow)) else null
-        if (here != null && worth != null && ready != null && light != null) {
-            if (waves != null) {
-                for (i in 0 until MOST_WAVES) {
-                    val start = waves.start(i) ?: break
-                    if (start > now || start <= lastTouchedMs) continue
-                    lastTouchedMs = start
-                    // Made only now, too late for this wave: the next one throws.
-                    if (now - start < LATE_MS) throwOff(Key(here, worth.snow), ready, start, true, worth, depthM, light, now)
-                }
-            } else if (progress != RoofRipple.REST && (ownProgress == RoofRipple.REST || progress < ownProgress)) {
-                val start = now - (progress * RoofRipple.DURATION_MS).toLong()
-                if (now - start < LATE_MS) dose(false)?.let { throwOff(Key(here, it.snow), ready, start, false, it, depthM, light, now) }
-            }
+        if (progress != RoofRipple.REST || touched != null || waves.busy || now - lookedMs !in 0 until LOOK_MS) {
+            lookedMs = now
+            val worth = if (light != null && standing(roof)) dose(touched != null) else null
+            val ready = worth?.let { buffers(Key(roof, it.snow)) }
+            // A wave that comes before the buffers are made throws nothing; the next one does.
+            for (w in waves.follow(roof.takeIf { ready != null }, progress, touched, now)) if (worth != null && light != null) for (b in ready.orEmpty()) free(Key(roof, worth.snow), b).launch(w, worth, depthM, light, now)
         }
-        val own = if (waves == null) progress else RoofRipple.REST
-        // The roof's own wave gives way to a finger or a card over the house: what it has not reached stays where it is.
-        if (own == RoofRipple.REST && ownProgress != RoofRipple.REST) for (d in draws) if (d.startMs >= 0 && !d.touched && d.untilS == NEVER) {
-            val t = (now - d.startMs) / 1000f
-            if (t < CUT_S) d.untilS = t
-        }
-        ownProgress = own
         var active = false
-        for (d in draws) if (d.startMs >= 0) {
+        for (d in draws) if (d.wave != null) {
             active = true
             if (!standing(d.key.roof)) { d.stop(); continue }
             if (light != null && light !== shone) d.shine(light)
             d.clock(now)
         }
-        shone = light
+        if (light != null) shone = light
         return active
     }
 
-    private fun throwOff(key: Key, ready: List<Buffers>, start: Long, byHand: Boolean, dose: RoofBurst.Dose, depthM: Float, light: WorldLight, now: Long) {
-        for (b in ready) {
-            val free = draws.firstOrNull { it.of === b && it.startMs < 0 }
-                ?: if (draws.count { it.of === b } < MOST_WAVES + 1) Draw(key, b).also(draws::add) else draws.filter { it.of === b }.minBy { it.startMs }.also { it.stop() }
-            free.launch(start, byHand, dose, depthM, light, now)
-        }
+    /** A draw of [b] at rest, a new one, or the one longest under way. */
+    private fun free(key: Key, b: Buffers): Draw {
+        val all = draws.filter { it.of === b }
+        return all.firstOrNull { it.wave == null } ?: if (all.size <= BurstWaves.MOST) Draw(key, b).also(draws::add) else all.minBy { it.wave?.startMs ?: 0L }.also { it.stop() }
     }
 
     fun release() {
@@ -200,8 +178,7 @@ internal class RoofBurstRenderer(private val engine: Engine, private val scene: 
         model = null
         covers = emptyMap()
         shone = null
-        lastTouchedMs = Long.MIN_VALUE
-        ownProgress = RoofRipple.REST
+        waves.clear()
     }
 
     fun destroy() {
@@ -211,11 +188,7 @@ internal class RoofBurstRenderer(private val engine: Engine, private val scene: 
     }
 
     private companion object {
-        const val MOST_WAVES = 5
-        const val LATE_MS = 450L
         const val LOOK_MS = 500L
-        const val NEVER = 1_000f
-        const val CUT_S = RoofRipple.DURATION_MS / 1000f - 0.1f
         /** After the glass (4, 5), the solid before the soft. */
         const val SOLID = 5
         const val SOFT = 6
