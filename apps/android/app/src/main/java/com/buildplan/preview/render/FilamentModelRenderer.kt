@@ -116,6 +116,12 @@ class FilamentModelRenderer(
     private var airMaterial: Material? = null
     private var seaMaterial: Material? = null
     private var rockMaterial: Material? = null
+    private var leafMaterial: Material? = null
+    private val worldPictures = WorldPictures(engine)
+    private val islandRock = IslandRock(engine, filamentScene, worldPictures, ::loadMaterial)
+    /** The light of the island's own materials, renewed whenever the key light is set or the wandering sun turns. */
+    private var worldLook: PresentationLook? = null
+    private var worldLight: com.buildplan.preview.presentation.WorldLight? = null
     private val plumeMaterial = loadMaterial("materials/plume.filamat")
     private val lineMaterial: Material = loadMaterial("materials/line.filamat")
     private val colorGrading: ColorGrading = ColorGrading.Builder().toneMapper(ToneMapper.ACESLegacy()).build(engine)
@@ -341,6 +347,8 @@ class FilamentModelRenderer(
         if (!sunShadows) sunDriftDeg = 0.0
         val sunNow = if (sunShadows) com.buildplan.preview.presentation.SunDrift.rotated(look.sunDirection, sunDriftDeg) else look.sunDirection
         lights.setDirection(sun, sunNow[0], sunNow[1], sunNow[2])
+        worldLook = look
+        worldLight = null
     }
 
     /**
@@ -823,12 +831,20 @@ class FilamentModelRenderer(
             val material = airMaterial ?: loadMaterial("materials/atmosphere.filamat").also { airMaterial = it }
             val sea = seaMaterial ?: loadMaterial("materials/sea.filamat").also { seaMaterial = it }
             val stone = rockMaterial ?: loadMaterial("materials/rock.filamat").also { rockMaterial = it }
-            atmosphere = Atmosphere(engine, filamentScene, material, sea, stone)
+            val leaf = leafMaterial ?: loadMaterial("materials/leaves.filamat").also { leafMaterial = it }
+            atmosphere = Atmosphere(engine, filamentScene, material, sea, stone, leaf, worldPictures)
         }
         val aerial = island != null && !editing
         if (aerial != aerialVolume) lastCamera = null
         aerialVolume = aerial
-        val air = atmosphere?.update(island, uploadedScene?.bounds?.radius ?: 1.0, state.weather, clockMs, nowMs) ?: false
+        val radius = uploadedScene?.bounds?.radius ?: 1.0
+        val light = worldLight ?: worldLook?.let {
+            val sun = if (sunShadows) com.buildplan.preview.presentation.SunDrift.rotated(it.sunDirection, sunDriftDeg) else it.sunDirection
+            com.buildplan.preview.presentation.WorldLight.of(it, sun, state.presentation == PresentationMode.CINEMATIC &&
+                state.weather.sky == com.buildplan.preview.presentation.SkyCondition.SNOW).also { l -> worldLight = l }
+        }
+        val sky = atmosphere?.update(island, radius, state.weather, light, clockMs, nowMs) ?: false
+        val air = islandRock.update(if (show) estate?.garden else null, radius, light, atmosphere?.deckTop, clockMs) || sky
         val building = warming || (state.underConstruction && !state.gardenStage)
         val reveal = show && !editing && !building
         val lotChanged = estate?.update(reveal,
@@ -1041,6 +1057,7 @@ class FilamentModelRenderer(
         val d = com.buildplan.preview.presentation.SunDrift.rotated(sunBase, wanted)
         val lights = engine.lightManager
         lights.setDirection(lights.getInstance(sunEntity), d[0], d[1], d[2])
+        worldLight = null
         return true
     }
 
@@ -1104,7 +1121,7 @@ class FilamentModelRenderer(
                 this.distance = (distance + bounds.radius * 0.82).toFloat()
                 height = deck[1]
                 heightFalloff = 1.6f / span
-                density = 5.5f / (com.buildplan.preview.presentation.CloudSea.RADIUS.toFloat() * span)
+                density = 0.104f / span
                 maximumOpacity = 1f
                 color = floatArrayOf(1f, 1f, 1f)
                 fogColorFromIbl = true
@@ -1168,7 +1185,7 @@ class FilamentModelRenderer(
 
         val (near, normalFar) = orbit.clipPlanes(pose)
         // Keep the outer skyline within the orthographic clip volume too.
-        val skyRange = if (aerialVolume) 28.0 * 1.76 * (uploadedScene?.bounds?.radius ?: 1.0) else 0.0
+        val skyRange = if (aerialVolume) (com.buildplan.preview.presentation.CloudSea.RADIUS + 12.0) * 1.76 * (uploadedScene?.bounds?.radius ?: 1.0) else 0.0
         val far = maxOf(normalFar, pose.distance + maxOf(72.0, skyRange))
         val aspect = if (viewportHeight > 0) viewportWidth.toDouble() / viewportHeight.toDouble() else 1.0
         when (pose.projection) {
@@ -1327,6 +1344,7 @@ class FilamentModelRenderer(
         serviceMeshes.clear()
         atmosphere?.destroy()
         atmosphere = null
+        islandRock.destroy()
         smoke?.destroy(engine, filamentScene)
         smoke = null
         model?.let { entities ->
@@ -1387,9 +1405,12 @@ class FilamentModelRenderer(
         engine.destroyMaterial(translucentMaterial)
         airMaterial?.let { engine.destroyMaterial(it) }
         airMaterial = null
+        worldPictures.destroy()
         seaMaterial?.let { engine.destroyMaterial(it) }
         seaMaterial = null
         rockMaterial?.let { engine.destroyMaterial(it) }
+        leafMaterial?.let { engine.destroyMaterial(it) }
+        leafMaterial = null
         rockMaterial = null
         engine.destroyMaterial(plumeMaterial)
         engine.destroyMaterial(piecesMaterial)
