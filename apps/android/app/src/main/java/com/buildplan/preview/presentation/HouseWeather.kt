@@ -34,8 +34,12 @@ data class HouseWeather(
     }
 }
 
-internal data class WeatherStation(val code: String, val name: String, val lat: Double, val lon: Double)
-internal data class Observation(val time: Instant, val sky: SkyCondition) {
+internal data class WeatherStation(val code: String, val name: String, val lat: Double, val lon: Double) {
+    val at get() = GeoPoint(lat, lon)
+}
+
+/** [fall]: how hard it rains or snows, 0..1, from the report's own "light" and "heavy". */
+internal data class Observation(val time: Instant, val sky: SkyCondition, val fall: Float = HouseWeather.USUAL_FALL) {
     fun currentAt(now: Instant) = time >= now.minusSeconds(7200) && time <= now.plusSeconds(300)
 }
 
@@ -60,13 +64,8 @@ internal object HouseClimate {
     )
 
     fun nearest(lat: Double, lon: Double): WeatherStation? {
-        val rad = PI / 180
-        fun distance(s: WeatherStation): Double {
-            val h = sin((lat - s.lat) * rad / 2).pow(2) +
-                cos(lat * rad) * cos(s.lat * rad) * sin((lon - s.lon) * rad / 2).pow(2)
-            return 12742 * asin(sqrt(h.coerceIn(0.0, 1.0)))
-        }
-        return stations.minByOrNull(::distance)?.takeIf { distance(it) <= 100 }
+        val here = GeoPoint(lat, lon)
+        return stations.minByOrNull { it.at.distanceTo(here) }?.takeIf { it.at.distanceTo(here) <= 100 }
     }
 
     /** A disclosed reference when the owner has not chosen a weather station. */
@@ -114,6 +113,12 @@ internal object HouseClimate {
             fields.any { it.startsWith("FEW") || it.startsWith("SCT") || it in listOf("CAVOK", "NSC", "SKC", "CLR", "NCD") } -> SkyCondition.CLEAR
             else -> return null
         }
-        return Observation(date.toInstant(ZoneOffset.UTC), condition).takeIf { it.currentAt(now) }
+        val falling = when (condition) {
+            SkyCondition.SNOW -> fields.first(snow::matches)
+            SkyCondition.RAIN -> fields.first(rain::matches)
+            else -> null
+        }
+        val fall = when (falling?.first()) { '-' -> 0.32f; '+' -> 1f; else -> HouseWeather.USUAL_FALL }
+        return Observation(date.toInstant(ZoneOffset.UTC), condition, fall).takeIf { it.currentAt(now) }
     }
 }

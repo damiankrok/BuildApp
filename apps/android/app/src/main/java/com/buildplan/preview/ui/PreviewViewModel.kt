@@ -344,7 +344,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         noteInteraction(System.currentTimeMillis())
     }
 
-    internal val climate = ClimateSettings(prefs)
+    internal val climate = ClimateSettings(prefs) { application.assets.open("weather/gauges.txt").bufferedReader().use { it.readText() } }
 
     private suspend fun prepareSky(
         weather: com.buildplan.preview.presentation.HouseWeather,

@@ -104,7 +104,7 @@ internal fun <T> GlassChoices(items: List<T>, selected: T, title: (T) -> Int, on
 private const val APPROXIMATE = Manifest.permission.ACCESS_COARSE_LOCATION
 
 @SuppressLint("MissingPermission") // The check is also repeated if the permission was revoked during the request.
-private suspend fun nearby(context: Context): Location? {
+internal suspend fun nearby(context: Context): Location? {
     if (ContextCompat.checkSelfPermission(context, APPROXIMATE) != PackageManager.PERMISSION_GRANTED) return null
     val lm = context.getSystemService(LocationManager::class.java) ?: return null
     return withTimeoutOrNull(12_000) {
@@ -151,6 +151,9 @@ internal fun ClimatePanel(settings: ClimateSettings, onClose: () -> Unit, modifi
             WeatherSlider(settings, Modifier.padding(horizontal = Space.m).padding(top = Space.s))
             val motion = LocalMotionPolicy.current
             AnimatedVisibility(settings.live, enter = motion.foldEnter(), exit = motion.foldExit()) { LiveWeather(settings) }
+            AnimatedVisibility(!settings.live, enter = motion.foldEnter(), exit = motion.foldExit()) {
+                SnowSlider(settings, Modifier.padding(horizontal = Space.l).padding(top = Space.m))
+            }
         }
     }
 }
@@ -418,7 +421,7 @@ private fun LiveWeather(settings: ClimateSettings) {
         when {
             point == null -> notice = R.string.climate_denied
             station == null -> notice = R.string.climate_far
-            else -> settings.follow(station)
+            else -> settings.follow(station, GeoPoint(point.latitude, point.longitude))
         }
         locate = false
     }
@@ -437,7 +440,8 @@ private fun LiveWeather(settings: ClimateSettings) {
                 Row(Modifier.fillMaxWidth().heightIn(min = Sizes.touch).clip(RoundedCornerShape(15.dp))
                     .background(glassFill()).clickable(role = Role.DropdownList) { menu = true }.padding(horizontal = Space.m),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Text(settings.station?.name ?: stringResource(R.string.climate_pick), Modifier.weight(1f), color = glassInk(),
+                    // The city is named only when it was picked; with the phone's own place the button on the left stands for it.
+                    Text(settings.station?.name?.takeIf { settings.here == null } ?: stringResource(R.string.climate_pick), Modifier.weight(1f), color = glassInk(),
                         style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Icon(ShellIcons.chevronDown, null, tint = glassMuted(), modifier = Modifier.size(Sizes.iconSmall))
                 }
@@ -447,37 +451,169 @@ private fun LiveWeather(settings: ClimateSettings) {
                             menu = false
                             locate = false
                             notice = 0
-                            settings.follow(station)
+                            settings.follow(station, null)
                         })
                     }
                 }
             }
         }
         val report = settings.report
+        val rain = settings.rain
+        val snow = settings.snow
         val station = settings.station
-        Text(
-            when {
-                locate -> stringResource(R.string.climate_searching)
-                notice != 0 -> stringResource(notice)
-                station == null -> stringResource(R.string.climate_live_hint)
-                report != null -> stringResource(R.string.climate_reading, station.name, stringResource(report.sky.label()),
-                    DateTimeFormatter.ofPattern("HH:mm").format(report.time.atZone(ZoneId.systemDefault())))
-                settings.loading -> stringResource(R.string.climate_fetch)
-                else -> stringResource(R.string.climate_unavailable)
-            },
-            style = MaterialTheme.typography.labelLarge, color = glassInk(), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-        )
+        val hour = remember { DateTimeFormatter.ofPattern("HH:mm") }
+        fun at(time: java.time.Instant) = hour.format(time.atZone(ZoneId.systemDefault()))
+        val any = report != null || rain != null || snow != null
+        val state = when {
+            locate -> R.string.climate_searching
+            notice != 0 -> notice
+            station == null -> R.string.climate_live_hint
+            any -> 0
+            settings.loading -> R.string.climate_fetch
+            else -> R.string.climate_unavailable
+        }
+        Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+            if (state != 0) Text(stringResource(state), style = MaterialTheme.typography.labelLarge, color = glassInk())
+            else if (station != null) {
+                // Each line names its own station and hour: they are three measurements, not one.
+                if (report != null) Measured(stringResource(R.string.climate_sky), stringResource(report.sky.label()), station.name, at(report.time))
+                if (rain != null) Measured(stringResource(R.string.climate_rainfall),
+                    stringResource(if (rain.mm > 0f) R.string.climate_rainfall_value else R.string.climate_rainfall_none, polish(rain.mm)) +
+                        (rain.celsius?.let { " · " + stringResource(R.string.climate_celsius, polish(it)) } ?: ""), rain.gauge, at(rain.time))
+                if (snow != null) Measured(stringResource(R.string.climate_cover), depth(snow.second.cm), snow.first.name, at(snow.second.time))
+            }
+        }
         Text(stringResource(R.string.climate_privacy), style = MaterialTheme.typography.bodySmall, color = glassMuted())
     }
 }
+
+private val POLISH = java.util.Locale.forLanguageTag("pl")
+
+private fun polish(value: Float) = "%.1f".format(POLISH, value + 0f)
+
+@Composable
+private fun depth(cm: Float) = when {
+    cm <= 0f -> stringResource(R.string.climate_cover_none)
+    cm < 1f -> stringResource(R.string.climate_cover_trace)
+    else -> stringResource(R.string.climate_cover_value, cm.roundToInt())
+}
+
+/** One measurement: what, how much, and under it who measured and when. */
+@Composable
+private fun Measured(what: String, value: String, where: String, time: String) {
+    Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { }, verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(what, color = glassInk(), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(stringResource(R.string.climate_measured, where, time), color = glassMuted(), style = MaterialTheme.typography.bodySmall,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Text(value, Modifier.padding(start = Space.s), color = glassInk(), textAlign = TextAlign.End, maxLines = 1,
+            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.SemiBold))
+    }
+}
+
+/**
+ * The snow on the ground by hand: a drift that grows to the right, filled as far as the finger pushed it. Fine near
+ * nothing and coarse when deep, because the first centimetres are the ones that show.
+ */
+@Composable
+private fun SnowSlider(settings: ClimateSettings, modifier: Modifier) {
+    val view = LocalView.current
+    val motion = LocalMotionPolicy.current
+    val cm = settings.cover
+    val label = stringResource(R.string.climate_cover)
+    val said = depth(cm)
+    var finger by remember { mutableStateOf<Float?>(null) }
+    val knob = animateFloatAsState(finger ?: snowPlace(cm), if (finger != null) snap() else motion.settle(), label = "snowKnob")
+    fun push(at: Float, done: Boolean) {
+        val next = snowDepth(at)
+        if (next != settings.cover) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        settings.lay(next, done)
+    }
+    val send by rememberUpdatedState(::push)
+    val accent = glassAction()
+    val empty = glassFill()
+    val line = glassLine()
+    Column(modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().clearAndSetSemantics { }, verticalAlignment = Alignment.CenterVertically) {
+            Text(label, Modifier.weight(1f), color = glassInk(), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(said, color = if (cm > 0f) glassInk() else glassMuted(), maxLines = 1,
+                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"))
+        }
+        Canvas(
+            Modifier.fillMaxWidth().height(Sizes.touch)
+                .semantics {
+                    contentDescription = label
+                    stateDescription = said
+                    progressBarRangeInfo = ProgressBarRangeInfo(snowPlace(cm), 0f..1f)
+                    setProgress { send(it.coerceIn(0f, 1f), true); true }
+                }
+                .pointerInput(Unit) {
+                    val inset = KNOB.toPx()
+                    fun place(x: Float) = ((x - inset) / (size.width - 2 * inset)).coerceIn(0f, 1f)
+                    awaitEachGesture {
+                        val down = awaitFirstDown()
+                        var moved = false
+                        val drag = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ -> change.consume(); moved = true }
+                        if (!moved) {
+                            if (currentEvent.changes.none { it.isConsumed }) send(place(down.position.x), true)
+                            return@awaitEachGesture
+                        }
+                        var last = place(drag?.position?.x ?: down.position.x)
+                        finger = last
+                        horizontalDrag(down.id) { change ->
+                            change.consume()
+                            last = place(change.position.x)
+                            finger = last
+                            send(last, false)
+                        }
+                        send(last, true)
+                        finger = null
+                    }
+                },
+        ) {
+            val inset = KNOB.toPx()
+            val foot = size.height * 0.5f + 7.dp.toPx()
+            val span = size.width - 2 * inset
+            val k = knob.value
+            // The drift's top: it rises to the right in soft, uneven swells.
+            fun top(t: Float) = foot - 3.dp.toPx() - 17.dp.toPx() * t - 2.2f.dp.toPx() * sin(t * 15f + 0.6f) * (0.35f + 0.65f * t)
+            fun drift(to: Float) = Path().apply {
+                moveTo(inset, foot)
+                val steps = 48
+                for (i in 0..steps) { val t = to * i / steps; lineTo(inset + span * t, top(t)) }
+                lineTo(inset + span * to, foot)
+                close()
+            }
+            drawPath(drift(1f), empty)
+            if (k > 0.004f) drawPath(drift(k), Color.White)
+            drawLine(line, Offset(inset, foot), Offset(size.width - inset, foot), 2.dp.toPx(), StrokeCap.Round)
+            drawCircle(accent, KNOB.toPx() * 0.78f, Offset(inset + span * k, foot))
+            drawCircle(Color.White, KNOB.toPx() * 0.26f, Offset(inset + span * k, foot))
+        }
+    }
+}
+
+private val KNOB = 13.dp
+
+/** Whole centimetres to 10, then by fives. */
+internal fun snowDepth(at: Float): Float {
+    val cm = HouseWeather.MOST_COVER * at * at
+    return if (cm < 10f) cm.roundToInt().toFloat() else (cm / 5).roundToInt() * 5f
+}
+
+internal fun snowPlace(cm: Float): Float = sqrt((cm / HouseWeather.MOST_COVER).coerceIn(0f, 1f))
 
 /** The dial's face, and its step in minutes. */
 private val DIAL_SIZE = 152.dp
 private const val DIAL_STEP = 5
 
-/** Draw below controls. Only the draw pass observes the clock. No bitmap reads or per-drop animations. */
+/**
+ * Rain, snow and mist in front of the house, below the controls. Only the draw pass observes the clock. No bitmap reads
+ * or per-drop animations. [fall], 0..1, is how hard it falls: more drops, larger flakes.
+ */
 @Composable
-internal fun WeatherLayer(sky: SkyCondition, moving: Boolean) {
+internal fun WeatherLayer(sky: SkyCondition, fall: Float, moving: Boolean) {
     if (sky == SkyCondition.FOG) {
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(
             Color(0x446D829A), Color(0x27DDE5EE), Color(0x9CC3D5DE),
@@ -501,13 +637,31 @@ internal fun WeatherLayer(sky: SkyCondition, moving: Boolean) {
     }
     Canvas(Modifier.fillMaxSize()) {
         val t = elapsed.floatValue
-        for (i in 0 until 116) {
-            val speed = 0.75f + (i % 7) * 0.07f
-            val fy = (i * 0.414214f + t * speed * (if (snow) 0.12f else 0.88f)) % 1f
-            val x = ((i * 0.618034f + 1f - fy * 0.21f) % 1f) * size.width
-            val y = fy * size.height
-            if (snow) drawCircle(Color(0xA6F5FBFF), (0.6f + i % 4 * 0.35f).dp.toPx(), Offset(x, y))
-            else drawLine(Color(0x56E0F5FF), Offset(x, y), Offset(x - 2.dp.toPx(), y + 9.dp.toPx()), 0.7.dp.toPx())
+        val strength = fall.coerceIn(0f, 1f)
+        if (snow) {
+            // Three depths: small and slow far away, a few large soft ones close to the eye. Each sways on its own.
+            val count = (46 + 150 * strength).toInt()
+            for (i in 0 until count) {
+                val near = if (i % 13 == 0) 1f else if (i % 4 == 0) 0.45f else 0f
+                val speed = (0.05f + 0.10f * near) * (0.8f + (i % 7) * 0.07f) * (0.75f + 0.5f * strength)
+                val fy = (i * 0.414214f + t * speed) % 1f
+                val sway = sin(t * (0.5f + i % 5 * 0.11f) + i * 1.7f) * (0.008f + 0.02f * near)
+                val x = ((i * 0.618034f + 1f - fy * (0.06f + 0.10f * strength) + sway) % 1f) * size.width
+                val r = (0.7f + i % 4 * 0.3f + 2.4f * near * (0.6f + 0.5f * strength)).dp.toPx()
+                val at = Offset(x, fy * (size.height + 2 * r) - r)
+                if (near == 1f) drawCircle(Color(0x33F5FBFF), r * 1.55f, at)
+                drawCircle(Color(if (near == 1f) 0x7AF5FBFF else 0xB4F5FBFF), r, at)
+            }
+        } else {
+            val count = (40 + 140 * strength).toInt()
+            val long = 6.dp.toPx() + 8.dp.toPx() * strength
+            for (i in 0 until count) {
+                val speed = 0.75f + (i % 7) * 0.07f
+                val fy = (i * 0.414214f + t * speed * (0.7f + 0.35f * strength)) % 1f
+                val x = ((i * 0.618034f + 1f - fy * 0.21f) % 1f) * size.width
+                val y = fy * size.height
+                drawLine(Color(0x56E0F5FF), Offset(x, y), Offset(x - 2.dp.toPx(), y + long), 0.7.dp.toPx())
+            }
         }
     }
 }
