@@ -8,6 +8,8 @@ import { boxOf, dormerWalls, ENVELOPE_TAG, lengthOf, refusal } from './wall-push
 
 const STEP_M = 0.05
 const LOWEST_M = 2.2
+/** Under the roof the outside walls may be no more than a kerb. */
+const LOWEST_KNEE_M = 0.3
 /** Down from the top of a storey: what is within this of it belongs to its top. */
 const TOP_ZONE_M = 0.7
 
@@ -24,6 +26,8 @@ function valueOf(model: CanonicalBuildingModel, level: Level): number {
   return Number.isFinite(low) ? Math.round(low * 1000) / 1000 : level.height
 }
 
+const lowestOf = (model: CanonicalBuildingModel, level: Level): number => (above(model, level).length > 0 ? LOWEST_M : LOWEST_KNEE_M)
+
 const memo = new WeakMap<CanonicalBuildingModel, Map<string, { value: number; min: number; max: number }>>()
 
 export function levelHeight(model: CanonicalBuildingModel, levelId: string): { value: number; min: number; max: number } | null {
@@ -35,7 +39,7 @@ export function levelHeight(model: CanonicalBuildingModel, levelId: string): { v
   if (!r) {
     const value = valueOf(model, level)
     const holds = (v: number): boolean => checked(model, raised(model, level, value, v - value)).ok
-    r = { value, min: reach(holds, value, Math.min(value, Math.max(LOWEST_M, value - 1)), STEP_M), max: reach(holds, value, value + 1.5, STEP_M) }
+    r = { value, min: reach(holds, value, Math.min(value, Math.max(lowestOf(model, level), value - 1)), STEP_M), max: reach(holds, value, value + 1.5, STEP_M) }
     own.set(levelId, r)
   }
   return r
@@ -45,7 +49,8 @@ export function setLevelHeight(model: CanonicalBuildingModel, levelId: string, v
   const level = model.levels.find((l) => l.id === levelId)
   if (!level) return refusal('UNKNOWN_TARGET', levelId)
   const value = valueOf(model, level)
-  if (v < LOWEST_M - 1e-6 && v < value) return refusal('OUT_OF_RANGE', levelId, LOWEST_M)
+  const lowest = lowestOf(model, level)
+  if (v < lowest - 1e-6 && v < value) return refusal('OUT_OF_RANGE', levelId, lowest)
   return raised(model, level, value, v - value)
 }
 

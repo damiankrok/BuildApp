@@ -1,7 +1,7 @@
 /** Openings and what fills them: windows, doors, gates and plain passages; one sheet for the hole and its unit. */
 import { applyCommand } from '@buildapp/commands'
 import { nominalExtent, openingHeadRange, openingLeaves, physicalCore, resolveWallTopology, type CanonicalBuildingModel, type Door, type Opening, type SashOperation, type Wall, type Window } from '@buildapp/model'
-import { checked, lowestTop, wallTops } from './check.js'
+import { checked, lowestTop, reach, wallTops } from './check.js'
 import type { Addition, EditResult, KindEditor, Values } from './editor.js'
 import { freshId } from './ids.js'
 import { lookIn, materialOf, materialWith } from './look.js'
@@ -85,6 +85,21 @@ function roomFor(model: CanonicalBuildingModel, o: Opening, raked = false): Room
           if (x.sill >= span.max - 1e-6) top = Math.min(top, x.sill - MARGIN_M)
           else bottom = Math.max(bottom, r.max + MARGIN_M)
         }
+      }
+    }
+    // a wall that ends on this one
+    const line = lineOfWall(w)
+    for (const x of model.walls) {
+      if (x.id === w.id || x.levelId !== w.levelId) continue
+      const k = lineOfWall(x)
+      if (Math.abs(dotOf(k.u, line.u)) > 1e-6) continue
+      for (const p of [x.start, x.end]) {
+        const s = outOf(line, p)
+        if (s > 0.05 || s < -w.thickness - 0.05) continue
+        const t = alongOf(line, p)
+        const q = t - x.thickness * dotOf(k.n, line.u)
+        if (Math.max(t, q) <= a0 + 0.02) lo = Math.max(lo, Math.min(a0, Math.max(t, q)))
+        else if (Math.min(t, q) >= a1 - 0.02) hi = Math.min(hi, Math.max(a1, Math.min(t, q)))
       }
     }
     // where the head would meet a slope
@@ -413,7 +428,7 @@ function renamed(model: CanonicalBuildingModel, from: string, to: string): Canon
 
 // --- the sheet --------------------------------------------------------------------------------------------------------
 
-const param = (key: string, group: EditParam['group'], value: number, min: number, max: number, step = 0.01): EditParam => ({ key, group, type: 'LENGTH', value: mm(value), min: mm(Math.min(min, value)), max: mm(Math.max(max, value)), step })
+const param = (key: string, group: EditParam['group'], value: number, min: number, max: number, step = 0.01): EditParam => ({ key, group, type: 'LENGTH', value: mm(value), min: Math.min(up(min), mm(value)), max: Math.max(down(max), mm(value)), step })
 
 export const OPENINGS: KindEditor = {
   takes: (model, id) => hitOf(model, id) !== null,
@@ -431,8 +446,7 @@ export const OPENINGS: KindEditor = {
     // under a slope, and wherever the reckoning and the check differ, the check has the word
     const settle = (far: number, values: (v: number) => Values): number => {
       if (far < 1e-6 || holds(values(far))) return far
-      for (let v = Math.floor(far / step) * step; v > 1e-6; v -= step) if (holds(values(v))) return mm(v)
-      return 0
+      return reach((v) => holds(values(v)), 0, far, step)
     }
     left = settle(left, (v) => ({ offset: mm(o.offset - v) }))
     right = settle(right, (v) => ({ offset: mm(o.offset + v) }))
@@ -476,7 +490,7 @@ export const OPENINGS: KindEditor = {
     const headAt = (t: number): number => o.sill + (o.head?.kind === 'RAKED' ? o.height + ((t - o.offset) / o.width) * (o.head.heightFar - o.height) : o.height)
     const mid = o.offset + o.width / 2
     const centre = { offset: snapsAlong(model, h, left, right) }
-    const axisOf = (p: string, axis: Vec3, perMetre: number, min: number, max: number, snaps?: number[]): EditHandle['axes'][number] => ({ param: p, axis, perMetre, min: mm(min), max: mm(max), step: STEP_M, ...(snaps && snaps.length > 0 ? { snaps } : {}) })
+    const axisOf = (p: string, axis: Vec3, perMetre: number, min: number, max: number, snaps?: number[]): EditHandle['axes'][number] => ({ param: p, axis, perMetre, min: up(min), max: down(max), step: STEP_M, ...(snaps && snaps.length > 0 ? { snaps } : {}) })
     const vertical: Vec3 = { x: 0, y: 1, z: 0 }
     const handles: EditHandle[] = [
       {
