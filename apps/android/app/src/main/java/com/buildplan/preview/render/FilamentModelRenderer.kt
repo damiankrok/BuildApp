@@ -1605,7 +1605,6 @@ class FilamentModelRenderer(
         indirectLight?.let { engine.destroyIndirectLight(it) }
         skybox?.let { engine.destroySkybox(it) }
         stages.destroy()
-        wet.destroy()
         bursts.destroy()
         snow.destroy()
         engine.destroyMaterial(opaqueMaterial)
@@ -1625,6 +1624,7 @@ class FilamentModelRenderer(
         plants.destroy()
         engine.destroyMaterial(plantMaterial)
         engine.destroyMaterial(lineMaterial)
+        wet.destroy()
         facadeTexture?.let { engine.destroyTexture(it) }
         facadeTexture = null
         roomTexture?.let { engine.destroyTexture(it) }
