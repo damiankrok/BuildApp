@@ -65,7 +65,7 @@ internal class ExteriorLighting(
     companion object {
         const val KELVIN = 2700f
 
-        fun of(scene: ModelScene, scenery: Scenery?): ExteriorLighting {
+        fun of(scene: ModelScene, scenery: Scenery?, planted: PlantBed = scenery?.planting ?: PlantBed()): ExteriorLighting {
             val roofs = scene.objects.filter { it.hasGeometry && it.parts.any { part ->
                 part.part == GeometryPart.ROOF || part.part == GeometryPart.ROOF_PLANE
             } }
@@ -129,12 +129,11 @@ internal class ExteriorLighting(
                 }
             }
             if (scenery != null) {
-                val trees = scenery.items.filter { it.kind == SceneryKind.TREE }
-                    .mapNotNull { it.motion as? SceneryMotion.Sway }
+                val trees = planted.plants.filter { it.kind.tree }
+                    .map { Vec3(scenery.centreX + it.x, scenery.groundY, scenery.centreZ + it.z) }
                 // One tree on each side, seen from the entrance. Leave the far edge of the garden in shadow.
                 for (side in listOf(-1, 1)) {
-                    val tree = trees.filter { (it.x - scenery.centreX) * side > 0 }.maxByOrNull { it.z } ?: continue
-                    val root = Vec3(tree.x, tree.y, tree.z)
+                    val root = trees.filter { (it.x - scenery.centreX) * side > 0 }.maxByOrNull { it.z } ?: continue
                     // Light the front of the crown from outside its drip line. Keep lenses off paving.
                     val foot = listOf(1.0, 0.55, 0.0, -0.5).asSequence()
                         .map { root + Vec3(-side * 0.92, 0.0, it).normalized() * 1.38 }

@@ -16,7 +16,7 @@ import kotlin.math.sqrt
 
 /**
  * v3.57.0 (OWNER: "zrób 2" — the model on its base, with trees and little people): the scenery round the house. A
- * round base of lawn like a model's on a table, a path of stepping slabs to the entrance, trees and bushes that sway,
+ * round base of lawn like a model's on a table, a path of stepping slabs to the entrance, the first trees and bushes,
  * a resident walking the terrace, a dog running round the house and a cat by the door — the little people in the
  * "big head, small body" manner the owner asked for.
  *
@@ -47,15 +47,12 @@ class SceneryMesh(val tone: SceneryTone, val positions: FloatArray, val normals:
     }
 }
 
-enum class SceneryKind { BASE, CLIFF, PATH, TREE, BUSH, RESIDENT, DOG, CAT }
+enum class SceneryKind { BASE, CLIFF, PATH, RESIDENT, DOG, CAT }
 
 /** How an item stands or moves; every motion is a function of the house's own clock. */
 sealed interface SceneryMotion {
     /** Standing at ([x], [y], [z]), facing [yawDeg] (0 faces +z). */
     data class Still(val x: Double, val y: Double, val z: Double, val yawDeg: Double = 0.0) : SceneryMotion
-
-    /** Rooted at ([x], [y], [z]) and leaning in the wind: up to [amountDeg], one sway in [periodMs], from [phase]. */
-    data class Sway(val x: Double, val y: Double, val z: Double, val amountDeg: Double, val periodMs: Long, val phase: Double) : SceneryMotion
 
     /** Walking to and fro between two points at [speed] m/s, pausing [pauseMs] at each end to turn round. */
     data class Walk(val ax: Double, val az: Double, val bx: Double, val bz: Double, val y: Double, val speed: Double, val pauseMs: Long) : SceneryMotion
@@ -85,6 +82,10 @@ class Scenery(
 ) {
     /** The plot all this stands on, or null for a scenery put together by hand. */
     internal var plot: Plot? = null
+        private set
+
+    /** What grows here until the owner plants a garden of their own. Drawn by `render.PlantLayer`, apart from the lawn. */
+    internal var planting = PlantBed()
         private set
 
     companion object {
@@ -202,6 +203,7 @@ class Scenery(
             fun free(x: Double, z: Double, clear: Double): Boolean =
                 plot.inside(x-cx, z-cz, clear*0.5) &&
                 (driveway?.distanceTo(x, z) ?: 99.0) > 3.4 && placed.none { hypot(it.first - x, it.second - z) < clear } && (pathAxis?.distanceTo(x, z) ?: Double.MAX_VALUE) > PATH_WIDTH_M / 2.0 + 1.3
+            val planting = ArrayList<Plant>()
             var k = 0
             var trees = 0
             while (trees < TREES && k < 60) {
@@ -217,15 +219,9 @@ class Scenery(
                 val z = cz + r * sin(theta)
                 if (!free(x, z, 3.0)) continue
                 placed.add(x to z)
-                val size = 0.75 + 0.4 * hash01(k * 7 + 2)
-                val conifer = hash01(k * 11 + 5) < 0.3
-                items.add(
-                    SceneryItem(
-                        SceneryKind.TREE,
-                        if (conifer) SceneryShapes.conifer(size) else SceneryShapes.tree(size),
-                        SceneryMotion.Sway(x, groundY, z, amountDeg = if (conifer) 1.4 else 2.2, periodMs = 3_600L + (hash01(k * 13) * 1_800).toLong(), phase = hash01(k * 17) * 2.0 * PI),
-                    ),
-                )
+                // Counted in metres from the centre, as the plants the owner puts in are.
+                planting += Plant(if (hash01(k * 11 + 5) < 0.3) PlantKind.CONIFER else PlantKind.LEAFY, x - cx, z - cz,
+                    0.75 + 0.4 * hash01(k * 7 + 2), (hash01(k * 29 + 7) * 360).toInt().toDouble(), k)
                 trees++
             }
             var bushes = 0
@@ -237,10 +233,10 @@ class Scenery(
                 k++
                 if (r <= runRadius(theta) + 0.8 || !free(x, z, 1.6)) continue
                 placed.add(x to z)
-                items.add(SceneryItem(SceneryKind.BUSH, SceneryShapes.bush(0.8 + 0.4 * hash01(k * 19)), SceneryMotion.Sway(x, groundY, z, 1.2, 2_900L, hash01(k * 23) * 2.0 * PI)))
+                planting += Plant(PlantKind.SHRUB, x - cx, z - cz, 0.8 + 0.4 * hash01(k * 19), (hash01(k * 31 + 7) * 360).toInt().toDouble(), k)
                 bushes++
             }
-            return Scenery(items, cx, cz, radius, groundY, pathAxis).also { it.plot = plot }
+            return Scenery(items, cx, cz, radius, groundY, pathAxis).also { it.plot = plot; it.planting = PlantBed(planting) }
         }
 
         /** What a terrace is laid with: its covering's finish when it has one, else its own. */
@@ -281,7 +277,6 @@ class Scenery(
         /** Where [item] is at [clockMs] of the house's clock. */
         fun placementAt(item: SceneryItem, clockMs: Long): SceneryPlacement = when (val m = item.motion) {
             is SceneryMotion.Still -> SceneryPlacement(m.x, m.y, m.z, m.yawDeg)
-            is SceneryMotion.Sway -> SceneryPlacement(m.x, m.y, m.z, 0.0, leanDeg = m.amountDeg * sin(2.0 * PI * clockMs / m.periodMs + m.phase))
             is SceneryMotion.Sit -> SceneryPlacement(m.x, m.y, m.z, m.yawDeg, breathe = 1.0 + 0.025 * sin(2.0 * PI * clockMs / 3_200.0))
             is SceneryMotion.Walk -> {
                 val length = hypot(m.bx - m.ax, m.bz - m.az)
@@ -385,7 +380,7 @@ class PathAxis(val startX: Double, val startZ: Double, val dirX: Double, val dir
 
 /**
  * The shapes, each in its own frame: its foot at the origin, up +y, facing +z. Low-poly and round — a toy's shapes:
- * the resident is half head, the trees are balls on sticks.
+ * the resident is half head. The plants are in [PlantShapes].
  */
 object SceneryShapes {
     /** A mesh under construction: triangles with a normal per vertex, each wound to face the way its normals point. */
@@ -567,32 +562,6 @@ object SceneryShapes {
                 z += 0.75
             }
         },
-    )
-
-    /** A round tree, [size] times 4.2 m tall: a trunk and three balls of leaves. */
-    fun tree(size: Double): List<SceneryMesh> = listOf(
-        mesh(SceneryTone.TRUNK) { post(0.0, 0.0, 0.0, 1.7 * size, 0.17 * size, 0.11 * size) },
-        mesh(SceneryTone.LEAF) {
-            ball(0.0, 2.7 * size, 0.0, 1.25 * size, 1.15 * size, 1.25 * size, 12, 7)
-            ball(-0.75 * size, 2.2 * size, 0.35 * size, 0.8 * size, lon = 10, lat = 6)
-        },
-        mesh(SceneryTone.LEAF_LIGHT) { ball(0.6 * size, 3.25 * size, -0.3 * size, 0.85 * size, lon = 10, lat = 6) },
-    )
-
-    /** A conifer, [size] times 4.6 m tall: a short trunk and three cones. */
-    fun conifer(size: Double): List<SceneryMesh> = listOf(
-        mesh(SceneryTone.TRUNK) { post(0.0, 0.0, 0.0, 0.8 * size, 0.14 * size, 0.12 * size) },
-        mesh(SceneryTone.LEAF) {
-            post(0.0, 0.0, 0.6 * size, 2.4 * size, 1.15 * size, 0.0, 10)
-            post(0.0, 0.0, 1.9 * size, 3.6 * size, 0.9 * size, 0.0, 10)
-        },
-        mesh(SceneryTone.LEAF_LIGHT) { post(0.0, 0.0, 3.1 * size, 4.6 * size, 0.6 * size, 0.0, 10) },
-    )
-
-    /** A bush: two balls of leaves on the lawn. */
-    fun bush(size: Double): List<SceneryMesh> = listOf(
-        mesh(SceneryTone.LEAF) { ball(0.0, 0.45 * size, 0.0, 0.7 * size, 0.55 * size, 0.7 * size) },
-        mesh(SceneryTone.LEAF_LIGHT) { ball(0.45 * size, 0.6 * size, 0.2 * size, 0.45 * size) },
     )
 
     /**
