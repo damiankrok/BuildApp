@@ -110,7 +110,8 @@ class Scenery(
                 SceneryShapes.Builder(SceneryTone.SOIL).box(-plot.west, -BASE_THICK_M, -plot.rear, plot.east, -0.07, plot.front).build(),
             )
             items.add(SceneryItem(SceneryKind.BASE, base, SceneryMotion.Still(cx, groundY, cz)))
-            items.add(SceneryItem(SceneryKind.CLIFF, FloatingIsland.meshes(plot), SceneryMotion.Still(cx, groundY, cz)))
+            // The rock is a mesh of its own, made off this thread and drawn by `render.IslandRock`; the item says where it stands.
+            items.add(SceneryItem(SceneryKind.CLIFF, emptyList(), SceneryMotion.Still(cx, groundY, cz)))
 
             val terraces = scene.objects.filter { it.kind == "terrace" && it.hasGeometry && !it.bounds.isEmpty }
             // what a terrace is laid with: its covering's finish when it has one, else its own
