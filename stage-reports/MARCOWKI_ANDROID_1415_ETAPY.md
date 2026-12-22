@@ -37,12 +37,16 @@ Wejście i „Odtwórz budowę” idą: wykop, ławy, ściany fundamentowe, zasy
 - Wykop to prawdziwa bryła. Niewidoczne wieczko zapisuje tylko głębię, więc trawnik i skała wyspy nie wchodzą w dziurę. Działa z każdą wyspą, także z nową z 1414.
 - Pustaki, tynki i beton rysuje jeden materiał na tych samych ścianach. Układ cegieł liczy się od początku ściany i od każdego otworu. Nie ma dodatkowej geometrii, więc dotyk i identyfikatory są te same.
 - Który pokój jest za licem ściany, mówi mały rzut kondygnacji.
-- Działka to najwyżej 7 rysowań i ok. 12 tys. trójkątów. W spoczynku nic nie liczy się co klatkę.
+- Działka to najwyżej 7 rysowań i ok. 15 tys. trójkątów. W spoczynku nic nie liczy się co klatkę.
 - Wymiary ław (60 × 40 cm), ścian fundamentowych, skarpy i pustaka to założenia pokazowe, nie projekt konstrukcji.
 
 ## Sprawdzenie
 
-- 867 testów JVM: 864 przeszły, 3 pominięte, 0 błędów. Lint: 0 błędów, 44 ostrzeżenia. Testy urządzeniowe się kompilują, nie były uruchamiane.
+- Na `main` z nową wyspą: 872 testy JVM, 869 przeszło, 3 pominięte, 0 błędów. Lint: 0 błędów, 44 ostrzeżenia. Testy urządzeniowe się kompilują, nie były uruchamiane.
+- Nowe testy sprawdzają: nazwy kosztów z ogonkami i bez, kolejność, niezależność ogrodu, cele pokojowe, wykop w granicach działki (także przyciętej, okrągłej i ciasnej), ławy pod ścianami ośmiu domów, liczbę trójkątów i to, że „wszystko zapłacone” daje dom taki jak dotąd.
+- Wygląd obejrzany w podglądzie Filamenta na komputerze, z tym samym kodem geometrii i materiałów: wykop, ławy, ściany fundamentowe, płyta, mury, wykończenia pokoi, ocieplenie, śnieg, noc, działka z cięciami, trzy domy oraz nowa wyspa. Skała nie wchodzi w wykop, a brzeg ziemi kruszy się nad nią.
+- **W aplikacji nie widziano jeszcze niczego.** Jedyne uruchomienie na emulatorze przerwało się na ekranie ładowania. Do zobaczenia: każdy stan, animacja wejścia, wiersz pod kwotą i czytelność na telefonie. Czasu klatki nie mierzono.
+- Tekstura ziemi miała ten sam błąd wysyłania mniejszych poziomów, który wyszedł przy wyspie 1414. Poprawione przed uruchomieniem.
 
 ## Czego brakuje
 
