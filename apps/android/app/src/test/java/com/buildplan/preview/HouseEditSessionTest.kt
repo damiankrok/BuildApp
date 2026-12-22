@@ -31,6 +31,7 @@ internal class ScriptedEditor : HouseEditor {
     val done = ArrayList<Edit>()
     var refuse: (Edit) -> EditRefusal? = { null }
     var goes: List<String> = emptyList()
+    var plot = listOf("TERRACE", "WALL")
     /** Held back until completed; then every answer waits for it. */
     var gate: CompletableDeferred<Unit>? = null
     var previewGate: CompletableDeferred<Unit>? = null
@@ -40,7 +41,7 @@ internal class ScriptedEditor : HouseEditor {
     override fun open(scene: ModelScene) = Unit
     override fun close() { status.value = EditorStatus.Closed }
     override suspend fun inspect(target: String) = sheets[target]
-    override suspend fun additions() = listOf("TERRACE", "WALL")
+    override suspend fun additions() = plot
     override suspend fun preview(edit: Edit): EditPreview? {
         asked += edit
         previewGate?.await()
