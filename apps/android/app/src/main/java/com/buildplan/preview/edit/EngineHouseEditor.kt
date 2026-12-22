@@ -297,16 +297,13 @@ class EngineHouseEditor(
     // Changes
     // -----------------------------------------------------------------------
 
-    override suspend fun apply(edit: Edit) = change("APPLY", mapOf("edit" to json(edit))) { it + 1 }
-    override suspend fun undo() = change("UNDO") { it - 1 }
-    override suspend fun redo() = change("REDO") { it + 1 }
-    override suspend fun reset() = change("RESET") { 0 }
+    override suspend fun apply(edit: Edit) = change("APPLY", mapOf("edit" to json(edit)))
+    override suspend fun undo() = change("UNDO")
+    override suspend fun redo() = change("REDO")
+    override suspend fun reset() = change("RESET")
 
-    /**
-     * [edits]: how many edits the house has afterwards, by which a restarted engine is asked whether it had already
-     * done it. In the session's own scope: whoever asked may leave, the house is changed all the same.
-     */
-    private suspend fun change(op: String, fields: Map<String, JsonElement> = emptyMap(), edits: (Int) -> Int): EditOutcome {
+    /** In the session's own scope: whoever asked may leave, the house is changed all the same. */
+    private suspend fun change(op: String, fields: Map<String, JsonElement> = emptyMap()): EditOutcome {
         val h = withContext(here) { house } ?: return EditOutcome.Failed
         return scope.async {
             if (shown.value is EditorStatus.Opening) shown.first { it !is EditorStatus.Opening }
@@ -316,7 +313,7 @@ class EngineHouseEditor(
                 overtake()
                 var ended: EditorStatus? = null
                 try {
-                    carryOut(h, op, fields, edits(h.state.editCount))
+                    carryOut(h, op, fields)
                 } catch (e: Lost) {
                     ended = EditorStatus.Unavailable(e.problem)
                     EditOutcome.Failed
@@ -330,15 +327,16 @@ class EngineHouseEditor(
     /** The editor cannot go on. */
     private class Lost(val problem: EditorProblem) : Exception()
 
-    private suspend fun carryOut(h: House, op: String, fields: Map<String, JsonElement>, expected: Int): EditOutcome {
-        val before = h.state
+    private suspend fun carryOut(h: House, op: String, fields: Map<String, JsonElement>): EditOutcome {
+        val before = h.state.revision
         var falls = 0
+        var refusal: EditRefusal? = null
         while (true) {
             val reply = try {
                 val link = connect(h)
-                // It had saved the change before it fell: the replay is the answer.
-                if (falls > 0 && h.state.editCount == expected && expected != before.editCount) null
-                else if (falls == TRIES) return EditOutcome.Failed
+                // The revision is on the disk with the edits. If it has grown, the change was saved before the fall.
+                if (falls > 0 && h.state.revision > before) null
+                else if (falls == TRIES) return refusal?.let { EditOutcome.Refused(it) } ?: EditOutcome.Failed
                 else link.ask(op, patience.changeMs, fields)
             } catch (e: EngineGone) {
                 letGo(h)
@@ -353,9 +351,14 @@ class EngineHouseEditor(
             }
             if (reply != null) {
                 reply.refusal?.let {
-                    if (it.code == EngineLink.INTERNAL && withContext(io) { files.isFull() }) throw Lost(EditorProblem.STORAGE)
-                    return EditOutcome.Refused(it)
+                    if (it.code != EngineLink.INTERNAL) return EditOutcome.Refused(it)
+                    if (withContext(io) { files.isFull() }) throw Lost(EditorProblem.STORAGE)
+                    // Something of its own went wrong, perhaps halfway: what it holds is no longer sure, the disk is.
+                    refusal = it
+                    letGo(h)
+                    falls = TRIES
                 }
+                if (refusal != null) continue
                 h.state = stateOf(reply) ?: throw Lost(EditorProblem.STOPPED)
             }
             if (stage.present(h.key, sceneOf(h))) {

@@ -67,6 +67,7 @@ class HouseEditorSessionTest {
         lateinit var work: File
         var edits = 0
         var undone = 0
+        var revision = 0
 
         init {
             thread(isDaemon = true) {
@@ -84,7 +85,7 @@ class HouseEditorSessionTest {
         }
 
         fun answer(request: JsonObject) = when (request.op) {
-            "OPEN" -> { edits = log.takeIf { it.isFile }?.readText()?.trim()?.toInt() ?: 0; if (edits > 0) save(); state(request) }
+            "OPEN" -> { log.takeIf { it.isFile }?.readText()?.split(' ')?.let { edits = it[0].toInt(); revision = it[1].toInt(); write() }; state(request) }
             "APPLY" -> { edits++; undone = 0; save(); state(request) }
             "UNDO" -> { edits--; undone++; save(); state(request) }
             "REDO" -> { edits++; undone--; save(); state(request) }
@@ -96,8 +97,9 @@ class HouseEditorSessionTest {
         }
 
         val log get() = File(work, EditFiles.EDITS)
-        fun save() { log.writeText("$edits"); if (edits > 0) File(work, EditFiles.SCENE).writeText("scene of $edits edits") }
-        fun state(request: JsonObject) = say(request, """"state":{"revision":${edits + undone},"editCount":$edits,"canUndo":${edits > 0},"canRedo":${undone > 0},"scene":${if (edits > 0) "\"scene.json\"" else "null"},"changed":[],"created":[],"removed":[],"notices":[],"select":null}""")
+        fun save() { revision++; write() }
+        private fun write() { log.writeText("$edits $revision"); if (edits > 0) File(work, EditFiles.SCENE).writeText("scene of $edits edits") }
+        fun state(request: JsonObject) = say(request, """"state":{"revision":$revision,"editCount":$edits,"canUndo":${edits > 0},"canRedo":${undone > 0},"scene":${if (edits > 0) "\"scene.json\"" else "null"},"changed":[],"created":[],"removed":[],"notices":[],"select":null}""")
         fun say(request: JsonObject, body: String) = events.onLine("""{"id":${request.getValue("id")},"ok":true,$body}""")
         fun refuse(request: JsonObject, code: String) = events.onLine("""{"id":${request.getValue("id")},"ok":false,"refusal":{"code":"$code","limit":2.5}}""")
         fun die() { over = true; events.onGone("crash") }
@@ -209,6 +211,15 @@ class HouseEditorSessionTest {
         assertEquals(0, (editor.status.value as EditorStatus.Ready).state.editCount)
     }
 
+    @Test fun `an engine that trips over an edit is replaced and the owner is told`() = run {
+        ready()
+        editor.apply(wall(1.0))
+        onRequest = { e, r -> if (r.op == "APPLY") { e.edits = 40; e.refuse(r, "INTERNAL"); true } else false }
+        assertEquals("INTERNAL", (editor.apply(wall(2.0)) as EditOutcome.Refused).refusal.code)
+        assertEquals("what the first one held in its hands is not trusted", 2, engines.size)
+        assertEquals(1, (editor.status.value as EditorStatus.Ready).state.editCount)
+    }
+
     @Test fun `an engine that dies before it saved an edit does it again after its restart`() = run {
         ready()
         editor.apply(wall(1.0))
@@ -218,7 +229,7 @@ class HouseEditorSessionTest {
         assertEquals(2, done.state.editCount)
         assertEquals(2, engines.size)
         assertEquals(listOf("OPEN", "APPLY"), engines[1].asked.map { it.op })
-        assertEquals("2", engines[1].log.readText())
+        assertEquals("2 2", engines[1].log.readText())
     }
 
     @Test fun `an engine that dies after it saved an edit is not asked for it twice`() = run {
@@ -330,7 +341,7 @@ class HouseEditorSessionTest {
         // delivered anew: the edits are the engine's to put back
         assertEquals(Standing.Stale, files.standing(scene.key, "another"))
         // an edit the note does not know of (the app died in between)
-        File(files.dir(scene.key), EditFiles.EDITS).writeText("2")
+        File(files.dir(scene.key), EditFiles.EDITS).writeText("2 2")
         assertEquals(Standing.Stale, files.standing(scene.key, delivered.contentHash))
         run(stage = Stage(delivered)) {
             editor.replay(scene)
@@ -357,7 +368,7 @@ class HouseEditorSessionTest {
             assertTrue(stage.shown.isEmpty())
             assertEquals(EditorStatus.Closed, editor.status.value)
         }
-        assertEquals("1", File(files.dir(scene.key), EditFiles.EDITS).readText())
+        assertEquals("1 1", File(files.dir(scene.key), EditFiles.EDITS).readText())
     }
 
     @Test fun `a key never leaves its folder`() {
