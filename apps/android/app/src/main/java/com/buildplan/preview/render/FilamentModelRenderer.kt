@@ -1915,11 +1915,11 @@ class ModelEntities(
         ): ModelEntities {
             val entities = ArrayList<ObjectEntity>(scene.objects.size)
             val byEntity = HashMap<Int, String>(scene.objects.size * 3)
-            val owners = com.buildplan.preview.scene.FacadeBands.owners(scene)
+            val owners = presentation.bands
             val bands = mutableMapOf<Int, String>()
 
             // Derived once per model, the same way the view model derives which elements open.
-            val motions = OpeningMotion.allOf(scene)
+            val motions = presentation.motions
             for (obj in scene.objects) {
                 if (!obj.hasGeometry) continue
                 // A door, window or rooflight that opens: the parts its bundle says move are drawn by one renderable per
@@ -1929,7 +1929,7 @@ class ModelEntities(
                 val movingPart = BooleanArray(obj.parts.size) { it in trim || motion != null && it in motion.movingParts }
                 // v3.58.0: an element laid as pieces (a deck's boards, a terrace's slabs) says of every vertex which piece
                 // it belongs to, and its piece parts are drawn by the `pieces` material, which moves each as one
-                val pieceData = if (pieces !== opaque) com.buildplan.preview.presentation.Pieces.dataOf(obj) else null
+                val pieceData = if (pieces !== opaque) presentation.pieces[obj.id] else null
                 val positions = presentation.joins.aligned[obj.id] ?: obj.positions
                 val vertexBuffer = buildVertexBuffer(engine, positions, obj.tangents, obj.vertexCount, pieceData)
                 val indexBuffer = buildIndexBuffer(engine, obj.vertexCount)

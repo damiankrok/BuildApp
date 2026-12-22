@@ -419,7 +419,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                 beforePlot = null
                 manualRoof = null
                 // The doors and windows that open in this model start closed.
-                val motions = com.buildplan.preview.presentation.OpeningMotion.allOf(model)
+                val motions = preparedPresentation(model)?.motions ?: com.buildplan.preview.presentation.OpeningMotion.allOf(model)
                 operable = motions.keys
                 twoWay = motions.filterValues { it.hasAlternate }.keys
                 openedSecondWay.clear()

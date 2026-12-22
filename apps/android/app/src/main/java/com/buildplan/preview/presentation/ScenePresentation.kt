@@ -26,6 +26,10 @@ class ScenePresentation private constructor(
     internal val facadeLightmap: FacadeLightmap?,
     /** Milliseconds spent deriving the edges and the covering on this device. */
     val buildMillis: Long,
+    /** What the upload has to know of every part, found here on the worker, not on the UI thread while it uploads (1414). */
+    internal val motions: Map<String, OpeningMotion>,
+    internal val bands: Map<String, Map<Int, String>>,
+    internal val pieces: Map<String, FloatArray>,
 ) {
     val coverByObject: Map<String, RoofCoverBatch> = roofCovers.associateBy { it.objectId }
 
@@ -73,8 +77,11 @@ class ScenePresentation private constructor(
             val joins = RoofJunctions(scene)
             val rooms = RoomIrradiance.bake(scene, lamps, joins)
             onStep(72)
+            val motions = OpeningMotion.allOf(scene)
+            val bands = com.buildplan.preview.scene.FacadeBands.owners(scene)
+            val pieces = scene.objects.filter { it.hasGeometry }.mapNotNull { o -> Pieces.dataOf(o)?.let { o.id to it } }.toMap()
             return ScenePresentation(edges, covers, scenery, contact, services, lamps, joins, rooms, garden, SeasonalDetails(scene), exterior,
-                FacadeLightmap.bake(scene, exterior), (System.nanoTime() - started) / 1_000_000)
+                FacadeLightmap.bake(scene, exterior), (System.nanoTime() - started) / 1_000_000, motions, bands, pieces)
         }
     }
 }
