@@ -514,10 +514,11 @@ internal class SnowBody(private val grid: SnowGrid, private val label: Int, priv
         /** The depth the shape is made for, metres: what the normals are true at. */
         const val USUAL = 0.2
 
-        /** The lip, row by row: how far out, how high (below 0: under the surface it lies on), where it looks, light. */
+        /** The lip, row by row: how far out, how high (below 0: under the surface it lies on), where it looks, light. The last reaches
+         * down past the thickness of a roof's tiles: seen from the side their ends are open, and the sky must not show there. */
         private val LIPS = arrayOf(
             doubleArrayOf(0.60, 0.84, 1.1, 1.0), doubleArrayOf(0.94, 0.50, 1.35, 0.95), doubleArrayOf(1.0, 0.16, 1.45, 0.82),
-            doubleArrayOf(0.72, -0.12, 1.0, 0.60), doubleArrayOf(0.0, -0.12, 0.5, 0.42))
+            doubleArrayOf(0.78, -0.20, 1.0, 0.60), doubleArrayOf(0.0, -0.36, 0.5, 0.42))
 
         /** The depth a place shows when [depth] lies on the open ground: a narrow one sheds the rest. */
         fun capped(cap: Double, depth: Double) = cap * (1 - exp(-depth / cap))

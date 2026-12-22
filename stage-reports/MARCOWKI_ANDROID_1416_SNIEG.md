@@ -49,7 +49,7 @@ Wąskie rzeczy (poręcz, cienki mur) utrzymują mniej.
 
 | | |
 | --- | --- |
-| Trójkąty, gotowy dom | @WHOLE@ |
+| Trójkąty, gotowy dom | 71–114 tys. w sprawdzonych domach; główny dom 93 tys. |
 | Trójkąty, etapy budowy | 18–146 tys. w ośmiu sprawdzonych domach, najwięcej przy ścianach fundamentowych i murach; ponad 150 tys. siatka robi się rzadsza |
 | Rysowania | zwykle 5–8, najwyżej 12 |
 | Generowanie na JVM, po rozgrzaniu | 0,15–0,4 s dom, do ok. 1 s budowa; pierwszy raz 0,5–1,3 s; w tle |
@@ -57,9 +57,9 @@ Wąskie rzeczy (poręcz, cienki mur) utrzymują mniej.
 
 ## Sprawdzenie
 
-@CHECKS@
+- Po scaleniu z `main`: 973 testy JVM, 0 błędów, 4 pominięte. Lint: 0 błędów, 44 ostrzeżenia, tyle samo co w 1415. Testy urządzeniowe się kompilują, nie były uruchamiane.
 - 15 nowych testów: brak śniegu pod dachem i w pokojach, pokryte połacie, brak widocznych szpar na brzegach, prosty okap, limit trójkątów na ponad 25 domach, dach zdjęty, wszystkie etapy budowy, działka prostokątna, okrągła i z cięciem, grubość rosnąca z `cover`, przeciąganie suwaka, dotyk śniegu trafiający w dach, wspólne czoła fali i dachówki pod uniesionym śniegiem.
-- Wygląd oglądany w podglądzie Filamenta na komputerze, z tym samym kodem geometrii i tym samym materiałem: osiem domów, 1/3/5/20/60 cm, dzień, zmierzch, noc, wykop, płyta, mury. Poprawiano w kilku rundach, m.in. smugi na dachu, zęby na okapie, szwy na podłodze i za niebieską noc.
+- Wygląd oglądany w podglądzie Filamenta na komputerze, z tym samym kodem geometrii i tym samym materiałem: osiem domów, 1/3/5/20/60 cm, dzień, zmierzch, noc, wykop, płyta, mury. Poprawiano w kilku rundach, m.in. smugi na dachu, zęby na okapie, szwy na podłodze, szparę pod nawisem przy szczycie i za niebieską noc.
 - Zdjęcia: katalog `snow1416` w scratchpadzie, poza repozytorium.
 
 ## Czego nie sprawdzono
@@ -70,6 +70,7 @@ Wąskie rzeczy (poręcz, cienki mur) utrzymują mniej.
 
 ## Czego brakuje
 
+- Pod niskim balkonem zostaje czasem kawałek trawy o zbyt prostym brzegu.
 - Ławka, głaz i poidło mają tylko pobielone wierzchy, bez czap. Korony drzew też.
 - Parapety okien są bez śniegu, bo z góry zasłania je ściana.
 - Po „Pokaż tylko element” i po zmianie wyglądu śnieg osiada od nowa (ok. 1 s).
