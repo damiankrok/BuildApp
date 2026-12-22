@@ -1,8 +1,10 @@
 # BuildApp 1414 · Świat pod wyspą i wokół niej
 
-Gałąź `worktree-agent-a34dd09cab92660db`, od `a5e2b731` (1413), ze scaloną gałęzią działki z cięciami. Bez push. APK dla OWNER-a wydaje koordynator.
+Gałąź `worktree-agent-a34dd09cab92660db`, od `a5e2b731` (1413), ze scaloną działką z cięciami i `main` (statystyki, furtka, kamera nad dachem, audyt). Bez push. APK dla OWNER-a wydaje koordynator.
 
-**Nowego świata nie widziano jeszcze w aplikacji.** Emulator był zajęty, telefonu nie ma. Wygląd oceniano w podglądzie na komputerze: ten sam Filament 1.75.1, te same siatki, materiały, światło, mgła i korekcja barw, ale sterownik Vulkan zamiast GLES i dom w uproszczonych kolorach. Pierwsze uruchomienie w aplikacji jest więc warunkiem wydania.
+Świat obejrzano w aplikacji na emulatorze (Android 10, GLES, bez akceleracji): Marcówki w dzień, na prostokącie i na działce z cięciami, z czterech stron. Resztę oceniano w podglądzie na komputerze: ten sam Filament 1.75.1, te same siatki, materiały i światło, uproszczony dom. **Telefonu nie było**, więc płynności nikt nie zmierzył.
+
+Emulator wykrył błąd, którego nie pokazały ani testy, ani podgląd: aplikacja kończyła się przy pierwszym wejściu w tryb Kinowy, bo Filament na Androidzie źle liczy rozmiar mniejszych kopii obrazu. Poprawione i objęte testem; po poprawce aplikacja uruchomiła się dwa razy bez błędu.
 
 ## Co się zmieniło
 
@@ -38,7 +40,9 @@ Testy sprawdzają to na losowych działkach czterech domów: szczelność siatki
 
 ## Sprawdzenie
 
-- Pełny zestaw: 840 testów, 0 błędów, 3 pominięte. Lint: 0 błędów, 44 ostrzeżenia jak w 1412, żadne w nowych plikach. Testy urządzeniowe się kompilują, nie były uruchamiane.
+- Po scaleniu z `main`: 853 testy, 0 błędów, 3 pominięte. Lint: 0 błędów, 44 ostrzeżenia, tyle samo co w 1412. Testy urządzeniowe się kompilują, nie były uruchamiane.
+- Emulator: domyślny widok, oddalony, nisko, spod wyspy, z góry, działka z cięciami z dwóch stron. Okno dwa razy zamarło na ekranie wczytywania (`reserveNext failed`, tak samo robi 1412); pomogło wyjście i powrót.
+- Po tych zrzutach zmieniono już tylko położenie krzewów na dalekich wyspach.
 - W wyglądach bez własnego nieba skała dostaje to samo wypełnienie światłem co dom (w „Zmierzchu” cień byłby inaczej czarny); jest na to test, obrazu nie oglądano.
 - Podgląd na komputerze: prostokąt, koło i działka z cięciami; dzień, zmierzch, noc, śnieg. Zestawienie z referencjami: `final.png` w katalogu `w1414` scratchpadu, poza repozytorium.
 
@@ -49,11 +53,11 @@ Testy sprawdzają to na losowych działkach czterech domów: szczelność siatki
 - Zieleń jest uboższa niż na głównej referencji: brzeg to krzewy, nie las. Drzewa w ogrodzie są nadal proste i odstają od nowych liści.
 - Dalekie góry są łagodne; brak im ostrych grani.
 - Niebo zostało bez smug i świetlistych akcentów z referencji.
-- Ruchu wody nie oceniono, tylko pojedyncze klatki.
+- Ruchu wody nie oceniono w płynnym obrazie. Na emulatorze widać tylko, że kolejne klatki mają inne nitki.
 
 ## Na telefonie sprawdzić
 
-1. Czy świat w ogóle się pojawia: tryb Kinowy, oddalenie, widok z góry i nisko.
+1. Czas wczytywania domu: skała liczy się równolegle z nim.
 2. Płynność przy pełnym oddaleniu, z „Żywym domem” i bez.
 3. Ruch wodospadów: tempo, szew pętli co 96 s, kołysanie.
 4. Zmianę działki: czy skała podmienia się bez dziury.
