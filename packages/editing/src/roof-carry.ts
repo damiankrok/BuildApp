@@ -6,7 +6,7 @@ import { polygonBounds, pointInPolygonStrict, pointOnPolygonBoundary, rectToPoly
 import { roofGeometry } from '@buildapp/geometry'
 import type { Refusal } from './editor.js'
 import { dormerPlanes, wallNormal } from './roof-net.js'
-import { add2, dot2, drop, elevationOf, len2, put, r6, sub2, unit2, type Model } from './roof-kit.js'
+import { add2, clamp, dot2, drop, elevationOf, len2, put, r6, sub2, unit2, type Model } from './roof-kit.js'
 
 // ---------------------------------------------------------------------------
 // The covering over a point
@@ -116,7 +116,7 @@ export function retopWalls(before: Model, draft: Model): Model {
       }
       if (unders.length === 0) continue
       const by = Math.min(...unders) - a.under
-      if (Math.abs(by) > 1e-7 && w.height + by > 0.2) changed.push({ ...w, height: w.height + by })
+      if (Math.abs(by) > 1e-7 && o.height + by > 0.2) changed.push({ ...w, height: o.height + by })
       continue
     }
     if (w.topProfile?.kind === 'POLYLINE') continue
@@ -209,7 +209,7 @@ export function recutChimney(m: Model, chimneyId: string): Model {
  * Rooflights and chimneys after their roofs changed. [slid]: how far each slope went along with its eave, in plan, by the
  * id of the plane (or `roof:LOW` / `roof:HIGH` for the two slopes of a roof stated whole).
  */
-export function carryInserts(before: Model, draft: Model, slid: ReadonlyMap<string, Vec2>): Model {
+export function carryInserts(before: Model, draft: Model, slid: ReadonlyMap<string, Vec2>): Model | { refusal: Refusal } {
   const [was, is] = [covers(before), covers(draft)]
   let out = draft
   const slideOf = (o: RoofOpening): Vec2 | undefined => {
@@ -225,6 +225,26 @@ export function carryInserts(before: Model, draft: Model, slid: ReadonlyMap<stri
     if (o.kind !== 'ROOFLIGHT') continue
     const d = slideOf(o)
     if (d && len2(d) > 1e-9) out = put(out, 'roofOpenings', { ...o, footprint: moveRect(o.footprint, d) })
+    // a slope that lost ground at its edge pushes the rooflight in, by no more than a step or two
+    const plane = draft.roofPlanes.find((p) => p.id === o.roofId)
+    if (!plane || plane === before.roofPlanes.find((p) => p.id === o.roofId)) continue
+    const now = out.roofOpenings.find((x) => x.id === o.id)
+    if (!now || hostFor(out, now.footprint, [plane.id], 0)) continue
+    const c = rectCentre(now.footprint)
+    const mid = { x: plane.boundary.reduce((s, p) => s + p.x / plane.boundary.length, 0), z: plane.boundary.reduce((s, p) => s + p.z / plane.boundary.length, 0) }
+    const across = { x: -plane.downslope.z, z: plane.downslope.x }
+    const ways = [across, { x: -across.x, z: -across.z }, unit2(sub2(mid, c))].sort((a, b) => dot2(b, sub2(mid, c)) - dot2(a, sub2(mid, c)))
+    let stands = false
+    for (let k = 1; k <= 24 && !stands; k++) {
+      for (const way of ways) {
+        const moved = moveRect(now.footprint, { x: way.x * 0.05 * k, z: way.z * 0.05 * k })
+        if (!hostFor(out, moved, [plane.id]) || out.roofOpenings.some((x) => x.id !== o.id && x.roofId === plane.id && overlapRect(x.footprint, moved))) continue
+        out = put(out, 'roofOpenings', { ...now, footprint: moved })
+        stands = true
+        break
+      }
+    }
+    if (!stands) return { refusal: { code: 'ROOF_WOULD_BREAK', target: o.id } }
   }
   for (const c of before.chimneys) {
     const p = rectCentre(c.footprint)
@@ -232,7 +252,7 @@ export function carryInserts(before: Model, draft: Model, slid: ReadonlyMap<stri
     const y1 = elevationOf(before, c.levelId) + c.baseOffset + c.height
     if (a === undefined || b === undefined || Math.abs(b - a) < 1e-9 || y1 < a) continue
     const now = out.chimneys.find((x) => x.id === c.id)
-    if (now && now.height + b - a > 0.3) out = put(out, 'chimneys', { ...now, height: now.height + (b - a) })
+    if (now && c.height + b - a > 0.3) out = put(out, 'chimneys', { ...now, height: c.height + (b - a) })
   }
   for (const o of before.roofOpenings) if (o.kind === 'PENETRATION' && o.throughId !== undefined && out.roofOpenings.some((x) => x.id === o.id)) out = recutChimney(out, o.throughId)
   return out
@@ -429,7 +449,11 @@ export function refitRegions(before: Model, draft: Model): Model {
     const w = draft.walls.find((x) => x.id === r.hostId)
     const o = w ? old.get(w.id) : undefined
     if (!w || !o || r.face === 'START' || r.face === 'END') continue
-    const [t0, t1] = [was.topOf(o), is.topOf(w)]
+    const [top0, t1] = [was.topOf(o), is.topOf(w)]
+    // the same place along the wall as it stood: its start may have moved, and its ends are its ends
+    const back = dot2(sub2(w.start, o.start), unit2(sub2(o.end, o.start)))
+    const [L0, L1] = [len2(sub2(o.end, o.start)), len2(sub2(w.end, w.start))]
+    const t0 = (a: number): number => top0(a < 0.02 ? 0 : a > L1 - 0.02 ? L0 : clamp(a + back, 0, L0))
     const onTop = (p: { a: number; b: number }): boolean => Math.abs(p.b - t0(p.a)) < TOUCHES_TOP
     if (!r.outline) {
       // a rectangle keeps being one: it is cut by the roof when the scene is made

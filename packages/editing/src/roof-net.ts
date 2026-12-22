@@ -241,8 +241,10 @@ export function holdRidges(net: Net, next: readonly RoofPlane[], free: ReadonlyS
       // the main ridge runs on through the meeting: another stretch of it, or its own far side
       const through = ridges.some((o) => o !== main && Math.abs(dot2(along(o), along(main))) > 0.999 && (near(o.a, v) || near(o.b, v)))
       if (!through || free.has(r.p) || free.has(r.q)) continue
-      const target = heightOf(main, planes)
-      if (target === null) return null
+      const reach = heightOf(main, planes)
+      if (reach === null) return null
+      // as close as the two met before: nothing changes where nothing moved
+      const target = reach + h - (heightOf(main, net.planes) as number)
       const eaveOf = (p: number): Vec2 => {
         const e = net.edges[p].find((x) => x.kind === 'EAVE')
         const w = e ? e.a : { x: net.planes[p].datum.x, z: net.planes[p].datum.z }

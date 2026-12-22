@@ -24,7 +24,8 @@ export function planesFromRoof(m: Model, roofId: string): Model | null {
   return made
 }
 
-function statePlanes(m: Model, roofId: string): Model | null {
+/** [draft]: the house around the roof is still being changed, so it is not judged here. */
+export function statePlanes(m: Model, roofId: string, draft = false): Model | null {
   const roof = m.roofs.find((r) => r.id === roofId)
   const level = roof ? m.levels.find((l) => l.id === roof.levelId) : undefined
   if (!roof || !level || roof.kind !== 'GABLE' || roof.pitchDeg <= 0 || roof.edgeMembers?.fascia) return null
@@ -126,6 +127,6 @@ function statePlanes(m: Model, roofId: string): Model | null {
     ...(roof.assembly ? { module: roof.assembly } : {}),
   }
   out = { ...out, assemblies: [...out.assemblies, assembly] }
-  return refusalOf(out) ? null : out
+  return !draft && refusalOf(out) ? null : out
 }
 

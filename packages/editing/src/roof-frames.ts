@@ -143,3 +143,47 @@ export function refitFrames(before: Model, draft: Model): Model {
   }
   return put(draft, 'wallPanels', ...next)
 }
+
+/** The free inner faces of a frame's legs: plan lines a balcony between them ends at. */
+function legFaces(p: WallPanel): Array<{ at: Vec2; u: Vec2; n: Vec2; depth: number }> {
+  const u = unit2(sub2(p.end, p.start))
+  const n = { x: u.z, z: -u.x }
+  const out: Array<{ at: Vec2; u: Vec2; n: Vec2; depth: number }> = []
+  for (let i = 0; i + 1 < p.bottom.length; i++) {
+    const [a, b] = [p.bottom[i], p.bottom[i + 1]]
+    if (b.u - a.u > 0.01 || Math.abs(a.y - b.y) < 0.5) continue
+    out.push({ at: add2(p.start, u, a.y < b.y ? a.u : b.u), u: a.y < b.y ? u : { x: -u.x, z: -u.z }, n, depth: p.thickness })
+  }
+  return out
+}
+
+/** A balcony that spans from leg to leg of a gable frame spans from leg to leg still, and its railing with it. */
+export function betweenLegs(before: Model, draft: Model): Model {
+  let out = draft
+  for (const f of before.wallPanels) {
+    const g = f.role === 'GABLE_FRAME' ? draft.wallPanels.find((p) => p.id === f.id) : undefined
+    if (!g) continue
+    const [was, is] = [legFaces(f), legFaces(g)]
+    if (was.length !== is.length) continue
+    was.forEach((w, i) => {
+      const by = dot2(sub2(is[i].at, w.at), w.u)
+      if (Math.abs(by) < 1e-6) return
+      for (const b of before.balconies) {
+        const now = out.balconies.find((x) => x.id === b.id)
+        if (!now) continue
+        const line = dot2(w.at, w.u)
+        const [lo, hi] = Math.abs(w.u.x) > 0.5 ? [b.footprint.minX, b.footprint.maxX] : [b.footprint.minZ, b.footprint.maxZ]
+        const side = w.u.x + w.u.z > 0 ? lo : -hi
+        const depth = Math.abs(w.n.x) > 0.5 ? [b.footprint.minX, b.footprint.maxX] : [b.footprint.minZ, b.footprint.maxZ]
+        const back = dot2(w.at, w.n)
+        const over = depth.map((v) => back - v * (w.n.x + w.n.z)).sort((x, y) => x - y)
+        if (Math.abs(side - line) > 0.03 || over[1] < 0.05 || over[0] > w.depth - 0.05) continue
+        const key = Math.abs(w.u.x) > 0.5 ? (w.u.x > 0 ? 'minX' : 'maxX') : w.u.z > 0 ? 'minZ' : 'maxZ'
+        const along = (p: Vec2): Vec2 => (Math.abs(dot2(p, w.u) - line) < 0.15 ? add2(p, w.u, by) : p)
+        out = put(out, 'balconies', { ...now, footprint: { ...now.footprint, [key]: now.footprint[key] + by * (w.u.x + w.u.z) } })
+        out = put(out, 'railings', ...out.railings.filter((r) => r.hostId === b.id).map((r) => ({ ...r, start: along(r.start), end: along(r.end), ...(r.path ? { path: r.path.map(along) } : {}) })))
+      }
+    })
+  }
+  return out
+}

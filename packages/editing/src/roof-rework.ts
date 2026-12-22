@@ -21,8 +21,9 @@ export function rework(before: Model, draft: Model, net: Net, solved: readonly R
 export function settleRoofs(before: Model, draft: Model, slid: ReadonlyMap<string, Vec2>): Reworked {
   const dormers = carryDormers(before, draft, slid)
   if ('refusal' in dormers) return dormers
-  let out = carryInserts(before, dormers.model, slid)
-  out = retopWalls(before, out)
+  const carried = carryInserts(before, dormers.model, slid)
+  if ('refusal' in carried) return carried
+  let out = retopWalls(before, carried)
   out = refitFrames(before, out)
   out = refitRegions(before, out)
   const fails = roofFails(before, out)
