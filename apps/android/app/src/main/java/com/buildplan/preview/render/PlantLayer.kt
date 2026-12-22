@@ -6,6 +6,7 @@ import com.buildplan.preview.presentation.PlantBed
 import com.buildplan.preview.presentation.PlantBody
 import com.buildplan.preview.presentation.PlantMesh
 import com.buildplan.preview.presentation.PlantShapes
+import com.buildplan.preview.presentation.PlantStand
 import com.buildplan.preview.presentation.PresentationMode
 import com.buildplan.preview.presentation.Scenery
 import com.google.android.filament.Box
@@ -58,7 +59,9 @@ internal class PlantLayer(private val engine: Engine, private val scene: Scene, 
     private var windMs = Long.MIN_VALUE
     private var steppedMs = 0L
     private var ringFade = 0f
+    private var wash = 0f
     private var waiting = false
+    private var standNow: PlantStand? = null
     private val matrix = FloatArray(16)
 
     init {
@@ -81,10 +84,10 @@ internal class PlantLayer(private val engine: Engine, private val scene: Scene, 
 
     /**
      * Follow the garden as it is now. [clockMs] is the house's own clock for the wind, or null to leave the leaves as
-     * they are on this frame. True when a frame is needed.
+     * they are on this frame. What [stand] lets in after the rest grows in, one after another. True when a frame is needed.
      */
     fun update(
-        show: Boolean, at: Scenery?, next: PlantBed?, edit: Boolean, choice: Int?, inHand: HeldPlant?,
+        show: Boolean, stand: PlantStand, at: Scenery?, next: PlantBed?, edit: Boolean, choice: Int?, inHand: HeldPlant?,
         clockMs: Long?, nowMs: Long, instant: Boolean,
     ): Boolean {
         val lot = at ?: return false
@@ -93,8 +96,10 @@ internal class PlantLayer(private val engine: Engine, private val scene: Scene, 
             place = lot
             changed = true
         }
-        if (next !== bed || inHand != held || edit != editing || choice != chosen || waiting) {
-            sync(next ?: PlantBed(), inHand, edit || editing)
+        if (next !== bed || inHand != held || edit != editing || choice != chosen || stand != standNow || waiting) {
+            val rising = standNow != null && stand != standNow
+            standNow = stand
+            sync(next ?: PlantBed(), stand, inHand, edit || editing || rising, rising)
             changed = true
             if (edit != editing && edit) ringFade = if (instant) 1f else 0f
             bed = next
@@ -113,6 +118,14 @@ internal class PlantLayer(private val engine: Engine, private val scene: Scene, 
         if (editing && ringFade < 1f && ms > 0) {
             ringFade = (ringFade + ms / 260f).coerceAtMost(1f)
             idle.setParameter("baseColor", 1f, 0.97f, 0.86f, 0.62f * ringFade)
+            changed = true
+        }
+        // The colour of "not here" comes and goes, it does not blink.
+        val wanted = inHand?.let { if (it.leaving) 0.35f else if (it.allowed) 0f else 0.5f } ?: 0f
+        if (wash != wanted) {
+            val step = if (instant) 1f else ms / 160f * 0.5f
+            wash = if (wanted > wash) (wash + step).coerceAtMost(wanted) else (wash - step).coerceAtLeast(wanted)
+            handPaint.setParameter("wash", 0.62f, 0.10f, 0.06f, wash)
             changed = true
         }
         val moved = changed
@@ -134,24 +147,20 @@ internal class PlantLayer(private val engine: Engine, private val scene: Scene, 
         return changed && show
     }
 
-    private fun sync(next: PlantBed, inHand: HeldPlant?, grown: Boolean) {
+    private fun sync(next: PlantBed, stand: PlantStand, inHand: HeldPlant?, grown: Boolean, rising: Boolean) {
         waiting = false
         val wanted = HashSet<Int>()
-        for (p in next.plants) if (p.seed != inHand?.plant?.seed) { wanted += p.seed; put(p, null, grown) }
+        for (p in next.plants) if (p.seed != inHand?.plant?.seed && stand.shows(p)) { wanted += p.seed; put(p, null, grown, rising) }
         inHand?.let { wanted += it.plant.seed; put(it.plant, it, grown) }
         for ((seed, s) in standing) if (seed !in wanted) s.body.remove()
-        if (inHand != null) {
-            val wash = if (inHand.leaving) 0.35f else if (inHand.allowed) 0f else 0.5f
-            handPaint.setParameter("wash", 0.62f, 0.10f, 0.06f, wash)
-        }
     }
 
-    private fun put(plant: Plant, inHand: HeldPlant?, grown: Boolean) {
+    private fun put(plant: Plant, inHand: HeldPlant?, grown: Boolean, rising: Boolean = false) {
         val v = PlantShapes.variantOf(plant.seed)
         val key = PlantShapes.key(plant.kind, v)
         // Undone and planted anew, a number may come back as another kind.
         if (standing[plant.seed]?.let { it.model != key } == true) standing.remove(plant.seed)?.let(::release)
-        val s = standing.getOrPut(plant.seed) { Standing(PlantBody(plant, grown), key) }
+        val s = standing.getOrPut(plant.seed) { Standing(PlantBody(plant, grown, if (rising) plant.seed * 97L % 800 else 0L), key) }
         s.body.put(plant, inHand)
         if (s.entity == 0) {
             // A model still being made off this thread is asked for again on the next frame.
@@ -271,6 +280,7 @@ internal class PlantLayer(private val engine: Engine, private val scene: Scene, 
         held = null
         chosen = null
         editing = false
+        standNow = null
         place = null
     }
 

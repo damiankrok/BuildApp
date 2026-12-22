@@ -750,7 +750,7 @@ class FilamentModelRenderer(
      */
     internal fun setPlants(
         bed: com.buildplan.preview.presentation.PlantBed?, editing: Boolean, chosen: Int?, held: com.buildplan.preview.presentation.HeldPlant?,
-        clockMs: Long?, nowMs: Long, instant: Boolean, hidden: Boolean = false,
+        clockMs: Long?, nowMs: Long, instant: Boolean,
     ): Boolean {
         val lot = estate?.garden?.scenery
         if (bed !== plantedBed || lot !== plantedLot) {
@@ -758,8 +758,10 @@ class FilamentModelRenderer(
             plantedLot = lot
             if (bed != null && lot != null) scenery?.solids = com.buildplan.preview.presentation.DogWay.solids(bed, lot)
         }
-        return plants.update(sceneryShown && !hidden, lot, bed, editing, chosen, held, clockMs, nowMs, instant)
+        return plants.update(sceneryShown, plantStand, lot, bed, editing, chosen, held, clockMs, nowMs, instant)
     }
+    /** What of the garden stands while the house is being built. */
+    internal var plantStand = com.buildplan.preview.presentation.PlantStand.ALL
     private var plantedBed: com.buildplan.preview.presentation.PlantBed? = null
     private var plantedLot: com.buildplan.preview.presentation.Scenery? = null
     private var sceneryShown = false

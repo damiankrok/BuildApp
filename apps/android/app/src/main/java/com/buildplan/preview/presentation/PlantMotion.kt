@@ -9,7 +9,7 @@ internal data class HeldPlant(val plant: Plant, val allowed: Boolean = true, val
  * How one plant moves while the garden is edited: it follows the finger a little late, lifted and leaning, lands with a
  * squash, glides home from a place where it may not stand, grows in and shrinks away. At rest it does nothing at all.
  */
-internal class PlantBody(var plant: Plant, new: Boolean) {
+internal class PlantBody(var plant: Plant, new: Boolean, private var wait: Long = 0L) {
     var x = plant.x
         private set
     var z = plant.z
@@ -62,6 +62,7 @@ internal class PlantBody(var plant: Plant, new: Boolean) {
             moving = false
             return true
         }
+        if (wait > 0) { wait -= ms; return true }
         val dt = ms.coerceIn(1, 50) / 1000.0
         fun near(tau: Double) = 1 - exp(-dt / tau)
         val follow = near(if (held) 0.045 else 0.11)

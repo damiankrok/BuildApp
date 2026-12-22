@@ -47,7 +47,8 @@ class SceneryMesh(val tone: SceneryTone, val positions: FloatArray, val normals:
     }
 }
 
-enum class SceneryKind { BASE, CLIFF, PATH, RESIDENT, DOG, CAT }
+/** [TREE] and [BUSH] stand for the tall and the low plants of [Scenery.planting], which `render.PlantLayer` draws; no item is one. */
+enum class SceneryKind { BASE, CLIFF, PATH, TREE, BUSH, RESIDENT, DOG, CAT }
 
 /** How an item stands or moves; every motion is a function of the house's own clock. */
 sealed interface SceneryMotion {

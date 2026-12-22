@@ -59,6 +59,12 @@ internal data class Plant(val kind: PlantKind, val x: Double, val z: Double, val
     }
 }
 
+/** How much of the garden stands: all of it, only its trees (they were there before the builders), or nothing. */
+internal enum class PlantStand {
+    ALL, TREES, NONE;
+    fun shows(p: Plant) = this == ALL || this == TREES && p.kind.tree
+}
+
 /** Everything planted on one plot. */
 internal data class PlantBed(val plants: List<Plant> = emptyList()) {
     operator fun get(seed: Int?) = plants.firstOrNull { it.seed == seed }
