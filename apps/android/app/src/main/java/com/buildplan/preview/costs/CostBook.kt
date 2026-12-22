@@ -66,6 +66,9 @@ data class CostBook(
 
     fun recentCategoryKeys(): List<String> = recentCategories
 
+    /** Every earlier name once, the most recently used first: what the built-in keyboard offers from. */
+    fun recentNames(): List<String> = recentNames
+
     /**
      * Earlier names for the name field: each once (letter case aside), the most recently used first, those starting
      * with what is typed before those only containing it. Nothing is suggested for an exact match alone.

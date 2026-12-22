@@ -99,9 +99,12 @@ internal fun LensControls(content: @Composable () -> Unit) {
 @Composable
 internal fun Modifier.panelLens() = if (LocalLensPane.current) this else touchLens()
 
-/** Observe, never consume. The actual controls still handle scrolling, long press and accessibility. */
+/**
+ * Observe, never consume. The actual controls still handle scrolling, long press and accessibility. A touch [still]
+ * says yes to leaves the pane flat: quick typing must not bulge and redraw the whole card at every letter (1415).
+ */
 @Composable
-internal fun Modifier.touchLens(): Modifier {
+internal fun Modifier.touchLens(still: (Offset) -> Boolean = { false }): Modifier {
     val reduced = LocalMotionPolicy.current.reduced
     var down by remember { mutableStateOf(false) }
     var point by remember { mutableStateOf(Offset.Zero) }
@@ -113,6 +116,7 @@ internal fun Modifier.touchLens(): Modifier {
     return pointerInput(Unit) {
         awaitEachGesture {
             val first = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            if (still(first.position)) return@awaitEachGesture
             point = first.position
             down = true
             try {

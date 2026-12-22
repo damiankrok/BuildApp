@@ -123,7 +123,7 @@ object CostCatalog {
     }
 
     // Search terms are deliberately separate from saved labels. They never select a category.
-    private val searchTerms = mapOf(
+    private val searchWords = mapOf(
         "formalities_design" to "zakup działki pozwolenie zgłoszenie urzędowe opłaty projekt architekt adaptacja notariusz geodeta",
         "groundworks_foundations" to "wykopy roboty ziemne niwelacja terenu humus ławy płyta fundamentowa zbrojenie beton",
         "walls" to "pustaki cegła bloczki zaprawa nadproża nadproże murowanie ściany działowe",
@@ -146,7 +146,11 @@ object CostCatalog {
         "equipment_tools" to "wynajem sprzętu wypożyczenie rusztowanie betoniarka narzędzia",
         "transport" to "transport dostawa dostawy dowóz przewóz przesyłka",
         "site_utilities" to "media na budowie prąd budowlany energia woda tymczasowa",
-    ).mapValues { fold(it.value) }
+    )
+    private val searchTerms = searchWords.mapValues { fold(it.value) }
+
+    /** The search terms' words as they are written: what the built-in keyboard completes from. */
+    val vocabulary: List<String> by lazy { searchWords.values.flatMap { it.split(' ') }.distinct() }
 
     /** All typed words must match the label or its aliases, in any order. */
     fun matches(key: String, label: String, query: String): Boolean {

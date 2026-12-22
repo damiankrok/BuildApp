@@ -1,5 +1,7 @@
 package com.buildplan.preview.ui
 
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -18,6 +20,11 @@ import com.buildplan.preview.costs.RoomShare
 import com.buildplan.preview.costs.Shares
 import com.buildplan.preview.progress.ConstructionStageKey
 import java.time.LocalDate
+import kotlin.reflect.KProperty
+
+/** A field's text read and written as a plain string; writing puts the caret at its end. */
+private operator fun TextFieldState.getValue(owner: Any?, property: KProperty<*>): String = text.toString()
+private operator fun TextFieldState.setValue(owner: Any?, property: KProperty<*>, value: String) = setTextAndPlaceCursorAtEnd(value)
 
 /** Optional context for a new cost. An empty stage key means an explicit "Bez etapu". */
 data class CostPreset(
@@ -44,7 +51,14 @@ class CostDraft(
     private val savedPlan: CostPlan? = null,
 ) {
     var amountText by mutableStateOf(editing?.let { com.buildplan.preview.costs.MoneyText.editable(it.amount) } ?: "")
-    var name by mutableStateOf(editing?.name ?: "")
+    /**
+     * The texts typed into the card, with their carets (1415): one state for the field that shows them and for the
+     * keyboard that writes them, kept here so a rotation loses neither.
+     */
+    val nameField = TextFieldState(editing?.name ?: "")
+    val noteField = TextFieldState(editing?.note ?: "")
+    val quantityField = TextFieldState(editing?.quantity?.let { Quantity.format(it.thousandths) } ?: "")
+    var name: String by nameField
     var date by mutableStateOf(editing?.date ?: today)
     var categoryKey by mutableStateOf(editing?.categoryKey ?: preset?.category?.key)
     var minor by mutableStateOf(editing?.minor ?: false)
@@ -75,9 +89,9 @@ class CostDraft(
         CostCatalog.suggestedStage(categoryKey, name) ?: defaultStage
     }
     val stage: ConstructionStageKey? get() = if (stageChosen) fixedStage else suggestedStage
-    var quantityText by mutableStateOf(editing?.quantity?.let { Quantity.format(it.thousandths) } ?: "")
+    var quantityText: String by quantityField
     var unit by mutableStateOf(editing?.quantity?.unit)
-    var note by mutableStateOf(editing?.note ?: "")
+    var note: String by noteField
     var moreOpen by mutableStateOf(editing?.let { it.quantity != null || it.note != null } ?: false)
 
     // Capture once, including a target preselected by statistics or resolved from a legacy plan.
