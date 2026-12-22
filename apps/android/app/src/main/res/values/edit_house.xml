@@ -193,6 +193,7 @@
     <string name="edit_notices_VALUE_LIMITED">Dalej się nie da, więc stanęło na granicy.</string>
     <string name="edit_notices_FINISH_RESET">Materiał wrócił do zwykłego.</string>
     <string name="edit_notices_ROOF_NOT_CLOSED">Dach nie przykrywa teraz całego domu.</string>
+    <string name="edit_notices_EDITS_SKIPPED">Części Twoich zmian nie dało się odtworzyć.</string>
 
     <!-- ============================================================ the screen's own words -->
     <string name="house_edit_menu">Edytuj dom</string>

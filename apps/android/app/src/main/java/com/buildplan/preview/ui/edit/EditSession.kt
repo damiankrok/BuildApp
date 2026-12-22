@@ -148,7 +148,14 @@ internal class EditSession(
     /** Where the finger that pulls is; read with [pulse]. */
     var finger = Offset.Zero
         private set
-    private val following = scope.launch { editor.status.collect { status = it } }
+    private val following = scope.launch {
+        editor.status.collect { now ->
+            val came = status is EditorStatus.Opening && now is EditorStatus.Ready
+            status = now
+            // What the engine has to say of the house it has just read.
+            if (came) told(now.state.notices)?.let(::say)
+        }
+    }
 
     // ------------------------------------------------------------------------------------------------- what is in hand
 
@@ -461,7 +468,7 @@ internal class EditSession(
                     if (s.select != null) looking?.cancel()
                     if (found != null) { chosen = found.target; sheet = found } else if (chosen != null) { chosen = null; sheet = null }
                 }
-                (done ?: s.notices.minByOrNull { n -> TOLD.indexOf(n.code).let { if (it < 0) TOLD.size else it } }?.takeIf { it.code in TOLD }?.let { EditWord.Told(it) })?.let(::say)
+                (done ?: told(s.notices))?.let(::say)
                 // A finger that took a handle meanwhile goes on over the new house.
                 hold?.let { h -> hold = sheet?.let { s2 -> s2.handles.firstOrNull { it.key == h.handle.key }?.let { h.onto(it, numbers(s2)) } } }
             }
@@ -475,6 +482,9 @@ internal class EditSession(
         if (settling === pull) settling = null
         if (hold == null) clearLines() else { epoch++; lines = null; pulse++; hold?.let { h -> sheet?.let { ask(Edit.set(it.target, h.values().json())) } } }
     }
+
+    /** One line, however much went along: what surprises most. */
+    private fun told(notices: List<EditNotice>): EditWord? = notices.filter { it.code in TOLD }.minByOrNull { TOLD.indexOf(it.code) }?.let { EditWord.Told(it) }
 
     private fun typeOf(pull: HandleHold?): String = pull?.handle?.axes?.firstOrNull()?.let { param(it.param)?.type } ?: "LENGTH"
 
@@ -514,7 +524,7 @@ internal class EditSession(
         val LONG = setOf("WALL", "PARTITION")
 
         /** Worth a word, the most surprising first; an alignment is felt and seen already. */
-        private val TOLD = listOf("OPENINGS_REMOVED", "ROOF_NOT_CLOSED", "VALUE_LIMITED", "FINISH_RESET", "ROOF_FOLLOWED", "PARTITIONS_FOLLOWED", "OPENINGS_MOVED", "SLAB_FOLLOWED", "ROOMS_CHANGED")
+        private val TOLD = listOf("EDITS_SKIPPED", "OPENINGS_REMOVED", "ROOF_NOT_CLOSED", "VALUE_LIMITED", "FINISH_RESET", "ROOF_FOLLOWED", "PARTITIONS_FOLLOWED", "OPENINGS_MOVED", "SLAB_FOLLOWED", "ROOMS_CHANGED")
 
         /** The far end of a thing drawn from end to end, in the model's frame. */
         private fun ends(at: Vec3): Map<String, JsonElement> = at.model().let { mapOf("x2" to JsonPrimitive(EditNumbers.clean(it.x)), "z2" to JsonPrimitive(EditNumbers.clean(it.z))) }

@@ -30,7 +30,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -62,7 +64,7 @@ import com.buildplan.preview.ui.PreviewViewModel
 import com.buildplan.preview.ui.Sizes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -184,9 +186,11 @@ internal fun EditStage(model: PreviewViewModel, scene: ModelScene, edit: HouseEd
     }
 
     val back = remember { Animatable(0f) }
+    val haptics = LocalHapticFeedback.current
     val refused = session.refused
     LaunchedEffect(refused) {
         refused ?: return@LaunchedEffect
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         if (motion.reduced) back.snapTo(0f) else { back.snapTo(1f); back.animateTo(0f, spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow)) }
         session.returned()
     }
@@ -198,11 +202,14 @@ internal fun EditStage(model: PreviewViewModel, scene: ModelScene, edit: HouseEd
         stage.behind = BooleanArray(handles.size)
         if (handles.isEmpty()) return@LaunchedEffect
         val points = handles.map { it.point }
-        snapshotFlow { model.outlineEye() }.collectLatest { eye ->
-            delay(REST_MS)
+        while (true) {
+            // Looked at now and then while the camera moves, not in each of its frames.
+            var eye = model.outlineEye()
+            do { val before = eye; delay(REST_MS); eye = model.outlineEye() } while (eye != before)
             val shown = model.viewer.visibleObjectIds(sceneNow).mapNotNull { sceneNow.objectById(it) }.filter { it.hasGeometry && it.kind != "room" }
             stage.behind = withContext(Dispatchers.Default) { HandleSight.behind(eye, points, shown) }
             stage.rested++
+            snapshotFlow { model.outlineEye() }.first { it != eye }
         }
     }
 

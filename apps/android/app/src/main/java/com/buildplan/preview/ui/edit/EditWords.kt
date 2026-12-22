@@ -212,6 +212,7 @@ internal object EditWords {
         "VALUE_LIMITED" to R.string.edit_notices_VALUE_LIMITED,
         "FINISH_RESET" to R.string.edit_notices_FINISH_RESET,
         "ROOF_NOT_CLOSED" to R.string.edit_notices_ROOF_NOT_CLOSED,
+        "EDITS_SKIPPED" to R.string.edit_notices_EDITS_SKIPPED,
     )
 
     /** An unknown code as words, better than nothing: "someNewSize" and "SOME_NEW" both read as text. */

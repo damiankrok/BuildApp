@@ -111,7 +111,12 @@ internal fun SheetRows(session: EditSession, sheet: EditSheet, scene: ModelScene
                     "CHOICE" -> ChoiceRow(session, sheet, p, alone = rows.size == 1)
                     "TOGGLE" -> ToggleRow(p) { session.set(p.key, JsonPrimitive(it)) }
                     "COLOUR" -> ColourRow(session, sheet, p, scene)
-                    else -> NumberRow(session, p)
+                    "LENGTH", "ANGLE", "COUNT" -> NumberRow(session, p)
+                    // A kind of value this build has no control for: it is said, not hidden and not guessed at.
+                    else -> Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).semantics(mergeDescendants = true) { }, verticalAlignment = Alignment.CenterVertically) {
+                        Text(paramWord(p.key), Modifier.weight(1f), color = glassInk(), style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(p.value?.content.orEmpty(), Modifier.padding(end = Space.s), color = glassMuted(), style = Measure.inline, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
         }
