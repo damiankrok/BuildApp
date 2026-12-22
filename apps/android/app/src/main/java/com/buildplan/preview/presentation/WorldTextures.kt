@@ -26,26 +26,23 @@ internal object WorldTextures {
         val n = 512
         val height = FloatArray(n * n); val patch = FloatArray(n * n)
         WorldNoise.parallel(n) { y ->
-            val c = FloatArray(3)
             for (x in 0 until n) {
                 val u = x / n.toFloat(); val v = y / n.toFloat()
-                val wu = u + 0.018f * WorldNoise.tile(u * 6, v * 6, 6, 6, 3) + 0.006f * WorldNoise.tile(u * 20, v * 20, 20, 20, 9)
-                val wv = v + 0.014f * WorldNoise.tile(u * 7, v * 5, 7, 5, 5)
-                WorldNoise.cells2(wu * 7, wv * 4, 7, 4, 17, c)
-                val gap1 = c[1] - c[0]
-                var h = 0.42f * c[2] + 0.55f * min(1f, gap1 / 0.13f)
-                // Every block's face is a little tilted.
-                h += 0.22f * (c[2] - 0.5f) * WorldNoise.tile(u * 14, v * 8, 14, 8, 2)
-                WorldNoise.cells2(wu * 17 + 0.4f * wv, wv * 9, 17, 9, 41, c)
-                h += 0.20f * c[2] + 0.20f * min(1f, (c[1] - c[0]) / 0.16f)
-                val grooves = 1f - abs(WorldNoise.tile(wu * 26, v * 5, 26, 5, 23))
-                h -= 0.20f * grooves.pow(7)
-                h += 0.10f * WorldNoise.tile(u * 38, v * 34, 38, 34, 7) + 0.055f * WorldNoise.tile(u * 90, v * 90, 90, 90, 8)
+                val wu = u + 0.012f * WorldNoise.tile(u * 6, v * 6, 6, 6, 3)
+                val wv = v + 0.012f * WorldNoise.tile(u * 7, v * 5, 7, 5, 5)
+                // Faces broken off at three sizes, taller than wide, each at its own slant.
+                var h = 0.62f * WorldNoise.forms(wu * 6, wv * 3, 6, 3, 17, false) + 0.30f * WorldNoise.forms(wu * 15, wv * 8, 15, 8, 41, false) +
+                    0.15f * WorldNoise.forms(u * 37, v * 24, 37, 24, 63, false)
+                // A few deep cracks, most of them running down.
+                val down = 1f - abs(WorldNoise.tile(wu * 5 + 0.15f * WorldNoise.tile(u * 17, v * 23, 17, 23, 4), v * 2, 5, 2, 23))
+                val over = 1f - abs(WorldNoise.tile(u * 3, wv * 6 + 0.2f * WorldNoise.tile(u * 19, v * 11, 19, 11, 6), 3, 6, 29))
+                h -= 0.30f * down.pow(16) + 0.16f * over.pow(18)
+                h += 0.045f * WorldNoise.tile(u * 60, v * 44, 60, 44, 7) + 0.03f * WorldNoise.tile(u * 128, v * 128, 128, 128, 8)
                 height[y * n + x] = h
                 patch[y * n + x] = 0.5f + 0.5f * (0.6f * WorldNoise.tile(u * 5, v * 6, 5, 6, 31) + 0.4f * WorldNoise.tile(u * 24, v * 11, 24, 11, 37))
             }
         }
-        return relief(n, height, 7.5f) { i -> floatArrayOf(((height[i] - 0.15f) / 1.15f).coerceIn(0f, 1f), patch[i]) }
+        return relief(n, height, 9f) { i -> floatArrayOf(((height[i] - 0.12f) / 0.62f).coerceIn(0f, 1f), patch[i]) }
     }
 
     /** Heaped cloud: the puffs' tilt (rg), their height (b, dark in the creases) and a finer set of puffs (a). */
@@ -53,19 +50,30 @@ internal object WorldTextures {
         val n = 512
         val height = FloatArray(n * n); val fine = FloatArray(n * n)
         WorldNoise.parallel(n) { y ->
-            val c = FloatArray(3)
             for (x in 0 until n) {
                 val u = x / n.toFloat(); val v = y / n.toFloat()
-                fun puffs(k: Int, seed: Int, bend: Float): Float {
-                    WorldNoise.cells2(u * k + bend * WorldNoise.tile(u * k, v * k, k, k, seed), v * k + bend * WorldNoise.tile(u * k, v * k, k, k, seed + 1), k, k, seed, c)
-                    return sqrt(max(0f, 1f - c[0] * c[0] * 1.15f)) * (0.72f + 0.28f * c[2])
-                }
-                val a = puffs(4, 11, 0.3f); val b = puffs(9, 23, 0.3f); val d = puffs(21, 51, 0.25f); val e = puffs(45, 77, 0.2f)
-                height[y * n + x] = 0.46f * a + 0.30f * b + 0.16f * d + 0.08f * e
-                fine[y * n + x] = 0.5f * b + 0.35f * d + 0.15f * e
+                val wu = u + 0.02f * WorldNoise.tile(u * 5, v * 5, 5, 5, 3); val wv = v + 0.02f * WorldNoise.tile(u * 5, v * 5, 5, 5, 8)
+                val a = WorldNoise.forms(wu * 4, wv * 4, 4, 4, 11, true); val b = WorldNoise.forms(wu * 9, wv * 9, 9, 9, 23, true)
+                val d = WorldNoise.forms(wu * 20, wv * 20, 20, 20, 51, true); val e = WorldNoise.forms(u * 43, v * 43, 43, 43, 77, true)
+                height[y * n + x] = 0.52f * a + 0.30f * b + 0.13f * d + 0.03f * e
+                fine[y * n + x] = 0.55f * b + 0.3f * d + 0.15f * e
             }
         }
-        return relief(n, height, 11f) { i -> floatArrayOf(((height[i] - 0.38f) / 0.52f).coerceIn(0f, 1f), ((fine[i] - 0.4f) / 0.5f).coerceIn(0f, 1f)) }
+        // Vapour has no sharp creases.
+        repeat(2) { blur(height, n, 3) }
+        return relief(n, height, 20f) { i -> floatArrayOf(((height[i] - 0.30f) / 0.50f).coerceIn(0f, 1f), ((fine[i] - 0.3f) / 0.5f).coerceIn(0f, 1f)) }
+    }
+
+    /** Average over (2 [r] + 1)² texels of a repeating picture. */
+    private fun blur(a: FloatArray, n: Int, r: Int) {
+        val line = FloatArray(n)
+        for (pass in 0..1) for (j in 0 until n) {
+            fun at(i: Int) = if (pass == 0) j * n + i else i * n + j
+            for (i in 0 until n) line[i] = a[at(i)]
+            var sum = 0f
+            for (i in -r..r) sum += line[(i + n) % n]
+            for (i in 0 until n) { a[at(i)] = sum / (2 * r + 1); sum += line[(i + r + 1) % n] - line[(i - r + n) % n] }
+        }
     }
 
     /** Falling water: broad threads (r), fine threads (g), foam (b), and drops (a). Threads run down the picture. */
@@ -73,18 +81,13 @@ internal object WorldTextures {
         val n = 256
         val out = ByteArray(n * n * 4)
         WorldNoise.parallel(n) { y ->
-            val c = FloatArray(3)
             for (x in 0 until n) {
                 val u = x / n.toFloat(); val v = y / n.toFloat()
                 val w = u + 0.012f * WorldNoise.tile(u * 4, v * 3, 4, 3, 2)
                 val r = 0.5f + 0.34f * WorldNoise.tile(w * 9, v * 2, 9, 2, 12) + 0.24f * WorldNoise.tile(w * 21, v * 3, 21, 3, 14)
                 val g = 0.5f + 0.30f * WorldNoise.tile(w * 40, v * 4, 40, 4, 19) + 0.26f * WorldNoise.tile(w * 74, v * 6, 74, 6, 21)
-                WorldNoise.cells2(u * 9, v * 9, 9, 9, 33, c)
-                val puff = sqrt(max(0f, 1f - c[0] * c[0] * 1.2f))
-                WorldNoise.cells2(u * 22, v * 20, 22, 20, 35, c)
-                val b = 0.6f * puff + 0.4f * sqrt(max(0f, 1f - c[0] * c[0] * 1.2f))
-                WorldNoise.cells2(u * 34, v * 13, 34, 13, 61, c)
-                val a = (1f - c[0] * (1.1f + 1.4f * c[2])).coerceIn(0f, 1f)
+                val b = 0.75f * WorldNoise.forms(u * 8, v * 8, 8, 8, 33, true) + 0.4f * WorldNoise.forms(u * 21, v * 21, 21, 21, 35, true)
+                val a = 1.35f * WorldNoise.forms(u * 34, v * 12, 34, 12, 61, true) - 0.45f
                 val o = (y * n + x) * 4
                 out[o] = byte(r); out[o + 1] = byte(g); out[o + 2] = byte(b); out[o + 3] = byte(a)
             }

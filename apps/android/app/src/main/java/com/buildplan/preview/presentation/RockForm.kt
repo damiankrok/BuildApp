@@ -18,7 +18,7 @@ internal object RockForm {
         val rib = WorldNoise.ridge(bx * 0.31f + 1f, y * 0.05f, bz * 0.31f + 8f)
         var d = -1.5f * swell
         val c = max(0f, (cleft - 0.72f) / 0.28f)
-        d += 2.9f * c * c
+        d += 3.3f * c * c
         val r = max(0f, (rib - 0.6f) / 0.4f)
         d += 0.95f * r * r
         // Beds: each sticks out at its foot and is cut back beneath. Their heights drift from face to face, and
@@ -27,20 +27,21 @@ internal object RockForm {
         val bed = (y + tilt) / 4.3f + 0.95f * WorldNoise.value(x * 0.055f, 2f, z * 0.055f) + 0.35f * WorldNoise.value(x * 0.16f, y * 0.1f, z * 0.16f)
         val t = bed - kotlin.math.floor(bed)
         val here = ramp(-0.25f, 0.45f, WorldNoise.value(x * 0.09f + 5f, y * 0.11f, z * 0.09f + 1f))
-        d += here * 1.15f * (if (t < 0.16f) 0.5f - t / 0.16f else (t - 0.16f) / 0.84f - 0.5f)
+        d += here * 0.95f * (if (t < 0.16f) 0.5f - t / 0.16f else (t - 0.16f) / 0.84f - 0.5f)
         return d
     }
 
     /** The broken surface: blocks of two sizes, each standing out or missing, with gaps between them. */
     fun blocks(x: Float, y: Float, z: Float, cell: FloatArray): Float {
         val wx = x + 0.5f * WorldNoise.value(x * 0.5f, y * 0.4f, z * 0.5f)
-        WorldNoise.cells(wx * 0.36f, y * 0.24f, z * 0.36f + 3f, cell)
-        var d = 0.95f * (cell[2] - 0.5f)
+        WorldNoise.cells(wx * 0.36f, y * 0.19f, z * 0.36f + 3f, cell)
+        // Every block has its own slanting face, so the wall is chiselled rather than swollen.
+        var d = 1.0f * (cell[2] - 0.5f) + 1.25f * cell[3]
         val gap = cell[1] - cell[0]
-        if (gap < 0.13f) d += 0.55f * (1f - gap / 0.13f)
+        if (gap < 0.09f) d += 0.45f * (1f - gap / 0.09f)
         WorldNoise.cells(x * 0.95f + 11f, y * 0.62f + 4f, wx * 0.2f + z * 0.95f, cell)
-        d += 0.42f * (cell[2] - 0.5f)
-        return d + 0.16f * WorldNoise.value(x * 1.7f, y * 1.7f, z * 1.7f)
+        d += 0.36f * (cell[2] - 0.5f) + 0.5f * cell[3]
+        return d + 0.10f * WorldNoise.value(x * 1.7f, y * 1.7f, z * 1.7f)
     }
 
     // Linear albedo. A pale, cool limestone: weathered faces almost white, fresh breaks warm grey, damp hollows blue-black.

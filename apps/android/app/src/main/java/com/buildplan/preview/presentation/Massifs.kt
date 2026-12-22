@@ -83,7 +83,9 @@ internal object Massifs {
             val dx = px - x - lx * y; val dz = pz - z - lz * y
             val a = (dx * cs + dz * sn) / wide; val b = (-dx * sn + dz * cs) * wide
             val across = sqrt(a * a + b * b)
-            val w = r * (1f + taper * (1f - t))
+            val s = (1f - t).coerceAtLeast(0f)
+            // A tower keeps its girth; a mountain spreads towards its foot.
+            val w = if (taper > 1f) r * (0.15f + taper * s * sqrt(s)) else r * (1f + taper * s)
             // Sheer sides, a rounded crown.
             val up = y - top + 0.55f * w * ((across / w).coerceAtMost(1f)).let { it * it }
             return max(across - w, up)
@@ -111,10 +113,10 @@ internal object Massifs {
             val px = if (far) along * cos(spin) + 0.22f * foot * (n.hash(i, s, 6) - 0.5f) else out * cos(a)
             val pz = if (far) along * sin(spin) + 0.22f * foot * (n.hash(i, s, 7) - 0.5f) else out * sin(a)
             val share = if (far) 1f - 0.55f * abs(along) / (1.05f * foot) - 0.25f * n.hash(i, s, 2) else if (i == 0) 1f else 0.34f + 0.52f * n.hash(i, s, 2)
-            val r = if (far) foot * 0.10f else foot * (if (i == 0) 0.36f else 0.17f + 0.15f * n.hash(i, s, 3))
+            val r = if (far) foot * 0.13f else foot * (if (i == 0) 0.36f else 0.17f + 0.15f * n.hash(i, s, 3))
             towers += Tower(px, pz, r, crown * share * (if (far) 1f else 0.94f), 0.05f * (n.hash(i, s, 4) - 0.5f), 0.05f * (n.hash(i, s, 5) - 0.5f), 1f + 0.35f * (n.hash(i, s, 8) - 0.5f), a, if (far) 3.1f else 0.32f)
         }
-        val step = when (site.kind) { Kind.NEAR -> 0.92f; Kind.MIDDLE -> 1.35f; else -> 1.9f }
+        val step = when (site.kind) { Kind.NEAR -> 0.92f; Kind.MIDDLE -> 1.4f; else -> 2.5f }
         val pad = 3f
         val half = foot * (if (far) 1.55f else 1.25f) + pad
         val nx = (2 * half / step).toInt() + 2; val ny = ((crown + 2.2f - low) / step).toInt() + 2
@@ -127,7 +129,7 @@ internal object Massifs {
             if (d < 4.5f && d > -4.5f) d += RockForm.relief(px * k0 + s * 13f, y * k0, pz * k0) / k0 * (if (far) 1.35f else 0.92f)
             d
         }
-        val cells = Array(nx) { FloatArray(3) }
+        val cells = Array(nx) { FloatArray(4) }
         solid.refine(1.4f) { i, j, k, v -> v + 0.85f * RockForm.blocks(-half + i * step + s * 13f, low + j * step, -half + k * step, cells[k]) }
         val net = solid.surface()
         val verts = net.points.size / 3
@@ -165,10 +167,10 @@ internal object Massifs {
             val near = site.kind == Kind.NEAR
             val high = ramp(0.3f, 0.95f, y / crown)
             if (ay > 0.42f && a < (if (near) 0.20f + 0.35f * high else 0.30f + 0.4f * high)) {
-                val size = step * (0.75f + 0.75f * n.hash(v, 5, s)) * (if (near) 1.1f else 1.35f)
+                val size = step * (0.75f + 0.75f * n.hash(v, 5, s)) * (if (near) 1.05f else 0.85f)
                 val room = CloudSea.CAMERA_CLEARANCE.toFloat() - 0.14f - pos[v * 3 + 1]
                 val rr = if (site.distance < CloudSea.CAMERA_REACH) min(size * metre, room * 0.7f) else size * metre
-                if (rr > 0.2f * metre) g.bush(pos[v * 3], pos[v * 3 + 1] + rr * 0.45f, pos[v * 3 + 2], rr, rr * 1.05f, if (near) 10 else 7, 0.6f + 0.4f * lit, 0.15f + 0.6f * n.hash(v, 7, s), if (n.hash(v, 8, s) < 0.3f) 0 else 1, deck)
+                if (rr > 0.2f * metre) g.bush(pos[v * 3], pos[v * 3 + 1] + rr * 0.45f, pos[v * 3 + 2], rr, rr * 1.05f, if (near) 10 else 6, 0.6f + 0.4f * lit, 0.15f + 0.6f * n.hash(v, 7, s), if (n.hash(v, 8, s) < 0.3f) 0 else 1, deck)
             } else if (near && ay in -0.6f..0.3f && a < 0.05f * high + 0.02f) {
                 val l = hypot(ax, az).coerceAtLeast(0.05f)
                 g.vine(pos[v * 3] + ax * 0.2f * metre, pos[v * 3 + 1], pos[v * 3 + 2] + az * 0.2f * metre, ax / l, az / l, (1.2f + 3.6f * n.hash(v, 9, s)) * metre, 0.8f * metre, max(0.5f, lit), 0.2f + 0.4f * n.hash(v, 10, s), deck)
@@ -180,7 +182,7 @@ internal object Massifs {
     /** A floating island far off: the owner's own rock on a rounder plot, coarse, with a wood on it. */
     private fun drift(site: Site): Pair<WorldMesh, WorldMesh> {
         val plot = Plot(PlotShape.CUSTOM, 15.0, 17.0, 12.0, 14.0)
-        val made = FloatingIsland.build(plot, 1e6f, 2.6f)
+        val made = FloatingIsland.build(plot, 1e6f, 3.7f)
         val k = (site.foot / 16.0).toFloat()
         val turn = (6.28 * h(site.seed)).toFloat(); val c = cos(turn); val s = sin(turn)
         fun place(m: WorldMesh): WorldMesh {

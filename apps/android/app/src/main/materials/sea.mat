@@ -22,6 +22,7 @@ vertex {
     }
 }
 fragment {
+#include "cloud.glsl"
     void material(inout MaterialInputs material) {
         prepareMaterial(material);
         highp vec3 p = variable_place.xyz;
@@ -32,29 +33,23 @@ fragment {
         w /= w.x + w.y + w.z;
         // The puffs creep along the heaps: a whole turn of the picture in one round of the wind.
         highp vec2 drift = vec2(materialParams.wind, 0.0);
-        highp vec3 q = p * 0.72;
+        // Farther from the island the same puffs grow by whole octaves, one fading into the next.
+        highp float octave = max(0.0, log2(length(p.xz) * 0.30));
+        highp float whole = floor(octave);
+        float grown = smoothstep(0.25, 0.95, octave - whole);
+        highp vec3 q = p * 0.95 * exp2(-whole);
         vec4 ax = texture(materialParams_billows, q.zy + drift);
         vec4 az = texture(materialParams_billows, q.xy + drift);
-        vec4 top = texture(materialParams_billows, q.xz + drift);
-        vec3 tilt = vec3(0.0, ax.y - 0.5, ax.x - 0.5) * w.x + vec3(az.x - 0.5, az.y - 0.5, 0.0) * w.z + vec3(top.x - 0.5, 0.0, top.y - 0.5) * w.y;
-        float puff = ax.b * w.x + az.b * w.z + top.b * w.y;
-        // Broad heaps far off: the same picture four times as large.
-        vec4 far = texture(materialParams_billows, p.xz * 0.17 + 0.3);
-        tilt += vec3(far.x - 0.5, 0.0, far.y - 0.5) * 0.7 * w.y;
-        puff = puff * 0.68 + far.b * 0.32;
-        vec3 nn = normalize(n + tilt * 1.7);
+        vec4 ay = texture(materialParams_billows, q.xz + drift);
+        q = q * 0.5 + 0.37;
+        ax = mix(ax, texture(materialParams_billows, q.zy), 0.35 + 0.65 * grown);
+        az = mix(az, texture(materialParams_billows, q.xy), 0.35 + 0.65 * grown);
+        ay = mix(ay, texture(materialParams_billows, q.xz), 0.35 + 0.65 * grown);
+        vec3 tilt = vec3(0.0, ax.y - 0.5, ax.x - 0.5) * w.x + vec3(az.x - 0.5, az.y - 0.5, 0.0) * w.z + vec3(ay.x - 0.5, 0.0, ay.y - 0.5) * w.y;
+        float puff = ax.b * w.x + az.b * w.z + ay.b * w.y;
+        vec3 nn = normalize(n + tilt * 1.9);
         float open = c.g * (0.30 + 0.70 * smoothstep(0.02, 0.72, puff));
-        float lift = c.r;
-        float nl = dot(nn, materialParams.toSun);
-        float wrap = clamp((nl + 0.42) / 1.42, 0.0, 1.0);
-        float sun = wrap * wrap * (0.35 + 0.65 * lift) * (0.38 + 0.62 * open);
-        vec3 view = getWorldViewVector();
-        float edge = 1.0 - clamp(dot(nn, view), 0.0, 1.0);
-        float through = pow(clamp(dot(-view, materialParams.toSun), 0.0, 1.0), 5.0) * edge * edge * (0.3 + 0.7 * lift);
-        // Shade in a cloud is blue: its light has come from the sky and through the cloud.
-        vec3 shade = mix(vec3(0.42, 0.66, 1.0), vec3(0.88, 0.95, 1.0), open * (0.4 + 0.6 * lift));
-        vec3 light = materialParams.sunlight * (0.95 * sun + 0.9 * through)
-                   + mix(materialParams.below, materialParams.above, 0.55 + 0.45 * nn.y) * shade * (0.45 + 0.55 * open);
+        vec3 light = cloudLight(nn, c.r, open);
         material.baseColor = vec4(light, 1.0);
     }
 }

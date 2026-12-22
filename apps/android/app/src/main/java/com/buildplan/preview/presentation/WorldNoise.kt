@@ -50,12 +50,13 @@ internal object WorldNoise {
     fun ridge(x: Float, y: Float, z: Float): Float = 1f - abs(value(x, y, z))
 
     /**
-     * Cellular noise, one cell per unit: into [out] the distances to the nearest and the second nearest seed and the
-     * nearest cell's own number in [0, 1).
+     * Cellular noise, one cell per unit: into [out] the distances to the nearest and the second nearest seed, the
+     * nearest cell's own number in [0, 1) and how high the point lies on that cell's own tilted face (about ±0.5).
      */
     fun cells(x: Float, y: Float, z: Float, out: FloatArray) {
         val xi = floorInt(x); val yi = floorInt(y); val zi = floorInt(z)
         var f1 = 9f; var f2 = 9f; var id = 0
+        var ox = 0f; var oy = 0f; var oz = 0f
         for (k in -1..1) for (j in -1..1) {
             val a = zi + k; val b = yi + j
             for (i in -1..1) {
@@ -64,25 +65,34 @@ internal object WorldNoise {
                 val dy = b + 0.15f + 0.7f * P[h + 1] / 256f - y
                 val dz = a + 0.15f + 0.7f * P[h + 2] / 256f - z
                 val d = dx * dx + dy * dy + dz * dz
-                if (d < f1) { f2 = f1; f1 = d; id = h } else if (d < f2) f2 = d
+                if (d < f1) { f2 = f1; f1 = d; id = h; ox = dx; oy = dy; oz = dz } else if (d < f2) f2 = d
             }
         }
         out[0] = sqrt(f1); out[1] = sqrt(f2); out[2] = P[id + 7] / 256f
+        out[3] = ox * V[P[id + 11]] + 0.6f * oy * V[P[id + 13]] + oz * V[P[id + 17]]
     }
 
-    /** The same on a tile of [px] × [py] cells in the plane, for the baked textures. */
-    fun cells2(x: Float, y: Float, px: Int, py: Int, seed: Int, out: FloatArray) {
+    /**
+     * Forms on a tile of [px] × [py] cells in the plane, for the baked pictures: the highest of the forms standing at
+     * the nine nearest cells, so they meet in natural creases. [round]: domes of different size, as in cloud;
+     * otherwise tilted faces, as in broken stone. About 0..1.
+     */
+    fun forms(x: Float, y: Float, px: Int, py: Int, seed: Int, round: Boolean): Float {
         val xi = floor(x).toInt(); val yi = floor(y).toInt()
-        var f1 = 9f; var f2 = 9f; var id = 0
+        var best = 0f
         for (j in -1..1) for (i in -1..1) {
             val cx = Math.floorMod(xi + i, px); val cy = Math.floorMod(yi + j, py)
             val h = P[P[P[(cx + seed) and 255] + cy] + (seed and 255)]
             val dx = xi + i + 0.1f + 0.8f * P[h] / 256f - x
             val dy = yi + j + 0.1f + 0.8f * P[h + 1] / 256f - y
             val d = dx * dx + dy * dy
-            if (d < f1) { f2 = f1; f1 = d; id = h } else if (d < f2) f2 = d
+            val v = if (round) {
+                val r = 0.55f + 0.45f * P[h + 2] / 256f
+                if (d < r * r) sqrt(r * r - d) else 0f
+            } else 0.55f + 0.30f * V[P[h + 2]] + 0.62f * (dx * V[P[h + 3]] + dy * V[P[h + 4]]) - 0.42f * sqrt(d)
+            if (v > best) best = v
         }
-        out[0] = sqrt(f1); out[1] = sqrt(f2); out[2] = P[id + 7] / 256f
+        return best
     }
 
     /** Value noise on a tile of [px] × [py] cells, [−1, 1]. */

@@ -64,8 +64,8 @@ internal object FloatingIsland {
 
     /** Bearings from the house's front (+z) towards its right-hand side, metres below the lip, half-widths: one broad fall and its lesser ones. */
     private fun springs() = listOf(
-        Spring(1.16f, 1.6f, 2.15f, 2.4f, 0.13f), Spring(1.47f, 3.6f, 0.62f, 1.7f, 0.57f), Spring(0.80f, 5.2f, 0.85f, 1.9f, 0.31f),
-        Spring(0.22f, 2.6f, 1.15f, 2.0f, 0.77f), Spring(2.45f, 4.0f, 0.9f, 1.9f, 0.43f), Spring(-2.0f, 2.0f, 1.7f, 2.2f, 0.91f), Spring(-0.75f, 5.0f, 0.7f, 1.8f, 0.21f),
+        Spring(0.98f, 1.5f, 3.1f, 2.3f, 0.13f), Spring(1.36f, 4.4f, 0.75f, 1.7f, 0.57f), Spring(0.62f, 5.4f, 0.95f, 1.9f, 0.31f),
+        Spring(0.10f, 2.4f, 1.6f, 2.0f, 0.77f), Spring(2.45f, 4.0f, 0.9f, 1.9f, 0.43f), Spring(-2.0f, 2.0f, 1.7f, 2.2f, 0.91f), Spring(-0.75f, 5.0f, 0.7f, 1.8f, 0.21f),
     )
 
     /**
@@ -109,7 +109,7 @@ internal object FloatingIsland {
             return best
         }
 
-        val step = 0.47f * grain
+        val step = 0.53f * grain
         val pad = 3.2f
         val nx = ((x1 - x0 + 2 * pad) / step).toInt() + 1
         val nz = ((z1 - z0 + 2 * pad) / step).toInt() + 1
@@ -246,7 +246,7 @@ internal object FloatingIsland {
                 max(d, y - kerb)
             }
         }
-        val cells = Array(nz) { FloatArray(3) }
+        val cells = Array(nz) { FloatArray(4) }
         solid.refine(1.3f) { i, j, k, v ->
             val px = ox + i * step; val y = low + j * step; val pz = oz + k * step
             val h = LIP - y

@@ -31,13 +31,13 @@ import kotlin.math.sqrt
 internal object CloudSea {
     /** How far the deck reaches, span units. */
     const val RADIUS = 120.0
-    const val SECTORS = 224
+    const val SECTORS = 210
     /** How many draws the full turn is cut into, for the camera to cull. */
     const val SLICES = 14
     private const val NEAR = 1.2
-    private const val STEP = 0.030
+    private const val STEP = 0.0305
     private const val FIRST = 0.12
-    private const val LEVELS = 17
+    private const val LEVELS = 21
 
     /** The rock's lowest tip dips into the deck: its mean top lies this fraction of the rock's depth below the lip. */
     const val IMMERSION = 0.93
@@ -95,12 +95,12 @@ internal object CloudSea {
             seed++
             val s = seed * 97
             out.add(cx, y, cz, size)
-            val lobes = 6 + (h(s + 1) * 4).toInt()
+            val lobes = 8 + (h(s + 1) * 5).toInt()
             for (j in 0 until lobes) {
                 val up = 0.05 + 0.9 * (j + h(s + 8 + j)) / lobes
                 val a = j * 2.399963 + 6.28 * h(s)
                 val out1 = sqrt(1 - up * up) * size * 0.86
-                val r = size * (0.34 + 0.26 * h(s + 30 + j)) * (1.0 - 0.2 * up)
+                val r = size * (0.26 + 0.30 * h(s + 30 + j)) * (1.0 - 0.10 * up)
                 out.add(cx + out1 * cos(a), y + up * size * 0.86 * tall, cz + out1 * sin(a), r)
             }
         }
@@ -208,7 +208,7 @@ internal object CloudSea {
             for (j in 0 until LEVELS) { val o = base + j * (SECTORS + 2); f[o + SECTORS] = f[o]; f[o + SECTORS + 1] = f[o + 1] }
         }
         // Puffs on the lobes, as small as the grid still draws.
-        val cells = Array(rings) { FloatArray(3) }
+        val cells = Array(rings) { FloatArray(4) }
         for (k in 0 until rings) Unit
         solid.refine(Float.MAX_VALUE) { i, j, k, v ->
             val size = cell(radius[k].toDouble()).toFloat()
@@ -264,8 +264,8 @@ internal object CloudSea {
             val lift = ramp(-0.42f, 0.32f, pos[v * 3 + 1] / size * (1f + rho.toFloat() / 45f))
             col[v * 4] = lift; col[v * 4 + 1] = open.coerceIn(0f, 1f); col[v * 4 + 2] = 0f; col[v * 4 + 3] = (0.3f + 0.7f * lift) * (0.35f + 0.65f * open.coerceIn(0f, 1f))
         }
-        val (mesh, starts) = WorldMesh(pos, nor, col, FloatArray(0), FloatArray(count) { MeshBuilder.NO_CLOUD }, net.indices)
-            .ordered(SLICES) { x, _, z -> (((atan2(z, x) / (2 * PI) + 1.0) % 1.0) * SLICES).toInt() }
+        fun slice(x: Float, y: Float, z: Float) = (((atan2(z, x) / (2 * PI) + 1.0) % 1.0) * SLICES).toInt()
+        val (mesh, starts) = WorldMesh(pos, nor, col, FloatArray(count * 2), FloatArray(count) { MeshBuilder.NO_CLOUD }, net.indices).ordered(SLICES, ::slice)
         return Deck(mesh, starts, tops)
     }
 
