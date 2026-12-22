@@ -20,8 +20,6 @@ import com.buildplan.preview.camera.OrbitPose
 import com.buildplan.preview.camera.PoseAnimation
 import com.buildplan.preview.camera.SceneProjection
 import com.buildplan.preview.camera.ViewPreset
-import com.buildplan.preview.costs.StoreyPlan
-import com.buildplan.preview.costs.PlanRegion
 import com.buildplan.preview.math.Bounds
 import com.buildplan.preview.presentation.PresentationMode
 import com.buildplan.preview.presentation.RoofBuild
@@ -36,7 +34,6 @@ import com.buildplan.preview.scene.SceneLoadResult
 import com.buildplan.preview.scene.SceneRepository
 import com.buildplan.preview.scene.ViewerState
 import com.buildplan.preview.scene.VisibilityMode
-import com.buildplan.preview.scene.Visibility
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -506,6 +503,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     // -----------------------------------------------------------------------
 
     private var statisticsShot: StatisticsShot? = null
+    private var statisticsFree: ContentInsets = ContentInsets.NONE
 
     /** Whether the statistics hold the camera now: from the tap on the amount until the glass starts folding back. */
     internal var statisticsOpen by mutableStateOf(false)
@@ -554,6 +552,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
      */
     internal fun showStatistics(shot: StatisticsShot, insets: ContentInsets, now: Long) {
         val scene = scene ?: return
+        statisticsFree = insets
         val same = statisticsOpen && statisticsShot == shot
         if (same && statisticsManuallyFramed) {
             contentInsets = insets
@@ -1683,6 +1682,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         // A turn in progress was fitted for the old space: it stops, and starts again — eased in — for the new one.
         if (turning) noteInteraction(System.currentTimeMillis())
         refitHome()
+        statisticsShot?.let { showStatistics(it, statisticsFree, System.currentTimeMillis()) }
     }
 
     /**
