@@ -60,6 +60,29 @@ class BuildSiteTest {
         }
     }
 
+    /** The app draws one side of a triangle only: the walls of the pit show theirs to whoever looks in, the floor and the lid look up. */
+    @Test fun thePitIsSeenFromInside() {
+        for (key in keys) {
+            val s = site(TestScenes.scene(key))
+            var walls = 0
+            for ((a, b, d) in s.pit!!.corners()) {
+                val n = (b - a) cross (d - a)
+                if (n.length < 1e-6) continue
+                val u = n.normalized()
+                val at = (a + b + d) * (1.0 / 3)
+                if (at.y < s.groundY - 1.98) { assertTrue("$key floor", u.y > 0.9); continue }
+                if (at.y > s.groundY - 0.1 || abs(u.y) > 0.6) continue
+                walls++
+                assertTrue("$key $at $u", s.edges.any { inside(it, at.x + u.x * 0.8, at.z + u.z * 0.8) })
+            }
+            assertTrue(key, walls > 200)
+            // A closed lump adds nothing to this sum, a heap or a strip turned over would take from it.
+            for (m in listOfNotNull(s.footings, s.foundation, s.heap)) assertTrue(key, m.corners().sumOf { (a, b, d) -> ((b - a) cross (d - a)).y } > 1.0)
+            for ((a, b, d) in s.mouth!!.corners() + s.ground.corners().filter { t -> t.all { abs(it.y - s.groundY) < 1e-4 } })
+                assertTrue(key, ((b - a) cross (d - a)).y > -1e-6)
+        }
+    }
+
     private fun inside(ring: List<Vec3>, x: Double, z: Double): Boolean {
         var odd = false
         for (i in ring.indices) { val a = ring[i]; val b = ring[(i+1) % ring.size]

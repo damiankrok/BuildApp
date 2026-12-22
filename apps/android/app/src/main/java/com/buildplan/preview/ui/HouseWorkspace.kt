@@ -588,7 +588,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
             val dockW = dock.width
             val keyboard = (WindowInsets.ime.getBottom(density) - chromeInsets.getBottom(density) - with(density) { Space.m.toPx() }).coerceAtLeast(0f)
             // Nothing stands at this point of the build: say so where the house would be.
-            val empty = view?.frame?.visible?.isEmpty() == true
+            val empty = view?.frame?.visible?.isEmpty() == true && model.viewer.build == null
             AnimatedVisibility(
                 visible = empty && !stages,
                 enter = fadeIn(motion.enter()),

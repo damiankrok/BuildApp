@@ -271,7 +271,7 @@ internal class BuildSite private constructor(
             for (r in 0 until rows.size) for (i in 0 until n) {
                 val j = (i + 1) % n
                 val a = first + r * n + i; val b = first + r * n + j; val c = a + n; val d = b + n
-                pit.triangle(a, b, d); pit.triangle(a, d, c)
+                pit.triangle(a, d, b); pit.triangle(a, c, d)
             }
             pit.smooth(first, from)
             val last = first + rows.size * n
