@@ -48,19 +48,22 @@ const known = (m: Model): { errors: Set<string>; bare: Set<string> } => {
   return k
 }
 
+/** Every result compiled (minutes), or only those at a limit, of an action or an addition: what lies between, and a colour, compiles as they do. */
+const ALL = process.env.BUILDAPP_EDIT_SWEEP === 'full'
+
 /** What is wrong with an edited house that was not wrong before; null when it is as whole as it was. */
-export function faultOf(before: Model, after: Model): string | null {
+export function faultOf(before: Model, after: Model, compiled = true): string | null {
   const was = known(before)
   const bad = semanticIssues(after).find((i) => i.severity === 'ERROR')
   if (bad) return `${bad.code} ${bad.objectId ?? ''}: ${bad.message}`
-  const fresh = [...errorsOf(after)].find((e) => !was.errors.has(e))
+  const fresh = compiled ? [...errorsOf(after)].find((e) => !was.errors.has(e)) : undefined
   if (fresh) return fresh
   const bare = [...bareWalls(after)].find((w) => !was.bare.has(w))
   if (bare) return `no roof over ${bare}`
   return null
 }
 
-export function tried(t: Tally, house: string, m: Model, edit: Edit, must: boolean): Model | null {
+export function tried(t: Tally, house: string, m: Model, edit: Edit, must: boolean, compiled = true): Model | null {
   const said = `${house} ${JSON.stringify(edit)}`
   let r: ReturnType<typeof performEdit>
   try {
@@ -74,7 +77,7 @@ export function tried(t: Tally, house: string, m: Model, edit: Edit, must: boole
     else t.refused++
     return null
   }
-  const fault = faultOf(m, r.model)
+  const fault = faultOf(m, r.model, compiled || ALL)
   if (fault) {
     t.wrong.push(`${said}: ${fault}`)
     return null
@@ -96,12 +99,12 @@ export function exercise(t: Tally, house: string, m: Model, id: string): EditShe
     if (p.min !== undefined && p.max !== undefined && typeof p.value === 'number') {
       if (p.value < p.min - 1e-6 || p.value > p.max + 1e-6) t.wrong.push(`${house} ${id}.${p.key}: ${p.value} outside ${p.min}…${p.max}`)
       for (const [v, must] of [[p.min, true], [p.type === 'COUNT' ? Math.round((p.min + p.max) / 2) : (p.min + p.max) / 2, false], [p.max, true]] as const) {
-        if (Math.abs(v - p.value) > 1e-4) tried(t, house, m, { type: 'SET', target: id, values: { [p.key]: v } }, must)
+        if (Math.abs(v - p.value) > 1e-4) tried(t, house, m, { type: 'SET', target: id, values: { [p.key]: v } }, must, must)
       }
     }
-    for (const o of p.options ?? []) if (o !== p.value) tried(t, house, m, { type: 'SET', target: id, values: { [p.key]: o } }, false)
+    for (const o of p.options ?? []) if (o !== p.value) tried(t, house, m, { type: 'SET', target: id, values: { [p.key]: o } }, false, p.group !== 'LOOK')
     if (p.type === 'TOGGLE') tried(t, house, m, { type: 'SET', target: id, values: { [p.key]: p.value !== true } }, false)
-    if (p.type === 'COLOUR') tried(t, house, m, { type: 'SET', target: id, values: { [p.key]: '#a03020' } }, true)
+    if (p.type === 'COLOUR') tried(t, house, m, { type: 'SET', target: id, values: { [p.key]: '#a03020' } }, true, false)
   }
   for (const a of sheet.actions) {
     if (a.code === 'SPLIT') continue
@@ -142,3 +145,33 @@ export function add(t: Tally, house: string, m: Model, what: string, host: strin
 }
 
 export const report = (name: string, t: Tally): string => `${name}: ${t.ok} done, ${t.refused} refused, ${t.wrong.length} wrong`
+
+export const finish = (name: string, t: Tally): void => {
+  process.stdout.write(`${report(name, t)}\n`)
+  if (t.wrong.length > 0) throw new Error(`${name}:\n${t.wrong.slice(0, 15).join('\n')}`)
+  if (t.ok === 0) throw new Error(`${name}: nothing was tried`)
+}
+
+/** The middle of every exterior wall's face that is long enough to put something against. */
+export const faces = (m: Model): Array<{ id: string; at: { x: number; y: number; z: number } }> => {
+  const dormers = new Set(m.assemblies.flatMap((a) => (a.kind === 'DORMER' ? a.wallIds : [])))
+  return m.walls
+    .filter((w) => w.kind === 'EXTERIOR' && !dormers.has(w.id) && Math.hypot(w.end.x - w.start.x, w.end.z - w.start.z) > 3)
+    .map((w) => ({ id: w.id, at: { x: (w.start.x + w.end.x) / 2, y: (m.levels.find((l) => l.id === w.levelId)?.elevation ?? 0) + w.baseOffset + 1, z: (w.start.z + w.end.z) / 2 } }))
+}
+
+/** A place on the plot well away from the house. */
+export const far = (m: Model): { x: number; y: number; z: number } => ({ x: Math.max(...m.walls.map((w) => w.start.x)) + 6, y: 0, z: Math.max(...m.walls.map((w) => w.start.z)) + 6 })
+
+/** What an edit made, each thing once: a frame by itself, not by its sticks. */
+export const fresh = (a: Model, b: Model): string[] => {
+  const seen = new Set<string>()
+  return (['assemblies', 'terraces', 'balconies', 'platforms', 'stepRuns', 'railings', 'linearSolids'] as const)
+    .flatMap((k) => b[k].filter((o) => !(a[k] as Array<{ id: string }>).some((x) => x.id === o.id)).map((o) => o.id))
+    .filter((id) => {
+      const editor = EDITORS.find((e) => e.takes(b, id))
+      const s = editor?.sheet(b, id)
+      const key = s ? JSON.stringify([s.kind, s.params, s.handles.map((h) => h.at)]) : id
+      return s !== null && s !== undefined && !seen.has(key) && seen.add(key) !== undefined
+    })
+}

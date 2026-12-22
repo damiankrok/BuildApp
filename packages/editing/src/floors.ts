@@ -87,7 +87,7 @@ export function outlineMoved(outline: readonly Vec2[], out: Vec2, by: number): V
   return outline.map((p, i) => (hit.has(i) ? add2(p, out, by) : p))
 }
 
-const inside = (p: Vec2, ring: readonly Vec2[]): boolean => {
+export const inside = (p: Vec2, ring: readonly Vec2[]): boolean => {
   let c = false
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) if (ring[i].z > p.z !== ring[j].z > p.z && p.x < ((ring[j].x - ring[i].x) * (p.z - ring[i].z)) / (ring[j].z - ring[i].z) + ring[i].x) c = !c
   return c

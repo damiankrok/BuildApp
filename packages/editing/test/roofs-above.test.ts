@@ -1,11 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { HOUSES, add, exercise, objectsOf, pointOn, report, tally, type Tally } from './roofs-support.js'
-
-const finish = (name: string, t: Tally): void => {
-  process.stdout.write(`${report(name, t)}\n`)
-  expect(t.wrong.slice(0, 12)).toEqual([])
-  expect(t.ok).toBeGreaterThan(0)
-}
+import { describe, it } from 'vitest'
+import { HOUSES, add, exercise, finish, objectsOf, pointOn, tally } from './roofs-support.js'
 
 describe('what stands above the walls, on every shipped house', () => {
   it('roofs: every edge, height, pitch, shape and look', () => {

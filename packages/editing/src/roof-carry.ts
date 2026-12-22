@@ -2,7 +2,7 @@
  * What goes along when a roof changes: the walls under it end under it, the dormers and the rooflights stay where they
  * were on their slope, the chimneys keep standing as far out of it as they did, and nothing comes out through it.
  */
-import { polygonBounds, pointInPolygonStrict, pointOnPolygonBoundary, rectToPolygon, roofCreaseLine, roofPlaneDrop, roofPlaneTopAt, type PlanRect, type RoofOpening, type RoofPlane, type Vec2, type Wall } from '@buildapp/model'
+import { polygonBounds, pointInPolygonStrict, pointOnPolygonBoundary, rectToPolygon, roofCreaseLine, roofPlaneDrop, roofPlaneTopAt, type PlanRect, type RoofOpening, type RoofPlane, type Vec2, type Vec3, type Wall } from '@buildapp/model'
 import { roofGeometry } from '@buildapp/geometry'
 import type { Refusal } from './editor.js'
 import { dormerPlanes, wallNormal } from './roof-net.js'
@@ -372,7 +372,9 @@ export function roofFails(before: Model, draft: Model): Refusal | null {
     if (s.role === undefined || s.role === 'COPING' || s.role === 'FASCIA' || s.role === 'VERGE_BOARD') continue
     const top = s.start.x === s.end.x && s.start.z === s.end.z ? 0 : s.width / 2
     const o = before.linearSolids.find((x) => x.id === s.id)
-    for (const [k, p] of [s.start, s.end, { x: (s.start.x + s.end.x) / 2, y: (s.start.y + s.end.y) / 2, z: (s.start.z + s.end.z) / 2 }].entries()) {
+    // an upright cut to the soffit it carries ends in the soffit
+    const end = (at: 'start' | 'end'): Vec3 => { const cut = s[`${at}Cut`]; return top === 0 && cut ? { ...s[at], y: Math.min(s[at].y, cut.point.y) } : s[at] }
+    for (const [k, p] of [end('start'), end('end'), { x: (s.start.x + s.end.x) / 2, y: (s.start.y + s.end.y) / 2, z: (s.start.z + s.end.z) / 2 }].entries()) {
       const c = over(is, p)
       if (c.length === 0 || p.y + top < Math.min(...c.map((x) => x.underAt(p))) + 0.003 || p.y - top > Math.max(...c.map((x) => x.topAt(p)))) continue
       const q = o ? [o.start, o.end, { x: (o.start.x + o.end.x) / 2, y: (o.start.y + o.end.y) / 2, z: (o.start.z + o.end.z) / 2 }][k] : undefined
