@@ -367,6 +367,9 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         model.clearSelection()
         stop = asked
     }
+    // Another sheet over the house: the photo on its wall steps aside (1418).
+    val housePhotos = LocalHousePhotos.current
+    LaunchedEffect(sheet) { if (sheet != null) housePhotos?.photos?.closeAll() }
     // Fold the shelf and let the element's panel go while choosing a house.
     LaunchedEffect(switcherAsked) {
         if (switcherAsked) {
@@ -396,7 +399,6 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         wasScrubbing = stages
     }
     // 1418: what of the house's photos stands over it now.
-    val housePhotos = LocalHousePhotos.current
     val photosShown = housePhotos?.photos?.shown
     // The held element's panel: while it stands nothing else is open over the house.
     val elementOpen = selected != null && photosShown == null && statistics == null && sheet == null && !context.costsOverlay && !climateShown && !model.plotEditing && !model.gardenEditing

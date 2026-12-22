@@ -169,7 +169,7 @@ class PhotoRuler private constructor(
         private const val LENS = 0.003
         /** From a usual error to one that is seldom passed. */
         private const val SURE = 1.6
-        const val LOST = 9.99
+        const val LOST = 9.0
         private const val EDGE = 0.02
 
         /** Null where the marks fix nothing; [Marks.problem] says why. */

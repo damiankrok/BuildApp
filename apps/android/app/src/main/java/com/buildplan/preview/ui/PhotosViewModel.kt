@@ -175,33 +175,38 @@ class PhotosViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             // Told by the system before the house is read: the book first, then its new photo.
             bound?.join()
-            val pending = withContext(io) { if (taken) desk.taken() else null.also { desk.clear() } } ?: return@launch
+            val pending = withContext(io) { if (taken) desk.written() else null.also { desk.clear() } } ?: return@launch
             say(PhotoNotice.Importing(0, 1))
             val result = withContext(io) {
-                PhotoImport.run(store.folder(pending.sceneKey)) { desk.file(pending).inputStream() }.also {
-                    // On a full phone the picture stays with the camera's file and is tried again at the next start.
-                    if (it != ImportResult.Failed.FULL) desk.clear()
-                }
+                PhotoImport.run(store.folder(pending.sceneKey)) { desk.file(pending).inputStream() }
             }
             binding?.join()
             when (result) {
-                is ImportResult.Failed -> say(PhotoNotice.NotAdded(result, 1))
-                is ImportResult.Done -> if (book?.sceneKey == pending.sceneKey) hang(listOf(result.picture), pending.place) else {
-                    withContext(io) { hangElsewhere(pending.sceneKey, HouseId(pending.houseId), result.picture, pending.place) }
-                    say(PhotoNotice.Added(1))
+                is ImportResult.Failed -> {
+                    say(PhotoNotice.NotAdded(result, 1))
+                    // On a full phone the camera's file waits, and is tried again at the next start.
+                    if (result != ImportResult.Failed.FULL) withContext(io) { desk.clear() }
+                }
+                is ImportResult.Done -> {
+                    val kept = if (book?.sceneKey == pending.sceneKey) {
+                        hang(listOf(result.picture), pending.place)?.join()
+                        saved?.photo(result.picture.id) != null
+                    } else withContext(io) { hangElsewhere(pending.sceneKey, HouseId(pending.houseId), result.picture, pending.place) }.also { say(if (it) PhotoNotice.Added(1) else PhotoNotice.SaveFailed(false)) }
+                    // Only once the record names the picture is the camera's own file let go.
+                    if (kept) withContext(io) { desk.clear() }
                 }
             }
         }
     }
 
-    private fun hangElsewhere(key: String, house: HouseId, picture: ImportedPicture, place: PhotoPlace) {
+    private fun hangElsewhere(key: String, house: HouseId, picture: ImportedPicture, place: PhotoPlace): Boolean {
         val there = when (val l = store.load(key, house)) {
             PhotoLoad.Missing -> PhotoBook(house, key)
             is PhotoLoad.Loaded -> l.book
             is PhotoLoad.Rebuilt -> l.book.remove(picture.id)
-            is PhotoLoad.Unsupported, is PhotoLoad.Unreadable -> return
+            is PhotoLoad.Unsupported, is PhotoLoad.Unreadable -> return false
         }
-        store.save(there.add(photoOf(picture, place)))
+        return store.save(there.add(photoOf(picture, place))) is PhotoSave.Saved
     }
 
     /** [key] and [house] are of the house that was open when the picker was; it may not be read yet, or any more. */
@@ -235,12 +240,12 @@ class PhotosViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun photoOf(p: ImportedPicture, place: PhotoPlace) = HousePhoto(p.id, p.file.name, p.width, p.height, p.takenAtMs, System.currentTimeMillis(), place)
 
-    private fun hang(pictures: List<ImportedPicture>, place: PhotoPlace, n: PhotoNotice = PhotoNotice.Added(pictures.size)) {
-        val b = book ?: return
+    private fun hang(pictures: List<ImportedPicture>, place: PhotoPlace, n: PhotoNotice? = null): Job? {
+        val b = book ?: return null
         val next = pictures.fold(b) { sum, p -> sum.add(photoOf(p, place)) }
-        commit(next, n)
-        // One photo is told about at once, while the owner still stands before the wall.
-        if (pictures.size == 1) open(pictures[0].id, telling = true)
+        // One photo is told about at once, while the owner still stands before the wall; that says enough.
+        val one = pictures.size == 1
+        return commit(next, n.takeUnless { one && it is PhotoNotice.Added }).also { if (one) open(pictures[0].id, telling = true) }
     }
 
     // ---- changing ----------------------------------------------------------------------------------------------
@@ -288,12 +293,12 @@ class PhotosViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    private fun commit(next: PhotoBook, n: PhotoNotice?) {
+    private fun commit(next: PhotoBook, n: PhotoNotice?): Job {
         val before = book
         book = next
         say(null)
         if (before?.photos?.map { it.place to it.frame } != next.photos.map { it.place to it.frame }) placePins()
-        viewModelScope.launch {
+        return viewModelScope.launch {
             val result = withContext(io) { store.save(next).also { if (it is PhotoSave.Saved) saved = next } }
             if (result is PhotoSave.Saved) next.photos.forEach { fresh -= it.file }
             if (book === next) (if (result is PhotoSave.Failed) PhotoNotice.SaveFailed(result.full) else n)?.let(::say)

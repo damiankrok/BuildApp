@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
@@ -32,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -51,7 +53,7 @@ import com.buildplan.preview.photos.PhotoPlace
 internal fun rememberPhotoActions(photos: PhotosViewModel): PhotoActions {
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { photos.finishCapture(it) }
     // Where the picked ones will hang outlives the app as well.
-    val waiting = androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<ArrayList<String>?>(null) }
+    val waiting = androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<List<String>?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MOST_AT_ONCE)) { uris ->
         val place = waiting.value?.let(::placeOf)
         val waitingFor = waiting.value.orEmpty().drop(5)
@@ -86,9 +88,16 @@ private fun placeOf(s: List<String>) = PhotoPlace(s[0].ifEmpty { null }, com.bui
 @Composable
 internal fun BoxScope.PhotoHost(model: PreviewViewModel, house: HousePhotos, noticeInset: androidx.compose.ui.unit.Dp) {
     val photos = house.photos
+    val motion = LocalMotionPolicy.current
     when (val s = photos.shown) {
-        is PhotoPlaceShown.Open -> PhotoViewer(house, s)
-        PhotoPlaceShown.Overview -> PhotoOverview(house)
+        is PhotoPlaceShown.Open, PhotoPlaceShown.Overview -> {
+            // Comes up over the house once; from the overview to a photo and back is a plain change of page.
+            val appear = remember { Animatable(0f) }
+            LaunchedEffect(Unit) { appear.animateTo(1f, motion.enter()) }
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = appear.value }) {
+                if (s is PhotoPlaceShown.Open) PhotoViewer(house, s) else PhotoOverview(house)
+            }
+        }
         is PhotoPlaceShown.Through -> PhotoThrough(model, house)
         null -> Unit
     }

@@ -46,7 +46,10 @@ class CaptureDesk(private val dir: File) {
 
     fun file(pending: PendingCapture): File = File(dir, pending.file)
 
-    /** What the camera was asked for and has written; null when there is nothing, or nothing whole. */
+    /** What the camera says it has written, in whatever format: the import finds out whether it is a picture. */
+    fun written(): PendingCapture? = pending()?.takeIf { file(it).length() > 0 }
+
+    /** What was found written with nobody to say so; null when there is nothing, or nothing whole. */
     fun taken(): PendingCapture? = pending()?.takeIf { JpegSize.of(file(it)) != null }
 
     fun pending(): PendingCapture? = try {

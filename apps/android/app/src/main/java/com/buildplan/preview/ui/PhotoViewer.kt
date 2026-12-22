@@ -36,7 +36,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -109,8 +108,11 @@ internal fun PhotoViewer(house: HousePhotos, at: PhotoPlaceShown.Open) {
 
 /** The faces of the element a photo hangs on: none for what is no wall, null for the moment it takes to work them out. */
 @Composable
-internal fun HousePhotos.facesSoon(objectId: String?): List<WallFace>? =
-    produceState<List<WallFace>?>(null, scene, objectId) { value = photos.facesOf(objectId) }.value
+internal fun HousePhotos.facesSoon(objectId: String?): List<WallFace>? {
+    var faces by remember(scene, objectId) { mutableStateOf<List<WallFace>?>(null) }
+    LaunchedEffect(scene, objectId) { faces = photos.facesOf(objectId) }
+    return faces
+}
 
 @Composable
 internal fun HousePhotos.faces(objectId: String?): List<WallFace> = facesSoon(objectId).orEmpty()
@@ -144,13 +146,11 @@ internal fun PhotoStageLayout(head: @Composable () -> Unit, picture: @Composable
             picture(Modifier.weight(1f).fillMaxWidth())
             val scroll = rememberScrollState()
             Column(
-                Modifier.widthLimit().align(Alignment.CenterHorizontally).heightIn(max = tall * 0.5f).fadeContentBelowFold(scroll).verticalScroll(scroll)
+                Modifier.fillMaxWidth().align(Alignment.CenterHorizontally).heightIn(max = tall * 0.5f).fadeContentBelowFold(scroll).verticalScroll(scroll)
                     .padding(horizontal = Space.l).padding(top = Space.m, bottom = Space.s), content = foot)
         }
     }
 }
-
-private fun Modifier.widthLimit() = this.then(Modifier.fillMaxWidth())
 
 @Composable
 internal fun PhotoHead(title: String, under: String?, close: String, onClose: () -> Unit, end: @Composable () -> Unit = {}) {
