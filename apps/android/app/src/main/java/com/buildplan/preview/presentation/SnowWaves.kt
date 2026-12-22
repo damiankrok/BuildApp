@@ -64,7 +64,8 @@ internal class SnowWaves {
         const val MOST = 5
         const val FAR = 10_000f
         const val TOUCHED = 0.88f
-        const val IDLE = 0.62f
+        /** The house does it by itself every quarter of a minute: gently, or the roof would never be seen under whole snow. */
+        const val IDLE = 0.3f
         /** The last place on the roof is whole again this long after a front has begun: `snow.mat` fills in 6.4 to 9.6 s. */
         const val LIFE_MS = RoofRipple.DURATION_MS + 10_000
         /** Two waves begin at least 300 ms apart ([RoofWaves.tap]). */
