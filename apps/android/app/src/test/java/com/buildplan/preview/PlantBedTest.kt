@@ -129,7 +129,8 @@ class PlantBedTest {
         val lot = Garden.build(scene, Plot.preset(scene.bounds))!!
         val before = lot.exterior
         assertTrue(before.garden.any { it.kind == FixtureKind.UPLIGHT })
-        lot.plant(scene, PlantBed())
+        lot.plant(PlantBed())
+        lot.relight(scene)
         assertTrue(lot.exterior.garden.none { it.kind == FixtureKind.UPLIGHT })
         assertEquals(before.garden.filter { it.kind == FixtureKind.BOLLARD }, lot.exterior.garden)
         assertEquals(before.facade, lot.exterior.facade)

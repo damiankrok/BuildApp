@@ -457,7 +457,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
             )
         } else resting
         var editorHeight by remember(scene) { mutableIntStateOf(0) }
-        val editing = model.plotEditing
+        val editing = model.plotEditing || model.gardenEditing
         val target = when {
             editing -> ContentInsets(left = chromeLeft, right = chromeRight, top = chromeTop,
                 bottom = maxOf(chromeBottom, editorHeight))
@@ -500,7 +500,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
                 sheet == null && !context.costsOverlay && model.viewer.presentation.showsScenery && !model.viewer.isIsolating,
             modalChrome = editing || climateShown || focus != null || context.costsOverlay || switcherOut || sheet != null,
             coveredChrome = sheet == Sheet.SOURCE || sheet == Sheet.GALLERY,
-            onStatisticsTap = if (focus == null) null else onTap@{ x, y ->
+            onStatisticsTap = if (model.gardenEditing) { _, _ -> model.gardenSession?.choose(null) } else if (focus == null) null else onTap@{ x, y ->
                 if (chartTap.consume(x, y) || !model.statisticsFloorReady) return@onTap
                 val at = focus.storey(choices) ?: return@onTap
                 val projection = model.statisticsProjection(model.viewportWidthPx, model.viewportHeightPx)
@@ -519,7 +519,8 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         // CINEMATIC has its vignette in the film itself; a second one would be blended over the window at every frame.
         ModelShades(vignette = !cinema)
         if (editing) {
-            PlotEditor(model, scene, target) { editorHeight = it }
+            if (model.gardenEditing) GardenEditor(model, scene, target) { editorHeight = it }
+            else PlotEditor(model, scene, target) { editorHeight = it }
             return@BoxWithConstraints
         }
         if (focus != null && statisticsBook != null && !context.costs.readOnly) {

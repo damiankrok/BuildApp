@@ -118,6 +118,8 @@ class FilamentModelRenderer(
     private var rockMaterial: Material? = null
     private val plumeMaterial = loadMaterial("materials/plume.filamat")
     private val lineMaterial: Material = loadMaterial("materials/line.filamat")
+    private val plantMaterial: Material = loadMaterial("materials/plants.filamat")
+    private val plants = PlantLayer(engine, filamentScene, plantMaterial, lineMaterial)
     private val colorGrading: ColorGrading = ColorGrading.Builder().toneMapper(ToneMapper.ACESLegacy()).build(engine)
 
     private var sunEntity: Int = 0
@@ -602,6 +604,7 @@ class FilamentModelRenderer(
             if (relit) entities.applySky(mode, look) else entities.applyAppearance(engine, scene, mode, state.style, look, warm, tint)
             applyLook(look, cinema && state.weather.clock != null)
             look.ground?.let { scenery?.applyLook(mode, it, mode.stylizeOf(scene.bounds.max.y.toFloat())) }
+            plants.applyLook(mode, cinema && state.weather.sky == com.buildplan.preview.presentation.SkyCondition.SNOW)
         }
 
         if (state.grid != gridShown) {
@@ -715,22 +718,51 @@ class FilamentModelRenderer(
             appearanceDirty = true
             for (group in circuits.values) group.tint(engine, colour)
         }
-        if (garden == null || garden === estate?.garden) return
+        if (garden == null) return
+        if (garden === estate?.garden) {
+            // The same lot with another planting: only the lights under the trees have moved.
+            if (garden.exterior !== exterior) lightGarden(garden)
+            return
+        }
         scenery?.destroy(engine, filamentScene)
         estate?.destroy()
         scenery = SceneryEntities.build(engine, opaqueMaterial, garden.scenery)
         estate = GardenRenderer(garden, engine, filamentScene, gardenMaterial, scenery, newPlot = !garden.built)
+        lightGarden(garden)
+        appearanceDirty = true
+    }
+
+    private fun lightGarden(garden: Garden) {
         gardenShown = false
         exterior = garden.exterior
         for (key in Circuit.entries.filter { it.garden }) {
             circuits.remove(key)?.destroy(engine, filamentScene)
             val fixtures = garden.exterior.fixtures[key] ?: continue
-            circuits[key] = ExteriorFixtures(key, fixtures, emptyList()).also { it.adjust(engine, lampLevels); it.tint(engine, colour) }
+            circuits[key] = ExteriorFixtures(key, fixtures, emptyList()).also { it.adjust(engine, lampLevels); it.tint(engine, tint) }
         }
-        appearanceDirty = true
     }
 
     internal fun openGate(entity: Int) { estate?.open(entity) }
+
+    /**
+     * What grows in the garden, and the plant in hand while it is edited. Off the same switch as the rest of the scenery.
+     * [clockMs] is null on a frame the wind sits out.
+     */
+    internal fun setPlants(
+        bed: com.buildplan.preview.presentation.PlantBed?, editing: Boolean, chosen: Int?, held: com.buildplan.preview.presentation.HeldPlant?,
+        clockMs: Long?, nowMs: Long, instant: Boolean, hidden: Boolean = false,
+    ): Boolean {
+        val lot = estate?.garden?.scenery
+        if (bed !== plantedBed || lot !== plantedLot) {
+            plantedBed = bed
+            plantedLot = lot
+            if (bed != null && lot != null) scenery?.solids = com.buildplan.preview.presentation.DogWay.solids(bed, lot)
+        }
+        return plants.update(sceneryShown && !hidden, lot, bed, editing, chosen, held, clockMs, nowMs, instant)
+    }
+    private var plantedBed: com.buildplan.preview.presentation.PlantBed? = null
+    private var plantedLot: com.buildplan.preview.presentation.Scenery? = null
+    private var sceneryShown = false
 
     private var lookHasGround = false
     private var exterior: ExteriorLighting? = null
@@ -816,6 +848,7 @@ class FilamentModelRenderer(
         val state = currentState ?: return false
         val items = scenery ?: return false
         val show = enabled && state.presentation.showsScenery && lookHasGround && !state.isIsolating
+        sceneryShown = show
         val changed = items.update(engine, filamentScene, show, clockMs)
         val island = if (show && state.presentation == PresentationMode.CINEMATIC) estate?.garden else null
         // The deck is generated off this thread; until it is ready the island simply has no clouds yet.
@@ -1342,6 +1375,10 @@ class FilamentModelRenderer(
         groundShown = false
         scenery?.destroy(engine, filamentScene)
         scenery = null
+        plants.clear()
+        plantedBed = null
+        plantedLot = null
+        sceneryShown = false
         estate?.destroy()
         estate = null
         contact?.let { filamentScene.removeEntity(it.entity); it.destroy(engine) }
@@ -1391,6 +1428,8 @@ class FilamentModelRenderer(
         engine.destroyMaterial(plumeMaterial)
         engine.destroyMaterial(piecesMaterial)
         engine.destroyMaterial(gardenMaterial)
+        plants.destroy()
+        engine.destroyMaterial(plantMaterial)
         engine.destroyMaterial(lineMaterial)
         facadeTexture?.let { engine.destroyTexture(it) }
         facadeTexture = null

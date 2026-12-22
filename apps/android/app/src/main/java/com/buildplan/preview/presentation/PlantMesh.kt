@@ -108,9 +108,10 @@ internal class PlantSculptor(private val kind: PlantKind, seed: Int) {
         val h = wide * 0.5f
         val f = fold * wide
         val a = vertex(x, y, z, nx, ny, nz, colour, bright * 0.86f, light, flutter * 0.4f)
-        val b = vertex(x + ax * m + sx * h + ux * f, y + ay * m + sy * h + uy * f, z + az * m + sz * h + uz * f, nx + sx * 0.25f, ny + sy * 0.25f, nz + sz * 0.25f, colour, bright, light, flutter)
-        val e = vertex(x + ax * long, y + ay * long, z + az * long, nx, ny, nz, colour, bright * tip, light, flutter)
-        val d = vertex(x + ax * m - sx * h + ux * f, y + ay * m - sy * h + uy * f, z + az * m - sz * h + uz * f, nx - sx * 0.25f, ny - sy * 0.25f, nz - sz * 0.25f, colour, bright, light, flutter)
+        // What hangs to the ground lies on it.
+        val b = vertex(x + ax * m + sx * h + ux * f, (y + ay * m + sy * h + uy * f).coerceAtLeast(0.005f), z + az * m + sz * h + uz * f, nx + sx * 0.25f, ny + sy * 0.25f, nz + sz * 0.25f, colour, bright, light, flutter)
+        val e = vertex(x + ax * long, (y + ay * long).coerceAtLeast(0.005f), z + az * long, nx, ny, nz, colour, bright * tip, light, flutter)
+        val d = vertex(x + ax * m - sx * h + ux * f, (y + ay * m - sy * h + uy * f).coerceAtLeast(0.005f), z + az * m - sz * h + uz * f, nx - sx * 0.25f, ny - sy * 0.25f, nz - sz * 0.25f, colour, bright, light, flutter)
         triangle(a, b, e); triangle(a, e, d)
     }
 

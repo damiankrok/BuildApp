@@ -38,14 +38,15 @@ internal class PlantGround(scene: ModelScene, lot: Garden) {
     }
 
     /** Crowns may meet, two plants may not grow from one spot. */
-    private fun apart(p: Plant, o: Plant) =
-        o.seed == p.seed || hypot(p.x - o.x, p.z - o.z) >= 0.6 * (p.kind.foot * p.size + o.kind.foot * o.size)
+    private fun apart(p: Plant, o: Plant, room: Double) =
+        o.seed == p.seed || hypot(p.x - o.x, p.z - o.z) >= max(0.6 * (p.kind.foot * p.size + o.kind.foot * o.size), room * (p.spread + o.spread))
 
-    fun allows(p: Plant, others: List<Plant> = emptyList()) = fits(p) && others.all { apart(p, it) }
+    /** [room] asks for more: 1 keeps the crowns from touching. */
+    fun allows(p: Plant, others: List<Plant> = emptyList(), room: Double = 0.0) = others.all { apart(p, it, room) } && fits(p)
 
     /** [p] at the allowed place nearest to where it is, itself when that is allowed; null when the plot has none left. */
-    fun nearest(p: Plant, others: List<Plant> = emptyList()): Plant? {
-        if (allows(p, others)) return p
+    fun nearest(p: Plant, others: List<Plant> = emptyList(), room: Double = 0.0): Plant? {
+        if (allows(p, others, room)) return p
         val far = hypot(plot.width, plot.depth) + hypot(p.x - plot.offsetX, p.z - plot.offsetZ)
         if (!far.isFinite()) return null
         var r = 0.0
@@ -55,7 +56,7 @@ internal class PlantGround(scene: ModelScene, lot: Garden) {
             for (i in 0 until n) {
                 val a = 2 * PI * i / n
                 val at = p.copy(x = p.x + r * cos(a), z = p.z + r * sin(a)).snapped()
-                if (allows(at, others)) return at
+                if (allows(at, others, room)) return at
             }
         }
         return null

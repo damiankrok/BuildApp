@@ -13,7 +13,7 @@ material {
     requires : [ tangents, color, uv0 ],
     variables : [ cover ],
     parameters : [
-        // x: the wind's clock, y: its strength (0 stands still).
+        // x: the wind's clock, seconds; every wave below comes round in 200 pi of them. y: its strength (0 stands still).
         { type : float2, name : wind, precision : high },
         { type : float, name : snow },
         // The storybook look: richer and lighter colours, as the house's own are repainted.
@@ -37,7 +37,7 @@ vertex {
             float cross = sin(t * 1.13 + place * 1.7 + 1.0);
             material.worldPosition.xz += 0.25 * bend.x * vec2(0.82 * sweep + 0.18 * cross, 0.45 * sweep - 0.35 * cross);
             highp float leaf = t * 3.3 + dot(at, vec3(5.1, 3.7, 4.3)) + place;
-            material.worldPosition.xyz += 0.012 * bend.y * gust * vec3(sin(leaf), cos(leaf * 1.21), sin(leaf * 0.83 + 2.0));
+            material.worldPosition.xyz += 0.012 * bend.y * gust * vec3(sin(leaf), cos(leaf * 1.2), sin(leaf * 0.8 + 2.0));
         }
         material.cover.x = smoothstep(0.35, 0.85, material.worldNormal.y) * material.color.a;
     }

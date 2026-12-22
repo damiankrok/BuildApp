@@ -9,13 +9,13 @@ import kotlin.math.*
 /** Geometry stays batched by finish throughout construction, including the lights. */
 internal class Garden private constructor(val spec: Plot, val scenery: Scenery, exterior: ExteriorLighting) {
     /** The lights. Those under the trees go with the trees, so an edited garden brings its own. */
-    var exterior = exterior
+    @Volatile var exterior = exterior
         private set
     /** Where something can stand on this plot. */
     lateinit var ground: PlantGround
         private set
     /** What grows here: the owner's garden, fitted to this plot, or the automatic planting. */
-    var plants = scenery.planting
+    @Volatile var plants = scenery.planting
         private set
 
     val panels = ArrayList<Vec3>()
@@ -126,10 +126,10 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
     }
 
     /** Another planting on the same lot: no lawn, fence or rock is touched. */
-    fun plant(scene: ModelScene, bed: PlantBed) {
-        plants = bed
-        exterior = ExteriorLighting.of(scene, scenery, bed)
-    }
+    fun plant(bed: PlantBed) { plants = bed }
+
+    /** The lights under the trees as they stand now. */
+    fun relight(scene: ModelScene) { exterior = ExteriorLighting.of(scene, scenery, plants) }
 
     private class Gap(val a: Vec3, val b: Vec3, val vehicle: Boolean)
 
@@ -141,7 +141,8 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
             val result = Garden(spec, base ?: return null, ExteriorLighting.of(scene, base))
             result.layout(scene)
             result.ground = PlantGround(scene, result)
-            saved?.let { result.plant(scene, result.ground.settle(it)) }
+            saved?.let { result.plant(result.ground.settle(it)); result.relight(scene) }
+            PlantShapes.warm(result.plants.plants)
             result.packed = Packed(result)
             result.scenery.items.forEach { item -> item.meshes.forEach { it.tangents } }
             result.postField = PostField(spec, result.scenery.centreX, result.scenery.centreZ, result.posts)

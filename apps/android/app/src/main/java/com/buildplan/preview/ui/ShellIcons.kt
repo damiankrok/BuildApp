@@ -16,7 +16,7 @@ import androidx.compose.ui.unit.dp
  * Every icon is tinted by its caller; the black here is only a placeholder.
  */
 object ShellIcons {
-    private fun outline(name: String, block: PathBuilder.() -> Unit): ImageVector =
+    internal fun outline(name: String, block: PathBuilder.() -> Unit): ImageVector =
         ImageVector.Builder(name = name, defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
             .path(stroke = SolidColor(Color.Black), strokeLineWidth = 1.75f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round, pathBuilder = block)
             .build()

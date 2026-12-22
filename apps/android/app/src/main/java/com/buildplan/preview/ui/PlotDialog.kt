@@ -198,7 +198,8 @@ private fun FencePreview.spots(session: PlotSession, projection: SceneProjection
 
 private fun SceneProjection.screen(p: Vec3) = project<Offset?>(p, { null }) { x, y -> Offset(x,y) }
 
-internal fun Modifier.holdPlotEdge(model: PreviewViewModel, enabled: Boolean) =
+/** A hold on the fence opens the plot editor, a hold anywhere else in the garden goes to [onLawn]. */
+internal fun Modifier.holdPlotEdge(model: PreviewViewModel, scene: ModelScene, enabled: Boolean, onLawn: (Offset, PlantHit?) -> Unit) =
     pointerInput(model, enabled) {
         if (!enabled) return@pointerInput
         awaitEachGesture {
@@ -208,7 +209,10 @@ internal fun Modifier.holdPlotEdge(model: PreviewViewModel, enabled: Boolean) =
             val rim = FencePreview(lot.spec, Vec3(sc.centreX, sc.groundY, sc.centreZ))
             val projection = SceneProjection(model.camera, model.poseAt(System.currentTimeMillis()),
                 size.width, size.height, model.contentInsets)
-            if (!rim.near(first.position, projection, 30.dp.toPx())) return@awaitEachGesture
+            val fence = rim.near(first.position, projection, 30.dp.toPx())
+            val view = if (fence) null else GardenView(model, lot.ground, scene, size.width, size.height)
+            val plants = lot.plants.plants
+            if (view?.garden(first.position, plants, 12.dp.toPx()) == false) return@awaitEachGesture
             val cancelled = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
                 do {
                     val changes = awaitPointerEvent(PointerEventPass.Initial).changes
@@ -217,7 +221,9 @@ internal fun Modifier.holdPlotEdge(model: PreviewViewModel, enabled: Boolean) =
                     (p.position - first.position).getDistance() <= viewConfiguration.touchSlop)
                 true
             }
-            if (cancelled == null) model.beginPlot()
+            if (cancelled == null) {
+                if (view == null) model.beginPlot() else onLawn(first.position, view.plant(first.position, plants, 12.dp.toPx()))
+            }
         }
     }
 

@@ -70,7 +70,9 @@ fun Viewport(
     val selectedNow = model.viewer.selectedObjectId != null
     val editLabel = androidx.compose.ui.res.stringResource(com.buildplan.preview.R.string.plot_title)
     val canEditPlot = enablePlot && model.garden != null
-    val a11yActions = remember(a11yLabels, selectedNow, canEditPlot, editLabel) {
+    val gardenLabel = stringResource(R.string.garden_edit)
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val a11yActions = remember(a11yLabels, selectedNow, canEditPlot, editLabel, gardenLabel) {
         fun now() = System.currentTimeMillis()
         listOfNotNull(
             CustomAccessibilityAction(a11yLabels[0]) { model.nudge(-A11Y_TURN_DEG, 0.0, 1.0, now()); true },
@@ -81,6 +83,7 @@ fun Viewport(
             CustomAccessibilityAction(a11yLabels[5]) { model.nudge(0.0, 0.0, 1.25, now()); true },
             CustomAccessibilityAction(a11yLabels[6]) { model.fitOrHome(now()); true },
             if (canEditPlot) CustomAccessibilityAction(editLabel) { model.beginPlot(); true } else null,
+            if (canEditPlot) CustomAccessibilityAction(gardenLabel) { model.beginGarden() } else null,
             if (selectedNow) CustomAccessibilityAction(a11yLabels[7]) { model.clearSelection(); true } else null,
         )
     }
@@ -169,6 +172,9 @@ fun Viewport(
                 if (smokeDue) lastSmokeMs = nowMs
                 sun || scenery || smoke
             } else false
+            // The plant in hand keeps up with the finger; only the wind waits for the ambient step.
+            val planted = canvas.modelRenderer.setPlants(model.plants, model.gardenEditing, model.gardenSession?.chosen, model.gardenSession?.held,
+                if (ambientDue) model.sceneryClockMs() else null, nowMs, model.reducedMotion)
             val services = canvas.modelRenderer.setServiceLevel(model.updateExposedStorey(nowMs))
             val opened = canvas.modelRenderer.setOpenings(model.opennessAt(nowMs))
             val pose = model.poseAt(nowMs)
@@ -179,7 +185,7 @@ fun Viewport(
             coveredFrames = if (!model.isWarming) 0 else if (model.loaderCovering) coveredFrames + 1 else coveredFrames
             when {
                 state || (camera && !turned) || warming -> FilamentCanvas.SETTLE_FRAMES
-                opened || model.openingsMoving(nowMs) || lifted || waved || services || ambient -> 1
+                opened || model.openingsMoving(nowMs) || lifted || waved || services || ambient || planted -> 1
                 camera -> 1
                 else -> 0
             }
@@ -249,8 +255,12 @@ fun Viewport(
                 // Everything a finger does on the house, as actions TalkBack can offer (round D).
                 customActions = a11yActions
             }
-            .holdPlotEdge(model, canEditPlot)
-            .pointerInput(scene.key, model.plotEditing) {
+            .holdPlotEdge(model, scene, canEditPlot) { at, hit ->
+                // The renderer has the last word on what is under the finger: a wall in front of the lawn is not the garden.
+                canvas.pick(at.x.toInt(), at.y.toInt()) { if (it == PickOutcome.Empty && model.beginGarden(hit?.seed)) haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress) }
+            }
+            .gardenTouch(model, scene, haptics)
+            .pointerInput(scene.key, model.plotEditing, model.gardenEditing) {
                 if (model.plotEditing) return@pointerInput
                 // One tracker per pointer-input session: opening another model
                 // restarts this block, so no half-finished gesture carries over.
@@ -258,12 +268,21 @@ fun Viewport(
                 // The touch that stops the idle turn is only that: it must not also select what it landed on.
                 var stopper = false
                 var anyDown = false
+                // The hold which opened the garden is still on the glass: its lift is not a tap on the lawn.
+                var left = model.gardenEditing
                 // A touch cut off by a new house or a torn-down screen still ends: the house must not wait forever
                 // for a finger that will never lift.
                 try {
                     awaitPointerEventScope {
                         while (true) {
                             val event = awaitPointerEvent()
+                            if (left && event.changes.any { it.previousPressed }) continue
+                            left = false
+                            // A plant has this touch: to the camera it never happened.
+                            if (model.gardenEditing && event.changes.all { it.isConsumed }) {
+                                tracker.onSample(GestureSample.Cancel)
+                                continue
+                            }
                             val down = event.changes.any { it.pressed }
                             if (down && !anyDown) {
                                 stopper = model.isTurning
