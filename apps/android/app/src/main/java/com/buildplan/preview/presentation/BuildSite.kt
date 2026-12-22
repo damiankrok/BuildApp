@@ -75,7 +75,7 @@ internal class BuildSite private constructor(
         companion object { const val STRIDE = 24 }
     }
 
-    /** Marks: grass, how loose the earth is (no furrows), light that reaches it, its own tone. */
+    /** Marks: grass, how loose the earth is (not trodden), light that reaches it, its own tone. */
     private class Builder {
         val positions = ArrayList<Float>(); val normals = ArrayList<Float>(); val marks = ArrayList<Byte>(); val indices = ArrayList<Int>()
         val size get() = positions.size / 3
@@ -133,8 +133,8 @@ internal class BuildSite private constructor(
         private const val SLAB = 0.28
         private const val LEAST_BEARING = 0.165
         private const val STEP = 0.10
-        private const val CLODS = 340
-        private const val TUFTS = 46
+        private const val CLODS = 90
+        private const val TUFTS = 34
         private const val RIM_CLODS = 170
 
         fun of(scene: ModelScene, plot: Plot, scenery: Scenery): BuildSite {
@@ -215,7 +215,9 @@ internal class BuildSite private constructor(
                 mask.at(house, x, z) > r + WORKING_SPACE + 0.35 && within(x, z) > r + 0.35 && trees.none { hypot(it.x - x, it.z - z) < r + 0.7 } &&
                     (drive?.distanceTo(x, z) ?: 99.0) > r + 1.7 && (scenery.path?.distanceTo(x, z) ?: 99.0) > r + 0.8
             }
-            scatter(ground, plot, cx, cz, groundY) { x, z -> mask.at(house, x, z) > WORKING_SPACE + 0.35 && piles.none { hypot(it.first.x - x, it.first.z - z) < it.second } }
+            scatter(ground, plot, cx, cz, groundY) { x, z -> mask.at(house, x, z) > WORKING_SPACE + 0.35 &&
+                // The drive may be paved long before the garden is made.
+                (drive?.distanceTo(x, z) ?: 99.0) > Plot.drivewayHalf(scene) + 0.2 && piles.none { hypot(it.first.x - x, it.first.z - z) < it.second } }
             return BuildSite(requireNotNull(ground.build()), pit.build(), mouth.build(), heap, strips.build(), stems.build(), slab,
                 groundY, floorY, footingTop, slabBottom, edges)
         }
@@ -335,7 +337,7 @@ internal class BuildSite private constructor(
             }
         }
 
-        /** Clods over the whole plot, and here and there a tuft of grass that was not ploughed in. */
+        /** Clods over the whole plot, and here and there a tuft of grass left standing. */
         private fun scatter(out: Builder, plot: Plot, cx: Double, cz: Double, y: Double, free: (Double, Double) -> Boolean) {
             fun place(k: Int): Vec3? {
                 val x = -plot.west + plot.width * ((0.5 + k * 0.7548776662) % 1.0); val z = -plot.rear + plot.depth * ((0.5 + k * 0.5698402909) % 1.0)
@@ -343,7 +345,7 @@ internal class BuildSite private constructor(
             }
             for (k in 0 until CLODS) {
                 val h = Scenery.hash01(k * 7 + 5)
-                place(k)?.let { clod(out, it, 0.055 + 0.17 * h * h * h + 0.03 * h, k) }
+                place(k)?.let { clod(out, it, 0.035 + 0.10 * h * h * h + 0.02 * h, k) }
             }
             for (k in 0 until TUFTS) {
                 val at = place(k * 3 + 1000) ?: continue
