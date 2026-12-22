@@ -335,8 +335,8 @@ fun Viewport(
 private fun pickAt(canvas: FilamentCanvas, model: PreviewViewModel, x: Float, y: Float, double: Boolean) {
     canvas.pick(x.toInt(), y.toInt()) { outcome ->
         when (outcome) {
-            PickOutcome.Gate -> if (!model.statisticsOpen) {
-                canvas.modelRenderer.slideGate()
+            is PickOutcome.Gate -> if (!model.statisticsOpen) {
+                canvas.modelRenderer.openGate(outcome.entity)
                 canvas.requestRender()
             }
             is PickOutcome.Light -> if (!model.statisticsOpen) {

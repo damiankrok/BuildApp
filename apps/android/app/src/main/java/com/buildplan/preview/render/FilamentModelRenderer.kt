@@ -730,7 +730,7 @@ class FilamentModelRenderer(
         appearanceDirty = true
     }
 
-    internal fun slideGate() { estate?.slide() }
+    internal fun openGate(entity: Int) { estate?.open(entity) }
 
     private var lookHasGround = false
     private var exterior: ExteriorLighting? = null
@@ -1260,7 +1260,7 @@ class FilamentModelRenderer(
                 }
             onResult(
                 when {
-                    estate?.gateHit(result.renderable) == true -> PickOutcome.Gate
+                    estate?.gateHit(result.renderable) == true -> PickOutcome.Gate(result.renderable)
                     exteriorOn && estate?.lampHit(result.renderable) == true -> PickOutcome.Light(Circuit.FENCE)
                     lamp != null -> PickOutcome.Light(lamp)
                     objectId != null -> PickOutcome.Hit(objectId)
@@ -1430,7 +1430,8 @@ class FilamentModelRenderer(
 
 /** What a tap landed on. */
 sealed interface PickOutcome {
-    data object Gate : PickOutcome
+    /** A leaf of the fence: the car gate or the wicket, by its renderable. */
+    data class Gate(val entity: Int) : PickOutcome
     class Light internal constructor(internal val circuit: Circuit) : PickOutcome
 
     /** A semantic object: select it. */

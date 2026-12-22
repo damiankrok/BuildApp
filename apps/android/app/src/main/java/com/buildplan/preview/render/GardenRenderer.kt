@@ -19,7 +19,7 @@ internal class GardenRenderer(
     scenery: SceneryEntities?, newPlot: Boolean = false,
 ) {
     private val surfaces = mutableListOf<StaticSurface>()
-    private val build = FenceBuild(garden.posts.size, garden.gate.isNotEmpty(), newPlot)
+    private val build = FenceBuild(garden.posts.size, garden.gate.isNotEmpty() || garden.wicket.isNotEmpty(), newPlot)
     private fun batch(mesh: PackedTriangles?, red: Float, green: Float, blue: Float, metal: Float) =
         mesh?.let { staticTriangles(engine, material, it, red, green, blue, metal).also(surfaces::add) }
 
@@ -27,7 +27,36 @@ internal class GardenRenderer(
     private val caps = batch(garden.packed.caps, 0.68f, 0.69f, 0.70f, 0f)
     private val drive = batch(garden.packed.paving, 0.32f, 0.335f, 0.35f, 0.04f)
     private val inlays = batch(garden.packed.inlays, 0.65f, 0.67f, 0.68f, 0.02f)
-    private val gate = batch(garden.packed.gate, 0.055f, 0.075f, 0.09f, 0.46f)
+    /** A part of the fence that opens at a touch: closed at 0, open at 1. */
+    private inner class Leaf(val surface: StaticSurface, val travelMs: Float, val place: (Float, FloatArray) -> Unit) {
+        private var open = false
+        private var position = 0f
+        private var previousMs = 0L
+        private val transform = FloatArray(16).apply { this[0]=1f; this[5]=1f; this[10]=1f; this[15]=1f }
+
+        init { engine.transformManager.create(surface.entity) }
+
+        fun toggle() {
+            open = !open
+            previousMs = 0
+        }
+
+        fun step(nowMs: Long, instant: Boolean): Boolean {
+            if (position == if (open) 1f else 0f) return false
+            val step = if (instant) 1f else (nowMs - previousMs).coerceIn(0, 50) / travelMs
+            previousMs = nowMs
+            position = (position + if (open) step else -step).coerceIn(0f,1f)
+            place(position * position * (3 - 2 * position), transform)
+            val tm = engine.transformManager
+            tm.setTransform(tm.getInstance(surface.entity), transform)
+            return true
+        }
+    }
+
+    private val leaves = listOfNotNull(
+        batch(garden.packed.gate, 0.055f, 0.075f, 0.09f, 0.46f)?.let { Leaf(it, 1650f, garden::placeGate) },
+        batch(garden.packed.wicket, 0.055f, 0.075f, 0.09f, 0.46f)?.let { Leaf(it, 900f, garden::placeWicket) },
+    )
     private val receivers = scenery?.groundReceivers().orEmpty() + listOfNotNull(drive?.instance)
     private val field = Texture.Builder().width(PostField.SIZE).height(PostField.SIZE).levels(1)
         .sampler(Texture.Sampler.SAMPLER_2D).format(Texture.InternalFormat.R8).build(engine)
@@ -38,13 +67,8 @@ internal class GardenRenderer(
     private var lit = false
     private var tint: LampTint? = null
     private var snowy = false
-    private var open = false
-    private var position = 0f
-    private var previousMs = 0L
-    private val transform = FloatArray(16).apply { this[0]=1f; this[5]=1f; this[10]=1f; this[15]=1f }
 
     init {
-        gate?.let { engine.transformManager.create(it.entity) }
         val map = garden.postField
         val data = ByteBuffer.allocateDirect(map.pixels.size)
         data.put(map.pixels).rewind()
@@ -58,12 +82,9 @@ internal class GardenRenderer(
         }
     }
 
-    fun gateHit(id: Int) = shown && build.elapsed == build.duration && gate?.entity == id
+    fun gateHit(id: Int) = shown && build.elapsed == build.duration && leaves.any { it.surface.entity == id }
     fun lampHit(id: Int) = shown && (caps?.entity == id || inlays?.entity == id)
-    fun slide() {
-        open = !open
-        previousMs = 0
-    }
+    fun open(id: Int) { leaves.firstOrNull { it.surface.entity == id }?.toggle() }
 
     fun update(show: Boolean, powered: Boolean, colour: LampTint, levels: LampLevels, snow: Boolean, nowMs: Long, instant: Boolean, building: Boolean): Boolean {
         var changed = false
@@ -71,7 +92,6 @@ internal class GardenRenderer(
             for (s in surfaces) if (show) scene.addEntity(s.entity) else scene.removeEntity(s.entity)
             shown = show
             changed = true
-            previousMs = 0L
         }
         build.step(building, show, instant, nowMs)
         if (build.elapsed == build.duration) garden.built = true
@@ -107,22 +127,12 @@ internal class GardenRenderer(
             drive?.setColor(if (snow) floatArrayOf(0.61f,0.68f,0.74f) else floatArrayOf(0.32f,0.335f,0.35f))
             changed = true
         }
-        val goal = if (open) 1f else 0f
-        if (gate != null && position != goal) {
-            val step = if (instant) 1f else (nowMs - previousMs).coerceIn(0, 50) / 1650f
-            previousMs = nowMs
-            position = (position + if (open) step else -step).coerceIn(0f,1f)
-            val u = position * position * (3 - 2 * position)
-            garden.placeGate(u, transform)
-            val tm = engine.transformManager
-            tm.setTransform(tm.getInstance(gate.entity), transform)
-            changed = true
-        }
+        for (leaf in leaves) if (leaf.step(nowMs, instant)) changed = true
         return changed
     }
 
     fun destroy() {
-        gate?.let { engine.transformManager.destroy(it.entity) }
+        for (leaf in leaves) engine.transformManager.destroy(leaf.surface.entity)
         for (s in surfaces) {
             if (shown) scene.removeEntity(s.entity)
             s.destroy(engine)

@@ -24,6 +24,7 @@ class FenceBuildTest {
             assertTrue(run.duration <= 3000)
             for ((vertices, sections) in listOf(
                 lot.panels to lot.panelSteps, lot.caps to lot.capSteps, lot.gate to lot.gateSteps,
+                lot.wicket to lot.wicketSteps,
                 lot.paving to lot.driveSteps, lot.inlays to lot.inlaySteps,
             )) {
                 val data = run.attributes(vertices, sections)
