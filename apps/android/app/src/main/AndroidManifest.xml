@@ -52,6 +52,16 @@
             android:process=":analyzer" />
 
         <!--
+          The house editor's engine (1418): apps/house-editor in the same embedded
+          Node runtime, in its own process for as long as somebody edits. Not
+          exported: only this app can bind it.
+        -->
+        <service
+            android:name=".edit.HouseEditorService"
+            android:exported="false"
+            android:process=":editor" />
+
+        <!--
           BUILDAPP-03Y2G: "Share diagnostics" after a failed local analysis. The
           one folder it can hand out is the cache's shared-diagnostics/, where
           the app zips a kept bundle (trace, diagnostics, plan overlay — no

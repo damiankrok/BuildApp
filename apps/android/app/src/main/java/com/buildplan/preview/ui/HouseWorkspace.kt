@@ -290,7 +290,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
     val statisticsBook = context.costs.book?.takeIf { context.costsShown }
     val choices = context.costs.choices
     // The amount and the statistics are one glass, and the camera flies while it travels, both ways.
-    val statisticsLink = remember(scene) { StatisticsLink() }
+    val statisticsLink = remember(scene.key) { StatisticsLink() }
     val yard = remember(scene, model.garden) { Yard(scene, model.garden) }
     fun focusStatistics(next: StatisticsFocus) {
         val frame = statisticsLink.frame ?: return
@@ -315,7 +315,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         val parent = statistics?.parent()
         if (parent == null) leaveStatistics() else focusStatistics(parent)
     }
-    DisposableEffect(scene, model) {
+    DisposableEffect(scene.key, model) {
         onDispose { model.closeStatistics(System.currentTimeMillis()); model.releaseStatistics() }
     }
     LaunchedEffect(statisticsBook == null, sheet, context.costs.readOnly, statisticsLink.frame) {
@@ -450,7 +450,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
             0
         }
         // What the element's glass covers of the house, when it lies on what was held.
-        var elementInsets by remember(scene) { mutableStateOf<ContentInsets?>(null) }
+        var elementInsets by remember(scene.key) { mutableStateOf<ContentInsets?>(null) }
         // A fit uses the final frame once. The renderer follows eased insets on entry AND return
         // without asking Compose to lay out the whole workspace on every animation frame.
         val resting = if (sidePanel) {
@@ -465,7 +465,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
             with(windowDensity) { (if (sidePanel) DOCK_SIDE_WIDTH else PANEL_MAX_WIDTH).toPx() }, sidePanel, windowDensity.density, windowDensity.fontScale,
         )
         SideEffect { statisticsLink.frame = statisticsFrame }
-        var editorHeight by remember(scene) { mutableIntStateOf(0) }
+        var editorHeight by remember(scene.key) { mutableIntStateOf(0) }
         val editing = model.plotEditing || model.gardenEditing
         val target = when {
             editing -> ContentInsets(left = chromeLeft, right = chromeRight, top = chromeTop,

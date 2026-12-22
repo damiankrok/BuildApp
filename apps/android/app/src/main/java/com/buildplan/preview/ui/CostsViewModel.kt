@@ -153,6 +153,25 @@ class CostsViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /**
+     * The open house is about to stand in another version: its plan is drawn beforehand and the answer puts it in place,
+     * in the frame the house changes. The book is not touched: a cost of a room that is gone keeps its words and its
+     * place in the sums, and finds the room again when the edit is taken back.
+     */
+    internal suspend fun follow(next: ModelScene, table: RoomTable?): () -> Unit {
+        val levels = next.levels.map { SceneLevelRef(it.index, it.label.ifBlank { null }) }
+        val plan = if (HouseId.of(next) == null || boundDevelopment) null else withContext(Dispatchers.Default) { CostPlan.of(FloorPlans.of(next), table) }
+        return {
+            val was = boundScene
+            if (was != null && was.key == next.key) {
+                boundScene = next
+                if (settled) choices = if (plan == null) CostTargetChoices.of(table, levels) else CostTargetChoices.of(table, levels, plan)
+                // The first version was still being read: from the start, for this one.
+                else { boundScene = null; bind(next, boundDevelopment, table) }
+            }
+        }
+    }
+
     /** The entry card's contents while it is open (kept here, so a rotation does not lose what was typed). */
     var draft: CostDraft? by mutableStateOf(null)
         private set
