@@ -214,7 +214,7 @@ private fun PlantImage(kind: PlantKind, modifier: Modifier) {
     val px = with(LocalDensity.current) { 64.dp.roundToPx() }.coerceAtMost(208)
     val motion = LocalMotionPolicy.current
     val picture by produceState(pictures[kind], kind) {
-        if (value == null) value = withContext(Dispatchers.Default) {
+        value = withContext(Dispatchers.Default) {
             pictures.getOrPut(kind) {
                 android.graphics.Bitmap.createBitmap(px, px, android.graphics.Bitmap.Config.ARGB_8888).also { b ->
                     // Already premultiplied, as the bitmap stores it.
