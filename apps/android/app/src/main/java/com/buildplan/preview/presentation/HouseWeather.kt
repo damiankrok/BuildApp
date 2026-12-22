@@ -15,11 +15,23 @@ data class HouseWeather(
     val phase: SunPhase = SunPhase.DAY,
     val sky: SkyCondition = SkyCondition.CLEAR,
     val clock: SkyClock? = null,
+    /** How much snow lies on the ground, in centimetres. It stays when the sky clears and may be there before it falls. */
+    val cover: Float = if (sky == SkyCondition.SNOW) USUAL_COVER else 0f,
+    /** How hard the rain or the snow falls, 0..1; without either sky it means nothing. */
+    val fall: Float = USUAL_FALL,
 ) {
     val lit get() = phase != SunPhase.DAY
+    val snowLies get() = cover > 0f
 
     /** What has to change before anything but the sun's place and strength does: another sky, another set of lights. */
     internal val mood get() = listOf(phase, sky, clock == null, clock?.moonlight, clock?.source == null)
+
+    companion object {
+        /** What "Śnieg" chosen by hand shows. */
+        const val USUAL_COVER = 20f
+        const val MOST_COVER = 60f
+        const val USUAL_FALL = 0.55f
+    }
 }
 
 internal data class WeatherStation(val code: String, val name: String, val lat: Double, val lon: Double)
