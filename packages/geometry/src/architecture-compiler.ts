@@ -98,7 +98,12 @@ export type PlaneSurface = {
 export function planeSurface(planes: readonly RoofPlane[], holesOf: (planeId: string) => readonly PlanPolygon[]): PlaneSurface {
   const items = planes.map((p) => ({ p, holes: holesOf(p.id) }))
   const inside = (x: number, z: number, poly: readonly Vec2[]): boolean => pointInPolygonStrict({ x, z }, poly) || pointOnPolygonBoundary({ x, z }, poly, 1e-9)
-  const coveringAt = (x: number, z: number): RoofPlane[] => items.filter((it) => inside(x, z, it.p.boundary) && !it.holes.some((h) => pointInPolygonStrict({ x, z }, h))).map((it) => it.p)
+  // whether a point is covered and how low the cover is there are asked one after the other
+  let last: { x: number; z: number; planes: RoofPlane[] } | undefined
+  const coveringAt = (x: number, z: number): RoofPlane[] => {
+    if (!last || last.x !== x || last.z !== z) last = { x, z, planes: items.filter((it) => inside(x, z, it.p.boundary) && !it.holes.some((h) => pointInPolygonStrict({ x, z }, h))).map((it) => it.p) }
+    return last.planes
+  }
   const edges: PlaneSurface['edges'] = []
   for (const it of items) for (const poly of [it.p.boundary, ...it.holes]) for (let i = 0; i < poly.length; i++) edges.push({ a: poly[i], b: poly[(i + 1) % poly.length] })
   return {

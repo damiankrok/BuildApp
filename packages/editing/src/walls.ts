@@ -169,9 +169,43 @@ const memo = new WeakMap<CanonicalBuildingModel, Map<string, Limits>>()
 type Range = { min: number; max: number }
 type Limits = { push: Range; start: Range; end: Range; thickness: Range; height: Range | null }
 
-function rangeOf(model: CanonicalBuildingModel, by: (v: number) => EditResult, low: number, high: number, step: number): Range {
-  const holds = (v: number): boolean => checked(model, by(v)).ok
-  return { min: reach(holds, 0, low, step), max: reach(holds, 0, high, step) }
+const pushes = new WeakMap<CanonicalBuildingModel, Map<string, Range>>()
+
+const isOpen = (model: CanonicalBuildingModel, w: Wall, e: WallEnd): boolean => jointAt(model, w.id, e) === undefined && wallAt(model, w.levelId, endOf(w, e), [w.id]) === undefined
+const openEnd = (model: CanonicalBuildingModel, w: Wall): boolean => isOpen(model, w, 'START') || isOpen(model, w, 'END')
+
+/** How far the wall can be pushed out and in. The walls that move together share the answer. */
+export function pushRange(model: CanonicalBuildingModel, w: Wall): Range {
+  let own = pushes.get(model)
+  if (!own) pushes.set(model, (own = new Map()))
+  const line = lineOfWall(w)
+  const known = own.get(w.id)
+  if (known) return known
+  // first the walls and what is in the house, which is quick to ask; then the roof, from there
+  const far = (to: number): number => {
+    const bare = reach((v) => checked(model, pushWall(model, w.id, v, { roofs: false }), true).ok, 0, to, STEP_M)
+    if (bare === 0) return 0
+    if (w.kind === 'EXTERIOR' && !openEnd(model, w)) return reach((v) => checked(model, pushWall(model, w.id, v)).ok, 0, bare, STEP_M)
+    // a partition, or a wall standing off the house, may be carried past a door or a window it cannot stand at: the way ends at the last place it can
+    for (let v = bare; Math.abs(v) > STEP_M / 2; v = Math.round((v - Math.sign(v) * STEP_M) * 1000) / 1000) if (checked(model, pushWall(model, w.id, v)).ok) return v
+    return 0
+  }
+  const r: Range = { min: far(-FURTHEST_M), max: far(FURTHEST_M) }
+  for (const x of movingWalls(model, w)) own.set(x.id, dotOf(lineOfWall(x).n, line.n) > 0 ? r : { min: -r.max, max: -r.min })
+  return r
+}
+
+/** How far an end can go: what stands there is pushed, or the end alone moves. */
+function endRange(model: CanonicalBuildingModel, w: Wall, end: WallEnd): Range {
+  // a wall with an end in the open is set by that end; the house it stands at stays
+  if (w.kind === 'EXTERIOR' && openEnd(model, w) && !isOpen(model, w, end)) return { min: 0, max: 0 }
+  const beside = !twinAt(model, w, end) && (w.kind === 'EXTERIOR' || jointAt(model, w.id, end)) ? neighbourAt(model, w, end) : undefined
+  if (beside && square(lineOfWall(w), lineOfWall(beside))) {
+    const r = pushRange(model, beside)
+    return (end === 'END' ? 1 : -1) * dotOf(lineOfWall(w).u, lineOfWall(beside).n) > 0 ? r : { min: -r.max, max: -r.min }
+  }
+  const holds = (v: number): boolean => checked(model, lengthened(model, w.id, end, v)).ok
+  return { min: reach(holds, 0, Math.max(-FURTHEST_M, SHORTEST_WALL_M - lengthOf(w)), STEP_M), max: reach(holds, 0, FURTHEST_M, STEP_M) }
 }
 
 function limitsOf(model: CanonicalBuildingModel, w: Wall): Limits {
@@ -182,9 +216,9 @@ function limitsOf(model: CanonicalBuildingModel, w: Wall): Limits {
   const holdsThick = (v: number): boolean => checked(model, thickened(model, w, v)).ok
   const thick: Range = { min: reach(holdsThick, w.thickness, Math.min(w.thickness, THIN_M[w.kind]), 0.01), max: reach(holdsThick, w.thickness, Math.max(w.thickness, THICK_M[w.kind]), 0.01) }
   const limits: Limits = {
-    push: rangeOf(model, (v) => pushWall(model, w.id, v), -FURTHEST_M, FURTHEST_M, STEP_M),
-    start: rangeOf(model, (v) => lengthened(model, w.id, 'START', v), Math.max(-FURTHEST_M, SHORTEST_WALL_M - lengthOf(w)), FURTHEST_M, STEP_M),
-    end: rangeOf(model, (v) => lengthened(model, w.id, 'END', v), Math.max(-FURTHEST_M, SHORTEST_WALL_M - lengthOf(w)), FURTHEST_M, STEP_M),
+    push: pushRange(model, w),
+    start: endRange(model, w, 'START'),
+    end: endRange(model, w, 'END'),
     thickness: thick,
     height: heightRange(model, w),
   }
@@ -201,7 +235,7 @@ function heightRange(model: CanonicalBuildingModel, w: Wall): Range | null {
   if (w.topProfile?.kind === 'POLYLINE') return null
   const level = model.levels.find((l) => l.id === w.levelId)
   const heads = model.openings.filter((o) => o.wallId === w.id || o.leaves?.some((l) => l.wallId === w.id)).map((o) => o.sill + Math.max(o.height, o.head?.kind === 'RAKED' ? o.head.heightFar : 0))
-  const max = Math.max(topOf(model, w), w.topProfile ? topOf(model, { ...w, height: 99 }) : ceilingOver(model, w, level?.height ?? w.height))
+  const max = Math.max(topOf(model, w), w.topProfile ? topOf(model, { ...w, height: 99 }) : w.kind === 'EXTERIOR' ? Math.max(3, level?.height ?? 3) : ceilingOver(model, w, level?.height ?? w.height))
   return { min: tidy(Math.min(topOf(model, w), Math.max(LOWEST_PARTITION_M, ...heads.map((h) => Math.ceil((h + 0.05) * 100) / 100)))), max: tidy(max) }
 }
 
@@ -260,7 +294,7 @@ function endSnaps(model: CanonicalBuildingModel, w: Wall, end: WallEnd, range: R
   return [...out].sort((a, b) => a - b)
 }
 
-const lengthParam = (key: string, group: EditParam['group'], value: number, r: Range, step = 0.01): EditParam => ({ key, group, type: 'LENGTH', value: Math.round(value * 1000) / 1000, min: Math.round(r.min * 1000) / 1000, max: Math.round(r.max * 1000) / 1000, step })
+const lengthParam = (key: string, group: EditParam['group'], value: number, r: Range, step = 0.01): EditParam => ({ key, group, type: 'LENGTH', value: Math.round(value * 1000) / 1000, min: Math.min(Math.ceil(r.min * 1000 - 1e-3) / 1000, Math.round(value * 1000) / 1000), max: Math.max(Math.floor(r.max * 1000 + 1e-3) / 1000, Math.round(value * 1000) / 1000), step })
 
 export const WALLS: KindEditor = {
   takes: (model, id) => wallOf(model, id) !== undefined && !dormerWalls(model).has(id),
@@ -302,7 +336,7 @@ export const WALLS: KindEditor = {
       { key: 'push', shape: w.kind === 'INTERIOR' ? 'MOVE' : 'SIDE', at: on(L / 2, half, middle), axes: [push] },
       { key: 'start', shape: 'SIDE', at: on(0, half, middle), axes: [start] },
       { key: 'end', shape: 'SIDE', at: on(L, half, middle), axes: [end] },
-      ...(limits.height ? [{ key: 'top', shape: 'TOP', at: on(L / 2, visible, middle), axes: [{ param: 'height', axis: { x: 0, y: 1, z: 0 }, perMetre: 1, ...limits.height, step: STEP_M }] } as EditHandle] : []),
+      ...(limits.height ? [{ key: 'top', shape: 'TOP', at: on(L / 2, visible, middle), axes: [{ param: 'height', axis: { x: 0, y: 1, z: 0 }, perMetre: 1, min: Math.ceil(limits.height.min * 1000 - 1e-3) / 1000, max: Math.floor(limits.height.max * 1000 + 1e-3) / 1000, step: STEP_M }] } as EditHandle] : []),
     ]
     if (w.kind === 'EXTERIOR') {
       if (neighbourAt(model, w, 'START')) handles.push({ key: 'cornerStart', shape: 'CORNER', at: on(0, 0), axes: [start, push] })
@@ -386,7 +420,7 @@ function heightSet(model: CanonicalBuildingModel, w: Wall, v: number): EditResul
   if (w.kind === 'EXTERIOR' && carries(model, w)) return setLevelHeight(model, w.levelId, v)
   const r = heightRange(model, w)
   if (!r) return refusal('NOT_EDITABLE', w.id)
-  if (v < r.min - 1e-6 || v > r.max + 1e-6) return refusal('OUT_OF_RANGE', w.id, v < r.min ? r.min : r.max)
+  if (v < r.min - 1e-3 || v > r.max + 1e-3) return refusal('OUT_OF_RANGE', w.id, v < r.min ? r.min : r.max)
   // at the roof again: the wall dies into it as before, its nominal height the storey's
   const level = model.levels.find((l) => l.id === w.levelId)
   const full = w.topProfile && v > r.max - 0.005 ? Math.max(v, level?.height ?? v) : v
@@ -416,7 +450,7 @@ function lengthSet(model: CanonicalBuildingModel, w: Wall, v: number): EditResul
 function removable(model: CanonicalBuildingModel, w: Wall): boolean {
   if (w.kind === 'INTERIOR') return !model.wallJunctions.some((j) => j.kind !== 'CORNER' && j.againstWallId === w.id)
   if (dormerWalls(model).has(w.id) || model.wallRings.some((r) => r.wallIds.includes(w.id)) || w.tags?.includes(ENVELOPE_TAG)) return false
-  return (['START', 'END'] as const).some((e) => jointAt(model, w.id, e) === undefined && wallAt(model, w.levelId, endOf(w, e), [w.id]) === undefined)
+  return openEnd(model, w)
 }
 
 function wallGone(model: CanonicalBuildingModel, w: Wall): CanonicalBuildingModel {

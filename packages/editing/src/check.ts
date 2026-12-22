@@ -44,11 +44,23 @@ export function lowestTop(top: WallTop, thickness: number, a: number, b: number)
   return low
 }
 
-function openingAboveTop(model: CanonicalBuildingModel): string | null {
+/** The walls and openings an edit left as they were: what was so between them is so still. */
+function untouched(before: CanonicalBuildingModel | undefined, after: CanonicalBuildingModel): (id: string) => boolean {
+  if (!before) return () => false
+  const same = new Set<object>([...before.walls, ...before.openings])
+  const ids = new Set([...after.walls, ...after.openings].filter((o) => same.has(o)).map((o) => o.id))
+  return (id) => ids.has(id)
+}
+
+const sameRoof = (a: CanonicalBuildingModel, b: CanonicalBuildingModel): boolean => a.roofs === b.roofs && a.roofPlanes === b.roofPlanes && a.levels === b.levels && a.wallJunctions === b.wallJunctions
+
+function openingAboveTop(model: CanonicalBuildingModel, before?: CanonicalBuildingModel): string | null {
   const walls = new Map(model.walls.map((w) => [w.id, w]))
-  const with_ = new Set(model.openings.flatMap((o) => openingLeaves(o).map((l) => l.wallId)))
-  const tops = wallTops(model, with_)
-  for (const o of model.openings) {
+  const still = before && sameRoof(before, model) ? untouched(before, model) : () => false
+  const asked = model.openings.filter((o) => openingLeaves(o).some((l) => !(still(o.id) && still(l.wallId)) && !['FLAT', undefined].includes(walls.get(l.wallId)?.topProfile?.kind)))
+  if (asked.length === 0) return null
+  const tops = wallTops(model, new Set(asked.flatMap((o) => openingLeaves(o).map((l) => l.wallId))))
+  for (const o of asked) {
     for (const leaf of openingLeaves(o)) {
       const w = walls.get(leaf.wallId)
       const top = tops.get(leaf.wallId)
@@ -63,16 +75,19 @@ function openingAboveTop(model: CanonicalBuildingModel): string | null {
 }
 
 /** Walls that end in the middle of another wall's opening: a partition run into a door or a window. */
-function runIntoOpenings(model: CanonicalBuildingModel): Map<string, string> {
+function runIntoOpenings(model: CanonicalBuildingModel, before?: CanonicalBuildingModel): Map<string, string> {
   const out = new Map<string, string>()
+  const still = untouched(before, model)
+  const lines = new Map(model.walls.map((w) => [w.id, lineOfWall(w)]))
   for (const o of model.openings) {
     for (const leaf of openingLeaves(o)) {
       const h = model.walls.find((w) => w.id === leaf.wallId)
       if (!h) continue
-      const l = lineOfWall(h)
+      const l = lines.get(h.id)!
+      const asWas = still(o.id) && still(h.id)
       for (const w of model.walls) {
-        if (w.id === h.id || w.levelId !== h.levelId) continue
-        const k = lineOfWall(w)
+        if (w.id === h.id || w.levelId !== h.levelId || (asWas && still(w.id))) continue
+        const k = lines.get(w.id)!
         if (Math.abs(dotOf(l.u, k.u)) > 1e-6) continue
         for (const p of [w.start, w.end]) {
           const s = outOf(l, p)
@@ -96,14 +111,23 @@ function knownErrors(model: CanonicalBuildingModel): Known {
   return k
 }
 
-/** The result, or a refusal when the house would have an error it did not have. */
-export function checked(before: CanonicalBuildingModel, result: EditResult): EditResult {
+/** What the roof answers for: it moves its openings, dormers and edges when it follows. */
+function ofRoof(model: CanonicalBuildingModel, i: ValidationIssue): boolean {
+  if (/^(ROOF_|INVALID_ROOF)/.test(i.code)) return true
+  // a dormer's front still stands where it stood
+  return i.code === 'WALLS_OVERLAP' && [...dormersOf(model)].some((id) => i.message.includes(id))
+}
+
+const dormersOf = (model: CanonicalBuildingModel): Set<string> => new Set(model.assemblies.flatMap((a) => (a.kind === 'DORMER' ? a.wallIds : [])))
+
+/** The result, or a refusal when the house would have an error it did not have. `roofless`: before the roof has followed. */
+export function checked(before: CanonicalBuildingModel, result: EditResult, roofless = false): EditResult {
   if (!result.ok || result.model === before) return result
   const known = knownErrors(before)
-  for (const i of semanticIssues(result.model)) if (i.severity === 'ERROR' && !known.errors.has(`${i.code}|${i.objectId ?? ''}`)) return { ok: false, refusal: refusalOf(i) }
-  const above = openingAboveTop(result.model)
+  for (const i of semanticIssues(result.model)) if (i.severity === 'ERROR' && !(roofless && ofRoof(before, i)) && !known.errors.has(`${i.code}|${i.objectId ?? ''}`)) return { ok: false, refusal: refusalOf(i) }
+  const above = roofless ? null : openingAboveTop(result.model, before)
   if (above && above !== known.above) return { ok: false, refusal: { code: 'NO_ROOM', target: above } }
-  for (const [pair, id] of runIntoOpenings(result.model)) if (!known.runInto.has(pair)) return { ok: false, refusal: { code: 'NO_ROOM', target: id } }
+  if (!roofless) for (const [pair, id] of runIntoOpenings(result.model, before)) if (!known.runInto.has(pair)) return { ok: false, refusal: { code: 'NO_ROOM', target: id } }
   return result
 }
 

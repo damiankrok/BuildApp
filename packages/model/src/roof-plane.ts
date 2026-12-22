@@ -61,7 +61,17 @@ export function pointSegmentDistance(p: Vec2, a: Vec2, b: Vec2): number {
   return Math.hypot(p.x - (a.x + t * dx), p.z - (a.z + t * dz))
 }
 
-export const pointOnPolygonBoundary = (p: Vec2, poly: readonly Vec2[], tol = ROOF_GRAPH_TOLERANCE): boolean => polygonEdges(poly).some((e) => pointSegmentDistance(p, e.a, e.b) <= tol)
+export function pointOnPolygonBoundary(p: Vec2, poly: readonly Vec2[], tol = ROOF_GRAPH_TOLERANCE): boolean {
+  // an edge whose box the point is outside of by more than `tol` is further away than `tol`
+  const reach = tol + 1e-12
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i]
+    const b = poly[(i + 1) % poly.length]
+    if ((p.x < a.x - reach && p.x < b.x - reach) || (p.x > a.x + reach && p.x > b.x + reach) || (p.z < a.z - reach && p.z < b.z - reach) || (p.z > a.z + reach && p.z > b.z + reach)) continue
+    if (pointSegmentDistance(p, a, b) <= tol) return true
+  }
+  return false
+}
 
 /**
  * The parameter interval [t0, t1] ⊂ [0, 1] of segment ab that lies on the

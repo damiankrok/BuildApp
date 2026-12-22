@@ -85,6 +85,13 @@ function drawn(model: CanonicalBuildingModel, levelId: string, edit: Add, thickn
     to = typeof given === 'number' ? 'GIVEN' : 'NEXT_WALL'
   }
   if (length < 0) return null
+  if (wall && to === 'NEXT_WALL') {
+    // from the face of the wall that was touched to the one across the room
+    const l = lineOfWall(wall)
+    const face = shifted(from, l.n, (dotOf(dir, l.n) > 0 ? 0 : -wall.thickness) - outOf(l, from))
+    const ahead = faceAhead(model, levelId, shifted(face, dir, 0.03), dir, FURTHEST_M, thickness / 2)
+    return ahead === null || ahead + 0.03 < SHORTEST_WALL_M ? null : { a: face, dir, length: tidy(ahead + 0.03) }
+  }
   const back = { x: -dir.x, z: -dir.z }
   const side = thickness / 2
   // across the way on 5 cm of the plan, unless the end stands on something
@@ -185,16 +192,38 @@ function addWall(model: CanonicalBuildingModel, edit: Add): EditResult {
   return checked(model, { ok: true, model: { ...model, walls: [...model.walls, made] }, select: made.id })
 }
 
+/** The wall where the finger pointed, or as near beside it as doors and windows allow. */
+function besideOpenings(model: CanonicalBuildingModel, edit: Add, make: (model: CanonicalBuildingModel, edit: Add) => EditResult): EditResult {
+  const first = make(model, edit)
+  const given = typeof edit.values?.x2 === 'number' && typeof edit.values.z2 === 'number'
+  // a line the owner drew steps aside only for a door or a window; one that was only pointed at finds itself a place
+  if (first.ok || (given ? first.refusal.code !== 'NO_ROOM' || !model.openings.some((o) => o.id === first.refusal.target) : !['NO_ROOM', 'TOO_SMALL', 'WALLS_WOULD_CROSS'].includes(first.refusal.code))) return first
+  const [u, n] = axesOf(model)
+  const way = given ? { x: (edit.values!.x2 as number) - edit.at.x, z: (edit.values!.z2 as number) - edit.at.z } : (() => {
+    const w = hostWall(model, edit.host ?? null)
+    return w ? lineOfWall(w).n : n
+  })()
+  const across = Math.abs(dotOf(way, u)) > Math.abs(dotOf(way, n)) ? n : u
+  for (let k = 0.1; k <= (given ? 0.6 : 2) + 1e-9; k += 0.1) {
+    for (const s of [k, -k]) {
+      const at = { x: tidy(edit.at.x + across.x * s), y: edit.at.y, z: tidy(edit.at.z + across.z * s) }
+      const r = make(model, { ...edit, at, ...(given ? { values: { ...edit.values, x2: tidy((edit.values!.x2 as number) + across.x * s), z2: tidy((edit.values!.z2 as number) + across.z * s) } } : {}) })
+      if (r.ok) return { ...r, notices: [{ code: 'SNAPPED' }, ...(r.notices ?? [])] }
+    }
+  }
+  return first
+}
+
 export const WALL_ADDITIONS: Addition[] = [
   {
     code: 'PARTITION',
     // a house whose floors nobody drew is pointed at through them: there the bare point has to do
     fits: (model, host) => (host === null ? model.slabs.length + model.rooms.length === 0 : model.rooms.some((r) => r.id === host) || model.slabs.some((s) => s.id === host) || (model.walls.some((w) => w.id === host) && !dormerWalls(model).has(host))),
-    add: addPartition,
+    add: (model, edit) => besideOpenings(model, edit, addPartition),
   },
   {
     code: 'WALL',
     fits: (model, host) => host === null || [...model.terraces, ...model.platforms, ...model.slabs].some((o) => o.id === host) || (hostWall(model, host)?.kind === 'EXTERIOR' && !dormerWalls(model).has(hostWall(model, host)!.id)),
-    add: addWall,
+    add: (model, edit) => besideOpenings(model, edit, addWall),
   },
 ]
