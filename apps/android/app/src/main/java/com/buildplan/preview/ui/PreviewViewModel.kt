@@ -585,6 +585,12 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     private var delivered: Delivered? = null
     private var standsEdited = false
 
+    /** The open house as it was delivered, when it has been edited since; null when it stands as delivered. */
+    internal suspend fun deliveredHouse(): ModelScene? {
+        val entry = scene?.takeIf { standsEdited }?.let { now -> scenes.firstOrNull { it.key == now.key } } ?: return null
+        return withContext(Dispatchers.Default) { (repository.load(entry) as? SceneLoadResult.Ok)?.scene }
+    }
+
     /** The next version of the open house: everything of it is worked out, it is only not on the GPU yet. */
     internal class HouseSwap(val change: HouseChange, val follow: () -> Unit) {
         /** True once it stands, or there is no longer a house to change. */

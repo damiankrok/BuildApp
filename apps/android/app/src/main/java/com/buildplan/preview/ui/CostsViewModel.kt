@@ -97,12 +97,18 @@ class CostsViewModel(application: Application) : AndroidViewModel(application) {
     private var binding = 0L
     private var boundScene: ModelScene? = null
     private var boundDevelopment = false
+    private var readingFrom: suspend () -> ModelScene? = { null }
 
-    fun bind(scene: ModelScene?, development: Boolean, table: RoomTable?) {
+    /** The plan of the open house as it was delivered: what the published room table is about. */
+    private var deliveredPlan: CostPlan? = null
+
+    /** [delivered]: the house [scene] was edited from, or null when it stands as delivered. Read off the main thread. */
+    fun bind(scene: ModelScene?, development: Boolean, table: RoomTable?, delivered: suspend () -> ModelScene? = { null }) {
         if (scene === boundScene && development == boundDevelopment) return
         val ticket = ++binding
         boundScene = scene
         boundDevelopment = development
+        readingFrom = delivered
         book = null
         statistics = null
         notice = null
@@ -113,11 +119,17 @@ class CostsViewModel(application: Application) : AndroidViewModel(application) {
         val levels = scene?.levels.orEmpty().map { SceneLevelRef(it.index, it.label.ifBlank { null }) }
         choices = CostTargetChoices.of(table, levels)
         settled = scene == null || house == null || development
+        deliveredPlan = null
         if (scene == null || house == null || development) return
         viewModelScope.launch {
             // K1.5: the plan is drawn from this scene's own triangles, off the main thread, before the book opens
-            val plan = withContext(Dispatchers.Default) { CostPlan.of(FloorPlans.of(scene), table) }
+            val before = delivered()
+            val (first, plan) = withContext(Dispatchers.Default) {
+                val was = before?.let { CostPlan.of(FloorPlans.of(it), table) }
+                was to CostPlan.of(FloorPlans.of(scene), table, was)
+            }
             if (ticket != binding) return@launch
+            deliveredPlan = first ?: plan
             choices = CostTargetChoices.of(table, levels, plan)
             val loaded = withContext(io) {
                 store.load(house).also {
@@ -160,14 +172,14 @@ class CostsViewModel(application: Application) : AndroidViewModel(application) {
      */
     internal suspend fun follow(next: ModelScene, table: RoomTable?): () -> Unit {
         val levels = next.levels.map { SceneLevelRef(it.index, it.label.ifBlank { null }) }
-        val plan = if (HouseId.of(next) == null || boundDevelopment) null else withContext(Dispatchers.Default) { CostPlan.of(FloorPlans.of(next), table) }
+        val plan = if (HouseId.of(next) == null || boundDevelopment) null else withContext(Dispatchers.Default) { CostPlan.of(FloorPlans.of(next), table, deliveredPlan) }
         return {
             val was = boundScene
             if (was != null && was.key == next.key) {
                 boundScene = next
                 if (settled) choices = if (plan == null) CostTargetChoices.of(table, levels) else CostTargetChoices.of(table, levels, plan)
                 // The first version was still being read: from the start, for this one.
-                else { boundScene = null; bind(next, boundDevelopment, table) }
+                else { boundScene = null; bind(next, boundDevelopment, table, readingFrom) }
             }
         }
     }
