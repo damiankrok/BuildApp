@@ -109,12 +109,12 @@ class PlotOutlineTest {
 
     @Test fun reachIsTheFirstCrossingOfTheOutline() {
         val r = Random(7)
-        every(12) { scene, _, p ->
+        every(12) { scene, line, p ->
             if (p.round) return@every
             val sides = p.sides()
             val c = scene.bounds.center
             repeat(12) { n ->
-                val (x, z) = if (n < 6) 0.0 to 0.0 else r.nextDouble(-c.x + scene.bounds.min.x, scene.bounds.max.x - c.x) to 0.0
+                val (x, z) = if (n < 6) 0.0 to 0.0 else r.nextDouble(line.outline.min.x - c.x, line.outline.max.x - c.x) to r.nextDouble(line.outline.min.z - c.z, line.outline.max.z - c.z)
                 val t = r.nextDouble(2*PI)
                 val dx = cos(t)
                 val dz = sin(t)
@@ -220,6 +220,19 @@ class PlotOutlineTest {
         val soil = land.items.single { it.kind == SceneryKind.BASE }.meshes.single { it.tone == SceneryTone.SOIL }.positions
         if (p.irregular) for (corner in p.outline()) assertTrue((soil.indices step 3).any {
             soil[it] == corner.x.toFloat() && soil[it+2] == corner.z.toFloat() })
+    }
+
+    @Test fun theIslandHangsFromTheSameRimAndHasWaterToLetFall() = every(2, 12) { _, _, p ->
+        val rock = FloatingIsland.meshes(p)
+        val rim = p.rim(64).map { it.x.toFloat() to it.z.toFloat() }.toSet()
+        val top = rock.flatMap { m -> (m.positions.indices step 3).filter { abs(m.positions[it+1] + Scenery.BASE_THICK_M) < 1e-4 }
+            .map { m.positions[it] to m.positions[it+2] } }.toSet()
+        assertEquals(rim, top)
+        assertTrue(rock.all { m -> m.positions.all(Float::isFinite) })
+        for (side in listOf(-1, 1)) {
+            val s = IslandSky.spring(p, rock, side)
+            assertTrue("$side of $p", s.y < -Scenery.BASE_THICK_M && s.y > CloudSea.level(p))
+        }
     }
 
     @Test fun aCutLeavesTheFenceWhereItWasAndRemovingItBringsTheSideBack() {
