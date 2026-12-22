@@ -47,10 +47,23 @@ class HouseEditPickTest {
         val lintel = Vec3(window.bounds.center.x, (wall.bounds.min.y + window.bounds.min.y) / 2, window.bounds.center.z)
         val seen = TapRay.hit(wall, ray(lintel)) != null
         assertTrue("the wall is under the finger there", seen)
-        assertEquals("on the bare wall it is the wall", wall.id, touch(lintel, wall.id)[0])
+        val bare = touch(lintel, wall.id)
+        assertEquals("on the bare wall it is the wall", wall.id, bare.first { house.objectById(it)?.kind != "surfaceRegion" })
         // The window drawn 40 pixels wide, its edge 30 pixels from the finger.
         assertEquals(window.id, touch(lintel, wall.id) { if (it === window) Rect(130f, 90f, 170f, 120f) else null }[0])
-        assertEquals("a large one has to be touched itself", wall.id, touch(lintel, wall.id) { if (it === window) Rect(130f, 0f, 530f, 420f) else null }[0])
+        assertEquals("a large one has to be touched itself", bare, touch(lintel, wall.id) { if (it === window) Rect(130f, 0f, 530f, 420f) else null })
+    }
+
+    @Test fun aWallPaintedAllOverIsTheWallAndAPatchIsThePatch() {
+        val away = TapRay.Ray(Vec3(0.0, 100.0, 0.0), Vec3.UP)
+        fun face(o: SceneObject) = o.bounds.size.let { maxOf(it.x * it.y, it.y * it.z, it.x * it.z) }
+        val coats = house.objects.filter { it.kind == "surfaceRegion" }
+        for (c in coats) {
+            val on = house.objectById(c.metadata!!.relations.first { it.role == "on wall" }.targetId)!!
+            val ids = EditPick.candidates(Offset.Zero, c.id, house, shown, away, { null }, 60f)
+            assertEquals(c.id, if (face(c) >= face(on) / 2) listOf(on.id, c.id) else listOf(c.id, on.id), ids.take(2))
+        }
+        assertTrue(coats.size > 2)
     }
 
     @Test fun nothingUnderTheFingerIsNothing() {

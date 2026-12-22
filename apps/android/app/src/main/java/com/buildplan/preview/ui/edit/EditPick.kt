@@ -32,6 +32,8 @@ internal object EditPick {
             val near = distance(at, b)
             if (near > reach || face != null && (o.bounds.center - ray.origin).length > face + o.bounds.radius + BESIDE) null else o to near
         }.sortedBy { it.second }.take(2).forEach { add(it.first) }
+        // A coat over most of a wall is the wall to whoever touches it; a patch on it is the patch.
+        if (front != null && front.kind == COAT) hosts(front.id, scene).firstOrNull()?.let(scene::objectById)?.takeIf { face(front) >= face(it) * 0.5 }?.let(::add)
         add(front)
         // What holds the first of them, step by step: the window's wall, the wall's storey.
         out.firstOrNull()?.let { first -> hosts(first, scene).forEach { out += it } }
@@ -65,6 +67,10 @@ internal object EditPick {
     /** The point of [o] under the ray; null when the ray misses it. */
     fun point(o: SceneObject, ray: TapRay.Ray): Vec3? = TapRay.hit(o, ray)?.let { ray.origin + ray.direction * it }
 
+    /** The area of its largest side. */
+    private fun face(o: SceneObject): Double = o.bounds.size.let { s -> maxOf(s.x * s.y, s.y * s.z, s.x * s.z) }
+
+    private const val COAT = "surfaceRegion"
     private fun small(o: SceneObject) = o.kind !in LARGE
 
     private fun distance(p: Offset, b: Rect): Float {
@@ -73,7 +79,7 @@ internal object EditPick {
         return kotlin.math.hypot(dx, dy)
     }
 
-    private val LARGE = setOf("wall", "roof", "roofPlane", "slab", "room", "terrace", "stair")
+    private val LARGE = setOf("wall", COAT, "roof", "roofPlane", "slab", "room", "terrace", "stair")
     private val FLOORS = setOf("room", "slab", "terrace", "platform", "balcony")
     private val HOLDS = listOf("hosting wall", "hosting roof", "on wall", "guards")
     private const val FAR = 1000.0
