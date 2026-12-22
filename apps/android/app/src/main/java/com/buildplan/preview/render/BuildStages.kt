@@ -327,8 +327,8 @@ internal class BuildStages(private val engine: Engine, private val scene: Scene,
 
     // -----------------------------------------------------------------------
 
-    /** Called while the model is still on the card: its primitives get their own surfaces back first. */
-    fun release() {
+    /** The house alone, before another version of it stands on the same plot. Called while it is still on the card: its primitives get their own surfaces back first. */
+    fun undress() {
         for (b in parts.orEmpty()) {
             // Never destroyed while a primitive still draws with it.
             b.entity.bindStage(engine, b.index, null)
@@ -339,6 +339,11 @@ internal class BuildStages(private val engine: Engine, private val scene: Scene,
         roomsFor = null
         rooms?.let { engine.destroyTexture(it) }
         rooms = null
+    }
+
+    /** Called while the model is still on the card, as [undress] is. */
+    fun release() {
+        undress()
         pieces?.destroy()
         pieces = null
         painted = null

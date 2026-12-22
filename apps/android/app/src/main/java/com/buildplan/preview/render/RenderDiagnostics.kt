@@ -65,6 +65,13 @@ class RenderDiagnostics(val surfaceKind: RenderSurfaceKind) {
     @Volatile var uiHelperReady: Boolean = false
     @Volatile var modelUploads: Int = 0
 
+    /** Times another version of the house took the place of the one on screen, and how many meshes the last one drew on with. */
+    @Volatile var modelSwaps: Int = 0
+    @Volatile var meshesKept: Int = 0
+
+    /** From the moment another version of the house was ready to be put on the GPU to the frame it stood in, milliseconds. */
+    @Volatile var swapMillis: Long = 0
+
     /** How many times the HDR look's sky and grading were computed and uploaded (once per session that shows it, per quality). */
     @Volatile var hdrEnvironmentsBuilt: Int = 0
 
@@ -98,7 +105,7 @@ class RenderDiagnostics(val surfaceKind: RenderSurfaceKind) {
             "destroyed=${swapChainsDestroyed.get()} uiHelperReady=$uiHelperReady resizes=${resizes.get()} " +
             "surfaceSize=${surfaceWidth}x$surfaceHeight viewport=${viewportWidth}x$viewportHeight " +
             "frames=${framesRendered.get()}/${frameCallbacks.get()} skipped=${framesSkipped.get()} " +
-            "uploads=$modelUploads renderableObjects=$renderableObjects visibleObjects=$visibleObjects " +
+            "uploads=$modelUploads swaps=$modelSwaps swapMs=$swapMillis kept=$meshesKept renderableObjects=$renderableObjects visibleObjects=$visibleObjects " +
             "sceneRenderables=$sceneRenderables cameraFinite=$cameraFinite resumed=$resumed destroyed=$destroyed " +
             "liveEngines=${liveEngines.get()} ready=$ready"
 
