@@ -99,30 +99,6 @@ internal class PlanMask(val x0: Double, val z0: Double, val step: Double, val nx
         return g
     }
 
-    /** The lower envelope of parabolas (Felzenszwalb and Huttenlocher), squared cells. */
-    private fun line(f: FloatArray, d: FloatArray, v: IntArray, e: FloatArray, n: Int) {
-        var k = 0
-        v[0] = 0; e[0] = Float.NEGATIVE_INFINITY; e[1] = Float.POSITIVE_INFINITY
-        for (q in 1 until n) {
-            var s: Float
-            while (true) {
-                val p = v[k]
-                s = ((f[q] + q.toFloat() * q) - (f[p] + p.toFloat() * p)) / (2f * (q - p))
-                if (s > e[k] || k == 0) break
-                k--
-            }
-            if (s <= e[k]) { v[k] = q; e[k + 1] = Float.POSITIVE_INFINITY } else {
-                k++
-                v[k] = q; e[k] = s; e[k + 1] = Float.POSITIVE_INFINITY
-            }
-        }
-        k = 0
-        for (q in 0 until n) {
-            while (e[k + 1] < q) k++
-            d[q] = (q - v[k]).toFloat() * (q - v[k]) + f[v[k]]
-        }
-    }
-
     /** [field] between the cells' middles. */
     fun at(field: FloatArray, x: Double, z: Double): Double {
         val u = ((x - x0) / step - 0.5).coerceIn(0.0, nx - 1.001)
@@ -192,6 +168,30 @@ internal class PlanMask(val x0: Double, val z0: Double, val step: Double, val nx
     }
 
     companion object {
+        /** The lower envelope of parabolas (Felzenszwalb and Huttenlocher), squared cells. */
+        fun line(f: FloatArray, d: FloatArray, v: IntArray, e: FloatArray, n: Int) {
+            var k = 0
+            v[0] = 0; e[0] = Float.NEGATIVE_INFINITY; e[1] = Float.POSITIVE_INFINITY
+            for (q in 1 until n) {
+                var s: Float
+                while (true) {
+                    val p = v[k]
+                    s = ((f[q] + q.toFloat() * q) - (f[p] + p.toFloat() * p)) / (2f * (q - p))
+                    if (s > e[k] || k == 0) break
+                    k--
+                }
+                if (s <= e[k]) { v[k] = q; e[k + 1] = Float.POSITIVE_INFINITY } else {
+                    k++
+                    v[k] = q; e[k] = s; e[k + 1] = Float.POSITIVE_INFINITY
+                }
+            }
+            k = 0
+            for (q in 0 until n) {
+                while (e[k + 1] < q) k++
+                d[q] = (q - v[k]).toFloat() * (q - v[k]) + f[v[k]]
+            }
+        }
+
         /** A grid [step] fine over a box in plan with [pad] metres round it. */
         fun over(minX: Double, minZ: Double, maxX: Double, maxZ: Double, pad: Double, step: Double) =
             PlanMask(minX - pad, minZ - pad, step, ceil((maxX - minX + 2 * pad) / step).toInt() + 1, ceil((maxZ - minZ + 2 * pad) / step).toInt() + 1)
