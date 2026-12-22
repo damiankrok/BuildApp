@@ -109,6 +109,7 @@ internal class SnowRenderer(private val engine: Engine, private val scene: Scene
         /** How much of the depth has settled here since it came into view, 0..1. */
         private var settled = 0f
         private var depth = -1f
+        private var broken = false
 
         init {
             vertices.setBufferAt(engine, 0, part.vertices.duplicate().order(ByteOrder.nativeOrder()))
@@ -138,6 +139,7 @@ internal class SnowRenderer(private val engine: Engine, private val scene: Scene
 
         /** True when a frame is needed. */
         fun update(runs: List<SnowPart.Run>, lies: Float, stepMs: Long, instant: Boolean): Boolean {
+            val waved = wavesOn(this)
             val want = runs.isNotEmpty() && lies > 0f
             if (!want) {
                 settled = 0f
@@ -150,9 +152,13 @@ internal class SnowRenderer(private val engine: Engine, private val scene: Scene
             settled = if (instant) 1f else (settled + stepMs / SETTLE_MS).coerceAtMost(1f)
             val now = lies * settled * (2 - settled)
             var changed = false
-            if (now != depth) {
+            if (now != depth || waved != broken || waved) {
                 depth = now
-                val i = if (now < SnowShown.PATCHY) torn else whole
+                broken = waved
+                if (waved) wave(torn)
+                // Broken snow has gaps: only the dearer material can leave them out.
+                val i = if (now < SnowShown.PATCHY || waved) torn else whole
+                if (!waved) torn.setParameter("wave", 0f, 0f, 0f, 0f)
                 i.setParameter("depth", now)
                 if (i !== bound) { bound = i; engine.renderableManager.run { setMaterialInstanceAt(getInstance(entity), 0, i) } }
                 changed = true
@@ -176,6 +182,25 @@ internal class SnowRenderer(private val engine: Engine, private val scene: Scene
     }
 
     private val fall = SnowFall()
+    /** What the hopping tiles do to the snow on them. */
+    val waves = com.buildplan.preview.presentation.SnowWaves()
+    private val fronts = FloatArray(com.buildplan.preview.presentation.SnowWaves.MOST)
+    /** The run of the waving roof in the draw it is in. */
+    private var waveRun = -1
+
+    private fun wavesOn(b: Body): Boolean {
+        val id = waves.roof ?: return false
+        if (b.part.place != SnowPlace.HOUSE) return false
+        waveRun = b.part.runs.indexOfFirst { it.owner == id }
+        return waveRun >= 0
+    }
+
+    private fun wave(i: MaterialInstance) {
+        i.setParameter("wave", if (waves.alongX) 1f else 0f, if (waves.alongX) 0f else 1f, fronts[0], com.buildplan.preview.presentation.SnowWaves.HIGHEST)
+        i.setParameter("waveFronts", fronts[1], fronts[2], fronts[3], fronts[4])
+        i.setParameter("waveHarm", waves.speed.toFloat(), waves.harm, waveRun.toFloat())
+    }
+
     private var key: SnowKey? = null
     private var sinceMs = 0L
     private var laid: SnowKey? = null
@@ -199,6 +224,8 @@ internal class SnowRenderer(private val engine: Engine, private val scene: Scene
     fun update(now: SnowKey, moving: Boolean, view: View, centimetres: Float, light: Lamps?, nowMs: Long, instant: Boolean): Boolean {
         val stepMs = (nowMs - steppedMs).coerceIn(0, 50)
         steppedMs = nowMs
+        waves.step(nowMs)
+        waves.fronts(nowMs, fronts)
         if (centimetres <= 0f && fall.depth == 0f && fall.resting) return bodies.fold(false) { any, b -> b.update(emptyList(), 0f, 0, true) || any }
         if (moving || now != key) { key = now; sinceMs = nowMs }
         if (view.drawn && centimetres > 0f && laid != now && !moving && (instant || nowMs - sinceMs >= STILL_MS)) SnowBuffers.get(now)?.let { made -> lay(now, made) }
@@ -283,6 +310,7 @@ internal class SnowRenderer(private val engine: Engine, private val scene: Scene
         lamps = null
         filtered = null
         fall.reset()
+        waves.clear()
         SnowBuffers.clear()
     }
 

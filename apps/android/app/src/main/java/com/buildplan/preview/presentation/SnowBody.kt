@@ -19,15 +19,15 @@ internal class SnowSheet {
     var normals = FloatArray(30_000); private set
     /** Per vertex: sideways x, y, z and the rise, for a metre of depth. */
     var ways = FloatArray(40_000); private set
-    /** Per vertex: [cap], and the light that reaches it. */
-    var marks = FloatArray(20_000); private set
+    /** Per vertex: [cap], the light that reaches it, and how level the surface under it is (1 flat, 0.7 a slope of 45°). */
+    var marks = FloatArray(30_000); private set
     var vertices = 0; private set
     var indices = IntArray(60_000); private set
     /** Per triangle: the owner. */
     var owners = IntArray(20_000); private set
     var triangles = 0; private set
 
-    fun vertex(x: Double, y: Double, z: Double, nx: Double, ny: Double, nz: Double, ox: Double, oy: Double, oz: Double, rise: Double, cap: Double, light: Double): Int {
+    fun vertex(x: Double, y: Double, z: Double, nx: Double, ny: Double, nz: Double, ox: Double, oy: Double, oz: Double, rise: Double, cap: Double, light: Double, level: Double = 1.0): Int {
         val v = vertices++
         if (v * 3 + 3 > positions.size) {
             positions = positions.copyOf(positions.size * 2); normals = normals.copyOf(normals.size * 2)
@@ -37,7 +37,7 @@ internal class SnowSheet {
         positions[v * 3] = x.toFloat(); positions[v * 3 + 1] = y.toFloat(); positions[v * 3 + 2] = z.toFloat()
         normals[v * 3] = (nx * l).toFloat(); normals[v * 3 + 1] = (ny * l).toFloat(); normals[v * 3 + 2] = (nz * l).toFloat()
         ways[v * 4] = ox.toFloat(); ways[v * 4 + 1] = oy.toFloat(); ways[v * 4 + 2] = oz.toFloat(); ways[v * 4 + 3] = rise.toFloat()
-        marks[v * 2] = cap.toFloat(); marks[v * 2 + 1] = light.toFloat()
+        marks[v * 3] = cap.toFloat(); marks[v * 3 + 1] = light.toFloat(); marks[v * 3 + 2] = level.toFloat()
         return v
     }
 
@@ -306,11 +306,12 @@ internal class SnowBody(private val grid: SnowGrid, private val label: Int, priv
             val base = at(y, px, pz) - 0.035 * (1 - s) * (1 - s)
             val r = at(rise, px, pz)
             val dark = 1 - 0.3 * (1 - s) - if (edgeline) 0.04 else 0.0
+            val level = 1 / sqrt(1 + at(sx, px, pz).let { it * it } + at(sz, px, pz).let { it * it })
             val loose = if (edgeline) 1 - ((at(free, px, pz) - 0.02) / 0.10).coerceIn(0.0, 1.0) else 0.0
-            if (loose <= 0) return out.vertex(wx, base, wz, ux, 1.0, uz, 0.0, 0.0, 0.0, r, at(cap, px, pz), dark).also { if (edgeline) lips[it] = doubleArrayOf(gx / g, gz / g, 0.0, r, base, s) }
+            if (loose <= 0) return out.vertex(wx, base, wz, ux, 1.0, uz, 0.0, 0.0, 0.0, r, at(cap, px, pz), dark, level).also { if (edgeline) lips[it] = doubleArrayOf(gx / g, gz / g, 0.0, r, base, s) }
             val n = 1 / sqrt(ux * ux + uz * uz + 1)
             val lean = 0.72 * loose
-            return out.vertex(wx, base, wz, ux * n + gx / g * lean, n, uz * n + gz / g * lean, 0.0, 0.0, 0.0, r, at(cap, px, pz), dark)
+            return out.vertex(wx, base, wz, ux * n + gx / g * lean, n, uz * n + gz / g * lean, 0.0, 0.0, 0.0, r, at(cap, px, pz), dark, level)
                 .also { lips[it] = doubleArrayOf(gx / g, gz / g, loose, r, base, s) }
         }
 
@@ -435,7 +436,8 @@ internal class SnowBody(private val grid: SnowGrid, private val label: Int, priv
                 val lean = turn * loose
                 val up = 1 - turn * turn * 0.5 - if (q >= 3) 0.9 else 0.0
                 out.vertex(px - gx * (if (q == LIPS.lastIndex) 0.012 * loose else 0.0), base, pz - gz * (if (q == LIPS.lastIndex) 0.012 * loose else 0.0),
-                    gx * lean - sx[c] * 0.4, up, gz * lean - sz[c] * 0.4, gx * o, slope * o * 0.8, gz * o, b, cap[c].toDouble(), 1 - (1 - light) * loose)
+                    gx * lean - sx[c] * 0.4, up, gz * lean - sz[c] * 0.4, gx * o, slope * o * 0.8, gz * o, b, cap[c].toDouble(), 1 - (1 - light) * loose,
+                    1 / sqrt(1.0 + sx[c] * sx[c] + sz[c] * sz[c]))
             }
         }
         val next = HashMap<Int, ArrayList<Int>>()

@@ -43,6 +43,7 @@ internal class SnowPart(val place: SnowPlace, sheet: SnowSheet, chosen: IntArray
         val order = chosen.sortedBy { sheet.owners[it] }
         val moved = IntArray(sheet.vertices) { -1 }
         val back = IntArray(sheet.vertices)
+        val whose = ByteArray(sheet.vertices)
         var n = 0
         indices = IntArray(order.size * 3)
         val found = ArrayList<Run>()
@@ -50,7 +51,7 @@ internal class SnowPart(val place: SnowPlace, sheet: SnowSheet, chosen: IntArray
         for ((q, t) in order.withIndex()) {
             for (e in 0..2) {
                 val v = sheet.indices[t * 3 + e]
-                if (moved[v] < 0) { back[n] = v; moved[v] = n++ }
+                if (moved[v] < 0) { whose[n] = found.size.coerceAtMost(255).toByte(); back[n] = v; moved[v] = n++ }
                 indices[q * 3 + e] = moved[v]
             }
             if (q == order.lastIndex || sheet.owners[order[q + 1]] != sheet.owners[t]) {
@@ -68,9 +69,10 @@ internal class SnowPart(val place: SnowPlace, sheet: SnowSheet, chosen: IntArray
             val t = TangentFrames.fromNormal(Vec3(sheet.normals[v * 3].toDouble(), sheet.normals[v * 3 + 1].toDouble(), sheet.normals[v * 3 + 2].toDouble()))
             for (a in 0..3) vertices.putShort((t[a] * 32767f).toInt().toShort())
             for (a in 0..3) vertices.putShort((sheet.ways[v * 4 + a] / WAY).coerceIn(-1f, 1f).times(32767f).toInt().toShort())
-            vertices.put((kotlin.math.sqrt(sheet.marks[v * 2] / SnowBody.WIDE.toFloat()).coerceIn(0.02f, 1f) * 255f + 0.5f).toInt().toByte())
-            vertices.put((sheet.marks[v * 2 + 1].coerceIn(0f, 1f) * 255f + 0.5f).toInt().toByte())
-            vertices.put(0); vertices.put(0)
+            vertices.put((kotlin.math.sqrt(sheet.marks[v * 3] / SnowBody.WIDE.toFloat()).coerceIn(0.02f, 1f) * 255f + 0.5f).toInt().toByte())
+            vertices.put((sheet.marks[v * 3 + 1].coerceIn(0f, 1f) * 255f + 0.5f).toInt().toByte())
+            vertices.put(whose[q])
+            vertices.put((sheet.marks[v * 3 + 2].coerceIn(0f, 1f) * 255f + 0.5f).toInt().toByte())
         }
         vertices.rewind()
         // Room for the deepest snow and its lips.
@@ -114,7 +116,7 @@ internal class SnowPart(val place: SnowPlace, sheet: SnowSheet, chosen: IntArray
     }
 
     companion object {
-        /** Position (3 floats), tangent frame (4 shorts), the way of the snow (4 shorts, of [WAY]), cap and light (4 bytes). */
+        /** Position (3 floats), tangent frame (4 shorts), the way of the snow (4 shorts, of [WAY]), cap, light, the number of the owner's run and how level the surface is (4 bytes). */
         const val STRIDE = 32
         /** What a full short of a way means, metres for a metre of depth. The material knows the same number. */
         const val WAY = 4f

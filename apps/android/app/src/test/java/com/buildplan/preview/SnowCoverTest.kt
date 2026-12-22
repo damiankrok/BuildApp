@@ -328,6 +328,47 @@ class SnowCoverTest {
         assertTrue("${fall.depth}", fall.depth > SnowShown.of(60f) * 0.45f)
     }
 
+    /** The snow has the very fronts the tiles have, and keeps them after the tiles lie still. */
+    @Test fun snowTakesTheTilesOwnWaves() {
+        val roof = Bounds(Vec3(0.0, 4.0, -14.6), Vec3(7.9, 8.0, 0.0))
+        val taps = RoofWaves(); val snow = SnowWaves(); val fronts = FloatArray(SnowWaves.MOST)
+        taps.tap(1_000); taps.tap(1_050)
+        var now = 1_000L; var both = false
+        while (now < 1_000 + 2 * RoofRipple.DURATION_MS) {
+            val p = taps.advance(now)
+            if (p != RoofRipple.REST) snow.hear("roof", roof, taps.elapsed(now), touched = true)
+            snow.step(now); snow.fronts(now, fronts)
+            if (p != RoofRipple.REST) {
+                assertEquals("roof", snow.roof)
+                val mine = fronts.filter { it < SnowWaves.FAR }
+                for (tile in listOf(RoofRipple.front(roof, p), taps.front(roof, 1, now)).filter { it < SnowWaves.FAR }) assertTrue("$tile in $mine", mine.any { abs(it - tile) < 0.6f })
+                assertTrue(mine.size <= 2)
+                both = both || mine.size == 2
+            }
+            now += 16
+        }
+        assertTrue(both)
+        // Long off the roof they still say how long ago they passed; then the snow is whole and nothing more is drawn for it.
+        assertEquals("roof", snow.roof)
+        assertTrue(fronts[0] < roof.min.z - 4)
+        snow.step(now + SnowWaves.LIFE_MS); assertNull(snow.roof)
+        assertEquals((14.6 + RoofRipple.RUN_OVER) / 3.15, snow.speed, 1e-6)
+    }
+
+    /** No tile stands higher than the snow carried over it: both arithmetics as the materials have them. */
+    @Test fun noTilePokesThroughTheCarriedSnow() {
+        val random = java.util.Random(11)
+        for (level in listOf(0.98, 0.75, 0.55)) repeat(20_000) {
+            val along = random.nextDouble() * 5 - 2.5
+            val u = (along + 0.92 * (random.nextDouble() - 0.5)) / (1.1 + 0.34 * random.nextDouble())
+            val crest = if (abs(u) < 1) 0.5 + 0.5 * cos(PI * u) else 0.0
+            val tile = (crest * RoofRipple.HEIGHT * (0.57 + 0.91 * random.nextDouble()) + 0.15 * sin(crest * 0.63) * 0.6) / level
+            val reach = ((abs(along) - 0.46) / 1.44).coerceIn(0.0, 1.0)
+            val snow = (0.5 + 0.5 * cos(PI * reach)) * SnowWaves.HIGHEST / level
+            assertTrue("$along: a tile $tile over the snow at $snow", snow + 0.05 >= tile)
+        }
+    }
+
     /** A centimetre more or less is the snow's own matter; only whether any lies there changes the light. */
     @Test fun aDeeperCoverIsNoOtherMood() {
         val some = HouseWeather(cover = 12f)

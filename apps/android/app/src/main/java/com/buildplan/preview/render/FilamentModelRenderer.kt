@@ -918,7 +918,7 @@ class FilamentModelRenderer(
         val state = currentState ?: return false
         val scene = uploadedScene ?: return false
         val lies = state.weather.cover
-        if (lies <= 0f && snow.depth == 0f && white == 0f && snowView == null) return false
+        if (lies <= 0f && snow.depth == 0f && white == 0f && snowView == null) { snow.waves.clear(); return false }
         val lot = estate
         // A part still coming down, a roof being tiled, a deck being laid: nothing lies on it yet.
         val away = snowAwayOf?.takeIf { it.first === liftedAway && it.second === roofBuildsNow && it.third === assembliesNow }?.let { snowAway }
@@ -1081,14 +1081,14 @@ class FilamentModelRenderer(
 
     private var rippleLit = false
 
-    internal fun setRoofRipple(asked: Float, target: String?, waves: com.buildplan.preview.presentation.RoofWaves, now: Long): Boolean {
-        // Tiles do not hop under a load of snow.
-        val progress = if (white == 1f) RoofRipple.REST else asked
+    internal fun setRoofRipple(progress: Float, target: String?, waves: com.buildplan.preview.presentation.RoofWaves, now: Long): Boolean {
         if (rippleAt == RoofRipple.REST && progress == RoofRipple.REST) return false
         val roof = target?.let { uploadedScene?.objectById(it) } ?: rippleRoof ?: return false
         val old = wavingRoof
         val reset = if (old != null && old !== roof) wave(old, RoofRipple.REST) else false
         wavingRoof = if (progress == RoofRipple.REST) null else roof
+        // The snow on it takes the same fronts and keeps them a while longer.
+        if (progress != RoofRipple.REST) snow.waves.hear(roof.id, roof.bounds, if (target != null) waves.elapsed(now) else floatArrayOf(progress * RoofRipple.DURATION_MS), target != null)
         return wave(roof, progress, if (target != null) waves else null, now) || reset
     }
 
