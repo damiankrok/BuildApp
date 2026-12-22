@@ -136,9 +136,9 @@ internal class PlantBody(var plant: Plant, new: Boolean) {
 /** The dog's way round what has been planted on its run: a bow past each trunk, always by the same side of it. */
 internal object DogWay {
     /** Where the dog is, given where it would be now and in a moment. */
-    fun around(base: SceneryPlacement, next: SceneryPlacement, cx: Double, cz: Double, solids: FloatArray): SceneryPlacement {
-        val a = bow(base, cx, cz, solids) ?: return base
-        val b = bow(next, cx, cz, solids) ?: next
+    fun around(run: SceneryMotion, base: SceneryPlacement, next: SceneryPlacement, cx: Double, cz: Double, solids: FloatArray): SceneryPlacement {
+        val a = bow(run, base, cx, cz, solids) ?: return base
+        val b = bow(run, next, cx, cz, solids) ?: next
         val dx = b.x - a.x
         val dz = b.z - a.z
         return if (hypot(dx, dz) < 1e-4) a else a.copy(yawDeg = Math.toDegrees(atan2(dx, dz)))
@@ -163,8 +163,9 @@ internal object DogWay {
         return out.toFloatArray()
     }
 
-    private fun bow(p: SceneryPlacement, cx: Double, cz: Double, solids: FloatArray): SceneryPlacement? {
-        val a = Math.toRadians(p.yawDeg)
+    private fun bow(run: SceneryMotion, p: SceneryPlacement, cx: Double, cz: Double, solids: FloatArray): SceneryPlacement? {
+        // Along the run itself: the dog also turns on the spot at the ends of a straight one.
+        val a = if (run is SceneryMotion.Walk) atan2(run.bx - run.ax, run.bz - run.az) else Math.toRadians(p.yawDeg)
         val fx = sin(a); val fz = cos(a)
         // Across the way it goes, away from the house.
         val away = if ((p.x - cx) * fz - (p.z - cz) * fx >= 0) 1 else -1
@@ -179,7 +180,9 @@ internal object DogWay {
             if (abs(along) >= reach) continue
             val side = dx * ox + dz * oz
             val w = cos(along / reach * PI / 2).let { min(1.0, 1.35 * it * it) }
-            if (solids[i + 3] > 0) hi = max(hi, (side + r) * w) else lo = min(lo, (side - r) * w)
+            if (solids[i + 3] > 0) hi = max(hi, (min(side, 0.0) + r) * w)
+            // On a bend what is outside may lie a little within the straight line ahead. Across the house it is nobody's business.
+            else lo = min(lo, (if (side >= 0) side - r else -r * (1 + side / 1.5).coerceAtLeast(0.0)) * w)
         }
         // Between two it goes down the middle.
         val o = lo + hi

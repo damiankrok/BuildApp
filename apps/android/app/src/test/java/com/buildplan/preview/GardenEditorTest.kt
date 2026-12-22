@@ -221,13 +221,13 @@ class GardenEditorTest {
         var last: SceneryPlacement? = null
         for (t in 0L..60_000L step 33) {
             val base = Scenery.placementAt(dog, t)
-            val at = DogWay.around(base, Scenery.placementAt(dog, t + 60), g.centreX, g.centreZ, solids)
+            val at = DogWay.around(dog.motion, base, Scenery.placementAt(dog, t + 60), g.centreX, g.centreZ, solids)
             if (at.x != base.x) bowed++
             for (p in bed.plants) assertTrue("through $p", hypot(at.x - g.centreX - p.x, at.z - g.centreZ - p.z) > p.kind.foot * 0.8)
             last?.let { assertTrue("no jump at $t: ${hypot(at.x - it.x, at.z - it.z)}", hypot(at.x - it.x, at.z - it.z) < 0.25) }
             last = at
         }
         assertTrue("$bowed", bowed > 50)
-        assertEquals(Scenery.placementAt(dog, 5_000L), DogWay.around(Scenery.placementAt(dog, 5_000L), Scenery.placementAt(dog, 5_060L), g.centreX, g.centreZ, FloatArray(0)))
+        assertEquals(Scenery.placementAt(dog, 5_000L), DogWay.around(dog.motion, Scenery.placementAt(dog, 5_000L), Scenery.placementAt(dog, 5_060L), g.centreX, g.centreZ, FloatArray(0)))
     }
 }

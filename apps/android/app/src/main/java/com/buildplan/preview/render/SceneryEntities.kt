@@ -45,7 +45,7 @@ class SceneryEntities private constructor(
 
     private fun placement(item: SceneryItem, clockMs: Long): SceneryPlacement {
         val at = Scenery.placementAt(item, clockMs)
-        return if (item.kind != SceneryKind.DOG || solids.isEmpty()) at else DogWay.around(at, Scenery.placementAt(item, clockMs + 60), scenery.centreX, scenery.centreZ, solids)
+        return if (item.kind != SceneryKind.DOG || solids.isEmpty()) at else DogWay.around(item.motion, at, Scenery.placementAt(item, clockMs + 60), scenery.centreX, scenery.centreZ, solids)
     }
 
     /** The look's colours: the lawn is the look's own ground, the rest the scenery's palette in that look. */
