@@ -6,6 +6,7 @@ import com.buildplan.preview.progress.BuildState
 import com.buildplan.preview.progress.RoomFinish
 import com.buildplan.preview.scene.GeometryPart
 import com.buildplan.preview.scene.ModelScene
+import com.buildplan.preview.scene.SemanticGroup
 
 /**
  * Which room lies in front of a wall, for every wall at once: each storey as a small plan whose cells name a room. The
@@ -46,6 +47,8 @@ internal class FinishMap private constructor(
 
     companion object {
         const val SIDE = 256
+        private const val GAPS = 0.7
+        private const val MARGIN = GAPS + 0.4
 
         /** Codes of `masonry.mat`, in its order; the finish of a face out of doors is not in the map. */
         fun code(f: RoomFinish): Byte = when (f) {
@@ -60,8 +63,9 @@ internal class FinishMap private constructor(
             val b = scene.bounds
             val levels = scene.levels.sortedBy { it.index }.map { it.id }.take(8)
             if (b.isEmpty || levels.isEmpty()) return null
-            val x0 = b.min.x - 0.5; val z0 = b.min.z - 0.5
-            val width = b.size.x + 1.0; val depth = b.size.z + 1.0
+            // More room round the house than [GAPS] closes: at the plan's own edge a wall would otherwise look indoors.
+            val x0 = b.min.x - MARGIN; val z0 = b.min.z - MARGIN
+            val width = b.size.x + 2 * MARGIN; val depth = b.size.z + 2 * MARGIN
             // Square cells for the distances, then the plan's own grid.
             val step = maxOf(width, depth) / SIDE
             val rooms = ArrayList<Pair<String, String>>()
@@ -69,7 +73,10 @@ internal class FinishMap private constructor(
             for ((l, level) in levels.withIndex()) {
                 val on = scene.objects.filter { it.hasGeometry && it.levelId == level }
                 val mask = PlanMask(x0, z0, step, SIDE, SIDE)
-                for (o in on) if (o.kind == "wall" || o.kind == "wallPanel" && o.parts.none { it.part == GeometryPart.ROOF_TRIM }) mask.add(o)
+                for (o in on) if (o.kind == "wall" || o.kind == "wallPanel" && o.parts.none {
+                    // A frame stands clear of the wall behind it: its plan would shut that recess off as if it were a room.
+                    it.part == GeometryPart.ROOF_TRIM || it.semanticGroup == SemanticGroup.FACADE_FRAME
+                }) mask.add(o)
                 val owner = ShortArray(SIDE * SIDE)
                 for (o in on) if (o.kind == "room") {
                     val region = FloorPlans.regionOf(o, level) ?: continue
@@ -78,7 +85,7 @@ internal class FinishMap private constructor(
                     for (k in mask.row(r.minZ)..mask.row(r.maxZ)) for (i in mask.column(r.minX)..mask.column(r.maxX))
                         if (region.contains(PlanPoint(mask.x(i), mask.z(k)))) { owner[k * SIDE + i] = (rooms.size + 1).toShort(); mask.inside[k * SIDE + i] = true }
                 }
-                mask.close(0.7)
+                mask.close(GAPS)
                 // Every inner cell no room claims takes the nearest claimed one, out of doors counting too: the outer
                 // half of a wall's reveal belongs to the facade, the inner half to the room.
                 val queue = IntArray(SIDE * SIDE); var head = 0; var tail = 0

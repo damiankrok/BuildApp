@@ -215,7 +215,9 @@ internal class BuildSite private constructor(
                 mask.at(house, x, z) > r + WORKING_SPACE + 0.35 && within(x, z) > r + 0.35 && trees.none { hypot(it.x - x, it.z - z) < r + 0.7 } &&
                     (drive?.distanceTo(x, z) ?: 99.0) > r + 1.7 && (scenery.path?.distanceTo(x, z) ?: 99.0) > r + 0.8
             }
-            scatter(ground, plot, cx, cz, groundY) { x, z -> mask.at(house, x, z) > WORKING_SPACE + 0.35 && piles.none { hypot(it.first.x - x, it.first.z - z) < it.second } }
+            scatter(ground, plot, cx, cz, groundY) { x, z -> mask.at(house, x, z) > WORKING_SPACE + 0.35 &&
+                // The drive may be paved long before the garden is made.
+                (drive?.distanceTo(x, z) ?: 99.0) > Plot.drivewayHalf(scene) + 0.2 && piles.none { hypot(it.first.x - x, it.first.z - z) < it.second } }
             return BuildSite(requireNotNull(ground.build()), pit.build(), mouth.build(), heap, strips.build(), stems.build(), slab,
                 groundY, floorY, footingTop, slabBottom, edges)
         }

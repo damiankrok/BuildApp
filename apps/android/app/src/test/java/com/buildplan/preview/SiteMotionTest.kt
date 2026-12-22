@@ -80,6 +80,20 @@ class SiteMotionTest {
                 faces++
                 if (map.roomAt(ground.levelId, f.originX + f.dirX * f.length / 2 - f.dirZ * d, f.originZ + f.dirZ * f.length / 2 + f.dirX * d).first) outside++
             }
+            // A face no room lies in front of is a facade, also in the recess behind a frame that stands before the wall.
+            // Not asked of walls between two parts of a house and of the shallow pockets inside a wall, which stay closed on this map.
+            val rooms = FloorPlans.of(scene).first().regions
+            for (f in WallFrame.all(scene).values.filter { it.exterior && "party" !in it.id && "pocket" !in it.id && it.length > 1.5 && scene.objectById(it.id)!!.levelId == ground.levelId && it.thickness < 0.6 }) {
+                fun at(side: Int, off: Double): Pair<Double, Double> {
+                    val d = side * (f.thickness / 2 + off)
+                    return f.originX + f.dirX * f.length / 2 - f.dirZ * d to f.originZ + f.dirZ * f.length / 2 + f.dirX * d
+                }
+                val free = listOf(-1, 1).filter { side -> listOf(0.13, 0.6, 1.2).none { off ->
+                    val (x, z) = at(side, off)
+                    rooms.any { it.contains(com.buildplan.preview.costs.PlanPoint(x, z)) }
+                } }.map { at(it, 0.13) }
+                if (free.size == 1) assertTrue("$key ${f.id}", map.roomAt(ground.levelId, free[0].first, free[0].second).first)
+            }
             assertTrue("$key $outside of $faces", outside in faces / 4..faces * 7 / 10)
             val codes = map.codes(BuildState.of(BuildEvidence(BuildPhase.JOINERY, listOf(FinishClaim(FinishScope.House, RoomFinish.BOARDS))))!!)
             assertEquals(setOf<Byte>(0, 3), codes.toSet())
