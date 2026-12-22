@@ -219,6 +219,15 @@ internal object EditWords {
         "EDITS_SKIPPED" to R.string.edit_notices_EDITS_SKIPPED,
     )
 
+    /** The same number on another kind of thing: "kind.param". */
+    val on: Map<String, Int> = mapOf(
+        "WINDOW.sill" to R.string.house_edit_window_sill,
+        "DORMER.push" to R.string.house_edit_roof_push,
+        "ROOFLIGHT.push" to R.string.house_edit_roof_push,
+        "DORMER.offset" to R.string.house_edit_roof_offset,
+        "ROOFLIGHT.offset" to R.string.house_edit_roof_offset,
+    )
+
     /** An unknown code as words, better than nothing: "someNewSize" and "SOME_NEW" both read as text. */
     fun plain(code: String): String = code.replace(Regex("([a-z])([A-Z])"), "$1 $2").replace('_', ' ').lowercase().replaceFirstChar { it.uppercaseChar() }
 }
@@ -226,8 +235,9 @@ internal object EditWords {
 @Composable
 internal fun word(@StringRes res: Int?, code: String): String = if (res != null) stringResource(res) else EditWords.plain(code)
 
+/** [kind]: on what; a place on a roof is said otherwise than one in a wall. */
 @Composable
-internal fun paramWord(key: String): String = word(EditWords.params[key], key)
+internal fun paramWord(key: String, kind: String? = null): String = word(EditWords.on["$kind.$key"] ?: EditWords.params[key], key)
 
 @Composable
 internal fun optionWord(param: String, option: String): String = word(EditWords.options["$param.$option"], option)

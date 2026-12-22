@@ -15,7 +15,8 @@ class HouseEditPickTest {
     private val house = TestScenes.scene(OpeningMotionTest.SHOWCASE)
     private val shown = house.objects.filter { it.hasGeometry }
     private fun hostOf(o: SceneObject) = o.metadata!!.relations.first { it.role == "hosting wall" }.targetId
-    private val window = house.objects.filter { it.kind == "window" }.maxBy { it.bounds.radius }
+    /** A window that leaves some of its wall under it. */
+    private val window = house.objects.first { w -> w.kind == "window" && w.bounds.min.y > house.objectById(hostOf(w))!!.bounds.min.y + 0.5 }
     private val wall = house.objectById(hostOf(window))!!
 
     /** From outside, straight at a point of a wall. */
@@ -36,12 +37,14 @@ class HouseEditPickTest {
     }
 
     @Test fun theGlassWinsOverTheRoomSeenThroughIt() {
-        val behind = shown.first { it.kind == "wall" && it.id != wall.id && TapRay.hit(it, ray(window.bounds.center)) != null }
+        val seen = ray(window.bounds.center)
+        val behind = shown.filter { it.id != window.id && it.id != wall.id && TapRay.hit(it, seen) != null }.maxBy { TapRay.hit(it, seen)!! }
+        assertTrue(TapRay.hit(behind, seen)!! > TapRay.hit(window, seen)!!)
         assertEquals(window.id, touch(window.bounds.center, behind.id)[0])
     }
 
     @Test fun aSmallThingIsHitBesideIt() {
-        val lintel = Vec3(window.bounds.center.x, wall.bounds.min.y + 0.1, window.bounds.center.z)
+        val lintel = Vec3(window.bounds.center.x, (wall.bounds.min.y + window.bounds.min.y) / 2, window.bounds.center.z)
         val seen = TapRay.hit(wall, ray(lintel)) != null
         assertTrue("the wall is under the finger there", seen)
         assertEquals("on the bare wall it is the wall", wall.id, touch(lintel, wall.id)[0])

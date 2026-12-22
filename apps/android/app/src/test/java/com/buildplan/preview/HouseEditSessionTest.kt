@@ -322,6 +322,32 @@ class HouseEditSessionTest {
         assertEquals(1.9, session.shown(session.param("offset")!!).number!!, 1e-9)
     }
 
+    @Test fun anEndPulledOutIsReadAsTheLengthItGives() {
+        engine.sheets["wall"] = engine.sheets.getValue("wall").copy(handles = listOf(ScriptedEditor.side("end", "offsetEnd", min = -2.0, max = 3.0)))
+        session.choose("wall")
+        assertTrue(session.grab("end", at, Offset.Zero, sight, Vec3(0.0, 0.0, 10.0), 1f))
+        pull(35f)
+        val read = session.reading("offsetEnd", session.hold!!.places[0].value)
+        assertEquals("length", read.param)
+        assertEquals("8,35 m", read.said.replace('\u00A0', ' '))
+        session.letGo()
+        assertEquals(0.35, engine.done.single().values!!.getValue("offsetEnd").jsonPrimitive.double, 1e-9)
+        // By words the same, twice, though the wall has no such row.
+        session.nudge("end", "offsetEnd", true); session.nudge("end", "offsetEnd", true)
+        assertEquals(0.02, session.now("offsetEnd"), 1e-9)
+        assertEquals("+35 cm", session.reading("push", 0.35).said.replace('\u00A0', ' '))
+    }
+
+    @Test fun theSameThingByAnotherOfItsPartsIsNotOfferedAgain() {
+        val dormer = EditSheet("front", "DORMER", params = listOf(ScriptedEditor.length("width", 3.0)))
+        engine.sheets["front"] = dormer
+        engine.sheets["side"] = dormer.copy(target = "side")
+        val ids = listOf("front", "side", "wall")
+        session.touch(at, ids, 20f)
+        session.touch(at, ids, 20f)
+        assertEquals("wall", session.chosen)
+    }
+
     @Test fun backGoesOneStepAtATime() {
         session.choose("window")
         session.type("width")

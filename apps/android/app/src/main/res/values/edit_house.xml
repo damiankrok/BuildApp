@@ -48,10 +48,10 @@
     <string name="edit_params_depth">Głębokość</string>
     <string name="edit_params_height">Wysokość</string>
     <string name="edit_params_thickness">Grubość</string>
-    <string name="edit_params_sill">Parapet nad podłogą</string>
+    <string name="edit_params_sill">Wysokość nad podłogą</string>
     <string name="edit_params_offset">Odległość od rogu</string>
-    <string name="edit_params_offsetStart">Od jednego rogu</string>
-    <string name="edit_params_offsetEnd">Od drugiego rogu</string>
+    <string name="edit_params_offsetStart">Dłużej z jednej strony</string>
+    <string name="edit_params_offsetEnd">Dłużej z drugiej strony</string>
     <string name="edit_params_push">Wysunięcie</string>
     <string name="edit_params_x">W lewo i w prawo</string>
     <string name="edit_params_z">Do przodu i w głąb</string>
@@ -200,6 +200,10 @@
     <string name="edit_notices_EDITS_SKIPPED">Części Twoich zmian nie dało się odtworzyć.</string>
 
     <!-- ============================================================ the screen's own words -->
+    <string name="house_edit_window_sill">Parapet nad podłogą</string>
+    <string name="house_edit_roof_push">Od okapu w górę</string>
+    <string name="house_edit_roof_offset">Wzdłuż dachu</string>
+    <string name="house_edit_only_add">Tu możesz dodać: %1$s.</string>
     <string name="house_edit_menu">Edytuj dom</string>
     <string name="house_edit_element">Edytuj</string>
     <string name="house_edit_title">Edycja domu</string>

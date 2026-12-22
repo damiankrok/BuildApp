@@ -108,19 +108,26 @@ internal fun SheetRows(session: EditSession, sheet: EditSheet, scene: ModelScene
         Column(Modifier.fillMaxWidth().heightIn(max = ROWS_MOST).fadeContentBelowFold(scroll, 26.dp).verticalScroll(scroll).padding(start = 18.dp, end = 10.dp)) {
             for (raw in rows) key(sheet.target, raw.key) {
                 val p = session.shown(raw)
+                val name = paramWord(p.key, sheet.kind)
                 when (p.type) {
-                    "CHOICE" -> ChoiceRow(session, sheet, p, alone = rows.size == 1)
-                    "TOGGLE" -> ToggleRow(p) { session.set(p.key, JsonPrimitive(it)) }
-                    "COLOUR" -> ColourRow(session, sheet, p, scene)
-                    "LENGTH", "ANGLE", "COUNT" -> NumberRow(session, p)
+                    "CHOICE" -> if (p.options.size > 1) ChoiceRow(session, sheet, p, name, alone = rows.size == 1) else PlainRow(name, valueWord(p))
+                    "TOGGLE" -> ToggleRow(p, name) { session.set(p.key, JsonPrimitive(it)) }
+                    "COLOUR" -> ColourRow(session, sheet, p, name, scene)
+                    // A number that cannot be anything else here is only said.
+                    "LENGTH", "ANGLE", "COUNT" -> if (p.min != null && p.max != null && p.max - p.min < 0.005) PlainRow(name, valueWord(p)) else NumberRow(session, p, name)
                     // A kind of value this build has no control for: it is said, not hidden and not guessed at.
-                    else -> Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).semantics(mergeDescendants = true) { }, verticalAlignment = Alignment.CenterVertically) {
-                        Text(paramWord(p.key), Modifier.weight(1f), color = glassInk(), style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(p.value?.content.orEmpty(), Modifier.padding(end = Space.s), color = glassMuted(), style = Measure.inline, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
+                    else -> PlainRow(name, p.value?.content.orEmpty())
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun PlainRow(name: String, value: String) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).semantics(mergeDescendants = true) { }, verticalAlignment = Alignment.CenterVertically) {
+        Text(name, Modifier.weight(1f), color = glassInk(), style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(value, Modifier.padding(end = Space.s), color = glassMuted(), style = Measure.inline, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -142,8 +149,7 @@ private fun GroupRow(groups: List<String>, chosen: String, onChoose: (String) ->
 
 /** A size: less and more in round steps, and the number itself, which opens the keypad. */
 @Composable
-private fun NumberRow(session: EditSession, p: EditParam) {
-    val name = paramWord(p.key)
+private fun NumberRow(session: EditSession, p: EditParam, name: String) {
     val value = valueWord(p)
     val less = stringResource(R.string.house_edit_less, name)
     val more = stringResource(R.string.house_edit_greater, name)
@@ -186,18 +192,17 @@ private fun StepButton(icon: ImageVector, label: String, free: Boolean, step: (I
 }
 
 @Composable
-private fun ToggleRow(p: EditParam, onSet: (Boolean) -> Unit) {
+private fun ToggleRow(p: EditParam, name: String, onSet: (Boolean) -> Unit) {
     val on = p.on == true
     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(12.dp)).toggleable(on, role = Role.Switch, onValueChange = onSet).padding(end = Space.s), verticalAlignment = Alignment.CenterVertically) {
-        Text(paramWord(p.key), Modifier.weight(1f), color = glassInk(), style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(name, Modifier.weight(1f), color = glassInk(), style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Switch(on, null, colors = SwitchDefaults.colors(checkedTrackColor = glassAction(), checkedThumbColor = glassOnAction(), uncheckedTrackColor = glassFill(), uncheckedThumbColor = glassMuted(), uncheckedBorderColor = glassMuted()))
     }
 }
 
 /** A choice in pictures where a picture says it, in words where none is drawn. */
 @Composable
-private fun ChoiceRow(session: EditSession, sheet: EditSheet, p: EditParam, alone: Boolean) {
-    val name = paramWord(p.key)
+private fun ChoiceRow(session: EditSession, sheet: EditSheet, p: EditParam, name: String, alone: Boolean) {
     val scroll = rememberScrollState()
     val places = remember(p.options) { IntArray(p.options.size) }
     val at = p.options.indexOf(p.word)
@@ -238,8 +243,7 @@ private fun ChoiceRow(session: EditSession, sheet: EditSheet, p: EditParam, alon
 
 /** Colours to touch: what this house already wears, then a few that suit the thing, then any at all. */
 @Composable
-private fun ColourRow(session: EditSession, sheet: EditSheet, p: EditParam, scene: ModelScene) {
-    val name = paramWord(p.key)
+private fun ColourRow(session: EditSession, sheet: EditSheet, p: EditParam, name: String, scene: ModelScene) {
     val now = p.word?.let(EditColours::parse)
     // The order holds while colours are tried: a swatch must not run from under the finger.
     val house = remember(sheet.target, scene.key) { EditColours.ofHouse(scene) }

@@ -32,6 +32,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.doubleOrNull
 
 /** What the editing glass shows besides the element in hand. */
 internal sealed interface EditPage {
@@ -76,6 +77,9 @@ internal class PreviewLines(val at: FloatArray) {
         }
     }
 }
+
+/** A number as it is read: whose it is, and how it is said. */
+internal class Reading(val param: String, val said: String)
 
 /** What a move of the finger has done, for the hand to feel. */
 internal enum class PullTick { NONE, CAUGHT, LIMIT }
@@ -175,7 +179,7 @@ internal class EditSession(
         }
         val i = if (again) ids.indexOf(chosen) else -1
         // Going round: the one after it, and at the end the first again.
-        look(ids.drop(i + 1) + ids.take(i + 1))
+        look(ids.drop(i + 1) + ids.take(i + 1), not = if (again) sheet else null)
     }
 
     /** [id] and nothing else, or what holds it when it cannot be edited itself. Null: nothing in hand. */
@@ -198,7 +202,8 @@ internal class EditSession(
         word?.let(::say)
     }
 
-    private fun look(ids: List<String>) {
+    /** [not]: what was in hand. One thing of many parts (a dormer: its wall, its sides, its roof) answers for each of them alike. */
+    private fun look(ids: List<String>, not: EditSheet? = null) {
         looking?.cancel()
         forgetPull()
         pending = emptyMap()
@@ -207,6 +212,7 @@ internal class EditSession(
             if (!ready()) return@launch
             for (id in ids) {
                 val found = editor.inspect(id) ?: continue
+                if (not != null && id != ids.last() && found.kind == not.kind && found.params == not.params && found.handles == not.handles) continue
                 chosen = found.target
                 sheet = found
                 return@launch
@@ -230,7 +236,7 @@ internal class EditSession(
         said = null
         start = finger
         this.finger = finger
-        hold = HandleHold(handle, numbers(of), sizes(of), sight, eye, stand, dp)
+        hold = HandleHold(handle, numbers(of), sizes(of), reads(of), sight, eye, stand, dp)
         blocked = false
         return true
     }
@@ -264,7 +270,7 @@ internal class EditSession(
             turn.withLock {
                 // The house changed while the finger was on its way: the same pull, over the handle as it stands now.
                 val now = sheet
-                val mine = if (now === from) h else now?.takeIf { it.target == target }?.let { s -> s.handles.firstOrNull { it.key == h.handle.key }?.let { h.onto(it, numbers(s)) } }
+                val mine = if (now === from) h else now?.takeIf { it.target == target }?.let { s -> s.handles.firstOrNull { it.key == h.handle.key }?.let { h.onto(it, numbers(s), reads(s)) } }
                 val values = mine?.values().orEmpty()
                 if (values.isEmpty()) {
                     if (settling === h) forgetPull()
@@ -322,7 +328,25 @@ internal class EditSession(
     /** What the panel says [p] is: what was asked for, before what the house has. */
     fun shown(p: EditParam): EditParam = (pending[p.key] as? JsonPrimitive)?.let { p.copy(value = it) } ?: p
 
-    private fun numbers(of: EditSheet): (String) -> Double? = { key -> of.params.firstOrNull { it.key == key }?.let(::shown)?.number }
+    private fun numbers(of: EditSheet): (String) -> Double? = { key ->
+        val p = of.params.firstOrNull { it.key == key }
+        if (p != null) shown(p).number else (pending[key] as? JsonPrimitive)?.doubleOrNull
+    }
+
+    /** The size a difference is added to: an end of a wall or a side of a window goes by so much, and it comes out so long. */
+    private fun sizeOf(of: EditSheet, key: String): EditParam? = if (key !in ENDS) null else of.params.firstOrNull { it.key == "length" } ?: of.params.firstOrNull { it.key == "width" }
+    private fun reads(of: EditSheet): (String) -> Double = { key -> sizeOf(of, key)?.number ?: 0.0 }
+
+    /** What the owner reads of a way that has come to [value]: the size it gives, or the number itself. */
+    fun reading(key: String, value: Double): Reading {
+        val of = sheet
+        val size = of?.let { sizeOf(it, key) }
+        val n = size?.number
+        if (n != null) return Reading(size.key, EditNumbers.say(size.type, n + value))
+        val said = EditNumbers.say(param(key)?.type ?: "LENGTH", value)
+        // "+35 cm": how far it has been pushed from where it stood.
+        return Reading(key, if (key == "push" && (param(key)?.number ?: 0.0) == 0.0 && value > 0) "+$said" else said)
+    }
 
     private fun sizes(of: EditSheet): (String) -> Boolean = { key -> of.params.firstOrNull { it.key == key }?.group == "SIZE" }
 
@@ -331,11 +355,14 @@ internal class EditSession(
         val of = sheet ?: return
         val can = HandleWays(handles.firstOrNull { it.key == key } ?: return, numbers(of), sizes(of))
         val w = can.ways.firstOrNull { it.param == param } ?: return
-        val now = param(param)?.let(::shown) ?: return
+        val now = param(param)?.let(::shown) ?: EditParam(param, type = "LENGTH", value = JsonPrimitive(numbers(of)(param) ?: 0.0), step = w.axis.step)
         val next = EditNumbers.step(now.copy(min = w.axis.min, max = w.axis.max), now.number, up)
         if (next == now.number) say(EditWord.Refused(EditRefusal("OUT_OF_RANGE", limit = if (up) w.axis.max else w.axis.min), null, now.type))
         else tune(can.values(listOf(w to next)).json(), wait = true)
     }
+
+    /** Where a handle's number stands, asked for or real. */
+    fun now(key: String): Double = sheet?.let { numbers(it)(key) } ?: 0.0
 
     fun waysOf(handle: EditHandle): List<HandleWay> = sheet?.let { HandleWays(handle, numbers(it), sizes(it)).ways }.orEmpty()
 
@@ -478,6 +505,8 @@ internal class EditSession(
         when (out) {
             is EditOutcome.Done -> {
                 val s = out.state
+                // The new house stands: the lines that promised it go at once, whatever the next questions take.
+                if (hold == null) clearLines()
                 val next = s.select ?: chosen?.takeIf { it !in s.removed }
                 val found = next?.let { editor.inspect(it) }
                 // Another thing may have been touched meanwhile: that one stays in hand.
@@ -487,7 +516,7 @@ internal class EditSession(
                 }
                 (done ?: told(s.notices))?.let(::say)
                 // A finger that took a handle meanwhile goes on over the new house.
-                hold?.let { h -> hold = sheet?.let { s2 -> s2.handles.firstOrNull { it.key == h.handle.key }?.let { h.onto(it, numbers(s2)) } } }
+                hold?.let { h -> hold = sheet?.let { s2 -> s2.handles.firstOrNull { it.key == h.handle.key }?.let { h.onto(it, numbers(s2), reads(s2)) } } }
             }
             is EditOutcome.Refused -> {
                 if (pull != null && hold == null) refused = pull
@@ -536,6 +565,9 @@ internal class EditSession(
         /** Taps closer together than this are one change of the house. */
         const val TAPS_MS = 420L
         private const val MOST_HOSTS = 3
+
+        /** Differences, not sizes: by how much an end is pulled out. */
+        private val ENDS = setOf("offsetStart", "offsetEnd")
 
         /** Things drawn from one end to the other. */
         val LONG = setOf("WALL", "PARTITION")

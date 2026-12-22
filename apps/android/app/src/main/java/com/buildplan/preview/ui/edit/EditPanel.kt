@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
@@ -228,8 +229,9 @@ private fun PullLine(session: EditSession) {
     val values by remember(hold) { derivedStateOf { session.pulse; hold.places.map { it.value } } }
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 18.dp, vertical = Space.s), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
         for ((i, a) in hold.ways.withIndex()) {
-            Text(paramWord(a.param), Modifier.weight(1f, fill = false), color = glassMuted(), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(EditNumbers.say(session.param(a.param)?.type ?: "LENGTH", values[i]), color = glassInk(), style = Measure.inline, maxLines = 1, softWrap = false)
+            val r = session.reading(a.param, values[i])
+            Text(paramWord(r.param, session.sheet?.kind), Modifier.weight(1f, fill = false), color = glassMuted(), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(r.said, color = glassInk(), style = Measure.inline, maxLines = 1, softWrap = false)
         }
     }
 }
@@ -239,7 +241,9 @@ private fun PullLine(session: EditSession) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SheetPage(session: EditSession, scene: ModelScene, ready: Boolean, onDone: () -> Unit, onAgain: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 6.dp)) {
+    val motion = LocalMotionPolicy.current
+    // The engine measures for a moment before the rows come: the glass grows to them, it does not jump.
+    Column(Modifier.fillMaxWidth().animateContentSize(motion.reframe()).padding(top = 6.dp, bottom = 6.dp)) {
         val id = session.chosen
         val sheet = session.sheet?.takeIf { it.target == id }
         val status = session.status
@@ -247,7 +251,10 @@ private fun SheetPage(session: EditSession, scene: ModelScene, ready: Boolean, o
         else if (id == null) Nothing(session, scene, ready)
         else {
             ThingHead(session, scene, sheet)
-            if (sheet != null) SheetRows(session, sheet, scene, Modifier.weight(1f, fill = false))
+            if (sheet != null && sheet.params.isEmpty() && sheet.additions.isNotEmpty()) {
+                val names = sheet.additions.map { additionWord(it).lowercase() }.joinToString(", ")
+                Text(stringResource(R.string.house_edit_only_add, names), Modifier.padding(horizontal = 18.dp, vertical = Space.s), color = glassMuted(), style = MaterialTheme.typography.bodyMedium)
+            } else if (sheet != null) SheetRows(session, sheet, scene, Modifier.weight(1f, fill = false))
             else Text(stringResource(if (ready) R.string.house_edit_looking else R.string.house_edit_opening), Modifier.padding(horizontal = 18.dp, vertical = Space.m),
                 color = glassMuted(), style = MaterialTheme.typography.bodyMedium)
         }

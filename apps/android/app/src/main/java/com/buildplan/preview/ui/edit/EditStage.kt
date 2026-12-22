@@ -217,12 +217,12 @@ internal fun EditStage(model: PreviewViewModel, scene: ModelScene, edit: HouseEd
         }
     }
 
-    val labels = handles.flatMap { it.axes }.map { it.param }.distinct().associateWith { paramWord(it) }
-    val types = session.sheet?.params?.associate { it.key to it.type }.orEmpty()
+    val kind = session.sheet?.kind
+    val labels = (handles.flatMap { it.axes }.map { it.param } + listOf("length", "width")).distinct().associateWith { paramWord(it, kind) }
     val least = stringResource(R.string.house_edit_least)
     val most = stringResource(R.string.house_edit_most)
     val measurer = rememberTextMeasurer(cacheSize = 4)
-    val number = remember(measurer, labels, types, least, most) { LiveNumber(measurer, labels, types, least, most) }
+    val number = remember(measurer, labels, least, most) { LiveNumber(measurer, labels, session::reading, least, most) }
     val small = MaterialTheme.typography.labelMedium.copy(color = Color.White.copy(alpha = 0.82f))
     val path = remember { Path() }
     Canvas(Modifier.fillMaxSize()) {
@@ -365,7 +365,7 @@ private fun DrawScope.chevron(tip: Offset, way: Offset, size: Float, width: Floa
 
 /** The number beside the finger. Its words are laid out when they change, not when it moves. */
 private class LiveNumber(
-    private val measurer: TextMeasurer, private val labels: Map<String, String>, private val types: Map<String, String>,
+    private val measurer: TextMeasurer, private val labels: Map<String, String>, private val reading: (String, Double) -> Reading,
     private val least: String, private val most: String,
 ) {
     private var said: List<AxisPlace>? = null
@@ -378,8 +378,9 @@ private class LiveNumber(
             figures = axes.mapIndexed { i, a ->
                 val p = hold.places[i]
                 val edge = when (p.limit) { 1 -> most; -1 -> least; else -> null }
-                val under = listOfNotNull(if (axes.size > 1) labels[a.param] else null, edge).joinToString(", ")
-                measurer.measure(EditNumbers.say(types[a.param] ?: "LENGTH", p.value), Measure.inline.copy(color = Color.White, fontSize = Measure.inline.fontSize * 1.1f), maxLines = 1, softWrap = false) to
+                val r = reading(a.param, p.value)
+                val under = listOfNotNull(if (axes.size > 1) labels[r.param] else null, edge).joinToString(", ")
+                measurer.measure(r.said, Measure.inline.copy(color = Color.White, fontSize = Measure.inline.fontSize * 1.1f), maxLines = 1, softWrap = false) to
                     under.takeIf { it.isNotEmpty() }?.let { measurer.measure(it, small, maxLines = 1, softWrap = false) }
             }
         }
@@ -411,10 +412,10 @@ private fun SpokenHandles(session: EditSession, stage: HandleStage) {
     val more = stringResource(R.string.house_edit_greater)
     stage.rested
     for (h in session.handles) for ((k, a) in session.waysOf(h).withIndex()) key(h.key, a.param) {
-        val p = session.param(a.param)?.let(session::shown) ?: return@key
-        val value = p.number ?: 0.0
-        val name = paramWord(a.param)
-        val spoken = EditNumbers.say(p.type, value)
+        val value = session.now(a.param)
+        val read = session.reading(a.param, value)
+        val name = paramWord(read.param, session.sheet?.kind)
+        val spoken = read.said
         val range = a.axis.min.toFloat()..a.axis.max.toFloat().coerceAtLeast(a.axis.min.toFloat() + 1e-3f)
         val touch = Sizes.touch
         Box(

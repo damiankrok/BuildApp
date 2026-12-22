@@ -148,8 +148,9 @@ internal object AxisRule {
      * @param gain pixels a metre
      * @param dp pixels a dp
      * @param held the snap it held on to a moment ago
+     * @param reads what is added to the value to give the figure the owner reads; that figure is the round one
      */
-    fun place(axis: EditAxis, base: Double, metres: Double, gain: Double, dp: Float, held: Int): AxisPlace {
+    fun place(axis: EditAxis, base: Double, metres: Double, gain: Double, dp: Float, held: Int, reads: Double = 0.0): AxisPlace {
         val per = axis.perMetre
         val raw = base + metres * per
         val low = minOf(axis.min, axis.max)
@@ -170,7 +171,7 @@ internal object AxisRule {
             over != 0.0 -> inside
             else -> {
                 val step = roundStep(axis.step, pxPerValue / dp)
-                (if (step > 0) round(inside / step) * step else inside).coerceIn(low, high)
+                (if (step > 0) round((inside + reads) / step) * step - reads else inside).coerceIn(low, high)
             }
         }
         val stretch = if (over == 0.0) 0.0 else give(over * gain / dp) * dp / gain
@@ -257,6 +258,8 @@ internal class HandleHold(
     val handle: EditHandle,
     private val base: (String) -> Double?,
     private val sized: (String) -> Boolean,
+    /** What the owner reads for a number that is only a difference: how long the wall comes out, not by how much. */
+    private val reads: (String) -> Double,
     private val sight: Sight,
     private val eye: Vec3,
     /** How far aside of its place the handle stood when it was taken: it keeps that, and never jumps. */
@@ -278,7 +281,7 @@ internal class HandleHold(
         this.way = way
         val metres = pull.metres(way)
         val before = places
-        places = ways.mapIndexed { i, w -> AxisRule.place(w.axis, base(w.param) ?: 0.0, metres[i], pull.gain(i), dp, before[i].snap) }
+        places = ways.mapIndexed { i, w -> AxisRule.place(w.axis, base(w.param) ?: 0.0, metres[i], pull.gain(i), dp, before[i].snap, reads(w.param)) }
         return places.indices.any { places[it].value != before[it].value || places[it].limit != before[it].limit || places[it].snap != before[it].snap }
     }
 
@@ -293,8 +296,8 @@ internal class HandleHold(
     fun values(): Map<String, Double> = can.values(ways.zip(places) { w, p -> w to p.value }.filter { (w, v) -> abs(v - (base(w.param) ?: 0.0)) > 5e-5 })
 
     /** The same pull on the handle as the engine describes it now: the house changed while the finger was on its way. */
-    fun onto(next: EditHandle, base: (String) -> Double?): HandleHold =
-        HandleHold(next, base, sized, sight, eye, stand, dp).also { it.move(way) }
+    fun onto(next: EditHandle, base: (String) -> Double?, reads: (String) -> Double = this.reads): HandleHold =
+        HandleHold(next, base, sized, reads, sight, eye, stand, dp).also { it.move(way) }
 }
 
 /** How far two points of the screen are apart. */

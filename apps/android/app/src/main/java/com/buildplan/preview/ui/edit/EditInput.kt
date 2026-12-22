@@ -108,7 +108,7 @@ internal fun KeysPage(session: EditSession, key: String) {
     val shownUnit = typed?.unit?.takeIf { length } ?: unit
     val wrong = text.isNotEmpty() && typed?.fits != true
     Column(Modifier.fillMaxWidth().padding(top = 2.dp)) {
-        PageHead(paramWord(key), session::home)
+        PageHead(paramWord(key, session.sheet?.kind), session::home)
         Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = Space.m), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
             val old = p.number?.let { EditNumbers.digits(it, unit) } ?: "0"
             val spoken = if (text.isEmpty()) valueWord(p) else (if (minus) "\u2212" else "") + text
@@ -170,7 +170,7 @@ internal fun ColourPage(session: EditSession, key: String) {
     val (shelf, i) = EditColours.nearest(rgb)
     Column(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = Space.m)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { PageHead(paramWord(key), session::home) }
+            Box(Modifier.weight(1f)) { PageHead(paramWord(key, session.sheet?.kind), session::home) }
             Text(stringArrayResource(shelf.names)[i], Modifier.widthIn(max = 110.dp), color = glassMuted(), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val line = glassInk().copy(alpha = 0.22f)
             Box(Modifier.padding(horizontal = Space.m).size(40.dp).drawBehind { drawCircle(EditColours.of(rgb)); drawCircle(line, style = Stroke(1.dp.toPx())) })
