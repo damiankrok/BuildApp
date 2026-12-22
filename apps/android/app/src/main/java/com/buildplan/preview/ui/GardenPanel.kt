@@ -65,13 +65,17 @@ internal fun BoxScope.GardenEditor(model: PreviewViewModel, scene: ModelScene, i
     val session = model.gardenSession ?: return
     val lot = model.garden ?: return
     BackHandler { if (session.chosen != null) session.choose(null) else model.endGarden(false) }
-    // Framed once. After that the camera is the owner's, whatever the panel does.
+    // Framed once, when the panel's height is known: over the chrome's alone the plot came out half its size. After that
+    // the camera is the owner's, whatever the panel does.
     var framed by remember(session) { mutableStateOf(false) }
-    LaunchedEffect(session, insets) { if (!framed && insets.bottom > 0) { framed = true; model.frameGarden(insets) } }
+    var height by remember(session) { mutableIntStateOf(0) }
+    LaunchedEffect(session, insets, height) {
+        if (!framed && height > 0 && insets.bottom >= height) { framed = true; model.frameGarden(insets) }
+    }
     var stage by remember { mutableStateOf<LayoutCoordinates?>(null) }
     fun view() = GardenView(model, lot.ground, scene, stage?.size?.width ?: model.viewportWidthPx, stage?.size?.height ?: model.viewportHeightPx)
     Box(Modifier.fillMaxSize().onGloballyPositioned { stage = it }) {
-        Box(Modifier.align(Alignment.BottomCenter).onSizeChanged { measured(it.height) }.navigationBarsPadding().padding(12.dp)) {
+        Box(Modifier.align(Alignment.BottomCenter).onSizeChanged { height = it.height; measured(it.height) }.navigationBarsPadding().padding(12.dp)) {
             GlassSurface(Modifier.widthIn(max = 480.dp), reading = true, bright = LocalSceneBright.current) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) {
                     Heading(session)

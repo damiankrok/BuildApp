@@ -16,7 +16,7 @@ Dom pokazuje to, co zapłacone i co zaznaczone w etapach. Stan jest wyliczany pr
 | Tynk, gładź, regipsy | wnętrze w wybranym wykończeniu, osobno dla domu, piętra albo pokoju |
 | Styropian / elewacja | płyty z kołkami / kolor wybranego wyglądu |
 | Malowanie, podłogi, łazienka, kuchnia | wnętrze białe |
-| Ogród, trawnik | trawa, krzewy, ścieżka i pies. Bez tego zaorana ziemia z grudkami, kałużami i kępkami trawy |
+| Ogród, trawnik | trawa, krzewy, ścieżka i pies. Bez tego równy, ubity grunt z kilkoma grudkami i kępkami trawy |
 | Ogrodzenie | sam płot, na ziemi |
 
 - „Wykop pod ławy” to wykop. „Wykop i ławy” to już ławy.
