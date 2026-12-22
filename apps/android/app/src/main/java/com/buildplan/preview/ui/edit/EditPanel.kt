@@ -227,7 +227,7 @@ private fun PullLine(session: EditSession) {
     val hold = last ?: return
     val values by remember(hold) { derivedStateOf { session.pulse; hold.places.map { it.value } } }
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 18.dp, vertical = Space.s), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
-        for ((i, a) in hold.handle.axes.withIndex()) {
+        for ((i, a) in hold.ways.withIndex()) {
             Text(paramWord(a.param), Modifier.weight(1f, fill = false), color = glassMuted(), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(EditNumbers.say(session.param(a.param)?.type ?: "LENGTH", values[i]), color = glassInk(), style = Measure.inline, maxLines = 1, softWrap = false)
         }
@@ -508,7 +508,7 @@ private fun SaidLine(session: EditSession) {
 
 /** Why a handle went back, beside it: said where the owner is looking, clear of the finger. */
 @Composable
-private fun EditWhisper(session: EditSession, stage: HandleStage) {
+internal fun EditWhisper(session: EditSession, stage: HandleStage) {
     val said = session.said
     val at = session.near()
     val motion = LocalMotionPolicy.current

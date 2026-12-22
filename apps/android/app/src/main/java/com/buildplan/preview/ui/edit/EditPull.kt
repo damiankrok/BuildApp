@@ -150,7 +150,7 @@ internal object AxisRule {
      * @param held the snap it held on to a moment ago
      */
     fun place(axis: EditAxis, base: Double, metres: Double, gain: Double, dp: Float, held: Int): AxisPlace {
-        val per = if (axis.perMetre == 0.0) 1.0 else axis.perMetre
+        val per = axis.perMetre
         val raw = base + metres * per
         val low = minOf(axis.min, axis.max)
         val high = maxOf(axis.min, axis.max)
@@ -197,51 +197,104 @@ internal object AxisRule {
 internal val EditHandle.point: Vec3 get() = ModelFrame.point(at)
 internal val EditAxis.way: Vec3 get() = ModelFrame.point(axis).normalized()
 
+/**
+ * One way a handle goes. Several of the engine's axes may lie along it — the left side of a window is both where the
+ * window begins and how wide it is — and then they go together: [lead] is the one the owner reads, and its limits and
+ * alignments, in [axis], are those of all of them.
+ */
+internal class HandleWay(val lead: EditAxis, private val base: Double, private val all: List<Pair<EditAxis, Double>>) {
+    val way: Vec3 = lead.way
+    val param: String get() = lead.param
+    private val per = lead.perMetre
+
+    /** The lead's own axis, held to what every number that goes with it allows. */
+    val axis: EditAxis = run {
+        var low = Double.NEGATIVE_INFINITY
+        var high = Double.POSITIVE_INFINITY
+        val snaps = ArrayList<Double>()
+        for ((a, from) in all) {
+            val r = a.perMetre * along(a)
+            val x = (a.min - from) / r
+            val y = (a.max - from) / r
+            low = maxOf(low, minOf(x, y))
+            high = minOf(high, maxOf(x, y))
+            a.snaps.mapTo(snaps) { base + (it - from) / r * per }
+        }
+        // Where it stands now is always allowed, whatever the last tenth of a millimetre says.
+        val a = base + minOf(low, 0.0) * per
+        val b = base + maxOf(high, 0.0) * per
+        lead.copy(min = minOf(a, b), max = maxOf(a, b), snaps = snaps)
+    }
+
+    /** +1 or −1: the engine may name the same line by either end. */
+    private fun along(a: EditAxis): Double = if ((a.way dot way) < 0) -1.0 else 1.0
+
+    /** What every number along the way becomes when the lead becomes [value]. */
+    fun values(value: Double, into: MutableMap<String, Double>) {
+        val t = (value - base) / per
+        for ((a, from) in all) into[a.param] = EditNumbers.clean(if (a === lead) value else from + t * a.perMetre * along(a))
+    }
+}
+
+/** What a handle can do: its ways, and the numbers it only keeps where they are ([EditAxis.perMetre] zero). */
+internal class HandleWays(val handle: EditHandle, base: (String) -> Double?, sized: (String) -> Boolean) {
+    private val kept: Map<String, Double> = handle.axes.filter { it.perMetre == 0.0 }.associate { it.param to (base(it.param) ?: it.min) }
+    val ways: List<HandleWay> = run {
+        val groups = ArrayList<MutableList<EditAxis>>()
+        for (a in handle.axes) if (a.perMetre != 0.0) (groups.firstOrNull { abs(it[0].way dot a.way) > 0.999 } ?: ArrayList<EditAxis>().also { groups += it }) += a
+        groups.map { g ->
+            // A size says more than a place: "1,80 m" wide, not so far from the corner.
+            val lead = g.firstOrNull { sized(it.param) } ?: g[0]
+            HandleWay(lead, base(lead.param) ?: 0.0, g.map { it to (base(it.param) ?: 0.0) })
+        }
+    }
+
+    fun values(moved: List<Pair<HandleWay, Double>>): Map<String, Double> = if (moved.isEmpty()) emptyMap() else HashMap(kept).also { for ((w, v) in moved) w.values(v, it) }
+}
+
 /** One pull of a handle from the touch to the lift. */
 internal class HandleHold(
     val handle: EditHandle,
     private val base: (String) -> Double?,
+    private val sized: (String) -> Boolean,
     private val sight: Sight,
     private val eye: Vec3,
     /** How far aside of its place the handle stood when it was taken: it keeps that, and never jumps. */
     val stand: Offset,
     private val dp: Float,
 ) {
-    private val pull = HandlePull(sight, eye, handle.point, handle.axes.map { it.way })
+    private val can = HandleWays(handle, base, sized)
+    val ways: List<HandleWay> get() = can.ways
+    private val pull = HandlePull(sight, eye, handle.point, ways.map { it.way })
     var way = Offset.Zero
         private set
-    var places: List<AxisPlace> = handle.axes.map { AxisPlace(base(it.param) ?: 0.0, 0.0, 0, -1) }
+
+    /** Where each of [ways] has come to. */
+    var places: List<AxisPlace> = ways.map { AxisPlace(base(it.param) ?: 0.0, 0.0, 0, -1) }
         private set
-    private var last = DoubleArray(handle.axes.size)
 
     /** The finger has gone by [way] since it touched. True when a value, a limit or an alignment has changed. */
     fun move(way: Offset): Boolean {
         this.way = way
         val metres = pull.metres(way)
         val before = places
-        places = handle.axes.mapIndexed { i, a -> AxisRule.place(a, base(a.param) ?: 0.0, metres[i], pull.gain(i), dp, before[i].snap) }
-        last = metres
+        places = ways.mapIndexed { i, w -> AxisRule.place(w.axis, base(w.param) ?: 0.0, metres[i], pull.gain(i), dp, before[i].snap) }
         return places.indices.any { places[it].value != before[it].value || places[it].limit != before[it].limit || places[it].snap != before[it].snap }
     }
 
     /** Where the handle is drawn now. */
     val point: Vec3 get() {
         var p = handle.point
-        for (i in places.indices) p += handle.axes[i].way * places[i].drawn
+        for (i in places.indices) p += ways[i].way * places[i].drawn
         return p
     }
 
-    /** What it would set: only what has moved. */
-    fun values(): Map<String, Double> = buildMap {
-        for ((i, a) in handle.axes.withIndex()) {
-            val from = base(a.param)
-            if (from == null && last[i] != 0.0 || from != null && abs(places[i].value - from) > 5e-5) put(a.param, places[i].value)
-        }
-    }
+    /** What it would set: the ways it has gone, with every number that goes along. */
+    fun values(): Map<String, Double> = can.values(ways.zip(places) { w, p -> w to p.value }.filter { (w, v) -> abs(v - (base(w.param) ?: 0.0)) > 5e-5 })
 
     /** The same pull on the handle as the engine describes it now: the house changed while the finger was on its way. */
     fun onto(next: EditHandle, base: (String) -> Double?): HandleHold =
-        HandleHold(next, base, sight, eye, stand, dp).also { it.move(way) }
+        HandleHold(next, base, sized, sight, eye, stand, dp).also { it.move(way) }
 }
 
 /** How far two points of the screen are apart. */

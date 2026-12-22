@@ -150,7 +150,7 @@ private fun NumberRow(session: EditSession, p: EditParam) {
     val n = p.number
     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(name, Modifier.weight(1f).padding(end = Space.s).clearAndSetSemantics { }, color = glassInk(), style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        StepButton(EditIcons.minus, less, n == null || p.min == null || n > p.min + 1e-6) { session.step(p.key, false) }
+        StepButton(EditIcons.minus, less, n == null || p.min == null || n > p.min + 1e-6) { session.step(p.key, false, it) }
         Box(Modifier.widthIn(min = 82.dp).heightIn(min = Sizes.touch).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClickLabel = type) { session.type(p.key) }
             .semantics(mergeDescendants = true) {
                 contentDescription = name
@@ -160,23 +160,23 @@ private fun NumberRow(session: EditSession, p: EditParam) {
             if (n != null) Text(value, Modifier.clearAndSetSemantics { }, color = glassInk(), style = Measure.inline, maxLines = 1, softWrap = false)
             else Text(value, Modifier.clearAndSetSemantics { }, color = glassMuted(), style = MaterialTheme.typography.bodySmall, maxLines = 1)
         }
-        StepButton(EditIcons.plus, more, n == null || p.max == null || n < p.max - 1e-6) { session.step(p.key, true) }
+        StepButton(EditIcons.plus, more, n == null || p.max == null || n < p.max - 1e-6) { session.step(p.key, true, it) }
     }
 }
 
 /** One tap is one step; held down it goes on, quicker and quicker. At the limit it is faint, and a tap says what the limit is. */
 @Composable
-private fun StepButton(icon: ImageVector, label: String, free: Boolean, step: () -> Unit) {
+private fun StepButton(icon: ImageVector, label: String, free: Boolean, step: (Int) -> Unit) {
     val go by rememberUpdatedState(step)
     var down by remember { mutableStateOf(false) }
     LaunchedEffect(down) {
         if (!down) return@LaunchedEffect
-        go()
+        go(1)
         delay(420)
-        var pause = 130L
-        while (true) { go(); delay(pause); pause = (pause - 8).coerceAtLeast(45) }
+        // Eight metres are not walked in centimetres.
+        for (n in 0..Int.MAX_VALUE) { go(if (n < 6) 1 else if (n < 16) 5 else 10); delay(90) }
     }
-    Box(Modifier.size(Sizes.touch).semantics { contentDescription = label; role = Role.Button; onClick { go(); true } }
+    Box(Modifier.size(Sizes.touch).semantics { contentDescription = label; role = Role.Button; onClick { go(1); true } }
         .pointerInput(Unit) { awaitEachGesture { awaitFirstDown().consume(); down = true; waitForUpOrCancellation(); down = false } }, contentAlignment = Alignment.Center) {
         Box(Modifier.size(38.dp).background(if (down) glassInk().copy(alpha = 0.18f) else glassFill(), CircleShape), contentAlignment = Alignment.Center) {
             Icon(icon, null, tint = glassInk().copy(alpha = if (free) 1f else 0.3f), modifier = Modifier.size(20.dp))

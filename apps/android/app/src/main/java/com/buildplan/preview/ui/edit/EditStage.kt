@@ -83,6 +83,9 @@ internal class HandleStage {
     /** The first axis of each handle on the screen, a unit. */
     val wayX = Holder()
     val wayY = Holder()
+    /** Handles that go along one line only. */
+    var lone = BooleanArray(0)
+        private set
     /** What the house hides: a handle there is faint, and gives way to one in plain sight. */
     var behind: BooleanArray by mutableStateOf(BooleanArray(0))
     /** Grows when the handles have been placed anew with the camera at rest. */
@@ -109,6 +112,7 @@ internal class HandleStage {
         way = DoubleArray(n * 3)
         wayX.a = FloatArray(n)
         wayY.a = FloatArray(n)
+        lone = BooleanArray(n) { i -> next[i].axes.all { abs(it.way dot next[i].axes[0].way) > 0.999 } }
         for ((i, h) in next.withIndex()) {
             val p = h.point
             at[i * 3] = p.x; at[i * 3 + 1] = p.y; at[i * 3 + 2] = p.z
@@ -198,7 +202,7 @@ internal fun EditStage(model: PreviewViewModel, scene: ModelScene, edit: HouseEd
     // What the house hides is asked once the camera has come to rest.
     val handles = session.handles
     val sceneNow by rememberUpdatedState(scene)
-    LaunchedEffect(handles, scene) {
+    LaunchedEffect(handles, scene, model.viewer) {
         stage.behind = BooleanArray(handles.size)
         if (handles.isEmpty()) return@LaunchedEffect
         val points = handles.map { it.point }
@@ -298,9 +302,9 @@ private fun DrawScope.drawStart(at: Vec3, projection: SceneProjection, alpha: Fl
 private fun DrawScope.drawAlignment(hold: HandleHold, sheet: EditSheet?, projection: SceneProjection, alpha: Float) {
     for ((i, place) in hold.places.withIndex()) {
         if (place.snap < 0) continue
-        val axis = hold.handle.axes[i].way
+        val axis = hold.ways[i].way
         val along = if (abs(axis.y) < 0.5) Vec3.UP
-            else (hold.handle.axes.firstOrNull { abs(it.way.y) < 0.5 } ?: sheet?.handles?.firstNotNullOfOrNull { h -> h.axes.firstOrNull { abs(it.way.y) < 0.5 } })?.way ?: Vec3(1.0, 0.0, 0.0)
+            else (hold.ways.firstOrNull { abs(it.way.y) < 0.5 }?.way ?: sheet?.handles?.firstNotNullOfOrNull { h -> h.axes.firstOrNull { abs(it.way.y) < 0.5 }?.way }) ?: Vec3(1.0, 0.0, 0.0)
         val p = hold.point
         projection.project(p - along * ALIGNED_M, {}) { ax, ay -> projection.project(p + along * ALIGNED_M, {}) { bx, by ->
             drawLine(INK, Offset(ax, ay), Offset(bx, by), 2.6.dp.toPx(), alpha = 0.4f * alpha)
@@ -326,8 +330,10 @@ private fun DrawScope.drawHandle(shape: String, stage: HandleStage, i: Int, alph
             drawCircle(INK, 15.5.dp.toPx(), at, 0.9f * alpha)
             drawCircle(paint, 13.dp.toPx(), at, alpha)
             val r = 8.2.dp.toPx()
-            for (k in 0..3) {
-                val d = when (k) { 0 -> Offset(1f, 0f); 1 -> Offset(-1f, 0f); 2 -> Offset(0f, 1f); else -> Offset(0f, -1f) }
+            // Four ways, or the one it has: an inner wall goes to and fro.
+            val lone = stage.lone[i]
+            for (k in 0..if (lone) 1 else 3) {
+                val d = if (lone) w * (if (k == 0) 1f else -1f) else when (k) { 0 -> Offset(1f, 0f); 1 -> Offset(-1f, 0f); 2 -> Offset(0f, 1f); else -> Offset(0f, -1f) }
                 drawLine(INK, at + d * 1.5.dp.toPx(), at + d * r, 1.9.dp.toPx(), StrokeCap.Round, alpha = alpha)
                 chevron(at + d * r, d, 2.8.dp.toPx(), 1.9.dp.toPx(), INK, alpha)
             }
@@ -368,7 +374,7 @@ private class LiveNumber(
     fun DrawScope.drawNumber(hold: HandleHold, finger: Offset, blocked: Boolean, small: TextStyle, window: Rect) {
         if (said !== hold.places) {
             said = hold.places
-            val axes = hold.handle.axes
+            val axes = hold.ways
             figures = axes.mapIndexed { i, a ->
                 val p = hold.places[i]
                 val edge = when (p.limit) { 1 -> most; -1 -> least; else -> null }
@@ -404,12 +410,12 @@ private fun SpokenHandles(session: EditSession, stage: HandleStage) {
     val less = stringResource(R.string.house_edit_less)
     val more = stringResource(R.string.house_edit_greater)
     stage.rested
-    for (h in session.handles) for ((k, a) in h.axes.withIndex()) key(h.key, a.param) {
+    for (h in session.handles) for ((k, a) in session.waysOf(h).withIndex()) key(h.key, a.param) {
         val p = session.param(a.param)?.let(session::shown) ?: return@key
         val value = p.number ?: 0.0
         val name = paramWord(a.param)
         val spoken = EditNumbers.say(p.type, value)
-        val range = a.min.toFloat()..a.max.toFloat().coerceAtLeast(a.min.toFloat() + 1e-3f)
+        val range = a.axis.min.toFloat()..a.axis.max.toFloat().coerceAtLeast(a.axis.min.toFloat() + 1e-3f)
         val touch = Sizes.touch
         Box(
             Modifier.offset {
@@ -420,10 +426,10 @@ private fun SpokenHandles(session: EditSession, stage: HandleStage) {
                 contentDescription = name
                 stateDescription = spoken
                 progressBarRangeInfo = ProgressBarRangeInfo(value.toFloat().coerceIn(range), range)
-                setProgress { asked -> if (asked == value.toFloat()) false else { session.step(a.param, asked > value); true } }
+                setProgress { asked -> if (asked == value.toFloat()) false else { session.nudge(h.key, a.param, asked > value); true } }
                 customActions = listOf(
-                    CustomAccessibilityAction(less.format(name)) { session.step(a.param, false); true },
-                    CustomAccessibilityAction(more.format(name)) { session.step(a.param, true); true },
+                    CustomAccessibilityAction(less.format(name)) { session.nudge(h.key, a.param, false); true },
+                    CustomAccessibilityAction(more.format(name)) { session.nudge(h.key, a.param, true); true },
                 )
             },
         )

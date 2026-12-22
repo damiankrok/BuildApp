@@ -43,7 +43,7 @@ class HouseEditPullTest {
     private fun handle(vararg axes: EditAxis, shape: String = "SIDE") = ModelFrame.point(middle.x, middle.y, middle.z).let { EditHandle("h", shape, BundleVec3(it.x, it.y, it.z), axes.toList()) }
     private fun axis(param: String, x: Double, y: Double, z: Double, per: Double = 1.0, min: Double = -100.0, max: Double = 100.0, step: Double = 0.01, snaps: List<Double> = emptyList()) =
         EditAxis(param, BundleVec3(x, y, z), per, min, max, step, snaps)
-    private fun hold(h: EditHandle, pose: OrbitPose, base: Double = 2.0) = HandleHold(h, { base }, sight(pose), camera.eye(pose), Offset.Zero, dp)
+    private fun hold(h: EditHandle, pose: OrbitPose, base: Double = 2.0) = HandleHold(h, { base }, { true }, sight(pose), camera.eye(pose), Offset.Zero, dp)
 
     @Test fun theHandleStaysUnderTheFingerFromAnySide() {
         for (yaw in 0..330 step 30) for (pitch in listOf(8.0, 30.0, 60.0)) for (away in listOf(9.0, 25.0)) {
@@ -133,6 +133,30 @@ class HouseEditPullTest {
         val next = held.onto(h) { 5.0 }
         assertEquals(6.0, next.places[0].value, 0.03)
         assertTrue("nothing moved is nothing to set", hold(h, pose).values().isEmpty())
+    }
+
+    @Test fun numbersOnOneLineGoTogether() {
+        // The left side of a window: where it begins goes one way, how wide it is the other; the right side keeps the place.
+        val now = mapOf("offset" to 2.0, "width" to 1.2, "height" to 1.4)
+        val left = handle(axis("offset", 1.0, 0.0, 0.0, min = 0.5, max = 2.8), axis("width", 1.0, 0.0, 0.0, per = -1.0, min = 0.4, max = 9.0))
+        val pose = eyeOf(10.0, 20.0, 14.0)
+        val see = sight(pose)
+        fun pulled(h: EditHandle, metres: Double) = HandleHold(h, now::get, { it != "offset" }, see, camera.eye(pose), Offset.Zero, dp).also { it.move(see.at(h.point + h.axes[0].way * metres)!! - see.at(h.point)!!) }
+        val wider = pulled(left, -1.0)
+        assertEquals("the width is read", listOf("width"), wider.ways.map { it.param })
+        assertEquals(1.2 + (2.0 - wider.values().getValue("offset")), wider.values().getValue("width"), 1e-6)
+        assertEquals(2.2, wider.places[0].value, 0.06)
+        assertEquals("the corner of the wall is the window's limit too", 2.7, pulled(left, -4.0).values().getValue("width"), 1e-6)
+        assertEquals(0.5, pulled(left, -4.0).values().getValue("offset"), 1e-6)
+        val right = handle(axis("offset", 1.0, 0.0, 0.0, per = 0.0, min = 2.0, max = 2.0), axis("width", 1.0, 0.0, 0.0, min = 0.4, max = 4.0))
+        val held = pulled(right, 1.0)
+        assertEquals(1, held.ways.size)
+        assertEquals("what is kept is said", 2.0, held.values().getValue("offset"), 0.0)
+        assertEquals(2.2, held.values().getValue("width"), 0.06)
+        assertTrue(pulled(right, 0.0).values().isEmpty())
+        // The same line named from its other end.
+        val turned = handle(axis("offset", 1.0, 0.0, 0.0, min = 0.5, max = 2.8), axis("width", -1.0, 0.0, 0.0, min = 0.4, max = 9.0))
+        assertEquals(wider.values().getValue("width"), pulled(turned, -1.0).values().getValue("width"), 0.011)
     }
 
     @Test fun noTwoHandlesUnderOneFinger() {

@@ -32,6 +32,7 @@ internal class ScriptedEditor : HouseEditor {
     var refuse: (Edit) -> EditRefusal? = { null }
     var goes: List<String> = emptyList()
     var plot = listOf("TERRACE", "WALL")
+    var lines = listOf(0.0, 0.0, 1.0, 1.0, 0.0, 2.0)
     /** Held back until completed; then every answer waits for it. */
     var gate: CompletableDeferred<Unit>? = null
     var previewGate: CompletableDeferred<Unit>? = null
@@ -46,7 +47,7 @@ internal class ScriptedEditor : HouseEditor {
         asked += edit
         previewGate?.await()
         if (refuse(edit) != null) return null
-        return EditPreview(lines = listOf(0.0, 0.0, 1.0, 1.0, 0.0, 2.0), hidden = if (edit.type == "REMOVE") goes + edit.target!! else emptyList())
+        return EditPreview(lines = lines, hidden = if (edit.type == "REMOVE") goes + edit.target!! else emptyList())
     }
     override suspend fun apply(edit: Edit): EditOutcome {
         gate?.await()
@@ -309,6 +310,16 @@ class HouseEditSessionTest {
         session.heard(session.said!!)
         session.set("width", JsonPrimitive(1.0))
         assertNull(session.said)
+    }
+
+    @Test fun aHandleMovedByWordsDoesWhatTheFingerWould() {
+        engine.sheets["window"] = engine.sheets.getValue("window").let { it.copy(params = it.params + ScriptedEditor.length("offset", 2.0, 0.0, 9.0, "PLACE"),
+            handles = listOf(EditHandle("left", "SIDE", BundleVec3(), listOf(EditAxis("offset", BundleVec3(x = 1.0), 1.0, 0.0, 3.0), EditAxis("width", BundleVec3(x = 1.0), -1.0, 0.4, 3.2))))) }
+        session.choose("window")
+        session.nudge("left", "width", true)
+        session.nudge("left", "width", true)
+        assertEquals(1.3, session.shown(session.param("width")!!).number!!, 1e-9)
+        assertEquals(1.9, session.shown(session.param("offset")!!).number!!, 1e-9)
     }
 
     @Test fun backGoesOneStepAtATime() {

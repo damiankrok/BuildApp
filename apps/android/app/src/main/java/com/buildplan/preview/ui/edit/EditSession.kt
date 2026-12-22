@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import com.buildplan.preview.edit.Edit
 import com.buildplan.preview.edit.EditNotice
+import com.buildplan.preview.edit.EditHandle
 import com.buildplan.preview.edit.EditOutcome
 import com.buildplan.preview.edit.EditParam
 import com.buildplan.preview.edit.EditPreview
@@ -229,7 +230,7 @@ internal class EditSession(
         said = null
         start = finger
         this.finger = finger
-        hold = HandleHold(handle, numbers(of), sight, eye, stand, dp)
+        hold = HandleHold(handle, numbers(of), sizes(of), sight, eye, stand, dp)
         blocked = false
         return true
     }
@@ -323,24 +324,40 @@ internal class EditSession(
 
     private fun numbers(of: EditSheet): (String) -> Double? = { key -> of.params.firstOrNull { it.key == key }?.let(::shown)?.number }
 
+    private fun sizes(of: EditSheet): (String) -> Boolean = { key -> of.params.firstOrNull { it.key == key }?.group == "SIZE" }
+
+    /** What a handle can do, for whoever moves it by words: one step of its way [param], with all that goes along. */
+    fun nudge(key: String, param: String, up: Boolean) {
+        val of = sheet ?: return
+        val can = HandleWays(handles.firstOrNull { it.key == key } ?: return, numbers(of), sizes(of))
+        val w = can.ways.firstOrNull { it.param == param } ?: return
+        val now = param(param)?.let(::shown) ?: return
+        val next = EditNumbers.step(now.copy(min = w.axis.min, max = w.axis.max), now.number, up)
+        if (next == now.number) say(EditWord.Refused(EditRefusal("OUT_OF_RANGE", limit = if (up) w.axis.max else w.axis.min), null, now.type))
+        else tune(can.values(listOf(w to next)).json(), wait = true)
+    }
+
+    fun waysOf(handle: EditHandle): List<HandleWay> = sheet?.let { HandleWays(handle, numbers(it), sizes(it)).ways }.orEmpty()
+
     /** One tap on − or +. Quick taps are one change: the lines follow each, the house the last. */
-    fun step(key: String, up: Boolean) {
+    fun step(key: String, up: Boolean, times: Int = 1) {
         val p = param(key)?.let(::shown) ?: return
-        val next = EditNumbers.step(p, p.number, up)
+        var next = EditNumbers.step(p, p.number, up)
+        repeat(times - 1) { next = EditNumbers.step(p, next, up) }
         if (next == p.number) {
             val limit = if (up) p.max else p.min
             say(EditWord.Refused(EditRefusal("OUT_OF_RANGE", limit = limit), null, p.type))
             return
         }
-        tune(key, EditNumbers.json(p, next), wait = true)
+        tune(mapOf(key to EditNumbers.json(p, next)), wait = true)
     }
 
-    fun set(key: String, value: JsonElement) = tune(key, value, wait = false)
+    fun set(key: String, value: JsonElement) = tune(mapOf(key to value), wait = false)
 
-    private fun tune(key: String, value: JsonElement, wait: Boolean) {
+    private fun tune(values: Map<String, JsonElement>, wait: Boolean) {
         val target = sheet?.target ?: return
         said = null
-        pending = pending + (key to value)
+        pending = pending + values
         tuning?.cancel()
         if (!wait) return settleTuning(force = true)
         if (!working) ask(Edit.set(target, pending))
@@ -486,7 +503,7 @@ internal class EditSession(
     /** One line, however much went along: what surprises most. */
     private fun told(notices: List<EditNotice>): EditWord? = notices.filter { it.code in TOLD }.minByOrNull { TOLD.indexOf(it.code) }?.let { EditWord.Told(it) }
 
-    private fun typeOf(pull: HandleHold?): String = pull?.handle?.axes?.firstOrNull()?.let { param(it.param)?.type } ?: "LENGTH"
+    private fun typeOf(pull: HandleHold?): String = pull?.ways?.firstOrNull()?.let { param(it.param)?.type } ?: "LENGTH"
 
     // ----------------------------------------------------------------------------------------------------------- the rest
 
