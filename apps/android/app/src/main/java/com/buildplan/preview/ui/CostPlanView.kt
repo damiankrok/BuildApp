@@ -185,19 +185,18 @@ internal class StoreyPaths(storey: StoreyPlan, circulation: (com.buildplan.previ
  * out of a hall), made on a worker thread the first time a plan asks and reused by every later card and the list.
  */
 internal object PlanGeometry {
-    private class Entry(val names: Map<String, String>, val paths: StoreyPaths)
-
-    private val cache = java.util.WeakHashMap<StoreyPlan, Entry>()
+    // By names too: the picker writes them, the list's small plans do not, and neither may push the other's out (1414).
+    private val cache = java.util.WeakHashMap<StoreyPlan, Map<Map<String, String>, StoreyPaths>>()
 
     /** The paths if they are made already, else null (the plan draws once [of] has made them). */
     @Synchronized
-    fun cached(storey: StoreyPlan, names: Map<String, String>): StoreyPaths? = cache[storey]?.takeIf { it.names == names }?.paths
+    fun cached(storey: StoreyPlan, names: Map<String, String>): StoreyPaths? = cache[storey]?.get(names)
 
     /** The paths, made now if need be (call it off the main thread). */
     fun of(storey: StoreyPlan, names: Map<String, String>): StoreyPaths {
         cached(storey, names)?.let { return it }
         val made = StoreyPaths(storey) { r -> PlanSymbols.isCirculation(r, listOfNotNull(names[r.id])) }
-        synchronized(this) { cache[storey] = Entry(names, made) }
+        synchronized(this) { cache[storey] = (cache[storey].orEmpty().entries.map { it.key to it.value }.takeLast(1) + (names to made)).toMap() }
         return made
     }
 }

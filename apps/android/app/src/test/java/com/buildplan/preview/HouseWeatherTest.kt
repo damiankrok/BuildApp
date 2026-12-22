@@ -97,4 +97,43 @@ class HouseWeatherTest {
             assertTrue(WindowLight.choose(all, remaining).none { it in chosen })
         }
     }
+
+    @Test fun theDialRunsThroughNightDuskAndDayWithoutADarkHour() {
+        val phases = (0 until 1440 step 5).map { HouseClimate.dial(it, null).phase }
+        assertEquals(SunPhase.NIGHT, phases.first())
+        assertEquals(SunPhase.DAY, HouseClimate.dial(12 * 60, null).phase)
+        // Night, dawn, day, dusk, night: four changes round the clock and no more.
+        assertEquals(4, phases.zipWithNext().count { (a, b) -> a != b })
+        for (m in 0 until 1440 step 5) {
+            val clock = HouseClimate.dial(m, null)
+            assertNotNull("some light stands in the sky at $m", clock.source)
+            assertEquals(clock.sun.altitude <= 0, clock.moonlight)
+        }
+    }
+
+    @Test fun turningTheDialNeverJumpsTheSunlightWithinAPhase() {
+        var last = CinematicLook.look(EffectsQuality.FULL, HouseClimate.dial(0, null).let { HouseWeather(it.phase, SkyCondition.CLEAR, it) })
+        var mood = HouseClimate.dial(0, null).let { HouseWeather(it.phase, SkyCondition.CLEAR, it) }.mood
+        for (m in 5 until 1440 step 5) {
+            val weather = HouseClimate.dial(m, null).let { HouseWeather(it.phase, SkyCondition.CLEAR, it) }
+            val look = CinematicLook.look(EffectsQuality.FULL, weather)
+            if (weather.mood == mood) {
+                assertTrue("lux at $m", kotlin.math.abs(look.sunLux - last.sunLux) < 9_000f)
+                assertTrue("colour at $m", (0..2).all { kotlin.math.abs(look.sunColor[it] - last.sunColor[it]) < 0.06f })
+                assertTrue("fill at $m", kotlin.math.abs(look.ambientIntensity - last.ambientIntensity) < 700f)
+                assertEquals("the same sky", last.volume, look.volume)
+            }
+            last = look
+            mood = weather.mood
+        }
+    }
+
+    @Test fun aSavedLightFrom1413StandsAtAnHourOfTheSameLight() {
+        val hour = com.buildplan.preview.ui.ClimateSettings.Companion::hourOf
+        assertEquals(SunPhase.DAY, HouseClimate.dial(hour("DAY")!!, null).phase)
+        assertEquals(SunPhase.DUSK, HouseClimate.dial(hour("DUSK")!!, null).phase)
+        assertEquals(SunPhase.DUSK, HouseClimate.dial(hour(null)!!, null).phase)
+        assertEquals(SunPhase.NIGHT, HouseClimate.dial(hour("NIGHT")!!, null).phase)
+        assertNull(hour("AUTO"))
+    }
 }

@@ -85,7 +85,7 @@ class CinematicLookTest {
         assertFalse(v.bloom.lensFlare)
         assertTrue("the vignette stays in the corners", v.vignette.midPoint >= 0.6f)
         assertTrue(v.vignette.color.take(3).all { it < 0.05f })
-        assertTrue(v.shadowFilter != ShadowFilter.PCF)
+        assertEquals("Filament 1.75 runs PCSS for DPCF, over a moment map larger than the screen", ShadowFilter.PCF, v.shadowFilter)
         assertTrue(v.penumbraScale in 0.1f..1f)
         assertTrue(v.skyDisplayGain >= 1f)
         assertTrue(v.reflectionSize shr (v.reflectionLevels - 1) >= 8)
@@ -119,7 +119,7 @@ class CinematicLookTest {
         assertEquals(full.bloom.resolution / 2, light.bloom.resolution)
         assertTrue(light.bloom.levels < full.bloom.levels)
         assertTrue(light.bloom.quality.ordinal <= EffectLevel.LOW.ordinal)
-        assertTrue(light.occlusion.quality.ordinal < full.occlusion.quality.ordinal)
+        assertTrue(light.occlusion.quality.ordinal <= full.occlusion.quality.ordinal && light.occlusion.upsampling.ordinal < full.occlusion.upsampling.ordinal)
         assertEquals(ShadowFilter.PCF, light.shadowFilter)
         assertTrue(light.reflectionSize < full.reflectionSize && light.skyboxSize < full.skyboxSize)
         // the same light, grade, sky and camera: only the cost differs

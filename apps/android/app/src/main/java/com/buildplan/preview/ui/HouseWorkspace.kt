@@ -327,7 +327,6 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
     val cinema = model.viewer.presentation == PresentationMode.CINEMATIC
     if (cinema) ClimateEffect(model)
     var climateOpen by rememberSaveable(scene.key, cinema) { mutableStateOf(false) }
-    var climateHeight by remember { mutableIntStateOf(0) }
     val climateShown = climateOpen && cinema && statistics == null && sheet == null && !context.costsOverlay
     val selected = model.selected
     val view = progress.view
@@ -468,15 +467,17 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
                 top = (chromeTop + margin + pillSize.height + constraints.maxHeight * LOOKS_SHARE).roundToInt(),
                 bottom = (chromeBottom + margin).roundToInt(),
             )
-            climateShown && !sidePanel -> rest.copy(bottom = maxOf(rest.bottom, climateHeight))
+            // One place for the house, known before the panel is drawn: it never chases the panel's own height.
+            climateShown && !sidePanel -> rest.copy(bottom = maxOf(rest.bottom, chromeBottom +
+                with(windowDensity) { minOf(CLIMATE_FRAME, maxHeight * 0.45f).roundToPx() }))
             statistics != null || !details -> rest
             sidePanel -> rest.copy(left = 0, right = panelInset, bottom = dockInset)
             else -> rest.copy(bottom = maxOf(dockInset, sheetInset))
         }
-        val frameLeft = animateIntAsState(target.left, motion.settle(), label = "frameLeft")
-        val frameTop = animateIntAsState(target.top, motion.settle(), label = "frameTop")
-        val frameRight = animateIntAsState(target.right, motion.settle(), label = "frameRight")
-        val frameBottom = animateIntAsState(target.bottom, motion.settle(), label = "frameBottom")
+        val frameLeft = animateIntAsState(target.left, motion.reframe(), label = "frameLeft")
+        val frameTop = animateIntAsState(target.top, motion.reframe(), label = "frameTop")
+        val frameRight = animateIntAsState(target.right, motion.reframe(), label = "frameRight")
+        val frameBottom = animateIntAsState(target.bottom, motion.reframe(), label = "frameBottom")
         val restNow by rememberUpdatedState(rest)
         LaunchedEffect(model) {
             snapshotFlow {
@@ -497,7 +498,8 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
             modifier = Modifier.fillMaxSize(),
             enablePlot = !editing && focus == null && !climateShown && !switcherOut &&
                 sheet == null && !context.costsOverlay && model.viewer.presentation.showsScenery && !model.viewer.isIsolating,
-            modalChrome = editing || climateShown || focus != null || context.costsOverlay || switcherOut,
+            modalChrome = editing || climateShown || focus != null || context.costsOverlay || switcherOut || sheet != null,
+            coveredChrome = sheet == Sheet.SOURCE || sheet == Sheet.GALLERY,
             onStatisticsTap = if (focus == null) null else onTap@{ x, y ->
                 if (chartTap.consume(x, y) || !model.statisticsFloorReady) return@onTap
                 val at = focus.storey(choices) ?: return@onTap
@@ -511,10 +513,11 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         if (cinema && focus == null) {
             androidx.compose.animation.Crossfade(model.viewer.weather.sky, animationSpec = motion.enter(), label = "weather") { sky ->
                 WeatherLayer(sky, model.aliveOn && !motion.reduced && !model.powerSave &&
-                    !model.thermalHold && !context.costsOverlay)
+                    !model.thermalHold && !context.costsOverlay && !model.houseResting && (sheet == null || switcherOut))
             }
         }
-        ModelShades()
+        // CINEMATIC has its vignette in the film itself; a second one would be blended over the window at every frame.
+        ModelShades(vignette = !cinema)
         if (editing) {
             PlotEditor(model, scene, target) { editorHeight = it }
             return@BoxWithConstraints
@@ -752,7 +755,6 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
                     },
                     compactHeader = frame.maxHeight < with(windowDensity) { 160.dp.toPx() },
                     analyzer = context.analyzer,
-                    costsSummary = costsSummary(context.costs, context.costsShown),
                     onPick = { context.onOpenHouse(it.key) },
                     onOpenSheet = context.onOpenSheet,
                     onOpenTask = context.onAnalyze,
@@ -822,7 +824,6 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
                 ) { climateOpen = false })
                 ClimatePanel(model.climate, onClose = { climateOpen = false },
                     modifier = Modifier.align(Alignment.BottomCenter).widthIn(max = 520.dp)
-                        .onSizeChanged { climateHeight = it.height }
                         .windowInsetsPadding(chromeInsets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
                         .padding(Space.m).heightIn(max = climateMax))
             }
@@ -1117,11 +1118,11 @@ private fun MoreMenu(model: PreviewViewModel, onClimate: (() -> Unit)?) {
  * The shades that keep the chrome readable over a pale model and give the
  * ground a quiet depth: a soft vignette at the corners, a shade under the
  * status bar, and one over the navigation bar wherever it stands. Drawn by
- * the window over the 3D, static — they cost nothing per frame.
+ * the window over the 3D.
  */
 @Composable
-private fun ModelShades() {
-    Box(
+private fun ModelShades(vignette: Boolean) {
+    if (vignette) Box(
         Modifier
             .fillMaxSize()
             .drawWithCache {
@@ -1405,6 +1406,9 @@ private val NavScrim = Palette.Scrim.copy(alpha = 0.6f)
 
 /** How dark the vignette is in the corners: a quiet depth, never a frame. */
 private const val VIGNETTE_ALPHA = 0.4f
+
+/** The room the closed-up climate panel takes at the foot: the dial, the slider and the margins. */
+private val CLIMATE_FRAME = 316.dp
 
 /** How much of the window the looks page may take: the house is seen below it. */
 private const val LOOKS_SHARE = 0.44f

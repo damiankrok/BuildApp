@@ -17,6 +17,9 @@ data class HouseWeather(
     val clock: SkyClock? = null,
 ) {
     val lit get() = phase != SunPhase.DAY
+
+    /** What has to change before anything but the sun's place and strength does: another sky, another set of lights. */
+    internal val mood get() = listOf(phase, sky, clock == null, clock?.moonlight, clock?.source == null)
 }
 
 internal data class WeatherStation(val code: String, val name: String, val lat: Double, val lon: Double)
@@ -61,6 +64,20 @@ internal object HouseClimate {
         val place = station ?: defaultSite
         return SkyClock.at(now.truncatedTo(java.time.temporal.ChronoUnit.MINUTES), place.lat, place.lon)
     }
+
+    /**
+     * The sky at a time of day chosen by hand, [minutes] after midnight. It is a spring day (20 April), long enough for
+     * a high sun and a real night whatever the season, and the Moon stands full opposite the Sun, so a chosen night is
+     * never pitch dark. The phone's own time uses [clock] instead.
+     */
+    fun dial(minutes: Int, station: WeatherStation?): SkyClock {
+        val place = station ?: defaultSite
+        val sun = SkyClock.at(DIAL_MIDNIGHT.plusSeconds(minutes * 60L), place.lat, place.lon).sun
+        return SkyClock(sun, SkyPosition(-sun.altitude, (sun.azimuth + 180.0) % 360.0), 1.0)
+    }
+
+    /** Midnight, 20 April, in Polish summer time. */
+    private val DIAL_MIDNIGHT = Instant.parse("2026-04-19T22:00:00Z")
 
     private val stamp = DateTimeFormatter.ofPattern("uuuu/MM/dd HH:mm", Locale.ROOT)
         .withResolverStyle(java.time.format.ResolverStyle.STRICT)

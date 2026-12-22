@@ -1,0 +1,20 @@
+# The app's own code, compiled at install rather than interpreted on the first tap (1414). By hand and by package: the
+# whole path from the start to every panel is ours, and a missed class costs a stutter where a spare one costs bytes.
+HSPLcom/buildplan/preview/ui/**->**(**)**
+HSPLcom/buildplan/preview/render/**->**(**)**
+HSPLcom/buildplan/preview/camera/**->**(**)**
+HSPLcom/buildplan/preview/presentation/**->**(**)**
+HSPLcom/buildplan/preview/scene/**->**(**)**
+HSPLcom/buildplan/preview/costs/**->**(**)**
+HSPLcom/buildplan/preview/progress/**->**(**)**
+HSPLcom/buildplan/preview/math/**->**(**)**
+HSPLcom/buildplan/preview/MainActivity**->**(**)**
+Lcom/buildplan/preview/ui/**;
+Lcom/buildplan/preview/render/**;
+Lcom/buildplan/preview/camera/**;
+Lcom/buildplan/preview/presentation/**;
+Lcom/buildplan/preview/scene/**;
+Lcom/buildplan/preview/costs/**;
+Lcom/buildplan/preview/progress/**;
+Lcom/buildplan/preview/math/**;
+Lcom/buildplan/preview/MainActivity;

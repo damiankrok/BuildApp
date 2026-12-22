@@ -1389,6 +1389,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     private var swayApplied = 0.0
     private var swayIdleFromMs = 0L
     private var swayElapsedMs = 0L
+    private var swayTick = -1L
 
     /** True while the camera sways by itself: the display may drop to the slow frame rate. */
     val isSwaying: Boolean get() = swaying && !com.buildplan.preview.presentation.Sway.finished(System.currentTimeMillis() - swayStartMs)
@@ -1423,8 +1424,11 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
             swayApplied = 0.0
         }
         // drawn at most every TURN_FRAME_MS, like the turntable: a fraction of a degree a frame is still smooth
+        // — and on the very frames the people and the clouds move on, so the two never ask for a frame each (1414)
         swayElapsedMs += frameMs
-        if (swayElapsedMs < TURN_FRAME_MS) return false
+        val tick = sceneryClockMs()
+        if (if (reducedMotion) swayElapsedMs < TURN_FRAME_MS else tick == swayTick) return false
+        swayTick = tick
         swayElapsedMs = 0L
         val target = com.buildplan.preview.presentation.Sway.offsetDeg(nowMs - swayStartMs)
         val step = target - swayApplied
@@ -1435,6 +1439,13 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         return true
     }
 
+    /** Left alone long enough: everything the house does by itself has come to its end, and no frame is drawn for it. */
+    var houseResting by mutableStateOf(false)
+        private set
+
+    /** The tiles' own wave is drawn at most sixty times a second. */
+    private val rippleClockMs get() = aliveClockMs / 16L * 16L
+
     /**
      * Advance the house's own clock by one frame. True while the house is alive: the light and the elements that
      * open by themselves follow this clock, and it stands still while anything holds the house or it has been left
@@ -1443,8 +1454,13 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     fun aliveStep(nowMs: Long, frameMs: Long): Boolean {
         // the frame clock always runs: a lift or a wave under way finishes whatever holds the house
         if (frameMs > 0) motionClockMs += frameMs.coerceAtMost(com.buildplan.preview.camera.Turntable.MAX_FRAME_MS)
-        val running = !aliveHeld && !isEntering && scene != null && !nothingShown &&
-            nowMs - aliveTouchMs < com.buildplan.preview.presentation.Sway.MAX_MS
+        val left = nowMs - aliveTouchMs >= com.buildplan.preview.presentation.Sway.MAX_MS
+        // Time is up, but never in mid-gesture: the wave runs out and the window shuts before the house rests.
+        val able = !aliveHeld && !isEntering && scene != null && !nothingShown
+        val running = able && (!left || com.buildplan.preview.presentation.RoofRipple.progress(rippleClockMs) !=
+            com.buildplan.preview.presentation.RoofRipple.REST || ambientOpening() != null)
+        val rests = left && !running
+        if (houseResting != rests) houseResting = rests
         if (running && frameMs > 0) aliveClockMs += frameMs.coerceAtMost(com.buildplan.preview.camera.Turntable.MAX_FRAME_MS)
         return running
     }
@@ -1533,7 +1549,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         if (aliveHeld || isEntering || statisticsOpen || viewer.construction != null || viewer.isIsolating ||
             viewer.visibility != VisibilityMode.ALL || !viewer.presentation.showsRoofCover || roofBuilds.isNotEmpty())
             return com.buildplan.preview.presentation.RoofRipple.REST
-        return com.buildplan.preview.presentation.RoofRipple.progress(aliveClockMs)
+        return com.buildplan.preview.presentation.RoofRipple.progress(rippleClockMs)
     }
 
     /** How far the wandering sun has turned from the look's own bearing. */
@@ -1546,7 +1562,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     private fun ambientOpening(): Pair<String, Float>? {
         if (!aliveOn || reducedMotion) return null
         val model = scene ?: return null
-        val open = com.buildplan.preview.presentation.AmbientOpenings.at(aliveClockMs, ambientCandidates) ?: return null
+        val open = com.buildplan.preview.presentation.AmbientOpenings.at(sceneryClockMs(), ambientCandidates) ?: return null
         if (open.first in openings || open.first !in visibleForViewer(model)) return null
         return open
     }
@@ -1647,7 +1663,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         viewportHeightPx = height
         // A turn in progress was fitted for the old space: it stops, and starts again — eased in — for the new one.
         if (turning) noteInteraction(System.currentTimeMillis())
-        refitHome()
+        refitHome(glide = false)
     }
 
     /**
@@ -1661,11 +1677,11 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         if (rest == restInsets) return
         restInsets = rest
         if (turning) noteInteraction(System.currentTimeMillis())
-        refitHome()
+        refitHome(glide = gpuReady)
     }
 
     /** Still at home (never turned, zoomed or framed since): fit home again to the space there is now. */
-    private fun refitHome() {
+    private fun refitHome(glide: Boolean) {
         val old = home ?: return
         // The panel is measured after the first camera request. Retarget that flight instead of
         // replaying the roof animation. Never replace the saved pre-statistics pose.
@@ -1708,7 +1724,10 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                 return
             }
         }
-        if (pose == old) pose = newHome
+        // A panel took or gave back room: the house moves over in one gesture. Only a turned phone cuts.
+        if (pose == old) {
+            if (glide) moveTo(newHome, System.currentTimeMillis(), REFIT_MS) else pose = newHome
+        }
         home = newHome
     }
 
@@ -1977,6 +1996,9 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
 
         /** The idle turn draws a frame at most this often. */
         const val TURN_FRAME_MS = 30L
+
+        /** The house moving over for a panel, in step with the eased frame round it (`MotionPolicy.reframe`). */
+        const val REFIT_MS = 460L
 
 
         /** The arrival shot: from this much turned, risen and farther, over this long. */

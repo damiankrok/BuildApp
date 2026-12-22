@@ -1078,37 +1078,30 @@
     <string name="home_spent">Wydano</string>
     <string name="home_layout">Sposób prezentacji kosztów</string>
     <string name="climate_title">Pogoda i pora dnia</string>
-    <string name="climate_reference">%1$s (domyślnie)</string>
-    <string name="climate_moon">Księżyc</string>
-    <string name="climate_above">%1$s %2$s %3$d°</string>
-    <string name="climate_below">%1$s pod horyzontem</string>
-    <string-array name="climate_compass">
-        <item>N</item><item>NE</item><item>E</item><item>SE</item>
-        <item>S</item><item>SW</item><item>W</item><item>NW</item>
-    </string-array>
     <string name="climate_close">Zamknij pogodę</string>
-    <string name="climate_sun">Światło</string>
-    <string name="climate_clock">Telefon</string>
     <string name="climate_day">Dzień</string>
+    <string name="climate_dawn">Świt</string>
+    <string name="climate_hour">Godzina na tarczy</string>
+    <string name="climate_now">Teraz</string>
+    <string name="climate_live">Na żywo</string>
+    <string name="climate_live_hint">Wybierz swoją lokalizację albo miasto, a pokażę pogodę za oknem.</string>
     <string name="climate_dusk">Zmierzch</string>
     <string name="climate_night">Noc</string>
-    <string name="climate_preview">Podgląd pogody</string>
+    <string name="climate_preview">Pogoda</string>
     <string name="climate_clear">Słońce</string>
     <string name="climate_cloud">Chmury</string>
     <string name="climate_rain">Deszcz</string>
     <string name="climate_snow">Śnieg</string>
     <string name="climate_fog">Mgła</string>
-    <string name="climate_station">Pogoda ze stacji · Polska</string>
     <string name="climate_pick">Wybierz miasto</string>
-    <string name="climate_off">Bez stacji</string>
-    <string name="climate_nearby">W pobliżu</string>
+    <string name="climate_nearby">Moja lokalizacja</string>
     <string name="climate_searching">Szukam stacji…</string>
     <string name="climate_denied">Lokalizacja niedostępna. Wybierz miasto z listy.</string>
     <string name="climate_far">Brak stacji w promieniu 100 km. Wybierz miasto ręcznie.</string>
     <string name="climate_fetch">Pobieram obserwację…</string>
     <string name="climate_unavailable">Brak aktualnego pomiaru. Tymczasowo widać zachmurzenie.</string>
     <string name="climate_reading">%1$s · %2$s · pomiar %3$s</string>
-    <string name="climate_privacy">„Telefon” oblicza położenie słońca i księżyca z daty i godziny dla wybranej stacji. Bez stacji przyjmuje Warszawę. Front domu jest skierowany na południe. „W pobliżu” jednorazowo wybiera stację do 100 km od Ciebie. Do NOAA wysyłamy kod stacji. Pomiar może się różnić od pogody na działce.</string>
+    <string name="climate_privacy">Lokalizacja służy raz, do wybrania stacji do 100 km od Ciebie. Do NOAA wysyłamy tylko kod stacji. Pomiar może się różnić od pogody na działce.</string>
     <string name="plot_title">Działka i ogrodzenie</string>
     <string name="light_fence">Ogrodzenie i podjazd</string>
     <string name="light_house_level">Dom i elewacja</string>

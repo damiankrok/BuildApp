@@ -51,12 +51,16 @@ fun Viewport(
     modifier: Modifier = Modifier,
     modalChrome: Boolean = false,
     enablePlot: Boolean = false,
+    /** Nothing of the house is seen (an opaque sheet stands over it): its own life waits. */
+    coveredChrome: Boolean = false,
     onStatisticsTap: ((Float, Float) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val surface = model.renderSurfaceKind
     val canvas = remember(surface) { FilamentCanvas(context, surface) }
     val modal by androidx.compose.runtime.rememberUpdatedState(modalChrome)
+    val covered by androidx.compose.runtime.rememberUpdatedState(coveredChrome)
+    val fadeScope = androidx.compose.runtime.rememberCoroutineScope()
     val statisticsTap by androidx.compose.runtime.rememberUpdatedState(onStatisticsTap)
     val viewportDescription = stringResource(R.string.viewport_description)
     val a11yLabels = listOf(
@@ -110,14 +114,15 @@ fun Viewport(
     // here — the renderer applies viewer state to the model it uploaded, and a
     // callback holding on to the previously opened building would resolve
     // object ids against the wrong model.
+    val fade = remember(canvas) { LookFade(fadeScope) }
     val frameClock = remember(canvas) { com.buildplan.preview.camera.FrameClock() }
     LaunchedEffect(canvas, model) {
         canvas.onLookDrawn = model::onLookDrawn
         var lastAnimatedMs = 0L
         var lastSmokeMs = 0L
-        var lastMovingMs = 0L
+        var coveredFrames = 0
         var submittedPose = model.pose
-        canvas.onFrameDrawn = { model.updateStatisticsPose(submittedPose) }
+        canvas.onFrameDrawn = { model.updateStatisticsPose(submittedPose); fade.drawn() }
         canvas.onFrame = { frameTimeNanos ->
             // Every caller stamps a transition with System.currentTimeMillis():
             // the presets, reset, "frame this", the double tap and the gesture
@@ -139,6 +144,7 @@ fun Viewport(
             canvas.preferSlowFrames(model.slowFramesWanted(alive) && (save || model.reducedMotion || !canvas.modelRenderer.hasSmoke))
             val frameViewer = model.frameViewer(nowMs)
             canvas.modelRenderer.setLandscape(model.garden, model.tint)
+            fade.before(frameViewer, canvas.view, allowed = !model.reducedMotion && !model.loaderCovering && !model.isEntering)
             val changed = canvas.modelRenderer.setState(frameViewer)
             val brightness = canvas.modelRenderer.setLampLevels(model.lampLevels)
             val state = canvas.modelRenderer.setLightSwitches(model.lightsOff) || brightness || changed
@@ -150,7 +156,7 @@ fun Viewport(
             val building = canvas.modelRenderer.setRoofBuilds(model.roofBuildsAt(nowMs))
             val waved = canvas.modelRenderer.setRoofRipple(model.roofRipple(), model.manualRoof, model.crests, model.waveTime) || building || assembled
             // Sample ambient animation less often under an open pane, before updating Filament transforms.
-            val ambientDue = state || !modal || nowMs - lastAnimatedMs >= MODAL_ANIMATION_FRAME_MS
+            val ambientDue = state || !(modal || covered) || !covered && nowMs - lastAnimatedMs >= MODAL_ANIMATION_FRAME_MS
             val ambient = if (ambientDue) {
                 lastAnimatedMs = nowMs
                 val sun = alive && canvas.modelRenderer.setSunDrift(model.sunDriftDeg())
@@ -158,7 +164,8 @@ fun Viewport(
                 // CINEMATIC: the smoke moves on frames drawn anyway. On its own clock it doubled the idle frames.
                 val smokeDue = frameViewer.presentation != PresentationMode.CINEMATIC || state || sun || scenery ||
                     model.cameraMoving || nowMs - lastSmokeMs >= IDLE_FRAME_MS
-                val smoke = smokeDue && canvas.modelRenderer.setSmoke(frameTimeNanos / 1_000_000L, save, model.reducedMotion)
+                val smoke = smokeDue && canvas.modelRenderer.setSmoke(frameTimeNanos / 1_000_000L, save,
+                    model.reducedMotion || !model.aliveOn, resting = model.houseResting)
                 if (smokeDue) lastSmokeMs = nowMs
                 sun || scenery || smoke
             } else false
@@ -167,11 +174,11 @@ fun Viewport(
             val pose = model.poseAt(nowMs)
             val camera = canvas.modelRenderer.setCamera(model.camera, pose, model.contentInsets)
             submittedPose = pose
-            // A moment after the camera rests, the settled frames are drawn at the full, fixed resolution.
-            if (model.cameraMoving) lastMovingMs = nowMs
-            val rescaled = canvas.modelRenderer.setMoving(nowMs - lastMovingMs < REST_AFTER_MS)
+            // Behind the loading mark a few frames warm the shaders up; the rest wait until the house is seen.
+            val warming = model.isWarming && (!model.loaderCovering || coveredFrames < COVERED_FRAMES)
+            coveredFrames = if (!model.isWarming) 0 else if (model.loaderCovering) coveredFrames + 1 else coveredFrames
             when {
-                state || rescaled || (camera && !turned) || model.isWarming -> FilamentCanvas.SETTLE_FRAMES
+                state || (camera && !turned) || warming -> FilamentCanvas.SETTLE_FRAMES
                 opened || model.openingsMoving(nowMs) || lifted || waved || services || ambient -> 1
                 camera -> 1
                 else -> 0
@@ -317,7 +324,10 @@ fun Viewport(
         val frame = Modifier.fillMaxSize()
         val viewModifier = if (android.os.Build.VERSION.SDK_INT >= 31 && backdrop != null) with(backdrop) { frame.recordViewport() } else frame
         androidx.compose.runtime.key(canvas) {
-            AndroidView(factory = { canvas.view }, modifier = viewModifier)
+            Box(viewModifier) {
+                AndroidView(factory = { canvas.view }, modifier = Modifier.fillMaxSize())
+                fade.Picture()
+            }
         }
     }
 }
@@ -384,8 +394,8 @@ private const val A11Y_TILT_DEG = 15.0
 /** The house's own slow life in CINEMATIC: at most this often, about 30 frames a second. */
 private const val IDLE_FRAME_MS = 33L
 
-/** How long after the last movement the picture goes back to its resting resolution. */
-private const val REST_AFTER_MS = 160L
+/** Frames drawn behind the opaque loading mark. */
+private const val COVERED_FRAMES = 24
 
 /** K1.9: the house's own animations under a modal pane draw at most this often (about 8 frames a second). */
 private const val MODAL_ANIMATION_FRAME_MS = 120L

@@ -402,7 +402,10 @@ private fun CardContent(costs: CostsViewModel, draft: CostDraft, book: com.build
     }
     androidx.activity.compose.BackHandler(enabled = live && pad) { pad = false }
     androidx.activity.compose.BackHandler(enabled = picker != null) { showPicker(null) }
-    val imeUp = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    // Up or down, not how far: the keyboard's slide must not compose the card again at every frame.
+    val imeInset = WindowInsets.ime
+    val imeDensity = LocalDensity.current
+    val imeUp by remember(imeInset, imeDensity) { androidx.compose.runtime.derivedStateOf { imeInset.getBottom(imeDensity) > 0 } }
     var imeWasUp by remember { mutableStateOf(imeUp) }
     LaunchedEffect(draft) {
         if (pad) {
@@ -416,6 +419,10 @@ private fun CardContent(costs: CostsViewModel, draft: CostDraft, book: com.build
         imeWasUp = imeUp
     }
     val title = stringResource(if (draft.editing != null) R.string.costs_entry_edit else R.string.costs_entry_new)
+    val every = remember(custom) { CostCatalog.ordered(emptyList(), custom) }
+    val fields = remember { HashMap<CostPicker, androidx.compose.ui.layout.LayoutCoordinates>() }
+    var card by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
+    Box(Modifier.fillMaxWidth().onGloballyPositioned { card = it }) {
     Column(Modifier.fillMaxWidth().semantics { paneTitle = title }) {
         val scroll = rememberScrollState()
         Column(
@@ -435,9 +442,8 @@ private fun CardContent(costs: CostsViewModel, draft: CostDraft, book: com.build
             }
             if (pad) AmountPad(draft) { pad = false }
             NameLine(draft, remember(book, draft.name) { book.nameSuggestions(draft.name) })
-            val every = remember(custom) { CostCatalog.ordered(emptyList(), custom) }
             val recent = remember(book) { book.recentCategoryKeys().mapNotNull(every.associateBy { it.key }::get) }
-            ClassificationSection(costs, draft, recent, every, picker, ::showPicker)
+            ClassificationSection(costs, draft, recent, every, picker, ::showPicker, fields::put)
             TargetSection(draft, choices)
             if (draft.shares.size >= 2 && draft.amount != null) {
                 val parts = draft.splitAmounts
@@ -499,15 +505,27 @@ private fun CardContent(costs: CostsViewModel, draft: CostDraft, book: com.build
                 CardTextAction(stringResource(R.string.costs_cancel), color = Palette.Ink, onClick = costs::requestClose)
             }
             InkButton(
-                stringResource(if (picker == null) R.string.costs_save else R.string.costs_form_close_picker),
-                onClick = { if (picker != null) showPicker(null) else costs.saveDraft(categoryName) },
-                enabled = picker != null || (hint == null && draft.canSave && !costs.readOnly),
+                stringResource(R.string.costs_save),
+                onClick = { costs.saveDraft(categoryName) },
+                enabled = hint == null && draft.canSave && !costs.readOnly,
                 // On glass a disabled action is an outline, not a dark hole in the pane.
                 disabledContainer = Color.Transparent,
                 disabledBorder = Palette.RuleEmpty,
                 modifier = Modifier.widthIn(min = SAVE_MIN_WIDTH),
             )
         }
+    }
+    Box(Modifier.matchParentSize()) {
+        PickerOverlay(picker, anchorBottom = { kind ->
+            val field = fields[if (kind == CostPicker.CATEGORY) kind else CostPicker.TYPE]
+            val on = card
+            if (field?.isAttached != true || on?.isAttached != true) 0
+            else on.localPositionOf(field, Offset(0f, field.size.height.toFloat())).y.roundToInt() + 4
+        }, close = { showPicker(null) }) { kind ->
+            if (kind == CostPicker.CATEGORY) CategoryList(costs, draft, every) { category -> draft.chooseCategory(category); showPicker(null) }
+            else ClassificationOptions(draft, every.firstOrNull { it.key == draft.categoryKey }, kind) { showPicker(null) }
+        }
+    }
     }
 }
 
@@ -908,6 +926,61 @@ private fun MinorToggle(draft: CostDraft) {
 
 private enum class CostPicker { CATEGORY, TYPE, STAGE }
 
+/**
+ * The open selector's list, laid over the card (1414, OWNER: "powinno się rozwinąć i przykryć coś, co jest pod spodem"):
+ * it hangs from its field and covers what stands below, so nothing in the card moves. Too low on the card to hang, it
+ * slides up over its field instead. A tap beside it, or Back, closes it.
+ */
+@Composable
+private fun PickerOverlay(open: CostPicker?, anchorBottom: (CostPicker) -> Int, close: () -> Unit, content: @Composable (CostPicker) -> Unit) {
+    val policy = LocalMotionPolicy.current
+    val grown = remember { Animatable(0f) }
+    var shown by remember { mutableStateOf(open) }
+    if (open != null) shown = open
+    LaunchedEffect(open) {
+        if (open != null) {
+            if (policy.reduced) grown.snapTo(1f) else grown.animateTo(1f, policy.morphOpen())
+        } else {
+            if (policy.reduced) grown.snapTo(0f) else grown.animateTo(0f, policy.morphClose())
+            shown = null
+        }
+    }
+    val kind = shown ?: return
+    if (open != null) Box(Modifier.fillMaxSize().pointerInput(Unit) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false).consume()
+            do {
+                val event = awaitPointerEvent()
+                event.changes.forEach { it.consume() }
+            } while (event.changes.any { it.pressed })
+            close()
+        }
+    }.clearAndSetSemantics { })
+    val shape = RoundedCornerShape(Radius.tile)
+    Box(
+        Modifier
+            .layout { measurable, constraints ->
+                val side = Space.m.roundToPx()
+                val foot = Space.s.roundToPx()
+                val list = measurable.measure(Constraints(
+                    minWidth = constraints.maxWidth - 2 * side, maxWidth = constraints.maxWidth - 2 * side,
+                    maxHeight = (constraints.maxHeight - 2 * foot).coerceAtLeast(0),
+                ))
+                layout(constraints.maxWidth, constraints.maxHeight) {
+                    list.placeWithLayer(side, anchorBottom(kind).coerceAtMost(constraints.maxHeight - foot - list.height).coerceAtLeast(foot)) {
+                        val p = grown.value.coerceIn(0f, 1f)
+                        alpha = smoothstep(p / 0.4f)
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
+                        scaleY = 0.72f + 0.28f * p
+                    }
+                }
+            }
+            .solidToFinger()
+            .matteGlass(shape, tint = Palette.GlassOpaque.copy(alpha = 1f), depth = Depth.panel)
+            .padding(horizontal = Space.s, vertical = Space.xs),
+    ) { content(kind) }
+}
+
 /** One expanded selector at a time. A choice dismisses the keyboard and returns to the receipt. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -918,24 +991,20 @@ private fun ClassificationSection(
     every: List<CostCategory>,
     picker: CostPicker?,
     showPicker: (CostPicker?) -> Unit,
+    /** Where the fields stand: a list hangs from its own (the type and the stage share a row). */
+    onAnchor: (CostPicker, androidx.compose.ui.layout.LayoutCoordinates) -> Unit,
 ) {
-    val current = every.firstOrNull { it.key == draft.categoryKey }
     val open = picker == CostPicker.CATEGORY
     val caption = stringResource(R.string.costs_category)
     val value = draft.categoryKey?.let { categoryLabel(it, every.filterIsInstance<CostCategory.Custom>()) }
     val none = stringResource(R.string.costs_category_none)
     val state = stringResource(if (open) R.string.state_expanded else R.string.state_collapsed)
     val toggleWords = stringResource(if (open) R.string.costs_category_close else R.string.costs_category_open)
-    val shown = remember { BringIntoViewRequester() }
-    LaunchedEffect(picker) { if (picker != null) shown.bringIntoView() }
-    fun choose(category: CostCategory) {
-        draft.chooseCategory(category)
-        showPicker(null)
-    }
-    Column(Modifier.bringIntoViewRequester(shown), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+    Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
             Column(
                 Modifier.weight(1f).heightIn(min = Sizes.touch)
+                    .onGloballyPositioned { onAnchor(CostPicker.CATEGORY, it) }
                     .clickable(role = Role.Button, onClickLabel = toggleWords) { showPicker(CostPicker.CATEGORY) }
                     .semantics(mergeDescendants = true) {
                         contentDescription = caption
@@ -956,27 +1025,23 @@ private fun ClassificationSection(
             }
             MinorToggle(draft)
         }
-        val motion = LocalMotionPolicy.current
-        androidx.compose.animation.AnimatedVisibility(visible = open, enter = motion.foldEnter(), exit = motion.foldExit()) {
-            CategoryList(costs, draft, every, ::choose)
-        }
-        if (picker == null && draft.categoryKey == null && recent.isNotEmpty()) {
+        // Nothing under the open list moves or leaves: the list lies over it ([PickerOverlay]).
+        if (draft.categoryKey == null && recent.isNotEmpty()) {
             ChoiceRow {
                 for (category in recent.take(RECENT_CATEGORIES)) {
                     val words = stringResource(R.string.costs_category_quick, categoryLabel(category))
-                    PillChip(categoryLabel(category), selected = false, onClick = { choose(category) },
+                    PillChip(categoryLabel(category), selected = false, onClick = { draft.chooseCategory(category) },
                         modifier = Modifier.semantics { contentDescription = words })
                 }
             }
         }
-        if (!open && (draft.categoryKey != null || draft.stageChosen || draft.typeChosen)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+        if (draft.categoryKey != null || draft.stageChosen || draft.typeChosen) {
+            Row(Modifier.fillMaxWidth().onGloballyPositioned { onAnchor(CostPicker.TYPE, it) }, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
                 ClassificationField(stringResource(R.string.costs_type), stringResource(draft.type.labelRes()),
                     !draft.typeChosen, picker == CostPicker.TYPE, Modifier.weight(1f)) { showPicker(CostPicker.TYPE) }
                 ClassificationField(stringResource(R.string.costs_stage), stringResource(draft.stage?.labelRes() ?: R.string.costs_stage_none),
                     !draft.stageChosen, picker == CostPicker.STAGE, Modifier.weight(1f)) { showPicker(CostPicker.STAGE) }
             }
-            if (picker != null) ClassificationOptions(draft, current, picker) { showPicker(null) }
         }
     }
 }

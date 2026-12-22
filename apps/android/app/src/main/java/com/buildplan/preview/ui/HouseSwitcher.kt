@@ -190,7 +190,6 @@ internal fun HouseSwitcherPanel(
     modifier: Modifier,
     compactHeader: Boolean,
     analyzer: AnalyzerViewModel,
-    costsSummary: String?,
     onPick: (SceneEntry) -> Unit,
     onOpenSheet: (Sheet) -> Unit,
     onOpenTask: () -> Unit,
@@ -199,7 +198,7 @@ internal fun HouseSwitcherPanel(
     val motion = LocalMotionPolicy.current
     AnimatedContent(page, modifier, transitionSpec = { pageChange(motion, if (targetState == Sheet.TOOLS) 1 else -1) }, label = "switcherPage") { shown ->
         if (shown == Sheet.TOOLS) LooksPage(preview, looksHeight, onBack = { onOpenSheet(Sheet.MENU) }, onClose = onClose)
-        else HousesPage(preview, compactHeader, analyzer, costsSummary, onPick, onOpenSheet, onOpenTask, onClose)
+        else HousesPage(preview, compactHeader, analyzer, onPick, onOpenSheet, onOpenTask, onClose)
     }
 }
 
@@ -239,7 +238,6 @@ private fun HousesPage(
     preview: PreviewViewModel,
     compactHeader: Boolean,
     analyzer: AnalyzerViewModel,
-    costsSummary: String?,
     onPick: (SceneEntry) -> Unit,
     onOpenSheet: (Sheet) -> Unit,
     onOpenTask: () -> Unit,
@@ -291,46 +289,12 @@ private fun HousesPage(
             Box(Modifier.fillMaxWidth().height(1.dp).background(glassLine()))
             HouseRows(preview, analyzer, onPick)
             GalleryRow(preview, onOpenSheet)
-            Box(Modifier.fillMaxWidth().height(1.dp).background(glassLine()))
-            ThisHouseStrip(onOpenSheet, costsSummary)
-        }
-    }
-}
-
-@Composable
-private fun ThisHouseStrip(onOpenSheet: (Sheet) -> Unit, costsSummary: String?) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = Space.s).padding(bottom = Space.xs)) {
-        Text(
-            stringResource(R.string.menu_this_house),
-            style = MaterialTheme.typography.labelMedium,
-            color = glassMuted(),
-            modifier = Modifier.padding(start = Space.s, top = Space.s).semantics { heading() },
-        )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.xxs)) {
-            StripTile(ShellIcons.page, stringResource(R.string.switcher_source), null, Modifier.weight(1f)) { onOpenSheet(Sheet.SOURCE) }
-            // K1: the costs with their total — absent where costs are not kept.
-            if (costsSummary != null) {
-                StripTile(ShellIcons.receipt, stringResource(R.string.menu_costs), costsSummary, Modifier.weight(1f)) { onOpenSheet(Sheet.COSTS) }
+            // Only a house from a link has a record to read and to delete; the showcase needs neither row (1414).
+            val open = preview.scene?.key
+            if (analyzer.downloads.any { it.key == open }) {
+                Box(Modifier.fillMaxWidth().height(1.dp).background(glassLine()))
+                MenuRow(ShellIcons.page, stringResource(R.string.menu_source), onClick = { onOpenSheet(Sheet.SOURCE) })
             }
-        }
-    }
-}
-
-@Composable
-private fun StripTile(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, supporting: String?, modifier: Modifier, onClick: () -> Unit) {
-    Column(
-        modifier
-            .heightIn(min = STRIP_TILE_HEIGHT)
-            .clip(RoundedCornerShape(Radius.control))
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = Space.xs, vertical = Space.s),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(Space.xxs, Alignment.CenterVertically),
-    ) {
-        Icon(icon, contentDescription = null, tint = glassInk(), modifier = Modifier.size(Sizes.icon))
-        Text(label, style = MaterialTheme.typography.labelLarge, color = glassInk(), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (supporting != null) {
-            Text(supporting, style = MaterialTheme.typography.labelSmall, color = glassMuted(), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -430,9 +394,6 @@ private fun LinkEntry(analyzer: AnalyzerViewModel, onOpenTask: () -> Unit) {
         Box(Modifier.height(Space.m))
     }
 }
-
-/** A tile of the "this house" strip: a mark over a name (and a figure). */
-private val STRIP_TILE_HEIGHT: Dp = 64.dp
 
 /** Mark shown on the standalone analyzer. */
 internal val LOGO_SIZE: Dp = 42.dp
