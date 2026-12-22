@@ -103,7 +103,7 @@ fragment {
             damp = max(damp, stands.y * 0.8);
         }
         if (low > 0.01 && materialParams.pool.z > 0.0) bend = rings(p.xz, materialParams.pool.y, materialParams.pool.z, max(fwidth(p.x), fwidth(p.z))) * 0.26 * low;
-        if (low > 0.01) mirror = mirrored(p, materialParams.frame.x, bend, vec3(materialParams.pool.w), materialParams.pool.y);
+        if (low > 0.01) mirror = mirrored(p, materialParams.frame.x, bend, materialParams.pool.w * vec3(0.90, 1.0, 1.10), materialParams.pool.y);
         damp = max(damp, materialParams.wet * smoothstep(-0.1, 0.5, n.y) * (0.45 + 0.45 * macro) * (1.0 - materialParams.snow));
         base *= 1.0 - 0.55 * damp;
         slope *= 1.0 - low;

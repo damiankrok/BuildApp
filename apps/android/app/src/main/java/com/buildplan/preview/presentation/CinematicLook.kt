@@ -243,8 +243,8 @@ object CinematicLook {
     // What wet things mirror while it rains: the same grey day, but with its cloud lit through and a paler band low
     // down. Only the light comes from here; the sky that is seen stays [overcast].
     private val rainy = ProceduralSky(
-        SUN_DIRECTION, floatArrayOf(0.36f, 0.45f, 0.55f), floatArrayOf(1.12f, 1.20f, 1.28f),
-        floatArrayOf(0.22f, 0.30f, 0.38f), floatArrayOf(0.62f, 0.66f, 0.70f), FloatArray(3), groundFalloff = 2.5f,
+        SUN_DIRECTION, floatArrayOf(0.44f, 0.53f, 0.63f), floatArrayOf(1.50f, 1.58f, 1.66f),
+        floatArrayOf(0.22f, 0.30f, 0.38f), floatArrayOf(1.05f, 1.08f, 1.10f), FloatArray(3), groundFalloff = 2.5f,
     )
 
     // In clock mode the single live directional light owns the disc and the halo.

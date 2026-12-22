@@ -32,7 +32,7 @@
             slope += d / max(r, 0.001) * sin(band) * exp(-band * band * 0.16) * (1.0 - age) * smoothstep(0.0, 0.08, age) * on;
         }
         // Rings finer than a pixel would only glitter.
-        return slope * (1.0 - smoothstep(0.006, 0.026, pixel));
+        return slope * (1.0 - smoothstep(0.010, 0.032, pixel));
     }
 
     float ringNoise(highp vec2 x) {

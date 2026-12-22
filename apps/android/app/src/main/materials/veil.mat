@@ -37,7 +37,7 @@ vertex {
         }
         float life = t / way.z;
         highp vec3 at = flight(from.xyz, thrown.xyz, thrown.w, own.y, t);
-        at.y += max(0.0, -materialParams.burst.w) * (1.0 - life);
+        at.y += (max(0.0, -materialParams.burst.w) + (materialParams.burst.w < 0.5 && own.x < 0.1 ? 0.3 : 0.0)) * (1.0 - life);
         highp vec3 middle = material.worldPosition.xyz + at - getPosition().xyz;
         vec2 corner = getPosition().xy;
         highp mat4 view = getWorldFromViewMatrix();

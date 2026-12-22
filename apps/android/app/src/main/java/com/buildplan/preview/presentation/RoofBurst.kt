@@ -91,7 +91,7 @@ internal class RoofBurst private constructor(val cloud: Cloud, val bounds: Bound
                 val size = 0.34f + 0.56f * deep + 0.25f * more
                 val soft = 0.35f + 0.65f * deep
                 // The house's own wave only ruffles the snow, as the layer itself shows it: some powder and a few small lumps.
-                return if (touched) Dose(true, solid, soft, size) else Dose(true, solid * SnowWaves.IDLE * 0.4f, soft * SnowWaves.IDLE, size * 0.6f)
+                return if (touched) Dose(true, solid, soft, size) else Dose(true, solid * SnowWaves.IDLE * 0.5f, soft * SnowWaves.IDLE, size * 0.6f)
             }
             if (weather.cover > 0f || weather.sky != SkyCondition.RAIN && wet <= 0.35f) return null
             val rain = (wet * (0.45f + 0.55f * weather.fall)).coerceIn(0f, 1f)
@@ -421,7 +421,7 @@ internal class RoofBurst private constructor(val cloud: Cloud, val bounds: Bound
             // Large pieces are lazy, crumbs are flung.
             val light = 1 - (size / LARGEST).coerceIn(0.0, 1.0)
             val v = if (parent != null) Vec3(parent[4].toDouble(), parent[5].toDouble(), parent[6].toDouble()) * even(0.8, 1.15) +
-                Vec3(random.nextGaussian(), random.nextGaussian(), random.nextGaussian()) * 0.32 else n * even(1.2, 2.0 + 1.7 * light) + Vec3.UP * even(0.6, 1.5 + 1.6 * light) + travel * even(0.1, 1.4) +
+                Vec3(random.nextGaussian(), random.nextGaussian(), random.nextGaussian()) * 0.32 else n * even(1.3, 2.3 + 1.9 * light) + Vec3.UP * even(0.9, 2.1 + 1.8 * light) + travel * even(0.1, 1.4) +
                 slope * even(0.6, 2.4) + side * (random.nextGaussian() * (0.35 + 0.35 * light))
             val k = if (parent != null) even(0.35, 0.8) else if (crumb) even(0.7, 2.2) else 0.22 + 0.3 * light
             val rest = size * 0.45 + 0.05
