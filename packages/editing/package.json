@@ -1,0 +1,18 @@
+{
+  "name": "@buildapp/editing",
+  "version": "0.1.0",
+  "private": true,
+  "description": "What the owner does to the accepted house: high-level edits (move a wall and what stands on it, resize a window, add a dormer) turned into BuildingCommands, and the description of what can be edited on an object. No UI, no renderer.",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@buildapp/model": "*",
+    "@buildapp/commands": "*",
+    "@buildapp/geometry": "*",
+    "@buildapp/mobile-scene": "*"
+  }
+}

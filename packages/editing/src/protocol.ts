@@ -1,0 +1,98 @@
+/**
+ * The house editor's contract (docs/HOUSE_EDITING.md): what the app asks and what the engine answers.
+ *
+ * Everything the app shows while editing — the numbers, their limits, the handles on the house, what may be added
+ * where — comes from the engine as a `EditSheet`. The app draws it and sends back an `Edit`; it holds no rule about
+ * walls or roofs. Words are codes from `vocabulary.json`; the app has a Polish string for each.
+ *
+ * Points are in the model's frame (metres; x right, y up, z into the building), angles in degrees.
+ */
+export type Vec3 = { x: number; y: number; z: number }
+
+/** One number, choice or colour of an object. */
+export type EditParam = {
+  key: string
+  group: 'SIZE' | 'PLACE' | 'SHAPE' | 'MODULE' | 'LOOK'
+  type: 'LENGTH' | 'ANGLE' | 'COUNT' | 'CHOICE' | 'TOGGLE' | 'COLOUR'
+  /** LENGTH/ANGLE/COUNT: number; CHOICE: an option code; TOGGLE: boolean; COLOUR: #rrggbb. Null: not stated in the model. */
+  value: number | string | boolean | null
+  min?: number
+  max?: number
+  /** What one tap on − or + changes, and what a drag snaps to. */
+  step?: number
+  options?: string[]
+}
+
+/** Something to take hold of on the house. Moving it `t` metres along an axis sets `param` to `value + t * perMetre`. */
+export type EditHandle = {
+  key: string
+  /** SIDE: a face or an edge moves; CORNER: two sides at once; MOVE: the whole object; TOP: up and down. */
+  shape: 'SIDE' | 'CORNER' | 'MOVE' | 'TOP'
+  at: Vec3
+  axes: Array<{ param: string; axis: Vec3; perMetre: number; min: number; max: number; step: number; /** worth stopping at (alignments), as values of `param` */ snaps?: number[] }>
+}
+
+export type EditAction = { code: 'REMOVE' | 'DUPLICATE' | 'SPLIT' | 'MIRROR' }
+
+export type EditSheet = {
+  target: string
+  kind: string
+  name: string | null
+  params: EditParam[]
+  handles: EditHandle[]
+  actions: EditAction[]
+  /** What can be put on this object (a window in a wall, a dormer on a roof). */
+  additions: string[]
+}
+
+export type Edit =
+  | { type: 'SET'; target: string; values: Record<string, number | string | boolean | null> }
+  /** `at`: where the finger pointed; `host`: the object it pointed at. Missing values take the addition's defaults. */
+  | { type: 'ADD'; what: string; host?: string; at: Vec3; values?: Record<string, number | string | boolean | null> }
+  | { type: 'REMOVE'; target: string }
+  | { type: 'DUPLICATE'; target: string; at?: Vec3 }
+  /** A wall gets a corner at `at`: from then on it is two walls that move apart from each other. */
+  | { type: 'SPLIT'; target: string; at: Vec3 }
+  | { type: 'MIRROR'; target: string }
+
+export type EditNotice = { code: string; target?: string; count?: number; value?: number }
+
+export type EditState = {
+  /** Grows with every change of the model, undo and redo included. */
+  revision: number
+  editCount: number
+  canUndo: boolean
+  canRedo: boolean
+  /** The scene bundle of this revision, a file in `work`; null when nothing has been edited: the shipped scene stands. */
+  scene: string | null
+  changed: string[]
+  created: string[]
+  removed: string[]
+  notices: EditNotice[]
+  /** The object to have in hand next: what was just added, or a piece of what was split. */
+  select: string | null
+}
+
+export type EditRequest = { id: number } & (
+  /** `model`: the accepted model (serializeModel). `work`: a directory of this house's edits: `edits.json`, `model.json`, `scene.json`. An existing `edits.json` is replayed. */
+  | { op: 'OPEN'; model: string; work: string }
+  | { op: 'INSPECT'; target: string }
+  /** What the edit would give, drawn as lines; changes nothing and is cheap enough to ask for while a finger moves. */
+  | { op: 'PREVIEW'; edit: Edit }
+  | { op: 'APPLY'; edit: Edit }
+  | { op: 'UNDO' }
+  | { op: 'REDO' }
+  /** Back to the accepted model; the log goes, and can be brought back with UNDO. */
+  | { op: 'RESET' }
+  /** What can be put on the bare plot, away from any object. */
+  | { op: 'ADDITIONS' }
+)
+
+export type EditReply = { id: number } & (
+  | { ok: true; state: EditState }
+  | { ok: true; sheet: EditSheet }
+  /** `lines`: feature edges of what changes, as x,y,z,x,y,z … per segment. `values`: what was asked, after limits and snaps. */
+  | { ok: true; preview: { lines: number[]; hidden: string[]; values: Record<string, number | string | boolean | null>; notices: EditNotice[] } }
+  | { ok: true; additions: string[] }
+  | { ok: false; refusal: { code: string; target?: string; limit?: number } }
+)
