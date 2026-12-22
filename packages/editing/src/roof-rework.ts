@@ -3,7 +3,7 @@ import type { RoofPlane, Vec2 } from '@buildapp/model'
 import type { Refusal } from './editor.js'
 import { carryDormers } from './dormers.js'
 import { carryInserts, refitRegions, retopWalls, roofFails } from './roof-carry.js'
-import { refitFrames } from './roof-frames.js'
+import { betweenLegs, refitFrames } from './roof-frames.js'
 import { writeNet, type Net } from './roof-net.js'
 import type { Model } from './roof-kit.js'
 
@@ -24,7 +24,7 @@ export function settleRoofs(before: Model, draft: Model, slid: ReadonlyMap<strin
   const carried = carryInserts(before, dormers.model, slid)
   if ('refusal' in carried) return carried
   let out = retopWalls(before, carried)
-  out = refitFrames(before, out)
+  out = betweenLegs(before, refitFrames(before, out))
   out = refitRegions(before, out)
   const fails = roofFails(before, out)
   return fails ? { refusal: fails } : { model: out }

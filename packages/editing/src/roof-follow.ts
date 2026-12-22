@@ -16,7 +16,6 @@
  */
 import { polygonIsSimple, roofPlaneTopAt, type Roof, type RoofPlane, type Vec2, type Wall } from '@buildapp/model'
 import type { EditResult, RoofFollow, WallShift } from './editor.js'
-import { betweenLegs } from './roof-frames.js'
 import { statePlanes } from './roof-planes.js'
 import { settleRoofs } from './roof-rework.js'
 import { recope, restateFlat, statedEdges } from './roofs.js'
@@ -235,6 +234,42 @@ function flatFollows(before: Model, draft: Model, r: Roof, by: ReadonlyMap<strin
   return { model: restateFlat(before, draft, r, { ...now, footprint }), changed: true }
 }
 
+/**
+ * A terrace in front of a wall that ends in line with the wall round its corner goes on ending in line with it: its edge
+ * there goes along, though no wall stands on it.
+ */
+function alignedGround(before: Model, draft: Model, by: ReadonlyMap<string, number>): Model {
+  let out = draft
+  for (const w of before.walls) {
+    const d = by.get(w.id)
+    if (d === undefined || w.baseOffset !== 0) continue
+    const n = wallNormal(w)
+    const u = unit2(sub2(w.end, w.start))
+    const L = len2(sub2(w.end, w.start))
+    for (const list of ['terraces', 'platforms'] as const) {
+      for (const t of before[list]) {
+        const now = out[list].find((x) => x.id === t.id)
+        if (!now || t.levelId !== w.levelId || now.polygon.length !== t.polygon.length) continue
+        const hit = new Set<number>()
+        t.polygon.forEach((a, i) => {
+          const k = (i + 1) % t.polygon.length
+          const b = t.polygon[k]
+          if (Math.abs(dot2(sub2(a, w.start), n)) > 0.02 || Math.abs(dot2(sub2(b, w.start), n)) > 0.02) return
+          const [t0, t1] = [dot2(sub2(a, w.start), u), dot2(sub2(b, w.start), u)].sort((x, y) => x - y)
+          const beside = Math.min(Math.abs(t1), Math.abs(t0 - L)) < 0.05
+          if (beside && Math.min(t1, L) - Math.max(t0, 0) < 0.1) for (const j of [i, k]) hit.add(j)
+        })
+        // only what the walls left where it was
+        const still = [...hit].filter((i) => Math.abs(dot2(sub2(now.polygon[i], t.polygon[i]), n)) < 1e-6)
+        if (still.length < 2) continue
+        const polygon = now.polygon.map((p, i) => (still.includes(i) ? add2(p, n, d) : p))
+        if (polygonIsSimple(polygon)) out = { ...out, [list]: out[list].map((x) => (x.id === t.id ? { ...x, polygon } : x)) }
+      }
+    }
+  }
+  return out
+}
+
 export const roofFollowsWalls: RoofFollow = (before, draft, shifts: readonly WallShift[]) => {
   const by = new Map(shifts.filter((s) => Math.abs(s.distance) > 1e-9).map((s) => [s.wallId, s.distance]))
   if (by.size === 0) return { ok: true, model: draft }
@@ -279,6 +314,6 @@ export const roofFollowsWalls: RoofFollow = (before, draft, shifts: readonly Wal
   }
   const settled = settleRoofs(was, now, slid)
   if ('refusal' in settled) return { ok: false, refusal: settled.refusal }
-  now = betweenLegs(was, recope(was, settled.model, flats))
+  now = alignedGround(before, recope(was, settled.model, flats), by)
   return { ok: true, model: now, ...(followed > 0 ? { notices: [{ code: 'ROOF_FOLLOWED', count: followed }] } : {}) }
 }
