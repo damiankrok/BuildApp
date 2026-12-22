@@ -38,7 +38,6 @@ internal object FloatingIsland {
         val points get() = path.size / 3
     }
 
-
     /** The reference island all forms are written for is this wide, metres; another one is the same rock scaled. */
     private const val MODEL = 34f
     private const val LIP = -0.55f
@@ -71,7 +70,7 @@ internal object FloatingIsland {
     )
 
     /**
-     * The island of [plot], a third of a second of work: never on the UI thread. [span] is the world's unit there
+     * The island of [plot], a good part of a second the first time: never on the UI thread. [span] is the world's unit there
      * ([IslandSky.span]), [grain] the size of a sample against the usual (1): the far islands in the haze are coarser.
      */
     fun build(plot: Plot, span: Float, grain: Float = 1f): Island {
@@ -257,7 +256,7 @@ internal object FloatingIsland {
 
         // The top: level under the lawn (hidden by it), an uneven kerb outside it.
         fun kerb(px: Float, pz: Float, edge: Float) = if (edge < -0.35f) -0.42f else
-            mix(-0.42f, -0.05f - 0.24f * (0.5f + 0.5f * n.value(px * 0.31f, 1f, pz * 0.31f)) - 0.42f * max(0f, edge), ramp(-0.35f, 0.1f, edge))
+            mix(-0.42f, -0.03f - 0.17f * (0.5f + 0.5f * n.value(px * 0.31f, 1f, pz * 0.31f)) - 0.30f * max(0f, edge - 0.3f), ramp(-0.30f, 0.0f, edge))
         val solid = Volume(nx, ny, nz)
         val cells = Array(nz) { FloatArray(4) }
         solid.fill { i, j, k ->

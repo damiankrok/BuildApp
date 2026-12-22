@@ -107,6 +107,11 @@ class CloudSeaTest {
         assertTrue(light(SunPhase.DAY, SkyCondition.RAIN).sun.sum() < 0.5 * day.sun.sum())
         assertEquals(1f, light(SunPhase.DAY, SkyCondition.SNOW).snow, 0f)
         assertTrue(day.toSun[1] > 0.4f)
+        // The looks without a sky picture light the rock too, never black in its shade.
+        for (mode in PresentationMode.entries) if (mode.showsScenery && mode != PresentationMode.CINEMATIC) {
+            val l = WorldLight.of(mode.look(com.buildplan.preview.render.RenderStyle.CONSTRUCTION, EffectsQuality.FULL))
+            for (c in 0..2) assertTrue("$mode", l.above[c] > l.below[c] && l.below[c] > 0.03f && l.above[c] < 1.5f)
+        }
         val turned = WorldLight.of(CinematicLook.look(EffectsQuality.FULL), floatArrayOf(0f, -1f, 0f))
         assertArrayEquals(floatArrayOf(0f, 1f, 0f), turned.toSun, 1e-6f)
     }

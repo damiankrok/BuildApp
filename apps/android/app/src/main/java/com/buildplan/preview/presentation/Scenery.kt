@@ -658,7 +658,7 @@ object SceneryShapes {
  */
 object SceneryPalette {
     private val BASE = mapOf(
-        SceneryTone.SOIL to 0x6b4a32,
+        SceneryTone.SOIL to 0x43382e,
         SceneryTone.MOSS to 0x52644b,
         SceneryTone.GRANITE to 0x938a76,
         SceneryTone.SLATE to 0x635f59,
