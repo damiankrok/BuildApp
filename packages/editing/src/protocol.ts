@@ -47,7 +47,8 @@ export type EditSheet = {
 
 export type Edit =
   | { type: 'SET'; target: string; values: Record<string, number | string | boolean | null> }
-  /** `at`: where the finger pointed; `host`: the object it pointed at. Missing values take the addition's defaults. */
+  /** `at`: where the finger pointed; `host`: the object it pointed at. Missing values take the addition's defaults.
+   *  A WALL or a PARTITION runs from `at` to `values.x2`, `values.z2` (the model's frame, metres), or `values.length` along the likeliest direction. */
   | { type: 'ADD'; what: string; host?: string; at: Vec3; values?: Record<string, number | string | boolean | null> }
   | { type: 'REMOVE'; target: string }
   | { type: 'DUPLICATE'; target: string; at?: Vec3 }

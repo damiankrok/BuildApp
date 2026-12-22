@@ -9,6 +9,8 @@
  * Ordering matters for later stages: only `SOURCE_EXACT` and
  * `SOURCE_CORROBORATED` should ever be allowed to act as hard metric
  * constraints. `ASSUMED` and `UNRESOLVED` are never matches against anything.
+ *
+ * `USER_CONFIRMED` (1418) is what the owner set by an edit of the house (`packages/editing`); nothing else may write it.
  */
 import { z } from 'zod'
 
@@ -20,6 +22,7 @@ export const EVIDENCE_STATUSES = [
   'VISUAL_INFERRED',
   'ASSUMED',
   'UNRESOLVED',
+  'USER_CONFIRMED',
 ] as const
 
 export type EvidenceStatus = (typeof EVIDENCE_STATUSES)[number]
