@@ -19,8 +19,10 @@
 - Pełny opad rośnie ok. 5 s, kilka centymetrów ok. 2 s. Przy wyłączonych animacjach zmiana jest od razu.
 - Suwak przesuwa tylko cel. Wygląd i siatki się przy tym nie przebudowują.
 - Zdjęcie dachu lub piętra gotowego domu zabiera śnieg z tych części i nic nie dokłada w środku.
+- Dotknięcie śniegu zaznacza to, co pod nim.
 - Domownik, kot i pies stoją na śniegu, trochę w nim zapadnięci.
 - Śnieg pokazuje tylko wygląd Kinowy, jak dotąd.
+- **Fala dachówek.** Gdy dachówki podskakują, warstwa unosi się z falą, pęka na bryły i zostaje cienka, z łatami dachówek. Wraca po ok. 6–10 s. Fala od dotknięcia zrzuca więcej niż ta, którą dom puszcza sam. Lecące bryły i pył robi osobna część.
 
 ## Grubość na ekranie to założenie
 
@@ -38,8 +40,9 @@ Wąskie rzeczy (poręcz, cienki mur) utrzymują mniej.
 - `SnowBody`: każda połączona powierzchnia to jedna poduszka. Grubość wynika z odległości od krawędzi, od ściany i w głąb osłony.
 - `SnowRails`: wałki na tym, co za wąskie dla siatki.
 - `SnowRenderer`: siatki powstają w tle raz na stan domu, potem zmienia się jeden parametr. W spoczynku nic się nie rysuje ani nie liczy.
-- Każdy trójkąt pamięta właściciela. Śniegu nie ma na liście dotyku: dotknięcie trafia w dach pod nim. Identyfikatory się nie zmieniły.
-- Materiał `snow` w dwóch wersjach: zwykłej i `snowpatches`, używanej tylko przy płatach, bo jest droższa.
+- Każdy trójkąt pamięta właściciela. Dotyk śniegu szuka go promieniem na tych samych trójkątach. Identyfikatory się nie zmieniły.
+- `SnowWaves`: śnieg dostaje te same czoła fali co dachówki, w tym samym miejscu kodu, i pamięta je jeszcze 10 s po zejściu z dachu. Unosi się wyżej niż najwyższa dachówka, więc nic nie przebija grubej warstwy.
+- Materiał `snow` w dwóch wersjach: zwykłej i `snowpatches`, używanej tylko przy płatach i fali, bo jest droższa.
 - Trawnik i podjazd nie są już przemalowywane na biało; przez płaty widać prawdziwą trawę.
 
 ## Liczby
@@ -50,18 +53,18 @@ Wąskie rzeczy (poręcz, cienki mur) utrzymują mniej.
 | Trójkąty, etapy budowy | 18–146 tys. w ośmiu sprawdzonych domach, najwięcej przy ścianach fundamentowych i murach; ponad 150 tys. siatka robi się rzadsza |
 | Rysowania | zwykle 5–8, najwyżej 12 |
 | Generowanie na JVM, po rozgrzaniu | 0,15–0,4 s dom, do ok. 1 s budowa; pierwszy raz 0,5–1,3 s; w tle |
-| Materiały | 104 + 106 KB |
+| Materiały | 105 + 115 KB |
 
 ## Sprawdzenie
 
 @CHECKS@
-- 13 nowych testów: brak śniegu pod dachem i w pokojach, pokryte połacie, brak widocznych szpar na brzegach, prosty okap, limit trójkątów na ponad 25 domach, dach zdjęty, wszystkie etapy budowy, działka prostokątna, okrągła i z cięciem, grubość rosnąca z `cover`, przeciąganie suwaka.
+- 15 nowych testów: brak śniegu pod dachem i w pokojach, pokryte połacie, brak widocznych szpar na brzegach, prosty okap, limit trójkątów na ponad 25 domach, dach zdjęty, wszystkie etapy budowy, działka prostokątna, okrągła i z cięciem, grubość rosnąca z `cover`, przeciąganie suwaka, dotyk śniegu trafiający w dach, wspólne czoła fali i dachówki pod uniesionym śniegiem.
 - Wygląd oglądany w podglądzie Filamenta na komputerze, z tym samym kodem geometrii i tym samym materiałem: osiem domów, 1/3/5/20/60 cm, dzień, zmierzch, noc, wykop, płyta, mury. Poprawiano w kilku rundach, m.in. smugi na dachu, zęby na okapie, szwy na podłodze i za niebieską noc.
 - Zdjęcia: katalog `snow1416` w scratchpadzie, poza repozytorium.
 
 ## Czego nie sprawdzono
 
-- **W aplikacji nikt tego jeszcze nie widział.** Kod `SnowRenderer` tylko się kompiluje: wzrost, brama w ruchu, zdejmowanie dachu, zmiana działki i kałuże światła od lamp płotu nie były uruchamiane.
+- **W aplikacji nikt tego jeszcze nie widział.** Kod `SnowRenderer` tylko się kompiluje: wzrost, brama w ruchu, fala, dotyk, zdejmowanie dachu, zmiana działki i kałuże światła od lamp płotu nie były uruchamiane.
 - Czasu klatki i czasu generowania na telefonie nie mierzono.
 - Lampy na śniegu w nocy nie były w podglądzie.
 
@@ -70,6 +73,6 @@ Wąskie rzeczy (poręcz, cienki mur) utrzymują mniej.
 - Ławka, głaz i poidło mają tylko pobielone wierzchy, bez czap. Korony drzew też.
 - Parapety okien są bez śniegu, bo z góry zasłania je ściana.
 - Po „Pokaż tylko element” i po zmianie wyglądu śnieg osiada od nowa (ok. 1 s).
-- Falowanie dachówek po dotknięciu odbywa się pod śniegiem i może go przebijać.
+- W „Żywym domu” fala rusza co 15 s, więc duży dach jest przez sporą część czasu w trakcie zasypywania. Siłę ustala jedna liczba, `SnowWaves.IDLE`.
 - Gdy zmienia się etap budowy, śnieg znika i pada od nowa.
 - Śladów stóp nie ma.

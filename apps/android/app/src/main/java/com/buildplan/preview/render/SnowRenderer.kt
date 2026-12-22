@@ -132,7 +132,14 @@ internal class SnowRenderer(private val engine: Engine, private val scene: Scene
             rm.setGeometryAt(rm.getInstance(entity), 0, RenderableManager.PrimitiveType.TRIANGLES, vertices, indices, 0, count)
         }
 
-        fun place(matrix: FloatArray) = engine.transformManager.run { setTransform(getInstance(entity), matrix) }
+        private var standsAt = FloatArray(0)
+
+        /** With the leaf it lies on; nothing to do while that stands still. */
+        fun place(matrix: FloatArray) {
+            if (matrix.contentEquals(standsAt)) return
+            standsAt = matrix.copyOf()
+            engine.transformManager.run { setTransform(getInstance(entity), matrix) }
+        }
 
         /** Metres drawn here now, 0 while it is not in the scene. */
         val drawnDepth get() = if (inScene) depth.coerceAtLeast(0f) else 0f
