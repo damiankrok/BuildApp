@@ -106,7 +106,8 @@ internal fun ElementOutlineOverlay(model: PreviewViewModel, outline: ElementOutl
                 }
             }
         }
-        drawPath(path, GLOW, alpha = alpha * 0.16f, style = Stroke(9.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(path, GLOW, alpha = alpha * 0.07f, style = Stroke(12.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(path, GLOW, alpha = alpha * 0.12f, style = Stroke(6.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
         drawPath(path, SHADE, alpha = alpha * 0.34f, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
         drawPath(path, Color.White, alpha = alpha * 0.92f, style = Stroke(1.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
     }

@@ -336,8 +336,8 @@
     <string name="element_shut">Zamknij</string>
     <string name="element_stage">etap %1$s</string>
     <string name="element_stage_done">etap %1$s: gotowy</string>
-    <string name="element_stage_under_way">etap %1$s: w toku</string>
-    <string name="element_stage_ahead">etap %1$s: przed Tobą</string>
+    <string name="element_stage_under_way">etap %1$s: w\u00A0toku</string>
+    <string name="element_stage_ahead">etap %1$s: przed\u00A0Tobą</string>
     <string name="element_technical">Dane techniczne</string>
     <string name="element_unfolded">Rozwinięte</string>
     <string name="element_folded">Zwinięte</string>

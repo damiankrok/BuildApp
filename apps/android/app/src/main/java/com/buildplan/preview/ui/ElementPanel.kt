@@ -44,10 +44,15 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -70,7 +75,9 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.buildplan.preview.R
@@ -223,9 +230,9 @@ internal fun ElementPanelHost(
             // A turned phone: the finger's place may be outside the window it now has.
             seed = Offset(seed.x.coerceIn(0f, windowW), seed.y.coerceIn(0f, windowH))
             pose[0] = here
-        } else if (pose[0] != here) {
-            // The house has turned since: the glass goes home to the element, not to where it was.
-            seed = box?.center ?: seed
+        } else if (pose[0] != null) {
+            // Home to the finger that held the element shown last; if the house has turned since, to the element itself.
+            seed = model.heldAt?.takeIf { pose[0] == here } ?: box?.center ?: seed
         }
         val to = if (stands) 1f else 0f
         if (motion.reduced) morph.snapTo(to) else morph.animateTo(to, if (stands) motion.morphOpen() else motion.morphClose())
@@ -268,7 +275,7 @@ internal fun ElementPanelHost(
             .then(if (stands) Modifier.semantics { paneTitle = title } else Modifier.clearAndSetSemantics { }.pointerInput(Unit) {
                 awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } }
             }),
-        shape = RoundedCornerShape(28.dp), tint = Palette.GlassNight, depth = Depth.panel,
+        shape = Drop, tint = Palette.GlassNight, depth = Depth.panel,
         bright = LocalSceneBright.current, reading = true,
     ) {
         Box(Modifier.layout { measurable, _ ->
@@ -328,15 +335,15 @@ private fun ElementWordsOf(
         }
         Column(
             Modifier.weight(1f, fill = false).fadeContentBelowFold(scroll).verticalScroll(scroll).padding(horizontal = Space.l).padding(top = Space.s, bottom = Space.s),
-            verticalArrangement = Arrangement.spacedBy(Space.m),
+            verticalArrangement = Arrangement.spacedBy(if (compact) Space.s else Space.m),
         ) {
             // Without a drawing its two sizes stand with the rest.
             val beside = if (m.figure == null) (listOfNotNull(m.across, m.up) + m.beside).take(3) else m.beside
-            if (compact && m.figure != null) {
-                // A phone on its side: the numbers stand beside the drawing, so both are seen at once.
+            if (m.figure != null && (compact || m.figure.height > m.figure.width * TALL)) {
+                // A tall drawing leaves room at its side, and a phone on its side has no height: the numbers stand there.
                 Row(horizontalArrangement = Arrangement.spacedBy(Space.l), verticalAlignment = Alignment.CenterVertically) {
-                    ElementDrawing(m, 96.dp, Modifier.weight(0.62f))
-                    if (beside.isNotEmpty()) Column(Modifier.weight(0.38f), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+                    ElementDrawing(m, if (compact) 80.dp else 136.dp, Modifier.weight(0.6f))
+                    if (beside.isNotEmpty()) Column(Modifier.weight(0.4f), verticalArrangement = Arrangement.spacedBy(if (compact) Space.xs else Space.m)) {
                         for (size in beside) SizeCell(size, Modifier)
                     }
                 }
@@ -347,19 +354,21 @@ private fun ElementWordsOf(
                 }
             }
             QuietLine(o, standing)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-                if (standing.visibleNow) GlassAction(stringResource(R.string.inspector_frame), onClick = onFrame)
-                if (model.viewer.isIsolating) GlassAction(stringResource(R.string.layer_show_all)) { model.showAll() }
-                else if (standing.visibleNow) GlassAction(stringResource(R.string.element_isolate)) { model.isolateSelected() }
-                if (standing.visibleNow && model.opens(o.id)) {
-                    GlassAction(stringResource(if (model.isOpen(o.id)) R.string.element_shut else R.string.element_open)) { model.toggleOpening(o.id, System.currentTimeMillis()) }
+            Column {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+                    if (standing.visibleNow) GlassAction(stringResource(R.string.inspector_frame), onClick = onFrame)
+                    if (model.viewer.isIsolating) GlassAction(stringResource(R.string.layer_show_all)) { model.showAll() }
+                    else if (standing.visibleNow) GlassAction(stringResource(R.string.element_isolate)) { model.isolateSelected() }
+                    if (standing.visibleNow && model.opens(o.id)) {
+                        GlassAction(stringResource(if (model.isOpen(o.id)) R.string.element_shut else R.string.element_open)) { model.toggleOpening(o.id, System.currentTimeMillis()) }
+                    }
+                    if (o.kind == "room") {
+                        if (onCosts != null) GlassAction(stringResource(R.string.menu_costs), onClick = onCosts)
+                        GlassAction(stringResource(R.string.room_rename), onClick = onRename)
+                    }
                 }
-                if (o.kind == "room") {
-                    if (onCosts != null) GlassAction(stringResource(R.string.menu_costs), onClick = onCosts)
-                    GlassAction(stringResource(R.string.room_rename), onClick = onRename)
-                }
+                Technical(o)
             }
-            Technical(o)
         }
     }
 }
@@ -368,7 +377,7 @@ private fun ElementWordsOf(
 private fun GlassAction(text: String, onClick: () -> Unit) {
     Box(
         Modifier.heightIn(min = Sizes.touch).clip(RoundedCornerShape(15.dp)).background(glassInk().copy(alpha = 0.09f))
-            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = Space.m),
+            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 10.dp),
         contentAlignment = Alignment.Center,
     ) { Text(text, color = glassInk(), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis) }
 }
@@ -526,10 +535,19 @@ private class Paths(f: ElementFigure, k: Float) {
     }
 }
 
+/** The panels' corner, never more than the glass can round: at the finger it is a drop. */
+private val Drop = object : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
+        Outline.Rounded(RoundRect(0f, 0f, size.width, size.height, CornerRadius(min(with(density) { 28.dp.toPx() }, size.minDimension / 2))))
+}
+
 /** The widest the glass grows, the seed under the finger, and how early on its way it is solid. */
 internal val ELEMENT_WIDTH = 360.dp
 private val SEED = 28.dp
 private const val GLASS_IN = 0.3f
+
+/** Drawings steeper than this keep their numbers at their side. */
+private const val TALL = 0.75
 
 /** With less height than this for the panel its drawing is smaller. */
 private val COMPACT = 380.dp

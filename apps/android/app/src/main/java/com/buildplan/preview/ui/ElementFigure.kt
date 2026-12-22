@@ -44,6 +44,9 @@ internal class ElementFigure(
         /** Lines nearer than this are one line, metres. */
         private const val WELD = 0.002
 
+        /** Faces farther apart than this along the look are two, metres. */
+        private const val STEP = 0.004
+
         /** What the element's own triangles say, before the source's figures are weighed against them. */
         class Reading(
             val figure: ElementFigure,
@@ -101,7 +104,7 @@ internal class ElementFigure(
                     val flat = DoubleArray(6)
                     for ((k, q) in listOf(a, b, c).withIndex()) { flat[k * 2] = (q dot axes.u) - lo[0]; flat[k * 2 + 1] = (q dot axes.v) - lo[1] }
                     (if (pane) glass else solid).let { for (x in flat) it += x.toFloat() }
-                    lines.add(flat, m)
+                    lines.add(flat, m, a dot m)
                 }
             }
             if (solid.isEmpty() && glass.isEmpty()) return null
@@ -224,7 +227,8 @@ internal class ElementFigure(
 
     /** The sides of the drawn triangles, sorted into the element's edge, its folds, and the seams nobody should see. */
     private class LineWork {
-        private class Side(val a: Int, val b: Int, val n: Vec3)
+        private class Face(val n: Vec3, val at: Double)
+        private class Side(val a: Int, val b: Int, val face: Face)
         private val ids = HashMap<Long, Int>()
         private val xs = ArrayList<Double>(); private val ys = ArrayList<Double>()
         private val sides = ArrayList<Side>()
@@ -234,14 +238,15 @@ internal class ElementFigure(
             return ids.getOrPut((i.toLong() shl 32) or (j.toLong() and 0xffffffffL)) { xs += x; ys += y; xs.size - 1 }
         }
 
-        fun add(t: DoubleArray, n: Vec3) {
+        fun add(t: DoubleArray, n: Vec3, at: Double) {
             val a = id(t[0], t[1]); val b = id(t[2], t[3]); val c = id(t[4], t[5])
             if (a == b || b == c || a == c) return
-            sides += Side(a, b, n); sides += Side(b, c, n); sides += Side(c, a, n)
+            val f = Face(n, at)
+            sides += Side(a, b, f); sides += Side(b, c, f); sides += Side(c, a, f)
         }
 
         fun drawn(): Pair<FloatArray, FloatArray> {
-            class Tally { var net = 0; val normals = ArrayList<Vec3>(2) }
+            class Tally { var net = 0; val faces = ArrayList<Face>(2) }
             val pieces = LinkedHashMap<Long, Tally>()
             val order = xs.indices.sortedBy { xs[it] }
             val sortedX = DoubleArray(order.size) { xs[order[it]] }
@@ -265,14 +270,16 @@ internal class ElementFigure(
                     if (to != from) {
                         val tally = pieces.getOrPut((min(from, to).toLong() shl 32) or max(from, to).toLong()) { Tally() }
                         tally.net += if (from < to) 1 else -1
-                        tally.normals += s.n
+                        tally.faces += s.face
                     }
                     from = to
                 }
             }
             val outline = ArrayList<Float>(); val detail = ArrayList<Float>()
             for ((key, tally) in pieces) {
-                val into = if (tally.net != 0) outline else if (tally.normals.any { (it dot tally.normals[0]) < 0.9995 }) detail else continue
+                // A fold, or a step from one tread down to the next; two halves of one flat face are neither.
+                val first = tally.faces[0]
+                val into = if (tally.net != 0) outline else if (tally.faces.any { (it.n dot first.n) < 0.9995 || abs(it.at - first.at) > STEP }) detail else continue
                 val a = (key ushr 32).toInt(); val b = key.toInt()
                 into += xs[a].toFloat(); into += ys[a].toFloat(); into += xs[b].toFloat(); into += ys[b].toFloat()
             }
