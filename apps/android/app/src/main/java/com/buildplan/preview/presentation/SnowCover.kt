@@ -219,12 +219,25 @@ internal class SnowCover private constructor(val parts: List<SnowPart>, private 
                 }
                 val holes = if (ground.pit && site != null) site.edges else emptyList()
                 val flat = g.facet(0f, 0f, earth, SnowGrid.SNOW)
+                val brow = Brow.of(plot)
                 for (k in 0 until g.nz) {
                     val z = g.z(k)
+                    val spans = brow.spans(z - cz)
                     for (i in 0 until g.nx) {
                         val x = g.x(i)
-                        if (plot.inside(x - cx, z - cz) && holes.none { within(it, x, z) }) g.put(k * g.nx + i, groundY.toFloat(), flat)
+                        if (spans.count { it < x - cx } % 2 == 1 && holes.none { within(it, x, z) }) g.put(k * g.nx + i, groundY.toFloat(), flat)
                     }
+                }
+                // And on over the brow until it falls too steeply, along an evener line than the turf's own.
+                val n = brow.size
+                val over = List(n) { i ->
+                    fun mean(a: DoubleArray) = (-2..2).sumOf { a[(i + it + n) % n] } / 5
+                    brow.at(i, 0.92 * mean(brow.roll), 0.56 * mean(brow.hang))
+                }
+                for (i in 0 until n) {
+                    fun lay(a: Vec3, b: Vec3, c: Vec3) = g.add(a.x + cx, a.y + groundY, a.z + cz, b.x + cx, b.y + groundY, b.z + cz, c.x + cx, c.y + groundY, c.z + cz, earth, SnowGrid.SNOW)
+                    val j = (i + 1) % n
+                    lay(brow.ring[i], brow.ring[j], over[i]); lay(brow.ring[j], over[j], over[i])
                 }
                 if (ground.pit && site != null) {
                     mesh(site.pit, hollow); mesh(site.heap, earth)
@@ -259,7 +272,7 @@ internal class SnowCover private constructor(val parts: List<SnowPart>, private 
             // hand high, the paving, the heaps. The fine grid says what belongs to it.
             val taken = HashSet<Int>()
             if (garden != null && plot != null) {
-                val coarse = SnowGrid.over(cx - plot.west - 0.6, cz - plot.rear - 0.6, cx + plot.east + 0.6, cz + plot.front + 0.6, COARSE * coarser, COARSE_POINTS)
+                val coarse = SnowGrid.over(cx - plot.west - BROW, cz - plot.rear - BROW, cx + plot.east + BROW, cz + plot.front + BROW, COARSE * coarser, COARSE_POINTS)
                 raster(coarse)
                 coarse.connect()
                 val mine = IntArray((fine?.bodies ?: 0) + 1); val whole = IntArray(mine.size)
@@ -362,6 +375,8 @@ internal class SnowCover private constructor(val parts: List<SnowPart>, private 
 
         /** Room round the house on the fine grid, metres. */
         private const val EDGE = 0.7
+        /** Room round the plot for its brow and the lip of snow on it. */
+        private const val BROW = Brow.MOST + 0.6
         /** The middle of the tiles' own height over the roof's plane. */
         private const val TILE_LIFT = 0.058
     }

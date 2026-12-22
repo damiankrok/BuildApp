@@ -72,6 +72,10 @@ internal class WorldMesh(
         return WorldMesh(positions, normals, colours, places, decks, sorted) to starts
     }
 
+    /** This mesh and [other] as one, this one's triangles first. */
+    fun with(other: WorldMesh) = WorldMesh(positions + other.positions, normals + other.normals, colours + other.colours, places + other.places,
+        decks + other.decks, indices + IntArray(other.indices.size) { other.indices[it] + vertexCount })
+
     companion object {
         /** Unit normals from the triangles themselves, each weighted by its area. */
         fun smoothNormals(p: FloatArray, idx: IntArray): FloatArray {

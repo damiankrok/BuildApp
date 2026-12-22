@@ -1,6 +1,7 @@
 package com.buildplan.preview.presentation
 
 import com.buildplan.preview.math.Bounds
+import com.buildplan.preview.math.Vec3
 import com.buildplan.preview.scene.GeometryPart
 import com.buildplan.preview.scene.ModelScene
 import com.buildplan.preview.scene.SceneObject
@@ -94,7 +95,7 @@ class Scenery(
         const val RUN_CLEAR_M = 1.2
         const val LAWN_BEYOND_M = 4.2
 
-        /** The base's thickness: what the model stands on, seen from the side. */
+        /** The base's thickness: where the island's rock counts its depth from. */
         const val BASE_THICK_M = 0.55
 
         const val PATH_WIDTH_M = 1.1
@@ -122,10 +123,7 @@ class Scenery(
             // To the far edge of an irregular plot, so a pocket the house hides gets its trees too.
             fun edge(theta: Double) = plot.farReach(0.0, 0.0, cos(theta), sin(theta))
             val items = ArrayList<SceneryItem>()
-            val base = if (plot.round) SceneryShapes.base(radius, plot = plot) else if (plot.irregular) SceneryShapes.lawn(plot) else listOf(
-                SceneryShapes.Builder(SceneryTone.GRASS).box(-plot.west, -0.07, -plot.rear, plot.east, 0.0, plot.front).build(),
-                SceneryShapes.Builder(SceneryTone.SOIL).box(-plot.west, -BASE_THICK_M, -plot.rear, plot.east, -0.07, plot.front).build(),
-            )
+            val base = SceneryShapes.base(Brow.of(plot))
             items.add(SceneryItem(SceneryKind.BASE, base, SceneryMotion.Still(cx, groundY, cz)))
             // The rock is a mesh of its own, made off this thread and drawn by `render.IslandRock`; the item says where it stands.
             items.add(SceneryItem(SceneryKind.CLIFF, emptyList(), SceneryMotion.Still(cx, groundY, cz)))
@@ -463,77 +461,65 @@ object SceneryShapes {
     private fun mesh(tone: SceneryTone, make: Builder.() -> Unit): SceneryMesh = Builder(tone).apply(make).build()
 
     /**
-     * The base: a disc of lawn of [radius], its rim rounded over into a side of soil
-     * [Scenery.BASE_THICK_M] deep — a model's base on a table. Its top is at the origin's height.
+     * The base: the lawn to its [Brow] and over it, with tufts leaning out, and under the turf enough soil to close it.
+     * What is seen below the turf belongs to the island ([FloatingIsland]). Its top is at the origin's height.
      */
-    internal fun base(radius: Double, sides: Int = 64, plot: Plot? = null): List<SceneryMesh> {
-        fun edge(t: Double, y: Double, inset: Double = 0.0) = doubleArrayOf(
-            (plot?.offsetX ?: 0.0) + ((plot?.width?.times(0.5) ?: radius)-inset)*cos(t), y,
-            (plot?.offsetZ ?: 0.0) + ((plot?.depth?.times(0.5) ?: radius)-inset)*sin(t))
-        fun normal(t: Double): DoubleArray {
-            val x = cos(t)/(plot?.width ?: 1.0)
-            val z = sin(t)/(plot?.depth ?: 1.0)
-            val n = hypot(x,z)
-            return doubleArrayOf(x/n, 0.0, z/n)
-        }
-        val round = 0.18
-        val thick = Scenery.BASE_THICK_M
-        val up = doubleArrayOf(0.0, 1.0, 0.0)
+    internal fun base(brow: Brow): List<SceneryMesh> {
+        val n = brow.size
+        fun Vec3.a(y: Double = this.y) = doubleArrayOf(x, y, z)
+        val up = Vec3.UP.a()
         val grass = mesh(SceneryTone.GRASS) {
-            for (i in 0 until sides) {
-                val t0 = 2.0 * PI * i / sides; val t1 = 2.0 * PI * (i + 1) / sides
-                val a = edge(t0, 0.0, round); val b = edge(t1, 0.0, round)
-                tri(doubleArrayOf(0.0, 0.0, 0.0), a, b, up, up, up)
-                // the rounded shoulder: lawn turning over the edge
-                val n0 = normal(t0); val n1 = normal(t1)
-                val c = edge(t1, -round); val d = edge(t0, -round)
-                tri(a, b, c, up, up, n1)
-                tri(a, c, d, up, n1, n0)
+            for ((a, b, c) in brow.level) tri(brow.ring[a].a(), brow.ring[b].a(), brow.ring[c].a(), up, up, up)
+            for (k in 1 until brow.rows.size) for (i in 0 until n) {
+                val j = (i + 1) % n
+                val top = brow.rows[k - 1]; val low = brow.rows[k]; val nt = brow.facing[k - 1]; val nl = brow.facing[k]
+                tri(top[i].a(), top[j].a(), low[i].a(), nt[i].a(), nt[j].a(), nl[i].a())
+                tri(top[j].a(), low[j].a(), low[i].a(), nt[j].a(), nl[j].a(), nl[i].a())
+            }
+            // Tufts, seen from outside only: most hang from the fringe in thick locks, some stand on the shoulder.
+            for (i in 0 until n) {
+                fun h(q: Int) = Scenery.hash01(i * 97 + q)
+                val hangs = h(1) < 0.46
+                if (!hangs && h(1) < 0.80) continue
+                val o = brow.out[i]
+                val side = Vec3(-o.z, 0.0, o.x)
+                val size = 0.7 + 0.6 * h(2)
+                val blades = if (hangs) 11 else 6
+                for (q in 0 until blades) {
+                    val s = (q + h(10 + q)) / blades * 2 - 1
+                    // Longest in the middle of the lock.
+                    val long = (if (hangs) 0.32 else 0.15) * size * (1 - 0.55 * s * s) * (0.55 + 0.9 * h(20 + q))
+                    val j = if (s < 0) (i + n - 1) % n else (i + 1) % n
+                    val row = if (hangs) 3 + q % 2 else 1
+                    val f = abs(s) * 0.65
+                    val foot = brow.rows[row][i] * (1 - f) + brow.rows[row][j] * f - o * 0.015
+                    val way = if (hangs) o * (0.18 + 0.30 * h(30 + q)) - Vec3.UP else o * (0.2 + 0.5 * h(30 + q)) + Vec3.UP * 0.8
+                    val across = if (((foot - brow.rows[row][i]) dot side) * s < 0) side * -1.0 else side
+                    val half = across * ((if (hangs) 0.019 else 0.012) * (0.8 + 0.6 * h(40 + q)))
+                    val tip = foot + (way + across * (s * (if (hangs) 0.12 else 0.7) + 0.5 * (h(60 + q) - 0.5))).normalized() * long
+                    // What stands is lit as the turf it grows from, what hangs is in its shade.
+                    val face = (if (hangs) o - Vec3.UP * (0.55 * h(50 + q) - 0.15) + across * s else brow.facing[1][i] + across * (0.35 * s)).normalized()
+                    tri((foot - half).a(), (foot + half).a(), tip.a(), face.a(), face.a(), face.a())
+                }
             }
         }
         val soil = mesh(SceneryTone.SOIL) {
             val down = doubleArrayOf(0.0, -1.0, 0.0)
-            for (i in 0 until sides) {
-                val t0 = 2.0 * PI * i / sides; val t1 = 2.0 * PI * (i + 1) / sides
-                val n0 = normal(t0); val n1 = normal(t1)
-                val a = edge(t0, -round); val b = edge(t1, -round)
-                val c = edge(t1, -thick); val d = edge(t0, -thick)
-                tri(a, b, c, n0, n1, n1)
-                tri(a, c, d, n0, n1, n0)
-                tri(doubleArrayOf(0.0, -thick, 0.0), d, c, down, down, down)
+            for ((a, b, c) in brow.level) tri(brow.ring[a].a(-SOD_M), brow.ring[b].a(-SOD_M), brow.ring[c].a(-SOD_M), down, down, down)
+            val fringe = brow.rows.last()
+            for (i in 0 until n) {
+                val j = (i + 1) % n
+                tri(fringe[i].a(), fringe[j].a(), brow.ring[i].a(-SOD_M), down, down, down)
+                tri(fringe[j].a(), brow.ring[j].a(-SOD_M), brow.ring[i].a(-SOD_M), down, down, down)
             }
         }
         return listOf(grass, soil)
     }
 
-    /** The lawn of a plot with cuts: the same thin sod over soil as the plain rectangle, on the plot's own corners. */
-    internal fun lawn(plot: Plot): List<SceneryMesh> {
-        val ring = plot.outline()
-        val up = doubleArrayOf(0.0, 1.0, 0.0)
-        val down = doubleArrayOf(0.0, -1.0, 0.0)
-        val faces = triangles(ring)
-        fun at(i: Int, y: Double) = ring[i % ring.size].let { doubleArrayOf(it.x, y, it.z) }
-        fun Builder.sheet(y: Double, n: DoubleArray) {
-            for ((a, b, c) in faces) tri(at(a, y), at(b, y), at(c, y), n, n, n)
-        }
-        fun Builder.skirt(top: Double, foot: Double) {
-            for (i in ring.indices) {
-                val d = (ring[(i+1) % ring.size] - ring[i]).normalized()
-                val n = doubleArrayOf(d.z, 0.0, -d.x)
-                tri(at(i, top), at(i+1, top), at(i+1, foot), n, n, n)
-                tri(at(i, top), at(i+1, foot), at(i, foot), n, n, n)
-            }
-        }
-        return listOf(
-            mesh(SceneryTone.GRASS) { sheet(0.0, up); skirt(0.0, -SOD_M) },
-            mesh(SceneryTone.SOIL) { skirt(-SOD_M, -Scenery.BASE_THICK_M); sheet(-Scenery.BASE_THICK_M, down) },
-        )
-    }
-
-    private const val SOD_M = 0.07
+    private const val SOD_M = 0.11
 
     /** A simple polygon in plan cut into triangles between its own corners, so no seam runs across the lawn. */
-    internal fun triangles(ring: List<com.buildplan.preview.math.Vec3>): List<IntArray> {
+    internal fun triangles(ring: List<Vec3>): List<IntArray> {
         val left = ring.indices.toMutableList()
         fun turn(a: Int, b: Int, c: Int) = (ring[b].x-ring[a].x)*(ring[c].z-ring[a].z) - (ring[b].z-ring[a].z)*(ring[c].x-ring[a].x)
         val out = ArrayList<IntArray>(ring.size - 2)
