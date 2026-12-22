@@ -22,11 +22,17 @@ material {
         { type : float4, name : plain },
         { type : float, name : lawn },
         { type : float, name : snow },
-        { type : float3, name : hue }
+        { type : float3, name : hue },
+        // How wet the ground is, and the water standing on it (`puddle.glsl`).
+        { type : float, name : wet },
+        { type : float4, name : pool },
+        { type : float4, name : basinPlan },
+        { type : sampler2d, name : basin }
     ]
 }
 
 fragment {
+#include "puddle.glsl"
     void material(inout MaterialInputs material) {
         highp vec3 p = getUserWorldPosition();
         vec3 n = normalize(getWorldGeometricNormalVector());
@@ -83,13 +89,25 @@ fragment {
         // Dug earth has some of the clay in it.
         base = mix(base, base * vec3(1.22, 1.06, 0.92) + vec3(0.022, 0.011, 0.004), mark.g * (1.0 - inClay) * 0.75);
 
-        // Rain stands only in the low corner of the pit; the plot is graded, so it runs off.
+        // Rain stands in the low corner of the pit, and in the hollows a graded plot still has.
         float low =
             floor_ * smoothstep(0.23, 0.18, macro + (c.b - 0.5) * 0.05);
-        low = clamp(low, 0.0, 1.0) * (1.0 - materialParams.snow);
+        low = clamp(low, 0.0, 1.0) * (1.0 - materialParams.snow) * smoothstep(0.2, 0.8, materialParams.wet);
         float damp = clamp(low * 2.0, 0.0, 1.0);
+        vec2 bend = vec2(0.0);
+        if (materialParams.pool.x > 0.0 && bare > 0.5) {
+            float deep = texture(materialParams_basin, (p.xz - materialParams.basinPlan.xy) * materialParams.basinPlan.zw).r;
+            vec2 stands = standing(deep, materialParams.pool.x, (c.b - 0.5) * 0.10 + (grit.b - 0.5) * 0.05 * near);
+            low = max(low, stands.x);
+            damp = max(damp, stands.y * 0.8);
+        }
+        if (low > 0.01 && materialParams.pool.z > 0.0) bend = rings(p.xz, materialParams.pool.y, materialParams.pool.z, max(fwidth(p.x), fwidth(p.z))) * 0.16 * low;
+        damp = max(damp, materialParams.wet * smoothstep(-0.1, 0.5, n.y) * (0.45 + 0.45 * macro) * (1.0 - materialParams.snow));
         base *= 1.0 - 0.55 * damp;
         slope *= 1.0 - low;
+        slope.xz += bend;
+        // Muddy water: brown where it is shallow, dark where it is not.
+        base = mix(base, base * 0.7 + vec3(0.012, 0.009, 0.006), low);
 
         vec3 turf = materialParams.grass * (0.80 + 0.40 * c.b) * (0.9 + 0.2 * macro);
         float lawn = level * (1.0 - mark.g) * materialParams.lawn;
@@ -110,7 +128,7 @@ fragment {
         material.baseColor = vec4(base, 1.0);
         material.roughness = mix(mix(0.96, 0.55, damp), 0.08, low);
         material.metallic = 0.0;
-        material.reflectance = mix(0.32, 0.5, low);
+        material.reflectance = mix(mix(0.32, 0.5, damp), 0.95, low);
         material.ambientOcclusion = mix(1.0, 0.45 + 0.55 * height, 0.55 * (1.0 - low)) * (0.55 + 0.45 * mark.b);
     }
 }

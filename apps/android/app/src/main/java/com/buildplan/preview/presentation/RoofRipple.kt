@@ -1,6 +1,7 @@
 package com.buildplan.preview.presentation
 
 import com.buildplan.preview.math.Bounds
+import kotlin.math.sin
 
 /** A travelling, curved crest. Unlike assembly, the roof and every tile remain visible throughout. */
 internal object RoofRipple {
@@ -27,6 +28,13 @@ internal object RoofRipple {
         val far = if (x) bounds.max.x else bounds.max.z
         return (far + 4.55 - (far - near + 9.1) * progress).toFloat()
     }
+
+    /** How far ([x], [z]) lies behind the winding crest at [front], metres: `crestDistance` in `technical.mat`. */
+    fun crest(bounds: Bounds, x: Double, z: Double, front: Double): Double {
+        val along = bounds.size.x > bounds.size.z
+        val across = if (along) z else x
+        return (if (along) x else z) - front + 1.36 * sin(1.08 * across + 0.19 * front) + 0.53 * sin(2.31 * across - 0.28 * front) + 0.24 * sin(3.75 * across + 0.16 * front)
+    }
 }
 
 /** One shared GPU draw, up to five independent crests. Rapid taps wait their
@@ -44,6 +52,8 @@ internal class RoofWaves {
         while (starts.isNotEmpty() && now - starts.first() >= RoofRipple.DURATION_MS) starts.removeFirst()
         return progress(0, now)
     }
+    /** When crest [i] sets off, on the frame clock; null when there is none. */
+    fun start(i: Int): Long? = starts.getOrNull(i)
     private fun progress(i: Int, now: Long) = starts.getOrNull(i)?.let { RoofRipple.manual(now - it) } ?: RoofRipple.REST
     fun front(bounds: Bounds, i: Int, now: Long): Float {
         val p = progress(i, now)

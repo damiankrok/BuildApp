@@ -16,7 +16,8 @@ material {
         { type : float3, name : above },
         { type : float3, name : below },
         { type : float4, name : deck },
-        { type : float, name : snow }
+        { type : float, name : snow },
+        { type : float, name : wet }
     ]
 }
 vertex {
@@ -39,6 +40,8 @@ fragment {
         float front = clamp(nl * 0.8 + 0.2, 0.0, 1.0) * smoothstep(0.1, 0.7, c.a);
         float back = clamp(-nl * 0.5 + 0.25, 0.0, 1.0) * 0.35 * t.r * c.a;
         vec3 light = albedo * (materialParams.sunlight * (front + back * vec3(1.15, 1.1, 0.35)) + skyLight(n) * c.a);
+        // Rain on a leaf: darker, with the sky on its upper side.
+        light = light * (1.0 - 0.24 * materialParams.wet) + materialParams.above * (0.10 * materialParams.wet * c.a * t.r * smoothstep(0.1, 0.8, n.y));
         float m = mist(getUserWorldPosition().y, variable_facing.w, t.r);
         material.baseColor = vec4(mix(light, mistLight(), m), t.a);
     }

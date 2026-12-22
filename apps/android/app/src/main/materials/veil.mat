@@ -1,0 +1,122 @@
+// What hangs in the air where a roof's wave passes: snow powder, water drops and the mist between them
+// (`presentation.RoofBurst`). Squares facing the eye, one draw a wave, no picture.
+//   custom3 = which (0 powder or mist, 1 a drop; between them a puff that starts near a landing), weight, growth, number
+material {
+    name : veil,
+    shadingModel : unlit,
+    blending : transparent,
+    depthWrite : false,
+    culling : none,
+    requires : [ custom0, custom1, custom2, custom3 ],
+    variables : [ puff, look ],
+    parameters : [
+        // x: seconds since the wave set off. y: the size. z: nothing leaves later than this. w: 0 snow, 1 water.
+        { type : float4, name : burst, precision : high },
+        // The air the light pieces drift with (`RoofBurst.wind`).
+        { type : float3, name : wind },
+        { type : float3, name : sunlight },
+        { type : float3, name : above },
+        { type : float3, name : toSun },
+        // The height of the lawn: a cloud thins out above it instead of being cut by it.
+        { type : float, name : ground, precision : high }
+    ]
+}
+vertex {
+#include "burst.glsl"
+    void materialVertex(inout MaterialVertexInputs material) {
+        highp vec4 from = getCustom0();
+        vec4 thrown = getCustom1();
+        highp vec4 way = getCustom2();
+        vec4 own = getCustom3();
+        highp float t = materialParams.burst.x - from.w;
+        material.puff = vec4(0.0);
+        material.look = vec4(0.0);
+        if (t <= 0.0 || from.w > materialParams.burst.z || t >= way.z) {
+            material.worldPosition.xyz = vec3(0.0);
+            return;
+        }
+        float life = t / way.z;
+        highp vec3 at = flight(from.xyz, thrown.xyz, thrown.w, own.y, t);
+        highp vec3 middle = material.worldPosition.xyz + at - getPosition().xyz;
+        vec2 corner = getPosition().xy;
+        highp mat4 view = getWorldFromViewMatrix();
+        vec3 right = view[0].xyz;
+        vec3 up = view[1].xyz;
+        vec3 toEye = normalize(getWorldCameraPosition() - middle);
+        float size = way.w * materialParams.burst.y;
+        if (own.x > 0.9) {
+            // A drop: drawn out along its way across the picture.
+            vec3 v = speedAt(thrown.xyz, thrown.w, own.y, t);
+            vec3 along = v - toEye * dot(v, toEye);
+            float pace = length(along);
+            along = pace > 0.05 ? along / pace : up;
+            vec3 wide = cross(along, toEye);
+            float thin = length(middle - getWorldCameraPosition()) * 0.0010 / getClipFromViewMatrix()[1][1];
+            float seen = min(1.0, size / thin);
+            size = max(size, thin);
+            material.worldPosition.xyz = middle + (wide * corner.x + along * corner.y * (1.0 + 0.55 * pace)) * size;
+            material.puff = vec4(corner, 1.0, own.w);
+            material.look = vec4(0.45 + 0.55 * seen, 0.0, 0.0, 0.0);
+        } else {
+            float grown = size * (1.0 + own.z * (2.6 * life + 0.8 * sqrt(life)));
+            // A puff swells upwards off the ground it came from.
+            if (own.x > 0.5) middle.y += 0.55 * grown;
+            float turn = own.w * 6.283 + life * (own.w - 0.5) * 1.6;
+            vec2 q = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * corner;
+            material.worldPosition.xyz = middle + (right * q.x + up * q.y) * grown + toEye * (0.12 + 0.45 * grown);
+            material.puff = vec4(corner, 0.0, own.w);
+            // Light seen through powder is brightest towards the sun.
+            float through = max(dot(-toEye, materialParams.toSun), 0.0);
+            material.look = vec4(smoothstep(0.0, 0.10, life) * (1.0 - smoothstep(0.25, 1.0, life)), through * through, life,
+                getUserWorldFromWorldMatrix()[3].y + material.worldPosition.y - materialParams.ground);
+        }
+    }
+}
+fragment {
+    float hash2(highp vec2 i) { return fract(sin(dot(i, vec2(127.1, 311.7))) * 43758.5453); }
+    float lumps(highp vec2 x) {
+        highp vec2 i = floor(x);
+        vec2 f = fract(x);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash2(i), hash2(i + vec2(1.0, 0.0)), f.x), mix(hash2(i + vec2(0.0, 1.0)), hash2(i + vec2(1.0, 1.0)), f.x), f.y);
+    }
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        vec4 q = variable_puff;
+        vec4 look = variable_look;
+        float water = materialParams.burst.w;
+        float r2 = dot(q.xy, q.xy);
+        if (q.z > 0.5) {
+            // Clear in the middle, bright where its rim gathers the sky.
+            float body = 1.0 - smoothstep(0.55, 1.0, r2);
+            float rim = smoothstep(0.15, 0.8, r2);
+            float glint = 1.0 - smoothstep(0.0, 0.18, dot(q.xy - vec2(-0.25, 0.35), q.xy - vec2(-0.25, 0.35)));
+            float a = body * (0.34 + 0.36 * rim + 0.6 * glint) * look.x;
+            vec3 c = materialParams.above * (1.05 + 0.5 * rim) + (materialParams.sunlight + materialParams.above) * glint * 1.3;
+            material.baseColor = vec4(c * a, a);
+            return;
+        }
+        // Three sizes of cloud, each turned against the last so no grid shows, thinned to threads towards its edge.
+        highp vec2 at = q.xy * 1.35 + q.w * 57.0;
+        vec2 warp = vec2(lumps(at * 1.3 + 3.1), lumps(at * 1.3 + 9.7)) - 0.5;
+        at += warp * 0.55 + vec2(0.0, look.z * 0.7);
+        const mat2 TURN = mat2(1.44, 1.72, -1.72, 1.44);
+        highp vec2 b = TURN * at;
+        highp vec2 c = TURN * b;
+        float wisp = lumps(at) * 0.46 + lumps(b) * 0.30 + lumps(c) * 0.24;
+        float edge = max(0.0, 1.0 - r2 * 1.05 - (0.5 - wisp) * 1.5 * r2);
+        float density = edge * edge * smoothstep(0.26, 0.78, wisp) * smoothstep(0.0, 0.6, look.w);
+        float a = clamp(density * look.x * mix(0.80, 0.34, water), 0.0, 1.0);
+        if (water < 0.5) {
+            // And hundreds of specks too small to be pieces of their own.
+            highp vec2 g = (TURN * q.xy) * 5.5 + q.w * 31.0;
+            vec2 cell = floor(g);
+            vec2 off = fract(g) - 0.25 - 0.5 * vec2(hash2(cell), hash2(cell + 7.0));
+            float large = hash2(cell + 19.0);
+            float speck = 1.0 - smoothstep(0.03, 0.05 + 0.11 * large * large, length(off));
+            a = max(a, speck * step(0.35, large) * look.x * smoothstep(1.0, 0.45, r2) * 0.85);
+        }
+        vec3 light = materialParams.sunlight * mix(0.50 + 0.85 * look.y, 0.30 + 1.1 * look.y, water) + materialParams.above * mix(0.92, 0.92, water);
+        material.baseColor = vec4(light * mix(vec3(0.95, 0.97, 1.0), vec3(0.92, 0.97, 1.0), water) * a, a);
+    }
+}

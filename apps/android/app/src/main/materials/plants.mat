@@ -16,6 +16,7 @@ material {
         // x: the wind's clock, seconds; every wave below comes round in 200 pi of them. y: its strength (0 stands still).
         { type : float2, name : wind, precision : high },
         { type : float, name : snow },
+        { type : float, name : wet },
         // The storybook look: richer and lighter colours, as the house's own are repainted.
         { type : float, name : storybook },
         // A wash over the plant in hand: colour and amount.
@@ -57,8 +58,11 @@ fragment {
         // The sky a leaf cannot see darkens the sun on it as well: deep in a crown there is little of either.
         material.baseColor = vec4(s * (0.72 + 0.28 * c.a), 1.0);
         material.ambientOcclusion = 0.25 + 0.75 * c.a;
-        material.roughness = 0.78;
+        // Rain lies on what looks up: a leaf goes darker and catches the sky.
+        float wet = materialParams.wet * (0.35 + 0.65 * c.a);
+        material.baseColor.rgb *= 1.0 - 0.22 * wet;
+        material.roughness = mix(0.78, 0.34, wet);
         material.metallic = 0.0;
-        material.reflectance = 0.28;
+        material.reflectance = mix(0.28, 0.55, wet);
     }
 }

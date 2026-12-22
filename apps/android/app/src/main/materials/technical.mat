@@ -82,7 +82,12 @@ material {
         { type : float4, name : roomSlice },
         { type : float4, name : sconce },
         { type : float, name : postRadius },
-        { type : float, name : roomGain }
+        { type : float, name : roomGain },
+        // Rain (CINEMATIC): how wet, how much darker that is, how rough wet leaves it, and 1 where a room may lie behind.
+        { type : float4, name : wet },
+        { type : float4, name : pool },
+        { type : float4, name : basinPlan },
+        { type : sampler2d, name : basin }
     ]
 }
 
@@ -205,6 +210,7 @@ vertex {
 }
 
 fragment {
+#include "puddle.glsl"
     // The crest winds around the slope. Its phase evolves as it travels, so a whole
     // column never jumps together. The attic light uses the same function in the fragment stage.
     highp float crestDistance(highp vec2 p, highp vec4 r) {
@@ -250,6 +256,37 @@ fragment {
     }
 
     void material(inout MaterialInputs material) {
+        // How wet this point is, and how much water stands on it: the rings in it bend the light, so before all else.
+        float damp = 0.0;
+        vec2 water = vec2(0.0);
+        if (materialParams.wet.x > 0.0) {
+            highp vec3 p = getUserWorldPosition();
+            float up = getWorldGeometricNormalVector().y;
+            // Rain falls on what looks up, runs down what stands, and never reaches what looks down.
+            damp = materialParams.wet.x * mix(0.30, 1.0, smoothstep(0.05, 0.60, up)) * smoothstep(-0.35, -0.02, up);
+#if !defined(PIECES)
+            if (materialParams.wet.w > 0.5) {
+                // The same little plan of the rooms the lamps use: a face with a room before it is indoors.
+                highp vec4 rect = materialParams.roomProjection;
+                highp vec2 uv = (p.xz + getWorldGeometricNormalVector().xz * 0.09 - rect.xy) * rect.zw;
+                uv.y = (materialParams.roomSlice.x + clamp(uv.y, 0.004, 0.996)) * materialParams.roomSlice.y;
+                damp *= 1.0 - smoothstep(0.10, 0.40, texture(materialParams_roomLight, uv).g);
+                // The top of a wall is only seen when the roof is off, and then the house is a model on a table.
+                damp *= 1.0 - smoothstep(0.5, 0.8, up);
+            }
+#endif
+            if (materialParams.pool.x > 0.0 && up > 0.9) {
+                float deep = texture(materialParams_basin, (p.xz - materialParams.basinPlan.xy) * materialParams.basinPlan.zw).r;
+                float pixel = max(fwidth(p.x), fwidth(p.z));
+                float ragged = (vnoise(vec3(p.x * 3.7, 0.0, p.z * 3.7)) - 0.5) * 0.07 + (vnoise(vec3(p.x * 13.0, 4.0, p.z * 13.0)) - 0.5) * 0.035 * (1.0 - smoothstep(0.02, 0.08, pixel));
+                water = standing(deep, materialParams.pool.x, ragged);
+                if (water.x > 0.01) {
+                    vec2 slope = rings(p.xz, materialParams.pool.y, materialParams.pool.z, pixel) * 0.16 * step(0.001, materialParams.pool.z);
+                    slope += (vec2(vnoise(vec3(p.x * 5.0, materialParams.pool.y * 0.7, p.z * 5.0)), vnoise(vec3(p.x * 5.0 + 9.0, materialParams.pool.y * 0.7, p.z * 5.0))) - 0.5) * 0.02;
+                    material.normal = normalize(normalize(vec3(-slope.x, 1.0, -slope.y) * vec3(water.x, 1.0, water.x)) * getWorldTangentFrame());
+                }
+            }
+        }
         prepareMaterial(material);
         vec4 base = materialParams.baseColor;
         float rough = materialParams.roughness;
@@ -449,10 +486,29 @@ fragment {
             float facing = clamp(abs(dot(nn, getWorldViewVector())), 0.0, 1.0);
             glow += pow(1.0 - facing, 3.0) * st.y * vec3(1.2, 0.95, 0.65);
         }
+        float shine = materialParams.reflectance;
+        if (damp > 0.0) {
+            highp vec3 p = getUserWorldPosition();
+            // Never evenly wet: every tile holds its own film, and on the rest it lies in broad patches.
+#if defined(PIECES)
+            float film = 0.75 * hash1(getUV1().y * 173.0) + 0.25 * vnoise(p * 2.3);
+#else
+            float film = 0.6 * vnoise(p * 1.1) + 0.4 * vnoise(p * 4.3);
+#endif
+            damp = clamp(damp * (0.80 + 0.35 * film) + 0.35 * water.y * step(0.001, damp), 0.0, 1.0);
+            base.rgb *= mix(vec3(1.0), vec3(1.0 - materialParams.wet.y) * vec3(0.97, 0.99, 1.03), damp);
+            rough = mix(rough, materialParams.wet.z + 0.22 * (1.0 - film), damp);
+            shine = mix(shine, 0.62, damp);
+            // Still water: the ground goes dark under it and the sky lies on it.
+            base.rgb = mix(base.rgb, base.rgb * 0.34 + vec3(0.010, 0.012, 0.012), water.x);
+            rough = mix(rough, 0.05, water.x);
+            shine = mix(shine, 0.95, water.x);
+            glow *= 1.0 + 0.9 * water.x;
+        }
         material.baseColor = base;
         material.roughness = rough;
-        material.metallic = materialParams.metallic;
-        material.reflectance = materialParams.reflectance;
+        material.metallic = materialParams.metallic * (1.0 - water.x);
+        material.reflectance = shine;
         material.emissive = vec4(glow, 0.0);
     }
 }

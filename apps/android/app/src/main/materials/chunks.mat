@@ -1,0 +1,94 @@
+// Snow thrown off a roof by its tiles' wave: broken pieces and crumbs (`presentation.RoofBurst`). One draw a wave.
+//
+// Every vertex knows its piece's whole way from the start, so the vertex stage puts it there from one clock. Blended
+// though nearly always solid: that keeps the pieces out of the pass that answers a touch and shades the corners, and
+// they still hide one another because they write depth.
+material {
+    name : chunks,
+    shadingModel : unlit,
+    blending : transparent,
+    depthWrite : true,
+    culling : back,
+    requires : [ color, custom0, custom1, custom2, custom3 ],
+    variables : [ grain, face ],
+    parameters : [
+        // x: seconds since the wave set off. y: how large the pieces are. z: the wave was cut short here; nothing leaves later.
+        { type : float4, name : burst, precision : high },
+        // The air the light pieces drift with (`RoofBurst.wind`).
+        { type : float3, name : wind },
+        { type : float3, name : sunlight },
+        { type : float3, name : above },
+        { type : float3, name : below },
+        { type : float3, name : toSun }
+    ]
+}
+vertex {
+#include "burst.glsl"
+    void materialVertex(inout MaterialVertexInputs material) {
+        highp vec4 from = getCustom0();
+        vec4 thrown = getCustom1();
+        highp vec4 way = getCustom2();
+        vec4 slope = getCustom3();
+        highp float t = materialParams.burst.x - from.w;
+        if (t <= 0.0 || from.w > materialParams.burst.z || t >= way.z + 0.22) {
+            // Not thrown yet, or gone: no size, no pixels.
+            material.worldPosition.xyz = vec3(0.0);
+            material.grain = vec4(0.0);
+            material.face = vec4(0.0);
+            return;
+        }
+        float gone = clamp((t - way.z) / 0.22, 0.0, 1.0);
+        highp float s = min(t, way.z);
+        highp vec3 at = flight(from.xyz, thrown.xyz, thrown.w, 1.0, min(s, way.x));
+        if (s > way.x) {
+            vec3 n = normalize(slope.xyz);
+            vec3 d = normalize(vec3(n.x * n.y, n.y * n.y - 1.0, n.z * n.y));
+            vec3 across = cross(n, d);
+            vec3 hit = speedAt(thrown.xyz, thrown.w, 1.0, way.x);
+            float along = max(0.35, dot(hit, d) * 0.7);
+            float aside = dot(hit, across) * 0.35;
+            highp float on = min(s, way.y) - way.x;
+            at += d * (along * on + 3.0 * on * on) + across * (aside * on);
+            if (s > way.y) at = flight(at, d * (along + 6.0 * on) + across * aside, thrown.w, 1.0, s - way.y);
+        }
+        // It tumbles in the air and lies calmer on the slope.
+        float number = slope.w;
+        vec3 axis = normalize(vec3(sin(number * 91.7), 0.35 * cos(number * 57.3), cos(number * 131.1)) + vec3(0.001));
+        float calm = clamp(s, way.x, way.y) - way.x;
+        float angle = number * 40.0 + (s - 0.72 * calm) * (1.4 + 6.0 * fract(number * 17.31)) * (0.09 / (0.06 + way.w) + 0.35);
+        float c = cos(angle);
+        float q = sin(angle);
+        vec3 local = getPosition().xyz;
+        vec3 turned = local * c + cross(axis, local) * q + axis * (dot(axis, local) * (1.0 - c));
+        vec3 n = material.color.xyz * 2.0 - 1.0;
+        material.face = vec4(n * c + cross(axis, n) * q + axis * (dot(axis, n) * (1.0 - c)), 0.0);
+        // Far away the smallest crumbs stay a speck instead of flickering out.
+        highp vec3 middle = material.worldPosition.xyz + at - getPosition().xyz;
+        float far = length(middle - getWorldCameraPosition()) * 0.0012 / getClipFromViewMatrix()[1][1];
+        float size = materialParams.burst.y * smoothstep(0.0, 0.05, t) * (1.0 - gone * gone);
+        size *= max(1.0, far / (way.w * materialParams.burst.y));
+        turned.y *= 1.0 - 0.55 * gone;
+        material.worldPosition.xyz = middle + turned * size;
+        material.grain = vec4(local / way.w * 3.0 + number * 31.0, 1.0 - gone);
+    }
+}
+fragment {
+    float hash3(highp vec3 i) { return fract(sin(dot(i, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+    float lumps(highp vec3 x) {
+        highp vec3 i = floor(x);
+        vec3 f = fract(x);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(mix(hash3(i), hash3(i + vec3(1.0, 0.0, 0.0)), f.x), mix(hash3(i + vec3(0.0, 1.0, 0.0)), hash3(i + vec3(1.0, 1.0, 0.0)), f.x), f.y),
+            mix(mix(hash3(i + vec3(0.0, 0.0, 1.0)), hash3(i + vec3(1.0, 0.0, 1.0)), f.x), mix(hash3(i + vec3(0.0, 1.0, 1.0)), hash3(i + vec3(1.0, 1.0, 1.0)), f.x), f.y), f.z);
+    }
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        vec4 g = variable_grain;
+        float soft = lumps(g.xyz * 1.5) * 0.6 + lumps(g.xyz * 4.1) * 0.4;
+        vec3 n = normalize(variable_face.xyz + (vec3(lumps(g.xyz * 2.9 + 5.0), lumps(g.xyz * 2.9 + 11.0), lumps(g.xyz * 2.9 + 17.0)) - 0.5) * 0.9);
+        // Light goes into snow and comes out all round: the side away from the sun is pale blue, never the grey of a stone.
+        float sun = 0.40 + 0.60 * clamp(dot(n, materialParams.toSun) * 0.72 + 0.28, 0.0, 1.0);
+        vec3 light = materialParams.sunlight * sun + mix(materialParams.below, materialParams.above, n.y * 0.35 + 0.65);
+        material.baseColor = vec4(vec3(0.88, 0.91, 0.95) * (0.84 + 0.20 * soft) * light, 1.0);
+    }
+}
