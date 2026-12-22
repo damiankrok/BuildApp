@@ -255,7 +255,10 @@ internal fun HouseStatistics(
         val compact = maxHeight < 498.dp
         val panelWidth = if (side) minOf(maxWidth * 0.47f, 450.dp) else 0.dp
         val scale = LocalDensity.current.fontScale
-        SpendingDrawing(model, pie, if (projected) slices else emptyList(), rooms, focus.roomId, storey?.floorElevation(scene), roomTotals)
+        // The ring on the ground leaves with the glass it belongs to.
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = smoothstep(reveal.value) }) {
+            SpendingDrawing(model, pie, if (projected) slices else emptyList(), rooms, focus.roomId, storey?.floorElevation(scene), roomTotals)
+        }
         Column(
             Modifier.align(Alignment.TopCenter).graphicsLayer {
                 alpha = smoothstep(reveal.value)

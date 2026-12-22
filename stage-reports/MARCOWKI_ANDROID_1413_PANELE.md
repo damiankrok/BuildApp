@@ -34,3 +34,10 @@ Liczby pikseli są wyliczone, nie zmierzone na telefonie.
 - Czas klatki na S25 Ultra nie był mierzony. ANR-ów z 1411 nie można uznać za rozwiązane bez telefonu.
 - Przejście ruch → spoczynek zmienia rozdzielczość obrazu 3D po 160 ms; na ekranie o dużej gęstości nie powinno być widoczne, do sprawdzenia.
 - `run-as` nie działa na APK bez `debuggable`.
+
+## Sprawdzenie
+
+- 820 testów JVM: 817 przeszło, 3 pominięte, 0 błędów. Lint 0 błędów. Testy urządzeniowe się kompilują, nie były uruchamiane.
+- Emulator Android 10 (bez akceleracji): z ręcznie wpisanym `guestModeV2=true` wersja 1413 startuje z kosztami, zapis znika. Przytrzymanie logo otwiera listę domów. Wygląd modelu, powrót do listy, zamknięcie i statystyki przechodzą.
+- Na tym emulatorze okno czasem przestaje się odświeżać po zamknięciu statystyk (`OpenGLRenderer: reserveNext failed`). Tak samo zachowuje się 1412, więc to nie skutek tego wydania; na telefonie niesprawdzone.
+- Płynności animacji w trakcie ruchu nie dało się ocenić na emulatorze.

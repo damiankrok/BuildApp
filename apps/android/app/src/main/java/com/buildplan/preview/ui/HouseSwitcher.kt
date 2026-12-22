@@ -209,7 +209,7 @@ private fun LooksPage(preview: PreviewViewModel, height: Dp, onBack: () -> Unit,
     var family by rememberSaveable { mutableStateOf(preview.chosenLook.family) }
     val title = stringResource(R.string.tools_look)
     val scroll = rememberScrollState()
-    LaunchedEffect(family) { scroll.scrollTo(0) }
+    LaunchedEffect(family) { if (preview.chosenLook.family != family) scroll.scrollTo(0) }
     Column(Modifier.fillMaxWidth().height(height).semantics { paneTitle = title }) {
         Row(Modifier.fillMaxWidth().heightIn(min = Sizes.touch), verticalAlignment = Alignment.CenterVertically) {
             val back = stringResource(R.string.switcher_back)
