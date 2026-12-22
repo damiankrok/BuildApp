@@ -78,6 +78,7 @@ function openingAboveTop(model: CanonicalBuildingModel, before?: CanonicalBuildi
 function runIntoOpenings(model: CanonicalBuildingModel, before?: CanonicalBuildingModel): Array<{ opening: string; names: [string, string] }> {
   const out: Array<{ opening: string; names: [string, string] }> = []
   const still = untouched(before, model)
+  const corners = new Set(model.wallJunctions.flatMap((j) => (j.kind === 'CORNER' ? [`${j.a.wallId}:${j.a.end}`, `${j.b.wallId}:${j.b.end}`] : [])))
   const lines = new Map(model.walls.map((w) => [w.id, lineOfWall(w)]))
   for (const o of model.openings) {
     for (const leaf of openingLeaves(o)) {
@@ -89,7 +90,9 @@ function runIntoOpenings(model: CanonicalBuildingModel, before?: CanonicalBuildi
         if (w.id === h.id || w.levelId !== h.levelId || (asWas && still(w.id))) continue
         const k = lines.get(w.id)!
         if (Math.abs(dotOf(l.u, k.u)) > 1e-6) continue
-        for (const p of [w.start, w.end]) {
+        for (const [end, p] of [['START', w.start], ['END', w.end]] as const) {
+          // at a corner the walls' own joint says what is free
+          if (corners.has(`${w.id}:${end}`)) continue
           const s = outOf(l, p)
           if (s > 0.05 || s < -h.thickness - 0.05) continue
           const t = alongOf(l, p)

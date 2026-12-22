@@ -9,7 +9,7 @@ import { alongOf, lineOfWall, outOf, pointAt, tidy } from './plan.js'
 import type { EditHandle, EditParam, Vec3 } from './protocol.js'
 import { lengthOf, refusal } from './wall-push.js'
 
-const LEAST_M = 0.2
+const LEAST_M = 0.1
 const STEP_M = 0.05
 const mm = (v: number): number => Math.round(v * 1000) / 1000
 
