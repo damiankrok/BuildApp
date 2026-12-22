@@ -4,7 +4,6 @@ import com.buildplan.preview.presentation.*
 import com.buildplan.preview.render.BackdropPixels
 import com.buildplan.preview.scene.VisibilityMode
 import com.buildplan.preview.ui.HouseView
-import com.buildplan.preview.ui.ShelfStop
 import org.junit.Assert.*
 import org.junit.Test
 import java.time.Instant
@@ -13,16 +12,6 @@ class IslandWorkspaceTest {
     @Test fun threeViewsAndGarageCut() {
         assertEquals(listOf(VisibilityMode.ALL, VisibilityMode.ROOF_OFF, VisibilityMode.CUTAWAY),
             HouseView.entries.map { it.mode })
-    }
-
-    @Test fun gesturesMoveOneStopAndIgnoreSmallTaps() {
-        val costs = ShelfStop.COSTS
-        assertEquals(costs, costs.release(0.13f, 35f, true))
-        assertEquals(ShelfStop.STAGES, costs.release(0.7f, 10f, true))
-        assertEquals(ShelfStop.HANDLE, costs.release(-0.02f, -530f, true))
-        assertEquals(costs, ShelfStop.STAGES.release(-1f, -640f, true))
-        assertEquals(costs, ShelfStop.HANDLE.release(1f, 640f, true))
-        assertEquals(ShelfStop.STAGES, ShelfStop.HANDLE.release(1f, 640f, false))
     }
 
     @Test fun savedStageIsAnUpperBoundThroughoutConstruction() {

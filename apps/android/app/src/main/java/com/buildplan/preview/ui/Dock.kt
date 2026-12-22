@@ -18,7 +18,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -50,7 +54,6 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -429,7 +432,10 @@ internal fun PanelTop(icon: ImageVector, title: String, onClose: () -> Unit, sup
 
 internal fun areaValue(m2: Double): String = String.format(java.util.Locale.ROOT, "%.1f", m2).replace('.', ',')
 
-/** Unfold the button into a bare track. Only the explicit list action opens the editor. */
+/**
+ * The stages in the shelf's own glass (1417): the axis unfolds out of the look it was pulled up from. Only the
+ * explicit list action opens the editor, in the same glass grown taller.
+ */
 @Composable
 internal fun StageStrip(
     progress: ProgressViewModel,
@@ -445,9 +451,7 @@ internal fun StageStrip(
     BackHandler(enabled = listOpen && active) { listOpen = false }
     val pane = stringResource(R.string.stages_panel_title)
     if (view == null) {
-        GlassSurface(modifier, tint = Palette.GlassNight, bright = LocalSceneBright.current) {
-            PanelTop(ShellIcons.stages, stringResource(R.string.house_loading), onClose)
-        }
+        PanelTop(ShellIcons.stages, stringResource(R.string.house_loading), onClose)
         return
     }
     val names = stopNames(view.stages)
@@ -469,19 +473,6 @@ internal fun StageStrip(
         progress.returnToNow()
         playing = false
     }
-    if (listOpen) {
-        GlassSurface(modifier, shape = RoundedCornerShape(28.dp), tint = Palette.GlassNight,
-            bright = LocalSceneBright.current, reading = true, depth = Depth.panel) {
-            Column(Modifier.fillMaxWidth().semantics { paneTitle = pane }) {
-                PanelTop(ShellIcons.stages, pane, { listOpen = false }, supporting = savedLine(view))
-                StagesScreen(progress, onShowInModel = { stage ->
-                    if (stage == null) progress.returnToNow() else progress.preview(stage)
-                    listOpen = false
-                }, modifier = Modifier.weight(1f, fill = false), compact = true)
-            }
-        }
-        return
-    }
     val selected = view.previewStop ?: view.nowStop ?: names.lastIndex
     val build = view.nowBuild?.takeIf { view.previewStop == null }
     val current = build?.takeIf { view.summary.unset }?.let { buildWords(it).replaceFirstChar(Char::titlecase) } ?: names.getOrNull(selected) ?: names.last()
@@ -499,34 +490,40 @@ internal fun StageStrip(
         view.summary.unset -> current
         else -> nowWords(view)
     }
-    Column(modifier.semantics { paneTitle = pane }) {
-        Row(
-            Modifier.fillMaxWidth().weight(1f, fill = false).graphicsLayer {
-                val p = smoothstep((unfold() - 0.18f) / 0.82f)
-                alpha = p
-                translationY = 12.dp.toPx() * (1f - p)
-                // The round buttons' depth reaches below the row: fade it, never cut it at the row's edge.
-                compositingStrategy = CompositingStrategy.ModulateAlpha
-            },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Space.s),
-        ) {
-            StageAction(
-                if (playing) ShellIcons.stop else ShellIcons.play,
-                stringResource(if (playing) R.string.stages_play_stop else R.string.stages_play),
-                active,
+    val motion = LocalMotionPolicy.current
+    AnimatedContent(listOpen, modifier, transitionSpec = { pageChange(motion, 0) }, label = "stagesList") { list ->
+        if (list) Column(Modifier.fillMaxWidth().semantics { paneTitle = pane }) {
+            PanelTop(ShellIcons.stages, pane, { listOpen = false }, supporting = savedLine(view))
+            StagesScreen(progress, onShowInModel = { stage ->
+                if (stage == null) progress.returnToNow() else progress.preview(stage)
+                listOpen = false
+            }, modifier = Modifier.weight(1f, fill = false), compact = true)
+        } else Column(Modifier.fillMaxWidth().padding(start = Space.m, end = Space.m, bottom = Space.xs).semantics { paneTitle = pane }) {
+            Row(
+                Modifier.fillMaxWidth().weight(1f, fill = false).graphicsLayer {
+                    val p = smoothstep((unfold() - ShelfFrame.STAGES_FROM) / 0.5f)
+                    alpha = p
+                    translationY = 12.dp.toPx() * (1f - p)
+                    compositingStrategy = CompositingStrategy.ModulateAlpha
+                },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Space.s),
             ) {
-                if (playing) progress.returnToNow()
-                playing = !playing
-            }
-            GlassSurface(Modifier.weight(1f), shape = RoundedCornerShape(24.dp), tint = Palette.GlassNight,
-                bright = LocalSceneBright.current, reading = true) {
+                StageAction(
+                    if (playing) ShellIcons.stop else ShellIcons.play,
+                    stringResource(if (playing) R.string.stages_play_stop else R.string.stages_play),
+                    active,
+                ) {
+                    if (playing) progress.returnToNow()
+                    playing = !playing
+                }
                 Row(
-                    Modifier.fillMaxWidth().clearClick(enabled = active, label = listLabel) {
-                        playing = false
-                        progress.returnToNow()
-                        listOpen = true
-                    }.heightIn(min = Sizes.touch).padding(horizontal = Space.m, vertical = Space.xs),
+                    Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).background(glassFill())
+                        .clearClick(enabled = active, label = listLabel) {
+                            playing = false
+                            progress.returnToNow()
+                            listOpen = true
+                        }.heightIn(min = Sizes.touch).padding(horizontal = Space.m, vertical = Space.xs),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(Space.xs),
                 ) {
@@ -538,26 +535,28 @@ internal fun StageStrip(
                     }
                     Icon(ShellIcons.chevronUp, null, tint = glassMuted(), modifier = Modifier.size(Sizes.iconSmall))
                 }
+                StageAction(ShellIcons.close, if (preview) returnLabel else stringResource(R.string.pane_close), active, onClose)
             }
-            StageAction(ShellIcons.close, if (preview) returnLabel else stringResource(R.string.pane_close), active, onClose)
+            FoldingRule(
+                stages = view.stages, nowStop = view.nowStop, previewStop = view.previewStop,
+                onScrub = if (active) ({ stop -> playing = false; progress.previewStop(stop) }) else null,
+                onReturnToNow = if (preview) ({ playing = false; progress.returnToNow() }) else null,
+                returnToNowLabel = returnLabel, description = stringResource(R.string.timeline_rule_description),
+                stateText = state, stopName = { names[it] }, unfold = { ((unfold() - RAIL_FROM) / (1f - RAIL_FROM)).coerceIn(0f, 1f) },
+                origin = origin, playback = playing,
+            )
         }
-        FoldingRule(
-            stages = view.stages, nowStop = view.nowStop, previewStop = view.previewStop,
-            onScrub = if (active) ({ stop -> playing = false; progress.previewStop(stop) }) else null,
-            onReturnToNow = if (preview) ({ playing = false; progress.returnToNow() }) else null,
-            returnToNowLabel = returnLabel, description = stringResource(R.string.timeline_rule_description),
-            stateText = state, stopName = { names[it] }, unfold = unfold, origin = origin, playback = playing,
-        )
     }
 }
 
+/** The axis starts out of the chosen look before the stages' words are there. */
+private const val RAIL_FROM = 0.2f
+
 @Composable
 private fun StageAction(icon: ImageVector, label: String, active: Boolean, action: () -> Unit) {
-    GlassSurface(Modifier, shape = androidx.compose.foundation.shape.CircleShape, tint = Palette.GlassNight,
-        bright = LocalSceneBright.current) {
-        Box(Modifier.size(Sizes.touch).clearClick(active, action = action), contentAlignment = Alignment.Center) {
-            Icon(icon, label, tint = glassInk(), modifier = Modifier.size(Sizes.icon))
-        }
+    // On the shelf's glass, so a fill and not a second pane of glass.
+    Box(Modifier.size(Sizes.touch).clip(CircleShape).background(glassFill()).clearClick(active, action = action), contentAlignment = Alignment.Center) {
+        Icon(icon, label, tint = glassInk(), modifier = Modifier.size(Sizes.icon))
     }
 }
 

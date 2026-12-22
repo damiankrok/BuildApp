@@ -1,17 +1,13 @@
 package com.buildplan.preview
 
 import com.buildplan.preview.camera.ViewPreset
-import com.buildplan.preview.presentation.LookFamily
-import com.buildplan.preview.presentation.PresentationMode
-import com.buildplan.preview.render.RenderStyle
 import com.buildplan.preview.scene.VisibilityMode
+import com.buildplan.preview.ui.HouseLook
 import com.buildplan.preview.ui.Sheet
 import com.buildplan.preview.ui.ShellState
 import com.buildplan.preview.ui.Task
-import com.buildplan.preview.ui.descriptionRes
 import com.buildplan.preview.ui.evidenceStatusRes
 import com.buildplan.preview.ui.labelRes
-import com.buildplan.preview.ui.railLabelRes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -82,34 +78,16 @@ class ProductShellTest {
     fun `every control label is Polish and comes from strings xml`() {
         val ids = ViewPreset.entries.map { it.labelRes() } +
             VisibilityMode.entries.map { it.labelRes() } +
-            PresentationMode.entries.flatMap { listOf(it.labelRes(), it.descriptionRes()) } +
-            RenderStyle.entries.map { it.labelRes() }
+            HouseLook.entries.flatMap { listOf(it.label, it.description) }
         for (id in ids) assertTrue("resource $id is empty", string(id).isNotBlank())
         // Distinct names: two views called the same would be two buttons nobody can tell apart.
         assertEquals(ViewPreset.entries.size, ViewPreset.entries.map { string(it.labelRes()) }.toSet().size)
-        // The house looks joined the three presentations (looks proposal): every look has its own name.
+        // 1417 (OWNER): these eight looks, in this order.
         assertEquals(
-            listOf("Model", "Makieta", "Kreska", "Przytulny", "Wieczór", "Realistyczny", "Szczegółowy", "Baśniowy", "Kinowy", "W słońcu", "Techniczny", "Prześwietlenie", "Światłokopia"),
-            PresentationMode.entries.map { string(it.labelRes()) },
+            listOf("Model", "Realistyczny", "Kinowy", "Makieta", "Kreska", "Techniczny", "Prześwietlenie", "Światłokopia"),
+            HouseLook.entries.map { string(it.label) },
         )
-        for (family in LookFamily.entries) assertTrue(string(family.labelRes()).isNotBlank())
-        assertTrue("every look family has a look", LookFamily.entries.all { f -> PresentationMode.entries.any { it.family == f } })
-    }
-
-    @Test
-    fun `the rail names a look in one short word, and the pane in its full name`() {
-        assertEquals("the default look leaves the button its own name", string(R.string.tool_look), string(PresentationMode.MODEL.railLabelRes()))
-        for (mode in PresentationMode.entries) {
-            val rail = string(mode.railLabelRes())
-            // One word of at most eight letters: what fits the 64 dp rail button at font scale 1.3.
-            assertFalse("$mode: '$rail' is more than one word", rail.contains(' '))
-            assertTrue("$mode: '$rail' is too long for the rail", rail.length <= 8)
-        }
-        val full = PresentationMode.entries.map { string(it.labelRes()) }
-        assertEquals("two looks with one name are two rows nobody can tell apart", full.size, full.toSet().size)
-        val rails = PresentationMode.entries.filter { it != PresentationMode.MODEL }.map { string(it.railLabelRes()) }
-        assertEquals(rails.size, rails.toSet().size)
-        for (mode in PresentationMode.entries) assertTrue("$mode: '${string(mode.descriptionRes())}' does not fit two lines of the pane", string(mode.descriptionRes()).length <= 56)
+        for (look in HouseLook.entries) assertTrue("$look: one spoken line", string(look.description).length <= 56)
     }
 
     @Test

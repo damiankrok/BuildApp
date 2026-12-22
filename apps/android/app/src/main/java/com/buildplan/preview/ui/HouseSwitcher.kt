@@ -1,14 +1,12 @@
 package com.buildplan.preview.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -38,14 +36,12 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
@@ -75,7 +71,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.buildplan.preview.R
-import com.buildplan.preview.presentation.LookFamily
 import com.buildplan.preview.scene.SceneEntry
 import com.buildplan.preview.ui.brand.BrandMarkPose
 import com.buildplan.preview.ui.brand.drawBrandMark
@@ -141,15 +136,13 @@ internal object SwitcherLayout {
 /**
  * The shade under the open list: light, so the house stays in view, but it takes every gesture, and a tap on it
  * closes the list. Drawn by the list's own progress; it answers the finger only while the list is asked for.
- * [dim] is off on the looks page: a look is judged in its own light.
  */
 @Composable
-internal fun SwitcherShade(morph: Animatable<Float, *>, asked: Boolean, dim: Boolean, onBack: () -> Unit, onClose: (Offset) -> Unit) {
-    val shade = animateFloatAsState(if (dim) SWITCHER_SHADE_ALPHA else 0f, LocalMotionPolicy.current.settle(), label = "switcherShade")
+internal fun SwitcherShade(morph: Animatable<Float, *>, asked: Boolean, onBack: () -> Unit, onClose: (Offset) -> Unit) {
     Box(
         Modifier
             .fillMaxSize()
-            .drawBehind { drawRect(Palette.Scrim, alpha = shade.value * morph.value.coerceIn(0f, 1f)) }
+            .drawBehind { drawRect(Palette.Scrim, alpha = SWITCHER_SHADE_ALPHA * morph.value.coerceIn(0f, 1f)) }
             .then(
                 if (!asked) {
                     Modifier
@@ -181,12 +174,10 @@ internal fun <T> AnimatedContentTransitionScope<T>.pageChange(motion: MotionPoli
         fadeOut(motion.quickExit()) using SizeTransform(clip = false) { _, _ -> motion.enter() }
 }
 
-/** The logo's one glass: the houses, and the looks as a page of the same panel ([Sheet.TOOLS]) — never a second sheet. */
+/** The logo's one glass: the houses. The stable heading stays in reach while the entire body scrolls above the keyboard. */
 @Composable
 internal fun HouseSwitcherPanel(
     preview: PreviewViewModel,
-    page: Sheet,
-    looksHeight: Dp,
     modifier: Modifier,
     compactHeader: Boolean,
     analyzer: AnalyzerViewModel,
@@ -195,56 +186,8 @@ internal fun HouseSwitcherPanel(
     onOpenTask: () -> Unit,
     onClose: () -> Unit,
 ) {
-    val motion = LocalMotionPolicy.current
-    AnimatedContent(page, modifier, transitionSpec = { pageChange(motion, if (targetState == Sheet.TOOLS) 1 else -1) }, label = "switcherPage") { shown ->
-        if (shown == Sheet.TOOLS) LooksPage(preview, looksHeight, onBack = { onOpenSheet(Sheet.MENU) }, onClose = onClose)
-        else HousesPage(preview, compactHeader, analyzer, onPick, onOpenSheet, onOpenTask, onClose)
-    }
-}
-
-/** Changes are applied in place; the house stays in view below. Its height is steady while the list of looks changes. */
-@Composable
-private fun LooksPage(preview: PreviewViewModel, height: Dp, onBack: () -> Unit, onClose: () -> Unit) {
-    var family by rememberSaveable { mutableStateOf(preview.chosenLook.family) }
-    val title = stringResource(R.string.tools_look)
-    val scroll = rememberScrollState()
-    LaunchedEffect(family) { if (preview.chosenLook.family != family) scroll.scrollTo(0) }
-    Column(Modifier.fillMaxWidth().height(height).semantics { paneTitle = title }) {
-        Row(Modifier.fillMaxWidth().heightIn(min = Sizes.touch), verticalAlignment = Alignment.CenterVertically) {
-            val back = stringResource(R.string.switcher_back)
-            IconButton(onClick = onBack, modifier = Modifier.size(Sizes.touch).semantics { contentDescription = back }) {
-                Icon(ShellIcons.back, contentDescription = null, tint = glassInk(), modifier = Modifier.size(Sizes.icon))
-            }
-            Text(title, style = MaterialTheme.typography.titleMedium, color = glassInk(), maxLines = 1,
-                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).semantics { heading() })
-            val close = stringResource(R.string.pane_close)
-            IconButton(onClick = onClose, modifier = Modifier.size(Sizes.touch).semantics { contentDescription = close }) {
-                Icon(ShellIcons.close, contentDescription = null, tint = glassMuted(), modifier = Modifier.size(Sizes.iconSmall))
-            }
-        }
-        Box(Modifier.padding(horizontal = Space.m, vertical = Space.xs)) {
-            GlassChoices(LookFamily.entries, family, { it.labelRes() }) { family = it }
-        }
-        Column(Modifier.fillMaxWidth().weight(1f).fadeContentBelowFold(scroll, alsoAbove = true).verticalScroll(scroll).padding(bottom = Space.m)) {
-            LookPane(preview.viewer.copy(presentation = preview.chosenLook), family, onPresentation = preview::setPresentation,
-                onStyle = preview::setStyle, onEffects = preview::setEffects)
-        }
-    }
-}
-
-/** The stable heading stays in reach while the entire body scrolls above the keyboard. */
-@Composable
-private fun HousesPage(
-    preview: PreviewViewModel,
-    compactHeader: Boolean,
-    analyzer: AnalyzerViewModel,
-    onPick: (SceneEntry) -> Unit,
-    onOpenSheet: (Sheet) -> Unit,
-    onOpenTask: () -> Unit,
-    onClose: () -> Unit,
-) {
     val title = stringResource(R.string.house_saved_heading)
-    Column(Modifier.fillMaxWidth().semantics { paneTitle = title }) {
+    Column(modifier.fillMaxWidth().semantics { paneTitle = title }) {
         if (!compactHeader) Row(
             Modifier.fillMaxWidth().heightIn(min = Sizes.touch).padding(start = Space.s, end = Space.xxs),
             verticalAlignment = Alignment.CenterVertically,
@@ -270,21 +213,6 @@ private fun HousesPage(
                 .fadeContentBelowFold(scroll, alsoAbove = true)
                 .verticalScroll(scroll),
         ) {
-            Row(
-                Modifier.fillMaxWidth().clickable(role = Role.Button) { onOpenSheet(Sheet.TOOLS) }
-                    .heightIn(min = Sizes.touch).padding(horizontal = Space.m, vertical = Space.s),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Space.s),
-            ) {
-                Icon(ShellIcons.look, null, tint = glassInk(), modifier = Modifier.size(Sizes.icon))
-                Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.tools_look), color = glassInk(), style = MaterialTheme.typography.titleMedium)
-                    Text(stringResource(preview.viewer.presentation.labelRes()), color = glassMuted(),
-                        style = MaterialTheme.typography.bodyMedium)
-                }
-                Icon(ShellIcons.chevronRight, null, tint = glassMuted(), modifier = Modifier.size(Sizes.iconSmall))
-            }
-            Box(Modifier.fillMaxWidth().height(1.dp).background(glassLine()))
             LinkEntry(analyzer, onOpenTask)
             Box(Modifier.fillMaxWidth().height(1.dp).background(glassLine()))
             HouseRows(preview, analyzer, onPick)

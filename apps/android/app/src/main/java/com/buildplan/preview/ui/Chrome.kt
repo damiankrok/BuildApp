@@ -1,6 +1,5 @@
 package com.buildplan.preview.ui
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -224,52 +223,6 @@ fun PanelHeader(title: String, closeLabel: String, onClose: () -> Unit, modifier
     }
 }
 
-/**
- * One choice in a pane: a ring that fills when chosen, the label, an
- * optional second line. The chosen one is told by its mark and its weight,
- * not by the others fading — every label stays full ink.
- */
-@Composable
-fun PanelOption(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    supporting: String? = null,
-    enabled: Boolean = true,
-) {
-    val motion = LocalMotionPolicy.current
-    val mark by animateColorAsState(if (selected) glassAccent() else glassMuted(), motion.settle(), label = "optionMark")
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = Sizes.touch)
-            .selectable(selected = selected, enabled = enabled, onClick = onClick, role = Role.RadioButton)
-            .padding(horizontal = Space.l, vertical = Space.xs),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Space.m),
-    ) {
-        Box(
-            Modifier
-                .size(10.dp)
-                .then(if (selected) Modifier.background(mark, CircleShape) else Modifier.border(1.2.dp, mark, CircleShape)),
-        )
-        Column(Modifier.weight(1f)) {
-            Text(
-                label,
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (enabled) glassInk() else glassMuted(),
-                fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.SemiBold else null,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (supporting != null) {
-                Text(supporting, style = MaterialTheme.typography.bodySmall, color = glassMuted(), maxLines = 3, overflow = TextOverflow.Ellipsis)
-            }
-        }
-    }
-}
-
 /** A plain action row in a pane: no mark, the action's name. */
 @Composable
 fun PanelAction(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, supporting: String? = null) {
@@ -352,14 +305,22 @@ fun Modifier.fadeContentBelowFold(
             }
         }
 
-/** [fadeContentBelowFold] for a row of choices cut at its end. */
-fun Modifier.fadeContentPastEnd(scroll: androidx.compose.foundation.gestures.ScrollableState, width: Dp = 40.dp): Modifier =
+/** [fadeContentBelowFold] for a row of choices cut at its end; [alsoBefore] fades what has gone past its start too. */
+fun Modifier.fadeContentPastEnd(scroll: androidx.compose.foundation.gestures.ScrollableState, width: Dp = 40.dp, alsoBefore: Boolean = false): Modifier =
     graphicsLayer {
-        compositingStrategy = if (scroll.canScrollForward) androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+        compositingStrategy = if (scroll.canScrollForward || alsoBefore && scroll.canScrollBackward) androidx.compose.ui.graphics.CompositingStrategy.Offscreen
             else androidx.compose.ui.graphics.CompositingStrategy.Auto
     }
         .drawWithContent {
             drawContent()
+            if (alsoBefore && scroll.canScrollBackward) {
+                val w = width.toPx() / 2f
+                drawRect(
+                    brush = Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), startX = 0f, endX = w),
+                    size = Size(w, size.height),
+                    blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+                )
+            }
             if (scroll.canScrollForward) {
                 val w = width.toPx()
                 drawRect(

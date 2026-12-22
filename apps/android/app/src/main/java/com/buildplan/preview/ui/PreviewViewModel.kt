@@ -28,7 +28,6 @@ import com.buildplan.preview.math.Bounds
 import com.buildplan.preview.presentation.PresentationMode
 import com.buildplan.preview.presentation.RoofBuild
 import com.buildplan.preview.render.RenderDiagnostics
-import com.buildplan.preview.render.RenderStyle
 import com.buildplan.preview.render.RenderSurfaceKind
 import com.buildplan.preview.scene.DownloadedScenes
 import com.buildplan.preview.scene.ModelScene
@@ -375,10 +374,13 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     init {
         // Up to 1412 a long press on the logo hid the costs and the house list for good. Forget it on every phone.
         prefs.edit().remove(KEY_GUEST).remove(KEY_STATISTICS_LAYOUT).apply()
+        val savedLook = prefs.getString(KEY_LOOK, null)
+        val look = StartLook.of(savedLook)
+        if (savedLook != null && savedLook != look.name) prefs.edit().putString(KEY_LOOK, look.name).apply()
         viewer = viewer.copy(
             grid = prefs.getBoolean(KEY_GRID, false),
             weather = climate.resolved(java.time.Instant.now()),
-            presentation = StartLook.of(prefs.getString(KEY_LOOK, null)),
+            presentation = look,
             effects = StartEffects.of(prefs.getString(KEY_EFFECTS, null), lowRamDevice()),
         )
         (StartChoice.of(scenes, lastChosen()))?.let { open(it, chosen = false) }
@@ -2054,10 +2056,6 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         viewer = viewer.showAll()
     }
 
-    fun setStyle(style: RenderStyle) {
-        viewer = viewer.withStyle(style)
-    }
-
     private var lookToRemember: PresentationMode? = null
 
     private var lookChange: Job? = null
@@ -2241,10 +2239,19 @@ object RoomNames {
  * v3.56.0 (OWNER: the first screen showed the barest look): the look a start shows — the one last chosen, else the
  * house as built. MODEL stays the working look, one tap away.
  */
-object StartLook {
+internal object StartLook {
     val DEFAULT = PresentationMode.REALISTIC
 
-    fun of(saved: String?): PresentationMode = PresentationMode.entries.firstOrNull { it.name == saved } ?: DEFAULT
+    /**
+     * 1417: the looks no longer offered open in the kept one nearest to them. The storybook, the evening and the cosy
+     * house are about warm light: the cinematic look has it. Anything unknown is a look some other version had.
+     */
+    fun of(saved: String?): PresentationMode = when (saved) {
+        null -> DEFAULT
+        PresentationMode.DETAILED.name -> PresentationMode.REALISTIC
+        PresentationMode.SUNLIGHT.name -> PresentationMode.LINE
+        else -> HouseLook.entries.firstOrNull { it.mode.name == saved }?.mode ?: PresentationMode.CINEMATIC
+    }
 }
 
 /**

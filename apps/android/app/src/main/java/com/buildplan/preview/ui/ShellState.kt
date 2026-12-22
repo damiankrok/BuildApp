@@ -9,8 +9,8 @@ package com.buildplan.preview.ui
  * it is edited; `SOURCE` is where the model came from, what the analysis
  * left open, and the technical figures; `GALLERY` (MARCOWKI-UI) is the developer
  * gallery, the scenes shipped for development and review, apart from the houses.
- * Since variant C (APK 1356) `STAGES` opens the workspace's Etapy panel rather than a sheet,
- * and `TOOLS` is the looks page of the house logo's own list (`MENU`), not a sheet of its own.
+ * `STAGES` and `TOOLS` (the looks of the house) are rests of the workspace's shelf, not sheets: asked for, the shelf
+ * is pulled up to them (1417).
  * K1: `COSTS` is the house's cost list; like `STAGES` the workspace opens it itself (an in-window modal sheet).
  */
 enum class Sheet { MENU, STAGES, SOURCE, GALLERY, TOOLS, COSTS }
@@ -68,7 +68,7 @@ data class ShellState(
         /**
          * The launch extra that opens a surface directly, used for screenshots
          * and shortcuts: `HOUSE` (or the older `MODEL`) for the workspace,
-         * `STAGES`, `SOURCE`, `MENU`, `GALLERY` or `COSTS` for the workspace with that sheet, and
+         * `STAGES`, `TOOLS`, `SOURCE`, `MENU`, `GALLERY` or `COSTS` for the workspace with that sheet, and
          * `ANALYZER` for the task.
          */
         const val EXTRA_PLACE = "com.buildplan.preview.PLACE"
