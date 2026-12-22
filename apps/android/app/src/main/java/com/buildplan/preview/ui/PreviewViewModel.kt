@@ -68,6 +68,9 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     var scenes: List<SceneEntry> by mutableStateOf(repository.entries())
         private set
 
+    /** The editor of the open house (docs/HOUSE_EDITING.md): the one door the editing screen uses. */
+    val houseEditor: com.buildplan.preview.edit.HouseEditor = com.buildplan.preview.edit.NoHouseEditor
+
     /** K1: the published room table of a shipped house (the cost targets), or null when it has none. */
     fun roomTable(key: String): com.buildplan.preview.costs.RoomTable? = repository.roomTable(key)
 
