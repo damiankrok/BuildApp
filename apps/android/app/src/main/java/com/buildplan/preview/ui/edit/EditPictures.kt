@@ -29,9 +29,9 @@ import com.buildplan.preview.ui.glassInk
  * it stands on, [glass] what is seen through.
  */
 internal class EditDrawing(solid: String, faint: String = "", glass: String = "") {
-    val solid: Path = path(solid)
-    val faint: Path = path(faint)
-    val glass: Path = path(glass)
+    val solid: Path by lazy { path(solid) }
+    val faint: Path by lazy { path(faint) }
+    val glass: Path by lazy { path(glass) }
 
     private fun path(d: String) = if (d.isEmpty()) Path() else PathParser().parsePathString(d).toPath()
 }

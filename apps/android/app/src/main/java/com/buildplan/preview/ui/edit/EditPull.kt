@@ -25,17 +25,30 @@ internal class AxisSight(val gain: Double, val way: Offset, private val shrink: 
     companion object {
         private const val H = 0.25
 
+        /** An axis seen shorter than this, within some fifteen degrees of the eye's own way, is no way to follow. */
+        private const val LEAST_SHARE = 0.25
+
+        /** Pixels a metre across the view at [at]. */
+        fun scale(sight: Sight, at: Vec3): Double {
+            val o = sight.at(at) ?: return 1.0
+            fun long(v: Vec3) = sight.at(at + v * 0.1)?.let { apart(it, o) / 0.1 } ?: 0.0
+            val x = long(Vec3(1.0, 0.0, 0.0)); val y = long(Vec3.UP); val z = long(Vec3(0.0, 0.0, 1.0))
+            // The three axes' shadows on the screen: together they are twice the square of an unshortened metre.
+            return kotlin.math.sqrt((x * x + y * y + z * z) / 2).coerceAtLeast(1e-3)
+        }
+
         /**
-         * [axis] at [at]. An axis that points at the eye has no way on the screen: then down the screen is towards the
-         * owner, and a metre is [least] pixels, so a wall seen face on can still be pulled out.
+         * [axis] at [at], where a metre across the view is [scale] pixels. An axis that all but points at the eye has no
+         * way on the screen: then down the screen is towards the owner, at the pace of a metre across, so a wall seen face on can
+         * still be pulled out.
          */
-        fun of(sight: Sight, at: Vec3, axis: Vec3, eye: Vec3, least: Double): AxisSight? {
+        fun of(sight: Sight, at: Vec3, axis: Vec3, eye: Vec3, scale: Double): AxisSight? {
             val o = sight.at(at) ?: return null
             val a = sight.at(at + axis * H) ?: return null
             val b = sight.at(at - axis * H) ?: return null
             val v = a - b
             val gain = v.getDistance() / (2 * H)
-            if (gain < least) return AxisSight(least, Offset(0f, if ((axis dot (eye - at)) >= 0) 1f else -1f), 0.0, straight = false)
+            if (gain < scale * LEAST_SHARE) return AxisSight(scale, Offset(0f, if ((axis dot (eye - at)) >= 0) 1f else -1f), 0.0, straight = false)
             val way = v / v.getDistance()
             // Along the line s(t) = g·t / (1 + m·t); two samples give both.
             val u = along(a - o, way)
@@ -51,8 +64,9 @@ internal class AxisSight(val gain: Double, val way: Offset, private val shrink: 
 }
 
 /** What the finger's way means along the axes of one handle, for the camera of the moment it was taken hold of. */
-internal class HandlePull(private val sight: Sight, eye: Vec3, val at: Vec3, val axes: List<Vec3>, least: Double) {
-    val sights: List<AxisSight?> = axes.map { AxisSight.of(sight, at, it, eye, least) }
+internal class HandlePull(private val sight: Sight, eye: Vec3, val at: Vec3, val axes: List<Vec3>) {
+    private val scale = AxisSight.scale(sight, at)
+    val sights: List<AxisSight?> = axes.map { AxisSight.of(sight, at, it, eye, scale) }
     private val origin: Offset? = sight.at(at)
 
     /** The two axes that lie best across each other on the screen, or the one that goes farthest. */
@@ -193,7 +207,7 @@ internal class HandleHold(
     val stand: Offset,
     private val dp: Float,
 ) {
-    private val pull = HandlePull(sight, eye, handle.point, handle.axes.map { it.way }, LEAST_GAIN_DP * dp)
+    private val pull = HandlePull(sight, eye, handle.point, handle.axes.map { it.way })
     var way = Offset.Zero
         private set
     var places: List<AxisPlace> = handle.axes.map { AxisPlace(base(it.param) ?: 0.0, 0.0, 0, -1) }
@@ -228,11 +242,6 @@ internal class HandleHold(
     /** The same pull on the handle as the engine describes it now: the house changed while the finger was on its way. */
     fun onto(next: EditHandle, base: (String) -> Double?): HandleHold =
         HandleHold(next, base, sight, eye, stand, dp).also { it.move(way) }
-
-    companion object {
-        /** A metre is at least so many dp: an axis pointing at the owner is still moved with care. */
-        const val LEAST_GAIN_DP = 28.0
-    }
 }
 
 /** How far two points of the screen are apart. */

@@ -1,0 +1,328 @@
+package com.buildplan.preview
+
+import androidx.compose.ui.geometry.Offset
+import com.buildplan.preview.edit.*
+import com.buildplan.preview.math.Vec3
+import com.buildplan.preview.scene.BundleVec3
+import com.buildplan.preview.scene.ModelScene
+import com.buildplan.preview.ui.edit.EditPage
+import com.buildplan.preview.ui.edit.EditSession
+import com.buildplan.preview.ui.edit.EditSpot
+import com.buildplan.preview.ui.edit.EditWord
+import com.buildplan.preview.ui.edit.PullTick
+import com.buildplan.preview.ui.edit.Sight
+import com.buildplan.preview.ui.edit.number
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.double
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Assert.*
+import org.junit.Test
+
+/** An engine that answers what the test says, when the test says it. */
+internal class ScriptedEditor : HouseEditor {
+    override val status = MutableStateFlow<EditorStatus>(EditorStatus.Ready(EditState()))
+    val sheets = HashMap<String, EditSheet>()
+    val asked = ArrayList<Edit>()
+    val done = ArrayList<Edit>()
+    var refuse: (Edit) -> EditRefusal? = { null }
+    var goes: List<String> = emptyList()
+    /** Held back until completed; then every answer waits for it. */
+    var gate: CompletableDeferred<Unit>? = null
+    var previewGate: CompletableDeferred<Unit>? = null
+    var next: (EditState) -> EditState = { it }
+    private var state = EditState()
+
+    override fun open(scene: ModelScene) = Unit
+    override fun close() { status.value = EditorStatus.Closed }
+    override suspend fun inspect(target: String) = sheets[target]
+    override suspend fun additions() = listOf("TERRACE", "WALL")
+    override suspend fun preview(edit: Edit): EditPreview? {
+        asked += edit
+        previewGate?.await()
+        if (refuse(edit) != null) return null
+        return EditPreview(lines = listOf(0.0, 0.0, 1.0, 1.0, 0.0, 2.0), hidden = if (edit.type == "REMOVE") goes + edit.target!! else emptyList())
+    }
+    override suspend fun apply(edit: Edit): EditOutcome {
+        gate?.await()
+        refuse(edit)?.let { return EditOutcome.Refused(it) }
+        done += edit
+        edit.target?.let { t -> sheets[t] }?.let { s ->
+            edit.values?.let { v -> sheets[s.target] = s.copy(params = s.params.map { p -> v[p.key]?.let { p.copy(value = it.jsonPrimitive) } ?: p }) }
+            if (edit.type == "REMOVE") sheets.remove(s.target)
+        }
+        return grow(EditState(removed = if (edit.type == "REMOVE") goes + edit.target!! else emptyList()))
+    }
+    private fun grow(s: EditState): EditOutcome {
+        state = next(s.copy(revision = state.revision + 1, canUndo = true))
+        status.value = EditorStatus.Ready(state)
+        return EditOutcome.Done(state)
+    }
+    override suspend fun undo() = grow(EditState())
+    override suspend fun redo() = grow(EditState())
+    override suspend fun reset() = grow(EditState())
+
+    companion object {
+        fun length(key: String, value: Double, min: Double = 0.4, max: Double = 6.0, group: String = "SIZE") =
+            EditParam(key, group, "LENGTH", JsonPrimitive(value), min, max, 0.05)
+        fun side(key: String, param: String, at: BundleVec3 = BundleVec3(), axis: BundleVec3 = BundleVec3(x = 1.0), min: Double = 0.4, max: Double = 6.0) =
+            EditHandle(key, "SIDE", at, listOf(EditAxis(param, axis, 1.0, min, max, 0.01)))
+    }
+}
+
+/** The visit to the house editor, without a screen and without an engine. */
+class HouseEditSessionTest {
+    private val engine = ScriptedEditor().apply {
+        sheets["window"] = EditSheet("window", "WINDOW", params = listOf(ScriptedEditor.length("width", 1.2), ScriptedEditor.length("sill", 0.9, 0.0, 2.0, "PLACE")),
+            handles = listOf(ScriptedEditor.side("right", "width")), actions = listOf(EditAction("REMOVE")))
+        sheets["wall"] = EditSheet("wall", "WALL", params = listOf(ScriptedEditor.length("length", 8.0, max = 20.0)), additions = listOf("WINDOW", "DOOR"))
+    }
+    private val scope = CoroutineScope(Dispatchers.Unconfined + Job())
+    private val hosts = mapOf("window" to listOf("wall", "ground"), "glass" to listOf("window", "wall"), "wall" to listOf("ground"))
+    private val session = EditSession(engine, scope, { hosts[it].orEmpty() }, Dispatchers.Unconfined)
+    /** A metre is a hundred pixels to the right, wherever. */
+    private val sight = Sight { Offset((it.x * 100).toFloat(), (-it.y * 100).toFloat()) }
+    private val at = Offset(300f, 300f)
+
+    private fun grab() = session.grab("right", at, Offset.Zero, sight, Vec3(0.0, 0.0, 10.0), 1f)
+    private fun pull(px: Float) = session.pull(at + Offset(px, 0f))
+    private val width get() = session.param("width")?.number
+
+    @Test fun theSameSpotAgainGoesOnToWhatHoldsIt() {
+        val ids = listOf("window", "wall", "ground")
+        session.touch(at, ids, 20f)
+        assertEquals("window", session.chosen)
+        session.touch(at + Offset(5f, 5f), ids, 20f)
+        assertEquals("wall", session.chosen)
+        // The storey has no sheet: round again to the first.
+        session.touch(at, ids, 20f)
+        assertEquals("window", session.chosen)
+        session.touch(at + Offset(200f, 0f), listOf("wall", "window"), 20f)
+        assertEquals("wall", session.chosen)
+        session.touch(at + Offset(400f, 0f), emptyList(), 20f)
+        assertNull(session.chosen)
+    }
+
+    @Test fun whatCannotBeEditedGivesWayToWhatHoldsIt() {
+        session.choose("glass")
+        assertEquals("window", session.chosen)
+        session.choose("nothing")
+        assertEquals(EditWord.NotEditable, session.said?.word)
+    }
+
+    @Test fun aThingTouchedWhileTheEngineStartsIsTakenOnceItIsUp() {
+        engine.status.value = EditorStatus.Opening
+        session.choose("window")
+        assertEquals("window", session.chosen)
+        assertNull(session.sheet)
+        engine.status.value = EditorStatus.Ready(EditState())
+        assertEquals("window", session.sheet?.target)
+    }
+
+    @Test fun aPullAsksOneQuestionAtATimeAndSetsTheLast() {
+        session.choose("window")
+        assertTrue(grab())
+        val gate = CompletableDeferred<Unit>().also { engine.previewGate = it }
+        for (px in 1..40) pull(px * 2f)
+        assertEquals("one on its way, the rest wait", 1, engine.asked.size)
+        gate.complete(Unit)
+        assertEquals("then only the newest", 2, engine.asked.size)
+        assertEquals(2.0, engine.asked.last().values!!.getValue("width").jsonPrimitive.double, 1e-9)
+        assertNotNull(session.lines)
+        assertEquals("the model's z is the picture's −z", -1f, session.lines!!.at[2], 0f)
+        session.letGo()
+        assertEquals(1, engine.done.size)
+        assertEquals(2.0, width!!, 1e-9)
+        assertNull(session.hold)
+        assertNull(session.settling)
+        assertNull(session.lines)
+    }
+
+    @Test fun aPullLetGoBeforeAnyAnswerIsNotLost() {
+        session.choose("window")
+        engine.previewGate = CompletableDeferred()
+        grab(); pull(50f); session.letGo()
+        assertEquals(1.7, width!!, 1e-9)
+    }
+
+    @Test fun aRefusalSpringsBackAndSaysWhy() {
+        session.choose("window")
+        engine.refuse = { EditRefusal("NO_ROOM") }
+        grab(); pull(80f)
+        assertTrue(session.blocked)
+        session.letGo()
+        assertEquals("right", session.refused?.handle?.key)
+        val word = session.said!!.word as EditWord.Refused
+        assertEquals("NO_ROOM", word.refusal.code)
+        assertEquals("right", word.handle)
+        assertEquals(1.2, width!!, 1e-9)
+        assertNull(session.lines)
+        session.returned()
+        assertNull(session.refused)
+    }
+
+    @Test fun aHandleTakenWhileTheHouseChangesGoesOnOverTheNewOne() {
+        session.choose("window")
+        grab(); pull(50f)
+        val gate = CompletableDeferred<Unit>().also { engine.gate = it }
+        session.letGo()
+        assertTrue(session.working)
+        assertEquals("right", session.settling?.handle?.key)
+        // The finger is back before the house is: 30 cm more.
+        assertTrue(grab()); pull(30f)
+        gate.complete(Unit)
+        assertEquals(1.7, width!!, 1e-9)
+        assertEquals("over the new house", 2.0, session.hold!!.places[0].value, 1e-9)
+        session.letGo()
+        assertEquals(2.0, width!!, 1e-9)
+        assertEquals(2, engine.done.size)
+    }
+
+    @Test fun aSecondPullLetGoWhileTheFirstIsOnItsWayIsAddedToIt() {
+        session.choose("window")
+        val gate = CompletableDeferred<Unit>().also { engine.gate = it }
+        grab(); pull(50f); session.letGo()
+        grab(); pull(30f); session.letGo()
+        gate.complete(Unit)
+        assertEquals(2.0, width!!, 1e-9)
+    }
+
+    @Test fun aPullThatEndsWhereItBeganChangesNothing() {
+        session.choose("window")
+        grab(); pull(50f); pull(0f); session.letGo()
+        assertTrue(engine.done.isEmpty())
+        assertNull(session.settling)
+        grab(); pull(50f); session.cancelPull()
+        assertTrue(engine.done.isEmpty())
+        assertNull(session.lines)
+    }
+
+    @Test fun theLimitIsFeltOnce() {
+        session.choose("window")
+        grab()
+        assertEquals(PullTick.NONE, pull(100f))
+        assertEquals(PullTick.LIMIT, pull(900f))
+        assertEquals(PullTick.NONE, pull(950f))
+        session.letGo()
+        assertEquals(6.0, width!!, 0.0)
+    }
+
+    @Test fun quickTapsAreOneChange() {
+        session.choose("window")
+        repeat(4) { session.step("width", true) }
+        assertTrue("nothing is built for each tap", engine.done.isEmpty())
+        assertEquals(1.4, session.shown(session.param("width")!!).number!!, 1e-9)
+        Thread.sleep(EditSession.TAPS_MS + 250)
+        assertEquals(1, engine.done.size)
+        assertEquals(1.4, width!!, 1e-9)
+        assertTrue(session.pending.isEmpty())
+        // What was tapped goes to the house before anything else happens to it.
+        session.step("width", false)
+        session.undo()
+        assertEquals(2, engine.done.size)
+    }
+
+    @Test fun aTapAtTheLimitSaysTheLimit() {
+        engine.sheets["window"] = engine.sheets.getValue("window").let { it.copy(params = listOf(ScriptedEditor.length("width", 6.0))) }
+        session.choose("window")
+        session.step("width", true)
+        assertEquals(6.0, (session.said!!.word as EditWord.Refused).refusal.limit!!, 0.0)
+        assertTrue(engine.done.isEmpty())
+    }
+
+    @Test fun aWindowGoesAtOnceAWallWithWindowsAsks() {
+        session.choose("window")
+        session.remove()
+        assertEquals("REMOVE", engine.done.single().type)
+        assertEquals(EditWord.Removed, session.said?.word)
+        assertNull(session.chosen)
+        session.choose("wall")
+        engine.goes = listOf("window", "hole")
+        session.remove { ids -> ids - "hole" }
+        assertEquals(EditPage.Goes("wall", listOf("window")), session.page)
+        assertEquals(1, engine.done.size)
+        assertTrue("one step back keeps it", session.back())
+        assertEquals("wall", session.chosen)
+        session.remove { it }
+        session.removeNow("wall")
+        assertEquals(2, engine.done.size)
+    }
+
+    @Test fun aThingIsAddedWhereTheFingerSaysAndTakenInHand() {
+        session.choose("wall")
+        session.offer()
+        assertEquals(EditPage.Add(listOf("WINDOW", "DOOR"), listOf("TERRACE", "WALL")), session.page)
+        session.add("DOOR")
+        engine.sheets["door-1"] = EditSheet("door-1", "DOOR")
+        engine.next = { it.copy(select = "door-1") }
+        // The window stands before the wall; the wall in hand is what is meant.
+        session.place(listOf(EditSpot("window", Vec3(1.0, 1.0, 1.0)), EditSpot("wall", Vec3(1.0, 1.0, 2.0))))
+        val add = engine.done.single()
+        assertEquals("wall", add.host)
+        assertEquals(BundleVec3(1.0, 1.0, -2.0), add.at)
+        assertEquals("door-1", session.chosen)
+        assertEquals(EditPage.Sheet, session.page)
+    }
+
+    @Test fun aPlaceThatWouldNotDoKeepsTheThingInHandAndTriesWhatHoldsIt() {
+        session.add("WINDOW")
+        engine.refuse = { e -> if (e.host == "wall") null else EditRefusal(if (e.host == null) "NOT_EDITABLE" else "OVERLAPS") }
+        session.place(listOf(EditSpot("window", Vec3.ZERO)))
+        assertEquals("OVERLAPS", (session.said!!.word as EditWord.Refused).refusal.code)
+        assertEquals(EditPage.Place("WINDOW"), session.page)
+        session.place(listOf(EditSpot("window", Vec3.ZERO), EditSpot("wall", Vec3.ZERO)))
+        assertEquals("wall", engine.done.single().host)
+    }
+
+    @Test fun aWallIsDrawnFromEndToEnd() {
+        session.add("PARTITION")
+        session.place(listOf(EditSpot(null, Vec3(1.0, 0.0, -2.0))))
+        assertTrue(engine.done.isEmpty())
+        assertTrue("back takes the start back", session.back())
+        session.place(listOf(EditSpot(null, Vec3(1.0, 0.0, -2.0))))
+        session.place(listOf(EditSpot(null, Vec3(4.0, 0.0, -2.0))))
+        val e = engine.done.single()
+        assertEquals(BundleVec3(1.0, 0.0, 2.0), e.at)
+        assertEquals(4.0, e.values!!.getValue("x2").jsonPrimitive.double, 0.0)
+        assertEquals(2.0, e.values!!.getValue("z2").jsonPrimitive.double, 0.0)
+    }
+
+    @Test fun aWallIsCutWhereItIsTouched() {
+        session.choose("wall")
+        session.split()
+        session.place(listOf(EditSpot("wall", Vec3(3.0, 1.0, 0.0))))
+        assertEquals("SPLIT", engine.done.single().type)
+        assertEquals(3.0, engine.done.single().at!!.x, 0.0)
+    }
+
+    @Test fun whatWentAlongIsSaidInOneLineTheMostSurprisingFirst() {
+        session.choose("window")
+        engine.next = { it.copy(notices = listOf(EditNotice("ROOF_FOLLOWED"), EditNotice("OPENINGS_REMOVED", count = 1), EditNotice("NEW_THING"))) }
+        session.set("width", JsonPrimitive(2.0))
+        assertEquals("OPENINGS_REMOVED", (session.said!!.word as EditWord.Told).notice.code)
+        engine.next = { it.copy(notices = listOf(EditNotice("SNAPPED"), EditNotice("NEW_THING"))) }
+        session.heard(session.said!!)
+        session.set("width", JsonPrimitive(1.0))
+        assertNull(session.said)
+    }
+
+    @Test fun backGoesOneStepAtATime() {
+        session.choose("window")
+        session.type("width")
+        assertTrue(session.back()); assertEquals(EditPage.Sheet, session.page)
+        assertTrue(session.back()); assertNull(session.chosen)
+        assertFalse(session.back())
+    }
+
+    @Test fun leavingSendsTheLastTapFirst() {
+        session.choose("window")
+        session.step("width", true)
+        var closed = false
+        session.close { closed = true; assertEquals(1, engine.done.size) }
+        assertTrue(closed)
+    }
+}

@@ -152,12 +152,14 @@ internal object NumberPlace {
      */
     fun of(finger: Offset, width: Float, height: Float, away: Float, way: Offset, window: Rect): Offset {
         val upright = abs(way.y) >= abs(way.x)
+        fun box(o: Offset): Rect {
+            val x = (finger.x + o.x - width / 2).coerceIn(window.left, max(window.left, window.right - width))
+            val y = (finger.y + o.y - height / 2).coerceIn(window.top, max(window.top, window.bottom - height))
+            return Rect(x, y, x + width, y + height)
+        }
         // Over the finger, where the hand is not; with an upright drag beside it, so it does not run ahead of the finger.
-        val options = if (upright) listOf(Offset(away + width / 2, -away * 0.4f), Offset(-away - width / 2, -away * 0.4f), Offset(0f, -away - height / 2))
-            else listOf(Offset(0f, -away - height / 2), Offset(away + width / 2, -away * 0.4f), Offset(-away - width / 2, -away * 0.4f))
-        fun box(o: Offset) = Rect(finger.x + o.x - width / 2, finger.y + o.y - height / 2, finger.x + o.x + width / 2, finger.y + o.y + height / 2)
-        val best = options.firstOrNull { box(it).let { b -> b.left >= window.left && b.right <= window.right && b.top >= window.top && b.bottom <= window.bottom } } ?: options[0]
-        val b = box(best)
-        return Offset(b.left.coerceIn(window.left, max(window.left, window.right - width)), b.top.coerceIn(window.top, max(window.top, window.bottom - height)))
+        val options = if (upright) listOf(Offset(away + width / 2, -away * 0.4f), Offset(-away - width / 2, -away * 0.4f), Offset(0f, -away - height / 2), Offset(0f, away + height / 2))
+            else listOf(Offset(0f, -away - height / 2), Offset(away + width / 2, -away * 0.4f), Offset(-away - width / 2, -away * 0.4f), Offset(0f, away + height / 2))
+        return (options.firstOrNull { !box(it).inflate(away * 0.45f).contains(finger) } ?: options[0]).let { box(it).topLeft }
     }
 }
