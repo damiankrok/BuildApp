@@ -30,6 +30,8 @@ class ScenePresentation private constructor(
     internal val motions: Map<String, OpeningMotion>,
     internal val bands: Map<String, Map<Int, String>>,
     internal val pieces: Map<String, FloatArray>,
+    /** How the house looks while it is being built. */
+    internal val stages: StagePlan,
 ) {
     val coverByObject: Map<String, RoofCoverBatch> = roofCovers.associateBy { it.objectId }
 
@@ -81,7 +83,7 @@ class ScenePresentation private constructor(
             val bands = com.buildplan.preview.scene.FacadeBands.owners(scene)
             val pieces = scene.objects.filter { it.hasGeometry }.mapNotNull { o -> Pieces.dataOf(o)?.let { o.id to it } }.toMap()
             return ScenePresentation(edges, covers, scenery, contact, services, lamps, joins, rooms, garden, SeasonalDetails(scene), exterior,
-                FacadeLightmap.bake(scene, exterior), (System.nanoTime() - started) / 1_000_000, motions, bands, pieces)
+                FacadeLightmap.bake(scene, exterior), (System.nanoTime() - started) / 1_000_000, motions, bands, pieces, StagePlan(scene))
         }
     }
 }

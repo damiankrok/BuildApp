@@ -157,6 +157,10 @@ internal object CloudSea {
     val clouds: WorldMesh get() = deck().mesh
     /** Where each of the [SLICES] of the turn begins in the indices. */
     val slices: IntArray get() = deck().starts
+    /** The cloud's top by ring and sector: all the rocks need of the deck once it is packed. */
+    var heights: FloatArray
+        get() = tops ?: deck().tops
+        set(value) { tops = value }
     /** Let the arrays go once they are packed; the heights stay for the rocks of the next plot. */
     fun release() { made = null }
 
@@ -166,7 +170,7 @@ internal object CloudSea {
         val a = ((atan2(z, x) / (2 * PI).toFloat() + 1f) % 1f) * SECTORS
         val k = r.toInt(); val i = a.toInt() % SECTORS; val i1 = (i + 1) % SECTORS
         val u = a - a.toInt(); val t = r - k
-        val m = tops ?: deck().tops
+        val m = heights
         return mix(mix(m[k * SECTORS + i], m[k * SECTORS + i1], u), mix(m[(k + 1) * SECTORS + i], m[(k + 1) * SECTORS + i1], u), t)
     }
 

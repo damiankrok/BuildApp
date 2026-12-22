@@ -260,6 +260,10 @@ class FilamentModelRenderer(
     /** Overlay entities (edges, covering) currently in the Filament scene. */
     private var overlaysNow: Set<Int> = emptySet()
 
+    /** The house while it is being built: its plot, its pit and what its walls are made of (1415). */
+    private val stages = BuildStages(engine, filamentScene, ::loadMaterial)
+    private var stageParts: BuildStages.ScenePartsOf? = null
+
     /** What the study overlays of the uploaded model cost; null before a model is uploaded. */
     var presentationStats: PresentationStats? = null
         private set
@@ -361,6 +365,7 @@ class FilamentModelRenderer(
      */
     private fun applyLook(look: PresentationLook, clockDriven: Boolean) {
         lookHasGround = look.ground != null
+        shownLook = look
         skybox?.setColor(look.background[0], look.background[1], look.background[2], 1.0f)
         applyKeyLight(look, clockDriven)
         val volume = look.volume
@@ -522,6 +527,7 @@ class FilamentModelRenderer(
         }
         model = ModelEntities.build(engine, scene, presentation, opaqueMaterial, translucentMaterial, lineMaterial, piecesMaterial)
         bindRooms(scene, requireNotNull(model))
+        stageParts = BuildStages.ScenePartsOf(scene, presentation.stages, requireNotNull(model).byId)
         presentation.exterior.fixtures[Circuit.GARAGE]?.firstOrNull()?.let { lamp ->
             val p = lamp.mount
             val meshes = requireNotNull(model)
@@ -614,6 +620,10 @@ class FilamentModelRenderer(
             look.ground?.let { scenery?.applyLook(mode, it, mode.stylizeOf(scene.bounds.max.y.toFloat())) }
             plants.applyLook(mode, cinema && state.weather.sky == com.buildplan.preview.presentation.SkyCondition.SNOW)
         }
+        if ((lookChanged && !relit) || previous?.build != state.build) stageParts?.let { parts ->
+            stages.dress(parts, state.build, mode, look, { mode.appearanceOf(state.style, it, it.materialId?.let(scene.materials::get), scene.styling) },
+                mode.stylizeOf(scene.bounds.max.y.toFloat()))
+        }
 
         if (state.grid != gridShown) {
             grid?.let { if (state.grid) filamentScene.addEntity(it.entity) else filamentScene.removeEntity(it.entity) }
@@ -700,7 +710,7 @@ class FilamentModelRenderer(
 
     fun setSmoke(nowMs: Long, slow: Boolean, reduced: Boolean, resting: Boolean = false): Boolean {
         val mode = currentState?.presentation ?: return false
-        return smoke?.update(filamentScene, nowMs, mode.showsSmoke && !reduced, visibleNow, slow, resting) ?: false
+        return smoke?.update(filamentScene, nowMs, mode.showsSmoke && !reduced && currentState?.build == null, visibleNow, slow, resting) ?: false
     }
 
     /** v3.57.0: the scenery round the house (`presentation.Scenery`), or null for a scene with nothing standing. */
@@ -766,7 +776,9 @@ class FilamentModelRenderer(
             plantedLot = lot
             if (bed != null && lot != null) scenery?.solids = com.buildplan.preview.presentation.DogWay.solids(bed, lot)
         }
-        return plants.update(sceneryShown, plantStand, lot, bed, editing, chosen, held, clockMs, nowMs, instant)
+        // The garden is planned in full, whatever stands of it so far.
+        val stand = if (editing) com.buildplan.preview.presentation.PlantStand.ALL else plantStand
+        return plants.update(sceneryShown, stand, lot, bed, editing, chosen, held, clockMs, nowMs, instant)
     }
     /** What of the garden stands while the house is being built. */
     internal var plantStand = com.buildplan.preview.presentation.PlantStand.ALL
@@ -852,6 +864,28 @@ class FilamentModelRenderer(
             }
         }
     }
+
+    /**
+     * The plot before the garden (`presentation.SiteMotion`): [now] is how far the ground works are, null outside a
+     * house of one's own. Called after [setScenery], whose lawn it takes away while bare earth lies there.
+     */
+    internal fun setSite(now: com.buildplan.preview.presentation.SiteFrame?, enabled: Boolean, warming: Boolean): Boolean {
+        val state = currentState ?: return false
+        val look = shownLook ?: return false
+        val show = enabled && !state.isIsolating
+        val changed = stages.site(estate?.garden?.site, now.takeIf { show }, state.build, lookHasGround, state.presentation, look,
+            state.presentation == PresentationMode.CINEMATIC && state.weather.sky == com.buildplan.preview.presentation.SkyCondition.SNOW,
+            state.presentation == PresentationMode.CINEMATIC && state.weather.phase == com.buildplan.preview.presentation.SunPhase.NIGHT, warming && show)
+        val kinds = if (!show || now == null) null else com.buildplan.preview.presentation.SiteScenery.kinds(now, state.build)
+        plantStand = when {
+            kinds == null || com.buildplan.preview.presentation.SceneryKind.BUSH in kinds -> com.buildplan.preview.presentation.PlantStand.ALL
+            com.buildplan.preview.presentation.SceneryKind.TREE in kinds -> com.buildplan.preview.presentation.PlantStand.TREES
+            else -> com.buildplan.preview.presentation.PlantStand.NONE
+        }
+        return (scenery?.limit(filamentScene, kinds) == true) || changed
+    }
+
+    private var shownLook: PresentationLook? = null
 
     /** The island stays in place during construction and while the idle clock is paused. */
     fun setScenery(enabled: Boolean, clockMs: Long, nowMs: Long, instant: Boolean = false, editing: Boolean = false, warming: Boolean = false): Boolean {
@@ -1351,6 +1385,9 @@ class FilamentModelRenderer(
     // -----------------------------------------------------------------------
 
     private fun releaseModel() {
+        stages.release()
+        stageParts = null
+        shownLook = null
         details?.destroy()
         details = null
         tint = LampTint.AMBER
@@ -1440,6 +1477,7 @@ class FilamentModelRenderer(
         EntityManager.get().destroy(sunEntity)
         indirectLight?.let { engine.destroyIndirectLight(it) }
         skybox?.let { engine.destroySkybox(it) }
+        stages.destroy()
         engine.destroyMaterial(opaqueMaterial)
         engine.destroyMaterial(translucentMaterial)
         airMaterial?.let { engine.destroyMaterial(it) }
@@ -1608,6 +1646,22 @@ class ObjectEntity(
         return target
     }
 
+    /** Per part, what covers it while the house is being built (`BuildStages`): the same primitive, another instance. */
+    private val staged = arrayOfNulls<MaterialInstance>(instances.size)
+
+    /** Bind [stage] over part [i], or with null the look's own surface again. A see-through look keeps its own binding. */
+    internal fun bindStage(engine: Engine, i: Int, stage: MaterialInstance?) {
+        if (staged[i] === stage) return
+        staged[i] = stage
+        if (seeThroughBound[i]) return
+        val e = movingRenderableOf?.get(i) ?: 0
+        val renderable = if (e != 0) e else opaque
+        val slot = if (e != 0) movingSlots?.get(i) ?: -1 else slots[i]
+        if (renderable == null || slot < 0) return
+        val rm = engine.renderableManager
+        rm.setMaterialInstanceAt(rm.getInstance(renderable), slot, stage ?: instances[i])
+    }
+
     /** Record part [i]'s own emissive for the look being applied, and write it unless the selection covers it. */
     fun setOwnEmissive(i: Int, target: MaterialInstance, red: Float, green: Float, blue: Float) {
         ownEmissive[i * 3] = red; ownEmissive[i * 3 + 1] = green; ownEmissive[i * 3 + 2] = blue
@@ -1642,6 +1696,7 @@ class ObjectEntity(
             val b = ownEmissive[i * 3 + 2] + g[2] * k
             instances[i].setParameter("emissive", r, gr, b)
             seeThrough[i]?.setParameter("emissive", r, gr, b)
+            staged[i]?.setParameter("emissive", g[0] * k, g[1] * k, g[2] * k)
         }
         cover?.instance?.setParameter("emissive", g[0] * k, g[1] * k, g[2] * k)
     }

@@ -1,0 +1,365 @@
+package com.buildplan.preview.render
+
+import com.buildplan.preview.presentation.BuildSite
+import com.buildplan.preview.presentation.FinishMap
+import com.buildplan.preview.presentation.PresentationLook
+import com.buildplan.preview.presentation.PresentationMode
+import com.buildplan.preview.presentation.SiteFrame
+import com.buildplan.preview.presentation.StagePlan
+
+import com.buildplan.preview.presentation.WallFrame
+import com.buildplan.preview.progress.BuildState
+import com.buildplan.preview.progress.FacadeFinish
+import com.buildplan.preview.progress.RoomFinish
+import com.buildplan.preview.scene.GeometryPart
+import com.buildplan.preview.scene.ModelScene
+import com.buildplan.preview.scene.ScenePart
+import com.google.android.filament.Engine
+import com.google.android.filament.EntityManager
+import com.google.android.filament.IndexBuffer
+import com.google.android.filament.Material
+import com.google.android.filament.MaterialInstance
+import com.google.android.filament.RenderableManager
+import com.google.android.filament.Scene
+import com.google.android.filament.Texture
+import com.google.android.filament.TextureSampler
+import com.google.android.filament.VertexBuffer
+import java.nio.ByteBuffer
+
+/**
+ * OWNER (1415): the house on its way — the earth, the pit and the foundations round it (`presentation.BuildSite`), and
+ * blocks, plaster or concrete on the uploaded walls and slabs in place of the look's own surfaces.
+ *
+ * The model's buffers, draws, ids and picking stay as they are: an unfinished wall is the same primitive bound to
+ * another material instance, and a change of finish is one small texture. Everything here is made the first time a
+ * house is shown unfinished and costs a finished one nothing but the plot's own few draws during its entrance.
+ */
+internal class BuildStages(private val engine: Engine, private val scene: Scene, private val load: (String) -> Material) {
+    private var masonry: Material? = null
+    private var soil: Material? = null
+    private var lidMaterial: Material? = null
+    private var clumps: Texture? = null
+
+    private val relief = TextureSampler(TextureSampler.MinFilter.LINEAR_MIPMAP_LINEAR, TextureSampler.MagFilter.LINEAR, TextureSampler.WrapMode.REPEAT).also { it.anisotropy = 4f }
+    private val exact = TextureSampler(TextureSampler.MinFilter.NEAREST, TextureSampler.MagFilter.NEAREST, TextureSampler.WrapMode.CLAMP_TO_EDGE)
+
+    private fun masonry() = masonry ?: load("materials/masonry.filamat").also { masonry = it }
+
+    private fun clumps(): Texture = clumps ?: SeaBuffers.Pictures.clumps.let { picture ->
+        val t = Texture.Builder().width(picture.size).height(picture.size).levels(Integer.numberOfTrailingZeros(picture.size) + 1)
+            .sampler(Texture.Sampler.SAMPLER_2D).format(Texture.InternalFormat.RGBA8)
+            .usage(Texture.Usage.DEFAULT or Texture.Usage.GEN_MIPMAPPABLE).build(engine)
+        // The first level alone: Filament 1.75.1 on Android mistakes the size of the others (see `textureRows`).
+        t.setImage(engine, 0, Texture.PixelBufferDescriptor(picture.levels[0].duplicate(), Texture.Format.RGBA, Texture.Type.UBYTE))
+        t.generateMipmaps(engine)
+        clumps = t
+        t
+    }
+
+    // -----------------------------------------------------------------------
+    // The walls, slabs and stairs of the model
+    // -----------------------------------------------------------------------
+
+    private class Bound(val entity: ObjectEntity, val index: Int, val part: ScenePart, val surface: StagePlan.Surface, val level: Int, val instance: MaterialInstance)
+
+    private var parts: List<Bound>? = null
+    private var rooms: Texture? = null
+    private var roomsFor: BuildState? = null
+    private var dressed = false
+
+    /** Dress the model for [state] in this look, or give it back the look's own surfaces when it is finished. */
+    fun dress(model: ScenePartsOf, state: BuildState?, mode: PresentationMode, look: PresentationLook, appearance: (ScenePart) -> SurfaceAppearance, stylize: FloatArray) {
+        val wanted = state != null && drawsMaterials(mode)
+        if (!wanted) {
+            if (dressed) for (b in parts.orEmpty()) b.entity.bindStage(engine, b.index, null)
+            dressed = false
+            return
+        }
+        requireNotNull(state)
+        val plan = model.plan
+        val map = plan.finishes
+        if (map != null && roomsFor != state) {
+            val t = rooms ?: Texture.Builder().width(FinishMap.SIDE).height(map.height).levels(1).sampler(Texture.Sampler.SAMPLER_2D)
+                .format(Texture.InternalFormat.R8).build(engine).also { rooms = it }
+            val codes = map.codes(state)
+            val bytes = ByteBuffer.allocateDirect(codes.size)
+            bytes.put(codes).rewind()
+            t.setImage(engine, 0, Texture.PixelBufferDescriptor(bytes, Texture.Format.R, Texture.Type.UBYTE))
+            roomsFor = state
+        }
+        val all = parts ?: bind(model, map).also { parts = it }
+        val raw = state.insideEverywhere != RoomFinish.PAINT || state.facade != FacadeFinish.DONE
+        for (b in all) {
+            // Concrete is covered last: with the floors inside, with the facade outside.
+            val shown = if (b.surface.kind == StagePlan.Kind.CONCRETE) state.insideEverywhere != RoomFinish.PAINT else raw
+            if (!shown) { b.entity.bindStage(engine, b.index, null); continue }
+            val a = appearance(b.part)
+            val i = b.instance
+            i.setParameter("baseColor", a.red, a.green, a.blue, 1f)
+            i.setParameter("roughness", a.roughness)
+            i.setParameter("reflectance", a.reflectance)
+            i.setParameter("outside", state.facade.ordinal.toFloat())
+            i.setParameter("stylize", stylize[0], stylize[1], stylize[2], stylize[3])
+            i.setPolygonOffset(look.surfaceDepthOffset, look.surfaceDepthOffset)
+            b.entity.bindStage(engine, b.index, i)
+        }
+        dressed = true
+    }
+
+    /** The uploaded model as this class needs it. */
+    class ScenePartsOf(val scene: ModelScene, val plan: StagePlan, val byId: Map<String, ObjectEntity>)
+
+    private fun bind(model: ScenePartsOf, map: FinishMap?): List<Bound> = model.scene.objects.flatMap { obj ->
+        val entity = model.byId[obj.id] ?: return@flatMap emptyList()
+        obj.parts.mapIndexedNotNull { i, part ->
+            val surface = model.plan.of(obj, part) ?: return@mapIndexedNotNull null
+            val level = map?.levels?.indexOf(obj.levelId)?.coerceAtLeast(0) ?: 0
+            Bound(entity, i, part, surface, level, instance(surface.kind.code, surface.frame, 0.0).also { m ->
+                if (map != null) {
+                    m.setParameter("plan", map.originX.toFloat(), map.originZ.toFloat(), (1 / map.width).toFloat(), (1 / map.depth).toFloat())
+                    m.setParameter("storey", level.toFloat(), 1f / map.levels.size)
+                    rooms?.let { m.setParameter("rooms", it, exact) }
+                }
+            })
+        }
+    }
+
+    /** A surface of the masonry material: on a wall in the wall's own measure, else with its courses from [foot] up. */
+    private fun instance(kind: Float, frame: WallFrame?, foot: Double): MaterialInstance = masonry().createInstance().also { m ->
+        m.setParameter("kind", kind)
+        m.setParameter("baseColor", 0.6f, 0.6f, 0.6f, 1f)
+        m.setParameter("roughness", 0.9f)
+        m.setParameter("reflectance", 0.35f)
+        m.setParameter("emissive", 0f, 0f, 0f)
+        m.setParameter("outside", 0f)
+        m.setParameter("stylize", 0f, 0f, 0f, 0f)
+        m.setParameter("plain", 0f, 0f, 0f, 0f)
+        m.setParameter("clumps", clumps(), relief)
+        m.setParameter("rooms", rooms ?: clumps(), exact)
+        if (frame == null) {
+            m.setParameter("wall", 0f, 0f, 1f, 0f)
+            m.setParameter("size", 1f, foot.toFloat(), 0.25f, 0.3f)
+            m.setParameter("bond", 0f, 0.39f, 0f, 0f)
+            return@also
+        }
+        m.setParameter("wall", frame.originX.toFloat(), frame.originZ.toFloat(), frame.dirX.toFloat(), frame.dirZ.toFloat())
+        m.setParameter("size", frame.length.toFloat(), frame.base.toFloat(), frame.course.toFloat(), frame.thickness.toFloat())
+        m.setParameter("bond", frame.parity.toFloat(), WallFrame.BLOCK.toFloat(), frame.openings.size.toFloat(), if (frame.exterior) 1f else 0f)
+        val gaps = FloatArray(WallFrame.MAX_OPENINGS * 4)
+        for ((i, o) in frame.openings.withIndex()) {
+            gaps[i * 4] = o.from.toFloat(); gaps[i * 4 + 1] = o.to.toFloat(); gaps[i * 4 + 2] = o.sill.toFloat(); gaps[i * 4 + 3] = o.head.toFloat()
+        }
+        m.setParameter("gaps", MaterialInstance.FloatElement.FLOAT4, gaps, 0, WallFrame.MAX_OPENINGS)
+    }
+
+    // -----------------------------------------------------------------------
+    // The plot, the pit and the foundations
+    // -----------------------------------------------------------------------
+
+    private inner class Piece(mesh: BuildSite.Mesh, val instance: MaterialInstance, priority: Int, casts: Boolean) {
+        val entity = EntityManager.get().create()
+        private val vertices = VertexBuffer.Builder().vertexCount(mesh.vertexCount).bufferCount(1)
+            .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, BuildSite.Mesh.STRIDE)
+            .attribute(VertexBuffer.VertexAttribute.TANGENTS, 0, VertexBuffer.AttributeType.SHORT4, 12, BuildSite.Mesh.STRIDE)
+            .normalized(VertexBuffer.VertexAttribute.TANGENTS)
+            .attribute(VertexBuffer.VertexAttribute.COLOR, 0, VertexBuffer.AttributeType.UBYTE4, 20, BuildSite.Mesh.STRIDE)
+            .normalized(VertexBuffer.VertexAttribute.COLOR).build(engine)
+        private val indices = IndexBuffer.Builder().indexCount(mesh.indexCount).bufferType(IndexBuffer.Builder.IndexType.UINT).build(engine)
+        private var shown = false
+        private var height = -1f
+
+        init {
+            vertices.setBufferAt(engine, 0, mesh.vertices.duplicate())
+            indices.setBuffer(engine, mesh.triangles.duplicate())
+            RenderableManager.Builder(1).boundingBox(ModelEntities.boxOf(mesh.bounds)).culling(true).priority(priority)
+                .lightChannel(1, true).castShadows(casts).receiveShadows(true)
+                .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vertices, indices, 0, mesh.indexCount)
+                .material(0, instance).build(engine, entity)
+            engine.transformManager.create(entity)
+        }
+
+        /** Drawn at [scale] of its height from [foot] up (or down), or not at all. */
+        fun place(want: Boolean, scale: Float, foot: Double) {
+            if (want && height != scale) {
+                height = scale
+                val s = scale.coerceAtLeast(0.002f)
+                matrix[5] = s
+                matrix[13] = (foot * (1 - s)).toFloat()
+                engine.transformManager.setTransform(engine.transformManager.getInstance(entity), matrix)
+            }
+            if (want == shown) return
+            shown = want
+            if (want) scene.addEntity(entity) else scene.removeEntity(entity)
+        }
+
+        fun destroy() {
+            if (shown) scene.removeEntity(entity)
+            engine.renderableManager.destroy(entity)
+            engine.transformManager.destroy(entity)
+            EntityManager.get().destroy(entity)
+            engine.destroyVertexBuffer(vertices)
+            engine.destroyIndexBuffer(indices)
+        }
+    }
+
+    private val matrix = FloatArray(16).also { it[0] = 1f; it[5] = 1f; it[10] = 1f; it[15] = 1f }
+
+    private inner class Pieces(val of: BuildSite) {
+        private val earth = soil().createInstance()
+        private val face = soil().createInstance()
+        private val strips = instance(StagePlan.Kind.CONCRETE.code, null, of.floorY)
+        private val stems = instance(2f, null, of.footingTop)
+        private val lid = (lidMaterial ?: load("materials/mouth.filamat").also { lidMaterial = it }).createInstance()
+        val soils = listOf(earth, face)
+        val concrete = listOf(strips, stems)
+        val ground = Piece(of.ground, earth, NORMAL, casts = false)
+        val heap = of.heap?.let { Piece(it, earth, NORMAL, casts = true) }
+        // The pit and what is in it first, then the lid that keeps everything else out (`BuildSite.mouth`).
+        val pit = of.pit?.let { Piece(it, face, FIRST, casts = true) }
+        val footings = of.footings?.let { Piece(it, strips, FIRST, casts = true) }
+        val foundation = of.foundation?.let { Piece(it, stems, FIRST, casts = true) }
+        val mouth = of.mouth?.let { Piece(it, lid, SECOND, casts = false) }
+        val slab = of.slab?.let { Piece(it, strips, NORMAL, casts = true) }
+        val all = listOfNotNull(ground, heap, pit, footings, foundation, mouth, slab)
+
+        init {
+            // Seen from the light the near wall of the pit turns its back: it has to shade the floor all the same.
+            face.setCullingMode(Material.CullingMode.BACK, Material.CullingMode.NONE)
+            for (s in soils) {
+                s.setParameter("clumps", clumps(), relief)
+                s.setParameter("frame", of.groundY.toFloat(), 0f, 0.12f, 0.9928f)
+            }
+        }
+
+        fun destroy() {
+            for (p in all) p.destroy()
+            for (i in soils + concrete + lid) engine.destroyMaterialInstance(i)
+        }
+    }
+
+    private fun soil() = soil ?: load("materials/soil.filamat").also { soil = it }
+
+    private var pieces: Pieces? = null
+    private var painted: PresentationLook? = null
+    private var paintedMode: PresentationMode? = null
+    private var paintedKey = 0
+    private var frame: SiteFrame? = null
+    private var laid = 0
+
+    /** Whether the earth lies where the garden's lawn would. */
+    val coversLawn: Boolean get() = laid and GROUND != 0
+
+    /**
+     * Show the plot as [now] has it. [onGround]: the look lays a ground, so the earth takes its place and the pit has a
+     * lid; without one the pit stands alone as a tray. [warm]: everything is drawn a hair high under the ground, so
+     * nothing has to be compiled while the site is being dug. True when a frame is needed.
+     */
+    fun site(site: BuildSite?, now: SiteFrame?, state: BuildState?, onGround: Boolean, mode: PresentationMode, look: PresentationLook, snow: Boolean, night: Boolean, warm: Boolean): Boolean {
+        val ground = site != null && now != null && onGround && mode.showsScenery && (!now.garden || state?.lawn == false)
+        val pit = site != null && now != null && now.open
+        val slab = site?.slab != null && now != null && (state != null || !now.garden) && now.at > 3f
+        val wanted = (if (ground) GROUND else 0) or (if (pit) PIT else 0) or (if (slab) SLAB else 0) or (if (warm && onGround) WARM else 0) or (if (onGround) LID else 0)
+        val any = ground || pit || slab
+        if (!any) {
+            if (laid and (GROUND or PIT or SLAB) == 0) return false
+            laid = 0
+            frame = null
+            pieces?.let { for (p in it.all) p.place(false, 1f, 0.0) }
+            return true
+        }
+        requireNotNull(site); requireNotNull(now)
+        val made = pieces?.takeIf { it.of === site } ?: run {
+            pieces?.destroy()
+            painted = null
+            frame = null
+            Pieces(site).also { pieces = it }
+        }
+        // Asked every frame: nothing is made here while the site stands still.
+        val key = (if (snow) 1 else 0) or (if (night) 2 else 0)
+        val repaint = look !== painted || mode != paintedMode || key != paintedKey
+        if (!repaint && now == frame && wanted == laid) return false
+        if (repaint) {
+            painted = look; paintedMode = mode; paintedKey = key
+            paint(made, mode, look, snow, night)
+        }
+        frame = now
+        laid = wanted
+        for (s in made.soils) s.setParameter("lawn", now.lawn)
+        val depth = now.dug
+        val inPit = pit || warm && onGround
+        made.ground.place(ground, 1f, 0.0)
+        made.pit?.place(inPit, depth, site.groundY)
+        made.mouth?.place(pit && onGround, depth, site.groundY)
+        made.heap?.place(pit && onGround, depth, site.groundY)
+        made.footings?.place(inPit && (warm || now.strips > 0f), if (warm) 0f else now.strips, site.floorY)
+        made.foundation?.place(inPit && (warm || now.stems > 0f), if (warm) 0f else now.stems, site.footingTop)
+        made.slab?.place(slab, 1f, 0.0)
+        return true
+    }
+
+    private fun paint(p: Pieces, mode: PresentationMode, look: PresentationLook, snow: Boolean, night: Boolean) {
+        val plain = !drawsMaterials(mode)
+        // A look that draws no materials gets its own ground's grey, or one a step from its backdrop.
+        val tone = look.ground ?: FloatArray(3) { look.background[it] * 1.5f + 0.06f }
+        for (s in p.soils) {
+            s.setParameter("grass", tone[0], tone[1], tone[2])
+            s.setParameter("plain", tone[0], tone[1], tone[2], if (plain) 1f else 0f)
+            s.setParameter("snow", if (snow) 1f else 0f)
+            if (mode == PresentationMode.FAIRYTALE) s.setParameter("hue", 1.12f, 1f, 0.86f)
+            else if (night) s.setParameter("hue", 2.1f, 2.1f, 2.3f) else s.setParameter("hue", 1f, 1f, 1f)
+        }
+        val slab = mode.appearanceOf(RenderStyle.CONSTRUCTION, SLAB_PART, null, null)
+        for (c in p.concrete) c.setParameter("plain", slab.red, slab.green, slab.blue, if (plain) 1f else 0f)
+    }
+
+    // -----------------------------------------------------------------------
+
+    /** Called while the model is still on the card: its primitives get their own surfaces back first. */
+    fun release() {
+        for (b in parts.orEmpty()) {
+            // Never destroyed while a primitive still draws with it.
+            b.entity.bindStage(engine, b.index, null)
+            engine.destroyMaterialInstance(b.instance)
+        }
+        parts = null
+        dressed = false
+        roomsFor = null
+        rooms?.let { engine.destroyTexture(it) }
+        rooms = null
+        pieces?.destroy()
+        pieces = null
+        painted = null
+        frame = null
+        laid = 0
+    }
+
+    fun destroy() {
+        release()
+        clumps?.let { engine.destroyTexture(it) }
+        clumps = null
+        for (m in listOfNotNull(masonry, soil, lidMaterial)) engine.destroyMaterial(m)
+        masonry = null; soil = null; lidMaterial = null
+    }
+
+    companion object {
+        private const val GROUND = 1
+        private const val PIT = 2
+        private const val SLAB = 4
+        private const val WARM = 8
+        private const val LID = 16
+
+        /** Filament's draw order: 4 is everything's own. */
+        private const val FIRST = 0
+        private const val SECOND = 1
+        private const val NORMAL = 4
+
+        private val SLAB_PART = ScenePart(GeometryPart.SLAB, GeometryPart.SLAB.name, null, 0, 0)
+
+        /** The looks that draw a house of real materials; the studies and the technical looks keep their plain style. */
+        fun drawsMaterials(mode: PresentationMode) = when (mode) {
+            PresentationMode.COZY, PresentationMode.DUSK, PresentationMode.REALISTIC, PresentationMode.DETAILED,
+            PresentationMode.FAIRYTALE, PresentationMode.CINEMATIC -> true
+            else -> false
+        }
+    }
+}

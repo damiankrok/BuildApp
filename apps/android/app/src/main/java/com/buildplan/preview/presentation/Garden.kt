@@ -60,6 +60,9 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
     }
     lateinit var packed: Packed
         private set
+    /** The plot before the garden: bare earth, the pit and the foundations. */
+    lateinit var site: BuildSite
+        private set
 
     /** The fence has risen once. Going back to this plot shows it standing, without the assembly wave. */
     var built = false
@@ -145,6 +148,7 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
             PlantShapes.warm(result.plants.plants)
             result.packed = Packed(result)
             result.scenery.items.forEach { item -> item.meshes.forEach { it.tangents } }
+            result.site = BuildSite.of(scene, spec, base)
             result.postField = PostField(spec, result.scenery.centreX, result.scenery.centreZ, result.posts)
             return result
         }

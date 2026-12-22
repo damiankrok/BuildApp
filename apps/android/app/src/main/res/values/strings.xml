@@ -814,6 +814,27 @@
     <string name="tools_look">Wygląd modelu</string>
     <string name="menu_source">Źródło modelu i analiza</string>
     <string name="stages_panel_title">Etapy budowy</string>
+    <string name="build_by_costs">Stan wg kosztów: %1$s</string>
+    <string name="build_by_progress">Stan wg etapów: %1$s</string>
+    <string name="build_by_both">Stan wg kosztów i etapów: %1$s</string>
+    <string name="build_whole_shown">Tak będzie wyglądał gotowy dom</string>
+    <string name="build_show_whole">Cały dom</string>
+    <string name="build_show_now">Stan budowy</string>
+    <string name="build_site">plac budowy</string>
+    <string name="build_excavation">wykop</string>
+    <string name="build_footings">ławy</string>
+    <string name="build_foundation_walls">ściany fundamentowe</string>
+    <string name="build_slab">płyta</string>
+    <string name="build_walls">mury</string>
+    <string name="build_floor">strop</string>
+    <string name="build_roof">dach</string>
+    <string name="build_joinery">okna i drzwi</string>
+    <string name="build_plaster">tynki</string>
+    <string name="build_boards">płyty g-k</string>
+    <string name="build_smooth">gładzie</string>
+    <string name="build_paint">malowanie</string>
+    <string name="build_insulation">ocieplenie</string>
+    <string name="build_facade">elewacja</string>
     <string name="stages_scrub_preview">Podgląd bez zapisu</string>
     <string name="stage_completion_less" formatted="false">Mniej o 5 %</string>
     <string name="stage_completion_more" formatted="false">Więcej o 5 %</string>

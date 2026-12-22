@@ -120,7 +120,7 @@ internal fun HomeShelf(
     Box(modifier) {
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(top = 32.dp)) {
             if (total != null && (costsVisible || dragging)) {
-                AmountRow(total, readOnly, card, statistics, onList, onAdd, onStats,
+                AmountRow(total, readOnly, card, progress, statistics, onList, onAdd, onStats,
                     Modifier.reveal { extent.value + 1f }.then(drag))
             }
             if (stagesVisible) {
@@ -145,7 +145,7 @@ internal fun HomeShelf(
 
 @Composable
 private fun AmountRow(
-    total: Money, readOnly: Boolean, card: CostCardLink, statistics: StatisticsLink,
+    total: Money, readOnly: Boolean, card: CostCardLink, progress: ProgressViewModel, statistics: StatisticsLink,
     onList: () -> Unit, onAdd: () -> Unit, onStats: () -> Unit, modifier: Modifier,
 ) {
     GlassSurface(
@@ -155,7 +155,10 @@ private fun AmountRow(
             .graphicsLayer { alpha = if (statistics.open) 0f else 1f },
         shape = RoundedCornerShape(28.dp), tint = Palette.GlassNight, bright = LocalSceneBright.current,
     ) {
-        AmountFace(total, readOnly, statistics, AmountActions(card, onList, onAdd, onStats))
+        Column(Modifier.fillMaxWidth()) {
+            AmountFace(total, readOnly, statistics, AmountActions(card, onList, onAdd, onStats))
+            BuildStateLine(progress, Modifier.padding(start = Space.m, end = Space.m, bottom = Space.xs))
+        }
     }
 }
 

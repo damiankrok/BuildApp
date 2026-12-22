@@ -79,6 +79,20 @@ class SceneryEntities private constructor(
         return true
     }
 
+    private var limit: Set<SceneryKind>? = null
+    private var limitShown = false
+
+    /** On a building site only [kinds] stand (null: everything); called after [update]. True when anything changed. */
+    fun limit(scene: Scene, kinds: Set<SceneryKind>?): Boolean {
+        if (limit == kinds && (limitShown == shown || kinds == null)) { limitShown = shown; return false }
+        limit = kinds
+        limitShown = shown
+        if (shown) for ((i, e) in entities.withIndex()) if (e != 0) {
+            if (kinds == null || scenery.items[i].kind in kinds) scene.addEntity(e) else scene.removeEntity(e)
+        }
+        return true
+    }
+
     fun destroy(engine: Engine, scene: Scene) {
         for (e in entities) {
             if (e == 0) continue

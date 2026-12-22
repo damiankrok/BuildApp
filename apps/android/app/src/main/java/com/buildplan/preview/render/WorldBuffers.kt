@@ -3,10 +3,8 @@ package com.buildplan.preview.render
 import com.buildplan.preview.presentation.CloudSea
 import com.buildplan.preview.presentation.FloatingIsland
 import com.buildplan.preview.presentation.IslandSky
-import com.buildplan.preview.presentation.Massifs
 import com.buildplan.preview.presentation.Plot
 import com.buildplan.preview.presentation.WorldMesh
-import com.buildplan.preview.presentation.WorldTextures
 import com.google.android.filament.*
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -18,7 +16,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * it (4 × 8) and, for leaves, the place in the picture (2 × 16). Its triangles are ordered into parts, each with its
  * own box, so the camera culls what it does not see.
  */
-internal class PackedMesh private constructor(
+internal class PackedMesh(
     val positions: ByteBuffer, val attributes: ByteBuffer, val indices: ByteBuffer,
     val vertexCount: Int, val indexCount: Int, val wide: Boolean, val pictured: Boolean, val starts: IntArray, val boxes: Array<FloatArray>,
 ) {
@@ -61,39 +59,38 @@ internal class PackedMesh private constructor(
 }
 
 /**
- * The bytes shared by every island: the cloud deck, the rocks standing in it and the four pictures. Made once, off the
- * UI thread (`PreviewViewModel.prepareSky`); the generators' own arrays are let go as soon as they are packed.
+ * The bytes shared by every island ([WorldStore]): the cloud deck, the rocks standing in it and the pictures. Read once,
+ * off the UI thread (`PreviewViewModel.prepareSky`).
  */
 internal object SeaBuffers {
+    /** Opens [WorldStore.PATH]; set by the app at its start. */
+    @Volatile var source: (() -> java.io.InputStream)? = null
     @Volatile private var done = false
     private val started = AtomicBoolean(false)
 
-    val clouds: PackedMesh by lazy { PackedMesh.of(CloudSea.clouds, CloudSea.slices) }
-    private val groups: Pair<PackedMesh, PackedMesh> by lazy {
-        val all = Massifs.all
-        clear = all.clear
-        PackedMesh.of(all.rock, all.rockStarts) to PackedMesh.of(all.leaves, all.leafStarts, pictured = true)
+    private val store: WorldStore by lazy {
+        val shipped = try { source?.invoke()?.use(WorldStore::read) } catch (e: java.io.IOException) {
+            android.util.Log.e(RenderDiagnostics.TAG, "the world's file cannot be read", e)
+            null
+        }
+        (shipped ?: WorldStore.make()).also { CloudSea.heights = it.tops }
     }
-    val massifs: PackedMesh get() = groups.first
-    val woods: PackedMesh get() = groups.second
-    /** How far each part of the massifs stands clear of the island's axis, span units. */
-    var clear = DoubleArray(0)
-        private set
 
-    /** Generate and pack everything now, on the calling (background) thread. */
+    val clouds: PackedMesh get() = store.clouds
+    val massifs: PackedMesh get() = store.rocks
+    val woods: PackedMesh get() = store.woods
+    /** How far each part of the massifs stands clear of the island's axis, span units. */
+    val clear: DoubleArray get() = store.clear
+
+    /** Have everything ready, on the calling (background) thread. */
     fun warm() {
-        clouds
-        massifs
-        CloudSea.release()
-        Massifs.release()
-        Pictures.warm()
-        Pictures.billows
+        store
         done = true
     }
 
     /**
-     * Whether the bytes are ready. If not, start packing them on a background thread and answer false: the frame
-     * loop asks again on the next frame, so a look switched to on the UI thread never waits for the generator.
+     * Whether the bytes are ready. If not, start on them on a background thread and answer false: the frame loop asks
+     * again on the next frame, so a look switched to on the UI thread never waits.
      */
     fun ready(): Boolean {
         if (done) return true
@@ -101,15 +98,15 @@ internal object SeaBuffers {
         return false
     }
 
-    /** The painted pictures, each with its smaller copies. */
+    /** The painted pictures, each with its smaller copies where the engine cannot make them. */
     object Pictures {
         class Levels(val size: Int, val levels: List<ByteBuffer>)
-        private fun direct(p: WorldTextures.Picture) = Levels(p.size, p.levels.map { ByteBuffer.allocateDirect(it.size).apply { put(it); rewind() } })
-        val stone by lazy { direct(WorldTextures.stone()) }
-        val leaves by lazy { direct(WorldTextures.leaves()) }
-        val water by lazy { direct(WorldTextures.water()) }
-        val billows by lazy { direct(WorldTextures.billows()) }
-        fun warm() { stone; leaves; water }
+        val stone get() = store.pictures[0]
+        val leaves get() = store.pictures[1]
+        val water get() = store.pictures[2]
+        val billows get() = store.pictures[3]
+        /** `SiteTextures.clumps`: broken earth. */
+        val clumps get() = store.pictures[4]
     }
 }
 
@@ -152,7 +149,7 @@ internal object IslandBuffers {
     }
 
     private fun make(key: Key): Packed {
-        SeaBuffers.Pictures.warm()
+        SeaBuffers.warm()
         val island = FloatingIsland.build(key.plot, key.span)
         fun wedge(x: Float, y: Float, z: Float) =
             (((kotlin.math.atan2(z - island.centreZ, x - island.centreX) / (2 * Math.PI) + 1.0) % 1.0) * WEDGES).toInt()
