@@ -111,6 +111,8 @@ internal fun Modifier.gardenTouch(model: PreviewViewModel, scene: ModelScene, ha
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
                 val change = event.changes.firstOrNull { it.id == down.id }
+                // A second finger before the plant has moved: it was a pinch all along, and the camera's.
+                if (!carried && event.changes.count { it.pressed } > 1) break
                 val lost = change == null || change.isConsumed
                 event.changes.forEach { it.consume() }
                 if (lost) { session.letGo(); break }

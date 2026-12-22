@@ -12,7 +12,7 @@ internal class PlantGround(scene: ModelScene, lot: Garden) {
     val groundY = lot.scenery.groundY
     val centreX = lot.scenery.centreX
     val centreZ = lot.scenery.centreZ
-    private val house = Footprint(scene, groundY)
+    private val house = Footprint.of(scene, groundY)
     private val drive = Plot.driveway(scene, plot)
     private val driveHalf = Plot.drivewayHalf(scene)
     private val path = lot.scenery.path
@@ -76,7 +76,8 @@ internal class PlantGround(scene: ModelScene, lot: Garden) {
      * What the house covers from the lawn up to a man's height, walls, terraces and steps alike, as a map of distances.
      * Taken from the triangles, so a courtyard is lawn even when one slab object reaches round it.
      */
-    private class Footprint(scene: ModelScene, groundY: Double) {
+    private class Footprint private constructor(scene: ModelScene, groundY: Double) {
+        private val owner = java.lang.ref.WeakReference(scene)
         private val x0 = scene.bounds.min.x - MARGIN
         private val z0 = scene.bounds.min.z - MARGIN
         private val nx = (ceil((scene.bounds.size.x + 2 * MARGIN) / CELL).toInt() + 1).coerceIn(2, 1200)
@@ -170,11 +171,16 @@ internal class PlantGround(scene: ModelScene, lot: Garden) {
             return if (i in 0 until nx && k in 0 until nz) gap[k * nx + i].toDouble() else MARGIN
         }
 
-        private companion object {
-            const val CELL = 0.12
-            const val MARGIN = 3.0
-            const val LOW = 0.03
-            const val TALL = 1.9
+        companion object {
+            private const val CELL = 0.12
+            private const val MARGIN = 3.0
+            private const val LOW = 0.03
+            private const val TALL = 1.9
+            @Volatile private var last: Footprint? = null
+
+            /** The house does not change while its plot is being reshaped: one map serves every draft. */
+            fun of(scene: ModelScene, groundY: Double) =
+                last?.takeIf { it.owner.get() === scene } ?: Footprint(scene, groundY).also { last = it }
         }
     }
 }
