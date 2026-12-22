@@ -158,7 +158,7 @@ internal fun HomeShelf(
                 }
             }
         }
-        ShelfHandle(current, onStop, drag, Modifier.align(Alignment.TopCenter))
+        ShelfHandle(current, onStop, Modifier.align(Alignment.TopCenter), drag)
     }
 }
 
@@ -179,7 +179,7 @@ private fun ShelfGlass(motion: ShelfMotion, modifier: Modifier, content: @Compos
 }
 
 @Composable
-private fun ShelfHandle(current: ShelfStop, onStop: (ShelfStop) -> Unit, drag: Modifier, modifier: Modifier) {
+private fun ShelfHandle(current: ShelfStop, onStop: (ShelfStop) -> Unit, modifier: Modifier, drag: Modifier) {
     val label = stringResource(when (current) {
         ShelfStop.HANDLE -> R.string.shelf_costs
         ShelfStop.COSTS -> R.string.shelf_look
