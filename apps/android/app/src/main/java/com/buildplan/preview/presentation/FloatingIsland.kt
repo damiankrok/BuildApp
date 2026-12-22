@@ -109,7 +109,7 @@ internal object FloatingIsland {
             return best
         }
 
-        val step = 0.60f * grain
+        val step = 0.57f * grain
         val pad = 3.2f
         val nx = ((x1 - x0 + 2 * pad) / step).toInt() + 1
         val nz = ((z1 - z0 + 2 * pad) / step).toInt() + 1
@@ -242,7 +242,7 @@ internal object FloatingIsland {
                     val sill = max(max(kotlin.math.abs(across) - s.half - 0.55f, kotlin.math.abs(up + 0.65f) - 0.55f), kotlin.math.abs(along + 0.8f) - 1.55f)
                     d = blendMin(d, sill, 0.7f)
                     // ...and the cave above it, arched, deeper in the middle.
-                    val arch = s.height * (1f - 0.35f * (across / (s.half + 0.4f)) * (across / (s.half + 0.4f)))
+                    val arch = min(s.height, s.below - 0.45f) * (1f - 0.35f * (across / (s.half + 0.4f)) * (across / (s.half + 0.4f)))
                     val cave = max(max(kotlin.math.abs(across) - s.half - 0.1f, if (up > 0.5f * arch) up - arch else -up), -along - 3.2f)
                     d = max(d, -cave)
                 }
@@ -255,6 +255,7 @@ internal object FloatingIsland {
             // Nothing breaks into the lawn's own base, and nothing stands above the kerb.
             max(v + (0.45f + 0.55f * ramp(0f, 3f, h)) * RockForm.blocks(px, y, pz, cells[k]), y - kerb(px, pz, outside[k * nx + i]))
         }
+        solid.tidy()
         val net = solid.surface()
 
         // Into metres, with the light each point sees and the colour of its stone.

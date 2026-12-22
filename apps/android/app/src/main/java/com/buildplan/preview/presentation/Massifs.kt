@@ -143,10 +143,11 @@ internal object Massifs {
             val px = -half + i * step; val y = low + j * step; val pz = -half + k * step
             var d = 9f
             for (t in towers) d = blendMin(d, t.at(px, y, pz), if (far) 3f else 1.6f)
-            if (d < 4.5f && d > -4.5f) d += RockForm.relief(px * k0 + s * 13f, y * k0, pz * k0, cells[k]) / k0 * (if (far) 1.15f else 1f)
+            if (d < 4.5f && d > -4.5f) d += RockForm.relief(px * k0 + s * 13f, y * k0, pz * k0, cells[k]) / k0 * (if (far) 0.45f else 1f)
             d
         }
         solid.refine(1.4f) { i, j, k, v -> v + 0.85f * RockForm.blocks(-half + i * step + s * 13f, low + j * step, -half + k * step, cells[k]) }
+        solid.tidy()
         val net = solid.surface()
         val verts = net.points.size / 3
         val pos = FloatArray(verts * 3)

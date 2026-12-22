@@ -21,6 +21,7 @@ internal class IslandRock(private val engine: Engine, private val scene: Scene, 
     private var leaves: WorldPart? = null
     private var water: Water? = null
     private var placed: Garden? = null
+    private var settled: Garden? = null
     private var light: WorldLight? = null
     private var deck: FloatArray? = null
     private var wind = -1f
@@ -78,7 +79,8 @@ internal class IslandRock(private val engine: Engine, private val scene: Scene, 
             return true
         }
         var changed = false
-        val packed = IslandBuffers.get(garden.spec, radius)
+        // Asked for only until this garden has its own rock: nothing here allocates on a settled frame.
+        val packed = if (settled === garden) made else IslandBuffers.get(garden.spec, radius)
         // Until the new rock is ready the old one stands under the new lawn; at first there is none.
         if (packed != null && packed !== made) {
             clear()
@@ -92,6 +94,7 @@ internal class IslandRock(private val engine: Engine, private val scene: Scene, 
             deck = null
             wind = -1f
         }
+        if (packed != null) settled = garden
         if (made == null) return false
         val k = kit()
         if (placed !== garden) {
@@ -125,6 +128,7 @@ internal class IslandRock(private val engine: Engine, private val scene: Scene, 
     private fun clear() {
         rock?.destroy(); leaves?.destroy(); water?.destroy()
         rock = null; leaves = null; water = null; made = null
+        settled = null
     }
 
     fun destroy() {

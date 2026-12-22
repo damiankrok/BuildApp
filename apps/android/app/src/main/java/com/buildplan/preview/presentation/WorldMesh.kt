@@ -119,6 +119,36 @@ internal class Volume(val nx: Int, val ny: Int, val nz: Int) {
         }
     }
 
+    /**
+     * Fill pits and drop crumbs of a single sample: a sample all but one of whose six neighbours lie on the other
+     * side of the surface goes over to them. Nothing that small has a form; it would only be a square hole.
+     */
+    fun tidy() {
+        val sy = nx; val sz = nx * ny
+        val turned = arrayOfNulls<IntArray>(nz)
+        WorldNoise.parallel(nz - 2) { q ->
+            val k = q + 1
+            var list = IntArray(64); var n = 0
+            for (j in 1 until ny - 1) {
+                var o = k * sz + j * sy + 1
+                for (i in 1 until nx - 1) {
+                    val inside = f[o] < 0
+                    var same = 0
+                    if ((f[o - 1] < 0) == inside) same++
+                    if ((f[o + 1] < 0) == inside) same++
+                    if ((f[o - sy] < 0) == inside) same++
+                    if ((f[o + sy] < 0) == inside) same++
+                    if ((f[o - sz] < 0) == inside) same++
+                    if ((f[o + sz] < 0) == inside) same++
+                    if (same < 2) { if (n == list.size) list = list.copyOf(n * 2); list[n++] = o }
+                    o++
+                }
+            }
+            turned[k] = list.copyOf(n)
+        }
+        for (list in turned) if (list != null) for (o in list) f[o] = if (f[o] < 0) 0.05f else -0.05f
+    }
+
     /** The distance between the samples, trilinear, at fractional indices (clamped to the box). */
     fun sample(x: Float, y: Float, z: Float): Float {
         val cx = x.coerceIn(0f, nx - 1.001f); val cy = y.coerceIn(0f, ny - 1.001f); val cz = z.coerceIn(0f, nz - 1.001f)

@@ -100,7 +100,7 @@ internal object CloudSea {
                 val up = 0.05 + 0.9 * (j + h(s + 8 + j)) / lobes
                 val a = j * 2.399963 + 6.28 * h(s)
                 val out1 = sqrt(1 - up * up) * size * 0.86
-                val r = size * (0.26 + 0.30 * h(s + 30 + j)) * (1.0 - 0.10 * up)
+                val r = size * (0.26 + 0.30 * h(s + 30 + j)) * (1.0 - 0.45 * up)
                 out.add(cx + out1 * cos(a), y + up * size * 0.86 * tall, cz + out1 * sin(a), r)
             }
         }
@@ -251,8 +251,9 @@ internal object CloudSea {
             val a = k.toInt().coerceIn(0, rings - 2)
             val rho = (FIRST + NEAR) * exp(k * STEP) - NEAR
             val v = ((y - (mean[a] + (mean[a + 1] - mean[a]) * (k - a).coerceIn(0f, 1f))) / (1.0 + rho / 80.0)).toFloat()
-            // Where the camera may come the highest heaps are pressed under its lowest eye.
-            return if (rho > CAMERA_REACH + 1 || v < 0.9f) v else 0.9f + 0.3f * (1f - exp(-(v - 0.9f) / 0.3f))
+            // Where the camera may come the heaps are lower, and the very highest stop under its lowest eye.
+            val low = v * (1f - 0.26f * ramp(5f, 11f, rho.toFloat()) * ramp(19f, 13.5f, rho.toFloat()))
+            return if (rho > CAMERA_REACH + 1 || low < 1.12f) low else 1.12f + 0.1f * (1f - exp(-(low - 1.12f) / 0.1f))
         }
         for (v in 0 until count) pos[v * 3 + 1] = level(pos[v * 3 + 1], net.points[v * 3 + 2])
         for (k in 0 until rings) for (i in 0 until SECTORS) tops[k * SECTORS + i] = level(tops[k * SECTORS + i], k.toFloat())
