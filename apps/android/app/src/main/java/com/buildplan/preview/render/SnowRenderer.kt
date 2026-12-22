@@ -80,7 +80,7 @@ internal class SnowRenderer(private val engine: Engine, private val scene: Scene
         /** The objects in the scene, and those of them on their way into place. */
         val shown: Set<String>, val away: Set<String>,
         /** The plot and the fence: whether each is drawn. */
-        val ground: Boolean, val fence: Boolean,
+        val ground: Boolean, val fence: Boolean, val night: Boolean,
         val gate: FloatArray?, val wicket: FloatArray?,
     )
 
@@ -177,6 +177,7 @@ internal class SnowRenderer(private val engine: Engine, private val scene: Scene
     private var bodies: List<Body> = emptyList()
     private var cover: SnowCover? = null
     private var lamps: Lamps? = null
+    private var night = false
     private var steppedMs = 0L
     private var filtered: Triple<Set<String>, Set<String>, List<List<SnowPart.Run>>>? = null
 
@@ -203,6 +204,7 @@ internal class SnowRenderer(private val engine: Engine, private val scene: Scene
         else fall.step(SnowDepth.shown(centimetres), nowMs, instant)
         var changed = false
         if (light !== lamps && fits) { lamps = light; shine(light); changed = true }
+        if (view.night != night && bodies.isNotEmpty()) { night = view.night; colour(); changed = true }
         val filter = filtered?.takeIf { it.first === view.shown && it.second === view.away } ?: Triple(view.shown, view.away, bodies.map { b ->
             if (b.part.place == SnowPlace.HOUSE || b.part.place == SnowPlace.GROUND) b.part.runs.filter { it.owner.isEmpty() || it.owner in view.shown && it.owner !in view.away } else b.part.runs
         }).also { filtered = it }
@@ -233,6 +235,12 @@ internal class SnowRenderer(private val engine: Engine, private val scene: Scene
         filtered = null
         lamps = null
         shine(null)
+        colour()
+    }
+
+    /** Under the moon and a night sky plain white turns to blue ink: it takes less of the blue and gives more light back. */
+    private fun colour() {
+        for (b in bodies) for (i in b.instances) if (night) i.setParameter("hue", 1.55f, 1.35f, 1.15f) else i.setParameter("hue", 1f, 1f, 1f)
     }
 
     private fun shine(l: Lamps?) {

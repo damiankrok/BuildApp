@@ -253,6 +253,8 @@ internal class SnowBody(private val grid: SnowGrid, private val label: Int, priv
         shelter = soften(shelter)
         val wide = widest(FloatArray(w * h) { if (state[it] != 0.toByte()) min(free[it], 1f) else 0f }, (0.3 / step).toInt().coerceAtLeast(1))
         cap = FloatArray(w * h) { c -> wide[c].toDouble().let { if (it > 0.35) WIDE else 0.07 + 1.5 * it + 160 * max(0.0, it - 0.2).let { q -> q * q } }.toFloat() }
+        // The top of a thin wall is two or three points wide: evened out it would be lost.
+        for (c in edge.indices) if (state[c] == OPEN && wide[c] < 1.7f * step) edge[c] = min(edge[c], (-0.4 * step).toFloat())
         // A ridge is worn down and a valley filled, the more the deeper the snow.
         val reach = if (step > 0.08) 2 else (0.13 / step).toInt().coerceAtLeast(1)
         val even = mean(mean(y, reach), reach)
@@ -368,7 +370,7 @@ internal class SnowBody(private val grid: SnowGrid, private val label: Int, priv
                 val q = o + k * w + i
                 if (edge[q] > -0.05f || free[q] < ROUND * 1.15 || state[q] == WALLED || surface[q].isNaN()) { fits = false; break }
                 val u = i.toFloat() / BLOCK; val v = k.toFloat() / BLOCK
-                if (abs((a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v - surface[q]) > bend) { fits = false; break }
+                if (abs((a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v - surface[q]) > (if (free[q] > 0.4f) 0.032f else if (free[q] > 0.25f) bend * 1.4f else bend)) { fits = false; break }
             }
             whole[bk * bw + bi] = fits
         }
@@ -461,6 +463,8 @@ internal class SnowBody(private val grid: SnowGrid, private val label: Int, priv
                     run[++n] = to
                 }
                 if (n == 0) break
+                // Inside a wall, or gone thin in a shelter: nobody sees the end of it.
+                if ((0..n).all { lips.getValue(run[it])[2] == 0.0 }) { at = run[n]; continue }
                 val a = row(run[0]); val b = row(run[n]); val own = owner[home.getValue(run[0])]
                 val half = (n + 1) / 2
                 for (q in 0 until half) out.triangle(run[q], a[0], run[q + 1], own)
@@ -493,7 +497,7 @@ internal class SnowBody(private val grid: SnowGrid, private val label: Int, priv
         private const val BLOCK = 4
         private const val FAR = 1e12f
         private const val MOST_IN_STEP = 5
-        private const val LEAST_AREA = 0.012
+        private const val LEAST_AREA = 0.035
         /** How far snow drifts in under what hangs above it, metres at most. */
         private const val SHELTER = 1.1
         /** The snow is rounded off over this much before an edge, and this much of it is left at the very edge. */

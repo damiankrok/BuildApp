@@ -72,6 +72,8 @@ internal class SnowGrid(val x0: Double, val z0: Double, val step: Double, val nx
         if (l < 1e-9) return
         if (abs(gy) < STEEP * l) { if (!onlyNew) wall(ax, ay, az, bx, by, bz, cx, cy, cz); return }
         val sx = -gx / gy; val sz = -gz / gy
+        // The side of a tile is no place for snow, and must not take the point from its face.
+        if (onlyNew && slope(sx, sz) > STEEPEST) return
         val rise = lift * l / abs(gy)
         val looksUp = gy > 0
         var f = -1
@@ -85,8 +87,8 @@ internal class SnowGrid(val x0: Double, val z0: Double, val step: Double, val nx
             val y = (ay + sx * (px - ax) + sz * (pz - az) + rise).toFloat()
             val c = k * nx + i
             if (!looksUp) { if (y > top[c]) top[c] = y; continue }
-            if (onlyNew && owns(c, owner)) continue
-            if (f < 0) f = facet(sx.toFloat(), sz.toFloat(), owner, if (kind == SNOW && slope(sx, sz) > STEEPEST) BARE else kind)
+            if (onlyNew) { if (owns(c, owner)) continue; past[c] = true }
+            if (f < 0) f = facet(sx.toFloat(), sz.toFloat(), owner, if (carries(kind) && slope(sx, sz) > STEEPEST) BARE else kind)
             put(c, y, f)
         }
     }
@@ -98,6 +100,33 @@ internal class SnowGrid(val x0: Double, val z0: Double, val step: Double, val nx
                 p[i + 6].toDouble(), p[i + 7].toDouble(), p[i + 8].toDouble(), owner, kind, lift, onlyNew)
         }
     }
+
+    /** The points only the tiles reach, past the edge of their roof's plane. */
+    private val past = BooleanArray(size)
+
+    /** The tails of tiles are round; the snow lies over them in one line. Fills the notches between tails along a row or a column. */
+    fun bridge() {
+        val reach = (0.3 / step).toInt()
+        fun line(start: Int, by: Int, n: Int) {
+            var last = -1
+            for (q in 0 until n) {
+                val c = start + q * by
+                if (!past[c]) continue
+                if (last in q - reach until q - 1) {
+                    val a = up[start + last * by]; val b = up[c]
+                    if (ownerOf[facet[a]] == ownerOf[facet[b]] && abs(height[a] - height[b]) < STEP_UP) for (g in last + 1 until q) {
+                        val y = height[a] + (height[b] - height[a]) * (g - last) / (q - last)
+                        if (top[start + g * by] < y) put(start + g * by, y, facet[a])
+                    }
+                }
+                last = q
+            }
+        }
+        for (k in 0 until nz) line(k * nx, 1, nx)
+        for (i in 0 until nx) line(i, nx, nz)
+    }
+
+    private fun carries(kind: Byte) = kind == SNOW || kind == SLAB
 
     private fun slope(sx: Double, sz: Double) = sqrt(sx * sx + sz * sz)
 
@@ -149,7 +178,7 @@ internal class SnowGrid(val x0: Double, val z0: Double, val step: Double, val nx
         var n = head[c]; var best = -1; var off = STEP_UP
         while (n >= 0) {
             val d = abs(height[n] - y)
-            if (d < off && kindOf[facet[n]] == SNOW) { off = d; best = n }
+            if (d < off && carries(kindOf[facet[n]])) { off = d; best = n }
             n = next[n]
         }
         return best
@@ -158,7 +187,7 @@ internal class SnowGrid(val x0: Double, val z0: Double, val step: Double, val nx
     /** The surface the sky sees over a point, when snow can lie on it; −1 otherwise. */
     fun open(c: Int): Int {
         val n = up[c]
-        return if (n >= 0 && height[n] > top[c] - 0.02f && kindOf[facet[n]] == SNOW) n else -1
+        return if (n >= 0 && height[n] > top[c] - 0.02f && carries(kindOf[facet[n]])) n else -1
     }
 
     fun isPane(c: Int) = up[c].let { it >= 0 && height[it] > top[c] - 0.02f && kindOf[facet[it]] == PANE }
@@ -192,7 +221,7 @@ internal class SnowGrid(val x0: Double, val z0: Double, val step: Double, val nx
                     val d = c + di + dk * nx
                     if (label[d] != 0) continue
                     val b = open(d)
-                    if (b < 0) continue
+                    if (b < 0 || kindOf[facet[a]] != kindOf[facet[b]]) continue
                     val expected = 0.5f * ((slopeX(a) + slopeX(b)) * di + (slopeZ(a) + slopeZ(b)) * dk) * step.toFloat()
                     if (abs(y(b) - y(a) - expected) > STEP_UP) continue
                     label[d] = name
@@ -200,6 +229,36 @@ internal class SnowGrid(val x0: Double, val z0: Double, val step: Double, val nx
                 }
             }
         }
+        join()
+    }
+
+    /** Snow drifts in under something as narrow as a beam from both sides and meets: those two are one body. */
+    private fun join() {
+        val same = IntArray(bodies + 1) { it }
+        fun root(a: Int): Int { var r = a; while (same[r] != r) { same[r] = same[same[r]]; r = same[r] }; return r }
+        val reach = (0.6 / step).toInt()
+        for (c in 0 until size) {
+            if (label[c] == 0) continue
+            val i = c % nx; val k = c / nx
+            for (down in 0..1) {
+                val room = if (down == 0) nx - 1 - i else nz - 1 - k
+                val by = if (down == 0) 1 else nx
+                if (room == 0 || label[c + by] == label[c]) continue
+                var y = y(open(c))
+                for (q in 1..min(reach, room)) {
+                    val d = c + q * by
+                    val n = surfaceNear(d, y)
+                    if (n < 0 || blocked(d, y) || kindOf[facet[n]] != kindOf[facet[open(c)]]) break
+                    y = height[n]
+                    // Still under it: what the sky sees here is the thing above.
+                    if (top[d] > y + 0.3f) continue
+                    if (q == 1 || label[d] == 0 || abs(y(open(d)) - y) >= STEP_UP || kindOf[facet[open(d)]] != kindOf[facet[n]]) break
+                    same[root(label[d])] = root(label[c])
+                    break
+                }
+            }
+        }
+        for (c in 0 until size) if (label[c] != 0) label[c] = root(label[c])
     }
 
     companion object {
@@ -208,6 +267,8 @@ internal class SnowGrid(val x0: Double, val z0: Double, val step: Double, val nx
         const val SNOW: Byte = 0
         const val BARE: Byte = 1
         const val PANE: Byte = 2
+        /** Snow lies on it as a body of its own: a bare slab stays a low step in a white plot, not lost under it. */
+        const val SLAB: Byte = 3
         /** Upright: below this the triangle is a wall, not a surface. */
         private const val STEEP = 0.17
         /** Rise over run past which snow does not stay (about 63°). */

@@ -116,7 +116,7 @@ internal class SnowCover private constructor(val parts: List<SnowPart>, private 
         const val MOST_TRIANGLES = 150_000
         private const val FINE = 0.045
         private const val FINE_POINTS = 240_000
-        private const val COARSE = 0.12
+        private const val COARSE = 0.14
         private const val COARSE_POINTS = 120_000
 
         /** Never carries snow, or only as loaves: too thin for the grid, or it moves. */
@@ -130,6 +130,7 @@ internal class SnowCover private constructor(val parts: List<SnowPart>, private 
             GeometryPart.ROOFLIGHT_GLASS, GeometryPart.ROOFLIGHT_FRAME -> SnowGrid.PANE
             // What opens and shuts throws its snow off.
             GeometryPart.WINDOW_GLASS, GeometryPart.DOOR_GLASS, GeometryPart.DOOR_LEAF, GeometryPart.DOOR_PANEL -> SnowGrid.BARE
+            GeometryPart.SLAB -> SnowGrid.SLAB
             else -> SnowGrid.SNOW
         }
 
@@ -138,9 +139,11 @@ internal class SnowCover private constructor(val parts: List<SnowPart>, private 
          * [covers]: the tiles, which stand off the roof's plane and reach past it.
          */
         fun of(scene: ModelScene, standing: Set<String>, covers: Collection<RoofCoverBatch>, garden: Garden?, ground: SnowGround = SnowGround()): SnowCover {
-            val made = make(scene, standing, covers, garden, ground, 1.0)
+            // The bottom of a pit is seen from afar, and its strips and stems are all edges.
+            val net = if (ground.pit) 1.45 else 1.0
+            val made = make(scene, standing, covers, garden, ground, net)
             // A plan cut up by many bare walls has more edges than a phone wants to draw: once more, on a coarser net.
-            return if (made.triangleCount <= MOST_TRIANGLES) made else make(scene, standing, covers, garden, ground, 1.35)
+            return if (made.triangleCount <= MOST_TRIANGLES) made else make(scene, standing, covers, garden, ground, net * 1.25)
         }
 
         private fun make(scene: ModelScene, standing: Set<String>, covers: Collection<RoofCoverBatch>, garden: Garden?, ground: SnowGround, coarser: Double): SnowCover {
@@ -166,13 +169,14 @@ internal class SnowCover private constructor(val parts: List<SnowPart>, private 
                             q[c].toDouble(), q[c + 1].toDouble(), q[c + 2].toDouble(), n, SnowGrid.SNOW, onlyNew = true)
                     }
                 }
+                g.bridge()
                 if (garden == null || plot == null) return
-                fun mesh(m: BuildSite.Mesh?, owner: Int) {
+                fun mesh(m: BuildSite.Mesh?, owner: Int, kind: Byte = SnowGrid.SNOW) {
                     if (m == null) return
                     for (t in 0 until m.indexCount step 3) {
                         val q = m.positions; val a = m.triangles.getInt(t * 4) * 3; val b = m.triangles.getInt(t * 4 + 4) * 3; val c = m.triangles.getInt(t * 4 + 8) * 3
                         g.add(q[a].toDouble(), q[a + 1].toDouble(), q[a + 2].toDouble(), q[b].toDouble(), q[b + 1].toDouble(), q[b + 2].toDouble(),
-                            q[c].toDouble(), q[c + 1].toDouble(), q[c + 2].toDouble(), owner, SnowGrid.SNOW)
+                            q[c].toDouble(), q[c + 1].toDouble(), q[c + 2].toDouble(), owner, kind)
                     }
                 }
                 val holes = if (ground.pit && site != null) site.edges else emptyList()
@@ -189,7 +193,7 @@ internal class SnowCover private constructor(val parts: List<SnowPart>, private 
                     if (ground.footings) mesh(site.footings, hollow)
                     if (ground.foundation) mesh(site.foundation, hollow)
                 }
-                if (ground.slab) mesh(site?.slab, earth)
+                if (ground.slab) mesh(site?.slab, earth, SnowGrid.SLAB)
                 if (ground.fence) garden.packed.paving?.let { g.add(it.positions, 0, it.count, earth, SnowGrid.SNOW) }
                 if (ground.lawn) garden.scenery.path?.let { a ->
                     // The path as the snow sees it: one low swell, not a row of slabs.
@@ -243,11 +247,17 @@ internal class SnowCover private constructor(val parts: List<SnowPart>, private 
                 }
                 val wanted = HashSet<Int>()
                 for ((name, e) in base) if (e[1] > 0) wanted += name
-                if (fine != null) for (c in 0 until coarse.size) {
-                    val name = coarse.label[c]
-                    if (name == 0 || name in wanted) continue
-                    val i = Math.round((coarse.x(c % coarse.nx) - fine.x0) / fine.step).toInt(); val k = Math.round((coarse.z(c / coarse.nx) - fine.z0) / fine.step).toInt()
-                    if (i in 0 until fine.nx && k in 0 until fine.nz && fine.label[k * fine.nx + i] in taken) wanted += name
+                if (fine != null) {
+                    // A piece the fine grid gives to the ground and the coarse one keeps apart: most of its points have to say so,
+                    // or a roof would be laid twice for one point at its edge.
+                    val shared = HashMap<Int, Int>()
+                    for (c in 0 until coarse.size) {
+                        val name = coarse.label[c]
+                        if (name == 0 || name in wanted) continue
+                        val i = Math.round((coarse.x(c % coarse.nx) - fine.x0) / fine.step).toInt(); val k = Math.round((coarse.z(c / coarse.nx) - fine.z0) / fine.step).toInt()
+                        if (i in 0 until fine.nx && k in 0 until fine.nz && fine.label[k * fine.nx + i] in taken) shared.merge(name, 1, Int::plus)
+                    }
+                    for ((name, n) in shared) if (n * 2 > base.getValue(name)[0]) wanted += name
                 }
                 val feet = Footing(coarse.x0, coarse.z0, (coarse.nx * coarse.step / Footing.CELL).toInt() + 1, (coarse.nz * coarse.step / Footing.CELL).toInt() + 1)
                 lay(coarse, sheet, { it in wanted }, open = true)

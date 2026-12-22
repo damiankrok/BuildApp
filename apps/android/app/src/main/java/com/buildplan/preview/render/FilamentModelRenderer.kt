@@ -926,9 +926,10 @@ class FilamentModelRenderer(
         val drawn = state.presentation == PresentationMode.CINEMATIC && !state.isIsolating && !state.presentation.seeThrough
         val ground = sceneryShown || lookHasGround && siteNow != null
         val fence = lot?.stands == true
-        val view = snowView?.takeIf { it.drawn == drawn && it.shown === shownNow && it.away === away && it.ground == ground && it.fence == fence &&
+        val night = state.weather.phase == com.buildplan.preview.presentation.SunPhase.NIGHT
+        val view = snowView?.takeIf { it.drawn == drawn && it.shown === shownNow && it.away === away && it.ground == ground && it.fence == fence && it.night == night &&
             it.gate === lot?.gatePlace && it.wicket === lot?.wicketPlace }
-            ?: SnowRenderer.View(drawn, shownNow, away, ground, fence, lot?.gatePlace, lot?.wicketPlace).also { snowView = it }
+            ?: SnowRenderer.View(drawn, shownNow, away, ground, fence, night, lot?.gatePlace, lot?.wicketPlace).also { snowView = it }
         val at = siteNow
         val moving = waiting || away.isNotEmpty() || at != null && (at.at != kotlin.math.floor(at.at) || at.lawn != 0f && at.lawn != 1f)
         val changed = snow.update(snowOn(state, scene, lot?.garden, at), moving, view, lies, lot?.pools, nowMs, instant)
