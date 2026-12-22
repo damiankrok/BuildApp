@@ -12,6 +12,16 @@
 
 ## Current summary (read first)
 
+- **Android 1417**. Brzeg działki przechodzi w wyspę: trawa zawija się przez krawędź, pod nią pas ziemi i skała (`Brow`, `BrowEarth`).
+  Osiem wyglądów domu w dolnym panelu między kosztem a etapami; kategorie wyglądów i strona „Wygląd modelu" usunięte.
+  Przeszło 1008 testów JVM. Na emulatorze Androida 10 obejrzano drogę panelu, zmianę wyglądów i brzeg od dołu.
+  Płynność i rozmycie szkła na telefonie pozostają do sprawdzenia.
+  [Brzeg działki](stage-reports/MARCOWKI_ANDROID_1417_BRZEG.md) · [Wybór wyglądu](stage-reports/MARCOWKI_ANDROID_1417_WYGLAD.md).
+
+- **Android 1416, rewizja `9256bb88`**. Śnieg jako bryła, fala dachu wyrzucająca śnieg i wodę, mokre powierzchnie i kałuże, nowe góry i chmury, pogoda z oficjalnych pomiarów.
+  Pogody na żywo nie obejrzano w aplikacji (emulator bez internetu); odczyt danych sprawdzono poza nią.
+  [Śnieg](stage-reports/MARCOWKI_ANDROID_1416_SNIEG.md) · [Deszcz](stage-reports/MARCOWKI_ANDROID_1416_DESZCZ.md) · [Pogoda i góry](stage-reports/MARCOWKI_ANDROID_1416_POGODA_I_GORY.md).
+
 - **Android 1411, rewizja `0c95f843`**. Poprawiony start trybu kinowego z 1409, gęstsze chmury, dalekie sylwetki i budowa ogrodzenia z wersji 1410. Soczewka 156 dp obejmuje też statystyki i formularz kosztu.
   Przeszły 804 testy JVM. Na emulatorze Androida 13 działały start kinowy i dotyk menu. Formularz i statystyki sprawdzono w widoku liniowym.
   Otwarte pozostają dwa przypadki braku odpowiedzi na emulatorze przy dodawaniu kosztu i wznawianiu podczas ładowania.
