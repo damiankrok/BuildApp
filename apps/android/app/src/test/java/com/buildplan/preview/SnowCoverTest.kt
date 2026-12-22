@@ -341,7 +341,7 @@ class SnowCoverTest {
             if (p != RoofRipple.REST) {
                 assertEquals("roof", snow.roof)
                 val mine = fronts.filter { it < SnowWaves.FAR }
-                for (tile in listOf(RoofRipple.front(roof, p), taps.front(roof, 1, now)).filter { it < SnowWaves.FAR }) assertTrue("$tile in $mine", mine.any { abs(it - tile) < 0.6f })
+                for (tile in listOf(RoofRipple.front(roof, p), taps.front(roof, 1, now)).filter { it < SnowWaves.FAR }) assertTrue("$tile in $mine", mine.any { abs(it - tile) < 0.02f })
                 assertTrue(mine.size <= 2)
                 both = both || mine.size == 2
             }

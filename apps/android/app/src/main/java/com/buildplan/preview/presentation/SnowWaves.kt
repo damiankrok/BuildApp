@@ -12,7 +12,7 @@ import kotlin.math.abs
  * had, so how far it is past a place says how long ago it passed, and `snow.mat` needs nothing but the fronts.
  */
 internal class SnowWaves {
-    private class Front(val startMs: Long, val harm: Float)
+    private class Front(var startMs: Long, val harm: Float)
 
     private val passing = ArrayDeque<Front>()
     private var bounds = Bounds.EMPTY
@@ -39,7 +39,9 @@ internal class SnowWaves {
     fun step(nowMs: Long) {
         for (e in told) {
             val start = nowMs - e.toLong()
-            if (passing.none { abs(it.startMs - start) < SAME_MS }) passing.addLast(Front(start, toldHarm))
+            // The tiles count on the house's clock, which may stop for a moment: a front already known is set right by them.
+            val known = passing.minByOrNull { abs(it.startMs - start) }?.takeIf { abs(it.startMs - start) < SAME_MS }
+            if (known != null) known.startMs = start else passing.addLast(Front(start, toldHarm))
         }
         told = NONE
         while (passing.isNotEmpty() && (nowMs - passing.first().startMs > LIFE_MS || passing.size > MOST)) passing.removeFirst()
@@ -65,7 +67,8 @@ internal class SnowWaves {
         const val IDLE = 0.62f
         /** The last place on the roof is whole again this long after a front has begun: `snow.mat` fills in 6.4 to 9.6 s. */
         const val LIFE_MS = RoofRipple.DURATION_MS + 10_000
-        private const val SAME_MS = 70L
+        /** Two waves begin at least 300 ms apart ([RoofWaves.tap]). */
+        private const val SAME_MS = 250L
         private val NONE = FloatArray(0)
 
         /** The highest any tile hops, and what its tipped corner adds, metres. The material knows the same number. */
