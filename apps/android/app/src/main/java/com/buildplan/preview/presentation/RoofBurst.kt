@@ -78,27 +78,30 @@ internal class RoofBurst private constructor(val cloud: Cloud, val bounds: Bound
         const val SLIDE = 6.0
         const val KEPT = 0.7
 
-        /** What the wave throws for [weather] once the roof is as wet as [wet]: which kinds, how many of them and how large. */
-        fun dose(weather: HouseWeather, wet: Float, touched: Boolean): Dose? {
-            val strength = if (touched) 1f else GENTLE
-            if (weather.cover > TRACE_CM) {
-                val deep = ((weather.cover - TRACE_CM) / (HouseWeather.USUAL_COVER - TRACE_CM)).coerceIn(0f, 1f)
-                val more = ((weather.cover - HouseWeather.USUAL_COVER) / (HouseWeather.MOST_COVER - HouseWeather.USUAL_COVER)).coerceIn(0f, 1f)
+        /**
+         * What a wave throws in [weather] off a roof as wet as [wet] with [lying] metres of snow drawn on it: which kinds,
+         * how many of them and how large. Null for a dry roof, and while the snow has not come down on it yet.
+         */
+        fun dose(weather: HouseWeather, wet: Float, touched: Boolean, lying: Float = SnowShown.of(weather.cover)): Dose? {
+            if (lying > TRACE_M) {
+                val deep = ((lying - TRACE_M) / (USUAL_M - TRACE_M)).coerceIn(0f, 1f)
+                val more = ((lying - USUAL_M) / (SnowShown.of(HouseWeather.MOST_COVER) - USUAL_M)).coerceIn(0f, 1f)
                 // A dusting holds no pieces: only powder flies off it, and a few crumbs.
-                val solid = (0.10f + 0.72f * deep + 0.18f * more) * strength
-                return Dose(snow = true, solid = if (weather.cover < DUSTING_CM) solid * 0.4f else solid, soft = (0.35f + 0.65f * deep) * strength.pow(0.6f), size = 0.34f + 0.56f * deep + 0.25f * more)
+                val solid = (0.10f + 0.72f * deep + 0.18f * more) * (if (lying < DUSTING_M) 0.4f else 1f)
+                val size = 0.34f + 0.56f * deep + 0.25f * more
+                val soft = 0.35f + 0.65f * deep
+                // The house's own wave only ruffles the snow, as the layer itself shows it: some powder and a few small lumps.
+                return if (touched) Dose(true, solid, soft, size) else Dose(true, solid * SnowWaves.IDLE * 0.4f, soft * SnowWaves.IDLE, size * 0.6f)
             }
-            if (weather.sky == SkyCondition.RAIN || wet > 0.35f) {
-                val rain = (wet * (0.45f + 0.55f * weather.fall)).coerceIn(0f, 1f)
-                if (rain > 0.05f) return Dose(snow = false, solid = 0f, soft = rain * strength.pow(0.7f), size = 0.8f + 0.2f * strength)
-            }
-            return null
+            if (weather.cover > 0f || weather.sky != SkyCondition.RAIN && wet <= 0.35f) return null
+            val rain = (wet * (0.45f + 0.55f * weather.fall)).coerceIn(0f, 1f)
+            return if (rain > 0.05f) Dose(false, 0f, if (touched) rain else rain * 0.55f, if (touched) 1f else 0.9f) else null
         }
 
-        const val TRACE_CM = 0.3f
-        const val DUSTING_CM = 2f
-        /** The wave the roof makes by itself, against one that a finger started. */
-        const val GENTLE = 0.45f
+        /** Metres of snow as drawn (`SnowShown`): less is a trace, less than the second a dusting, the third is what twenty centimetres show. */
+        const val TRACE_M = 0.004f
+        const val DUSTING_M = 0.027f
+        private val USUAL_M = SnowShown.of(HouseWeather.USUAL_COVER)
 
         /** Where a thrown piece is [t] seconds after it left: the air drags it towards its falling speed. */
         fun flight(wind: Vec3, p: Vec3, v: Vec3, k: Double, weight: Double, t: Double): Vec3 {

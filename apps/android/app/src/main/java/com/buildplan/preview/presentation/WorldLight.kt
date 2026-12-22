@@ -12,15 +12,14 @@ internal class WorldLight(val toSun: FloatArray, val sun: FloatArray, val above:
         private const val EXPOSURE = 1f / (1.2f * 16f * 16f * 125f)
 
         /** [direction]: where the sun's rays travel now (the look's own, or turned by the wandering sun). */
-        fun of(look: PresentationLook, direction: FloatArray = look.sunDirection, snow: Boolean = false): WorldLight {
+        fun of(look: PresentationLook, direction: FloatArray = look.sunDirection, snow: Float = 0f): WorldLight {
             val to = ProceduralSky.normalised(floatArrayOf(-direction[0], -direction[1], -direction[2]))
             val e = look.sunLux * EXPOSURE / Math.PI.toFloat()
             val a = look.ambientIntensity * EXPOSURE
-            val snowy = if (snow) 1f else 0f
             val direct = FloatArray(3) { look.sunColor[it] * e }
             // A look without a sky of its own: the calm fill the house has there, a constant and a tilt with height.
             val volume = look.volume ?: return look.harmonics().let { fill ->
-                WorldLight(to, direct, FloatArray(3) { (fill[it] + fill[3 + it]) * a }, FloatArray(3) { (fill[it] - fill[3 + it]) * a }, snowy)
+                WorldLight(to, direct, FloatArray(3) { (fill[it] + fill[3 + it]) * a }, FloatArray(3) { (fill[it] - fill[3 + it]) * a }, snow)
             }
             val s = volume.sky
             val b = volume.backdrop
@@ -28,7 +27,7 @@ internal class WorldLight(val toSun: FloatArray, val sun: FloatArray, val above:
             fun both(x: FloatArray, y: FloatArray, c: Int) = 0.55f * x[c] + 0.45f * y[c]
             val above = FloatArray(3) { 0.55f * (both(s.zenith, b.zenith, it) + both(s.horizon, b.horizon, it)) * a * 1.15f }
             val below = FloatArray(3) { (0.35f * both(s.horizon, b.horizon, it) + 0.65f * both(s.ground, b.ground, it)) * a }
-            return WorldLight(to, direct, above, below, snowy)
+            return WorldLight(to, direct, above, below, snow)
         }
     }
 }

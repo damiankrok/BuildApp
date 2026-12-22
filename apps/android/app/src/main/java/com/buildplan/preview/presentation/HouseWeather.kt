@@ -24,7 +24,7 @@ data class HouseWeather(
     val snowLies get() = cover > 0f
 
     /** What has to change before anything but the sun's place and strength does: another sky, another set of lights. */
-    internal val mood get() = listOf(phase, sky, clock == null, clock?.moonlight, clock?.source == null)
+    internal val mood get() = listOf(phase, sky, snowLies, clock == null, clock?.moonlight, clock?.source == null)
 
     companion object {
         /** What "Śnieg" chosen by hand shows. */

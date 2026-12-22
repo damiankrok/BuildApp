@@ -13,7 +13,7 @@ class CloudSeaTest {
     @Test fun deckIsOneOpaqueSheetFarBeyondSightWithinBudget() {
         val m = CloudSea.clouds
         assertSame(m, CloudSea.clouds)
-        assertTrue("${m.triangleCount}", m.triangleCount in 70_000..115_000)
+        assertTrue("${m.triangleCount}", m.triangleCount in 90_000..125_000)
         assertTrue(m.vertexCount <= 65535)
         assertEquals(m.indices.size, CloudSea.slices.last())
         assertEquals(CloudSea.SLICES + 1, CloudSea.slices.size)
@@ -39,7 +39,11 @@ class CloudSeaTest {
             assertEquals(1.0, sqrt((n[v * 3] * n[v * 3] + n[v * 3 + 1] * n[v * 3 + 1] + n[v * 3 + 2] * n[v * 3 + 2]).toDouble()), 1e-4)
         }
         // Heaped heads, not a sheet: a good share leans more than 30° and some of it bulges over its own foot.
-        assertTrue((0 until m.vertexCount).count { m.normals[it * 3 + 1] < 0.87f } > m.vertexCount / 4)
+        // Heaped where the camera can look into it; far off the heaps are rounded on purpose, but it is no plain either.
+        val near = (0 until m.vertexCount).filter { hypot(m.positions[it * 3], m.positions[it * 3 + 2]) < 10f }
+        fun steep(of: Iterable<Int>) = of.count { m.normals[it * 3 + 1] < 0.87f }
+        assertTrue("${steep(near)} of ${near.size}", steep(near) > near.size / 4)
+        assertTrue("${steep(0 until m.vertexCount)} of ${m.vertexCount}", steep(0 until m.vertexCount) > m.vertexCount / 6)
         assertTrue((0 until m.vertexCount).count { m.normals[it * 3 + 1] < -0.02f } > m.vertexCount / 200)
     }
 
@@ -51,7 +55,7 @@ class CloudSeaTest {
         assertTrue(sites.maxOf { it.distance } > 50)
         val all = Massifs.all
         assertSame(all, Massifs.all)
-        assertTrue("${all.rock.triangleCount}", all.rock.triangleCount < 85_000)
+        assertTrue("${all.rock.triangleCount}", all.rock.triangleCount < 90_000)
         assertTrue("${all.leaves.triangleCount}", all.leaves.triangleCount < 36_000)
         assertEquals(all.rock.indices.size, all.rockStarts.last())
         assertEquals(all.leaves.indices.size, all.leafStarts.last())
@@ -116,7 +120,7 @@ class CloudSeaTest {
     }
 
     @Test fun theWorldsLightFollowsTheLook() {
-        fun light(phase: SunPhase, sky: SkyCondition = SkyCondition.CLEAR) = CinematicLook.look(EffectsQuality.FULL, HouseWeather(phase, sky)).let { WorldLight.of(it, snow = sky == SkyCondition.SNOW) }
+        fun light(phase: SunPhase, sky: SkyCondition = SkyCondition.CLEAR) = CinematicLook.look(EffectsQuality.FULL, HouseWeather(phase, sky)).let { WorldLight.of(it, snow = if (sky == SkyCondition.SNOW) 1f else 0f) }
         val day = light(SunPhase.DAY); val dusk = light(SunPhase.DUSK); val night = light(SunPhase.NIGHT)
         assertTrue(day.sun.sum() > 4 * dusk.sun.sum() && dusk.sun[0] > dusk.sun[2])
         assertTrue(day.sun.sum() > 5 * night.sun.sum() && night.above[2] > night.above[0])

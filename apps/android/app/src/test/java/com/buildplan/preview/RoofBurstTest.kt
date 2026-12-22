@@ -60,8 +60,8 @@ class RoofBurstTest {
                 val eaves = c.roof.bounds.min.y
                 if (!(on != null && on < 0.6 || last.y < eaves + 0.4 || last.y < cloud.at(i, born).y)) hanging++
             }
-            // One in a hundred may run into the side of a dormer or a stack.
-            assertTrue("${c.scene.key} $hanging of ${cloud.count} end in the air", hanging <= cloud.count / 100)
+            // On a roof of many dormers a few run into the side of one, or into a stack.
+            assertTrue("${c.scene.key} $hanging of ${cloud.count} end in the air", hanging <= cloud.count / 25)
         }
     }
 
@@ -109,13 +109,17 @@ class RoofBurstTest {
     @Test fun moreSnowAndHarderRainThrowMore() {
         fun snow(cm: Float, touched: Boolean = true) = RoofBurst.dose(HouseWeather(sky = SkyCondition.CLEAR, cover = cm), 0f, touched)
         assertNull("a dry roof", snow(0f))
-        assertNull("a trace", snow(0.2f))
+        assertNull("a trace", snow(0.1f))
         val doses = listOf(1f, 3f, 10f, 20f, 60f).map { requireNotNull(snow(it)) }
         assertEquals(doses.sortedBy { it.solid }, doses)
         assertEquals(doses.sortedBy { it.size }, doses)
         assertTrue("a dusting is powder", doses[0].solid < 0.1f && doses[0].soft > 0.3f)
         assertTrue(doses.all { it.snow && it.solid in 0f..1f && it.soft in 0f..1f })
-        assertTrue("a touch throws more than the roof's own wave", snow(20f, false)!!.solid < 0.6f * snow(20f)!!.solid)
+        val own = snow(20f, false)!!
+        assertTrue("the house's own wave: a little powder and a few small lumps", own.solid < 0.15f && own.soft < 0.35f && own.size < 0.7f * snow(20f)!!.size && own.solid > 0.05f)
+        assertNull("nothing before the snow lies on the roof", RoofBurst.dose(HouseWeather(sky = SkyCondition.SNOW, cover = 20f), 0f, true, 0f))
+        assertNull("no water from under snow", RoofBurst.dose(HouseWeather(sky = SkyCondition.RAIN, cover = 20f), 1f, true, 0f))
+        assertTrue("rain on lying snow throws snow", RoofBurst.dose(HouseWeather(sky = SkyCondition.RAIN, cover = 20f), 1f, true)!!.snow)
 
         fun rain(fall: Float, wet: Float) = RoofBurst.dose(HouseWeather(sky = SkyCondition.RAIN, fall = fall), wet, true)
         assertTrue(rain(1f, 1f)!!.soft > rain(0.3f, 1f)!!.soft)

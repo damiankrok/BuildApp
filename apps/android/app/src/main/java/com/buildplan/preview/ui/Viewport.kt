@@ -195,6 +195,8 @@ fun Viewport(
             // The plant in hand keeps up with the finger; only the wind waits for the ambient step.
             val planted = canvas.modelRenderer.setPlants(model.plants, model.gardenEditing, model.gardenSession?.chosen, model.gardenSession?.held,
                 if (ambientDue) model.sceneryClockMs() else null, nowMs, model.reducedMotion)
+            // While the plot is being drawn anew under a finger, or the house waits for its entrance, no snow is made for it.
+            val snowing = canvas.modelRenderer.setSnow(nowMs, model.reducedMotion, waiting = model.isWarming || model.isEntering)
             val services = canvas.modelRenderer.setServiceLevel(model.updateExposedStorey())
             val opened = canvas.modelRenderer.setOpenings(model.opennessAt(nowMs))
             val pose = model.poseAt(nowMs)
@@ -205,7 +207,7 @@ fun Viewport(
             coveredFrames = if (!model.isWarming) 0 else if (model.loaderCovering) coveredFrames + 1 else coveredFrames
             when {
                 state || (camera && !turned) || warming -> FilamentCanvas.SETTLE_FRAMES
-                opened || model.openingsMoving(nowMs) || lifted || waved || services || ambient || planted || digging || raining -> 1
+                opened || model.openingsMoving(nowMs) || lifted || waved || services || ambient || planted || digging || snowing || raining -> 1
                 camera -> 1
                 else -> 0
             }

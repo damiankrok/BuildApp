@@ -10,6 +10,8 @@ internal object RoofRipple {
     const val DURATION_MS = 3_150L
     const val HEIGHT = 0.285f
     const val REST = -1f
+    /** How much farther than the roof is long a front runs, metres. */
+    const val RUN_OVER = 9.1
 
     fun progress(clock: Long): Float {
         if (clock < FIRST_MS) return REST
@@ -26,7 +28,7 @@ internal object RoofRipple {
         val x = bounds.size.x > bounds.size.z
         val near = if (x) bounds.min.x else bounds.min.z
         val far = if (x) bounds.max.x else bounds.max.z
-        return (far + 4.55 - (far - near + 9.1) * progress).toFloat()
+        return (far + RUN_OVER / 2 - (far - near + RUN_OVER) * progress).toFloat()
     }
 
     /** How far ([x], [z]) lies behind the winding crest at [front], metres: `crestDistance` in `technical.mat`. */
@@ -54,6 +56,8 @@ internal class RoofWaves {
     }
     /** When crest [i] sets off, on the frame clock; null when there is none. */
     fun start(i: Int): Long? = starts.getOrNull(i)
+    /** How long ago each wave now on the roof began, milliseconds. */
+    fun elapsed(now: Long): FloatArray = starts.filter { now - it in 0 until RoofRipple.DURATION_MS }.map { (now - it).toFloat() }.toFloatArray()
     private fun progress(i: Int, now: Long) = starts.getOrNull(i)?.let { RoofRipple.manual(now - it) } ?: RoofRipple.REST
     fun front(bounds: Bounds, i: Int, now: Long): Float {
         val p = progress(i, now)

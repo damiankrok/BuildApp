@@ -47,6 +47,7 @@ internal class WetSurfaces(private val engine: Engine, private val opaque: List<
     private var written = false
     private var fall = 0f
     private var light = 0f
+    private var snowed = 0f
 
     /** 0 dry … 1 soaked, as the materials have it. */
     val amount get() = wetness.amount
@@ -94,16 +95,18 @@ internal class WetSurfaces(private val engine: Engine, private val opaque: List<
 
     /**
      * Follow the weather. [clockMs] is the house's own clock, or null where nothing may move by itself; [instant] shows
-     * a change at once. [soils] are the building plot's instances when it has any. True when a frame is needed.
+     * a change at once. [soils] are the building plot's instances when it has any. [white]: how much of the plot lies
+     * under snow; what is under it neither shines nor carries puddles. True when a frame is needed.
      */
     fun update(
         mode: PresentationMode, weather: HouseWeather, scene: ModelScene, garden: Garden?, items: SceneryEntities?, lot: GardenRenderer?, soils: List<MaterialInstance>?,
-        now: WorldLight?, clockMs: Long?, nowMs: Long, instant: Boolean,
+        now: WorldLight?, white: Float, clockMs: Long?, nowMs: Long, instant: Boolean,
     ): Boolean {
         // Every other look is the same in any weather.
         val wanted = if (mode == PresentationMode.CINEMATIC) Wetness.of(weather) else 0f
         var changed = wetness.step(wanted, nowMs, instant || mode != PresentationMode.CINEMATIC)
         if (!written && amount == 0f) return changed
+        if (white != snowed) { snowed = white; changed = true }
         if (items !== scenery || lot !== estate || soils !== earth) {
             scenery = items; estate = lot; earth = soils
             val ground = items?.groundReceivers().orEmpty()
@@ -138,10 +141,12 @@ internal class WetSurfaces(private val engine: Engine, private val opaque: List<
         val wall = now?.let { l -> (0..2).sumOf { (0.9f * l.above[it] + 0.35f * l.sun[it]).toDouble() / 3 }.toFloat() } ?: light
         // The rings come and go with the rain and stand still with the house.
         val turn = if (wetness.pools > 0f && clockMs != null) Wetness.rings(clockMs) else rings
-        if (changed) for (c in house + plot) c.instance.setParameter("wet", amount * c.coat.takes, c.coat.darkens, c.coat.rough, if (c.sheltered) 1f else 0f)
-        if (changed) for (m in earth.orEmpty()) m.setParameter("wet", amount)
+        val bare = amount * (1f - white)
+        // The faces of the house stand bare in any snow; roofs, ground and rails do not.
+        if (changed) for (c in house + plot) c.instance.setParameter("wet", (if (c.coat.hasRooms) amount else bare) * c.coat.takes, c.coat.darkens, c.coat.rough, if (c.sheltered) 1f else 0f)
+        if (changed) for (m in earth.orEmpty()) m.setParameter("wet", bare)
         if (changed || hard != fall || wall != light || turn != rings) {
-            val full = if (plan == null) 0f else wetness.pools
+            val full = if (plan == null) 0f else wetness.pools * (1f - white)
             for (m in pooled) m.setParameter("pool", full, turn.coerceAtLeast(0f), hard, wall)
             changed = changed || full > 0f
         }
