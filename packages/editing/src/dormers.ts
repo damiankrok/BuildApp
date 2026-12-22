@@ -46,8 +46,8 @@ export function dormerOf(m: Model, id: string): Dormer | undefined {
   })
 }
 
-/** What stands in the way of a dormer on this outline: stacks through the roof and the roof's other openings. */
-function inTheWay(m: Model, outline: readonly Vec2[], hostId: string, own?: string): Set<string> {
+/** What stands in the way of something on this outline: stacks through the roof and the roof's other openings. */
+export function inTheWay(m: Model, outline: readonly Vec2[], hostId: string, own?: string): Set<string> {
   const hit = (poly: readonly Vec2[]): boolean =>
     poly.some((q) => pointInPolygonStrict(q, outline)) || outline.some((q) => pointInPolygonStrict(q, poly)) || pointInPolygonStrict(middle(poly), outline) || crossing(poly, outline)
   return new Set([...m.chimneys.filter((c) => hit(rectToPolygon(c.footprint))).map((c) => c.id), ...m.roofOpenings.filter((o) => o.roofId === hostId && o.id !== own && o.throughId === undefined && hit(roofOpeningOutline(o))).map((o) => o.id)])
