@@ -1,0 +1,45 @@
+// Leaves of the island's rock and of the towers: cards cut out by the leaf picture, fixed in the world and lit as the
+// round bush they belong to. Vertex colour: the green (rgb) and the light that reaches it (a).
+material {
+    name : leaves,
+    shadingModel : unlit,
+    blending : masked,
+    maskThreshold : 0.5,
+    culling : none,
+    flipUV : false,
+    requires : [ color, custom0, uv0 ],
+    variables : [ facing ],
+    parameters : [
+        { type : sampler2d, name : leaves },
+        { type : float3, name : toSun },
+        { type : float3, name : sunlight },
+        { type : float3, name : above },
+        { type : float3, name : below },
+        { type : float4, name : deck },
+        { type : float, name : snow }
+    ]
+}
+vertex {
+    void materialVertex(inout MaterialVertexInputs material) {
+        material.facing = getCustom0();
+    }
+}
+fragment {
+#include "world.glsl"
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        vec4 t = texture(materialParams_leaves, getUV0());
+        vec3 n = normalize(variable_facing.xyz);
+        vec4 c = getColor();
+        float shade = 0.35 + 1.0 * t.r;
+        vec3 albedo = c.rgb * shade;
+        albedo = mix(albedo, vec3(0.80, 0.85, 0.92), materialParams.snow * smoothstep(0.2, 0.7, n.y + 0.5 * (t.r - 0.6)));
+        float nl = dot(n, materialParams.toSun);
+        // Sun on the leaf, and a little of it through the leaf from behind, yellower.
+        float front = clamp(nl * 0.8 + 0.2, 0.0, 1.0) * smoothstep(0.1, 0.7, c.a);
+        float back = clamp(-nl * 0.5 + 0.25, 0.0, 1.0) * 0.35 * t.r * c.a;
+        vec3 light = albedo * (materialParams.sunlight * (front + back * vec3(1.15, 1.1, 0.35)) + skyLight(n) * c.a);
+        float m = mist(getUserWorldPosition().y, variable_facing.w, t.r);
+        material.baseColor = vec4(mix(light, mistLight(), m), t.a);
+    }
+}

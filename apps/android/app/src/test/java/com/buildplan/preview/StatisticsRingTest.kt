@@ -11,42 +11,40 @@ import org.junit.Assert.*
 import org.junit.Test
 import kotlin.math.PI
 
-class StatisticsLayoutTest {
-    @Test
-    fun `the camera and projection agree on when a pie needs space`() {
-        for (layout in StatisticsLayout.entries) {
-            assertEquals(layout == StatisticsLayout.MODEL, layout.projectRing(level = false, room = false))
-            assertEquals(false, layout.projectRing(level = true, room = false))
-            assertEquals(layout == StatisticsLayout.MODEL, layout.projectRing(level = true, room = true))
-        }
-    }
-
+class StatisticsRingTest {
     private fun lines(vararg cents: Long) = cents.mapIndexed { i, amount ->
         SpendingLine("k$i", "Grupa $i", Money.pln(amount), Color.White)
     }
 
     @Test
-    fun `room navigation stays on the same floor and wraps in both directions`() {
-        val ids = listOf("room-B", "room-A", "room-C")
-        val floor = StatisticsFocus("floor-1")
-        val first = floor.copy(roomId = ids.first())
-        val last = floor.copy(roomId = ids.last())
-        assertEquals(first, floor.step(ids, 1))
-        assertEquals(last, floor.step(ids, -1))
-        assertEquals(first, last.step(ids, 1))
-        assertEquals(last, first.step(ids, -1))
-        assertEquals(first, first.step(ids, 1).step(ids, -1))
-        assertEquals(floor, floor.step(emptyList(), 1))
-        assertEquals(StatisticsFocus(), StatisticsFocus().step(ids, -1))
-        assertEquals(first, floor.copy(roomId = "removed").step(ids, 1))
-        assertEquals(floor, first.step(listOf(ids.first()), 1))
+    fun `the ring begins each change exactly from what is drawn, also in the middle of one`() {
+        val lawn = SpendingPiePosition(com.buildplan.preview.math.Vec3(0.0, 0.0, 5.0), 2.0)
+        val room = SpendingPiePosition(com.buildplan.preview.math.Vec3(4.0, 3.0, -5.0), 1.0)
+        val first = RingChange.at(lawn).next(1f, lawn, sliceData(lines(60, 40), Money.pln(100), ""))
+        assertEquals("it opens from nothing", 0.0, first.arcs.sumOf { it.sweep(0f) }, 1e-9)
+        assertEquals(1.0, first.arcs.sumOf { it.sweep(1f) }, 1e-9)
+        val second = first.next(0.4f, room, sliceData(lines(10, 0, 90).filterIndexed { i, _ -> i != 1 }, Money.pln(100), ""))
+        for (arc in first.arcs) {
+            val same = second.arcs.single { it.key == arc.key }
+            assertEquals(arc.start(0.4f), same.start(0f), 1e-9)
+            assertEquals(arc.sweep(0.4f), same.sweep(0f), 1e-9)
+        }
+        assertEquals("one that ends is gone", 0.0, second.arcs.single { it.key == "k1" }.sweep(1f), 1e-9)
+        assertEquals("a new one opens where it will be", 0.0, second.arcs.single { it.key == "k2" }.sweep(0f), 1e-9)
+        assertEquals(1.0, second.arcs.sumOf { it.sweep(1f) }, 1e-9)
+        assertEquals(lawn, second.place(0f))
+        assertEquals(room, second.place(1f))
+        assertEquals(1.5, second.place(0.5f).radius, 1e-6)
     }
 
     @Test
-    fun `saved choices round trip and unknown layout falls back to the model`() {
-        for (layout in StatisticsLayout.entries) assertEquals(layout, StatisticsLayout.read(layout.name))
-        assertEquals(StatisticsLayout.MODEL, StatisticsLayout.read(null))
-        assertEquals(StatisticsLayout.MODEL, StatisticsLayout.read("retired"))
+    fun `a label knows how low the house stands in its own strip`() {
+        fun p(x: Int, y: Int) = androidx.compose.ui.geometry.Offset(x.toFloat(), y.toFloat())
+        val quad = listOf(p(0, 0), p(100, 0), p(120, 60), p(40, 100))
+        assertEquals(100f, RingLabels.footOver(quad, 30f, 50f)!!, 1e-3f)
+        assertEquals(80f, RingLabels.footOver(quad, 80f, 100f)!!, 1e-3f)
+        assertNull(RingLabels.footOver(quad, 130f, 150f))
+        assertEquals(4, RingLabels.hull(quad + p(60, 40)).size)
     }
 
     @Test

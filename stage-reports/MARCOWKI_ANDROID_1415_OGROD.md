@@ -39,3 +39,21 @@ Bez zapisu stoją **te same rośliny w tych samych miejscach i rozmiarach**, co 
 - Jedno rysowanie na roślinę, wspólne siatki dla rodzaju i odmiany, jedna instancja materiału. Wiatr liczy karta graficzna, śnieg to jeden parametr. W spoczynku nic nie pracuje.
 - Roślina ma 0,5–3,9 tys. trójkątów, średnio ok. 2,3 tys.; 60 mieszanych roślin to ok. 145 tys. Wszystkie siatki razem zajmują do 7 MB.
 - Na JVM: wszystkie modele ok. 40 ms w tle, sprawdzenie miejsca ok. 1 µs, najbliższe wolne miejsce ok. 1 ms, dopasowanie 80 roślin do innej działki ok. 45 ms w tle. Na telefonie niemierzone.
+
+## Sprawdzenie
+
+- Po scaleniu z `main` (nowy świat wyspy i statystyki): 877 testów JVM, 0 błędów, 3 pominięte. Lint: 0 błędów, 44 ostrzeżenia. Testy urządzeniowe się kompilują, nie były uruchamiane.
+- Nowe testy: zapis i odczyt, błędne zapisy, wolne miejsca dla pięciu domów na działce prostokątnej, okrągłej i z cięciami, zmniejszenie działki, limit, cofanie po 250 losowych działaniach, trafianie palcem, ruch rośliny aż do bezruchu, pies omijający drzewa, budowa i koszt każdego modelu.
+- Rośliny, śnieg i kolory obejrzane w podglądzie Filamenta na komputerze, z prawdziwym materiałem `plants` i światłem trybu kinowego.
+
+## Czego nie sprawdzono
+
+**Aplikacji z edytorem nikt jeszcze nie widział na ekranie**, bo emulator był zajęty. Niesprawdzone: gesty, panel (także przy czcionce 1,3 i w poziomie), pierścienie, unoszenie i lądowanie rośliny, TalkBack oraz płynność na S25 Ultra. Shadery w wersji mobilnej zostały tylko skompilowane.
+
+## Znane braki
+
+- Nie ma widocznego przycisku wejścia do ogrodu; edytor działki też go nie ma. Jest przytrzymanie i akcja TalkBack.
+- Na ekranie telefonu cała działka jest szeroka, więc małe kwiaty mają kilka milimetrów. Pomaga powiększenie dwoma palcami.
+- Przy przeciąganiu do brzegu ekranu kamera nie przesuwa się sama.
+- Gest zaczęty na roślinie należy do rośliny, także gdy ktoś chciał obrócić dom.
+- Rośliny nie nachodzą na siebie pniami, ale koronami mogą.

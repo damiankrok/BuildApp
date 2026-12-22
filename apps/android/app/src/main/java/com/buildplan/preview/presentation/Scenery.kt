@@ -127,7 +127,8 @@ class Scenery(
                 SceneryShapes.Builder(SceneryTone.SOIL).box(-plot.west, -BASE_THICK_M, -plot.rear, plot.east, -0.07, plot.front).build(),
             )
             items.add(SceneryItem(SceneryKind.BASE, base, SceneryMotion.Still(cx, groundY, cz)))
-            items.add(SceneryItem(SceneryKind.CLIFF, FloatingIsland.meshes(plot), SceneryMotion.Still(cx, groundY, cz)))
+            // The rock is a mesh of its own, made off this thread and drawn by `render.IslandRock`; the item says where it stands.
+            items.add(SceneryItem(SceneryKind.CLIFF, emptyList(), SceneryMotion.Still(cx, groundY, cz)))
 
             val terraces = scene.objects.filter { it.kind == "terrace" && it.hasGeometry && !it.bounds.isEmpty }
             fun area(o: SceneObject) = (o.bounds.max.x - o.bounds.min.x) * (o.bounds.max.z - o.bounds.min.z)
@@ -627,7 +628,7 @@ object SceneryShapes {
  */
 object SceneryPalette {
     private val BASE = mapOf(
-        SceneryTone.SOIL to 0x6b4a32,
+        SceneryTone.SOIL to 0x43382e,
         SceneryTone.MOSS to 0x52644b,
         SceneryTone.GRANITE to 0x938a76,
         SceneryTone.SLATE to 0x635f59,

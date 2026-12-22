@@ -24,8 +24,6 @@ import com.buildplan.preview.camera.OrbitPose
 import com.buildplan.preview.camera.PoseAnimation
 import com.buildplan.preview.camera.SceneProjection
 import com.buildplan.preview.camera.ViewPreset
-import com.buildplan.preview.costs.StoreyPlan
-import com.buildplan.preview.costs.PlanRegion
 import com.buildplan.preview.math.Bounds
 import com.buildplan.preview.presentation.PresentationMode
 import com.buildplan.preview.presentation.RoofBuild
@@ -40,7 +38,6 @@ import com.buildplan.preview.scene.SceneLoadResult
 import com.buildplan.preview.scene.SceneRepository
 import com.buildplan.preview.scene.ViewerState
 import com.buildplan.preview.scene.VisibilityMode
-import com.buildplan.preview.scene.Visibility
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -355,7 +352,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         if (mode != PresentationMode.CINEMATIC) return
         val volume = com.buildplan.preview.presentation.CinematicLook.look(effects, weather).volume ?: return
         withContext(Dispatchers.Default) {
-            // The cloud deck, the spires and the springs are generated and packed here, never on the UI thread.
+            // The cloud deck, the rocks in it and their pictures are generated and packed here, never on the UI thread.
             com.buildplan.preview.render.SeaBuffers.warm()
             com.buildplan.preview.render.BackdropPixels.of(volume)
             com.buildplan.preview.render.SkyLight.of(volume)
@@ -371,14 +368,11 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         if (next == viewer.weather) return
         prepareSky(next)
         viewer = viewer.copy(weather = next)
-        // The statistics view holds its own visibility snapshot during a cutaway.
-        statisticsState = statisticsState?.copy(weather = next)
-        roofRemoval = roofRemoval?.let { it.copy(visible = it.visible.copy(weather = next)) }
     }
 
     init {
         // Up to 1412 a long press on the logo hid the costs and the house list for good. Forget it on every phone.
-        prefs.edit().remove(KEY_GUEST).apply()
+        prefs.edit().remove(KEY_GUEST).remove(KEY_STATISTICS_LAYOUT).apply()
         viewer = viewer.copy(
             grid = prefs.getBoolean(KEY_GRID, false),
             weather = climate.resolved(java.time.Instant.now()),
@@ -443,6 +437,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                 loadPercent = 23
                 val house = result.scene
                 val presentation = withContext(Dispatchers.Default) {
+                    com.buildplan.preview.render.IslandBuffers.prepare(house, prefs.getString("plot."+house.key, null))
                     com.buildplan.preview.presentation.ScenePresentation.of(house, savedPlants = savedPlants(house),
                         savedPlot = prefs.getString("plot."+house.key, null)) { percent ->
                         viewModelScope.launch {
@@ -516,6 +511,9 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                 assemblies.clear()
                 pieceRuns.clear()
                 roofBuilds.clear()
+                exposure.clear()
+                insetFlight = null
+                contentInsets = chromeInsets
                 visitingRoomId = null
                 loadRoomNames(model.key)
                 landscaping?.cancel()
@@ -571,6 +569,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
      * simply returns the current pose.
      */
     fun poseAt(nowMs: Long): OrbitPose {
+        stepInsets()
         val running = animation ?: return pose
         val t = ((if (running.onMotionClock) motionClockMs else nowMs) - running.startedAtMs).toDouble() / running.durationMs
         if (t >= 1.0) {
@@ -581,124 +580,154 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         return PoseAnimation.lerp(running.from, running.to, t)
     }
 
-    internal var statisticsLayout by mutableStateOf(StatisticsLayout.read(prefs.getString("statistics.layout", null)))
-        private set
+    // -----------------------------------------------------------------------
+    // The cost statistics: a camera flight and an opened storey over the owner's own view. The look, the weather,
+    // the lamps, the garden and the construction stage shown are the viewer's all the way through.
+    // -----------------------------------------------------------------------
 
-    private data class StatisticsSubject(val bounds: Bounds, val pie: SpendingPiePosition, val overhead: Boolean, val room: Boolean)
-    private var statisticsSubject: StatisticsSubject? = null
+    private var statisticsShot: StatisticsShot? = null
+    private var statisticsFree: ContentInsets = ContentInsets.NONE
+
+    /** Whether the statistics hold the camera now: from the tap on the amount until the glass starts folding back. */
+    internal var statisticsOpen by mutableStateOf(false)
+        private set
     private var statisticsManuallyFramed = false
 
-    internal fun chooseStatisticsLayout(next: StatisticsLayout) {
-        if (next == statisticsLayout) return
-        statisticsLayout = next
-        prefs.edit().putString("statistics.layout", next.name).apply()
-        fitStatistics()
-    }
-
-    private fun statisticsTarget(from: OrbitPose, subject: StatisticsSubject): OrbitPose {
-        val frame = if (statisticsLayout.projectRing(subject.overhead, subject.room)) subject.bounds.union(subject.pie.bounds) else subject.bounds
-        return camera.frameBox(from, frame, if (subject.overhead) 0.0 else 21.0,
-            if (subject.overhead) 87.0 else 51.0, fitSpan, margin = 1.13)
-    }
-
-    internal fun fitStatistics() {
-        val subject = statisticsSubject ?: return
-        statisticsManuallyFramed = false
-        val now = System.currentTimeMillis()
-        moveTo(statisticsTarget(poseAt(now), subject), now, durationMs = 320L)
-    }
-
-    private var beforeStatistics: OrbitPose? = null
-    private var statisticsState: ViewerState? = null
-    private var statisticsLevel: String? = null
-    private var floorExposed by mutableStateOf(false)
-    private var roofRemoval: RoofRemoval? = null
+    /** The pose to come back to, whether it was home (home may be fitted anew meanwhile), and the view's name. */
+    private class StatisticsReturn(val pose: OrbitPose, val atHome: Boolean, val view: ViewPreset?)
+    private var beforeStatistics: StatisticsReturn? = null
     private var statisticsFrame by mutableStateOf<Pair<OrbitPose, ContentInsets>?>(null)
 
-    private data class RoofRemoval(
-        val started: Long,
-        val visible: ViewerState,
-        val roofs: Map<String, Bounds>,
-    ) {
-        fun running(now: Long): Boolean = now - started < ROOF_REMOVAL_MS
+    /** The storey whose floor lies open: its rooms can be touched and their amounts written on it. */
+    private var exposedLevel by mutableStateOf<String?>(null)
+    private val exposure = com.buildplan.preview.presentation.StoreyExposure()
+
+    /** The free rectangle travels with the camera on one clock and one easing: one movement, not two. */
+    private class InsetFlight(val from: ContentInsets, val to: ContentInsets, val startClock: Long, val durationMs: Long)
+    private var insetFlight: InsetFlight? = null
+    private var chromeInsets: ContentInsets = ContentInsets.NONE
+
+    private fun stepInsets() {
+        val flight = insetFlight ?: return
+        val t = (motionClockMs - flight.startClock).toDouble() / flight.durationMs
+        if (t >= 1.0) {
+            insetFlight = null
+            contentInsets = if (statisticsOpen) flight.to else chromeInsets
+        } else {
+            contentInsets = PoseAnimation.lerp(flight.from, flight.to, t)
+        }
     }
 
-    /** Preview-only camera and layers. The normal view and the construction cursor keep their own state. */
-    internal fun showStatistics(storey: StoreyPlan?, room: PlanRegion?, pie: SpendingPiePosition, now: Long) {
+    private fun flyStatistics(target: OrbitPose, insets: ContentInsets, now: Long, durationMs: Long) {
+        moveTo(target, now, durationMs, onMotionClock = true)
+        if (reducedMotion) {
+            insetFlight = null
+            contentInsets = insets
+        } else {
+            insetFlight = InsetFlight(contentInsets, insets, motionClockMs, durationMs)
+        }
+    }
+
+    /**
+     * Fly to [shot], framed in what [insets] leave free: the panel's final footprint, known before it is drawn, so
+     * the flight has its one target from the first frame. Asked again for the same shot (the panel's footprint
+     * changed with the window) it only re-frames, and not at all once the owner has moved the camera.
+     */
+    internal fun showStatistics(shot: StatisticsShot, insets: ContentInsets, now: Long) {
         val scene = scene ?: return
+        statisticsFree = insets
+        val same = statisticsOpen && statisticsShot == shot
+        if (same && statisticsManuallyFramed) {
+            contentInsets = insets
+            insetFlight = null
+            return
+        }
         noteInteraction(now)
         val current = poseAt(now)
-        if (beforeStatistics == null) beforeStatistics = current
-        // A room change on the same floor only moves the camera. Keep the exposed geometry and roof timing.
-        if (statisticsState == null || statisticsLevel != storey?.levelId) {
-            val base = viewer.showAll().clearSelection()
-            val previous = statisticsState
-            val shown = storey?.let { floor ->
-                scene.objects.asSequence().filter { it.levelId == floor.levelId && !Visibility.isRoof(it) }
-                    .map { it.id }.toSet()
-            }
-            statisticsLevel = storey?.levelId
-            floorExposed = false
-            statisticsState = base.withConstruction(shown)
-            if (shown == null || reducedMotion) {
-                roofRemoval = null
-            } else if (previous?.construction == null) {
-                val roofs = scene.objects.filter { it.id in coveredRoofs && Visibility.isRoof(it) }.associate { it.id to it.bounds }
-                if (roofs.isNotEmpty()) roofRemoval = RoofRemoval(now, base.withConstruction(shown + roofs.keys), roofs)
-            } else {
-                roofRemoval = roofRemoval?.takeIf { it.running(now) }?.let {
-                    it.copy(visible = base.withConstruction(shown + it.roofs.keys))
-                }
-            }
-        }
-        val subject = when {
-            room != null && storey != null -> room.roomFrame(storey.floorElevation(scene))
-            storey != null -> storey.planFrame(scene)
-            else -> scene.bounds
-        }
-        val framing = StatisticsSubject(subject, pie, storey != null, room != null)
-        statisticsSubject = framing
+        if (beforeStatistics == null) beforeStatistics = StatisticsReturn(current, current == home || animation?.to == home, shownView)
+        statisticsOpen = true
+        statisticsShot = shot
         statisticsManuallyFramed = false
-        val target = statisticsTarget(current, framing)
-        moveTo(target, now, durationMs = when {
-            roofRemoval?.running(now) == true -> ROOF_REMOVAL_MS
-            room != null -> 380L
-            else -> 550L
+        if (statisticsFrame == null) statisticsFrame = current to contentInsets
+        aimExposure(scene, shot.levelId)
+        val span = ContentFrame.fitSpan(viewportWidthPx, viewportHeightPx, insets)
+        val target = camera.frameBox(current, shot.frame, shot.yawDeg, shot.pitchDeg, span, margin = shot.margin)
+        flyStatistics(target, insets, now, when {
+            same -> 260L
+            exposure.running -> com.buildplan.preview.presentation.StoreyExposure.DURATION_MS
+            else -> STATISTICS_FLIGHT_MS
         })
     }
 
+    /** The way back, in one movement with the glass: the camera, the free rectangle, the roof and the storeys. */
     internal fun closeStatistics(now: Long) {
         val saved = beforeStatistics ?: return
         beforeStatistics = null
-        statisticsSubject = null
-        statisticsState = null
-        statisticsLevel = null
-        floorExposed = false
-        statisticsFrame = null
-        roofRemoval = null
-        moveTo(saved, now)
+        statisticsShot = null
+        statisticsOpen = false
+        val lifted = exposure.lifted.isNotEmpty()
+        scene?.let { aimExposure(it, null) }
+        shownView = saved.view
+        flyStatistics(if (saved.atHome) camera.home(fitSpan).also { home = it } else saved.pose, chromeInsets, now,
+            if (lifted) com.buildplan.preview.presentation.StoreyExposure.DURATION_MS else STATISTICS_FLIGHT_MS)
     }
 
+    /** The glass is home: nothing is projected onto the ground any more. */
+    internal fun releaseStatistics() {
+        if (!statisticsOpen && !plotEditing) statisticsFrame = null
+    }
+
+    private fun aimExposure(scene: ModelScene, levelId: String?) {
+        if (exposedLevel != levelId) exposedLevel = null
+        val shown = statisticsBase(levelId != null).visibleObjectIds(scene)
+        val off = if (levelId == null) emptySet() else StoreyCut.liftedOff(scene, levelId).filterTo(HashSet()) { it in shown }
+        exposure.aim(off, { scene.objectById(it)?.bounds?.max?.y ?: 0.0 }, motionClockMs, reducedMotion)
+        statisticsView = null
+    }
+
+    private var statisticsViewFor: ViewerState? = null
+    private var statisticsView: ViewerState? = null
+
+    /** The owner's view without what belongs to one tapped element; every storey can be opened from it. */
+    private fun statisticsBase(storey: Boolean): ViewerState = viewer.copy(isolatedObjectId = null, selectedObjectId = null,
+        visibility = if (storey) VisibilityMode.ALL else viewer.visibility)
+
+    /** What is drawn while the statistics are open, or a storey is still on its way back; null: the viewer's own. */
+    private fun statisticsViewer(model: ModelScene): ViewerState? {
+        if (exposure.settle(motionClockMs)) statisticsView = null
+        if (!statisticsOpen && !exposure.running) return null
+        statisticsView?.takeIf { statisticsViewFor === viewer }?.let { return it }
+        val base = statisticsBase(exposure.lifted.isNotEmpty())
+        val next = if (exposure.gone.isEmpty()) base else {
+            val own = base.visibleObjectIds(model)
+            base.copy(construction = own.filterTo(LinkedHashSet()) { it !in exposure.gone }, cutaway = base.construction == null)
+        }
+        statisticsViewFor = viewer
+        statisticsView = next
+        return next
+    }
+
+    /** The overlays are drawn with the very pose and frame the renderer used, so they never trail the house. */
     internal fun updateStatisticsPose(pose: OrbitPose) {
-        if (statisticsState == null && !plotEditing) return
-        val previous = statisticsFrame
-        if (previous?.first != pose || previous.second != contentInsets) statisticsFrame = pose to contentInsets
+        val previous = statisticsFrame ?: return
+        if (previous.first != pose || previous.second != contentInsets) statisticsFrame = pose to contentInsets
     }
 
-    internal val statisticsOpen get() = statisticsState != null
-
-    internal fun updateExposedStorey(now: Long): String? {
-        val level = statisticsLevel?.takeUnless { roofRemoval?.running(now) == true }
-        if (floorExposed != (level != null)) floorExposed = level != null
+    internal fun updateExposedStorey(): String? {
+        val level = statisticsShot?.levelId?.takeUnless { exposure.running }
+        if (exposedLevel != level) exposedLevel = level
         return level
     }
 
-    internal val statisticsFloorReady: Boolean get() = floorExposed
+    internal val statisticsFloorReady: Boolean get() = exposedLevel != null
 
     internal fun statisticsProjection(width: Int, height: Int): SceneProjection {
         val frame = statisticsFrame
         return SceneProjection(camera, frame?.first ?: pose, width, height, frame?.second ?: contentInsets)
     }
+
+    /** The free rectangle of the frame [statisticsProjection] draws with. */
+    internal val statisticsInsets: ContentInsets get() = statisticsFrame?.second ?: contentInsets
 
     /** Any manual camera input drops an in-flight transition immediately. */
     private fun interrupt(nowMs: Long) {
@@ -797,7 +826,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         pose = camera.pan(pose, dxPx, dyPx, viewportHeightPx, frame.scale)
     }
 
-    private fun moveTo(target0: OrbitPose, nowMs: Long, durationMs: Long? = null) {
+    private fun moveTo(target0: OrbitPose, nowMs: Long, durationMs: Long? = null, onMotionClock: Boolean = false) {
         // v3.56.0: the wide lens belongs to standing in a room; every other move is made with the camera's own
         val target = if (visitingRoomId == null && target0.lensDeg != 0.0) target0.copy(lensDeg = 0.0) else target0
         gliding = false
@@ -806,7 +835,8 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
             pose = target
         } else {
             val from = poseAt(nowMs)
-            animation = Animation(from, target, nowMs, durationMs ?: PoseAnimation.durationFor(from, target))
+            animation = Animation(from, target, if (onMotionClock) motionClockMs else nowMs,
+                durationMs ?: PoseAnimation.durationFor(from, target), onMotionClock)
         }
     }
 
@@ -1078,7 +1108,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
      */
     fun turntableStep(nowMs: Long, frameMs: Long): Boolean {
         val held = !turntableOn || reducedMotion || touchExploration || powerSave || thermalHold ||
-            turntablePaused || menuOpen || fingerDown || manipulating || gliding || nothingShown
+            turntablePaused || menuOpen || statisticsOpen || fingerDown || manipulating || gliding || nothingShown
         if (held) {
             // Every way out of a turn ends it the same way: no turn left behind, the chrome back (round D). While
             // held, the idle clock does not run: the 5 s wait starts when the last hold lifts.
@@ -1308,10 +1338,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
      */
     fun frameViewer(nowMs: Long): ViewerState {
         waitingForProgress?.let { return it }
-        statisticsState?.let { state ->
-            val removal = roofRemoval
-            return if (removal != null && removal.running(nowMs)) removal.visible else state
-        }
+        scene?.let { model -> statisticsViewer(model)?.let { return it } }
         val run = entrance ?: return viewer
         val step = com.buildplan.preview.presentation.Entrance.stageAt(motionClockMs - run.startClock, run.schedule)
         if (step == null) {
@@ -1369,7 +1396,8 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
             val now = shownBy.visibleObjectIds(model)
             liftSeen = now
             // the first frame of a house (no entrance) shows it standing; so does a house with animations off
-            if (before != null && (isEntering || aliveOn) && !reducedMotion) {
+            // … and a storey opened or closed for the statistics moves by its own rule ([StoreyExposure])
+            if (before != null && (isEntering || aliveOn) && !reducedMotion && !statisticsOpen && !exposure.running) {
                 val middle = model.bounds.center
                 val arriving = (now - before).mapNotNull { model.objectById(it) }.filter { it.hasGeometry }
                     // storey by storey from the ground up, and round the house within a storey
@@ -1392,8 +1420,8 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                 }
             }
         }
-        if (lifts.isEmpty()) return emptyMap()
-        val out = HashMap<String, com.buildplan.preview.presentation.Lift>(lifts.size)
+        if (lifts.isEmpty() && !exposure.running) return emptyMap()
+        val out = HashMap<String, com.buildplan.preview.presentation.Lift>(lifts.size + exposure.moving.size)
         val done = ArrayList<String>()
         for ((id, run) in lifts) {
             val lift = com.buildplan.preview.presentation.ObjectLift.at(run.kind, clock - run.startClock)
@@ -1405,6 +1433,9 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
             val kind = lifts[id]?.kind
             if (kind != null && kind != com.buildplan.preview.presentation.LiftKind.PULSE && kind != com.buildplan.preview.presentation.LiftKind.SPECK) assemblies[id] = clock
             lifts.remove(id)
+        }
+        for (id in exposure.moving) if (id !in coveredRoofs) {
+            com.buildplan.preview.presentation.StoreyExposure.lift(exposure.presence(id, clock))?.let { out[id] = it }
         }
         return out
     }
@@ -1442,11 +1473,15 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
      * roof is whole. A roof that no longer carries a covering in the look shown is whole at once.
      */
     fun roofBuildsAt(nowMs: Long): Map<String, RoofBuild.Frame> {
-        if (statisticsState != null) {
-            val removal = roofRemoval?.takeIf { it.running(nowMs) } ?: return emptyMap()
-            val passed = (nowMs - removal.started).coerceIn(0L, ROOF_REMOVAL_MS)
-            val reverseTime = (RoofBuild.DURATION_MS - 1) * (ROOF_REMOVAL_MS - passed) / ROOF_REMOVAL_MS
-            return removal.roofs.mapNotNull { (id, bounds) -> RoofBuild.at(bounds, reverseTime)?.let { id to it } }.toMap()
+        if (exposure.running) {
+            val model = scene ?: return emptyMap()
+            val now = HashMap<String, RoofBuild.Frame>()
+            for (id in exposure.moving) if (id in coveredRoofs) {
+                val presence = exposure.presence(id, motionClockMs)
+                if (presence >= 1f) continue
+                model.objectById(id)?.let { RoofBuild.at(it.bounds, com.buildplan.preview.presentation.StoreyExposure.roofMoment(presence)) }?.let { now[id] = it }
+            }
+            return now
         }
         if (roofBuilds.isEmpty()) return emptyMap()
         val model = scene ?: return emptyMap()
@@ -1489,7 +1524,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
      * turns the house all the way round instead.
      */
     fun swayStep(nowMs: Long, frameMs: Long): Boolean {
-        val held = aliveHeld || turntableOn || fingerDown || manipulating || gliding || animation != null || isEntering ||
+        val held = aliveHeld || statisticsOpen || turntableOn || fingerDown || manipulating || gliding || animation != null || isEntering ||
             viewer.selectedObjectId != null || viewer.isIsolating || nothingShown || visitingRoomId != null ||
             pose.projection != com.buildplan.preview.camera.Projection.PERSPECTIVE
         if (held) {
@@ -1746,6 +1781,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         // A turn in progress was fitted for the old space: it stops, and starts again — eased in — for the new one.
         if (turning) noteInteraction(System.currentTimeMillis())
         refitHome(glide = false)
+        statisticsShot?.let { showStatistics(it, statisticsFree, System.currentTimeMillis()) }
     }
 
     /**
@@ -1755,7 +1791,9 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
      * bottom so the element asked about stays in view above it.
      */
     fun onChromeInsets(rest: ContentInsets, drawn: ContentInsets = rest) {
-        contentInsets = drawn
+        chromeInsets = drawn
+        // The statistics frame the house in their own rectangle, and give it back in the same flight.
+        if (!statisticsOpen && insetFlight == null) contentInsets = drawn
         if (rest == restInsets) return
         restInsets = rest
         if (turning) noteInteraction(System.currentTimeMillis())
@@ -1765,19 +1803,9 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     /** Still at home (never turned, zoomed or framed since): fit home again to the space there is now. */
     private fun refitHome(glide: Boolean) {
         val old = home ?: return
-        // The panel is measured after the first camera request. Retarget that flight instead of
-        // replaying the roof animation. Never replace the saved pre-statistics pose.
-        statisticsSubject?.let { subject ->
-            // Showing a bill, or closing its editor, must not undo the owner's zoom or pan.
-            if (statisticsManuallyFramed) return
-            val now = System.currentTimeMillis()
-            val current = poseAt(now)
-            val flight = animation
-            val next = statisticsTarget(current, subject)
-            if (flight?.to == next || (flight == null && current == next)) return
-            // Retarget from the current view, never interpolate a new destination from the old start.
-            val remaining = flight?.let { (it.durationMs - (now - it.startedAtMs)).coerceAtLeast(160L) }
-            moveTo(next, now, durationMs = remaining ?: 260L)
+        // Under the statistics home is fitted for the way back; the camera itself is theirs.
+        if (statisticsOpen) {
+            home = camera.home(fitSpan)
             return
         }
         entrancePending?.let { pending ->
@@ -2058,7 +2086,11 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         const val KEY_LOOK = "look"
 
         /** The HDR look's effects quality last chosen (`EffectsQuality`). */
-        private const val ROOF_REMOVAL_MS = 850L
+        /** Up to 1413 the statistics had three layouts; now there is one. */
+        const val KEY_STATISTICS_LAYOUT = "statistics.layout"
+
+        /** A move between the statistics' scopes that lifts nothing off. */
+        private const val STATISTICS_FLIGHT_MS = 560L
         const val KEY_EFFECTS = "effectsQuality"
 
         /** v3.56.0: the owner's names for a house's rooms, one entry per scene key. */

@@ -2,65 +2,51 @@ package com.buildplan.preview.presentation
 
 import kotlin.math.PI
 import kotlin.math.asin
+import kotlin.math.atan2
 import kotlin.math.cos
-import kotlin.math.floor
+import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * Indexed triangles with shared vertices: positions and unit normals (xyz), linear albedo and ambient occlusion
- * (rgba), counter-clockwise from outside. Pure arrays, so the generator is a unit test and the renderer only uploads.
- */
-internal class SeaMesh(val positions: FloatArray, val normals: FloatArray, val colours: FloatArray, val indices: IntArray) {
-    val vertexCount: Int get() = positions.size / 3
-    val triangleCount: Int get() = indices.size / 3
-}
-
-/** The rock spires, nearest first: spire k is triangles [starts] k until k + 1 of [mesh] (in index units). */
-internal class Spires(val mesh: SeaMesh, val distances: DoubleArray, val starts: IntArray) {
-    /** Index offset that skips every spire whose foot lies within [clear] (span units) of the island's axis. */
-    fun firstOutside(clear: Double): Int = starts[distances.indexOfFirst { it > clear }.takeIf { it >= 0 } ?: distances.size]
-}
-
-/**
- * OWNER (1412): "pod wyspą powinny być modelowane chmury, nie prześwitujące, i może mgła ponad nimi". The sea of
- * cumulus under the island and the rock spires standing out of it, as real geometry fixed in the world: no card, no
- * camera-facing quad, no picture in the sky box. Everything is generated once, in units of `IslandSky.span` round the
- * island's axis with the mean cloud top at y = 0, and placed by one transform ([anchor]); a plot change moves and
- * scales it, it never rebuilds it.
+ * The sea of cloud under the island, as real geometry fixed in the world: no card, no camera-facing quad, no picture
+ * in the sky box. In units of `IslandSky.span` round the island's axis with the mean cloud top at y = 0, placed by one
+ * transform ([anchor]); a plot change moves and scales it, it never rebuilds it.
  *
- * The cloud deck is a height field over a polar grid, dense under the island and stretched to the horizon, so a
- * cell covers about the same part of the screen near and far. Its surface is the upper envelope of many spheres:
- * a dome per cumulus head, lobes on its shoulders and small florets on top (the cauliflower read of the reference),
- * blended by a smooth maximum so heads meet in rounded creases, with the normal of the drawn surface and an
- * occlusion term baked per vertex for the crevices. Height fog (renderer) lies on top of it and takes it into the
- * horizon.
+ * OWNER (1414): the first modelled deck (1412) read as smooth dough and ended at a visible edge. Now the cloud is a
+ * solid of heaped spheres ([Volume]), so heads bulge over their own feet and valleys are deep; its grid is a polar one
+ * whose steps grow with distance, so the same count of triangles reaches [RADIUS] spans, where the haze has long taken
+ * it: there is no edge to see. The puffs smaller than a triangle are drawn by the material from one baked picture
+ * ([WorldTextures.billows]), in world space, so they too keep their size and place.
  *
  * The camera stays [CAMERA_CLEARANCE] spans above the deck's mean top ([minimumPitch]); everything within its reach
- * stays below that, so no orbit ever ends inside a cloud or a spire.
+ * stays below that, so no orbit ever ends inside a cloud or a rock.
  *
  * Presentation only. Deterministic: the same bytes on every run, no clock, no random source.
  */
 internal object CloudSea {
-    /** How far the deck reaches, span units. The renderer's far plane is at least 28 spans beyond the house. */
-    const val RADIUS = 25.0
-    const val SECTORS = 288
-    const val RINGS = 136
-    private const val INNER = 0.2
+    /** How far the deck reaches, span units. */
+    const val RADIUS = 120.0
+    const val SECTORS = 182
+    /** How many draws the full turn is cut into, for the camera to cull. */
+    const val SLICES = 14
+    private const val NEAR = 1.2
+    private const val STEP = 0.0335
+    private const val FIRST = 0.01
+    private const val LEVELS = 23
 
-    /** The rock's lowest fifth dips into the deck: its mean top lies this fraction of the rock's depth below the lip. */
-    const val IMMERSION = 0.84
+    /** The rock's lowest tip dips into the deck: its mean top lies this fraction of the rock's depth below the lip. */
+    const val IMMERSION = 0.93
 
     /** The lowest the camera's eye goes, spans above the deck's mean top, while the deck is shown. */
     const val CAMERA_CLEARANCE = 1.55
 
     /** Beyond this many spans from the axis the camera never comes (its farthest orbit is 14 house radii, at most
-     * about 11 spans): only there may a spire stand taller than the camera's lowest eye. */
+     * about 11 spans): only there may a rock stand taller than the camera's lowest eye. */
     const val CAMERA_REACH = 12.5
 
     /**
@@ -73,409 +59,227 @@ internal object CloudSea {
         return Math.toDegrees(asin(sine.coerceAtMost(1.0)))
     }
 
-    /** Cumulus head size at [rho] spans from the axis: about the same angle on screen near and far. */
-    fun cell(rho: Double) = 0.16 + 0.11 * rho
+    /** Height of the deck's mean top below the lawn, metres (negative): at the rock's very tip. */
+    fun level(plot: Plot): Double = -Scenery.BASE_THICK_M - IMMERSION * FloatingIsland.depth(plot)
 
-    /** Albedo of a lit cloud top and of the rock and leaves of the spires, linear. */
-    private val VAPOUR = floatArrayOf(0.93f, 0.94f, 0.97f)
-    private val SHADE = floatArrayOf(0.5f, 0.6f, 0.82f)
-    private val ROCKS = arrayOf(floatArrayOf(0.34f, 0.31f, 0.27f), floatArrayOf(0.22f, 0.21f, 0.2f), floatArrayOf(0.43f, 0.41f, 0.37f))
-    private val MOSS = floatArrayOf(0.085f, 0.15f, 0.045f)
-    private val LEAVES = arrayOf(floatArrayOf(0.045f, 0.15f, 0.03f), floatArrayOf(0.1f, 0.24f, 0.045f), floatArrayOf(0.065f, 0.19f, 0.06f))
+    /** The column-major transform from span units to the world: scaled by [span], standing at ([x], [y], [z]), the axis at the deck's mean top. */
+    fun anchor(x: Double, y: Double, z: Double, span: Double): FloatArray {
+        val s = span.toFloat()
+        return floatArrayOf(s, 0f, 0f, 0f, 0f, s, 0f, 0f, 0f, 0f, s, 0f, x.toFloat(), y.toFloat(), z.toFloat(), 1f)
+    }
+
+    /** Size of a cloud's head at [rho] spans from the axis: farther fields are of larger heads. */
+    fun cell(rho: Double) = 0.19 + 0.105 * rho
 
     private fun h(i: Int) = Scenery.hash01(i)
 
-    /** Cumulus are taller than wide: the heads are drawn this much higher than their spheres. */
-    private const val RELIEF = 1.35
+    val rings = (ln((RADIUS + NEAR) / (FIRST + NEAR)) / STEP).toInt() + 2
+    fun ringRadius(k: Int) = (FIRST + NEAR) * exp(k * STEP) - NEAR
+    private fun ringAt(rho: Double) = ln((max(rho, 0.0) + NEAR) / (FIRST + NEAR)) / STEP
+    private fun rise(k: Int) = STEP * (ringRadius(k) + NEAR) * 0.92
+    private fun foot(k: Int) = -0.85 * cell(ringRadius(k))
 
-    /** How far a spire's wooded crown rises above its rock, in foot radii, at most. */
-    private const val CROWN_TREES = 1.0
-
-    // ------------------------------------------------------------------ the deck
-
-    /** The spheres whose upper envelope is the deck, binned on a square grid for the height queries. */
-    private class Field(val x: DoubleArray, val y: DoubleArray, val z: DoubleArray, val r: DoubleArray) {
-        val cellSize = 0.35
-        val half = RADIUS + 4.0
-        val side = (2 * half / cellSize).toInt() + 1
-        val bins: Array<IntArray> = run {
-            val lists = Array(side * side) { ArrayList<Int>(0) }
-            for (i in x.indices) {
-                val x0 = bin(x[i] - r[i]); val x1 = bin(x[i] + r[i])
-                val z0 = bin(z[i] - r[i]); val z1 = bin(z[i] + r[i])
-                for (bz in z0..z1) for (bx in x0..x1) lists[bz * side + bx].add(i)
-            }
-            Array(lists.size) { lists[it].toIntArray() }
-        }
-
-        fun bin(v: Double) = ((v + half) / cellSize).toInt().coerceIn(0, side - 1)
-
-        /**
-         * Height of the envelope at (px, pz) over [floor]: a smooth maximum of the lobes, so two heads meet in a
-         * rounded crease rather than a sharp seam, and every head rises out of the floor in a fillet. [k] is the
-         * blend width (span units).
-         */
-        fun height(px: Double, pz: Double, floor: Double, k: Double): Double {
-            // Only the two highest surfaces blend: many overlapping lobes must not swell the deck.
-            var best = floor
-            var second = floor - k
-            for (i in bins[bin(pz) * side + bin(px)]) {
-                val dx = px - x[i]
-                val dz = pz - z[i]
-                val q = r[i] * r[i] - dx * dx - dz * dz
-                if (q <= 0) continue
-                val top = y[i] + sqrt(q)
-                if (top > best) { second = best; best = top } else if (top > second) second = top
-            }
-            val gap = k - (best - second)
-            return best + if (gap > 0) gap * gap / (4 * k) else 0.0
+    private class Lobes {
+        var x = FloatArray(4096); var y = FloatArray(4096); var z = FloatArray(4096); var r = FloatArray(4096); var n = 0
+        fun add(px: Double, py: Double, pz: Double, pr: Double) {
+            if (n == x.size) { x = x.copyOf(n * 2); y = y.copyOf(n * 2); z = z.copyOf(n * 2); r = r.copyOf(n * 2) }
+            x[n] = px.toFloat(); y[n] = py.toFloat(); z[n] = pz.toFloat(); r[n] = pr.toFloat(); n++
         }
     }
 
-    /** Where the spires stand: (x, z, crown height, foot radius), span units, nearest first. */
-    val spireSites: List<DoubleArray> by lazy {
-        val sites = ArrayList<DoubleArray>()
-        // Five close to the island, a middle ring and a far skyline; golden-angle bearings with jitter.
-        val bands = listOf(Triple(5, 1.8..4.2, 0.0), Triple(9, 4.6..11.5, 1.3), Triple(13, 13.0..22.0, 2.6))
-        var k = 0
-        for ((count, range, turn) in bands) {
-            var placed = 0
-            var tries = 0
-            while (placed < count && tries < 200) {
-                tries++
-                k++
-                val bearing = turn + k * 2.399963 + (h(k * 31 + 7) - 0.5) * 0.5
-                val d = range.start + (range.endInclusive - range.start) * h(k * 17 + 3)
-                val x = d * cos(bearing)
-                val z = d * sin(bearing)
-                val foot = (if (d < 4.5) 0.15 + 0.13 * h(k * 13) else (0.11 + 0.03 * d) * (0.75 + 0.5 * h(k * 13))).coerceAtMost(0.95)
-                // Within the camera's reach the whole pillar, trees included, stays under its lowest eye.
-                val crown = if (d < CAMERA_REACH) (CAMERA_CLEARANCE - 0.2 - CROWN_TREES * foot) * (0.6 + 0.4 * h(k * 19 + 1))
-                else (0.5 + 0.1 * d) * (0.75 + 0.5 * h(k * 19 + 1))
-                if (sites.any { hypot(it[0] - x, it[1] - z) < 1.6 * (it[3] + foot) + 0.25 }) continue
-                sites += doubleArrayOf(x, z, crown, foot)
-                placed++
-            }
-        }
-        sites.sortedBy { hypot(it[0], it[1]) }
-    }
-
-    private fun lobes(): Field {
-        val xs = ArrayList<Double>(); val ys = ArrayList<Double>(); val zs = ArrayList<Double>(); val rs = ArrayList<Double>()
-        fun lobe(x: Double, y: Double, z: Double, r: Double) { xs += x; ys += y; zs += z; rs += r }
+    private fun lobes(): Lobes {
+        val out = Lobes()
         var seed = 0
-        fun head(cx: Double, cz: Double, size: Double, lift: Double) {
+        // A head: a dome that stands well clear of its floor, heaped with lobes a third to a half its size.
+        fun head(cx: Double, cz: Double, size: Double, y: Double, tall: Double = 1.0) {
             seed++
             val s = seed * 97
-            val rho = hypot(cx, cz)
-            // The dome rises out of the floor; its shoulders and crown carry lobes of a third to a half its size.
-            // Far heads sit lower in their spheres, so the deck flattens towards the horizon.
-            val domeY = -(0.66 + 0.2 * min(1.0, rho / 15.0)) * size + lift + 0.12 * size * (h(s) - 0.5)
-            lobe(cx, domeY, cz, size)
-            fun dome(x: Double, z: Double): Double {
-                val q = size * size - (x - cx) * (x - cx) - (z - cz) * (z - cz)
-                return if (q > 0) domeY + sqrt(q) else domeY
-            }
-            val shoulders = 5 + (h(s + 1) * 4).toInt()
-            for (j in 0 until shoulders) {
-                val a = 2 * PI * (j + 0.6 * h(s + 10 + j)) / shoulders
-                val d = size * (0.38 + 0.5 * h(s + 20 + j))
-                val r = size * (0.3 + 0.24 * h(s + 30 + j))
-                val x = cx + d * cos(a); val z = cz + d * sin(a)
-                lobe(x, dome(x, z) - r * (0.5 + 0.28 * h(s + 40 + j)), z, r)
-            }
-            // Florets on the crown only where the grid still draws them: at least two rings across.
-            val florets = if (0.2 * size >= 2 * ringStep * rho) 2 + (h(s + 2) * 3).toInt() else 0
-            for (j in 0 until florets) {
-                val a = 2 * PI * h(s + 50 + j)
-                val d = size * 0.42 * h(s + 60 + j)
-                val r = size * (0.16 + 0.1 * h(s + 70 + j))
-                val x = cx + d * cos(a); val z = cz + d * sin(a)
-                lobe(x, dome(x, z) - r * 0.45, z, r)
+            out.add(cx, y, cz, size)
+            val lobes = 8 + (h(s + 1) * 5).toInt()
+            for (j in 0 until lobes) {
+                val up = 0.05 + 0.9 * (j + h(s + 8 + j)) / lobes
+                val a = j * 2.399963 + 6.28 * h(s)
+                val out1 = sqrt(1 - up * up) * size * 0.86
+                val r = size * (0.26 + 0.30 * h(s + 30 + j)) * (1.0 - 0.45 * up)
+                out.add(cx + out1 * cos(a), y + up * size * 0.86 * tall, cz + out1 * sin(a), r)
             }
         }
-        // Concentric rows of heads, each row a head's size further out; a few left out for valleys.
-        var rho = 0.35
+        var rho = 0.32
         var row = 0
-        while (rho < RADIUS + 1.0) {
+        while (rho < RADIUS * 0.985) {
             val size = cell(rho)
-            val n = max(5, (2 * PI * rho / (0.92 * size)).toInt())
-            for (j in 0 until n) {
+            val count = max(5, (2 * PI * rho / (0.98 * size)).toInt())
+            for (j in 0 until count) {
                 val id = row * 409 + j
-                if (h(id + 5) < 0.09) continue
-                val a = 2 * PI * (j + 0.7 * h(id)) / n + row * 0.37
-                val d = rho + (h(id + 1) - 0.5) * 0.45 * size
-                // One head in eight towers over its neighbours: the congestus the reference stacks round the rock.
-                val tower = h(id + 3) < 0.12
-                val sz = size * (0.72 + 0.56 * h(id + 2)) * (if (tower) 1.55 else 1.0)
-                // Broad swells: whole districts of towering heads and lower, flatter fields.
-                val swell = 0.16 * size * (sin(0.47 * d * cos(a) + 1.3) + cos(0.39 * d * sin(a) - 0.4)) /
-                    (1.0 + d / 8.0) + (if (tower) 0.22 * sz / (1.0 + d / 6.0) else 0.0)
-                head(d * cos(a), d * sin(a), sz, swell)
-            }
-            rho += 0.8 * size
-            row++
-        }
-        // Each spire's foot is wrapped in a taller bank, as in the reference.
-        for (site in spireSites) {
-            val rho2 = hypot(site[0], site[1])
-            val size = cell(rho2) * 1.15 + site[3]
-            for (j in 0 until 3) {
-                val a = 2 * PI * (j / 3.0 + h(j + (rho2 * 100).toInt()))
-                head(site[0] + 0.8 * site[3] * cos(a), site[1] + 0.8 * site[3] * sin(a), size * 0.8, 0.1 * size)
-            }
-        }
-        return Field(xs.toDoubleArray(), ys.toDoubleArray(), zs.toDoubleArray(), rs.toDoubleArray())
-    }
-
-    /** The floor between heads: the deepest a valley goes at [rho]. */
-    private fun floorAt(rho: Double) = -0.36 * cell(rho)
-
-    /** Radius of ring [i]: geometric from [INNER] to [RADIUS]. */
-    fun ringRadius(i: Int): Double = INNER * (RADIUS / INNER).pow(i.toDouble() / (RINGS - 1))
-
-    val clouds: SeaMesh by lazy {
-        val field = lobes()
-        val count = RINGS * SECTORS + 1
-        val pos = FloatArray(count * 3)
-        val nor = FloatArray(count * 3)
-        val col = FloatArray(count * 4)
-        fun raw(px: Double, pz: Double): Double {
-            val rho = hypot(px, pz)
-            return field.height(px, pz, floorAt(rho), 0.14 * cell(rho))
-        }
-        // The deck's mean top is y = 0 at every distance, and its relief flattens towards the horizon: the field's
-        // own average, ring by ring (smoothed over neighbouring rings), is taken out.
-        val ringMean = DoubleArray(RINGS) { i ->
-            val rho = ringRadius(i)
-            (0 until SECTORS step 4).sumOf { j -> val a = 2 * PI * j / SECTORS; raw(rho * cos(a), rho * sin(a)) } / (SECTORS / 4)
-        }
-        val smooth = DoubleArray(RINGS) { i -> (-4..4).sumOf { ringMean[(i + it).coerceIn(0, RINGS - 1)] } / 9 }
-        fun meanAt(rho: Double): Double {
-            val t = (ln(max(rho, INNER) / INNER) / ringStep).coerceIn(0.0, RINGS - 1.0)
-            val i = t.toInt().coerceAtMost(RINGS - 2)
-            return smooth[i] + (smooth[i + 1] - smooth[i]) * (t - i)
-        }
-        fun at(px: Double, pz: Double): Double {
-            val rho = hypot(px, pz)
-            return (raw(px, pz) - meanAt(rho)) * RELIEF / (1.0 + rho / 18.0)
-        }
-        fun put(v: Int, x: Double, z: Double) {
-            val rho = hypot(x, z)
-            val floor = (floorAt(rho) - meanAt(rho)) * RELIEF / (1.0 + rho / 18.0)
-            val size = cell(rho)
-            val y = at(x, z)
-            // The normal of the surface actually drawn: central differences at about half a cell of the grid.
-            val e = max(0.004, 0.5 * ringStep * rho)
-            val nx = (at(x - e, z) - at(x + e, z)) / (2 * e)
-            val nz = (at(x, z - e) - at(x, z + e)) / (2 * e)
-            val n = sqrt(nx * nx + 1.0 + nz * nz)
-            // Horizon-based occlusion: how much of the deck stands above this point a little way off.
-            var occluded = 0.0
-            val step = 0.4 * size
-            for (j in 0 until 6) {
-                val a = j * PI / 3
-                val above = at(x + step * cos(a), z + step * sin(a)) - y
-                if (above > 0) occluded += min(1.0, above / step)
-            }
-            // Valleys and the feet of heads: darker and a little bluer (their light has crossed the cloud).
-            val deep = ((y - floor) * (1.0 + rho / 18.0) / (RELIEF * 0.55 * size)).coerceIn(0.0, 1.0)
-            val ao = (0.45 + 0.55 * sqrt(deep)) * (1.0 - 0.6 * (occluded / 6.0))
-            pos[v * 3] = x.toFloat(); pos[v * 3 + 1] = y.toFloat(); pos[v * 3 + 2] = z.toFloat()
-            nor[v * 3] = (nx / n).toFloat(); nor[v * 3 + 1] = (1.0 / n).toFloat(); nor[v * 3 + 2] = (nz / n).toFloat()
-            // Crevices and valleys turn blue-grey (the reference's shade), lit crowns stay white.
-            val open = (ao * (0.35 + 0.65 * deep)).toFloat()
-            for (c in 0..2) col[v * 4 + c] = SHADE[c] + (VAPOUR[c] - SHADE[c]) * open
-            col[v * 4 + 3] = ao.toFloat()
-        }
-        for (i in 0 until RINGS) {
-            val rho = ringRadius(i)
-            // Alternate rows by half a sector: near-equilateral cells, no radial seams.
-            val shift = if (i % 2 == 0) 0.0 else 0.5
-            for (j in 0 until SECTORS) {
-                val a = 2 * PI * (j + shift) / SECTORS
-                put(i * SECTORS + j, rho * cos(a), rho * sin(a))
-            }
-        }
-        val centre = RINGS * SECTORS
-        put(centre, 0.0, 0.0)
-        val idx = IntArray(((RINGS - 1) * SECTORS * 2 + SECTORS) * 3)
-        var t = 0
-        fun tri(a: Int, b: Int, c: Int) { idx[t++] = a; idx[t++] = b; idx[t++] = c }
-        for (j in 0 until SECTORS) tri(centre, (j + 1) % SECTORS, j)
-        for (i in 0 until RINGS - 1) for (j in 0 until SECTORS) {
-            val k = (j + 1) % SECTORS
-            val a = i * SECTORS + j; val b = i * SECTORS + k
-            val c = (i + 1) * SECTORS + j; val d = (i + 1) * SECTORS + k
-            if (i % 2 == 0) { tri(a, b, c); tri(b, d, c) } else { tri(a, d, c); tri(a, b, d) }
-        }
-        check(t == idx.size)
-        SeaMesh(pos, nor, col, idx)
-    }
-
-    // ------------------------------------------------------------------ the spires
-
-    private class Builder {
-        val p = ArrayList<Float>(); val n = ArrayList<Float>(); val c = ArrayList<Float>(); val i = ArrayList<Int>()
-        val vertices get() = p.size / 3
-
-        fun vertex(x: Double, y: Double, z: Double, nx: Double, ny: Double, nz: Double, rgb: FloatArray, ao: Double): Int {
-            val l = sqrt(nx * nx + ny * ny + nz * nz).let { if (it < 1e-12) 1.0 else it }
-            p += x.toFloat(); p += y.toFloat(); p += z.toFloat()
-            n += (nx / l).toFloat(); n += (ny / l).toFloat(); n += (nz / l).toFloat()
-            c += rgb[0]; c += rgb[1]; c += rgb[2]; c += ao.toFloat()
-            return vertices - 1
-        }
-
-        /** A flat-shaded triangle wound counter-clockwise from outside; [rgb] or [up] when it faces the sky. */
-        fun facet(a: DoubleArray, b: DoubleArray, cc: DoubleArray, rgb: FloatArray, up: FloatArray, ao: Double) {
-            val ux = b[0] - a[0]; val uy = b[1] - a[1]; val uz = b[2] - a[2]
-            val vx = cc[0] - a[0]; val vy = cc[1] - a[1]; val vz = cc[2] - a[2]
-            val gx = uy * vz - uz * vy; val gy = uz * vx - ux * vz; val gz = ux * vy - uy * vx
-            val l = sqrt(gx * gx + gy * gy + gz * gz)
-            if (l < 1e-12) return
-            val tone = if (gy / l > 0.45) up else rgb
-            for (v in arrayOf(a, b, cc)) i += vertex(v[0], v[1], v[2], gx, gy, gz, tone, ao)
-        }
-
-        /** A smooth ellipsoid of leaves, darker underneath. */
-        fun crown(cx: Double, cy: Double, cz: Double, r: Double, ry: Double, rgb: FloatArray) {
-            val lon = 8; val lat = 5
-            val first = vertices
-            for (j in 0..lat) for (k in 0 until lon) {
-                val phi = -PI / 2 + PI * j / lat
-                val th = 2 * PI * k / lon + j * 0.4
-                val ux = cos(phi) * cos(th); val uy = sin(phi); val uz = cos(phi) * sin(th)
-                vertex(cx + r * ux, cy + ry * uy, cz + r * uz, ux / r, uy / ry, uz / r, rgb, 0.55 + 0.45 * (uy * 0.5 + 0.5))
-            }
-            for (j in 0 until lat) for (k in 0 until lon) {
-                val a = first + j * lon + k; val b = first + j * lon + (k + 1) % lon
-                val c2 = a + lon; val d = b + lon
-                i += a; i += c2; i += b
-                i += b; i += c2; i += d
-            }
-        }
-
-        fun build() = SeaMesh(p.toFloatArray(), n.toFloatArray(), c.toFloatArray(), i.toIntArray())
-    }
-
-    val spires: Spires by lazy {
-        val b = Builder()
-        val starts = IntArray(spireSites.size + 1)
-        for ((k, site) in spireSites.withIndex()) {
-            starts[k] = b.i.size
-            pillar(b, k, site[0], site[1], site[2], site[3])
-        }
-        starts[spireSites.size] = b.i.size
-        Spires(b.build(), DoubleArray(spireSites.size) { hypot(spireSites[it][0], spireSites[it][1]) - spireSites[it][3] * 1.4 }, starts)
-    }
-
-    /** A stratified pillar of rock rising from below the deck to [crown], leaning a little, with a wooded top. */
-    private fun pillar(b: Builder, k: Int, x: Double, z: Double, crown: Double, foot: Double) {
-        val sides = 13
-        val levels = 17
-        val bottom = -1.15 * cell(hypot(x, z)) - 0.4
-        val lean = 0.18 * (h(k * 7 + 3) - 0.5)
-        val leanAt = 2 * PI * h(k * 7 + 4)
-        val twist = 0.7 * (h(k * 7 + 5) - 0.5)
-        val rings = Array(levels) { l ->
-            val t = l / (levels - 1.0)
-            val y = bottom + (crown - bottom) * t.pow(0.85)
-            // Strata: every other band stands out as a ledge, the band below it is cut back.
-            val band = if (l % 3 == 0) 1.0 + 0.12 * h(k * 41 + l) else 0.93 - 0.08 * h(k * 43 + l)
-            val taper = (1.25 - 0.45 * t) * band
-            val ox = x + lean * (y - bottom) * cos(leanAt)
-            val oz = z + lean * (y - bottom) * sin(leanAt)
-            Array(sides) { j ->
-                val a = 2 * PI * (j + 0.35 * (h(k * 131 + j * 7 + l) - 0.5)) / sides + twist * t
-                // Vertical fissures: two columns of each pillar are cut deeper the whole height.
-                val fissure = if ((j + k) % 4 == 0) 0.74 else if ((j + k) % 4 == 2) 1.08 else 1.0
-                val rr = foot * taper * fissure * (0.84 + 0.3 * h(k * 211 + l * 13 + j))
-                doubleArrayOf(ox + rr * cos(a), y + 0.05 * foot * (h(k * 17 + l * 5 + j) - 0.5), oz + rr * sin(a))
-            }
-        }
-        // Each stratum is smooth around and sharp at its top and bottom edges: rounded pillars with distinct ledges.
-        for (l in 0 until levels - 1) {
-            val rock = ROCKS[((h(k * 59 + l) * 3).toInt()).coerceAtMost(2)]
-            val shade = (0.82 + 0.18 * l / (levels - 1.0)).toFloat()
-            val tone = floatArrayOf(rock[0] * shade, rock[1] * shade, rock[2] * shade)
-            val ao = 0.55 + 0.45 * l / (levels - 1.0)
-            val lower = rings[l]; val upper = rings[l + 1]
-            val faces = Array(sides) { j ->
-                val n = (j + 1) % sides
-                val u = DoubleArray(3) { upper[j][it] - lower[j][it] }
-                val v = DoubleArray(3) { lower[n][it] - lower[j][it] }
-                doubleArrayOf(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]).also { f ->
-                    val len = sqrt(f[0] * f[0] + f[1] * f[1] + f[2] * f[2]).coerceAtLeast(1e-12)
-                    for (c in 0..2) f[c] /= len
+                val a = 2 * PI * (j + 0.8 * h(id)) / count + row * 0.37
+                val d = rho + (h(id + 1) - 0.5) * 0.6 * size
+                val x = d * cos(a); val z = d * sin(a)
+                // Whole districts of towering heads, others low, with open valleys between.
+                val crowd = WorldNoise.value((ln(d + 1.0) * 3.1).toFloat(), 3f, (a * 1.6).toFloat() + 9f) * 0.6 + WorldNoise.value((x / (size * 5)).toFloat(), 1f, (z / (size * 5)).toFloat()) * 0.6
+                if (h(id + 5) < 0.12 - 0.35 * min(0.0, crowd)) continue
+                val sz = size * (0.55 + 0.42 * h(id + 2) + 0.25 * max(0.0, crowd))
+                // Where the camera may come no heap reaches its lowest eye.
+                val roof = if (d < CAMERA_REACH + 3) CAMERA_CLEARANCE - 0.95 else Double.MAX_VALUE
+                head(x, z, sz, min(-0.42 * size + 0.42 * size * crowd, roof - 1.3 * sz))
+                // One in seven is a heap: head on head, the tall cumulus the picture is built round.
+                if (h(id + 3) < 0.15 && crowd > -0.2) {
+                    val tall = min(if (d < CAMERA_REACH) 1.0 else 2.0, 0.55 + 1.3 * h(id + 6))
+                    head(x + 0.25 * sz, z - 0.2 * sz, sz * 0.82, min(-0.2 * size + 0.45 * tall * size, roof - 1.07 * sz))
+                    if (d > CAMERA_REACH && tall > 1.0) {
+                        head(x - 0.55 * sz, z + 0.3 * sz, sz * 0.66, -0.2 * size + 0.35 * tall * size)
+                        head(x, z + 0.2 * sz, sz * 0.62, -0.2 * size + 0.85 * tall * size)
+                    }
                 }
             }
-            val first = b.vertices
-            for (j in 0 until sides) {
-                val p = faces[(j + sides - 1) % sides]; val q = faces[j]
-                val nx = p[0] + q[0]; val ny = p[1] + q[1]; val nz = p[2] + q[2]
-                val up = ny / sqrt(nx * nx + ny * ny + nz * nz).coerceAtLeast(1e-12)
-                // Moss only on ledges that really face the sky, and only high on the pillar.
-                val colour = if (up > 0.62 && l > levels / 2) MOSS else tone
-                b.vertex(lower[j][0], lower[j][1], lower[j][2], nx, ny, nz, colour, ao)
-                b.vertex(upper[j][0], upper[j][1], upper[j][2], nx, ny, nz, colour, ao + 0.45 / (levels - 1.0))
-            }
-            for (j in 0 until sides) {
-                val n = (j + 1) % sides
-                val a = first + 2 * j; val c = a + 1
-                val bb = first + 2 * n; val d = bb + 1
-                b.i += a; b.i += c; b.i += bb
-                b.i += bb; b.i += c; b.i += d
+            rho += 0.80 * size
+            row++
+        }
+        // Each rock stands in a bank of its own.
+        for (m in Massifs.sites) {
+            val foot = m.foot
+            val size = cell(hypot(m.x, m.z)) * 0.75 + 0.25 * foot
+            val n = 5 + (foot / size).toInt() * 3
+            for (j in 0 until n) {
+                val a = 2 * PI * (j + 0.6 * h(j * 7 + m.seed)) / n
+                head(m.x + foot * cos(a), m.z + foot * sin(a), size * (0.55 + 0.3 * h(j + m.seed)), min(-0.25 * size, if (m.distance < CAMERA_REACH + 3) CAMERA_CLEARANCE - 0.85 - 1.1 * size else 0.0))
             }
         }
-        val top = rings.last()
-        val cx = top.sumOf { it[0] } / sides
-        val cz = top.sumOf { it[2] } / sides
-        val peak = doubleArrayOf(cx, crown + 0.08 * foot, cz)
-        for (j in 0 until sides) b.facet(top[j], peak, top[(j + 1) % sides], MOSS, MOSS, 1.0)
-        // A wooded crown and a few shrubs clinging to the upper ledges.
-        val reach = foot * 0.66
-        val trees = 6 + (h(k * 3 + 1) * 5).toInt()
-        for (t in 0 until trees) {
-            val a = 2 * PI * (t + 0.5 * h(k * 23 + t)) / trees
-            val d = reach * (0.2 + 0.8 * h(k * 29 + t))
-            val r = foot * (0.3 + 0.24 * h(k * 37 + t))
-            b.crown(cx + d * cos(a), crown + r * 0.55, cz + d * sin(a), r, r * 1.15, LEAVES[(t + k) % 3])
-        }
-        for (s in 0 until 5) {
-            val l = levels - 2 - s * 2
-            val v = rings[l][(k + s * 3) % sides]
-            val r = foot * (0.16 + 0.1 * h(k * 53 + s))
-            val ox = v[0] - x; val oz = v[2] - z
-            val o = hypot(ox, oz).coerceAtLeast(1e-6)
-            b.crown(v[0] + ox / o * r * 0.4, v[1] + r * 0.3, v[2] + oz / o * r * 0.4, r, r * 0.8, LEAVES[(s + k + 1) % 3])
-        }
+        return out
     }
 
-    // ------------------------------------------------------------------ placement
+    /** The cloud's own top, sector by ring, flattened towards the horizon with the deck. */
+    private class Deck(val mesh: WorldMesh, val starts: IntArray, val tops: FloatArray)
 
-    /** Height of the deck's mean top below the lawn, metres (negative): within the rock's lowest part. */
-    fun level(plot: Plot): Double = -Scenery.BASE_THICK_M - IMMERSION * FloatingIsland.depth(plot)
+    @Volatile private var made: Deck? = null
+    @Volatile private var tops: FloatArray? = null
+    @Synchronized private fun deck(): Deck = made ?: heap().also { made = it; tops = it.tops }
 
-    /**
-     * The column-major transform from span units to the world: [spin] radians about the island's axis (the clouds'
-     * drift; 0 for the rock), scaled by [span] and standing at ([x], [y], [z]), the axis at the deck's mean top.
-     */
-    fun anchor(x: Double, y: Double, z: Double, span: Double, spin: Double = 0.0): FloatArray {
-        val c = cos(spin) * span
-        val s = sin(spin) * span
-        return floatArrayOf(
-            c.toFloat(), 0f, (-s).toFloat(), 0f,
-            0f, span.toFloat(), 0f, 0f,
-            s.toFloat(), 0f, c.toFloat(), 0f,
-            x.toFloat(), y.toFloat(), z.toFloat(), 1f,
-        )
+    val clouds: WorldMesh get() = deck().mesh
+    /** Where each of the [SLICES] of the turn begins in the indices. */
+    val slices: IntArray get() = deck().starts
+    /** Let the arrays go once they are packed; the heights stay for the rocks of the next plot. */
+    fun release() { made = null }
+
+    /** Height of the cloud beside a rock at (x, z) from the axis, span units. */
+    fun heightAt(x: Float, z: Float): Float {
+        val r = ringAt(hypot(x, z).toDouble()).toFloat().coerceIn(0f, rings - 1.001f)
+        val a = ((atan2(z, x) / (2 * PI).toFloat() + 1f) % 1f) * SECTORS
+        val k = r.toInt(); val i = a.toInt() % SECTORS; val i1 = (i + 1) % SECTORS
+        val u = a - a.toInt(); val t = r - k
+        val m = tops ?: deck().tops
+        return mix(mix(m[k * SECTORS + i], m[k * SECTORS + i1], u), mix(m[(k + 1) * SECTORS + i], m[(k + 1) * SECTORS + i1], u), t)
     }
 
-    /** One slow turn of the deck about the island in [DRIFT_MS] of the house's clock, in 50 ms steps. */
-    const val DRIFT_MS = 900_000L
-    fun spin(clockMs: Long): Double = 2 * PI * (floor(clockMs.toDouble() / 50.0) * 50.0 % DRIFT_MS) / DRIFT_MS
+    private fun heap(): Deck {
+        val lobes = lobes()
+        val solid = Volume(SECTORS + 2, LEVELS, rings)
+        val cs = FloatArray(SECTORS + 2) { cos(2 * PI * it / SECTORS).toFloat() }
+        val sn = FloatArray(SECTORS + 2) { sin(2 * PI * it / SECTORS).toFloat() }
+        val radius = FloatArray(rings) { ringRadius(it).toFloat() }
+        val low = FloatArray(rings) { foot(it).toFloat() }
+        val up = FloatArray(rings) { rise(it).toFloat() }
+        // Each slice of rings gathers the lobes that touch it, in their order.
+        val touching = Array(rings) { ArrayList<Int>() }
+        for (l in 0 until lobes.n) {
+            val d = hypot(lobes.x[l], lobes.z[l]); val m = lobes.r[l] * 1.35f
+            val a = ringAt((d - m).toDouble()).toInt().coerceIn(0, rings - 1); val b = (ringAt((d + m).toDouble()).toInt() + 1).coerceIn(0, rings - 1)
+            for (k in a..b) touching[k].add(l)
+        }
+        WorldNoise.parallel(rings) { k ->
+            val f = solid.f
+            val base = k * LEVELS * (SECTORS + 2)
+            val rho = radius[k]
+            val size = cell(rho.toDouble()).toFloat()
+            val floor = -0.40f * size
+            for (j in 0 until LEVELS) for (i in 0..SECTORS + 1) f[base + j * (SECTORS + 2) + i] = low[k] + j * up[k] - floor
+            val blend = 0.13f * size
+            for (l in touching[k]) {
+                val lx = lobes.x[l]; val ly = lobes.y[l]; val lz = lobes.z[l]; val lr = lobes.r[l]
+                val m = lr * 1.35f
+                val d = hypot(lx, lz)
+                val wide = if (rho * 2 < m || d < m) PI else 2 * asin(min(1.0, m / (2.0 * sqrt(d * rho))))
+                val mid = atan2(lz, lx) * SECTORS / (2 * PI)
+                val n = min((wide * SECTORS / (2 * PI)).toInt() + 1, SECTORS / 2)
+                val j0 = ((ly - m - low[k]) / up[k]).toInt().coerceIn(0, LEVELS - 1); val j1 = ((ly + m - low[k]) / up[k]).toInt().plus(1).coerceIn(0, LEVELS - 1)
+                val from = Math.floor(mid).toInt() - n + 1
+                for (q in from until min(from + 2 * n + 1, from + SECTORS)) {
+                    val i = Math.floorMod(q, SECTORS)
+                    val dx = rho * cs[i] - lx; val dz = rho * sn[i] - lz
+                    val flat = dx * dx + dz * dz
+                    if (flat > m * m) continue
+                    for (j in j0..j1) {
+                        val dy = low[k] + j * up[k] - ly
+                        val v = sqrt(flat + dy * dy) - lr
+                        val o = base + j * (SECTORS + 2) + i
+                        if (v < f[o] + blend) f[o] = blendMin(f[o], v, blend)
+                    }
+                }
+            }
+            for (j in 0 until LEVELS) { val o = base + j * (SECTORS + 2); f[o + SECTORS] = f[o]; f[o + SECTORS + 1] = f[o + 1] }
+        }
+        // Puffs on the lobes, as small as the grid still draws.
+        val cells = Array(rings) { FloatArray(4) }
+        solid.refine(Float.MAX_VALUE) { i, j, k, v ->
+            val size = cell(radius[k].toDouble()).toFloat()
+            if (v > 0.3f * size || v < -0.3f * size) v else {
+                val s = 1.7f / size
+                val q = i % SECTORS
+                WorldNoise.cells(radius[k] * cs[q] * s, (low[k] + j * up[k]) * s, radius[k] * sn[q] * s, cells[k])
+                v - 0.15f * size * (0.75f - cells[k][0])
+            }
+        }
+        val net = solid.surface(wrap = true)
+        // Bearing, height and distance make a left-handed set of axes: turn each triangle over.
+        for (t in net.indices.indices step 3) { val v = net.indices[t + 1]; net.indices[t + 1] = net.indices[t + 2]; net.indices[t + 2] = v }
+        val count = net.points.size / 3
+        val pos = FloatArray(count * 3)
+        val tops = FloatArray(rings * SECTORS) { -9f }
+        for (v in 0 until count) {
+            val a = net.points[v * 3] * 2 * PI / SECTORS
+            val k = net.points[v * 3 + 2]
+            val rho = (FIRST + NEAR) * exp(k * STEP) - NEAR
+            val y = -0.85 * cell(rho) + net.points[v * 3 + 1] * STEP * (rho + NEAR) * 0.92
+            pos[v * 3] = (rho * cos(a)).toFloat(); pos[v * 3 + 1] = y.toFloat(); pos[v * 3 + 2] = (rho * sin(a)).toFloat()
+            val o = min(rings - 1, (k + 0.5f).toInt()) * SECTORS + (net.points[v * 3] + 0.5f).toInt() % SECTORS
+            if (y > tops[o]) tops[o] = y.toFloat()
+        }
+        for (k in 0 until rings) for (i in 0 until SECTORS) if (tops[k * SECTORS + i] < -8f) tops[k * SECTORS + i] = if (k > 0) tops[(k - 1) * SECTORS + i].coerceAtLeast(-0.4f * cell(radius[k].toDouble()).toFloat()) else -0.1f
+        // The mean top is y = 0 at every distance: each ring's own average, smoothed over its neighbours, is taken out.
+        val ringMean = DoubleArray(rings) { k -> (0 until SECTORS).sumOf { tops[k * SECTORS + it].toDouble() } / SECTORS }
+        val mean = DoubleArray(rings) { k -> (-6..6).sumOf { ringMean[(k + it).coerceIn(0, rings - 1)] } / 13 }
+        fun level(y: Float, k: Float): Float {
+            val a = k.toInt().coerceIn(0, rings - 2)
+            val rho = (FIRST + NEAR) * exp(k * STEP) - NEAR
+            val v = ((y - (mean[a] + (mean[a + 1] - mean[a]) * (k - a).coerceIn(0f, 1f))) / (1.0 + rho / 80.0)).toFloat()
+            // Where the camera may come the heaps are lower, and the very highest stop under its lowest eye.
+            val low = v * (1f - 0.26f * ramp(5f, 11f, rho.toFloat()) * ramp(19f, 13.5f, rho.toFloat()))
+            return if (rho > CAMERA_REACH + 1 || low < 1.12f) low else 1.12f + 0.1f * (1f - exp(-(low - 1.12f) / 0.1f))
+        }
+        for (v in 0 until count) pos[v * 3 + 1] = level(pos[v * 3 + 1], net.points[v * 3 + 2])
+        for (k in 0 until rings) for (i in 0 until SECTORS) tops[k * SECTORS + i] = level(tops[k * SECTORS + i], k.toFloat())
+        val nor = WorldMesh.smoothNormals(pos, net.indices)
+        val col = FloatArray(count * 4)
+        for (v in 0 until count) {
+            val gx = net.points[v * 3]; val gy = net.points[v * 3 + 1]; val gz = net.points[v * 3 + 2]
+            val rho = (FIRST + NEAR) * exp(gz * STEP) - NEAR
+            val size = cell(rho).toFloat()
+            val grid = (STEP * (rho + NEAR)).toFloat()
+            // Open sky along the normal at two distances, and height in the heap: valleys lie in blue shade.
+            val ang = 2 * PI * gx / SECTORS
+            val ax = (-nor[v * 3] * sin(ang) + nor[v * 3 + 2] * cos(ang)).toFloat(); val az = (nor[v * 3] * cos(ang) + nor[v * 3 + 2] * sin(ang)).toFloat(); val ay = nor[v * 3 + 1]
+            var open = 1f
+            for ((d, w) in SHADE) {
+                val g = d * size / grid
+                val s = solid.sample((gx + ax * g + SECTORS) % SECTORS, gy + ay * g, gz + az * g)
+                open -= w * (1f - s / (d * size)).coerceIn(0f, 1.2f)
+            }
+            val lift = ramp(-0.42f, 0.32f, pos[v * 3 + 1] / size * (1f + rho.toFloat() / 80f))
+            col[v * 4] = lift; col[v * 4 + 1] = open.coerceIn(0f, 1f); col[v * 4 + 2] = 0f; col[v * 4 + 3] = (0.3f + 0.7f * lift) * (0.35f + 0.65f * open.coerceIn(0f, 1f))
+        }
+        fun slice(x: Float, y: Float, z: Float) = (((atan2(z, x) / (2 * PI) + 1.0) % 1.0) * SLICES).toInt()
+        val (mesh, starts) = WorldMesh(pos, nor, col, FloatArray(count * 2), FloatArray(count) { MeshBuilder.NO_CLOUD }, net.indices).ordered(SLICES, ::slice)
+        return Deck(mesh, starts, tops)
+    }
 
-    /** Natural log of the ring spacing: each ring is this much (relative) farther out than the one inside it. */
-    val ringStep: Double get() = ln(RADIUS / INNER) / (RINGS - 1)
+    private val SHADE = arrayOf(0.35f to 0.42f, 0.95f to 0.40f)
 }

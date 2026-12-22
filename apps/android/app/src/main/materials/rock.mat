@@ -1,40 +1,67 @@
-// The rock spires standing out of the cloud deck: opaque world geometry, lit by the scene's sun and sky.
-// Vertex colour carries the stratum's stone or moss (rgb) and the occlusion baked by the generator (a). The stone
-// is broken up in the shader, fixed to the rock: horizontal bedding, vertical cracks and a fine grain that fades
-// out with distance, so a pillar reads as stratified rock rather than flat facets.
+// The island's rock, the karst towers and the far ranges. One picture of broken limestone, laid on from three sides in
+// world space at two sizes: nothing stretches down a cliff. Vertex colour carries the stone's own tint and moss (rgb)
+// and how much light reaches it (a); custom0 its normal and the height of the cloud beside it.
 material {
     name : rock,
-    shadingModel : lit,
-    requires : [ color, tangents ],
+    shadingModel : unlit,
+    requires : [ color, custom0 ],
+    variables : [ facing ],
     parameters : [
-        { type : float, name : scale }
+        { type : sampler2d, name : stone },
+        { type : float3, name : toSun },
+        { type : float3, name : sunlight },
+        { type : float3, name : above },
+        { type : float3, name : below },
+        { type : float4, name : deck },
+        { type : float2, name : grain },
+        { type : float, name : snow }
     ]
 }
-fragment {
-    float hash3(highp vec3 i) { return fract(sin(dot(i, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
-    float vnoise(highp vec3 x) {
-        highp vec3 i = floor(x);
-        vec3 f = fract(x);
-        f = f * f * (3.0 - 2.0 * f);
-        float a = mix(hash3(i), hash3(i + vec3(1.0, 0.0, 0.0)), f.x);
-        float b = mix(hash3(i + vec3(0.0, 1.0, 0.0)), hash3(i + vec3(1.0, 1.0, 0.0)), f.x);
-        float c = mix(hash3(i + vec3(0.0, 0.0, 1.0)), hash3(i + vec3(1.0, 0.0, 1.0)), f.x);
-        float d = mix(hash3(i + vec3(0.0, 1.0, 1.0)), hash3(i + vec3(1.0, 1.0, 1.0)), f.x);
-        return mix(mix(a, b, f.y), mix(c, d, f.y), f.z);
+vertex {
+    void materialVertex(inout MaterialVertexInputs material) {
+        material.facing = getCustom0();
     }
+}
+fragment {
+#include "world.glsl"
     void material(inout MaterialInputs material) {
         prepareMaterial(material);
+        highp vec3 p = getUserWorldPosition();
+        vec3 n = normalize(variable_facing.xyz);
         vec4 c = getColor();
-        highp vec3 p = getUserWorldPosition() / materialParams.scale;
-        float bedding = vnoise(p * vec3(0.25, 1.3, 0.25));
-        float cracks = vnoise(p * vec3(2.0, 0.15, 2.0));
-        float detail = 1.0 - smoothstep(0.1, 0.8, length(fwidth(p)));
-        float stone = 0.72 + 0.42 * bedding - 0.3 * smoothstep(0.62, 0.9, cracks) * detail;
-        // Moss keeps its colour; stone takes the bedding and the cracks.
-        float green = smoothstep(0.02, 0.06, c.g - c.r);
-        material.baseColor = vec4(c.rgb * mix(stone, 0.85 + 0.3 * bedding, green), 1.0);
-        material.roughness = 0.9;
-        material.reflectance = 0.25;
-        material.ambientOcclusion = c.a;
+        // The two sides and the top, the steeper side winning.
+        vec3 w = n * n;
+        w *= w;
+        w /= w.x + w.y + w.z;
+        highp vec3 q = p * materialParams.grain.x;
+        vec4 a = texture(materialParams_stone, vec2(q.z, -q.y));
+        vec4 b = texture(materialParams_stone, vec2(q.x + 0.37, -q.y));
+        vec4 d = texture(materialParams_stone, q.xz);
+        vec3 tilt = vec3(0.0, b.y - 0.5, b.x - 0.5).zyx * w.z + vec3(0.0, a.y - 0.5, a.x - 0.5) * w.x + vec3(d.x - 0.5, 0.0, d.y - 0.5) * w.y;
+        vec2 body = a.ba * w.x + b.ba * w.z + d.ba * w.y;
+        // Finer grain close to, from the steepest side only.
+        highp vec3 f = p * materialParams.grain.y;
+        vec4 e = w.x > w.z ? texture(materialParams_stone, vec2(f.z, -f.y)) : texture(materialParams_stone, vec2(f.x, -f.y));
+        tilt += (w.x > w.z ? vec3(0.0, e.y - 0.5, e.x - 0.5) : vec3(e.x - 0.5, e.y - 0.5, 0.0)) * 0.55 * (1.0 - w.y);
+        float hollow = body.x * 0.7 + e.z * 0.3;
+        tilt.y = -tilt.y;
+        float green = smoothstep(0.012, 0.05, c.g - c.r);
+        // Broken stone is flat where it broke: half of the light falls on the facets themselves.
+        highp vec3 turn = cross(dFdx(p), dFdy(p));
+        highp float size = dot(turn, turn);
+        vec3 facet = size > 1e-16 ? vec3(turn * inversesqrt(size)) : n;
+        facet *= dot(facet, n) < 0.0 ? -1.0 : 1.0;
+        vec3 nn = normalize(mix(n, facet, 0.5 * (1.0 - green)) + tilt * mix(2.3, 1.1, green));
+        // Pale worn edges, dark damp cracks.
+        vec3 stone = c.rgb * (0.34 + 0.76 * hollow + 0.5 * (body.y - 0.5));
+        stone = mix(stone * vec3(0.80, 0.90, 1.08), stone, smoothstep(0.25, 0.65, hollow));
+        vec3 moss = c.rgb * (0.5 + 0.9 * hollow * (0.6 + 0.8 * body.y));
+        vec3 albedo = mix(stone, moss, green);
+        albedo = mix(albedo, vec3(0.80, 0.85, 0.92), materialParams.snow * smoothstep(0.25, 0.6, nn.y + 0.25 * (hollow - 0.5)));
+        float open = c.a * (0.45 + 0.55 * smoothstep(0.05, 0.55, hollow));
+        float sun = max(dot(nn, materialParams.toSun), 0.0) * smoothstep(0.12, 0.62, c.a) * smoothstep(-0.25, 0.15, dot(n, materialParams.toSun));
+        vec3 light = albedo * (materialParams.sunlight * sun + skyLight(nn) * open);
+        float m = mist(p.y, variable_facing.w, body.y);
+        material.baseColor = vec4(mix(light, mistLight(), m), 1.0);
     }
 }

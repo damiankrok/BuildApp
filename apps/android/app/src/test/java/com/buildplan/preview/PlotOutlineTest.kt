@@ -222,17 +222,15 @@ class PlotOutlineTest {
             soil[it] == corner.x.toFloat() && soil[it+2] == corner.z.toFloat() })
     }
 
-    @Test fun theIslandHangsFromTheSameRimAndHasWaterToLetFall() = every(2, 12) { _, _, p ->
-        val rock = FloatingIsland.meshes(p)
-        val rim = p.rim(64).map { it.x.toFloat() to it.z.toFloat() }.toSet()
-        val top = rock.flatMap { m -> (m.positions.indices step 3).filter { abs(m.positions[it+1] + Scenery.BASE_THICK_M) < 1e-4 }
-            .map { m.positions[it] to m.positions[it+2] } }.toSet()
-        assertEquals(rim, top)
-        assertTrue(rock.all { m -> m.positions.all(Float::isFinite) })
-        for (side in listOf(-1, 1)) {
-            val s = IslandSky.spring(p, rock, side)
-            assertTrue("$side of $p", s.y < -Scenery.BASE_THICK_M && s.y > CloudSea.level(p))
-        }
+    /** The rock under any plot an owner can draw: whole, clear of the notches, up to the edge and under every piece. */
+    @Test fun theIslandFollowsEveryCutPlotAndHasWaterToLetFall() = every(1, 12) { scene, _, p ->
+        val island = FloatingIsland.build(p, IslandSky.span(p, scene.bounds.radius))
+        val rock = island.rock
+        IslandChecks.closed(rock)
+        IslandChecks.followsThePlot(rock, p)
+        assertTrue("${island.falls.size} falls on $p", island.falls.size >= 3)
+        for (f in island.falls) IslandChecks.fallsClear(f, p)
+        assertTrue(island.leaves.positions.all(Float::isFinite))
     }
 
     @Test fun aCutLeavesTheFenceWhereItWasAndRemovingItBringsTheSideBack() {
