@@ -9,7 +9,7 @@ class FenceBuildTest {
         val scene = TestScenes.scene("marcowki-c-v35501")
         val line = FenceLine(scene)
         val rect = Plot.preset(scene.bounds, PlotShape.RECTANGLE)
-        val oval = line.move(Plot.preset(scene.bounds), 0, 2.0)
+        val oval = line.move(Plot.preset(scene.bounds, PlotShape.ROUND), 0, 2.0)
         for (spec in listOf(rect, oval, line.set(rect, 0, 0.0))) {
             val lot = Garden.build(scene, spec)!!
             val run = FenceBuild(lot.posts.size, lot.gate.isNotEmpty())

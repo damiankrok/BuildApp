@@ -29,7 +29,7 @@ class GardenTest {
 
     @Test fun roundToCustomPreservesEveryUntouchedRadiusAcrossReloads() {
         val b = scene.bounds
-        val circle = Plot.preset(b)
+        val circle = Plot.preset(b, PlotShape.ROUND)
         for (i in 0..3) {
             val shape = line.move(circle,i,-2.0)
             var restored = shape
