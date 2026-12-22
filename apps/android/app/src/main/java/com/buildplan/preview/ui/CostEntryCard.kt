@@ -305,7 +305,7 @@ fun CostCardHost(
                             }
                         }
                         .then(if (live) Modifier else Modifier.clearAndSetSemantics { }),
-                ) { LensControls { CardContent(costs, current, book, live) } }
+                ) { LensControls { CardContent(costs, current, book, live, geometry) } }
             },
             modifier = Modifier
                 // Placed in the host's own pixels: this node fills it, the glass after it is only the current rectangle.
@@ -315,7 +315,7 @@ fun CostCardHost(
                     val placeable = measurable.measure(Constraints())
                     layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(geometry.left, geometry.top) }
                 }
-                .touchLens()
+                .touchLens(still = { it.y > geometry.lettersFrom() })
                 .solidToFinger()
                 .matteGlass(
                     shape,
@@ -372,6 +372,9 @@ private class CardGeometry {
     var corner = 0f
     var hostInRoot = Offset.Zero
     var hostInWindow = Offset.Zero
+
+    /** Below this height of the card letters are typed: no lens under those fingers. */
+    var lettersFrom: () -> Float = { Float.POSITIVE_INFINITY }
 }
 
 /** A rounded rectangle whose corner is read at draw time (the morph's corner). */
@@ -386,7 +389,7 @@ internal fun cardContentAlpha(p: Float): Float = smoothstep((p - CARD_WORDS_FROM
 /** One receipt, with the amount, classification and target visible before saving. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun CardContent(costs: CostsViewModel, draft: CostDraft, book: com.buildplan.preview.costs.CostBook, live: Boolean) {
+private fun CardContent(costs: CostsViewModel, draft: CostDraft, book: com.buildplan.preview.costs.CostBook, live: Boolean, geometry: CardGeometry) {
     val choices = costs.choices
     val custom = book.customCategories
     val categoryName = draft.categoryKey?.let { categoryLabel(it, custom) }.orEmpty()
@@ -404,6 +407,9 @@ private fun CardContent(costs: CostsViewModel, draft: CostDraft, book: com.build
     val system = systemChosen || aids.needSystem
     val typing = CardTyping(desk, dock, system, onBuiltIn = if (aids.needSystem) null else { { desk.systemAsked = false; preference.system = false } })
     WatchClipboard(desk)
+    androidx.compose.runtime.SideEffect {
+        geometry.lettersFrom = { if (desk.target?.figures == false) dock.height - dock.pad else Float.POSITIVE_INFINITY }
+    }
     val labels = CostCatalog.BUILT_IN.map { categoryLabel(it) } + custom.map { it.label }
     LaunchedEffect(desk, book, labels) {
         desk.words = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { KeyWords(book.recentNames(), labels) }

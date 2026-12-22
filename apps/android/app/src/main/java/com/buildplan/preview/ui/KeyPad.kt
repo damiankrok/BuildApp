@@ -133,6 +133,13 @@ internal fun KeyPad(
     touches.onSystem = onSystem
     touches.onPaste = { clipboardText(context)?.let(desk::paste) }
     LaunchedEffect(board) { touches.boardChanged() }
+    // The letters' shapes are laid out in small steps while the first pad is already up, so turning into them is one frame's work.
+    LaunchedEffect(art) {
+        for (keys in (PadBoards.LETTERS.keys + PadBoards.SIGNS.keys).chunked(5)) {
+            kotlinx.coroutines.delay(WARM_STEP_MS)
+            for (key in keys) { art.of(key, upper = true); art.of(key, upper = false) }
+        }
+    }
 
     Box(modifier.onSizeChanged { size = it }) {
         Canvas(Modifier.fillMaxSize().pointerInput(touches) { with(touches) { listen() } }) {
@@ -749,6 +756,8 @@ private const val NOTHING = -1
 
 /** How much a key brightens under the finger. */
 private const val PRESSED = 0.17f
+
+private const val WARM_STEP_MS = 24L
 
 /** The small key for the system keyboard, dp. */
 private const val STRIP_SYSTEM = 46f
