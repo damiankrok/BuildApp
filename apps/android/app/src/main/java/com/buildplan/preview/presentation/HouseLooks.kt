@@ -570,7 +570,7 @@ object LookPalette {
         // (OWNER: the frame round the rooflights stood out light): a rooflight's frame and sash are joinery too.
         val surfaceGroup = if (part == GeometryPart.DOOR_FRAME || part == GeometryPart.DOOR_HANDLE || part == GeometryPart.WINDOW_HANDLE || part == GeometryPart.ROOFLIGHT_FRAME) SemanticGroup.WINDOW_FRAME else group
         val base = appearanceOf(PresentationMode.REALISTIC, part, surfaceGroup)
-        if (modelMaterial == null || part.isTranslucent || !RenderStyle.acceptsModelMaterial(part)) return base
+        if (modelMaterial == null || part.isTranslucent || !takesModelColour(part, modelMaterial)) return base
         val rgb = RenderStyle.parseHexColor(modelMaterial.color)
         return base.copy(
             red = RenderStyle.srgbToLinear(rgb[0]),
@@ -578,6 +578,15 @@ object LookPalette {
             blue = RenderStyle.srgbToLinear(rgb[2]),
         )
     }
+
+    /**
+     * 1418: a frame takes a model colour only where the owner gave it one: the editor writes a frame's own finish as
+     * METAL; the material a frame carries otherwise is its unit's glazing or leaf.
+     */
+    private fun takesModelColour(part: GeometryPart, material: BundleMaterial): Boolean =
+        RenderStyle.acceptsModelMaterial(part) || (material.finishClass == "METAL" && part in FRAME_PARTS)
+
+    private val FRAME_PARTS = setOf(GeometryPart.WINDOW_FRAME, GeometryPart.WINDOW_MULLION, GeometryPart.DOOR_FRAME, GeometryPart.ROOFLIGHT_FRAME)
 
     /** The REALISTIC tiles: the roof's own covering colour a step lighter (the glaze catching the sky), else the swatch. */
     fun realisticCover(roofMaterial: BundleMaterial?): SurfaceAppearance {
@@ -602,7 +611,7 @@ object LookPalette {
     fun fairytaleOf(part: GeometryPart, group: SemanticGroup, modelMaterial: BundleMaterial?): SurfaceAppearance {
         val surfaceGroup = if (part == GeometryPart.DOOR_FRAME || part == GeometryPart.DOOR_HANDLE || part == GeometryPart.WINDOW_HANDLE || part == GeometryPart.ROOFLIGHT_FRAME) SemanticGroup.WINDOW_FRAME else group
         val base = appearanceOf(PresentationMode.FAIRYTALE, part, surfaceGroup)
-        if (modelMaterial == null || part.isTranslucent || !RenderStyle.acceptsModelMaterial(part)) return base
+        if (modelMaterial == null || part.isTranslucent || !takesModelColour(part, modelMaterial)) return base
         val rgb = storybook(RenderStyle.parseHexColor(modelMaterial.color), roofLike = false)
         return base.copy(red = RenderStyle.srgbToLinear(rgb[0]), green = RenderStyle.srgbToLinear(rgb[1]), blue = RenderStyle.srgbToLinear(rgb[2]))
     }

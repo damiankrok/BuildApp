@@ -2,8 +2,9 @@
  * One edit on one model: the registry's editor does it, the result is checked as a whole, and what the owner set is
  * marked as the owner's. A pure function of the model, the edit and the edit's number, so replaying a log is repeating it.
  */
-import { allObjectIds, findObject, semanticIssues, type CanonicalBuildingModel, type Evidence } from '@buildapp/model'
-import type { EditResult, KindEditor, Refusal } from './editor.js'
+import { allObjectIds, findObject, type CanonicalBuildingModel, type Evidence } from '@buildapp/model'
+import { checked } from './check.js'
+import type { EditResult, KindEditor } from './editor.js'
 import { withSerial } from './ids.js'
 import type { Edit } from './protocol.js'
 import { ADDITIONS, EDITORS } from './registry.js'
@@ -14,15 +15,6 @@ export const editorOf = (model: CanonicalBuildingModel, id: string): KindEditor 
 
 /** What can be put on [host] (null: on the bare plot), in the registry's order, each once. */
 export const additionsFor = (model: CanonicalBuildingModel, host: string | null): string[] => [...new Set(ADDITIONS.filter((a) => a.fits(model, host)).map((a) => a.code))]
-
-/** Errors the edit brought: those of the model that were not there before it. */
-function broughtErrors(before: CanonicalBuildingModel, after: CanonicalBuildingModel): Refusal | null {
-  const errors = semanticIssues(after).filter((i) => i.severity === 'ERROR')
-  if (errors.length === 0) return null
-  const known = new Set(semanticIssues(before).filter((i) => i.severity === 'ERROR').map((i) => `${i.code}|${i.objectId ?? ''}`))
-  const fresh = errors.find((i) => !known.has(`${i.code}|${i.objectId ?? ''}`))
-  return fresh ? { code: 'INVALID_MODEL', ...(fresh.objectId ? { target: fresh.objectId } : {}) } : null
-}
 
 /** The model with [ids] marked as set by the owner; their source and note stay readable beside it. */
 export function confirmedByOwner(model: CanonicalBuildingModel, ids: Iterable<string>): CanonicalBuildingModel {
@@ -63,15 +55,24 @@ function run(model: CanonicalBuildingModel, edit: Edit): EditResult {
   }
 }
 
+/** A finish an earlier edit made and nothing wears any more goes; the house's own stay. */
+function withoutSpareMaterials(model: CanonicalBuildingModel): CanonicalBuildingModel {
+  const made = model.materials.filter((m) => /^material-e\d+/.test(m.id))
+  if (made.length === 0) return model
+  const text = JSON.stringify({ ...model, materials: [] })
+  const spare = new Set(made.filter((m) => !text.includes(`"${m.id}"`)).map((m) => m.id))
+  return spare.size === 0 ? model : { ...model, materials: model.materials.filter((m) => !spare.has(m.id)) }
+}
+
 export function performEdit(model: CanonicalBuildingModel, edit: Edit, serial: number): EditResult {
   const result = withSerial(serial, () => run(model, edit))
   if (!result.ok) return result
   if (result.model === model || JSON.stringify(result.model) === JSON.stringify(model)) return refuse('NOTHING_CHANGED', edit.type === 'ADD' ? undefined : edit.target)
-  const wrong = broughtErrors(model, result.model)
-  if (wrong) return { ok: false, refusal: wrong }
+  const sound = checked(model, result)
+  if (!sound.ok) return sound
   const had = new Set(allObjectIds(model))
   const created = allObjectIds(result.model).filter((id) => !had.has(id))
   const own = edit.type === 'ADD' || edit.type === 'DUPLICATE' ? created : edit.type === 'REMOVE' ? [] : [edit.target, ...created]
-  return { ...result, model: confirmedByOwner(result.model, own) }
+  return { ...result, model: confirmedByOwner(withoutSpareMaterials(result.model), own) }
 }
 

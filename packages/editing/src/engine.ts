@@ -211,7 +211,9 @@ export class HouseEditorEngine {
     if (edit.type !== 'SET') return { edit, notices: [] }
     const notices: EditNotice[] = []
     const values: Record<string, number | string | boolean | null> = {}
-    const params = new Map(this.sheet(edit.target).params.map((p) => [p.key, p]))
+    const sheet = this.sheet(edit.target)
+    // a number only a handle sets has its limits there
+    const params = new Map<string, { min?: number; max?: number }>([...sheet.handles.flatMap((h) => h.axes.map((a) => [a.param, a] as const)), ...sheet.params.map((p) => [p.key, p] as const)])
     for (const [key, value] of Object.entries(edit.values)) {
       if (typeof value !== 'number') {
         values[key] = value
