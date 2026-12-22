@@ -227,12 +227,12 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         noteInteraction(now)
         beforePlot = poseAt(now)
         plotBefore = lot
-        plotSession = PlotSession(FenceLine(house), house.bounds, lot.spec)
+        plotSession = PlotSession(FenceLine(house), lot.spec)
         statisticsFrame = beforePlot!! to contentInsets
     }
 
     internal fun framePlot(spec: Plot, insets: ContentInsets) {
-        val c = scene?.bounds?.center ?: return
+        val c = scene?.site?.center ?: return
         val y = garden?.scenery?.groundY ?: return
         val box = com.buildplan.preview.math.Bounds(
             com.buildplan.preview.math.Vec3(c.x-spec.west, y, c.z-spec.rear),

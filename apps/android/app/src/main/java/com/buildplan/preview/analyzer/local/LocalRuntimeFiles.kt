@@ -9,7 +9,7 @@ import java.security.MessageDigest
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-/** `assets/local-analyzer/manifest.json`, written by `apps/local-analyzer/build.mjs`. */
+/** `assets/<program>/manifest.json`, written by the program's own `build.mjs` (`apps/local-analyzer`, `apps/house-editor`). */
 @Serializable
 data class LocalRuntimeManifest(
     val schema: String = "",
@@ -29,7 +29,14 @@ data class LocalRuntimeManifest(
     }
 }
 
-/** The analyzer program, installed where the runtime can read it. */
+/** A program of the embedded runtime as the APK carries it: its folder of assets and what its manifest has to say. */
+data class LocalProgram(val assetDir: String, val schema: String, val protocol: Int, /** The bundle whose hash names the installed folder. */ val bundle: String) {
+    companion object {
+        val ANALYZER = LocalProgram(LocalRuntimeFiles.ASSET_DIR, LocalRuntimeManifest.SCHEMA, LocalProtocol.PROTOCOL, "analyzer.mjs")
+    }
+}
+
+/** A program, installed where the runtime can read it. */
 data class InstalledRuntime(val dir: File, val entry: File, val manifest: LocalRuntimeManifest)
 
 /**
@@ -47,33 +54,36 @@ data class InstalledRuntime(val dir: File, val entry: File, val manifest: LocalR
  */
 class LocalRuntimeFiles(
     private val root: File,
+    private val program: LocalProgram,
     private val openAsset: (String) -> InputStream?,
 ) {
+    constructor(root: File, openAsset: (String) -> InputStream?) : this(root, LocalProgram.ANALYZER, openAsset)
+
     private val runtimeRoot = File(root, "runtime")
 
     /** The manifest the APK carries, or null when this build embeds no local analyzer. */
     fun manifest(): LocalRuntimeManifest? = try {
-        openAsset("$ASSET_DIR/manifest.json")?.use { JSON.decodeFromString(LocalRuntimeManifest.serializer(), it.readBytes().decodeToString()) }
+        openAsset("${program.assetDir}/manifest.json")?.use { JSON.decodeFromString(LocalRuntimeManifest.serializer(), it.readBytes().decodeToString()) }
     } catch (e: Exception) {
         null
     }
 
     fun install(): InstalledRuntime {
-        val manifest = manifest() ?: throw IOException("this build carries no local analyzer bundle")
-        if (manifest.schema != LocalRuntimeManifest.SCHEMA) throw IOException("the embedded analyzer bundle has an unknown manifest")
-        if (manifest.protocol != LocalProtocol.PROTOCOL) throw IOException("the embedded analyzer speaks protocol ${manifest.protocol}, this app ${LocalProtocol.PROTOCOL}")
-        val analyzer = manifest.files["analyzer.mjs"] ?: throw IOException("the embedded analyzer bundle lists no analyzer.mjs")
-        if (!SHA256.matches(analyzer.sha256) || manifest.entry !in manifest.files) throw IOException("the embedded analyzer manifest is malformed")
-        val dir = File(runtimeRoot, analyzer.sha256.take(16))
+        val manifest = manifest() ?: throw IOException("this build carries no ${program.assetDir} bundle")
+        if (manifest.schema != program.schema) throw IOException("the embedded ${program.assetDir} bundle has an unknown manifest")
+        if (manifest.protocol != program.protocol) throw IOException("the embedded ${program.assetDir} speaks protocol ${manifest.protocol}, this app ${program.protocol}")
+        val bundle = manifest.files[program.bundle] ?: throw IOException("the embedded bundle lists no ${program.bundle}")
+        if (!SHA256.matches(bundle.sha256) || manifest.entry !in manifest.files) throw IOException("the embedded ${program.assetDir} manifest is malformed")
+        val dir = File(runtimeRoot, bundle.sha256.take(16))
         if (!dir.isDirectory && !dir.mkdirs()) throw IOException("cannot create the runtime folder")
         for ((name, info) in manifest.files) {
-            require(NAME.matches(name)) { "unexpected file name in the analyzer manifest" }
+            require(NAME.matches(name)) { "unexpected file name in the manifest" }
             val target = File(dir, name)
             if (target.isFile && target.length() == info.bytes && sha256Of(target) == info.sha256) continue
             val parent = target.parentFile ?: dir
             if (!parent.isDirectory && !parent.mkdirs()) throw IOException("cannot create the runtime folder for $name")
             val temp = File(parent, ".${target.name}.tmp")
-            val stream = openAsset("$ASSET_DIR/$name") ?: throw IOException("the APK lacks $ASSET_DIR/$name")
+            val stream = openAsset("${program.assetDir}/$name") ?: throw IOException("the APK lacks ${program.assetDir}/$name")
             stream.use { input -> temp.outputStream().use { input.copyTo(it) } }
             val actual = sha256Of(temp)
             if (actual != info.sha256) {

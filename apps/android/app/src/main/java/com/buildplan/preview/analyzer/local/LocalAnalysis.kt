@@ -337,7 +337,10 @@ class LocalAnalysis(
             }
             val provenance = RunProvenance.of(summary, job.jobId, AnalysisOrigin.LOCAL, report.analyzerBundleSha256, app)
             val record = recordOf(summary, job.jobId, job.sourceUrl, "", AnalysisOrigin.LOCAL, provenance)
-            return when (val saved = scenes.save(bytes, null, record)) {
+            // For the house editor; the model is about as large as the scene, and a house without it only cannot be edited.
+            val model = File(job.outDir, LocalProtocol.MODEL_FILE).takeIf { it.isFile && it.length() <= maxSceneBytes }
+                ?.let { try { it.readBytes() } catch (e: java.io.IOException) { null } }
+            return when (val saved = scenes.save(bytes, null, record, model)) {
                 is SaveResult.Saved -> AnalysisState.Completed(job.jobId, job.sourceUrl, summary, saved.entry, statusOf(progress, AnalysisStages.COMPLETED))
                 is SaveResult.Rejected -> failed(
                     when (val reason = saved.reason) {

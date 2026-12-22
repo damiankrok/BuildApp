@@ -144,7 +144,8 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
             val result = Garden(spec, base ?: return null, ExteriorLighting.of(scene, base))
             result.layout(scene)
             result.ground = PlantGround(scene, result)
-            saved?.let { result.plant(result.ground.settle(it)); result.relight(scene) }
+            // What the owner planted, and what the automatic planting has left under a house that has grown, finds its place.
+            (saved ?: base.planting.takeIf { scene.site != scene.bounds })?.let { result.plant(result.ground.settle(it)); result.relight(scene) }
             PlantShapes.warm(result.plants.plants)
             result.packed = Packed(result)
             result.scenery.items.forEach { item -> item.meshes.forEach { it.tangents } }

@@ -17,7 +17,8 @@ import kotlin.math.*
  */
 internal class FenceLine(scene: ModelScene) {
     private val bounds = scene.bounds
-    private val c = bounds.center
+    private val site = scene.site
+    private val c = site.center
     val walls = scene.objects.filter { o ->
         o.levelId == scene.groundLevelId && o.hasGeometry &&
             o.parts.any { it.part == GeometryPart.WALL && it.semanticGroup != SemanticGroup.WALL_INTERIOR }
@@ -25,7 +26,7 @@ internal class FenceLine(scene: ModelScene) {
     val outline = walls.fold(Bounds.EMPTY, Bounds::union).takeUnless { it.isEmpty } ?: bounds
     // Coordinates in Plot include the small grass rim outside the post axes.
     private val zero = doubleArrayOf(c.x-outline.min.x,outline.max.x-c.x,c.z-outline.min.z,outline.max.z-c.z)
-    private val furthest = ceil(Plot.preset(bounds, PlotShape.ROUND).east)
+    private val furthest = ceil(Plot.preset(site, PlotShape.ROUND).east)
     private fun minSize(edge: Int) = max(0.10, zero[edge]) + RIM
     private fun maxSize(edge: Int) = max(minSize(edge)+30.0, furthest)
 
@@ -70,6 +71,15 @@ internal class FenceLine(scene: ModelScene) {
         val x = max(abs(outline.min.x-c.x-p.offsetX), abs(outline.max.x-c.x-p.offsetX))
         val z = max(abs(outline.min.z-c.z-p.offsetZ), abs(outline.max.z-c.z-p.offsetZ))
         return hypot(x/(p.width/2-RIM), z/(p.depth/2-RIM)) <= 1.0
+    }
+
+    /** A ready-made plot for the house as it was delivered; where the house has grown past it, the fence gives way. */
+    fun preset(shape: PlotShape = PlotShape.RECTANGLE): Plot {
+        val p = Plot.preset(site, shape)
+        if (List(4) { p.side(it) >= minSize(it) }.all { it } && (!p.round || fits(p))) return p
+        if (!p.round) return Plot(PlotShape.CUSTOM, max(p.west, minSize(0)), max(p.east, minSize(1)), max(p.rear, minSize(2)), max(p.front, minSize(3)))
+        return generateSequence(p) { Plot(PlotShape.ROUND, it.west + 0.5, it.east + 0.5, it.rear + 0.5, it.front + 0.5) }
+            .first { q -> fits(q) && List(4) { q.side(it) >= minSize(it) }.all { it } }
     }
 
     fun move(p: Plot, edge: Int, delta: Double, piece: Int = 0) = set(p,edge,clearance(p,edge,piece)+delta,piece)
@@ -173,11 +183,11 @@ internal class FenceLine(scene: ModelScene) {
 
     /** Every form ever saved. Anything else, and a shape this house does not allow, is the default rectangle. */
     fun decode(value: String?): Plot {
-        val fallback = Plot.preset(bounds)
+        val fallback = preset()
         val fields = value?.split('|') ?: return fallback
         if (fields.first() == Plot.CUT_FORM) return decodeCuts(fields.drop(1)) ?: fallback
         val shape = PlotShape.entries.firstOrNull { it.name == fields.first() } ?: return fallback
-        if ((shape != PlotShape.CUSTOM && shape != PlotShape.ROUND) || fields.size != 5) return Plot.preset(bounds, shape)
+        if ((shape != PlotShape.CUSTOM && shape != PlotShape.ROUND) || fields.size != 5) return preset(shape)
         val v = DoubleArray(4)
         for (i in v.indices) {
             val n = fields[i + 1].toDoubleOrNull()?.takeIf { it.isFinite() } ?: return fallback

@@ -204,7 +204,9 @@ class AnalysisTracker(
         // N7-FIX-01: the service ran the analyzer; its bundle is not something the phone can see, only its versions
         val provenance = RunProvenance.of(summary, state.jobId, AnalysisOrigin.SERVICE, bundleSha256 = "", app = app)
         val record = recordOf(summary, state.jobId, state.sourceUrl, state.status.completedAt.orEmpty(), AnalysisOrigin.SERVICE, provenance)
-        return when (val saved = store.save(download.bytes, download.headerSha256, record)) {
+        // For the house editor. Without it the house is complete, it only cannot be edited: no reason to fail or to try again.
+        val model = (client.downloadModel(state.jobId, maxSceneBytes) as? Outcome.Ok)?.value
+        return when (val saved = store.save(download.bytes, download.headerSha256, record, model)) {
             is SaveResult.Saved -> Step(AnalysisState.Completed(state.jobId, state.sourceUrl, summary, saved.entry, state.status), null)
             is SaveResult.Rejected -> {
                 val (failure, retry) = when (val reason = saved.reason) {

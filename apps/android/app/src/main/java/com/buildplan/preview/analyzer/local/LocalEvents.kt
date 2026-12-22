@@ -33,6 +33,7 @@ object LocalProtocol {
 
     const val SUMMARY_FILE = "result.json"
     const val SCENE_FILE = "scene.json"
+    const val MODEL_FILE = "model.json"
 
     /** The folder under the job's output where the program leaves its trace and, on a failure, its diagnostics. */
     const val DIAGNOSTICS_DIR = "diagnostics"

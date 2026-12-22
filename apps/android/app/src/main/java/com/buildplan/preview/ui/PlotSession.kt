@@ -5,7 +5,6 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.buildplan.preview.R
-import com.buildplan.preview.math.Bounds
 import com.buildplan.preview.presentation.FenceLine
 import com.buildplan.preview.presentation.Plot
 import com.buildplan.preview.presentation.PlotShape
@@ -17,7 +16,7 @@ internal data class PlotHandle(val edge: Int, val index: Int = 0, val cut: Boole
  * One visit to the plot editor: the draft, what is chosen and the way back. [draft] follows the finger; [settled] is
  * the draft at rest, which the camera frames and the island is rebuilt for. Every settled change is one step of undo.
  */
-internal class PlotSession(val line: FenceLine, private val bounds: Bounds, start: Plot) {
+internal class PlotSession(val line: FenceLine, start: Plot) {
     var draft by mutableStateOf(start)
         private set
     var settled by mutableStateOf(start)
@@ -59,7 +58,7 @@ internal class PlotSession(val line: FenceLine, private val bounds: Bounds, star
         keepChoice()
     }
 
-    fun preset(shape: PlotShape) = change(Plot.preset(bounds, shape))
+    fun preset(shape: PlotShape) = change(line.preset(shape))
 
     /** The rectangle round the plot as it stands: every cut is gone, the furthest pieces stay where they are. */
     fun straighten() = change(with(settled) { Plot(PlotShape.CUSTOM, west, east, rear, front) })
