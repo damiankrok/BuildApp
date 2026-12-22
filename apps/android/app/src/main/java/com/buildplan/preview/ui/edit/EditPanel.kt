@@ -1,0 +1,544 @@
+package com.buildplan.preview.ui.edit
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import com.buildplan.preview.R
+import com.buildplan.preview.edit.EditSheet
+import com.buildplan.preview.edit.EditorProblem
+import com.buildplan.preview.edit.EditorStatus
+import com.buildplan.preview.scene.ModelScene
+import com.buildplan.preview.ui.Depth
+import com.buildplan.preview.ui.GardenIcons
+import com.buildplan.preview.ui.GlassSurface
+import com.buildplan.preview.ui.LocalMotionPolicy
+import com.buildplan.preview.ui.LocalSceneBright
+import com.buildplan.preview.ui.Measure
+import com.buildplan.preview.ui.Palette
+import com.buildplan.preview.ui.PillChip
+import com.buildplan.preview.ui.PreviewViewModel
+import com.buildplan.preview.ui.ShellIcons
+import com.buildplan.preview.ui.Sizes
+import com.buildplan.preview.ui.Space
+import com.buildplan.preview.ui.clearClick
+import com.buildplan.preview.ui.elementTitle
+import com.buildplan.preview.ui.fadeContentBelowFold
+import com.buildplan.preview.ui.fadeContentPastEnd
+import com.buildplan.preview.ui.glassAccent
+import com.buildplan.preview.ui.glassAction
+import com.buildplan.preview.ui.glassFill
+import com.buildplan.preview.ui.glassInk
+import com.buildplan.preview.ui.glassLine
+import com.buildplan.preview.ui.glassMuted
+import com.buildplan.preview.ui.glassOnAction
+import com.buildplan.preview.ui.lerp
+import com.buildplan.preview.ui.smoothstep
+import com.buildplan.preview.ui.storeyText
+import com.buildplan.preview.ui.ElementWords
+import kotlin.math.roundToInt
+
+/** Where the house keeps clear of the editing glass: known before it is drawn, so nothing the glass shows moves the house. */
+internal object EditFrame {
+    val width = 480.dp
+    val sideWidth = 372.dp
+    /** The glass with an element in hand, upright. */
+    val height = 292.dp
+    const val MOST = 0.42f
+}
+
+/**
+ * The house editor over the house: the outline and the handles on it, one glass at its foot and one short line when there
+ * is something to say. It comes out of the shelf's glass ([from], its height in pixels) and goes back into it.
+ */
+@Composable
+internal fun BoxScope.HouseEditor(model: PreviewViewModel, scene: ModelScene, side: Boolean, from: () -> Float) {
+    val now = model.houseEdit
+    var last by remember { mutableStateOf(now) }
+    if (now != null) last = now
+    val edit = last ?: return
+    val motion = LocalMotionPolicy.current
+    val morph = remember { Animatable(0f) }
+    LaunchedEffect(now != null, motion.reduced) {
+        val to = if (now != null) 1f else 0f
+        if (motion.reduced) morph.snapTo(to) else morph.animateTo(to, if (now != null) motion.morphOpen() else motion.morphClose())
+        if (now == null) last = null
+    }
+    val session = edit.session
+    if (now != null) BackHandler { if (!session.back()) model.endHouseEdit() }
+    EditStage(model, scene, edit) { morph.value }
+    val status = session.status
+    EditGlass(session, scene, side, live = now != null, progress = { morph.value }, from = from,
+        onDone = { model.endHouseEdit() },
+        onAgain = { model.houseEditor.open(scene) },
+        onMiddle = edit::placeInMiddle,
+        ready = status is EditorStatus.Ready)
+    EditWhisper(session, edit.stage)
+}
+
+/** The glass itself, over any house and any sheet: everything it needs comes in, so it can be looked at without a device. */
+@Composable
+internal fun BoxScope.EditGlass(
+    session: EditSession, scene: ModelScene, side: Boolean, live: Boolean, progress: () -> Float, from: () -> Float,
+    onDone: () -> Unit, onAgain: () -> Unit, onMiddle: () -> Unit, ready: Boolean,
+) {
+    val title = stringResource(R.string.house_edit_title)
+    val room = LocalConfiguration.current.screenHeightDp.dp
+    val tallest = if (side) room - 24.dp else (room * 0.56f).coerceAtLeast(300.dp)
+    val sides = if (side) WindowInsetsSides.Vertical + WindowInsetsSides.Start else WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
+    Column(
+        Modifier.align(if (side) Alignment.BottomStart else Alignment.BottomCenter)
+            .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(sides)).padding(Space.m)
+            .widthIn(max = if (side) EditFrame.sideWidth else EditFrame.width).fillMaxWidth()
+            .graphicsLayer {
+                alpha = smoothstep(progress() / 0.3f)
+                compositingStrategy = CompositingStrategy.ModulateAlpha
+            }
+            .then(if (live) Modifier.semantics { paneTitle = title } else Modifier.clearAndSetSemantics { }.pointerInput(Unit) {
+                awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } }
+            }),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(Space.s),
+    ) {
+        SaidLine(session)
+        GlassSurface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), tint = Palette.GlassNight, depth = Depth.panel, bright = LocalSceneBright.current, reading = true) {
+            Box(Modifier.heightIn(max = tallest).layout { words, room2 ->
+                val p = words.measure(room2)
+                val t = progress().coerceIn(0f, 1f)
+                val start = from().takeIf { it > 0f } ?: (p.height * 0.6f)
+                layout(p.width, if (t >= 1f) p.height else lerp(start, p.height.toFloat(), t).roundToInt()) {
+                    p.placeWithLayer(0, 0) { alpha = smoothstep((progress() - 0.45f) / 0.55f) }
+                }
+            }) { EditPages(session, scene, ready, onDone, onAgain, onMiddle) }
+        }
+    }
+}
+
+private enum class PageKind { PULL, SHEET, ADD, PLACE, KEYS, COLOUR, GOES }
+
+@Composable
+private fun EditPages(session: EditSession, scene: ModelScene, ready: Boolean, onDone: () -> Unit, onAgain: () -> Unit, onMiddle: () -> Unit) {
+    val motion = LocalMotionPolicy.current
+    val page = session.page
+    val kind = if (session.hold != null) PageKind.PULL else when (page) {
+        EditPage.Sheet -> PageKind.SHEET
+        is EditPage.Add -> PageKind.ADD
+        is EditPage.Place -> PageKind.PLACE
+        is EditPage.Keys -> PageKind.KEYS
+        is EditPage.Colour -> PageKind.COLOUR
+        is EditPage.Goes -> PageKind.GOES
+    }
+    AnimatedContent(
+        kind to page, Modifier.fillMaxWidth(), contentKey = { it.first }, contentAlignment = Alignment.BottomCenter, label = "editPage",
+        transitionSpec = { (fadeIn(motion.enterDelayed()) togetherWith fadeOut(motion.quickExit())).using(SizeTransform(clip = true) { _, _ -> motion.reframe() }) },
+    ) { (k, p) ->
+        when {
+            k == PageKind.PULL -> PullLine(session)
+            p is EditPage.Add -> AddPage(session, p)
+            p is EditPage.Place -> PlacePage(session, p, onMiddle)
+            p is EditPage.Keys -> KeysPage(session, p.param)
+            p is EditPage.Colour -> ColourPage(session, p.param)
+            p is EditPage.Goes -> GoesPage(session, p, scene)
+            else -> SheetPage(session, scene, ready, onDone, onAgain)
+        }
+    }
+}
+
+/** While a handle is pulled the glass is one line, so the house is seen. */
+@Composable
+private fun PullLine(session: EditSession) {
+    // The last pull stays on the line while it leaves.
+    var last by remember { mutableStateOf(session.hold) }
+    session.hold?.let { last = it }
+    val hold = last ?: return
+    val values by remember(hold) { derivedStateOf { session.pulse; hold.places.map { it.value } } }
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 18.dp, vertical = Space.s), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+        for ((i, a) in hold.handle.axes.withIndex()) {
+            Text(paramWord(a.param), Modifier.weight(1f, fill = false), color = glassMuted(), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(EditNumbers.say(session.param(a.param)?.type ?: "LENGTH", values[i]), color = glassInk(), style = Measure.inline, maxLines = 1, softWrap = false)
+        }
+    }
+}
+
+// --------------------------------------------------------------------------------------------------- the thing in hand
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SheetPage(session: EditSession, scene: ModelScene, ready: Boolean, onDone: () -> Unit, onAgain: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 6.dp)) {
+        val id = session.chosen
+        val sheet = session.sheet?.takeIf { it.target == id }
+        val status = session.status
+        if (status is EditorStatus.Unavailable) Trouble(status.reason, onAgain)
+        else if (id == null) Nothing(session, scene, ready)
+        else {
+            ThingHead(session, scene, sheet)
+            if (sheet != null) SheetRows(session, sheet, scene, Modifier.weight(1f, fill = false))
+            else Text(stringResource(if (ready) R.string.house_edit_looking else R.string.house_edit_opening), Modifier.padding(horizontal = 18.dp, vertical = Space.m),
+                color = glassMuted(), style = MaterialTheme.typography.bodyMedium)
+        }
+        if (!ready && status !is EditorStatus.Unavailable) Starting()
+        Foot(session, ready, onDone)
+    }
+}
+
+/** The engine is coming up: a quiet line, and the house can be turned meanwhile. */
+@Composable
+private fun Starting() {
+    if (LocalMotionPolicy.current.reduced) return
+    LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 2.dp).height(2.dp).clip(CircleShape).clearAndSetSemantics { },
+        color = glassAccent(), trackColor = glassLine())
+}
+
+@Composable
+private fun Trouble(reason: EditorProblem, onAgain: () -> Unit) {
+    Column(Modifier.padding(horizontal = 18.dp, vertical = Space.s)) {
+        Text(stringResource(R.string.house_edit_title), color = glassInk(), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(when (reason) {
+            EditorProblem.NO_ENGINE -> R.string.house_edit_no_engine
+            EditorProblem.NO_MODEL -> R.string.house_edit_no_model
+            EditorProblem.STOPPED -> R.string.house_edit_stopped
+            EditorProblem.STORAGE -> R.string.house_edit_storage
+        }), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = glassMuted(), style = MaterialTheme.typography.bodyMedium)
+        if (reason == EditorProblem.STOPPED || reason == EditorProblem.STORAGE) QuietButton(stringResource(R.string.house_edit_again), onAgain, Modifier.padding(top = Space.s))
+    }
+}
+
+/** Nothing in hand: how to begin, and the storeys, which no finger can point at. */
+@Composable
+private fun Nothing(session: EditSession, scene: ModelScene, ready: Boolean) {
+    Column(Modifier.fillMaxWidth().padding(top = Space.xs)) {
+        Text(stringResource(R.string.house_edit_title), Modifier.padding(horizontal = 18.dp).semantics { heading() }, color = glassInk(), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(if (ready) R.string.house_edit_hint else R.string.house_edit_opening), Modifier.padding(horizontal = 18.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            color = glassMuted(), style = MaterialTheme.typography.bodyMedium)
+        if (scene.levels.isNotEmpty()) {
+            val scroll = rememberScrollState()
+            Row(Modifier.fillMaxWidth().padding(top = Space.s).fadeContentPastEnd(scroll).horizontalScroll(scroll).padding(horizontal = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(Space.s), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.house_edit_storeys), Modifier.padding(start = Space.xs), color = glassMuted(), style = MaterialTheme.typography.labelMedium)
+                for (l in scene.levels) PillChip(ElementWords.storey(l.label, l.index)?.let { storeyText(it) } ?: l.label, false, { session.choose(l.id) }, role = Role.Button)
+            }
+        }
+    }
+}
+
+/** What is in hand, what it stands in — a touch goes there — and what can be done with the whole of it. */
+@Composable
+private fun ThingHead(session: EditSession, scene: ModelScene, sheet: EditSheet?) {
+    val id = session.chosen ?: return
+    val name = thingWord(id, sheet, scene)
+    val host = session.hosts.firstOrNull()
+    val hostName = host?.let { thingWord(it, null, scene) }
+    val step = hostName?.let { stringResource(R.string.house_edit_host, it, name) }
+    val actions = sheet?.actions.orEmpty().filter { it.code in EditWords.actions }.sortedBy { ORDER.indexOf(it.code) }
+    val brief = LocalDensity.current.fontScale > 1.15f || actions.size > 3
+    val levels = remember(scene) { scene.levels.map { it.id }.toSet() }
+    Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(
+            Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
+                .then(if (host != null) Modifier.clickable(role = Role.Button, onClickLabel = step) { session.choose(host) } else Modifier)
+                .heightIn(min = 54.dp).padding(horizontal = Space.s, vertical = 3.dp).semantics(mergeDescendants = true) { heading(); liveRegion = LiveRegionMode.Polite },
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text(name, color = glassInk(), style = MaterialTheme.typography.titleMedium, maxLines = if (host == null) 2 else 1, overflow = TextOverflow.Ellipsis)
+            if (hostName != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(hostName, Modifier.weight(1f, fill = false), color = glassAccent(), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Icon(ShellIcons.chevronRight, null, tint = glassAccent(), modifier = Modifier.size(15.dp))
+            }
+        }
+        for (a in actions) key(a.code) {
+            Tool(when (a.code) { "REMOVE" -> GardenIcons.bin; "DUPLICATE" -> GardenIcons.copy; "SPLIT" -> EditIcons.split; else -> EditIcons.mirror }, stringResource(EditWords.actions.getValue(a.code)), brief) {
+                when (a.code) {
+                    "REMOVE" -> session.remove { ids -> ids.filter { it !in levels && scene.objectById(it)?.kind !in HOLES && it !in session.hosts } }
+                    "DUPLICATE" -> session.duplicate()
+                    "SPLIT" -> session.split()
+                    "MIRROR" -> session.mirror()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Tool(icon: ImageVector, label: String, brief: Boolean, action: () -> Unit) {
+    Column(Modifier.width(if (brief) Sizes.touch else 54.dp).heightIn(min = 52.dp).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClickLabel = label, onClick = action)
+        .then(if (brief) Modifier.semantics { contentDescription = label } else Modifier), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Icon(icon, null, Modifier.size(23.dp), tint = glassInk())
+        if (!brief) Text(label, color = glassInk(), style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Back and forth, something new, and the way out: always there, never scrolled away. */
+@Composable
+private fun Foot(session: EditSession, ready: Boolean, onDone: () -> Unit) {
+    val narrow = LocalDensity.current.fontScale > 1.15f
+    Row(Modifier.fillMaxWidth().padding(start = Space.s, end = 10.dp, top = Space.xs), verticalAlignment = Alignment.CenterVertically) {
+        FootIcon(EditIcons.undo, stringResource(R.string.house_edit_undo), session.canUndo) { session.undo() }
+        FootIcon(EditIcons.redo, stringResource(R.string.house_edit_redo), session.canRedo) { session.redo() }
+        Spacer(Modifier.weight(1f))
+        val add = stringResource(R.string.house_edit_add)
+        if (ready) Row(Modifier.heightIn(min = Sizes.touch).widthIn(min = Sizes.touch).clip(RoundedCornerShape(16.dp)).background(glassFill())
+            .clickable(role = Role.Button, onClickLabel = add) { session.offer() }.padding(horizontal = if (narrow) 12.dp else 14.dp).then(if (narrow) Modifier.semantics { contentDescription = add } else Modifier),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) {
+            Icon(EditIcons.plus, null, tint = glassInk(), modifier = Modifier.size(20.dp))
+            if (!narrow) Text(add, color = glassInk(), style = MaterialTheme.typography.titleSmall, maxLines = 1)
+        }
+        Spacer(Modifier.width(Space.s))
+        MainButton(stringResource(R.string.house_edit_done), onDone)
+    }
+}
+
+@Composable
+private fun FootIcon(icon: ImageVector, label: String, enabled: Boolean, action: () -> Unit) {
+    Box(Modifier.size(Sizes.touch).clip(CircleShape).clickable(enabled = enabled, role = Role.Button, onClick = action).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+        Icon(icon, null, tint = glassInk().copy(alpha = if (enabled) 1f else 0.32f), modifier = Modifier.size(24.dp))
+    }
+}
+
+@Composable
+internal fun MainButton(text: String, action: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    Box(modifier.heightIn(min = Sizes.touch).clip(RoundedCornerShape(16.dp)).background(if (enabled) glassAction() else glassFill())
+        .clearClick(enabled = enabled, action = action).padding(horizontal = Space.l), contentAlignment = Alignment.Center) {
+        Text(text, color = if (enabled) glassOnAction() else glassMuted().copy(alpha = 0.6f), style = MaterialTheme.typography.titleSmall, maxLines = 1)
+    }
+}
+
+@Composable
+internal fun QuietButton(text: String, action: () -> Unit, modifier: Modifier = Modifier) {
+    Box(modifier.heightIn(min = Sizes.touch).clip(RoundedCornerShape(16.dp)).background(glassFill()).clickable(role = Role.Button, onClick = action).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+        Text(text, color = glassInk(), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+// ------------------------------------------------------------------------------------------------ adding, placing, asking
+
+@Composable
+internal fun PageHead(title: String, onBack: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = Space.l, top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        val back = stringResource(R.string.house_edit_cancel)
+        Box(Modifier.size(Sizes.touch).clip(CircleShape).clickable(role = Role.Button, onClick = onBack).semantics { contentDescription = back }, contentAlignment = Alignment.Center) {
+            Icon(ShellIcons.back, null, tint = glassInk(), modifier = Modifier.size(Sizes.icon))
+        }
+        Text(title, Modifier.semantics { heading() }, color = glassInk(), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AddPage(session: EditSession, page: EditPage.Add) {
+    val scroll = rememberScrollState()
+    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        PageHead(stringResource(if (page.here.isEmpty()) R.string.house_edit_add_plot else R.string.house_edit_add_here), session::home)
+        Column(Modifier.weight(1f, fill = false).heightIn(max = 260.dp).fadeContentBelowFold(scroll).verticalScroll(scroll).padding(horizontal = 10.dp)) {
+            if (page.here.isNotEmpty()) FlowRow(Modifier.fillMaxWidth()) { for (code in page.here) AddTile(code) { session.add(code) } }
+            if (page.plot.isNotEmpty()) {
+                if (page.here.isNotEmpty()) Text(stringResource(R.string.house_edit_add_plot), Modifier.padding(start = Space.s, top = Space.s, bottom = 2.dp).semantics { heading() },
+                    color = glassMuted(), style = MaterialTheme.typography.labelLarge)
+                FlowRow(Modifier.fillMaxWidth()) { for (code in page.plot) AddTile(code) { session.add(code) } }
+            }
+            if (page.here.isEmpty() && page.plot.isEmpty()) Text(stringResource(R.string.house_edit_add_none), Modifier.padding(Space.s), color = glassMuted(), style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+@Composable
+private fun AddTile(code: String, onClick: () -> Unit) {
+    Column(Modifier.width(78.dp).clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 3.dp, vertical = 5.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Box(Modifier.background(glassFill(), RoundedCornerShape(12.dp)).padding(horizontal = 7.dp, vertical = 5.dp)) {
+            EditDrawingView(EditDrawings.addition(code) ?: UNKNOWN, Modifier.width(54.dp))
+        }
+        Text(additionWord(code), color = glassInk(), style = MaterialTheme.typography.labelSmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun PlacePage(session: EditSession, page: EditPage.Place, onMiddle: () -> Unit) {
+    val long = page.what in EditSession.LONG
+    val words = stringResource(when {
+        page.what == null -> R.string.house_edit_split
+        !long -> R.string.house_edit_place
+        page.start == null -> R.string.house_edit_place_start
+        else -> R.string.house_edit_place_end
+    })
+    Column(Modifier.fillMaxWidth().padding(horizontal = Space.m, vertical = Space.m)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+            page.what?.let { code ->
+                Box(Modifier.background(glassFill(), RoundedCornerShape(12.dp)).padding(horizontal = 7.dp, vertical = 5.dp)) { EditDrawingView(EditDrawings.addition(code) ?: UNKNOWN, Modifier.width(50.dp)) }
+            }
+            Column(Modifier.weight(1f).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
+                page.what?.let { Text(additionWord(it), color = glassInk(), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                Text(words, color = glassMuted(), style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = Space.s), horizontalArrangement = Arrangement.spacedBy(Space.s, Alignment.End)) {
+            if (!long) QuietButton(stringResource(if (page.what == null) R.string.house_edit_split_middle else R.string.house_edit_place_middle), onMiddle)
+            QuietButton(stringResource(R.string.house_edit_cancel), { session.back() })
+        }
+    }
+}
+
+@Composable
+private fun GoesPage(session: EditSession, page: EditPage.Goes, scene: ModelScene) {
+    val name = thingWord(page.target, session.sheet, scene)
+    val counted = page.others.groupBy { id -> scene.objectById(id)?.let { elementTitle(it) } ?: stringResource(R.string.edit_kinds_OTHER) }
+        .map { (n, ids) -> n.lowercase() to ids.size }
+    val list = counted.map { (n, c) -> if (c == 1) n else stringResource(R.string.house_edit_goes_count, n, c) }.joinToString(", ")
+    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = Space.m)) {
+        Column(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Assertive }) {
+            Text(stringResource(R.string.house_edit_goes_title, name.replaceFirstChar { it.lowercaseChar() }), color = glassInk(), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.house_edit_goes_too, list), color = glassMuted(), style = MaterialTheme.typography.bodyMedium)
+        }
+        Row(Modifier.fillMaxWidth().padding(top = Space.m), horizontalArrangement = Arrangement.spacedBy(Space.s, Alignment.End)) {
+            QuietButton(stringResource(R.string.house_edit_keep), session::home)
+            MainButton(stringResource(R.string.edit_actions_REMOVE), { session.removeNow(page.target) })
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------- one short line
+
+/** What a word stands in: dark, over the house or over the glass alike. */
+@Composable
+private fun Word(text: String, action: String? = null, onAction: () -> Unit = {}, modifier: Modifier = Modifier) {
+    Row(modifier.clip(RoundedCornerShape(18.dp)).background(Palette.GlassOpaque).padding(start = Space.l, end = if (action == null) Space.l else Space.xs).heightIn(min = if (action == null) 40.dp else Sizes.touch)
+        .semantics { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically) {
+        Text(text, Modifier.weight(1f, fill = false).padding(vertical = Space.s), color = Palette.Ink, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        if (action != null) Box(Modifier.heightIn(min = Sizes.touch).clip(RoundedCornerShape(15.dp)).clickable(role = Role.Button, onClick = onAction).padding(horizontal = Space.m), contentAlignment = Alignment.Center) {
+            Text(action, color = Palette.Accent, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        }
+    }
+}
+
+private fun EditSession.near(): String? = (said?.word as? EditWord.Refused)?.handle
+
+/** A line over the glass: what followed, what was taken away and the way back. It goes by itself. */
+@Composable
+private fun SaidLine(session: EditSession) {
+    val said = session.said
+    val motion = LocalMotionPolicy.current
+    var last by remember { mutableStateOf<Said?>(null) }
+    if (said != null && session.near() == null) last = said
+    LaunchedEffect(said) {
+        if (said == null) return@LaunchedEffect
+        kotlinx.coroutines.delay(if (said.word == EditWord.Removed || said.word == EditWord.Restored) UNDO_MS else WORD_MS)
+        session.heard(said)
+    }
+    AnimatedVisibility(said != null && session.near() == null && session.hold == null, enter = fadeIn(motion.enter()), exit = fadeOut(motion.exit())) {
+        val word = last?.word ?: return@AnimatedVisibility
+        val text = saidWord(word) ?: return@AnimatedVisibility
+        val back = word == EditWord.Removed || word == EditWord.Restored
+        Word(text, if (back) stringResource(R.string.house_edit_undo) else null, onAction = { session.undo() })
+    }
+}
+
+/** Why a handle went back, beside it: said where the owner is looking, clear of the finger. */
+@Composable
+private fun EditWhisper(session: EditSession, stage: HandleStage) {
+    val said = session.said
+    val at = session.near()
+    val motion = LocalMotionPolicy.current
+    val shown = animateFloatAsState(if (at != null) 1f else 0f, if (at != null) motion.enter() else motion.exit(), label = "whisper")
+    var last by remember { mutableStateOf<Pair<String, EditWord>?>(null) }
+    if (said != null && at != null) last = at to said.word
+    val (key, word) = last ?: return
+    val out by remember { derivedStateOf { shown.value <= 0f } }
+    if (at == null && out) return
+    val text = saidWord(word) ?: return
+    val place = remember(said) { stage.placeOf(key) }
+    var window by remember { mutableIntStateOf(0) }
+    Box(Modifier.fillMaxWidth().onSizeChanged { window = it.width }) {
+        var width by remember { mutableIntStateOf(0) }
+        var height by remember { mutableIntStateOf(0) }
+        Word(text, modifier = Modifier.widthIn(max = 280.dp).onSizeChanged { width = it.width; height = it.height }.offset {
+            val p = place ?: androidx.compose.ui.geometry.Offset(window / 2f, 200.dp.toPx())
+            val m = Space.m.toPx()
+            IntOffset((p.x - width / 2f).coerceIn(m, (window - width - m).coerceAtLeast(m)).roundToInt(), (p.y - height - 40.dp.toPx()).coerceAtLeast(96.dp.toPx()).roundToInt())
+        }.graphicsLayer { alpha = shown.value })
+    }
+}
+
+internal val UNKNOWN = EditDrawing("M10 9L24 4L38 9V26L24 32L10 26ZM10 9L24 14L38 9M24 14V32")
+
+/** An opening is the hole a window leaves: the owner has never heard of it. */
+private val HOLES = setOf("opening", "roofOpening")
+private val ORDER = listOf("SPLIT", "MIRROR", "DUPLICATE", "REMOVE")
+private const val WORD_MS = 4_200L
+private const val UNDO_MS = 6_500L
+
+/** The room a glass of [height] has with the fingers on it. */
+internal fun editHeight(window: Dp): Dp = minOf(EditFrame.height, window * EditFrame.MOST)

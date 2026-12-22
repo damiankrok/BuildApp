@@ -30,6 +30,7 @@ import com.buildplan.preview.camera.TouchPointer
 import com.buildplan.preview.render.FilamentCanvas
 import com.buildplan.preview.render.PickOutcome
 import com.buildplan.preview.scene.ModelScene
+import com.buildplan.preview.ui.edit.editTouch
 
 /**
  * The 3D viewport: a Filament render surface ([FilamentCanvas]) with the touch
@@ -75,6 +76,9 @@ fun Viewport(
     val canEditPlot = enablePlot && model.garden != null
     val gardenLabel = stringResource(R.string.garden_edit)
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val editHouseLabel = stringResource(R.string.house_edit_menu)
+    val pickLabel = stringResource(R.string.house_edit_pick_middle)
+    val canEditHouse = enableHold && !model.houseEditing
     val holds by androidx.compose.runtime.rememberUpdatedState(enableHold)
     /** The element in the middle of the free picture, for whoever cannot aim a finger; the nearest one when it is empty there. */
     val middleElement = {
@@ -87,7 +91,7 @@ fun Viewport(
             if (holds && id != null) model.openElement(id, androidx.compose.ui.geometry.Offset(x, y), System.currentTimeMillis())
         }
     }
-    val a11yActions = remember(a11yLabels, selectedNow, canEditPlot, editLabel, gardenLabel, enableHold, canvas) {
+    val a11yActions = remember(a11yLabels, selectedNow, canEditPlot, editLabel, gardenLabel, enableHold, model.houseEditing, canvas) {
         fun now() = System.currentTimeMillis()
         listOfNotNull(
             CustomAccessibilityAction(a11yLabels[0]) { model.nudge(-A11Y_TURN_DEG, 0.0, 1.0, now()); true },
@@ -100,6 +104,12 @@ fun Viewport(
             if (canEditPlot) CustomAccessibilityAction(editLabel) { model.beginPlot(); true } else null,
             if (canEditPlot) CustomAccessibilityAction(gardenLabel) { model.beginGarden() } else null,
             if (enableHold) CustomAccessibilityAction(a11yLabels[8]) { middleElement(); true } else null,
+            if (canEditHouse) CustomAccessibilityAction(editHouseLabel) { model.beginHouseEdit() } else null,
+            if (model.houseEditing) CustomAccessibilityAction(pickLabel) {
+                val free = model.contentInsets
+                statisticsTap?.let { tapStatistics(canvas, it, (free.left + model.viewportWidthPx - free.right) / 2f, (free.top + model.viewportHeightPx - free.bottom) / 2f) }
+                true
+            } else null,
             if (selectedNow) CustomAccessibilityAction(a11yLabels[7]) { model.clearSelection(); true } else null,
         )
     }
@@ -298,6 +308,7 @@ fun Viewport(
                 }
             }
             .gardenTouch(model, scene, haptics)
+            .editTouch(model, haptics) { at -> statisticsTap?.let { tapStatistics(canvas, it, at.x, at.y) } }
             .pointerInput(scene.key, model.plotEditing, model.gardenEditing) {
                 if (model.plotEditing) return@pointerInput
                 // One tracker per pointer-input session: opening another model
@@ -316,8 +327,8 @@ fun Viewport(
                             val event = awaitPointerEvent()
                             if (left && event.changes.any { it.previousPressed }) continue
                             left = false
-                            // A plant has this touch: to the camera it never happened.
-                            if (model.gardenEditing && event.changes.all { it.isConsumed }) {
+                            // A plant or a handle on the house has this touch: to the camera it never happened.
+                            if ((model.gardenEditing || model.houseEditing) && event.changes.all { it.isConsumed }) {
                                 tracker.onSample(GestureSample.Cancel)
                                 if (anyDown) {
                                     anyDown = false

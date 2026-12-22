@@ -1,0 +1,284 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Editing the house (1418). The first part names every code of packages/editing/src/vocabulary.json as
+  edit_<group>_<code> (an option as edit_options_<param>_<code>); HouseEditWordsTest compares the two.
+  The second part is the screen's own words.
+-->
+<resources>
+    <!-- kinds -->
+    <string name="edit_kinds_WALL">Ściana</string>
+    <string name="edit_kinds_PARTITION">Ścianka działowa</string>
+    <string name="edit_kinds_OPENING">Otwór</string>
+    <string name="edit_kinds_WINDOW">Okno</string>
+    <string name="edit_kinds_DOOR">Drzwi</string>
+    <string name="edit_kinds_GARAGE_DOOR">Brama garażowa</string>
+    <string name="edit_kinds_PASSAGE">Przejście</string>
+    <string name="edit_kinds_ROOFLIGHT">Okno dachowe</string>
+    <string name="edit_kinds_ROOF">Dach</string>
+    <string name="edit_kinds_ROOF_PLANE">Połać dachu</string>
+    <string name="edit_kinds_DORMER">Jaskółka</string>
+    <string name="edit_kinds_CHIMNEY">Komin</string>
+    <string name="edit_kinds_SLAB">Strop</string>
+    <string name="edit_kinds_ROOM">Pomieszczenie</string>
+    <string name="edit_kinds_LEVEL">Kondygnacja</string>
+    <string name="edit_kinds_BALCONY">Balkon</string>
+    <string name="edit_kinds_TERRACE">Taras</string>
+    <string name="edit_kinds_PLATFORM">Podest</string>
+    <string name="edit_kinds_STEPS">Schodki</string>
+    <string name="edit_kinds_STAIR">Schody</string>
+    <string name="edit_kinds_RAILING">Balustrada</string>
+    <string name="edit_kinds_COLUMN">Słup</string>
+    <string name="edit_kinds_BEAM">Belka</string>
+    <string name="edit_kinds_TIMBER_FRAME">Drewniany stelaż</string>
+    <string name="edit_kinds_GABLE_FRAME">Rama szczytu</string>
+    <string name="edit_kinds_WALL_PANEL">Ścianka</string>
+    <string name="edit_kinds_SURFACE_REGION">Pole na elewacji</string>
+    <string name="edit_kinds_OTHER">Element</string>
+
+    <!-- groups -->
+    <string name="edit_groups_SIZE">Wymiary</string>
+    <string name="edit_groups_PLACE">Położenie</string>
+    <string name="edit_groups_SHAPE">Kształt</string>
+    <string name="edit_groups_MODULE">Rodzaj</string>
+    <string name="edit_groups_LOOK">Wygląd</string>
+
+    <!-- params -->
+    <string name="edit_params_length">Długość</string>
+    <string name="edit_params_width">Szerokość</string>
+    <string name="edit_params_depth">Głębokość</string>
+    <string name="edit_params_height">Wysokość</string>
+    <string name="edit_params_thickness">Grubość</string>
+    <string name="edit_params_sill">Parapet nad podłogą</string>
+    <string name="edit_params_offset">Odległość od rogu</string>
+    <string name="edit_params_offsetStart">Od jednego rogu</string>
+    <string name="edit_params_offsetEnd">Od drugiego rogu</string>
+    <string name="edit_params_push">Wysunięcie</string>
+    <string name="edit_params_x">W lewo i w prawo</string>
+    <string name="edit_params_z">Do przodu i w głąb</string>
+    <string name="edit_params_elevation">Wysokość nad ziemią</string>
+    <string name="edit_params_pitch">Nachylenie</string>
+    <string name="edit_params_eaveHeight">Wysokość okapu</string>
+    <string name="edit_params_ridgeHeight">Wysokość kalenicy</string>
+    <string name="edit_params_ridgeOffset">Przesunięcie kalenicy</string>
+    <string name="edit_params_overhang">Wysunięcie okapu</string>
+    <string name="edit_params_overhangMinX">Okap z lewej</string>
+    <string name="edit_params_overhangMaxX">Okap z prawej</string>
+    <string name="edit_params_overhangMinZ">Okap z przodu</string>
+    <string name="edit_params_overhangMaxZ">Okap z tyłu</string>
+    <string name="edit_params_edgeMinX">Lewa krawędź</string>
+    <string name="edit_params_edgeMaxX">Prawa krawędź</string>
+    <string name="edit_params_edgeMinZ">Przednia krawędź</string>
+    <string name="edit_params_edgeMaxZ">Tylna krawędź</string>
+    <string name="edit_params_rotation">Obrót</string>
+    <string name="edit_params_spacing">Rozstaw</string>
+    <string name="edit_params_count">Liczba sztuk</string>
+    <string name="edit_params_panes">Liczba skrzydeł</string>
+    <string name="edit_params_module">Rodzaj</string>
+    <string name="edit_params_operation">Otwieranie</string>
+    <string name="edit_params_openSide">Strona otwierania</string>
+    <string name="edit_params_transom">Szyba nad skrzydłem</string>
+    <string name="edit_params_headShape">Kształt góry</string>
+    <string name="edit_params_roofShape">Kształt dachu</string>
+    <string name="edit_params_section">Przekrój</string>
+    <string name="edit_params_railing">Balustrada</string>
+    <string name="edit_params_boardWidth">Szerokość deski</string>
+    <string name="edit_params_boardGap">Odstęp między deskami</string>
+    <string name="edit_params_boardDirection">Kierunek desek</string>
+    <string name="edit_params_steps">Liczba stopni</string>
+    <string name="edit_params_colour">Kolor</string>
+    <string name="edit_params_finish">Materiał</string>
+    <string name="edit_params_frameColour">Kolor ramy</string>
+
+    <!-- options -->
+    <string name="edit_options_module_WINDOW_FIXED">Stałe</string>
+    <string name="edit_options_module_WINDOW_SASH">Otwierane</string>
+    <string name="edit_options_module_BALCONY_DOOR">Balkonowe</string>
+    <string name="edit_options_module_SLIDING_HS">Przesuwne</string>
+    <string name="edit_options_module_ENTRANCE_DOOR">Wejściowe</string>
+    <string name="edit_options_module_INTERIOR_DOOR">Wewnętrzne</string>
+    <string name="edit_options_module_GARAGE_SECTIONAL">Brama</string>
+    <string name="edit_options_module_ROOFLIGHT">Dachowe</string>
+    <string name="edit_options_openSide_LEFT">Lewa</string>
+    <string name="edit_options_openSide_RIGHT">Prawa</string>
+    <string name="edit_options_headShape_FLAT">Prosta</string>
+    <string name="edit_options_headShape_RAKED">Skośna</string>
+    <string name="edit_options_headShape_TRIANGLE">Trójkąt</string>
+    <string name="edit_options_roofShape_GABLE">Dwuspadowy</string>
+    <string name="edit_options_roofShape_SHED">Jednospadowy</string>
+    <string name="edit_options_roofShape_FLAT">Płaski</string>
+    <string name="edit_options_roofShape_HIP">Czterospadowy</string>
+    <string name="edit_options_section_SQUARE">Kwadratowy</string>
+    <string name="edit_options_section_ROUND">Okrągły</string>
+    <string name="edit_options_railing_NONE">Bez</string>
+    <string name="edit_options_railing_GLASS">Szklana</string>
+    <string name="edit_options_railing_BARS">Pręty</string>
+    <string name="edit_options_boardDirection_ALONG_X">Wzdłuż domu</string>
+    <string name="edit_options_boardDirection_ALONG_Z">Od domu</string>
+    <string name="edit_options_finish_RENDER">Tynk</string>
+    <string name="edit_options_finish_TIMBER_VERTICAL">Deski pionowo</string>
+    <string name="edit_options_finish_TIMBER_HORIZONTAL">Deski poziomo</string>
+    <string name="edit_options_finish_BRICK">Cegła</string>
+    <string name="edit_options_finish_STONE">Kamień</string>
+    <string name="edit_options_finish_CONCRETE">Beton</string>
+    <string name="edit_options_finish_DECK_BOARDS">Deska tarasowa</string>
+    <string name="edit_options_finish_PAVING">Płyty</string>
+    <string name="edit_options_finish_TILE_FLAT">Dachówka płaska</string>
+    <string name="edit_options_finish_TILE_PROFILED">Dachówka falista</string>
+    <string name="edit_options_finish_STANDING_SEAM">Blacha na rąbek</string>
+    <string name="edit_options_finish_MEMBRANE">Papa, membrana</string>
+    <string name="edit_options_finish_METAL">Metal</string>
+    <string name="edit_options_operation_FIXED">Nie otwiera się</string>
+    <string name="edit_options_operation_TURN">Rozwierne</string>
+    <string name="edit_options_operation_TILT">Uchylne</string>
+    <string name="edit_options_operation_TURN_TILT">Rozwierno-uchylne</string>
+    <string name="edit_options_operation_SLIDING">Przesuwne</string>
+    <string name="edit_options_operation_CENTRE_PIVOT">Obrotowe</string>
+    <string name="edit_options_operation_TOP_HUNG">Otwierane od dołu</string>
+
+    <!-- additions -->
+    <string name="edit_additions_WALL">Ściana</string>
+    <string name="edit_additions_PARTITION">Ścianka działowa</string>
+    <string name="edit_additions_WINDOW">Okno</string>
+    <string name="edit_additions_BALCONY_DOOR">Drzwi balkonowe</string>
+    <string name="edit_additions_DOOR">Drzwi</string>
+    <string name="edit_additions_GARAGE_DOOR">Brama garażowa</string>
+    <string name="edit_additions_PASSAGE">Przejście</string>
+    <string name="edit_additions_ROOFLIGHT">Okno dachowe</string>
+    <string name="edit_additions_DORMER">Jaskółka</string>
+    <string name="edit_additions_CHIMNEY">Komin</string>
+    <string name="edit_additions_BALCONY">Balkon</string>
+    <string name="edit_additions_TERRACE">Taras</string>
+    <string name="edit_additions_PLATFORM">Podest</string>
+    <string name="edit_additions_STEPS">Schodki</string>
+    <string name="edit_additions_RAILING">Balustrada</string>
+    <string name="edit_additions_COLUMN">Słup</string>
+    <string name="edit_additions_BEAM">Belka</string>
+    <string name="edit_additions_PERGOLA">Pergola</string>
+    <string name="edit_additions_TIMBER_FRAME">Drewniany stelaż</string>
+    <string name="edit_additions_CANOPY">Daszek</string>
+    <string name="edit_additions_ROOF">Dach</string>
+    <string name="edit_additions_FACADE_ZONE">Pole na elewacji</string>
+    <string name="edit_additions_ROOM">Pomieszczenie</string>
+
+    <!-- actions -->
+    <string name="edit_actions_REMOVE">Usuń</string>
+    <string name="edit_actions_DUPLICATE">Powiel</string>
+    <string name="edit_actions_SPLIT">Podziel</string>
+    <string name="edit_actions_MIRROR">Odbij</string>
+
+    <!-- refusals: one short sentence, what is in the way -->
+    <string name="edit_refusals_UNKNOWN_TARGET">Tego elementu już nie ma.</string>
+    <string name="edit_refusals_NOT_EDITABLE">Tego nie da się tu zmienić.</string>
+    <string name="edit_refusals_OUT_OF_RANGE">Tak daleko się nie da.</string>
+    <string name="edit_refusals_NO_ROOM">Nie ma na to miejsca.</string>
+    <string name="edit_refusals_OVERLAPS">Weszłoby na coś, co już tu stoi.</string>
+    <string name="edit_refusals_TOO_SMALL">Byłoby za małe.</string>
+    <string name="edit_refusals_OUTSIDE_HOST">To nie jest miejsce na ten element.</string>
+    <string name="edit_refusals_WALLS_WOULD_CROSS">Ściany by się przecięły.</string>
+    <string name="edit_refusals_ROOF_WOULD_BREAK">Dach by się nie domknął.</string>
+    <string name="edit_refusals_HOLDS_OTHERS">Trzyma się na tym coś innego.</string>
+    <string name="edit_refusals_UNSUPPORTED_SHAPE">Przy tym kształcie tego nie zmienisz.</string>
+    <string name="edit_refusals_INVALID_MODEL">Dom by się po tym nie trzymał.</string>
+    <string name="edit_refusals_NOTHING_CHANGED">Nic się nie zmieniło.</string>
+    <string name="edit_refusals_INTERNAL">Nie udało się. Dom został, jaki był.</string>
+
+    <!-- notices: what went along -->
+    <string name="edit_notices_OPENINGS_MOVED">Okna i drzwi przesunęły się razem ze ścianą.</string>
+    <string name="edit_notices_OPENINGS_REMOVED">Okna i drzwi, które się nie zmieściły, zniknęły.</string>
+    <string name="edit_notices_ROOF_FOLLOWED">Dach dopasował się do ścian.</string>
+    <string name="edit_notices_ROOMS_CHANGED">Zmieniły się pomieszczenia.</string>
+    <string name="edit_notices_SLAB_FOLLOWED">Strop dopasował się do ścian.</string>
+    <string name="edit_notices_PARTITIONS_FOLLOWED">Ścianki działowe dociągnęły się do ściany.</string>
+    <string name="edit_notices_SNAPPED">Wyrównane do sąsiada.</string>
+    <string name="edit_notices_VALUE_LIMITED">Dalej się nie da, więc stanęło na granicy.</string>
+    <string name="edit_notices_FINISH_RESET">Materiał wrócił do zwykłego.</string>
+    <string name="edit_notices_ROOF_NOT_CLOSED">Dach nie przykrywa teraz całego domu.</string>
+
+    <!-- ============================================================ the screen's own words -->
+    <string name="house_edit_menu">Edytuj dom</string>
+    <string name="house_edit_element">Edytuj</string>
+    <string name="house_edit_title">Edycja domu</string>
+    <string name="house_edit_done">Gotowe</string>
+    <string name="house_edit_undo">Cofnij</string>
+    <string name="house_edit_redo">Ponów</string>
+    <string name="house_edit_add">Dodaj</string>
+    <string name="house_edit_cancel">Anuluj</string>
+    <string name="house_edit_more">Więcej</string>
+    <string name="house_edit_restore">Przywróć dom z analizy</string>
+    <string name="house_edit_restore_title">Przywrócić dom z analizy?</string>
+    <string name="house_edit_restore_text">Znikną wszystkie Twoje zmiany w domu. „Cofnij” je przywróci.</string>
+    <string name="house_edit_restore_yes">Przywróć</string>
+    <string name="house_edit_restored">Wrócił dom z analizy.</string>
+
+    <string name="house_edit_hint">Dotknij ściany, okna, dachu albo tarasu.</string>
+    <string name="house_edit_storeys">Całe piętro</string>
+    <string name="house_edit_opening">Przygotowuję dom do edycji. Możesz go obracać.</string>
+    <string name="house_edit_looking">Mierzę…</string>
+    <string name="house_edit_no_engine">Na tym telefonie edycja domu nie działa.</string>
+    <string name="house_edit_no_model">Ten dom przeanalizowała starsza wersja aplikacji. Przeanalizuj go jeszcze raz, żeby go edytować.</string>
+    <string name="house_edit_stopped">Edycja się zatrzymała. Zapisane zmiany zostały.</string>
+    <string name="house_edit_storage">Nie udało się zapisać zmian. Sprawdź, czy telefon ma wolne miejsce.</string>
+    <string name="house_edit_again">Spróbuj ponownie</string>
+    <string name="house_edit_failed">Nie udało się. Dom został, jaki był.</string>
+    <string name="house_edit_not_editable">Tego elementu nie da się jeszcze edytować.</string>
+    <string name="house_edit_nothing_here">Tu nic nie ma. Dotknij domu.</string>
+    <string name="house_edit_limit">%1$s Granica to %2$s.</string>
+    <string name="house_edit_host">%1$s. Wybierz to zamiast %2$s</string>
+
+    <string name="house_edit_pick_middle">Wybierz element na środku ekranu</string>
+    <string name="house_edit_pick_behind">Wybierz element za nim</string>
+    <string name="house_edit_unpick">Nie wybieraj niczego</string>
+    <string name="house_edit_less">Mniej: %1$s</string>
+    <string name="house_edit_greater">Więcej: %1$s</string>
+    <string name="house_edit_type">Wpisz wartość</string>
+    <string name="house_edit_unknown">nie podano</string>
+    <string name="house_edit_yes">tak</string>
+    <string name="house_edit_no">nie</string>
+    <string name="house_edit_least">najmniej</string>
+    <string name="house_edit_most">najwięcej</string>
+    <string name="house_edit_range">od %1$s do %2$s</string>
+    <string name="house_edit_from">od %1$s</string>
+    <string name="house_edit_to">do %1$s</string>
+    <string name="house_edit_metres">m</string>
+    <string name="house_edit_centimetres">cm</string>
+    <string name="house_edit_metres_word">w metrach</string>
+    <string name="house_edit_centimetres_word">w centymetrach</string>
+    <string name="house_edit_minus">Zmień znak</string>
+    <string name="house_edit_set">Ustaw</string>
+
+    <string name="house_edit_add_here">Co dodać tutaj?</string>
+    <string name="house_edit_add_plot">Obok domu</string>
+    <string name="house_edit_add_none">Tu nie ma czego dodać. Wybierz ścianę albo dach.</string>
+    <string name="house_edit_place">Dotknij miejsca, w którym ma stanąć.</string>
+    <string name="house_edit_place_start">Dotknij, gdzie ściana się zaczyna.</string>
+    <string name="house_edit_place_end">Teraz dotknij, gdzie się kończy.</string>
+    <string name="house_edit_place_middle">Postaw na środku</string>
+    <string name="house_edit_split">Dotknij miejsca, w którym ściana ma się podzielić.</string>
+    <string name="house_edit_split_middle">Podziel w połowie</string>
+
+    <string name="house_edit_removed">Usunięte.</string>
+    <string name="house_edit_goes_title">Usunąć: %1$s?</string>
+    <string name="house_edit_goes_too">Zniknie też: %1$s.</string>
+    <string name="house_edit_goes_count">%1$s × %2$d</string>
+    <string name="house_edit_keep">Zostaw</string>
+
+    <string name="house_edit_colour_house">Z tego domu</string>
+    <string name="house_edit_colour_facade">Elewacja</string>
+    <string name="house_edit_colour_roof">Dach i ramy</string>
+    <string name="house_edit_colour_wood">Drewno</string>
+    <string name="house_edit_colour_other">Inny kolor</string>
+    <string name="house_edit_hue">Barwa</string>
+    <string name="house_edit_saturation">Nasycenie</string>
+    <string name="house_edit_brightness">Jasność</string>
+    <string name="house_edit_percent">%1$d%%</string>
+    <string name="house_edit_degrees">%1$d°</string>
+    <string-array name="house_edit_facade_names">
+        <item>biel</item><item>kremowy</item><item>piaskowy</item><item>jasnoszary</item><item>szary</item><item>ciemnoszary</item><item>antracyt</item><item>ceglasty</item><item>oliwkowy</item><item>błękitny</item>
+    </string-array>
+    <string-array name="house_edit_roof_names">
+        <item>antracyt</item><item>czarny</item><item>grafit</item><item>brąz</item><item>ceglasty</item><item>wiśniowy</item><item>srebrny</item><item>zielony</item>
+    </string-array>
+    <string-array name="house_edit_wood_names">
+        <item>sosna</item><item>modrzew</item><item>dąb</item><item>tek</item><item>orzech</item><item>siwe drewno</item><item>heban</item>
+    </string-array>
+</resources>

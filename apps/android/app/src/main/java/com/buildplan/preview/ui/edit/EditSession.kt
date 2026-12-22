@@ -1,0 +1,525 @@
+package com.buildplan.preview.ui.edit
+
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import com.buildplan.preview.edit.Edit
+import com.buildplan.preview.edit.EditNotice
+import com.buildplan.preview.edit.EditOutcome
+import com.buildplan.preview.edit.EditParam
+import com.buildplan.preview.edit.EditPreview
+import com.buildplan.preview.edit.EditRefusal
+import com.buildplan.preview.edit.EditSheet
+import com.buildplan.preview.edit.EditState
+import com.buildplan.preview.edit.EditorStatus
+import com.buildplan.preview.edit.HouseEditor
+import com.buildplan.preview.math.Vec3
+import com.buildplan.preview.scene.BundleVec3
+import com.buildplan.preview.scene.ModelFrame
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
+
+/** What the editing glass shows besides the element in hand. */
+internal sealed interface EditPage {
+    data object Sheet : EditPage
+
+    /** What may be put [here], on the element in hand, and beside the house. */
+    data class Add(val here: List<String>, val plot: List<String>) : EditPage
+
+    /** The next touch on the house says where. [start]: a wall's first end, already touched. [what] null: the wall is cut. */
+    data class Place(val what: String?, val start: Vec3? = null) : EditPage
+
+    /** A number is typed. */
+    data class Keys(val param: String) : EditPage
+
+    data class Colour(val param: String) : EditPage
+
+    /** The element in hand holds others that would go with it. */
+    data class Goes(val target: String, val others: List<String>) : EditPage
+}
+
+/** One short line for the owner. */
+internal sealed interface EditWord {
+    /** [handle]: the one that sprang back; its line stands beside it. */
+    data class Refused(val refusal: EditRefusal, val handle: String?, val type: String = "LENGTH") : EditWord
+    data class Told(val notice: EditNotice) : EditWord
+    data object Removed : EditWord
+    data object Restored : EditWord
+    data object Failed : EditWord
+    data object NotEditable : EditWord
+    data object NothingHere : EditWord
+}
+
+/** [word], once: the same words said again are news again. */
+internal class Said(val word: EditWord)
+
+/** The lines of a preview, in the renderer's frame, six numbers a segment. */
+internal class PreviewLines(val at: FloatArray) {
+    companion object {
+        fun of(p: EditPreview): PreviewLines {
+            val n = p.lines.size / 6 * 6
+            return PreviewLines(FloatArray(n) { i -> (if (i % 3 == 2) ModelFrame.z(p.lines[i]) else p.lines[i]).toFloat() })
+        }
+    }
+}
+
+/** What a move of the finger has done, for the hand to feel. */
+internal enum class PullTick { NONE, CAUGHT, LIMIT }
+
+/** A place on the house a finger points at: what is there and where exactly; no host on the bare plot. */
+internal class EditSpot(val host: String?, val at: Vec3)
+
+/**
+ * One visit to the house editor. It holds what is in hand, what the finger is doing and what the glass shows; the house
+ * itself, and every rule about it, is the engine's. Changes go to the engine one after another; a pull begun while one is
+ * on its way goes on over the house that comes back, and is never lost.
+ */
+@Stable
+internal class EditSession(
+    private val editor: HouseEditor,
+    private val scope: CoroutineScope,
+    /** What holds an element, the nearest first. */
+    private val hostsOf: (String) -> List<String> = { emptyList() },
+    private val heavy: CoroutineDispatcher = Dispatchers.Default,
+) {
+    var status by mutableStateOf(editor.status.value)
+        private set
+    var chosen by mutableStateOf<String?>(null)
+        private set
+    var sheet by mutableStateOf<EditSheet?>(null)
+        private set
+    var page by mutableStateOf<EditPage>(EditPage.Sheet)
+        private set
+    var said by mutableStateOf<Said?>(null)
+        private set
+
+    /** The pull under the finger. */
+    var hold by mutableStateOf<HandleHold?>(null)
+        private set
+    /** The pull that was let go and waits for the house. */
+    var settling by mutableStateOf<HandleHold?>(null)
+        private set
+    /** A pull the engine refused: its handle goes back from there. */
+    var refused by mutableStateOf<HandleHold?>(null)
+        private set
+
+    /** Grows with every move of the finger: read where the pull is drawn. */
+    var pulse by mutableIntStateOf(0)
+        private set
+    var lines by mutableStateOf<PreviewLines?>(null)
+        private set
+    /** The engine cannot do what the finger asks for now. */
+    var blocked by mutableStateOf(false)
+        private set
+    /** What the panel shows ahead of the house. */
+    var pending by mutableStateOf<Map<String, JsonElement>>(emptyMap())
+        private set
+    var working by mutableStateOf(false)
+        private set
+
+    /** The handles that can be taken: the sheet's, once it is of the thing in hand. */
+    val handles get() = sheet?.takeIf { it.target == chosen && page == EditPage.Sheet }?.handles.orEmpty()
+    val state: EditState? get() = (status as? EditorStatus.Ready)?.state
+    val canUndo: Boolean get() = state?.canUndo == true
+    val canRedo: Boolean get() = state?.canRedo == true
+
+    private val turn = Mutex()
+    private var looking: Job? = null
+    private var asking: Job? = null
+    private var tuning: Job? = null
+    private var wish: Edit? = null
+    /** Answers to questions asked before this number are of no use any more. */
+    private var epoch = 0
+    private var touched: Offset? = null
+    private var start = Offset.Zero
+    /** Where the finger that pulls is; read with [pulse]. */
+    var finger = Offset.Zero
+        private set
+    private val following = scope.launch { editor.status.collect { status = it } }
+
+    // ------------------------------------------------------------------------------------------------- what is in hand
+
+    /**
+     * A touch on the house at [at], which may mean any of [ids], nearest first. The same spot again, within [near]
+     * pixels, goes on to the next of them.
+     */
+    fun touch(at: Offset, ids: List<String>, near: Float) {
+        settleTuning()
+        page = EditPage.Sheet
+        val again = touched?.let { apart(it, at) <= near } == true
+        touched = at
+        if (ids.isEmpty()) {
+            if (chosen == null) say(EditWord.NothingHere) else drop(null)
+            return
+        }
+        val i = if (again) ids.indexOf(chosen) else -1
+        // Going round: the one after it, and at the end the first again.
+        look(ids.drop(i + 1) + ids.take(i + 1))
+    }
+
+    /** [id] and nothing else, or what holds it when it cannot be edited itself. Null: nothing in hand. */
+    fun choose(id: String?) {
+        settleTuning()
+        touched = null
+        page = EditPage.Sheet
+        if (id == null) drop(null) else look(listOf(id) + hostsOf(id))
+    }
+
+    /** What can be reached from the thing in hand: what it stands in. */
+    val hosts: List<String> get() = chosen?.let(hostsOf).orEmpty()
+
+    private fun drop(word: EditWord?) {
+        looking?.cancel()
+        chosen = null
+        sheet = null
+        pending = emptyMap()
+        forgetPull()
+        word?.let(::say)
+    }
+
+    private fun look(ids: List<String>) {
+        looking?.cancel()
+        forgetPull()
+        pending = emptyMap()
+        chosen = ids.first()
+        looking = scope.launch {
+            if (!ready()) return@launch
+            for (id in ids) {
+                val found = editor.inspect(id) ?: continue
+                chosen = found.target
+                sheet = found
+                return@launch
+            }
+            sheet = null
+            say(EditWord.NotEditable)
+        }
+    }
+
+    /** Waits for the engine; false when there is none to wait for. */
+    private suspend fun ready(): Boolean = editor.status.first { it !is EditorStatus.Opening } is EditorStatus.Ready
+
+    // ---------------------------------------------------------------------------------------------------------- pulling
+
+    /** A finger at [finger] takes the handle [key], drawn [stand] aside of its place. */
+    fun grab(key: String, finger: Offset, stand: Offset, sight: Sight, eye: Vec3, dp: Float): Boolean {
+        val of = sheet ?: return false
+        val handle = handles.firstOrNull { it.key == key } ?: return false
+        settleTuning()
+        refused = null
+        said = null
+        start = finger
+        this.finger = finger
+        hold = HandleHold(handle, numbers(of), sight, eye, stand, dp)
+        blocked = false
+        return true
+    }
+
+    fun pull(finger: Offset): PullTick {
+        val h = hold ?: return PullTick.NONE
+        val before = h.places
+        this.finger = finger
+        val changed = h.move(finger - start)
+        pulse++
+        if (!changed) return PullTick.NONE
+        val target = sheet?.target
+        if (target != null && !working) ask(Edit.set(target, h.values().json()))
+        return when {
+            h.places.indices.any { h.places[it].snap >= 0 && h.places[it].snap != before[it].snap } -> PullTick.CAUGHT
+            h.places.indices.any { h.places[it].limit != 0 && before[it].limit == 0 } -> PullTick.LIMIT
+            else -> PullTick.NONE
+        }
+    }
+
+    /** The finger has lifted: the house is changed, or everything stands where it stood. */
+    fun letGo() {
+        val h = hold ?: return
+        val target = sheet?.target
+        hold = null
+        if (target == null) return forgetPull()
+        if (!working && h.values().isEmpty()) return forgetPull()
+        settling = h
+        val from = sheet
+        scope.launch {
+            turn.withLock {
+                // The house changed while the finger was on its way: the same pull, over the handle as it stands now.
+                val now = sheet
+                val mine = if (now === from) h else now?.takeIf { it.target == target }?.let { s -> s.handles.firstOrNull { it.key == h.handle.key }?.let { h.onto(it, numbers(s)) } }
+                val values = mine?.values().orEmpty()
+                if (values.isEmpty()) {
+                    if (settling === h) forgetPull()
+                    return@withLock
+                }
+                change(h) { editor.apply(Edit.set(target, values.json())) }
+            }
+        }
+    }
+
+    /** The touch was taken away. */
+    fun cancelPull() {
+        hold ?: return
+        hold = null
+        if (settling == null) forgetPull()
+    }
+
+    fun returned() { refused = null }
+
+    private fun forgetPull() {
+        hold = null
+        settling = null
+        clearLines()
+    }
+
+    private fun clearLines() {
+        epoch++
+        wish = null
+        lines = null
+        blocked = false
+    }
+
+    /** One question at a time, always the newest: what comes back late for an older one is drawn and overtaken. */
+    private fun ask(edit: Edit) {
+        wish = edit
+        if (asking?.isActive == true) return
+        asking = scope.launch {
+            while (true) {
+                val e = wish ?: break
+                wish = null
+                val then = epoch
+                if (e.values?.isEmpty() == true) { if (then == epoch) { lines = null; blocked = false }; continue }
+                val made = editor.preview(e)?.let { p -> withContext(heavy) { PreviewLines.of(p) } }
+                if (then != epoch) continue
+                if (made != null) lines = made
+                if (wish == null) blocked = made == null
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------ numbers and choices
+
+    fun param(key: String): EditParam? = sheet?.params?.firstOrNull { it.key == key }
+
+    /** What the panel says [p] is: what was asked for, before what the house has. */
+    fun shown(p: EditParam): EditParam = (pending[p.key] as? JsonPrimitive)?.let { p.copy(value = it) } ?: p
+
+    private fun numbers(of: EditSheet): (String) -> Double? = { key -> of.params.firstOrNull { it.key == key }?.let(::shown)?.number }
+
+    /** One tap on − or +. Quick taps are one change: the lines follow each, the house the last. */
+    fun step(key: String, up: Boolean) {
+        val p = param(key)?.let(::shown) ?: return
+        val next = EditNumbers.step(p, p.number, up)
+        if (next == p.number) {
+            val limit = if (up) p.max else p.min
+            say(EditWord.Refused(EditRefusal("OUT_OF_RANGE", limit = limit), null, p.type))
+            return
+        }
+        tune(key, EditNumbers.json(p, next), wait = true)
+    }
+
+    fun set(key: String, value: JsonElement) = tune(key, value, wait = false)
+
+    private fun tune(key: String, value: JsonElement, wait: Boolean) {
+        val target = sheet?.target ?: return
+        said = null
+        pending = pending + (key to value)
+        tuning?.cancel()
+        if (!wait) return settleTuning(force = true)
+        if (!working) ask(Edit.set(target, pending))
+        tuning = scope.launch {
+            delay(TAPS_MS)
+            settleTuning(force = true)
+        }
+    }
+
+    /** Whatever was tapped and not yet sent goes now. */
+    private fun settleTuning(force: Boolean = false) {
+        if (!force && tuning?.isActive != true) return
+        tuning?.cancel()
+        tuning = null
+        val target = sheet?.target ?: return
+        val values = pending
+        if (values.isEmpty()) return
+        scope.launch {
+            turn.withLock {
+                change(null) { editor.apply(Edit.set(target, values)) }
+                // A tap made meanwhile stays: it goes with the next change.
+                pending = pending.filter { (k, v) -> values[k] != v }
+            }
+        }
+    }
+
+    fun type(key: String) { settleTuning(); page = EditPage.Keys(key) }
+    fun paint(key: String) { settleTuning(); page = EditPage.Colour(key) }
+    fun home() { page = EditPage.Sheet }
+
+    // ----------------------------------------------------------------------------------------------- adding, taking away
+
+    fun offer() {
+        settleTuning()
+        val here = sheet?.takeIf { it.target == chosen }?.additions.orEmpty()
+        page = EditPage.Add(here, emptyList())
+        scope.launch {
+            if (!ready()) return@launch
+            val plot = editor.additions().filter { it !in here }
+            (page as? EditPage.Add)?.let { page = it.copy(plot = plot) }
+        }
+    }
+
+    fun add(what: String) { said = null; page = EditPage.Place(what) }
+
+    /** The place was touched; [spots] is what is there, nearest first. The first that takes the thing has it. */
+    fun place(spots: List<EditSpot>) {
+        val p = page as? EditPage.Place ?: return
+        val here = chosen
+        // What is in hand was meant when the finger is on it, whatever stands before it.
+        val order = spots.sortedByDescending { it.host != null && it.host == here }
+        val first = order.firstOrNull() ?: return say(EditWord.NothingHere)
+        if (p.what == null) {
+            val target = here ?: return
+            page = EditPage.Sheet
+            run { editor.apply(Edit.split(target, first.at.model())) }
+            return
+        }
+        if (p.what in LONG && p.start == null) {
+            page = p.copy(start = first.at)
+            return
+        }
+        scope.launch {
+            turn.withLock {
+                working = true
+                var end: EditOutcome = EditOutcome.Failed
+                var refusal: EditOutcome.Refused? = null
+                val values = if (p.start != null) ends(first.at) else null
+                // What the finger is on, what holds it, and at last the place alone: a wall inside stands on no other.
+                for (s in (order.take(MOST_HOSTS) + EditSpot(null, first.at)).distinctBy { it.host }) {
+                    end = editor.apply(Edit.add(p.what, p.start?.model() ?: s.at.model(), s.host, values))
+                    val no = (end as? EditOutcome.Refused) ?: break
+                    // "Not here" says less than what a likelier place answered.
+                    if (refusal == null || refusal.refusal.code == "NOT_EDITABLE") refusal = no
+                }
+                if (end is EditOutcome.Refused && refusal != null) end = refusal
+                // A place that would not do leaves the thing in hand: another touch may.
+                if (end is EditOutcome.Done) page = EditPage.Sheet else if (p.start != null) page = p.copy(start = null)
+                settle(end, null)
+            }
+        }
+    }
+
+    fun split() { settleTuning(); said = null; page = EditPage.Place(null) }
+    fun duplicate() { val t = chosen ?: return; settleTuning(); run { editor.apply(Edit.duplicate(t)) } }
+    fun mirror() { val t = chosen ?: return; settleTuning(); run { editor.apply(Edit.mirror(t)) } }
+
+    /** Gone at once, with a way back; asked first only when [others] would go too. */
+    fun remove(others: (List<String>) -> List<String> = { it }) {
+        val target = chosen ?: return
+        settleTuning()
+        scope.launch {
+            val goes = turn.withLock { editor.preview(Edit.remove(target)) }?.hidden.orEmpty().filter { it != target }.let(others)
+            if (goes.isEmpty()) removeNow(target) else if (chosen == target) page = EditPage.Goes(target, goes)
+        }
+    }
+
+    fun removeNow(target: String) {
+        page = EditPage.Sheet
+        run(EditWord.Removed) { editor.apply(Edit.remove(target)) }
+    }
+
+    fun undo() { settleTuning(); page = EditPage.Sheet; run { editor.undo() } }
+    fun redo() { settleTuning(); page = EditPage.Sheet; run { editor.redo() } }
+    fun reset() { settleTuning(); page = EditPage.Sheet; run(EditWord.Restored) { editor.reset() } }
+
+    private fun run(done: EditWord? = null, ask: suspend () -> EditOutcome) {
+        scope.launch { turn.withLock { change(null, done, ask) } }
+    }
+
+    private suspend fun change(pull: HandleHold?, done: EditWord? = null, ask: suspend () -> EditOutcome) {
+        working = true
+        settle(ask(), pull, done)
+    }
+
+    /** The answer: the house is another one now, or the thing goes back. */
+    private suspend fun settle(out: EditOutcome, pull: HandleHold?, done: EditWord? = null) {
+        when (out) {
+            is EditOutcome.Done -> {
+                val s = out.state
+                val next = s.select ?: chosen?.takeIf { it !in s.removed }
+                val found = next?.let { editor.inspect(it) }
+                // Another thing may have been touched meanwhile: that one stays in hand.
+                if (looking?.isActive != true || s.select != null) {
+                    if (s.select != null) looking?.cancel()
+                    if (found != null) { chosen = found.target; sheet = found } else if (chosen != null) { chosen = null; sheet = null }
+                }
+                (done ?: s.notices.minByOrNull { n -> TOLD.indexOf(n.code).let { if (it < 0) TOLD.size else it } }?.takeIf { it.code in TOLD }?.let { EditWord.Told(it) })?.let(::say)
+                // A finger that took a handle meanwhile goes on over the new house.
+                hold?.let { h -> hold = sheet?.let { s2 -> s2.handles.firstOrNull { it.key == h.handle.key }?.let { h.onto(it, numbers(s2)) } } }
+            }
+            is EditOutcome.Refused -> {
+                if (pull != null && hold == null) refused = pull
+                if (out.refusal.code != "NOTHING_CHANGED") say(EditWord.Refused(out.refusal, pull?.handle?.key, typeOf(pull)))
+            }
+            EditOutcome.Failed -> { if (pull != null && hold == null) refused = pull; say(EditWord.Failed) }
+        }
+        working = false
+        if (settling === pull) settling = null
+        if (hold == null) clearLines() else { epoch++; lines = null; pulse++; hold?.let { h -> sheet?.let { ask(Edit.set(it.target, h.values().json())) } } }
+    }
+
+    private fun typeOf(pull: HandleHold?): String = pull?.handle?.axes?.firstOrNull()?.let { param(it.param)?.type } ?: "LENGTH"
+
+    // ----------------------------------------------------------------------------------------------------------- the rest
+
+    fun say(word: EditWord) { said = Said(word) }
+    fun heard(what: Said) { if (said === what) said = null }
+
+    /** One step out. False: there is nothing left to step out of but the editor. */
+    fun back(): Boolean {
+        val p = page
+        when {
+            p is EditPage.Place && p.start != null -> page = p.copy(start = null)
+            p != EditPage.Sheet -> page = EditPage.Sheet
+            chosen != null -> choose(null)
+            else -> return false
+        }
+        return true
+    }
+
+    /** The visit is over: what was tapped last still goes to the house, and [then] the engine may be let go of. */
+    fun close(then: () -> Unit) {
+        settleTuning()
+        looking?.cancel()
+        following.cancel()
+        scope.launch { turn.withLock { then() } }
+    }
+
+    private fun Map<String, Double>.json(): Map<String, JsonElement> = mapValues { (k, v) -> param(k)?.let { EditNumbers.json(it, v) } ?: JsonPrimitive(v) }
+
+    companion object {
+        /** Taps closer together than this are one change of the house. */
+        const val TAPS_MS = 420L
+        private const val MOST_HOSTS = 3
+
+        /** Things drawn from one end to the other. */
+        val LONG = setOf("WALL", "PARTITION")
+
+        /** Worth a word, the most surprising first; an alignment is felt and seen already. */
+        private val TOLD = listOf("OPENINGS_REMOVED", "ROOF_NOT_CLOSED", "VALUE_LIMITED", "FINISH_RESET", "ROOF_FOLLOWED", "PARTITIONS_FOLLOWED", "OPENINGS_MOVED", "SLAB_FOLLOWED", "ROOMS_CHANGED")
+
+        /** The far end of a thing drawn from end to end, in the model's frame. */
+        private fun ends(at: Vec3): Map<String, JsonElement> = at.model().let { mapOf("x2" to JsonPrimitive(EditNumbers.clean(it.x)), "z2" to JsonPrimitive(EditNumbers.clean(it.z))) }
+    }
+}
+
+/** A point of the picture as the model says it: the one conversion there is, which is its own way back. */
+internal fun Vec3.model(): BundleVec3 = ModelFrame.point(x, y, z).let { BundleVec3(it.x, it.y, it.z) }

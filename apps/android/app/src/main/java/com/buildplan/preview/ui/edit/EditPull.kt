@@ -1,0 +1,239 @@
+package com.buildplan.preview.ui.edit
+
+import androidx.compose.ui.geometry.Offset
+import com.buildplan.preview.edit.EditAxis
+import com.buildplan.preview.edit.EditHandle
+import com.buildplan.preview.math.Vec3
+import com.buildplan.preview.scene.ModelFrame
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.round
+import kotlin.math.sign
+
+/** Where a point of the house is on the screen, for a camera that stands still. Null: behind the eye. */
+internal fun interface Sight { fun at(p: Vec3): Offset? }
+
+/** One direction a handle goes in, as it lies on the screen. [gain]: pixels a metre at the handle itself. */
+internal class AxisSight(val gain: Double, val way: Offset, private val shrink: Double, val straight: Boolean) {
+    /** Metres for [px] pixels along [way]. Perspective: metres farther away are shorter, exactly as they are drawn. */
+    fun metres(px: Double): Double {
+        val open = gain - px * shrink
+        return px / if (gain > 0) max(open, gain * 0.2) else 1.0
+    }
+
+    companion object {
+        private const val H = 0.25
+
+        /**
+         * [axis] at [at]. An axis that points at the eye has no way on the screen: then down the screen is towards the
+         * owner, and a metre is [least] pixels, so a wall seen face on can still be pulled out.
+         */
+        fun of(sight: Sight, at: Vec3, axis: Vec3, eye: Vec3, least: Double): AxisSight? {
+            val o = sight.at(at) ?: return null
+            val a = sight.at(at + axis * H) ?: return null
+            val b = sight.at(at - axis * H) ?: return null
+            val v = a - b
+            val gain = v.getDistance() / (2 * H)
+            if (gain < least) return AxisSight(least, Offset(0f, if ((axis dot (eye - at)) >= 0) 1f else -1f), 0.0, straight = false)
+            val way = v / v.getDistance()
+            // Along the line s(t) = g·t / (1 + m·t); two samples give both.
+            val u = along(a - o, way)
+            val w = along(b - o, way)
+            if (u <= 1e-3 || w >= -1e-3) return AxisSight(gain, way, 0.0, straight = true)
+            val g = 2 / (H * (1 / u - 1 / w))
+            val m = g * (1 / u + 1 / w) / 2
+            return AxisSight(g, way, m, straight = true)
+        }
+
+        fun along(v: Offset, way: Offset): Double = (v.x * way.x + v.y * way.y).toDouble()
+    }
+}
+
+/** What the finger's way means along the axes of one handle, for the camera of the moment it was taken hold of. */
+internal class HandlePull(private val sight: Sight, eye: Vec3, val at: Vec3, val axes: List<Vec3>, least: Double) {
+    val sights: List<AxisSight?> = axes.map { AxisSight.of(sight, at, it, eye, least) }
+    private val origin: Offset? = sight.at(at)
+
+    /** The two axes that lie best across each other on the screen, or the one that goes farthest. */
+    private val pair: Pair<Int, Int>? = run {
+        var best: Pair<Int, Int>? = null
+        var score = LEAST_ANGLE
+        for (i in axes.indices) for (j in i + 1 until axes.size) {
+            val a = sights[i]?.takeIf { it.straight } ?: continue
+            val b = sights[j]?.takeIf { it.straight } ?: continue
+            val sine = abs(a.way.x * b.way.y - a.way.y * b.way.x)
+            if (sine > score) { best = i to j; score = sine }
+        }
+        best
+    }
+    private val lone: Int = axes.indices.maxByOrNull { i -> sights[i]?.let { if (it.straight) it.gain else 0.0 } ?: -1.0 } ?: 0
+
+    /** Pixels a metre along axis [i]. */
+    fun gain(i: Int): Double = sights[i]?.gain ?: 1.0
+
+    /** Metres along every axis for a finger that went by [way] pixels. */
+    fun metres(way: Offset): DoubleArray {
+        val out = DoubleArray(axes.size)
+        if (axes.isEmpty()) return out
+        val two = pair
+        val from = origin
+        if (two == null || from == null) {
+            val s = sights[lone] ?: return out
+            out[lone] = s.metres(AxisSight.along(way, s.way))
+            return out
+        }
+        val (i, j) = two
+        val to = from + way
+        var a = 0.0
+        var b = 0.0
+        // The plane of the two axes as the lens bends it: a few steps are exact to a hair.
+        repeat(5) {
+            val p = at + axes[i] * a + axes[j] * b
+            val o = sight.at(p) ?: return@repeat
+            val u = sight.at(p + axes[i] * D) ?: return@repeat
+            val v = sight.at(p + axes[j] * D) ?: return@repeat
+            val ux = (u.x - o.x) / D; val uy = (u.y - o.y) / D
+            val vx = (v.x - o.x) / D; val vy = (v.y - o.y) / D
+            val det = ux * vy - uy * vx
+            if (abs(det) < 1e-3) return@repeat
+            val rx = to.x - o.x; val ry = to.y - o.y
+            a += ((rx * vy - ry * vx) / det).coerceIn(-LEAP, LEAP)
+            b += ((ry * ux - rx * uy) / det).coerceIn(-LEAP, LEAP)
+        }
+        out[i] = a
+        out[j] = b
+        return out
+    }
+
+    private companion object {
+        const val D = 0.05
+        const val LEAP = 60.0
+
+        /** Two axes closer than about ten degrees on the screen are one: the finger could not tell them apart. */
+        const val LEAST_ANGLE = 0.17f
+    }
+}
+
+/** Where a pull along one axis has come to. */
+internal class AxisPlace(
+    val value: Double,
+    /** How far the handle is drawn along the axis from where it stood, metres: past a limit it gives a little. */
+    val drawn: Double,
+    /** −1 at the least, 1 at the most, when the finger wants more. */
+    val limit: Int,
+    /** The alignment it holds on to, an index of the axis's snaps; −1: none. */
+    val snap: Int,
+)
+
+/** The value a handle's axis takes: limits that give before they hold, alignments that catch, round figures between. */
+internal object AxisRule {
+    /**
+     * @param base the value when the handle was taken
+     * @param metres the finger's way along the axis
+     * @param gain pixels a metre
+     * @param dp pixels a dp
+     * @param held the snap it held on to a moment ago
+     */
+    fun place(axis: EditAxis, base: Double, metres: Double, gain: Double, dp: Float, held: Int): AxisPlace {
+        val per = if (axis.perMetre == 0.0) 1.0 else axis.perMetre
+        val raw = base + metres * per
+        val low = minOf(axis.min, axis.max)
+        val high = maxOf(axis.min, axis.max)
+        val inside = raw.coerceIn(low, high)
+        val over = (raw - inside) / per
+        val pxPerValue = gain / abs(per)
+        var snap = -1
+        var near = Double.MAX_VALUE
+        for ((i, s) in axis.snaps.withIndex()) {
+            if (s < low - 1e-6 || s > high + 1e-6) continue
+            val away = abs(raw - s) * pxPerValue / dp
+            // Once caught it lets go a little later, so it never flutters at the edge.
+            if (away <= (if (i == held) LEAVE_DP else CATCH_DP) && away < near) { snap = i; near = away }
+        }
+        val value = when {
+            snap >= 0 -> axis.snaps[snap]
+            over != 0.0 -> inside
+            else -> {
+                val step = roundStep(axis.step, pxPerValue / dp)
+                (if (step > 0) round(inside / step) * step else inside).coerceIn(low, high)
+            }
+        }
+        val stretch = if (over == 0.0) 0.0 else give(over * gain / dp) * dp / gain
+        return AxisPlace(EditNumbers.clean(value), (value - base) / per + stretch, if (over == 0.0) 0 else if (raw > inside) 1 else -1, snap)
+    }
+
+    /** Far away a pixel is centimetres: the figures go in rounder steps, never finer than the finger can place. */
+    fun roundStep(step: Double, dpPerValue: Double): Double {
+        if (step <= 0) return 0.0
+        for (k in ROUND) if (step * k * dpPerValue >= LEAST_STEP_DP) return step * k
+        return step * ROUND.last()
+    }
+
+    /** A pull of [dp] past the limit: less and less, never more than [GIVE_DP]. */
+    fun give(dp: Double): Double = sign(dp) * GIVE_DP * (1 - 1 / (abs(dp) * 0.5 / GIVE_DP + 1))
+
+    const val CATCH_DP = 7.0
+    const val LEAVE_DP = 11.0
+    const val GIVE_DP = 22.0
+    private const val LEAST_STEP_DP = 0.8
+    private val ROUND = intArrayOf(1, 2, 5, 10, 20, 50, 100)
+}
+
+internal val EditHandle.point: Vec3 get() = ModelFrame.point(at)
+internal val EditAxis.way: Vec3 get() = ModelFrame.point(axis).normalized()
+
+/** One pull of a handle from the touch to the lift. */
+internal class HandleHold(
+    val handle: EditHandle,
+    private val base: (String) -> Double?,
+    private val sight: Sight,
+    private val eye: Vec3,
+    /** How far aside of its place the handle stood when it was taken: it keeps that, and never jumps. */
+    val stand: Offset,
+    private val dp: Float,
+) {
+    private val pull = HandlePull(sight, eye, handle.point, handle.axes.map { it.way }, LEAST_GAIN_DP * dp)
+    var way = Offset.Zero
+        private set
+    var places: List<AxisPlace> = handle.axes.map { AxisPlace(base(it.param) ?: 0.0, 0.0, 0, -1) }
+        private set
+    private var last = DoubleArray(handle.axes.size)
+
+    /** The finger has gone by [way] since it touched. True when a value, a limit or an alignment has changed. */
+    fun move(way: Offset): Boolean {
+        this.way = way
+        val metres = pull.metres(way)
+        val before = places
+        places = handle.axes.mapIndexed { i, a -> AxisRule.place(a, base(a.param) ?: 0.0, metres[i], pull.gain(i), dp, before[i].snap) }
+        last = metres
+        return places.indices.any { places[it].value != before[it].value || places[it].limit != before[it].limit || places[it].snap != before[it].snap }
+    }
+
+    /** Where the handle is drawn now. */
+    val point: Vec3 get() {
+        var p = handle.point
+        for (i in places.indices) p += handle.axes[i].way * places[i].drawn
+        return p
+    }
+
+    /** What it would set: only what has moved. */
+    fun values(): Map<String, Double> = buildMap {
+        for ((i, a) in handle.axes.withIndex()) {
+            val from = base(a.param)
+            if (from == null && last[i] != 0.0 || from != null && abs(places[i].value - from) > 5e-5) put(a.param, places[i].value)
+        }
+    }
+
+    /** The same pull on the handle as the engine describes it now: the house changed while the finger was on its way. */
+    fun onto(next: EditHandle, base: (String) -> Double?): HandleHold =
+        HandleHold(next, base, sight, eye, stand, dp).also { it.move(way) }
+
+    companion object {
+        /** A metre is at least so many dp: an axis pointing at the owner is still moved with care. */
+        const val LEAST_GAIN_DP = 28.0
+    }
+}
+
+/** How far two points of the screen are apart. */
+internal fun apart(a: Offset, b: Offset): Float = hypot(a.x - b.x, a.y - b.y)

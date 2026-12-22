@@ -356,6 +356,7 @@ private fun ElementWordsOf(
             QuietLine(o, standing)
             Column {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+                    if (standing.visibleNow) GlassAction(stringResource(R.string.house_edit_element)) { model.beginHouseEdit(o.id) }
                     if (standing.visibleNow) GlassAction(stringResource(R.string.inspector_frame), onClick = onFrame)
                     if (model.viewer.isIsolating) GlassAction(stringResource(R.string.layer_show_all)) { model.showAll() }
                     else if (standing.visibleNow) GlassAction(stringResource(R.string.element_isolate)) { model.isolateSelected() }
