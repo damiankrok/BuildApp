@@ -161,11 +161,8 @@ class GardenTest {
         }
     }
 
-    @Test fun snowCapsBelongToTheirRoofAndGuardBelongsToTheUpperSlab() {
+    @Test fun guardBelongsToTheUpperSlab() {
         val details = SeasonalDetails(scene)
-        val roofs = scene.objects.filter { o -> o.parts.any { it.part in RoofCover.COVERED_PARTS } }
-        assertTrue(roofs.isNotEmpty())
-        assertTrue(roofs.any { o -> (details.snow[o.id]?.maxOf { it.y } ?: 0.0) > o.bounds.max.y + 0.045 })
         assertTrue(details.guards.isNotEmpty())
         for ((key, points) in details.guards) {
             val owner = scene.objectById(key)!!

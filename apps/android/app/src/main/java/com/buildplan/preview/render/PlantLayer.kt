@@ -75,12 +75,12 @@ internal class PlantLayer(private val engine: Engine, private val scene: Scene, 
         refused.setParameter("baseColor", 1f, 0.20f, 0.12f, 0.95f)
     }
 
-    fun applyLook(mode: PresentationMode, snow: Boolean) {
-        for (i in both) {
-            i.setParameter("snow", if (snow) 1f else 0f)
-            i.setParameter("storybook", if (mode == PresentationMode.FAIRYTALE) 1f else 0f)
-        }
+    fun applyLook(mode: PresentationMode) {
+        for (i in both) i.setParameter("storybook", if (mode == PresentationMode.FAIRYTALE) 1f else 0f)
     }
+
+    /** How white the crowns are, 0..1. */
+    fun snow(white: Float) { for (i in both) i.setParameter("snow", white) }
 
     /**
      * Follow the garden as it is now. [clockMs] is the house's own clock for the wind, or null to leave the leaves as

@@ -277,7 +277,8 @@ object CinematicLook {
         return PresentationLook(
             background = sky.horizon.copyOf(),
             sunLux = (clock?.lux() ?: if (night) 12_000f else if (dusk) 19_000f else SUN_LUX) * (if (cloudy) 0.34f else 1f),
-            ambientIntensity = if (night) 10_800f else if (dusk) 4_900f else IBL_INTENSITY * (0.55f + 0.45f * high),
+            // A white plot throws the sky back up at the walls.
+            ambientIntensity = (if (night) 10_800f else if (dusk) 4_900f else IBL_INTENSITY * (0.55f + 0.45f * high)) * (if (weather.snowLies) 1.07f else 1f),
             shadows = clock == null || clock.source != null,
             ambientOcclusion = AmbientOcclusion(v.occlusion.intensity, v.occlusion.radius, v.occlusion.power),
             fxaa = true,
@@ -293,9 +294,10 @@ object CinematicLook {
                 else -> FloatArray(3) { DUSK_SUN[it] + (SUN_COLOR[it] - DUSK_SUN[it]) * high }
             },
             sunDirection = clock?.source?.rays() ?: if (night || dusk) floatArrayOf(0.52f, -0.23f, -0.82f) else SUN_DIRECTION,
-            ground = HouseLooks.linear(when (weather.sky) {
-                SkyCondition.SNOW -> 0xd5e2e8
-                SkyCondition.RAIN -> 0x476853
+            // The snow is a body of its own over it (`SnowCover`); what shows through is a winter lawn.
+            ground = HouseLooks.linear(when {
+                weather.snowLies -> 0x64764f
+                weather.sky == SkyCondition.RAIN -> 0x476853
                 else -> 0x6f8a5a
             }),
             volume = v,

@@ -264,6 +264,10 @@ class FilamentModelRenderer(
     private val stages = BuildStages(engine, filamentScene, ::loadMaterial)
     private var stageParts: BuildStages.ScenePartsOf? = null
 
+    /** The snow lying on all of it (1416). */
+    private val snow = SnowRenderer(engine, filamentScene, ::loadMaterial)
+    private var tiles: List<com.buildplan.preview.presentation.RoofCoverBatch> = emptyList()
+
     /** What the study overlays of the uploaded model cost; null before a model is uploaded. */
     var presentationStats: PresentationStats? = null
         private set
@@ -528,6 +532,7 @@ class FilamentModelRenderer(
         model = ModelEntities.build(engine, scene, presentation, opaqueMaterial, translucentMaterial, lineMaterial, piecesMaterial)
         bindRooms(scene, requireNotNull(model))
         stageParts = BuildStages.ScenePartsOf(scene, presentation.stages, requireNotNull(model).byId)
+        tiles = presentation.roofCovers
         presentation.exterior.fixtures[Circuit.GARAGE]?.firstOrNull()?.let { lamp ->
             val p = lamp.mount
             val meshes = requireNotNull(model)
@@ -596,6 +601,13 @@ class FilamentModelRenderer(
         // Called every frame; nothing below is worth doing when nothing moved.
         if (previous == state && !appearanceDirty) return false
 
+        // Only the depth of the snow or the strength of the fall: `setSnow` and the flakes follow those by themselves.
+        if (previous != null && !appearanceDirty && previous.weather.snowLies == state.weather.snowLies &&
+            state == previous.copy(weather = state.weather) && previous.weather == state.weather.copy(cover = previous.weather.cover, fall = previous.weather.fall)) {
+            currentState = state
+            return false
+        }
+
         val mode = state.presentation
         val cinema = mode == PresentationMode.CINEMATIC
         val warm = cinema && state.weather.lit
@@ -618,7 +630,7 @@ class FilamentModelRenderer(
             if (relit) entities.applySky(mode, look) else entities.applyAppearance(engine, scene, mode, state.style, look, warm, tint)
             applyLook(look, cinema && state.weather.clock != null)
             look.ground?.let { scenery?.applyLook(mode, it, mode.stylizeOf(scene.bounds.max.y.toFloat())) }
-            plants.applyLook(mode, cinema && state.weather.sky == com.buildplan.preview.presentation.SkyCondition.SNOW)
+            plants.applyLook(mode)
         }
         if ((lookChanged && !relit) || previous?.build != state.build) stageParts?.let { parts ->
             stages.dress(parts, state.build, mode, look, { mode.appearanceOf(state.style, it, it.materialId?.let(scene.materials::get), scene.styling) },
@@ -743,8 +755,9 @@ class FilamentModelRenderer(
             return
         }
         scenery?.destroy(engine, filamentScene)
+        snow.forgetLamps()
         estate?.destroy()
-        scenery = SceneryEntities.build(engine, opaqueMaterial, garden.scenery)
+        scenery = SceneryEntities.build(engine, opaqueMaterial, garden.scenery).also { it.walkOn(snow.depth, snow::share) }
         estate = GardenRenderer(garden, engine, filamentScene, gardenMaterial, scenery, newPlot = !garden.built)
         lightGarden(garden)
         appearanceDirty = true
@@ -874,15 +887,74 @@ class FilamentModelRenderer(
         val look = shownLook ?: return false
         val show = enabled && !state.isIsolating
         val changed = stages.site(estate?.garden?.site, now.takeIf { show }, state.build, lookHasGround, state.presentation, look,
-            state.presentation == PresentationMode.CINEMATIC && state.weather.sky == com.buildplan.preview.presentation.SkyCondition.SNOW,
-            state.presentation == PresentationMode.CINEMATIC && state.weather.phase == com.buildplan.preview.presentation.SunPhase.NIGHT, warming && show)
+            white, state.presentation == PresentationMode.CINEMATIC && state.weather.phase == com.buildplan.preview.presentation.SunPhase.NIGHT, warming && show)
         val kinds = if (!show || now == null) null else com.buildplan.preview.presentation.SiteScenery.kinds(now, state.build)
+        siteNow = now.takeIf { show }
+        siteKinds = kinds
         plantStand = when {
             kinds == null || com.buildplan.preview.presentation.SceneryKind.BUSH in kinds -> com.buildplan.preview.presentation.PlantStand.ALL
             com.buildplan.preview.presentation.SceneryKind.TREE in kinds -> com.buildplan.preview.presentation.PlantStand.TREES
             else -> com.buildplan.preview.presentation.PlantStand.NONE
         }
         return (scenery?.limit(filamentScene, kinds) == true) || changed
+    }
+
+    private var siteNow: com.buildplan.preview.presentation.SiteFrame? = null
+    private var siteKinds: Set<com.buildplan.preview.presentation.SceneryKind>? = null
+
+    /** How white the snow makes what it does not cover: leaves, rock, clods. In steps, so a slow fall writes few parameters. */
+    private var white = 0f
+    private var snowKey: SnowKey? = null
+    private var snowView: SnowRenderer.View? = null
+    private var snowAway: Set<String> = emptySet()
+    private var snowAwayOf: Triple<Any, Any, Any>? = null
+
+    /**
+     * The snow on what stands now. Called last of the scene's own steps, once everything knows its place; [instant] with
+     * the animations off, [waiting] while the house is still making its entrance. True when a frame is needed: never
+     * while the weather and the house rest.
+     */
+    internal fun setSnow(nowMs: Long, instant: Boolean, waiting: Boolean): Boolean {
+        val state = currentState ?: return false
+        val scene = uploadedScene ?: return false
+        val lies = state.weather.cover
+        if (lies <= 0f && snow.depth == 0f && white == 0f && snowView == null) { snow.waves.clear(); return false }
+        val lot = estate
+        // A part still coming down, a roof being tiled, a deck being laid: nothing lies on it yet.
+        val away = snowAwayOf?.takeIf { it.first === liftedAway && it.second === roofBuildsNow && it.third === assembliesNow }?.let { snowAway }
+            ?: (liftedAway + roofBuildsNow.keys + assembliesNow.keys).also { snowAway = it; snowAwayOf = Triple(liftedAway, roofBuildsNow, assembliesNow) }
+        val drawn = state.presentation == PresentationMode.CINEMATIC && !state.isIsolating && !state.presentation.seeThrough
+        val ground = sceneryShown || lookHasGround && siteNow != null
+        val fence = lot?.stands == true
+        val night = state.weather.phase == com.buildplan.preview.presentation.SunPhase.NIGHT
+        val view = snowView?.takeIf { it.drawn == drawn && it.shown === shownNow && it.away === away && it.ground == ground && it.fence == fence && it.night == night &&
+            it.gate === lot?.gatePlace && it.wicket === lot?.wicketPlace }
+            ?: SnowRenderer.View(drawn, shownNow, away, ground, fence, night, lot?.gatePlace, lot?.wicketPlace).also { snowView = it }
+        val at = siteNow
+        val moving = waiting || away.isNotEmpty() || at != null && (at.at != kotlin.math.floor(at.at) || at.lawn != 0f && at.lawn != 1f)
+        val changed = snow.update(snowOn(state, scene, lot?.garden, at), moving, view, lies, lot?.pools, nowMs, instant)
+        val depth = if (drawn) snow.depth else 0f
+        val now = kotlin.math.round(com.buildplan.preview.presentation.SnowShown.whiteness(depth) * 32f) / 32f
+        if (now != white) {
+            white = now
+            plants.snow(now)
+            worldLight = null
+        }
+        scenery?.walkOn(depth, snow::share)
+        if (lies <= 0f && snow.depth == 0f) snowView = null
+        return changed
+    }
+
+    /** What the snow falls on now, in the words `BuildStages.site` goes by. */
+    private fun snowOn(state: ViewerState, scene: ModelScene, lot: Garden?, at: com.buildplan.preview.presentation.SiteFrame?): SnowKey {
+        val open = at?.open == true
+        val ground = com.buildplan.preview.presentation.SnowGround(
+            lawn = siteKinds?.contains(com.buildplan.preview.presentation.SceneryKind.PATH) ?: true, fence = gardenShown, pit = open,
+            footings = open && at.strips > 0f, foundation = open && at.stems > 0f,
+            slab = lot?.site?.slab != null && at != null && (state.build != null || !at.garden) && at.at > 3f)
+        val standing = state.construction?.takeIf { state.underConstruction } ?: scene.renderableObjectIds
+        return snowKey?.takeIf { it.scene === scene && it.garden === lot && it.ground == ground && (it.standing === standing || it.standing == standing) }
+            ?: SnowKey(scene, standing, tiles, lot, ground).also { snowKey = it }
     }
 
     private var shownLook: PresentationLook? = null
@@ -909,8 +981,7 @@ class FilamentModelRenderer(
         val radius = uploadedScene?.bounds?.radius ?: 1.0
         val light = worldLight ?: worldLook?.let {
             val sun = if (sunShadows) com.buildplan.preview.presentation.SunDrift.rotated(it.sunDirection, sunDriftDeg) else it.sunDirection
-            com.buildplan.preview.presentation.WorldLight.of(it, sun, state.presentation == PresentationMode.CINEMATIC &&
-                state.weather.sky == com.buildplan.preview.presentation.SkyCondition.SNOW).also { l -> worldLight = l }
+            com.buildplan.preview.presentation.WorldLight.of(it, sun, white).also { l -> worldLight = l }
         }
         val sky = atmosphere?.update(island, radius, state.weather, light, clockMs, nowMs) ?: false
         val air = islandRock.update(if (show) estate?.garden else null, radius, light, atmosphere?.deckTop, clockMs) || sky
@@ -919,8 +990,7 @@ class FilamentModelRenderer(
         val lotChanged = estate?.update(reveal,
             (exteriorOn || (state.gardenStage && (state.presentation == PresentationMode.DUSK ||
                 state.presentation == PresentationMode.CINEMATIC && state.weather.phase != com.buildplan.preview.presentation.SunPhase.DAY))) &&
-                Circuit.FENCE !in switchedOff, tint, lampLevels, state.presentation == PresentationMode.CINEMATIC &&
-                state.weather.sky == com.buildplan.preview.presentation.SkyCondition.SNOW, nowMs, instant, building) ?: false
+                Circuit.FENCE !in switchedOff, tint, lampLevels, nowMs, instant, building) ?: false
         val gardenChanged = gardenShown != reveal
         if (gardenChanged) {
             gardenShown = reveal
@@ -1017,6 +1087,8 @@ class FilamentModelRenderer(
         val old = wavingRoof
         val reset = if (old != null && old !== roof) wave(old, RoofRipple.REST) else false
         wavingRoof = if (progress == RoofRipple.REST) null else roof
+        // The snow on it takes the same fronts and keeps them a while longer.
+        if (progress != RoofRipple.REST) snow.waves.hear(roof.id, roof.bounds, if (target != null) waves.elapsed(now) else floatArrayOf(progress * RoofRipple.DURATION_MS), target != null)
         return wave(roof, progress, if (target != null) waves else null, now) || reset
     }
 
@@ -1339,8 +1411,18 @@ class FilamentModelRenderer(
         // touch coordinates start at the top-left.
         view.pick(x, viewportHeight - y, handler) picked@{ result ->
             if (entities !== model) return@picked onResult(PickOutcome.Unchanged)
-            val objectId = entities.objectIdOf(result.renderable)
-            val lamp = if (!exteriorOn) null else circuits.entries.firstOrNull { it.value.hit(result.renderable) }?.key
+            // Snow is nothing of its own: what it lies on was touched.
+            val snowed = snow.touched(result.renderable)
+            val touched = when (snowed) {
+                com.buildplan.preview.presentation.SnowPlace.GATE -> estate?.gateEntity ?: 0
+                com.buildplan.preview.presentation.SnowPlace.WICKET -> estate?.wicketEntity ?: 0
+                else -> result.renderable
+            }
+            val objectId = entities.objectIdOf(touched) ?: cameraAtTap?.takeIf { snowed != null }?.let { key ->
+                val ray = com.buildplan.preview.camera.TapRay.through(key.orbit, key.pose, ContentFrame.of(key.width, key.height, key.insets), x.toDouble(), y.toDouble(), key.width, key.height)
+                snow.ownerAt(result.renderable, ray.origin, ray.direction)
+            }
+            val lamp = if (!exteriorOn) null else circuits.entries.firstOrNull { it.value.hit(touched) }?.key
                 ?: cameraAtTap?.let { key ->
                     val plan = exterior ?: return@let null
                     if (objectId == null) return@let null
@@ -1350,8 +1432,8 @@ class FilamentModelRenderer(
                 }
             onResult(
                 when {
-                    estate?.gateHit(result.renderable) == true -> PickOutcome.Gate(result.renderable)
-                    exteriorOn && estate?.lampHit(result.renderable) == true -> PickOutcome.Light(Circuit.FENCE)
+                    estate?.gateHit(touched) == true -> PickOutcome.Gate(touched)
+                    exteriorOn && estate?.lampHit(touched) == true -> PickOutcome.Light(Circuit.FENCE)
                     lamp != null -> PickOutcome.Light(lamp, objectId)
                     objectId != null -> PickOutcome.Hit(objectId)
                     outline != null && result.renderable == outline -> PickOutcome.Unchanged
@@ -1386,6 +1468,13 @@ class FilamentModelRenderer(
     // -----------------------------------------------------------------------
 
     private fun releaseModel() {
+        snow.release()
+        snowKey = null
+        snowView = null
+        white = 0f
+        siteNow = null
+        siteKinds = null
+        tiles = emptyList()
         stages.release()
         stageParts = null
         shownLook = null
@@ -1479,6 +1568,7 @@ class FilamentModelRenderer(
         indirectLight?.let { engine.destroyIndirectLight(it) }
         skybox?.let { engine.destroySkybox(it) }
         stages.destroy()
+        snow.destroy()
         engine.destroyMaterial(opaqueMaterial)
         engine.destroyMaterial(translucentMaterial)
         airMaterial?.let { engine.destroyMaterial(it) }

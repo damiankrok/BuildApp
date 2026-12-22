@@ -43,9 +43,21 @@ class SceneryEntities private constructor(
     /** What the dog has to walk round ([DogWay.solids]). */
     var solids = FloatArray(0)
 
+    private var snow = 0f
+    private var share: (Double, Double) -> Float = { _, _ -> 0f }
+
+    /** Snow [depth] metres deep on open ground, of which [share] lies at a place: who walks there sinks in a little, not up to the neck. */
+    fun walkOn(depth: Float, share: (Double, Double) -> Float) {
+        if (depth == snow) return
+        snow = depth
+        this.share = share
+        placedClock = Long.MIN_VALUE
+    }
+
     private fun placement(item: SceneryItem, clockMs: Long): SceneryPlacement {
-        val at = Scenery.placementAt(item, clockMs)
-        return if (item.kind != SceneryKind.DOG || solids.isEmpty()) at else DogWay.around(item.motion, at, Scenery.placementAt(item, clockMs + 60), scenery.centreX, scenery.centreZ, solids)
+        val on = Scenery.placementAt(item, clockMs)
+        val at = if (item.kind != SceneryKind.DOG || solids.isEmpty()) on else DogWay.around(item.motion, on, Scenery.placementAt(item, clockMs + 60), scenery.centreX, scenery.centreZ, solids)
+        return if (snow == 0f || !item.moves) at else at.copy(y = at.y + snow * share(at.x, at.z) * TREAD)
     }
 
     /** The look's colours: the lawn is the look's own ground, the rest the scenery's palette in that look. */
@@ -109,6 +121,9 @@ class SceneryEntities private constructor(
     }
 
     companion object {
+        /** How much of the snow's depth carries a foot. */
+        private const val TREAD = 0.72
+
         fun build(engine: Engine, material: Material, scenery: Scenery): SceneryEntities {
             val instances = SceneryTone.entries.associateWith { material.createInstance() }
             val entities = IntArray(scenery.items.size)

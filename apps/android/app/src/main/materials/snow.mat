@@ -1,0 +1,254 @@
+// Snow lying on the house and its plot (`presentation.SnowCover`): one material for all of it, grown and melted by one
+// number. A vertex stands on the bare surface and says how far the snow carries it for every metre of depth, so the
+// mesh is uploaded once and a snowfall is a parameter:
+//
+//   custom0  = the way of the snow for a metre of depth, of 4: sideways (a lip leaning out), and how much it rises
+//   custom1  = x: what the place can carry (squared, of 8 m: a rail sheds the rest), y: the light that reaches it,
+//              z: the number of its owner, w: how level the surface under it is (the y of its normal)
+//   depth    = metres of snow on open ground
+//
+// The colour is a soft white whose shade is blue: snow scatters light, and what comes out where little goes in — under a
+// lip, at the foot of a wall — is the blue part of it. Its grain is a small unevenness of the surface; here and there a
+// crystal lies like a mirror and answers the sun (inside the light's own sum, so shadows and the hour put it out).
+// Crystals keep about two pixels at every distance, or they would only shimmer.
+//
+// Compiled twice (tools/compile-materials.sh): `snow` is opaque; `snowpatches` (-DPATCHES) leaves out what lies thinner
+// than a lumpy threshold, so the first snow comes in patches that grow together. It is drawn with only while there are
+// any, and while a wave of hopping tiles runs under the snow of a roof (`presentation.SnowWaves`):
+//
+//   wave, waveFronts = the direction in plan, the fronts (10000: none) and how high the highest tile hops — the very
+//              fronts `technical.mat` has, which run on in thought after they have left the roof
+//   waveHarm = metres a front runs in a second, how much of the snow it takes, and the owner's number
+//
+// The snow rides on the crest above every tile, breaks into lumps as it goes over, lies thin behind and fills again.
+material {
+    name : ${NAME},
+    shadingModel : lit,
+    customSurfaceShading : true,
+    blending : ${BLENDING},
+    maskThreshold : 0.5,
+    culling : back,
+    flipUV : false,
+    requires : [ tangents, custom0, custom1 ],
+    variables : [ lying ],
+    parameters : [
+        { type : float, name : depth },
+        // The pools of light under the fence lamps, as `technical` lays them on the lawn.
+        { type : sampler2d, name : lamps },
+        { type : float4, name : lampField },
+        { type : float3, name : lampColour },
+        { type : float, name : lampRadius },
+        // The look's own hand on it: at night less of the blue the moon and the sky give, or it would glow like ink.
+        { type : float3, name : hue },
+        { type : float4, name : wave },
+        { type : float4, name : waveFronts },
+        { type : float3, name : waveHarm }
+    ]
+}
+
+vertex {
+#if defined(PATCHES)
+    // How far past a front a place is, metres: the same winding line as the tiles' own (`technical.mat`).
+    highp float past(highp vec2 p, highp float front) {
+        highp vec2 way = materialParams.wave.xy;
+        highp float across = dot(p, way.yx);
+        return dot(p, way) - front + 1.36 * sin(1.08 * across + 0.19 * front) + 0.53 * sin(2.31 * across - 0.28 * front)
+            + 0.24 * sin(3.75 * across + 0.16 * front);
+    }
+    float scatter(highp vec2 p) { return 0.5 + 0.25 * sin(p.x * 4.1 + 1.7 * sin(p.y * 2.3)) + 0.25 * sin(p.y * 5.3 + 1.9 * sin(p.x * 3.1)); }
+
+    // x: how far from the nearest front, y: how much of the snow is left, 0..1.
+    vec2 waved(highp vec2 p) {
+        highp float near = 1e4;
+        float left = 1.0;
+        float some = scatter(p);
+        for (int i = 0; i < 5; ++i) {
+            highp float front = i == 0 ? materialParams.wave.z : materialParams.waveFronts[i - 1];
+            if (front > 9999.0) continue;
+            highp float d = past(p, front);
+            if (abs(d) < abs(near)) near = d;
+            float since = d / materialParams.waveHarm.x;
+            if (since > 0.0) left = min(left, 1.0 - materialParams.waveHarm.y * (0.86 + 0.22 * some) * smoothstep(0.0, 0.12, since)
+                * (1.0 - smoothstep(0.8, 6.4 + 3.2 * some, since)));
+        }
+        return vec2(near, left);
+    }
+#endif
+
+    void materialVertex(inout MaterialVertexInputs material) {
+        vec4 way = getCustom0() * 4.0;
+        vec4 mark = getCustom1();
+        float carries = mark.x * mark.x * 8.0;
+        float lies = carries * (1.0 - exp(-materialParams.depth / carries));
+        vec4 lying = vec4(0.0, mark.y, 0.0, 0.0);
+        float lift = 0.0;
+#if defined(PATCHES)
+        if (materialParams.wave.w > 0.0 && abs(mark.z * 255.0 - materialParams.waveHarm.z) < 0.5) {
+            highp vec2 p = getPosition().xz;
+            vec2 w = waved(p);
+            float reach = clamp((abs(w.x) - 0.46) / 1.44, 0.0, 1.0);
+            float crest = 0.5 + 0.5 * cos(3.14159265 * reach);
+            float high = materialParams.wave.w / max(mark.w, 0.3);
+            // Lumps go up unevenly, but none lower than the tiles under it.
+            lift = crest * high * (1.0 + 0.22 * scatter(p * 1.7 + 3.0) * smoothstep(-1.2, 0.0, w.x));
+            lies *= w.y;
+            float steep = -0.5 * 3.14159265 / 1.44 * sin(3.14159265 * reach) * high * sign(w.x);
+            material.worldNormal = normalize(material.worldNormal - vec3(materialParams.wave.x, 0.0, materialParams.wave.y) * steep * 0.6);
+            lying.z = 1.0;
+        }
+#endif
+        vec3 move = vec3(way.x, way.y + way.w, way.z) * lies;
+        move.y += lift;
+        material.worldPosition.xyz += mat3(getWorldFromModelMatrix()) * move;
+        lying.x = way.w * lies;
+        material.lying = lying;
+    }
+}
+
+fragment {
+#if defined(PATCHES)
+    // How far past a front a place is, metres: the same winding line as the tiles' own (`technical.mat`).
+    highp float past(highp vec2 p, highp float front) {
+        highp vec2 way = materialParams.wave.xy;
+        highp float across = dot(p, way.yx);
+        return dot(p, way) - front + 1.36 * sin(1.08 * across + 0.19 * front) + 0.53 * sin(2.31 * across - 0.28 * front)
+            + 0.24 * sin(3.75 * across + 0.16 * front);
+    }
+    float scatter(highp vec2 p) { return 0.5 + 0.25 * sin(p.x * 4.1 + 1.7 * sin(p.y * 2.3)) + 0.25 * sin(p.y * 5.3 + 1.9 * sin(p.x * 3.1)); }
+
+    // x: how far from the nearest front, y: how much of the snow is left, 0..1.
+    vec2 waved(highp vec2 p) {
+        highp float near = 1e4;
+        float left = 1.0;
+        float some = scatter(p);
+        for (int i = 0; i < 5; ++i) {
+            highp float front = i == 0 ? materialParams.wave.z : materialParams.waveFronts[i - 1];
+            if (front > 9999.0) continue;
+            highp float d = past(p, front);
+            if (abs(d) < abs(near)) near = d;
+            float since = d / materialParams.waveHarm.x;
+            if (since > 0.0) left = min(left, 1.0 - materialParams.waveHarm.y * (0.86 + 0.22 * some) * smoothstep(0.0, 0.12, since)
+                * (1.0 - smoothstep(0.8, 6.4 + 3.2 * some, since)));
+        }
+        return vec2(near, left);
+    }
+#endif
+
+#if defined(PATCHES)
+    // Lumps of broken snow: how far a place is from the crack beside it, of a lump's size.
+    float crack(highp vec2 p) {
+        highp vec2 i = floor(p);
+        vec2 f = p - i;
+        float first = 9.0; float second = 9.0;
+        for (int k = -1; k <= 1; ++k) for (int j = -1; j <= 1; ++j) {
+            highp vec2 c = vec2(float(j), float(k));
+            highp vec2 h = fract(sin(vec2(dot(i + c, vec2(127.1, 311.7)), dot(i + c, vec2(269.5, 183.3)))) * 43758.5453);
+            vec2 away = c + 0.15 + 0.7 * h - f;
+            float d = dot(away, away);
+            if (d < first) { second = first; first = d; } else if (d < second) second = d;
+        }
+        return sqrt(second) - sqrt(first);
+    }
+#endif
+
+    float chance(highp vec2 p) {
+        highp vec3 q = fract(vec3(p.xyx) * 0.1031);
+        q += dot(q, q.yzx + 33.33);
+        return fract((q.x + q.y) * q.z);
+    }
+
+    vec4 chances(highp vec4 a, highp float z) {
+        highp vec4 q = fract(a * 0.1031 + z * 0.0973);
+        q *= q + 33.33;
+        return fract((q + q) * q);
+    }
+
+    // Smooth lumps in space and how they slope: xyz the slope, w the height in 0..1. In space, because on a roof the
+    // same drawn from above would be pulled into streaks.
+    vec4 lumps(highp vec3 p) {
+        highp vec3 i = floor(p);
+        vec3 f = p - i;
+        vec3 u = f * f * (3.0 - 2.0 * f);
+        vec3 du = 6.0 * f * (1.0 - f);
+        highp vec4 row = i.x + i.y * 57.0 + vec4(0.0, 1.0, 57.0, 58.0);
+        vec4 lo = chances(row, i.z * 113.0);
+        vec4 hi = chances(row, (i.z + 1.0) * 113.0);
+        vec4 m = mix(lo, hi, u.z);
+        vec4 d = hi - lo;
+        vec2 x = mix(m.xz, m.yw, u.x);
+        vec2 dx = m.yw - m.xz;
+        vec2 dz = mix(d.xz, d.yw, u.x);
+        return vec4(du.x * mix(dx.x, dx.y, u.y), du.y * (x.y - x.x), du.z * mix(dz.x, dz.y, u.y), mix(x.x, x.y, u.y));
+    }
+
+    void material(inout MaterialInputs material) {
+        highp vec3 p = getUserWorldPosition();
+        vec3 n = normalize(getWorldGeometricNormalVector());
+        float pixel = max(length(fwidth(p)), 1e-5);
+        float light = variable_lying.y;
+
+        // Wind over it, then the grain; each only while a pixel can show it.
+        vec3 slope = lumps(p.zyx * 1.35 + p.xzy * 0.4).zyx * 0.10;
+        float wide = 1.0 - smoothstep(0.02, 0.07, pixel);
+        float fine = 1.0 - smoothstep(0.004, 0.016, pixel);
+        if (wide > 0.0) slope += lumps(p * 7.0).xyz * 0.075 * wide;
+        if (fine > 0.0) slope += lumps(p * 43.0).xyz * 0.075 * fine;
+        material.normal = normalize(normalize(n - (slope - n * dot(slope, n))) * getWorldTangentFrame());
+        prepareMaterial(material);
+
+        // What the sky lights is blue; the sun's own part is in the shading below.
+        material.baseColor = vec4(mix(vec3(0.54, 0.70, 0.93), vec3(0.85, 0.91, 0.985), smoothstep(0.35, 1.0, light)) * materialParams.hue, 1.0);
+#if defined(PATCHES)
+        float lumpy = 0.62 * lumps(vec3(p.xz * 2.7, 1.5)).w + 0.27 * lumps(vec3(p.xz * 9.5, 5.5)).w + 0.11 * lumps(vec3(p.xz * 31.0, 9.5)).w;
+        material.baseColor.a = clamp((variable_lying.x - lumpy * 0.047 + 0.006) * 160.0 + 0.5, 0.0, 1.0);
+        if (variable_lying.z > 0.5) {
+            vec2 w = waved(p.xz);
+            // Open on the crest, not everywhere alike; behind it the lumps have fallen back and run into one another.
+            float open = smoothstep(-1.2, -0.1, w.x) * smoothstep(4.6, 0.9, w.x);
+            if (open > 0.0) {
+                vec4 bent = lumps(vec3(p.xz * 1.9, 3.5));
+                open *= 0.35 + 0.65 * smoothstep(0.35, 0.65, bent.w);
+                float gap = crack(p.xz * 2.1 + 0.42 * bent.xy + 0.10 * lumps(p * 9.0).xy);
+                material.baseColor.a = min(material.baseColor.a, clamp((gap - 0.12 * open) * 14.0 + 0.5, 0.0, 1.0));
+                material.baseColor.rgb *= mix(vec3(1.0), vec3(0.62, 0.76, 0.93), open * (1.0 - smoothstep(0.05, 0.32, gap)));
+            }
+        }
+#endif
+        material.roughness = 0.9;
+        material.metallic = 0.0;
+        material.reflectance = 0.25;
+        material.ambientOcclusion = 0.35 + 0.65 * light;
+
+        if (materialParams.lampRadius > 0.0) {
+            highp vec2 uv = (p.xz - materialParams.lampField.xy) * materialParams.lampField.zw;
+            float d = texture(materialParams_lamps, uv).r / materialParams.lampRadius;
+            float pool = (1.0 - smoothstep(0.10, 1.0, d)) / (1.0 + 2.8 * d * d);
+            material.emissive = vec4(materialParams.lampColour * (0.20 * pool * max(0.0, 0.3 + 0.7 * n.y)), 0.0);
+        }
+    }
+
+    // Light goes into snow and comes out beside where it went in: a face turned from the sun stays lighter than a stone
+    // would, and bluer. No sheen; only the crystals mirror the sun, a few, each with a face of its own.
+    vec3 surfaceShading(const MaterialInputs materialInputs, const ShadingData shadingData, const LightData lightData) {
+        // Nothing at all where the face turns away: the engine asks for no shadow there, and a line would be drawn.
+        float straight = max(dot(getWorldNormalVector(), lightData.l), 0.0);
+        float soft = straight * (1.34 - 0.34 * straight);
+        vec3 lit = mix(vec3(0.74, 0.88, 1.0), vec3(0.98, 0.985, 1.0), smoothstep(0.0, 0.5, soft)) * materialParams.hue * (soft * 0.355);
+
+        highp vec3 p = getUserWorldPosition();
+        highp vec2 q = p.xz + p.y * vec2(0.31, 0.37);
+        float pixel = max(length(fwidth(q)), 1e-5);
+        // The size of a crystal's cell goes in steps of two with the distance.
+        highp float cell = 0.006 * exp2(ceil(max(log2(pixel * 2.2 / 0.006), 0.0)));
+        highp vec2 at = floor(q / cell);
+        if (straight > 0.0 && chance(at + 7.0) > 0.93) {
+            float turn = chance(at + 91.0) * 6.2832;
+            float tip = chance(at + 43.0) * 0.8;
+            vec3 face = normalize(vec3(cos(turn) * tip, 1.0, sin(turn) * tip));
+            float mirror = smoothstep(0.985, 0.999, dot(face, normalize(getWorldViewVector() + lightData.l)));
+            float inside = 1.0 - smoothstep(0.12, 0.42, length(q / cell - at - 0.5));
+            lit += vec3(1.0, 0.98, 0.94) * (mirror * inside * 1.1);
+        }
+        return lit * lightData.colorIntensity.rgb * (lightData.colorIntensity.w * lightData.attenuation * lightData.visibility);
+    }
+}

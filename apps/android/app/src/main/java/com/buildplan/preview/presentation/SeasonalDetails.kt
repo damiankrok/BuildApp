@@ -7,60 +7,27 @@ import com.buildplan.preview.scene.ModelScene
 import com.buildplan.preview.scene.SceneObject
 import kotlin.math.*
 
-/** Display geometry only. Keep the owner so a cutaway never leaves a floating cap or guard. */
+/** The guard round the opening of a stair: display geometry only, kept with the slab it stands on. */
 internal class SeasonalDetails(scene: ModelScene) {
-    val snow = mutableMapOf<String, List<Vec3>>()
     val guards = mutableMapOf<String, MutableList<Vec3>>()
 
     init {
         val slabs = scene.objects.filter { o -> o.parts.any { it.part == GeometryPart.SLAB } }
         for (obj in scene.objects) {
-            val covered = obj.parts.any { it.part == GeometryPart.TERRACE_COVER }
-            val top = mutableListOf<Vec3>()
-            val boundary = mutableMapOf<Pair<Vec3,Vec3>, Double>()
-            fun edge(a: Vec3, b: Vec3, lift: Double) {
-                if (boundary.remove(b to a) == null) boundary[a to b] = lift
-            }
             var stairs = Bounds.EMPTY
             var landing = Bounds.EMPTY
             val v = obj.positions
             fun point(i: Int) = Vec3(v[3*i].toDouble(), v[3*i+1].toDouble(), v[3*i+2].toDouble())
-            for (p in obj.parts) {
-                val rise = when (p.part) {
-                    GeometryPart.ROOF, GeometryPart.ROOF_PLANE -> 0.175
-                    GeometryPart.BALCONY, GeometryPart.TERRACE_COVER, GeometryPart.PLATFORM -> 0.055
-                    GeometryPart.TERRACE -> if (covered) continue else 0.055
-                    GeometryPart.STAIR_STEP -> 0.0
-                    else -> continue
-                }
-                for (i in p.first until p.first + p.count step 3) {
-                    val a = point(i)
-                    val b = point(i+1)
-                    val c = point(i+2)
-                    val n = (b-a) cross (c-a)
-                    if (n.y <= 0.38 * n.length) continue
-                    if (rise == 0.0) {
-                        val tread = Bounds.around(a).union(Bounds.around(b)).union(Bounds.around(c))
-                        stairs = stairs.union(tread)
-                        if (landing.isEmpty || a.y > landing.max.y + 0.025) landing = tread
-                        else if (abs(a.y - landing.max.y) < 0.025) landing = landing.union(tread)
-                        continue
-                    }
-                    val lift = if (rise > 0.1 && n.y > n.length * 0.998) 0.093 else rise
-                    val up = Vec3.UP * lift
-                    top.add(a+up); top.add(b+up); top.add(c+up)
-                    edge(a,b,lift); edge(b,c,lift); edge(c,a,lift)
-                }
-            }
-            if (top.isNotEmpty()) {
-                // Skirts only along external edges, including around openings.
-                for ((pair, lift) in boundary) {
-                    val (a,b) = pair
-                    val up = Vec3.UP * lift
-                    top.add(a); top.add(b); top.add(b+up)
-                    top.add(a); top.add(b+up); top.add(a+up)
-                }
-                snow[obj.id] = top
+            for (p in obj.parts) if (p.part == GeometryPart.STAIR_STEP) for (i in p.first until p.first + p.count step 3) {
+                val a = point(i)
+                val b = point(i+1)
+                val c = point(i+2)
+                val n = (b-a) cross (c-a)
+                if (n.y <= 0.38 * n.length) continue
+                val tread = Bounds.around(a).union(Bounds.around(b)).union(Bounds.around(c))
+                stairs = stairs.union(tread)
+                if (landing.isEmpty || a.y > landing.max.y + 0.025) landing = tread
+                else if (abs(a.y - landing.max.y) < 0.025) landing = landing.union(tread)
             }
             if (!stairs.isEmpty && stairs.size.y > 0.7) {
                 val floor = slabs.filter {

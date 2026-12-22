@@ -247,6 +247,7 @@ internal class BuildStages(private val engine: Engine, private val scene: Scene,
     private var painted: PresentationLook? = null
     private var paintedMode: PresentationMode? = null
     private var paintedKey = 0
+    private var whiteNow = 0f
     private var frame: SiteFrame? = null
     private var laid = 0
 
@@ -256,9 +257,9 @@ internal class BuildStages(private val engine: Engine, private val scene: Scene,
     /**
      * Show the plot as [now] has it. [onGround]: the look lays a ground, so the earth takes its place and the pit has a
      * lid; without one the pit stands alone as a tray. [warm]: everything is drawn a hair high under the ground, so
-     * nothing has to be compiled while the site is being dug. True when a frame is needed.
+     * nothing has to be compiled while the site is being dug. [white]: how much snow lies on what the snow itself leaves bare. True when a frame is needed.
      */
-    fun site(site: BuildSite?, now: SiteFrame?, state: BuildState?, onGround: Boolean, mode: PresentationMode, look: PresentationLook, snow: Boolean, night: Boolean, warm: Boolean): Boolean {
+    fun site(site: BuildSite?, now: SiteFrame?, state: BuildState?, onGround: Boolean, mode: PresentationMode, look: PresentationLook, white: Float, night: Boolean, warm: Boolean): Boolean {
         val ground = site != null && now != null && onGround && mode.showsScenery && (!now.garden || state?.lawn == false)
         val pit = site != null && now != null && now.open
         val slab = site?.slab != null && now != null && (state != null || !now.garden) && now.at > 3f
@@ -279,12 +280,17 @@ internal class BuildStages(private val engine: Engine, private val scene: Scene,
             Pieces(site).also { pieces = it }
         }
         // Asked every frame: nothing is made here while the site stands still.
-        val key = (if (snow) 1 else 0) or (if (night) 2 else 0)
+        val key = if (night) 1 else 0
         val repaint = look !== painted || mode != paintedMode || key != paintedKey
-        if (!repaint && now == frame && wanted == laid) return false
+        val whiter = white != whiteNow
+        if (repaint || whiter) {
+            whiteNow = white
+            for (s in made.soils) s.setParameter("snow", white)
+        }
+        if (!repaint && now == frame && wanted == laid) return whiter
         if (repaint) {
             painted = look; paintedMode = mode; paintedKey = key
-            paint(made, mode, look, snow, night)
+            paint(made, mode, look, night)
         }
         frame = now
         laid = wanted
@@ -301,14 +307,13 @@ internal class BuildStages(private val engine: Engine, private val scene: Scene,
         return true
     }
 
-    private fun paint(p: Pieces, mode: PresentationMode, look: PresentationLook, snow: Boolean, night: Boolean) {
+    private fun paint(p: Pieces, mode: PresentationMode, look: PresentationLook, night: Boolean) {
         val plain = !drawsMaterials(mode)
         // A look that draws no materials gets its own ground's grey, or one a step from its backdrop.
         val tone = look.ground ?: FloatArray(3) { look.background[it] * 1.5f + 0.06f }
         for (s in p.soils) {
             s.setParameter("grass", tone[0], tone[1], tone[2])
             s.setParameter("plain", tone[0], tone[1], tone[2], if (plain) 1f else 0f)
-            s.setParameter("snow", if (snow) 1f else 0f)
             if (mode == PresentationMode.FAIRYTALE) s.setParameter("hue", 1.12f, 1f, 0.86f)
             else if (night) s.setParameter("hue", 2.1f, 2.1f, 2.3f) else s.setParameter("hue", 1f, 1f, 1f)
         }
