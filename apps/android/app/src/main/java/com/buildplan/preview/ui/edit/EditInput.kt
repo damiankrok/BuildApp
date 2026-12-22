@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -40,6 +41,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -185,7 +187,7 @@ internal fun ColourPage(session: EditSession, key: String) {
 private fun Strip(name: String, at: Float, colours: List<Color>, spoken: String, onMove: (Float) -> Unit, onLift: () -> Unit) {
     val ink = glassInk()
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
-        Text(name, Modifier.widthIn(min = 78.dp), color = glassInk(), style = MaterialTheme.typography.labelLarge, maxLines = 1)
+        Text(name, Modifier.width(78.dp * LocalDensity.current.fontScale), color = glassInk(), style = MaterialTheme.typography.labelLarge, maxLines = 1)
         Box(Modifier.weight(1f).height(Sizes.touch).semantics {
             contentDescription = name
             stateDescription = spoken

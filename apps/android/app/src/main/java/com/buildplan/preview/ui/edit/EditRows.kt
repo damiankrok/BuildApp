@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -205,10 +206,12 @@ private fun ChoiceRow(session: EditSession, sheet: EditSheet, p: EditParam, alon
         if (!alone) Text(name, Modifier.clearAndSetSemantics { }, color = glassMuted(), style = MaterialTheme.typography.labelLarge)
         Row(Modifier.fillMaxWidth().fadeContentPastEnd(scroll, alsoBefore = true).horizontalScroll(scroll).selectableGroup()) {
             val colour = if (p.key == "finish") sheet.params.firstOrNull { it.key == "colour" }?.let(session::shown)?.word?.let(EditColours::parse)?.let(EditColours::of) else null
+            // Wide enough for the longest single word under a picture, at any type size.
+            val wide = 86.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.4f)
             for ((i, o) in p.options.withIndex()) {
                 val on = o == p.word
                 val label = optionWord(p.key, o)
-                Column(Modifier.widthIn(min = 74.dp).width(80.dp).onPlaced { places[i] = it.positionInParent().x.toInt() }.clip(RoundedCornerShape(14.dp))
+                Column(Modifier.width(wide).onPlaced { places[i] = it.positionInParent().x.toInt() }.clip(RoundedCornerShape(14.dp))
                     .selectable(on, role = Role.RadioButton) { if (!on) session.set(p.key, JsonPrimitive(o)) }.semantics { contentDescription = "$name: $label" }.padding(horizontal = 4.dp, vertical = 5.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     val accent = glassAction()

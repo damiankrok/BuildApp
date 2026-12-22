@@ -417,7 +417,7 @@ private fun AddPage(session: EditSession, page: EditPage.Add) {
 
 @Composable
 private fun AddTile(code: String, onClick: () -> Unit) {
-    Column(Modifier.width(78.dp).clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 3.dp, vertical = 5.dp),
+    Column(Modifier.width(79.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.3f)).clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 2.dp, vertical = 5.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Box(Modifier.background(glassFill(), RoundedCornerShape(12.dp)).padding(horizontal = 7.dp, vertical = 5.dp)) {
             EditDrawingView(EditDrawings.addition(code) ?: UNKNOWN, Modifier.width(54.dp))
