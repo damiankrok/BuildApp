@@ -325,22 +325,27 @@ private fun DrawScope.drawSkyGlyph(sky: SkyCondition?, at: Offset, box: Float, i
     }
 }
 
-private val skyStops: List<SkyCondition?> = SkyCondition.entries + null
+internal val skyStops: List<SkyCondition?> = SkyCondition.entries + null
+
+/** The stop the weather slider stands at. */
+internal fun ClimateSettings.stop() = if (live) skyStops.lastIndex else skyStops.indexOf(manual)
 
 /** One line through the weathers; the last stop is the weather outside. It snaps, and says each stop under its mark. */
 @Composable
 private fun WeatherSlider(settings: ClimateSettings, modifier: Modifier) {
     val view = LocalView.current
-    val at = if (settings.live) skyStops.lastIndex else skyStops.indexOf(settings.manual)
+    val at = settings.stop()
     val motion = LocalMotionPolicy.current
     var finger by remember { mutableStateOf<Float?>(null) }
     val knob = animateFloatAsState(finger ?: at.toFloat(), if (finger != null) snap() else motion.settle(), label = "weatherKnob")
+    // Read where the slider stands when the finger asks, never from the composition the gesture began in.
     fun choose(i: Int) {
-        if (i == at) return
+        if (i == settings.stop()) return
         view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
         skyStops[i]?.let(settings::choose) ?: settings.follow()
     }
-    val pick by rememberUpdatedState(::choose)
+    // A lambda, not `::choose`: two references to one local function are equal whatever they captured, so the first stays for good.
+    val pick by rememberUpdatedState<(Int) -> Unit> { choose(it) }
     val label = stringResource(R.string.climate_preview)
     val names = skyStops.map { stringResource(it?.label() ?: R.string.climate_live) }
     val ink = glassInk()
@@ -530,7 +535,7 @@ private fun SnowSlider(settings: ClimateSettings, modifier: Modifier) {
         if (next != settings.cover) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
         settings.lay(next, done)
     }
-    val send by rememberUpdatedState(::push)
+    val send by rememberUpdatedState<(Float, Boolean) -> Unit> { at, done -> push(at, done) }
     val accent = glassAction()
     val empty = glassFill()
     val line = glassLine()
