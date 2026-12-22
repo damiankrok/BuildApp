@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.setText
 import androidx.compose.ui.semantics.role
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.error
@@ -389,39 +390,63 @@ private fun CardContent(costs: CostsViewModel, draft: CostDraft, book: com.build
     val choices = costs.choices
     val custom = book.customCategories
     val categoryName = draft.categoryKey?.let { categoryLabel(it, custom) }.orEmpty()
-    // K1.8: the keyboard put away (Back) puts the typing away too: a field left focused under a hidden keyboard brought
-    // the keyboard back at the next tap anywhere on the card (seen in K1.7 and K1.8 after choosing a category).
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
-    var pad by rememberSaveable(draft) { mutableStateOf(draft.editing == null) }
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    // 1415: the card's own keyboard. A new cost opens on the amount's pad, as before.
+    val desk = rememberSaveable(draft, saver = keyDeskSaver(draft)) {
+        KeyDesk(draft, start = if (draft.editing == null) KeyTarget.AMOUNT else null, replacing = draft.editing != null && draft.amountText.isNotEmpty())
+    }
+    val dock = remember(desk) { KeyDockState(open = desk.target != null) }
+    val aids = rememberKeyAids()
+    val preference = remember(context) { KeyPreference(context) }
+    val systemChosen = desk.systemAsked || preference.system
+    val system = systemChosen || aids.needSystem
+    val typing = CardTyping(desk, dock, system, onBuiltIn = if (aids.needSystem) null else { { desk.systemAsked = false; preference.system = false } })
+    WatchClipboard(desk)
+    val labels = CostCatalog.BUILT_IN.map { categoryLabel(it) } + custom.map { it.label }
+    LaunchedEffect(desk, book, labels) {
+        desk.words = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { KeyWords(book.recentNames(), labels) }
+    }
     var picker by rememberSaveable(draft) { mutableStateOf<CostPicker?>(null) }
     fun showPicker(next: CostPicker?) {
-        pad = false
+        desk.close()
         focusManager.clearFocus()
-        picker = if (picker == next) null else next
+        val opens = picker != next
+        if (opens && next == CostPicker.CATEGORY) desk.clear(KeyTarget.SEARCH)
+        picker = if (opens) next else null
     }
-    androidx.activity.compose.BackHandler(enabled = live && pad) { pad = false }
     androidx.activity.compose.BackHandler(enabled = picker != null) { showPicker(null) }
-    // Up or down, not how far: the keyboard's slide must not compose the card again at every frame.
+    // Back folds the pad away first.
+    androidx.activity.compose.BackHandler(enabled = live && desk.target != null) { desk.close() }
+    // The caret goes with the pad: none is left blinking in a field nothing writes into.
+    LaunchedEffect(desk.target) {
+        if (!system && (desk.target == null || desk.target == KeyTarget.AMOUNT)) focusManager.clearFocus()
+    }
+    // The system's keyboard, where the owner has it. Up or down, not how far: its slide must not compose the card again
+    // at every frame. K1.8: put away (Back), it puts the typing away too — a field left focused under a hidden keyboard
+    // brought it back at the next tap anywhere on the card.
     val imeInset = WindowInsets.ime
     val imeDensity = LocalDensity.current
     val imeUp by remember(imeInset, imeDensity) { androidx.compose.runtime.derivedStateOf { imeInset.getBottom(imeDensity) > 0 } }
     var imeWasUp by remember { mutableStateOf(imeUp) }
-    LaunchedEffect(draft) {
-        if (pad) {
-            focusManager.clearFocus()
-            keyboard?.hide()
-        }
-    }
+    LaunchedEffect(draft) { if (!system || desk.target != null) keyboard?.hide() }
     LaunchedEffect(imeUp) {
-        if (imeUp && !imeWasUp) pad = false
-        if (imeWasUp && !imeUp) focusManager.clearFocus()
+        if (system) {
+            if (imeUp && !imeWasUp) desk.close()
+            if (imeWasUp && !imeUp) focusManager.clearFocus()
+        }
         imeWasUp = imeUp
     }
     val title = stringResource(if (draft.editing != null) R.string.costs_entry_edit else R.string.costs_entry_new)
     val every = remember(custom) { CostCatalog.ordered(emptyList(), custom) }
     val fields = remember { HashMap<CostPicker, androidx.compose.ui.layout.LayoutCoordinates>() }
     var card by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
+    KeyDock(desk, dock, spoken = aids.accessibility, onSystem = { always ->
+        desk.systemAsked = true
+        if (always) preference.system = true
+        desk.close()
+    }) {
     Box(Modifier.fillMaxWidth().onGloballyPositioned { card = it }) {
     Column(Modifier.fillMaxWidth().semantics { paneTitle = title }) {
         val scroll = rememberScrollState()
@@ -434,31 +459,17 @@ private fun CardContent(costs: CostsViewModel, draft: CostDraft, book: com.build
                 .padding(top = Space.m, bottom = Space.s),
             verticalArrangement = Arrangement.spacedBy(Space.s),
         ) {
-            AmountField(draft, pad) {
-                focusManager.clearFocus()
+            AmountField(draft, desk.target == KeyTarget.AMOUNT, Modifier.keyAnchor(dock, KeyTarget.AMOUNT)) {
                 keyboard?.hide()
                 picker = null
-                pad = !pad
+                if (desk.target == KeyTarget.AMOUNT) desk.close() else desk.open(KeyTarget.AMOUNT)
+                if (system) focusManager.clearFocus()
             }
-            if (pad) AmountPad(draft) { pad = false }
-            NameLine(draft, remember(book, draft.name) { book.nameSuggestions(draft.name) })
+            NameLine(draft, book, typing)
             val recent = remember(book) { book.recentCategoryKeys().mapNotNull(every.associateBy { it.key }::get) }
             ClassificationSection(costs, draft, recent, every, picker, ::showPicker, fields::put)
             TargetSection(draft, choices)
-            if (draft.shares.size >= 2 && draft.amount != null) {
-                val parts = draft.splitAmounts
-                Column(Modifier.fillMaxWidth().clearAndSetSemantics { }, verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-                    draft.shares.forEachIndexed { index, share ->
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                            Box(Modifier.size(8.dp).background(RoomColors.of(index), CircleShape))
-                            Text(roomLabel(share.room, choices), Modifier.weight(1f), color = Palette.InkMutedOnGlass,
-                                style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text(MoneyText.format(parts[index]), color = Palette.Ink,
-                                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"))
-                        }
-                    }
-                }
-            }
+            SplitAmounts(draft, choices)
             val motion = LocalMotionPolicy.current
             val more = remember { BringIntoViewRequester() }
             var previouslyOpen by remember(draft) { mutableStateOf(draft.moreOpen) }
@@ -469,24 +480,18 @@ private fun CardContent(costs: CostsViewModel, draft: CostDraft, book: com.build
             androidx.compose.animation.AnimatedVisibility(visible = draft.moreOpen, enter = motion.foldEnter(), exit = motion.foldExit()) {
                 Column(Modifier.bringIntoViewRequester(more).padding(top = Space.xs)) {
                     Box(Modifier.fillMaxWidth().height(1.dp).background(Palette.GlassRimLow))
-                    Box(Modifier.padding(top = Space.m)) { MoreSection(draft) }
+                    Box(Modifier.padding(top = Space.m)) { MoreSection(draft, typing) }
                 }
             }
         }
-        val overLimit = draft.amount?.let { !book.fits(it, draft.editing) } == true
-        val hint = when {
-            overLimit -> R.string.costs_limit
-            draft.amountInvalid -> R.string.costs_amount_invalid
-            draft.amount == null -> R.string.costs_missing_amount
-            draft.categoryKey == null -> R.string.costs_missing_category
-            draft.target == null -> R.string.costs_missing_target
-            draft.quantityInvalid -> R.string.costs_quantity_invalid
-            else -> null
-        }
-        if (hint != null) Text(stringResource(hint),
+        // Derived: a figure or a letter composes the card's foot only when the hint or "Zapisz" changes with it.
+        val hint by remember(draft, book) { derivedStateOf { cardHint(draft, book) } }
+        val wrong by remember(draft, book) { derivedStateOf { hint == R.string.costs_limit || draft.amountInvalid || draft.quantityInvalid } }
+        val canSave by remember(draft) { derivedStateOf { draft.canSave } }
+        hint?.let { words -> Text(stringResource(words),
             modifier = Modifier.padding(horizontal = Space.l, vertical = Space.xs).semantics { liveRegion = LiveRegionMode.Polite },
             style = MaterialTheme.typography.bodySmall,
-            color = if (overLimit || draft.amountInvalid || draft.quantityInvalid) Palette.Error else Palette.InkMutedOnGlass)
+            color = if (wrong) Palette.Error else Palette.InkMutedOnGlass) }
         // The actions, outside the scroll: always in reach, also over the keyboard. A hairline says where the scroll ends.
         Box(Modifier.fillMaxWidth().height(1.dp).background(Palette.GlassRimLow))
         Row(
@@ -507,7 +512,7 @@ private fun CardContent(costs: CostsViewModel, draft: CostDraft, book: com.build
             InkButton(
                 stringResource(R.string.costs_save),
                 onClick = { costs.saveDraft(categoryName) },
-                enabled = hint == null && draft.canSave && !costs.readOnly,
+                enabled = hint == null && canSave && !costs.readOnly,
                 // On glass a disabled action is an outline, not a dark hole in the pane.
                 disabledContainer = Color.Transparent,
                 disabledBorder = Palette.RuleEmpty,
@@ -521,11 +526,55 @@ private fun CardContent(costs: CostsViewModel, draft: CostDraft, book: com.build
             val on = card
             if (field?.isAttached != true || on?.isAttached != true) 0
             else on.localPositionOf(field, Offset(0f, field.size.height.toFloat())).y.roundToInt() + 4
-        }, close = { showPicker(null) }) { kind ->
-            if (kind == CostPicker.CATEGORY) CategoryList(costs, draft, every) { category -> draft.chooseCategory(category); showPicker(null) }
+        }, room = { if (desk.shown == KeyTarget.SEARCH) (dock.pad * dock.progress).roundToInt() else 0 }, close = { showPicker(null) }) { kind ->
+            if (kind == CostPicker.CATEGORY) CategoryList(costs, draft, every, typing) { category -> draft.chooseCategory(category); showPicker(null) }
             else ClassificationOptions(draft, every.firstOrNull { it.key == draft.categoryKey }, kind) { showPicker(null) }
         }
     }
+    }
+    }
+}
+
+/** Which keyboard the card's fields are written with, and where its pad comes from. */
+private class CardTyping(val desk: KeyDesk, val dock: KeyDockState, val system: Boolean, val onBuiltIn: (() -> Unit)?)
+
+/** The pad and its field outlive a turned phone; the texts and carets do so in the draft. */
+private fun keyDeskSaver(draft: CostDraft) = androidx.compose.runtime.saveable.listSaver<KeyDesk, Any?>(
+    save = { listOf(it.target?.name, it.replaceAmount, it.systemAsked, it.search.text.toString()) },
+    restore = { saved ->
+        KeyDesk(draft, (saved[0] as String?)?.let(KeyTarget::valueOf), saved[1] as Boolean).also { desk ->
+            desk.systemAsked = saved[2] as Boolean
+            desk.search.setTextAndPlaceCursorAtEnd(saved[3] as String)
+        }
+    },
+)
+
+/** What still keeps the cost from being saved, in words; null when nothing does. */
+private fun cardHint(draft: CostDraft, book: com.buildplan.preview.costs.CostBook): Int? = when {
+    draft.amount?.let { !book.fits(it, draft.editing) } == true -> R.string.costs_limit
+    draft.amountInvalid -> R.string.costs_amount_invalid
+    draft.amount == null -> R.string.costs_missing_amount
+    draft.categoryKey == null -> R.string.costs_missing_category
+    draft.target == null -> R.string.costs_missing_target
+    draft.quantityInvalid -> R.string.costs_quantity_invalid
+    else -> null
+}
+
+/** Each chosen room's part of the amount, once there are two rooms and an amount. */
+@Composable
+private fun SplitAmounts(draft: CostDraft, choices: CostTargetChoices) {
+    if (draft.shares.size < 2 || draft.amount == null) return
+    val parts = draft.splitAmounts
+    Column(Modifier.fillMaxWidth().clearAndSetSemantics { }, verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+        draft.shares.forEachIndexed { index, share ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                Box(Modifier.size(8.dp).background(RoomColors.of(index), CircleShape))
+                Text(roomLabel(share.room, choices), Modifier.weight(1f), color = Palette.InkMutedOnGlass,
+                    style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(MoneyText.format(parts[index]), color = Palette.Ink,
+                    style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"))
+            }
+        }
     }
 }
 
@@ -603,7 +652,7 @@ private fun MoreToggle(draft: CostDraft, compact: Boolean, modifier: Modifier = 
  * measured, never focus); wrong, the error colour beside a caution mark and words.
  */
 @Composable
-private fun DimensionLine(focused: Boolean, error: Boolean, ticks: Boolean, modifier: Modifier = Modifier) {
+internal fun DimensionLine(focused: Boolean, error: Boolean, ticks: Boolean, modifier: Modifier = Modifier) {
     val color = when {
         error -> Palette.Error
         focused -> Palette.Ink
@@ -624,7 +673,7 @@ private fun DimensionLine(focused: Boolean, error: Boolean, ticks: Boolean, modi
 
 /** Under a field gone wrong: a caution mark and a short example of what fits — never a red paragraph. */
 @Composable
-private fun FieldProblem(text: String, modifier: Modifier = Modifier) {
+internal fun FieldProblem(text: String, modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
         Icon(ShellIcons.caution, contentDescription = null, tint = Palette.Error, modifier = Modifier.size(14.dp))
         Text(text, style = MaterialTheme.typography.labelMedium, color = Palette.Error, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -638,7 +687,7 @@ private fun FieldProblem(text: String, modifier: Modifier = Modifier) {
  * its own). The number keypad; only figures and one comma get in, at most two places after it. No outlined box.
  */
 @Composable
-private fun AmountField(draft: CostDraft, focused: Boolean, toggle: () -> Unit) {
+private fun AmountField(draft: CostDraft, focused: Boolean, modifier: Modifier = Modifier, toggle: () -> Unit) {
     val label = stringResource(R.string.costs_amount)
     val problem = stringResource(R.string.costs_amount_invalid)
     val unit = MoneyText.symbol(draft.currency)
@@ -646,7 +695,8 @@ private fun AmountField(draft: CostDraft, focused: Boolean, toggle: () -> Unit) 
     val shown = groupAmount(draft.amountText).ifEmpty { "0" }
     val measurer = rememberTextMeasurer()
     val baseSize = amountSize(shown.length)
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+    val caret = rememberCaret(focused, draft.amountText)
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
         BoxWithConstraints(Modifier.weight(1f).heightIn(min = with(LocalDensity.current) { 44.sp.toDp() }), contentAlignment = Alignment.CenterStart) {
             // Reserve room for the unit even when Android scrolls a very long amount under the cursor.
             // Use the real width left by the date (including its year) and the user's current font scale.
@@ -677,7 +727,9 @@ private fun AmountField(draft: CostDraft, focused: Boolean, toggle: () -> Unit) 
                 }, verticalArrangement = Arrangement.Center) {
                 Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                     Text(shown, style = style, color = if (draft.amountText.isEmpty()) Palette.InkMutedOnGlass else Palette.Ink,
-                        maxLines = 1, modifier = Modifier.widthIn(max = limit))
+                        maxLines = 1, modifier = Modifier.widthIn(max = limit).drawBehind {
+                            if (caret.value) drawRect(Palette.Accent, Offset(size.width + 2.dp.toPx(), size.height * 0.14f), Size(2.dp.toPx(), size.height * 0.72f))
+                        })
                     Text(unit, style = Measure.amountUnit, color = Palette.InkMutedOnGlass, maxLines = 1,
                         modifier = Modifier.offset(y = -unitLift))
                     if (showGross) Text(gross, style = MaterialTheme.typography.labelMedium,
@@ -703,38 +755,18 @@ internal fun amountKey(raw: String, key: Char, currency: CurrencyCode): String {
     return if (Money.parse(next, currency) == null) raw else amountInput(next, currency)
 }
 
+/** The caret after the amount while its pad is up: half a second on, half off, on again with every key; no frames between. */
 @Composable
-private fun AmountPad(draft: CostDraft, close: () -> Unit) {
-    var replace by rememberSaveable(draft) { mutableStateOf(draft.editing != null && draft.amountText.isNotEmpty()) }
-    val back = stringResource(R.string.amount_backspace)
-    val comma = stringResource(R.string.amount_comma)
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        for (row in listOf("123","456","789",",0⌫")) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                for (key in row) {
-                    val label = when (key) { '⌫' -> back; ',' -> comma; else -> key.toString() }
-                    Box(Modifier.weight(1f).heightIn(min = Sizes.touch)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Palette.Ink.copy(alpha = if (key.isDigit()) 0.085f else 0.035f))
-                        .clickable(role = Role.Button) {
-                            val raw = if (replace && key != '⌫') "" else draft.amountText
-                            draft.amountText = amountKey(raw, key, draft.currency)
-                            replace = false
-                        }.semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
-                        Text(key.toString(), color = if (key.isDigit()) Palette.Ink else Palette.Accent,
-                            style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
-                            modifier = Modifier.clearAndSetSemantics { })
-                    }
-                }
-            }
-        }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            if (replace) Text(stringResource(R.string.amount_replace), Modifier.weight(1f),
-                style = MaterialTheme.typography.bodySmall, color = Palette.InkMutedOnGlass)
-            else Box(Modifier.weight(1f))
-            TextButton(onClick = close) { Text(stringResource(R.string.amount_done), color = Palette.Accent) }
+private fun rememberCaret(writing: Boolean, text: String): androidx.compose.runtime.State<Boolean> {
+    val on = remember { mutableStateOf(writing) }
+    LaunchedEffect(writing, text) {
+        on.value = writing
+        while (writing) {
+            kotlinx.coroutines.delay(CARET_MS)
+            on.value = !on.value
         }
     }
+    return on
 }
 
 /**
@@ -803,21 +835,22 @@ internal fun GlassField(
  * category's. Earlier names appear as chips only while it is typed.
  */
 @Composable
-private fun NameLine(draft: CostDraft, suggestions: List<String>) {
+private fun NameLine(draft: CostDraft, book: com.buildplan.preview.costs.CostBook, typing: CardTyping) {
     val interaction = remember { MutableInteractionSource() }
-    val typing by interaction.collectIsFocusedAsState()
+    val focused by interaction.collectIsFocusedAsState()
     Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
-        GlassField(
-            value = draft.name,
-            onValueChange = { draft.name = it.take(com.buildplan.preview.costs.Cost.MAX_NAME) },
+        KeyField(
+            typing.desk, typing.dock, KeyTarget.NAME,
             caption = stringResource(R.string.costs_name),
+            system = typing.system,
+            onBuiltIn = typing.onBuiltIn,
             placeholder = stringResource(R.string.costs_name_hint),
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
             interaction = interaction,
             captionShown = false,
         )
-        // Earlier names only while the name is being typed (the keyboard is up then, and the card may take the height).
-        if (typing) NameSuggestions(draft, suggestions)
+        // Under the system keyboard the earlier names stand here; the built-in one has them over its keys.
+        if (typing.system && focused) NameSuggestions(draft, remember(book, draft.name) { book.nameSuggestions(draft.name) })
     }
 }
 
@@ -929,10 +962,11 @@ private enum class CostPicker { CATEGORY, TYPE, STAGE }
 /**
  * The open selector's list, laid over the card (1414, OWNER: "powinno się rozwinąć i przykryć coś, co jest pod spodem"):
  * it hangs from its field and covers what stands below, so nothing in the card moves. Too low on the card to hang, it
- * slides up over its field instead. A tap beside it, or Back, closes it.
+ * slides up over its field instead. A tap beside it, or Back, closes it. [room] is what the keyboard takes of the card's
+ * foot while the list is searched: the list stands over it.
  */
 @Composable
-private fun PickerOverlay(open: CostPicker?, anchorBottom: (CostPicker) -> Int, close: () -> Unit, content: @Composable (CostPicker) -> Unit) {
+private fun PickerOverlay(open: CostPicker?, anchorBottom: (CostPicker) -> Int, room: () -> Int, close: () -> Unit, content: @Composable (CostPicker) -> Unit) {
     val policy = LocalMotionPolicy.current
     val grown = remember { Animatable(0f) }
     var shown by remember { mutableStateOf(open) }
@@ -962,12 +996,13 @@ private fun PickerOverlay(open: CostPicker?, anchorBottom: (CostPicker) -> Int, 
             .layout { measurable, constraints ->
                 val side = Space.m.roundToPx()
                 val foot = Space.s.roundToPx()
+                val free = constraints.maxHeight - room()
                 val list = measurable.measure(Constraints(
                     minWidth = constraints.maxWidth - 2 * side, maxWidth = constraints.maxWidth - 2 * side,
-                    maxHeight = (constraints.maxHeight - 2 * foot).coerceAtLeast(0),
+                    maxHeight = (free - 2 * foot).coerceAtLeast(0),
                 ))
                 layout(constraints.maxWidth, constraints.maxHeight) {
-                    list.placeWithLayer(side, anchorBottom(kind).coerceAtMost(constraints.maxHeight - foot - list.height).coerceAtLeast(foot)) {
+                    list.placeWithLayer(side, anchorBottom(kind).coerceAtMost(free - foot - list.height).coerceAtLeast(foot)) {
                         val p = grown.value.coerceIn(0f, 1f)
                         alpha = smoothstep(p / 0.4f)
                         transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
@@ -1048,8 +1083,8 @@ private fun ClassificationSection(
 
 /** A search result and a new category are distinct actions. Exact matches cannot be duplicated. */
 @Composable
-private fun CategoryList(costs: CostsViewModel, draft: CostDraft, every: List<CostCategory>, choose: (CostCategory) -> Unit) {
-    var query by rememberSaveable { mutableStateOf("") }
+private fun CategoryList(costs: CostsViewModel, draft: CostDraft, every: List<CostCategory>, typing: CardTyping, choose: (CostCategory) -> Unit) {
+    val query = typing.desk.search.text.toString()
     val labels = every.map { categoryLabel(it) }
     val visible = remember(every, labels, query) {
         every.filterIndexed { i, c -> CostCatalog.matches(c.key, labels[i], query) }
@@ -1062,8 +1097,8 @@ private fun CategoryList(costs: CostsViewModel, draft: CostDraft, every: List<Co
     LaunchedEffect(query) { scroll.scrollTo(0) }
     Column {
         val hint = stringResource(R.string.costs_form_search)
-        GlassField(value = query, onValueChange = { query = it.take(CostCategory.Custom.MAX_LABEL) },
-            caption = hint, captionShown = false, placeholder = hint,
+        KeyField(typing.desk, typing.dock, KeyTarget.SEARCH, caption = hint, system = typing.system, onBuiltIn = typing.onBuiltIn,
+            captionShown = false, placeholder = hint,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done))
         Column(Modifier.fillMaxWidth().heightIn(max = CATEGORY_LIST_MAX)
             .fadeContentBelowFold(scroll).verticalScroll(scroll).selectableGroup()) {
@@ -1562,13 +1597,16 @@ private fun borders(shares: List<Int>): List<Int> = shares.dropLast(1).runningRe
 
 /** Quantity describes the invoice. The owner always enters the total amount. */
 @Composable
-private fun MoreSection(draft: CostDraft) {
+private fun MoreSection(draft: CostDraft, typing: CardTyping) {
     Column(verticalArrangement = Arrangement.spacedBy(Space.l)) {
-        Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
-            GlassField(
-                value = draft.quantityText,
-                onValueChange = { text -> draft.quantityText = text },
+        // The units belong to the figure: the pad comes out from under both.
+        Column(Modifier.keyAnchor(typing.dock, KeyTarget.QUANTITY), verticalArrangement = Arrangement.spacedBy(Space.s)) {
+            KeyField(
+                typing.desk, typing.dock, KeyTarget.QUANTITY,
                 caption = stringResource(R.string.costs_quantity),
+                system = typing.system,
+                onBuiltIn = typing.onBuiltIn,
+                anchored = false,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 problem = if (draft.quantityInvalid) stringResource(R.string.costs_quantity_invalid) else null,
             )
@@ -1578,11 +1616,11 @@ private fun MoreSection(draft: CostDraft) {
             if (!draft.quantityInvalid) Text(stringResource(R.string.costs_form_quantity_hint),
                 style = MaterialTheme.typography.bodySmall, color = Palette.InkMutedOnGlass)
         }
-        GlassField(
-            value = draft.note,
-            onValueChange = { draft.note = it.take(com.buildplan.preview.costs.Cost.MAX_NOTE) },
+        KeyField(
+            typing.desk, typing.dock, KeyTarget.NOTE,
             caption = stringResource(R.string.costs_note),
-            singleLine = false,
+            system = typing.system,
+            onBuiltIn = typing.onBuiltIn,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
         )
     }
@@ -1731,10 +1769,13 @@ private val DATE_CHIP_TEXT_MAX = 112.dp
 private val CARD_MAX_WIDTH = 600.dp
 
 /** A field's height: caption, one line of words, its line — at least a touch target and a breath. */
-private val FIELD_MIN_HEIGHT = 56.dp
+internal val FIELD_MIN_HEIGHT = 56.dp
 
 /** The ticks at the ends of the amount's dimension line. */
 private val DIMENSION_TICK = 8.dp
+
+/** Half of the amount caret's blink. */
+private const val CARET_MS = 500L
 
 /** "Zapisz" is never narrower than this: the one action of the card reads as the one action. */
 private val SAVE_MIN_WIDTH = 88.dp
