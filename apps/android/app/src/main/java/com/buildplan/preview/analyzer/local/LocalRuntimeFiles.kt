@@ -69,7 +69,7 @@ class LocalRuntimeFiles(
     }
 
     fun install(): InstalledRuntime {
-        val manifest = manifest() ?: throw IOException("this build carries no ${program.assetDir} bundle")
+        val manifest = manifest() ?: throw IOException("this build carries no ${program.assetDir.replace('-', ' ')} bundle")
         if (manifest.schema != program.schema) throw IOException("the embedded ${program.assetDir} bundle has an unknown manifest")
         if (manifest.protocol != program.protocol) throw IOException("the embedded ${program.assetDir} speaks protocol ${manifest.protocol}, this app ${program.protocol}")
         val bundle = manifest.files[program.bundle] ?: throw IOException("the embedded bundle lists no ${program.bundle}")

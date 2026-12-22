@@ -15,8 +15,11 @@
 import { createHash } from 'node:crypto'
 import type { MobileSceneBundle } from './types.js'
 
+const isNumber = (v: unknown): boolean => typeof v === 'number'
+
 export function sortKeysDeep(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(sortKeysDeep)
+  // coordinates are most of a bundle and have no keys to sort: the house editor waits for this after every edit
+  if (Array.isArray(value)) return value.every(isNumber) ? value : value.map(sortKeysDeep)
   if (value && typeof value === 'object') {
     const src = value as Record<string, unknown>
     const out: Record<string, unknown> = {}

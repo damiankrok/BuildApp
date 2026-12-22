@@ -36,7 +36,8 @@ class FakeTransport : HttpTransport {
 
     private fun dispatch(method: String, url: String, body: String?, contentType: String?, maxBytes: Long, authorization: String? = null): HttpResponse {
         requests += Request(method, url, body, contentType, maxBytes, authorization)
-        val queue = routes["$method $url"] ?: error("unexpected request $method $url")
+        // A service that kept no model says so, unless the test serves one: the house is complete without it.
+        val queue = routes["$method $url"] ?: (if (url.endsWith("/model")) ArrayDeque(listOf(refusal(404, "NOT_FOUND", "no model"))) else error("unexpected request $method $url"))
         val answer = if (queue.size > 1) queue.removeFirst() else queue.first()
         val response = answer()
         // The real transport refuses to hold more than the cap; so does this one.
