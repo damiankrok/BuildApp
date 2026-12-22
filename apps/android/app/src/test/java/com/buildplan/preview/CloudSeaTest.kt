@@ -116,7 +116,7 @@ class CloudSeaTest {
     }
 
     @Test fun theWorldsLightFollowsTheLook() {
-        fun light(phase: SunPhase, sky: SkyCondition = SkyCondition.CLEAR) = CinematicLook.look(EffectsQuality.FULL, HouseWeather(phase, sky)).let { WorldLight.of(it, snow = sky == SkyCondition.SNOW) }
+        fun light(phase: SunPhase, sky: SkyCondition = SkyCondition.CLEAR) = CinematicLook.look(EffectsQuality.FULL, HouseWeather(phase, sky)).let { WorldLight.of(it, snow = if (sky == SkyCondition.SNOW) 1f else 0f) }
         val day = light(SunPhase.DAY); val dusk = light(SunPhase.DUSK); val night = light(SunPhase.NIGHT)
         assertTrue(day.sun.sum() > 4 * dusk.sun.sum() && dusk.sun[0] > dusk.sun[2])
         assertTrue(day.sun.sum() > 5 * night.sun.sum() && night.above[2] > night.above[0])

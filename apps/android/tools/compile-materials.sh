@@ -32,6 +32,7 @@ fi
 mkdir -p "$out"
 for mat in "$src"/*.mat; do
   name="$(basename "$mat" .mat)"
+  [[ "$name" == snow ]] && continue
   "$matc" --api opengl --platform mobile --feature-level 1 --optimize-size -TNAME="$name" -TREQUIRES="tangents" -o "$out/$name.filamat" "$mat"
   printf '%-14s %8s bytes\n' "$name.filamat" "$(stat -c%s "$out/$name.filamat")"
 done
@@ -42,3 +43,9 @@ printf '%-14s %8s bytes\n' "pieces.filamat" "$(stat -c%s "$out/pieces.filamat")"
 # Plot fittings share one placement clock. Only these batches carry the anchor offset and delay.
 "$matc" --api opengl --platform mobile --feature-level 1 --optimize-size -TNAME=garden -TREQUIRES="tangents, custom0" -DGARDEN -o "$out/garden.filamat" "$src/technical.mat"
 printf '%-14s %8s bytes\n' "garden.filamat" "$(stat -c%s "$out/garden.filamat")"
+# Snow (1416): one source, opaque, and once more with places left out for the time it lies in patches.
+for kind in "snow opaque" "snowpatches masked"; do
+  read -r name blending <<< "$kind"
+  "$matc" --api opengl --platform mobile --feature-level 1 --optimize-size -TNAME="$name" -TBLENDING="$blending" -o "$out/$name.filamat" "$src/snow.mat"
+  printf '%-14s %8s bytes\n' "$name.filamat" "$(stat -c%s "$out/$name.filamat")"
+done

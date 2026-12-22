@@ -113,6 +113,7 @@ internal class SnowCover private constructor(val parts: List<SnowPart>, private 
     }
 
     companion object {
+        const val MOST_TRIANGLES = 150_000
         private const val FINE = 0.045
         private const val FINE_POINTS = 240_000
         private const val COARSE = 0.12
@@ -137,6 +138,12 @@ internal class SnowCover private constructor(val parts: List<SnowPart>, private 
          * [covers]: the tiles, which stand off the roof's plane and reach past it.
          */
         fun of(scene: ModelScene, standing: Set<String>, covers: Collection<RoofCoverBatch>, garden: Garden?, ground: SnowGround = SnowGround()): SnowCover {
+            val made = make(scene, standing, covers, garden, ground, 1.0)
+            // A plan cut up by many bare walls has more edges than a phone wants to draw: once more, on a coarser net.
+            return if (made.triangleCount <= MOST_TRIANGLES) made else make(scene, standing, covers, garden, ground, 1.35)
+        }
+
+        private fun make(scene: ModelScene, standing: Set<String>, covers: Collection<RoofCoverBatch>, garden: Garden?, ground: SnowGround, coarser: Double): SnowCover {
             val objects = scene.objects.filter { it.hasGeometry && it.id in standing }
             val names = objects.map { it.id }
             val plot = garden?.spec
@@ -202,7 +209,7 @@ internal class SnowCover private constructor(val parts: List<SnowPart>, private 
             var lawn: Footing? = null
             var fine: SnowGrid? = null
             if (!box.isEmpty) {
-                fine = SnowGrid.over(box.min.x - EDGE, box.min.z - EDGE, box.max.x + EDGE, box.max.z + EDGE, FINE, FINE_POINTS)
+                fine = SnowGrid.over(box.min.x - EDGE, box.min.z - EDGE, box.max.x + EDGE, box.max.z + EDGE, FINE * coarser, FINE_POINTS)
                 raster(fine)
                 fine.connect()
             }
@@ -210,7 +217,7 @@ internal class SnowCover private constructor(val parts: List<SnowPart>, private 
             // hand high, the paving, the heaps. The fine grid says what belongs to it.
             val taken = HashSet<Int>()
             if (garden != null && plot != null) {
-                val coarse = SnowGrid.over(cx - plot.west - 0.6, cz - plot.rear - 0.6, cx + plot.east + 0.6, cz + plot.front + 0.6, COARSE, COARSE_POINTS)
+                val coarse = SnowGrid.over(cx - plot.west - 0.6, cz - plot.rear - 0.6, cx + plot.east + 0.6, cz + plot.front + 0.6, COARSE * coarser, COARSE_POINTS)
                 raster(coarse)
                 coarse.connect()
                 val mine = IntArray((fine?.bodies ?: 0) + 1); val whole = IntArray(mine.size)
@@ -325,4 +332,44 @@ internal object SnowDepth {
 
     /** Below this the snow lies in patches; the material that can leave some out is dearer, so it is drawn with only here. */
     const val PATCHY = 0.05f
+
+    /** How white the rest of the plot is — leaves, rock, clods of earth — while [depth] metres are shown. */
+    fun whiteness(depth: Float): Float = (depth / 0.07f).coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }
+}
+
+/**
+ * The snow growing and melting on screen: from what lies there to what should, slowly at both ends and in about five
+ * seconds for a whole usual fall. At rest it hands out the same number, so nothing is drawn for it.
+ */
+internal class SnowFall {
+    var depth = 0f
+        private set
+    private var from = 0f
+    private var goal = 0f
+    private var done = 1f
+    private var lastMs = 0L
+
+    val resting get() = done >= 1f
+
+    fun step(target: Float, nowMs: Long, instant: Boolean): Float {
+        if (target != goal) {
+            from = depth
+            goal = target
+            done = 0f
+            lastMs = nowMs
+        }
+        if (instant) done = 1f
+        if (done < 1f) done = (done + (nowMs - lastMs).coerceIn(0, 50) / time(kotlin.math.abs(goal - from))).coerceAtMost(1f)
+        lastMs = nowMs
+        depth = if (done >= 1f) goal else from + (goal - from) * (done * done * (3 - 2 * done))
+        return depth
+    }
+
+    /** Straight to a depth: the snow of another state of the house begins anew. */
+    fun reset(depth: Float = 0f) { this.depth = depth; from = depth; goal = depth; done = 1f }
+
+    companion object {
+        /** Milliseconds for a change of [metres]: a fresh centimetre settles in a second, a usual fall in five, never more than six. */
+        fun time(metres: Float): Float = (900f + 4_200f * kotlin.math.sqrt(metres / 0.2f)).coerceAtMost(6_000f)
+    }
 }

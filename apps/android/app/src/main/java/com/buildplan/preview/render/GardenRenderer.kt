@@ -32,9 +32,12 @@ internal class GardenRenderer(
         private var open = false
         private var position = 0f
         private var previousMs = 0L
-        private val transform = FloatArray(16).apply { this[0]=1f; this[5]=1f; this[10]=1f; this[15]=1f }
+        /** Where it is now; what lies on it moves with it. */
+        val transform = FloatArray(16).apply { this[0]=1f; this[5]=1f; this[10]=1f; this[15]=1f }
 
         init { engine.transformManager.create(surface.entity) }
+
+        val shut get() = position == 0f
 
         fun toggle() {
             open = !open
@@ -53,10 +56,9 @@ internal class GardenRenderer(
         }
     }
 
-    private val leaves = listOfNotNull(
-        batch(garden.packed.gate, 0.055f, 0.075f, 0.09f, 0.46f)?.let { Leaf(it, 1650f, garden::placeGate) },
-        batch(garden.packed.wicket, 0.055f, 0.075f, 0.09f, 0.46f)?.let { Leaf(it, 900f, garden::placeWicket) },
-    )
+    private val gate = batch(garden.packed.gate, 0.055f, 0.075f, 0.09f, 0.46f)?.let { Leaf(it, 1650f, garden::placeGate) }
+    private val wicket = batch(garden.packed.wicket, 0.055f, 0.075f, 0.09f, 0.46f)?.let { Leaf(it, 900f, garden::placeWicket) }
+    private val leaves = listOfNotNull(gate, wicket)
     private val receivers = scenery?.groundReceivers().orEmpty() + listOfNotNull(drive?.instance)
     private val field = Texture.Builder().width(PostField.SIZE).height(PostField.SIZE).levels(1)
         .sampler(Texture.Sampler.SAMPLER_2D).format(Texture.InternalFormat.R8).build(engine)
@@ -66,7 +68,14 @@ internal class GardenRenderer(
     private var shown = false
     private var lit = false
     private var tint: LampTint? = null
-    private var snowy = false
+    /** The pools of light the snow over this ground takes, a new one whenever they change; null while the lamps are out. */
+    var pools: SnowRenderer.Lamps? = null
+        private set
+    /** Where the gate stands, or null while there is none or it is folded down and nothing lies on it. */
+    val gatePlace: FloatArray? get() = gate?.takeIf { !garden.folds || it.shut }?.transform
+    val wicketPlace: FloatArray? get() = wicket?.transform
+    /** The whole fence stands: it has risen and is drawn. */
+    val stands get() = shown && build.elapsed == build.duration
 
     init {
         val map = garden.postField
@@ -86,7 +95,7 @@ internal class GardenRenderer(
     fun lampHit(id: Int) = shown && (caps?.entity == id || inlays?.entity == id)
     fun open(id: Int) { leaves.firstOrNull { it.surface.entity == id }?.toggle() }
 
-    fun update(show: Boolean, powered: Boolean, colour: LampTint, levels: LampLevels, snow: Boolean, nowMs: Long, instant: Boolean, building: Boolean): Boolean {
+    fun update(show: Boolean, powered: Boolean, colour: LampTint, levels: LampLevels, nowMs: Long, instant: Boolean, building: Boolean): Boolean {
         var changed = false
         if (show != shown) {
             for (s in surfaces) if (show) scene.addEntity(s.entity) else scene.removeEntity(s.entity)
@@ -115,6 +124,8 @@ internal class GardenRenderer(
                 target.setParameter("postRadius", if (illuminate) PostField.radius(levels) / PostField.LIMIT else 0f)
                 target.setParameter("lampColour", gain * fade * colour.red, gain * fade * colour.green, gain * fade * colour.blue)
             }
+            pools = if (!illuminate) null else garden.postField.let { f -> SnowRenderer.Lamps(field, floatArrayOf(f.west, f.rear, f.du, f.dv),
+                PostField.radius(levels) / PostField.LIMIT, gain * fade * colour.red, gain * fade * colour.green, gain * fade * colour.blue) }
             caps?.setEmission(light)
             inlays?.setEmission(light)
             lit = illuminate
@@ -122,11 +133,6 @@ internal class GardenRenderer(
             changed = true
         }
         if (!show) return changed
-        if (snow != snowy) {
-            snowy = snow
-            drive?.setColor(if (snow) floatArrayOf(0.61f,0.68f,0.74f) else floatArrayOf(0.32f,0.335f,0.35f))
-            changed = true
-        }
         for (leaf in leaves) if (leaf.step(nowMs, instant)) changed = true
         return changed
     }
