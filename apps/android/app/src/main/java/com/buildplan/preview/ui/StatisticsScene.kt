@@ -57,7 +57,7 @@ internal data class SpendingPiePosition(val center: Vec3, val radius: Double) {
 /** The lawn round the house, as far as the statistics ask about it. Without a garden, a plain margin of ground. */
 internal class Yard(private val scene: ModelScene, private val garden: Garden?) {
     val groundY: Double = garden?.scenery?.groundY ?: GroundFootprint.of(scene.bounds).sheetY
-    private val centre = scene.bounds.center
+    private val centre = scene.site.center
 
     /** From the middle of the house to the edge of the plot in the direction ([dx], [dz]), a unit vector in plan. */
     private fun reach(dx: Double, dz: Double): Double = garden?.spec?.reach(0.0, 0.0, dx, dz)

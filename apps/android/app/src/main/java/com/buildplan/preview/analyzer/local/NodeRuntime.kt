@@ -6,10 +6,10 @@ import java.util.concurrent.atomic.AtomicBoolean
  * The embedded Node runtime: nodejs-mobile 18.20.4's `libnode.so`, started
  * through `libbuildapp_node_bridge.so` (`app/src/main/cpp/node_bridge.cpp`).
  *
- * Used ONLY inside the `:analyzer` process ([LocalAnalyzerService]). Node can
+ * Used ONLY inside a process of its own ([NodeProcessService]). Node can
  * be started once per process and cannot be stopped from outside except by
- * ending the process, which is exactly how the app uses it: one job, one
- * process, ended when the job ends.
+ * ending the process, which is exactly how the app uses it: one program, one
+ * process, ended when the program is done with.
  */
 object NodeRuntime {
     const val RUNTIME = "nodejs-mobile"

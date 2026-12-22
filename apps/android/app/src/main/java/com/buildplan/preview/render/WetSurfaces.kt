@@ -48,6 +48,8 @@ internal class WetSurfaces(private val engine: Engine, private val opaque: List<
     private var fall = 0f
     private var light = 0f
     private var snowed = 0f
+    /** The house has other instances than at the last look. */
+    private var fresh = false
 
     /** 0 dry … 1 soaked, as the materials have it. */
     val amount get() = wetness.amount
@@ -91,6 +93,16 @@ internal class WetSurfaces(private val engine: Engine, private val opaque: List<
         }
         house = all
         terraces = flat
+        fresh = true
+    }
+
+    /** The picture of where water stands, for everything it can stand on. */
+    private fun pour(map: PuddleMap) {
+        val picture = basin ?: return
+        for (m in pooled) {
+            m.setParameter("basin", picture, sampler)
+            m.setParameter("basinPlan", map.west, map.rear, map.du, map.dv)
+        }
     }
 
     /**
@@ -107,14 +119,16 @@ internal class WetSurfaces(private val engine: Engine, private val opaque: List<
         var changed = wetness.step(wanted, nowMs, instant || mode != PresentationMode.CINEMATIC)
         if (!written && amount == 0f) return changed
         if (white != snowed) { snowed = white; changed = true }
-        if (items !== scenery || lot !== estate || soils !== earth) {
+        if (fresh || items !== scenery || lot !== estate || soils !== earth) {
             scenery = items; estate = lot; earth = soils
             val ground = items?.groundReceivers().orEmpty()
             plot = ground.mapIndexed { i, m -> Coated(m, if (i == 0) RainCoat.GRASS else RainCoat.PAVING, false) } + lot?.rained().orEmpty().map { (m, coat) -> Coated(m, coat, false) }
             grounds = ground + listOfNotNull(lot?.driveway)
             pooled = terraces + grounds + soils.orEmpty()
             changed = true
-            plan = null
+            // Another version of the same house: its puddles stay where they were until the new ones are found.
+            if (fresh) plan?.let(::pour) else plan = null
+            fresh = false
         }
         if (garden != null && garden !== mapOf) {
             mapOf = garden
@@ -130,10 +144,7 @@ internal class WetSurfaces(private val engine: Engine, private val opaque: List<
             val old = basin
             val picture = texture(PuddleMap.SIZE, map.pixels)
             basin = picture
-            for (m in pooled) {
-                m.setParameter("basin", picture, sampler)
-                m.setParameter("basinPlan", map.west, map.rear, map.du, map.dv)
-            }
+            pour(map)
             old?.let(engine::destroyTexture)
             changed = true
         }

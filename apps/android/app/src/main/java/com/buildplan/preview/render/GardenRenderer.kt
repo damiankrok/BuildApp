@@ -16,9 +16,24 @@ import com.google.android.filament.Scene
 
 /** Owns exactly one draw per finish, regardless of the number of panels and inlaid lamps. */
 internal class GardenRenderer(
-    val garden: Garden, private val engine: Engine, private val scene: Scene, private val material: Material,
+    garden: Garden, private val engine: Engine, private val scene: Scene, private val material: Material,
     scenery: SceneryEntities?, newPlot: Boolean = false,
 ) {
+    var garden: Garden = garden
+        private set
+
+    /** The same lawn and fence round another version of the house: nothing of them is uploaded, and an open gate stays open. */
+    fun adopt(next: Garden) {
+        next.built = garden.built
+        garden = next
+    }
+
+    /** What was open of the fence before this one is open. */
+    fun standAs(other: GardenRenderer) {
+        other.gate?.let { gate?.standAs(it) }
+        other.wicket?.let { wicket?.standAs(it) }
+    }
+
     private val surfaces = mutableListOf<StaticSurface>()
     private val build = FenceBuild(garden.posts.size, garden.gate.isNotEmpty() || garden.wicket.isNotEmpty(), newPlot)
     private fun batch(mesh: PackedTriangles?, red: Float, green: Float, blue: Float, metal: Float) =
@@ -29,7 +44,7 @@ internal class GardenRenderer(
     private val drive = batch(garden.packed.paving, 0.32f, 0.335f, 0.35f, 0.04f)
     private val inlays = batch(garden.packed.inlays, 0.65f, 0.67f, 0.68f, 0.02f)
     /** A part of the fence that opens at a touch: closed at 0, open at 1. */
-    private inner class Leaf(val surface: StaticSurface, val travelMs: Float, val place: (Float, FloatArray) -> Unit) {
+    internal inner class Leaf(val surface: StaticSurface, val travelMs: Float, val place: (Float, FloatArray) -> Unit) {
         private var open = false
         private var position = 0f
         private var previousMs = 0L
@@ -39,6 +54,19 @@ internal class GardenRenderer(
         init { engine.transformManager.create(surface.entity) }
 
         val shut get() = position == 0f
+
+        /** As far open as [other], the same leaf of the fence before this one. */
+        fun standAs(other: Leaf) {
+            open = other.open
+            position = other.position
+            if (position != 0f) turn()
+        }
+
+        private fun turn() {
+            place(position * position * (3 - 2 * position), transform)
+            val tm = engine.transformManager
+            tm.setTransform(tm.getInstance(surface.entity), transform)
+        }
 
         fun toggle() {
             open = !open
@@ -50,15 +78,13 @@ internal class GardenRenderer(
             val step = if (instant) 1f else (nowMs - previousMs).coerceIn(0, 50) / travelMs
             previousMs = nowMs
             position = (position + if (open) step else -step).coerceIn(0f,1f)
-            place(position * position * (3 - 2 * position), transform)
-            val tm = engine.transformManager
-            tm.setTransform(tm.getInstance(surface.entity), transform)
+            turn()
             return true
         }
     }
 
-    private val gate = batch(garden.packed.gate, 0.055f, 0.075f, 0.09f, 0.46f)?.let { Leaf(it, 1650f, garden::placeGate) }
-    private val wicket = batch(garden.packed.wicket, 0.055f, 0.075f, 0.09f, 0.46f)?.let { Leaf(it, 900f, garden::placeWicket) }
+    internal val gate = batch(garden.packed.gate, 0.055f, 0.075f, 0.09f, 0.46f)?.let { Leaf(it, 1650f) { u, out -> this.garden.placeGate(u, out) } }
+    internal val wicket = batch(garden.packed.wicket, 0.055f, 0.075f, 0.09f, 0.46f)?.let { Leaf(it, 900f) { u, out -> this.garden.placeWicket(u, out) } }
     private val leaves = listOfNotNull(gate, wicket)
     private val receivers = scenery?.groundReceivers().orEmpty() + listOfNotNull(drive?.instance)
     private val field = Texture.Builder().width(PostField.SIZE).height(PostField.SIZE).levels(1)

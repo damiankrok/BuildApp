@@ -20,7 +20,7 @@ internal data class PlotEdge(val distances: List<Double>, val cuts: List<Double>
 }
 
 /**
- * The plot in metres from the centre of the model, axis aligned. Sides are numbered 0 west, 1 east, 2 rear, 3 front.
+ * The plot in metres from the centre of the model as it was delivered ([ModelScene.site]), axis aligned. Sides are numbered 0 west, 1 east, 2 rear, 3 front.
  *
  * [west], [east], [rear] and [front] are the EXTENTS: the furthest piece of each side. So [width], [depth], [offsetX]
  * and [offsetZ] always describe the box round the whole plot, whatever its shape. [edges] is empty for the oval and
@@ -268,7 +268,7 @@ internal data class Plot(
         fun driveway(scene: ModelScene, plot: Plot): PathAxis? {
             val garage = scene.objects.filter { it.hasGeometry && it.parts.any { p -> p.semanticGroup == SemanticGroup.GARAGE_DOOR } }
                 .maxByOrNull { max(it.bounds.size.x, it.bounds.size.z) }?.bounds ?: return null
-            val c = scene.bounds.center
+            val c = scene.site.center
             val p = garage.center
             val dx = if (garage.size.z > garage.size.x) (if (p.x > c.x) 1.0 else -1.0) else 0.0
             val dz = if (dx == 0.0) (if (p.z > c.z) 1.0 else -1.0) else 0.0

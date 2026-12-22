@@ -236,6 +236,11 @@ class ModelScene(
     /** Whole-model bounds in the RENDER frame. */
     val bounds: Bounds,
     val materials: Map<String, BundleMaterial>,
+    /**
+     * The house's box as it was delivered, render frame. The plot, the garden and the island are laid out round it and
+     * their measures are saved from its middle, so an edited house grows on a plot that stays where it is.
+     */
+    val site: Bounds = bounds,
 ) {
     private val index = objects.associateBy { it.id }
 
@@ -299,7 +304,7 @@ class ModelScene(
          * loop preserves the compiler's mesh order inside each object so that
          * a part's vertex range is stable between loads.
          */
-        fun from(bundle: SceneBundle, key: String, title: String, subtitle: String): ModelScene {
+        fun from(bundle: SceneBundle, key: String, title: String, subtitle: String, site: Bounds? = null): ModelScene {
             val meshesByObject = LinkedHashMap<String, MutableList<BundleMesh>>()
             for (mesh in bundle.scene.meshes) meshesByObject.getOrPut(mesh.objectId) { mutableListOf() }.add(mesh)
 
@@ -378,6 +383,7 @@ class ModelScene(
                 )
             }
 
+            val bounds = ModelFrame.bounds(bundle.scene.bounds)
             return ModelScene(
                 key = key,
                 title = title,
@@ -385,8 +391,9 @@ class ModelScene(
                 bundle = bundle,
                 objects = objects,
                 levels = bundle.levels.sortedBy { it.index },
-                bounds = ModelFrame.bounds(bundle.scene.bounds),
+                bounds = bounds,
                 materials = bundle.materials.associateBy { it.id },
+                site = site ?: bounds,
             )
         }
     }

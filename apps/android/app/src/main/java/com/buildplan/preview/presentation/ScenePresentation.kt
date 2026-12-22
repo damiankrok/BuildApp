@@ -64,26 +64,51 @@ class ScenePresentation private constructor(
 
         fun of(scene: ModelScene, spec: RoofCoverSpec = RoofCoverSpec.DEFAULT, savedPlot: String? = null, savedPlants: String? = null, onStep: (Int) -> Unit = {}): ScenePresentation {
             val started = System.nanoTime()
-            val edges = FeatureEdges.of(scene)
-            onStep(37)
-            val covers = RoofCover.of(scene, spec)
-            onStep(48)
+            // Each of these reads the scene alone, or what stands above it: side by side they take as long as the longest.
+            val edging = aside { FeatureEdges.of(scene) }
+            val covering = aside { RoofCover.of(scene, spec) }
+            val staging = aside { StagePlan(scene) }
+            val lighting = aside {
+                val lamps = RoomLight.candidates(scene)
+                val joins = RoofJunctions(scene)
+                Triple(lamps, joins, RoomIrradiance.bake(scene, lamps, joins))
+            }
+            val rest = aside { Small(scene) }
             val plot = FenceLine(scene).decode(savedPlot)
             val scenery = Scenery.of(scene, plot)
+            val garden = Garden.build(scene, plot, scenery, PlantBed.decode(savedPlants))
+            onStep(37)
+            val exterior = garden?.exterior ?: ExteriorLighting.of(scene, scenery)
+            val facade = FacadeLightmap.bake(scene, exterior)
+            onStep(48)
+            val covers = covering.result()
+            onStep(60)
+            val edges = edging.result()
+            val stages = staging.result()
+            val (lamps, joins, rooms) = lighting.result()
+            onStep(72)
+            val small = rest.result()
+            return ScenePresentation(edges, covers, scenery, small.contact, small.services, lamps, joins, rooms, garden, small.details, exterior,
+                facade, (System.nanoTime() - started) / 1_000_000, small.motions, small.bands, small.pieces, stages)
+        }
+
+        /** What takes a millisecond each. */
+        private class Small(scene: ModelScene) {
             val contact = ContactShadow.of(scene)
             val services = WallServices.of(scene)
-            val garden = Garden.build(scene, plot, scenery, PlantBed.decode(savedPlants))
-            onStep(60)
-            val exterior = garden?.exterior ?: ExteriorLighting.of(scene, scenery)
-            val lamps = RoomLight.candidates(scene)
-            val joins = RoofJunctions(scene)
-            val rooms = RoomIrradiance.bake(scene, lamps, joins)
-            onStep(72)
             val motions = OpeningMotion.allOf(scene)
             val bands = com.buildplan.preview.scene.FacadeBands.owners(scene)
             val pieces = scene.objects.filter { it.hasGeometry }.mapNotNull { o -> Pieces.dataOf(o)?.let { o.id to it } }.toMap()
-            return ScenePresentation(edges, covers, scenery, contact, services, lamps, joins, rooms, garden, SeasonalDetails(scene), exterior,
-                FacadeLightmap.bake(scene, exterior), (System.nanoTime() - started) / 1_000_000, motions, bands, pieces, StagePlan(scene))
+            val details = SeasonalDetails(scene)
+        }
+
+        private fun <T> aside(work: () -> T): java.util.concurrent.ForkJoinTask<T> = java.util.concurrent.ForkJoinPool.commonPool().submit(java.util.concurrent.Callable { work() })
+
+        /** Its own error if it failed, as if it had been done here. A task nobody has begun yet is done by whoever asks for it. */
+        private fun <T> java.util.concurrent.ForkJoinTask<T>.result(): T = try {
+            get()
+        } catch (e: java.util.concurrent.ExecutionException) {
+            throw e.cause?.let { (it as? RuntimeException)?.cause ?: it } ?: e
         }
     }
 }
