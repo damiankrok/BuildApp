@@ -13,14 +13,15 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.contentDescription
 import kotlin.math.roundToInt
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -85,7 +86,7 @@ private fun Modifier.reveal(portion: () -> Float) = layout { measurable, constra
 internal fun HomeShelf(
     total: Money?, readOnly: Boolean, card: CostCardLink, progress: ProgressViewModel,
     stop: ShelfStop, onStop: (ShelfStop) -> Unit, modifier: Modifier,
-    onAmount: (Rect) -> Unit, onList: () -> Unit, onAdd: () -> Unit, onStats: () -> Unit,
+    statistics: StatisticsLink, onList: () -> Unit, onAdd: () -> Unit, onStats: () -> Unit,
 ) {
     val policy = LocalMotionPolicy.current
     val current = if (total == null && stop == ShelfStop.COSTS) ShelfStop.HANDLE else stop
@@ -119,7 +120,7 @@ internal fun HomeShelf(
     Box(modifier) {
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(top = 32.dp)) {
             if (total != null && (costsVisible || dragging)) {
-                AmountRow(total, readOnly, card, onAmount, onList, onAdd, onStats,
+                AmountRow(total, readOnly, card, statistics, onList, onAdd, onStats,
                     Modifier.reveal { extent.value + 1f }.then(drag))
             }
             if (stagesVisible) {
@@ -142,46 +143,68 @@ internal fun HomeShelf(
     }
 }
 
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun AmountRow(
-    total: Money, readOnly: Boolean, card: CostCardLink, onAmount: (Rect) -> Unit,
+    total: Money, readOnly: Boolean, card: CostCardLink, statistics: StatisticsLink,
     onList: () -> Unit, onAdd: () -> Unit, onStats: () -> Unit, modifier: Modifier,
 ) {
-    GlassSurface(modifier, shape = RoundedCornerShape(28.dp), tint = Palette.GlassNight, bright = LocalSceneBright.current) {
-        Column(Modifier.fillMaxWidth().padding(start = Space.m, end = Space.m, top = 16.dp, bottom = Space.s)) {
-            val ink = glassInk()
-            val accent = glassAction()
-            val text = MoneyText.format(total)
-            val exact = stringResource(R.string.costs_counter, text)
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val compact = maxWidth / LocalDensity.current.fontScale < 308.dp || text.length > 13
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                    Column(Modifier.weight(1f).clip(RoundedCornerShape(Radius.tile))
-                        .onGloballyPositioned { onAmount(it.boundsInRoot()) }
-                        .heightIn(min = Sizes.touch)
-                        .combinedClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Button,
-                            onClickLabel = stringResource(if (readOnly) R.string.costs_counter_open else R.string.stats_title),
-                            onClick = if (readOnly) onList else onStats,
-                            onLongClickLabel = stringResource(R.string.costs_counter_open),
-                            onLongClick = if (readOnly) null else onList)
-                        .semantics(mergeDescendants = true) { stateDescription = exact }
-                        .padding(horizontal = Space.s, vertical = Space.xs)) {
-                        Text(stringResource(R.string.home_spent), Modifier.clearAndSetSemantics {}, color = glassMuted(), style = MaterialTheme.typography.labelMedium)
-                        Text(animatedSpend(total), Modifier.clearAndSetSemantics {}, color = ink, style = Measure.inline.copy(fontSize = if (text.length > 13) 20.sp else 26.sp,
-                            lineHeight = 29.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    }
-                    val add = stringResource(R.string.costs_menu_add)
-                    if (!readOnly) Row(Modifier.onGloballyPositioned { card.seen(it.boundsInRoot(), 0f) }
-                        .heightIn(min = Sizes.touch).widthIn(min = Sizes.touch)
-                        .clip(RoundedCornerShape(16.dp)).background(accent)
-                        .clearClick(action = onAdd).padding(horizontal = Space.m),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs, Alignment.CenterHorizontally)) {
-                        val onAccent = glassOnAction()
-                        Icon(CostIcons.plus, if (compact) add else null, tint = onAccent, modifier = Modifier.size(Sizes.icon))
-                        if (!compact) Text(add, color = onAccent, style = MaterialTheme.typography.titleSmall)
-                    }
+    GlassSurface(
+        modifier
+            .onGloballyPositioned { statistics.glass = it.boundsInRoot() }
+            // The statistics are this very glass on its way: it is never drawn twice.
+            .graphicsLayer { alpha = if (statistics.open) 0f else 1f },
+        shape = RoundedCornerShape(28.dp), tint = Palette.GlassNight, bright = LocalSceneBright.current,
+    ) {
+        AmountFace(total, readOnly, statistics, AmountActions(card, onList, onAdd, onStats))
+    }
+}
+
+internal class AmountActions(val card: CostCardLink, val onList: () -> Unit, val onAdd: () -> Unit, val onStats: () -> Unit)
+
+/** How large the total is written, on the shelf and in the panel alike: its glass travels, the figure keeps its size. */
+internal fun totalSize(text: String) = if (text.length > 13) 20.sp else 26.sp
+
+/**
+ * The amount's words: "Wydano", the total and "Dodaj". Without [actions] it is the same face with no figure, drawn
+ * in the travelling glass while its words leave (the figure travels on its own).
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+internal fun AmountFace(total: Money, readOnly: Boolean, statistics: StatisticsLink?, actions: AmountActions?) {
+    Column(Modifier.fillMaxWidth().padding(start = Space.m, end = Space.m, top = 16.dp, bottom = Space.s)) {
+        val ink = glassInk()
+        val accent = glassAction()
+        val text = MoneyText.format(total)
+        val exact = stringResource(R.string.costs_counter, text)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val compact = maxWidth / LocalDensity.current.fontScale < 308.dp || text.length > 13
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                val touch = if (actions == null) Modifier else Modifier
+                    .combinedClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Button,
+                        onClickLabel = stringResource(if (readOnly) R.string.costs_counter_open else R.string.stats_title),
+                        onClick = if (readOnly) actions.onList else actions.onStats,
+                        onLongClickLabel = stringResource(R.string.costs_counter_open),
+                        onLongClick = if (readOnly) null else actions.onList)
+                    .semantics(mergeDescendants = true) { stateDescription = exact }
+                Column(Modifier.weight(1f).clip(RoundedCornerShape(Radius.tile))
+                    .heightIn(min = Sizes.touch).then(touch)
+                    .padding(horizontal = Space.s, vertical = Space.xs)) {
+                    Text(stringResource(R.string.home_spent), Modifier.clearAndSetSemantics {}, color = glassMuted(), style = MaterialTheme.typography.labelMedium)
+                    Text(animatedSpend(total), Modifier.clearAndSetSemantics {}
+                        .then(if (actions == null) Modifier.alpha(0f)
+                            else Modifier.onGloballyPositioned { statistics?.number = it.boundsInRoot() }),
+                        color = ink, style = Measure.inline.copy(fontSize = totalSize(text), lineHeight = 29.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                val add = stringResource(R.string.costs_menu_add)
+                if (!readOnly) Row((if (actions == null) Modifier else Modifier.onGloballyPositioned { actions.card.seen(it.boundsInRoot(), 0f) })
+                    .heightIn(min = Sizes.touch).widthIn(min = Sizes.touch)
+                    .clip(RoundedCornerShape(16.dp)).background(accent)
+                    .then(if (actions == null) Modifier else Modifier.clearClick(action = actions.onAdd)).padding(horizontal = Space.m),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs, Alignment.CenterHorizontally)) {
+                    val onAccent = glassOnAction()
+                    Icon(CostIcons.plus, if (compact) add else null, tint = onAccent, modifier = Modifier.size(Sizes.icon))
+                    if (!compact) Text(add, color = onAccent, style = MaterialTheme.typography.titleSmall)
                 }
             }
         }

@@ -46,7 +46,7 @@ class ChimneySmoke private constructor(
     private var activeCount = 0
     private var lastTick = -1L
 
-    fun update(scene: Scene, nowMs: Long, on: Boolean, visible: Set<String>, slow: Boolean): Boolean {
+    fun update(scene: Scene, nowMs: Long, on: Boolean, visible: Set<String>, slow: Boolean, resting: Boolean = false): Boolean {
         val wanted = if (on) visible else null
         val changed = visibility !== wanted
         if (changed) {
@@ -59,6 +59,8 @@ class ChimneySmoke private constructor(
                 if (show) scene.addEntity(entities[i]) else scene.removeEntity(entities[i])
             }
         }
+        // A house left alone rests: its smoke stands as it was and asks for no more frames (1414).
+        if (resting && !changed) return false
         // Quantise vsync time rather than waiting 16 ms after a frame (90 / 120 Hz panels).
         val tick = SmokePlan.tick(nowMs,slow)
         if (activeCount == 0 || (!changed && tick == lastTick)) return changed

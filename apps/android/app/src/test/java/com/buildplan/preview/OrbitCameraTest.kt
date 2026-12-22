@@ -167,6 +167,23 @@ class OrbitCameraTest {
     }
 
     @Test
+    fun `passing over the roof turns the picture no faster than the finger`() {
+        for (yaw in listOf(0.0, 35.0, 90.0, 180.0, 300.0)) {
+            var before = camera.basis(home.copy(yawDeg = yaw, pitchDeg = 60.0))
+            var pitch = 60.0
+            while (pitch < OrbitCamera.MAX_PITCH) {
+                pitch += 0.25
+                val now = camera.basis(home.copy(yawDeg = yaw, pitchDeg = pitch))
+                assertTrue("yaw $yaw pitch $pitch", (now.up - before.up).length < 0.005 && (now.right - before.right).length < 1e-9)
+                before = now
+            }
+            // In the plan the side the camera came from is at the bottom.
+            val towards = camera.direction(home.copy(yawDeg = yaw, pitchDeg = 0.0))
+            assertTrue((before.up dot towards) < -0.99)
+        }
+    }
+
+    @Test
     fun `clip planes always contain the scene`() {
         for (pose in listOf(home, camera.zoom(home, 0.1), camera.zoom(home, 8.0))) {
             val (near, far) = camera.clipPlanes(camera.clamp(pose))

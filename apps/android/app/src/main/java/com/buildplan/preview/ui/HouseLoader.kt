@@ -10,6 +10,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -77,23 +78,23 @@ fun HouseLoaderHost(loading: Boolean, percent: Int, failed: Boolean, onCovering:
             }
         }
     }
-    val t = (nowNanos - startNanos) / 1e6f
-    val finish = finishAt
-    val pose = when {
-        reduced -> HouseLoaderMotion.REST
-        else -> HouseLoaderMotion.pose(t, finish)
+    // The clock is read where the mark is drawn. Composition hears only of the phases' ends: while the model is parsed
+    // and uploaded, nothing may ask the main thread to compose the mark again at every vsync (1414).
+    val poseNow = { if (reduced) HouseLoaderMotion.REST else HouseLoaderMotion.pose((nowNanos - startNanos) / 1e6f, finishAt) }
+    val covering by remember(reduced) {
+        derivedStateOf { visible && poseNow().phase.let { it != HouseLoaderMotion.Phase.EXIT && it != HouseLoaderMotion.Phase.DONE } }
     }
-    val covering = visible && pose.phase != HouseLoaderMotion.Phase.EXIT && pose.phase != HouseLoaderMotion.Phase.DONE
+    val done by remember(reduced) { derivedStateOf { poseNow().phase == HouseLoaderMotion.Phase.DONE } }
     LaunchedEffect(covering) { onCovering(covering) }
     if (!visible) return
     LaunchedEffect(startNanos, reduced) {
         if (reduced || startNanos == 0L) return@LaunchedEffect
         while (true) withFrameNanos { nowNanos = it }
     }
-    LaunchedEffect(pose.phase == HouseLoaderMotion.Phase.DONE) { if (pose.phase == HouseLoaderMotion.Phase.DONE) visible = false }
+    LaunchedEffect(done) { if (done) visible = false }
 
     val label = stringResource(R.string.house_loading)
-    val exit = pose.exit
+    val percentShown by remember { derivedStateOf { (fill.value * 100).toInt() } }
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
@@ -105,7 +106,7 @@ fun HouseLoaderHost(loading: Boolean, percent: Int, failed: Boolean, onCovering:
         // The ground, with a deep blue light behind the house (the logo's own night), cut by the reveal circle.
         Box(
             Modifier.fillMaxSize().drawBehind {
-                val opening = HouseLoaderMotion.revealOpening(exit)
+                val opening = HouseLoaderMotion.revealOpening(poseNow().exit)
                 val far = hypot(size.width, size.height)
                 val hole = opening * far
                 val ground = Path().apply {
@@ -122,12 +123,14 @@ fun HouseLoaderHost(loading: Boolean, percent: Int, failed: Boolean, onCovering:
                 .size(markSize)
                 .offset(x = (maxWidth - markSize) / 2, y = maxHeight * MARK_CENTRE_Y - markSize / 2)
                 .graphicsLayer {
+                    val exit = poseNow().exit
                     alpha = HouseLoaderMotion.markAlpha(exit)
                     val s = HouseLoaderMotion.markScale(exit)
                     scaleX = s
                     scaleY = s
                 },
         ) {
+            val pose = poseNow()
             val roof = if (pose.blend == 0f) null else HouseLoaderMotion.stroke(pose).map { Offset(it.x, it.y) }
             drawBrandMark(
                 BrandMarkPose(
@@ -142,13 +145,13 @@ fun HouseLoaderHost(loading: Boolean, percent: Int, failed: Boolean, onCovering:
             )
         }
         Text(
-            label + "  " + (fill.value * 100).toInt() + "%",
+            "$label  $percentShown%",
             style = MaterialTheme.typography.bodyLarge,
             color = Palette.InkMuted,
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .offset(y = maxHeight * MARK_CENTRE_Y + markSize / 2 + Space.l)
-                .graphicsLayer { alpha = (1f - pose.settle) * HouseLoaderMotion.markAlpha(exit) },
+                .graphicsLayer { poseNow().let { alpha = (1f - it.settle) * HouseLoaderMotion.markAlpha(it.exit) } },
         )
     }
 }

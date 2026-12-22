@@ -97,6 +97,9 @@ internal class CostStatistics(val book: CostBook, choices: CostTargetChoices) {
         return if (room == null) floor else floor.places[Place.room(room)] ?: empty
     }
 
+    /** The yard is counted on its own: the costs recorded outside the house. They are in the whole's total too. */
+    fun yard(): Spending = house.result().places[Place.OUTSIDE] ?: empty
+
     private class Bucket(currency: CurrencyCode) {
         private var total = Money.zero(currency)
         private val allocations = linkedMapOf<String, Money>()

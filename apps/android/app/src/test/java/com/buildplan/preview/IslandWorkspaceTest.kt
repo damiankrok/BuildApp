@@ -65,6 +65,6 @@ class IslandWorkspaceTest {
         assertEquals(256,CinematicLook.look(EffectsQuality.FULL).volume!!.skyboxSize)
         val pixels = BackdropPixels.of(volume)
         assertSame(pixels, BackdropPixels.of(volume.copy(showSun = false)))
-        assertEquals(6*128*128*4, pixels.single().size)
+        assertEquals("packed as half floats", 6*128*128*4*2, pixels.capacity())
     }
 }

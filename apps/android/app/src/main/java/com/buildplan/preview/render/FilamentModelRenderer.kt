@@ -136,6 +136,9 @@ class FilamentModelRenderer(
      * is shown and kept until [destroy]; null in a session that never shows one.
      */
     private var hdr: HdrEnvironment? = null
+    /** The skies built so far, [hdr] among them: turning the hours goes back and forth through the same few. */
+    private val environments = ArrayList<HdrEnvironment>()
+    private val gradings = HashMap<Pair<com.buildplan.preview.presentation.FilmCurve, com.buildplan.preview.presentation.ColorGrade>, com.google.android.filament.ColorGrading>()
     /** Whether the scene and view currently carry [hdr]'s environment and post-processing. */
     private var volumeShown = false
     /** The view and sun settings every look without a volume has, read once so leaving the HDR look restores them exactly. */
@@ -301,12 +304,15 @@ class FilamentModelRenderer(
         // Full resolution, always (round D). Render on demand draws a still house for seconds or minutes
         // from its last few frames; with dynamic resolution that last frame kept whatever scale the burst
         // ended at, so the same pose looked crisp once and soft the next time, and the slow turn pulsed.
-        // Only CINEMATIC scales, and only while the camera travels (`setMoving`, `RenderBudget`).
+        // CINEMATIC alone draws at a scale, one fixed for the window (`RenderBudget`).
         view.dynamicResolutionOptions = View.DynamicResolutionOptions().apply { enabled = false }
         // The tone curve, named rather than inherited from the engine's default, so the look (and the
         // measured backdrop) cannot change with a Filament upgrade. The same curve as before: ACES (legacy).
         view.colorGrading = colorGrading
         view.blendMode = View.BlendMode.OPAQUE
+        // The frame is opaque, so its light needs no alpha: R11G11B10F takes half the memory and tile bandwidth of the
+        // default half-float buffer, under four samples a pixel (1414).
+        view.renderQuality = View.RenderQuality().apply { hdrColorBuffer = View.QualityLevel.MEDIUM }
     }
 
     /**
@@ -382,21 +388,19 @@ class FilamentModelRenderer(
      * and the camera. Built on first use; rebuilt only when the volume changes (the owner's effects quality).
      */
     private fun enterVolume(look: PresentationLook, volume: com.buildplan.preview.presentation.PostProcessVolume) {
-        val env = hdr?.takeIf { it.volume == volume } ?: run {
-            hdr?.let { old ->
-                if (volumeShown) {
-                    filamentScene.skybox = skybox
-                    filamentScene.indirectLight = indirectLight
-                    view.colorGrading = colorGrading
-                }
-                old.destroy(engine)
-            }
-            HdrEnvironment.build(engine, volume, look.ambientIntensity).also { hdr = it; diagnostics.hdrEnvironmentsBuilt += 1 }
+        val env = environments.firstOrNull { it.volume == volume } ?: HdrEnvironment.build(engine, volume, look.ambientIntensity).also {
+            environments.add(it)
+            diagnostics.hdrEnvironmentsBuilt += 1
         }
+        hdr = env
+        val graded = volume.curve to volume.grade
+        val film = gradings.getOrPut(graded) { HdrEnvironment.grading(engine, volume) }
         env.indirectLight.intensity = look.ambientIntensity
         filamentScene.skybox = env.skybox
         filamentScene.indirectLight = env.indirectLight
-        view.colorGrading = env.colorGrading
+        view.colorGrading = film
+        // The oldest sky leaves only once another stands in the scene.
+        while (environments.size > ENVIRONMENTS_KEPT) environments.first { it !== env }.let { environments.remove(it); it.destroy(engine) }
         view.bloomOptions = env.bloomOptions()
         view.vignetteOptions = env.vignetteOptions()
         view.setShadowType(env.shadowType())
@@ -591,14 +595,18 @@ class FilamentModelRenderer(
         // A new clock minute normally moves only the directional light. No material rewrites or HDR uploads.
         if (!appearanceDirty && cinema && previous != null && previous.weather.clock != null && state.weather.clock != null &&
             previous.weather.phase == state.weather.phase && previous.weather.sky == state.weather.sky &&
-            (previous.weather.clock.source == null) == (state.weather.clock.source == null) && state == previous.copy(weather = state.weather)) {
+            previous.weather.mood == state.weather.mood && state == previous.copy(weather = state.weather)) {
             applyKeyLight(look, clockDriven = true)
+            hdr?.indirectLight?.intensity = look.ambientIntensity
             currentState = state
             return true
         }
+        val relit = cinema && !appearanceDirty && previous != null && previous.presentation == mode && previous.style == state.style &&
+            previous.effects == state.effects && previous.weather.lit == state.weather.lit
         if (lookChanged) {
             appearanceDirty = false
-            entities.applyAppearance(engine, scene, mode, state.style, look, warm, tint)
+            // Another hour or weather under the same lamps changes the light, not the walls: only the panes' sky does.
+            if (relit) entities.applySky(mode, look) else entities.applyAppearance(engine, scene, mode, state.style, look, warm, tint)
             applyLook(look, cinema && state.weather.clock != null)
             look.ground?.let { scenery?.applyLook(mode, it, mode.stylizeOf(scene.bounds.max.y.toFloat())) }
         }
@@ -628,7 +636,7 @@ class FilamentModelRenderer(
             // Existing lamps survive a direct floor switch, even when there is no roof animation.
             updateInteriorBrightness()
             val outside = (warm || mode == PresentationMode.DUSK) &&
-                state.construction == null && !state.isIsolating
+                !state.underConstruction && !state.isIsolating
             syncExterior(entities, outside)
         }
 
@@ -686,9 +694,9 @@ class FilamentModelRenderer(
     /** v3.55.3: the chimneys' smoke at [nowMs], in the as-built looks only. True when a frame is needed. */
     val hasSmoke get() = smoke != null && currentState?.presentation?.showsSmoke == true
 
-    fun setSmoke(nowMs: Long, slow: Boolean, reduced: Boolean): Boolean {
+    fun setSmoke(nowMs: Long, slow: Boolean, reduced: Boolean, resting: Boolean = false): Boolean {
         val mode = currentState?.presentation ?: return false
-        return smoke?.update(filamentScene, nowMs, mode.showsSmoke && !reduced, visibleNow, slow) ?: false
+        return smoke?.update(filamentScene, nowMs, mode.showsSmoke && !reduced, visibleNow, slow, resting) ?: false
     }
 
     /** v3.57.0: the scenery round the house (`presentation.Scenery`), or null for a scene with nothing standing. */
@@ -729,7 +737,7 @@ class FilamentModelRenderer(
         appearanceDirty = true
     }
 
-    internal fun slideGate() { estate?.slide() }
+    internal fun openGate(entity: Int) { estate?.open(entity) }
 
     private var lookHasGround = false
     private var exterior: ExteriorLighting? = null
@@ -836,7 +844,7 @@ class FilamentModelRenderer(
         }
         val sky = atmosphere?.update(island, radius, state.weather, light, clockMs, nowMs) ?: false
         val air = islandRock.update(if (show) estate?.garden else null, radius, light, atmosphere?.deckTop, clockMs) || sky
-        val building = warming || (state.construction != null && !state.gardenStage)
+        val building = warming || (state.underConstruction && !state.gardenStage)
         val reveal = show && !editing && !building
         val lotChanged = estate?.update(reveal,
             (exteriorOn || (state.gardenStage && (state.presentation == PresentationMode.DUSK ||
@@ -1203,6 +1211,9 @@ class FilamentModelRenderer(
         return true
     }
 
+    /** The pose the last frame was drawn with: the one asked for, kept above the cloud deck. */
+    internal val drawnPose: OrbitPose? get() = lastCamera?.pose
+
     fun setViewport(width: Int, height: Int) {
         viewportWidth = max(1, width)
         viewportHeight = max(1, height)
@@ -1212,31 +1223,21 @@ class FilamentModelRenderer(
         diagnostics.viewportHeight = height
     }
 
-    private var moving = false
-    private var budget: RenderBudget? = null
+    private var renderScale = 1f
 
-    /** Tell the renderer whether the picture is travelling. True when the resolution changed and a frame is due. */
-    fun setMoving(now: Boolean): Boolean {
-        if (moving == now) return false
-        moving = now
-        return applyBudget()
-    }
-
-    private fun applyBudget(): Boolean {
-        val next = if (volumeShown) RenderBudget.of(viewportWidth, viewportHeight, moving) else null
-        if (next == budget) return false
-        budget = next
+    private fun applyBudget() {
+        val next = if (volumeShown) RenderBudget.scale(viewportWidth, viewportHeight) else 1f
+        if (next == renderScale) return
+        renderScale = next
         view.dynamicResolutionOptions = View.DynamicResolutionOptions().apply {
-            enabled = next != null && next.min < 1f
+            enabled = next < 1f
             homogeneousScaling = true
-            if (next != null) {
-                minScale = next.min
-                maxScale = next.max
-            }
+            // One fixed scale: nothing for the engine to steer.
+            minScale = next
+            maxScale = next
             quality = View.QualityLevel.MEDIUM
             sharpness = 0.6f
         }
-        return true
     }
 
     // -----------------------------------------------------------------------
@@ -1278,7 +1279,7 @@ class FilamentModelRenderer(
                 }
             onResult(
                 when {
-                    estate?.gateHit(result.renderable) == true -> PickOutcome.Gate
+                    estate?.gateHit(result.renderable) == true -> PickOutcome.Gate(result.renderable)
                     exteriorOn && estate?.lampHit(result.renderable) == true -> PickOutcome.Light(Circuit.FENCE)
                     lamp != null -> PickOutcome.Light(lamp)
                     objectId != null -> PickOutcome.Hit(objectId)
@@ -1389,7 +1390,10 @@ class FilamentModelRenderer(
         // the plain environment back on the scene (and the sun's own halo) first, so nothing destroyed below is still
         // attached to the scene or the view
         leaveVolume()
-        hdr?.destroy(engine)
+        environments.forEach { it.destroy(engine) }
+        environments.clear()
+        gradings.values.forEach { engine.destroyColorGrading(it) }
+        gradings.clear()
         hdr = null
         filamentScene.removeEntity(sunEntity)
         engine.lightManager.destroy(sunEntity)
@@ -1437,6 +1441,9 @@ class FilamentModelRenderer(
         /** A parallel view within this much of level is an elevation, and gets its ground line. */
         const val ELEVATION_PITCH_DEG = 5.0
 
+        /** Skies kept on the GPU: day, dusk and night of one weather, and the one before. */
+        const val ENVIRONMENTS_KEPT = 4
+
         /** The ground strokes: along the plan box's −Z, +Z, −X and +X edges, with their outward normals (x, z). */
         const val GROUND_EDGES = 4
         private val GROUND_NORMALS = doubleArrayOf(0.0, -1.0, 0.0, 1.0, -1.0, 0.0, 1.0, 0.0)
@@ -1445,7 +1452,8 @@ class FilamentModelRenderer(
 
 /** What a tap landed on. */
 sealed interface PickOutcome {
-    data object Gate : PickOutcome
+    /** A leaf of the fence: the car gate or the wicket, by its renderable. */
+    data class Gate(val entity: Int) : PickOutcome
     class Light internal constructor(internal val circuit: Circuit) : PickOutcome
 
     /** A semantic object: select it. */
@@ -1782,6 +1790,14 @@ class ModelEntities(
         }
     }
 
+    /** The sky the glass shows at a glance, for a change of light alone (see [applyAppearance]). */
+    internal fun applySky(mode: PresentationMode, look: PresentationLook) {
+        for ((instance, strength) in sheens) instance.setParameter("sheen", look.background[0], look.background[1], look.background[2], if (mode.seeThrough) 0f else strength)
+    }
+
+    /** Every translucent part's instance with the strength of its sheen, as [applyAppearance] last left them. */
+    private val sheens = ArrayList<Pair<MaterialInstance, Float>>()
+
     /**
      * Material parameters for a presentation, from the mode's one dispatch
      * (`PresentationMode.appearanceOf`): MODEL reads the style exactly as
@@ -1794,6 +1810,7 @@ class ModelEntities(
         val rm = engine.renderableManager
         // v3.55.9: FAIRYTALE's painted layer runs from the model's foot to its top; zeros in every other look
         val stylize = mode.stylizeOf(scene.bounds.max.y.toFloat())
+        sheens.clear()
         for (entity in all) {
             val obj = scene.objectById(entity.objectId) ?: continue
             for ((i, part) in obj.parts.withIndex()) {
@@ -1827,11 +1844,15 @@ class ModelEntities(
                     // v3.57.1 (OWNER, APK 1374: the panes flicker as the model is turned): glass writes depth, so the
                     // pane nearest the eye hides the panes behind it whatever order they were drawn in — two panes
                     // blended in a changing order was the flicker. Never in the see-through look (X-ray writes no
-                    // depth, so every edge is drawn), never for a marker (a room's floor zone, a placeholder). And
+                    // depth, so every edge is drawn), never for a marker (a room's floor zone, a placeholder). Nor for the
+                    // clear panes of the as-built looks (1414): an opening sash passes in front of other panes, and
+                    // whichever of the two was drawn first then cut the other out or let it through, by turns. Clear
+                    // glass is so thin a tint that either order of blending gives the same picture. And
                     // the sky's sheen at a glancing angle, in the look's own backdrop colour.
-                    instance.setDepthWrite(!mode.seeThrough && GlassOrder.writesDepth(part.part))
+                    instance.setDepthWrite(!mode.seeThrough && !directed && GlassOrder.writesDepth(part.part))
                     val sheen = if (mode.seeThrough || !GlassOrder.writesDepth(part.part)) 0f else GlassOrder.SHEEN
                     instance.setParameter("sheen", look.background[0], look.background[1], look.background[2], sheen)
+                    sheens.add(instance to sheen)
                 }
                 if (opaquePart && !mode.seeThrough) {
                     entity.setOwnDepthOffset(i, instance, look.surfaceDepthOffset)
@@ -1917,11 +1938,11 @@ class ModelEntities(
         ): ModelEntities {
             val entities = ArrayList<ObjectEntity>(scene.objects.size)
             val byEntity = HashMap<Int, String>(scene.objects.size * 3)
-            val owners = com.buildplan.preview.scene.FacadeBands.owners(scene)
+            val owners = presentation.bands
             val bands = mutableMapOf<Int, String>()
 
             // Derived once per model, the same way the view model derives which elements open.
-            val motions = OpeningMotion.allOf(scene)
+            val motions = presentation.motions
             for (obj in scene.objects) {
                 if (!obj.hasGeometry) continue
                 // A door, window or rooflight that opens: the parts its bundle says move are drawn by one renderable per
@@ -1931,7 +1952,7 @@ class ModelEntities(
                 val movingPart = BooleanArray(obj.parts.size) { it in trim || motion != null && it in motion.movingParts }
                 // v3.58.0: an element laid as pieces (a deck's boards, a terrace's slabs) says of every vertex which piece
                 // it belongs to, and its piece parts are drawn by the `pieces` material, which moves each as one
-                val pieceData = if (pieces !== opaque) com.buildplan.preview.presentation.Pieces.dataOf(obj) else null
+                val pieceData = if (pieces !== opaque) presentation.pieces[obj.id] else null
                 val positions = presentation.joins.aligned[obj.id] ?: obj.positions
                 val vertexBuffer = buildVertexBuffer(engine, positions, obj.tangents, obj.vertexCount, pieceData)
                 val indexBuffer = buildIndexBuffer(engine, obj.vertexCount)

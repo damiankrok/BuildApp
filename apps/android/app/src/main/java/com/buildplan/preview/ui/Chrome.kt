@@ -326,7 +326,11 @@ fun Modifier.fadeContentBelowFold(
     /** H1: also fade the rows cut at the top, under a head that stands outside the scroll. */
     alsoAbove: Boolean = false,
 ): Modifier =
-    graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+    // An offscreen copy only while something is cut: a list that fits is drawn straight (1414).
+    graphicsLayer {
+        compositingStrategy = if (scroll.canScrollForward || alsoAbove && scroll.canScrollBackward)
+            androidx.compose.ui.graphics.CompositingStrategy.Offscreen else androidx.compose.ui.graphics.CompositingStrategy.Auto
+    }
         .drawWithContent {
             drawContent()
             if (alsoAbove && scroll.canScrollBackward) {
@@ -350,7 +354,10 @@ fun Modifier.fadeContentBelowFold(
 
 /** [fadeContentBelowFold] for a row of choices cut at its end. */
 fun Modifier.fadeContentPastEnd(scroll: androidx.compose.foundation.gestures.ScrollableState, width: Dp = 40.dp): Modifier =
-    graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+    graphicsLayer {
+        compositingStrategy = if (scroll.canScrollForward) androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+            else androidx.compose.ui.graphics.CompositingStrategy.Auto
+    }
         .drawWithContent {
             drawContent()
             if (scroll.canScrollForward) {

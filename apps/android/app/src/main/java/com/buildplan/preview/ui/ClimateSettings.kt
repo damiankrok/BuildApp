@@ -11,14 +11,24 @@ import java.net.URL
 import java.time.Instant
 import javax.net.ssl.HttpsURLConnection
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.conflate
 
-/** Only explicit choices survive a restart. No device position, report or location permission is needed to start. */
+/**
+ * The hour on the dial and the weather on the slider. Only explicit choices survive a restart. No device position,
+ * report or location permission is needed to start.
+ */
 internal class ClimateSettings(private val prefs: SharedPreferences) {
     var station by mutableStateOf(HouseClimate.stations.find { it.code == prefs.getString("weather.station", null) })
         private set
     var manual by mutableStateOf(SkyCondition.entries.find { it.name == prefs.getString("weather.sky", null) } ?: SkyCondition.CLEAR)
         private set
-    var light by mutableStateOf(SunPhase.entries.find { it.name == prefs.getString("weather.sun", "DUSK") })
+
+    /** The slider's last stop: the weather observed at [station]. */
+    var live by mutableStateOf(prefs.getBoolean("weather.live", station != null))
+        private set
+
+    /** The hour chosen by hand, minutes after midnight; null follows the phone's own time. */
+    var minutes by mutableStateOf(savedMinutes(prefs))
         private set
     var report by mutableStateOf<Observation?>(null)
         private set
@@ -26,28 +36,35 @@ internal class ClimateSettings(private val prefs: SharedPreferences) {
         private set
     private var attemptedAt = Instant.EPOCH
 
-    fun light(next: SunPhase?) {
-        light = next
-        prefs.edit().putString("weather.sun", next?.name ?: "AUTO").apply()
+    /** Turn the dial. [done] is false while the finger is still on it: nothing is written until it lifts. */
+    fun turn(next: Int?, done: Boolean = true) {
+        minutes = next?.let { Math.floorMod(it, DAY_MINUTES) }
+        if (done) prefs.edit().putInt(KEY_MINUTES, minutes ?: FOLLOW_PHONE).apply()
     }
 
-    fun select(next: WeatherStation?, sky: SkyCondition = manual) {
+    fun choose(sky: SkyCondition) {
+        live = false
+        manual = sky
+        prefs.edit().putBoolean("weather.live", false).putString("weather.sky", sky.name).apply()
+    }
+
+    fun follow(next: WeatherStation? = station) {
         if (next != station) {
             attemptedAt = Instant.EPOCH
             report = null
         }
         station = next
-        manual = sky
-        if (next != null) light(null)
-        prefs.edit().putString("weather.station", next?.code).putString("weather.sky", sky.name).apply()
+        live = true
+        prefs.edit().putBoolean("weather.live", true).putString("weather.station", next?.code).apply()
     }
 
+    /** The phone's time the light last followed, to the minute. */
     var clockTime by mutableStateOf(Instant.EPOCH)
         private set
 
     fun resolved(now: Instant): HouseWeather {
-        val sky = if (station == null) manual else report?.takeIf { it.currentAt(now) }?.sky ?: SkyCondition.CLOUD
-        light?.let { return HouseWeather(it, sky) }
+        val sky = if (!live || station == null) manual else report?.takeIf { it.currentAt(now) }?.sky ?: SkyCondition.CLOUD
+        minutes?.let { return HouseClimate.dial(it, station).let { clock -> HouseWeather(clock.phase, sky, clock) } }
         clockTime = now.truncatedTo(java.time.temporal.ChronoUnit.MINUTES)
         val clock = HouseClimate.clock(clockTime, station)
         return HouseWeather(clock.phase, sky, clock)
@@ -97,21 +114,45 @@ internal class ClimateSettings(private val prefs: SharedPreferences) {
             connection.disconnect()
         }
     }
+
+    companion object {
+        const val DAY_MINUTES = 1440
+        private const val KEY_MINUTES = "weather.minutes"
+        private const val FOLLOW_PHONE = -1
+
+        /** Up to 1413 there were four choices; each stands at the hour whose light is nearest to what it showed. */
+        internal fun hourOf(saved: String?): Int? = when (saved) {
+            "DAY" -> 16 * 60
+            "NIGHT" -> 23 * 60 + 30
+            "AUTO" -> null
+            else -> 19 * 60 + 25
+        }
+
+        private fun savedMinutes(prefs: SharedPreferences): Int? =
+            if (prefs.contains(KEY_MINUTES)) prefs.getInt(KEY_MINUTES, FOLLOW_PHONE).takeIf { it in 0 until DAY_MINUTES }
+            else hourOf(prefs.getString("weather.sun", null))
+    }
 }
 
 @Composable
 internal fun ClimateEffect(model: PreviewViewModel) {
     val settings = model.climate
     val owner = LocalLifecycleOwner.current
-    LaunchedEffect(owner, settings.station, settings.light, settings.manual) {
+    // A choice — also every step of a turning dial — reaches the house at once; a slow step is skipped, never queued.
+    LaunchedEffect(owner) {
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            snapshotFlow { listOf(settings.minutes, settings.manual, settings.live, settings.station, settings.report) }
+                .conflate().collect { model.applyWeather(settings.resolved(Instant.now())) }
+        }
+    }
+    // The minute tick runs only for the phone's own time and for a live station.
+    val follows = settings.minutes == null
+    val observed = settings.live && settings.station != null
+    if (follows || observed) LaunchedEffect(owner, follows, settings.station, observed) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (isActive) {
-                val now = Instant.now()
-                model.applyWeather(settings.resolved(now))
-                if (settings.station != null) {
-                    settings.refresh(now)
-                    model.applyWeather(settings.resolved(Instant.now()))
-                } else if (settings.light != null) break
+                if (observed) settings.refresh(Instant.now())
+                if (follows) model.applyWeather(settings.resolved(Instant.now()))
                 delay(60_000L - Math.floorMod(System.currentTimeMillis(), 60_000L))
             }
         }

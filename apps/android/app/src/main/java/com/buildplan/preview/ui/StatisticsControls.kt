@@ -1,33 +1,34 @@
 package com.buildplan.preview.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Fill
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.buildplan.preview.R
 import com.buildplan.preview.costs.*
 
@@ -35,215 +36,132 @@ internal class ChartTap {
     var consume: (Float, Float) -> Boolean = { _, _ -> false }
 }
 
+/** Where the statistics are, from the whole down: "Cały dom › Parter › Salon". Every parent is the way back to it. */
 @Composable
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-internal fun StatisticsBar(
-    layout: StatisticsLayout, onLayout: (StatisticsLayout) -> Unit, goBack: Boolean,
-    onLeft: () -> Unit, onClose: () -> Unit, onFit: () -> Unit, choices: CostTargetChoices,
-    focus: StatisticsFocus, onFocus: (StatisticsFocus) -> Unit,
+internal fun ScopeTrail(focus: StatisticsFocus, choices: CostTargetChoices, onFocus: (StatisticsFocus) -> Unit, modifier: Modifier) {
+    val motion = LocalMotionPolicy.current
+    AnimatedContent(focus, modifier, contentAlignment = Alignment.CenterStart,
+        transitionSpec = { fadeIn(motion.enterDelayed()) togetherWith fadeOut(motion.quickExit()) }, label = "scopeTrail") { here ->
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val parents = generateSequence(here.parent()) { it.parent() }.toList().asReversed()
+            for (parent in parents) {
+                val name = scopeName(parent, choices)
+                val back = stringResource(R.string.stats_up_to, name)
+                Box(Modifier.clip(CircleShape).clickable(role = Role.Button, onClickLabel = back) { onFocus(parent) }
+                    .heightIn(min = Sizes.touch).widthIn(min = Sizes.touch).padding(horizontal = Space.s), contentAlignment = Alignment.Center) {
+                    Text(name, color = glassAccent(), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Icon(ShellIcons.chevronRight, null, Modifier.size(14.dp), tint = glassMuted())
+            }
+            Text(scopeName(here, choices), Modifier.weight(1f, fill = false).heightIn(min = Sizes.touch).wrapContentHeight()
+                .padding(horizontal = Space.s).semantics { heading() },
+                color = glassInk(), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/**
+ * The house in section, small enough for a thumb: its storeys one on another under the roof, and the yard beside the
+ * lowest. The lit part is what is being counted; all of it is lit for the whole. It says where the statistics are
+ * and changes it, so no storey needs a tab. Touching the lit part again goes back to the whole.
+ */
+@Composable
+internal fun HouseSection(
+    focus: StatisticsFocus, choices: CostTargetChoices, stats: CostStatistics, rooms: List<CostRegion>,
+    onFocus: (StatisticsFocus) -> Unit, modifier: Modifier = Modifier,
 ) {
-    var menu by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.s),
-        verticalAlignment = Alignment.CenterVertically) {
-        GlassSurface(bright = LocalSceneBright.current, tint = Palette.GlassNight, shape = CircleShape) {
-            IconButton(onClick = onLeft) {
-                Icon(if (goBack) ShellIcons.back else ShellIcons.close,
-                    stringResource(if (goBack) R.string.stats_back else R.string.stats_exit), tint = glassInk())
-            }
-        }
-        GlassSurface(Modifier.weight(1f), bright = LocalSceneBright.current, tint = Palette.GlassNight, shape = RoundedCornerShape(Radius.pill)) {
-            val scroll = rememberScrollState()
-            val small = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp /
-                androidx.compose.ui.platform.LocalDensity.current.fontScale < 340
-            Row(Modifier.fillMaxWidth().selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
-                @Composable fun tab(name: String, level: String?) {
-                    val active = focus.levelId == level
-                    val bring = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
-                    LaunchedEffect(active) { if (active) bring.bringIntoView() }
-                    Box(Modifier.bringIntoViewRequester(bring)
-                        .selectable(active, role = Role.Tab) { onFocus(StatisticsFocus(level)) }
-                        .heightIn(min = Sizes.touch).widthIn(min = Sizes.touch).padding(3.dp)
-                        .clip(CircleShape).background(if (active) glassAction() else Color.Transparent)
-                        .padding(horizontal = Space.s), contentAlignment = Alignment.Center) {
-                        if (level == null && small) Icon(ShellIcons.house, name,
-                            tint = if (active) glassOnAction() else glassInk(), modifier = Modifier.size(Sizes.iconSmall))
-                        else Text(name, maxLines = 1, color = if (active) glassOnAction() else glassInk(),
-                            style = MaterialTheme.typography.labelLarge)
-                    }
+    val storeys = remember(choices) { choices.plan.storeys.sortedByDescending { it.levelIndex } }
+    // Three storeys and more share the height two would take a little more of; the targets stay a thumb wide.
+    val slab = if (storeys.size <= 2) Sizes.touch else 40.dp
+    val yardFocus = StatisticsFocus(yard = true)
+    Row(modifier.selectableGroup(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(SECTION_GAP)) {
+        if (storeys.isNotEmpty()) Column(Modifier.width(SECTION_HOUSE_WIDTH), verticalArrangement = Arrangement.spacedBy(SECTION_GAP)) {
+            for ((i, storey) in storeys.withIndex()) {
+                val here = StatisticsFocus(storey.levelId)
+                val name = statisticsStoreyLabel(storey, choices)
+                val inside = focus.levelId == storey.levelId
+                val actions = if (!inside) emptyList() else rooms.map { room ->
+                    val label = stringResource(R.string.stats_go_to, statisticsRoomLabel(room, choices))
+                    CustomAccessibilityAction(label) { onFocus(StatisticsFocus(storey.levelId, room.id)); true }
                 }
-                tab(stringResource(R.string.stats_house), null)
-                // Keep the home target outside the gesture area of the scrolling floors.
-                Row(Modifier.weight(1f).fadeContentPastEnd(scroll).horizontalScroll(scroll),
-                    horizontalArrangement = Arrangement.SpaceEvenly) {
-                    for (floor in choices.plan.storeys) tab(statisticsStoreyLabel(floor, choices), floor.levelId)
+                SectionPart(
+                    roofed = i == 0, lit = inside, all = focus.whole,
+                    says = stringResource(R.string.stats_scope_total, name, MoneyText.format(here.spending(stats, choices).total)),
+                    actions = actions, onClick = { onFocus(if (focus == here) StatisticsFocus() else here) },
+                    // A bungalow's roof stands on its only storey.
+                    modifier = Modifier.fillMaxWidth().height(if (i == 0 && storeys.size == 1) 68.dp else slab),
+                ) { ink ->
+                    Text(name, Modifier.align(Alignment.BottomCenter).padding(start = Space.xs, end = Space.xs, bottom = if (i == 0) 5.dp else (slab - 16.dp) / 2),
+                        color = ink, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
-        Box {
-            GlassSurface(bright = LocalSceneBright.current, tint = Palette.GlassNight, shape = CircleShape) {
-                val current = stringResource(layout.label)
-                IconButton(onClick = { menu = true }, modifier = Modifier.semantics { stateDescription = current }) {
-                    Icon(ShellIcons.more, stringResource(R.string.home_layout), tint = glassInk())
-                }
-            }
-            LensControls {
-                DropdownMenu(modifier = Modifier.touchLens(), expanded = menu, onDismissRequest = { menu = false },
-                    containerColor = glassPopup(), shape = RoundedCornerShape(Radius.tile)) {
-                    for (item in StatisticsLayout.entries) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(item.label), color = glassInk()) },
-                            trailingIcon = { if (layout == item) Icon(ShellIcons.check, null, tint = glassAccent()) },
-                            modifier = Modifier.semantics { selected = item == layout },
-                            onClick = { menu = false; onLayout(item) },
-                        )
-                    }
-                    DropdownMenuItem(text = { Text(stringResource(R.string.stats_reset_view), color = glassInk()) },
-                        onClick = { menu = false; onFit() })
-                    if (goBack) DropdownMenuItem(text = { Text(stringResource(R.string.stats_exit), color = glassInk()) },
-                        onClick = { menu = false; onClose() })
-                }
-            }
+        SectionPart(
+            roofed = false, lawn = true, lit = focus.yard, all = focus.whole,
+            says = stringResource(R.string.stats_scope_total, stringResource(R.string.costs_target_outside), MoneyText.format(stats.yard().total)),
+            actions = emptyList(), onClick = { onFocus(if (focus.yard) StatisticsFocus() else yardFocus) },
+            modifier = Modifier.size(SECTION_YARD_WIDTH, Sizes.touch),
+        ) { ink ->
+            Icon(CostIcons.tree, null, Modifier.align(Alignment.Center).padding(bottom = 6.dp).size(24.dp), tint = ink)
         }
     }
 }
 
 @Composable
-internal fun ScopeNavigator(
-    focus: StatisticsFocus, rooms: List<CostRegion>, title: String, caption: String, amount: Money,
-    onFocus: (StatisticsFocus) -> Unit, onPick: (() -> Unit)?, narrow: Boolean,
+private fun SectionPart(
+    roofed: Boolean, lit: Boolean, all: Boolean, says: String, actions: List<CustomAccessibilityAction>, onClick: () -> Unit,
+    modifier: Modifier, lawn: Boolean = false, content: @Composable BoxScope.(androidx.compose.ui.graphics.Color) -> Unit,
 ) {
-    val ids = remember(rooms) { rooms.map { it.id } }
-    val step by rememberUpdatedState<(Int) -> Unit> { onFocus(focus.step(ids, it)) }
-    val canStep = ids.size > 1 || (focus.roomId == null && ids.isNotEmpty())
-    val swipe = if (!canStep) Modifier else Modifier.pointerInput(focus, ids) {
-        var drag = 0f
-        detectHorizontalDragGestures(
-            onDragStart = { drag = 0f },
-            onHorizontalDrag = { change, dx -> change.consume(); drag += dx },
-            onDragEnd = { if (kotlin.math.abs(drag) >= 36.dp.toPx()) step(if (drag < 0) 1 else -1) },
-        )
-    }
-    Row(Modifier.fillMaxWidth().then(swipe).heightIn(min = 68.dp)
-        .padding(horizontal = if (canStep) 0.dp else Space.l), verticalAlignment = Alignment.CenterVertically) {
-        if (canStep) IconButton(onClick = { step(-1) }) {
-            Icon(ShellIcons.chevronRight, stringResource(R.string.stats_previous_room), Modifier.rotate(180f), tint = glassAccent())
-        }
-        val text = remember(amount) { MoneyText.format(amount) }
-        val stack = narrow || text.length >= 13
-        val clickable = Modifier.weight(1f).then(if (onPick == null) Modifier else Modifier.clickable(
-            role = Role.Button, onClickLabel = stringResource(R.string.stats_locations), onClick = onPick,
-        )).heightIn(min = 60.dp).padding(vertical = Space.xs).semantics(mergeDescendants = true) { heading() }
-        @Composable fun name() {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                androidx.compose.animation.Crossfade(title, Modifier.weight(1f, fill = false),
-                    animationSpec = LocalMotionPolicy.current.enter(), label = "roomTitle") { value ->
-                    Text(value, color = glassInk(),
-                        style = if (stack) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+    val motion = LocalMotionPolicy.current
+    val on = animateFloatAsState(if (lit) 1f else 0f, motion.settle(), label = "sectionLit")
+    val shared = animateFloatAsState(if (all) 1f else 0f, motion.settle(), label = "sectionShared")
+    val accent = glassAction()
+    val ink = glassInk()
+    Box(
+        modifier
+            .selectable(lit, interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Tab, onClick = onClick)
+            .semantics(mergeDescendants = true) { contentDescription = says; if (actions.isNotEmpty()) customActions = actions }
+            .drawWithCache {
+                val round = 5.dp.toPx()
+                val path = Path().apply {
+                    val inset = round / 2
+                    if (roofed) {
+                        moveTo(inset, size.height - inset)
+                        lineTo(inset, size.height * 0.5f)
+                        lineTo(size.width / 2, inset)
+                        lineTo(size.width - inset, size.height * 0.5f)
+                        lineTo(size.width - inset, size.height - inset)
+                        close()
+                    }
                 }
-                if (onPick != null) Icon(ShellIcons.chevronDown, null, Modifier.padding(start = Space.xs).size(16.dp), tint = glassAccent())
-            }
-        }
-        @Composable fun contextLine(modifier: Modifier = Modifier) {
-            Text(caption, modifier, color = glassMuted(), style = MaterialTheme.typography.labelMedium,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        @Composable fun sum() {
-            val size = when {
-                text.length > 16 -> 18.sp
-                stack -> 22.sp
-                text.length <= 9 -> 30.sp
-                else -> 23.sp
-            }
-            Text(text, style = Measure.inline.copy(fontSize = size, lineHeight = size * 1.1f), color = glassInk())
-        }
-        if (stack) {
-            Column(clickable, verticalArrangement = Arrangement.Center) {
-                name()
-                if (text.length > 14 || focus.roomId == null) {
-                    contextLine()
-                    sum()
-                } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                    contextLine(Modifier.weight(1f))
-                    sum()
-                }
-            }
-        } else {
-            Row(clickable, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                Column(Modifier.weight(1f)) {
-                    contextLine()
-                    name()
-                }
-                sum()
-            }
-        }
-        if (canStep) IconButton(onClick = { step(1) }) {
-            Icon(ShellIcons.chevronRight, stringResource(R.string.stats_next_room), tint = glassAccent())
-        }
-    }
-}
-
-@Composable
-internal fun LocationDialog(
-    choices: CostTargetChoices, stats: CostStatistics, focus: StatisticsFocus,
-    onFocus: (StatisticsFocus) -> Unit, onClose: () -> Unit,
-) {
-    val plan = choices.plan
-    val targets = remember(plan) {
-        buildList {
-            add(StatisticsFocus())
-            for (floor in plan.storeys) {
-                add(StatisticsFocus(floor.levelId))
-                for (room in plan.regionsOn(floor.levelId)) add(StatisticsFocus(floor.levelId, room.id))
-            }
-        }
-    }
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        LensControls {
-            Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().fillMaxHeight(0.78f).padding(horizontal = Space.l)
-                .touchLens().clip(RoundedCornerShape(Radius.sheet)).background(glassPopup()).padding(Space.m)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.stats_locations), Modifier.weight(1f).padding(start = Space.s).semantics { heading() },
-                        style = MaterialTheme.typography.titleMedium, color = glassInk())
-                    IconButton(onClick = onClose) { Icon(ShellIcons.close, stringResource(R.string.stats_exit_picker), tint = glassMuted()) }
-                }
-                val state = rememberLazyListState((targets.indexOf(focus) - 2).coerceAtLeast(0))
-                LazyColumn(Modifier.fillMaxWidth().fadeBelowFold(state, glassPopup()).selectableGroup(), state = state) {
-                    items(targets.size) { i ->
-                        val next = targets[i]
-                        val floor = next.storey(choices)
-                        val room = next.roomId?.let(plan::region)
-                        val name = room?.let { statisticsRoomLabel(it, choices) } ?: floor?.let { statisticsStoreyLabel(it, choices) }
-                            ?: stringResource(R.string.stats_house)
-                        val amount = stats.spending(next.levelId?.let(plan::storeyKeyOf), next.roomId).total
-                        val active = next == focus
-                        if (room == null && i != 0) PanelRule(inset = Space.s)
-                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.control))
-                            .background(if (active) glassWash() else Color.Transparent)
-                            .selectable(active, role = Role.RadioButton) { onFocus(next) }
-                            .heightIn(min = 60.dp).padding(horizontal = Space.s, vertical = Space.xs),
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                            if (floor != null) {
-                                val selection = if (room == null) PlanSelection(storey = true)
-                                    else PlanSelection(regions = mapOf(room.id to (Palette.Accent to Shares.FULL)))
-                                PlanThumbnail(plan, floor, selection, Modifier.size(48.dp))
-                            } else Icon(ShellIcons.house, null, Modifier.size(48.dp).padding(Space.m), tint = glassInk())
-                            Column(Modifier.weight(1f)) {
-                                Text(name, style = if (room == null) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium,
-                                    color = if (active) glassAccent() else glassInk())
-                                // The section header may be scrolled away, and names repeat between floors.
-                                if (room != null && floor != null) Text(statisticsStoreyLabel(floor, choices),
-                                    style = MaterialTheme.typography.labelSmall, color = glassMuted())
-                            }
-                            if (active) Icon(ShellIcons.check, null, Modifier.size(16.dp), tint = glassAccent())
-                            StatAmount(amount)
+                val join = Stroke(round, join = StrokeJoin.Round)
+                onDrawBehind {
+                    val body = lerp(lerp(ink.copy(alpha = 0.10f), accent.copy(alpha = 0.30f), shared.value), accent, on.value)
+                    when {
+                        // One layer: the rounded joins and the body must not darken where they meet.
+                        roofed -> {
+                            drawContext.canvas.saveLayer(androidx.compose.ui.geometry.Rect(Offset.Zero, size), androidx.compose.ui.graphics.Paint().apply { alpha = body.alpha })
+                            drawPath(path, body.copy(alpha = 1f), style = Fill)
+                            drawPath(path, body.copy(alpha = 1f), style = join)
+                            drawContext.canvas.restore()
                         }
+                        lawn -> {
+                            val turf = 10.dp.toPx()
+                            drawRoundRect(body.copy(alpha = body.alpha * (0.35f + 0.65f * on.value)), size = size, cornerRadius = CornerRadius(round))
+                            drawRoundRect(body, Offset(0f, size.height - turf), Size(size.width, turf), CornerRadius(round))
+                        }
+                        else -> drawRoundRect(body, size = size, cornerRadius = CornerRadius(round))
                     }
                 }
-            }
-        }
+            },
+    ) {
+        content(lerp(ink, glassOnAction(), on.value))
     }
 }
+
+private val SECTION_GAP = 3.dp
+private val SECTION_HOUSE_WIDTH = 86.dp
+private val SECTION_YARD_WIDTH = 50.dp
 
 @Composable
 private fun Breakdown.word(): String = stringResource(when (this) {

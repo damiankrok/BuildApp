@@ -13,12 +13,17 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
     val paving = ArrayList<Vec3>()
     val inlays = ArrayList<Vec3>()
     val gate = ArrayList<Vec3>()
+    /** The leaf in the opening of the footpath, closed. */
+    val wicket = ArrayList<Vec3>()
     val posts = ArrayList<Vec3>()
     val panelSteps = ArrayList<FenceBuild.Section>()
     val capSteps = ArrayList<FenceBuild.Section>()
     val driveSteps = ArrayList<FenceBuild.Section>()
     val inlaySteps = ArrayList<FenceBuild.Section>()
     val gateSteps = ArrayList<FenceBuild.Section>()
+    val wicketSteps = ArrayList<FenceBuild.Section>()
+    private var hinge = Vec3.ZERO
+    private var swing = 0.0
     lateinit var postField: PostField
         private set
     var slide = Vec3(0.0, 0.0, 0.0)
@@ -30,7 +35,7 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
 
     /** Every batch ready for upload, assembly times included: nothing is left to work out on the main thread. */
     class Packed(lot: Garden) {
-        private val run = FenceBuild(lot.posts.size, lot.gate.isNotEmpty())
+        private val run = FenceBuild(lot.posts.size, lot.gate.isNotEmpty() || lot.wicket.isNotEmpty())
         private fun mesh(points: List<Vec3>, steps: List<FenceBuild.Section>) =
             if (points.isEmpty()) null else PackedTriangles(points, run.attributes(points, steps))
         val panels = mesh(lot.panels, lot.panelSteps)
@@ -38,6 +43,7 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
         val paving = mesh(lot.paving, lot.driveSteps)
         val inlays = mesh(lot.inlays, lot.inlaySteps)
         val gate = mesh(lot.gate, lot.gateSteps)
+        val wicket = mesh(lot.wicket, lot.wicketSteps)
     }
     lateinit var packed: Packed
         private set
@@ -73,11 +79,44 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
     }
     private var slideAngle = 0.0
 
+    /** The wicket turns on its post, always into the plot: over the lawn, never over the rim of the island. */
+    fun placeWicket(u: Float, out: FloatArray) {
+        val cs = cos(swing * u)
+        val sn = sin(swing * u)
+        out[0] = cs.toFloat()
+        out[2] = (-sn).toFloat()
+        out[8] = sn.toFloat()
+        out[10] = cs.toFloat()
+        out[12] = (hinge.x - cs * hinge.x - sn * hinge.z).toFloat()
+        out[14] = (hinge.z + sn * hinge.x - cs * hinge.z).toFloat()
+    }
+
+    /** Slats as on the car gate, between two stiles, with a lever on both faces. */
+    private fun hang(a: Vec3, b: Vec3, along: Vec3) {
+        val v = (b - a).normalized()
+        val left = a + v * 0.085
+        val right = b - v * 0.085
+        if ((right - left).length < 0.35) return
+        for (end in listOf(left, right)) beam(wicket, end + up * 0.70 - v * 0.022, end + up * 0.70 + v * 0.022, 0.05, 1.20)
+        for (i in 0..8) beam(wicket, left + v * 0.022 + up * (0.17 + i * 0.133), right - v * 0.022 + up * (0.17 + i * 0.133), 0.034, 0.112)
+        val lever = right + up * 0.98
+        for (side in listOf(-1.0, 1.0)) {
+            val out = along * (side * 0.055)
+            beam(wicket, lever, lever + out, 0.022, 0.022)
+            beam(wicket, lever + out + v * 0.011, lever + out - v * 0.13, 0.020, 0.024)
+        }
+        hinge = left
+        // The free end moves along (dz, -dx) as the leaf begins to turn.
+        swing = if (v.z * -along.x - v.x * -along.z > 0) WICKET_TURN else -WICKET_TURN
+        wicketSteps += FenceBuild.Section(wicket.size, left, FenceBuild.Kind.GATE, 0)
+    }
+
     private class Gap(val a: Vec3, val b: Vec3, val vehicle: Boolean)
 
     companion object {
         private val up = Vec3.UP
         private const val FOLD = 0.94f
+        private const val WICKET_TURN = 96.0 * PI / 180
         fun build(scene: ModelScene, spec: Plot, base: Scenery? = Scenery.of(scene, spec)): Garden? {
             val result = Garden(spec, base ?: return null, ExteriorLighting.of(scene, base))
             result.layout(scene)
@@ -165,7 +204,10 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
             if ((a-start) dot along < 0.20 || (b-start) dot along < 0.20) return
             if (gaps.any { ((it.a + it.b - a - b) * 0.5).length < half + (it.b - it.a).length / 2 + 0.25 }) return
             gaps += Gap(a, b, car)
-            if (!car) return
+            if (!car) {
+                hang(a, b, along)
+                return
+            }
             val dir = (b - a).normalized()
             val midpoint = (a + b) * 0.5 - c
             val travel = (b-a).length + 0.17

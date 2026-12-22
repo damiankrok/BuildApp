@@ -31,7 +31,6 @@ class HdrEnvironment private constructor(
     val skyTexture: Texture,
     val skybox: Skybox,
     val indirectLight: IndirectLight,
-    val colorGrading: ColorGrading,
 ) {
     /** The view's options for this volume (all plain Filament option objects, set on look change). */
     fun bloomOptions(): View.BloomOptions = View.BloomOptions().apply {
@@ -80,7 +79,6 @@ class HdrEnvironment private constructor(
         engine.destroyIndirectLight(indirectLight)
         engine.destroyTexture(reflections)
         engine.destroyTexture(skyTexture)
-        engine.destroyColorGrading(colorGrading)
     }
 
     companion object {
@@ -89,17 +87,18 @@ class HdrEnvironment private constructor(
             val ambient = SkyLight.of(volume)
             val sh = ambient.harmonics
             val reflections = cubemap(engine, volume.reflectionSize, ambient.reflections)
-            val skyTexture = cubemap(engine, volume.skyboxSize, BackdropPixels.of(volume))
+            val skyTexture = cubemap(engine, volume.skyboxSize, listOf(BackdropPixels.of(volume)))
             val light = IndirectLight.Builder()
                 .reflections(reflections)
                 .irradiance(3, sh)
                 .intensity(intensity)
                 .build(engine)
             val skybox = Skybox.Builder().environment(skyTexture).showSun(volume.showSun).build(engine)
-            return HdrEnvironment(volume, reflections, skyTexture, skybox, light, grading(engine, volume))
+            return HdrEnvironment(volume, reflections, skyTexture, skybox, light)
         }
 
-        private fun grading(engine: Engine, volume: PostProcessVolume): ColorGrading {
+        /** The film curve and the grade: the same for every hour and weather, so the renderer keeps one for them all. */
+        fun grading(engine: Engine, volume: PostProcessVolume): ColorGrading {
             val g = volume.grade
             val curve = when (volume.curve) {
                 FilmCurve.ACES_LEGACY -> ToneMapper.ACESLegacy()
@@ -121,7 +120,7 @@ class HdrEnvironment private constructor(
         }
 
         /** A float16 RGBA cubemap from `ProceduralSky.cubemap` levels (faces +x … −z, rows top first, as cmgen writes them). */
-        private fun cubemap(engine: Engine, size: Int, levels: List<FloatArray>): Texture {
+        private fun cubemap(engine: Engine, size: Int, levels: List<ByteBuffer>): Texture {
             val texture = Texture.Builder()
                 .width(size)
                 .height(size)
@@ -131,7 +130,7 @@ class HdrEnvironment private constructor(
                 .build(engine)
             for ((level, data) in levels.withIndex()) {
                 val side = size shr level
-                uploadCubemapLevel(level, side, data) { y, height, pixels ->
+                uploadPacked(level, side, data.duplicate().order(ByteOrder.nativeOrder())) { y, height, pixels ->
                     val descriptor = Texture.PixelBufferDescriptor(pixels, Texture.Format.RGBA, Texture.Type.HALF)
                     texture.setImage(engine, level, 0, y, 0, side, height, 6, descriptor)
                 }
@@ -154,18 +153,28 @@ class HdrEnvironment private constructor(
  */
 internal fun uploadCubemapLevel(
     level: Int, side: Int, rgba: FloatArray, upload: (Int, Int, ByteBuffer) -> Unit,
-) {
+) = uploadPacked(level, side, packCubemapLevel(level, side, rgba), upload)
+
+/** The half floats of one level in the order they are uploaded in: about two million of them for a sky, so on a worker. */
+internal fun packCubemapLevel(level: Int, side: Int, rgba: FloatArray): ByteBuffer {
     val componentsPerRow = side * 4
     require(rgba.size == 6 * side * componentsPerRow)
     val pixels = ByteBuffer.allocateDirect(rgba.size * 2).order(ByteOrder.nativeOrder())
     val halves = pixels.asShortBuffer()
     val height = if (level == 0) side else 1
-    val batchSize = 6 * componentsPerRow * height * 2
     for (y in 0 until side step height) {
         for (face in 0 until 6) {
             val start = (face * side + y) * componentsPerRow
             for (i in start until start + height * componentsPerRow) halves.put(HalfFloat.of(rgba[i]))
         }
+    }
+    return pixels
+}
+
+private fun uploadPacked(level: Int, side: Int, pixels: ByteBuffer, upload: (Int, Int, ByteBuffer) -> Unit) {
+    val height = if (level == 0) side else 1
+    val batchSize = 6 * side * 4 * height * 2
+    for (y in 0 until side step height) {
         // Each pending upload keeps its own slice of the direct buffer until the driver consumes it.
         val offset = y / height * batchSize
         pixels.limit(offset + batchSize).position(offset)
@@ -173,38 +182,46 @@ internal fun uploadCubemapLevel(
     }
 }
 
-/** The ambient light of one sky: its harmonics and reflections, computed once and shared with the loading worker. */
-internal class SkyLight private constructor(
-    private val sky: com.buildplan.preview.presentation.ProceduralSky,
-    private val size: Int,
-    private val levels: Int,
-    val harmonics: FloatArray,
-    val reflections: List<FloatArray>,
-) {
-    companion object {
-        @Volatile private var last: SkyLight? = null
-
-        fun of(volume: PostProcessVolume): SkyLight {
-            last?.let { if (it.sky === volume.sky && it.size == volume.reflectionSize && it.levels == volume.reflectionLevels) return it }
-            val sh = volume.sky.harmonics()
-            return SkyLight(volume.sky, volume.reflectionSize, volume.reflectionLevels, sh,
-                volume.sky.cubemap(volume.reflectionSize, volume.reflectionLevels, 1f, sh)).also { last = it }
+/** The last few results by key, newest last; safe for the worker that computes ahead and the UI thread that uploads. */
+private class Recent<K, V>(private val size: Int) {
+    private val entries = LinkedHashMap<K, V>()
+    fun getOrMake(key: K, make: () -> V): V {
+        synchronized(entries) { entries.remove(key)?.let { entries[key] = it; return it } }
+        val made = make()
+        synchronized(entries) {
+            entries[key] = made
+            while (entries.size > size) entries.remove(entries.keys.first())
         }
+        return made
     }
 }
 
-/** A single immutable panorama shared with the loading worker. A clock tick changes only light uniforms. */
-internal object BackdropPixels {
-    private class Entry(val key: PostProcessVolume, val pixels: List<FloatArray>)
-    @Volatile private var entry: Entry? = null
+/** The skies kept ready: a day turned round the dial passes three, and goes back through them. */
+private const val SKIES_KEPT = 4
 
-    fun of(volume: PostProcessVolume): List<FloatArray> {
-        entry?.let { last ->
-            if (last.key.backdrop === volume.backdrop && last.key.skyboxSize == volume.skyboxSize &&
-                last.key.skyDisplayGain == volume.skyDisplayGain) return last.pixels
-        }
-        val pixels = volume.backdrop.cubemap(volume.skyboxSize, 1, volume.skyDisplayGain)
-        entry = Entry(volume, pixels)
-        return pixels
+/** The ambient light of one sky: its harmonics and packed reflections, computed once and shared with the worker. */
+internal class SkyLight private constructor(val harmonics: FloatArray, val reflections: List<ByteBuffer>) {
+    private data class Key(val sky: com.buildplan.preview.presentation.ProceduralSky, val size: Int, val levels: Int)
+
+    companion object {
+        private val recent = Recent<Key, SkyLight>(SKIES_KEPT)
+
+        fun of(volume: PostProcessVolume): SkyLight =
+            recent.getOrMake(Key(volume.sky, volume.reflectionSize, volume.reflectionLevels)) {
+                val sh = volume.sky.harmonics()
+                val levels = volume.sky.cubemap(volume.reflectionSize, volume.reflectionLevels, 1f, sh)
+                SkyLight(sh, levels.mapIndexed { level, data -> packCubemapLevel(level, volume.reflectionSize shr level, data) })
+            }
     }
+}
+
+/** The packed panorama shared with the loading worker. A clock tick changes only light uniforms. */
+internal object BackdropPixels {
+    private data class Key(val sky: com.buildplan.preview.presentation.ProceduralSky, val size: Int, val gain: Float)
+    private val recent = Recent<Key, ByteBuffer>(SKIES_KEPT)
+
+    fun of(volume: PostProcessVolume): ByteBuffer =
+        recent.getOrMake(Key(volume.backdrop, volume.skyboxSize, volume.skyDisplayGain)) {
+            packCubemapLevel(0, volume.skyboxSize, volume.backdrop.cubemap(volume.skyboxSize, 1, volume.skyDisplayGain).single())
+        }
 }

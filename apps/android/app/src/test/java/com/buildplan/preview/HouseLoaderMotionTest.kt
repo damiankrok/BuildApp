@@ -40,9 +40,9 @@ class HouseLoaderMotionTest {
     }
 
     @Test
-    fun `the arc is as long as the roof`() {
+    fun `where the roof becomes the ring the arc is as long as the roof`() {
         val roof = hypot(m.RIDGE.x - m.EAVE_LEFT.x, m.RIDGE.y - m.EAVE_LEFT.y) + hypot(m.EAVE_RIGHT.x - m.RIDGE.x, m.EAVE_RIGHT.y - m.RIDGE.y)
-        val arc = m.SWEEP_MIN / 180f * Math.PI.toFloat() * m.RING_RADIUS
+        val arc = m.SWEEP_ROOF / 180f * Math.PI.toFloat() * m.RING_RADIUS
         assertEquals(roof, arc, 1f)
     }
 
@@ -61,10 +61,11 @@ class HouseLoaderMotionTest {
 
     @Test
     fun `one end runs ahead then the other catches up, never backwards`() {
+        assertEquals(m.SWEEP_ROOF, m.pose(m.INTRO_MS, null).sweep, 1e-2f)
+        val sweeps = (0..4_000 step 4).map { m.pose(m.INTRO_MS + it, null).sweep }
+        assertEquals("the head runs almost a whole ring away", m.SWEEP_MAX, sweeps.max(), 0.5f)
+        assertEquals("the tail catches up to a short dash", m.SWEEP_MIN, sweeps.min(), 0.5f)
         val lap = m.LAP_MS
-        assertEquals(m.SWEEP_MIN, m.pose(m.INTRO_MS, null).sweep, 1e-3f)
-        assertEquals(m.SWEEP_MIN + m.SWEEP_GROWTH, m.pose(m.INTRO_MS + lap / 2f, null).sweep, 1e-2f)
-        assertEquals(m.SWEEP_MIN, m.pose(m.INTRO_MS + lap - 0.01f, null).sweep, 0.5f)
         var tail = m.pose(m.INTRO_MS, null).tail
         var head = m.pose(m.INTRO_MS, null).head
         var t = m.INTRO_MS + 5f
@@ -79,12 +80,13 @@ class HouseLoaderMotionTest {
 
     @Test
     fun `when the model is ready the ring stops at the top, folds, settles and the reveal follows`() {
-        for (finish in listOf(100f, 700f, 1_333f, 2_900f, 4_100f)) {
+        for (finish in (listOf(100f, 700f) + (0..26).map { 1_000f + it * 50f })) {
             var prev = m.stroke(m.pose(finish, finish))
             var t = finish + 4f
             var sawFoldAtTop = false
             while (t < m.settledAtMs(finish) + 50f) {
                 val p = m.pose(t, finish)
+                assertTrue("the line never closes or turns inside out: ${p.sweep}", p.sweep in 5f..340f)
                 if (p.phase == Phase.FOLDING) {
                     val centre = (p.head + p.tail) / 2f
                     assertEquals(0f, ((centre + 90f) % 360f + 360f) % 360f, 1e-2f)

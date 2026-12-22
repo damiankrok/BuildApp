@@ -9,7 +9,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -159,11 +158,12 @@ fun Modifier.matteGlass(
  * alpha, offset a little downwards, so the glass seems to float above the
  * house without the shadow showing through its own tint.
  */
-private fun Modifier.softDepth(shape: Shape, depth: () -> Dp): Modifier = drawBehind {
+private fun Modifier.softDepth(shape: Shape, depth: () -> Dp): Modifier = drawWithCache {
+  val outline = shape.createOutline(size, layoutDirection, this)
+  val inside = Path().apply { addOutline(outline) }
+  onDrawBehind {
     val spread = depth().toPx()
-    if (spread <= 0f) return@drawBehind
-    val outline = shape.createOutline(size, layoutDirection, this)
-    val inside = Path().apply { addOutline(outline) }
+    if (spread <= 0f) return@onDrawBehind
     val drop = spread * DEPTH_DROP
     val corner = when (outline) {
         is Outline.Rounded -> outline.roundRect.topLeftCornerRadius.x
@@ -181,6 +181,7 @@ private fun Modifier.softDepth(shape: Shape, depth: () -> Dp): Modifier = drawBe
             )
         }
     }
+  }
 }
 
 private fun Path.addOutline(outline: Outline) {

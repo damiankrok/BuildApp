@@ -159,14 +159,16 @@ class OrbitCamera(
 
     data class Basis(val right: Vec3, val up: Vec3, val forward: Vec3)
 
-    /** Camera axes in world space, for pan and for the view matrix. */
+    /**
+     * Camera axes in world space, for pan and for the view matrix. "Right" comes from the yaw alone, so it turns
+     * evenly all the way to the zenith. Taken from the world's up it had to change its reference near the top, and
+     * the picture spun round at once as the camera passed over the roof.
+     */
     fun basis(pose: OrbitPose): Basis {
         val forward = (direction(pose) * -1.0).normalized()
-        // Straight down needs a reference other than world up.
-        val worldUp = if (kotlin.math.abs(forward.y) > 0.999) Vec3(0.0, 0.0, 1.0) else Vec3.UP
-        val right = (forward cross worldUp).normalized()
-        val up = (right cross forward).normalized()
-        return Basis(right, up, forward)
+        val y = Math.toRadians(pose.yawDeg)
+        val right = Vec3(cos(y), 0.0, -sin(y))
+        return Basis(right, (right cross forward).normalized(), forward)
     }
 
     /**

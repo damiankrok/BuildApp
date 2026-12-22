@@ -9,21 +9,14 @@ import java.io.File
 
 class RenderBudgetTest {
     @Test
-    fun `a 1080p phone rests at full resolution and a 1440p one within the budget, always at one fixed scale`() {
-        assertEquals(RenderBudget(1f, 1f), RenderBudget.of(1080, 2340, moving = false))
-        val large = RenderBudget.of(1440, 3120, moving = false)
-        assertEquals("a still picture never pulses", large.min, large.max, 0f)
-        assertTrue(1440 * 3120 * large.max * large.max <= RenderBudget.REST_PIXELS * 1.001f)
-    }
-
-    @Test
-    fun `a moving picture may only get cheaper, never below the floor nor above the resting one`() {
-        for ((w, h) in listOf(720 to 1600, 1080 to 2340, 1440 to 3120, 1840 to 2944, 0 to 0)) {
-            val rest = RenderBudget.of(w, h, moving = false)
-            val moving = RenderBudget.of(w, h, moving = true)
-            assertTrue(moving.max <= rest.max)
-            assertTrue(moving.min <= moving.max && moving.min > 0.3f)
+    fun `a 1080p phone is drawn at full resolution and a larger window within the budget`() {
+        assertEquals(1f, RenderBudget.scale(1080, 2340), 0f)
+        for ((w, h) in listOf(1440 to 3120, 1840 to 2944)) {
+            val s = RenderBudget.scale(w, h)
+            assertTrue(s in 0.6f..0.99f)
+            assertEquals(RenderBudget.PIXELS, w * h * s * s, RenderBudget.PIXELS * 0.001f)
         }
+        assertEquals("a window not yet measured", 1f, RenderBudget.scale(0, 0), 0f)
     }
 
     @Test

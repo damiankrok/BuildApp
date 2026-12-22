@@ -115,6 +115,31 @@ class GardenTest {
         }
     }
 
+    @Test fun theWicketFillsItsGapAndOpensIntoThePlot() {
+        for (shape in PlotShape.entries) {
+            val plot = Plot.preset(scene.bounds,shape)
+            val lot = Garden.build(scene,plot)!!
+            val c = scene.bounds.center
+            assertTrue("$shape", lot.wicket.isNotEmpty())
+            val m = FloatArray(16).apply { this[0]=1f; this[5]=1f; this[10]=1f; this[15]=1f }
+            fun placed(u: Float): List<Pair<Double, Double>> {
+                lot.placeWicket(u,m)
+                return lot.wicket.map { m[0]*it.x + m[8]*it.z + m[12] to m[2]*it.x + m[10]*it.z + m[14] }
+            }
+            val shut = placed(0f)
+            for ((p,q) in lot.wicket.zip(shut)) assertTrue(hypot(p.x-q.first,p.z-q.second) < 1e-4)
+            // Between its two posts there is nothing but the leaf.
+            val ends = lot.posts.sortedBy { p -> shut.minOf { hypot(p.x-it.first,p.z-it.second) } }.take(2)
+            val width = (ends[0]-ends[1]).length
+            assertTrue("$shape $width", width in 0.8..1.5)
+            fun room(x: Double, z: Double) = if (plot.round) plot.east - hypot(x-c.x,z-c.z)
+                else minOf(plot.west+x-c.x,plot.east-x+c.x,plot.rear+z-c.z,plot.front-z+c.z)
+            for (u in listOf(0.2f,0.5f,1f)) for ((x,z) in placed(u)) assertTrue("$shape $u", room(x,z) > 0.2)
+            // Open, it stands clear of the way in.
+            assertTrue("$shape", placed(1f).maxOf { room(it.first,it.second) } > 0.31 + width*0.8)
+        }
+    }
+
     @Test fun interiorLightingAndOutsideRevealsDoNotShareTexels() {
         for (model in listOf(scene,TestScenes.scene("bakopy-g2e-v3620"))) {
             val field = RoomIrradiance.bake(model, RoomLight.candidates(model))!!

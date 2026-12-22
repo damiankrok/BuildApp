@@ -3,24 +3,17 @@ package com.buildplan.preview.render
 import kotlin.math.sqrt
 
 /**
- * How many pixels the CINEMATIC look draws, as Filament's resolution scale per axis. Its cost is per pixel (four
- * samples, occlusion, bloom, soft shadows), so a phone's 1440p window costs almost twice a 1080p one for a picture
- * nobody can tell apart. At rest the scale is fixed, so a still frame is always equally sharp; while the camera
- * travels, the GPU's own timing may lower it down to [min] to hold the display's rate.
+ * How many pixels the CINEMATIC look draws, as one resolution scale per axis. Its cost is per pixel, so a phone's 1440p
+ * window costs almost twice a 1080p one for a picture nobody can tell apart.
+ *
+ * The scale is one number for the window, the same at rest and in motion (1414). 1413 let the engine lower it while the
+ * camera moved: on Adreno Filament has no GPU timer to steer by, and every step reallocated each buffer of the frame and
+ * showed as a change of sharpness.
  */
-data class RenderBudget(val min: Float, val max: Float) {
-    companion object {
-        /** Just above a 1080 × 2340 window: that one rests at full resolution. */
-        const val REST_PIXELS = 2_600_000f
-        const val MOVING_PIXELS = 2_000_000f
-        const val MOVING_FLOOR = 0.6f
+object RenderBudget {
+    /** Just above a 1080 × 2340 window: that one is drawn at full resolution. */
+    const val PIXELS = 2_600_000f
 
-        fun of(width: Int, height: Int, moving: Boolean): RenderBudget {
-            val pixels = width.coerceAtLeast(1).toFloat() * height.coerceAtLeast(1)
-            fun cap(budget: Float) = sqrt(budget / pixels).coerceAtMost(1f)
-            if (!moving) return cap(REST_PIXELS).let { RenderBudget(it, it) }
-            val max = cap(MOVING_PIXELS)
-            return RenderBudget(minOf(max, MOVING_FLOOR), max)
-        }
-    }
+    fun scale(width: Int, height: Int): Float =
+        sqrt(PIXELS / (width.coerceAtLeast(1).toFloat() * height.coerceAtLeast(1))).coerceAtMost(1f)
 }

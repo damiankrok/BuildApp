@@ -4,6 +4,7 @@ import com.buildplan.preview.ui.brand.BrandMarkArt
 import kotlin.math.PI
 import kotlin.math.ceil
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.sin
 
@@ -13,14 +14,15 @@ import kotlin.math.sin
  *
  * 1. the roof lifts clear off the house and opens into an arc of a ring around it, while the house steps back
  *    a little so the ring never touches it;
- * 2. the ring turns, one end running ahead (the line lengthens), then the other catching up (it shortens);
- * 3. when the model is ready the ring slows to a stop at the top, folds in half and settles on the house as its
- *    roof, the house coming forward to meet it — the first and last frames are the logo itself;
+ * 2. the line chases itself round the ring: its head runs away until it is almost a whole circle, then its tail
+ *    runs after it until only a short dash is left, and again (1414, OWNER: "jeden koniec ucieka, a drugi go goni");
+ * 3. when the model is ready both ends glide to the top, the line exactly as long as the roof again, fold in half and
+ *    settle on the house as its roof, the house coming forward to meet it — the first and last frames are the logo itself;
  * 4. the logo steps back and the model is revealed through a circle opening from the house.
  *
  * Angles in degrees, −90 at the top, growing clockwise. The roof is [SAMPLES] points from the left eave to the
  * right eave; every pose blends the roof ("V") and an arc of the ring, so the line is one continuous stroke.
- * The arc is as long as the roof (the line neither stretches nor shrinks when it lifts).
+ * Where the roof becomes the ring and the ring the roof, the arc is as long as the roof ([SWEEP_ROOF]).
  */
 object HouseLoaderMotion {
     const val SAMPLES = 73
@@ -39,15 +41,18 @@ object HouseLoaderMotion {
     /** The art box the mark is drawn in: the ring and its glow, all round. */
     val BOX = floatArrayOf(RING_CENTRE.x - 535f, RING_CENTRE.y - 535f, RING_CENTRE.x + 535f, RING_CENTRE.y + 535f)
 
-    /** The shortest arc: the roof's own length on the ring. A lap lengthens it by [SWEEP_GROWTH]. */
-    val SWEEP_MIN: Float = run {
+    /** The roof's own length on the ring. */
+    val SWEEP_ROOF: Float = run {
         val l = hypot(RIDGE.x - EAVE_LEFT.x, RIDGE.y - EAVE_LEFT.y) + hypot(EAVE_RIGHT.x - RIDGE.x, EAVE_RIGHT.y - RIDGE.y)
         (l / RING_RADIUS * 180.0 / PI).toFloat()
     }
-    const val SWEEP_GROWTH = 150f
+
+    /** The chase: the dash left when the tail has caught up, and the nearly closed ring when the head has run away. */
+    const val SWEEP_MIN = 26f
+    const val SWEEP_MAX = 282f
 
     const val LAP_MS = 1_300f
-    const val TURN_DEG_PER_MS = 0.22f
+    const val TURN_DEG_PER_MS = 0.14f
 
     const val INTRO_MS = 700f
     const val FOLD_MS = 700f
@@ -58,8 +63,11 @@ object HouseLoaderMotion {
     /** The reveal: the logo steps back and fades on the ground first, then a circle opens on the model. */
     const val EXIT_MS = 820f
 
-    /** The ring travels at least this far after its last lap before it stops at the top: a visible slowing. */
-    const val STOP_MIN_DEG = 150f
+    /** Each end travels at least this far before it stops at the top: a visible slowing, never a jerk. */
+    const val STOP_MIN_DEG = 250f
+
+    /** The chase gathers speed over about this long after the roof has opened into the ring. */
+    const val START_MS = 160f
 
     data class Point(val x: Float, val y: Float)
 
@@ -83,7 +91,7 @@ object HouseLoaderMotion {
     }
 
     /** The logo at rest. */
-    val REST = Pose(Phase.HOLD, 0f, -90f - SWEEP_MIN / 2, -90f + SWEEP_MIN / 2, 1f, 1f)
+    val REST = Pose(Phase.HOLD, 0f, -90f - SWEEP_ROOF / 2, -90f + SWEEP_ROOF / 2, 1f, 1f)
 
     /** The pose [tMs] after the mark appeared; [finishAtMs] is when the model became ready (null while loading). */
     fun pose(tMs: Float, finishAtMs: Float?): Pose {
@@ -91,17 +99,19 @@ object HouseLoaderMotion {
         if (tMs < INTRO_MS) {
             val u = tMs / INTRO_MS
             // the roof lifts first, the arc opens as it rises; the house steps back under it
-            return Pose(Phase.INTRO, easeInOut(u), top - SWEEP_MIN / 2, top + SWEEP_MIN / 2, lerp(1f, HOUSE_SCALE_SPIN, easeInOut(u)), 0f)
+            return Pose(Phase.INTRO, easeInOut(u), top - SWEEP_ROOF / 2, top + SWEEP_ROOF / 2, lerp(1f, HOUSE_SCALE_SPIN, easeInOut(u)), 0f)
         }
         val stop = finishAtMs?.let { stopPlan(it) }
         if (stop == null || tMs < stop.startMs) return spin(tMs - INTRO_MS)
         val s = tMs - stop.startMs
         if (s < stop.durationMs) {
-            val centre = hermite(stop.fromDeg, stop.speed * stop.durationMs, stop.toDeg, s / stop.durationMs)
-            return Pose(Phase.STOPPING, 1f, centre - SWEEP_MIN / 2, centre + SWEEP_MIN / 2, HOUSE_SCALE_SPIN, 0f)
+            val u = s / stop.durationMs
+            val tail = hermite(stop.from.tail, stop.tailSpeed * stop.durationMs, stop.top - SWEEP_ROOF / 2, u)
+            val head = hermite(stop.from.head, stop.headSpeed * stop.durationMs, stop.top + SWEEP_ROOF / 2, u)
+            return Pose(Phase.STOPPING, 1f, tail, head, HOUSE_SCALE_SPIN, 0f)
         }
-        val tail = top - SWEEP_MIN / 2
-        val head = top + SWEEP_MIN / 2
+        val tail = top - SWEEP_ROOF / 2
+        val head = top + SWEEP_ROOF / 2
         var f = s - stop.durationMs
         if (f < FOLD_MS) {
             val u = f / FOLD_MS
@@ -141,29 +151,38 @@ object HouseLoaderMotion {
     private const val MARK_OUT = 0.26f
     private const val REVEAL_FROM = 0.2f
 
-    private fun spin(tau: Float): Pose {
-        val lap = tau / LAP_MS
-        val k = floor(lap)
-        val u = lap - k
-        // The head runs ahead in the first half of a lap (the line grows), the tail catches up in the second.
-        val headRun = SWEEP_GROWTH * (k + easeInOut((u * 2f).coerceAtMost(1f)))
-        val tailRun = SWEEP_GROWTH * (k + easeInOut((u * 2f - 1f).coerceAtLeast(0f)))
-        val base = -90f + TURN_DEG_PER_MS * tau
-        return Pose(Phase.SPIN, 1f, base + tailRun - SWEEP_MIN / 2, base + headRun + SWEEP_MIN / 2, HOUSE_SCALE_SPIN, 0f)
+    /** The share of a lap at which the growing line is as long as the roof: where the chase takes over from the roof. */
+    private val START_LAP: Float = run {
+        var lo = 0f
+        var hi = 0.5f
+        repeat(24) { ((lo + hi) / 2).let { if (SWEEP_MIN + (SWEEP_MAX - SWEEP_MIN) * easeInOut(it * 2f) < SWEEP_ROOF) lo = it else hi = it } }
+        lo
     }
 
-    private class StopPlan(val startMs: Float, val durationMs: Float, val fromDeg: Float, val toDeg: Float, val speed: Float)
+    private fun headRun(lap: Float) = (SWEEP_MAX - SWEEP_MIN) * (floor(lap) + easeInOut(((lap - floor(lap)) * 2f).coerceAtMost(1f)))
+    private fun tailRun(lap: Float) = (SWEEP_MAX - SWEEP_MIN) * (floor(lap) + easeInOut(((lap - floor(lap)) * 2f - 1f).coerceAtLeast(0f)))
 
-    /** The ring stops only where a lap ends (the line is shortest there), then glides to the nearest top ahead. */
+    private fun spin(tau: Float): Pose {
+        // From rest to full speed, so the roof does not snap into the chase.
+        val run = tau - START_MS * (1f - exp(-tau / START_MS))
+        val lap = START_LAP + run / LAP_MS
+        val base = -90f + TURN_DEG_PER_MS * run
+        val tail = base - SWEEP_ROOF / 2 + tailRun(lap)
+        return Pose(Phase.SPIN, 1f, tail, base + SWEEP_ROOF / 2 + headRun(lap) - headRun(START_LAP), HOUSE_SCALE_SPIN, 0f)
+    }
+
+    private class StopPlan(val startMs: Float, val durationMs: Float, val from: Pose, val tailSpeed: Float, val headSpeed: Float, val top: Float)
+
+    /** The ends leave the chase at once, each with the speed it has, and arrive together on the next top far enough ahead. */
     private fun stopPlan(finishAtMs: Float): StopPlan {
-        val tau = finishAtMs.coerceAtLeast(INTRO_MS) - INTRO_MS
-        val laps = ceil(tau / LAP_MS - 1e-4f).coerceAtLeast(0f)
-        val tauStop = laps * LAP_MS
-        val from = -90f + TURN_DEG_PER_MS * tauStop + SWEEP_GROWTH * laps
-        var to = -90f + 360f * ceil((from + 90f) / 360f)
-        if (to - from < STOP_MIN_DEG) to += 360f
-        val duration = 460f + (to - from) * 0.9f
-        return StopPlan(INTRO_MS + tauStop, duration, from, to, TURN_DEG_PER_MS)
+        val start = finishAtMs.coerceAtLeast(INTRO_MS)
+        val tau = start - INTRO_MS
+        val from = spin(tau)
+        val next = spin(tau + 1f)
+        val reach = maxOf(from.head - SWEEP_ROOF / 2, from.tail + SWEEP_ROOF / 2) + STOP_MIN_DEG
+        val top = -90f + 360f * ceil((reach + 90f) / 360f)
+        val duration = 420f + (top - reach + STOP_MIN_DEG) * 1.1f
+        return StopPlan(start, duration, from, next.tail - from.tail, next.head - from.head, top)
     }
 
     private fun hypot(x: Float, y: Float) = kotlin.math.sqrt(x * x + y * y)

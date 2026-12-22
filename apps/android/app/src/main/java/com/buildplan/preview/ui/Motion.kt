@@ -60,6 +60,10 @@ class MotionPolicy(val reduced: Boolean) {
     /** A state changing in place: a marker moving to a stage, a mark filling. */
     fun <T> settle(): FiniteAnimationSpec<T> = spec(SETTLE_MS, Standard)
 
+    /** The house moving over for a panel: a critically damped spring that keeps its speed when the panel changes its mind. */
+    fun <T> reframe(): FiniteAnimationSpec<T> =
+        if (reduced) snap() else spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = REFRAME_STIFFNESS)
+
     /** Arriving only after the thing it replaces has left. */
     fun <T> enterDelayed(): FiniteAnimationSpec<T> =
         if (reduced) snap() else tween(ENTER_MS, delayMillis = EXIT_MS, easing = EmphasizedDecelerate)
@@ -113,6 +117,9 @@ class MotionPolicy(val reduced: Boolean) {
         const val QUICK_EXIT_MS = 90
         const val SETTLE_MS = 180
         const val RECEDE_MS = 160
+
+        /** About half a second to rest, with no start and no stop to notice. */
+        const val REFRAME_STIFFNESS = 130f
 
         /** The dock's morph springs (critically damped): settled within the ~300 ms the brief allows. */
         const val MORPH_OPEN_STIFFNESS = 650f

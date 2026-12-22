@@ -122,6 +122,7 @@ object CinematicLook {
     val SUN_DIRECTION = floatArrayOf(0.58f, -0.52f, -0.62f)
     val SUN_COLOR = floatArrayOf(1.0f, 0.89f, 0.74f)
     const val SUN_LUX = 110_000f
+    private val DUSK_SUN = floatArrayOf(1f, 0.55f, 0.30f)
 
     /**
      * The sky (relative linear radiance; [IBL_INTENSITY] makes it light): a clear blue zenith, a pale haze at the
@@ -192,8 +193,10 @@ object CinematicLook {
         grade = GRADE,
         bloom = BloomSettings(strength = 0.14f, resolution = 360, levels = 6, threshold = true, highlight = 60f, quality = EffectLevel.MEDIUM, lensFlare = false),
         vignette = VignetteSettings(midPoint = 0.75f, roundness = 0.55f, feather = 0.65f, color = floatArrayOf(0.02f, 0.016f, 0.012f, 1f)),
-        occlusion = OcclusionSettings(intensity = 0.85f, radius = 0.55f, power = 1.1f, quality = EffectLevel.MEDIUM, upsampling = EffectLevel.HIGH, resolution = 0.5f),
-        shadowFilter = ShadowFilter.DPCF,
+        occlusion = OcclusionSettings(intensity = 0.85f, radius = 0.55f, power = 1.1f, quality = EffectLevel.LOW, upsampling = EffectLevel.HIGH, resolution = 0.5f),
+        // Filament 1.75 quietly runs PCSS for DPCF: a 2048² half-float moment map with a chain of blurs, more texels than
+        // the screen itself, every frame. PCF is one depth-only pass, and its few centimetres are nearer the real sun (1414).
+        shadowFilter = ShadowFilter.PCF,
         // the engine's sun is 1.2° in radius, about four times the real one: a quarter keeps a pergola's slats in its shadow
         penumbraScale = 0.25f,
         sunHaloSize = 7f,
@@ -268,10 +271,13 @@ object CinematicLook {
             },
             showSun = !cloudy && !night && (clock == null || clock.sun.altitude > 0),
         )
+        // How high the day's sun stands, 0 where dusk begins and 1 once the light is plain daylight: with a clock the
+        // low sun is golden and its sky dimmer, so turning the hours runs into dusk instead of stepping there.
+        val high = if (clock == null || dusk || night) 1f else ((clock.sun.altitude - 6) / 16).toFloat().coerceIn(0f, 1f)
         return PresentationLook(
             background = sky.horizon.copyOf(),
             sunLux = (clock?.lux() ?: if (night) 12_000f else if (dusk) 19_000f else SUN_LUX) * (if (cloudy) 0.34f else 1f),
-            ambientIntensity = if (night) 10_800f else if (dusk) 4_900f else IBL_INTENSITY,
+            ambientIntensity = if (night) 10_800f else if (dusk) 4_900f else IBL_INTENSITY * (0.55f + 0.45f * high),
             shadows = clock == null || clock.source != null,
             ambientOcclusion = AmbientOcclusion(v.occlusion.intensity, v.occlusion.radius, v.occlusion.power),
             fxaa = true,
@@ -283,8 +289,8 @@ object CinematicLook {
             sunColor = when {
                 night || clock?.moonlight == true -> floatArrayOf(0.40f, 0.62f, 1f)
                 cloudy -> floatArrayOf(0.78f, 0.87f, 1f)
-                dusk -> floatArrayOf(1f, 0.55f, 0.30f)
-                else -> SUN_COLOR
+                dusk -> DUSK_SUN
+                else -> FloatArray(3) { DUSK_SUN[it] + (SUN_COLOR[it] - DUSK_SUN[it]) * high }
             },
             sunDirection = clock?.source?.rays() ?: if (night || dusk) floatArrayOf(0.52f, -0.23f, -0.82f) else SUN_DIRECTION,
             ground = HouseLooks.linear(when (weather.sky) {
