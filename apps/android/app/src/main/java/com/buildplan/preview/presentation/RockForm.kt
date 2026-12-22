@@ -9,18 +9,22 @@ import kotlin.math.max
  */
 internal object RockForm {
     /** The large forms: clefts, buttresses and beds. [y] is the height, growing upwards. */
-    fun relief(x: Float, y: Float, z: Float): Float {
+    fun relief(x: Float, y: Float, z: Float, cell: FloatArray): Float {
         // The clefts wander: the space is bent before they are cut.
         val bx = x + 2.6f * WorldNoise.value(x * 0.075f + 3.1f, y * 0.06f, z * 0.075f)
         val bz = z + 2.6f * WorldNoise.value(x * 0.075f + 9.7f, y * 0.06f + 4f, z * 0.075f + 2f)
         val swell = WorldNoise.value(bx * 0.105f, y * 0.028f, bz * 0.105f)
         val cleft = WorldNoise.ridge(bx * 0.125f + 7f, y * 0.022f + 1f, bz * 0.125f + 5f)
         val rib = WorldNoise.ridge(bx * 0.30f + 1f, y * 0.026f, bz * 0.30f + 8f)
-        var d = -1.5f * swell
+        // Great prisms, twice as tall as wide, each split off along flat faces of its own slant.
+        WorldNoise.cells(bx * 0.15f + 5f, y * 0.062f + 2f, bz * 0.15f, cell)
+        val split = cell[1] - cell[0]
+        var d = -0.7f * swell + 2.3f * (cell[2] - 0.5f) + 3.4f * cell[3]
+        if (split < 0.10f) d += 1.1f * (1f - split / 0.10f)
         val c = max(0f, (cleft - 0.72f) / 0.28f)
-        d += 2.7f * c * c
+        d += 2.2f * c * c
         val r = max(0f, (rib - 0.6f) / 0.4f)
-        d += 1.5f * r * r - 0.35f * WorldNoise.value(bx * 0.62f, y * 0.05f, bz * 0.62f)
+        d += 0.8f * r * r
         // Beds: each sticks out at its foot and is cut back beneath. Their heights drift from face to face, and
         // half of the faces have none.
         val tilt = 0.045f * x - 0.03f * z
@@ -39,8 +43,8 @@ internal object RockForm {
         var d = 0.85f * (cell[2] - 0.5f) + 1.35f * cell[3]
         val gap = cell[1] - cell[0]
         if (gap < 0.09f) d += 0.45f * (1f - gap / 0.09f)
-        WorldNoise.cells(x * 0.95f + 11f, y * 0.62f + 4f, wx * 0.2f + z * 0.95f, cell)
-        d += 0.36f * (cell[2] - 0.5f) + 0.5f * cell[3]
+        WorldNoise.cells(x * 0.72f + 11f, y * 0.46f + 4f, wx * 0.2f + z * 0.72f, cell)
+        d += 0.30f * (cell[2] - 0.5f) + 0.55f * cell[3]
         return d + 0.10f * WorldNoise.value(x * 1.7f, y * 1.7f, z * 1.7f)
     }
 

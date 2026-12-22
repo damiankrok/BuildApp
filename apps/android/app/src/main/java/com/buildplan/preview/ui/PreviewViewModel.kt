@@ -366,6 +366,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                 loadPercent = 23
                 val house = result.scene
                 val presentation = withContext(Dispatchers.Default) {
+                    com.buildplan.preview.render.IslandBuffers.prepare(house, prefs.getString("plot."+house.key, null))
                     com.buildplan.preview.presentation.ScenePresentation.of(house,
                         savedPlot = prefs.getString("plot."+house.key, null)) { percent ->
                         viewModelScope.launch {

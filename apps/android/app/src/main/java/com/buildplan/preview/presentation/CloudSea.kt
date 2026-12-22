@@ -31,7 +31,7 @@ import kotlin.math.sqrt
 internal object CloudSea {
     /** How far the deck reaches, span units. */
     const val RADIUS = 120.0
-    const val SECTORS = 190
+    const val SECTORS = 182
     /** How many draws the full turn is cut into, for the camera to cull. */
     const val SLICES = 14
     private const val NEAR = 1.2
@@ -118,11 +118,13 @@ internal object CloudSea {
                 val crowd = WorldNoise.value((ln(d + 1.0) * 3.1).toFloat(), 3f, (a * 1.6).toFloat() + 9f) * 0.6 + WorldNoise.value((x / (size * 5)).toFloat(), 1f, (z / (size * 5)).toFloat()) * 0.6
                 if (h(id + 5) < 0.12 - 0.35 * min(0.0, crowd)) continue
                 val sz = size * (0.55 + 0.42 * h(id + 2) + 0.25 * max(0.0, crowd))
-                head(x, z, sz, -0.42 * size + 0.42 * size * crowd)
+                // Where the camera may come no heap reaches its lowest eye.
+                val roof = if (d < CAMERA_REACH + 3) CAMERA_CLEARANCE - 0.95 else Double.MAX_VALUE
+                head(x, z, sz, min(-0.42 * size + 0.42 * size * crowd, roof - 1.3 * sz))
                 // One in seven is a heap: head on head, the tall cumulus the picture is built round.
                 if (h(id + 3) < 0.15 && crowd > -0.2) {
                     val tall = min(if (d < CAMERA_REACH) 1.0 else 2.0, 0.55 + 1.3 * h(id + 6))
-                    head(x + 0.25 * sz, z - 0.2 * sz, sz * 0.82, -0.2 * size + 0.45 * tall * size)
+                    head(x + 0.25 * sz, z - 0.2 * sz, sz * 0.82, min(-0.2 * size + 0.45 * tall * size, roof - 1.07 * sz))
                     if (d > CAMERA_REACH && tall > 1.0) {
                         head(x - 0.55 * sz, z + 0.3 * sz, sz * 0.66, -0.2 * size + 0.35 * tall * size)
                         head(x, z + 0.2 * sz, sz * 0.62, -0.2 * size + 0.85 * tall * size)
@@ -139,7 +141,7 @@ internal object CloudSea {
             val n = 5 + (foot / size).toInt() * 3
             for (j in 0 until n) {
                 val a = 2 * PI * (j + 0.6 * h(j * 7 + m.seed)) / n
-                head(m.x + foot * cos(a), m.z + foot * sin(a), size * (0.55 + 0.3 * h(j + m.seed)), -0.25 * size)
+                head(m.x + foot * cos(a), m.z + foot * sin(a), size * (0.55 + 0.3 * h(j + m.seed)), min(-0.25 * size, if (m.distance < CAMERA_REACH + 3) CAMERA_CLEARANCE - 0.85 - 1.1 * size else 0.0))
             }
         }
         return out
@@ -248,7 +250,9 @@ internal object CloudSea {
         fun level(y: Float, k: Float): Float {
             val a = k.toInt().coerceIn(0, rings - 2)
             val rho = (FIRST + NEAR) * exp(k * STEP) - NEAR
-            return ((y - (mean[a] + (mean[a + 1] - mean[a]) * (k - a).coerceIn(0f, 1f))) / (1.0 + rho / 80.0)).toFloat()
+            val v = ((y - (mean[a] + (mean[a + 1] - mean[a]) * (k - a).coerceIn(0f, 1f))) / (1.0 + rho / 80.0)).toFloat()
+            // Where the camera may come the highest heaps are pressed under its lowest eye.
+            return if (rho > CAMERA_REACH + 1 || v < 0.9f) v else 0.9f + 0.3f * (1f - exp(-(v - 0.9f) / 0.3f))
         }
         for (v in 0 until count) pos[v * 3 + 1] = level(pos[v * 3 + 1], net.points[v * 3 + 2])
         for (k in 0 until rings) for (i in 0 until SECTORS) tops[k * SECTORS + i] = level(tops[k * SECTORS + i], k.toFloat())

@@ -64,7 +64,7 @@ internal object FloatingIsland {
 
     /** Bearings from the house's front (+z) towards its right-hand side, metres below the lip, half-widths: one broad fall and its lesser ones. */
     private fun springs() = listOf(
-        Spring(0.98f, 1.5f, 3.1f, 2.3f, 0.13f), Spring(1.36f, 4.4f, 0.75f, 1.7f, 0.57f), Spring(0.62f, 5.4f, 0.95f, 1.9f, 0.31f),
+        Spring(0.98f, 1.7f, 3.1f, 1.35f, 0.13f), Spring(1.36f, 4.4f, 0.75f, 1.7f, 0.57f), Spring(0.62f, 5.4f, 0.95f, 1.9f, 0.31f),
         Spring(0.10f, 2.4f, 1.6f, 2.0f, 0.77f), Spring(2.45f, 4.0f, 0.9f, 1.9f, 0.43f), Spring(-2.0f, 2.0f, 1.7f, 2.2f, 0.91f), Spring(-0.75f, 5.0f, 0.7f, 1.8f, 0.21f),
     )
 
@@ -109,7 +109,7 @@ internal object FloatingIsland {
             return best
         }
 
-        val step = 0.56f * grain
+        val step = 0.60f * grain
         val pad = 3.2f
         val nx = ((x1 - x0 + 2 * pad) / step).toInt() + 1
         val nz = ((z1 - z0 + 2 * pad) / step).toInt() + 1
@@ -177,7 +177,7 @@ internal object FloatingIsland {
             if (h <= 1.5f) continue
             val long = 1.6f + 8.5f * n.hash(i, 3, 5) * n.hash(i, 3, 5) * n.hash(i, 8, 5)
             val wide = 0.55f + 0.16f * long * (0.7f + 0.6f * n.hash(i, 4, 1))
-            val total = h + long
+            val total = min(h + long, deep + 5.5f)
             // Only the part near its own root counts: a tooth is a keel with a tiny radius for most of its length.
             teeth += Keel(px, pz, 0f, 0f, wide * total / (long + 2.2f), total, 1f + 0.35f * (n.hash(i, 9, 2) - 0.5f), a, 1f)
         }
@@ -204,7 +204,11 @@ internal object FloatingIsland {
             s.x = mx + r * s.ox; s.z = mz + r * s.oz
         }
 
+        // The top: level under the lawn (hidden by it), an uneven kerb outside it.
+        fun kerb(px: Float, pz: Float, edge: Float) = if (edge < -0.35f) -0.42f else
+            mix(-0.42f, -0.05f - 0.24f * (0.5f + 0.5f * n.value(px * 0.31f, 1f, pz * 0.31f)) - 0.42f * max(0f, edge), ramp(-0.35f, 0.1f, edge))
         val solid = Volume(nx, ny, nz)
+        val cells = Array(nz) { FloatArray(4) }
         solid.fill { i, j, k ->
             val px = ox + i * step; val pz = oz + k * step; val y = low + j * step
             val edge = outside[k * nx + i]
@@ -213,9 +217,10 @@ internal object FloatingIsland {
                 val b = body(px, max(h, 0f), pz, edge)
                 var d = b
                 if (b < 4.2f && b > -4.8f) {
-                    // Beside the lawn the breaks stay small; they grow with depth.
+                    // Beside the lawn the breaks stay small; they grow with depth,
                     val free = ramp(-0.4f, 4.5f, h)
-                    d += (0.35f + 0.65f * free) * RockForm.relief(px, y, pz)
+                    // and no cleft takes the kerb away.
+                    d += min((0.35f + 0.65f * free) * RockForm.relief(px, y, pz, cells[k]), 0.35f + 1.1f * max(0f, h))
                 }
                 if (h > 1f) for (t in teeth) {
                     val dx = px - t.x; val dz = pz - t.z
@@ -241,17 +246,14 @@ internal object FloatingIsland {
                     val cave = max(max(kotlin.math.abs(across) - s.half - 0.1f, if (up > 0.5f * arch) up - arch else -up), -along - 3.2f)
                     d = max(d, -cave)
                 }
-                // The top: level under the lawn (hidden by it), an uneven kerb outside it.
-                val kerb = if (edge < -0.35f) -0.42f else mix(-0.42f, -0.10f - 0.30f * (0.5f + 0.5f * n.value(px * 0.31f, 1f, pz * 0.31f)) - 0.42f * max(0f, edge), ramp(-0.35f, 0.1f, edge))
-                max(d, y - kerb)
+                max(d, y - kerb(px, pz, edge))
             }
         }
-        val cells = Array(nz) { FloatArray(4) }
         solid.refine(1.3f) { i, j, k, v ->
             val px = ox + i * step; val y = low + j * step; val pz = oz + k * step
             val h = LIP - y
-            // Nothing breaks into the lawn's own base.
-            if (h < 0.3f && outside[k * nx + i] < 0.3f) v else v + (0.45f + 0.55f * ramp(0f, 3f, h)) * RockForm.blocks(px, y, pz, cells[k])
+            // Nothing breaks into the lawn's own base, and nothing stands above the kerb.
+            max(v + (0.45f + 0.55f * ramp(0f, 3f, h)) * RockForm.blocks(px, y, pz, cells[k]), y - kerb(px, pz, outside[k * nx + i]))
         }
         val net = solid.surface()
 
@@ -455,7 +457,7 @@ internal object FloatingIsland {
 
     private const val ACROSS = 6
     private const val TEETH = 34
-    private const val CHIPS = 12
+    private const val CHIPS = 14
     private val REACH = floatArrayOf(0.9f, 2.0f, 4.2f)
     private val REACH_WEIGHT = floatArrayOf(0.34f, 0.3f, 0.28f)
     private val KEELS = arrayOf(

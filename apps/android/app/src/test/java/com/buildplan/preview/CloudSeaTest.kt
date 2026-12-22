@@ -9,83 +9,106 @@ import kotlin.math.*
 class CloudSeaTest {
     private val scene = TestScenes.scene(OpeningMotionTest.SHOWCASE)
 
-    @Test fun waterfallsStartAtRealStoneVerticesBelowTheSoil() {
-        for (round in listOf(true, false)) for (depth in listOf(14.0, 33.0, 58.0)) {
-            val shape = if (round) PlotShape.ROUND else PlotShape.CUSTOM
-            val plot = Plot(shape, 9.0, 19.5, depth * 0.44, depth * 0.56)
-            val meshes = FloatingIsland.meshes(plot)
-            for (side in listOf(-1, 1)) {
-                val p = IslandSky.spring(plot, meshes, side)
-                val height = FloatingIsland.depth(plot)
-                assertTrue(p.y < -Scenery.BASE_THICK_M - height * 0.20)
-                assertTrue(p.z * side > 0.0)
-                // Above the deck, so the water has somewhere to fall.
-                assertTrue(p.y > CloudSea.level(plot))
-                assertTrue(meshes.filter { it.tone in setOf(SceneryTone.GRANITE, SceneryTone.SLATE, SceneryTone.SHALE) }.any { m ->
-                    val v = m.positions
-                    (v.indices step 3).any { k ->
-                        v[k].toDouble() == p.x + plot.offsetX && v[k + 1].toDouble() == p.y &&
-                            abs(v[k + 2] - p.z - plot.offsetZ) < 1e-6
-                    }
-                })
-            }
-        }
-    }
-
-    @Test fun deckIsAClosedOpaqueSheetToTheHorizonWithinBudget() {
+    @Test fun deckIsOneOpaqueSheetFarBeyondSightWithinBudget() {
         val m = CloudSea.clouds
         assertSame(m, CloudSea.clouds)
-        assertEquals(CloudSea.RINGS * CloudSea.SECTORS + 1, m.vertexCount)
-        assertTrue(m.triangleCount in 60_000..85_000)
-        assertTrue(m.indices.all { it in 0 until m.vertexCount })
-        var area = 0.0
+        assertTrue("${m.triangleCount}", m.triangleCount in 70_000..115_000)
+        assertTrue(m.vertexCount <= 65535)
+        assertEquals(m.indices.size, CloudSea.slices.last())
+        assertEquals(CloudSea.SLICES + 1, CloudSea.slices.size)
+        assertTrue(CloudSea.RADIUS >= 100)
+        // Seen from above the whole circle is covered: a ray down at any place meets the cloud.
         val p = m.positions
+        val lit = HashSet<Long>()
+        var far = 0.0
         for (t in m.indices.indices step 3) {
-            val (a, b, c) = Triple(m.indices[t] * 3, m.indices[t + 1] * 3, m.indices[t + 2] * 3)
-            // Seen from above, every cell faces up: no hole, no fold, nothing see-through.
-            val cy = (p[b + 2] - p[a + 2]) * (p[c] - p[a]) - (p[b] - p[a]) * (p[c + 2] - p[a + 2])
-            assertTrue(cy > 0)
-            area += cy * 0.5
+            val a = m.indices[t] * 3; val b = m.indices[t + 1] * 3; val c = m.indices[t + 2] * 3
+            val x = (p[a] + p[b] + p[c]) / 3; val z = (p[a + 2] + p[b + 2] + p[c + 2]) / 3
+            val r = hypot(x, z).toDouble()
+            far = max(far, r)
+            if (r > 0.2) lit += (ln(r) * 12).roundToInt() * 1000L + ((atan2(z, x) / (2 * PI) + 1) % 1.0 * 60).toInt()
         }
-        val outer = CloudSea.ringRadius(CloudSea.RINGS - 1)
-        assertEquals(CloudSea.RADIUS, outer, 1e-9)
-        // The polygon of the outer ring: the deck covers it completely.
-        assertEquals(0.5 * CloudSea.SECTORS * outer * outer * sin(2 * PI / CloudSea.SECTORS), area, area * 1e-3)
+        assertTrue("$far", far > 0.97 * CloudSea.RADIUS)
+        for (k in (ln(0.25) * 12).toInt()..(ln(100.0) * 12).toInt()) for (a in 0 until 60) assertTrue("a hole at ${exp(k / 12.0)} spans, $a", k * 1000L + a in lit)
         for (v in 0 until m.vertexCount) {
             val y = p[v * 3 + 1]
             val rho = hypot(p[v * 3].toDouble(), p[v * 3 + 2].toDouble())
-            assertTrue(y.isFinite() && abs(y) < 1.6 * CloudSea.cell(rho))
-            val n = Triple(m.normals[v * 3], m.normals[v * 3 + 1], m.normals[v * 3 + 2])
-            assertEquals(1.0, sqrt((n.first * n.first + n.second * n.second + n.third * n.third).toDouble()), 1e-4)
-            assertTrue(n.second >= -1e-4f)
-            assertTrue(m.colours[v * 4 + 3] in 0.25f..1f)
+            assertTrue(y.isFinite() && abs(y) < 3 * CloudSea.cell(rho))
+            val n = m.normals
+            assertEquals(1.0, sqrt((n[v * 3] * n[v * 3] + n[v * 3 + 1] * n[v * 3 + 1] + n[v * 3 + 2] * n[v * 3 + 2]).toDouble()), 1e-4)
         }
-        // Rounded heads, not a flat sheet: a good share of the deck leans more than 30° from level.
-        val steep = (0 until m.vertexCount).count { m.normals[it * 3 + 1] < 0.87f }
-        assertTrue(steep > m.vertexCount / 5)
+        // Heaped heads, not a sheet: a good share leans more than 30° and some of it bulges over its own foot.
+        assertTrue((0 until m.vertexCount).count { m.normals[it * 3 + 1] < 0.87f } > m.vertexCount / 4)
+        assertTrue((0 until m.vertexCount).count { m.normals[it * 3 + 1] < -0.02f } > m.vertexCount / 200)
     }
 
-    @Test fun spiresStandOutOfTheDeckNearestFirstAndAreClosedToTheCamera() {
-        val s = CloudSea.spires
-        assertSame(s, CloudSea.spires)
-        assertTrue(CloudSea.spireSites.size >= 20)
-        assertTrue(s.mesh.triangleCount < 40_000)
-        assertTrue(s.distances.toList().zipWithNext().all { (a, b) -> a <= b + 1.0 })
-        assertEquals(s.mesh.indices.size, s.starts.last())
-        for ((k, site) in CloudSea.spireSites.withIndex()) {
-            val from = s.starts[k]
-            val to = s.starts[k + 1]
-            assertTrue(to > from)
-            val top = (from until to).maxOf { s.mesh.positions[s.mesh.indices[it] * 3 + 1] }
-            assertTrue(top > site[2])
-            // Within the camera's reach every pillar, trees included, stays under the camera's lowest eye.
-            if (hypot(site[0], site[1]) < CloudSea.CAMERA_REACH) assertTrue(top < CloudSea.CAMERA_CLEARANCE - 0.1)
-            else assertTrue(hypot(site[0], site[1]) - site[3] * 1.5 > CloudSea.CAMERA_REACH)
-            assertTrue(site[2] > 0.5)
+    @Test fun rocksStandInTheCloudNearMiddleAndFarAndStayBelowTheCamera() {
+        val sites = Massifs.sites
+        assertTrue(sites.count { it.kind == Massifs.Kind.NEAR } >= 4)
+        assertTrue(sites.count { it.kind == Massifs.Kind.RANGE } >= 8)
+        assertEquals(2, sites.count { it.kind == Massifs.Kind.ISLAND })
+        assertTrue(sites.maxOf { it.distance } > 50)
+        val all = Massifs.all
+        assertSame(all, Massifs.all)
+        assertTrue("${all.rock.triangleCount}", all.rock.triangleCount < 85_000)
+        assertTrue("${all.leaves.triangleCount}", all.leaves.triangleCount < 36_000)
+        assertEquals(all.rock.indices.size, all.rockStarts.last())
+        assertEquals(all.leaves.indices.size, all.leafStarts.last())
+        assertEquals(all.clear.size + 1, all.rockStarts.size)
+        // Within the camera's reach every rock, trees included, stays under the camera's lowest eye.
+        for (m in listOf(all.rock, all.leaves)) for (v in 0 until m.vertexCount) {
+            val r = hypot(m.positions[v * 3], m.positions[v * 3 + 2])
+            if (r < CloudSea.CAMERA_REACH) assertTrue("$r ${m.positions[v * 3 + 1]}", m.positions[v * 3 + 1] < CloudSea.CAMERA_CLEARANCE - 0.05)
         }
-        assertEquals(0, s.firstOutside(0.0))
-        assertEquals(s.mesh.indices.size, s.firstOutside(1e9))
-        assertTrue(s.firstOutside(2.0) in 1 until s.mesh.indices.size)
+        // Each part keeps the distance it promises.
+        for (k in all.clear.indices) for (i in all.rockStarts[k] until all.rockStarts[k + 1]) {
+            val v = all.rock.indices[i]
+            assertTrue(hypot(all.rock.positions[v * 3], all.rock.positions[v * 3 + 2]) > all.clear[k] - 0.15)
+        }
+    }
+
+    /** The mist is measured from the cloud beside the rock, so that height must be the drawn cloud's. */
+    @Test fun heightOfTheCloudFollowsTheDrawnDeck() {
+        val m = CloudSea.clouds
+        var off = 0
+        var n = 0
+        for (v in 0 until m.vertexCount step 7) {
+            val x = m.positions[v * 3]; val z = m.positions[v * 3 + 2]; val r = hypot(x, z)
+            if (r !in 1f..12f || m.normals[v * 3 + 1] < 0.8f) continue
+            n++
+            if (abs(CloudSea.heightAt(x, z) - m.positions[v * 3 + 1]) > 0.35 * CloudSea.cell(r.toDouble())) off++
+        }
+        assertTrue("$off of $n", n > 300 && off < n / 12)
+    }
+
+    @Test fun thePicturesRepeatWithoutASeamAndKeepTheirCoverageFarAway() {
+        for (p in listOf(WorldTextures.stone(), WorldTextures.billows(), WorldTextures.water())) {
+            val a = p.levels[0]; val n = p.size
+            fun at(x: Int, y: Int, c: Int) = a[(y * n + x) * 4 + c].toInt() and 255
+            for (c in 0..3) {
+                // As rough as the lines right beside it: a crack may run along the edge, a seam would stand alone.
+                fun rows(m: Int) = (0 until n).sumOf { abs(at(it, m % n, c) - at(it, (m + n - 1) % n, c)) }
+                fun columns(m: Int) = (0 until n).sumOf { abs(at(m % n, it, c) - at((m + n - 1) % n, it, c)) }
+                assertTrue("rows of $n, $c", rows(0) < 2.5 * listOf(1, 2, n - 1, n - 2).maxOf { rows(it) } + 2 * n)
+                assertTrue("columns of $n, $c", columns(0) < 2.5 * listOf(1, 2, n - 1, n - 2).maxOf { columns(it) } + 2 * n)
+            }
+            assertEquals(1, p.levels.last().size / 4)
+        }
+        val leaves = WorldTextures.leaves()
+        fun covered(l: ByteArray) = (3 until l.size step 4).count { (l[it].toInt() and 255) > 127 } * 4.0 / l.size
+        assertEquals(covered(leaves.levels[0]), covered(leaves.levels[4]), 0.12)
+    }
+
+    @Test fun theWorldsLightFollowsTheLook() {
+        fun light(phase: SunPhase, sky: SkyCondition = SkyCondition.CLEAR) = CinematicLook.look(EffectsQuality.FULL, HouseWeather(phase, sky)).let { WorldLight.of(it, snow = sky == SkyCondition.SNOW) }
+        val day = light(SunPhase.DAY); val dusk = light(SunPhase.DUSK); val night = light(SunPhase.NIGHT)
+        assertTrue(day.sun.sum() > 4 * dusk.sun.sum() && dusk.sun[0] > dusk.sun[2])
+        assertTrue(day.sun.sum() > 5 * night.sun.sum() && night.above[2] > night.above[0])
+        assertTrue(light(SunPhase.DAY, SkyCondition.RAIN).sun.sum() < 0.5 * day.sun.sum())
+        assertEquals(1f, light(SunPhase.DAY, SkyCondition.SNOW).snow, 0f)
+        assertTrue(day.toSun[1] > 0.4f)
+        val turned = WorldLight.of(CinematicLook.look(EffectsQuality.FULL), floatArrayOf(0f, -1f, 0f))
+        assertArrayEquals(floatArrayOf(0f, 1f, 0f), turned.toSun, 1e-6f)
     }
 
     @Test fun theEyeStaysAboveTheDeckAndEverythingWithinReachStaysBelowIt() {
@@ -103,11 +126,11 @@ class CloudSeaTest {
         val m = CloudSea.clouds
         for (v in 0 until m.vertexCount) {
             val rho = hypot(m.positions[v * 3].toDouble(), m.positions[v * 3 + 2].toDouble())
-            if (rho < CloudSea.CAMERA_REACH) assertTrue(m.positions[v * 3 + 1] < CloudSea.CAMERA_CLEARANCE - 0.3)
+            if (rho < CloudSea.CAMERA_REACH) assertTrue("$rho ${m.positions[v * 3 + 1]}", m.positions[v * 3 + 1] < CloudSea.CAMERA_CLEARANCE - 0.3)
         }
     }
 
-    @Test fun anchorFollowsThePlotNotTheCameraAndDriftIsAPeriodicTurn() {
+    @Test fun anchorFollowsThePlotNotTheCamera() {
         val plot = Plot.preset(scene.bounds)
         val garden = Garden.build(scene, plot)!!
         val span = IslandSky.span(plot, scene.bounds.radius).toDouble()
@@ -115,16 +138,10 @@ class CloudSeaTest {
         val m = CloudSea.anchor(3.0, y, -2.0, span)
         // The deck's centre lands under the island's axis at the deck level; one unit is one span.
         assertArrayEquals(floatArrayOf(3f, y.toFloat(), -2f, 1f), m.copyOfRange(12, 16), 1e-5f)
-        assertEquals(span, hypot(m[0].toDouble(), m[2].toDouble()), 1e-5)
-        assertEquals(span, m[5].toDouble(), 1e-5)
-        // The rock's lowest fifth is in the cloud.
-        val keel = FloatingIsland.meshes(plot).minOf { mesh -> (mesh.positions.indices step 3).minOf { mesh.positions[it + 1] } }
-        assertTrue(keel < CloudSea.level(plot))
-        assertTrue(CloudSea.level(plot) < -Scenery.BASE_THICK_M - 0.7 * FloatingIsland.depth(plot))
-        assertEquals(0.0, CloudSea.spin(0), 0.0)
-        assertEquals(CloudSea.spin(0), CloudSea.spin(CloudSea.DRIFT_MS), 0.0)
-        assertEquals(CloudSea.spin(1000), CloudSea.spin(1049), 0.0)
-        assertTrue(CloudSea.spin(1050) > CloudSea.spin(1000))
+        for (k in listOf(0, 5, 10)) assertEquals(span, m[k].toDouble(), 1e-5)
+        // The rock's tip is in the cloud, its body above it.
+        assertTrue(CloudSea.level(plot) < -Scenery.BASE_THICK_M - 0.8 * FloatingIsland.depth(plot))
+        assertTrue(CloudSea.level(plot) > -Scenery.BASE_THICK_M - FloatingIsland.depth(plot))
         // A plot change moves the same bytes; it never regenerates the deck.
         val other = Plot(PlotShape.CUSTOM, 7.3, 18.6, 9.0, 14.2)
         assertSame(CloudSea.clouds, CloudSea.clouds)

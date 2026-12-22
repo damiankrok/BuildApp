@@ -100,9 +100,8 @@ class FloatingEstateTest {
 
     @Test fun cliffReachesTheCloudSeaAndHazeLeavesTheCloseupClear() {
         val plot = Plot.preset(scene.bounds, PlotShape.RECTANGLE)
-        val deepest = FloatingIsland.meshes(plot).minOf { m ->
-            (m.positions.indices step 3).minOf { m.positions[it+1] }
-        }
+        val rock = FloatingIsland.build(plot, IslandSky.span(plot, scene.bounds.radius)).rock
+        val deepest = (0 until rock.vertexCount).minOf { rock.positions[it * 3 + 1] }
         assertTrue(-deepest > sqrt(plot.depth*plot.width))
         val levels = (0..100).map { IslandSky.panorama(it.toDouble(),10.0) }
         assertTrue(levels.zipWithNext().all { (a,b) -> a <= b && b-a < 0.05f })

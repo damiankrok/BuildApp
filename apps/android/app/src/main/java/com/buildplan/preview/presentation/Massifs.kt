@@ -38,6 +38,7 @@ internal object Massifs {
                 val d = from + (to - from) * h(k * 17 + 3)
                 val x = d * cos(bearing); val z = d * sin(bearing)
                 val f = foot(k, d)
+                if (d > CloudSea.CAMERA_REACH && d - 1.6 * f < CloudSea.CAMERA_REACH) continue
                 if (out.any { hypot(it.x - x, it.z - z) < 1.25 * (it.foot + f) + 0.2 }) continue
                 out += Site(kind, x, z, f, crown(k, d), k)
                 placed++
@@ -45,8 +46,8 @@ internal object Massifs {
         }
         ring(Kind.NEAR, 6, 1.75, 3.9, 0.55, { i, _ -> 0.32 + 0.16 * h(i * 13) }, { i, _ -> 0.62 + 0.62 * h(i * 19 + 1) })
         ring(Kind.MIDDLE, 9, 4.8, 11.0, 1.2, { i, d -> (0.40 + 0.075 * d) * (0.75 + 0.5 * h(i * 13)) }, { i, _ -> 0.75 + 0.5 * h(i * 19 + 1) })
-        ring(Kind.MIDDLE, 6, 15.0, 24.0, 0.2, { i, d -> (0.5 + 0.09 * d) * (0.75 + 0.5 * h(i * 13)) }, { i, d -> (1.6 + 0.11 * d) * (0.7 + 0.6 * h(i * 19 + 1)) })
-        ring(Kind.ISLAND, 2, 13.5, 19.0, 3.9, { i, _ -> 1.7 + 0.6 * h(i) }, { i, _ -> 3.6 + 0.9 * h(i * 5) })
+        ring(Kind.MIDDLE, 6, 17.5, 26.0, 0.2, { i, d -> (0.5 + 0.09 * d) * (0.75 + 0.5 * h(i * 13)) }, { i, d -> (1.6 + 0.11 * d) * (0.7 + 0.6 * h(i * 19 + 1)) })
+        ring(Kind.ISLAND, 2, 16.5, 20.0, 3.9, { i, _ -> 1.7 + 0.6 * h(i) }, { i, _ -> 3.6 + 0.9 * h(i * 5) })
         ring(Kind.RANGE, 11, 28.0, 66.0, 0.9, { i, d -> (0.17 + 0.09 * h(i * 13)) * d }, { i, d -> (0.105 + 0.075 * h(i * 19 + 1)) * d })
         out.sortedBy { it.distance - it.foot }
     }
@@ -131,20 +132,20 @@ internal object Massifs {
             val r = if (far) foot * 0.125f else foot * (if (i == 0) 0.36f else 0.17f + 0.15f * n.hash(i, s, 3))
             towers += Tower(px, pz, r, crown * share * (if (far) 1f else 0.94f), 0.05f * (n.hash(i, s, 4) - 0.5f), 0.05f * (n.hash(i, s, 5) - 0.5f), 1f + 0.35f * (n.hash(i, s, 8) - 0.5f), a, if (far) 3.1f else 0.32f)
         }
-        val step = when (site.kind) { Kind.NEAR -> 0.98f; Kind.MIDDLE -> 1.6f; else -> 3.0f }
+        val step = when (site.kind) { Kind.NEAR -> 1.1f; Kind.MIDDLE -> 1.85f; else -> 3.0f }
         val pad = 3f
         val half = foot * (if (far) 1.55f else 1.25f) + pad
         val nx = (2 * half / step).toInt() + 2; val ny = ((crown + 2.2f - low) / step).toInt() + 2
         val solid = Volume(nx, ny, nx)
+        val cells = Array(nx) { FloatArray(4) }
         val k0 = if (far) 1f else 1.5f
         solid.fill { i, j, k ->
             val px = -half + i * step; val y = low + j * step; val pz = -half + k * step
             var d = 9f
             for (t in towers) d = blendMin(d, t.at(px, y, pz), if (far) 3f else 1.6f)
-            if (d < 4.5f && d > -4.5f) d += RockForm.relief(px * k0 + s * 13f, y * k0, pz * k0) / k0 * (if (far) 2.3f else if (site.kind == Kind.MIDDLE) 1.25f else 1f)
+            if (d < 4.5f && d > -4.5f) d += RockForm.relief(px * k0 + s * 13f, y * k0, pz * k0, cells[k]) / k0 * (if (far) 1.15f else 1f)
             d
         }
-        val cells = Array(nx) { FloatArray(4) }
         solid.refine(1.4f) { i, j, k, v -> v + 0.85f * RockForm.blocks(-half + i * step + s * 13f, low + j * step, -half + k * step, cells[k]) }
         val net = solid.surface()
         val verts = net.points.size / 3
@@ -181,8 +182,8 @@ internal object Massifs {
             val a = n.hash(v, v shr 8, s)
             val near = site.kind == Kind.NEAR
             val high = ramp(0.3f, 0.95f, y / crown)
-            if (ay > 0.42f && a < (if (near) 0.20f + 0.35f * high else 0.30f + 0.4f * high)) {
-                val size = step * (0.75f + 0.75f * n.hash(v, 5, s)) * (if (near) 1.05f else 0.85f)
+            if (ay > 0.42f && a < (if (near) 0.22f + 0.38f * high else 0.30f + 0.4f * high)) {
+                val size = (if (near) 0.98f else 1.4f) * (0.75f + 0.75f * n.hash(v, 5, s)) * (if (near) 1.05f else 0.85f)
                 val room = CloudSea.CAMERA_CLEARANCE.toFloat() - 0.14f - pos[v * 3 + 1]
                 val rr = if (site.distance < CloudSea.CAMERA_REACH) min(size * metre, room * 0.7f) else size * metre
                 if (rr > 0.2f * metre) g.bush(pos[v * 3], pos[v * 3 + 1] + rr * 0.45f, pos[v * 3 + 2], rr, rr * 1.05f, if (near) 10 else 6, 0.6f + 0.4f * lit, 0.15f + 0.6f * n.hash(v, 7, s), if (n.hash(v, 8, s) < 0.3f) 0 else 1, deck)
