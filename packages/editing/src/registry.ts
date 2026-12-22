@@ -1,14 +1,18 @@
-import type { Addition, KindEditor, RoofFollow } from './editor.js'
-import { PLAIN_ROOF_FOLLOW } from './roof-follow-plain.js'
-import { ROOF_ADDITIONS, ROOF_EDITORS, ROOF_FOLLOW } from './registry-roofs.js'
+import type { Addition, KindEditor } from './editor.js'
+import { LEVELS } from './levels.js'
+import { WALL_ADDITIONS } from './new-walls.js'
+import { OPENING_ADDITIONS, OPENINGS } from './openings.js'
+import { ROOF_ADDITIONS, ROOF_EDITORS } from './registry-roofs.js'
+import { ROOMS } from './rooms.js'
+import { SLABS } from './slabs.js'
+import { WALLS } from './walls.js'
+import { FACADE_ZONE, ZONES } from './zones.js'
 
 /** The walls, openings, rooms, storeys and finishes. */
-export const HOUSE_EDITORS: KindEditor[] = []
-export const HOUSE_ADDITIONS: Addition[] = []
+export const HOUSE_EDITORS: KindEditor[] = [WALLS, OPENINGS, ZONES, SLABS, ROOMS, LEVELS]
+export const HOUSE_ADDITIONS: Addition[] = [...WALL_ADDITIONS, ...OPENING_ADDITIONS, FACADE_ZONE]
 
 /** What the engine asks, in order: the first editor that takes an object has it (a dormer's front wall is the dormer's). */
 export const EDITORS: readonly KindEditor[] = [...ROOF_EDITORS, ...HOUSE_EDITORS]
 export const ADDITIONS: readonly Addition[] = [...HOUSE_ADDITIONS, ...ROOF_ADDITIONS]
 
-/** The roofs after the walls: the roof family's, and until it exists the plain one. */
-export const roofFollow: RoofFollow = (before, draft, shifts) => (ROOF_FOLLOW ?? PLAIN_ROOF_FOLLOW)(before, draft, shifts)

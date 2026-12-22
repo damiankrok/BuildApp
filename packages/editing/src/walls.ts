@@ -1,0 +1,604 @@
+/** The walls of the house and its partitions: moved, stretched, split, thickened, finished, taken away. */
+import { resolveWallTopology, polygonSignedArea, type CanonicalBuildingModel, type SurfaceRegion, type Vec2, type Wall, type WallEnd } from '@buildapp/model'
+import { checked, reach, wallTops } from './check.js'
+import type { EditResult, KindEditor } from './editor.js'
+import { editSerial, freshId } from './ids.js'
+import { levelHeight, setLevelHeight } from './levels.js'
+import { lookIn, lookParams, materialWith, type Look } from './look.js'
+import { alongOf, dotOf, edgesMoved, lineOfWall, outOf, pointAt, tidy, type Line, type Run } from './plan.js'
+import type { EditHandle, EditParam, Vec3 } from './protocol.js'
+import { roomsJoinedOver } from './rooms.js'
+import {
+  CORNER_TAG,
+  boxOf,
+  dormerWalls,
+  endMoved,
+  endOf,
+  ENVELOPE_TAG,
+  jointAt,
+  lengthOf,
+  movingWalls,
+  neighbourAt,
+  parallel,
+  pushWall,
+  refusal,
+  ringsOpened,
+  SHORTEST_WALL_M,
+  square,
+  twinAt,
+  wallAt,
+  without,
+} from './wall-push.js'
+
+const FURTHEST_M = 6
+const STEP_M = 0.05
+const THIN_M = { EXTERIOR: 0.15, INTERIOR: 0.08 } as const
+const THICK_M = { EXTERIOR: 0.7, INTERIOR: 0.5 } as const
+/** The lowest a partition is made. */
+const LOWEST_PARTITION_M = 0.3
+
+export const wallOf = (model: CanonicalBuildingModel, id: string): Wall | undefined => model.walls.find((w) => w.id === id)
+
+// --- moving the ends --------------------------------------------------------------------------------------------------
+
+/** The wall longer by [by] at [end] (shorter: negative): what stands there gives. */
+export function lengthened(model: CanonicalBuildingModel, wallId: string, end: WallEnd, by: number): EditResult {
+  const w = wallOf(model, wallId)
+  if (!w) return refusal('UNKNOWN_TARGET', wallId)
+  if (Math.abs(by) < 1e-9) return { ok: true, model }
+  const twin = twinAt(model, w, end)
+  if (twin) return cornerSlid(model, w, end, by)
+  const line = lineOfWall(w)
+  const joint = jointAt(model, w.id, end)
+  const beside = w.kind === 'EXTERIOR' || joint ? neighbourAt(model, w, end) : undefined
+  if (beside) {
+    const n = lineOfWall(beside)
+    if (!square(line, n)) return refusal('UNSUPPORTED_SHAPE', beside.id)
+    return pushWall(model, beside.id, by * (end === 'END' ? 1 : -1) * Math.sign(dotOf(line.u, n.n)))
+  }
+  if (lengthOf(w) + by < SHORTEST_WALL_M - 1e-9) return refusal('TOO_SMALL', w.id)
+  return { ok: true, model: endMoved(model, w, end, by) }
+}
+
+/** The point where a line was split, moved along it: one part gives what the other takes, on every storey of the line. */
+function cornerSlid(model: CanonicalBuildingModel, w: Wall, end: WallEnd, by: number): EditResult {
+  const line = lineOfWall(w)
+  const at = alongOf(line, endOf(w, end))
+  let m = model
+  for (const own of movingWalls(model, w)) {
+    for (const e of ['START', 'END'] as const) {
+      if (Math.abs(alongOf(line, endOf(own, e)) - at) > 0.01) continue
+      const twin = twinAt(model, own, e)
+      if (!twin) continue
+      const te: WallEnd = e === 'END' ? 'START' : 'END'
+      if (lengthOf(own) + by < SHORTEST_WALL_M || lengthOf(twin) - by < SHORTEST_WALL_M) return refusal('TOO_SMALL', w.id)
+      m = endMoved(m, wallOf(m, own.id) as Wall, e, by)
+      m = endMoved(m, wallOf(m, twin.id) as Wall, te, -by)
+    }
+  }
+  return { ok: true, model: m }
+}
+
+// --- thickness --------------------------------------------------------------------------------------------------------
+
+/** An outside wall grows inwards, its outside where it was; a partition grows to both sides. */
+function thickened(model: CanonicalBuildingModel, w: Wall, to: number): EditResult {
+  const by = to - w.thickness
+  if (Math.abs(by) < 1e-9) return { ok: true, model }
+  const line = lineOfWall(w)
+  const outward = w.kind === 'INTERIOR' ? by / 2 : 0
+  const inward = by - outward
+  const L = lengthOf(w)
+  const run: Run[] = [{ t0: 0, t1: L, cut0: -w.thickness - 0.1, cut1: L + w.thickness + 0.1 }]
+  let m: CanonicalBuildingModel = { ...model, walls: model.walls.map((x) => (x.id === w.id ? { ...x, thickness: tidy(to), start: at(line, 0, outward), end: at(line, L, outward) } : x)) }
+  for (const x of model.walls) {
+    if (x.id === w.id || x.levelId !== w.levelId) continue
+    const l = lineOfWall(x)
+    if (parallel(line, l) || !square(line, l)) continue
+    for (const e of ['START', 'END'] as const) {
+      if (jointAt(model, x.id, e)?.kind === 'CORNER') continue
+      const s = outOf(line, endOf(x, e))
+      const t = alongOf(line, endOf(x, e))
+      if (t < -0.03 || t > L + 0.03) continue
+      const face = Math.abs(s) < 0.08 ? outward : Math.abs(s + w.thickness) < 0.08 ? -inward : 0
+      if (face === 0) continue
+      const out = outOf(line, endOf(x, e === 'START' ? 'END' : 'START')) > s ? 1 : -1
+      m = endMoved(m, wallOf(m, x.id) as Wall, e, -face * out)
+    }
+  }
+  const follow = (poly: Vec2[]): Vec2[] => {
+    const inner = edgesMoved(poly, line, run, -w.thickness - 0.1, -w.thickness + 0.1, -inward, () => true) ?? poly
+    return outward === 0 ? inner : (edgesMoved(inner, line, run, -0.1, 0.1, outward, () => true) ?? inner)
+  }
+  const near = (o: { levelId: string }): boolean => o.levelId === w.levelId
+  m = { ...m, rooms: m.rooms.map((r) => (near(r) ? { ...r, polygon: follow(r.polygon) } : r)) }
+  if (w.kind === 'EXTERIOR') m = { ...m, slabs: m.slabs.map((s) => (near(s) ? { ...s, polygon: follow(s.polygon) } : s)) }
+  // joinery deeper than the wall is made as deep as the wall
+  const own = new Set(model.openings.filter((o) => o.wallId === w.id).map((o) => o.id))
+  const fitted = <T extends { openingId: string; frameDepth: number; frameInset: number }>(f: T): T => {
+    if (!own.has(f.openingId) || f.frameInset + f.frameDepth <= to + 1e-9) return f
+    const inset = Math.max(0.01, Math.min(f.frameInset, to - f.frameDepth))
+    return { ...f, frameInset: tidy(inset), frameDepth: tidy(Math.min(f.frameDepth, to - inset)) }
+  }
+  return { ok: true, model: { ...m, windows: m.windows.map(fitted), doors: m.doors.map(fitted) } }
+}
+
+const at = (l: Line, t: number, s: number): Vec2 => {
+  const p = pointAt(l, t, s)
+  return { x: tidy(p.x), z: tidy(p.z) }
+}
+
+// --- look -------------------------------------------------------------------------------------------------------------
+
+const areaOf = (r: SurfaceRegion): number => (r.outline ? Math.abs(polygonSignedArea(r.outline.map((q) => ({ x: q.a, z: q.b })))) : (r.rect.a1 - r.rect.a0) * (r.rect.b1 - r.rect.b0))
+
+/** The finish laid over most of the wall's outside, when there is one: that is the wall's look, not the material under it. */
+export function coverOf(model: CanonicalBuildingModel, w: Wall): SurfaceRegion | undefined {
+  const own = model.surfaceRegions.filter((r) => r.hostId === w.id && r.face === 'OUTER' && !r.layer)
+  if (own.length === 0) return undefined
+  const top = wallTops(model, new Set([w.id])).get(w.id)
+  const L = lengthOf(w)
+  const h = top ? [0.1, 0.3, 0.5, 0.7, 0.9].reduce((a, k) => a + top.top(L * k, 0), 0) / 5 : w.height
+  const seen = (r: SurfaceRegion): number => areaOf({ ...r, ...(r.outline ? {} : { rect: { ...r.rect, b1: Math.min(r.rect.b1, h) } }) })
+  const best = own.reduce((a, b) => (seen(a) >= seen(b) ? a : b))
+  return seen(best) > L * h * 0.5 ? best : undefined
+}
+
+export const outsideOf = (model: CanonicalBuildingModel, w: Wall): string | undefined => coverOf(model, w)?.materialId ?? w.materialId
+
+function painted(model: CanonicalBuildingModel, w: Wall, look: Look): CanonicalBuildingModel {
+  const cover = coverOf(model, w)
+  const { model: m, id } = materialWith(model, cover?.materialId ?? w.materialId, look)
+  return {
+    ...m,
+    walls: m.walls.map((x) => (x.id === w.id ? { ...x, materialId: id } : x)),
+    ...(cover ? { surfaceRegions: m.surfaceRegions.map((r) => (r.id === cover.id ? { ...r, materialId: id } : r)) } : {}),
+  }
+}
+
+/** The walls a look spreads to: those of the same side of the house, or all the outside ones. */
+function sharing(model: CanonicalBuildingModel, w: Wall, scope: unknown): Wall[] {
+  if (scope !== 'FACADE' && scope !== 'HOUSE') return [w]
+  const n = lineOfWall(w).n
+  return model.walls.filter((x) => x.kind === w.kind && (scope === 'HOUSE' || dotOf(lineOfWall(x).n, n) > 0.999))
+}
+
+// --- the sheet --------------------------------------------------------------------------------------------------------
+
+const memo = new WeakMap<CanonicalBuildingModel, Map<string, Limits>>()
+type Range = { min: number; max: number }
+type Limits = { push: Range; start: Range; end: Range; thickness: Range; height: Range | null }
+
+function rangeOf(model: CanonicalBuildingModel, by: (v: number) => EditResult, low: number, high: number, step: number): Range {
+  const holds = (v: number): boolean => checked(model, by(v)).ok
+  return { min: reach(holds, 0, low, step), max: reach(holds, 0, high, step) }
+}
+
+function limitsOf(model: CanonicalBuildingModel, w: Wall): Limits {
+  let own = memo.get(model)
+  if (!own) memo.set(model, (own = new Map()))
+  const known = own.get(w.id)
+  if (known) return known
+  const holdsThick = (v: number): boolean => checked(model, thickened(model, w, v)).ok
+  const thick: Range = { min: reach(holdsThick, w.thickness, Math.min(w.thickness, THIN_M[w.kind]), 0.01), max: reach(holdsThick, w.thickness, Math.max(w.thickness, THICK_M[w.kind]), 0.01) }
+  const limits: Limits = {
+    push: rangeOf(model, (v) => pushWall(model, w.id, v), -FURTHEST_M, FURTHEST_M, STEP_M),
+    start: rangeOf(model, (v) => lengthened(model, w.id, 'START', v), Math.max(-FURTHEST_M, SHORTEST_WALL_M - lengthOf(w)), FURTHEST_M, STEP_M),
+    end: rangeOf(model, (v) => lengthened(model, w.id, 'END', v), Math.max(-FURTHEST_M, SHORTEST_WALL_M - lengthOf(w)), FURTHEST_M, STEP_M),
+    thickness: thick,
+    height: heightRange(model, w),
+  }
+  own.set(w.id, limits)
+  return limits
+}
+
+/** The height a wall is set by: its own when nothing stands on it, its storey's when it carries the house. */
+function heightRange(model: CanonicalBuildingModel, w: Wall): Range | null {
+  if (w.kind === 'EXTERIOR' && carries(model, w)) {
+    const h = levelHeight(model, w.levelId)
+    return h ? { min: h.min, max: h.max } : null
+  }
+  if (w.topProfile?.kind === 'POLYLINE') return null
+  const level = model.levels.find((l) => l.id === w.levelId)
+  const heads = model.openings.filter((o) => o.wallId === w.id || o.leaves?.some((l) => l.wallId === w.id)).map((o) => o.sill + Math.max(o.height, o.head?.kind === 'RAKED' ? o.head.heightFar : 0))
+  const max = Math.max(topOf(model, w), w.topProfile ? topOf(model, { ...w, height: 99 }) : ceilingOver(model, w, level?.height ?? w.height))
+  return { min: tidy(Math.min(topOf(model, w), Math.max(LOWEST_PARTITION_M, ...heads.map((h) => Math.ceil((h + 0.05) * 100) / 100)))), max: tidy(max) }
+}
+
+/** The underside of the floor above, or the storey's height. */
+function ceilingOver(model: CanonicalBuildingModel, w: Wall, height: number): number {
+  const level = model.levels.find((l) => l.id === w.levelId)
+  const above = level && model.levels.filter((l) => l.elevation > level.elevation + 0.5).sort((a, b) => a.elevation - b.elevation)[0]
+  if (!level || !above) return Math.max(w.height, Math.min(height, 3.2))
+  const slabs = model.slabs.filter((s) => s.levelId === above.id)
+  return above.elevation - level.elevation - Math.max(0, ...slabs.map((s) => s.thickness - s.topOffset))
+}
+
+/** Whether anything stands on the wall: a roof it dies into, a storey over it, or it closes the house. */
+export function carries(model: CanonicalBuildingModel, w: Wall): boolean {
+  if (w.topProfile && w.topProfile.kind !== 'FLAT' && w.topProfile.kind !== 'POLYLINE') return true
+  const ringed = model.wallRings.some((r) => r.wallIds.includes(w.id)) || w.tags?.includes(ENVELOPE_TAG) === true
+  return ringed || (jointAt(model, w.id, 'START') !== undefined && jointAt(model, w.id, 'END') !== undefined)
+}
+
+function topOf(model: CanonicalBuildingModel, w: Wall): number {
+  if (!w.topProfile || w.topProfile.kind === 'FLAT') return w.height
+  const top = wallTops({ ...model, walls: model.walls.map((x) => (x.id === w.id ? w : x)) }, new Set([w.id])).get(w.id)
+  if (!top) return w.height
+  const L = lengthOf(w)
+  return tidy(Math.max(...[0, L, ...top.breaks.filter((b) => b > 0 && b < L)].map((u) => Math.min(top.top(u, 0), top.top(u, w.thickness)))))
+}
+
+/** Where the outside of this wall comes into line with another's. */
+function lineSnaps(model: CanonicalBuildingModel, w: Wall, range: Range): number[] {
+  const line = lineOfWall(w)
+  const moving = new Set(movingWalls(model, w).map((x) => x.id))
+  const out = new Set<number>()
+  for (const x of model.walls) {
+    if (moving.has(x.id) || x.kind !== w.kind || !parallel(line, lineOfWall(x)) || (x.kind === 'INTERIOR' && x.levelId !== w.levelId)) continue
+    const s = outOf(line, x.start)
+    for (const v of dotOf(lineOfWall(x).u, line.u) > 0 ? [s] : x.kind === 'INTERIOR' ? [s + x.thickness] : []) if (Math.abs(v) > 0.02 && v > range.min && v < range.max) out.add(Math.round(v * 1000) / 1000)
+  }
+  return [...out].sort((a, b) => a - b)
+}
+
+/** Where this end comes into line with, or up to, another wall across it. */
+function endSnaps(model: CanonicalBuildingModel, w: Wall, end: WallEnd, range: Range): number[] {
+  const line = lineOfWall(w)
+  const L = lengthOf(w)
+  const out = new Set<number>()
+  for (const x of model.walls) {
+    if (x.id === w.id || !square(line, lineOfWall(x)) || (w.kind === 'INTERIOR' && x.levelId !== w.levelId)) continue
+    if (w.kind === 'EXTERIOR' && x.kind !== 'EXTERIOR') continue
+    const t = alongOf(line, x.start)
+    const far = t - x.thickness * dotOf(lineOfWall(x).n, line.u)
+    for (const v of w.kind === 'INTERIOR' ? [t, far] : [t]) {
+      const by = end === 'END' ? v - L : -v
+      if (Math.abs(by) > 0.02 && by > range.min && by < range.max) out.add(Math.round(by * 1000) / 1000)
+    }
+  }
+  return [...out].sort((a, b) => a - b)
+}
+
+const lengthParam = (key: string, group: EditParam['group'], value: number, r: Range, step = 0.01): EditParam => ({ key, group, type: 'LENGTH', value: Math.round(value * 1000) / 1000, min: Math.round(r.min * 1000) / 1000, max: Math.round(r.max * 1000) / 1000, step })
+
+export const WALLS: KindEditor = {
+  takes: (model, id) => wallOf(model, id) !== undefined && !dormerWalls(model).has(id),
+
+  sheet(model, id) {
+    const w = wallOf(model, id)
+    const level = w && model.levels.find((l) => l.id === w.levelId)
+    if (!w || !level) return null
+    const limits = limitsOf(model, w)
+    const line = lineOfWall(w)
+    const L = lengthOf(w)
+    const y = (h: number): number => tidy(level.elevation + w.baseOffset + h)
+    const top = topOf(model, w)
+    const visible = Math.min(top, level.height)
+    const on = (t: number, h: number, s = 0): Vec3 => {
+      const p = pointAt(line, t, s)
+      return { x: tidy(p.x), y: y(h), z: tidy(p.z) }
+    }
+    const axis = (v: Vec2, k = 1): Vec3 => ({ x: tidy(v.x * k), y: 0, z: tidy(v.z * k) })
+    // the wall gives at its end when what stands there can give; else at its start
+    const side: WallEnd = limits.end.max - limits.end.min > 1e-9 ? 'END' : 'START'
+    const given = side === 'END' ? limits.end : limits.start
+    const params: EditParam[] = [
+      lengthParam('length', 'SIZE', L, { min: L + given.min, max: L + given.max }),
+      ...(limits.height ? [lengthParam('height', 'SIZE', heightOf(model, w, top), limits.height)] : []),
+      lengthParam('thickness', 'SIZE', w.thickness, limits.thickness),
+      lengthParam('push', 'PLACE', 0, limits.push, STEP_M),
+      lengthParam('offsetStart', 'PLACE', 0, limits.start, STEP_M),
+      lengthParam('offsetEnd', 'PLACE', 0, limits.end, STEP_M),
+      ...lookParams(model, outsideOf(model, w), 'WALL'),
+      ...(w.kind === 'EXTERIOR' ? [{ key: 'scope', group: 'LOOK', type: 'CHOICE', value: 'THIS', options: ['THIS', 'FACADE', 'HOUSE'] } as EditParam] : [{ key: 'scope', group: 'LOOK', type: 'CHOICE', value: 'THIS', options: ['THIS', 'HOUSE'] } as EditParam]),
+    ]
+    const push = { param: 'push', axis: axis(line.n), perMetre: 1, ...limits.push, step: STEP_M, snaps: lineSnaps(model, w, limits.push) }
+    const start = { param: 'offsetStart', axis: axis(line.u, -1), perMetre: 1, ...limits.start, step: STEP_M, snaps: endSnaps(model, w, 'START', limits.start) }
+    const end = { param: 'offsetEnd', axis: axis(line.u), perMetre: 1, ...limits.end, step: STEP_M, snaps: endSnaps(model, w, 'END', limits.end) }
+    const half = visible / 2
+    const middle = w.kind === 'INTERIOR' ? -w.thickness / 2 : 0
+    const handles: EditHandle[] = [
+      { key: 'push', shape: w.kind === 'INTERIOR' ? 'MOVE' : 'SIDE', at: on(L / 2, half, middle), axes: [push] },
+      { key: 'start', shape: 'SIDE', at: on(0, half, middle), axes: [start] },
+      { key: 'end', shape: 'SIDE', at: on(L, half, middle), axes: [end] },
+      ...(limits.height ? [{ key: 'top', shape: 'TOP', at: on(L / 2, visible, middle), axes: [{ param: 'height', axis: { x: 0, y: 1, z: 0 }, perMetre: 1, ...limits.height, step: STEP_M }] } as EditHandle] : []),
+    ]
+    if (w.kind === 'EXTERIOR') {
+      if (neighbourAt(model, w, 'START')) handles.push({ key: 'cornerStart', shape: 'CORNER', at: on(0, 0), axes: [start, push] })
+      if (neighbourAt(model, w, 'END')) handles.push({ key: 'cornerEnd', shape: 'CORNER', at: on(L, 0), axes: [end, push] })
+    }
+    return {
+      target: id,
+      kind: w.kind === 'INTERIOR' ? 'PARTITION' : 'WALL',
+      name: w.name ?? null,
+      params,
+      handles: handles.filter((h) => h.axes.some((a) => a.max - a.min > 1e-9)).map((h) => ({ ...h, axes: h.axes.filter((a) => a.max - a.min > 1e-9) })),
+      actions: [...(L > 2 * SHORTEST_WALL_M ? [{ code: 'SPLIT' } as const] : []), ...(removable(model, w) ? [{ code: 'REMOVE' } as const] : [])],
+      additions: [],
+    }
+  },
+
+  set(model, id, values) {
+    let m = model
+    const notices: NonNullable<Extract<EditResult, { ok: true }>['notices']> = []
+    const step = (r: EditResult): EditResult | null => {
+      if (!r.ok) return r
+      m = r.model
+      notices.push(...(r.notices ?? []))
+      return null
+    }
+    const now = (): Wall => wallOf(m, id) as Wall
+    for (const key of ['thickness', 'height', 'push', 'offsetStart', 'offsetEnd', 'length'] as const) {
+      if (!(key in values)) continue
+      const v = values[key]
+      if (typeof v !== 'number') return refusal('OUT_OF_RANGE', id)
+      const w = now()
+      const bad = step(
+        key === 'thickness'
+          ? v < 0.05 || v > 1
+            ? refusal('OUT_OF_RANGE', id)
+            : thickened(m, w, v)
+          : key === 'height'
+            ? heightSet(m, w, v)
+            : key === 'push'
+              ? pushWall(m, id, v)
+              : key === 'offsetStart'
+                ? lengthened(m, id, 'START', v)
+                : key === 'offsetEnd'
+                  ? lengthened(m, id, 'END', v)
+                  : lengthSet(m, w, v),
+      )
+      if (bad) return bad
+    }
+    const look = lookIn(values)
+    if (look === 'BAD') return refusal('OUT_OF_RANGE', id)
+    const scope = values.scope
+    if (scope !== undefined && !['THIS', 'FACADE', 'HOUSE'].includes(scope as string)) return refusal('OUT_OF_RANGE', id)
+    if (look) for (const w of sharing(m, now(), scope)) m = painted(m, wallOf(m, w.id) as Wall, look)
+    else if (scope === 'FACADE' || scope === 'HOUSE') {
+      // the whole side finished as this wall is
+      const like = m.materials.find((x) => x.id === outsideOf(m, now()))
+      if (like) for (const w of sharing(m, now(), scope)) if (w.id !== id) m = painted(m, wallOf(m, w.id) as Wall, { colour: like.color, ...(like.finishClass ? { finish: like.finishClass } : {}) })
+    }
+    return { ok: true, model: m, notices }
+  },
+
+  remove(model, id) {
+    const w = wallOf(model, id)
+    if (!w) return refusal('UNKNOWN_TARGET', id)
+    if (!removable(model, w)) return refusal('HOLDS_OTHERS', id)
+    const gone = wallGone(model, w)
+    if (w.kind !== 'INTERIOR') return { ok: true, model: gone, notices: [] }
+    const rooms = roomsJoinedOver(model, w)
+    return { ok: true, model: { ...gone, rooms: rooms.rooms }, notices: rooms.changed > 0 ? [{ code: 'ROOMS_CHANGED', count: rooms.changed }] : [] }
+  },
+
+  split: (model, id, where) => splitWall(model, id, where),
+}
+
+function heightOf(model: CanonicalBuildingModel, w: Wall, top: number): number {
+  if (w.kind === 'EXTERIOR' && carries(model, w)) return levelHeight(model, w.levelId)?.value ?? top
+  return top
+}
+
+function heightSet(model: CanonicalBuildingModel, w: Wall, v: number): EditResult {
+  if (w.kind === 'EXTERIOR' && carries(model, w)) return setLevelHeight(model, w.levelId, v)
+  const r = heightRange(model, w)
+  if (!r) return refusal('NOT_EDITABLE', w.id)
+  if (v < r.min - 1e-6 || v > r.max + 1e-6) return refusal('OUT_OF_RANGE', w.id, v < r.min ? r.min : r.max)
+  // at the roof again: the wall dies into it as before, its nominal height the storey's
+  const level = model.levels.find((l) => l.id === w.levelId)
+  const full = w.topProfile && v > r.max - 0.005 ? Math.max(v, level?.height ?? v) : v
+  const h = tidy(full)
+  const surfaceRegions = model.surfaceRegions.map((x) => {
+    if (x.hostId !== w.id) return x
+    const b = (q: number): number => (q > w.height - 0.02 ? h : Math.min(q, h))
+    const outline = x.outline?.map((q) => ({ a: q.a, b: tidy(b(q.b)) }))
+    return outline ? { ...x, outline, rect: boxOf(outline) } : { ...x, rect: { ...x.rect, b1: tidy(b(x.rect.b1)) } }
+  })
+  return { ok: true, model: { ...model, surfaceRegions, walls: model.walls.map((x) => (x.id === w.id ? { ...x, height: h } : x)) } }
+}
+
+function lengthSet(model: CanonicalBuildingModel, w: Wall, v: number): EditResult {
+  if (v < SHORTEST_WALL_M - 1e-9) return refusal('TOO_SMALL', w.id, SHORTEST_WALL_M)
+  const by = v - lengthOf(w)
+  if (Math.abs(by) < 6e-4) return { ok: true, model }
+  const end = checked(model, lengthened(model, w.id, 'END', by))
+  if (end.ok) return end
+  const start = checked(model, lengthened(model, w.id, 'START', by))
+  return start.ok ? start : end
+}
+
+// --- taking away ------------------------------------------------------------------------------------------------------
+
+/** A partition goes; an outside wall only when the house stays closed without it: one with an end in the open. */
+function removable(model: CanonicalBuildingModel, w: Wall): boolean {
+  if (w.kind === 'INTERIOR') return !model.wallJunctions.some((j) => j.kind !== 'CORNER' && j.againstWallId === w.id)
+  if (dormerWalls(model).has(w.id) || model.wallRings.some((r) => r.wallIds.includes(w.id)) || w.tags?.includes(ENVELOPE_TAG)) return false
+  return (['START', 'END'] as const).some((e) => jointAt(model, w.id, e) === undefined && wallAt(model, w.levelId, endOf(w, e), [w.id]) === undefined)
+}
+
+function wallGone(model: CanonicalBuildingModel, w: Wall): CanonicalBuildingModel {
+  const own = new Set(model.openings.filter((o) => o.wallId === w.id).map((o) => o.id))
+  const fills = new Set([...model.windows, ...model.doors].filter((f) => own.has(f.openingId)).map((f) => f.id))
+  const gone = new Set([...own, ...fills])
+  const m = without(model, w.id)
+  const openings = m.openings.filter((o) => !own.has(o.id)).map((o) => (o.leaves?.some((l) => l.wallId === w.id) ? dropLeaf(o, w.id) : o))
+  return {
+    ...m,
+    openings,
+    windows: m.windows.filter((x) => !fills.has(x.id)),
+    doors: m.doors.filter((x) => !fills.has(x.id)),
+    relationships: m.relationships.filter((r) => !gone.has(r.from) && !gone.has(r.to)),
+    constraints: m.constraints.map((c) => ({ ...c, targetIds: c.targetIds.filter((t) => !gone.has(t)) })).filter((c) => c.targetIds.length > 0),
+    assemblies: m.assemblies.map((a) => (a.kind === 'FACADE' ? { ...a, openingIds: a.openingIds.filter((x) => !gone.has(x)) } : a)),
+  }
+}
+
+function dropLeaf<T extends { leaves?: { wallId: string; offset: number }[] }>(o: T, wallId: string): T {
+  const leaves = o.leaves?.filter((l) => l.wallId !== wallId)
+  const { leaves: _, ...rest } = o
+  return (leaves && leaves.length > 0 ? { ...rest, leaves } : rest) as T
+}
+
+// --- splitting --------------------------------------------------------------------------------------------------------
+
+/** How far from an opening a split may stand. */
+const SPLIT_CLEAR_M = 0.1
+/** How far the split may be moved from the finger to find room. */
+const SPLIT_SEARCH_M = 1.5
+
+/**
+ * The wall and what stands on its line above and below, cut in two where the finger pointed (or as near as openings
+ * allow). Nothing is seen of it yet; from now on the two parts move apart, a return wall between them.
+ */
+export function splitWall(model: CanonicalBuildingModel, id: string, where: Vec3): EditResult {
+  const w = wallOf(model, id)
+  if (!w) return refusal('UNKNOWN_TARGET', id)
+  const line = lineOfWall(w)
+  const stack = movingWalls(model, w)
+  const wish = alongOf(line, where)
+  const blocked = (t: number): boolean => {
+    if (t < SHORTEST_WALL_M + w.thickness || t > lengthOf(w) - SHORTEST_WALL_M - w.thickness) return true
+    for (const x of stack) {
+      const a = alongOf(line, x.start)
+      const b = alongOf(line, x.end)
+      const lo = Math.min(a, b)
+      const hi = Math.max(a, b)
+      if (t <= lo || t >= hi) continue
+      if (t < lo + SHORTEST_WALL_M || t > hi - SHORTEST_WALL_M) return true
+      const s = Math.sign(b - a)
+      for (const o of model.openings) {
+        for (const leaf of [{ wallId: o.wallId, offset: o.offset }, ...(o.leaves ?? [])]) {
+          if (leaf.wallId !== x.id) continue
+          const p = a + s * leaf.offset
+          const q = a + s * (leaf.offset + o.width)
+          if (t > Math.min(p, q) - SPLIT_CLEAR_M && t < Math.max(p, q) + SPLIT_CLEAR_M) return true
+        }
+      }
+    }
+    return false
+  }
+  const offers: number[] = []
+  for (let k = 0; k * 0.01 <= SPLIT_SEARCH_M; k++) offers.push(wish + k * 0.01, wish - k * 0.01)
+  const t = offers.map((x) => Math.round(x * 100) / 100).find((x) => !blocked(x))
+  if (t === undefined) return refusal('NO_ROOM', id)
+
+  const tag = `${CORNER_TAG}e${editSerial()}`
+  let m = model
+  let select = id
+  for (const x of stack) {
+    const cut = alongOf(lineOfWall(x), pointAt(line, t, 0))
+    const L = lengthOf(x)
+    if (cut < SHORTEST_WALL_M || cut > L - SHORTEST_WALL_M) continue
+    const r = cutInTwo(m, x, tidy(cut), tag)
+    m = r.model
+    if (x.id === id) select = alongOf(line, where) >= t === (r.first === id) ? r.second : r.first
+  }
+  return { ok: true, model: m, notices: Math.abs(t - wish) > 0.02 ? [{ code: 'SNAPPED', target: id }] : [], select }
+}
+
+/** One wall as two in one line, the longer part under the old id. */
+function cutInTwo(model: CanonicalBuildingModel, w: Wall, cut: number, tag: string): { model: CanonicalBuildingModel; first: string; second: string } {
+  const L = lengthOf(w)
+  const line = lineOfWall(w)
+  const point = at(line, cut, 0)
+  const keepsFirst = cut >= L / 2
+  const other = freshId(model, 'wall')
+  const firstId = keepsFirst ? w.id : other
+  const secondId = keepsFirst ? other : w.id
+  let m = ringsOpened(model, w.id)
+  const base = m.walls.find((x) => x.id === w.id) as Wall
+  const tags = [...(base.tags ?? []), tag]
+  // marks of earlier splits stay with the end they are at
+  const stays = (part: 'first' | 'second'): string[] =>
+    tags.filter((x) => {
+      if (!x.startsWith(CORNER_TAG) || x === tag) return true
+      const mate = m.walls.find((k) => k.id !== w.id && k.levelId === w.levelId && k.tags?.includes(x))
+      if (!mate) return false
+      const t = Math.min(...[mate.start, mate.end].map((p) => Math.abs(alongOf(line, p))))
+      const u = Math.min(...[mate.start, mate.end].map((p) => Math.abs(alongOf(line, p) - L)))
+      return part === 'first' ? t < u : u <= t
+    })
+  const profile = (from: number, to: number): Wall['topProfile'] => {
+    const p = base.topProfile
+    if (p?.kind !== 'POLYLINE') return p
+    const h = (u: number): number => {
+      const q = p.points
+      if (u <= q[0].u) return q[0].height
+      for (let i = 0; i + 1 < q.length; i++) if (u <= q[i + 1].u) return q[i + 1].u - q[i].u < 1e-9 ? q[i + 1].height : q[i].height + ((u - q[i].u) / (q[i + 1].u - q[i].u)) * (q[i + 1].height - q[i].height)
+      return q[q.length - 1].height
+    }
+    return { kind: 'POLYLINE', points: [{ u: 0, height: h(from) }, ...p.points.filter((q) => q.u > from + 1e-6 && q.u < to - 1e-6).map((q) => ({ u: tidy(q.u - from), height: q.height })), { u: tidy(to - from), height: h(to) }] }
+  }
+  const part = (id: string, start: Vec2, end: Vec2, from: number, to: number, which: 'first' | 'second'): Wall => {
+    const top = profile(from, to)
+    return { ...base, id, start, end, tags: stays(which), ...(top ? { topProfile: top } : {}), ...(id === w.id ? {} : { name: undefined }) }
+  }
+  const strip = (x: Wall): Wall => Object.fromEntries(Object.entries(x).filter(([, v]) => v !== undefined)) as Wall
+  const first = strip(part(firstId, base.start, point, 0, cut, 'first'))
+  const second = strip(part(secondId, point, base.end, cut, L, 'second'))
+  // corners: the start's stay with the first part, the end's with the second
+  const re = (ref: { wallId: string; end: WallEnd }): { wallId: string; end: WallEnd } => (ref.wallId === w.id ? { ...ref, wallId: ref.end === 'START' ? firstId : secondId } : ref)
+  const topology = resolveWallTopology(model)
+  m = {
+    ...m,
+    walls: m.walls.flatMap((x) => (x.id === w.id ? [first, second] : [x])),
+    wallJunctions: m.wallJunctions.map((j) => {
+      if (j.kind === 'CORNER') {
+        const a = re(j.a)
+        const b = re(j.b)
+        return { ...j, a, b, owner: j.owner === w.id ? (j.a.wallId === w.id ? a.wallId : b.wallId) : j.owner }
+      }
+      const contact = topology.junctions.get(j.id)?.contact
+      return { ...j, wall: re(j.wall), againstWallId: j.againstWallId === w.id && contact ? (contact.a0 + contact.a1) / 2 < cut ? firstId : secondId : j.againstWallId }
+    }),
+    openings: m.openings.map((o) => {
+      const place = (l: { wallId: string; offset: number }): { wallId: string; offset: number } => (l.wallId !== w.id ? l : l.offset + o.width / 2 < cut ? { wallId: firstId, offset: l.offset } : { wallId: secondId, offset: tidy(l.offset - cut) })
+      if (o.wallId !== w.id && !o.leaves?.some((l) => l.wallId === w.id)) return o
+      return { ...o, ...place({ wallId: o.wallId, offset: o.offset }), ...(o.leaves ? { leaves: o.leaves.map(place) } : {}) }
+    }),
+    surfaceRegions: m.surfaceRegions.flatMap((r) => (r.hostId === w.id ? regionCut(m, r, cut, firstId, secondId, L) : [r])),
+    linearSolids: m.linearSolids.map((s) => (s.hostId === w.id ? { ...s, hostId: alongOf(line, { x: (s.start.x + s.end.x) / 2, z: (s.start.z + s.end.z) / 2 }) < cut ? firstId : secondId } : s)),
+    wallPanels: m.wallPanels.map((s) => (s.hostId === w.id ? { ...s, hostId: alongOf(line, { x: (s.start.x + s.end.x) / 2, z: (s.start.z + s.end.z) / 2 }) < cut ? firstId : secondId } : s)),
+    terraces: m.terraces.map((t) => (t.hostWallIds?.includes(w.id) ? { ...t, hostWallIds: [...t.hostWallIds, other] } : t)),
+    platforms: m.platforms.map((t) => (t.hostWallIds?.includes(w.id) ? { ...t, hostWallIds: [...t.hostWallIds, other] } : t)),
+    // a roof that bears on the wall bears on both parts
+    relationships: m.relationships.flatMap((r) => (r.to === w.id || r.from === w.id ? [r, { ...r, id: freshId(m, 'relationship', `${r.id}`), from: r.from === w.id ? other : r.from, to: r.to === w.id ? other : r.to }] : [r])),
+  }
+  return { model: m, first: firstId, second: secondId }
+}
+
+function regionCut(model: CanonicalBuildingModel, r: SurfaceRegion, cut: number, firstId: string, secondId: string, L: number): SurfaceRegion[] {
+  if (r.face === 'START') return [{ ...r, hostId: firstId }]
+  if (r.face === 'END') return [{ ...r, hostId: secondId }]
+  const { a0, a1 } = r.rect
+  const parts: Array<{ host: string; lo: number; hi: number; by: number }> = [
+    { host: firstId, lo: 0, hi: cut, by: 0 },
+    { host: secondId, lo: cut, hi: L, by: cut },
+  ].filter((p) => Math.min(a1, p.hi) - Math.max(a0, p.lo) > 0.01)
+  // the bigger piece keeps the id
+  parts.sort((p, q) => Math.min(a1, q.hi) - Math.max(a0, q.lo) - (Math.min(a1, p.hi) - Math.max(a0, p.lo)))
+  return parts.flatMap((p, i) => {
+    const id = i === 0 ? r.id : freshId(model, 'surfaceRegion', r.id)
+    const rect = { ...r.rect, a0: tidy(Math.max(a0, p.lo) - p.by), a1: tidy(Math.min(a1, p.hi) - p.by) }
+    if (!r.outline) return [{ ...r, id, hostId: p.host, rect }]
+    const outline = halfPlane(halfPlane(r.outline, p.lo, 1), p.hi, -1).map((q) => ({ a: tidy(q.a - p.by), b: tidy(q.b) }))
+    return outline.length < 3 ? [] : [{ ...r, id, hostId: p.host, rect: boxOf(outline), outline }]
+  })
+}
+
+function halfPlane(poly: readonly { a: number; b: number }[], at: number, side: 1 | -1): { a: number; b: number }[] {
+  const out: { a: number; b: number }[] = []
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i]
+    const q = poly[(i + 1) % poly.length]
+    const dp = (p.a - at) * side
+    const dq = (q.a - at) * side
+    if (dp >= -1e-9) out.push(p)
+    if ((dp > 1e-9 && dq < -1e-9) || (dp < -1e-9 && dq > 1e-9)) out.push({ a: at, b: p.b + ((at - p.a) / (q.a - p.a)) * (q.b - p.b) })
+  }
+  return out.filter((p, i) => i === 0 || Math.hypot(p.a - out[i - 1].a, p.b - out[i - 1].b) > 1e-6)
+}
+

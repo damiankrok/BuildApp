@@ -81,7 +81,8 @@
     "steps",
     "colour",
     "finish",
-    "frameColour"
+    "frameColour",
+    "scope"
   ],
   "options": {
     "module": [
@@ -93,6 +94,11 @@
       "INTERIOR_DOOR",
       "GARAGE_SECTIONAL",
       "ROOFLIGHT"
+    ],
+    "scope": [
+      "THIS",
+      "FACADE",
+      "HOUSE"
     ],
     "openSide": [
       "LEFT",
