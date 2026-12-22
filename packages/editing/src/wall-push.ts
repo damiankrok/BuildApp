@@ -9,7 +9,7 @@
 import { polygonIsSimple, type Assembly, type CanonicalBuildingModel, type LinearSolid, type Opening, type Railing, type SurfaceRegion, type Vec2, type Wall, type WallEnd } from '@buildapp/model'
 import type { EditResult, WallShift } from './editor.js'
 import { freshId } from './ids.js'
-import { alongOf, cleaned, crossOf, dotOf, edgesMoved, lineOfWall, movedBy, near, outOf, pointAt, isRightAngled, rectIn, rectMoved, rectPolygon, regionArea, regionsWhere, tidy, type Line, type Run } from './plan.js'
+import { alongOf, cleaned, crossOf, dotOf, edgesMoved, lineOfWall, movedBy, near, outOf, pointAt, isRightAngled, rectIn, rectMoved, rectPolygon, regionArea, regionsWhere, tidy, touchesItself, type Line, type Run } from './plan.js'
 import type { EditNotice } from './protocol.js'
 import { roofFollow } from './roof-follow-of.js'
 
@@ -75,7 +75,24 @@ export function neighbourAt(model: CanonicalBuildingModel, w: Wall, end: WallEnd
     return model.walls.find((x) => x.id === id)
   }
   const own = lineOfWall(w)
-  return wallAt(model, w.levelId, endOf(w, end), [w.id], (_, l) => square(own, l))
+  const under = wallAt(model, w.levelId, endOf(w, end), [w.id], (_, l) => square(own, l))
+  return under ?? model.walls.find((x) => standsAtEnd(w, end, x))
+}
+
+/** Whether [x] ends on this wall right at its end: a corner the plan states without a joint. */
+function standsAtEnd(w: Wall, end: WallEnd, x: Wall): boolean {
+  if (x.id === w.id || x.levelId !== w.levelId || x.kind !== w.kind) return false
+  const own = lineOfWall(w)
+  const l = lineOfWall(x)
+  if (!square(own, l)) return false
+  const at = end === 'END' ? lengthOf(w) : 0
+  return ENDS.some((e) => {
+    const p = endOf(x, e)
+    const s = outOf(own, p)
+    const t = alongOf(own, p)
+    const depth = [t, t - x.thickness * dotOf(l.n, own.u)]
+    return s < TOUCH_M && s > -w.thickness - TOUCH_M && depth.some((d) => Math.abs(d - at) < TOUCH_M)
+  })
 }
 
 /** The wall this one was split from, in one line with it at this end. */
@@ -414,7 +431,8 @@ function pushOnce(model: CanonicalBuildingModel, wall: Wall, line: Line, moving:
         const s = outOf(line, p)
         return over(alongOf(line, p), alongOf(line, p) + 1e-3, 1e-4) && (d > 0 ? s > face + 0.1 && s < to + 0.12 : s < face - 0.1 && s > to - 0.12)
       })
-      if ((!crossed && polygonIsSimple(r.polygon)) || !isRightAngled(was.polygon)) return r
+      if (!isRightAngled(was.polygon)) return r
+      if (!crossed && polygonIsSimple(r.polygon)) return touchesItself(r.polygon) ? { ...r, polygon: regionsWhere([r.polygon], ([own]) => own).sort((a, b) => regionArea(b) - regionArea(a))[0]?.outer ?? r.polygon } : r
       const left = regionsWhere([was.polygon, ...swept], ([own, ...taken]) => own && !taken.some(Boolean)).sort((a, b) => regionArea(b) - regionArea(a))
       return left.length > 0 ? { ...r, polygon: left[0].outer } : r
     }),

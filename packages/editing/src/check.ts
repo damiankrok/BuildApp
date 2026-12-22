@@ -74,9 +74,9 @@ function openingAboveTop(model: CanonicalBuildingModel, before?: CanonicalBuildi
   return null
 }
 
-/** Walls that end in the middle of another wall's opening: a partition run into a door or a window. */
-function runIntoOpenings(model: CanonicalBuildingModel, before?: CanonicalBuildingModel): Map<string, string> {
-  const out = new Map<string, string>()
+/** Walls that end in the middle of another wall's opening: a partition run into a door or a window. Each under two names: by the wall, and by the place, for a wall that has been cut in two since. */
+function runIntoOpenings(model: CanonicalBuildingModel, before?: CanonicalBuildingModel): Array<{ opening: string; names: [string, string] }> {
+  const out: Array<{ opening: string; names: [string, string] }> = []
   const still = untouched(before, model)
   const lines = new Map(model.walls.map((w) => [w.id, lineOfWall(w)]))
   for (const o of model.openings) {
@@ -94,7 +94,7 @@ function runIntoOpenings(model: CanonicalBuildingModel, before?: CanonicalBuildi
           if (s > 0.05 || s < -h.thickness - 0.05) continue
           const t = alongOf(l, p)
           const q = t - w.thickness * dotOf(k.n, l.u)
-          if (Math.max(t, q) > leaf.offset + 0.02 && Math.min(t, q) < leaf.offset + o.width - 0.02) out.set(`${o.id}|${Math.round(Math.min(t, q) * 50)}|${Math.round(leaf.offset * 50)}`, o.id)
+          if (Math.max(t, q) > leaf.offset + 0.02 && Math.min(t, q) < leaf.offset + o.width - 0.02) out.push({ opening: o.id, names: [`${o.id}|${w.id}`, `${o.id}|${Math.round(p.x * 20)}|${Math.round(p.z * 20)}`] })
         }
       }
     }
@@ -102,12 +102,12 @@ function runIntoOpenings(model: CanonicalBuildingModel, before?: CanonicalBuildi
   return out
 }
 
-type Known = { errors: Set<string>; above: string | null; runInto: Map<string, string> }
+type Known = { errors: Set<string>; above: string | null; runInto: Set<string> }
 const knownOf = new WeakMap<CanonicalBuildingModel, Known>()
 
 function knownErrors(model: CanonicalBuildingModel): Known {
   let k = knownOf.get(model)
-  if (!k) knownOf.set(model, (k = { errors: new Set(semanticIssues(model).filter((i) => i.severity === 'ERROR').map((i) => `${i.code}|${i.objectId ?? ''}`)), above: openingAboveTop(model), runInto: runIntoOpenings(model) }))
+  if (!k) knownOf.set(model, (k = { errors: new Set(semanticIssues(model).filter((i) => i.severity === 'ERROR').map((i) => `${i.code}|${i.objectId ?? ''}`)), above: openingAboveTop(model), runInto: new Set(runIntoOpenings(model).flatMap((r) => r.names)) }))
   return k
 }
 
@@ -127,7 +127,7 @@ export function checked(before: CanonicalBuildingModel, result: EditResult, roof
   for (const i of semanticIssues(result.model)) if (i.severity === 'ERROR' && !(roofless && ofRoof(before, i)) && !known.errors.has(`${i.code}|${i.objectId ?? ''}`)) return { ok: false, refusal: refusalOf(i) }
   const above = roofless ? null : openingAboveTop(result.model, before)
   if (above && above !== known.above) return { ok: false, refusal: { code: 'NO_ROOM', target: above } }
-  if (!roofless) for (const [pair, id] of runIntoOpenings(result.model, before)) if (!known.runInto.has(pair)) return { ok: false, refusal: { code: 'NO_ROOM', target: id } }
+  if (!roofless) for (const r of runIntoOpenings(result.model, before)) if (!r.names.some((n) => known.runInto.has(n))) return { ok: false, refusal: { code: 'NO_ROOM', target: r.opening } }
   return result
 }
 

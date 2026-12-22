@@ -56,6 +56,7 @@ export function lengthened(model: CanonicalBuildingModel, wallId: string, end: W
     if (!square(line, n)) return refusal('UNSUPPORTED_SHAPE', beside.id)
     return pushWall(model, beside.id, by * (end === 'END' ? 1 : -1) * Math.sign(dotOf(line.u, n.n)))
   }
+  if (w.kind === 'EXTERIOR' && !isOpen(model, w, end)) return refusal('HOLDS_OTHERS', w.id)
   if (lengthOf(w) + by < SHORTEST_WALL_M - 1e-9) return refusal('TOO_SMALL', w.id)
   return { ok: true, model: endMoved(model, w, end, by) }
 }
@@ -84,7 +85,7 @@ function cornerSlid(model: CanonicalBuildingModel, w: Wall, end: WallEnd, by: nu
 /** An outside wall grows inwards, its outside where it was; a partition grows to both sides. */
 function thickened(model: CanonicalBuildingModel, w: Wall, to: number): EditResult {
   const by = to - w.thickness
-  if (Math.abs(by) < 1e-9) return { ok: true, model }
+  if (Math.abs(by) < 6e-4) return { ok: true, model }
   const line = lineOfWall(w)
   const outward = w.kind === 'INTERIOR' ? by / 2 : 0
   const inward = by - outward
@@ -99,7 +100,7 @@ function thickened(model: CanonicalBuildingModel, w: Wall, to: number): EditResu
       if (jointAt(model, x.id, e)?.kind === 'CORNER') continue
       const s = outOf(line, endOf(x, e))
       const t = alongOf(line, endOf(x, e))
-      if (t < -0.03 || t > L + 0.03) continue
+      if (t < -0.03 || t > L + 0.03 || wallAt(model, x.levelId, endOf(x, e), [x.id], (_, k) => square(l, k))?.id !== w.id) continue
       const face = Math.abs(s) < 0.08 ? outward : Math.abs(s + w.thickness) < 0.08 ? -inward : 0
       if (face === 0) continue
       const out = outOf(line, endOf(x, e === 'START' ? 'END' : 'START')) > s ? 1 : -1

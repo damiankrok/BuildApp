@@ -79,8 +79,11 @@ export function sweep(house: House, options: { kinds?: ReadonlySet<string>; own?
     return r.model
   }
 
+  // an opening and the unit in it are one sheet: the unit speaks for both
+  const filled = new Set([...model.windows, ...model.doors].map((x) => x.openingId))
   for (const collection of OBJECT_COLLECTIONS) {
     for (const object of model[collection] as readonly { id: string }[]) {
+      if (filled.has(object.id)) continue
       const editor = editorOf(model, object.id)
       if (!editor || (options.own !== false && !HOUSE_EDITORS.includes(editor))) continue
       const sheet: EditSheet | null = editor.sheet(model, object.id)
