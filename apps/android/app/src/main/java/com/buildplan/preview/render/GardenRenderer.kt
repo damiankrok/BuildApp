@@ -74,6 +74,8 @@ internal class GardenRenderer(
     /** Where the gate stands, or null while there is none or it is folded down and nothing lies on it. */
     val gatePlace: FloatArray? get() = gate?.takeIf { !garden.folds || it.shut }?.transform
     val wicketPlace: FloatArray? get() = wicket?.transform
+    val gateEntity: Int get() = gate?.surface?.entity ?: 0
+    val wicketEntity: Int get() = wicket?.surface?.entity ?: 0
     /** The whole fence stands: it has risen and is drawn. */
     val stands get() = shown && build.elapsed == build.duration
 

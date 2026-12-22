@@ -222,6 +222,11 @@ class SnowCoverTest {
                 val o = requireNotNull(scene.objectById(id))
                 assertFalse("$key: $id", o.kind == "room" || o.kind == "stair")
             }
+            // A finger on the snow is a finger on what it lies on.
+            val roof = roofs.mapNotNull { scene.objectById(it) }.maxBy { it.bounds.size.x * it.bounds.size.z }
+            val found = cover.parts.filter { it.place == SnowPlace.HOUSE }.mapNotNull { p -> p.ownerAt(roof.bounds.center + Vec3(0.37, 30.0, 0.41), Vec3(0.0, -1.0, 0.0), 0.2) }
+            assertTrue("$key: $found", roof.id in found || found.any { it in roofs })
+            assertNull(cover.parts.first().ownerAt(roof.bounds.center + Vec3(500.0, 30.0, 0.0), Vec3(0.0, -1.0, 0.0), 0.2))
             // Each draw holds one class of objects, so a view takes away whole draws.
             for (p in cover.parts) if (p.place == SnowPlace.HOUSE) assertEquals(1, p.runs.map { Visibility.classOf(requireNotNull(scene.objectById(it.owner))) }.toSet().size)
         }
@@ -274,12 +279,12 @@ class SnowCoverTest {
 
     @Test fun moreSnowIsNeverShownThinner() {
         var last = 0f
-        assertEquals(0f, SnowDepth.shown(0f), 0f)
-        for (cm in 1..600) { val d = SnowDepth.shown(cm / 10f); assertTrue(d > last); last = d }
-        assertEquals(0.06f, SnowDepth.shown(5f), 0.01f)
-        assertEquals(0.20f, SnowDepth.shown(HouseWeather.USUAL_COVER), 0.01f)
-        assertEquals(0.40f, SnowDepth.shown(HouseWeather.MOST_COVER), 0.015f)
-        assertTrue(SnowDepth.shown(1f) < SnowDepth.PATCHY)
+        assertEquals(0f, SnowShown.of(0f), 0f)
+        for (cm in 1..600) { val d = SnowShown.of(cm / 10f); assertTrue(d > last); last = d }
+        assertEquals(0.06f, SnowShown.of(5f), 0.01f)
+        assertEquals(0.20f, SnowShown.of(HouseWeather.USUAL_COVER), 0.01f)
+        assertEquals(0.40f, SnowShown.of(HouseWeather.MOST_COVER), 0.015f)
+        assertTrue(SnowShown.of(1f) < SnowShown.PATCHY)
         // A rail and a wide roof alike.
         for (cap in listOf(0.08, 0.3, SnowBody.WIDE)) assertTrue((1..40).map { SnowBody.capped(cap, it / 100.0) }.zipWithNext().all { (a, b) -> b > a })
         val scene = TestScenes.demo
@@ -302,11 +307,11 @@ class SnowCoverTest {
                 assertTrue(took < 9_000)
             }
         }
-        val usual = SnowDepth.shown(20f)
+        val usual = SnowShown.of(20f)
         val whole = until(usual)
         assertTrue("$whole", whole in 3_500..6_500)
         assertEquals(usual, fall.step(usual, now + 10_000, false), 0f)
-        val little = until(SnowDepth.shown(23f))
+        val little = until(SnowShown.of(23f))
         assertTrue("$little", little in 700..3_000)
         // Melting goes the same way back, from wherever it is.
         repeat(100) { now += 16; fall.step(0f, now, false) }
@@ -319,8 +324,8 @@ class SnowCoverTest {
     @Test fun aDraggedSliderOnlyMovesTheGoal() {
         val fall = SnowFall()
         var now = 0L
-        for (q in 1..180) { now += 16; fall.step(SnowDepth.shown(q / 3f), now, false) }
-        assertTrue("${fall.depth}", fall.depth > SnowDepth.shown(60f) * 0.45f)
+        for (q in 1..180) { now += 16; fall.step(SnowShown.of(q / 3f), now, false) }
+        assertTrue("${fall.depth}", fall.depth > SnowShown.of(60f) * 0.45f)
     }
 
     /** A centimetre more or less is the snow's own matter; only whether any lies there changes the light. */

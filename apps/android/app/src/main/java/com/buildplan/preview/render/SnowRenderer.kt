@@ -1,9 +1,10 @@
 package com.buildplan.preview.render
 
+import com.buildplan.preview.math.Vec3
 import com.buildplan.preview.presentation.Garden
 import com.buildplan.preview.presentation.RoofCoverBatch
 import com.buildplan.preview.presentation.SnowCover
-import com.buildplan.preview.presentation.SnowDepth
+import com.buildplan.preview.presentation.SnowShown
 import com.buildplan.preview.presentation.SnowFall
 import com.buildplan.preview.presentation.SnowGround
 import com.buildplan.preview.presentation.SnowPart
@@ -67,7 +68,8 @@ internal object SnowBuffers {
  * once, and grown, thinned and melted by one parameter; a step of the weather never touches a vertex.
  *
  * What lies on a part of the house goes with that part: taken off, isolated or on its way into place, its triangles
- * are left out ([SnowPart.runs]), and nothing is laid on what that uncovers. None of it is in the pick map.
+ * are left out ([SnowPart.runs]), and nothing is laid on what that uncovers. None of it is an object of its own: a touch
+ * that finds snow goes to what lies under it ([ownerAt]).
  */
 internal class SnowRenderer(private val engine: Engine, private val scene: Scene, private val load: (String) -> Material) {
     /** What the fence lamps throw on the ground (`GardenRenderer`). */
@@ -131,6 +133,9 @@ internal class SnowRenderer(private val engine: Engine, private val scene: Scene
 
         fun place(matrix: FloatArray) = engine.transformManager.run { setTransform(getInstance(entity), matrix) }
 
+        /** Metres drawn here now, 0 while it is not in the scene. */
+        val drawnDepth get() = if (inScene) depth.coerceAtLeast(0f) else 0f
+
         /** True when a frame is needed. */
         fun update(runs: List<SnowPart.Run>, lies: Float, stepMs: Long, instant: Boolean): Boolean {
             val want = runs.isNotEmpty() && lies > 0f
@@ -147,7 +152,7 @@ internal class SnowRenderer(private val engine: Engine, private val scene: Scene
             var changed = false
             if (now != depth) {
                 depth = now
-                val i = if (now < SnowDepth.PATCHY) torn else whole
+                val i = if (now < SnowShown.PATCHY) torn else whole
                 i.setParameter("depth", now)
                 if (i !== bound) { bound = i; engine.renderableManager.run { setMaterialInstanceAt(getInstance(entity), 0, i) } }
                 changed = true
@@ -201,7 +206,7 @@ internal class SnowRenderer(private val engine: Engine, private val scene: Scene
         // Another plot round the same house: the house keeps its snow until the new one is ready.
         val kept = !fits && laid?.sameHouse(now) == true
         if (!fits && !kept) fall.reset()
-        else fall.step(SnowDepth.shown(centimetres), nowMs, instant)
+        else fall.step(SnowShown.of(centimetres), nowMs, instant)
         var changed = false
         if (light !== lamps && fits) { lamps = light; shine(light); changed = true }
         if (view.night != night && bodies.isNotEmpty()) { night = view.night; colour(); changed = true }
@@ -257,6 +262,13 @@ internal class SnowRenderer(private val engine: Engine, private val scene: Scene
             }
         }
     }
+
+    /** The snow drawn as [entity], for a touch that found it; null when it is none of it. */
+    fun touched(entity: Int): SnowPlace? = bodies.firstOrNull { it.entity == entity }?.part?.place
+
+    /** What the touched snow lies on, along the ray of the finger: an object's id, or null for the plot. */
+    fun ownerAt(entity: Int, from: Vec3, along: Vec3): String? =
+        bodies.firstOrNull { it.entity == entity }?.let { it.part.ownerAt(from, along, it.drawnDepth.toDouble()) }?.takeIf { it.isNotEmpty() }
 
     /** The garden's light map is about to go. */
     fun forgetLamps() { if (lamps != null) { lamps = null; shine(null) } }

@@ -77,6 +77,42 @@ internal class SnowPart(val place: SnowPlace, sheet: SnowSheet, chosen: IntArray
         bounds = Bounds(Vec3(lo[0] - 0.3, lo[1] - 0.2, lo[2] - 0.3), Vec3(hi[0] + 0.3, hi[1] + 0.9, hi[2] + 0.3))
     }
 
+    /** A vertex as the material draws it while [depth] metres lie on open ground: the arithmetic of `snow.mat`. */
+    fun drawn(v: Int, depth: Double): Vec3 {
+        val o = v * STRIDE
+        val cap = ((vertices.get(o + 28).toInt() and 255) / 255.0).let { it * it * SnowBody.WIDE }
+        val lies = SnowBody.capped(cap, depth)
+        fun way(a: Int) = vertices.getShort(o + 20 + a * 2) / 32767.0 * WAY * lies
+        return Vec3(vertices.getFloat(o) + way(0), vertices.getFloat(o + 4) + way(1) + way(3), vertices.getFloat(o + 8) + way(2))
+    }
+
+    /**
+     * Whose snow a line from [from] along [along] meets first: a touch on the snow is a touch on what it lies on. ""
+     * is the plot, null a miss.
+     */
+    fun ownerAt(from: Vec3, along: Vec3, depth: Double): String? {
+        var best = Double.MAX_VALUE
+        var owner: String? = null
+        val points = arrayOfNulls<Vec3>(vertexCount)
+        fun at(i: Int) = indices[i].let { v -> points[v] ?: drawn(v, depth).also { points[v] = it } }
+        for (r in runs) for (t in r.first until r.first + r.count step 3) {
+            // Möller–Trumbore
+            val a = at(t); val e = at(t + 1) - a; val f = at(t + 2) - a
+            val p = along cross f
+            val det = e dot p
+            if (kotlin.math.abs(det) < 1e-12) continue
+            val s = from - a
+            val u = (s dot p) / det
+            if (u < 0 || u > 1) continue
+            val q = s cross e
+            val v = (along dot q) / det
+            if (v < 0 || u + v > 1) continue
+            val far = (f dot q) / det
+            if (far > 1e-6 && far < best) { best = far; owner = r.owner }
+        }
+        return owner
+    }
+
     companion object {
         /** Position (3 floats), tangent frame (4 shorts), the way of the snow (4 shorts, of [WAY]), cap and light (4 bytes). */
         const val STRIDE = 32
@@ -330,13 +366,13 @@ internal class SnowCover private constructor(val parts: List<SnowPart>, private 
 }
 
 /** From the centimetres that lie outside to the metres the picture shows, and how it gets from one to the other. */
-internal object SnowDepth {
+internal object SnowShown {
     /**
      * DISPLAY ASSUMPTION: a toy of a house a hand high needs more than its scale to look snowed in, and less than its
      * scale when it is buried. 1 cm is a dusting (1.3 cm shown, in patches), 5 cm thin (6), 20 cm generous (20),
      * 60 cm deep (40). It never falls while the cover grows.
      */
-    fun shown(cover: Float): Float = if (cover <= 0f) 0f else (MOST * (1 - exp(-cover / 38f)))
+    fun of(cover: Float): Float = if (cover <= 0f) 0f else (MOST * (1 - exp(-cover / 38f)))
     private const val MOST = 0.5f
 
     /** Below this the snow lies in patches; the material that can leave some out is dearer, so it is drawn with only here. */
@@ -368,7 +404,7 @@ internal class SnowFall {
         if (instant) { depth = goal; speed = 0f }
         if (resting) return depth
         // A long way is taken slowly, the last of it briskly.
-        val pull = 3.1f - 1.7f * (kotlin.math.abs(goal - depth) / 0.2f).coerceAtMost(1f)
+        val pull = 2.3f - 1.3f * (kotlin.math.abs(goal - depth) / 0.2f).coerceAtMost(1f)
         var left = ms / 1000f
         while (left > 0f) {
             val t = left.coerceAtMost(0.01f)

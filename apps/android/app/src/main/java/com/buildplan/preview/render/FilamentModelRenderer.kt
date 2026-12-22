@@ -934,7 +934,7 @@ class FilamentModelRenderer(
         val moving = waiting || away.isNotEmpty() || at != null && (at.at != kotlin.math.floor(at.at) || at.lawn != 0f && at.lawn != 1f)
         val changed = snow.update(snowOn(state, scene, lot?.garden, at), moving, view, lies, lot?.pools, nowMs, instant)
         val depth = if (drawn) snow.depth else 0f
-        val now = kotlin.math.round(com.buildplan.preview.presentation.SnowDepth.whiteness(depth) * 32f) / 32f
+        val now = kotlin.math.round(com.buildplan.preview.presentation.SnowShown.whiteness(depth) * 32f) / 32f
         if (now != white) {
             white = now
             plants.snow(now)
@@ -1081,7 +1081,9 @@ class FilamentModelRenderer(
 
     private var rippleLit = false
 
-    internal fun setRoofRipple(progress: Float, target: String?, waves: com.buildplan.preview.presentation.RoofWaves, now: Long): Boolean {
+    internal fun setRoofRipple(asked: Float, target: String?, waves: com.buildplan.preview.presentation.RoofWaves, now: Long): Boolean {
+        // Tiles do not hop under a load of snow.
+        val progress = if (white == 1f) RoofRipple.REST else asked
         if (rippleAt == RoofRipple.REST && progress == RoofRipple.REST) return false
         val roof = target?.let { uploadedScene?.objectById(it) } ?: rippleRoof ?: return false
         val old = wavingRoof
@@ -1408,8 +1410,18 @@ class FilamentModelRenderer(
         // touch coordinates start at the top-left.
         view.pick(x, viewportHeight - y, handler) picked@{ result ->
             if (entities !== model) return@picked onResult(PickOutcome.Unchanged)
-            val objectId = entities.objectIdOf(result.renderable)
-            val lamp = if (!exteriorOn) null else circuits.entries.firstOrNull { it.value.hit(result.renderable) }?.key
+            // Snow is nothing of its own: what it lies on was touched.
+            val snowed = snow.touched(result.renderable)
+            val touched = when (snowed) {
+                com.buildplan.preview.presentation.SnowPlace.GATE -> estate?.gateEntity ?: 0
+                com.buildplan.preview.presentation.SnowPlace.WICKET -> estate?.wicketEntity ?: 0
+                else -> result.renderable
+            }
+            val objectId = entities.objectIdOf(touched) ?: cameraAtTap?.takeIf { snowed != null }?.let { key ->
+                val ray = com.buildplan.preview.camera.TapRay.through(key.orbit, key.pose, ContentFrame.of(key.width, key.height, key.insets), x.toDouble(), y.toDouble(), key.width, key.height)
+                snow.ownerAt(result.renderable, ray.origin, ray.direction)
+            }
+            val lamp = if (!exteriorOn) null else circuits.entries.firstOrNull { it.value.hit(touched) }?.key
                 ?: cameraAtTap?.let { key ->
                     val plan = exterior ?: return@let null
                     if (objectId == null) return@let null
@@ -1419,8 +1431,8 @@ class FilamentModelRenderer(
                 }
             onResult(
                 when {
-                    estate?.gateHit(result.renderable) == true -> PickOutcome.Gate(result.renderable)
-                    exteriorOn && estate?.lampHit(result.renderable) == true -> PickOutcome.Light(Circuit.FENCE)
+                    estate?.gateHit(touched) == true -> PickOutcome.Gate(touched)
+                    exteriorOn && estate?.lampHit(touched) == true -> PickOutcome.Light(Circuit.FENCE)
                     lamp != null -> PickOutcome.Light(lamp, objectId)
                     objectId != null -> PickOutcome.Hit(objectId)
                     outline != null && result.renderable == outline -> PickOutcome.Unchanged
