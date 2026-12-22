@@ -4,6 +4,7 @@ import com.buildplan.preview.math.Bounds
 import com.buildplan.preview.math.Vec3
 import com.buildplan.preview.presentation.Plot
 import com.buildplan.preview.presentation.PathAxis
+import com.buildplan.preview.presentation.PlantKind
 import com.buildplan.preview.presentation.PresentationMode
 import com.buildplan.preview.presentation.Scenery
 import com.buildplan.preview.presentation.SceneryItem
@@ -55,25 +56,25 @@ class SceneryTest {
     @Test
     fun `the showcase has its path, its trees, its bushes and its three inhabitants`() {
         assertEquals(1, of(SceneryKind.PATH).size)
-        assertEquals(Scenery.TREES, of(SceneryKind.TREE).size)
-        assertEquals(Scenery.BUSHES, of(SceneryKind.BUSH).size)
+        assertEquals(Scenery.TREES, scenery.planting.plants.count { it.kind.tree })
+        assertEquals(Scenery.BUSHES, scenery.planting.plants.count { it.kind == PlantKind.SHRUB })
         assertEquals(1, of(SceneryKind.RESIDENT).size)
         assertEquals(1, of(SceneryKind.DOG).size)
         assertEquals(1, of(SceneryKind.CAT).size)
         // the same on every run: nothing is drawn by lot
         val again = Scenery.of(scene)!!
         assertEquals(scenery.items.map { it.kind to it.motion }, again.items.map { it.kind to it.motion })
+        assertEquals(scenery.planting, again.planting)
     }
 
     @Test
     fun `trees and bushes stand on the lawn, clear of the house, of the dog's run and of one another`() {
         val b = scene.bounds
-        val plants = (of(SceneryKind.TREE) + of(SceneryKind.BUSH)).map { it.motion as SceneryMotion.Sway }
+        val plants = scenery.planting.plants.map { Vec3(scenery.centreX + it.x, scenery.groundY, scenery.centreZ + it.z) }
         for (p in plants) {
             assertTrue("on the base", scenery.plot!!.inside(p.x - scenery.centreX, p.z - scenery.centreZ, 0.5))
             val outside = p.x < b.min.x - 1.5 || p.x > b.max.x + 1.5 || p.z < b.min.z - 1.5 || p.z > b.max.z + 1.5
             assertTrue("clear of the house: (${p.x}, ${p.z})", outside)
-            assertEquals(scenery.groundY, p.y, 0.0)
         }
         val dog = of(SceneryKind.DOG).single().motion as SceneryMotion.Loop
         for (p in plants) {
@@ -113,8 +114,8 @@ class SceneryTest {
         val endZ = axis.startZ + axis.dirZ * axis.length
         assertEquals("0.4 m inside the rim", scenery.radius - 0.4, hypot(endX - scenery.centreX, endZ - scenery.centreZ), 1e-6)
         assertTrue("it leads away from the house", hypot(endX - scenery.centreX, endZ - scenery.centreZ) > hypot(axis.startX - scenery.centreX, axis.startZ - scenery.centreZ))
-        for (plant in (of(SceneryKind.TREE) + of(SceneryKind.BUSH)).map { it.motion as SceneryMotion.Sway }) {
-            assertTrue("no plant on the path", axis.distanceTo(plant.x, plant.z) > Scenery.PATH_WIDTH_M / 2.0 + 1.0)
+        for (plant in scenery.planting.plants) {
+            assertTrue("no plant on the path", axis.distanceTo(scenery.centreX + plant.x, scenery.centreZ + plant.z) > Scenery.PATH_WIDTH_M / 2.0 + 1.0)
         }
         // the cat sits on the paving, beside the door
         val cat = of(SceneryKind.CAT).single().motion as SceneryMotion.Sit
@@ -172,8 +173,7 @@ class SceneryTest {
     @Test
     fun `every shape is closed and faces outward`() {
         val shapes = mapOf(
-            "base" to SceneryShapes.base(12.0), "tree" to SceneryShapes.tree(1.0), "conifer" to SceneryShapes.conifer(1.0), "bush" to SceneryShapes.bush(1.0),
-            "resident" to SceneryShapes.resident(), "dog" to SceneryShapes.dog(), "cat" to SceneryShapes.cat(), "path" to SceneryShapes.path(6.0),
+            "base" to SceneryShapes.base(12.0), "resident" to SceneryShapes.resident(), "dog" to SceneryShapes.dog(), "cat" to SceneryShapes.cat(), "path" to SceneryShapes.path(6.0),
         )
         for ((name, meshes) in shapes) for (mesh in meshes) {
             assertTrue("$name ${mesh.tone}", mesh.triangleCount > 0)
@@ -222,13 +222,6 @@ class SceneryTest {
         // grown in: nothing at 0, half size at 0.5 about its foot
         assertArrayEquals(floatArrayOf(3f, 1f, -2f), apply(Scenery.matrix(SceneryPlacement(3.0, 1.0, -2.0, 0.0), 0.0), 1f, 2f, 3f), 1e-6f)
         assertArrayEquals(floatArrayOf(3.5f, 2f, -0.5f), apply(Scenery.matrix(SceneryPlacement(3.0, 1.0, -2.0, 0.0), 0.5), 1f, 2f, 3f), 1e-6f)
-        // trees sway about where they are rooted and come back
-        val tree = of(SceneryKind.TREE).first()
-        val sway = tree.motion as SceneryMotion.Sway
-        val leans = (0L..20_000L step 100).map { Scenery.placementAt(tree, it).leanDeg }
-        assertTrue(leans.max() > sway.amountDeg * 0.9 && leans.min() < -sway.amountDeg * 0.9)
-        assertTrue(leans.all { abs(it) <= sway.amountDeg + 1e-9 })
-        assertTrue(tree.moves)
         assertFalse(of(SceneryKind.BASE).single().moves)
     }
 

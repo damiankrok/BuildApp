@@ -7,7 +7,17 @@ import com.buildplan.preview.scene.SemanticGroup
 import kotlin.math.*
 
 /** Geometry stays batched by finish throughout construction, including the lights. */
-internal class Garden private constructor(val spec: Plot, val scenery: Scenery, val exterior: ExteriorLighting) {
+internal class Garden private constructor(val spec: Plot, val scenery: Scenery, exterior: ExteriorLighting) {
+    /** The lights. Those under the trees go with the trees, so an edited garden brings its own. */
+    @Volatile var exterior = exterior
+        private set
+    /** Where something can stand on this plot. */
+    lateinit var ground: PlantGround
+        private set
+    /** What grows here: the owner's garden, fitted to this plot, or the automatic planting. */
+    @Volatile var plants = scenery.planting
+        private set
+
     val panels = ArrayList<Vec3>()
     val caps = ArrayList<Vec3>()
     val paving = ArrayList<Vec3>()
@@ -23,7 +33,10 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
     val gateSteps = ArrayList<FenceBuild.Section>()
     val wicketSteps = ArrayList<FenceBuild.Section>()
     private var hinge = Vec3.ZERO
-    private var swing = 0.0
+    private var turn = 0.0
+    /** The post the wicket hangs on, with the length of the leaf for a height: what it may sweep. */
+    var swing: Vec3? = null
+        private set
     lateinit var postField: PostField
         private set
     var slide = Vec3(0.0, 0.0, 0.0)
@@ -81,8 +94,8 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
 
     /** The wicket turns on its post, always into the plot: over the lawn, never over the rim of the island. */
     fun placeWicket(u: Float, out: FloatArray) {
-        val cs = cos(swing * u)
-        val sn = sin(swing * u)
+        val cs = cos(turn * u)
+        val sn = sin(turn * u)
         out[0] = cs.toFloat()
         out[2] = (-sn).toFloat()
         out[8] = sn.toFloat()
@@ -106,10 +119,17 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
             beam(wicket, lever + out + v * 0.011, lever + out - v * 0.13, 0.020, 0.024)
         }
         hinge = left
+        swing = Vec3(left.x, (right - left).length, left.z)
         // The free end moves along (dz, -dx) as the leaf begins to turn.
-        swing = if (v.z * -along.x - v.x * -along.z > 0) WICKET_TURN else -WICKET_TURN
+        turn = if (v.z * -along.x - v.x * -along.z > 0) WICKET_TURN else -WICKET_TURN
         wicketSteps += FenceBuild.Section(wicket.size, left, FenceBuild.Kind.GATE, 0)
     }
+
+    /** Another planting on the same lot: no lawn, fence or rock is touched. */
+    fun plant(bed: PlantBed) { plants = bed }
+
+    /** The lights under the trees as they stand now. */
+    fun relight(scene: ModelScene) { exterior = ExteriorLighting.of(scene, scenery, plants) }
 
     private class Gap(val a: Vec3, val b: Vec3, val vehicle: Boolean)
 
@@ -117,9 +137,12 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
         private val up = Vec3.UP
         private const val FOLD = 0.94f
         private const val WICKET_TURN = 96.0 * PI / 180
-        fun build(scene: ModelScene, spec: Plot, base: Scenery? = Scenery.of(scene, spec)): Garden? {
+        fun build(scene: ModelScene, spec: Plot, base: Scenery? = Scenery.of(scene, spec), saved: PlantBed? = null): Garden? {
             val result = Garden(spec, base ?: return null, ExteriorLighting.of(scene, base))
             result.layout(scene)
+            result.ground = PlantGround(scene, result)
+            saved?.let { result.plant(result.ground.settle(it)); result.relight(scene) }
+            PlantShapes.warm(result.plants.plants)
             result.packed = Packed(result)
             result.scenery.items.forEach { item -> item.meshes.forEach { it.tangents } }
             result.postField = PostField(spec, result.scenery.centreX, result.scenery.centreZ, result.posts)

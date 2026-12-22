@@ -1,8 +1,12 @@
 package com.buildplan.preview.render
 
+import com.buildplan.preview.presentation.DogWay
 import com.buildplan.preview.presentation.PresentationMode
 import com.buildplan.preview.presentation.Scenery
+import com.buildplan.preview.presentation.SceneryItem
+import com.buildplan.preview.presentation.SceneryKind
 import com.buildplan.preview.presentation.SceneryPalette
+import com.buildplan.preview.presentation.SceneryPlacement
 import com.buildplan.preview.presentation.SceneryTone
 import com.google.android.filament.Box
 import com.google.android.filament.Engine
@@ -36,6 +40,14 @@ class SceneryEntities private constructor(
     var shown = false
         private set
     private var placedClock = Long.MIN_VALUE
+    /** What the dog has to walk round ([DogWay.solids]). */
+    var solids = FloatArray(0)
+
+    private fun placement(item: SceneryItem, clockMs: Long): SceneryPlacement {
+        val at = Scenery.placementAt(item, clockMs)
+        return if (item.kind != SceneryKind.DOG || solids.isEmpty()) at else DogWay.around(item.motion, at, Scenery.placementAt(item, clockMs + 60), scenery.centreX, scenery.centreZ, solids)
+    }
+
     /** The look's colours: the lawn is the look's own ground, the rest the scenery's palette in that look. */
     fun applyLook(mode: PresentationMode, ground: FloatArray, stylize: FloatArray) {
         for ((tone, instance) in instances) {
@@ -61,7 +73,7 @@ class SceneryEntities private constructor(
         val tm = engine.transformManager
         for ((i, item) in scenery.items.withIndex()) {
             if (entities[i] == 0 || placedClock != Long.MIN_VALUE && !item.moves) continue
-            tm.setTransform(tm.getInstance(entities[i]), Scenery.matrix(Scenery.placementAt(item, clockMs), 1.0))
+            tm.setTransform(tm.getInstance(entities[i]), Scenery.matrix(placement(item, clockMs), 1.0))
         }
         placedClock = clockMs
         return true

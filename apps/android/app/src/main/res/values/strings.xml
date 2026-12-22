@@ -1152,6 +1152,42 @@
     <string name="plot_side">%1$s · %2$.1f m</string>
     <string name="plot_save">Zastosuj</string>
     <string name="plot_cancel">Anuluj</string>
+    <string name="garden_title">Ogród</string>
+    <string name="garden_edit">Urządź ogród</string>
+    <plurals name="garden_count">
+        <item quantity="one">%1$d roślina</item><item quantity="few">%1$d rośliny</item>
+        <item quantity="many">%1$d roślin</item><item quantity="other">%1$d rośliny</item>
+    </plurals>
+    <string name="garden_hint">Przeciągnij roślinę na trawnik albo jej dotknij, a sama znajdzie miejsce.</string>
+    <string name="garden_hint_chosen">Przeciągnij, by przestawić. Dotknij trawnika, by odłożyć.</string>
+    <string name="garden_hint_carry">Puść tam, gdzie ma rosnąć.</string>
+    <string name="garden_not_here">Tu nie może stać. Po puszczeniu stanie obok.</string>
+    <string name="garden_beside">Tam się nie dało, więc stoi w najbliższym wolnym miejscu.</string>
+    <string name="garden_no_room">Na działce nie ma na to wolnego miejsca.</string>
+    <string name="garden_full">Ogród jest pełny. Usuń coś, żeby posadzić nową roślinę.</string>
+    <string name="garden_removed">Usunięte. „Cofnij” przywraca.</string>
+    <string name="garden_restored">Wrócił domyślny ogród. „Cofnij” przywraca Twój.</string>
+    <string name="garden_restore">Przywróć domyślny</string>
+    <string name="garden_more">Dodaj kolejną</string>
+    <string name="garden_save">Zapisz</string>
+    <string name="garden_size">Rozmiar</string>
+    <string name="garden_turn">Obróć</string>
+    <string name="garden_duplicate">Powiel</string>
+    <string name="garden_remove">Usuń</string>
+    <string name="garden_bin">Upuść tutaj, by usunąć</string>
+    <string name="garden_give_up">Upuść tutaj, by zrezygnować</string>
+    <string name="garden_plant">Posadź</string>
+    <string name="garden_next">Następna roślina</string>
+    <string name="garden_previous">Poprzednia roślina</string>
+    <string name="garden_left">Przesuń o pół metra w lewo</string>
+    <string name="garden_right">Przesuń o pół metra w prawo</string>
+    <string name="garden_back">Przesuń o pół metra do tyłu</string>
+    <string name="garden_forward">Przesuń o pół metra do przodu</string>
+    <string-array name="garden_kinds">
+        <item>Drzewo liściaste</item><item>Brzoza</item><item>Świerk</item><item>Jabłoń</item><item>Wiśnia w kwiatach</item><item>Klon palmowy</item>
+        <item>Krzew kulisty</item><item>Hortensja</item><item>Róża</item><item>Lawenda</item><item>Trawy ozdobne</item><item>Rabata kwiatowa</item>
+        <item>Słoneczniki</item><item>Żywopłot</item><item>Muchomory</item><item>Głaz z mchem</item><item>Ławka</item><item>Poidło dla ptaków</item>
+    </string-array>
     <string name="shelf_close">Zwiń etapy</string>
     <string name="shelf_costs">Pokaż koszty</string>
     <string name="shelf_stages">Rozwiń etapy budowy</string>

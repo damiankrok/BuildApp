@@ -4,6 +4,9 @@ import com.buildplan.preview.presentation.FenceLine
 import com.buildplan.preview.presentation.Garden
 import com.buildplan.preview.presentation.LampTint
 import com.buildplan.preview.presentation.LampLevels
+import com.buildplan.preview.presentation.PlantBed
+import com.buildplan.preview.presentation.PlantKind
+import com.buildplan.preview.presentation.PlantShapes
 import com.buildplan.preview.presentation.Plot
 import com.buildplan.preview.presentation.Circuit
 
@@ -215,7 +218,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     internal fun beginPlot() {
         val lot = garden ?: return
         val house = scene ?: return
-        if (plotEditing || statisticsOpen || isEntering) return
+        if (plotEditing || gardenEditing || statisticsOpen || isEntering) return
         val now = System.currentTimeMillis()
         noteInteraction(now)
         beforePlot = poseAt(now)
@@ -248,6 +251,59 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         moveTo(saved, System.currentTimeMillis())
     }
 
+    private var beforeGarden: OrbitPose? = null
+    /** The garden while it is edited. Here, so a turned phone keeps it. */
+    internal var gardenSession by mutableStateOf<GardenSession?>(null)
+        private set
+    internal val gardenEditing get() = gardenSession != null
+    /** What grows on the plot now, saved or not. */
+    internal val plants get() = gardenSession?.bed ?: garden?.plants
+
+    /** Open the garden, with a plant chosen when the hold was on one. One editor at a time, and none during the entrance. */
+    internal fun beginGarden(seed: Int? = null): Boolean {
+        val lot = garden ?: return false
+        if (plotEditing || gardenEditing || statisticsOpen || isEntering) return false
+        val now = System.currentTimeMillis()
+        noteInteraction(now)
+        beforeGarden = poseAt(now)
+        gardenSession = GardenSession(lot.ground, lot.plants, lot.scenery.planting).also { it.choose(seed) }
+        // Every model of the palette, so a plant is there the moment it is pulled out.
+        viewModelScope.launch(Dispatchers.Default) {
+            for (kind in PlantKind.entries) for (v in 0 until PlantShapes.VARIANTS) PlantShapes.of(kind, v)
+        }
+        return true
+    }
+
+    /** The whole plot from above, from the side the owner was looking from. */
+    internal fun frameGarden(insets: ContentInsets) {
+        val lot = garden ?: return
+        val from = beforeGarden ?: return
+        val c = lot.scenery
+        val box = com.buildplan.preview.math.Bounds(
+            com.buildplan.preview.math.Vec3(c.centreX-lot.spec.west, c.groundY, c.centreZ-lot.spec.rear),
+            com.buildplan.preview.math.Vec3(c.centreX+lot.spec.east, c.groundY+1.6, c.centreZ+lot.spec.front))
+        val span = ContentFrame.fitSpan(viewportWidthPx, viewportHeightPx, insets)
+        moveTo(camera.frameBox(from, box, from.yawDeg, 56.0, span, margin = 1.04), System.currentTimeMillis(), 620L)
+    }
+
+    internal fun endGarden(save: Boolean) {
+        val session = gardenSession ?: return
+        val lot = garden
+        val house = scene
+        gardenSession = null
+        if (save && lot != null && house != null && session.bed != lot.plants) {
+            lot.plant(session.bed)
+            val key = "garden1."+house.key
+            // The automatic planting is saved as nothing, so it goes on fitting itself to the plot.
+            prefs.edit().run { if (session.isWild) remove(key) else putString(key, session.bed.encode()) }.apply()
+            viewModelScope.launch(Dispatchers.Default) { lot.relight(house) }
+        }
+        beforeGarden?.let { moveTo(it, System.currentTimeMillis()) }
+        beforeGarden = null
+    }
+
+    private fun savedPlants(house: ModelScene) = prefs.getString("garden1."+house.key, null)
+
     /**
      * Lawn, fence and island for [spec], built off the main thread. While one build runs only the newest wish waits,
      * and a result that is no longer wanted is never shown. The editor asks when a finger lifts, not while it drags.
@@ -261,7 +317,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                 val next = plotWanted ?: break
                 plotWanted = null
                 if (garden?.spec == next) continue
-                val result = plotBefore?.takeIf { it.spec == next } ?: withContext(Dispatchers.Default) { Garden.build(house, next) } ?: continue
+                val result = plotBefore?.takeIf { it.spec == next } ?: withContext(Dispatchers.Default) { Garden.build(house, next, saved = PlantBed.decode(savedPlants(house))) } ?: continue
                 if (house !== scene) break
                 if (plotWanted == null) garden = result
             }
@@ -382,7 +438,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                 val house = result.scene
                 val presentation = withContext(Dispatchers.Default) {
                     com.buildplan.preview.render.IslandBuffers.prepare(house, prefs.getString("plot."+house.key, null))
-                    com.buildplan.preview.presentation.ScenePresentation.of(house,
+                    com.buildplan.preview.presentation.ScenePresentation.of(house, savedPlants = savedPlants(house),
                         savedPlot = prefs.getString("plot."+house.key, null)) { percent ->
                         viewModelScope.launch {
                             if (loadCycle == cycle && percent > loadPercent) loadPercent = percent
@@ -433,6 +489,8 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                 waitingForProgress = viewer.withConstruction(emptySet())
                 gpuReady = false
                 beforePlot = null
+                beforeGarden = null
+                gardenSession = null
                 plotSession = null
                 plotBefore = null
                 plotWanted = null

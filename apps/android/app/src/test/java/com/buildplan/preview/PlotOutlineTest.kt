@@ -211,11 +211,11 @@ class PlotOutlineTest {
         val land = Scenery.of(scene, p)!!
         fun inside(x: Double, z: Double, gap: Double) = p.inside(x-land.centreX, z-land.centreZ, gap)
         for (item in land.items) when (val m = item.motion) {
-            is SceneryMotion.Sway -> assertTrue(inside(m.x, m.z, 0.79))
             is SceneryMotion.Loop -> for (k in 0..63) assertTrue(inside(m.cx + m.rx*cos(k*PI/32), m.cz + m.rz*sin(k*PI/32), 0.5))
             is SceneryMotion.Walk -> if (item.kind == SceneryKind.DOG) { assertTrue(inside(m.ax, m.az, 0.5)); assertTrue(inside(m.bx, m.bz, 0.5)) }
             else -> Unit
         }
+        for (plant in land.planting.plants) assertTrue(p.inside(plant.x, plant.z, 0.79))
         land.path?.let { assertTrue(inside(it.startX + it.dirX*(it.length-0.1), it.startZ + it.dirZ*(it.length-0.1), 0.0)) }
         val soil = land.items.single { it.kind == SceneryKind.BASE }.meshes.single { it.tone == SceneryTone.SOIL }.positions
         if (p.irregular) for (corner in p.outline()) assertTrue((soil.indices step 3).any {

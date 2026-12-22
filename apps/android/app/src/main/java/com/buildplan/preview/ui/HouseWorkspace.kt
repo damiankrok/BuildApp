@@ -465,7 +465,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         )
         SideEffect { statisticsLink.frame = statisticsFrame }
         var editorHeight by remember(scene) { mutableIntStateOf(0) }
-        val editing = model.plotEditing
+        val editing = model.plotEditing || model.gardenEditing
         val target = when {
             editing -> ContentInsets(left = chromeLeft, right = chromeRight, top = chromeTop,
                 bottom = maxOf(chromeBottom, editorHeight))
@@ -508,7 +508,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
                 sheet == null && !context.costsOverlay && model.viewer.presentation.showsScenery && !model.viewer.isIsolating,
             modalChrome = editing || climateShown || context.costsOverlay || switcherOut || sheet != null,
             coveredChrome = sheet == Sheet.SOURCE || sheet == Sheet.GALLERY,
-            onStatisticsTap = if (focus == null) null else onTap@{ x, y, picked ->
+            onStatisticsTap = if (model.gardenEditing) { _, _, _ -> model.gardenSession?.choose(null); false } else if (focus == null) null else onTap@{ x, y, picked ->
                 if (statisticsLink.leaving) return@onTap false
                 if (chartTap.consume(x, y)) return@onTap true
                 val open = focus.storey(choices)
@@ -532,7 +532,8 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         // CINEMATIC has its vignette in the film itself; a second one would be blended over the window at every frame.
         ModelShades(vignette = !cinema)
         if (editing) {
-            PlotEditor(model, scene, target) { editorHeight = it }
+            if (model.gardenEditing) GardenEditor(model, scene, target) { editorHeight = it }
+            else PlotEditor(model, scene, target) { editorHeight = it }
             return@BoxWithConstraints
         }
         if (focus != null && statisticsBook != null && !context.costs.readOnly) {
