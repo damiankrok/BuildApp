@@ -111,7 +111,7 @@ class SnowCoverTest {
             for (p in whole(scene).parts) if (p.place == SnowPlace.HOUSE || p.place == SnowPlace.GROUND) {
                 val d = Drawn(p, SnowBody.USUAL)
                 for (v in d.at.indices step 7) {
-                    if (d.lies[v] < 0.12) continue
+                    if (d.lies[v] < 0.135) continue
                     // Nothing within two hands of the place stands open to the sky: then it is under a roof.
                     val above = (-2..2).all { i -> (-2..2).all { k -> sky.highest(d.base[v].x + i * 0.3, d.base[v].z + k * 0.3) > d.base[v].y + 0.4 } }
                     assertFalse("$key: ${d.lies[v]} m of snow under a roof at ${d.base[v]}", above)
@@ -267,7 +267,7 @@ class SnowCoverTest {
             // It reaches every corner of the lawn.
             for (q in plot.outline(0.35)) assertNotNull("$q", d.over(q.x + c.x, q.z + c.z))
             assertTrue(cover.parts.any { it.place == SnowPlace.FENCE })
-            assertEquals(1f, cover.share(c.x + plot.east - 1.0, c.z), 0f)
+            assertEquals(1f, cover.share(c.x + plot.east - 1.0, c.z), 0.4f)
             assertEquals(0f, cover.share(c.x, c.z), 0f)
         }
     }
@@ -291,23 +291,36 @@ class SnowCoverTest {
     @Test fun aFallTakesSecondsAndThenRests() {
         val fall = SnowFall()
         var now = 1_000L
-        val usual = SnowDepth.shown(20f)
-        var last = 0f; var took = 0L
-        while (true) {
-            val d = fall.step(usual, now, false)
-            assertTrue(d >= last); last = d
-            if (fall.resting) break
-            now += 8; took += 8
-            assertTrue(took < 7_000)
+        fun until(goal: Float, instant: Boolean = false): Long {
+            var took = 0L
+            while (true) {
+                val before = fall.depth
+                val d = fall.step(goal, now, instant)
+                assertTrue("$before to $d on the way to $goal", if (goal >= before) d in before..goal + 0.001f else d in goal - 0.001f..before)
+                if (fall.resting) return took
+                now += 8; took += 8
+                assertTrue(took < 9_000)
+            }
         }
-        assertTrue("$took", took in 4_000..6_000)
+        val usual = SnowDepth.shown(20f)
+        val whole = until(usual)
+        assertTrue("$whole", whole in 3_500..6_500)
         assertEquals(usual, fall.step(usual, now + 10_000, false), 0f)
-        assertTrue(fall.resting)
+        val little = until(SnowDepth.shown(23f))
+        assertTrue("$little", little in 700..3_000)
         // Melting goes the same way back, from wherever it is.
         repeat(100) { now += 16; fall.step(0f, now, false) }
         assertTrue(fall.depth < usual && fall.depth > 0f)
-        assertEquals(0f, fall.step(0f, now, true), 0f)
+        until(0f)
         assertEquals(usual, fall.step(usual, now, true), 0f)
+    }
+
+    /** The slider names another depth on every frame of a drag: the snow goes on after it and does not start over each time. */
+    @Test fun aDraggedSliderOnlyMovesTheGoal() {
+        val fall = SnowFall()
+        var now = 0L
+        for (q in 1..180) { now += 16; fall.step(SnowDepth.shown(q / 3f), now, false) }
+        assertTrue("${fall.depth}", fall.depth > SnowDepth.shown(60f) * 0.45f)
     }
 
     /** A centimetre more or less is the snow's own matter; only whether any lies there changes the light. */

@@ -70,8 +70,8 @@ internal class SnowBody(private val grid: SnowGrid, private val label: Int, priv
     private var edge = FloatArray(0); private var free = FloatArray(0); private var shelter = FloatArray(0)
     private var cap = FloatArray(0); private var rise = FloatArray(0); private var surface = FloatArray(0)
 
-    /** False when nothing worth drawing lies there. */
-    fun lay(out: SnowSheet, box: IntArray): Boolean {
+    /** False when nothing worth drawing lies there. [felt] hears how much of a metre of depth lies at each point. */
+    fun lay(out: SnowSheet, box: IntArray, felt: ((Double, Double, Float) -> Unit)? = null): Boolean {
         i0 = box[0] - PAD; k0 = box[1] - PAD; w = box[2] - box[0] + 1 + 2 * PAD; h = box[3] - box[1] + 1 + 2 * PAD
         val n = w * h
         y = FloatArray(n) { Float.NaN }; sx = FloatArray(n); sz = FloatArray(n); owner = IntArray(n) { -1 }; state = ByteArray(n)
@@ -88,6 +88,7 @@ internal class SnowBody(private val grid: SnowGrid, private val label: Int, priv
         spread()
         measure(falls, walls, eaves)
         if (edge.min() > -0.3 * step) return false
+        if (felt != null) for (c in state.indices) if (state[c] == OPEN || state[c] == SHELTERED) felt(grid.x(c % w + i0), grid.z(c / w + k0), rise[c])
         net(out)
         return true
     }
@@ -242,7 +243,8 @@ internal class SnowBody(private val grid: SnowGrid, private val label: Int, priv
             if (state[c] == SHELTERED) {
                 val g = gridCell(c)
                 val above = if (g >= 0) grid.top[g] - y[c] else 0f
-                val x = (sky[c] / (0.34f * above).coerceIn(0.14f, SHELTER.toFloat())).coerceIn(0f, 1f)
+                val drift = 1 + 0.30f * SnowNoise.at(grid.x(c % w + i0) / 0.7, grid.z(c / w + k0) / 0.7, 6).toFloat()
+                val x = (sky[c] / (0.40f * above * drift).coerceIn(0.14f, SHELTER.toFloat())).coerceIn(0f, 1f)
                 1 - x * x * (3 - 2 * x)
             } else 1f
         }
@@ -258,6 +260,8 @@ internal class SnowBody(private val grid: SnowGrid, private val label: Int, priv
         // A ridge is worn down and a valley filled, the more the deeper the snow.
         val reach = if (step > 0.08) 2 else (0.13 / step).toInt().coerceAtLeast(1)
         val even = mean(mean(y, reach), reach)
+        // Rounded, or a small square cap would show the lines where its four edges are equally near.
+        val broad = mean(free, (0.13 / step).toInt().coerceAtLeast(1))
         rise = FloatArray(w * h); surface = FloatArray(w * h) { Float.NaN }
         for (c in y.indices) {
             if (y[c].isNaN()) continue
@@ -266,13 +270,13 @@ internal class SnowBody(private val grid: SnowGrid, private val label: Int, priv
             val s = sqrt((sx[c] * sx[c] + sz[c] * sz[c]).toDouble())
             val round = 1 - (d / ROUND).coerceIn(0.0, 1.0)
             var b = LIP + (1 - LIP) * (1 - round * round * sqrt(sqrt(round)))
-            b *= 0.90 + 0.10 * (d / 0.7).coerceAtMost(1.0)
+            b *= 0.90 + 0.10 * (broad[c] / 0.7).coerceAtMost(1.0)
             b *= 1 + 0.12 * SnowNoise.at(px / 2.3, pz / 2.3, 1) + 0.085 * SnowNoise.at(px / 0.85, pz / 0.85, 2) + 0.03 * SnowNoise.at(px / 0.33, pz / 0.33, 3)
             if (open) b *= 1 + 0.17 * SnowNoise.at(px / 5.7, pz / 5.7, 4)
             b *= if (s < 1.2) 1.04 - 0.24 * s else 0.752 - 0.6 * (s - 1.2)
             if (eave != null) b *= 1 + 0.17 * exp(-eave[c] / 0.45)
             val x = wall[c].toDouble()
-            if (x < 1.5) b += (if (open) 0.42 * exp(-x / 0.34) else 0.22 * exp(-x / 0.2)) * (0.75 + 0.5 * SnowNoise.at(px / 0.9, pz / 0.9, 5))
+            if (x < 1.5) b += (if (open) 0.42 * exp(-x / 0.34) else 0.22 * exp(-x / 0.2)) * (0.75 + 0.5 * SnowNoise.at(px / 0.9, pz / 0.9, 5)) * shelter[c]
             b *= shelter[c]
             val bent = ((even[c] - y[c]) / USUAL).coerceIn(-0.55, 0.7)
             rise[c] = max(b * 0.3, b + bent * b.coerceAtMost(1.0)).toFloat()
@@ -499,7 +503,7 @@ internal class SnowBody(private val grid: SnowGrid, private val label: Int, priv
         private const val MOST_IN_STEP = 5
         private const val LEAST_AREA = 0.035
         /** How far snow drifts in under what hangs above it, metres at most. */
-        private const val SHELTER = 1.1
+        private const val SHELTER = 1.4
         /** The snow is rounded off over this much before an edge, and this much of it is left at the very edge. */
         private const val ROUND = 0.135
         private const val LIP = 0.70

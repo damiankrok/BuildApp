@@ -49,35 +49,56 @@ internal class SnowRails {
             faces += intArrayOf(v, a)
         }
         for ((_, group) in faces.groupBy { root(it[1]) }) {
-            val points = group.flatMap { (v) -> listOf(v, v + 1, v + 2) }
-            var best = 0.0; var dx = 1.0; var dz = 0.0
-            for ((v) in group) for (e in 0..2) {
-                val a = (v + e) * 3; val b = (v + (e + 1) % 3) * 3
-                val ex = (p[b] - p[a]).toDouble(); val ez = (p[b + 2] - p[a + 2]).toDouble()
-                val l = hypot(ex, ez)
-                // A little longer than the best, or the diagonal of a square would lead.
-                if (l > best * 1.5 + 1e-6) { best = l; dx = ex / l; dz = ez / l }
+            if (strip(p, group.map { it[0] }, owner) || group.size < 3) continue
+            // A rail that runs round a corner is one face but several strips: two triangles over one long edge each.
+            val left = group.map { it[0] }.toMutableList()
+            while (left.isNotEmpty()) {
+                val a = left.removeAt(left.lastIndex)
+                val (i, j) = longest(p, a)
+                val ends = setOf(corner(i), corner(j))
+                val b = left.firstOrNull { q -> longest(p, q).let { (m, n) -> setOf(corner(m), corner(n)) == ends } } ?: continue
+                left.remove(b)
+                strip(p, listOf(a, b), owner)
             }
-            if (best < LEAST) continue
-            // The diagonal of a long strip leans by its width: straightened to the edge beside it.
-            for ((v) in group) for (e in 0..2) {
-                val a = (v + e) * 3; val b = (v + (e + 1) % 3) * 3
-                val ex = (p[b] - p[a]).toDouble(); val ez = (p[b + 2] - p[a + 2]).toDouble(); val l = hypot(ex, ez)
-                if (l < best * 0.6) continue
-                val spread = points.maxOf { p[it * 3] * -ez / l + p[it * 3 + 2] * ex / l } - points.minOf { p[it * 3] * -ez / l + p[it * 3 + 2] * ex / l }
-                val now = points.maxOf { p[it * 3] * -dz + p[it * 3 + 2] * dx } - points.minOf { p[it * 3] * -dz + p[it * 3 + 2] * dx }
-                if (spread < now - 1e-6) { dx = ex / l; dz = ez / l }
-            }
-            fun along(v: Int) = p[v * 3] * dx + p[v * 3 + 2] * dz
-            fun across(v: Int) = p[v * 3] * -dz + p[v * 3 + 2] * dx
-            val s0 = points.minOf(::along); val s1 = points.maxOf(::along); val t0 = points.minOf(::across); val t1 = points.maxOf(::across)
-            val wide = t1 - t0
-            if (wide < NARROWEST || wide > WIDEST || s1 - s0 < LEAST || s1 - s0 < wide * 0.6) continue
-            val y0 = points.filter { along(it) < s0 + 0.01 }.maxOf { p[it * 3 + 1] }.toDouble()
-            val y1 = points.filter { along(it) > s1 - 0.01 }.maxOf { p[it * 3 + 1] }.toDouble()
-            val m = (t0 + t1) / 2
-            strips += Strip(dx * s0 - dz * m, y0, dz * s0 + dx * m, dx * s1 - dz * m, y1, dz * s1 + dx * m, wide / 2, owner)
         }
+    }
+
+    /** The two corners of a triangle farthest apart. */
+    private fun longest(p: FloatArray, v: Int): Pair<Int, Int> = listOf(v to v + 1, v + 1 to v + 2, v + 2 to v).maxBy { (a, b) ->
+        hypot(p[a * 3] - p[b * 3], p[a * 3 + 2] - p[b * 3 + 2])
+    }
+
+    /** The triangles [group] as one straight narrow strip; false when they are none. */
+    private fun strip(p: FloatArray, group: List<Int>, owner: Int): Boolean {
+        val points = group.flatMap { v -> listOf(v, v + 1, v + 2) }
+        var best = 0.0; var dx = 1.0; var dz = 0.0
+        for (v in group) for (e in 0..2) {
+            val a = (v + e) * 3; val b = (v + (e + 1) % 3) * 3
+            val ex = (p[b] - p[a]).toDouble(); val ez = (p[b + 2] - p[a + 2]).toDouble()
+            val l = hypot(ex, ez)
+            // A little longer than the best, or the diagonal of a square would lead.
+            if (l > best * 1.5 + 1e-6) { best = l; dx = ex / l; dz = ez / l }
+        }
+        if (best < LEAST) return false
+        // The diagonal of a long strip leans by its width: straightened to the edge beside it.
+        for (v in group) for (e in 0..2) {
+            val a = (v + e) * 3; val b = (v + (e + 1) % 3) * 3
+            val ex = (p[b] - p[a]).toDouble(); val ez = (p[b + 2] - p[a + 2]).toDouble(); val l = hypot(ex, ez)
+            if (l < best * 0.6) continue
+            val spread = points.maxOf { p[it * 3] * -ez / l + p[it * 3 + 2] * ex / l } - points.minOf { p[it * 3] * -ez / l + p[it * 3 + 2] * ex / l }
+            val now = points.maxOf { p[it * 3] * -dz + p[it * 3 + 2] * dx } - points.minOf { p[it * 3] * -dz + p[it * 3 + 2] * dx }
+            if (spread < now - 1e-6) { dx = ex / l; dz = ez / l }
+        }
+        fun along(v: Int) = p[v * 3] * dx + p[v * 3 + 2] * dz
+        fun across(v: Int) = p[v * 3] * -dz + p[v * 3 + 2] * dx
+        val s0 = points.minOf(::along); val s1 = points.maxOf(::along); val t0 = points.minOf(::across); val t1 = points.maxOf(::across)
+        val wide = t1 - t0
+        if (wide < NARROWEST || wide > WIDEST || s1 - s0 < LEAST || s1 - s0 < wide * 0.6) return false
+        val y0 = points.filter { along(it) < s0 + 0.01 }.maxOf { p[it * 3 + 1] }.toDouble()
+        val y1 = points.filter { along(it) > s1 - 0.01 }.maxOf { p[it * 3 + 1] }.toDouble()
+        val m = (t0 + t1) / 2
+        strips += Strip(dx * s0 - dz * m, y0, dz * s0 + dx * m, dx * s1 - dz * m, y1, dz * s1 + dx * m, wide / 2, owner)
+        return true
     }
 
     /** Loaves on every strip the sky sees; [above]: the highest thing over a place, rails aside. */

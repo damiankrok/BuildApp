@@ -260,8 +260,7 @@ internal class SnowCover private constructor(val parts: List<SnowPart>, private 
                     for ((name, n) in shared) if (n * 2 > base.getValue(name)[0]) wanted += name
                 }
                 val feet = Footing(coarse.x0, coarse.z0, (coarse.nx * coarse.step / Footing.CELL).toInt() + 1, (coarse.nz * coarse.step / Footing.CELL).toInt() + 1)
-                lay(coarse, sheet, { it in wanted }, open = true)
-                for (c in 0 until coarse.size) if (coarse.label[c] in wanted) feet.cell(coarse.x(c % coarse.nx), coarse.z(c / coarse.nx)).let { if (it >= 0) feet.share[it] = 1f }
+                lay(coarse, sheet, { it in wanted }, open = true) { x, z, rise -> feet.cell(x, z).let { if (it >= 0) feet.share[it] = maxOf(feet.share[it], rise) } }
                 lawn = feet
             }
             fine?.let { f -> lay(f, sheet, { it !in taken }, open = false) }
@@ -300,7 +299,7 @@ internal class SnowCover private constructor(val parts: List<SnowPart>, private 
             return SnowCover(groups.map { (key, list) -> SnowPart(key.first, sheet, list.toIntArray(), names) }, lawn)
         }
 
-        private fun lay(g: SnowGrid, sheet: SnowSheet, wanted: (Int) -> Boolean, open: Boolean) {
+        private fun lay(g: SnowGrid, sheet: SnowSheet, wanted: (Int) -> Boolean, open: Boolean, felt: ((Double, Double, Float) -> Unit)? = null) {
             val boxes = arrayOfNulls<IntArray>(g.bodies + 1)
             for (c in 0 until g.size) {
                 val name = g.label[c]
@@ -311,7 +310,7 @@ internal class SnowCover private constructor(val parts: List<SnowPart>, private 
                 if (i > b[2]) b[2] = i
                 if (k > b[3]) b[3] = k
             }
-            for (name in 1..g.bodies) if (wanted(name)) boxes[name]?.let { SnowBody(g, name, open).lay(sheet, it) }
+            for (name in 1..g.bodies) if (wanted(name)) boxes[name]?.let { SnowBody(g, name, open).lay(sheet, it, felt) }
         }
 
         private fun within(ring: List<Vec3>, x: Double, z: Double): Boolean {
@@ -348,38 +347,39 @@ internal object SnowDepth {
 }
 
 /**
- * The snow growing and melting on screen: from what lies there to what should, slowly at both ends and in about five
- * seconds for a whole usual fall. At rest it hands out the same number, so nothing is drawn for it.
+ * The snow growing and melting on screen: it follows what should lie there like a weight on a soft spring that never
+ * swings past, a whole usual fall in about five seconds and a few centimetres in two. A finger on the slider only moves
+ * the goal, many times a second, and the snow keeps on its way after it. At rest it hands out the same number, so
+ * nothing is drawn for it.
  */
 internal class SnowFall {
     var depth = 0f
         private set
-    private var from = 0f
+    private var speed = 0f
     private var goal = 0f
-    private var done = 1f
     private var lastMs = 0L
 
-    val resting get() = done >= 1f
+    val resting get() = depth == goal
 
     fun step(target: Float, nowMs: Long, instant: Boolean): Float {
-        if (target != goal) {
-            from = depth
-            goal = target
-            done = 0f
-            lastMs = nowMs
-        }
-        if (instant) done = 1f
-        if (done < 1f) done = (done + (nowMs - lastMs).coerceIn(0, 50) / time(kotlin.math.abs(goal - from))).coerceAtMost(1f)
+        val ms = (nowMs - lastMs).coerceIn(0, 50)
         lastMs = nowMs
-        depth = if (done >= 1f) goal else from + (goal - from) * (done * done * (3 - 2 * done))
+        goal = target
+        if (instant) { depth = goal; speed = 0f }
+        if (resting) return depth
+        // A long way is taken slowly, the last of it briskly.
+        val pull = 3.1f - 1.7f * (kotlin.math.abs(goal - depth) / 0.2f).coerceAtMost(1f)
+        var left = ms / 1000f
+        while (left > 0f) {
+            val t = left.coerceAtMost(0.01f)
+            speed += (pull * pull * (goal - depth) - 2f * pull * speed) * t
+            depth = (depth + speed * t).coerceAtLeast(0f)
+            left -= t
+        }
+        if (kotlin.math.abs(goal - depth) < 0.0006f && kotlin.math.abs(speed) < 0.004f) { depth = goal; speed = 0f }
         return depth
     }
 
-    /** Straight to a depth: the snow of another state of the house begins anew. */
-    fun reset(depth: Float = 0f) { this.depth = depth; from = depth; goal = depth; done = 1f }
-
-    companion object {
-        /** Milliseconds for a change of [metres]: a fresh centimetre settles in a second, a usual fall in five, never more than six. */
-        fun time(metres: Float): Float = (900f + 4_200f * kotlin.math.sqrt(metres / 0.2f)).coerceAtMost(6_000f)
-    }
+    /** Straight to nothing: the snow of another state of the house begins anew. */
+    fun reset() { depth = 0f; goal = 0f; speed = 0f }
 }
