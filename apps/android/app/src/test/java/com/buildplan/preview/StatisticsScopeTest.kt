@@ -55,7 +55,11 @@ class StatisticsScopeTest {
         assertEquals(StatisticsFocus(yard = true), tap(inRoom, PickOutcome.Empty,
             onFloor = PlanPoint(scene.bounds.center.x, scene.bounds.max.z + 3), onGround = PlanPoint(scene.bounds.center.x, scene.bounds.max.z + 3)))
         // The lower storey stands under an open attic, and answers for itself.
-        assertEquals(open, tap(StatisticsFocus(attic.levelId), obj { it.kind == "wall" && it.levelId == ground.levelId }, onFloor = at))
+        val upstairs = StatisticsFocus(attic.levelId)
+        val lower = obj { it.kind == "wall" && it.levelId == ground.levelId }
+        assertEquals(open, tap(upstairs, lower, onFloor = PlanPoint(-40.0, -40.0)))
+        val above = plan.regionsOn(attic.levelId).first()
+        assertEquals("what shows through a room is the room", StatisticsFocus(attic.levelId, above.id), tap(upstairs, lower, onFloor = above.region.labelAt))
     }
 
     @Test
@@ -78,7 +82,8 @@ class StatisticsScopeTest {
                 assertFalse(o.id, o.id in overAttic)
             }
             if (o.levelId == attic.levelId && Visibility.isRoof(o)) assertTrue(o.id, o.id in overAttic)
-            if (o.levelId == attic.levelId && !Visibility.isRoof(o)) assertFalse(o.id, o.id in overAttic)
+            if (o.levelId == attic.levelId && o.kind in setOf("wall", "door", "window", "slab", "room")) assertFalse(o.id, o.id in overAttic)
+            if (o.kind == "chimney" || "gable-frame" in o.id) assertTrue(o.id, o.id in overAttic && o.id in overGround)
         }
         assertTrue("a chimney through the open ceiling", overGround.containsAll(scene.objects.filter { it.kind == "chimney" }.map { it.id }))
         assertTrue("the garage's own roof stays under an open attic", "roof-attached-0" in overGround && "roof-attached-0" !in overAttic)
@@ -140,7 +145,7 @@ class StatisticsScopeTest {
                 if (side) assertTrue(f.insets.left >= f.panel.right && f.insets.bottom == 60)
                 else {
                     assertTrue(h - f.insets.bottom <= f.panel.top)
-                    assertTrue("the house keeps a third", h - f.insets.bottom - f.insets.top > h * 0.3f)
+                    assertTrue("the camera frames no less than half the window", f.insets.bottom <= h / 2 + 1)
                 }
             }
         }

@@ -194,7 +194,7 @@ internal fun HouseStatistics(
         SpendingDrawing(
             model, scene, pie, slices, focus, storey, rooms, roomTotals, yard,
             chosen = filter.takeIf { entries && group == selectedGroup }, touches = link.touches,
-            reveal = { StatisticsLink.panelWords(link.progress.value) },
+            reveal = { StatisticsLink.panelWords(link.progress.value) }, glass = { link.rect(frame.panel) },
         )
         StatisticsGlass(link, frame, face = { AmountFace(actual.spending().total, !editable, null, null) }) {
             Column(Modifier.fillMaxSize().padding(top = Space.xs)) {

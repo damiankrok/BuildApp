@@ -27,8 +27,6 @@ internal data class StatisticsFrame(val panel: Rect, val insets: ContentInsets) 
         const val SHARE = 0.45f
         const val MIN_DP = 336f
         const val MAX_DP = 460f
-        /** On a short window the house still keeps this much of the free height. */
-        const val MOST_OF_FREE = 0.6f
 
         fun of(
             width: Float, height: Float, chrome: ContentInsets, margin: Float, gap: Float,
@@ -36,11 +34,12 @@ internal data class StatisticsFrame(val panel: Rect, val insets: ContentInsets) 
         ): StatisticsFrame {
             val freeW = width - chrome.left - chrome.right - 2 * margin
             val freeH = height - chrome.top - chrome.bottom - 2 * margin
-            val w = minOf(freeW, columnMax)
+            // The camera frames the house in at least half the window ([ContentFrame.of]): never more than half is the panel's.
+            val w = if (side) minOf(freeW, columnMax, width / 2 - chrome.left - margin - gap) else minOf(freeW, columnMax)
             val left = chrome.left + margin + if (side) 0f else (freeW - w) / 2
             val foot = height - chrome.bottom - margin
             val least = MIN_DP * density * fontScale.coerceIn(1f, 1.3f)
-            val h = if (side) freeH else minOf((height * SHARE).coerceIn(least, maxOf(least, MAX_DP * density)), freeH * MOST_OF_FREE)
+            val h = if (side) freeH else minOf((height * SHARE).coerceIn(least, maxOf(least, MAX_DP * density)), height / 2 - chrome.bottom - margin - gap)
             val panel = Rect(left, foot - h, left + w, foot)
             val insets = if (side) {
                 ContentInsets((panel.right + gap).roundToInt(), chrome.top, chrome.right, chrome.bottom)

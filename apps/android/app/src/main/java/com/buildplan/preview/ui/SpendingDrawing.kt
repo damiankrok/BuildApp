@@ -14,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -22,6 +23,7 @@ import androidx.compose.ui.geometry.isUnspecified
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextLayoutResult
@@ -122,7 +124,7 @@ internal fun percent(share: Double): String = when {
 }
 
 /** A sector's words, measured when the numbers change; the camera only moves them. */
-private class SectorLabel(val middle: Double, val color: Color, val full: TextLayoutResult, val number: TextLayoutResult)
+private class SectorLabel(val middle: Double, val share: Double, val color: Color, val full: TextLayoutResult, val number: TextLayoutResult)
 private class Leader(val anchor: Offset, val elbow: Offset, val label: SectorLabel)
 
 /** What answered the last touch, in the model's metres: a room's floor, a storey's block or the plot. */
@@ -143,6 +145,8 @@ internal fun SpendingDrawing(
     focus: StatisticsFocus, storey: StoreyPlan?, rooms: List<CostRegion>, roomTotals: Map<String, String>, yard: Yard,
     /** The sector whose entries are open: the others step back. */
     chosen: String?, touches: Int, reveal: () -> Float,
+    /** The glass as it stands in this frame: nothing is written under it, also while the camera is still on its way. */
+    glass: () -> Rect,
 ) {
     val motion = LocalMotionPolicy.current
     val ring = remember { RingMotion(pie) }
@@ -170,7 +174,12 @@ internal fun SpendingDrawing(
     val floor = storey?.floorElevation(scene)
     val selected = focus.roomId
     val house = remember(scene, selected) { if (selected != null) emptyList() else scene.bounds.base() }
-    Spacer(Modifier.fillMaxSize().graphicsLayer { alpha = reveal() }.drawWithCache {
+    Spacer(Modifier.fillMaxSize().graphicsLayer { alpha = reveal() }.drawWithContent {
+        val pane = glass()
+        // The panel has the foot of an upright window, or the side of a wide one.
+        if (pane.width > size.width * 0.6f) clipRect(bottom = pane.top) { this@drawWithContent.drawContent() }
+        else clipRect(left = pane.right) { this@drawWithContent.drawContent() }
+    }.drawWithCache {
         val margin = 6.dp.toPx()
         val pad = 7.dp.toPx()
         val labelWidth = (size.width * 0.36f - 2 * pad).toInt().coerceAtLeast(1)
@@ -181,7 +190,7 @@ internal fun SpendingDrawing(
             // A sliver has no room for a word beside it; its row in the panel has them all.
             if (slice.share < LABEL_FROM) return@mapNotNull null
             // Percentage first so it survives truncation.
-            SectorLabel(at, slice.color,
+            SectorLabel(at, slice.share, slice.color,
                 measurer.measure(percent(slice.share) + "  " + slice.line.shortTitle, style, maxLines = 1,
                     overflow = TextOverflow.Ellipsis, constraints = Constraints(maxWidth = labelWidth)),
                 measurer.measure(percent(slice.share), style, maxLines = 1))
@@ -339,10 +348,19 @@ internal fun SpendingDrawing(
             leaders.sortBy { it.elbow.y }
             for (side in 0..1) {
                 val right = side == 1
-                var left = leaders.count { (it.elbow.x >= center.x) == right }
+                // A side with no room for every word keeps the largest shares; the rest are rows in the panel.
+                var count = leaders.count { (it.elbow.x >= center.x) == right }
+                val reach = if (right) RingLabels.footOver(base, chartRight + margin, rightEdge) else RingLabels.footOver(base, leftEdge, chartLeft - margin)
+                val room = ((high - maxOf(low, reach?.let { it + gap / 2 } ?: low)) / gap).toInt() + 1
+                var least = 0.0
+                while (count > room && count > 0) {
+                    least = leaders.filter { (it.elbow.x >= center.x) == right && it.label.share > least }.minOfOrNull { it.label.share } ?: break
+                    count = leaders.count { (it.elbow.x >= center.x) == right && it.label.share > least }
+                }
+                var left = count
                 var next = low
                 for (leader in leaders) {
-                    if ((leader.elbow.x >= center.x) != right) continue
+                    if ((leader.elbow.x >= center.x) != right || leader.label.share <= least) continue
                     left--
                     // Never slide a label over the ring or under the landscape panel.
                     val edge = if (right) maxOf(chartRight, leader.elbow.x) + margin else minOf(chartLeft, leader.elbow.x) - margin

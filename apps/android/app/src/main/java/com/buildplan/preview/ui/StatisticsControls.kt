@@ -155,7 +155,7 @@ private fun SectionPart(
                 }
             },
     ) {
-        content(if (lit) glassOnAction() else ink)
+        content(lerp(ink, glassOnAction(), on.value))
     }
 }
 

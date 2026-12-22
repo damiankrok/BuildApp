@@ -33,7 +33,7 @@ internal data class SpendingPiePosition(val center: Vec3, val radius: Double) {
 
         /** On the lawn before the house; never through the fence, [frontLawnM] away. */
         fun beside(bounds: Bounds, frontLawnM: Double = Double.POSITIVE_INFINITY, groundY: Double = GroundFootprint.of(bounds).sheetY): SpendingPiePosition {
-            val wanted = (min(bounds.size.x, bounds.size.z) * 0.22).coerceIn(MIN_RADIUS_M, MAX_RADIUS_M)
+            val wanted = (min(bounds.size.x, bounds.size.z) * 0.26).coerceIn(MIN_RADIUS_M, MAX_RADIUS_M)
             val radius = min(wanted, (frontLawnM - 2 * CLEAR_M) / 2).coerceAtLeast(MIN_RADIUS_M)
             val front = bounds.max.z + radius + CLEAR_M
             return SpendingPiePosition(Vec3(bounds.center.x + bounds.size.x * 0.13, groundY, front), radius)
@@ -130,6 +130,8 @@ private fun Bounds.flat(): Bounds {
 internal object StoreyCut {
     /** A thing of the storey may stand this much above its ceiling (a stair's rail); a chimney goes with the roof. */
     private const val ABOVE_CEILING_M = 1.2
+    /** The ceiling of the highest storey, whose own height no level above states. */
+    private const val TOP_STOREY_M = 2.7
     private val STANDS = setOf("wall", "opening", "door", "window", "stair", "slab", "room")
 
     /**
@@ -140,13 +142,14 @@ internal object StoreyCut {
         val level = scene.levels.firstOrNull { it.id == levelId } ?: return emptySet()
         val elevations = scene.levels.associate { it.id to it.elevation }
         val ceiling = scene.levels.filter { it.elevation > level.elevation + 0.01 }.minOfOrNull { it.elevation }
+            ?: (level.elevation + TOP_STOREY_M)
         return scene.objects.filter { o ->
             val at = elevations[o.levelId]
             when {
                 at != null && at > level.elevation + 0.01 -> true
                 Visibility.isRoof(o) -> at == null || at > level.elevation - 0.01
                 o.kind in STANDS || !o.hasGeometry -> false
-                else -> ceiling != null && o.bounds.max.y > ceiling + ABOVE_CEILING_M
+                else -> o.bounds.max.y > ceiling + ABOVE_CEILING_M
             }
         }.mapTo(HashSet()) { it.id }
     }
@@ -174,7 +177,9 @@ internal object StatisticsTouch {
                 val storey = storeyOf(hit, scene, choices) ?: return null
                 if (open == null) return StatisticsFocus(storey.levelId)
                 // A room's floor, or what lies on it, is the room; a wall of the open storey is the storey.
-                if (hit.kind in FLOOR_KINDS) roomAt(open, onFloor)?.let { return it }
+                // What shows from below inside a room's outline (a stair, a beam under it) is the room too.
+                val below = storey.floorElevation(scene) < open.floorElevation(scene) - 0.01
+                if (below || hit.kind in FLOOR_KINDS) roomAt(open, onFloor)?.let { return it }
                 return StatisticsFocus(storey.levelId)
             }
             PickOutcome.Empty -> Unit
