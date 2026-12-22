@@ -262,30 +262,32 @@ private class PadTouches(private val desk: KeyDesk, private val press: PadPress,
     private val fingers = ArrayList<Finger>(4)
     private var shiftAt = 0L
 
-    suspend fun PointerInputScope.listen() = awaitPointerEventScope {
-        try {
-            while (true) {
-                val due = fingers.minOfOrNull { it.nextAt } ?: Long.MAX_VALUE
-                val event = if (due == Long.MAX_VALUE) awaitPointerEvent()
-                else withTimeoutOrNull((due - SystemClock.uptimeMillis()).coerceAtLeast(1L)) { awaitPointerEvent() }
-                if (event == null) {
-                    held(SystemClock.uptimeMillis())
-                    continue
-                }
-                for (c in event.changes) {
-                    val finger = fingers.firstOrNull { it.id == c.id }
-                    when {
-                        c.changedToDown() -> down(c.id, c.position, c.uptimeMillis)
-                        finger == null -> Unit
-                        // A gesture taken away by the system arrives as an "up" already consumed: nothing is typed.
-                        c.changedToUpIgnoreConsumed() -> { if (!c.isConsumed) lift(finger, c.uptimeMillis); drop(finger) }
-                        else -> move(finger, c.position, c.uptimeMillis)
+    suspend fun PointerInputScope.listen() {
+        awaitPointerEventScope {
+            try {
+                while (true) {
+                    val due = fingers.minOfOrNull { it.nextAt } ?: Long.MAX_VALUE
+                    val event = if (due == Long.MAX_VALUE) awaitPointerEvent()
+                    else withTimeoutOrNull((due - SystemClock.uptimeMillis()).coerceAtLeast(1L)) { awaitPointerEvent() }
+                    if (event == null) {
+                        held(SystemClock.uptimeMillis())
+                        continue
                     }
-                    c.consume()
+                    for (c in event.changes) {
+                        val finger = fingers.firstOrNull { it.id == c.id }
+                        when {
+                            c.changedToDown() -> down(c.id, c.position, c.uptimeMillis)
+                            finger == null -> Unit
+                            // A gesture taken away by the system arrives as an "up" already consumed: nothing is typed.
+                            c.changedToUpIgnoreConsumed() -> { if (!c.isConsumed) lift(finger, c.uptimeMillis); drop(finger) }
+                            else -> move(finger, c.position, c.uptimeMillis)
+                        }
+                        c.consume()
+                    }
                 }
+            } finally {
+                while (fingers.isNotEmpty()) drop(fingers.last())
             }
-        } finally {
-            while (fingers.isNotEmpty()) drop(fingers.last())
         }
     }
 
