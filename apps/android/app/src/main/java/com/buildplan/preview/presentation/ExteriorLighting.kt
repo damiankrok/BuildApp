@@ -140,6 +140,7 @@ internal class ExteriorLighting(
                         .map { root + Vec3(-side * 0.92, 0.0, it).normalized() * 1.38 }
                         .firstOrNull { p ->
                             hypot(p.x - scenery.centreX, p.z - scenery.centreZ) < scenery.radius - 0.45 &&
+                                (scenery.plot?.inside(p.x - scenery.centreX, p.z - scenery.centreZ, 0.45) ?: true) &&
                                 (scenery.path?.distanceTo(p.x, p.z) ?: Double.MAX_VALUE) > Scenery.PATH_WIDTH_M / 2 + 0.65 &&
                                 garden.none { (it.mount - p).length < 0.88 }
                         } ?: continue

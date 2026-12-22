@@ -24,9 +24,35 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
     var slide = Vec3(0.0, 0.0, 0.0)
         private set
 
+    /** Between two cuts there may be no run to slide along: the slats fold down to the threshold instead. */
+    var folds = false
+        private set
+
+    /** Every batch ready for upload, assembly times included: nothing is left to work out on the main thread. */
+    class Packed(lot: Garden) {
+        private val run = FenceBuild(lot.posts.size, lot.gate.isNotEmpty())
+        private fun mesh(points: List<Vec3>, steps: List<FenceBuild.Section>) =
+            if (points.isEmpty()) null else PackedTriangles(points, run.attributes(points, steps))
+        val panels = mesh(lot.panels, lot.panelSteps)
+        val caps = mesh(lot.caps, lot.capSteps)
+        val paving = mesh(lot.paving, lot.driveSteps)
+        val inlays = mesh(lot.inlays, lot.inlaySteps)
+        val gate = mesh(lot.gate, lot.gateSteps)
+    }
+    lateinit var packed: Packed
+        private set
+
+    /** The fence has risen once. Going back to this plot shows it standing, without the assembly wave. */
+    var built = false
+
     /** A circular fence has a concentric track. A single straight translation
      * would push the open gate through the boundary, off the edge of the lawn. */
     fun placeGate(u: Float, out: FloatArray) {
+        if (folds) {
+            out[5] = 1f - FOLD * u
+            out[13] = (scenery.groundY * FOLD * u).toFloat()
+            return
+        }
         if (!spec.round) {
             out[12] = slide.x.toFloat() * u
             out[14] = slide.z.toFloat() * u
@@ -51,9 +77,12 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
 
     companion object {
         private val up = Vec3.UP
+        private const val FOLD = 0.94f
         fun build(scene: ModelScene, spec: Plot, base: Scenery? = Scenery.of(scene, spec)): Garden? {
             val result = Garden(spec, base ?: return null, ExteriorLighting.of(scene, base))
             result.layout(scene)
+            result.packed = Packed(result)
+            result.scenery.items.forEach { item -> item.meshes.forEach { it.tangents } }
             result.postField = PostField(spec, result.scenery.centreX, result.scenery.centreZ, result.posts)
             return result
         }
@@ -97,6 +126,14 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
         fun angle(p: Vec3) = atan2((p.z-c.z-spec.offsetZ)/rz, (p.x-c.x-spec.offsetX)/rx)
         val gaps = mutableListOf<Gap>()
         val anchors = FenceLine(scene).anchors(spec,c.y)
+        // The post axes of a straight sided plot, corner by corner. The oval is followed by its angle instead.
+        val ring = if (spec.round) emptyList() else spec.outline(inset).map { c + it }
+        /** The straight run of fence crossed at [p] by a lane in direction [along]. */
+        fun runAt(p: Vec3, along: Vec3): Pair<Vec3, Vec3>? = ring.indices.map { ring[it] to ring[(it+1) % ring.size] }.firstOrNull { (a, b) ->
+            val v = b - a
+            val t = ((p - a) dot v) / v.length
+            abs(v dot along) < 1e-6 && abs((p - a) dot along) < 0.002 && t > -0.002 && t < v.length + 0.002
+        }
         fun opening(axis: PathAxis, widthWanted: Double, car: Boolean) {
             val along = Vec3(axis.dirX, 0.0, axis.dirZ)
             val across = Vec3(axis.acrossX, 0.0, axis.acrossZ)
@@ -108,8 +145,9 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
             // The pier at a recessed garage may project all the way to the
             // boundary. Share its corner post instead of closing the driveway.
             val centre = end(0.0)
+            val run = if (spec.round) null else runAt(centre, along) ?: return
             fun clearRun(sign: Double): Double {
-                var limit = spec.reach(centre.x-c.x,centre.z-c.z,across.x*sign,across.z*sign,inset)
+                var limit = run?.let { (l, r) -> max(((l-centre) dot across)*sign, ((r-centre) dot across)*sign) } ?: 0.0
                 for ((l,r) in anchors) {
                     if (abs((l-centre) dot along) > 0.002 || abs((r-centre) dot along) > 0.002) continue
                     val x = ((l-centre) dot across)*sign
@@ -139,7 +177,8 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
             val direction = if (reverse) -prefer else prefer
             val rail = if (reverse) opposite else preferred
             val allowed = if (spec.round) travel else min(travel, max(0.0,rail-(b-a).length*0.5-0.06))
-            slide = dir * (direction * allowed)
+            folds = spec.irregular && allowed < travel * 0.8
+            slide = if (folds) Vec3.ZERO else dir * (direction * allowed)
             if (spec.round) {
                 val arc = angle(b) - angle(a)
                 slideAngle = direction * atan2(sin(arc), cos(arc)) * (1.0 + 0.18/(b-a).length)
@@ -181,27 +220,40 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
             }
         }
         Plot.driveway(scene, spec)?.let { drive ->
-            val w = scene.objects.filter { it.parts.any { part -> part.semanticGroup == SemanticGroup.GARAGE_DOOR } }
-                .maxOfOrNull { max(it.bounds.size.x, it.bounds.size.z) } ?: 3.0
-            opening(drive, (w / 2 + 0.22).coerceIn(1.55, 3.5), true)
+            opening(drive, Plot.drivewayHalf(scene), true)
         }
         scenery.path?.let { opening(it, 0.71, false) }
         for ((a,b) in anchors) gaps += Gap(a,b,false)
+        // Every post is a place along the edge: an angle on the oval, metres from the first corner otherwise. An
+        // irregular plot turns back on itself, so its posts cannot be put in order by their bearing.
+        val corner = DoubleArray(ring.size + 1)
+        for (i in ring.indices) corner[i+1] = corner[i] + (ring[(i+1) % ring.size] - ring[i]).length
+        val period = if (spec.round) 2 * PI else corner.last()
+        fun place(p: Vec3): Double {
+            if (spec.round) return angle(p)
+            var best = 0.0
+            var off = Double.MAX_VALUE
+            for (i in ring.indices) {
+                val v = (ring[(i+1) % ring.size] - ring[i]).normalized()
+                val t = ((p - ring[i]) dot v).coerceIn(0.0, corner[i+1] - corner[i])
+                val d = (p - ring[i] - v*t).length
+                if (d < off - 1e-9) { off = d; best = corner[i] + t }
+            }
+            return best % period
+        }
         val points = gaps.flatMap { listOf(it.a, it.b) }.toMutableList()
-        if (!spec.round) {
-            for (x in listOf(-spec.west + inset, spec.east - inset))
-                for (z in listOf(-spec.rear + inset, spec.front - inset)) points += c + Vec3(x,0.0,z)
-        } else if (points.isEmpty()) {
+        if (!spec.round) points += ring
+        else if (points.isEmpty()) {
             points += c + spec.oval(0.0, inset)
             points += c + spec.oval(PI, inset)
         }
-        points.sortBy(::angle)
+        points.sortBy(::place)
         for (i in points.lastIndex downTo 1) if ((points[i]-points[i-1]).length < 0.002) points.removeAt(i)
         if (points.size>2 && (points.first()-points.last()).length<0.002) points.removeAt(points.lastIndex)
         for ((i, a) in points.withIndex()) {
             val b = points[(i + 1) % points.size]
-            val sweep = (angle(b) - angle(a) + 2 * PI) % (2 * PI)
-            val gap = gaps.firstOrNull { ((a-it.a).length<0.002 && (b-it.b).length<0.002 || (a-it.b).length<0.002 && (b-it.a).length<0.002) && sweep < PI }
+            val sweep = (place(b) - place(a) + 2 * period) % period
+            val gap = gaps.firstOrNull { ((a-it.a).length<0.002 && (b-it.b).length<0.002 || (a-it.b).length<0.002 && (b-it.a).length<0.002) && sweep < period/2 }
             val radius = max(rx,rz)
             val len = if (spec.round) radius * sweep else (b - a).length
             val n = if (gap != null) 1 else ceil(len / 2.45).toInt().coerceIn(1, 120)

@@ -18,7 +18,9 @@ import kotlin.math.sqrt
  * all carved by the same clefts, beds and breaks ([RockForm]) and meshed with triangles of one size. The rim reaches
  * a little beyond the lawn and over its soil, unevenly, and carries bushes and creepers ([Greenery]).
  *
- * The outline comes only from [Plot.reach] about the lawn's own origin, so any star-shaped plot gets its rock.
+ * The outline comes only from [Plot.rim], with every corner, and everything else from the distance to it: a plot with
+ * pieces pushed out and in needs no rule of its own. Nothing is swept round a middle, so a notch stays open to the
+ * depth of the rock and a pushed-out piece hangs on stone of its own.
  * Deterministic; generated once per plot off the UI thread.
  */
 internal object FloatingIsland {
@@ -75,14 +77,11 @@ internal object FloatingIsland {
     fun build(plot: Plot, span: Float, grain: Float = 1f): Island {
         val metres = (sqrt(plot.width * plot.depth) / MODEL).toFloat()
         val deep = (depth(plot) / metres).toFloat()
-        // The outline about the lawn's origin, in model units, and its middle.
-        val sides = 360
+        // The edge of the lawn with every corner, in model units.
+        val edge = plot.rim(RIM)
+        val sides = edge.size
         val rim = FloatArray(sides * 2)
-        for (i in 0 until sides) {
-            val a = i * 2 * PI / sides
-            val r = plot.reach(0.0, 0.0, cos(a), sin(a)) / metres
-            rim[i * 2] = (r * cos(a)).toFloat(); rim[i * 2 + 1] = (r * sin(a)).toFloat()
-        }
+        for (i in 0 until sides) { rim[i * 2] = (edge[i].x / metres).toFloat(); rim[i * 2 + 1] = (edge[i].z / metres).toFloat() }
         var area = 0f; var mx = 0f; var mz = 0f
         var x0 = Float.MAX_VALUE; var x1 = -x0; var z0 = x0; var z1 = -x0
         for (i in 0 until sides) {
@@ -92,22 +91,6 @@ internal object FloatingIsland {
             x0 = min(x0, rim[i * 2]); x1 = max(x1, rim[i * 2]); z0 = min(z0, rim[i * 2 + 1]); z1 = max(z1, rim[i * 2 + 1])
         }
         mx /= 3 * area; mz /= 3 * area
-        fun reach(a: Float): Float {
-            // From the middle, by the outline's own points: the plot answers only for its origin.
-            val dx = cos(a); val dz = sin(a)
-            var best = 0f
-            for (i in 0 until sides) {
-                val j = (i + 1) % sides
-                val ax = rim[i * 2] - mx; val az = rim[i * 2 + 1] - mz
-                val ex = rim[j * 2] - rim[i * 2]; val ez = rim[j * 2 + 1] - rim[i * 2 + 1]
-                val det = dx * ez - dz * ex
-                if (det * det < 1e-12f) continue
-                val t = (ax * ez - az * ex) / det
-                val u = (ax * dz - az * dx) / det
-                if (t > best && u in -0.001f..1.001f) best = t
-            }
-            return best
-        }
 
         val step = 0.57f * grain
         val pad = 3.2f
@@ -139,14 +122,65 @@ internal object FloatingIsland {
             }
         }
 
+        fun edgeAt(px: Float, pz: Float): Float {
+            val i = ((px - ox) / step).coerceIn(0f, nx - 1.001f); val k = ((pz - oz) / step).coerceIn(0f, nz - 1.001f)
+            val a = i.toInt(); val b = k.toInt(); val o = b * nx + a
+            return mix(mix(outside[o], outside[o + 1], i - a), mix(outside[o + nx], outside[o + nx + 1], i - a), k - b)
+        }
+        // The heart: the plot's middle, or the broadest place near it where the middle lies in a notch or a narrow part.
+        var broad = 0f
+        for (d in outside) broad = max(broad, -d)
+        if (edgeAt(mx, mz) > -0.6f * broad) {
+            val cx = mx; val cz = mz
+            var best = -Float.MAX_VALUE
+            for (k in 0 until nz) for (i in 0 until nx) {
+                val px = ox + i * step; val pz = oz + k * step
+                val score = -outside[k * nx + i] - 0.3f * hypot(px - cx, pz - cz)
+                if (score > best) { best = score; mx = px; mz = pz }
+            }
+        }
+        /** From the heart to the first edge in a direction. */
+        fun reach(a: Float): Float {
+            val dx = cos(a); val dz = sin(a)
+            var best = Float.MAX_VALUE
+            for (i in 0 until sides) {
+                val j = (i + 1) % sides
+                val ax = rim[i * 2] - mx; val az = rim[i * 2 + 1] - mz
+                val ex = rim[j * 2] - rim[i * 2]; val ez = rim[j * 2 + 1] - rim[i * 2 + 1]
+                val det = dx * ez - dz * ex
+                if (det * det < 1e-12f) continue
+                val t = (ax * ez - az * ex) / det
+                val u = (ax * dz - az * dx) / det
+                if (t > 0.01f && t < best && u in -0.001f..1.001f) best = t
+            }
+            return if (best == Float.MAX_VALUE) 0f else best
+        }
+
         val keels = ArrayList<Keel>()
-        val main = min(reach(0f) + reach(PI.toFloat()), reach(PI.toFloat() / 2) + reach(-PI.toFloat() / 2)) * 0.5f
+        val main = min(broad, min(reach(0f) + reach(PI.toFloat()), reach(PI.toFloat() / 2) + reach(-PI.toFloat() / 2)) * 0.5f)
         // The main keel hangs off the middle, towards the back right; its point is the island's deepest.
         keels += Keel(mx + 0.07f * main, mz - 0.05f * main, 0.035f, -0.045f, 0.74f * main, deep, 1.12f, 0.5f, 0.86f)
         // (bearing, share of the way out, radius, depth): a shoulder, two ribs, and small ones towards the rim.
         for (q in KEELS) {
             val out = reach(q[0]) * q[1]
             keels += Keel(mx + out * cos(q[0]), mz + out * sin(q[0]), -0.09f * cos(q[0]) + 0.03f, -0.09f * sin(q[0]), q[2] * main, q[3] * deep, q[4], q[0] + 0.6f, 0.7f)
+        }
+        // A part of the plot the heart does not reach, a piece pushed out or a wing, hangs on stone of its own.
+        repeat(POCKETS) { n ->
+            var far = 4.6f; var px = 0f; var pz = 0f; var room = 0f
+            for (k in 0 until nz step 2) for (i in 0 until nx step 2) {
+                val d = -outside[k * nx + i]
+                if (d < 1.3f) continue
+                val x = ox + i * step; val z = oz + k * step
+                var near = Float.MAX_VALUE
+                for (q in keels) near = min(near, hypot(x - q.x, z - q.z) - 0.8f * q.r)
+                near += min(d, 4f) * 0.5f
+                if (near > far) { far = near; px = x; pz = z; room = d }
+            }
+            if (room == 0f) return@repeat
+            val r = (room * 1.15f).coerceIn(2.2f, 0.5f * broad)
+            val back = hypot(mx - px, mz - pz).coerceAtLeast(1f)
+            keels += Keel(px, pz, 0.12f * (mx - px) / back, 0.12f * (mz - pz) / back, r, (r * (2.0f + 0.9f * WorldNoise.hash(n, 7, 3))).coerceAtMost(0.7f * deep), 1f + 0.2f * (WorldNoise.hash(n, 2, 9) - 0.5f), n * 1.3f, 0.75f)
         }
 
         fun body(px: Float, h: Float, pz: Float, edge: Float): Float {
@@ -155,24 +189,20 @@ internal object FloatingIsland {
             val inset = -0.75f + 0.5f * ramp(0f, 2f, h) + 0.055f * u * u + 0.12f * u
             var d = (edge + inset) * (1f / sqrt(1f + (0.11f * u) * (0.11f * u)))
             for (k in keels) d = blendMin(d, k.at(px, h, pz), 3.2f)
-            return d
+            // No keel shows through a notch: all of it stays under the lawn.
+            return max(d, edge - 0.5f)
         }
-        fun edgeAt(px: Float, pz: Float): Float {
-            val i = ((px - ox) / step).coerceIn(0f, nx - 1.001f); val k = ((pz - oz) / step).coerceIn(0f, nz - 1.001f)
-            val a = i.toInt(); val b = k.toInt(); val o = b * nx + a
-            return mix(mix(outside[o], outside[o + 1], i - a), mix(outside[o + nx], outside[o + nx + 1], i - a), k - b)
-        }
-
         // Teeth: where the body ends above a point, a tapering stone hangs on.
         val teeth = ArrayList<Keel>()
         val chips = ArrayList<Chip>()
         val n = WorldNoise
         for (i in 0 until TEETH) {
-            val a = i * 2.399963f; val s = sqrt((i + 0.6f) / TEETH) * 0.93f
-            val r = reach(a % (2 * PI.toFloat())) * s
-            val px = mx + r * cos(a); val pz = mz + r * sin(a)
+            // Spread evenly over the box, by two sequences that never line up; those outside the plot are left out.
+            val a = i * 2.399963f
+            val px = x0 + (x1 - x0) * ((0.5f + i * 0.7548777f) % 1f); val pz = z0 + (z1 - z0) * ((0.5f + i * 0.5698403f) % 1f)
             var h = deep + 2f
             val edge = edgeAt(px, pz)
+            if (edge > -0.9f) continue
             while (h > 0f && body(px, h, pz, edge) > 0f) h -= 0.5f
             if (h <= 1.5f) continue
             val long = 1.6f + 8.5f * n.hash(i, 3, 5) * n.hash(i, 3, 5) * n.hash(i, 8, 5)
@@ -193,15 +223,36 @@ internal object FloatingIsland {
             chips += Chip(bx(), LIP - h, bz(), size * 0.8f, size * (1.1f + 0.7f * n.hash(i, 7, 7)), size, a)
         }
 
-        // The springs: a cave in the cliff under the rim, with a sill the water runs over.
-        val springs = springs()
-        for (s in springs) {
-            val a = (PI / 2 - s.bearing).toFloat()
-            s.ox = cos(a); s.oz = sin(a)
-            s.y = LIP - s.below
-            var r = reach(a)
-            while (r > 2f && body(mx + r * s.ox, s.below, mz + r * s.oz, edgeAt(mx + r * s.ox, mz + r * s.oz)) > 0f) r -= 0.2f
-            s.x = mx + r * s.ox; s.z = mz + r * s.oz
+        // The springs: a cave in the cliff under the rim, with a sill the water runs over. Each looks for its place
+        // round the bearing it would like: a straight run of edge with open air before it, never a corner or a notch.
+        val springs = ArrayList<Spring>()
+        for (s in springs()) {
+            for (t in 0..24) {
+                val a = (PI / 2 - s.bearing).toFloat() + (if (t % 2 == 0) 1f else -1f) * ((t + 1) / 2) * 0.09f
+                val r = reach(a)
+                if (r == 0f) continue
+                val px = mx + r * cos(a); val pz = mz + r * sin(a)
+                val gx = edgeAt(px + 0.8f, pz) - edgeAt(px - 0.8f, pz); val gz = edgeAt(px, pz + 0.8f) - edgeAt(px, pz - 0.8f)
+                val l = hypot(gx, gz)
+                if (l < 1.2f) continue
+                s.ox = gx / l; s.oz = gz / l
+                val w = s.half + 0.8f
+                val straight = kotlin.math.abs(edgeAt(px - s.oz * w, pz + s.ox * w)) < 0.75f && kotlin.math.abs(edgeAt(px + s.oz * w, pz - s.ox * w)) < 0.75f
+                val open = AHEAD.all { q ->
+                    // The distance grid ends a little beyond the plot; past it there is only air.
+                    val x = px + s.ox * q; val z = pz + s.oz * q
+                    x < ox || z < oz || x > ox + (nx - 1) * step || z > oz + (nz - 1) * step ||
+                        (edgeAt(x, z) > 0.7f * q && edgeAt(x - s.oz * w, z + s.ox * w) > 0.5f * q && edgeAt(x + s.oz * w, z - s.ox * w) > 0.5f * q)
+                }
+                val clear = springs.all { o -> hypot(o.x - px, o.z - pz) > o.half + s.half + 1.6f }
+                if (!straight || !open || !clear) continue
+                s.y = LIP - s.below
+                var into = 0f
+                while (into < 3f && body(px - into * s.ox, s.below, pz - into * s.oz, edgeAt(px - into * s.ox, pz - into * s.oz)) > 0f) into += 0.2f
+                s.x = px - into * s.ox; s.z = pz - into * s.oz
+                springs += s
+                break
+            }
         }
 
         // The top: level under the lawn (hidden by it), an uneven kerb outside it.
@@ -297,7 +348,7 @@ internal object FloatingIsland {
         }
         val level = CloudSea.level(plot).toFloat()
         val decks = FloatArray(count) { v ->
-            if (pos[v * 3 + 1] > level + 1.2f * span) MeshBuilder.NO_CLOUD else CloudSea.heightAt((pos[v * 3] - mx * metres) / span, (pos[v * 3 + 2] - mz * metres) / span)
+            if (pos[v * 3 + 1] > level + 1.2f * span) MeshBuilder.NO_CLOUD else CloudSea.heightAt((pos[v * 3] - plot.offsetX.toFloat()) / span, (pos[v * 3 + 2] - plot.offsetZ.toFloat()) / span)
         }
         val rock = WorldMesh(pos, nor, col, FloatArray(count * 2), decks, net.indices)
         fun rockAt(x: Float, y: Float, z: Float) = solid.sample((x / metres - ox) / step, (y / metres - low) / step, (z / metres - oz) / step) * metres
@@ -456,6 +507,11 @@ internal object FloatingIsland {
         return out.build()
     }
 
+    /** Points round the edge, corners included. */
+    private const val RIM = 360
+    private const val POCKETS = 9
+    /** How far before a spring the air must be open, metres of model. */
+    private val AHEAD = floatArrayOf(1.2f, 3f, 5f)
     private const val ACROSS = 6
     private const val TEETH = 34
     private const val CHIPS = 14

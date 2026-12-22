@@ -11,38 +11,18 @@ class FloatingIslandTest {
 
     private fun island(plot: Plot) = FloatingIsland.build(plot, IslandSky.span(plot, scene.bounds.radius))
 
-    /** Every edge is shared by exactly two triangles that run along it in opposite ways: no hole, no flipped face. */
-    private fun assertClosed(m: WorldMesh) {
-        val edges = HashMap<Long, Int>()
-        for (t in m.indices.indices step 3) for (k in 0..2) {
-            val a = m.indices[t + k]; val b = m.indices[t + (k + 1) % 3]
-            val key = min(a, b).toLong() shl 32 or max(a, b).toLong()
-            edges[key] = (edges[key] ?: 0) + if (a < b) 1 else -1
-        }
-        val open = edges.filterValues { it != 0 }.keys.map { val v = (it ushr 32).toInt() * 3; m.positions.slice(v..v + 2) }
-        assertEquals(open.toString(), 0, open.size)
-    }
-
     @Test fun rockFollowsEveryOutlineReachesALittleBeyondItAndStaysUnderTheLawn() {
-        val plots = PlotShape.entries.map { Plot.preset(scene.bounds, it) } + Plot(PlotShape.CUSTOM, 7.3, 18.6, 9.0, 14.2)
-        for (plot in plots) {
+        val line = FenceLine(scene)
+        val rect = Plot.preset(scene.bounds)
+        // One piece of the front pushed out, one of the back pushed in.
+        val cut = line.cut(rect, 3, 2.0, 5.0)!!.let { line.move(it, 3, 9.0, it.edge(3).distances.lastIndex) }
+        val notched = line.cut(cut, 1, 0.0, 5.0)!!.let { line.move(it, 1, -4.0, 0) }
+        for (plot in PlotShape.entries.map { Plot.preset(scene.bounds, it) } + Plot(PlotShape.CUSTOM, 7.3, 18.6, 9.0, 14.2) + cut + notched) {
             val made = island(plot)
-            val rock = made.rock
-            assertClosed(rock)
-            assertTrue("$plot: ${rock.triangleCount}", rock.triangleCount in 25_000..75_000)
+            IslandChecks.closed(made.rock)
+            assertTrue("$plot: ${made.rock.triangleCount}", made.rock.triangleCount in 25_000..75_000)
             assertTrue("$plot: ${made.leaves.triangleCount}", made.leaves.triangleCount in 4_000..26_000)
-            val metres = sqrt(plot.width * plot.depth) / 34
-            val touched = BooleanArray(36)
-            for (v in 0 until rock.vertexCount) {
-                val x = rock.positions[v * 3].toDouble(); val y = rock.positions[v * 3 + 1]; val z = rock.positions[v * 3 + 2].toDouble()
-                val r = hypot(x, z); val edge = plot.reach(0.0, 0.0, x / r, z / r)
-                // Under the lawn nothing comes through the grass; the kerb stands outside it, below it.
-                assertTrue(y < 0f)
-                if (r < edge - 1.0) assertTrue(y < -0.2)
-                assertTrue("$plot: $r beyond $edge", r < edge * 1.02 + 4.2 * metres)
-                if (r > edge - 0.4 && y > -1.2 * metres) touched[((atan2(z, x) + PI) / (2 * PI) * 36).toInt().coerceAtMost(35)] = true
-            }
-            assertTrue("the kerb goes all the way round $plot ${touched.toList()}", touched.all { it })
+            IslandChecks.followsThePlot(made.rock, plot)
         }
     }
 
@@ -67,14 +47,6 @@ class FloatingIslandTest {
         val down = (0 until rock.vertexCount).count { rock.normals[it * 3 + 1] < -0.5f }
         assertTrue("ledges $up", up > rock.vertexCount / 40)
         assertTrue("overhangs $down", down > rock.vertexCount / 10)
-        // Triangles of one size, however steep: nothing is stretched down a cliff.
-        val p = rock.positions
-        var longest = 0.0
-        for (t in rock.indices.indices step 3) for (k in 0..2) {
-            val a = rock.indices[t + k] * 3; val b = rock.indices[t + (k + 1) % 3] * 3
-            longest = max(longest, sqrt(((p[a] - p[b]).pow(2) + (p[a + 1] - p[b + 1]).pow(2) + (p[a + 2] - p[b + 2]).pow(2)).toDouble()))
-        }
-        assertTrue("$longest", longest < 0.075 * plot.width)
     }
 
     @Test fun theSameTornRockEveryTime() {
@@ -97,12 +69,7 @@ class FloatingIslandTest {
                 val n = f.points
                 assertTrue(f.path[1] < -Scenery.BASE_THICK_M && f.path[1] > level * 0.4)
                 assertTrue(f.path[n * 3 - 2] < level)
-                for (i in 1 until n) {
-                    assertTrue(f.path[i * 3 + 1] <= f.path[i * 3 - 2] + 1e-3)
-                    // Never back towards the rock.
-                    val step = (f.path[i * 3] - f.path[i * 3 - 3]) * f.outX + (f.path[i * 3 + 2] - f.path[i * 3 - 1]) * f.outZ
-                    assertTrue(step > -1e-3)
-                }
+                IslandChecks.fallsClear(f, plot)
             }
             val sheets = FloatingIsland.sheets(made)
             assertTrue(sheets.triangleCount < 6000 && sheets.vertexCount < 65536)
@@ -129,5 +96,71 @@ class FloatingIslandTest {
         assertTrue(distance(8.7) < 0.08f)
         assertTrue(distance(7.23) in PostField.radius(normal)..PostField.radius(strong))
         assertEquals(PostField.LIMIT, distance(-7.3), 0f)
+    }
+}
+
+/** What must hold for the rock of any plot. */
+internal object IslandChecks {
+    /** Every edge is shared by triangles that run along it in opposite ways: no hole, no flipped face. */
+    fun closed(m: WorldMesh) {
+        val edges = HashMap<Long, Int>()
+        for (t in m.indices.indices step 3) for (k in 0..2) {
+            val a = m.indices[t + k]; val b = m.indices[t + (k + 1) % 3]
+            val key = min(a, b).toLong() shl 32 or max(a, b).toLong()
+            edges[key] = (edges[key] ?: 0) + if (a < b) 1 else -1
+        }
+        assertEquals(0, edges.values.count { it != 0 })
+    }
+
+    private fun gap(p: Plot, x: Double, z: Double): Double {
+        val ring = p.outline()
+        return ring.indices.minOf { i ->
+            val a = ring[i]; val e = ring[(i + 1) % ring.size] - a
+            val t = (((x - a.x) * e.x + (z - a.z) * e.z) / (e.x * e.x + e.z * e.z)).coerceIn(0.0, 1.0)
+            hypot(x - a.x - e.x * t, z - a.z - e.z * t)
+        }
+    }
+
+    fun followsThePlot(rock: WorldMesh, plot: Plot) {
+        val metres = sqrt(plot.width * plot.depth) / 34
+        val p = rock.positions
+        // The rock in columns a metre of model wide: its highest and lowest point in each.
+        val high = HashMap<Long, Float>(); val low = HashMap<Long, Float>()
+        fun key(x: Double, z: Double) = floor(x / metres).toLong() * 100_000 + floor(z / metres).toLong()
+        for (v in 0 until rock.vertexCount) {
+            val x = p[v * 3].toDouble(); val y = p[v * 3 + 1]; val z = p[v * 3 + 2].toDouble()
+            assertTrue(x.isFinite() && y.isFinite() && z.isFinite())
+            assertTrue("over the grass", y < 0f)
+            if (plot.inside(x, z)) { if (gap(plot, x, z) > 0.7 * metres) assertTrue("$y through the lawn of $plot", y < -0.2 * metres) }
+            // Never far outside the edge: a notch is open all the way down.
+            else assertTrue("${gap(plot, x, z)} outside $plot", gap(plot, x, z) < 3.2 * metres)
+            val k = key(x, z)
+            high[k] = max(high[k] ?: -1e9f, y); low[k] = min(low[k] ?: 1e9f, y)
+        }
+        fun near(x: Double, z: Double, of: Map<Long, Float>) = (-1..1).flatMap { i -> (-1..1).mapNotNull { j -> of[key(x + i * metres, z + j * metres)] } }
+        // Up to the lawn's edge all the way round, corners and notches included.
+        for (q in plot.rim(180)) assertTrue("no rock at $q of $plot", (near(q.x, q.z, high).maxOrNull() ?: -9f) > -1.1 * metres)
+        // And under every part of the lawn, a pushed-out piece too.
+        for (i in 0..24) for (j in 0..24) {
+            val x = -plot.west + plot.width * i / 24; val z = -plot.rear + plot.depth * j / 24
+            if (plot.inside(x, z, 1.4 * metres)) assertTrue("nothing under $x, $z of $plot", (near(x, z, low).minOrNull() ?: 0f) < -2.2 * metres)
+        }
+        // Triangles of one size, however steep: nothing is stretched down a cliff.
+        for (t in rock.indices.indices step 3) for (k in 0..2) {
+            val a = rock.indices[t + k] * 3; val b = rock.indices[t + (k + 1) % 3] * 3
+            val long = sqrt(((p[a] - p[b]).pow(2) + (p[a + 1] - p[b + 1]).pow(2) + (p[a + 2] - p[b + 2]).pow(2)).toDouble())
+            assertTrue("$long", long < 2.4 * metres)
+        }
+    }
+
+    /** Always down, never back towards the rock, and past the sill in open air beside the plot. */
+    fun fallsClear(f: FloatingIsland.Fall, plot: Plot) {
+        for (i in 1 until f.points) {
+            assertTrue(f.path[i * 3 + 1] <= f.path[i * 3 - 2] + 1e-3)
+            val step = (f.path[i * 3] - f.path[i * 3 - 3]) * f.outX + (f.path[i * 3 + 2] - f.path[i * 3 - 1]) * f.outZ
+            assertTrue(step > -1e-3)
+        }
+        val n = f.points - 1
+        assertFalse("$plot", plot.inside(f.path[n * 3].toDouble(), f.path[n * 3 + 2].toDouble()))
     }
 }
