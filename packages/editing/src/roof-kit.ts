@@ -249,12 +249,15 @@ export function reach(works: (v: number) => boolean, from: number, to: number, s
   return r6((to > from ? whole > from : whole < from) && works(whole) ? whole : good)
 }
 
-const reachCount = (works: (v: number) => boolean, from: number, to: number): number => {
-  const by = Math.sign(to - from)
+const reachCount = (works: (v: number) => boolean, from: number, to: number, step = 1): number => {
+  const by = Math.sign(to - from) * step
   let good = from
-  while (good !== to && works(good + by)) good += by
+  while (Math.abs(to - good) > step - 1e-6 && works(good + by)) good += by
   return good
 }
+
+/** A number that goes in whole steps: how many of something, or quarter turns. */
+const stepped = (n: NumberSpec): number | null => (n.type === 'COUNT' ? 1 : n.type === 'ANGLE' && (n.step ?? 0) >= 45 ? (n.step as number) : null)
 
 export type EditorDefinition = {
   takes(m: Model, id: string): boolean
@@ -295,7 +298,7 @@ export function editorOf(def: EditorDefinition): KindEditor {
       const limits: Limits = {}
       for (const n of d.numbers) {
         const ok = works(m, id, n.key)
-        const far = (to: number): number => (n.type === 'COUNT' ? reachCount(ok, n.value, to) : reach(ok, n.value, to, n.steady, n.type === 'ANGLE' ? 0.1 : LIMIT_QUANTUM))
+        const far = (to: number): number => (stepped(n) !== null ? (n.steady && ok(to) ? to : reachCount(ok, n.value, to, stepped(n) as number)) : reach(ok, n.value, to, n.steady, n.type === 'ANGLE' ? 0.1 : LIMIT_QUANTUM))
         limits[n.key] = { min: far(n.lo), max: far(n.hi) }
       }
       const params: EditParam[] = d.numbers.map((n) => ({ key: n.key, group: n.group, type: n.type, value: r6(n.value), min: limits[n.key].min, max: limits[n.key].max, step: n.step ?? (n.type === 'LENGTH' ? DRAG_STEP_M : 1) }))
@@ -326,7 +329,7 @@ export function editorOf(def: EditorDefinition): KindEditor {
       if (!n || done.refusal.limit !== undefined) return done
       const ok = works(m, id, n.key)
       const to = asked.values[n.key] as number
-      return { ok: false, refusal: { ...done.refusal, limit: n.type === 'COUNT' ? reachCount(ok, n.value, to) : reach(ok, n.value, to, n.steady) } }
+      return { ok: false, refusal: { ...done.refusal, limit: stepped(n) !== null ? reachCount(ok, n.value, to, stepped(n) as number) : reach(ok, n.value, to, n.steady) } }
     },
   }
   if (def.remove) run.remove = def.remove

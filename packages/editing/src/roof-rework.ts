@@ -1,6 +1,7 @@
 /** One changed roof of planes brought to a whole house: everything on it and under it goes along, or the reason it cannot. */
 import type { RoofPlane, Vec2 } from '@buildapp/model'
 import type { Refusal } from './editor.js'
+import { reachAgain } from './carried.js'
 import { carryDormers } from './dormers.js'
 import { carryInserts, refitRegions, retopWalls, roofFails } from './roof-carry.js'
 import { betweenLegs, refitFrames } from './roof-frames.js'
@@ -25,7 +26,7 @@ export function settleRoofs(before: Model, draft: Model, slid: ReadonlyMap<strin
   if ('refusal' in carried) return carried
   let out = retopWalls(before, carried)
   out = betweenLegs(before, refitFrames(before, out))
-  out = refitRegions(before, out)
+  out = reachAgain(before, refitRegions(before, out))
   const fails = roofFails(before, out)
   return fails ? { refusal: fails } : { model: out }
 }

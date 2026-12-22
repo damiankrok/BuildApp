@@ -2,7 +2,7 @@
  * What goes along when a roof changes: the walls under it end under it, the dormers and the rooflights stay where they
  * were on their slope, the chimneys keep standing as far out of it as they did, and nothing comes out through it.
  */
-import { polygonBounds, pointInPolygonStrict, pointOnPolygonBoundary, rectToPolygon, roofCreaseLine, roofPlaneDrop, roofPlaneTopAt, type PlanRect, type RoofOpening, type RoofPlane, type Vec2, type Wall } from '@buildapp/model'
+import { polygonBounds, pointInPolygonStrict, pointOnPolygonBoundary, rectToPolygon, roofCreaseLine, roofPlaneDrop, roofPlaneTopAt, type PlanRect, type RoofOpening, type RoofPlane, type Vec2, type Vec3, type Wall } from '@buildapp/model'
 import { roofGeometry } from '@buildapp/geometry'
 import type { Refusal } from './editor.js'
 import { dormerPlanes, wallNormal } from './roof-net.js'
@@ -125,9 +125,10 @@ export function retopWalls(before: Model, draft: Model): Model {
       return ys.length > 0 ? Math.max(...ys) - elevationOf(m, x.levelId) - x.baseOffset : -Infinity
     }
     const [h0, h1] = [high(was, o, before), high(is, w, draft)]
-    if (h1 <= w.height + 1e-6) continue
-    // a wall stopped below the roof on purpose stays stopped as far below it
-    changed.push({ ...w, height: r6(o.height < h0 - 0.02 ? w.height + (h1 - h0) : h1 + 0.05) })
+    if (h1 === -Infinity) continue
+    // it stands as far above the roof, or stops as far below it, as it did: a roof put back gives the wall back
+    const height = h0 === -Infinity ? Math.max(w.height, h1 + 0.05) : w.height + (h1 - h0)
+    if (Math.abs(height - w.height) > 1e-6) changed.push({ ...w, height: r6(Math.max(height, 0.2)) })
   }
   return put(draft, 'walls', ...changed)
 }
@@ -255,6 +256,8 @@ export function carryInserts(before: Model, draft: Model, slid: ReadonlyMap<stri
     if (now && c.height + b - a > 0.3) out = put(out, 'chimneys', { ...now, height: c.height + (b - a) })
   }
   for (const o of before.roofOpenings) if (o.kind === 'PENETRATION' && o.throughId !== undefined && out.roofOpenings.some((x) => x.id === o.id)) out = recutChimney(out, o.throughId)
+  // a stack that stood astride a ridge, with no hole a slope could hold, may stand in one slope now
+  for (const c of before.chimneys) if (!before.roofOpenings.some((o) => o.throughId === c.id) && elevationOf(before, c.levelId) + c.baseOffset + c.height > (topOver(was, rectCentre(c.footprint)) ?? Infinity) && !hostFor(before, c.footprint, was.map((x) => x.id))) out = recutChimney(out, c.id)
   return out
 }
 
@@ -372,7 +375,9 @@ export function roofFails(before: Model, draft: Model): Refusal | null {
     if (s.role === undefined || s.role === 'COPING' || s.role === 'FASCIA' || s.role === 'VERGE_BOARD') continue
     const top = s.start.x === s.end.x && s.start.z === s.end.z ? 0 : s.width / 2
     const o = before.linearSolids.find((x) => x.id === s.id)
-    for (const [k, p] of [s.start, s.end, { x: (s.start.x + s.end.x) / 2, y: (s.start.y + s.end.y) / 2, z: (s.start.z + s.end.z) / 2 }].entries()) {
+    // an upright cut to the soffit it carries ends in the soffit
+    const end = (at: 'start' | 'end'): Vec3 => { const cut = s[`${at}Cut`]; return top === 0 && cut ? { ...s[at], y: Math.min(s[at].y, cut.point.y) } : s[at] }
+    for (const [k, p] of [end('start'), end('end'), { x: (s.start.x + s.end.x) / 2, y: (s.start.y + s.end.y) / 2, z: (s.start.z + s.end.z) / 2 }].entries()) {
       const c = over(is, p)
       if (c.length === 0 || p.y + top < Math.min(...c.map((x) => x.underAt(p))) + 0.003 || p.y - top > Math.max(...c.map((x) => x.topAt(p)))) continue
       const q = o ? [o.start, o.end, { x: (o.start.x + o.end.x) / 2, y: (o.start.y + o.end.y) / 2, z: (o.start.z + o.end.z) / 2 }][k] : undefined

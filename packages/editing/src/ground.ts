@@ -5,6 +5,7 @@
 import { TERRACE_COVER_DEFAULT, type Balcony, type Platform, type StepRun, type Terrace, type Vec2, type Wall } from '@buildapp/model'
 import { compileTerraceCover } from '@buildapp/geometry'
 import type { Addition } from './editor.js'
+import { gradeOf } from './carried.js'
 import { freshId } from './ids.js'
 import { floorOf, freeSides, outlineFrom, reachOf, refloor, runsInto, sideControls, solidAt, type Floor } from './floors.js'
 import { railed, withoutRailings, INFILLS, type Infill } from './railings.js'
@@ -16,15 +17,9 @@ const FLOOR_FINISHES: readonly Finish[] = ['DECK_BOARDS', 'PAVING', 'CONCRETE']
 const BALCONY_FINISHES: readonly Finish[] = ['RENDER', 'CONCRETE', 'STONE', 'TIMBER_VERTICAL', 'TIMBER_HORIZONTAL', 'METAL']
 const NATURAL: Readonly<Record<string, string>> = { DECK_BOARDS: '#c9a77c', PAVING: '#a49c92', CONCRETE: '#c4c1bb' }
 
-/** The ground beside the house: the level its lowest floors and terraces go down to. */
-export function gradeOf(m: Model): number {
-  const low = [...m.slabs, ...m.terraces, ...m.platforms].map((s) => elevationOf(m, s.levelId) + s.topOffset - s.thickness)
-  const zero = Math.min(...m.levels.map((l) => l.elevation), 0)
-  return low.length > 0 ? Math.min(...low) : zero - 0.3
-}
 export const groundLevel = (m: Model) => [...m.levels].sort((a, b) => Math.abs(a.elevation) - Math.abs(b.elevation) || a.index - b.index)[0]
 
-const dropFloor = (m: Model, id: string, list: 'terraces' | 'platforms' | 'balconies'): Model => {
+export const dropFloor = (m: Model, id: string, list: 'terraces' | 'platforms' | 'balconies'): Model => {
   const out = withoutRailings(drop(m, list, [id]), m.railings.filter((r) => r.hostId === id).map((r) => r.id))
   return {
     ...out,
@@ -88,7 +83,7 @@ export const FLOOR_EDITOR = editorOf({
       ],
       handles: [...handles, { key: 'top', shape: 'TOP', at: at3(mid, f.top), axes: [{ param: 'elevation', axis: UP }] }],
       actions: ['REMOVE'],
-      additions: sides.length > 0 ? ['RAILING', 'STEPS'] : [],
+      additions: [...(sides.length > 0 ? ['RAILING', 'STEPS'] : []), ...(f.top < 1.5 ? ['PERGOLA', 'TIMBER_FRAME', 'COLUMN'] : [])],
     }
   },
   apply(m, id, values) {
@@ -183,7 +178,7 @@ export const BALCONY_EDITOR = editorOf({
 })
 
 /** Columns that carried the slab reach it again, and those at its edge stay at its edge. */
-function carryUnder(before: Model, draft: Model, was: Floor): Model {
+export function carryUnder(before: Model, draft: Model, was: Floor): Model {
   const is = floorOf(draft, was.o.id)
   if (!is) return draft
   const [y0, y1] = [was.top - was.o.thickness, is.top - is.o.thickness]
@@ -310,29 +305,29 @@ export function nearestFace(m: Model, p: Vec2, y: number, only?: string | null):
   return best
 }
 
-const hostWall = (m: Model, host: string | null | undefined): string | null => {
+export const hostWall = (m: Model, host: string | null | undefined): string | null => {
   if (!host) return null
   if (m.walls.some((w) => w.id === host && w.kind === 'EXTERIOR')) return host
   const o = m.openings.find((x) => x.id === host) ?? m.openings.find((x) => x.id === (m.windows.find((w) => w.id === host) ?? m.doors.find((d) => d.id === host))?.openingId)
   const w = o ? m.walls.find((x) => x.id === o.wallId && x.kind === 'EXTERIOR') : undefined
   return w?.id ?? m.walls.find((x) => x.id === m.surfaceRegions.find((r) => r.id === host)?.hostId && x.kind === 'EXTERIOR')?.id ?? null
 }
-const isDormerPart = (m: Model, id: string | null): boolean => id !== null && m.assemblies.some((a) => a.kind === 'DORMER' && a.wallIds.includes(id))
-const onWallOrPlot = (m: Model, host: string | null): boolean => host === null || (hostWall(m, host) !== null && !isDormerPart(m, hostWall(m, host)))
+export const isDormerPart = (m: Model, id: string | null): boolean => id !== null && m.assemblies.some((a) => a.kind === 'DORMER' && a.wallIds.includes(id))
+export const onWallOrPlot = (m: Model, host: string | null): boolean => host === null || (hostWall(m, host) !== null && !isDormerPart(m, hostWall(m, host)))
 
 /** The bottom of the opening the finger is over on that face, and its middle along the wall. */
-function openingNear(m: Model, wall: Wall, t: number, y: number): { t: number; sill: number; width: number } | null {
+export function openingNear(m: Model, wall: Wall, t: number, y: number): { t: number; sill: number; head: number; width: number } | null {
   const y0 = elevationOf(m, wall.levelId) + wall.baseOffset
   const on = m.openings.filter((o) => o.wallId === wall.id && t > o.offset - 0.4 && t < o.offset + o.width + 0.4 && y > y0 + o.sill - 0.6 && y < y0 + o.sill + o.height + 0.4)
   const o = on.sort((a, b) => Math.abs(a.offset + a.width / 2 - t) - Math.abs(b.offset + b.width / 2 - t))[0]
-  return o ? { t: o.offset + o.width / 2, sill: y0 + o.sill, width: o.width } : null
+  return o ? { t: o.offset + o.width / 2, sill: y0 + o.sill, head: y0 + o.sill + o.height, width: o.width } : null
 }
 
-const against = (face: { wall: Wall; n: Vec2; u: Vec2 }, t0: number, t1: number, depth: number): Vec2[] => {
+export const against = (face: { wall: Wall; n: Vec2; u: Vec2 }, t0: number, t1: number, depth: number): Vec2[] => {
   const p = (t: number, s: number): Vec2 => add2(add2(face.wall.start, face.u, t), face.n, s)
   return [p(t0, 0), p(t1, 0), p(t1, depth), p(t0, depth)]
 }
-const boxed = (at: Vec2, w: number, d: number): Vec2[] => [{ x: at.x - w / 2, z: at.z - d / 2 }, { x: at.x + w / 2, z: at.z - d / 2 }, { x: at.x + w / 2, z: at.z + d / 2 }, { x: at.x - w / 2, z: at.z + d / 2 }]
+export const boxed = (at: Vec2, w: number, d: number): Vec2[] => [{ x: at.x - w / 2, z: at.z - d / 2 }, { x: at.x + w / 2, z: at.z - d / 2 }, { x: at.x + w / 2, z: at.z + d / 2 }, { x: at.x - w / 2, z: at.z + d / 2 }]
 
 /** An outline near the point that runs into nothing: against the wall where there is one, made smaller where the place is tight. */
 function placed(m: Model, edit: Parameters<Addition['add']>[1], top: number, thickness: number, width: number, depth: number, reach: number): { outline: Vec2[]; wall?: string } | null {

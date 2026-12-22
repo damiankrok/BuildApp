@@ -32,9 +32,19 @@ function moveOf(under: readonly EdgeWall[], by: ReadonlyMap<string, number>): Mo
   const moved = bears.filter((w) => by.has(w.wall.id))
   if (moved.length === 0) return null
   // storeys stand on each other: a stretch counts as staying only where no wall over or under it moved
-  const still = bears.filter((w) => !by.has(w.wall.id) && !moved.some((o) => o.wall.levelId !== w.wall.levelId))
+  const u = unit2(sub2(moved[0].wall.end, moved[0].wall.start))
+  const spanOf = (w: EdgeWall): [number, number] => { const t = [dot2(w.wall.start, u), dot2(w.wall.end, u)]; return [Math.min(...t), Math.max(...t)] }
+  const still = bears.reduce((s, w) => {
+    if (by.has(w.wall.id)) return s
+    let left = [spanOf(w)]
+    for (const o of moved) {
+      const [a, b] = spanOf(o)
+      left = left.flatMap(([p, q]): Array<[number, number]> => [[p, Math.min(q, a)], [Math.max(p, b), q]]).filter(([p, q]) => q - p > 1e-6)
+    }
+    return s + Math.min(w.along, left.reduce((t, [p, q]) => t + q - p, 0))
+  }, 0)
   const d = by.get(moved[0].wall.id) as number
-  if (still.reduce((s, w) => s + w.along, 0) < 0.3 && moved.every((w) => Math.abs((by.get(w.wall.id) as number) - d) < 1e-6)) return { all: d }
+  if (still < 0.3 && moved.every((w) => Math.abs((by.get(w.wall.id) as number) - d) < 1e-6)) return { all: d }
   return { part: moved.map((w) => ({ wall: w.wall.id, by: by.get(w.wall.id) as number })) }
 }
 

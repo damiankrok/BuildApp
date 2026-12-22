@@ -543,8 +543,9 @@ function withReturn(model: CanonicalBuildingModel, movedId: string, end: WallEnd
 /** Every wall end that stood on a wall stands on one still; one left a crack short is brought up to it. */
 function reattached(before: CanonicalBuildingModel, after: CanonicalBuildingModel, levels: ReadonlySet<string>): EditResult {
   let m = after
+  const dormers = dormerWalls(before)
   for (const w of before.walls) {
-    if (!levels.has(w.levelId)) continue
+    if (!levels.has(w.levelId) || dormers.has(w.id)) continue
     const l = lineOfWall(w)
     // a partition may end in the open: rooms run into one another there
     const lost = (): EditResult | null => (w.kind === 'INTERIOR' ? null : refusal('WALLS_WOULD_CROSS', w.id))
