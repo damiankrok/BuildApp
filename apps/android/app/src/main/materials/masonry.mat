@@ -1,0 +1,254 @@
+// A house while it is being built: blocks and mortar, plaster, boards, concrete (`presentation.StageSurfaces`).
+//
+// It replaces the look's own surface on the walls, slabs and stairs of the uploaded model while the house is not
+// finished — same buffers, same draws, one instance per part. Everything is drawn from where the wall itself starts,
+// which way it runs and which openings it has (`presentation.WallFrame`), so blocks begin at its corner, stand on its
+// foot, are halved at every opening and never slide when the model moves. Nothing here is geometry.
+//
+// A wall has one surface but two sides, and often three or four rooms along it. Which finish a point carries is read
+// from a small plan of the storey (`rooms`): the cell a hand's breadth in front of the face says which room it is in.
+//
+//   kind     = 0 a wall, 1 poured concrete, 2 a foundation wall of concrete blocks
+//   wall     = where its middle line starts (x, z) and which way it runs
+//   size     = its length, the height of its foot, one course, its thickness
+//   bond     = which end the bond begins with, a block's length, how many of `gaps` are used, 1 for an outer wall
+//   gaps     = each opening along the wall: from, to, sill, head (metres from the wall's start and foot)
+//   outside  = the facade: 0 blocks, 1 insulation, 2 finished (the look's own colour)
+//   rooms    = per cell 0 out of doors, else 1 + the room's finish: 0 blocks, 1 plaster, 2 boards, 3 smooth, 4 painted
+material {
+    name : masonry,
+    shadingModel : lit,
+    blending : opaque,
+    culling : back,
+    requires : [ tangents ],
+    parameters : [
+        { type : float4, name : baseColor },
+        { type : float, name : roughness },
+        { type : float, name : reflectance },
+        { type : float3, name : emissive },
+        { type : float, name : kind },
+        { type : float4, name : wall },
+        { type : float4, name : size },
+        { type : float4, name : bond },
+        { type : float4[6], name : gaps },
+        { type : float, name : outside },
+        { type : sampler2d, name : rooms },
+        { type : float4, name : plan },
+        { type : float2, name : storey },
+        { type : sampler2d, name : clumps },
+        { type : float4, name : stylize },
+        { type : float4, name : plain }
+    ]
+}
+
+fragment {
+    float hash2(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+
+    // 0 in a joint `j` wide, 1 on the block; `d` metres from the joint's middle. Joints thinner than a pixel fade to
+    // the share of the wall they cover, so the bond never crawls.
+    float joint(float d, float j, float px, float module) {
+        float sharp = smoothstep(j * 0.5 - px * 0.7, j * 0.5 + px * 0.7, d);
+        return mix(sharp, 1.0 - j / module, smoothstep(j * 0.9, j * 3.0, px));
+    }
+
+    void material(inout MaterialInputs material) {
+        highp vec3 p = getUserWorldPosition();
+        vec3 n = normalize(getWorldGeometricNormalVector());
+        float kind = materialParams.kind;
+        highp vec2 dir = materialParams.wall.zw;
+        highp vec2 q = p.xz - materialParams.wall.xy;
+        float length_ = materialParams.size.x;
+        float course = materialParams.size.z;
+        float thick = materialParams.size.w;
+        float block = materialParams.bond.y;
+        vec3 side = vec3(dir.x, 0.0, dir.y);
+        if (kind > 0.5) {
+            side = normalize(vec3(-n.z, 0.0, n.x) + vec3(1e-4, 0.0, 0.0));
+            if (side.x + side.z < 0.0) side = -side;
+        }
+        highp float u = kind > 0.5 ? dot(p, side) : dot(q, dir);
+        highp float v = p.y - materialParams.size.y;
+        highp float w = dot(q, vec2(-dir.y, dir.x));
+        float cap = step(0.5, abs(n.y));
+        float end_ = kind > 0.5 ? 0.0 : step(0.72, abs(dot(n.xz, dir))) * (1.0 - cap);
+
+        vec3 base; float rough = 0.94; float refl = 0.35; vec3 slope = vec3(0.0); float cavity = 1.0;
+        vec3 upward = vec3(0.0, 1.0, 0.0);
+        highp vec2 facePlace = mix(mix(vec2(u, v), vec2(w, v), end_), p.xz, cap);
+        vec4 grain = texture(materialParams_clumps, facePlace * 0.55);
+        vec4 broad = texture(materialParams_clumps, facePlace * 0.071 + 0.31);
+        vec2 gs = (grain.rg - 0.5) * 2.0;
+        vec3 across = mix(side, vec3(-side.z, 0.0, side.x), end_);
+        vec3 grainSlope = mix(across * gs.x + upward * gs.y, vec3(gs.x, 0.0, gs.y), cap);
+        float px = max(length(fwidth(facePlace)) * 0.7, 1e-4);
+
+        // Which finish: the look out of the face, a hand's breadth into the room (or the garden) it belongs to.
+        float code = -1.0;
+        if (kind < 0.5) {
+            highp vec2 at = (p.xz + n.xz * 0.13 - materialParams.plan.xy) * materialParams.plan.zw;
+            float cell = texture(materialParams_rooms, vec2(at.x, (materialParams.storey.x + clamp(at.y, 0.002, 0.998)) * materialParams.storey.y)).r;
+            code = floor(cell * 255.0 + 0.5) - 1.0;
+            // -1 outdoors. An insulated or finished facade; a cap is always the cut through the blocks.
+            if (cap > 0.5) code = 0.0;
+            else if (code < -0.5) code = materialParams.outside < 0.5 ? 0.0 : materialParams.outside < 1.5 ? 6.0 : 4.0;
+        } else code = kind < 1.5 ? 7.0 : 8.0;
+
+        if (code < 0.5 || code > 7.5) {
+            // --- blocks -------------------------------------------------------------------------------------------
+            bool clay = code < 0.5;
+            float a = 0.0; float b = length_;
+            float lintel = 0.0;
+            if (clay) {
+                int count = int(materialParams.bond.z + 0.5);
+                for (int i = 0; i < count; ++i) {
+                    vec4 g = materialParams.gaps[i];
+                    // Between an opening's sill and head the wall is a pier: its bond starts again at the reveal.
+                    if (v > g.z && v < g.w) {
+                        if (g.y <= u + 0.01) a = max(a, g.y);
+                        if (g.x >= u - 0.01) b = min(b, g.x);
+                    }
+                    float over = step(g.w, v) * step(v, g.w + course * 0.96) * step(g.x - 0.19, u) * step(u, g.y + 0.19);
+                    lintel = max(lintel, over * step(0.05, g.z + g.w));
+                }
+            }
+            float row = floor((v + (cap > 0.5 ? -0.02 : 0.0)) / course);
+            float up = v - row * course;
+            float odd = mod(row + materialParams.bond.x, 2.0);
+            float halves = clay ? max(1.0, floor((b - a) / (block * 0.5) + 0.5)) : 0.0;
+            float pitch = clay ? (b - a) / halves : block * 0.5;
+            float s = clay ? (u - a) / pitch : u / pitch;
+            float number = floor((s + odd) * 0.5);
+            float along = fract((s + odd) * 0.5) * 2.0 * pitch;
+            float head = min(along, 2.0 * pitch - along);
+            if (clay) head = min(head, 9.0);
+            float bed = min(up, course - up);
+            float id = hash2(vec2(number + a * 7.0, row + materialParams.wall.x * 3.0 + materialParams.wall.y));
+            float id2 = hash2(vec2(row * 3.7 + number, number * 1.3 + 5.0));
+
+            float bedFace = joint(bed, 0.017, px, course);
+            float headFace = joint(head, 0.011, px, pitch * 2.0);
+            float face = bedFace * headFace;
+            vec3 fired = mix(vec3(0.52, 0.170, 0.058), vec3(0.76, 0.315, 0.120), id);
+            fired = mix(fired, vec3(0.40, 0.118, 0.046), step(0.86, id2) * 0.75);
+            vec3 cement = mix(vec3(0.27, 0.265, 0.255), vec3(0.40, 0.39, 0.37), id);
+            vec3 unit = clay ? fired : cement;
+            vec3 mortar = clay ? vec3(0.60, 0.545, 0.47) : vec3(0.47, 0.45, 0.42);
+            unit *= 0.86 + 0.28 * grain.b;
+            unit *= 0.92 + 0.16 * broad.b;
+            if (cap > 0.5) {
+                // The cut: rows of chambers between thin walls of clay, mortar only between the blocks.
+                float deepIn = thick * 0.5 - abs(w);
+                vec2 cells = vec2(along / 0.047, w / 0.0385 + 0.5 * mod(floor(along / 0.047), 2.0));
+                vec2 f = abs(fract(cells) - 0.5) * vec2(0.047, 0.0385);
+                float wallThick = 0.0045;
+                float open = smoothstep(wallThick, wallThick + 0.004 + px, 0.0235 - f.x) * smoothstep(wallThick, wallThick + 0.004 + px, 0.01925 - f.y);
+                open *= smoothstep(0.012, 0.020, deepIn) * smoothstep(0.014, 0.022, head);
+                open = mix(open, 0.46, smoothstep(0.012, 0.045, px)) * (clay ? 1.0 : 0.0);
+                base = mix(mortar, mix(unit * 1.06, vec3(0.095, 0.028, 0.012), open), headFace);
+                cavity = 1.0 - 0.55 * open;
+            } else {
+                // The clay is combed: fine upright grooves, seen only from near.
+                float fine = 1.0 - smoothstep(0.0025, 0.007, px);
+                float comb = end_ > 0.5 ? w / 0.030 : along / 0.0155;
+                unit *= 1.0 - (clay ? 0.16 : 0.0) * fine * (0.5 + 0.5 * cos(comb * 6.2832));
+                if (end_ > 0.5) unit *= 0.9 + 0.1 * cos(w / 0.055 * 6.2832) * (1.0 - smoothstep(0.01, 0.03, px));
+                float headUse = end_ > 0.5 ? 1.0 : headFace;
+                face = bedFace * headUse;
+                base = mix(mortar * (0.86 + 0.28 * grain.b), unit, face);
+                // Struck joints: the block's edge is worn round, the mortar lies back and holds the shade.
+                float soft = 1.0 - smoothstep(0.006, 0.024, px);
+                float edgeUp = (1.0 - smoothstep(0.009, 0.024, bed)) * sign(up - course * 0.5);
+                float edgeSide = end_ > 0.5 ? 0.0 : (1.0 - smoothstep(0.006, 0.019, head)) * sign(along - pitch);
+                slope -= (upward * edgeUp + across * edgeSide) * 0.62 * soft;
+                cavity = mix(1.0, 0.72 + 0.28 * face, soft);
+                slope += grainSlope * 0.20;
+                // Mortar squeezed out and wiped: a little of it on the blocks along the bed.
+                base = mix(base, mortar, 0.30 * face * smoothstep(0.045, 0.012, bed) * smoothstep(0.55, 0.8, grain.b));
+            }
+            if (lintel > 0.5 && cap < 0.5) {
+                base = vec3(0.45, 0.43, 0.40) * (0.86 + 0.28 * grain.b);
+                slope = grainSlope * 0.22;
+                cavity = 1.0;
+            }
+            rough = 0.93;
+        } else if (code < 1.5) {
+            // --- plaster, still grey: drawn up with a float, drying in clouds ------------------------------------------
+            float dry = smoothstep(0.25, 0.75, broad.b + (grain.b - 0.5) * 0.25);
+            base = mix(vec3(0.405, 0.365, 0.315), vec3(0.60, 0.555, 0.485), dry) * (0.93 + 0.14 * grain.b);
+            slope = grainSlope * 0.26 + (across * (broad.r - 0.5) + upward * (broad.g - 0.5)) * 0.20;
+        } else if (code < 2.5) {
+            // --- plasterboard: sheets 120 cm wide, taped joints, screws every 25 cm along studs 60 cm apart ------------
+            float t = end_ > 0.5 ? w : u;
+            float sheet = abs(fract(t / 1.2) - 0.5) * 1.2;
+            float seam = 0.6 - sheet;
+            float tape = 1.0 - smoothstep(0.045, 0.062 + px, seam);
+            float line = 1.0 - joint(seam, 0.004, px, 1.2);
+            float butt = 1.0 - smoothstep(0.045, 0.062 + px, abs(v - 2.0));
+            float stud = abs(fract(t / 0.6 + 0.5) - 0.5) * 0.6;
+            stud = min(stud, abs(seam - 0.015));
+            float screwUp = abs(fract(v / 0.25) - 0.5) * 0.25;
+            float dot_ = 1.0 - smoothstep(0.011, 0.017 + px, length(vec2(stud, screwUp)));
+            dot_ *= 1.0 - smoothstep(0.015, 0.05, px);
+            base = vec3(0.63, 0.645, 0.625) * (0.95 + 0.06 * grain.b);
+            vec3 filler = vec3(0.80, 0.785, 0.745) * (0.95 + 0.08 * grain.b);
+            base = mix(base, filler, max(max(tape, butt), dot_));
+            base *= 1.0 - 0.16 * line;
+            slope = grainSlope * 0.03;
+            rough = 0.86;
+        } else if (code < 3.5) {
+            // --- gładź: a smooth, warm off-white with the last long strokes in it --------------------------------------
+            base = vec3(0.80, 0.765, 0.70) * (0.965 + 0.05 * broad.b + 0.02 * grain.b);
+            slope = (across * (broad.r - 0.5) + upward * (broad.g - 0.5)) * 0.09 + grainSlope * 0.018;
+            rough = 0.72;
+        } else if (code < 4.5) {
+            base = materialParams.baseColor.rgb * (0.985 + 0.03 * grain.b);
+            rough = materialParams.roughness;
+            refl = materialParams.reflectance;
+            slope = grainSlope * 0.03;
+        } else if (code < 6.5) {
+            // --- insulation: boards 100 × 50 cm in bond, each held by dowels --------------------------------------------
+            float t = end_ > 0.5 ? w : u;
+            float row = floor(v / 0.5);
+            float up = v - row * 0.5;
+            float x = fract(t + 0.5 * mod(row, 2.0));
+            float edge = min(min(up, 0.5 - up), min(x, 1.0 - x));
+            float gap = joint(edge, 0.006, px, 0.5);
+            float dowel = min(length(vec2(min(x, 1.0 - x), min(up, 0.5 - up))), length(vec2(x - 0.5, up - 0.25)));
+            float disc = 1.0 - smoothstep(0.028, 0.034 + px, dowel);
+            base = mix(vec3(0.74, 0.76, 0.775), vec3(0.83, 0.835, 0.835), hash2(vec2(row, floor(t + 0.5 * mod(row, 2.0)))));
+            base *= 0.95 + 0.07 * grain.b;
+            base = mix(base, vec3(0.90, 0.885, 0.84), disc);
+            base *= mix(0.62, 1.0, gap);
+            slope = grainSlope * 0.05;
+            rough = 0.85;
+        } else {
+            // --- concrete: clouds, pores, and the boards of the formwork on its sides -----------------------------------
+            base = mix(vec3(0.33, 0.325, 0.31), vec3(0.52, 0.505, 0.475), smoothstep(0.2, 0.8, broad.b)) * (0.9 + 0.2 * grain.b);
+            if (cap < 0.5) {
+                float plank = floor(p.y / 0.13);
+                base *= 0.94 + 0.09 * hash2(vec2(plank, 3.0));
+                base *= 1.0 - 0.20 * (1.0 - joint(abs(fract(p.y / 0.13) - 0.5) * -0.13 + 0.065, 0.006, px, 0.13));
+            }
+            base *= 1.0 - 0.35 * smoothstep(0.86, 0.95, grain.a);
+            slope = grainSlope * 0.17;
+            rough = 0.88;
+        }
+
+        if (materialParams.stylize.x > 0.0) {
+            float h = clamp(p.y / max(materialParams.stylize.w, 1.0), 0.0, 1.0);
+            base *= mix(1.0 - 0.20 * materialParams.stylize.x, 1.0 + 0.05 * materialParams.stylize.x, smoothstep(0.0, 1.0, h));
+            base *= 1.0 + materialParams.stylize.z * (broad.b - 0.5) * 2.0;
+        }
+        base = mix(base, materialParams.plain.rgb * (0.88 + 0.24 * dot(base, vec3(0.333))), materialParams.plain.a);
+
+        vec3 bent = normalize(n - (slope - n * dot(slope, n)) * (1.0 - materialParams.plain.a));
+        material.normal = normalize(bent * getWorldTangentFrame());
+        prepareMaterial(material);
+        material.baseColor = vec4(base, 1.0);
+        material.roughness = rough;
+        material.metallic = 0.0;
+        material.reflectance = refl;
+        material.ambientOcclusion = cavity;
+        material.emissive = vec4(materialParams.emissive, 0.0);
+    }
+}

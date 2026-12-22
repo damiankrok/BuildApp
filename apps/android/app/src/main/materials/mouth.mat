@@ -1,0 +1,16 @@
+// The lid over an open pit (`presentation.BuildSite`). It draws nothing and writes only depth: laid after the pit and
+// before everything else, it keeps the ground, the lawn and the rock under them out of the hole, whatever they are.
+material {
+    name : mouth,
+    shadingModel : unlit,
+    blending : opaque,
+    culling : back,
+    colorWrite : false,
+    depthWrite : true
+}
+
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+    }
+}

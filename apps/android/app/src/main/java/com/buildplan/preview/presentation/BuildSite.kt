@@ -1,0 +1,376 @@
+package com.buildplan.preview.presentation
+
+import com.buildplan.preview.math.Bounds
+import com.buildplan.preview.math.Vec3
+import com.buildplan.preview.scene.ModelScene
+import com.buildplan.preview.scene.TangentFrames
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
+
+/**
+ * OWNER (1415): what there is before there is a house. "Jak mam zapłacone wykopanie ławic, to powinien się obrys domu
+ * pojawić jako wycinek 2 metry w głąb ziemi w kształcie obrysu domu; dopiero potem ławice i płyta osobno."
+ *
+ * The bare plot, the pit, the footings, the foundation walls and the ground slab of one scene on one [Plot], in the
+ * render frame. Nothing of it is in the model or says anything about the real foundations: the pit follows the outline
+ * of the ground-floor walls and slabs, the strips run under the outer walls and the thick inner ones, and every
+ * measure not read from the scene is a DISPLAY ASSUMPTION named below.
+ *
+ * The pit is not cut out of the lawn's mesh. [mouth] is a lid nobody sees: drawn after the pit and before everything
+ * else, it writes only depth, so ground, grass and the island's rock behind it are not drawn and the pit is. The hole
+ * is real to the eye from every side, and the same one works in any look and over any ground.
+ *
+ * Made once per plot off the UI thread, buffers included.
+ */
+internal class BuildSite private constructor(
+    /** The earth of the whole plot with its clods and its tufts of grass. */
+    val ground: Mesh,
+    val pit: Mesh?,
+    val mouth: Mesh?,
+    /** What was dug out, beside the pit; null where the plot has no room for it. */
+    val heap: Mesh?,
+    val footings: Mesh?,
+    val foundation: Mesh?,
+    /** For a scene that has no ground slab of its own. */
+    val slab: Mesh?,
+    val groundY: Double,
+    val floorY: Double,
+    val footingTop: Double,
+    val slabBottom: Double,
+    /** The edge of the pit at the surface. */
+    internal val edges: List<List<Vec3>>,
+) {
+    val meshes get() = listOfNotNull(ground, pit, mouth, heap, footings, foundation, slab)
+    val triangleCount get() = meshes.sumOf { it.indexCount / 3 }
+
+    /** One draw, ready for the card: position, tangent frame and four bytes the material reads. */
+    class Mesh(val positions: FloatArray, normals: FloatArray, marks: ByteArray, indices: IntArray) {
+        val vertexCount = positions.size / 3
+        val indexCount = indices.size
+        val bounds: Bounds
+        val vertices: ByteBuffer = ByteBuffer.allocateDirect(vertexCount * STRIDE).order(ByteOrder.nativeOrder())
+        val triangles: ByteBuffer = ByteBuffer.allocateDirect(indexCount * 4).order(ByteOrder.nativeOrder())
+
+        init {
+            var box = Bounds.EMPTY
+            for (v in 0 until vertexCount) {
+                val p = Vec3(positions[v * 3].toDouble(), positions[v * 3 + 1].toDouble(), positions[v * 3 + 2].toDouble())
+                box = box.union(Bounds.around(p))
+                for (c in 0..2) vertices.putFloat(positions[v * 3 + c])
+                val q = TangentFrames.fromNormal(Vec3(normals[v * 3].toDouble(), normals[v * 3 + 1].toDouble(), normals[v * 3 + 2].toDouble()).normalized())
+                for (c in 0..3) vertices.putShort((q[c] * 32767f).toInt().toShort())
+                vertices.put(marks, v * 4, 4)
+            }
+            vertices.rewind()
+            triangles.asIntBuffer().put(indices)
+            bounds = box
+        }
+
+        companion object { const val STRIDE = 24 }
+    }
+
+    /** Marks: grass, how loose the earth is (no furrows), light that reaches it, its own tone. */
+    private class Builder {
+        val positions = ArrayList<Float>(); val normals = ArrayList<Float>(); val marks = ArrayList<Byte>(); val indices = ArrayList<Int>()
+        val size get() = positions.size / 3
+
+        fun vertex(p: Vec3, n: Vec3, grass: Double = 0.0, loose: Double = 0.0, light: Double = 1.0, tone: Double = 0.5): Int {
+            positions += p.x.toFloat(); positions += p.y.toFloat(); positions += p.z.toFloat()
+            normals += n.x.toFloat(); normals += n.y.toFloat(); normals += n.z.toFloat()
+            for (m in doubleArrayOf(grass, loose, light, tone)) marks += (m.coerceIn(0.0, 1.0) * 255 + 0.5).toInt().toByte()
+            return size - 1
+        }
+
+        fun triangle(a: Int, b: Int, c: Int) { indices += a; indices += b; indices += c }
+
+        fun quad(a: Vec3, b: Vec3, c: Vec3, d: Vec3) {
+            val n = ((b - a) cross (c - a)).normalized()
+            val i = vertex(a, n); vertex(b, n); vertex(c, n); vertex(d, n)
+            triangle(i, i + 1, i + 2); triangle(i, i + 2, i + 3)
+        }
+
+        /** A block along (dx, dz) from its middle line, without its underside. */
+        fun box(ax: Double, az: Double, dx: Double, dz: Double, from: Double, to: Double, half: Double, y0: Double, y1: Double) {
+            fun at(u: Double, v: Double, y: Double) = Vec3(ax + dx * u - dz * v, y, az + dz * u + dx * v)
+            val s = doubleArrayOf(from, to, to, from); val w = doubleArrayOf(-half, -half, half, half)
+            for (i in 0..3) { val j = (i + 1) % 4; quad(at(s[j], w[j], y0), at(s[i], w[i], y0), at(s[i], w[i], y1), at(s[j], w[j], y1)) }
+            quad(at(s[0], w[0], y1), at(s[3], w[3], y1), at(s[2], w[2], y1), at(s[1], w[1], y1))
+        }
+
+        /** Smooth normals over the vertices from [first] on, from the triangles that share them. */
+        fun smooth(first: Int, from: Int) {
+            val sum = Array(size - first) { Vec3.ZERO }
+            fun p(i: Int) = Vec3(positions[i * 3].toDouble(), positions[i * 3 + 1].toDouble(), positions[i * 3 + 2].toDouble())
+            for (t in from until indices.size step 3) {
+                val a = indices[t]; val b = indices[t + 1]; val c = indices[t + 2]
+                val n = (p(b) - p(a)) cross (p(c) - p(a))
+                for (v in intArrayOf(a, b, c)) if (v >= first) sum[v - first] = sum[v - first] + n
+            }
+            for (i in sum.indices) {
+                val n = sum[i].takeIf { it.length > 1e-12 }?.normalized() ?: Vec3.UP
+                val v = (first + i) * 3
+                normals[v] = n.x.toFloat(); normals[v + 1] = n.y.toFloat(); normals[v + 2] = n.z.toFloat()
+            }
+        }
+
+        fun build(): Mesh? = if (indices.isEmpty()) null else
+            Mesh(positions.toFloatArray(), normals.toFloatArray(), marks.toByteArray(), indices.toIntArray())
+    }
+
+    companion object {
+        /** DISPLAY ASSUMPTIONS, metres. The depth is the owner's own word. */
+        const val DEPTH = 2.0
+        const val STRIP_WIDTH = 0.60
+        const val STRIP_HEIGHT = 0.40
+        private const val WORKING_SPACE = 0.95
+        private const val SLOPE = 0.38
+        private const val SLAB = 0.28
+        private const val LEAST_BEARING = 0.165
+        private const val STEP = 0.10
+        private const val CLODS = 340
+        private const val TUFTS = 46
+
+        fun of(scene: ModelScene, plot: Plot, scenery: Scenery): BuildSite {
+            val b = scene.bounds
+            val cx = scenery.centreX; val cz = scenery.centreZ
+            val groundY = Plot.grade(scene)
+            val frames = WallFrame.all(scene)
+            val onGround = scene.objects.filter { it.hasGeometry && it.levelId == scene.groundLevelId }
+            val walls = onGround.filter { o -> frames[o.id]?.let { it.base < groundY + 0.6 } == true }
+            // The slab the scene itself lays on the ground, with whatever it carries out of doors left aside.
+            val slabs = onGround.filter { o -> o.kind == "slab" && o.bounds.max.y < groundY + 0.35 }
+
+            val mask = PlanMask.over(b.min.x, b.min.z, b.max.x, b.max.z, 2.4, STEP)
+            for (o in walls + slabs) mask.add(o)
+            for (o in onGround) if (o.kind == "room") mask.add(o)
+            mask.close(0.35)
+            val house = mask.signed()
+            // How far each cell lies inside the plot.
+            val ring = plot.outline()
+            fun within(x: Double, z: Double): Double {
+                val px = x - cx; val pz = z - cz
+                var near = Double.MAX_VALUE
+                for (i in ring.indices) {
+                    val p = ring[i]; val q = ring[(i + 1) % ring.size]
+                    val ex = q.x - p.x; val ez = q.z - p.z
+                    val t = (((px - p.x) * ex + (pz - p.z) * ez) / (ex * ex + ez * ez).coerceAtLeast(1e-9)).coerceIn(0.0, 1.0)
+                    near = min(near, hypot(px - p.x - ex * t, pz - p.z - ez * t))
+                }
+                return if (plot.inside(px, pz)) near else -near
+            }
+            // The working space round the walls, less where the fence stands closer than that.
+            val dug = FloatArray(house.size) { c ->
+                val d = house[c] - WORKING_SPACE
+                if (d > 0.6) d.toFloat()
+                else max(d, 0.14 - within(mask.x(c % mask.nx), mask.z(c / mask.nx))).toFloat()
+            }
+            val edges = mask.outlines(dug).filter { PlanMask.area(it) > 4.0 }.map { rounded(PlanMask.even(it, 0.32)) }
+
+            val floorY = groundY - DEPTH
+            val pit = Builder(); val mouth = Builder()
+            for (edge in edges) dig(edge, groundY, pit, mouth) { x, z -> mask.at(house, x, z) }
+
+            // The strips and the walls on them.
+            val slabBottom = slabs.minOfOrNull { it.bounds.min.y } ?: ((walls.minOfOrNull { frames.getValue(it.id).base } ?: groundY) - SLAB)
+            val footingTop = floorY + STRIP_HEIGHT
+            val strips = Builder(); val stems = Builder()
+            for (w in walls.map { frames.getValue(it.id) }) {
+                if (!w.exterior && w.thickness < LEAST_BEARING || w.length < 0.4 || w.base > groundY + 0.35) continue
+                val stem = min(w.thickness, if (w.thickness > 0.4) 0.30 else 0.25) / 2
+                val half = max(STRIP_WIDTH, w.thickness + 0.2) / 2
+                // Every strip goes on past its wall by its own half, so the corners are filled.
+                strips.box(w.originX, w.originZ, w.dirX, w.dirZ, w.thickness / 2 - half, w.length - w.thickness / 2 + half, half, floorY - 0.05, footingTop)
+                stems.box(w.originX, w.originZ, w.dirX, w.dirZ, w.thickness / 2 - stem, w.length - w.thickness / 2 + stem, stem, footingTop, slabBottom)
+            }
+
+            val slab = if (slabs.isNotEmpty()) null else Builder().also { s ->
+                val top = slabBottom + SLAB - 0.004
+                for (o in mask.outlines(house)) {
+                    val r = PlanMask.simple(o, 0.09)
+                    if (r.size < 3) continue
+                    for (i in r.indices) { val q = r[(i + 1) % r.size]; s.quad(q.at(slabBottom), r[i].at(slabBottom), r[i].at(top), q.at(top)) }
+                    s.sheet(r.map { it.at(top) })
+                }
+            }.build()
+
+            val ground = Builder()
+            earth(ground, ring.map { Vec3(it.x + cx, groundY, it.z + cz) }, groundY)
+            val trees = scenery.items.filter { it.kind == SceneryKind.TREE }.mapNotNull { it.motion as? SceneryMotion.Sway }
+            val drive = Plot.driveway(scene, plot)
+            val piles = ArrayList<Pair<Vec3, Double>>()
+            val heap = heap(plot, cx, cz, groundY, piles) { x, z, r ->
+                mask.at(house, x, z) > r + WORKING_SPACE + 0.35 && within(x, z) > r + 0.35 && trees.none { hypot(it.x - x, it.z - z) < r + 0.7 } &&
+                    (drive?.distanceTo(x, z) ?: 99.0) > r + 1.7 && (scenery.path?.distanceTo(x, z) ?: 99.0) > r + 0.8
+            }
+            scatter(ground, plot, cx, cz, groundY) { x, z -> mask.at(house, x, z) > WORKING_SPACE + 0.35 && piles.none { hypot(it.first.x - x, it.first.z - z) < it.second } }
+            return BuildSite(requireNotNull(ground.build()), pit.build(), mouth.build(), heap, strips.build(), stems.build(), slab,
+                groundY, floorY, footingTop, slabBottom, edges)
+        }
+
+        private fun Vec3.at(y: Double) = Vec3(x, y, z)
+
+        /** An even ring with its corners worn. */
+        private fun rounded(ring: List<Vec3>): List<Vec3> {
+            var r = ring
+            repeat(2) { r = r.indices.map { i -> r[i] * 0.5 + (r[(i + r.size - 1) % r.size] + r[(i + 1) % r.size]) * 0.25 } }
+            return r
+        }
+
+        /** A flat or nearly flat polygon, looking up. */
+        private fun Builder.sheet(ring: List<Vec3>, light: Double = 1.0, loose: Double = 0.0) {
+            val first = size
+            for (p in ring) vertex(p, Vec3.UP, light = light, loose = loose)
+            val faces = try { SceneryShapes.triangles(ring) } catch (e: IllegalStateException) {
+                // A worn edge that touches itself: a fan from the middle covers it all the same.
+                val middle = ring.fold(Vec3.ZERO, Vec3::plus) * (1.0 / ring.size)
+                val m = vertex(middle, Vec3.UP, light = light, loose = loose)
+                for (i in ring.indices) triangle(first + (i + 1) % ring.size, first + i, m)
+                return
+            }
+            // `triangles` turns from x to z, which seen from above is clockwise: turned over to look up.
+            for ((a, b, c) in faces) triangle(first + a, first + c, first + b)
+        }
+
+        /** One pit: a worn lip, walls of earth falling in at a slope with ledges, and a level floor. */
+        private fun dig(edge: List<Vec3>, groundY: Double, pit: Builder, mouth: Builder, house: (Double, Double) -> Double) {
+            val n = edge.size
+            val out = List(n) { i ->
+                val d = edge[(i + 1) % n] - edge[(i + n - 1) % n]
+                // The ring turns from x to z, so its outside is on its (dz, −dx) hand.
+                Vec3(d.z, 0.0, -d.x).normalized()
+            }
+            val rows = doubleArrayOf(0.0, 0.05, 0.13, 0.24, 0.36, 0.48, 0.61, 0.74, 0.87, 0.955, 1.0)
+            val first = pit.size; val from = pit.indices.size
+            fun crest(p: Vec3) = 0.055 + 0.035 * PlanMask.lumps(p.x * 1.7, 3.0, p.z * 1.7)
+            // The lip: spilled earth lying on the ground outside, up to the crest.
+            for ((i, p) in edge.withIndex()) {
+                val q = p + out[i] * (0.30 + 0.12 * PlanMask.lumps(p.x * 1.3, 8.0, p.z * 1.3))
+                pit.vertex(q.at(groundY - 0.015), Vec3.UP, loose = 1.0, tone = 0.55)
+            }
+            for ((r, t) in rows.withIndex()) for ((i, p) in edge.withIndex()) {
+                // Never undercuts the wall above and stops short of it where the fence leaves no room.
+                val room = (house(p.x, p.z) - 0.16).coerceAtLeast(0.0)
+                val ledge = 0.06 * sin(t * PI) * PlanMask.lumps(p.x * 0.9, t * 5.0, p.z * 0.9)
+                val inset = min(SLOPE * (0.75 * t + 0.25 * t * t), room * t) + if (r == 0) 0.0 else min(ledge, room * 0.3)
+                val y = if (r == 0) crest(p) else -DEPTH * t + 0.05 * sin(t * PI) * PlanMask.lumps(p.x * 1.1, 11.0 + t * 4, p.z * 1.1)
+                pit.vertex((p - out[i] * inset).at(groundY + y), Vec3.UP, loose = 1.0, light = 1.0 - 0.38 * t * t, tone = 0.5 + 0.3 * PlanMask.lumps(p.x * 2.3, t * 9, p.z * 2.3))
+            }
+            for (r in 0 until rows.size) for (i in 0 until n) {
+                val j = (i + 1) % n
+                val a = first + r * n + i; val b = first + r * n + j; val c = a + n; val d = b + n
+                pit.triangle(a, b, d); pit.triangle(a, d, c)
+            }
+            pit.smooth(first, from)
+            val last = first + rows.size * n
+            pit.sheet(List(n) { i -> Vec3(pit.positions[(last + i) * 3].toDouble(), groundY - DEPTH, pit.positions[(last + i) * 3 + 2].toDouble()) }, light = 0.72, loose = 1.0)
+            mouth.sheet(edge.map { it.at(groundY + crest(it)) })
+        }
+
+        /** The plot itself: earth to its edge and down its side. */
+        private fun earth(out: Builder, ring: List<Vec3>, y: Double) {
+            out.sheet(ring)
+            for (i in ring.indices) {
+                val p = ring[i]; val q = ring[(i + 1) % ring.size]
+                out.quad(p.at(y), q.at(y), q.at(y - Scenery.BASE_THICK_M), p.at(y - Scenery.BASE_THICK_M))
+            }
+        }
+
+        private fun heap(plot: Plot, cx: Double, cz: Double, y: Double, piles: MutableList<Pair<Vec3, Double>>, free: (Double, Double, Double) -> Boolean): Mesh? {
+            val out = Builder()
+            for (size in doubleArrayOf(2.7, 2.2, 1.7, 1.25)) {
+                if (piles.size == 2) break
+                val places = ArrayList<Vec3>()
+                var x = -plot.west
+                while (x < plot.east) {
+                    var z = -plot.rear
+                    while (z < plot.front) {
+                        if (free(x + cx, z + cz, size) && piles.none { hypot(it.first.x - x - cx, it.first.z - z - cz) < it.second + size + 0.4 }) places += Vec3(x + cx, y, z + cz)
+                        z += 0.45
+                    }
+                    x += 0.45
+                }
+                // Beside the house towards its back: where it hides least of what is being built.
+                val at = places.minByOrNull { hypot(it.x - cx, it.z - cz) + 0.35 * (it.z - cz) } ?: continue
+                piles += at to size
+                mound(out, at, size)
+            }
+            return out.build()
+        }
+
+        private fun mound(out: Builder, at: Vec3, size: Double) {
+            val first = out.size; val from = out.indices.size
+            val rings = 9; val sides = 34
+            out.vertex(at + Vec3(0.0, 0.5 * size, 0.0), Vec3.UP, loose = 1.0)
+            for (r in 1..rings) for (i in 0 until sides) {
+                val a = i * 2 * PI / sides
+                val t = r.toDouble() / rings
+                val wide = size * (0.92 + 0.1 * PlanMask.lumps(cos(a) * 1.6 + at.x, 2.0, sin(a) * 1.6 + at.z)) * (if (cos(a) > 0) 1.0 else 0.9)
+                val px = at.x + cos(a) * wide * t; val pz = at.z + sin(a) * wide * t * 0.86
+                val h = 0.5 * size * (1 - t * t * (3 - 2 * t)) + 0.13 * (1 - t) * PlanMask.lumps(px * 1.9, 5.0, pz * 1.9) + 0.05 * PlanMask.lumps(px * 5.0, 5.0, pz * 5.0) * (1 - t * t)
+                out.vertex(Vec3(px, at.y + if (r == rings) -0.02 else max(0.0, h), pz), Vec3.UP, loose = 1.0, light = 1.0 - 0.18 * t * t, tone = 0.5 + 0.3 * PlanMask.lumps(px * 2, 1.0, pz * 2))
+            }
+            for (i in 0 until sides) out.triangle(first, first + 1 + (i + 1) % sides, first + 1 + i)
+            for (r in 0 until rings - 1) for (i in 0 until sides) {
+                val a = first + 1 + r * sides + i; val b = first + 1 + r * sides + (i + 1) % sides
+                out.triangle(a, b, b + sides); out.triangle(a, b + sides, a + sides)
+            }
+            out.smooth(first, from)
+            for (k in 0 until 26) {
+                val a = k * 2.399963; val r = size * (0.45 + 0.62 * Scenery.hash01(k * 5 + 77))
+                val t = r / size
+                clod(out, Vec3(at.x + cos(a) * r, at.y + if (t < 0.9) 0.5 * size * (1 - t * t * (3 - 2 * t)) else 0.0, at.z + sin(a) * r * 0.86), 0.06 + 0.13 * Scenery.hash01(k * 11 + 3), k + 900)
+            }
+        }
+
+        /** Clods over the whole plot, and here and there a tuft of grass that was not ploughed in. */
+        private fun scatter(out: Builder, plot: Plot, cx: Double, cz: Double, y: Double, free: (Double, Double) -> Boolean) {
+            fun place(k: Int): Vec3? {
+                val x = -plot.west + plot.width * ((0.5 + k * 0.7548776662) % 1.0); val z = -plot.rear + plot.depth * ((0.5 + k * 0.5698402909) % 1.0)
+                return if (plot.inside(x, z, 0.35) && free(x + cx, z + cz)) Vec3(x + cx, y, z + cz) else null
+            }
+            for (k in 0 until CLODS) {
+                val h = Scenery.hash01(k * 7 + 5)
+                place(k)?.let { clod(out, it, 0.055 + 0.17 * h * h * h + 0.03 * h, k) }
+            }
+            for (k in 0 until TUFTS) {
+                val at = place(k * 3 + 1000) ?: continue
+                val blades = 9
+                for (j in 0 until blades) {
+                    val a = j * 2.399963 + k; val lean = 0.05 + 0.09 * Scenery.hash01(k * 31 + j); val tall = 0.14 + 0.16 * Scenery.hash01(k * 17 + j * 3)
+                    val foot = at + Vec3(cos(a) * 0.05, -0.01, sin(a) * 0.05); val across = Vec3(-sin(a), 0.0, cos(a)) * 0.022
+                    val tip = foot + Vec3(cos(a) * lean, tall, sin(a) * lean)
+                    val n = Vec3(cos(a) * 0.4, 0.9, sin(a) * 0.4).normalized()
+                    val i = out.vertex(foot - across, n, grass = 1.0, light = 0.6); out.vertex(foot + across, n, grass = 1.0, light = 0.6); out.vertex(tip, n, grass = 1.0)
+                    out.triangle(i, i + 1, i + 2); out.triangle(i, i + 2, i + 1)
+                }
+            }
+        }
+
+        private fun clod(out: Builder, at: Vec3, size: Double, seed: Int) {
+            val first = out.size; val from = out.indices.size
+            val turn = Scenery.hash01(seed * 3 + 1) * PI; val tone = Scenery.hash01(seed * 13 + 2)
+            val flat = 0.55 + 0.3 * Scenery.hash01(seed * 5 + 9)
+            for ((i, d) in BALL.withIndex()) {
+                val r = size * (0.78 + 0.44 * Scenery.hash01(seed * 41 + i))
+                val x = d.x * cos(turn) - d.z * sin(turn); val z = d.x * sin(turn) + d.z * cos(turn)
+                out.vertex(Vec3(at.x + x * r, at.y + (d.y * flat + 0.32) * r, at.z + z * r), Vec3.UP, loose = 1.0, light = if (d.y < -0.2) 0.55 else 1.0, tone = tone)
+            }
+            for (f in FACES.indices step 3) out.triangle(first + FACES[f], first + FACES[f + 1], first + FACES[f + 2])
+            out.smooth(first, from)
+        }
+
+        private val BALL: List<Vec3> = run {
+            val g = (1 + kotlin.math.sqrt(5.0)) / 2
+            listOf(Vec3(-1.0, g, 0.0), Vec3(1.0, g, 0.0), Vec3(-1.0, -g, 0.0), Vec3(1.0, -g, 0.0), Vec3(0.0, -1.0, g), Vec3(0.0, 1.0, g),
+                Vec3(0.0, -1.0, -g), Vec3(0.0, 1.0, -g), Vec3(g, 0.0, -1.0), Vec3(g, 0.0, 1.0), Vec3(-g, 0.0, -1.0), Vec3(-g, 0.0, 1.0)).map { it.normalized() }
+        }
+        private val FACES = intArrayOf(0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11, 1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8,
+            3, 9, 4, 3, 4, 2, 3, 2, 6, 3, 6, 8, 3, 8, 9, 4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1)
+    }
+}
