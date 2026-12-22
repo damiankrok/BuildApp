@@ -48,12 +48,16 @@ class ProgressSession private constructor(
     var cursor: TimelineCursor = TimelineCursor.Now
         private set
 
+    /** What the paid bills say of the house, told by the screens. Read for the picture of `Now`; never saved here. */
+    var costs: BuildEvidence = BuildEvidence.NONE
+
     /** Worker edits never mutate the UI's session. Reuse the immutable projection and the last confirmed state. */
     internal fun forEdit(): ProgressSession = ProgressSession(scene, store, clock, projection).also {
         it.state = state
         it.availability = availability
         it.problem = problem
         it.cursor = cursor
+        it.costs = costs
     }
 
     /** Read this house's record from the store again (an app restart does exactly this). */
@@ -118,10 +122,10 @@ class ProgressSession private constructor(
         }
 
     /** What the 3D shows for the cursor, and how it must be captioned. */
-    val frame: TimelineFrame get() = timeline.frame(cursor, state)
+    val frame: TimelineFrame get() = timeline.frame(cursor, state, costs)
 
     /** The objects standing today by the owner's account, or null (the whole design) while progress is unset. */
-    val actualVisible: Set<String>? get() = timeline.frame(TimelineCursor.Now, state).visible
+    val actualVisible: Set<String>? get() = timeline.frame(TimelineCursor.Now, state, costs).visible
 
     /** The object ids that first stand at a stage: the part of the house a stage adds. */
     fun introducedAt(stage: ConstructionStageKey): Set<String> = projection.introducedAt(stage)

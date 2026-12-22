@@ -168,6 +168,23 @@ class StageProjection(val scene: ModelScene) {
         }
     }
 
+    /**
+     * The objects standing in [state], or null when it is the whole design. The structure is a chain, so what a later
+     * link stands on is there; the facade's own pieces come with the facade and the terraces with the garden.
+     */
+    fun standing(state: BuildState): Set<String>? = if (state.isWhole) null else groups.filterValues { g ->
+        when (g) {
+            ConstructionGroup.BASE_SLAB -> state.structure >= BuildPhase.BASE_SLAB
+            ConstructionGroup.STRUCTURE, ConstructionGroup.SPACES -> state.structure >= BuildPhase.WALLS
+            ConstructionGroup.FLOORS_AND_STAIRS -> state.structure >= BuildPhase.FLOOR_SLAB
+            ConstructionGroup.ROOF -> state.structure >= BuildPhase.ROOF
+            ConstructionGroup.JOINERY -> state.structure >= BuildPhase.JOINERY
+            ConstructionGroup.FACADE -> state.facade == FacadeFinish.DONE
+            ConstructionGroup.EXTERIOR_WORKS -> state.lawn && state.structure >= BuildPhase.WALLS
+            ConstructionGroup.UNMAPPED -> false
+        }
+    }.keys
+
     /** The objects that first stand at exactly this stage. */
     fun introducedAt(stage: ConstructionStageKey): Set<String> = stageOf.filterValues { it == stage }.keys
 }

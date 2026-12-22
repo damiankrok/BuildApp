@@ -31,6 +31,8 @@ data class TimelineFrame(
     /** The stage previewed has no geometry of its own in this model ("Brak osobnej geometrii 3D dla tego etapu"). */
     val stageWithoutGeometry: Boolean,
     val showGarden: Boolean = visible == null,
+    /** How what stands is built and finished ([BuildState]); null for the design itself. */
+    val build: BuildState? = null,
 )
 
 /**
@@ -42,18 +44,19 @@ data class TimelineFrame(
  * so a preview can never leak into what was actually built.
  */
 class ConstructionTimeline(private val projection: StageProjection) {
-    fun frame(cursor: TimelineCursor, progress: ConstructionProgressState?): TimelineFrame = when (cursor) {
+    /** [costs]: what the paid bills say of the house ([BuildEvidence]). It moves `Now` alone, and is never saved. */
+    fun frame(cursor: TimelineCursor, progress: ConstructionProgressState?, costs: BuildEvidence = BuildEvidence.NONE): TimelineFrame = when (cursor) {
         TimelineCursor.Now -> {
-            val unset = progress == null || progress.isUnset
+            val state = BuildState.of(BuildEvidence.of(progress), costs)
+            val visible = state?.let(projection::standing)
             TimelineFrame(
                 cursor = cursor,
-                visible = if (unset || progress == null) null else projection.visibleIds(ConstructionView.Actual(progress)),
+                visible = visible,
                 isPreview = false,
-                progressUnset = unset,
-                showGarden = unset || progress?.stages?.any {
-                    it.stageKey == ConstructionStageKey.GARDEN && it.status != StageStatus.NOT_STARTED
-                } == true,
+                progressUnset = progress == null || progress.isUnset,
+                showGarden = visible == null || state.fence,
                 stageWithoutGeometry = false,
+                build = state.takeIf { visible != null },
             )
         }
         is TimelineCursor.Stage -> TimelineFrame(
@@ -63,6 +66,7 @@ class ConstructionTimeline(private val projection: StageProjection) {
             isPreview = true,
             progressUnset = progress == null || progress.isUnset,
             stageWithoutGeometry = !projection.hasGeometry(cursor.stage),
+            build = if (cursor.stage >= ConstructionStageKey.GARDEN) null else BuildState.of(BuildEvidence.through(cursor.stage)),
         )
         TimelineCursor.Target -> TimelineFrame(
             cursor = cursor,
