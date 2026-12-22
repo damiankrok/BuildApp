@@ -299,12 +299,18 @@ export const BEAM_ADDITION: Addition = {
     const face = nearestFace(m, edit.at, edit.at.y, hostWall(m, edit.host))
     if (!face) return refuse('NOT_EDITABLE', edit.host)
     const over = openingNear(m, face.wall, face.t, edit.at.y)
-    const L = Math.min(num(edit.values, 'length', Math.max(3, (over?.width ?? 0) + 0.4)), face.L)
-    const t = clamp(over?.t ?? face.t, L / 2, face.L - L / 2)
     const y0 = elevationOf(m, face.wall.levelId) + face.wall.baseOffset
     const y = clamp(over ? over.head + height / 2 + 0.05 : edit.at.y, y0 + height / 2, y0 + face.wall.height - height / 2)
     const at = (k: number): LinearSolid['start'] => { const q = add2(add2(face.wall.start, face.u, k), face.n, depth / 2 + 0.002); return { x: r6(q.x), y: r6(y), z: r6(q.z) } }
-    return settled(m, put(mat.model, 'linearSolids', { ...bare, hostId: face.wall.id, start: at(t - L / 2), end: at(t + L / 2) }), [id], { select: id })
+    let why: EditResult = refuse('NO_ROOM', edit.host)
+    // a wall standing out beside it takes some of the length
+    for (const k of [1, 0.85, 0.7, 0.5]) for (const aside of [0, 0.5, -0.5]) {
+      const L = Math.min(num(edit.values, 'length', Math.max(3, (over?.width ?? 0) + 0.4)), face.L) * k
+      const t = clamp((over?.t ?? face.t) + aside, L / 2, face.L - L / 2)
+      why = settled(m, put(mat.model, 'linearSolids', { ...bare, hostId: face.wall.id, start: at(t - L / 2), end: at(t + L / 2) }), [id], { select: id })
+      if (why.ok) return why
+    }
+    return why
   },
 }
 

@@ -53,6 +53,13 @@ export function inTheWay(m: Model, outline: readonly Vec2[], hostId: string, own
   return new Set([...m.chimneys.filter((c) => hit(rectToPolygon(c.footprint))).map((c) => c.id), ...m.roofOpenings.filter((o) => o.roofId === hostId && o.id !== own && o.throughId === undefined && hit(roofOpeningOutline(o))).map((o) => o.id)])
 }
 const middle = (poly: readonly Vec2[]): Vec2 => ({ x: poly.reduce((s, p) => s + p.x / poly.length, 0), z: poly.reduce((s, p) => s + p.z / poly.length, 0) })
+const edgeDistance = (p: Vec2, poly: readonly Vec2[]): number =>
+  Math.min(...poly.map((a, i) => {
+    const b = poly[(i + 1) % poly.length]
+    const L = Math.max(1e-9, len2(sub2(b, a)))
+    const t = clamp(dot2(sub2(p, a), sub2(b, a)) / (L * L), 0, 1)
+    return len2(sub2(p, add2(a, sub2(b, a), t)))
+  }))
 const crossing = (a: readonly Vec2[], b: readonly Vec2[]): boolean =>
   a.some((p, i) => {
     const q = a[(i + 1) % a.length]
@@ -119,7 +126,7 @@ const relId = (d: string, from: string, kind: string, to: string): string => {
 }
 
 /** The dormer laid out again from [spec], under its own ids; a reason when it cannot stand so. */
-export function layDormer(m: Model, d: Dormer, spec: DormerSpec, before = dormerSpec(m, d)): { model: Model } | { refusal: { code: string; target: string } } {
+export function layDormer(m: Model, d: Dormer, spec: DormerSpec, before = dormerSpec(m, d), carried = false): { model: Model } | { refusal: { code: string; target: string } } {
   const roof = localRoof(m, d)
   const front = frontOf(m, d)
   const host = m.roofPlanes.find((p) => p.id === d.hostPlaneIds[0])
@@ -132,7 +139,9 @@ export function layDormer(m: Model, d: Dormer, spec: DormerSpec, before = dormer
   const old = layoutDormer(before)
   const was = old.ok ? old.layout : undefined
   const already = was ? inTheWay(m, was.cutOutline, host.id, d.cutOpeningId) : new Set<string>()
-  for (const id of inTheWay(m, L.cutOutline, host.id, d.cutOpeningId)) if (!already.has(id)) return { refusal: { code: 'OVERLAPS', target: id } }
+  // one that only goes along with its slope may come to graze a stack, as it did in houses that were drawn so
+  const grazed = (id: string): boolean => { const c = carried ? m.chimneys.find((x) => x.id === id) : undefined; return c !== undefined && (!pointInPolygonStrict(middle(rectToPolygon(c.footprint)), L.cutOutline) || edgeDistance(middle(rectToPolygon(c.footprint)), L.cutOutline) < (c.footprint.maxX - c.footprint.minX) / 2) }
+  for (const id of inTheWay(m, L.cutOutline, host.id, d.cutOpeningId)) if (!already.has(id) && !grazed(id)) return { refusal: { code: 'OVERLAPS', target: id } }
   const ids = partIds(d, roof, was, L)
   const look = m.roofPlanes.find((p) => p.id === roof.planeIds[0])?.materialId
   const level = elevationOf(m, front.levelId)
@@ -596,7 +605,7 @@ export function carryDormers(before: Model, draft: Model, slid: ReadonlyMap<stri
     const front = { start: add2(spec.front.start, by), end: add2(spec.front.end, by) }
     const dy = roofPlaneTopAt(is, front.start.x, front.start.z) - roofPlaneTopAt(was, spec.front.start.x, spec.front.start.z)
     const next: DormerSpec = { ...spec, host: is, front, eaveY: spec.eaveY + dy, ...(spec.ridgeY !== undefined ? { ridgeY: spec.ridgeY + dy } : {}), ...(spec.shedPitchDeg !== undefined ? { shedPitchDeg: Math.min(spec.shedPitchDeg, is.pitchDeg - 1) } : {}) }
-    const laid = layDormer(out, d, next, spec)
+    const laid = layDormer(out, d, next, spec, true)
     if ('refusal' in laid) return { refusal: { code: 'ROOF_WOULD_BREAK', target: d.id } }
     out = laid.model
   }

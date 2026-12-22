@@ -73,6 +73,8 @@ export function tried(t: Tally, house: string, m: Model, edit: Edit, must: boole
     return null
   }
   if (!r.ok) {
+    // a spacing between two whole numbers of rafters gives the same rafters
+    if (r.refusal.code === 'NOTHING_CHANGED' && edit.type === 'SET' && 'spacing' in edit.values) return null
     if (must || r.refusal.code === 'INVALID_MODEL' || r.refusal.code === 'INTERNAL') t.wrong.push(`${said}: refused ${JSON.stringify(r.refusal)}`)
     else t.refused++
     return null
