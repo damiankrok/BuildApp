@@ -215,9 +215,11 @@ internal fun ColumnScope.SideChoice(house: HousePhotos, photo: HousePhoto, faces
     val chosen = remember(faces, photo.place) { WallFace.match(faces, photo.place.side, photo.place.roomId, photo.place.facingDeg) }
     Text(stringResource(R.string.photo_side_ask), Modifier.padding(top = Space.s), color = Palette.Ink, style = MaterialTheme.typography.titleSmall)
     FlowRow(Modifier.padding(top = Space.s), horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.s)) {
-        for (f in faces) PillChip(house.faceName(f), f === chosen, {
+        val names = faces.map { house.faceName(it) }
+        // One room on both sides of a wall that ends in it: told apart by number at least.
+        faces.forEachIndexed { i, f -> PillChip(if (names.count { it == names[i] } > 1) "${names[i]} ${names.take(i + 1).count { it == names[i] }}" else names[i], f === chosen, {
             if (f !== chosen) scope.launch { house.photos.rehang(photo.id, photo.place.copy(side = f.side, roomId = f.roomId, facingDeg = f.facingDeg)) }
-        })
+        }) }
     }
 }
 

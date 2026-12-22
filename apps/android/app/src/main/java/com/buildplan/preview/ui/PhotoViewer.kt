@@ -321,13 +321,13 @@ private fun Reading(r: PhotoReading, placed: Boolean, modifier: Modifier) {
             if (PhotoDistance.danger(r)) Caution(stringResource(R.string.photo_line_here, name, PhotoDistance.text(l.distance)))
             else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                 Box(Modifier.size(width = 14.dp, height = 3.dp).background(l.line.kind.colour(), RoundedCornerShape(2.dp)))
-                Text(stringResource(R.string.photo_line_near, name, PhotoDistance.text(l.distance)), color = Palette.Ink, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(stringResource(R.string.photo_line_near, name, PhotoDistance.text(l.distance)), color = Palette.Ink, style = MaterialTheme.typography.bodyMedium, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
         val sure = PhotoDistance.text(r.error)
         Text(
             stringResource(if (r.error >= PhotoRuler.LOST) R.string.photo_error_lost else if (r.loose) R.string.photo_error_loose else if (r.outside) R.string.photo_error_outside else R.string.photo_error, sure),
-            color = if (r.loose) Palette.Error else Palette.InkMuted, style = MaterialTheme.typography.bodySmall)
+            color = if (r.loose) Palette.Error else Palette.InkMuted, style = MaterialTheme.typography.bodySmall, minLines = 2)
     }
 }
 
@@ -370,7 +370,7 @@ internal fun ActionTile(icon: ImageVector, text: String, modifier: Modifier = Mo
         modifier.heightIn(min = Sizes.tile).clip(RoundedCornerShape(Radius.control)).background(Color.White.copy(alpha = if (off == null) 0.06f else 0.025f))
             .clickable(enabled = off == null, role = Role.Button, onClick = onClick)
             .then(if (off != null) Modifier.semantics { disabled(); contentDescription = "$text. $off" } else Modifier)
-            .padding(horizontal = Space.xs, vertical = Space.s),
+            .padding(horizontal = 1.dp, vertical = Space.s),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.xxs),
     ) {
         Icon(icon, null, tint = ink, modifier = Modifier.size(Sizes.icon))

@@ -132,14 +132,15 @@ internal suspend fun PointerInputScope.photoTouch(
                 tap(c.position)
                 if (double != null) {
                     val second = withTimeoutOrNull(viewConfiguration.doubleTapTimeoutMillis) { awaitFirstDown(requireUnconsumed = false) } ?: return@awaitEachGesture
-                    if ((second.position - c.position).getDistance() > slop * 6) return@awaitEachGesture
                     val up = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
                         var e = awaitPointerEvent()
                         while (e.changes.any { it.pressed }) e = awaitPointerEvent()
-                        e
+                        e.changes.first()
                     } ?: return@awaitEachGesture
-                    up.changes.forEach { it.consume() }
-                    double(c.position)
+                    // A second finger that moved on is a swipe; one that touched elsewhere asks about that place.
+                    if ((up.position - second.position).getDistance() > slop) return@awaitEachGesture
+                    up.consume()
+                    if ((second.position - c.position).getDistance() > slop * 6) tap(up.position) else double(c.position)
                 }
             }
             return@awaitEachGesture
