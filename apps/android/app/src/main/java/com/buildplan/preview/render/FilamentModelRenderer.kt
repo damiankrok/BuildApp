@@ -639,7 +639,7 @@ class FilamentModelRenderer(
             // Existing lamps survive a direct floor switch, even when there is no roof animation.
             updateInteriorBrightness()
             val outside = (warm || mode == PresentationMode.DUSK) &&
-                state.construction == null && !state.isIsolating
+                !state.underConstruction && !state.isIsolating
             syncExterior(entities, outside)
         }
 
@@ -856,7 +856,7 @@ class FilamentModelRenderer(
         if (aerial != aerialVolume) lastCamera = null
         aerialVolume = aerial
         val air = atmosphere?.update(island, uploadedScene?.bounds?.radius ?: 1.0, state.weather, clockMs, nowMs) ?: false
-        val building = warming || (state.construction != null && !state.gardenStage)
+        val building = warming || (state.underConstruction && !state.gardenStage)
         val reveal = show && !editing && !building
         val lotChanged = estate?.update(reveal,
             (exteriorOn || (state.gardenStage && (state.presentation == PresentationMode.DUSK ||
@@ -1221,6 +1221,9 @@ class FilamentModelRenderer(
         camera.setShift(frame.filamentShiftX, frame.filamentShiftY)
         return true
     }
+
+    /** The pose the last frame was drawn with: the one asked for, kept above the cloud deck. */
+    internal val drawnPose: OrbitPose? get() = lastCamera?.pose
 
     fun setViewport(width: Int, height: Int) {
         viewportWidth = max(1, width)

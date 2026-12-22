@@ -1,9 +1,7 @@
 package com.buildplan.preview.ui
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -13,136 +11,91 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.buildplan.preview.costs.Money
 import com.buildplan.preview.costs.MoneyText
+import kotlin.math.PI
+import kotlin.math.atan2
+import kotlin.math.hypot
 
-/** Each sector also has a full-height clickable legend row, including the smallest fractions. */
-@Composable
-private fun SpendingRing(slices: List<SpendingSlice>, onSlice: (SpendingSlice) -> Unit, modifier: Modifier) {
-    val tap by rememberUpdatedState(onSlice)
-    val main = slices.first()
-    Box(modifier.clearAndSetSemantics { }.pointerInput(slices) {
-        detectTapGestures { point ->
-            val radius = minOf(size.width, size.height) / 2.0
-            val x = (point.x - size.width / 2.0) / radius
-            val y = (point.y - size.height / 2.0) / radius
-            (if (kotlin.math.hypot(x, y) < INNER_RADIUS) main else slices.hitSlice(x, y))?.let(tap)
-        }
-    }, contentAlignment = Alignment.Center) {
-        Canvas(Modifier.fillMaxSize()) {
-            val width = size.minDimension * (1f - INNER_RADIUS.toFloat()) / 2
-            val start = Offset(width / 2, width / 2)
-            val bounds = Size(size.width - width, size.height - width)
-            var angle = -90f
-            for (slice in slices) {
-                val sweep = (360 * slice.share).toFloat()
-                val gap = if (slices.size == 1) 0f else minOf(2.4f, sweep * 0.12f)
-                drawArc(slice.color, angle + gap / 2, sweep - gap, false, start, bounds, style = Stroke(width))
-                angle += sweep
-            }
-        }
-        Column(Modifier.fillMaxWidth(0.58f), horizontalAlignment = Alignment.CenterHorizontally) {
-            val label = remember(main.share) { percent(main.share) }
-            Text(label, color = glassInk(), style = Measure.inline.copy(fontSize = if (label.length > 4) 20.sp else 25.sp),
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(main.line.shortTitle, color = glassMuted(), style = MaterialTheme.typography.labelSmall,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
+internal const val TOP_SLICES = 5
+internal const val INNER_RADIUS = 0.63
+
+/** Combine the tail only in a pie, and keep it separate from any user-defined category key. */
+internal fun sliceData(lines: List<SpendingLine>, total: Money, other: String): List<SpendingSlice> {
+    if (total.isZero) return emptyList()
+    val grouped = lines.size > TOP_SLICES + 1
+    val visible = if (!grouped) lines else lines.take(TOP_SLICES) + SpendingLine(
+        "remaining", other, Money.sum(lines.drop(TOP_SLICES).map { it.amount }, total.currency), OtherInk,
+    )
+    return visible.mapIndexed { i, line ->
+        SpendingSlice(line, line.amount.minorUnits.toDouble() / total.minorUnits, grouped && i == TOP_SLICES)
     }
 }
 
-@Composable
-internal fun SpendingChart(
-    layout: StatisticsLayout, lines: List<SpendingLine>, slices: List<SpendingSlice>, total: Money,
-    list: LazyListState, expanded: Boolean, onSlice: (SpendingSlice) -> Unit,
-    onOpen: (String) -> Unit, footer: @Composable () -> Unit,
-) {
-    val listMode = layout == StatisticsLayout.LIST
-    val hasTail = slices.lastOrNull()?.grouped == true
-    val visible = remember(lines, slices, expanded, listMode) {
-        when {
-            listMode || !hasTail -> lines
-            expanded -> slices.map { it.line } + lines.drop(TOP_SLICES)
-            else -> slices.map { it.line }
-        }
+/** Clockwise from twelve o'clock, in chart radii. Works in display space or after unprojecting onto a floor. */
+internal fun List<SpendingSlice>.hitSlice(x: Double, y: Double): SpendingSlice? {
+    if (isEmpty() || hypot(x, y) !in INNER_RADIUS..1.0) return null
+    val fraction = (atan2(x, -y) / (2 * PI) + 1.0) % 1.0
+    var end = 0.0
+    for (slice in this) {
+        end += slice.share
+        if (fraction < end) return slice
     }
-    var area by remember { mutableStateOf(IntSize.Zero) }
-    Box(Modifier.fillMaxSize().onSizeChanged { area = it }) {
-        val width = with(LocalDensity.current) { area.width.toDp() }
-        val height = with(LocalDensity.current) { area.height.toDp() }
-        val donut = layout == StatisticsLayout.RING
-        val scale = LocalDensity.current.fontScale
-        val beside = donut && width >= 300.dp && height >= 114.dp && scale < 1.35f
-        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-            if (beside) {
-                val side = minOf(height - 4.dp, width * 0.39f, 182.dp)
-                SpendingRing(slices, onSlice, Modifier.size(side))
-                Spacer(Modifier.width(Space.m))
-            }
-            LazyColumn(Modifier.weight(1f).fillMaxHeight().fadeContentBelowFold(list, 18.dp),
-                state = list, contentPadding = PaddingValues(bottom = Space.s)) {
-                if (donut && !beside) item {
-                    Box(Modifier.fillMaxWidth().padding(vertical = Space.s), contentAlignment = Alignment.Center) {
-                        SpendingRing(slices, onSlice, Modifier.size(minOf(164.dp, width, height * 0.88f)))
-                    }
-                }
-                itemsIndexed(visible, key = { index, line ->
-                    if (!listMode && hasTail && index == TOP_SLICES) "summary" else "cost:" + line.key
-                }) { index, line ->
-                    val tail = !listMode && hasTail && index == TOP_SLICES
-                    val child = !listMode && hasTail && index > TOP_SLICES
-                    val share = line.amount.minorUnits.toDouble() / total.minorUnits
-                    val label = remember(share) { percent(share) }
-                    val compact = beside || width < 338.dp || scale > 1.2f
-                    val color = if (child) OtherInk else line.color
-                    Column(Modifier.fillMaxWidth().clickable(role = Role.Button) {
-                        if (tail) onSlice(slices.last()) else onOpen(line.key)
-                    }.heightIn(min = Sizes.touch).padding(start = if (child) Space.m else 0.dp, top = 5.dp, bottom = 5.dp),
-                        verticalArrangement = Arrangement.Center) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                            if (!listMode) Box(Modifier.size(9.dp).background(color, CircleShape))
-                            Column(Modifier.weight(1f)) {
-                                Text(if (compact && !listMode) line.shortTitle else line.title, color = glassInk(), style = MaterialTheme.typography.bodyMedium,
-                                    maxLines = if (compact) 2 else 3, overflow = TextOverflow.Ellipsis)
-                                if (compact) Text(MoneyText.format(line.amount), color = glassMuted(),
-                                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"))
-                            }
-                            Text(label, color = glassMuted(),
-                                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"))
-                            if (!compact) StatAmount(line.amount)
-                            if (tail || !compact) Icon(
-                                when {
-                                    !tail -> ShellIcons.chevronRight
-                                    expanded -> ShellIcons.chevronUp
-                                    else -> ShellIcons.chevronDown
-                                }, null, tint = glassMuted(), modifier = Modifier.size(14.dp),
-                            )
+    return last()
+}
+
+/** The ring's legend and the breakdown in full: a row for each sector, however thin, with its amount and share. */
+@Composable
+internal fun SpendingLedger(
+    lines: List<SpendingLine>, slices: List<SpendingSlice>, total: Money, expanded: Boolean,
+    onSlice: (SpendingSlice) -> Unit, onOpen: (String) -> Unit, modifier: Modifier = Modifier, footer: @Composable () -> Unit,
+) {
+    val hasTail = slices.lastOrNull()?.grouped == true
+    val visible = remember(lines, slices, expanded) {
+        if (!hasTail) lines else slices.map { it.line } + if (expanded) lines.drop(TOP_SLICES) else emptyList()
+    }
+    val list = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
+    val reduced = LocalMotionPolicy.current.reduced
+    // The tail unfolds under the last row in view: bring it up. Not on the way in, when it was already open.
+    var wasExpanded by remember { mutableStateOf(expanded) }
+    LaunchedEffect(expanded) {
+        if (expanded && !wasExpanded) {
+            if (reduced) list.scrollToItem(TOP_SLICES) else list.animateScrollToItem(TOP_SLICES)
+        }
+        wasExpanded = expanded
+    }
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val narrow = maxWidth / LocalDensity.current.fontScale < 300.dp
+        LazyColumn(Modifier.fillMaxSize().fadeContentBelowFold(list, 18.dp), state = list, contentPadding = PaddingValues(bottom = Space.s)) {
+            itemsIndexed(visible, key = { index, line -> if (hasTail && index == TOP_SLICES) "summary" else "cost:" + line.key }) { index, line ->
+                val tail = hasTail && index == TOP_SLICES
+                val child = hasTail && index > TOP_SLICES
+                val share = remember(line, total) { percent(line.amount.minorUnits.toDouble() / total.minorUnits) }
+                Column(Modifier.fillMaxWidth().clickable(role = Role.Button) { if (tail) onSlice(slices.last()) else onOpen(line.key) }) {
+                    Row(Modifier.heightIn(min = 47.dp).padding(start = if (child) Space.m else 0.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                        Box(Modifier.size(10.dp).background(if (child) OtherInk else line.color, CircleShape))
+                        Column(Modifier.weight(1f)) {
+                            Text(line.shortTitle, color = glassInk(), style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            if (narrow) Text(MoneyText.format(line.amount), color = glassMuted(),
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"))
                         }
-                        if (listMode) {
-                            Spacer(Modifier.height(6.dp))
-                            Box(Modifier.fillMaxWidth().height(5.dp).background(glassLine(), CircleShape)) {
-                                Box(Modifier.fillMaxHeight().fillMaxWidth(share.toFloat().coerceIn(0f, 1f)).background(color, CircleShape))
-                            }
-                        }
+                        Text(share, color = glassMuted(), style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"))
+                        if (!narrow) StatAmount(line.amount)
+                        Icon(when { !tail -> ShellIcons.chevronRight; expanded -> ShellIcons.chevronUp; else -> ShellIcons.chevronDown },
+                            null, tint = glassMuted(), modifier = Modifier.size(14.dp))
                     }
-                    if (!listMode) Box(Modifier.fillMaxWidth().height(1.dp).background(glassLine()))
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(glassLine()))
                 }
-                item { footer() }
             }
+            item { footer() }
         }
     }
 }

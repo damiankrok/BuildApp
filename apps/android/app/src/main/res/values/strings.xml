@@ -964,7 +964,7 @@
     <string name="costs_target_house">Cały dom</string>
     <string name="costs_target_storey">Kondygnacja</string>
     <string name="costs_target_rooms">Pomieszczenia</string>
-    <string name="costs_target_outside">Na zewnątrz</string>
+    <string name="costs_target_outside">Podwórko</string>
     <string name="costs_split_title">Podział kwoty</string>
     <string name="costs_split_equal">Po równo</string>
     <string name="costs_area">%1$s m²</string>
@@ -1031,19 +1031,19 @@
     <string name="stats_part_of">z %1$s</string>
     <string name="stats_no_entries">Brak wpisów w tym zestawieniu</string>
     <string name="stats_milestones">Projekt i stan surowy</string>
-    <string name="stats_layout_model">Model</string>
-    <string name="stats_layout_ring">Koło</string>
-    <string name="stats_layout_list">Lista</string>
-    <string name="stats_previous_room">Poprzednie pomieszczenie</string>
-    <string name="stats_next_room">Następne pomieszczenie</string>
-    <string name="stats_locations">Wybierz piętro lub pokój</string>
-    <string name="stats_room_position">%1$s · %2$d z %3$d</string>
     <string name="stats_floor_shared">W tym wspólne %1$s</string>
-    <string name="stats_floor_caption">Dotknij pokoju na planie</string>
+    <string name="stats_floor_caption">Dotknij podłogi pokoju, aby zobaczyć jego koszty</string>
+    <string name="stats_touch_house">Dotknij piętra domu albo podwórka</string>
+    <string name="stats_touch_wall">Dotknij ściany, aby wrócić do piętra</string>
+    <string name="stats_with_yard">W tym podwórko %1$s</string>
+    <string name="stats_yard_share">Ogród, ogrodzenie i podjazd: %1$s całości</string>
+    <string name="stats_yard_empty">Ogród, ogrodzenie i podjazd liczone osobno</string>
+    <string name="stats_share">%1$s kosztów całości</string>
+    <string name="stats_scope_total">%1$s, %2$s</string>
+    <string name="stats_up_to">Wróć: %1$s</string>
+    <string name="stats_go_to">Pokaż: %1$s</string>
     <string name="stats_grouping">Podziel koszty według</string>
-    <string name="stats_reset_view">Dopasuj model</string>
     <string name="stats_demo_end">Zamknij przykład</string>
-    <string name="stats_exit_picker">Zamknij wybór pomieszczenia</string>
     <string name="stats_title">Statystyki</string>
     <string name="stats_house">Cały dom</string>
     <string name="stats_sample">Dane przykładowe</string>
@@ -1057,7 +1057,6 @@
     <string name="stats_no_stage">Bez etapu</string>
     <string name="stats_other">Pozostałe</string>
     <string name="stats_storey">Poziom %1$d</string>
-    <string name="stats_back">Wstecz w statystykach</string>
     <string name="costs_storey_ground">Parter</string>
     <string name="costs_storey_attic">Poddasze</string>
     <string name="costs_storey_upper">Piętro</string>
@@ -1097,7 +1096,6 @@
         <item quantity="other">%d wpisu</item>
     </plurals>
     <string name="home_spent">Wydano</string>
-    <string name="home_layout">Sposób prezentacji kosztów</string>
     <string name="climate_title">Pogoda i pora dnia</string>
     <string name="climate_close">Zamknij pogodę</string>
     <string name="climate_day">Dzień</string>

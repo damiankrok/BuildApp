@@ -43,7 +43,15 @@ data class ViewerState(
     val gardenStage: Boolean = false,
     /** How what stands is built and finished while the house is not done; null for the design. Read by the renderer alone. */
     val build: com.buildplan.preview.progress.BuildState? = null,
+    /**
+     * [construction] only leaves out what was lifted off a finished house to open a storey: the garden, the lamps and
+     * the season's trimmings stay as round the whole house.
+     */
+    val cutaway: Boolean = false,
 ) {
+    /** The house is being built: its garden and outdoor lamps are not there yet. */
+    val underConstruction: Boolean get() = construction != null && !cutaway
+
     val isIsolating: Boolean get() = isolatedObjectId != null
 
     /**
