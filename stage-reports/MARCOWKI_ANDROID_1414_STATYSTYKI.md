@@ -54,4 +54,17 @@ Przy zmianie miejsca koło przesuwa się po ziemi, a sektory zmieniają kąt i s
 
 ## Sprawdzenie
 
-SPRAWDZENIE_TODO
+- 828 testów JVM: 825 przeszło, 3 pominięte, 0 błędów. Lint: 0 błędów, 44 ostrzeżenia, tyle samo co w 1413. Testy urządzeniowe się kompilują, nie były uruchamiane; `HouseStatisticsNavigationTest` opisuje nowy przebieg.
+- Test liczy rzut kamery dla każdego miejsca (cały dom, podwórko, piętra, pokoje) na trzech rozdzielczościach i dwóch wielkościach pisma: całe koło leży nad panelem.
+- **Emulator (Android 10, wygląd Linie), na wersji sprzed ostatnich poprawek:** dotknięcie kwoty otwiera panel, górne przyciski znikają, wygląd Linie zostaje podczas lotu kamery, dotknięcie dachu otwiera Poddasze, ścieżka, przekrój, suma i koło przechodzą na nowe miejsce.
+- Na emulatorze wykryto i poprawiono, ale już nie obejrzano ponownie: panel zajmował ponad pół okna i ucinał koło; podpisy największych sektorów wypadały, a zostawały małe; komin i rama szczytu zasłaniały pokoje poddasza, przez co dotknięcie podłogi otwierało parter.
+
+**Niesprawdzone na ekranie:** tryb Kinowy, pokój po dotknięciu podłogi, podwórko, powrót ścieżką, zamknięcie, światła nocą, panel w poziomie, TalkBack. Emulator zakończył pracę w trakcie prób (zawieszony wątek procesora).
+
+## Ryzyko i braki
+
+- Płynności nie zmierzono. Na emulatorze klatka trwa sekundy, a okno się zawiesza (`reserveNext failed`), tak jak w 1412 i 1413.
+- Po wyjściu do pulpitu i powrocie (jedyny sposób na odwieszenie okna) obraz 3D był na emulatorze pusty, także na ekranie głównym, poza statystykami. Nie ustalono, czy to emulator, czy błąd wznawiania widoku. Na telefonie trzeba wyjść z aplikacji i wrócić.
+- Koło jest rysowane nad obrazem 3D, więc nie zasłaniają go drzewa ani samochód stojące na trawniku.
+- W wyglądach rysunkowych (np. Linie) nie ma trawnika. Dotknięcie pustego miejsca obok domu w granicach działki też oznacza Podwórko.
+- Granica działki pochodzi z `Plot.reach`. Nieregularna działka z równoległego etapu musi utrzymać tę funkcję.

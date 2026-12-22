@@ -155,4 +155,30 @@ class StatisticsScopeTest {
         assertEquals(to, StatisticsLink.travel(from, to, 1f))
         assertEquals("only upwards", 980f, StatisticsLink.travel(from, to, 0.4f).bottom, 0f)
     }
+
+    @Test
+    fun `in every scope the whole ring lies in the free space over the panel`() {
+        val camera = com.buildplan.preview.camera.OrbitCamera(scene.bounds)
+        val scopes = listOf(StatisticsFocus(), StatisticsFocus(yard = true)) + plan.storeys.flatMap { s ->
+            listOf(StatisticsFocus(s.levelId)) + plan.regionsOn(s.levelId).map { StatisticsFocus(s.levelId, it.id) }
+        }
+        // The emulator, a Galaxy S25 Ultra at its two resolutions, each with three-button navigation.
+        for ((w, h, d) in listOf(Triple(720, 1600, 1.75f), Triple(1440, 3120, 3.75f), Triple(1080, 2340, 2.8125f))) {
+            val chrome = ContentInsets(top = (32 * d).toInt(), bottom = (48 * d).toInt())
+            for (font in listOf(1f, 1.3f)) {
+                val f = StatisticsFrame.of(w.toFloat(), h.toFloat(), chrome, 12 * d, 8 * d, 440 * d, false, d, font)
+                for (focus in scopes) {
+                    val shot = focus.shot(scene, choices, yard)
+                    val span = com.buildplan.preview.camera.ContentFrame.fitSpan(w, h, f.insets)
+                    val pose = camera.frameBox(camera.home(), shot.frame, shot.yawDeg, shot.pitchDeg, span, shot.margin)
+                    val projection = com.buildplan.preview.camera.SceneProjection(camera, pose, w, h, f.insets)
+                    val pie = focus.pie(scene, choices, yard)
+                    for (i in 0 until 24) {
+                        val p = requireNotNull(projection.project(pie.at(i * Math.PI / 12)))
+                        assertTrue("$focus $w font $font: ${p.y} over ${f.panel.top}", p.y in f.insets.top.toFloat()..f.panel.top && p.x in 0f..w.toFloat())
+                    }
+                }
+            }
+        }
+    }
 }
