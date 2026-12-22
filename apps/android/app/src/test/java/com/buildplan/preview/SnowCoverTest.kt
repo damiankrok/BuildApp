@@ -268,7 +268,12 @@ class SnowCoverTest {
             val c = scene.bounds.center
             val ground = cover.parts.single { it.place == SnowPlace.GROUND }
             val d = Drawn(ground, SnowBody.USUAL)
-            for (p in d.at) assertTrue("$p", (0..7).any { plot.inside(p.x - c.x + 0.22 * cos(it * PI / 4), p.z - c.z + 0.22 * sin(it * PI / 4)) })
+            // 1417: to the plot's brow and a lip's width over its roll, a little past the fence.
+            val brow = Brow.of(plot)
+            val reach = brow.roll.max() + 0.12
+            fun ground(x: Double, z: Double) = brow.spans(z).count { it < x } % 2 == 1
+            for (p in d.at) assertTrue("$p", ground(p.x - c.x, p.z - c.z) || (0..15).any { ground(p.x - c.x + reach * cos(it * PI / 8), p.z - c.z + reach * sin(it * PI / 8)) })
+            for ((i, q) in brow.ring.withIndex()) assertNotNull("$q", (q - brow.out[i] * 0.1).let { d.over(it.x + c.x, it.z + c.z) })
             // It reaches every corner of the lawn.
             for (q in plot.outline(0.35)) assertNotNull("$q", d.over(q.x + c.x, q.z + c.z))
             assertTrue(cover.parts.any { it.place == SnowPlace.FENCE })

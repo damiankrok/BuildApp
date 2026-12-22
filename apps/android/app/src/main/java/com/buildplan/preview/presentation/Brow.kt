@@ -60,13 +60,16 @@ internal class Brow private constructor(plot: Plot) {
             Vec3(d.z, 0.0, -d.x).normalized()
         }
         // Evened out, a corner has come in a little: the fence must not lose its ground.
-        val first = outward(r)
-        ring = r.mapIndexed { i, p -> (LEAST - beyond(p.x, p.z)).let { if (it > 0) p + first[i] * it else p } }
+        repeat(3) {
+            val o = outward(r)
+            r = r.mapIndexed { i, p -> (LEAST - beyond(p.x, p.z)).let { if (it > 0) p + o[i] * (it * 1.1) else p } }
+        }
+        ring = r
         var o = outward(ring)
         repeat(2) { o = o.indices.map { i -> (o[i] * 2.0 + o[(i + o.size - 1) % o.size] + o[(i + 1) % o.size]).normalized() } }
         out = o
         roll = DoubleArray(ring.size) { i -> (0.18 + 0.12 * noise(ring[i], 1.1, 21)).coerceIn(0.11, 0.28) }
-        hang = DoubleArray(ring.size) { i -> (HANG + 0.17 * noise(ring[i], 0.6, 22) + 0.17 * (Scenery.hash01(i * 7 + 3) - 0.5)).coerceIn(0.11, 0.52) }
+        hang = DoubleArray(ring.size) { i -> (HANG + 0.18 * noise(ring[i], 0.6, 22) + 0.09 * (Scenery.hash01(i * 7 + 3) - 0.5)).coerceIn(0.11, 0.52) }
     }
 
     val size get() = ring.size

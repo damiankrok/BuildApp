@@ -13,9 +13,9 @@ import kotlin.math.sin
  *
  * The belt begins inside the turf and is led on inwards until it is inside the stone ([foot]), so whatever the stone
  * does, nothing can be seen between them. [earth]: how deep it is at a place; [rock]: how far a point stands outside the
- * stone (negative inside), metres.
+ * stone (negative inside), metres, true to about [sure].
  */
-internal class BrowEarth(brow: Brow, earth: (Float, Float) -> Float, rock: (Float, Float, Float) -> Float) {
+internal class BrowEarth(brow: Brow, earth: (Float, Float) -> Float, private val sure: Float, rock: (Float, Float, Float) -> Float) {
     val foot = FloatArray(brow.size * 3)
     val mesh: WorldMesh
 
@@ -48,20 +48,24 @@ internal class BrowEarth(brow: Brow, earth: (Float, Float) -> Float, rock: (Floa
                 val r = brow.roll[i]; val q = brow.hang[i]; val h = deep[i]
                 val lump = (lumps(brow.ring[i], 1.7, 31f + k * 3) * 0.7 + (Scenery.hash01(i * 13 + k) - 0.5) * 0.6) * min(1.0, h * 4)
                 when (k) {
-                    0 -> brow.at(i, r * 0.72, q * 0.72)
+                    0 -> brow.at(i, r * 0.55, q * 0.55)
                     1 -> brow.at(i, r * 0.62, q + 0.03)
                     2 -> brow.at(i, r * 0.50 + 0.07 * lump, q + 0.05 + 0.32 * h)
                     3 -> brow.at(i, r * 0.20 + 0.10 * lump, q + 0.08 + 0.68 * h)
                     4 -> brow.at(i, -0.06 + 0.05 * lump, q + 0.12 + h * 1.02)
                     else -> {
                         val y = q + 0.18 + h
-                        // Inwards, and if need be a little down, until there is stone round it.
-                        var found = brow.at(i, -LONGEST, y)
-                        search@ for (lower in doubleArrayOf(0.0, 0.2, 0.45)) {
+                        // Inwards and a little down, as short a way as there is to where stone is all round it, or the most of it.
+                        var found = brow.at(i, -LONGEST, y); var way = Double.MAX_VALUE; var most = Float.MAX_VALUE
+                        for (lower in LOWER) {
                             var a = 0.2
-                            while (a <= LONGEST) {
+                            while (a <= LONGEST && a + 1.5 * lower < way) {
                                 val p = brow.at(i, -a, y + lower)
-                                if (rock(p.x.toFloat(), p.y.toFloat(), p.z.toFloat()) < -SUNK) { found = p; break@search }
+                                val x = p.x.toFloat(); val u = p.y.toFloat(); val z = p.z.toFloat()
+                                // The worst of the place and of six round it: at a corner the drawn stone falls short of the measured.
+                                val d = maxOf(maxOf(rock(x, u, z) + 0.7f * sure, rock(x - sure, u, z), rock(x + sure, u, z)), maxOf(rock(x, u, z - sure), rock(x, u, z + sure)), maxOf(rock(x, u - sure, z), rock(x, u + sure, z)))
+                                if (d < -0.4f * sure) { found = p; way = a + 1.5 * lower; most = d }
+                                else if (way == Double.MAX_VALUE && d < most) { found = p; most = d }
                                 a += 0.12
                             }
                         }
@@ -156,9 +160,9 @@ internal class BrowEarth(brow: Brow, earth: (Float, Float) -> Float, rock: (Floa
     private companion object {
         const val ROWS = 6
         const val JOINTS = 4
-        /** How far the belt may be led in before it gives up, and how deep in the stone it has to end. */
+        /** How far in the belt may be led before it gives up, and how much lower than it would end by itself. */
         const val LONGEST = 2.6
-        const val SUNK = 0.10f
+        val LOWER = doubleArrayOf(0.0, 0.15, 0.3, 0.5, 0.75, 1.0)
         // Linear albedo, as the stone's own.
         val DARK = floatArrayOf(0.085f, 0.052f, 0.030f)
         val DRY = floatArrayOf(0.300f, 0.195f, 0.115f)

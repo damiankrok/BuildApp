@@ -203,7 +203,7 @@ internal object FloatingIsland {
             val u = max(0f, h - 2.2f)
             var inset = -0.75f + 0.5f * ramp(0f, 2f, h) + 0.055f * u * u + 0.12f * u
             // Under the brow it stands out as far as the turf does, here a little more and there less.
-            if (brow != null) inset = mix(turned - edge - (0.13f + 0.20f * WorldNoise.value(px * 0.27f, 6f, pz * 0.27f)) / metres, -0.25f, ramp(0.2f, 2.6f, h)) + 0.055f * u * u + 0.12f * u
+            if (brow != null) inset = mix(turned - edge - (0.13f + 0.20f * WorldNoise.value(px * 0.27f, 6f, pz * 0.27f)) / metres, -0.25f, ramp(0.5f, 2.8f, h)) + 0.055f * u * u + 0.12f * u
             var d = (edge + inset) * (1f / sqrt(1f + (0.11f * u) * (0.11f * u)))
             for (k in keels) d = blendMin(d, k.at(px, h, pz), 3.2f)
             // No keel shows through a notch: all of it stays under the lawn.
@@ -263,8 +263,8 @@ internal object FloatingIsland {
                 }
                 val clear = springs.all { o -> hypot(o.x - px, o.z - pz) > o.half + s.half + 1.6f }
                 if (!straight || !open || !clear) continue
-                // Under a brow the roof of the cave needs some stone of its own.
-                if (brow != null && s.below < 3f) s.below += 0.3f
+                // Under a brow, which leaves the rock lower, the cave has a roof thick enough to be whole.
+                if (brow != null && s.below < 3f) s.below += 0.6f
                 s.y = LIP - s.below
                 var into = 0f
                 while (into < 3f && body(px - into * s.ox, s.below, pz - into * s.oz, edgeAt(px - into * s.ox, pz - into * s.oz)) > 0f) into += 0.2f
@@ -293,14 +293,16 @@ internal object FloatingIsland {
             val edge = outside[k * nx + i]
             val turned = past[k * nx + i]
             val h = LIP - y
-            if (edge > 2.6f && turned > 1.6f) 3f else {
+            // What bulges out to the very side of the measured box ends there, closed.
+            val side = brow != null && (i < 2 || k < 2 || i > nx - 3 || k > nz - 3)
+            if (side || edge > 2.6f && turned > 1.6f) 3f else {
                 val b = body(px, max(h, 0f), pz, edge, turned)
                 var d = b
                 if (b < 4.2f && b > -4.8f) {
                     // Beside the lawn the breaks stay small; they grow with depth,
                     val free = ramp(-0.4f, 4.5f, h)
-                    // and no cleft takes the kerb away.
-                    d += min((0.35f + 0.65f * free) * RockForm.relief(px, y, pz, cells[k]), 0.35f + 1.1f * max(0f, h))
+                    // and no cleft takes the kerb away, or the stone from under the plot's own edge.
+                    d += min((0.35f + 0.65f * free) * RockForm.relief(px, y, pz, cells[k]), if (brow == null) 0.35f + 1.1f * max(0f, h) else min(0.35f, 0.25f / metres) + 1.1f * max(0f, h - 0.5f))
                 }
                 if (h > 1f) for (t in teeth) {
                     val dx = px - t.x; val dz = pz - t.z
@@ -322,7 +324,7 @@ internal object FloatingIsland {
                     val sill = max(max(kotlin.math.abs(across) - s.half - 0.55f, kotlin.math.abs(up + 0.65f) - 0.55f), kotlin.math.abs(along + 0.8f) - 1.55f)
                     d = blendMin(d, sill, 0.7f)
                     // ...and the cave above it, arched, deeper in the middle.
-                    val arch = min(s.height, s.below - 0.45f) * (1f - 0.35f * (across / (s.half + 0.4f)) * (across / (s.half + 0.4f)))
+                    val arch = min(s.height, s.below - (if (brow == null) 0.45f else 0.95f)) * (1f - 0.35f * (across / (s.half + 0.4f)) * (across / (s.half + 0.4f)))
                     val cave = max(max(kotlin.math.abs(across) - s.half - 0.1f, if (up > 0.5f * arch) up - arch else -up), -along - 3.2f)
                     d = max(d, -cave)
                 }
@@ -333,7 +335,10 @@ internal object FloatingIsland {
             val px = ox + i * step; val y = low + j * step; val pz = oz + k * step
             val h = LIP - y
             // Nothing breaks into the lawn's own base, and nothing stands above the kerb.
-            max(v + (0.45f + 0.55f * ramp(0f, 3f, h)) * RockForm.blocks(px, y, pz, cells[k]), y - tops[k * nx + i])
+            var broken = (0.45f + 0.55f * ramp(0f, 3f, h)) * RockForm.blocks(px, y, pz, cells[k])
+            // Under the lawn, over a cave or not, the stone stays whole.
+            if (brow != null && past[k * nx + i] < 0.2f) broken = min(broken, 0.10f / metres + 0.6f * max(0f, h - 1.1f))
+            max(v + broken, y - tops[k * nx + i])
         }
         solid.tidy()
         val net = solid.surface()
@@ -392,7 +397,7 @@ internal object FloatingIsland {
                 val under = between(past, pos[v * 3] / metres, pos[v * 3 + 2] / metres) * metres
                 col[v * 4 + 3] *= 1f - 0.5f * ramp(0.32f, 0.10f, under) * ramp(-1.0f, -0.35f, y)
             }
-            val belt = BrowEarth(brow, { x, z -> earth(x / metres, z / metres) }, ::rockAt)
+            val belt = BrowEarth(brow, { x, z -> earth(x / metres, z / metres) }, 0.5f * step * metres, ::rockAt)
             foot = belt.foot
             rock = rock.with(belt.mesh)
         }

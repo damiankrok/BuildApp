@@ -286,7 +286,7 @@ internal class BuildSite private constructor(
         private fun earth(out: Builder, brow: Brow, at: Vec3) {
             val first = out.size
             // Rolling over it crumbles and is no longer trodden.
-            for ((k, row) in brow.rows.withIndex()) for ((i, p) in row.withIndex()) out.vertex(p + at, brow.facing[k][i], loose = min(1.0, k * 0.4), tone = 0.5 + 0.3 * PlanMask.lumps(p.x * 1.3, 4.0, p.z * 1.3))
+            for ((k, row) in brow.rows.withIndex()) for ((i, p) in row.withIndex()) out.vertex(p + at, brow.facing[k][i], loose = min(0.7, k * 0.3), tone = 0.4 + 0.3 * PlanMask.lumps(p.x * 1.3, 4.0, p.z * 1.3))
             for ((a, b, c) in brow.level) out.triangle(first + a, first + c, first + b)
             val n = brow.size
             for (k in 1 until brow.rows.size) for (i in 0 until n) {

@@ -217,9 +217,9 @@ class PlotOutlineTest {
         }
         for (plant in land.planting.plants) assertTrue(p.inside(plant.x, plant.z, 0.79))
         land.path?.let { assertTrue(inside(it.startX + it.dirX*(it.length-0.1), it.startZ + it.dirZ*(it.length-0.1), 0.0)) }
-        val soil = land.items.single { it.kind == SceneryKind.BASE }.meshes.single { it.tone == SceneryTone.SOIL }.positions
-        if (p.irregular) for (corner in p.outline()) assertTrue((soil.indices step 3).any {
-            soil[it] == corner.x.toFloat() && soil[it+2] == corner.z.toFloat() })
+        // The ground runs on past every corner of the plot.
+        val brow = Brow.of(p)
+        for (corner in p.outline()) assertTrue("$corner", brow.spans(corner.z + 1e-6).count { it < corner.x } % 2 == 1)
     }
 
     /** The rock under any plot an owner can draw: whole, clear of the notches, up to the edge and under every piece. */
@@ -227,7 +227,7 @@ class PlotOutlineTest {
         val island = FloatingIsland.build(p, IslandSky.span(p, scene.bounds.radius))
         val rock = island.rock
         IslandChecks.closed(rock)
-        IslandChecks.followsThePlot(rock, p)
+        IslandChecks.followsThePlot(island, p)
         assertTrue("${island.falls.size} falls on $p", island.falls.size >= 3)
         for (f in island.falls) IslandChecks.fallsClear(f, p)
         assertTrue(island.leaves.positions.all(Float::isFinite))
