@@ -295,7 +295,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
 
     init {
         // Up to 1412 a long press on the logo hid the costs and the house list for good. Forget it on every phone.
-        prefs.edit().remove(KEY_GUEST).apply()
+        prefs.edit().remove(KEY_GUEST).remove(KEY_STATISTICS_LAYOUT).apply()
         viewer = viewer.copy(
             grid = prefs.getBoolean(KEY_GRID, false),
             weather = climate.resolved(java.time.Instant.now()),
@@ -1984,6 +1984,9 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         const val KEY_LOOK = "look"
 
         /** The HDR look's effects quality last chosen (`EffectsQuality`). */
+        /** Up to 1413 the statistics had three layouts; now there is one. */
+        const val KEY_STATISTICS_LAYOUT = "statistics.layout"
+
         /** A move between the statistics' scopes that lifts nothing off. */
         private const val STATISTICS_FLIGHT_MS = 560L
         const val KEY_EFFECTS = "effectsQuality"
