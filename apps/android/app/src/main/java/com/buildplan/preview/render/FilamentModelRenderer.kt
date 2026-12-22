@@ -708,6 +708,7 @@ class FilamentModelRenderer(
      */
     internal fun exchange() {
         val next = incoming ?: return
+        val began = System.nanoTime()
         incoming = null
         val old = model ?: return next.drop()
         val change = next.change
@@ -755,7 +756,10 @@ class FilamentModelRenderer(
         lastCamera = null
         diagnostics.modelSwaps += 1
         diagnostics.meshesKept = change.sameMesh.size
+        diagnostics.exchangeMillis = (System.nanoTime() - began) / 1_000_000
         diagnostics.swapMillis = (System.nanoTime() - preparedSince) / 1_000_000
+        android.util.Log.i(RenderDiagnostics.TAG, "house changed: ${change.sameMesh.size} of ${change.scene.renderableObjectIds.size} meshes kept, " +
+            "${change.touched.size} parts new, ${diagnostics.swapMillis} ms to the GPU, ${diagnostics.exchangeMillis} ms in its frame")
     }
 
     private fun dropServices() {
