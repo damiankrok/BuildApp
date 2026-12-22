@@ -47,7 +47,7 @@ class HouseEditorEngineTest {
     private class Program : EngineLauncher {
         val running = ArrayList<Process>()
         override fun launch(events: EngineEvents): EnginePort {
-            val process = ProcessBuilder("node", File(bundle, "main.mjs").path).redirectError(ProcessBuilder.Redirect.DISCARD).start().also { running += it }
+            val process = ProcessBuilder("node", File(bundle, "main.mjs").path).redirectError(ProcessBuilder.Redirect.to(File("/dev/null"))).start().also { running += it }
             thread(isDaemon = true) { process.inputStream.bufferedReader().useLines { all -> all.forEach(events::onLine) }; events.onGone("over") }
             val out = process.outputStream
             return object : EnginePort {
@@ -134,7 +134,7 @@ class HouseEditorEngineTest {
             if (File(bundle, "main.mjs").isFile) return@lazy true
             val script = listOf("../../house-editor/build.mjs", "../house-editor/build.mjs").map(::File).firstOrNull { it.isFile } ?: return@lazy false
             try {
-                ProcessBuilder("node", script.path, "--out", bundle.path).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start().waitFor(60, TimeUnit.SECONDS) &&
+                ProcessBuilder("node", script.path, "--out", bundle.path).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.to(File("/dev/null"))).start().waitFor(60, TimeUnit.SECONDS) &&
                     File(bundle, "main.mjs").isFile
             } catch (e: java.io.IOException) { false }
         }
