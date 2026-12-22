@@ -9,13 +9,13 @@ import kotlin.math.floor
  * The one small picture the building site is drawn with (`materials/soil.mat`, `materials/masonry.mat`): lumps of
  * broken earth of three sizes, tiling every 3.2 m. Red and green are the slope of its surface, blue its height, alpha
  * the tone of each lump. Also the roughness of plaster and concrete, from farther away. Made in code, once, off the UI
- * thread; its smaller levels are averages, so relief fades with distance instead of crawling.
+ * thread; the engine makes its smaller levels, plain averages, so relief fades with distance instead of crawling.
  */
 internal object SiteTextures {
     const val SIZE = 512
     const val METRES = 3.2
 
-    class Picture(val size: Int, val levels: List<ByteBuffer>)
+    class Picture(val size: Int, val pixels: ByteBuffer)
 
     val clumps: Picture by lazy { picture() }
 
@@ -67,7 +67,7 @@ internal object SiteTextures {
         // Slopes from the lumps as they would lie: the tallest about nine centimetres high.
         val metres = 0.090f / (hi - lo)
         val cell = (METRES / n).toFloat()
-        var level = FloatArray(n * n * 4)
+        val level = FloatArray(n * n * 4)
         for (j in 0 until n) for (i in 0 until n) {
             val at = j * n + i
             fun h(a: Int, b: Int) = height[b.mod(n) * n + a.mod(n)]
@@ -76,22 +76,9 @@ internal object SiteTextures {
             level[at * 4 + 2] = ((height[at] - lo) / (hi - lo)).coerceIn(0f, 1f)
             level[at * 4 + 3] = tone[at]
         }
-        val levels = ArrayList<ByteBuffer>()
-        var side = n
-        while (true) {
-            val bytes = ByteBuffer.allocateDirect(side * side * 4).order(ByteOrder.nativeOrder())
-            for (f in level) bytes.put((f * 255f + 0.5f).toInt().toByte())
-            bytes.rewind()
-            levels += bytes
-            if (side == 1) break
-            val half = side / 2
-            val from = level
-            level = FloatArray(half * half * 4) { v ->
-                val c = v % 4; val i = v / 4 % half * 2; val j = v / 4 / half * 2
-                (from[(j * side + i) * 4 + c] + from[(j * side + i + 1) * 4 + c] + from[((j + 1) * side + i) * 4 + c] + from[((j + 1) * side + i + 1) * 4 + c]) / 4
-            }
-            side = half
-        }
-        return Picture(n, levels)
+        val bytes = ByteBuffer.allocateDirect(n * n * 4).order(ByteOrder.nativeOrder())
+        for (f in level) bytes.put((f * 255f + 0.5f).toInt().toByte())
+        bytes.rewind()
+        return Picture(n, bytes)
     }
 }

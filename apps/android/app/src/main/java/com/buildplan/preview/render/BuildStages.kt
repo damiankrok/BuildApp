@@ -47,9 +47,12 @@ internal class BuildStages(private val engine: Engine, private val scene: Scene,
     private fun masonry() = masonry ?: load("materials/masonry.filamat").also { masonry = it }
 
     private fun clumps(): Texture = clumps ?: SiteTextures.clumps.let { picture ->
-        val t = Texture.Builder().width(picture.size).height(picture.size).levels(picture.levels.size).sampler(Texture.Sampler.SAMPLER_2D)
-            .format(Texture.InternalFormat.RGBA8).build(engine)
-        for ((l, bytes) in picture.levels.withIndex()) t.setImage(engine, l, Texture.PixelBufferDescriptor(bytes.duplicate(), Texture.Format.RGBA, Texture.Type.UBYTE))
+        val t = Texture.Builder().width(picture.size).height(picture.size).levels(Integer.numberOfTrailingZeros(picture.size) + 1)
+            .sampler(Texture.Sampler.SAMPLER_2D).format(Texture.InternalFormat.RGBA8)
+            .usage(Texture.Usage.DEFAULT or Texture.Usage.GEN_MIPMAPPABLE).build(engine)
+        // The first level alone: Filament 1.75.1 on Android mistakes the size of the others (see `textureRows`).
+        t.setImage(engine, 0, Texture.PixelBufferDescriptor(picture.pixels.duplicate(), Texture.Format.RGBA, Texture.Type.UBYTE))
+        t.generateMipmaps(engine)
         clumps = t
         t
     }

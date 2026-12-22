@@ -2,6 +2,7 @@ package com.buildplan.preview.render
 
 import com.buildplan.preview.presentation.PresentationMode
 import com.buildplan.preview.presentation.Scenery
+import com.buildplan.preview.presentation.SceneryKind
 import com.buildplan.preview.presentation.SceneryPalette
 import com.buildplan.preview.presentation.SceneryTone
 import com.google.android.filament.Box

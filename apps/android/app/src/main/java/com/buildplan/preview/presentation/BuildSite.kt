@@ -135,6 +135,7 @@ internal class BuildSite private constructor(
         private const val STEP = 0.10
         private const val CLODS = 340
         private const val TUFTS = 46
+        private const val RIM_CLODS = 170
 
         fun of(scene: ModelScene, plot: Plot, scenery: Scenery): BuildSite {
             val b = scene.bounds
@@ -201,6 +202,12 @@ internal class BuildSite private constructor(
 
             val ground = Builder()
             earth(ground, ring.map { Vec3(it.x + cx, groundY, it.z + cz) }, groundY)
+            // Crumbs along the edge, so the earth breaks off over the rock instead of ending in a ruled line.
+            val length = ring.indices.sumOf { i -> val q = ring[(i + 1) % ring.size]; hypot(q.x - ring[i].x, q.z - ring[i].z) }
+            for ((k, p) in PlanMask.even(ring, max(0.55, length / RIM_CLODS)).withIndex()) {
+                val h = Scenery.hash01(k * 29 + 11)
+                if (h > 0.2) clod(ground, Vec3(p.x + cx, groundY - 0.05 - 0.10 * Scenery.hash01(k * 3 + 7), p.z + cz), 0.09 + 0.12 * h, k + 5000)
+            }
             val trees = scenery.items.filter { it.kind == SceneryKind.TREE }.mapNotNull { it.motion as? SceneryMotion.Sway }
             val drive = Plot.driveway(scene, plot)
             val piles = ArrayList<Pair<Vec3, Double>>()
