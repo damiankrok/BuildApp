@@ -27,10 +27,14 @@ internal class SceneProjection(
     fun project(point: Vec3): Pixel? = project(point, { null }, ::Pixel)
 
     /** The drawing pass consumes the two coordinates directly, without a vector and a Pixel per vertex. */
-    inline fun <T> project(point: Vec3, clipped: () -> T, pixel: (Float, Float) -> T): T {
-        val x = point.x - eye.x
-        val y = point.y - eye.y
-        val z = point.z - eye.z
+    inline fun <T> project(point: Vec3, clipped: () -> T, pixel: (Float, Float) -> T): T =
+        project(point.x, point.y, point.z, clipped, pixel)
+
+    /** The same for a point that is only computed for this frame: no vector is made for it. */
+    inline fun <T> project(px: Double, py: Double, pz: Double, clipped: () -> T, pixel: (Float, Float) -> T): T {
+        val x = px - eye.x
+        val y = py - eye.y
+        val z = pz - eye.z
         val f = axes.forward
         val depth = x * f.x + y * f.y + z * f.z
         if (depth < near || height <= 0 || width <= 0) return clipped()

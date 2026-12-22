@@ -254,19 +254,7 @@ fragment {
         vec4 base = materialParams.baseColor;
         float rough = materialParams.roughness;
         float kind = materialParams.pattern.x;
-        if (kind < -0.5) {
-            // Fixed to the rock, even as the camera moves. Vertical cracks and
-            // trailing vegetation around the rim, filtered away at a distance.
-            highp vec3 p = getUserWorldPosition();
-            float depth = materialParams.pattern.y - p.y;
-            float strata = vnoise(p * vec3(1.35, 0.21, 1.35));
-            float grain = vnoise(p * vec3(4.7, 0.74, 4.7) + strata * 0.36);
-            float detail = 1.0-smoothstep(0.04, 0.38, length(fwidth(p)));
-            float cut = smoothstep(0.25, 0.66, strata + (grain-0.5)*0.46*detail);
-            base.rgb *= (0.46 + 0.81*cut + (grain-0.5)*0.42*detail) * vec3(0.85,0.96,1.06);
-            float moss = smoothstep(0.62, 0.76, strata + 0.36*grain - 0.094*depth);
-            base.rgb = mix(base.rgb,vec3(0.068,0.15,0.039)*(0.65+grain),moss);
-        } else if (kind > 0.5) {
+        if (kind > 0.5) {
             highp vec3 p = getUserWorldPosition();
             vec3 n = normalize(getWorldGeometricNormalVector());
             float w = max(materialParams.pattern.y, 0.004);

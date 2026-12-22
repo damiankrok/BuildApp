@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.buildplan.preview.costs.Cost
@@ -14,6 +15,7 @@ import com.buildplan.preview.costs.CostLoad
 import com.buildplan.preview.costs.CostPlan
 import com.buildplan.preview.costs.FloorPlans
 import com.buildplan.preview.costs.CostSave
+import com.buildplan.preview.costs.CostStatistics
 import com.buildplan.preview.costs.CostStore
 import com.buildplan.preview.costs.CostTarget
 import com.buildplan.preview.costs.CostTargetChoices
@@ -25,6 +27,7 @@ import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -60,6 +63,21 @@ class CostsViewModel(application: Application) : AndroidViewModel(application) {
     var choices: CostTargetChoices by mutableStateOf(CostTargetChoices(emptyList(), emptyList()))
         private set
 
+    /**
+     * The sums of the last complete book, made ahead of the tap that shows them: the statistics open with their
+     * numbers in the first frame. A change is summed off the main thread and replaces them whole.
+     */
+    internal var statistics: CostStatistics? by mutableStateOf(null)
+        private set
+
+    init {
+        viewModelScope.launch {
+            snapshotFlow { book?.let { it to choices } }.collectLatest { now ->
+                statistics = now?.let { (b, c) -> withContext(Dispatchers.Default) { CostStatistics(b, c) } }
+            }
+        }
+    }
+
     var problem: CostProblem? by mutableStateOf(null)
         private set
 
@@ -82,6 +100,7 @@ class CostsViewModel(application: Application) : AndroidViewModel(application) {
         boundScene = scene
         boundDevelopment = development
         book = null
+        statistics = null
         notice = null
         draft = null
         problem = null
