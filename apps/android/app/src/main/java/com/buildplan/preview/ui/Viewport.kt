@@ -51,7 +51,8 @@ fun Viewport(
     modifier: Modifier = Modifier,
     modalChrome: Boolean = false,
     enablePlot: Boolean = false,
-    onStatisticsTap: ((Float, Float) -> Unit)? = null,
+    /** While the statistics are open every tap is theirs: the pixel and what the picture has there. True: it chose something. */
+    onStatisticsTap: ((Float, Float, PickOutcome) -> Boolean)? = null,
 ) {
     val context = LocalContext.current
     val surface = model.renderSurfaceKind
@@ -117,7 +118,7 @@ fun Viewport(
         var lastSmokeMs = 0L
         var lastMovingMs = 0L
         var submittedPose = model.pose
-        canvas.onFrameDrawn = { model.updateStatisticsPose(submittedPose) }
+        canvas.onFrameDrawn = { model.updateStatisticsPose(canvas.modelRenderer.drawnPose ?: submittedPose) }
         canvas.onFrame = { frameTimeNanos ->
             // Every caller stamps a transition with System.currentTimeMillis():
             // the presets, reset, "frame this", the double tap and the gesture
@@ -154,7 +155,7 @@ fun Viewport(
             val ambient = if (ambientDue) {
                 lastAnimatedMs = nowMs
                 val sun = alive && canvas.modelRenderer.setSunDrift(model.sunDriftDeg())
-                val scenery = canvas.modelRenderer.setScenery(!model.statisticsOpen, model.sceneryClockMs(), nowMs, model.reducedMotion, model.plotEditing, model.isWarming)
+                val scenery = canvas.modelRenderer.setScenery(true, model.sceneryClockMs(), nowMs, model.reducedMotion, model.plotEditing, model.isWarming)
                 // CINEMATIC: the smoke moves on frames drawn anyway. On its own clock it doubled the idle frames.
                 val smokeDue = frameViewer.presentation != PresentationMode.CINEMATIC || state || sun || scenery ||
                     model.cameraMoving || nowMs - lastSmokeMs >= IDLE_FRAME_MS
@@ -162,7 +163,7 @@ fun Viewport(
                 if (smokeDue) lastSmokeMs = nowMs
                 sun || scenery || smoke
             } else false
-            val services = canvas.modelRenderer.setServiceLevel(model.updateExposedStorey(nowMs))
+            val services = canvas.modelRenderer.setServiceLevel(model.updateExposedStorey())
             val opened = canvas.modelRenderer.setOpenings(model.opennessAt(nowMs))
             val pose = model.poseAt(nowMs)
             val camera = canvas.modelRenderer.setCamera(model.camera, pose, model.contentInsets)
@@ -288,13 +289,13 @@ fun Viewport(
                                         val inStats = statisticsTap
                                         when {
                                             stopper -> tracker.forgetLastTap()
-                                            inStats != null -> inStats(action.x, action.y)
+                                            inStats != null -> tapStatistics(canvas, inStats, action.x, action.y)
                                             else -> pickAt(canvas, model, action.x, action.y, double = false)
                                         }
                                     }
                                     is CameraGestureAction.DoubleTap -> {
                                         val inStats = statisticsTap
-                                        if (inStats != null) inStats(action.x, action.y)
+                                        if (inStats != null) tapStatistics(canvas, inStats, action.x, action.y)
                                         else if (!stopper) pickAt(canvas, model, action.x, action.y, double = true)
                                     }
                                 }
@@ -322,14 +323,21 @@ fun Viewport(
     }
 }
 
+/** The statistics ask only what was touched: no element is selected, no door opens and no lamp is switched. */
+private fun tapStatistics(canvas: FilamentCanvas, take: (Float, Float, PickOutcome) -> Boolean, x: Float, y: Float) {
+    canvas.pick(x.toInt(), y.toInt()) { outcome ->
+        if (take(x, y, outcome)) canvas.view.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK)
+    }
+}
+
 private fun pickAt(canvas: FilamentCanvas, model: PreviewViewModel, x: Float, y: Float, double: Boolean) {
     canvas.pick(x.toInt(), y.toInt()) { outcome ->
         when (outcome) {
-            PickOutcome.Gate -> if (!model.statisticsOpen) {
+            PickOutcome.Gate -> {
                 canvas.modelRenderer.slideGate()
                 canvas.requestRender()
             }
-            is PickOutcome.Light -> if (!model.statisticsOpen) {
+            is PickOutcome.Light -> {
                 model.toggleLight(outcome.circuit)
                 canvas.requestRender()
                 canvas.view.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK)

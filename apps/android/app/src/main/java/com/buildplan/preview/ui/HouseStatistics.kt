@@ -1,29 +1,12 @@
 package com.buildplan.preview.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -34,26 +17,32 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.buildplan.preview.R
 import com.buildplan.preview.costs.Breakdown
 import com.buildplan.preview.costs.Cost
@@ -69,24 +58,24 @@ import com.buildplan.preview.costs.MoneyText
 import com.buildplan.preview.costs.Place
 import com.buildplan.preview.costs.RoomShare
 import com.buildplan.preview.costs.Shares
+import com.buildplan.preview.costs.Spending
 import com.buildplan.preview.costs.StoreyPlan
 import com.buildplan.preview.progress.ConstructionStageKey as Stage
 import com.buildplan.preview.scene.ModelScene
 import java.time.LocalDate
-import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
-internal data class StatisticsFocus(val levelId: String? = null, val roomId: String? = null) : java.io.Serializable {
+/** What the statistics count now: the whole, one storey, one room of it, or the yard, which is counted on its own. */
+internal data class StatisticsFocus(val levelId: String? = null, val roomId: String? = null, val yard: Boolean = false) : java.io.Serializable {
     fun storey(choices: CostTargetChoices): StoreyPlan? = levelId?.let { id -> choices.plan.storeys.firstOrNull { it.levelId == id } }
 
-    fun pie(scene: ModelScene, choices: CostTargetChoices): SpendingPiePosition {
-        val storey = storey(choices)
-        val room = roomId?.let(choices.plan::region)
-        return if (storey != null && room != null) {
-            SpendingPiePosition.inRoom(room.region, storey.floorElevation(scene))
-        } else SpendingPiePosition.beside(scene.bounds)
-    }
+    val whole: Boolean get() = levelId == null && !yard
+
+    fun spending(statistics: CostStatistics, choices: CostTargetChoices): Spending =
+        if (yard) statistics.yard() else statistics.spending(levelId?.let(choices.plan::storeyKeyOf), roomId)
 
     fun target(choices: CostTargetChoices): CostTarget? = when {
+        yard -> CostTarget.Outside
         roomId != null -> choices.plan.region(roomId)?.takeIf { it.region.levelId == levelId }
             ?.let { CostTarget.Rooms(listOf(RoomShare(it.ref, Shares.FULL))) }
         levelId != null -> choices.plan.storeyKeyOf(levelId)?.let { CostTarget.Storey(it) }
@@ -114,319 +103,347 @@ internal data class StatisticsFocus(val levelId: String? = null, val roomId: Str
 
     fun parent(): StatisticsFocus? = when {
         roomId != null -> StatisticsFocus(levelId)
-        levelId != null -> StatisticsFocus()
+        levelId != null || yard -> StatisticsFocus()
         else -> null
     }
 }
 
+/** What the panel shows under its head: the breakdown, or the entries it is made of. */
+private data class StatisticsPage(val focus: StatisticsFocus, val group: Breakdown, val entries: Boolean, val filter: String?)
+
+/**
+ * The statistics of what the house has cost (1414): one glass at the foot, grown out of the amount, and one ring on
+ * the ground. The scope is chosen by touching the house itself ([StatisticsTouch]), by the small section of the
+ * house in the panel, or by a parent in the trail over it. The look of the house is not touched.
+ */
 @Composable
 internal fun HouseStatistics(
     model: PreviewViewModel,
     scene: ModelScene,
+    yard: Yard,
     book: CostBook,
+    /** The sums made ahead ([CostsViewModel.statistics]); null only in the moment before the first are ready. */
+    ready: CostStatistics?,
     choices: CostTargetChoices,
     focus: StatisticsFocus,
+    link: StatisticsLink,
+    frame: StatisticsFrame,
     onFocus: (StatisticsFocus) -> Unit,
     onBack: () -> Unit,
     onClose: () -> Unit,
-    /** Asked to close: the glass folds back into the amount, then [onGone]. */
-    leaving: Boolean,
+    /** The glass is the amount again. */
     onGone: () -> Unit,
     onEdit: (String) -> Unit,
     onAdd: (CostPreset) -> Unit,
     editable: Boolean,
     editing: Boolean,
-    onTop: (Int) -> Unit,
-    onBottom: (Int) -> Unit,
-    onRight: (Int) -> Unit,
     chartTap: ChartTap,
-    amountOrigin: androidx.compose.ui.geometry.Rect?,
+    modifier: Modifier = Modifier,
 ) {
+    val motion = LocalMotionPolicy.current
     var sample by rememberSaveable { mutableStateOf(false) }
     var selectedGroup by rememberSaveable { mutableStateOf(Breakdown.CATEGORY) }
-    val group = if (focus.roomId != null && selectedGroup == Breakdown.PLACE) Breakdown.CATEGORY else selectedGroup
-    var entries by rememberSaveable(focus.levelId, focus.roomId) { mutableStateOf(false) }
-    var filter by rememberSaveable(focus.levelId, focus.roomId) { mutableStateOf<String?>(null) }
-    var picker by rememberSaveable { mutableStateOf(false) }
+    val byPlace = focus.whole || (focus.levelId != null && focus.roomId == null)
+    val group = if (!byPlace && selectedGroup == Breakdown.PLACE) Breakdown.CATEGORY else selectedGroup
+    var entries by rememberSaveable(focus) { mutableStateOf(false) }
+    var filter by rememberSaveable(focus) { mutableStateOf<String?>(null) }
     var expanded by rememberSaveable(focus, group) { mutableStateOf(false) }
-    var milestones by rememberSaveable { mutableStateOf(false) }
     val sampleActive = sample && book.costs.isEmpty()
-    val source = remember(book, choices, sampleActive) {
-        if (sampleActive) exampleCosts(book, choices) else book
-    }
-    // Keep the last complete snapshot while an edit is being indexed. Never mix real and example data.
-    var snapshot by remember(book.houseId, choices, sampleActive) { mutableStateOf<CostStatistics?>(null) }
-    LaunchedEffect(source, choices, sampleActive) {
-        snapshot = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { CostStatistics(source, choices) }
-    }
-    val motion = LocalMotionPolicy.current
-    val reveal = remember { androidx.compose.animation.core.Animatable(if (amountOrigin == null || motion.reduced) 1f else 0f) }
-    val gone by androidx.compose.runtime.rememberUpdatedState(onGone)
-    LaunchedEffect(leaving, motion.reduced, snapshot == null) {
-        if (leaving) {
-            if (!motion.reduced && snapshot != null) reveal.animateTo(0f, motion.morphClose())
-            gone()
-        } else if (snapshot != null) {
-            if (motion.reduced) reveal.snapTo(1f) else reveal.animateTo(1f, motion.morphOpen())
-        }
-    }
-    val stats = snapshot
-    if (stats == null) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            androidx.compose.material3.CircularProgressIndicator(color = Palette.Accent)
-        }
-        return
-    }
+    val actual = ready?.takeIf { it.book.houseId == book.houseId } ?: remember(book.houseId, choices) { CostStatistics(book, choices) }
+    val stats = if (sampleActive) remember(book, choices) { CostStatistics(exampleCosts(book, choices), choices) } else actual
     val shownBook = stats.book
-    val plan = choices.plan
+    val editableHere = editable && !sampleActive
+
+    // The glass: out of the amount and back into it, on one critically damped spring that keeps its speed when turned.
+    val gone by rememberUpdatedState(onGone)
+    LaunchedEffect(link.leaving, motion.reduced) {
+        if (link.leaving) {
+            if (motion.reduced) link.progress.snapTo(0f) else link.progress.animateTo(0f, motion.morphClose())
+            gone()
+        } else if (motion.reduced || link.glass.isEmpty) link.progress.snapTo(1f)
+        else link.progress.animateTo(1f, motion.morphOpen())
+    }
+
     val storey = focus.storey(choices)
-    val room = focus.roomId?.let(plan::region)
-    val spending = remember(stats, focus) { stats.spending(focus.levelId?.let(plan::storeyKeyOf), focus.roomId) }
-    val floorName = storey?.let { statisticsStoreyLabel(it, choices) }
-    val title = room?.let { statisticsRoomLabel(it, choices) } ?: floorName ?: stringResource(R.string.stats_house)
-    val lines = spendingLines(spending, shownBook, group, choices, storey == null)
-    val layout = model.statisticsLayout
-    val listState = rememberSaveable(focus, group, layout, saver = LazyListState.Saver) { LazyListState() }
-    val activeFilter = filter.takeIf { entries }
-    val preset = remember(focus, choices, shownBook, group, activeFilter) { focus.preset(choices, shownBook, group, activeFilter) }
-    val addLabel = lines.firstOrNull { it.key == activeFilter }?.title ?: title
+    val spending = remember(stats, focus) { focus.spending(stats, choices) }
+    val lines = spendingLines(spending, shownBook, group, choices, focus.whole)
     val slices = pieSlices(lines, spending.total)
-    val pie = remember(scene, choices, focus) { focus.pie(scene, choices) }
-    val insets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
-    val rooms = remember(storey, plan) { storey?.let { plan.regionsOn(it.levelId) }.orEmpty() }
-    val scope = rememberCoroutineScope()
-    val reduced = LocalMotionPolicy.current.reduced
-    fun showEntries(key: String?) { filter = key; entries = true }
-    fun back() { if (entries) entries = false else onBack() }
-    fun move(next: StatisticsFocus) {
-        picker = false
-        filter = null
-        entries = false
-        if (next != focus) onFocus(next) else model.fitStatistics()
-    }
-    fun openSlice(slice: SpendingSlice) {
-        if (!slice.grouped) {
-            showEntries(slice.line.key)
-        } else {
-            expanded = !expanded
-            if (expanded) scope.launch {
-                if (reduced) listState.scrollToItem(TOP_SLICES)
-                else listState.animateScrollToItem(TOP_SLICES)
-            }
-        }
-    }
-    androidx.activity.compose.BackHandler(enabled = entries && !editing) { entries = false }
-    if (picker) LocationDialog(choices, stats, focus, ::move) { picker = false }
-    val projected = layout.projectRing(storey != null, room != null)
-    val roomTotals = remember(stats, rooms, projected, room) {
-        if (projected || room != null) emptyMap() else rooms.mapNotNull { place ->
+    val scope = scopeName(focus, choices)
+    val rooms = remember(storey, choices) { storey?.let { choices.plan.regionsOn(it.levelId) }.orEmpty() }
+    val roomTotals = remember(stats, rooms, focus.roomId) {
+        if (focus.roomId != null) emptyMap() else rooms.mapNotNull { place ->
             val total = stats.spending(room = place.id).total
             if (total.isZero) null else place.id to MoneyText.format(total)
         }.toMap()
     }
+    fun openSlice(slice: SpendingSlice) {
+        if (slice.grouped) { entries = false; expanded = !expanded } else { filter = slice.line.key; entries = true }
+    }
+    val pie = remember(scene, choices, focus, yard) { focus.pie(scene, choices, yard) }
     SideEffect {
         chartTap.consume = tap@{ x, y ->
-            if (!projected || slices.isEmpty() || entries) return@tap false
-            val point = model.statisticsProjection(model.viewportWidthPx, model.viewportHeightPx)
-                .onPlane(x, y, pie.center.y) ?: return@tap false
-            val hit = slices.hitSlice((point.x - pie.center.x) / pie.radius, (point.z - pie.center.z) / pie.radius)
-                ?: return@tap false
+            if (slices.isEmpty() || link.leaving) return@tap false
+            val point = model.statisticsProjection(model.viewportWidthPx, model.viewportHeightPx).onPlane(x, y, pie.center.y) ?: return@tap false
+            val hit = slices.hitSlice((point.x - pie.center.x) / pie.radius, (point.z - pie.center.z) / pie.radius) ?: return@tap false
             openSlice(hit)
             true
         }
     }
-    val caption = when {
-        sampleActive -> stringResource(R.string.stats_sample)
-        room != null && floorName != null -> stringResource(R.string.stats_room_position,
-            floorName, rooms.indexOfFirst { it.id == room.id } + 1, rooms.size)
-        rooms.isNotEmpty() && spending.places[Place.DIRECT] != null -> stringResource(
-            R.string.stats_floor_shared, MoneyText.format(spending.places.getValue(Place.DIRECT).total))
-        rooms.isNotEmpty() -> stringResource(R.string.stats_floor_caption)
-        else -> stringResource(R.string.stats_title)
-    }
+    androidx.activity.compose.BackHandler(enabled = !editing, onBack = { if (entries) entries = false else onBack() })
 
-    var viewport by remember { mutableStateOf(IntSize.Zero) }
-    val config = LocalConfiguration.current
-    val density = LocalDensity.current
-    val maxWidth = if (viewport.width == 0) config.screenWidthDp.dp else with(density) { viewport.width.toDp() }
-    val maxHeight = if (viewport.height == 0) config.screenHeightDp.dp else with(density) { viewport.height.toDp() }
-    Box(Modifier.fillMaxSize().onSizeChanged { viewport = it }) {
-        val side = maxWidth >= 660.dp && maxWidth > maxHeight * 1.25f
-        val compact = maxHeight < 498.dp
-        val panelWidth = if (side) minOf(maxWidth * 0.47f, 450.dp) else 0.dp
-        val scale = LocalDensity.current.fontScale
-        // The ring on the ground leaves with the glass it belongs to.
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = smoothstep(reveal.value) }) {
-            SpendingDrawing(model, pie, if (projected) slices else emptyList(), rooms, focus.roomId, storey?.floorElevation(scene), roomTotals)
-        }
-        Column(
-            Modifier.align(Alignment.TopCenter).graphicsLayer {
-                alpha = smoothstep(reveal.value)
-                compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
-            }.padding(end = panelWidth).widthIn(max = 620.dp).fillMaxWidth()
-                .onSizeChanged { onTop(it.height) }
-                .windowInsetsPadding(insets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                .padding(horizontal = Space.m, vertical = Space.s),
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.s),
-        ) {
-            val goBack = focus.levelId != null || entries
-            StatisticsBar(
-                layout, { model.chooseStatisticsLayout(it); entries = false }, goBack,
-                { if (goBack) back() else onClose() }, onClose, model::fitStatistics, choices, focus, ::move,
-            )
-        }
-        val rows = remember(spending, shownBook, group, activeFilter, entries) {
-            if (entries) spending.entries(shownBook, group, activeFilter) else emptyList()
-        }
-        val fraction = when {
-            layout == StatisticsLayout.LIST -> 0.46f
-            layout == StatisticsLayout.RING -> 0.414f
-            else -> 0.335f
-        }
-        // Keep the title, gesture area and camera in place while drilling into the underlying bills.
-        val panelLimit = if (!entries && lines.isEmpty()) 268.dp * scale.coerceAtLeast(1f) else 548.dp
-        val panelHeight = if (compact) maxHeight * 0.54f else
-            (maxHeight * fraction).coerceIn(minOf(258.dp * scale.coerceIn(1f, 1.28f), maxHeight * 0.49f, panelLimit), panelLimit)
-        val footprint = if (side) Modifier.align(Alignment.CenterEnd).width(panelWidth).fillMaxSize()
-            else Modifier.align(Alignment.BottomCenter).widthIn(max = 680.dp).fillMaxWidth()
-        val anchor = remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
-        GlassSurface(
-            modifier = footprint.onSizeChanged {
-                onBottom(if (side) 0 else it.height)
-                onRight(if (side) it.width else 0)
-            }.windowInsetsPadding(if (side) insets.only(WindowInsetsSides.Vertical + WindowInsetsSides.End)
-                else insets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-                .padding(horizontal = Space.s, vertical = Space.s)
-                .then(if (side) Modifier.fillMaxSize() else Modifier.height(panelHeight))
-                .onPlaced { anchor.value = it.positionInRoot() }
-                .graphicsLayer {
-                    val p = reveal.value.coerceIn(0f, 1f)
-                    // Fade the drawing: an offscreen copy would cut the depth and the lens at the sheet's edge.
-                    compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
-                    if (amountOrigin != null && p < 1f && size.width > 0 && size.height > 0) {
-                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
-                        scaleX = lerp(amountOrigin.width / size.width, 1f, p)
-                        scaleY = lerp(amountOrigin.height / size.height, 1f, p)
-                        translationX = (amountOrigin.left - anchor.value.x) * (1f - p)
-                        translationY = (amountOrigin.top - anchor.value.y) * (1f - p)
-                        alpha = smoothstep(p / 0.48f)
+    Box(modifier.fillMaxSize()) {
+        SpendingDrawing(
+            model, scene, pie, slices, focus, storey, rooms, roomTotals, yard,
+            chosen = filter.takeIf { entries && group == selectedGroup }, touches = link.touches,
+            reveal = { StatisticsLink.panelWords(link.progress.value) },
+        )
+        StatisticsGlass(link, frame, face = { AmountFace(actual.spending().total, !editable, null, null) }) {
+            Column(Modifier.fillMaxSize().padding(top = Space.xs)) {
+                Row(Modifier.fillMaxWidth().arriving(link), verticalAlignment = Alignment.CenterVertically) {
+                    ScopeTrail(focus, choices, onFocus, Modifier.weight(1f).padding(start = Space.s))
+                    IconButton(onClick = onClose) { Icon(ShellIcons.close, stringResource(R.string.stats_exit), tint = glassInk()) }
+                }
+                Row(Modifier.fillMaxWidth().padding(start = Space.l, end = Space.l, bottom = Space.s),
+                    horizontalArrangement = Arrangement.spacedBy(Space.m), verticalAlignment = Alignment.CenterVertically) {
+                    // On the way home the figure is the amount's again: the whole.
+                    val total = if (link.leaving) actual.spending().total else spending.total
+                    val exact = stringResource(R.string.stats_scope_total, scope, MoneyText.format(total))
+                    Column(Modifier.weight(1f).clearAndSetSemantics { contentDescription = exact; liveRegion = LiveRegionMode.Polite }) {
+                        Text(stringResource(if (sampleActive) R.string.stats_sample else R.string.home_spent), Modifier.arriving(link),
+                            color = glassMuted(), style = MaterialTheme.typography.labelMedium)
+                        TravellingTotal(total, link)
+                        Text(scopeCaption(focus, spending, stats.spending().total, rooms.isNotEmpty()), Modifier.arriving(link), color = glassMuted(),
+                            style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
-                },
-            shape = RoundedCornerShape(28.dp), tint = Palette.GlassNight, depth = Depth.panel,
-            bright = LocalSceneBright.current, reading = true,
-        ) {
-            Column(Modifier.fillMaxSize()) {
-                ScopeNavigator(focus, rooms, title, caption, spending.total, ::move,
-                    if (plan.storeys.isNotEmpty()) ({ picker = true }) else null,
-                    narrow = (if (side) panelWidth else maxWidth) / scale < 340.dp)
-                Box(Modifier.fillMaxWidth().padding(horizontal = Space.l).height(1.dp).background(glassLine()))
-                if (entries) {
-                    Column(Modifier.fillMaxSize().padding(horizontal = Space.m)) {
-                        val selected = filter
-                        val subtotal = remember(rows) { Money.sum(rows.map { it.amount }, shownBook.currency) }
-                        val filterName = selected?.let { k -> lines.firstOrNull { it.key == k }?.title }
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = { entries = false }) {
-                                Icon(ShellIcons.back, stringResource(R.string.stats_to_chart), tint = glassInk())
+                    HouseSection(focus, choices, stats, rooms, onFocus, Modifier.arriving(link))
+                }
+                Box(Modifier.fillMaxWidth().padding(horizontal = Space.l).height(1.dp).arriving(link).background(glassLine()))
+                AnimatedContent(
+                    StatisticsPage(focus, group, entries, filter.takeIf { entries }),
+                    Modifier.fillMaxWidth().weight(1f).arriving(link),
+                    // Two dense lists never share the same lines: the old one is gone before the new one comes.
+                    transitionSpec = { fadeIn(motion.enterDelayed()) togetherWith fadeOut(motion.exit()) },
+                    label = "statisticsPage",
+                ) { page ->
+                    // A page on its way out keeps its own numbers.
+                    val part = remember(stats, page.focus) { page.focus.spending(stats, choices) }
+                    val own = spendingLines(part, shownBook, page.group, choices, page.focus.whole)
+                    val preset = remember(page, choices, shownBook) { page.focus.preset(choices, shownBook, page.group, page.filter) }
+                    val name = scopeName(page.focus, choices)
+                    if (page.entries) EntriesPage(
+                        page.focus, part.entries(shownBook, page.group, page.filter), shownBook,
+                        title = page.filter?.let { k -> own.firstOrNull { it.key == k }?.title } ?: stringResource(R.string.stats_entries),
+                        addLabel = page.filter?.let { k -> own.firstOrNull { it.key == k }?.title } ?: name,
+                        canEdit = editableHere && shownBook === book, sample = sampleActive, onBack = { entries = false }, onEdit = onEdit,
+                        onAdd = preset?.takeIf { editableHere }?.let { p -> { onAdd(p) } },
+                    ) else Column(Modifier.fillMaxSize()) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = Space.s), verticalAlignment = Alignment.CenterVertically) {
+                            BreakdownMenu(page.group, byPlace, { selectedGroup = it }, Modifier.weight(1f))
+                            if (own.isNotEmpty()) TextButton(onClick = { filter = null; entries = true }) {
+                                Text(stringResource(R.string.stats_entries), color = glassInk())
+                                Icon(ShellIcons.chevronRight, null, Modifier.size(16.dp), tint = glassMuted())
                             }
-                            Column(Modifier.weight(1f).padding(vertical = Space.xs)) {
-                                Text(filterName ?: stringResource(R.string.stats_entries), style = MaterialTheme.typography.titleSmall,
-                                    color = glassInk(), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                Text(pluralStringResource(R.plurals.costs_list_count, rows.size, rows.size),
-                                    color = glassMuted(), style = MaterialTheme.typography.labelMedium)
-                            }
-                            StatAmount(subtotal)
-                            if (editable && !sampleActive && preset != null) IconButton(onClick = { onAdd(preset) }) {
-                                Icon(CostIcons.plus, stringResource(R.string.stats_scope_add, addLabel), tint = glassAccent())
-                            }
-                        }
-                        val shared = remember(rows) { rows.any { it.amount != it.cost.amount } }
-                        val entryList = rememberSaveable(focus, group, selected, saver = LazyListState.Saver) { LazyListState() }
-                        LazyColumn(Modifier.fillMaxWidth().fadeContentBelowFold(entryList), state = entryList) {
-                            if (rows.isNotEmpty() && !sampleActive && editable) item {
-                                PanelNote(stringResource(if (shared) R.string.stats_share_hint else R.string.stats_edit_hint))
-                            }
-                            if (rows.isEmpty()) item { PanelNote(stringResource(R.string.stats_no_entries)) }
-                            items(rows, key = { it.cost.id }) { (cost, share) ->
-                                val canEdit = !sampleActive && editable && shownBook === source
-                                Row(Modifier.fillMaxWidth().heightIn(min = 54.dp)
-                                    .then(if (canEdit) Modifier.clickable(role = Role.Button, onClickLabel = stringResource(R.string.costs_list_edit)) {
-                                        onEdit(cost.id)
-                                    } else Modifier).padding(vertical = Space.xs),
-                                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text(if (sampleActive) categoryLabel(cost.categoryKey, shownBook.customCategories) else cost.name,
-                                            color = glassInk(), style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                        Text(shortDayText(cost.date, LocalDate.now()), color = glassMuted(), style = MaterialTheme.typography.labelMedium)
-                                    }
-                                    Column(horizontalAlignment = Alignment.End) {
-                                        StatAmount(share)
-                                        if (share != cost.amount) Text(stringResource(R.string.stats_part_of, MoneyText.format(cost.amount)),
-                                            color = glassMuted(), style = MaterialTheme.typography.labelSmall)
-                                    }
-                                    if (canEdit) Icon(ShellIcons.chevronRight, null, tint = glassMuted(), modifier = Modifier.size(16.dp))
-                                }
-                                PanelRule(inset = 0.dp)
-                            }
-                        }
-                    }
-                } else {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = Space.s), verticalAlignment = Alignment.CenterVertically) {
-                        BreakdownMenu(group, room == null, { selectedGroup = it }, Modifier.weight(1f))
-                        if (lines.isNotEmpty()) TextButton(onClick = { showEntries(null) }) {
-                            Text(stringResource(R.string.stats_entries), color = glassInk())
-                            Icon(ShellIcons.chevronRight, null, Modifier.size(16.dp), tint = glassMuted())
-                        }
-                        if (sampleActive) {
-                            IconButton(onClick = { sample = false }) {
+                            if (sampleActive) IconButton(onClick = { sample = false }) {
                                 Icon(ShellIcons.close, stringResource(R.string.stats_demo_end), tint = glassInk())
-                            }
-                        } else if (editable && preset != null) {
-                            IconButton(onClick = { onAdd(preset) }) {
-                                Box(Modifier.size(34.dp).background(glassWash(), CircleShape), contentAlignment = Alignment.Center) {
-                                    Icon(CostIcons.plus, stringResource(R.string.stats_scope_add, title), tint = glassAccent())
-                                }
-                            }
+                            } else if (editableHere && preset != null) AddHere(name) { onAdd(preset) }
                         }
-                    }
-                    Box(Modifier.fillMaxSize().padding(horizontal = Space.l)) {
-                        if (lines.isEmpty()) {
-                            LazyColumn(Modifier.fillMaxWidth()) {
-                                item {
-                                    PanelNote(stringResource(R.string.stats_empty))
-                                    if (editable && !sampleActive && preset != null) TextButton(onClick = { onAdd(preset) }) {
-                                        Text(stringResource(R.string.stats_scope_add, title), color = glassAccent())
-                                    }
-                                    if (book.costs.isEmpty() && !sampleActive) TextButton(onClick = { sample = true }) {
-                                        Text(stringResource(R.string.stats_show_sample), color = glassAccent())
-                                    }
-                                }
+                        if (own.isEmpty()) Column(Modifier.fillMaxWidth().padding(horizontal = Space.l)) {
+                            PanelNote(stringResource(R.string.stats_empty))
+                            if (book.costs.isEmpty() && !sampleActive) TextButton(onClick = { sample = true }) {
+                                Text(stringResource(R.string.stats_show_sample), color = glassAccent())
                             }
-                        } else {
-                            SpendingChart(layout, lines, slices, spending.total, listState, expanded, ::openSlice, ::showEntries) {
-                                if (storey == null) Column {
-                                    TextButton(onClick = { milestones = !milestones }) {
-                                        Text(stringResource(R.string.stats_milestones), color = glassAccent())
-                                        Icon(if (milestones) ShellIcons.chevronUp else ShellIcons.chevronDown, null, tint = glassAccent())
-                                    }
-                                    if (milestones) {
-                                        for ((label, amount) in listOf(R.string.stage_design to spending.design,
-                                            R.string.stats_shell_open to spending.openShell, R.string.stats_shell_closed to spending.closedShell)) {
-                                            Row(Modifier.fillMaxWidth().padding(vertical = Space.xs)) {
-                                                Text(stringResource(label), Modifier.weight(1f), color = glassInk(), style = MaterialTheme.typography.bodyMedium)
-                                                StatAmount(amount)
-                                            }
-                                        }
-                                        PanelNote(stringResource(R.string.stats_shell_explanation))
-                                    }
-                                }
-                            }
-                        }
+                        } else SpendingLedger(
+                            own, pieSlices(own, part.total), part.total, expanded, ::openSlice, { filter = it; entries = true },
+                            Modifier.padding(horizontal = Space.l),
+                        ) { if (page.focus.whole) Milestones(part) }
                     }
                 }
             }
         }
     }
+}
+
+/**
+ * The one glass of the statistics, wherever it is between the amount and the panel. Its rectangle is read in layout
+ * alone and the words are measured once, pinned where they will stand: a frame of the way re-lays one node.
+ */
+@Composable
+private fun StatisticsGlass(link: StatisticsLink, frame: StatisticsFrame, face: @Composable () -> Unit, content: @Composable () -> Unit) {
+    val liquid = rememberLiquidGlass()
+    val bright = LocalSceneBright.current
+    val shape = RoundedCornerShape(28.dp)
+    val panel = frame.panel
+    /** A child laid out for [at] and pinned there, while the glass round it moves. */
+    fun Modifier.pinned(at: () -> Rect) = layout { measurable, constraints ->
+        val rect = at()
+        val glass = link.rect(panel)
+        val placeable = measurable.measure(Constraints.fixed(rect.width.roundToInt(), rect.height.roundToInt()))
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            placeable.place(rect.left.roundToInt() - glass.left.roundToInt(), rect.top.roundToInt() - glass.top.roundToInt())
+        }
+    }
+    val travelling by remember { derivedStateOf { link.progress.value < 0.3f } }
+    Box(
+        Modifier
+            .layout { measurable, constraints ->
+                val glass = link.rect(panel)
+                val placeable = measurable.measure(Constraints.fixed(glass.width.roundToInt(), glass.height.roundToInt()))
+                layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(glass.left.roundToInt(), glass.top.roundToInt()) }
+            }
+            .touchLens()
+            .solidToFinger()
+            .placeLiquid(liquid)
+            .matteGlass(
+                shape,
+                tint = {
+                    if (bright) androidx.compose.ui.graphics.lerp(Palette.GlassLight, Palette.GlassReading, link.progress.value.coerceIn(0f, 1f))
+                    else Palette.GlassNight
+                },
+                depth = { lerp(Depth.tile.value, Depth.panel.value, link.progress.value.coerceIn(0f, 1f)).dp },
+                liquid = liquid, clearFinish = { bright },
+            ),
+    ) {
+        LensControls {
+            CompositionLocalProvider(LocalBrightGlass provides bright) {
+                if (travelling && !link.glass.isEmpty) Box(
+                    Modifier.pinned { link.glass }.graphicsLayer {
+                        alpha = StatisticsLink.amountWords(link.progress.value)
+                        compositingStrategy = CompositingStrategy.ModulateAlpha
+                    }.clearAndSetSemantics { },
+                ) { face() }
+                Box(
+                    Modifier.pinned { panel }.pointerInput(link) {
+                        // Words still on their way, or already leaving, take no tap.
+                        awaitPointerEventScope {
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                if (link.leaving || link.progress.value < 0.9f) event.changes.forEach { it.consume() }
+                            }
+                        }
+                    },
+                ) { content() }
+            }
+        }
+    }
+}
+
+/** The figure itself goes from the amount to the panel's head and back; it is never faded or drawn twice. */
+@Composable
+private fun TravellingTotal(total: Money, link: StatisticsLink) {
+    val text = MoneyText.format(total)
+    var home by remember { mutableStateOf(Rect.Zero) }
+    val counting = animatedSpend(total)
+    Text(
+        // Folding back it is the amount already: no digits still running when the shelf takes over.
+        if (link.leaving) text else counting,
+        Modifier.onPlaced { home = Rect(it.positionInRoot(), Size(it.size.width.toFloat(), it.size.height.toFloat())) }.graphicsLayer {
+            val from = link.number
+            val p = link.progress.value.coerceIn(0f, 1f)
+            if (p < 1f && !from.isEmpty && home != Rect.Zero) {
+                translationX = (from.left - home.left) * (1f - p)
+                translationY = (from.top - home.top) * (1f - p)
+            }
+            transformOrigin = TransformOrigin(0f, 0f)
+        },
+        color = glassInk(), style = Measure.inline.copy(fontSize = totalSize(text), lineHeight = 29.sp),
+        maxLines = 2, overflow = TextOverflow.Ellipsis,
+    )
+}
+
+@Composable
+private fun AddHere(name: String, onAdd: () -> Unit) {
+    val label = stringResource(R.string.stats_scope_add, name)
+    IconButton(onClick = onAdd) {
+        Box(Modifier.size(38.dp).background(glassAction(), CircleShape), contentAlignment = Alignment.Center) {
+            Icon(CostIcons.plus, label, tint = glassOnAction(), modifier = Modifier.size(Sizes.icon))
+        }
+    }
+}
+
+/** The bills behind a line of the breakdown, or behind the whole scope. */
+@Composable
+private fun EntriesPage(
+    focus: StatisticsFocus, rows: List<com.buildplan.preview.costs.CostPortion>, book: CostBook, title: String, addLabel: String,
+    canEdit: Boolean, sample: Boolean, onBack: () -> Unit, onEdit: (String) -> Unit, onAdd: (() -> Unit)?,
+) = Column(Modifier.fillMaxSize().padding(horizontal = Space.s)) {
+    val subtotal = remember(rows) { Money.sum(rows.map { it.amount }, book.currency) }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onBack) { Icon(ShellIcons.back, stringResource(R.string.stats_to_chart), tint = glassInk()) }
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = glassInk(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(pluralStringResource(R.plurals.costs_list_count, rows.size, rows.size), color = glassMuted(), style = MaterialTheme.typography.labelMedium)
+        }
+        StatAmount(subtotal)
+        if (onAdd != null) AddHere(addLabel, onAdd) else Spacer(Modifier.width(Space.s))
+    }
+    val shared = remember(rows) { rows.any { it.amount != it.cost.amount } }
+    val list = rememberSaveable(focus, title, saver = LazyListState.Saver) { LazyListState() }
+    LazyColumn(Modifier.fillMaxWidth().padding(horizontal = Space.s).fadeContentBelowFold(list), state = list) {
+        if (rows.isNotEmpty() && canEdit) item {
+            PanelNote(stringResource(if (shared) R.string.stats_share_hint else R.string.stats_edit_hint))
+        }
+        if (rows.isEmpty()) item { PanelNote(stringResource(R.string.stats_no_entries)) }
+        items(rows, key = { it.cost.id }) { (cost, share) ->
+            Row(Modifier.fillMaxWidth().heightIn(min = 54.dp)
+                .then(if (canEdit) Modifier.clickable(role = Role.Button, onClickLabel = stringResource(R.string.costs_list_edit)) {
+                    onEdit(cost.id)
+                } else Modifier).padding(vertical = Space.xs),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                Column(Modifier.weight(1f)) {
+                    Text(if (sample) categoryLabel(cost.categoryKey, book.customCategories) else cost.name,
+                        color = glassInk(), style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(shortDayText(cost.date, LocalDate.now()), color = glassMuted(), style = MaterialTheme.typography.labelMedium)
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    StatAmount(share)
+                    if (share != cost.amount) Text(stringResource(R.string.stats_part_of, MoneyText.format(cost.amount)),
+                        color = glassMuted(), style = MaterialTheme.typography.labelSmall)
+                }
+                if (canEdit) Icon(ShellIcons.chevronRight, null, tint = glassMuted(), modifier = Modifier.size(16.dp))
+            }
+            PanelRule(inset = 0.dp)
+        }
+    }
+}
+
+@Composable
+private fun Milestones(spending: Spending) = Column {
+    var open by rememberSaveable { mutableStateOf(false) }
+    TextButton(onClick = { open = !open }) {
+        Text(stringResource(R.string.stats_milestones), color = glassAccent())
+        Icon(if (open) ShellIcons.chevronUp else ShellIcons.chevronDown, null, tint = glassAccent())
+    }
+    if (open) {
+        for ((label, amount) in listOf(R.string.stage_design to spending.design,
+            R.string.stats_shell_open to spending.openShell, R.string.stats_shell_closed to spending.closedShell)) {
+            Row(Modifier.fillMaxWidth().padding(vertical = Space.xs)) {
+                Text(stringResource(label), Modifier.weight(1f), color = glassInk(), style = MaterialTheme.typography.bodyMedium)
+                StatAmount(amount)
+            }
+        }
+        PanelNote(stringResource(R.string.stats_shell_explanation))
+    }
+}
+
+/** The one line under the total that says what is in it, or what to touch next. */
+@Composable
+private fun scopeCaption(focus: StatisticsFocus, spending: Spending, whole: Money, hasRooms: Boolean): String {
+    val part = if (whole.isZero || spending.total.isZero) null else percent(spending.total.minorUnits.toDouble() / whole.minorUnits)
+    return when {
+        focus.whole -> spending.places[Place.OUTSIDE]?.let { stringResource(R.string.stats_with_yard, MoneyText.format(it.total)) }
+            ?: stringResource(R.string.stats_touch_house)
+        focus.yard -> if (part == null) stringResource(R.string.stats_yard_empty) else stringResource(R.string.stats_yard_share, part)
+        focus.roomId != null -> if (part == null) stringResource(R.string.stats_touch_wall) else stringResource(R.string.stats_share, part)
+        else -> spending.places[Place.DIRECT]?.let { stringResource(R.string.stats_floor_shared, MoneyText.format(it.total)) }
+            ?: if (hasRooms) stringResource(R.string.stats_floor_caption) else part?.let { stringResource(R.string.stats_share, it) }.orEmpty()
+    }
+}
+
+@Composable
+internal fun scopeName(focus: StatisticsFocus, choices: CostTargetChoices): String {
+    if (focus.yard) return stringResource(R.string.costs_target_outside)
+    focus.roomId?.let(choices.plan::region)?.let { return statisticsRoomLabel(it, choices) }
+    return focus.storey(choices)?.let { statisticsStoreyLabel(it, choices) } ?: stringResource(R.string.stats_house)
 }
 
 @Composable
@@ -465,6 +482,7 @@ private fun exampleCosts(book: CostBook, choices: CostTargetChoices): CostBook {
     sample("formalities_design", Stage.DESIGN, 14_500, CostTarget.WholeHouse)
     sample("groundworks_foundations", Stage.FOUNDATIONS, 54_200, CostTarget.WholeHouse)
     sample("roof", Stage.ROOF, 71_800, CostTarget.WholeHouse)
+    sample("site_garden", Stage.GARDEN, 18_600, CostTarget.Outside)
     for ((i, storey) in choices.plan.storeys.withIndex()) {
         val key = choices.plan.storeyKeyOf(storey.levelId) ?: continue
         sample("walls", Stage.WALLS, if (i == 0) 58_600 else 26_800, CostTarget.Storey(key))

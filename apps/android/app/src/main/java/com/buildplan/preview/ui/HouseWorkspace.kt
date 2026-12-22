@@ -99,6 +99,7 @@ import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.buildplan.preview.R
 import com.buildplan.preview.presentation.PresentationMode
 import com.buildplan.preview.analyzer.AnalysisState
@@ -279,7 +280,6 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
     var stop by rememberSaveable(scene.key) { mutableStateOf(ShelfStop.COSTS) }
     val stages = stop == ShelfStop.STAGES
     fun foldStages() { if (stages) stop = ShelfStop.COSTS }
-    var amountOrigin by remember(scene) { mutableStateOf<Rect?>(null) }
     var detailsOpen by rememberSaveable { mutableStateOf(false) }
     // v3.56.0: the room being named, by id
     var renamingRoom by rememberSaveable { mutableStateOf<String?>(null) }
@@ -292,36 +292,47 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
     }
     var hintShown by rememberSaveable { mutableStateOf(true) }
     var statistics by rememberSaveable(scene.key) { mutableStateOf<StatisticsFocus?>(null) }
-    var statisticsTop by remember(scene) { mutableIntStateOf(0) }
-    var statisticsBottom by remember(scene) { mutableIntStateOf(0) }
-    var statisticsRight by remember(scene) { mutableIntStateOf(0) }
     val statisticsBook = context.costs.book?.takeIf { context.costsShown }
     val choices = context.costs.choices
+    // The amount and the statistics are one glass, and the camera flies while it travels, both ways.
+    val statisticsLink = remember(scene) { StatisticsLink() }
+    val yard = remember(scene, model.garden) { Yard(scene, model.garden) }
     fun focusStatistics(next: StatisticsFocus) {
-        if (next == statistics) return
-        model.showStatistics(next.storey(choices), next.roomId?.let(choices.plan::region)?.region, next.pie(scene, choices), System.currentTimeMillis())
+        val frame = statisticsLink.frame ?: return
+        if (next == statistics || statisticsLink.leaving) return
+        model.showStatistics(next.shot(scene, choices, yard), frame.insets, System.currentTimeMillis())
         statistics = next
+        statisticsLink.open = true
     }
-    // The statistics glass first folds back into the amount it grew out of; only then the chrome returns.
-    var statisticsLeaving by remember(scene) { mutableStateOf(false) }
-    fun closeStatistics() {
-        statisticsLeaving = false
-        statistics = null
+    fun leaveStatistics() {
+        if (statistics == null || statisticsLink.leaving) return
+        statisticsLink.leaving = true
         model.closeStatistics(System.currentTimeMillis())
+    }
+    fun endStatistics() {
+        model.closeStatistics(System.currentTimeMillis())
+        model.releaseStatistics()
+        statistics = null
+        statisticsLink.open = false
+        statisticsLink.leaving = false
     }
     fun backFromStatistics() {
         val parent = statistics?.parent()
-        if (parent == null) statisticsLeaving = true else focusStatistics(parent)
+        if (parent == null) leaveStatistics() else focusStatistics(parent)
     }
     DisposableEffect(scene, model) {
-        onDispose { model.closeStatistics(System.currentTimeMillis()) }
+        onDispose { model.closeStatistics(System.currentTimeMillis()); model.releaseStatistics() }
     }
-    LaunchedEffect(statisticsBook, sheet, context.costs.readOnly) {
-        val saved = statistics
-        if (sheet != null || context.costs.readOnly) closeStatistics()
-        else if (saved != null && statisticsBook != null && !model.statisticsOpen) {
-            model.showStatistics(saved.storey(choices), saved.roomId?.let(choices.plan::region)?.region,
-                saved.pie(scene, choices), System.currentTimeMillis())
+    LaunchedEffect(statisticsBook == null, sheet, context.costs.readOnly, statisticsLink.frame) {
+        val saved = statistics ?: return@LaunchedEffect
+        val frame = statisticsLink.frame
+        if (sheet != null || context.costs.readOnly) {
+            endStatistics()
+            statisticsLink.progress.snapTo(0f)
+        } else if (statisticsBook != null && frame != null && !statisticsLink.leaving) {
+            // Restored after a rotation, or a window of another size: the same scope in the new free space.
+            statisticsLink.open = true
+            model.showStatistics(saved.shot(scene, choices, yard), frame.insets, System.currentTimeMillis())
         }
     }
     val cinema = model.viewer.presentation == PresentationMode.CINEMATIC
@@ -388,7 +399,6 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
     BackHandler(enabled = !stages && !detailsOpen && model.visitingRoomId == null && selected != null) { model.clearSelection() }
     // A look back at a stage is left before the app is: Back returns to the design or the saved state first.
     BackHandler(enabled = !stages && !detailsOpen && selected == null && view?.previewStop != null) { progress.returnToNow() }
-    BackHandler(enabled = statistics != null, onBack = ::backFromStatistics)
     BackHandler(enabled = climateShown) { climateOpen = false }
     // Touching the house means being back on the house: a tap on the model closes an open panel.
     // Only taps made since this screen was composed: a panel restored after a rotation stays open (round D).
@@ -448,15 +458,13 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         } else {
             ContentInsets(top = topInset, bottom = dockInset)
         }
-        val statsMeasured = statisticsTop > 0 && (statisticsBottom > 0 || statisticsRight > 0)
-        val rest = if (statistics != null && statsMeasured) {
-            ContentInsets(
-                left = chromeLeft,
-                top = maxOf(topInset, statisticsTop),
-                right = maxOf(chromeRight, statisticsRight),
-                bottom = maxOf(chromeBottom, statisticsBottom),
-            )
-        } else resting
+        val rest = resting
+        val statisticsFrame = StatisticsFrame.of(
+            constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat(),
+            ContentInsets(chromeLeft, chromeTop, chromeRight, chromeBottom), margin, with(windowDensity) { Space.s.toPx() },
+            with(windowDensity) { (if (sidePanel) DOCK_SIDE_WIDTH else PANEL_MAX_WIDTH).toPx() }, sidePanel, windowDensity.density, windowDensity.fontScale,
+        )
+        SideEffect { statisticsLink.frame = statisticsFrame }
         var editorHeight by remember(scene) { mutableIntStateOf(0) }
         val editing = model.plotEditing
         val target = when {
@@ -469,7 +477,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
                 bottom = (chromeBottom + margin).roundToInt(),
             )
             climateShown && !sidePanel -> rest.copy(bottom = maxOf(rest.bottom, climateHeight))
-            statistics != null || !details -> rest
+            !details -> rest
             sidePanel -> rest.copy(left = 0, right = panelInset, bottom = dockInset)
             else -> rest.copy(bottom = maxOf(dockInset, sheetInset))
         }
@@ -485,7 +493,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         }
         SideEffect {
             // The house holds still while something is open over it; it may turn again once all is closed.
-            model.turntablePaused = editing || climateShown || statistics != null || stages || details || sheet != null || context.costsOverlay
+            model.turntablePaused = editing || climateShown || stages || details || sheet != null || context.costsOverlay
         }
         val climateMax = maxHeight * if (sidePanel) 0.85f else 0.58f
         val sheetMax = minOf(SHEET_MAX, maxHeight * 0.55f)
@@ -497,18 +505,23 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
             modifier = Modifier.fillMaxSize(),
             enablePlot = !editing && focus == null && !climateShown && !switcherOut &&
                 sheet == null && !context.costsOverlay && model.viewer.presentation.showsScenery && !model.viewer.isIsolating,
-            modalChrome = editing || climateShown || focus != null || context.costsOverlay || switcherOut,
-            onStatisticsTap = if (focus == null) null else onTap@{ x, y ->
-                if (chartTap.consume(x, y) || !model.statisticsFloorReady) return@onTap
-                val at = focus.storey(choices) ?: return@onTap
+            modalChrome = editing || climateShown || context.costsOverlay || switcherOut,
+            onStatisticsTap = if (focus == null) null else onTap@{ x, y, picked ->
+                if (statisticsLink.leaving) return@onTap false
+                if (chartTap.consume(x, y)) return@onTap true
+                val open = focus.storey(choices)
+                // A storey still being opened has no floor to touch yet.
+                if (open != null && !model.statisticsFloorReady) return@onTap false
                 val projection = model.statisticsProjection(model.viewportWidthPx, model.viewportHeightPx)
-                val point = projection.onPlane(x, y, at.floorElevation(scene)) ?: return@onTap
-                val tap = com.buildplan.preview.costs.PlanPoint(point.x, point.z)
-                val hit = at.regions.firstOrNull { it.contains(tap) } ?: return@onTap
-                focusStatistics(StatisticsFocus(at.levelId, hit.id))
+                fun plane(y0: Double) = projection.onPlane(x, y, y0)?.let { com.buildplan.preview.costs.PlanPoint(it.x, it.z) }
+                val next = StatisticsTouch.scope(focus, scene, choices, yard, picked, open?.let { plane(it.floorElevation(scene)) }, plane(yard.groundY))
+                    ?: return@onTap false
+                statisticsLink.touches++
+                focusStatistics(next)
+                true
             },
         )
-        if (cinema && focus == null) {
+        if (cinema) {
             androidx.compose.animation.Crossfade(model.viewer.weather.sky, animationSpec = motion.enter(), label = "weather") { sky ->
                 WeatherLayer(sky, model.aliveOn && !motion.reduced && !model.powerSave &&
                     !model.thermalHold && !context.costsOverlay)
@@ -520,18 +533,16 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
             return@BoxWithConstraints
         }
         if (focus != null && statisticsBook != null && !context.costs.readOnly) {
-            androidx.compose.runtime.CompositionLocalProvider(LocalBrightGlass provides LocalSceneBright.current) {
-                HouseStatistics(
-                    model, scene, statisticsBook, choices, focus, ::focusStatistics, ::backFromStatistics, { statisticsLeaving = true },
-                    leaving = statisticsLeaving, onGone = ::closeStatistics,
-                    onEdit = context.costs::startEdit, onAdd = { context.costs.startNew(it) }, editable = !context.costs.readOnly, editing = context.costs.draft != null,
-                    onTop = { statisticsTop = it }, onBottom = { statisticsBottom = it }, onRight = { statisticsRight = it }, chartTap = chartTap, amountOrigin = amountOrigin,
-                )
-            }
-            return@BoxWithConstraints
+            HouseStatistics(
+                model, scene, yard, statisticsBook, context.costs.statistics, choices, focus, statisticsLink, statisticsFrame,
+                onFocus = ::focusStatistics, onBack = ::backFromStatistics, onClose = ::leaveStatistics, onGone = ::endStatistics,
+                onEdit = context.costs::startEdit, onAdd = { context.costs.startNew(it) },
+                editable = !context.costs.readOnly, editing = context.costs.draft != null, chartTap = chartTap,
+                modifier = Modifier.zIndex(1f),
+            )
         }
 
-        // Back from the statistics or the plot editor the chrome fades in; it never pops into place.
+        // Back from the plot editor the chrome fades in; it never pops into place.
         val chromeIn = remember { Animatable(if (motion.reduced) 1f else 0f) }
         LaunchedEffect(Unit) { chromeIn.animateTo(1f, motion.enter()) }
         val shelfWanted = !(detailsOpen && selected != null && !sidePanel) && !climateShown
@@ -540,8 +551,10 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         BoxWithConstraints(
             Modifier
                 .fillMaxSize()
+                .underStatistics(statisticsLink)
                 .windowInsetsPadding(chromeInsets)
                 .padding(Space.m)
+                .then(if (statistics != null) Modifier.clearAndSetSemantics { }.blockInput() else Modifier)
                 // Under the open house list the chrome is not there for TalkBack either: the list is modal.
                 .then(if (switcherAsked) Modifier.clearAndSetSemantics { } else Modifier),
         ) {
@@ -691,7 +704,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
                             compositingStrategy = CompositingStrategy.ModulateAlpha
                         }
                         .then(if (shelfWanted) Modifier else Modifier.clearAndSetSemantics { }.blockInput()),
-                    onAmount = { amountOrigin = it },
+                    statistics = statisticsLink,
                     onList = { foldStages(); context.onOpenCostList() },
                     onAdd = { foldStages(); context.onAddCost() },
                     onStats = { foldStages(); detailsOpen = false; focusStatistics(StatisticsFocus()) },

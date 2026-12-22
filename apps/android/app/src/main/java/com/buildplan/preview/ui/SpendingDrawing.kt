@@ -1,17 +1,24 @@
 package com.buildplan.preview.ui
 
-import androidx.compose.foundation.layout.Box
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.isUnspecified
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.isUnspecified
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -25,18 +32,23 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.buildplan.preview.PRODUCT_LOCALE
 import com.buildplan.preview.R
+import com.buildplan.preview.costs.Breakdown
 import com.buildplan.preview.costs.CostBook
 import com.buildplan.preview.costs.CostCatalog
 import com.buildplan.preview.costs.CostRegion
-import com.buildplan.preview.costs.Money
-import com.buildplan.preview.math.Vec3
-import com.buildplan.preview.costs.Breakdown
 import com.buildplan.preview.costs.CostTargetChoices
+import com.buildplan.preview.costs.Money
 import com.buildplan.preview.costs.Place
 import com.buildplan.preview.costs.Spending
+import com.buildplan.preview.costs.StoreyPlan
+import com.buildplan.preview.math.Bounds
+import com.buildplan.preview.math.Vec3
+import com.buildplan.preview.scene.ModelScene
 import kotlin.math.PI
 import kotlin.math.ceil
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 internal data class SpendingLine(val key: String, val title: String, val amount: Money, val color: Color) {
     val shortTitle: String get() = title.substringBefore(" (").ifBlank { title }
@@ -109,48 +121,75 @@ internal fun percent(share: Double): String = when {
     else -> String.format(PRODUCT_LOCALE, "%.1f", share * 100).removeSuffix(",0").removeSuffix(".0") + "%"
 }
 
-private data class Sector(
-    val outline: List<Vec3>, val anchor: Vec3, val elbow: Vec3, val label: TextLayoutResult,
-    val number: TextLayoutResult, val color: Color,
-)
-private data class Leader(val anchor: Offset, val elbow: Offset, val sector: Sector)
+/** A sector's words, measured when the numbers change; the camera only moves them. */
+private class SectorLabel(val middle: Double, val color: Color, val full: TextLayoutResult, val number: TextLayoutResult)
+private class Leader(val anchor: Offset, val elbow: Offset, val label: SectorLabel)
 
+/** What answered the last touch, in the model's metres: a room's floor, a storey's block or the plot. */
+private sealed interface Touched {
+    class Floor(val triangles: List<Vec3>) : Touched
+    class Block(val corners: List<Vec3>) : Touched
+    class Lawn(val edge: List<Vec3>) : Touched
+}
+
+/**
+ * Everything the statistics write onto the picture: the ring on the ground, its labels, the open storey's rooms
+ * with their amounts, and the short light over what was just touched. Drawn over the 3D view with the very camera
+ * the frame was made with. It is drawn again when that camera, the ring or the light moves, and otherwise not at all.
+ */
 @Composable
-internal fun SpendingDrawing(model: PreviewViewModel, pie: SpendingPiePosition, slices: List<SpendingSlice>,
-    rooms: List<CostRegion>, selected: String?, floor: Double?, roomTotals: Map<String, String>) {
+internal fun SpendingDrawing(
+    model: PreviewViewModel, scene: ModelScene, pie: SpendingPiePosition, slices: List<SpendingSlice>,
+    focus: StatisticsFocus, storey: StoreyPlan?, rooms: List<CostRegion>, roomTotals: Map<String, String>, yard: Yard,
+    /** The sector whose entries are open: the others step back. */
+    chosen: String?, touches: Int, reveal: () -> Float,
+) {
+    val motion = LocalMotionPolicy.current
+    val ring = remember { RingMotion(pie) }
+    LaunchedEffect(pie, slices) { ring.go(pie, slices, motion.reduced) }
+
+    // The light over what was touched: once, half a second, then nothing.
+    var touched by remember { mutableStateOf<Touched?>(null) }
+    val light = remember { Animatable(0f) }
+    val seen = remember { intArrayOf(touches) }
+    LaunchedEffect(touches, focus) {
+        if (touches == seen[0]) return@LaunchedEffect
+        seen[0] = touches
+        touched = touchedOf(focus, scene, storey, rooms, yard) ?: return@LaunchedEffect
+        light.snapTo(1f)
+        if (motion.reduced) {
+            kotlinx.coroutines.delay(LIGHT_MS.toLong())
+            light.snapTo(0f)
+        } else light.animateTo(0f, tween(LIGHT_MS))
+        touched = null
+    }
+    val floorIn = animateFloatAsState(if (model.statisticsFloorReady) 1f else 0f, motion.enter(), label = "statisticsFloor")
+
     val measurer = rememberTextMeasurer()
-    val ink = Color(0xFF262C2B)
-    val paper = Color(0xFFF6F4ED)
-    val style = MaterialTheme.typography.labelMedium.copy(color = paper, fontFeatureSettings = "tnum")
-    // Content (including font scale and available width) changes this cache. Camera motion only projects it.
-    Box(Modifier.fillMaxSize().graphicsLayer().drawWithCache {
+    val style = MaterialTheme.typography.labelMedium.copy(color = Paper, fontFeatureSettings = "tnum")
+    val floor = storey?.floorElevation(scene)
+    val selected = focus.roomId
+    val house = remember(scene, selected) { if (selected != null) emptyList() else scene.bounds.base() }
+    Spacer(Modifier.fillMaxSize().graphicsLayer { alpha = reveal() }.drawWithCache {
         val margin = 6.dp.toPx()
         val pad = 7.dp.toPx()
         val labelWidth = (size.width * 0.36f - 2 * pad).toInt().coerceAtLeast(1)
-        var angle = -PI / 2
-        val sectors = slices.map { slice ->
-            val start = angle
-            val sweep = 2 * PI * slice.share
-            angle += sweep
-            val steps = ceil(sweep / (PI / 45)).toInt().coerceAtLeast(1)
-            val air = if (slices.size == 1) 0.0 else minOf(0.034, sweep * 0.12)
-            val arc = (0..steps).map { start + air / 2 + (sweep - air) * it / steps }
-            val outline = arc.map { pie.at(it) } + arc.asReversed().map { pie.at(it, INNER_RADIUS) }
-            val mid = start + sweep / 2
-            // Percentage first so it survives truncation. Full names are available in the ledger below.
-            val number = measurer.measure(percent(slice.share), style, maxLines = 1)
-            val label = measurer.measure(percent(slice.share) + "  " + slice.line.shortTitle, style,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, constraints = Constraints(maxWidth = labelWidth))
-            Sector(outline, pie.at(mid, 0.96), pie.at(mid, 1.15), label, number, slice.color)
+        var middle = 0.0
+        val labels = slices.mapNotNull { slice ->
+            val at = middle + slice.share / 2
+            middle += slice.share
+            // A sliver has no room for a word beside it; its row in the panel has them all.
+            if (slice.share < LABEL_FROM) return@mapNotNull null
+            // Percentage first so it survives truncation.
+            SectorLabel(at, slice.color,
+                measurer.measure(percent(slice.share) + "  " + slice.line.shortTitle, style, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis, constraints = Constraints(maxWidth = labelWidth)),
+                measurer.measure(percent(slice.share), style, maxLines = 1))
         }
         val borders = if (floor == null) emptyList() else rooms.sortedBy { it.id == selected }.map { room ->
             (room.id == selected) to room.region.edges.map { Vec3(it.a.x, floor, it.a.z) to Vec3(it.b.x, floor, it.b.z) }
         }
-        val tint = if (floor == null || selected == null) emptyList() else {
-            val region = rooms.find { it.id == selected }?.region
-            val tri = region?.triangles ?: doubleArrayOf()
-            (tri.indices step 2).map { i -> Vec3(tri[i], floor, tri[i + 1]) }
-        }
+        val tint = if (floor == null || selected == null) emptyList() else rooms.find { it.id == selected }?.let { floorOf(it, floor) }.orEmpty()
         // The large room amounts get first choice of space. A dot still marks the
         // selectable floor when a room is empty or the printed amounts would collide.
         val tags = if (floor == null || selected != null) emptyList() else {
@@ -161,44 +200,62 @@ internal fun SpendingDrawing(model: PreviewViewModel, pie: SpendingPiePosition, 
         }
         val occupied = ArrayList<Rect>(tags.size)
         val outline = Path()
-        val gap = (sectors.maxOfOrNull { it.label.size.height } ?: 0) + pad * 2
-        val stroke = Stroke(width = 0.7.dp.toPx())
-        val leaders = ArrayList<Leader>(sectors.size)
+        val hairline = Stroke(width = 0.7.dp.toPx())
+        val line = 1.dp.toPx()
+        val leaders = ArrayList<Leader>(labels.size)
+        val base = ArrayList<Offset>(house.size)
+        val gap = (labels.maxOfOrNull { it.full.size.height } ?: 0) + pad * 2
         onDrawBehind {
             val projection = model.statisticsProjection(size.width.roundToInt(), size.height.roundToInt())
-            fun pixel(p: Vec3): Offset = projection.project(p, { Offset.Unspecified }) { x, y -> Offset(x, y) }
-            val frame = model.contentInsets
+            fun pixel(x: Double, y: Double, z: Double): Offset = projection.project(x, y, z, { Offset.Unspecified }) { a, b -> Offset(a, b) }
+            fun pixel(p: Vec3): Offset = pixel(p.x, p.y, p.z)
+            val frame = model.statisticsInsets
             val leftEdge = frame.left + margin
             val rightEdge = size.width - frame.right - margin
-            if (model.statisticsFloorReady && tint.isNotEmpty()) {
+
+            fun fill(triangles: List<Vec3>, color: Color) {
                 outline.reset()
-                for (i in tint.indices step 3) {
-                    val a = pixel(tint[i])
-                    val b = pixel(tint[i + 1])
-                    val c = pixel(tint[i + 2])
+                for (i in triangles.indices step 3) {
+                    val a = pixel(triangles[i])
+                    val b = pixel(triangles[i + 1])
+                    val c = pixel(triangles[i + 2])
                     if (a.isUnspecified || b.isUnspecified || c.isUnspecified) continue
-                    outline.moveTo(a.x, a.y)
-                    outline.lineTo(b.x, b.y)
-                    outline.lineTo(c.x, c.y)
-                    outline.close()
+                    outline.moveTo(a.x, a.y); outline.lineTo(b.x, b.y); outline.lineTo(c.x, c.y); outline.close()
                 }
-                drawPath(outline, Palette.Accent.copy(alpha = 0.17f))
+                drawPath(outline, color)
             }
-            if (model.statisticsFloorReady) for ((active, edges) in borders) {
-                outline.reset()
-                for ((from, to) in edges) {
-                    val a = pixel(from)
-                    if (a.isUnspecified) continue
-                    val b = pixel(to)
-                    if (b.isUnspecified) continue
-                    outline.moveTo(a.x, a.y)
-                    outline.lineTo(b.x, b.y)
+            val glow = light.value
+            if (glow > 0f) touched?.let { what ->
+                if (what is Touched.Floor) fill(what.triangles, Palette.Accent.copy(alpha = 0.42f * glow)) else {
+                    val points = (if (what is Touched.Block) what.corners else (what as Touched.Lawn).edge).map(::pixel)
+                    if (points.none { it.isUnspecified }) {
+                        val round = if (what is Touched.Block) RingLabels.hull(points) else points
+                        outline.reset()
+                        round.forEachIndexed { i, p -> if (i == 0) outline.moveTo(p.x, p.y) else outline.lineTo(p.x, p.y) }
+                        outline.close()
+                        drawPath(outline, Palette.Accent.copy(alpha = (if (what is Touched.Block) 0.34f else 0.2f) * glow))
+                        drawPath(outline, Palette.Accent.copy(alpha = glow), style = Stroke(2.dp.toPx()))
+                    }
                 }
-                drawPath(outline, Palette.Ground.copy(alpha = 0.65f), style = Stroke(if (active) 4.5.dp.toPx() else 1.8.dp.toPx()))
-                drawPath(outline, if (active) Palette.Accent else paper.copy(alpha = 0.8f),
-                    style = Stroke(if (active) 2.5.dp.toPx() else 0.65.dp.toPx()))
             }
-            if (model.statisticsFloorReady && tags.isNotEmpty()) {
+
+            val open = floorIn.value
+            if (open > 0f && floor != null) {
+                if (tint.isNotEmpty()) fill(tint, Palette.Accent.copy(alpha = 0.17f * open))
+                for ((active, edges) in borders) {
+                    outline.reset()
+                    for ((from, to) in edges) {
+                        val a = pixel(from)
+                        if (a.isUnspecified) continue
+                        val b = pixel(to)
+                        if (b.isUnspecified) continue
+                        outline.moveTo(a.x, a.y)
+                        outline.lineTo(b.x, b.y)
+                    }
+                    drawPath(outline, Palette.Ground.copy(alpha = 0.65f * open), style = Stroke(if (active) 4.5.dp.toPx() else 1.8.dp.toPx()))
+                    drawPath(outline, if (active) Palette.Accent.copy(alpha = open) else Paper.copy(alpha = 0.8f * open),
+                        style = Stroke(if (active) 2.5.dp.toPx() else 0.65.dp.toPx()))
+                }
                 occupied.clear()
                 for ((point, label) in tags) {
                     val p = pixel(point)
@@ -206,80 +263,134 @@ internal fun SpendingDrawing(model: PreviewViewModel, pie: SpendingPiePosition, 
                     val w = (label?.size?.width ?: 0) / 2f + pad
                     val h = ((label?.size?.height ?: 0) + pad) / 2f
                     val rect = Rect(p.x - w, p.y - h, p.x + w, p.y + h)
-                    if (label == null || rect.left < leftEdge || rect.right > rightEdge || rect.top < frame.top ||
-                        rect.bottom > size.height - frame.bottom || occupied.any { it.overlaps(rect) }) {
+                    val fits = rect.left >= leftEdge && rect.right <= rightEdge && rect.top >= frame.top && rect.bottom <= size.height - frame.bottom
+                    if (label == null || !fits || occupied.any { it.overlaps(rect) }) {
                         val dot = Rect(p, pad)
                         if (dot.left >= leftEdge && dot.right <= rightEdge && dot.top >= frame.top &&
                             dot.bottom <= size.height - frame.bottom && occupied.none { it.overlaps(dot) }) {
                             occupied.add(dot)
-                            drawCircle(paper, pad, p)
-                            drawCircle(Palette.GlassAccent, pad * 0.79f, p)
+                            drawCircle(Paper, pad, p, alpha = open)
+                            drawCircle(Palette.GlassAccent, pad * 0.79f, p, alpha = open)
                         }
                         continue
                     }
                     occupied.add(rect.inflate(margin))
-                    drawRoundRect(Palette.Sheet.copy(alpha = 0.9f), rect.topLeft, rect.size, CornerRadius(rect.height / 2))
-                    drawText(label, topLeft = Offset(rect.left + pad, rect.top + pad / 2))
+                    drawRoundRect(Palette.Sheet.copy(alpha = 0.9f * open), rect.topLeft, rect.size, CornerRadius(rect.height / 2))
+                    drawText(label, topLeft = Offset(rect.left + pad, rect.top + pad / 2), alpha = open)
                 }
             }
-            if (sectors.isEmpty()) return@onDrawBehind
-            val center = pixel(pie.center)
-            if (center.isUnspecified) return@onDrawBehind
-            if (center.x !in 0f..size.width || center.y !in 0f..size.height) return@onDrawBehind
-            var chartLeft = center.x
-            var chartRight = center.x
-            leaders.clear()
-            for (sector in sectors) {
+
+            // The ring: a faint track where nothing is spent, and its sectors over it.
+            val t = ring.t
+            val change = ring.change
+            val at = change.place(t)
+            val c = at.center
+            var chartLeft = Float.MAX_VALUE
+            var chartRight = -Float.MAX_VALUE
+            /** A piece of the band into [outline]; false when any of it is behind the camera. */
+            fun band(from: Double, turns: Double): Boolean {
                 outline.reset()
-                for ((i, point) in sector.outline.withIndex()) {
-                    val v = pixel(point)
-                    if (v.isUnspecified) return@onDrawBehind
-                    chartLeft = minOf(chartLeft, v.x)
-                    chartRight = maxOf(chartRight, v.x)
-                    if (i == 0) outline.moveTo(v.x, v.y) else outline.lineTo(v.x, v.y)
+                val steps = ceil(turns * STEPS_PER_TURN).toInt().coerceAtLeast(1)
+                for (edge in 0..1) {
+                    val r = at.radius * (if (edge == 0) 1.0 else INNER_RADIUS)
+                    for (i in 0..steps) {
+                        val k = if (edge == 0) i else steps - i
+                        val angle = 2 * PI * (from + turns * k / steps) - PI / 2
+                        val v = pixel(c.x + cos(angle) * r, c.y, c.z + sin(angle) * r)
+                        if (v.isUnspecified) return false
+                        chartLeft = minOf(chartLeft, v.x)
+                        chartRight = maxOf(chartRight, v.x)
+                        if (edge == 0 && i == 0) outline.moveTo(v.x, v.y) else outline.lineTo(v.x, v.y)
+                    }
                 }
                 outline.close()
-                drawPath(outline, sector.color)
-                drawPath(outline, Palette.Sheet.copy(alpha = 0.85f), style = stroke)
-                val anchor = pixel(sector.anchor)
-                if (anchor.isUnspecified) continue
-                val elbow = pixel(sector.elbow)
-                if (elbow.isUnspecified) continue
-                leaders.add(Leader(anchor, elbow, sector))
+                return true
             }
-            val low = model.contentInsets.top + gap / 2
-            val high = size.height - model.contentInsets.bottom - gap / 2
+            if (!band(0.0, 1.0)) return@onDrawBehind
+            drawPath(outline, Palette.Sheet.copy(alpha = 0.34f))
+            for (arc in change.arcs) {
+                val sweep = arc.sweep(t)
+                if (sweep < 1e-4) continue
+                val air = if (sweep > 0.999) 0.0 else minOf(0.0054, sweep * 0.12)
+                if (!band(arc.start(t) + air / 2, sweep - air)) return@onDrawBehind
+                val back = chosen != null && arc.key != chosen && arc.key != RingChange.TAIL
+                drawPath(outline, arc.color(t), alpha = if (back) 0.42f else 1f)
+                drawPath(outline, Palette.Sheet.copy(alpha = 0.85f), style = hairline)
+            }
+
+            // The words come once the ring has landed.
+            val words = smoothstep((t - 0.62f) / 0.38f)
+            if (words <= 0f || labels.isEmpty()) return@onDrawBehind
+            val center = pixel(c)
+            if (center.isUnspecified || center.x !in 0f..size.width || center.y !in 0f..size.height) return@onDrawBehind
+            leaders.clear()
+            for (label in labels) {
+                val angle = 2 * PI * label.middle - PI / 2
+                val anchor = pixel(c.x + cos(angle) * at.radius * 0.9, c.y, c.z + sin(angle) * at.radius * 0.9)
+                val elbow = pixel(c.x + cos(angle) * at.radius * 1.15, c.y, c.z + sin(angle) * at.radius * 1.15)
+                if (anchor.isUnspecified || elbow.isUnspecified) continue
+                leaders.add(Leader(anchor, elbow, label))
+            }
+            base.clear()
+            for (corner in house) pixel(corner).let { if (!it.isUnspecified) base.add(it) }
+            val low = frame.top + gap / 2
+            val high = size.height - frame.bottom - gap / 2
             if (low >= high) return@onDrawBehind
             leaders.sortBy { it.elbow.y }
             for (side in 0..1) {
                 val right = side == 1
-                val count = leaders.count { (it.elbow.x >= center.x) == right }
-                var left = count
+                var left = leaders.count { (it.elbow.x >= center.x) == right }
                 var next = low
                 for (leader in leaders) {
                     if ((leader.elbow.x >= center.x) != right) continue
                     left--
-                    val y = leader.elbow.y.coerceIn(next, maxOf(next, high - left * gap))
-                    if (y > high) break
-                    next = y + gap
                     // Never slide a label over the ring or under the landscape panel.
                     val edge = if (right) maxOf(chartRight, leader.elbow.x) + margin else minOf(chartLeft, leader.elbow.x) - margin
                     val space = if (right) rightEdge - edge else edge - leftEdge
-                    val label = leader.sector.label.takeIf { it.size.width + pad * 2 <= space && !it.hasVisualOverflow }
-                        ?: leader.sector.number
+                    val label = leader.label.full.takeIf { it.size.width + pad * 2 <= space && !it.hasVisualOverflow } ?: leader.label.number
                     val w = label.size.width + 2 * pad
                     if (w > space) continue
                     val h = label.size.height + pad
                     val x = if (right) edge else edge - w
+                    // Below the house's foot in the label's own strip: the words lie on the lawn, not on a wall.
+                    val clear = RingLabels.footOver(base, x, x + w)?.let { it + h / 2 + margin } ?: low
+                    val from = maxOf(next, clear)
+                    val y = leader.elbow.y.coerceIn(from, maxOf(from, high - left * gap))
+                    if (y > high) break
+                    next = y + gap
                     val join = Offset(if (right) x else x + w, y)
-                    drawLine(ink, leader.anchor, leader.elbow, strokeWidth = 1.dp.toPx())
-                    drawLine(ink, leader.elbow, join, strokeWidth = 1.dp.toPx())
-                    drawCircle(ink, 3.dp.toPx(), leader.anchor)
-                    drawCircle(leader.sector.color, 2.dp.toPx(), leader.anchor)
-                    drawRoundRect(Palette.Ground.copy(alpha = 0.90f), Offset(x, y - h / 2), Size(w, h), CornerRadius(h / 2))
-                    drawText(label, topLeft = Offset(x + pad, y - label.size.height / 2f))
+                    drawLine(LeaderInk, leader.anchor, leader.elbow, strokeWidth = line, alpha = words)
+                    drawLine(LeaderInk, leader.elbow, join, strokeWidth = line, alpha = words)
+                    drawCircle(LeaderInk, 3 * line, leader.anchor, alpha = words)
+                    drawCircle(leader.label.color, 2 * line, leader.anchor, alpha = words)
+                    drawRoundRect(Palette.Ground.copy(alpha = 0.90f * words), Offset(x, y - h / 2), Size(w, h), CornerRadius(h / 2))
+                    drawText(label, topLeft = Offset(x + pad, y - label.size.height / 2f), alpha = words)
                 }
             }
         }
     })
 }
+
+private fun floorOf(room: CostRegion, y: Double): List<Vec3> =
+    room.region.triangles.let { tri -> (tri.indices step 2).map { i -> Vec3(tri[i], y, tri[i + 1]) } }
+
+private fun Bounds.base(): List<Vec3> =
+    listOf(Vec3(min.x, min.y, min.z), Vec3(max.x, min.y, min.z), Vec3(max.x, min.y, max.z), Vec3(min.x, min.y, max.z))
+
+private fun touchedOf(focus: StatisticsFocus, scene: ModelScene, storey: StoreyPlan?, rooms: List<CostRegion>, yard: Yard): Touched? = when {
+    focus.yard -> Touched.Lawn(yard.outline())
+    storey == null -> null
+    focus.roomId != null -> rooms.firstOrNull { it.id == focus.roomId }?.let { Touched.Floor(floorOf(it, storey.floorElevation(scene))) }
+    else -> {
+        val y = storey.floorElevation(scene)
+        val top = scene.levels.filter { it.elevation > y + 0.01 }.minOfOrNull { it.elevation } ?: scene.bounds.max.y
+        val b = storey.bounds
+        Touched.Block(Bounds(Vec3(b.minX, y, b.minZ), Vec3(b.maxX, top, b.maxZ)).corners())
+    }
+}
+
+private val Paper = Color(0xFFF6F4ED)
+private val LeaderInk = Color(0xFF262C2B)
+private const val STEPS_PER_TURN = 90
+private const val LABEL_FROM = 0.03
+private const val LIGHT_MS = 620
