@@ -164,6 +164,10 @@
     <string name="fact_openings">Liczba otworów</string>
     <string name="fact_overhang">Wysunięcie okapu</string>
     <string name="fact_risers">Liczba stopni</string>
+    <string name="fact_depth">Głębokość</string>
+    <string name="fact_net_area">Bez otworów</string>
+    <string name="fact_roof_area">Powierzchnia połaci</string>
+    <string name="fact_flight">Szerokość biegu</string>
     <string name="usage_bathroom">łazienka</string>
     <string name="usage_bedroom">sypialnia</string>
     <string name="usage_boiler">kotłownia</string>
