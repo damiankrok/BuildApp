@@ -26,6 +26,12 @@ class HouseWeatherTest {
         assertEquals(SkyCondition.CLEAR, read("9999 SCT030"))
     }
 
+    @Test fun aReportSaysHowHardItFalls() {
+        fun fall(fields: String) = HouseClimate.parse("2026/03/19 13:15\nEPWA 191315Z 18003KT $fields 10/04 Q1014", station, now)!!.fall
+        assertTrue(fall("-SN OVC010") < fall("SN OVC010"))
+        assertTrue(fall("SHRA BKN020") < fall("+SHRA BKN020"))
+    }
+
     @Test fun badReportsDoNotMasqueradeAsSunshine() {
         assertNull(read("CAVOK", 7201))
         assertNull(read("OVC020", -301))

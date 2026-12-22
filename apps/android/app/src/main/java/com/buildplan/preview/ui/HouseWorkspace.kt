@@ -523,7 +523,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         )
         if (cinema) {
             androidx.compose.animation.Crossfade(model.viewer.weather.sky, animationSpec = motion.enter(), label = "weather") { sky ->
-                WeatherLayer(sky, model.aliveOn && !motion.reduced && !model.powerSave &&
+                WeatherLayer(sky, model.viewer.weather.fall, model.aliveOn && !motion.reduced && !model.powerSave &&
                     !model.thermalHold && !context.costsOverlay && !model.houseResting && (sheet == null || switcherOut))
             }
         }
