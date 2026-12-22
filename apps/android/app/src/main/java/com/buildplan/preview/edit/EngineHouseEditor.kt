@@ -158,6 +158,13 @@ class EngineHouseEditor(
         if (line.tryLock()) try { letGo(now) } finally { line.unlock() }
     }
 
+    /** The app is being torn down, [scope] with it: no engine outlives it. */
+    fun end() {
+        house?.let(::letGo)
+        house = null
+        shown.value = EditorStatus.Closed
+    }
+
     private fun letGo(h: House) {
         h.link?.end()
         h.link = null
