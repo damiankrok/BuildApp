@@ -429,6 +429,8 @@ private fun CardContent(costs: CostsViewModel, draft: CostDraft, book: com.build
     LaunchedEffect(desk.target) {
         if (!system && (desk.target == null || desk.target == KeyTarget.AMOUNT)) focusManager.clearFocus()
     }
+    // TalkBack or a hardware keyboard may come while a text is being written: the system's input takes over from the pad.
+    LaunchedEffect(system) { if (system && desk.target != null && desk.target != KeyTarget.AMOUNT) desk.close() }
     // The system's keyboard, where the owner has it. Up or down, not how far: its slide must not compose the card again
     // at every frame. K1.8: put away (Back), it puts the typing away too — a field left focused under a hidden keyboard
     // brought it back at the next tap anywhere on the card.

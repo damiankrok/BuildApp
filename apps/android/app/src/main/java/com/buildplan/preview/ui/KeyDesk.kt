@@ -36,7 +36,7 @@ internal enum class KeyTarget(val figures: Boolean, val max: Int, val lines: Boo
     AMOUNT(figures = true, max = Int.MAX_VALUE),
     NAME(figures = false, max = Cost.MAX_NAME),
     SEARCH(figures = false, max = CostCategory.Custom.MAX_LABEL),
-    QUANTITY(figures = true, max = 16),
+    QUANTITY(figures = true, max = 24),
     NOTE(figures = false, max = Cost.MAX_NOTE, lines = true),
 }
 
@@ -147,15 +147,21 @@ internal class KeyDesk(private val draft: CostDraft, start: KeyTarget?, replacin
             KeyRole.SPACE -> {
                 insert(" ")
                 // "25 " goes on with a word.
-                signs = false
+                turnTo(signs = false)
             }
             KeyRole.UNIT -> edit { text, from, to, max -> KeyEditing.unit(text, from, to, key.text, max) }
             KeyRole.FIGURE -> figure(key.text[0])
             KeyRole.BACKSPACE -> backspace()
-            KeyRole.LAYER -> signs = !signs
+            KeyRole.LAYER -> turnTo(signs = !signs)
             KeyRole.SHIFT -> shift(again = false)
             KeyRole.DONE -> close()
         }
+    }
+
+    private fun turnTo(signs: Boolean) {
+        if (this.signs == signs) return
+        fresh = false
+        this.signs = signs
     }
 
     fun shift(again: Boolean) {

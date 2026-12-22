@@ -17,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -64,6 +65,9 @@ import com.buildplan.preview.PRODUCT_LOCALE
 import com.buildplan.preview.R
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 /** The pad's measures; every pad has the same, so turning one into another moves nothing around it. */
 internal object KeyPadSize {
@@ -122,8 +126,8 @@ internal fun KeyPad(
     val strip = remember(desk, art, size) {
         derivedStateOf { if (size.width == 0) emptyList() else stripOf(desk, art, size.width.toFloat(), pasteWord) }
     }
-    val press = remember(policy.reduced) { PadPress(policy.reduced) }
-    LaunchedEffect(press.fading) { if (press.fading) press.fade() }
+    val scope = rememberCoroutineScope()
+    val press = remember(policy.reduced) { PadPress(policy.reduced, scope) }
     val touches = remember(desk, press, view) { PadTouches(desk, press, view) }
     touches.grid = grid
     touches.strips = strip
@@ -176,13 +180,12 @@ private class PadTurn(val from: PadBoard?, val to: PadBoard) {
 
 /** How strongly each key is lit: full while a finger is on it, then gone within [FADE_MS]. Plain arrays, one tick. */
 @Stable
-private class PadPress(private val reduced: Boolean) {
+private class PadPress(private val reduced: Boolean, private val scope: CoroutineScope) {
     private val glow = FloatArray(MOST_KEYS)
     private val held = IntArray(MOST_KEYS)
     var tick by mutableIntStateOf(0)
         private set
-    var fading by mutableStateOf(false)
-        private set
+    private var fading: Job? = null
 
     fun of(i: Int): Float = glow[i]
 
@@ -194,7 +197,7 @@ private class PadPress(private val reduced: Boolean) {
 
     fun up(i: Int) {
         if (held[i] > 0) held[i]--
-        if (held[i] == 0) { if (reduced) glow[i] = 0f else fading = true }
+        if (held[i] == 0) { if (reduced) glow[i] = 0f else if (fading?.isActive != true) fading = scope.launch { fade() } }
         tick++
     }
 
@@ -205,24 +208,17 @@ private class PadPress(private val reduced: Boolean) {
         tick++
     }
 
-    suspend fun fade() {
+    /** Runs only while something is still dimming; a key let go meanwhile is taken along. */
+    private suspend fun fade() {
         var then = withFrameNanos { it }
-        while (true) {
-            var left = false
+        do {
             withFrameNanos { now ->
                 val step = (now - then) / 1e6f / FADE_MS
                 then = now
-                for (i in glow.indices) if (held[i] == 0 && glow[i] > 0f) {
-                    glow[i] = (glow[i] - step).coerceAtLeast(0f)
-                    if (glow[i] > 0f) left = true
-                }
+                for (i in glow.indices) if (held[i] == 0 && glow[i] > 0f) glow[i] = (glow[i] - step).coerceAtLeast(0f)
                 tick++
             }
-            if (!left) break
-        }
-        fading = false
-        // A key let go between the last frame and this line lights the loop again.
-        if (glow.indices.any { held[it] == 0 && glow[it] > 0f }) fading = true
+        } while (glow.indices.any { held[it] == 0 && glow[it] > 0f })
     }
 
     private companion object {

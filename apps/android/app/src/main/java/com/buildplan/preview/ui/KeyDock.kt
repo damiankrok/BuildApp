@@ -30,6 +30,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -87,7 +88,7 @@ internal class KeyDockState(open: Boolean) {
     /** How far the card's contents are raised, so a field low on the card stays over the pad. */
     val lift = Animatable(0f)
 
-    var body: LayoutCoordinates? = null
+    private var body: LayoutCoordinates? = null
     private val anchors = HashMap<KeyTarget, LayoutCoordinates>()
     private val bottoms = mutableStateMapOf<KeyTarget, Float>()
     var height by mutableFloatStateOf(0f)
@@ -107,6 +108,12 @@ internal class KeyDockState(open: Boolean) {
     }
 
     val progress: Float get() = out.value.coerceIn(0f, 1f)
+
+    /** The contents themselves; a field placed before them is measured again against them. */
+    fun contents(at: LayoutCoordinates) {
+        body = at
+        for ((target, field) in anchors) if (field.isAttached) anchor(target, field)
+    }
 
     /** A field's foot in the contents as they lie unraised. */
     fun anchor(target: KeyTarget, at: LayoutCoordinates) {
@@ -180,7 +187,7 @@ internal fun KeyDock(desk: KeyDesk, dock: KeyDockState, spoken: Boolean, onSyste
                     }
                 },
             ) {
-                Box(Modifier.offset { IntOffset(0, -dock.lift.value.roundToInt()) }.onGloballyPositioned { dock.body = it }) { contents() }
+                Box(Modifier.offset { IntOffset(0, -dock.lift.value.roundToInt()) }.onGloballyPositioned(dock::contents)) { contents() }
             }
             if (seen) {
                 KeyPad(
@@ -260,6 +267,8 @@ internal fun KeyField(
     val scope = rememberCoroutineScope()
     val limits = remember(target) { FieldLimits(target) }
     val writing = desk.target == target
+    // The first word on focus is always "not focused": only a focus that was here and left closes the pad.
+    var had by remember { mutableStateOf(false) }
     // The pad was restored with the card (a turned phone), or came here from another field: the caret follows it.
     LaunchedEffect(writing) { if (writing && !focused) runCatching { focus.requestFocus() } }
     LaunchedEffect(system) {
@@ -296,8 +305,13 @@ internal fun KeyField(
                             .weight(1f)
                             .focusRequester(focus)
                             .onFocusChanged {
-                                if (!system) {
-                                    if (it.isFocused) desk.open(target) else if (desk.target == target) desk.close()
+                                val left = had && !it.isFocused
+                                had = it.isFocused
+                                when {
+                                    // The system's input serves this field: no pad stays up for another.
+                                    system -> if (it.isFocused) desk.close()
+                                    it.isFocused -> desk.open(target)
+                                    left && desk.target == target -> desk.close()
                                 }
                             }
                             .semantics {
