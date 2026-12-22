@@ -131,7 +131,8 @@ fun Viewport(
     // itself, so opening a different building — or the same one again after a
     // reload — always re-uploads.
     LaunchedEffect(canvas, scene) {
-        canvas.modelRenderer.setModel(scene, model.preparedPresentation(scene))
+        // An edited house has taken the place of the one before it in a frame of its own (`HouseSwap`): it is there.
+        if (!canvas.modelRenderer.holds(scene)) canvas.modelRenderer.setModel(scene, model.preparedPresentation(scene))
         canvas.requestRender()
         // The house is on the GPU: its entrance can play now, not while it was still loading.
         model.uploaded(scene)
@@ -171,6 +172,10 @@ fun Viewport(
             val turned = model.turntableStep(nowMs, frameMs) or model.swayStep(nowMs, frameMs)
             val save = modal || model.powerSave || model.thermalHold
             canvas.preferSlowFrames(model.slowFramesWanted(alive) && (save || model.reducedMotion || !canvas.modelRenderer.hasSmoke))
+            // The next version of an edited house: a few milliseconds of it a frame, then all of it in place of this one.
+            val swap = model.houseSwap
+            if (swap == null) canvas.modelRenderer.forgetNext()
+            else if (canvas.modelRenderer.prepareNext(swap.change, SWAP_BUDGET_NS) && model.exchange(swap)) canvas.modelRenderer.exchange()
             val site = model.siteStep()
             val frameViewer = model.frameViewer(nowMs)
             canvas.modelRenderer.setLandscape(model.garden, model.tint)
@@ -500,3 +505,6 @@ private const val COVERED_FRAMES = 24
 
 /** K1.9: the house's own animations under a modal pane draw at most this often (about 8 frames a second). */
 private const val MODAL_ANIMATION_FRAME_MS = 120L
+
+/** How long a frame may spend on putting the next version of an edited house on the GPU: half of one at 120 Hz. */
+private const val SWAP_BUDGET_NS = 4_000_000L

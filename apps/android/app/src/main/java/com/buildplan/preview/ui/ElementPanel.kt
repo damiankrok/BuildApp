@@ -190,21 +190,25 @@ internal fun ElementPanelHost(
     val motion = LocalMotionPolicy.current
     val density = LocalDensity.current
     val selected = model.selected
-    var page by remember(scene) { mutableStateOf<ElementPage?>(null) }
-    var outline by remember(scene) { mutableStateOf<ElementOutline?>(null) }
+    var page by remember(scene.key) { mutableStateOf<ElementPage?>(null) }
+    var outline by remember(scene.key) { mutableStateOf<ElementOutline?>(null) }
     LaunchedEffect(scene, selected, open) {
         if (selected == null || !open) return@LaunchedEffect
         // Chosen from a reading before the house was up: its words wait for the house.
         while (model.isEntering || model.loaderCovering) delay(60)
         if (page?.element !== selected) {
-            page = withContext(Dispatchers.Default) { ElementPage(selected, ElementMeasures.of(selected, scene)) }
-            outline = null
+            // The same element of an edited house: its old words stand until the new ones are ready.
+            val same = page?.element?.id == selected.id
+            val next = withContext(Dispatchers.Default) { ElementPage(selected, ElementMeasures.of(selected, scene)) }
+            val lines = if (same) withContext(Dispatchers.Default) { ElementOutline.of(selected) } else null
+            page = next
+            outline = lines
         }
         if (outline == null) outline = withContext(Dispatchers.Default) { ElementOutline.of(selected) }
     }
     val shown = page
     val stands = open && selected != null && shown != null
-    val morph = remember(scene) { Animatable(0f) }
+    val morph = remember(scene.key) { Animatable(0f) }
     val gap = with(density) { Space.s.toPx() }
     val seedRadius = with(density) { SEED.toPx() / 2 }
 
@@ -216,8 +220,8 @@ internal fun ElementPanelHost(
             .takeIf { it.overlaps(Rect(0f, 0f, windowW, windowH)) }?.intersect(Rect(0f, 0f, windowW, windowH))
     }
     val middle = Offset(windowW / 2, windowH / 2)
-    var seed by remember(scene) { mutableStateOf(middle) }
-    val pose = remember(scene) { arrayOfNulls<Any>(1) }
+    var seed by remember(scene.key) { mutableStateOf(middle) }
+    val pose = remember(scene.key) { arrayOfNulls<Any>(1) }
     val spot = remember(shown != null, area, windowW, windowH, wide) {
         val box = shown?.let { boxOf(it.element) }
         ElementSpot.of(area, with(density) { ELEMENT_WIDTH.toPx() }, model.heldAt ?: box?.center ?: middle, box, wide, gap)
@@ -244,8 +248,8 @@ internal fun ElementPanelHost(
     }
 
     // Whether the house has to give way: asked once an element is held, against where it then stands.
-    var height by remember(scene) { mutableIntStateOf(0) }
-    var gives by remember(scene) { mutableStateOf(false) }
+    var height by remember(scene.key) { mutableIntStateOf(0) }
+    var gives by remember(scene.key) { mutableStateOf(false) }
     LaunchedEffect(stands, shown, height > 0) {
         if (!stands) gives = false
         else if (!gives && height > 0 && shown != null) {

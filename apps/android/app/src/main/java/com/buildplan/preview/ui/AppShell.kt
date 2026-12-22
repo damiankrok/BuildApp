@@ -47,7 +47,21 @@ fun AppShell(preview: PreviewViewModel, analyzer: AnalyzerViewModel, progress: P
         val development = scene != null && preview.scenes.firstOrNull { it.key == scene.key }?.isDevelopment == true
         progress.bind(scene, development = development)
         // K1: the costs belong to the house (its canonical id); a gallery scene records none, like its progress.
-        costs.bind(scene, development = development, table = scene?.let { preview.roomTable(it.key) })
+        costs.bind(scene, development = development, table = scene?.let { preview.roomTable(it.key) }) { preview.deliveredHouse() }
+    }
+
+    // An edited house changes under its costs and its progress in one frame: nothing of the workspace is torn down for it.
+    DisposableEffect(preview, progress, costs) {
+        preview.houseFollower = { next ->
+            val record = progress.follow(next)
+            val bills = costs.follow(next, preview.roomTable(next.key));
+            {
+                record()
+                bills()
+                progress.view?.frame?.let { preview.setConstruction(next, it.visible, it.showGarden, it.build) }
+            }
+        }
+        onDispose { preview.houseFollower = null }
     }
 
     // An analysis on this phone takes minutes in this process: the screen stays on while it runs,

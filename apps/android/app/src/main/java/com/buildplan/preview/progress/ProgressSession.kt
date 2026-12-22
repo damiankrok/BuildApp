@@ -52,7 +52,10 @@ class ProgressSession private constructor(
     var costs: BuildEvidence = BuildEvidence.NONE
 
     /** Worker edits never mutate the UI's session. Reuse the immutable projection and the last confirmed state. */
-    internal fun forEdit(): ProgressSession = ProgressSession(scene, store, clock, projection).also {
+    internal fun forEdit(): ProgressSession = over(scene, projection)
+
+    /** The same record over another version of the house. Ids it knows and the house does not are kept as they are. */
+    internal fun over(scene: ModelScene, projection: StageProjection): ProgressSession = ProgressSession(scene, store, clock, projection).also {
         it.state = state
         it.availability = availability
         it.problem = problem
