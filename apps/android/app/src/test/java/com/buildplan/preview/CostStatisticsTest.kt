@@ -68,6 +68,8 @@ class CostStatisticsTest {
         val invoice = cost("invoice", 13_001, target, Stage.WALLS)
         val book = bookOf(invoice, cost("outside", 9, CostTarget.Outside, null))
         val stats = CostStatistics(book, choices)
+        assertEquals(mapOf("outside" to Money.pln(9)), stats.yard().allocations)
+        assertEquals("the yard is in the whole too", Money.pln(13_010), stats.spending().total)
         assertEquals(mapOf("invoice" to Money.pln(13_001)), stats.spending(storey = rooms.first().storeyKey).allocations)
         assertEquals(Money.pln(13_001), Money.sum(rooms.map { stats.spending(room = it.id).allocations.getValue("invoice") }, book.currency))
         val moved = book.update(invoice.copy(amount = Money.pln(300), target = CostTarget.WholeHouse, stage = Stage.ROOF))

@@ -28,7 +28,7 @@ internal data class StatisticsFrame(val panel: Rect, val insets: ContentInsets) 
         const val MIN_DP = 336f
         const val MAX_DP = 460f
         /** On a short window the house still keeps this much of the free height. */
-        const val MOST_OF_FREE = 0.64f
+        const val MOST_OF_FREE = 0.6f
 
         fun of(
             width: Float, height: Float, chrome: ContentInsets, margin: Float, gap: Float,
