@@ -82,8 +82,6 @@ internal class KeyWords(names: List<String>, labels: List<String> = emptyList())
         private const val MIN_OWN_WORD = 4
         private val NOT_LETTERS = Regex("""[^\p{L}]+""")
 
-        val EMPTY = KeyWords(emptyList())
-
         /** Words of a building site the catalogue's search terms do not have — most of them with letters of their own. */
         private val TRADE = """
             ława ławy łaty kontrłaty żwir piasek cement wapno keramzyt żużel bednarka folia papa gwoździe śruby wkręty kołki
@@ -95,5 +93,8 @@ internal class KeyWords(names: List<String>, labels: List<String> = emptyList())
             studnia przyłącze wodomierz zawór syfon bateria zlew kabina grzejnik rekuperacja klimatyzacja fotowoltaika
             uziemienie bezpieczniki żarówki lampy oprawy włączniki krawężniki obrzeża ziemia trawa żywopłot krzewy
         """.trim().split(Regex("""\s+"""))
+
+        /** No names yet, only the trade's words. Last here: it is built from the ones above. */
+        val EMPTY = KeyWords(emptyList())
     }
 }
