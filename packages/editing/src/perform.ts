@@ -34,7 +34,7 @@ export function confirmedByOwner(model: CanonicalBuildingModel, ids: Iterable<st
     if (old?.status === 'USER_CONFIRMED') continue
     const list = hit.collection === 'building' ? null : hit.collection
     const next = { ...hit.object, evidence: { ...old, status: 'USER_CONFIRMED' as const } }
-    out = list === null ? { ...out, building: next as CanonicalBuildingModel['building'] } : { ...out, [list]: (out[list] as readonly { id: string }[]).map((o) => (o.id === id ? next : o)) }
+    out = list === null ? { ...out, building: next as unknown as CanonicalBuildingModel['building'] } : { ...out, [list]: (out[list] as readonly { id: string }[]).map((o) => (o.id === id ? next : o)) }
   }
   return out
 }
