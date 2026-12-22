@@ -11,6 +11,8 @@ import {
   layoutDormer,
   pointInPolygonStrict,
   polygonBounds,
+  rectToPolygon,
+  roofOpeningOutline,
   roofPlaneTopAt,
   windowModule,
   type AssemblyOf,
@@ -24,9 +26,10 @@ import {
   type Vec2,
 } from '@buildapp/model'
 import type { Addition, EditResult, Values } from './editor.js'
+import { freshId } from './ids.js'
 import { planesFromRoof } from './roof-planes.js'
 import { roofFails } from './roof-carry.js'
-import { add2, at3, clamp, dot2, drop, editorOf, elevationOf, freshId, len2, lookParams, num, paint, put, refuse, settle, sub2, type Finish, type HandleSpec, type Model } from './roof-kit.js'
+import { add2, at3, clamp, dot2, drop, editorOf, elevationOf, len2, lookParams, num, paint, put, refuse, settle, sub2, type Finish, type HandleSpec, type Model } from './roof-kit.js'
 
 export type Dormer = AssemblyOf<'DORMER'>
 
@@ -42,6 +45,23 @@ export function dormerOf(m: Model, id: string): Dormer | undefined {
     return local?.kind === 'ROOF' && (local.planeIds.includes(id) || local.edgeIds.includes(id))
   })
 }
+
+/** What stands in the way of a dormer on this outline: stacks through the roof and the roof's other openings. */
+function inTheWay(m: Model, outline: readonly Vec2[], hostId: string, own?: string): Set<string> {
+  const hit = (poly: readonly Vec2[]): boolean =>
+    poly.some((q) => pointInPolygonStrict(q, outline)) || outline.some((q) => pointInPolygonStrict(q, poly)) || pointInPolygonStrict(middle(poly), outline) || crossing(poly, outline)
+  return new Set([...m.chimneys.filter((c) => hit(rectToPolygon(c.footprint))).map((c) => c.id), ...m.roofOpenings.filter((o) => o.roofId === hostId && o.id !== own && o.throughId === undefined && hit(roofOpeningOutline(o))).map((o) => o.id)])
+}
+const middle = (poly: readonly Vec2[]): Vec2 => ({ x: poly.reduce((s, p) => s + p.x / poly.length, 0), z: poly.reduce((s, p) => s + p.z / poly.length, 0) })
+const crossing = (a: readonly Vec2[], b: readonly Vec2[]): boolean =>
+  a.some((p, i) => {
+    const q = a[(i + 1) % a.length]
+    return b.some((r, k) => {
+      const t = b[(k + 1) % b.length]
+      const side = (u: Vec2, v: Vec2, w: Vec2): number => (v.x - u.x) * (w.z - u.z) - (v.z - u.z) * (w.x - u.x)
+      return side(p, q, r) * side(p, q, t) < -1e-12 && side(r, t, p) * side(r, t, q) < -1e-12
+    })
+  })
 
 const localRoof = (m: Model, d: Dormer): AssemblyOf<'ROOF'> | undefined => m.assemblies.find((a): a is AssemblyOf<'ROOF'> => a.kind === 'ROOF' && a.id === d.localRoofAssemblyId)
 export const hostPlane = (m: Model, d: Dormer): RoofPlane | undefined => m.roofPlanes.find((p) => p.id === d.hostPlaneIds[0])
@@ -79,15 +99,18 @@ function partIds(d: Dormer, roof: AssemblyOf<'ROOF'>, was: DormerLayout | undefi
 /** A window as it stood in the old front, fitted into the new one: same share of the way across, smaller only if it must be. */
 function fitOpening(o: Opening, was: DormerLayout, is: DormerLayout): Opening | null {
   const margin = 0.12
-  const width = Math.min(o.width, is.width - 2 * margin)
-  const centre = clamp(((o.offset + o.width / 2) / was.width) * is.width, margin + width / 2, is.width - margin - width / 2)
   const above = o.sill - was.hostDropAtFront
   const sill = Math.max(0, is.hostDropAtFront + above)
-  const offset = centre - width / 2
-  const head = Math.min(is.frontUndersideAt(offset), is.frontUndersideAt(offset + width)) - is.frontWall.baseY - 0.05
-  const height = Math.min(o.height, head - sill)
-  if (width < 0.3 || height < 0.3) return null
-  return { ...o, offset, width, sill, height, head: undefined }
+  const widest = Math.min(o.width, is.width - 2 * margin)
+  // under a gable a narrower window may stand taller: narrowed only as far as it must be
+  for (let width = widest; width >= 0.3; width -= 0.05) {
+    const centre = clamp(((o.offset + o.width / 2) / was.width) * is.width, margin + width / 2, is.width - margin - width / 2)
+    const offset = centre - width / 2
+    const head = Math.min(is.frontUndersideAt(offset), is.frontUndersideAt(offset + width)) - is.frontWall.baseY - 0.05
+    const height = Math.min(o.height, head - sill)
+    if (height >= Math.min(o.height, 0.4)) return { ...o, offset, width, sill, height, head: undefined }
+  }
+  return null
 }
 
 const relId = (d: string, from: string, kind: string, to: string): string => {
@@ -96,11 +119,10 @@ const relId = (d: string, from: string, kind: string, to: string): string => {
 }
 
 /** The dormer laid out again from [spec], under its own ids; a reason when it cannot stand so. */
-export function layDormer(m: Model, d: Dormer, spec: DormerSpec): { model: Model } | { refusal: { code: string; target: string } } {
+export function layDormer(m: Model, d: Dormer, spec: DormerSpec, before = dormerSpec(m, d)): { model: Model } | { refusal: { code: string; target: string } } {
   const roof = localRoof(m, d)
   const front = frontOf(m, d)
   const host = m.roofPlanes.find((p) => p.id === d.hostPlaneIds[0])
-  const before = dormerSpec(m, d)
   if (!roof || !front || !host || !before) return { refusal: { code: 'NOT_EDITABLE', target: d.id } }
   const r = layoutDormer(spec)
   if (!r.ok) return { refusal: { code: 'NO_ROOM', target: d.id } }
@@ -109,6 +131,8 @@ export function layDormer(m: Model, d: Dormer, spec: DormerSpec): { model: Model
   if (!L.cutOutline.every((q) => pointInPolygonStrict(q, host.boundary))) return { refusal: { code: 'OUTSIDE_HOST', target: d.id } }
   const old = layoutDormer(before)
   const was = old.ok ? old.layout : undefined
+  const already = was ? inTheWay(m, was.cutOutline, host.id, d.cutOpeningId) : new Set<string>()
+  for (const id of inTheWay(m, L.cutOutline, host.id, d.cutOpeningId)) if (!already.has(id)) return { refusal: { code: 'OVERLAPS', target: id } }
   const ids = partIds(d, roof, was, L)
   const look = m.roofPlanes.find((p) => p.id === roof.planeIds[0])?.materialId
   const level = elevationOf(m, front.levelId)
@@ -378,9 +402,9 @@ function buildDormer(m: Model, b: NewDormer): { model: Model; id: string; frontI
   const L = r.layout
   const host = m.roofPlanes.find((p) => p.id === b.hostId)
   if (!host || !L.cutOutline.every((q) => pointInPolygonStrict(q, host.boundary))) return { refusal: 'OUTSIDE_HOST' }
-  const f = freshId(m, 'dormer')
-  const id = f.id
-  let out = f.model
+  if (inTheWay(m, L.cutOutline, host.id).size > 0) return { refusal: 'OVERLAPS' }
+  const id = freshId(m, 'assembly', 'dormer')
+  let out = m
   const level = elevationOf(m, host.levelId)
   const plane = new Map(L.planes.map((p) => [p.key as string, `${id}-roof${L.planes.length > 1 ? `-${p.key.toLowerCase()}` : ''}`]))
   const planeIds = [...plane.values()]
@@ -427,13 +451,13 @@ function putWindow(m: Model, dormerId: string, w: Omit<Opening, 'id' | 'wallId' 
   const d = m.assemblies.find((a): a is Dormer => a.kind === 'DORMER' && a.id === dormerId)
   const front = d ? frontOf(m, d) : undefined
   if (!d || !front || w.width < 0.3 || w.height < 0.3) return null
-  const f = freshId(m, 'window')
-  const openingId = `${f.id}-opening`
+  const id = freshId(m, 'window')
+  const openingId = freshId(m, 'opening')
   const pattern = m.windows.find((x) => x.id === like) ?? m.windows[0]
   const glass = pattern?.materialId ?? m.materials.find((x) => x.opacity !== undefined && x.opacity < 1)?.id
-  const base = { id: f.id, openingId, frameWidth: 0.07, frameDepth: 0.08, frameInset: Math.max(0, Math.min(0.06, front.thickness - 0.08)), glassThickness: 0.024, divisions: w.width > 1.5 ? 2 : 1, ...(glass ? { materialId: glass } : {}) }
+  const base = { id, openingId, frameWidth: 0.07, frameDepth: 0.08, frameInset: Math.max(0, Math.min(0.06, front.thickness - 0.08)), glassThickness: 0.024, divisions: w.width > 1.5 ? 2 : 1, ...(glass ? { materialId: glass } : {}) }
   const mod = windowModule(base, false, w)
-  const out = put(put(f.model, 'openings', { id: openingId, wallId: front.id, kind: 'WINDOW' as const, ...w }), 'windows', { ...base, module: mod.module, ...(mod.divisions !== undefined ? { divisions: mod.divisions } : {}) })
+  const out = put(put(m, 'openings', { id: openingId, wallId: front.id, kind: 'WINDOW' as const, ...w }), 'windows', { ...base, module: mod.module, ...(mod.divisions !== undefined ? { divisions: mod.divisions } : {}) })
   return { ...out, assemblies: out.assemblies.map((a) => (a.id === d.id && a.kind === 'DORMER' ? { ...a, openingIds: [...a.openingIds, openingId] } : a)) }
 }
 
@@ -512,17 +536,19 @@ export const DORMER_ADDITION: Addition = {
       const touched = f.eave - dot2(edit.at, f.d)
       const need = (height + (width / 2) * Math.tan((pitch * Math.PI) / 180)) / Math.tan((host.pitchDeg * Math.PI) / 180)
       for (const push of [clamp(touched - need / 2, 0.35, Math.max(0.35, run - need - 0.15)), clamp(run - need - 0.15, 0.3, run)]) {
-        const n: Numbers = { offset: clamp(num(given, 'offset', s), 0.3, Math.max(0.3, f.s1 - f.s0 - width - 0.3)), push: num(given, 'push', push), width, height, overhang: num(given, 'overhang', 0.25), pitch }
-        const type = (given?.roofShape as DormerSpec['type'] | undefined) ?? 'GABLE'
-        const seed: DormerSpec = { type, host, front: { start: { x: 0, z: 0 }, end: { x: 1, z: 0 } }, eaveY: 0, wallThickness: 0.2, roofThickness: 0.2, frontOverhang: 0.25 }
-        const built = buildDormer(model, { spec: specFrom(seed, f, type === 'SHED' ? { ...n, pitch: Math.max(5, host.pitchDeg * 0.35) } : n, type), hostId: host.id, wallMaterialId: wall?.materialId, window: null })
-        if ('refusal' in built) {
-          last = refuse(built.refusal, edit.host)
-          continue
+        for (const aside of 'offset' in (given ?? {}) ? [0] : [0, 0.6, -0.6, 1.2, -1.2]) {
+          const n: Numbers = { offset: clamp(num(given, 'offset', s + aside), 0.3, Math.max(0.3, f.s1 - f.s0 - width - 0.3)), push: num(given, 'push', push), width, height, overhang: num(given, 'overhang', 0.25), pitch }
+          const type = (given?.roofShape as DormerSpec['type'] | undefined) ?? 'GABLE'
+          const seed: DormerSpec = { type, host, front: { start: { x: 0, z: 0 }, end: { x: 1, z: 0 } }, eaveY: 0, wallThickness: 0.2, roofThickness: 0.2, frontOverhang: 0.25 }
+          const built = buildDormer(model, { spec: specFrom(seed, f, type === 'SHED' ? { ...n, pitch: Math.max(5, host.pitchDeg * 0.35) } : n, type), hostId: host.id, wallMaterialId: wall?.materialId, window: null })
+          if ('refusal' in built) {
+            last = refuse(built.refusal, edit.host)
+            continue
+          }
+          const done = settle(built.model, { select: built.frontId })
+          if (done.ok && !roofFails(m, done.model)) return done
+          if (!done.ok) last = done
         }
-        const done = settle(built.model, { select: built.frontId })
-        if (done.ok && !roofFails(m, done.model)) return done
-        if (!done.ok) last = done
       }
     }
     return last
@@ -570,7 +596,7 @@ export function carryDormers(before: Model, draft: Model, slid: ReadonlyMap<stri
     const front = { start: add2(spec.front.start, by), end: add2(spec.front.end, by) }
     const dy = roofPlaneTopAt(is, front.start.x, front.start.z) - roofPlaneTopAt(was, spec.front.start.x, spec.front.start.z)
     const next: DormerSpec = { ...spec, host: is, front, eaveY: spec.eaveY + dy, ...(spec.ridgeY !== undefined ? { ridgeY: spec.ridgeY + dy } : {}), ...(spec.shedPitchDeg !== undefined ? { shedPitchDeg: Math.min(spec.shedPitchDeg, is.pitchDeg - 1) } : {}) }
-    const laid = layDormer(out, d, next)
+    const laid = layDormer(out, d, next, spec)
     if ('refusal' in laid) return { refusal: { code: 'ROOF_WOULD_BREAK', target: d.id } }
     out = laid.model
   }

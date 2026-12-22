@@ -511,10 +511,13 @@ export function wallOverlapIssues(m: CanonicalBuildingModel, extents: ReadonlyMa
     const y0 = level.elevation + w.baseOffset
     entries.push({ wall: w, foot, y0, y1: y0 + w.height, box })
   }
+  // a dormer's front stands on the slope: a partition running under it ends at the same slope and is not crossed by it
+  const dormerWalls = new Set(m.assemblies.flatMap((x) => (x.kind === 'DORMER' ? x.wallIds : [])))
   for (let i = 0; i < entries.length; i++) {
     for (let k = i + 1; k < entries.length; k++) {
       const a = entries[i]
       const b = entries[k]
+      if (a.wall.kind !== b.wall.kind && dormerWalls.has(a.wall.id) !== dormerWalls.has(b.wall.id)) continue
       if (Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) <= EPS) continue
       if (a.box.maxX <= b.box.minX + EPS || b.box.maxX <= a.box.minX + EPS || a.box.maxZ <= b.box.minZ + EPS || b.box.maxZ <= a.box.minZ + EPS) continue
       const area = convexOverlapArea(a.foot, b.foot)

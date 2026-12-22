@@ -9,6 +9,7 @@
  */
 import { semanticIssues, type CanonicalBuildingModel, type Material, type ObjectCollection, type ValidationIssue, type Vec2 } from '@buildapp/model'
 import type { EditResult, KindEditor, Refusal, Values } from './editor.js'
+import { freshId } from './ids.js'
 import type { EditAction, EditHandle, EditNotice, EditParam, EditSheet, Vec3 } from './protocol.js'
 
 export type Model = CanonicalBuildingModel
@@ -129,26 +130,6 @@ export function settle(draft: Model, more: { notices?: EditNotice[]; select?: st
 }
 
 // ---------------------------------------------------------------------------
-// Ids
-// ---------------------------------------------------------------------------
-
-const SERIAL = /^edit-serial:(\d+)$/
-
-/**
- * A new object's id: `<what>-e<n>`, where n only grows. The highest number given out is kept in the model's own notes,
- * so an id removed with its object is never given to another: costs and photos hang on ids and outlive the object.
- */
-export function freshId(m: Model, what: string): { id: string; model: Model } {
-  let last = 0
-  for (const n of m.meta.notes) {
-    const hit = SERIAL.exec(n)
-    if (hit) last = Math.max(last, Number(hit[1]))
-  }
-  const next = last + 1
-  return { id: `${what}-e${next}`, model: { ...m, meta: { ...m.meta, notes: [...m.meta.notes.filter((n) => !SERIAL.test(n)), `edit-serial:${next}`] } } }
-}
-
-// ---------------------------------------------------------------------------
 // The look of an object
 // ---------------------------------------------------------------------------
 
@@ -175,13 +156,13 @@ export function materialFor(m: Model, fromId: string | undefined, look: Look): {
   if (from && sameLook(from, want)) return { model: m, id: from.id }
   const has = m.materials.find((x) => x.name === want.name && sameLook(x, want)) ?? m.materials.find((x) => sameLook(x, want))
   if (has) return { model: m, id: has.id }
-  const f = freshId(m, 'mat')
-  return { model: { ...f.model, materials: [...f.model.materials, { ...want, id: f.id }] }, id: f.id }
+  const id = freshId(m, 'material')
+  return { model: { ...m, materials: [...m.materials, { ...want, id }] }, id }
 }
 
 /** Materials an edit made that nothing uses any more. */
 export function prune(m: Model): Model {
-  const dead = m.materials.filter((x) => /^mat-e\d+$/.test(x.id) && materialUsers(m, x.id) === 0)
+  const dead = m.materials.filter((x) => /^material-e\d+(-\d+)?$/.test(x.id) && materialUsers(m, x.id) === 0)
   return dead.length === 0 ? m : drop(m, 'materials', dead.map((x) => x.id))
 }
 
@@ -221,6 +202,8 @@ export type NumberSpec = {
   hi: number
   step?: number
   snaps?: number[]
+  /** Nothing but the bounds' own ends stops this number: what works at its end works all the way there. */
+  steady?: boolean
 }
 
 export type Limits = Record<string, { min: number; max: number }>
@@ -238,10 +221,14 @@ export type Description = {
 }
 
 /** The furthest value from [from] towards [to] that [works] takes, walking out until it does not. */
-export function reach(works: (v: number) => boolean, from: number, to: number, quantum = LIMIT_QUANTUM): number {
+export function reach(works: (v: number) => boolean, from: number, to: number, steady = false, quantum = LIMIT_QUANTUM): number {
   if (Math.abs(to - from) < 1e-9) return from
   let good = from
   let bad: number | null = null
+  if (steady) {
+    if (works(to)) return to
+    bad = to
+  } else
   for (let k = 1; k <= LIMIT_SAMPLES; k++) {
     const v = k === LIMIT_SAMPLES ? to : from + ((to - from) * k) / LIMIT_SAMPLES
     if (works(v)) good = v
@@ -251,10 +238,11 @@ export function reach(works: (v: number) => boolean, from: number, to: number, q
     }
   }
   if (bad === null) return good
-  while (Math.abs(bad - good) > quantum) {
-    const mid = (good + bad) / 2
+  let stop: number = bad
+  while (Math.abs(stop - good) > quantum) {
+    const mid: number = (good + stop) / 2
     if (works(mid)) good = mid
-    else bad = mid
+    else stop = mid
   }
   // a whole number of quanta, on the side that works
   const whole = to > from ? Math.floor(good / quantum + 1e-6) * quantum : Math.ceil(good / quantum - 1e-6) * quantum
@@ -307,7 +295,7 @@ export function editorOf(def: EditorDefinition): KindEditor {
       const limits: Limits = {}
       for (const n of d.numbers) {
         const ok = works(m, id, n.key)
-        const far = (to: number): number => (n.type === 'COUNT' ? reachCount(ok, n.value, to) : reach(ok, n.value, to))
+        const far = (to: number): number => (n.type === 'COUNT' ? reachCount(ok, n.value, to) : reach(ok, n.value, to, n.steady, n.type === 'ANGLE' ? 0.1 : LIMIT_QUANTUM))
         limits[n.key] = { min: far(n.lo), max: far(n.hi) }
       }
       const params: EditParam[] = d.numbers.map((n) => ({ key: n.key, group: n.group, type: n.type, value: r6(n.value), min: limits[n.key].min, max: limits[n.key].max, step: n.step ?? (n.type === 'LENGTH' ? DRAG_STEP_M : 1) }))
@@ -338,7 +326,7 @@ export function editorOf(def: EditorDefinition): KindEditor {
       if (!n || done.refusal.limit !== undefined) return done
       const ok = works(m, id, n.key)
       const to = asked.values[n.key] as number
-      return { ok: false, refusal: { ...done.refusal, limit: n.type === 'COUNT' ? reachCount(ok, n.value, to) : reach(ok, n.value, to) } }
+      return { ok: false, refusal: { ...done.refusal, limit: n.type === 'COUNT' ? reachCount(ok, n.value, to) : reach(ok, n.value, to, n.steady) } }
     },
   }
   if (def.remove) run.remove = def.remove

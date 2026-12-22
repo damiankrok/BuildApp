@@ -7,11 +7,24 @@
  * under the same id, and every edit after that has one kind of pitched roof to work on.
  */
 import { type AssemblyOf, type LinearSolid, type RoofEdge, type RoofPlane, type Vec2, type Vec3, type WallPanel } from '@buildapp/model'
-import { EAVE_RETURN_CLEAR_M, EAVE_RETURN_DEPTH_M, roofGeometry, vergeEnds } from '@buildapp/geometry'
+import { EAVE_RETURN_DEPTH_M, roofGeometry, vergeEnds } from '@buildapp/geometry'
 import { hostFor, rectCentre } from './roof-carry.js'
 import { drop, put, rad, refusalOf, type Model } from './roof-kit.js'
 
+const stated = new WeakMap<Model, Map<string, Model | null>>()
+
+/** The model with that roof in planes; null where planes could not hold it. Asked over and over while a sheet is measured. */
 export function planesFromRoof(m: Model, roofId: string): Model | null {
+  const of = stated.get(m) ?? new Map<string, Model | null>()
+  stated.set(m, of)
+  const has = of.get(roofId)
+  if (has !== undefined) return has
+  const made = statePlanes(m, roofId)
+  of.set(roofId, made)
+  return made
+}
+
+function statePlanes(m: Model, roofId: string): Model | null {
   const roof = m.roofs.find((r) => r.id === roofId)
   const level = roof ? m.levels.find((l) => l.id === roof.levelId) : undefined
   if (!roof || !level || roof.kind !== 'GABLE' || roof.pitchDeg <= 0 || roof.edgeMembers?.fascia) return null
@@ -57,7 +70,7 @@ export function planesFromRoof(m: Model, roofId: string): Model | null {
     // the board that ran along the whole eave, over the frames' sides too
     if (cap > 0 && ends.some((e) => e.frameId) && roof.materialId) {
       const out = side === 'low' ? -1 : 1
-      const c = eave + out * (EAVE_RETURN_CLEAR_M + EAVE_RETURN_DEPTH_M / 2)
+      const c = eave + out * (0.0025 + EAVE_RETURN_DEPTH_M / 2)
       const [yTop, yBot] = [g.eaveY - cap, g.eaveY - Math.max(g.verticalDrop, cap + 0.02)]
       const [s, e] = [P(a0, c), P(a1, c)]
       boards.push({ id: `${roofId}-eave-board-${side}`, levelId: roof.levelId, hostId: `${roofId}-eave-${side}`, role: 'FASCIA', start: { x: s.x, y: (yTop + yBot) / 2, z: s.z }, end: { x: e.x, y: (yTop + yBot) / 2, z: e.z }, width: yTop - yBot, depth: EAVE_RETURN_DEPTH_M, materialId: roof.materialId })

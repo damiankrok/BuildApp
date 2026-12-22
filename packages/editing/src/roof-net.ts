@@ -180,8 +180,10 @@ export function solveNet(net: Net, next: readonly RoofPlane[], shift: (e: NetEdg
       }
       const seen = welded.find((w) => near(w.from, poly[i], 2e-4))
       if (seen) {
-        if (!near(seen.to, to, 2e-3)) return null
-        to = { ...seen.to }
+        const along = add2(poly[i], sub2(seen.to, seen.from))
+        if (!near(along, to, 2e-3)) return null
+        // corners of one meeting go together, each keeping the last figure it was stated with
+        to = along
       } else welded.push({ from: poly[i], to })
       moved.push(to)
     }
@@ -276,11 +278,15 @@ export function holdRidges(net: Net, next: readonly RoofPlane[], free: ReadonlyS
 
 /** The model with the net's planes as [solved], and every roof edge and edge board on them brought along. */
 export function writeNet(m: Model, net: Net, solved: readonly RoofPlane[]): Model {
-  const placed = (planeId: string, v: Vec2): Vec2 | null => {
-    const p = net.at.get(planeId)
-    if (p === undefined) return null
-    const [was, is] = [net.planes[p].boundary, solved[p].boundary]
-    for (let i = 0; i < was.length; i++) if (near(was[i], v)) return is[i]
+  /** Where a point of an edge went: with the corner it is of any of the edge's planes, else along the plane's side it lies on. */
+  const placed = (planeIds: readonly string[], v: Vec2): Vec2 | null => {
+    const of = planeIds.flatMap((id) => net.at.get(id) ?? [])
+    for (const p of of) {
+      const i = net.planes[p].boundary.findIndex((q) => near(q, v))
+      if (i >= 0) return add2(solved[p].boundary[i], sub2(v, net.planes[p].boundary[i]))
+    }
+    if (of.length === 0) return null
+    const [was, is] = [net.planes[of[0]].boundary, solved[of[0]].boundary]
     for (let i = 0; i < was.length; i++) {
       const [a, b] = [was[i], was[(i + 1) % was.length]]
       const L = len2(sub2(b, a))
@@ -297,8 +303,8 @@ export function writeNet(m: Model, net: Net, solved: readonly RoofPlane[]): Mode
   const edges = m.roofEdges.flatMap((e) => {
     if (!e.planeIds.every((id) => net.at.has(id))) return []
     const plane = solved[net.at.get(e.planeIds[0]) as number]
-    const a = placed(e.planeIds[0], e.start)
-    const b = placed(e.planeIds[0], e.end)
+    const a = placed(e.planeIds, e.start)
+    const b = placed(e.planeIds, e.end)
     if (!a || !b) return []
     const start = { x: a.x, y: roofPlaneTopAt(plane, a.x, a.z), z: a.z }
     const end = { x: b.x, y: roofPlaneTopAt(plane, b.x, b.z), z: b.z }
