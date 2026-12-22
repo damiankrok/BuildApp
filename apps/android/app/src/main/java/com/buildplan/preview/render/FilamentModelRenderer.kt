@@ -830,7 +830,8 @@ class FilamentModelRenderer(
         val look = shownLook ?: return false
         val show = enabled && !state.isIsolating
         val changed = stages.site(estate?.garden?.site, now.takeIf { show }, state.build, lookHasGround, state.presentation, look,
-            state.presentation == PresentationMode.CINEMATIC && state.weather.sky == com.buildplan.preview.presentation.SkyCondition.SNOW, warming && show)
+            state.presentation == PresentationMode.CINEMATIC && state.weather.sky == com.buildplan.preview.presentation.SkyCondition.SNOW,
+            state.presentation == PresentationMode.CINEMATIC && state.weather.phase == com.buildplan.preview.presentation.SunPhase.NIGHT, warming && show)
         val kinds = if (!show || now == null) null else com.buildplan.preview.presentation.SiteScenery.kinds(now, state.build)
         return (scenery?.limit(filamentScene, kinds) == true) || changed
     }

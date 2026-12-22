@@ -7,6 +7,7 @@
 //   color    = grass (a tuft), loose (1: no furrows — pit, heap, clods), light that reaches the point, its own tone
 //   frame    = the ground's height, unused, the direction across the furrows in plan
 //   lawn     = 0 bare earth … 1 the grass of the look: a pit dug in a finished garden
+//   hue      = the look's own hand on it: warmer in a storybook, lifted at night so the plot does not vanish
 //   plain    = a colour of the look and how far the earth takes it: 1 in the looks that draw no materials
 material {
     name : soil,
@@ -21,7 +22,7 @@ material {
         { type : float4, name : plain },
         { type : float, name : lawn },
         { type : float, name : snow },
-        { type : float, name : warm }
+        { type : float3, name : hue }
     ]
 }
 
@@ -97,7 +98,7 @@ fragment {
 
         float white = materialParams.snow * smoothstep(0.25, 0.7, n.y) * smoothstep(0.75, 0.35, height * (1.0 - 0.5 * mark.b));
         base = mix(base, vec3(0.78, 0.83, 0.90), white * 0.92);
-        base *= mix(vec3(1.0), vec3(1.12, 1.0, 0.86), materialParams.warm);
+        base *= materialParams.hue;
         base = mix(base, materialParams.plain.rgb * (0.72 + 0.5 * c.b) * (0.7 + 0.3 * mark.b), materialParams.plain.a);
 
         vec3 bent = normalize(n - (slope - n * dot(slope, n)) * (1.0 - 0.6 * materialParams.plain.a));
