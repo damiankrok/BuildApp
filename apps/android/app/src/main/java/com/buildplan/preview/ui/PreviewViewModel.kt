@@ -47,6 +47,7 @@ import com.buildplan.preview.scene.ViewerState
 import com.buildplan.preview.scene.VisibilityMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -632,11 +633,13 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         val from = scene?.takeIf { it.key == next.key } ?: return true
         val before = preparedPresentation(from)
         val plot = prefs.getString("plot."+next.key, null)
-        val change = withContext(Dispatchers.Default) {
-            HouseChange(from, before ?: ScenePresentation.of(from, savedPlot = plot, savedPlants = savedPlants(from)),
-                next, ScenePresentation.of(next, savedPlot = plot, savedPlants = savedPlants(next)))
+        val (change, follow) = kotlinx.coroutines.coroutineScope {
+            val followed = async { houseFollower?.invoke(next) }
+            withContext(Dispatchers.Default) {
+                HouseChange(from, before ?: ScenePresentation.of(from, savedPlot = plot, savedPlants = savedPlants(from)),
+                    next, ScenePresentation.of(next, savedPlot = plot, savedPlants = savedPlants(next)))
+            } to (followed.await() ?: {})
         }
-        val follow = houseFollower?.invoke(next) ?: {}
         if (scene !== from) return scene?.key != next.key
         val swap = HouseSwap(change, follow)
         dropSwap()
