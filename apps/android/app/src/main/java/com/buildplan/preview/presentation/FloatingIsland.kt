@@ -154,7 +154,7 @@ internal object FloatingIsland {
             val u = max(0f, h - 2.2f)
             val inset = -0.75f + 0.5f * ramp(0f, 2f, h) + 0.055f * u * u + 0.12f * u
             var d = (edge + inset) * (1f / sqrt(1f + (0.11f * u) * (0.11f * u)))
-            for (k in keels) d = blendMin(d, k.at(px, h, pz), 2.4f)
+            for (k in keels) d = blendMin(d, k.at(px, h, pz), 3.2f)
             return d
         }
         fun edgeAt(px: Float, pz: Float): Float {
@@ -175,7 +175,7 @@ internal object FloatingIsland {
             val edge = edgeAt(px, pz)
             while (h > 0f && body(px, h, pz, edge) > 0f) h -= 0.5f
             if (h <= 1.5f) continue
-            val long = (1.8f + 5.2f * n.hash(i, 3, 5) * n.hash(i, 3, 5)) * (if (i % 5 == 0) 1.5f else 1f)
+            val long = 1.6f + 8.5f * n.hash(i, 3, 5) * n.hash(i, 3, 5) * n.hash(i, 8, 5)
             val wide = 0.55f + 0.16f * long * (0.7f + 0.6f * n.hash(i, 4, 1))
             val total = h + long
             // Only the part near its own root counts: a tooth is a keel with a tiny radius for most of its length.
@@ -242,7 +242,7 @@ internal object FloatingIsland {
                     d = max(d, -cave)
                 }
                 // The top: level under the lawn (hidden by it), an uneven kerb outside it.
-                val kerb = if (edge < -0.35f) -0.42f else mix(-0.42f, -0.16f - 0.42f * (0.5f + 0.5f * n.value(px * 0.31f, 1f, pz * 0.31f)) - 0.42f * max(0f, edge), ramp(-0.35f, 0.1f, edge))
+                val kerb = if (edge < -0.35f) -0.42f else mix(-0.42f, -0.10f - 0.30f * (0.5f + 0.5f * n.value(px * 0.31f, 1f, pz * 0.31f)) - 0.42f * max(0f, edge), ramp(-0.35f, 0.1f, edge))
                 max(d, y - kerb)
             }
         }
@@ -284,7 +284,7 @@ internal object FloatingIsland {
                 val px = ox + gx * step; val y = low + gy * step; val pz = oz + gz * step
                 val h = LIP - y
                 val patch = n.value(px * 0.17f + 3f, y * 0.12f, pz * 0.17f)
-                val hang = ramp(5.5f + 4f * patch, 0f, h) * ramp(-0.5f, 0.1f, patch + ay)
+                val hang = ramp(8f + 7f * patch, 1f, h) * ramp(-0.35f, 0.25f, patch + ay)
                 val green = max(ramp(0.25f, 0.7f, ay + 0.3f * patch) * ramp(0.2f, 0.6f, light), hang * 0.9f)
                 greenAt[v] = green
                 val lit = light.coerceIn(0.12f, 1f)
@@ -323,16 +323,19 @@ internal object FloatingIsland {
             val ex = tz; val ez = -tx
             val thick = n.value(x * 0.16f, 5f, z * 0.16f)
             val a = n.hash(i, 1, 0)
-            if (a < 0.30f + 0.55f * ramp(-0.3f, 0.5f, thick)) {
-                val r = (0.28f + 0.5f * n.hash(i, 2, 0) * (0.6f + 0.8f * ramp(-0.2f, 0.7f, thick))) * metres
-                val off = 0.25f + 0.55f * n.hash(i, 3, 0)
-                val drop = 0.30f + 0.75f * n.hash(i, 4, 0) * n.hash(i, 5, 0)
+            val crowd = ramp(-0.35f, 0.45f, thick)
+            if (a < 0.10f + 0.58f * crowd) {
+                // Mostly low growth, now and then a shrub that leans well out over the edge.
+                val big = n.hash(i, 13, 0) < 0.16f * crowd
+                val r = (0.24f + 0.42f * n.hash(i, 2, 0) * (0.4f + 0.9f * crowd) + (if (big) 0.45f else 0f)) * metres
+                val off = 0.25f + 0.55f * n.hash(i, 3, 0) + (if (big) 0.35f else 0f)
+                val drop = 0.34f + 1.9f * n.hash(i, 4, 0) * n.hash(i, 5, 0) * n.hash(i, 14, 0)
                 g.bush((x + ex * off) * metres, -drop * metres + r * 0.1f, (z + ez * off) * metres, r, r * 0.75f, if (r > 0.5f * metres) 13 else 9,
                     0.95f, 0.35f + 0.4f * n.hash(i, 6, 0) + 0.25f * thick, if (n.hash(i, 7, 0) < 0.4f) 0 else 1, MeshBuilder.NO_CLOUD)
             }
-            if (a > 0.62f - 0.3f * thick) {
-                val long = (0.8f + 4.6f * n.hash(i, 8, 0) * n.hash(i, 9, 0)) * metres
-                g.vine((x + ex * 0.95f) * metres, -0.45f * metres, (z + ez * 0.95f) * metres, ex, ez, long, (0.42f + 0.4f * n.hash(i, 10, 0)) * metres, 0.8f, 0.25f + 0.5f * n.hash(i, 11, 0), MeshBuilder.NO_CLOUD)
+            if (a > 0.55f - 0.35f * thick) {
+                val long = (0.9f + 7.5f * n.hash(i, 8, 0) * n.hash(i, 9, 0)) * metres
+                g.vine((x + ex * 0.95f) * metres, -0.45f * metres, (z + ez * 0.95f) * metres, ex, ez, long, (0.6f + 0.5f * n.hash(i, 10, 0)) * metres, 0.8f, 0.25f + 0.5f * n.hash(i, 11, 0), MeshBuilder.NO_CLOUD)
             }
             i += stride
         }
@@ -345,7 +348,7 @@ internal object FloatingIsland {
             val light = rock.colours[v * 4 + 3]
             val grown = n.value(x * 0.09f / metres, y * 0.07f / metres, z * 0.09f / metres)
             val high = ramp(level, -2f * metres, y)
-            if (up > 0.35f && light > 0.35f && a < (0.05f + 0.13f * high + 0.10f * ramp(-0.2f, 0.6f, grown)) * grain) {
+            if (up > 0.35f && light > 0.35f && a < (0.05f + 0.16f * high + 0.16f * high * ramp(-0.2f, 0.6f, grown)) * grain) {
                 val r = (0.30f + 0.62f * n.hash(v, 5, 1) * n.hash(v, 6, 1)) * metres * (0.75f + 0.25f * grain)
                 g.bush(x, y + r * 0.35f, z, r, r * 0.8f, if (r > 0.5f * metres) 11 else 7, light, 0.2f + 0.55f * n.hash(v, 7, 1), if (n.hash(v, 8, 1) < 0.35f) 0 else 1, rock.decks[v])
             } else if (up < -0.25f && green[v] > 0.02f && a < 0.05f || up in -0.5f..0.15f && a < 0.018f * high + 0.03f * high * ramp(0.1f, 0.7f, grown)) {
@@ -353,7 +356,7 @@ internal object FloatingIsland {
                 val ex = m[v * 3] / l; val ez = m[v * 3 + 2] / l
                 val sx = x + m[v * 3] * 0.15f * metres; val sz = z + m[v * 3 + 2] * 0.15f * metres
                 val long = (0.9f + 5.5f * n.hash(v, 9, 1) * n.hash(v, 10, 1)) * metres
-                g.vine(sx, y + 0.1f * metres, sz, ex, ez, long, (0.35f + 0.35f * n.hash(v, 11, 1)) * metres, max(0.45f, light), 0.15f + 0.5f * n.hash(v, 12, 1), rock.decks[v])
+                g.vine(sx, y + 0.1f * metres, sz, ex, ez, long, (0.5f + 0.5f * n.hash(v, 11, 1)) * metres, max(0.45f, light), 0.15f + 0.5f * n.hash(v, 12, 1), rock.decks[v])
             }
         }
         return out.build()
@@ -450,13 +453,13 @@ internal object FloatingIsland {
     }
 
     private const val ACROSS = 6
-    private const val TEETH = 54
+    private const val TEETH = 34
     private const val CHIPS = 12
     private val REACH = floatArrayOf(0.9f, 2.0f, 4.2f)
     private val REACH_WEIGHT = floatArrayOf(0.34f, 0.3f, 0.28f)
     private val KEELS = arrayOf(
-        floatArrayOf(2.7f, 0.42f, 0.46f, 0.66f, 1.15f), floatArrayOf(0.35f, 0.52f, 0.36f, 0.50f, 1.2f), floatArrayOf(-1.2f, 0.48f, 0.38f, 0.58f, 1.0f),
-        floatArrayOf(1.55f, 0.55f, 0.34f, 0.42f, 1.25f), floatArrayOf(-2.35f, 0.66f, 0.26f, 0.36f, 1.1f), floatArrayOf(-0.35f, 0.74f, 0.20f, 0.30f, 1.0f),
-        floatArrayOf(2.1f, 0.76f, 0.20f, 0.33f, 1.1f), floatArrayOf(0.95f, 0.80f, 0.17f, 0.24f, 1.0f),
+        floatArrayOf(2.7f, 0.42f, 0.56f, 0.68f, 1.15f), floatArrayOf(0.35f, 0.50f, 0.46f, 0.52f, 1.2f), floatArrayOf(-1.2f, 0.46f, 0.48f, 0.60f, 1.0f),
+        floatArrayOf(1.55f, 0.52f, 0.44f, 0.43f, 1.25f), floatArrayOf(-2.35f, 0.60f, 0.38f, 0.40f, 1.1f), floatArrayOf(-0.35f, 0.70f, 0.28f, 0.33f, 1.0f),
+        floatArrayOf(2.1f, 0.70f, 0.28f, 0.36f, 1.1f), floatArrayOf(0.95f, 0.76f, 0.24f, 0.27f, 1.0f),
     )
 }

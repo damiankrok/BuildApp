@@ -47,7 +47,7 @@ internal object Massifs {
         ring(Kind.MIDDLE, 9, 4.8, 11.0, 1.2, { i, d -> (0.40 + 0.075 * d) * (0.75 + 0.5 * h(i * 13)) }, { i, _ -> 0.75 + 0.5 * h(i * 19 + 1) })
         ring(Kind.MIDDLE, 6, 15.0, 24.0, 0.2, { i, d -> (0.5 + 0.09 * d) * (0.75 + 0.5 * h(i * 13)) }, { i, d -> (1.6 + 0.11 * d) * (0.7 + 0.6 * h(i * 19 + 1)) })
         ring(Kind.ISLAND, 2, 13.5, 19.0, 3.9, { i, _ -> 1.7 + 0.6 * h(i) }, { i, _ -> 3.6 + 0.9 * h(i * 5) })
-        ring(Kind.RANGE, 11, 30.0, 68.0, 0.9, { i, d -> (0.20 + 0.10 * h(i * 13)) * d }, { i, d -> (0.075 + 0.055 * h(i * 19 + 1)) * d })
+        ring(Kind.RANGE, 11, 28.0, 66.0, 0.9, { i, d -> (0.17 + 0.09 * h(i * 13)) * d }, { i, d -> (0.105 + 0.075 * h(i * 19 + 1)) * d })
         out.sortedBy { it.distance - it.foot }
     }
 
@@ -101,7 +101,7 @@ internal object Massifs {
         val metre = (when (site.kind) { Kind.NEAR -> 0.043; Kind.MIDDLE -> 0.036 + 0.0075 * site.distance; else -> 0.006 * site.distance }).toFloat()
         val foot = (site.foot / metre).toFloat(); val crown = (site.crown / metre).toFloat()
         val base = CloudSea.heightAt(site.x.toFloat(), site.z.toFloat())
-        val low = (-0.75f * CloudSea.cell(site.distance).toFloat() / (1f + site.distance.toFloat() / 45f)) / metre
+        val low = (-0.75f * CloudSea.cell(site.distance).toFloat() / (1f + site.distance.toFloat() / 80f)) / metre
         val towers = ArrayList<Tower>()
         val count = if (far) 7 else 3 + (h(s * 3) * 3.4).toInt()
         val spin = (6.28 * h(s * 5)).toFloat()
@@ -112,8 +112,8 @@ internal object Massifs {
             val along = if (far) (i - (count - 1) / 2f) / count * 2.1f * foot else 0f
             val px = if (far) along * cos(spin) + 0.22f * foot * (n.hash(i, s, 6) - 0.5f) else out * cos(a)
             val pz = if (far) along * sin(spin) + 0.22f * foot * (n.hash(i, s, 7) - 0.5f) else out * sin(a)
-            val share = if (far) 1f - 0.55f * abs(along) / (1.05f * foot) - 0.25f * n.hash(i, s, 2) else if (i == 0) 1f else 0.34f + 0.52f * n.hash(i, s, 2)
-            val r = if (far) foot * 0.13f else foot * (if (i == 0) 0.36f else 0.17f + 0.15f * n.hash(i, s, 3))
+            val share = if (far) 1f - 0.5f * abs(along) / (1.05f * foot) - 0.38f * n.hash(i, s, 2) else if (i == 0) 1f else 0.34f + 0.52f * n.hash(i, s, 2)
+            val r = if (far) foot * 0.125f else foot * (if (i == 0) 0.36f else 0.17f + 0.15f * n.hash(i, s, 3))
             towers += Tower(px, pz, r, crown * share * (if (far) 1f else 0.94f), 0.05f * (n.hash(i, s, 4) - 0.5f), 0.05f * (n.hash(i, s, 5) - 0.5f), 1f + 0.35f * (n.hash(i, s, 8) - 0.5f), a, if (far) 3.1f else 0.32f)
         }
         val step = when (site.kind) { Kind.NEAR -> 0.92f; Kind.MIDDLE -> 1.4f; else -> 2.5f }
@@ -126,7 +126,7 @@ internal object Massifs {
             val px = -half + i * step; val y = low + j * step; val pz = -half + k * step
             var d = 9f
             for (t in towers) d = blendMin(d, t.at(px, y, pz), if (far) 3f else 1.6f)
-            if (d < 4.5f && d > -4.5f) d += RockForm.relief(px * k0 + s * 13f, y * k0, pz * k0) / k0 * (if (far) 1.35f else 0.92f)
+            if (d < 4.5f && d > -4.5f) d += RockForm.relief(px * k0 + s * 13f, y * k0, pz * k0) / k0 * (if (far) 2.3f else if (site.kind == Kind.MIDDLE) 1.25f else 1f)
             d
         }
         val cells = Array(nx) { FloatArray(4) }
@@ -157,7 +157,7 @@ internal object Massifs {
             val patch = n.value(px * 0.17f + s, y * 0.12f, pz * 0.17f)
             val green = max(ramp(if (far) 0.3f else 0.2f, 0.65f, ay + 0.3f * patch), 0.75f * ramp(0.05f, 0.6f, patch) * ramp(-0.1f, 0.2f, ay))
             val lit = light.coerceIn(0.15f, 1f)
-            RockForm.colour(px + s, y, pz, proud * 1.3f, lit, green * (if (far) 0.85f else 1f), rgb)
+            RockForm.colour(px + s, y, pz, proud * 1.3f, lit, green * (if (far) 0.8f * ramp(0.62f, 0.12f, y / crown) else 1f), rgb)
             col[v * 4] = rgb[0]; col[v * 4 + 1] = rgb[1]; col[v * 4 + 2] = rgb[2]; col[v * 4 + 3] = lit
             val deck = CloudSea.heightAt(pos[v * 3], pos[v * 3 + 2])
             decks[v] = deck

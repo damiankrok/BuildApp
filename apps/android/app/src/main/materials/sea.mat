@@ -47,7 +47,7 @@ fragment {
         ay = mix(ay, texture(materialParams_billows, q.xz), 0.35 + 0.65 * grown);
         vec3 tilt = vec3(0.0, ax.y - 0.5, ax.x - 0.5) * w.x + vec3(az.x - 0.5, az.y - 0.5, 0.0) * w.z + vec3(ay.x - 0.5, 0.0, ay.y - 0.5) * w.y;
         float puff = ax.b * w.x + az.b * w.z + ay.b * w.y;
-        vec3 nn = normalize(n + tilt * 1.9);
+        vec3 nn = normalize(n + tilt * (1.9 + 1.5 * smoothstep(0.5, 3.5, octave)));
         float open = c.g * (0.30 + 0.70 * smoothstep(0.02, 0.72, puff));
         vec3 light = cloudLight(nn, c.r, open);
         material.baseColor = vec4(light, 1.0);

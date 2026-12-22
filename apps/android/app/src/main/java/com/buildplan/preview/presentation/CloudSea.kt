@@ -122,8 +122,11 @@ internal object CloudSea {
                 // One in seven is a heap: head on head, the tall cumulus the picture is built round.
                 if (h(id + 3) < 0.15 && crowd > -0.2) {
                     val tall = min(if (d < CAMERA_REACH) 1.0 else 2.0, 0.55 + 1.3 * h(id + 6))
-                    head(x + 0.25 * sz, z - 0.2 * sz, sz * 0.8, -0.1 * size + 0.55 * tall * size)
-                    if (d > CAMERA_REACH && tall > 1.1) head(x, z + 0.2 * sz, sz * 0.62, -0.1 * size + 1.15 * tall * size)
+                    head(x + 0.25 * sz, z - 0.2 * sz, sz * 0.82, -0.2 * size + 0.45 * tall * size)
+                    if (d > CAMERA_REACH && tall > 1.0) {
+                        head(x - 0.55 * sz, z + 0.3 * sz, sz * 0.66, -0.2 * size + 0.35 * tall * size)
+                        head(x, z + 0.2 * sz, sz * 0.62, -0.2 * size + 0.85 * tall * size)
+                    }
                 }
             }
             rho += 0.80 * size
@@ -241,7 +244,7 @@ internal object CloudSea {
         fun level(y: Float, k: Float): Float {
             val a = k.toInt().coerceIn(0, rings - 2)
             val rho = (FIRST + NEAR) * exp(k * STEP) - NEAR
-            return ((y - (mean[a] + (mean[a + 1] - mean[a]) * (k - a).coerceIn(0f, 1f))) / (1.0 + rho / 45.0)).toFloat()
+            return ((y - (mean[a] + (mean[a + 1] - mean[a]) * (k - a).coerceIn(0f, 1f))) / (1.0 + rho / 80.0)).toFloat()
         }
         for (v in 0 until count) pos[v * 3 + 1] = level(pos[v * 3 + 1], net.points[v * 3 + 2])
         for (k in 0 until rings) for (i in 0 until SECTORS) tops[k * SECTORS + i] = level(tops[k * SECTORS + i], k.toFloat())
@@ -261,7 +264,7 @@ internal object CloudSea {
                 val s = solid.sample((gx + ax * g + SECTORS) % SECTORS, gy + ay * g, gz + az * g)
                 open -= w * (1f - s / (d * size)).coerceIn(0f, 1.2f)
             }
-            val lift = ramp(-0.42f, 0.32f, pos[v * 3 + 1] / size * (1f + rho.toFloat() / 45f))
+            val lift = ramp(-0.42f, 0.32f, pos[v * 3 + 1] / size * (1f + rho.toFloat() / 80f))
             col[v * 4] = lift; col[v * 4 + 1] = open.coerceIn(0f, 1f); col[v * 4 + 2] = 0f; col[v * 4 + 3] = (0.3f + 0.7f * lift) * (0.35f + 0.65f * open.coerceIn(0f, 1f))
         }
         fun slice(x: Float, y: Float, z: Float) = (((atan2(z, x) / (2 * PI) + 1.0) % 1.0) * SLICES).toInt()
