@@ -33,15 +33,17 @@ Zmierzone na serwerze (4 rdzenie dzielone z innymi), dom marcówkowy:
 
 | | ms |
 | --- | --- |
-| silnik: zmiana dachu | ok. 205 |
+| silnik: jedna zmiana (ściana, okno, dach) | 75–350, zwykle ok. 200 |
 | odczyt sceny | ok. 30 |
 | wszystko, co się z niej liczy | ok. 70 (przedtem ok. 115 po kolei) |
 | w tym krawędzie | 41 (przedtem ok. 80–115) |
 
-Czas od puszczenia uchwytu na szybkim telefonie to szacunek: 0,3–0,5 s. Prawdziwą liczbę poda dziennik telefonu, wiersz `house changed`.
+Test z prawdziwym silnikiem na zimnej maszynie dawał 0,4–1,8 s na pierwszą zmianę domu. Na szybkim telefonie szacuję 0,3–0,5 s, a pierwszą zmianę po starcie nieco dłużej. Prawdziwą liczbę poda dziennik telefonu, wiersz `house changed`.
 
 ## Sprawdzone
 
-TESTY_TUTAJ
+- 1043 testy aplikacji: 0 błędów, 4 pominięte. Lint czysty, testy na urządzenie się kompilują.
+- Prawdziwy silnik na wszystkich sześciu domach: zmiana, podmiana, zabicie silnika, cofnięcie i ten sam dom co przed zmianą.
+- Testy architektury w TypeScript: te same błędy co na `main`, żadnego nowego.
 
 Tylko telefon powie: czy klatka podmiany nie szarpie, ile trwa całość, jak zachowuje się proces po dłuższej przerwie i czy po kilkudziesięciu zmianach pamięć nie rośnie. Test na urządzeniu: `HouseEditorDeviceTest`.
