@@ -142,13 +142,16 @@ private class FencePreview(val plot: Plot, val origin: Vec3) {
         }
     }
 
-    fun near(p: Offset, projection: SceneProjection, tolerance: Float): Boolean {
+    fun near(p: Offset, projection: SceneProjection, tolerance: Float): Boolean = touching(p, projection, tolerance) != null
+
+    /** The middle of the piece of fence under [p]. */
+    fun touching(p: Offset, projection: SceneProjection, tolerance: Float): Vec3? {
         for (dy in listOf(Vec3.ZERO, rail)) for (i in posts.indices) {
             val a = projection.screen(posts[i]+dy) ?: continue
             val b = projection.screen(posts[(i+1)%posts.size]+dy) ?: continue
-            if (toSegment(p, a, b) <= tolerance) return true
+            if (toSegment(p, a, b) <= tolerance) return (posts[i]+posts[(i+1)%posts.size])*0.5+dy
         }
-        return false
+        return null
     }
 
     /** The side touched at [p] and the coordinate along it, for a cut. Null away from the fence. */
@@ -198,21 +201,33 @@ private fun FencePreview.spots(session: PlotSession, projection: SceneProjection
 
 private fun SceneProjection.screen(p: Vec3) = project<Offset?>(p, { null }) { x, y -> Offset(x,y) }
 
-/** A hold on the fence opens the plot editor, a hold anywhere else in the garden goes to [onLawn]. */
-internal fun Modifier.holdPlotEdge(model: PreviewViewModel, scene: ModelScene, enabled: Boolean, onLawn: (Offset, PlantHit?) -> Unit) =
-    pointerInput(model, enabled) {
+/** What a held finger rests on outside the house. */
+internal sealed interface HeldGround {
+    class Fence(val at: Vec3) : HeldGround
+    class Lawn(val plant: PlantHit?) : HeldGround
+}
+
+/**
+ * A finger held still on the house or in the garden ([plot]): [onHold] says where, and what of the plot is there. The
+ * pick then decides between the two ([HoldMeaning]). Moving past the slop or a second finger is no hold.
+ */
+internal fun Modifier.holdHouse(model: PreviewViewModel, scene: ModelScene, enabled: Boolean, plot: Boolean, onHold: (Offset, HeldGround?) -> Unit) =
+    pointerInput(model, scene, enabled, plot) {
         if (!enabled) return@pointerInput
         awaitEachGesture {
             val first = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            val lot = model.garden ?: return@awaitEachGesture
-            val sc = lot.scenery
-            val rim = FencePreview(lot.spec, Vec3(sc.centreX, sc.groundY, sc.centreZ))
-            val projection = SceneProjection(model.camera, model.poseAt(System.currentTimeMillis()),
-                size.width, size.height, model.contentInsets)
-            val fence = rim.near(first.position, projection, 30.dp.toPx())
-            val view = if (fence) null else GardenView(model, lot.ground, scene, size.width, size.height)
-            val plants = lot.plants.plants
-            if (view?.garden(first.position, plants, 12.dp.toPx()) == false) return@awaitEachGesture
+            val lot = if (plot) model.garden else null
+            val ground = lot?.let {
+                val sc = lot.scenery
+                val rim = FencePreview(lot.spec, Vec3(sc.centreX, sc.groundY, sc.centreZ))
+                val projection = SceneProjection(model.camera, model.poseAt(System.currentTimeMillis()),
+                    size.width, size.height, model.contentInsets)
+                rim.touching(first.position, projection, 30.dp.toPx())?.let { HeldGround.Fence(it) } ?: run {
+                    val view = GardenView(model, lot.ground, scene, size.width, size.height)
+                    val plants = lot.plants.plants
+                    if (view.garden(first.position, plants, 12.dp.toPx())) HeldGround.Lawn(view.plant(first.position, plants, 12.dp.toPx())) else null
+                }
+            }
             val cancelled = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
                 do {
                     val changes = awaitPointerEvent(PointerEventPass.Initial).changes
@@ -221,9 +236,7 @@ internal fun Modifier.holdPlotEdge(model: PreviewViewModel, scene: ModelScene, e
                     (p.position - first.position).getDistance() <= viewConfiguration.touchSlop)
                 true
             }
-            if (cancelled == null) {
-                if (view == null) model.beginPlot() else onLawn(first.position, view.plant(first.position, plants, 12.dp.toPx()))
-            }
+            if (cancelled == null) onHold(first.position, ground)
         }
     }
 

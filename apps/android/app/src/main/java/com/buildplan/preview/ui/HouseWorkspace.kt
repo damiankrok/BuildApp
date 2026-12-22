@@ -4,7 +4,6 @@ import com.buildplan.preview.presentation.Circuit
 
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -39,14 +38,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -82,7 +79,6 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
@@ -105,7 +101,6 @@ import com.buildplan.preview.presentation.PresentationMode
 import com.buildplan.preview.analyzer.AnalysisState
 import com.buildplan.preview.camera.ContentInsets
 import com.buildplan.preview.scene.ModelScene
-import com.buildplan.preview.scene.SceneObject
 import kotlin.math.roundToInt
 
 /**
@@ -280,7 +275,6 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
     var stop by rememberSaveable(scene.key) { mutableStateOf(ShelfStop.COSTS) }
     val stages = stop == ShelfStop.STAGES
     fun foldStages() { if (stages) stop = ShelfStop.COSTS }
-    var detailsOpen by rememberSaveable { mutableStateOf(false) }
     // v3.56.0: the room being named, by id
     var renamingRoom by rememberSaveable { mutableStateOf<String?>(null) }
     renamingRoom?.let { id ->
@@ -361,20 +355,19 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
     LaunchedEffect(sheet) {
         if (sheet == Sheet.STAGES) {
             onCloseSheet()
-            detailsOpen = false
+            model.clearSelection()
             stop = ShelfStop.STAGES
         }
     }
-    // Fold the shelf and dismiss element details while choosing a house.
+    // Fold the shelf and let the element's panel go while choosing a house.
     LaunchedEffect(switcherAsked) {
         if (switcherAsked) {
             foldStages()
-            detailsOpen = false
+            model.clearSelection()
             // The next tap may be the cinematic look: its sky and clouds are computed now, off the UI thread.
             model.warmCinematic()
         }
     }
-    LaunchedEffect(selected) { if (selected == null) detailsOpen = false }
     // What is paid for counts as built (1415): the bills move "Now", nothing else, and are never written into the progress.
     val paid = remember(statisticsBook, choices) { statisticsBook?.let { com.buildplan.preview.costs.BuildCosts.evidence(it, choices) } ?: com.buildplan.preview.progress.BuildEvidence.NONE }
     LaunchedEffect(progress.session, paid) { progress.setPaid(paid) }
@@ -394,13 +387,17 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         if (wasScrubbing && !stages) progress.returnToNow()
         wasScrubbing = stages
     }
-    BackHandler(enabled = stages) { foldStages() }
-    BackHandler(enabled = !stages && detailsOpen) { detailsOpen = false }
-    // v3.56.0: back from inside a room is the way out of it, before it is a deselection
-    BackHandler(enabled = !stages && !detailsOpen && model.visitingRoomId != null) { model.leaveRoom(System.currentTimeMillis()) }
-    BackHandler(enabled = !stages && !detailsOpen && model.visitingRoomId == null && selected != null) { model.clearSelection() }
+    // The held element's panel: while it stands nothing else is open over the house.
+    val elementOpen = selected != null && statistics == null && sheet == null && !context.costsOverlay && !climateShown && !model.plotEditing && !model.gardenEditing
+    BackHandler(enabled = stages && !elementOpen) { foldStages() }
+    BackHandler(enabled = elementOpen) { model.clearSelection() }
+    val bare = !stages && !elementOpen
+    // v3.56.0: back from inside a room is the way out of it
+    BackHandler(enabled = bare && model.visitingRoomId != null) { model.leaveRoom(System.currentTimeMillis()) }
+    // One element left alone: the house comes back before anything else is left.
+    BackHandler(enabled = bare && model.visitingRoomId == null && model.viewer.isIsolating) { model.showAll() }
     // A look back at a stage is left before the app is: Back returns to the design or the saved state first.
-    BackHandler(enabled = !stages && !detailsOpen && selected == null && view?.previewStop != null) { progress.returnToNow() }
+    BackHandler(enabled = bare && !model.viewer.isIsolating && view?.previewStop != null) { progress.returnToNow() }
     BackHandler(enabled = climateShown) { climateOpen = false }
     // Touching the house means being back on the house: a tap on the model closes an open panel.
     // Only taps made since this screen was composed: a panel restored after a rotation stays open (round D).
@@ -450,9 +447,8 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         } else {
             0
         }
-        var sheetInset by remember { mutableIntStateOf(0) }
-        var panelInset by remember { mutableIntStateOf(0) }
-        val details = detailsOpen && selected != null
+        // What the element's glass covers of the house, when it lies on what was held.
+        var elementInsets by remember(scene) { mutableStateOf<ContentInsets?>(null) }
         // A fit uses the final frame once. The renderer follows eased insets on entry AND return
         // without asking Compose to lay out the whole workspace on every animation frame.
         val resting = if (sidePanel) {
@@ -481,9 +477,8 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
             // One place for the house, known before the panel is drawn: it never chases the panel's own height.
             climateShown && !sidePanel -> rest.copy(bottom = maxOf(rest.bottom, chromeBottom +
                 with(windowDensity) { minOf(CLIMATE_FRAME, maxHeight * 0.45f).roundToPx() }))
-            !details -> rest
-            sidePanel -> rest.copy(left = 0, right = panelInset, bottom = dockInset)
-            else -> rest.copy(bottom = maxOf(dockInset, sheetInset))
+            elementOpen -> elementInsets ?: rest
+            else -> rest
         }
         val frameLeft = animateIntAsState(target.left, motion.reframe(), label = "frameLeft")
         val frameTop = animateIntAsState(target.top, motion.reframe(), label = "frameTop")
@@ -497,16 +492,16 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         }
         SideEffect {
             // The house holds still while something is open over it; it may turn again once all is closed.
-            model.turntablePaused = editing || climateShown || stages || details || sheet != null || context.costsOverlay
+            model.turntablePaused = editing || climateShown || stages || elementOpen || sheet != null || context.costsOverlay
         }
         val climateMax = maxHeight * if (sidePanel) 0.85f else 0.58f
-        val sheetMax = minOf(SHEET_MAX, maxHeight * 0.55f)
         val focus = statistics
         val chartTap = remember(focus) { ChartTap() }
         Viewport(
             scene = scene,
             model = model,
             modifier = Modifier.fillMaxSize(),
+            enableHold = !editing && focus == null && !climateShown && !switcherOut && sheet == null && !context.costsOverlay,
             enablePlot = !editing && focus == null && !climateShown && !switcherOut &&
                 sheet == null && !context.costsOverlay && model.viewer.presentation.showsScenery && !model.viewer.isIsolating,
             modalChrome = editing || climateShown || context.costsOverlay || switcherOut || sheet != null,
@@ -552,7 +547,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         // Back from the plot editor the chrome fades in; it never pops into place.
         val chromeIn = remember { Animatable(if (motion.reduced) 1f else 0f) }
         LaunchedEffect(Unit) { chromeIn.animateTo(1f, motion.enter()) }
-        val shelfWanted = !(detailsOpen && selected != null && !sidePanel) && !climateShown
+        val shelfWanted = !elementOpen && !climateShown
         val shelfIn = animateFloatAsState(if (shelfWanted) 1f else 0f, if (shelfWanted) motion.enter() else motion.quickExit(), label = "shelfIn")
         val shelfOut by remember { derivedStateOf { shelfIn.value <= 0f } }
         BoxWithConstraints(
@@ -647,14 +642,13 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
             ) {
                 val showClimate = {
                     foldStages()
-                    detailsOpen = false
+                    model.clearSelection()
                     climateOpen = true
                 }
                 HeaderCapsule(model, onClimate = showClimate)
             }
 
-            // Above the dock, only while every glass is home: the chosen element's pill, or the gesture hint at first.
-            // They stand on the dock's own column, so the foot of the screen reads as one stack.
+            // Above the dock, only while every glass is home: the gesture hint at first, on the dock's own column.
             val dockLeftDp = with(density) { dockLeft.toDp() }
             val dockWidthDp = with(density) { dockW.toDp() }
             Column(
@@ -663,36 +657,9 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
                     .padding(start = dockLeftDp, bottom = shelfHeight + Space.s)
                     .width(dockWidthDp),
             ) {
-                // They leave quickly (90 ms): a glass about to grow must not share the foot of the screen with them.
-                AnimatedVisibility(visible = hintShown && !model.touchExploration && selected == null && !stages && !details, enter = fadeIn(motion.enter()), exit = fadeOut(motion.quickExit())) {
+                // It leaves quickly (90 ms): a glass about to grow must not share the foot of the screen with it.
+                AnimatedVisibility(visible = hintShown && !model.touchExploration && selected == null && !stages, enter = fadeIn(motion.enter()), exit = fadeOut(motion.quickExit())) {
                     GestureHint()
-                }
-                // The last element stays written while the pill fades out, so its exit is a fade, not an empty glass.
-                val lastSelected = remember { mutableStateOf(selected) }
-                if (selected != null) lastSelected.value = selected
-                AnimatedVisibility(visible = selected != null && !stages && !details, enter = fadeIn(motion.enter()) + slideInVertically(motion.enter()) { it / 6 }, exit = fadeOut(motion.quickExit())) {
-                    val chosen = selected ?: lastSelected.value
-                    if (chosen != null) {
-                        GlassSurface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(Radius.tile)) {
-                            Column {
-                                SelectionRow(
-                                    name = elementTitle(chosen),
-                                    detail = if (chosen.kind == "room") {
-                                        stringResource(R.string.room_detail, areaValue(com.buildplan.preview.camera.RoomView.floorArea(chosen)), storeyOf(scene, chosen)?.let { storeyText(it) }.orEmpty())
-                                    } else {
-                                        storeyOf(scene, chosen)?.let { storeyText(it) }.orEmpty()
-                                    },
-                                    onDetails = { detailsOpen = true; foldStages() },
-                                    onClear = { model.clearSelection() },
-                                )
-                                if (chosen.kind == "room") {
-                                    TextButton(onClick = { renamingRoom = chosen.id }, modifier = Modifier.heightIn(min = Sizes.touch)) {
-                                        Text(stringResource(R.string.room_rename), color = Palette.Ink)
-                                    }
-                                }
-                            }
-                        }
-                    }
                 }
             }
 
@@ -714,7 +681,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
                     statistics = statisticsLink,
                     onList = { foldStages(); context.onOpenCostList() },
                     onAdd = { foldStages(); context.onAddCost() },
-                    onStats = { foldStages(); detailsOpen = false; focusStatistics(StatisticsFocus()) },
+                    onStats = { foldStages(); model.clearSelection(); focusStatistics(StatisticsFocus()) },
                 )
             }
         }
@@ -780,52 +747,32 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
             }
         }
 
-        AnimatedVisibility(
-            visible = details,
-            enter = if (sidePanel) motion.panelEnter(TransformOrigin(1f, 0.5f)) else motion.sheetEnter(),
-            exit = if (sidePanel) motion.panelExit(TransformOrigin(1f, 0.5f)) else motion.sheetExit(),
-            modifier = Modifier.align(if (sidePanel) Alignment.CenterEnd else Alignment.BottomCenter),
-        ) {
-            if (selected != null) {
-                val stage = progress.session?.stageOf(selected.id)
+        ElementPanelHost(
+            model, scene, open = elementOpen,
+            area = Rect(chromeLeft + margin, topInset + with(windowDensity) { Space.s.toPx() }, constraints.maxWidth - chromeRight - margin, constraints.maxHeight - chromeBottom - margin),
+            windowW = constraints.maxWidth.toFloat(), windowH = constraints.maxHeight.toFloat(),
+            wide = maxWidth >= SIDE_MIN_WIDTH, rest = rest,
+            onInsets = { elementInsets = it },
+            standing = { o ->
+                val stage = progress.session?.stageOf(o.id)
                 val recorded = view?.let { v ->
                     if (v.summary.unset) null else stage?.let { key -> v.stages.firstOrNull { it.stageKey == key } }
                 }
-                // Not drawn because the previewed stage comes before it (not because of a layer): say which stage.
-                val notYetAt = view?.previewStop
-                    ?.takeIf { model.viewer.construction?.contains(selected.id) == false }
-                    ?.let { stopNames(view.stages).getOrNull(it) }
-                Inspector(
-                    selected = selected,
-                    storey = storeyOf(scene, selected),
-                    stage = stage,
-                    stageStatus = recorded?.status,
-                    stageCompletion = recorded?.completion ?: 0.0,
-                    visibleNow = model.viewer.isVisible(scene, selected.id),
-                    notYetAt = notYetAt,
-                    isolating = model.viewer.isIsolating,
-                    maxHeight = if (sidePanel) maxHeight else sheetMax,
-                    side = sidePanel,
-                    onClose = { detailsOpen = false },
-                    onFrame = { model.frameSelection(System.currentTimeMillis()) },
-                    onIsolate = { model.isolateSelected() },
-                    onShowAll = { model.showAll() },
-                    // Measured by SIZE, not by where the sliding sheet stands this frame: the house eases once to its
-                    // final frame instead of chasing the sheet as it slides in (round D).
-                    modifier = if (sidePanel) {
-                        Modifier
-                            .onSizeChanged { panelInset = it.width }
-                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.End + WindowInsetsSides.Bottom))
-                            .padding(vertical = Space.s)
-                            .width(SIDE_PANEL_WIDTH)
-                    } else {
-                        Modifier
-                            .onSizeChanged { sheetInset = it.height }
-                            .navigationBarsPadding()
-                    },
-                )
-            }
-        }
+                val visible = model.viewer.isVisible(scene, o.id)
+                ElementStanding(stage, recorded?.status, recorded?.completion ?: 0.0, visible,
+                    // Not drawn because the previewed stage comes before it (not because of a layer): say which stage.
+                    notYetAt = view?.previewStop?.takeIf { !visible && model.viewer.construction?.contains(o.id) == false }?.let { stopNames(view.stages).getOrNull(it) })
+            },
+            costsOf = { room ->
+                val level = room.levelId?.takeIf { statisticsBook != null && !context.costs.readOnly && choices.plan.region(room.id) != null }
+                if (level == null) null else ({
+                    foldStages()
+                    model.clearSelection()
+                    focusStatistics(StatisticsFocus(level, room.id))
+                })
+            },
+            onRename = { renamingRoom = it.id },
+        )
 
         // Showroom: the first touch anywhere only brings the chrome back (and stops the turn); it does not also
         // press a half-seen tile or grab the house. The next touch acts as usual.
@@ -1304,35 +1251,6 @@ internal fun analysisPercent(analyzer: AnalyzerViewModel): Int {
     return (fraction.coerceIn(0.0, 1.0) * 100).roundToInt()
 }
 
-/** The chosen element, named, with the way to its details and out: a pill above the dock. */
-@Composable
-private fun SelectionRow(name: String, detail: String, onDetails: () -> Unit, onClear: () -> Unit) {
-    val detailsLabel = stringResource(R.string.dock_details)
-    Row(Modifier.heightIn(min = 56.dp).padding(end = Space.xs), verticalAlignment = Alignment.CenterVertically) {
-        Row(
-            Modifier
-                .weight(1f)
-                .heightIn(min = 56.dp)
-                .clickable(role = Role.Button, onClickLabel = detailsLabel, onClick = onDetails)
-                .padding(start = Space.m, end = Space.s, top = Space.s, bottom = Space.s),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Space.s),
-        ) {
-            // The mint mark of what is chosen: the same accent as the element's outline in the house (round D).
-            Box(Modifier.size(width = 3.dp, height = 28.dp).background(Palette.Accent, RoundedCornerShape(2.dp)))
-            Column(Modifier.weight(1f)) {
-                Text(name, style = MaterialTheme.typography.titleSmall, color = Palette.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(if (detail.isNotBlank()) detail else detailsLabel, style = MaterialTheme.typography.bodySmall, color = Palette.InkMutedOnGlass, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Icon(ShellIcons.chevronRight, contentDescription = null, tint = Palette.InkMutedOnGlass, modifier = Modifier.size(Sizes.iconSmall))
-        }
-        val clear = stringResource(R.string.selection_clear)
-        IconButton(onClick = onClear, modifier = Modifier.size(Sizes.touch).semantics { contentDescription = clear }) {
-            Icon(ShellIcons.close, contentDescription = null, tint = Palette.InkMuted, modifier = Modifier.size(Sizes.iconSmall))
-        }
-    }
-}
-
 /**
  * v3.56.0: the owner names a room. The field starts with the name already given (empty when none): a suggestion is a
  * chip to tap, never a filled field. An empty name takes the owner's name back; the model's room is untouched.
@@ -1403,10 +1321,6 @@ private fun WorkspaceMessage(title: String, failed: ScreenState.Failed?, context
 }
 
 
-/** The storey an element stands on, in the owner's words: the export's label, or the level's position. */
-private fun storeyOf(scene: ModelScene, obj: SceneObject): ElementWords.Storey? =
-    ElementWords.storey(obj.metadata?.levelLabel ?: scene.levelLabel(obj.levelId), scene.levels.firstOrNull { it.id == obj.levelId }?.index)
-
 /** How far the header and the resting tiles fade while the model is turned: present, not in the way. */
 private const val RECEDED_ALPHA = 0.18f
 
@@ -1434,16 +1348,10 @@ private const val LOOKS_SHARE = 0.44f
 private val SWITCHER_SEED = 24.dp
 private const val SWITCHER_GLASS_IN = 0.3f
 
-/** The details sheet's tallest, on a tall screen (and never more than 55 % of it). */
-private val SHEET_MAX = 460.dp
-
 /** The cost menu's width when the "+" has grown into it. */
 private val COST_MENU_WIDTH = 320.dp
 
-/** The details panel's width on a phone on its side. */
-private val SIDE_PANEL_WIDTH = 360.dp
-
-/** Below this height (a phone on its side) the details stand at the end edge and the panels beside the dock. */
+/** Below this height (a phone on its side) the panels stand beside the dock. */
 private val COMPACT_HEIGHT = 480.dp
 
 /** The side arrangement needs at least this much width for the dock, the panel and the house. */

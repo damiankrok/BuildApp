@@ -313,23 +313,22 @@ class ReleaseCandidateDeviceTest {
         // Selection + history: a wall chosen now, then the build rewound to before the walls.
         compose.runOnIdle { progress.returnToNow() }
         val wall = walls.first { preview.viewer.isVisible(scene, it) }
-        compose.runOnIdle { preview.onPicked(wall, System.currentTimeMillis()) }
+        compose.runOnIdle { preview.openElement(wall, null, System.currentTimeMillis()) }
         previewStage(preview, progress, ConstructionStageKey.FOUNDATIONS)
         assertEquals("the selection is kept while the wall is not built yet", wall, preview.viewer.selectedObjectId)
         assertFalse("…and it is not drawn", preview.viewer.isVisible(scene, wall))
         assertDrawnAsStated(preview, d, "E selection at Fundamenty")
-        compose.onNode(evidence.detailsHandle()).performClick()
-        // The inspector names the stage the wall does not stand at yet (cycle 3, C3-10).
+        // The panel names the stage the wall does not stand at yet (cycle 3, C3-10).
         evidence.awaitNode(hasText(evidence.string(R.string.inspector_not_yet_at, evidence.string(R.string.stage_foundations))), unmerged = true)
-        // The inspector takes the timeline's place: never stacked on it.
+        // The panel takes the timeline's place: never stacked on it.
         assertTrue(
             "the timeline is away while the details are open",
             compose.onAllNodes(hasContentDescription(evidence.string(R.string.timeline_rule_description))).fetchSemanticsNodes().isEmpty(),
         )
         evidence.settleFrames(d)
         evidence.capture("03-selection-history-inspector")
-        compose.onNode(hasContentDescription(evidence.string(R.string.inspector_close))).performClick()
-        compose.onNode(hasContentDescription(evidence.string(R.string.selection_clear))).performClick()
+        compose.onNode(hasContentDescription(evidence.string(R.string.element_close))).performClick()
+        compose.waitUntil(5_000) { compose.onAllNodes(evidence.elementPanel()).fetchSemanticsNodes().isEmpty() }
 
         // The LINE drawing + history.
         compose.runOnIdle { preview.setPresentation(PresentationMode.LINE) }

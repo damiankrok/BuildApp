@@ -51,6 +51,8 @@ fun Viewport(
     modifier: Modifier = Modifier,
     modalChrome: Boolean = false,
     enablePlot: Boolean = false,
+    /** A hold on an element of the house opens its panel. */
+    enableHold: Boolean = false,
     /** Nothing of the house is seen (an opaque sheet stands over it): its own life waits. */
     coveredChrome: Boolean = false,
     /** While the statistics are open every tap is theirs: the pixel and what the picture has there. True: it chose something. */
@@ -66,14 +68,26 @@ fun Viewport(
     val viewportDescription = stringResource(R.string.viewport_description)
     val a11yLabels = listOf(
         R.string.a11y_turn_left, R.string.a11y_turn_right, R.string.a11y_turn_up, R.string.a11y_turn_down,
-        R.string.a11y_zoom_in, R.string.a11y_zoom_out, if (model.fittedHere) R.string.fit_home else R.string.tool_fit, R.string.selection_clear,
+        R.string.a11y_zoom_in, R.string.a11y_zoom_out, if (model.fittedHere) R.string.fit_home else R.string.tool_fit, R.string.element_close, R.string.a11y_element,
     ).map { stringResource(it) }
     val selectedNow = model.viewer.selectedObjectId != null
     val editLabel = androidx.compose.ui.res.stringResource(com.buildplan.preview.R.string.plot_title)
     val canEditPlot = enablePlot && model.garden != null
     val gardenLabel = stringResource(R.string.garden_edit)
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
-    val a11yActions = remember(a11yLabels, selectedNow, canEditPlot, editLabel, gardenLabel) {
+    val holds by androidx.compose.runtime.rememberUpdatedState(enableHold)
+    /** The element in the middle of the free picture, for whoever cannot aim a finger; the nearest one when it is empty there. */
+    val middleElement = {
+        val free = model.contentInsets
+        val x = (free.left + model.viewportWidthPx - free.right) / 2f
+        val y = (free.top + model.viewportHeightPx - free.bottom) / 2f
+        canvas.pick(x.toInt(), y.toInt()) { outcome ->
+            val picked = (outcome as? PickOutcome.Hit)?.objectId
+            val id = model.heldElement(picked, x, y) ?: model.elementNear(x, y)?.let { model.heldElement(it, x, y) }
+            if (holds && id != null) model.openElement(id, androidx.compose.ui.geometry.Offset(x, y), System.currentTimeMillis())
+        }
+    }
+    val a11yActions = remember(a11yLabels, selectedNow, canEditPlot, editLabel, gardenLabel, enableHold, canvas) {
         fun now() = System.currentTimeMillis()
         listOfNotNull(
             CustomAccessibilityAction(a11yLabels[0]) { model.nudge(-A11Y_TURN_DEG, 0.0, 1.0, now()); true },
@@ -85,6 +99,7 @@ fun Viewport(
             CustomAccessibilityAction(a11yLabels[6]) { model.fitOrHome(now()); true },
             if (canEditPlot) CustomAccessibilityAction(editLabel) { model.beginPlot(); true } else null,
             if (canEditPlot) CustomAccessibilityAction(gardenLabel) { model.beginGarden() } else null,
+            if (enableHold) CustomAccessibilityAction(a11yLabels[8]) { middleElement(); true } else null,
             if (selectedNow) CustomAccessibilityAction(a11yLabels[7]) { model.clearSelection(); true } else null,
         )
     }
@@ -247,6 +262,7 @@ fun Viewport(
         }
     }
 
+    val hold = remember(canvas) { HoldTouch() }
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -258,9 +274,24 @@ fun Viewport(
                 // Everything a finger does on the house, as actions TalkBack can offer (round D).
                 customActions = a11yActions
             }
-            .holdPlotEdge(model, scene, canEditPlot) { at, hit ->
+            .holdHouse(model, scene, enableHold || canEditPlot, canEditPlot) { at, ground ->
+                val touch = hold.held()
                 // The renderer has the last word on what is under the finger: a wall in front of the lawn is not the garden.
-                canvas.pick(at.x.toInt(), at.y.toInt()) { if (it == PickOutcome.Empty && model.beginGarden(hit?.seed)) haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress) }
+                canvas.pick(at.x.toInt(), at.y.toInt()) { outcome ->
+                    val meaning = HoldMeaning.of(outcome, ground,
+                        before = { id, fence -> scene.objectById(id)?.let { GardenPick.behind(model.camera.eye(model.pose), fence.at, listOf(it.bounds)) } == true },
+                        pane = { model.heldElement(null, at.x, at.y) != null })
+                    when (meaning) {
+                        is HoldMeaning.Element -> if (holds) model.heldElement(meaning.pickedId, at.x, at.y)?.let { id ->
+                            hold.take(touch)
+                            model.openElement(id, at, System.currentTimeMillis())
+                            canvas.view.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK)
+                        }
+                        HoldMeaning.Fence -> model.beginPlot()
+                        is HoldMeaning.Lawn -> if (model.beginGarden(meaning.ground.plant?.seed)) haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                        HoldMeaning.Nothing -> Unit
+                    }
+                }
             }
             .gardenTouch(model, scene, haptics)
             .pointerInput(scene.key, model.plotEditing, model.gardenEditing) {
@@ -294,7 +325,22 @@ fun Viewport(
                             val down = event.changes.any { it.pressed }
                             if (down && !anyDown) {
                                 stopper = model.isTurning
+                                hold.down()
                                 model.onTouch(true, System.currentTimeMillis())
+                            }
+                            // The hold opened a panel: the rest of this touch turns nothing and taps nothing.
+                            if (hold.taken) {
+                                if (tracker.isTracking) {
+                                    tracker.onSample(GestureSample.Cancel)
+                                    model.onManipulating(false)
+                                }
+                                if (!down) {
+                                    hold.up()
+                                    stopper = false
+                                    model.onTouch(false, System.currentTimeMillis())
+                                }
+                                anyDown = down
+                                continue
                             }
                             val actions = tracker.onSample(event.toGestureSample(size.width, size.height, density))
                             // Consume exactly when the old hand-written loop did:
@@ -321,7 +367,12 @@ fun Viewport(
                                     is CameraGestureAction.Tap -> {
                                         val inStats = statisticsTap
                                         when {
-                                            stopper -> tracker.forgetLastTap()
+                                            stopper || !hold.taps -> tracker.forgetLastTap()
+                                            // Beside the panel: it closes, and the tap has done its work.
+                                            inStats == null && model.selected != null -> {
+                                                tracker.forgetLastTap()
+                                                model.clearSelection()
+                                            }
                                             inStats != null -> tapStatistics(canvas, inStats, action.x, action.y)
                                             else -> pickAt(canvas, model, action.x, action.y, double = false)
                                         }
@@ -335,6 +386,7 @@ fun Viewport(
                             }
                             if (!down && anyDown) {
                                 stopper = false
+                                hold.up()
                                 model.onTouch(false, System.currentTimeMillis())
                             }
                             anyDown = down

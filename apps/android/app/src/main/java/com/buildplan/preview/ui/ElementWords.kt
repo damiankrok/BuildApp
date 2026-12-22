@@ -35,7 +35,7 @@ object ElementWords {
     fun title(obj: SceneObject): Title {
         val meta = obj.metadata
         if (obj.kind == "room" && meta != null && meta.label.isNotBlank() && !isFallbackName(obj)) return Title.SourceName(meta.label)
-        val type = meta?.facts?.firstOrNull { it.label == "Type" }?.value
+        val type = meta?.facts?.firstOrNull { it.label == "Type" || it.label == "Role" }?.value
         return Title.Words(qualifiedNoun(obj.kind, type) ?: noun(obj.kind))
     }
 
@@ -61,6 +61,11 @@ object ElementWords {
         "railing" -> R.string.el_railing
         "roof" -> R.string.el_roof
         "stair" -> R.string.el_stair
+        "terrace" -> R.string.el_terrace
+        "roofPlane" -> R.string.el_roof_plane
+        "wallPanel" -> R.string.el_wall_panel
+        "linearSolid" -> R.string.el_member
+        "platform" -> R.string.el_platform
         else -> R.string.el_other
     }
 
@@ -73,7 +78,13 @@ object ElementWords {
         // stage R: a roof of planes that meet in valleys (a T or L junction), or of several forms
         "roof" to "Intersecting", "roof" to "Composite" -> R.string.el_roof_composite
         "slab" to "Balcony" -> R.string.el_balcony
-        "slab" to "Terrace" -> R.string.el_terrace
+        "slab" to "Terrace", "balcony" to "Terrace" -> R.string.el_terrace
+        "wallPanel" to "Dormer cheek" -> R.string.el_dormer_cheek
+        "wallPanel" to "Gable frame" -> R.string.el_gable_frame
+        "linearSolid" to "Pergola beam" -> R.string.el_pergola_beam
+        "linearSolid" to "Pergola post" -> R.string.el_pergola_post
+        "linearSolid" to "Fascia" -> R.string.el_fascia
+        "linearSolid" to "Coping" -> R.string.el_coping
         else -> null
     }
 
@@ -122,7 +133,7 @@ object ElementWords {
 
     /** The material in Polish, or null when the export's word is not one this file knows. */
     @StringRes
-    fun material(label: String?): Int? = label?.let { MATERIAL[it.trim().lowercase()] }
+    fun material(label: String?): Int? = label?.let { MATERIAL[it.trim().lowercase()] ?: MATERIAL[it.substringBefore(" (").trim().lowercase()] }
 
     /** Whether the export's "material" names an element, not what it is made of: never shown as a material (C3-10). */
     fun isNotAMaterial(label: String): Boolean = label.trim().lowercase() in NOT_A_MATERIAL
@@ -196,5 +207,13 @@ object ElementWords {
         "concrete slab" to R.string.material_concrete,
         "glazing" to R.string.material_glazing,
         "chimney" to R.string.material_chimney,
+        "white render" to R.string.material_light_render,
+        "grey render" to R.string.material_grey_render,
+        "dark plaster" to R.string.material_dark_render,
+        "facing brick" to R.string.material_brick,
+        "brick" to R.string.material_brick,
+        "roof tile" to R.string.material_roof_tile,
+        "terrace paving" to R.string.material_paving,
+        "timber decking" to R.string.material_decking,
     )
 }

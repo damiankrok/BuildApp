@@ -105,22 +105,18 @@ class AdaptiveLayoutDeviceTest {
         evidence.capture("02-history-walls")
         progress.returnToNow()
 
-        // Cycle 2, C2-02: the details on a phone on its side are a panel at the end edge, beside the
-        // house, not a sheet over the whole short window.
+        // 1415: the held element's glass stands beside it on a phone on its side, inside the window.
         val scene = checkNotNull(preview.scene)
         val wall = checkNotNull(session.projection.introducedAt(ConstructionStageKey.WALLS).firstOrNull { preview.viewer.isVisible(scene, it) })
-        compose.runOnIdle { preview.onPicked(wall, System.currentTimeMillis()) }
-        compose.onNode(evidence.detailsHandle()).performClick()
-        evidence.awaitNode(hasText(evidence.string(R.string.inspector_about)))
-        val panel = compose.onNode(hasContentDescription(evidence.string(R.string.inspector_close))).fetchSemanticsNode().boundsInRoot
-        compose.waitUntil(5_000) { preview.contentInsets.right > shot.width / 4 }
+        compose.runOnIdle { preview.openElement(wall, null, System.currentTimeMillis()) }
+        evidence.awaitNode(evidence.elementPanel())
+        val panel = compose.onNode(hasContentDescription(evidence.string(R.string.element_close))).fetchSemanticsNode().boundsInRoot
         evidence.settleFrames(now)
         val details = evidence.capture("03-details-panel", "selected" to wall)
-        evidence.fact("details panel close button", panel.toString())
-        assertTrue("the panel stands at the end edge: its close button is in the right half", panel.left > details.width / 2f)
-        assertTrue("the frame gives the house the space left of the panel (r=${preview.contentInsets.right})", preview.contentInsets.right > details.width / 4)
-        compose.onNode(hasContentDescription(evidence.string(R.string.inspector_close))).performClick()
-        compose.onNode(hasContentDescription(evidence.string(R.string.selection_clear))).performClick()
+        evidence.fact("element panel close button", panel.toString())
+        assertTrue("the panel stands in the window", panel.left > 0 && panel.right <= details.width && panel.top > 0)
+        compose.onNode(hasContentDescription(evidence.string(R.string.element_close))).performClick()
+        compose.waitUntil(5_000) { compose.onAllNodes(evidence.elementPanel()).fetchSemanticsNodes().isEmpty() }
 
         // The stage sheet on the short screen: the header and the list, scrolling, the house behind.
         // The rail's header names the stage in progress and is the way to the stage sheet.

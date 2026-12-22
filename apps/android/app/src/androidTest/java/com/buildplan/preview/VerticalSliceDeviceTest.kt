@@ -194,13 +194,12 @@ class VerticalSliceDeviceTest {
 
         // An element's details: a standing wall of this house.
         val wall = walls.first { it in actual }
-        compose.runOnIdle { preview.onPicked(wall, System.currentTimeMillis()) }
-        compose.onNode(evidence.detailsHandle()).performClick()
-        evidence.awaitNode(hasText(evidence.string(R.string.inspector_about)))
+        compose.runOnIdle { preview.openElement(wall, null, System.currentTimeMillis()) }
+        evidence.awaitNode(evidence.elementPanel())
         evidence.settleFrames(now)
         evidence.capture("11-inspector", "selected" to wall)
-        compose.onNode(hasContentDescription(evidence.string(R.string.inspector_close))).performClick()
-        compose.onNode(hasContentDescription(evidence.string(R.string.selection_clear))).performClick()
+        compose.onNode(hasContentDescription(evidence.string(R.string.element_close))).performClick()
+        compose.waitUntil(5_000) { compose.onAllNodes(evidence.elementPanel()).fetchSemanticsNodes().isEmpty() }
 
         // Leave the house for the analyzer task and come back: drawn again, same state, one engine, and the
         // camera the owner set (a nudge is enough to leave home) given back untouched.

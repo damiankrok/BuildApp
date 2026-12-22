@@ -1351,7 +1351,7 @@ class FilamentModelRenderer(
                 when {
                     estate?.gateHit(result.renderable) == true -> PickOutcome.Gate(result.renderable)
                     exteriorOn && estate?.lampHit(result.renderable) == true -> PickOutcome.Light(Circuit.FENCE)
-                    lamp != null -> PickOutcome.Light(lamp)
+                    lamp != null -> PickOutcome.Light(lamp, objectId)
                     objectId != null -> PickOutcome.Hit(objectId)
                     outline != null && result.renderable == outline -> PickOutcome.Unchanged
                     else -> PickOutcome.Empty
@@ -1535,7 +1535,8 @@ class FilamentModelRenderer(
 sealed interface PickOutcome {
     /** A leaf of the fence: the car gate or the wicket, by its renderable. */
     data class Gate(val entity: Int) : PickOutcome
-    class Light internal constructor(internal val circuit: Circuit) : PickOutcome
+    /** [objectId]: the wall a light strip lies on, when it was picked by nearness. */
+    class Light internal constructor(internal val circuit: Circuit, val objectId: String? = null) : PickOutcome
 
     /** A semantic object: select it. */
     data class Hit(val objectId: String) : PickOutcome

@@ -677,7 +677,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
 
     /** The glass is home: nothing is projected onto the ground any more. */
     internal fun releaseStatistics() {
-        if (!statisticsOpen && !plotEditing) statisticsFrame = null
+        if (!statisticsOpen && !plotEditing && viewer.selectedObjectId == null) statisticsFrame = null
     }
 
     private fun aimExposure(scene: ModelScene, levelId: String?) {
@@ -728,6 +728,9 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         val frame = statisticsFrame
         return SceneProjection(camera, frame?.first ?: pose, width, height, frame?.second ?: contentInsets)
     }
+
+    /** Where that frame is seen from. */
+    internal fun outlineEye(): com.buildplan.preview.math.Vec3 = camera.eye(statisticsFrame?.first ?: pose)
 
     /** The free rectangle of the frame [statisticsProjection] draws with. */
     internal val statisticsInsets: ContentInsets get() = statisticsFrame?.second ?: contentInsets
@@ -1626,15 +1629,15 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         get() = scene?.let { com.buildplan.preview.camera.RoomView.rooms(it) }.orEmpty()
 
     /**
-     * Enter [roomId]: the house opens down to the room's storey, the room is chosen (its words are one tap away) and
-     * the camera comes to stand in it. False when the room cannot be entered.
+     * Enter [roomId]: the house opens down to the room's storey and the camera comes to stand in it; its words are a
+     * hold away, like any element's. False when the room cannot be entered.
      */
     fun visitRoom(roomId: String, nowMs: Long): Boolean {
         val model = scene ?: return false
         val room = model.objectById(roomId)?.takeIf { it.kind == "room" } ?: return false
         val stand = com.buildplan.preview.camera.RoomView.stand(room) ?: return false
         noteInteraction(nowMs)
-        viewer = viewer.showAll().withVisibility(model, com.buildplan.preview.camera.RoomView.visibilityFor(model, room)).select(roomId)
+        viewer = viewer.showAll().withVisibility(model, com.buildplan.preview.camera.RoomView.visibilityFor(model, room)).clearSelection()
         lastTapObjectId = null
         visitingRoomId = roomId
         shownView = null
@@ -1735,12 +1738,21 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     private val openings = HashMap<String, OpeningRun>()
     private var settledOpenings: Map<String, Float>? = null
 
+    /** Counts what the owner opened and shut, so words about it follow. */
+    private var openingTurns by mutableStateOf(0)
+
+    fun opens(objectId: String): Boolean = objectId in operable
+
+    /** Opened by the owner (not ajar by itself for a moment). */
+    fun isOpen(objectId: String): Boolean = openingTurns >= 0 && openings[objectId]?.open == true
+
     /**
      * Open a closed door or window, close an open one; a run under way turns round from where it is. v3.55.4: a
      * turn-tilt element opens its two ways in turn — a balcony door opens, closes, tilts, closes, opens …
      */
     fun toggleOpening(objectId: String, nowMs: Long) {
         if (objectId !in operable) return
+        openingTurns++
         val run = openings[objectId]
         // an element the house had opened by itself goes on from where it stands
         val ambient = ambientOpening()?.takeIf { it.first == objectId }?.second ?: 0f
@@ -1908,27 +1920,60 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
      * ray through the finger meets first — its pane included, which the pick cannot see — takes the tap
      * ([TapRay]); otherwise the pick's answer stands.
      */
-    fun onTapAt(pickedId: String?, xPx: Float, yPx: Float, nowMs: Long): Boolean {
-        val model = scene ?: return onPicked(pickedId, nowMs)
+    fun onTapAt(pickedId: String?, xPx: Float, yPx: Float, nowMs: Long): Boolean =
+        onPicked(elementAt(pickedId, xPx, yPx), nowMs)
+
+    private fun elementAt(pickedId: String?, xPx: Float, yPx: Float): String? {
+        val model = scene ?: return pickedId
         val shown = viewer.visibleObjectIds(model)
         val doors = operable.filter { it in shown }.mapNotNull { model.objectById(it) }
-        if (doors.isEmpty()) return onPicked(pickedId, nowMs)
+        if (doors.isEmpty()) return pickedId
         val ray = com.buildplan.preview.camera.TapRay.through(
             camera, pose, com.buildplan.preview.camera.ContentFrame.of(viewportWidthPx, viewportHeightPx, contentInsets),
             xPx.toDouble(), yPx.toDouble(), viewportWidthPx, viewportHeightPx,
         )
         val opened = com.buildplan.preview.camera.TapRay.opening(ray, doors, pickedId?.let { model.objectById(it) })
-        return onPicked(opened?.id ?: pickedId, nowMs)
+        return opened?.id ?: pickedId
     }
 
-    /**
-     * A tap has resolved to `objectId` (or to nothing).
-     *
-     * Selection is applied at once — it never waits to see whether a second
-     * tap is coming. A second tap on the same object soon after is then read
-     * as "isolate and frame this", which is additional behaviour on top of a
-     * selection the user already saw happen.
-     */
+    // 1415 (OWNER): the words about an element come to whoever holds it, never to a tap. The held element is the
+    // viewer's selected one; its panel stands exactly as long as it is selected.
+
+    /** Where the finger held the element whose panel is open; null when it was chosen from a list. */
+    internal var heldAt: androidx.compose.ui.geometry.Offset? = null
+        private set
+
+    /** The element a hold at ([x], [y]) means, the pick there having found [pickedId]; null for none, or not now. */
+    internal fun heldElement(pickedId: String?, x: Float, y: Float): String? {
+        val model = scene ?: return null
+        if (plotEditing || gardenEditing || statisticsOpen || isEntering || loaderCovering || showroom) return null
+        val o = model.objectById(elementAt(pickedId, x, y)) ?: return null
+        return com.buildplan.preview.ui.ElementMeasures.subject(o, model).id
+    }
+
+    /** Open the panel of [objectId], from the finger at [at]. */
+    internal fun openElement(objectId: String, at: androidx.compose.ui.geometry.Offset?, nowMs: Long) {
+        val model = scene ?: return
+        if (model.objectById(objectId) == null) return
+        noteInteraction(nowMs)
+        gliding = false
+        lastTapObjectId = null
+        heldAt = at
+        // Its outline is drawn with the very pose the renderer uses, for as long as the panel stands.
+        if (statisticsFrame == null) statisticsFrame = poseAt(nowMs) to contentInsets
+        if (objectId !in operable && objectId !in coveredRoofs) pulse(objectId, nowMs)
+        viewer = viewer.select(objectId)
+    }
+
+    /** What stands nearest to a point of the screen: for whoever cannot aim a finger. */
+    internal fun elementNear(x: Float, y: Float): String? {
+        val model = scene ?: return null
+        val projection = SceneProjection(camera, pose, viewportWidthPx, viewportHeightPx, contentInsets)
+        return viewer.visibleObjectIds(model).mapNotNull { model.objectById(it) }.filter { it.hasGeometry }.mapNotNull { o ->
+            projection.project(o.bounds.center)?.let { o.id to kotlin.math.hypot(it.x - x, it.y - y) }
+        }.minByOrNull { it.second }?.first
+    }
+
     private fun launchWave(id: String) {
         if (manualRoof != id) crests.clear()
         manualRoof = id
@@ -1941,12 +1986,18 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         launchWave(id)
     }
 
+    /**
+     * A tap has resolved to [objectId] (or to nothing). A door or a window opens or closes, a covered roof waves, any
+     * other element swells a little and settles; a second tap soon after frames it. No tap ever says a word or
+     * selects anything (1415): that is what a hold is for ([openElement]).
+     */
     fun onPicked(objectId: String?, nowMs: Long): Boolean {
         val model = scene ?: return false
         taps += 1
         noteInteraction(nowMs)
         if (objectId == null) {
-            viewer = viewer.clearSelection()
+            // One element left alone in the picture: a tap beside it brings the house back.
+            if (viewer.isIsolating) viewer = viewer.showAll()
             lastTapObjectId = null
             return false
         }
@@ -1958,7 +2009,6 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
             return false
         }
         val isDoubleTap = objectId == lastTapObjectId && nowMs - lastTapAtMs <= DOUBLE_TAP_MS
-        viewer = viewer.select(objectId)
         // v3.56.0: the touched element answers (it swells a little and settles); its colours stay its own
         if (objectId in coveredRoofs && !reducedMotion) {
             launchWave(objectId)
@@ -1968,7 +2018,6 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         lastTapAtMs = nowMs
         lastTapObjectId = objectId
         if (isDoubleTap) {
-            viewer = viewer.isolateSelected(model)
             model.objectById(objectId)?.let {
                 shownView = null
                 moveTo(camera.frame(pose, it.bounds, margin = 1.7, aspect = fitAspect), nowMs)
@@ -1979,14 +2028,12 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /**
-     * An element chosen from the list (not tapped on the model): selected and
-     * framed, with none of a tap's double-tap meaning.
+     * An element chosen from the list (not held on the model): its panel opens and it is framed.
      */
     fun choose(objectId: String, nowMs: Long) {
         val model = scene ?: return
         if (model.objectById(objectId) == null) return
-        viewer = viewer.select(objectId)
-        lastTapObjectId = null
+        openElement(objectId, null, nowMs)
         frameSelection(nowMs)
     }
 
