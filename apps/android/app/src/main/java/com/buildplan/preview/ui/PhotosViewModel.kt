@@ -306,6 +306,7 @@ class PhotosViewModel(application: Application) : AndroidViewModel(application) 
         val b = book ?: return
         val p = b.photo(id) ?: return
         val from = shown.takeIf { it is PhotoPlaceShown.Overview }
+        through = null
         shown = PhotoPlaceShown.Open(id, among ?: p.place.objectId?.let { o -> b.of(o).map { it.id } } ?: listOf(id), telling, from)
     }
 

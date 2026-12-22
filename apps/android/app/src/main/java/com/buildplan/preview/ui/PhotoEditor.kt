@@ -27,6 +27,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -70,17 +72,17 @@ import kotlinx.coroutines.launch
 /** The marks and the cables: one photo, still, and a finger with a lens over it. */
 @Composable
 internal fun PhotoEditor(house: HousePhotos, photo: HousePhoto, mode: PhotoMode, onDone: () -> Unit) {
-    val faces = house.faces(photo.place.objectId)
-    val face = remember(faces, photo.place) { WallFace.match(faces, photo.place.side, photo.place.roomId, photo.place.facingDeg) ?: faces.singleOrNull() }
     // A wall's faces take a moment to work out; the fields must not start empty and then fill themselves.
-    if (house.isWall(photo) && faces.isEmpty()) return
+    val faces = house.facesSoon(photo.place.objectId) ?: return
+    val face = remember(faces, photo.place) { WallFace.match(faces, photo.place.side, photo.place.roomId, photo.place.facingDeg) ?: faces.singleOrNull() }
     if (mode == PhotoMode.MARKS) MarksEditor(house, photo, faces, face, onDone) else LineEditor(house, photo, onDone)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MarksEditor(house: HousePhotos, photo: HousePhoto, faces: List<WallFace>, face: WallFace?, onDone: () -> Unit) {
-    var draft by remember(photo.id, face) { mutableStateOf(MarkDraft.of(photo, face)) }
+    // A turned phone keeps the marks where the owner has put them.
+    var draft by rememberSaveable(photo.id, face?.side, face?.roomId, stateSaver = DraftSaver) { mutableStateOf(MarkDraft.of(photo, face)) }
     val aspect = photo.width.toDouble() / photo.height
     val problem = Marks.problem(draft.corners, aspect)
     var asked by remember(photo.id) { mutableStateOf(false) }
@@ -223,8 +225,8 @@ internal fun ColumnScope.SideChoice(house: HousePhotos, photo: HousePhoto, faces
 private fun LineEditor(house: HousePhotos, photo: HousePhoto, onDone: () -> Unit) {
     val ruler = remember(photo.frame) { photo.ruler() }
     if (ruler == null) { LaunchedEffect(Unit) { onDone() }; return }
-    var kind by remember(photo.id) { mutableStateOf(photo.lines.lastOrNull()?.kind ?: LineKind.ELECTRIC) }
-    var points by remember(photo.id) { mutableStateOf<List<Spot>>(emptyList()) }
+    var kind by rememberSaveable(photo.id) { mutableStateOf(photo.lines.lastOrNull()?.kind ?: LineKind.ELECTRIC) }
+    var points by rememberSaveable(photo.id, stateSaver = SpotsSaver) { mutableStateOf<List<Spot>>(emptyList()) }
     fun keep() {
         val line = PhotoLine(UUID.randomUUID().toString(), kind, points)
         house.photos.change(photo.id) { it.copy(lines = it.lines + line) }
@@ -301,3 +303,19 @@ private fun LinePicture(house: HousePhotos, photo: HousePhoto, ruler: PhotoRuler
         if (i != null && f != null) mine.getOrNull(i)?.let { drawLens(image, rect, it, f) { way -> runs(way) } }
     }
 }
+
+private val SpotsSaver = Saver<List<Spot>, DoubleArray>(
+    save = { l -> DoubleArray(l.size * 2) { if (it % 2 == 0) l[it / 2].x else l[it / 2].y } },
+    restore = { a -> List(a.size / 2) { Spot(a[it * 2], a[it * 2 + 1]) } },
+)
+
+private val DraftSaver = Saver<MarkDraft, ArrayList<String>>(
+    save = { d ->
+        val target = when (val t = d.target) { MarkTarget.Wall -> "W"; MarkTarget.Other -> "-"; is MarkTarget.Opening -> "O" + t.objectId }
+        arrayListOf(target, d.width, d.height, d.left, d.bottom, d.rawFloor.toString(), d.rise).apply { d.corners.forEach { add(it.x.toString()); add(it.y.toString()) } }
+    },
+    restore = { s ->
+        val target = when { s[0] == "W" -> MarkTarget.Wall; s[0] == "-" -> MarkTarget.Other; else -> MarkTarget.Opening(s[0].drop(1)) }
+        MarkDraft(List(Marks.COUNT) { Spot(s[7 + it * 2].toDouble(), s[8 + it * 2].toDouble()) }, target, s[1], s[2], s[3], s[4], s[5].toBoolean(), s[6])
+    },
+)

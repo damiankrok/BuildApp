@@ -107,10 +107,13 @@ internal fun PhotoViewer(house: HousePhotos, at: PhotoPlaceShown.Open) {
     }
 }
 
-/** The faces of the element a photo hangs on; empty until they are worked out, and for what is no wall. */
+/** The faces of the element a photo hangs on: none for what is no wall, null for the moment it takes to work them out. */
 @Composable
-internal fun HousePhotos.faces(objectId: String?): List<WallFace> =
-    produceState(emptyList<WallFace>(), scene, objectId) { value = photos.facesOf(objectId) }.value
+internal fun HousePhotos.facesSoon(objectId: String?): List<WallFace>? =
+    produceState<List<WallFace>?>(null, scene, objectId) { value = photos.facesOf(objectId) }.value
+
+@Composable
+internal fun HousePhotos.faces(objectId: String?): List<WallFace> = facesSoon(objectId).orEmpty()
 
 @Composable
 internal fun HousePhotos.isWall(p: HousePhoto): Boolean = scene.objectById(p.place.objectId)?.kind in WallFace.KINDS

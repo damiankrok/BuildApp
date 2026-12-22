@@ -40,6 +40,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -110,12 +111,12 @@ internal fun PhotoDetails(house: HousePhotos, photo: HousePhoto, onMarks: () -> 
     val photos = house.photos
     val faces = house.faces(photo.place.objectId)
     val here = house.scene.objectById(photo.place.objectId)
-    // Typed here and written once the field is left: a note is one change, not one for every letter.
+    // Typed here and written when the typing rests: a note is not a change for every letter.
     var note by rememberSaveable(photo.id) { mutableStateOf(photo.note.orEmpty()) }
     val typed by rememberUpdatedState(note)
-    DisposableEffect(photo.id) {
-        onDispose { photos.change(photo.id) { it.copy(note = typed.trim().ifEmpty { null }) } }
-    }
+    fun keepNote() = photos.change(photo.id) { it.copy(note = typed.trim().ifEmpty { null }) }
+    LaunchedEffect(note) { kotlinx.coroutines.delay(800); keepNote() }
+    DisposableEffect(photo.id) { onDispose { keepNote() } }
     PhotoSheet(stringResource(R.string.photo_about), photoWhen(photo), stringResource(R.string.photo_done), onClose) {
         val scroll = rememberScrollState()
         Column(Modifier.weight(1f, fill = false).fadeContentBelowFold(scroll).verticalScroll(scroll).padding(horizontal = Space.l).padding(bottom = Space.s)) {
