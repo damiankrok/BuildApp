@@ -321,6 +321,7 @@
     <string name="evidence_visual_inferred">Odczytane z obrazu, przybliżone</string>
     <string name="evidence_assumed">Założone, bo źródło tego nie podaje</string>
     <string name="evidence_unresolved">Nierozstrzygnięte</string>
+    <string name="evidence_user_confirmed">Ustawione przez Ciebie</string>
     <string name="evidence_unknown">Status nieznany tej wersji aplikacji</string>
 
     <!-- Analiza linku (zadanie nad przestrzenią domu) -->

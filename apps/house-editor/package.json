@@ -1,0 +1,21 @@
+{
+  "name": "@buildapp/house-editor",
+  "version": "1.0.0",
+  "private": true,
+  "description": "The house editor (@buildapp/editing), packaged to run ON the phone inside the app's embedded Node runtime (nodejs-mobile 18.20.4): one process per editing session, requests in and replies out as JSON lines over the two pipes the app hands over. No analyzer, no network, no rule of its own.",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "@buildapp/editing": "*"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

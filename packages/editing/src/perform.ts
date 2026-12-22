@@ -1,0 +1,77 @@
+/**
+ * One edit on one model: the registry's editor does it, the result is checked as a whole, and what the owner set is
+ * marked as the owner's. A pure function of the model, the edit and the edit's number, so replaying a log is repeating it.
+ */
+import { allObjectIds, findObject, semanticIssues, type CanonicalBuildingModel, type Evidence } from '@buildapp/model'
+import type { EditResult, KindEditor, Refusal } from './editor.js'
+import { withSerial } from './ids.js'
+import type { Edit } from './protocol.js'
+import { ADDITIONS, EDITORS } from './registry.js'
+
+export const refuse = (code: string, target?: string, limit?: number): EditResult => ({ ok: false, refusal: { code, ...(target !== undefined ? { target } : {}), ...(limit !== undefined ? { limit } : {}) } })
+
+export const editorOf = (model: CanonicalBuildingModel, id: string): KindEditor | undefined => EDITORS.find((e) => e.takes(model, id))
+
+/** What can be put on [host] (null: on the bare plot), in the registry's order, each once. */
+export const additionsFor = (model: CanonicalBuildingModel, host: string | null): string[] => [...new Set(ADDITIONS.filter((a) => a.fits(model, host)).map((a) => a.code))]
+
+/** Errors the edit brought: those of the model that were not there before it. */
+function broughtErrors(before: CanonicalBuildingModel, after: CanonicalBuildingModel): Refusal | null {
+  const errors = semanticIssues(after).filter((i) => i.severity === 'ERROR')
+  if (errors.length === 0) return null
+  const known = new Set(semanticIssues(before).filter((i) => i.severity === 'ERROR').map((i) => `${i.code}|${i.objectId ?? ''}`))
+  const fresh = errors.find((i) => !known.has(`${i.code}|${i.objectId ?? ''}`))
+  return fresh ? { code: 'INVALID_MODEL', ...(fresh.objectId ? { target: fresh.objectId } : {}) } : null
+}
+
+/** The model with [ids] marked as set by the owner; their source and note stay readable beside it. */
+export function confirmedByOwner(model: CanonicalBuildingModel, ids: Iterable<string>): CanonicalBuildingModel {
+  let out = model
+  for (const id of ids) {
+    const hit = findObject(out, id)
+    if (!hit || hit.kind === 'material' || hit.kind === 'evidenceSource') continue
+    const old = (hit.object as { evidence?: Evidence }).evidence
+    if (old?.status === 'USER_CONFIRMED') continue
+    const list = hit.collection === 'building' ? null : hit.collection
+    const next = { ...hit.object, evidence: { ...old, status: 'USER_CONFIRMED' as const } }
+    out = list === null ? { ...out, building: next as unknown as CanonicalBuildingModel['building'] } : { ...out, [list]: (out[list] as readonly { id: string }[]).map((o) => (o.id === id ? next : o)) }
+  }
+  return out
+}
+
+function run(model: CanonicalBuildingModel, edit: Edit): EditResult {
+  if (edit.type === 'ADD') {
+    const host = edit.host ?? null
+    if (host !== null && !findObject(model, host)) return refuse('UNKNOWN_TARGET', host)
+    const addition = ADDITIONS.find((a) => a.code === edit.what && a.fits(model, host))
+    return addition ? addition.add(model, edit) : refuse('NOT_EDITABLE', host ?? undefined)
+  }
+  if (!findObject(model, edit.target)) return refuse('UNKNOWN_TARGET', edit.target)
+  const editor = editorOf(model, edit.target)
+  if (!editor) return refuse('NOT_EDITABLE', edit.target)
+  switch (edit.type) {
+    case 'SET':
+      return editor.set(model, edit.target, edit.values)
+    case 'REMOVE':
+      return editor.remove?.(model, edit.target) ?? refuse('NOT_EDITABLE', edit.target)
+    case 'DUPLICATE':
+      return editor.duplicate?.(model, edit.target, edit.at) ?? refuse('NOT_EDITABLE', edit.target)
+    case 'SPLIT':
+      return editor.split?.(model, edit.target, edit.at) ?? refuse('NOT_EDITABLE', edit.target)
+    case 'MIRROR':
+      return editor.mirror?.(model, edit.target) ?? refuse('NOT_EDITABLE', edit.target)
+  }
+}
+
+export function performEdit(model: CanonicalBuildingModel, edit: Edit, serial: number): EditResult {
+  const result = withSerial(serial, () => run(model, edit))
+  if (!result.ok) return result
+  if (result.model === model || JSON.stringify(result.model) === JSON.stringify(model)) return refuse('NOTHING_CHANGED', edit.type === 'ADD' ? undefined : edit.target)
+  const wrong = broughtErrors(model, result.model)
+  if (wrong) return { ok: false, refusal: wrong }
+  const had = new Set(allObjectIds(model))
+  const created = allObjectIds(result.model).filter((id) => !had.has(id))
+  const own = edit.type === 'ADD' || edit.type === 'DUPLICATE' ? created : edit.type === 'REMOVE' ? [] : [edit.target, ...created]
+  return { ...result, model: confirmedByOwner(result.model, own) }
+}
+
