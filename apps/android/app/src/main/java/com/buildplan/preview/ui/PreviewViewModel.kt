@@ -679,7 +679,24 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
 
     /** The glass is home: nothing is projected onto the ground any more. */
     internal fun releaseStatistics() {
-        if (!statisticsOpen && !plotEditing && viewer.selectedObjectId == null) statisticsFrame = null
+        if (!statisticsOpen && !plotEditing && viewer.selectedObjectId == null && followers == 0) statisticsFrame = null
+    }
+
+    private var followers = 0
+
+    /** 1418: something drawn over the house (a photo's badge, a photo on its wall) follows it by the pose it was drawn with. */
+    internal fun followHouse(on: Boolean) {
+        followers += if (on) 1 else -1
+        if (on && statisticsFrame == null) statisticsFrame = poseAt(System.currentTimeMillis()) to contentInsets
+        if (!on) releaseStatistics()
+    }
+
+    /** 1418: turn to [part] and look at it straight on, from the side [yawDeg] names. */
+    internal fun lookAt(part: com.buildplan.preview.math.Bounds, yawDeg: Double, nowMs: Long) {
+        noteInteraction(nowMs)
+        visitingRoomId = null
+        shownView = null
+        moveTo(camera.frameBox(poseAt(nowMs), part, yawDeg, 4.0, fitSpan), nowMs)
     }
 
     private fun aimExposure(scene: ModelScene, levelId: String?) {

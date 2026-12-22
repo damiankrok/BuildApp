@@ -33,8 +33,12 @@ data class PhotoFrame(
     val openingId: String? = null,
     /** How much higher the finished floor lies than the floor in the photo: photos of pipes are older than the screed. */
     val floorRiseM: Double = 0.0,
-    /** The wall's length between its corners when this was marked; null where the photo is of no wall. */
+    /** The wall's length between its corners, as it is counted here; null where the photo is of no wall. */
     val wallM: Double? = null,
+    /** The owner took the size with a tape: surer than the model's. */
+    val measured: Boolean = false,
+    /** What the model said of that length when this was marked; it tells a wall that has been changed since. */
+    val spanM: Double? = null,
 ) {
     /** Whether distances are said from the wall's corner and floor, or only from the rectangle's own edges. */
     val placed: Boolean get() = left != null && bottom != null
@@ -42,12 +46,33 @@ data class PhotoFrame(
     init {
         require(corners.size == Marks.COUNT && corners.all { it.isFinite }) { "a frame has four marks" }
         require(widthM.isFinite() && heightM.isFinite() && widthM in SIZES && heightM in SIZES) { "a frame has a size" }
-        require(listOfNotNull(left, bottom, wallM).all { it.isFinite() && abs(it) <= 200 }) { "a frame has a place" }
+        require(listOfNotNull(left, bottom, wallM, spanM).all { it.isFinite() && abs(it) <= 200 }) { "a frame has a place" }
         require(floorRiseM.isFinite() && floorRiseM in 0.0..MAX_RISE) { "a floor rises a little" }
+    }
+
+    /** From the wall's metres as counted here to the model's: a tape and a drawing never quite agree. */
+    val toModel: Double get() = if (wallM != null && spanM != null && wallM > 0) spanM / wallM else 1.0
+
+    /** Whether the wall has another length now than when it was marked. */
+    fun stale(face: WallFace?): Boolean = face != null && placed && spanM != null && abs(face.width - spanM) > CHANGED
+
+    /**
+     * The same marks for a photo that turns out to show another face. A whole wall takes the new one's size, an opening
+     * its place there; what cannot be known any more is let go, never the marks themselves.
+     */
+    fun on(face: WallFace?): PhotoFrame {
+        val o = face?.openings?.firstOrNull { it.objectId == openingId }
+        return when {
+            face != null && source == FrameSource.WALL -> if (measured) copy(spanM = face.width) else
+                copy(widthM = face.width, heightM = face.height?.plus(floorRiseM) ?: heightM, wallM = face.width, spanM = face.width)
+            face != null && o != null -> copy(left = o.left, bottom = o.bottom + floorRiseM, wallM = face.width, spanM = face.width)
+            else -> copy(source = FrameSource.TYPED, left = null, bottom = null, wallM = null, spanM = null, openingId = null, measured = true)
+        }
     }
 
     companion object {
         val SIZES = 0.05..100.0
+        private const val CHANGED = 0.05
         const val MAX_RISE = 0.6
     }
 }
@@ -124,7 +149,7 @@ class PhotoRuler private constructor(
             sum += d * d
         }
         // The size of the rectangle is known only so well, and its error grows with the way from the corner.
-        val size = if (frame.source == FrameSource.TYPED) TYPED_M else MODEL_M
+        val size = if (frame.measured || frame.source == FrameSource.TYPED) TYPED_M else MODEL_M
         val sx = size * across / frame.widthM
         val sy = size * abs(at.y - bottom) / frame.heightM
         sum += sx * sx + sy * sy

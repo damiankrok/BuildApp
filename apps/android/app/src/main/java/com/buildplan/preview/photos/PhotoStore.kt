@@ -269,6 +269,7 @@ private data class StoredFrame(
     /** Eight numbers: left top, right top, right bottom, left bottom. */
     val corners: List<Double>, val widthM: Double, val heightM: Double, val leftM: Double? = null, val bottomM: Double? = null,
     val source: String, val openingId: String? = null, val floorRiseM: Double = 0.0, val wallM: Double? = null,
+    val measured: Boolean = false, val spanM: Double? = null,
 )
 
 @Serializable
@@ -282,7 +283,7 @@ private data class StoredPhoto(
 ) {
     fun toPhoto(): HousePhoto {
         // A mark or a line that broke is left out; the photo itself stays.
-        val f = frame?.let { s -> orNull { PhotoFrame(spots(s.corners), s.widthM, s.heightM, s.leftM, s.bottomM, FrameSource.valueOf(s.source), s.openingId, s.floorRiseM, s.wallM) } }
+        val f = frame?.let { s -> orNull { PhotoFrame(spots(s.corners), s.widthM, s.heightM, s.leftM, s.bottomM, FrameSource.valueOf(s.source), s.openingId, s.floorRiseM, s.wallM, s.measured, s.spanM) } }
         return HousePhoto(
             id, file, width, height, takenAtEpochMs, addedAtEpochMs,
             PhotoPlace(place.objectId, PhotoSide.entries.firstOrNull { it.name == place.side }, place.roomId, place.facingDeg?.takeIf { it.isFinite() }, place.was),
@@ -297,7 +298,7 @@ private data class StoredPhoto(
             p.id, p.file, p.width, p.height, p.takenAtMs, p.addedAtMs,
             StoredPlace(p.place.objectId, p.place.side?.name, p.place.roomId, p.place.facingDeg, p.place.was),
             PhotoKind.entries.filter { it in p.kinds }.map { it.name }, p.note,
-            p.frame?.let { f -> StoredFrame(f.corners.flatMap { listOf(it.x, it.y) }, f.widthM, f.heightM, f.left, f.bottom, f.source.name, f.openingId, f.floorRiseM, f.wallM) },
+            p.frame?.let { f -> StoredFrame(f.corners.flatMap { listOf(it.x, it.y) }, f.widthM, f.heightM, f.left, f.bottom, f.source.name, f.openingId, f.floorRiseM, f.wallM, f.measured, f.spanM) },
             p.lines.map { l -> StoredLine(l.id, l.kind.name, l.name, l.points.flatMap { listOf(it.x, it.y) }) },
         )
 

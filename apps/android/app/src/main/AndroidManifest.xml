@@ -67,5 +67,20 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/diagnostics_paths" />
         </provider>
+
+        <!--
+          Photos under the plaster (1418): the phone's own camera app takes the
+          picture, so this app asks for no camera and no storage permission. It
+          is given one empty file to write, for as long as it is open.
+        -->
+        <provider
+            android:name=".photos.PhotoFileProvider"
+            android:authorities="${applicationId}.photos"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/photo_paths" />
+        </provider>
     </application>
 </manifest>

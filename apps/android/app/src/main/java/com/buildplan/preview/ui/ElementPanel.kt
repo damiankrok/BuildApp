@@ -354,6 +354,7 @@ private fun ElementWordsOf(
                 }
             }
             QuietLine(o, standing)
+            PhotoSection(o)
             Column {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                     if (standing.visibleNow) GlassAction(stringResource(R.string.inspector_frame), onClick = onFrame)
