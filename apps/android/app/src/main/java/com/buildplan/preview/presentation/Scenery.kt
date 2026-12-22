@@ -35,6 +35,16 @@ enum class SceneryTone { GRASS, SOIL, MOSS, GRANITE, SLATE, SHALE, PATH, TRUNK, 
 /** Triangles of one tone, in the item's own frame: 9 floats a triangle, and a unit normal per vertex. */
 class SceneryMesh(val tone: SceneryTone, val positions: FloatArray, val normals: FloatArray) {
     val triangleCount: Int get() = positions.size / 9
+
+    /** A tangent quaternion per vertex. Worked out where the mesh is first needed, which [Garden.build] does off the main thread. */
+    internal val tangents: FloatArray by lazy {
+        FloatArray(normals.size / 3 * 4).also { out ->
+            for (v in 0 until normals.size / 3) {
+                val n = com.buildplan.preview.math.Vec3(normals[v * 3].toDouble(), normals[v * 3 + 1].toDouble(), normals[v * 3 + 2].toDouble())
+                com.buildplan.preview.scene.TangentFrames.fromNormal(n).copyInto(out, v * 4)
+            }
+        }
+    }
 }
 
 enum class SceneryKind { BASE, CLIFF, PATH, TREE, BUSH, RESIDENT, DOG, CAT }

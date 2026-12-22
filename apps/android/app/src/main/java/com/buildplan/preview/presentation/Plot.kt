@@ -50,6 +50,11 @@ internal data class Plot(
     /** At least one side is cut. */
     val irregular get() = edges.isNotEmpty()
 
+    /** Square metres inside the edge. */
+    val area get() = if (round) PI/4 * width * depth else outline().let { o ->
+        o.indices.sumOf { i -> val q = o[(i+1) % o.size]; o[i].x*q.z - q.x*o[i].z } / 2
+    }
+
     val offsetX get() = (east - west) / 2
     val offsetZ get() = (front - rear) / 2
 

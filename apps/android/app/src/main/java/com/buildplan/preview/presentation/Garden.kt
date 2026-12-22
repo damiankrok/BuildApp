@@ -28,6 +28,20 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
     var folds = false
         private set
 
+    /** Every batch ready for upload, assembly times included: nothing is left to work out on the main thread. */
+    class Packed(lot: Garden) {
+        private val run = FenceBuild(lot.posts.size, lot.gate.isNotEmpty())
+        private fun mesh(points: List<Vec3>, steps: List<FenceBuild.Section>) =
+            if (points.isEmpty()) null else PackedTriangles(points, run.attributes(points, steps))
+        val panels = mesh(lot.panels, lot.panelSteps)
+        val caps = mesh(lot.caps, lot.capSteps)
+        val paving = mesh(lot.paving, lot.driveSteps)
+        val inlays = mesh(lot.inlays, lot.inlaySteps)
+        val gate = mesh(lot.gate, lot.gateSteps)
+    }
+    lateinit var packed: Packed
+        private set
+
     /** The fence has risen once. Going back to this plot shows it standing, without the assembly wave. */
     var built = false
 
@@ -67,6 +81,8 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
         fun build(scene: ModelScene, spec: Plot, base: Scenery? = Scenery.of(scene, spec)): Garden? {
             val result = Garden(spec, base ?: return null, ExteriorLighting.of(scene, base))
             result.layout(scene)
+            result.packed = Packed(result)
+            result.scenery.items.forEach { item -> item.meshes.forEach { it.tangents } }
             result.postField = PostField(spec, result.scenery.centreX, result.scenery.centreZ, result.posts)
             return result
         }
