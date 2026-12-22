@@ -51,16 +51,31 @@ internal object Massifs {
         out.sortedBy { it.distance - it.foot }
     }
 
-    /** Rock and leaves of every group, each group's triangles together: group k is indices [rockStarts] k until k + 1. */
-    class Group(val rock: WorldMesh, val leaves: WorldMesh, val rockStarts: IntArray, val leafStarts: IntArray)
+    /**
+     * Rock and leaves of every group, ordered into parts the camera can cull: the near groups one by one (one that
+     * would stand inside a wide plot is left out by itself), the others by bearing. Part k is indices [rockStarts]
+     * k until k + 1, and stands clear of an island that reaches no farther than [clear] k spans.
+     */
+    class Group(val rock: WorldMesh, val leaves: WorldMesh, val rockStarts: IntArray, val leafStarts: IntArray, val clear: DoubleArray)
 
-    val all: Group by lazy {
-        val made = arrayOfNulls<Pair<WorldMesh, WorldMesh>>(sites.size)
+    private const val BEARINGS = 8
+
+    @Volatile private var made: Group? = null
+    /** Let the arrays go once they are packed. */
+    fun release() { made = null }
+    val all: Group @Synchronized get() = made ?: build().also { made = it }
+
+    private fun build(): Group {
+        val single = sites.filter { it.kind == Kind.NEAR }
+        val turn = 2 * Math.PI / BEARINGS
+        val parts = single.map { listOf(it) } + (0 until BEARINGS).map { b ->
+            sites.filter { it.kind != Kind.NEAR && ((kotlin.math.atan2(it.z, it.x) + 2 * Math.PI) % (2 * Math.PI) / turn).toInt().coerceAtMost(BEARINGS - 1) == b }
+        }.filter { it.isNotEmpty() }
         // The deck first: every group asks for the height of the cloud at its foot.
         CloudSea.heightAt(0f, 0f)
-        for (i in sites.indices) made[i] = raise(sites[i])
-        val parts = made.map { it!! }
-        Group(join(parts.map { it.first }), join(parts.map { it.second }), starts(parts.map { it.first }), starts(parts.map { it.second }))
+        val raised = parts.map { group -> group.map { raise(it) }.let { all -> join(all.map { it.first }) to join(all.map { it.second }) } }
+        return Group(join(raised.map { it.first }), join(raised.map { it.second }), starts(raised.map { it.first }), starts(raised.map { it.second }),
+            DoubleArray(parts.size) { k -> parts[k].minOf { it.distance - it.foot * 1.25 } })
     }
 
     private fun starts(list: List<WorldMesh>) = IntArray(list.size + 1).also { for (i in list.indices) it[i + 1] = it[i] + list[i].indices.size }
@@ -116,7 +131,7 @@ internal object Massifs {
             val r = if (far) foot * 0.125f else foot * (if (i == 0) 0.36f else 0.17f + 0.15f * n.hash(i, s, 3))
             towers += Tower(px, pz, r, crown * share * (if (far) 1f else 0.94f), 0.05f * (n.hash(i, s, 4) - 0.5f), 0.05f * (n.hash(i, s, 5) - 0.5f), 1f + 0.35f * (n.hash(i, s, 8) - 0.5f), a, if (far) 3.1f else 0.32f)
         }
-        val step = when (site.kind) { Kind.NEAR -> 0.92f; Kind.MIDDLE -> 1.4f; else -> 2.5f }
+        val step = when (site.kind) { Kind.NEAR -> 0.98f; Kind.MIDDLE -> 1.6f; else -> 3.0f }
         val pad = 3f
         val half = foot * (if (far) 1.55f else 1.25f) + pad
         val nx = (2 * half / step).toInt() + 2; val ny = ((crown + 2.2f - low) / step).toInt() + 2

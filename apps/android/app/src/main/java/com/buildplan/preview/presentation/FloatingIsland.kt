@@ -109,7 +109,7 @@ internal object FloatingIsland {
             return best
         }
 
-        val step = 0.53f * grain
+        val step = 0.56f * grain
         val pad = 3.2f
         val nx = ((x1 - x0 + 2 * pad) / step).toInt() + 1
         val nz = ((z1 - z0 + 2 * pad) / step).toInt() + 1
@@ -348,7 +348,8 @@ internal object FloatingIsland {
             val light = rock.colours[v * 4 + 3]
             val grown = n.value(x * 0.09f / metres, y * 0.07f / metres, z * 0.09f / metres)
             val high = ramp(level, -2f * metres, y)
-            if (up > 0.35f && light > 0.35f && a < (0.05f + 0.16f * high + 0.16f * high * ramp(-0.2f, 0.6f, grown)) * grain) {
+            // Only on a ledge that has some body: a crumb of rock carries nothing.
+            if (up > 0.35f && light > 0.35f && solid(x - m[v * 3] * 0.8f * metres, y - up * 0.8f * metres, z - m[v * 3 + 2] * 0.8f * metres) < -0.35f * metres && a < (0.05f + 0.16f * high + 0.16f * high * ramp(-0.2f, 0.6f, grown)) * grain) {
                 val r = (0.30f + 0.62f * n.hash(v, 5, 1) * n.hash(v, 6, 1)) * metres * (0.75f + 0.25f * grain)
                 g.bush(x, y + r * 0.35f, z, r, r * 0.8f, if (r > 0.5f * metres) 11 else 7, light, 0.2f + 0.55f * n.hash(v, 7, 1), if (n.hash(v, 8, 1) < 0.35f) 0 else 1, rock.decks[v])
             } else if (up < -0.25f && green[v] > 0.02f && a < 0.05f || up in -0.5f..0.15f && a < 0.018f * high + 0.03f * high * ramp(0.1f, 0.7f, grown)) {

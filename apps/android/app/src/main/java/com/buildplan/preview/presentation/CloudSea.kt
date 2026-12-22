@@ -31,13 +31,13 @@ import kotlin.math.sqrt
 internal object CloudSea {
     /** How far the deck reaches, span units. */
     const val RADIUS = 120.0
-    const val SECTORS = 210
+    const val SECTORS = 190
     /** How many draws the full turn is cut into, for the camera to cull. */
     const val SLICES = 14
     private const val NEAR = 1.2
-    private const val STEP = 0.0305
-    private const val FIRST = 0.12
-    private const val LEVELS = 21
+    private const val STEP = 0.0335
+    private const val FIRST = 0.01
+    private const val LEVELS = 23
 
     /** The rock's lowest tip dips into the deck: its mean top lies this fraction of the rock's depth below the lip. */
     const val IMMERSION = 0.93
@@ -77,7 +77,7 @@ internal object CloudSea {
     fun ringRadius(k: Int) = (FIRST + NEAR) * exp(k * STEP) - NEAR
     private fun ringAt(rho: Double) = ln((max(rho, 0.0) + NEAR) / (FIRST + NEAR)) / STEP
     private fun rise(k: Int) = STEP * (ringRadius(k) + NEAR) * 0.92
-    private fun foot(k: Int) = -0.62 * cell(ringRadius(k))
+    private fun foot(k: Int) = -0.85 * cell(ringRadius(k))
 
     private class Lobes {
         var x = FloatArray(4096); var y = FloatArray(4096); var z = FloatArray(4096); var r = FloatArray(4096); var n = 0
@@ -148,10 +148,15 @@ internal object CloudSea {
     /** The cloud's own top, sector by ring, flattened towards the horizon with the deck. */
     private class Deck(val mesh: WorldMesh, val starts: IntArray, val tops: FloatArray)
 
-    private val deck: Deck by lazy { heap() }
-    val clouds: WorldMesh get() = deck.mesh
+    @Volatile private var made: Deck? = null
+    @Volatile private var tops: FloatArray? = null
+    @Synchronized private fun deck(): Deck = made ?: heap().also { made = it; tops = it.tops }
+
+    val clouds: WorldMesh get() = deck().mesh
     /** Where each of the [SLICES] of the turn begins in the indices. */
-    val slices: IntArray get() = deck.starts
+    val slices: IntArray get() = deck().starts
+    /** Let the arrays go once they are packed; the heights stay for the rocks of the next plot. */
+    fun release() { made = null }
 
     /** Height of the cloud beside a rock at (x, z) from the axis, span units. */
     fun heightAt(x: Float, z: Float): Float {
@@ -159,7 +164,7 @@ internal object CloudSea {
         val a = ((atan2(z, x) / (2 * PI).toFloat() + 1f) % 1f) * SECTORS
         val k = r.toInt(); val i = a.toInt() % SECTORS; val i1 = (i + 1) % SECTORS
         val u = a - a.toInt(); val t = r - k
-        val m = deck.tops
+        val m = tops ?: deck().tops
         return mix(mix(m[k * SECTORS + i], m[k * SECTORS + i1], u), mix(m[(k + 1) * SECTORS + i], m[(k + 1) * SECTORS + i1], u), t)
     }
 
@@ -212,7 +217,6 @@ internal object CloudSea {
         }
         // Puffs on the lobes, as small as the grid still draws.
         val cells = Array(rings) { FloatArray(4) }
-        for (k in 0 until rings) Unit
         solid.refine(Float.MAX_VALUE) { i, j, k, v ->
             val size = cell(radius[k].toDouble()).toFloat()
             if (v > 0.3f * size || v < -0.3f * size) v else {
@@ -232,7 +236,7 @@ internal object CloudSea {
             val a = net.points[v * 3] * 2 * PI / SECTORS
             val k = net.points[v * 3 + 2]
             val rho = (FIRST + NEAR) * exp(k * STEP) - NEAR
-            val y = -0.62 * cell(rho) + net.points[v * 3 + 1] * STEP * (rho + NEAR) * 0.92
+            val y = -0.85 * cell(rho) + net.points[v * 3 + 1] * STEP * (rho + NEAR) * 0.92
             pos[v * 3] = (rho * cos(a)).toFloat(); pos[v * 3 + 1] = y.toFloat(); pos[v * 3 + 2] = (rho * sin(a)).toFloat()
             val o = min(rings - 1, (k + 0.5f).toInt()) * SECTORS + (net.points[v * 3] + 0.5f).toInt() % SECTORS
             if (y > tops[o]) tops[o] = y.toFloat()
