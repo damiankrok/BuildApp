@@ -144,6 +144,7 @@ internal class WetSurfaces(private val engine: Engine, private val opaque: List<
         val bare = amount * (1f - white)
         // The faces of the house stand bare in any snow; roofs, ground and rails do not.
         if (changed) for (c in house + plot) c.instance.setParameter("wet", (if (c.coat.hasRooms) amount else bare) * c.coat.takes, c.coat.darkens, c.coat.rough, if (c.sheltered) 1f else 0f)
+        if (changed || wall != light) for (c in house + plot) c.instance.setParameter("wetLight", wall)
         if (changed) for (m in earth.orEmpty()) m.setParameter("wet", bare)
         if (changed || hard != fall || wall != light || turn != rings) {
             val full = if (plan == null) 0f else wetness.pools * (1f - white)

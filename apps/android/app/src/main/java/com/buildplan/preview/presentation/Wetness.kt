@@ -59,7 +59,7 @@ internal class Wetness {
 
 /** What rain does to one kind of surface: how much darker it gets, how rough its film leaves it, and how much of the rain it takes. */
 internal enum class RainCoat(val takes: Float, val darkens: Float, val rough: Float) {
-    ROOF(1f, 0.16f, 0.13f), PAVING(1f, 0.34f, 0.20f), GRASS(1f, 0.10f, 0.50f), FENCE(0.9f, 0.18f, 0.20f),
+    ROOF(1f, 0.36f, 0.13f), PAVING(1f, 0.46f, 0.20f), GRASS(1f, 0.10f, 0.50f), FENCE(0.9f, 0.18f, 0.20f),
     TIMBER(0.85f, 0.30f, 0.30f), FRAME(0.8f, 0.10f, 0.16f), WALL(0.55f, 0.16f, 0.62f);
 
     /** One side of it may be indoors: the material asks the plan of the rooms. */
