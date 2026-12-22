@@ -95,7 +95,7 @@ fragment {
         material.baseColor = vec4(mix(vec3(0.50, 0.68, 0.94), vec3(0.83, 0.905, 1.0), smoothstep(0.35, 1.0, light)), 1.0);
 #if defined(BLEND_MODE_MASKED)
         float lumpy = 0.62 * lumps(vec3(p.xz * 2.7, 1.5)).w + 0.27 * lumps(vec3(p.xz * 9.5, 5.5)).w + 0.11 * lumps(vec3(p.xz * 31.0, 9.5)).w;
-        material.baseColor.a = clamp((variable_lying.x - lumpy * 0.052 + 0.004) * 160.0 + 0.5, 0.0, 1.0);
+        material.baseColor.a = clamp((variable_lying.x - lumpy * 0.047 + 0.006) * 160.0 + 0.5, 0.0, 1.0);
 #endif
         material.roughness = 0.9;
         material.metallic = 0.0;
