@@ -381,7 +381,8 @@ internal object FloatingIsland {
                 // Mostly low growth, now and then a shrub that leans well out over the edge.
                 val big = n.hash(i, 13, 0) < 0.16f * crowd
                 val r = (0.24f + 0.42f * n.hash(i, 2, 0) * (0.4f + 0.9f * crowd) + (if (big) 0.45f else 0f)) * metres
-                val off = 0.25f + 0.55f * n.hash(i, 3, 0) + (if (big) 0.35f else 0f)
+                // The coarse far islands have lost their kerb: there the bushes stand on the rock itself.
+                val off = 0.25f + 0.55f * n.hash(i, 3, 0) + (if (big) 0.35f else 0f) - (if (grain > 1.5f) 1.6f else 0f)
                 val drop = 0.34f + 1.9f * n.hash(i, 4, 0) * n.hash(i, 5, 0) * n.hash(i, 14, 0)
                 g.bush((x + ex * off) * metres, -drop * metres + r * 0.1f, (z + ez * off) * metres, r, r * 0.75f, if (r > 0.5f * metres) 13 else 9,
                     0.95f, 0.35f + 0.4f * n.hash(i, 6, 0) + 0.25f * thick, if (n.hash(i, 7, 0) < 0.4f) 0 else 1, MeshBuilder.NO_CLOUD)
