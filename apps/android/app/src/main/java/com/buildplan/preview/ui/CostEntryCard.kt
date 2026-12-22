@@ -1007,7 +1007,8 @@ private fun PickerOverlay(open: CostPicker?, anchorBottom: (CostPicker) -> Int, 
                 val free = constraints.maxHeight - room()
                 val list = measurable.measure(Constraints(
                     minWidth = constraints.maxWidth - 2 * side, maxWidth = constraints.maxWidth - 2 * side,
-                    maxHeight = (free - 2 * foot).coerceAtLeast(0),
+                    // It hangs where it opened: with the keys up it is shorter, not higher over the amount.
+                    maxHeight = maxOf(free - foot - anchorBottom(kind), LEAST_LIST.roundToPx()).coerceAtMost(free - 2 * foot).coerceAtLeast(0),
                 ))
                 layout(constraints.maxWidth, constraints.maxHeight) {
                     list.placeWithLayer(side, anchorBottom(kind).coerceAtMost(free - foot - list.height).coerceAtLeast(foot)) {
@@ -1023,6 +1024,9 @@ private fun PickerOverlay(open: CostPicker?, anchorBottom: (CostPicker) -> Int, 
             .padding(horizontal = Space.s, vertical = Space.xs),
     ) { content(kind) }
 }
+
+/** The search line and two choices: below this the list moves up instead of shrinking further. */
+private val LEAST_LIST = 168.dp
 
 /** One expanded selector at a time. A choice dismisses the keyboard and returns to the receipt. */
 @OptIn(ExperimentalFoundationApi::class)
