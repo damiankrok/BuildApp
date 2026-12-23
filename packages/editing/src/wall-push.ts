@@ -420,7 +420,8 @@ function pushOnce(model: CanonicalBuildingModel, wall: Wall, line: Line, moving:
   }
   const rooms = follow(m.rooms, s0, s1)
   // a room drawn round something the wall now passes over (a recess, a jog of a door) gives up what the wall took
-  const swept = runs.map((r) => rectPolygon(line, r.t0, r.t1, d > 0 ? -T - 0.05 : -T + d, d > 0 ? d : 0.05))
+  const sweptBy = (more: number): Vec2[][] => runs.map((r) => rectPolygon(line, r.t0 - more, r.t1 + more, d > 0 ? -T - 0.05 : -T + d, d > 0 ? d : 0.05))
+  const largest = (polys: readonly (readonly Vec2[])[]): Vec2[] | undefined => regionsWhere(polys, ([own, ...taken]) => own && !taken.some(Boolean)).sort((a, b) => regionArea(b) - regionArea(a))[0]?.outer
   m = {
     ...m,
     rooms: rooms.list.map((r) => {
@@ -432,9 +433,13 @@ function pushOnce(model: CanonicalBuildingModel, wall: Wall, line: Line, moving:
         return over(alongOf(line, p), alongOf(line, p) + 1e-3, 1e-4) && (d > 0 ? s > face + 0.1 && s < to + 0.12 : s < face - 0.1 && s > to - 0.12)
       })
       if (!isRightAngled(was.polygon)) return r
-      if (!crossed && polygonIsSimple(r.polygon)) return touchesItself(r.polygon) ? { ...r, polygon: regionsWhere([r.polygon], ([own]) => own).sort((a, b) => regionArea(b) - regionArea(a))[0]?.outer ?? r.polygon } : r
-      const left = regionsWhere([was.polygon, ...swept], ([own, ...taken]) => own && !taken.some(Boolean)).sort((a, b) => regionArea(b) - regionArea(a))
-      return left.length > 0 ? { ...r, polygon: left[0].outer } : r
+      if (!crossed && polygonIsSimple(r.polygon) && !touchesItself(r.polygon)) return r
+      // a corner left standing on another is a room no floor can be laid in: a little more of the way is taken, or less
+      for (const more of [0, 0.03, -0.03, 0.08]) {
+        const polygon = largest([was.polygon, ...sweptBy(more)])
+        if (polygon && !touchesItself(polygon)) return { ...r, polygon }
+      }
+      return was
     }),
   }
   if (rooms.moved.length > 0) notices.push({ code: 'ROOMS_CHANGED', count: rooms.moved.length })
