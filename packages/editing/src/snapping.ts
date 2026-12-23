@@ -10,6 +10,7 @@ export type GuideCode = 'WALL_LINE' | 'WALL_FACE' | 'OPENING_EDGE' | 'ROOF_EDGE'
 
 /** Two guides at one place are one: the one that says more. */
 const RANK: readonly GuideCode[] = ['WALL_LINE', 'WALL_FACE', 'EQUAL_SPACING', 'SYMMETRIC', 'CENTRE', 'OPENING_EDGE', 'SAME_HEIGHT', 'SAME_SIZE', 'RIGHT_ANGLE', 'ROOF_EDGE', 'SLAB_EDGE']
+const SAYS_LESS: ReadonlySet<GuideCode> = new Set(['OPENING_EDGE', 'ROOF_EDGE', 'SLAB_EDGE', 'SAME_SIZE'])
 const MOST = 8
 const ONE_PLACE_M = 0.004
 /** Something further aside than this is not seen to be in line. */
@@ -17,7 +18,7 @@ const ASIDE_M = 14
 /** A guide of another storey or of the roof gives way to one as near on the same floor. */
 const ELSEWHERE_M = 0.12
 
-type Feature = { id: string; code: GuideCode; a: Vec3; b: Vec3; /** Which moves it guides: along the plan, or up and down. */ up: boolean; levelId?: string; inside: boolean }
+type Feature = { id: string; code: GuideCode; a: Vec3; b: Vec3; /** Which moves it guides: along the plan, or up and down. */ up: boolean; levelId?: string; inside: boolean; /** Lines up with a middle too, not with edges only: a ridge. */ ridge?: true }
 
 const sub = (a: Vec3, b: Vec3): Vec3 => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z })
 const dot = (a: Vec3, b: Vec3): number => a.x * b.x + a.y * b.y + a.z * b.z
@@ -76,7 +77,7 @@ function features(m: CanonicalBuildingModel): Feature[] {
       const span = r.ridgeAxis === 'X' ? f.maxZ - f.minZ : f.maxX - f.minX
       const top = y + (span / 2) * Math.tan((r.pitchDeg * Math.PI) / 180)
       const [a, b] = r.ridgeAxis === 'X' ? [at({ x: f.minX, z }, top), at({ x: f.maxX, z }, top)] : [at({ x, z: f.minZ }, top), at({ x, z: f.maxZ }, top)]
-      for (const up of [false, true]) out.push({ id: r.id, code: 'ROOF_EDGE', a, b, up, inside: false })
+      for (const up of [false, true]) out.push({ id: r.id, code: 'ROOF_EDGE', a, b, up, inside: false, ridge: true })
     }
   }
   for (const s of [...m.slabs, ...m.terraces, ...m.platforms]) ring(s.id, 'SLAB_EDGE', s.polygon.map((p) => at(p, y0(s.levelId) + s.topOffset)), s.levelId)
@@ -100,8 +101,12 @@ export type GuideAsk = {
   perMetre?: number
   min: number
   max: number
-  /** The points of the moved thing that may come into line: its edges, faces, middle. */
+  /** The points of the moved thing that may come into line with an edge, a face or a line: its own edges and faces. */
   edges: readonly Vec3[]
+  /** Its middle: it lines up with other middles and with a ridge. */
+  middle?: Vec3
+  /** The thing's own plane, by a point and the way out of it: what stands further off it than [within] is not on its side of the house. */
+  plane?: { at: Vec3; n: Vec3; within: number }
   /** Objects that move along, or are the thing itself. */
   skip?: ReadonlySet<string>
   /** The storey the thing stands on. */
@@ -140,7 +145,9 @@ export function guidesFor(model: CanonicalBuildingModel, ask: GuideAsk): EditGui
     if (f.up !== up || ask.skip?.has(f.id) || (ask.inside === false && f.inside)) continue
     const c = dot(axis, f.a)
     if (Math.abs(dot(axis, f.b) - c) > 1e-3) continue
-    for (const e of ask.edges) {
+    const plane = ask.plane
+    if (plane && Math.min(Math.abs(dot(sub(f.a, plane.at), plane.n)), Math.abs(dot(sub(f.b, plane.at), plane.n))) > plane.within) continue
+    for (const e of f.code === 'CENTRE' ? (ask.middle ? [ask.middle] : []) : f.ridge && ask.middle ? [...ask.edges, ask.middle] : ask.edges) {
       const t = c - dot(axis, e)
       const v = value + t * per
       if (!fits(v)) continue
@@ -157,7 +164,11 @@ export function guidesFor(model: CanonicalBuildingModel, ask: GuideAsk): EditGui
     if (same < 0) out.push(g)
     else if (out[same].value === g.value && RANK.indexOf(g.code as GuideCode) < RANK.indexOf(out[same].code as GuideCode)) out[same] = g
   }
-  return out.slice(0, MOST)
+  if (out.length <= MOST) return out
+  // more than fit: a far wall says more than a near edge of a floor
+  const away = (g: EditGuide): number => (Math.abs(g.value - value) / Math.abs(per)) * (SAYS_LESS.has(g.code as GuideCode) ? 2 : 1)
+  const kept = new Set([...out].sort((a, b) => away(a) - away(b)).slice(0, MOST))
+  return out.filter((g) => kept.has(g))
 }
 
 function nearest(f: Feature, p: Vec3): number {
@@ -206,8 +217,8 @@ export function wallBoxes(m: CanonicalBuildingModel): Map<string, PlanRect> {
   return own
 }
 
-/** From each face of [box] straight on to the next wall of the storey: what a tape between them says. */
-export function clearAround(model: CanonicalBuildingModel, levelId: string, box: PlanRect, skip: ReadonlySet<string> = new Set()): Clear[] {
+/** From each face of [box] straight on to the next wall of the storey: what a tape between them says. [facing]: only to walls across the way, for a wall whose ends others touch. */
+export function clearAround(model: CanonicalBuildingModel, levelId: string, box: PlanRect, skip: ReadonlySet<string> = new Set(), facing = false): Clear[] {
   const level = model.levels.find((l) => l.id === levelId)
   const y = (level?.elevation ?? 0) + 1.1
   const all = wallBoxes(model)
@@ -224,6 +235,7 @@ export function clearAround(model: CanonicalBuildingModel, levelId: string, box:
       const [u0, u1] = onX ? [b.minZ, b.maxZ] : [b.minX, b.maxX]
       const lo = Math.max(t0, u0)
       const hi = Math.min(t1, u1)
+      if (facing && Math.abs(onX ? w.end.x - w.start.x : w.end.z - w.start.z) > 1e-6) continue
       if (hi - lo < Math.min(0.2, (t1 - t0) * 0.5)) continue
       const there = onX ? (least ? b.maxX : b.minX) : least ? b.maxZ : b.minZ
       const gap = least ? face - there : there - face
