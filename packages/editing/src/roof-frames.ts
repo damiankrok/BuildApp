@@ -6,7 +6,7 @@
 import type { Vec2, WallPanel, WallPanelProfilePoint } from '@buildapp/model'
 import { covers, type Cover } from './roof-carry.js'
 import { wallNormal } from './roof-net.js'
-import { add2, dot2, len2, put, sub2, unit2, type Model } from './roof-kit.js'
+import { add2, clamp, dot2, len2, put, sub2, unit2, type Model } from './roof-kit.js'
 
 const profile = (points: readonly WallPanelProfilePoint[], u: number): number => {
   if (u <= points[0].u) return points[0].y
@@ -182,6 +182,22 @@ export function betweenLegs(before: Model, draft: Model): Model {
         const along = (p: Vec2): Vec2 => (Math.abs(dot2(p, w.u) - line) < 0.15 ? add2(p, w.u, by) : p)
         out = put(out, 'balconies', { ...now, footprint: { ...now.footprint, [key]: now.footprint[key] + by * (w.u.x + w.u.z) } })
         out = put(out, 'railings', ...out.railings.filter((r) => r.hostId === b.id).map((r) => ({ ...r, start: along(r.start), end: along(r.end), ...(r.path ? { path: r.path.map(along) } : {}) })))
+      }
+      // a finish on the wall behind the frame that began at the leg begins at the leg
+      for (const x of draft.walls) {
+        const n = wallNormal(x)
+        if (x.kind !== 'EXTERIOR' || dot2(n, w.n) < 0.999 || Math.abs(dot2(sub2(x.start, w.at), w.n) + g.thickness) > 0.05) continue
+        const u = unit2(sub2(x.end, x.start))
+        const L = len2(sub2(x.end, x.start))
+        const a0 = dot2(sub2(w.at, x.start), u)
+        const da = by * dot2(w.u, u)
+        const shift = (a: number): number => (Math.abs(a - a0) < 0.06 ? clamp(a + da, 0, L) : a)
+        for (const r of out.surfaceRegions) {
+          if (r.hostId !== x.id || r.face !== 'OUTER') continue
+          const outline = r.outline?.map((q) => ({ ...q, a: shift(q.a) }))
+          const rect = { ...r.rect, a0: shift(r.rect.a0), a1: shift(r.rect.a1) }
+          if (rect.a1 - rect.a0 > 0.02 && (rect.a0 !== r.rect.a0 || rect.a1 !== r.rect.a1 || JSON.stringify(outline) !== JSON.stringify(r.outline))) out = put(out, 'surfaceRegions', { ...r, rect, ...(outline ? { outline } : {}) })
+        }
       }
     })
   }

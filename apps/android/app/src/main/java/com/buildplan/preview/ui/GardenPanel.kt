@@ -310,7 +310,7 @@ private fun Basket(session: GardenSession, modifier: Modifier) {
     }
 }
 
-private object GardenIcons {
+internal object GardenIcons {
     val bin: ImageVector by lazy {
         ShellIcons.outline("Bin") {
             moveTo(4.5f, 6.5f); lineTo(19.5f, 6.5f)

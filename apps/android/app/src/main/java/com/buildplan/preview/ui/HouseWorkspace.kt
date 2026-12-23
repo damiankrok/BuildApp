@@ -97,6 +97,10 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.buildplan.preview.R
+import com.buildplan.preview.ui.edit.EditFrame
+import com.buildplan.preview.ui.edit.EditIcons
+import com.buildplan.preview.ui.edit.HouseEditor
+import com.buildplan.preview.ui.edit.editHeight
 import com.buildplan.preview.presentation.EffectsQuality
 import com.buildplan.preview.presentation.PresentationMode
 import com.buildplan.preview.analyzer.AnalysisState
@@ -401,10 +405,14 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
     // 1418: what of the house's photos stands over it now.
     val photosShown = housePhotos?.photos?.shown
     // The held element's panel: while it stands nothing else is open over the house.
-    val elementOpen = selected != null && photosShown == null && statistics == null && sheet == null && !context.costsOverlay && !climateShown && !model.plotEditing && !model.gardenEditing
-    BackHandler(enabled = stop.open && !elementOpen) { stop = stop.back() }
+    val houseEditing = model.houseEditing
+    val elementOpen = selected != null && !houseEditing && photosShown == null && statistics == null && sheet == null && !context.costsOverlay && !climateShown && !model.plotEditing && !model.gardenEditing
+    BackHandler(enabled = stop.open && !elementOpen && !houseEditing) { stop = stop.back() }
     BackHandler(enabled = elementOpen) { model.clearSelection() }
-    val bare = !stop.open && !elementOpen
+    val bare = !stop.open && !elementOpen && !houseEditing
+    LaunchedEffect(houseEditing) { if (houseEditing) { foldShelf(); climateOpen = false } }
+    // Another house has taken the screen: what was being edited is not this one.
+    DisposableEffect(scene.key) { onDispose { if (model.scene?.key != scene.key) model.endHouseEdit() } }
     // v3.56.0: back from inside a room is the way out of it
     BackHandler(enabled = bare && model.visitingRoomId != null) { model.leaveRoom(System.currentTimeMillis()) }
     // One element left alone: the house comes back before anything else is left.
@@ -484,6 +492,9 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
             editing -> ContentInsets(left = chromeLeft, right = chromeRight, top = chromeTop,
                 bottom = maxOf(chromeBottom, editorHeight))
             // One place for the house, known before the panel is drawn: it never chases the panel's own height.
+            // The editing glass changes with what is in hand; the house under the finger never does.
+            houseEditing && sidePanel -> ContentInsets(left = (chromeLeft + 2 * margin + with(windowDensity) { EditFrame.sideWidth.toPx() }).roundToInt(), top = topInset, bottom = (chromeBottom + margin).roundToInt())
+            houseEditing -> rest.copy(bottom = (chromeBottom + margin + with(windowDensity) { editHeight(maxHeight).toPx() }).roundToInt())
             climateShown && !sidePanel -> rest.copy(bottom = maxOf(rest.bottom, chromeBottom +
                 with(windowDensity) { minOf(CLIMATE_FRAME, maxHeight * 0.45f).roundToPx() }))
             elementOpen -> elementInsets ?: rest
@@ -501,7 +512,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         }
         SideEffect {
             // The house holds still while something is open over it; it may turn again once all is closed.
-            model.turntablePaused = editing || climateShown || stop.open || elementOpen || sheet != null || context.costsOverlay || photosShown != null
+            model.turntablePaused = editing || houseEditing || climateShown || stop.open || elementOpen || sheet != null || context.costsOverlay || photosShown != null
         }
         val climateMax = maxHeight * if (sidePanel) 0.85f else 0.58f
         val focus = statistics
@@ -510,12 +521,12 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
             scene = scene,
             model = model,
             modifier = Modifier.fillMaxSize(),
-            enableHold = !editing && photosShown == null && focus == null && !climateShown && !switcherOut && sheet == null && !context.costsOverlay,
-            enablePlot = !editing && focus == null && !climateShown && !switcherOut &&
+            enableHold = !editing && !houseEditing && photosShown == null && focus == null && !climateShown && !switcherOut && sheet == null && !context.costsOverlay,
+            enablePlot = !editing && !houseEditing && focus == null && !climateShown && !switcherOut &&
                 sheet == null && !context.costsOverlay && model.viewer.presentation.showsScenery && !model.viewer.isIsolating,
             modalChrome = editing || climateShown || context.costsOverlay || switcherOut || sheet != null,
             coveredChrome = sheet == Sheet.SOURCE || sheet == Sheet.GALLERY || photosShown is PhotoPlaceShown.Open,
-            onStatisticsTap = if (model.gardenEditing) { _, _, _ -> model.gardenSession?.choose(null); false } else if (focus == null) null else onTap@{ x, y, picked ->
+            onStatisticsTap = if (houseEditing) { x, y, picked -> model.houseEdit?.tap(x, y, picked, with(windowDensity) { 22.dp.toPx() }) == true } else if (model.gardenEditing) { _, _, _ -> model.gardenSession?.choose(null); false } else if (focus == null) null else onTap@{ x, y, picked ->
                 if (statisticsLink.leaving) return@onTap false
                 if (chartTap.consume(x, y)) return@onTap true
                 val open = focus.storey(choices)
@@ -556,7 +567,8 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         // Back from the plot editor the chrome fades in; it never pops into place.
         val chromeIn = remember { Animatable(if (motion.reduced) 1f else 0f) }
         LaunchedEffect(Unit) { chromeIn.animateTo(1f, motion.enter()) }
-        val shelfWanted = !elementOpen && !climateShown && photosShown !is PhotoPlaceShown.Through
+        val shelfWanted = !elementOpen && !climateShown && !houseEditing && photosShown !is PhotoPlaceShown.Through
+        val pillIn = animateFloatAsState(if (houseEditing) 0f else 1f, if (houseEditing) motion.exit() else motion.enter(), label = "pillIn")
         val shelfIn = animateFloatAsState(if (shelfWanted) 1f else 0f, if (shelfWanted) motion.enter() else motion.quickExit(), label = "shelfIn")
         val shelfOut by remember { derivedStateOf { shelfIn.value <= 0f } }
         BoxWithConstraints(
@@ -619,10 +631,12 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
                     .align(Alignment.TopStart)
                     .fillMaxWidth()
                     .graphicsLayer {
-                        alpha = recede * chromeIn.value
+                        alpha = recede * chromeIn.value * pillIn.value
                         // Fade the layer's drawing, not an offscreen copy of it: no extra buffer per frame of a fade.
                         compositingStrategy = CompositingStrategy.ModulateAlpha
-                    },
+                    }
+                    // Another house is not chosen in the middle of building this one.
+                    .then(if (houseEditing) Modifier.clearAndSetSemantics { }.blockInput() else Modifier),
                 verticalArrangement = Arrangement.spacedBy(Space.s),
             ) {
                 val pillWidth = (headerWidth - buttons).coerceAtLeast(0.dp)
@@ -667,7 +681,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
                     .width(dockWidthDp),
             ) {
                 // It leaves quickly (90 ms): a glass about to grow must not share the foot of the screen with it.
-                AnimatedVisibility(visible = hintShown && !model.touchExploration && selected == null && !stop.open, enter = fadeIn(motion.enter()), exit = fadeOut(motion.quickExit())) {
+                AnimatedVisibility(visible = hintShown && !houseEditing && !model.touchExploration && selected == null && !stop.open, enter = fadeIn(motion.enter()), exit = fadeOut(motion.quickExit())) {
                     GestureHint()
                 }
             }
@@ -753,7 +767,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
             }
         }
 
-        if (housePhotos != null && photosShown == null && statistics == null && sheet == null && !context.costsOverlay && !climateShown) PhotoPins(model, housePhotos)
+        if (housePhotos != null && photosShown == null && !houseEditing && statistics == null && sheet == null && !context.costsOverlay && !climateShown) PhotoPins(model, housePhotos)
         ElementPanelHost(
             model, scene, open = elementOpen,
             area = Rect(chromeLeft + margin, topInset + with(windowDensity) { Space.s.toPx() }, constraints.maxWidth - chromeRight - margin, constraints.maxHeight - chromeBottom - margin),
@@ -781,6 +795,8 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
             onRename = { renamingRoom = it.id },
         )
         if (housePhotos != null) PhotoHost(model, housePhotos, noticeInset = shelfHeight + Space.s)
+
+        HouseEditor(model, scene, sidePanel) { statisticsLink.glass?.height ?: 0f }
 
         // Showroom: the first touch anywhere only brings the chrome back (and stops the turn); it does not also
         // press a half-seen tile or grab the house. The next touch acts as usual.
@@ -960,6 +976,8 @@ private fun ToggleItem(
 private fun MoreMenu(model: PreviewViewModel, onClimate: (() -> Unit)?) {
     var expanded by remember { mutableStateOf(false) }
     var lighting by remember { mutableStateOf(false) }
+    var restoring by remember { mutableStateOf(false) }
+    if (restoring) RestoreHouseDialog(onRestore = { restoring = false; model.houseEdit?.session?.reset() }, onDismiss = { restoring = false })
     SideEffect { model.menuOpen = expanded }
     // A menu that leaves the screen while open (the chrome recomposed away) must not hold the turntable for good.
     DisposableEffect(model) { onDispose { model.menuOpen = false } }
@@ -1014,6 +1032,14 @@ private fun MoreMenu(model: PreviewViewModel, onClimate: (() -> Unit)?) {
                     style = MaterialTheme.typography.bodySmall, modifier = Modifier.widthIn(max = 280.dp).padding(16.dp))
                 return@Column
             }
+            val edit = model.houseEdit
+            if (edit == null) DropdownMenuItem(
+                text = { Text(stringResource(R.string.house_edit_menu), style = MaterialTheme.typography.bodyLarge) },
+                leadingIcon = { Icon(EditIcons.pencil, null, modifier = Modifier.size(Sizes.icon)) },
+                colors = colors,
+                onClick = { expanded = false; model.beginHouseEdit() },
+                modifier = Modifier.heightIn(min = Sizes.touch),
+            )
             Row(Modifier.fillMaxWidth().padding(horizontal = Space.s).selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
                 for (choice in HouseView.entries) {
@@ -1032,6 +1058,16 @@ private fun MoreMenu(model: PreviewViewModel, onClimate: (() -> Unit)?) {
                     }
                 }
             }
+            // While the house is edited the menu is short: what of it is seen, and the way back to the house as it came.
+            if (edit != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.house_edit_restore), style = MaterialTheme.typography.bodyLarge) },
+                    leadingIcon = { Icon(EditIcons.restore, null, modifier = Modifier.size(Sizes.icon)) },
+                    colors = colors,
+                    enabled = (edit.session.state?.editCount ?: 0) > 0,
+                    onClick = { expanded = false; restoring = true },
+                )
+            } else {
             if (model.viewer.presentation == PresentationMode.CINEMATIC && onClimate != null) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.climate_title), style = MaterialTheme.typography.bodyLarge) },
@@ -1089,6 +1125,7 @@ private fun MoreMenu(model: PreviewViewModel, onClimate: (() -> Unit)?) {
                 note = model.turntableHeldBy?.let { stringResource(turntableMessage(it)) },
             ) { model.setTurntable(!model.turntableOn) }
             ToggleItem(stringResource(R.string.menu_grid), ShellIcons.grid, model.viewer.grid, onWord = R.string.menu_grid_on, offWord = R.string.menu_grid_off) { model.setGrid(!model.viewer.grid) }
+            }
             } }
         }
     }
@@ -1301,6 +1338,20 @@ private fun RoomNameDialog(current: String, onSave: (String) -> Unit, onDismiss:
             },
             confirmButton = { TextButton(onClick = { onSave(text) }) { Text(stringResource(R.string.room_rename_save), color = Palette.Accent) } },
             dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.room_rename_cancel), color = Palette.Ink) } },
+        )
+    }
+}
+
+/** The one question the house editor asks in a window of its own: all of the owner's changes go at once. */
+@Composable
+private fun RestoreHouseDialog(onRestore: () -> Unit, onDismiss: () -> Unit) {
+    LensControls {
+        androidx.compose.material3.AlertDialog(
+            modifier = Modifier.touchLens(), onDismissRequest = onDismiss, containerColor = Palette.Sheet,
+            title = { Text(stringResource(R.string.house_edit_restore_title), color = Palette.Ink) },
+            text = { Text(stringResource(R.string.house_edit_restore_text), color = Palette.InkMuted) },
+            confirmButton = { TextButton(onClick = onRestore) { Text(stringResource(R.string.house_edit_restore_yes), color = Palette.Accent) } },
+            dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.house_edit_cancel), color = Palette.Ink) } },
         )
     }
 }

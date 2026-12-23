@@ -1,0 +1,88 @@
+package com.buildplan.preview.ui.edit
+
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import com.buildplan.preview.camera.TapRay
+import com.buildplan.preview.math.Vec3
+import com.buildplan.preview.scene.ModelScene
+import com.buildplan.preview.scene.SceneObject
+import kotlin.math.max
+
+/** What one touch on the house may mean, nearest first; the same spot touched again goes on to the next. */
+internal object EditPick {
+    /**
+     * @param picked what the renderer found under the finger
+     * @param shown the elements in the picture
+     * @param boxOf an element's box on the screen
+     * @param reach how near a small thing a finger may land and still mean it, px
+     */
+    fun candidates(at: Offset, picked: String?, scene: ModelScene, shown: Collection<SceneObject>, ray: TapRay.Ray, boxOf: (SceneObject) -> Rect?, reach: Float): List<String> {
+        val hits = shown.filter { it.hasGeometry && HandleSight.meets(it.bounds, ray.origin, ray.direction * FAR) }
+            .mapNotNull { o -> TapRay.hit(o, ray)?.let { o to it } }.sortedBy { it.second }
+        val front = picked?.let { scene.objectById(it) } ?: hits.firstOrNull()?.first
+        val face = front?.let { f -> hits.firstOrNull { it.first === f }?.second }
+        val out = LinkedHashSet<String>()
+        fun add(o: SceneObject?) { if (o != null) out += meant(o, scene).id }
+
+        // A window's glass and whatever else the ray meets before the wall the renderer saw.
+        if (face != null) hits.filter { it.second <= face + REVEAL && it.first !== front && small(it.first) }.forEach { add(it.first) }
+        // A small thing beside the finger, on the face the finger touched or before it.
+        shown.asSequence().filter { it.hasGeometry && small(it) && it.id !in out }.mapNotNull { o ->
+            val b = boxOf(o)?.takeIf { max(it.width, it.height) > 0f && minOf(it.width, it.height) < reach * 2 } ?: return@mapNotNull null
+            val near = distance(at, b)
+            if (near > reach || face != null && (o.bounds.center - ray.origin).length > face + o.bounds.radius + BESIDE) null else o to near
+        }.sortedBy { it.second }.take(2).forEach { add(it.first) }
+        // A coat over most of a wall is the wall to whoever touches it; a patch on it is the patch.
+        if (front != null && front.kind == COAT) hosts(front.id, scene).firstOrNull()?.let(scene::objectById)?.takeIf { face(front) >= face(it) * 0.5 }?.let(::add)
+        add(front)
+        // What holds the first of them, step by step: the window's wall, the wall's storey.
+        out.firstOrNull()?.let { first -> hosts(first, scene).forEach { out += it } }
+        // And what stands behind.
+        for ((o, _) in hits) if (o !== front) add(o)
+        return out.toList()
+    }
+
+    /** What holds [id], the nearest first; the storey last. */
+    fun hosts(id: String, scene: ModelScene): List<String> {
+        val out = LinkedHashSet<String>()
+        var at = scene.objectById(id)
+        while (at != null) {
+            val o = at
+            val next = o.metadata?.relations.orEmpty().firstOrNull { r -> HOLDS.any { r.role == it } && r.targetId != o.id }?.targetId
+            if (next == null || next in out || next == id) break
+            out += next
+            at = scene.objectById(next)
+        }
+        val level = scene.objectById(id)?.levelId ?: out.firstNotNullOfOrNull { scene.objectById(it)?.levelId }
+        if (level != null && scene.levels.any { it.id == level }) out += level
+        return out.toList()
+    }
+
+    /** An opening is only the hole: the owner means what stands in it, where something does. */
+    fun meant(o: SceneObject, scene: ModelScene): SceneObject = com.buildplan.preview.ui.ElementMeasures.subject(o, scene)
+
+    /** What one stands on and draws a wall across. */
+    fun isFloor(o: SceneObject): Boolean = o.kind in FLOORS
+
+    /** The point of [o] under the ray; null when the ray misses it. */
+    fun point(o: SceneObject, ray: TapRay.Ray): Vec3? = TapRay.hit(o, ray)?.let { ray.origin + ray.direction * it }
+
+    /** The area of its largest side. */
+    private fun face(o: SceneObject): Double = o.bounds.size.let { s -> maxOf(s.x * s.y, s.y * s.z, s.x * s.z) }
+
+    private const val COAT = "surfaceRegion"
+    private fun small(o: SceneObject) = o.kind !in LARGE
+
+    private fun distance(p: Offset, b: Rect): Float {
+        val dx = max(0f, max(b.left - p.x, p.x - b.right))
+        val dy = max(0f, max(b.top - p.y, p.y - b.bottom))
+        return kotlin.math.hypot(dx, dy)
+    }
+
+    private val LARGE = setOf("wall", COAT, "roof", "roofPlane", "slab", "room", "terrace", "stair")
+    private val FLOORS = setOf("room", "slab", "terrace", "platform", "balcony")
+    private val HOLDS = listOf("hosting wall", "hosting roof", "on wall", "guards")
+    private const val FAR = 1000.0
+    private const val REVEAL = 0.06
+    private const val BESIDE = 0.8
+}

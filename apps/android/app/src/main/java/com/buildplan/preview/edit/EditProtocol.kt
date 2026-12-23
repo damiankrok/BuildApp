@@ -20,6 +20,17 @@ data class EditParam(
     val max: Double? = null,
     val step: Double? = null,
     val options: List<String> = emptyList(),
+    /** Where the number is measured on the house: the two ends of its tape, model frame; empty: nowhere in particular. */
+    val line: List<BundleVec3> = emptyList(),
+)
+
+/** What a value lines up with (`guides` of the vocabulary), and the two ends of the line to draw while it does, model frame. */
+@Serializable
+data class EditGuide(
+    val value: Double,
+    val code: String,
+    val target: String? = null,
+    val line: List<BundleVec3> = emptyList(),
 )
 
 @Serializable
@@ -31,7 +42,9 @@ data class EditAxis(
     val min: Double,
     val max: Double,
     val step: Double = 0.01,
+    /** The values of [guides], nearest first. */
     val snaps: List<Double> = emptyList(),
+    val guides: List<EditGuide> = emptyList(),
 )
 
 @Serializable
