@@ -349,6 +349,14 @@ Opaque `Sheet` with 26 dp top corners on a scrim, no drag pill: the house menu w
 ### Photos under the plaster (1418)
 The held element's glass carries one row, "Zdjęcia": two 48 dp actions (camera, picture) and, once there are any, 68 dp thumbnails; a small corners mark on a thumbnail means it can be measured on. An open photo is a page of its own on the opaque `Ground`, never glass: the picture, and under it (beside it on a phone on its side) the words of the last touch — two large figures, "42 cm / od lewego rogu", "110 cm / od podłogi", then the nearest opening, the nearest drawn line, and always the likely error with "Nie zastępuje wykrywacza przewodów". The room for those words is kept before the first touch, so the photo never moves under the finger. Mint is the measure and the marks; each kind of cable has its own colour and its word beside it. Aiming goes through a lens above the finger (58 dp, 2.8×). Badges on the house stand only while asked for. "Prześwietl" settles the house under a 62 % scrim and brings the straightened photo up on its wall over 900 ms; it is drawn by Compose over the 3D from the wall's projected corners and redrawn only when the camera moves.
 
+### Sound and birds (1418)
+- **Two sides, two volumes.** The world and the house (wind, rain, waterfalls, birds, windows, tiles, building, the garden) follow one slider, the interface the other; one switch for both, in ⋮ → "Dźwięki". On at the start, and low.
+- **The interface says only what has happened**: the shelf at rest, a look chosen, a snap, a key, a cost saved, a step undone, a refusal, a lamp. One soft wooden bar in different notes; always beside the haptic of the same moment. Ask for it with `LocalTouchSound`; never play a file from a screen.
+- **The house is watched, not wired.** `sound/WorkSounds` reads the values the renderer is given each frame, so a sound falls when the thing is seen. A new animation needs a rule there, not a call in it. Many pieces are thinned to at most eighteen sounds a second.
+- **Manners stand above the switch** (`SoundManners`): nothing on silent or vibrate, in a call, in the background; the touches alone while somebody's music plays; never audio focus.
+- **Every sound is ours**: `tools/sounds/make.py` computes them, `check.py` measures and draws them. Hardly anything under 200 Hz or over 9 kHz: it is a phone's speaker.
+- **Birds** (`presentation/Birds`) fly by the house's own clock and rest with it. They may be nowhere but over `BirdAir.floor`. Small, few, never in the way of a finger; one that is touched flies off.
+
 ## Do's and Don'ts
 
 ### Do:

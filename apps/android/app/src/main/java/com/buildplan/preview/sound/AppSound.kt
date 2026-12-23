@@ -53,9 +53,11 @@ internal class AppSound(context: Context, private val prefs: SharedPreferences) 
 
     /** [done] is false while a finger is still on the slider: nothing is written until it lifts. */
     fun choose(next: SoundChoice, done: Boolean = true) {
+        val turned = choice.on != next.on
         choice = next
         if (done) prefs.edit().putBoolean(KEY_ON, next.on).putInt(KEY_WORLD, next.world).putInt(KEY_TOUCH, next.touch).apply()
-        apply()
+        // While it was off nobody was looking who else plays.
+        if (turned) look() else apply()
     }
 
     // ---- who else is there ----------------------------------------------------------------------------------------
@@ -124,7 +126,7 @@ internal class AppSound(context: Context, private val prefs: SharedPreferences) 
     private fun apply() {
         touchVolume = SoundManners.volume(SoundSide.TOUCH, choice, around)
         worldVolume = SoundManners.volume(SoundSide.WORLD, choice, around)
-        if (touchVolume > 0f) pool.load()
+        if (touchVolume > 0f || worldVolume > 0f) pool.load()
         if (SoundManners.atOnce(around) || !choice.on) pool.hush()
         world.volume(worldVolume, SoundManners.atOnce(around))
     }

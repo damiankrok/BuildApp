@@ -13,17 +13,17 @@ import kotlin.math.sqrt
 import kotlin.math.tan
 
 /**
- * Who flies here. [span]: from wing tip to wing tip, metres — a little more than nature's, or a swallow would be a speck
+ * Who flies here. [span]: from wing tip to wing tip, metres — half as much again as nature's, or a swallow would be a speck
  * from where a whole house is looked at. [speed] in metres and [beat] in strokes a second. [stay], [rest]: how long a
  * visit lasts and how long the sky is empty after it, seconds.
  */
 internal enum class BirdKind(val most: Int, val span: Float, val speed: Float, val beat: Float, val bankDeg: Float, val climb: Float, val clear: Float, val stay: Float, val rest: Float) {
-    SWALLOW(6, 0.46f, 8.6f, 6.4f, 62f, 6.5f, 0.75f, 80f, 16f),
-    CROW(5, 1.05f, 6.8f, 3.1f, 34f, 5.2f, 1.0f, 75f, 28f),
-    TIT(4, 0.34f, 5.4f, 9.5f, 46f, 4.6f, 0.45f, 90f, 14f),
-    BUZZARD(1, 1.45f, 7.4f, 2.2f, 26f, 5.4f, 3.0f, 110f, 40f),
-    OWL(1, 1.15f, 5.6f, 2.0f, 30f, 4.4f, 1.6f, 34f, 70f),
-    BAT(2, 0.36f, 4.6f, 7.5f, 58f, 4.6f, 0.9f, 45f, 25f);
+    SWALLOW(6, 0.62f, 8.6f, 6.4f, 62f, 6.5f, 0.75f, 80f, 16f),
+    CROW(5, 1.22f, 6.8f, 3.1f, 34f, 5.2f, 1.0f, 75f, 28f),
+    TIT(4, 0.46f, 5.4f, 9.5f, 46f, 4.6f, 0.45f, 90f, 14f),
+    BUZZARD(1, 1.70f, 7.4f, 2.2f, 26f, 5.4f, 3.0f, 110f, 40f),
+    OWL(1, 1.30f, 5.6f, 2.0f, 30f, 4.4f, 1.6f, 34f, 70f),
+    BAT(2, 0.46f, 4.6f, 7.5f, 58f, 4.6f, 0.9f, 45f, 25f);
 
     companion object {
         /** How many of [kind] are out in this weather and at this hour; 0 sends them away. */
@@ -230,7 +230,7 @@ internal class Birds {
             // The birds that hunt in the air are never on one course for long.
             val restless = if (kind == BirdKind.SWALLOW || kind == BirdKind.BAT) 0.55f * sin(phase * 0.11f + number * 1.7f) else 0f
             val wish = (off * 2.4f + restless).coerceIn(-most, most)
-            turnRate += (wish - turnRate) * ease(dt, if (kind.span < 0.6f) 0.16f else 0.34f)
+            turnRate += (wish - turnRate) * ease(dt, if (kind.span < 0.8f) 0.16f else 0.34f)
             yaw += turnRate * dt
             if (yaw > PI) yaw -= TAU else if (yaw < -PI) yaw += TAU
 
