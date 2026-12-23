@@ -33,7 +33,7 @@ class CinematicStartupTest {
             val leaf = material("leaves")
             repeat(2) {
                 val pictures = com.buildplan.preview.render.WorldPictures(engine)
-                val sky = Atmosphere(engine, scene, air, deck, stone, leaf, pictures)
+                val sky = Atmosphere(engine, scene, air, deck, stone, leaf, pictures, ::material)
                 engine.flushAndWait()
                 sky.destroy()
                 pictures.destroy()

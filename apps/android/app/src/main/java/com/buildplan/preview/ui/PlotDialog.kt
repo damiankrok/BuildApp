@@ -318,6 +318,7 @@ internal fun PlotOverlay(session: PlotSession, preview: FencePreview, free: () -
 @Composable
 internal fun BoxScope.PlotPanel(session: PlotSession, onSnap: (Boolean) -> Unit, onEnd: (Plot?) -> Unit, measured: (Int) -> Unit) {
     val windowHeight = LocalConfiguration.current.screenHeightDp.dp
+    val said = LocalTouchSound.current
     Box(Modifier.align(Alignment.BottomCenter).onSizeChanged { measured(it.height) }
         .navigationBarsPadding().padding(12.dp)) {
         GlassSurface(Modifier.widthIn(max = 480.dp), reading = true, bright = LocalSceneBright.current) {
@@ -337,7 +338,7 @@ internal fun BoxScope.PlotPanel(session: PlotSession, onSnap: (Boolean) -> Unit,
                     TextButton(onClick = { onEnd(null) }, modifier = Modifier.heightIn(min = Sizes.touch)) {
                         Text(stringResource(R.string.plot_cancel), color = glassInk(), maxLines = 1)
                     }
-                    TextButton(onClick = { model.senses.touch(Touch.UNDO); session.undo() }, enabled = session.canUndo, modifier = Modifier.heightIn(min = Sizes.touch)) {
+                    TextButton(onClick = { said(Touch.UNDO); session.undo() }, enabled = session.canUndo, modifier = Modifier.heightIn(min = Sizes.touch)) {
                         Text(stringResource(R.string.plot_undo), color = if (session.canUndo) glassInk() else glassMuted().copy(alpha = 0.5f), maxLines = 1)
                     }
                     Spacer(Modifier.weight(1f))

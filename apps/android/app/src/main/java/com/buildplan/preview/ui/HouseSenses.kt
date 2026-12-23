@@ -243,7 +243,9 @@ internal class HouseSenses(application: Application, prefs: SharedPreferences, p
         val NONE = FloatArray(0)
         const val EAR_MS = 90L
         const val MIX_MS = 220L
-        val REFUSALS = setOf(R.string.garden_no_room, R.string.garden_full, R.string.plot_cut_full, R.string.plot_cut_blocked)
+        val REFUSALS = setOf(R.string.garden_no_room, R.string.garden_full, R.string.plot_limit_house, R.string.plot_limit_terrace,
+            R.string.plot_limit_far, R.string.plot_limit_short, R.string.plot_limit_sharp, R.string.plot_limit_narrow, R.string.plot_limit_gate,
+            R.string.plot_limit_gate_place, R.string.plot_limit_full, R.string.plot_limit_few)
     }
 }
 
