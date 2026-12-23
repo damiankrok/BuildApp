@@ -1107,14 +1107,14 @@ class FilamentModelRenderer(
         val drawn = state.presentation == PresentationMode.CINEMATIC && !state.isIsolating && !state.presentation.seeThrough
         val ground = sceneryShown || lookHasGround && siteNow != null
         val fence = lot?.stands == true
-        val night = state.weather.phase == com.buildplan.preview.presentation.SunPhase.NIGHT
-        val view = snowView?.takeIf { it.drawn == drawn && it.shown === shownNow && it.away === away && it.ground == ground && it.fence == fence && it.night == night &&
+        val view = snowView?.takeIf { it.drawn == drawn && it.shown === shownNow && it.away === away && it.ground == ground && it.fence == fence &&
             it.gate === lot?.gatePlace && it.wicket === lot?.wicketPlace }
-            ?: SnowRenderer.View(drawn, shownNow, away, ground, fence, night, lot?.gatePlace, lot?.wicketPlace).also { snowView = it }
+            ?: SnowRenderer.View(drawn, shownNow, away, ground, fence, lot?.gatePlace, lot?.wicketPlace).also { snowView = it }
         val at = siteNow
         val moving = waiting || away.isNotEmpty() || at != null && (at.at != kotlin.math.floor(at.at) || at.lawn != 0f && at.lawn != 1f)
-        val changed = snow.update(snowOn(state, scene, lot?.garden, at), moving, view, lies, lot?.pools, nowMs, instant)
-        val depth = if (drawn) snow.depth else 0f
+        val changed = snow.update(snowOn(state, scene, lot?.garden, at), moving, view, lies, lot?.pools,
+            com.buildplan.preview.presentation.SnowLook.of(state.weather), wet.amount, nowMs, instant)
+        val depth = if (drawn) com.buildplan.preview.presentation.SnowLook.sunk(snow.depth, wet.amount) else 0f
         val now = kotlin.math.round(com.buildplan.preview.presentation.SnowShown.whiteness(depth) * 32f) / 32f
         if (now != white) {
             white = now
@@ -1154,7 +1154,7 @@ class FilamentModelRenderer(
             val sea = seaMaterial ?: loadMaterial("materials/sea.filamat").also { seaMaterial = it }
             val stone = rockMaterial ?: loadMaterial("materials/rock.filamat").also { rockMaterial = it }
             val leaf = leafMaterial ?: loadMaterial("materials/leaves.filamat").also { leafMaterial = it }
-            atmosphere = Atmosphere(engine, filamentScene, material, sea, stone, leaf, worldPictures).also { it.wet(shownWet.coerceAtLeast(0f)) }
+            atmosphere = Atmosphere(engine, filamentScene, material, sea, stone, leaf, worldPictures, ::loadMaterial).also { it.wet(shownWet.coerceAtLeast(0f)) }
         }
         val aerial = island != null && !editing
         if (aerial != aerialVolume) lastCamera = null
@@ -1443,6 +1443,8 @@ class FilamentModelRenderer(
     private var aerialVolume = false
     private var panoramaStep = -1
     private var panoramaDeck: FloatArray? = null
+    private var panoramaAir: com.buildplan.preview.presentation.SkyShow.Air? = null
+    private var panoramaWeather: com.buildplan.preview.presentation.HouseWeather? = null
 
     /**
      * Change only cheap view parameters. The HDR sky, grading and lighting stay resident.
@@ -1459,7 +1461,11 @@ class FilamentModelRenderer(
         val amount = if (aerialVolume) com.buildplan.preview.presentation.IslandSky.panorama(distance,bounds.radius) else 0f
         // Re-evaluate the clear region beyond the end of the grading ramp too.
         val step = if (amount == 0f && deck == null) 0 else (distance/bounds.radius.coerceAtLeast(0.5)*32).toInt()
-        if (step == panoramaStep && deck.contentEquals(panoramaDeck)) return false
+        // Asked every frame: another air only for another weather.
+        val weather = currentState?.weather ?: return false
+        val air = panoramaAir?.takeIf { weather === panoramaWeather } ?: com.buildplan.preview.presentation.SkyShow.air(weather).also { panoramaWeather = weather }
+        if (step == panoramaStep && deck.contentEquals(panoramaDeck) && air == panoramaAir) { panoramaAir = air; return false }
+        panoramaAir = air
         panoramaStep = step
         panoramaDeck = deck
         val t = amount
@@ -1467,13 +1473,13 @@ class FilamentModelRenderer(
             enabled = deck != null
             if (deck != null) {
                 val span = deck[3]
-                // Leave the whole house clear at every zoom level.
-                this.distance = (distance + bounds.radius * 0.82).toFloat()
+                // The whole house stays clear at every zoom level, but for a fog, which is thinnest at its front.
+                this.distance = (distance + bounds.radius * air.near).toFloat().coerceAtLeast(0f)
                 height = deck[1]
-                heightFalloff = 1.6f / span
+                heightFalloff = air.falloff / span
                 // OWNER (1415): at twice this the far valleys were lakes of plain blue.
-                density = 0.048f / span
-                maximumOpacity = 1f
+                density = air.density / span
+                maximumOpacity = air.opacity
                 color = floatArrayOf(1f, 1f, 1f)
                 fogColorFromIbl = true
                 skyColor = env.skyTexture

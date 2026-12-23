@@ -7,6 +7,7 @@ import com.buildplan.preview.presentation.SnowCover
 import com.buildplan.preview.presentation.SnowShown
 import com.buildplan.preview.presentation.SnowFall
 import com.buildplan.preview.presentation.SnowGround
+import com.buildplan.preview.presentation.SnowLook
 import com.buildplan.preview.presentation.SnowPart
 import com.buildplan.preview.presentation.SnowPlace
 import com.buildplan.preview.scene.ModelScene
@@ -82,7 +83,7 @@ internal class SnowRenderer(private val engine: Engine, private val scene: Scene
         /** The objects in the scene, and those of them on their way into place. */
         val shown: Set<String>, val away: Set<String>,
         /** The plot and the fence: whether each is drawn. */
-        val ground: Boolean, val fence: Boolean, val night: Boolean,
+        val ground: Boolean, val fence: Boolean,
         val gate: FloatArray?, val wicket: FloatArray?,
     )
 
@@ -214,7 +215,8 @@ internal class SnowRenderer(private val engine: Engine, private val scene: Scene
     private var bodies: List<Body> = emptyList()
     private var cover: SnowCover? = null
     private var lamps: Lamps? = null
-    private var night = false
+    private var look: SnowLook? = null
+    private var soaked = 0f
     private var steppedMs = 0L
     private var filtered: Triple<Set<String>, Set<String>, List<List<SnowPart.Run>>>? = null
     /** The house as it stands now, while what lies is still the snow of the version before it. */
@@ -238,16 +240,17 @@ internal class SnowRenderer(private val engine: Engine, private val scene: Scene
 
     /**
      * Follow the house as it stands. While it is [moving] no snow is made for a state that has none yet; what lies on
-     * the same state already stays. [centimetres]: what lies outside. True when a frame is needed.
+     * the same state already stays. [centimetres]: what lies outside; [look]: how it
+     * takes the light of this weather; [soaked]: how wet the rain has made it, 0..1. True when a frame is needed.
      */
-    fun update(now: SnowKey, moving: Boolean, view: View, centimetres: Float, light: Lamps?, nowMs: Long, instant: Boolean): Boolean {
+    fun update(now: SnowKey, moving: Boolean, view: View, centimetres: Float, light: Lamps?, look: SnowLook, soaked: Float, nowMs: Long, instant: Boolean): Boolean {
         val stepMs = (nowMs - steppedMs).coerceIn(0, 50)
         steppedMs = nowMs
         waves.step(nowMs)
         waves.fronts(nowMs, fronts)
         if (centimetres <= 0f && fall.depth == 0f && fall.resting) return bodies.fold(false) { any, b -> b.update(emptyList(), 0f, 0, true) || any }
         if (moving || now != key) { key = now; sinceMs = nowMs }
-        if (view.drawn && centimetres > 0f && laid != now && !moving && (instant || bridged === now.scene || nowMs - sinceMs >= STILL_MS)) SnowBuffers.get(now)?.let { made -> lay(now, made) }
+        if (view.drawn && centimetres > 0f && laid != now && !moving && (instant || bridged === now.scene || nowMs - sinceMs >= STILL_MS)) SnowBuffers.get(now)?.let { made -> this.look = look; this.soaked = soaked; lay(now, made) }
         val fits = laid == now
         val bridge = !fits && bridged === now.scene
         // Another plot round the same house: the house keeps its snow until the new one is ready.
@@ -256,7 +259,7 @@ internal class SnowRenderer(private val engine: Engine, private val scene: Scene
         else fall.step(SnowShown.of(centimetres), nowMs, instant)
         var changed = false
         if (light !== lamps && fits) { lamps = light; shine(light); changed = true }
-        if (view.night != night && bodies.isNotEmpty()) { night = view.night; colour(); changed = true }
+        if ((look !== this.look || soaked != this.soaked) && bodies.isNotEmpty()) { this.look = look; this.soaked = soaked; colour(); changed = true }
         val filter = filtered?.takeIf { it.first === view.shown && it.second === view.away } ?: Triple(view.shown, view.away, bodies.map { b ->
             if (b.part.place == SnowPlace.HOUSE || b.part.place == SnowPlace.GROUND) b.part.runs.filter { it.owner.isEmpty() || it.owner in view.shown && it.owner !in view.away && it.owner !in moved } else b.part.runs
         }).also { filtered = it }
@@ -293,9 +296,13 @@ internal class SnowRenderer(private val engine: Engine, private val scene: Scene
         colour()
     }
 
-    /** Under the moon and a night sky plain white turns to blue ink: it takes less of the blue and gives more light back. */
     private fun colour() {
-        for (b in bodies) for (i in b.instances) if (night) i.setParameter("hue", 1.55f, 1.35f, 1.15f) else i.setParameter("hue", 1f, 1f, 1f)
+        val l = look ?: return
+        for (b in bodies) for (i in b.instances) {
+            i.setParameter("hue", l.hue[0], l.hue[1], l.hue[2])
+            i.setParameter("glint", l.glint)
+            i.setParameter("soaked", soaked)
+        }
     }
 
     private fun shine(l: Lamps?) {

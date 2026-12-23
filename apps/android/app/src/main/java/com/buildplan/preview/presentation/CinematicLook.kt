@@ -240,7 +240,7 @@ object CinematicLook {
         floatArrayOf(0.22f, 0.30f, 0.38f), FloatArray(3), FloatArray(3), groundFalloff = 2.5f,
     )
 
-    // What wet things mirror while it rains: the same grey day, but with its cloud lit through and a paler band low
+    // What wet things mirror while it rains out of a covered sky and no snow lies on them: the same grey day, but with its cloud lit through and a paler band low
     // down. Only the light comes from here; the sky that is seen stays [overcast].
     private val rainy = ProceduralSky(
         SUN_DIRECTION, floatArrayOf(0.44f, 0.53f, 0.63f), floatArrayOf(1.50f, 1.58f, 1.66f),
@@ -272,7 +272,7 @@ object CinematicLook {
         val v = if (sky === BACKDROP) base else base.copy(
             backdrop = sky,
             sky = when {
-                !night && cloudy && weather.falls == Falling.RAIN -> rainy
+                !night && cloudy && weather.falls == Falling.RAIN && !weather.snowLies -> rainy
                 night || cloudy -> sky
                 clock != null || dusk -> if (dusk) duskSky else dayFill
                 else -> SKY
@@ -284,9 +284,9 @@ object CinematicLook {
         val high = if (clock == null || dusk || night) 1f else ((clock.sun.altitude - 6) / 16).toFloat().coerceIn(0f, 1f)
         return PresentationLook(
             background = sky.horizon.copyOf(),
-            sunLux = (clock?.lux() ?: if (night) 12_000f else if (dusk) 19_000f else SUN_LUX) * (if (cloudy) 0.34f else 1f),
+            sunLux = (clock?.lux() ?: if (night) 12_000f else if (dusk) 19_000f else SUN_LUX) * through(weather),
             // A white plot throws the sky back up at the walls.
-            ambientIntensity = (if (night) 10_800f else if (dusk) 4_900f else IBL_INTENSITY * (0.55f + 0.45f * high)) * (if (weather.snowLies) 1.07f else 1f),
+            ambientIntensity = (if (night) 10_800f else if (dusk) (if (cloudy) 7_800f else 4_900f * (1f + 0.6f * (weather.rainNow + weather.snowNow))) else IBL_INTENSITY * (0.55f + 0.45f * high)) * (if (weather.snowLies) 1.07f else 1f) * (1f + 0.10f * (weather.clouds.takeIf { !cloudy } ?: 0f)),
             shadows = clock == null || clock.source != null,
             ambientOcclusion = AmbientOcclusion(v.occlusion.intensity, v.occlusion.radius, v.occlusion.power),
             fxaa = true,
@@ -305,12 +305,16 @@ object CinematicLook {
             // The snow is a body of its own over it (`SnowCover`); what shows through is a winter lawn.
             ground = HouseLooks.linear(when {
                 weather.snowLies -> 0x64764f
-                weather.falls == Falling.RAIN -> 0x476853
+                weather.falls == Falling.RAIN -> if (cloudy) 0x476853 else 0x5a7a56
                 else -> 0x6f8a5a
             }),
             volume = v,
         )
     }
 
-    private fun FloatArray.scaled(k: Float): FloatArray = FloatArray(size) { this[it] * k }
+    /** How much of the sun or the moon comes through: the clouds take most of it, and what falls some of the rest. */
+    private fun through(w: HouseWeather): Float {
+        if (w.dull) return 0.34f * (if (w.falls == Falling.NOTHING) 1f else 1f - 0.3f * (w.fall - HouseWeather.USUAL_FALL))
+        return (1f - 0.14f * w.clouds) * (1f - 0.24f * (w.rainNow + w.snowNow))
+    }
 }
