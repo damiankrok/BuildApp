@@ -495,6 +495,8 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         loadPercent = 0
         screen = ScreenState.Loading
         loading = viewModelScope.launch {
+            // What every plot is painted from, beside the reading of the house: it is there when the plot asks for it.
+            viewModelScope.launch(Dispatchers.Default) { com.buildplan.preview.presentation.GroundTextures.warm() }
             val result = withContext(Dispatchers.Default) { repository.open(entry) }
             if (result is SceneLoadResult.Ok) {
                 loadPercent = 23

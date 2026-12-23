@@ -135,6 +135,8 @@ class FilamentModelRenderer(
     private val lineMaterial: Material = loadMaterial("materials/line.filamat")
     private val plantMaterial: Material = loadMaterial("materials/plants.filamat")
     private val plants = PlantLayer(engine, filamentScene, plantMaterial, lineMaterial)
+    /** The ground of the plot: what the lawn and the building site are drawn from, and the grass that stands (1418). */
+    private val turf = GroundLayer(engine, filamentScene, ::loadMaterial)
     /** Rain on what is out of doors, and what the tiles' wave throws off a snowy or a wet roof (1416). */
     private val wet = WetSurfaces(engine, listOf(opaqueMaterial, piecesMaterial, gardenMaterial))
     private val bursts = RoofBurstRenderer(engine, filamentScene, ::loadMaterial)
@@ -561,7 +563,7 @@ class FilamentModelRenderer(
         layGround(scene, presentation)
         details = SeasonalRenderer(presentation.details, engine, filamentScene, opaqueMaterial)
         // v3.57.0: the scenery round the house, uploaded once; a look with a ground decides whether it is in the scene
-        scenery = presentation.scenery?.let { SceneryEntities.build(engine, opaqueMaterial, it) }
+        scenery = presentation.scenery?.let { SceneryEntities.build(engine, opaqueMaterial, turf.lawn, it) }
         estate = presentation.garden?.let { GardenRenderer(it, engine, filamentScene, gardenMaterial, scenery) }
         selectionBox = LineEntity.box(engine, lineMaterial, Selection.OUTLINE)
         diagnostics.modelUploads += 1
@@ -664,7 +666,7 @@ class FilamentModelRenderer(
             if (change.sameYard) return false
             val lot = change.presentation.garden
             when (yard++) {
-                0 -> scenery = change.presentation.scenery?.let { SceneryEntities.build(engine, opaqueMaterial, it) }
+                0 -> scenery = change.presentation.scenery?.let { SceneryEntities.build(engine, opaqueMaterial, turf.lawn, it) }
                 1 -> estate = lot?.let { it.built = true; GardenRenderer(it, engine, filamentScene, gardenMaterial, scenery) }
                 else -> return false
             }
@@ -746,6 +748,7 @@ class FilamentModelRenderer(
             change.presentation.garden?.let { estate?.adopt(it) }
         } else {
             snow.forgetLamps()
+            turf.clear()
             next.estate?.let { new -> estate?.let(new::standAs) }
             scenery?.destroy(engine, filamentScene)
             estate?.destroy()
@@ -817,7 +820,11 @@ class FilamentModelRenderer(
             // Another hour or weather under the same lamps changes the light, not the walls: only the panes' sky does.
             if (relit) entities.applySky(mode, look) else entities.applyAppearance(engine, scene, mode, state.style, look, warm, tint)
             applyLook(look, cinema && state.weather.clock != null)
-            look.ground?.let { scenery?.applyLook(mode, it, mode.stylizeOf(scene.bounds.max.y.toFloat())) }
+            look.ground?.let {
+                val lawn = com.buildplan.preview.presentation.SceneryPalette.lawnOf(mode, it, state.weather.phase)
+                scenery?.applyLook(mode, it, mode.stylizeOf(scene.bounds.max.y.toFloat()), lawn)
+                turf.applyLook(lawn)
+            }
             plants.applyLook(mode)
         }
         if ((lookChanged && !relit) || previous?.build != state.build) stageParts?.let { parts ->
@@ -942,10 +949,11 @@ class FilamentModelRenderer(
             if (garden.exterior !== exterior) lightGarden(garden)
             return
         }
+        turf.clear()
         scenery?.destroy(engine, filamentScene)
         snow.forgetLamps()
         estate?.destroy()
-        scenery = SceneryEntities.build(engine, opaqueMaterial, garden.scenery).also { it.walkOn(snow.depth, snow::share) }
+        scenery = SceneryEntities.build(engine, opaqueMaterial, turf.lawn, garden.scenery).also { it.walkOn(snow.depth, snow::share) }
         estate = GardenRenderer(garden, engine, filamentScene, gardenMaterial, scenery, newPlot = !garden.built)
         lightGarden(garden)
         appearanceDirty = true
@@ -992,7 +1000,8 @@ class FilamentModelRenderer(
         }
         // The garden is planned in full, whatever stands of it so far.
         val stand = if (editing) com.buildplan.preview.presentation.PlantStand.ALL else plantStand
-        return plants.update(sceneryShown, stand, lot, bed, editing, chosen, held, clockMs, nowMs, instant)
+        val blades = turf.update(lawnLies, if (white > 0f) snow.depth else 0f, wet.amount * (1f - white), currentState?.weather?.wind ?: 0f, clockMs)
+        return plants.update(sceneryShown, stand, lot, bed, editing, chosen, held, clockMs, nowMs, instant) || blades
     }
     /** What of the garden stands while the house is being built. */
     internal var plantStand = com.buildplan.preview.presentation.PlantStand.ALL
@@ -1077,10 +1086,15 @@ class FilamentModelRenderer(
             com.buildplan.preview.presentation.SceneryKind.TREE in kinds -> com.buildplan.preview.presentation.PlantStand.TREES
             else -> com.buildplan.preview.presentation.PlantStand.NONE
         }
-        return (scenery?.limit(filamentScene, kinds) == true) || changed
+        lawnLies = sceneryShown && (kinds == null || com.buildplan.preview.presentation.SceneryKind.BASE in kinds)
+        // Whatever draws the ground now has the pictures of this plot before it is drawn at all.
+        val laid = turf.follow(estate?.garden, estate, scenery?.lawn, stages.soils.orEmpty())
+        return (scenery?.limit(filamentScene, kinds) == true) || changed || laid
     }
 
     private var siteNow: com.buildplan.preview.presentation.SiteFrame? = null
+    /** The garden's own lawn is in the scene. */
+    private var lawnLies = false
     private var siteKinds: Set<com.buildplan.preview.presentation.SceneryKind>? = null
 
     /** How white the snow makes what it does not cover: leaves, rock, clods. In steps, so a slow fall writes few parameters. */
@@ -1539,6 +1553,7 @@ class FilamentModelRenderer(
         val up = orbit.basis(pose).up
         diagnostics.cameraFinite = eye.isFinite() && target.isFinite() && up.isFinite()
         camera.lookAt(eye.x, eye.y, eye.z, target.x, target.y, target.z, up.x, up.y, up.z)
+        turf.look(eye, target)
 
         val (near, normalFar) = orbit.clipPlanes(pose)
         // Keep the outer skyline within the orthographic clip volume too.
@@ -1732,6 +1747,7 @@ class FilamentModelRenderer(
         presentationStats = null
         overlaysNow = emptySet()
         clearGround()
+        turf.clear()
         scenery?.destroy(engine, filamentScene)
         scenery = null
         plants.clear()
@@ -1788,6 +1804,7 @@ class FilamentModelRenderer(
         engine.destroyMaterial(plantMaterial)
         engine.destroyMaterial(lineMaterial)
         wet.destroy()
+        turf.destroy()
         install(null, null)
         engine.destroyTexture(unlit)
         engine.destroyView(view)

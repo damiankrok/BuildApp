@@ -62,10 +62,7 @@ internal class PuddleMap(scene: ModelScene, plot: Plot, scenery: Scenery, tone: 
             val edge = min(min(abs(slab), abs(lane)), wall - 0.45)
             val at = k * SIZE + i
             kinds[at] = if (slab < 0) TERRACE else if (lane < 0) LANE else GRASS
-            val large = PlanMask.lumps(x * 0.33 + 7, 0.5, z * 0.33 + 3)
-            val middle = PlanMask.lumps(x * 0.83 + 19, 4.5, z * 0.83 + 11)
-            val small = PlanMask.lumps(x * 2.1 + 31, 9.5, z * 2.1 + 23)
-            deep[at] = (large + 0.30 * middle + 0.05 * small - 0.55 * (1 - (edge / 0.55).coerceIn(0.0, 1.0)).pow(2)).toFloat()
+            deep[at] = (hollow(x, z) - 0.55 * (1 - (edge / 0.55).coerceIn(0.0, 1.0)).pow(2)).toFloat()
         }
         var wetted = 0
         var open = 0
@@ -134,6 +131,10 @@ internal class PuddleMap(scene: ModelScene, plot: Plot, scenery: Scenery, tone: 
     }
 
     companion object {
+        /** How much lower the ground of a plot lies at a place than round it, about −1.3..1.3: one lie for the puddles, and for the ruts and channels that lead to them ([GroundMap]). */
+        fun hollow(x: Double, z: Double) =
+            PlanMask.lumps(x * 0.33 + 7, 0.5, z * 0.33 + 3) + 0.30 * PlanMask.lumps(x * 0.83 + 19, 4.5, z * 0.83 + 11) + 0.05 * PlanMask.lumps(x * 2.1 + 31, 9.5, z * 2.1 + 23)
+
         const val SIZE = 256
         /** What of the lawn, and of the drive and a paved terrace, is under water when it rains long. */
         const val LAWN = 0.075

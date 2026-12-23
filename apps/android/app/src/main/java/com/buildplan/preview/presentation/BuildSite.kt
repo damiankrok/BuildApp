@@ -133,7 +133,7 @@ internal class BuildSite private constructor(
         private const val SLAB = 0.28
         private const val LEAST_BEARING = 0.165
         private const val STEP = 0.10
-        private const val CLODS = 90
+        private const val CLODS = 240
         private const val TUFTS = 34
         private const val UNDER = 0.11
 
@@ -356,7 +356,11 @@ internal class BuildSite private constructor(
             }
             for (k in 0 until CLODS) {
                 val h = Scenery.hash01(k * 7 + 5)
-                place(k)?.let { clod(out, it, 0.035 + 0.10 * h * h * h + 0.02 * h, k) }
+                val at = place(k / 4) ?: continue
+                // Lumps lie where a shovel dropped them: a few together, one of them larger.
+                val a = k * 2.399963; val r = if (k % 4 == 0) 0.0 else 0.10 + 0.34 * Scenery.hash01(k * 3 + 1)
+                val p = Vec3(at.x + r * cos(a), at.y, at.z + r * sin(a))
+                if (plot.inside(p.x - cx, p.z - cz, 0.35) && free(p.x, p.z)) clod(out, p, if (k % 4 == 0) 0.030 + 0.085 * h * h * h else 0.012 + 0.026 * h, k)
             }
             for (k in 0 until TUFTS) {
                 val at = place(k * 3 + 1000) ?: continue

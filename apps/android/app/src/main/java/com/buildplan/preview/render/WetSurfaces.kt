@@ -2,6 +2,7 @@ package com.buildplan.preview.render
 
 import com.buildplan.preview.presentation.Garden
 import com.buildplan.preview.presentation.HouseWeather
+import com.buildplan.preview.presentation.Mud
 import com.buildplan.preview.presentation.PresentationMode
 import com.buildplan.preview.presentation.PuddleMap
 import com.buildplan.preview.presentation.RainCoat
@@ -29,6 +30,8 @@ internal class WetSurfaces(private val engine: Engine, private val opaque: List<
     private val sampler = TextureSampler(TextureSampler.MinFilter.LINEAR, TextureSampler.MagFilter.LINEAR, TextureSampler.WrapMode.CLAMP_TO_EDGE)
     private val dry = texture(1, ByteArray(4))
     private val wetness = Wetness()
+    /** What the earth has drunk: minutes, where the film on everything else takes seconds. */
+    private val mud = Mud()
     private var house: List<Coated> = emptyList()
     private var terraces: List<MaterialInstance> = emptyList()
     private var plot: List<Coated> = emptyList()
@@ -42,6 +45,8 @@ internal class WetSurfaces(private val engine: Engine, private val opaque: List<
     private var plan: PuddleMap? = null
     /** Everything water can stand on: the paved terraces, the lawn, the path, the drive and the building plot. */
     private var pooled: List<MaterialInstance> = emptyList()
+    /** Of those, what rain turns to mud: the lawn and the building plot. */
+    private var soft: List<MaterialInstance> = emptyList()
     private var rings = -1f
     private var written = false
     private var fall = 0f
@@ -116,7 +121,9 @@ internal class WetSurfaces(private val engine: Engine, private val opaque: List<
         // Every other look is the same in any weather.
         val wanted = if (mode == PresentationMode.CINEMATIC) Wetness.of(weather) else 0f
         var changed = wetness.step(wanted, nowMs, instant || mode != PresentationMode.CINEMATIC)
-        if (!written && amount == 0f) return changed
+        val sinks = mud.step(if (wanted > 0f) weather.rainNow else 0f, nowMs, instant || mode != PresentationMode.CINEMATIC)
+        changed = changed || sinks
+        if (!written && amount == 0f && mud.soaked == 0f && !sinks) return changed
         if (white != snowed) { snowed = white; changed = true }
         if (fresh || items !== scenery || lot !== estate || soils !== earth) {
             scenery = items; estate = lot; earth = soils
@@ -124,6 +131,7 @@ internal class WetSurfaces(private val engine: Engine, private val opaque: List<
             plot = ground.mapIndexed { i, m -> Coated(m, if (i == 0) RainCoat.GRASS else RainCoat.PAVING, false) } + lot?.rained().orEmpty().map { (m, coat) -> Coated(m, coat, false) }
             grounds = ground + listOfNotNull(lot?.driveway)
             pooled = terraces + grounds + soils.orEmpty()
+            soft = listOfNotNull(items?.lawn) + soils.orEmpty()
             changed = true
             // Another version of the same house: its puddles stay where they were until the new ones are found.
             if (fresh) plan?.let(::pour) else plan = null
@@ -150,29 +158,35 @@ internal class WetSurfaces(private val engine: Engine, private val opaque: List<
         val hard = if (clockMs != null && weather.rainNow > 0f) 0.25f + 0.75f * weather.rainNow else 0f
         val wall = now?.let { l -> (0..2).sumOf { (0.9f * l.above[it] + 0.35f * l.sun[it]).toDouble() / 3 }.toFloat() } ?: light
         // The rings come and go with the rain and stand still with the house.
-        val turn = if (wetness.pools > 0f && clockMs != null) Wetness.rings(clockMs) else rings
+        val turn = if (hard > 0f && clockMs != null) Wetness.rings(clockMs) else rings
         val bare = amount * (1f - white)
         // The faces of the house stand bare in any snow; roofs, ground and rails do not.
         if (changed) for (c in house + plot) c.instance.setParameter("wet", (if (c.coat.hasRooms) amount else bare) * c.coat.takes, c.coat.darkens, c.coat.rough, if (c.sheltered) 1f else 0f)
         if (changed || wall != light) for (c in house + plot) c.instance.setParameter("wetLight", wall)
-        if (changed) for (m in earth.orEmpty()) m.setParameter("wet", bare)
+        if (changed) {
+            for (m in earth.orEmpty()) m.setParameter("wet", bare, 0f, 0f, 0f)
+            for (m in soft) m.setParameter("mud", mud.soaked * (1f - white))
+        }
         if (changed || hard != fall || wall != light || turn != rings) {
             val full = if (plan == null) 0f else wetness.pools * (1f - white)
-            for (m in pooled) m.setParameter("pool", full, turn.coerceAtLeast(0f), hard, wall)
-            changed = changed || full > 0f
+            // Water runs off paving and is gone; in soft ground it stands as long as the ground can drink no more.
+            val brim = if (plan == null) 0f else mud.pools * (1f - white)
+            for (m in pooled) m.setParameter("pool", if (m in soft) brim else full, turn.coerceAtLeast(0f), hard, wall)
+            changed = changed || full > 0f || brim > 0f
         }
         fall = hard; light = wall; rings = turn
-        written = amount > 0f || wanted > 0f
+        written = amount > 0f || wanted > 0f || mud.soaked > 0f
         return changed
     }
 
     /** Before the model's instances go. */
     fun release() {
-        house = emptyList(); terraces = emptyList(); plot = emptyList(); grounds = emptyList(); pooled = emptyList(); earth = null
+        house = emptyList(); terraces = emptyList(); plot = emptyList(); grounds = emptyList(); pooled = emptyList(); soft = emptyList(); earth = null
         scenery = null; estate = null
         making?.drop()
         making = null; mapOf = null; plan = null
         wetness.clear()
+        mud.clear()
         written = false
         rings = -1f
     }

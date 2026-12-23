@@ -1,30 +1,50 @@
-// Earth: the plot before its garden, the pit, the heap beside it and the clods lying about (`presentation.BuildSite`).
+// The ground of the plot: bare earth before there is a garden, and the lawn after (OWNER, 1418: "dopracuj ziemię i trawę,
+// bo słabo wygląda, i ziemia przy deszczu … bardziej jak błoto"). One source, compiled twice (tools/compile-materials.sh):
+//   soil           the building site with its pit, heap and clods (`presentation.BuildSite`)
+//   lawn (-DLAWN)  the garden's lawn to its brow and over it (`SceneryShapes.base`), with earth where it is worn through
 //
-// The relief is a small tiling picture of clumps made in code (`presentation.SiteTextures`: slopes, height, tone), laid
-// from above on level ground and along the face on the walls of the pit. Level ground is graded and trodden: the clumps
-// are pressed flat into it and only grit, pebbles and damp patches are left to see. No normal maps from files, no UVs, one draw for the ground with everything on it.
+// Two painted tiles (`presentation.GroundTextures`: r, g the slope of what lies on top, b its height, a its tone) and
+// one picture of what happened to this plot (`presentation.GroundMap`). No UVs, no maps from files, no pass of its own,
+// one draw. A tile is laid twice, turned, and the higher of the two lies on top, so no row of the same stone is ever seen.
 //
-//   color    = grass (a tuft), loose (1: not trodden — pit, heap, clods), light that reaches the point, its own tone
-//   frame    = the ground's height; the rest is unused
-//   lawn     = 0 bare earth … 1 the grass of the look: a pit dug in a finished garden
-//   hue      = the look's own hand on it: warmer in a storybook, lifted at night so the plot does not vanish
-//   plain    = a colour of the look and how far the earth takes it: 1 in the looks that draw no materials
+//   color    = grass (a tuft), loose (1: not trodden — pit, heap, clods), light that reaches the point, its own tone (soil)
+//   frame    = the ground's height; the rest is unused (soil)
+//   lawn     = 0 bare earth … 1 the grass of the look: a pit dug in a finished garden (soil)
+//   grass    = the colour of the lawn in this look; w = how much of a real lawn is drawn into it (0: one flat colour)
+//   hue      = the look's own hand on it: warmer in a storybook, lifted at night so the plot does not vanish (soil)
+//   plain    = a colour of the look and how far the earth takes it: 1 in the looks that draw no materials (soil)
+//   wet      = the film of rain on it, there in seconds; mud = how far it has soaked in, which takes minutes (`presentation.Mud`)
 material {
-    name : soil,
+    name : ${NAME},
     shadingModel : lit,
     blending : opaque,
     culling : back,
-    requires : [ tangents, color ],
+    requires : [ ${REQUIRES} ],
     parameters : [
-        { type : sampler2d, name : clumps },
+        { type : sampler2d, name : earth },
+        { type : sampler2d, name : turf },
+        { type : sampler2d, name : land },
+        // Where the picture of the plot lies: west, rear, 1 / width, 1 / depth.
+        { type : float4, name : landPlan },
+        { type : float4, name : grass },
+        { type : float, name : mud },
+        // As in `technical`: how wet, how much darker that is, how rough it leaves it; how bright the sky is it throws back.
+        { type : float4, name : wet },
+        { type : float, name : wetLight },
+        { type : float4, name : stylize },
+        // The pools of light under the fence's posts, one lookup for all of them. The lawn's alone, as is the storybook.
+        { type : sampler2d, name : facadeLight },
+        { type : float4, name : facadeProjection },
+        { type : float3, name : lampColour },
+        { type : float, name : postRadius },
         { type : float4, name : frame },
-        { type : float3, name : grass },
         { type : float4, name : plain },
         { type : float, name : lawn },
-        { type : float, name : snow },
         { type : float3, name : hue },
-        // How wet the ground is, and the water standing on it (`puddle.glsl`).
-        { type : float, name : wet },
+        // Which way the drive runs: the lugs of a tyre lie across it.
+        { type : float2, name : lane },
+        { type : float, name : snow },
+        // The water standing on it (`puddle.glsl`).
         { type : float4, name : pool },
         { type : float4, name : basinPlan },
         { type : sampler2d, name : basin }
@@ -33,105 +53,361 @@ material {
 
 fragment {
 #include "puddle.glsl"
+#include "turf.glsl"
+    const float EARTH = 0.47619;
+    const float TURF = 0.95238;
+
+    /** Which of two tiles lies on top: the higher one, and over broad patches the one whose turn it is. */
+    float over(float whose, float a, float b) { return clamp((whose - 0.5) * 5.0 + (b - a) * 1.6 + 0.5, 0.0, 1.0); }
+
+    /** A boot pressed into soft ground: how deep here (x) and its slope (yz). One cell, one print, at a place and a turn of its own. */
+    vec3 prints(highp vec2 q, float often, float rough) {
+        highp vec2 cell = floor(q / 0.62);
+        float h = ringHash(cell + 17.0);
+        if (h > often) return vec3(0.0);
+        vec2 d = (fract(q / 0.62) - 0.5 - 0.22 * (vec2(ringHash(cell + 3.0), ringHash(cell + 9.0)) - 0.5)) * 0.62;
+        // Those who walked here went more or less the same way.
+        float turn = (ringNoise(q * 0.31 + 91.0) * 2.2 + 0.12 * ringHash(cell + 5.0) + step(0.5, ringHash(cell + 23.0)) * 0.5) * 6.2832;
+        vec2 along = vec2(cos(turn), sin(turn));
+        vec2 b = vec2(dot(d, along), dot(d, vec2(-along.y, along.x)));
+        // One sole: broad at the ball, narrow under the arch, round at the heel.
+        float half_ = 0.031 + 0.017 * smoothstep(-0.045, 0.035, b.x) + 0.007 * smoothstep(-0.045, -0.095, b.x);
+        vec2 s = vec2(b.x / 0.142, b.y / half_);
+        float r = (s.x * s.x * s.x * s.x + s.y * s.y) * (0.62 + 0.76 * rough);
+        if (r > 2.2) return vec3(0.0);
+        vec2 way = vec2(2.0 * s.x * s.x * s.x / 0.142, s.y / half_);
+        // A flat floor, a steep side and a low rim of what was pushed out.
+        float inside = 1.0 - smoothstep(0.62, 1.15, r);
+        float side = smoothstep(0.55, 0.9, r) * (1.0 - smoothstep(0.95, 1.3, r));
+        float rim = smoothstep(1.0, 1.35, r) * (1.0 - smoothstep(1.4, 2.2, r));
+        way = way / max(length(way), 1e-3) * (0.34 * side - 0.05 * rim);
+        return vec3(inside, along * way.x + vec2(-along.y, along.x) * way.y);
+    }
+
     void material(inout MaterialInputs material) {
         highp vec3 p = getUserWorldPosition();
+        highp vec2 g = p.xz;
         vec3 n = normalize(getWorldGeometricNormalVector());
-        vec4 mark = getColor();
+        vec3 eye = getWorldViewVector();
         float level = smoothstep(0.45, 0.8, n.y);
-        vec3 side;
+        // Metres to a pixel: each detail goes before it can glitter.
+        float pixel = max(fwidth(p.x), fwidth(p.z));
+        float near = 1.0 - smoothstep(0.012, 0.060, pixel);
+        float middle = 1.0 - smoothstep(0.05, 0.22, pixel);
+        // Broad patches, from a stride to the width of a garden, never a pattern.
+        float patchy = patches(g);
+        float broad = plains(g);
+        float vast = vastly(g);
+        // A face is laid from the two sides it can look to, so the picture never winds round a corner of the pit or the brow.
+        float sideways = smoothstep(0.35, 0.65, abs(n.x) / max(abs(n.x) + abs(n.z), 1e-3));
+        vec3 side = mix(vec3(1.0, 0.0, 0.0), vec3(0.0, 0.0, 1.0), sideways);
+        highp vec2 face = mix(p.xy + 0.37, p.zy + 0.71, step(0.5, sideways));
+        highp vec4 land = texture(materialParams_land, (g - materialParams.landPlan.xy) * materialParams.landPlan.zw);
 
-        const float TILE = 0.3125;
-        vec4 top = texture(materialParams_clumps, p.xz * TILE);
-        // A face is laid from the two sides it can look to, so the picture never winds round a corner of the pit.
-        float turned = smoothstep(0.35, 0.65, abs(n.x) / max(abs(n.x) + abs(n.z), 1e-3));
-        vec4 wall = mix(texture(materialParams_clumps, p.xy * TILE + 0.37), texture(materialParams_clumps, p.zy * TILE + 0.71), turned);
-        side = mix(vec3(1.0, 0.0, 0.0), vec3(0.0, 0.0, 1.0), turned);
-        vec4 c = mix(wall, top, level);
-        // Far apart and turned, so the tile never shows: damp and dry ground.
-        vec4 wide = texture(materialParams_clumps, vec2(p.x * 0.8 - p.z * 0.6, p.x * 0.6 + p.z * 0.8) * 0.043);
-        vec4 wider = texture(materialParams_clumps, vec2(p.x * 0.6 + p.z * 0.8, p.z * 0.6 - p.x * 0.8) * 0.019 + 0.21);
-        float macro = clamp(0.5 + (wide.b - 0.5) * 0.9 + (wider.b - 0.5) * 1.1, 0.0, 1.0);
-
-        // Graded by a digger and walked over: even, with grit in it. The grit is fine, so it goes before it can shimmer.
-        float bare = level * (1.0 - mark.g) * (1.0 - materialParams.lawn);
-        vec4 grit = texture(materialParams_clumps, vec2(p.x * 0.6 - p.z * 0.8, p.x * 0.8 + p.z * 0.6) * 1.37);
-        float near = 1.0 - smoothstep(0.012, 0.07, max(fwidth(p.x), fwidth(p.z)));
-        float height = mix(c.b, 0.66 + (c.b - 0.5) * 0.20 + (grit.b - 0.5) * 0.22 * near, bare);
-
-        vec2 s = (c.rg - 0.5) * 2.0;
-        vec3 slope = mix(side * s.x + vec3(0.0, s.y, 0.0), vec3(s.x, 0.0, s.y), level) * 1.15 * (1.0 - 0.84 * bare);
-        slope.xz += (grit.rg - 0.5) * 0.62 * bare * near + (wide.rg - 0.5) * 0.16 * bare;
-
-        // What the ground is made of, from the top down: dark topsoil, warm clay, sand with stones.
-        float deep = materialParams.frame.x - p.y + (macro - 0.5) * 0.34 + (c.b - 0.5) * 0.10;
-        vec3 dark = vec3(0.092, 0.056, 0.035);
-        vec3 crumb = vec3(0.285, 0.180, 0.105);
-        vec3 earth = mix(dark, crumb, smoothstep(0.12, 0.92, height)) * (0.74 + 0.52 * macro);
-        vec3 trodden = mix(vec3(0.196, 0.128, 0.078), vec3(0.300, 0.204, 0.125), smoothstep(0.05, 0.95, macro * 0.75 + c.b * 0.25));
-        trodden *= 0.90 + 0.20 * mix(0.5, grit.b, near);
-        trodden = mix(trodden, vec3(0.43, 0.385, 0.33), 0.55 * near * smoothstep(0.90, 0.97, grit.a));
-        earth = mix(earth, trodden, bare);
-        vec3 clay = mix(vec3(0.215, 0.108, 0.050), vec3(0.44, 0.245, 0.125), smoothstep(0.1, 0.9, c.b));
-        vec3 sand = mix(vec3(0.33, 0.225, 0.130), vec3(0.56, 0.405, 0.255), smoothstep(0.1, 0.85, c.b));
-        float stone = smoothstep(0.76, 0.86, c.a) * smoothstep(0.9, 1.2, deep);
-        sand = mix(sand, vec3(0.40, 0.375, 0.34), stone);
-        // Only a cut shows the layers; the side of the plot, over the island's rock, is topsoil all the way down.
-        float inClay = smoothstep(0.30, 0.42, deep) * mark.g;
-        float inSand = smoothstep(1.02, 1.24, deep) * mark.g;
-        // The bands are laid, not blended: a darker line where one lies on the other.
-        float seam = max(1.0 - abs(deep - 0.36) / 0.055, 1.0 - abs(deep - 1.13) / 0.075);
-        vec3 base = mix(mix(earth, clay, inClay), sand, inSand) * (1.0 - 0.28 * max(seam, 0.0) * mark.g);
-        // The floor of the pit is trodden flat.
-        float floor_ = level * mark.g * smoothstep(1.7, 1.9, deep);
-        base = mix(base, mix(vec3(0.36, 0.255, 0.155), vec3(0.50, 0.375, 0.245), macro) * (0.90 + 0.20 * c.b), floor_ * 0.8);
-        slope *= 1.0 - 0.72 * floor_;
-        base *= (0.78 + 0.44 * mark.a) * mix(1.0, 0.62 + 0.38 * mark.b, 0.85);
-        // Dug earth has some of the clay in it.
-        base = mix(base, base * vec3(1.22, 1.06, 0.92) + vec3(0.022, 0.011, 0.004), mark.g * (1.0 - inClay) * 0.75);
-
-        // Rain stands in the low corner of the pit, and in the hollows a graded plot still has.
-        float low =
-            floor_ * smoothstep(0.23, 0.18, macro + (c.b - 0.5) * 0.05);
-        low = clamp(low, 0.0, 1.0) * (1.0 - materialParams.snow) * smoothstep(0.2, 0.8, materialParams.wet);
-        float damp = clamp(low * 2.0, 0.0, 1.0);
-        vec2 bend = vec2(0.0);
-        vec4 mirror = vec4(vec3(0.0), 1.0);
-        if (materialParams.pool.x > 0.0 && bare > 0.5) {
-            float deep = texture(materialParams_basin, (p.xz - materialParams.basinPlan.xy) * materialParams.basinPlan.zw).r;
-            vec2 stands = standing(deep, materialParams.pool.x, (c.b - 0.5) * 0.06 + (grit.b - 0.5) * 0.02 * near);
-            low = max(low, stands.x);
-            damp = max(damp, stands.y * 0.8);
-        }
-        if (low > 0.01 && materialParams.pool.z > 0.0) bend = rings(p.xz, materialParams.pool.y, materialParams.pool.z, max(fwidth(p.x), fwidth(p.z))) * 0.26 * low;
-        if (low > 0.01) mirror = mirrored(p, materialParams.frame.x, bend, materialParams.pool.w * vec3(0.90, 1.0, 1.10), materialParams.pool.y);
-        damp = max(damp, materialParams.wet * smoothstep(-0.1, 0.5, n.y) * (0.45 + 0.45 * macro) * (1.0 - materialParams.snow));
-        base *= 1.0 - 0.55 * damp;
-        slope *= 1.0 - low;
-        slope.xz += bend;
-        // Muddy water: brown where it is shallow, dark where it is not.
-        base = mix(base, base * 0.25 + vec3(0.28, 0.275, 0.26) * mirror.a, low);
-
-        vec3 turf = materialParams.grass * (0.80 + 0.40 * c.b) * (0.9 + 0.2 * macro);
+#if defined(LAWN)
+        const float loose_ = 0.0;
+        float film = materialParams.wet.x;
+        float lawn = 1.0;
+        vec4 mark = vec4(0.0, 0.0, 1.0, 0.5);
+        float ground = p.y;
+        vec3 plainly = vec3(0.0);
+#else
+        vec4 mark = getColor();
+        float loose_ = mark.g;
+        float film = materialParams.wet.x;
         float lawn = level * (1.0 - mark.g) * materialParams.lawn;
-        base = mix(base, turf, lawn);
-        slope *= 1.0 - 0.6 * lawn;
-        vec3 blade = mix(vec3(0.10, 0.17, 0.035), vec3(0.27, 0.38, 0.085), mark.b * 0.6 + macro * 0.4);
+        float ground = materialParams.frame.x;
+#endif
+        float dry = 1.0 - materialParams.snow;
+        film *= dry;
+        float soak = materialParams.mud * dry * smoothstep(-0.1, 0.5, n.y);
+
+        // ------------------------------------------------------------------------------------------------ the grass
+        vec3 base = vec3(0.0);
+        vec3 slope = vec3(0.0);
+        float rough = 0.96;
+        float shine = 0.32;
+        float open = 1.0;
+        vec3 glow = vec3(0.0);
+        float low = 0.0;
+        float metal = 0.0;
+        // How much of the earth shows here: all of it on the site, the worn places on a lawn.
+        float bare = 1.0 - lawn;
+        vec4 t = vec4(0.5);
+        if (lawn > 0.0) {
+            vec4 a = texture(materialParams_turf, level > 0.5 ? g * TURF : face * vec2(1.3, 0.55) * TURF);
+            vec4 b = texture(materialParams_turf, turned(g) * TURF * 0.77 + 0.19);
+            b.rg = unturned(b.rg - 0.5) + 0.5;
+            t = mix(a, b, level > 0.5 ? over(patchy, a.b, b.b) : 0.0);
+            // Bunches a hand wide, from the same picture seen as if from far above.
+            vec4 bunch = texture(materialParams_turf, turned(g + 5.0) * TURF * 0.115, 1.0);
+            float tall = land.g;
+            // Worn through: the earth shows between the blades first, the longest stand to the last.
+            bare = max(bare, clamp((land.r * 1.25 - 0.30 + 0.22 * (patchy - 0.5) - 0.62 * (t.b - 0.45) - 0.25 * (bunch.b - 0.5)) * 2.6, 0.0, 1.0) * land.b * level);
+            float thin = smoothstep(0.05, 0.7, land.r);
+            // Seen flat along the ground only the tips are left to see; from above one looks down between them.
+            float flatly = 1.0 - clamp(abs(eye.y), 0.0, 1.0);
+            float h = mix(t.b, 0.82, 0.55 * flatly * flatly);
+            h = mix(0.56 + 0.16 * flatly * flatly, h, mix(0.30, 1.0, middle));
+            h = clamp(h + (bunch.b - 0.62) * 0.20, 0.0, 1.0);
+            vec3 blade = materialParams.grass.rgb;
+            vec3 leaf = blade * mix(vec3(0.44, 0.52, 0.40), vec3(1.26, 1.22, 1.06), smoothstep(0.10, 0.95, h));
+            // Every blade its own green, and one in twenty withered.
+            float own = mix(0.42, t.a, mix(0.25, 1.0, near));
+            leaf *= mix(vec3(0.86, 1.02, 1.04), vec3(1.20, 1.04, 0.80), own);
+            leaf = mix(leaf, vec3(0.36, 0.29, 0.13) * (0.4 + 0.8 * h), smoothstep(0.86, 0.93, t.a) * 0.75);
+            // Where it has more to drink it is deep and cool, where it has less it is light and dry; most of all over the brow and where it is walked on.
+            float thirst = thirsty(patchy, broad, vast);
+            leaf *= greens(thirst);
+            leaf = mix(leaf, vec3(dot(leaf, vec3(0.45, 0.50, 0.05))) * vec3(1.22, 1.02, 0.52), clamp(0.50 * thin + 0.42 * (1.0 - level) + 0.30 * smoothstep(0.72, 0.95, thirst), 0.0, 0.85));
+            // Clover: rounder, darker and greyer leaves in patches of their own, with white heads in the largest of them.
+            float clover = smoothstep(0.58, 0.80, ringNoise(g * 0.47 + 71.0) + 0.16 * (bunch.a - 0.4)) * (1.0 - thin) * level;
+            if (clover > 0.01) {
+                vec4 round_ = texture(materialParams_earth, g * EARTH * 1.9 + 0.13);
+                vec3 trefoil = blade * mix(vec3(0.48, 0.66, 0.50), vec3(0.98, 1.18, 0.96), smoothstep(0.15, 0.75, round_.b)) * (0.86 + 0.28 * round_.a);
+                leaf = mix(leaf, mix(blade * vec3(0.84, 1.00, 0.84), trefoil, middle), 0.62 * clover);
+                h = mix(h, round_.b, clover * near);
+            }
+            // A mower goes up and comes back: the grass lies away from one and towards the next. Hardly a stripe, and it wanders.
+            leaf *= 1.0 + mown(g, patchy, vast, eye) * (1.0 - 0.8 * tall) * (1.0 - thin) * level;
+            leaf *= against(eye, h);
+            // Uncut grass in the lee of a wall or a post: deeper, and it keeps the sky out at its foot.
+            leaf *= mix(vec3(1.0), vec3(0.70, 0.79, 0.70), tall * (0.55 + 0.35 * (1.0 - h)));
+            // A daisy here and there, gone to a paler green before it is smaller than a pixel.
+            float meadow = smoothstep(0.60, 0.74, ringNoise(turned(g) * 0.36 + 53.0)) * (1.0 - thin) * (1.0 - tall) * level;
+            if (meadow > 0.02) {
+                highp vec2 q = g * 5.3;
+                highp vec2 cell = floor(q);
+                vec2 d = (fract(q) - 0.25 - 0.5 * vec2(ringHash(cell + 41.0), ringHash(cell + 83.0))) / 5.3;
+                float r = length(d) * (1.0 + 0.16 * sin(atan(d.y, d.x) * 9.0));
+                float on = step(ringHash(cell + 29.0), 0.16 * meadow);
+                float soft = max(pixel, 0.0012);
+                float head = on * (1.0 - smoothstep(0.0125 - soft, 0.0125 + soft, r)) * clamp(0.025 / pixel, 0.0, 1.0);
+                float heart = 1.0 - smoothstep(0.0045 - soft, 0.0045 + soft, r);
+                leaf = mix(leaf, mix(vec3(0.74, 0.75, 0.70), vec3(0.72, 0.48, 0.05), heart * near), head);
+            }
+            // Dew's bigger sister: wet grass is deeper in colour, and each blade holds a line of light.
+            leaf *= mix(vec3(1.0), vec3(0.66, 0.74, 0.62), film);
+            vec3 lean = vec3(t.r - 0.5, 0.0, t.g - 0.5) * 1.1 * mix(0.10, 1.0, near) + vec3(bunch.r - 0.5, 0.0, bunch.g - 0.5) * 0.45 * middle;
+            lean = mix(side * (t.r - 0.5) + vec3(0.0, t.g - 0.5, 0.0), lean, level);
+            float real = materialParams.grass.w;
+            base = mix(blade, leaf, real);
+            slope = lean * real;
+            rough = mix(0.92, mix(0.86, 0.46, film), real);
+            shine = mix(0.20, mix(0.30, 0.42, film), real);
+            open = mix(1.0, mix(0.60, 1.0, h) * (1.0 - 0.45 * tall), real);
+#if defined(LAWN)
+            if (film > 0.0) {
+                // Drops on the tips, only where one can see a drop, and the pale sky along the whole lawn.
+                highp vec2 q = g * 41.0 + t.rg * 0.6;
+                float drop = step(0.955, ringHash(floor(q))) * (1.0 - smoothstep(0.10, 0.30, length(fract(q) - 0.5))) * smoothstep(0.55, 0.8, t.b);
+                float sheen = pow(flatly, 5.0) * (0.35 + 0.65 * h) * (0.7 + 0.6 * broad);
+                glow += materialParams.wetLight * film * real * (1.1 * drop * near * (1.0 - tall) + 0.13 * sheen) * vec3(0.94, 1.0, 1.02);
+            }
+#endif
+        }
+
+        // ------------------------------------------------------------------------------------------------ the earth
+        if (bare > 0.004) {
+            vec4 a = texture(materialParams_earth, level > 0.5 ? g * EARTH : face * EARTH);
+            vec4 b = texture(materialParams_earth, turned(g) * EARTH * 0.71 + 0.41);
+            b.rg = unturned(b.rg - 0.5) + 0.5;
+            vec4 c = mix(a, b, level * over(patchy, a.b, b.b));
+            // The same picture four times as large: clods and the hollows between them. And a finer one for grit.
+            vec4 clod = texture(materialParams_earth, turned(g + 9.0) * EARTH * 0.23);
+            clod.rg = unturned(clod.rg - 0.5) + 0.5;
+            vec4 grit = texture(materialParams_earth, g * EARTH * 3.1 + 0.27);
+            float rut = 0.0;
+            vec3 press = vec3(0.0);
+            float lies = 0.0;
+            float tread = 0.0;
+#if !defined(LAWN)
+            if (level > 0.5 && loose_ < 0.5) {
+                // The lie of the land and its slope: ruts, channels, shoulders (`GroundMap`), and prints between them.
+                highp vec2 texel = vec2(1.0 / 512.0);
+                highp vec2 uv = (g - materialParams.landPlan.xy) * materialParams.landPlan.zw;
+                vec2 way = vec2(texture(materialParams_land, uv + vec2(texel.x, 0.0)).a - texture(materialParams_land, uv - vec2(texel.x, 0.0)).a,
+                                texture(materialParams_land, uv + vec2(0.0, texel.y)).a - texture(materialParams_land, uv - vec2(0.0, texel.y)).a);
+                lies = (0.6 - land.a) * 0.22;
+                rut = smoothstep(0.022, 0.050, lies);
+                way *= 0.22 * 0.5 / texel * materialParams.landPlan.zw;
+                press.xz = way * 1.25;
+                float track = smoothstep(0.034, 0.052, lies) * near;
+                if (track > 0.01) {
+                    // The lugs of a tyre, worn and half filled.
+                    vec2 q = vec2(dot(g, materialParams.lane), dot(g, vec2(-materialParams.lane.y, materialParams.lane.x)));
+                    float lug = sin((q.x + 0.7 * abs(fract(q.y * 4.3) - 0.5) / 4.3 * 2.0) * 72.0);
+                    press.xz += materialParams.lane * lug * 0.24 * track * (0.4 + 0.6 * patchy);
+                }
+                vec3 foot = prints(g, 0.40 * smoothstep(0.40, 0.60, broad), c.b) * near * (1.0 - rut);
+                press.xz -= foot.yz * (1.0 - 0.75 * soak);
+                lies += 0.020 * foot.x;
+                tread = foot.x;
+            }
+#endif
+            // Trodden here, dug over and lying loose there.
+            float loose = clamp(max(loose_, smoothstep(0.50, 0.72, broad * 0.6 + vast * 0.4 + (clod.b - 0.5) * 0.24) * (1.0 - rut)), 0.0, 1.0);
+            // Soft ground runs together: it fills from the hollows up, and what stood out sinks in.
+            float drink = soak * (1.0 + 0.25 * (vast - 0.5));
+            float soft = smoothstep(0.30, 0.85, drink + lies * 5.0 - 0.10 * loose);
+            float high = mix(0.62 + (c.b - 0.5) * 0.55, c.b * 0.62 + clod.b * 0.38, loose) + (grit.b - 0.5) * 0.10 * near;
+            vec3 rub = mix(side * (c.r - 0.5) + vec3(0.0, c.g - 0.5, 0.0), vec3(c.r - 0.5, 0.0, c.g - 0.5), level) * 2.5 * mix(0.40, 0.70, loose);
+            rub += vec3(clod.r - 0.5, 0.0, clod.g - 0.5) * 2.5 * mix(0.14, 0.40, loose) * level * middle;
+            rub.xz += (grit.rg - 0.5) * 0.8 * near * level;
+            rub *= 1.0 - 0.62 * soft;
+
+            // Trodden ground is pale and dusty, dug ground dark and warm with black between the crumbs.
+            vec3 pale = mix(vec3(0.222, 0.158, 0.102), vec3(0.330, 0.250, 0.172), clamp(0.5 + (vast - 0.5) * 0.9 + (patchy - 0.5) * 0.6, 0.0, 1.0));
+            pale *= mix(0.62, 1.12, smoothstep(0.25, 0.78, high));
+            vec3 dug = mix(vec3(0.100, 0.066, 0.041), mix(vec3(0.180, 0.121, 0.074), vec3(0.240, 0.168, 0.108), c.a), smoothstep(0.16, 0.74, high));
+            dug *= 0.84 + 0.36 * patchy;
+            vec3 soil = mix(pale * (0.84 + 0.32 * c.a), dug, loose);
+            // Stones: grey and sandy, washed clean by the rain while the earth round them goes dark.
+            float stone = smoothstep(0.80, 0.86, c.a) * mix(1.0, 0.75, loose);
+            vec3 flint = mix(vec3(0.27, 0.235, 0.19), vec3(0.42, 0.39, 0.345), clamp((c.a - 0.84) * 6.0, 0.0, 1.0));
+            soil = mix(soil, flint, stone * (1.0 - 0.6 * soft));
+            soil *= (1.0 - 0.20 * rut) * (1.0 - 0.30 * tread);
+
+#if !defined(LAWN)
+            // What the ground is made of, from the top down: dark topsoil, warm clay, sand with stones.
+            float macro = clamp(0.5 + (broad - 0.5) * 0.9 + (vast - 0.5) * 0.7, 0.0, 1.0);
+            float deep = materialParams.frame.x - p.y + (macro - 0.5) * 0.34 + (c.b - 0.5) * 0.10;
+            vec3 clay = mix(vec3(0.215, 0.108, 0.050), vec3(0.42, 0.240, 0.128), smoothstep(0.1, 0.9, c.b));
+            vec3 sand = mix(vec3(0.33, 0.225, 0.130), vec3(0.54, 0.400, 0.260), smoothstep(0.1, 0.85, c.b));
+            sand = mix(sand, vec3(0.40, 0.375, 0.34), stone * smoothstep(0.9, 1.2, deep));
+            // Only a cut shows the layers; the side of the plot, over the island's rock, is topsoil all the way down.
+            float inClay = smoothstep(0.30, 0.42, deep) * mark.g;
+            float inSand = smoothstep(1.02, 1.24, deep) * mark.g;
+            // The bands are laid, not blended: a darker line where one lies on the other.
+            float seam = max(1.0 - abs(deep - 0.36) / 0.055, 1.0 - abs(deep - 1.13) / 0.075);
+            soil = mix(mix(soil, clay, inClay), sand, inSand) * (1.0 - 0.28 * max(seam, 0.0) * mark.g);
+            // The floor of the pit is trodden flat, and rain stands in its low corner.
+            float floor_ = level * mark.g * smoothstep(1.7, 1.9, deep);
+            soil = mix(soil, mix(vec3(0.36, 0.255, 0.155), vec3(0.50, 0.375, 0.245), macro) * (0.90 + 0.20 * c.b), floor_ * 0.8);
+            rub *= 1.0 - 0.6 * floor_;
+            lies += floor_ * (0.075 * smoothstep(0.30, 0.18, macro + (c.b - 0.5) * 0.05));
+            soil *= (0.78 + 0.44 * mark.a) * mix(1.0, 0.62 + 0.38 * mark.b, 0.85);
+            // Dug earth has some of the clay in it.
+            soil = mix(soil, soil * vec3(1.22, 1.06, 0.92) + vec3(0.022, 0.011, 0.004), mark.g * (1.0 - inClay) * mix(0.10, 0.75, smoothstep(0.02, 0.30, deep)));
+#endif
+
+            // ---- the rain in it. Damp first, all over; then it goes soft from the low places up; then water stands.
+            // Drying turns that round: the crumbs that stand out are pale again while the ruts are still full.
+            float reach = drink * 1.75 - 0.85 * high - 0.05 + lies * 9.0 + 0.22 * (patchy - 0.5);
+            float damp = clamp(max(film * smoothstep(-0.1, 0.5, n.y), smoothstep(-0.05, 0.42, reach) * step(0.001, soak)), 0.0, 1.0);
+            // The slurry between what still stands out: smooth, and it shines.
+            float stands = mix(high, clod.b, 0.45);
+            float slick = smoothstep(0.41, 0.62, drink * 1.12 + lies * 6.0 - 0.80 * stands + 0.30 * (broad - 0.5)) * smoothstep(0.12, 0.45, soak) * smoothstep(0.6, 0.95, n.y);
+            soil *= mix(1.0, 0.44, damp);
+            // Wet earth is not only darker, it is richer.
+            soil = mix(soil, soil * vec3(1.10, 0.97, 0.80), damp);
+            vec3 slurry = vec3(0.100, 0.058, 0.029) * (0.74 + 0.52 * patchy);
+            soil = mix(soil, slurry, slick * 0.72);
+            // It is never flat: it lies in soft swellings, as thick as it is.
+            rub = mix(rub, vec3(clod.r - 0.5, 0.0, clod.g - 0.5) * 1.15 * middle, slick * 0.92);
+            press *= 1.0 - 0.35 * soft;
+
+            float water = 0.0;
+            float rim = 0.0;
+            vec4 mirror = vec4(vec3(0.0), 1.0);
+            vec2 bend = vec2(0.0);
+            if (materialParams.pool.x > 0.0 && level > 0.5) {
+                float hollow = texture(materialParams_basin, (g - materialParams.basinPlan.xy) * materialParams.basinPlan.zw).r;
+                float ragged = (0.5 - high) * 0.10 + (patchy - 0.5) * 0.05;
+                vec2 pondy = standing(hollow, materialParams.pool.x, ragged) * (1.0 - loose_);
+                // And in every rut, print and channel, as high as the ground is full.
+                float brim = mix(0.105, 0.030, materialParams.pool.x) + (high - 0.5) * 0.022;
+                water = max(pondy.x, smoothstep(brim - 0.004, brim + 0.009, lies));
+                rim = max(pondy.y, smoothstep(brim - 0.030, brim, lies));
+            }
+            // Round the water the ground is at its softest, and it slides under it without an edge.
+            slick = max(slick, rim * 0.92 * smoothstep(0.75, 0.35, high - 0.25));
+            soil = mix(soil, slurry, rim * 0.75);
+            rub *= 1.0 - 0.7 * rim;
+            if (water > 0.01) {
+                bend = rings(g, materialParams.pool.y, materialParams.pool.z, pixel) * 0.26 * water * step(0.001, materialParams.pool.z);
+                mirror = mirrored(p, ground, bend, materialParams.pool.w * vec3(0.92, 1.0, 1.06), materialParams.pool.y);
+            }
+            float grazing = 1.0 - clamp(dot(n, eye), 0.0, 1.0);
+            float glance = 0.05 + 0.95 * grazing * grazing * grazing * grazing;
+            // Thick water, the colour of the ground it stands on; the sky lies on it only as one looks along it.
+            vec3 broth = mix(vec3(0.118, 0.073, 0.039), vec3(0.165, 0.110, 0.064), broad);
+            vec3 pond = broth * (0.80 + 0.25 * mirror.a) + vec3(0.215, 0.210, 0.200) * mirror.a * glance;
+            soil = mix(soil, pond, water);
+            rub *= 1.0 - water;
+            press *= 1.0 - water;
+            float shiny = max(slick, water);
+
+            vec3 lean = rub + press + vec3(bend.x, 0.0, bend.y);
+            // What the slurry throws back: the air low over the horizon, broken by every crumb that still stands in it.
+            vec3 bent = normalize(n - lean);
+            vec3 back = reflect(-eye, bent);
+            float facing = 1.0 - clamp(dot(bent, eye), 0.0, 1.0);
+            float air = smoothstep(-0.05, 0.40, back.y) * (0.55 + 0.75 * ringNoise(back.xz * 2.3 / (0.35 + max(back.y, 0.0)) + 7.0));
+            vec3 wetGlow = materialParams.pool.w * vec3(0.92, 0.98, 1.0) * air * (slick * (1.0 - water)) * (0.016 + 0.26 * facing * facing * facing) * vec3(1.0, 0.92, 0.80);
+            wetGlow += materialParams.pool.w * vec3(0.92, 0.98, 1.0) * air * damp * (1.0 - shiny) * 0.10 * facing * facing * facing * facing;
+            wetGlow += mirror.rgb * (0.30 + 0.70 * glance) * water;
+
+            base = mix(base, soil, bare);
+            slope = mix(slope, lean, bare);
+            rough = mix(rough, mix(mix(0.97, 0.58, damp), mix(mix(0.36, 0.58, smoothstep(0.015, 0.08, pixel)), 0.08, water), shiny), bare);
+            shine = mix(shine, mix(mix(0.28, 0.42, damp), mix(0.40, 0.56, water), shiny), bare);
+            open = mix(open, mix(1.0, mix(0.30, 1.0, smoothstep(0.05, 0.62, high)), 0.80 * (1.0 - shiny)) * (0.55 + 0.45 * mark.b) * (1.0 - 0.25 * rut * (1.0 - water)), bare);
+            glow = mix(glow, wetGlow, bare);
+        }
+#if defined(LAWN)
+        // Water between the blades, only where the ground lies low: grass stands in it, and it is as brown as the earth below.
+        if (materialParams.pool.x > 0.0 && level > 0.5 && bare < 0.99 && materialParams.grass.w > 0.0) {
+            float hollow = texture(materialParams_basin, (g - materialParams.basinPlan.xy) * materialParams.basinPlan.zw).r;
+            float in_ = smoothstep(0.60, 0.86, hollow + 0.08 * (patchy - 0.5) + 0.16 * (materialParams.pool.x - 1.0));
+            float water = in_ * smoothstep(0.80, 0.42, t.b * mix(0.55, 1.0, near) - 0.45 * in_ + 0.16) * (1.0 - bare) * dry;
+            if (water > 0.01) {
+                vec2 bend = rings(g, materialParams.pool.y, materialParams.pool.z, pixel) * 0.24 * step(0.001, materialParams.pool.z);
+                vec4 mirror = mirrored(p, ground, bend, materialParams.pool.w * vec3(0.92, 1.0, 1.06), materialParams.pool.y);
+                float grazing = 1.0 - clamp(eye.y, 0.0, 1.0);
+                float glance = 0.12 + 0.88 * grazing * grazing * grazing;
+                base = mix(base, vec3(0.085, 0.080, 0.045) + vec3(0.25, 0.27, 0.28) * mirror.a * glance, water);
+                glow = mix(glow, mirror.rgb * glance, water);
+                slope = mix(slope, vec3(bend.x, 0.0, bend.y), water);
+                rough = mix(rough, 0.08, water);
+                shine = mix(shine, 0.60, water);
+                open = mix(open, 1.0, water);
+            }
+        }
+        // The lamps on the posts: one distance for the whole fence, with a soft edge.
+        if (materialParams.postRadius > 0.0) {
+            float d = texture(materialParams_facadeLight, (g - materialParams.facadeProjection.xy) * materialParams.facadeProjection.zw).r / materialParams.postRadius;
+            float light = (1.0 - smoothstep(0.10, 1.0, d)) / (1.0 + 2.8 * d * d);
+            // On its own colour, so blades and earth keep their drawing in it.
+            vec3 seen = base / max(dot(materialParams.grass.rgb, vec3(0.3, 0.6, 0.1)), 0.02);
+            glow += materialParams.lampColour * (0.17 * light * max(0.0, n.y)) * mix(vec3(1.0), clamp(seen, 0.0, 2.2), 0.8 * materialParams.grass.w);
+        }
+        vec4 st = materialParams.stylize;
+        if (st.x > 0.0) {
+            // The storybook's painted light, as on the house (`technical`): cooler and darker at the foot, and a warm rim.
+            base *= (1.0 - 0.20 * st.x) * mix(vec3(1.0), vec3(0.86, 0.88, 1.06), st.x);
+            base *= 1.0 + st.z * (0.6 * patchy + 0.4 * broad - 0.5) * 2.0;
+            float rim = 1.0 - clamp(abs(dot(n, eye)), 0.0, 1.0);
+            glow += rim * rim * rim * st.y * vec3(1.2, 0.95, 0.65);
+        }
+        vec3 bent = normalize(n - (slope - n * dot(slope, n)));
+#else
+        vec3 blade = mix(vec3(0.10, 0.17, 0.035), vec3(0.27, 0.38, 0.085), mark.b * 0.6 + broad * 0.4);
         base = mix(base, blade, mark.r);
         slope *= 1.0 - mark.r;
-
-        float white = materialParams.snow * smoothstep(0.25, 0.7, n.y) * smoothstep(0.75, 0.35, height * (1.0 - 0.5 * mark.b));
+        float white = materialParams.snow * smoothstep(0.25, 0.7, n.y) * smoothstep(0.95, 0.35, 0.5 * open);
         base = mix(base, vec3(0.78, 0.83, 0.90), white * 0.92);
         base *= materialParams.hue;
-        base = mix(base, materialParams.plain.rgb * (0.72 + 0.5 * c.b) * (0.7 + 0.3 * mark.b), materialParams.plain.a);
-
+        base = mix(base, materialParams.plain.rgb * (0.72 + 0.5 * open) * (0.7 + 0.3 * mark.b), materialParams.plain.a);
         vec3 bent = normalize(n - (slope - n * dot(slope, n)) * (1.0 - 0.6 * materialParams.plain.a));
+#endif
         material.normal = normalize(bent * getWorldTangentFrame());
         prepareMaterial(material);
         material.baseColor = vec4(base, 1.0);
-        material.roughness = mix(mix(0.96, 0.55, damp), 0.08, low);
-        material.metallic = 0.72 * low;
-        material.emissive = vec4(mirror.rgb * (0.75 * low), 0.0);
-        material.reflectance = mix(mix(0.32, 0.5, damp), 0.95, low);
-        material.ambientOcclusion = mix(1.0, 0.45 + 0.55 * height, 0.55 * (1.0 - low)) * (0.55 + 0.45 * mark.b);
+        material.roughness = rough;
+        material.metallic = metal;
+        material.reflectance = shine;
+        material.ambientOcclusion = open;
+        material.emissive = vec4(glow, 0.0);
     }
 }

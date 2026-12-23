@@ -64,6 +64,12 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
     lateinit var site: BuildSite
         private set
 
+    /** What happened to this ground, and the grass no mower reaches: null for a garden put together by hand. */
+    var land: GroundMap? = null
+        private set
+    var fringe: Turf.Blades? = null
+        private set
+
     /** The fence has risen once. Going back to this plot shows it standing, without the assembly wave. */
     var built = false
 
@@ -149,6 +155,8 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
             PlantShapes.warm(result.plants.plants)
             result.packed = Packed(result)
             result.scenery.items.forEach { item -> item.meshes.forEach { it.tangents } }
+            GroundTextures.warm()
+            result.land = GroundMap(scene, spec, base, result.posts, result.swing).also { result.fringe = Turf.fringe(it, base.groundY) }
             result.site = BuildSite.of(scene, spec, base)
             result.postField = PostField(spec, result.scenery.centreX, result.scenery.centreZ, result.posts)
             return result

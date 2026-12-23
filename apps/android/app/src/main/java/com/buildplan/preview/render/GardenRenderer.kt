@@ -12,6 +12,7 @@ import com.google.android.filament.TextureSampler
 import java.nio.ByteBuffer
 import com.google.android.filament.Engine
 import com.google.android.filament.Material
+import com.google.android.filament.MaterialInstance
 import com.google.android.filament.Scene
 
 /** A gate has been set in motion: the car's or the garden's own, which way, and where it stands. */
@@ -90,7 +91,7 @@ internal class GardenRenderer(
     internal val gate = batch(garden.packed.gate, 0.055f, 0.075f, 0.09f, 0.46f)?.let { Leaf(it, 1650f) { u, out -> this.garden.placeGate(u, out) } }
     internal val wicket = batch(garden.packed.wicket, 0.055f, 0.075f, 0.09f, 0.46f)?.let { Leaf(it, 900f) { u, out -> this.garden.placeWicket(u, out) } }
     private val leaves = listOfNotNull(gate, wicket)
-    private val receivers = scenery?.groundReceivers().orEmpty() + listOfNotNull(drive?.instance)
+    private var receivers = scenery?.groundReceivers().orEmpty() + listOfNotNull(drive?.instance)
     private val field = Texture.Builder().width(PostField.SIZE).height(PostField.SIZE).levels(1)
         .sampler(Texture.Sampler.SAMPLER_2D).format(Texture.InternalFormat.R8).build(engine)
     private var gardenPower = -1
@@ -115,13 +116,23 @@ internal class GardenRenderer(
         val data = ByteBuffer.allocateDirect(map.pixels.size)
         data.put(map.pixels).rewind()
         field.setImage(engine, 0, Texture.PixelBufferDescriptor(data, Texture.Format.R, Texture.Type.UBYTE))
+        receivers.forEach(::map)
+    }
+
+    /** These ground materials never receive facade lighting. Reuse its sampler slot for distance. */
+    private fun map(target: MaterialInstance) {
         val sampler = TextureSampler(TextureSampler.MinFilter.LINEAR, TextureSampler.MagFilter.LINEAR,
             TextureSampler.WrapMode.CLAMP_TO_EDGE)
-        // These ground materials never receive facade lighting. Reuse its sampler slot for distance.
-        for (target in receivers) {
-            target.setParameter("facadeLight", field, sampler)
-            target.setParameter("facadeProjection", map.west, map.rear, map.du, map.dv)
-        }
+        target.setParameter("facadeLight", field, sampler)
+        garden.postField.let { target.setParameter("facadeProjection", it.west, it.rear, it.du, it.dv) }
+    }
+
+    /** The pools of light fall on [more] as well: the grass that stands on this lawn. */
+    fun light(more: List<MaterialInstance>) {
+        more.forEach(::map)
+        receivers = receivers + more
+        // Tells them, and the rest once more, on the next frame.
+        gardenPower = -1
     }
 
     /** What rain falls on, and the drive's own instance, where water stands. */
