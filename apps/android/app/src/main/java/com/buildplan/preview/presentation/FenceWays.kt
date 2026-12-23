@@ -97,9 +97,13 @@ internal class FenceWays private constructor(private val facts: Facts, val plot:
         val b = facts.box
         val far = half + 0.6
         val round = listOf(Vec3(b.max.x + far, 0.0, b.min.z - far), Vec3(b.max.x + far, 0.0, b.max.z + far), Vec3(b.min.x - far, 0.0, b.max.z + far), Vec3(b.min.x - far, 0.0, b.min.z - far))
-        for (r in doubleArrayOf(radius * 1.8, radius)) {
-            val line = WayOut(round, blocked).find(Vec3(from.x, 0.0, from.z), Vec3(from.dx, 0.0, from.dz), end - w.out * short, w.out, r, last)
-            if (line != null) return PathAxis.along(line.map { it + c })
+        // Wide bends where there is room for them, and in a tight yard as tight as the paving can go round. A way that
+        // would go on and on round the house is none: the gate stands, and the owner sees that it is of no use there.
+        val start = Vec3(from.x, 0.0, from.z)
+        val most = (end - start).length * 2.2 + 12
+        for (r in doubleArrayOf(radius * 1.8, radius, half + 0.05)) {
+            val line = WayOut(round, blocked).find(start, Vec3(from.dx, 0.0, from.dz), end - w.out * short, w.out, r, last)
+            if (line != null && WayOut.length(line) < most) return PathAxis.along(line.map { it + c })
         }
         return null
     }

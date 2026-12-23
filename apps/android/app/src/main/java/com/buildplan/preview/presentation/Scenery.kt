@@ -364,29 +364,37 @@ class PathAxis(val startX: Double, val startZ: Double, val dirX: Double, val dir
     }
 
     /** The place [along] metres down the path and [aside] metres across it, in plan. */
-    internal fun at(along: Double, aside: Double = 0.0): com.buildplan.preview.math.Vec3 {
+    internal fun at(along: Double, aside: Double = 0.0): Vec3 {
         val (x, z, dx, dz) = station(along)
-        return com.buildplan.preview.math.Vec3(x + dz * aside, 0.0, z - dx * aside)
+        return Vec3(x + dz * aside, 0.0, z - dx * aside)
     }
 
     /** Which way the path runs there. */
-    internal fun way(along: Double) = station(along).let { com.buildplan.preview.math.Vec3(it[2], 0.0, it[3]) }
+    internal fun way(along: Double) = station(along).let { Vec3(it[2], 0.0, it[3]) }
 
     private fun station(along: Double): DoubleArray {
         val b = bends ?: return doubleArrayOf(startX + dirX * along, startZ + dirZ * along, dirX, dirZ)
         var left = along
+        fun way(i: Int): Vec3? = if (i < 0 || i > b.size - 4) null else Vec3(b[i + 2] - b[i], 0.0, b[i + 3] - b[i + 1]).normalized()
         for (i in 0 until b.size - 3 step 2) {
-            val ex = b[i + 2] - b[i]; val ez = b[i + 3] - b[i + 1]
-            val l = hypot(ex, ez)
-            if (left <= l || i == b.size - 4) return doubleArrayOf(b[i] + ex / l * left, b[i + 1] + ez / l * left, ex / l, ez / l)
-            left -= l
+            val l = hypot(b[i + 2] - b[i], b[i + 3] - b[i + 1])
+            if (left > l && i != b.size - 4) { left -= l; continue }
+            val v = way(i)!!
+            // Turning evenly from one short straight to the next: what is laid across the way has no gaps at the bends.
+            val near = min(BEND, l / 2)
+            val from = way(i - 2)?.takeIf { left < near }; val to = way(i + 2)?.takeIf { left > l - near }
+            val d = if (from != null) ((from + v) * 0.5).let { m -> m + (v - m) * (left.coerceAtLeast(0.0) / near) }.normalized()
+                else if (to != null) ((to + v) * 0.5).let { m -> m + (v - m) * ((l - left).coerceAtLeast(0.0) / near) }.normalized() else v
+            return doubleArrayOf(b[i] + v.x * left, b[i + 1] + v.z * left, d.x, d.z)
         }
         error("a path has two ends")
     }
 
     companion object {
+        private const val BEND = 0.125
+
         /** Along [line], in the world. */
-        internal fun along(line: List<com.buildplan.preview.math.Vec3>): PathAxis {
+        internal fun along(line: List<Vec3>): PathAxis {
             val p = line.filterIndexed { i, q -> i == 0 || (q - line[i - 1]).length > 1e-6 }
             val d = (p[1] - p[0]).normalized()
             return PathAxis(p[0].x, p[0].z, d.x, d.z, WayOut.length(p), DoubleArray(p.size * 2) { if (it % 2 == 0) p[it / 2].x else p[it / 2].z })

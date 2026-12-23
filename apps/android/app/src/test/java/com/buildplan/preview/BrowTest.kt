@@ -15,7 +15,7 @@ class BrowTest {
         val rect = Plot.preset(scene.bounds)
         val cut = Plots.step(line, rect, 1, 0.5, 9.0)
         val notch = Plots.step(line, cut, 0, 0.5, -4.0)
-        return PlotShape.entries.map { Plot.preset(scene.bounds, it) } + cut + notch + Plots.tight(line) + Plots.trapezium(line) + Plots.triangle(line) + Plots.sharp(line, 30.0) +
+        return PlotShape.entries.map { Plot.preset(scene.bounds, it) } + cut + notch + Plots.tight(line) + Plots.trapezium(line) + Plots.triangle(line) + Plots.sharp(line, 30.0) + Plots.long(line) +
             Plot(PlotShape.CUSTOM, rect.west + 14, rect.east + 3, rect.rear + 9, rect.front + 12)
     }
 

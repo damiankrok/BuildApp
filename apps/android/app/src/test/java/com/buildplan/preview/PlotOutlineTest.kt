@@ -29,7 +29,7 @@ class PlotOutlineTest {
     private fun shapes(scene: ModelScene): List<Plot> {
         val line = FenceLine(scene); val rect = line.preset()
         val l = Plots.step(line, rect, 1, 0.6, 7.0)
-        return listOf(rect, line.preset(PlotShape.ROUND), Plots.trapezium(line), Plots.triangle(line), l, Plots.sharp(line, 30.0), Plots.step(line, l, 0, 0.5, -4.0), Plots.tight(line))
+        return listOf(rect, line.preset(PlotShape.ROUND), Plots.trapezium(line), Plots.triangle(line), l, Plots.sharp(line, 30.0), Plots.step(line, l, 0, 0.5, -4.0), Plots.tight(line), Plots.long(line))
     }
 
     private fun Plot.sides() = outline().let { o -> o.indices.map { o[it] to o[(it+1) % o.size] } }
@@ -59,7 +59,7 @@ class PlotOutlineTest {
         assertEquals(Plot.shoelace(ring), faces.sumOf { (i, j, k) -> Plot.shoelace(listOf(ring[i], ring[j], ring[k])) }, 1e-6)
         assertEquals(p.west, -ring.minOf { it.x }, 1e-5); assertEquals(p.east, ring.maxOf { it.x }, 1e-5)
         assertEquals(p.rear, -ring.minOf { it.z }, 1e-5); assertEquals(p.front, ring.maxOf { it.z }, 1e-5)
-        assertTrue(p.width <= scene.bounds.size.x + 80 && p.depth <= scene.bounds.size.z + 80)
+        assertTrue(p.width <= scene.bounds.size.x + 115 && p.depth <= scene.bounds.size.z + 115)
         assertEquals(p.corners.indices.sumOf { p.length(it) }, p.perimeter, 1e-9)
     }
 

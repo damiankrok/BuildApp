@@ -40,6 +40,9 @@ internal object Plots {
         return p
     }
 
+    /** Long and narrow, the house near the road: as far back as a fence may stand. */
+    fun long(line: FenceLine) = line.moveCorner(line.moveSide(line.preset(), 3, 60.0).plot, 1, line.preset().corner(1) + Vec3(-1.0, 0.0, 2.0)).plot
+
     /** Many plots an owner could reach by touch, one after another. */
     fun edits(scene: ModelScene, seed: Int, steps: Int = 40): Sequence<Plot> = sequence {
         val line = FenceLine(scene)

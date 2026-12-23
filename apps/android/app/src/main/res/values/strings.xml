@@ -1155,7 +1155,7 @@
     <string name="plot_wicket_ahead">Na wprost drzwi</string>
     <string name="plot_limit_house">Dalej się nie da: tu stoi dom.</string>
     <string name="plot_limit_terrace">Dalej się nie da: tu jest taras albo podjazd przy domu.</string>
-    <string name="plot_limit_far">Dalej się nie da: płot może stać najwyżej 30 m od domu.</string>
+    <string name="plot_limit_far">Dalej się nie da: płot może stać najwyżej 50 m od domu.</string>
     <string name="plot_limit_short">Bok musi mieć co najmniej pół metra.</string>
     <string name="plot_limit_sharp">Za ostro: narożnik musi mieć co najmniej 20°.</string>
     <string name="plot_limit_narrow">Za wąsko: płot nie może iść tak blisko drugiego płotu.</string>

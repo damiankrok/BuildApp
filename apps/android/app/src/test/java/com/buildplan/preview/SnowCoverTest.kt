@@ -276,8 +276,13 @@ class SnowCoverTest {
             for ((i, q) in brow.ring.withIndex()) assertNotNull("$q", (q - brow.out[i] * 0.1).let { d.over(it.x + c.x, it.z + c.z) })
             // It reaches every corner of the lawn.
             for (q in plot.outline(0.35)) assertNotNull("$q", d.over(q.x + c.x, q.z + c.z))
-            assertTrue(cover.parts.any { it.place == SnowPlace.FENCE })
-            assertEquals(1f, cover.share(c.x + plot.east - 1.0, c.z), 0.4f)
+            // On the rail of every bay, whichever way it runs and also where it is mitred to the next side.
+            val fence = Drawn(cover.parts.single { it.place == SnowPlace.FENCE }, SnowBody.USUAL)
+            for (s in garden.panelSteps) if (s.kind == FenceBuild.Kind.SPAN) {
+                val m = (garden.posts[s.index] + garden.posts[(s.index + 1) % garden.posts.size]) * 0.5
+                assertNotNull("no snow on the rail at $m", fence.over(m.x, m.z))
+            }
+            assertEquals(1f, cover.share(c.x + plot.reach(0.0, 0.0, 1.0, 0.0) - 1.0, c.z), 0.4f)
             assertEquals(0f, cover.share(c.x, c.z), 0f)
         }
     }

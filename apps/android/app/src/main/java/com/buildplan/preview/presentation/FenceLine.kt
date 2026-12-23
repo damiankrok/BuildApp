@@ -46,7 +46,7 @@ internal class FenceLine(scene: ModelScene) {
     private val zero = doubleArrayOf(outline.max.x-c.x,outline.max.z-c.z,c.x-outline.min.x,c.z-outline.min.z)
     private val furthest = ceil(Plot.preset(site, PlotShape.ROUND).east)
     private fun minSize(way: Int) = max(0.10, zero[way]) + RIM
-    private fun maxSize(way: Int) = max(minSize(way)+30.0, furthest)
+    private fun maxSize(way: Int) = max(minSize(way)+FURTHEST, furthest)
     private fun size(p: Plot, way: Int) = when (way) { 0 -> p.east; 1 -> p.front; 2 -> p.west; else -> p.rear }
 
     /** Metres between a side of the fence and the nearest wall; the tangent's in an oval. */
@@ -432,6 +432,8 @@ internal class FenceLine(scene: ModelScene) {
         const val SHARPEST = 20.0
         const val NARROWEST = 0.85
         const val MOST_CORNERS = 24
+        /** From the walls to the farthest fence, metres: a long narrow plot with the house at its front. */
+        const val FURTHEST = 50.0
         /** What a plot with cuts could have at most. */
         private const val MOST_SAVED = 40
         const val WICKET_HALF = 0.71
