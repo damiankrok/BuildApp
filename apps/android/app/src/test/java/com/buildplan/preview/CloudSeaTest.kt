@@ -120,12 +120,12 @@ class CloudSeaTest {
     }
 
     @Test fun theWorldsLightFollowsTheLook() {
-        fun light(phase: SunPhase, sky: SkyCondition = SkyCondition.CLEAR) = CinematicLook.look(EffectsQuality.FULL, HouseWeather(phase, sky)).let { WorldLight.of(it, snow = if (sky == SkyCondition.SNOW) 1f else 0f) }
+        fun light(phase: SunPhase, sky: SkyCover = SkyCover.CLEAR, falls: Falling = Falling.NOTHING) = CinematicLook.look(EffectsQuality.FULL, HouseWeather(phase, sky, falls = falls)).let { WorldLight.of(it, snow = if (falls == Falling.SNOW) 1f else 0f) }
         val day = light(SunPhase.DAY); val dusk = light(SunPhase.DUSK); val night = light(SunPhase.NIGHT)
         assertTrue(day.sun.sum() > 4 * dusk.sun.sum() && dusk.sun[0] > dusk.sun[2])
         assertTrue(day.sun.sum() > 5 * night.sun.sum() && night.above[2] > night.above[0])
-        assertTrue(light(SunPhase.DAY, SkyCondition.RAIN).sun.sum() < 0.5 * day.sun.sum())
-        assertEquals(1f, light(SunPhase.DAY, SkyCondition.SNOW).snow, 0f)
+        assertTrue(light(SunPhase.DAY, SkyCover.OVERCAST, Falling.RAIN).sun.sum() < 0.5 * day.sun.sum())
+        assertEquals(1f, light(SunPhase.DAY, SkyCover.OVERCAST, Falling.SNOW).snow, 0f)
         assertTrue(day.toSun[1] > 0.4f)
         // The looks without a sky picture light the rock too, never black in its shade.
         for (mode in PresentationMode.entries) if (mode.showsScenery && mode != PresentationMode.CINEMATIC) {

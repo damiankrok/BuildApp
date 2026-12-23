@@ -93,7 +93,7 @@ internal class RoofBurst private constructor(val cloud: Cloud, val bounds: Bound
                 // The house's own wave only ruffles the snow, as the layer itself shows it: some powder and a few small lumps.
                 return if (touched) Dose(true, solid, soft, size) else Dose(true, solid * SnowWaves.IDLE * 0.5f, soft * SnowWaves.IDLE, size * 0.6f)
             }
-            if (weather.cover > 0f || weather.sky != SkyCondition.RAIN && wet <= 0.35f) return null
+            if (weather.cover > 0f || weather.falls != Falling.RAIN && wet <= 0.35f) return null
             val rain = (wet * (0.45f + 0.55f * weather.fall)).coerceIn(0f, 1f)
             return if (rain > 0.05f) Dose(false, 0f, if (touched) rain else rain * 0.55f, if (touched) 1f else 0.9f) else null
         }

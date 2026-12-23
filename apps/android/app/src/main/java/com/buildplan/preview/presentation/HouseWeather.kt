@@ -8,39 +8,61 @@ import java.util.Locale
 import kotlin.math.*
 
 enum class SunPhase { DAY, DUSK, NIGHT }
-enum class SkyCondition { CLEAR, CLOUD, RAIN, SNOW, FOG }
 
-/** Only resolved, low-frequency changes reach the renderer. No location or clock in ViewerState. */
+/** What the sky itself does; what falls from it is another thing ([Falling]). [clouds]: how much of it is covered, 0..1. */
+enum class SkyCover(val clouds: Float) { CLEAR(0f), SCATTERED(0.45f), OVERCAST(1f), FOG(1f) }
+
+enum class Falling { NOTHING, RAIN, SNOW }
+
+/**
+ * Only resolved, low-frequency changes reach the renderer. No location or clock in ViewerState.
+ *
+ * The sky, what falls and what lies are three values of their own (1418): it snows out of a sunny sky, and snow lies
+ * under any. Whoever only wants to know how much of each there is reads [clouds], [rainNow], [snowNow], [cover], [wind].
+ */
 data class HouseWeather(
     val phase: SunPhase = SunPhase.DAY,
-    val sky: SkyCondition = SkyCondition.CLEAR,
+    val sky: SkyCover = SkyCover.CLEAR,
     val clock: SkyClock? = null,
-    /** How much snow lies on the ground, in centimetres. It stays when the sky clears and may be there before it falls. */
-    val cover: Float = if (sky == SkyCondition.SNOW) USUAL_COVER else 0f,
-    /** How hard the rain or the snow falls, 0..1; without either sky it means nothing. */
+    val falls: Falling = Falling.NOTHING,
+    /** How hard the rain or the snow falls, 0..1; while nothing falls it means nothing. */
     val fall: Float = USUAL_FALL,
+    /** How much snow lies on the ground, in centimetres. It stays when the sky clears and may be there before it falls. */
+    val cover: Float = if (falls == Falling.SNOW) USUAL_COVER else 0f,
+    /** 0 still air … 1 a gale; as measured, or what such weather usually brings. */
+    val wind: Float = usualWind(sky, falls, fall),
 ) {
-    val lit get() = phase != SunPhase.DAY
+    /** 0 a clear sky … 1 all of it covered. */
+    val clouds: Float get() = sky.clouds
+    /** How hard it rains now, 0..1; 0 when it does not. */
+    val rainNow: Float get() = if (falls == Falling.RAIN) fall else 0f
+    /** How hard it snows now, 0..1; 0 when it does not. */
+    val snowNow: Float get() = if (falls == Falling.SNOW) fall else 0f
+
+    /** No sun and no moon comes through. */
+    val dull get() = sky == SkyCover.OVERCAST || sky == SkyCover.FOG
+
+    /** The lamps are on: in the dusk and at night, and under a heavy sky while the sun is still low. */
+    val lit get() = phase != SunPhase.DAY || clock != null && dull && clock.sun.altitude < if (falls == Falling.NOTHING) 8.0 else 11.0
     val snowLies get() = cover > 0f
 
-    // The seam of 1418 between the weather, the ground, the sounds and the birds, as long as one condition says it all.
-    /** How much of the sky is cloud: 0 clear, 1 overcast. */
-    val clouds: Float get() = if (sky == SkyCondition.CLEAR) 0f else 1f
-    /** How hard it rains now, 0..1. */
-    val rainNow: Float get() = if (sky == SkyCondition.RAIN) fall else 0f
-    /** How hard it snows now, 0..1. */
-    val snowNow: Float get() = if (sky == SkyCondition.SNOW) fall else 0f
-    /** 0 a calm, 1 a gale. */
-    val wind: Float get() = when (sky) { SkyCondition.CLEAR -> 0.16f; SkyCondition.FOG -> 0.04f; SkyCondition.CLOUD -> 0.3f; else -> 0.18f + 0.42f * fall }
+    /** What has to change before the materials, the lamps or the sky's own pictures do. All else is a number a light takes. */
+    internal val mood get() = listOf(phase, dull, falls == Falling.RAIN, lit, snowLies, clock == null, clock?.moonlight, clock?.source == null)
 
-    /** What has to change before anything but the sun's place and strength does: another sky, another set of lights. */
-    internal val mood get() = listOf(phase, sky, snowLies, clock == null, clock?.moonlight, clock?.source == null)
+    /** What makes another picture at once, so the last one melts into it (`ui.LookFade`): [mood], clouds, and what falls. */
+    internal val picture get() = listOf(mood, sky, falls)
 
     companion object {
         /** What "Śnieg" chosen by hand shows. */
         const val USUAL_COVER = 20f
         const val MOST_COVER = 60f
         const val USUAL_FALL = 0.55f
+
+        fun usualWind(sky: SkyCover, falls: Falling, fall: Float): Float = when {
+            falls != Falling.NOTHING -> 0.18f + 0.42f * fall
+            sky == SkyCover.FOG -> 0.04f
+            else -> 0.16f + 0.14f * sky.clouds
+        }
     }
 }
 
@@ -48,8 +70,14 @@ internal data class WeatherStation(val code: String, val name: String, val lat: 
     val at get() = GeoPoint(lat, lon)
 }
 
-/** [fall]: how hard it rains or snows, 0..1, from the report's own "light" and "heavy". */
-internal data class Observation(val time: Instant, val sky: SkyCondition, val fall: Float = HouseWeather.USUAL_FALL) {
+/**
+ * One airport's report, taken apart: the sky, what falls and how hard ([fall], from the report's own "light" and
+ * "heavy"), the wind (0..1) and the temperature. The last two may be missing.
+ */
+internal data class Observation(
+    val time: Instant, val sky: SkyCover, val falls: Falling = Falling.NOTHING, val fall: Float = HouseWeather.USUAL_FALL,
+    val wind: Float? = null, val celsius: Float? = null,
+) {
     fun currentAt(now: Instant) = time >= now.minusSeconds(7200) && time <= now.plusSeconds(300)
 }
 
@@ -104,9 +132,16 @@ internal object HouseClimate {
         .withResolverStyle(java.time.format.ResolverStyle.STRICT)
     private val issue = DateTimeFormatter.ofPattern("ddHHmm'Z'", Locale.ROOT)
     private val forecast = Regex("""(?:TEMPO|BECMG|RMK|PROB\d\d|NOSIG)""")
-    private val snow = Regex("""[-+]?(?:SH|TS|FZ|DR|BL)?(?:RA|DZ)?(?:SN|SG|PL|GS|GR)[A-Z]*""")
-    private val rain = Regex("""[-+]?(?:SH|TS|FZ)?(?:RA|DZ)[A-Z]*""")
+    // Snow only blown about (DRSN, BLSN) does not fall; hail comes down with the rain of a storm.
+    private val snow = Regex("""[-+]?(?:SH|TS|FZ)?(?:RA|DZ)?(?:SN|SG|PL|GS)[A-Z]*""")
+    private val rain = Regex("""[-+]?(?:SH|TS|FZ)?(?:RA|DZ|GR)[A-Z]*""")
     private val fog = Regex("""(?:FZ|MI|BC|PR)?(?:BR|FG|HZ)""")
+    private val thick = Regex("""(?:FZ)?FG""")
+    private val breeze = Regex("""(?:\d{3}|VRB)(\d{2,3})(?:G(\d{2,3}))?(KT|MPS)""")
+    private val warmth = Regex("""(M?)(\d\d)/(?:M?\d\d|//)?""")
+
+    /** Knots that count as a gale here. */
+    private const val GALE = 34f
 
     fun parse(text: String, station: WeatherStation, now: Instant): Observation? {
         val lines = text.trim().lines()
@@ -115,20 +150,25 @@ internal object HouseClimate {
             ?.dropWhile { it == "METAR" || it == "SPECI" } ?: return null
         if (tokens.firstOrNull() != station.code || tokens.getOrNull(1) != date.format(issue)) return null
         val fields = tokens.drop(2).takeWhile { !forecast.matches(it) }
-        val condition = when {
-            fields.any(snow::matches) -> SkyCondition.SNOW
-            fields.any(rain::matches) -> SkyCondition.RAIN
-            fields.any(fog::matches) -> SkyCondition.FOG
-            fields.any { it.startsWith("BKN") || it.startsWith("OVC") || it.startsWith("VV") || it == "TS" } -> SkyCondition.CLOUD
-            fields.any { it.startsWith("FEW") || it.startsWith("SCT") || it in listOf("CAVOK", "NSC", "SKC", "CLR", "NCD") } -> SkyCondition.CLEAR
+        fun any(vararg starts: String) = fields.any { f -> starts.any(f::startsWith) }
+        // The report says both on their own: what covers the sky, and what comes down.
+        val coming = fields.firstOrNull(snow::matches) ?: fields.firstOrNull(rain::matches)
+        val falls = when { coming == null -> Falling.NOTHING; snow.matches(coming) -> Falling.SNOW; else -> Falling.RAIN }
+        val sky = when {
+            // Mist beside rain is the rain itself; only real fog stays fog under it.
+            fields.any(if (coming == null) fog::matches else thick::matches) -> SkyCover.FOG
+            any("BKN", "OVC", "VV") || "TS" in fields -> SkyCover.OVERCAST
+            any("SCT") -> SkyCover.SCATTERED
+            any("FEW", "CAVOK", "NSC", "SKC", "CLR", "NCD") -> SkyCover.CLEAR
+            coming != null -> SkyCover.OVERCAST
             else -> return null
         }
-        val falling = when (condition) {
-            SkyCondition.SNOW -> fields.first(snow::matches)
-            SkyCondition.RAIN -> fields.first(rain::matches)
-            else -> null
+        val fall = when (coming?.first()) { '-' -> 0.32f; '+' -> 1f; else -> HouseWeather.USUAL_FALL }
+        val wind = fields.firstNotNullOfOrNull(breeze::matchEntire)?.destructured?.let { (steady, gust, unit) ->
+            val knots = (steady.toFloat() + 0.5f * ((gust.toFloatOrNull() ?: steady.toFloat()) - steady.toFloat())) * if (unit == "MPS") 1.944f else 1f
+            (knots / GALE).coerceIn(0f, 1f)
         }
-        val fall = when (falling?.first()) { '-' -> 0.32f; '+' -> 1f; else -> HouseWeather.USUAL_FALL }
-        return Observation(date.toInstant(ZoneOffset.UTC), condition, fall).takeIf { it.currentAt(now) }
+        val celsius = fields.firstNotNullOfOrNull(warmth::matchEntire)?.destructured?.let { (below, degrees) -> if (below.isEmpty()) degrees.toFloat() else -degrees.toFloat() }
+        return Observation(date.toInstant(ZoneOffset.UTC), sky, falls, fall, wind, celsius).takeIf { it.currentAt(now) }
     }
 }

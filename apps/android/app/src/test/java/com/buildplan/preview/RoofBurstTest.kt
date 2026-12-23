@@ -107,7 +107,7 @@ class RoofBurstTest {
     }
 
     @Test fun moreSnowAndHarderRainThrowMore() {
-        fun snow(cm: Float, touched: Boolean = true) = RoofBurst.dose(HouseWeather(sky = SkyCondition.CLEAR, cover = cm), 0f, touched)
+        fun snow(cm: Float, touched: Boolean = true) = RoofBurst.dose(HouseWeather(cover = cm), 0f, touched)
         assertNull("a dry roof", snow(0f))
         assertNull("a trace", snow(0.1f))
         val doses = listOf(1f, 3f, 10f, 20f, 60f).map { requireNotNull(snow(it)) }
@@ -117,15 +117,15 @@ class RoofBurstTest {
         assertTrue(doses.all { it.snow && it.solid in 0f..1f && it.soft in 0f..1f })
         val own = snow(20f, false)!!
         assertTrue("the house's own wave: a little powder and a few small lumps", own.solid < 0.15f && own.soft < 0.35f && own.size < 0.7f * snow(20f)!!.size && own.solid > 0.05f)
-        assertNull("nothing before the snow lies on the roof", RoofBurst.dose(HouseWeather(sky = SkyCondition.SNOW, cover = 20f), 0f, true, 0f))
-        assertNull("no water from under snow", RoofBurst.dose(HouseWeather(sky = SkyCondition.RAIN, cover = 20f), 1f, true, 0f))
-        assertTrue("rain on lying snow throws snow", RoofBurst.dose(HouseWeather(sky = SkyCondition.RAIN, cover = 20f), 1f, true)!!.snow)
+        assertNull("nothing before the snow lies on the roof", RoofBurst.dose(HouseWeather(falls = Falling.SNOW, cover = 20f), 0f, true, 0f))
+        assertNull("no water from under snow", RoofBurst.dose(HouseWeather(falls = Falling.RAIN, cover = 20f), 1f, true, 0f))
+        assertTrue("rain on lying snow throws snow", RoofBurst.dose(HouseWeather(falls = Falling.RAIN, cover = 20f), 1f, true)!!.snow)
 
-        fun rain(fall: Float, wet: Float) = RoofBurst.dose(HouseWeather(sky = SkyCondition.RAIN, fall = fall), wet, true)
+        fun rain(fall: Float, wet: Float) = RoofBurst.dose(HouseWeather(falls = Falling.RAIN, fall = fall), wet, true)
         assertTrue(rain(1f, 1f)!!.soft > rain(0.3f, 1f)!!.soft)
         assertNull("the first drops have not wetted it yet", rain(0.5f, 0f))
         assertEquals("no pieces in the rain", 0f, rain(1f, 1f)!!.solid)
-        assertNull("dried", RoofBurst.dose(HouseWeather(sky = SkyCondition.CLOUD), 0f, true))
+        assertNull("dried", RoofBurst.dose(HouseWeather(sky = SkyCover.OVERCAST), 0f, true))
     }
 
     @Test fun thinningDrawsWholePieces() {

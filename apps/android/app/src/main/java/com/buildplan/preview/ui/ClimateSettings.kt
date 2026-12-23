@@ -17,7 +17,8 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.conflate
 
 /**
- * The hour on the dial, the weather on the slider and the snow on the ground. Only explicit choices survive a restart.
+ * The hour on the dial, and three things of the weather chosen apart: the sky, what falls from it and how hard, and the
+ * snow on the ground. Only explicit choices survive a restart.
  * No device position, report or location permission is needed to start.
  *
  * The weather outside comes from three public services, each asked on its own and each allowed to fail: the nearest
@@ -33,17 +34,22 @@ internal class ClimateSettings(private val prefs: SharedPreferences, private val
         ?.takeIf { it.size == 2 }?.let { GeoPoint(it[0], it[1]) })
         private set
 
-    /** The snow on the ground chosen by hand, in centimetres; null leaves it to the weather chosen by hand. */
+    /** The snow on the ground chosen by hand, in centimetres; null leaves it to what falls. */
     var ownCover by mutableStateOf(if (prefs.contains(KEY_COVER)) prefs.getFloat(KEY_COVER, 0f).coerceIn(0f, HouseWeather.MOST_COVER) else null)
         private set
 
-    /** What the slider for the snow shows. */
-    val cover: Float get() = ownCover ?: if (manual == SkyCondition.SNOW) HouseWeather.USUAL_COVER else 0f
-    var manual by mutableStateOf(SkyCondition.entries.find { it.name == prefs.getString("weather.sky", null) } ?: SkyCondition.CLEAR)
+    // Up to 1417 one word stood for the sky and for what fell from it (`weather.sky`).
+    var sky by mutableStateOf(SkyCover.entries.find { it.name == prefs.getString(KEY_SKY, null) } ?: skyOf(prefs.getString(KEY_OLD_SKY, null)))
+        private set
+    var falls by mutableStateOf(Falling.entries.find { it.name == prefs.getString(KEY_FALLS, null) } ?: fallingOf(prefs.getString(KEY_OLD_SKY, null)))
         private set
 
-    /** The slider's last stop: the weather observed at [station]. */
-    var live by mutableStateOf(prefs.getBoolean("weather.live", station != null))
+    /** How hard it falls, 0..1; kept while nothing does. */
+    var fall by mutableStateOf(prefs.getFloat(KEY_FALL, HouseWeather.USUAL_FALL).takeIf { it.isFinite() }?.coerceIn(LEAST_FALL, 1f) ?: HouseWeather.USUAL_FALL)
+        private set
+
+    /** The weather outside is followed: every control stands where the reports put it. */
+    var live by mutableStateOf(prefs.getBoolean(KEY_LIVE, station != null))
         private set
 
     /** The hour chosen by hand, minutes after midnight; null follows the phone's own time. */
@@ -67,22 +73,58 @@ internal class ClimateSettings(private val prefs: SharedPreferences, private val
         if (done) prefs.edit().putInt(KEY_MINUTES, minutes ?: FOLLOW_PHONE).apply()
     }
 
-    fun choose(sky: SkyCondition) {
-        live = false
-        manual = sky
-        // Snow brings its own cover, unless a depth was set by hand; a cleared one does not keep the next snow away.
-        if (sky == SkyCondition.SNOW && ownCover == 0f) ownCover = null
-        prefs.edit().putBoolean("weather.live", false).putString("weather.sky", sky.name).apply { saveCover(this) }.apply()
+    /** Another sky. What falls and what lies stay. */
+    fun choose(next: SkyCover) {
+        takeOver()
+        sky = next
+        save()
     }
 
-    /** Push the snow slider. As with the dial, nothing is written until the finger lifts. */
+    /** Let it rain or snow, or stop it. The snow that lies outlasts the fall; a cleared ground does not keep new snow away. */
+    fun drop(next: Falling) {
+        takeOver()
+        if (next == Falling.SNOW) { if (ownCover == 0f) ownCover = null }
+        else if (falls == Falling.SNOW && ownCover == null) ownCover = HouseWeather.USUAL_COVER
+        falls = next
+        save()
+    }
+
+    /** Push the strength of what falls. As with the dial, nothing is written until the finger lifts. */
+    fun blow(strength: Float, done: Boolean = true) {
+        takeOver()
+        fall = strength.coerceIn(LEAST_FALL, 1f)
+        if (done) save()
+    }
+
+    /** Push the snow slider. */
     fun lay(cm: Float, done: Boolean = true) {
+        takeOver()
         ownCover = cm.coerceIn(0f, HouseWeather.MOST_COVER)
-        if (done) prefs.edit().apply { saveCover(this) }.apply()
+        if (done) save()
     }
 
-    private fun saveCover(to: SharedPreferences.Editor) {
-        ownCover?.let { to.putFloat(KEY_COVER, it) } ?: to.remove(KEY_COVER)
+    /** Stop following the weather outside; everything stays as it was last seen. */
+    fun hold() {
+        takeOver()
+        save()
+    }
+
+    /** The first touch of a control while the weather outside is followed: it goes on from there, by hand. */
+    private fun takeOver() {
+        if (!live) return
+        outside(Instant.now())?.let { seen ->
+            sky = seen.sky
+            falls = seen.falls
+            fall = seen.fall
+            ownCover = seen.cover
+        }
+        live = false
+    }
+
+    private fun save() {
+        prefs.edit().putBoolean(KEY_LIVE, false).putString(KEY_SKY, sky.name).putString(KEY_FALLS, falls.name).putFloat(KEY_FALL, fall).apply {
+            ownCover?.let { putFloat(KEY_COVER, it) } ?: remove(KEY_COVER)
+        }.remove(KEY_OLD_SKY).apply()
     }
 
     /** Follow the weather at [next]; [from] is the phone's own place when that is how the station was found. */
@@ -98,7 +140,7 @@ internal class ClimateSettings(private val prefs: SharedPreferences, private val
         station = next
         here = place
         live = true
-        prefs.edit().putBoolean("weather.live", true).putString("weather.station", next?.code)
+        prefs.edit().putBoolean(KEY_LIVE, true).putString("weather.station", next?.code)
             .putString("weather.here", place?.let { "${it.lat},${it.lon}" }).apply()
     }
 
@@ -109,19 +151,19 @@ internal class ClimateSettings(private val prefs: SharedPreferences, private val
         return Outside.of(report?.takeIf { it.currentAt(now) }, (here ?: place.at).distanceTo(place.at), rain, snow?.second)
     }
 
+    /** What the controls stand at: the weather outside while it is followed, otherwise what was chosen. */
+    fun shown(now: Instant): Outside = outside(now) ?: Outside(sky, falls, fall, ownCover ?: if (falls == Falling.SNOW) HouseWeather.USUAL_COVER else 0f)
+
     /** The phone's time the light last followed, to the minute. */
     var clockTime by mutableStateOf(Instant.EPOCH)
         private set
 
     fun resolved(now: Instant): HouseWeather {
-        val seen = outside(now)
-        val sky = seen?.sky ?: manual
-        val lies = seen?.cover ?: cover
-        val fall = seen?.fall ?: HouseWeather.USUAL_FALL
-        minutes?.let { return HouseClimate.dial(it, station).let { clock -> HouseWeather(clock.phase, sky, clock, lies, fall) } }
-        clockTime = now.truncatedTo(java.time.temporal.ChronoUnit.MINUTES)
-        val clock = HouseClimate.clock(clockTime, station)
-        return HouseWeather(clock.phase, sky, clock, lies, fall)
+        val clock = minutes?.let { HouseClimate.dial(it, station) } ?: run {
+            clockTime = now.truncatedTo(java.time.temporal.ChronoUnit.MINUTES)
+            HouseClimate.clock(clockTime, station)
+        }
+        return shown(now).let { HouseWeather(clock.phase, it.sky, clock, it.falls, it.fall, it.cover, it.wind) }
     }
 
     suspend fun refresh(now: Instant) {
@@ -207,6 +249,27 @@ internal class ClimateSettings(private val prefs: SharedPreferences, private val
         private const val KEY_MINUTES = "weather.minutes"
         private const val FOLLOW_PHONE = -1
         private const val KEY_COVER = "weather.cover"
+        private const val KEY_LIVE = "weather.live"
+        private const val KEY_SKY = "weather.clouds"
+        private const val KEY_FALLS = "weather.falls"
+        private const val KEY_FALL = "weather.fall"
+        private const val KEY_OLD_SKY = "weather.sky"
+
+        /** Less than this would be nothing at all. */
+        const val LEAST_FALL = 0.12f
+
+        /** Up to 1417 there was one choice of five; rain and snow then always came out of a covered sky. */
+        internal fun skyOf(saved: String?): SkyCover = when (saved) {
+            "CLOUD", "RAIN", "SNOW" -> SkyCover.OVERCAST
+            "FOG" -> SkyCover.FOG
+            else -> SkyCover.CLEAR
+        }
+
+        internal fun fallingOf(saved: String?): Falling = when (saved) {
+            "RAIN" -> Falling.RAIN
+            "SNOW" -> Falling.SNOW
+            else -> Falling.NOTHING
+        }
 
         /** Up to 1413 there were four choices; each stands at the hour whose light is nearest to what it showed. */
         internal fun hourOf(saved: String?): Int? = when (saved) {
@@ -229,8 +292,8 @@ internal fun ClimateEffect(model: PreviewViewModel) {
     // A choice — also every step of a turning dial — reaches the house at once; a slow step is skipped, never queued.
     LaunchedEffect(owner) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            snapshotFlow { listOf(settings.minutes, settings.manual, settings.ownCover, settings.live, settings.station, settings.here, settings.report,
-                settings.rain, settings.snow) }
+            snapshotFlow { listOf(settings.minutes, settings.sky, settings.falls, settings.fall, settings.ownCover, settings.live, settings.station, settings.here,
+                settings.report, settings.rain, settings.snow) }
                 .conflate().collect { model.applyWeather(settings.resolved(Instant.now())) }
         }
     }

@@ -789,9 +789,9 @@ class FilamentModelRenderer(
         // Called every frame; nothing below is worth doing when nothing moved.
         if (previous == state && !appearanceDirty) return false
 
-        // Only the depth of the snow or the strength of the fall: `setSnow` and the flakes follow those by themselves.
+        // Only the depth of the snow: `setSnow` follows that by itself.
         if (previous != null && !appearanceDirty && previous.weather.snowLies == state.weather.snowLies &&
-            state == previous.copy(weather = state.weather) && previous.weather == state.weather.copy(cover = previous.weather.cover, fall = previous.weather.fall)) {
+            state == previous.copy(weather = state.weather) && previous.weather == state.weather.copy(cover = previous.weather.cover, wind = previous.weather.wind)) {
             currentState = state
             return false
         }
@@ -801,9 +801,9 @@ class FilamentModelRenderer(
         val warm = cinema && state.weather.lit
         val look = if (cinema) CinematicLook.look(state.effects, state.weather) else mode.look(state.style, state.effects)
         val lookChanged = appearanceDirty || previous == null || previous.presentation != mode || previous.style != state.style || previous.effects != state.effects || (cinema && previous.weather != state.weather)
-        // A new clock minute normally moves only the directional light. No material rewrites or HDR uploads.
+        // A new clock minute, broken clouds, snow falling out of the sun or a harder fall change only what a light is
+        // given. No material rewrites or HDR uploads.
         if (!appearanceDirty && cinema && previous != null && previous.weather.clock != null && state.weather.clock != null &&
-            previous.weather.phase == state.weather.phase && previous.weather.sky == state.weather.sky &&
             previous.weather.mood == state.weather.mood && state == previous.copy(weather = state.weather)) {
             applyKeyLight(look, clockDriven = true)
             hdr?.indirectLight?.intensity = look.ambientIntensity

@@ -52,9 +52,9 @@ class WetnessTest {
     }
 
     @Test fun onlyRainWetsAndHarderRainMore() {
-        for (sky in SkyCondition.entries) if (sky != SkyCondition.RAIN) assertEquals(0f, Wetness.of(HouseWeather(sky = sky)), 0f)
-        val light = Wetness.of(HouseWeather(sky = SkyCondition.RAIN, fall = 0.1f))
-        val hard = Wetness.of(HouseWeather(sky = SkyCondition.RAIN, fall = 1f))
+        for (sky in SkyCover.entries) for (falls in Falling.entries) if (falls != Falling.RAIN) assertEquals(0f, Wetness.of(HouseWeather(sky = sky, falls = falls)), 0f)
+        val light = Wetness.of(HouseWeather(falls = Falling.RAIN, fall = 0.1f))
+        val hard = Wetness.of(HouseWeather(falls = Falling.RAIN, fall = 1f))
         assertTrue(light in 0.7f..0.95f && hard > light && hard <= 1f)
         assertEquals("the rings' clock comes round", Wetness.rings(0), Wetness.rings(Wetness.ROUND_S * 1000L), 0f)
     }

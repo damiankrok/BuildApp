@@ -48,7 +48,7 @@ internal class Wetness {
         const val ROUND_S = 64
 
         /** Rain wets everything; a drizzle a little less, and it leaves smaller puddles. */
-        fun of(weather: HouseWeather) = if (weather.sky == SkyCondition.RAIN) (0.80f + 0.32f * weather.fall).coerceIn(0f, 1f) else 0f
+        fun of(weather: HouseWeather) = if (weather.falls == Falling.RAIN) (0.80f + 0.32f * weather.fall).coerceIn(0f, 1f) else 0f
 
         /** The clock of the rings, wrapped where every ring has come round. */
         fun rings(clockMs: Long) = (clockMs % (ROUND_S * 1000L)) / 1000f

@@ -31,7 +31,7 @@ class IslandWorkspaceTest {
 
     @Test fun moonPositionAndTerminatorFollowRealClock() {
         val clock = SkyClock(SkyPosition(-20.0, 340.0), SkyPosition(30.0, 90.0), 0.75)
-        fun disc(c: SkyClock, sky: SkyCondition = SkyCondition.CLEAR) =
+        fun disc(c: SkyClock, sky: SkyCover = SkyCover.CLEAR) =
             IslandSky.moon(HouseWeather(c.phase, sky, c), Instant.EPOCH)
         val moon = disc(clock)!!
         assertArrayEquals(floatArrayOf(0.8660254f,0.5f,0f), moon.centre, 0.0001f)
@@ -39,7 +39,7 @@ class IslandWorkspaceTest {
         assertEquals(0f, disc(clock.copy(illuminated = 0.5))!!.phase)
         assertNull(disc(clock.copy(illuminated = 0.001)))
         assertNull(disc(clock.copy(moon = SkyPosition(-1.0, 90.0))))
-        assertNull(disc(clock, SkyCondition.CLOUD))
+        assertNull(disc(clock, SkyCover.OVERCAST))
         assertNull(IslandSky.moon(HouseWeather(), Instant.EPOCH))
     }
 

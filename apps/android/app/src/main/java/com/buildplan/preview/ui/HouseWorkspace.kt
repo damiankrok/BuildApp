@@ -531,8 +531,12 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
             },
         )
         if (cinema) {
-            androidx.compose.animation.Crossfade(model.viewer.weather.sky, animationSpec = motion.enter(), label = "weather") { sky ->
-                WeatherLayer(sky, model.viewer.weather.fall, model.aliveOn && !motion.reduced && !model.powerSave &&
+            val weather = model.viewer.weather
+            androidx.compose.animation.Crossfade(weather.phase.takeIf { weather.sky == com.buildplan.preview.presentation.SkyCover.FOG }, animationSpec = motion.enter(), label = "mist") { phase ->
+                if (phase != null) MistLayer(phase)
+            }
+            androidx.compose.animation.Crossfade(weather.falls, animationSpec = motion.enter(), label = "falling") { falls ->
+                FallingLayer(falls, weather, model.aliveOn && !motion.reduced && !model.powerSave &&
                     !model.thermalHold && !context.costsOverlay && !model.houseResting && (sheet == null || switcherOut))
             }
         }
