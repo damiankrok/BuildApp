@@ -1,0 +1,72 @@
+package com.buildplan.preview
+
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import com.buildplan.preview.camera.TapRay
+import com.buildplan.preview.math.Vec3
+import com.buildplan.preview.scene.SceneObject
+import com.buildplan.preview.ui.edit.EditPick
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** What one touch on the edited house may mean, on the shipped house itself. */
+class HouseEditPickTest {
+    private val house = TestScenes.scene(OpeningMotionTest.SHOWCASE)
+    private val shown = house.objects.filter { it.hasGeometry }
+    private fun hostOf(o: SceneObject) = o.metadata!!.relations.first { it.role == "hosting wall" }.targetId
+    /** A window that leaves some of its wall under it. */
+    private val window = house.objects.first { w -> w.kind == "window" && w.bounds.min.y > house.objectById(hostOf(w))!!.bounds.min.y + 0.5 }
+    private val wall = house.objectById(hostOf(window))!!
+
+    /** From outside, straight at a point of a wall. */
+    private fun ray(at: Vec3): TapRay.Ray {
+        val s = wall.bounds.size
+        val out = if (s.x < s.z) Vec3(if (wall.bounds.center.x > house.bounds.center.x) 1.0 else -1.0, 0.0, 0.0) else Vec3(0.0, 0.0, if (wall.bounds.center.z > house.bounds.center.z) 1.0 else -1.0)
+        return TapRay.Ray(at + out * 30.0, out * -1.0)
+    }
+    private fun touch(at: Vec3, picked: String?, box: (SceneObject) -> Rect? = { null }) = EditPick.candidates(Offset(100f, 100f), picked, house, shown, ray(at), box, 60f)
+
+    @Test fun aPaneIsTheWindowThenItsWallThenTheStorey() {
+        val ids = touch(window.bounds.center, null)
+        assertEquals(window.id, ids[0])
+        assertTrue(ids.toString(), ids.indexOf(wall.id) in 1..3)
+        assertEquals(listOf(wall.id, wall.levelId), EditPick.hosts(window.id, house))
+        assertEquals(ids.distinct(), ids)
+        assertTrue("an opening is never offered where a window stands in it", ids.none { house.objectById(it)?.kind == "opening" })
+    }
+
+    @Test fun theGlassWinsOverTheRoomSeenThroughIt() {
+        val seen = ray(window.bounds.center)
+        val behind = shown.filter { it.id != window.id && it.id != wall.id && TapRay.hit(it, seen) != null }.maxBy { TapRay.hit(it, seen)!! }
+        assertTrue(TapRay.hit(behind, seen)!! > TapRay.hit(window, seen)!!)
+        assertEquals(window.id, touch(window.bounds.center, behind.id)[0])
+    }
+
+    @Test fun aSmallThingIsHitBesideIt() {
+        val lintel = Vec3(window.bounds.center.x, (wall.bounds.min.y + window.bounds.min.y) / 2, window.bounds.center.z)
+        val seen = TapRay.hit(wall, ray(lintel)) != null
+        assertTrue("the wall is under the finger there", seen)
+        val bare = touch(lintel, wall.id)
+        assertEquals("on the bare wall it is the wall", wall.id, bare.first { house.objectById(it)?.kind != "surfaceRegion" })
+        // The window drawn 40 pixels wide, its edge 30 pixels from the finger.
+        assertEquals(window.id, touch(lintel, wall.id) { if (it === window) Rect(130f, 90f, 170f, 120f) else null }[0])
+        assertEquals("a large one has to be touched itself", bare, touch(lintel, wall.id) { if (it === window) Rect(130f, 0f, 530f, 420f) else null })
+    }
+
+    @Test fun aWallPaintedAllOverIsTheWallAndAPatchIsThePatch() {
+        val away = TapRay.Ray(Vec3(0.0, 100.0, 0.0), Vec3.UP)
+        fun face(o: SceneObject) = o.bounds.size.let { maxOf(it.x * it.y, it.y * it.z, it.x * it.z) }
+        val coats = house.objects.filter { it.kind == "surfaceRegion" }
+        for (c in coats) {
+            val on = house.objectById(c.metadata!!.relations.first { it.role == "on wall" }.targetId)!!
+            val ids = EditPick.candidates(Offset.Zero, c.id, house, shown, away, { null }, 60f)
+            assertEquals(c.id, if (face(c) >= face(on) / 2) listOf(on.id, c.id) else listOf(c.id, on.id), ids.take(2))
+        }
+        assertTrue(coats.size > 2)
+    }
+
+    @Test fun nothingUnderTheFingerIsNothing() {
+        assertTrue(touch(house.bounds.max + Vec3(0.0, 20.0, 0.0), null).isEmpty())
+    }
+}
