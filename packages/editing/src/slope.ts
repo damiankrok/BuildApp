@@ -3,6 +3,7 @@ import { polygonBounds, roofCreaseLine, roofOpeningOutline, roofPlaneSlope, roof
 import { roofGeometry } from '@buildapp/geometry'
 import { covers, rectCentre } from './roof-carry.js'
 import { add2, at3, dot2, r6, type Model } from './roof-kit.js'
+import type { Vec3 } from './protocol.js'
 import type { Clear } from './snapping.js'
 
 export type Slope = {
@@ -86,7 +87,7 @@ export function clearOnSlope(m: Model, slope: Slope, box: PlanRect, own: Readonl
     const face = onX ? (sign < 0 ? box.minX : box.maxX) : sign < 0 ? box.minZ : box.maxZ
     const from: Vec2 = onX ? { x: face, z: c.z } : { x: c.x, z: face }
     let best: { gap: number; id: string } | null = null
-    const note = (gap: number, id: string): void => { if (gap > -0.02 && (!best || gap < best.gap)) best = { gap: Math.max(0, gap), id } }
+    const note = (gap: number, id: string): void => { if (gap > -0.02 && (!best || gap < best.gap)) best = { gap, id } }
     outline.forEach((a, i) => {
       const b = outline[(i + 1) % outline.length]
       const [s0, s1, t0, t1] = onX ? [a.z - c.z, b.z - c.z, a.x, b.x] : [a.x - c.x, b.x - c.x, a.z, b.z]
@@ -100,7 +101,9 @@ export function clearOnSlope(m: Model, slope: Slope, box: PlanRect, own: Readonl
     const found = best as { gap: number; id: string } | null
     if (!found) continue
     const to = add2(from, way, found.gap)
-    out.push({ side, value: r6(found.gap), wall: found.id, line: [at3(from, r6(slope.topAt(from))), at3(to, r6(slope.topAt(to)))] })
+    const line: [Vec3, Vec3] = [at3(from, r6(slope.topAt(from))), at3(to, r6(slope.topAt(to)))]
+    // the tape lies on the slope
+    out.push({ side, value: found.gap <= 0 ? 0 : r6(Math.hypot(found.gap, line[1].y - line[0].y)), wall: found.id, line })
   }
   return out
 }
@@ -110,3 +113,12 @@ export const slopeOver = (m: Model, p: Vec2): Slope | null => {
   const c = covers(m).filter((x) => x.covers(p)).sort((a, b) => b.topAt(p) - a.topAt(p))[0]
   return c ? slopeAt(m, c.id, p) : null
 }
+
+/** The middle of a slope, as the line to draw up it. */
+export function middleLine(slope: Pick<Slope, 'u' | 'd' | 's0' | 's1' | 'eave' | 'run' | 'topAt'>): [Vec3, Vec3] {
+  const at = (t: number): Vec3 => { const c = (slope.s0 + slope.s1) / 2; const p = { x: slope.u.x * c + slope.d.x * t, z: slope.u.z * c + slope.d.z * t }; return at3({ x: r6(p.x), z: r6(p.z) }, r6(slope.topAt(p))) }
+  return [at(slope.eave), at(slope.eave - slope.run)]
+}
+
+/** The two ways a thing on this slope is moved, for its tapes: along the eave by [along], up the slope by [up]. */
+export const slopeMoves = (slope: Slope, along: string, up: string) => [{ param: along, axis: slope.u }, { param: up, axis: { x: -slope.d.x, z: -slope.d.z }, per: Math.cos(Math.atan(slope.tan)) }]

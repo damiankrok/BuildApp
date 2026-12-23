@@ -29,8 +29,8 @@ import type { Addition, EditResult, Values } from './editor.js'
 import { freshId } from './ids.js'
 import { planesFromRoof } from './roof-planes.js'
 import { roofFails } from './roof-carry.js'
-import { add2, at3, clamp, dot2, drop, editorOf, elevationOf, len2, lookParams, num, paint, put, refuse, settle, sub2, type Finish, type HandleSpec, type Model, type Snap } from './roof-kit.js'
-import { clearOnSlope, slopeAt } from './slope.js'
+import { add2, at3, clamp, dot2, drawn, drop, editorOf, elevationOf, len2, lookParams, num, paint, put, refuse, settle, sub2, type Finish, type HandleSpec, type Model, type Snap } from './roof-kit.js'
+import { clearOnSlope, middleLine, slopeAt, slopeMoves } from './slope.js'
 
 export type Dormer = AssemblyOf<'DORMER'>
 
@@ -263,7 +263,7 @@ function specFrom(spec: DormerSpec, f: Frame, n: Numbers, type: DormerSpec['type
 function alignments(m: Model, d: Dormer | undefined, host: RoofPlane, f: Frame, width: number): Snap[] {
   const span = f.s1 - f.s0
   const at = (c: number): number => c - width / 2
-  const out: Snap[] = [{ value: at(span / 2), code: 'SYMMETRIC', target: host.id }]
+  const out: Snap[] = [{ value: at(span / 2), code: 'SYMMETRIC', target: host.id, line: middleLine({ ...f, run: f.eave - Math.min(...host.boundary.map((q) => dot2(q, f.d))), topAt: (q) => roofPlaneTopAt(host, q.x, q.z) }) }]
   const beside: number[] = []
   for (const other of m.assemblies) {
     if (other.kind !== 'DORMER' || other.id === d?.id) continue
@@ -354,7 +354,7 @@ export const DORMER_EDITOR = editorOf({
       handles,
       skip: [host.id, ...d.wallIds, ...d.openingIds, ...(localRoof(m, d)?.planeIds ?? []), ...(d.cutOpeningId ? [d.cutOpeningId] : [])],
       plane: { at: at3(lower, y), n: at3(f.d, 0), within: n.push + 1.5 },
-      ...(slope ? { tapes: { clear: clearOnSlope(m, slope, polygonBounds(d.footprintOnRoof), new Set([d.cutOpeningId ?? ''])), moves: [{ param: 'offset', axis: f.u }, { param: 'push', axis: { x: -f.d.x, z: -f.d.z } }] } } : {}),
+      ...(slope ? { tapes: { clear: clearOnSlope(m, slope, polygonBounds(d.footprintOnRoof), new Set([d.cutOpeningId ?? ''])), moves: slopeMoves(slope, 'offset', 'push') } } : {}),
       actions: ['REMOVE', 'DUPLICATE', 'MIRROR'],
       additions: m.openings.some((o) => o.wallId === front.id) ? [] : ['WINDOW'],
     }
@@ -558,7 +558,7 @@ export const DORMER_ADDITION: Addition = {
       const width = num(given, 'width', clamp((f.s1 - f.s0) * 0.22, 1.4, 2.4) * k)
       const height = num(given, 'height', clamp(rise * 0.28, 0.75, 1.35) * k)
       const pitch = num(given, 'pitch', clamp(host.pitchDeg, 25, 45))
-      const s = dot2(edit.at, f.u) - f.s0 - width / 2
+      const s = dot2(drawn(model, edit.at, roofPlaneTopAt(host, edit.at.x, edit.at.z), [f.u], 0, new Set([host.id])), f.u) - f.s0 - width / 2
       // the finger points at the middle of what it wants: the front stands a little lower down the slope
       const touched = f.eave - dot2(edit.at, f.d)
       const need = (height + (width / 2) * Math.tan((pitch * Math.PI) / 180)) / Math.tan((host.pitchDeg * Math.PI) / 180)

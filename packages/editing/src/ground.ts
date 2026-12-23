@@ -10,7 +10,7 @@ import { freshId } from './ids.js'
 import { floorOf, freeSides, outlineFrom, reachOf, refloor, runsInto, sideControls, solidAt, type Floor } from './floors.js'
 import { railed, withoutRailings, INFILLS, type Infill } from './railings.js'
 import { wallNormal } from './roof-net.js'
-import { add2, at3, boxLines, clamp, deg, dot2, drop, editorOf, elevationOf, len2, lookParams, materialFor, num, paint, put, refuse, settle, sub2, unit2, type Finish, type Model, type NumberSpec, type Snap } from './roof-kit.js'
+import { add2, at3, boxLines, clamp, drawn, deg, dot2, drop, editorOf, elevationOf, len2, lookParams, materialFor, num, paint, put, refuse, settle, sub2, unit2, type Finish, type Model, type NumberSpec, type Snap } from './roof-kit.js'
 
 const UP = { x: 0, y: 1, z: 0 }
 const FLOOR_FINISHES: readonly Finish[] = ['DECK_BOARDS', 'PAVING', 'CONCRETE']
@@ -68,7 +68,7 @@ export const FLOOR_EDITOR = editorOf({
   describe(m, id) {
     const f = floorOf(m, id)
     if (!f || f.is === 'balconies') return null
-    const { numbers, handles, sides } = isLevel(f) ? sideControls(m, f) : { numbers: [] as NumberSpec[], handles: [], sides: [] }
+    const { numbers, handles, sides, plane } = isLevel(f) ? sideControls(m, f) : { numbers: [] as NumberSpec[], handles: [], sides: [], plane: undefined }
     const grade = Math.min(gradeOf(m), f.top - f.o.thickness)
     const mid = { x: (reachOf(f.outline, { x: 1, z: 0 }) - reachOf(f.outline, { x: -1, z: 0 })) / 2, z: (reachOf(f.outline, { x: 0, z: 1 }) - reachOf(f.outline, { x: 0, z: -1 })) / 2 }
     const cover = f.is === 'terraces' ? f.o.cover : undefined
@@ -92,6 +92,7 @@ export const FLOOR_EDITOR = editorOf({
       actions: ['REMOVE'],
       skip: m.railings.filter((r) => r.hostId === id).map((r) => r.id),
       levelId: f.o.levelId,
+      ...(plane ? { plane } : {}),
       additions: [...(sides.length > 0 ? ['RAILING', 'STEPS'] : []), ...(f.top < 1.5 ? ['PERGOLA', 'TIMBER_FRAME', 'COLUMN'] : [])],
     }
   },
@@ -151,7 +152,7 @@ export const BALCONY_EDITOR = editorOf({
   describe(m, id) {
     const f = floorOf(m, id)
     if (!f || f.is !== 'balconies') return null
-    const { numbers, handles } = sideControls(m, f)
+    const { numbers, handles, plane } = sideControls(m, f)
     const b = f.o
     const free = freeSides(m, f)
     numbers.push({ key: 'elevation', group: 'PLACE', type: 'LENGTH', value: f.top, lo: Math.min(f.top, Math.max(1.8, f.top - 1)), hi: f.top + 1, snaps: heights(m, f) })
@@ -166,6 +167,7 @@ export const BALCONY_EDITOR = editorOf({
       actions: ['REMOVE'],
       skip: m.railings.filter((r) => r.hostId === id).map((r) => r.id),
       levelId: b.levelId,
+      ...(plane ? { plane } : {}),
       additions: ['COLUMN'],
     }
   },
@@ -319,6 +321,9 @@ export function nearestFace(m: Model, p: Vec2, y: number, only?: string | null):
   return best
 }
 
+/** The place along a face the finger means: the line, the opening's middle or the edge it is nearly at. */
+export const drawnAlong = (m: Model, face: { wall: Wall; u: Vec2; t: number }, y: number): number => dot2(sub2(drawn(m, add2(face.wall.start, face.u, face.t), y, [face.u]), face.wall.start), face.u)
+
 export const hostWall = (m: Model, host: string | null | undefined): string | null => {
   if (!host) return null
   if (m.walls.some((w) => w.id === host && w.kind === 'EXTERIOR')) return host
@@ -350,11 +355,12 @@ function placed(m: Model, edit: Parameters<Addition['add']>[1], top: number, thi
     const f = { is: 'terraces' as const, o: { id: '', levelId: '', thickness } as unknown as Terrace, outline: [{ x: 1e6, z: 1e6 }, { x: 1e6 + 1, z: 1e6 }, { x: 1e6, z: 1e6 + 1 }], top }
     return runsInto(m, f, outline, []) === null
   }
+  const t = face ? drawnAlong(m, face, edit.at.y) : 0
   for (const k of [1, 0.75, 0.5, 0.35]) {
     const [w, d] = [width * k, depth * k]
     if (face && face.out < reach + d) {
       for (const aside of [0, 0.5, -0.5, 1, -1]) {
-        const mid = clamp(face.t + aside, Math.min(w / 2, face.L / 2), Math.max(face.L - w / 2, face.L / 2))
+        const mid = clamp(t + aside, Math.min(w / 2, face.L / 2), Math.max(face.L - w / 2, face.L / 2))
         const outline = against(face, mid - w / 2, mid + w / 2, d)
         if (probe(outline)) return { outline, wall: face.wall.id }
       }
@@ -423,7 +429,7 @@ export const BALCONY_ADDITION: Addition = {
     const mat = pattern?.materialId ? { model: m, id: pattern.materialId } : materialFor(m, undefined, { colour: NATURAL.CONCRETE, finish: 'CONCRETE' })
     for (const k of [1, 0.8, 0.6]) {
       const w = width * k
-      const mid = clamp(door?.t ?? face.t, Math.min(w / 2, face.L / 2), Math.max(face.L - w / 2, face.L / 2))
+      const mid = clamp(door?.t ?? drawnAlong(m, face, edit.at.y), Math.min(w / 2, face.L / 2), Math.max(face.L - w / 2, face.L / 2))
       const outline = against(face, mid - w / 2, mid + w / 2, depth * k)
       const xs = outline.map((p) => p.x)
       const zs = outline.map((p) => p.z)

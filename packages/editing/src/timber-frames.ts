@@ -10,7 +10,7 @@ import type { Assembly, LinearSolid, Vec2, Vec3 } from '@buildapp/model'
 import type { Addition, EditResult } from './editor.js'
 import { flat, footOf, groundAt, isUpright, membersHit, withoutMembers, type Member } from './carried.js'
 import { floorOf, reachOf, solidAt } from './floors.js'
-import { groundLevel, hostWall, nearestFace, onWallOrPlot } from './ground.js'
+import { drawnAlong, groundLevel, hostWall, nearestFace, onWallOrPlot } from './ground.js'
 import { freshId } from './ids.js'
 import { wallNormal } from './roof-net.js'
 import { clearAround } from './snapping.js'
@@ -251,7 +251,7 @@ export const TIMBER_FRAME_EDITOR = editorOf({
     if (slide.length === 0) numbers.push({ key: 'offset', group: 'PLACE', type: 'LENGTH', value: 0, lo: -12, hi: 12 })
     handles.push({ key: 'move', shape: 'MOVE', at: at3(mid, f.top), axes: slide.length === 0 ? [{ param: 'offset', axis: at3(f.u, 0) }] : slide.map((k) => ({ param: k, axis: { x: k === 'x' ? 1 : 0, y: 0, z: k === 'z' ? 1 : 0 }, lines: lines[k] })) })
     handles.push({ key: 'top', shape: 'TOP', at: at3(at((f.t[0] + f.t[1]) / 2, f.s[1]), f.top), axes: [{ param: 'height', axis: UP, lines: { edges: [at3(mid, f.top)] } }] })
-    return { kind: 'TIMBER_FRAME', name: f.a.name ?? null, numbers, others: lookParams(m, f.rows[0].materialId, FINISHES), handles, actions: ['REMOVE', 'DUPLICATE'], additions: [], skip: [f.a.id, ...membersOf(f)], levelId, tapes: { clear: clearAround(m, levelId, box, new Set(f.wall ? [f.wall] : [])), moves: slide.map((k) => ({ param: k, axis: { x: k === 'x' ? 1 : 0, z: k === 'z' ? 1 : 0 } })) } }
+    return { kind: 'TIMBER_FRAME', name: f.a.name ?? null, numbers, others: lookParams(m, f.rows[0].materialId, FINISHES), handles, actions: ['REMOVE', 'DUPLICATE'], additions: [], skip: [f.a.id, ...membersOf(f)], levelId, ...(f.wall ? { plane: { at: at3(mid, y), n: at3(f.n, 0), within: (f.s[1] - f.s[0]) / 2 + 1 } } : {}), tapes: { clear: clearAround(m, levelId, box, new Set(f.wall ? [f.wall] : [])), moves: slide.map((k) => ({ param: k, axis: { x: k === 'x' ? 1 : 0, z: k === 'z' ? 1 : 0 } })) } }
   },
   apply(m, id, values) {
     const f = frameOf(m, id)
@@ -365,9 +365,10 @@ function places(m: Model, edit: Parameters<Addition['add']>[1]): Place[] {
   }
   const face = nearestFace(m, edit.at, y, wall)
   if (face && (wall || face.out < 1.5)) {
+    const t = drawnAlong(m, face, y)
     for (const k of [1, 0.75, 0.5]) for (const aside of [0, 1, -1]) {
       const w = Math.min(w0 * k, face.L)
-      if (w >= 1) out.push({ u: face.u, n: face.n, from: add2(face.wall.start, face.u, clamp(face.t + aside, w / 2, face.L - w / 2) - w / 2), width: w, depth: d0, wall: face.wall.id })
+      if (w >= 1) out.push({ u: face.u, n: face.n, from: add2(face.wall.start, face.u, clamp(t + aside, w / 2, face.L - w / 2) - w / 2), width: w, depth: d0, wall: face.wall.id })
     }
     return out
   }

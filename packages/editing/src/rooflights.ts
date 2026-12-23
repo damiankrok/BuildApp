@@ -4,8 +4,8 @@ import type { Addition, EditResult, Values } from './editor.js'
 import { freshId } from './ids.js'
 import { dormerOf, grazes, inTheWay, planeAt } from './dormers.js'
 import { dropRoofOpenings, hostFor, putRoofOpening, rectCentre } from './roof-carry.js'
-import { clearOnSlope, onSlope, rectOnSlope, slopeAt, type OnSlope, type Slope } from './slope.js'
-import { add2, at3, clamp, dot2, drop, editorOf, num, put, refuse, settle, type Model, type Snap } from './roof-kit.js'
+import { clearOnSlope, middleLine, onSlope, rectOnSlope, slopeAt, slopeMoves, type OnSlope, type Slope } from './slope.js'
+import { add2, at3, clamp, dot2, drop, editorOf, num, put, refuse, settle, drawn, type Model, type Snap } from './roof-kit.js'
 
 const STANDARD = { width: 0.78, length: 1.18 }
 
@@ -34,7 +34,7 @@ function snaps(m: Model, l: Pick<Light, 'slope' | 'on' | 'cos'>, own?: string): 
   const mids = others.map((o) => o.offset + o.width / 2).sort((a, b) => a - b)
   const at = (c: number): number => c - on.width / 2
   return {
-    offset: [{ value: at(span / 2), code: 'SYMMETRIC', target: slope.hostId }, ...others.map((o): Snap => ({ value: at(span - o.offset - o.width / 2), code: 'SYMMETRIC', target: o.id })), ...others.map((o): Snap => ({ value: at(o.offset + o.width / 2), code: 'CENTRE', target: o.id })), ...mids.slice(1).map((c, i): Snap => ({ value: at((c + mids[i]) / 2), code: 'EQUAL_SPACING' })), ...(mids.length > 1 ? [{ value: at(2 * mids[mids.length - 1] - mids[mids.length - 2]), code: 'EQUAL_SPACING' as const }, { value: at(2 * mids[0] - mids[1]), code: 'EQUAL_SPACING' as const }] : [])],
+    offset: [{ value: at(span / 2), code: 'SYMMETRIC', target: slope.hostId, line: middleLine(slope) }, ...others.map((o): Snap => ({ value: at(span - o.offset - o.width / 2), code: 'SYMMETRIC', target: o.id })), ...others.map((o): Snap => ({ value: at(o.offset + o.width / 2), code: 'CENTRE', target: o.id })), ...mids.slice(1).map((c, i): Snap => ({ value: at((c + mids[i]) / 2), code: 'EQUAL_SPACING' })), ...(mids.length > 1 ? [{ value: at(2 * mids[mids.length - 1] - mids[mids.length - 2]), code: 'EQUAL_SPACING' as const }, { value: at(2 * mids[0] - mids[1]), code: 'EQUAL_SPACING' as const }] : [])],
     push: others.flatMap((o): Snap[] => [{ value: o.push, code: 'SAME_HEIGHT', target: o.id }, { value: o.push + o.deep - on.deep, code: 'SAME_HEIGHT', target: o.id }]),
     width: others.map((o) => ({ value: o.width, code: 'SAME_SIZE', target: o.id })),
     height: others.map((o) => ({ value: o.deep / l.cos, code: 'SAME_SIZE', target: o.id })),
@@ -90,7 +90,7 @@ export const ROOFLIGHT_EDITOR = editorOf({
       actions: ['REMOVE', 'DUPLICATE', 'MIRROR'],
       skip: [l.opening.id, slope.hostId, ...(l.unit ? [l.unit.id] : [])],
       plane: { at: at(c), n: at3(slope.d, 0), within: slope.run + 1.5 },
-      tapes: { clear: clearOnSlope(m, slope, l.opening.footprint, new Set([l.opening.id])), moves: [{ param: 'offset', axis: slope.u }, { param: 'push', axis: { x: -slope.d.x, z: -slope.d.z } }] },
+      tapes: { clear: clearOnSlope(m, slope, l.opening.footprint, new Set([l.opening.id])), moves: slopeMoves(slope, 'offset', 'push') },
     }
   },
   apply,
@@ -151,12 +151,13 @@ export const ROOFLIGHT_ADDITION: Addition = {
     const slope = host ? slopeAt(m, host, edit.at) : null
     if (!slope) return refuse('UNSUPPORTED_SHAPE', edit.host)
     const cos = Math.cos(Math.atan(slope.tan))
+    const to = drawn(m, edit.at, slope.topAt(edit.at), [slope.u], 0, new Set([slope.hostId]))
     const near = m.roofOpenings.filter((o) => o.kind === 'ROOFLIGHT' && o.roofId === slope.hostId).map((o) => onSlope(slope, o.footprint))[0]
     let last = refuse('NO_ROOM', edit.host)
     for (const k of [1, 0.8, 0.65]) {
       const width = num(edit.values, 'width', (near?.width ?? STANDARD.width) * k)
       const deep = num(edit.values, 'height', (near ? near.deep / cos : STANDARD.length) * k) * cos
-      const [s, t] = [dot2(edit.at, slope.u) - slope.s0 - width / 2, slope.eave - dot2(edit.at, slope.d) - deep / 2]
+      const [s, t] = [dot2(to, slope.u) - slope.s0 - width / 2, slope.eave - dot2(edit.at, slope.d) - deep / 2]
       for (const aside of [0, 0.4, -0.4, 0.8, -0.8, 1.3, -1.3]) {
         for (const above of [0, 0.4, -0.4]) {
           const on = { width, deep, offset: clamp(s + aside, 0.15, Math.max(0.15, slope.s1 - slope.s0 - width - 0.15)), push: clamp(t + above, 0.15, Math.max(0.15, slope.run - deep - 0.15)) }

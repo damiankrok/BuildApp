@@ -11,7 +11,7 @@ import { type CanonicalBuildingModel, type Material, type ObjectCollection, type
 import { checked, issuesOf } from './check.js'
 import type { EditResult, KindEditor, Refusal, Values } from './editor.js'
 import { freshId } from './ids.js'
-import { guided, guidesFor, type Clear, type GuideCode } from './snapping.js'
+import { drawnTo, guided, guidesFor, type Clear, type GuideCode } from './snapping.js'
 import type { EditAction, EditGuide, EditHandle, EditNotice, EditParam, EditSheet, Vec3 } from './protocol.js'
 
 export type Model = CanonicalBuildingModel
@@ -194,7 +194,7 @@ export function paint(m: Model, collection: ObjectCollection, ids: readonly stri
 // Editors with measured limits
 // ---------------------------------------------------------------------------
 
-export type Snap = { value: number; code: GuideCode; target?: string }
+export type Snap = { value: number; code: GuideCode; target?: string; line?: [Vec3, Vec3] }
 
 export type NumberSpec = {
   key: string
@@ -218,7 +218,7 @@ export type Lines = { edges?: Vec3[]; middle?: Vec3; way?: Vec3 }
 export type HandleSpec = Omit<EditHandle, 'axes'> & { axes: Array<{ param: string; axis: Vec3; perMetre?: number; lines?: Lines }> }
 
 /** The distances a tape would measure round the thing, and how its place answers to them. */
-export type Tapes = { clear: Clear[]; /** What a metre in the plan along [axis] adds to [param]. */ moves: Array<{ param: string; axis: Vec2 }> }
+export type Tapes = { clear: Clear[]; /** Which number goes with the thing along [axis] (plan); `per`: what a metre on the tape is of it, on a slope less than one. */ moves: Array<{ param: string; axis: Vec2; per?: number }> }
 
 export type Description = {
   kind: string
@@ -305,6 +305,17 @@ const changedOnly = (d: Description, values: Values): { values: Values } | { ref
   return { values: out }
 }
 
+/** A touched point moved on to what it nearly lines up with along each of [axes], else to 5 cm of the plan. */
+export function drawn<T extends Vec2>(m: Model, at: T, y: number, axes: readonly Vec2[], half = 0, skip: ReadonlySet<string> = new Set()): T {
+  let p = { ...at }
+  for (const a of axes) {
+    const here = (k: number): Vec3 => at3(add2(p, a, k), y)
+    const { by } = drawnTo(m, { axis: at3(a, 0), edges: half > 0 ? [here(-half), here(half)] : [], middle: here(0), skip, inside: false }, dot2(p, a))
+    p = { ...p, ...add2(p, a, by) }
+  }
+  return p
+}
+
 /** The lines of a box standing in the plan, for the two axes it is moved along. */
 export function boxLines(r: { minX: number; maxX: number; minZ: number; maxZ: number }, y: number): { x: Lines; z: Lines } {
   const c = { x: (r.minX + r.maxX) / 2, y, z: (r.minZ + r.maxZ) / 2 }
@@ -319,8 +330,11 @@ function answering(d: Description, c: Clear): { n: NumberSpec; per: number; from
   const move = d.tapes?.moves.find((m) => Math.abs(dot2(m.axis, out)) > 0.999)
   const n = move ? d.numbers.find((x) => x.key === move.param) : undefined
   if (!move || !n) return null
-  const per = -dot2(move.axis, out)
-  return { n, per, from: n.value - per * c.value }
+  const per = -dot2(move.axis, out) * (move.per ?? 1)
+  // read off a plan, two things may stand a hair into each other: the tape says 0 and the place is counted from there
+  const [a, b] = c.line
+  const gap = c.value > 0 ? c.value : Math.min(0, dot2(sub2(b, a), out))
+  return { n, per, from: n.value - per * gap }
 }
 
 /** Distances asked for, as the place they mean. */
@@ -369,7 +383,7 @@ export function editorOf(def: EditorDefinition): KindEditor {
           const n = by.get(a.param)
           const l = limits[a.param]
           if (!n || !l || l.max - l.min < 1e-6) return []
-          const extra: EditGuide[] = (n.snaps ?? []).map((s) => ({ value: r6(s.value), code: s.code, ...(s.target ? { target: s.target } : {}) }))
+          const extra: EditGuide[] = (n.snaps ?? []).map((s) => ({ value: r6(s.value), code: s.code, ...(s.target ? { target: s.target } : {}), ...(s.line ? { line: s.line } : {}) }))
           const way = a.lines?.way
           const guides = guidesFor(m, {
             axis: way ?? a.axis,

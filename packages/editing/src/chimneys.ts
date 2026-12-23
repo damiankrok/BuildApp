@@ -8,7 +8,7 @@ import { freshId } from './ids.js'
 import { grazes, inTheWay } from './dormers.js'
 import { covers, dropRoofOpenings, recutChimney, rectCentre, topOver } from './roof-carry.js'
 import { clearOnSlope, slopeOver } from './slope.js'
-import { at3, boxLines, drop, editorOf, elevationOf, lookParams, num, paint, put, refuse, settle, type Finish, type Model, type Snap } from './roof-kit.js'
+import { at3, boxLines, drawn, drop, editorOf, elevationOf, lookParams, num, paint, put, refuse, settle, type Finish, type Model, type Snap } from './roof-kit.js'
 
 const FINISHES: readonly Finish[] = ['BRICK', 'RENDER', 'STONE', 'CONCRETE', 'METAL']
 /** The least a stack stands out of the roof beside it. */
@@ -106,7 +106,7 @@ export const CHIMNEY_EDITOR = editorOf({
       ],
       actions: ['REMOVE', 'DUPLICATE'],
       skip: m.roofOpenings.filter((o) => o.throughId === id).map((o) => o.id),
-      ...(slope ? { tapes: { clear: clearOnSlope(m, slope, c.footprint, new Set([id])), moves: [{ param: 'x', axis: { x: 1, z: 0 } }, { param: 'z', axis: { x: 0, z: 1 } }] } } : {}),
+      ...(slope ? { tapes: { clear: clearOnSlope(m, slope, c.footprint, new Set([id])), moves: Math.abs(slope.d.x) > 0.5 ? [{ param: 'x', axis: { x: 1, z: 0 }, per: Math.cos(Math.atan(slope.tan)) }, { param: 'z', axis: { x: 0, z: 1 } }] : [{ param: 'x', axis: { x: 1, z: 0 } }, { param: 'z', axis: { x: 0, z: 1 }, per: Math.cos(Math.atan(slope.tan)) }] } } : {}),
     }
   },
   apply: (m, asked, values) => apply(m, m.roofOpenings.find((o) => o.id === asked)?.throughId ?? asked, values),
@@ -167,9 +167,10 @@ export const CHIMNEY_ADDITION: Addition = {
   fits: (m, host) => host !== null && (m.roofs.some((r) => r.id === host) || m.roofPlanes.some((p) => p.id === host) || m.assemblies.some((a) => a.id === host && a.kind === 'ROOF')),
   add(m, edit) {
     const size = { width: num(edit.values, 'width', 0.6), depth: num(edit.values, 'depth', 0.6), ...(typeof edit.values?.height === 'number' ? { height: edit.values.height } : {}) }
+    const to = drawn(m, edit.at, edit.at.y, [{ x: 1, z: 0 }, { x: 0, z: 1 }], size.width / 2)
     let last = refuse('NO_ROOM', edit.host)
     for (const [dx, dz] of [[0, 0], [0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const made = build(m, { x: edit.at.x + dx, z: edit.at.z + dz }, size)
+      const made = build(m, { x: to.x + dx, z: to.z + dz }, size)
       if (made.ok) return made
       last = refuse(made.refusal.code, edit.host)
     }
