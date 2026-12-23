@@ -194,7 +194,7 @@ private fun HouseWorkspaceContent(
         }
     }
     val brightScene = model.viewer.presentation != PresentationMode.DUSK &&
-        !(model.viewer.presentation == PresentationMode.CINEMATIC && model.viewer.weather.lit)
+        !(model.viewer.presentation == PresentationMode.CINEMATIC && model.viewer.weather.phase != com.buildplan.preview.presentation.SunPhase.DAY)
     androidx.compose.runtime.CompositionLocalProvider(LocalHouseBackdrop provides backdrop, LocalSceneBright provides brightScene, LocalHousePhotos provides housePhotos) {
     Box(Modifier.fillMaxSize().background(Palette.Ground)) {
         when (val screen = model.screen) {

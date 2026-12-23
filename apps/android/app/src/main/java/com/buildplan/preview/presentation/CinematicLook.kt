@@ -286,7 +286,7 @@ object CinematicLook {
             background = sky.horizon.copyOf(),
             sunLux = (clock?.lux() ?: if (night) 12_000f else if (dusk) 19_000f else SUN_LUX) * through(weather),
             // A white plot throws the sky back up at the walls.
-            ambientIntensity = (if (night) 10_800f else if (dusk) (if (cloudy) 7_800f else 4_900f) else IBL_INTENSITY * (0.55f + 0.45f * high)) * (if (weather.snowLies) 1.07f else 1f) * (1f + 0.10f * (weather.clouds.takeIf { !cloudy } ?: 0f)),
+            ambientIntensity = (if (night) 10_800f else if (dusk) (if (cloudy) 7_800f else 4_900f * (1f + 0.6f * (weather.rainNow + weather.snowNow))) else IBL_INTENSITY * (0.55f + 0.45f * high)) * (if (weather.snowLies) 1.07f else 1f) * (1f + 0.10f * (weather.clouds.takeIf { !cloudy } ?: 0f)),
             shadows = clock == null || clock.source != null,
             ambientOcclusion = AmbientOcclusion(v.occlusion.intensity, v.occlusion.radius, v.occlusion.power),
             fxaa = true,

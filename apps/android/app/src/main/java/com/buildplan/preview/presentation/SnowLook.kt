@@ -8,6 +8,9 @@ internal class SnowLook private constructor(
     val glint: Float,
 ) {
     companion object {
+        /** How deep the snow stands once the rain has soaked it ([soaked], 0..1): as `snow.mat` lowers it. */
+        fun sunk(depth: Float, soaked: Float) = depth * (1f - 0.24f * soaked)
+
         // Under the moon and a night sky plain white turns to blue ink: it takes less of the blue and gives more light back.
         private val NIGHT = floatArrayOf(1.55f, 1.35f, 1.15f)
         // A covered sky lights it from everywhere: bright and nearly without colour.
