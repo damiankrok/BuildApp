@@ -56,6 +56,7 @@ export function lengthened(model: CanonicalBuildingModel, wallId: string, end: W
     if (!square(line, n)) return refusal('UNSUPPORTED_SHAPE', beside.id)
     return pushWall(model, beside.id, by * (end === 'END' ? 1 : -1) * Math.sign(dotOf(line.u, n.n)))
   }
+  if (w.kind === 'EXTERIOR' && !isOpen(model, w, end)) return refusal('HOLDS_OTHERS', w.id)
   if (lengthOf(w) + by < SHORTEST_WALL_M - 1e-9) return refusal('TOO_SMALL', w.id)
   return { ok: true, model: endMoved(model, w, end, by) }
 }
@@ -84,7 +85,7 @@ function cornerSlid(model: CanonicalBuildingModel, w: Wall, end: WallEnd, by: nu
 /** An outside wall grows inwards, its outside where it was; a partition grows to both sides. */
 function thickened(model: CanonicalBuildingModel, w: Wall, to: number): EditResult {
   const by = to - w.thickness
-  if (Math.abs(by) < 1e-9) return { ok: true, model }
+  if (Math.abs(by) < 6e-4) return { ok: true, model }
   const line = lineOfWall(w)
   const outward = w.kind === 'INTERIOR' ? by / 2 : 0
   const inward = by - outward
@@ -99,7 +100,7 @@ function thickened(model: CanonicalBuildingModel, w: Wall, to: number): EditResu
       if (jointAt(model, x.id, e)?.kind === 'CORNER') continue
       const s = outOf(line, endOf(x, e))
       const t = alongOf(line, endOf(x, e))
-      if (t < -0.03 || t > L + 0.03) continue
+      if (t < -0.03 || t > L + 0.03 || wallAt(model, x.levelId, endOf(x, e), [x.id], (_, k) => square(l, k))?.id !== w.id) continue
       const face = Math.abs(s) < 0.08 ? outward : Math.abs(s + w.thickness) < 0.08 ? -inward : 0
       if (face === 0) continue
       const out = outOf(line, endOf(x, e === 'START' ? 'END' : 'START')) > s ? 1 : -1
@@ -478,8 +479,8 @@ function dropLeaf<T extends { leaves?: { wallId: string; offset: number }[] }>(o
 
 // --- splitting --------------------------------------------------------------------------------------------------------
 
-/** How far from an opening a split may stand. */
-const SPLIT_CLEAR_M = 0.1
+/** How far from an opening a split may stand; the return wall the parts will need takes its thickness more. */
+const SPLIT_CLEAR_M = 0.05
 /** How far the split may be moved from the finger to find room. */
 const SPLIT_SEARCH_M = 1.5
 
@@ -493,7 +494,8 @@ export function splitWall(model: CanonicalBuildingModel, id: string, where: Vec3
   const line = lineOfWall(w)
   const stack = movingWalls(model, w)
   const wish = alongOf(line, where)
-  const blocked = (t: number): boolean => {
+  /** `room`: how much beside the split has to be free of openings and of partitions standing on the wall. */
+  const blocked = (t: number, room: number): boolean => {
     if (t < SHORTEST_WALL_M + w.thickness || t > lengthOf(w) - SHORTEST_WALL_M - w.thickness) return true
     for (const x of stack) {
       const a = alongOf(line, x.start)
@@ -508,7 +510,19 @@ export function splitWall(model: CanonicalBuildingModel, id: string, where: Vec3
           if (leaf.wallId !== x.id) continue
           const p = a + s * leaf.offset
           const q = a + s * (leaf.offset + o.width)
-          if (t > Math.min(p, q) - SPLIT_CLEAR_M && t < Math.max(p, q) + SPLIT_CLEAR_M) return true
+          if (t > Math.min(p, q) - SPLIT_CLEAR_M - room && t < Math.max(p, q) + SPLIT_CLEAR_M + room) return true
+        }
+      }
+      if (room > 0) {
+        for (const k of model.walls) {
+          if (k.levelId !== x.levelId || !square(line, lineOfWall(k))) continue
+          for (const p of [k.start, k.end]) {
+            const s = outOf(line, p)
+            if (s > SPLIT_CLEAR_M || s < -x.thickness - SPLIT_CLEAR_M) continue
+            const c = alongOf(line, p)
+            const d = c - k.thickness * dotOf(lineOfWall(k).n, line.u)
+            if (t > Math.min(c, d) - room && t < Math.max(c, d) + room) return true
+          }
         }
       }
     }
@@ -516,7 +530,9 @@ export function splitWall(model: CanonicalBuildingModel, id: string, where: Vec3
   }
   const offers: number[] = []
   for (let k = 0; k * 0.01 <= SPLIT_SEARCH_M; k++) offers.push(wish + k * 0.01, wish - k * 0.01)
-  const t = offers.map((x) => Math.round(x * 100) / 100).find((x) => !blocked(x))
+  const places = offers.map((x) => Math.round(x * 100) / 100)
+  const T = Math.max(...stack.map((x) => x.thickness))
+  const t = places.find((x) => !blocked(x, T)) ?? places.find((x) => !blocked(x, 0))
   if (t === undefined) return refusal('NO_ROOM', id)
 
   const tag = `${CORNER_TAG}e${editSerial()}`

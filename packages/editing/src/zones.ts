@@ -9,7 +9,7 @@ import { alongOf, lineOfWall, outOf, pointAt, tidy } from './plan.js'
 import type { EditHandle, EditParam, Vec3 } from './protocol.js'
 import { lengthOf, refusal } from './wall-push.js'
 
-const LEAST_M = 0.2
+const LEAST_M = 0.1
 const STEP_M = 0.05
 const mm = (v: number): number => Math.round(v * 1000) / 1000
 
@@ -101,7 +101,7 @@ export const ZONES: KindEditor = {
       if (n('height') !== undefined) b1 = b0 + n('height')! >= top - 1e-3 ? Math.max(top, h.r.rect.b1) : b0 + n('height')!
       if (a0 < -0.0006 || a1 > L + 0.0006 || b0 < -0.0006 || b1 > H + 0.0006) return refusal('OUTSIDE_HOST', id)
       const rect = { a0: tidy(Math.max(0, a0)), a1: tidy(Math.min(L, a1)), b0: tidy(Math.max(0, b0)), b1: tidy(Math.min(H, b1)) }
-      if (rect.a1 - rect.a0 < Math.min(LEAST_M, h.r.rect.a1 - h.r.rect.a0) - 1e-6 || rect.b1 - rect.b0 < Math.min(LEAST_M, h.r.rect.b1 - h.r.rect.b0) - 1e-6) return refusal('TOO_SMALL', id, LEAST_M)
+      if (rect.a1 - rect.a0 < Math.min(LEAST_M, h.r.rect.a1 - h.r.rect.a0) - 1e-5 || rect.b1 - rect.b0 < Math.min(LEAST_M, h.r.rect.b1 - h.r.rect.b0) - 1e-5) return refusal('TOO_SMALL', id, LEAST_M)
       r = on(r, rect)
       m = withRegion(m, r)
     }

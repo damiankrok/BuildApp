@@ -23,7 +23,8 @@ const errorsOf = (s: CompiledScene): Set<string> => new Set(s.diagnostics.filter
 function shapeOf(m: CanonicalBuildingModel): { words: string; numbers: number[] } {
   const numbers: number[] = []
   const words = JSON.stringify({ walls: m.walls, openings: m.openings, slabs: m.slabs, levels: m.levels, balconies: m.balconies, terraces: m.terraces, chimneys: m.chimneys }, (k, v) => {
-    if (k === 'evidence' || k === 'tags' || k === 'name') return undefined
+    // a roof stated over a rectangle may be stated plane by plane after an edit: what a wall dies into is the roof tests' to hold
+    if (k === 'evidence' || k === 'tags' || k === 'name' || k === 'topProfile') return undefined
     if (typeof v !== 'number') return v
     numbers.push(v)
     return 0
@@ -79,8 +80,11 @@ export function sweep(house: House, options: { kinds?: ReadonlySet<string>; own?
     return r.model
   }
 
+  // an opening and the unit in it are one sheet: the unit speaks for both
+  const filled = new Set([...model.windows, ...model.doors].map((x) => x.openingId))
   for (const collection of OBJECT_COLLECTIONS) {
     for (const object of model[collection] as readonly { id: string }[]) {
+      if (filled.has(object.id)) continue
       const editor = editorOf(model, object.id)
       if (!editor || (options.own !== false && !HOUSE_EDITORS.includes(editor))) continue
       const sheet: EditSheet | null = editor.sheet(model, object.id)
