@@ -163,6 +163,14 @@ private fun HouseWorkspaceContent(
             costs.closeDraft()
         }
     }
+    // 1418: photos under the plaster. The camera and the picker answer to this composition even before the house is read.
+    val photos: PhotosViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
+    val photoActions = rememberPhotoActions(photos)
+    LaunchedEffect(model.scene) {
+        val scene = model.scene
+        photos.bind(scene, development = scene != null && model.scenes.firstOrNull { it.key == scene.key }?.isDevelopment == true, liveKeys = model.scenes.mapTo(HashSet()) { it.key })
+    }
+    val housePhotos = remember(photos, model.scene, costs.choices, photoActions) { model.scene?.let { HousePhotos(photos, it, costs.choices, photoActions) } }
     val context = Context(
         model, progress, analyzer, readyKey, onOpenSheet, onOpenHouse, onAnalyze,
         limitedSeen = limitedSeen.split('\n').filter { it.isNotEmpty() }.toSet(),
@@ -187,7 +195,7 @@ private fun HouseWorkspaceContent(
     }
     val brightScene = model.viewer.presentation != PresentationMode.DUSK &&
         !(model.viewer.presentation == PresentationMode.CINEMATIC && model.viewer.weather.lit)
-    androidx.compose.runtime.CompositionLocalProvider(LocalHouseBackdrop provides backdrop, LocalSceneBright provides brightScene) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalHouseBackdrop provides backdrop, LocalSceneBright provides brightScene, LocalHousePhotos provides housePhotos) {
     Box(Modifier.fillMaxSize().background(Palette.Ground)) {
         when (val screen = model.screen) {
             // The loading words are the loader's own, under the house mark (HouseLoaderHost below).
@@ -359,6 +367,9 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         model.clearSelection()
         stop = asked
     }
+    // Another sheet over the house: the photo on its wall steps aside (1418).
+    val housePhotos = LocalHousePhotos.current
+    LaunchedEffect(sheet) { if (sheet != null) housePhotos?.photos?.closeAll() }
     // Fold the shelf and let the element's panel go while choosing a house.
     LaunchedEffect(switcherAsked) {
         if (switcherAsked) {
@@ -387,8 +398,10 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         if (wasScrubbing && !stages) progress.returnToNow()
         wasScrubbing = stages
     }
+    // 1418: what of the house's photos stands over it now.
+    val photosShown = housePhotos?.photos?.shown
     // The held element's panel: while it stands nothing else is open over the house.
-    val elementOpen = selected != null && statistics == null && sheet == null && !context.costsOverlay && !climateShown && !model.plotEditing && !model.gardenEditing
+    val elementOpen = selected != null && photosShown == null && statistics == null && sheet == null && !context.costsOverlay && !climateShown && !model.plotEditing && !model.gardenEditing
     BackHandler(enabled = stop.open && !elementOpen) { stop = stop.back() }
     BackHandler(enabled = elementOpen) { model.clearSelection() }
     val bare = !stop.open && !elementOpen
@@ -488,7 +501,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         }
         SideEffect {
             // The house holds still while something is open over it; it may turn again once all is closed.
-            model.turntablePaused = editing || climateShown || stop.open || elementOpen || sheet != null || context.costsOverlay
+            model.turntablePaused = editing || climateShown || stop.open || elementOpen || sheet != null || context.costsOverlay || photosShown != null
         }
         val climateMax = maxHeight * if (sidePanel) 0.85f else 0.58f
         val focus = statistics
@@ -497,11 +510,11 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
             scene = scene,
             model = model,
             modifier = Modifier.fillMaxSize(),
-            enableHold = !editing && focus == null && !climateShown && !switcherOut && sheet == null && !context.costsOverlay,
+            enableHold = !editing && photosShown == null && focus == null && !climateShown && !switcherOut && sheet == null && !context.costsOverlay,
             enablePlot = !editing && focus == null && !climateShown && !switcherOut &&
                 sheet == null && !context.costsOverlay && model.viewer.presentation.showsScenery && !model.viewer.isIsolating,
             modalChrome = editing || climateShown || context.costsOverlay || switcherOut || sheet != null,
-            coveredChrome = sheet == Sheet.SOURCE || sheet == Sheet.GALLERY,
+            coveredChrome = sheet == Sheet.SOURCE || sheet == Sheet.GALLERY || photosShown is PhotoPlaceShown.Open,
             onStatisticsTap = if (model.gardenEditing) { _, _, _ -> model.gardenSession?.choose(null); false } else if (focus == null) null else onTap@{ x, y, picked ->
                 if (statisticsLink.leaving) return@onTap false
                 if (chartTap.consume(x, y)) return@onTap true
@@ -543,7 +556,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         // Back from the plot editor the chrome fades in; it never pops into place.
         val chromeIn = remember { Animatable(if (motion.reduced) 1f else 0f) }
         LaunchedEffect(Unit) { chromeIn.animateTo(1f, motion.enter()) }
-        val shelfWanted = !elementOpen && !climateShown
+        val shelfWanted = !elementOpen && !climateShown && photosShown !is PhotoPlaceShown.Through
         val shelfIn = animateFloatAsState(if (shelfWanted) 1f else 0f, if (shelfWanted) motion.enter() else motion.quickExit(), label = "shelfIn")
         val shelfOut by remember { derivedStateOf { shelfIn.value <= 0f } }
         BoxWithConstraints(
@@ -740,6 +753,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
             }
         }
 
+        if (housePhotos != null && photosShown == null && statistics == null && sheet == null && !context.costsOverlay && !climateShown) PhotoPins(model, housePhotos)
         ElementPanelHost(
             model, scene, open = elementOpen,
             area = Rect(chromeLeft + margin, topInset + with(windowDensity) { Space.s.toPx() }, constraints.maxWidth - chromeRight - margin, constraints.maxHeight - chromeBottom - margin),
@@ -766,6 +780,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
             },
             onRename = { renamingRoom = it.id },
         )
+        if (housePhotos != null) PhotoHost(model, housePhotos, noticeInset = shelfHeight + Space.s)
 
         // Showroom: the first touch anywhere only brings the chrome back (and stops the turn); it does not also
         // press a half-seen tile or grab the house. The next touch acts as usual.
@@ -1041,6 +1056,7 @@ private fun MoreMenu(model: PreviewViewModel, onClimate: (() -> Unit)?) {
                     onClick = { lighting = true },
                 )
             }
+            PhotoMenuItems({ expanded = false }) { label, on, note, change -> ToggleItem(label, CostIcons.camera, on, note = note, onToggle = change) }
             // v3.56.0: everything the house does by itself (the entrance, the sway, the sun, an element opening)
             ToggleItem(
                 label = stringResource(R.string.menu_alive),
