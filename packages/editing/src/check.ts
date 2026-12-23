@@ -88,6 +88,8 @@ function runIntoOpenings(model: CanonicalBuildingModel, before?: CanonicalBuildi
       const asWas = still(o.id) && still(h.id)
       for (const w of model.walls) {
         if (w.id === h.id || w.levelId !== h.levelId || (asWas && still(w.id))) continue
+        // a dormer's front over a window is not in it
+        if (w.baseOffset > h.baseOffset + o.sill + o.height - 0.02 || w.baseOffset + w.height < h.baseOffset + o.sill + 0.02) continue
         const k = lines.get(w.id)!
         if (Math.abs(dotOf(l.u, k.u)) > 1e-6) continue
         for (const [end, p] of [['START', w.start], ['END', w.end]] as const) {
