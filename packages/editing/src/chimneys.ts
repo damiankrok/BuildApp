@@ -2,10 +2,10 @@
  * Chimneys: moved, made wider and taller, added and taken away. The hole in the roof goes with the stack, and the stack
  * keeps standing as far out of the roof as it did wherever it is moved to.
  */
-import { CHIMNEY_CROWN_DEFAULT, rectToPolygon, type Chimney, type PlanRect } from '@buildapp/model'
+import { CHIMNEY_CROWN_DEFAULT, rectToPolygon, roofOpeningOutline, type Chimney, type PlanRect } from '@buildapp/model'
 import type { Addition, EditResult, Values } from './editor.js'
 import { freshId } from './ids.js'
-import { inTheWay } from './dormers.js'
+import { grazes, inTheWay } from './dormers.js'
 import { covers, dropRoofOpenings, recutChimney, rectCentre, topOver } from './roof-carry.js'
 import { at3, drop, editorOf, elevationOf, lookParams, num, paint, put, refuse, settle, type Finish, type Model } from './roof-kit.js'
 
@@ -19,7 +19,8 @@ const meets = (a: PlanRect, b: PlanRect): boolean => a.minX < b.maxX - 1e-6 && b
 /** What a stack on [r] would run through that it may not: a stair, a dormer, a rooflight, another stack. */
 function against(m: Model, r: PlanRect, own?: string): Set<string> {
   const out = new Set<string>()
-  for (const s of m.stairs) if (meets(r, s.footprint)) out.add(s.id)
+  // plans are read to a few centimetres: a stack that touches the stairwell's edge does not stand in it
+  for (const s of m.stairs) if (Math.min(r.maxX - s.footprint.minX, s.footprint.maxX - r.minX, r.maxZ - s.footprint.minZ, s.footprint.maxZ - r.minZ) > 0.06) out.add(s.id)
   for (const c of m.chimneys) if (c.id !== own && meets(r, c.footprint)) out.add(c.id)
   const holes = new Set(m.roofOpenings.map((o) => o.roofId))
   for (const host of holes) for (const id of inTheWay(m, rectToPolygon(r), host)) if (id !== own && !m.chimneys.some((c) => c.id === id)) out.add(id)
@@ -30,7 +31,12 @@ function against(m: Model, r: PlanRect, own?: string): Set<string> {
 function stand(m: Model, c: Chimney, next: Chimney): EditResult {
   const list = covers(m)
   const already = against(m, c.footprint, c.id)
-  for (const id of against(m, next.footprint, c.id)) if (!already.has(id)) return refuse('OVERLAPS', id)
+  const moved = put(m, 'chimneys', next)
+  const grazed = (id: string): boolean => {
+    const o = m.roofOpenings.find((x) => x.id === id)
+    return o !== undefined && grazes(moved, c.id, roofOpeningOutline(o), o.kind === 'DORMER')
+  }
+  for (const id of against(m, next.footprint, c.id)) if (!already.has(id) && !grazed(id)) return refuse('OVERLAPS', id)
   const top = topOver(list, rectCentre(next.footprint))
   const y1 = elevationOf(m, next.levelId) + next.baseOffset + next.height
   if (top !== undefined && y1 < top + LEAST_OUT - 1e-9 && next.height < c.height) return refuse('OUT_OF_RANGE', c.id)

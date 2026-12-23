@@ -155,7 +155,7 @@ export const report = (name: string, t: Tally): string => `${name}: ${t.ok} done
 
 export const finish = (name: string, t: Tally): void => {
   process.stdout.write(`${report(name, t)}\n`)
-  if (t.wrong.length > 0) throw new Error(`${name}:\n${t.wrong.slice(0, 15).join('\n')}`)
+  if (t.wrong.length > 0) throw new Error(`${name}:\n${t.wrong.slice(0, 80).join('\n')}`)
   if (t.ok === 0) throw new Error(`${name}: nothing was tried`)
 }
 

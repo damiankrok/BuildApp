@@ -93,6 +93,9 @@ export const inside = (p: Vec2, ring: readonly Vec2[]): boolean => {
   return c
 }
 
+/** A leg of a gable frame, a pillar of masonry: it stands on the ground floor's slabs and terraces, and closes no room. */
+export const standsFree = (m: Model, id: string): boolean => m.wallPanels.some((p) => p.id === id) || (m.walls.some((w) => w.id === id && len2(sub2(w.end, w.start)) < 1.5) && !m.wallRings.some((r) => r.wallIds.includes(id)) && !m.openings.some((o) => o.wallId === id))
+
 /** What a floor of this outline would newly run into: a wall, a leg, another floor at its height. */
 export function runsInto(m: Model, f: Floor, outline: readonly Vec2[], own: readonly string[] = [f.o.id]): Refusal | null {
   const xs = outline.map((p) => p.x)
@@ -105,7 +108,7 @@ export function runsInto(m: Model, f: Floor, outline: readonly Vec2[], own: read
       const p = { x, z }
       if (!inside(p, outline) || inside(p, f.outline)) continue
       const wall = solidAt(m, p, level(f))
-      if (wall) return { code: 'OVERLAPS', target: wall }
+      if (wall && !(f.is !== 'balconies' && standsFree(m, wall))) return { code: 'OVERLAPS', target: wall }
       const floor = others.find((o) => inside(p, o.outline))
       if (floor) return { code: 'OVERLAPS', target: floor.o.id }
     }
@@ -144,7 +147,7 @@ export function refloor(m: Model, f: Floor, outline: Vec2[], top = f.top): { mod
 }
 
 /** The numbers and handles of a floor's free sides: each side's number is how far it is from the side across from it. */
-export function sideControls(m: Model, f: Floor, least = 0.6): { numbers: NumberSpec[]; handles: HandleSpec[]; sides: ReturnType<typeof freeSides> } {
+export function sideControls(m: Model, f: Floor, least = 0.3): { numbers: NumberSpec[]; handles: HandleSpec[]; sides: ReturnType<typeof freeSides> } {
   const sides = freeSides(m, f)
   const numbers: NumberSpec[] = []
   const handles: HandleSpec[] = []
