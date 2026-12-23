@@ -78,18 +78,20 @@ function openingAboveTop(model: CanonicalBuildingModel, before?: CanonicalBuildi
 function runIntoOpenings(model: CanonicalBuildingModel, before?: CanonicalBuildingModel): Array<{ opening: string; names: [string, string] }> {
   const out: Array<{ opening: string; names: [string, string] }> = []
   const still = untouched(before, model)
+  // a dormer stands on the roof, over what is under it
+  const dormers = dormersOf(model)
   const corners = new Set(model.wallJunctions.flatMap((j) => (j.kind === 'CORNER' ? [`${j.a.wallId}:${j.a.end}`, `${j.b.wallId}:${j.b.end}`] : [])))
   const lines = new Map(model.walls.map((w) => [w.id, lineOfWall(w)]))
   for (const o of model.openings) {
     for (const leaf of openingLeaves(o)) {
       const h = model.walls.find((w) => w.id === leaf.wallId)
-      if (!h) continue
+      if (!h || dormers.has(h.id)) continue
       const l = lines.get(h.id)!
       const asWas = still(o.id) && still(h.id)
       for (const w of model.walls) {
-        if (w.id === h.id || w.levelId !== h.levelId || (asWas && still(w.id))) continue
-        // a dormer's front over a window is not in it
-        if (w.baseOffset > h.baseOffset + o.sill + o.height - 0.02 || w.baseOffset + w.height < h.baseOffset + o.sill + 0.02) continue
+        if (w.id === h.id || w.levelId !== h.levelId || dormers.has(w.id) || (asWas && still(w.id))) continue
+        // under a window of the attic a partition goes by; asked of the house before, every wall in the plan counts
+        if (before && (w.baseOffset > h.baseOffset + o.sill + o.height - 0.02 || w.baseOffset + w.height < h.baseOffset + o.sill + 0.02)) continue
         const k = lines.get(w.id)!
         if (Math.abs(dotOf(l.u, k.u)) > 1e-6) continue
         for (const [end, p] of [['START', w.start], ['END', w.end]] as const) {
