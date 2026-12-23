@@ -17,6 +17,8 @@ dachówki, okien, drzwi, bramy, drzewek, deszczu, śniegu, w nocy świerszcze, a
   przyciągnięcie do linii. Po przyjętej zmianie słychać, jak zmieniony element staje na swoim miejscu.
 - **⋮ → „Dźwięki":** wyłącznik, „Świat i dom", „Dotknięcia". Na początku włączone i ciche. Gdy jest cicho mimo włączenia, panel mówi dlaczego.
 
+Testy na komputerze: 1186, bez błędów, 26 nowych. Lint: 0 błędów. APK się buduje.
+
 Wszystkie 131 plików (1,6 MB) policzył skrypt `apps/android/tools/sounds/make.py`; żadnego nagrania ani cudzej próbki.
 
 **Maniery.** Nic przy wyciszonym telefonie lub wibracjach, w tle, przy zgaszonym ekranie; rozmowa ucisza natychmiast; przy cudzej
