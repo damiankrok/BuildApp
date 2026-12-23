@@ -82,6 +82,7 @@ internal class FenceLine(scene: ModelScene) {
         } else {
             val o = p.corners
             val n = o.size
+            if (n > max(MOST_CORNERS, was?.corners?.size ?: 0)) return PlotLimit.FULL
             for (i in 0 until n) if (p.length(i) < SHORTEST - EPS) return PlotLimit.SHORT
             for (i in 0 until n) if (p.angle(i).let { it < SHARPEST || it > 360 - SHARPEST }) return PlotLimit.SHARP
             for (i in 0 until n) for (j in i + 2 until n) {

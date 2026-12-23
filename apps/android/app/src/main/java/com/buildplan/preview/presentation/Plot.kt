@@ -252,7 +252,7 @@ internal data class Plot(
                     val m = (a + b).normalized(); val across = Vec3(-m.z, 0.0, m.x)
                     val half = by * (1 - 2 * (m dot a)) / (across dot a)
                     val p = ring[i] + m * (2 * by)
-                    if (abs(half) < 0.03) out += p else { out += p + across * half; out += p - across * half }
+                    if (abs(half) < 0.03) out += ring[i] + (a + b) * (by / (1 + c)) else { out += p + across * half; out += p - across * half }
                 } else out += ring[i] + (a + b) * (by / max(1 + c, 1e-6))
             }
             return out
