@@ -162,9 +162,12 @@ function turned(m: Model, net: Net, which: readonly number[], to: (p: number) =>
   return out
 }
 
-/** How much deeper the plates stand under their tops at slopes [k] times as steep: the roof is raised by it, off its walls. */
-const deeper = (net: Net, k: number, thicker = 0): number =>
-  Math.max(...net.planes.map((p) => (p.thickness > 0.1 ? roofPlaneDrop({ thickness: p.thickness + thicker, pitchDeg: deg(Math.atan(roofPlaneSlope(p) * k)) }) - roofPlaneDrop(p) : -Infinity)))
+/** How much deeper the deepest plate stands under its top at slopes [k] times as steep: the roof is raised by it, off its walls. */
+const deeper = (net: Net, k: number, thicker = 0): number => {
+  const plates = net.planes.filter((p) => p.thickness > 0.1)
+  const deepest = (by: number, times: number): number => Math.max(0, ...plates.map((p) => roofPlaneDrop({ thickness: p.thickness + by, pitchDeg: deg(Math.atan(roofPlaneSlope(p) * times)) })))
+  return deepest(thicker, k) - deepest(0, 1)
+}
 
 /** The whole roof [k] times as steep, stretched upwards from the height at which it bears on its walls. */
 function stretched(m: Model, net: Net, on: number, k: number): RoofPlane[] {

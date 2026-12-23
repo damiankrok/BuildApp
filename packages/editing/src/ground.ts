@@ -142,7 +142,7 @@ export const BALCONY_EDITOR = editorOf({
   describe(m, id) {
     const f = floorOf(m, id)
     if (!f || f.is !== 'balconies') return null
-    const { numbers, handles } = sideControls(m, f, 0.5)
+    const { numbers, handles } = sideControls(m, f)
     const b = f.o
     const free = freeSides(m, f)
     numbers.push({ key: 'elevation', group: 'PLACE', type: 'LENGTH', value: f.top, lo: Math.min(f.top, Math.max(1.8, f.top - 1)), hi: f.top + 1 })
