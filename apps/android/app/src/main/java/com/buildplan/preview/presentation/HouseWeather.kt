@@ -23,6 +23,14 @@ data class HouseWeather(
     val lit get() = phase != SunPhase.DAY
     val snowLies get() = cover > 0f
 
+    /** How much of the sky is covered, 0 clear … 1 overcast. */
+    val clouds: Float get() = if (sky == SkyCondition.CLEAR) 0f else 1f
+    /** How hard it rains and snows now, 0..1; 0 when it does not. */
+    val rainNow: Float get() = if (sky == SkyCondition.RAIN) fall else 0f
+    val snowNow: Float get() = if (sky == SkyCondition.SNOW) fall else 0f
+    /** 0 still air … 1 a gale. */
+    val wind: Float get() = 0.35f
+
     /** What has to change before anything but the sun's place and strength does: another sky, another set of lights. */
     internal val mood get() = listOf(phase, sky, snowLies, clock == null, clock?.moonlight, clock?.source == null)
 
