@@ -5,7 +5,7 @@
 import { pointInPolygonStrict, type LinearSolid, type MemberCut, type Vec2, type Vec3 } from '@buildapp/model'
 import type { Refusal } from './editor.js'
 import { floorOf, solidAt } from './floors.js'
-import { covers, roofFails } from './roof-carry.js'
+import { covers, membersInRoof, roofFails } from './roof-carry.js'
 import { add2, dot2, len2, put, r6, sub2, unit2, type Model } from './roof-kit.js'
 
 export type Member = LinearSolid
@@ -131,10 +131,14 @@ export function membersHit(before: Model, draft: Model, ids: readonly string[]):
     }
     return out
   }
+  const still = (['walls', 'roofs', 'roofPlanes', 'balconies', 'levels', 'wallPanels'] as const).every((k) => before[k] === draft[k])
+  const inRoof = (): Refusal | null => (still ? membersInRoof(before, draft, own) : roofFails(before, draft))
+  const now = at(draft)
+  if (now.size === 0) return inRoof()
   const was = at(before)
-  const hit = [...at(draft)].find((x) => !was.has(x))
+  const hit = [...now].find((x) => !was.has(x))
   if (hit) return { code: 'OVERLAPS', target: hit.slice(hit.indexOf('|') + 1) }
-  return roofFails(before, draft)
+  return inRoof()
 }
 
 /** The model without the members [ids], and nothing that names them. */

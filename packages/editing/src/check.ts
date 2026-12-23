@@ -109,12 +109,20 @@ function runIntoOpenings(model: CanonicalBuildingModel, before?: CanonicalBuildi
   return out
 }
 
+const issuesKnown = new WeakMap<CanonicalBuildingModel, ValidationIssue[]>()
+/** The model's own rules, asked once of each model: an editor asks before it answers, and the engine asks again. */
+export function issuesOf(model: CanonicalBuildingModel): ValidationIssue[] {
+  let k = issuesKnown.get(model)
+  if (!k) issuesKnown.set(model, (k = semanticIssues(model)))
+  return k
+}
+
 type Known = { errors: Set<string>; above: string | null; runInto: Set<string> }
 const knownOf = new WeakMap<CanonicalBuildingModel, Known>()
 
 function knownErrors(model: CanonicalBuildingModel): Known {
   let k = knownOf.get(model)
-  if (!k) knownOf.set(model, (k = { errors: new Set(semanticIssues(model).filter((i) => i.severity === 'ERROR').map((i) => `${i.code}|${i.objectId ?? ''}`)), above: openingAboveTop(model), runInto: new Set(runIntoOpenings(model).flatMap((r) => r.names)) }))
+  if (!k) knownOf.set(model, (k = { errors: new Set(issuesOf(model).filter((i) => i.severity === 'ERROR').map((i) => `${i.code}|${i.objectId ?? ''}`)), above: openingAboveTop(model), runInto: new Set(runIntoOpenings(model).flatMap((r) => r.names)) }))
   return k
 }
 
@@ -131,7 +139,7 @@ const dormersOf = (model: CanonicalBuildingModel): Set<string> => new Set(model.
 export function checked(before: CanonicalBuildingModel, result: EditResult, roofless = false): EditResult {
   if (!result.ok || result.model === before) return result
   const known = knownErrors(before)
-  for (const i of semanticIssues(result.model)) if (i.severity === 'ERROR' && !(roofless && ofRoof(before, i)) && !known.errors.has(`${i.code}|${i.objectId ?? ''}`)) return { ok: false, refusal: refusalOf(i) }
+  for (const i of issuesOf(result.model)) if (i.severity === 'ERROR' && !(roofless && ofRoof(before, i)) && !known.errors.has(`${i.code}|${i.objectId ?? ''}`)) return { ok: false, refusal: refusalOf(i) }
   const above = roofless ? null : openingAboveTop(result.model, before)
   if (above && above !== known.above) return { ok: false, refusal: { code: 'NO_ROOM', target: above } }
   if (!roofless) for (const r of runIntoOpenings(result.model, before)) if (!r.names.some((n) => known.runInto.has(n))) return { ok: false, refusal: { code: 'NO_ROOM', target: r.opening } }

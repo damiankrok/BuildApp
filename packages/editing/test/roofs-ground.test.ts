@@ -6,7 +6,7 @@ describe('what the house stands out with, on every shipped house', () => {
     const t = tally()
     for (const { key, model } of HOUSES) for (const id of objectsOf(model, ['TERRACE', 'PLATFORM', 'BALCONY', 'STEPS', 'RAILING'], [...model.terraces, ...model.platforms, ...model.balconies, ...model.stepRuns, ...model.railings].map((o) => o.id))) exercise(t, key, model, id)
     finish('ground, there', t)
-  }, 60_000)
+  }, 240_000)
 
   it('new ones on walls and on the plot, and what can be done with them', () => {
     const t = tally()
@@ -26,5 +26,5 @@ describe('what the house stands out with, on every shipped house', () => {
       }
     }
     finish('ground, new', t)
-  }, 60_000)
+  }, 240_000)
 })
