@@ -9,51 +9,69 @@ import kotlin.math.*
 
 internal enum class PlotShape { ROUND, SQUARE, RECTANGLE, CUSTOM }
 
-/**
- * One side of a rectangular plot, cut into pieces. [distances] holds each piece's distance from the centre of the
- * model, in the order of the growing coordinate along the side (x for the rear and the front, z for the left and the
- * right); [cuts] holds the coordinates where one piece ends and the next begins. One piece and no cut is a plain side.
- */
-internal data class PlotEdge(val distances: List<Double>, val cuts: List<Double> = emptyList()) {
-    init { require(distances.size == cuts.size + 1) }
-    val far get() = distances.max()
-}
+/** An opening the owner has put in its place: its middle is [at] metres from the first corner of side [side] of [Plot.corners]; on the oval [side] is 0 and [at] an angle. */
+internal data class PlotOpening(val side: Int, val at: Double)
 
 /**
- * The plot in metres from the centre of the model as it was delivered ([ModelScene.site]), axis aligned. Sides are numbered 0 west, 1 east, 2 rear, 3 front.
+ * The plot in metres from the centre of the model as it was delivered ([ModelScene.site]).
  *
- * [west], [east], [rear] and [front] are the EXTENTS: the furthest piece of each side. So [width], [depth], [offsetX]
- * and [offsetZ] always describe the box round the whole plot, whatever its shape. [edges] is empty for the oval and
- * for a plain rectangle; with cuts it holds four [PlotEdge], and neighbouring pieces are joined by a perpendicular
- * riser at the cut. The corner of two sides is where their end pieces meet.
+ * The boundary is the line of the fence: a simple polygon, [corners], whose sides may run at any angle, or an oval. The
+ * lawn runs [FenceLine.RIM] past it: [outline] is that edge, and [west], [east], [rear] and [front] are the box round
+ * it. A rectangle in line with the house is written down as those four distances alone, and an oval always is.
+ *
+ * Corner 0 of a plain rectangle is the rear right one; corners go along the right side to the front and round by the
+ * left (the growing angle from x to z). Side i runs from corner i to the next one. The oval counts its four tangents
+ * the same way: right, front, left, rear.
  *
  * CONTRACT for whatever follows the edge (the lawn, the fence, the island's rock):
- *  - A plot with cuts is a simple polygon, but it need NOT be star shaped: a piece pushed out beside the house hides
- *    a pocket of lawn from the centre, and the middle of the box ([offsetX], [offsetZ]) may even lie outside it. The
- *    centre of the model (0, 0) is always inside, with the whole house. [FenceLine] is what builds valid plots.
- *  - [outline] is the edge itself, with every corner. [rim] is the same edge as a chosen number of points in the
- *    same turning direction; use it, not polar sampling, for a ring which must meet the lawn.
- *  - [reach] is the distance to the FIRST crossing. From (0, 0) it describes the star shaped part the centre can see,
- *    which lies inside the plot; every copy of it scaled down about (0, 0) stays under the lawn. [under] moves a rim
- *    point to that core as a row narrows, so rock hung from [rim] never sticks out through a notch for long.
+ *  - It need NOT be convex or star shaped, its middle may lie outside it, and so may even (0, 0) in a house shaped
+ *    like an L. Every wall of the ground floor is inside ([FenceLine] sees to that).
+ *  - [outline] is the edge with every corner. [rim] is the same edge as a chosen number of points; use it, not polar
+ *    sampling, for a ring which must meet the lawn. Everything else follows from the distance to the edge.
+ *
+ * [gate] and [wicket] are null while they stand where the way out of the house meets the fence ([FenceWays]).
  */
 internal data class Plot(
     val shape: PlotShape, val west: Double, val east: Double, val rear: Double, val front: Double,
-    val edges: List<PlotEdge> = emptyList(),
+    private val fence: List<Vec3> = emptyList(), val gate: PlotOpening? = null, val wicket: PlotOpening? = null,
 ) {
     init {
-        require(edges.isEmpty() || !round && edges.size == 4 && edges.withIndex().all { (i, e) -> e.far == side(i) })
+        require(fence.isEmpty() || !round && fence.size >= 3)
     }
     val width get() = west + east
     val depth get() = rear + front
     val round get() = shape == PlotShape.ROUND
-    /** At least one side is cut. */
-    val irregular get() = edges.isNotEmpty()
+    /** Anything but an oval and a rectangle in line with the house. */
+    val irregular get() = fence.isNotEmpty()
 
-    /** Square metres inside the edge. */
-    val area get() = if (round) PI/4 * width * depth else outline().let { o ->
-        o.indices.sumOf { i -> val q = o[(i+1) % o.size]; o[i].x*q.z - q.x*o[i].z } / 2
+    /** The line of the fence, corner by corner; empty for the oval. */
+    val corners: List<Vec3> by lazy {
+        if (round) emptyList() else fence.ifEmpty {
+            val e = grid(east - FenceLine.RIM); val w = grid(west - FenceLine.RIM); val f = grid(front - FenceLine.RIM); val r = grid(rear - FenceLine.RIM)
+            listOf(Vec3(e, 0.0, -r), Vec3(e, 0.0, f), Vec3(-w, 0.0, f), Vec3(-w, 0.0, -r))
+        }
     }
+    val sides get() = if (round) 4 else corners.size
+    fun corner(i: Int) = corners[i.mod(corners.size)]
+    fun length(side: Int) = (corner(side + 1) - corner(side)).length
+    /** Along side [side], and out of the plot across it. */
+    fun along(side: Int) = (corner(side + 1) - corner(side)).normalized()
+    fun away(side: Int) = if (round) ROUND_WAYS[side] else along(side).let { Vec3(it.z, 0.0, -it.x) }
+    /** The angle inside the plot at corner [i], degrees. */
+    fun angle(i: Int): Double {
+        val a = corner(i - 1) - corner(i); val b = corner(i + 1) - corner(i)
+        return Math.toDegrees(atan2(b.x * a.z - b.z * a.x, a.x * b.x + a.z * b.z)).mod(360.0)
+    }
+
+    /** Square metres inside the fence. */
+    val area get() = if (round) PI / 4 * (width - 2 * FenceLine.RIM) * (depth - 2 * FenceLine.RIM) else shoelace(corners)
+    /** Metres of the fence, its openings included. */
+    val perimeter get() = if (round) (width / 2 - FenceLine.RIM).let { a -> (depth / 2 - FenceLine.RIM).let { b ->
+        val h = ((a - b) / (a + b)).pow(2)
+        PI * (a + b) * (1 + 3 * h / (10 + sqrt(4 - 3 * h)))
+    } } else corners.indices.sumOf(::length)
+    /** Every side runs in line with the house or square to it. */
+    val square get() = !round && (!irregular || corners.indices.all { i -> along(i).let { abs(it.x) < 1e-6 || abs(it.z) < 1e-6 } })
 
     val offsetX get() = (east - west) / 2
     val offsetZ get() = (front - rear) / 2
@@ -64,43 +82,42 @@ internal data class Plot(
     fun insideOval(x: Double, z: Double, inset: Double) =
         hypot((x-offsetX)/(width/2-inset), (z-offsetZ)/(depth/2-inset)) <= 1.0
 
-    /** Old forms are written exactly as before, so an older app still reads them. Cuts need the second version. */
-    fun encode() = if (!irregular) listOf(shape.name, west, east, rear, front).joinToString("|")
-        else (listOf(CUT_FORM) + edges.map { e ->
-            e.distances.withIndex().joinToString(",") { (i, d) -> if (i == 0) "$d" else "${e.cuts[i-1]}:$d" }
-        }).joinToString("|")
-
-    fun side(edge: Int) = when (edge) {
-        0 -> west
-        1 -> east
-        2 -> rear
-        else -> front
+    /** A plain shape is written as it always was, so an older app still reads it. Everything else is [FREE_FORM]. */
+    fun encode(): String {
+        if (!irregular && gate == null && wicket == null) return listOf(shape.name, west, east, rear, front).joinToString("|")
+        fun way(o: PlotOpening?) = if (o == null) "" else "${o.side}:${o.at}"
+        return listOf(FREE_FORM, if (irregular) corners.joinToString(";") { "${it.x},${it.z}" } else "${shape.name};$west;$east;$rear;$front", way(gate), way(wicket)).joinToString("|")
     }
 
-    fun edge(i: Int) = edges.getOrNull(i) ?: PlotEdge(listOf(side(i)))
-
-    /** Where a piece of side [i] begins and ends along that side, corners included. */
-    fun span(i: Int, piece: Int): ClosedFloatingPointRange<Double> {
-        val e = edge(i)
-        val upright = i < 2
-        val first = e.cuts.getOrNull(piece - 1) ?: -edge(if (upright) 2 else 0).run { if (i % 2 == 0) distances.first() else distances.last() }
-        val last = e.cuts.getOrNull(piece) ?: edge(if (upright) 3 else 1).run { if (i % 2 == 0) distances.first() else distances.last() }
-        return first..last
+    /** How far the nearest part of the edge lies in direction [way] (as sides are numbered: right, front, left, rear) from the centre, between two coordinates across it. */
+    fun nearest(way: Int, lo: Double, hi: Double): Double {
+        if (!irregular) return side(way)
+        val d = ROUND_WAYS[way]
+        val o = outline()
+        var best = Double.MAX_VALUE
+        for (i in o.indices) {
+            val a = o[i]; val b = o[(i + 1) % o.size]
+            val u = if (d.x != 0.0) a.z else a.x; val v = if (d.x != 0.0) b.z else b.x
+            if (max(u, v) <= lo || min(u, v) >= hi) continue
+            for (s in listOf(lo.coerceIn(min(u, v), max(u, v)), hi.coerceIn(min(u, v), max(u, v)))) {
+                val t = if (abs(v - u) < 1e-9) 0.0 else (s - u) / (v - u)
+                val far = (a + (b - a) * t) dot d
+                if (far > 0) best = min(best, far)
+            }
+        }
+        return best
     }
 
-    /** The nearest piece of side [i] anywhere between two coordinates along it. */
-    fun sideWithin(i: Int, lo: Double, hi: Double): Double {
-        if (!irregular) return side(i)
-        val e = edge(i)
-        return e.distances.indices.filter { k ->
-            (k == 0 || e.cuts[k-1] < hi) && (k == e.cuts.size || e.cuts[k] > lo)
-        }.minOf { e.distances[it] }
+    private fun side(way: Int) = when (way) {
+        0 -> east
+        1 -> front
+        2 -> west
+        else -> rear
     }
 
     /**
-     * The corners of the plot [inset] metres inside its edge, at y = 0: from the rear right corner along the right
-     * side to the front and round by the left (the growing angle from x to z). Neighbouring pieces at the same
-     * distance are one straight run. The oval gives [OVAL_SIDES] points.
+     * The corners of the lawn [inset] metres inside its edge, at y = 0. A corner so sharp that its point would run far
+     * out past the fence is cut off square. The oval gives [OVAL_SIDES] points.
      */
     fun outline(inset: Double = 0.0): List<Vec3> = if (inset == 0.0) boundary else ring(inset)
 
@@ -108,33 +125,12 @@ internal data class Plot(
 
     private fun ring(inset: Double): List<Vec3> {
         if (round) return List(OVAL_SIDES) { oval(it * 2 * PI / OVAL_SIDES, inset) }
-        val raw = ArrayList<Vec3>()
-        fun add(x: Double, z: Double) { raw += Vec3(x, 0.0, z) }
-        val (w, e, r, f) = List(4, ::edge)
-        fun rise(k: Int, a: Double, b: Double, edge: PlotEdge, point: (Double, Double) -> Unit) {
-            if (abs(a - b) > 1e-6) { point(edge.cuts[k], a); point(edge.cuts[k], b) }
-        }
-        add(e.distances.first(), -r.distances.last())
-        for (k in e.cuts.indices) rise(k, e.distances[k], e.distances[k+1], e) { at, d -> add(d, at) }
-        add(e.distances.last(), f.distances.last())
-        for (k in f.cuts.indices.reversed()) rise(k, f.distances[k+1], f.distances[k], f) { at, d -> add(at, d) }
-        add(-w.distances.last(), f.distances.first())
-        for (k in w.cuts.indices.reversed()) rise(k, w.distances[k+1], w.distances[k], w) { at, d -> add(-d, at) }
-        add(-w.distances.first(), -r.distances.first())
-        for (k in r.cuts.indices) rise(k, r.distances[k], r.distances[k+1], r) { at, d -> add(at, -d) }
-        if (inset == 0.0) return raw
-        // Both edges at a corner move inwards by the same amount, at outer and inner corners alike.
-        val normal = List(raw.size) { i ->
-            val d = (raw[(i+1) % raw.size] - raw[i]).normalized()
-            Vec3(-d.z, 0.0, d.x)
-        }
-        return raw.mapIndexed { i, p -> p + (normal[(i + raw.size - 1) % raw.size] + normal[i]) * inset }
+        if (!irregular) return listOf(Vec3(east - inset, 0.0, -rear + inset), Vec3(east - inset, 0.0, front - inset),
+            Vec3(-west + inset, 0.0, front - inset), Vec3(-west + inset, 0.0, -rear + inset))
+        return offset(corners, FenceLine.RIM - inset)
     }
 
-    /**
-     * [count] points round the edge, every corner among them, in the order of [outline] and at height [y]. The oval
-     * and the plain rectangle keep the even sampling the island has always used.
-     */
+    /** [count] points round the edge, every corner among them, in the order of [outline] and at height [y]. */
     fun rim(count: Int, y: Double = 0.0): List<Vec3> {
         if (round) return List(count) { oval(it * 2 * PI / count, y = y) }
         val corners = outline()
@@ -157,15 +153,6 @@ internal data class Plot(
         }
     }
 
-    /** Rim point [p] in a row [w] times as wide as the edge: scaled about (0, 0), and out of any pocket by w = 0.88. */
-    fun under(p: Vec3, w: Double): Vec3 {
-        val r = hypot(p.x, p.z).coerceAtLeast(1e-9)
-        val seen = if (irregular) min(r, reach(0.0, 0.0, p.x/r, p.z/r)) else r
-        val t = ((1 - w) / 0.12).coerceIn(0.0, 1.0)
-        val k = (r + (seen - r) * t) / r * w
-        return Vec3(p.x * k, p.y, p.z * k)
-    }
-
     /** At least [inset] metres inside the edge. */
     fun inside(x: Double, z: Double, inset: Double = 0.0): Boolean {
         if (round) return insideOval(x, z, inset)
@@ -174,16 +161,18 @@ internal data class Plot(
         var odd = false
         for (i in ring.indices) {
             val a = ring[i]
-            val b = ring[(i+1) % ring.size]
-            if ((a.z > z) != (b.z > z) && x < a.x) odd = !odd
-            val dx = max(max(min(a.x,b.x) - x, x - max(a.x,b.x)), 0.0)
-            val dz = max(max(min(a.z,b.z) - z, z - max(a.z,b.z)), 0.0)
-            if (inset > 0 && hypot(dx, dz) < inset) return false
+            val b = ring[if (i == ring.lastIndex) 0 else i+1]
+            val ex = b.x - a.x; val ez = b.z - a.z; val px = x - a.x; val pz = z - a.z
+            if ((a.z > z) != (b.z > z) && px < pz / ez * ex) odd = !odd
+            if (inset > 0) {
+                val t = ((px*ex + pz*ez) / (ex*ex + ez*ez)).coerceIn(0.0, 1.0)
+                if (hypot(px - ex*t, pz - ez*t) < inset) return false
+            }
         }
         return odd
     }
 
-    /** Intersection from a point inside the plot, in unit direction dx, dz: the first one, 0 from outside an irregular plot. */
+    /** How far the edge is from a place in unit direction dx, dz: its first crossing, 0 from outside. */
     fun reach(x: Double, z: Double, dx: Double, dz: Double, inset: Double = 0.0): Double {
         if (round) {
             val rx = max(0.01, width/2 - inset)
@@ -203,7 +192,7 @@ internal data class Plot(
         return min(toSide(x, dx, west, east), toSide(z, dz, rear, front))
     }
 
-    /** The LAST intersection: past the notches, to the far edge of a pocket. For a convex plot the same as [reach]. */
+    /** The LAST crossing: past the notches, to the far edge of a pocket. For a convex plot the same as [reach]. */
     fun farReach(x: Double, z: Double, dx: Double, dz: Double) =
         if (irregular) crossings(x, z, dx, dz, 0.0).maxOrNull() ?: 0.0 else reach(x, z, dx, dz)
 
@@ -212,25 +201,62 @@ internal data class Plot(
         return ring.indices.mapNotNull { i ->
             val a = ring[i]
             val b = ring[(i+1) % ring.size]
-            val upright = abs(a.x - b.x) < abs(a.z - b.z)
-            val d = if (upright) dx else dz
-            if (abs(d) < 1e-9) return@mapNotNull null
-            val t = (if (upright) a.x - x else a.z - z) / d
-            val at = if (upright) z + t*dz else x + t*dx
-            val lo = if (upright) min(a.z, b.z) else min(a.x, b.x)
-            val hi = if (upright) max(a.z, b.z) else max(a.x, b.x)
-            t.takeIf { it > -1e-9 && at > lo - 1e-9 && at < hi + 1e-9 }?.coerceAtLeast(0.0)
+            val ex = b.x - a.x; val ez = b.z - a.z
+            val det = dx*ez - dz*ex
+            val long = hypot(ex, ez)
+            if (abs(det) < 1e-9 * long) return@mapNotNull null
+            val t = ((a.x-x)*ez - (a.z-z)*ex) / det
+            val u = ((a.x-x)*dz - (a.z-z)*dx) / det
+            t.takeIf { it > -1e-9 && u*long > -1e-9 && (u-1)*long < 1e-9 }?.coerceAtLeast(0.0)
         }
     }
 
     companion object {
         const val OVAL_SIDES = 64
-        /** First field of a saved plot with cuts: four sides, each "distance,cut:distance,…". */
+        /** First field of a plot with corners of its own or with an opening that was moved: "corners|gate|wicket". */
+        const val FREE_FORM = "NAR3"
+        /** First field of a plot saved between 1414 and 1417: four sides, each "distance,cut:distance,…". */
         const val CUT_FORM = "CUT2"
 
-        /** Four sides, west, east, rear and front. Without a cut left this is a plain rectangle. */
-        fun of(edges: List<PlotEdge>) = Plot(PlotShape.CUSTOM, edges[0].far, edges[1].far, edges[2].far, edges[3].far,
-            if (edges.all { it.cuts.isEmpty() }) emptyList() else edges)
+        /** The four ways out of a rectangle and an oval: right, front, left, rear. */
+        private val ROUND_WAYS = listOf(Vec3(1.0, 0.0, 0.0), Vec3(0.0, 0.0, 1.0), Vec3(-1.0, 0.0, 0.0), Vec3(0.0, 0.0, -1.0))
+
+        /** A thousandth of a millimetre: far below what is seen, far above what adding and saving lose. */
+        internal fun grid(v: Double) = Math.round(v * 1e6) / 1e6
+
+        /** The plot fenced along [corners], either way round; the first corner stays the first. */
+        fun of(corners: List<Vec3>, gate: PlotOpening? = null, wicket: PlotOpening? = null): Plot {
+            var c = corners.map { Vec3(grid(it.x), 0.0, grid(it.z)) }
+            if (shoelace(c) < 0) c = listOf(c.first()) + c.drop(1).reversed()
+            val (a, b, d, e) = if (c.size == 4) c else List(4) { Vec3.ZERO }
+            if (c.size == 4 && a.x > d.x && a.z < b.z && a.x == b.x && b.z == d.z && d.x == e.x && e.z == a.z)
+                return Plot(PlotShape.CUSTOM, grid(FenceLine.RIM - d.x), grid(a.x + FenceLine.RIM), grid(FenceLine.RIM - a.z), grid(b.z + FenceLine.RIM), emptyList(), gate, wicket)
+            val o = offset(c, FenceLine.RIM)
+            return Plot(PlotShape.CUSTOM, -o.minOf { it.x }, o.maxOf { it.x }, -o.minOf { it.z }, o.maxOf { it.z }, c, gate, wicket)
+        }
+
+        internal fun shoelace(o: List<Vec3>) = o.indices.sumOf { i -> val q = o[if (i == o.lastIndex) 0 else i + 1]; o[i].x*q.z - q.x*o[i].z } / 2
+
+        /** [ring] moved out by [by] metres on all sides, in where that is negative. */
+        internal fun offset(ring: List<Vec3>, by: Double): List<Vec3> {
+            if (by == 0.0) return ring
+            val n = ring.size
+            val ways = List(n) { i -> (ring[(i + 1) % n] - ring[i]).normalized() }
+            val out = ArrayList<Vec3>(n + 2)
+            for (i in 0 until n) {
+                val u = ways[(i + n - 1) % n]; val v = ways[i]
+                val a = Vec3(u.z, 0.0, -u.x); val b = Vec3(v.z, 0.0, -v.x)
+                val c = a dot b
+                if (by > 0 && c < -0.5 && u.x * v.z - u.z * v.x > 0) {
+                    // Sharper than sixty degrees: cut square across, twice as far out as the sides.
+                    val m = (a + b).normalized(); val across = Vec3(-m.z, 0.0, m.x)
+                    val half = by * (1 - 2 * (m dot a)) / (across dot a)
+                    val p = ring[i] + m * (2 * by)
+                    if (abs(half) < 0.03) out += ring[i] + (a + b) * (by / (1 + c)) else { out += p + across * half; out += p - across * half }
+                } else out += ring[i] + (a + b) * (by / max(1 + c, 1e-6))
+            }
+            return out
+        }
 
         private fun defaultLawn(b: Bounds): Plot {
             // Reserve room for the dog, the gate track and a clear strip next to the fence.
@@ -265,16 +291,8 @@ internal data class Plot(
             return (w / 2 + 0.22).coerceIn(1.55, 3.5)
         }
 
-        fun driveway(scene: ModelScene, plot: Plot): PathAxis? {
-            val garage = scene.objects.filter { it.hasGeometry && it.parts.any { p -> p.semanticGroup == SemanticGroup.GARAGE_DOOR } }
-                .maxByOrNull { max(it.bounds.size.x, it.bounds.size.z) }?.bounds ?: return null
-            val c = scene.site.center
-            val p = garage.center
-            val dx = if (garage.size.z > garage.size.x) (if (p.x > c.x) 1.0 else -1.0) else 0.0
-            val dz = if (dx == 0.0) (if (p.z > c.z) 1.0 else -1.0) else 0.0
-            val length = plot.reach(p.x - c.x, p.z - c.z, dx, dz, 0.32)
-            return if (length > 0.65) PathAxis(p.x, p.z, dx, dz, length) else null
-        }
+        /** The way from the garage to the gate, or null where there is none. */
+        fun driveway(scene: ModelScene, plot: Plot): PathAxis? = FenceWays.of(scene, plot).drive
     }
 }
 

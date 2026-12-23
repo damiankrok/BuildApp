@@ -50,22 +50,23 @@ internal class SnowRails {
         }
         for ((_, group) in faces.groupBy { root(it[1]) }) {
             if (strip(p, group.map { it[0] }, owner) || group.size < 3) continue
-            // A rail that runs round a corner is one face but several strips: two triangles over one long edge each.
+            // A rail that runs round a corner is one face but several strips: two triangles side by side each. Where its
+            // ends are mitred the edge they share need not be the longest.
             val left = group.map { it[0] }.toMutableList()
+            fun ends(v: Int) = setOf(corner(v), corner(v + 1), corner(v + 2))
             while (left.isNotEmpty()) {
                 val a = left.removeAt(left.lastIndex)
-                val (i, j) = longest(p, a)
-                val ends = setOf(corner(i), corner(j))
-                val b = left.firstOrNull { q -> longest(p, q).let { (m, n) -> setOf(corner(m), corner(n)) == ends } } ?: continue
-                left.remove(b)
-                strip(p, listOf(a, b), owner)
+                val own = ends(a)
+                left.filter { q -> ends(q).count { it in own } == 2 }.sortedByDescending { q -> length(p, a, own.intersect(ends(q))) { corner(it) } }
+                    .firstOrNull { q -> strip(p, listOf(a, q), owner) }?.let { left.remove(it) }
             }
         }
     }
 
-    /** The two corners of a triangle farthest apart. */
-    private fun longest(p: FloatArray, v: Int): Pair<Int, Int> = listOf(v to v + 1, v + 1 to v + 2, v + 2 to v).maxBy { (a, b) ->
-        hypot(p[a * 3] - p[b * 3], p[a * 3 + 2] - p[b * 3 + 2])
+    /** How long the edge is that two triangles share, by the corners it runs between. */
+    private inline fun length(p: FloatArray, a: Int, shared: Set<Int>, corner: (Int) -> Int): Float {
+        val (i, j) = (a..a + 2).filter { corner(it) in shared }.takeIf { it.size == 2 } ?: return 0f
+        return hypot(p[i * 3] - p[j * 3], p[i * 3 + 2] - p[j * 3 + 2])
     }
 
     /** The triangles [group] as one straight narrow strip; false when they are none. */

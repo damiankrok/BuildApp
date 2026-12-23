@@ -140,13 +140,10 @@ class Scenery(
             var pathAxis: PathAxis? = null
             if (entrance != null) {
                 val (terrace, door) = entrance
-                val axis = PathAxis.from(b, terrace.bounds, door.bounds, cx, cz, radius)?.let {
-                    val len = plot.reach(it.startX - cx, it.startZ - cz, it.dirX, it.dirZ, 0.40)
-                    if (len > 0.5) PathAxis(it.startX, it.startZ, it.dirX, it.dirZ, len) else null
-                }
+                val axis = FenceWays.of(scene, plot).footpath
                 if (axis != null) {
                     pathAxis = axis
-                    items.add(SceneryItem(SceneryKind.PATH, SceneryShapes.path(axis.length), SceneryMotion.Still(axis.startX, groundY, axis.startZ, axis.yawDeg)))
+                    items.add(SceneryItem(SceneryKind.PATH, SceneryShapes.path(axis), SceneryMotion.Still(axis.startX, groundY, axis.startZ, axis.yawDeg)))
                     // the cat sits on the paving a step beside the door, looking out
                     val tb = terrace.bounds
                     val cat = Triple(
@@ -185,7 +182,7 @@ class Scenery(
                 // Pick the widest remaining strip of lawn. Never walk through a fence or a wall.
                 fun span(i: Int) = min(3.0,if (i<2) b.size.z*0.35 else b.size.x*0.35)
                 // Between two cuts the strip is as wide as its nearest piece.
-                val fence = List(4) { plot.sideWithin(it, -span(it)-0.8, span(it)+0.8) }
+                val fence = List(4) { plot.nearest(intArrayOf(2, 0, 3, 1)[it], -span(it)-0.8, span(it)+0.8) }
                 val walls = listOf(cx - b.min.x, b.max.x - cx, cz - b.min.z, b.max.z - cz)
                 val room = fence.mapIndexed { i, d -> d - walls[i] }
                 val i = room.indices.maxBy { room[it] }
@@ -208,8 +205,12 @@ class Scenery(
             val ringX = (site.max.x - site.min.x) / 2.0 * sqrt(2.0) + RUN_CLEAR_M
             val ringZ = (site.max.z - site.min.z) / 2.0 * sqrt(2.0) + RUN_CLEAR_M
             fun runRadius(theta: Double): Double = 1.0 / sqrt((cos(theta) / ringX).let { it * it } + (sin(theta) / ringZ).let { it * it })
+            // On a slanting side the wicket swings over lawn the path does not cover, and what is far from the edge as seen
+            // from the house may stand close to it.
+            val slanting = !plot.round && !plot.square
+            val swing = FenceWays.of(scene, plot).wicket?.takeIf { slanting }?.let { (it.a + it.b) * 0.5 }
             fun free(x: Double, z: Double, clear: Double): Boolean =
-                plot.inside(x-cx, z-cz, clear*0.5) &&
+                (swing == null || hypot(swing.x + cx - x, swing.z + cz - z) > 2.6) && plot.inside(x-cx, z-cz, max(clear*0.5, if (slanting) 1.05 else 0.0)) &&
                 (driveway?.distanceTo(x, z) ?: 99.0) > 3.4 && placed.none { hypot(it.first - x, it.second - z) < clear } && (pathAxis?.distanceTo(x, z) ?: Double.MAX_VALUE) > PATH_WIDTH_M / 2.0 + 1.3
             val planting = ArrayList<Plant>()
             var k = 0
@@ -338,20 +339,71 @@ class Scenery(
     }
 }
 
-/** The path's line in plan: from the paving's outer edge at the door, straight out to just inside the rim. */
-class PathAxis(val startX: Double, val startZ: Double, val dirX: Double, val dirZ: Double, val length: Double) {
-    /** Facing along the path: the item's +z. */
+/**
+ * The line of a way in plan: straight out from the house to just inside the rim, or, where the opening it leads to lies
+ * elsewhere, along [bends] (x, z after x, z in the world, from the start to the end).
+ */
+class PathAxis(val startX: Double, val startZ: Double, val dirX: Double, val dirZ: Double, val length: Double, private val bends: DoubleArray? = null) {
+    /** Facing along the path as it begins: the item's +z. */
     val yawDeg: Double get() = Math.toDegrees(atan2(dirX, dirZ))
     val acrossX: Double get() = dirZ
     val acrossZ: Double get() = -dirX
+    val bent: Boolean get() = bends != null
 
     /** How far ([x], [z]) is from the path's centre line (from its ends beyond them). */
     fun distanceTo(x: Double, z: Double): Double {
-        val t = ((x - startX) * dirX + (z - startZ) * dirZ).coerceIn(0.0, length)
-        return hypot(x - (startX + dirX * t), z - (startZ + dirZ * t))
+        val b = bends
+        if (b == null) {
+            val t = ((x - startX) * dirX + (z - startZ) * dirZ).coerceIn(0.0, length)
+            return hypot(x - (startX + dirX * t), z - (startZ + dirZ * t))
+        }
+        var near = Double.MAX_VALUE
+        for (i in 0 until b.size - 3 step 2) {
+            val ex = b[i + 2] - b[i]; val ez = b[i + 3] - b[i + 1]; val px = x - b[i]; val pz = z - b[i + 1]
+            val t = ((px * ex + pz * ez) / (ex * ex + ez * ez).coerceAtLeast(1e-12)).coerceIn(0.0, 1.0)
+            val dx = px - ex * t; val dz = pz - ez * t
+            near = min(near, dx * dx + dz * dz)
+        }
+        return sqrt(near)
+    }
+
+    /** The place [along] metres down the path and [aside] metres across it, in plan. */
+    internal fun at(along: Double, aside: Double = 0.0): Vec3 {
+        val (x, z, dx, dz) = station(along)
+        return Vec3(x + dz * aside, 0.0, z - dx * aside)
+    }
+
+    /** Which way the path runs there. */
+    internal fun way(along: Double) = station(along).let { Vec3(it[2], 0.0, it[3]) }
+
+    private fun station(along: Double): DoubleArray {
+        val b = bends ?: return doubleArrayOf(startX + dirX * along, startZ + dirZ * along, dirX, dirZ)
+        var left = along
+        fun way(i: Int): Vec3? = if (i < 0 || i > b.size - 4) null else Vec3(b[i + 2] - b[i], 0.0, b[i + 3] - b[i + 1]).normalized()
+        for (i in 0 until b.size - 3 step 2) {
+            val l = hypot(b[i + 2] - b[i], b[i + 3] - b[i + 1])
+            if (left > l && i != b.size - 4) { left -= l; continue }
+            val v = way(i)!!
+            // Turning evenly from one short straight to the next: what is laid across the way has no gaps at the bends.
+            val near = min(BEND, l / 2)
+            val from = way(i - 2)?.takeIf { left < near }; val to = way(i + 2)?.takeIf { left > l - near }
+            val d = if (from != null) ((from + v) * 0.5).let { m -> m + (v - m) * (left.coerceAtLeast(0.0) / near) }.normalized()
+                else if (to != null) ((to + v) * 0.5).let { m -> m + (v - m) * ((l - left).coerceAtLeast(0.0) / near) }.normalized() else v
+            return doubleArrayOf(b[i] + v.x * left, b[i + 1] + v.z * left, d.x, d.z)
+        }
+        error("a path has two ends")
     }
 
     companion object {
+        private const val BEND = 0.125
+
+        /** Along [line], in the world. */
+        internal fun along(line: List<Vec3>): PathAxis {
+            val p = line.filterIndexed { i, q -> i == 0 || (q - line[i - 1]).length > 1e-6 }
+            val d = (p[1] - p[0]).normalized()
+            return PathAxis(p[0].x, p[0].z, d.x, d.z, WayOut.length(p), DoubleArray(p.size * 2) { if (it % 2 == 0) p[it / 2].x else p[it / 2].z })
+        }
+
         /**
          * Out of the house through [door] across [terrace]: along the plan axis on which the terrace lies at the
          * house's edge ([house] is the whole scene's box) — the axis the door faces along when the terrace lies at
@@ -443,6 +495,22 @@ object SceneryShapes {
                 val up = doubleArrayOf(0.0, 1.0, 0.0); val down = doubleArrayOf(0.0, -1.0, 0.0)
                 if (r1 > 1e-9) tri(doubleArrayOf(cx, y1, cz), d, c, up, up, up)
                 tri(doubleArrayOf(cx, y0, cz), a, b, down, down, down)
+            }
+            return this
+        }
+
+        /** A flat stone over four corners in plan, [high] thick, flat-faced. */
+        fun slab(a: DoubleArray, b: DoubleArray, c: DoubleArray, d: DoubleArray, high: Double): Builder {
+            val low = listOf(a, b, c, d); val top = low.map { doubleArrayOf(it[0], it[1] + high, it[2]) }
+            val up = doubleArrayOf(0.0, 1.0, 0.0); val down = doubleArrayOf(0.0, -1.0, 0.0)
+            quad(top[0], top[1], top[2], top[3], up, up, up, up)
+            quad(low[0], low[1], low[2], low[3], down, down, down, down)
+            val mx = low.sumOf { it[0] } / 4; val mz = low.sumOf { it[2] } / 4
+            for (i in 0..3) {
+                val p = low[i]; val q = low[(i + 1) % 4]
+                val s = if ((q[2] - p[2]) * (p[0] - mx) - (q[0] - p[0]) * (p[2] - mz) > 0) 1.0 else -1.0
+                val o = doubleArrayOf((q[2] - p[2]) * s, 0.0, -(q[0] - p[0]) * s)
+                quad(p, q, top[(i + 1) % 4], top[i], o, o, o, o)
             }
             return this
         }
@@ -553,6 +621,23 @@ object SceneryShapes {
         out += left.toIntArray()
         return out
     }
+
+    /** The slabs of a way that may bend, in the frame of its start: +z is the way it begins. */
+    internal fun path(axis: PathAxis): List<SceneryMesh> = if (!axis.bent) path(axis.length) else listOf(
+        mesh(SceneryTone.PATH) {
+            val w = Scenery.PATH_WIDTH_M / 2.0
+            var s = 0.15
+            while (s + 0.55 <= axis.length) {
+                val c = axis.at(s + 0.275); val v = axis.way(s + 0.275)
+                fun at(along: Double, aside: Double, y: Double): DoubleArray {
+                    val x = c.x + v.x * along + v.z * aside - axis.startX; val z = c.z + v.z * along - v.x * aside - axis.startZ
+                    return doubleArrayOf(x * axis.acrossX + z * axis.acrossZ, y, x * axis.dirX + z * axis.dirZ)
+                }
+                slab(at(-0.275, -w, 0.0), at(-0.275, w, 0.0), at(0.275, w, 0.0), at(0.275, -w, 0.0), 0.045)
+                s += 0.75
+            }
+        },
+    )
 
     /** Stepping slabs along +z for [length] metres: one every 0.75 m, each 0.55 m long, a hand's height off the lawn. */
     fun path(length: Double): List<SceneryMesh> = listOf(

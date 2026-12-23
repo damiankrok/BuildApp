@@ -390,7 +390,7 @@ private fun FootIcon(icon: ImageVector, label: String, enabled: Boolean, action:
 
 /** "Przyciąganie": on it is lit and whole, off it is struck through. */
 @Composable
-private fun MagnetSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
+internal fun MagnetSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
     val label = stringResource(R.string.house_edit_magnet)
     Box(Modifier.size(Sizes.touch).clip(CircleShape).toggleable(on, role = Role.Switch, onValueChange = onChange).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
         Box(Modifier.size(38.dp).background(if (on) glassWash() else androidx.compose.ui.graphics.Color.Transparent, CircleShape), contentAlignment = Alignment.Center) {

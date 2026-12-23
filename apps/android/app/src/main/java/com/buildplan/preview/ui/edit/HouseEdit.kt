@@ -22,9 +22,8 @@ import kotlinx.coroutines.CoroutineScope
 
 /** One visit to the house editor as the view model keeps it: what is in hand, and where its handles are drawn. */
 internal class HouseEdit(editor: HouseEditor, scope: CoroutineScope, private val model: PreviewViewModel) {
-    private val kept = model.getApplication<android.app.Application>().getSharedPreferences("house_edit", android.content.Context.MODE_PRIVATE)
     val session = EditSession(editor, scope, hostsOf = { id -> model.scene?.let { EditPick.hosts(id, it) }.orEmpty() },
-        magnet = kept.getBoolean(MAGNET, true), onMagnet = { kept.edit().putBoolean(MAGNET, it).apply() })
+        magnet = model.editSnap, onMagnet = { model.editSnap = it })
     val stage = HandleStage()
 
     /** The renderer has said what is under the finger: an element is taken in hand, or a place is chosen on it. */
@@ -80,8 +79,6 @@ internal class HouseEdit(editor: HouseEditor, scope: CoroutineScope, private val
         for (c in o.bounds.corners()) projection.project(c, { return null }) { x, y -> l = minOf(l, x); r = maxOf(r, x); t = minOf(t, y); b = maxOf(b, y) }
         return Rect(l, t, r, b)
     }
-
-    private companion object { const val MAGNET = "magnet" }
 }
 
 /**

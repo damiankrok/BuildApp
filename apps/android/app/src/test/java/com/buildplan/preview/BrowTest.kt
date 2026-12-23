@@ -13,9 +13,9 @@ class BrowTest {
     private fun plots(scene: com.buildplan.preview.scene.ModelScene): List<Plot> {
         val line = FenceLine(scene)
         val rect = Plot.preset(scene.bounds)
-        val cut = line.cut(rect, 3, 2.0, 5.0)?.let { line.move(it, 3, 9.0, it.edge(3).distances.lastIndex) } ?: rect
-        val notch = line.cut(cut, 1, 0.0, 5.0)?.let { line.move(it, 1, -4.0, 0) } ?: cut
-        return PlotShape.entries.map { Plot.preset(scene.bounds, it) } + cut + notch + (0..3).fold(rect) { p, i -> line.set(p, i, 0.0) } +
+        val cut = Plots.step(line, rect, 1, 0.5, 9.0)
+        val notch = Plots.step(line, cut, 0, 0.5, -4.0)
+        return PlotShape.entries.map { Plot.preset(scene.bounds, it) } + cut + notch + Plots.tight(line) + Plots.trapezium(line) + Plots.triangle(line) + Plots.sharp(line, 30.0) + Plots.long(line) +
             Plot(PlotShape.CUSTOM, rect.west + 14, rect.east + 3, rect.rear + 9, rect.front + 12)
     }
 

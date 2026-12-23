@@ -249,11 +249,27 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         noteInteraction(now)
         beforePlot = poseAt(now)
         plotBefore = lot
-        plotSession = PlotSession(FenceLine(house), lot.spec)
+        plotTurned = false
+        plotSession = PlotSession(FenceLine(house), lot.spec,
+            com.buildplan.preview.presentation.PlotMeasures.decode(prefs.getString("plotTyped."+house.key, null), lot.spec), editSnap)
         statisticsFrame = beforePlot!! to contentInsets
     }
 
+    /** The magnet, one switch for the plot and for the house. */
+    internal var editSnap: Boolean
+        get() = prefs.getBoolean(SNAP_KEY, true)
+        set(on) = prefs.edit().putBoolean(SNAP_KEY, on).apply()
+
+    internal fun choosePlotSnap(on: Boolean) {
+        plotSession?.chooseSnapping(on)
+        editSnap = on
+    }
+
+    /** Turned by hand while the plot is edited: from then on the camera is the owner's. */
+    private var plotTurned = false
+
     internal fun framePlot(spec: Plot, insets: ContentInsets) {
+        if (plotTurned) return
         val c = scene?.site?.center ?: return
         val y = garden?.scenery?.groundY ?: return
         val box = com.buildplan.preview.math.Bounds(
@@ -266,12 +282,14 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
 
     internal fun endPlot(spec: Plot? = null) {
         val saved = beforePlot ?: return
+        val typed = plotSession?.typed.orEmpty()
         beforePlot = null
         plotSession = null
         statisticsFrame = null
         if (spec != null) {
             if (!viewer.presentation.showsScenery) setPresentation(PresentationMode.CINEMATIC)
-            scene?.let { prefs.edit().putString("plot."+it.key, spec.encode()).apply() }
+            scene?.let { prefs.edit().putString("plot."+it.key, spec.encode())
+                .putString("plotTyped."+it.key, com.buildplan.preview.presentation.PlotMeasures.encode(typed)).apply() }
         }
         (spec ?: plotBefore?.spec)?.let(::landscape)
         moveTo(saved, System.currentTimeMillis())
@@ -983,6 +1001,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     fun onManipulating(active: Boolean) {
         if (active && !manipulating) {
             if (statisticsOpen) statisticsManuallyFramed = true
+            if (plotEditing) plotTurned = true
             noteInteraction(System.currentTimeMillis())
         }
         if (manipulating != active) manipulating = active
@@ -2376,6 +2395,9 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     private companion object {
         /** An edited house whose frame does not come within this time stands without waiting for one. */
         const val SWAP_WAIT_MS = 3_000L
+
+        /** Drawn to lines, right angles and whole measures while the plot or the house is edited. */
+        const val SNAP_KEY = "edit.snap"
 
         /** The platform's own double-tap window. */
         const val DOUBLE_TAP_MS = 300L

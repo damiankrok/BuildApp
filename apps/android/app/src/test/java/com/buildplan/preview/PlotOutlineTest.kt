@@ -8,85 +8,69 @@ import org.junit.Test
 import kotlin.math.*
 import kotlin.random.Random
 
-/** OWNER (1414): a side of the plot can be cut anywhere and each piece pushed out or in on its own. */
+/** OWNER (1418): every corner of the fence can be taken and moved any way, for the lines of a plot do not run even. */
 class PlotOutlineTest {
-    private val houses = listOf("marcowki-c-v35501", "bakopy-g2e-v3620", OpeningMotionTest.SHOWCASE, "demo").map(TestScenes::scene)
+    private val houses: List<ModelScene> get() = HOUSES
 
-    /** Many plots an owner could reach by touch: random cuts, pushes, moved and removed cuts. */
-    private fun edits(scene: ModelScene, seed: Int, steps: Int = 40): Sequence<Plot> = sequence {
-        val line = FenceLine(scene)
-        val r = Random(seed)
-        var p = Plot.preset(scene.bounds, if (seed % 5 == 0) PlotShape.ROUND else PlotShape.RECTANGLE)
-        repeat(steps) {
-            val i = r.nextInt(4)
-            val e = p.edge(i)
-            val k = r.nextInt(e.distances.size)
-            p = when (r.nextInt(8)) {
-                0, 1, 2 -> p.span(i, k).run { line.cut(p, i, start + r.nextDouble()*(endInclusive-start)) } ?: p
-                3 -> if (e.cuts.isEmpty()) p else line.moveCut(p, i, r.nextInt(e.cuts.size), r.nextDouble(-30.0, 30.0))
-                4 -> if (e.cuts.isEmpty() || r.nextBoolean()) p else line.removeCut(p, i, r.nextInt(e.cuts.size))
-                else -> line.move(p, i, r.nextDouble(-14.0, 14.0), k)
-            }
-            yield(p)
-        }
-    }
-
-    private fun every(seeds: Int, steps: Int = 40, check: (ModelScene, FenceLine, Plot) -> Unit) {
-        var cut = 0
-        for (scene in houses) {
+    private fun every(seeds: Int, steps: Int = 40, among: List<ModelScene> = houses, check: (ModelScene, FenceLine, Plot) -> Unit) {
+        var free = 0; var slanted = 0
+        for (scene in among) {
             val line = FenceLine(scene)
-            for (seed in 0 until seeds) for (p in edits(scene, seed, steps)) {
-                if (p.irregular) cut++
+            for (seed in 0 until seeds) for (p in Plots.edits(scene, seed, steps)) {
+                if (p.irregular) free++
+                if (!p.round && !p.square) slanted++
                 check(scene, line, p)
             }
         }
-        assertTrue("$cut plots with cuts", cut > houses.size * seeds * steps / 2)
+        assertTrue("$free free, $slanted slanted plots", slanted > among.size * seeds * steps / 2)
+    }
+
+    /** The shapes the owner is most likely to have, and the hardest ones. */
+    private fun shapes(scene: ModelScene): List<Plot> {
+        val line = FenceLine(scene); val rect = line.preset()
+        val l = Plots.step(line, rect, 1, 0.6, 7.0)
+        return listOf(rect, line.preset(PlotShape.ROUND), Plots.trapezium(line), Plots.triangle(line), l, Plots.sharp(line, 30.0), Plots.step(line, l, 0, 0.5, -4.0), Plots.tight(line), Plots.long(line))
     }
 
     private fun Plot.sides() = outline().let { o -> o.indices.map { o[it] to o[(it+1) % o.size] } }
 
-    @Test fun anySequenceOfEditsGivesOneClosedOutlineRoundTheHouse() = every(60) { scene, line, p ->
-        assertTrue(line.valid(p))
-        val c = scene.bounds.center
-        for (x in listOf(line.outline.min.x, line.outline.max.x)) for (z in listOf(line.outline.min.z, line.outline.max.z))
-            assertTrue("$p", p.inside(x-c.x, z-c.z, FenceLine.RIM - 1e-6))
+    @Test fun anySequenceOfEditsGivesOneClosedOutlineRoundTheHouse() = every(40) { scene, line, p ->
+        assertNull("$p", line.limit(p))
+        for (w in line.facts.walls) for (q in w.corners) assertTrue("$q outside $p", p.inside(q.x, q.z, FenceLine.RIM - 0.006))
         if (p.round) return@every
-        val sides = p.sides()
-        var area = 0.0
-        var turning = 0
-        for ((i, s) in sides.withIndex()) {
-            val (a, b) = s
-            assertTrue("axis aligned", (a.x == b.x) != (a.z == b.z))
-            area += (a.x*b.z - b.x*a.z) / 2
-            val (q, r) = sides[(i+1) % sides.size]
-            val turn = (b.x-a.x)*(r.z-q.z) - (b.z-a.z)*(r.x-q.x)
-            assertTrue(turn != 0.0)
-            turning += if (turn > 0) 1 else -1
+        for (ring in listOf(p.corners, p.outline())) {
+            var turned = 0.0
+            for (i in ring.indices) {
+                val a = ring[i]; val b = ring[(i + 1) % ring.size]; val d = ring[(i + 2) % ring.size]
+                val u = b - a; val v = d - b
+                assertTrue("$p", u.length > 0.05)
+                turned += atan2(u.x * v.z - u.z * v.x, u.x * v.x + u.z * v.z)
+                for (j in i + 2 until ring.size) if (!(i == 0 && j == ring.lastIndex)) assertFalse("crosses itself: $p", FenceLine.meet(a, b, ring[j], ring[(j + 1) % ring.size]))
+            }
+            assertEquals("one turn, always the same way", 2 * PI, turned, 1e-6)
         }
-        // One turn to the left in all: a simple polygon, always in the same direction.
-        assertEquals(4, turning)
-        assertTrue(area > 0 && area <= p.width*p.depth + 1e-6)
-        assertEquals(p.west, -sides.minOf { it.first.x }, 0.0)
-        assertEquals(p.east, sides.maxOf { it.first.x }, 0.0)
-        assertEquals(p.rear, -sides.minOf { it.first.z }, 0.0)
-        assertEquals(p.front, sides.maxOf { it.first.z }, 0.0)
-        // The lawn is exactly this area, cut only between its own corners.
+        for (i in p.corners.indices) { assertTrue(p.length(i) > 0.4985); assertTrue(p.angle(i) in 19.99..340.01) }
+        assertTrue(p.corners.size <= FenceLine.MOST_CORNERS)
+        // The lawn runs a rim past the fence and is cut between its own corners.
         val ring = p.outline()
+        for (q in p.corners) assertTrue(p.inside(q.x, q.z, FenceLine.RIM - 1e-5))
         val faces = SceneryShapes.triangles(ring)
         assertEquals(ring.size - 2, faces.size)
-        assertEquals(area, faces.sumOf { (i, j, k) ->
-            ((ring[j].x-ring[i].x)*(ring[k].z-ring[i].z) - (ring[j].z-ring[i].z)*(ring[k].x-ring[i].x)) / 2
-        }, 1e-6)
-        assertTrue(p.width <= scene.bounds.size.x + 80 && p.depth <= scene.bounds.size.z + 80)
+        assertEquals(Plot.shoelace(ring), faces.sumOf { (i, j, k) -> Plot.shoelace(listOf(ring[i], ring[j], ring[k])) }, 1e-6)
+        assertEquals(p.west, -ring.minOf { it.x }, 1e-5); assertEquals(p.east, ring.maxOf { it.x }, 1e-5)
+        assertEquals(p.rear, -ring.minOf { it.z }, 1e-5); assertEquals(p.front, ring.maxOf { it.z }, 1e-5)
+        assertTrue(p.width <= scene.bounds.size.x + 115 && p.depth <= scene.bounds.size.z + 115)
+        assertEquals(p.corners.indices.sumOf { p.length(it) }, p.perimeter, 1e-9)
     }
 
-    @Test fun whatIsSavedComesBackTheSame() = every(60) { _, line, p -> assertEquals(p, line.decode(p.encode())) }
+    @Test fun whatIsSavedComesBackTheSame() = every(30) { _, line, p -> assertEquals(p, line.decode(p.encode())) }
 
-    @Test fun everyOldFormIsReadAndRubbishBecomesTheRectangle() {
+    /** What versions 1404 to 1417 wrote, against the outline they drew from it. */
+    @Test fun everyOldFormIsReadExactlyAndRubbishBecomesTheRectangle() {
         for (scene in houses) {
             val line = FenceLine(scene)
-            val b = scene.bounds
-            val rect = Plot.preset(b)
+            val b = scene.site
+            val rect = line.preset()
             assertEquals(PlotShape.RECTANGLE, rect.shape)
             assertEquals(rect, line.decode(null))
             // A plot somebody saved stays what it was, the oval included.
@@ -95,164 +79,219 @@ class PlotOutlineTest {
                 assertEquals("${shape.name}|${old.west}|${old.east}|${old.rear}|${old.front}", old.encode())
                 assertEquals(old, line.decode(old.encode()))
             }
-            val custom = line.move(rect, 1, 3.0)
-            assertEquals(5, custom.encode().split('|').size)
-            assertEquals(custom, line.decode(custom.encode()))
-            val good = generateSequence(1) { it + 1 }.firstNotNullOf { line.cut(rect, it % 4, 0.1*it) }.encode()
-            assertTrue(line.decode(good).irregular)
-            for (bad in listOf("", "|", "CUT2", "CUT2|1|2|3", "CUT2|x|2|3|4", "$good|9", good.replace(":", ";"), good.replace(":", ":NaN"),
+            val w = rect.west; val e = rect.east; val r = rect.rear; val f = rect.front
+            val plain = line.decode("CUSTOM|${w + 1.5}|$e|$r|${f - 0.4}")
+            assertEquals(listOf(w + 1.5, e, r, f - 0.4), listOf(plain.west, plain.east, plain.rear, plain.front))
+            assertEquals("still in the old form", "CUSTOM|${w + 1.5}|$e|$r|${f - 0.4}", plain.encode())
+            // Cut sides: the left one in three pieces, the front in two, the way 1414 joined them.
+            val cut = line.decode("CUT2|$w,-3.0:${w + 4},5.0:${w + 1}|$e|$r|$f,-4.5:${f + 6}")
+            val drawn = listOf(Vec3(e, 0.0, -r), Vec3(e, 0.0, f + 6), Vec3(-4.5, 0.0, f + 6), Vec3(-4.5, 0.0, f), Vec3(-w - 1, 0.0, f), Vec3(-w - 1, 0.0, 5.0),
+                Vec3(-w - 4, 0.0, 5.0), Vec3(-w - 4, 0.0, -3.0), Vec3(-w, 0.0, -3.0), Vec3(-w, 0.0, -r))
+            assertEquals(drawn.size, cut.outline().size)
+            for ((a, q) in drawn.zip(cut.outline())) assertEquals("$a $q", 0.0, (a - q).length, 3e-6)
+            assertEquals(w + 4, cut.west, 3e-6); assertEquals(f + 6, cut.front, 3e-6)
+            assertNull("nothing was put anywhere by hand", cut.gate ?: cut.wicket)
+            assertEquals(cut, line.decode(cut.encode()))
+            // Cuts that moved nothing were a rectangle, and are one.
+            assertEquals(Plot(PlotShape.CUSTOM, w, e, r, f), line.decode("CUT2|$w,0.0:$w|$e|$r|$f"))
+            val good = cut.encode()
+            for (bad in listOf("", "|", "CUT2", "CUT2|1|2|3", "CUT2|x|2|3|4", "CUT2|20|20|20|20|9", "CUT2|20,0;20|20|20|20", "CUT2|20,0:NaN|20|20|20",
                 "CUT2|20,0:20,0.2:20|20|20|20", "CUT2|20,5:20,-5:20|20|20|20", "CUT2|20,0:Infinity|20|20|20", "CUT2|20,99:21|20|20|20",
-                "CUT2|20,0:20.1|20|20|20", "CUT2|1:2,3|20|20|20", "CUT3|20|20|20|20", "HEXAGON|1|2|3|4", "CUSTOM|NaN|4|5|6"))
+                "CUT2|20,0:20.1|20|20|20", "CUT2|1:2,3|20|20|20", "CUT3|20|20|20|20", "HEXAGON|1|2|3|4", "CUSTOM|NaN|4|5|6",
+                "NAR3", "NAR3||", "NAR3|1,2;3,4||", "NAR3|1,2;3,4;5||", "NAR3|0,0;1,NaN;5,5||", "NAR3|-30,-30;30,30;30,-30;-30,30||", good.replace(";", ":"), "$good|x"))
                 assertEquals(bad, rect, line.decode(bad))
+            // An opening that cannot be read is where it always was; the fence stays.
+            assertEquals(cut, line.decode(good.dropLast(2) + "|99:3|z:"))
         }
     }
 
     @Test fun reachIsTheFirstCrossingOfTheOutline() {
         val r = Random(7)
-        every(12) { scene, line, p ->
+        every(8) { _, line, p ->
             if (p.round) return@every
             val sides = p.sides()
-            val c = scene.bounds.center
-            repeat(12) { n ->
-                val (x, z) = if (n < 6) 0.0 to 0.0 else r.nextDouble(line.outline.min.x - c.x, line.outline.max.x - c.x) to r.nextDouble(line.outline.min.z - c.z, line.outline.max.z - c.z)
+            val b = line.facts.box
+            repeat(8) {
+                val x = r.nextDouble(b.min.x, b.max.x); val z = r.nextDouble(b.min.z, b.max.z)
+                if (!p.inside(x, z)) return@repeat
                 val t = r.nextDouble(2*PI)
-                val dx = cos(t)
-                val dz = sin(t)
-                // Two segments by the parametric formula, independent of the axes.
-                val hits = sides.mapNotNull { (a, b) ->
-                    val ex = b.x-a.x
-                    val ez = b.z-a.z
-                    val det = dx*ez - dz*ex
-                    val s = ((a.x-x)*ez - (a.z-z)*ex) / det
-                    val u = ((a.x-x)*dz - (a.z-z)*dx) / det
-                    s.takeIf { it > 0 && u in 0.0..1.0 }
+                val dx = cos(t); val dz = sin(t)
+                val hits = sides.mapNotNull { (a, q) ->
+                    // Where the side passes from one hand of the line to the other.
+                    val u = (a.x - x) * dz - (a.z - z) * dx; val v = (q.x - x) * dz - (q.z - z) * dx
+                    if ((u > 0) == (v > 0)) null else (a + (q - a) * (u / (u - v))).let { (it.x - x) * dx + (it.z - z) * dz }.takeIf { it > 0 }
                 }
                 assertEquals(1, hits.size % 2)
                 assertEquals(hits.min(), p.reach(x, z, dx, dz), 1e-6)
                 assertEquals(hits.max(), p.farReach(x, z, dx, dz), 1e-6)
-                val at = p.reach(x, z, dx, dz)
-                assertTrue(p.inside(x + dx*(at-0.01), z + dz*(at-0.01)))
+                assertTrue(p.inside(x + dx*(hits.min()-0.01), z + dz*(hits.min()-0.01)))
                 assertFalse(p.inside(x + dx*(hits.max()+0.01), z + dz*(hits.max()+0.01)))
             }
         }
     }
 
-    @Test fun theRimHoldsEveryCornerAndItsCoreStaysUnderTheLawn() = every(12) { _, _, p ->
+    @Test fun theRimHoldsEveryCorner() = every(8) { _, _, p ->
         for (count in listOf(64, 128)) {
             val rim = p.rim(count, -0.55)
             assertEquals(count, rim.size)
             assertEquals(count, rim.toSet().size)
             assertTrue(rim.all { it.y == -0.55 })
             if (p.round) return@every
-            val ring = p.outline()
-            for (corner in ring) assertTrue(rim.any { it.x == corner.x && it.z == corner.z })
-            val along = rim.indices.sumOf { (rim[(it+1) % count] - rim[it]).length }
-            assertEquals(p.sides().sumOf { (a, b) -> (b-a).length }, along, 1e-6)
-            for (q in rim) for (w in listOf(0.87, 0.5, 0.1)) p.under(q, w).let { assertTrue(p.inside(it.x, it.z)) }
-            for (q in rim) assertEquals(0.0, (p.under(q, 1.0) - q).length, 1e-9)
+            for (corner in p.outline()) assertTrue(rim.any { it.x == corner.x && it.z == corner.z })
+            assertEquals(p.sides().sumOf { (a, b) -> (b-a).length }, rim.indices.sumOf { (rim[(it+1) % count] - rim[it]).length }, 1e-6)
         }
     }
 
     /** Walk the post axes: under every step there is a bay, or a gate, the wicket or a wall of the house. */
-    @Test fun postsAndBaysCloseTheWholeEdgeExceptTheOpenings() = every(3, 24) { scene, line, p ->
-        if (p.round) return@every
-        val lot = Garden.build(scene, p)!!
-        val c = Vec3(lot.scenery.centreX, lot.scenery.groundY, lot.scenery.centreZ)
-        val ring = p.outline(FenceLine.RIM).map { c + it }
-        for (corner in ring) assertTrue(lot.posts.any { (it-corner).length < 0.003 })
-        for (post in lot.posts) assertTrue(p.inside(post.x-c.x, post.z-c.z, 0.2))
-        // A bay stands between its post and the next one in the order of assembly.
-        val bays = lot.panelSteps.filter { it.kind == FenceBuild.Kind.SPAN }.map { it.index }.toSet()
-        val open = lot.posts.indices.filter { it !in bays }.map { lot.posts[it] to lot.posts[(it+1) % lot.posts.size] }
-        for (i in lot.posts.indices) {
-            val a = lot.posts[i]
-            val b = lot.posts[(i+1) % lot.posts.size]
-            // Never across a corner: both posts stand on one run of the edge.
-            assertTrue(ring.indices.any { k ->
-                val q = ring[k]
-                val v = ring[(k+1) % ring.size] - q
-                listOf(a, b).all { s -> ((s-q) cross v).length / v.length < 0.003 && ((s-q) dot v) / v.length in -0.003..v.length+0.003 }
-            })
-            if (i in bays) assertTrue((b-a).length <= 2.4501)
-        }
-        val length = ring.indices.sumOf { (ring[(it+1) % ring.size] - ring[it]).length }
-        assertEquals(length, lot.posts.indices.sumOf { (lot.posts[(it+1) % lot.posts.size] - lot.posts[it]).length }, 0.05)
-        val anchors = line.anchors(p, c.y)
-        var gates = 0
-        for ((a, b) in open) {
-            if (anchors.any { (q, r) -> min((q-a).length + (r-b).length, (r-a).length + (q-b).length) < 0.01 }) continue
-            gates++
-            assertTrue((b-a).length <= 7.01)
-        }
-        assertTrue(gates <= 2)
-    }
-
-    @Test fun theCarGateStaysOnOneStraightRunAndOpensInsideTheFence() = every(4, 24) { scene, _, p ->
-        val drive = Plot.driveway(scene, p)
-        val lot = Garden.build(scene, p)!!
-        if (drive == null || drive.length < 0.9) return@every
-        assertTrue("$p", lot.gate.isNotEmpty())
-        val m = FloatArray(16).apply { this[0]=1f; this[5]=1f; this[10]=1f; this[15]=1f }
-        for (u in listOf(0f, 0.5f, 1f)) {
-            lot.placeGate(u, m)
-            for (v in lot.gate step 7) {
-                val x = m[0]*v.x + m[8]*v.z + m[12] - lot.scenery.centreX
-                val z = m[2]*v.x + m[10]*v.z + m[14] - lot.scenery.centreZ
-                assertTrue("$p", p.inside(x, z, 0.05))
-                assertTrue(m[5]*v.y + m[13] >= lot.scenery.groundY)
+    @Test fun postsAndBaysCloseTheWholeEdgeExceptTheOpenings() {
+        fun check(scene: ModelScene, line: FenceLine, p: Plot) {
+            if (p.round) return
+            val lot = Garden.build(scene, p)!!
+            val c = Vec3(lot.scenery.centreX, lot.scenery.groundY, lot.scenery.centreZ)
+            val ring = p.corners.map { c + it }
+            for (corner in ring) assertEquals("one post to a corner", 1, lot.posts.count { (it-corner).length < 0.003 })
+            for (post in lot.posts) assertTrue(p.inside(post.x-c.x, post.z-c.z, 0.2))
+            val bays = lot.panelSteps.filter { it.kind == FenceBuild.Kind.SPAN }.map { it.index }.toSet()
+            val open = lot.posts.indices.filter { it !in bays }.map { lot.posts[it] to lot.posts[(it+1) % lot.posts.size] }
+            for (i in lot.posts.indices) {
+                val a = lot.posts[i]
+                val b = lot.posts[(i+1) % lot.posts.size]
+                // Never across a corner: both posts stand on one run of the edge, the second further along.
+                assertTrue(ring.indices.any { k ->
+                    val q = ring[k]
+                    val v = ring[(k+1) % ring.size] - q
+                    listOf(a, b).all { s -> ((s-q) cross v).length / v.length < 0.003 && ((s-q) dot v) / v.length in -0.003..v.length+0.003 } && ((b - a) dot v) > 0
+                })
+                if (i in bays) assertTrue((b-a).length <= 2.4501)
             }
+            assertEquals(p.perimeter, lot.posts.indices.sumOf { (lot.posts[(it+1) % lot.posts.size] - lot.posts[it]).length }, 0.05)
+            // Between two posts of one side the bays are of one width.
+            for (k in ring.indices) {
+                val on = lot.posts.indices.filter { i -> i in bays && ring[k].let { q -> val v = ring[(k+1) % ring.size] - q; listOf(lot.posts[i], lot.posts[(i+1) % lot.posts.size]).all { s -> ((s-q) cross v).length / v.length < 0.003 && ((s-q) dot v) / v.length in -0.003..v.length+0.003 } } }
+                for (i in on) if (i + 1 in on && bays.containsAll(listOf(i, i + 1))) {
+                    val w = (lot.posts[i + 1] - lot.posts[i]).length; val v = (lot.posts[(i + 2) % lot.posts.size] - lot.posts[i + 1]).length
+                    assertEquals(w, v, 1e-6)
+                }
+            }
+            val anchors = line.anchors(p, c.y)
+            var gates = 0
+            for ((a, b) in open) {
+                if (anchors.any { (q, r) -> min((q-a).length + (r-b).length, (r-a).length + (q-b).length) < 0.01 }) continue
+                gates++
+                assertTrue((b-a).length <= 9.0)
+            }
+            assertTrue("$gates openings in $p", gates <= 2)
+            // Rails end on the line between two sides: none sticks out past the corner post.
+            for (v in lot.panels step 3) assertTrue("${v - c} of $p", p.inside(v.x - c.x, v.z - c.z, 0.13))
         }
-        if (lot.folds) assertTrue(lot.gate.maxOf { m[5]*it.y + m[13] } < lot.scenery.groundY + 0.1)
+        for (scene in houses) for (p in shapes(scene)) check(scene, FenceLine(scene), p)
+        every(2, 24, check = ::check)
     }
 
     private infix fun List<Vec3>.step(n: Int) = filterIndexed { i, _ -> i % n == 0 }
 
-    @Test fun plantsPathAndPetsStayInsideTheFence() = every(3, 24) { scene, _, p ->
-        val land = Scenery.of(scene, p)!!
-        fun inside(x: Double, z: Double, gap: Double) = p.inside(x-land.centreX, z-land.centreZ, gap)
-        for (item in land.items) when (val m = item.motion) {
-            is SceneryMotion.Loop -> for (k in 0..63) assertTrue(inside(m.cx + m.rx*cos(k*PI/32), m.cz + m.rz*sin(k*PI/32), 0.5))
-            is SceneryMotion.Walk -> if (item.kind == SceneryKind.DOG) { assertTrue(inside(m.ax, m.az, 0.5)); assertTrue(inside(m.bx, m.bz, 0.5)) }
-            else -> Unit
+    /** The gate is there while the garage has a way out, on one straight side, and slides or folds without leaving the plot. */
+    @Test fun theOpeningsStandWholeOnOneSideAndOpenInsideTheFence() {
+        var bent = 0; var gates = 0; var drives = 0
+        fun check(scene: ModelScene, line: FenceLine, p: Plot) {
+            val ways = FenceWays.of(scene, p)
+            val lot = Garden.build(scene, p)!!
+            val c = Vec3(lot.scenery.centreX, 0.0, lot.scenery.centreZ)
+            for (w in listOfNotNull(ways.gate, ways.wicket)) if (!p.round) {
+                assertTrue("$p", w.half > 0.25)
+                for (q in listOf(w.a, w.b)) assertTrue(FenceLine.apart(q, p.corner(w.side), p.corner(w.side + 1)) < 0.003)
+            }
+            ways.gate?.let { g -> ways.wicket?.let { w -> assertTrue("the wicket in the gate: $p", ((g.a + g.b - w.a - w.b) * 0.5).length > g.half + w.half) } }
+            val m = FloatArray(16).apply { this[0]=1f; this[5]=1f; this[10]=1f; this[15]=1f }
+            ways.gate?.let {
+                gates++
+                assertTrue("$p", lot.gate.isNotEmpty())
+                for (u in listOf(0f, 0.5f, 1f)) {
+                    lot.placeGate(u, m)
+                    for (v in lot.gate step 7) assertTrue("the gate at $u: $p", p.inside(m[0]*v.x + m[8]*v.z + m[12] - c.x, m[2]*v.x + m[10]*v.z + m[14] - c.z, 0.05))
+                }
+                if (lot.folds) assertTrue(lot.gate.maxOf { m[5]*it.y + m[13] } < lot.scenery.groundY + 0.1)
+            }
+            ways.wicket?.let {
+                assertTrue(lot.wicket.isNotEmpty())
+                for (u in listOf(0f, 0.3f, 0.6f, 1f)) {
+                    lot.placeWicket(u, m)
+                    for (v in lot.wicket step 5) assertTrue("the wicket at $u: $p", p.inside(m[0]*v.x + m[8]*v.z + m[12] - c.x, m[2]*v.x + m[10]*v.z + m[14] - c.z, 0.2))
+                }
+            }
+            val drive = Plot.driveway(scene, p)
+            if (drive != null) {
+                drives++
+                if (drive.bent) {
+                    bent++
+                    val house = Footprint.of(scene, Plot.grade(scene), paving = false)
+                    // Clear of the house once it is out of the garage, and through the middle of the gate.
+                    for (k in 0..(drive.length * 4).toInt()) drive.at(k / 4.0).let { q ->
+                        if (k > 40) assertTrue("the drive through the house: $p", house.distance(q.x, q.z) > Plot.drivewayHalf(scene) - 0.05)
+                        assertTrue(p.inside(q.x - c.x, q.z - c.z, 0.2))
+                    }
+                    val g = ways.gate!!
+                    assertTrue((drive.at(drive.length) - c - (g.a + g.b) * 0.5).length < 0.01)
+                }
+                for (v in lot.paving step 11) assertTrue("paving outside $p", p.inside(v.x - c.x, v.z - c.z, 0.0))
+            }
         }
-        for (plant in land.planting.plants) assertTrue(p.inside(plant.x, plant.z, 0.79))
-        land.path?.let { assertTrue(inside(it.startX + it.dirX*(it.length-0.1), it.startZ + it.dirZ*(it.length-0.1), 0.0)) }
-        // The ground runs on past every corner of the plot.
-        val brow = Brow.of(p)
-        for (corner in p.outline()) assertTrue("$corner", brow.spans(corner.z + 1e-6).count { it < corner.x } % 2 == 1)
+        for (scene in houses) for (p in shapes(scene)) check(scene, FenceLine(scene), p)
+        every(3, 24, check = ::check)
+        assertTrue("$gates gates, $drives drives, $bent of them bent", gates > 200 && drives > gates * 0.7 && bent > 40)
+    }
+
+    @Test fun plantsPathAndPetsStayInsideTheFence() {
+        fun check(scene: ModelScene, @Suppress("UNUSED_PARAMETER") line: FenceLine, p: Plot) {
+            val lot = Garden.build(scene, p)!!
+            val land = lot.scenery
+            fun inside(x: Double, z: Double, gap: Double) = p.inside(x-land.centreX, z-land.centreZ, gap)
+            for (item in land.items) when (val m = item.motion) {
+                is SceneryMotion.Loop -> for (k in 0..63) assertTrue(inside(m.cx + m.rx*cos(k*PI/32), m.cz + m.rz*sin(k*PI/32), 0.5))
+                is SceneryMotion.Walk -> if (item.kind == SceneryKind.DOG) for (k in 0..8) assertTrue("$p", inside(m.ax + (m.bx - m.ax) * k / 8, m.az + (m.bz - m.az) * k / 8, 0.5))
+                else -> Unit
+            }
+            for (plant in land.planting.plants) assertTrue(p.inside(plant.x, plant.z, 0.79))
+            for (plant in lot.ground.settle(land.planting).plants) assertTrue("$plant in $p", lot.ground.allows(plant))
+            land.path?.let { for (k in 0..20) it.at((it.length - 0.05) * k / 20).let { q -> assertTrue("the path leaves $p", inside(q.x, q.z, 0.0)) } }
+            // The ground runs on past every corner of the fence.
+            val brow = Brow.of(p)
+            for (corner in p.corners) assertTrue("$corner", brow.spans(corner.z + 1e-6).count { it < corner.x } % 2 == 1)
+        }
+        for (scene in houses) for (p in shapes(scene)) check(scene, FenceLine(scene), p)
+        every(2, 24, check = ::check)
     }
 
     /** The rock under any plot an owner can draw: whole, clear of the notches, up to the edge and under every piece. */
-    @Test fun theIslandFollowsEveryCutPlotAndHasWaterToLetFall() = every(1, 12) { scene, _, p ->
-        val island = FloatingIsland.build(p, IslandSky.span(p, scene.bounds.radius))
-        val rock = island.rock
-        IslandChecks.closed(rock)
-        IslandChecks.followsThePlot(island, p)
-        assertTrue("${island.falls.size} falls on $p", island.falls.size >= 3)
-        for (f in island.falls) IslandChecks.fallsClear(f, p)
-        assertTrue(island.leaves.positions.all(Float::isFinite))
+    @Test fun theIslandFollowsEveryPlotAndHasWaterToLetFall() {
+        fun check(scene: ModelScene, @Suppress("UNUSED_PARAMETER") line: FenceLine, p: Plot) {
+            val island = FloatingIsland.build(p, IslandSky.span(p, scene.bounds.radius))
+            IslandChecks.closed(island.rock)
+            IslandChecks.followsThePlot(island, p)
+            assertTrue("${island.falls.size} falls on $p", island.falls.size >= 3)
+            for (f in island.falls) IslandChecks.fallsClear(f, p)
+            assertTrue(island.leaves.positions.all(Float::isFinite))
+        }
+        for (scene in houses.take(2)) for (p in shapes(scene)) check(scene, FenceLine(scene), p)
+        every(1, 12, houses.take(3), ::check)
     }
 
-    @Test fun aCutLeavesTheFenceWhereItWasAndRemovingItBringsTheSideBack() {
+    @Test fun aHouseThatHasGrownPushesItsFenceOut() {
         for (scene in houses) {
             val line = FenceLine(scene)
-            val rect = Plot.preset(scene.bounds)
-            val x = line.outline.min.x - scene.bounds.center.x
-            val cut = line.cut(rect, 2, x, 6.0) ?: line.cut(rect, 0, 0.0, 6.0)!!
-            val edge = if (cut.edge(2).cuts.isEmpty()) 0 else 2
-            assertEquals(rect.outline(), cut.outline())
-            val out = line.move(cut, edge, 4.0, 1)
-            assertEquals(rect.side(edge) + 4.0, out.edge(edge).distances[1], 0.051)
-            assertEquals(rect.side(edge), out.edge(edge).distances[0], 1e-9)
-            assertEquals(6, out.outline().size)
-            // Nearly level with its neighbour is level: the riser disappears.
-            assertEquals(rect.outline(), line.move(out, edge, -3.8, 1).outline())
-            val back = line.removeCut(out, edge, 0)
-            assertFalse(back.irregular)
-            assertTrue(back.side(edge) in listOf(rect.side(edge), out.side(edge)))
-            // Pushed in as far as it goes, the piece stops at the house.
-            assertEquals(0.0, line.clearance(line.move(cut, edge, -100.0, 0), edge, 0), 0.35)
-            assertNull(line.cut(cut, edge, 500.0))
+            for (p in Plots.edits(scene, 3, 16)) {
+                if (!p.irregular) continue
+                // The same fence drawn in to half its size, as if the house had doubled.
+                val small = Plot.of(p.corners.map { it * 0.55 })
+                val q = line.decode(small.encode())
+                assertTrue(q.irregular || q == line.preset())
+                for (w in line.facts.walls) for (k in w.corners) assertTrue("$q", q.inside(k.x, k.z, FenceLine.RIM - 0.01))
+            }
         }
+    }
+
+    companion object {
+        /** Every house the application is delivered with, and one with neither garage nor paving. */
+        val HOUSES by lazy { (TestScenes.index.filter { it.showcase != null }.map { it.key } + "demo").map(TestScenes::scene) }
     }
 }

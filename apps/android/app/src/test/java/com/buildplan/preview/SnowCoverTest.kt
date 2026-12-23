@@ -260,8 +260,8 @@ class SnowCoverTest {
     @Test fun theGroundEndsAtThePlotWhateverItsShape() {
         val scene = TestScenes.scene("aurora-v35421")
         val line = FenceLine(scene)
-        val cut = line.cut(Plot.preset(scene.bounds), 3, 2.0, 5.0)!!.let { line.move(it, 3, 9.0, it.edge(3).distances.lastIndex) }
-        for (plot in listOf(Plot.preset(scene.bounds), Plot.preset(scene.bounds, PlotShape.ROUND), cut)) {
+        val cut = Plots.step(line, Plot.preset(scene.bounds), 1, 0.5, 9.0)
+        for (plot in listOf(Plot.preset(scene.bounds), Plot.preset(scene.bounds, PlotShape.ROUND), cut, Plots.trapezium(line))) {
             val garden = Garden.build(scene, plot)!!
             val cover = SnowCover.of(scene, scene.renderableObjectIds, emptyList(), garden)
             sound(cover)
@@ -276,8 +276,13 @@ class SnowCoverTest {
             for ((i, q) in brow.ring.withIndex()) assertNotNull("$q", (q - brow.out[i] * 0.1).let { d.over(it.x + c.x, it.z + c.z) })
             // It reaches every corner of the lawn.
             for (q in plot.outline(0.35)) assertNotNull("$q", d.over(q.x + c.x, q.z + c.z))
-            assertTrue(cover.parts.any { it.place == SnowPlace.FENCE })
-            assertEquals(1f, cover.share(c.x + plot.east - 1.0, c.z), 0.4f)
+            // On the rail of every bay, whichever way it runs and also where it is mitred to the next side.
+            val fence = Drawn(cover.parts.single { it.place == SnowPlace.FENCE }, SnowBody.USUAL)
+            for (s in garden.panelSteps) if (s.kind == FenceBuild.Kind.SPAN) {
+                val m = (garden.posts[s.index] + garden.posts[(s.index + 1) % garden.posts.size]) * 0.5
+                assertNotNull("no snow on the rail at $m", fence.over(m.x, m.z))
+            }
+            assertEquals(1f, cover.share(c.x + plot.reach(0.0, 0.0, 1.0, 0.0) - 1.0, c.z), 0.4f)
             assertEquals(0f, cover.share(c.x, c.z), 0f)
         }
     }

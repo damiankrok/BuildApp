@@ -14,10 +14,10 @@ class FloatingIslandTest {
     @Test fun rockFollowsEveryOutlineReachesALittleBeyondItAndStaysUnderTheLawn() {
         val line = FenceLine(scene)
         val rect = Plot.preset(scene.bounds)
-        // One piece of the front pushed out, one of the back pushed in.
-        val cut = line.cut(rect, 3, 2.0, 5.0)!!.let { line.move(it, 3, 9.0, it.edge(3).distances.lastIndex) }
-        val notched = line.cut(cut, 1, 0.0, 5.0)!!.let { line.move(it, 1, -4.0, 0) }
-        for (plot in PlotShape.entries.map { Plot.preset(scene.bounds, it) } + Plot(PlotShape.CUSTOM, 7.3, 18.6, 9.0, 14.2) + cut + notched) {
+        // One piece of the front pushed out, one of the right side pushed in; corners pulled out of line.
+        val cut = Plots.step(line, rect, 1, 0.5, 9.0)
+        val notched = Plots.step(line, cut, 0, 0.5, -4.0)
+        for (plot in PlotShape.entries.map { Plot.preset(scene.bounds, it) } + Plot(PlotShape.CUSTOM, 7.3, 18.6, 9.0, 14.2) + cut + notched + Plots.trapezium(line) + Plots.triangle(line) + Plots.sharp(line, 30.0) + Plots.long(line)) {
             val made = island(plot)
             IslandChecks.closed(made.rock)
             assertTrue("$plot: ${made.rock.triangleCount}", made.rock.triangleCount in 25_000..75_000)

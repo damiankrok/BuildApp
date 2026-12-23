@@ -1,4 +1,10 @@
 package com.buildplan.preview.ui
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.sp
+import com.buildplan.preview.presentation.PlotSnap
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -14,8 +20,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
-import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.horizontalScroll
@@ -31,13 +35,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.customActions
@@ -60,7 +61,6 @@ import com.buildplan.preview.presentation.FenceLine
 import com.buildplan.preview.presentation.LampTint
 import com.buildplan.preview.presentation.Plot
 import com.buildplan.preview.presentation.PlotShape
-import java.util.Locale
 import kotlin.math.*
 
 @Composable
@@ -106,101 +106,6 @@ private fun PowerSlider(model: PreviewViewModel, outside: Boolean, title: String
     )
 }
 
-/** Projected world-space fence. Changing a handle never rebuilds the scene. */
-private class FencePreview(val plot: Plot, val origin: Vec3) {
-    private val rim = FenceLine.RIM
-    val rail = Vec3.UP * 1.29
-    /** Which way is out of side [edge]. */
-    fun out(edge: Int) = when (edge) {
-        0 -> Vec3(-1.0,0.0,0.0)
-        1 -> Vec3(1.0,0.0,0.0)
-        2 -> Vec3(0.0,0.0,-1.0)
-        else -> Vec3(0.0,0.0,1.0)
-    }
-    private fun point(edge: Int, along: Double, distance: Double) =
-        origin + out(edge)*(distance-rim) + if (edge < 2) Vec3(0.0,0.0,along) else Vec3(along,0.0,0.0)
-
-    /** A piece's handle stands on its middle, a cut's in the middle of the step it makes. */
-    fun anchor(h: PlotHandle): Vec3 {
-        val e = plot.edge(h.edge)
-        return rail + if (h.cut) point(h.edge, e.cuts[h.index], (e.distances[h.index] + e.distances[h.index+1])/2)
-            else plot.span(h.edge, h.index).run { point(h.edge, (start+endInclusive)/2, e.distances[h.index]) }
-    }
-
-    val posts = buildList {
-        if (plot.round) {
-            val n = ceil(PI*max(plot.width,plot.depth)/2.45).toInt().coerceIn(24,128)
-            for (i in 0 until n) add(origin + plot.oval(2*PI*i/n, rim))
-        } else {
-            val ring = plot.outline(rim)
-            for (i in ring.indices) {
-                val a = ring[i]
-                val delta = ring[(i+1)%ring.size] - a
-                val count = ceil(delta.length/2.45).toInt().coerceAtLeast(1)
-                for (j in 0 until count) add(origin+a+delta*(j.toDouble()/count))
-            }
-        }
-    }
-
-    fun near(p: Offset, projection: SceneProjection, tolerance: Float): Boolean = touching(p, projection, tolerance) != null
-
-    /** The middle of the piece of fence under [p]. */
-    fun touching(p: Offset, projection: SceneProjection, tolerance: Float): Vec3? {
-        for (dy in listOf(Vec3.ZERO, rail)) for (i in posts.indices) {
-            val a = projection.screen(posts[i]+dy) ?: continue
-            val b = projection.screen(posts[(i+1)%posts.size]+dy) ?: continue
-            if (toSegment(p, a, b) <= tolerance) return (posts[i]+posts[(i+1)%posts.size])*0.5+dy
-        }
-        return null
-    }
-
-    /** The side touched at [p] and the coordinate along it, for a cut. Null away from the fence. */
-    fun touched(p: Offset, projection: SceneProjection, tolerance: Float): Pair<Int, Double>? {
-        var best: Pair<Int, Double>? = null
-        var gap = tolerance
-        for (edge in 0..3) for (k in plot.edge(edge).distances.indices) {
-            val span = plot.span(edge, k)
-            val distance = plot.edge(edge).distances[k]
-            for (dy in listOf(Vec3.ZERO, rail * 0.5, rail)) {
-                val a = projection.screen(point(edge, span.start, distance)+dy) ?: continue
-                val b = projection.screen(point(edge, span.endInclusive, distance)+dy) ?: continue
-                val d = toSegment(p, a, b)
-                if (d >= gap) continue
-                val hit = projection.onPlane(p.x, p.y, origin.y+dy.y) ?: continue
-                gap = d
-                best = edge to (if (edge < 2) hit.z-origin.z else hit.x-origin.x).coerceIn(span)
-            }
-        }
-        // The oval is drawn away from its box, so any touch on the drawn fence counts for the nearest side.
-        if (plot.round && near(p, projection, tolerance)) {
-            val hit = (projection.onPlane(p.x, p.y, origin.y+rail.y*0.5) ?: return best) - origin
-            val x = (hit.x-plot.offsetX)/plot.width
-            val z = (hit.z-plot.offsetZ)/plot.depth
-            return if (abs(x) > abs(z)) (if (x < 0) 0 else 1) to hit.z else (if (z < 0) 2 else 3) to hit.x
-        }
-        return if (plot.round) null else best
-    }
-
-    private fun toSegment(p: Offset, a: Offset, b: Offset): Float {
-        val v = b-a
-        val w = p-a
-        val t = ((v.x*w.x+v.y*w.y)/v.getDistanceSquared().coerceAtLeast(1f)).coerceIn(0f,1f)
-        return (w-v*t).getDistance()
-    }
-}
-
-/** What the fingers can take hold of, on the screen as it is now. */
-private fun FencePreview.spots(session: PlotSession, projection: SceneProjection, window: Rect, gap: Float, held: HandleSpot?): List<HandleSpot> =
-    PlotHandles.place(session.handles(plot).mapNotNull { h ->
-        val at = anchor(h)
-        val p = projection.screen(at) ?: return@mapNotNull null
-        val q = projection.screen(at + out(h.edge)) ?: return@mapNotNull null
-        val v = q-p
-        HandleAnchor(h, p, v / v.getDistance().coerceAtLeast(0.01f))
-    }, window, gap, held)
-
-private fun SceneProjection.screen(p: Vec3) = project<Offset?>(p, { null }) { x, y -> Offset(x,y) }
-
 /** What a held finger rests on outside the house. */
 internal sealed interface HeldGround {
     class Fence(val at: Vec3) : HeldGround
@@ -244,126 +149,59 @@ internal fun Modifier.holdHouse(model: PreviewViewModel, scene: ModelScene, enab
 internal fun BoxScope.PlotEditor(model: PreviewViewModel, scene: ModelScene, insets: ContentInsets, measured: (Int) -> Unit) {
     val session = model.plotSession ?: return
     val garden = model.garden ?: return
-    val line = session.line
     val origin = remember(scene) { with(garden.scenery) { Vec3(centreX,groundY,centreZ) } }
-    var numeric by remember { mutableStateOf<PlotHandle?>(null) }
     val draft = session.draft
-    val preview = remember(draft) { FencePreview(draft, origin) }
-    val haptics = LocalHapticFeedback.current
-    androidx.activity.compose.BackHandler { model.endPlot() }
-    LaunchedEffect(session.settled, insets) { if (insets.bottom > 0) model.framePlot(session.settled, insets) }
+    val preview = remember(draft) { FencePreview(draft, origin, session.ways(draft)) }
+    androidx.activity.compose.BackHandler { if (session.typing != null) session.typeInto(null) else model.endPlot() }
+    // While a number is typed the plot stays as it was framed; turned by hand, the camera is the owner's.
+    LaunchedEffect(session.settled, insets, session.typing == null) { if (insets.bottom > 0 && session.typing == null) model.framePlot(session.settled, insets) }
     // The finger moves lines only. Lawn, fence and island are rebuilt once it lifts, off this thread.
     LaunchedEffect(session.settled) { model.landscape(session.settled) }
-    PlotOverlay(model, session, preview, insets, haptics)
-    PlotPanel(model, session, measured) { numeric = it }
-    numeric?.let { handle ->
-        val distance = line.clearance(draft, handle.edge, handle.index)
-        var value by remember(handle) { mutableStateOf(String.format(Locale.getDefault(),"%.1f",distance)) }
-        val parsed = value.replace(',','.').toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
-        val candidate = parsed?.let { line.set(draft,handle.edge,it,handle.index) }
-        val allowed = candidate?.let { line.clearance(it,handle.edge,handle.index) }
-        val ok = parsed != null && allowed != null && abs(allowed - parsed) <= 0.051
-        LensControls {
-            AlertDialog(modifier = Modifier.touchLens(), onDismissRequest = { numeric = null }, title = { Text(handleName(draft, handle)) },
-                text = {
-                    OutlinedTextField(value, { value = it }, singleLine = true, isError = !ok,
-                        label = { Text(stringResource(R.string.plot_metres)) },
-                        supportingText = { if (!ok && allowed != null) Text(stringResource(R.string.plot_side, handleName(draft, handle), allowed)) },
-                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                            keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal))
-                }, confirmButton = {
-                    TextButton(enabled = ok, onClick = { candidate?.let(session::change); numeric = null }) {
-                        Text(stringResource(R.string.plot_save))
-                    }
-                }, dismissButton = { TextButton(onClick = { numeric = null }) { Text(stringResource(R.string.plot_cancel)) } })
-        }
-    }
+    PlotOverlay(session, preview, { model.contentInsets }) { w, h -> model.statisticsProjection(w, h) }
+    PlotPanel(session, model::choosePlotSnap, { model.endPlot(it) }, measured)
+}
+
+/** "3", "3–4": corners go by numbers, a side by the two it runs between. */
+@Composable
+private fun handleName(plot: Plot, h: PlotHandle): String = when (h.kind) {
+    PlotHandle.Kind.CORNER -> stringResource(R.string.plot_corner_name, h.index + 1)
+    PlotHandle.Kind.SIDE, PlotHandle.Kind.ADD -> if (plot.round) stringArrayResource(R.array.plot_edges)[h.index] else stringResource(R.string.plot_side_name, h.index + 1, (h.index + 1) % plot.corners.size + 1)
+    PlotHandle.Kind.GATE -> stringResource(R.string.plot_gate)
+    PlotHandle.Kind.WICKET -> stringResource(R.string.plot_wicket)
 }
 
 @Composable
-private fun handleName(plot: Plot, h: PlotHandle): String {
-    val side = stringArrayResource(R.array.plot_edges)[h.edge]
-    return if (h.cut) stringResource(R.string.plot_cut_name, side, h.index+1)
-        else if (plot.edge(h.edge).cuts.isEmpty()) side else "$side ${h.index+1}"
-}
-
-@Composable
-private fun PlotOverlay(
-    model: PreviewViewModel, session: PlotSession, preview: FencePreview, insets: ContentInsets,
-    haptics: androidx.compose.ui.hapticfeedback.HapticFeedback,
-) {
+internal fun PlotOverlay(session: PlotSession, preview: FencePreview, free: () -> ContentInsets, projection: (Int, Int) -> SceneProjection) {
     val density = LocalDensity.current
     val gap = with(density) { Sizes.touch.toPx() }
-    val current by rememberUpdatedState(preview)
-    val frame by rememberUpdatedState(insets)
-    var held by remember { mutableStateOf<HandleSpot?>(null) }
-    val measurer = rememberTextMeasurer()
+    val measurer = rememberTextMeasurer(cacheSize = 64)
     val style = MaterialTheme.typography.labelLarge.copy(color = Color.White)
+    val plot = preview.plot
+    val chosen = session.chosen
+    val typed = session.typed
     // Words are laid out once per draft, not on every frame of the camera's move.
-    val words = session.handles(preview.plot).mapNotNull { h ->
-        val text = if (!h.cut) stringResource(R.string.plot_distance, session.line.clearance(preview.plot, h.edge, h.index))
-            else if (h == session.chosen) {
-                fun length(k: Int) = preview.plot.span(h.edge, k).run { endInclusive - start }
-                stringResource(R.string.plot_lengths, length(h.index), length(h.index+1))
-            } else return@mapNotNull null
-        h to text
+    val sign = stringResource(R.string.plot_typed_sign)
+    val words = session.handles(plot).mapNotNull { h ->
+        val n = session.numberOf(h) ?: return@mapNotNull null
+        if (h.kind != PlotHandle.Kind.SIDE && h != chosen) return@mapNotNull null
+        val v = session.value(n, plot) ?: return@mapNotNull null
+        h to (if (session.isTyped(n)) "$sign " else "") + stringResource(if (n is PlotNumber.Angle) R.string.plot_degrees else R.string.plot_metres, v)
     }.toMap()
     val measuredWords = remember(words, style, density) { words.mapValues { measurer.measure(it.value, style, maxLines = 1) } }
-    fun window(width: Int, height: Int, margin: Float) = Rect(frame.left+margin, frame.top+margin,
-        (width-frame.right-margin).coerceAtLeast(frame.left+margin+1), (height-frame.bottom-margin).coerceAtLeast(frame.top+margin+1))
+    val numbers = remember(plot.sides, style, density) { List(if (plot.round) 0 else plot.corners.size) { measurer.measure("${it + 1}", style.copy(fontSize = 12.sp, color = Color(0xff122935)), maxLines = 1) } }
+    val typing = session.typing as? PlotNumber.Diagonal
 
-    Canvas(Modifier.fillMaxSize().pointerInput(session) {
-        val reach = 30.dp.toPx()
-        awaitEachGesture {
-            val down = awaitFirstDown()
-            val start = current
-            val projection = model.statisticsProjection(size.width, size.height)
-            val spots = start.spots(session, projection, window(size.width, size.height, 24.dp.toPx()), gap, null)
-            val grabbed = spots.minByOrNull { (it.at-down.position).getDistance() }?.takeIf { (it.at-down.position).getDistance() < reach }
-            if (grabbed != null) {
-                session.choose(grabbed.handle)
-                down.consume()
-            }
-            val slop = awaitTouchSlopOrCancellation(down.id) { change, _ -> change.consume() }
-            if (grabbed == null) {
-                // Lifted in place, on the fence itself: the side is cut there.
-                if (slop == null && currentEvent.changes.none { it.pressed }) start.touched(down.position, projection, 24.dp.toPx())?.let { (edge, at) ->
-                    if (session.cut(edge, at)) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                }
-                return@awaitEachGesture
-            }
-            if (slop == null) return@awaitEachGesture
-            held = grabbed
-            val handle = grabbed.handle
-            val plane = start.anchor(handle).y
-            val from = projection.onPlane(slop.position.x, slop.position.y, plane)
-            var level = start.plot.outline().size
-            val along = if (handle.edge < 2) Vec3(0.0,0.0,1.0) else Vec3(1.0,0.0,0.0)
-            val way = if (handle.cut) along else start.out(handle.edge)
-            val lifted = drag(slop.id) { change ->
-                val to = projection.onPlane(change.position.x, change.position.y, plane)
-                if (from != null && to != null) {
-                    val next = session.moved(start.plot, handle, (to-from) dot way)
-                    if (next != session.draft) session.drag(next)
-                    // A tick when a piece falls level with its neighbour, or leaves it.
-                    val corners = next.outline().size
-                    if (corners != level) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    level = corners
-                }
-                change.consume()
-            }
-            if (lifted) session.settle() else session.cancelDrag()
-            held = null
-        }
-    }) {
-        val proj = model.statisticsProjection(size.width.roundToInt(), size.height.roundToInt())
+    Canvas(Modifier.fillMaxSize()) {
+        val insets = free()
+        val proj = projection(size.width.roundToInt(), size.height.roundToInt())
         val mint = Color(0xff83ffe0)
         val ink = Color(0xff122935)
+        val amber = Color(0xffffd27a)
         val rail = preview.rail
-        fun stroke(a: Vec3, b: Vec3, width: Float, color: Color) {
+        fun stroke(a: Vec3, b: Vec3, width: Float, color: Color, effect: PathEffect? = null) {
             val u = proj.screen(a) ?: return
             val v = proj.screen(b) ?: return
-            drawLine(color,u,v,width,StrokeCap.Round)
+            drawLine(color,u,v,width,StrokeCap.Round,effect)
         }
         val posts = preview.posts
         for (i in posts.indices) {
@@ -381,123 +219,298 @@ private fun PlotOverlay(
                 stroke(p,p+rail,0.7.dp.toPx(),mint.copy(alpha=0.7f))
             }
         }
-        val spots = preview.spots(session, proj, window(size.width.roundToInt(), size.height.roundToInt(), 24.dp.toPx()), gap, held)
-        for (s in spots) {
-            val chosen = s.handle == session.chosen
-            val paint = if (chosen) mint else Color.White
-            if ((s.at-s.anchor).getDistance() > 2.dp.toPx()) {
-                drawLine(ink.copy(alpha=0.7f),s.anchor,s.at,3.dp.toPx(),StrokeCap.Round)
-                drawLine(paint.copy(alpha=0.9f),s.anchor,s.at,1.4.dp.toPx(),StrokeCap.Round)
+        // What the finger is drawn to: thin lines a little longer than what they join, a square at a right angle, ticks on equal sides.
+        val dash = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 5.dp.toPx()))
+        for (m in session.marks) {
+            val v = (m.b - m.a).normalized()
+            val a = preview.origin + rail + m.a; val b = preview.origin + rail + m.b
+            when (m.kind) {
+                PlotSnap.Kind.EQUAL -> {
+                    val c = (a + b) * 0.5; val across = Vec3(-v.z, 0.0, v.x)
+                    for (d in listOf(-0.12, 0.12)) stroke(c + v * d - across * 0.35, c + v * d + across * 0.35, 2.dp.toPx(), amber)
+                }
+                PlotSnap.Kind.MIDDLE -> { val c = (a + b) * 0.5; val across = Vec3(-v.z, 0.0, v.x); stroke(c - across, c + across, 1.6.dp.toPx(), amber) }
+                else -> {
+                    val on = if (m.kind == PlotSnap.Kind.SQUARE) 0.0 else 3.0
+                    stroke(a - v * on, b + v * 3.0, 1.4.dp.toPx(), amber, dash)
+                }
             }
-            if (s.handle.cut) {
-                drawCircle(ink,11.dp.toPx(),s.at)
-                drawCircle(paint,8.dp.toPx(),s.at)
-                // The mark of a cut: a line in two halves across the side.
-                val m = s.out * 4.5.dp.toPx()
-                val g = s.out * 1.5.dp.toPx()
-                drawLine(ink,s.at-m,s.at-g,2.dp.toPx(),StrokeCap.Round)
-                drawLine(ink,s.at+g,s.at+m,2.dp.toPx(),StrokeCap.Round)
-            } else {
-                val half = Offset(-s.out.y,s.out.x) * 15.dp.toPx()
-                drawLine(ink,s.at-half,s.at+half,11.dp.toPx(),StrokeCap.Round)
-                drawLine(paint,s.at-half,s.at+half,7.dp.toPx(),StrokeCap.Round)
+        }
+        val squares = session.marks.filter { it.kind == PlotSnap.Kind.SQUARE }
+        for ((x, y) in squares.zipWithNext()) if ((x.a - y.a).length < 1e-6) {
+            val c = preview.origin + rail + x.a; val u = (x.b - x.a).normalized() * 0.7; val v = (y.b - y.a).normalized() * 0.7
+            stroke(c + u, c + u + v, 1.6.dp.toPx(), amber); stroke(c + v, c + u + v, 1.6.dp.toPx(), amber)
+        }
+        if (typing != null && !plot.round && maxOf(typing.a, typing.b) < plot.corners.size)
+            stroke(preview.origin + rail + plot.corner(typing.a), preview.origin + rail + plot.corner(typing.b), 1.6.dp.toPx(), amber, dash)
+
+        val spots = preview.spots(session, proj, PlotStage.window(size.width.roundToInt(), size.height.roundToInt(), insets, 24.dp.toPx()), gap, session.stage.held)
+        // Past its limit a handle gives a little under the finger, ever less, and goes no further.
+        val give = session.strain.let { s -> if (s.length < 0.01) Vec3.ZERO else s * (0.7 / (0.7 + s.length) * 0.6) }
+        for (s in spots) {
+            val on = s.handle == chosen
+            val paint = if (on) mint else Color.White
+            var at = s.at
+            if (on && session.pulling && give.length > 0.0) {
+                val world = preview.anchor(s.handle)
+                val p = proj.screen(world); val q = proj.screen(world + give)
+                if (p != null && q != null) { at += q - p; drawLine(amber, s.at, at, 2.dp.toPx(), StrokeCap.Round) }
+            }
+            if ((at-s.anchor).getDistance() > 2.dp.toPx() && s.handle.kind != PlotHandle.Kind.CORNER) {
+                drawLine(ink.copy(alpha=0.7f),s.anchor,at,3.dp.toPx(),StrokeCap.Round)
+                drawLine(paint.copy(alpha=0.9f),s.anchor,at,1.4.dp.toPx(),StrokeCap.Round)
+            }
+            when (s.handle.kind) {
+                PlotHandle.Kind.CORNER -> {
+                    drawCircle(ink,14.dp.toPx(),at)
+                    drawCircle(paint,11.dp.toPx(),at)
+                    numbers.getOrNull(s.handle.index)?.let { drawText(it, topLeft = at - Offset(it.size.width / 2f, it.size.height / 2f)) }
+                }
+                PlotHandle.Kind.SIDE -> {
+                    val half = Offset(-s.out.y,s.out.x) * 15.dp.toPx()
+                    drawLine(ink,at-half,at+half,11.dp.toPx(),StrokeCap.Round)
+                    drawLine(paint,at-half,at+half,7.dp.toPx(),StrokeCap.Round)
+                }
+                PlotHandle.Kind.ADD -> {
+                    drawCircle(ink.copy(alpha=0.85f),8.dp.toPx(),at)
+                    drawCircle(Color.White,8.dp.toPx(),at,style = Stroke(1.4.dp.toPx()))
+                    val r = 3.5.dp.toPx()
+                    drawLine(Color.White,at-Offset(r,0f),at+Offset(r,0f),1.6.dp.toPx(),StrokeCap.Round)
+                    drawLine(Color.White,at-Offset(0f,r),at+Offset(0f,r),1.6.dp.toPx(),StrokeCap.Round)
+                }
+                PlotHandle.Kind.GATE, PlotHandle.Kind.WICKET -> {
+                    // A leaf with an arrow either way along the fence.
+                    val way = Offset(-s.out.y,s.out.x)
+                    val long = (if (s.handle.kind == PlotHandle.Kind.GATE) 17 else 13).dp.toPx()
+                    drawLine(ink,at-way*long,at+way*long,22.dp.toPx(),StrokeCap.Round)
+                    drawLine(paint,at-way*long,at+way*long,18.dp.toPx(),StrokeCap.Round)
+                    for (d in floatArrayOf(-1f, 1f)) {
+                        val tip = at + way * (d * long); val r = 4.dp.toPx()
+                        drawLine(ink,tip,tip-way*(d*r)+s.out*r,1.8.dp.toPx(),StrokeCap.Round)
+                        drawLine(ink,tip,tip-way*(d*r)-s.out*r,1.8.dp.toPx(),StrokeCap.Round)
+                    }
+                    if (s.handle.kind == PlotHandle.Kind.GATE) drawLine(ink,at-way*(long*0.45f),at+way*(long*0.45f),1.8.dp.toPx(),StrokeCap.Round)
+                    else drawCircle(ink,1.8.dp.toPx(),at)
+                }
             }
         }
         val pad = 7.dp.toPx()
         val sizes = measuredWords.mapValues { (_, t) -> Size(t.size.width+2*pad, t.size.height+pad) }
-        for (label in PlotHandles.labels(spots, sizes, session.chosen, window(size.width.roundToInt(), size.height.roundToInt(), 6.dp.toPx()), 16.dp.toPx())) {
-            val chosen = label.handle == session.chosen
-            drawRoundRect(if (chosen) ink else ink.copy(alpha=0.72f),label.box.topLeft,label.box.size,CornerRadius(label.box.height/2))
-            if (chosen) drawRoundRect(mint,label.box.topLeft,label.box.size,CornerRadius(label.box.height/2),style = Stroke(1.4.dp.toPx()))
+        // A side too short for a handle still says how long it is, where there is room.
+        val bearers = spots.filter { it.handle in sizes } + sizes.keys.filter { h -> spots.none { it.handle == h } }.mapNotNull { h ->
+            val at = preview.anchor(h)
+            val p = proj.screen(at) ?: return@mapNotNull null
+            val q = proj.screen(at + preview.out(h)) ?: return@mapNotNull null
+            HandleSpot(h, p, p, (q - p) / (q - p).getDistance().coerceAtLeast(0.01f))
+        }
+        val labels = PlotHandles.labels(bearers, sizes, chosen, PlotStage.window(size.width.roundToInt(), size.height.roundToInt(), insets, 6.dp.toPx()), 16.dp.toPx(), spots.map { it.at })
+        session.stage.labels = labels
+        for (label in labels) {
+            val on = label.handle == chosen
+            val held = session.numberOf(label.handle)?.let(session::isTyped) == true && typed.isNotEmpty()
+            drawRoundRect(if (on) ink else ink.copy(alpha=0.72f),label.box.topLeft,label.box.size,CornerRadius(label.box.height/2))
+            if (on || held) drawRoundRect(if (on) mint else amber.copy(alpha = 0.8f),label.box.topLeft,label.box.size,CornerRadius(label.box.height/2),style = Stroke(1.4.dp.toPx()))
             drawText(measuredWords.getValue(label.handle),topLeft = label.box.topLeft+Offset(pad,pad/2))
         }
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun BoxScope.PlotPanel(model: PreviewViewModel, session: PlotSession, measured: (Int) -> Unit, numeric: (PlotHandle) -> Unit) {
-    val draft = session.draft
-    val shapes = stringArrayResource(R.array.plot_shapes)
-    val further = stringResource(R.string.plot_further)
-    val closer = stringResource(R.string.plot_closer)
-    val cutHere = stringResource(R.string.plot_cut)
-    val remove = stringResource(R.string.plot_cut_remove)
+internal fun BoxScope.PlotPanel(session: PlotSession, onSnap: (Boolean) -> Unit, onEnd: (Plot?) -> Unit, measured: (Int) -> Unit) {
     val windowHeight = LocalConfiguration.current.screenHeightDp.dp
     Box(Modifier.align(Alignment.BottomCenter).onSizeChanged { measured(it.height) }
         .navigationBarsPadding().padding(12.dp)) {
         GlassSurface(Modifier.widthIn(max = 480.dp), reading = true, bright = LocalSceneBright.current) {
-            Column(Modifier.fillMaxWidth().heightIn(max = (windowHeight * 0.55f).coerceAtLeast(200.dp)).padding(horizontal = 14.dp, vertical = 8.dp)) {
-                Text(stringResource(R.string.plot_title), style = MaterialTheme.typography.titleMedium, color = glassInk())
-                Text(stringResource(R.string.plot_size,draft.width,draft.depth,draft.area),
-                    style = MaterialTheme.typography.bodyMedium, color = glassInk(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val typing = session.typing
+            if (typing != null) PlotKeys(session, typing)
+            else Column(Modifier.fillMaxWidth().heightIn(max = (windowHeight * 0.55f).coerceAtLeast(200.dp)).padding(horizontal = 14.dp, vertical = 8.dp)) {
+                PlotHead(session, onSnap)
                 // Only the middle scrolls in a low window: the way out and the way to save are always there.
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-                    Row(Modifier.horizontalScroll(rememberScrollState())) {
-                        shapes.forEachIndexed { i, name ->
-                            val active = !draft.irregular && (draft.shape.ordinal==i || (i==2 && draft.shape==PlotShape.CUSTOM))
-                            TextButton(onClick = { if (!active || draft.round) session.preset(PlotShape.entries[i]) },
-                                modifier = Modifier.heightIn(min = Sizes.touch).semantics { selected = active }) {
-                                Text(name,color = if (active) glassAccent() else glassMuted(), maxLines = 1)
-                            }
-                        }
-                        if (draft.irregular) TextButton(onClick = session::straighten, modifier = Modifier.heightIn(min = Sizes.touch)) {
-                            Text(stringResource(R.string.plot_straighten), color = glassInk(), maxLines = 1)
-                        }
-                    }
-                    Text(stringResource(session.notice ?: R.string.plot_hint), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    Text(stringResource(session.notice ?: hint(session)), Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+                        minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis,
                         color = if (session.notice == null) glassMuted() else glassInk(), style = MaterialTheme.typography.bodySmall)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        val chosen = session.chosen
-                        OutlinedButton(onClick = { if (chosen.cut) session.removeCut() else session.cutChosen() },
-                            modifier = Modifier.heightIn(min = Sizes.touch), contentPadding = PaddingValues(horizontal = 14.dp)) {
-                            Text(if (chosen.cut) remove else cutHere, color = glassAccent(), maxLines = 1)
-                        }
-                        Spacer(Modifier.width(6.dp))
-                        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
-                            for (h in session.handles()) key(h) {
-                                val active = h == chosen
-                                val seen = remember { BringIntoViewRequester() }
-                                LaunchedEffect(active) { if (active) seen.bringIntoView() }
-                                val name = handleName(draft, h)
-                                val label = if (h.cut) stringResource(R.string.plot_cut_chip, h.index+1)
-                                    else stringResource(R.string.plot_side, name, session.line.clearance(draft,h.edge,h.index))
-                                // The same work as the handles, for whoever cannot drag them.
-                                val steps = if (!h.cut) listOf(further, closer) else if (h.edge < 2)
-                                    listOf(stringResource(R.string.plot_cut_down), stringResource(R.string.plot_cut_up))
-                                    else listOf(stringResource(R.string.plot_cut_on), stringResource(R.string.plot_cut_back))
-                                TextButton(onClick = { session.choose(h); if (!h.cut) numeric(h) },
-                                    modifier = Modifier.heightIn(min = Sizes.touch).bringIntoViewRequester(seen).semantics {
-                                        selected = active
-                                        if (h.cut) contentDescription = name
-                                        customActions = listOf(
-                                            CustomAccessibilityAction(steps[0]) { session.nudge(h, 0.5); true },
-                                            CustomAccessibilityAction(steps[1]) { session.nudge(h, -0.5); true },
-                                            CustomAccessibilityAction(if (h.cut) remove else cutHere) {
-                                                session.choose(h)
-                                                if (h.cut) { session.removeCut(); true } else session.cutChosen()
-                                            })
-                                    }) {
-                                    Text(label, color = if (active) glassAccent() else glassInk(), maxLines = 1)
-                                }
-                            }
-                        }
-                    }
+                    ChosenRow(session)
+                    HandleRow(session)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { model.endPlot() }, modifier = Modifier.heightIn(min = Sizes.touch)) {
+                    TextButton(onClick = { onEnd(null) }, modifier = Modifier.heightIn(min = Sizes.touch)) {
                         Text(stringResource(R.string.plot_cancel), color = glassInk(), maxLines = 1)
                     }
                     TextButton(onClick = { model.senses.touch(Touch.UNDO); session.undo() }, enabled = session.canUndo, modifier = Modifier.heightIn(min = Sizes.touch)) {
                         Text(stringResource(R.string.plot_undo), color = if (session.canUndo) glassInk() else glassMuted().copy(alpha = 0.5f), maxLines = 1)
                     }
                     Spacer(Modifier.weight(1f))
-                    Button(onClick = { model.endPlot(session.settled) }, modifier = Modifier.heightIn(min = Sizes.touch), colors = ButtonDefaults.buttonColors(
+                    Button(onClick = { onEnd(session.settled) }, modifier = Modifier.heightIn(min = Sizes.touch), colors = ButtonDefaults.buttonColors(
                         containerColor = glassAction(), contentColor = glassOnAction())) {
                         Text(stringResource(R.string.plot_save), maxLines = 1)
                     }
                 }
             }
         }
+    }
+}
+
+private fun hint(session: PlotSession) = when {
+    session.draft.round -> R.string.plot_hint_oval
+    session.chosen.kind == PlotHandle.Kind.GATE || session.chosen.kind == PlotHandle.Kind.WICKET -> R.string.plot_hint_gate
+    else -> R.string.plot_hint
+}
+
+/** The name, what the plot measures now, and the magnet. */
+@Composable
+private fun PlotHead(session: PlotSession, onSnap: (Boolean) -> Unit) {
+    val draft = session.draft
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.plot_title), style = MaterialTheme.typography.titleMedium, color = glassInk(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val spoken = stringResource(R.string.plot_size_spoken, draft.area, draft.area / 100, draft.perimeter)
+            Text(stringResource(R.string.plot_size, draft.area, draft.area / 100, draft.perimeter), Modifier.semantics { contentDescription = spoken },
+                style = MaterialTheme.typography.bodyMedium, color = glassInk(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        com.buildplan.preview.ui.edit.MagnetSwitch(session.snapping) { onSnap(it) }
+    }
+}
+
+/** The numbers of what is chosen, each to be typed, and what can be done with it. */
+@Composable
+private fun ChosenRow(session: PlotSession) {
+    val draft = session.draft
+    val h = session.chosen
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        when (h.kind) {
+            PlotHandle.Kind.CORNER -> if (!draft.round && h.index < draft.corners.size) {
+                NumberChip(session, PlotNumber.Angle(h.index), stringResource(R.string.plot_angle))
+                val n = draft.corners.size
+                for (k in 0 until n) if (k != h.index && k != (h.index + 1) % n && k != (h.index + n - 1) % n)
+                    NumberChip(session, PlotNumber.Diagonal(h.index, k), stringResource(R.string.plot_diagonal, h.index + 1, k + 1))
+                ActionChip(stringResource(R.string.plot_corner_remove), enabled = n > 3) { session.removeCorner() }
+            }
+            PlotHandle.Kind.SIDE, PlotHandle.Kind.ADD -> if (h.index < draft.sides) {
+                if (!draft.round) NumberChip(session, PlotNumber.Length(h.index), stringResource(R.string.plot_length))
+                NumberChip(session, PlotNumber.Setback(h.index), stringResource(R.string.plot_setback))
+                ActionChip(stringResource(R.string.plot_corner_add)) { session.addCorner(h.index) }
+                if (abs(session.askew(h.index)) > 0.02) ActionChip(stringResource(R.string.plot_straighten)) { session.straighten(h.index) }
+            }
+            PlotHandle.Kind.GATE, PlotHandle.Kind.WICKET -> {
+                val gate = h.kind == PlotHandle.Kind.GATE
+                val side = (if (gate) session.ways().gate else session.ways().wicket)?.side ?: 0
+                if (!draft.round) NumberChip(session, PlotNumber.Place(gate), stringResource(R.string.plot_from_corner, side + 1))
+                ActionChip(stringResource(if (gate) R.string.plot_gate_ahead else R.string.plot_wicket_ahead), enabled = (if (gate) draft.gate else draft.wicket) != null) { session.ahead(gate) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NumberChip(session: PlotSession, n: PlotNumber, name: String) {
+    val v = session.value(n) ?: return
+    val typed = session.isTyped(n)
+    val degrees = n is PlotNumber.Angle
+    val said = stringResource(if (degrees) R.string.plot_degrees else R.string.plot_metres, v)
+    val state = if (typed) stringResource(R.string.plot_typed) else ""
+    val press = stringResource(R.string.plot_type)
+    Row(Modifier.heightIn(min = Sizes.touch).clip(RoundedCornerShape(15.dp)).background(glassFill()).clickable(role = Role.Button, onClickLabel = press) { session.typeInto(n) }
+        .semantics(mergeDescendants = true) { if (typed) stateDescription = state }.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(name, color = glassMuted(), style = MaterialTheme.typography.labelLarge, maxLines = 1)
+        Spacer(Modifier.width(7.dp))
+        Text((if (typed) stringResource(R.string.plot_typed_sign) + " " else "") + said, color = glassInk(), style = MaterialTheme.typography.titleSmall, maxLines = 1)
+    }
+}
+
+@Composable
+private fun ActionChip(name: String, enabled: Boolean = true, onClick: () -> Unit) {
+    OutlinedButton(onClick = onClick, enabled = enabled, modifier = Modifier.heightIn(min = Sizes.touch), contentPadding = PaddingValues(horizontal = 14.dp)) {
+        Text(name, color = if (enabled) glassAccent() else glassMuted().copy(alpha = 0.5f), maxLines = 1)
+    }
+}
+
+/** Everything there is on the fence, for whoever cannot take hold of it on the picture, and the ready-made shapes at the end. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun HandleRow(session: PlotSession) {
+    val draft = session.draft
+    val shapes = stringArrayResource(R.array.plot_shapes)
+    val steps = stringArrayResource(R.array.plot_steps)
+    val add = stringResource(R.string.plot_corner_add)
+    val remove = stringResource(R.string.plot_corner_remove)
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+        for (h in session.handles()) key(h) {
+            val active = h == session.chosen
+            val seen = remember { BringIntoViewRequester() }
+            LaunchedEffect(active) { if (active) seen.bringIntoView() }
+            val name = handleName(draft, h)
+            val actions = when (h.kind) {
+                PlotHandle.Kind.CORNER -> listOf(steps[0] to Vec3(-0.5, 0.0, 0.0), steps[1] to Vec3(0.5, 0.0, 0.0), steps[2] to Vec3(0.0, 0.0, -0.5), steps[3] to Vec3(0.0, 0.0, 0.5))
+                PlotHandle.Kind.SIDE -> listOf(steps[4] to Vec3(0.5, 0.0, 0.0), steps[5] to Vec3(-0.5, 0.0, 0.0))
+                else -> listOf(steps[6] to Vec3(0.5, 0.0, 0.0), steps[7] to Vec3(-0.5, 0.0, 0.0))
+            }
+            TextButton(onClick = { session.choose(h) }, modifier = Modifier.heightIn(min = Sizes.touch).widthIn(min = Sizes.touch).bringIntoViewRequester(seen).semantics {
+                selected = active
+                contentDescription = name
+                // The same work as the handles, for whoever cannot drag them.
+                customActions = actions.map { (label, by) -> CustomAccessibilityAction(label) { session.nudge(h, by); true } } + when (h.kind) {
+                    PlotHandle.Kind.SIDE -> listOf(CustomAccessibilityAction(add) { session.addCorner(h.index) })
+                    PlotHandle.Kind.CORNER -> listOf(CustomAccessibilityAction(remove) { session.removeCorner(h.index) })
+                    else -> emptyList()
+                }
+            }) {
+                Text(when { h.kind == PlotHandle.Kind.CORNER -> "${h.index + 1}"; h.kind == PlotHandle.Kind.SIDE && !draft.round -> "${h.index + 1}–${(h.index + 1) % draft.corners.size + 1}"; else -> name },
+                    color = if (active) glassAccent() else glassInk(), fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                    textDecoration = if (active) TextDecoration.Underline else null, maxLines = 1)
+            }
+        }
+        Spacer(Modifier.width(10.dp))
+        shapes.forEachIndexed { i, name ->
+            val shape = PlotShape.entries[i]
+            val active = if (shape == PlotShape.RECTANGLE) !draft.round && !draft.irregular && draft.shape != PlotShape.SQUARE else draft.shape == shape
+            TextButton(onClick = { session.preset(shape) }, modifier = Modifier.heightIn(min = Sizes.touch).semantics { selected = active }) {
+                Text(name,color = if (active) glassAccent() else glassMuted(), maxLines = 1)
+            }
+        }
+    }
+}
+
+/** A number typed on the app's own keypad. The first figure takes the place of the number there is; "Gotowe" sets it. */
+@Composable
+private fun PlotKeys(session: PlotSession, n: PlotNumber) {
+    val old = session.value(n) ?: 0.0
+    val degrees = n is PlotNumber.Angle
+    val name = when (n) {
+        is PlotNumber.Length -> stringResource(R.string.plot_length) + " " + handleName(session.draft, PlotHandle(PlotHandle.Kind.SIDE, n.side))
+        is PlotNumber.Setback -> handleName(session.draft, PlotHandle(PlotHandle.Kind.SIDE, n.side)) + ": " + stringResource(R.string.plot_setback_long)
+        is PlotNumber.Angle -> stringResource(R.string.plot_angle) + ", " + handleName(session.draft, PlotHandle(PlotHandle.Kind.CORNER, n.corner))
+        is PlotNumber.Diagonal -> stringResource(R.string.plot_diagonal, n.a + 1, n.b + 1)
+        is PlotNumber.Place -> stringResource(if (n.gate) R.string.plot_gate else R.string.plot_wicket) + ": " +
+            stringResource(R.string.plot_from_corner, ((if (n.gate) session.ways().gate else session.ways().wicket)?.side ?: 0) + 1)
+    }
+    val aids = rememberKeyAids()
+    // The pad writes into a text the desk owns; of the cost it was made for only that text is used here.
+    val desk = remember(n) { KeyDesk(CostDraft(null, java.time.LocalDate.now()), KeyTarget.QUANTITY, replacing = false) }
+    val field = remember(desk) { checkNotNull(desk.fieldOf(KeyTarget.QUANTITY)) }
+    val text = field.text.toString()
+    val typed = text.replace(',', '.').replace(" ", "").toDoubleOrNull()
+    // The pad's own "Gotowe" closes the desk: the number is set, or the pad stays with the reason why not.
+    LaunchedEffect(desk.target) {
+        if (desk.target != null) return@LaunchedEffect
+        if (text.isEmpty() || typed != null && session.type(n, typed)) session.typeInto(null) else desk.open(KeyTarget.QUANTITY)
+    }
+    Column(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(name, Modifier.weight(1f).semantics { heading() }, color = glassInk(), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            TextButton(onClick = { session.typeInto(null) }, modifier = Modifier.heightIn(min = Sizes.touch)) { Text(stringResource(R.string.plot_cancel), color = glassInk(), maxLines = 1) }
+        }
+        val was = stringResource(if (degrees) R.string.plot_degrees else R.string.plot_metres, old)
+        val figures = if (degrees) stringResource(R.string.plot_figures_degrees, old) else stringResource(R.string.plot_figures, old)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), verticalAlignment = Alignment.Bottom) {
+            Text(text.ifEmpty { figures }, Modifier.weight(1f).semantics { contentDescription = text.ifEmpty { was }; liveRegion = LiveRegionMode.Polite },
+                color = if (session.notice != null) glassError() else if (text.isEmpty()) glassMuted().copy(alpha = 0.6f) else glassInk(),
+                style = Measure.amount.copy(fontSize = 36.sp, lineHeight = 42.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(stringResource(if (degrees) R.string.plot_unit_degrees else R.string.plot_unit), color = glassMuted(), style = Measure.amountUnit)
+        }
+        Text(session.notice?.let { stringResource(it) } ?: stringResource(R.string.plot_was, was), Modifier.padding(horizontal = 18.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            color = if (session.notice != null) glassError() else glassMuted(), style = MaterialTheme.typography.bodyMedium, minLines = 1, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        val low = LocalConfiguration.current.screenHeightDp < 480
+        KeyPad(desk, onSystem = {}, spoken = aids.accessibility, modifier = Modifier.fillMaxWidth().height(KeyPadSize.strip + KeyPadSize.foot + (if (low) KeyPadSize.rowLow else KeyPadSize.row) * 4))
     }
 }

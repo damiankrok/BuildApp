@@ -122,10 +122,10 @@ internal class ExteriorLighting(
                     val along = path.length * (i + 0.5) / count
                     val side = if (i % 2 == 0) -1 else 1
                     val edge = (Scenery.PATH_WIDTH_M * 0.5 + 0.23) * side
-                    val foot = Vec3(path.startX + path.dirX * along + path.acrossX * edge, scenery.groundY,
-                        path.startZ + path.dirZ * along + path.acrossZ * edge)
-                    garden += Fixture(FixtureKind.BOLLARD, foot,
-                        Vec3(-side * path.acrossX, -0.72, -side * path.acrossZ).normalized())
+                    val at = path.at(along, edge)
+                    val way = path.way(along)
+                    garden += Fixture(FixtureKind.BOLLARD, Vec3(at.x, scenery.groundY, at.z),
+                        Vec3(-side * way.z, -0.72, side * way.x).normalized())
                 }
             }
             if (scenery != null) {
