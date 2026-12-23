@@ -32,3 +32,7 @@ przed wierceniem, przytrzymuje ścianę, otwiera zdjęcie, dotyka miejsca i czyt
 **Żadnego ekranu nie widziano narysowanego.** Maven Central przez cały czas odmawiał (429) pliku potrzebnego do rysowania poza
 telefonem, a emulatora agent nie uruchamia. Układ, czcionka 1,3, 360 dp, poziom, aparat, wybór zdjęć i prześwietlenie czekają
 na sprawdzenie na scalonej kompilacji. Rysowanie linii i mierzenie nie mają drogi dla TalkBack; znaczniki mają.
+
+`PhotoImportDeviceTest` (4 testy: obrót, brak miejsca w pliku, plik dla aparatu, śmieci) jest skompilowany, ale nieuruchomiony.
+
+Testy na komputerze: 1055, bez błędów, 47 nowych (lica ścian wszystkich dostarczonych domów, pomiar, spis, słowa). Lint: 0 błędów.
