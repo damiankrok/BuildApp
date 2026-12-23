@@ -7,10 +7,13 @@ import { lookIn, lookParams, materialWith } from './look.js'
 import { hostWall } from './openings.js'
 import { alongOf, lineOfWall, outOf, pointAt, tidy } from './plan.js'
 import type { EditHandle, EditParam, Vec3 } from './protocol.js'
+import { drawnTo, guided, guidesFor } from './snapping.js'
 import { lengthOf, refusal } from './wall-push.js'
 
-const LEAST_M = 0.2
+const LEAST_M = 0.1
 const STEP_M = 0.05
+/** What stands further off the wall's plane is not on its side of the house. */
+const IN_LINE_M = 1.5
 const mm = (v: number): number => Math.round(v * 1000) / 1000
 
 type Hit = { r: SurfaceRegion; w: Wall; L: number; H: number }
@@ -41,7 +44,7 @@ function seenTop(model: CanonicalBuildingModel, h: Hit): number {
   return Math.min(h.H, Math.max(...[h.r.rect.a0, h.r.rect.a1, ...t.breaks.filter((x) => x > h.r.rect.a0 && x < h.r.rect.a1)].map((u) => t.top(u, c))))
 }
 
-const param = (key: string, group: EditParam['group'], value: number, min: number, max: number, step = 0.01): EditParam => ({ key, group, type: 'LENGTH', value: mm(value), min: mm(Math.min(min, value)), max: mm(Math.max(max, value)), step })
+const param = (key: string, group: EditParam['group'], value: number, min: number, max: number, step = 0.01, line?: [Vec3, Vec3]): EditParam => ({ key, group, type: 'LENGTH', value: mm(value), min: mm(Math.min(min, value)), max: mm(Math.max(max, value)), step, ...(line ? { line } : {}) })
 
 export const ZONES: KindEditor = {
   takes: (model, id) => hitOf(model, id) !== null,
@@ -54,10 +57,6 @@ export const ZONES: KindEditor = {
     const top = seenTop(model, h)
     const high = Math.min(b1, top)
     const along = r.face === 'OUTER' || r.face === 'INNER'
-    const params: EditParam[] = [
-      ...(along ? [param('width', 'SIZE', a1 - a0, LEAST_M, a1 - a0 + 2 * Math.min(a0, L - a1)), param('height', 'SIZE', high - b0, LEAST_M, top - b0), param('sill', 'SIZE', b0, 0, top - (high - b0)), param('offset', 'PLACE', a0, 0, L - (a1 - a0), STEP_M)] : []),
-      ...lookParams(model, r.materialId, 'WALL'),
-    ]
     const line = lineOfWall(w)
     const y = level.elevation + w.baseOffset
     const s = r.face === 'INNER' ? -w.thickness : 0
@@ -68,13 +67,38 @@ export const ZONES: KindEditor = {
     const u: Vec3 = { x: line.u.x, y: 0, z: line.u.z }
     const mid = (a0 + a1) / 2
     const half = (b0 + high) / 2
+    const least = Math.min(0, Math.ceil((LEAST_M - (a1 - a0)) * 1000 - 1e-6) / 1000)
+    const params: EditParam[] = [
+      ...(along
+        ? [
+            param('width', 'SIZE', a1 - a0, LEAST_M, a1 - a0 + 2 * Math.min(a0, L - a1), 0.01, [at(a0, half), at(a1, half)]),
+            param('height', 'SIZE', high - b0, LEAST_M, top - b0, 0.01, [at(mid, b0), at(mid, high)]),
+            param('sill', 'SIZE', b0, 0, top - (high - b0), 0.01, b0 > 0.02 ? [at(mid, 0), at(mid, b0)] : undefined),
+            param('offset', 'PLACE', a0, 0, L - (a1 - a0), STEP_M, a0 > 0.02 ? [at(0, half), at(a0, half)] : undefined),
+            param('offsetStart', 'PLACE', 0, least, a0, STEP_M),
+            param('offsetEnd', 'PLACE', 0, least, L - a1, STEP_M),
+          ]
+        : []),
+      ...lookParams(model, r.materialId, 'WALL'),
+    ]
+    const vertical: Vec3 = { x: 0, y: 1, z: 0 }
+    const plane = { at: at(0, 0), n: { x: line.n.x, y: 0, z: line.n.z }, within: IN_LINE_M }
+    const axisOf = (key: string, axis: Vec3, value: number, min: number, max: number, edges: Vec3[], middle?: Vec3): EditHandle['axes'][number] => ({
+      param: key,
+      axis,
+      perMetre: 1,
+      min,
+      max,
+      step: STEP_M,
+      ...guided(guidesFor(model, { axis, value, min, max, edges, ...(middle ? { middle } : {}), ...(axis.y === 0 ? { plane } : {}), skip: new Set([r.id]), levelId: w.levelId, inside: r.face === 'INNER' || w.kind === 'INTERIOR' })),
+    })
     const handles: EditHandle[] = !along
       ? []
       : [
-          { key: 'move', shape: 'MOVE', at: at(mid, half), axes: [{ param: 'offset', axis: u, perMetre: 1, min: 0, max: mm(L - (a1 - a0)), step: STEP_M }, { param: 'sill', axis: { x: 0, y: 1, z: 0 }, perMetre: 1, min: 0, max: mm(Math.max(b0, top - (high - b0))), step: STEP_M }] },
-          { key: 'start', shape: 'SIDE', at: at(a0, half), axes: [{ param: 'offsetStart', axis: { x: -u.x, y: 0, z: -u.z }, perMetre: 1, min: Math.min(0, Math.ceil((LEAST_M - (a1 - a0)) * 1000 - 1e-6) / 1000), max: mm(a0), step: STEP_M }] },
-          { key: 'end', shape: 'SIDE', at: at(a1, half), axes: [{ param: 'offsetEnd', axis: u, perMetre: 1, min: Math.min(0, Math.ceil((LEAST_M - (a1 - a0)) * 1000 - 1e-6) / 1000), max: mm(L - a1), step: STEP_M }] },
-          { key: 'top', shape: 'TOP', at: at(mid, high), axes: [{ param: 'height', axis: { x: 0, y: 1, z: 0 }, perMetre: 1, min: mm(Math.min(LEAST_M, high - b0)), max: mm(top - b0), step: STEP_M }] },
+          { key: 'move', shape: 'MOVE', at: at(mid, half), axes: [axisOf('offset', u, a0, 0, mm(L - (a1 - a0)), [at(a0, half), at(a1, half)], at(mid, half)), axisOf('sill', vertical, b0, 0, mm(Math.max(b0, top - (high - b0))), [at(mid, b0), at(mid, high)])] },
+          { key: 'start', shape: 'SIDE', at: at(a0, half), axes: [axisOf('offsetStart', { x: -u.x, y: 0, z: -u.z }, 0, least, mm(a0), [at(a0, half)])] },
+          { key: 'end', shape: 'SIDE', at: at(a1, half), axes: [axisOf('offsetEnd', u, 0, least, mm(L - a1), [at(a1, half)])] },
+          { key: 'top', shape: 'TOP', at: at(mid, high), axes: [axisOf('height', vertical, high - b0, mm(Math.min(LEAST_M, high - b0)), mm(top - b0), [at(mid, high)])] },
         ]
     return { target: id, kind: 'SURFACE_REGION', name: r.name ?? null, params, handles: handles.map((k) => ({ ...k, axes: k.axes.filter((x) => x.max - x.min > 1e-9) })).filter((k) => k.axes.length > 0), actions: [{ code: 'REMOVE' }], additions: [] }
   },
@@ -101,7 +125,7 @@ export const ZONES: KindEditor = {
       if (n('height') !== undefined) b1 = b0 + n('height')! >= top - 1e-3 ? Math.max(top, h.r.rect.b1) : b0 + n('height')!
       if (a0 < -0.0006 || a1 > L + 0.0006 || b0 < -0.0006 || b1 > H + 0.0006) return refusal('OUTSIDE_HOST', id)
       const rect = { a0: tidy(Math.max(0, a0)), a1: tidy(Math.min(L, a1)), b0: tidy(Math.max(0, b0)), b1: tidy(Math.min(H, b1)) }
-      if (rect.a1 - rect.a0 < Math.min(LEAST_M, h.r.rect.a1 - h.r.rect.a0) - 1e-6 || rect.b1 - rect.b0 < Math.min(LEAST_M, h.r.rect.b1 - h.r.rect.b0) - 1e-6) return refusal('TOO_SMALL', id, LEAST_M)
+      if (rect.a1 - rect.a0 < Math.min(LEAST_M, h.r.rect.a1 - h.r.rect.a0) - 1e-5 || rect.b1 - rect.b0 < Math.min(LEAST_M, h.r.rect.b1 - h.r.rect.b0) - 1e-5) return refusal('TOO_SMALL', id, LEAST_M)
       r = on(r, rect)
       m = withRegion(m, r)
     }
@@ -147,8 +171,11 @@ export const FACADE_ZONE: Addition = {
     const width = Math.min(L, num('width', Math.min(2, L)))
     const b0 = Math.max(0, num('sill', 0))
     const b1 = Math.min(w.height, b0 + num('height', w.height))
-    const a0 = Math.min(L - width, Math.max(0, Math.round((alongOf(line, edit.at) - width / 2) * 20) / 20))
     const inside = outOf(line, edit.at) < -w.thickness / 2
+    const wish = alongOf(line, edit.at) - width / 2
+    const at = (t: number): Vec3 => ({ ...pointAt(line, t, 0), y: edit.at.y })
+    const drawn = drawnTo(model, { axis: { x: line.u.x, y: 0, z: line.u.z }, edges: [at(wish), at(wish + width)], middle: at(wish + width / 2), plane: { at: at(0), n: { x: line.n.x, y: 0, z: line.n.z }, within: IN_LINE_M }, levelId: w.levelId, inside: inside || w.kind === 'INTERIOR' }, wish)
+    const a0 = Math.min(L - width, Math.max(0, wish + drawn.by))
     if (width < LEAST_M || b1 - b0 < LEAST_M) return refusal('TOO_SMALL', w.id, LEAST_M)
     const look = lookIn(v)
     if (look === 'BAD') return refusal('OUT_OF_RANGE', w.id)
@@ -159,6 +186,6 @@ export const FACADE_ZONE: Addition = {
     const layer = under.reduce((n, r) => Math.max(n, (r.layer ?? 0) + 1), 0)
     const id = freshId(made.model, 'surfaceRegion')
     const region: SurfaceRegion = { id, hostId: w.id, face: inside ? 'INNER' : 'OUTER', rect: { a0: tidy(a0), a1: tidy(a0 + width), b0: tidy(b0), b1: tidy(b1) }, materialId: made.id, seated: true, ...(layer > 0 ? { layer: Math.min(9, layer) } : {}) }
-    return { ok: true, model: { ...made.model, surfaceRegions: [...made.model.surfaceRegions, region] }, select: id }
+    return { ok: true, model: { ...made.model, surfaceRegions: [...made.model.surfaceRegions, region] }, select: id, ...(drawn.guide && Math.abs(a0 - wish) > 0.03 ? { notices: [{ code: 'SNAPPED' }] } : {}) }
   },
 }

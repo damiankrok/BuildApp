@@ -6,13 +6,16 @@ import type { Addition, EditResult, KindEditor, Values } from './editor.js'
 import { freshId } from './ids.js'
 import { lookIn, materialOf, materialWith } from './look.js'
 import { alongOf, dotOf, lineOfWall, outOf, parallel2, pointAt, tidy } from './plan.js'
-import type { EditHandle, EditNotice, EditParam, Vec3 } from './protocol.js'
+import type { EditGuide, EditHandle, EditNotice, EditParam, Vec3 } from './protocol.js'
+import { drawnTo, guided, guidesFor } from './snapping.js'
 import { lengthOf, refusal } from './wall-push.js'
 
 const STEP_M = 0.05
 /** What stays of the wall beside, between and over openings. */
 const MARGIN_M = 0.05
 const NARROWEST_M = 0.4
+/** How far off its wall's plane something of the house still counts as on the same side of it. */
+const IN_LINE_M = 1.5
 const LOWEST_M = 0.4
 const NARROWEST_PANE_M = 0.35
 const FRAME_COLOUR = '#3b3f45'
@@ -328,6 +331,23 @@ function setOpening(model: CanonicalBuildingModel, id: string, values: Values): 
     h = hitOf(m, h.o.id) as Hit
   }
 
+  const taped = ['distanceStart', 'distanceEnd', 'distanceOpening'].filter((k) => k in values)
+  if (taped.length > 0) {
+    if (taped.some((k) => typeof values[k] !== 'number')) return refusal('OUT_OF_RANGE', id)
+    const t = tapesOf(m, h)
+    const wide = typeof values.width === 'number' ? values.width : h.o.width
+    const from = typeof values.distanceStart === 'number' ? t.a0 + values.distanceStart : undefined
+    const until = typeof values.distanceEnd === 'number' ? t.a1 - values.distanceEnd : undefined
+    // both ends given say how wide it is
+    if (from !== undefined && until !== undefined) values = { ...values, offset: tidy(from), width: tidy(until - from) }
+    else if (from !== undefined || until !== undefined) values = { ...values, offset: tidy(from ?? until! - wide) }
+    else {
+      const d = values.distanceOpening as number
+      if (!t.beside) return refusal('OUT_OF_RANGE', id)
+      values = { ...values, offset: tidy(t.beside.after ? t.beside.at + d : t.beside.at - d - wide) }
+    }
+  }
+
   let [offset, width, height, sill, near, far] = ['offset', 'width', 'height', 'sill', 'offsetStart', 'offsetEnd'].map(number)
   if (offset === 'BAD' || width === 'BAD' || height === 'BAD' || sill === 'BAD' || near === 'BAD' || far === 'BAD') return refusal('OUT_OF_RANGE', id)
   if (near !== undefined || far !== undefined) {
@@ -428,7 +448,31 @@ function renamed(model: CanonicalBuildingModel, from: string, to: string): Canon
 
 // --- the sheet --------------------------------------------------------------------------------------------------------
 
-const param = (key: string, group: EditParam['group'], value: number, min: number, max: number, step = 0.01): EditParam => ({ key, group, type: 'LENGTH', value: mm(value), min: Math.min(up(min), mm(value)), max: Math.max(down(max), mm(value)), step })
+const param = (key: string, group: EditParam['group'], value: number, min: number, max: number, step = 0.01, line?: [Vec3, Vec3]): EditParam => ({ key, group, type: 'LENGTH', value: mm(value), min: Math.min(up(min), mm(value)), max: Math.max(down(max), mm(value)), step, ...(line ? { line } : {}) })
+
+type Beside = { /** The edge of the other opening towards this one, along this one's wall. */ at: number; /** This one stands after it. */ after: boolean; gap: number; o: Opening; lo: number; hi: number }
+
+/** Openings on the same wall, or on one that goes on in its line, beside [o]: the nearest first. */
+function neighboursOf(model: CanonicalBuildingModel, h: Hit): Beside[] {
+  const head = openingHeadRange(h.o).max
+  const out: Beside[] = []
+  for (const x of model.openings) {
+    if (x.id === h.o.id || x.sill > head - 0.02 || openingHeadRange(x).max < h.o.sill + 0.02) continue
+    const leaf = openingLeaves(x).find((l) => l.wallId === h.wall.id)
+    if (!leaf) continue
+    const [lo, hi] = [leaf.offset, leaf.offset + x.width]
+    if (hi <= h.o.offset + 1e-6) out.push({ at: hi, after: true, gap: h.o.offset - hi, o: x, lo, hi })
+    else if (lo >= h.o.offset + h.o.width - 1e-6) out.push({ at: lo, after: false, gap: lo - h.o.offset - h.o.width, o: x, lo, hi })
+  }
+  return out.sort((a, b) => a.gap - b.gap)
+}
+
+/** What a tape along the wall is held to: outside its corners, inside the walls a partition stands between; and the opening beside. */
+function tapesOf(model: CanonicalBuildingModel, h: Hit): { a0: number; a1: number; beside?: Beside } {
+  const beside = neighboursOf(model, h)[0]
+  const ends = h.wall.kind === 'EXTERIOR' ? { a0: 0, a1: lengthOf(h.wall) } : physicalCore(resolveWallTopology(model).extents.get(h.wall.id) ?? nominalExtent(h.wall))
+  return { a0: ends.a0, a1: ends.a1, ...(beside ? { beside } : {}) }
+}
 
 export const OPENINGS: KindEditor = {
   takes: (model, id) => hitOf(model, id) !== null,
@@ -462,11 +506,33 @@ export const OPENINGS: KindEditor = {
     const type = h.window?.module?.type ?? h.door?.module?.type ?? null
     const unit = h.window ?? h.door
 
+    const line = lineOfWall(wall)
+    const y = level.elevation + wall.baseOffset
+    const on = (t: number, b: number): Vec3 => {
+      const p = pointAt(line, t, 0)
+      return { x: tidy(p.x), y: tidy(y + b), z: tidy(p.z) }
+    }
+    const u: Vec3 = { x: line.u.x, y: 0, z: line.u.z }
+    const headAt = (t: number): number => o.sill + (o.head?.kind === 'RAKED' ? o.height + ((t - o.offset) / o.width) * (o.head.heightFar - o.height) : o.height)
+    const mid = o.offset + o.width / 2
+    const end = o.offset + o.width
+    const half = (o.sill + headAt(mid)) / 2
+    const tapes = tapesOf(model, h)
+    const { beside: next } = tapes
     const params: EditParam[] = [
-      param('width', 'SIZE', o.width, narrow, o.width + both),
-      param('height', 'SIZE', o.height, low, o.height + rise),
-      param('sill', 'SIZE', o.sill, bottom, o.sill + lift),
+      param('width', 'SIZE', o.width, narrow, o.width + both, 0.01, [on(o.offset, o.sill), on(end, o.sill)]),
+      param('height', 'SIZE', o.height, low, o.height + rise, 0.01, [on(o.offset, o.sill), on(o.offset, o.sill + o.height)]),
+      param('sill', 'SIZE', o.sill, bottom, o.sill + lift, 0.01, o.sill > 0.02 ? [on(mid, 0), on(mid, o.sill)] : undefined),
       param('offset', 'PLACE', o.offset, o.offset - left, o.offset + right, STEP_M),
+      ...(o.openEnd
+        ? []
+        : [
+            param('offsetStart', 'PLACE', 0, narrow - o.width, wideLeft, STEP_M),
+            param('offsetEnd', 'PLACE', 0, narrow - o.width, wideRight, STEP_M),
+            param('distanceStart', 'PLACE', o.offset - tapes.a0, o.offset - left - tapes.a0, o.offset + right - tapes.a0, STEP_M, [on(tapes.a0, half), on(o.offset, half)]),
+            param('distanceEnd', 'PLACE', tapes.a1 - end, tapes.a1 - end - right, tapes.a1 - end + left, STEP_M, [on(end, half), on(tapes.a1, half)]),
+            ...(next ? [param('distanceOpening', 'PLACE', next.gap, next.gap - (next.after ? left : right), next.gap + (next.after ? right : left), STEP_M, next.after ? [on(next.at, half), on(o.offset, half)] : [on(end, half), on(next.at, half)])] : []),
+          ]),
     ]
     if (wall.topProfile && wall.topProfile.kind !== 'FLAT' && !h.door && (raked || rakedHead(model, o))) params.push({ key: 'headShape', group: 'SHAPE', type: 'CHOICE', value: raked ? 'RAKED' : 'FLAT', options: ['FLAT', 'RAKED'] })
     if (unit) params.push({ key: 'module', group: 'MODULE', type: 'CHOICE', value: type, options: modulesOn(wall, h) })
@@ -480,28 +546,36 @@ export const OPENINGS: KindEditor = {
     if (unit) params.push({ key: 'frameColour', group: 'LOOK', type: 'COLOUR', value: materialOf(model, unit.frameMaterialId)?.color.toLowerCase() ?? FRAME_COLOUR })
     if (h.door && !h.door.assembly?.panels.some((p) => p.kind === 'LEAF' && p.glazing === 'FULL')) params.push({ key: 'colour', group: 'LOOK', type: 'COLOUR', value: materialOf(model, h.door.materialId)?.color.toLowerCase() ?? null })
 
-    const line = lineOfWall(wall)
-    const y = level.elevation + wall.baseOffset
-    const on = (t: number, b: number): Vec3 => {
-      const p = pointAt(line, t, 0)
-      return { x: tidy(p.x), y: tidy(y + b), z: tidy(p.z) }
-    }
-    const u: Vec3 = { x: line.u.x, y: 0, z: line.u.z }
-    const headAt = (t: number): number => o.sill + (o.head?.kind === 'RAKED' ? o.height + ((t - o.offset) / o.width) * (o.head.heightFar - o.height) : o.height)
-    const mid = o.offset + o.width / 2
-    const centre = { offset: snapsAlong(model, h, left, right) }
-    const axisOf = (p: string, axis: Vec3, perMetre: number, min: number, max: number, snaps?: number[]): EditHandle['axes'][number] => ({ param: p, axis, perMetre, min: up(min), max: down(max), step: STEP_M, ...(snaps && snaps.length > 0 ? { snaps } : {}) })
     const vertical: Vec3 = { x: 0, y: 1, z: 0 }
+    const back: Vec3 = { x: -u.x, y: 0, z: -u.z }
+    const own = new Set([o.id, ...(unit ? [unit.id] : [])])
+    const about = { skip: own, levelId: wall.levelId, inside: wall.kind === 'INTERIOR' }
+    const plane = { at: on(0, 0), n: { x: line.n.x, y: 0, z: line.n.z }, within: IN_LINE_M }
+    const axisOf = (p: string, axis: Vec3, value: number, min: number, max: number, points: Pick<Parameters<typeof guidesFor>[1], 'edges' | 'middle' | 'plane' | 'extra'>): EditHandle['axes'][number] => {
+      const range = { min: up(min), max: down(max) }
+      return { param: p, axis, perMetre: 1, ...range, step: STEP_M, ...guided(guidesFor(model, { ...about, axis, value, ...range, ...points })) }
+    }
+    const alike = others(model, wall, o.id)
+    // a side moved until the unit is as wide as another one, or stands evenly about the middle of the wall
+    const sized = alike.filter((x) => x.kind === o.kind).map((x): EditGuide => ({ value: mm(x.width - o.width), code: 'SAME_SIZE', target: x.id }))
+    const evenly = (side: 'START' | 'END'): EditGuide => {
+      const other = lengthOf(wall) - (side === 'START' ? end : o.offset)
+      return { value: mm(side === 'START' ? o.offset - other : other - end), code: 'SYMMETRIC', target: wall.id, line: [on(lengthOf(wall) / 2, 0), on(lengthOf(wall) / 2, headAt(mid) + 0.3)] }
+    }
+    const headLine = headAt(mid)
     const handles: EditHandle[] = [
       {
         key: 'move',
         shape: 'MOVE',
         at: on(mid, (o.sill + headAt(mid)) / 2),
-        axes: [axisOf('offset', u, 1, o.offset - left, o.offset + right, centre.offset), ...(isDoor || o.sill < 0.05 ? [] : [axisOf('sill', vertical, 1, bottom, o.sill + lift, sillSnaps(model, h, bottom, o.sill + lift))])],
+        axes: [
+          axisOf('offset', u, o.offset, o.offset - left, o.offset + right, { edges: [on(o.offset, half), on(end, half)], middle: on(mid, half), plane, extra: placesAlong(model, h, on) }),
+          ...(isDoor || o.sill < 0.05 ? [] : [axisOf('sill', vertical, o.sill, bottom, o.sill + lift, { edges: [on(mid, o.sill), on(mid, headLine)] })]),
+        ],
       },
-      { key: 'start', shape: 'SIDE', at: on(o.offset, (o.sill + headAt(o.offset)) / 2), axes: [axisOf('offsetStart', { x: -u.x, y: 0, z: -u.z }, 1, narrow - o.width, wideLeft)] },
-      { key: 'end', shape: 'SIDE', at: on(o.offset + o.width, (o.sill + headAt(o.offset + o.width)) / 2), axes: [axisOf('offsetEnd', u, 1, narrow - o.width, wideRight)] },
-      { key: 'top', shape: 'TOP', at: on(mid, headAt(mid)), axes: [axisOf('height', vertical, 1, low, o.height + rise, headSnaps(model, h, low, o.height + rise))] },
+      { key: 'start', shape: 'SIDE', at: on(o.offset, (o.sill + headAt(o.offset)) / 2), axes: [axisOf('offsetStart', back, 0, narrow - o.width, wideLeft, { edges: [on(o.offset, half)], plane, extra: [evenly('START'), ...sized] })] },
+      { key: 'end', shape: 'SIDE', at: on(end, (o.sill + headAt(end)) / 2), axes: [axisOf('offsetEnd', u, 0, narrow - o.width, wideRight, { edges: [on(end, half)], plane, extra: [evenly('END'), ...sized] })] },
+      { key: 'top', shape: 'TOP', at: on(mid, headAt(mid)), axes: [axisOf('height', vertical, o.height, low, o.height + rise, { edges: raked ? [on(o.offset, o.sill + o.height)] : [on(mid, headLine)], extra: alike.filter((x) => x.kind === o.kind).map((x) => ({ value: x.height, code: 'SAME_SIZE', target: x.id })) })] },
     ]
     const beside = besidePlace(model, h)
     return {
@@ -591,40 +665,32 @@ function besidePlace(model: CanonicalBuildingModel, h: Hit): number | null {
   return null
 }
 
-/** Places along the wall where the hole's middle, or a side, is in line with another opening of the same side of the house. */
-function snapsAlong(model: CanonicalBuildingModel, h: Hit, left: number, right: number): number[] {
-  const line = lineOfWall(h.wall)
-  const out = new Set<number>()
-  const add = (v: number): void => {
-    const x = mm(v)
-    if (x > h.o.offset - left && x < h.o.offset + right && Math.abs(x - h.o.offset) > 0.005) out.add(x)
+/** Places along its wall only an opening's own wall can tell: its middle, the middle between what stands on either side, the rhythm of the openings beside it, the mirror of another. */
+function placesAlong(model: CanonicalBuildingModel, h: Hit, on: (t: number, b: number) => Vec3): EditGuide[] {
+  const { o, wall } = h
+  const L = lengthOf(wall)
+  const w = o.width
+  const half = o.sill + o.height / 2
+  const upright = (t: number): [Vec3, Vec3] => [on(t, 0), on(t, o.sill + o.height + 0.3)]
+  const out: EditGuide[] = [{ value: (L - w) / 2, code: 'CENTRE', target: wall.id, line: upright(L / 2) }]
+  const beside = neighboursOf(model, h)
+  const before = beside.filter((x) => x.after)
+  const after = beside.filter((x) => !x.after)
+  const level = (a: number, b: number): [Vec3, Vec3] => [on(a, half), on(b, half)]
+  if (before[0] || after[0]) {
+    const [lo, hi] = [before[0]?.at ?? 0, after[0]?.at ?? L]
+    out.push({ value: (lo + hi - w) / 2, code: 'EQUAL_SPACING', target: (before[0] ?? after[0]).o.id, line: level(lo, hi) })
   }
-  for (const x of model.openings) {
-    const w = model.walls.find((k) => k.id === x.wallId)
-    if (!w || x.id === h.o.id || w.kind !== h.wall.kind || !parallel2(line, lineOfWall(w)) || Math.abs(outOf(line, w.start)) > 1.5) continue
-    const l = lineOfWall(w)
-    const a = alongOf(line, pointAt(l, x.offset, 0))
-    const b = alongOf(line, pointAt(l, x.offset + x.width, 0))
-    add((a + b) / 2 - h.o.width / 2)
-    if (w.id !== h.wall.id) {
-      add(Math.min(a, b))
-      add(Math.max(a, b) - h.o.width)
-    }
-  }
-  // the middle of the wall
-  add(lengthOf(h.wall) / 2 - h.o.width / 2)
-  return [...out].sort((a, b) => a - b).slice(0, 24)
+  if (before[1]) out.push({ value: before[0].hi + (before[0].lo - before[1].hi), code: 'EQUAL_SPACING', target: before[0].o.id, line: level(before[1].hi, before[0].hi + (before[0].lo - before[1].hi)) })
+  if (after[1]) out.push({ value: after[0].lo - (after[1].lo - after[0].hi) - w, code: 'EQUAL_SPACING', target: after[0].o.id, line: level(after[0].lo - (after[1].lo - after[0].hi), after[1].lo) })
+  for (const x of beside) out.push({ value: L - (x.lo + x.hi) / 2 - w / 2, code: 'SYMMETRIC', target: x.o.id, line: upright(L / 2) })
+  return out
 }
 
 const others = (model: CanonicalBuildingModel, wall: Wall, but?: string): Opening[] => {
   const walls = new Set(model.walls.filter((w) => w.levelId === wall.levelId && w.kind === wall.kind).map((w) => w.id))
   return model.openings.filter((o) => o.id !== but && walls.has(o.wallId))
 }
-const within = (values: number[], min: number, max: number, own: number): number[] => [...new Set(values.map(mm))].filter((v) => v > min && v < max && Math.abs(v - own) > 0.005).sort((a, b) => a - b).slice(0, 12)
-const sillSnaps = (model: CanonicalBuildingModel, h: Hit, min: number, max: number): number[] =>
-  within(others(model, h.wall, h.o.id).flatMap((x) => [x.sill, openingHeadRange(x).max - h.o.height]), min, max, h.o.sill)
-const headSnaps = (model: CanonicalBuildingModel, h: Hit, min: number, max: number): number[] => within(others(model, h.wall, h.o.id).map((x) => openingHeadRange(x).max - h.o.sill), min, max, h.o.height)
-
 /** The value most openings of the storey share, of those [take] reads. */
 function common(list: readonly Opening[], take: (o: Opening) => number | null): number | null {
   const counts = new Map<number, number>()
@@ -695,7 +761,7 @@ function addOpening(model: CanonicalBuildingModel, what: string, host: string | 
   if (longest < NARROWEST_M) return refusal('NO_ROOM', wall.id)
   if (free.width === undefined) width = Math.min(width, down(longest))
   for (let round = 0; round < 12; round++) {
-    let offset = placeNear(model, wall, { width, sill, height }, snappedPlace(model, wall, wish, width))
+    let offset = placeNear(model, wall, { width, sill, height }, snappedPlace(model, wall, wish, { width, sill, height }))
     if (offset !== null) {
       const top = topAt(offset)
       if (sill + height > top + 1e-9) {
@@ -741,17 +807,22 @@ const lookedNumbers = (values: Values): { width?: number; height?: number; sill?
   return out
 }
 
-/** The near side for a hole whose middle the finger pointed at: under or over the middle of another when that is close, else on 5 cm. */
-function snappedPlace(model: CanonicalBuildingModel, wall: Wall, wish: number, width: number): number {
+/** The near side for a hole whose middle the finger pointed at: in line with something of the house that is close, else on 5 cm. */
+function snappedPlace(model: CanonicalBuildingModel, wall: Wall, wish: number, size: { width: number; sill: number; height: number }): number {
+  const level = model.levels.find((l) => l.id === wall.levelId)
   const line = lineOfWall(wall)
-  let best: number | null = null
-  for (const x of model.openings) {
-    const w = model.walls.find((k) => k.id === x.wallId)
-    if (!w || w.id === wall.id || w.levelId === wall.levelId || !parallel2(line, lineOfWall(w)) || Math.abs(outOf(line, w.start)) > 0.6) continue
-    const middle = alongOf(line, pointAt(lineOfWall(w), x.offset + x.width / 2, 0))
-    if (Math.abs(middle - wish) < 0.25 && (best === null || Math.abs(middle - wish) < Math.abs(best - wish))) best = middle
+  const { width } = size
+  const y = (level?.elevation ?? 0) + wall.baseOffset
+  const on = (t: number, b: number): Vec3 => {
+    const p = pointAt(line, t, 0)
+    return { x: p.x, y: y + b, z: p.z }
   }
-  return best !== null ? best - width / 2 : Math.round((wish - width / 2) * 20) / 20
+  const near = wish - width / 2
+  const half = size.sill + size.height / 2
+  const o: Opening = { id: '', wallId: wall.id, kind: 'WINDOW', offset: near, ...size }
+  const extra = placesAlong(model, { o, wall }, on).map((g) => ({ ...g, value: g.value - near }))
+  const u: Vec3 = { x: line.u.x, y: 0, z: line.u.z }
+  return near + drawnTo(model, { axis: u, edges: [on(near, half), on(near + width, half)], middle: on(wish, half), plane: { at: on(0, 0), n: { x: line.n.x, y: 0, z: line.n.z }, within: IN_LINE_M }, levelId: wall.levelId, inside: wall.kind === 'INTERIOR', extra }, near).by
 }
 
 const adds = (code: string, kinds: ReadonlyArray<Wall['kind']>): Addition => ({

@@ -1,5 +1,4 @@
 package com.buildplan.preview.ui
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.text.font.FontWeight
@@ -369,28 +368,8 @@ private fun PlotHead(model: PreviewViewModel, session: PlotSession) {
             Text(stringResource(R.string.plot_size, draft.area, draft.area / 100, draft.perimeter), Modifier.semantics { contentDescription = spoken },
                 style = MaterialTheme.typography.bodyMedium, color = glassInk(), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        val on = session.snapping
-        val state = stringResource(if (on) R.string.plot_snap_on else R.string.plot_snap_off)
-        Row(Modifier.heightIn(min = Sizes.touch).clip(RoundedCornerShape(15.dp)).background(if (on) glassWash() else Color.Transparent)
-            .toggleable(on, role = Role.Switch) { model.choosePlotSnap(it) }.semantics { stateDescription = state }.padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            Magnet(if (on) glassAccent() else glassMuted(), on)
-            Spacer(Modifier.width(7.dp))
-            Text(stringResource(R.string.plot_snap), color = if (on) glassAccent() else glassMuted(), style = MaterialTheme.typography.labelLarge, maxLines = 1)
-        }
+        com.buildplan.preview.ui.edit.MagnetSwitch(session.snapping) { model.choosePlotSnap(it) }
     }
-}
-
-/** A horseshoe magnet; switched off it is crossed out, so its state is not a colour alone. */
-@Composable
-private fun Magnet(colour: Color, on: Boolean) = Canvas(Modifier.size(18.dp)) {
-    val w = 4.dp.toPx(); val r = size.width / 2 - w / 2
-    drawArc(colour, 180f, 180f, false, Offset(w / 2, w / 2), Size(2 * r, 2 * r), style = Stroke(w))
-    for (x in listOf(w / 2, size.width - w / 2)) {
-        drawLine(colour, Offset(x, w / 2 + r - 0.5f), Offset(x, size.height * 0.68f), w)
-        drawLine(colour, Offset(x, size.height * 0.78f), Offset(x, size.height), w)
-    }
-    if (!on) drawLine(colour, Offset(0f, size.height), Offset(size.width, 0f), 2.dp.toPx(), StrokeCap.Round)
 }
 
 /** The numbers of what is chosen, each to be typed, and what can be done with it. */

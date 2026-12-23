@@ -82,7 +82,27 @@
     "colour",
     "finish",
     "frameColour",
-    "scope"
+    "scope",
+    "distanceStart",
+    "distanceEnd",
+    "distanceOpening",
+    "distanceMinX",
+    "distanceMaxX",
+    "distanceMinZ",
+    "distanceMaxZ"
+  ],
+  "guides": [
+    "WALL_LINE",
+    "WALL_FACE",
+    "OPENING_EDGE",
+    "ROOF_EDGE",
+    "SLAB_EDGE",
+    "CENTRE",
+    "SYMMETRIC",
+    "EQUAL_SPACING",
+    "SAME_HEIGHT",
+    "SAME_SIZE",
+    "RIGHT_ANGLE"
   ],
   "options": {
     "module": [

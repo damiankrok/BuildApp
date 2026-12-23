@@ -1153,9 +1153,6 @@
     <string name="plot_corner_oval">Owal zmienił się w prostokąt, żeby mieć narożniki.</string>
     <string name="plot_gate_ahead">Na wprost garażu</string>
     <string name="plot_wicket_ahead">Na wprost drzwi</string>
-    <string name="plot_snap">Przyciąganie</string>
-    <string name="plot_snap_on">włączone</string>
-    <string name="plot_snap_off">wyłączone</string>
     <string name="plot_limit_house">Dalej się nie da: tu stoi dom.</string>
     <string name="plot_limit_terrace">Dalej się nie da: tu jest taras albo podjazd przy domu.</string>
     <string name="plot_limit_far">Dalej się nie da: płot może stać najwyżej 30 m od domu.</string>
