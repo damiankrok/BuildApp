@@ -87,36 +87,50 @@ class LocalWeatherTest {
         assertNull(rain("0.4", "3", "kiedyś"))
     }
 
-    private fun sky(sky: SkyCondition, fall: Float = 0.55f) = Observation(now, sky, fall)
+    private fun sky(sky: SkyCover, falls: Falling = Falling.NOTHING, fall: Float = 0.55f, celsius: Float? = null) = Observation(now, sky, falls, fall, celsius = celsius)
     private fun lying(cm: Float) = SnowDepth("12375", cm, now)
 
     @Test fun snowLiesUnderAClearSky() {
-        val o = Outside.of(sky(SkyCondition.CLEAR), 8.0, rain("0", "-6"), lying(23f))
-        assertEquals(SkyCondition.CLEAR, o.sky)
+        val o = Outside.of(sky(SkyCover.CLEAR), 8.0, rain("0", "-6"), lying(23f))
+        assertEquals(SkyCover.CLEAR, o.sky)
+        assertEquals(Falling.NOTHING, o.falls)
         assertEquals(23f, o.cover)
     }
 
     @Test fun theGaugeSaysWhetherItFallsHereAndTheThermometerWhat() {
-        assertEquals(SkyCondition.SNOW, Outside.of(sky(SkyCondition.CLOUD), 60.0, rain("0.3", "-1"), null).sky)
-        assertEquals(SkyCondition.RAIN, Outside.of(sky(SkyCondition.CLOUD), 60.0, rain("0.3", "4"), null).sky)
-        assertEquals("thawing snow drips", SkyCondition.CLEAR, Outside.of(sky(SkyCondition.CLEAR), 5.0, rain("0.4", "2"), lying(9f)).sky)
-        assertEquals("rain at a far airport, dry here", SkyCondition.CLOUD, Outside.of(sky(SkyCondition.RAIN), 60.0, rain("0", "4"), null).sky)
-        assertEquals("a drizzle the gauge does not feel", SkyCondition.RAIN, Outside.of(sky(SkyCondition.RAIN, 0.32f), 9.0, rain("0", "4"), null).sky)
-        assertEquals("the airport's snow, thawed on the way here", SkyCondition.RAIN, Outside.of(sky(SkyCondition.SNOW), 60.0, rain("0.4", "5"), null).sky)
+        assertEquals(Falling.SNOW, Outside.of(sky(SkyCover.OVERCAST), 60.0, rain("0.3", "-1"), null).falls)
+        assertEquals(Falling.RAIN, Outside.of(sky(SkyCover.OVERCAST), 60.0, rain("0.3", "4"), null).falls)
+        assertEquals("the airport's thermometer, when the gauge has none", Falling.SNOW, Outside.of(sky(SkyCover.OVERCAST, celsius = -3f), 60.0, rain("0.3", null), null).falls)
+        assertEquals("thawing snow drips", Falling.NOTHING, Outside.of(sky(SkyCover.CLEAR), 5.0, rain("0.4", "2"), lying(9f)).falls)
+        val far = Outside.of(sky(SkyCover.OVERCAST, Falling.RAIN), 60.0, rain("0", "4"), null)
+        assertEquals("rain at a far airport, dry here", Falling.NOTHING, far.falls)
+        assertEquals("but its clouds are ours too", SkyCover.OVERCAST, far.sky)
+        assertEquals("a drizzle the gauge does not feel", Falling.RAIN, Outside.of(sky(SkyCover.OVERCAST, Falling.RAIN, 0.32f), 9.0, rain("0", "4"), null).falls)
+        assertEquals("the airport's snow, thawed on the way here", Falling.RAIN, Outside.of(sky(SkyCover.OVERCAST, Falling.SNOW), 60.0, rain("0.4", "5"), null).falls)
+    }
+
+    @Test fun whatFallsNeverChangesTheSky() {
+        for (cover in SkyCover.entries) for (falls in Falling.entries) for (mm in listOf(null, "0", "0.4")) for (c in listOf("-4", "6")) {
+            val o = Outside.of(sky(cover, falls), 12.0, mm?.let { rain(it, c) }, null)
+            assertEquals(cover, o.sky)
+        }
+        val sunny = Outside.of(sky(SkyCover.SCATTERED, Falling.SNOW, 0.32f), 9.0, rain("0.1", "-5"), lying(12f))
+        assertEquals(Outside(SkyCover.SCATTERED, Falling.SNOW, sunny.fall, 12f, sunny.wind), sunny)
     }
 
     @Test fun harderFallShowsHarder() {
-        val falls = listOf("0.1", "0.3", "0.6", "1.5").map { Outside.of(sky(SkyCondition.SNOW), 5.0, rain(it, "-2"), null).fall }
+        val falls = listOf("0.1", "0.3", "0.6", "1.5").map { Outside.of(sky(SkyCover.OVERCAST, Falling.SNOW), 5.0, rain(it, "-2"), null).fall }
         assertEquals(falls.sorted(), falls)
         assertTrue(falls.first() < falls.last() && falls.all { it in 0f..1f })
     }
 
     @Test fun newSnowLiesBeforeAnybodyMeasuredItAndNothingIsInvented() {
-        assertTrue(Outside.of(sky(SkyCondition.SNOW), 5.0, rain("0.3", "-2"), lying(0f)).cover in 1f..3f)
-        assertEquals(23f, Outside.of(sky(SkyCondition.SNOW), 5.0, null, lying(23f)).cover)
-        assertEquals("wet snow above freezing melts", 0f, Outside.of(sky(SkyCondition.SNOW), 5.0, rain("0.3", "2"), lying(0f)).cover)
+        assertTrue(Outside.of(sky(SkyCover.OVERCAST, Falling.SNOW), 5.0, rain("0.3", "-2"), lying(0f)).cover in 1f..3f)
+        assertEquals(23f, Outside.of(sky(SkyCover.OVERCAST, Falling.SNOW), 5.0, null, lying(23f)).cover)
+        assertEquals("wet snow above freezing melts", 0f, Outside.of(sky(SkyCover.OVERCAST, Falling.SNOW), 5.0, rain("0.3", "2"), lying(0f)).cover)
         val nothing = Outside.of(null, 5.0, null, null)
-        assertEquals(SkyCondition.CLOUD, nothing.sky)
+        assertEquals(SkyCover.OVERCAST, nothing.sky)
+        assertEquals(Falling.NOTHING, nothing.falls)
         assertEquals(0f, nothing.cover)
         assertEquals(HouseWeather.MOST_COVER, Outside.of(null, 5.0, null, lying(140f)).cover)
     }

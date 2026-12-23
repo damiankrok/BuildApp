@@ -260,7 +260,7 @@ object CinematicLook {
         val base = volume(quality)
         val night = weather.phase == SunPhase.NIGHT
         val dusk = weather.phase == SunPhase.DUSK
-        val cloudy = weather.sky != SkyCondition.CLEAR
+        val cloudy = weather.dull
         val clock = weather.clock
         val sky = when {
             night -> moon
@@ -272,7 +272,7 @@ object CinematicLook {
         val v = if (sky === BACKDROP) base else base.copy(
             backdrop = sky,
             sky = when {
-                !night && weather.sky == SkyCondition.RAIN -> rainy
+                !night && cloudy && weather.falls == Falling.RAIN -> rainy
                 night || cloudy -> sky
                 clock != null || dusk -> if (dusk) duskSky else dayFill
                 else -> SKY
@@ -305,7 +305,7 @@ object CinematicLook {
             // The snow is a body of its own over it (`SnowCover`); what shows through is a winter lawn.
             ground = HouseLooks.linear(when {
                 weather.snowLies -> 0x64764f
-                weather.sky == SkyCondition.RAIN -> 0x476853
+                weather.falls == Falling.RAIN -> 0x476853
                 else -> 0x6f8a5a
             }),
             volume = v,
