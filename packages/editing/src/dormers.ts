@@ -60,6 +60,18 @@ const edgeDistance = (p: Vec2, poly: readonly Vec2[]): number =>
     const t = clamp(dot2(sub2(p, a), sub2(b, a)) / (L * L), 0, 1)
     return len2(sub2(p, add2(a, sub2(b, a), t)))
   }))
+/**
+ * Whether a stack only grazes a hole: a dormer's valley may run past its middle, a rooflight's frame past its edge. Houses
+ * are drawn so, and what stood so has to be able to stand so again; nothing new is put there.
+ */
+export function grazes(m: Model, chimneyId: string, outline: readonly Vec2[], dormer: boolean): boolean {
+  const c = m.chimneys.find((x) => x.id === chimneyId)
+  if (!c) return false
+  const mid = middle(rectToPolygon(c.footprint))
+  const half = Math.min(c.footprint.maxX - c.footprint.minX, c.footprint.maxZ - c.footprint.minZ) / 2
+  const out = edgeDistance(mid, outline) * (pointInPolygonStrict(mid, outline) ? -1 : 1)
+  return out > (dormer ? -0.1 : half - 0.13)
+}
 const crossing = (a: readonly Vec2[], b: readonly Vec2[]): boolean =>
   a.some((p, i) => {
     const q = a[(i + 1) % a.length]
@@ -103,18 +115,20 @@ function partIds(d: Dormer, roof: AssemblyOf<'ROOF'>, was: DormerLayout | undefi
   return { plane, edge }
 }
 
-/** A window as it stood in the old front, fitted into the new one: same share of the way across, smaller only if it must be. */
+/**
+ * A window as it stood in the old front, in the new one: it keeps its share of the front's width and of the height over
+ * it, so a dormer made as it was has its window as it was; narrower only where it would not fit.
+ */
 function fitOpening(o: Opening, was: DormerLayout, is: DormerLayout): Opening | null {
   const margin = 0.12
-  const above = o.sill - was.hostDropAtFront
-  const sill = Math.max(0, is.hostDropAtFront + above)
-  const widest = Math.min(o.width, is.width - 2 * margin)
-  // under a gable a narrower window may stand taller: narrowed only as far as it must be
-  for (let width = widest; width >= 0.3; width -= 0.05) {
-    const centre = clamp(((o.offset + o.width / 2) / was.width) * is.width, margin + width / 2, is.width - margin - width / 2)
+  const headroom = (l: DormerLayout, a: number, width: number, sill: number): number => Math.min(l.frontUndersideAt(a), l.frontUndersideAt(a + width)) - l.frontWall.baseY - sill
+  const sill = Math.max(0, is.hostDropAtFront + o.sill - was.hostDropAtFront)
+  const k = is.width / was.width
+  for (let width = Math.min(o.width * k, is.width - 2 * margin); width >= 0.3; width -= 0.05) {
+    const centre = clamp((o.offset + o.width / 2) * k, margin + width / 2, is.width - margin - width / 2)
     const offset = centre - width / 2
-    const head = Math.min(is.frontUndersideAt(offset), is.frontUndersideAt(offset + width)) - is.frontWall.baseY - 0.05
-    const height = Math.min(o.height, head - sill)
+    const room = headroom(is, offset, width, sill)
+    const height = Math.min((o.height * room) / Math.max(0.05, headroom(was, o.offset, o.width, o.sill)), room - 0.03)
     if (height >= Math.min(o.height, 0.4)) return { ...o, offset, width, sill, height, head: undefined }
   }
   return null
@@ -126,7 +140,7 @@ const relId = (d: string, from: string, kind: string, to: string): string => {
 }
 
 /** The dormer laid out again from [spec], under its own ids; a reason when it cannot stand so. */
-export function layDormer(m: Model, d: Dormer, spec: DormerSpec, before = dormerSpec(m, d), carried = false): { model: Model } | { refusal: { code: string; target: string } } {
+export function layDormer(m: Model, d: Dormer, spec: DormerSpec, before = dormerSpec(m, d)): { model: Model } | { refusal: { code: string; target: string } } {
   const roof = localRoof(m, d)
   const front = frontOf(m, d)
   const host = m.roofPlanes.find((p) => p.id === d.hostPlaneIds[0])
@@ -139,8 +153,7 @@ export function layDormer(m: Model, d: Dormer, spec: DormerSpec, before = dormer
   const old = layoutDormer(before)
   const was = old.ok ? old.layout : undefined
   const already = was ? inTheWay(m, was.cutOutline, host.id, d.cutOpeningId) : new Set<string>()
-  // one that only goes along with its slope may come to graze a stack, as it did in houses that were drawn so
-  const grazed = (id: string): boolean => { const c = carried ? m.chimneys.find((x) => x.id === id) : undefined; return c !== undefined && (!pointInPolygonStrict(middle(rectToPolygon(c.footprint)), L.cutOutline) || edgeDistance(middle(rectToPolygon(c.footprint)), L.cutOutline) < (c.footprint.maxX - c.footprint.minX) / 2) }
+  const grazed = (id: string): boolean => grazes(m, id, L.cutOutline, true)
   for (const id of inTheWay(m, L.cutOutline, host.id, d.cutOpeningId)) if (!already.has(id) && !grazed(id)) return { refusal: { code: 'OVERLAPS', target: id } }
   const ids = partIds(d, roof, was, L)
   const look = m.roofPlanes.find((p) => p.id === roof.planeIds[0])?.materialId
@@ -605,7 +618,7 @@ export function carryDormers(before: Model, draft: Model, slid: ReadonlyMap<stri
     const front = { start: add2(spec.front.start, by), end: add2(spec.front.end, by) }
     const dy = roofPlaneTopAt(is, front.start.x, front.start.z) - roofPlaneTopAt(was, spec.front.start.x, spec.front.start.z)
     const next: DormerSpec = { ...spec, host: is, front, eaveY: spec.eaveY + dy, ...(spec.ridgeY !== undefined ? { ridgeY: spec.ridgeY + dy } : {}), ...(spec.shedPitchDeg !== undefined ? { shedPitchDeg: Math.min(spec.shedPitchDeg, is.pitchDeg - 1) } : {}) }
-    const laid = layDormer(out, d, next, spec, true)
+    const laid = layDormer(out, d, next, spec)
     if ('refusal' in laid) return { refusal: { code: 'ROOF_WOULD_BREAK', target: d.id } }
     out = laid.model
   }

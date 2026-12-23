@@ -2,7 +2,7 @@
 import { rectToPolygon, type PlanRect, type RoofOpening, type Rooflight, type Vec2 } from '@buildapp/model'
 import type { Addition, EditResult, Values } from './editor.js'
 import { freshId } from './ids.js'
-import { dormerOf, inTheWay, planeAt } from './dormers.js'
+import { dormerOf, grazes, inTheWay, planeAt } from './dormers.js'
 import { dropRoofOpenings, hostFor, putRoofOpening, rectCentre } from './roof-carry.js'
 import { onSlope, rectOnSlope, slopeAt, type OnSlope, type Slope } from './slope.js'
 import { add2, at3, clamp, dot2, drop, editorOf, num, put, refuse, settle, type Model } from './roof-kit.js'
@@ -22,7 +22,7 @@ function lightOf(m: Model, id: string): Light | null {
 function stands(m: Model, o: RoofOpening, was?: PlanRect): EditResult | null {
   if (hostFor(m, o.footprint, [o.roofId], 0.02) === undefined) return refuse('OUTSIDE_HOST', o.id)
   const already = was ? inTheWay(m, rectToPolygon(was), o.roofId, o.id) : new Set<string>()
-  for (const id of inTheWay(m, rectToPolygon(o.footprint), o.roofId, o.id)) if (!already.has(id)) return refuse('OVERLAPS', id)
+  for (const id of inTheWay(m, rectToPolygon(o.footprint), o.roofId, o.id)) if (!already.has(id) && !grazes(m, id, rectToPolygon(o.footprint), false)) return refuse('OVERLAPS', id)
   return null
 }
 
@@ -75,8 +75,8 @@ export const ROOFLIGHT_EDITOR = editorOf({
       kind: 'ROOFLIGHT',
       name: l.unit?.name ?? l.opening.name ?? null,
       numbers: [
-        { key: 'width', group: 'SIZE', type: 'LENGTH', value: on.width, lo: Math.min(on.width, 0.45), hi: Math.max(on.width, 2.4), snaps: [0.55, 0.66, 0.78, 0.94, 1.14, 1.34] },
-        { key: 'height', group: 'SIZE', type: 'LENGTH', value: on.deep / l.cos, lo: Math.min(on.deep / l.cos, 0.45), hi: Math.max(on.deep / l.cos, 2.6), snaps: [0.78, 0.98, 1.18, 1.4, 1.6] },
+        { key: 'width', group: 'SIZE', type: 'LENGTH', value: on.width, lo: Math.min(on.width, 0.45), hi: Math.max(on.width, 3), snaps: [0.55, 0.66, 0.78, 0.94, 1.14, 1.34] },
+        { key: 'height', group: 'SIZE', type: 'LENGTH', value: on.deep / l.cos, lo: Math.min(on.deep / l.cos, 0.45), hi: Math.max(on.deep / l.cos, 3), snaps: [0.78, 0.98, 1.18, 1.4, 1.6] },
         { key: 'offset', group: 'PLACE', type: 'LENGTH', value: on.offset, lo: 0, hi: span - on.width, snaps: s.offset },
         { key: 'push', group: 'PLACE', type: 'LENGTH', value: on.push, lo: 0, hi: slope.run - on.deep, snaps: s.push },
       ],

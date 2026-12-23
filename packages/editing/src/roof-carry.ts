@@ -375,6 +375,9 @@ function clashesOf(m: Model): Map<string, number> {
   return out
 }
 
+/** How far a frame's rafters may be let into the soffit over them: what stands tight under an eave is drawn so. */
+export const LET_INTO_M = 0.1
+
 /** A pergola or a beam stands clear of the roof, or as deep in it as it did: the first of [among] that does not. */
 export function membersInRoof(before: Model, draft: Model, among?: ReadonlySet<string>): Refusal | null {
   const [was, is] = [covers(before), covers(draft)]
@@ -386,7 +389,7 @@ export function membersInRoof(before: Model, draft: Model, among?: ReadonlySet<s
     const end = (at: 'start' | 'end'): Vec3 => { const cut = s[`${at}Cut`]; return top === 0 && cut ? { ...s[at], y: Math.min(s[at].y, cut.point.y) } : s[at] }
     for (const [k, p] of [end('start'), end('end'), { x: (s.start.x + s.end.x) / 2, y: (s.start.y + s.end.y) / 2, z: (s.start.z + s.end.z) / 2 }].entries()) {
       const c = over(is, p)
-      if (c.length === 0 || p.y + top < Math.min(...c.map((x) => x.underAt(p))) + 0.003 || p.y - top > Math.max(...c.map((x) => x.topAt(p)))) continue
+      if (c.length === 0 || p.y + top < Math.min(...c.map((x) => x.underAt(p))) + (s.role?.startsWith('PERGOLA') ? LET_INTO_M : 0.003) || p.y - top > Math.max(...c.map((x) => x.topAt(p)))) continue
       const q = o ? [o.start, o.end, { x: (o.start.x + o.end.x) / 2, y: (o.start.y + o.end.y) / 2, z: (o.start.z + o.end.z) / 2 }][k] : undefined
       const w = q ? over(was, q) : []
       if (q && w.length > 0 && q.y + top >= Math.min(...w.map((x) => x.underAt(q)))) continue
@@ -415,26 +418,31 @@ export function roofFails(before: Model, draft: Model): Refusal | null {
     const heads = headsOut(draft, topsIs, w)
     if (heads > -0.02 && heads > headsOut(before, topsWas, o) + 1e-4) return { code: 'ROOF_WOULD_BREAK', target: w.id }
     const [pa, pb] = [along(o), along(w)]
-    const inner = (list: readonly Cover[], p: Vec2): number | undefined => { const c = over(list, p); return c.length > 0 ? Math.min(...c.map((x) => x.underAt(p))) : undefined }
+    // a roof that lies below the wall's foot is not over it
+    const inner = (list: readonly Cover[], p: Vec2, foot: number): number | undefined => { const c = over(list, p).filter((x) => x.topAt(p) > foot + 0.02); return c.length > 0 ? Math.min(...c.map((x) => x.underAt(p))) : undefined }
     let bare = 0
     let out0 = -Infinity
     let out1 = -Infinity
+    // a parapet stands up beside its roof, whatever that is
+    let parapet = false
     const [y0, y1] = [elevationOf(before, o.levelId) + o.baseOffset, elevationOf(draft, w.levelId) + w.baseOffset]
     const follows = !isFlat(w)
     let least = Infinity
     for (let k = 0; k < pa.length; k++) {
-      const [a, b] = [inner(was, pa[k]), inner(is, pb[k])]
+      const [a, b] = [inner(was, pa[k], y0), inner(is, pb[k], y1)]
       if (a !== undefined && a > y0 && b === undefined) bare++
       if (a !== undefined) out0 = Math.max(out0, y0 + o.height - a)
+      if (y0 + o.height > Math.min(Infinity, ...over(was, pa[k]).map((x) => x.topAt(pa[k]))) - 0.02) parapet = true
       if (b !== undefined) {
         out1 = Math.max(out1, y1 + w.height - b)
         least = Math.min(least, Math.min(b, y1 + w.height) - y1)
       }
     }
-    if (bare > 0) return { code: 'ROOF_WOULD_BREAK', target: w.id }
-    if (!follows && y1 + w.height > -Infinity && out1 > 0.03 && out1 > out0 + 0.005 && out0 < 0.5) return { code: 'ROOF_WOULD_BREAK', target: w.id }
+    // a wall that ends well under an eave was sheltered by it, not covered: it may stand in the open again
+    if (bare > 0 && (follows || out0 > -0.3)) return { code: 'ROOF_WOULD_BREAK', target: w.id }
+    if (!follows && y1 + w.height > -Infinity && out1 > 0.03 && out1 > out0 + 0.005 && !parapet) return { code: 'ROOF_WOULD_BREAK', target: w.id }
     if (follows && w.kind === 'EXTERIOR' && least < 0.25 && least < Infinity) {
-      const lw = Math.min(...pa.flatMap((p) => inner(was, p) ?? [])) - y0
+      const lw = Math.min(...pa.flatMap((p) => inner(was, p, y0) ?? [])) - y0
       if (least < lw - 1e-4) return { code: 'ROOF_WOULD_BREAK', target: w.id }
     }
   }
@@ -503,10 +511,14 @@ export function refitRegions(before: Model, draft: Model): Model {
       const inside = breaks.filter((a) => (a - p.a) * (a - next.a) < 0 && Math.min(Math.abs(a - p.a), Math.abs(a - next.a)) > 0.01).sort((x, y) => (x - y) * Math.sign(next.a - p.a))
       for (const a of inside) {
         const last = out[out.length - 1]
-        if (Math.abs(last.a - a) > 0.01) out.push({ a, b: t1(a) + p.b - t0(p.a) })
+        const b = t1(a) + p.b - t0(p.a)
+        const straight = last.b + (((onTop(next) ? t1(next.a) + next.b - t0(next.a) : next.b) - last.b) * (a - last.a)) / (next.a - last.a)
+        if (Math.abs(last.a - a) > 0.01 && Math.abs(b - straight) > 1e-3) out.push({ a, b })
       }
     })
     if (out.every((p, i) => Math.abs(p.a - (r.outline?.[i]?.a ?? NaN)) < 1e-7 && Math.abs(p.b - (r.outline?.[i]?.b ?? NaN)) < 1e-7)) continue
+    // no higher than its wall, if it was not
+    if (Math.max(...r.outline.map((p) => p.b)) <= o.height + 1e-6) out.forEach((p, i) => { out[i] = { a: p.a, b: Math.min(p.b, w.height) } })
     const [as, bs] = [out.map((p) => p.a), out.map((p) => p.b)]
     changed.push({ ...r, outline: out, rect: { a0: Math.min(...as), a1: Math.max(...as), b0: Math.min(...bs), b1: Math.max(...bs) } })
   }

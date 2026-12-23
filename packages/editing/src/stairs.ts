@@ -85,7 +85,9 @@ const holeOf = (m: Model, s: Stair): { slab: string; index: number; polygon: Vec
 /** The stepped top of a wall under the stair: under each step it passes, and as high as the storey where it passes none. */
 function toppedUnder(m: Model, w: Wall, s: FlightStair, l: StairLayout): Wall {
   const base = elevationOf(m, w.levelId) + w.baseOffset
-  const plates = [...l.steps.flatMap((x) => (x.tread ? [{ poly: x.tread, y: x.top - s.waist }] : [])), ...l.landings.map((x) => ({ poly: x.polygon, y: x.top - s.waist }))]
+  // a riser below what is walked on there, and clear of the stair's own depth
+  const clear = s.waist + l.riserHeight
+  const plates = [...l.steps.flatMap((x) => (x.tread ? [{ poly: x.tread, y: x.top - clear }] : [])), ...l.landings.map((x) => ({ poly: x.polygon, y: x.top - clear }))]
   const u = unit2(sub2(w.end, w.start))
   const n = wallNormal(w)
   const L = len2(sub2(w.end, w.start))
@@ -94,16 +96,19 @@ function toppedUnder(m: Model, w: Wall, s: FlightStair, l: StairLayout): Wall {
     for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) if (ring[i].z > p.z !== ring[j].z > p.z && p.x < ((ring[j].x - ring[i].x) * (p.z - ring[i].z)) / (ring[j].z - ring[i].z) + ring[i].x) c = !c
     return c
   }
-  const at = (t: number): number => {
-    let y = base + w.height
+  const at = (t: number): number | null => {
+    let y = Infinity
     for (const k of [0.02, 0.5, 0.98]) for (const p of plates) if (inPoly(add2(add2(w.start, u, t), n, -w.thickness * k), p.poly)) y = Math.min(y, p.y)
-    return r6(Math.max(y - base, 0.05))
+    return y === Infinity ? null : r6(Math.max(Math.min(y - base, w.height), 0.05))
   }
   // where a step's edge crosses the wall its top changes
   const cuts = [0, L, ...plates.flatMap((p) => p.poly.map((q) => dot2(sub2(q, w.start), u)))].filter((t) => t >= 0 && t <= L).sort((a, b) => a - b).filter((t, i, all) => i === 0 || t - all[i - 1] > 1e-3)
   const points: Array<{ u: number; height: number }> = []
+  const under = cuts.slice(1).map((b, i) => at((cuts[i] + b) / 2))
   for (let i = 0; i + 1 < cuts.length; i++) {
-    const h = at((cuts[i] + cuts[i + 1]) / 2)
+    // a crack past the last step goes on as the step beside it: the wall ends there, under the floor above
+    const beside = cuts[i + 1] - cuts[i] < 0.3 ? Math.min(under[i - 1] ?? Infinity, under[i + 1] ?? Infinity) : Infinity
+    const h = under[i] ?? Math.min(beside, w.height)
     const last = points[points.length - 1]
     if (last && Math.abs(last.height - h) < 1e-6) { last.u = r6(cuts[i + 1]); continue }
     points.push({ u: r6(cuts[i]), height: h }, { u: r6(i + 2 === cuts.length ? L : cuts[i + 1]), height: h })
@@ -117,7 +122,7 @@ function blocked(m: Model, before: Stair, after: Stair, own: ReadonlySet<string>
     if (own.has(w.id) || (w.levelId !== before.levelId && w.levelId !== before.toLevelId)) continue
     const r = rectOf(w)
     const now = depthIn(r, after.footprint)
-    if (now > 0.005 && now > Math.max(0, depthIn(r, before.footprint)) + 0.002) return w.id
+    if (now > 0.06 && now > Math.max(0, depthIn(r, before.footprint)) + 0.002) return w.id
   }
   if (!la || !lb) return null
   const ways = (l: StairLayout, k: 'first' | 'last'): Vec2[] => {

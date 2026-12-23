@@ -361,7 +361,7 @@ export const CANOPY_EDITOR = editorOf({
     const c = canopyOf(m, id)
     if (!c) return null
     const f = c.floor
-    const { numbers, handles } = sideControls(m, f, 0.4)
+    const { numbers, handles } = sideControls(m, f)
     numbers.push({ key: 'elevation', group: 'PLACE', type: 'LENGTH', value: f.top, lo: f.top - 2, hi: f.top + 3 })
     numbers.push({ key: 'thickness', group: 'SIZE', type: 'LENGTH', value: f.o.thickness, lo: Math.min(f.o.thickness, 0.04), hi: Math.max(f.o.thickness, 0.5), step: 0.01 })
     const mid = { x: (reachOf(f.outline, { x: 1, z: 0 }) - reachOf(f.outline, { x: -1, z: 0 })) / 2, z: (reachOf(f.outline, { x: 0, z: 1 }) - reachOf(f.outline, { x: 0, z: -1 })) / 2 }
