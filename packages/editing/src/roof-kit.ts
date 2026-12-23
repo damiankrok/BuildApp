@@ -7,7 +7,8 @@
  * own checks — so a limit is found by asking the edit itself: walk out from the value the object has, stop where the
  * edit is refused, and close in on that place. The edit costs about a millisecond, so a sheet costs a few dozen.
  */
-import { semanticIssues, type CanonicalBuildingModel, type Material, type ObjectCollection, type ValidationIssue, type Vec2 } from '@buildapp/model'
+import { type CanonicalBuildingModel, type Material, type ObjectCollection, type ValidationIssue, type Vec2 } from '@buildapp/model'
+import { checked, issuesOf } from './check.js'
 import type { EditResult, KindEditor, Refusal, Values } from './editor.js'
 import { freshId } from './ids.js'
 import type { EditAction, EditHandle, EditNotice, EditParam, EditSheet, Vec3 } from './protocol.js'
@@ -118,7 +119,7 @@ function codeOf(i: ValidationIssue): string {
 
 /** What the validator refuses in [draft], in the owner's words; null when the model is whole. */
 export function refusalOf(draft: Model): Refusal | null {
-  const bad = semanticIssues(draft).find((i) => i.severity === 'ERROR')
+  const bad = issuesOf(draft).find((i) => i.severity === 'ERROR')
   return bad ? { code: codeOf(bad), ...(bad.objectId ? { target: bad.objectId } : {}) } : null
 }
 
@@ -289,7 +290,7 @@ const changedOnly = (d: Description, values: Values): { values: Values } | { ref
 
 /** A `KindEditor` from what an object is and what an edit of it does. */
 export function editorOf(def: EditorDefinition): KindEditor {
-  const works = (m: Model, id: string, key: string) => (v: number): boolean => def.apply(m, id, { [key]: v }).ok
+  const works = (m: Model, id: string, key: string) => (v: number): boolean => checked(m, def.apply(m, id, { [key]: v })).ok
   const run: KindEditor = {
     takes: def.takes,
     sheet(m, id): EditSheet | null {

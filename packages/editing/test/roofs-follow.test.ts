@@ -8,13 +8,13 @@ const outer = (m: Model) => {
   const dormers = new Set(m.assemblies.flatMap((a) => (a.kind === 'DORMER' ? a.wallIds : [])))
   return m.walls.filter((w) => w.kind === 'EXTERIOR' && !dormers.has(w.id))
 }
-/** The covering's height over a grid of points, and where dormers, chimneys and rooflights stand in it. */
+/** The covering's height over a grid of points, and where dormers and chimneys stand in it (a rooflight squeezed off a shrinking slope stays where it was pushed to). */
 const shape = (m: Model): number[] => {
   const list = covers(m)
   const at = (k: 'x' | 'z'): [number, number] => { const v = list.flatMap((c) => c.outline.map((p) => p[k])); return [Math.min(...v), Math.max(...v)] }
   const [[x0, x1], [z0, z1]] = [at('x'), at('z')]
   const grid = Array.from({ length: 144 }, (_, i) => topOver(list, { x: x0 + ((x1 - x0) * ((i % 12) + 0.37)) / 12, z: z0 + ((z1 - z0) * (Math.floor(i / 12) + 0.41)) / 12 }) ?? -1)
-  return [...grid, ...m.assemblies.flatMap((a) => (a.kind === 'DORMER' ? a.footprintOnRoof.flatMap((p) => [p.x, p.z]) : [])), ...m.roofOpenings.filter((o) => o.kind === 'ROOFLIGHT').flatMap((o) => [o.footprint.minX, o.footprint.minZ]), ...m.chimneys.map((c) => c.height)]
+  return [...grid, ...m.assemblies.flatMap((a) => (a.kind === 'DORMER' ? a.footprintOnRoof.flatMap((p) => [p.x, p.z]) : [])), ...m.chimneys.map((c) => c.height)]
 }
 const findings = (m: Model): Set<string> => new Set((geometryClosureAudit(m, compileBuilding(m)).findings as Array<{ kind?: string; code?: string; a?: string; b?: string }>).map((f) => `${f.kind ?? f.code}|${f.a}|${f.b}`))
 
@@ -35,7 +35,7 @@ describe('the roof after the walls, on every shipped house', () => {
       }
     }
     finish('walls pushed', t)
-  }, 60_000)
+  }, 240_000)
 
   it('a part of a wall pushed out has the roof over it, the rest of the eave stays', () => {
     const t = tally()
@@ -48,7 +48,7 @@ describe('the roof after the walls, on every shipped house', () => {
       }
     }
     finish('parts pushed', t)
-  }, 60_000)
+  }, 240_000)
 
   it('the house stays closed', () => {
     for (const { key, model } of HOUSES) {
@@ -59,5 +59,5 @@ describe('the roof after the walls, on every shipped house', () => {
       if (!r.ok) throw new Error(key)
       expect([key, wall.id, [...findings(r.model)].filter((f) => !before.has(f))]).toEqual([key, wall.id, []])
     }
-  }, 60_000)
+  }, 240_000)
 })

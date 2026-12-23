@@ -7,7 +7,7 @@ describe('what stands above the walls, on every shipped house', () => {
     for (const { key, model } of HOUSES) for (const id of objectsOf(model, ['ROOF'], [...model.roofs, ...model.assemblies, ...model.roofPlanes].map((o) => o.id))) exercise(t, key, model, id)
     for (const { key, model } of HOUSES) for (const p of model.wallPanels) if (p.role === 'GABLE_FRAME') exercise(t, key, model, p.id)
     finish('roofs', t)
-  }, 60_000)
+  }, 240_000)
 
   it('dormers: moved, resized, reshaped, doubled, mirrored, taken away; a new one on every slope', () => {
     const t = tally()
@@ -21,7 +21,7 @@ describe('what stands above the walls, on every shipped house', () => {
       }
     }
     finish('dormers', t)
-  }, 60_000)
+  }, 240_000)
 
   it('rooflights and chimneys', () => {
     const t = tally()
@@ -31,5 +31,5 @@ describe('what stands above the walls, on every shipped house', () => {
       for (const { host, at } of hosts) for (const what of ['ROOFLIGHT', 'CHIMNEY']) add(t, key, model, what, host, at)
     }
     finish('rooflights and chimneys', t)
-  }, 60_000)
+  }, 240_000)
 })

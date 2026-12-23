@@ -115,10 +115,15 @@ export function exercise(t: Tally, house: string, m: Model, id: string): EditShe
   return sheet
 }
 
+/** The members of timber frames: a frame is tried by itself, not by each of its sticks. */
+const sticksOf = (m: Model): Set<string> => new Set(m.assemblies.flatMap((a) => (a.kind === 'PERGOLA' ? [...a.postIds, ...a.primaryBeamIds, ...a.secondaryBeamIds] : [])))
+
 /** The objects an editor of the family [kinds] takes, each once however many of its parts can be tapped. */
 export function objectsOf(m: Model, kinds: readonly string[], ids: readonly string[]): string[] {
   const seen = new Set<string>()
+  const sticks = sticksOf(m)
   return ids.filter((id) => {
+    if (sticks.has(id)) return false
     const editor = EDITORS.find((e) => e.takes(m, id))
     const s = editor?.sheet(m, id)
     if (!s || !kinds.includes(s.kind)) return false
@@ -171,6 +176,7 @@ export const fresh = (a: Model, b: Model): string[] => {
   return (['assemblies', 'terraces', 'balconies', 'platforms', 'stepRuns', 'railings', 'linearSolids'] as const)
     .flatMap((k) => b[k].filter((o) => !(a[k] as Array<{ id: string }>).some((x) => x.id === o.id)).map((o) => o.id))
     .filter((id) => {
+      if (sticksOf(b).has(id)) return false
       const editor = EDITORS.find((e) => e.takes(b, id))
       const s = editor?.sheet(b, id)
       const key = s ? JSON.stringify([s.kind, s.params, s.handles.map((h) => h.at)]) : id

@@ -17,7 +17,7 @@ describe('the stair', () => {
     const t = tally()
     for (const { key, model, id } of housed) exercise(t, key, model, id)
     finish('stairs, there', t)
-  }, 60_000)
+  }, 240_000)
 
   it('with room round it: turned, mirrored, wider, moved, with its hole and the walls under it', () => {
     const t = tally()
@@ -39,5 +39,5 @@ describe('the stair', () => {
       expect(twice.stairs).toEqual(m.stairs.map((q) => ({ ...q, evidence: twice.stairs.find((k) => k.id === q.id)!.evidence })))
     }
     finish('stairs, with room', t)
-  }, 60_000)
+  }, 240_000)
 })

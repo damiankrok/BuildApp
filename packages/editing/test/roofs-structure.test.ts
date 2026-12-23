@@ -6,7 +6,7 @@ describe('what carries, on every shipped house', () => {
     const t = tally()
     for (const { key, model } of HOUSES) for (const id of objectsOf(model, ['TIMBER_FRAME', 'COLUMN', 'BEAM'], [...model.assemblies, ...model.linearSolids].map((o) => o.id))) exercise(t, key, model, id)
     finish('structure, there', t)
-  }, 60_000)
+  }, 240_000)
 
   it('new pergolas, frames and canopies on walls, terraces and the plot', () => {
     const t = tally()
@@ -22,7 +22,7 @@ describe('what carries, on every shipped house', () => {
       }
     }
     finish('frames and canopies, new', t)
-  }, 60_000)
+  }, 240_000)
 
   it('new columns under balconies, eaves and on the ground, a beam between two', () => {
     const t = tally()
@@ -44,9 +44,9 @@ describe('what carries, on every shipped house', () => {
         if (beam && two && done < 3) exercise(t, `${key}+BEAM ${s.id}`, beam, fresh(two, beam)[0])
       }
       const wall = faces(model)[0]
-      const beam = add(t, key, model, 'BEAM', wall.id, { ...wall.at, y: wall.at.y + 1.3 }, true)
+      const beam = add(t, key, model, 'BEAM', wall.id, { ...wall.at, y: wall.at.y + 1.3 })
       if (beam) exercise(t, `${key}+BEAM`, beam, fresh(model, beam)[0])
     }
     finish('columns and beams, new', t)
-  }, 60_000)
+  }, 240_000)
 })

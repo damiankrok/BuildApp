@@ -336,7 +336,15 @@ function boxesOf(m: Model): Box[] {
 }
 
 /** How deep the roofs and their gable frames stand in what is beside them, by the pair. */
+const clashesKnown = new WeakMap<Model, Map<string, number>>()
+
 function clashes(m: Model): Map<string, number> {
+  let k = clashesKnown.get(m)
+  if (!k) clashesKnown.set(m, (k = clashesOf(m)))
+  return k
+}
+
+function clashesOf(m: Model): Map<string, number> {
   const out = new Map<string, number>()
   const note = (a: string, b: string, by: number): void => { if (by > 0) out.set(`${a}|${b}`, Math.max(by, out.get(`${a}|${b}`) ?? 0)) }
   const boxes = boxesOf(m)
@@ -367,20 +375,11 @@ function clashes(m: Model): Map<string, number> {
   return out
 }
 
-/**
- * Does the roof of [draft] do for the house what it did in [before]: every wall that had a roof over it has one, no wall
- * comes out through it, no window head stands out of its wall, and no wall is pressed down to nothing?
- */
-export function roofFails(before: Model, draft: Model): Refusal | null {
+/** A pergola or a beam stands clear of the roof, or as deep in it as it did: the first of [among] that does not. */
+export function membersInRoof(before: Model, draft: Model, among?: ReadonlySet<string>): Refusal | null {
   const [was, is] = [covers(before), covers(draft)]
-  const [topsWas, topsIs] = [topsOf(before), topsOf(draft)]
-  const skip = dormerWallIds(draft)
-  const byId = new Map(before.walls.map((w) => [w.id, w]))
-  const deep = clashes(before)
-  for (const [pair, by] of clashes(draft)) if (by > (deep.get(pair) ?? 0) + 0.01) return { code: 'OVERLAPS', target: pair.split('|')[1] }
-  // a pergola or a beam stands clear of the roof, or as deep in it as it did
   for (const s of draft.linearSolids) {
-    if (s.role === undefined || s.role === 'COPING' || s.role === 'FASCIA' || s.role === 'VERGE_BOARD') continue
+    if ((among && !among.has(s.id)) || s.role === undefined || s.role === 'COPING' || s.role === 'FASCIA' || s.role === 'VERGE_BOARD') continue
     const top = s.start.x === s.end.x && s.start.z === s.end.z ? 0 : s.width / 2
     const o = before.linearSolids.find((x) => x.id === s.id)
     // an upright cut to the soffit it carries ends in the soffit
@@ -394,6 +393,22 @@ export function roofFails(before: Model, draft: Model): Refusal | null {
       return { code: 'OVERLAPS', target: s.id }
     }
   }
+  return null
+}
+
+/**
+ * Does the roof of [draft] do for the house what it did in [before]: every wall that had a roof over it has one, no wall
+ * comes out through it, no window head stands out of its wall, and no wall is pressed down to nothing?
+ */
+export function roofFails(before: Model, draft: Model): Refusal | null {
+  const [was, is] = [covers(before), covers(draft)]
+  const [topsWas, topsIs] = [topsOf(before), topsOf(draft)]
+  const skip = dormerWallIds(draft)
+  const byId = new Map(before.walls.map((w) => [w.id, w]))
+  const deep = clashes(before)
+  for (const [pair, by] of clashes(draft)) if (by > (deep.get(pair) ?? 0) + 0.01) return { code: 'OVERLAPS', target: pair.split('|')[1] }
+  const into = membersInRoof(before, draft)
+  if (into) return into
   for (const w of draft.walls) {
     const o = byId.get(w.id)
     if (!o || skip.has(w.id)) continue
@@ -468,9 +483,12 @@ export function refitRegions(before: Model, draft: Model): Model {
     const [L0, L1] = [len2(sub2(o.end, o.start)), len2(sub2(w.end, w.start))]
     const t0 = (a: number): number => top0(a < 0.02 ? 0 : a > L1 - 0.02 ? L0 : clamp(a + back, 0, L0))
     const onTop = (p: { a: number; b: number }): boolean => Math.abs(p.b - t0(p.a)) < TOUCHES_TOP
+    const at = [...Array.from({ length: 21 }, (_, i) => r.rect.a0 + ((r.rect.a1 - r.rect.a0) * i) / 20), ...breaksOf(draft, w).filter((a) => a > r.rect.a0 && a < r.rect.a1)]
+    const [high0, high1] = [Math.max(...at.map(t0)), Math.max(...at.map(t1))]
     if (!r.outline) {
       // a rectangle keeps being one: it is cut by the roof when the scene is made
-      const top = Math.abs(r.rect.b1 - o.height) < 0.02 ? w.height : Math.abs(r.rect.b1 - t0((r.rect.a0 + r.rect.a1) / 2)) < TOUCHES_TOP && isFlat(w) ? r.rect.b1 + w.height - o.height : r.rect.b1
+      // under a gable it reached past the highest point the wall had there, and does so again
+      const top = !isFlat(w) && r.rect.b1 > high0 - TOUCHES_TOP ? r.rect.b1 + high1 - high0 : Math.abs(r.rect.b1 - o.height) < 0.02 ? w.height : Math.abs(r.rect.b1 - t0((r.rect.a0 + r.rect.a1) / 2)) < TOUCHES_TOP && isFlat(w) ? r.rect.b1 + w.height - o.height : r.rect.b1
       if (Math.abs(top - r.rect.b1) > 1e-7 && top > r.rect.b0 + 0.01) changed.push({ ...r, rect: { ...r.rect, b1: top } })
       continue
     }
@@ -478,7 +496,8 @@ export function refitRegions(before: Model, draft: Model): Model {
     const out: Array<{ a: number; b: number }> = []
     r.outline.forEach((p, i, all) => {
       const next = all[(i + 1) % all.length]
-      out.push(onTop(p) ? { a: p.a, b: Math.max(0, t1(p.a) + p.b - t0(p.a)) } : p)
+      // a corner over the roof is no edge anyone sees: it stays as far over it
+      out.push(onTop(p) ? { a: p.a, b: Math.max(0, t1(p.a) + p.b - t0(p.a)) } : !isFlat(w) && p.b > high0 - TOUCHES_TOP ? { a: p.a, b: p.b + high1 - high0 } : p)
       if (!onTop(p) || !onTop(next)) return
       // the ridge may have moved between two corners that lie on the top
       const inside = breaks.filter((a) => (a - p.a) * (a - next.a) < 0 && Math.min(Math.abs(a - p.a), Math.abs(a - next.a)) > 0.01).sort((x, y) => (x - y) * Math.sign(next.a - p.a))
