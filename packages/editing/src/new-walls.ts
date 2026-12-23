@@ -4,9 +4,10 @@ import { checked } from './check.js'
 import type { Addition, EditResult } from './editor.js'
 import { freshId } from './ids.js'
 import { alongOf, crossOf, dotOf, lineOfWall, outOf, tidy } from './plan.js'
-import type { Edit } from './protocol.js'
+import type { Edit, Vec3 } from './protocol.js'
 import { roomAt, roomsDividedBy } from './rooms.js'
 import { hostWall } from './openings.js'
+import { drawnTo } from './snapping.js'
 import { dormerWalls, lengthOf, refusal, SHORTEST_WALL_M } from './wall-push.js'
 
 /** An end drawn this close to a wall runs up to it. */
@@ -59,10 +60,12 @@ const mode = (values: readonly number[]): number | undefined => {
   return [...n].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]?.[0]
 }
 
-/** The middle line drawn: right-angled with the house, on 5 cm across, each end up to the wall it nearly reached. */
-function drawn(model: CanonicalBuildingModel, levelId: string, edit: Add, thickness: number, wall: Wall | undefined): { a: Vec2; dir: Vec2; length: number } | null {
+type Drawn = { a: Vec2; dir: Vec2; length: number; /** It stands off the line that was drawn. */ snapped: boolean }
+
+/** The middle line drawn: right-angled with the house; across, a face in line with something of it that is near, else on 5 cm; each end up to the wall it nearly reached. */
+function drawn(model: CanonicalBuildingModel, levelId: string, edit: Add, thickness: number, wall: Wall | undefined, kind: Wall['kind']): Drawn | null {
   const [u, n] = axesOf(model)
-  const from: Vec2 = { x: edit.at.x, z: edit.at.z }
+  let from: Vec2 = { x: edit.at.x, z: edit.at.z }
   const x2 = edit.values?.x2
   const z2 = edit.values?.z2
   let dir: Vec2
@@ -85,16 +88,18 @@ function drawn(model: CanonicalBuildingModel, levelId: string, edit: Add, thickn
     to = typeof given === 'number' ? 'GIVEN' : 'NEXT_WALL'
   }
   if (length < 0) return null
+  const by = intoLine(model, levelId, { ...from, y: edit.at.y }, dir, length, thickness, kind)
+  from = shifted(from, { x: dir.z, z: -dir.x }, by)
+  const snapped = Math.abs(by) > 0.03
   if (wall && to === 'NEXT_WALL') {
     // from the face of the wall that was touched to the one across the room
     const l = lineOfWall(wall)
     const face = shifted(from, l.n, (dotOf(dir, l.n) > 0 ? 0 : -wall.thickness) - outOf(l, from))
     const ahead = faceAhead(model, levelId, shifted(face, dir, 0.03), dir, FURTHEST_M, thickness / 2)
-    return ahead === null || ahead + 0.03 < SHORTEST_WALL_M ? null : { a: face, dir, length: tidy(ahead + 0.03) }
+    return ahead === null || ahead + 0.03 < SHORTEST_WALL_M ? null : { a: face, dir, length: tidy(ahead + 0.03), snapped }
   }
   const back = { x: -dir.x, z: -dir.z }
   const side = thickness / 2
-  // across the way on 5 cm of the plan, unless the end stands on something
   let a = from
   const behind = faceAhead(model, levelId, a, back, to === 'NEXT_WALL' ? FURTHEST_M : REACH_M, side)
   if (behind !== null) {
@@ -108,7 +113,15 @@ function drawn(model: CanonicalBuildingModel, levelId: string, edit: Add, thickn
     length = ahead + 0.05
   } else if (ahead !== null) length += ahead
   b = shifted(a, dir, length)
-  return length >= SHORTEST_WALL_M ? { a, dir, length } : null
+  return length >= SHORTEST_WALL_M ? { a, dir, length, snapped } : null
+}
+
+/** How far across its way a wall pointed at goes to have a face in line with something of the house, or its middle on 5 cm of the plan. */
+function intoLine(model: CanonicalBuildingModel, levelId: string, at: Vec3, dir: Vec2, length: number, thickness: number, kind: Wall['kind']): number {
+  const n: Vec3 = { x: dir.z, y: 0, z: -dir.x }
+  const face = (along: number, side: number): Vec3 => ({ x: at.x + dir.x * along + n.x * side, y: at.y + 1, z: at.z + dir.z * along + n.z * side })
+  const edges = [0, length].flatMap((t) => [face(t, thickness / 2), face(t, -thickness / 2)])
+  return tidy(drawnTo(model, { axis: n, edges, levelId, inside: kind === 'INTERIOR' }, at.x * n.x + at.z * n.z).by)
 }
 
 /** +1 when the wall's outside faces a room, −1 when its inside does. */
@@ -128,7 +141,7 @@ function addPartition(model: CanonicalBuildingModel, edit: Add): EditResult {
   const like = model.walls.filter((w) => w.kind === 'INTERIOR' && w.levelId === level.id)
   const asked = edit.values?.thickness
   const thickness = typeof asked === 'number' && asked >= 0.05 && asked <= 0.6 ? asked : Math.min(0.15, mode(like.map((w) => Math.round(w.thickness * 100) / 100)) ?? 0.12)
-  const line = drawn(model, level.id, edit, thickness, wall)
+  const line = drawn(model, level.id, edit, thickness, wall, 'INTERIOR')
   if (!line) return refusal('TOO_SMALL', edit.host, SHORTEST_WALL_M)
   const full = like.filter((w) => w.topProfile?.kind !== 'POLYLINE')
   const height = mode(full.map((w) => w.height)) ?? Math.min(2.7, level.height)
@@ -149,7 +162,7 @@ function addPartition(model: CanonicalBuildingModel, edit: Add): EditResult {
   }
   const m: CanonicalBuildingModel = { ...model, walls: [...model.walls, made] }
   const rooms = roomsDividedBy(m, made)
-  return checked(model, { ok: true, model: { ...m, rooms: rooms.rooms }, select: made.id, notices: rooms.changed > 0 ? [{ code: 'ROOMS_CHANGED', count: rooms.changed }] : [] })
+  return checked(model, { ok: true, model: { ...m, rooms: rooms.rooms }, select: made.id, notices: [...(line.snapped ? [{ code: 'SNAPPED' }] : []), ...(rooms.changed > 0 ? [{ code: 'ROOMS_CHANGED', count: rooms.changed }] : [])] })
 }
 
 /** A wall standing by itself: beside the house or off it, as high as a fence unless the owner says otherwise. */
@@ -164,13 +177,14 @@ function addWall(model: CanonicalBuildingModel, edit: Add): EditResult {
   const thickness = num('thickness', 0.25, 0.1, 0.7)
   const height = num('height', 2, 0.3, 8)
   const given = typeof values.x2 === 'number' || typeof values.length === 'number'
-  let line = given ? drawn(model, level.id, edit, thickness, undefined) : null
+  let line: Drawn | null = given ? drawn(model, level.id, edit, thickness, undefined, 'EXTERIOR') : null
   if (!given && wall) {
     const l = lineOfWall(wall)
     const at = { x: edit.at.x, z: edit.at.z }
-    line = { a: shifted(at, l.n, -outOf(l, at)), dir: l.n, length: 2 }
+    const by = intoLine(model, level.id, edit.at, l.n, 2, thickness, 'EXTERIOR')
+    line = { a: shifted(shifted(at, l.n, -outOf(l, at)), { x: l.n.z, z: -l.n.x }, by), dir: l.n, length: 2, snapped: Math.abs(by) > 0.03 }
   }
-  if (!line && !given) line = drawn(model, level.id, { ...edit, values: { ...values, length: 2 } }, thickness, undefined)
+  if (!line && !given) line = drawn(model, level.id, { ...edit, values: { ...values, length: 2 } }, thickness, undefined, 'EXTERIOR')
   if (!line) return refusal('TOO_SMALL', edit.host, SHORTEST_WALL_M)
   const n = { x: line.dir.z, z: -line.dir.x }
   const a = shifted(line.a, n, thickness / 2)
@@ -189,7 +203,7 @@ function addWall(model: CanonicalBuildingModel, edit: Add): EditResult {
     kind: 'EXTERIOR',
     ...(like?.materialId ? { materialId: like.materialId } : {}),
   }
-  return checked(model, { ok: true, model: { ...model, walls: [...model.walls, made] }, select: made.id })
+  return checked(model, { ok: true, model: { ...model, walls: [...model.walls, made] }, select: made.id, notices: line.snapped ? [{ code: 'SNAPPED' }] : [] })
 }
 
 /** The wall where the finger pointed, or as near beside it as doors and windows allow. */
@@ -208,7 +222,7 @@ function besideOpenings(model: CanonicalBuildingModel, edit: Add, make: (model: 
     for (const s of [k, -k]) {
       const at = { x: tidy(edit.at.x + across.x * s), y: edit.at.y, z: tidy(edit.at.z + across.z * s) }
       const r = make(model, { ...edit, at, ...(given ? { values: { ...edit.values, x2: tidy((edit.values!.x2 as number) + across.x * s), z2: tidy((edit.values!.z2 as number) + across.z * s) } } : {}) })
-      if (r.ok) return { ...r, notices: [{ code: 'SNAPPED' }, ...(r.notices ?? [])] }
+      if (r.ok) return { ...r, notices: [{ code: 'SNAPPED' }, ...(r.notices ?? []).filter((x) => x.code !== 'SNAPPED')] }
     }
   }
   return first
