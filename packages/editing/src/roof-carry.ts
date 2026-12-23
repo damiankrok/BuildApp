@@ -365,8 +365,8 @@ function clashesOf(m: Model): Map<string, number> {
       const corners = rectToPolygon(b).map((q) => sub2(q, f.start))
       const [c0, c1] = [Math.min(...corners.map((q) => -dot2(q, n))), Math.max(...corners.map((q) => -dot2(q, n)))]
       if (Math.min(c1, f.thickness) - Math.max(c0, 0) < 0.005) continue
-      const u0 = Math.max(0, Math.min(...corners.map((q) => dot2(q, u)))) + 0.004
-      const u1 = Math.min(len2(sub2(f.end, f.start)), Math.max(...corners.map((q) => dot2(q, u)))) - 0.004
+      const u0 = Math.max(0, Math.min(...corners.map((q) => dot2(q, u)))) + 0.02
+      const u1 = Math.min(len2(sub2(f.end, f.start)), Math.max(...corners.map((q) => dot2(q, u)))) - 0.02
       if (u1 <= u0) continue
       const at = (pts: ReadonlyArray<{ u: number; y: number }>, v: number): number => polyline(pts.map((q) => ({ u: q.u, height: q.y })), v)
       for (let k = 0; k <= 12; k++) { const v = u0 + ((u1 - u0) * k) / 12; note(f.id, b.id, Math.min(b.y1, at(f.top, v)) - Math.max(b.y0, at(f.bottom, v))) }

@@ -70,14 +70,14 @@ export const RAILING_EDITOR = editorOf({
       kind: 'RAILING',
       name: r.name ?? null,
       numbers: [
-        { key: 'height', group: 'SIZE', type: 'LENGTH', value: r.height, lo: Math.min(r.height, 0.4), hi: Math.max(r.height, 2.2), steady: true, snaps: [0.9, 1.1] },
+        { key: 'height', group: 'SIZE', type: 'LENGTH', value: r.height, lo: Math.min(r.height, 0.4), hi: Math.max(r.height, 2.2), steady: true, snaps: m.railings.filter((o) => o.id !== id).map((o) => ({ value: o.height, code: 'SAME_SIZE', target: o.id })) },
         { key: 'spacing', group: 'SHAPE', type: 'LENGTH', value: r.postSpacing, lo: Math.min(r.postSpacing, 0.5), hi: Math.max(r.postSpacing, 3), steady: true },
         ...(straight ? [{ key: 'offsetStart', group: 'SIZE' as const, type: 'LENGTH' as const, value: 0, lo: -3, hi: L - 0.4 }, { key: 'offsetEnd', group: 'SIZE' as const, type: 'LENGTH' as const, value: 0, lo: -3, hi: L - 0.4 }] : []),
       ],
       others: [{ key: 'railing', group: 'SHAPE', type: 'CHOICE', value: r.infill, options: [...INFILLS].filter((x) => x !== 'NONE' || r.infill === 'NONE') }, ...lookParams(m, r.materialId)],
       handles: [
         { key: 'top', shape: 'TOP', at: at3(add2(longest.a, sub2(longest.b, longest.a), 0.5), y), axes: [{ param: 'height', axis: { x: 0, y: 1, z: 0 } }] },
-        ...(straight ? [{ key: 'start', shape: 'SIDE' as const, at: at3(r.start, y - r.height / 2), axes: [{ param: 'offsetStart', axis: at3(u, 0) }] }, { key: 'end', shape: 'SIDE' as const, at: at3(r.end, y - r.height / 2), axes: [{ param: 'offsetEnd', axis: at3({ x: -u.x, z: -u.z }, 0) }] }] : []),
+        ...(straight ? [{ key: 'start', shape: 'SIDE' as const, at: at3(r.start, y - r.height / 2), axes: [{ param: 'offsetStart', axis: at3(u, 0), lines: { edges: [at3(r.start, y)] } }] }, { key: 'end', shape: 'SIDE' as const, at: at3(r.end, y - r.height / 2), axes: [{ param: 'offsetEnd', axis: at3({ x: -u.x, z: -u.z }, 0), lines: { edges: [at3(r.end, y)] } }] }] : []),
       ],
       actions: ['REMOVE'],
     }

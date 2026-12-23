@@ -29,7 +29,8 @@ import type { Addition, EditResult, Values } from './editor.js'
 import { freshId } from './ids.js'
 import { planesFromRoof } from './roof-planes.js'
 import { roofFails } from './roof-carry.js'
-import { add2, at3, clamp, dot2, drop, editorOf, elevationOf, len2, lookParams, num, paint, put, refuse, settle, sub2, type Finish, type HandleSpec, type Model } from './roof-kit.js'
+import { add2, at3, clamp, dot2, drawn, drop, editorOf, elevationOf, len2, lookParams, num, paint, put, refuse, settle, sub2, type Finish, type HandleSpec, type Model, type Snap } from './roof-kit.js'
+import { clearOnSlope, middleLine, slopeAt, slopeMoves } from './slope.js'
 
 export type Dormer = AssemblyOf<'DORMER'>
 
@@ -258,28 +259,25 @@ function specFrom(spec: DormerSpec, f: Frame, n: Numbers, type: DormerSpec['type
   return base
 }
 
-/** Places worth stopping at along the slope: the middle of the roof, and mirrored to the dormers beside it. */
-function alignments(m: Model, d: Dormer | undefined, host: RoofPlane, f: Frame, width: number): number[] {
-  const middle = (f.s1 - f.s0) / 2 - width / 2
-  const out = [middle]
+/** The middle of the roof, the mirror of another dormer, half way between two, in line with one across the ridge. */
+function alignments(m: Model, d: Dormer | undefined, host: RoofPlane, f: Frame, width: number): Snap[] {
+  const span = f.s1 - f.s0
+  const at = (c: number): number => c - width / 2
+  const out: Snap[] = [{ value: at(span / 2), code: 'SYMMETRIC', target: host.id, line: middleLine({ ...f, run: f.eave - Math.min(...host.boundary.map((q) => dot2(q, f.d))), topAt: (q) => roofPlaneTopAt(host, q.x, q.z) }) }]
+  const beside: number[] = []
   for (const other of m.assemblies) {
     if (other.kind !== 'DORMER' || other.id === d?.id) continue
     const w = frontOf(m, other)
     const h = hostPlane(m, other)
     if (!w || !h || Math.abs(dot2(h.downslope, f.d)) < 0.999) continue
-    const s = (dot2(w.start, f.u) + dot2(w.end, f.u)) / 2 - f.s0
-    out.push(s - width / 2)
-    if (h.id === host.id) out.push(f.s1 - f.s0 - s - width / 2)
+    const c = (dot2(w.start, f.u) + dot2(w.end, f.u)) / 2 - f.s0
+    out.push({ value: at(c), code: 'CENTRE', target: w.id })
+    if (h.id !== host.id) continue
+    out.push({ value: at(span - c), code: 'SYMMETRIC', target: w.id })
+    beside.push(c)
   }
-  // the middle of an opening in the wall below
-  for (const o of m.openings) {
-    const w = m.walls.find((x) => x.id === o.wallId)
-    if (!w || w.kind !== 'EXTERIOR' || d?.wallIds.includes(w.id)) continue
-    const L = len2(sub2(w.end, w.start))
-    const u = { x: (w.end.x - w.start.x) / L, z: (w.end.z - w.start.z) / L }
-    if (Math.abs(dot2(u, f.u)) < 0.999 || dot2({ x: u.z, z: -u.x }, f.d) < 0.999) continue
-    out.push(dot2(add2(w.start, u, o.offset + o.width / 2), f.u) - f.s0 - width / 2)
-  }
+  beside.sort((a, b) => a - b)
+  beside.slice(1).forEach((c, i) => out.push({ value: at((c + beside[i]) / 2), code: 'EQUAL_SPACING' }, { value: at(2 * c - beside[i]), code: 'EQUAL_SPACING' }, { value: at(2 * beside[i] - c), code: 'EQUAL_SPACING' }))
   return out
 }
 
@@ -322,6 +320,10 @@ export const DORMER_EDITOR = editorOf({
     const lower = add2(add2({ x: f.u.x * (f.s0 + n.offset), z: f.u.z * (f.s0 + n.offset) }, f.d, f.eave - n.push), f.u, n.width / 2)
     const y = spec.eaveY - n.height
     const ridge = spec.ridgeY ?? spec.eaveY
+    const slope = slopeAt(m, host.id, lower)
+    // as wide, as tall, as far up its roof as another
+    const others = m.assemblies.flatMap((a) => { const o = a.kind === 'DORMER' && a.id !== d.id ? dormerSpec(m, a) : undefined; return o && a.kind === 'DORMER' ? [{ id: a.wallIds[0], n: numbersOf(o, frameOf(hostPlane(m, a) as RoofPlane)) }] : [] })
+    const sizes = (k: 'width' | 'height' | 'push'): Snap[] => others.map((o) => ({ value: o.n[k], code: 'SAME_SIZE', target: o.id }))
     const side = (s: 1 | -1): Vec2 => add2(lower, f.u, (s * n.width) / 2)
     const handles: HandleSpec[] = [
       {
@@ -329,27 +331,30 @@ export const DORMER_EDITOR = editorOf({
         shape: 'MOVE',
         at: at3(lower, y + n.height / 2),
         axes: [
-          { param: 'offset', axis: at3(f.u, 0) },
-          { param: 'push', axis: { x: -f.d.x, y: 0, z: -f.d.z } },
+          { param: 'offset', axis: at3(f.u, 0), lines: { edges: [at3(side(-1), y), at3(side(1), y)], middle: at3(lower, y) } },
+          { param: 'push', axis: { x: -f.d.x, y: 0, z: -f.d.z }, lines: { edges: [at3(lower, y)] } },
         ],
       },
-      { key: 'left', shape: 'SIDE', at: at3(side(-1), y + n.height / 2), axes: [{ param: 'width', axis: at3({ x: -f.u.x, z: -f.u.z }, 0), perMetre: 2 }] },
-      { key: 'right', shape: 'SIDE', at: at3(side(1), y + n.height / 2), axes: [{ param: 'width', axis: at3(f.u, 0), perMetre: 2 }] },
-      { key: 'top', shape: 'TOP', at: at3(lower, ridge), axes: [{ param: 'height', axis: { x: 0, y: 1, z: 0 } }] },
+      { key: 'left', shape: 'SIDE', at: at3(side(-1), y + n.height / 2), axes: [{ param: 'width', axis: at3({ x: -f.u.x, z: -f.u.z }, 0), perMetre: 2, lines: { edges: [at3(side(-1), y)] } }] },
+      { key: 'right', shape: 'SIDE', at: at3(side(1), y + n.height / 2), axes: [{ param: 'width', axis: at3(f.u, 0), perMetre: 2, lines: { edges: [at3(side(1), y)] } }] },
+      { key: 'top', shape: 'TOP', at: at3(lower, ridge), axes: [{ param: 'height', axis: { x: 0, y: 1, z: 0 }, lines: { edges: [at3(lower, spec.ridgeY ?? spec.eaveY)] } }] },
     ]
     return {
       kind: 'DORMER',
       name: d.name ?? null,
       numbers: [
-        { key: 'width', group: 'SIZE', type: 'LENGTH', value: n.width, lo: 0.8, hi: span },
-        { key: 'height', group: 'SIZE', type: 'LENGTH', value: n.height, lo: 0.3, hi: 4 },
+        { key: 'width', group: 'SIZE', type: 'LENGTH', value: n.width, lo: 0.8, hi: span, snaps: sizes('width') },
+        { key: 'height', group: 'SIZE', type: 'LENGTH', value: n.height, lo: 0.3, hi: 4, snaps: sizes('height') },
         { key: 'offset', group: 'PLACE', type: 'LENGTH', value: n.offset, lo: 0, hi: span - n.width, snaps: alignments(m, d, host, f, n.width) },
-        { key: 'push', group: 'PLACE', type: 'LENGTH', value: n.push, lo: 0, hi: 12 },
+        { key: 'push', group: 'PLACE', type: 'LENGTH', value: n.push, lo: 0, hi: 12, snaps: sizes('push') },
         ...(n.pitch !== undefined ? [{ key: 'pitch', group: 'SHAPE' as const, type: 'ANGLE' as const, value: n.pitch, lo: spec.type === 'SHED' ? 3 : 15, hi: spec.type === 'SHED' ? host.pitchDeg - 1 : 65 }] : []),
         { key: 'overhang', group: 'SHAPE', type: 'LENGTH', value: n.overhang, lo: 0, hi: 1 },
       ],
       others: [...(SHAPES.includes(spec.type) ? [{ key: 'roofShape', group: 'SHAPE' as const, type: 'CHOICE' as const, value: spec.type, options: [...SHAPES] }] : []), ...lookParams(m, front.materialId, DORMER_FINISHES)],
       handles,
+      skip: [host.id, ...d.wallIds, ...d.openingIds, ...(localRoof(m, d)?.planeIds ?? []), ...(d.cutOpeningId ? [d.cutOpeningId] : [])],
+      plane: { at: at3(lower, y), n: at3(f.d, 0), within: n.push + 1.5 },
+      ...(slope ? { tapes: { clear: clearOnSlope(m, slope, polygonBounds(d.footprintOnRoof), new Set([d.cutOpeningId ?? ''])), moves: slopeMoves(slope, 'offset', 'push') } } : {}),
       actions: ['REMOVE', 'DUPLICATE', 'MIRROR'],
       additions: m.openings.some((o) => o.wallId === front.id) ? [] : ['WINDOW'],
     }
@@ -553,7 +558,7 @@ export const DORMER_ADDITION: Addition = {
       const width = num(given, 'width', clamp((f.s1 - f.s0) * 0.22, 1.4, 2.4) * k)
       const height = num(given, 'height', clamp(rise * 0.28, 0.75, 1.35) * k)
       const pitch = num(given, 'pitch', clamp(host.pitchDeg, 25, 45))
-      const s = dot2(edit.at, f.u) - f.s0 - width / 2
+      const s = dot2(drawn(model, edit.at, roofPlaneTopAt(host, edit.at.x, edit.at.z), [f.u], 0, new Set([host.id])), f.u) - f.s0 - width / 2
       // the finger points at the middle of what it wants: the front stands a little lower down the slope
       const touched = f.eave - dot2(edit.at, f.d)
       const need = (height + (width / 2) * Math.tan((pitch * Math.PI) / 180)) / Math.tan((host.pitchDeg * Math.PI) / 180)

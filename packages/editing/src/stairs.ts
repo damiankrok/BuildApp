@@ -10,7 +10,8 @@ import type { EditResult } from './editor.js'
 import { solidAt } from './floors.js'
 import { moveRect, rectCentre } from './roof-carry.js'
 import { wallNormal } from './roof-net.js'
-import { add2, at3, clamp, dot2, editorOf, elevationOf, len2, lookParams, num, paint, put, r6, refuse, settle, sub2, unit2, type Model, type NumberSpec } from './roof-kit.js'
+import { clearAround } from './snapping.js'
+import { add2, at3, boxLines, clamp, dot2, editorOf, elevationOf, len2, lookParams, num, paint, put, r6, refuse, settle, sub2, unit2, type Model, type NumberSpec } from './roof-kit.js'
 
 const RISE = { least: 0.14, most: 0.21 }
 const GOING = { least: 0.2, most: 0.4 }
@@ -216,13 +217,15 @@ export const STAIR_EDITOR = editorOf({
     if (!s) return null
     const c = rectCentre(s.footprint)
     const y = elevationOf(m, s.levelId)
+    const lines = boxLines(s.footprint, y)
+    const more = { levelId: s.levelId, inside: true, skip: underStair(m, s).map((w) => w.id), tapes: { clear: clearAround(m, s.levelId, s.footprint, new Set(underStair(m, s).map((w) => w.id))), moves: [{ param: 'x', axis: { x: 1, z: 0 } }, { param: 'z', axis: { x: 0, z: 1 } }] } }
     const place: NumberSpec[] = [
       { key: 'x', group: 'PLACE', type: 'LENGTH', value: c.x, lo: c.x - 8, hi: c.x + 8 },
       { key: 'z', group: 'PLACE', type: 'LENGTH', value: c.z, lo: c.z - 8, hi: c.z + 8 },
     ]
-    const move = { key: 'move', shape: 'MOVE' as const, at: at3(c, y + 1), axes: [{ param: 'x', axis: { x: 1, y: 0, z: 0 } }, { param: 'z', axis: { x: 0, y: 0, z: 1 } }] }
+    const move = { key: 'move', shape: 'MOVE' as const, at: at3(c, y + 1), axes: [{ param: 'x', axis: { x: 1, y: 0, z: 0 }, lines: lines.x }, { param: 'z', axis: { x: 0, y: 0, z: 1 }, lines: lines.z }] }
     const l = s.kind === 'FLIGHTS' ? laidOut(m, s) : null
-    if (s.kind === 'PLACEHOLDER' || !l) return { kind: 'STAIR', name: s.name ?? null, numbers: place, handles: [move] }
+    if (s.kind === 'PLACEHOLDER' || !l) return { kind: 'STAIR', name: s.name ?? null, numbers: place, handles: [move], ...more }
     const n = risersOf(s)
     const first = l.steps[0]
     return {
@@ -237,6 +240,7 @@ export const STAIR_EDITOR = editorOf({
       others: lookParams(m, s.materialId, ['TIMBER_HORIZONTAL', 'CONCRETE', 'STONE', 'METAL']),
       handles: [move, { key: 'width', shape: 'SIDE', at: at3(first.line.to, y + 0.3), axes: [{ param: 'width', axis: at3(rightOf(first.direction), 0), perMetre: 1 }] }],
       actions: ['MIRROR'],
+      ...more,
     }
   },
   apply(m, id, values) {
