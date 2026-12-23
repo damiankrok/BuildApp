@@ -122,6 +122,7 @@ class HouseEditPullTest {
         assertEquals(2.5, caught.value, 0.0)
         assertEquals("still held", 0, AxisRule.place(a, 2.0, 0.40, 100.0, 1f, 0).snap)
         assertEquals("gone", -1, AxisRule.place(a, 2.0, 0.36, 100.0, 1f, 0).snap)
+        assertEquals("from far away it does not reach a third of a metre", -1, AxisRule.place(a, 2.0, 0.28, 25.0, 1f, -1).snap)
         assertEquals("where it stood it does not stick", 2.05, AxisRule.place(axis("w", 1.0, 0.0, 0.0, snaps = listOf(2.0)), 2.0, 0.05, 100.0, 1f, 0).value, 1e-9)
         assertEquals("one beyond the limit is none", -1, AxisRule.place(axis("w", 1.0, 0.0, 0.0, max = 2.2, snaps = listOf(2.5)), 2.0, 0.5, 100.0, 1f, -1).snap)
     }

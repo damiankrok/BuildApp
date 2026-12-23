@@ -168,7 +168,9 @@ internal object AxisRule {
             val away = abs(raw - s) * pxPerValue / dp
             // Once caught it lets go a little later, so it never flutters at the edge.
             // The place it stood at lets go at once, or no pull would begin where a wall is in line already.
-            val reach = if (abs(s - base) < 1e-4) HOME_DP else if (i == held) LEAVE_DP else CATCH_DP
+            // Seen from far away eight dp are a third of a metre: there an alignment holds no more than its own few centimetres.
+            val most = (if (i == held) LEAVE_M else CATCH_M) * gain / dp
+            val reach = if (abs(s - base) < 1e-4) HOME_DP else minOf(most, if (i == held) LEAVE_DP else CATCH_DP)
             if (away <= reach && away < near) { snap = i; near = away }
         }
         val value = when {
@@ -196,6 +198,8 @@ internal object AxisRule {
     const val CATCH_DP = 8.0
     const val LEAVE_DP = 13.0
     const val HOME_DP = 3.0
+    const val CATCH_M = 0.15
+    const val LEAVE_M = 0.24
 
     /** From here an alignment is near: a slow finger goes by it in small steps. */
     const val NEAR_DP = 28.0
