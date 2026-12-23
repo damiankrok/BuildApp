@@ -249,12 +249,15 @@ internal class SnowCover private constructor(val parts: List<SnowPart>, private 
                 if (ground.lawn) garden.scenery.path?.let { a ->
                     // The path as the snow sees it: one low swell, not a row of slabs.
                     val y = groundY + 0.045; val w = Scenery.PATH_WIDTH_M / 2
-                    fun at(s: Double, t: Double) = doubleArrayOf(a.startX + a.dirX * s + a.acrossX * t, a.startZ + a.dirZ * s + a.acrossZ * t)
-                    val p = at(0.15, -w); val q = at(0.15, w); val r = at(a.length, w); val s = at(a.length, -w)
-                    val up = (q[1] - p[1]) * (r[0] - p[0]) - (q[0] - p[0]) * (r[1] - p[1]) > 0
-                    val u = if (up) q else s; val v = if (up) s else q
-                    g.add(p[0], y, p[1], u[0], y, u[1], r[0], y, r[1], earth, SnowGrid.SNOW)
-                    g.add(p[0], y, p[1], r[0], y, r[1], v[0], y, v[1], earth, SnowGrid.SNOW)
+                    val pieces = if (a.bent) Math.ceil((a.length - 0.15) / 0.5).toInt() else 1
+                    for (piece in 0 until pieces) {
+                        val from = 0.15 + (a.length - 0.15) * piece / pieces; val to = 0.15 + (a.length - 0.15) * (piece + 1) / pieces
+                        val p = a.at(from, -w); val q = a.at(from, w); val r = a.at(to, w); val s = a.at(to, -w)
+                        val up = (q.z - p.z) * (r.x - p.x) - (q.x - p.x) * (r.z - p.z) > 0
+                        val u = if (up) q else s; val v = if (up) s else q
+                        g.add(p.x, y, p.z, u.x, y, u.z, r.x, y, r.z, earth, SnowGrid.SNOW)
+                        g.add(p.x, y, p.z, r.x, y, r.z, v.x, y, v.z, earth, SnowGrid.SNOW)
+                    }
                 }
             }
 

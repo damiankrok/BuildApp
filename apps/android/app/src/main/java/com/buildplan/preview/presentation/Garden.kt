@@ -108,7 +108,17 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
     }
 
     /** Slats as on the car gate, between two stiles, with a lever on both faces. */
-    private fun hang(a: Vec3, b: Vec3, along: Vec3) {
+    private fun hang(first: Vec3, last: Vec3, along: Vec3) {
+        // On the post from which it swings clear of the fence, near a corner the farther one.
+        val c = Vec3(scenery.centreX, 0.0, scenery.centreZ)
+        fun free(p: Vec3, q: Vec3): Boolean {
+            val v = (q - p) * 0.92
+            val s = if (v.z * -along.x - v.x * -along.z > 0) 1.0 else -1.0
+            return (2..7).all { k -> (WICKET_TURN * k / 7 * s).let { t -> p + Vec3(v.x * cos(t) - v.z * sin(t), 0.0, v.x * sin(t) + v.z * cos(t)) - c }.let { spec.inside(it.x, it.z, FenceLine.RIM + 0.05) } }
+        }
+        val turned = !free(first, last) && free(last, first)
+        val a = if (turned) last else first
+        val b = if (turned) first else last
         val v = (b - a).normalized()
         val left = a + v * 0.085
         val right = b - v * 0.085
@@ -134,7 +144,7 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
     /** The lights under the trees as they stand now. */
     fun relight(scene: ModelScene) { exterior = ExteriorLighting.of(scene, scenery, plants) }
 
-    private class Gap(val a: Vec3, val b: Vec3, val vehicle: Boolean)
+    private class Gap(val a: Vec3, val b: Vec3)
 
     companion object {
         private val up = Vec3.UP
@@ -154,22 +164,25 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
             return result
         }
 
-        /** Horizontal beam, centred vertically on its end points. */
-        fun beam(out: MutableList<Vec3>, a: Vec3, b: Vec3, width: Double, height: Double) {
+        /** Horizontal beam, centred vertically on its end points. [cutA], [cutB]: how much longer than its middle line it is on its left at either end, for a mitre. */
+        fun beam(out: MutableList<Vec3>, a: Vec3, b: Vec3, width: Double, height: Double, cutA: Double = 0.0, cutB: Double = 0.0) {
             if ((b - a).length < 0.001) return
+            val d = (b - a).normalized()
             val v = ((b - a) cross up).normalized() * (width * 0.5)
             val h = up * (height * 0.5)
             fun face(p: Vec3, q: Vec3, r: Vec3, s: Vec3) {
                 out.add(p); out.add(q); out.add(r); out.add(p); out.add(r); out.add(s)
             }
-            val a0 = a - h - v
-            val a1 = a - h + v
-            val b0 = b - h - v
-            val b1 = b - h + v
-            val a2 = a + h - v
-            val a3 = a + h + v
-            val b2 = b + h - v
-            val b3 = b + h + v
+            // The side of -v is the left one, seen along the beam.
+            val sa = v + d * cutA; val sb = v - d * cutB
+            val a0 = a - h - sa
+            val a1 = a - h + sa
+            val b0 = b - h - sb
+            val b1 = b - h + sb
+            val a2 = a + h - sa
+            val a3 = a + h + sa
+            val b2 = b + h - sb
+            val b3 = b + h + sb
             face(a0,b0,b1,a1)
             face(a2,a3,b3,b2)
             face(a0,a2,b2,b0)
@@ -178,8 +191,18 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
             face(b0,b2,b3,b1)
         }
 
-        fun post(out: MutableList<Vec3>, foot: Vec3, width: Double, height: Double) {
-            val axis = Vec3(width * 0.5, 0.0, 0.0)
+        /** A flat block over four corners in plan, taken round. */
+        fun block(out: MutableList<Vec3>, a: Vec3, b: Vec3, c: Vec3, d: Vec3, low: Double, high: Double) {
+            val o = if (((b - a) cross (c - a)).y > 0) listOf(a, b, c, d) else listOf(d, c, b, a)
+            fun face(p: Vec3, q: Vec3, r: Vec3, s: Vec3) { out.add(p); out.add(q); out.add(r); out.add(p); out.add(r); out.add(s) }
+            val t = o.map { it + up * high }; val u = o.map { it + up * low }
+            face(t[0], t[1], t[2], t[3])
+            face(u[3], u[2], u[1], u[0])
+            for (i in 0..3) { val j = (i + 1) % 4; face(u[i], u[j], t[j], t[i]) }
+        }
+
+        fun post(out: MutableList<Vec3>, foot: Vec3, width: Double, height: Double, way: Vec3 = Vec3(1.0, 0.0, 0.0)) {
+            val axis = way * (width * 0.5)
             val middle = foot + up * (height * 0.5)
             beam(out, middle - axis, middle + axis, width, height)
         }
@@ -192,57 +215,31 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
         val rz = spec.depth/2 - inset
         fun angle(p: Vec3) = atan2((p.z-c.z-spec.offsetZ)/rz, (p.x-c.x-spec.offsetX)/rx)
         val gaps = mutableListOf<Gap>()
-        val anchors = FenceLine(scene).anchors(spec,c.y)
+        val ways = FenceWays.of(scene, spec)
+        val anchors = ways.anchors.map { (a, b) -> c + a to c + b }
         // The post axes of a straight sided plot, corner by corner. The oval is followed by its angle instead.
-        val ring = if (spec.round) emptyList() else spec.outline(inset).map { c + it }
-        /** The straight run of fence crossed at [p] by a lane in direction [along]. */
-        fun runAt(p: Vec3, along: Vec3): Pair<Vec3, Vec3>? = ring.indices.map { ring[it] to ring[(it+1) % ring.size] }.firstOrNull { (a, b) ->
-            val v = b - a
-            val t = ((p - a) dot v) / v.length
-            abs(v dot along) < 1e-6 && abs((p - a) dot along) < 0.002 && t > -0.002 && t < v.length + 0.002
-        }
-        fun opening(axis: PathAxis, widthWanted: Double, car: Boolean) {
-            val along = Vec3(axis.dirX, 0.0, axis.dirZ)
-            val across = Vec3(axis.acrossX, 0.0, axis.acrossZ)
-            val start = Vec3(axis.startX, c.y, axis.startZ)
-            fun end(side: Double): Vec3 {
-                val p = start + across * side
-                return p + along * spec.reach(p.x - c.x, p.z - c.z, axis.dirX, axis.dirZ, inset)
-            }
-            // The pier at a recessed garage may project all the way to the
-            // boundary. Share its corner post instead of closing the driveway.
-            val centre = end(0.0)
-            val run = if (spec.round) null else runAt(centre, along) ?: return
-            fun clearRun(sign: Double): Double {
-                var limit = run?.let { (l, r) -> max(((l-centre) dot across)*sign, ((r-centre) dot across)*sign) } ?: 0.0
-                for ((l,r) in anchors) {
-                    if (abs((l-centre) dot along) > 0.002 || abs((r-centre) dot along) > 0.002) continue
-                    val x = ((l-centre) dot across)*sign
-                    val y = ((r-centre) dot across)*sign
-                    if (max(x,y) > 0) limit = min(limit,min(x,y))
-                }
-                return limit
-            }
-            val left = if (spec.round) Double.POSITIVE_INFINITY else clearRun(-1.0)
-            val right = if (spec.round) Double.POSITIVE_INFINITY else clearRun(1.0)
-            val half = minOf(widthWanted,left,right)
-            if (half < 0.26) return
-            val a = end(-half)
-            val b = end(half)
-            if ((a-start) dot along < 0.20 || (b-start) dot along < 0.20) return
-            if (gaps.any { ((it.a + it.b - a - b) * 0.5).length < half + (it.b - it.a).length / 2 + 0.25 }) return
-            gaps += Gap(a, b, car)
-            if (!car) {
-                hang(a, b, along)
-                return
-            }
+        val ring = spec.corners.map { c + it }
+        fun openCar(way: FenceWays.Way) {
+            val a = c + way.a
+            val b = c + way.b
+            val half = (b - a).length / 2
+            gaps += Gap(a, b)
             val dir = (b - a).normalized()
-            val midpoint = (a + b) * 0.5 - c
+            val centre = (a + b) * 0.5
             val travel = (b-a).length + 0.17
-            val footpath = scenery.path?.let { Vec3(it.startX, c.y, it.startZ) - start }
-            val prefer = if (((footpath ?: midpoint) dot dir) > 0) -1.0 else 1.0
-            val preferred = if (prefer > 0) right else left
-            val opposite = if (prefer > 0) left else right
+            val drive = ways.drive
+            val footpath = scenery.path?.let { p -> drive?.let { Vec3(p.startX - it.startX, 0.0, p.startZ - it.startZ) } }
+            val prefer = if (((footpath ?: (centre - c)) dot dir) > 0) -1.0 else 1.0
+            // Metres of straight fence on the side the leaf would slide to; a sharp corner takes some of them.
+            fun room(sign: Double): Double {
+                if (spec.round) return Double.POSITIVE_INFINITY
+                val towardsB = sign > 0
+                val free = if (towardsB) way.before else way.after
+                val corner = spec.angle(if (towardsB) way.side else way.side + 1)
+                return free - if (corner < 88) 0.20 / tan(Math.toRadians(corner)) else 0.0
+            }
+            val preferred = room(prefer)
+            val opposite = room(-prefer)
             val reverse = preferred < travel + half + 0.06 && opposite > preferred
             val direction = if (reverse) -prefer else prefer
             val rail = if (reverse) opposite else preferred
@@ -259,58 +256,15 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
                 beam(gate, a + lift, b + lift, 0.075, 0.112)
             }
             gateSteps += FenceBuild.Section(gate.size, a + track, FenceBuild.Kind.GATE, 0)
-            // End each strip separately against the curved boundary. Leave the existing apron uncovered.
-            val apron = scene.objects.filter { it.kind == "terrace" && it.hasGeometry }.maxOfOrNull {
-                val box = it.bounds
-                val inLane = if (along.z != 0.0) start.x in box.min.x..box.max.x else start.z in box.min.z..box.max.z
-                val offset = (box.center - start) dot along
-                val reach = abs(along.x) * box.size.x / 2 + abs(along.z) * box.size.z / 2
-                if (inLane && offset - reach < 0.6 && offset + reach > 0) offset + reach else 0.0
-            } ?: 0.0
-            val width = (2 * half - 0.18) / 8
-            for (lane in 0..7) {
-                val side = (lane - 3.5) * width
-                val length = (end(side) - start) dot along
-                val count = ceil((length - apron) / 0.78).toInt().coerceIn(1, 60)
-                val step = (length - apron) / count
-                if (step < 0.055) continue
-                val origin = start + across * side + up * 0.017
-                for (i in 0 until count) {
-                    val p = origin + along * (apron + step * i)
-                    beam(paving, p + along * 0.006, p + along * (step - 0.006), width - 0.012, 0.034)
-                    val startMs = 540 * i / count + 12 * abs(lane - 3)
-                    val centre = p + along * (step * 0.5)
-                    driveSteps += FenceBuild.Section(paving.size, centre, FenceBuild.Kind.PAVING, startMs)
-                    if ((lane == 0 || lane == 7) && i % 2 == 0) {
-                        val at = centre + up * 0.021
-                        beam(inlays, at - along * 0.055, at + along * 0.055, 0.11, 0.012)
-                        inlaySteps += FenceBuild.Section(inlays.size, centre, FenceBuild.Kind.PAVING, startMs)
-                    }
-                }
-            }
+            if (drive != null) pave(scene, drive, way, if (way.straight) half * (dir dot Vec3(drive.acrossX, 0.0, drive.acrossZ)).absoluteValue else Plot.drivewayHalf(scene))
         }
-        Plot.driveway(scene, spec)?.let { drive ->
-            opening(drive, Plot.drivewayHalf(scene), true)
-        }
-        scenery.path?.let { opening(it, 0.71, false) }
-        for ((a,b) in anchors) gaps += Gap(a,b,false)
+        ways.gate?.let(::openCar)
+        ways.wicket?.let { gaps += Gap(c + it.a, c + it.b); hang(c + it.a, c + it.b, it.out) }
+        for ((a,b) in anchors) gaps += Gap(a,b)
         // Every post is a place along the edge: an angle on the oval, metres from the first corner otherwise. An
         // irregular plot turns back on itself, so its posts cannot be put in order by their bearing.
-        val corner = DoubleArray(ring.size + 1)
-        for (i in ring.indices) corner[i+1] = corner[i] + (ring[(i+1) % ring.size] - ring[i]).length
-        val period = if (spec.round) 2 * PI else corner.last()
-        fun place(p: Vec3): Double {
-            if (spec.round) return angle(p)
-            var best = 0.0
-            var off = Double.MAX_VALUE
-            for (i in ring.indices) {
-                val v = (ring[(i+1) % ring.size] - ring[i]).normalized()
-                val t = ((p - ring[i]) dot v).coerceIn(0.0, corner[i+1] - corner[i])
-                val d = (p - ring[i] - v*t).length
-                if (d < off - 1e-9) { off = d; best = corner[i] + t }
-            }
-            return best % period
-        }
+        val period = ways.track.period
+        fun place(p: Vec3) = if (spec.round) angle(p) else ways.track.place(p - c)
         val points = gaps.flatMap { listOf(it.a, it.b) }.toMutableList()
         if (!spec.round) points += ring
         else if (points.isEmpty()) {
@@ -320,6 +274,19 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
         points.sortBy(::place)
         for (i in points.lastIndex downTo 1) if ((points[i]-points[i-1]).length < 0.002) points.removeAt(i)
         if (points.size>2 && (points.first()-points.last()).length<0.002) points.removeAt(points.lastIndex)
+        /** Half the turn of the fence at a corner, as the tangent a mitre is cut by; none where it runs on. */
+        fun mitre(p: Vec3): Double {
+            val i = ring.indices.firstOrNull { (ring[it] - p).length < 0.002 } ?: return 0.0
+            return 1 / tan(Math.toRadians(spec.angle(i) / 2))
+        }
+        /** How a post stands: along the fence, at a corner halfway between its two sides, as near as a square post can. */
+        fun stands(p: Vec3, along: Vec3): Vec3 {
+            val i = ring.indices.firstOrNull { (ring[it] - p).length < 0.002 } ?: return along
+            val turn = 180 - spec.angle(i)
+            val lean = Math.toRadians(((turn + 45).mod(90.0) - 45) / 2)
+            val u = spec.along(i - 1)
+            return Vec3(u.x * cos(lean) - u.z * sin(lean), 0.0, u.x * sin(lean) + u.z * cos(lean))
+        }
         for ((i, a) in points.withIndex()) {
             val b = points[(i + 1) % points.size]
             val sweep = (place(b) - place(a) + 2 * period) % period
@@ -327,6 +294,10 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
             val radius = max(rx,rz)
             val len = if (spec.round) radius * sweep else (b - a).length
             val n = if (gap != null) 1 else ceil(len / 2.45).toInt().coerceIn(1, 120)
+            // Square to the house the posts are square to it too, as they are all round an oval.
+            val along = (b - a).normalized().let { if (spec.round || abs(it.x) < 1e-6 || abs(it.z) < 1e-6) Vec3(1.0, 0.0, 0.0) else it }
+            val startCut = mitre(a) * 0.018
+            val endCut = mitre(b) * 0.018
             fun point(k: Int): Vec3 {
                 val f = k.toDouble() / n
                 if (!spec.round) return a + (b - a) * f
@@ -335,19 +306,73 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
             }
             for (k in 0 until n) {
                 val p = point(k)
+                val way = if (k == 0 && !spec.square) stands(p, along) else along
                 posts += p
-                post(panels, p, 0.119, 1.29)
-                post(caps, p + up * 1.29, 0.134, 0.075)
-                post(panels, p + up * 1.365, 0.147, 0.035)
+                post(panels, p, 0.119, 1.29, way)
+                post(caps, p + up * 1.29, 0.134, 0.075, way)
+                post(panels, p + up * 1.365, 0.147, 0.035, way)
                 val index = posts.lastIndex
                 panelSteps += FenceBuild.Section(panels.size, p, FenceBuild.Kind.POST, index)
                 capSteps += FenceBuild.Section(caps.size, p, FenceBuild.Kind.POST, index)
                 if (gap != null) continue
                 val q = point(k + 1)
-                for (y in listOf(0.17,0.68,1.19)) beam(panels, p + up * y, q + up * y, 0.036, 0.042)
+                for (y in listOf(0.17,0.68,1.19)) beam(panels, p + up * y, q + up * y, 0.036, 0.042, if (k == 0) startCut else 0.0, if (k == n - 1) endCut else 0.0)
                 val rods = ceil((q - p).length / 0.18).toInt()
-                for (j in 1 until rods) post(panels, p + (q - p) * (j.toDouble()/rods) + up * 0.11, 0.018, 1.115)
+                for (j in 1 until rods) post(panels, p + (q - p) * (j.toDouble()/rods) + up * 0.11, 0.018, 1.115, along)
                 panelSteps += FenceBuild.Section(panels.size, p, FenceBuild.Kind.SPAN, index)
+            }
+        }
+    }
+
+    /** Eight strips of paving from the garage to the gate, each ending against the fence by itself. */
+    private fun pave(scene: ModelScene, drive: PathAxis, way: FenceWays.Way, half: Double) {
+        val start = Vec3(drive.startX, scenery.groundY, drive.startZ)
+        val along = Vec3(drive.dirX, 0.0, drive.dirZ)
+        val across = Vec3(drive.acrossX, 0.0, drive.acrossZ)
+        // Leave the existing apron uncovered.
+        val apron = scene.objects.filter { it.kind == "terrace" && it.hasGeometry }.maxOfOrNull {
+            val box = it.bounds
+            val inLane = if (along.z != 0.0) start.x in box.min.x..box.max.x else start.z in box.min.z..box.max.z
+            val offset = (box.center - start) dot along
+            val reach = abs(along.x) * box.size.x / 2 + abs(along.z) * box.size.z / 2
+            if (inLane && offset - reach < 0.6 && offset + reach > 0) offset + reach else 0.0
+        } ?: 0.0
+        val width = (2 * half - 0.18) / 8
+        fun end(side: Double): Double {
+            if (drive.bent) return drive.length
+            val p = start + across * side
+            return spec.reach(p.x - scenery.centreX, p.z - scenery.centreZ, drive.dirX, drive.dirZ, FenceLine.RIM)
+        }
+        // Where the lawn's edge is an oval or runs aslant the strips end at different lengths; round a bend they keep step.
+        val ends = List(8) { end((it - 3.5) * width) }
+        for (lane in 0..7) {
+            val side = (lane - 3.5) * width
+            val length = ends[lane]
+            val count = ceil((length - apron) / 0.78).toInt().coerceIn(1, 90)
+            val step = (length - apron) / count
+            if (step < 0.055) continue
+            val origin = start + across * side + up * 0.017
+            for (i in 0 until count) {
+                val startMs = 540 * i / count + 12 * abs(lane - 3)
+                val from = apron + step * i
+                val centre: Vec3
+                if (!drive.bent) {
+                    val p = origin + along * from
+                    beam(paving, p + along * 0.006, p + along * (step - 0.006), width - 0.012, 0.034)
+                    centre = p + along * (step * 0.5)
+                } else {
+                    val h = width / 2 - 0.006
+                    fun at(s: Double, t: Double) = drive.at(s, t).let { Vec3(it.x, start.y, it.z) }
+                    block(paving, at(from + 0.006, side - h), at(from + 0.006, side + h), at(from + step - 0.006, side + h), at(from + step - 0.006, side - h), 0.0, 0.034)
+                    centre = at(from + step / 2, side) + up * 0.017
+                }
+                driveSteps += FenceBuild.Section(paving.size, centre, FenceBuild.Kind.PAVING, startMs)
+                if ((lane == 0 || lane == 7) && i % 2 == 0) {
+                    val at = centre + up * 0.021
+                    val v = drive.way(from + step / 2)
+                    beam(inlays, at - v * 0.055, at + v * 0.055, 0.11, 0.012)
+                    inlaySteps += FenceBuild.Section(inlays.size, centre, FenceBuild.Kind.PAVING, startMs)
+                }
             }
         }
     }
