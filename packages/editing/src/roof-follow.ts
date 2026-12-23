@@ -16,7 +16,7 @@
  */
 import { polygonIsSimple, roofPlaneTopAt, type Roof, type RoofPlane, type Vec2, type Wall } from '@buildapp/model'
 import type { EditResult, RoofFollow, WallShift } from './editor.js'
-import { betweenLegs } from './roof-frames.js'
+import { covers, type Cover } from './roof-carry.js'
 import { statePlanes } from './roof-planes.js'
 import { settleRoofs } from './roof-rework.js'
 import { recope, restateFlat, statedEdges } from './roofs.js'
@@ -33,9 +33,19 @@ function moveOf(under: readonly EdgeWall[], by: ReadonlyMap<string, number>): Mo
   const moved = bears.filter((w) => by.has(w.wall.id))
   if (moved.length === 0) return null
   // storeys stand on each other: a stretch counts as staying only where no wall over or under it moved
-  const still = bears.filter((w) => !by.has(w.wall.id) && !moved.some((o) => o.wall.levelId !== w.wall.levelId))
+  const u = unit2(sub2(moved[0].wall.end, moved[0].wall.start))
+  const spanOf = (w: EdgeWall): [number, number] => { const t = [dot2(w.wall.start, u), dot2(w.wall.end, u)]; return [Math.min(...t), Math.max(...t)] }
+  const still = bears.reduce((s, w) => {
+    if (by.has(w.wall.id)) return s
+    let left = [spanOf(w)]
+    for (const o of moved) {
+      const [a, b] = spanOf(o)
+      left = left.flatMap(([p, q]): Array<[number, number]> => [[p, Math.min(q, a)], [Math.max(p, b), q]]).filter(([p, q]) => q - p > 1e-6)
+    }
+    return s + Math.min(w.along, left.reduce((t, [p, q]) => t + q - p, 0))
+  }, 0)
   const d = by.get(moved[0].wall.id) as number
-  if (still.reduce((s, w) => s + w.along, 0) < 0.3 && moved.every((w) => Math.abs((by.get(w.wall.id) as number) - d) < 1e-6)) return { all: d }
+  if (still < 0.3 && moved.every((w) => Math.abs((by.get(w.wall.id) as number) - d) < 1e-6)) return { all: d }
   return { part: moved.map((w) => ({ wall: w.wall.id, by: by.get(w.wall.id) as number })) }
 }
 
@@ -151,10 +161,11 @@ function shelter(before: Model, draft: Model, net: Net, parts: ReadonlyArray<{ w
       const atEnd = L - s1 < 0.15
       if (atStart) s0 = 0
       if (atEnd) s1 = L
-      // the slope can run on at its corner only where the edge beside it runs the same way
-      if ((atStart && Math.abs(dot2(prev, n)) < 0.999) || (atEnd && Math.abs(dot2(next, n)) < 0.999)) return null
+      // at a gable the slope's side runs on with it; at a hip its corner stays and the run-on begins there
+      const [straight0, straight1] = [atStart && dot2(prev, n) > 0.999, atEnd && dot2(next, n) < -0.999]
+      if ((atStart && !straight0 && dot2(prev, n) > 0.95) || (atEnd && !straight1 && dot2(next, n) < -0.95)) return null
       const [q0, q1] = [add2(e.a, u, s0), add2(e.a, u, s1)]
-      const out = [...(atStart ? [] : [e.a, q0]), add2(q0, n, need), add2(q1, n, need), ...(atEnd ? [] : [q1, e.b])]
+      const out = [...(straight0 ? [] : atStart ? [e.a] : [e.a, q0]), add2(q0, n, need), add2(q1, n, need), ...(straight1 ? [] : atEnd ? [e.b] : [q1, e.b])]
       const rest: Vec2[] = []
       for (let i = 2; i < k; i++) rest.push(ring[(e.i + i) % k])
       const boundary = tidyRing([...out, ...rest])
@@ -165,7 +176,13 @@ function shelter(before: Model, draft: Model, net: Net, parts: ReadonlyArray<{ w
   }
   const moved = new Set(parts.map((p) => p.wall))
   const high = Math.max(...planes.flatMap((p) => p.boundary.map((q) => roofPlaneTopAt(p, q.x, q.z))))
+  const list = covers(put(draft, 'roofPlanes', ...planes))
   const walls = draft.walls.flatMap((w) => {
+    // a level wall that grew out under the slope ends under it there, and is as high as it was elsewhere
+    const o = before.walls.find((x) => x.id === w.id)
+    if (o && !moved.has(w.id) && (w.topProfile ?? { kind: 'FLAT' }).kind === 'FLAT' && len2(sub2(w.end, w.start)) > len2(sub2(o.end, o.start)) + 1e-3 && pokesOut(draft, w, list)) {
+      return [{ ...w, topProfile: { kind: 'FOLLOW_ROOF_PLANES' as const, planeIds: ids } }]
+    }
     if (w.kind !== 'EXTERIOR' || !(moved.has(w.id) || !had.has(w.id)) || !under(w, planes)) return []
     if (elevationOf(draft, w.levelId) + w.baseOffset + w.height < lowest(w, planes) - 0.8) return []
     const own = w.topProfile?.kind === 'FOLLOW_ROOF_PLANES' ? w.topProfile.planeIds : []
@@ -173,6 +190,17 @@ function shelter(before: Model, draft: Model, net: Net, parts: ReadonlyArray<{ w
     return [{ ...w, height, topProfile: { kind: 'FOLLOW_ROOF_PLANES' as const, planeIds: [...new Set([...own, ...ids])] } }]
   })
   return { model: put(draft, 'walls', ...walls), ...(grown ? { planes } : {}) }
+}
+
+/** Does the wall's level top stand out through the covering somewhere along it? */
+const pokesOut = (m: Model, w: Wall, list: readonly Cover[]): boolean => {
+  const top = elevationOf(m, w.levelId) + w.baseOffset + w.height
+  for (let k = 0; k <= 20; k++) for (const c of [0.01, w.thickness - 0.01]) {
+    const p = add2(add2(w.start, sub2(w.end, w.start), 0.002 + (0.996 * k) / 20), wallNormal(w), -c)
+    const over = list.filter((x) => x.covers(p)).map((x) => x.underAt(p))
+    if (over.length > 0 && top > Math.min(...over) + 0.01) return true
+  }
+  return false
 }
 
 const lowest = (w: Wall, planes: readonly RoofPlane[]): number => {
@@ -235,6 +263,42 @@ function flatFollows(before: Model, draft: Model, r: Roof, by: ReadonlyMap<strin
   return { model: restateFlat(before, draft, r, { ...now, footprint }), changed: true }
 }
 
+/**
+ * A terrace in front of a wall that ends in line with the wall round its corner goes on ending in line with it: its edge
+ * there goes along, though no wall stands on it.
+ */
+function alignedGround(before: Model, draft: Model, by: ReadonlyMap<string, number>): Model {
+  let out = draft
+  for (const w of before.walls) {
+    const d = by.get(w.id)
+    if (d === undefined || w.baseOffset !== 0) continue
+    const n = wallNormal(w)
+    const u = unit2(sub2(w.end, w.start))
+    const L = len2(sub2(w.end, w.start))
+    for (const list of ['terraces', 'platforms'] as const) {
+      for (const t of before[list]) {
+        const now = out[list].find((x) => x.id === t.id)
+        if (!now || t.levelId !== w.levelId || now.polygon.length !== t.polygon.length) continue
+        const hit = new Set<number>()
+        t.polygon.forEach((a, i) => {
+          const k = (i + 1) % t.polygon.length
+          const b = t.polygon[k]
+          if (Math.abs(dot2(sub2(a, w.start), n)) > 0.02 || Math.abs(dot2(sub2(b, w.start), n)) > 0.02) return
+          const [t0, t1] = [dot2(sub2(a, w.start), u), dot2(sub2(b, w.start), u)].sort((x, y) => x - y)
+          const beside = Math.min(Math.abs(t1), Math.abs(t0 - L)) < 0.05
+          if (beside && Math.min(t1, L) - Math.max(t0, 0) < 0.1) for (const j of [i, k]) hit.add(j)
+        })
+        // only what the walls left where it was
+        const still = [...hit].filter((i) => Math.abs(dot2(sub2(now.polygon[i], t.polygon[i]), n)) < 1e-6)
+        if (still.length < 2) continue
+        const polygon = now.polygon.map((p, i) => (still.includes(i) ? add2(p, n, d) : p))
+        if (polygonIsSimple(polygon)) out = { ...out, [list]: out[list].map((x) => (x.id === t.id ? { ...x, polygon } : x)) }
+      }
+    }
+  }
+  return out
+}
+
 export const roofFollowsWalls: RoofFollow = (before, draft, shifts: readonly WallShift[]) => {
   const by = new Map(shifts.filter((s) => Math.abs(s.distance) > 1e-9).map((s) => [s.wallId, s.distance]))
   if (by.size === 0) return { ok: true, model: draft }
@@ -279,6 +343,6 @@ export const roofFollowsWalls: RoofFollow = (before, draft, shifts: readonly Wal
   }
   const settled = settleRoofs(was, now, slid)
   if ('refusal' in settled) return { ok: false, refusal: settled.refusal }
-  now = betweenLegs(was, recope(was, settled.model, flats))
+  now = alignedGround(before, recope(was, settled.model, flats), by)
   return { ok: true, model: now, ...(followed > 0 ? { notices: [{ code: 'ROOF_FOLLOWED', count: followed }] } : {}) }
 }

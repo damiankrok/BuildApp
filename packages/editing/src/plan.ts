@@ -243,6 +243,24 @@ export function regionsWhere(polys: ReadonlyArray<readonly Vec2[]>, holds: (inPo
   return out
 }
 
+/** Whether the outline touches itself: a corner on another edge. Such a polygon has an area but no inside to lay out. */
+export function touchesItself(poly: readonly Vec2[]): boolean {
+  const n = poly.length
+  for (let i = 0; i < n; i++) {
+    const p = poly[i]
+    for (let k = 0; k < n; k++) {
+      if (k === i || (k + 1) % n === i) continue
+      const a = poly[k]
+      const b = poly[(k + 1) % n]
+      const l = Math.hypot(b.x - a.x, b.z - a.z)
+      if (l < 1e-9) return true
+      const t = ((p.x - a.x) * (b.x - a.x) + (p.z - a.z) * (b.z - a.z)) / (l * l)
+      if (t > -1e-6 && t < 1 + 1e-6 && Math.abs(crossOf({ x: b.x - a.x, z: b.z - a.z }, { x: p.x - a.x, z: p.z - a.z })) / l < 1e-5) return true
+    }
+  }
+  return false
+}
+
 export const regionArea = (r: Region): number => Math.abs(polygonSignedArea(r.outer)) - r.holes.reduce((a, h) => a + Math.abs(polygonSignedArea(h)), 0)
 
 export const rectPolygon = (l: Line, t0: number, t1: number, s0: number, s1: number): Vec2[] => {
