@@ -230,9 +230,11 @@ internal class BuildStages(private val engine: Engine, private val scene: Scene,
             // Seen from the light the near wall of the pit turns its back: it has to shade the floor all the same.
             face.setCullingMode(Material.CullingMode.BACK, Material.CullingMode.NONE)
             for (s in soils) {
-                s.setParameter("clumps", clumps(), relief)
-                // Until it rains (`WetSurfaces`) nothing reads it, but the material wants a picture here.
-                s.setParameter("basin", clumps(), relief)
+                // The material wants every picture it names: the ground's own come from `GroundLayer` before the first frame,
+                // the hollows with the first rain (`WetSurfaces`), and the lamps' it never asks for.
+                for (name in listOf("earth", "turf", "land", "basin", "facadeLight")) s.setParameter(name, clumps(), relief)
+                s.setParameter("stylize", 0f, 0f, 0f, 0f)
+                s.setParameter("postRadius", 0f)
                 s.setParameter("frame", of.groundY.toFloat(), 0f, 0.12f, 0.9928f)
             }
         }
@@ -316,7 +318,8 @@ internal class BuildStages(private val engine: Engine, private val scene: Scene,
         // A look that draws no materials gets its own ground's grey, or one a step from its backdrop.
         val tone = look.ground ?: FloatArray(3) { look.background[it] * 1.5f + 0.06f }
         for (s in p.soils) {
-            s.setParameter("grass", tone[0], tone[1], tone[2])
+            val lawn = com.buildplan.preview.presentation.SceneryPalette.lawnOf(mode, tone)
+            s.setParameter("grass", lawn[0], lawn[1], lawn[2], lawn[3])
             s.setParameter("plain", tone[0], tone[1], tone[2], if (plain) 1f else 0f)
             if (mode == PresentationMode.FAIRYTALE) s.setParameter("hue", 1.12f, 1f, 0.86f)
             else if (night) s.setParameter("hue", 2.1f, 2.1f, 2.3f) else s.setParameter("hue", 1f, 1f, 1f)

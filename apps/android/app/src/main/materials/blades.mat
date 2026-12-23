@@ -1,0 +1,113 @@
+// Grass that stands (OWNER, 1418): blades on the painted lawn (`soil.mat`, lawn). One source, compiled twice:
+//   blades            tufts near the eye, one mesh drawn many times: three sizes of field, each a square of tufts that
+//                     comes with the eye and is laid out again and again over the ground, so a tuft stands where it
+//                     stood when one comes back. A tuft grows out of nothing at the edge of its field: nothing appears.
+//   fringe (-DFRINGE) the uncut grass at walls, posts, paving, trees and the brow (`presentation.Turf`), each in its place.
+//
+// uv0.x how far up its blade a vertex is, uv0.y the blade's own number.
+//   focus   the eye over the plot (x, z), and which way it looks along the ground
+//   wind    the plants' clock and how strong the wind is
+//   reach   how much of it stands at all (snow, the look), the height of the lawn, from how far it is gone, where that begins
+material {
+    name : ${NAME},
+    shadingModel : lit,
+    blending : opaque,
+    culling : none,
+    flipUV : false,
+    requires : [ ${REQUIRES} ],
+    ${INSTANCED}
+    variables : [ tint ],
+    parameters : [
+        { type : sampler2d, name : land, stages : [ vertex ] },
+        { type : float4, name : landPlan },
+        { type : float4, name : focus, precision : high },
+        { type : float2, name : wind, precision : high },
+        { type : float4, name : reach },
+        { type : float4, name : grass },
+        { type : float, name : film },
+        { type : sampler2d, name : facadeLight, stages : [ vertex ] },
+        { type : float4, name : facadeProjection },
+        { type : float3, name : lampColour },
+        { type : float, name : postRadius }
+    ]
+}
+
+vertex {
+#if defined(FRINGE)
+    const float FOOT = 0.56;
+#else
+    const float FOOT = 0.72;
+#endif
+#include "noise.glsl"
+#include "turf.glsl"
+    void materialVertex(inout MaterialVertexInputs material) {
+        // Filament's own world has the eye near its origin; the plot is measured in ours.
+        highp vec3 shift = getUserWorldFromWorldMatrix()[3].xyz;
+        highp vec3 from = getWorldCameraPosition() + shift;
+        highp vec3 at = material.worldPosition.xyz + shift;
+        float up = material.uv0.x;
+        float own = material.uv0.y;
+        highp vec2 root = at.xz;
+        float size = materialParams.reach.x;
+#if !defined(FRINGE)
+        highp float i = float(getInstanceIndex());
+        float field = mod(i, 3.0);
+        highp float side = field < 0.5 ? 2.6 : (field < 1.5 ? 6.0 : 13.0);
+        highp vec2 home = vec2(fract(i * 0.7548776662 + 0.13), fract(i * 0.5698402909 + 0.57)) * side;
+        // Most of a field lies before the eye.
+        highp vec2 middle = materialParams.focus.xy + materialParams.focus.zw * side * 0.42;
+        root = home + side * floor((middle - home) / side + 0.5);
+        float seed = ringHash(floor(root * 37.0));
+        float turn = seed * 6.2832;
+        vec2 cs = vec2(cos(turn), sin(turn));
+        highp vec3 local = getPosition().xyz;
+        size *= 1.0 - smoothstep(0.36, 0.5, max(abs(root.x - middle.x), abs(root.y - middle.y)) / side);
+        vec4 land = textureLod(materialParams_land, (root - materialParams.landPlan.xy) * materialParams.landPlan.zw, 0.0);
+        size *= smoothstep(0.5, 0.95, land.b) * (1.0 - smoothstep(0.25, 0.75, land.r + 0.3 * (seed - 0.5)));
+        size *= (0.72 + 0.56 * fract(seed * 7.3)) * (0.86 + 0.28 * patches(root)) * (1.0 + 0.9 * land.g) * (1.0 - 0.10 * field);
+        // The wider the field, the thicker its tufts: there are as many of them on more ground.
+        local.xz = vec2(local.x * cs.x - local.z * cs.y, local.x * cs.y + local.z * cs.x) * (0.9 + 0.40 * field);
+        at = vec3(root.x + local.x * min(size * 2.0, 1.0), materialParams.reach.y + local.y * size, root.y + local.z * min(size * 2.0, 1.0));
+        vec3 n = material.worldNormal;
+        material.worldNormal = vec3(n.x * cs.x - n.z * cs.y, n.y, n.x * cs.y + n.z * cs.x);
+#else
+        size *= 1.0 - smoothstep(materialParams.reach.w, materialParams.reach.z, distance(at, from));
+        // Up from the foot: what stands shrinks into the lawn, what hangs into the brow.
+        highp vec3 foot = getCustom0().xyz;
+        at = mix(foot, at, size);
+        root = foot.xz;
+#endif
+        // The same wind as in the leaves (`plants.mat`), quicker because grass is short.
+        highp float t = materialParams.wind.x;
+        highp float place = root.x * 0.31 + root.y * 0.23;
+        float gust = materialParams.wind.y * (0.62 + 0.38 * sin(t * 0.37 + place * 0.5));
+        float sway = up * up * gust * size;
+        at.x += 0.030 * sway * (sin(t * 1.9 + place * 2.2) + 0.5 * sin(t * 5.1 + own * 6.3 + root.x * 3.0));
+        at.z += 0.022 * sway * (sin(t * 1.6 + place * 2.9 + 1.0) + 0.5 * sin(t * 4.3 + own * 6.3 + root.y * 3.0));
+        if (size <= 0.004) at = vec3(root.x, materialParams.reach.y - 0.02, root.y);
+        material.worldPosition.xyz = at - shift;
+
+        float patchy = patches(root); float vast = vastly(root);
+        vec3 eye = normalize(from - at);
+        vec3 c = materialParams.grass.rgb * greens(thirsty(patchy, plains(root), vast)) * (1.0 + mown(root, patchy, vast, eye)) * against(eye, up);
+        c *= mix(vec3(0.86, 1.02, 1.04), vec3(1.20, 1.04, 0.80), own);
+        c *= mix(vec3(FOOT * 0.94, FOOT, FOOT * 0.88), vec3(1.24, 1.22, 1.06), up);
+        material.tint = vec4(c * mix(vec3(1.0), vec3(0.66, 0.74, 0.62), materialParams.film), 0.0);
+        if (materialParams.postRadius > 0.0) {
+            float d = textureLod(materialParams_facadeLight, (root - materialParams.facadeProjection.xy) * materialParams.facadeProjection.zw, 0.0).r / materialParams.postRadius;
+            material.tint.a = (1.0 - smoothstep(0.10, 1.0, d)) / (1.0 + 2.8 * d * d);
+        }
+    }
+}
+
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        vec4 c = variable_tint;
+        material.baseColor = vec4(c.rgb, 1.0);
+        material.roughness = mix(0.80, 0.42, materialParams.film);
+        material.metallic = 0.0;
+        material.reflectance = 0.35;
+        material.emissive = vec4(materialParams.lampColour * (0.17 * c.a) * clamp(c.rgb / max(dot(materialParams.grass.rgb, vec3(0.3, 0.6, 0.1)), 0.02), 0.0, 2.2), 0.0);
+    }
+}

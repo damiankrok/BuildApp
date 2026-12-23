@@ -5,7 +5,7 @@
     //          and how much light a white wall gives back now, for the house as the water shows it
     //   basin = how deep the ground lies (r); how high the house stands (g, 16 m) and how light its walls (b) and roofs (a)
     //           are there, both as square roots; over basinPlan (west, rear, 1 / size)
-    float ringHash(highp vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+#include "noise.glsl"
 
     /** x: how much water stands here, y: the damp edge round it. */
     vec2 standing(float deep, float full, float rough) {
@@ -33,13 +33,6 @@
         }
         // Rings finer than a pixel would only glitter.
         return slope * (1.0 - smoothstep(0.010, 0.032, pixel));
-    }
-
-    float ringNoise(highp vec2 x) {
-        highp vec2 i = floor(x);
-        vec2 f = fract(x);
-        f = f * f * (3.0 - 2.0 * f);
-        return mix(mix(ringHash(i), ringHash(i + vec2(1.0, 0.0)), f.x), mix(ringHash(i + vec2(0.0, 1.0)), ringHash(i + vec2(1.0, 1.0)), f.x), f.y);
     }
 
     /**

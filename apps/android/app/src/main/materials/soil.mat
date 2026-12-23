@@ -53,12 +53,9 @@ material {
 
 fragment {
 #include "puddle.glsl"
+#include "turf.glsl"
     const float EARTH = 0.47619;
     const float TURF = 0.95238;
-
-    // Turned by a little over a third of a round, and back.
-    highp vec2 turned(highp vec2 q) { return vec2(q.x * -0.4481 - q.y * 0.8940, q.x * 0.8940 + q.y * -0.4481); }
-    vec2 unturned(vec2 q) { return vec2(q.x * -0.4481 + q.y * 0.8940, q.x * -0.8940 + q.y * -0.4481); }
 
     /** Which of two tiles lies on top: the higher one, and over broad patches the one whose turn it is. */
     float over(float whose, float a, float b) { return clamp((whose - 0.5) * 5.0 + (b - a) * 1.6 + 0.5, 0.0, 1.0); }
@@ -69,22 +66,21 @@ fragment {
         float h = ringHash(cell + 17.0);
         if (h > often) return vec3(0.0);
         vec2 d = (fract(q / 0.62) - 0.5 - 0.22 * (vec2(ringHash(cell + 3.0), ringHash(cell + 9.0)) - 0.5)) * 0.62;
-        float turn = ringHash(cell + 5.0) * 6.2832;
+        // Those who walked here went more or less the same way.
+        float turn = (ringNoise(q * 0.31 + 91.0) * 2.2 + 0.12 * ringHash(cell + 5.0) + step(0.5, ringHash(cell + 23.0)) * 0.5) * 6.2832;
         vec2 along = vec2(cos(turn), sin(turn));
         vec2 b = vec2(dot(d, along), dot(d, vec2(-along.y, along.x)));
-        // The ball of the foot, and the heel behind it.
-        vec2 ball = (b - vec2(0.045, 0.0)) / vec2(0.088, 0.050);
-        vec2 heel = (b + vec2(0.095, 0.0)) / vec2(0.044, 0.038);
-        float rb = dot(ball, ball); float rh = dot(heel, heel);
-        bool front = rb < rh;
-        float r = (front ? rb : rh) * (0.72 + 0.56 * rough);
+        // One sole: broad at the ball, narrow under the arch, round at the heel.
+        float half_ = 0.031 + 0.017 * smoothstep(-0.045, 0.035, b.x) + 0.007 * smoothstep(-0.045, -0.095, b.x);
+        vec2 s = vec2(b.x / 0.142, b.y / half_);
+        float r = (s.x * s.x * s.x * s.x + s.y * s.y) * (0.62 + 0.76 * rough);
         if (r > 2.2) return vec3(0.0);
-        vec2 way = front ? ball / vec2(0.088, 0.050) : heel / vec2(0.044, 0.038);
+        vec2 way = vec2(2.0 * s.x * s.x * s.x / 0.142, s.y / half_);
         // A flat floor, a steep side and a low rim of what was pushed out.
         float inside = 1.0 - smoothstep(0.62, 1.15, r);
         float side = smoothstep(0.55, 0.9, r) * (1.0 - smoothstep(0.95, 1.3, r));
         float rim = smoothstep(1.0, 1.35, r) * (1.0 - smoothstep(1.4, 2.2, r));
-        way = way / max(length(way), 1e-3) * (0.42 * side - 0.12 * rim);
+        way = way / max(length(way), 1e-3) * (0.34 * side - 0.05 * rim);
         return vec3(inside, along * way.x + vec2(-along.y, along.x) * way.y);
     }
 
@@ -99,9 +95,9 @@ fragment {
         float near = 1.0 - smoothstep(0.012, 0.060, pixel);
         float middle = 1.0 - smoothstep(0.05, 0.22, pixel);
         // Broad patches, from a stride to the width of a garden, never a pattern.
-        float patchy = ringNoise(g * 0.83 + 3.0);
-        float broad = ringNoise(turned(g) * 0.29 + 11.0);
-        float vast = ringNoise(g * 0.107 + 31.0);
+        float patchy = patches(g);
+        float broad = plains(g);
+        float vast = vastly(g);
         // A face is laid from the two sides it can look to, so the picture never winds round a corner of the pit or the brow.
         float sideways = smoothstep(0.35, 0.65, abs(n.x) / max(abs(n.x) + abs(n.z), 1e-3));
         vec3 side = mix(vec3(1.0, 0.0, 0.0), vec3(0.0, 0.0, 1.0), sideways);
@@ -161,30 +157,22 @@ fragment {
             leaf *= mix(vec3(0.86, 1.02, 1.04), vec3(1.20, 1.04, 0.80), own);
             leaf = mix(leaf, vec3(0.36, 0.29, 0.13) * (0.4 + 0.8 * h), smoothstep(0.86, 0.93, t.a) * 0.75);
             // Where it has more to drink it is deep and cool, where it has less it is light and dry; most of all over the brow and where it is walked on.
-            float thirst = clamp(0.5 + (broad - 0.5) * 0.85 + (vast - 0.5) * 0.75 + (patchy - 0.5) * 0.45, 0.0, 1.0);
-            leaf *= mix(vec3(0.82, 0.92, 0.88), vec3(1.18, 1.08, 0.90), thirst);
+            float thirst = thirsty(patchy, broad, vast);
+            leaf *= greens(thirst);
             leaf = mix(leaf, vec3(dot(leaf, vec3(0.45, 0.50, 0.05))) * vec3(1.22, 1.02, 0.52), clamp(0.50 * thin + 0.42 * (1.0 - level) + 0.30 * smoothstep(0.72, 0.95, thirst), 0.0, 0.85));
             // Clover: rounder, darker and greyer leaves in patches of their own, with white heads in the largest of them.
             float clover = smoothstep(0.58, 0.80, ringNoise(g * 0.47 + 71.0) + 0.16 * (bunch.a - 0.4)) * (1.0 - thin) * level;
             if (clover > 0.01) {
                 vec4 round_ = texture(materialParams_earth, g * EARTH * 1.9 + 0.13);
                 vec3 trefoil = blade * mix(vec3(0.48, 0.66, 0.50), vec3(0.98, 1.18, 0.96), smoothstep(0.15, 0.75, round_.b)) * (0.86 + 0.28 * round_.a);
-                leaf = mix(leaf, mix(blade * vec3(0.82, 0.98, 0.82), trefoil, middle), 0.80 * clover);
+                leaf = mix(leaf, mix(blade * vec3(0.84, 1.00, 0.84), trefoil, middle), 0.62 * clover);
                 h = mix(h, round_.b, clover * near);
             }
             // A mower goes up and comes back: the grass lies away from one and towards the next. Hardly a stripe, and it wanders.
-            float row = sin((g.x * 0.94 + g.y * 0.34 + 0.22 * (patchy - 0.5) + 0.8 * vast) * 5.7);
-            float lies = row / sqrt(row * row + 0.22) * (1.0 - 0.8 * tall) * (1.0 - thin) * level;
-            float along = dot(normalize(eye.xz + 1e-4), vec2(-0.34, 0.94));
-            leaf *= 1.0 + 0.105 * lies * along;
-            // Grass is half clear: against the sun it glows yellow, with the sun behind the eye it is full and even, across it is deepest.
-            vec2 sun = normalize(frameUniforms.lightDirection.xz + 1e-4);
-            float with = dot(normalize(eye.xz + 1e-4), sun) * flatly;
-            float through = clamp(-with, 0.0, 1.0);
-            leaf *= mix(vec3(1.0), vec3(1.36, 1.28, 0.80), through * (0.35 + 0.65 * h));
-            leaf *= 1.0 + 0.16 * clamp(with, 0.0, 1.0);
+            leaf *= 1.0 + mown(g, patchy, vast, eye) * (1.0 - 0.8 * tall) * (1.0 - thin) * level;
+            leaf *= against(eye, h);
             // Uncut grass in the lee of a wall or a post: deeper, and it keeps the sky out at its foot.
-            leaf *= mix(vec3(1.0), vec3(0.58, 0.68, 0.60), tall * (0.55 + 0.35 * (1.0 - h)));
+            leaf *= mix(vec3(1.0), vec3(0.70, 0.79, 0.70), tall * (0.55 + 0.35 * (1.0 - h)));
             // A daisy here and there, gone to a paler green before it is smaller than a pixel.
             float meadow = smoothstep(0.60, 0.74, ringNoise(turned(g) * 0.36 + 53.0)) * (1.0 - thin) * (1.0 - tall) * level;
             if (meadow > 0.02) {
@@ -252,7 +240,7 @@ fragment {
                     press.xz += materialParams.lane * lug * 0.24 * track * (0.4 + 0.6 * patchy);
                 }
                 vec3 foot = prints(g, 0.40 * smoothstep(0.40, 0.60, broad), c.b) * near * (1.0 - rut);
-                press.xz -= foot.yz;
+                press.xz -= foot.yz * (1.0 - 0.75 * soak);
                 lies += 0.020 * foot.x;
                 tread = foot.x;
             }
@@ -278,7 +266,7 @@ fragment {
             float stone = smoothstep(0.80, 0.86, c.a) * mix(1.0, 0.75, loose);
             vec3 flint = mix(vec3(0.27, 0.235, 0.19), vec3(0.42, 0.39, 0.345), clamp((c.a - 0.84) * 6.0, 0.0, 1.0));
             soil = mix(soil, flint, stone * (1.0 - 0.6 * soft));
-            soil *= (1.0 - 0.20 * rut) * (1.0 - 0.18 * tread);
+            soil *= (1.0 - 0.20 * rut) * (1.0 - 0.30 * tread);
 
 #if !defined(LAWN)
             // What the ground is made of, from the top down: dark topsoil, warm clay, sand with stones.
@@ -300,7 +288,7 @@ fragment {
             lies += floor_ * (0.075 * smoothstep(0.30, 0.18, macro + (c.b - 0.5) * 0.05));
             soil *= (0.78 + 0.44 * mark.a) * mix(1.0, 0.62 + 0.38 * mark.b, 0.85);
             // Dug earth has some of the clay in it.
-            soil = mix(soil, soil * vec3(1.22, 1.06, 0.92) + vec3(0.022, 0.011, 0.004), mark.g * (1.0 - inClay) * 0.75);
+            soil = mix(soil, soil * vec3(1.22, 1.06, 0.92) + vec3(0.022, 0.011, 0.004), mark.g * (1.0 - inClay) * mix(0.10, 0.75, smoothstep(0.02, 0.30, deep)));
 #endif
 
             // ---- the rain in it. Damp first, all over; then it goes soft from the low places up; then water stands.
@@ -309,11 +297,11 @@ fragment {
             float damp = clamp(max(film * smoothstep(-0.1, 0.5, n.y), smoothstep(-0.05, 0.42, reach) * step(0.001, soak)), 0.0, 1.0);
             // The slurry between what still stands out: smooth, and it shines.
             float stands = mix(high, clod.b, 0.45);
-            float slick = smoothstep(0.44, 0.66, drink * 0.98 + lies * 6.0 - 0.80 * stands + 0.30 * (broad - 0.5)) * smoothstep(0.12, 0.45, soak) * smoothstep(0.6, 0.95, n.y);
+            float slick = smoothstep(0.40, 0.62, drink * 0.98 + lies * 6.0 - 0.80 * stands + 0.30 * (broad - 0.5)) * smoothstep(0.12, 0.45, soak) * smoothstep(0.6, 0.95, n.y);
             soil *= mix(1.0, 0.44, damp);
             // Wet earth is not only darker, it is richer.
-            soil = mix(soil, soil * vec3(1.05, 0.97, 0.86), damp);
-            vec3 slurry = vec3(0.088, 0.055, 0.031) * (0.74 + 0.52 * patchy);
+            soil = mix(soil, soil * vec3(1.10, 0.97, 0.80), damp);
+            vec3 slurry = vec3(0.100, 0.058, 0.029) * (0.74 + 0.52 * patchy);
             soil = mix(soil, slurry, slick * 0.72);
             // It is never flat: it lies in soft swellings, as thick as it is.
             rub = mix(rub, vec3(clod.r - 0.5, 0.0, clod.g - 0.5) * 1.15 * middle, slick * 0.92);
@@ -341,10 +329,10 @@ fragment {
                 mirror = mirrored(p, ground, bend, materialParams.pool.w * vec3(0.92, 1.0, 1.06), materialParams.pool.y);
             }
             float grazing = 1.0 - clamp(dot(n, eye), 0.0, 1.0);
-            float glance = 0.10 + 0.90 * grazing * grazing * grazing;
+            float glance = 0.05 + 0.95 * grazing * grazing * grazing * grazing;
             // Thick water, the colour of the ground it stands on; the sky lies on it only as one looks along it.
-            vec3 broth = mix(vec3(0.105, 0.070, 0.042), vec3(0.150, 0.106, 0.068), broad);
-            vec3 pond = broth * (0.80 + 0.25 * mirror.a) + vec3(0.21, 0.22, 0.22) * mirror.a * glance;
+            vec3 broth = mix(vec3(0.118, 0.073, 0.039), vec3(0.165, 0.110, 0.064), broad);
+            vec3 pond = broth * (0.80 + 0.25 * mirror.a) + vec3(0.215, 0.210, 0.200) * mirror.a * glance;
             soil = mix(soil, pond, water);
             rub *= 1.0 - water;
             press *= 1.0 - water;
@@ -356,14 +344,14 @@ fragment {
             vec3 back = reflect(-eye, bent);
             float facing = 1.0 - clamp(dot(bent, eye), 0.0, 1.0);
             float air = smoothstep(-0.05, 0.40, back.y) * (0.55 + 0.75 * ringNoise(back.xz * 2.3 / (0.35 + max(back.y, 0.0)) + 7.0));
-            vec3 wetGlow = materialParams.pool.w * vec3(0.92, 0.98, 1.0) * air * (slick * (1.0 - water)) * (0.012 + 0.34 * facing * facing * facing * facing) * vec3(1.0, 0.94, 0.86);
+            vec3 wetGlow = materialParams.pool.w * vec3(0.92, 0.98, 1.0) * air * (slick * (1.0 - water)) * (0.008 + 0.24 * facing * facing * facing * facing) * vec3(1.0, 0.92, 0.80);
             wetGlow += materialParams.pool.w * vec3(0.92, 0.98, 1.0) * air * damp * (1.0 - shiny) * 0.10 * facing * facing * facing * facing;
             wetGlow += mirror.rgb * (0.30 + 0.70 * glance) * water;
 
             base = mix(base, soil, bare);
             slope = mix(slope, lean, bare);
             rough = mix(rough, mix(mix(0.97, 0.58, damp), mix(0.36, 0.08, water), shiny), bare);
-            shine = mix(shine, mix(mix(0.28, 0.42, damp), mix(0.46, 0.60, water), shiny), bare);
+            shine = mix(shine, mix(mix(0.28, 0.42, damp), mix(0.40, 0.56, water), shiny), bare);
             open = mix(open, mix(1.0, mix(0.30, 1.0, smoothstep(0.05, 0.62, high)), 0.80 * (1.0 - shiny)) * (0.55 + 0.45 * mark.b) * (1.0 - 0.25 * rut * (1.0 - water)), bare);
             glow = mix(glow, wetGlow, bare);
         }

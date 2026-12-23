@@ -484,30 +484,36 @@ object SceneryShapes {
                 tri(top[i].a(), top[j].a(), low[i].a(), nt[i].a(), nt[j].a(), nl[i].a())
                 tri(top[j].a(), low[j].a(), low[i].a(), nt[j].a(), nl[j].a(), nl[i].a())
             }
-            // Tufts, seen from outside only: most hang from the fringe in thick locks, some stand on the shoulder.
-            for (i in 0 until n) {
+            // Tufts, seen from outside only, so close that the roll is never seen for itself (1418): on the shoulder short
+            // ones that lie outwards and stand up a little, over the fringe long locks that hang, no two of a length.
+            for (i in 0 until 2 * n) {
                 fun h(q: Int) = Scenery.hash01(i * 97 + q)
-                val hangs = h(1) < 0.46
-                if (!hangs && h(1) < 0.80) continue
-                val o = brow.out[i]
+                val at = i / 2; val o = brow.out[at]
                 val side = Vec3(-o.z, 0.0, o.x)
-                val size = 0.7 + 0.6 * h(2)
-                val blades = if (hangs) 11 else 6
-                for (q in 0 until blades) {
-                    val s = (q + h(10 + q)) / blades * 2 - 1
-                    // Longest in the middle of the lock.
-                    val long = (if (hangs) 0.32 else 0.15) * size * (1 - 0.55 * s * s) * (0.55 + 0.9 * h(20 + q))
-                    val j = if (s < 0) (i + n - 1) % n else (i + 1) % n
-                    val row = if (hangs) 3 + q % 2 else 1
-                    val f = abs(s) * 0.65
-                    val foot = brow.rows[row][i] * (1 - f) + brow.rows[row][j] * f - o * 0.015
-                    val way = if (hangs) o * (0.18 + 0.30 * h(30 + q)) - Vec3.UP else o * (0.2 + 0.5 * h(30 + q)) + Vec3.UP * 0.8
-                    val across = if (((foot - brow.rows[row][i]) dot side) * s < 0) side * -1.0 else side
-                    val half = across * ((if (hangs) 0.019 else 0.012) * (0.8 + 0.6 * h(40 + q)))
-                    val tip = foot + (way + across * (s * (if (hangs) 0.12 else 0.7) + 0.5 * (h(60 + q) - 0.5))).normalized() * long
-                    // What stands is lit as the turf it grows from, what hangs is in its shade.
-                    val face = (if (hangs) o - Vec3.UP * (0.55 * h(50 + q) - 0.15) + across * s else brow.facing[1][i] + across * (0.35 * s)).normalized()
-                    tri((foot - half).a(), (foot + half).a(), tip.a(), face.a(), face.a(), face.a())
+                val next = (at + 1) % n
+                // Bare here and there, thick beside it.
+                val thick = 0.5 + 0.5 * PlanMask.lumps(brow.ring[at].x * 0.8, 6.5, brow.ring[at].z * 0.8)
+                for (hangs in listOf(false, true)) {
+                    if (h(if (hangs) 1 else 2) > 0.45 + 0.60 * thick) continue
+                    val shift = (i % 2) * 0.5 + 0.5 * h(if (hangs) 3 else 4)
+                    val size = (0.55 + 0.75 * thick) * (0.8 + 0.4 * h(5))
+                    val blades = if (hangs) 7 else 6
+                    for (q in 0 until blades) {
+                        val k = q + if (hangs) 0 else 40
+                        val s = (q + h(10 + k)) / blades * 2 - 1
+                        val row = if (hangs) 3 + q % 2 else 1 + q % 3
+                        val f = (shift + s * 0.34).coerceIn(0.0, 1.0)
+                        val foot = brow.rows[row][at] * (1 - f) + brow.rows[row][next] * f - o * 0.012
+                        val face = (brow.facing[row][at] * (1 - f) + brow.facing[row][next] * f).normalized()
+                        // Longest in the middle of a lock.
+                        val long = (if (hangs) 0.24 else 0.105) * size * (1 - 0.45 * s * s) * (0.55 + 0.9 * h(20 + k))
+                        val way = if (hangs) o * (0.10 + 0.34 * h(30 + k)) - Vec3.UP else face * 0.55 + o * (0.25 + 0.4 * h(30 + k)) - Vec3.UP * (0.12 * row)
+                        val across = side * (((0.0068 + 0.0050 * h(50 + k)) * if (hangs) 1.25 else 1.0) * if ((side dot (brow.ring[next] - brow.ring[at])) < 0) -1.0 else 1.0)
+                        val tip = foot + (way + side * (0.75 * (h(60 + k) - 0.5))).normalized() * long
+                        // Lit as the turf it grows from, a little as itself, and what hangs lower is in its shade.
+                        val lit = (face + side * (0.5 * s) + if (hangs) Vec3.UP * -0.12 else Vec3.UP * 0.25).normalized()
+                        tri((foot - across).a(), (foot + across).a(), tip.a(), lit.a(), lit.a(), lit.a())
+                    }
                 }
             }
         }
@@ -639,6 +645,18 @@ object SceneryPalette {
         SceneryTone.CAT to 0x8f8f98,
         SceneryTone.DARK to 0x2a2330,
     )
+
+    /**
+     * The lawn in [mode]: its colour, linear RGB, and how much of a real lawn is drawn into it. The looks that show the
+     * house as built have the green of cut grass; the others keep the ground they always had, with blades in it.
+     */
+    fun lawnOf(mode: PresentationMode, ground: FloatArray): FloatArray = when (mode) {
+        PresentationMode.REALISTIC, PresentationMode.DETAILED, PresentationMode.CINEMATIC -> CUT_GRASS
+        PresentationMode.FAIRYTALE -> floatArrayOf(ground[0], ground[1], ground[2], 0.8f)
+        PresentationMode.COZY, PresentationMode.DUSK -> floatArrayOf(ground[0], ground[1], ground[2], 0.6f)
+        else -> floatArrayOf(ground[0], ground[1], ground[2], 0f)
+    }
+    private val CUT_GRASS = floatArrayOf(0.122f, 0.182f, 0.054f, 1f)
 
     /** [tone]'s colour in [mode], linear RGB; the lawn is [ground] (the look's ground sheet colour, linear). */
     fun colourOf(tone: SceneryTone, mode: PresentationMode, ground: FloatArray): FloatArray {

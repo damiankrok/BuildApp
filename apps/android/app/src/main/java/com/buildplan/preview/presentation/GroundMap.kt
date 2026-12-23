@@ -51,8 +51,8 @@ internal class GroundMap(scene: ModelScene, plot: Plot, scenery: Scenery, posts:
         val half = Plot.drivewayHalf(scene)
         val path = scenery.path
         laneX = (drive?.dirX ?: 0.0).toFloat(); laneZ = (drive?.dirZ ?: 1.0).toFloat()
-        val fence = plot.outline(FenceLine.RIM)
-        val brow = Brow.of(plot)
+        val fence = Around(plot, plot.outline(FenceLine.RIM))
+        val brow = Around(plot, Brow.of(plot).ring)
         val dog = scenery.items.firstOrNull { it.kind == SceneryKind.DOG }?.motion as? SceneryMotion.Loop
         // Where a gate or a door lets people in, the grass goes first.
         val doors = ArrayList<Vec3>()
@@ -73,8 +73,9 @@ internal class GroundMap(scene: ModelScene, plot: Plot, scenery: Scenery, posts:
                 val v = drive?.let { (x - it.startX) * it.acrossX + (z - it.startZ) * it.acrossZ } ?: FAR
                 val lane = if (drive == null) FAR else max(abs(v) - half, max(-u, u - drive.length))
                 val step = path?.let { stepping(it, x, z) } ?: FAR
-                val rail = edge(fence, x - cx, z - cz)
-                val lip = if (rail < 1.6) edge(brow.ring, x - cx, z - cz) else FAR
+                val rail = abs(fence.at(x - cx, z - cz))
+                // Metres of level ground left before it rolls over the brow; beyond it there is none.
+                val lip = if (rail < 1.6) brow.at(x - cx, z - cz) else FAR
                 // The rails stand clear of the ground, the posts do not.
                 var stands = rail + 0.03
                 if (rail < 1.0) for (a in -1..1) for (c in -1..1) poles[cell(x + 2 * a, z + 2 * c)]?.forEach { stands = min(stands, max(0.0, hypot(it.x - x, it.z - z) * 0.62 - 0.05)) }
@@ -82,7 +83,7 @@ internal class GroundMap(scene: ModelScene, plot: Plot, scenery: Scenery, posts:
                 val rough = n(x * 1.9, z * 1.9, 3)
                 val fine = n(x * 6.3, z * 6.3, 4)
                 // ---- the grass
-                val open = min(min(wall, slab), min(lane, step))
+                val open = min(min(min(wall, slab), min(lane, step)), lip)
                 val grows = (open / 0.05 + 0.5).coerceIn(0.0, 1.0)
                 var worn = 0.0
                 // Those who walk the slabs step beside them, most where the way is narrow; a car cuts the corner of the drive.
@@ -101,7 +102,7 @@ internal class GroundMap(scene: ModelScene, plot: Plot, scenery: Scenery, posts:
                 }
                 worn = (worn + 0.10 * fine * worn).coerceIn(0.0, 1.0)
                 // A mower's wheel runs over the edge of paving, but not along a wall or between the rails.
-                val close = max(max(exp(-max(wall, 0.0) / 0.16), exp(-stands / 0.13)), max(0.75 * exp(-max(min(slab, min(lane, step)), 0.0) / 0.07), if (rail < 1.6) fall(lip, 0.02, 0.42) else 0.0))
+                val close = max(max(exp(-max(wall, 0.0) / 0.16), exp(-stands / 0.13)), max(0.75 * exp(-max(min(slab, min(lane, step)), 0.0) / 0.07), 0.9 * fall(lip, 0.02, 0.42)))
 
                 // ---- the bare earth
                 var lie = 0.022 * n(x * 0.55, z * 0.55, 8) + 0.014 * rough + 0.006 * fine - 0.02 * PuddleMap.hollow(x, z).coerceIn(-1.0, 1.0)
@@ -180,6 +181,7 @@ internal class GroundMap(scene: ModelScene, plot: Plot, scenery: Scenery, posts:
         /** Between the two wheels of one axle. */
         private const val GAUGE = 1.62
         private const val FAR = 4.0
+        private const val NET = 0.2
 
         private fun n(x: Double, z: Double, salt: Int) = WorldNoise.value(x.toFloat(), salt * 3.7f + 0.5f, z.toFloat()).toDouble()
         private fun fall(d: Double, from: Double, to: Double) = 1.0 - ramp(from.toFloat(), to.toFloat(), d.toFloat())
@@ -206,6 +208,38 @@ internal class GroundMap(scene: ModelScene, plot: Plot, scenery: Scenery, posts:
             val a = along - slab * 0.75
             val off = min(max(-a, a - 0.55), max(0.75 - a, 0.0).let { if (slab < count) it else FAR })
             return if (across > 0 && off > 0) hypot(across, off) else max(across, off)
+        }
+
+        private fun within(ring: List<Vec3>, x: Double, z: Double): Boolean {
+            var odd = false
+            for (i in ring.indices) {
+                val a = ring[i]; val b = ring[if (i == ring.lastIndex) 0 else i + 1]
+                if ((a.z > z) != (b.z > z) && x < a.x + (z - a.z) / (b.z - a.z) * (b.x - a.x)) odd = !odd
+            }
+            return odd
+        }
+
+        /** Metres into a ring round the plot, negative outside: measured on a coarse net and read between its knots. */
+        private class Around(private val plot: Plot, ring: List<Vec3>) {
+            private val nx = ((plot.width + 2 * RIM) / NET).toInt() + 3
+            private val nz = ((plot.depth + 2 * RIM) / NET).toInt() + 3
+            private val field = FloatArray(nx * nz)
+
+            init {
+                WorldNoise.parallel(nz) { k ->
+                    val z = -plot.rear - RIM + k * NET
+                    for (i in 0 until nx) {
+                        val x = -plot.west - RIM + i * NET
+                        field[k * nx + i] = (edge(ring, x, z) * if (within(ring, x, z)) 1 else -1).toFloat()
+                    }
+                }
+            }
+
+            fun at(x: Double, z: Double): Double {
+                val u = ((x + plot.west + RIM) / NET).coerceIn(0.0, nx - 1.001); val w = ((z + plot.rear + RIM) / NET).coerceIn(0.0, nz - 1.001)
+                val i = u.toInt(); val k = w.toInt(); val a = u - i; val b = w - k; val c = k * nx + i
+                return (field[c] * (1 - a) + field[c + 1] * a) * (1 - b) + (field[c + nx] * (1 - a) + field[c + nx + 1] * a) * b
+            }
         }
 
         /** Metres to the nearest side of [ring]. */

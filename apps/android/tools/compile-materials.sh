@@ -32,7 +32,7 @@ fi
 mkdir -p "$out"
 for mat in "$src"/*.mat; do
   name="$(basename "$mat" .mat)"
-  [[ "$name" == snow ]] && continue
+  [[ "$name" == snow || "$name" == soil || "$name" == blades ]] && continue
   "$matc" --api opengl --platform mobile --feature-level 1 --optimize-size -TNAME="$name" -TREQUIRES="tangents" -o "$out/$name.filamat" "$mat"
   printf '%-14s %8s bytes\n' "$name.filamat" "$(stat -c%s "$out/$name.filamat")"
 done
@@ -43,6 +43,12 @@ printf '%-14s %8s bytes\n' "pieces.filamat" "$(stat -c%s "$out/pieces.filamat")"
 # Plot fittings share one placement clock. Only these batches carry the anchor offset and delay.
 "$matc" --api opengl --platform mobile --feature-level 1 --optimize-size -TNAME=garden -TREQUIRES="tangents, custom0" -DGARDEN -o "$out/garden.filamat" "$src/technical.mat"
 printf '%-14s %8s bytes\n' "garden.filamat" "$(stat -c%s "$out/garden.filamat")"
+# The ground (1418): bare earth, and once more as the lawn; the grass near the eye, drawn many times from one bunch, and the uncut grass in its place.
+for kind in "soil tangents,color soil" "lawn tangents soil -DLAWN" "blades tangents,uv0 blades" "fringe tangents,uv0,custom0 blades -DFRINGE"; do
+  read -r name needs from define <<< "$kind"
+  "$matc" --api opengl --platform mobile --feature-level 1 --optimize-size -TNAME="$name" -TREQUIRES="$needs" -TINSTANCED="instanced : $([[ "$name" == blades ]] && echo true || echo false)," $define -o "$out/$name.filamat" "$src/$from.mat"
+  printf '%-14s %8s bytes\n' "$name.filamat" "$(stat -c%s "$out/$name.filamat")"
+done
 # Snow (1416): one source, opaque, and once more with places left out for the time it lies in patches.
 for kind in "snow opaque" "snowpatches masked -DPATCHES"; do
   read -r name blending define <<< "$kind"

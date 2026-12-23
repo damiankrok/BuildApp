@@ -35,6 +35,8 @@ class SceneryEntities private constructor(
     private val buffers: List<Pair<VertexBuffer, IndexBuffer>>,
     private val instances: Map<SceneryTone, MaterialInstance>,
 ) {
+    /** What the lawn is drawn with. */
+    internal val lawn get() = instances[SceneryTone.GRASS]
     internal fun groundReceivers() = listOfNotNull(instances[SceneryTone.GRASS], instances[SceneryTone.PATH])
 
     var shown = false
@@ -63,6 +65,12 @@ class SceneryEntities private constructor(
     /** The look's colours: the lawn is the look's own ground, the rest the scenery's palette in that look. */
     fun applyLook(mode: PresentationMode, ground: FloatArray, stylize: FloatArray) {
         for ((tone, instance) in instances) {
+            instance.setParameter("stylize", stylize[0], stylize[1], stylize[2], stylize[3])
+            if (tone == SceneryTone.GRASS) {
+                val lawn = SceneryPalette.lawnOf(mode, ground)
+                instance.setParameter("grass", lawn[0], lawn[1], lawn[2], lawn[3])
+                continue
+            }
             val c = SceneryPalette.colourOf(tone, mode, ground)
             instance.setParameter("baseColor", c[0], c[1], c[2], 1f)
             instance.setParameter("roughness", if (tone == SceneryTone.DARK) 0.35f else 0.92f)
@@ -70,7 +78,6 @@ class SceneryEntities private constructor(
             instance.setParameter("reflectance", if (tone == SceneryTone.DARK) 0.5f else 0.2f)
             instance.setParameter("emissive", 0f, 0f, 0f)
             instance.setParameter("pattern", 0f, 0f, 0f, 0f)
-            instance.setParameter("stylize", stylize[0], stylize[1], stylize[2], stylize[3])
         }
     }
 
@@ -130,8 +137,9 @@ class SceneryEntities private constructor(
         /** How much of the snow's depth carries a foot. */
         private const val TREAD = 0.72
 
-        fun build(engine: Engine, material: Material, scenery: Scenery): SceneryEntities {
-            val instances = SceneryTone.entries.associateWith { material.createInstance() }
+        /** [lawn]: the grass has a material of its own (`GroundLayer`). */
+        fun build(engine: Engine, material: Material, lawn: Material, scenery: Scenery): SceneryEntities {
+            val instances = SceneryTone.entries.associateWith { (if (it == SceneryTone.GRASS) lawn else material).createInstance() }
             val entities = IntArray(scenery.items.size)
             val buffers = ArrayList<Pair<VertexBuffer, IndexBuffer>>(scenery.items.size)
             for ((i, item) in scenery.items.withIndex()) {
