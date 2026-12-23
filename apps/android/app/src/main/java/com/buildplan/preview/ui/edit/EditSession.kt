@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import com.buildplan.preview.edit.Edit
 import com.buildplan.preview.edit.EditNotice
+import com.buildplan.preview.edit.EditGuide
 import com.buildplan.preview.edit.EditHandle
 import com.buildplan.preview.edit.EditOutcome
 import com.buildplan.preview.edit.EditParam
@@ -44,8 +45,8 @@ internal sealed interface EditPage {
     /** The next touch on the house says where. [start]: a wall's first end, already touched. [what] null: the wall is cut. */
     data class Place(val what: String?, val start: Vec3? = null) : EditPage
 
-    /** A number is typed. */
-    data class Keys(val param: String) : EditPage
+    /** A number is typed: [param] of the thing, or with [handle] where that handle is to go. */
+    data class Keys(val param: String, val handle: String? = null) : EditPage
 
     data class Colour(val param: String) : EditPage
 
@@ -63,6 +64,7 @@ internal sealed interface EditWord {
     data object Failed : EditWord
     data object NotEditable : EditWord
     data object NothingHere : EditWord
+    data class Magnet(val on: Boolean) : EditWord
 }
 
 /** [word], once: the same words said again are news again. */
@@ -99,6 +101,8 @@ internal class EditSession(
     /** What holds an element, the nearest first. */
     private val hostsOf: (String) -> List<String> = { emptyList() },
     private val heavy: CoroutineDispatcher = Dispatchers.Default,
+    magnet: Boolean = true,
+    private val onMagnet: (Boolean) -> Unit = {},
 ) {
     var status by mutableStateOf(editor.status.value)
         private set
@@ -119,6 +123,16 @@ internal class EditSession(
         private set
     /** A pull the engine refused: its handle goes back from there. */
     var refused by mutableStateOf<HandleHold?>(null)
+        private set
+
+    /** The number of the last pull, while it still stands where the finger left it. */
+    var riding by mutableStateOf<HandleHold?>(null)
+        private set
+    /** What the handle under the finger stands in line with now. */
+    var caught by mutableStateOf<List<EditGuide>>(emptyList())
+        private set
+    /** "Przyciąganie": handles stop at lines, faces and middles of the house. Remembered. */
+    var magnet by mutableStateOf(magnet)
         private set
 
     /** Grows with every move of the finger: read where the pull is drawn. */
@@ -150,6 +164,7 @@ internal class EditSession(
     private var epoch = 0
     private var touched: Offset? = null
     private var start = Offset.Zero
+    private var pace = PullPace(1f)
     /** Where the finger that pulls is; read with [pulse]. */
     var finger = Offset.Zero
         private set
@@ -233,21 +248,27 @@ internal class EditSession(
         val handle = handles.firstOrNull { it.key == key } ?: return false
         settleTuning()
         refused = null
+        riding = null
         said = null
         start = finger
+        pace = PullPace(dp)
         this.finger = finger
-        hold = HandleHold(handle, numbers(of), sizes(of), reads(of), sight, eye, stand, dp)
+        hold = HandleHold(handle, numbers(of), sizes(of), reads(of), sight, eye, stand, dp).also { h -> h.read = readings(h) }
+        caught = emptyList()
         blocked = false
         return true
     }
 
-    fun pull(finger: Offset): PullTick {
+    /** [ms]: when; without it the handle keeps the finger's own pace. */
+    fun pull(finger: Offset, ms: Long? = null): PullTick {
         val h = hold ?: return PullTick.NONE
         val before = h.places
         this.finger = finger
-        val changed = h.move(finger - start)
+        val changed = h.move(if (ms == null) finger - start else pace.step(finger - start, ms, h.near), magnet, fine = ms != null && pace.slow)
         pulse++
         if (!changed) return PullTick.NONE
+        h.read = readings(h)
+        h.caught.let { if (it != caught) caught = it }
         val target = sheet?.target
         if (target != null && !working) ask(Edit.set(target, h.values().json()))
         return when {
@@ -262,9 +283,11 @@ internal class EditSession(
         val h = hold ?: return
         val target = sheet?.target
         hold = null
+        caught = emptyList()
         if (target == null) return forgetPull()
         if (!working && h.values().isEmpty()) return forgetPull()
         settling = h
+        riding = h
         val from = sheet
         scope.launch {
             turn.withLock {
@@ -285,14 +308,24 @@ internal class EditSession(
     fun cancelPull() {
         hold ?: return
         hold = null
+        caught = emptyList()
         if (settling == null) forgetPull()
     }
 
     fun returned() { refused = null }
+    fun rodeOut(what: HandleHold) { if (riding === what) riding = null }
+
+    fun attract(on: Boolean) {
+        magnet = on
+        onMagnet(on)
+        say(EditWord.Magnet(on))
+    }
 
     private fun forgetPull() {
         hold = null
         settling = null
+        riding = null
+        caught = emptyList()
         clearLines()
     }
 
@@ -336,6 +369,8 @@ internal class EditSession(
     /** The size a difference is added to: an end of a wall or a side of a window goes by so much, and it comes out so long. */
     private fun sizeOf(of: EditSheet, key: String): EditParam? = if (key !in ENDS) null else of.params.firstOrNull { it.key == "length" } ?: of.params.firstOrNull { it.key == "width" }
     private fun reads(of: EditSheet): (String) -> Double = { key -> sizeOf(of, key)?.number ?: 0.0 }
+
+    private fun readings(h: HandleHold): List<Reading> = h.ways.mapIndexed { i, w -> reading(w.param, h.places[i].value) }
 
     /** What the owner reads of a way that has come to [value]: the size it gives, or the number itself. */
     fun reading(key: String, value: Double): Reading {
@@ -411,7 +446,32 @@ internal class EditSession(
         }
     }
 
-    fun type(key: String) { settleTuning(); page = EditPage.Keys(key) }
+    /** The keypad for a number of the thing, or for where its handle [handle] is to go. */
+    fun type(key: String, handle: String? = null) {
+        settleTuning()
+        riding = null
+        said = null
+        page = EditPage.Keys(key, handle)
+    }
+
+    /** The number being typed as the owner reads it, with its limits. */
+    fun typing(p: EditPage.Keys): EditParam? {
+        val of = sheet ?: return null
+        val w = p.handle?.let { h -> of.handles.firstOrNull { it.key == h } }?.let(::waysOf)?.firstOrNull { it.param == p.param } ?: return param(p.param)?.let(::shown)
+        val more = reads(of)(p.param)
+        val named = sizeOf(of, p.param) ?: param(p.param)
+        return EditParam(named?.key ?: p.param, type = named?.type ?: "LENGTH",
+            value = JsonPrimitive(EditNumbers.clean(now(p.param) + more)), min = w.axis.min + more, max = w.axis.max + more, step = w.axis.step)
+    }
+
+    fun enter(p: EditPage.Keys, value: Double) {
+        val of = sheet ?: return
+        val handle = p.handle?.let { h -> of.handles.firstOrNull { it.key == h } }
+        val can = handle?.let { HandleWays(it, numbers(of), sizes(of)) }
+        val w = can?.ways?.firstOrNull { it.param == p.param }
+        if (w == null) param(p.param)?.let { set(p.param, EditNumbers.json(it, value)) }
+        else tune(can.values(listOf(w to EditNumbers.clean(value - reads(of)(p.param)))).json(), wait = false)
+    }
     fun paint(key: String) { settleTuning(); page = EditPage.Colour(key) }
     fun home() { page = EditPage.Sheet }
 
@@ -516,13 +576,14 @@ internal class EditSession(
                 }
                 (done ?: told(s.notices))?.let(::say)
                 // A finger that took a handle meanwhile goes on over the new house.
-                hold?.let { h -> hold = sheet?.let { s2 -> s2.handles.firstOrNull { it.key == h.handle.key }?.let { h.onto(it, numbers(s2), reads(s2)) } } }
+                hold?.let { h -> hold = sheet?.let { s2 -> s2.handles.firstOrNull { it.key == h.handle.key }?.let { h.onto(it, numbers(s2), reads(s2)).also { n -> n.read = readings(n) } } } }
             }
             is EditOutcome.Refused -> {
                 if (pull != null && hold == null) refused = pull
+                if (riding === pull) riding = null
                 if (out.refusal.code != "NOTHING_CHANGED") say(EditWord.Refused(out.refusal, pull?.handle?.key, typeOf(pull)))
             }
-            EditOutcome.Failed -> { if (pull != null && hold == null) refused = pull; say(EditWord.Failed) }
+            EditOutcome.Failed -> { if (riding === pull) riding = null; if (pull != null && hold == null) refused = pull; say(EditWord.Failed) }
         }
         working = false
         if (settling === pull) settling = null

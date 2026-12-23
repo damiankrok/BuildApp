@@ -2,12 +2,15 @@ package com.buildplan.preview
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import com.buildplan.preview.camera.ContentInsets
 import com.buildplan.preview.camera.OrbitCamera
 import com.buildplan.preview.camera.OrbitPose
 import com.buildplan.preview.camera.SceneProjection
 import com.buildplan.preview.edit.EditAxis
+import com.buildplan.preview.edit.EditGuide
 import com.buildplan.preview.edit.EditHandle
+import com.buildplan.preview.edit.EditParam
 import com.buildplan.preview.math.Vec3
 import com.buildplan.preview.scene.BundleVec3
 import com.buildplan.preview.scene.ModelFrame
@@ -16,12 +19,18 @@ import com.buildplan.preview.ui.edit.HandleField
 import com.buildplan.preview.ui.edit.HandleHold
 import com.buildplan.preview.ui.edit.HandleSight
 import com.buildplan.preview.ui.edit.NumberPlace
+import com.buildplan.preview.ui.edit.PullPace
+import com.buildplan.preview.ui.edit.Tag
+import com.buildplan.preview.ui.edit.TagRule
+import com.buildplan.preview.ui.edit.Tape
 import com.buildplan.preview.ui.edit.Sight
 import com.buildplan.preview.ui.edit.apart
 import com.buildplan.preview.ui.edit.point
 import com.buildplan.preview.ui.edit.way
 import org.junit.Assert.assertEquals
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
@@ -106,13 +115,13 @@ class HouseEditPullTest {
 
     @Test fun anAlignmentCatchesAndLetsGoALittleLater() {
         val a = axis("w", 1.0, 0.0, 0.0, snaps = listOf(2.5, 4.0))
-        // 100 px a metre, 1 px a dp: 7 dp are 7 cm.
-        assertEquals(-1, AxisRule.place(a, 2.0, 0.40, 100.0, 1f, -1).snap)
+        // 100 px a metre, 1 px a dp: 8 dp are 8 cm.
+        assertEquals(-1, AxisRule.place(a, 2.0, 0.39, 100.0, 1f, -1).snap)
         val caught = AxisRule.place(a, 2.0, 0.44, 100.0, 1f, -1)
         assertEquals(0, caught.snap)
         assertEquals(2.5, caught.value, 0.0)
         assertEquals("still held", 0, AxisRule.place(a, 2.0, 0.40, 100.0, 1f, 0).snap)
-        assertEquals("gone", -1, AxisRule.place(a, 2.0, 0.38, 100.0, 1f, 0).snap)
+        assertEquals("gone", -1, AxisRule.place(a, 2.0, 0.36, 100.0, 1f, 0).snap)
         assertEquals("one beyond the limit is none", -1, AxisRule.place(axis("w", 1.0, 0.0, 0.0, max = 2.2, snaps = listOf(2.5)), 2.0, 0.5, 100.0, 1f, -1).snap)
     }
 
@@ -163,6 +172,75 @@ class HouseEditPullTest {
         // The same line named from its other end.
         val turned = handle(axis("offset", 1.0, 0.0, 0.0, min = 0.5, max = 2.8), axis("width", -1.0, 0.0, 0.0, min = 0.4, max = 9.0))
         assertEquals(wider.values().getValue("width"), pulled(turned, -1.0).values().getValue("width"), 0.011)
+    }
+
+    @Test fun anAlignmentSaysWhatItIsAndTheMagnetCanBeLetGo() {
+        val line = listOf(BundleVec3(1.0, 0.0, 2.0), BundleVec3(1.0, 3.0, 2.0))
+        val named = EditGuide(3.0, "WALL_LINE", "wall-7", line)
+        val h = handle(axis("w", 1.0, 0.0, 0.0, snaps = listOf(3.0, 4.0)).copy(guides = listOf(named)))
+        val pose = eyeOf(10.0, 20.0, 14.0)
+        val see = sight(pose)
+        val way = see.at(h.point + h.axes[0].way * 1.02)!! - see.at(h.point)!!
+        val held = hold(h, pose)
+        assertEquals("one place, one alignment", listOf(3.0, 4.0), held.ways[0].magnets.map { it.value })
+        assertTrue(held.move(way))
+        assertEquals(3.0, held.places[0].value, 0.0)
+        assertEquals(listOf(named), held.caught)
+        assertTrue(held.move(way, magnet = false))
+        assertTrue(held.caught.isEmpty())
+        assertEquals(3.02, held.places[0].value, 0.021)
+        // The right side of a window said by its width, though the alignment was given for its place.
+        val both = handle(axis("offset", 1.0, 0.0, 0.0, min = 0.0, max = 9.0).copy(guides = listOf(EditGuide(1.5, "CENTRE"))), axis("width", 1.0, 0.0, 0.0, per = -1.0, min = 0.4, max = 9.0))
+        val w = HandleHold(both, mapOf("offset" to 2.0, "width" to 1.2)::get, { it == "width" }, { 0.0 }, see, camera.eye(pose), Offset.Zero, dp).ways.single()
+        assertEquals(1.7, w.magnets.single().value, 1e-9)
+    }
+
+    @Test fun aSlowFingerByAnAlignmentGoesFineAndCatchesUpLater() {
+        val p = PullPace(1f)
+        var at = Offset.Zero
+        var ms = 1000L
+        repeat(20) { at += Offset(8f, 0f); ms += 16; p.step(at, ms, 100.0) }
+        assertEquals("carried, it keeps the finger's pace", at.x, p.way.x, 1f)
+        // 30 dp a second, an alignment near.
+        val from = p.way.x
+        repeat(60) { at += Offset(0.5f, 0f); ms += 16; p.step(at, ms, 12.0) }
+        assertTrue(p.slow)
+        assertTrue("${p.way.x - from} of 30", p.way.x - from in 9f..19f)
+        repeat(60) { at += Offset(0.5f, 0f); ms += 16; p.step(at, ms, 100.0) }
+        assertFalse("with nothing near it is not held back", p.slow)
+        repeat(30) { at += Offset(12f, 0f); ms += 16; p.step(at, ms, 100.0) }
+        assertEquals("and then it is under the finger again", at.x, p.way.x, 3f)
+    }
+
+    @Test fun aTapeGoesWithTheThingThatIsMoved() {
+        // From the wall on the left to the window's left side, 1,50 m.
+        val tape = Tape.of(EditParam("distanceStart", type = "LENGTH", value = JsonPrimitive(1.5), line = listOf(BundleVec3(0.0, 1.0, 0.0), BundleVec3(1.5, 1.0, 0.0))))!!
+        val centre = Vec3(2.1, 1.0, 0.0)
+        assertEquals(1.8, tape.moved(Vec3(0.3, 0.0, 0.0), centre, null).second, 1e-6)
+        assertEquals("the left side pulled", 1.2, tape.moved(Vec3(-0.3, 0.0, 0.0), centre, Vec3(1.5, 1.5, 0.0)).second, 1e-6)
+        assertEquals("the right side is not at its end", 1.5, tape.moved(Vec3(0.3, 0.0, 0.0), centre, Vec3(2.7, 1.0, 0.0)).second, 1e-6)
+        assertEquals("up is no way for it", 1.5, tape.moved(Vec3(0.0, 0.5, 0.0), centre, null).second, 1e-6)
+        assertEquals("the wall's end stays", tape.from, tape.moved(Vec3(0.3, 0.0, 0.0), centre, null).first.from)
+        assertNull(Tape.of(EditParam("distanceStart", type = "LENGTH", value = JsonPrimitive(1.5))))
+    }
+
+    @Test fun numbersStandBesideTheirHandlesAndNeverOnOneAnother() {
+        val window = Rect(0f, 0f, 1000f, 1500f)
+        val taken = ArrayList<Rect>()
+        repeat(12) { i ->
+            val at = Offset(300f + (i % 4) * 130f, 500f + (i / 4) * 130f)
+            TagRule.place(at, Offset(1f, 0f), Size(100f, 40f), 20f, window) { b -> taken.any { it.overlaps(b) } }?.let { taken += it }
+        }
+        assertTrue(taken.size >= 8)
+        for (i in taken.indices) for (j in 0 until i) assertFalse(taken[i].overlaps(taken[j]))
+        val tags = taken.mapIndexed { i, r -> Tag(r, "p$i", null) }
+        assertEquals("p3", TagRule.under(taken[3].center + Offset(5f, 5f), tags, 130f)!!.param)
+        assertNull(TagRule.under(Offset(10f, 10f), tags, 130f))
+        val move = handle(axis("offset", 1.0, 0.0, 0.0), axis("sill", 0.0, 1.0, 0.0), shape = "MOVE")
+        val ways = hold(move, eyeOf(0.0, 10.0, 12.0)).ways
+        assertEquals("tapes say where it stands", listOf("sill"), TagRule.ways(move, ways, tapes = true).map { it.param })
+        assertEquals(2, TagRule.ways(move, ways, tapes = false).size)
+        assertTrue(TagRule.ways(move.copy(shape = "CORNER"), ways, tapes = false).isEmpty())
     }
 
     @Test fun noTwoHandlesUnderOneFinger() {

@@ -2,6 +2,7 @@ package com.buildplan.preview.ui.edit
 
 import androidx.compose.ui.geometry.Offset
 import com.buildplan.preview.edit.EditAxis
+import com.buildplan.preview.edit.EditGuide
 import com.buildplan.preview.edit.EditHandle
 import com.buildplan.preview.math.Vec3
 import com.buildplan.preview.scene.ModelFrame
@@ -148,9 +149,11 @@ internal object AxisRule {
      * @param gain pixels a metre
      * @param dp pixels a dp
      * @param held the snap it held on to a moment ago
+     * @param magnet whether alignments catch at all
+     * @param fine the finger goes slowly by an alignment: the figures go as fine as it does
      * @param reads what is added to the value to give the figure the owner reads; that figure is the round one
      */
-    fun place(axis: EditAxis, base: Double, metres: Double, gain: Double, dp: Float, held: Int, reads: Double = 0.0): AxisPlace {
+    fun place(axis: EditAxis, base: Double, metres: Double, gain: Double, dp: Float, held: Int, reads: Double = 0.0, magnet: Boolean = true, fine: Boolean = false): AxisPlace {
         val per = axis.perMetre
         val raw = base + metres * per
         val low = minOf(axis.min, axis.max)
@@ -160,7 +163,7 @@ internal object AxisRule {
         val pxPerValue = gain / abs(per)
         var snap = -1
         var near = Double.MAX_VALUE
-        for ((i, s) in axis.snaps.withIndex()) {
+        if (magnet) for ((i, s) in axis.snaps.withIndex()) {
             if (s < low - 1e-6 || s > high + 1e-6) continue
             val away = abs(raw - s) * pxPerValue / dp
             // Once caught it lets go a little later, so it never flutters at the edge.
@@ -170,7 +173,7 @@ internal object AxisRule {
             snap >= 0 -> axis.snaps[snap]
             over != 0.0 -> inside
             else -> {
-                val step = roundStep(axis.step, pxPerValue / dp)
+                val step = roundStep(axis.step, pxPerValue / dp / if (fine) PullPace.SLOW else 1f)
                 (if (step > 0) round((inside + reads) / step) * step - reads else inside).coerceIn(low, high)
             }
         }
@@ -188,8 +191,11 @@ internal object AxisRule {
     /** A pull of [dp] past the limit: less and less, never more than [GIVE_DP]. */
     fun give(dp: Double): Double = sign(dp) * GIVE_DP * (1 - 1 / (abs(dp) * 0.5 / GIVE_DP + 1))
 
-    const val CATCH_DP = 7.0
-    const val LEAVE_DP = 11.0
+    const val CATCH_DP = 8.0
+    const val LEAVE_DP = 13.0
+
+    /** From here an alignment is near: a slow finger goes by it in small steps. */
+    const val NEAR_DP = 28.0
     const val GIVE_DP = 22.0
     private const val LEAST_STEP_DP = 0.8
     private val ROUND = intArrayOf(1, 2, 5, 10, 20, 50, 100)
@@ -197,6 +203,9 @@ internal object AxisRule {
 
 internal val EditHandle.point: Vec3 get() = ModelFrame.point(at)
 internal val EditAxis.way: Vec3 get() = ModelFrame.point(axis).normalized()
+
+/** A value worth stopping at along a way, and what it lines up with, when the engine says. */
+internal class Magnet(val value: Double, val guide: EditGuide?)
 
 /**
  * One way a handle goes. Several of the engine's axes may lie along it — the left side of a window is both where the
@@ -207,24 +216,31 @@ internal class HandleWay(val lead: EditAxis, private val base: Double, private v
     val way: Vec3 = lead.way
     val param: String get() = lead.param
     private val per = lead.perMetre
+    val magnets: List<Magnet>
 
     /** The lead's own axis, held to what every number that goes with it allows. */
-    val axis: EditAxis = run {
+    val axis: EditAxis
+
+    init {
         var low = Double.NEGATIVE_INFINITY
         var high = Double.POSITIVE_INFINITY
-        val snaps = ArrayList<Double>()
+        val found = ArrayList<Magnet>()
         for ((a, from) in all) {
             val r = a.perMetre * along(a)
             val x = (a.min - from) / r
             val y = (a.max - from) / r
             low = maxOf(low, minOf(x, y))
             high = minOf(high, maxOf(x, y))
-            a.snaps.mapTo(snaps) { base + (it - from) / r * per }
+            fun lead(v: Double) = base + (v - from) / r * per
+            a.guides.mapTo(found) { Magnet(lead(it.value), it) }
+            // The engine names an alignment twice, plainly and with what it is: the one that says what it is stays.
+            for (s in a.snaps) lead(s).let { v -> if (found.none { abs(it.value - v) < 1e-6 }) found += Magnet(v, null) }
         }
         // Where it stands now is always allowed, whatever the last tenth of a millimetre says.
         val a = base + minOf(low, 0.0) * per
         val b = base + maxOf(high, 0.0) * per
-        lead.copy(min = minOf(a, b), max = maxOf(a, b), snaps = snaps)
+        magnets = found
+        axis = lead.copy(min = minOf(a, b), max = maxOf(a, b), snaps = found.map { it.value }, guides = emptyList())
     }
 
     /** +1 or −1: the engine may name the same line by either end. */
@@ -276,12 +292,26 @@ internal class HandleHold(
     var places: List<AxisPlace> = ways.map { AxisPlace(base(it.param) ?: 0.0, 0.0, 0, -1) }
         private set
 
+    /** What the owner reads of each way now; told by whoever knows the sheet. */
+    var read: List<Reading> = emptyList()
+
+    /** The alignments it stands in now. */
+    val caught: List<EditGuide> get() = ways.indices.mapNotNull { i -> places[i].snap.takeIf { it >= 0 }?.let { ways[i].magnets[it].guide } }
+
+    /** The nearest alignment ahead or just passed, dp on the screen; none within reach, or one that holds already: far. */
+    var near = Double.MAX_VALUE
+        private set
+
     /** The finger has gone by [way] since it touched. True when a value, a limit or an alignment has changed. */
-    fun move(way: Offset): Boolean {
+    fun move(way: Offset, magnet: Boolean = true, fine: Boolean = false): Boolean {
         this.way = way
         val metres = pull.metres(way)
         val before = places
-        places = ways.mapIndexed { i, w -> AxisRule.place(w.axis, base(w.param) ?: 0.0, metres[i], pull.gain(i), dp, before[i].snap, reads(w.param)) }
+        places = ways.mapIndexed { i, w -> AxisRule.place(w.axis, base(w.param) ?: 0.0, metres[i], pull.gain(i), dp, before[i].snap, reads(w.param), magnet, fine) }
+        near = if (!magnet || ways.isEmpty() || places.any { it.snap >= 0 }) Double.MAX_VALUE else ways.indices.minOf { i ->
+            val raw = (base(ways[i].param) ?: 0.0) + metres[i] * ways[i].axis.perMetre
+            ways[i].magnets.minOfOrNull { abs(it.value - raw) * pull.gain(i) / abs(ways[i].axis.perMetre) / dp } ?: Double.MAX_VALUE
+        }
         return places.indices.any { places[it].value != before[it].value || places[it].limit != before[it].limit || places[it].snap != before[it].snap }
     }
 
@@ -298,6 +328,45 @@ internal class HandleHold(
     /** The same pull on the handle as the engine describes it now: the house changed while the finger was on its way. */
     fun onto(next: EditHandle, base: (String) -> Double?, reads: (String) -> Double = this.reads): HandleHold =
         HandleHold(next, base, sized, reads, sight, eye, stand, dp).also { it.move(way) }
+}
+
+/**
+ * The finger's way as the handle takes it. By an alignment a slow finger moves the handle at a fraction of its pace, so
+ * the place just beside it can be hit too; as soon as the finger goes on, the handle catches up with it.
+ */
+internal class PullPace(private val dp: Float) {
+    private var last = Offset.Zero
+    private var lastMs = 0L
+    private var speed = 0f
+    var way = Offset.Zero
+        private set
+    var slow = false
+        private set
+
+    /** [raw]: the finger's own way since it took the handle. [near]: dp to the nearest alignment. */
+    fun step(raw: Offset, ms: Long, near: Double): Offset {
+        val d = raw - last
+        val dt = (ms - lastMs).coerceIn(1L, 64L)
+        if (lastMs == 0L) speed = FAST_DP else speed += (d.getDistance() / dp / dt * 1000f - speed) * 0.35f
+        last = raw
+        lastMs = ms
+        slow = near < AxisRule.NEAR_DP && speed < SLOW_DP
+        if (slow) way += d * SLOW
+        else {
+            way += d
+            way += (raw - way) * (d.getDistance() / (CATCH_UP_DP * dp)).coerceAtMost(1f)
+        }
+        return way
+    }
+
+    companion object {
+        /** The share of the finger's pace a handle keeps when it goes slowly. */
+        const val SLOW = 0.35f
+        /** Slower than this, dp a second, the finger is placing, not carrying. */
+        const val SLOW_DP = 55f
+        private const val FAST_DP = 400f
+        private const val CATCH_UP_DP = 90f
+    }
 }
 
 /** How far two points of the screen are apart. */

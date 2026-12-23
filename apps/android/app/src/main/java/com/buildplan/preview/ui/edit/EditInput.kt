@@ -83,8 +83,9 @@ import kotlin.math.roundToInt
  * the one it is said in, and one that makes no sense gives way to the other ("90" is 90 cm for a window).
  */
 @Composable
-internal fun KeysPage(session: EditSession, key: String) {
-    val p = session.param(key)?.let(session::shown) ?: return
+internal fun KeysPage(session: EditSession, page: EditPage.Keys) {
+    val p = session.typing(page) ?: return
+    val key = page
     val length = p.type == "LENGTH"
     val said = EditUnit.of(p.type, p.number ?: p.min)
     var unit by remember(key) { mutableStateOf(said) }
@@ -100,7 +101,7 @@ internal fun KeysPage(session: EditSession, key: String) {
         if (text.isEmpty()) { session.home(); return true }
         val t = typed?.takeIf { it.fits } ?: return false
         session.home()
-        session.set(key, EditNumbers.json(p, t.value))
+        session.enter(page, t.value)
         return true
     }
     // The pad's own "Gotowe" closes the desk: the number is set, or the pad stays with what is wrong.
@@ -108,7 +109,7 @@ internal fun KeysPage(session: EditSession, key: String) {
     val shownUnit = typed?.unit?.takeIf { length } ?: unit
     val wrong = text.isNotEmpty() && typed?.fits != true
     Column(Modifier.fillMaxWidth().padding(top = 2.dp)) {
-        PageHead(paramWord(key, session.sheet?.kind), session::home)
+        PageHead(paramWord(p.key, session.sheet?.kind), session::home)
         Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = Space.m), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
             val old = p.number?.let { EditNumbers.digits(it, unit) } ?: "0"
             val spoken = if (text.isEmpty()) valueWord(p) else (if (minus) "\u2212" else "") + text

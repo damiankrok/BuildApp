@@ -36,7 +36,7 @@ class HouseEditWordsTest {
     }
 
     @Test fun theScreenKnowsEveryWord() {
-        val known = mapOf("kinds" to EditWords.kinds, "groups" to EditWords.groups, "params" to EditWords.params, "additions" to EditWords.additions,
+        val known = mapOf("kinds" to EditWords.kinds, "groups" to EditWords.groups, "params" to EditWords.params, "guides" to EditWords.guides, "additions" to EditWords.additions,
             "actions" to EditWords.actions, "refusals" to EditWords.refusals, "notices" to EditWords.notices)
         for ((group, map) in known) for (code in vocabulary.getValue(group).jsonArray.map { it.jsonPrimitive.content })
             assertEquals("$group.$code", R.string::class.java.getField("edit_${group}_$code").getInt(null), map[code])

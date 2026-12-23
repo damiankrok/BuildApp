@@ -102,6 +102,13 @@ internal object EditWords {
         "finish" to R.string.edit_params_finish,
         "frameColour" to R.string.edit_params_frameColour,
         "scope" to R.string.edit_params_scope,
+        "distanceStart" to R.string.edit_params_distanceStart,
+        "distanceEnd" to R.string.edit_params_distanceEnd,
+        "distanceOpening" to R.string.edit_params_distanceOpening,
+        "distanceMinX" to R.string.edit_params_distanceMinX,
+        "distanceMaxX" to R.string.edit_params_distanceMaxX,
+        "distanceMinZ" to R.string.edit_params_distanceMinZ,
+        "distanceMaxZ" to R.string.edit_params_distanceMaxZ,
     )
 
     /** By "param.option". */
@@ -153,6 +160,20 @@ internal object EditWords {
         "scope.THIS" to R.string.edit_options_scope_THIS,
         "scope.FACADE" to R.string.edit_options_scope_FACADE,
         "scope.HOUSE" to R.string.edit_options_scope_HOUSE,
+    )
+
+    val guides: Map<String, Int> = mapOf(
+        "WALL_LINE" to R.string.edit_guides_WALL_LINE,
+        "WALL_FACE" to R.string.edit_guides_WALL_FACE,
+        "OPENING_EDGE" to R.string.edit_guides_OPENING_EDGE,
+        "ROOF_EDGE" to R.string.edit_guides_ROOF_EDGE,
+        "SLAB_EDGE" to R.string.edit_guides_SLAB_EDGE,
+        "CENTRE" to R.string.edit_guides_CENTRE,
+        "SYMMETRIC" to R.string.edit_guides_SYMMETRIC,
+        "EQUAL_SPACING" to R.string.edit_guides_EQUAL_SPACING,
+        "SAME_HEIGHT" to R.string.edit_guides_SAME_HEIGHT,
+        "SAME_SIZE" to R.string.edit_guides_SAME_SIZE,
+        "RIGHT_ANGLE" to R.string.edit_guides_RIGHT_ANGLE,
     )
 
     val additions: Map<String, Int> = mapOf(
@@ -280,5 +301,6 @@ internal fun saidWord(w: EditWord): String? = when (w) {
     EditWord.Restored -> stringResource(R.string.house_edit_restored)
     EditWord.Failed -> stringResource(R.string.house_edit_failed)
     EditWord.NotEditable -> stringResource(R.string.house_edit_not_editable)
+    is EditWord.Magnet -> stringResource(if (w.on) R.string.house_edit_magnet_on else R.string.house_edit_magnet_off)
     EditWord.NothingHere -> stringResource(R.string.house_edit_nothing_here)
 }

@@ -338,6 +338,45 @@ class HouseEditSessionTest {
         assertEquals("+35 cm", session.reading("push", 0.35).said.replace('\u00A0', ' '))
     }
 
+    @Test fun aNumberTappedOnTheHouseIsTypedForThatEnd() {
+        engine.sheets["wall"] = engine.sheets.getValue("wall").copy(handles = listOf(ScriptedEditor.side("end", "offsetEnd", min = -2.0, max = 3.0)))
+        session.choose("wall")
+        session.type("offsetEnd", "end")
+        val page = session.page as EditPage.Keys
+        val p = session.typing(page)!!
+        assertEquals("length", p.key)
+        assertEquals(8.0, p.number!!, 1e-9)
+        assertEquals(6.0, p.min!!, 1e-9)
+        assertEquals(11.0, p.max!!, 1e-9)
+        session.home()
+        session.enter(page, 8.6)
+        assertEquals(0.6, engine.done.single().values!!.getValue("offsetEnd").jsonPrimitive.double, 1e-9)
+        session.type("length")
+        session.enter(session.page as EditPage.Keys, 7.25)
+        assertEquals(7.25, engine.done.last().values!!.getValue("length").jsonPrimitive.double, 1e-9)
+    }
+
+    @Test fun theNumberStaysAMomentAndTheMagnetIsRemembered() {
+        var kept: Boolean? = null
+        val s = EditSession(engine, scope, { emptyList() }, Dispatchers.Unconfined, magnet = false, onMagnet = { kept = it })
+        engine.sheets["window"] = engine.sheets.getValue("window").let { w -> w.copy(handles = listOf(w.handles[0].copy(axes = listOf(w.handles[0].axes[0].copy(guides = listOf(EditGuide(1.7, "CENTRE", "door"))))))) }
+        s.choose("window")
+        s.grab("right", at, Offset.Zero, sight, Vec3(0.0, 0.0, 10.0), 1f)
+        s.pull(at + Offset(47f, 0f))
+        assertTrue(s.caught.isEmpty())
+        s.cancelPull()
+        s.attract(true)
+        assertEquals(true, kept)
+        s.grab("right", at, Offset.Zero, sight, Vec3(0.0, 0.0, 10.0), 1f)
+        assertEquals(PullTick.CAUGHT, s.pull(at + Offset(47f, 0f)))
+        assertEquals("CENTRE", s.caught.single().code)
+        s.letGo()
+        assertTrue(s.caught.isEmpty())
+        assertEquals("1,70 m", s.riding!!.read.single().said.replace('\u00A0', ' '))
+        s.rodeOut(s.riding!!)
+        assertNull(s.riding)
+    }
+
     @Test fun theSameThingByAnotherOfItsPartsIsNotOfferedAgain() {
         val dormer = EditSheet("front", "DORMER", params = listOf(ScriptedEditor.length("width", 3.0)))
         engine.sheets["front"] = dormer

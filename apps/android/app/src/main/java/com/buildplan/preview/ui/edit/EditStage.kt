@@ -2,6 +2,7 @@ package com.buildplan.preview.ui.edit
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
@@ -55,6 +56,7 @@ import com.buildplan.preview.edit.EditHandle
 import com.buildplan.preview.edit.EditSheet
 import com.buildplan.preview.math.Bounds
 import com.buildplan.preview.math.Vec3
+import com.buildplan.preview.scene.ModelFrame
 import com.buildplan.preview.scene.ModelScene
 import com.buildplan.preview.ui.ElementOutline
 import com.buildplan.preview.ui.ElementOutlineOverlay
@@ -90,6 +92,19 @@ internal class HandleStage {
     var behind: BooleanArray by mutableStateOf(BooleanArray(0))
     /** Grows when the handles have been placed anew with the camera at rest. */
     var rested by mutableIntStateOf(0)
+
+    /** The numbers as they were last drawn. */
+    val tags = ArrayList<Tag>()
+    /** The camera stands still: the numbers come up on the house. */
+    var still by mutableStateOf(false)
+
+    /** The number under a finger. A handle's own middle is the handle's, whatever lies over it. */
+    fun tagAt(p: Offset, dp: Float): Tag? {
+        val tag = TagRule.under(p, tags, 44f * dp) ?: return null
+        if (tag.box.contains(p)) return tag
+        val handle = field.under(p, 27f * dp) { false }
+        return if (handle >= 0) null else tag
+    }
 
     class Holder { var a = FloatArray(0) }
 
@@ -204,25 +219,36 @@ internal fun EditStage(model: PreviewViewModel, scene: ModelScene, edit: HouseEd
     val sceneNow by rememberUpdatedState(scene)
     LaunchedEffect(handles, scene, model.viewer) {
         stage.behind = BooleanArray(handles.size)
+        stage.still = false
         if (handles.isEmpty()) return@LaunchedEffect
         val points = handles.map { it.point }
         while (true) {
             // Looked at now and then while the camera moves, not in each of its frames.
             var eye = model.outlineEye()
             do { val before = eye; delay(REST_MS); eye = model.outlineEye() } while (eye != before)
+            stage.still = true
             val shown = model.viewer.visibleObjectIds(sceneNow).mapNotNull { sceneNow.objectById(it) }.filter { it.hasGeometry && it.kind != "room" }
             stage.behind = withContext(Dispatchers.Default) { HandleSight.behind(eye, points, shown) }
             stage.rested++
             snapshotFlow { model.outlineEye() }.first { it != eye }
+            stage.still = false
         }
     }
 
     val kind = session.sheet?.kind
     val labels = (handles.flatMap { it.axes }.map { it.param } + listOf("length", "width")).distinct().associateWith { paramWord(it, kind) }
+    val guides = EditWords.guides.mapValues { stringResource(it.value) }
+    // The last number stays where the finger left it for a moment, to be touched and typed.
+    val riding = session.riding
+    LaunchedEffect(riding) { riding?.let { delay(RIDE_MS); session.rodeOut(it) } }
+    for (t in session.caught.mapNotNull { it.target }.filter { it != chosen }.distinct().take(2)) key(t) { GuideOutline(model, scene, t, strength) }
+    val tagsIn = animateFloatAsState(if (stage.still && session.hold == null && session.page == EditPage.Sheet) 1f else 0f, if (stage.still) motion.enter() else motion.quickExit(), label = "tags")
     val least = stringResource(R.string.house_edit_least)
     val most = stringResource(R.string.house_edit_most)
     val measurer = rememberTextMeasurer(cacheSize = 4)
-    val number = remember(measurer, labels, least, most) { LiveNumber(measurer, labels, session::reading, least, most) }
+    val number = remember(measurer, labels, guides, least, most) { LiveNumber(measurer, labels, guides, least, most) }
+    val numbers = remember(session.sheet, measurer) { HouseNumbers(measurer, session) }
+    val tagStyle = MaterialTheme.typography.labelLarge.copy(color = Color.White)
     val small = MaterialTheme.typography.labelMedium.copy(color = Color.White.copy(alpha = 0.82f))
     val path = remember { Path() }
     Canvas(Modifier.fillMaxSize()) {
@@ -245,15 +271,17 @@ internal fun EditStage(model: PreviewViewModel, scene: ModelScene, edit: HouseEd
         stage.lay(session.handles, projection, window, Sizes.touch.toPx(), moved, at, pull?.stand ?: Offset.Zero)
         val f = stage.field
         if (hold != null) drawAlignment(hold, session.sheet, projection, alpha)
+        stage.tags.clear()
+        // The tapes lie under the handles, their numbers and the handles' own over them.
+        numbers.run { drawTapes(stage, projection, window, tagStyle, hold ?: session.settling, if (hold != null || session.settling != null) alpha else alpha * tagsIn.value) }
         for (i in 0 until f.count) {
             if (!f.seen[i] || i == moved) continue
             val hidden = stage.behind.getOrElse(i) { false }
             drawHandle(session.handles[i].shape, stage, i, if (hold != null) 0.28f * alpha else if (hidden) 0.34f * alpha else alpha, false)
         }
         if (moved in 0 until f.count && f.seen[moved]) drawHandle(session.handles[moved].shape, stage, moved, alpha, true)
-        if (hold != null && moved in 0 until f.count) with(number) {
-            drawNumber(hold, session.finger, session.blocked, small, window)
-        }
+        numbers.run { drawTags(stage, window, tagStyle, riding = session.riding?.handle?.key, alpha = alpha * tagsIn.value) }
+        (hold ?: session.riding)?.let { with(number) { drawNumber(it, session.finger, hold != null && session.blocked, small, window, stage) } }
     }
 
     if (model.touchExploration) SpokenHandles(session, stage)
@@ -306,7 +334,9 @@ private fun DrawScope.drawAlignment(hold: HandleHold, sheet: EditSheet?, project
         val along = if (abs(axis.y) < 0.5) Vec3.UP
             else (hold.ways.firstOrNull { abs(it.way.y) < 0.5 }?.way ?: sheet?.handles?.firstNotNullOfOrNull { h -> h.axes.firstOrNull { abs(it.way.y) < 0.5 }?.way }) ?: Vec3(1.0, 0.0, 0.0)
         val p = hold.point
-        projection.project(p - along * ALIGNED_M, {}) { ax, ay -> projection.project(p + along * ALIGNED_M, {}) { bx, by ->
+        // The engine's own line where it gives one; else the plain level or plumb through the handle.
+        val line = hold.ways[i].magnets[place.snap].guide?.line?.takeIf { it.size == 2 }
+        projection.project(line?.get(0)?.let(ModelFrame::point) ?: (p - along * ALIGNED_M), {}) { ax, ay -> projection.project(line?.get(1)?.let(ModelFrame::point) ?: (p + along * ALIGNED_M), {}) { bx, by ->
             drawLine(INK, Offset(ax, ay), Offset(bx, by), 2.6.dp.toPx(), alpha = 0.4f * alpha)
             drawLine(MINT, Offset(ax, ay), Offset(bx, by), 1.dp.toPx(), alpha = 0.95f * alpha)
         } }
@@ -365,21 +395,22 @@ private fun DrawScope.chevron(tip: Offset, way: Offset, size: Float, width: Floa
 
 /** The number beside the finger. Its words are laid out when they change, not when it moves. */
 private class LiveNumber(
-    private val measurer: TextMeasurer, private val labels: Map<String, String>, private val reading: (String, Double) -> Reading,
+    private val measurer: TextMeasurer, private val labels: Map<String, String>, private val guides: Map<String, String>,
     private val least: String, private val most: String,
 ) {
     private var said: List<AxisPlace>? = null
     private var figures: List<Pair<TextLayoutResult, TextLayoutResult?>> = emptyList()
 
-    fun DrawScope.drawNumber(hold: HandleHold, finger: Offset, blocked: Boolean, small: TextStyle, window: Rect) {
+    fun DrawScope.drawNumber(hold: HandleHold, finger: Offset, blocked: Boolean, small: TextStyle, window: Rect, stage: HandleStage) {
         if (said !== hold.places) {
             said = hold.places
             val axes = hold.ways
             figures = axes.mapIndexed { i, a ->
                 val p = hold.places[i]
                 val edge = when (p.limit) { 1 -> most; -1 -> least; else -> null }
-                val r = reading(a.param, p.value)
-                val under = listOfNotNull(if (axes.size > 1) labels[r.param] else null, edge).joinToString(", ")
+                val r = hold.read.getOrNull(i) ?: return
+                val line = p.snap.takeIf { it >= 0 }?.let { a.magnets[it].guide }?.let { guides[it.code] }
+                val under = listOfNotNull(if (axes.size > 1) labels[r.param] else null, edge, line).joinToString(", ")
                 measurer.measure(r.said, Measure.inline.copy(color = Color.White, fontSize = Measure.inline.fontSize * 1.1f), maxLines = 1, softWrap = false) to
                     under.takeIf { it.isNotEmpty() }?.let { measurer.measure(it, small, maxLines = 1, softWrap = false) }
             }
@@ -394,8 +425,10 @@ private class LiveNumber(
         drawRoundRect(INK, at, Size(w, h), CornerRadius(minOf(h / 2, 17.dp.toPx())), alpha = 0.94f)
         drawRoundRect(if (blocked || hold.places.any { it.limit != 0 }) WARN else MINT, at, Size(w, h), CornerRadius(minOf(h / 2, 17.dp.toPx())), style = Stroke(1.4.dp.toPx()))
         var x = at.x + pad
+        var k = 0
         for ((a, b) in figures) {
             val wide = maxOf(a.size.width, b?.size?.width ?: 0)
+            stage.tags += Tag(Rect(x - gap / 2, at.y, x + wide + gap / 2, at.y + h), hold.ways[k++].param, hold.handle.key)
             val top = at.y + (h - a.size.height - (b?.size?.height ?: 0)) / 2
             drawText(a, topLeft = Offset(x + (wide - a.size.width) / 2f, top))
             b?.let { drawText(it, topLeft = Offset(x + (wide - it.size.width) / 2f, top + a.size.height)) }
@@ -404,12 +437,102 @@ private class LiveNumber(
     }
 }
 
+/** The numbers that stand on the house while nothing is pulled: beside each handle, and on the tapes to the walls about it. */
+private class HouseNumbers(private val measurer: TextMeasurer, private val session: EditSession) {
+    private val sheet = session.sheet
+    private val tapes = sheet?.params.orEmpty().filter { TagRule.isDistance(it.key) }.mapNotNull(Tape::of)
+    private val ways = sheet?.handles.orEmpty().associateWith { h -> TagRule.ways(h, session.waysOf(h), tapes.isNotEmpty()) }
+    private val centre: Vec3? = sheet?.handles?.takeIf { it.isNotEmpty() }?.let { all -> all.map { it.point }.reduce(Vec3::plus) * (1.0 / all.size) }
+    private val texts = HashMap<String, TextLayoutResult>()
+
+    private fun text(words: String, style: TextStyle): TextLayoutResult {
+        if (texts.size > 80) texts.clear()
+        return texts.getOrPut(words) { measurer.measure(words, style, maxLines = 1, softWrap = false) }
+    }
+
+    private fun DrawScope.boxOf(t: TextLayoutResult) = Size(t.size.width + 16.dp.toPx(), t.size.height + 7.dp.toPx())
+
+    /** Nothing lies on another number nor on a handle. */
+    private fun DrawScope.taken(stage: HandleStage, box: Rect): Boolean {
+        for (t in stage.tags) if (t.box.inflate(3.dp.toPx()).overlaps(box)) return true
+        val near = box.inflate(15.dp.toPx())
+        for (i in 0 until stage.field.count) if (stage.field.seen[i] && near.contains(Offset(stage.field.x[i], stage.field.y[i]))) return true
+        return false
+    }
+
+    private fun DrawScope.tag(box: Rect, text: TextLayoutResult, alpha: Float) {
+        val round = CornerRadius(box.height / 2)
+        drawRoundRect(INK, box.topLeft, box.size, round, alpha = 0.86f * alpha)
+        drawRoundRect(Color.White, box.topLeft, box.size, round, alpha = 0.3f * alpha, style = Stroke(1.dp.toPx()))
+        drawText(text, topLeft = Offset(box.left + (box.width - text.size.width) / 2, box.top + (box.height - text.size.height) / 2), alpha = alpha)
+    }
+
+    fun DrawScope.drawTapes(stage: HandleStage, projection: SceneProjection, window: Rect, style: TextStyle, pull: HandleHold?, alpha: Float) {
+        if (alpha <= 0.01f || centre == null) return
+        for (tape in tapes) {
+            val (t, value) = if (pull == null) tape to session.now(tape.param)
+                else tape.moved(pull.point - pull.handle.point, centre, pull.handle.point.takeIf { pull.handle.shape != "MOVE" })
+            if (t.length < 0.02) continue
+            projection.project(t.from, {}) { ax, ay -> projection.project(t.to, {}) { bx, by ->
+                val a = Offset(ax, ay)
+                val b = Offset(bx, by)
+                val long = apart(a, b)
+                if (long > 14.dp.toPx()) {
+                    val w = (b - a) / long
+                    val tick = Offset(-w.y, w.x) * 6.dp.toPx()
+                    // A tape between two short stops, dark under light so it is read over any wall.
+                    for (pass in 0..1) {
+                        val c = if (pass == 0) INK else Color.White
+                        val wide = (if (pass == 0) 3.6f else 1.5f).dp.toPx()
+                        val strong = if (pass == 0) 0.6f * alpha else alpha
+                        drawLine(c, a, b, wide, StrokeCap.Round, alpha = strong)
+                        drawLine(c, a - tick, a + tick, wide, StrokeCap.Round, alpha = strong)
+                        drawLine(c, b - tick, b + tick, wide, StrokeCap.Round, alpha = strong)
+                    }
+                    val words = text(EditNumbers.say("LENGTH", value.coerceAtLeast(0.0)), style)
+                    TagRule.onTape(a, b, boxOf(words), window) { taken(stage, it) }?.let { box ->
+                        tag(box, words, alpha)
+                        if (pull == null) stage.tags += Tag(box, tape.param, null)
+                    }
+                }
+            } }
+        }
+    }
+
+    fun DrawScope.drawTags(stage: HandleStage, window: Rect, style: TextStyle, riding: String?, alpha: Float) {
+        if (alpha <= 0.01f) return
+        val f = stage.field
+        val clear = 19.dp.toPx()
+        for ((h, own) in ways) {
+            val i = stage.index(h.key)
+            if (i !in 0 until f.count || !f.seen[i] || h.key == riding) continue
+            // What the house hides says nothing: its number would hang on the wall before it.
+            if (stage.behind.getOrElse(i) { false }) continue
+            for (w in own) {
+                val words = text(session.reading(w.param, session.now(w.param)).said, style)
+                val box = TagRule.place(Offset(f.x[i], f.y[i]), Offset(f.outX[i], f.outY[i]), boxOf(words), clear, window) { taken(stage, it) } ?: continue
+                tag(box, words, alpha)
+                stage.tags += Tag(box, w.param, h.key)
+            }
+        }
+    }
+}
+
+/** What a handle has fallen in line with, picked out quietly. */
+@Composable
+private fun GuideOutline(model: PreviewViewModel, scene: ModelScene, id: String, strength: () -> Float) {
+    var outline by remember(scene, id) { mutableStateOf<ElementOutline?>(null) }
+    LaunchedEffect(scene, id) { outline = withContext(Dispatchers.Default) { outlineOf(id, scene) } }
+    outline?.let { ElementOutlineOverlay(model, it) { strength() * 0.5f } }
+}
+
 /** The handles for whoever hears them: each a thing to adjust, where it stands. */
 @Composable
 private fun SpokenHandles(session: EditSession, stage: HandleStage) {
     val density = LocalDensity.current
     val less = stringResource(R.string.house_edit_less)
     val more = stringResource(R.string.house_edit_greater)
+    val type = stringResource(R.string.house_edit_type)
     stage.rested
     for (h in session.handles) for ((k, a) in session.waysOf(h).withIndex()) key(h.key, a.param) {
         val value = session.now(a.param)
@@ -431,6 +554,7 @@ private fun SpokenHandles(session: EditSession, stage: HandleStage) {
                 customActions = listOf(
                     CustomAccessibilityAction(less.format(name)) { session.nudge(h.key, a.param, false); true },
                     CustomAccessibilityAction(more.format(name)) { session.nudge(h.key, a.param, true); true },
+                    CustomAccessibilityAction(type) { session.type(a.param, h.key); true },
                 )
             },
         )
@@ -443,6 +567,9 @@ private val WARN = Color(0xffffb59f)
 
 /** The camera has come to rest when it has not moved for this long. */
 private const val REST_MS = 90L
+
+/** How long the last number waits to be touched. */
+private const val RIDE_MS = 3_200L
 
 /** Half the length of an alignment line. */
 private const val ALIGNED_M = 7.0

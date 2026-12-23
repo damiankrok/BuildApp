@@ -22,7 +22,9 @@ import kotlinx.coroutines.CoroutineScope
 
 /** One visit to the house editor as the view model keeps it: what is in hand, and where its handles are drawn. */
 internal class HouseEdit(editor: HouseEditor, scope: CoroutineScope, private val model: PreviewViewModel) {
-    val session = EditSession(editor, scope, hostsOf = { id -> model.scene?.let { EditPick.hosts(id, it) }.orEmpty() })
+    private val kept = model.getApplication<android.app.Application>().getSharedPreferences("house_edit", android.content.Context.MODE_PRIVATE)
+    val session = EditSession(editor, scope, hostsOf = { id -> model.scene?.let { EditPick.hosts(id, it) }.orEmpty() },
+        magnet = kept.getBoolean(MAGNET, true), onMagnet = { kept.edit().putBoolean(MAGNET, it).apply() })
     val stage = HandleStage()
 
     /** The renderer has said what is under the finger: an element is taken in hand, or a place is chosen on it. */
@@ -78,6 +80,8 @@ internal class HouseEdit(editor: HouseEditor, scope: CoroutineScope, private val
         for (c in o.bounds.corners()) projection.project(c, { return null }) { x, y -> l = minOf(l, x); r = maxOf(r, x); t = minOf(t, y); b = maxOf(b, y) }
         return Rect(l, t, r, b)
     }
+
+    private companion object { const val MAGNET = "magnet" }
 }
 
 /**
@@ -92,7 +96,10 @@ internal fun Modifier.editTouch(model: PreviewViewModel, haptics: HapticFeedback
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             if (down.isConsumed) return@awaitEachGesture
-            val key = edit.stage.under(down.position, REACH.toPx()) ?: return@awaitEachGesture
+            // A number on the house is typed when it is tapped, and carries its handle when it is pulled.
+            val tag = edit.stage.tagAt(down.position, density)
+            val key = if (tag != null) tag.handle else edit.stage.under(down.position, REACH.toPx())
+            if (tag == null && key == null) return@awaitEachGesture
             down.consume()
             // The camera stands still from here on: a handle under a moving house could not be aimed.
             model.onGestureStart(System.currentTimeMillis())
@@ -106,19 +113,23 @@ internal fun Modifier.editTouch(model: PreviewViewModel, haptics: HapticFeedback
                 event.changes.forEach { it.consume() }
                 if (lost) { session.cancelPull(); break }
                 val now = change!!
-                if (!held && (now.position - down.position).getDistance() > viewConfiguration.touchSlop) {
+                if (!held && key != null && (now.position - down.position).getDistance() > viewConfiguration.touchSlop) {
                     val stand = edit.stage.standOf(key) ?: break
                     val projection = model.statisticsProjection(size.width, size.height)
                     held = session.grab(key, now.position, stand, { p -> projection.project<Offset?>(p, { null }) { x, y -> Offset(x, y) } }, model.outlineEye(), density)
                     if (!held) break
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 }
-                if (held && session.pull(now.position) != PullTick.NONE) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                if (held && session.pull(now.position, now.uptimeMillis) != PullTick.NONE) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 if (!now.pressed) {
                     if (held) {
                         session.letGo()
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    } else onTap(now.position)
+                    } else if (tag == null) onTap(now.position)
+                    else if ((now.position - down.position).getDistance() <= viewConfiguration.touchSlop) {
+                        session.type(tag.param, tag.handle)
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
                     break
                 }
             }

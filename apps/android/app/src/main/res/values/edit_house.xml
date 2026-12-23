@@ -89,6 +89,26 @@
     <string name="edit_params_finish">Materiał</string>
     <string name="edit_params_frameColour">Kolor ramy</string>
     <string name="edit_params_scope">Pomaluj tak samo</string>
+    <string name="edit_params_distanceStart">Do ściany z jednej strony</string>
+    <string name="edit_params_distanceEnd">Do ściany z drugiej strony</string>
+    <string name="edit_params_distanceOpening">Do sąsiedniego okna</string>
+    <string name="edit_params_distanceMinX">Odstęp z lewej</string>
+    <string name="edit_params_distanceMaxX">Odstęp z prawej</string>
+    <string name="edit_params_distanceMinZ">Odstęp z przodu</string>
+    <string name="edit_params_distanceMaxZ">Odstęp z tyłu</string>
+
+    <!-- guides: what a handle has fallen in line with, one or two words beside the number -->
+    <string name="edit_guides_WALL_LINE">w linii ze ścianą</string>
+    <string name="edit_guides_WALL_FACE">równo ze ścianą</string>
+    <string name="edit_guides_OPENING_EDGE">w linii z oknem</string>
+    <string name="edit_guides_ROOF_EDGE">w linii z dachem</string>
+    <string name="edit_guides_SLAB_EDGE">w linii ze stropem</string>
+    <string name="edit_guides_CENTRE">na środku</string>
+    <string name="edit_guides_SYMMETRIC">symetrycznie</string>
+    <string name="edit_guides_EQUAL_SPACING">równy odstęp</string>
+    <string name="edit_guides_SAME_HEIGHT">ta sama wysokość</string>
+    <string name="edit_guides_SAME_SIZE">ten sam wymiar</string>
+    <string name="edit_guides_RIGHT_ANGLE">kąt prosty</string>
 
     <!-- options -->
     <string name="edit_options_module_WINDOW_FIXED">Stałe</string>
@@ -239,6 +259,9 @@
     <string name="house_edit_greater">Więcej: %1$s</string>
     <string name="house_edit_type">Wpisz wartość</string>
     <string name="house_edit_unknown">nie podano</string>
+    <string name="house_edit_magnet">Przyciąganie</string>
+    <string name="house_edit_magnet_on">Przyciąganie włączone: uchwyty łapią linie i środki.</string>
+    <string name="house_edit_magnet_off">Przyciąganie wyłączone.</string>
     <string name="house_edit_yes">tak</string>
     <string name="house_edit_no">nie</string>
     <string name="house_edit_least">najmniej</string>

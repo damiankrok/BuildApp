@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -109,6 +110,7 @@ import com.buildplan.preview.ui.glassInk
 import com.buildplan.preview.ui.glassLine
 import com.buildplan.preview.ui.glassMuted
 import com.buildplan.preview.ui.glassOnAction
+import com.buildplan.preview.ui.glassWash
 import com.buildplan.preview.ui.lerp
 import com.buildplan.preview.ui.smoothstep
 import com.buildplan.preview.ui.storeyText
@@ -213,7 +215,7 @@ private fun EditPages(session: EditSession, scene: ModelScene, ready: Boolean, o
             k == PageKind.PULL -> PullLine(session)
             p is EditPage.Add -> AddPage(session, p)
             p is EditPage.Place -> PlacePage(session, p, onMiddle)
-            p is EditPage.Keys -> KeysPage(session, p.param)
+            p is EditPage.Keys -> KeysPage(session, p)
             p is EditPage.Colour -> ColourPage(session, p.param)
             p is EditPage.Goes -> GoesPage(session, p, scene)
             else -> SheetPage(session, scene, ready, onDone, onAgain)
@@ -228,13 +230,14 @@ private fun PullLine(session: EditSession) {
     var last by remember { mutableStateOf(session.hold) }
     session.hold?.let { last = it }
     val hold = last ?: return
-    val values by remember(hold) { derivedStateOf { session.pulse; hold.places.map { it.value } } }
+    val read by remember(hold) { derivedStateOf { session.pulse; hold.read } }
+    val line = session.caught.firstNotNullOfOrNull { EditWords.guides[it.code] }?.let { stringResource(it) }
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 18.dp, vertical = Space.s), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
-        for ((i, a) in hold.ways.withIndex()) {
-            val r = session.reading(a.param, values[i])
+        for (r in read) {
             Text(paramWord(r.param, session.sheet?.kind), Modifier.weight(1f, fill = false), color = glassMuted(), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(r.said, color = glassInk(), style = Measure.inline, maxLines = 1, softWrap = false)
         }
+        if (line != null) Text(line, Modifier.weight(1f, fill = false), color = glassAccent(), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -359,10 +362,11 @@ private fun Tool(icon: ImageVector, label: String, brief: Boolean, action: () ->
 /** Back and forth, something new, and the way out: always there, never scrolled away. */
 @Composable
 private fun Foot(session: EditSession, ready: Boolean, onDone: () -> Unit) {
-    val narrow = LocalDensity.current.fontScale > 1.15f
+    val narrow = LocalDensity.current.fontScale > 1.15f || LocalConfiguration.current.screenWidthDp < 400
     Row(Modifier.fillMaxWidth().padding(start = Space.s, end = 10.dp, top = Space.xs), verticalAlignment = Alignment.CenterVertically) {
         FootIcon(EditIcons.undo, stringResource(R.string.house_edit_undo), session.canUndo) { session.undo() }
         FootIcon(EditIcons.redo, stringResource(R.string.house_edit_redo), session.canRedo) { session.redo() }
+        MagnetSwitch(session.magnet, session::attract)
         Spacer(Modifier.weight(1f))
         val add = stringResource(R.string.house_edit_add)
         if (ready) Row(Modifier.heightIn(min = Sizes.touch).widthIn(min = Sizes.touch).clip(RoundedCornerShape(16.dp)).background(glassFill())
@@ -380,6 +384,17 @@ private fun Foot(session: EditSession, ready: Boolean, onDone: () -> Unit) {
 private fun FootIcon(icon: ImageVector, label: String, enabled: Boolean, action: () -> Unit) {
     Box(Modifier.size(Sizes.touch).clip(CircleShape).clickable(enabled = enabled, role = Role.Button, onClick = action).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
         Icon(icon, null, tint = glassInk().copy(alpha = if (enabled) 1f else 0.32f), modifier = Modifier.size(24.dp))
+    }
+}
+
+/** "Przyciąganie": on it is lit and whole, off it is struck through. */
+@Composable
+private fun MagnetSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
+    val label = stringResource(R.string.house_edit_magnet)
+    Box(Modifier.size(Sizes.touch).clip(CircleShape).toggleable(on, role = Role.Switch, onValueChange = onChange).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+        Box(Modifier.size(38.dp).background(if (on) glassWash() else androidx.compose.ui.graphics.Color.Transparent, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(if (on) EditIcons.magnet else EditIcons.magnetOff, null, tint = if (on) glassAccent() else glassMuted(), modifier = Modifier.size(23.dp))
+        }
     }
 }
 

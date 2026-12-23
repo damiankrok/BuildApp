@@ -202,5 +202,14 @@ internal object EditIcons {
     val split: ImageVector by lazy { ShellIcons.outline("EditSplit") { moveTo(3.5f, 8f); lineTo(9f, 8f); lineTo(9f, 16f); lineTo(3.5f, 16f); moveTo(20.5f, 8f); lineTo(15f, 8f); lineTo(15f, 16f); lineTo(20.5f, 16f); moveTo(12f, 3.5f); lineTo(12f, 6.5f); moveTo(12f, 10.5f); lineTo(12f, 13.5f); moveTo(12f, 17.5f); lineTo(12f, 20.5f) } }
     val mirror: ImageVector by lazy { ShellIcons.outline("EditMirror") { moveTo(9f, 6f); lineTo(9f, 18f); lineTo(3f, 18f); close(); moveTo(15f, 6f); lineTo(15f, 18f); lineTo(21f, 18f); close(); moveTo(12f, 3.5f); lineTo(12f, 20.5f) } }
     val pencil: ImageVector by lazy { ShellIcons.outline("EditPencil") { moveTo(4.5f, 19.5f); lineTo(5.5f, 15f); lineTo(16f, 4.5f); lineTo(19.5f, 8f); lineTo(9f, 18.5f); close(); moveTo(13.5f, 7f); lineTo(17f, 10.5f) } }
+    private fun androidx.compose.ui.graphics.vector.PathBuilder.horseshoe() {
+        moveTo(5f, 4f); lineTo(9.5f, 4f); lineTo(9.5f, 12f)
+        curveTo(9.5f, 15.4f, 14.5f, 15.4f, 14.5f, 12f)
+        lineTo(14.5f, 4f); lineTo(19f, 4f); lineTo(19f, 12f)
+        curveTo(19f, 22f, 5f, 22f, 5f, 12f); close()
+        moveTo(5f, 8f); lineTo(9.5f, 8f); moveTo(14.5f, 8f); lineTo(19f, 8f)
+    }
+    val magnet: ImageVector by lazy { ShellIcons.outline("EditMagnet") { horseshoe() } }
+    val magnetOff: ImageVector by lazy { ShellIcons.outline("EditMagnetOff") { horseshoe(); moveTo(3f, 3.5f); lineTo(21f, 21f) } }
     val restore: ImageVector by lazy { ShellIcons.outline("EditRestore") { moveTo(4.5f, 4.5f); lineTo(4.5f, 9.5f); lineTo(9.5f, 9.5f); moveTo(4.5f, 9.5f); curveTo(6f, 6.5f, 8.8f, 4.5f, 12f, 4.5f); curveTo(16.2f, 4.5f, 19.5f, 7.8f, 19.5f, 12f); curveTo(19.5f, 16.2f, 16.2f, 19.5f, 12f, 19.5f); curveTo(8.9f, 19.5f, 6.2f, 17.6f, 5.1f, 14.9f) } }
 }
