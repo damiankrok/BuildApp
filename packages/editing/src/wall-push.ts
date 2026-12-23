@@ -6,7 +6,7 @@
  * that line moved; what is fixed to the wall from outside goes along. The roof comes after, through `RoofFollow`. The
  * result closes as the house closed before, or the push is refused.
  */
-import { polygonIsSimple, type Assembly, type CanonicalBuildingModel, type LinearSolid, type Opening, type Railing, type SurfaceRegion, type Vec2, type Wall, type WallEnd } from '@buildapp/model'
+import { nominalExtent, polygonIsSimple, wallPhysicalFootprint, type Assembly, type CanonicalBuildingModel, type LinearSolid, type Opening, type Railing, type SurfaceRegion, type Vec2, type Wall, type WallEnd } from '@buildapp/model'
 import type { EditResult, WallShift } from './editor.js'
 import { freshId } from './ids.js'
 import { alongOf, cleaned, crossOf, dotOf, edgesMoved, lineOfWall, movedBy, near, outOf, pointAt, isRightAngled, rectIn, rectMoved, rectPolygon, regionArea, regionsWhere, tidy, touchesItself, type Line, type Run } from './plan.js'
@@ -605,13 +605,25 @@ function besideMoved(model: CanonicalBuildingModel, line: Line, runs: readonly R
     const s = p.map((q) => outOf(line, q))
     return { t0: Math.min(...t), t1: Math.max(...t), s0: Math.min(...s), s1: Math.max(...s) }
   }
-  const ground = <T extends { id: string; polygon: Vec2[] }>(list: readonly T[]): T[] =>
+  // in front of this wall alone it goes along whole; one that runs on past the wall, lies behind its line and ends on it, or
+  // stands against another wall too gives only its edge there
+  const whole = (levelId: string, p: readonly Vec2[]): boolean => {
+    const r = boxIn(p)
+    if (r.s0 <= -0.1 || partly(r, 0.9)) return false
+    return !model.walls.some((w) => {
+      if (w.levelId !== levelId) return false
+      const x = boxIn(wallPhysicalFootprint(w, nominalExtent(w)))
+      const across = Math.min(x.s1, r.s1) - Math.max(x.s0, r.s0)
+      const along = Math.min(x.t1, r.t1) - Math.max(x.t0, r.t0)
+      return (across > 0.3 && along > -0.1) || (along > 0.3 && across > -0.1 && x.s1 > r.s1)
+    })
+  }
+  const ground = <T extends { id: string; levelId: string; polygon: Vec2[] }>(list: readonly T[]): T[] =>
     list.map((t) => {
       const p = edgesMoved(t.polygon, line, runs, -0.1, 0.1, d, () => false)
       if (!p) return t
       carried.add(t.id)
-      // in front of this wall alone it goes along whole; one that runs on past the wall gives only its edge here
-      return { ...t, polygon: partly(boxIn(t.polygon), 0.9) ? p : t.polygon.map((q) => movedBy(q, by)) }
+      return { ...t, polygon: whole(t.levelId, t.polygon) ? t.polygon.map((q) => movedBy(q, by)) : p }
     })
   m = { ...m, terraces: ground(m.terraces) }
   const platforms = m.platforms.map((t) => {
@@ -635,7 +647,7 @@ function besideMoved(model: CanonicalBuildingModel, line: Line, runs: readonly R
   const railings: Railing[] = m.railings.map((r) => {
     if (r.hostId === undefined || !carried.has(r.hostId)) return r
     const host = model.terraces.find((t) => t.id === r.hostId)
-    if (!host || !partly(boxIn(host.polygon), 0.9)) return { ...r, start: movedBy(r.start, by), end: movedBy(r.end, by), ...(r.path ? { path: r.path.map((q) => movedBy(q, by)) } : {}) }
+    if (!host || whole(host.levelId, host.polygon)) return { ...r, start: movedBy(r.start, by), end: movedBy(r.end, by), ...(r.path ? { path: r.path.map((q) => movedBy(q, by)) } : {}) }
     const on = (q: Vec2): Vec2 => (Math.abs(outOf(line, q)) < 0.15 && over(alongOf(line, q) - 0.05, alongOf(line, q) + 0.05) ? movedBy(q, by) : q)
     return { ...r, start: on(r.start), end: on(r.end), ...(r.path ? { path: r.path.map(on) } : {}) }
   })

@@ -172,20 +172,19 @@ private fun NumberRow(session: EditSession, p: EditParam, name: String) {
     }
 }
 
-/** One tap is one step; held down it goes on, quicker and quicker. At the limit it is faint, and a tap says what the limit is. */
+/** One tap is one step, given at the touch itself, so that one shorter than a frame counts; held down it goes on, quicker and quicker. At the limit it is faint, and a tap says what the limit is. */
 @Composable
 private fun StepButton(icon: ImageVector, label: String, free: Boolean, step: (Int) -> Unit) {
     val go by rememberUpdatedState(step)
     var down by remember { mutableStateOf(false) }
     LaunchedEffect(down) {
         if (!down) return@LaunchedEffect
-        go(1)
         delay(420)
         // Eight metres are not walked in centimetres.
         for (n in 0..Int.MAX_VALUE) { go(if (n < 6) 1 else if (n < 16) 5 else 10); delay(90) }
     }
     Box(Modifier.size(Sizes.touch).semantics { contentDescription = label; role = Role.Button; onClick { go(1); true } }
-        .pointerInput(Unit) { awaitEachGesture { awaitFirstDown().consume(); down = true; waitForUpOrCancellation(); down = false } }, contentAlignment = Alignment.Center) {
+        .pointerInput(Unit) { awaitEachGesture { awaitFirstDown().consume(); down = true; go(1); waitForUpOrCancellation(); down = false } }, contentAlignment = Alignment.Center) {
         Box(Modifier.size(38.dp).background(if (down) glassInk().copy(alpha = 0.18f) else glassFill(), CircleShape), contentAlignment = Alignment.Center) {
             Icon(icon, null, tint = glassInk().copy(alpha = if (free) 1f else 0.3f), modifier = Modifier.size(20.dp))
         }

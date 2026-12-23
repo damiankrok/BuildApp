@@ -28,9 +28,9 @@ internal object EditPick {
         if (face != null) hits.filter { it.second <= face + REVEAL && it.first !== front && small(it.first) }.forEach { add(it.first) }
         // A small thing beside the finger, on the face the finger touched or before it.
         shown.asSequence().filter { it.hasGeometry && small(it) && it.id !in out }.mapNotNull { o ->
-            val b = boxOf(o)?.takeIf { max(it.width, it.height) > 0f && minOf(it.width, it.height) < reach * 2 } ?: return@mapNotNull null
-            val near = distance(at, b)
-            if (near > reach || face != null && (o.bounds.center - ray.origin).length > face + o.bounds.radius + BESIDE) null else o to near
+            val b = boxOf(o)?.takeIf { max(it.width, it.height) > 0f } ?: return@mapNotNull null
+            val near = distance(at, b, reach) ?: return@mapNotNull null
+            if (face != null && (o.bounds.center - ray.origin).length > face + o.bounds.radius + BESIDE) null else o to near
         }.sortedBy { it.second }.take(2).forEach { add(it.first) }
         // A coat over most of a wall is the wall to whoever touches it; a patch on it is the patch.
         if (front != null && front.kind == COAT) hosts(front.id, scene).firstOrNull()?.let(scene::objectById)?.takeIf { face(front) >= face(it) * 0.5 }?.let(::add)
@@ -73,13 +73,18 @@ internal object EditPick {
     private const val COAT = "surfaceRegion"
     private fun small(o: SceneObject) = o.kind !in LARGE
 
-    private fun distance(p: Offset, b: Rect): Float {
+    /**
+     * How far a finger at [p] is from [b]; null when it is not meant. A box lends itself only as much around as it lacks to be a
+     * finger wide, 2 × [reach]: a window that is wide enough takes nothing from its wall.
+     */
+    private fun distance(p: Offset, b: Rect, reach: Float): Float? {
         val dx = max(0f, max(b.left - p.x, p.x - b.right))
         val dy = max(0f, max(b.top - p.y, p.y - b.bottom))
-        return kotlin.math.hypot(dx, dy)
+        return if (dx > max(0f, reach - b.width / 2) || dy > max(0f, reach - b.height / 2)) null else kotlin.math.hypot(dx, dy)
     }
 
-    private val LARGE = setOf("wall", COAT, "roof", "roofPlane", "slab", "room", "terrace", "stair")
+    // The flashing along a roof's edge is the roof, however thin it is drawn.
+    private val LARGE = setOf("linearSolid", "wall", COAT, "roof", "roofPlane", "slab", "room", "terrace", "stair")
     private val FLOORS = setOf("room", "slab", "terrace", "platform", "balcony")
     private val HOLDS = listOf("hosting wall", "hosting roof", "on wall", "guards")
     private const val FAR = 1000.0

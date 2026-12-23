@@ -432,7 +432,7 @@ internal fun PageHead(title: String, onBack: () -> Unit) {
 private fun AddPage(session: EditSession, page: EditPage.Add) {
     val scroll = rememberScrollState()
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-        PageHead(stringResource(if (page.here.isEmpty()) R.string.house_edit_add_plot else R.string.house_edit_add_here), session::home)
+        PageHead(stringResource(if (page.here.isEmpty()) R.string.house_edit_add_plot else if (session.chosen == null) R.string.house_edit_add_house else R.string.house_edit_add_here), session::home)
         Column(Modifier.weight(1f, fill = false).heightIn(max = 260.dp).fadeContentBelowFold(scroll).verticalScroll(scroll).padding(horizontal = 10.dp)) {
             if (page.here.isNotEmpty()) FlowRow(Modifier.fillMaxWidth()) { for (code in page.here) AddTile(code) { session.add(code) } }
             if (page.plot.isNotEmpty()) {

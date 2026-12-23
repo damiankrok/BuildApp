@@ -54,6 +54,15 @@ class HouseEditPickTest {
         assertEquals("a large one has to be touched itself", bare, touch(lintel, wall.id) { if (it === window) Rect(130f, 0f, 530f, 420f) else null })
     }
 
+    @Test fun aWallBetweenItsWindowsAndUnderItsFlashingIsTheWall() {
+        val lintel = Vec3(window.bounds.center.x, (wall.bounds.min.y + window.bounds.min.y) / 2, window.bounds.center.z)
+        fun first(box: (SceneObject) -> Rect?) = touch(lintel, wall.id, box).first { house.objectById(it)?.kind != "surfaceRegion" }
+        assertEquals("a window a finger wide takes nothing beside it", wall.id, first { if (it === window) Rect(110f, 40f, 230f, 160f) else null })
+        val edge = shown.filter { it.kind == "linearSolid" }
+        assertTrue(edge.isNotEmpty())
+        assertEquals("nor does the edge of a roof", wall.id, first { if (it in edge) Rect(0f, 80f, 400f, 84f) else null })
+    }
+
     @Test fun aWallPaintedAllOverIsTheWallAndAPatchIsThePatch() {
         val away = TapRay.Ray(Vec3(0.0, 100.0, 0.0), Vec3.UP)
         fun face(o: SceneObject) = o.bounds.size.let { maxOf(it.x * it.y, it.y * it.z, it.x * it.z) }

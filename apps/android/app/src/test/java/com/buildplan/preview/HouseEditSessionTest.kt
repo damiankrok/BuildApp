@@ -254,6 +254,11 @@ class HouseEditSessionTest {
         assertEquals(2, engine.done.size)
     }
 
+    @Test fun withNothingInHandAllThatAHouseCarriesIsOffered() {
+        session.offer()
+        assertEquals(EditPage.Add(EditSession.ON_HOUSE, listOf("TERRACE", "WALL")), session.page)
+    }
+
     @Test fun aThingIsAddedWhereTheFingerSaysAndTakenInHand() {
         session.choose("wall")
         session.offer()

@@ -276,6 +276,7 @@
     <string name="house_edit_minus">Zmień znak</string>
 
     <string name="house_edit_add_here">Co dodać tutaj?</string>
+    <string name="house_edit_add_house">Na domu</string>
     <string name="house_edit_add_plot">Obok domu</string>
     <string name="house_edit_add_none">Tu nie ma czego dodać. Wybierz ścianę albo dach.</string>
     <string name="house_edit_place">Dotknij miejsca, w którym ma stanąć.</string>

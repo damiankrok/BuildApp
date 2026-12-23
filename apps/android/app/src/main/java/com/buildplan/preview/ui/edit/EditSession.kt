@@ -186,7 +186,7 @@ internal class EditSession(
     fun touch(at: Offset, ids: List<String>, near: Float) {
         settleTuning()
         page = EditPage.Sheet
-        val again = touched?.let { apart(it, at) <= near } == true
+        val again = touched?.let { apart(it, at) <= near / 2 } == true
         touched = at
         if (ids.isEmpty()) {
             if (chosen == null) say(EditWord.NothingHere) else drop(null)
@@ -479,7 +479,8 @@ internal class EditSession(
 
     fun offer() {
         settleTuning()
-        val here = sheet?.takeIf { it.target == chosen }?.additions.orEmpty()
+        // With nothing in hand all that can stand on a house is offered: the touch that follows says on which wall or roof.
+        val here = if (chosen == null) ON_HOUSE else sheet?.takeIf { it.target == chosen }?.additions.orEmpty()
         page = EditPage.Add(here, emptyList())
         scope.launch {
             if (!ready()) return@launch
@@ -632,6 +633,9 @@ internal class EditSession(
 
         /** Things drawn from one end to the other. */
         val LONG = setOf("WALL", "PARTITION")
+
+        /** What a house can be given on its walls, roofs and floors. */
+        val ON_HOUSE = listOf("WINDOW", "DOOR", "BALCONY_DOOR", "GARAGE_DOOR", "DORMER", "ROOFLIGHT", "CHIMNEY", "BALCONY", "RAILING", "CANOPY", "PARTITION", "PASSAGE", "BEAM")
 
         /** Worth a word, the most surprising first; an alignment is felt and seen already. */
         private val TOLD = listOf("EDITS_SKIPPED", "OPENINGS_REMOVED", "ROOF_NOT_CLOSED", "VALUE_LIMITED", "FINISH_RESET", "ROOF_FOLLOWED", "PARTITIONS_FOLLOWED", "OPENINGS_MOVED", "SLAB_FOLLOWED", "ROOMS_CHANGED")
