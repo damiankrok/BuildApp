@@ -63,11 +63,10 @@ class SceneryEntities private constructor(
     }
 
     /** The look's colours: the lawn is the look's own ground, the rest the scenery's palette in that look. */
-    fun applyLook(mode: PresentationMode, ground: FloatArray, stylize: FloatArray) {
+    fun applyLook(mode: PresentationMode, ground: FloatArray, stylize: FloatArray, lawn: FloatArray) {
         for ((tone, instance) in instances) {
             instance.setParameter("stylize", stylize[0], stylize[1], stylize[2], stylize[3])
             if (tone == SceneryTone.GRASS) {
-                val lawn = SceneryPalette.lawnOf(mode, ground)
                 instance.setParameter("grass", lawn[0], lawn[1], lawn[2], lawn[3])
                 continue
             }

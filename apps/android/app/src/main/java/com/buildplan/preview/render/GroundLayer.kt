@@ -65,7 +65,9 @@ internal class GroundLayer(private val engine: Engine, private val scene: Scene,
     private var film = -1f
     private var windMs = Long.MIN_VALUE
     private var windy = -1f
+    /** How much of the field, and of the fringe, stands. */
     private var reach = -1f
+    private var stand = -1f
 
     init {
         for (m in listOf(lawn, near, edge)) { m.setDefaultParameter("land", none, plain); m.setDefaultParameter("facadeLight", none, plain) }
@@ -144,9 +146,8 @@ internal class GroundLayer(private val engine: Engine, private val scene: Scene,
         val d = target - eye
         val l = d.length.coerceAtLeast(1e-6)
         val x = eye.x.toFloat(); val z = eye.z.toFloat(); val ax = (d.x / l).toFloat(); val az = (d.z / l).toFloat()
-        height = eye.y.toFloat()
-        if (focus[0] == x && focus[1] == z && focus[2] == ax && focus[3] == az) return
-        focus[0] = x; focus[1] = z; focus[2] = ax; focus[3] = az
+        if (focus[0] == x && focus[1] == z && focus[2] == ax && focus[3] == az && height == eye.y.toFloat()) return
+        focus[0] = x; focus[1] = z; focus[2] = ax; focus[3] = az; height = eye.y.toFloat()
         nearPaint.setParameter("focus", x, z, ax, az)
         off = Float.MAX_VALUE
     }
@@ -172,12 +173,16 @@ internal class GroundLayer(private val engine: Engine, private val scene: Scene,
         val along = want && off < GONE_M && bare > 0f
         // Gone before it is taken away: the field sinks into the lawn as the eye rises.
         val rise = if (close) bare * (1f - ((off - NEAR_M * 0.55f) / (NEAR_M * 0.45f)).coerceIn(0f, 1f)) else 0f
-        if (rise != reach || changed) {
+        if (rise != reach) {
             reach = rise
             nearPaint.setParameter("reach", rise, ground, GONE_M, WHOLE_M)
-            changed = changed || close
+            changed = close
         }
-        if (along) edgePaint.setParameter("reach", bare, ground, GONE_M, WHOLE_M)
+        if (along && bare != stand) {
+            stand = bare
+            edgePaint.setParameter("reach", bare, ground, GONE_M, WHOLE_M)
+            changed = true
+        }
         if (close && tufts == null) tufts = Stand(Turf.tuft, nearPaint, Turf.NEAR_TUFTS)
         if (along) {
             val bed = lot?.plants
@@ -255,7 +260,7 @@ internal class GroundLayer(private val engine: Engine, private val scene: Scene,
         garden = null; lots = null; painted = emptyList()
         land?.let(engine::destroyTexture)
         land = null
-        reach = -1f; film = -1f
+        reach = -1f; stand = -1f; film = -1f
         off = Float.MAX_VALUE
     }
 

@@ -293,11 +293,11 @@ fragment {
 
             // ---- the rain in it. Damp first, all over; then it goes soft from the low places up; then water stands.
             // Drying turns that round: the crumbs that stand out are pale again while the ruts are still full.
-            float reach = drink * 1.9 - 0.55 * high - 0.15 + lies * 9.0 + 0.22 * (patchy - 0.5);
+            float reach = drink * 1.75 - 0.85 * high - 0.05 + lies * 9.0 + 0.22 * (patchy - 0.5);
             float damp = clamp(max(film * smoothstep(-0.1, 0.5, n.y), smoothstep(-0.05, 0.42, reach) * step(0.001, soak)), 0.0, 1.0);
             // The slurry between what still stands out: smooth, and it shines.
             float stands = mix(high, clod.b, 0.45);
-            float slick = smoothstep(0.40, 0.62, drink * 0.98 + lies * 6.0 - 0.80 * stands + 0.30 * (broad - 0.5)) * smoothstep(0.12, 0.45, soak) * smoothstep(0.6, 0.95, n.y);
+            float slick = smoothstep(0.41, 0.62, drink * 1.12 + lies * 6.0 - 0.80 * stands + 0.30 * (broad - 0.5)) * smoothstep(0.12, 0.45, soak) * smoothstep(0.6, 0.95, n.y);
             soil *= mix(1.0, 0.44, damp);
             // Wet earth is not only darker, it is richer.
             soil = mix(soil, soil * vec3(1.10, 0.97, 0.80), damp);
@@ -344,7 +344,7 @@ fragment {
             vec3 back = reflect(-eye, bent);
             float facing = 1.0 - clamp(dot(bent, eye), 0.0, 1.0);
             float air = smoothstep(-0.05, 0.40, back.y) * (0.55 + 0.75 * ringNoise(back.xz * 2.3 / (0.35 + max(back.y, 0.0)) + 7.0));
-            vec3 wetGlow = materialParams.pool.w * vec3(0.92, 0.98, 1.0) * air * (slick * (1.0 - water)) * (0.008 + 0.24 * facing * facing * facing * facing) * vec3(1.0, 0.92, 0.80);
+            vec3 wetGlow = materialParams.pool.w * vec3(0.92, 0.98, 1.0) * air * (slick * (1.0 - water)) * (0.016 + 0.26 * facing * facing * facing) * vec3(1.0, 0.92, 0.80);
             wetGlow += materialParams.pool.w * vec3(0.92, 0.98, 1.0) * air * damp * (1.0 - shiny) * 0.10 * facing * facing * facing * facing;
             wetGlow += mirror.rgb * (0.30 + 0.70 * glance) * water;
 

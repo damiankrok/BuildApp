@@ -820,7 +820,11 @@ class FilamentModelRenderer(
             // Another hour or weather under the same lamps changes the light, not the walls: only the panes' sky does.
             if (relit) entities.applySky(mode, look) else entities.applyAppearance(engine, scene, mode, state.style, look, warm, tint)
             applyLook(look, cinema && state.weather.clock != null)
-            look.ground?.let { scenery?.applyLook(mode, it, mode.stylizeOf(scene.bounds.max.y.toFloat())); turf.applyLook(com.buildplan.preview.presentation.SceneryPalette.lawnOf(mode, it)) }
+            look.ground?.let {
+                val lawn = com.buildplan.preview.presentation.SceneryPalette.lawnOf(mode, it, state.weather.phase)
+                scenery?.applyLook(mode, it, mode.stylizeOf(scene.bounds.max.y.toFloat()), lawn)
+                turf.applyLook(lawn)
+            }
             plants.applyLook(mode)
         }
         if ((lookChanged && !relit) || previous?.build != state.build) stageParts?.let { parts ->

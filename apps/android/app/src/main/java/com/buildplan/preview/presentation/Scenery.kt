@@ -649,14 +649,18 @@ object SceneryPalette {
     /**
      * The lawn in [mode]: its colour, linear RGB, and how much of a real lawn is drawn into it. The looks that show the
      * house as built have the green of cut grass; the others keep the ground they always had, with blades in it.
+     * [phase]: the blue light of dusk and of the moon finds little in that green, and the eye used to the dark sees more.
      */
-    fun lawnOf(mode: PresentationMode, ground: FloatArray): FloatArray = when (mode) {
-        PresentationMode.REALISTIC, PresentationMode.DETAILED, PresentationMode.CINEMATIC -> CUT_GRASS
+    fun lawnOf(mode: PresentationMode, ground: FloatArray, phase: SunPhase = SunPhase.DAY): FloatArray = when (mode) {
+        PresentationMode.REALISTIC, PresentationMode.DETAILED -> CUT_GRASS
+        PresentationMode.CINEMATIC -> when (phase) { SunPhase.DAY -> CUT_GRASS; SunPhase.DUSK -> DUSK_GRASS; SunPhase.NIGHT -> NIGHT_GRASS }
         PresentationMode.FAIRYTALE -> floatArrayOf(ground[0], ground[1], ground[2], 0.8f)
         PresentationMode.COZY, PresentationMode.DUSK -> floatArrayOf(ground[0], ground[1], ground[2], 0.6f)
         else -> floatArrayOf(ground[0], ground[1], ground[2], 0f)
     }
     private val CUT_GRASS = floatArrayOf(0.122f, 0.182f, 0.054f, 1f)
+    private val DUSK_GRASS = floatArrayOf(0.180f, 0.262f, 0.100f, 1f)
+    private val NIGHT_GRASS = floatArrayOf(0.215f, 0.345f, 0.185f, 1f)
 
     /** [tone]'s colour in [mode], linear RGB; the lawn is [ground] (the look's ground sheet colour, linear). */
     fun colourOf(tone: SceneryTone, mode: PresentationMode, ground: FloatArray): FloatArray {

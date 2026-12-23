@@ -113,7 +113,8 @@ class BrowTest {
             assertTrue(rock.positions.all(Float::isFinite) && rock.normals.all(Float::isFinite) && rock.colours.all { it in 0f..1f })
             // What the brow adds, turf and earth together.
             val added = (rock.indices.size - island.stone) / 3 + grass.triangleCount + soil.triangleCount
-            assertTrue("$plot $added", added < 11_500)
+            // 1418: twice as many tufts, thinner ones, so the roll of the turf is never seen for itself.
+            assertTrue("$plot $added", added < 14_500)
         }
         assertEquals("", all.joinToString("\n"))
     }
