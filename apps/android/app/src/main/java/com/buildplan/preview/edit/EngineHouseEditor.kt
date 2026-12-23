@@ -41,13 +41,16 @@ interface HouseStage {
     suspend fun present(key: String, scene: File?): Boolean
 }
 
-/** How long the session waits, and for what. */
+/**
+ * How long the session waits, and for what. A dead engine is noticed at once by its process going; these only catch one
+ * that lives and says nothing, so they are long: a slow phone under load must not have a working engine taken away.
+ */
 data class EditorPatience(
-    val startMs: Long = 20_000,
+    val startMs: Long = 90_000,
     /** Reading the house and replaying every edit of it. */
-    val openMs: Long = 60_000,
-    val changeMs: Long = 30_000,
-    val askMs: Long = 8_000,
+    val openMs: Long = 120_000,
+    val changeMs: Long = 90_000,
+    val askMs: Long = 30_000,
     /** How long an engine nobody sees is kept, in case the owner comes back. */
     val keepMs: Long = 45_000,
 )
