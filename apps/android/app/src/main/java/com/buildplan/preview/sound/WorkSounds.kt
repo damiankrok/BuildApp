@@ -134,7 +134,7 @@ internal class WorkSounds(private val out: Thinner, private val ear: Ear) {
 
     private var fallen = 0
     private var fallAt = 0L
-    private var lastElapsed = 0f
+    private var lastElapsed = Float.MAX_VALUE
 
     /**
      * [elapsed]: how long ago each wave on [roof] set off, ms. The rattle runs with the crest: it begins when the first
@@ -174,8 +174,9 @@ internal class WorkSounds(private val out: Thinner, private val ear: Ear) {
             fallAt = nowMs + (RoofRipple.DURATION_MS * 0.5).toLong() + if (snow) 700 else 420
         }
         lastElapsed = if (elapsed.isEmpty()) Float.MAX_VALUE else newest
-        if (fallen > 0 && nowMs >= fallAt && roof != null) {
-            out.play(if (snow) Sfx.SLUMP else Sfx.SPLASH, nowMs, gain(roof.bounds) * if (byHand) 0.9f else 0.35f, pan(roof.bounds))
+        val landing = if (snow) Sfx.SLUMP else Sfx.SPLASH
+        if (fallen > 0 && nowMs >= fallAt && roof != null && out.free(landing, nowMs)) {
+            out.play(landing, nowMs, gain(roof.bounds) * if (byHand) 0.9f else 0.35f, pan(roof.bounds))
             fallen--
             fallAt = nowMs + 420
         }
@@ -245,10 +246,11 @@ internal class WorkSounds(private val out: Thinner, private val ear: Ear) {
         if (before == null) return
         // Going back is a cut, and a cut is silent.
         if (now.at > before.at) {
-            val step = min(before.at.toInt(), 3)
+            // Each work is one whole number of the way; the frame that enters it starts its sound.
+            val step = kotlin.math.ceil(now.at).toInt() - 1
             val level = ear.near(0f, 0f, 0f)
             if (step == 2) out.play(Sfx.BLOCK, nowMs, level * 0.9f)
-            else if (before.at == step.toFloat()) when (step) {
+            else if (step != kotlin.math.ceil(before.at).toInt() - 1) when (step) {
                 0 -> out.play(Sfx.DIGGING, nowMs, level)
                 1 -> out.play(Sfx.POURING, nowMs, level)
                 else -> out.play(Sfx.FILLING, nowMs, level)
