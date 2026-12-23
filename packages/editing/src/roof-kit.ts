@@ -322,6 +322,7 @@ export function boxLines(r: { minX: number; maxX: number; minZ: number; maxZ: nu
   return { x: { edges: [{ ...c, x: r.minX }, { ...c, x: r.maxX }], middle: c }, z: { edges: [{ ...c, z: r.minZ }, { ...c, z: r.maxZ }], middle: c } }
 }
 
+const ACROSS: Record<Clear['side'], Clear['side']> = { MinX: 'MaxX', MaxX: 'MinX', MinZ: 'MaxZ', MaxZ: 'MinZ' }
 const SIDE_OUT: Record<Clear['side'], Vec2> = { MinX: { x: -1, z: 0 }, MaxX: { x: 1, z: 0 }, MinZ: { x: 0, z: -1 }, MaxZ: { x: 0, z: 1 } }
 
 /** The number a distance is another way to say: at `d` metres on the tape the number is `from + per * d`. */
@@ -333,7 +334,7 @@ function answering(d: Description, c: Clear): { n: NumberSpec; per: number; from
   const per = -dot2(move.axis, out) * (move.per ?? 1)
   // read off a plan, two things may stand a hair into each other: the tape says 0 and the place is counted from there
   const [a, b] = c.line
-  const gap = c.value > 0 ? c.value : Math.min(0, dot2(sub2(b, a), out))
+  const gap = c.value > 0 ? c.value : dot2(sub2(b, a), out) < 0 ? -Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) : 0
   return { n, per, from: n.value - per * gap }
 }
 
@@ -374,7 +375,11 @@ export function editorOf(def: EditorDefinition): KindEditor {
         const l = a ? limits[a.n.key] : undefined
         if (!a || !l || l.max - l.min < 1e-6) continue
         const ends = [(l.min - a.from) / a.per, (l.max - a.from) / a.per]
-        params.push({ key: `distance${c.side}`, group: 'PLACE', type: 'LENGTH', value: r6(c.value), min: r6(Math.max(0, Math.min(...ends))), max: r6(Math.max(...ends)), step: DRAG_STEP_M, line: c.line })
+        // the tape is between these two things: past the one across from it, it would measure to something else
+        const across = d.tapes?.clear.find((x) => x.side === ACROSS[c.side])
+        const most = Math.min(Math.max(...ends), across ? c.value + across.value : Infinity)
+        if (most - Math.max(0, Math.min(...ends)) < 1e-6) continue
+        params.push({ key: `distance${c.side}`, group: 'PLACE', type: 'LENGTH', value: r6(c.value), min: Math.min(r6(c.value), r6(Math.max(0, Math.min(...ends)))), max: Math.max(r6(c.value), r6(most)), step: DRAG_STEP_M, line: c.line })
       }
       const skip = new Set([id, ...(d.skip ?? [])])
       const handles: EditHandle[] = []

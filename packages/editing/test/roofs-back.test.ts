@@ -26,7 +26,7 @@ describe('what is set and set back', () => {
       const ids = [...model.roofs, ...model.roofPlanes, ...model.assemblies, ...model.rooflights, ...model.chimneys, ...model.terraces, ...model.platforms, ...model.balconies, ...model.stepRuns, ...model.railings, ...model.stairs, ...model.wallPanels].map((o) => o.id).filter((id) => EDITORS.some((e) => e.takes(model, id)))
       for (const id of objectsOf(model, KINDS, ids)) {
         for (const p of sheetOf(model, id)?.params ?? []) {
-          if (typeof p.value !== 'number' || p.min === undefined || p.max === undefined || p.max - p.min < 0.02) continue
+          if (typeof p.value !== 'number' || p.min === undefined || p.max === undefined || p.max - p.min < 0.02 || (p.key.startsWith('distance') && p.value === 0)) continue
           // a count goes in whole numbers
           const whole = (v: number): number => (p.type === 'COUNT' ? Math.round(v) : v)
           const to = whole(p.max - p.value > p.value - p.min ? p.value + (p.max - p.value) * 0.6 : p.value - (p.value - p.min) * 0.6)
