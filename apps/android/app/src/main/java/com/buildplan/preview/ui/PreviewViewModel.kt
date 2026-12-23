@@ -244,7 +244,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     internal fun beginPlot() {
         val lot = garden ?: return
         val house = scene ?: return
-        if (plotEditing || gardenEditing || statisticsOpen || isEntering) return
+        if (plotEditing || gardenEditing || houseEditing || statisticsOpen || isEntering) return
         val now = System.currentTimeMillis()
         noteInteraction(now)
         beforePlot = poseAt(now)
@@ -277,6 +277,33 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         moveTo(saved, System.currentTimeMillis())
     }
 
+    /** The visit to the house editor (1418). Here, so a turned phone keeps it. */
+    internal var houseEdit by mutableStateOf<com.buildplan.preview.ui.edit.HouseEdit?>(null)
+        private set
+    internal val houseEditing get() = houseEdit != null
+
+    /** Edit the house, with [target] in hand when it was held. The camera stays the owner's. */
+    internal fun beginHouseEdit(target: String? = null): Boolean {
+        val house = scene ?: return false
+        if (plotEditing || gardenEditing || houseEditing || statisticsOpen || isEntering) return false
+        val now = System.currentTimeMillis()
+        noteInteraction(now)
+        clearSelection()
+        // The handles are drawn with the very pose the renderer uses, for as long as the editor stands.
+        statisticsFrame = poseAt(now) to contentInsets
+        houseEditor.open(house)
+        houseEdit = com.buildplan.preview.ui.edit.HouseEdit(houseEditor, viewModelScope, this).also { if (target != null) it.session.choose(target) }
+        return true
+    }
+
+    internal fun endHouseEdit() {
+        val visit = houseEdit ?: return
+        houseEdit = null
+        // Opened again at once, the engine stays.
+        visit.session.close { if (!houseEditing) houseEditor.close() }
+        releaseStatistics()
+    }
+
     private var beforeGarden: OrbitPose? = null
     /** The garden while it is edited. Here, so a turned phone keeps it. */
     internal var gardenSession by mutableStateOf<GardenSession?>(null)
@@ -288,7 +315,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     /** Open the garden, with a plant chosen when the hold was on one. One editor at a time, and none during the entrance. */
     internal fun beginGarden(seed: Int? = null): Boolean {
         val lot = garden ?: return false
-        if (plotEditing || gardenEditing || statisticsOpen || isEntering) return false
+        if (plotEditing || gardenEditing || houseEditing || statisticsOpen || isEntering) return false
         val now = System.currentTimeMillis()
         noteInteraction(now)
         beforeGarden = poseAt(now)
@@ -858,7 +885,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
 
     /** The glass is home: nothing is projected onto the ground any more. */
     internal fun releaseStatistics() {
-        if (!statisticsOpen && !plotEditing && viewer.selectedObjectId == null && followers == 0) statisticsFrame = null
+        if (!statisticsOpen && !plotEditing && !houseEditing && viewer.selectedObjectId == null && followers == 0) statisticsFrame = null
     }
 
     private var followers = 0
@@ -2144,7 +2171,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     /** The element a hold at ([x], [y]) means, the pick there having found [pickedId]; null for none, or not now. */
     internal fun heldElement(pickedId: String?, x: Float, y: Float): String? {
         val model = scene ?: return null
-        if (plotEditing || gardenEditing || statisticsOpen || isEntering || loaderCovering || showroom) return null
+        if (plotEditing || gardenEditing || houseEditing || statisticsOpen || isEntering || loaderCovering || showroom) return null
         val o = model.objectById(elementAt(pickedId, x, y)) ?: return null
         return com.buildplan.preview.ui.ElementMeasures.subject(o, model).id
     }

@@ -8,6 +8,7 @@ import { lookIn, lookParams, materialWith, type Look } from './look.js'
 import { alongOf, dotOf, edgesMoved, lineOfWall, outOf, pointAt, tidy, type Line, type Run } from './plan.js'
 import type { EditHandle, EditParam, Vec3 } from './protocol.js'
 import { roomsJoinedOver } from './rooms.js'
+import { clearAround, guided, guidesFor, wallBoxes } from './snapping.js'
 import {
   CORNER_TAG,
   boxOf,
@@ -56,6 +57,7 @@ export function lengthened(model: CanonicalBuildingModel, wallId: string, end: W
     if (!square(line, n)) return refusal('UNSUPPORTED_SHAPE', beside.id)
     return pushWall(model, beside.id, by * (end === 'END' ? 1 : -1) * Math.sign(dotOf(line.u, n.n)))
   }
+  if (w.kind === 'EXTERIOR' && !isOpen(model, w, end)) return refusal('HOLDS_OTHERS', w.id)
   if (lengthOf(w) + by < SHORTEST_WALL_M - 1e-9) return refusal('TOO_SMALL', w.id)
   return { ok: true, model: endMoved(model, w, end, by) }
 }
@@ -84,7 +86,7 @@ function cornerSlid(model: CanonicalBuildingModel, w: Wall, end: WallEnd, by: nu
 /** An outside wall grows inwards, its outside where it was; a partition grows to both sides. */
 function thickened(model: CanonicalBuildingModel, w: Wall, to: number): EditResult {
   const by = to - w.thickness
-  if (Math.abs(by) < 1e-9) return { ok: true, model }
+  if (Math.abs(by) < 6e-4) return { ok: true, model }
   const line = lineOfWall(w)
   const outward = w.kind === 'INTERIOR' ? by / 2 : 0
   const inward = by - outward
@@ -99,7 +101,7 @@ function thickened(model: CanonicalBuildingModel, w: Wall, to: number): EditResu
       if (jointAt(model, x.id, e)?.kind === 'CORNER') continue
       const s = outOf(line, endOf(x, e))
       const t = alongOf(line, endOf(x, e))
-      if (t < -0.03 || t > L + 0.03) continue
+      if (t < -0.03 || t > L + 0.03 || wallAt(model, x.levelId, endOf(x, e), [x.id], (_, k) => square(l, k))?.id !== w.id) continue
       const face = Math.abs(s) < 0.08 ? outward : Math.abs(s + w.thickness) < 0.08 ? -inward : 0
       if (face === 0) continue
       const out = outOf(line, endOf(x, e === 'START' ? 'END' : 'START')) > s ? 1 : -1
@@ -263,38 +265,45 @@ function topOf(model: CanonicalBuildingModel, w: Wall): number {
   return tidy(Math.max(...[0, L, ...top.breaks.filter((b) => b > 0 && b < L)].map((u) => Math.min(top.top(u, 0), top.top(u, w.thickness)))))
 }
 
-/** Where the outside of this wall comes into line with another's. */
-function lineSnaps(model: CanonicalBuildingModel, w: Wall, range: Range): number[] {
-  const line = lineOfWall(w)
-  const moving = new Set(movingWalls(model, w).map((x) => x.id))
-  const out = new Set<number>()
-  for (const x of model.walls) {
-    if (moving.has(x.id) || x.kind !== w.kind || !parallel(line, lineOfWall(x)) || (x.kind === 'INTERIOR' && x.levelId !== w.levelId)) continue
-    const s = outOf(line, x.start)
-    for (const v of dotOf(lineOfWall(x).u, line.u) > 0 ? [s] : x.kind === 'INTERIOR' ? [s + x.thickness] : []) if (Math.abs(v) > 0.02 && v > range.min && v < range.max) out.add(Math.round(v * 1000) / 1000)
-  }
-  return [...out].sort((a, b) => a - b)
+/** What moves when [w] is pushed: the walls themselves and what is in them; none of it is something to line up with. */
+function movingWith(model: CanonicalBuildingModel, walls: readonly Wall[]): Set<string> {
+  const out = new Set(walls.map((x) => x.id))
+  for (const o of model.openings) if (out.has(o.wallId)) out.add(o.id)
+  return out
 }
 
-/** Where this end comes into line with, or up to, another wall across it. */
-function endSnaps(model: CanonicalBuildingModel, w: Wall, end: WallEnd, range: Range): number[] {
-  const line = lineOfWall(w)
-  const L = lengthOf(w)
-  const out = new Set<number>()
-  for (const x of model.walls) {
-    if (x.id === w.id || !square(line, lineOfWall(x)) || (w.kind === 'INTERIOR' && x.levelId !== w.levelId)) continue
-    if (w.kind === 'EXTERIOR' && x.kind !== 'EXTERIOR') continue
-    const t = alongOf(line, x.start)
-    const far = t - x.thickness * dotOf(lineOfWall(x).n, line.u)
-    for (const v of w.kind === 'INTERIOR' ? [t, far] : [t]) {
-      const by = end === 'END' ? v - L : -v
-      if (Math.abs(by) > 0.02 && by > range.min && by < range.max) out.add(Math.round(by * 1000) / 1000)
-    }
-  }
-  return [...out].sort((a, b) => a - b)
+type Tape = { key: string; value: number; min: number; max: number; line: [Vec3, Vec3]; /** The push that a metre more of it takes. */ per: 1 | -1 }
+
+/** The clear distances across the rooms on either side of a partition, or on the inside of an outside wall. */
+function tapesOf(model: CanonicalBuildingModel, w: Wall, push: Range | null): Tape[] {
+  const box = wallBoxes(model).get(w.id)
+  if (!box) return []
+  const n = lineOfWall(w).n
+  const moving = movingWith(model, movingWalls(model, w))
+  const ahead = { side: Math.abs(n.x) > 0.5 ? (n.x > 0 ? 'MaxX' : 'MinX') : n.z > 0 ? 'MaxZ' : 'MinZ', per: -1 as const }
+  const behind = { side: ahead.side.startsWith('Max') ? ahead.side.replace('Max', 'Min') : ahead.side.replace('Min', 'Max'), per: 1 as const }
+  const clear = clearAround(model, w.levelId, box, moving, true)
+  const found = (w.kind === 'INTERIOR' ? [ahead, behind] : [behind]).flatMap((d) => {
+    const c = clear.find((x) => x.side === d.side)
+    // a second leaf close behind is part of the wall, not the other side of a room
+    return c && c.value > (w.kind === 'INTERIOR' ? 0.1 : 0.3) ? [{ ...d, ...c }] : []
+  })
+  const gap = (per: 1 | -1): number => found.find((c) => c.per === per)?.value ?? Infinity
+  let least = push ? Math.max(push.min, -gap(1)) : 0
+  let most = push ? Math.min(push.max, gap(-1)) : 0
+  // short of the wall across, where the way ends there
+  const stands = (v: number): boolean => Math.abs(v) < 1e-9 || checked(model, pushWall(model, w.id, v)).ok
+  if (push && least > push.min) least = back(least, stands)
+  if (push && most < push.max) most = back(most, stands)
+  return found.map((c) => ({ key: `distance${c.side}`, value: c.value, line: c.line, per: c.per, min: c.value + (c.per === 1 ? least : -most), max: c.value + (c.per === 1 ? most : -least) }))
 }
 
-const lengthParam = (key: string, group: EditParam['group'], value: number, r: Range, step = 0.01): EditParam => ({ key, group, type: 'LENGTH', value: Math.round(value * 1000) / 1000, min: Math.min(Math.ceil(r.min * 1000 - 1e-3) / 1000, Math.round(value * 1000) / 1000), max: Math.max(Math.floor(r.max * 1000 + 1e-3) / 1000, Math.round(value * 1000) / 1000), step })
+function back(from: number, holds: (v: number) => boolean): number {
+  for (let v = Math.trunc(from / STEP_M) * STEP_M; Math.abs(v) > STEP_M / 2; v = Math.round((v - Math.sign(v) * STEP_M) * 1000) / 1000) if (holds(v)) return v
+  return 0
+}
+
+const lengthParam = (key: string, group: EditParam['group'], value: number, r: Range, step = 0.01, line?: [Vec3, Vec3]): EditParam => ({ key, group, type: 'LENGTH', value: Math.round(value * 1000) / 1000, min: Math.min(Math.ceil(r.min * 1000 - 1e-3) / 1000, Math.round(value * 1000) / 1000), max: Math.max(Math.floor(r.max * 1000 + 1e-3) / 1000, Math.round(value * 1000) / 1000), step, ...(line ? { line } : {}) })
 
 export const WALLS: KindEditor = {
   takes: (model, id) => wallOf(model, id) !== undefined && !dormerWalls(model).has(id),
@@ -317,26 +326,47 @@ export const WALLS: KindEditor = {
     // the wall gives at its end when what stands there can give; else at its start
     const side: WallEnd = limits.end.max - limits.end.min > 1e-9 ? 'END' : 'START'
     const given = side === 'END' ? limits.end : limits.start
+    const half = visible / 2
+    const middle = w.kind === 'INTERIOR' ? -w.thickness / 2 : 0
+    const breast = Math.min(half, 1.1)
     const params: EditParam[] = [
-      lengthParam('length', 'SIZE', L, { min: L + given.min, max: L + given.max }),
-      ...(limits.height ? [lengthParam('height', 'SIZE', heightOf(model, w, top), limits.height)] : []),
-      lengthParam('thickness', 'SIZE', w.thickness, limits.thickness),
+      lengthParam('length', 'SIZE', L, { min: L + given.min, max: L + given.max }, 0.01, [on(0, breast), on(L, breast)]),
+      ...(limits.height ? [lengthParam('height', 'SIZE', heightOf(model, w, top), limits.height, 0.01, [on(L / 2, 0), on(L / 2, heightOf(model, w, top))])] : []),
+      lengthParam('thickness', 'SIZE', w.thickness, limits.thickness, 0.01, [on(L / 2, visible), on(L / 2, visible, -w.thickness)]),
+      ...tapesOf(model, w, limits.push).map((t) => lengthParam(t.key, 'PLACE', t.value, t, STEP_M, t.line)),
       lengthParam('push', 'PLACE', 0, limits.push, STEP_M),
       lengthParam('offsetStart', 'PLACE', 0, limits.start, STEP_M),
       lengthParam('offsetEnd', 'PLACE', 0, limits.end, STEP_M),
       ...lookParams(model, outsideOf(model, w), 'WALL'),
       ...(w.kind === 'EXTERIOR' ? [{ key: 'scope', group: 'LOOK', type: 'CHOICE', value: 'THIS', options: ['THIS', 'FACADE', 'HOUSE'] } as EditParam] : [{ key: 'scope', group: 'LOOK', type: 'CHOICE', value: 'THIS', options: ['THIS', 'HOUSE'] } as EditParam]),
     ]
-    const push = { param: 'push', axis: axis(line.n), perMetre: 1, ...limits.push, step: STEP_M, snaps: lineSnaps(model, w, limits.push) }
-    const start = { param: 'offsetStart', axis: axis(line.u, -1), perMetre: 1, ...limits.start, step: STEP_M, snaps: endSnaps(model, w, 'START', limits.start) }
-    const end = { param: 'offsetEnd', axis: axis(line.u), perMetre: 1, ...limits.end, step: STEP_M, snaps: endSnaps(model, w, 'END', limits.end) }
-    const half = visible / 2
-    const middle = w.kind === 'INTERIOR' ? -w.thickness / 2 : 0
+    const inside = w.kind === 'INTERIOR'
+    const up: Vec3 = { x: 0, y: 1, z: 0 }
+    const about = { levelId: w.levelId, inside }
+    const own = movingWith(model, movingWalls(model, w))
+    const tapes = inside ? tapesOf(model, w, null) : []
+    // a partition in the middle of what it parts
+    const between = tapes.length === 2 ? [{ value: (tapes.find((t) => t.per === -1)!.value - tapes.find((t) => t.per === 1)!.value) / 2, code: 'CENTRE', line: [tapes[0].line[1], tapes[1].line[1]] as [Vec3, Vec3] }] : []
+    const faces = [on(0, breast), on(L, breast), ...(inside ? [on(0, breast, -w.thickness), on(L, breast, -w.thickness)] : [])]
+    const push = { param: 'push', axis: axis(line.n), perMetre: 1, ...limits.push, step: STEP_M, ...guided(guidesFor(model, { ...about, axis: axis(line.n), value: 0, ...limits.push, edges: faces, skip: own, extra: between })) }
+    const endAxis = (e: WallEnd): EditHandle['axes'][number] => {
+      const way = axis(line.u, e === 'END' ? 1 : -1)
+      const range = e === 'END' ? limits.end : limits.start
+      const beside = !inside || jointAt(model, w.id, e) ? neighbourAt(model, w, e) : undefined
+      const skip = new Set([...movingWith(model, beside ? movingWalls(model, beside) : []), w.id])
+      const t = e === 'END' ? L : 0
+      return { param: e === 'END' ? 'offsetEnd' : 'offsetStart', axis: way, perMetre: 1, ...range, step: STEP_M, ...guided(guidesFor(model, { ...about, axis: way, value: 0, ...range, edges: [on(t, breast), ...(inside ? [on(t, breast, -w.thickness)] : [])], skip })) }
+    }
+    const start = endAxis('START')
+    const end = endAxis('END')
+    const high = limits.height && { min: Math.ceil(limits.height.min * 1000 - 1e-3) / 1000, max: Math.floor(limits.height.max * 1000 + 1e-3) / 1000 }
+    // a storey's height takes everything over it along: only a wall of its own height has something to be level with
+    const levelled = high && !(w.kind === 'EXTERIOR' && carries(model, w)) ? guided(guidesFor(model, { ...about, axis: up, value: heightOf(model, w, top), ...high, edges: [on(L / 2, heightOf(model, w, top), middle)], skip: own })) : {}
     const handles: EditHandle[] = [
       { key: 'push', shape: w.kind === 'INTERIOR' ? 'MOVE' : 'SIDE', at: on(L / 2, half, middle), axes: [push] },
       { key: 'start', shape: 'SIDE', at: on(0, half, middle), axes: [start] },
       { key: 'end', shape: 'SIDE', at: on(L, half, middle), axes: [end] },
-      ...(limits.height ? [{ key: 'top', shape: 'TOP', at: on(L / 2, visible, middle), axes: [{ param: 'height', axis: { x: 0, y: 1, z: 0 }, perMetre: 1, min: Math.ceil(limits.height.min * 1000 - 1e-3) / 1000, max: Math.floor(limits.height.max * 1000 + 1e-3) / 1000, step: STEP_M }] } as EditHandle] : []),
+      ...(limits.height ? [{ key: 'top', shape: 'TOP', at: on(L / 2, visible, middle), axes: [{ param: 'height', axis: up, perMetre: 1, ...high, step: STEP_M, ...levelled }] } as EditHandle] : []),
     ]
     if (w.kind === 'EXTERIOR') {
       if (neighbourAt(model, w, 'START')) handles.push({ key: 'cornerStart', shape: 'CORNER', at: on(0, 0), axes: [start, push] })
@@ -363,6 +393,14 @@ export const WALLS: KindEditor = {
       return null
     }
     const now = (): Wall => wallOf(m, id) as Wall
+    for (const key of ['distanceMinX', 'distanceMaxX', 'distanceMinZ', 'distanceMaxZ'] as const) {
+      if (!(key in values)) continue
+      const v = values[key]
+      const tape = tapesOf(m, now(), null).find((t) => t.key === key)
+      if (typeof v !== 'number' || !tape) return refusal('OUT_OF_RANGE', id)
+      const bad = step(pushWall(m, id, tidy((v - tape.value) * tape.per)))
+      if (bad) return bad
+    }
     for (const key of ['thickness', 'height', 'push', 'offsetStart', 'offsetEnd', 'length'] as const) {
       if (!(key in values)) continue
       const v = values[key]
@@ -478,8 +516,8 @@ function dropLeaf<T extends { leaves?: { wallId: string; offset: number }[] }>(o
 
 // --- splitting --------------------------------------------------------------------------------------------------------
 
-/** How far from an opening a split may stand. */
-const SPLIT_CLEAR_M = 0.1
+/** How far from an opening a split may stand; the return wall the parts will need takes its thickness more. */
+const SPLIT_CLEAR_M = 0.05
 /** How far the split may be moved from the finger to find room. */
 const SPLIT_SEARCH_M = 1.5
 
@@ -493,7 +531,8 @@ export function splitWall(model: CanonicalBuildingModel, id: string, where: Vec3
   const line = lineOfWall(w)
   const stack = movingWalls(model, w)
   const wish = alongOf(line, where)
-  const blocked = (t: number): boolean => {
+  /** `room`: how much beside the split has to be free of openings and of partitions standing on the wall. */
+  const blocked = (t: number, room: number): boolean => {
     if (t < SHORTEST_WALL_M + w.thickness || t > lengthOf(w) - SHORTEST_WALL_M - w.thickness) return true
     for (const x of stack) {
       const a = alongOf(line, x.start)
@@ -508,7 +547,19 @@ export function splitWall(model: CanonicalBuildingModel, id: string, where: Vec3
           if (leaf.wallId !== x.id) continue
           const p = a + s * leaf.offset
           const q = a + s * (leaf.offset + o.width)
-          if (t > Math.min(p, q) - SPLIT_CLEAR_M && t < Math.max(p, q) + SPLIT_CLEAR_M) return true
+          if (t > Math.min(p, q) - SPLIT_CLEAR_M - room && t < Math.max(p, q) + SPLIT_CLEAR_M + room) return true
+        }
+      }
+      if (room > 0) {
+        for (const k of model.walls) {
+          if (k.levelId !== x.levelId || !square(line, lineOfWall(k))) continue
+          for (const p of [k.start, k.end]) {
+            const s = outOf(line, p)
+            if (s > SPLIT_CLEAR_M || s < -x.thickness - SPLIT_CLEAR_M) continue
+            const c = alongOf(line, p)
+            const d = c - k.thickness * dotOf(lineOfWall(k).n, line.u)
+            if (t > Math.min(c, d) - room && t < Math.max(c, d) + room) return true
+          }
         }
       }
     }
@@ -516,7 +567,9 @@ export function splitWall(model: CanonicalBuildingModel, id: string, where: Vec3
   }
   const offers: number[] = []
   for (let k = 0; k * 0.01 <= SPLIT_SEARCH_M; k++) offers.push(wish + k * 0.01, wish - k * 0.01)
-  const t = offers.map((x) => Math.round(x * 100) / 100).find((x) => !blocked(x))
+  const places = offers.map((x) => Math.round(x * 100) / 100)
+  const T = Math.max(...stack.map((x) => x.thickness))
+  const t = places.find((x) => !blocked(x, T)) ?? places.find((x) => !blocked(x, 0))
   if (t === undefined) return refusal('NO_ROOM', id)
 
   const tag = `${CORNER_TAG}e${editSerial()}`
