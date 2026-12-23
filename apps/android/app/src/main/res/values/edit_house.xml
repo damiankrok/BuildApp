@@ -212,7 +212,6 @@
     <string name="house_edit_redo">Ponów</string>
     <string name="house_edit_add">Dodaj</string>
     <string name="house_edit_cancel">Anuluj</string>
-    <string name="house_edit_more">Więcej</string>
     <string name="house_edit_restore">Przywróć dom z analizy</string>
     <string name="house_edit_restore_title">Przywrócić dom z analizy?</string>
     <string name="house_edit_restore_text">Znikną wszystkie Twoje zmiany w domu. „Cofnij” je przywróci.</string>
@@ -235,7 +234,6 @@
     <string name="house_edit_host">%1$s. Wybierz to zamiast %2$s</string>
 
     <string name="house_edit_pick_middle">Wybierz element na środku ekranu</string>
-    <string name="house_edit_pick_behind">Wybierz element za nim</string>
     <string name="house_edit_unpick">Nie wybieraj niczego</string>
     <string name="house_edit_less">Mniej: %1$s</string>
     <string name="house_edit_greater">Więcej: %1$s</string>
@@ -253,7 +251,6 @@
     <string name="house_edit_metres_word">w metrach</string>
     <string name="house_edit_centimetres_word">w centymetrach</string>
     <string name="house_edit_minus">Zmień znak</string>
-    <string name="house_edit_set">Ustaw</string>
 
     <string name="house_edit_add_here">Co dodać tutaj?</string>
     <string name="house_edit_add_plot">Obok domu</string>
@@ -271,10 +268,6 @@
     <string name="house_edit_goes_count">%1$s × %2$d</string>
     <string name="house_edit_keep">Zostaw</string>
 
-    <string name="house_edit_colour_house">Z tego domu</string>
-    <string name="house_edit_colour_facade">Elewacja</string>
-    <string name="house_edit_colour_roof">Dach i ramy</string>
-    <string name="house_edit_colour_wood">Drewno</string>
     <string name="house_edit_colour_other">Inny kolor</string>
     <string name="house_edit_hue">Barwa</string>
     <string name="house_edit_saturation">Nasycenie</string>

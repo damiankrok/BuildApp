@@ -66,10 +66,12 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
@@ -313,12 +315,17 @@ private fun ThingHead(session: EditSession, scene: ModelScene, sheet: EditSheet?
     val step = hostName?.let { stringResource(R.string.house_edit_host, it, name) }
     val actions = sheet?.actions.orEmpty().filter { it.code in EditWords.actions }.sortedBy { ORDER.indexOf(it.code) }
     val brief = LocalDensity.current.fontScale > 1.15f || actions.size > 3
+    val unpick = stringResource(R.string.house_edit_unpick)
     val levels = remember(scene) { scene.levels.map { it.id }.toSet() }
     Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(
             Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
                 .then(if (host != null) Modifier.clickable(role = Role.Button, onClickLabel = step) { session.choose(host) } else Modifier)
-                .heightIn(min = 54.dp).padding(horizontal = Space.s, vertical = 3.dp).semantics(mergeDescendants = true) { heading(); liveRegion = LiveRegionMode.Polite },
+                .heightIn(min = 54.dp).padding(horizontal = Space.s, vertical = 3.dp).semantics(mergeDescendants = true) {
+                    heading()
+                    liveRegion = LiveRegionMode.Polite
+                    customActions = listOf(CustomAccessibilityAction(unpick) { session.choose(null); true })
+                },
             verticalArrangement = Arrangement.Center,
         ) {
             Text(name, color = glassInk(), style = MaterialTheme.typography.titleMedium, maxLines = if (host == null) 2 else 1, overflow = TextOverflow.Ellipsis)
@@ -481,7 +488,7 @@ private fun GoesPage(session: EditSession, page: EditPage.Goes, scene: ModelScen
 
 /** What a word stands in: dark, over the house or over the glass alike. */
 @Composable
-private fun Word(text: String, action: String? = null, onAction: () -> Unit = {}, modifier: Modifier = Modifier) {
+private fun Word(text: String, modifier: Modifier = Modifier, action: String? = null, onAction: () -> Unit = {}) {
     Row(modifier.clip(RoundedCornerShape(18.dp)).background(Palette.GlassOpaque).padding(start = Space.l, end = if (action == null) Space.l else Space.xs).heightIn(min = if (action == null) 40.dp else Sizes.touch)
         .semantics { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically) {
         Text(text, Modifier.weight(1f, fill = false).padding(vertical = Space.s), color = Palette.Ink, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
@@ -509,7 +516,7 @@ private fun SaidLine(session: EditSession) {
         val word = last?.word ?: return@AnimatedVisibility
         val text = saidWord(word) ?: return@AnimatedVisibility
         val back = word == EditWord.Removed || word == EditWord.Restored
-        Word(text, if (back) stringResource(R.string.house_edit_undo) else null, onAction = { session.undo() })
+        Word(text, action = if (back) stringResource(R.string.house_edit_undo) else null, onAction = { session.undo() })
     }
 }
 
