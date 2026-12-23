@@ -314,8 +314,7 @@ object CinematicLook {
 
     /** How much of the sun or the moon comes through: the clouds take most of it, and what falls some of the rest. */
     private fun through(w: HouseWeather): Float {
-        val falling = if (w.falls == Falling.NOTHING) 0f else w.fall
-        return if (w.dull) 0.34f * (if (falling > 0f) 1f - 0.3f * (falling - HouseWeather.USUAL_FALL) else 1f)
-        else (1f - 0.14f * w.clouds) * (1f - 0.24f * falling)
+        if (w.dull) return 0.34f * (if (w.falls == Falling.NOTHING) 1f else 1f - 0.3f * (w.fall - HouseWeather.USUAL_FALL))
+        return (1f - 0.14f * w.clouds) * (1f - 0.24f * (w.rainNow + w.snowNow))
     }
 }
