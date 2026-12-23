@@ -205,8 +205,12 @@ class Scenery(
             val ringX = (site.max.x - site.min.x) / 2.0 * sqrt(2.0) + RUN_CLEAR_M
             val ringZ = (site.max.z - site.min.z) / 2.0 * sqrt(2.0) + RUN_CLEAR_M
             fun runRadius(theta: Double): Double = 1.0 / sqrt((cos(theta) / ringX).let { it * it } + (sin(theta) / ringZ).let { it * it })
+            // On a slanting side the wicket swings over lawn the path does not cover, and what is far from the edge as seen
+            // from the house may stand close to it.
+            val slanting = !plot.round && !plot.square
+            val swing = FenceWays.of(scene, plot).wicket?.takeIf { slanting }?.let { (it.a + it.b) * 0.5 }
             fun free(x: Double, z: Double, clear: Double): Boolean =
-                plot.inside(x-cx, z-cz, clear*0.5) &&
+                (swing == null || hypot(swing.x + cx - x, swing.z + cz - z) > 2.6) && plot.inside(x-cx, z-cz, max(clear*0.5, if (slanting) 1.05 else 0.0)) &&
                 (driveway?.distanceTo(x, z) ?: 99.0) > 3.4 && placed.none { hypot(it.first - x, it.second - z) < clear } && (pathAxis?.distanceTo(x, z) ?: Double.MAX_VALUE) > PATH_WIDTH_M / 2.0 + 1.3
             val planting = ArrayList<Plant>()
             var k = 0

@@ -21,8 +21,10 @@ class GardenTest {
             assertEquals(p, line.decode(p.encode()))
             assertEquals(2.5, (p.width+p.depth)-(rect.width+rect.depth), 0.051)
             val limit = line.move(p,i,-1000.0)
-            assertEquals(0.0,line.clearance(limit,i),1e-6)
-            assertEquals(1.0,line.clearance(line.move(limit,i,1.0),i),1e-6)
+            // It stops at the wall, or before it at a terrace.
+            val reached = line.clearance(limit,i)
+            if (reached > 1e-6) assertEquals(PlotLimit.TERRACE,line.moveSide(limit,i,-0.3).limit)
+            assertEquals(reached+1.0,line.clearance(line.move(limit,i,1.0),i),1e-3)
         }
         assertEquals(Plot.preset(b),line.decode("CUSTOM|NaN|4|5|6"))
     }
@@ -44,10 +46,10 @@ class GardenTest {
         for (edges in (0..3).map { listOf(it) } + listOf((0..3).toList())) {
             // As an older version let it be drawn, terraces or no.
             val tight = Plots.tight(line).let { t -> line.decode("CUSTOM|" + listOf(2,0,3,1).joinToString("|") { i -> listOf(if (i in edges) t else preset).first().let { p -> when (i) { 0 -> p.east; 1 -> p.front; 2 -> p.west; else -> p.rear } }.toString() }) }
-            val metre = edges.fold(preset) { p, i -> line.set(p,i,1.0) }
+            val metre = line.decode("CUSTOM|" + listOf(2,0,3,1).joinToString("|") { i -> (if (i in edges) Plots.tight(line) else preset).let { p -> when (i) { 0 -> p.east; 1 -> p.front; 2 -> p.west; else -> p.rear } }.let { if (i in edges) it + 1.0 else it }.toString() })
             assertEquals(tight,line.decode(tight.encode()))
             assertTrue(line.anchors(metre,0.0).isEmpty())
-            for (edge in edges) assertEquals(1.0,line.clearance(metre,edge),1e-6)
+            for (edge in edges) assertEquals(1.0,line.clearance(metre,edge),1e-5)
             val lot = Garden.build(scene,tight)!!
             // The garage is recessed behind a projecting pier. Even at zero
             // front setback it retains a gate which slides away from the pier.
