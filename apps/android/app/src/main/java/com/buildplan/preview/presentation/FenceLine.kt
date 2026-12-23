@@ -85,6 +85,9 @@ internal class FenceLine(scene: ModelScene) {
             if (n > max(MOST_CORNERS, was?.corners?.size ?: 0)) return PlotLimit.FULL
             for (i in 0 until n) if (p.length(i) < SHORTEST - EPS) return PlotLimit.SHORT
             for (i in 0 until n) if (p.angle(i).let { it < SHARPEST || it > 360 - SHARPEST }) return PlotLimit.SHARP
+            // Inside a notch the lawn runs past the fence from both sides and takes a piece of each.
+            fun taken(i: Int) = (360 - p.angle(i)).let { if (it < 180) RIM / tan(Math.toRadians(it / 2)) else 0.0 }
+            for (i in 0 until n) if (p.length(i) - taken(i) - taken((i + 1) % n) < 0.1) return PlotLimit.SHORT
             for (i in 0 until n) for (j in i + 2 until n) {
                 if (i == 0 && j == n - 1) continue
                 // A step in the fence brings two sides near each other without a passage between them.
@@ -92,7 +95,6 @@ internal class FenceLine(scene: ModelScene) {
                 val step = between >= 0 && (p.angle(between) - 180) * (p.angle(between + 1) - 180) <= 0
                 if (gap(o[i], o[i + 1], o[j], o[(j + 1) % n]) < (if (step) SHORTEST - 0.05 else NARROWEST) - EPS) return PlotLimit.NARROW
             }
-            // Inside a notch the lawn runs past the fence from both sides.
             val lawn = p.outline()
             for (i in lawn.indices) for (j in i + 2 until lawn.size) if (!(i == 0 && j == lawn.lastIndex) && meet(lawn[i], lawn[i + 1], lawn[j], lawn[(j + 1) % lawn.size])) return PlotLimit.SHORT
             if (pastHouse(p) != null) return PlotLimit.HOUSE
@@ -259,16 +261,18 @@ internal class FenceLine(scene: ModelScene) {
         val ways = FenceWays.draft(facts, base)
         val start = ways.track.startOf(side)
         val taken = listOfNotNull(ways.gate, ways.wicket).filter { it.side == side }.map { it.middle - start - it.half - 0.15 to it.middle - start + it.half + 0.15 }
-        val places = listOf(at.coerceIn(min(SHORTEST, long / 2), max(long - SHORTEST, long / 2))) + taken.flatMap { listOf(it.first, it.second) }
-        val s = places.filter { s -> s >= SHORTEST - EPS && s <= long - SHORTEST + EPS && taken.none { (lo, hi) -> s > lo + EPS && s < hi - EPS } }
-            .minByOrNull { abs(it - at) } ?: return Change(p, side, if (long < 2 * SHORTEST) PlotLimit.SHORT else PlotLimit.GATE)
-        fun split(o: PlotOpening?) = when {
+        fun split(o: PlotOpening?, s: Double) = when {
             o == null || o.side < side -> o
             o.side > side -> PlotOpening(o.side + 1, o.at)
             else -> if (o.at > s) PlotOpening(side + 1, Plot.grid(o.at - s)) else o
         }
-        val ring = base.corners.toMutableList().also { it.add(side + 1, base.corner(side) + base.along(side) * s) }
-        return Change(Plot.of(ring, split(base.gate), split(base.wicket)), side + 1)
+        fun made(s: Double) = Plot.of(base.corners.toMutableList().also { it.add(side + 1, base.corner(side) + base.along(side) * s) }, split(base.gate, s), split(base.wicket, s))
+        val want = at.coerceIn(min(SHORTEST, long / 2), max(long - SHORTEST, long / 2))
+        val places = (listOf(want) + taken.flatMap { listOf(it.first, it.second) } + (1..(long * 4).toInt()).map { it * 0.25 })
+            .filter { s -> s >= SHORTEST - EPS && s <= long - SHORTEST + EPS && taken.none { (lo, hi) -> s > lo + EPS && s < hi - EPS } }.sortedBy { abs(it - at) }
+        if (places.isEmpty()) return Change(p, side, if (long < 2 * SHORTEST) PlotLimit.SHORT else PlotLimit.GATE)
+        // Beside a sharp corner there is no room for another one: a little further on there is.
+        return places.firstNotNullOfOrNull { s -> made(s).takeIf { limit(it, base) == null } }?.let { Change(it, side + 1) } ?: Change(p, side, PlotLimit.NARROW)
     }
 
     /** Without corner [i]: its two neighbours joined straight, where the rules allow it. */
