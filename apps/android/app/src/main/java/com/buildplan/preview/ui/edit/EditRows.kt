@@ -104,7 +104,8 @@ internal fun SheetRows(session: EditSession, sheet: EditSheet, scene: ModelScene
     Column(modifier.fillMaxWidth()) {
         if (groups.size > 1) GroupRow(groups, group) { wanted = it }
         val scroll = key(sheet.target, group) { rememberScrollState() }
-        val rows = sheet.params.filter { it.group == group }
+        // How far it is to the wall is said once: the place along the wall is the same number under another name.
+        val rows = sheet.params.filter { it.group == group && !(it.key == "offset" && sheet.params.any { d -> d.key == "distanceStart" }) }
         Column(Modifier.fillMaxWidth().heightIn(max = if (rows.any { it.type == "CHOICE" || it.type == "COLOUR" }) PICTURES_MOST else ROWS_MOST).fadeContentBelowFold(scroll, 26.dp).verticalScroll(scroll).padding(start = 18.dp, end = 10.dp)) {
             for (raw in rows) key(sheet.target, raw.key) {
                 val p = session.shown(raw)
