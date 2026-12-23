@@ -116,7 +116,14 @@ export function retopWalls(before: Model, draft: Model): Model {
       }
       if (unders.length === 0) continue
       const by = Math.min(...unders) - a.under
-      if (Math.abs(by) > 1e-7 && o.height + by > 0.2) changed.push({ ...w, height: o.height + by })
+      if (Math.abs(by) <= 1e-7 || o.height + by <= 0.2) continue
+      const next = { ...w, height: o.height + by }
+      // under a hip the soffit comes down towards the corner: no level top fits there, so the wall ends in the soffit
+      const y = elevationOf(draft, w.levelId) + w.baseOffset + next.height
+      const above = along(w).map((p) => over(is, p))
+      const low = Math.min(...above.flatMap((c, i) => c.map((x) => x.underAt(along(w)[i]))))
+      const planes = [...new Set(above.flat().map((c) => c.id))].filter((id) => draft.roofPlanes.some((p) => p.id === id))
+      changed.push(low < y - 0.03 && planes.length > 0 ? { ...next, topProfile: { kind: 'FOLLOW_ROOF_PLANES' as const, planeIds: planes } } : next)
       continue
     }
     if (w.topProfile?.kind === 'POLYLINE') continue
@@ -337,8 +344,9 @@ function clashes(m: Model): Map<string, number> {
   for (const b of boxes) {
     for (const c of list) {
       if (c.id === b.id) continue
+      // a slab's end let a few centimetres into the roof beside it is how two bodies meet, not a clash
       for (let i = 0; i <= 4; i++) for (let k = 0; k <= 4; k++) {
-        const p = { x: b.minX + 0.02 + ((b.maxX - b.minX - 0.04) * i) / 4, z: b.minZ + 0.02 + ((b.maxZ - b.minZ - 0.04) * k) / 4 }
+        const p = { x: b.minX + 0.04 + ((b.maxX - b.minX - 0.08) * i) / 4, z: b.minZ + 0.04 + ((b.maxZ - b.minZ - 0.08) * k) / 4 }
         if (c.covers(p)) note(c.id, b.id, Math.min(b.y1, c.topAt(p)) - Math.max(b.y0, c.underAt(p)))
       }
     }
