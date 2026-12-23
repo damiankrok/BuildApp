@@ -29,7 +29,7 @@ Silnik działa na wszystkich sześciu oddanych domach. Zmienia przyjęty model, 
 - Obejrzenia na telefonie; sprawdzone na rysunkach przed i po.
 
 ## Liczby
-- Próba każdej ściany, otworu, okładziny, pokoju i kondygnacji sześciu domów, każdy uchwyt w obu końcach i w środku, każdy wybór i każde działanie: **7375 zmian dobrych, 251 odmów z powodem, 0 błędnych**. 1131 zmian ustawiono i cofnięto do tego samego kształtu.
+- Próba każdej ściany, otworu, okładziny, pokoju i kondygnacji sześciu domów, każdy uchwyt w obu końcach i w środku, każdy wybór i każde działanie: **7396 zmian dobrych, 251 odmów z powodem, 0 błędnych**. 1153 zmiany ustawiono i cofnięto do tego samego kształtu.
 - Wpisana odległość: w każdym domu dokładnie tyle, ile wpisano (0 różnic).
 - Czas na tym serwerze przy obciążeniu: opis ściany 40–70 ms, okna 6–25 ms, podgląd 20–85 ms, zapis zmiany 80–320 ms.
 - Domy bez zmian dają te same sceny co przedtem, bajt w bajt.
