@@ -118,8 +118,9 @@ class BuildSiteTest {
             val base = Plot.preset(scene.bounds)
             val plots = listOf(
                 Plot.preset(scene.bounds, PlotShape.ROUND),
-                (0..3).fold(base) { p, i -> line.set(p, i, 0.0) },
-                line.cut(base, 3, 2.0)!!.let { line.move(it, 3, 9.0, it.edge(3).distances.lastIndex) }.let { line.move(it, 1, -14.0, 0) },
+                Plots.tight(line),
+                Plots.step(line, base, 1, 0.5, 9.0).let { line.move(it, 0, -14.0) },
+                Plots.trapezium(line), Plots.triangle(line),
             )
             val c = scene.bounds.center
             for (p in plots) {

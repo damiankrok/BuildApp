@@ -303,8 +303,8 @@ fun Viewport(
                 }
             }
             .gardenTouch(model, scene, haptics)
+            .plotTouch(model, haptics)
             .pointerInput(scene.key, model.plotEditing, model.gardenEditing) {
-                if (model.plotEditing) return@pointerInput
                 // One tracker per pointer-input session: opening another model
                 // restarts this block, so no half-finished gesture carries over.
                 val tracker = CameraGestureTracker()
@@ -312,7 +312,7 @@ fun Viewport(
                 var stopper = false
                 var anyDown = false
                 // The hold which opened the garden is still on the glass: its lift is not a tap on the lawn.
-                var left = model.gardenEditing
+                var left = model.gardenEditing || model.plotEditing
                 // A touch cut off by a new house or a torn-down screen still ends: the house must not wait forever
                 // for a finger that will never lift.
                 try {
@@ -322,7 +322,7 @@ fun Viewport(
                             if (left && event.changes.any { it.previousPressed }) continue
                             left = false
                             // A plant has this touch: to the camera it never happened.
-                            if (model.gardenEditing && event.changes.all { it.isConsumed }) {
+                            if ((model.gardenEditing || model.plotEditing) && event.changes.all { it.isConsumed }) {
                                 tracker.onSample(GestureSample.Cancel)
                                 if (anyDown) {
                                     anyDown = false

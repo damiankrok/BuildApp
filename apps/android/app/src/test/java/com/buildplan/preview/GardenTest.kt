@@ -42,7 +42,8 @@ class GardenTest {
     @Test fun boundaryStopsAtTheCornersAndNeverFencesAcrossTheWall() {
         val preset = Plot.preset(scene.bounds, PlotShape.RECTANGLE)
         for (edges in (0..3).map { listOf(it) } + listOf((0..3).toList())) {
-            val tight = edges.fold(preset) { p, i -> line.set(p,i,0.0) }
+            // As an older version let it be drawn, terraces or no.
+            val tight = Plots.tight(line).let { t -> line.decode("CUSTOM|" + listOf(2,0,3,1).joinToString("|") { i -> listOf(if (i in edges) t else preset).first().let { p -> when (i) { 0 -> p.east; 1 -> p.front; 2 -> p.west; else -> p.rear } }.toString() }) }
             val metre = edges.fold(preset) { p, i -> line.set(p,i,1.0) }
             assertEquals(tight,line.decode(tight.encode()))
             assertTrue(line.anchors(metre,0.0).isEmpty())

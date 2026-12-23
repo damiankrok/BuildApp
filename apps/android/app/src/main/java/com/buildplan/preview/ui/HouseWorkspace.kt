@@ -515,7 +515,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
                 sheet == null && !context.costsOverlay && model.viewer.presentation.showsScenery && !model.viewer.isIsolating,
             modalChrome = editing || climateShown || context.costsOverlay || switcherOut || sheet != null,
             coveredChrome = sheet == Sheet.SOURCE || sheet == Sheet.GALLERY || photosShown is PhotoPlaceShown.Open,
-            onStatisticsTap = if (model.gardenEditing) { _, _, _ -> model.gardenSession?.choose(null); false } else if (focus == null) null else onTap@{ x, y, picked ->
+            onStatisticsTap = if (model.plotEditing) { _, _, _ -> false } else if (model.gardenEditing) { _, _, _ -> model.gardenSession?.choose(null); false } else if (focus == null) null else onTap@{ x, y, picked ->
                 if (statisticsLink.leaving) return@onTap false
                 if (chartTap.consume(x, y)) return@onTap true
                 val open = focus.storey(choices)

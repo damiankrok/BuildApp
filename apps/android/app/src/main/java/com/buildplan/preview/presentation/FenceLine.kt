@@ -330,7 +330,7 @@ internal class FenceLine(scene: ModelScene) {
         val shape = PlotShape.entries.firstOrNull { it.name == fields.first() } ?: return null
         if ((shape != PlotShape.CUSTOM && shape != PlotShape.ROUND) || fields.size != 5) return preset(shape)
         // West, east, rear, front, as they were always written.
-        val v = List(4) { i -> val way = SAVED[i]; (number(fields[i + 1]) ?: return null).coerceIn(minSize(way), maxSize(way)) }
+        val v = List(4) { i -> val way = SAVED[i]; (number(fields[i + 1]) ?: return null).let { if (it in minSize(way) - 1e-5..maxSize(way) + 1e-5) it else it.coerceIn(minSize(way), maxSize(way)) } }
         return Plot(shape,v[0],v[1],v[2],v[3]).takeIf { !it.round || fits(it) }
     }
 

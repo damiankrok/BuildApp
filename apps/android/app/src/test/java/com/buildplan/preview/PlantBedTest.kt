@@ -14,9 +14,8 @@ class PlantBedTest {
     private fun lots() = scenes.flatMap { scene ->
         val line = FenceLine(scene)
         val plain = Plot.preset(scene.bounds)
-        val out = line.cut(plain, 3, 3.0, 6.0)?.let { line.move(it, 3, 6.0, 1) }
-        val cut = out?.let { line.cut(it, 1, 0.0, 6.0) }?.let { line.move(it, 1, -9.0, 0) }
-        listOfNotNull(plain, Plot.preset(scene.bounds, PlotShape.ROUND), cut).map { Garden.build(scene, it)!! to scene }
+        val cut = Plots.step(line, Plots.step(line, plain, 1, 0.4, 6.0), 0, 0.5, -9.0)
+        listOf(plain, Plot.preset(scene.bounds, PlotShape.ROUND), cut, Plots.trapezium(line), Plots.triangle(line)).map { Garden.build(scene, it)!! to scene }
     }.also { all -> assertTrue(all.any { it.first.spec.irregular }) }
 
     @Test fun aGardenComesBackAsItWasSaved() {

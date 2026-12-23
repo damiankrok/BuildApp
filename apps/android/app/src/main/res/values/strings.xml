@@ -1119,30 +1119,62 @@
         <item>Koło / owal</item><item>Kwadrat</item><item>Prostokąt</item>
     </string-array>
     <string-array name="plot_edges">
-        <item>Lewa</item><item>Prawa</item><item>Tył</item><item>Przód</item>
+        <item>Prawa strona</item><item>Przód</item><item>Lewa strona</item><item>Tył</item>
     </string-array>
-    <string name="plot_hint">Przeciągnij uchwyt, by przesunąć odcinek. Dotknij płotu, by go przeciąć.</string>
-    <string name="plot_size">≈ %1$.1f × %2$.1f m · %3$.0f m²</string>
-    <string name="plot_cut_chip">✂ %1$d</string>
-    <string name="plot_cut_name">%1$s, cięcie %2$d</string>
-    <string name="plot_distance">%1$.1f m</string>
-    <string name="plot_lengths">%1$.1f | %2$.1f m</string>
-    <string name="plot_cut">Przetnij</string>
-    <string name="plot_cut_remove">Usuń cięcie</string>
+    <string name="plot_hint">Przeciągnij narożnik albo bok. Dotknij płotu, żeby dodać narożnik, a liczby, żeby ją wpisać.</string>
+    <string name="plot_hint_oval">Przeciągnij bok. Dotknij płotu, żeby dodać narożnik: owal zmieni się wtedy w prostokąt.</string>
+    <string name="plot_hint_gate">Przesuń wzdłuż płotu, także na inny bok. Podjazd i ścieżka poprowadzą się same.</string>
+    <string name="plot_size">%1$.0f m² · %2$.2f a · obwód %3$.1f m</string>
+    <string name="plot_size_spoken">%1$.0f metrów kwadratowych, %2$.2f ara, obwód %3$.1f metra</string>
+    <string name="plot_metres">%1$.2f m</string>
+    <string name="plot_degrees">%1$.1f°</string>
+    <string name="plot_figures">%1$.2f</string>
+    <string name="plot_figures_degrees">%1$.1f</string>
+    <string name="plot_unit">m</string>
+    <string name="plot_unit_degrees">°</string>
+    <string name="plot_was">Teraz: %1$s</string>
+    <string name="plot_typed">wpisane, trzyma się</string>
+    <string name="plot_typed_sign">✓</string>
+    <string name="plot_type">wpisz</string>
+    <string name="plot_corner_name">Narożnik %1$d</string>
+    <string name="plot_side_name">Bok %1$d–%2$d</string>
+    <string name="plot_gate">Brama</string>
+    <string name="plot_wicket">Furtka</string>
+    <string name="plot_length">Długość</string>
+    <string name="plot_setback">Od domu</string>
+    <string name="plot_setback_long">odległość od domu</string>
+    <string name="plot_angle">Kąt</string>
+    <string name="plot_diagonal">Przekątna %1$d–%2$d</string>
+    <string name="plot_from_corner">Od narożnika %1$d</string>
+    <string name="plot_corner_add">Dodaj narożnik</string>
+    <string name="plot_corner_remove">Usuń narożnik</string>
+    <string name="plot_corner_done">Jest nowy narożnik. Przeciągnij go, gdzie trzeba.</string>
+    <string name="plot_corner_gone">Narożnik usunięty. „Cofnij” go przywróci.</string>
+    <string name="plot_corner_oval">Owal zmienił się w prostokąt, żeby mieć narożniki.</string>
+    <string name="plot_gate_ahead">Na wprost garażu</string>
+    <string name="plot_wicket_ahead">Na wprost drzwi</string>
+    <string name="plot_snap">Przyciąganie</string>
+    <string name="plot_snap_on">włączone</string>
+    <string name="plot_snap_off">wyłączone</string>
+    <string name="plot_limit_house">Dalej się nie da: tu stoi dom.</string>
+    <string name="plot_limit_terrace">Dalej się nie da: tu jest taras albo podjazd przy domu.</string>
+    <string name="plot_limit_far">Dalej się nie da: płot może stać najwyżej 30 m od domu.</string>
+    <string name="plot_limit_short">Bok musi mieć co najmniej pół metra.</string>
+    <string name="plot_limit_sharp">Za ostro: narożnik musi mieć co najmniej 20°.</string>
+    <string name="plot_limit_narrow">Za wąsko: płot nie może iść tak blisko drugiego płotu.</string>
+    <string name="plot_limit_gate">Dalej się nie da: nie zostałoby miejsca na bramę albo furtkę.</string>
+    <string name="plot_limit_gate_place">Tu się nie zmieści: za blisko narożnika albo drugiego wejścia.</string>
+    <string name="plot_limit_full">Płot może mieć najwyżej 24 narożniki.</string>
+    <string name="plot_limit_few">Działka musi mieć co najmniej trzy narożniki.</string>
+    <string name="plot_not_closed">To się nie zgadza z tym, co już wpisane. Sprawdź liczby na mapie.</string>
     <string name="plot_undo">Cofnij</string>
-    <string name="plot_straighten">Przywróć prostokąt</string>
-    <string name="plot_cut_done">Przecięte. Przesuń odcinek dalej lub bliżej.</string>
-    <string name="plot_cut_oval">Owal zmienił się w prostokąt, żeby można było go przeciąć.</string>
-    <string name="plot_cut_blocked">Tu się nie da: odcinek ma mieć co najmniej 1,5 m i omijać bramę oraz furtkę.</string>
-    <string name="plot_cut_full">Ten bok ma już cztery cięcia.</string>
-    <string name="plot_further">Odsuń o pół metra</string>
-    <string name="plot_closer">Przysuń o pół metra</string>
-    <string name="plot_cut_back">Przesuń cięcie o pół metra w lewo</string>
-    <string name="plot_cut_on">Przesuń cięcie o pół metra w prawo</string>
-    <string name="plot_cut_up">Przesuń cięcie o pół metra do tyłu</string>
-    <string name="plot_cut_down">Przesuń cięcie o pół metra do przodu</string>
-    <string name="plot_metres">Odstęp w metrach</string>
-    <string name="plot_side">%1$s · %2$.1f m</string>
+    <string name="plot_straighten">Równolegle do domu</string>
+    <string-array name="plot_steps">
+        <item>Przesuń o pół metra w lewo</item><item>Przesuń o pół metra w prawo</item>
+        <item>Przesuń o pół metra do tyłu</item><item>Przesuń o pół metra do przodu</item>
+        <item>Odsuń o pół metra</item><item>Przysuń o pół metra</item>
+        <item>Przesuń o pół metra dalej wzdłuż płotu</item><item>Przesuń o pół metra z powrotem</item>
+    </string-array>
     <string name="plot_save">Zastosuj</string>
     <string name="plot_cancel">Anuluj</string>
     <string name="garden_title">Ogród</string>

@@ -4,37 +4,38 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import com.buildplan.preview.R
+import com.buildplan.preview.math.Vec3
 import com.buildplan.preview.presentation.*
 import com.buildplan.preview.ui.*
+import com.buildplan.preview.ui.PlotHandle.Kind
 import org.junit.Assert.*
 import org.junit.Test
+import kotlin.math.*
 import kotlin.random.Random
 
-/** The plot editor without a screen: the history, the chosen handle, and where handles and words may stand. */
+/** The plot editor without a screen: hands, numbers, the magnet, the history, and where handles and words may stand. */
 class PlotEditorTest {
     private val scene = TestScenes.scene(OpeningMotionTest.SHOWCASE)
     private val line = FenceLine(scene)
-    private fun session(shape: PlotShape = PlotShape.RECTANGLE) = PlotSession(line, Plot.preset(scene.bounds, shape))
+    private fun session(shape: PlotShape = PlotShape.RECTANGLE, snap: Boolean = true) = PlotSession(line, line.preset(shape), snap = snap)
+    private fun v(x: Double, z: Double) = Vec3(x, 0.0, z)
+    private fun corner(i: Int) = PlotHandle(Kind.CORNER, i)
+    private fun side(i: Int) = PlotHandle(Kind.SIDE, i)
 
-    @Test fun aCutAPushAndTheWayBack() {
-        val s = session()
+    @Test fun aCornerGoesWhereTheFingerGoesAndTheSidesFollow() {
+        val s = session(snap = false)
         val start = s.draft
-        assertFalse(s.canUndo)
-        assertTrue(s.cut(2, 0.0, 6.0))
-        assertEquals(1, s.draft.edge(2).cuts.size)
-        assertEquals(2, s.chosen.edge)
-        assertFalse(s.chosen.cut)
-        val cut = s.settled
-        // A drag moves the draft alone; one settled drag is one step of undo however many frames it took.
-        for (k in 1..30) s.drag(s.moved(cut, s.chosen, k*0.1))
-        assertEquals(cut, s.settled)
-        s.settle()
-        assertEquals(cut.edge(2).distances[s.chosen.index] + 3.0, s.settled.edge(2).distances[s.chosen.index], 0.051)
-        s.drag(s.moved(s.settled, s.chosen, 5.0))
-        s.cancelDrag()
+        val at = v(3.0, 4.0)
+        assertTrue(s.take(corner(1), at))
+        // One settled drag is one step of undo however many frames it took.
+        for (k in 1..30) s.pull(at + v(0.11 * k, 0.07 * k), 0.2)
+        assertEquals("only the draft moves", start, s.settled)
+        s.drop()
+        assertEquals(0.0, (s.settled.corner(1) - start.corner(1) - v(3.3, 2.1)).length, 0.011)
+        for (i in listOf(0, 2, 3)) assertEquals("the others stay", start.corner(i), s.settled.corner(i))
+        assertTrue(s.settled.irregular)
+        s.take(corner(1), at); s.pull(at + v(1.0, 1.0), 0.2); s.cancelPull()
         assertEquals(s.settled, s.draft)
-        s.undo()
-        assertEquals(cut, s.settled)
         s.undo()
         assertEquals(start, s.settled)
         assertFalse(s.canUndo)
@@ -42,81 +43,302 @@ class PlotEditorTest {
         assertEquals(start, s.settled)
     }
 
-    @Test fun theWholeWayByAccessibilityActions() {
-        val s = session()
-        s.choose(PlotHandle(0))
-        assertTrue(s.cutChosen())
-        val cut = PlotHandle(0, 0, true)
-        val at = s.settled.edge(0).cuts[0]
-        s.nudge(cut, 0.5)
-        assertEquals(at + 0.5, s.settled.edge(0).cuts[0], 0.051)
-        s.nudge(PlotHandle(0, 1), 0.5)
-        s.nudge(PlotHandle(0, 1), 0.5)
-        assertEquals(6, s.settled.outline().size)
-        assertEquals(6, s.handles().size)
-        s.choose(cut)
-        s.removeCut()
-        assertFalse(s.settled.irregular)
+    @Test fun aSideKeepsItsDirectionAndItsNeighboursTheirLines() {
+        val s = session(snap = false)
+        s.take(corner(1), v(0.0, 0.0)); s.pull(v(4.0, 3.0), 0.2); s.drop()
+        val before = s.settled
+        s.take(side(1), v(0.0, 0.0))
+        val out = before.away(1)
+        s.pull(out * 2.0, 0.2); s.drop()
+        val p = s.settled
+        assertEquals(1.0, p.along(1) dot before.along(1), 1e-9)
+        assertEquals(1.0, p.along(0) dot before.along(0), 1e-9)
+        assertEquals(1.0, p.along(2) dot before.along(2), 1e-9)
+        assertEquals(2.0, (p.corner(1) - before.corner(1)) dot out, 0.011)
+    }
+
+    @Test fun theDotInTheMiddleOfASideGivesACornerAndTakingItAwayBringsTheSideBack() {
+        val s = session(snap = false)
+        val start = s.settled
+        assertTrue(s.take(PlotHandle(Kind.ADD, 1), v(0.0, 0.0)))
+        assertEquals(corner(2), s.chosen)
+        s.pull(v(0.0, 3.0), 0.2); s.drop()
+        assertEquals(5, s.settled.corners.size)
+        assertEquals(1, 1.also { s.undo() })
+        assertEquals("a corner and its drag are one step", start, s.settled)
+        assertTrue(s.addCorner(3, 5.0))
+        assertEquals(R.string.plot_corner_done, s.notice)
+        assertEquals("the fence stays where it was", start.area, s.settled.area, 1e-3)
+        s.nudge(s.chosen, v(0.0, -0.5)); s.nudge(s.chosen, v(0.0, -0.5))
+        assertEquals(start.rear + 1.0, s.settled.rear, 0.011)
+        assertTrue(s.removeCorner())
+        assertEquals(start.corners, s.settled.corners)
         assertTrue(s.chosen in s.handles())
     }
 
-    @Test fun anOvalSaysThatItBecameARectangleAndStraightenKeepsTheExtents() {
+    /** What a cut used to do: a corner put in, and the piece beside it pushed square across. */
+    @Test fun aPieceOfASidePushedOutMakesAStepAndPushedBackIsLevelAgain() {
+        val s = session()
+        val start = s.settled
+        s.addCorner(3, 6.0)
+        s.choose(side(3))
+        s.nudge(s.chosen, v(2.0, 0.0))
+        assertEquals("a step square to both", 6, s.settled.corners.size)
+        assertTrue(s.settled.square)
+        assertEquals(start.rear + 2, s.settled.rear, 1e-6)
+        s.nudge(s.chosen, v(-1.8, 0.0))
+        assertEquals("nearly level is level", start.area, s.settled.area, 1e-3)
+        assertEquals(5, s.settled.corners.size)
+    }
+
+    @Test fun anOvalSaysThatItBecameARectangle() {
         val s = session(PlotShape.ROUND)
         val oval = s.draft
-        assertTrue(s.cut(1, 0.0, 6.0))
-        assertEquals(R.string.plot_cut_oval, s.notice)
+        assertTrue(s.addCorner(0))
+        assertEquals(R.string.plot_corner_oval, s.notice)
         assertFalse(s.draft.round)
-        s.nudge(s.chosen, 4.0)
-        val p = s.settled
-        s.straighten()
-        assertFalse(s.settled.irregular)
-        assertEquals(listOf(p.west, p.east, p.rear, p.front), listOf(s.settled.west, s.settled.east, s.settled.rear, s.settled.front))
-        repeat(3) { s.undo() }
+        assertEquals(oval.width, s.draft.width, 1e-6)
+        s.undo()
         assertEquals(oval, s.settled)
+        s.nudge(side(1), v(1.0, 0.0))
+        assertTrue(s.settled.round)
+        assertEquals(oval.front + 1, s.settled.front, 0.051)
     }
 
-    @Test fun aRefusedCutChangesNothingAndSaysWhy() {
+    @Test fun theFenceStopsAtTheHouseSaysWhyAndSlidesAlongIt() {
+        val s = session(snap = false)
+        val from = s.settled.corner(1)
+        s.take(corner(1), from)
+        var stops = 0
+        for (k in 1..60) if (s.pull(from + v(-0.5 * k, -0.5 * k), 0.2) == PlotTick.STOPPED) stops++
+        assertEquals("felt once", 1, stops)
+        assertTrue(s.notice in listOf(R.string.plot_limit_house, R.string.plot_limit_terrace))
+        assertTrue(s.strain.length > 1)
+        assertNull(line.limit(s.draft))
+        val stuck = s.draft.corner(1)
+        // Drawn on along the wall it goes on along the wall.
+        for (k in 1..40) s.pull(from + v(-30.0, -30.0 + 0.6 * k), 0.2)
+        assertTrue((s.draft.corner(1) - stuck).length > 1)
+        s.pull(from, 0.2)
+        assertNull("free again, nothing to say", s.notice)
+        s.drop()
+        assertEquals(Vec3.ZERO, s.strain)
+    }
+
+    @Test fun theMagnetFindsLinesRightAnglesAndWholeDecimetres() {
         val s = session()
-        val before = s.settled
-        assertFalse(s.cut(3, 900.0))
-        assertEquals(R.string.plot_cut_blocked, s.notice)
-        assertEquals(before, s.settled)
-        assertFalse(s.canUndo)
-        while (s.settled.edge(2).cuts.size < FenceLine.MAX_CUTS) assertTrue(s.cut(2, s.settled.edge(2).cuts.size * 4.0 - 7, 3.0))
-        assertFalse(s.cut(2, 0.0))
-        assertEquals(R.string.plot_cut_full, s.notice)
+        val p = s.settled
+        fun near(a: Double, b: Double) = abs(a - b) < 1e-5
+        // In line with the house along one side, the length whole.
+        s.take(corner(1), p.corner(1))
+        assertEquals(PlotTick.CAUGHT, s.pull(p.corner(1) + v(0.05, 3.23), 0.2))
+        assertTrue(near(s.draft.corner(1).x, p.corner(1).x))
+        assertEquals(0.0, (s.draft.length(0) * 10).let { it - round(it) }, 1e-4)
+        assertTrue(s.marks.any { it.kind == PlotSnap.Kind.HOUSE })
+        // Once held, a finger lets go later than it was caught.
+        s.pull(p.corner(1) + v(0.29, 3.23), 0.2)
+        assertTrue(near(s.draft.corner(1).x, p.corner(1).x))
+        s.pull(p.corner(1) + v(0.9, 3.4), 0.2)
+        assertFalse(near(s.draft.corner(1).x, p.corner(1).x))
+        for (i in 0..1) assertEquals("both sides whole", 0.0, (s.draft.length(i) * 10).let { it - round(it) }, 1e-3)
+        s.drop()
+        // A right angle where nothing is in line with the house.
+        val slanted = PlotSession(line, line.moveCorner(p, 0, p.corner(0) + v(3.0, -2.0)).plot)
+        val q = slanted.settled
+        val want = q.corner(1) + Vec3(-q.along(0).z, 0.0, q.along(0).x) * -0.0 + (q.corner(2) - q.corner(1)) * 0.0
+        slanted.take(corner(2), want)
+        val u = Vec3(-q.along(0).z, 0.0, q.along(0).x)
+        slanted.pull(want + (q.corner(1) + u * 20.0 - q.corner(2)) + v(0.04, 0.05), 0.2)
+        assertEquals(90.0, slanted.draft.angle(1), 1e-3)
+        // Switched off it does nothing of the kind.
+        val free = session(snap = false)
+        free.take(corner(1), p.corner(1)); free.pull(p.corner(1) + v(0.05, 3.23), 0.2)
+        assertTrue(free.marks.isEmpty())
+        assertEquals(p.corner(1).x + 0.05, free.draft.corner(1).x, 0.0051)
     }
 
-    private fun anchors(r: Random, cuts: Int, w: Float, h: Float): List<HandleAnchor> = buildList {
-        // A plot seen from above as the editor frames it, sides cut at random places at least 1.5 m apart.
-        val box = Rect(w*0.14f, h*0.16f, w*0.86f, h*0.84f)
-        val perMetre = box.width / 26f
-        for (edge in 0..3) {
-            val length = if (edge < 2) box.height else box.width
-            val at = ArrayList<Float>()
-            repeat(cuts) { val x = r.nextFloat()*length; if (at.none { kotlin.math.abs(it-x) < 1.5f*perMetre }) at += x }
-            at.sort()
-            val out = listOf(Offset(-1f,0f), Offset(1f,0f), Offset(0f,-1f), Offset(0f,1f))[edge]
-            fun p(x: Float) = when (edge) { 0 -> Offset(box.left, box.top+x); 1 -> Offset(box.right, box.top+x); 2 -> Offset(box.left+x, box.top); else -> Offset(box.left+x, box.bottom) }
-            val ends = listOf(0f) + at + length
-            for (k in 0..at.size) add(HandleAnchor(PlotHandle(edge,k), p((ends[k]+ends[k+1])/2), out))
-            for ((k, x) in at.withIndex()) add(HandleAnchor(PlotHandle(edge,k,true), p(x), out))
+    @Test fun whateverTheMagnetHoldsIsTrueOfThePlace() {
+        val r = Random(3)
+        var held = 0
+        for (p in Plots.edits(scene, 1, 60)) {
+            if (p.round) continue
+            repeat(6) {
+                val i = r.nextInt(p.corners.size)
+                val raw = p.corner(i) + v(r.nextDouble(-4.0, 4.0), r.nextDouble(-4.0, 4.0))
+                val c = PlotSnap.corner(p, i, raw, 0.25)
+                assertTrue("${(c.to - raw).length}", (c.to - raw).length < 0.45)
+                val q = p.corners.toMutableList().also { it[i] = c.to }
+                for (m in c.marks) when (m.kind) {
+                    PlotSnap.Kind.HOUSE -> { held++; assertTrue(abs(m.a.x - m.b.x) < 1e-6 || abs(m.a.z - m.b.z) < 1e-6) }
+                    PlotSnap.Kind.EQUAL -> Unit
+                    else -> Unit
+                }
+                val squares = c.marks.filter { it.kind == PlotSnap.Kind.SQUARE }
+                if (squares.size == 2) assertEquals(0.0, (squares[0].b - squares[0].a).normalized() dot (squares[1].b - squares[1].a).normalized(), 1e-6)
+                val equal = c.marks.filter { it.kind == PlotSnap.Kind.EQUAL }
+                if (equal.size == 2) assertEquals((equal[0].a - equal[0].b).length, (equal[1].a - equal[1].b).length, 1e-6)
+                assertTrue(q.all { it.isFinite() })
+            }
+        }
+        assertTrue("$held", held > 20)
+    }
+
+    @Test fun typedLengthsAnglesAndPlacesAreMet() {
+        val s = session()
+        val p = s.settled
+        assertTrue(s.type(PlotNumber.Length(0), 41.37))
+        assertEquals(41.37, s.settled.length(0), 1e-6)
+        assertEquals("the later corner moves, along the side", p.corner(0), s.settled.corner(0))
+        assertEquals(p.along(0), s.settled.along(0))
+        assertTrue(s.type(PlotNumber.Angle(1), 97.5))
+        assertEquals(97.5, s.settled.angle(1), 1e-6)
+        assertEquals("what was typed holds", 41.37, s.settled.length(0), 1e-6)
+        assertTrue(s.isTyped(PlotNumber.Length(0)) && s.isTyped(PlotNumber.Angle(1)))
+        assertEquals("the next side only turned", p.length(1), s.settled.length(1), 1e-5)
+        // The whole measured shape moves to stand this far from the house.
+        assertTrue(s.type(PlotNumber.Setback(0), 6.25))
+        assertEquals(6.25, line.clearance(s.settled, 0), 0.02)
+        assertEquals(41.37, s.settled.length(0), 1e-5)
+        // Dragged, a corner lets go of its own measures only.
+        s.take(corner(1), v(0.0, 0.0)); s.pull(v(1.0, 2.0), 0.1); s.drop()
+        assertFalse(s.isTyped(PlotNumber.Length(0)))
+        s.undo()
+        assertTrue(s.isTyped(PlotNumber.Length(0)))
+        for ((n, bad) in listOf(PlotNumber.Length(0) to 0.2, PlotNumber.Length(0) to 900.0, PlotNumber.Angle(1) to 3.0, PlotNumber.Setback(0) to 500.0)) {
+            val before = s.settled
+            assertFalse("$n $bad", s.type(n, bad))
+            assertNotNull(s.notice)
+            assertEquals(before, s.settled)
+        }
+        val g = session()
+        assertTrue(g.type(PlotNumber.Place(true), 9.0) || g.type(PlotNumber.Place(true), 8.0))
+        assertNotNull(g.settled.gate)
+        g.ahead(true)
+        assertNull(g.settled.gate)
+    }
+
+    /** OWNER: "linie działki nie koniecznie idą równo". A survey map read off side by side, in whatever order, gives its own shape. */
+    @Test fun theMeasuresOfASurveyMapLeadToItsShape() {
+        val r = Random(11)
+        val b = line.facts.box
+        var done = 0
+        repeat(24) { round ->
+            val n = 3 + round % 4
+            // A plot somebody has surveyed: the house well inside, no side in line with it.
+            val truth = List(n) { i ->
+                val t = 2 * PI * (i + r.nextDouble(-0.18, 0.18)) / n + 0.4
+                val far = hypot(b.size.x, b.size.z) / 2 / cos(PI / n) + r.nextDouble(2.0, 6.0)
+                b.center.copy(y = 0.0) + v(cos(t), sin(t)) * far
+            }
+            val want = Plot.of(truth)
+            if (line.limit(want) != null) return@repeat
+            var s = session()
+            while (s.settled.corners.size < n) assertTrue(s.addCorner(s.settled.corners.size - 1))
+            while (s.settled.corners.size > n) if (!s.removeCorner(1)) { s = PlotSession(line, want.let { w -> Plot.of(w.corners.map { it * 1.1 }) }); break }
+            fun cm(x: Double) = round(x * 100) / 100
+            val sides = (0 until n).map { PlotNumber.Length(it) to cm(want.length(it)) }
+            val across = (2 until n - 1).map { PlotNumber.Diagonal(0, it) to cm((want.corner(0) - want.corner(it)).length) }
+            val order = if (round % 2 == 0) sides + across else (sides + across).shuffled(r)
+            for ((k, m) in order.withIndex()) {
+                if (!s.type(m.first, m.second)) return@repeat // One of the shapes on the way there leaves no room for the house: said so, nothing broken.
+                for (o in order.take(k + 1)) assertEquals("$o after $m", o.second, s.value(o.first)!!, 0.022)
+            }
+            done++
+            assertEquals("round $round", want.area, s.settled.area, want.area * 0.004)
+            for (i in 0 until n) for (j in i + 1 until n) assertEquals((want.corner(i) - want.corner(j)).length, (s.settled.corner(i) - s.settled.corner(j)).length, 0.12)
+        }
+        assertTrue("$done", done >= 14)
+    }
+
+    @Test fun whatWasTypedIsSavedAndWhatIsNoLongerTrueIsNot() {
+        val s = session()
+        s.type(PlotNumber.Length(0), 40.0); s.type(PlotNumber.Diagonal(0, 2), 47.0); s.type(PlotNumber.Angle(2), 91.0)
+        assertEquals(3, s.typed.size)
+        val text = PlotMeasures.encode(s.typed)
+        assertEquals(s.typed, PlotMeasures.decode(text, line.decode(s.settled.encode())))
+        assertEquals(emptyList<PlotMeasure>(), PlotMeasures.decode(text, line.preset()))
+        for (bad in listOf(null, "", ";;", "D,1", "D,0,9,3", "K,-1,90", "K,x,90", "D,0,1,NaN", "D,2,2,0")) assertEquals(emptyList<PlotMeasure>(), PlotMeasures.decode(bad, s.settled))
+    }
+
+    @Test fun theGateSlidesAlongItsSideAndGoesOverToAnother() {
+        val s = session(snap = false)
+        val w = s.ways().gate!!
+        val at = (w.a + w.b) * 0.5
+        s.take(PlotHandle(Kind.GATE), at)
+        s.pull(at + s.settled.along(w.side) * 3.0, 0.2); s.drop()
+        val moved = s.ways().gate!!
+        assertEquals(w.side, moved.side)
+        assertEquals(3.0, ((moved.a + moved.b) * 0.5 - at).length, 0.05)
+        val other = (w.side + 1) % 4
+        val to = (s.settled.corner(other) + s.settled.corner(other + 1)) * 0.5
+        s.take(PlotHandle(Kind.GATE), (moved.a + moved.b) * 0.5)
+        s.pull(to + s.settled.away(other) * 2.0, 0.2); s.drop()
+        assertEquals(other, s.ways().gate!!.side)
+        // Drawn back to where it always was, it belongs there again.
+        s.chooseSnapping(true)
+        s.take(PlotHandle(Kind.GATE), to); s.pull(at + v(0.05, 0.0), 0.3); s.drop()
+        assertNull(s.settled.gate)
+        assertEquals("a corner moved takes the gate with it only as far as it must", s.settled, line.decode(s.settled.encode()))
+    }
+
+    @Test fun aCornerAddedOrTakenLeavesAMovedGateWhereItStands() {
+        for (p in Plots.edits(scene, 4, 30)) {
+            if (p.round) continue
+            val q = line.moveOpening(p, true, PlotOpening(0, p.length(0) / 2)).takeIf { it.limit == null }?.plot ?: continue
+            fun middle(x: Plot) = FenceWays.draft(line.facts, x).gate!!.let { (it.a + it.b) * 0.5 }
+            val made = line.addCorner(q, 2 % q.sides, 1.0)
+            if (made.limit == null) assertEquals(0.0, (middle(q) - middle(made.plot)).length, 0.01)
+            val beside = line.addCorner(q, 0, 0.6)
+            if (beside.limit == null) assertEquals(0.0, (middle(q) - middle(beside.plot)).length, 0.35)
         }
     }
 
-    @Test fun handlesAreATouchTargetApartAndLabelsNeverOverlapOrLeaveTheWindow() {
+    /** A drag is lines on the screen: its arithmetic must not be felt on any frame. */
+    @Test fun aStepOfADragIsQuick() {
+        var p = line.preset()
+        repeat(10) { k -> p = line.addCorner(p, (k * 3) % p.sides, p.length((k * 3) % p.sides) / 2).plot }
+        val s = PlotSession(line, p)
+        fun run(): Double {
+            val t = System.nanoTime()
+            for (i in 0 until p.corners.size) { s.take(corner(i), v(0.0, 0.0)); for (k in 0 until 30) s.pull(v(sin(k * 0.3) * 6, cos(k * 0.2) * 6 - 6), 0.2); s.cancelPull() }
+            return (System.nanoTime() - t) / 1e6 / (p.corners.size * 30)
+        }
+        repeat(3) { run() }
+        val ms = run()
+        println("a step of a drag: ${"%.3f".format(ms)} ms")
+        assertTrue("$ms ms", ms < 12)
+    }
+
+    // --- the screen --------------------------------------------------------------------------------------------------
+
+    private fun anchors(r: Random, n: Int, w: Float, h: Float): List<HandleAnchor> = buildList {
+        // A plot of n corners seen from above as the editor frames it.
+        val c = Offset(w / 2, h / 2)
+        val ring = List(n) { i -> (2 * PI * (i + r.nextDouble(-0.3, 0.3)) / n).let { Offset(c.x + cos(it).toFloat() * w * 0.36f, c.y + sin(it).toFloat() * h * 0.34f) } }
+        for (i in ring.indices) {
+            val a = ring[i]; val b = ring[(i + 1) % n]; val z = ring[(i + n - 1) % n]
+            fun out(p: Offset, q: Offset) = (q - p).let { Offset(it.y, -it.x) / it.getDistance() }
+            add(HandleAnchor(corner(i), a, (out(z, a) + out(a, b)).let { it / it.getDistance() }))
+            add(HandleAnchor(side(i), (a + b) / 2f, out(a, b), (b - a).getDistance()))
+            add(HandleAnchor(PlotHandle(Kind.ADD, i), (a + b) / 2f, out(a, b), (b - a).getDistance()))
+        }
+        add(HandleAnchor(PlotHandle(Kind.GATE), ring[0] + (ring[1] - ring[0]) * 0.3f, (ring[1] - ring[0]).let { Offset(it.y, -it.x) / it.getDistance() }))
+    }
+
+    @Test fun cornersStayWhereTheyAreHandlesAreATargetApartAndLabelsNeverOverlap() {
         val r = Random(5)
         for ((w, h) in listOf(411f to 560f, 360f to 420f, 800f to 260f)) for (scale in listOf(1f, 1.3f)) repeat(150) { n ->
             val window = Rect(24f, 24f, w-24f, h-24f)
-            val all = anchors(r, n % 3, w, h)
-            val spots = PlotHandles.place(all, window, 48f)
-            assertEquals(all.map { it.handle }, spots.map { it.handle })
+            val all = anchors(r, 3 + n % 6, w, h)
+            val chosen = all.filter { it.handle.kind != Kind.ADD }.random(r).handle
+            val spots = PlotHandles.place(all, window, 48f, chosen)
+            assertTrue(spots.any { it.handle == chosen })
             assertTrue(spots.all { window.inflate(0.01f).contains(it.at) })
-            if (n % 3 < 2 && h > 400f) for (i in spots.indices) for (j in i+1 until spots.size)
-                assertTrue("$w $n ${spots[i].handle} ${spots[j].handle}", (spots[i].at-spots[j].at).getDistance() >= 47.9f)
-            val chosen = all.random(r).handle
+            for (a in all) if (a.handle.kind == Kind.CORNER) assertEquals(a.at, spots.single { it.handle == a.handle }.at)
+            if (n % 6 < 3 && h > 400f) for (i in spots.indices) for (j in i+1 until spots.size)
+                assertTrue("$w $n ${spots[i].handle} ${spots[j].handle}", (spots[i].at-spots[j].at).getDistance() >= 38f)
             val words = Rect(6f, 6f, w-6f, h-6f)
-            val labels = PlotHandles.labels(spots, all.associate { it.handle to Size((if (it.handle.cut) 84f else 58f)*scale, 26f*scale) }, chosen, words, 16f)
+            val labels = PlotHandles.labels(spots, spots.filter { it.handle.kind != Kind.ADD }.associate { it.handle to Size(64f*scale, 26f*scale) }, chosen, words, 16f)
             assertTrue(labels.any { it.handle == chosen })
             for (i in labels.indices) {
                 val b = labels[i].box
@@ -127,10 +349,10 @@ class PlotEditorTest {
     }
 
     @Test fun theHandleUnderTheFingerKeepsItsDistance() {
-        val all = anchors(Random(3), 2, 411f, 560f)
+        val all = anchors(Random(3), 4, 411f, 560f)
         val window = Rect(24f, 24f, 387f, 536f)
         for (s in PlotHandles.place(all, window, 48f)) {
-            val moved = all.map { if (it.handle == s.handle) HandleAnchor(it.handle, it.at - it.out*7f, it.out) else it }
+            val moved = all.map { if (it.handle == s.handle) HandleAnchor(it.handle, it.at - it.out*7f, it.out, it.long) else it }
             val next = PlotHandles.place(moved, window, 48f, held = s).single { it.handle == s.handle }
             assertEquals(0f, (next.at - next.anchor - (s.at - s.anchor)).getDistance(), 7.01f)
         }

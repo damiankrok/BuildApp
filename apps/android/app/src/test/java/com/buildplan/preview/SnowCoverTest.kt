@@ -260,8 +260,8 @@ class SnowCoverTest {
     @Test fun theGroundEndsAtThePlotWhateverItsShape() {
         val scene = TestScenes.scene("aurora-v35421")
         val line = FenceLine(scene)
-        val cut = line.cut(Plot.preset(scene.bounds), 3, 2.0, 5.0)!!.let { line.move(it, 3, 9.0, it.edge(3).distances.lastIndex) }
-        for (plot in listOf(Plot.preset(scene.bounds), Plot.preset(scene.bounds, PlotShape.ROUND), cut)) {
+        val cut = Plots.step(line, Plot.preset(scene.bounds), 1, 0.5, 9.0)
+        for (plot in listOf(Plot.preset(scene.bounds), Plot.preset(scene.bounds, PlotShape.ROUND), cut, Plots.trapezium(line))) {
             val garden = Garden.build(scene, plot)!!
             val cover = SnowCover.of(scene, scene.renderableObjectIds, emptyList(), garden)
             sound(cover)
