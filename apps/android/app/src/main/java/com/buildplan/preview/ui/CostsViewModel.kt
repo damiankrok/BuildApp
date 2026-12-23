@@ -205,6 +205,18 @@ class CostsViewModel(application: Application) : AndroidViewModel(application) {
         draft = CostDraft(cost, java.time.LocalDate.now(), b.currency, initialTarget = target, savedPlan = choices.plan)
     }
 
+    /** The bill [id] once more, paid today: everything as it was but the day, the note and the quantity. */
+    fun startRepeat(id: String) {
+        val b = book ?: return
+        val cost = b.cost(id) ?: return
+        if (readOnly || draft != null) return
+        val target = when (val t = cost.target) {
+            is CostTarget.Rooms -> choices.plan.resolveTarget(t)
+            else -> t
+        }
+        draft = CostDraft(null, java.time.LocalDate.now(), b.currency, initialTarget = target, repeated = cost)
+    }
+
     fun requestClose() {
         val current = draft ?: return
         if (current.hasChanges) current.discardRequested = true else closeDraft()
@@ -215,12 +227,15 @@ class CostsViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** Save the open draft; false while it cannot be saved. [fallbackName] names a cost left without a name. */
-    fun saveDraft(fallbackName: String): Boolean {
+    fun saveDraft(fallbackName: String, next: Boolean = false): Boolean {
         val d = draft ?: return false
         val cost = d.toCost(UUID.randomUUID().toString(), System.currentTimeMillis(), fallbackName) ?: return false
         val saved = if (d.editing != null) update(cost) else add(cost)
         if (!saved) return false
-        draft = null
+        // The next line of the same invoice: its day, its place and its category stay.
+        draft = if (next && d.editing == null) CostDraft(null, d.date, d.currency, CostPreset(cost.target,
+            category = book?.let { CostCatalog.resolve(cost.categoryKey, it.customCategories) },
+            stageKey = cost.stage?.key.takeIf { d.stageChosen }, type = cost.type.takeIf { d.typeChosen })) else null
         return true
     }
 

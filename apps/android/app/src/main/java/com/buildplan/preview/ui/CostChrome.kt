@@ -110,6 +110,15 @@ object CostIcons {
         }
     }
 
+    /** 1419: the same bill once more — an arrow coming round. */
+    val repeat: ImageVector by lazy {
+        outline("Repeat") {
+            moveTo(18.5f, 8.5f); curveTo(17.2f, 6.1f, 14.8f, 4.5f, 12f, 4.5f); curveTo(7.86f, 4.5f, 4.5f, 7.86f, 4.5f, 12f)
+            curveTo(4.5f, 16.14f, 7.86f, 19.5f, 12f, 19.5f); curveTo(16.14f, 19.5f, 19.5f, 16.14f, 19.5f, 12f)
+            moveTo(19f, 4.2f); lineTo(18.7f, 8.8f); lineTo(14.1f, 8.4f)
+        }
+    }
+
     val camera: ImageVector by lazy {
         outline("Camera") {
             moveTo(3.5f, 8f); lineTo(7.5f, 8f); lineTo(9f, 5.5f); lineTo(15f, 5.5f); lineTo(16.5f, 8f); lineTo(20.5f, 8f); lineTo(20.5f, 19f); lineTo(3.5f, 19f); close()

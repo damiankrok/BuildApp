@@ -49,19 +49,22 @@ class CostDraft(
     preset: CostPreset? = null,
     private val initialTarget: CostTarget? = editing?.target ?: preset?.target,
     private val savedPlan: CostPlan? = null,
+    /** 1419: an earlier bill to be recorded once more, as of today; its note and quantity were about that one. */
+    repeated: Cost? = null,
 ) {
-    var amountText by mutableStateOf(editing?.let { com.buildplan.preview.costs.MoneyText.editable(it.amount) } ?: "")
+    private val source: Cost? = editing ?: repeated
+    var amountText by mutableStateOf(source?.let { com.buildplan.preview.costs.MoneyText.editable(it.amount) } ?: "")
     /**
      * The texts typed into the card, with their carets (1415): one state for the field that shows them and for the
      * keyboard that writes them, kept here so a rotation loses neither.
      */
-    val nameField = TextFieldState(editing?.name ?: "")
+    val nameField = TextFieldState(source?.name ?: "")
     val noteField = TextFieldState(editing?.note ?: "")
     val quantityField = TextFieldState(editing?.quantity?.let { Quantity.format(it.thousandths) } ?: "")
     var name: String by nameField
     var date by mutableStateOf(editing?.date ?: today)
-    var categoryKey by mutableStateOf(editing?.categoryKey ?: preset?.category?.key)
-    var minor by mutableStateOf(editing?.minor ?: false)
+    var categoryKey by mutableStateOf(source?.categoryKey ?: preset?.category?.key)
+    var minor by mutableStateOf(source?.minor ?: false)
     var targetKind by mutableStateOf(
         when (initialTarget) {
             null, CostTarget.WholeHouse -> TargetKind.HOUSE
@@ -77,12 +80,12 @@ class CostDraft(
 
     // A type or stage supplied by a filtered list or an edit survives category changes.
     // New entries can return to suggestions, including after an explicit "Bez etapu".
-    private var fixedType by mutableStateOf(editing?.type ?: preset?.type)
+    private var fixedType by mutableStateOf(source?.type ?: preset?.type)
     val typeChosen: Boolean get() = fixedType != null
     val suggestedType by derivedStateOf { CostCatalog.suggestedType(categoryKey, name) ?: CostType.MATERIAL }
     val type: CostType get() = fixedType ?: suggestedType
-    private var fixedStage by mutableStateOf(if (editing != null) editing.stage else preset?.stageKey?.let { ConstructionStageKey.of(it) })
-    var stageChosen by mutableStateOf(editing != null || preset?.stageKey != null)
+    private var fixedStage by mutableStateOf(if (source != null) source.stage else preset?.stageKey?.let { ConstructionStageKey.of(it) })
+    var stageChosen by mutableStateOf(source != null || preset?.stageKey != null)
         private set
     private var defaultStage by mutableStateOf(preset?.category?.defaultStage)
     val suggestedStage by derivedStateOf {
@@ -165,6 +168,16 @@ class CostDraft(
             storeyKey = key
         }
         resetShares(emptyList())
+    }
+
+    /** A place money went to before, taken again with one touch. */
+    fun chooseTarget(again: CostTarget) {
+        when (again) {
+            CostTarget.WholeHouse -> chooseKind(TargetKind.HOUSE)
+            CostTarget.Outside -> chooseKind(TargetKind.OUTSIDE)
+            is CostTarget.Storey -> { chooseKind(TargetKind.STOREY); storeyKey = again.storeyKey }
+            is CostTarget.Rooms -> { chooseKind(TargetKind.ROOMS); shares = again.shares; equalAmounts = again.equalAmounts }
+        }
     }
 
     /** "Cały dom" or "Na zewnątrz": the plan's selection is let go. */

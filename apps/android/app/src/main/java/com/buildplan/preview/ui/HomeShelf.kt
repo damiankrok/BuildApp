@@ -239,10 +239,10 @@ internal fun AmountFace(total: Money, readOnly: Boolean, statistics: StatisticsL
                 horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                 val touch = if (actions == null) Modifier else Modifier
                     .combinedClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Button,
-                        onClickLabel = stringResource(if (readOnly) R.string.costs_counter_open else R.string.stats_title),
-                        onClick = if (readOnly) actions.onList else actions.onStats,
-                        onLongClickLabel = stringResource(R.string.costs_counter_open),
-                        onLongClick = if (readOnly) null else actions.onList)
+                        onClickLabel = stringResource(R.string.costs_counter_open),
+                        onClick = actions.onList,
+                        onLongClickLabel = stringResource(R.string.stats_title),
+                        onLongClick = if (readOnly) null else actions.onStats)
                     .semantics(mergeDescendants = true) { stateDescription = exact }
                 Column(Modifier.weight(1f).clip(RoundedCornerShape(Radius.tile))
                     .heightIn(min = Sizes.touch).then(touch)

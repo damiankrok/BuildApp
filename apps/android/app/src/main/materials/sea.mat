@@ -1,6 +1,10 @@
 // The cloud deck: opaque world geometry. The heads and heaps are modelled; the puffs smaller than a triangle come from
 // one baked picture, laid on from three sides in world space at two sizes. Light: the sun wrapped round soft edges and
 // glowing through them against it, blue sky light in the creases. Vertex colour: height in the heap (r), open sky (g).
+//
+// It lives (1419): the heads swell and roll over with the wind while their feet stand, the puffs of the two sizes pass
+// through one another, and broad patches of light go over the deck. `wind` runs 0..1 and begins again: everything here
+// turns a whole number of times in it, so the seam is never seen.
 material {
     name : sea,
     shadingModel : unlit,
@@ -12,13 +16,25 @@ material {
         { type : float3, name : sunlight },
         { type : float3, name : above },
         { type : float3, name : below },
-        { type : float, name : wind }
+        { type : float, name : wind, precision : high }
     ]
 }
 vertex {
     void materialVertex(inout MaterialVertexInputs material) {
         material.facing = getCustom0();
-        material.place = vec4(getPosition().xyz, 1.0);
+        highp vec3 p = getPosition().xyz;
+        material.place = vec4(p, 1.0);
+        highp float turn = 6.2831853 * materialParams.wind;
+        // By the size of the heads there (`CloudSea.cell`): near ones a few steps wide, far ones as wide as hills.
+        float size = 0.19 + 0.105 * length(p.xz);
+        vec2 u = p.xz / size;
+        float lift = material.color.r;
+        float swell = 0.50 * sin(turn * 5.0 - 1.7 * u.x + 0.6 * u.y) + 0.34 * sin(turn * 8.0 - 1.1 * u.x - 2.1 * u.y + 1.7)
+            + 0.40 * sin(turn * 3.0 + 0.5 * u.x - 1.6 * u.y + 4.1);
+        // The top goes over first and the shoulders after it.
+        float roll = sin(turn * 5.0 - 1.4 * u.x + 0.9 * u.y - 1.8 * lift);
+        vec3 move = (getCustom0().xyz * 0.6 + vec3(0.0, 0.55, 0.0)) * (0.17 * swell) + vec3(0.15, 0.0, 0.06) * roll;
+        material.worldPosition.xyz += mat3(getWorldFromModelMatrix()) * (move * size * lift);
     }
 }
 fragment {
@@ -31,25 +47,31 @@ fragment {
         vec3 w = n * n;
         w *= w;
         w /= w.x + w.y + w.z;
-        // The puffs creep along the heaps: a whole turn of the picture in one round of the wind.
-        highp vec2 drift = vec2(materialParams.wind, 0.0);
+        // The small puffs go with the wind, the large ones across it: between them the heaps seem to boil.
+        highp vec2 drift = vec2(-3.0 * materialParams.wind, 0.0);
+        highp vec2 across = vec2(-1.0, 1.0) * materialParams.wind;
+        highp float turn = 6.2831853 * materialParams.wind;
         // Farther from the island the same puffs grow by whole octaves, one fading into the next.
         highp float octave = max(0.0, log2(length(p.xz) * 0.30));
         highp float whole = floor(octave);
         float grown = smoothstep(0.25, 0.95, octave - whole);
         highp vec3 q = p * 0.95 * exp2(-whole);
+        q += 0.030 * sin(6.2831853 * q.yzx * vec3(1.0, 2.0, 1.0) + turn * vec3(7.0, 5.0, 6.0));
         vec4 ax = texture(materialParams_billows, q.zy + drift);
         vec4 az = texture(materialParams_billows, q.xy + drift);
         vec4 ay = texture(materialParams_billows, q.xz + drift);
         q = q * 0.5 + 0.37;
-        ax = mix(ax, texture(materialParams_billows, q.zy), 0.35 + 0.65 * grown);
-        az = mix(az, texture(materialParams_billows, q.xy), 0.35 + 0.65 * grown);
-        ay = mix(ay, texture(materialParams_billows, q.xz), 0.35 + 0.65 * grown);
+        ax = mix(ax, texture(materialParams_billows, q.zy + across), 0.35 + 0.65 * grown);
+        az = mix(az, texture(materialParams_billows, q.xy + across), 0.35 + 0.65 * grown);
+        ay = mix(ay, texture(materialParams_billows, q.xz + across), 0.35 + 0.65 * grown);
         vec3 tilt = vec3(0.0, ax.y - 0.5, ax.x - 0.5) * w.x + vec3(az.x - 0.5, az.y - 0.5, 0.0) * w.z + vec3(ay.x - 0.5, 0.0, ay.y - 0.5) * w.y;
         float puff = ax.b * w.x + az.b * w.z + ay.b * w.y;
         vec3 nn = normalize(n + tilt * (1.9 + 1.5 * smoothstep(0.5, 3.5, octave)));
         float open = c.g * (0.30 + 0.70 * smoothstep(0.02, 0.72, puff));
-        vec3 light = cloudLight(nn, c.r, open);
+        // The sun comes and goes over the deck in patches wider than a heap.
+        vec2 far = p.xz / (0.6 + 0.16 * length(p.xz));
+        float patch_ = sin(1.5 * far.x - turn * 4.0 + 1.3 * sin(1.1 * far.y + turn * 2.0)) * sin(1.2 * far.y - turn * 3.0 + 1.1 * far.x);
+        vec3 light = cloudLight(nn, c.r, open) * (1.0 + 0.11 * patch_);
         material.baseColor = vec4(light, 1.0);
     }
 }

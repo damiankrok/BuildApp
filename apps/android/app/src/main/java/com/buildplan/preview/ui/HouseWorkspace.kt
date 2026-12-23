@@ -152,6 +152,8 @@ private fun HouseWorkspaceContent(
     var limitedSeen by rememberSaveable { mutableStateOf("") }
     // K1: the cost list, an in-window modal sheet (the entry card and the notice stand over it); hidden where costs are not kept.
     var costListOpen by rememberSaveable { mutableStateOf(false) }
+    // The place the board wants shown on the house, until the workspace has gone there.
+    var houseAsked by remember { mutableStateOf<StatisticsFocus?>(null) }
     // Keep the same loader until the saved construction state is known. A finished house must
     // never flash before a foundation-only record, even on a slow filesystem.
     val waitingForProgress = model.screen is ScreenState.Ready && (progress.session?.scene !== model.scene || !costs.settled)
@@ -183,6 +185,8 @@ private fun HouseWorkspaceContent(
         costsShown = costsShown,
         costsOverlay = costListOpen || costs.draft != null || costCard.alive,
         onOpenCostList = { costListOpen = true },
+        houseAsked = houseAsked,
+        onHouseShown = { houseAsked = null },
         onAddCost = {
             costCard.growFromMenu()
             costs.startNew()
@@ -208,7 +212,8 @@ private fun HouseWorkspaceContent(
             is ScreenState.Ready -> if (!waitingForProgress) ReadyWorkspace(model, progress, screen.scene, context, sheet, onCloseSheet)
         }
         if (costsShown) {
-            if (costListOpen) CostListSheet(costs, onAdd = { costs.startNew() }, onEdit = { costs.startEdit(it) }, onDismiss = { costListOpen = false })
+            if (costListOpen) CostBoardSheet(costs, onAdd = { costs.startNew(it) }, onEdit = { costs.startEdit(it) }, onRepeat = { costs.startRepeat(it) },
+                onHouse = { costListOpen = false; houseAsked = it }, onDismiss = { costListOpen = false })
             CostCardHost(costs, costCard, overHouse = !costListOpen)
             costs.notice?.takeIf { costs.draft == null && !costCard.alive }?.let { n ->
                 androidx.compose.runtime.key(n) {
@@ -278,6 +283,8 @@ private class Context(
     /** The cost list or the entry card is open over the house. */
     val costsOverlay: Boolean,
     val onOpenCostList: () -> Unit,
+    val houseAsked: StatisticsFocus?,
+    val onHouseShown: () -> Unit,
     val onAddCost: () -> Unit,
     /** K1.6: where the entry card grows from; while its glass is on screen the "+" stands aside. */
     val costCard: CostCardLink,
@@ -310,6 +317,11 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         model.showStatistics(next.shot(scene, choices, yard), frame.insets, System.currentTimeMillis())
         statistics = next
         statisticsLink.open = true
+    }
+    LaunchedEffect(context.houseAsked) {
+        val asked = context.houseAsked ?: return@LaunchedEffect
+        context.onHouseShown()
+        if (statisticsBook != null) { model.clearSelection(); focusStatistics(asked) }
     }
     fun leaveStatistics() {
         if (statistics == null || statisticsLink.leaving) return

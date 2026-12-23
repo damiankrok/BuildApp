@@ -12,6 +12,9 @@
 
 ## Current summary (read first)
 
+- **Android 1419**. Tablica kosztów: cała księga na jednym ekranie, zawężanie dotknięciem i tabela pomieszczenia × kategorie; szybsze dodawanie kosztu. Chmury pod wyspą falują i kłębią się z wiatrem.
+  Płynność chmur na telefonie pozostaje do sprawdzenia. [Tablica i chmury](stage-reports/MARCOWKI_ANDROID_1419_KOSZTY.md).
+
 - **Android 1418**. Edycja całego domu na modelu semantycznym: ściany, okna, drzwi, dachy, jaskółki, tarasy, słupy, stelaże, kolory i materiały.
   Palec → polecenie → sprawdzony model → kompilator → podmiana domu bez wczytywania od nowa ([kontrakt](docs/HOUSE_EDITING.md)). Zdjęcia przypięte do elementów, dźwięki, ptaki,
   pogoda łączona, nowa trawa, ziemia i błoto, działka o dowolnych narożnikach.

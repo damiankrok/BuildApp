@@ -66,6 +66,18 @@ data class CostBook(
 
     fun recentCategoryKeys(): List<String> = recentCategories
 
+    private val frequentCategories by lazy {
+        val times = costs.groupingBy { it.categoryKey }.eachCount()
+        recentCategories.sortedByDescending { times[it] ?: 0 }
+    }
+
+    /** The categories used most often first; of two used alike the more recent one. */
+    fun frequentCategoryKeys(): List<String> = frequentCategories
+
+    /** Where the money went lately, each place once, the newest first. */
+    fun recentTargets(): List<CostTarget> = recentPlaces
+    private val recentPlaces by lazy { byRecentChange.map { it.target }.distinct() }
+
     /** Every earlier name once, the most recently used first: what the built-in keyboard offers from. */
     fun recentNames(): List<String> = recentNames
 

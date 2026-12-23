@@ -100,6 +100,7 @@ import androidx.compose.ui.unit.dp
 import com.buildplan.preview.R
 import com.buildplan.preview.costs.CostCatalog
 import com.buildplan.preview.costs.CostCategory
+import com.buildplan.preview.costs.CostTarget
 import com.buildplan.preview.costs.CostTargetChoices
 import com.buildplan.preview.costs.CostType
 import com.buildplan.preview.costs.Money
@@ -398,7 +399,7 @@ private fun CardContent(costs: CostsViewModel, draft: CostDraft, book: com.build
     val context = androidx.compose.ui.platform.LocalContext.current
     // 1415: the card's own keyboard. A new cost opens on the amount's pad, as before.
     val desk = rememberSaveable(draft, saver = keyDeskSaver(draft)) {
-        KeyDesk(draft, start = if (draft.editing == null) KeyTarget.AMOUNT else null, replacing = draft.editing != null && draft.amountText.isNotEmpty())
+        KeyDesk(draft, start = if (draft.editing == null) KeyTarget.AMOUNT else null, replacing = draft.amountText.isNotEmpty())
     }
     val dock = remember(desk) { KeyDockState(open = desk.target != null) }
     val aids = rememberKeyAids()
@@ -474,8 +475,12 @@ private fun CardContent(costs: CostsViewModel, draft: CostDraft, book: com.build
                 if (system) focusManager.clearFocus()
             }
             NameLine(draft, book, typing)
-            val recent = remember(book) { book.recentCategoryKeys().mapNotNull(every.associateBy { it.key }::get) }
+            // The owner's own habit first; the works every house has make up the number while there is little of it.
+            val recent = remember(book, every) {
+                (book.frequentCategoryKeys() + USUAL_CATEGORIES).distinct().mapNotNull(every.associateBy { it.key }::get)
+            }
             ClassificationSection(costs, draft, recent, every, picker, ::showPicker, fields::put)
+            if (draft.editing == null) RecentTargets(draft, book, choices)
             TargetSection(draft, choices)
             SplitAmounts(draft, choices)
             val motion = LocalMotionPolicy.current
@@ -500,6 +505,15 @@ private fun CardContent(costs: CostsViewModel, draft: CostDraft, book: com.build
             modifier = Modifier.padding(horizontal = Space.l, vertical = Space.xs).semantics { liveRegion = LiveRegionMode.Polite },
             style = MaterialTheme.typography.bodySmall,
             color = if (wrong) Palette.Error else Palette.InkMutedOnGlass) }
+            // In the hint's own place once nothing is missing: the next line of the same invoice.
+            ?: if (draft.editing == null && canSave && !costs.readOnly) Row(
+                Modifier.padding(horizontal = Space.s).heightIn(min = 44.dp).clip(RoundedCornerShape(Radius.control))
+                    .clickable(role = Role.Button) { costs.saveDraft(categoryName, next = true) }.padding(horizontal = Space.s),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs),
+            ) {
+                Icon(CostIcons.plus, null, tint = Palette.Accent, modifier = Modifier.size(Sizes.iconSmall))
+                Text(stringResource(R.string.costs_save_next), color = Palette.Accent, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            } else Unit
         // The actions, outside the scroll: always in reach, also over the keyboard. A hairline says where the scroll ends.
         Box(Modifier.fillMaxWidth().height(1.dp).background(Palette.GlassRimLow))
         Row(
@@ -1073,13 +1087,16 @@ private fun ClassificationSection(
             MinorToggle(draft)
         }
         // Nothing under the open list moves or leaves: the list lies over it ([PickerOverlay]).
-        if (draft.categoryKey == null && recent.isNotEmpty()) {
-            ChoiceRow {
-                for (category in recent.take(RECENT_CATEGORIES)) {
-                    val words = stringResource(R.string.costs_category_quick, categoryLabel(category))
-                    PillChip(categoryLabel(category), selected = false, onClick = { draft.chooseCategory(category) },
-                        modifier = Modifier.semantics { contentDescription = words })
-                }
+        if (draft.categoryKey == null) BoxWithConstraints(Modifier.fillMaxWidth()) {
+            // One fewer where a longer name would break in the middle of the word.
+            val many = if (maxWidth / LocalDensity.current.fontScale < 290.dp) QUICK_CATEGORIES - 1 else QUICK_CATEGORIES
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+            for (category in recent.take(many)) {
+                val label = categoryLabel(category)
+                val words = stringResource(R.string.costs_category_quick, label)
+                CategoryTile(category.key, label, false, Modifier.weight(1f).semantics { contentDescription = words }) { draft.chooseCategory(category) }
+            }
+            CategoryTile(null, stringResource(R.string.costs_category_all), false, Modifier.weight(1f)) { showPicker(CostPicker.CATEGORY) }
             }
         }
         if (draft.categoryKey != null || draft.stageChosen || draft.typeChosen) {
@@ -1114,7 +1131,11 @@ private fun CategoryList(costs: CostsViewModel, draft: CostDraft, every: List<Co
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done))
         Column(Modifier.fillMaxWidth().heightIn(max = CATEGORY_LIST_MAX)
             .fadeContentBelowFold(scroll).verticalScroll(scroll).selectableGroup()) {
-            for (category in visible) CategoryRow(category, draft.categoryKey == category.key) { choose(category) }
+            // Three beside each other: the whole catalogue is two short pulls, not a ladder of names.
+            for (row in visible.chunked(TILES_IN_ROW)) Row(Modifier.fillMaxWidth().padding(bottom = Space.xs), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+                for (category in row) CategoryTile(category.key, categoryLabel(category), draft.categoryKey == category.key, Modifier.weight(1f)) { choose(category) }
+                repeat(TILES_IN_ROW - row.size) { Box(Modifier.weight(1f)) }
+            }
             if (create) {
                 Row(Modifier.fillMaxWidth().heightIn(min = Sizes.touch).clickable(role = Role.Button) {
                     costs.addCategory(query.trim())?.let(choose)
@@ -1129,36 +1150,44 @@ private fun CategoryList(costs: CostsViewModel, draft: CostDraft, every: List<Co
     }
 }
 
-/** One category in the list: a radio row, 48 dp — its picture, its name; the chosen one with a check and semibold words. */
+/** One category: its picture over its name; the chosen one is washed and outlined. Without a [key]: the way to all of them. */
 @Composable
-private fun CategoryRow(category: CostCategory, chosen: Boolean, onClick: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = Sizes.touch)
-            .clip(RoundedCornerShape(Radius.control))
-            .selectable(selected = chosen, role = Role.RadioButton, onClick = onClick)
-            .background(if (chosen) Palette.AccentWash else Color.Transparent)
-            .padding(horizontal = Space.xs),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Space.s),
+private fun CategoryTile(key: String?, label: String, chosen: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(Radius.control)
+    Column(
+        modifier.heightIn(min = 60.dp).clip(shape)
+            .background(if (chosen) Palette.AccentWash else Palette.Ink.copy(alpha = 0.06f))
+            .then(if (chosen) Modifier.border(1.5.dp, Palette.Accent, shape) else Modifier)
+            .selectable(selected = chosen, role = if (key == null) Role.Button else Role.RadioButton, onClick = onClick)
+            .padding(horizontal = 3.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        CategoryGlyph(category.key)
-        Text(
-            categoryLabel(category),
-            style = MaterialTheme.typography.bodyLarge,
-            color = Palette.Ink,
-            fontWeight = if (chosen) FontWeight.SemiBold else null,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        Box(Modifier.size(Sizes.iconSmall), contentAlignment = Alignment.Center) {
-            if (chosen) Icon(ShellIcons.check, contentDescription = null, tint = Palette.Accent, modifier = Modifier.size(Sizes.iconSmall))
+        if (key != null) CategoryGlyph(key, 20.dp) else Icon(ShellIcons.grid, null, tint = Palette.Accent, modifier = Modifier.size(20.dp))
+        Text(label, color = if (key == null) Palette.Accent else Palette.Ink, style = MaterialTheme.typography.labelSmall, fontWeight = if (chosen) FontWeight.SemiBold else null,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Where the last bills went, each a touch away: a second bill for the same room is not looked for on the plan. */
+@Composable
+private fun RecentTargets(draft: CostDraft, book: com.buildplan.preview.costs.CostBook, choices: CostTargetChoices) {
+    // The house and the yard have their own switch below.
+    val places = remember(book, choices) {
+        book.recentTargets().filter { it is CostTarget.Storey || it is CostTarget.Rooms }
+            .map { if (it is CostTarget.Rooms) choices.plan.resolveTarget(it) else it }
+            .filter { t -> t !is CostTarget.Rooms || t.rooms.all { choices.plan.resolve(it) != null } }.distinct().take(RECENT_TARGETS)
+    }
+    if (places.isEmpty()) return
+    ChoiceRow {
+        for (place in places) {
+            val label = targetText(place, choices)
+            val words = stringResource(R.string.costs_target_again, label)
+            PillChip(label, selected = draft.target == place, onClick = { draft.chooseTarget(place) }, modifier = Modifier.widthIn(max = 220.dp).semantics { contentDescription = words })
         }
     }
 }
 
+private const val RECENT_TARGETS = 5
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -1769,10 +1798,14 @@ internal fun shortDayText(date: LocalDate, today: LocalDate): String =
 private const val GROUP_SPACE = '\u202F'
 
 /** The open category list's height: five and a half rows, so it is plain that it scrolls. */
-private val CATEGORY_LIST_MAX = 264.dp
+private val CATEGORY_LIST_MAX = 320.dp
 
 /** Latest named choices, shown only before the category is set. */
-private const val RECENT_CATEGORIES = 3
+private const val QUICK_CATEGORIES = 4
+private const val TILES_IN_ROW = 3
+
+/** What stands on the card before the owner has a habit of their own. */
+private val USUAL_CATEGORIES = listOf("walls", "electrical", "water_sewage", "roof", "transport")
 
 /** The date chip's day never takes more than this of the amount's line. */
 private val DATE_CHIP_TEXT_MAX = 112.dp

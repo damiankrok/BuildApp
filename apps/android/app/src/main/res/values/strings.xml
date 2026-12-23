@@ -884,7 +884,7 @@
     <string name="costs_unavailable">Sprawdź koszty</string>
     <string name="costs_partial_total">Suma widocznych wpisów %1$s</string>
     <string name="costs_counter">Wydano %1$s</string>
-    <string name="costs_counter_open">Otwórz listę kosztów</string>
+    <string name="costs_counter_open">Otwórz zestawienie kosztów</string>
     <string name="costs_fab_open">Dodaj koszt</string>
     <string name="costs_fab_close">Zamknij menu kosztów</string>
     <string name="costs_menu_add">Dodaj koszt</string>
@@ -1080,6 +1080,24 @@
         <item quantity="many">%d wpisów</item>
         <item quantity="other">%d wpisu</item>
     </plurals>
+    <!-- 1419: the board, everything recorded on one sheet -->
+    <string name="board_summary">Zestawienie</string>
+    <string name="board_table">Tabela</string>
+    <string name="board_house">Na domu</string>
+    <string name="board_months">Miesiące</string>
+    <string name="board_month">W tym miesiącu %1$s · %2$s</string>
+    <string name="board_chosen">Wybrane %1$s</string>
+    <string name="board_part">%1$s%% z %2$s</string>
+    <string name="board_shared">wspólne</string>
+    <string name="board_let_go">Usuń wybór: %1$s</string>
+    <string name="board_more">Jeszcze %1$d</string>
+    <string name="board_less">Mniej</string>
+    <string name="board_place">Miejsce</string>
+    <string name="board_together">Razem</string>
+    <string name="costs_repeat">Powtórz koszt: %1$s</string>
+    <string name="costs_save_next">Zapisz i dodaj następny</string>
+    <string name="costs_target_again">Ostatnie miejsce: %1$s</string>
+    <string name="costs_category_all">Wszystkie</string>
     <string name="home_spent">Wydano</string>
     <string name="climate_title">Pogoda i pora dnia</string>
     <string name="climate_close">Zamknij pogodę</string>
