@@ -55,7 +55,7 @@ internal data class Outdoors(
 
 /** What can be heard of the birds, `assets/sound/voice_<file>_<n>.ogg`. */
 internal enum class BirdVoice(val file: String, val variants: Int) {
-    GREAT_TIT("great_tit", 3), CHAFFINCH("chaffinch", 2), BLACKBIRD("blackbird", 4), SPARROW("sparrow", 3), SWALLOW("swallow", 3),
+    GREAT_TIT("great_tit", 3), CHAFFINCH("chaffinch", 3), BLACKBIRD("blackbird", 4), SPARROW("sparrow", 3), SWALLOW("swallow", 3),
     CROW("crow", 3), BUZZARD("buzzard", 2), OWL("owl", 2), TIT_WINTER("tit_winter", 3), WINGS("wings", 2);
 
     companion object {

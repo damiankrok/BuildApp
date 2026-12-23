@@ -6,7 +6,8 @@ from synth import *
 
 def clay(rng, hard=1.0):
     """One fired tile knocking on its neighbour: a short, dry, slightly hollow clack."""
-    f = near(rng, 880, 0.16)
+    # No two tiles were fired alike: a roof is a spread of pitches, never a note.
+    f = 880 * 2 ** rng.uniform(-.55, .55)
     return modal(rng, 0.13, [(f, near(rng, 60, .3), 1.0), (f * near(rng, 1.63, .05), near(rng, 46, .3), .8), (f * near(rng, 2.41, .05), near(rng, 34, .3), .55 * hard),
                              (f * near(rng, 3.7, .06), near(rng, 22, .3), .3 * hard), (f * .47, near(rng, 40, .3), .55)], ms=near(rng, .45 / hard, .3), grit=.16 * hard, grit_ms=4)
 
@@ -270,14 +271,14 @@ def motor(rng, d, hz):
 def garage(rng, opening=True):
     d = 1.0
     out = blank(d + .15)
-    put(out, motor(rng, d - .06, 118), .0, .28)
+    put(out, motor(rng, d - .06, 118), .0, .13)
     # Each section turns the corner of the track in its turn, on two rollers.
     for i in range(5):
         at = .10 + .155 * i + rng.uniform(-.012, .012)
         put(out, modal(rng, .2, [(near(rng, 310, .1), 70, 1), (near(rng, 720, .1), 46, .5), (near(rng, 1400, .1), 26, .25)], ms=1.6, grit=.2, grit_ms=8), at, .45 if opening else .38)
         put(out, modal(rng, .12, [(near(rng, 520, .1), 40, 1), (near(rng, 1160, .1), 24, .4)], ms=1.4), at + .05, .22)
     roll = noise(rng, seconds(d - .1), band(350, 1500)) * smooth([(0, 0), (.15, 1), (.85, 1), (1, 0)], seconds(d - .1))
-    put(out, roll, .03, .035)
+    put(out, roll, .03, .07)
     end = [(200, 100, 1), (330, 70, .7), (640, 40, .3)] if not opening else [(260, 60, 1), (540, 40, .5)]
     put(out, modal(rng, .22, end, ms=3, grit=.2, grit_hz=(400, 2000), grit_ms=14), .90, .9 if not opening else .4)
     return outdoors(rng, out, .12, .2)
@@ -414,7 +415,7 @@ def bed_wind(rng):
     out = np.zeros(n)
     main = drift(rng, n, 3)
     for lo, hi, waves, a in ((180, 380, 4, 1.0), (300, 700, 6, .7), (560, 1300, 7, .30)):
-        out += a * noise(rng, n, band(lo, hi, 2, 2)) * (.30 + .70 * (.55 * main + .45 * drift(rng, n, waves)))
+        out += a * noise(rng, n, band(lo, hi, 2, 2)) * (.14 + .86 * (.55 * main + .45 * drift(rng, n, waves)))
     leaves = noise(rng, n, band(1400, 4600, 2, 2, -4)) * main ** 2 * drift(rng, n, 11, .7)
     return out + .12 * leaves
 
@@ -422,9 +423,9 @@ def bed_wind(rng):
 def bed_edge(rng):
     """Up at the rim: thinner and higher, whistling a little over the rock."""
     n = seconds(16)
-    out = .5 * noise(rng, n, band(500, 2200, 2, 2, -3)) * (.4 + .6 * drift(rng, n, 5))
-    for hz, waves, a in ((640, 3, .55), (860, 4, .50), (1130, 4, .38), (1480, 5, .22)):
-        out += a * noise(rng, n, lambda f, c=hz: np.exp(-(np.log2(np.maximum(f, 1) / c) / .13) ** 2)) * drift(rng, n, waves) ** 2
+    out = noise(rng, n, band(480, 2300, 2, 2, -3)) * (.25 + .75 * drift(rng, n, 5))
+    for hz, waves, a in ((640, 3, .42), (900, 4, .36), (1240, 4, .25), (1650, 5, .13)):
+        out += a * noise(rng, n, lambda f, c=hz: np.exp(-(np.log2(np.maximum(f, 1) / c) / .32) ** 2)) * drift(rng, n, waves) ** 2
     return out
 
 
@@ -514,9 +515,9 @@ def great_tit(rng):
 def chaffinch(rng):
     """Zięba: a run downhill that ends in a flourish."""
     out = blank(2.6)
-    at, f = .02, near(rng, 4400, .04)
-    for i in range(14):
-        k = i / 14
+    at, f, m = .02, near(rng, 4300, .07), int(rng.integers(10, 15))
+    for i in range(m):
+        k = i / m
         step = .115 - .035 * k
         c = f * (1 - .36 * k)
         put(out, whistle([(0, c * 1.12), (.5, c * .92), (1, c * .84)], step * .72), at, .45 + .55 * k)
@@ -654,7 +655,7 @@ SHORT = {
     'ui_switch': (ui_switch, 2, -24),
 }
 VOICE = {
-    'great_tit': (great_tit, 3), 'chaffinch': (chaffinch, 2), 'blackbird': (blackbird, 4), 'sparrow': (sparrow, 3), 'swallow': (swallow, 3), 'crow': (crow, 3), 'buzzard': (buzzard, 2),
+    'great_tit': (great_tit, 3), 'chaffinch': (chaffinch, 3), 'blackbird': (blackbird, 4), 'sparrow': (sparrow, 3), 'swallow': (swallow, 3), 'crow': (crow, 3), 'buzzard': (buzzard, 2),
     'owl': (owl, 2), 'tit_winter': (tit_winter, 3), 'wings': (wings, 2),
 }
 BED = {'wind': bed_wind, 'edge': bed_edge, 'rain': bed_rain, 'shower': bed_shower, 'falls': bed_falls, 'crickets': bed_crickets}

@@ -42,7 +42,7 @@ internal class Ear {
     /** 0 beside the house … 1 out over the rim or high above it. */
     fun away(plotReach: Float): Float {
         val out = sqrt(x * x + z * z) - plotReach
-        return smooth(maxOf(out / 26f, (y - 14f) / 30f))
+        return smooth(maxOf((out - 9f) / 30f, (y - 17f) / 32f))
     }
 
     private fun smooth(t: Float) = t.coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }
@@ -97,7 +97,7 @@ internal object WorldAir {
         // Far off only its low part is left.
         if (best > 0f) set(out, Bed.FALLS, 0.80f * best * (1f - 0.35f * lies), lid = 1_600f + 7_400f * best)
 
-        set(out, Bed.CRICKETS, 0.30f * o.crickets * (1f - 0.75f * away))
+        set(out, Bed.CRICKETS, 0.21f * o.crickets * (1f - 0.75f * away))
 
         if (covered) for (i in out.gain.indices) out.gain[i] *= 0.4f
     }
@@ -125,7 +125,9 @@ internal class Chorus(seed: Long = 7) {
         if (waitMs > 0f) return null
         // On the average one a minute for every unit of `often`; never two on top of each other, never a metronome.
         waitMs = 60_000f * (0.35f + 1.3f * dice.nextFloat())
-        val who = BirdVoice.singing(o)
+        val all = BirdVoice.singing(o)
+        // Another one answers, if there is another.
+        val who = (all - setOfNotNull(last?.voice)).ifEmpty { all }
         var at = dice.nextFloat() * who.values.sum()
         val voice = who.entries.firstOrNull { at -= it.value; at <= 0f }?.key ?: who.keys.last()
         var variant = dice.nextInt(voice.variants)

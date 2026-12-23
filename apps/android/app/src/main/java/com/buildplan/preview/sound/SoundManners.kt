@@ -24,8 +24,8 @@ internal data class Around(
 internal data class SoundChoice(val on: Boolean = true, val world: Int = USUAL_WORLD, val touch: Int = USUAL_TOUCH) {
     companion object {
         /** On, and low. */
-        const val USUAL_WORLD = 45
-        const val USUAL_TOUCH = 45
+        const val USUAL_WORLD = 60
+        const val USUAL_TOUCH = 55
         const val MOST = 100
     }
 }

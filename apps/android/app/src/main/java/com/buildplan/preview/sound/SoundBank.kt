@@ -12,7 +12,7 @@ internal enum class SoundSide { WORLD, TOUCH }
  * [gapMs]: two of them never begin closer together than this. A hundred tiles are work going on, not a hundred clicks.
  */
 internal enum class Sfx(val file: String, val variants: Int, val level: Float, val gapMs: Int = 90, val side: SoundSide = SoundSide.WORLD) {
-    TILES("tiles", 6, 0.50f, 62),
+    TILES("tiles", 6, 0.50f, 84),
     TILES_SNOW("tiles_snow", 3, 0.44f, 80),
     TILES_WET("tiles_wet", 4, 0.50f, 66),
     SLUMP("slump", 3, 0.55f, 260),

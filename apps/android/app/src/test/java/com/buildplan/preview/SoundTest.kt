@@ -178,7 +178,7 @@ class SoundTest {
         assertTrue(SoundManners.volume(SoundSide.TOUCH, SoundChoice(), a) > 0f)
         val talk = Around(inFront = true, speech = true)
         assertTrue(SoundManners.volume(SoundSide.WORLD, SoundChoice(), talk) < 0.5f * SoundManners.volume(SoundSide.WORLD, SoundChoice(), Around(inFront = true)))
-        assertTrue("on, and low", SoundChoice().on && SoundManners.curve(SoundChoice().world) in 0.2f..0.5f)
+        assertTrue("on, and low", SoundChoice().on && SoundManners.curve(SoundChoice().world) in 0.3f..0.6f)
     }
 
     // ---- the house ------------------------------------------------------------------------------------------------
@@ -228,7 +228,7 @@ class SoundTest {
         }
         val dry = wave(false, false)
         val r = dry.of(Sfx.TILES)
-        assertTrue("${r.size} handfuls", r.size in 12..40)
+        assertTrue("${r.size} handfuls", r.size in 12..30)
         assertEquals(dry.all.size, r.size)
         val b = roof().bounds
         // Nothing before the first tile rises, nothing after the last lies down.
