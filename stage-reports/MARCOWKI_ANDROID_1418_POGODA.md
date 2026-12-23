@@ -7,7 +7,7 @@ Pogodę wybiera się z trzech niezależnych rzeczy: niebo, to, co z niego pada, 
 | Wiersz | Wybór |
 | --- | --- |
 | Tarcza godzin | jak dotąd; obok przełączniki „Teraz” i „Na żywo” |
-| Niebo | Słońce, Trochę chmur, Pochmurno, Mgła |
+| Niebo | Słońce, Obłoki, Pochmurno, Mgła |
 | Opad | Deszcz albo Śnieg, obok suwak siły; ponowne dotknięcie wyłącza |
 | Śnieg na ziemi | 0–60 cm |
 
@@ -17,7 +17,7 @@ Pogodę wybiera się z trzech niezależnych rzeczy: niebo, to, co z niego pada, 
 
 ## Co widać
 
-- **Trochę chmur:** białe chmury na niebieskim niebie, płyną razem z morzem chmur.
+- **Obłoki:** białe chmury na niebieskim niebie, płyną razem z morzem chmur.
 - **Śnieg w słońcu:** płatki mają jasną i ciemniejszą stronę, więc widać je na jasnym niebie. Co jakiś czas któryś błyśnie.
 - **Deszcz w słońcu:** krople łapią światło. Gdy słońce stoi niżej niż 42°, po przeciwnej stronie jest tęcza. Wyżej jej nie ma, tak jak naprawdę.
 - **Mgła:** gęstnieje od domu w głąb i zakrywa góry. Wcześniej była tylko półprzezroczystą nakładką.

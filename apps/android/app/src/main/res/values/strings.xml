@@ -1092,7 +1092,7 @@
     <string name="climate_dusk">Zmierzch</string>
     <string name="climate_night">Noc</string>
     <string name="climate_clear">Słońce</string>
-    <string name="climate_scattered">Trochę chmur</string>
+    <string name="climate_scattered">Obłoki</string>
     <string name="climate_overcast">Pochmurno</string>
     <string name="climate_rain">Deszcz</string>
     <string name="climate_snow">Śnieg</string>

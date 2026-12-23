@@ -113,7 +113,9 @@ internal fun KeyPad(
     val replaceWords = stringResource(R.string.amount_replace)
     val always = stringResource(R.string.keys_system_always)
     val spaceWord = stringResource(R.string.keys_space)
-    val art = remember(measurer, density, type) { PadArt(measurer, density.density, type.titleLarge, type.bodyMedium, type.labelLarge, done, spaceWord) }
+    val accent = glassAction()
+    val tones = PadTones(glassInk(), glassMuted(), accent, accent.copy(alpha = Palette.AccentWash.alpha))
+    val art = remember(measurer, density, type, tones) { PadArt(measurer, density.density, type.titleLarge, type.bodyMedium, type.labelLarge, done, spaceWord, tones) }
     var size by remember { mutableStateOf(IntSize.Zero) }
     val board = desk.board
     val last = remember { arrayOfNulls<PadBoard>(1) }
@@ -471,6 +473,9 @@ internal fun backspacePause(repeats: Int): Long = if (repeats > 18) 130L else (9
 // -------------------------------------------------------------------------------------------------------------- drawing
 
 /** The pad's lettering and marks, measured once for a density and font scale and kept. */
+/** What the keys are written with: light on dark glass, dark on bright glass. */
+private data class PadTones(val ink: Color, val muted: Color, val accent: Color, val wash: Color)
+
 private class PadArt(
     private val measurer: TextMeasurer,
     val dp: Float,
@@ -479,6 +484,7 @@ private class PadArt(
     label: TextStyle,
     val done: String,
     val space: String,
+    val tones: PadTones,
 ) {
     private val figure = title.copy(fontFeatureSettings = "tnum")
     private val letter = title.copy(fontWeight = FontWeight.Medium, fontSize = 21.sp)
@@ -567,26 +573,26 @@ private fun DrawScope.drawStrip(strip: List<StripItem>, press: PadPress, art: Pa
     strip.forEachIndexed { i, item ->
         val glow = press.of(STRIP + i)
         if (glow > 0f) {
-            drawRoundRect(Palette.Ink, Offset(item.left + 2.dp.toPx(), 6.dp.toPx()), Size(item.right - item.left - 4.dp.toPx(), height - 12.dp.toPx()),
+            drawRoundRect(art.tones.ink, Offset(item.left + 2.dp.toPx(), 6.dp.toPx()), Size(item.right - item.left - 4.dp.toPx(), height - 12.dp.toPx()),
                 CornerRadius(10.dp.toPx()), alpha = 0.16f * glow)
         }
         val center = (item.left + item.right) / 2
         when (item.kind) {
-            StripItem.Kind.SYSTEM -> translate(center, middle) { drawPath(art.system, Palette.InkMutedOnGlass, alpha = 0.8f, style = art.stroke) }
+            StripItem.Kind.SYSTEM -> translate(center, middle) { drawPath(art.system, art.tones.muted, alpha = 0.8f, style = art.stroke) }
             else -> {
                 val text = art.offer(item.label, (item.right - item.left - 16.dp.toPx()).roundToInt())
-                val color = if (item.kind == StripItem.Kind.OFFER) Palette.Ink else Palette.Accent
+                val color = if (item.kind == StripItem.Kind.OFFER) art.tones.ink else art.tones.accent
                 drawText(text, color, Offset(center - text.size.width / 2f, middle - text.size.height / 2f))
             }
         }
         if (item.kind == StripItem.Kind.OFFER && i > 1) {
-            drawRect(Palette.Ink, Offset(item.left, middle - 9.dp.toPx()), Size(1.dp.toPx(), 18.dp.toPx()), alpha = 0.14f)
+            drawRect(art.tones.ink, Offset(item.left, middle - 9.dp.toPx()), Size(1.dp.toPx(), 18.dp.toPx()), alpha = 0.14f)
         }
     }
     if (message != null) {
         val room = (strip.firstOrNull()?.left ?: size.width) - 20.dp.toPx()
         val text = art.offer(message, room.roundToInt())
-        drawText(text, Palette.InkMutedOnGlass, Offset(14.dp.toPx(), middle - text.size.height / 2f))
+        drawText(text, art.tones.muted, Offset(14.dp.toPx(), middle - text.size.height / 2f))
     }
 }
 
@@ -598,7 +604,7 @@ private fun DrawScope.drawBoard(now: PadGrid, before: PadGrid?, turn: PadTurn, t
         val away = 1f - smoothstep(t / 0.55f)
         if (away > 0f) for (i in 0 until before.count) {
             val key = before.board.keys[i]
-            drawKeyPlate(key, before.left[i], before.top[i], before.right[i], before.bottom[i], corner, 0f, away, Shift.OFF)
+            drawKeyPlate(key, before.left[i], before.top[i], before.right[i], before.bottom[i], corner, 0f, art.tones, away, Shift.OFF)
             drawKeyFace(key, before.centerX(i), before.centerY(i), before.right[i] - before.left[i], art, away * away, upper, Shift.OFF)
         }
     }
@@ -618,12 +624,12 @@ private fun DrawScope.drawBoard(now: PadGrid, before: PadGrid?, turn: PadTurn, t
             tp = lerp(before.top[s], tp, t)
             b = lerp(before.bottom[s], b, t)
         }
-        drawKeyPlate(key, l, tp, r, b, corner, press.of(i), shown, desk.shift)
+        drawKeyPlate(key, l, tp, r, b, corner, press.of(i), art.tones, shown, desk.shift)
         drawKeyFace(key, (l + r) / 2, (tp + b) / 2, r - l, art, words, upper, desk.shift)
     }
 }
 
-private fun DrawScope.drawKeyPlate(key: PadKey, l: Float, t: Float, r: Float, b: Float, corner: CornerRadius, glow: Float, alpha: Float, shift: Shift) {
+private fun DrawScope.drawKeyPlate(key: PadKey, l: Float, t: Float, r: Float, b: Float, corner: CornerRadius, glow: Float, tones: PadTones, alpha: Float, shift: Shift) {
     val at = Offset(l, t)
     val size = Size(r - l, b - t)
     val quiet = when (key.role) {
@@ -632,9 +638,9 @@ private fun DrawScope.drawKeyPlate(key: PadKey, l: Float, t: Float, r: Float, b:
         KeyRole.FIGURE -> key.text == ","
         else -> false
     }
-    if (key.role == KeyRole.DONE) drawRoundRect(Palette.AccentWash, at, size, corner, alpha = alpha)
+    if (key.role == KeyRole.DONE) drawRoundRect(tones.wash, at, size, corner, alpha = alpha)
     val rest = if (quiet) 0.035f else if (key.role == KeyRole.DONE) 0f else 0.085f
-    drawRoundRect(Palette.Ink, at, size, corner, alpha = (rest + PRESSED * glow) * alpha)
+    drawRoundRect(tones.ink, at, size, corner, alpha = (rest + PRESSED * glow) * alpha)
 }
 
 private fun DrawScope.drawKeyFace(key: PadKey, x: Float, y: Float, width: Float, art: PadArt, alpha: Float, upper: Boolean, shift: Shift) {
@@ -642,19 +648,19 @@ private fun DrawScope.drawKeyFace(key: PadKey, x: Float, y: Float, width: Float,
     when (key.role) {
         KeyRole.SHIFT -> translate(x, y) {
             val on = shift != Shift.OFF
-            if (on) drawPath(art.shift, Palette.Ink, alpha = alpha, style = Fill)
-            drawPath(art.shift, if (on) Palette.Ink else Palette.InkMutedOnGlass, alpha = alpha, style = art.stroke)
-            if (shift == Shift.LOCK) drawPath(art.lock, Palette.Accent, alpha = alpha, style = art.stroke)
+            if (on) drawPath(art.shift, art.tones.ink, alpha = alpha, style = Fill)
+            drawPath(art.shift, if (on) art.tones.ink else art.tones.muted, alpha = alpha, style = art.stroke)
+            if (shift == Shift.LOCK) drawPath(art.lock, art.tones.accent, alpha = alpha, style = art.stroke)
         }
-        KeyRole.BACKSPACE -> translate(x, y) { drawPath(art.backspace, Palette.Accent, alpha = alpha, style = art.stroke) }
-        KeyRole.ENTER -> translate(x, y) { drawPath(art.enter, Palette.InkMutedOnGlass, alpha = alpha, style = art.stroke) }
+        KeyRole.BACKSPACE -> translate(x, y) { drawPath(art.backspace, art.tones.accent, alpha = alpha, style = art.stroke) }
+        KeyRole.ENTER -> translate(x, y) { drawPath(art.enter, art.tones.muted, alpha = alpha, style = art.stroke) }
         else -> {
             val text = art.of(key, upper) ?: return
             val color = when (key.role) {
-                KeyRole.DONE -> Palette.Accent
-                KeyRole.FIGURE -> if (key.text == ",") Palette.Accent else Palette.Ink
-                KeyRole.SPACE, KeyRole.LAYER -> Palette.InkMutedOnGlass
-                else -> Palette.Ink
+                KeyRole.DONE -> art.tones.accent
+                KeyRole.FIGURE -> if (key.text == ",") art.tones.accent else art.tones.ink
+                KeyRole.SPACE, KeyRole.LAYER -> art.tones.muted
+                else -> art.tones.ink
             }
             // A word set very large steps down into its key instead of running over its neighbours.
             val fit = ((width - 4.dp.toPx()) / text.size.width).coerceAtMost(1f)

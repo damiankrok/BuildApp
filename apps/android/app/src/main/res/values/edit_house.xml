@@ -279,6 +279,7 @@
     <string name="house_edit_add_house">Na domu</string>
     <string name="house_edit_add_plot">Obok domu</string>
     <string name="house_edit_add_none">Tu nie ma czego dodać. Wybierz ścianę albo dach.</string>
+    <string name="house_edit_placing">Już to robię…</string>
     <string name="house_edit_place">Dotknij miejsca, w którym ma stanąć.</string>
     <string name="house_edit_place_start">Dotknij, gdzie ściana się zaczyna.</string>
     <string name="house_edit_place_end">Teraz dotknij, gdzie się kończy.</string>

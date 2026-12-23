@@ -460,6 +460,7 @@ private fun AddTile(code: String, onClick: () -> Unit) {
 private fun PlacePage(session: EditSession, page: EditPage.Place, onMiddle: () -> Unit) {
     val long = page.what in EditSession.LONG
     val words = stringResource(when {
+        session.working -> R.string.house_edit_placing
         page.what == null -> R.string.house_edit_split
         !long -> R.string.house_edit_place
         page.start == null -> R.string.house_edit_place_start
@@ -475,6 +476,7 @@ private fun PlacePage(session: EditSession, page: EditPage.Place, onMiddle: () -
                 Text(words, color = glassMuted(), style = MaterialTheme.typography.bodyMedium)
             }
         }
+        if (session.working) Starting()
         Row(Modifier.fillMaxWidth().padding(top = Space.s), horizontalArrangement = Arrangement.spacedBy(Space.s, Alignment.End)) {
             if (!long) QuietButton(stringResource(if (page.what == null) R.string.house_edit_split_middle else R.string.house_edit_place_middle), onMiddle)
             QuietButton(stringResource(R.string.house_edit_cancel), { session.back() })

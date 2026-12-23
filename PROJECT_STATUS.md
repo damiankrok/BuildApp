@@ -12,6 +12,13 @@
 
 ## Current summary (read first)
 
+- **Android 1418**. Edycja całego domu na modelu semantycznym: ściany, okna, drzwi, dachy, jaskółki, tarasy, słupy, stelaże, kolory i materiały.
+  Palec → polecenie → sprawdzony model → kompilator → podmiana domu bez wczytywania od nowa ([kontrakt](docs/HOUSE_EDITING.md)). Zdjęcia przypięte do elementów, dźwięki, ptaki,
+  pogoda łączona, nowa trawa, ziemia i błoto, działka o dowolnych narożnikach.
+  Silnik edycji na emulatorze x86_64 nie działa (błąd emulowanego procesora w Node), więc w aplikacji oglądano go z silnikiem uruchomionym obok; start silnika na telefonie arm64 pozostaje do potwierdzenia.
+  Przeszło 1212 testów JVM i 74 testy silnika. W aplikacji obejrzano: ciągnięcie ściany, wpisany wymiar, dodanie okna i jaskółki, cofnięcie, zapis po ponownej instalacji, śnieg w słońcu, narożnik działki.
+  [Uruchomienie](stage-reports/MARCOWKI_ANDROID_1418_RUNTIME.md) · [Ekran](stage-reports/MARCOWKI_ANDROID_1418_EKRAN.md) · [Ściany](stage-reports/MARCOWKI_ANDROID_1418_WALLS.md) · [Dachy](stage-reports/MARCOWKI_ANDROID_1418_ROOFS.md) · [Zdjęcia](stage-reports/MARCOWKI_ANDROID_1418_PHOTOS.md) · [Dźwięki](stage-reports/MARCOWKI_ANDROID_1418_SOUND.md) · [Pogoda](stage-reports/MARCOWKI_ANDROID_1418_POGODA.md) · [Ziemia](stage-reports/MARCOWKI_ANDROID_1418_GROUND.md) · [Działka](stage-reports/MARCOWKI_ANDROID_1418_DZIALKA.md).
+
 - **Android 1417**. Brzeg działki przechodzi w wyspę: trawa zawija się przez krawędź, pod nią pas ziemi i skała (`Brow`, `BrowEarth`).
   Osiem wyglądów domu w dolnym panelu między kosztem a etapami; kategorie wyglądów i strona „Wygląd modelu" usunięte.
   Przeszło 1008 testów JVM. Na emulatorze Androida 10 obejrzano drogę panelu, zmianę wyglądów i brzeg od dołu.
