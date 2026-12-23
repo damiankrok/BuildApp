@@ -16,6 +16,8 @@
     "apps/local-analyzer/fixture/**/*.ts",
     "apps/local-analyzer/test/**/*.ts",
     "apps/local-analyzer/scripts/**/*.ts",
+    "apps/house-editor/src/**/*.ts",
+    "apps/house-editor/test/**/*.ts",
     "tests/architecture/**/*.ts",
     "tests/setup/**/*.ts",
     "vitest.config.ts"

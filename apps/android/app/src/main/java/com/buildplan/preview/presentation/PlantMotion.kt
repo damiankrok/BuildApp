@@ -151,7 +151,7 @@ internal object DogWay {
         val out = ArrayList<Float>()
         for (p in bed.plants) p.everyFoot { x, z ->
             val beyond = when (run) {
-                is SceneryMotion.Loop -> hypot(x / run.rx, z / run.rz) > 1
+                is SceneryMotion.Loop -> hypot((lot.centreX + x - run.cx) / run.rx, (lot.centreZ + z - run.cz) / run.rz) > 1
                 // Along a side of the house: further out than the line it walks.
                 is SceneryMotion.Walk -> if (run.ax == run.bx) abs(x) > abs(run.ax - lot.centreX) else abs(z) > abs(run.az - lot.centreZ)
                 else -> false

@@ -4,18 +4,33 @@
  * Output is deterministic: rerunning with an unchanged model rewrites the same
  * bytes, so a rebuild shows up as no diff. The script proves that on every run
  * rather than leaving drift to be discovered later.
+ *
+ * 1418: beside each house the app SHIPS (`showcase`) the accepted model itself is written, `<key>.model.json`: what the
+ * house editor opens on the phone (docs/HOUSE_EDITING.md). `-- --models` writes these alone; no scene is touched.
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { buildMobileSceneBundle, serializeBundle } from '../src/index.js'
+import { serializeModel } from '@buildapp/model'
 import { ASSET_DIR, ROOT, SCENES, type SceneIndexEntry } from './scenes.js'
+
+/** The accepted model of a shipped house, in its canonical bytes; the scene beside it is what compiling it gives. */
+function writeModel(key: string, model: ReturnType<(typeof SCENES)[number]['build']>): void {
+  writeFileSync(join(ASSET_DIR, `${key}.model.json`), serializeModel(model), 'utf8')
+}
 
 function main(): void {
   mkdirSync(ASSET_DIR, { recursive: true })
+  if (process.argv.includes('--models')) {
+    for (const spec of SCENES) if (spec.showcase) writeModel(spec.key, spec.build())
+    return
+  }
   const index: SceneIndexEntry[] = []
 
   for (const spec of SCENES) {
-    const bundle = buildMobileSceneBundle(spec.build())
+    const model = spec.build()
+    if (spec.showcase) writeModel(spec.key, model)
+    const bundle = buildMobileSceneBundle(model)
     const asset = `${spec.key}.scene.json`
     const text = serializeBundle(bundle)
     writeFileSync(join(ASSET_DIR, asset), text, 'utf8')

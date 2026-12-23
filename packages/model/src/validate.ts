@@ -280,6 +280,7 @@ export function semanticIssues(m: CanonicalBuildingModel): ValidationIssue[] {
   }
   for (const w of m.windows) {
     needMaterial(w.id, w.materialId)
+    needMaterial(w.id, w.frameMaterialId)
     needSources(w.id, w.evidence?.sourceIds)
     if (w.mullions) {
       for (let i = 1; i < w.mullions.length; i++) {
@@ -304,6 +305,7 @@ export function semanticIssues(m: CanonicalBuildingModel): ValidationIssue[] {
   }
   for (const d of m.doors) {
     needMaterial(d.id, d.materialId)
+    needMaterial(d.id, d.frameMaterialId)
     needSources(d.id, d.evidence?.sourceIds)
     const op = m.openings.find((x) => x.id === d.openingId)
     if (op && openingIsRaked(op)) err('FILL_PROFILE_UNSUPPORTED', `door ${d.id} fills opening ${op.id}, whose head is raked; door fills take level heads only`, d.id)
@@ -434,6 +436,7 @@ export function semanticIssues(m: CanonicalBuildingModel): ValidationIssue[] {
   for (const r of m.rooflights) {
     if (r.module) moduleProblems(r.module, 'ROOFLIGHT', undefined).forEach((p) => err('MODULE_INVALID', `rooflight ${r.id}: ${p}`, r.id, 'module'))
     needMaterial(r.id, r.materialId)
+    needMaterial(r.id, r.frameMaterialId)
     needSources(r.id, r.evidence?.sourceIds)
     const o = m.roofOpenings.find((x) => x.id === r.roofOpeningId)
     if (!o) {

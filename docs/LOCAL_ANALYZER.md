@@ -25,7 +25,7 @@ the other mode of the Analyzer screen.
 | the bundle | `apps/local-analyzer/build.mjs` | `analyzer.mjs` (target node18), `main.mjs`, `manifest.json` (sha256 of each); written into the APK's assets at build time, never committed |
 | the runtime | `apps/android/tools/fetch-nodejs-mobile.mjs` | nodejs-mobile **18.20.4** `libnode.so` (arm64-v8a, x86_64), from the npm package that carries the official prebuilt binaries; tarball sha512 and per-file sha256 pinned; gitignored |
 | the bridge | `apps/android/app/src/main/cpp/node_bridge.cpp` | JNI → `node::Start(argc, argv)`; sets the environment, keeps argv contiguous, forwards stdout/stderr to logcat |
-| the process | `analyzer/local/LocalAnalyzerService.kt` | `android:process=":analyzer"`, not exported; starts Node on a 16 MiB-stack thread, relays events, ends the process when the app lets go |
+| the process | `analyzer/local/NodeProcessService.kt` (`LocalAnalyzerService`; the house editor has its own, `edit/HouseEditorService`) | `android:process=":analyzer"`, not exported; starts Node on a 16 MiB-stack thread, relays events, ends the process when the app lets go |
 | the controller | `analyzer/local/LocalAnalysis.kt` | one job from link to stored scene; states are the Analyzer screen's `AnalysisState`s |
 | scratch and journal | `analyzer/local/LocalJobs.kt` | `files/local-analyzer/jobs/<jobId>/{work,out}`, `active-job.json`, `runs.json` |
 

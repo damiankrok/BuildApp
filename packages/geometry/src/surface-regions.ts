@@ -28,6 +28,9 @@ export const SURFACE_REGION_SEAT = 0.002
 /** v3.58.0: how far a seated skin runs past the end of its face, so its end cap is never in the plane of the face round the corner. */
 export const SURFACE_REGION_SEAT_PAST = 0.0005
 
+/** 1418: how much further out each `layer` of a zone laid over other finishes stands. */
+export const SURFACE_REGION_LIFT = 0.006
+
 const EPS = 1e-9
 
 type AB = { a: number; b: number }
@@ -186,8 +189,9 @@ export function compileSurfaceRegion(
   const cFace = outer ? 0 : T
   // v3.58.0: a seated skin's back stands inside the wall, so the wall's own colour is not seen behind its ends
   const back = region.seated ? -SURFACE_REGION_SEAT : SURFACE_REGION_OFFSET
-  const cLo = outer ? -(SURFACE_REGION_OFFSET + SURFACE_REGION_SKIN) : T + back
-  const cHi = outer ? -back : T + SURFACE_REGION_OFFSET + SURFACE_REGION_SKIN
+  const front = region.layer ? SURFACE_REGION_OFFSET + SURFACE_REGION_SKIN + region.layer * SURFACE_REGION_LIFT : SURFACE_REGION_OFFSET + SURFACE_REGION_SKIN
+  const cLo = outer ? -front : T + back
+  const cHi = outer ? -back : T + front
   const past = region.seated ? SURFACE_REGION_SEAT_PAST : 0
   const faceA0 = (outer ? ctx.extent.start.outer : ctx.extent.start.inner) - past
   const faceA1 = (outer ? ctx.extent.end.outer : ctx.extent.end.inner) + past
@@ -321,7 +325,8 @@ export function revealLinings(
   regions: readonly SurfaceRegion[],
   frame: { c0: number; c1: number },
 ): Array<{ region: SurfaceRegion; triangles: Triangle[] }> {
-  const faces = regions.filter((r) => r.face === 'OUTER' || r.face === 'INNER')
+  // the finish on top is the one that turns into the reveal
+  const faces = regions.filter((r) => r.face === 'OUTER' || r.face === 'INNER').sort((x, y) => (y.layer ?? 0) - (x.layer ?? 0))
   if (faces.length === 0) return []
   const f = wallFrame(wall, level)
   const T = wall.thickness

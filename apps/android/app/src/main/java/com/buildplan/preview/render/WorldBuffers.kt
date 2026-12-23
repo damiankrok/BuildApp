@@ -134,7 +134,7 @@ internal object IslandBuffers {
 
     /** Begin with the rock of a house that is still loading, so it is there when the house is. */
     fun prepare(house: com.buildplan.preview.scene.ModelScene, savedPlot: String?) {
-        if (!house.bounds.isEmpty) get(com.buildplan.preview.presentation.FenceLine(house).decode(savedPlot), house.bounds.radius)
+        if (!house.bounds.isEmpty) get(com.buildplan.preview.presentation.FenceLine(house).decode(savedPlot), house.site.radius)
     }
 
     private fun work() {

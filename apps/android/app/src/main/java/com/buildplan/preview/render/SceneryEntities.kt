@@ -30,7 +30,7 @@ import kotlin.math.max
  * Presentation support: none of these entities is in the pick map, so a touch on a tree is a touch on nothing.
  */
 class SceneryEntities private constructor(
-    private val scenery: Scenery,
+    private var scenery: Scenery,
     private val entities: IntArray,
     private val buffers: List<Pair<VertexBuffer, IndexBuffer>>,
     private val instances: Map<SceneryTone, MaterialInstance>,
@@ -89,6 +89,12 @@ class SceneryEntities private constructor(
         }
         placedClock = clockMs
         return true
+    }
+
+    /** The same shapes on the same plot, some of them standing or walking elsewhere: the house between them has changed. */
+    internal fun adopt(next: Scenery) {
+        scenery = next
+        placedClock = Long.MIN_VALUE
     }
 
     private var limit: Set<SceneryKind>? = null

@@ -76,7 +76,7 @@ class AnalyzerViewModel(application: Application) : AndroidViewModel(application
 
     private val settings = AnalyzerSettings(application)
     private val transport: HttpTransport = HttpUrlConnectionTransport()
-    val store = DownloadedScenes(java.io.File(application.filesDir, ANALYSES_DIR))
+    val store = DownloadedScenes(java.io.File(application.filesDir, ANALYSES_DIR), edits = java.io.File(application.filesDir, com.buildplan.preview.edit.EditFiles.DIR))
 
     /**
      * N7-FIX-01 (F-2): which analyzer each run was and how it ended, kept across restarts — a failed service run

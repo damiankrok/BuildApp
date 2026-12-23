@@ -234,7 +234,17 @@ class CostPlan(val storeys: List<StoreyPlan>, val regions: List<CostRegion>, pri
     companion object {
         val NONE = CostPlan(emptyList(), emptyList(), emptyMap(), null)
 
-        fun of(storeys: List<StoreyPlan>, table: RoomTable?): CostPlan {
+        /**
+         * [delivered]: the plan of the house as it was delivered, when the owner has edited it since. The published
+         * table is about that house: a room the owner made larger is still the same room, though its area is no longer
+         * the printed one, and a room they added is not one of the table's.
+         */
+        fun of(storeys: List<StoreyPlan>, table: RoomTable?, delivered: CostPlan? = null): CostPlan {
+            if (delivered != null) {
+                val keys = storeys.associate { it.levelId to (delivered.storeyKeyOf(it.levelId) ?: "LEVEL#${it.levelIndex}") }
+                val regions = storeys.flatMap { s -> s.regions.map { CostRegion(it, keys.getValue(s.levelId), delivered.region(it.id)?.name ?: RegionName.Unnamed) } }
+                return CostPlan(storeys, regions, keys, table)
+            }
             val withRooms = storeys.filter { it.regions.isNotEmpty() }
             val tableStoreys = table?.rooms?.map { it.storey }?.distinct().orEmpty()
             val paired: Map<String, String> =

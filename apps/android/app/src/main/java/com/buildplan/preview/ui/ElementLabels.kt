@@ -20,6 +20,7 @@ fun evidenceStatusRes(status: String): Int = when (status) {
     "VISUAL_INFERRED" -> R.string.evidence_visual_inferred
     "ASSUMED" -> R.string.evidence_assumed
     "UNRESOLVED" -> R.string.evidence_unresolved
+    "USER_CONFIRMED" -> R.string.evidence_user_confirmed
     else -> R.string.evidence_unknown
 }
 

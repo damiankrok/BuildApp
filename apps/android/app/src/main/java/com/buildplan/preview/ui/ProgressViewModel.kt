@@ -81,6 +81,23 @@ class ProgressViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    /**
+     * The open house is about to stand in another version: what of it can be worked out beforehand is, and the answer
+     * puts it in place, in the frame the house changes. The record, the cursor and a save under way stay.
+     */
+    internal suspend fun follow(next: ModelScene): () -> Unit {
+        val projection = withContext(Dispatchers.Default) { com.buildplan.preview.progress.StageProjection(next) }
+        return {
+            val was = boundScene
+            if (was != null && was.key == next.key) {
+                boundScene = next
+                // Not read yet: read for the new one from the start.
+                val s = session
+                if (s == null) { boundScene = null; bind(next, developmentOnly) } else { session = s.over(next, projection); refresh() }
+            }
+        }
+    }
+
     /** What the paid bills say of the house: it changes the picture of `Now` and nothing that is saved. */
     internal fun setPaid(evidence: BuildEvidence) {
         val s = session ?: return
@@ -144,21 +161,24 @@ class ProgressViewModel(application: Application) : AndroidViewModel(application
         val current = session ?: return@async EditOutcome.NotEditable
         if (saving) return@async EditOutcome.NotEditable
         val candidate = current.forEdit()
+        val ticket = binding
         saving = true
         try {
             val outcome = withContext(io) { edit(candidate) }
-            if (session === current) {
+            // The same house, in whatever version it stands by now.
+            val live = session?.takeIf { ticket == binding }
+            if (live != null) {
                 // Scrubbing is allowed while saving. Only the record changes, never the chosen preview.
-                candidate.preview(current.cursor)
-                candidate.costs = current.costs
-                session = candidate
+                candidate.preview(live.cursor)
+                candidate.costs = live.costs
+                session = if (live === current) candidate else candidate.over(live.scene, live.projection)
                 refresh()
                 lastOutcome = outcome
                 if (outcome == EditOutcome.Saved) onSaved()
             }
             outcome
         } finally {
-            if (session === current || session === candidate) saving = false
+            if (ticket == binding) saving = false
         }
     }
 }

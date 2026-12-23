@@ -94,6 +94,16 @@ data class ViewerState(
         return copy(isolatedObjectId = id)
     }
 
+    /**
+     * The same view of another version of the house ([scene]). What is selected or left alone stays so as long as it is
+     * there; a storey that is gone gives the whole house back. The look, the weather and the stage are not touched.
+     */
+    fun on(scene: ModelScene): ViewerState = copy(
+        visibility = visibility.takeIf { it in Visibility.availableModes(scene) } ?: VisibilityMode.ALL,
+        isolatedObjectId = isolatedObjectId?.takeIf { scene.objectById(it) != null },
+        selectedObjectId = selectedObjectId?.takeIf { scene.objectById(it) != null },
+    )
+
     fun showAll(): ViewerState = copy(visibility = VisibilityMode.ALL, isolatedObjectId = null)
 
     /** Style never touches selection, visibility or the camera. */

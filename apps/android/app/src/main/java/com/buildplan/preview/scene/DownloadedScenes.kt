@@ -127,6 +127,8 @@ class DownloadedScenes(
     val root: File,
     private val clock: () -> Long = System::currentTimeMillis,
     private val maxSceneBytes: Long = MAX_SCENE_BYTES,
+    /** The folder of the owner's edits (`edit.EditFiles`): a deleted house takes its own with it. */
+    private val edits: File? = null,
 ) : SceneSource {
 
     private val lock: Any = LOCKS.computeIfAbsent(root.absoluteFile.normalize().path) { Any() }
@@ -150,9 +152,10 @@ class DownloadedScenes(
     /**
      * Verify `bytes` against `record` and, only if every check passes, keep
      * them. The same scene downloaded again reuses its file (after checking
-     * it) and refreshes its entry.
+     * it) and refreshes its entry. [model] is the semantic model the scene was compiled from, kept beside it for the
+     * house editor; without one, or when it cannot be written, the house opens all the same and cannot be edited.
      */
-    fun save(bytes: ByteArray, headerSha256: String?, record: AnalysisRecord): SaveResult {
+    fun save(bytes: ByteArray, headerSha256: String?, record: AnalysisRecord, model: ByteArray? = null): SaveResult {
         if (bytes.size.toLong() > maxSceneBytes) return reject(SceneRejection.TooLarge(maxSceneBytes, bytes.size.toLong()))
         val expected = record.sceneSha256.lowercase()
         if (!SHA256_HEX.matches(expected)) {
@@ -211,6 +214,11 @@ class DownloadedScenes(
                     entries.removeAll { it.sceneSha256 == actual }
                     entries.add(entry)
                     writeIndex(entries)
+                    if (model != null && model.isNotEmpty()) try {
+                        writeAtomically(modelOf(actual), model)
+                    } catch (e: IOException) {
+                        // Said by the editor when it is asked for (NO_MODEL).
+                    }
                     return SaveResult.Saved(entry, reusedFile = reused)
                 } catch (e: Exception) {
                     // The index did not take the new entry: a file nobody lists is not kept either.
@@ -223,6 +231,8 @@ class DownloadedScenes(
             }
         }
     }
+
+    override fun contentHash(key: String): String? = find(key)?.sceneContentHash
 
     /**
      * Read a stored scene back, checking its sha256 again: a file that changed
@@ -277,7 +287,11 @@ class DownloadedScenes(
         } catch (e: IOException) {
             return false
         }
-        if (remaining.none { it.sceneSha256 == entry.sceneSha256 }) sceneFile(entry.sceneSha256).delete()
+        if (remaining.none { it.sceneSha256 == entry.sceneSha256 }) {
+            sceneFile(entry.sceneSha256).delete()
+            modelOf(entry.sceneSha256).delete()
+        }
+        edits?.let { com.buildplan.preview.edit.EditFiles.delete(it, key) }
         true
     }
 
@@ -289,6 +303,11 @@ class DownloadedScenes(
         require(SHA256_HEX.matches(sha256)) { "not a sha256" }
         return File(root, "$sha256.json")
     }
+
+    private fun modelOf(sha256: String) = File(root, "$sha256$MODEL_SUFFIX")
+
+    /** The model the house [key] was compiled from, or null: analysed before 1418, or it could not be kept. */
+    fun modelFile(key: String): File? = find(key)?.let { modelOf(it.sceneSha256) }?.takeIf { it.isFile }
 
     /**
      * The index as stored, keeping only entries this store could have written:
@@ -351,6 +370,7 @@ class DownloadedScenes(
         const val INDEX_SCHEMA = "buildplan.downloaded-analyses"
         private const val KEY_HASH_CHARS = 12
         private const val TEMP_SUFFIX = ".tmp"
+        private const val MODEL_SUFFIX = ".model.json"
 
         private val SHA256_HEX = Regex("^[0-9a-f]{64}$")
         private val LOCKS = ConcurrentHashMap<String, Any>()

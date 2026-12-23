@@ -242,6 +242,43 @@ abstract class BundleLocalAnalyzerTask : DefaultTask() {
     }
 }
 
+/**
+ * 1418: the house editor's engine (apps/house-editor: editor.mjs, main.mjs, manifest.json) into the app's assets, for the
+ * same embedded runtime. Written at build time like the analyzer's bundle, never committed.
+ */
+abstract class BundleHouseEditorTask : DefaultTask() {
+    @get:Inject abstract val exec: ExecOperations
+
+    @get:Input abstract val node: Property<String>
+
+    @get:Input abstract val script: Property<String>
+
+    @get:OutputDirectory abstract val outputDir: DirectoryProperty
+
+    @get:OutputFile abstract val metaFile: RegularFileProperty
+
+    init {
+        // The bundle is made from the TypeScript workspace; esbuild takes a second, so it is simply rebuilt.
+        outputs.upToDateWhen { false }
+    }
+
+    @TaskAction
+    fun bundle() {
+        val out = outputDir.get().asFile
+        out.deleteRecursively()
+        exec.exec { commandLine(node.get(), script.get(), "--out", File(out, "house-editor").path, "--meta-out", metaFile.get().asFile.path) }
+    }
+}
+
+val bundleHouseEditor = tasks.register<BundleHouseEditorTask>("bundleHouseEditor") {
+    group = "build"
+    description = "Bundle the house editor's engine (apps/house-editor) into the app's assets."
+    node.set(nodeExecutable)
+    script.set(File(repositoryRoot, "apps/house-editor/build.mjs").path)
+    outputDir.set(layout.buildDirectory.dir("generated/house-editor/assets"))
+    metaFile.set(layout.buildDirectory.file("house-editor/meta.json"))
+}
+
 /** Fetches nodejs-mobile's libnode.so (integrity-checked) into third_party/, once. */
 abstract class FetchNodeRuntimeTask : DefaultTask() {
     @get:Inject abstract val exec: ExecOperations
@@ -444,6 +481,11 @@ abstract class ShipShowcaseScenesTask : DefaultTask() {
         for (e in shipped) {
             val asset = e["asset"] as? String ?: throw GradleException("the showcase entry names no asset")
             File(source, asset).copyTo(File(out, asset), overwrite = true)
+            // 1418: the accepted model the scene was compiled from, which the house editor starts from.
+            val model = "${e["key"]}.model.json"
+            val from = File(source, model)
+            if (!from.isFile) throw GradleException("app/scenes/$model is missing: without it the house cannot be edited (npm run mobile:export-scenes)")
+            from.copyTo(File(out, model), overwrite = true)
         }
         File(out, "index.json").writeText(groovy.json.JsonOutput.toJson(shipped))
     }
@@ -463,6 +505,7 @@ androidComponents {
         variant.sources.assets?.addGeneratedSourceDirectory(shipShowcaseScenes, ShipShowcaseScenesTask::outputDir)
         if (localAnalyzerEmbedded) {
             variant.sources.assets?.addGeneratedSourceDirectory(bundleLocalAnalyzer, BundleLocalAnalyzerTask::outputDir)
+            variant.sources.assets?.addGeneratedSourceDirectory(bundleHouseEditor, BundleHouseEditorTask::outputDir)
             variant.androidTest?.sources?.assets?.addGeneratedSourceDirectory(bundleLocalAnalyzerFixture, BundleLocalAnalyzerTask::outputDir)
         }
     }

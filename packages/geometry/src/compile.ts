@@ -44,6 +44,8 @@ import { boundsOfTriangles, type Bounds, type CompileDiagnostic, type CompiledMe
 
 const byId = <T extends { id: string }>(list: readonly T[]): T[] => [...list].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
 
+const FRAME_PARTS: ReadonlySet<CompiledMesh['part']> = new Set<CompiledMesh['part']>(['WINDOW_FRAME', 'WINDOW_MULLION', 'DOOR_FRAME', 'ROOFLIGHT_FRAME'])
+
 export type WallTop = { top: TopFunction; breaks: number[]; diagnostics: CompileDiagnostic[] }
 
 /** How far inside a wall's material its top is read when the point itself lies on an edge member's boundary. */
@@ -167,6 +169,8 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
     return l
   }
   const materialOf = (o: { materialId?: string }): string | undefined => o.materialId
+  // 1418: a frame's own finish, on the parts that are frame
+  const frameOf = (o: { frameMaterialId?: string }, part: CompiledMesh['part']): string | undefined => (o.frameMaterialId !== undefined && FRAME_PARTS.has(part) ? o.frameMaterialId : undefined)
 
   // Roofs first: walls need their undersides.
   // v3.55.3: a rooflight's collar spreads at most halfway to its nearest neighbour in plan — another roof opening or
@@ -306,7 +310,7 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
             hostWallId: wall.id,
             openingId: o.id,
             structural: false,
-            materialId: materialOf(win),
+            materialId: frameOf(win, piece.part) ?? materialOf(win),
             triangles: piece.triangles,
             ...(piece.motion ? { motion: piece.motion } : {}),
           })
@@ -324,7 +328,7 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
             hostWallId: wall.id,
             openingId: o.id,
             structural: false,
-            materialId: materialOf(door),
+            materialId: frameOf(door, piece.part) ?? materialOf(door),
             triangles: piece.triangles,
             ...(piece.motion ? { motion: piece.motion } : {}),
           })
@@ -426,7 +430,7 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
       const rl = rooflightByOpening.get(o.id)
       if (rl) {
         for (const piece of compileRooflightFill(rl, o, geometry, roof, collarRoomOf(o))) {
-          meshes.push({ objectId: rl.id, objectKind: 'rooflight', part: piece.part, levelId: roof.levelId, solidId: piece.motion ? `${rl.id}:${piece.part}:${piece.motion.group}` : `${rl.id}:${piece.part}`, hostRoofId: id, openingId: o.id, structural: false, materialId: piece.part === 'ROOF_TRIM' ? materialOf(roof) : materialOf(rl), triangles: piece.triangles, ...(piece.motion ? { motion: piece.motion } : {}) })
+          meshes.push({ objectId: rl.id, objectKind: 'rooflight', part: piece.part, levelId: roof.levelId, solidId: piece.motion ? `${rl.id}:${piece.part}:${piece.motion.group}` : `${rl.id}:${piece.part}`, hostRoofId: id, openingId: o.id, structural: false, materialId: piece.part === 'ROOF_TRIM' ? materialOf(roof) : (frameOf(rl, piece.part) ?? materialOf(rl)), triangles: piece.triangles, ...(piece.motion ? { motion: piece.motion } : {}) })
         }
       }
     }
@@ -548,7 +552,7 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
       if (rl) {
         const g = planeAsRoofGeometry(plane)
         for (const piece of compileRooflightFill(rl, o, g, PLANE_ROOF_STANDIN, collarRoomOf(o))) {
-          meshes.push({ objectId: rl.id, objectKind: 'rooflight', part: piece.part, levelId: plane.levelId, solidId: piece.motion ? `${rl.id}:${piece.part}:${piece.motion.group}` : `${rl.id}:${piece.part}`, hostRoofId: plane.id, openingId: o.id, structural: false, materialId: piece.part === 'ROOF_TRIM' ? materialOf(plane) : materialOf(rl), triangles: piece.triangles, ...(piece.motion ? { motion: piece.motion } : {}) })
+          meshes.push({ objectId: rl.id, objectKind: 'rooflight', part: piece.part, levelId: plane.levelId, solidId: piece.motion ? `${rl.id}:${piece.part}:${piece.motion.group}` : `${rl.id}:${piece.part}`, hostRoofId: plane.id, openingId: o.id, structural: false, materialId: piece.part === 'ROOF_TRIM' ? materialOf(plane) : (frameOf(rl, piece.part) ?? materialOf(rl)), triangles: piece.triangles, ...(piece.motion ? { motion: piece.motion } : {}) })
         }
       }
     }

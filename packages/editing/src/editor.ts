@@ -1,7 +1,9 @@
 /**
  * How one kind of object is edited. Each family lives in its own file and is listed in `registry.ts`; the engine asks
  * the registry and knows no kind by name. Every function takes a valid model and gives a valid one, or a refusal: a
- * half-made house is never returned.
+ * half-made house is never returned. The engine checks the whole model after each, clamps numbers to the sheet's limits
+ * before calling `set`, and marks what the owner set, so an editor does none of that. A new object's id comes from
+ * `freshId` (`ids.ts`), never from the model's `nextId`.
  */
 import type { CanonicalBuildingModel } from '@buildapp/model'
 import type { Edit, EditNotice, EditSheet, Vec3 } from './protocol.js'
