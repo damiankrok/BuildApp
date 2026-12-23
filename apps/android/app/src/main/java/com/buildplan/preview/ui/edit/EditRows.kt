@@ -105,12 +105,12 @@ internal fun SheetRows(session: EditSession, sheet: EditSheet, scene: ModelScene
         if (groups.size > 1) GroupRow(groups, group) { wanted = it }
         val scroll = key(sheet.target, group) { rememberScrollState() }
         val rows = sheet.params.filter { it.group == group }
-        Column(Modifier.fillMaxWidth().heightIn(max = ROWS_MOST).fadeContentBelowFold(scroll, 26.dp).verticalScroll(scroll).padding(start = 18.dp, end = 10.dp)) {
+        Column(Modifier.fillMaxWidth().heightIn(max = if (rows.any { it.type == "CHOICE" || it.type == "COLOUR" }) PICTURES_MOST else ROWS_MOST).fadeContentBelowFold(scroll, 26.dp).verticalScroll(scroll).padding(start = 18.dp, end = 10.dp)) {
             for (raw in rows) key(sheet.target, raw.key) {
                 val p = session.shown(raw)
                 val name = paramWord(p.key, sheet.kind)
                 when (p.type) {
-                    "CHOICE" -> if (p.options.size > 1) ChoiceRow(session, sheet, p, name, alone = rows.size == 1) else PlainRow(name, valueWord(p))
+                    "CHOICE" -> if (p.options.size > 1) ChoiceRow(session, sheet, p, name, alone = rows.size == 1 || name == word(EditWords.groups[group], group)) else PlainRow(name, valueWord(p))
                     "TOGGLE" -> ToggleRow(p, name) { session.set(p.key, JsonPrimitive(it)) }
                     "COLOUR" -> ColourRow(session, sheet, p, name, scene)
                     // A number that cannot be anything else here is only said.
@@ -298,3 +298,6 @@ internal val WHEEL: List<Color> = List(13) { EditColours.of(EditColours.rgb(it *
 
 /** Two rows and a half: the house over the glass stays in sight, and the cut row says there is more. */
 private val ROWS_MOST = 140.dp
+
+/** A row of colours over a whole row of pictures with its words. */
+private val PICTURES_MOST = 184.dp

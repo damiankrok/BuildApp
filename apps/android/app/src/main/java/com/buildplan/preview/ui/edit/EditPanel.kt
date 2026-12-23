@@ -120,7 +120,7 @@ internal object EditFrame {
     val width = 480.dp
     val sideWidth = 372.dp
     /** The glass with an element in hand, upright. */
-    val height = 292.dp
+    val height = 312.dp
     const val MOST = 0.42f
 }
 
