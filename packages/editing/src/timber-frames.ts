@@ -13,7 +13,8 @@ import { floorOf, reachOf, solidAt } from './floors.js'
 import { groundLevel, hostWall, nearestFace, onWallOrPlot } from './ground.js'
 import { freshId } from './ids.js'
 import { wallNormal } from './roof-net.js'
-import { add2, at3, clamp, dot2, editorOf, len2, lookParams, materialFor, num, paint, put, r6, refuse, settle, sub2, unit2, type Finish, type HandleSpec, type Model, type NumberSpec } from './roof-kit.js'
+import { clearAround } from './snapping.js'
+import { add2, at3, boxLines, clamp, dot2, editorOf, len2, lookParams, materialFor, num, paint, put, r6, refuse, settle, sub2, unit2, type Finish, type HandleSpec, type Model, type NumberSpec } from './roof-kit.js'
 
 const UP = { x: 0, y: 1, z: 0 }
 const FINISHES: readonly Finish[] = ['TIMBER_HORIZONTAL', 'TIMBER_VERTICAL', 'RENDER', 'METAL']
@@ -220,20 +221,23 @@ export const TIMBER_FRAME_EDITOR = editorOf({
     const at = (t: number, s: number): Vec2 => add2({ x: f.u.x * t, z: f.u.z * t }, f.n, s)
     const mid = at((f.t[0] + f.t[1]) / 2, (f.s[0] + f.s[1]) / 2)
     const y = f.rows[0].start.y
-    const lines = [...m.walls.flatMap((w) => (w.kind === 'EXTERIOR' ? [w.start, w.end] : [])), ...m.terraces.flatMap((t) => t.polygon)]
+    const [p0, p1] = [at(f.t[0], f.s[0]), at(f.t[1], f.s[1])]
+    const box = { minX: Math.min(p0.x, p1.x), maxX: Math.max(p0.x, p1.x), minZ: Math.min(p0.z, p1.z), maxZ: Math.max(p0.z, p1.z) }
+    const lines = boxLines(box, f.top)
+    const levelId = f.posts[0].levelId
     const numbers: NumberSpec[] = []
     const handles: HandleSpec[] = []
+    const ends = (side: ReturnType<typeof sidesOf>[number]): Vec3[] => (side.along === 't' ? [at(f.t[side.end], f.s[0]), at(f.t[side.end], f.s[1])] : [at(f.t[0], f.s[side.end]), at(f.t[1], f.s[side.end])]).map((p) => at3(p, y))
     for (const side of sidesOf(f)) {
       const [lo, hi] = side.along === 't' ? f.t : f.s
       const value = hi - lo
-      const across = side.end === 1 ? lo : -hi
-      numbers.push({ key: side.key, group: 'SIZE', type: 'LENGTH', value, lo: Math.min(value, 1), hi: Math.max(value, side.along === 't' ? 14 : 8), snaps: lines.map((p) => dot2(p, side.out) - across) })
+      numbers.push({ key: side.key, group: 'SIZE', type: 'LENGTH', value, lo: Math.min(value, 1), hi: Math.max(value, side.along === 't' ? 14 : 8) })
       const p = side.along === 't' ? at(f.t[side.end], (f.s[0] + f.s[1]) / 2) : at((f.t[0] + f.t[1]) / 2, f.s[side.end])
-      handles.push({ key: side.key, shape: 'SIDE', at: at3(p, y), axes: [{ param: side.key, axis: at3(side.out, 0) }] })
+      handles.push({ key: side.key, shape: 'SIDE', at: at3(p, y), axes: [{ param: side.key, axis: at3(side.out, 0), lines: { edges: ends(side) } }] })
     }
     for (const i of [0, 1] as const) {
       const [p, q] = [sidesOf(f).find((x) => x.along === 't' && x.end === i), sidesOf(f).find((x) => x.along === 's' && x.end === 1)]
-      if (p && q) handles.push({ key: `corner-${i + 1}`, shape: 'CORNER', at: at3(at(f.t[i], f.s[1]), y), axes: [{ param: p.key, axis: at3(p.out, 0) }, { param: q.key, axis: at3(q.out, 0) }] })
+      if (p && q) handles.push({ key: `corner-${i + 1}`, shape: 'CORNER', at: at3(at(f.t[i], f.s[1]), y), axes: [p, q].map((x) => ({ param: x.key, axis: at3(x.out, 0), lines: { edges: [at3(at(f.t[i], f.s[1]), y)] } })) })
     }
     const height = f.top - f.foot
     numbers.push({ key: 'height', group: 'SIZE', type: 'LENGTH', value: height, lo: Math.min(height, 1.9), hi: Math.max(height, 4.5) })
@@ -245,9 +249,9 @@ export const TIMBER_FRAME_EDITOR = editorOf({
     const slide = f.wall === null ? (['x', 'z'] as const) : Math.abs(f.u.x) > 1 - 1e-6 ? (['x'] as const) : Math.abs(f.u.z) > 1 - 1e-6 ? (['z'] as const) : []
     for (const k of slide) numbers.push({ key: k, group: 'PLACE', type: 'LENGTH', value: mid[k], lo: mid[k] - 12, hi: mid[k] + 12 })
     if (slide.length === 0) numbers.push({ key: 'offset', group: 'PLACE', type: 'LENGTH', value: 0, lo: -12, hi: 12 })
-    handles.push({ key: 'move', shape: 'MOVE', at: at3(mid, f.top), axes: slide.length === 0 ? [{ param: 'offset', axis: at3(f.u, 0) }] : slide.map((k) => ({ param: k, axis: { x: k === 'x' ? 1 : 0, y: 0, z: k === 'z' ? 1 : 0 } })) })
-    handles.push({ key: 'top', shape: 'TOP', at: at3(at((f.t[0] + f.t[1]) / 2, f.s[1]), f.top), axes: [{ param: 'height', axis: UP }] })
-    return { kind: 'TIMBER_FRAME', name: f.a.name ?? null, numbers, others: lookParams(m, f.rows[0].materialId, FINISHES), handles, actions: ['REMOVE', 'DUPLICATE'], additions: [] }
+    handles.push({ key: 'move', shape: 'MOVE', at: at3(mid, f.top), axes: slide.length === 0 ? [{ param: 'offset', axis: at3(f.u, 0) }] : slide.map((k) => ({ param: k, axis: { x: k === 'x' ? 1 : 0, y: 0, z: k === 'z' ? 1 : 0 }, lines: lines[k] })) })
+    handles.push({ key: 'top', shape: 'TOP', at: at3(at((f.t[0] + f.t[1]) / 2, f.s[1]), f.top), axes: [{ param: 'height', axis: UP, lines: { edges: [at3(mid, f.top)] } }] })
+    return { kind: 'TIMBER_FRAME', name: f.a.name ?? null, numbers, others: lookParams(m, f.rows[0].materialId, FINISHES), handles, actions: ['REMOVE', 'DUPLICATE'], additions: [], skip: [f.a.id, ...membersOf(f)], levelId, tapes: { clear: clearAround(m, levelId, box, new Set(f.wall ? [f.wall] : [])), moves: slide.map((k) => ({ param: k, axis: { x: k === 'x' ? 1 : 0, z: k === 'z' ? 1 : 0 } })) } }
   },
   apply(m, id, values) {
     const f = frameOf(m, id)

@@ -151,16 +151,17 @@ export function sideControls(m: Model, f: Floor, least = 0.3): { numbers: Number
   const sides = freeSides(m, f)
   const numbers: NumberSpec[] = []
   const handles: HandleSpec[] = []
-  const lines = m.walls.filter((w) => w.kind === 'EXTERIOR').flatMap((w) => [w.start, w.end])
+  // a side is a line: whichever end of it is near something comes into line with it
+  const line = (s: (typeof sides)[number]) => { const half = { x: (Math.abs(s.out.z) * s.length) / 2, z: (Math.abs(s.out.x) * s.length) / 2 }; return { edges: [s.mid, add2(s.mid, half), add2(s.mid, half, -1)].map((p) => at3(p, f.top)) } }
   for (const s of sides) {
     const across = -reachOf(f.outline, { x: -s.out.x, z: -s.out.z })
     const value = reachOf(f.outline, s.out) - across
-    numbers.push({ key: s.key, group: 'SIZE', type: 'LENGTH', value, lo: Math.min(value, least), hi: Math.max(value, 15), snaps: lines.map((p) => dot2(p, s.out) - across) })
-    handles.push({ key: s.key, shape: 'SIDE', at: at3(s.mid, f.top), axes: [{ param: s.key, axis: at3(s.out, 0) }] })
+    numbers.push({ key: s.key, group: 'SIZE', type: 'LENGTH', value, lo: Math.min(value, least), hi: Math.max(value, 15) })
+    handles.push({ key: s.key, shape: 'SIDE', at: at3(s.mid, f.top), axes: [{ param: s.key, axis: at3(s.out, 0), lines: line(s) }] })
   }
   f.outline.forEach((p, i) => {
     const mine = sides.filter((s) => Math.abs(dot2(p, s.out) - reachOf(f.outline, s.out)) < 1e-3)
-    if (mine.length === 2) handles.push({ key: `corner-${i + 1}`, shape: 'CORNER', at: at3(p, f.top), axes: mine.map((s) => ({ param: s.key, axis: at3(s.out, 0) })) })
+    if (mine.length === 2) handles.push({ key: `corner-${i + 1}`, shape: 'CORNER', at: at3(p, f.top), axes: mine.map((s) => ({ param: s.key, axis: at3(s.out, 0), lines: line(s) })) })
   })
   return { numbers, handles, sides }
 }

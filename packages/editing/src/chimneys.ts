@@ -7,7 +7,8 @@ import type { Addition, EditResult, Values } from './editor.js'
 import { freshId } from './ids.js'
 import { grazes, inTheWay } from './dormers.js'
 import { covers, dropRoofOpenings, recutChimney, rectCentre, topOver } from './roof-carry.js'
-import { at3, drop, editorOf, elevationOf, lookParams, num, paint, put, refuse, settle, type Finish, type Model } from './roof-kit.js'
+import { clearOnSlope, slopeOver } from './slope.js'
+import { at3, boxLines, drop, editorOf, elevationOf, lookParams, num, paint, put, refuse, settle, type Finish, type Model, type Snap } from './roof-kit.js'
 
 const FINISHES: readonly Finish[] = ['BRICK', 'RENDER', 'STONE', 'CONCRETE', 'METAL']
 /** The least a stack stands out of the roof beside it. */
@@ -81,28 +82,31 @@ export const CHIMNEY_EDITOR = editorOf({
     const y0 = elevationOf(m, c.levelId) + c.baseOffset
     const top = topOver(covers(m), at)
     const around = reachOf(m)
-    const others = m.chimneys.filter((x) => x.id !== id).map((x) => rectCentre(x.footprint))
-    const ridges = m.roofEdges.filter((e) => e.kind === 'RIDGE').map((e) => ({ x: (e.start.x + e.end.x) / 2, z: (e.start.z + e.end.z) / 2, alongX: Math.abs(e.start.z - e.end.z) < 1e-6 }))
+    const lines = boxLines(c.footprint, top ?? y0 + c.height)
+    const slope = slopeOver(m, at)
+    const sizes = (k: 'X' | 'Z'): Snap[] => m.chimneys.filter((x) => x.id !== id).map((x) => ({ value: x.footprint[`max${k}`] - x.footprint[`min${k}`], code: 'SAME_SIZE', target: x.id }))
     const hold = y0 + c.height + (c.crown?.pot ?? 0)
     const middle = top !== undefined ? (top + y0 + c.height) / 2 : y0 + c.height * 0.8
     return {
       kind: 'CHIMNEY',
       name: c.name ?? null,
       numbers: [
-        { key: 'width', group: 'SIZE', type: 'LENGTH', value: w, lo: Math.min(w, 0.3), hi: Math.max(w, 2.5) },
-        { key: 'depth', group: 'SIZE', type: 'LENGTH', value: d, lo: Math.min(d, 0.3), hi: Math.max(d, 2.5) },
+        { key: 'width', group: 'SIZE', type: 'LENGTH', value: w, lo: Math.min(w, 0.3), hi: Math.max(w, 2.5), snaps: sizes('X') },
+        { key: 'depth', group: 'SIZE', type: 'LENGTH', value: d, lo: Math.min(d, 0.3), hi: Math.max(d, 2.5), snaps: sizes('Z') },
         { key: 'height', group: 'SIZE', type: 'LENGTH', value: c.height, lo: Math.min(c.height, top !== undefined ? top + LEAST_OUT - y0 : 1), hi: c.height + 4, steady: true },
-        { key: 'x', group: 'PLACE', type: 'LENGTH', value: at.x, lo: around.minX, hi: around.maxX, snaps: [...others.map((o) => o.x), ...ridges.filter((r) => !r.alongX).map((r) => r.x)] },
-        { key: 'z', group: 'PLACE', type: 'LENGTH', value: at.z, lo: around.minZ, hi: around.maxZ, snaps: [...others.map((o) => o.z), ...ridges.filter((r) => r.alongX).map((r) => r.z)] },
+        { key: 'x', group: 'PLACE', type: 'LENGTH', value: at.x, lo: around.minX, hi: around.maxX },
+        { key: 'z', group: 'PLACE', type: 'LENGTH', value: at.z, lo: around.minZ, hi: around.maxZ },
       ],
       others: lookParams(m, c.materialId, FINISHES),
       handles: [
-        { key: 'move', shape: 'MOVE', at: at3(at, middle), axes: [{ param: 'x', axis: { x: 1, y: 0, z: 0 } }, { param: 'z', axis: { x: 0, y: 0, z: 1 } }] },
-        { key: 'top', shape: 'TOP', at: at3(at, hold), axes: [{ param: 'height', axis: { x: 0, y: 1, z: 0 } }] },
+        { key: 'move', shape: 'MOVE', at: at3(at, middle), axes: [{ param: 'x', axis: { x: 1, y: 0, z: 0 }, lines: lines.x }, { param: 'z', axis: { x: 0, y: 0, z: 1 }, lines: lines.z }] },
+        { key: 'top', shape: 'TOP', at: at3(at, hold), axes: [{ param: 'height', axis: { x: 0, y: 1, z: 0 }, lines: { edges: [at3(at, y0 + c.height)] } }] },
         { key: 'side-x', shape: 'SIDE', at: at3({ x: c.footprint.maxX, z: at.z }, middle), axes: [{ param: 'width', axis: { x: 1, y: 0, z: 0 }, perMetre: 2 }] },
         { key: 'side-z', shape: 'SIDE', at: at3({ x: at.x, z: c.footprint.minZ }, middle), axes: [{ param: 'depth', axis: { x: 0, y: 0, z: -1 }, perMetre: 2 }] },
       ],
       actions: ['REMOVE', 'DUPLICATE'],
+      skip: m.roofOpenings.filter((o) => o.throughId === id).map((o) => o.id),
+      ...(slope ? { tapes: { clear: clearOnSlope(m, slope, c.footprint, new Set([id])), moves: [{ param: 'x', axis: { x: 1, z: 0 } }, { param: 'z', axis: { x: 0, z: 1 } }] } } : {}),
     }
   },
   apply: (m, asked, values) => apply(m, m.roofOpenings.find((o) => o.id === asked)?.throughId ?? asked, values),

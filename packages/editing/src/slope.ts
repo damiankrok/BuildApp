@@ -1,8 +1,9 @@
 /** One slope of a roof as a sheet of its own: along the eave and up from it, whichever way the roof is stated. */
-import { roofCreaseLine, roofPlaneSlope, roofPlaneTopAt, type PlanRect, type Vec2 } from '@buildapp/model'
+import { polygonBounds, roofCreaseLine, roofOpeningOutline, roofPlaneSlope, roofPlaneTopAt, type PlanRect, type Vec2 } from '@buildapp/model'
 import { roofGeometry } from '@buildapp/geometry'
-import { rectCentre } from './roof-carry.js'
-import { dot2, type Model } from './roof-kit.js'
+import { covers, rectCentre } from './roof-carry.js'
+import { add2, at3, dot2, r6, type Model } from './roof-kit.js'
+import type { Clear } from './snapping.js'
 
 export type Slope = {
   hostId: string
@@ -17,6 +18,8 @@ export type Slope = {
   run: number
   tan: number
   topAt(p: Vec2): number
+  /** Its edge in plan. */
+  outline: readonly Vec2[]
 }
 
 const axis = (v: Vec2): boolean => Math.abs(v.x) < 1e-6 || Math.abs(v.z) < 1e-6
@@ -30,7 +33,7 @@ export function slopeAt(m: Model, hostId: string, p: Vec2): Slope | null {
     const u = { x: -d.z, z: d.x }
     const s = plane.boundary.map((q) => dot2(q, u))
     const t = plane.boundary.map((q) => dot2(q, d))
-    return { hostId, u, d, s0: Math.min(...s), s1: Math.max(...s), eave: Math.max(...t), run: Math.max(...t) - Math.min(...t), tan: roofPlaneSlope(plane), topAt: (q) => roofPlaneTopAt(plane, q.x, q.z) }
+    return { hostId, u, d, s0: Math.min(...s), s1: Math.max(...s), eave: Math.max(...t), run: Math.max(...t) - Math.min(...t), tan: roofPlaneSlope(plane), topAt: (q) => roofPlaneTopAt(plane, q.x, q.z), outline: plane.boundary }
   }
   const roof = m.roofs.find((x) => x.id === hostId)
   const level = roof ? m.levels.find((l) => l.id === roof.levelId) : undefined
@@ -46,7 +49,10 @@ export function slopeAt(m: Model, hostId: string, p: Vec2): Slope | null {
   const s = corners.map((q) => dot2(q, u))
   const t = corners.map((q) => dot2(q, d))
   const run = (Math.max(...t) - Math.min(...t)) / (ridge ? 2 : 1)
-  return { hostId, u, d, s0: Math.min(...s), s1: Math.max(...s), eave: Math.max(...t), run, tan: g.slope, topAt: (q) => g.topAt(q.x, q.z) }
+  const eave = Math.max(...t)
+  const corner = (a: number, b: number): Vec2 => ({ x: u.x * a + d.x * b, z: u.z * a + d.z * b })
+  const [s0, s1] = [Math.min(...s), Math.max(...s)]
+  return { hostId, u, d, s0, s1, eave, run, tan: g.slope, topAt: (q) => g.topAt(q.x, q.z), outline: [corner(s0, eave), corner(s1, eave), corner(s1, eave - run), corner(s0, eave - run)] }
 }
 
 export type OnSlope = { /** from the slope's left end to the thing's left side */ offset: number; /** from the eave to its lower side, in plan */ push: number; width: number; /** up the slope, in plan */ deep: number }
@@ -63,4 +69,44 @@ export function rectOnSlope(s: Slope, o: OnSlope): PlanRect {
   const c = { x: s.u.x * a + s.d.x * t, z: s.u.z * a + s.d.z * t }
   const [w, d] = Math.abs(s.u.x) > 0.5 ? [o.width, o.deep] : [o.deep, o.width]
   return { minX: c.x - w / 2, maxX: c.x + w / 2, minZ: c.z - d / 2, maxZ: c.z + d / 2 }
+}
+
+/**
+ * What a tape says on the roof round a thing standing in it: from each of its sides straight on to the slope's edge, or
+ * to the dormer, the rooflight or the stack that comes first. [box]: the thing in plan; [own]: ids that are the thing.
+ */
+export function clearOnSlope(m: Model, slope: Slope, box: PlanRect, own: ReadonlySet<string>): Clear[] {
+  const c = rectCentre(box)
+  const outline = slope.outline
+  const others = [...m.roofOpenings.filter((o) => o.roofId === slope.hostId && o.throughId === undefined).map((o) => ({ id: o.id, r: polygonBounds(roofOpeningOutline(o)) })), ...m.chimneys.map((x) => ({ id: x.id, r: x.footprint }))].filter((o) => !own.has(o.id))
+  const out: Clear[] = []
+  for (const [side, way] of [['MinX', { x: -1, z: 0 }], ['MaxX', { x: 1, z: 0 }], ['MinZ', { x: 0, z: -1 }], ['MaxZ', { x: 0, z: 1 }]] as const) {
+    const onX = way.x !== 0
+    const sign = way.x + way.z
+    const face = onX ? (sign < 0 ? box.minX : box.maxX) : sign < 0 ? box.minZ : box.maxZ
+    const from: Vec2 = onX ? { x: face, z: c.z } : { x: c.x, z: face }
+    let best: { gap: number; id: string } | null = null
+    const note = (gap: number, id: string): void => { if (gap > -0.02 && (!best || gap < best.gap)) best = { gap: Math.max(0, gap), id } }
+    outline.forEach((a, i) => {
+      const b = outline[(i + 1) % outline.length]
+      const [s0, s1, t0, t1] = onX ? [a.z - c.z, b.z - c.z, a.x, b.x] : [a.x - c.x, b.x - c.x, a.z, b.z]
+      if (s0 > 0 === s1 > 0) return
+      note((t0 + ((t1 - t0) * s0) / (s0 - s1) - face) * sign, slope.hostId)
+    })
+    for (const o of others) {
+      const [lo, hi, w0, w1] = onX ? [o.r.minZ, o.r.maxZ, box.minZ, box.maxZ] : [o.r.minX, o.r.maxX, box.minX, box.maxX]
+      if (Math.min(hi, w1) - Math.max(lo, w0) > 0.05) note(((onX ? (sign < 0 ? o.r.maxX : o.r.minX) : sign < 0 ? o.r.maxZ : o.r.minZ) - face) * sign, o.id)
+    }
+    const found = best as { gap: number; id: string } | null
+    if (!found) continue
+    const to = add2(from, way, found.gap)
+    out.push({ side, value: r6(found.gap), wall: found.id, line: [at3(from, r6(slope.topAt(from))), at3(to, r6(slope.topAt(to)))] })
+  }
+  return out
+}
+
+/** The slope over a plan point, whichever roof it is of. */
+export const slopeOver = (m: Model, p: Vec2): Slope | null => {
+  const c = covers(m).filter((x) => x.covers(p)).sort((a, b) => b.topAt(p) - a.topAt(p))[0]
+  return c ? slopeAt(m, c.id, p) : null
 }
