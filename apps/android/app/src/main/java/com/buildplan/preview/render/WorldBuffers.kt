@@ -112,7 +112,9 @@ internal object SeaBuffers {
 
 /** The packed rock, greenery and water of the plots asked for lately: one worker, the newest wish first. */
 internal object IslandBuffers {
-    class Packed(val rock: PackedMesh, val leaves: PackedMesh, val water: ByteBuffer, val waterIndices: ByteBuffer, val waterVertices: Int, val waterCount: Int)
+    class Packed(val rock: PackedMesh, val leaves: PackedMesh, val water: ByteBuffer, val waterIndices: ByteBuffer, val waterVertices: Int, val waterCount: Int,
+        /** Each waterfall a few metres below its lip, where it is loudest. */
+        val falls: FloatArray)
     private data class Key(val plot: Plot, val span: Float)
 
     /** The rock is drawn in this many wedges round its middle. */
@@ -165,7 +167,8 @@ internal object IslandBuffers {
         val order = ByteBuffer.allocateDirect(sheets.indices.size * 2).order(ByteOrder.nativeOrder())
         for (i in sheets.indices) order.putShort(i.toShort())
         order.rewind()
-        return Packed(PackedMesh.of(rock, rocks), PackedMesh.of(leaves, sprays, pictured = true), water, order, sheets.vertexCount, sheets.indices.size)
+        return Packed(PackedMesh.of(rock, rocks), PackedMesh.of(leaves, sprays, pictured = true), water, order, sheets.vertexCount, sheets.indices.size,
+            FloatArray(island.falls.size * 3) { i -> island.falls[i / 3].path.let { p -> p[(p.size / 3 / 5) * 3 + i % 3] } })
     }
 
     const val WATER_STRIDE = 28

@@ -14,6 +14,9 @@ import com.google.android.filament.Engine
 import com.google.android.filament.Material
 import com.google.android.filament.Scene
 
+/** A gate has been set in motion: the car's or the garden's own, which way, and where it stands. */
+internal class GateMove(val car: Boolean, val opening: Boolean, val at: com.buildplan.preview.math.Vec3?)
+
 /** Owns exactly one draw per finish, regardless of the number of panels and inlaid lamps. */
 internal class GardenRenderer(
     garden: Garden, private val engine: Engine, private val scene: Scene, private val material: Material,
@@ -54,6 +57,7 @@ internal class GardenRenderer(
         init { engine.transformManager.create(surface.entity) }
 
         val shut get() = position == 0f
+        val opening get() = open
 
         /** As far open as [other], the same leaf of the fence before this one. */
         fun standAs(other: Leaf) {
@@ -126,7 +130,13 @@ internal class GardenRenderer(
 
     fun gateHit(id: Int) = shown && build.elapsed == build.duration && leaves.any { it.surface.entity == id }
     fun lampHit(id: Int) = shown && (caps?.entity == id || inlays?.entity == id)
-    fun open(id: Int) { leaves.firstOrNull { it.surface.entity == id }?.toggle() }
+    fun open(id: Int): GateMove? = leaves.firstOrNull { it.surface.entity == id }?.let {
+        it.toggle()
+        GateMove(it === gate, it.opening, if (it === gate) garden.gate.middle() else garden.wicket.middle())
+    }
+    private fun List<com.buildplan.preview.math.Vec3>.middle() = if (isEmpty()) null else (first() + last()) * 0.5
+    /** The fence is going up post by post. */
+    val rising get() = shown && build.elapsed in 1 until build.duration
 
     fun update(show: Boolean, powered: Boolean, colour: LampTint, levels: LampLevels, nowMs: Long, instant: Boolean, building: Boolean): Boolean {
         var changed = false

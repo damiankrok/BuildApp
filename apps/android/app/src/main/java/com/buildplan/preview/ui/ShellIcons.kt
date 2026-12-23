@@ -249,6 +249,15 @@ object ShellIcons {
         }
     }
 
+    /** A loudspeaker and two waves. */
+    val sound: ImageVector by lazy {
+        outline("Sound") {
+            moveTo(3.5f, 9.5f); lineTo(7f, 9.5f); lineTo(12f, 5f); lineTo(12f, 19f); lineTo(7f, 14.5f); lineTo(3.5f, 14.5f); close()
+            moveTo(15.2f, 9f); curveTo(16.9f, 10.6f, 16.9f, 13.4f, 15.2f, 15f)
+            moveTo(18f, 6.4f); curveTo(21.3f, 9.4f, 21.3f, 14.6f, 18f, 17.6f)
+        }
+    }
+
     /** The idle turntable: a small roof inside a circular arrow. */
     val turn: ImageVector by lazy {
         outline("Turn") {

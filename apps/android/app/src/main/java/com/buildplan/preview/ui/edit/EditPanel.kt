@@ -362,9 +362,10 @@ private fun Tool(icon: ImageVector, label: String, brief: Boolean, action: () ->
 /** Back and forth, something new, and the way out: always there, never scrolled away. */
 @Composable
 private fun Foot(session: EditSession, ready: Boolean, onDone: () -> Unit) {
+    val speak = com.buildplan.preview.ui.LocalTouchSound.current
     val narrow = LocalDensity.current.fontScale > 1.15f || LocalConfiguration.current.screenWidthDp < 400
     Row(Modifier.fillMaxWidth().padding(start = Space.s, end = 10.dp, top = Space.xs), verticalAlignment = Alignment.CenterVertically) {
-        FootIcon(EditIcons.undo, stringResource(R.string.house_edit_undo), session.canUndo) { session.undo() }
+        FootIcon(EditIcons.undo, stringResource(R.string.house_edit_undo), session.canUndo) { speak(com.buildplan.preview.ui.Touch.UNDO); session.undo() }
         FootIcon(EditIcons.redo, stringResource(R.string.house_edit_redo), session.canRedo) { session.redo() }
         MagnetSwitch(session.magnet, session::attract)
         Spacer(Modifier.weight(1f))

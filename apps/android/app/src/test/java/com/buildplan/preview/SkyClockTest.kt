@@ -43,13 +43,13 @@ class SkyClockTest {
         val dark = sky("2026-01-18T22:36:00Z")
         assertNull(dark.source)
         for (quality in EffectsQuality.entries) {
-            fun look(clock: SkyClock, sky: SkyCondition = SkyCondition.CLEAR) =
+            fun look(clock: SkyClock, sky: SkyCover = SkyCover.CLEAR) =
                 CinematicLook.look(quality, HouseWeather(clock.phase, sky, clock))
             assertFalse(look(night).volume!!.showSun)
             assertArrayEquals(night.moon.rays(), look(night).sunDirection, 1e-5f)
             assertTrue(look(night).sunLux > look(night.copy(illuminated = 0.5)).sunLux)
-            assertTrue(look(night, SkyCondition.CLOUD).sunLux < look(night).sunLux)
-            assertFalse(look(night, SkyCondition.CLOUD).volume!!.showSun)
+            assertTrue(look(night, SkyCover.OVERCAST).sunLux < look(night).sunLux)
+            assertFalse(look(night, SkyCover.OVERCAST).volume!!.showSun)
             assertFalse(look(dark).shadows)
             assertEquals(0f, look(dark).sunLux, 0f)
             assertFalse(look(dark).volume!!.showSun)

@@ -114,7 +114,8 @@ fun AppShell(preview: PreviewViewModel, analyzer: AnalyzerViewModel, progress: P
         state = state.openAnalyzer()
     }
 
-    CompositionLocalProvider(LocalMotionPolicy provides motion) {
+    SensesEffect(preview.senses)
+    CompositionLocalProvider(LocalMotionPolicy provides motion, LocalTouchSound provides preview.senses::touch) {
         when {
             state.analyzerOpen -> AnalyzerScreen(
                 model = analyzer,

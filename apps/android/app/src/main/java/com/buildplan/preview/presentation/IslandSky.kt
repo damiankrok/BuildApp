@@ -20,7 +20,7 @@ internal object IslandSky {
     class Disc(val centre: FloatArray, val light: FloatArray, val brightness: Float, val phase: Float)
 
     fun moon(weather: HouseWeather, now: Instant): Disc? {
-        if (weather.sky != SkyCondition.CLEAR) return null
+        if (weather.dull) return null
         // Manual night has a fixed lighting rig. Keep its bearing, but show today's phase.
         if (weather.clock == null && weather.phase != SunPhase.NIGHT) return null
         val sky = weather.clock ?: HouseClimate.clock(now, null)

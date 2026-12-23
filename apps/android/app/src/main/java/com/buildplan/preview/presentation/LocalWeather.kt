@@ -153,7 +153,7 @@ internal data class Rainfall(val gauge: String, val mm: Float, val celsius: Floa
 }
 
 /** What is outside, put together from the three sources; any of them may be missing. */
-internal data class Outside(val sky: SkyCondition, val fall: Float, val cover: Float) {
+internal data class Outside(val sky: SkyCover, val falls: Falling, val fall: Float, val cover: Float, val wind: Float = HouseWeather.usualWind(sky, falls, fall)) {
     companion object {
         /** An airport this near speaks for the place about what falls; one farther off yields to a dry gauge. */
         private const val SAME_WEATHER_KM = 35.0
@@ -163,25 +163,26 @@ internal data class Outside(val sky: SkyCondition, val fall: Float, val cover: F
         private const val FRESH_COVER = 1.5f
 
         fun of(report: Observation?, reportKm: Double, rain: Rainfall?, depth: SnowDepth?): Outside {
-            var sky = report?.sky ?: SkyCondition.CLOUD
+            val sky = report?.sky ?: SkyCover.OVERCAST
+            var falls = report?.falls ?: Falling.NOTHING
             var fall = report?.fall ?: HouseWeather.USUAL_FALL
-            val falling = sky == SkyCondition.RAIN || sky == SkyCondition.SNOW
+            val celsius = rain?.celsius ?: report?.celsius
             if (rain != null) {
-                val snow = if (sky == SkyCondition.SNOW) (rain.celsius ?: 0f) < 3f else rain.celsius != null && rain.celsius <= SNOW_CELSIUS
+                val snow = if (falls == Falling.SNOW) (celsius ?: 0f) < 3f else celsius != null && celsius <= SNOW_CELSIUS
                 when {
-                    // Two tenths are more than the drip of thawing snow, and nothing falls out of a clear sky.
-                    rain.mm >= 0.2f && sky != SkyCondition.CLEAR || rain.mm > 0f && falling -> {
-                        sky = if (snow) SkyCondition.SNOW else SkyCondition.RAIN
+                    // Two tenths are more than the drip of thawing snow, and nothing falls out of a clear sky unless the airport says so.
+                    rain.mm >= 0.2f && sky != SkyCover.CLEAR || rain.mm > 0f && falls != Falling.NOTHING -> {
+                        falls = if (snow) Falling.SNOW else Falling.RAIN
                         // Snow of 2 mm of water an hour is already heavy; so is rain of 10.
                         val hourly = rain.mm * 6
                         fall = (0.22f + hourly / (if (snow) 2.6f else 13f)).coerceIn(0.22f, 1f)
                     }
-                    falling && reportKm > SAME_WEATHER_KM -> sky = SkyCondition.CLOUD
+                    reportKm > SAME_WEATHER_KM -> falls = Falling.NOTHING
                 }
             }
             var cover = depth?.cm ?: 0f
-            if (sky == SkyCondition.SNOW && (rain?.celsius ?: 0f) <= SNOW_CELSIUS) cover = maxOf(cover, FRESH_COVER)
-            return Outside(sky, fall, cover.coerceAtMost(HouseWeather.MOST_COVER))
+            if (falls == Falling.SNOW && (celsius ?: 0f) <= SNOW_CELSIUS) cover = maxOf(cover, FRESH_COVER)
+            return Outside(sky, falls, fall, cover.coerceAtMost(HouseWeather.MOST_COVER), report?.wind ?: HouseWeather.usualWind(sky, falls, fall))
         }
     }
 }

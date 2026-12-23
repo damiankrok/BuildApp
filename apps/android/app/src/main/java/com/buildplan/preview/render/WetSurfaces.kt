@@ -6,7 +6,6 @@ import com.buildplan.preview.presentation.PresentationMode
 import com.buildplan.preview.presentation.PuddleMap
 import com.buildplan.preview.presentation.RainCoat
 import com.buildplan.preview.presentation.RoomIrradiance
-import com.buildplan.preview.presentation.SkyCondition
 import com.buildplan.preview.presentation.Wetness
 import com.buildplan.preview.presentation.WorldLight
 import com.buildplan.preview.scene.GeometryPart
@@ -148,7 +147,7 @@ internal class WetSurfaces(private val engine: Engine, private val opaque: List<
             old?.let(engine::destroyTexture)
             changed = true
         }
-        val hard = if (clockMs != null && weather.sky == SkyCondition.RAIN) 0.25f + 0.75f * weather.fall else 0f
+        val hard = if (clockMs != null && weather.rainNow > 0f) 0.25f + 0.75f * weather.rainNow else 0f
         val wall = now?.let { l -> (0..2).sumOf { (0.9f * l.above[it] + 0.35f * l.sun[it]).toDouble() / 3 }.toFloat() } ?: light
         // The rings come and go with the rain and stand still with the house.
         val turn = if (wetness.pools > 0f && clockMs != null) Wetness.rings(clockMs) else rings

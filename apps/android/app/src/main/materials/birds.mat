@@ -1,0 +1,94 @@
+// The birds: one draw a kind, one instance a bird. Where each is and what its wings do comes in three vectors of the
+// array below, written by the house's clock; the wing itself bends here, at the shoulder and at the wrist.
+//
+// position: the bird spread, one unit from tip to tip, looking along +z. custom1: the same bird sitting, wings folded.
+// custom0: its normal, and in w how far out along a wing (0..0.5, the sign its side) or the tail (about 0.88).
+// Lit like the island's rock: one sun, a sky of two colours, no shadow map. Feathers let some of the sun through.
+material {
+    name : birds,
+    shadingModel : unlit,
+    culling : none,
+    instanced : true,
+    requires : [ color, custom0, custom1 ],
+    variables : [ facing ],
+    parameters : [
+        // x, y, z, size | heading, pitch, bank, folded | arm, hand (radians up), tail spread 0..1, -
+        { type : float4[18], name : birds, precision : high },
+        // Half the body's width, the shoulder's height, where the wrist is along the wing, how high it stands on its feet.
+        { type : float4, name : shoulder },
+        { type : float3, name : toSun },
+        { type : float3, name : sunlight },
+        { type : float3, name : above },
+        { type : float3, name : below }
+    ]
+}
+vertex {
+    void turn(inout highp vec2 a, float angle) {
+        float c = cos(angle);
+        float s = sin(angle);
+        a = vec2(a.x * c + a.y * s, a.y * c - a.x * s);
+    }
+    void materialVertex(inout MaterialVertexInputs material) {
+        int i = getInstanceIndex() * 3;
+        highp vec4 place = materialParams.birds[i];
+        vec4 pose = materialParams.birds[i + 1];
+        vec4 wing = materialParams.birds[i + 2];
+        highp vec3 p = getPosition().xyz;
+        vec4 c = getCustom0();
+        vec3 n = c.xyz;
+        float arm = c.w * 2.0;
+        float out1 = abs(arm);
+        float side = arm < 0.0 ? -1.0 : 1.0;
+        if (out1 > 1.5) {
+            // The tail opens like a fan.
+            p.x *= 0.75 + 1.1 * wing.z;
+        } else if (out1 > 0.001) {
+            float xs = materialParams.shoulder.x;
+            float reach = 0.5 - xs;
+            float d = abs(p.x) - xs;
+            float wrist = materialParams.shoulder.z * reach;
+            float lift = p.y - materialParams.shoulder.y;
+            float upper = min(d, wrist);
+            float hand = max(d - wrist, 0.0);
+            vec2 a = vec2(cos(wing.x), sin(wing.x));
+            vec2 h = vec2(cos(wing.y), sin(wing.y));
+            vec2 lean = d < wrist ? a : h;
+            // On the way up the hand is drawn in and trails.
+            p.x = side * (xs + upper * a.x + hand * h.x - lift * lean.y);
+            p.y = materialParams.shoulder.y + upper * a.y + hand * h.y + lift * lean.x;
+            p.z -= hand * 0.35 * max(0.0, wing.x - wing.y);
+            n = vec3(side * (abs(n.x) * sign(n.x * side) * lean.x - n.y * lean.y), n.y * lean.x + n.x * side * lean.y, n.z);
+        }
+        float folded = pose.w;
+        p = mix(p, getCustom1().xyz, folded);
+        if (out1 > 0.001 && out1 < 1.5) n = normalize(mix(n, vec3(side, 0.45, 0.0), folded));
+        // Sitting, it leans over its feet, so the feet are its place; flying, its middle is.
+        turn(p.xy, pose.z); turn(n.xy, pose.z);
+        vec2 q = vec2(p.y, p.z); vec2 m = vec2(n.y, n.z);
+        turn(q, pose.y); turn(m, pose.y);
+        p.yz = q; n.yz = m;
+        q = vec2(p.z, p.x); m = vec2(n.z, n.x);
+        turn(q, -pose.x); turn(m, -pose.x);
+        p.z = q.x; p.x = q.y; n.z = m.x; n.x = m.y;
+        p.y += folded * materialParams.shoulder.w;
+        material.worldPosition.xyz += p * place.w + place.xyz - getPosition().xyz;
+        // Feathers of a wing let the light through, the body does not.
+        material.facing = vec4(n, out1 > 0.001 ? 1.0 - 0.6 * folded : 0.0);
+    }
+}
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        vec3 n = normalize(variable_facing.xyz);
+        vec4 c = getColor();
+        vec3 s = c.rgb;
+        s = s * (s * (s * 0.305306 + 0.682171) + 0.012523);
+        float d = dot(n, materialParams.toSun);
+        float sun = max(d, 0.0) + 0.30 * variable_facing.w * max(-d, 0.0);
+        vec3 sky = mix(materialParams.below, materialParams.above, n.y * 0.5 + 0.5);
+        // A little gloss on dark plumage, or a crow is a hole in the picture.
+        float edge = 1.0 - abs(dot(n, getWorldViewVector()));
+        vec3 light = s * (materialParams.sunlight * sun + sky * c.a) + sky * 0.05 * edge * edge * edge;
+        material.baseColor = vec4(light, 1.0);
+    }
+}

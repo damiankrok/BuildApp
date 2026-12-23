@@ -71,7 +71,7 @@ internal class LookFade(private val scope: CoroutineScope) {
     }
 
     private fun sameLight(a: ViewerState, b: ViewerState) =
-        a.presentation == b.presentation && a.style == b.style && a.effects == b.effects && a.weather.mood == b.weather.mood
+        a.presentation == b.presentation && a.style == b.style && a.effects == b.effects && a.weather.picture == b.weather.picture
 
     @Composable
     fun Picture() {

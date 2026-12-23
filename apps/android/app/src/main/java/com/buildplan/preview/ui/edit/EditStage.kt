@@ -206,10 +206,12 @@ internal fun EditStage(model: PreviewViewModel, scene: ModelScene, edit: HouseEd
 
     val back = remember { Animatable(0f) }
     val haptics = LocalHapticFeedback.current
+    val speak = com.buildplan.preview.ui.LocalTouchSound.current
     val refused = session.refused
     LaunchedEffect(refused) {
         refused ?: return@LaunchedEffect
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        speak(com.buildplan.preview.ui.Touch.REFUSED)
         if (motion.reduced) back.snapTo(0f) else { back.snapTo(1f); back.animateTo(0f, spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow)) }
         session.returned()
     }
