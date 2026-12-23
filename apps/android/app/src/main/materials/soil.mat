@@ -350,7 +350,7 @@ fragment {
 
             base = mix(base, soil, bare);
             slope = mix(slope, lean, bare);
-            rough = mix(rough, mix(mix(0.97, 0.58, damp), mix(0.36, 0.08, water), shiny), bare);
+            rough = mix(rough, mix(mix(0.97, 0.58, damp), mix(mix(0.36, 0.58, smoothstep(0.015, 0.08, pixel)), 0.08, water), shiny), bare);
             shine = mix(shine, mix(mix(0.28, 0.42, damp), mix(0.40, 0.56, water), shiny), bare);
             open = mix(open, mix(1.0, mix(0.30, 1.0, smoothstep(0.05, 0.62, high)), 0.80 * (1.0 - shiny)) * (0.55 + 0.45 * mark.b) * (1.0 - 0.25 * rut * (1.0 - water)), bare);
             glow = mix(glow, wetGlow, bare);
