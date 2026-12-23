@@ -72,8 +72,9 @@ internal fun PhotoPins(model: PreviewViewModel, house: HousePhotos) {
     FollowTheHouse(model)
     Box(Modifier.fillMaxSize()) {
         for (pin in pins) androidx.compose.runtime.key(pin.objectId) {
-            val o = house.scene.objectById(pin.objectId) ?: return@key
-            val words = pluralStringResource(R.plurals.photo_pin, pin.count, pin.count, house.placeWords(o))
+            // No early way out of here: a non-local return from an inline composable cannot be packed into the APK.
+            val place = house.scene.objectById(pin.objectId)?.let { house.placeWords(it) }.orEmpty()
+            val words = pluralStringResource(R.plurals.photo_pin, pin.count, pin.count, place)
             val half = Sizes.touch / 2
             Box(
                 Modifier.offset {
