@@ -522,7 +522,7 @@ private class HouseNumbers(private val measurer: TextMeasurer, private val sessi
 @Composable
 private fun GuideOutline(model: PreviewViewModel, scene: ModelScene, id: String, strength: () -> Float) {
     var outline by remember(scene, id) { mutableStateOf<ElementOutline?>(null) }
-    LaunchedEffect(scene, id) { outline = withContext(Dispatchers.Default) { outlineOf(id, scene) } }
+    LaunchedEffect(scene, id) { outline = withContext(Dispatchers.Default) { outlineOf(scene.objectById(id)?.let { EditPick.meant(it, scene).id } ?: id, scene) } }
     outline?.let { ElementOutlineOverlay(model, it) { strength() * 0.5f } }
 }
 

@@ -167,7 +167,9 @@ internal object AxisRule {
             if (s < low - 1e-6 || s > high + 1e-6) continue
             val away = abs(raw - s) * pxPerValue / dp
             // Once caught it lets go a little later, so it never flutters at the edge.
-            if (away <= (if (i == held) LEAVE_DP else CATCH_DP) && away < near) { snap = i; near = away }
+            // The place it stood at lets go at once, or no pull would begin where a wall is in line already.
+            val reach = if (abs(s - base) < 1e-4) HOME_DP else if (i == held) LEAVE_DP else CATCH_DP
+            if (away <= reach && away < near) { snap = i; near = away }
         }
         val value = when {
             snap >= 0 -> axis.snaps[snap]
@@ -193,6 +195,7 @@ internal object AxisRule {
 
     const val CATCH_DP = 8.0
     const val LEAVE_DP = 13.0
+    const val HOME_DP = 3.0
 
     /** From here an alignment is near: a slow finger goes by it in small steps. */
     const val NEAR_DP = 28.0

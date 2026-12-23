@@ -91,7 +91,7 @@
     <string name="edit_params_scope">Pomaluj tak samo</string>
     <string name="edit_params_distanceStart">Do ściany z jednej strony</string>
     <string name="edit_params_distanceEnd">Do ściany z drugiej strony</string>
-    <string name="edit_params_distanceOpening">Do sąsiedniego okna</string>
+    <string name="edit_params_distanceOpening">Do okna lub drzwi obok</string>
     <string name="edit_params_distanceMinX">Odstęp z lewej</string>
     <string name="edit_params_distanceMaxX">Odstęp z prawej</string>
     <string name="edit_params_distanceMinZ">Odstęp z przodu</string>
