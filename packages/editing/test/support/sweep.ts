@@ -23,7 +23,8 @@ const errorsOf = (s: CompiledScene): Set<string> => new Set(s.diagnostics.filter
 function shapeOf(m: CanonicalBuildingModel): { words: string; numbers: number[] } {
   const numbers: number[] = []
   const words = JSON.stringify({ walls: m.walls, openings: m.openings, slabs: m.slabs, levels: m.levels, balconies: m.balconies, terraces: m.terraces, chimneys: m.chimneys }, (k, v) => {
-    if (k === 'evidence' || k === 'tags' || k === 'name') return undefined
+    // a roof stated over a rectangle may be stated plane by plane after an edit: what a wall dies into is the roof tests' to hold
+    if (k === 'evidence' || k === 'tags' || k === 'name' || k === 'topProfile') return undefined
     if (typeof v !== 'number') return v
     numbers.push(v)
     return 0

@@ -64,6 +64,32 @@ keeps it by keeping its key. The scene compiled from an unedited `<key>.model.js
 line on `--control-fd`, one reply per line on `--events-fd` in the same order; first line `{"ready":true,"protocol":1}`;
 it ends when its input ends. `state.scene` is an absolute path inside `work`.
 
+## Walls, openings, finishes, storeys (what the numbers mean)
+
+- `push`, `offsetStart`, `offsetEnd` are ways to go, 0 where the thing stands now: `push` out of the house (a partition:
+  along its normal), an offset makes the wall — or the opening — longer at that end. `length` gives at the end, or at
+  the start when the end cannot.
+- What moves with a wall is found by geometry (`wall-push.ts`): the walls of its line that touch it, over and under it,
+  a second leaf; the walls standing on it stretch; floors, rooms and terraces have that edge moved; what is fixed outside
+  goes along; `RoofFollow` brings the roof. Limits are found by trying the edit, so a limit is where refusing starts. A
+  partition may be carried past a door it cannot stop at: inside its limits it can still be refused there (`NO_ROOM`).
+- SPLIT cuts every storey of the line at one place, clear of openings. The parts are marked `corner:e<n>`: from then on
+  they move apart and the engine makes the return wall between them; brought back into line the return wall goes.
+- `height` of a wall that carries the house is its storey's: everything above goes with it. Under the roof a storey's
+  height is the lowest top of its outside walls.
+- `width` alone grows to both sides; a side handle (`offsetStart` / `offsetEnd`) moves one. A window, a door and their
+  opening are one sheet. An opening through two leaves stays one opening in both.
+- `colour` / `finish` give a wall a material of its own or an equal one already there. `scope`: `THIS` (default),
+  `FACADE` (walls of the same side), `HOUSE`; sent alone it spreads the wall's look. `frameColour` is
+  `frameMaterialId` of the unit (a material with finish `METAL`), read by the looks only on frame parts.
+- FACADE_ZONE is a `SurfaceRegion` with `layer`: it stands a skin proud of what it covers and leaves it whole.
+- ADD WALL / PARTITION: from `at` to `values.x2`, `values.z2`, squared to the house, ends drawn up to a wall within 0.4 m;
+  without an end, off the wall touched across the room (a WALL: 2 m out).
+- A partition taken away joins the rooms it parted under the larger one's id and name; one that runs right across a room
+  makes two.
+
+The sweep `packages/editing/test/every-object-*.test.ts` tries every object of every shipped house this way.
+
 ## Words
 
 `packages/editing/src/vocabulary.json` lists every code. Android has a Polish string for each; a test compares the two.
