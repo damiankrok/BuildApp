@@ -5,7 +5,7 @@
 import { polygonIsSimple, rectToPolygon, type Balcony, type Platform, type Railing, type Terrace, type Vec2 } from '@buildapp/model'
 import type { Refusal } from './editor.js'
 import { wallNormal } from './roof-net.js'
-import { add2, at3, dot2, elevationOf, len2, put, sub2, unit2, type HandleSpec, type Model, type NumberSpec } from './roof-kit.js'
+import { add2, at3, dot2, elevationOf, len2, put, sub2, unit2, type Description, type HandleSpec, type Model, type NumberSpec } from './roof-kit.js'
 
 export type SideKey = 'edgeMinX' | 'edgeMaxX' | 'edgeMinZ' | 'edgeMaxZ'
 export const SIDES: ReadonlyArray<{ key: SideKey; out: Vec2 }> = [
@@ -147,22 +147,27 @@ export function refloor(m: Model, f: Floor, outline: Vec2[], top = f.top): { mod
 }
 
 /** The numbers and handles of a floor's free sides: each side's number is how far it is from the side across from it. */
-export function sideControls(m: Model, f: Floor, least = 0.3): { numbers: NumberSpec[]; handles: HandleSpec[]; sides: ReturnType<typeof freeSides> } {
+export function sideControls(m: Model, f: Floor, least = 0.3): { numbers: NumberSpec[]; handles: HandleSpec[]; sides: ReturnType<typeof freeSides>; plane?: Description['plane'] } {
   const sides = freeSides(m, f)
+  // against a wall, it is on that side of the house: what is on the other side is not in line with it to anyone's eye
+  const held = SIDES.filter((s) => !sides.some((x) => x.key === s.key))
+  const n = held.length === 1 ? { x: -held[0].out.x, z: -held[0].out.z } : null
+  const plane = n ? { at: at3({ x: n.x * -reachOf(f.outline, held[0].out), z: n.z * -reachOf(f.outline, held[0].out) }, f.top), n: at3(n, 0), within: reachOf(f.outline, n) + reachOf(f.outline, held[0].out) + 1 } : undefined
   const numbers: NumberSpec[] = []
   const handles: HandleSpec[] = []
-  const lines = m.walls.filter((w) => w.kind === 'EXTERIOR').flatMap((w) => [w.start, w.end])
+  // a side is a line: whichever end of it is near something comes into line with it
+  const line = (s: (typeof sides)[number]) => { const half = { x: (Math.abs(s.out.z) * s.length) / 2, z: (Math.abs(s.out.x) * s.length) / 2 }; return { edges: [s.mid, add2(s.mid, half), add2(s.mid, half, -1)].map((p) => at3(p, f.top)) } }
   for (const s of sides) {
     const across = -reachOf(f.outline, { x: -s.out.x, z: -s.out.z })
     const value = reachOf(f.outline, s.out) - across
-    numbers.push({ key: s.key, group: 'SIZE', type: 'LENGTH', value, lo: Math.min(value, least), hi: Math.max(value, 15), snaps: lines.map((p) => dot2(p, s.out) - across) })
-    handles.push({ key: s.key, shape: 'SIDE', at: at3(s.mid, f.top), axes: [{ param: s.key, axis: at3(s.out, 0) }] })
+    numbers.push({ key: s.key, group: 'SIZE', type: 'LENGTH', value, lo: Math.min(value, least), hi: Math.max(value, 15) })
+    handles.push({ key: s.key, shape: 'SIDE', at: at3(s.mid, f.top), axes: [{ param: s.key, axis: at3(s.out, 0), lines: line(s) }] })
   }
   f.outline.forEach((p, i) => {
     const mine = sides.filter((s) => Math.abs(dot2(p, s.out) - reachOf(f.outline, s.out)) < 1e-3)
-    if (mine.length === 2) handles.push({ key: `corner-${i + 1}`, shape: 'CORNER', at: at3(p, f.top), axes: mine.map((s) => ({ param: s.key, axis: at3(s.out, 0) })) })
+    if (mine.length === 2) handles.push({ key: `corner-${i + 1}`, shape: 'CORNER', at: at3(p, f.top), axes: mine.map((s) => ({ param: s.key, axis: at3(s.out, 0), lines: line(s) })) })
   })
-  return { numbers, handles, sides }
+  return { numbers, handles, sides, ...(plane ? { plane } : {}) }
 }
 
 /** The outline a set of side numbers asks for. */

@@ -35,7 +35,7 @@ import { covers, dropRoofOpenings, hostFor, meetsRoof, putRoofOpening, recutChim
 import { planesFromRoof } from './roof-planes.js'
 import { rework, settleRoofs, type Reworked } from './roof-rework.js'
 import { dormerPlanes, edgesAt, isRidge, liftPlane, netOf, roofGroupOf, samePlane, solveNet, turnPlane, wallNormal, wallsUnder, type Net, type NetEdge } from './roof-net.js'
-import { add2, at3, deg, dot2, drop, editorOf, elevationOf, len2, lookParams, num, paint, put, rad, refuse, settle, sub2, unit2, type Finish, type HandleSpec, type Model, type NumberSpec } from './roof-kit.js'
+import { add2, at3, deg, dot2, drop, editorOf, elevationOf, len2, lookParams, num, paint, put, rad, refuse, settle, sub2, unit2, type Finish, type HandleSpec, type Model, type NumberSpec, type Snap } from './roof-kit.js'
 
 export const ROOF_FINISHES: readonly Finish[] = ['TILE_FLAT', 'TILE_PROFILED', 'STANDING_SEAM', 'METAL', 'MEMBRANE']
 const UP = { x: 0, y: 1, z: 0 }
@@ -62,7 +62,7 @@ const planesOf = (m: Model, ids: readonly string[]): RoofPlane[] => m.roofPlanes
 // The edges that move together
 // ---------------------------------------------------------------------------
 
-type Side = { key: string; edges: NetEdge[]; /** out over the wall under it, metres */ overhang: number; eave: boolean; ref: NetEdge }
+type Side = { key: string; edges: NetEdge[]; /** out over the wall under it, metres */ overhang: number; eave: boolean; ref: NetEdge; /** the wall it is measured from */ wall: string }
 
 /** Free edges that share a corner across a ridge, a hip or a valley, or lie in one eave, move as one. */
 function edgeGroups(net: Net): NetEdge[][] {
@@ -105,7 +105,7 @@ function sidesOf(m: Model, net: Net): Side[] {
     const name = normals(edges) > 1 ? null : sideName(best.e.out)
     const key = [...(name === null ? ['overhang'] : [`overhang${name}`, `edge${name}`])].find((k) => !out.some((s) => s.key === k))
     if (!key) continue
-    out.push({ key, edges, overhang: best.w.overhang, eave: best.e.kind === 'EAVE', ref: best.e })
+    out.push({ key, edges, overhang: best.w.overhang, eave: best.e.kind === 'EAVE', ref: best.e, wall: best.w.wall.id })
   }
   return out
 }
@@ -515,8 +515,8 @@ export const PITCHED_ROOF_EDITOR = editorOf({
     if (!flat) numbers.push({ key: 'pitch', group: 'SHAPE', type: 'ANGLE', value: n.pitch, lo: 5, hi: 65 })
     numbers.push({ key: 'eaveHeight', group: 'PLACE', type: 'LENGTH', value: n.eaveHeight, lo: 1.8, hi: n.eaveHeight + 4 })
     if (n.ridgeHeight !== undefined) numbers.push({ key: 'ridgeHeight', group: 'PLACE', type: 'LENGTH', value: n.ridgeHeight, lo: n.eaveHeight + 0.3, hi: n.ridgeHeight + 5 })
-    if (n.ridgeOffset) numbers.push({ key: 'ridgeOffset', group: 'SHAPE', type: 'LENGTH', value: n.ridgeOffset.value, lo: Math.min(n.ridgeOffset.value, -n.ridgeOffset.half + 0.8), hi: Math.max(n.ridgeOffset.value, n.ridgeOffset.half - 0.8), snaps: [0] })
-    for (const s of sides) numbers.push({ key: s.key, group: 'SIZE', type: 'LENGTH', value: s.overhang, lo: Math.min(0, s.overhang), hi: Math.max(s.overhang, s.eave ? 2 : 2.5), snaps: [0, ...sides.filter((o) => o !== s && o.eave === s.eave).map((o) => o.overhang)] })
+    if (n.ridgeOffset) numbers.push({ key: 'ridgeOffset', group: 'SHAPE', type: 'LENGTH', value: n.ridgeOffset.value, lo: Math.min(n.ridgeOffset.value, -n.ridgeOffset.half + 0.8), hi: Math.max(n.ridgeOffset.value, n.ridgeOffset.half - 0.8), snaps: [{ value: 0, code: 'SYMMETRIC' }] })
+    for (const s of sides) numbers.push({ key: s.key, group: 'SIZE', type: 'LENGTH', value: s.overhang, lo: Math.min(0, s.overhang), hi: Math.max(s.overhang, s.eave ? 2 : 2.5), snaps: [{ value: 0, code: 'WALL_FACE', ...(s.wall ? { target: s.wall } : {}) }, ...sides.filter((o) => o !== s && o.eave === s.eave).map((o): Snap => ({ value: o.overhang, code: 'SAME_SIZE' }))] })
     numbers.push({ key: 'thickness', group: 'SIZE', type: 'LENGTH', value: n.thickness, lo: Math.min(n.thickness, 0.18), hi: Math.max(n.thickness, 0.6), step: 0.01 })
 
     for (const x of numbers) x.steady = true
@@ -543,7 +543,7 @@ export const PITCHED_ROOF_EDITOR = editorOf({
           key: runs.length > 1 ? `${s.key}-${i + 1}` : s.key,
           shape: 'SIDE',
           at: at3(v, roofPlaneTopAt(net.planes[on.p], v.x, v.z)),
-          axes: [{ param: s.key, axis: at3(e.out, 0), perMetre: 1 / k }, ...(e.kind === 'EAVE' ? [{ param: 'eaveHeight', axis: UP }] : [])],
+          axes: [{ param: s.key, axis: at3(e.out, 0), perMetre: 1 / k, lines: { edges: [e.a, e.b].map((p) => at3(p, roofPlaneTopAt(net.planes[e.p], p.x, p.z))) } }, ...(e.kind === 'EAVE' ? [{ param: 'eaveHeight', axis: UP, lines: { edges: [at3(v, roofPlaneTopAt(net.planes[on.p], v.x, v.z))] } }] : [])],
         })
       })
     }
@@ -557,11 +557,11 @@ export const PITCHED_ROOF_EDITOR = editorOf({
       const c = cornerSides(v)
       if (c.length !== 2 || corners.some((q) => len2(sub2(q, v)) < 0.01)) continue
       corners.push(v)
-      handles.push({ key: `corner-${corners.length}`, shape: 'CORNER', at: at3(v, roofPlaneTopAt(p, v.x, v.z)), axes: c.map(({ s, e }) => ({ param: s.key, axis: at3(e.out, 0) })) })
+      handles.push({ key: `corner-${corners.length}`, shape: 'CORNER', at: at3(v, roofPlaneTopAt(p, v.x, v.z)), axes: c.map(({ s, e }) => ({ param: s.key, axis: at3(e.out, 0), lines: { edges: [at3(v, roofPlaneTopAt(p, v.x, v.z))] } })) })
     }
     if (n.ridge) {
       const mid = add2(n.ridge.a, sub2(n.ridge.b, n.ridge.a), 0.5)
-      handles.push({ key: 'ridge', shape: 'TOP', at: at3(mid, n.ridge.y), axes: [{ param: 'ridgeHeight', axis: UP }, ...(n.ridgeOffset ? [{ param: 'ridgeOffset', axis: at3(n.ridgeOffset.towards, 0) }] : [])] })
+      handles.push({ key: 'ridge', shape: 'TOP', at: at3(mid, n.ridge.y), axes: [{ param: 'ridgeHeight', axis: UP, lines: { edges: [at3(mid, n.ridge.y)] } }, ...(n.ridgeOffset ? [{ param: 'ridgeOffset', axis: at3(n.ridgeOffset.towards, 0) }] : [])] })
     }
     const mat = model.roofPlanes.find((p) => p.id === got.ids[0])?.materialId
     const name = model.assemblies.find((a) => a.id === id)?.name ?? model.roofPlanes.find((p) => p.id === id)?.name
@@ -571,6 +571,7 @@ export const PITCHED_ROOF_EDITOR = editorOf({
       numbers,
       others: [...(plain ? [{ key: 'roofShape', group: 'SHAPE' as const, type: 'CHOICE' as const, value: plain.shape, options: shapesFor(plain) }] : []), ...lookParams(model, mat, ROOF_FINISHES)],
       handles,
+      skip: [...got.ids, id],
     }
   },
   apply(m, id, values) {
@@ -681,7 +682,7 @@ export const FLAT_ROOF_EDITOR = editorOf({
         { key: 'thickness', group: 'SIZE', type: 'LENGTH', value: r.thickness, lo: Math.min(r.thickness, 0.12), hi: Math.max(r.thickness, 0.6), step: 0.01 },
       ],
       others: lookParams(m, r.materialId, ROOF_FINISHES),
-      handles: [...sides.map((s): HandleSpec => ({ key: s.key, shape: 'SIDE', at: at3(s.mid, y), axes: [{ param: s.key, axis: at3(s.out, 0) }] })), { key: 'top', shape: 'TOP', at: { x: (f.minX + f.maxX) / 2, y, z: (f.minZ + f.maxZ) / 2 }, axes: [{ param: 'eaveHeight', axis: UP }] }],
+      handles: [...sides.map((s): HandleSpec => ({ key: s.key, shape: 'SIDE', at: at3(s.mid, y), axes: [{ param: s.key, axis: at3(s.out, 0), lines: { edges: [at3(s.mid, y)] } }] })), { key: 'top', shape: 'TOP', at: { x: (f.minX + f.maxX) / 2, y, z: (f.minZ + f.maxZ) / 2 }, axes: [{ param: 'eaveHeight', axis: UP, lines: { edges: [{ x: (f.minX + f.maxX) / 2, y, z: (f.minZ + f.maxZ) / 2 }] } }] }],
     }
   },
   apply(m, id, values) {

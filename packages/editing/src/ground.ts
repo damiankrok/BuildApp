@@ -10,7 +10,7 @@ import { freshId } from './ids.js'
 import { floorOf, freeSides, outlineFrom, reachOf, refloor, runsInto, sideControls, solidAt, type Floor } from './floors.js'
 import { railed, withoutRailings, INFILLS, type Infill } from './railings.js'
 import { wallNormal } from './roof-net.js'
-import { add2, at3, clamp, deg, dot2, drop, editorOf, elevationOf, len2, lookParams, materialFor, num, paint, put, refuse, settle, sub2, unit2, type Finish, type Model, type NumberSpec } from './roof-kit.js'
+import { add2, at3, boxLines, clamp, drawn, deg, dot2, drop, editorOf, elevationOf, len2, lookParams, materialFor, num, paint, put, refuse, settle, sub2, unit2, type Finish, type Model, type NumberSpec, type Snap } from './roof-kit.js'
 
 const UP = { x: 0, y: 1, z: 0 }
 const FLOOR_FINISHES: readonly Finish[] = ['DECK_BOARDS', 'PAVING', 'CONCRETE']
@@ -54,6 +54,13 @@ function laid(m: Model, t: Terrace, finish: Finish): { model: Model; terrace: Te
   return { model: mat.model, terrace: { ...t, materialId: mat.id, surface: kind === 'BOARDS' ? 'DECK' : kind === 'SLABS' ? 'PAVED' : 'UNKNOWN', cover: cover && t.thickness > cover.thickness * 2 ? cover : undefined } }
 }
 
+/** As high as the storeys' floors, the other terraces and balconies, the doorsteps. */
+const heights = (m: Model, f: Floor): Snap[] => [
+  ...m.levels.map((l): Snap => ({ value: l.elevation, code: 'SAME_HEIGHT' })),
+  ...[...m.terraces, ...m.platforms, ...m.balconies].flatMap((o): Snap[] => { const g = o.id === f.o.id ? null : floorOf(m, o.id); return g ? [{ value: g.top, code: 'SAME_HEIGHT', target: o.id }] : [] }),
+  ...m.doors.flatMap((d): Snap[] => { const o = m.openings.find((x) => x.id === d.openingId); const w = m.walls.find((x) => x.id === o?.wallId); return o && w ? [{ value: elevationOf(m, w.levelId) + w.baseOffset + o.sill, code: 'SAME_HEIGHT', target: d.id }] : [] }),
+]
+
 const isLevel = (f: Floor): boolean => f.is !== 'platforms' || f.o.slope === undefined
 
 export const FLOOR_EDITOR = editorOf({
@@ -61,11 +68,11 @@ export const FLOOR_EDITOR = editorOf({
   describe(m, id) {
     const f = floorOf(m, id)
     if (!f || f.is === 'balconies') return null
-    const { numbers, handles, sides } = isLevel(f) ? sideControls(m, f) : { numbers: [] as NumberSpec[], handles: [], sides: [] }
+    const { numbers, handles, sides, plane } = isLevel(f) ? sideControls(m, f) : { numbers: [] as NumberSpec[], handles: [], sides: [], plane: undefined }
     const grade = Math.min(gradeOf(m), f.top - f.o.thickness)
     const mid = { x: (reachOf(f.outline, { x: 1, z: 0 }) - reachOf(f.outline, { x: -1, z: 0 })) / 2, z: (reachOf(f.outline, { x: 0, z: 1 }) - reachOf(f.outline, { x: 0, z: -1 })) / 2 }
     const cover = f.is === 'terraces' ? f.o.cover : undefined
-    numbers.push({ key: 'elevation', group: 'PLACE', type: 'LENGTH', value: f.top, lo: Math.min(f.top, grade + 0.12), hi: Math.max(f.top, 1.5), snaps: [0], steady: true })
+    numbers.push({ key: 'elevation', group: 'PLACE', type: 'LENGTH', value: f.top, lo: Math.min(f.top, grade + 0.12), hi: Math.max(f.top, 1.5), snaps: heights(m, f), steady: true })
     if (cover) {
       numbers.push({ key: 'boardWidth', group: 'MODULE', type: 'LENGTH', value: cover.width, lo: Math.min(cover.width, 0.09), hi: Math.max(cover.width, 1.2), step: 0.01, steady: true })
       numbers.push({ key: 'boardGap', group: 'MODULE', type: 'LENGTH', value: cover.gap, lo: 0, hi: Math.max(cover.gap, 0.05), step: 0.005, steady: true })
@@ -83,6 +90,9 @@ export const FLOOR_EDITOR = editorOf({
       ],
       handles: [...handles, { key: 'top', shape: 'TOP', at: at3(mid, f.top), axes: [{ param: 'elevation', axis: UP }] }],
       actions: ['REMOVE'],
+      skip: m.railings.filter((r) => r.hostId === id).map((r) => r.id),
+      levelId: f.o.levelId,
+      ...(plane ? { plane } : {}),
       additions: [...(sides.length > 0 ? ['RAILING', 'STEPS'] : []), ...(f.top < 1.5 ? ['PERGOLA', 'TIMBER_FRAME', 'COLUMN'] : [])],
     }
   },
@@ -142,10 +152,10 @@ export const BALCONY_EDITOR = editorOf({
   describe(m, id) {
     const f = floorOf(m, id)
     if (!f || f.is !== 'balconies') return null
-    const { numbers, handles } = sideControls(m, f)
+    const { numbers, handles, plane } = sideControls(m, f)
     const b = f.o
     const free = freeSides(m, f)
-    numbers.push({ key: 'elevation', group: 'PLACE', type: 'LENGTH', value: f.top, lo: Math.min(f.top, Math.max(1.8, f.top - 1)), hi: f.top + 1 })
+    numbers.push({ key: 'elevation', group: 'PLACE', type: 'LENGTH', value: f.top, lo: Math.min(f.top, Math.max(1.8, f.top - 1)), hi: f.top + 1, snaps: heights(m, f) })
     numbers.push({ key: 'thickness', group: 'SIZE', type: 'LENGTH', value: b.thickness, lo: Math.min(b.thickness, 0.12), hi: Math.max(b.thickness, 0.8), step: 0.01, steady: true })
     const c = { x: (b.footprint.minX + b.footprint.maxX) / 2, z: (b.footprint.minZ + b.footprint.maxZ) / 2 }
     return {
@@ -155,6 +165,9 @@ export const BALCONY_EDITOR = editorOf({
       others: [...(free.length > 0 ? [{ key: 'railing', group: 'SHAPE' as const, type: 'CHOICE' as const, value: infillOf(m, id), options: [...INFILLS] }] : []), ...lookParams(m, b.materialId, BALCONY_FINISHES)],
       handles: [...handles, { key: 'top', shape: 'TOP', at: at3(c, f.top), axes: [{ param: 'elevation', axis: UP }] }],
       actions: ['REMOVE'],
+      skip: m.railings.filter((r) => r.hostId === id).map((r) => r.id),
+      levelId: b.levelId,
+      ...(plane ? { plane } : {}),
       additions: ['COLUMN'],
     }
   },
@@ -224,6 +237,8 @@ export const STEPS_EDITOR = editorOf({
     const right = rightOf(s.direction)
     const mid = add2(top, s.direction, (-s.steps * s.going) / 2)
     const rise = s.steps * s.rise
+    const [p, q] = [add2(foot, right, -s.width / 2), add2(top, right, s.width / 2)]
+    const lines = boxLines({ minX: Math.min(p.x, q.x), maxX: Math.max(p.x, q.x), minZ: Math.min(p.z, q.z), maxZ: Math.max(p.z, q.z) }, y0 + rise)
     return {
       kind: 'STEPS',
       name: s.name ?? null,
@@ -238,13 +253,14 @@ export const STEPS_EDITOR = editorOf({
       ],
       others: lookParams(m, s.materialId, ['CONCRETE', 'STONE', 'PAVING', 'DECK_BOARDS', 'BRICK']),
       handles: [
-        { key: 'move', shape: 'MOVE', at: at3(mid, y0 + rise / 2), axes: [{ param: 'x', axis: { x: 1, y: 0, z: 0 } }, { param: 'z', axis: { x: 0, y: 0, z: 1 } }] },
-        { key: 'right', shape: 'SIDE', at: at3(add2(mid, right, s.width / 2), y0 + rise / 2), axes: [{ param: 'width', axis: at3(right, 0), perMetre: 2 }] },
-        { key: 'left', shape: 'SIDE', at: at3(add2(mid, right, -s.width / 2), y0 + rise / 2), axes: [{ param: 'width', axis: at3({ x: -right.x, z: -right.z }, 0), perMetre: 2 }] },
+        { key: 'move', shape: 'MOVE', at: at3(mid, y0 + rise / 2), axes: [{ param: 'x', axis: { x: 1, y: 0, z: 0 }, lines: lines.x }, { param: 'z', axis: { x: 0, y: 0, z: 1 }, lines: lines.z }] },
+        { key: 'right', shape: 'SIDE', at: at3(add2(mid, right, s.width / 2), y0 + rise / 2), axes: [{ param: 'width', axis: at3(right, 0), perMetre: 2, lines: { edges: [at3(add2(top, right, s.width / 2), y0 + rise)] } }] },
+        { key: 'left', shape: 'SIDE', at: at3(add2(mid, right, -s.width / 2), y0 + rise / 2), axes: [{ param: 'width', axis: at3({ x: -right.x, z: -right.z }, 0), perMetre: 2, lines: { edges: [at3(add2(top, right, -s.width / 2), y0 + rise)] } }] },
         { key: 'foot', shape: 'SIDE', at: at3(foot, y0), axes: [{ param: 'depth', axis: at3({ x: -s.direction.x, z: -s.direction.z }, 0), perMetre: 1 / s.steps }] },
-        { key: 'top', shape: 'TOP', at: at3(top, y0 + rise), axes: [{ param: 'height', axis: UP }] },
+        { key: 'top', shape: 'TOP', at: at3(top, y0 + rise), axes: [{ param: 'height', axis: UP, lines: { edges: [at3(top, y0 + rise)] } }] },
       ],
       actions: ['REMOVE'],
+      levelId: s.levelId,
     }
   },
   apply(m, id, values) {
@@ -305,6 +321,9 @@ export function nearestFace(m: Model, p: Vec2, y: number, only?: string | null):
   return best
 }
 
+/** The place along a face the finger means: the line, the opening's middle or the edge it is nearly at. */
+export const drawnAlong = (m: Model, face: { wall: Wall; u: Vec2; t: number }, y: number): number => dot2(sub2(drawn(m, add2(face.wall.start, face.u, face.t), y, [face.u]), face.wall.start), face.u)
+
 export const hostWall = (m: Model, host: string | null | undefined): string | null => {
   if (!host) return null
   if (m.walls.some((w) => w.id === host && w.kind === 'EXTERIOR')) return host
@@ -336,11 +355,12 @@ function placed(m: Model, edit: Parameters<Addition['add']>[1], top: number, thi
     const f = { is: 'terraces' as const, o: { id: '', levelId: '', thickness } as unknown as Terrace, outline: [{ x: 1e6, z: 1e6 }, { x: 1e6 + 1, z: 1e6 }, { x: 1e6, z: 1e6 + 1 }], top }
     return runsInto(m, f, outline, []) === null
   }
+  const t = face ? drawnAlong(m, face, edit.at.y) : 0
   for (const k of [1, 0.75, 0.5, 0.35]) {
     const [w, d] = [width * k, depth * k]
     if (face && face.out < reach + d) {
       for (const aside of [0, 0.5, -0.5, 1, -1]) {
-        const mid = clamp(face.t + aside, Math.min(w / 2, face.L / 2), Math.max(face.L - w / 2, face.L / 2))
+        const mid = clamp(t + aside, Math.min(w / 2, face.L / 2), Math.max(face.L - w / 2, face.L / 2))
         const outline = against(face, mid - w / 2, mid + w / 2, d)
         if (probe(outline)) return { outline, wall: face.wall.id }
       }
@@ -409,7 +429,7 @@ export const BALCONY_ADDITION: Addition = {
     const mat = pattern?.materialId ? { model: m, id: pattern.materialId } : materialFor(m, undefined, { colour: NATURAL.CONCRETE, finish: 'CONCRETE' })
     for (const k of [1, 0.8, 0.6]) {
       const w = width * k
-      const mid = clamp(door?.t ?? face.t, Math.min(w / 2, face.L / 2), Math.max(face.L - w / 2, face.L / 2))
+      const mid = clamp(door?.t ?? drawnAlong(m, face, edit.at.y), Math.min(w / 2, face.L / 2), Math.max(face.L - w / 2, face.L / 2))
       const outline = against(face, mid - w / 2, mid + w / 2, depth * k)
       const xs = outline.map((p) => p.x)
       const zs = outline.map((p) => p.z)

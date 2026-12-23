@@ -4,8 +4,8 @@ import type { Addition, EditResult, Values } from './editor.js'
 import { freshId } from './ids.js'
 import { dormerOf, grazes, inTheWay, planeAt } from './dormers.js'
 import { dropRoofOpenings, hostFor, putRoofOpening, rectCentre } from './roof-carry.js'
-import { onSlope, rectOnSlope, slopeAt, type OnSlope, type Slope } from './slope.js'
-import { add2, at3, clamp, dot2, drop, editorOf, num, put, refuse, settle, type Model } from './roof-kit.js'
+import { clearOnSlope, middleLine, onSlope, rectOnSlope, slopeAt, slopeMoves, type OnSlope, type Slope } from './slope.js'
+import { add2, at3, clamp, dot2, drop, editorOf, num, put, refuse, settle, drawn, type Model, type Snap } from './roof-kit.js'
 
 const STANDARD = { width: 0.78, length: 1.18 }
 
@@ -26,20 +26,19 @@ function stands(m: Model, o: RoofOpening, was?: PlanRect): EditResult | null {
   return null
 }
 
-/** In line with the other rooflights, evenly spaced between two of them, over an opening of the wall below. */
-function snaps(m: Model, l: Pick<Light, 'slope' | 'on'>, own?: string): { offset: number[]; push: number[] } {
+/** The mirror of another across the slope's middle, half way between two, as wide or as high up as another. */
+function snaps(m: Model, l: Pick<Light, 'slope' | 'on' | 'cos'>, own?: string): Record<'offset' | 'push' | 'width' | 'height', Snap[]> {
   const { slope, on } = l
-  const others = m.roofOpenings.filter((o) => o.kind === 'ROOFLIGHT' && o.id !== own && o.roofId === slope.hostId).map((o) => onSlope(slope, o.footprint)).filter((o) => o.push > -0.01)
+  const others = m.roofOpenings.filter((o) => o.kind === 'ROOFLIGHT' && o.id !== own && o.roofId === slope.hostId).map((o) => ({ id: o.id, ...onSlope(slope, o.footprint) })).filter((o) => o.push > -0.01)
+  const span = slope.s1 - slope.s0
   const mids = others.map((o) => o.offset + o.width / 2).sort((a, b) => a - b)
-  const offset = [(slope.s1 - slope.s0) / 2, ...mids.map((c) => slope.s1 - slope.s0 - c), ...mids.slice(1).map((c, i) => (c + mids[i]) / 2)]
-  for (const o of m.openings) {
-    const w = m.walls.find((x) => x.id === o.wallId)
-    if (!w || w.kind !== 'EXTERIOR' || dormerOf(m, w.id)) continue
-    const L = Math.hypot(w.end.x - w.start.x, w.end.z - w.start.z)
-    const u = { x: (w.end.x - w.start.x) / L, z: (w.end.z - w.start.z) / L }
-    if (dot2({ x: u.z, z: -u.x }, slope.d) > 0.999) offset.push(dot2(add2(w.start, u, o.offset + o.width / 2), slope.u) - slope.s0)
+  const at = (c: number): number => c - on.width / 2
+  return {
+    offset: [{ value: at(span / 2), code: 'SYMMETRIC', target: slope.hostId, line: middleLine(slope) }, ...others.map((o): Snap => ({ value: at(span - o.offset - o.width / 2), code: 'SYMMETRIC', target: o.id })), ...others.map((o): Snap => ({ value: at(o.offset + o.width / 2), code: 'CENTRE', target: o.id })), ...mids.slice(1).map((c, i): Snap => ({ value: at((c + mids[i]) / 2), code: 'EQUAL_SPACING' })), ...(mids.length > 1 ? [{ value: at(2 * mids[mids.length - 1] - mids[mids.length - 2]), code: 'EQUAL_SPACING' as const }, { value: at(2 * mids[0] - mids[1]), code: 'EQUAL_SPACING' as const }] : [])],
+    push: others.flatMap((o): Snap[] => [{ value: o.push, code: 'SAME_HEIGHT', target: o.id }, { value: o.push + o.deep - on.deep, code: 'SAME_HEIGHT', target: o.id }]),
+    width: others.map((o) => ({ value: o.width, code: 'SAME_SIZE', target: o.id })),
+    height: others.map((o) => ({ value: o.deep / l.cos, code: 'SAME_SIZE', target: o.id })),
   }
-  return { offset: offset.map((c) => c - on.width / 2), push: others.flatMap((o) => [o.push, o.push + o.deep - on.deep]) }
 }
 
 function place(m: Model, l: Light, on: OnSlope): EditResult {
@@ -75,20 +74,23 @@ export const ROOFLIGHT_EDITOR = editorOf({
       kind: 'ROOFLIGHT',
       name: l.unit?.name ?? l.opening.name ?? null,
       numbers: [
-        { key: 'width', group: 'SIZE', type: 'LENGTH', value: on.width, lo: Math.min(on.width, 0.45), hi: Math.max(on.width, 3), snaps: [0.55, 0.66, 0.78, 0.94, 1.14, 1.34] },
-        { key: 'height', group: 'SIZE', type: 'LENGTH', value: on.deep / l.cos, lo: Math.min(on.deep / l.cos, 0.45), hi: Math.max(on.deep / l.cos, 3), snaps: [0.78, 0.98, 1.18, 1.4, 1.6] },
+        { key: 'width', group: 'SIZE', type: 'LENGTH', value: on.width, lo: Math.min(on.width, 0.45), hi: Math.max(on.width, 3), snaps: s.width },
+        { key: 'height', group: 'SIZE', type: 'LENGTH', value: on.deep / l.cos, lo: Math.min(on.deep / l.cos, 0.45), hi: Math.max(on.deep / l.cos, 3), snaps: s.height },
         { key: 'offset', group: 'PLACE', type: 'LENGTH', value: on.offset, lo: 0, hi: span - on.width, snaps: s.offset },
         { key: 'push', group: 'PLACE', type: 'LENGTH', value: on.push, lo: 0, hi: slope.run - on.deep, snaps: s.push },
       ],
       others: l.unit ? [{ key: 'operation', group: 'MODULE', type: 'CHOICE', value: l.unit.module?.rooflight ?? 'CENTRE_PIVOT', options: ['CENTRE_PIVOT', 'TOP_HUNG'] }] : [],
       handles: [
-        { key: 'move', shape: 'MOVE', at: at(c), axes: [{ param: 'offset', axis: at3(slope.u, 0) }, { param: 'push', axis: up, perMetre: l.cos }] },
-        { key: 'left', shape: 'SIDE', at: at(add2(c, slope.u, -on.width / 2)), axes: [{ param: 'width', axis: at3({ x: -slope.u.x, z: -slope.u.z }, 0), perMetre: 2 }] },
-        { key: 'right', shape: 'SIDE', at: at(add2(c, slope.u, on.width / 2)), axes: [{ param: 'width', axis: at3(slope.u, 0), perMetre: 2 }] },
+        { key: 'move', shape: 'MOVE', at: at(c), axes: [{ param: 'offset', axis: at3(slope.u, 0), lines: { edges: [at(add2(c, slope.u, -on.width / 2)), at(add2(c, slope.u, on.width / 2))], middle: at(c) } }, { param: 'push', axis: up, perMetre: l.cos, lines: { way: at3({ x: -slope.d.x, z: -slope.d.z }, 0) } }] },
+        { key: 'left', shape: 'SIDE', at: at(add2(c, slope.u, -on.width / 2)), axes: [{ param: 'width', axis: at3({ x: -slope.u.x, z: -slope.u.z }, 0), perMetre: 2, lines: { edges: [at(add2(c, slope.u, -on.width / 2))] } }] },
+        { key: 'right', shape: 'SIDE', at: at(add2(c, slope.u, on.width / 2)), axes: [{ param: 'width', axis: at3(slope.u, 0), perMetre: 2, lines: { edges: [at(add2(c, slope.u, on.width / 2))] } }] },
         { key: 'top', shape: 'SIDE', at: at(add2(c, slope.d, -on.deep / 2)), axes: [{ param: 'height', axis: up, perMetre: 2 }] },
         { key: 'bottom', shape: 'SIDE', at: at(add2(c, slope.d, on.deep / 2)), axes: [{ param: 'height', axis: { x: -up.x, y: -up.y, z: -up.z }, perMetre: 2 }] },
       ],
       actions: ['REMOVE', 'DUPLICATE', 'MIRROR'],
+      skip: [l.opening.id, slope.hostId, ...(l.unit ? [l.unit.id] : [])],
+      plane: { at: at(c), n: at3(slope.d, 0), within: slope.run + 1.5 },
+      tapes: { clear: clearOnSlope(m, slope, l.opening.footprint, new Set([l.opening.id])), moves: slopeMoves(slope, 'offset', 'push') },
     }
   },
   apply,
@@ -149,12 +151,13 @@ export const ROOFLIGHT_ADDITION: Addition = {
     const slope = host ? slopeAt(m, host, edit.at) : null
     if (!slope) return refuse('UNSUPPORTED_SHAPE', edit.host)
     const cos = Math.cos(Math.atan(slope.tan))
+    const to = drawn(m, edit.at, slope.topAt(edit.at), [slope.u], 0, new Set([slope.hostId]))
     const near = m.roofOpenings.filter((o) => o.kind === 'ROOFLIGHT' && o.roofId === slope.hostId).map((o) => onSlope(slope, o.footprint))[0]
     let last = refuse('NO_ROOM', edit.host)
     for (const k of [1, 0.8, 0.65]) {
       const width = num(edit.values, 'width', (near?.width ?? STANDARD.width) * k)
       const deep = num(edit.values, 'height', (near ? near.deep / cos : STANDARD.length) * k) * cos
-      const [s, t] = [dot2(edit.at, slope.u) - slope.s0 - width / 2, slope.eave - dot2(edit.at, slope.d) - deep / 2]
+      const [s, t] = [dot2(to, slope.u) - slope.s0 - width / 2, slope.eave - dot2(edit.at, slope.d) - deep / 2]
       for (const aside of [0, 0.4, -0.4, 0.8, -0.8, 1.3, -1.3]) {
         for (const above of [0, 0.4, -0.4]) {
           const on = { width, deep, offset: clamp(s + aside, 0.15, Math.max(0.15, slope.s1 - slope.s0 - width - 0.15)), push: clamp(t + above, 0.15, Math.max(0.15, slope.run - deep - 0.15)) }

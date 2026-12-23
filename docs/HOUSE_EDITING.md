@@ -99,6 +99,28 @@ it ends when its input ends. `state.scene` is an absolute path inside `work`.
 
 The sweep `packages/editing/test/every-object-*.test.ts` tries every object of every shipped house this way.
 
+## Roofs and what stands over and round the walls (what the numbers mean)
+
+- A gable roof stated whole (`roofs`) is stated as planes under the same id the first time its form is changed
+  (`roof-planes.ts`): the same roof to the millimetre, except that a rooflight's sides are then plumb.
+- `RoofFollow`: a wall under an eave takes its slope along, a wall under a gable the gable; pitch, eaves' height and overhang
+  stay, the ridge moves. Over a part pushed out the slope runs on down; over a part pushed in the roof stays.
+- `overhang…` runs the rafters on down their slope. `pitch` and `ridgeHeight` stretch the roof up from the walls: nothing
+  moves in plan, so hips, valleys and dormers stay where they are. `eaveHeight` lifts all of it and the walls under it.
+- A dormer is laid out again from its few numbers under its own ids; its window keeps its share of the front.
+- A floor's edges (`edgeMinX` …) are each as far from the side across as the number says; a side against a wall is the
+  wall's and has none. Railings, steps and columns at an edge go with it.
+- A column reaches the balcony, beam, canopy or soffit over it and does so again after either changed. `TIMBER_FRAME` is a
+  `PERGOLA` assembly in one hand, whichever stick is touched; stretching keeps the number of rafters. A canopy is a
+  `CANOPY` assembly with a plate; its sheet's kind is `ROOF`.
+- The stair keeps its flights' lengths when the number of steps changes; its hole and the walls stepped under it go along.
+- Tapes: a column and a frame measure to walls; a dormer, a rooflight and a stack to the slope's edges and to what stands
+  beside them, along the slope.
+- What a delivered plan drew a few centimetres into something else (a rafter in a soffit, a stack at a stairwell) is
+  allowed to stand so again: the rules leave that much.
+
+The sweeps are `packages/editing/test/roofs-*.test.ts`; `BUILDAPP_EDIT_SWEEP=full` compiles every single result.
+
 ## In the app
 
 - `edit/NodeEngine` runs the program in the process `:editor` (`HouseEditorService`, the same service as the analyzer's)

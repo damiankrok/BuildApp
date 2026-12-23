@@ -6,11 +6,12 @@ import type { LinearSolid, Platform, Vec2, Wall } from '@buildapp/model'
 import type { Addition, EditResult, Refusal } from './editor.js'
 import { carries, flat, footOf, groundAt, headOf, isColumn, isLevel, isUpright, membersHit, overhead, reachAgain, standing, withoutMembers, type Member } from './carried.js'
 import { floorOf, freeSides, inside, outlineFrom, reachOf, refloor, sideControls, solidAt, type Floor } from './floors.js'
-import { against, carryUnder, dropFloor, groundLevel, hostWall, isDormerPart, nearestFace, onWallOrPlot, openingNear } from './ground.js'
+import { against, carryUnder, drawnAlong, dropFloor, groundLevel, hostWall, isDormerPart, nearestFace, onWallOrPlot, openingNear } from './ground.js'
 import { freshId } from './ids.js'
 import { covers } from './roof-carry.js'
 import { wallNormal } from './roof-net.js'
-import { add2, at3, clamp, dot2, editorOf, elevationOf, len2, lookParams, materialFor, num, paint, put, r6, refuse, settle, sub2, unit2, type Finish, type HandleSpec, type Model, type NumberSpec } from './roof-kit.js'
+import { clearAround } from './snapping.js'
+import { add2, at3, boxLines, clamp, dot2, drawn, editorOf, elevationOf, len2, lookParams, materialFor, num, paint, put, r6, refuse, settle, sub2, unit2, type Finish, type HandleSpec, type Model, type NumberSpec, type Snap } from './roof-kit.js'
 
 const UP = { x: 0, y: 1, z: 0 }
 const COLUMN_FINISHES: readonly Finish[] = ['RENDER', 'CONCRETE', 'STONE', 'BRICK', 'TIMBER_VERTICAL', 'METAL']
@@ -29,19 +30,19 @@ const settled = (before: Model, draft: Model, ids: readonly string[], more: { se
 // Columns
 // ---------------------------------------------------------------------------
 
-/** Where a column is worth stopping: in line with the others, midway between them, as far on as the last two are apart. */
-function lines(m: Model, s: Member, axis: 'x' | 'z'): number[] {
-  const others = m.linearSolids.filter((o) => o.id !== s.id && isUpright(o)).map((o) => o.start)
+/** Half way between two others in its row, as far on as the last two are apart, across from another under the same slab, in the slab's middle. */
+function lines(m: Model, s: Member, axis: 'x' | 'z'): Snap[] {
   const across = axis === 'x' ? 'z' : 'x'
-  const row = others.filter((o) => Math.abs(o[across] - s.start[across]) < 0.1).map((o) => o[axis])
-  const out = others.map((o) => o[axis])
-  for (const a of row) for (const b of row) if (a !== b) out.push((a + b) / 2, 2 * a - b)
+  const row = m.linearSolids.filter((o) => o.id !== s.id && isUpright(o) && Math.abs(o.start[across] - s.start[across]) < 0.1).map((o) => ({ id: o.id, at: o.start[axis] })).sort((a, b) => a.at - b.at)
+  const out: Snap[] = []
   const c = carries(m, s)
   const f = c ? floorOf(m, c.id) : null
-  if (f) {
-    const [lo, hi] = [-reachOf(f.outline, axis === 'x' ? { x: -1, z: 0 } : { x: 0, z: -1 }), reachOf(f.outline, axis === 'x' ? { x: 1, z: 0 } : { x: 0, z: 1 })]
-    out.push(lo + INSET, (lo + hi) / 2, hi - INSET, ...row.map((a) => lo + hi - a))
-  }
+  const [lo, hi] = f ? [-reachOf(f.outline, axis === 'x' ? { x: -1, z: 0 } : { x: 0, z: -1 }), reachOf(f.outline, axis === 'x' ? { x: 1, z: 0 } : { x: 0, z: 1 })] : [0, 0]
+  // between two of the row, and between one of them and the slab's edge
+  const stops = f ? [{ id: f.o.id, at: lo + s[axis === 'x' ? 'width' : 'depth'] / 2 }, ...row, { id: f.o.id, at: hi - s[axis === 'x' ? 'width' : 'depth'] / 2 }] : row
+  stops.slice(1).forEach((b, i) => out.push({ value: (b.at + stops[i].at) / 2, code: 'EQUAL_SPACING', target: b.id }))
+  row.slice(1).forEach((b, i) => out.push({ value: 2 * b.at - row[i].at, code: 'EQUAL_SPACING', target: b.id }, { value: 2 * row[i].at - b.at, code: 'EQUAL_SPACING', target: row[i].id }))
+  if (f) out.push({ value: (lo + hi) / 2, code: 'SYMMETRIC', target: f.o.id }, ...row.map((o): Snap => ({ value: lo + hi - o.at, code: 'SYMMETRIC', target: o.id })))
   return out
 }
 
@@ -72,21 +73,25 @@ export const COLUMN_EDITOR = editorOf({
     const [foot, head] = [footOf(s), headOf(s)]
     const over = overhead(m, p, foot + 0.3, s.width, s.depth, [s.id])
     const top = over ? over.y - foot : Math.max(6, head - foot)
+    const box = { minX: p.x - s.width / 2, maxX: p.x + s.width / 2, minZ: p.z - s.depth / 2, maxZ: p.z + s.depth / 2 }
+    const sides = boxLines(box, foot)
     return {
       kind: 'COLUMN',
       name: s.name ?? null,
       numbers: [
         { key: 'width', group: 'SIZE', type: 'LENGTH', value: s.width, lo: Math.min(s.width, 0.08), hi: Math.max(s.width, 1), step: 0.01 },
         { key: 'depth', group: 'SIZE', type: 'LENGTH', value: s.depth, lo: Math.min(s.depth, 0.08), hi: Math.max(s.depth, 1), step: 0.01 },
-        { key: 'height', group: 'SIZE', type: 'LENGTH', value: head - foot, lo: Math.min(head - foot, 0.4), hi: Math.max(head - foot, top), snaps: over ? [over.y - foot] : [] },
+        { key: 'height', group: 'SIZE', type: 'LENGTH', value: head - foot, lo: Math.min(head - foot, 0.4), hi: Math.max(head - foot, top), snaps: [...(over ? [{ value: over.y - foot, code: 'SAME_HEIGHT' as const, target: over.id }] : []), ...m.linearSolids.filter((o) => o.id !== s.id && isColumn(o)).map((o): Snap => ({ value: headOf(o) - foot, code: 'SAME_HEIGHT', target: o.id }))] },
         { key: 'x', group: 'PLACE', type: 'LENGTH', value: p.x, lo: p.x - 10, hi: p.x + 10, snaps: lines(m, s, 'x') },
         { key: 'z', group: 'PLACE', type: 'LENGTH', value: p.z, lo: p.z - 10, hi: p.z + 10, snaps: lines(m, s, 'z') },
       ],
       others: lookParams(m, s.materialId, COLUMN_FINISHES),
       handles: [
-        { key: 'move', shape: 'MOVE', at: at3(p, foot + Math.min(1, (head - foot) / 2)), axes: [{ param: 'x', axis: { x: 1, y: 0, z: 0 } }, { param: 'z', axis: { x: 0, y: 0, z: 1 } }] },
-        { key: 'top', shape: 'TOP', at: at3(p, head), axes: [{ param: 'height', axis: UP }] },
+        { key: 'move', shape: 'MOVE', at: at3(p, foot + Math.min(1, (head - foot) / 2)), axes: [{ param: 'x', axis: { x: 1, y: 0, z: 0 }, lines: sides.x }, { param: 'z', axis: { x: 0, y: 0, z: 1 }, lines: sides.z }] },
+        { key: 'top', shape: 'TOP', at: at3(p, head), axes: [{ param: 'height', axis: UP, lines: { edges: [at3(p, head)] } }] },
       ],
+      levelId: s.levelId,
+      tapes: { clear: clearAround(m, s.levelId, box, new Set([s.id])), moves: [{ param: 'x', axis: { x: 1, z: 0 } }, { param: 'z', axis: { x: 0, z: 1 } }] },
       actions: ['REMOVE', 'DUPLICATE'],
       additions: ['BEAM', 'COLUMN'],
     }
@@ -168,7 +173,8 @@ export const COLUMN_ADDITION: Addition = {
       const corners = [-1, 1].flatMap((i) => [-1, 1].map((k) => ({ x: p.x + (i * width) / 2, z: p.z + (k * depth) / 2 })))
       return !corners.some((q) => solidAt(m, q, foot + 0.1) ?? solidAt(m, q, foot + 1.5)) && !m.linearSolids.some((o) => isUpright(o) && Math.hypot(o.start.x - p.x, o.start.z - p.z) < width)
     }
-    let p: Vec2 | null = at
+    // where it is to stand on the ground it goes to the line it nearly is on
+    let p: Vec2 | null = carried.length > 0 || beam ? at : drawn(m, at, level.elevation, [{ x: 1, z: 0 }, { x: 0, z: 1 }], width / 2)
     if (carried.length > 0) p = carried.flatMap((o) => underEdge(o, at, clear) ?? []).sort((a, b) => len2(sub2(a, at)) - len2(sub2(b, at)))[0] ?? null
     else if (beam) {
       const u = unit2(sub2(flat(beam.end), flat(beam.start)))
@@ -225,8 +231,8 @@ export const BEAM_EDITOR = editorOf({
     const numbers: NumberSpec[] = []
     const handles: HandleSpec[] = []
     if (isLevel(s)) for (const e of endsOf(s)) {
-      numbers.push({ key: e.key, group: 'SIZE', type: 'LENGTH', value: L, lo: Math.min(L, 0.3), hi: Math.max(L, 12), snaps: m.linearSolids.filter((o) => isUpright(o)).map((o) => L + dot2(sub2(flat(o.start), flat(s[e.at])), e.out)) })
-      handles.push({ key: e.key, shape: 'SIDE', at: s[e.at], axes: [{ param: e.key, axis: at3(e.out, 0) }] })
+      numbers.push({ key: e.key, group: 'SIZE', type: 'LENGTH', value: L, lo: Math.min(L, 0.3), hi: Math.max(L, 12), snaps: m.linearSolids.filter((o) => isBeam(m, o) && o.id !== id).map((o): Snap => ({ value: Math.hypot(o.end.x - o.start.x, o.end.z - o.start.z), code: 'SAME_SIZE', target: o.id })) })
+      handles.push({ key: e.key, shape: 'SIDE', at: s[e.at], axes: [{ param: e.key, axis: at3(e.out, 0), lines: { edges: [s[e.at]] } }] })
     }
     numbers.push(
       { key: 'height', group: 'SIZE', type: 'LENGTH', value: s.width, lo: Math.min(s.width, 0.04), hi: Math.max(s.width, 0.8), step: 0.01 },
@@ -235,9 +241,12 @@ export const BEAM_EDITOR = editorOf({
       { key: 'x', group: 'PLACE', type: 'LENGTH', value: mid.x, lo: mid.x - 10, hi: mid.x + 10 },
       { key: 'z', group: 'PLACE', type: 'LENGTH', value: mid.z, lo: mid.z - 10, hi: mid.z + 10 },
     )
-    handles.push({ key: 'move', shape: 'MOVE', at: at3(mid, y), axes: [{ param: 'x', axis: { x: 1, y: 0, z: 0 } }, { param: 'z', axis: { x: 0, y: 0, z: 1 } }] })
-    handles.push({ key: 'top', shape: 'TOP', at: at3(mid, y + s.width / 2), axes: [{ param: 'elevation', axis: UP }] })
-    return { kind: 'BEAM', name: s.name ?? null, numbers, others: lookParams(m, s.materialId, BEAM_FINISHES), handles, actions: ['REMOVE'], additions: isLevel(s) ? ['COLUMN'] : [] }
+    const side = unit2(sub2(flat(s.end), flat(s.start)))
+    const half = { x: (Math.abs(side.x) * L + Math.abs(side.z) * s.depth) / 2, z: (Math.abs(side.z) * L + Math.abs(side.x) * s.depth) / 2 }
+    const sides = boxLines({ minX: mid.x - half.x, maxX: mid.x + half.x, minZ: mid.z - half.z, maxZ: mid.z + half.z }, y)
+    handles.push({ key: 'move', shape: 'MOVE', at: at3(mid, y), axes: [{ param: 'x', axis: { x: 1, y: 0, z: 0 }, lines: sides.x }, { param: 'z', axis: { x: 0, y: 0, z: 1 }, lines: sides.z }] })
+    handles.push({ key: 'top', shape: 'TOP', at: at3(mid, y + s.width / 2), axes: [{ param: 'elevation', axis: UP, lines: { edges: [at3(mid, y + s.width / 2), at3(mid, y - s.width / 2)] } }] })
+    return { kind: 'BEAM', name: s.name ?? null, numbers, others: lookParams(m, s.materialId, BEAM_FINISHES), handles, actions: ['REMOVE'], additions: isLevel(s) ? ['COLUMN'] : [], levelId: s.levelId, skip: under(m, id).map((c) => c.id) }
   },
   apply(m, id, values) {
     const s = m.linearSolids.find((x) => x.id === id)
@@ -306,7 +315,7 @@ export const BEAM_ADDITION: Addition = {
     // a wall standing out beside it takes some of the length, a soffit over it some of the height
     for (const lower of over ? [0] : [0, 0.25, 0.5]) for (const k of [1, 0.85, 0.7, 0.5]) for (const aside of [0, 0.5, -0.5]) {
       const L = Math.min(num(edit.values, 'length', Math.max(3, (over?.width ?? 0) + 0.4)), face.L) * k
-      const t = clamp((over?.t ?? face.t) + aside, L / 2, face.L - L / 2)
+      const t = clamp((over?.t ?? drawnAlong(m, face, edit.at.y)) + aside, L / 2, face.L - L / 2)
       why = settled(m, put(mat.model, 'linearSolids', { ...bare, hostId: face.wall.id, start: at(t - L / 2, lower), end: at(t + L / 2, lower) }), [id], { select: id })
       if (why.ok) return why
     }
@@ -361,7 +370,7 @@ export const CANOPY_EDITOR = editorOf({
     const c = canopyOf(m, id)
     if (!c) return null
     const f = c.floor
-    const { numbers, handles } = sideControls(m, f)
+    const { numbers, handles, plane } = sideControls(m, f)
     numbers.push({ key: 'elevation', group: 'PLACE', type: 'LENGTH', value: f.top, lo: f.top - 2, hi: f.top + 3 })
     numbers.push({ key: 'thickness', group: 'SIZE', type: 'LENGTH', value: f.o.thickness, lo: Math.min(f.o.thickness, 0.04), hi: Math.max(f.o.thickness, 0.5), step: 0.01 })
     const mid = { x: (reachOf(f.outline, { x: 1, z: 0 }) - reachOf(f.outline, { x: -1, z: 0 })) / 2, z: (reachOf(f.outline, { x: 0, z: 1 }) - reachOf(f.outline, { x: 0, z: -1 })) / 2 }
@@ -370,8 +379,11 @@ export const CANOPY_EDITOR = editorOf({
       name: c.assembly.name ?? null,
       numbers,
       others: lookParams(m, f.o.materialId, CANOPY_FINISHES),
-      handles: [...handles, { key: 'top', shape: 'TOP', at: at3(mid, f.top), axes: [{ param: 'elevation', axis: UP }] }],
+      handles: [...handles, { key: 'top', shape: 'TOP', at: at3(mid, f.top), axes: [{ param: 'elevation', axis: UP, lines: { edges: [at3(mid, f.top), at3(mid, f.top - f.o.thickness)] } }] }],
       actions: ['REMOVE'],
+      skip: [f.o.id, ...c.assembly.supportIds],
+      levelId: f.o.levelId,
+      ...(plane ? { plane } : {}),
       additions: ['COLUMN'],
     }
   },
@@ -420,7 +432,7 @@ export const CANOPY_ADDITION: Addition = {
     let why: Refusal = { code: 'NO_ROOM', ...(edit.host ? { target: edit.host } : {}) }
     for (const [k, y] of [[1, top], [1, top - 0.1], [0.75, top], [1, foot + 2.4], [0.75, foot + 2.3]] as const) {
       const w = Math.min(width * k, face.L)
-      const mid = clamp(over?.t ?? face.t, w / 2, face.L - w / 2)
+      const mid = clamp(over?.t ?? drawnAlong(m, face, edit.at.y), w / 2, face.L - w / 2)
       if (!onWall(m, face.wall, y)) { why = { code: 'OUTSIDE_HOST', target: face.wall.id }; continue }
       const plate: Platform = { id, levelId: level.id, role: 'UNKNOWN_PLATFORM', polygon: against(face, mid - w / 2, mid + w / 2, depth * k).map((p) => ({ x: r6(p.x), z: r6(p.z) })), topOffset: r6(y - level.elevation), thickness, materialId: mat.id, hostWallIds: [face.wall.id] }
       const out: Model = { ...put(mat.model, 'platforms', plate), assemblies: [...mat.model.assemblies, { id: group, kind: 'CANOPY', quality: 'COMPLETE', hostIds: [face.wall.id], supportIds: [], beamIds: [], slabId: id, openSides: openSides(face.n), usage: over ? 'ENTRANCE' : 'SHELTER' }] }

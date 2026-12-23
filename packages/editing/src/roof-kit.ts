@@ -11,7 +11,8 @@ import { type CanonicalBuildingModel, type Material, type ObjectCollection, type
 import { checked, issuesOf } from './check.js'
 import type { EditResult, KindEditor, Refusal, Values } from './editor.js'
 import { freshId } from './ids.js'
-import type { EditAction, EditHandle, EditNotice, EditParam, EditSheet, Vec3 } from './protocol.js'
+import { drawnTo, guided, guidesFor, type Clear, type GuideCode } from './snapping.js'
+import type { EditAction, EditGuide, EditHandle, EditNotice, EditParam, EditSheet, Vec3 } from './protocol.js'
 
 export type Model = CanonicalBuildingModel
 export type Finish = NonNullable<Material['finishClass']>
@@ -193,6 +194,8 @@ export function paint(m: Model, collection: ObjectCollection, ids: readonly stri
 // Editors with measured limits
 // ---------------------------------------------------------------------------
 
+export type Snap = { value: number; code: GuideCode; target?: string; line?: [Vec3, Vec3] }
+
 export type NumberSpec = {
   key: string
   group: EditParam['group']
@@ -202,14 +205,20 @@ export type NumberSpec = {
   lo: number
   hi: number
   step?: number
-  snaps?: number[]
+  /** Values only the kind itself knows to be worth stopping at: evenly spaced, the mirror of another, a size like another's. */
+  snaps?: Snap[]
   /** Nothing but the bounds' own ends stops this number: what works at its end works all the way there. */
   steady?: boolean
 }
 
 export type Limits = Record<string, { min: number; max: number }>
 
-export type HandleSpec = Omit<EditHandle, 'axes'> & { axes: Array<{ param: string; axis: Vec3; perMetre?: number }> }
+/** What of the thing comes into line as the axis is drawn: its edges and faces, its middle. `way`: the axis in plan, where the finger's own runs up a slope. */
+export type Lines = { edges?: Vec3[]; middle?: Vec3; way?: Vec3 }
+export type HandleSpec = Omit<EditHandle, 'axes'> & { axes: Array<{ param: string; axis: Vec3; perMetre?: number; lines?: Lines }> }
+
+/** The distances a tape would measure round the thing, and how its place answers to them. */
+export type Tapes = { clear: Clear[]; /** Which number goes with the thing along [axis] (plan); `per`: what a metre on the tape is of it, on a slope less than one. */ moves: Array<{ param: string; axis: Vec2; per?: number }> }
 
 export type Description = {
   kind: string
@@ -219,6 +228,14 @@ export type Description = {
   handles?: HandleSpec[]
   actions?: EditAction['code'][]
   additions?: string[]
+  tapes?: Tapes
+  /** What goes along with it, or is part of it: it is never in line with itself. */
+  skip?: string[]
+  levelId?: string
+  /** The side of the house it is on: what stands off it does not guide it. */
+  plane?: { at: Vec3; n: Vec3; within: number }
+  /** It stands indoors: partitions guide it. */
+  inside?: boolean
 }
 
 /** The furthest value from [from] towards [to] that [works] takes, walking out until it does not. */
@@ -288,6 +305,55 @@ const changedOnly = (d: Description, values: Values): { values: Values } | { ref
   return { values: out }
 }
 
+/** A touched point moved on to what it nearly lines up with along each of [axes], else to 5 cm of the plan. */
+export function drawn<T extends Vec2>(m: Model, at: T, y: number, axes: readonly Vec2[], half = 0, skip: ReadonlySet<string> = new Set()): T {
+  let p = { ...at }
+  for (const a of axes) {
+    const here = (k: number): Vec3 => at3(add2(p, a, k), y)
+    const { by } = drawnTo(m, { axis: at3(a, 0), edges: half > 0 ? [here(-half), here(half)] : [], middle: here(0), skip, inside: false }, dot2(p, a))
+    p = { ...p, ...add2(p, a, by) }
+  }
+  return p
+}
+
+/** The lines of a box standing in the plan, for the two axes it is moved along. */
+export function boxLines(r: { minX: number; maxX: number; minZ: number; maxZ: number }, y: number): { x: Lines; z: Lines } {
+  const c = { x: (r.minX + r.maxX) / 2, y, z: (r.minZ + r.maxZ) / 2 }
+  return { x: { edges: [{ ...c, x: r.minX }, { ...c, x: r.maxX }], middle: c }, z: { edges: [{ ...c, z: r.minZ }, { ...c, z: r.maxZ }], middle: c } }
+}
+
+const ACROSS: Record<Clear['side'], Clear['side']> = { MinX: 'MaxX', MaxX: 'MinX', MinZ: 'MaxZ', MaxZ: 'MinZ' }
+const SIDE_OUT: Record<Clear['side'], Vec2> = { MinX: { x: -1, z: 0 }, MaxX: { x: 1, z: 0 }, MinZ: { x: 0, z: -1 }, MaxZ: { x: 0, z: 1 } }
+
+/** The number a distance is another way to say: at `d` metres on the tape the number is `from + per * d`. */
+function answering(d: Description, c: Clear): { n: NumberSpec; per: number; from: number } | null {
+  const out = SIDE_OUT[c.side]
+  const move = d.tapes?.moves.find((m) => Math.abs(dot2(m.axis, out)) > 0.999)
+  const n = move ? d.numbers.find((x) => x.key === move.param) : undefined
+  if (!move || !n) return null
+  const per = -dot2(move.axis, out) * (move.per ?? 1)
+  // read off a plan, two things may stand a hair into each other: the tape says 0 and the place is counted from there
+  const [a, b] = c.line
+  const gap = c.value > 0 ? c.value : dot2(sub2(b, a), out) < 0 ? -Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) : 0
+  return { n, per, from: n.value - per * gap }
+}
+
+/** Distances asked for, as the place they mean. */
+function placedBy(d: Description, values: Values): { values: Values; back: (key: string, limit: number) => number } | { refusal: Refusal } {
+  const out: Values = {}
+  const said = new Map<string, { per: number; from: number }>()
+  for (const [key, v] of Object.entries(values)) {
+    const c = key.startsWith('distance') ? d.tapes?.clear.find((x) => `distance${x.side}` === key) : undefined
+    const a = c ? answering(d, c) : null
+    if (!a) { out[key] = v; continue }
+    if (typeof v !== 'number' || !Number.isFinite(v)) return { refusal: { code: 'OUT_OF_RANGE' } }
+    if (v < -1e-6) return { refusal: { code: 'OUT_OF_RANGE', limit: 0 } }
+    out[a.n.key] = r6(a.from + a.per * v)
+    said.set(a.n.key, a)
+  }
+  return { values: out, back: (key, limit) => { const a = said.get(key); return a ? r6((limit - a.from) / a.per) : limit } }
+}
+
 /** A `KindEditor` from what an object is and what an edit of it does. */
 export function editorOf(def: EditorDefinition): KindEditor {
   const works = (m: Model, id: string, key: string) => (v: number): boolean => checked(m, def.apply(m, id, { [key]: v })).ok
@@ -304,14 +370,41 @@ export function editorOf(def: EditorDefinition): KindEditor {
       }
       const params: EditParam[] = d.numbers.map((n) => ({ key: n.key, group: n.group, type: n.type, value: r6(n.value), min: limits[n.key].min, max: limits[n.key].max, step: n.step ?? (n.type === 'LENGTH' ? DRAG_STEP_M : 1) }))
       const by = new Map(d.numbers.map((n) => [n.key, n]))
+      for (const c of d.tapes?.clear ?? []) {
+        const a = answering(d, c)
+        const l = a ? limits[a.n.key] : undefined
+        if (!a || !l || l.max - l.min < 1e-6) continue
+        const ends = [(l.min - a.from) / a.per, (l.max - a.from) / a.per]
+        // the tape is between these two things: past the one across from it, it would measure to something else
+        const across = d.tapes?.clear.find((x) => x.side === ACROSS[c.side])
+        const most = Math.min(Math.max(...ends), across ? c.value + across.value : Infinity)
+        if (most - Math.max(0, Math.min(...ends)) < 1e-6) continue
+        params.push({ key: `distance${c.side}`, group: 'PLACE', type: 'LENGTH', value: r6(c.value), min: Math.min(r6(c.value), r6(Math.max(0, Math.min(...ends)))), max: Math.max(r6(c.value), r6(most)), step: DRAG_STEP_M, line: c.line })
+      }
+      const skip = new Set([id, ...(d.skip ?? [])])
       const handles: EditHandle[] = []
       for (const h of d.handles ?? []) {
         const axes = h.axes.flatMap((a) => {
           const n = by.get(a.param)
           const l = limits[a.param]
           if (!n || !l || l.max - l.min < 1e-6) return []
-          const snaps = (n.snaps ?? []).map(r6).filter((s) => s > l.min + 1e-6 && s < l.max - 1e-6)
-          return [{ param: a.param, axis: a.axis, perMetre: a.perMetre ?? 1, min: l.min, max: l.max, step: n.step ?? (n.type === 'LENGTH' ? DRAG_STEP_M : 1), ...(snaps.length > 0 ? { snaps: [...new Set(snaps)].sort((x, y) => x - y) } : {}) }]
+          const extra: EditGuide[] = (n.snaps ?? []).map((s) => ({ value: r6(s.value), code: s.code, ...(s.target ? { target: s.target } : {}), ...(s.line ? { line: s.line } : {}) }))
+          const way = a.lines?.way
+          const guides = guidesFor(m, {
+            axis: way ?? a.axis,
+            value: n.value,
+            perMetre: way ? 1 : (a.perMetre ?? 1),
+            min: l.min,
+            max: l.max,
+            edges: a.lines?.edges ?? [],
+            ...(a.lines?.middle ? { middle: a.lines.middle } : {}),
+            skip,
+            ...(d.levelId ? { levelId: d.levelId } : {}),
+            inside: d.inside ?? false,
+            ...(d.plane ? { plane: d.plane } : {}),
+            extra,
+          })
+          return [{ param: a.param, axis: a.axis, perMetre: a.perMetre ?? 1, min: l.min, max: l.max, step: n.step ?? (n.type === 'LENGTH' ? DRAG_STEP_M : 1), ...guided(guides) }]
         })
         if (axes.length > 0) handles.push({ key: h.key, shape: h.shape, at: h.at, axes })
       }
@@ -320,7 +413,9 @@ export function editorOf(def: EditorDefinition): KindEditor {
     set(m, id, values): EditResult {
       const d = def.describe(m, id)
       if (!d) return refuse('NOT_EDITABLE', id)
-      const asked = changedOnly(d, values)
+      const said = placedBy(d, values)
+      if ('refusal' in said) return { ok: false, refusal: { target: id, ...said.refusal } }
+      const asked = changedOnly(d, said.values)
       if ('refusal' in asked) return { ok: false, refusal: { target: id, ...asked.refusal } }
       const keys = Object.keys(asked.values)
       if (keys.length === 0) return refuse('NOTHING_CHANGED', id)
@@ -330,7 +425,8 @@ export function editorOf(def: EditorDefinition): KindEditor {
       if (!n || done.refusal.limit !== undefined) return done
       const ok = works(m, id, n.key)
       const to = asked.values[n.key] as number
-      return { ok: false, refusal: { ...done.refusal, limit: stepped(n) !== null ? reachCount(ok, n.value, to, stepped(n) as number) : reach(ok, n.value, to, n.steady) } }
+      const limit = stepped(n) !== null ? reachCount(ok, n.value, to, stepped(n) as number) : reach(ok, n.value, to, n.steady)
+      return { ok: false, refusal: { ...done.refusal, limit: said.back(n.key, limit) } }
     },
   }
   if (def.remove) run.remove = def.remove

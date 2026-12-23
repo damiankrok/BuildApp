@@ -1,5 +1,5 @@
 import { describe, it } from 'vitest'
-import { HOUSES, add, exercise, finish, objectsOf, pointOn, tally } from './roofs-support.js'
+import { ALL, HOUSES, add, exercise, finish, objectsOf, pointOn, tally } from './roofs-support.js'
 
 describe('what stands above the walls, on every shipped house', () => {
   it('roofs: every edge, height, pitch, shape and look', () => {
@@ -14,10 +14,12 @@ describe('what stands above the walls, on every shipped house', () => {
     for (const { key, model } of HOUSES) {
       for (const id of objectsOf(model, ['DORMER'], model.assemblies.map((a) => a.id))) exercise(t, key, model, id)
       const hosts = [...model.roofs.filter((r) => r.kind === 'GABLE').map((r) => ({ host: r.id, at: { x: (r.footprint.minX * 3 + r.footprint.maxX) / 4, y: 5, z: (r.footprint.minZ + r.footprint.maxZ) / 2 } })), ...model.roofPlanes.filter((p) => !p.id.startsWith('dormer')).map((p) => ({ host: p.id, at: pointOn(model, p.id) }))]
+      let tried = 0
       for (const { host, at } of hosts) {
         const made = add(t, key, model, 'DORMER', host, at)
         const id = made?.assemblies.find((a) => a.kind === 'DORMER' && !model.assemblies.some((b) => b.id === a.id))?.id
-        if (made && id) exercise(t, `${key}+dormer`, made, id)
+        // the first two are taken hold of, the rest have to stand
+        if (made && id && (ALL || tried++ < 2)) exercise(t, `${key}+dormer`, made, id)
       }
     }
     finish('dormers', t)
