@@ -378,6 +378,8 @@ function clashesOf(m: Model): Map<string, number> {
 /** How far a frame's rafters may be let into the soffit over them: what stands tight under an eave is drawn so. */
 export const LET_INTO_M = 0.1
 
+const between = (a: Vec3, b: Vec3, k: number): Vec3 => ({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k })
+
 /** A pergola or a beam stands clear of the roof, or as deep in it as it did: the first of [among] that does not. */
 export function membersInRoof(before: Model, draft: Model, among?: ReadonlySet<string>): Refusal | null {
   const [was, is] = [covers(before), covers(draft)]
@@ -387,10 +389,15 @@ export function membersInRoof(before: Model, draft: Model, among?: ReadonlySet<s
     const o = before.linearSolids.find((x) => x.id === s.id)
     // an upright cut to the soffit it carries ends in the soffit
     const end = (at: 'start' | 'end'): Vec3 => { const cut = s[`${at}Cut`]; return top === 0 && cut ? { ...s[at], y: Math.min(s[at].y, cut.point.y) } : s[at] }
-    for (const [k, p] of [end('start'), end('end'), { x: (s.start.x + s.end.x) / 2, y: (s.start.y + s.end.y) / 2, z: (s.start.z + s.end.z) / 2 }].entries()) {
+    // all along it: a roof that goes by comes between its ends too
+    const [from, to] = [end('start'), end('end')]
+    const steps = Math.max(2, 2 * Math.ceil(Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z) / 0.5))
+    for (let i = 0; i <= steps; i++) {
+      const k = i / steps
+      const p = between(from, to, k)
       const c = over(is, p)
       if (c.length === 0 || p.y + top < Math.min(...c.map((x) => x.underAt(p))) + (s.role?.startsWith('PERGOLA') ? LET_INTO_M : 0.003) || p.y - top > Math.max(...c.map((x) => x.topAt(p)))) continue
-      const q = o ? [o.start, o.end, { x: (o.start.x + o.end.x) / 2, y: (o.start.y + o.end.y) / 2, z: (o.start.z + o.end.z) / 2 }][k] : undefined
+      const q = o ? between(o.start, o.end, k) : undefined
       const w = q ? over(was, q) : []
       if (q && w.length > 0 && q.y + top >= Math.min(...w.map((x) => x.underAt(q)))) continue
       return { code: 'OVERLAPS', target: s.id }
