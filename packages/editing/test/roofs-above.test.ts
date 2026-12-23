@@ -5,6 +5,7 @@ describe('what stands above the walls, on every shipped house', () => {
   it('roofs: every edge, height, pitch, shape and look', () => {
     const t = tally()
     for (const { key, model } of HOUSES) for (const id of objectsOf(model, ['ROOF'], [...model.roofs, ...model.assemblies, ...model.roofPlanes].map((o) => o.id))) exercise(t, key, model, id)
+    for (const { key, model } of HOUSES) for (const p of model.wallPanels) if (p.role === 'GABLE_FRAME') exercise(t, key, model, p.id)
     finish('roofs', t)
   }, 60_000)
 
