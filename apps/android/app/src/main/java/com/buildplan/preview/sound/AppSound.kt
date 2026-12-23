@@ -65,7 +65,8 @@ internal class AppSound(context: Context, private val prefs: SharedPreferences) 
 
     private val ringer = object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) = look() }
     private val others = object : AudioManager.AudioPlaybackCallback() {
-        override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>) = look(configs)
+        // Called for every sound of our own too: only a change among the others is worth a look round.
+        override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>) { if (whoPlays(configs) != whoPlayed) look() }
     }
 
     /** The screen shows the house and it can be touched. */
@@ -90,17 +91,27 @@ internal class AppSound(context: Context, private val prefs: SharedPreferences) 
     /** What no callback tells of: a call answered while the app stays in front, the volume keys. */
     private val tick = Runnable { look() }
 
-    private fun look(configs: List<AudioPlaybackConfiguration>? = null) {
-        val a = audio ?: return
-        var music = false; var call = a.mode != AudioManager.MODE_NORMAL; var speech = false
-        if (inFront) for (c in configs ?: a.activePlaybackConfigurations) when (c.audioAttributes.usage) {
-            // The app's own sounds are a game's, so whatever plays as media is somebody else's.
-            AudioAttributes.USAGE_MEDIA -> music = true
+    private var whoPlayed = 0
+
+    /** Music 1, a call or a ring 2, speech 4. The app's own sounds are a game's, so whatever plays as media is somebody else's. */
+    private fun whoPlays(configs: List<AudioPlaybackConfiguration>): Int {
+        var who = 0
+        for (c in configs) who = who or when (c.audioAttributes.usage) {
+            AudioAttributes.USAGE_MEDIA -> 1
             AudioAttributes.USAGE_VOICE_COMMUNICATION, AudioAttributes.USAGE_VOICE_COMMUNICATION_SIGNALLING,
-            AudioAttributes.USAGE_NOTIFICATION_RINGTONE, AudioAttributes.USAGE_ALARM -> call = true
-            AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY, AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE, AudioAttributes.USAGE_ASSISTANT -> speech = true
+            AudioAttributes.USAGE_NOTIFICATION_RINGTONE, AudioAttributes.USAGE_ALARM -> 2
+            AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY, AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE, AudioAttributes.USAGE_ASSISTANT -> 4
+            else -> 0
         }
-        val now = Around(inFront, a.ringerMode == AudioManager.RINGER_MODE_NORMAL, call, music, speech, a.getStreamVolume(AudioManager.STREAM_MUSIC) > 0)
+        return who
+    }
+
+    private fun look() {
+        val a = audio ?: return
+        val who = if (inFront) whoPlays(a.activePlaybackConfigurations) else 0
+        whoPlayed = who
+        val now = Around(inFront, a.ringerMode == AudioManager.RINGER_MODE_NORMAL, a.mode != AudioManager.MODE_NORMAL || who and 2 != 0, who and 1 != 0, who and 4 != 0,
+            a.getStreamVolume(AudioManager.STREAM_MUSIC) > 0)
         if (now != around) around = now
         apply()
         main.removeCallbacks(tick)
@@ -137,7 +148,8 @@ internal class AppSound(context: Context, private val prefs: SharedPreferences) 
         private var worker: Handler? = null
         private var pool: SoundPool? = null
         private val ids = Array(Sfx.entries.size) { IntArray(Sfx.entries[it].variants) }
-        @Volatile private var ready = java.util.BitSet()
+        /** Loaded and playable. Like the pool itself it belongs to the worker. */
+        private val ready = java.util.BitSet()
         private val streams = android.util.SparseIntArray()
         private var tickets = 0
 
@@ -147,15 +159,13 @@ internal class AppSound(context: Context, private val prefs: SharedPreferences) 
             worker = h
             h.post {
                 val p = SoundPool.Builder().setMaxStreams(STREAMS).setAudioAttributes(ATTRIBUTES).build()
-                val loaded = java.util.BitSet()
-                p.setOnLoadCompleteListener { _, id, status -> if (status == 0) ready = (ready.clone() as java.util.BitSet).also { it.set(id) } else Log.w(TAG, "sound $id did not load: $status") }
+                p.setOnLoadCompleteListener { _, id, status -> if (status == 0) ready.set(id) else Log.w(TAG, "sound $id did not load: $status") }
                 // The touches first: they may be wanted at once.
                 for (s in Sfx.entries.sortedByDescending { it.side }) for (v in 0 until s.variants) try {
                     app.assets.openFd(s.path(v)).use { ids[s.ordinal][v] = p.load(it, 1) }
                 } catch (e: IOException) {
                     Log.w(TAG, "no ${s.path(v)}", e)
                 }
-                ready = loaded
                 pool = p
             }
         }
@@ -213,15 +223,21 @@ internal class AppSound(context: Context, private val prefs: SharedPreferences) 
         private var fresh = false
         private var closed = false
         private var thread: Thread? = null
+        /** What has been read meanwhile, handed to the mixer between two blocks: reading in its own thread would leave a hole in the wind. */
+        private val arrived = ArrayDeque<(WorldMixer) -> Unit>()
 
-        fun volume(v: Float, atOnce: Boolean) = lock.withLock {
-            if (v == volume && !(atOnce && !cut)) return
+        private fun fetch(what: () -> (WorldMixer) -> Unit) {
+            Thread({ val done = what(); lock.withLock { arrived += done; fresh = true; news.signalAll() } }, "world-files").start()
+        }
+
+        fun volume(v: Float, atOnce: Boolean) { lock.withLock {
+            if (v == volume) return
             volume = v
             if (atOnce) cut = true
             if (v > 0f && thread == null && !closed) thread = Thread(::run, "world").also { it.start() }
             fresh = true
             news.signalAll()
-        }
+        } }
 
         fun air(levels: WorldLevels) = lock.withLock { wanted.copyFrom(levels); fresh = true; news.signalAll() }
         fun sing(next: Song) = lock.withLock { if (volume > 0f) { song = next; fresh = true; news.signalAll() } }
@@ -230,7 +246,8 @@ internal class AppSound(context: Context, private val prefs: SharedPreferences) 
         private fun run() {
             Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
             val mixer = WorldMixer()
-            val birds = HashMap<String, ShortArray?>()
+            val birds = HashMap<String, ShortArray>()
+            val asked = HashSet<String>()
             val block = ShortArray(WorldMixer.BLOCK * 2)
             var track: AudioTrack? = null
             var playing = false
@@ -250,6 +267,7 @@ internal class AppSound(context: Context, private val prefs: SharedPreferences) 
                             mixer.volume = if (volume > 0f) volume else mixer.volume
                             mixer.audible = volume > 0f
                             next = song; song = null
+                            while (arrived.isNotEmpty()) arrived.removeFirst()(mixer)
                             fresh = false
                         }
                         if (cut) {
@@ -259,13 +277,17 @@ internal class AppSound(context: Context, private val prefs: SharedPreferences) 
                         }
                     }
                     if (broken) { lock.withLock { if (!closed && !fresh) news.await() }; continue }
-                    if (mixer.audible) for (bed in Bed.entries) if (mixer.target.gain[bed.ordinal] > 0f && !mixer.has(bed)) {
-                        turnOf(decode(bed.path) ?: ShortArray(0), bed.seconds * SOUND_RATE)?.let { mixer.put(bed, it) } ?: run {
-                            Log.w(TAG, "no ${bed.path}")
-                            mixer.put(bed, ShortArray(2))
-                        }
+                    if (mixer.audible) for (bed in Bed.entries) if (mixer.target.gain[bed.ordinal] > 0f && asked.add(bed.path)) fetch {
+                        val turn = decode(bed.path)?.let { turnOf(it, bed.seconds * SOUND_RATE) }
+                        if (turn == null) Log.w(TAG, "no ${bed.path}")
+                        ({ m -> if (turn != null) m.put(bed, turn) })
                     }
-                    next?.let { s -> birds.getOrPut(s.voice.path(s.variant)) { decode(s.voice.path(s.variant)) }?.let { mixer.sing(it, s) } }
+                    next?.let { s ->
+                        val path = s.voice.path(s.variant)
+                        val known = birds[path]
+                        if (known != null) mixer.sing(known, s)
+                        else if (asked.add(path)) fetch { val data = decode(path); { m -> if (data != null) { birds[path] = data; m.sing(data, s) } } }
+                    }
                     if (mixer.idle) continue
                     val t = track ?: open()?.also { track = it }
                     if (t == null) { broken = true; continue }

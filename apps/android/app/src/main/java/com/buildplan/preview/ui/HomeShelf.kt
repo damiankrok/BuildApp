@@ -83,8 +83,12 @@ internal fun HomeShelf(
     val current = if (stop in rests) stop else ShelfStop.COSTS
     val density = LocalDensity.current
     val motion = remember { ShelfMotion(current) }
+    val said = LocalTouchSound.current
     LaunchedEffect(current, motion.held, policy.reduced) {
-        if (!motion.held) motion.settle(current, if (policy.reduced) null else if (current.open) policy.morphOpen() else policy.morphClose())
+        if (motion.held) return@LaunchedEffect
+        val from = motion.position
+        motion.settle(current, if (policy.reduced) null else if (current.open) policy.morphOpen() else policy.morphClose())
+        if (from != current.extent) said(Touch.REST)
     }
     val state = rememberDraggableState { motion.drag(-it) }
     val drag = Modifier.draggable(state, Orientation.Vertical,

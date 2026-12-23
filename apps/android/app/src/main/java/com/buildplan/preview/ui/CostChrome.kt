@@ -258,7 +258,9 @@ fun CostNoticeBar(notice: CostNotice, onAction: () -> Unit, onGone: () -> Unit, 
     // never less than our own; read once per notice, so a recomposition does not restart the count.
     val accessibility = androidx.compose.ui.platform.LocalAccessibilityManager.current
     val gone by rememberUpdatedState(onGone)
+    val said = LocalTouchSound.current
     LaunchedEffect(notice) {
+        if (notice !is CostNotice.Deleted) said(if (notice is CostNotice.SaveFailed) Touch.REFUSED else Touch.SAVED)
         if (notice is CostNotice.SaveFailed) return@LaunchedEffect
         val ms = accessibility?.calculateRecommendedTimeoutMillis(NOTICE_MS, containsIcons = false, containsText = true, containsControls = true) ?: NOTICE_MS
         kotlinx.coroutines.delay(maxOf(NOTICE_MS, ms))
@@ -278,7 +280,7 @@ fun CostNoticeBar(notice: CostNotice, onAction: () -> Unit, onGone: () -> Unit, 
             horizontalArrangement = Arrangement.spacedBy(Space.s),
         ) {
             Text(text, style = MaterialTheme.typography.bodyMedium, color = Palette.Ink, maxLines = if (notice is CostNotice.SaveFailed) 5 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            TextButton(onClick = onAction, modifier = Modifier.heightIn(min = Sizes.touch)) {
+            TextButton(onClick = { if (notice !is CostNotice.SaveFailed) said(Touch.UNDO); onAction() }, modifier = Modifier.heightIn(min = Sizes.touch)) {
                 Text(stringResource(if (notice is CostNotice.SaveFailed) R.string.costs_retry else R.string.costs_undo),
                     color = Palette.Accent, style = MaterialTheme.typography.labelLarge)
             }

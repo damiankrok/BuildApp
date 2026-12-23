@@ -488,7 +488,7 @@ private fun BoxScope.PlotPanel(model: PreviewViewModel, session: PlotSession, me
                     TextButton(onClick = { model.endPlot() }, modifier = Modifier.heightIn(min = Sizes.touch)) {
                         Text(stringResource(R.string.plot_cancel), color = glassInk(), maxLines = 1)
                     }
-                    TextButton(onClick = session::undo, enabled = session.canUndo, modifier = Modifier.heightIn(min = Sizes.touch)) {
+                    TextButton(onClick = { model.senses.touch(Touch.UNDO); session.undo() }, enabled = session.canUndo, modifier = Modifier.heightIn(min = Sizes.touch)) {
                         Text(stringResource(R.string.plot_undo), color = if (session.canUndo) glassInk() else glassMuted().copy(alpha = 0.5f), maxLines = 1)
                     }
                     Spacer(Modifier.weight(1f))

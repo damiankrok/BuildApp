@@ -175,11 +175,15 @@ fun Viewport(
             val state = canvas.modelRenderer.setLightSwitches(model.lightsOff) || brightness || changed
             // v3.59.0: which roofs carry a covering in the look shown — those are built piece by piece, not set down
             model.coveredRoofs = canvas.modelRenderer.coveredRoofIds()
-            val lifted = canvas.modelRenderer.setLifts(model.liftsAt(nowMs, frameViewer))
+            val lifts: Map<String, com.buildplan.preview.presentation.Lift>
+            val lifted = model.liftsAt(nowMs, frameViewer).let { lifts = it; canvas.modelRenderer.setLifts(it) }
             // v3.58.0: the pieces being laid — a deck's boards; v3.59.0: a roof's rafters, battens and tiles (as a wave)
-            val assembled = canvas.modelRenderer.setAssemblies(model.assembliesAt())
-            val building = canvas.modelRenderer.setRoofBuilds(model.roofBuildsAt(nowMs))
-            val waved = canvas.modelRenderer.setRoofRipple(model.roofRipple(), model.manualRoof, model.crests, model.waveTime) || building || assembled
+            val assemblies = model.assembliesAt()
+            val assembled = canvas.modelRenderer.setAssemblies(assemblies)
+            val roofs = model.roofBuildsAt(nowMs)
+            val building = canvas.modelRenderer.setRoofBuilds(roofs)
+            val ripple = model.roofRipple()
+            val waved = canvas.modelRenderer.setRoofRipple(ripple, model.manualRoof, model.crests, model.waveTime) || building || assembled
             // Sample ambient animation less often under an open pane, before updating Filament transforms.
             val ambientDue = state || !(modal || covered) || !covered && nowMs - lastAnimatedMs >= MODAL_ANIMATION_FRAME_MS
             val ambient = if (ambientDue) {
@@ -203,8 +207,11 @@ fun Viewport(
             // While the plot is being drawn anew under a finger, or the house waits for its entrance, no snow is made for it.
             val snowing = canvas.modelRenderer.setSnow(nowMs, model.reducedMotion, waiting = model.isWarming || model.isEntering)
             val services = canvas.modelRenderer.setServiceLevel(model.updateExposedStorey())
-            val opened = canvas.modelRenderer.setOpenings(model.opennessAt(nowMs))
+            val openness = model.opennessAt(nowMs)
+            val opened = canvas.modelRenderer.setOpenings(openness)
             val pose = model.poseAt(nowMs)
+            // The birds, and what all of this sounds like (1418).
+            val flown = model.senses.frame(model, canvas.modelRenderer, nowMs, modal || covered, pose, site, openness, lifts, assemblies, roofs, ripple)
             val camera = canvas.modelRenderer.setCamera(model.camera, pose, model.contentInsets)
             submittedPose = pose
             // Behind the loading mark a few frames warm the shaders up; the rest wait until the house is seen.
@@ -212,7 +219,7 @@ fun Viewport(
             coveredFrames = if (!model.isWarming) 0 else if (model.loaderCovering) coveredFrames + 1 else coveredFrames
             when {
                 state || (camera && !turned) || warming -> FilamentCanvas.SETTLE_FRAMES
-                opened || model.openingsMoving(nowMs) || lifted || waved || services || ambient || planted || digging || snowing || raining -> 1
+                opened || model.openingsMoving(nowMs) || lifted || waved || services || ambient || planted || digging || snowing || raining || flown -> 1
                 camera -> 1
                 else -> 0
             }
@@ -267,6 +274,7 @@ fun Viewport(
         if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) canvas.resume()
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
+            model.senses.leave()
             canvas.destroy()
         }
     }
@@ -428,10 +436,12 @@ private fun tapStatistics(canvas: FilamentCanvas, take: (Float, Float, PickOutco
 }
 
 private fun pickAt(canvas: FilamentCanvas, model: PreviewViewModel, x: Float, y: Float, double: Boolean) {
+    model.senses.scare(androidx.compose.ui.geometry.Offset(x, y), com.buildplan.preview.camera.SceneProjection(model.camera, model.pose, model.viewportWidthPx, model.viewportHeightPx, model.contentInsets),
+        44f * canvas.view.resources.displayMetrics.density)
     canvas.pick(x.toInt(), y.toInt()) { outcome ->
         when (outcome) {
             is PickOutcome.Gate -> {
-                canvas.modelRenderer.openGate(outcome.entity)
+                model.senses.gate(canvas.modelRenderer.openGate(outcome.entity))
                 canvas.requestRender()
             }
             is PickOutcome.Light -> {

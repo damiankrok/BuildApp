@@ -128,7 +128,8 @@ internal fun KeyPad(
     }
     val scope = rememberCoroutineScope()
     val press = remember(policy.reduced) { PadPress(policy.reduced, scope) }
-    val touches = remember(desk, press, view) { PadTouches(desk, press, view) }
+    val said = LocalTouchSound.current
+    val touches = remember(desk, press, view, said) { PadTouches(desk, press, view) { said(Touch.KEY) } }
     touches.grid = grid
     touches.strips = strip
     touches.stripHeight = with(density) { KeyPadSize.strip.toPx() }
@@ -230,7 +231,7 @@ private class PadPress(private val reduced: Boolean, private val scope: Coroutin
 private class PadPopover(val key: Int, val labels: List<String>, val left: Float, val top: Float, val cell: Float, val height: Float, val foot: Float)
 
 @Stable
-private class PadTouches(private val desk: KeyDesk, private val press: PadPress, private val view: View) {
+private class PadTouches(private val desk: KeyDesk, private val press: PadPress, private val view: View, private val tap: () -> Unit) {
     var grid: PadGrid? = null
     lateinit var strips: State<List<StripItem>>
     private val strip: List<StripItem> get() = strips.value
@@ -303,6 +304,7 @@ private class PadTouches(private val desk: KeyDesk, private val press: PadPress,
         fingers += finger
         press.down(slot)
         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        tap()
         val key = keyOf(slot)
         when {
             key?.role == KeyRole.BACKSPACE -> {

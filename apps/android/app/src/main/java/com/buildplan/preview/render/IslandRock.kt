@@ -68,6 +68,9 @@ internal class IslandRock(private val engine: Engine, private val scene: Scene, 
         }
     }
 
+    /** Where the water leaves the rock while it falls, x, y, z a place. */
+    val falls: FloatArray get() = if (deck != null && placed != null) made?.falls ?: NO_FALLS else NO_FALLS
+
     private var wetness = 0f
     fun wet(amount: Float) {
         wetness = amount
@@ -162,6 +165,8 @@ internal class IslandRock(private val engine: Engine, private val scene: Scene, 
         fun settle(i: MaterialInstance, deck: FloatArray?) {
             if (deck == null) i.setParameter("deck", 0f, 1f, MIST, 0f) else i.setParameter("deck", deck[1], deck[3], MIST, 1f)
         }
+
+        private val NO_FALLS = FloatArray(0)
 
         /** Spans of rock above the cloud that the mist climbs. */
         private const val MIST = 0.16f

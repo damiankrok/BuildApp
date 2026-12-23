@@ -210,6 +210,14 @@ def handle(rng, f=1250):
     return out
 
 
+def latch(rng):
+    """A leaf that is open or shut at once: only the end of it is heard."""
+    out = blank(.2)
+    put(out, modal(rng, .16, [(225, 60, 1), (400, 40, .6), (740, 22, .25)], ms=3, grit=.2, grit_hz=(400, 2200), grit_ms=12), 0, .7)
+    put(out, handle(rng, 1050), .02, .5)
+    return outdoors(rng, out, .1, .15)
+
+
 def swing(rng, level=1.0, hz=620):
     """The air a leaf moves."""
     return sweep(rng, .74, [(0, hz * .7), (.45, hz), (1, hz * .65)], .8, [(0, 0), (.45, 1), (1, 0)], -.5) * level
@@ -641,7 +649,7 @@ SHORT = {
     'window_open': (window_open, 2, -21), 'window_close': (window_close, 2, -20), 'door_open': (door_open, 2, -21), 'door_close': (door_close, 2, -20),
     'garage_open': (lambda r: garage(r, True), 1, -20), 'garage_close': (lambda r: garage(r, False), 1, -20), 'gate_open': (lambda r: gate(r, True), 1, -21), 'gate_close': (lambda r: gate(r, False), 1, -21),
     'wicket_open': (lambda r: wicket(r, True), 1, -21), 'wicket_close': (lambda r: wicket(r, False), 1, -20),
-    'plant_lift': (plant_lift, 2, -22), 'plant_down': (plant_down, 3, -20), 'plant_gone': (plant_gone, 2, -22), 'ratchet': (ratchet, 3, -22),
+    'latch': (latch, 2, -21), 'plant_lift': (plant_lift, 2, -22), 'plant_down': (plant_down, 3, -20), 'plant_gone': (plant_gone, 2, -22), 'ratchet': (ratchet, 3, -22),
     'ui_rest': (ui_rest, 2, -23), 'ui_look': (ui_look, 1, -23), 'ui_snap': (ui_snap, 2, -23), 'ui_key': (ui_key, 4, -25), 'ui_saved': (ui_saved, 1, -22), 'ui_undo': (ui_undo, 1, -23), 'ui_refused': (ui_refused, 1, -22),
     'ui_switch': (ui_switch, 2, -24),
 }

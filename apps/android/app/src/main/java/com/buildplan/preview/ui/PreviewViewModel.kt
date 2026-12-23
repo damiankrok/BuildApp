@@ -364,9 +364,13 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     internal fun toggleLight(group: Circuit) {
         if (group !in lightGroups) return
         switchLights(if (group in lightsOff) lightsOff - group else lightsOff + group)
+        senses.touch(Touch.SWITCH)
         lastTapObjectId = null
         noteInteraction(System.currentTimeMillis())
     }
+
+    /** The birds round the house, and everything that is heard of it. */
+    internal val senses = HouseSenses(application, prefs, viewModelScope)
 
     internal val climate = ClimateSettings(prefs) { application.assets.open("weather/gauges.txt").bufferedReader().use { it.readText() } }
 
@@ -724,6 +728,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     override fun onCleared() {
         getApplication<Application>().run { unregisterActivityLifecycleCallbacks(lifecycle); unregisterComponentCallbacks(lifecycle) }
         if (editorDelegate.isInitialized()) editor.end()
+        senses.close()
     }
 
     /** The element a source reading asked to be shown, selected once its scene is open (SHAPE-LIVE-01). */
@@ -1792,6 +1797,9 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     var houseResting by mutableStateOf(false)
         private set
 
+    /** Its last quarter of a minute: whoever is in the air goes home, so nothing hangs there when it stands still. */
+    internal fun restsSoon(nowMs: Long): Boolean = nowMs - aliveTouchMs > com.buildplan.preview.presentation.Sway.MAX_MS - 15_000L
+
     /** The tiles' own wave is drawn at most sixty times a second. */
     private val rippleClockMs get() = aliveClockMs / 16L * 16L
 
@@ -1935,6 +1943,9 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
 
     private val openings = HashMap<String, OpeningRun>()
     private var settledOpenings: Map<String, Float>? = null
+
+    /** Whether the owner has a hand in this one's opening, or the house is airing itself. */
+    internal fun openedByHand(objectId: String): Boolean = objectId in openings
 
     /** Counts what the owner opened and shut, so words about it follow. */
     private var openingTurns by mutableStateOf(0)
@@ -2263,6 +2274,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     /** The cinematic sky and clouds are computed on a worker first, so the switch itself never holds a frame. */
     fun setPresentation(mode: PresentationMode) {
         if (chosenLook == mode) return
+        senses.touch(Touch.LOOK)
         lookChange?.cancel()
         lookAsked = mode
         if (mode != PresentationMode.CINEMATIC) return showLook(mode)

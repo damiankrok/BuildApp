@@ -913,7 +913,7 @@ private fun HeaderCapsule(model: PreviewViewModel, onClimate: (() -> Unit)?, mod
 
 /** A menu row whose state is a word as well as a mark: a mint check when on, "wyłączone" when off. */
 @Composable
-private fun ToggleItem(
+internal fun ToggleItem(
     label: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     on: Boolean,
@@ -955,17 +955,20 @@ private fun ToggleItem(
     )
 }
 
+private enum class MenuPage { HOME, LIGHTS, SOUNDS }
+
 /** Scene controls. On compact screens the weather badge also lives here. */
 @Composable
 private fun MoreMenu(model: PreviewViewModel, onClimate: (() -> Unit)?) {
     var expanded by remember { mutableStateOf(false) }
     var lighting by remember { mutableStateOf(false) }
+    var sounds by remember { mutableStateOf(false) }
     SideEffect { model.menuOpen = expanded }
     // A menu that leaves the screen while open (the chrome recomposed away) must not hold the turntable for good.
     DisposableEffect(model) { onDispose { model.menuOpen = false } }
     Box {
         val more = stringResource(R.string.header_more)
-        Box(Modifier.size(Sizes.touch).clearClick { lighting = false; expanded = true }
+        Box(Modifier.size(Sizes.touch).clearClick { lighting = false; sounds = false; expanded = true }
             .semantics { contentDescription = more }, contentAlignment = Alignment.Center) {
             Icon(ShellIcons.more, contentDescription = null, tint = glassInk(), modifier = Modifier.size(Sizes.icon))
         }
@@ -980,7 +983,18 @@ private fun MoreMenu(model: PreviewViewModel, onClimate: (() -> Unit)?) {
             val colors = MenuDefaults.itemColors(textColor = Palette.Ink, leadingIconColor = Palette.Ink, trailingIconColor = Palette.InkMuted)
             val groups = model.lightGroups
             val motion = LocalMotionPolicy.current
-            AnimatedContent(lighting && groups.isNotEmpty(), transitionSpec = { pageChange(motion, if (targetState) 1 else -1) }, label = "menuPage") { lights -> Column {
+            AnimatedContent(if (sounds) MenuPage.SOUNDS else if (lighting && groups.isNotEmpty()) MenuPage.LIGHTS else MenuPage.HOME,
+                transitionSpec = { pageChange(motion, if (targetState != MenuPage.HOME) 1 else -1) }, label = "menuPage") { page -> Column {
+            val lights = page == MenuPage.LIGHTS
+            if (page == MenuPage.SOUNDS) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.sound_title), fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold) },
+                    leadingIcon = { Icon(ShellIcons.back, null) },
+                    colors = colors,
+                    onClick = { sounds = false },
+                )
+                SoundRows(model.senses)
+            } else {
             if (lights) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.lighting_title), fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold) },
@@ -1012,8 +1026,7 @@ private fun MoreMenu(model: PreviewViewModel, onClimate: (() -> Unit)?) {
                 }
                 Text(stringResource(R.string.lighting_hint), color = Palette.InkMutedOnGlass,
                     style = MaterialTheme.typography.bodySmall, modifier = Modifier.widthIn(max = 280.dp).padding(16.dp))
-                return@Column
-            }
+            } else {
             Row(Modifier.fillMaxWidth().padding(horizontal = Space.s).selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
                 for (choice in HouseView.entries) {
@@ -1056,6 +1069,16 @@ private fun MoreMenu(model: PreviewViewModel, onClimate: (() -> Unit)?) {
                     onClick = { lighting = true },
                 )
             }
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.sound_title), style = MaterialTheme.typography.bodyLarge) },
+                leadingIcon = { Icon(ShellIcons.sound, null, modifier = Modifier.size(Sizes.icon)) },
+                trailingIcon = {
+                    if (model.senses.sound.choice.on) Icon(ShellIcons.chevronRight, null, modifier = Modifier.size(Sizes.iconSmall))
+                    else Text(stringResource(R.string.menu_state_off), style = MaterialTheme.typography.labelMedium, color = Palette.InkMuted)
+                },
+                colors = colors,
+                onClick = { sounds = true },
+            )
             PhotoMenuItems({ expanded = false }) { label, on, note, change -> ToggleItem(label, CostIcons.camera, on, note = note, onToggle = change) }
             // v3.56.0: everything the house does by itself (the entrance, the sway, the sun, an element opening)
             ToggleItem(
@@ -1089,7 +1112,7 @@ private fun MoreMenu(model: PreviewViewModel, onClimate: (() -> Unit)?) {
                 note = model.turntableHeldBy?.let { stringResource(turntableMessage(it)) },
             ) { model.setTurntable(!model.turntableOn) }
             ToggleItem(stringResource(R.string.menu_grid), ShellIcons.grid, model.viewer.grid, onWord = R.string.menu_grid_on, offWord = R.string.menu_grid_off) { model.setGrid(!model.viewer.grid) }
-            } }
+            } } } }
         }
     }
 }
