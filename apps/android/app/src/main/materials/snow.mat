@@ -8,9 +8,15 @@
 //   depth    = metres of snow on open ground
 //
 // The colour is a soft white whose shade is blue: snow scatters light, and what comes out where little goes in — under a
-// lip, at the foot of a wall — is the blue part of it. Its grain is a small unevenness of the surface; here and there a
-// crystal lies like a mirror and answers the sun (inside the light's own sum, so shadows and the hour put it out).
-// Crystals keep about two pixels at every distance, or they would only shimmer.
+// lip, at the foot of a wall — is the blue part of it. Its grain is a small unevenness of the surface.
+//
+// In frost it glitters (`glint`, 1418): every cell of a grid in the world has one crystal with a face of its own, and a
+// crystal lights up while it mirrors the sun into the eye. So a still picture stands still, and the smallest move of the
+// eye puts some out and others on. It is counted inside the light's own sum: a shadow, a cloud and the night put it out.
+// A crystal is drawn round and about two pixels wide at every distance, and the grid grows with the distance in two
+// steps that fade into each other: smaller ones would only shimmer.
+//
+// Rain soaks it (`soaked`): it sinks a little, goes dark and glassy in patches, and nothing glitters.
 //
 // Compiled twice (tools/compile-materials.sh): `snow` is opaque; `snowpatches` (-DPATCHES) leaves out what lies thinner
 // than a lumpy threshold, so the first snow comes in patches that grow together. It is drawn with only while there are
@@ -40,6 +46,8 @@ material {
         { type : float, name : lampRadius },
         // The look's own hand on it: at night less of the blue the moon and the sky give, or it would glow like ink.
         { type : float3, name : hue },
+        { type : float, name : glint },
+        { type : float, name : soaked },
         { type : float4, name : wave },
         { type : float4, name : waveFronts },
         { type : float3, name : waveHarm }
@@ -79,7 +87,7 @@ vertex {
         vec4 way = getCustom0() * 4.0;
         vec4 mark = getCustom1();
         float carries = mark.x * mark.x * 8.0;
-        float lies = carries * (1.0 - exp(-materialParams.depth / carries));
+        float lies = carries * (1.0 - exp(-materialParams.depth / carries)) * (1.0 - 0.24 * materialParams.soaked);
         vec4 lying = vec4(0.0, mark.y, 0.0, 0.0);
         float lift = 0.0;
 #if defined(PATCHES)
@@ -188,7 +196,8 @@ fragment {
         float light = variable_lying.y;
 
         // Wind over it, then the grain; each only while a pixel can show it.
-        vec3 slope = lumps(p.zyx * 1.35 + p.xzy * 0.4).zyx * 0.10;
+        vec4 drift = lumps(p.zyx * 1.35 + p.xzy * 0.4);
+        vec3 slope = drift.zyx * 0.10;
         float wide = 1.0 - smoothstep(0.02, 0.07, pixel);
         float fine = 1.0 - smoothstep(0.004, 0.016, pixel);
         if (wide > 0.0) slope += lumps(p * 7.0).xyz * 0.075 * wide;
@@ -214,9 +223,12 @@ fragment {
             }
         }
 #endif
-        material.roughness = 0.9;
+        // Water fills it from below: glassy and dark where it lies lowest.
+        float slush = materialParams.soaked * smoothstep(0.75, 0.25, drift.w);
+        material.baseColor.rgb *= mix(vec3(1.0), vec3(0.66, 0.63, 0.60), materialParams.soaked) * mix(vec3(1.0), vec3(0.60, 0.62, 0.63), slush);
+        material.roughness = mix(0.9, mix(0.55, 0.20, slush), materialParams.soaked);
         material.metallic = 0.0;
-        material.reflectance = 0.25;
+        material.reflectance = mix(0.25, 0.40, materialParams.soaked);
         material.ambientOcclusion = 0.35 + 0.65 * light;
 
         if (materialParams.lampRadius > 0.0) {
@@ -227,28 +239,58 @@ fragment {
         }
     }
 
+    // The crystal in this place's cell of [cell] metres, if it mirrors now. [undo] takes metres of the grid to pixels.
+    vec3 crystal(highp vec2 q, highp float cell, mat2 undo, vec3 h) {
+        highp vec2 at = floor(q / cell);
+        // Its face: any direction of the upper half, most of them near the level.
+        float up = chance(at + 43.0);
+        up = 1.0 - 0.86 * up * up;
+        float turn = chance(at + 91.0) * 6.2832;
+        float across = sqrt(1.0 - up * up);
+        float mirror = smoothstep(0.9830, 0.9975, dot(vec3(cos(turn) * across, up, sin(turn) * across), h));
+        if (mirror <= 0.0) return vec3(0.0);
+        float some = chance(at + 7.0);
+        highp vec2 middle = (at + 0.3 + 0.4 * vec2(some, up)) * cell;
+        // A few are large and bright, most are dust.
+        float size = 0.80 + 1.05 * some * some * some;
+        float disc = 1.0 - smoothstep(size - 0.55, size + 0.55, length(undo * vec2(q - middle)));
+        // Ice splits the light a little.
+        vec3 split = 0.86 + 0.14 * cos(turn + vec3(0.0, 2.1, 4.2));
+        return split * (mirror * disc * (1.6 + 11.0 * some * some));
+    }
+
     // Light goes into snow and comes out beside where it went in: a face turned from the sun stays lighter than a stone
-    // would, and bluer. No sheen; only the crystals mirror the sun, a few, each with a face of its own.
+    // would, and bluer. No sheen on dry snow; only the crystals mirror the sun, each with a face of its own.
     vec3 surfaceShading(const MaterialInputs materialInputs, const ShadingData shadingData, const LightData lightData) {
         // Nothing at all where the face turns away: the engine asks for no shadow there, and a line would be drawn.
         float straight = max(dot(getWorldNormalVector(), lightData.l), 0.0);
         float soft = straight * (1.34 - 0.34 * straight);
-        vec3 lit = mix(vec3(0.74, 0.88, 1.0), vec3(0.98, 0.985, 1.0), smoothstep(0.0, 0.5, soft)) * materialParams.hue * (soft * 0.355);
+        vec3 lit = mix(vec3(0.74, 0.88, 1.0), vec3(0.925, 0.985, 1.085), smoothstep(0.0, 0.5, soft)) * materialParams.hue * (soft * 0.40);
+        lit *= mix(vec3(1.0), vec3(0.58, 0.57, 0.56), materialParams.soaked);
 
         highp vec3 p = getUserWorldPosition();
         highp vec2 q = p.xz + p.y * vec2(0.31, 0.37);
-        float pixel = max(length(fwidth(q)), 1e-5);
-        // The size of a crystal's cell goes in steps of two with the distance.
-        highp float cell = 0.006 * exp2(ceil(max(log2(pixel * 2.2 / 0.006), 0.0)));
-        highp vec2 at = floor(q / cell);
-        if (straight > 0.0 && chance(at + 7.0) > 0.93) {
-            float turn = chance(at + 91.0) * 6.2832;
-            float tip = chance(at + 43.0) * 0.8;
-            vec3 face = normalize(vec3(cos(turn) * tip, 1.0, sin(turn) * tip));
-            float mirror = smoothstep(0.985, 0.999, dot(face, normalize(getWorldViewVector() + lightData.l)));
-            float inside = 1.0 - smoothstep(0.12, 0.42, length(q / cell - at - 0.5));
-            lit += vec3(1.0, 0.98, 0.94) * (mirror * inside * 1.1);
+        highp vec2 dx = dFdx(q);
+        highp vec2 dy = dFdy(q);
+        vec3 h = normalize(getWorldViewVector() + lightData.l);
+        if (materialParams.glint > 0.0 && straight > 0.0) {
+            highp float pixel = max(sqrt(dot(dx, dx) + dot(dy, dy)), 1e-5);
+            highp float turned = dx.x * dy.y - dx.y * dy.x;
+            float far = 1.0 - smoothstep(0.03, 0.09, pixel);
+            if (far > 0.0 && abs(turned) > 1e-12) {
+                mat2 undo = mat2(dy.y, -dx.y, -dy.x, dx.x) * (1.0 / turned);
+                float level = max(log2(pixel * 2.4 / 0.004), 0.0);
+                float whole = floor(level);
+                float next = level - whole;
+                highp float cell = 0.004 * exp2(whole);
+                vec3 sparks = crystal(q, cell, undo, h) * (1.0 - next) + crystal(q, 2.0 * cell, undo, h) * next;
+                lit += sparks * (materialParams.glint * far * (0.35 + 0.65 * smoothstep(0.05, 0.5, straight)));
+            }
         }
+        // Water on the wet of it.
+        float sheen = max(dot(getWorldNormalVector(), h), 0.0);
+        sheen *= sheen; sheen *= sheen; sheen *= sheen; sheen *= sheen; sheen *= sheen;
+        lit += vec3(sheen * 0.55 * materialParams.soaked);
         return lit * lightData.colorIntensity.rgb * (lightData.colorIntensity.w * lightData.attenuation * lightData.visibility);
     }
 }

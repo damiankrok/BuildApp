@@ -15,13 +15,13 @@ import kotlin.math.hypot
 /**
  * The island's surroundings in the cinematic look: the opaque cloud deck and the rocks standing in it, out to the
  * mountains on the horizon (world geometry, `sea.mat`, `rock.mat` and `leaves.mat`, placed by one transform), and the
- * Moon (`atmosphere.mat`). Static buffers, uploaded once; a plot change is a transform, a change of light a handful of
+ * Moon (`atmosphere.mat`), with the weather's own share of the sky ([Heaven]). Static buffers, uploaded once; a plot change is a transform, a change of light a handful of
  * parameters, the creep of the clouds one parameter per 50 ms of the house's clock. Nothing here faces the camera
  * except the Moon, which lives in the sky.
  */
 internal class Atmosphere(
     private val engine: Engine, private val scene: Scene, air: Material, sea: Material, stone: Material, leaf: Material,
-    pictures: WorldPictures,
+    pictures: WorldPictures, load: (String) -> Material,
 ) {
     private val cloud: MaterialInstance = sea.createInstance()
     private val rock: MaterialInstance = stone.createInstance()
@@ -30,6 +30,7 @@ internal class Atmosphere(
     private val rocks = WorldPart(engine, scene, SeaBuffers.massifs, rock)
     private val woods = WorldPart(engine, scene, SeaBuffers.woods, wood)
 
+    private val heaven = Heaven(engine, scene, pictures, load)
     private val instance = air.createInstance()
     private val moonEntity = EntityManager.get().create()
     private val moonVertices = VertexBuffer.Builder().vertexCount(6).bufferCount(1)
@@ -75,6 +76,7 @@ internal class Atmosphere(
             placed = null
             deck.show { false }; rocks.show { false }; woods.show { false }
             showMoon(false)
+            heaven.hide()
             return true
         }
         if (placed !== garden) {
@@ -118,12 +120,14 @@ internal class Atmosphere(
             }
             showMoon(moon != null)
             sky = weather
+            now?.let { l -> deckTop?.let { heaven.show(weather, l, it, radius) } }
             changed = true
         }
         val drift = IslandSky.wind(clock)
         if (drift != wind) {
             wind = drift
             cloud.setParameter("wind", drift)
+            heaven.drift(drift)
             changed = true
         }
         return changed
@@ -136,6 +140,7 @@ internal class Atmosphere(
     }
 
     fun destroy() {
+        heaven.destroy()
         deck.destroy()
         rocks.destroy()
         woods.destroy()

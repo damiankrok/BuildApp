@@ -46,9 +46,9 @@ internal object FallingSky {
             // Three depths: small and slow far away, a few large soft ones close to the eye. Each sways on its own.
             val near = if (i % 13 == 0) 1f else if (i % 4 == 0) 0.45f else 0f
             val speed = (0.05f + 0.10f * near) * (0.8f + (i % 7) * 0.07f) * (0.75f + 0.5f * strength)
-            val y = (i * 0.414214f + t * speed) % 1f
+            val y = (i * 0.7548777f + t * speed) % 1f
             val sway = sin(t * (0.5f + i % 5 * 0.11f) + i * 1.7f) * (0.008f + 0.02f * near)
-            out.x = (i * 0.618034f + 1f - y * slant + sway) % 1f
+            out.x = (i * 0.5698403f + 1f - y * slant + sway) % 1f
             out.y = y
             out.size = 0.7f + i % 4 * 0.3f + 2.4f * near * (0.6f + 0.5f * strength)
             out.streak = 0f
@@ -57,8 +57,8 @@ internal object FallingSky {
         } else {
             val near = if (i % 9 == 0) 1f else 0f
             val speed = (0.75f + i % 7 * 0.07f) * (0.7f + 0.35f * strength) * (1f + 0.25f * near)
-            val y = (i * 0.414214f + t * speed) % 1f
-            out.x = (i * 0.618034f + 1f - y * slant) % 1f
+            val y = (i * 0.7548777f + t * speed) % 1f
+            out.x = (i * 0.5698403f + 1f - y * slant) % 1f
             out.y = y
             out.size = 0.35f + 0.2f * near
             out.streak = (6f + 8f * strength) * (1f + 0.6f * near)
@@ -69,5 +69,5 @@ internal object FallingSky {
     }
 
     /** Dark nearly all of a turn, bright for a moment of it. */
-    private fun flash(turn: Float): Float = ((sin(turn) - 0.9f) / 0.1f).coerceAtLeast(0f)
+    private fun flash(turn: Float): Float = ((sin(turn) - 0.94f) / 0.06f).coerceAtLeast(0f)
 }

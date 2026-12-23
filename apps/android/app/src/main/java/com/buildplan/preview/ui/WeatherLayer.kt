@@ -74,7 +74,7 @@ private fun DrawScope.drawFlake(s: FallingSky.Speck, sunlit: Float, dark: Float)
     if (soft) drawCircle(body.copy(alpha = 0.20f), r * 1.55f, at)
     drawCircle(body.copy(alpha = (if (soft) 0.48f else 0.70f) + 0.24f * sunlit), r, at)
     if (s.flash > 0f) {
-        val ray = r * (1.6f + 1.5f * s.flash)
+        val ray = r * (1.4f + 1.1f * s.flash)
         val bright = Color.White.copy(alpha = 0.9f * s.flash)
         drawCircle(bright, r * 1.1f, at)
         drawLine(bright, at - Offset(ray, 0f), at + Offset(ray, 0f), 0.5.dp.toPx(), StrokeCap.Round)

@@ -1,0 +1,55 @@
+// The rainbow: a ring round the point opposite the sun, where falling drops send its light back, 42 degrees wide and a
+// fainter one, turned inside out, at 51. A band of triangles that carries nothing but its place on the ring; it stands
+// behind the house, before the mountains and the clouds below, and only adds light to them.
+material {
+    name : bow,
+    shadingModel : unlit,
+    blending : add,
+    culling : none,
+    depthWrite : false,
+    requires : [ uv0 ],
+    flipUV : false,
+    variables : [ ray ],
+    parameters : [
+        // Away from the sun.
+        { type : float3, name : axis },
+        // The middle of the island and how far beyond it the ring is drawn, metres.
+        { type : float4, name : island },
+        { type : float3, name : light }
+    ]
+}
+vertex {
+    void materialVertex(inout MaterialVertexInputs material) {
+        // uv0.x: the way round, of a whole turn; uv0.y: 0 the inner rim, 1 the outer.
+        float turn = material.uv0.x * 6.2831853;
+        float open = mix(0.55, 0.96, material.uv0.y);
+        highp vec3 axis = materialParams.axis;
+        highp vec3 side = normalize(cross(axis, vec3(0.0, 1.0, 0.0)));
+        highp vec3 up = cross(side, axis);
+        highp vec3 way = axis * cos(open) + (side * cos(turn) + up * sin(turn)) * sin(open);
+        highp vec3 eye = getWorldFromViewMatrix()[3].xyz;
+        highp vec3 origin = material.worldPosition.xyz - getPosition().xyz + materialParams.island.xyz;
+        material.worldPosition.xyz = eye + way * (length(eye - origin) + materialParams.island.w);
+        material.ray = vec4(way, 0.0);
+    }
+}
+fragment {
+    // Red outside, violet inside, each colour a soft band of its own over [at], 0..1.
+    vec3 spectrum(float at) {
+        vec3 x = (vec3(at) - vec3(0.80, 0.53, 0.24)) / vec3(0.21, 0.20, 0.20);
+        vec3 c = exp(-x * x);
+        c.r += 0.35 * exp(-pow((at - 0.06) / 0.10, 2.0));
+        return c;
+    }
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        vec3 d = normalize(variable_ray.xyz);
+        float open = degrees(acos(clamp(dot(d, materialParams.axis), -1.0, 1.0)));
+        vec3 c = spectrum((open - 39.6) / 3.4) + 0.28 * spectrum((54.6 - open) / 4.6);
+        // Inside the bow the same drops send back a little of all of it.
+        c += 0.10 * smoothstep(31.5, 40.5, open) * (1.0 - smoothstep(40.5, 42.0, open));
+        // It pales towards the ground: less and less rain lies along the way.
+        float a = smoothstep(-0.62, 0.05, d.y);
+        material.baseColor = vec4(materialParams.light * c * a, 0.0);
+    }
+}
