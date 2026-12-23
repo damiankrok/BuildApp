@@ -357,6 +357,9 @@ The house is edited where it stands, the way the fence is: touch a thing, its ha
 ### Sheets over the house
 Opaque `Sheet` with 26 dp top corners on a scrim, no drag pill: the house menu where there is no house pill (a house that failed to load; over an open house the menu is the house list above), the full tools sheet, the source sheet, the developer gallery.
 
+### Photos under the plaster (1418)
+The held element's glass carries one row, "Zdjęcia": two 48 dp actions (camera, picture) and, once there are any, 68 dp thumbnails; a small corners mark on a thumbnail means it can be measured on. An open photo is a page of its own on the opaque `Ground`, never glass: the picture, and under it (beside it on a phone on its side) the words of the last touch — two large figures, "42 cm / od lewego rogu", "110 cm / od podłogi", then the nearest opening, the nearest drawn line, and always the likely error with "Nie zastępuje wykrywacza przewodów". The room for those words is kept before the first touch, so the photo never moves under the finger. Mint is the measure and the marks; each kind of cable has its own colour and its word beside it. Aiming goes through a lens above the finger (58 dp, 2.8×). Badges on the house stand only while asked for. "Prześwietl" settles the house under a 62 % scrim and brings the straightened photo up on its wall over 900 ms; it is drawn by Compose over the 3D from the wall's projected corners and redrawn only when the camera moves.
+
 ## Do's and Don'ts
 
 ### Do:
