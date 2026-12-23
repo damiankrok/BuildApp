@@ -767,7 +767,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
             }
         }
 
-        if (housePhotos != null && photosShown == null && statistics == null && sheet == null && !context.costsOverlay && !climateShown) PhotoPins(model, housePhotos)
+        if (housePhotos != null && photosShown == null && !houseEditing && statistics == null && sheet == null && !context.costsOverlay && !climateShown) PhotoPins(model, housePhotos)
         ElementPanelHost(
             model, scene, open = elementOpen,
             area = Rect(chromeLeft + margin, topInset + with(windowDensity) { Space.s.toPx() }, constraints.maxWidth - chromeRight - margin, constraints.maxHeight - chromeBottom - margin),
