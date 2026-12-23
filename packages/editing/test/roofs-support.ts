@@ -49,7 +49,7 @@ const known = (m: Model): { errors: Set<string>; bare: Set<string> } => {
 }
 
 /** Every result compiled (minutes), or only those at a limit, of an action or an addition: what lies between, and a colour, compiles as they do. */
-const ALL = process.env.BUILDAPP_EDIT_SWEEP === 'full'
+export const ALL = process.env.BUILDAPP_EDIT_SWEEP === 'full'
 
 /** What is wrong with an edited house that was not wrong before; null when it is as whole as it was. */
 export function faultOf(before: Model, after: Model, compiled = true): string | null {

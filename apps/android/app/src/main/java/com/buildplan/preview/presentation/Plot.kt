@@ -247,14 +247,14 @@ internal data class Plot(
                 else -> Plot(shape, m.west + 3, m.east + 3, m.rear + 4, m.front + 4)
             }
         }
-        /** Finish grade, just below the ground-level threshold. Never infer it from a basement. */
+        /** Finish grade, just below the ground-level threshold. Never infer it from a basement, nor from the foot of a post added since. */
         fun grade(scene: ModelScene): Double {
             val ground = scene.objects.filter { it.hasGeometry && it.levelId == scene.groundLevelId }
             val floor = ground.filter { it.kind == "room" }.map { it.bounds.max.y }.sorted()
             val slab = ground.filter { o -> o.parts.any { it.part == GeometryPart.SLAB } }.maxByOrNull {
                 it.bounds.size.x * it.bounds.size.z
             }?.bounds?.max?.y
-            val y = floor.getOrNull(floor.size / 2)?.minus(0.02) ?: slab ?: return GroundFootprint.of(scene.bounds).sheetY
+            val y = floor.getOrNull(floor.size / 2)?.minus(0.02) ?: slab ?: return GroundFootprint.of(scene.site).sheetY
             return y - 0.045
         }
 
