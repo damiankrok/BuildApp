@@ -74,6 +74,8 @@ class ScenePresentation private constructor(
                 Triple(lamps, joins, RoomIrradiance.bake(scene, lamps, joins))
             }
             val rest = aside { Small(scene) }
+            // The ground's two pictures are painted once for the whole run of the app; the first house waits for them last.
+            val pictures = aside { GroundTextures.warm() }
             val plot = FenceLine(scene).decode(savedPlot)
             val scenery = Scenery.of(scene, plot)
             val garden = Garden.build(scene, plot, scenery, PlantBed.decode(savedPlants))
@@ -88,6 +90,7 @@ class ScenePresentation private constructor(
             val (lamps, joins, rooms) = lighting.result()
             onStep(72)
             val small = rest.result()
+            pictures.result()
             return ScenePresentation(edges, covers, scenery, small.contact, small.services, lamps, joins, rooms, garden, small.details, exterior,
                 facade, (System.nanoTime() - started) / 1_000_000, small.motions, small.bands, small.pieces, stages)
         }
@@ -102,15 +105,17 @@ class ScenePresentation private constructor(
             val details = SeasonalDetails(scene)
         }
 
-        private fun <T> aside(work: () -> T): java.util.concurrent.ForkJoinTask<T> = java.util.concurrent.ForkJoinPool.commonPool().submit(java.util.concurrent.Callable { work() })
-
-        /** Its own error if it failed, as if it had been done here. A task nobody has begun yet is done by whoever asks for it. */
-        private fun <T> java.util.concurrent.ForkJoinTask<T>.result(): T = try {
-            get()
-        } catch (e: java.util.concurrent.ExecutionException) {
-            throw e.cause?.let { (it as? RuntimeException)?.cause ?: it } ?: e
-        }
     }
+}
+
+/** [work] beside the caller's own, on the threads such work shares. */
+internal fun <T> aside(work: () -> T): java.util.concurrent.ForkJoinTask<T> = java.util.concurrent.ForkJoinPool.commonPool().submit(java.util.concurrent.Callable { work() })
+
+/** Its own error if it failed, as if it had been done here. A task nobody has begun yet is done by whoever asks for it. */
+internal fun <T> java.util.concurrent.ForkJoinTask<T>.result(): T = try {
+    get()
+} catch (e: java.util.concurrent.ExecutionException) {
+    throw e.cause?.let { (it as? RuntimeException)?.cause ?: it } ?: e
 }
 
 /** Counts that say whether the overlays keep a phone comfortable. */

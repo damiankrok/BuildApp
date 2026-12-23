@@ -159,16 +159,17 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
         fun build(scene: ModelScene, spec: Plot, base: Scenery? = Scenery.of(scene, spec), saved: PlantBed? = null): Garden? {
             val result = Garden(spec, base ?: return null, ExteriorLighting.of(scene, base))
             result.layout(scene)
+            // The longest of all that follows, and it reads only what stands by now: done beside the rest.
+            val land = aside { GroundMap(scene, spec, base, result.posts, result.swing) }
             result.ground = PlantGround(scene, result)
             // What the owner planted, and what the automatic planting has left under a house that has grown, finds its place.
             (saved ?: base.planting.takeIf { scene.site != scene.bounds })?.let { result.plant(result.ground.settle(it)); result.relight(scene) }
             PlantShapes.warm(result.plants.plants)
             result.packed = Packed(result)
             result.scenery.items.forEach { item -> item.meshes.forEach { it.tangents } }
-            GroundTextures.warm()
-            result.land = GroundMap(scene, spec, base, result.posts, result.swing).also { result.fringe = Turf.fringe(it, base.groundY) }
             result.site = BuildSite.of(scene, spec, base)
             result.postField = PostField(spec, result.scenery.centreX, result.scenery.centreZ, result.posts)
+            result.land = land.result().also { result.fringe = Turf.fringe(it, base.groundY) }
             return result
         }
 
