@@ -168,7 +168,9 @@ internal class FenceLine(scene: ModelScene) {
             }
             at = best
         }
-        return Change(make(at) ?: from, i, why)
+        // What stands in the way where it stopped, not what lies further on under the finger.
+        val here = (to - at).let { v -> if (v.length < 0.05) null else wrong(at + v.normalized() * 0.05) }
+        return Change(make(at) ?: from, i, here ?: why)
     }
 
     /** Side [side] of [from] set off by [metres], outwards where positive, its neighbours keeping their own lines; as far as the rules allow. */

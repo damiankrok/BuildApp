@@ -139,7 +139,7 @@ internal class FenceWays private constructor(private val facts: Facts, val plot:
             val at = track.at(s).let { if (straight && moved == null) ahead else it }
             return Way(side, s, half, at + v * half, at - v * half, plot.away(side), s - lo, hi - s, straight)
         }
-        if (moved == null && plot.square) {
+        if (moved == null && plot.square && (taken == null || plot.gate == null)) {
             // As it always was: an opening gives way to a corner and to a wall by growing narrower.
             val v = plot.along(side)
             if (abs(v dot out) > 1e-6) return null

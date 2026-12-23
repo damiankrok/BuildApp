@@ -157,8 +157,8 @@ internal fun BoxScope.PlotEditor(model: PreviewViewModel, scene: ModelScene, ins
     LaunchedEffect(session.settled, insets, session.typing == null) { if (insets.bottom > 0 && session.typing == null) model.framePlot(session.settled, insets) }
     // The finger moves lines only. Lawn, fence and island are rebuilt once it lifts, off this thread.
     LaunchedEffect(session.settled) { model.landscape(session.settled) }
-    PlotOverlay(model, session, preview)
-    PlotPanel(model, session, measured)
+    PlotOverlay(session, preview, { model.contentInsets }) { w, h -> model.statisticsProjection(w, h) }
+    PlotPanel(session, model::choosePlotSnap, { model.endPlot(it) }, measured)
 }
 
 /** "3", "3–4": corners go by numbers, a side by the two it runs between. */
@@ -171,7 +171,7 @@ private fun handleName(plot: Plot, h: PlotHandle): String = when (h.kind) {
 }
 
 @Composable
-private fun PlotOverlay(model: PreviewViewModel, session: PlotSession, preview: FencePreview) {
+internal fun PlotOverlay(session: PlotSession, preview: FencePreview, free: () -> ContentInsets, projection: (Int, Int) -> SceneProjection) {
     val density = LocalDensity.current
     val gap = with(density) { Sizes.touch.toPx() }
     val measurer = rememberTextMeasurer(cacheSize = 64)
@@ -192,8 +192,8 @@ private fun PlotOverlay(model: PreviewViewModel, session: PlotSession, preview: 
     val typing = session.typing as? PlotNumber.Diagonal
 
     Canvas(Modifier.fillMaxSize()) {
-        val insets = model.contentInsets
-        val proj = model.statisticsProjection(size.width.roundToInt(), size.height.roundToInt())
+        val insets = free()
+        val proj = projection(size.width.roundToInt(), size.height.roundToInt())
         val mint = Color(0xff83ffe0)
         val ink = Color(0xff122935)
         val amber = Color(0xffffd27a)
@@ -316,7 +316,7 @@ private fun PlotOverlay(model: PreviewViewModel, session: PlotSession, preview: 
 }
 
 @Composable
-private fun BoxScope.PlotPanel(model: PreviewViewModel, session: PlotSession, measured: (Int) -> Unit) {
+internal fun BoxScope.PlotPanel(session: PlotSession, onSnap: (Boolean) -> Unit, onEnd: (Plot?) -> Unit, measured: (Int) -> Unit) {
     val windowHeight = LocalConfiguration.current.screenHeightDp.dp
     Box(Modifier.align(Alignment.BottomCenter).onSizeChanged { measured(it.height) }
         .navigationBarsPadding().padding(12.dp)) {
@@ -324,7 +324,7 @@ private fun BoxScope.PlotPanel(model: PreviewViewModel, session: PlotSession, me
             val typing = session.typing
             if (typing != null) PlotKeys(session, typing)
             else Column(Modifier.fillMaxWidth().heightIn(max = (windowHeight * 0.55f).coerceAtLeast(200.dp)).padding(horizontal = 14.dp, vertical = 8.dp)) {
-                PlotHead(model, session)
+                PlotHead(session, onSnap)
                 // Only the middle scrolls in a low window: the way out and the way to save are always there.
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                     Text(stringResource(session.notice ?: hint(session)), Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
@@ -334,14 +334,14 @@ private fun BoxScope.PlotPanel(model: PreviewViewModel, session: PlotSession, me
                     HandleRow(session)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { model.endPlot() }, modifier = Modifier.heightIn(min = Sizes.touch)) {
+                    TextButton(onClick = { onEnd(null) }, modifier = Modifier.heightIn(min = Sizes.touch)) {
                         Text(stringResource(R.string.plot_cancel), color = glassInk(), maxLines = 1)
                     }
                     TextButton(onClick = session::undo, enabled = session.canUndo, modifier = Modifier.heightIn(min = Sizes.touch)) {
                         Text(stringResource(R.string.plot_undo), color = if (session.canUndo) glassInk() else glassMuted().copy(alpha = 0.5f), maxLines = 1)
                     }
                     Spacer(Modifier.weight(1f))
-                    Button(onClick = { model.endPlot(session.settled) }, modifier = Modifier.heightIn(min = Sizes.touch), colors = ButtonDefaults.buttonColors(
+                    Button(onClick = { onEnd(session.settled) }, modifier = Modifier.heightIn(min = Sizes.touch), colors = ButtonDefaults.buttonColors(
                         containerColor = glassAction(), contentColor = glassOnAction())) {
                         Text(stringResource(R.string.plot_save), maxLines = 1)
                     }
@@ -359,7 +359,7 @@ private fun hint(session: PlotSession) = when {
 
 /** The name, what the plot measures now, and the magnet. */
 @Composable
-private fun PlotHead(model: PreviewViewModel, session: PlotSession) {
+private fun PlotHead(session: PlotSession, onSnap: (Boolean) -> Unit) {
     val draft = session.draft
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
@@ -368,7 +368,7 @@ private fun PlotHead(model: PreviewViewModel, session: PlotSession) {
             Text(stringResource(R.string.plot_size, draft.area, draft.area / 100, draft.perimeter), Modifier.semantics { contentDescription = spoken },
                 style = MaterialTheme.typography.bodyMedium, color = glassInk(), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        com.buildplan.preview.ui.edit.MagnetSwitch(session.snapping) { model.choosePlotSnap(it) }
+        com.buildplan.preview.ui.edit.MagnetSwitch(session.snapping) { onSnap(it) }
     }
 }
 

@@ -190,11 +190,12 @@ class PlotEditorTest {
         assertEquals(41.37, s.settled.length(0), 1e-6)
         assertEquals("the later corner moves, along the side", p.corner(0), s.settled.corner(0))
         assertEquals(p.along(0), s.settled.along(0))
+        val next = s.settled.length(1)
         assertTrue(s.type(PlotNumber.Angle(1), 97.5))
         assertEquals(97.5, s.settled.angle(1), 1e-6)
         assertEquals("what was typed holds", 41.37, s.settled.length(0), 1e-6)
         assertTrue(s.isTyped(PlotNumber.Length(0)) && s.isTyped(PlotNumber.Angle(1)))
-        assertEquals("the next side only turned", p.length(1), s.settled.length(1), 1e-5)
+        assertEquals("the next side only turned", next, s.settled.length(1), 1e-5)
         // The whole measured shape moves to stand this far from the house.
         assertTrue(s.type(PlotNumber.Setback(0), 6.25))
         assertEquals(6.25, line.clearance(s.settled, 0), 0.02)
