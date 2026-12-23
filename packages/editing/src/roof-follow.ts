@@ -16,6 +16,7 @@
  */
 import { polygonIsSimple, roofPlaneTopAt, type Roof, type RoofPlane, type Vec2, type Wall } from '@buildapp/model'
 import type { EditResult, RoofFollow, WallShift } from './editor.js'
+import { covers, type Cover } from './roof-carry.js'
 import { statePlanes } from './roof-planes.js'
 import { settleRoofs } from './roof-rework.js'
 import { recope, restateFlat, statedEdges } from './roofs.js'
@@ -160,10 +161,11 @@ function shelter(before: Model, draft: Model, net: Net, parts: ReadonlyArray<{ w
       const atEnd = L - s1 < 0.15
       if (atStart) s0 = 0
       if (atEnd) s1 = L
-      // the slope can run on at its corner only where the edge beside it runs the same way
-      if ((atStart && Math.abs(dot2(prev, n)) < 0.999) || (atEnd && Math.abs(dot2(next, n)) < 0.999)) return null
+      // at a gable the slope's side runs on with it; at a hip its corner stays and the run-on begins there
+      const [straight0, straight1] = [atStart && dot2(prev, n) > 0.999, atEnd && dot2(next, n) < -0.999]
+      if ((atStart && !straight0 && dot2(prev, n) > 0.95) || (atEnd && !straight1 && dot2(next, n) < -0.95)) return null
       const [q0, q1] = [add2(e.a, u, s0), add2(e.a, u, s1)]
-      const out = [...(atStart ? [] : [e.a, q0]), add2(q0, n, need), add2(q1, n, need), ...(atEnd ? [] : [q1, e.b])]
+      const out = [...(straight0 ? [] : atStart ? [e.a] : [e.a, q0]), add2(q0, n, need), add2(q1, n, need), ...(straight1 ? [] : atEnd ? [e.b] : [q1, e.b])]
       const rest: Vec2[] = []
       for (let i = 2; i < k; i++) rest.push(ring[(e.i + i) % k])
       const boundary = tidyRing([...out, ...rest])
@@ -174,7 +176,13 @@ function shelter(before: Model, draft: Model, net: Net, parts: ReadonlyArray<{ w
   }
   const moved = new Set(parts.map((p) => p.wall))
   const high = Math.max(...planes.flatMap((p) => p.boundary.map((q) => roofPlaneTopAt(p, q.x, q.z))))
+  const list = covers(put(draft, 'roofPlanes', ...planes))
   const walls = draft.walls.flatMap((w) => {
+    // a level wall that grew out under the slope ends under it there, and is as high as it was elsewhere
+    const o = before.walls.find((x) => x.id === w.id)
+    if (o && !moved.has(w.id) && (w.topProfile ?? { kind: 'FLAT' }).kind === 'FLAT' && len2(sub2(w.end, w.start)) > len2(sub2(o.end, o.start)) + 1e-3 && pokesOut(draft, w, list)) {
+      return [{ ...w, topProfile: { kind: 'FOLLOW_ROOF_PLANES' as const, planeIds: ids } }]
+    }
     if (w.kind !== 'EXTERIOR' || !(moved.has(w.id) || !had.has(w.id)) || !under(w, planes)) return []
     if (elevationOf(draft, w.levelId) + w.baseOffset + w.height < lowest(w, planes) - 0.8) return []
     const own = w.topProfile?.kind === 'FOLLOW_ROOF_PLANES' ? w.topProfile.planeIds : []
@@ -182,6 +190,17 @@ function shelter(before: Model, draft: Model, net: Net, parts: ReadonlyArray<{ w
     return [{ ...w, height, topProfile: { kind: 'FOLLOW_ROOF_PLANES' as const, planeIds: [...new Set([...own, ...ids])] } }]
   })
   return { model: put(draft, 'walls', ...walls), ...(grown ? { planes } : {}) }
+}
+
+/** Does the wall's level top stand out through the covering somewhere along it? */
+const pokesOut = (m: Model, w: Wall, list: readonly Cover[]): boolean => {
+  const top = elevationOf(m, w.levelId) + w.baseOffset + w.height
+  for (let k = 0; k <= 20; k++) for (const c of [0.01, w.thickness - 0.01]) {
+    const p = add2(add2(w.start, sub2(w.end, w.start), 0.002 + (0.996 * k) / 20), wallNormal(w), -c)
+    const over = list.filter((x) => x.covers(p)).map((x) => x.underAt(p))
+    if (over.length > 0 && top > Math.min(...over) + 0.01) return true
+  }
+  return false
 }
 
 const lowest = (w: Wall, planes: readonly RoofPlane[]): number => {
