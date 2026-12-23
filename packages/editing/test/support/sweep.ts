@@ -42,6 +42,9 @@ function sameShape(a: CanonicalBuildingModel, b: CanonicalBuildingModel): boolea
 /** Numbers that are asked for as a way to go, not as a size: the way back is the same with the other sign. */
 const WAYS = new Set(['push', 'offsetStart', 'offsetEnd'])
 
+/** Distances that end where the place along the wall, tried already, ends. */
+const SAME_WAY = new Set(['distanceStart', 'distanceEnd', 'distanceOpening'])
+
 export function sweep(house: House, options: { kinds?: ReadonlySet<string>; own?: boolean } = {}): Sweep {
   const { model } = house
   const out: Sweep = { tallies: new Map(), wrong: [], irreversible: [], reversible: 0 }
@@ -117,7 +120,7 @@ export function sweep(house: House, options: { kinds?: ReadonlySet<string>; own?
           for (const option of nth < 2 ? (p.options ?? []) : (p.options ?? []).slice(0, 1)) attempt(`${kind} ${p.key}`, set(p.key, option), p.key !== 'headShape' && p.key !== 'module')
         } else if (p.type === 'COLOUR') {
           if (nth < 2) attempt(`${kind} ${p.key}`, set(p.key, '#123456'), true)
-        } else if (typeof p.value === 'number' && !handled.has(p.key)) {
+        } else if (typeof p.value === 'number' && !handled.has(p.key) && !SAME_WAY.has(p.key)) {
           for (const v of [p.min, p.max]) if (v !== undefined) attempt(`${kind} ${p.key}`, set(p.key, v), true)
         }
       }
