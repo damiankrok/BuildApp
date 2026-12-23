@@ -212,27 +212,32 @@ object FeatureEdges {
      * and hands each piece the faces of every side it came from.
      */
     private fun split(sides: Map<Long, List<SideFace>>, v: VertexTable): LinkedHashMap<Long, MutableList<SideFace>> {
-        val grid = HashMap<Long, MutableList<Int>>()
-        for (id in 0 until v.size) grid.getOrPut(cellKey(cell(v.x(id)), cell(v.y(id)), cell(v.z(id)))) { ArrayList() }.add(id)
+        val grid = HashMap<Long, IntList>()
+        for (id in 0 until v.size) grid.getOrPut(cellKey(cell(v.x(id)), cell(v.y(id)), cell(v.z(id)))) { IntList() }.add(id)
 
-        val pieces = LinkedHashMap<Long, MutableList<SideFace>>()
+        val pieces = LinkedHashMap<Long, MutableList<SideFace>>(sides.size * 2)
+        val inside = ArrayList<Pair<Double, Int>>()
         for ((key, sideFaces) in sides) {
             val from = (key ushr 32).toInt()
             val to = key.toInt()
-            val inside = ArrayList<Pair<Double, Int>>()
-            val x0 = cell(minOf(v.x(from), v.x(to)) - COLLINEAR_TOLERANCE)
-            val x1 = cell(maxOf(v.x(from), v.x(to)) + COLLINEAR_TOLERANCE)
-            val y0 = cell(minOf(v.y(from), v.y(to)) - COLLINEAR_TOLERANCE)
-            val y1 = cell(maxOf(v.y(from), v.y(to)) + COLLINEAR_TOLERANCE)
-            val z0 = cell(minOf(v.z(from), v.z(to)) - COLLINEAR_TOLERANCE)
-            val z1 = cell(maxOf(v.z(from), v.z(to)) + COLLINEAR_TOLERANCE)
-            for (cx in x0..x1) for (cy in y0..y1) for (cz in z0..z1) {
+            inside.clear()
+            val loX = minOf(v.x(from), v.x(to)) - COLLINEAR_TOLERANCE; val hiX = maxOf(v.x(from), v.x(to)) + COLLINEAR_TOLERANCE
+            val loY = minOf(v.y(from), v.y(to)) - COLLINEAR_TOLERANCE; val hiY = maxOf(v.y(from), v.y(to)) + COLLINEAR_TOLERANCE
+            val loZ = minOf(v.z(from), v.z(to)) - COLLINEAR_TOLERANCE; val hiZ = maxOf(v.z(from), v.z(to)) + COLLINEAR_TOLERANCE
+            for (cx in cell(loX)..cell(hiX)) for (cy in cell(loY)..cell(hiY)) for (cz in cell(loZ)..cell(hiZ)) {
                 val bucket = grid[cellKey(cx, cy, cz)] ?: continue
-                for (id in bucket) {
+                for (i in 0 until bucket.size) {
+                    val id = bucket[i]
+                    // A vertex on the side lies in the side's own box; nearly none of a cell's do.
+                    if (v.x(id) < loX || v.x(id) > hiX || v.y(id) < loY || v.y(id) > hiY || v.z(id) < loZ || v.z(id) > hiZ) continue
                     if (id == from || id == to) continue
                     val t = v.strictlyBetween(id, from, to) ?: continue
                     inside.add(t to id)
                 }
+            }
+            if (inside.isEmpty()) {
+                pieces.getOrPut(key) { ArrayList(2) }.addAll(sideFaces)
+                continue
             }
             val chain = ArrayList<Int>(inside.size + 2)
             chain.add(from)
@@ -273,6 +278,17 @@ object FeatureEdges {
     private fun cellKey(x: Int, y: Int, z: Int): Long =
         ((x.toLong() and 0x1FFFFF) shl 42) or ((y.toLong() and 0x1FFFFF) shl 21) or (z.toLong() and 0x1FFFFF)
 
+    private class IntList {
+        private var items = IntArray(16)
+        var size = 0
+            private set
+        fun add(value: Int) {
+            if (size == items.size) items = items.copyOf(size * 2)
+            items[size++] = value
+        }
+        operator fun get(i: Int) = items[i]
+    }
+
     private class Face(val objectIndex: Int, val tier: EdgeTier, val normal: DoubleArray)
 
     private class SideFace(val face: Face, val side: DoubleArray)
@@ -294,15 +310,42 @@ object FeatureEdges {
      * shared side to be recognised as one.
      */
     private class VertexTable {
-        private val ids = HashMap<Triple<Long, Long, Long>, Int>()
-        private val coords = ArrayList<Double>()
-        val size: Int get() = coords.size / 3
+        /** Open addressing over the quantised corner: a slot holds an id plus one. */
+        private var slots = IntArray(1 shl 14)
+        private var quantised = LongArray(3 * 4096)
+        private var coords = DoubleArray(3 * 4096)
+        var size = 0
+            private set
 
         fun idOf(x: Float, y: Float, z: Float): Int {
-            val key = Triple(Math.round(x * POSITION_QUANTUM), Math.round(y * POSITION_QUANTUM), Math.round(z * POSITION_QUANTUM))
-            return ids.getOrPut(key) {
-                coords.add(x.toDouble()); coords.add(y.toDouble()); coords.add(z.toDouble())
-                size - 1
+            val qx = Math.round(x * POSITION_QUANTUM); val qy = Math.round(y * POSITION_QUANTUM); val qz = Math.round(z * POSITION_QUANTUM)
+            var at = slotOf(qx, qy, qz)
+            while (slots[at] != 0) {
+                val id = slots[at] - 1
+                if (quantised[id * 3] == qx && quantised[id * 3 + 1] == qy && quantised[id * 3 + 2] == qz) return id
+                at = (at + 1) and (slots.size - 1)
+            }
+            if (size * 3 == coords.size) { coords = coords.copyOf(size * 6); quantised = quantised.copyOf(size * 6) }
+            coords[size * 3] = x.toDouble(); coords[size * 3 + 1] = y.toDouble(); coords[size * 3 + 2] = z.toDouble()
+            quantised[size * 3] = qx; quantised[size * 3 + 1] = qy; quantised[size * 3 + 2] = qz
+            slots[at] = ++size
+            if (size * 2 > slots.size) grow()
+            return size - 1
+        }
+
+        private fun slotOf(x: Long, y: Long, z: Long): Int {
+            var h = x * -0x61c8864680b583ebL + y * -0x3d4d51c2d82b14b1L + z * 0x165667b19e3779f9L
+            h = h xor (h ushr 32)
+            h *= -0x61c8864680b583ebL
+            return (h ushr 40).toInt() and (slots.size - 1)
+        }
+
+        private fun grow() {
+            slots = IntArray(slots.size * 2)
+            for (id in 0 until size) {
+                var at = slotOf(quantised[id * 3], quantised[id * 3 + 1], quantised[id * 3 + 2])
+                while (slots[at] != 0) at = (at + 1) and (slots.size - 1)
+                slots[at] = id + 1
             }
         }
 

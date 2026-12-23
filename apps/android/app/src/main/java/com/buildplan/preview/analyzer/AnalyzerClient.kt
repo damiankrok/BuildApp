@@ -158,6 +158,14 @@ class AnalyzerClient(baseUrl: String, private val transport: HttpTransport, pilo
         }
     }
 
+    /** The semantic model the scene was compiled from (`/model`), for the house editor. */
+    fun downloadModel(jobId: String, maxBytes: Long): Outcome<ByteArray> = withJob(jobId) { base ->
+        call(setOf(200), { transport.get("$base/v1/analyses/$jobId/model", maxBytes) }, isScene = true) { response ->
+            if (response.body.size > maxBytes) throw ResponseTooLargeException(maxBytes)
+            response.body
+        }
+    }
+
     fun cancel(jobId: String): Outcome<CancelResponse> = withJob(jobId) { base ->
         call(setOf(200, 202), { transport.delete("$base/v1/analyses/$jobId", JSON_LIMIT) }) { response ->
             if (response.body.isEmpty()) CancelResponse(jobId, AnalysisStages.CANCELLED)

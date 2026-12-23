@@ -14,7 +14,7 @@ import kotlin.random.Random
 class PlotEditorTest {
     private val scene = TestScenes.scene(OpeningMotionTest.SHOWCASE)
     private val line = FenceLine(scene)
-    private fun session(shape: PlotShape = PlotShape.RECTANGLE) = PlotSession(line, scene.bounds, Plot.preset(scene.bounds, shape))
+    private fun session(shape: PlotShape = PlotShape.RECTANGLE) = PlotSession(line, Plot.preset(scene.bounds, shape))
 
     @Test fun aCutAPushAndTheWayBack() {
         val s = session()

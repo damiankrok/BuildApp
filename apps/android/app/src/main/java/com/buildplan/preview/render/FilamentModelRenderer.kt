@@ -122,6 +122,15 @@ class FilamentModelRenderer(
     /** The light of the island's own materials, renewed whenever the key light is set or the wandering sun turns. */
     private var worldLook: PresentationLook? = null
     private var worldLight: com.buildplan.preview.presentation.WorldLight? = null
+    private val facadeSampler = TextureSampler(TextureSampler.MinFilter.LINEAR,
+        TextureSampler.MagFilter.LINEAR, TextureSampler.WrapMode.CLAMP_TO_EDGE)
+    /** What a surface that is not the house's own has for the house's light: a material wants every picture it names. */
+    private val unlit: Texture = lightTexture(1, 1, ByteArray(4)).also { t ->
+        for (m in listOf(opaqueMaterial, piecesMaterial, gardenMaterial)) {
+            m.setDefaultParameter("roomLight", t, facadeSampler)
+            m.setDefaultParameter("facadeLight", t, facadeSampler)
+        }
+    }
     private val plumeMaterial = loadMaterial("materials/plume.filamat")
     private val lineMaterial: Material = loadMaterial("materials/line.filamat")
     private val plantMaterial: Material = loadMaterial("materials/plants.filamat")
@@ -205,26 +214,45 @@ class FilamentModelRenderer(
     private var currentState: ViewerState? = null
     internal val appliedLook get() = currentState?.presentation
     private var visibleNow: Set<String> = emptySet()
-    private var roomTexture: Texture? = null
+    private var houseLight: HouseLight? = null
     private val garageFaces = mutableListOf<MaterialInstance>()
     private var roomField: RoomIrradiance? = null
     private val receivers = mutableMapOf<RoomIrradiance.Floor, MutableList<MaterialInstance>>()
     private val floorGain = mutableMapOf<RoomIrradiance.Floor, Float>()
 
-    private fun installRooms(field: RoomIrradiance?) {
-        val data = field?.cells ?: ByteArray(4)
-        val texture = Texture.Builder().width(if (field != null) RoomIrradiance.SIDE else 1)
-            .height(field?.height ?: 1).levels(1).sampler(Texture.Sampler.SAMPLER_2D)
+    /** The baked light of one version of the house: what the rooms and the facade's lamps throw on its own surfaces. */
+    private class HouseLight(val rooms: Texture, val facade: Texture)
+
+    private fun lightOf(presentation: ScenePresentation): HouseLight {
+        val field = presentation.roomField
+        val front = presentation.facadeLightmap
+        return HouseLight(
+            lightTexture(if (field != null) RoomIrradiance.SIDE else 1, field?.height ?: 1, field?.cells ?: ByteArray(4)),
+            lightTexture(if (front == null) 1 else FacadeLightmap.WIDTH, if (front == null) 1 else FacadeLightmap.HEIGHT, front?.rgba ?: ByteArray(4)),
+        )
+    }
+
+    private fun lightTexture(width: Int, height: Int, data: ByteArray): Texture {
+        val texture = Texture.Builder().width(width).height(height).levels(1).sampler(Texture.Sampler.SAMPLER_2D)
             .format(Texture.InternalFormat.RGBA8).build(engine)
         val pixels = ByteBuffer.allocateDirect(data.size)
         pixels.put(data).rewind()
         texture.setImage(engine, 0, Texture.PixelBufferDescriptor(pixels, Texture.Format.RGBA, Texture.Type.UBYTE))
-        opaqueMaterial.setDefaultParameter("roomLight", texture, facadeSampler)
-        piecesMaterial.setDefaultParameter("roomLight", texture, facadeSampler)
-        gardenMaterial.setDefaultParameter("roomLight", texture, facadeSampler)
-        roomTexture?.let { engine.destroyTexture(it) }
-        roomTexture = texture
-        roomField = field
+        return texture
+    }
+
+    /** The house's own instances take its light; the lawn and the fence, which outlive a version of it, never hold it. */
+    private fun dressIn(light: HouseLight): (MaterialInstance) -> Unit = { instance ->
+        instance.setParameter("roomLight", light.rooms, facadeSampler)
+        instance.setParameter("facadeLight", light.facade, facadeSampler)
+    }
+
+    /** Called with the instances of the house before it gone. */
+    private fun install(light: HouseLight?, presentation: ScenePresentation?) {
+        houseLight?.let { engine.destroyTexture(it.rooms); engine.destroyTexture(it.facade) }
+        houseLight = light
+        roomField = presentation?.roomField
+        bake = presentation?.facadeLightmap
     }
 
     private fun bindRooms(scene: ModelScene, entities: ModelEntities) {
@@ -518,35 +546,50 @@ class FilamentModelRenderer(
     /**
      * Upload a model. The previous one is fully released first. [prepared] is the scene's presentation when it was
      * already derived off the main thread for this very scene (MARCOWKI-UI audit PERF-01); otherwise it is derived here.
+     * Another version of the house already on the screen takes [prepareNext] and [exchange] instead.
      */
     fun setModel(scene: ModelScene, prepared: ScenePresentation? = null) {
         releaseModel()
-        uploadedScene = scene
         // Derived once, from the scene alone; a mode switch never derives anything again.
         val presentation = prepared ?: ScenePresentation.of(scene)
+        val light = lightOf(presentation)
+        install(light, presentation)
+        for (circuit in presentation.exterior.circuits) circuits[circuit] = lampsOf(circuit, presentation.exterior)
+        exterior = presentation.exterior
+        settle(scene, presentation, ModelEntities.build(engine, scene, presentation, opaqueMaterial, translucentMaterial, lineMaterial, piecesMaterial, dressIn(light)))
+        smoke = ChimneySmoke.build(engine, scene, plumeMaterial)
+        layGround(scene, presentation)
+        details = SeasonalRenderer(presentation.details, engine, filamentScene, opaqueMaterial)
+        // v3.57.0: the scenery round the house, uploaded once; a look with a ground decides whether it is in the scene
+        scenery = presentation.scenery?.let { SceneryEntities.build(engine, opaqueMaterial, it) }
+        estate = presentation.garden?.let { GardenRenderer(it, engine, filamentScene, gardenMaterial, scenery) }
+        selectionBox = LineEntity.box(engine, lineMaterial, Selection.OUTLINE)
+        diagnostics.modelUploads += 1
+    }
+
+    /** Whether [scene] is the one on the GPU: it is not uploaded again. */
+    internal fun holds(scene: ModelScene) = uploadedScene === scene
+
+    private fun lampsOf(circuit: Circuit, plan: ExteriorLighting) = ExteriorFixtures(circuit, plan.fixtures[circuit].orEmpty(), plan.strips[circuit].orEmpty())
+
+    /** Everything that works with the uploaded house itself goes over to [entities]; the first state then dresses them. */
+    private fun settle(scene: ModelScene, presentation: ScenePresentation, entities: ModelEntities) {
+        uploadedScene = scene
+        model = entities
         presentationStats = presentation.stats(scene)
         serviceRuns = presentation.wallServices
-        installRooms(presentation.roomField)
-        installFacadeLight(presentation.facadeLightmap)
-        exterior = presentation.exterior
-        for (circuit in presentation.exterior.circuits) {
-            circuits[circuit] = ExteriorFixtures(circuit, presentation.exterior.fixtures[circuit].orEmpty(),
-                presentation.exterior.strips[circuit].orEmpty())
-        }
-        model = ModelEntities.build(engine, scene, presentation, opaqueMaterial, translucentMaterial, lineMaterial, piecesMaterial)
-        bindRooms(scene, requireNotNull(model))
-        wet.open(scene, requireNotNull(model), presentation.roomField)
+        bindRooms(scene, entities)
+        wet.open(scene, entities, presentation.roomField)
         bursts.open(scene, presentation.coverByObject, com.buildplan.preview.presentation.Plot.grade(scene))
-        stageParts = BuildStages.ScenePartsOf(scene, presentation.stages, requireNotNull(model).byId)
+        stageParts = BuildStages.ScenePartsOf(scene, presentation.stages, entities.byId)
         tiles = presentation.roofCovers
         presentation.exterior.fixtures[Circuit.GARAGE]?.firstOrNull()?.let { lamp ->
             val p = lamp.mount
-            val meshes = requireNotNull(model)
             for (o in scene.objects) {
                 val b = o.bounds
                 if (p.z !in b.min.z-0.09..b.max.z+0.09 || p.x !in b.min.x-0.9..b.max.x+0.9 ||
                     p.y !in b.min.y-2.0..b.max.y+2.0) continue
-                val entity = meshes.byId[o.id] ?: continue
+                val entity = entities.byId[o.id] ?: continue
                 for ((i,part) in o.parts.withIndex()) when (part.part) {
                     GeometryPart.WALL, GeometryPart.WALL_PANEL, GeometryPart.SURFACE_REGION,
                     GeometryPart.DOOR_PANEL, GeometryPart.DOOR_LEAF, GeometryPart.ROOF_TRIM,
@@ -555,26 +598,8 @@ class FilamentModelRenderer(
                 }
             }
         }
-        rippleRoof = model?.coveredIds?.mapNotNull { scene.objectById(it) }
-            ?.maxByOrNull { it.bounds.size.x * it.bounds.size.z }
-        smoke = ChimneySmoke.build(engine, scene, plumeMaterial)
-        val footprint = GroundFootprint.of(scene.bounds)
-        grid = LineEntity.grid(engine, lineMaterial, footprint)
-        // Uploaded once with the grid; the first state's look decides whether it is in the scene.
-        ground = StaticSurface.build(engine, opaqueMaterial, footprint)
-        groundShown = false
-        // v3.57.0: the scenery round the house, uploaded once; a look with a ground decides whether it is in the scene
-        details = SeasonalRenderer(presentation.details, engine, filamentScene, opaqueMaterial)
-        scenery = presentation.scenery?.let { SceneryEntities.build(engine, opaqueMaterial, it) }
-        estate = presentation.garden?.let { GardenRenderer(it, engine, filamentScene, gardenMaterial, scenery) }
-        contact = presentation.contact?.let { ContactShadowEntity.build(engine, lineMaterial, it) }
-        contactShown = false
-        groundLines = if (scene.bounds.isEmpty) emptyList() else LineEntity.groundLines(engine, lineMaterial, scene.bounds, footprint.gridY)
-        groundLineShown = -1
-        lastCamera = null
-        selectionBox = LineEntity.box(engine, lineMaterial, Selection.OUTLINE)
-        // In the scene only while the viewer asks for it (variant C: off at the start).
-        gridShown = false
+        rippleRoof = entities.coveredIds.mapNotNull { scene.objectById(it) }.maxByOrNull { it.bounds.size.x * it.bounds.size.z }
+        // Nothing of the new house is in the scene yet, and every part of it stands at rest.
         currentState = null
         visibleNow = emptySet()
         shownNow = emptySet()
@@ -585,9 +610,166 @@ class FilamentModelRenderer(
         opennessNow = emptyMap()
         liftsNow = emptyMap()
         liftedAway = emptySet()
-        diagnostics.modelUploads += 1
-        diagnostics.renderableObjects = model?.all?.size ?: 0
+        diagnostics.renderableObjects = entities.all.size
         diagnostics.visibleObjects = 0
+    }
+
+    /** What lies under the house and is cut to its size: the grid, the sheet, the contact shadow and the ground lines. */
+    private fun layGround(scene: ModelScene, presentation: ScenePresentation) {
+        clearGround()
+        val footprint = GroundFootprint.of(scene.bounds)
+        // In the scene only while the viewer asks for it (variant C: off at the start).
+        grid = LineEntity.grid(engine, lineMaterial, footprint)
+        // Uploaded once with the grid; the first state's look decides whether it is in the scene.
+        ground = StaticSurface.build(engine, opaqueMaterial, footprint)
+        contact = presentation.contact?.let { ContactShadowEntity.build(engine, lineMaterial, it) }
+        groundLines = if (scene.bounds.isEmpty) emptyList() else LineEntity.groundLines(engine, lineMaterial, scene.bounds, footprint.gridY)
+        lastCamera = null
+    }
+
+    private fun clearGround() {
+        grid?.let { filamentScene.removeEntity(it.entity); it.destroy(engine) }
+        grid = null
+        gridShown = false
+        ground?.let { filamentScene.removeEntity(it.entity); it.destroy(engine) }
+        ground = null
+        groundShown = false
+        contact?.let { filamentScene.removeEntity(it.entity); it.destroy(engine) }
+        contact = null
+        contactShown = false
+        for (line in groundLines) {
+            filamentScene.removeEntity(line.entity)
+            line.destroy(engine)
+        }
+        groundLines = emptyList()
+        groundLineShown = -1
+    }
+
+    // -----------------------------------------------------------------------
+    // The same house, changed
+    // -----------------------------------------------------------------------
+
+    /** The next version of the house on its way to the GPU. None of it is in the scene. */
+    private inner class Incoming(val change: HouseChange) {
+        val light = lightOf(change.presentation)
+        val entities = ModelEntities.Builder(engine, change.scene, change.presentation, opaqueMaterial, translucentMaterial, lineMaterial, piecesMaterial,
+            dressIn(light), requireNotNull(model), change)
+        var scenery: SceneryEntities? = null
+        var estate: GardenRenderer? = null
+        private var yard = 0
+
+        /** The next piece; false when all of it is there. */
+        fun step(): Boolean {
+            if (entities.step()) return true
+            if (change.sameYard) return false
+            val lot = change.presentation.garden
+            when (yard++) {
+                0 -> scenery = change.presentation.scenery?.let { SceneryEntities.build(engine, opaqueMaterial, it) }
+                1 -> estate = lot?.let { it.built = true; GardenRenderer(it, engine, filamentScene, gardenMaterial, scenery) }
+                else -> return false
+            }
+            return true
+        }
+
+        fun drop() {
+            entities.drop()
+            scenery?.destroy(engine, filamentScene)
+            estate?.destroy()
+            engine.destroyTexture(light.rooms)
+            engine.destroyTexture(light.facade)
+        }
+    }
+
+    private var incoming: Incoming? = null
+    private var preparedSince = 0L
+
+    /**
+     * Put another version of the house on the GPU, for no longer than [budgetNs] a call, while the one in the scene is
+     * drawn. True once all of it is there and [exchange] may follow. A newer version asked for meanwhile takes over.
+     */
+    internal fun prepareNext(change: HouseChange, budgetNs: Long): Boolean {
+        if (uploadedScene !== change.from || model == null) return false
+        val next = incoming?.takeIf { it.change === change } ?: run { forgetNext(); preparedSince = System.nanoTime(); Incoming(change).also { incoming = it } }
+        val until = System.nanoTime() + budgetNs
+        while (next.step()) if (System.nanoTime() >= until) return false
+        return true
+    }
+
+    /** The version being prepared is not wanted any more. */
+    internal fun forgetNext() {
+        incoming?.drop()
+        incoming = null
+    }
+
+    /**
+     * The prepared version in place of the one in the scene, all of it between two frames. The world, the plot, the
+     * snow, the wet, the light and the camera stay; [setState] and its companions, called for this frame as for every
+     * other, then put the new house where the old one was. The old one's meshes that the new one does not draw with go.
+     */
+    internal fun exchange() {
+        val next = incoming ?: return
+        val began = System.nanoTime()
+        incoming = null
+        val old = model ?: return next.drop()
+        val change = next.change
+        stages.undress()
+        dropServices()
+        for (e in overlaysNow) filamentScene.removeEntity(e)
+        for (e in old.allEntities) filamentScene.removeEntity(e)
+        old.destroy(engine)
+        garageFaces.clear()
+        receivers.clear()
+        floorGain.clear()
+        rippleLit = false
+        wavingRoof = null
+        rippleAt = RoofRipple.REST
+        install(next.light, change.presentation)
+        for (circuit in circuits.keys.toList()) if (circuit !in change.sameLamps) circuits.remove(circuit)?.destroy(engine, filamentScene)
+        for (circuit in change.presentation.exterior.circuits) if (circuit !in circuits)
+            circuits[circuit] = lampsOf(circuit, change.presentation.exterior).also { it.adjust(engine, lampLevels); it.tint(engine, tint) }
+        exterior = change.presentation.exterior
+        settle(change.scene, change.presentation, next.entities.finish())
+        snow.follow(change)
+        snowKey = null
+        snowView = null
+        if (!change.sameFlues) {
+            smoke?.destroy(engine, filamentScene)
+            smoke = ChimneySmoke.build(engine, change.scene, plumeMaterial)
+        }
+        if (!change.sameDetails) {
+            details?.destroy()
+            details = SeasonalRenderer(change.presentation.details, engine, filamentScene, opaqueMaterial)
+        }
+        if (!change.sameBox || contact != null || change.presentation.contact != null) layGround(change.scene, change.presentation)
+        if (change.sameYard) {
+            change.presentation.scenery?.let { scenery?.adopt(it) }
+            change.presentation.garden?.let { estate?.adopt(it) }
+        } else {
+            snow.forgetLamps()
+            next.estate?.let { new -> estate?.let(new::standAs) }
+            scenery?.destroy(engine, filamentScene)
+            estate?.destroy()
+            scenery = next.scenery?.also { it.walkOn(snow.depth, snow::share) }
+            estate = next.estate
+            gardenShown = false
+        }
+        lastCamera = null
+        diagnostics.modelSwaps += 1
+        diagnostics.meshesKept = change.sameMesh.size
+        diagnostics.exchangeMillis = (System.nanoTime() - began) / 1_000_000
+        diagnostics.swapMillis = (System.nanoTime() - preparedSince) / 1_000_000
+        android.util.Log.i(RenderDiagnostics.TAG, "house changed: ${change.sameMesh.size} of ${change.scene.renderableObjectIds.size} meshes kept, " +
+            "${change.touched.size} parts new, ${diagnostics.swapMillis} ms to the GPU, ${diagnostics.exchangeMillis} ms in its frame")
+    }
+
+    private fun dropServices() {
+        for (mesh in serviceMeshes.values.flatten()) {
+            filamentScene.removeEntity(mesh.entity)
+            mesh.destroy(engine)
+        }
+        serviceLevel = null
+        serviceRuns = emptyMap()
+        serviceMeshes.clear()
     }
 
     /**
@@ -808,26 +990,6 @@ class FilamentModelRenderer(
     private var lookHasGround = false
     private var exterior: ExteriorLighting? = null
     private var bake: FacadeLightmap? = null
-    private var facadeTexture: Texture? = null
-    private val facadeSampler = TextureSampler(TextureSampler.MinFilter.LINEAR,
-        TextureSampler.MagFilter.LINEAR, TextureSampler.WrapMode.CLAMP_TO_EDGE)
-
-    /** Called with the old model released and before creating the first instance for the new model. */
-    private fun installFacadeLight(field: FacadeLightmap?) {
-        val data = field?.rgba ?: ByteArray(4)
-        val texture = Texture.Builder().width(if (field == null) 1 else FacadeLightmap.WIDTH)
-            .height(if (field == null) 1 else FacadeLightmap.HEIGHT).levels(1)
-            .sampler(Texture.Sampler.SAMPLER_2D).format(Texture.InternalFormat.RGBA8).build(engine)
-        val pixels = ByteBuffer.allocateDirect(data.size)
-        pixels.put(data).rewind()
-        texture.setImage(engine, 0, Texture.PixelBufferDescriptor(pixels, Texture.Format.RGBA, Texture.Type.UBYTE))
-        opaqueMaterial.setDefaultParameter("facadeLight", texture, facadeSampler)
-        piecesMaterial.setDefaultParameter("facadeLight", texture, facadeSampler)
-        gardenMaterial.setDefaultParameter("facadeLight", texture, facadeSampler)
-        facadeTexture?.let { engine.destroyTexture(it) }
-        facadeTexture = texture
-        bake = field
-    }
 
     private val circuits = mutableMapOf<Circuit, ExteriorFixtures>()
     private var switchedOff = emptySet<Circuit>()
@@ -878,7 +1040,7 @@ class FilamentModelRenderer(
                     instance.setParameter("facadeProjection", b.min.x.toFloat(), b.min.y.toFloat(),
                         (1 / b.size.x).toFloat(), (1 / b.size.y).toFloat())
                     instance.setParameter("facadeDepth", field.frontZ, field.rearZ)
-                    instance.setParameter("facadeLight", requireNotNull(facadeTexture), facadeSampler)
+                    instance.setParameter("facadeLight", requireNotNull(houseLight).facade, facadeSampler)
                 }
             }
         }
@@ -984,7 +1146,7 @@ class FilamentModelRenderer(
         val aerial = island != null && !editing
         if (aerial != aerialVolume) lastCamera = null
         aerialVolume = aerial
-        val radius = uploadedScene?.bounds?.radius ?: 1.0
+        val radius = uploadedScene?.site?.radius ?: 1.0
         val light = worldLight ?: worldLook?.let {
             val sun = if (sunShadows) com.buildplan.preview.presentation.SunDrift.rotated(it.sunDirection, sunDriftDeg) else it.sunDirection
             com.buildplan.preview.presentation.WorldLight.of(it, sun, white).also { l -> worldLight = l }
@@ -1502,6 +1664,7 @@ class FilamentModelRenderer(
     // -----------------------------------------------------------------------
 
     private fun releaseModel() {
+        forgetNext()
         wet.release()
         bursts.release()
         shownWet = -1f
@@ -1534,13 +1697,7 @@ class FilamentModelRenderer(
         floorGain.clear()
         roomField = null
         litRooms = false
-        for (mesh in serviceMeshes.values.flatten()) {
-            filamentScene.removeEntity(mesh.entity)
-            mesh.destroy(engine)
-        }
-        serviceLevel = null
-        serviceRuns = emptyMap()
-        serviceMeshes.clear()
+        dropServices()
         atmosphere?.destroy()
         atmosphere = null
         islandRock.destroy()
@@ -1554,12 +1711,7 @@ class FilamentModelRenderer(
         uploadedScene = null
         presentationStats = null
         overlaysNow = emptySet()
-        grid?.let { filamentScene.removeEntity(it.entity); it.destroy(engine) }
-        grid = null
-        gridShown = false
-        ground?.let { filamentScene.removeEntity(it.entity); it.destroy(engine) }
-        ground = null
-        groundShown = false
+        clearGround()
         scenery?.destroy(engine, filamentScene)
         scenery = null
         plants.clear()
@@ -1568,15 +1720,6 @@ class FilamentModelRenderer(
         sceneryShown = false
         estate?.destroy()
         estate = null
-        contact?.let { filamentScene.removeEntity(it.entity); it.destroy(engine) }
-        contact = null
-        contactShown = false
-        for (line in groundLines) {
-            filamentScene.removeEntity(line.entity)
-            line.destroy(engine)
-        }
-        groundLines = emptyList()
-        groundLineShown = -1
         selectionBox?.let { filamentScene.removeEntity(it.entity); it.destroy(engine) }
         selectionBox = null
         visibleNow = emptySet()
@@ -1625,11 +1768,8 @@ class FilamentModelRenderer(
         engine.destroyMaterial(plantMaterial)
         engine.destroyMaterial(lineMaterial)
         wet.destroy()
-        facadeTexture?.let { engine.destroyTexture(it) }
-        facadeTexture = null
-        roomTexture?.let { engine.destroyTexture(it) }
-        roomTexture = null
-        bake = null
+        install(null, null)
+        engine.destroyTexture(unlit)
         engine.destroyView(view)
         engine.destroyColorGrading(colorGrading)
         engine.destroyScene(filamentScene)
@@ -1699,14 +1839,14 @@ sealed interface PickOutcome {
  * had. The second instance is made the first time a see-through look is
  * applied and kept for the next one.
  */
-class ObjectEntity(
+class ObjectEntity internal constructor(
     val objectId: String,
     /** Opaque parts, or null when the object has none. */
     val opaque: Int?,
     /** Translucent parts, or null when the object has none. */
     val translucent: Int?,
-    val vertexBuffer: VertexBuffer,
-    val indexBuffer: IndexBuffer,
+    /** The buffers, which another version of the house may be drawing with as well. */
+    internal val mesh: Lease<MeshBuffers>,
     /** One per part, in the object's part order. */
     val instances: List<MaterialInstance>,
     /** Per part, its primitive index inside the renderable that draws it. */
@@ -1857,8 +1997,7 @@ class ObjectEntity(
         for (it in moving) { engine.renderableManager.destroy(it); engine.transformManager.destroy(it); EntityManager.get().destroy(it) }
         cover?.let { engine.transformManager.destroy(it.entity) }
         if (root != 0) { engine.transformManager.destroy(root); EntityManager.get().destroy(root) }
-        engine.destroyVertexBuffer(vertexBuffer)
-        engine.destroyIndexBuffer(indexBuffer)
+        mesh.release()
         for (instance in instances) engine.destroyMaterialInstance(instance)
         for (instance in seeThrough) instance?.let { engine.destroyMaterialInstance(it) }
         cover?.destroy(engine)
@@ -1869,17 +2008,21 @@ class ObjectEntity(
     }
 }
 
+/** One mesh on the GPU: its vertices and the order they are drawn in. */
+internal class MeshBuffers(val vertices: VertexBuffer, val indices: IndexBuffer) {
+    fun leased(engine: Engine) = Lease(this) { engine.destroyVertexBuffer(it.vertices); engine.destroyIndexBuffer(it.indices) }
+}
+
 /**
  * v3.58.0 / v3.59.0: the timber of one roof's covering on the GPU: one renderable of two draws — the rafters and the
  * battens, each with its own instance of the `pieces` material, so each is brought in at its own moment — answering
  * with the roof's id.
  */
-class StructureEntity(val entity: Int, private val vertexBuffer: VertexBuffer, private val indexBuffer: IndexBuffer, val rafters: MaterialInstance, val battens: MaterialInstance) {
+class StructureEntity internal constructor(val entity: Int, internal val mesh: Lease<MeshBuffers>, val rafters: MaterialInstance, val battens: MaterialInstance) {
     fun destroy(engine: Engine) {
         engine.renderableManager.destroy(entity)
         engine.transformManager.destroy(entity)
-        engine.destroyVertexBuffer(vertexBuffer)
-        engine.destroyIndexBuffer(indexBuffer)
+        mesh.release()
         engine.destroyMaterialInstance(rafters)
         engine.destroyMaterialInstance(battens)
         EntityManager.get().destroy(entity)
@@ -1887,23 +2030,21 @@ class StructureEntity(val entity: Int, private val vertexBuffer: VertexBuffer, p
 }
 
 /** v3.59.0: the sheet metal that closes one roof's covering (verges, ridges) on the GPU: one renderable. */
-class FlashingEntity(val entity: Int, private val vertexBuffer: VertexBuffer, private val indexBuffer: IndexBuffer, val instance: MaterialInstance) {
+class FlashingEntity internal constructor(val entity: Int, internal val mesh: Lease<MeshBuffers>, val instance: MaterialInstance) {
     fun destroy(engine: Engine) {
         engine.renderableManager.destroy(entity)
         engine.transformManager.destroy(entity)
-        engine.destroyVertexBuffer(vertexBuffer)
-        engine.destroyIndexBuffer(indexBuffer)
+        mesh.release()
         engine.destroyMaterialInstance(instance)
         EntityManager.get().destroy(entity)
     }
 }
 
 /** A roof covering batch on the GPU: one renderable for every tile of one roof. */
-class CoverEntity(
+class CoverEntity internal constructor(
     val objectId: String,
     val entity: Int,
-    private val vertexBuffer: VertexBuffer,
-    private val indexBuffer: IndexBuffer,
+    internal val mesh: Lease<MeshBuffers>,
     val instance: MaterialInstance,
     /** v3.58.0: the timber under the tiles, drawn with them. */
     val structure: StructureEntity? = null,
@@ -1920,8 +2061,7 @@ class CoverEntity(
 
     fun destroy(engine: Engine) {
         engine.renderableManager.destroy(entity)
-        engine.destroyVertexBuffer(vertexBuffer)
-        engine.destroyIndexBuffer(indexBuffer)
+        mesh.release()
         engine.destroyMaterialInstance(instance)
         EntityManager.get().destroy(entity)
         structure?.destroy(engine)
@@ -1973,7 +2113,7 @@ class ModelEntities(
     }
 
     /** Every renderable this model uploaded: surfaces, coverings and lines. */
-    val allEntities: List<Int> =
+    val allEntities: List<Int> get() =
         all.flatMap { it.surfaces + it.cover?.entities.orEmpty() + listOfNotNull(it.cover?.structure?.entity) } +
             mergedEdges.mapNotNull { it?.entity } + objectEdges.mapNotNull { it?.entity }
 
@@ -2145,182 +2285,20 @@ class ModelEntities(
     }
 
     companion object {
-        /**
-         * Upload the whole model and its study overlays.
-         *
-         * Runs once per scene load. Each semantic object becomes one vertex
-         * buffer, one index buffer and one primitive per geometry part, so a
-         * part can carry its own material while the whole object stays a
-         * single pickable thing; its opaque and translucent primitives go to
-         * two renderables over those same buffers. Coverings and feature
-         * edges are uploaded here too and enter the scene only in a mode that
-         * draws them.
-         */
-        fun build(
-            engine: Engine,
-            scene: ModelScene,
-            presentation: ScenePresentation,
-            opaque: Material,
-            translucent: Material,
-            line: Material,
-            pieces: Material = opaque,
-        ): ModelEntities {
-            val entities = ArrayList<ObjectEntity>(scene.objects.size)
-            val byEntity = HashMap<Int, String>(scene.objects.size * 3)
-            val owners = presentation.bands
-            val bands = mutableMapOf<Int, String>()
+        /** Upload the whole model and its study overlays at once. */
+        internal fun build(
+            engine: Engine, scene: ModelScene, presentation: ScenePresentation,
+            opaque: Material, translucent: Material, line: Material, pieces: Material = opaque, dress: (MaterialInstance) -> Unit = {},
+        ): ModelEntities = Builder(engine, scene, presentation, opaque, translucent, line, pieces, dress).run { while (step()) Unit; finish() }
 
-            // Derived once per model, the same way the view model derives which elements open.
-            val motions = presentation.motions
-            for (obj in scene.objects) {
-                if (!obj.hasGeometry) continue
-                // A door, window or rooflight that opens: the parts its bundle says move are drawn by one renderable per
-                // motion group, with a transform; the rest by the still renderables. Same buffers, same instances.
-                val motion = motions[obj.id]
-                val trim = owners[obj.id].orEmpty()
-                val movingPart = BooleanArray(obj.parts.size) { it in trim || motion != null && it in motion.movingParts }
-                // v3.58.0: an element laid as pieces (a deck's boards, a terrace's slabs) says of every vertex which piece
-                // it belongs to, and its piece parts are drawn by the `pieces` material, which moves each as one
-                val pieceData = if (pieces !== opaque) presentation.pieces[obj.id] else null
-                val positions = presentation.joins.aligned[obj.id] ?: obj.positions
-                val vertexBuffer = buildVertexBuffer(engine, positions, obj.tangents, obj.vertexCount, pieceData)
-                val indexBuffer = buildIndexBuffer(engine, obj.vertexCount)
-
-                val instances = ArrayList<MaterialInstance>(obj.parts.size)
-                val pieceInstances = ArrayList<MaterialInstance>()
-                for (part in obj.parts) {
-                    val ofPieces = pieceData != null && part.part in com.buildplan.preview.presentation.Pieces.PIECE_PARTS
-                    instances.add((if (part.part.isTranslucent) translucent else if (ofPieces) pieces else opaque).createInstance().also { if (ofPieces) pieceInstances.add(it) })
-                }
-                val slots = IntArray(obj.parts.size) { -1 }
-                // v3.56.0: one transform per object, the parent of all its renderables (ObjectLift)
-                val tm = engine.transformManager
-                val root = EntityManager.get().create()
-                tm.create(root)
-                fun underRoot(entity: Int) { tm.create(entity, tm.getInstance(root), com.buildplan.preview.presentation.ObjectLift.IDENTITY) }
-
-                fun renderable(translucentParts: Boolean): Int? {
-                    val indices = obj.parts.indices.filter { obj.parts[it].part.isTranslucent == translucentParts && !movingPart[it] }
-                    if (indices.isEmpty()) return null
-                    for ((slot, i) in indices.withIndex()) slots[i] = slot
-                    val entity = EntityManager.get().create()
-                    val builder = RenderableManager.Builder(indices.size)
-                        .lightChannel(1, obj.kind == "terrace" || obj.kind == "balcony" || obj.kind == "platform")
-                        .boundingBox(boxOf(if (positions === obj.positions) obj.bounds else obj.bounds.padded(0.05)))
-                        .culling(true)
-                        .castShadows(true)
-                        .receiveShadows(true)
-                    for ((slot, i) in indices.withIndex()) {
-                        val part = obj.parts[i]
-                        builder.geometry(slot, RenderableManager.PrimitiveType.TRIANGLES, vertexBuffer, indexBuffer, part.first, part.count)
-                        builder.material(slot, instances[i])
-                        if (translucentParts) builder.blendOrder(slot, 1)
-                    }
-                    // v3.55.9 (OWNER: the balcony glass flickers and shows through at some angles): blended renderables
-                    // are sorted by their boxes' centres, so a railing's glass and the glazing behind it swapped order
-                    // as the camera turned. A railing guards the outside of the wall whose glazing it stands before,
-                    // so its glass is drawn after every pane (GlassOrder).
-                    if (translucentParts) builder.priority(GlassOrder.priorityOf(indices.map { obj.parts[it].part }))
-                    builder.build(engine, entity)
-                    underRoot(entity)
-                    byEntity[entity] = obj.id
-                    return entity
-                }
-
-                val cover = presentation.coverByObject[obj.id]?.let { batch ->
-                    buildCover(engine, batch, pieces, opaque).also { c ->
-                        byEntity[c.entity] = obj.id; underRoot(c.entity)
-                        c.structure?.let { byEntity[it.entity] = obj.id; underRoot(it.entity) }
-                        c.flashing?.let { byEntity[it.entity] = obj.id; underRoot(it.entity) }
-                    }
-                }
-                val opaqueEntity = renderable(false)
-                val translucentEntity = renderable(true)
-                // v3.58.0: a moving group is its transform (an entity under the object's root) and up to three kinds of
-                // renderable riding it — its opaque parts, its glass (a renderable of its own: glass takes the look's
-                // shadow setting and the panes' draw order, which the opaque sash must not — a sash's pane shadowing
-                // itself was the rooflight's flicker), and each handle lever with a transform of its own under it.
-                val movingEntities = ArrayList<Int>()
-                val movingGlass = ArrayList<Int>()
-                val movingRiders = ArrayList<Int>()
-                val leverEntities = ArrayList<List<Int>>()
-                val movingRenderableOf = IntArray(obj.parts.size)
-                val movingSlots = IntArray(obj.parts.size) { -1 }
-                fun rider(parts: List<Int>, parent: Int, glass: Boolean): Int {
-                    val entity = EntityManager.get().create()
-                    val builder = RenderableManager.Builder(parts.size)
-                        .boundingBox(boxOf(obj.bounds.padded(obj.bounds.radius)))
-                        .culling(true)
-                        .castShadows(true)
-                        .receiveShadows(true)
-                    for ((slot, i) in parts.withIndex()) {
-                        val part = obj.parts[i]
-                        builder.geometry(slot, RenderableManager.PrimitiveType.TRIANGLES, vertexBuffer, indexBuffer, part.first, part.count)
-                        builder.material(slot, instances[i])
-                        if (glass) builder.blendOrder(slot, 1)
-                        movingRenderableOf[i] = entity
-                        movingSlots[i] = slot
-                    }
-                    if (glass) builder.priority(GlassOrder.priorityOf(parts.map { obj.parts[it].part }))
-                    builder.build(engine, entity)
-                    if (parent == 0) underRoot(entity) else tm.create(entity, tm.getInstance(parent), com.buildplan.preview.presentation.ObjectLift.IDENTITY)
-                    byEntity[entity] = obj.id
-                    return entity
-                }
-                for ((wall, links) in trim.entries.groupBy { it.value }) {
-                    val band = rider(links.map { it.key }, 0, glass = false)
-                    bands[band] = wall
-                    byEntity[band] = wall
-                }
-                val sashPanes = ArrayList<List<MaterialInstance>>()
-                for (group in motion?.groups.orEmpty()) {
-                    val solid = group.parts.filter { !obj.parts[it].part.isTranslucent }
-                    val panes = group.parts.filter { obj.parts[it].part.isTranslucent }
-                    sashPanes.add(panes.map { instances[it] })
-                    val holder = if (solid.isNotEmpty()) rider(solid, 0, glass = false) else EntityManager.get().create().also { underRoot(it) }
-                    movingEntities.add(holder)
-                    if (panes.isNotEmpty()) rider(panes, holder, glass = true).also { movingGlass.add(it); movingRiders.add(it) }
-                    leverEntities.add(group.levers.map { lever -> rider(lever.parts.toList(), holder, glass = false).also { movingRiders.add(it) } })
-                }
-                entities.add(ObjectEntity(obj.id, opaqueEntity, translucentEntity, vertexBuffer, indexBuffer, instances, slots, cover, movingEntities, movingRenderableOf, movingSlots, root, movingRiders, movingGlass, leverEntities, pieceInstances, sashPanes))
-            }
-
-            val edges = presentation.edges
-            // Lines answer a pick with the object they outline, like its surfaces.
-            val merged = edges.merged.map { m ->
-                LineEntity.lines(engine, line, m.positions)?.also { l -> m.members.singleOrNull()?.let { byEntity[l.entity] = it } }
-            }
-            val perObject = edges.groups.map { g ->
-                LineEntity.lines(engine, line, g.positions)?.also { l -> byEntity[l.entity] = g.objectId }
-            }
-
-            val model = ModelEntities(entities, byEntity, translucent, edges, merged, perObject, motions)
-            for ((band, id) in bands) {
-                val wall = model.byId.getValue(id)
-                val transforms = engine.transformManager
-                transforms.setParent(transforms.getInstance(band), transforms.getInstance(wall.root))
-                wall.addFacade(band)
-                model.facadeEntities.add(band)
-            }
-            // The first `setState` gives every surface the look actually shown, before any of them enters the scene.
-            return model
-        }
-
-        private fun buildCover(engine: Engine, batch: RoofCoverBatch, material: Material, timber: Material): CoverEntity {
+        private fun buildCover(engine: Engine, batch: RoofCoverBatch, material: Material, timber: Material, dress: (MaterialInstance) -> Unit, old: CoverEntity?): CoverEntity {
             // v3.58.0: every vertex says which tile it belongs to (`RoofCoverBatch.tileData`), when the material moves tiles
             val perTile = material !== timber
-            val builder = VertexBuffer.Builder()
-                .bufferCount(if (perTile) 3 else 2)
-                .vertexCount(batch.vertexCount)
-                .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, 12)
-                .attribute(VertexBuffer.VertexAttribute.TANGENTS, 1, VertexBuffer.AttributeType.FLOAT4, 0, 16)
-            if (perTile) pieceAttributes(builder, 2)
-            val vb = builder.build(engine)
-            vb.setBufferAt(engine, 0, directFloats(batch.positions))
-            vb.setBufferAt(engine, 1, directFloats(batch.tangents))
-            if (perTile) vb.setBufferAt(engine, 2, directFloats(batch.tileData))
-            val ib = indexBufferOf(engine, batch.indices)
-            val instance = material.createInstance()
+            val mesh = old?.mesh?.share()
+                ?: MeshBuffers(buildVertexBuffer(engine, batch.positions, batch.tangents, batch.vertexCount, batch.tileData.takeIf { perTile }), indexBufferOf(engine, batch.indices)).leased(engine)
+            val vb = mesh.of.vertices
+            val ib = mesh.of.indices
+            val instance = material.createInstance().also(dress)
             val entity = EntityManager.get().create()
             RenderableManager.Builder(1)
                 .boundingBox(boxOf(batch.bounds.padded(1.0)))
@@ -2334,19 +2312,12 @@ class ModelEntities(
             // v3.58.0 / v3.59.0: the timber the tiles hang on — every vertex says which member it belongs to, the rafters
             // and the battens two draws with an instance each
             val structure = batch.structure?.let { mesh ->
-                val sb = VertexBuffer.Builder()
-                    .bufferCount(if (perTile) 3 else 2)
-                    .vertexCount(mesh.vertexCount)
-                    .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, 12)
-                    .attribute(VertexBuffer.VertexAttribute.TANGENTS, 1, VertexBuffer.AttributeType.FLOAT4, 0, 16)
-                if (perTile) pieceAttributes(sb, 2)
-                val svb = sb.build(engine)
-                svb.setBufferAt(engine, 0, directFloats(mesh.positions))
-                svb.setBufferAt(engine, 1, directFloats(mesh.tangents))
-                if (perTile) svb.setBufferAt(engine, 2, directFloats(mesh.pieceData))
-                val sib = indexBufferOf(engine, mesh.indices)
-                val rafters = material.createInstance()
-                val battens = material.createInstance()
+                val buffers = old?.structure?.mesh?.share()
+                    ?: MeshBuffers(buildVertexBuffer(engine, mesh.positions, mesh.tangents, mesh.vertexCount, mesh.pieceData.takeIf { perTile }), indexBufferOf(engine, mesh.indices)).leased(engine)
+                val svb = buffers.of.vertices
+                val sib = buffers.of.indices
+                val rafters = material.createInstance().also(dress)
+                val battens = material.createInstance().also(dress)
                 val sEntity = EntityManager.get().create()
                 val draws = listOf(Triple(0, mesh.rafterIndexCount, rafters), Triple(mesh.rafterIndexCount, mesh.indices.size - mesh.rafterIndexCount, battens)).filter { it.second > 0 }
                 val rb = RenderableManager.Builder(draws.size)
@@ -2359,20 +2330,15 @@ class ModelEntities(
                     rb.material(slot, d.third)
                 }
                 rb.build(engine, sEntity)
-                StructureEntity(sEntity, svb, sib, rafters, battens)
+                StructureEntity(sEntity, buffers, rafters, battens)
             }
             // v3.59.0: the flashings that close the covering
             val flashing = batch.flashing?.let { mesh ->
-                val fvb = VertexBuffer.Builder()
-                    .bufferCount(2)
-                    .vertexCount(mesh.vertexCount)
-                    .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, 12)
-                    .attribute(VertexBuffer.VertexAttribute.TANGENTS, 1, VertexBuffer.AttributeType.FLOAT4, 0, 16)
-                    .build(engine)
-                fvb.setBufferAt(engine, 0, directFloats(mesh.positions))
-                fvb.setBufferAt(engine, 1, directFloats(mesh.tangents))
-                val fib = indexBufferOf(engine, mesh.indices)
-                val fInstance = timber.createInstance()
+                val buffers = old?.flashing?.mesh?.share()
+                    ?: MeshBuffers(buildVertexBuffer(engine, mesh.positions, mesh.tangents, mesh.vertexCount), indexBufferOf(engine, mesh.indices)).leased(engine)
+                val fvb = buffers.of.vertices
+                val fib = buffers.of.indices
+                val fInstance = timber.createInstance().also(dress)
                 val fEntity = EntityManager.get().create()
                 RenderableManager.Builder(1)
                     .boundingBox(boxOf(batch.bounds.padded(0.3)))
@@ -2382,9 +2348,9 @@ class ModelEntities(
                     .castShadows(true)
                     .receiveShadows(true)
                     .build(engine, fEntity)
-                FlashingEntity(fEntity, fvb, fib, fInstance)
+                FlashingEntity(fEntity, buffers, fInstance)
             }
-            return CoverEntity(batch.objectId, entity, vb, ib, instance, structure, flashing)
+            return CoverEntity(batch.objectId, entity, mesh, instance, structure, flashing)
         }
 
         private fun indexBufferOf(engine: Engine, values: IntArray): IndexBuffer {
@@ -2460,6 +2426,187 @@ class ModelEntities(
                 c.x.toFloat(), c.y.toFloat(), c.z.toFloat(),
                 max(h.x / 2, 1e-3).toFloat(), max(h.y / 2, 1e-3).toFloat(), max(h.z / 2, 1e-3).toFloat(),
             )
+        }
+    }
+
+    /**
+     * Uploads a model and its study overlays, a piece at a time, so that another version of the house on the screen can
+     * be put on the GPU between its frames. Nothing of it is in the scene before [finish] has handed it over.
+     *
+     * Each semantic object becomes one vertex buffer, one index buffer and one primitive per geometry part, so a part
+     * can carry its own material while the whole object stays a single pickable thing; its opaque and translucent
+     * primitives go to two renderables over those same buffers. Coverings and feature edges are uploaded here too and
+     * enter the scene only in a mode that draws them. With [old] and [change] the meshes that are the same are not
+     * uploaded again; the renderables and the materials over them are new, so nothing of the old house's state clings
+     * to them. [dress] is called for every instance that can take the light of the rooms and of the facade.
+     */
+    internal class Builder(
+        private val engine: Engine, private val scene: ModelScene, private val presentation: ScenePresentation,
+        private val opaque: Material, private val translucent: Material, private val line: Material, private val pieces: Material = opaque,
+        private val dress: (MaterialInstance) -> Unit = {}, private val old: ModelEntities? = null, private val change: HouseChange? = null,
+    ) {
+        private val entities = ArrayList<ObjectEntity>(scene.objects.size)
+        private val byEntity = HashMap<Int, String>(scene.objects.size * 3)
+        private val owners = presentation.bands
+        private val bands = mutableMapOf<Int, String>()
+        private val motions = presentation.motions
+        private val edges = presentation.edges
+        private val merged = ArrayList<LineEntity?>(edges.merged.size)
+        private val perObject = ArrayList<LineEntity?>(edges.groups.size)
+        private val solid = scene.objects.filter { it.hasGeometry }
+        private var next = 0
+
+        /** The next piece; false when there is none left. */
+        fun step(): Boolean {
+            // Lines answer a pick with the object they outline, like its surfaces.
+            when {
+                next < solid.size -> upload(solid[next++])
+                merged.size < edges.merged.size -> {
+                    val m = edges.merged[merged.size]
+                    merged.add(LineEntity.lines(engine, line, m.positions)?.also { l -> m.members.singleOrNull()?.let { byEntity[l.entity] = it } })
+                }
+                perObject.size < edges.groups.size -> {
+                    val g = edges.groups[perObject.size]
+                    perObject.add(LineEntity.lines(engine, line, g.positions)?.also { l -> byEntity[l.entity] = g.objectId })
+                }
+                else -> return false
+            }
+            return true
+        }
+
+        fun finish(): ModelEntities {
+            val model = ModelEntities(entities, byEntity, translucent, edges, merged, perObject, motions)
+            for ((band, id) in bands) {
+                val wall = model.byId.getValue(id)
+                val transforms = engine.transformManager
+                transforms.setParent(transforms.getInstance(band), transforms.getInstance(wall.root))
+                wall.addFacade(band)
+                model.facadeEntities.add(band)
+            }
+            // The first `setState` gives every surface the look actually shown, before any of them enters the scene.
+            return model
+        }
+
+        /** Not wanted after all: another version has overtaken it. */
+        fun drop() {
+            for (band in bands.keys) { engine.renderableManager.destroy(band); engine.transformManager.destroy(band); EntityManager.get().destroy(band) }
+            for (o in entities) o.destroy(engine)
+            for (l in merged) l?.destroy(engine)
+            for (l in perObject) l?.destroy(engine)
+        }
+
+        private fun upload(obj: SceneObject) {
+            // A door, window or rooflight that opens: the parts its bundle says move are drawn by one renderable per
+            // motion group, with a transform; the rest by the still renderables. Same buffers, same instances.
+            val motion = motions[obj.id]
+            val trim = owners[obj.id].orEmpty()
+            val movingPart = BooleanArray(obj.parts.size) { it in trim || motion != null && it in motion.movingParts }
+            // v3.58.0: an element laid as pieces (a deck's boards, a terrace's slabs) says of every vertex which piece
+            // it belongs to, and its piece parts are drawn by the `pieces` material, which moves each as one
+            val pieceData = if (pieces !== opaque) presentation.pieces[obj.id] else null
+            val positions = presentation.joins.aligned[obj.id] ?: obj.positions
+            val mesh = old?.byId?.get(obj.id)?.mesh?.takeIf { obj.id in change?.sameMesh.orEmpty() }?.share()
+                ?: MeshBuffers(buildVertexBuffer(engine, positions, obj.tangents, obj.vertexCount, pieceData), buildIndexBuffer(engine, obj.vertexCount)).leased(engine)
+            val vertexBuffer = mesh.of.vertices
+            val indexBuffer = mesh.of.indices
+
+            val instances = ArrayList<MaterialInstance>(obj.parts.size)
+            val pieceInstances = ArrayList<MaterialInstance>()
+            for (part in obj.parts) {
+                val ofPieces = pieceData != null && part.part in com.buildplan.preview.presentation.Pieces.PIECE_PARTS
+                instances.add((if (part.part.isTranslucent) translucent else if (ofPieces) pieces else opaque).createInstance().also { if (ofPieces) pieceInstances.add(it); if (!part.part.isTranslucent) dress(it) })
+            }
+            val slots = IntArray(obj.parts.size) { -1 }
+            // v3.56.0: one transform per object, the parent of all its renderables (ObjectLift)
+            val tm = engine.transformManager
+            val root = EntityManager.get().create()
+            tm.create(root)
+            fun underRoot(entity: Int) { tm.create(entity, tm.getInstance(root), com.buildplan.preview.presentation.ObjectLift.IDENTITY) }
+
+            fun renderable(translucentParts: Boolean): Int? {
+                val indices = obj.parts.indices.filter { obj.parts[it].part.isTranslucent == translucentParts && !movingPart[it] }
+                if (indices.isEmpty()) return null
+                for ((slot, i) in indices.withIndex()) slots[i] = slot
+                val entity = EntityManager.get().create()
+                val builder = RenderableManager.Builder(indices.size)
+                    .lightChannel(1, obj.kind == "terrace" || obj.kind == "balcony" || obj.kind == "platform")
+                    .boundingBox(boxOf(if (positions === obj.positions) obj.bounds else obj.bounds.padded(0.05)))
+                    .culling(true)
+                    .castShadows(true)
+                    .receiveShadows(true)
+                for ((slot, i) in indices.withIndex()) {
+                    val part = obj.parts[i]
+                    builder.geometry(slot, RenderableManager.PrimitiveType.TRIANGLES, vertexBuffer, indexBuffer, part.first, part.count)
+                    builder.material(slot, instances[i])
+                    if (translucentParts) builder.blendOrder(slot, 1)
+                }
+                // v3.55.9 (OWNER: the balcony glass flickers and shows through at some angles): blended renderables
+                // are sorted by their boxes' centres, so a railing's glass and the glazing behind it swapped order
+                // as the camera turned. A railing guards the outside of the wall whose glazing it stands before,
+                // so its glass is drawn after every pane (GlassOrder).
+                if (translucentParts) builder.priority(GlassOrder.priorityOf(indices.map { obj.parts[it].part }))
+                builder.build(engine, entity)
+                underRoot(entity)
+                byEntity[entity] = obj.id
+                return entity
+            }
+
+            val cover = presentation.coverByObject[obj.id]?.let { batch ->
+                buildCover(engine, batch, pieces, opaque, dress, old?.byId?.get(obj.id)?.cover?.takeIf { obj.id in change?.sameCover.orEmpty() }).also { c ->
+                    byEntity[c.entity] = obj.id; underRoot(c.entity)
+                    c.structure?.let { byEntity[it.entity] = obj.id; underRoot(it.entity) }
+                    c.flashing?.let { byEntity[it.entity] = obj.id; underRoot(it.entity) }
+                }
+            }
+            val opaqueEntity = renderable(false)
+            val translucentEntity = renderable(true)
+            // v3.58.0: a moving group is its transform (an entity under the object's root) and up to three kinds of
+            // renderable riding it — its opaque parts, its glass (a renderable of its own: glass takes the look's
+            // shadow setting and the panes' draw order, which the opaque sash must not — a sash's pane shadowing
+            // itself was the rooflight's flicker), and each handle lever with a transform of its own under it.
+            val movingEntities = ArrayList<Int>()
+            val movingGlass = ArrayList<Int>()
+            val movingRiders = ArrayList<Int>()
+            val leverEntities = ArrayList<List<Int>>()
+            val movingRenderableOf = IntArray(obj.parts.size)
+            val movingSlots = IntArray(obj.parts.size) { -1 }
+            fun rider(parts: List<Int>, parent: Int, glass: Boolean): Int {
+                val entity = EntityManager.get().create()
+                val builder = RenderableManager.Builder(parts.size)
+                    .boundingBox(boxOf(obj.bounds.padded(obj.bounds.radius)))
+                    .culling(true)
+                    .castShadows(true)
+                    .receiveShadows(true)
+                for ((slot, i) in parts.withIndex()) {
+                    val part = obj.parts[i]
+                    builder.geometry(slot, RenderableManager.PrimitiveType.TRIANGLES, vertexBuffer, indexBuffer, part.first, part.count)
+                    builder.material(slot, instances[i])
+                    if (glass) builder.blendOrder(slot, 1)
+                    movingRenderableOf[i] = entity
+                    movingSlots[i] = slot
+                }
+                if (glass) builder.priority(GlassOrder.priorityOf(parts.map { obj.parts[it].part }))
+                builder.build(engine, entity)
+                if (parent == 0) underRoot(entity) else tm.create(entity, tm.getInstance(parent), com.buildplan.preview.presentation.ObjectLift.IDENTITY)
+                byEntity[entity] = obj.id
+                return entity
+            }
+            for ((wall, links) in trim.entries.groupBy { it.value }) {
+                val band = rider(links.map { it.key }, 0, glass = false)
+                bands[band] = wall
+                byEntity[band] = wall
+            }
+            val sashPanes = ArrayList<List<MaterialInstance>>()
+            for (group in motion?.groups.orEmpty()) {
+                val solid = group.parts.filter { !obj.parts[it].part.isTranslucent }
+                val panes = group.parts.filter { obj.parts[it].part.isTranslucent }
+                sashPanes.add(panes.map { instances[it] })
+                val holder = if (solid.isNotEmpty()) rider(solid, 0, glass = false) else EntityManager.get().create().also { underRoot(it) }
+                movingEntities.add(holder)
+                if (panes.isNotEmpty()) rider(panes, holder, glass = true).also { movingGlass.add(it); movingRiders.add(it) }
+                leverEntities.add(group.levers.map { lever -> rider(lever.parts.toList(), holder, glass = false).also { movingRiders.add(it) } })
+            }
+            entities.add(ObjectEntity(obj.id, opaqueEntity, translucentEntity, mesh, instances, slots, cover, movingEntities, movingRenderableOf, movingSlots, root, movingRiders, movingGlass, leverEntities, pieceInstances, sashPanes))
         }
     }
 }

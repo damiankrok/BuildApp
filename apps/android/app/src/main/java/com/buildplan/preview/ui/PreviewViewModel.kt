@@ -24,8 +24,16 @@ import com.buildplan.preview.camera.OrbitPose
 import com.buildplan.preview.camera.PoseAnimation
 import com.buildplan.preview.camera.SceneProjection
 import com.buildplan.preview.camera.ViewPreset
+import com.buildplan.preview.edit.Delivered
+import com.buildplan.preview.edit.EditFiles
+import com.buildplan.preview.edit.EngineHouseEditor
+import com.buildplan.preview.edit.HouseEditor
+import com.buildplan.preview.edit.HouseStage
+import com.buildplan.preview.edit.NodeEngine
 import com.buildplan.preview.math.Bounds
 import com.buildplan.preview.presentation.PresentationMode
+import com.buildplan.preview.presentation.ScenePresentation
+import com.buildplan.preview.render.HouseChange
 import com.buildplan.preview.presentation.RoofBuild
 import com.buildplan.preview.render.RenderDiagnostics
 import com.buildplan.preview.render.RenderSurfaceKind
@@ -39,6 +47,7 @@ import com.buildplan.preview.scene.ViewerState
 import com.buildplan.preview.scene.VisibilityMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -59,14 +68,30 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
 
     init { com.buildplan.preview.render.SeaBuffers.source = { application.assets.open(com.buildplan.preview.render.WorldStore.PATH) } }
 
+    private val downloaded = DownloadedScenes(java.io.File(application.filesDir, "analyses"), edits = java.io.File(application.filesDir, EditFiles.DIR))
+
+    /** What the owner edited, and the delivered models it starts from: shipped beside a bundled scene, or kept with an analysis. */
+    private val editFiles = EditFiles(java.io.File(application.filesDir, EditFiles.DIR)) { key ->
+        if (DownloadedScenes.isDownloadedKey(key)) downloaded.modelFile(key)?.inputStream()
+        else try { application.assets.open("scenes/$key.model.json") } catch (e: java.io.FileNotFoundException) { null }
+    }
+
     /** Bundled scenes first, in their exported order, then the analyses downloaded to this phone. */
     private val repository = SceneRepository(
         application.assets,
-        DownloadedScenes(java.io.File(application.filesDir, "analyses")),
+        downloaded,
+        editFiles,
     )
 
     var scenes: List<SceneEntry> by mutableStateOf(repository.entries())
         private set
+
+    /** The editor of the open house (docs/HOUSE_EDITING.md): the one door the editing screen uses. */
+    val houseEditor: HouseEditor get() = editor
+
+    /** Made when somebody first asks for it: a house that is only looked at needs no engine. */
+    private val editorDelegate = lazy { EngineHouseEditor(viewModelScope, NodeEngine.of(application), editFiles, HouseOnScreen()) }
+    private val editor by editorDelegate
 
     /** K1: the published room table of a shipped house (the cost targets), or null when it has none. */
     fun roomTable(key: String): com.buildplan.preview.costs.RoomTable? = repository.roomTable(key)
@@ -224,12 +249,12 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         noteInteraction(now)
         beforePlot = poseAt(now)
         plotBefore = lot
-        plotSession = PlotSession(FenceLine(house), house.bounds, lot.spec)
+        plotSession = PlotSession(FenceLine(house), lot.spec)
         statisticsFrame = beforePlot!! to contentInsets
     }
 
     internal fun framePlot(spec: Plot, insets: ContentInsets) {
-        val c = scene?.bounds?.center ?: return
+        val c = scene?.site?.center ?: return
         val y = garden?.scenery?.groundY ?: return
         val box = com.buildplan.preview.math.Bounds(
             com.buildplan.preview.math.Vec3(c.x-spec.west, y, c.z-spec.rear),
@@ -430,13 +455,16 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
      */
     fun open(entry: SceneEntry, chosen: Boolean = true) {
         closeStatistics(System.currentTimeMillis())
+        if (editorDelegate.isInitialized()) editor.close()
+        dropSwap()
+        delivered = null
         loading?.cancel()
         loadCycle += 1
         val cycle = loadCycle
         loadPercent = 0
         screen = ScreenState.Loading
         loading = viewModelScope.launch {
-            val result = withContext(Dispatchers.Default) { repository.load(entry) }
+            val result = withContext(Dispatchers.Default) { repository.open(entry) }
             if (result is SceneLoadResult.Ok) {
                 loadPercent = 23
                 val house = result.scene
@@ -475,6 +503,8 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
             is SceneLoadResult.Failed -> screen = ScreenState.Failed(result.message, result.problem, entry)
             is SceneLoadResult.Ok -> {
                 val model = result.scene
+                delivered = result.edited ?: Delivered.of(model)
+                standsEdited = result.edited != null
                 // Only a house the owner chose is remembered: the app's own pick at start is not a choice (MARCOWKI-UI).
                 if (chosen) prefs.edit().putString(KEY_LAST_CHOSEN, entry.key).apply()
                 framePoints = model.objects.filter { it.hasGeometry && !it.bounds.isEmpty }.flatMap { it.bounds.corners() }
@@ -543,8 +573,157 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                 // SHAPE-LIVE-01: a reading's "show in the model" opened this scene to select that element
                 pendingSelection?.let { id -> if (model.objectById(id) != null) choose(id, System.currentTimeMillis()) }
                 pendingSelection = null
+                if (result.replay) editor.replay(model)
             }
         }
+    }
+
+    // -----------------------------------------------------------------------
+    // An edited house in place of the one before it (docs/HOUSE_EDITING.md)
+    // -----------------------------------------------------------------------
+
+    /** What the open house was delivered as; null while none is open. */
+    private var delivered: Delivered? = null
+    private var standsEdited = false
+
+    /** The open house as it was delivered, when it has been edited since; null when it stands as delivered. */
+    internal suspend fun deliveredHouse(): ModelScene? {
+        val entry = scene?.takeIf { standsEdited }?.let { now -> scenes.firstOrNull { it.key == now.key } } ?: return null
+        return withContext(Dispatchers.Default) { (repository.load(entry) as? SceneLoadResult.Ok)?.scene }
+    }
+
+    /** The next version of the open house: everything of it is worked out, it is only not on the GPU yet. */
+    internal class HouseSwap(val change: HouseChange, val follow: () -> Unit) {
+        /** True once it stands, or there is no longer a house to change. */
+        val done = kotlinx.coroutines.CompletableDeferred<Boolean>()
+    }
+
+    /** Read by the frame loop, which puts it on the GPU a few milliseconds a frame and then calls [exchange]. */
+    internal var houseSwap: HouseSwap? = null
+        private set
+
+    /** The costs and the progress, which go over to the next version in the frame it appears: prepared off the frame, done in it. */
+    internal var houseFollower: (suspend (ModelScene) -> (() -> Unit))? = null
+
+    private fun dropSwap() {
+        houseSwap?.done?.complete(true)
+        houseSwap = null
+    }
+
+    private inner class HouseOnScreen : HouseStage {
+        override fun delivered(key: String): Delivered? = delivered?.takeIf { scene?.key == key }
+        override fun standsEdited(key: String): Boolean = scene?.key == key && standsEdited
+
+        override suspend fun present(key: String, scene: java.io.File?): Boolean {
+            val origin = delivered(key) ?: return true
+            val entry = scenes.firstOrNull { it.key == key } ?: return true
+            val next = withContext(Dispatchers.Default) {
+                if (scene != null) repository.edited(entry, scene, origin) else (repository.load(entry) as? SceneLoadResult.Ok)?.scene
+            } ?: return false
+            return stand(next, edited = scene != null)
+        }
+    }
+
+    /**
+     * Put [next], another version of the open house, where it stands. Everything heavy is done here off the main
+     * thread; the frame loop uploads what is new and calls [exchange] for the frame it changes in. True once it stands.
+     */
+    private suspend fun stand(next: ModelScene, edited: Boolean): Boolean {
+        while (scene?.key == next.key && busyWithHouse()) kotlinx.coroutines.delay(40)
+        val from = scene?.takeIf { it.key == next.key } ?: return true
+        val before = preparedPresentation(from)
+        val plot = prefs.getString("plot."+next.key, null)
+        val (change, follow) = kotlinx.coroutines.coroutineScope {
+            val followed = async { houseFollower?.invoke(next) }
+            withContext(Dispatchers.Default) {
+                HouseChange(from, before ?: ScenePresentation.of(from, savedPlot = plot, savedPlants = savedPlants(from)),
+                    next, ScenePresentation.of(next, savedPlot = plot, savedPlants = savedPlants(next)))
+            } to (followed.await() ?: {})
+        }
+        if (scene !== from) return scene?.key != next.key
+        val swap = HouseSwap(change, follow)
+        dropSwap()
+        houseSwap = swap
+        // Nobody draws (the app is out of sight, another page covers the house): the next picture is of the new one anyway.
+        val drawn = renderDiagnostics?.takeIf { it.resumed && it.swapChainAlive } != null
+        if (!drawn || kotlinx.coroutines.withTimeoutOrNull(SWAP_WAIT_MS) { swap.done.await() } == null) exchange(swap)
+        if (scene === next) standsEdited = edited
+        return swap.done.await()
+    }
+
+    /** The owner is in the middle of something the house must hold still for. A change they asked for themselves never meets this. */
+    private fun busyWithHouse(): Boolean = plotEditing || gardenEditing || statisticsOpen ||
+        renderDiagnostics?.resumed == true && (isEntering || loaderCovering || !gpuReady || waitingForProgress != null)
+
+    /**
+     * The new house for the old one, everywhere at once, in one frame of the main thread. Whatever belongs to the
+     * house's surroundings or to the one who looks at it is left as it is: the camera, the layers, the look, the
+     * weather, the lamps, the plot and what grows on it, what is selected and which doors stand open. False when
+     * [swap] is not wanted any more.
+     */
+    internal fun exchange(swap: HouseSwap): Boolean {
+        if (houseSwap !== swap) return false
+        houseSwap = null
+        val next = swap.change.scene
+        if (scene !== swap.change.from) {
+            swap.done.complete(true)
+            return false
+        }
+        val now = System.currentTimeMillis()
+        val atHome = home != null && (animation?.to ?: pose) == home
+        framePoints = next.objects.filter { it.hasGeometry && !it.bounds.isEmpty }.flatMap { it.bounds.corners() }
+        camera = OrbitCamera(next.bounds, hull = framePoints)
+        // Standing at home it goes on standing where it is; only the next refit is to the new house.
+        if (!atHome) home = camera.home(fitSpan)
+        fitCheck = null
+        prepared = next to swap.change.presentation
+        viewer = viewer.on(next)
+        if (visitingRoomId != null && next.objectById(visitingRoomId) == null) leaveRoom(now)
+        val motions = swap.change.presentation.motions
+        operable = motions.keys
+        twoWay = motions.filterValues { it.hasAlternate }.keys
+        openings.keys.retainAll(motions.keys)
+        openedSecondWay.keys.retainAll(motions.keys)
+        settledOpenings = null
+        ambientCandidates = com.buildplan.preview.presentation.AmbientOpenings.candidates(
+            motions.keys.associateWith { id -> next.objectById(id)?.parts?.map { it.part }.orEmpty() },
+        )
+        manualRoof = manualRoof?.takeIf { next.objectById(it) != null }
+        // The new house stands: nothing of it flies in, and what was on its way is there.
+        lifts.clear(); assemblies.clear(); pieceRuns.clear(); roofBuilds.clear()
+        liftSeen = null
+        liftViewer = null
+        statisticsView = null
+        garden = swap.change.presentation.garden
+        screen = ScreenState.Ready(next)
+        swap.follow()
+        swap.done.complete(true)
+        return true
+    }
+
+    private val lifecycle = object : android.app.Application.ActivityLifecycleCallbacks, android.content.ComponentCallbacks2 {
+        private var started = 0
+        override fun onActivityStarted(activity: android.app.Activity) { started++; if (editorDelegate.isInitialized()) editor.show() }
+        // The activity this view model was made in had started before anybody counted.
+        override fun onActivityStopped(activity: android.app.Activity) { started = maxOf(started - 1, 0); if (started == 0 && editorDelegate.isInitialized()) editor.hide() }
+        override fun onActivityCreated(activity: android.app.Activity, state: android.os.Bundle?) = Unit
+        override fun onActivityResumed(activity: android.app.Activity) = Unit
+        override fun onActivityPaused(activity: android.app.Activity) = Unit
+        override fun onActivitySaveInstanceState(activity: android.app.Activity, state: android.os.Bundle) = Unit
+        override fun onActivityDestroyed(activity: android.app.Activity) = Unit
+        override fun onConfigurationChanged(config: android.content.res.Configuration) = Unit
+        @Deprecated("Deprecated in Java") override fun onLowMemory() { if (editorDelegate.isInitialized()) editor.rest() }
+        override fun onTrimMemory(level: Int) { if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND && editorDelegate.isInitialized()) editor.rest() }
+    }
+
+    init {
+        application.registerActivityLifecycleCallbacks(lifecycle)
+        application.registerComponentCallbacks(lifecycle)
+    }
+
+    override fun onCleared() {
+        getApplication<Application>().run { unregisterActivityLifecycleCallbacks(lifecycle); unregisterComponentCallbacks(lifecycle) }
+        if (editorDelegate.isInitialized()) editor.end()
     }
 
     /** The element a source reading asked to be shown, selected once its scene is open (SHAPE-LIVE-01). */
@@ -679,7 +858,24 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
 
     /** The glass is home: nothing is projected onto the ground any more. */
     internal fun releaseStatistics() {
-        if (!statisticsOpen && !plotEditing && viewer.selectedObjectId == null) statisticsFrame = null
+        if (!statisticsOpen && !plotEditing && viewer.selectedObjectId == null && followers == 0) statisticsFrame = null
+    }
+
+    private var followers = 0
+
+    /** 1418: something drawn over the house (a photo's badge, a photo on its wall) follows it by the pose it was drawn with. */
+    internal fun followHouse(on: Boolean) {
+        followers += if (on) 1 else -1
+        if (on && statisticsFrame == null) statisticsFrame = poseAt(System.currentTimeMillis()) to contentInsets
+        if (!on) releaseStatistics()
+    }
+
+    /** 1418: turn to [part] and look at it straight on, from the side [yawDeg] names. */
+    internal fun lookAt(part: com.buildplan.preview.math.Bounds, yawDeg: Double, nowMs: Long) {
+        noteInteraction(nowMs)
+        visitingRoomId = null
+        shownView = null
+        moveTo(camera.frameBox(poseAt(nowMs), part, yawDeg, 4.0, fitSpan), nowMs)
     }
 
     private fun aimExposure(scene: ModelScene, levelId: String?) {
@@ -2137,6 +2333,9 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private companion object {
+        /** An edited house whose frame does not come within this time stands without waiting for one. */
+        const val SWAP_WAIT_MS = 3_000L
+
         /** The platform's own double-tap window. */
         const val DOUBLE_TAP_MS = 300L
 

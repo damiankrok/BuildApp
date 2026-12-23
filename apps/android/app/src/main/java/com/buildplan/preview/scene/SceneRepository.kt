@@ -1,6 +1,9 @@
 package com.buildplan.preview.scene
 
 import android.content.res.AssetManager
+import com.buildplan.preview.edit.Delivered
+import com.buildplan.preview.edit.EditFiles
+import com.buildplan.preview.edit.Standing
 import java.io.IOException
 
 /** Where a scene came from. */
@@ -43,6 +46,9 @@ interface SceneSource {
 
     fun load(key: String): SceneLoadResult
 
+    /** The hash the scene [key] is listed with, without opening it; null when it is not listed. */
+    fun contentHash(key: String): String?
+
     /** Note that a scene was opened. Only a source that orders by use cares. */
     fun touch(key: String) {}
 }
@@ -71,6 +77,8 @@ class BundledScenes(private val read: (name: String) -> String) : SceneSource {
     }
 
     override fun catalog(): List<SceneEntry> = index().map { it.toEntry() }
+
+    override fun contentHash(key: String): String? = index().firstOrNull { it.key == key }?.contentHash
 
     /** The showcase is called by its showcase name; a blank one (a malformed index) falls back to the record. */
     private fun SceneIndexEntry.toEntry(): SceneEntry {
@@ -138,8 +146,10 @@ class BundledScenes(private val read: (name: String) -> String) : SceneSource {
 class SceneRepository(
     private val bundled: BundledScenes,
     private val downloaded: DownloadedScenes? = null,
+    /** What the owner has edited; a house with edits opens as they left it. */
+    private val edits: EditFiles? = null,
 ) {
-    constructor(assets: AssetManager, downloaded: DownloadedScenes? = null) : this(BundledScenes.fromAssets(assets), downloaded)
+    constructor(assets: AssetManager, downloaded: DownloadedScenes? = null, edits: EditFiles? = null) : this(BundledScenes.fromAssets(assets), downloaded, edits)
 
     /** K1: the published room table shipped beside a bundled scene; a downloaded analysis carries none (yet). */
     fun roomTable(key: String): com.buildplan.preview.costs.RoomTable? =
@@ -152,6 +162,39 @@ class SceneRepository(
         return shipped + analyses
     }
 
+    /** The house as it stands: edited, when it was, and nothing about the edits is in doubt; else as it was delivered. */
+    fun open(entry: SceneEntry): SceneLoadResult {
+        val source: SceneSource? = if (entry.source == SceneSourceKind.BUNDLED) bundled else downloaded
+        val standing = try {
+            source?.contentHash(entry.key)?.let { edits?.standing(entry.key, it) }
+        } catch (e: IOException) {
+            Standing.Stale
+        }
+        if (standing is Standing.Edited) {
+            val house = edited(entry, standing.scene, standing.delivered)
+            if (house != null) {
+                source?.touch(entry.key)
+                return SceneLoadResult.Ok(house, standing.delivered)
+            }
+        }
+        return when (val r = load(entry)) {
+            is SceneLoadResult.Ok -> r.copy(replay = standing is Standing.Edited || standing is Standing.Stale)
+            is SceneLoadResult.Failed -> r
+        }
+    }
+
+    /**
+     * What the engine made of house [entry], read from [file]; null when it cannot be read or is not that house: the
+     * costs, the progress and the plot are kept under the model's id, so an edited house carries it on.
+     */
+    fun edited(entry: SceneEntry, file: java.io.File, delivered: Delivered): ModelScene? {
+        val text = try { file.readText() } catch (e: IOException) { return null }
+        val bundle = (BundleParser.parse(text) as? BundleResult.Ok)?.bundle ?: return null
+        if (Delivered.modelIdOf(bundle) != delivered.modelId) return null
+        return ModelScene.from(bundle, entry.key, entry.title, entry.subtitle, delivered.site)
+    }
+
+    /** The house as it was delivered, whatever was edited since. */
     fun load(entry: SceneEntry): SceneLoadResult = when (entry.source) {
         SceneSourceKind.BUNDLED -> bundled.load(entry.key)
         SceneSourceKind.DOWNLOADED -> {
@@ -166,7 +209,13 @@ class SceneRepository(
 }
 
 sealed interface SceneLoadResult {
-    data class Ok(val scene: ModelScene) : SceneLoadResult
+    data class Ok(
+        val scene: ModelScene,
+        /** The house [scene] was edited from; null: it is as it was delivered. */
+        val edited: Delivered? = null,
+        /** It has edits that are not on it, for the engine to put back. */
+        val replay: Boolean = false,
+    ) : SceneLoadResult
 
     /**
      * [message] is the technical account (English, for diagnostics); [problem]

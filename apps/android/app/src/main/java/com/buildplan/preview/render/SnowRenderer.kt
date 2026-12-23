@@ -217,6 +217,18 @@ internal class SnowRenderer(private val engine: Engine, private val scene: Scene
     private var night = false
     private var steppedMs = 0L
     private var filtered: Triple<Set<String>, Set<String>, List<List<SnowPart.Run>>>? = null
+    /** The house as it stands now, while what lies is still the snow of the version before it. */
+    private var bridged: ModelScene? = null
+    /** What of that version stands no longer, or elsewhere: its snow went with it. */
+    private var moved: Set<String> = emptySet()
+
+    /** Another version of the house: what stands as it stood keeps its snow until the new snow is made. */
+    fun follow(change: HouseChange) {
+        if (laid == null) return
+        bridged = change.scene
+        moved = moved + change.touched
+        filtered = null
+    }
 
     /** Metres shown on open ground now. */
     val depth get() = fall.depth
@@ -235,26 +247,27 @@ internal class SnowRenderer(private val engine: Engine, private val scene: Scene
         waves.fronts(nowMs, fronts)
         if (centimetres <= 0f && fall.depth == 0f && fall.resting) return bodies.fold(false) { any, b -> b.update(emptyList(), 0f, 0, true) || any }
         if (moving || now != key) { key = now; sinceMs = nowMs }
-        if (view.drawn && centimetres > 0f && laid != now && !moving && (instant || nowMs - sinceMs >= STILL_MS)) SnowBuffers.get(now)?.let { made -> lay(now, made) }
+        if (view.drawn && centimetres > 0f && laid != now && !moving && (instant || bridged === now.scene || nowMs - sinceMs >= STILL_MS)) SnowBuffers.get(now)?.let { made -> lay(now, made) }
         val fits = laid == now
+        val bridge = !fits && bridged === now.scene
         // Another plot round the same house: the house keeps its snow until the new one is ready.
-        val kept = !fits && laid?.sameHouse(now) == true
+        val kept = !fits && (bridge || laid?.sameHouse(now) == true)
         if (!fits && !kept) fall.reset()
         else fall.step(SnowShown.of(centimetres), nowMs, instant)
         var changed = false
         if (light !== lamps && fits) { lamps = light; shine(light); changed = true }
         if (view.night != night && bodies.isNotEmpty()) { night = view.night; colour(); changed = true }
         val filter = filtered?.takeIf { it.first === view.shown && it.second === view.away } ?: Triple(view.shown, view.away, bodies.map { b ->
-            if (b.part.place == SnowPlace.HOUSE || b.part.place == SnowPlace.GROUND) b.part.runs.filter { it.owner.isEmpty() || it.owner in view.shown && it.owner !in view.away } else b.part.runs
+            if (b.part.place == SnowPlace.HOUSE || b.part.place == SnowPlace.GROUND) b.part.runs.filter { it.owner.isEmpty() || it.owner in view.shown && it.owner !in view.away && it.owner !in moved } else b.part.runs
         }).also { filtered = it }
         for ((i, b) in bodies.withIndex()) {
             val on = view.drawn && when (b.part.place) {
                 SnowPlace.HOUSE -> fits || kept
-                SnowPlace.GROUND -> fits && view.ground
-                SnowPlace.PIT -> fits
-                SnowPlace.FENCE -> fits && view.fence
-                SnowPlace.GATE -> fits && view.fence && view.gate != null
-                SnowPlace.WICKET -> fits && view.fence && view.wicket != null
+                SnowPlace.GROUND -> (fits || bridge) && view.ground
+                SnowPlace.PIT -> fits || bridge
+                SnowPlace.FENCE -> (fits || bridge) && view.fence
+                SnowPlace.GATE -> (fits || bridge) && view.fence && view.gate != null
+                SnowPlace.WICKET -> (fits || bridge) && view.fence && view.wicket != null
             }
             if (on) (if (b.part.place == SnowPlace.GATE) view.gate else if (b.part.place == SnowPlace.WICKET) view.wicket else null)?.let(b::place)
             if (b.update(if (on) filter.third[i] else emptyList(), fall.depth, stepMs, instant)) changed = true
@@ -263,12 +276,15 @@ internal class SnowRenderer(private val engine: Engine, private val scene: Scene
     }
 
     private fun lay(on: SnowKey, made: SnowCover) {
-        val before = laid?.sameHouse(on) == true
+        val again = bridged === on.scene
+        val before = again || laid?.sameHouse(on) == true
+        bridged = null
+        moved = emptySet()
         for (b in bodies) b.destroy()
         if (solid == null) solid = load("materials/snow.filamat")
         if (patchy == null) patchy = load("materials/snowpatches.filamat")
         bodies = made.parts.map(::Body)
-        if (before) for (b in bodies) if (b.part.place == SnowPlace.HOUSE) b.settle()
+        if (before) for (b in bodies) if (again || b.part.place == SnowPlace.HOUSE) b.settle()
         cover = made
         laid = on
         filtered = null
@@ -313,6 +329,8 @@ internal class SnowRenderer(private val engine: Engine, private val scene: Scene
         bodies = emptyList()
         cover = null
         laid = null
+        bridged = null
+        moved = emptySet()
         key = null
         lamps = null
         filtered = null

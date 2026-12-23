@@ -21,7 +21,15 @@ export type EditParam = {
   /** What one tap on − or + changes, and what a drag snaps to. */
   step?: number
   options?: string[]
+  /** Where the number is measured on the house, from and to: a tape to draw it on. */
+  line?: [Vec3, Vec3]
 }
+
+/**
+ * What a value lines up with: at `value` of the axis's param the moved edge, face or middle stands in line with `target`.
+ * `line`: the two ends of the line to draw in the house while it does.
+ */
+export type EditGuide = { value: number; /** A code of the vocabulary's `guides`. */ code: string; target?: string; line?: [Vec3, Vec3] }
 
 /** Something to take hold of on the house. Moving it `t` metres along an axis sets `param` to `value + t * perMetre`. */
 export type EditHandle = {
@@ -29,7 +37,7 @@ export type EditHandle = {
   /** SIDE: a face or an edge moves; CORNER: two sides at once; MOVE: the whole object; TOP: up and down. */
   shape: 'SIDE' | 'CORNER' | 'MOVE' | 'TOP'
   at: Vec3
-  axes: Array<{ param: string; axis: Vec3; perMetre: number; min: number; max: number; step: number; /** worth stopping at (alignments), as values of `param` */ snaps?: number[] }>
+  axes: Array<{ param: string; axis: Vec3; perMetre: number; min: number; max: number; step: number; /** worth stopping at (alignments), as values of `param`, nearest first: those of `guides` */ snaps?: number[]; guides?: EditGuide[] }>
 }
 
 export type EditAction = { code: 'REMOVE' | 'DUPLICATE' | 'SPLIT' | 'MIRROR' }

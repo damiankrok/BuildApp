@@ -52,6 +52,16 @@
             android:process=":analyzer" />
 
         <!--
+          The house editor's engine (1418): apps/house-editor in the same embedded
+          Node runtime, in its own process for as long as somebody edits. Not
+          exported: only this app can bind it.
+        -->
+        <service
+            android:name=".edit.HouseEditorService"
+            android:exported="false"
+            android:process=":editor" />
+
+        <!--
           BUILDAPP-03Y2G: "Share diagnostics" after a failed local analysis. The
           one folder it can hand out is the cache's shared-diagnostics/, where
           the app zips a kept bundle (trace, diagnostics, plan overlay — no
@@ -66,6 +76,21 @@
             <meta-data
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/diagnostics_paths" />
+        </provider>
+
+        <!--
+          Photos under the plaster (1418): the phone's own camera app takes the
+          picture, so this app asks for no camera and no storage permission. It
+          is given one empty file to write, for as long as it is open.
+        -->
+        <provider
+            android:name=".photos.PhotoFileProvider"
+            android:authorities="${applicationId}.photos"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/photo_paths" />
         </provider>
     </application>
 </manifest>

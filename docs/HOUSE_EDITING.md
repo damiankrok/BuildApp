@@ -77,6 +77,15 @@ it ends when its input ends. `state.scene` is an absolute path inside `work`.
   they move apart and the engine makes the return wall between them; brought back into line the return wall goes.
 - `height` of a wall that carries the house is its storey's: everything above goes with it. Under the roof a storey's
   height is the lowest top of its outside walls.
+- A handle's axis carries `guides` (`snapping.ts`): the values at which the moved edge, face or middle comes into line with
+  something of the house, nearest first, what that is, and the line to draw while it holds. `snaps` is the same values
+  alone. The app stops at them; a typed value is taken to the millimetre, only the limits hold it.
+- Every handle's number is also a parameter, so it can be typed. `distance…` are the clear distances a tape measures, face
+  to face: `distanceStart` / `distanceEnd` from an opening to the ends of its wall (outside, to the corner; on a partition,
+  to the walls it stands between), `distanceOpening` to the nearest opening beside it, `distanceMinX` … `distanceMaxZ` from
+  a wall, a partition or a column to the next wall on that side of the plan. Setting one moves the thing in hand. A
+  parameter's `line` is where its tape lies on the house.
+- What is added at a touched point goes to a guide within 20 cm, else to 5 cm of the plan.
 - `width` alone grows to both sides; a side handle (`offsetStart` / `offsetEnd`) moves one. A window, a door and their
   opening are one sheet. An opening through two leaves stays one opening in both.
 - `colour` / `finish` give a wall a material of its own or an equal one already there. `scope`: `THIS` (default),
@@ -89,6 +98,23 @@ it ends when its input ends. `state.scene` is an absolute path inside `work`.
   makes two.
 
 The sweep `packages/editing/test/every-object-*.test.ts` tries every object of every shipped house this way.
+
+## In the app
+
+- `edit/NodeEngine` runs the program in the process `:editor` (`HouseEditorService`, the same service as the analyzer's)
+  and holds its own ends of the two pipes. `edit/EngineHouseEditor` is the session: one change at a time, the newest
+  preview only, a fallen engine started again and asked by `revision` whether it had saved the change. The process is
+  let go 45 s after the app leaves the screen and comes back by itself.
+- Beside the engine's files the app keeps two of its own: `delivered-<hash>.json`, the model as delivered, for `OPEN`; and
+  `standing.json`, which says of which `edits.json` and of which delivery `scene.json` is. While both still hold, a start
+  opens `scene.json` and no engine runs. Otherwise the delivered house is shown, the engine replays once in the background
+  and the result takes its place; if that fails the edits stay where they are.
+- An edited scene takes the place of the one on the screen in one frame (`PreviewViewModel.stand`, `HouseChange`,
+  `FilamentModelRenderer.prepareNext` and `exchange`): equal meshes are drawn again, new ones are uploaded a few
+  milliseconds a frame while the old house is drawn. An edited bundle has to keep the model's id: costs and progress hang on it.
+- `ModelScene.site` is the delivered house's box. The plot, the garden and the island are measured from its middle, so
+  they stay where they are when the house grows.
+- An analysed house can be edited when its `model.json` came with it (from 1418 on).
 
 ## Words
 

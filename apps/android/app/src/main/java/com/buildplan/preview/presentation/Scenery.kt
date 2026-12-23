@@ -107,14 +107,18 @@ class Scenery(
          * own facts: the house's box, its terraces (where the resident walks: the largest laid with boards, else the
          * largest), and the door with a leaf that stands at a paved terrace (where the path arrives and the cat sits).
          */
-        fun of(scene: ModelScene): Scenery? = of(scene, Plot.preset(scene.bounds))
+        fun of(scene: ModelScene): Scenery? = of(scene, FenceLine(scene).preset())
 
         internal fun of(scene: ModelScene, plot: Plot): Scenery? {
             val b = scene.bounds
             if (b.isEmpty || scene.objects.none { it.hasGeometry }) return null
             val groundY = Plot.grade(scene)
-            val cx = (b.min.x + b.max.x) / 2.0
-            val cz = (b.min.z + b.max.z) / 2.0
+            val site = scene.site
+            val cx = (site.min.x + site.max.x) / 2.0
+            val cz = (site.min.z + site.max.z) / 2.0
+            // An edited house may have grown to one side: how far its middle has moved on its plot.
+            val offX = (b.min.x + b.max.x) / 2.0 - cx
+            val offZ = (b.min.z + b.max.z) / 2.0 - cz
             // the dog's run: the ellipse through the corners of the house's box (√2 times its half-sizes), and clear of it
             val runX = (b.max.x - b.min.x) / 2.0 * sqrt(2.0) + RUN_CLEAR_M
             val runZ = (b.max.z - b.min.z) / 2.0 * sqrt(2.0) + RUN_CLEAR_M
@@ -173,16 +177,17 @@ class Scenery(
             // the dog: round the house on the lawn
             val dogMotion = if (if (plot.round || plot.irregular) (0..31).all {
                     val t = it * PI/16
-                    plot.inside(runX*cos(t), runZ*sin(t), if (plot.round) 0.65 else 0.80)
-                } else min(plot.west,plot.east) >= runX+0.80 &&
-                min(plot.rear,plot.front) >= runZ+0.80) {
-                SceneryMotion.Loop(cx, cz, runX, runZ, groundY, speed = 1.7)
+                    plot.inside(offX + runX*cos(t), offZ + runZ*sin(t), if (plot.round) 0.65 else 0.80)
+                } else min(plot.west+offX,plot.east-offX) >= runX+0.80 &&
+                min(plot.rear+offZ,plot.front-offZ) >= runZ+0.80) {
+                SceneryMotion.Loop(cx + offX, cz + offZ, runX, runZ, groundY, speed = 1.7)
             } else {
                 // Pick the widest remaining strip of lawn. Never walk through a fence or a wall.
                 fun span(i: Int) = min(3.0,if (i<2) b.size.z*0.35 else b.size.x*0.35)
                 // Between two cuts the strip is as wide as its nearest piece.
                 val fence = List(4) { plot.sideWithin(it, -span(it)-0.8, span(it)+0.8) }
-                val room = fence.mapIndexed { i, d -> d - (if (i<2) b.size.x else b.size.z)/2 }
+                val walls = listOf(cx - b.min.x, b.max.x - cx, cz - b.min.z, b.max.z - cz)
+                val room = fence.mapIndexed { i, d -> d - walls[i] }
                 val i = room.indices.maxBy { room[it] }
                 val side = (if (i%2 == 0) -1 else 1) * (fence[i] - min(1.7, room[i]*0.55))
                 val span = span(i)
@@ -199,7 +204,10 @@ class Scenery(
 
             // trees and bushes: beyond the dog's run, clear of the path and of one another, by the golden angle
             val placed = ArrayList<Pair<Double, Double>>()
-            fun runRadius(theta: Double): Double = 1.0 / sqrt((cos(theta) / runX).let { it * it } + (sin(theta) / runZ).let { it * it })
+            // Planted round the house as it was delivered: an edit moves no tree but one in its way (`Garden.build`).
+            val ringX = (site.max.x - site.min.x) / 2.0 * sqrt(2.0) + RUN_CLEAR_M
+            val ringZ = (site.max.z - site.min.z) / 2.0 * sqrt(2.0) + RUN_CLEAR_M
+            fun runRadius(theta: Double): Double = 1.0 / sqrt((cos(theta) / ringX).let { it * it } + (sin(theta) / ringZ).let { it * it })
             fun free(x: Double, z: Double, clear: Double): Boolean =
                 plot.inside(x-cx, z-cz, clear*0.5) &&
                 (driveway?.distanceTo(x, z) ?: 99.0) > 3.4 && placed.none { hypot(it.first - x, it.second - z) < clear } && (pathAxis?.distanceTo(x, z) ?: Double.MAX_VALUE) > PATH_WIDTH_M / 2.0 + 1.3
@@ -253,7 +261,7 @@ class Scenery(
         /** Where the garden path leaves the house and which way, whatever the plot. */
         internal fun approach(scene: ModelScene, radius: Double): PathAxis? {
             val b = scene.bounds
-            return entrance(scene)?.let { (t, d) -> PathAxis.from(b, t.bounds, d.bounds, b.center.x, b.center.z, radius) }
+            return entrance(scene)?.let { (t, d) -> PathAxis.from(b, t.bounds, d.bounds, scene.site.center.x, scene.site.center.z, radius) }
         }
 
         /** The door with a leaf and a handle standing at [terrace] (its box within 0.4 m of the terrace's in plan); the lowest id of several. */
