@@ -50,6 +50,7 @@ describe('CanonicalBuildingModel', () => {
       'VISUAL_INFERRED',
       'ASSUMED',
       'UNRESOLVED',
+      'USER_CONFIRMED',
     ])
     const m = smallModel()
     expect(m.walls[0].evidence?.properties?.height).toBe('ASSUMED')

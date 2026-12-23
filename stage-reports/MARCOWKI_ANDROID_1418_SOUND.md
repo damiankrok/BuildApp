@@ -13,8 +13,8 @@ dachówki, okien, drzwi, bramy, drzewek, deszczu, śniegu, w nocy świerszcze, a
 - **Budowa:** kopanie, beton, bloczki, więźba, łaty, dachówki, deski, zaprawa, płot, trawnik, w rytmie samej animacji. Po edycji
   domu to samo.
 - **Ogród i działka:** podniesienie, posadzenie i usunięcie rośliny, kliknięcia przesuwanego płotu.
-- **Aplikacja:** półka na miejscu, wybrany wygląd, klawisz, zapisany koszt, cofnięcie, odmowa, lampa. Dźwięk przyciągania jest gotowy
-  dla edytora (`LocalTouchSound`, `Touch.SNAP`), ale nic go jeszcze nie woła.
+- **Aplikacja:** półka na miejscu, wybrany wygląd, klawisz, zapisany koszt, cofnięcie, odmowa, lampa, a w edytorze domu
+  przyciągnięcie do linii. Po przyjętej zmianie słychać, jak zmieniony element staje na swoim miejscu.
 - **⋮ → „Dźwięki":** wyłącznik, „Świat i dom", „Dotknięcia". Na początku włączone i ciche. Gdy jest cicho mimo włączenia, panel mówi dlaczego.
 
 Wszystkie 131 plików (1,6 MB) policzył skrypt `apps/android/tools/sounds/make.py`; żadnego nagrania ani cudzej próbki.

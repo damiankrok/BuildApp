@@ -76,15 +76,24 @@ internal class WorkSounds(private val out: Thinner, private val ear: Ear) {
     private var middle = Vec3.ZERO
     private var ground = 0.0
 
-    fun open(next: ModelScene?, grade: Double) {
+    /** True when another version of the house before it has taken its place. */
+    fun open(next: ModelScene?, grade: Double): Boolean {
         ground = grade
-        if (next === scene) return
+        if (next === scene) return false
+        val same = next != null && scene?.key == next.key
         scene = next
         middle = next?.site?.center ?: next?.bounds?.center ?: Vec3.ZERO
         leaves.clear(); kinds.clear(); landings.clear(); landed.clear()
         openNow = emptyMap(); liftsNow = emptyMap()
         site = null; build = null; known = false
         fallen = 0
+        return same
+    }
+
+    /** One element set where it now stands, by whoever edits the house. */
+    fun placed(id: String, nowMs: Long) {
+        val obj = scene?.objectById(id) ?: return
+        landingOf(obj)?.let { out.play(it.sound, nowMs, gain(obj.bounds), pan(obj.bounds)) }
     }
 
     private fun gain(b: Bounds) = ear.near((b.center.x - middle.x).toFloat(), (b.center.y - ground).toFloat(), (b.center.z - middle.z).toFloat())

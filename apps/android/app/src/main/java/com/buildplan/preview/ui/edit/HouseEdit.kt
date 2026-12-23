@@ -1,0 +1,145 @@
+package com.buildplan.preview.ui.edit
+
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.dp
+import com.buildplan.preview.camera.ContentFrame
+import com.buildplan.preview.camera.SceneProjection
+import com.buildplan.preview.camera.TapRay
+import com.buildplan.preview.edit.HouseEditor
+import com.buildplan.preview.math.Vec3
+import com.buildplan.preview.render.PickOutcome
+import com.buildplan.preview.scene.SceneObject
+import com.buildplan.preview.ui.PreviewViewModel
+import kotlinx.coroutines.CoroutineScope
+
+/** One visit to the house editor as the view model keeps it: what is in hand, and where its handles are drawn. */
+internal class HouseEdit(editor: HouseEditor, scope: CoroutineScope, private val model: PreviewViewModel) {
+    private val kept = model.getApplication<android.app.Application>().getSharedPreferences("house_edit", android.content.Context.MODE_PRIVATE)
+    val session = EditSession(editor, scope, hostsOf = { id -> model.scene?.let { EditPick.hosts(id, it) }.orEmpty() },
+        magnet = kept.getBoolean(MAGNET, true), onMagnet = { kept.edit().putBoolean(MAGNET, it).apply() })
+    val stage = HandleStage()
+
+    /** The renderer has said what is under the finger: an element is taken in hand, or a place is chosen on it. */
+    fun tap(x: Float, y: Float, outcome: PickOutcome, near: Float): Boolean {
+        val scene = model.scene ?: return false
+        val picked = when (outcome) {
+            is PickOutcome.Hit -> outcome.objectId
+            is PickOutcome.Light -> outcome.objectId
+            else -> null
+        }
+        val at = Offset(x, y)
+        val ray = ray(x, y)
+        val projection = model.statisticsProjection(model.viewportWidthPx, model.viewportHeightPx)
+        val shown = model.viewer.visibleObjectIds(scene).mapNotNull { scene.objectById(it) }
+        val ids = EditPick.candidates(at, picked, scene, shown, ray, { boxOf(it, projection) }, near)
+        val place = session.page as? EditPage.Place
+        if (place != null) {
+            // A wall is drawn across a floor, whatever roof or wall stands between it and the eye.
+            val across = place.what in EditSession.LONG
+            val spots = ids.mapNotNull { id -> scene.objectById(id)?.takeIf { !across || EditPick.isFloor(it) }?.let { o -> EditPick.point(o, ray)?.let { EditSpot(id, it) } } }.toMutableList()
+            if (spots.isEmpty()) ground(projection, x, y)?.let { spots += EditSpot(null, it) }
+            session.place(spots)
+        } else {
+            session.touch(at, ids, near)
+        }
+        return ids.isNotEmpty()
+    }
+
+    /** Where a thing lands for whoever cannot point: the middle of what is in hand, seen from here, or of the picture. */
+    fun placeInMiddle() {
+        val scene = model.scene ?: return
+        val o = scene.objectById(session.chosen)
+        val projection = model.statisticsProjection(model.viewportWidthPx, model.viewportHeightPx)
+        val spot = if (o != null) {
+            val c = o.bounds.center
+            val at = projection.project(c)?.let { ray(it.x, it.y) }?.let { EditPick.point(o, it) } ?: c
+            EditSpot(o.id, at)
+        } else {
+            val free = model.statisticsInsets
+            ground(projection, (free.left + model.viewportWidthPx - free.right) / 2f, (free.top + model.viewportHeightPx - free.bottom) * 0.62f)?.let { EditSpot(null, it) }
+        }
+        session.place(listOfNotNull(spot))
+    }
+
+    private fun ground(projection: SceneProjection, x: Float, y: Float): Vec3? =
+        projection.onPlane(x, y, model.garden?.ground?.groundY ?: model.scene?.bounds?.min?.y ?: 0.0)
+
+    private fun ray(x: Float, y: Float): TapRay.Ray = TapRay.through(model.camera, model.pose,
+        ContentFrame.of(model.viewportWidthPx, model.viewportHeightPx, model.contentInsets), x.toDouble(), y.toDouble(), model.viewportWidthPx, model.viewportHeightPx)
+
+    private fun boxOf(o: SceneObject, projection: SceneProjection): Rect? {
+        var l = Float.MAX_VALUE; var t = Float.MAX_VALUE; var r = -Float.MAX_VALUE; var b = -Float.MAX_VALUE
+        for (c in o.bounds.corners()) projection.project(c, { return null }) { x, y -> l = minOf(l, x); r = maxOf(r, x); t = minOf(t, y); b = maxOf(b, y) }
+        return Rect(l, t, r, b)
+    }
+
+    private companion object { const val MAGNET = "magnet" }
+}
+
+/**
+ * The hands on the house while it is edited. A touch that starts on a handle is the handle's: pulled, it changes the
+ * house; lifted in place, it is a touch on what stands under it ([onTap]). Any other touch is left to the camera. Runs
+ * before the camera's own gestures and consumes what it takes.
+ */
+internal fun Modifier.editTouch(model: PreviewViewModel, haptics: HapticFeedback, onTap: (Offset) -> Unit): Modifier {
+    val edit = model.houseEdit ?: return this
+    val session = edit.session
+    return pointerInput(edit) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            if (down.isConsumed) return@awaitEachGesture
+            // A number on the house is typed when it is tapped, and carries its handle when it is pulled.
+            val tag = edit.stage.tagAt(down.position, density)
+            val key = if (tag != null) tag.handle else edit.stage.under(down.position, REACH.toPx())
+            if (tag == null && key == null) return@awaitEachGesture
+            down.consume()
+            // The camera stands still from here on: a handle under a moving house could not be aimed.
+            model.onGestureStart(System.currentTimeMillis())
+            var held = false
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                val change = event.changes.firstOrNull { it.id == down.id }
+                // A second finger before the handle has moved: it was a pinch all along, and the camera's.
+                if (!held && event.changes.count { it.pressed } > 1) break
+                val lost = change == null || change.isConsumed
+                event.changes.forEach { it.consume() }
+                if (lost) { session.cancelPull(); break }
+                val now = change!!
+                if (!held && key != null && (now.position - down.position).getDistance() > viewConfiguration.touchSlop) {
+                    val stand = edit.stage.standOf(key) ?: break
+                    val projection = model.statisticsProjection(size.width, size.height)
+                    held = session.grab(key, now.position, stand, { p -> projection.project<Offset?>(p, { null }) { x, y -> Offset(x, y) } }, model.outlineEye(), density)
+                    if (!held) break
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
+                if (held) {
+                    val tick = session.pull(now.position, now.uptimeMillis)
+                    if (tick != PullTick.NONE) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    if (tick == PullTick.CAUGHT) model.senses.touch(com.buildplan.preview.ui.Touch.SNAP)
+                }
+                if (!now.pressed) {
+                    if (held) {
+                        session.letGo()
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    } else if (tag == null) onTap(now.position)
+                    else if ((now.position - down.position).getDistance() <= viewConfiguration.touchSlop) {
+                        session.type(tag.param, tag.handle)
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                    break
+                }
+            }
+        }
+    }
+}
+
+/** How near a finger has to land to take a handle: a full touch target round it. */
+private val REACH = 27.dp

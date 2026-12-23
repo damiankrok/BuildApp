@@ -74,27 +74,34 @@ function openingAboveTop(model: CanonicalBuildingModel, before?: CanonicalBuildi
   return null
 }
 
-/** Walls that end in the middle of another wall's opening: a partition run into a door or a window. */
-function runIntoOpenings(model: CanonicalBuildingModel, before?: CanonicalBuildingModel): Map<string, string> {
-  const out = new Map<string, string>()
+/** Walls that end in the middle of another wall's opening: a partition run into a door or a window. Each under two names: by the wall, and by the place, for a wall that has been cut in two since. */
+function runIntoOpenings(model: CanonicalBuildingModel, before?: CanonicalBuildingModel): Array<{ opening: string; names: [string, string] }> {
+  const out: Array<{ opening: string; names: [string, string] }> = []
   const still = untouched(before, model)
+  // a dormer stands on the roof, over what is under it
+  const dormers = dormersOf(model)
+  const corners = new Set(model.wallJunctions.flatMap((j) => (j.kind === 'CORNER' ? [`${j.a.wallId}:${j.a.end}`, `${j.b.wallId}:${j.b.end}`] : [])))
   const lines = new Map(model.walls.map((w) => [w.id, lineOfWall(w)]))
   for (const o of model.openings) {
     for (const leaf of openingLeaves(o)) {
       const h = model.walls.find((w) => w.id === leaf.wallId)
-      if (!h) continue
+      if (!h || dormers.has(h.id)) continue
       const l = lines.get(h.id)!
       const asWas = still(o.id) && still(h.id)
       for (const w of model.walls) {
-        if (w.id === h.id || w.levelId !== h.levelId || (asWas && still(w.id))) continue
+        if (w.id === h.id || w.levelId !== h.levelId || dormers.has(w.id) || (asWas && still(w.id))) continue
+        // under a window of the attic a partition goes by; asked of the house before, every wall in the plan counts
+        if (before && (w.baseOffset > h.baseOffset + o.sill + o.height - 0.02 || w.baseOffset + w.height < h.baseOffset + o.sill + 0.02)) continue
         const k = lines.get(w.id)!
         if (Math.abs(dotOf(l.u, k.u)) > 1e-6) continue
-        for (const p of [w.start, w.end]) {
+        for (const [end, p] of [['START', w.start], ['END', w.end]] as const) {
+          // at a corner the walls' own joint says what is free
+          if (corners.has(`${w.id}:${end}`)) continue
           const s = outOf(l, p)
           if (s > 0.05 || s < -h.thickness - 0.05) continue
           const t = alongOf(l, p)
           const q = t - w.thickness * dotOf(k.n, l.u)
-          if (Math.max(t, q) > leaf.offset + 0.02 && Math.min(t, q) < leaf.offset + o.width - 0.02) out.set(`${w.id}|${o.id}`, o.id)
+          if (Math.max(t, q) > leaf.offset + 0.02 && Math.min(t, q) < leaf.offset + o.width - 0.02) out.push({ opening: o.id, names: [`${o.id}|${w.id}`, `${o.id}|${Math.round(p.x * 20)}|${Math.round(p.z * 20)}`] })
         }
       }
     }
@@ -102,12 +109,20 @@ function runIntoOpenings(model: CanonicalBuildingModel, before?: CanonicalBuildi
   return out
 }
 
-type Known = { errors: Set<string>; above: string | null; runInto: Map<string, string> }
+const issuesKnown = new WeakMap<CanonicalBuildingModel, ValidationIssue[]>()
+/** The model's own rules, asked once of each model: an editor asks before it answers, and the engine asks again. */
+export function issuesOf(model: CanonicalBuildingModel): ValidationIssue[] {
+  let k = issuesKnown.get(model)
+  if (!k) issuesKnown.set(model, (k = semanticIssues(model)))
+  return k
+}
+
+type Known = { errors: Set<string>; above: string | null; runInto: Set<string> }
 const knownOf = new WeakMap<CanonicalBuildingModel, Known>()
 
 function knownErrors(model: CanonicalBuildingModel): Known {
   let k = knownOf.get(model)
-  if (!k) knownOf.set(model, (k = { errors: new Set(semanticIssues(model).filter((i) => i.severity === 'ERROR').map((i) => `${i.code}|${i.objectId ?? ''}`)), above: openingAboveTop(model), runInto: runIntoOpenings(model) }))
+  if (!k) knownOf.set(model, (k = { errors: new Set(issuesOf(model).filter((i) => i.severity === 'ERROR').map((i) => `${i.code}|${i.objectId ?? ''}`)), above: openingAboveTop(model), runInto: new Set(runIntoOpenings(model).flatMap((r) => r.names)) }))
   return k
 }
 
@@ -124,10 +139,10 @@ const dormersOf = (model: CanonicalBuildingModel): Set<string> => new Set(model.
 export function checked(before: CanonicalBuildingModel, result: EditResult, roofless = false): EditResult {
   if (!result.ok || result.model === before) return result
   const known = knownErrors(before)
-  for (const i of semanticIssues(result.model)) if (i.severity === 'ERROR' && !(roofless && ofRoof(before, i)) && !known.errors.has(`${i.code}|${i.objectId ?? ''}`)) return { ok: false, refusal: refusalOf(i) }
+  for (const i of issuesOf(result.model)) if (i.severity === 'ERROR' && !(roofless && ofRoof(before, i)) && !known.errors.has(`${i.code}|${i.objectId ?? ''}`)) return { ok: false, refusal: refusalOf(i) }
   const above = roofless ? null : openingAboveTop(result.model, before)
   if (above && above !== known.above) return { ok: false, refusal: { code: 'NO_ROOM', target: above } }
-  if (!roofless) for (const [pair, id] of runIntoOpenings(result.model, before)) if (!known.runInto.has(pair)) return { ok: false, refusal: { code: 'NO_ROOM', target: id } }
+  if (!roofless) for (const r of runIntoOpenings(result.model, before)) if (!r.names.some((n) => known.runInto.has(n))) return { ok: false, refusal: { code: 'NO_ROOM', target: r.opening } }
   return result
 }
 

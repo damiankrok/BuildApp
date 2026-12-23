@@ -23,7 +23,8 @@ const errorsOf = (s: CompiledScene): Set<string> => new Set(s.diagnostics.filter
 function shapeOf(m: CanonicalBuildingModel): { words: string; numbers: number[] } {
   const numbers: number[] = []
   const words = JSON.stringify({ walls: m.walls, openings: m.openings, slabs: m.slabs, levels: m.levels, balconies: m.balconies, terraces: m.terraces, chimneys: m.chimneys }, (k, v) => {
-    if (k === 'evidence' || k === 'tags' || k === 'name') return undefined
+    // a roof stated over a rectangle may be stated plane by plane after an edit: what a wall dies into is the roof tests' to hold
+    if (k === 'evidence' || k === 'tags' || k === 'name' || k === 'topProfile') return undefined
     if (typeof v !== 'number') return v
     numbers.push(v)
     return 0
@@ -40,6 +41,9 @@ function sameShape(a: CanonicalBuildingModel, b: CanonicalBuildingModel): boolea
 
 /** Numbers that are asked for as a way to go, not as a size: the way back is the same with the other sign. */
 const WAYS = new Set(['push', 'offsetStart', 'offsetEnd'])
+
+/** Distances that end where the place along the wall, tried already, ends. */
+const SAME_WAY = new Set(['distanceStart', 'distanceEnd', 'distanceOpening'])
 
 export function sweep(house: House, options: { kinds?: ReadonlySet<string>; own?: boolean } = {}): Sweep {
   const { model } = house
@@ -79,8 +83,11 @@ export function sweep(house: House, options: { kinds?: ReadonlySet<string>; own?
     return r.model
   }
 
+  // an opening and the unit in it are one sheet: the unit speaks for both
+  const filled = new Set([...model.windows, ...model.doors].map((x) => x.openingId))
   for (const collection of OBJECT_COLLECTIONS) {
     for (const object of model[collection] as readonly { id: string }[]) {
+      if (filled.has(object.id)) continue
       const editor = editorOf(model, object.id)
       if (!editor || (options.own !== false && !HOUSE_EDITORS.includes(editor))) continue
       const sheet: EditSheet | null = editor.sheet(model, object.id)
@@ -113,7 +120,7 @@ export function sweep(house: House, options: { kinds?: ReadonlySet<string>; own?
           for (const option of nth < 2 ? (p.options ?? []) : (p.options ?? []).slice(0, 1)) attempt(`${kind} ${p.key}`, set(p.key, option), p.key !== 'headShape' && p.key !== 'module')
         } else if (p.type === 'COLOUR') {
           if (nth < 2) attempt(`${kind} ${p.key}`, set(p.key, '#123456'), true)
-        } else if (typeof p.value === 'number' && !handled.has(p.key)) {
+        } else if (typeof p.value === 'number' && !handled.has(p.key) && !SAME_WAY.has(p.key)) {
           for (const v of [p.min, p.max]) if (v !== undefined) attempt(`${kind} ${p.key}`, set(p.key, v), true)
         }
       }

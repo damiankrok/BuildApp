@@ -152,7 +152,9 @@ internal class HouseSenses(application: Application, prefs: SharedPreferences, p
         val ground = garden?.scenery?.groundY ?: scene.bounds.min.y
         val middle = garden?.scenery?.let { mid(it.centreX, it.centreZ) } ?: scene.site.center
         airOf(model, scene)
-        work.open(scene, ground)
+        // An edit has landed: what was changed is set in its place.
+        val built = work.open(scene, ground)
+        if (built) model.houseEdit?.session?.chosen?.let { work.placed(it, nowMs) }
         if (pose !== lastPose && nowMs - lastAirMs !in 0 until EAR_MS) {
             lastPose = pose
             lastAirMs = nowMs
@@ -165,7 +167,7 @@ internal class HouseSenses(application: Application, prefs: SharedPreferences, p
         val waving = ripple != RoofRipple.REST
         val roofStands = !waving && roofs.isEmpty() && model.viewer.construction == null && model.viewer.visibility == VisibilityMode.ALL && !model.viewer.isIsolating
         val living = model.aliveOn && !model.reducedMotion
-        val welcome = !model.isEntering && !model.plotEditing && !model.gardenEditing && !model.statisticsOpen && !model.restsSoon(nowMs)
+        val welcome = !model.isEntering && !model.plotEditing && !model.gardenEditing && !model.houseEditing && !model.statisticsOpen && !model.restsSoon(nowMs)
         val moved = living && birds.update(model.sceneryClockMs(), o, welcome, roofStands, renderer.snowDepth)
         if (waving) birds.startleRidge()
         val flew = renderer.setBirds(birds.takeIf { living }, air, moved)
@@ -245,8 +247,8 @@ internal class HouseSenses(application: Application, prefs: SharedPreferences, p
     }
 }
 
-/** The thermometer near the house while the weather is followed live. */
-private val ClimateSettings.celsius: Float? get() = if (live) rain?.celsius else null
+/** The thermometer near the house while the weather is followed live: the gauge's, or the airport's. */
+private val ClimateSettings.celsius: Float? get() = if (live) rain?.celsius ?: report?.celsius else null
 
 /** Heard while the app is in front, and not a moment longer. */
 @Composable
