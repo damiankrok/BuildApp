@@ -23,6 +23,16 @@ data class HouseWeather(
     val lit get() = phase != SunPhase.DAY
     val snowLies get() = cover > 0f
 
+    // The seam of 1418 between the weather, the ground, the sounds and the birds, as long as one condition says it all.
+    /** How much of the sky is cloud: 0 clear, 1 overcast. */
+    val clouds: Float get() = if (sky == SkyCondition.CLEAR) 0f else 1f
+    /** How hard it rains now, 0..1. */
+    val rainNow: Float get() = if (sky == SkyCondition.RAIN) fall else 0f
+    /** How hard it snows now, 0..1. */
+    val snowNow: Float get() = if (sky == SkyCondition.SNOW) fall else 0f
+    /** 0 a calm, 1 a gale. */
+    val wind: Float get() = when (sky) { SkyCondition.CLEAR -> 0.16f; SkyCondition.FOG -> 0.04f; SkyCondition.CLOUD -> 0.3f; else -> 0.18f + 0.42f * fall }
+
     /** What has to change before anything but the sun's place and strength does: another sky, another set of lights. */
     internal val mood get() = listOf(phase, sky, snowLies, clock == null, clock?.moonlight, clock?.source == null)
 
