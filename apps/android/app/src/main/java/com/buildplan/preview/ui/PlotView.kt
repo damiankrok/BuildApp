@@ -150,7 +150,7 @@ internal class FencePreview(val plot: Plot, val origin: Vec3, val ways: FenceWay
 
     companion object {
         /** From a handle to the tip of its arrow, dp. */
-        const val ARROW = 58
+        const val ARROW = 46
     }
 }
 

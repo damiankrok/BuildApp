@@ -42,3 +42,10 @@ Każda klatka rozsuwała je od nowa, żeby na siebie nie zachodziły. Przy obroc
 ## Taras
 
 Dotknięcie puszcza falę po deskach i płytach, wiersz po wierszu, z dźwiękiem desek. Pod śniegiem taras tylko lekko się unosi, jak wcześniej.
+
+## Sprawdzone
+
+- Emulator: gizmo na balkonie, całej ścianie i dachu, nachylenie dachu zmienione łukiem z 40° na 60°, działka z wybranym bokiem i narożnikiem, fala na płytach tarasu.
+- Przy okazji poprawione: podgląd zmiany robił się pomarańczowy po puszczeniu palca, choć zmiana się udawała, a liczba wybranego boku działki zasłaniała jego strzałkę.
+- Silnik: każdy element sześciu domów (uchwyty do końca w obie strony), obracanie i rysowanie ścian pod kątem.
+- **Nie sprawdzone:** brzmienie dźwięków, płynność na telefonie, obracanie ścianki palcem na ekranie (tylko w testach).

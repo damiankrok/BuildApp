@@ -250,6 +250,7 @@ internal fun PlotOverlay(session: PlotSession, preview: FencePreview, free: () -
         val spots = preview.spots(session, proj, PlotStage.window(size.width.roundToInt(), size.height.roundToInt(), insets, 0f), gap)
         // Past its limit a handle gives a little under the finger, ever less, and goes no further.
         val give = session.strain.let { s -> if (s.length < 0.01 || !session.pulling) Vec3.ZERO else s * (0.7 / (0.7 + s.length) * 0.6) }
+        val arrows = preview.arrows(session, proj, 1.dp.toPx())
         val eye = eye()
         val sight = Sight { proj.screen(it) }
         paint.run {
@@ -277,11 +278,11 @@ internal fun PlotOverlay(session: PlotSession, preview: FencePreview, free: () -
                     }
                 }
             }
-            for (a in preview.arrows(session, proj, 1.dp.toPx()).sortedByDescending { (it.tip - eye).length }) {
+            for (a in arrows.sortedByDescending { (it.tip - eye).length }) {
                 val unit = 1.dp.toPx() / AxisSight.scale(sight, a.from)
-                val neck = a.tip + give - a.way * (18 * unit)
+                val neck = a.tip + give - a.way * (16 * unit)
                 rod(proj, eye, a.from + give, neck, a.way, 2.4 * unit, mint, 1f)
-                cone(proj, eye, neck, a.way, 7.6 * unit, 18 * unit, mint, 1f)
+                cone(proj, eye, neck, a.way, 7.2 * unit, 16 * unit, mint, 1f)
             }
         }
         val pad = 7.dp.toPx()
@@ -293,7 +294,8 @@ internal fun PlotOverlay(session: PlotSession, preview: FencePreview, free: () -
             val q = proj.screen(at + preview.out(h)) ?: return@mapNotNull null
             HandleSpot(h, p, (q - p) / (q - p).getDistance().coerceAtLeast(0.01f))
         }
-        val labels = PlotHandles.labels(bearers, sizes, chosen, PlotStage.window(size.width.roundToInt(), size.height.roundToInt(), insets, 6.dp.toPx()), 16.dp.toPx(), spots.map { it.at })
+        val labels = PlotHandles.labels(bearers, sizes, chosen, PlotStage.window(size.width.roundToInt(), size.height.roundToInt(), insets, 6.dp.toPx()), 16.dp.toPx(),
+            spots.map { it.at } + arrows.flatMap { a -> List(4) { a.foot + (a.head - a.foot) * (it / 3f) } })
         session.stage.labels = labels
         for (label in labels) {
             val on = label.handle == chosen

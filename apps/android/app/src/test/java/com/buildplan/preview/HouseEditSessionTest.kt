@@ -152,6 +152,22 @@ class HouseEditSessionTest {
         assertEquals(1.7, width!!, 1e-9)
     }
 
+    @Test fun aQuestionOvertakenByTheLiftIsNoRefusal() {
+        session.choose("window")
+        grab(); pull(50f)
+        // The last question is still open when the finger lifts; the engine is busy with the house and leaves it.
+        engine.previewGate = CompletableDeferred()
+        engine.gate = CompletableDeferred()
+        pull(80f)
+        session.letGo()
+        engine.refuse = { e -> if (engine.asked.last() == e) EditRefusal("BUSY") else null }
+        engine.previewGate!!.complete(Unit)
+        assertFalse("the lines that promise the change do not turn to a warning", session.blocked)
+        engine.refuse = { null }
+        engine.gate!!.complete(Unit)
+        assertEquals(2.0, width!!, 1e-9)
+    }
+
     @Test fun aRefusalSpringsBackAndSaysWhy() {
         session.choose("window")
         engine.refuse = { EditRefusal("NO_ROOM") }

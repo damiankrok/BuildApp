@@ -382,7 +382,8 @@ internal class EditSession(
                 val made = editor.preview(e)?.let { p -> withContext(heavy) { PreviewLines.of(p) } }
                 if (then != epoch) continue
                 if (made != null) lines = made
-                if (wish == null) blocked = made == null
+                // Once the finger has lifted the house itself answers; a question left unanswered then is no refusal.
+                if (made != null) blocked = false else if (wish == null && !working && settling == null) blocked = true
             }
         }
     }

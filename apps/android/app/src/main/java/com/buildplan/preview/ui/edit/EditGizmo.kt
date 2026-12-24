@@ -54,7 +54,7 @@ internal object Gizmo {
                     arrows.map { h -> h.lead.way.let { Grip(h, Grip.Kind.ARROW, it, tint = ways.of(it), lone = lone) } }
             }
             GizmoMode.SIZE -> {
-                val arms = distinct(all.filter { it.shape != CORNER && it.shape != TURN && it.shape != "MOVE" }.flatMap(::parted).filterNot(::carries))
+                val arms = distinct(all.filter { it.shape != CORNER && it.shape != TURN && it.shape != "MOVE" }.flatMap(::parted).filterNot { carries(it) || it.lead.param in TYPED })
                 // Two sides that go the same way would lie on one another in the middle: then each side keeps its arm.
                 val level = arms.filter { abs(it.lead.way.y) < 0.7 }
                 val apart = level.indices.any { i -> (0 until i).any { j -> level[i].lead.way dot level[j].lead.way > 0.9 } }
@@ -115,6 +115,8 @@ internal object Gizmo {
     private const val CORNER = "CORNER"
     private const val LOCAL = "LOCAL"
     private const val WORLD = "WORLD"
+    /** Sideways the ridge goes by its number: a sixth arm in the middle of a roof would only be in the way of the others. */
+    private val TYPED = setOf("ridgeOffset")
     private val PLACES = setOf("offset", "sill", "push", "x", "z", "elevation", "slide", "across", "eaveHeight")
 }
 
