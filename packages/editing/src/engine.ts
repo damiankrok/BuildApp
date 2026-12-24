@@ -16,6 +16,7 @@ import { buildMobileSceneBundle, serializeBundle } from '@buildapp/mobile-scene'
 import { findObject, loadModel, OBJECT_COLLECTIONS, serializeModel, type CanonicalBuildingModel } from '@buildapp/model'
 import type { Refusal } from './editor.js'
 import { featureLines, sceneDifference, withoutPieces } from './lines.js'
+import { objectOf } from './faces.js'
 import { additionsFor, editorOf, performEdit } from './perform.js'
 import type { Edit, EditNotice, EditReply, EditRequest, EditSheet, EditState } from './protocol.js'
 
@@ -198,10 +199,10 @@ export class HouseEditorEngine {
     }
     const known = this.sheets.get(target)
     if (known) return known
-    if (!findObject(model, target)) throw new Refused({ code: 'UNKNOWN_TARGET', target })
+    if (!findObject(model, objectOf(target))) throw new Refused({ code: 'UNKNOWN_TARGET', target })
     const sheet = editorOf(model, target)?.sheet(model, target)
     if (!sheet) throw new Refused({ code: 'NOT_EDITABLE', target })
-    const whole = { ...sheet, additions: [...new Set([...sheet.additions, ...additionsFor(model, target)])] }
+    const whole = { ...sheet, additions: [...new Set([...sheet.additions, ...additionsFor(model, objectOf(target))])] }
     this.sheets.set(target, whole)
     return whole
   }

@@ -4,6 +4,7 @@ import androidx.compose.ui.geometry.Offset
 import com.buildplan.preview.edit.EditAxis
 import com.buildplan.preview.edit.EditGuide
 import com.buildplan.preview.edit.EditHandle
+import com.buildplan.preview.edit.EditSheet
 import com.buildplan.preview.math.Vec3
 import com.buildplan.preview.scene.ModelFrame
 import kotlin.math.abs
@@ -210,6 +211,31 @@ internal object AxisRule {
 
 internal val EditHandle.point: Vec3 get() = ModelFrame.point(at)
 internal val EditAxis.way: Vec3 get() = ModelFrame.point(axis).normalized()
+
+/** The handles of a sheet as they are taken: those of one gizmo, and an arrow for each way of what is carried whole. */
+internal object Gizmo {
+    /** Whether the thing has a slope of its own to be moved by. */
+    fun sloped(sheet: EditSheet?): Boolean = sheet?.handles.orEmpty().any { it.frame == LOCAL }
+
+    fun of(sheet: EditSheet, local: Boolean): List<EditHandle> {
+        val all = if (sloped(sheet)) sheet.handles.filter { it.frame == null || it.frame == if (local) LOCAL else WORLD } else sheet.handles
+        return all.flatMap { h -> listOf(h) + arrows(h) }
+    }
+
+    fun handle(sheet: EditSheet, key: String): EditHandle? = sheet.handles.firstOrNull { it.key == key } ?: sheet.handles.flatMap(::arrows).firstOrNull { it.key == key }
+
+    /** Along one way only, however the finger wanders. */
+    private fun arrows(h: EditHandle): List<EditHandle> {
+        if (h.shape != "MOVE") return emptyList()
+        val ways = ArrayList<EditAxis>()
+        for (a in h.axes) if (a.perMetre != 0.0 && ways.none { abs(it.way dot a.way) > 0.999 }) ways += a
+        return if (ways.size < 2) emptyList() else ways.map { a -> EditHandle("${h.key}:${a.param}", ARROW, h.at, h.axes.filter { it.perMetre == 0.0 || abs(it.way dot a.way) > 0.999 }, h.frame) }
+    }
+
+    const val ARROW = "AXIS"
+    private const val LOCAL = "LOCAL"
+    private const val WORLD = "WORLD"
+}
 
 /** A value worth stopping at along a way, and what it lines up with, when the engine says. */
 internal class Magnet(val value: Double, val guide: EditGuide?)

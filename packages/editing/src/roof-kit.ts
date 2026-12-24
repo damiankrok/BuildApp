@@ -406,7 +406,7 @@ export function editorOf(def: EditorDefinition): KindEditor {
           })
           return [{ param: a.param, axis: a.axis, perMetre: a.perMetre ?? 1, min: l.min, max: l.max, step: n.step ?? (n.type === 'LENGTH' ? DRAG_STEP_M : 1), ...guided(guides) }]
         })
-        if (axes.length > 0) handles.push({ key: h.key, shape: h.shape, at: h.at, axes })
+        if (axes.length > 0) handles.push({ key: h.key, shape: h.shape, at: h.at, ...(h.frame ? { frame: h.frame } : {}), axes })
       }
       return { target: id, kind: d.kind, name: d.name ?? null, params: [...params, ...(d.others ?? [])], handles, actions: (d.actions ?? []).map((code) => ({ code })), additions: d.additions ?? [] }
     },

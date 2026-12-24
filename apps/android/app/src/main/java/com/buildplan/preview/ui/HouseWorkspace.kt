@@ -409,11 +409,6 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         hintShown = false
     }
 
-    var wasScrubbing by remember { mutableStateOf(false) }
-    LaunchedEffect(stages) {
-        if (wasScrubbing && !stages) progress.returnToNow()
-        wasScrubbing = stages
-    }
     // 1418: what of the house's photos stands over it now.
     val photosShown = housePhotos?.photos?.shown
     // The held element's panel: while it stands nothing else is open over the house.

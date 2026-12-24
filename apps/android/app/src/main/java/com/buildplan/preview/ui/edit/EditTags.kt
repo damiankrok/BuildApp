@@ -52,7 +52,7 @@ internal object TagRule {
      * no use for where it stands along its wall; how high it stands no tape says.
      */
     fun ways(h: EditHandle, ways: List<HandleWay>, tapes: Boolean): List<HandleWay> = when (h.shape) {
-        "CORNER" -> emptyList()
+        "CORNER", Gizmo.ARROW -> emptyList()
         "MOVE" -> if (tapes) ways.filter { abs(it.way.y) > 0.5 } else ways
         else -> ways
     }

@@ -22,7 +22,8 @@ internal object EditPick {
         val front = picked?.let { scene.objectById(it) } ?: hits.firstOrNull()?.first
         val face = front?.let { f -> hits.firstOrNull { it.first === f }?.second }
         val out = LinkedHashSet<String>()
-        fun add(o: SceneObject?) { if (o != null) out += meant(o, scene).id }
+        // A wall is first of all the whole side of the house it is in, then itself.
+        fun add(o: SceneObject?) { if (o != null) meant(o, scene).let { m -> if (isOutside(m)) out += FACE + m.id; out += m.id } }
 
         // A window's glass and whatever else the ray meets before the wall the renderer saw.
         if (face != null) hits.filter { it.second <= face + REVEAL && it.first !== front && small(it.first) }.forEach { add(it.first) }
@@ -36,7 +37,7 @@ internal object EditPick {
         if (front != null && front.kind == COAT) hosts(front.id, scene).firstOrNull()?.let(scene::objectById)?.takeIf { face(front) >= face(it) * 0.5 }?.let(::add)
         add(front)
         // What holds the first of them, step by step: the window's wall, the wall's storey.
-        out.firstOrNull()?.let { first -> hosts(first, scene).forEach { out += it } }
+        out.firstOrNull { !it.startsWith(FACE) }?.let { first -> hosts(first, scene).forEach { id -> scene.objectById(id)?.let(::add) ?: out.add(id) } }
         // And what stands behind.
         for ((o, _) in hits) if (o !== front) add(o)
         return out.toList()
@@ -45,6 +46,8 @@ internal object EditPick {
     /** What holds [id], the nearest first; the storey last. */
     fun hosts(id: String, scene: ModelScene): List<String> {
         val out = LinkedHashSet<String>()
+        // A whole side stands in no storey.
+        if (id.startsWith(FACE)) return emptyList()
         var at = scene.objectById(id)
         while (at != null) {
             val o = at
@@ -64,12 +67,35 @@ internal object EditPick {
     /** What one stands on and draws a wall across. */
     fun isFloor(o: SceneObject): Boolean = o.kind in FLOORS
 
+    fun isOutside(o: SceneObject): Boolean = o.kind == WALL && o.metadata?.facts.orEmpty().any { it.label == "Type" && it.value == "Exterior" }
+
+    /** The object of the scene [id] speaks of: a side of the house by any of its walls. */
+    fun objectOf(id: String): String = id.removePrefix(FACE)
+
+    /**
+     * Where a wall drawn across the floors begins or ends. The finger is on what the eye sees: on a wall it is that wall,
+     * inside it and on its own storey's floor; roofs and whatever stands about are looked through.
+     */
+    fun footing(ray: TapRay.Ray, scene: ModelScene, shown: Collection<SceneObject>): EditSpot? {
+        val (o, t) = shown.filter { it.hasGeometry && (it.kind == WALL || isFloor(it)) && HandleSight.meets(it.bounds, ray.origin, ray.direction * FAR) }
+            .mapNotNull { o -> TapRay.hit(o, ray)?.let { o to it } }.minByOrNull { it.second } ?: return null
+        val at = ray.origin + ray.direction * t
+        if (o.kind != WALL) return EditSpot(o.id, at)
+        val level = Vec3(ray.direction.x, 0.0, ray.direction.z)
+        val into = if (level.length < 1e-3) at else at + level.normalized() * INTO
+        return EditSpot(o.id, Vec3(into.x.coerceIn(o.bounds.min.x, o.bounds.max.x), scene.levels.firstOrNull { it.id == o.levelId }?.elevation ?: o.bounds.min.y, into.z.coerceIn(o.bounds.min.z, o.bounds.max.z)))
+    }
+
     /** The point of [o] under the ray; null when the ray misses it. */
     fun point(o: SceneObject, ray: TapRay.Ray): Vec3? = TapRay.hit(o, ray)?.let { ray.origin + ray.direction * it }
 
     /** The area of its largest side. */
     private fun face(o: SceneObject): Double = o.bounds.size.let { s -> maxOf(s.x * s.y, s.y * s.z, s.x * s.z) }
 
+    /** Before a wall's id: the whole side of the house it is in (`face:` of the engine's protocol). */
+    const val FACE = "face:"
+    private const val WALL = "wall"
+    private const val INTO = 0.03
     private const val COAT = "surfaceRegion"
     private fun small(o: SceneObject) = o.kind !in LARGE
 

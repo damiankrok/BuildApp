@@ -6,6 +6,7 @@ import { allObjectIds, findObject, type CanonicalBuildingModel, type Evidence } 
 import { checked } from './check.js'
 import type { EditResult, KindEditor } from './editor.js'
 import { withSerial } from './ids.js'
+import { faceOf, objectOf } from './faces.js'
 import type { Edit } from './protocol.js'
 import { ADDITIONS, EDITORS } from './registry.js'
 
@@ -38,7 +39,7 @@ function run(model: CanonicalBuildingModel, edit: Edit): EditResult {
     const addition = ADDITIONS.find((a) => a.code === edit.what && a.fits(model, host))
     return addition ? addition.add(model, edit) : refuse('NOT_EDITABLE', host ?? undefined)
   }
-  if (!findObject(model, edit.target)) return refuse('UNKNOWN_TARGET', edit.target)
+  if (!findObject(model, objectOf(edit.target))) return refuse('UNKNOWN_TARGET', edit.target)
   const editor = editorOf(model, edit.target)
   if (!editor) return refuse('NOT_EDITABLE', edit.target)
   switch (edit.type) {
@@ -72,7 +73,7 @@ export function performEdit(model: CanonicalBuildingModel, edit: Edit, serial: n
   if (!sound.ok) return sound
   const had = new Set(allObjectIds(model))
   const created = allObjectIds(result.model).filter((id) => !had.has(id))
-  const own = edit.type === 'ADD' || edit.type === 'DUPLICATE' ? created : edit.type === 'REMOVE' ? [] : [edit.target, ...created]
+  const own = edit.type === 'ADD' || edit.type === 'DUPLICATE' ? created : edit.type === 'REMOVE' ? [] : [...(edit.target === objectOf(edit.target) ? [edit.target] : (faceOf(model, objectOf(edit.target))?.walls ?? []).map((w) => w.id)), ...created]
   return { ...result, model: confirmedByOwner(withoutSpareMaterials(result.model), own) }
 }
 

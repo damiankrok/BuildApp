@@ -211,5 +211,9 @@ internal object EditIcons {
     }
     val magnet: ImageVector by lazy { ShellIcons.outline("EditMagnet") { horseshoe() } }
     val magnetOff: ImageVector by lazy { ShellIcons.outline("EditMagnetOff") { horseshoe(); moveTo(3f, 3.5f); lineTo(21f, 21f) } }
+    /** Two arrows from one foot: along a slope and square to it. */
+    val gizmoLocal: ImageVector by lazy { ShellIcons.outline("EditGizmoLocal") { moveTo(8f, 18.5f); lineTo(20f, 11.6f); moveTo(15.8f, 11.2f); lineTo(20f, 11.6f); lineTo(18.2f, 15.4f); moveTo(8f, 18.5f); lineTo(2.9f, 9.6f); moveTo(2.6f, 13.6f); lineTo(2.9f, 9.6f); lineTo(6.7f, 11.2f) } }
+    /** The same, level and plumb. */
+    val gizmoWorld: ImageVector by lazy { ShellIcons.outline("EditGizmoWorld") { moveTo(5.5f, 18.5f); lineTo(20f, 18.5f); moveTo(16.8f, 15.4f); lineTo(20f, 18.5f); lineTo(16.8f, 21.6f); moveTo(5.5f, 18.5f); lineTo(5.5f, 4f); moveTo(2.4f, 7.2f); lineTo(5.5f, 4f); lineTo(8.6f, 7.2f) } }
     val restore: ImageVector by lazy { ShellIcons.outline("EditRestore") { moveTo(4.5f, 4.5f); lineTo(4.5f, 9.5f); lineTo(9.5f, 9.5f); moveTo(4.5f, 9.5f); curveTo(6f, 6.5f, 8.8f, 4.5f, 12f, 4.5f); curveTo(16.2f, 4.5f, 19.5f, 7.8f, 19.5f, 12f); curveTo(19.5f, 16.2f, 16.2f, 19.5f, 12f, 19.5f); curveTo(8.9f, 19.5f, 6.2f, 17.6f, 5.1f, 14.9f) } }
 }

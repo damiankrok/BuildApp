@@ -50,10 +50,12 @@ data class EditAxis(
 @Serializable
 data class EditHandle(
     val key: String,
-    /** SIDE, CORNER, MOVE or TOP. */
+    /** SIDE, CORNER, MOVE or TOP; AXIS is the app's own: one arrow of a MOVE. */
     val shape: String,
     val at: BundleVec3,
     val axes: List<EditAxis>,
+    /** LOCAL: along the thing's own slope; WORLD: level and plumb; null: either way. */
+    val frame: String? = null,
 )
 
 @Serializable
@@ -68,6 +70,9 @@ data class EditSheet(
     val handles: List<EditHandle> = emptyList(),
     val actions: List<EditAction> = emptyList(),
     val additions: List<String> = emptyList(),
+    /** A side of the house is no object of the scene: what it is made of, and its outline as closed loops, model frame. */
+    val parts: List<String> = emptyList(),
+    val outline: List<List<BundleVec3>> = emptyList(),
 )
 
 /** One edit; [type] says which of the others it uses. Built by the companion's functions only. */

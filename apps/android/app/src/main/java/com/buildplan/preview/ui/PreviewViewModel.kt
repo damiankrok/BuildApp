@@ -260,6 +260,11 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         get() = prefs.getBoolean(SNAP_KEY, true)
         set(on) = prefs.edit().putBoolean(SNAP_KEY, on).apply()
 
+    /** The house's handles go along a thing's own slope, or level and plumb. */
+    internal var editLocal: Boolean
+        get() = prefs.getBoolean(GIZMO_KEY, true)
+        set(on) = prefs.edit().putBoolean(GIZMO_KEY, on).apply()
+
     internal fun choosePlotSnap(on: Boolean) {
         plotSession?.chooseSnapping(on)
         editSnap = on
@@ -2398,6 +2403,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
 
         /** Drawn to lines, right angles and whole measures while the plot or the house is edited. */
         const val SNAP_KEY = "edit.snap"
+        const val GIZMO_KEY = "edit.gizmo.local"
 
         /** The platform's own double-tap window. */
         const val DOUBLE_TAP_MS = 300L

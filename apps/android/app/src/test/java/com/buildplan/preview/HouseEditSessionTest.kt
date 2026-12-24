@@ -298,6 +298,35 @@ class HouseEditSessionTest {
         assertEquals(2.0, e.values!!.getValue("z2").jsonPrimitive.double, 0.0)
     }
 
+    @Test fun aWallThatCannotEndThereKeepsItsBeginning() {
+        session.add("PARTITION")
+        session.place(listOf(EditSpot(null, Vec3(1.0, 0.0, -2.0))))
+        engine.refuse = { EditRefusal("WALLS_WOULD_CROSS") }
+        session.place(listOf(EditSpot(null, Vec3(9.0, 0.0, -2.0))))
+        assertEquals(Vec3(1.0, 0.0, -2.0), (session.page as EditPage.Place).start)
+        engine.refuse = { null }
+        session.place(listOf(EditSpot(null, Vec3(4.0, 0.0, -2.0))))
+        assertEquals(BundleVec3(1.0, 0.0, 2.0), engine.done.single().at)
+    }
+
+    @Test fun aSlopeHasTwoGizmosAndAThingCarriedAnArrowForEachWay() {
+        val across = listOf(EditAxis("slide", BundleVec3(0.8, 0.6, 0.0), 1.0, -1.0, 1.0, 0.05), EditAxis("across", BundleVec3(-0.6, 0.8, 0.0), 1.0, -1.0, 1.0, 0.05))
+        val level = listOf(EditAxis("offset", BundleVec3(1.0, 0.0, 0.0), 1.0, 0.0, 3.0, 0.05), EditAxis("sill", BundleVec3(0.0, 1.0, 0.0), 1.0, 0.0, 2.0, 0.05))
+        engine.sheets["raked"] = EditSheet("raked", "WINDOW", params = listOf(ScriptedEditor.length("offset", 1.0, 0.0, 3.0), ScriptedEditor.length("sill", 0.5, 0.0, 2.0), ScriptedEditor.length("slide", 0.0, -1.0, 1.0), ScriptedEditor.length("across", 0.0, -1.0, 1.0)),
+            handles = listOf(EditHandle("move", "MOVE", BundleVec3(), level, "WORLD"), EditHandle("move-local", "MOVE", BundleVec3(), across, "LOCAL"), ScriptedEditor.side("end", "offset")))
+        session.choose("raked")
+        assertTrue(session.sloped)
+        assertEquals(listOf("move-local", "move-local:slide", "move-local:across", "end"), session.handles.map { it.key })
+        assertSame("one list while nothing changes: the drawing keeps its places by it", session.handles, session.handles)
+        assertTrue(session.grab("move-local:slide", Offset(0f, 0f), Offset.Zero, sight, Vec3(0.0, 0.0, 9.0), 1f))
+        session.pull(Offset(40f, -10f))
+        session.letGo()
+        assertEquals("one way only", setOf("slide"), engine.done.single().values!!.keys)
+        session.turnGizmo(false)
+        assertEquals(listOf("move", "move:offset", "move:sill", "end"), session.handles.map { it.key })
+        assertEquals(EditWord.Frame(false), session.said!!.word)
+    }
+
     @Test fun aWallIsCutWhereItIsTouched() {
         session.choose("wall")
         session.split()

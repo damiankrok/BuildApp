@@ -17,6 +17,7 @@ import com.buildplan.preview.ui.elementTitle
  */
 internal object EditWords {
     val kinds: Map<String, Int> = mapOf(
+        "FACADE" to R.string.edit_kinds_FACADE,
         "WALL" to R.string.edit_kinds_WALL,
         "PARTITION" to R.string.edit_kinds_PARTITION,
         "OPENING" to R.string.edit_kinds_OPENING,
@@ -65,6 +66,9 @@ internal object EditWords {
         "offset" to R.string.edit_params_offset,
         "offsetStart" to R.string.edit_params_offsetStart,
         "offsetEnd" to R.string.edit_params_offsetEnd,
+        "offsetBottom" to R.string.edit_params_offsetBottom,
+        "slide" to R.string.edit_params_slide,
+        "across" to R.string.edit_params_across,
         "push" to R.string.edit_params_push,
         "x" to R.string.edit_params_x,
         "z" to R.string.edit_params_z,
@@ -243,6 +247,7 @@ internal object EditWords {
     /** The same number on another kind of thing: "kind.param". */
     val on: Map<String, Int> = mapOf(
         "WINDOW.sill" to R.string.house_edit_window_sill,
+        "ROOF.slide" to R.string.house_edit_roof_slide,
         "DORMER.push" to R.string.house_edit_roof_push,
         "ROOFLIGHT.push" to R.string.house_edit_roof_push,
         "DORMER.offset" to R.string.house_edit_roof_offset,
@@ -279,6 +284,7 @@ internal fun valueWord(p: EditParam): String = when (p.type) {
 @Composable
 internal fun thingWord(id: String, sheet: EditSheet?, scene: ModelScene): String {
     LocalOwnerNames.current[id]?.let { return it }
+    if (id.startsWith(EditPick.FACE)) return stringResource(R.string.edit_kinds_FACADE)
     val o = scene.objectById(id)
     val known = sheet?.takeIf { it.target == id }
     scene.levels.firstOrNull { it.id == id }?.let { l ->
@@ -302,5 +308,6 @@ internal fun saidWord(w: EditWord): String? = when (w) {
     EditWord.Failed -> stringResource(R.string.house_edit_failed)
     EditWord.NotEditable -> stringResource(R.string.house_edit_not_editable)
     is EditWord.Magnet -> stringResource(if (w.on) R.string.house_edit_magnet_on else R.string.house_edit_magnet_off)
+    is EditWord.Frame -> stringResource(if (w.local) R.string.house_edit_gizmo_local else R.string.house_edit_gizmo_world)
     EditWord.NothingHere -> stringResource(R.string.house_edit_nothing_here)
 }

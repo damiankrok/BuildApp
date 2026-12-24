@@ -23,7 +23,7 @@ import kotlinx.coroutines.CoroutineScope
 /** One visit to the house editor as the view model keeps it: what is in hand, and where its handles are drawn. */
 internal class HouseEdit(editor: HouseEditor, scope: CoroutineScope, private val model: PreviewViewModel) {
     val session = EditSession(editor, scope, hostsOf = { id -> model.scene?.let { EditPick.hosts(id, it) }.orEmpty() },
-        magnet = model.editSnap, onMagnet = { model.editSnap = it })
+        magnet = model.editSnap, onMagnet = { model.editSnap = it }, local = model.editLocal, onLocal = { model.editLocal = it })
     val stage = HandleStage()
 
     /** The renderer has said what is under the finger: an element is taken in hand, or a place is chosen on it. */
@@ -41,9 +41,9 @@ internal class HouseEdit(editor: HouseEditor, scope: CoroutineScope, private val
         val ids = EditPick.candidates(at, picked, scene, shown, ray, { boxOf(it, projection) }, near)
         val place = session.page as? EditPage.Place
         if (place != null) {
-            // A wall is drawn across a floor, whatever roof or wall stands between it and the eye.
-            val across = place.what in EditSession.LONG
-            val spots = ids.mapNotNull { id -> scene.objectById(id)?.takeIf { !across || EditPick.isFloor(it) }?.let { o -> EditPick.point(o, ray)?.let { EditSpot(id, it) } } }.toMutableList()
+            // A wall is drawn from what is seen to what is seen: a wall under the finger, or the floor.
+            val spots = if (place.what in EditSession.LONG) listOfNotNull(EditPick.footing(ray, scene, shown)).toMutableList()
+                else ids.mapNotNull { id -> scene.objectById(id)?.let { o -> EditPick.point(o, ray)?.let { EditSpot(id, it) } } }.toMutableList()
             if (spots.isEmpty()) ground(projection, x, y)?.let { spots += EditSpot(null, it) }
             session.place(spots)
         } else {
@@ -55,7 +55,7 @@ internal class HouseEdit(editor: HouseEditor, scope: CoroutineScope, private val
     /** Where a thing lands for whoever cannot point: the middle of what is in hand, seen from here, or of the picture. */
     fun placeInMiddle() {
         val scene = model.scene ?: return
-        val o = scene.objectById(session.chosen)
+        val o = scene.objectById(session.chosen?.let(EditPick::objectOf))
         val projection = model.statisticsProjection(model.viewportWidthPx, model.viewportHeightPx)
         val spot = if (o != null) {
             val c = o.bounds.center

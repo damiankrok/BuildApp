@@ -37,6 +37,8 @@ export type EditHandle = {
   /** SIDE: a face or an edge moves; CORNER: two sides at once; MOVE: the whole object; TOP: up and down. */
   shape: 'SIDE' | 'CORNER' | 'MOVE' | 'TOP'
   at: Vec3
+  /** Which gizmo it belongs to: along the thing's own slope (LOCAL), or level and plumb (WORLD). Absent: to both. A sheet with neither has one gizmo. */
+  frame?: 'LOCAL' | 'WORLD'
   axes: Array<{ param: string; axis: Vec3; perMetre: number; min: number; max: number; step: number; /** worth stopping at (alignments), as values of `param`, nearest first: those of `guides` */ snaps?: number[]; guides?: EditGuide[] }>
 }
 
@@ -51,6 +53,9 @@ export type EditSheet = {
   actions: EditAction[]
   /** What can be put on this object (a window in a wall, a dormer on a roof). */
   additions: string[]
+  /** A side of the house (`face:…`) is no object of the scene: the objects it is made of, and its outline as closed loops. */
+  parts?: string[]
+  outline?: Vec3[][]
 }
 
 export type Edit =
@@ -85,6 +90,7 @@ export type EditState = {
 export type EditRequest = { id: number } & (
   /** `model`: the accepted model (serializeModel). `work`: a directory of this house's edits: `edits.json`, `model.json`, `scene.json`. An existing `edits.json` is replayed. */
   | { op: 'OPEN'; model: string; work: string }
+  /** `face:` before a wall's id: the whole side of the house it is in; refused where the wall is all of it. */
   | { op: 'INSPECT'; target: string }
   /** What the edit would give, drawn as lines; changes nothing and is cheap enough to ask for while a finger moves. */
   | { op: 'PREVIEW'; edit: Edit }

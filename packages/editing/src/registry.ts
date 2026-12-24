@@ -1,4 +1,5 @@
 import type { Addition, KindEditor } from './editor.js'
+import { FACES } from './faces.js'
 import { LEVELS } from './levels.js'
 import { WALL_ADDITIONS } from './new-walls.js'
 import { OPENING_ADDITIONS, OPENINGS } from './openings.js'
@@ -9,7 +10,7 @@ import { WALLS } from './walls.js'
 import { FACADE_ZONE, ZONES } from './zones.js'
 
 /** The walls, openings, rooms, storeys and finishes. */
-export const HOUSE_EDITORS: KindEditor[] = [WALLS, OPENINGS, ZONES, SLABS, ROOMS, LEVELS]
+export const HOUSE_EDITORS: KindEditor[] = [FACES, WALLS, OPENINGS, ZONES, SLABS, ROOMS, LEVELS]
 export const HOUSE_ADDITIONS: Addition[] = [...WALL_ADDITIONS, ...OPENING_ADDITIONS, FACADE_ZONE]
 
 /** What the engine asks, in order: the first editor that takes an object has it (a dormer's front wall is the dormer's). */

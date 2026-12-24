@@ -1,6 +1,7 @@
 package com.buildplan.preview.ui.edit
 
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -65,6 +66,7 @@ internal sealed interface EditWord {
     data object NotEditable : EditWord
     data object NothingHere : EditWord
     data class Magnet(val on: Boolean) : EditWord
+    data class Frame(val local: Boolean) : EditWord
 }
 
 /** [word], once: the same words said again are news again. */
@@ -103,6 +105,8 @@ internal class EditSession(
     private val heavy: CoroutineDispatcher = Dispatchers.Default,
     magnet: Boolean = true,
     private val onMagnet: (Boolean) -> Unit = {},
+    local: Boolean = true,
+    private val onLocal: (Boolean) -> Unit = {},
 ) {
     var status by mutableStateOf(editor.status.value)
         private set
@@ -135,6 +139,10 @@ internal class EditSession(
     var magnet by mutableStateOf(magnet)
         private set
 
+    /** The handles go along the thing's own slope; otherwise level and plumb. Remembered. */
+    var local by mutableStateOf(local)
+        private set
+
     /** Grows with every move of the finger: read where the pull is drawn. */
     var pulse by mutableIntStateOf(0)
         private set
@@ -150,7 +158,11 @@ internal class EditSession(
         private set
 
     /** The handles that can be taken: the sheet's, once it is of the thing in hand. */
-    val handles get() = sheet?.takeIf { it.target == chosen && page == EditPage.Sheet }?.handles.orEmpty()
+    val handles: List<EditHandle> by derivedStateOf { if (page == EditPage.Sheet && sheet?.target == chosen) gizmo else emptyList() }
+
+    /** The handles of the thing in hand, whatever the glass shows. */
+    val gizmo: List<EditHandle> by derivedStateOf { sheet?.let { Gizmo.of(it, this.local) }.orEmpty() }
+    val sloped: Boolean get() = Gizmo.sloped(sheet)
     val state: EditState? get() = (status as? EditorStatus.Ready)?.state
     val canUndo: Boolean get() = state?.canUndo == true
     val canRedo: Boolean get() = state?.canRedo == true
@@ -293,7 +305,7 @@ internal class EditSession(
             turn.withLock {
                 // The house changed while the finger was on its way: the same pull, over the handle as it stands now.
                 val now = sheet
-                val mine = if (now === from) h else now?.takeIf { it.target == target }?.let { s -> s.handles.firstOrNull { it.key == h.handle.key }?.let { h.onto(it, numbers(s), reads(s)) } }
+                val mine = if (now === from) h else now?.takeIf { it.target == target }?.let { s -> Gizmo.handle(s, h.handle.key)?.let { h.onto(it, numbers(s), reads(s)) } }
                 val values = mine?.values().orEmpty()
                 if (values.isEmpty()) {
                     if (settling === h) forgetPull()
@@ -319,6 +331,13 @@ internal class EditSession(
         magnet = on
         onMagnet(on)
         say(EditWord.Magnet(on))
+    }
+
+    fun turnGizmo(local: Boolean) {
+        this.local = local
+        onLocal(local)
+        forgetPull()
+        say(EditWord.Frame(local))
     }
 
     private fun forgetPull() {
@@ -367,7 +386,7 @@ internal class EditSession(
     }
 
     /** The size a difference is added to: an end of a wall or a side of a window goes by so much, and it comes out so long. */
-    private fun sizeOf(of: EditSheet, key: String): EditParam? = if (key !in ENDS) null else of.params.firstOrNull { it.key == "length" } ?: of.params.firstOrNull { it.key == "width" }
+    private fun sizeOf(of: EditSheet, key: String): EditParam? = if (key == "offsetBottom") of.params.firstOrNull { it.key == "height" } else if (key !in ENDS) null else of.params.firstOrNull { it.key == "length" } ?: of.params.firstOrNull { it.key == "width" }
     private fun reads(of: EditSheet): (String) -> Double = { key -> sizeOf(of, key)?.number ?: 0.0 }
 
     private fun readings(h: HandleHold): List<Reading> = h.ways.mapIndexed { i, w -> reading(w.param, h.places[i].value) }
@@ -380,7 +399,7 @@ internal class EditSession(
         if (n != null) return Reading(size.key, EditNumbers.say(size.type, n + value))
         val said = EditNumbers.say(param(key)?.type ?: "LENGTH", value)
         // "+35 cm": how far it has been pushed from where it stood.
-        return Reading(key, if (key == "push" && (param(key)?.number ?: 0.0) == 0.0 && value > 0) "+$said" else said)
+        return Reading(key, if (key in MOVED && (param(key)?.number ?: 0.0) == 0.0 && value > 0) "+$said" else said)
     }
 
     private fun sizes(of: EditSheet): (String) -> Boolean = { key -> of.params.firstOrNull { it.key == key }?.group == "SIZE" }
@@ -457,7 +476,7 @@ internal class EditSession(
     /** The number being typed as the owner reads it, with its limits. */
     fun typing(p: EditPage.Keys): EditParam? {
         val of = sheet ?: return null
-        val w = p.handle?.let { h -> of.handles.firstOrNull { it.key == h } }?.let(::waysOf)?.firstOrNull { it.param == p.param } ?: return param(p.param)?.let(::shown)
+        val w = p.handle?.let { h -> Gizmo.handle(of, h) }?.let(::waysOf)?.firstOrNull { it.param == p.param } ?: return param(p.param)?.let(::shown)
         val more = reads(of)(p.param)
         val named = sizeOf(of, p.param) ?: param(p.param)
         return EditParam(named?.key ?: p.param, type = named?.type ?: "LENGTH",
@@ -466,7 +485,7 @@ internal class EditSession(
 
     fun enter(p: EditPage.Keys, value: Double) {
         val of = sheet ?: return
-        val handle = p.handle?.let { h -> of.handles.firstOrNull { it.key == h } }
+        val handle = p.handle?.let { h -> Gizmo.handle(of, h) }
         val can = handle?.let { HandleWays(it, numbers(of), sizes(of)) }
         val w = can?.ways?.firstOrNull { it.param == p.param }
         if (w == null) param(p.param)?.let { set(p.param, EditNumbers.json(it, value)) }
@@ -496,7 +515,7 @@ internal class EditSession(
         val p = page as? EditPage.Place ?: return
         val here = chosen
         // What is in hand was meant when the finger is on it, whatever stands before it.
-        val order = spots.sortedByDescending { it.host != null && it.host == here }
+        val order = spots.sortedByDescending { it.host != null && it.host == here?.let(EditPick::objectOf) }
         val first = order.firstOrNull() ?: return say(EditWord.NothingHere)
         if (p.what == null) {
             val target = here ?: return
@@ -522,8 +541,8 @@ internal class EditSession(
                     if (refusal == null || refusal.refusal.code == "NOT_EDITABLE") refusal = no
                 }
                 if (end is EditOutcome.Refused && refusal != null) end = refusal
-                // A place that would not do leaves the thing in hand: another touch may.
-                if (end is EditOutcome.Done) page = EditPage.Sheet else if (p.start != null) page = p.copy(start = null)
+                // A place that would not do leaves the thing in hand, and a wall its beginning: another touch may.
+                if (end is EditOutcome.Done) page = EditPage.Sheet
                 settle(end, null)
             }
         }
@@ -577,7 +596,7 @@ internal class EditSession(
                 }
                 (done ?: told(s.notices))?.let(::say)
                 // A finger that took a handle meanwhile goes on over the new house.
-                hold?.let { h -> hold = sheet?.let { s2 -> s2.handles.firstOrNull { it.key == h.handle.key }?.let { h.onto(it, numbers(s2), reads(s2)).also { n -> n.read = readings(n) } } } }
+                hold?.let { h -> hold = sheet?.let { s2 -> Gizmo.handle(s2, h.handle.key)?.let { h.onto(it, numbers(s2), reads(s2)).also { n -> n.read = readings(n) } } } }
             }
             is EditOutcome.Refused -> {
                 if (pull != null && hold == null) refused = pull
@@ -630,6 +649,9 @@ internal class EditSession(
 
         /** Differences, not sizes: by how much an end is pulled out. */
         private val ENDS = setOf("offsetStart", "offsetEnd")
+
+        /** How far it has gone from where it stood. */
+        private val MOVED = setOf("push", "slide", "across")
 
         /** Things drawn from one end to the other. */
         val LONG = setOf("WALL", "PARTITION")

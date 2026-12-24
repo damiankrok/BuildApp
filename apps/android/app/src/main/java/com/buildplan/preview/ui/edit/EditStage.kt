@@ -56,6 +56,7 @@ import com.buildplan.preview.edit.EditHandle
 import com.buildplan.preview.edit.EditSheet
 import com.buildplan.preview.math.Bounds
 import com.buildplan.preview.math.Vec3
+import com.buildplan.preview.scene.BundleVec3
 import com.buildplan.preview.scene.ModelFrame
 import com.buildplan.preview.scene.ModelScene
 import com.buildplan.preview.ui.ElementOutline
@@ -88,6 +89,9 @@ internal class HandleStage {
     /** Handles that go along one line only. */
     var lone = BooleanArray(0)
         private set
+    /** How steeply the way of handle [i] goes up, −1 to 1. */
+    fun rise(i: Int): Double = way.getOrElse(i * 3 + 1) { 0.0 }
+
     /** What the house hides: a handle there is faint, and gives way to one in plain sight. */
     var behind: BooleanArray by mutableStateOf(BooleanArray(0))
     /** Grows when the handles have been placed anew with the camera at rest. */
@@ -137,7 +141,7 @@ internal class HandleStage {
     }
 
     /** Place [next] for the camera of this frame. [moved] stands at [movedAt]: the finger has it, or it is on its way back. */
-    fun lay(next: List<EditHandle>, projection: SceneProjection, window: Rect, gap: Float, moved: Int, movedAt: Vec3?, stand: Offset) {
+    fun lay(next: List<EditHandle>, projection: SceneProjection, window: Rect, gap: Float, moved: Int, movedAt: Vec3?, stand: Offset, arrow: Float) {
         take(next)
         val f = field
         val n = f.count
@@ -162,6 +166,8 @@ internal class HandleStage {
             }
             wayX.a[i] = dx
             wayY.a[i] = dy
+            // An arrow is as long on the screen however far the house is.
+            if (handles[i].shape == Gizmo.ARROW) { f.anchorX[i] += dx * arrow; f.anchorY[i] += dy * arrow }
         }
         if (seen == 0) return
         cx /= seen
@@ -172,7 +178,7 @@ internal class HandleStage {
             val ry = f.anchorY[i] - cy
             when (handles[i].shape) {
                 "MOVE" -> { f.outX[i] = 0f; f.outY[i] = 0f }
-                "SIDE", "TOP" -> { val s = if (wayX.a[i] * rx + wayY.a[i] * ry < 0) -1f else 1f; f.outX[i] = wayX.a[i] * s; f.outY[i] = wayY.a[i] * s }
+                "SIDE", "TOP", Gizmo.ARROW -> { val s = if (wayX.a[i] * rx + wayY.a[i] * ry < 0) -1f else 1f; f.outX[i] = wayX.a[i] * s; f.outY[i] = wayY.a[i] * s }
                 else -> { val d = sqrt(rx * rx + ry * ry); f.outX[i] = if (d > 0.5f) rx / d else 0f; f.outY[i] = if (d > 0.5f) ry / d else -1f }
             }
         }
@@ -193,7 +199,9 @@ internal fun EditStage(model: PreviewViewModel, scene: ModelScene, edit: HouseEd
     val density = LocalDensity.current
     val chosen = session.chosen
     var outline by remember { mutableStateOf<ElementOutline?>(null) }
-    LaunchedEffect(scene, chosen) {
+    val loops = session.sheet?.takeIf { it.target == chosen }?.outline.orEmpty()
+    LaunchedEffect(scene, chosen, loops) {
+        if (loops.isNotEmpty()) { outline = outlineOf(loops); return@LaunchedEffect }
         // A wall made longer keeps its old lines until the new ones are ready; another thing starts without any.
         if (chosen == null || scene.objectById(chosen) == null && scene.levels.none { it.id == chosen }) { outline = null; return@LaunchedEffect }
         outline = withContext(Dispatchers.Default) { outlineOf(chosen, scene) }
@@ -249,7 +257,7 @@ internal fun EditStage(model: PreviewViewModel, scene: ModelScene, edit: HouseEd
     val most = stringResource(R.string.house_edit_most)
     val measurer = rememberTextMeasurer(cacheSize = 4)
     val number = remember(measurer, labels, guides, least, most) { LiveNumber(measurer, labels, guides, least, most) }
-    val numbers = remember(session.sheet, measurer) { HouseNumbers(measurer, session) }
+    val numbers = remember(session.sheet, session.local, measurer) { HouseNumbers(measurer, session) }
     val tagStyle = MaterialTheme.typography.labelLarge.copy(color = Color.White)
     val small = MaterialTheme.typography.labelMedium.copy(color = Color.White.copy(alpha = 0.82f))
     val path = remember { Path() }
@@ -270,7 +278,7 @@ internal fun EditStage(model: PreviewViewModel, scene: ModelScene, edit: HouseEd
         val edge = 26.dp.toPx()
         val window = Rect(free.left + edge, free.top + edge, (size.width - free.right - edge).coerceAtLeast(free.left + edge + 1), (size.height - free.bottom - edge).coerceAtLeast(free.top + edge + 1))
         // The first frame of a new sheet finds the handle by its key only after the handles are laid.
-        stage.lay(session.handles, projection, window, Sizes.touch.toPx(), moved, at, pull?.stand ?: Offset.Zero)
+        stage.lay(session.handles, projection, window, Sizes.touch.toPx(), moved, at, pull?.stand ?: Offset.Zero, ARROW.toPx())
         val f = stage.field
         if (hold != null) drawAlignment(hold, session.sheet, projection, alpha)
         stage.tags.clear()
@@ -287,6 +295,25 @@ internal fun EditStage(model: PreviewViewModel, scene: ModelScene, edit: HouseEd
     }
 
     if (model.touchExploration) SpokenHandles(session, stage)
+}
+
+/** The line round a side of the house, seen from outside it. */
+internal fun outlineOf(loops: List<List<BundleVec3>>): ElementOutline {
+    val lines = ArrayList<Float>()
+    val normals = ArrayList<Float>()
+    for (loop in loops) {
+        val p = loop.map(ModelFrame::point)
+        // Newell's sum: whichever way the loop bends it is the way it faces.
+        var n = Vec3(0.0, 0.0, 0.0)
+        for (i in p.indices) n += p[i] cross p[(i + 1) % p.size]
+        n = n.normalized()
+        for (i in p.indices) {
+            val q = p[(i + 1) % p.size]
+            for (v in listOf(p[i], q)) { lines += v.x.toFloat(); lines += v.y.toFloat(); lines += v.z.toFloat() }
+            repeat(2) { normals += n.x.toFloat(); normals += n.y.toFloat(); normals += n.z.toFloat() }
+        }
+    }
+    return ElementOutline(lines.toFloatArray(), normals.toFloatArray())
 }
 
 /** The lines round an element, or round a whole storey, which has no shape of its own. */
@@ -350,7 +377,7 @@ private fun DrawScope.drawHandle(shape: String, stage: HandleStage, i: Int, alph
     val at = Offset(f.x[i], f.y[i])
     val anchor = Offset(f.anchorX[i], f.anchorY[i])
     val paint = if (held) MINT else Color.White
-    if (apart(at, anchor) > 3.dp.toPx()) {
+    if (shape != Gizmo.ARROW && apart(at, anchor) > 3.dp.toPx()) {
         drawLine(INK, anchor, at, 3.dp.toPx(), StrokeCap.Round, alpha = 0.7f * alpha)
         drawLine(paint, anchor, at, 1.4.dp.toPx(), StrokeCap.Round, alpha = 0.9f * alpha)
         drawCircle(INK, 3.4.dp.toPx(), anchor, 0.7f * alpha)
@@ -358,6 +385,18 @@ private fun DrawScope.drawHandle(shape: String, stage: HandleStage, i: Int, alph
     }
     val w = Offset(stage.wayX.a[i], stage.wayY.a[i])
     when (shape) {
+        Gizmo.ARROW -> {
+            // Its own colour for each way, as builders of worlds know it: the shaft from the middle, the head to take hold of.
+            val ink = if (held) MINT else if (abs(stage.rise(i)) > 0.7) UPWARD else LEVEL
+            val foot = at - w * (ARROW.toPx() - 17.dp.toPx())
+            drawLine(INK, foot, at, 6.dp.toPx(), StrokeCap.Round, alpha = 0.85f * alpha)
+            drawLine(ink, foot, at, 3.4.dp.toPx(), StrokeCap.Round, alpha = alpha)
+            val tip = at + w * 11.dp.toPx()
+            val side = Offset(-w.y, w.x) * 7.5.dp.toPx()
+            val head = Path().apply { moveTo(tip.x, tip.y); lineTo(at.x + side.x, at.y + side.y); lineTo(at.x - side.x, at.y - side.y); close() }
+            drawPath(head, INK, 0.85f * alpha, Stroke(3.dp.toPx(), join = StrokeJoin.Round))
+            drawPath(head, ink, alpha)
+        }
         "MOVE" -> {
             drawCircle(INK, 15.5.dp.toPx(), at, 0.9f * alpha)
             drawCircle(paint, 13.dp.toPx(), at, alpha)
@@ -443,8 +482,8 @@ private class LiveNumber(
 private class HouseNumbers(private val measurer: TextMeasurer, private val session: EditSession) {
     private val sheet = session.sheet
     private val tapes = sheet?.params.orEmpty().filter { TagRule.isDistance(it.key) }.mapNotNull(Tape::of)
-    private val ways = sheet?.handles.orEmpty().associateWith { h -> TagRule.ways(h, session.waysOf(h), tapes.isNotEmpty()) }
-    private val centre: Vec3? = sheet?.handles?.takeIf { it.isNotEmpty() }?.let { all -> all.map { it.point }.reduce(Vec3::plus) * (1.0 / all.size) }
+    private val ways = session.gizmo.associateWith { h -> TagRule.ways(h, session.waysOf(h), tapes.isNotEmpty()) }
+    private val centre: Vec3? = session.gizmo.takeIf { it.isNotEmpty() }?.let { all -> all.map { it.point }.reduce(Vec3::plus) * (1.0 / all.size) }
     private val texts = HashMap<String, TextLayoutResult>()
 
     private fun text(words: String, style: TextStyle): TextLayoutResult {
@@ -473,7 +512,7 @@ private class HouseNumbers(private val measurer: TextMeasurer, private val sessi
         if (alpha <= 0.01f || centre == null) return
         for (tape in tapes) {
             val (t, value) = if (pull == null) tape to session.now(tape.param)
-                else tape.moved(pull.point - pull.handle.point, centre, pull.handle.point.takeIf { pull.handle.shape != "MOVE" })
+                else tape.moved(pull.point - pull.handle.point, centre, pull.handle.point.takeIf { pull.handle.shape != "MOVE" && pull.handle.shape != Gizmo.ARROW })
             if (t.length < 0.02) continue
             projection.project(t.from, {}) { ax, ay -> projection.project(t.to, {}) { bx, by ->
                 val a = Offset(ax, ay)
@@ -536,7 +575,8 @@ private fun SpokenHandles(session: EditSession, stage: HandleStage) {
     val more = stringResource(R.string.house_edit_greater)
     val type = stringResource(R.string.house_edit_type)
     stage.rested
-    for (h in session.handles) for ((k, a) in session.waysOf(h).withIndex()) key(h.key, a.param) {
+    // An arrow says what the whole says.
+    for (h in session.handles.filter { it.shape != Gizmo.ARROW }) for ((k, a) in session.waysOf(h).withIndex()) key(h.key, a.param) {
         val value = session.now(a.param)
         val read = session.reading(a.param, value)
         val name = paramWord(read.param, session.sheet?.kind)
@@ -566,6 +606,11 @@ private fun SpokenHandles(session: EditSession, stage: HandleStage) {
 private val MINT = Color(0xff83ffe0)
 private val INK = Color(0xff122935)
 private val WARN = Color(0xffffb59f)
+private val LEVEL = Color(0xffff7a66)
+private val UPWARD = Color(0xff6fb2ff)
+
+/** How far from the middle of a thing its arrows' heads are. */
+private val ARROW = 54.dp
 
 /** The camera has come to rest when it has not moved for this long. */
 private const val REST_MS = 90L

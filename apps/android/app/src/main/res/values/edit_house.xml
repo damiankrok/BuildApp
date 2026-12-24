@@ -6,6 +6,7 @@
 -->
 <resources>
     <!-- kinds -->
+    <string name="edit_kinds_FACADE">Cała ściana</string>
     <string name="edit_kinds_WALL">Ściana</string>
     <string name="edit_kinds_PARTITION">Ścianka działowa</string>
     <string name="edit_kinds_OPENING">Otwór</string>
@@ -52,6 +53,9 @@
     <string name="edit_params_offset">Odległość od rogu</string>
     <string name="edit_params_offsetStart">Dłużej z jednej strony</string>
     <string name="edit_params_offsetEnd">Dłużej z drugiej strony</string>
+    <string name="edit_params_offsetBottom">Dłużej w dół</string>
+    <string name="edit_params_slide">Wzdłuż skosu</string>
+    <string name="edit_params_across">W poprzek skosu</string>
     <string name="edit_params_push">Wysunięcie</string>
     <string name="edit_params_x">W lewo i w prawo</string>
     <string name="edit_params_z">Do przodu i w głąb</string>
@@ -221,6 +225,7 @@
 
     <!-- ============================================================ the screen's own words -->
     <string name="house_edit_window_sill">Parapet nad podłogą</string>
+    <string name="house_edit_roof_slide">Wzdłuż kalenicy</string>
     <string name="house_edit_roof_push">Od okapu w górę</string>
     <string name="house_edit_roof_offset">Wzdłuż dachu</string>
     <string name="house_edit_only_add">Tu możesz dodać: %1$s.</string>
@@ -259,6 +264,11 @@
     <string name="house_edit_greater">Więcej: %1$s</string>
     <string name="house_edit_type">Wpisz wartość</string>
     <string name="house_edit_unknown">nie podano</string>
+    <string name="house_edit_gizmo">Kierunek uchwytów</string>
+    <string name="house_edit_gizmo_slope">wzdłuż skosu</string>
+    <string name="house_edit_gizmo_level">poziomo i pionowo</string>
+    <string name="house_edit_gizmo_local">Uchwyty idą wzdłuż skosu i prostopadle do niego.</string>
+    <string name="house_edit_gizmo_world">Uchwyty idą poziomo i pionowo.</string>
     <string name="house_edit_magnet">Przyciąganie</string>
     <string name="house_edit_magnet_on">Przyciąganie włączone: uchwyty łapią linie i środki.</string>
     <string name="house_edit_magnet_off">Przyciąganie wyłączone.</string>

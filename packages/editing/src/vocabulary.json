@@ -1,5 +1,6 @@
 {
   "kinds": [
+    "FACADE",
     "WALL",
     "PARTITION",
     "OPENING",
@@ -46,6 +47,9 @@
     "offset",
     "offsetStart",
     "offsetEnd",
+    "offsetBottom",
+    "slide",
+    "across",
     "push",
     "x",
     "z",

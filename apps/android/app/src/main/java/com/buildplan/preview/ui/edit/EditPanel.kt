@@ -77,6 +77,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -363,11 +364,14 @@ private fun Tool(icon: ImageVector, label: String, brief: Boolean, action: () ->
 @Composable
 private fun Foot(session: EditSession, ready: Boolean, onDone: () -> Unit) {
     val speak = com.buildplan.preview.ui.LocalTouchSound.current
-    val narrow = LocalDensity.current.fontScale > 1.15f || LocalConfiguration.current.screenWidthDp < 400
+    val narrow = session.sloped || LocalDensity.current.fontScale > 1.15f || LocalConfiguration.current.screenWidthDp < 400
     Row(Modifier.fillMaxWidth().padding(start = Space.s, end = 10.dp, top = Space.xs), verticalAlignment = Alignment.CenterVertically) {
         FootIcon(EditIcons.undo, stringResource(R.string.house_edit_undo), session.canUndo) { speak(com.buildplan.preview.ui.Touch.UNDO); session.undo() }
         FootIcon(EditIcons.redo, stringResource(R.string.house_edit_redo), session.canRedo) { session.redo() }
         MagnetSwitch(session.magnet, session::attract)
+        // Only where the thing has a slope of its own are there two ways to go.
+        val sloped = session.sloped && session.page == EditPage.Sheet
+        if (sloped) GizmoSwitch(session.local, session::turnGizmo)
         Spacer(Modifier.weight(1f))
         val add = stringResource(R.string.house_edit_add)
         if (ready) Row(Modifier.heightIn(min = Sizes.touch).widthIn(min = Sizes.touch).clip(RoundedCornerShape(16.dp)).background(glassFill())
@@ -395,6 +399,18 @@ internal fun MagnetSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
     Box(Modifier.size(Sizes.touch).clip(CircleShape).toggleable(on, role = Role.Switch, onValueChange = onChange).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
         Box(Modifier.size(38.dp).background(if (on) glassWash() else androidx.compose.ui.graphics.Color.Transparent, CircleShape), contentAlignment = Alignment.Center) {
             Icon(if (on) EditIcons.magnet else EditIcons.magnetOff, null, tint = if (on) glassAccent() else glassMuted(), modifier = Modifier.size(23.dp))
+        }
+    }
+}
+
+/** The handles along the thing's own slope, or level and plumb: the picture shows which. */
+@Composable
+private fun GizmoSwitch(local: Boolean, onChange: (Boolean) -> Unit) {
+    val label = stringResource(R.string.house_edit_gizmo)
+    val now = stringResource(if (local) R.string.house_edit_gizmo_slope else R.string.house_edit_gizmo_level)
+    Box(Modifier.size(Sizes.touch).clip(CircleShape).clickable(role = Role.Button, onClickLabel = label) { onChange(!local) }.semantics { contentDescription = label; stateDescription = now }, contentAlignment = Alignment.Center) {
+        Box(Modifier.size(38.dp).background(glassWash(), CircleShape), contentAlignment = Alignment.Center) {
+            Icon(if (local) EditIcons.gizmoLocal else EditIcons.gizmoWorld, null, tint = glassAccent(), modifier = Modifier.size(23.dp))
         }
     }
 }

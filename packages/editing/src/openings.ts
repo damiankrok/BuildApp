@@ -252,8 +252,11 @@ function unitFor(model: CanonicalBuildingModel, o: Opening, wall: Wall, type: st
   return { model: { ...model, windows: [...model.windows, windowAs(base, type as 'WINDOW_SASH', panes, defaultOperation(type))] }, id }
 }
 
-/** The head of the opening following the roof over it, as far under it as the wall needs. */
-function rakedHead(model: CanonicalBuildingModel, o: Opening): Opening | null {
+/** What a head that follows the roof keeps under it. */
+const UNDER_ROOF_M = 0.25
+
+/** The underside of the roof at both ends of the opening, above its wall's foot; null where it is level or breaks over it. */
+function roofOver(model: CanonicalBuildingModel, o: Opening): { near: number; far: number } | null {
   const w = model.walls.find((x) => x.id === o.wallId) as Wall
   if (!w.topProfile || w.topProfile.kind === 'FLAT' || (o.leaves?.length ?? 0) > 0) return null
   const t = wallTops(model, new Set([w.id])).get(w.id)
@@ -264,9 +267,22 @@ function rakedHead(model: CanonicalBuildingModel, o: Opening): Opening | null {
   if (Math.abs(a - b) < 0.05) return null
   // one slope over the whole of it: a head is a straight line
   if (t.breaks.some((x) => x > o.offset + 0.01 && x < o.offset + o.width - 0.01 && Math.abs(under(x) - (a + ((x - o.offset) / o.width) * (b - a))) > 0.02)) return null
-  const clear = 0.25
-  const near = tidy(a - clear - o.sill)
-  const far = tidy(b - clear - o.sill)
+  return { near: a, far: b }
+}
+
+/** How much higher the far end of a raked head stands once it is drawn: as the roof over it lies now, else as it was. */
+function headRise(model: CanonicalBuildingModel, o: Opening): number {
+  if (o.head?.kind !== 'RAKED') return 0
+  const roof = roofOver(model, o)
+  return roof ? roof.far - roof.near : o.head.heightFar - o.height
+}
+
+/** The head of the opening following the roof over it, as far under it as the wall needs. */
+function rakedHead(model: CanonicalBuildingModel, o: Opening): Opening | null {
+  const roof = roofOver(model, o)
+  if (!roof) return null
+  const near = tidy(roof.near - UNDER_ROOF_M - o.sill)
+  const far = tidy(roof.far - UNDER_ROOF_M - o.sill)
   return near < 0.3 || far < 0.3 ? null : { ...o, height: near, head: { kind: 'RAKED', heightFar: far } }
 }
 
@@ -348,8 +364,26 @@ function setOpening(model: CanonicalBuildingModel, id: string, values: Values): 
     }
   }
 
-  let [offset, width, height, sill, near, far] = ['offset', 'width', 'height', 'sill', 'offsetStart', 'offsetEnd'].map(number)
-  if (offset === 'BAD' || width === 'BAD' || height === 'BAD' || sill === 'BAD' || near === 'BAD' || far === 'BAD') return refusal('OUT_OF_RANGE', id)
+  const moved = shifted(h.o, number('slide'), number('across'))
+  if (moved === 'BAD') return refusal('OUT_OF_RANGE', id)
+  if (moved) {
+    if (h.o.openEnd) return refusal('UNSUPPORTED_SHAPE', id)
+    if (moved.sill < 0 || h.o.offset + moved.by < 0) return refusal('NO_ROOM', id)
+    m = withOpening(m, { ...slid(m, h.o, moved.by), sill: moved.sill })
+    h = hitOf(m, h.o.id) as Hit
+  }
+
+  let [offset, width, height, sill, near, far, foot] = ['offset', 'width', 'height', 'sill', 'offsetStart', 'offsetEnd', 'offsetBottom'].map(number)
+  if (offset === 'BAD' || width === 'BAD' || height === 'BAD' || sill === 'BAD' || near === 'BAD' || far === 'BAD' || foot === 'BAD') return refusal('OUT_OF_RANGE', id)
+  if (foot !== undefined) {
+    // the lower edge alone: the head stays where it is
+    const o = h.o
+    if (o.sill - foot < 0) return refusal('OUT_OF_RANGE', id, 0)
+    if (foot < 0 && Math.min(o.height, o.head?.kind === 'RAKED' ? o.head.heightFar : o.height) + foot < 0.2) return refusal('TOO_SMALL', id, LOWEST_M)
+    const next: Opening = { ...o, sill: tidy(o.sill - foot), height: tidy(o.height + foot), ...(o.head?.kind === 'RAKED' ? { head: { kind: 'RAKED', heightFar: tidy(o.head.heightFar + foot) } } : {}) }
+    m = fitted(withOpening(m, next), next)
+    h = hitOf(m, o.id) as Hit
+  }
   if (near !== undefined || far !== undefined) {
     // a side moved by so much, the other where it is
     offset = tidy((offset ?? h.o.offset) - (near ?? 0))
@@ -378,7 +412,11 @@ function setOpening(model: CanonicalBuildingModel, id: string, values: Values): 
       if (sill < 0) return refusal('OUT_OF_RANGE', id, 0)
       o = { ...o, sill: tidy(sill) }
     }
-    if (height !== undefined) o = { ...o, height: tidy(height), ...(o.head?.kind === 'RAKED' ? { head: { kind: 'RAKED' as const, heightFar: tidy(o.head.heightFar + (height - o.height)) } } : {}) }
+    if (height !== undefined) {
+      // a head pulled up or down lies as the roof over it does now, whatever that was when the window was made
+      const rise = headRise(m, o)
+      o = { ...o, height: tidy(height), ...(o.head?.kind === 'RAKED' ? { head: { kind: 'RAKED' as const, heightFar: tidy(height + rise) } } : {}) }
+    }
     if (o.head?.kind === 'RAKED' && o.head.heightFar < 0.2) return refusal('TOO_SMALL', id)
     m = fitted(withOpening(m, o), o)
   }
@@ -417,6 +455,21 @@ function setOpening(model: CanonicalBuildingModel, id: string, values: Values): 
     m = withDoor(made.model, { ...door, materialId: made.id })
   }
   return { ok: true, model: m, ...(select ? { select } : {}) }
+}
+
+/** How far along the wall, and to which sill, an opening goes that is moved along its raked head ([slide]) and square to it ([across]) as it is. */
+function shifted(o: Opening, slide: number | undefined | 'BAD', across: number | undefined | 'BAD'): { by: number; sill: number } | null | 'BAD' {
+  if (slide === 'BAD' || across === 'BAD') return 'BAD'
+  if (slide === undefined && across === undefined) return null
+  const { cos, sin } = headSlope(o)
+  return { by: tidy((slide ?? 0) * cos - (across ?? 0) * sin), sill: tidy(o.sill + (slide ?? 0) * sin + (across ?? 0) * cos) }
+}
+
+/** The way the head runs, along the wall and up. */
+function headSlope(o: Opening): { cos: number; sin: number } {
+  const rise = o.head?.kind === 'RAKED' ? o.head.heightFar - o.height : 0
+  const long = Math.hypot(o.width, rise)
+  return { cos: o.width / long, sin: rise / long }
 }
 
 /** The unit in a hole of another size: its panes and transoms still make sense. */
@@ -498,11 +551,22 @@ export const OPENINGS: KindEditor = {
     const wideLeft = settle(left, (v) => ({ offset: mm(o.offset - v), width: mm(o.width + v) }))
     const wideRight = settle(right, (v) => ({ offset: o.offset, width: mm(o.width + v) }))
     const span = openingHeadRange(o)
-    const rise = raked ? settle(1, (v) => ({ height: mm(o.height + v) })) : settle(Math.max(0, down(top - span.max)), (v) => ({ height: mm(o.height + v) }))
-    const lift = raked ? 0 : settle(Math.max(0, down(top - span.max)), (v) => ({ sill: mm(o.sill + v) }))
+    const rise = raked ? settle(2.5, (v) => ({ height: mm(o.height + v) })) : settle(Math.max(0, down(top - span.max)), (v) => ({ height: mm(o.height + v) }))
     const isDoor = h.door !== undefined || (!h.window && !h.door)
+    const lift = raked ? (isDoor ? 0 : settle(1.5, (v) => ({ sill: mm(o.sill + v) }))) : settle(Math.max(0, down(top - span.max)), (v) => ({ sill: mm(o.sill + v) }))
+    const slope = headSlope(o)
+    // what stands on the floor stays on it: along its slope only its head goes
+    const stands = o.sill < 0.05
+    const free = raked && !isDoor && !o.openEnd && !stands
+    // along the head and square to it, the window as it is
+    const go = (key: 'slide' | 'across', way: 1 | -1): number => (free ? settle(3, (v) => ({ [key]: mm(way * v) })) : 0)
+    const lowest = Math.min(o.height, raked ? (o.head as { heightFar: number }).heightFar : o.height)
+    const alone = !isDoor && !o.openEnd && ['WINDOW_FIXED', 'WINDOW_SASH'].includes(h.window?.module?.type ?? 'WINDOW_FIXED')
+    const footDown = alone ? settle(Math.max(0, o.sill - bottom), (v) => ({ offsetBottom: mm(v) })) : 0
+    const footUp = alone ? settle(Math.max(0, down(lowest - LOWEST_M)), (v) => ({ offsetBottom: mm(-v) })) : 0
+    const [slideTo, slideBack, acrossTo, acrossBack] = [go('slide', 1), go('slide', -1), go('across', 1), go('across', -1)]
     const narrow = Math.min(o.width, NARROWEST_M)
-    const low = Math.min(o.height, raked ? o.height - Math.min(o.height, (o.head as { heightFar: number }).heightFar) + LOWEST_M : isDoor ? 1.8 : LOWEST_M)
+    const low = Math.min(o.height, raked ? LOWEST_M + Math.max(0, -headRise(model, o)) : isDoor ? 1.8 : LOWEST_M)
     const type = h.window?.module?.type ?? h.door?.module?.type ?? null
     const unit = h.window ?? h.door
 
@@ -529,6 +593,9 @@ export const OPENINGS: KindEditor = {
         : [
             param('offsetStart', 'PLACE', 0, narrow - o.width, wideLeft, STEP_M),
             param('offsetEnd', 'PLACE', 0, narrow - o.width, wideRight, STEP_M),
+            ...(footDown + footUp > 0 ? [param('offsetBottom', 'PLACE', 0, -footUp, footDown, STEP_M)] : []),
+            ...(slideTo + slideBack > 0 ? [param('slide', 'PLACE', 0, -slideBack, slideTo, STEP_M)] : []),
+            ...(acrossTo + acrossBack > 0 ? [param('across', 'PLACE', 0, -acrossBack, acrossTo, STEP_M)] : []),
             param('distanceStart', 'PLACE', o.offset - tapes.a0, o.offset - left - tapes.a0, o.offset + right - tapes.a0, STEP_M, [on(tapes.a0, half), on(o.offset, half)]),
             param('distanceEnd', 'PLACE', tapes.a1 - end, tapes.a1 - end - right, tapes.a1 - end + left, STEP_M, [on(end, half), on(tapes.a1, half)]),
             ...(next ? [param('distanceOpening', 'PLACE', next.gap, next.gap - (next.after ? left : right), next.gap + (next.after ? right : left), STEP_M, next.after ? [on(next.at, half), on(o.offset, half)] : [on(end, half), on(next.at, half)])] : []),
@@ -563,10 +630,31 @@ export const OPENINGS: KindEditor = {
       return { value: mm(side === 'START' ? o.offset - other : other - end), code: 'SYMMETRIC', target: wall.id, line: [on(lengthOf(wall) / 2, 0), on(lengthOf(wall) / 2, headAt(mid) + 0.3)] }
     }
     const headLine = headAt(mid)
+    // the window's own slope: along its head and square to it
+    const along: Vec3 = { x: tidy(u.x * slope.cos), y: tidy(slope.sin), z: tidy(u.z * slope.cos) }
+    const square: Vec3 = { x: tidy(-u.x * slope.sin), y: tidy(slope.cos), z: tidy(-u.z * slope.sin) }
+    const plain = (p: string, axis: Vec3, value: number, min: number, max: number, perMetre = 1): EditHandle['axes'][number] => ({ param: p, axis, perMetre, min: up(min), max: down(max), step: STEP_M })
+    const ways = !raked || isDoor || o.openEnd
+      ? []
+      : stands
+        ? [plain('offset', along, o.offset, o.offset - left, o.offset + right, slope.cos), plain('height', square, o.height, low, o.height + rise, 1 / slope.cos)]
+        : [plain('slide', along, 0, -slideBack, slideTo), plain('across', square, 0, -acrossBack, acrossTo)]
+    const own2 = ways.length > 0 && ways.every((a) => a.max - a.min > 1e-6)
+    const world = own2 ? { frame: 'WORLD' as const } : {}
+    const roof = raked ? roofOver(model, o) : null
+    const underRoof: EditGuide[] = roof ? [{ value: mm(roof.near - UNDER_ROOF_M - o.sill), code: 'ROOF_EDGE', line: [on(o.offset, roof.near - UNDER_ROOF_M), on(end, roof.far - UNDER_ROOF_M)] }] : []
     const handles: EditHandle[] = [
+      ...(own2
+        ? [
+            { key: 'move-local', shape: 'MOVE' as const, frame: 'LOCAL' as const, at: on(mid, (o.sill + headAt(mid)) / 2), axes: ways },
+            { key: 'top-local', shape: 'TOP' as const, frame: 'LOCAL' as const, at: on(mid, headAt(mid)), axes: [{ ...plain('height', square, o.height, low, o.height + rise, 1 / slope.cos), ...guided(underRoof.filter((g) => g.value > low && g.value < o.height + rise)) }] },
+          ]
+        : []),
+      ...(footDown + footUp > 0 ? [{ key: 'bottom', shape: 'SIDE' as const, at: on(mid, o.sill), axes: [axisOf('offsetBottom', { x: 0, y: -1, z: 0 }, 0, -footUp, footDown, { edges: [on(mid, o.sill)] })] }] : []),
       {
         key: 'move',
         shape: 'MOVE',
+        ...world,
         at: on(mid, (o.sill + headAt(mid)) / 2),
         axes: [
           axisOf('offset', u, o.offset, o.offset - left, o.offset + right, { edges: [on(o.offset, half), on(end, half)], middle: on(mid, half), plane, extra: placesAlong(model, h, on) }),
@@ -575,7 +663,7 @@ export const OPENINGS: KindEditor = {
       },
       { key: 'start', shape: 'SIDE', at: on(o.offset, (o.sill + headAt(o.offset)) / 2), axes: [axisOf('offsetStart', back, 0, narrow - o.width, wideLeft, { edges: [on(o.offset, half)], plane, extra: [evenly('START'), ...sized] })] },
       { key: 'end', shape: 'SIDE', at: on(end, (o.sill + headAt(end)) / 2), axes: [axisOf('offsetEnd', u, 0, narrow - o.width, wideRight, { edges: [on(end, half)], plane, extra: [evenly('END'), ...sized] })] },
-      { key: 'top', shape: 'TOP', at: on(mid, headAt(mid)), axes: [axisOf('height', vertical, o.height, low, o.height + rise, { edges: raked ? [on(o.offset, o.sill + o.height)] : [on(mid, headLine)], extra: alike.filter((x) => x.kind === o.kind).map((x) => ({ value: x.height, code: 'SAME_SIZE', target: x.id })) })] },
+      { key: 'top', shape: 'TOP', ...world, at: on(mid, headAt(mid)), axes: [axisOf('height', vertical, o.height, low, o.height + rise, { edges: raked ? [on(o.offset, o.sill + o.height)] : [on(mid, headLine)], extra: [...underRoof, ...alike.filter((x) => x.kind === o.kind).map((x) => ({ value: x.height, code: 'SAME_SIZE', target: x.id }))] })] },
     ]
     const beside = besidePlace(model, h)
     return {

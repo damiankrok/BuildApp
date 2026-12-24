@@ -33,6 +33,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -456,8 +457,12 @@ internal fun StageStrip(
     }
     val names = stopNames(view.stages)
     val returnLabel = stringResource(if (view.summary.unset && view.nowBuild == null) R.string.timeline_return_design else R.string.timeline_return_now)
+    // The film left half way leaves no stage behind; one the owner has chosen stays when the panel folds.
+    val filming by rememberUpdatedState(playing)
+    DisposableEffect(progress) { onDispose { if (filming) progress.returnToNow() } }
     LaunchedEffect(playing, active) {
         if (!active || !playing) {
+            if (playing) progress.returnToNow()
             playing = false
             return@LaunchedEffect
         }
@@ -535,7 +540,7 @@ internal fun StageStrip(
                     }
                     Icon(ShellIcons.chevronUp, null, tint = glassMuted(), modifier = Modifier.size(Sizes.iconSmall))
                 }
-                StageAction(ShellIcons.close, if (preview) returnLabel else stringResource(R.string.pane_close), active, onClose)
+                StageAction(ShellIcons.close, stringResource(R.string.pane_close), active, onClose)
             }
             FoldingRule(
                 stages = view.stages, nowStop = view.nowStop, previewStop = view.previewStop,

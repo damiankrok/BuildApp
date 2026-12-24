@@ -1,15 +1,21 @@
 package com.buildplan.preview.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -22,23 +28,45 @@ import com.buildplan.preview.progress.FacadeFinish
 import com.buildplan.preview.progress.RoomFinish
 
 /**
- * Why the house is not whole, in one line — "Stan wg kosztów: ławy" — and the way to the whole one and back. Nothing
- * while the finished design is what the owner sees anyway.
+ * Why the house is not whole, in one line — "Stan wg kosztów: ławy", "Oglądasz etap: Ściany" — and the way to the whole
+ * one and back. A stage chosen on the axis stays (1419 took it back as soon as the panel was left), so this line is what
+ * says so. Nothing while the finished design is what the owner sees anyway.
  */
 @Composable
 internal fun BuildStateLine(progress: ProgressViewModel, modifier: Modifier = Modifier) {
     val view = progress.view ?: return
-    val state = view.nowBuild ?: return
-    val whole = view.previewStop != null
-    Row(modifier.fillMaxWidth().heightIn(min = Sizes.touch), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-        Text(if (whole) stringResource(R.string.build_whole_shown) else buildLine(state), Modifier.weight(1f).padding(start = Space.s), color = glassMuted(),
-            style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        val label = stringResource(if (whole) R.string.build_show_now else R.string.build_show_whole)
-        Row(Modifier.heightIn(min = Sizes.touch).clearClick(label = label) {
-            if (whole) progress.returnToNow() else progress.previewStop(ConstructionTimeline.STOPS.lastIndex)
-        }.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, color = glassAccent(), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
+    val state = view.nowBuild
+    val last = ConstructionTimeline.STOPS.lastIndex
+    val whole = view.previewStop == last
+    val stage = view.previewStop?.takeIf { it != last }
+    if (stage == null && state == null) return
+    Row(modifier.fillMaxWidth().heightIn(min = Sizes.touch), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+        Text(
+            when {
+                stage != null -> stringResource(R.string.build_stage_shown, stopNames(view.stages).getOrElse(stage) { "" })
+                whole -> stringResource(R.string.build_whole_shown)
+                else -> state?.let { buildLine(it) }.orEmpty()
+            },
+            Modifier.weight(1f).padding(start = Space.s), color = glassMuted(), style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis,
+        )
+        if (stage != null && state != null) StateWay(stringResource(R.string.build_show_now), null) { progress.returnToNow() }
+        // Without a state of its own "now" is the finished house already.
+        if (whole) StateWay(stringResource(R.string.build_show_now), ShellIcons.back) { progress.returnToNow() }
+        else StateWay(stringResource(R.string.build_show_whole), ShellIcons.house) { if (state == null) progress.returnToNow() else progress.previewStop(last) }
+    }
+}
+
+/** One way from the state shown to another; with a picture it is the first of them and looks like a button. */
+@Composable
+private fun StateWay(label: String, icon: ImageVector?, onClick: () -> Unit) {
+    Row(
+        Modifier.heightIn(min = Sizes.touch).clearClick(label = label, action = onClick).padding(vertical = 5.dp)
+            .then(if (icon == null) Modifier else Modifier.background(glassFill(), CircleShape).border(1.dp, glassLine(), CircleShape))
+            .heightIn(min = 38.dp).padding(horizontal = if (icon == null) Space.s else Space.m),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs),
+    ) {
+        if (icon != null) Icon(icon, null, tint = glassAccent(), modifier = Modifier.size(Sizes.iconSmall))
+        Text(label, color = glassAccent(), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

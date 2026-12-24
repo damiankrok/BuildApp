@@ -445,6 +445,14 @@ function applyPitched(m: Model, id: string, values: Values): EditResult {
     })
     if (bad) return bad
   }
+  if ('slide' in values) {
+    const bad = step((net, now) => {
+      const s = shiftOf(sidesOf(now, net))
+      const by = num(values, 'slide', 0)
+      return s ? extend(net, [{ side: s.on, by }, { side: s.back, by: -by }]) : null
+    })
+    if (bad) return bad
+  }
   const sideKeys = Object.keys(values).filter((k) => k.startsWith('overhang') || k.startsWith('edge'))
   if (sideKeys.length > 0) {
     const bad = step((net, now) => {
@@ -492,6 +500,12 @@ function numbersOf(m: Model, net: Net, tapped: number | undefined): RoofNumbers 
     ridge,
     eaves,
   }
+}
+
+/** The two gable ends a roof may be moved between along its ridge: one runs out by as much as the other draws in. */
+const shiftOf = (sides: readonly Side[]): { on: Side; back: Side } | null => {
+  const ends = sides.filter((s) => !s.eave)
+  return ends.length === 2 && dot2(ends[0].edges[0].out, ends[1].edges[0].out) < -0.999 ? { on: ends[0], back: ends[1] } : null
 }
 
 const isPitched = (m: Model, id: string): boolean => roofOf(m, id).length > 0 || m.roofs.some((r) => r.id === id && r.kind === 'GABLE')
@@ -542,6 +556,7 @@ export const PITCHED_ROOF_EDITOR = editorOf({
         handles.push({
           key: runs.length > 1 ? `${s.key}-${i + 1}` : s.key,
           shape: 'SIDE',
+          ...(!flat && s.eave && e.kind === 'EAVE' ? { frame: 'WORLD' as const } : {}),
           at: at3(v, roofPlaneTopAt(net.planes[on.p], v.x, v.z)),
           axes: [{ param: s.key, axis: at3(e.out, 0), perMetre: 1 / k, lines: { edges: [e.a, e.b].map((p) => at3(p, roofPlaneTopAt(net.planes[e.p], p.x, p.z))) } }, ...(e.kind === 'EAVE' ? [{ param: 'eaveHeight', axis: UP, lines: { edges: [at3(v, roofPlaneTopAt(net.planes[on.p], v.x, v.z))] } }] : [])],
         })
@@ -558,6 +573,25 @@ export const PITCHED_ROOF_EDITOR = editorOf({
       if (c.length !== 2 || corners.some((q) => len2(sub2(q, v)) < 0.01)) continue
       corners.push(v)
       handles.push({ key: `corner-${corners.length}`, shape: 'CORNER', at: at3(v, roofPlaneTopAt(p, v.x, v.z)), axes: c.map(({ s, e }) => ({ param: s.key, axis: at3(e.out, 0), lines: { edges: [at3(v, roofPlaneTopAt(p, v.x, v.z))] } })) })
+    }
+    const shift = shiftOf(sides)
+    if (shift) numbers.push({ key: 'slide', group: 'PLACE', type: 'LENGTH', value: 0, lo: -Math.max(0, shift.on.overhang), hi: Math.max(0, shift.back.overhang), steady: true })
+    if (n.ridge && shift) {
+      const at = add2(n.ridge.a, sub2(n.ridge.b, n.ridge.a), 0.25)
+      handles.push({ key: 'move', shape: 'MOVE', at: at3(at, n.ridge.y), axes: [{ param: 'slide', axis: at3(shift.on.edges[0].out, 0) }] })
+    }
+    // a slope's own gizmo: square to it the whole roof goes up or down, along it the eave runs out or in
+    if (!flat) for (const s of sides) {
+      const e = s.eave ? s.edges.find((x) => x.kind === 'EAVE') : undefined
+      if (!e) continue
+      const p = net.planes[e.p]
+      const tan = roofPlaneSlope(p)
+      const cos = 1 / Math.hypot(1, tan)
+      const k = roofPlaneSlope(net.planes[s.ref.p]) / Math.max(1e-6, tan)
+      const mid = add2(e.a, sub2(e.b, e.a), 0.5)
+      const c = p.boundary.reduce((q, v) => ({ x: q.x + v.x / p.boundary.length, z: q.z + v.z / p.boundary.length }), { x: 0, z: 0 })
+      handles.push({ key: `slope-${s.key}`, shape: 'SIDE', frame: 'LOCAL', at: at3(c, roofPlaneTopAt(p, c.x, c.z)), axes: [{ param: 'eaveHeight', axis: { x: e.out.x * tan * cos, y: cos, z: e.out.z * tan * cos }, perMetre: 1 / cos }] })
+      handles.push({ key: `eave-${s.key}`, shape: 'SIDE', frame: 'LOCAL', at: at3(mid, roofPlaneTopAt(p, mid.x, mid.z)), axes: [{ param: s.key, axis: { x: e.out.x * cos, y: -tan * cos, z: e.out.z * cos }, perMetre: cos / k }] })
     }
     if (n.ridge) {
       const mid = add2(n.ridge.a, sub2(n.ridge.b, n.ridge.a), 0.5)
