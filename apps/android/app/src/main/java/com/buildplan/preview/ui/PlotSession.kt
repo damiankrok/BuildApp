@@ -23,7 +23,7 @@ import kotlin.math.sin
 
 /** What can be taken hold of: a corner, a whole side, the place on a side where a new corner is pulled out, an opening. */
 internal data class PlotHandle(val kind: Kind, val index: Int = 0) {
-    enum class Kind { CORNER, SIDE, ADD, GATE, WICKET }
+    enum class Kind { CORNER, SIDE, GATE, WICKET }
 }
 
 /** A number of the plot that can be typed. */
@@ -87,7 +87,7 @@ internal class PlotSession(val line: FenceLine, start: Plot, typed: List<PlotMea
     // --- under the finger --------------------------------------------------------------------------------------------
 
     /** One drag, always worked out from the plot it began with, so that nothing adds up on the way. */
-    private inner class Pull(val handle: PlotHandle, val from: Plot, val begun: Vec3) {
+    private inner class Pull(val handle: PlotHandle, val from: Plot, val begun: Vec3, val along: Vec3?) {
         var held = emptySet<String>()
         var last = if (handle.kind == PlotHandle.Kind.CORNER) from.corner(handle.index) else Vec3.ZERO
         var stopped = false
@@ -102,27 +102,18 @@ internal class PlotSession(val line: FenceLine, start: Plot, typed: List<PlotMea
     private var pull: Pull? = null
     val pulling get() = pull != null
 
-    /** Take [handle] with a finger at [at]; false when there is nothing to take there. The middle of a side gives a new corner. */
-    fun take(handle: PlotHandle, at: Vec3): Boolean {
+    /** Take [handle] with a finger at [at]; [along]: a corner taken by an arrow goes this way only. */
+    fun take(handle: PlotHandle, at: Vec3, along: Vec3? = null): Boolean {
         notice = null
-        var from = settled
-        var real = handle
-        if (handle.kind == PlotHandle.Kind.ADD) {
-            val made = line.addCorner(settled, handle.index, settled.length(handle.index) / 2)
-            if (made.limit != null) { notice = words(made.limit); return false }
-            from = made.plot
-            real = PlotHandle(PlotHandle.Kind.CORNER, made.index)
-            draft = from
-        }
-        chosen = real
-        pull = Pull(real, from, at)
+        chosen = handle
+        pull = Pull(handle, settled, at, along)
         return true
     }
 
     /** The finger is at [at]; [reach] metres are near on the screen. */
     fun pull(at: Vec3, reach: Double): PlotTick {
         val p = pull ?: return PlotTick.NONE
-        val by = at - p.begun
+        val by = (at - p.begun).let { d -> if (p.along == null) d else p.along * (d dot p.along) }
         var limit: PlotLimit? = null
         val before = p.held
         val old = draft
@@ -130,7 +121,9 @@ internal class PlotSession(val line: FenceLine, start: Plot, typed: List<PlotMea
             PlotHandle.Kind.CORNER -> {
                 val i = p.handle.index
                 val raw = p.from.corner(i) + by
-                val caught = if (snapping) PlotSnap.corner(p.from, i, raw, reach, p.held) else PlotSnap.Catch(Vec3(round(raw.x * 100) / 100, 0.0, round(raw.z * 100) / 100))
+                // Along its own side nothing draws it off the line.
+                val caught = if (p.along != null) PlotSnap.Catch(p.from.corner(i) + p.along * round((by dot p.along), if (snapping) 0.1 else 0.01))
+                    else if (snapping) PlotSnap.corner(p.from, i, raw, reach, p.held) else PlotSnap.Catch(Vec3(round(raw.x * 100) / 100, 0.0, round(raw.z * 100) / 100))
                 val done = line.moveCorner(p.from, i, caught.to, p.last)
                 limit = done.limit
                 p.last = done.plot.corner(i)
@@ -164,7 +157,6 @@ internal class PlotSession(val line: FenceLine, start: Plot, typed: List<PlotMea
                 marks = caught.marks
                 if (done.limit == null) draft = done.plot
             }
-            PlotHandle.Kind.ADD -> Unit
         }
         if (limit != null) notice = words(limit) else if (p.stopped) notice = null
         val stopped = limit != null
@@ -187,6 +179,8 @@ internal class PlotSession(val line: FenceLine, start: Plot, typed: List<PlotMea
         draft = settled
         keepChoice()
     }
+
+    private fun round(v: Double, step: Double) = round(v / step) * step
 
     private fun endPull() {
         pull = null
@@ -278,7 +272,6 @@ internal class PlotSession(val line: FenceLine, start: Plot, typed: List<PlotMea
                 val place = placeOf(gate) ?: return
                 line.moveOpening(p, gate, PlotOpening(place.side, place.at + by.x))
             }
-            PlotHandle.Kind.ADD -> return
         }
         done.limit?.let { notice = words(it) }
         change(done.plot)
@@ -305,7 +298,6 @@ internal class PlotSession(val line: FenceLine, start: Plot, typed: List<PlotMea
         PlotHandle.Kind.CORNER -> PlotNumber.Angle(h.index)
         PlotHandle.Kind.SIDE -> if (draft.round) PlotNumber.Setback(h.index) else PlotNumber.Length(h.index)
         PlotHandle.Kind.GATE, PlotHandle.Kind.WICKET -> if (draft.round) null else PlotNumber.Place(h.kind == PlotHandle.Kind.GATE)
-        PlotHandle.Kind.ADD -> null
     }
 
     fun typeInto(n: PlotNumber?) {
@@ -421,7 +413,6 @@ internal class PlotSession(val line: FenceLine, start: Plot, typed: List<PlotMea
             PlotHandle.Kind.SIDE -> c.index < settled.sides
             PlotHandle.Kind.GATE -> ways(settled).gate != null
             PlotHandle.Kind.WICKET -> ways(settled).wicket != null
-            PlotHandle.Kind.ADD -> false
         }
         if (!ok) chosen = PlotHandle(PlotHandle.Kind.SIDE, c.index.coerceIn(0, settled.sides - 1))
     }

@@ -9,6 +9,7 @@ import com.buildplan.preview.ui.edit.EditPage
 import com.buildplan.preview.ui.edit.EditSession
 import com.buildplan.preview.ui.edit.EditSpot
 import com.buildplan.preview.ui.edit.EditWord
+import com.buildplan.preview.ui.edit.GizmoMode
 import com.buildplan.preview.ui.edit.PullTick
 import com.buildplan.preview.ui.edit.Sight
 import com.buildplan.preview.ui.edit.number
@@ -90,7 +91,7 @@ class HouseEditSessionTest {
     private val sight = Sight { Offset((it.x * 100).toFloat(), (-it.y * 100).toFloat()) }
     private val at = Offset(300f, 300f)
 
-    private fun grab() = session.grab("right", at, Offset.Zero, sight, Vec3(0.0, 0.0, 10.0), 1f)
+    private fun grab() = session.grab("right", at, sight, Vec3(0.0, 0.0, 10.0), 1f)
     private fun pull(px: Float) = session.pull(at + Offset(px, 0f))
     private val width get() = session.param("width")?.number
 
@@ -313,17 +314,21 @@ class HouseEditSessionTest {
         val across = listOf(EditAxis("slide", BundleVec3(0.8, 0.6, 0.0), 1.0, -1.0, 1.0, 0.05), EditAxis("across", BundleVec3(-0.6, 0.8, 0.0), 1.0, -1.0, 1.0, 0.05))
         val level = listOf(EditAxis("offset", BundleVec3(1.0, 0.0, 0.0), 1.0, 0.0, 3.0, 0.05), EditAxis("sill", BundleVec3(0.0, 1.0, 0.0), 1.0, 0.0, 2.0, 0.05))
         engine.sheets["raked"] = EditSheet("raked", "WINDOW", params = listOf(ScriptedEditor.length("offset", 1.0, 0.0, 3.0), ScriptedEditor.length("sill", 0.5, 0.0, 2.0), ScriptedEditor.length("slide", 0.0, -1.0, 1.0), ScriptedEditor.length("across", 0.0, -1.0, 1.0)),
-            handles = listOf(EditHandle("move", "MOVE", BundleVec3(), level, "WORLD"), EditHandle("move-local", "MOVE", BundleVec3(), across, "LOCAL"), ScriptedEditor.side("end", "offset")))
+            handles = listOf(EditHandle("move", "MOVE", BundleVec3(), level, "WORLD"), EditHandle("move-local", "MOVE", BundleVec3(), across, "LOCAL"), ScriptedEditor.side("end", "width")))
         session.choose("raked")
         assertTrue(session.sloped)
-        assertEquals(listOf("move-local", "move-local:slide", "move-local:across", "end"), session.handles.map { it.key })
+        assertEquals(listOf("move-local", "move-local:slide", "move-local:across"), session.handles.map { it.key })
         assertSame("one list while nothing changes: the drawing keeps its places by it", session.handles, session.handles)
-        assertTrue(session.grab("move-local:slide", Offset(0f, 0f), Offset.Zero, sight, Vec3(0.0, 0.0, 9.0), 1f))
+        assertTrue(session.grab("move-local:slide", Offset(0f, 0f), sight, Vec3(0.0, 0.0, 9.0), 1f))
         session.pull(Offset(40f, -10f))
         session.letGo()
         assertEquals("one way only", setOf("slide"), engine.done.single().values!!.keys)
         session.turnGizmo(false)
-        assertEquals(listOf("move", "move:offset", "move:sill", "end"), session.handles.map { it.key })
+        assertEquals(listOf("move", "move:offset", "move:sill"), session.handles.map { it.key })
+        session.use(GizmoMode.SIZE)
+        assertEquals("the sides are another tool", listOf("end"), session.handles.map { it.key })
+        session.use(GizmoMode.TURN)
+        assertEquals("what cannot be done is not chosen", GizmoMode.SIZE, session.mode)
         assertEquals(EditWord.Frame(false), session.said!!.word)
     }
 
@@ -359,7 +364,7 @@ class HouseEditSessionTest {
     @Test fun anEndPulledOutIsReadAsTheLengthItGives() {
         engine.sheets["wall"] = engine.sheets.getValue("wall").copy(handles = listOf(ScriptedEditor.side("end", "offsetEnd", min = -2.0, max = 3.0)))
         session.choose("wall")
-        assertTrue(session.grab("end", at, Offset.Zero, sight, Vec3(0.0, 0.0, 10.0), 1f))
+        assertTrue(session.grab("end", at, sight, Vec3(0.0, 0.0, 10.0), 1f))
         pull(35f)
         val read = session.reading("offsetEnd", session.hold!!.places[0].value)
         assertEquals("length", read.param)
@@ -395,13 +400,13 @@ class HouseEditSessionTest {
         val s = EditSession(engine, scope, { emptyList() }, Dispatchers.Unconfined, magnet = false, onMagnet = { kept = it })
         engine.sheets["window"] = engine.sheets.getValue("window").let { w -> w.copy(handles = listOf(w.handles[0].copy(axes = listOf(w.handles[0].axes[0].copy(guides = listOf(EditGuide(1.7, "CENTRE", "door"))))))) }
         s.choose("window")
-        s.grab("right", at, Offset.Zero, sight, Vec3(0.0, 0.0, 10.0), 1f)
+        s.grab("right", at, sight, Vec3(0.0, 0.0, 10.0), 1f)
         s.pull(at + Offset(47f, 0f))
         assertTrue(s.caught.isEmpty())
         s.cancelPull()
         s.attract(true)
         assertEquals(true, kept)
-        s.grab("right", at, Offset.Zero, sight, Vec3(0.0, 0.0, 10.0), 1f)
+        s.grab("right", at, sight, Vec3(0.0, 0.0, 10.0), 1f)
         assertEquals(PullTick.CAUGHT, s.pull(at + Offset(47f, 0f)))
         assertEquals("CENTRE", s.caught.single().code)
         s.letGo()

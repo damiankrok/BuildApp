@@ -2,6 +2,10 @@ package com.buildplan.preview
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import com.buildplan.preview.camera.ContentFrame
+import com.buildplan.preview.camera.ContentInsets
+import com.buildplan.preview.camera.OrbitCamera
+import com.buildplan.preview.camera.SceneProjection
 import com.buildplan.preview.camera.TapRay
 import com.buildplan.preview.math.Vec3
 import com.buildplan.preview.scene.SceneObject
@@ -107,5 +111,29 @@ class HouseEditPickTest {
 
     @Test fun nothingUnderTheFingerIsNothing() {
         assertTrue(touch(house.bounds.max + Vec3(0.0, 20.0, 0.0), null).isEmpty())
+    }
+
+    /** OWNER: the roof could not be taken. A touch on its tiles meant the chimney or the window that stands under them. */
+    @Test fun aTouchOnTheRoofIsTheRoof() {
+        val camera = OrbitCamera(house.bounds)
+        val insets = ContentInsets(top = 200, bottom = 700)
+        for ((yaw, pitch) in listOf(35.0 to 30.0, 200.0 to 30.0, 100.0 to 45.0)) {
+            val pose = camera.home().copy(yawDeg = yaw, pitchDeg = pitch)
+            val lens = SceneProjection(camera, pose, 1080, 2340, insets)
+            fun box(o: SceneObject): Rect? { val c = o.bounds.corners().mapNotNull { lens.project(it) }; return if (c.size < 8) null else Rect(c.minOf { it.x }, c.minOf { it.y }, c.maxOf { it.x }, c.maxOf { it.y }) }
+            fun ray(p: Offset) = TapRay.through(camera, pose, ContentFrame.of(1080, 2340, insets), p.x.toDouble(), p.y.toDouble(), 1080, 2340)
+            var roof = 0
+            var all = 0
+            val other = HashMap<String, Int>()
+            for (x in 20 until 1080 step 40) for (y in 220 until 1640 step 40) {
+                val at = Offset(x.toFloat(), y.toFloat())
+                val front = shown.mapNotNull { o -> TapRay.hit(o, ray(at))?.let { o to it } }.minByOrNull { it.second }?.first ?: continue
+                if (front.kind != "roof") continue
+                all++
+                val first = EditPick.candidates(at, front.id, house, shown, ray(at), ::box, 66f) { o -> EditPick.beside(o, at, 66f, shown, ::ray) }.first()
+                if (first == front.id) roof++ else other.merge(house.objectById(first)?.kind ?: first, 1, Int::plus)
+            }
+            assertTrue("$yaw $pitch: $roof of $all, else $other", roof > all * 0.8)
+        }
     }
 }

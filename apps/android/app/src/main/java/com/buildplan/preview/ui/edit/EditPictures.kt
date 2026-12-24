@@ -215,5 +215,23 @@ internal object EditIcons {
     val gizmoLocal: ImageVector by lazy { ShellIcons.outline("EditGizmoLocal") { moveTo(8f, 18.5f); lineTo(20f, 11.6f); moveTo(15.8f, 11.2f); lineTo(20f, 11.6f); lineTo(18.2f, 15.4f); moveTo(8f, 18.5f); lineTo(2.9f, 9.6f); moveTo(2.6f, 13.6f); lineTo(2.9f, 9.6f); lineTo(6.7f, 11.2f) } }
     /** The same, level and plumb. */
     val gizmoWorld: ImageVector by lazy { ShellIcons.outline("EditGizmoWorld") { moveTo(5.5f, 18.5f); lineTo(20f, 18.5f); moveTo(16.8f, 15.4f); lineTo(20f, 18.5f); lineTo(16.8f, 21.6f); moveTo(5.5f, 18.5f); lineTo(5.5f, 4f); moveTo(2.4f, 7.2f); lineTo(5.5f, 4f); lineTo(8.6f, 7.2f) } }
+    /** Four ways to go. */
+    val move: ImageVector by lazy { ShellIcons.outline("EditMove") {
+        moveTo(12f, 3f); lineTo(12f, 21f); moveTo(3f, 12f); lineTo(21f, 12f)
+        moveTo(9.4f, 5.6f); lineTo(12f, 3f); lineTo(14.6f, 5.6f); moveTo(9.4f, 18.4f); lineTo(12f, 21f); lineTo(14.6f, 18.4f)
+        moveTo(5.6f, 9.4f); lineTo(3f, 12f); lineTo(5.6f, 14.6f); moveTo(18.4f, 9.4f); lineTo(21f, 12f); lineTo(18.4f, 14.6f)
+    } }
+    /** A small box pulled out to a large one. */
+    val size: ImageVector by lazy { ShellIcons.outline("EditSize") {
+        moveTo(4f, 13f); lineTo(11f, 13f); lineTo(11f, 20f); lineTo(4f, 20f); close()
+        moveTo(4f, 9f); lineTo(4f, 4f); lineTo(20f, 4f); lineTo(20f, 20f); lineTo(15f, 20f)
+        moveTo(11f, 13f); lineTo(16.5f, 7.5f); moveTo(12.6f, 7.5f); lineTo(16.5f, 7.5f); lineTo(16.5f, 11.4f)
+    } }
+    /** Round, most of the way, with a head. */
+    val turn: ImageVector by lazy { ShellIcons.outline("EditTurn") {
+        moveTo(19.4f, 9.3f); curveTo(18.2f, 6.1f, 15.4f, 4.1f, 12f, 4.1f); curveTo(7.6f, 4.1f, 4.1f, 7.6f, 4.1f, 12f)
+        curveTo(4.1f, 16.4f, 7.6f, 19.9f, 12f, 19.9f); curveTo(15.7f, 19.9f, 18.7f, 17.5f, 19.6f, 14.2f)
+        moveTo(20.4f, 4.7f); lineTo(19.6f, 9.5f); lineTo(14.9f, 8.7f)
+    } }
     val restore: ImageVector by lazy { ShellIcons.outline("EditRestore") { moveTo(4.5f, 4.5f); lineTo(4.5f, 9.5f); lineTo(9.5f, 9.5f); moveTo(4.5f, 9.5f); curveTo(6f, 6.5f, 8.8f, 4.5f, 12f, 4.5f); curveTo(16.2f, 4.5f, 19.5f, 7.8f, 19.5f, 12f); curveTo(19.5f, 16.2f, 16.2f, 19.5f, 12f, 19.5f); curveTo(8.9f, 19.5f, 6.2f, 17.6f, 5.1f, 14.9f) } }
 }

@@ -50,7 +50,7 @@ data class EditAxis(
 @Serializable
 data class EditHandle(
     val key: String,
-    /** SIDE, CORNER, MOVE or TOP; AXIS is the app's own: one arrow of a MOVE. */
+    /** SIDE, CORNER, MOVE, TOP, or TURN: round [at] about its one axis, right-handed in the model, in degrees. */
     val shape: String,
     val at: BundleVec3,
     val axes: List<EditAxis>,

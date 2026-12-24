@@ -4,12 +4,20 @@ from synth import *
 
 # --- roof ----------------------------------------------------------------------------------------------------------
 
-def clay(rng, hard=1.0):
-    """One fired tile knocking on its neighbour: a short, dry, slightly hollow clack."""
-    # No two tiles were fired alike: a roof is a spread of pitches, never a note.
-    f = 880 * 2 ** rng.uniform(-.55, .55)
-    return modal(rng, 0.13, [(f, near(rng, 60, .3), 1.0), (f * near(rng, 1.63, .05), near(rng, 46, .3), .8), (f * near(rng, 2.41, .05), near(rng, 34, .3), .55 * hard),
-                             (f * near(rng, 3.7, .06), near(rng, 22, .3), .3 * hard), (f * .47, near(rng, 40, .3), .55)], ms=near(rng, .45 / hard, .3), grit=.16 * hard, grit_ms=4)
+# Five notes that never quarrel, whichever fall together: a roof or a deck under a wave is many of them at once.
+FIVE = 2 ** (np.array([0, 2, 4, 7, 9]) / 12)
+
+
+def note(rng, base, octaves=2):
+    """One of the five, a little out of tune, as nothing on a building site is in tune."""
+    return base * rng.choice(FIVE) * 2.0 ** rng.integers(0, octaves) * 2 ** rng.uniform(-.018, .018)
+
+
+def clay(rng, hard=1.0, f=None):
+    """One fired tile let down on its neighbour: a round, warm knock with a short ring after it, as a flower pot gives."""
+    f = f or note(rng, 660)
+    return modal(rng, 0.30, [(f, near(rng, 170, .2), 1.0), (f * near(rng, 2.03, .01), near(rng, 95, .2), .34 * hard), (f * near(rng, 2.92, .015), near(rng, 55, .2), .16 * hard),
+                             (f * .502, near(rng, 80, .2), .42)], ms=near(rng, 1.5 / hard, .15), grit=.035 * hard, grit_hz=(900, 3200), grit_ms=5)
 
 
 def moments(rng, count, span):
@@ -18,40 +26,39 @@ def moments(rng, count, span):
     return (t - t[0]) * span
 
 
-def tiles(rng, count=7, span=0.17, hard=1.0):
-    """A handful of tiles lifted and let down as the crest passes under them."""
-    out = blank(span + .18)
-    for t in moments(rng, count, span):
-        put(out, clay(rng, hard), t, rng.uniform(.25, 1) ** 1.3)
-        # A tile has two edges: they do not land together.
-        put(out, clay(rng, hard), t + rng.uniform(.012, .03), rng.uniform(.1, .4))
-    scrape = noise(rng, len(out), band(900, 3200)) * smooth([(0, 0), (.3, 1), (.7, .6), (1, 0)], len(out))
-    return outdoors(rng, out + .035 * scrape, .10, .16)
+def tiles(rng, count=4, span=0.19, hard=1.0):
+    """A few tiles lifted and let down as the crest passes under them, each heard for itself."""
+    out = blank(span + .34)
+    for i, t in enumerate(moments(rng, count, span)):
+        put(out, clay(rng, hard), t, 1 if i == 0 else rng.uniform(.35, .8))
+    hush = noise(rng, len(out), band(500, 1800)) * smooth([(0, 0), (.25, 1), (.6, .4), (1, 0)], len(out))
+    return outdoors(rng, out + .012 * hush, .16, .24)
 
 
 def tiles_snow(rng):
     """The same under snow: the clay barely gets through, the snow creaks and shifts."""
-    out = filtered(tiles(rng, 4, .16, .7), low(750, 2)) * .9
+    out = filtered(tiles(rng, 3, .16, .7), low(900, 2)) * .9
     n = len(out)
     crunch = grains(rng, n / SR, 900, (500, 2200), (.8, 3), 2.2, lambda u: np.sin(np.pi * u) ** .7)
     return out + .55 * crunch / (np.max(np.abs(crunch)) + 1e-9)
 
 
 def tiles_wet(rng):
-    out = tiles(rng, 6, .16, .85)
-    for _ in range(16):
+    out = tiles(rng, 4, .17, .85)
+    for _ in range(9):
         put(out, bubble(rng, np.exp(rng.uniform(np.log(700), np.log(2600))), rng.uniform(8, 26)), rng.uniform(.03, .26), rng.uniform(.03, .16))
     spray = noise(rng, len(out), band(1500, 6000)) * smooth([(0, 0), (.35, 1), (1, 0)], len(out))
     return out + .05 * spray
 
 
 def tile_laid(rng):
-    """Tiles arriving on their battens: single clacks with wood under them."""
-    out = blank(.34)
-    for t in moments(rng, 4, .17):
-        put(out, clay(rng, .9), t, rng.uniform(.5, 1))
-        put(out, wood(rng, near(rng, 300, .2), .5), t + .002, .45)
-    return outdoors(rng, out, .1, .15)
+    """Tiles arriving on their battens: two round knocks, the wood under them answering."""
+    out = blank(.5)
+    f = note(rng, 590, 1)
+    for t, g, up in ((0, 1, 1), (rng.uniform(.09, .13), .62, rng.choice([1.122, 1.26, 1.498]))):
+        put(out, clay(rng, .85, f * up), t, g)
+        put(out, wood(rng, near(rng, 330, .08), .4, .22), t + .003, .38 * g)
+    return outdoors(rng, out, .14, .22)
 
 
 def slump(rng):
@@ -108,22 +115,34 @@ def board(rng):
 
 
 def block(rng):
-    """A block set on its mortar: a dull knock, and the grit of the joint being rubbed home."""
-    out = blank(.34)
-    f = near(rng, 250, .1)
-    put(out, modal(rng, .2, [(f, 55, 1), (f * 1.9, 38, .65), (f * 3.3, 22, .35), (f * 5.1, 14, .18)], ms=1.6, grit=.3, grit_hz=(500, 2600), grit_ms=12), .03, 1)
-    rub = grains(rng, .30, 1500, (600, 2400), (.5, 2), 2.4, lambda u: np.exp(-((u - .42) / .2) ** 2))
-    put(out, rub / np.max(np.abs(rub)), .03, .30)
-    return outdoors(rng, out, .1, .16)
+    """A block set on its bed of mortar: a deep, soft knock, the tap of the trowel's handle, and the mortar giving."""
+    out = blank(.52)
+    f = near(rng, 300, .07)
+    put(out, modal(rng, .34, [(f, 120, 1), (f * 1.51, 85, .5), (f * 2.38, 48, .22), (f * 3.6, 26, .08)], ms=3.4, grit=.05, grit_hz=(350, 1300), grit_ms=16), 0, 1)
+    tap = note(rng, 520, 1)
+    put(out, modal(rng, .2, [(tap, 75, 1), (tap * 2.7, 34, .22)], ms=1.8, grit=.03), rng.uniform(.15, .19), .34)
+    give = noise(rng, seconds(.3), band(380, 1500, 2, 2, -3)) * smooth([(0, 0), (.12, 1), (.45, .35), (1, 0)], seconds(.3))
+    put(out, give, .015, .035)
+    return outdoors(rng, out, .15, .24)
 
 
 def slab(rng):
-    """Something heavy laid down: stone on a bed of sand."""
-    out = blank(.42)
-    put(out, modal(rng, .3, [(215, 80, 1), (330, 60, .8), (560, 34, .45), (980, 20, .2)], ms=2.4, grit=.35, grit_hz=(400, 2000), grit_ms=22), .01, 1)
-    sand = grains(rng, .36, 1400, (700, 2600), (.4, 1.6), 2.4, lambda u: np.exp(-u * 4))
-    put(out, sand / np.max(np.abs(sand)), .02, .25)
-    return outdoors(rng, out, .12, .2)
+    """Something heavy laid down: a low, long breath of stone on a bed of sand."""
+    out = blank(.7)
+    f = near(rng, 262, .05)
+    put(out, modal(rng, .5, [(f, 190, 1), (f * 1.5, 130, .5), (f * 2.25, 70, .2)], ms=5, grit=.05, grit_hz=(300, 1100), grit_ms=30), 0, 1)
+    sand = noise(rng, seconds(.42), band(500, 2000, 2, 2, -4)) * smooth([(0, 0), (.08, 1), (.35, .4), (1, 0)], seconds(.42))
+    put(out, sand, .01, .035)
+    return outdoors(rng, out, .16, .28)
+
+
+def boards(rng):
+    """A deck's boards rising and falling under a wave: three or four of them, as bars of wood sound."""
+    out = blank(.55)
+    for i, t in enumerate(moments(rng, 3 + int(rng.integers(0, 2)), .2)):
+        f = note(rng, 330)
+        put(out, modal(rng, .3, [(f, near(rng, 150, .2), 1), (f * 2.76, near(rng, 60, .2), .22), (f * 5.4, near(rng, 26, .2), .07)], ms=2.0, grit=.03, grit_hz=(500, 2200)), t, 1 if i == 0 else rng.uniform(.35, .75))
+    return outdoors(rng, out, .15, .22)
 
 
 def digging(rng):
@@ -645,7 +664,7 @@ def wings(rng):
 # name: recipe, how many variants, loudness (dB in its loudest moment), kind
 SHORT = {
     'tiles': (tiles, 6, -20), 'tiles_snow': (tiles_snow, 3, -23), 'tiles_wet': (tiles_wet, 4, -20), 'slump': (slump, 3, -22), 'splash': (splash, 3, -22),
-    'tile_laid': (tile_laid, 4, -20), 'timber': (timber, 3, -20), 'batten': (batten, 4, -21), 'board': (board, 4, -20), 'block': (block, 5, -20), 'slab': (slab, 2, -20),
+    'tile_laid': (tile_laid, 4, -20), 'timber': (timber, 3, -20), 'batten': (batten, 4, -21), 'board': (board, 4, -20), 'boards': (boards, 5, -21), 'block': (block, 5, -20), 'slab': (slab, 2, -20),
     'digging': (digging, 2, -20), 'filling': (filling, 2, -20), 'pouring': (pouring, 2, -20), 'plaster': (plaster, 2, -22), 'lawn': (lawn, 1, -23), 'pane': (pane, 3, -21), 'rail': (rail, 4, -22),
     'window_open': (window_open, 2, -21), 'window_close': (window_close, 2, -20), 'door_open': (door_open, 2, -21), 'door_close': (door_close, 2, -20),
     'garage_open': (lambda r: garage(r, True), 1, -20), 'garage_close': (lambda r: garage(r, False), 1, -20), 'gate_open': (lambda r: gate(r, True), 1, -21), 'gate_close': (lambda r: gate(r, False), 1, -21),

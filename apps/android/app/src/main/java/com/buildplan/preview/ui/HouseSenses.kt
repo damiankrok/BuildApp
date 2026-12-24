@@ -187,6 +187,7 @@ internal class HouseSenses(application: Application, prefs: SharedPreferences, p
         val roof: SceneObject? = if (waving) hand?.let(scene::objectById) ?: renderer.widestRoof else null
         val elapsed = if (!waving) NONE else if (hand != null) model.crests.elapsed(model.waveTime) else floatArrayOf(ripple * RoofRipple.DURATION_MS)
         work.waves(roof, elapsed, hand != null, o.cover > 1f, o.rain > 0f, nowMs)
+        work.deck(model.deckRipple(), model.waveTime, o.rain > 0f, nowMs)
         work.fence(renderer.fenceRising, nowMs)
         val session = model.gardenSession
         val held = session?.held
@@ -211,10 +212,15 @@ internal class HouseSenses(application: Application, prefs: SharedPreferences, p
             WorldAir.mix(o, ear, renderer.falls, air?.lawn ?: 18f, covered, levels)
             sound.air(levels)
         }
-        if (!covered && !model.isEntering) chorus.step(o, ear, air?.lawn ?: 18f, since.coerceAtMost(1_000L))?.let(sound::sing)
+        // A song goes on from wherever its bird has flown to, and from wherever the camera has gone.
+        singing?.let { if (nowMs - singingSince in 0 until SONG_MS) sound.aim(chorus.heard(it, ear)) else singing = null }
+        if (!covered && !model.isEntering) chorus.step(o, ear, air?.lawn ?: 18f, since.coerceAtMost(1_000L)) { v -> if (living) birds.singer(v, ear.x, ear.y, ear.z) else null }
+            ?.let { singing = it; singingSince = nowMs; sound.sing(it) }
         return flew
     }
 
+    private var singing: Song? = null
+    private var singingSince = 0L
     private var midFor = Vec3.ZERO
     private fun mid(x: Double, z: Double): Vec3 = midFor.takeIf { it.x == x && it.z == z } ?: Vec3(x, 0.0, z).also { midFor = it }
 
@@ -243,6 +249,8 @@ internal class HouseSenses(application: Application, prefs: SharedPreferences, p
         val NONE = FloatArray(0)
         const val EAR_MS = 90L
         const val MIX_MS = 220L
+        /** No song is longer. */
+        const val SONG_MS = 7_000L
         val REFUSALS = setOf(R.string.garden_no_room, R.string.garden_full, R.string.plot_limit_house, R.string.plot_limit_terrace,
             R.string.plot_limit_far, R.string.plot_limit_short, R.string.plot_limit_sharp, R.string.plot_limit_narrow, R.string.plot_limit_gate,
             R.string.plot_limit_gate_place, R.string.plot_limit_full, R.string.plot_limit_few)

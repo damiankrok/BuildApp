@@ -212,6 +212,8 @@ internal class AppSound(context: Context, private val prefs: SharedPreferences) 
     /** Leave word of how the world should sound now. Cheap enough for every frame that changed something. */
     fun air(levels: WorldLevels) = world.air(levels)
     fun sing(song: Song) = world.sing(song)
+    /** The bird of [song], a song now going on, is somewhere else. */
+    fun aim(song: Song) = world.aim(song)
 
     private val world = World()
 
@@ -222,6 +224,7 @@ internal class AppSound(context: Context, private val prefs: SharedPreferences) 
         private var volume = 0f
         private var cut = false
         private var song: Song? = null
+        private var aimed: Song? = null
         private var fresh = false
         private var closed = false
         private var thread: Thread? = null
@@ -243,6 +246,7 @@ internal class AppSound(context: Context, private val prefs: SharedPreferences) 
 
         fun air(levels: WorldLevels) = lock.withLock { wanted.copyFrom(levels); fresh = true; news.signalAll() }
         fun sing(next: Song) = lock.withLock { if (volume > 0f) { song = next; fresh = true; news.signalAll() } }
+        fun aim(to: Song) = lock.withLock { if (volume > 0f) { aimed = to; fresh = true; news.signalAll() } }
         fun close() = lock.withLock { closed = true; news.signalAll() }
 
         private fun run() {
@@ -269,6 +273,7 @@ internal class AppSound(context: Context, private val prefs: SharedPreferences) 
                             mixer.volume = if (volume > 0f) volume else mixer.volume
                             mixer.audible = volume > 0f
                             next = song; song = null
+                            aimed?.let(mixer::aim); aimed = null
                             while (arrived.isNotEmpty()) arrived.removeFirst()(mixer)
                             fresh = false
                         }

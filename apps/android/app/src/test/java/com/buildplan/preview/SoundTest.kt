@@ -96,8 +96,65 @@ class SoundTest {
         val e = ear()
         val songs = (0 until 60 * 60 * 4).mapNotNull { chorus.step(Outdoors(), e, 18f, 250) }
         assertEquals(60f * BirdVoice.often(Outdoors()), songs.size.toFloat(), 60f)
-        assertTrue(songs.all { it.gain in 0.01f..0.3f && abs(it.pan) <= 0.8f })
+        assertTrue(songs.all { it.gain in 0.01f..0.7f && abs(it.pan) <= 0.85f })
         for ((a, b) in songs.zipWithNext()) assertFalse(a.voice == b.voice && a.variant == b.variant)
+    }
+
+    private class At(override var x: Float, override var y: Float, override var z: Float) : com.buildplan.preview.presentation.Place
+
+    @Test
+    fun `a bird close by is loud and clear, one far off faint, and its song flies with it`() {
+        val e = ear()
+        val bird = At(e.x + 4f, e.y, e.z)
+        val chorus = Chorus()
+        val song = generateSequence { chorus.step(Outdoors(), e, 18f, 250) { bird } ?: chorus.heard(Song(BirdVoice.WINGS, 0, 0f, 0f, 0f, 1f), e) }.first { it.place === bird }
+        val near = chorus.heard(song, e)
+        bird.x = e.x + 40f
+        val far = chorus.heard(song, e)
+        assertTrue("${near.gain} ${far.gain}", near.gain > 6 * far.gain && near.lid > 1.5f * far.lid)
+        val side = far.pan
+        bird.x = e.x - 40f; bird.z = e.z + (e.z - bird.z)
+        assertTrue("$side ${chorus.heard(song, e).pan}", abs(side - chorus.heard(song, e).pan) > 0.5f)
+        // Beside the ear they sing more often than from across the garden.
+        fun songs(d: Float) = Chorus().let { c -> val b = At(e.x + d, e.y, e.z); (0 until 4 * 60 * 60).count { c.step(Outdoors(), e, 18f, 250) { b } != null } }
+        assertTrue("${songs(4f)} ${songs(60f)}", songs(4f) > 1.4 * songs(60f))
+        // What the house does is heard from where the camera hangs too.
+        assertTrue(ear(3.0, 4.0, 9.0).near(0f, 3f, 0f) > 2.5f * ear(20.0, 25.0, 40.0).near(0f, 3f, 0f))
+    }
+
+    @Test
+    fun `a song under way glides to its new place without a click`() {
+        val m = WorldMixer()
+        m.volume = 1f
+        val song = Song(BirdVoice.CROW, 0, 0.8f, -0.8f, WorldLevels.OPEN, 1f, null, 3)
+        m.sing(hum(4), song)
+        val block = ShortArray(WorldMixer.BLOCK * 2)
+        fun sides(): Pair<Double, Double> { m.render(block, WorldMixer.BLOCK); return rms(ShortArray(WorldMixer.BLOCK) { block[it * 2] }) to rms(ShortArray(WorldMixer.BLOCK) { block[it * 2 + 1] }) }
+        repeat(20) { sides() }
+        val (l, r) = sides()
+        assertTrue(l > 2 * r)
+        m.aim(song.copy(pan = 0.8f))
+        var last = block[(WorldMixer.BLOCK - 1) * 2].toInt()
+        sides()
+        for (i in 0 until WorldMixer.BLOCK) { val v = block[i * 2].toInt(); assertTrue(abs(v - last) < 1_800); last = v }
+        val (a, b) = sides()
+        assertTrue("$a $b", b > 2 * a)
+    }
+
+    @Test
+    fun `the boards of a terrace sound under the crest that a touch sends`() {
+        val tape = Tape(); val w = works(tape)
+        val deck = house.objects.first { com.buildplan.preview.presentation.Pieces.countOf(it) > 0 }
+        val wave = com.buildplan.preview.presentation.DeckRipple(deck)
+        wave.tap(0)
+        for (ms in 0L..wave.durationMs + 500 step 16) { tape.now = ms; w.deck(wave.takeUnless { it.still(ms) }, ms, false, ms) }
+        val all = tape.of(Sfx.BOARDS)
+        assertTrue("${all.size}", all.size in 4..20)
+        assertTrue(all.all { it.at < wave.durationMs })
+        assertTrue(wave.still(wave.durationMs) && wave.durationMs in 900..4_000)
+        // Quick touches are waves of their own, and no more of them than are drawn.
+        repeat(9) { wave.tap(10_000) }
+        assertTrue((0 until 5).map { wave.front(it, 10_000 + 4 * 280 + 1) }.toSet().size == 5)
     }
 
     @Test

@@ -61,6 +61,9 @@ import com.buildplan.preview.presentation.FenceLine
 import com.buildplan.preview.presentation.LampTint
 import com.buildplan.preview.presentation.Plot
 import com.buildplan.preview.presentation.PlotShape
+import com.buildplan.preview.ui.edit.AxisSight
+import com.buildplan.preview.ui.edit.GizmoPaint
+import com.buildplan.preview.ui.edit.Sight
 import kotlin.math.*
 
 @Composable
@@ -157,7 +160,7 @@ internal fun BoxScope.PlotEditor(model: PreviewViewModel, scene: ModelScene, ins
     LaunchedEffect(session.settled, insets, session.typing == null) { if (insets.bottom > 0 && session.typing == null) model.framePlot(session.settled, insets) }
     // The finger moves lines only. Lawn, fence and island are rebuilt once it lifts, off this thread.
     LaunchedEffect(session.settled) { model.landscape(session.settled) }
-    PlotOverlay(session, preview, { model.contentInsets }) { w, h -> model.statisticsProjection(w, h) }
+    PlotOverlay(session, preview, { model.contentInsets }, model::outlineEye) { w, h -> model.statisticsProjection(w, h) }
     PlotPanel(session, model::choosePlotSnap, { model.endPlot(it) }, measured)
 }
 
@@ -165,13 +168,13 @@ internal fun BoxScope.PlotEditor(model: PreviewViewModel, scene: ModelScene, ins
 @Composable
 private fun handleName(plot: Plot, h: PlotHandle): String = when (h.kind) {
     PlotHandle.Kind.CORNER -> stringResource(R.string.plot_corner_name, h.index + 1)
-    PlotHandle.Kind.SIDE, PlotHandle.Kind.ADD -> if (plot.round) stringArrayResource(R.array.plot_edges)[h.index] else stringResource(R.string.plot_side_name, h.index + 1, (h.index + 1) % plot.corners.size + 1)
+    PlotHandle.Kind.SIDE -> if (plot.round) stringArrayResource(R.array.plot_edges)[h.index] else stringResource(R.string.plot_side_name, h.index + 1, (h.index + 1) % plot.corners.size + 1)
     PlotHandle.Kind.GATE -> stringResource(R.string.plot_gate)
     PlotHandle.Kind.WICKET -> stringResource(R.string.plot_wicket)
 }
 
 @Composable
-internal fun PlotOverlay(session: PlotSession, preview: FencePreview, free: () -> ContentInsets, projection: (Int, Int) -> SceneProjection) {
+internal fun PlotOverlay(session: PlotSession, preview: FencePreview, free: () -> ContentInsets, eye: () -> Vec3, projection: (Int, Int) -> SceneProjection) {
     val density = LocalDensity.current
     val gap = with(density) { Sizes.touch.toPx() }
     val measurer = rememberTextMeasurer(cacheSize = 64)
@@ -190,6 +193,7 @@ internal fun PlotOverlay(session: PlotSession, preview: FencePreview, free: () -
     val measuredWords = remember(words, style, density) { words.mapValues { measurer.measure(it.value, style, maxLines = 1) } }
     val numbers = remember(plot.sides, style, density) { List(if (plot.round) 0 else plot.corners.size) { measurer.measure("${it + 1}", style.copy(fontSize = 12.sp, color = Color(0xff122935)), maxLines = 1) } }
     val typing = session.typing as? PlotNumber.Diagonal
+    val paint = remember { GizmoPaint() }
 
     Canvas(Modifier.fillMaxSize()) {
         val insets = free()
@@ -244,54 +248,41 @@ internal fun PlotOverlay(session: PlotSession, preview: FencePreview, free: () -
         if (typing != null && !plot.round && maxOf(typing.a, typing.b) < plot.corners.size)
             stroke(preview.origin + rail + plot.corner(typing.a), preview.origin + rail + plot.corner(typing.b), 1.6.dp.toPx(), amber, dash)
 
-        val spots = preview.spots(session, proj, PlotStage.window(size.width.roundToInt(), size.height.roundToInt(), insets, 24.dp.toPx()), gap, session.stage.held)
+        val spots = preview.spots(session, proj, PlotStage.window(size.width.roundToInt(), size.height.roundToInt(), insets, 0f), gap)
         // Past its limit a handle gives a little under the finger, ever less, and goes no further.
-        val give = session.strain.let { s -> if (s.length < 0.01) Vec3.ZERO else s * (0.7 / (0.7 + s.length) * 0.6) }
-        for (s in spots) {
-            val on = s.handle == chosen
-            val paint = if (on) mint else Color.White
-            var at = s.at
-            if (on && session.pulling && give.length > 0.0) {
-                val world = preview.anchor(s.handle)
-                val p = proj.screen(world); val q = proj.screen(world + give)
-                if (p != null && q != null) { at += q - p; drawLine(amber, s.at, at, 2.dp.toPx(), StrokeCap.Round) }
-            }
-            if ((at-s.anchor).getDistance() > 2.dp.toPx() && s.handle.kind != PlotHandle.Kind.CORNER) {
-                drawLine(ink.copy(alpha=0.7f),s.anchor,at,3.dp.toPx(),StrokeCap.Round)
-                drawLine(paint.copy(alpha=0.9f),s.anchor,at,1.4.dp.toPx(),StrokeCap.Round)
-            }
-            when (s.handle.kind) {
-                PlotHandle.Kind.CORNER -> {
-                    drawCircle(ink,14.dp.toPx(),at)
-                    drawCircle(paint,11.dp.toPx(),at)
-                    numbers.getOrNull(s.handle.index)?.let { drawText(it, topLeft = at - Offset(it.size.width / 2f, it.size.height / 2f)) }
-                }
-                PlotHandle.Kind.SIDE -> {
-                    val half = Offset(-s.out.y,s.out.x) * 15.dp.toPx()
-                    drawLine(ink,at-half,at+half,11.dp.toPx(),StrokeCap.Round)
-                    drawLine(paint,at-half,at+half,7.dp.toPx(),StrokeCap.Round)
-                }
-                PlotHandle.Kind.ADD -> {
-                    drawCircle(ink.copy(alpha=0.85f),8.dp.toPx(),at)
-                    drawCircle(Color.White,8.dp.toPx(),at,style = Stroke(1.4.dp.toPx()))
-                    val r = 3.5.dp.toPx()
-                    drawLine(Color.White,at-Offset(r,0f),at+Offset(r,0f),1.6.dp.toPx(),StrokeCap.Round)
-                    drawLine(Color.White,at-Offset(0f,r),at+Offset(0f,r),1.6.dp.toPx(),StrokeCap.Round)
-                }
-                PlotHandle.Kind.GATE, PlotHandle.Kind.WICKET -> {
-                    // A leaf with an arrow either way along the fence.
-                    val way = Offset(-s.out.y,s.out.x)
-                    val long = (if (s.handle.kind == PlotHandle.Kind.GATE) 17 else 13).dp.toPx()
-                    drawLine(ink,at-way*long,at+way*long,22.dp.toPx(),StrokeCap.Round)
-                    drawLine(paint,at-way*long,at+way*long,18.dp.toPx(),StrokeCap.Round)
-                    for (d in floatArrayOf(-1f, 1f)) {
-                        val tip = at + way * (d * long); val r = 4.dp.toPx()
-                        drawLine(ink,tip,tip-way*(d*r)+s.out*r,1.8.dp.toPx(),StrokeCap.Round)
-                        drawLine(ink,tip,tip-way*(d*r)-s.out*r,1.8.dp.toPx(),StrokeCap.Round)
+        val give = session.strain.let { s -> if (s.length < 0.01 || !session.pulling) Vec3.ZERO else s * (0.7 / (0.7 + s.length) * 0.6) }
+        val eye = eye()
+        val sight = Sight { proj.screen(it) }
+        paint.run {
+            for (s in spots.sortedByDescending { (it.place - eye).length }) {
+                val on = s.handle == chosen
+                val colour = if (on) mint else Color.White
+                val at = if (on) s.place + give else s.place
+                if (on && give.length > 0.0) stroke(s.place, at, 2.dp.toPx(), amber)
+                val unit = 1.dp.toPx() / AxisSight.scale(sight, at)
+                val along = preview.line(s.handle)
+                when (s.handle.kind) {
+                    // A knob on its own post.
+                    PlotHandle.Kind.CORNER -> proj.screen(at)?.let { p ->
+                        ball(p, 11.dp.toPx(), colour, 1f)
+                        numbers.getOrNull(s.handle.index)?.let { drawText(it, topLeft = p - Offset(it.size.width / 2f, it.size.height / 2f)) }
                     }
-                    if (s.handle.kind == PlotHandle.Kind.GATE) drawLine(ink,at-way*(long*0.45f),at+way*(long*0.45f),1.8.dp.toPx(),StrokeCap.Round)
-                    else drawCircle(ink,1.8.dp.toPx(),at)
+                    // A bar that lies on the fence.
+                    PlotHandle.Kind.SIDE -> rod(proj, eye, at - along * (19 * unit), at + along * (19 * unit), along, 4.6 * unit, colour, 1f)
+                    // A leaf that stands in its opening.
+                    PlotHandle.Kind.GATE, PlotHandle.Kind.WICKET -> {
+                        val wide = (if (s.handle.kind == PlotHandle.Kind.GATE) 17 else 10) * unit
+                        val across = along cross Vec3.UP
+                        val points = List(8) { k -> at + along * (if (k and 1 == 0) -wide else wide) + Vec3.UP * (if (k and 2 == 0) -9 * unit else 9 * unit) + across * (if (k and 4 == 0) -1.8 * unit else 1.8 * unit) }
+                        body(proj, eye, points, GizmoPaint.CUBE, colour, 1f)
+                    }
                 }
+            }
+            for (a in preview.arrows(session, proj, 1.dp.toPx()).sortedByDescending { (it.tip - eye).length }) {
+                val unit = 1.dp.toPx() / AxisSight.scale(sight, a.from)
+                val neck = a.tip + give - a.way * (18 * unit)
+                rod(proj, eye, a.from + give, neck, a.way, 2.4 * unit, mint, 1f)
+                cone(proj, eye, neck, a.way, 7.6 * unit, 18 * unit, mint, 1f)
             }
         }
         val pad = 7.dp.toPx()
@@ -301,7 +292,7 @@ internal fun PlotOverlay(session: PlotSession, preview: FencePreview, free: () -
             val at = preview.anchor(h)
             val p = proj.screen(at) ?: return@mapNotNull null
             val q = proj.screen(at + preview.out(h)) ?: return@mapNotNull null
-            HandleSpot(h, p, p, (q - p) / (q - p).getDistance().coerceAtLeast(0.01f))
+            HandleSpot(h, p, (q - p) / (q - p).getDistance().coerceAtLeast(0.01f))
         }
         val labels = PlotHandles.labels(bearers, sizes, chosen, PlotStage.window(size.width.roundToInt(), size.height.roundToInt(), insets, 6.dp.toPx()), 16.dp.toPx(), spots.map { it.at })
         session.stage.labels = labels
@@ -387,7 +378,7 @@ private fun ChosenRow(session: PlotSession) {
                     NumberChip(session, PlotNumber.Diagonal(h.index, k), stringResource(R.string.plot_diagonal, h.index + 1, k + 1))
                 ActionChip(stringResource(R.string.plot_corner_remove), enabled = n > 3) { session.removeCorner() }
             }
-            PlotHandle.Kind.SIDE, PlotHandle.Kind.ADD -> if (h.index < draft.sides) {
+            PlotHandle.Kind.SIDE -> if (h.index < draft.sides) {
                 if (!draft.round) NumberChip(session, PlotNumber.Length(h.index), stringResource(R.string.plot_length))
                 NumberChip(session, PlotNumber.Setback(h.index), stringResource(R.string.plot_setback))
                 ActionChip(stringResource(R.string.plot_corner_add)) { session.addCorner(h.index) }

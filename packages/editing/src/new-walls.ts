@@ -5,7 +5,8 @@ import type { Addition, EditResult } from './editor.js'
 import { freshId } from './ids.js'
 import { alongOf, crossOf, dotOf, lineOfWall, outOf, tidy } from './plan.js'
 import type { Edit, Vec3 } from './protocol.js'
-import { roomAt, roomsDividedBy } from './rooms.js'
+import { clearRun, directionOf, roomsWith } from './angled.js'
+import { roomAt } from './rooms.js'
 import { hostWall } from './openings.js'
 import { drawnTo } from './snapping.js'
 import { dormerWalls, lengthOf, refusal, SHORTEST_WALL_M } from './wall-push.js'
@@ -62,7 +63,7 @@ const mode = (values: readonly number[]): number | undefined => {
 
 type Drawn = { a: Vec2; dir: Vec2; length: number; /** It stands off the line that was drawn. */ snapped: boolean }
 
-/** The middle line drawn: right-angled with the house; across, a face in line with something of it that is near, else on 5 cm; each end up to the wall it nearly reached. */
+/** The middle line drawn: square with the house where that is nearly what was drawn, else at its own angle; across, a face in line with something of it that is near, else on 5 cm; each end up to the wall it nearly reached. */
 function drawn(model: CanonicalBuildingModel, levelId: string, edit: Add, thickness: number, wall: Wall | undefined, kind: Wall['kind']): Drawn | null {
   const [u, n] = axesOf(model)
   let from: Vec2 = { x: edit.at.x, z: edit.at.z }
@@ -73,6 +74,11 @@ function drawn(model: CanonicalBuildingModel, levelId: string, edit: Add, thickn
   let to: 'GIVEN' | 'NEXT_WALL' = 'GIVEN'
   if (typeof x2 === 'number' && typeof z2 === 'number') {
     const d = { x: x2 - from.x, z: z2 - from.z }
+    const meant = Math.hypot(d.x, d.z) < 1e-6 ? null : directionOf(model, d)
+    if (meant?.aslant) {
+      const run = clearRun(model, levelId, from, meant.u, dotOf(d, meant.u), thickness)
+      return run && { a: run.a, dir: meant.u, length: run.length, snapped: false }
+    }
     const [along, across] = [dotOf(d, u), dotOf(d, n)]
     const main = Math.abs(along) >= Math.abs(across) ? u : n
     const k = dotOf(d, main)
@@ -161,7 +167,7 @@ function addPartition(model: CanonicalBuildingModel, edit: Add): EditResult {
     ...(like[0]?.materialId ? { materialId: like[0].materialId } : {}),
   }
   const m: CanonicalBuildingModel = { ...model, walls: [...model.walls, made] }
-  const rooms = roomsDividedBy(m, made)
+  const rooms = roomsWith(m, made)
   return checked(model, { ok: true, model: { ...m, rooms: rooms.rooms }, select: made.id, notices: [...(line.snapped ? [{ code: 'SNAPPED' }] : []), ...(rooms.changed > 0 ? [{ code: 'ROOMS_CHANGED', count: rooms.changed }] : [])] })
 }
 

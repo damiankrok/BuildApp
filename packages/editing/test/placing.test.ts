@@ -22,8 +22,10 @@ describe.each(HOUSES.map((h) => [h.key, h] as const))('placing in %s', (_, house
     let guides = 0
     for (const s of sheets) {
       const keys = new Set(s.params.map((p) => p.key))
-      for (const a of s.handles.flatMap((h) => h.axes)) {
+      for (const { a, turns } of s.handles.flatMap((h) => h.axes.map((x) => ({ a: x, turns: h.shape === 'TURN' })))) {
         expect(keys, `${s.target} ${a.param}`).toContain(a.param)
+        // an angle stops at round ones, which no line in the house shows
+        if (turns) continue
         expect(a.guides?.map((g) => g.value)).toEqual(a.snaps)
         const own = a.guides ?? []
         guides += own.length

@@ -8,7 +8,7 @@ import { levelHeight, setLevelHeight } from './levels.js'
 import { lookIn, lookParams, materialWith, type Look } from './look.js'
 import { alongOf, dotOf, edgesMoved, lineOfWall, outOf, pointAt, tidy, type Line, type Run } from './plan.js'
 import type { EditHandle, EditParam, Vec3 } from './protocol.js'
-import { roomsJoinedOver } from './rooms.js'
+import { angleOf, canTurn, roomsWithout, turned } from './angled.js'
 import { clearAround, guided, guidesFor, wallBoxes } from './snapping.js'
 import {
   CORNER_TAG,
@@ -375,6 +375,7 @@ export const WALLS: KindEditor = {
     const half = visible / 2
     const middle = w.kind === 'INTERIOR' ? -w.thickness / 2 : 0
     const breast = Math.min(half, 1.1)
+    const turn = turns(model, w) ? angleOf(model, w) : null
     const params: EditParam[] = [
       lengthParam('length', 'SIZE', L, { min: L + given.min, max: L + given.max }, 0.01, [on(0, breast), on(L, breast)]),
       ...(limits.height ? [lengthParam('height', 'SIZE', heightOf(model, w, top), limits.height, 0.01, [on(L / 2, 0), on(L / 2, heightOf(model, w, top))])] : []),
@@ -383,6 +384,7 @@ export const WALLS: KindEditor = {
       lengthParam('push', 'PLACE', 0, limits.push, STEP_M),
       lengthParam('offsetStart', 'PLACE', 0, limits.start, STEP_M),
       lengthParam('offsetEnd', 'PLACE', 0, limits.end, STEP_M),
+      ...(turn === null ? [] : [{ key: 'rotation', group: 'PLACE', type: 'ANGLE', value: turn, min: -90, max: 90, step: 5 } as EditParam]),
       ...lookParams(model, outsideOf(model, w), 'WALL'),
       ...(w.kind === 'EXTERIOR' ? [{ key: 'scope', group: 'LOOK', type: 'CHOICE', value: 'THIS', options: ['THIS', 'FACADE', 'HOUSE'] } as EditParam] : [{ key: 'scope', group: 'LOOK', type: 'CHOICE', value: 'THIS', options: ['THIS', 'HOUSE'] } as EditParam]),
     ]
@@ -414,6 +416,7 @@ export const WALLS: KindEditor = {
       { key: 'end', shape: 'SIDE', at: on(L, half, middle), axes: [end] },
       ...(limits.height ? [{ key: 'top', shape: 'TOP', at: on(L / 2, visible, middle), axes: [{ param: 'height', axis: up, perMetre: 1, ...high, step: STEP_M, ...levelled }] } as EditHandle] : []),
     ]
+    if (turn !== null) handles.push({ key: 'turn', shape: 'TURN', at: on(L / 2, half, middle), axes: [{ param: 'rotation', axis: { x: 0, y: -1, z: 0 }, perMetre: 1, min: -180, max: 180, step: 1, snaps: [0, 45, -45, 90, -90, 135, -135, 180, -180] }] })
     if (w.kind === 'EXTERIOR') {
       if (neighbourAt(model, w, 'START')) handles.push({ key: 'cornerStart', shape: 'CORNER', at: on(0, 0), axes: [start, push] })
       if (neighbourAt(model, w, 'END')) handles.push({ key: 'cornerEnd', shape: 'CORNER', at: on(L, 0), axes: [end, push] })
@@ -445,6 +448,12 @@ export const WALLS: KindEditor = {
       const tape = tapesOf(m, now(), null).find((t) => t.key === key)
       if (typeof v !== 'number' || !tape) return refusal('OUT_OF_RANGE', id)
       const bad = step(pushWall(m, id, tidy((v - tape.value) * tape.per)))
+      if (bad) return bad
+    }
+    if ('rotation' in values) {
+      if (typeof values.rotation !== 'number') return refusal('OUT_OF_RANGE', id)
+      if (!turns(m, now())) return refusal('NOT_EDITABLE', id)
+      const bad = step(turned(m, now(), values.rotation))
       if (bad) return bad
     }
     for (const key of ['thickness', 'height', 'push', 'offsetStart', 'offsetEnd', 'length'] as const) {
@@ -488,7 +497,7 @@ export const WALLS: KindEditor = {
     if (!removable(model, w)) return refusal('HOLDS_OTHERS', id)
     const gone = wallGone(model, w)
     if (w.kind !== 'INTERIOR') return { ok: true, model: gone, notices: [] }
-    const rooms = roomsJoinedOver(model, w)
+    const rooms = roomsWithout(model, w)
     return { ok: true, model: { ...gone, rooms: rooms.rooms }, notices: rooms.changed > 0 ? [{ code: 'ROOMS_CHANGED', count: rooms.changed }] : [] }
   },
 
@@ -531,6 +540,9 @@ function lengthSet(model: CanonicalBuildingModel, w: Wall, v: number): EditResul
 // --- taking away ------------------------------------------------------------------------------------------------------
 
 /** A partition goes; an outside wall only when the house stays closed without it: one with an end in the open. */
+/** A partition, or a wall that stands by itself, may stand at any angle; a wall of the house closes it. */
+const turns = (model: CanonicalBuildingModel, w: Wall): boolean => canTurn(model, w, w.kind === 'INTERIOR' || (removable(model, w) && isOpen(model, w, 'START') && isOpen(model, w, 'END')))
+
 function removable(model: CanonicalBuildingModel, w: Wall): boolean {
   if (w.kind === 'INTERIOR') return !model.wallJunctions.some((j) => j.kind !== 'CORNER' && j.againstWallId === w.id)
   if (dormerWalls(model).has(w.id) || model.wallRings.some((r) => r.wallIds.includes(w.id)) || w.tags?.includes(ENVELOPE_TAG)) return false

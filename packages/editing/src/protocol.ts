@@ -34,8 +34,8 @@ export type EditGuide = { value: number; /** A code of the vocabulary's `guides`
 /** Something to take hold of on the house. Moving it `t` metres along an axis sets `param` to `value + t * perMetre`. */
 export type EditHandle = {
   key: string
-  /** SIDE: a face or an edge moves; CORNER: two sides at once; MOVE: the whole object; TOP: up and down. */
-  shape: 'SIDE' | 'CORNER' | 'MOVE' | 'TOP'
+  /** SIDE: a face or an edge moves; CORNER: two sides at once; MOVE: the whole object; TOP: up and down; TURN: round `at`, its axis is what it turns about (right-handed in this frame) and its param is in degrees. */
+  shape: 'SIDE' | 'CORNER' | 'MOVE' | 'TOP' | 'TURN'
   at: Vec3
   /** Which gizmo it belongs to: along the thing's own slope (LOCAL), or level and plumb (WORLD). Absent: to both. A sheet with neither has one gizmo. */
   frame?: 'LOCAL' | 'WORLD'

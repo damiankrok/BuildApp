@@ -723,6 +723,7 @@ class FilamentModelRenderer(
         floorGain.clear()
         rippleLit = false
         wavingRoof = null
+        wavingDeck = null
         rippleAt = RoofRipple.REST
         install(next.light, change.presentation)
         for (circuit in circuits.keys.toList()) if (circuit !in change.sameLamps) circuits.remove(circuit)?.destroy(engine, filamentScene)
@@ -1354,6 +1355,28 @@ class FilamentModelRenderer(
     private var bareNow: Set<String> = emptySet()
 
     /** The roofs that carry a covering in the look shown: the roofs a build can be played on. */
+    /** The terraces whose boards or slabs may answer a touch with a wave: in every look, but not from under the snow. */
+    fun wavingDeckIds(): Set<String> = if (snow.depth > 0.01f) emptySet() else model?.deckIds ?: emptySet()
+
+    private var wavingDeck: String? = null
+
+    /** The crests of [deck] as they are [now]; null when no terrace waves. True when a frame is needed. */
+    internal fun setDeckRipple(deck: com.buildplan.preview.presentation.DeckRipple?, now: Long): Boolean {
+        val old = wavingDeck
+        if (deck == null && old == null) return false
+        if (old != null && old != deck?.id) model?.byId?.get(old)?.pieceInstances?.forEach { it.setParameter("roofRipple", 1f, 0f, 0f, 0f) }
+        wavingDeck = deck?.id
+        if (deck == null) return true
+        val on = deck.id in visibleNow
+        val far = com.buildplan.preview.presentation.DeckRipple.NONE
+        for (instance in model?.byId?.get(deck.id)?.pieceInstances.orEmpty()) {
+            instance.setParameter("waveFronts", deck.front(1, now), deck.front(2, now), deck.front(3, now), deck.front(4, now))
+            val f = deck.front(0, now)
+            instance.setParameter("roofRipple", if (deck.alongX) 1f else 0f, if (deck.alongX) 0f else 1f, f, if (on && f != far) -com.buildplan.preview.presentation.DeckRipple.HEIGHT else 0f)
+        }
+        return true
+    }
+
     fun coveredRoofIds(): Set<String> {
         val entities = model ?: return emptySet()
         if (currentState?.presentation?.showsRoofCover != true) return emptySet()
@@ -1724,6 +1747,7 @@ class FilamentModelRenderer(
         exteriorOn = false
         rippleRoof = null
         wavingRoof = null
+        wavingDeck = null
         rippleAt = RoofRipple.REST
         garageFaces.clear()
         receivers.clear()
@@ -2123,6 +2147,7 @@ class ModelEntities(
 
     /** v3.59.0: the objects that carry a roof covering. */
     val coveredIds: Set<String> = all.filter { it.cover != null }.map { it.objectId }.toSet()
+    val deckIds: Set<String> = all.filter { it.pieceInstances.isNotEmpty() }.map { it.objectId }.toSet()
 
     /** Place the opening groups of [objectId] at openness [t] (0 closed, 1 open). False when it has none. */
     fun setOpenness(engine: Engine, objectId: String, t: Float): Boolean {

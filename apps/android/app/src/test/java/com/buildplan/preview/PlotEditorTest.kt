@@ -4,6 +4,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import com.buildplan.preview.R
+import com.buildplan.preview.camera.ContentInsets
+import com.buildplan.preview.camera.OrbitCamera
+import com.buildplan.preview.camera.SceneProjection
+import com.buildplan.preview.math.Bounds
 import com.buildplan.preview.math.Vec3
 import com.buildplan.preview.presentation.*
 import com.buildplan.preview.ui.*
@@ -57,15 +61,14 @@ class PlotEditorTest {
         assertEquals(2.0, (p.corner(1) - before.corner(1)) dot out, 0.011)
     }
 
-    @Test fun theDotInTheMiddleOfASideGivesACornerAndTakingItAwayBringsTheSideBack() {
+    @Test fun aCornerPutOnASideAndTakenAwayBringsTheSideBack() {
         val s = session(snap = false)
         val start = s.settled
-        assertTrue(s.take(PlotHandle(Kind.ADD, 1), v(0.0, 0.0)))
+        assertTrue(s.addCorner(1))
         assertEquals(corner(2), s.chosen)
-        s.pull(v(0.0, 3.0), 0.2); s.drop()
         assertEquals(5, s.settled.corners.size)
-        assertEquals(1, 1.also { s.undo() })
-        assertEquals("a corner and its drag are one step", start, s.settled)
+        s.undo()
+        assertEquals(start, s.settled)
         assertTrue(s.addCorner(3, 5.0))
         assertEquals(R.string.plot_corner_done, s.notice)
         assertEquals("the fence stays where it was", start.area, s.settled.area, 1e-3)
@@ -312,50 +315,74 @@ class PlotEditorTest {
 
     // --- the screen --------------------------------------------------------------------------------------------------
 
-    private fun anchors(r: Random, n: Int, w: Float, h: Float): List<HandleAnchor> = buildList {
-        // A plot of n corners seen from above as the editor frames it.
-        val c = Offset(w / 2, h / 2)
-        val ring = List(n) { i -> (2 * PI * (i + r.nextDouble(-0.3, 0.3)) / n).let { Offset(c.x + cos(it).toFloat() * w * 0.36f, c.y + sin(it).toFloat() * h * 0.34f) } }
-        for (i in ring.indices) {
-            val a = ring[i]; val b = ring[(i + 1) % n]; val z = ring[(i + n - 1) % n]
-            fun out(p: Offset, q: Offset) = (q - p).let { Offset(it.y, -it.x) / it.getDistance() }
-            add(HandleAnchor(corner(i), a, (out(z, a) + out(a, b)).let { it / it.getDistance() }))
-            add(HandleAnchor(side(i), (a + b) / 2f, out(a, b), (b - a).getDistance()))
-            add(HandleAnchor(PlotHandle(Kind.ADD, i), (a + b) / 2f, out(a, b), (b - a).getDistance()))
-        }
-        add(HandleAnchor(PlotHandle(Kind.GATE), ring[0] + (ring[1] - ring[0]) * 0.3f, (ring[1] - ring[0]).let { Offset(it.y, -it.x) / it.getDistance() }))
+    private fun lens(yaw: Double, pitch: Double): SceneProjection {
+        val camera = OrbitCamera(Bounds(Vec3(-12.0, 0.0, -12.0), Vec3(12.0, 8.0, 12.0)))
+        return SceneProjection(camera, camera.home().copy(yawDeg = yaw, pitchDeg = pitch, distance = 70.0), 1080, 2340, ContentInsets(top = 200, bottom = 900))
     }
 
-    @Test fun cornersStayWhereTheyAreHandlesAreATargetApartAndLabelsNeverOverlap() {
+    @Test fun everyHandleStandsOnItsOwnPlaceOfTheFenceFromEverySide() {
+        val s = session()
+        val preview = FencePreview(s.draft, Vec3.ZERO, s.ways())
+        val window = Rect(0f, 200f, 1080f, 1440f)
+        for (h in s.handles()) s.choose(h).also {
+            for (yaw in 0..330 step 30) for (pitch in listOf(25.0, 55.0)) {
+                val eyes = lens(yaw.toDouble(), pitch)
+                val spots = preview.spots(s, eyes, window, 144f)
+                for (x in spots) {
+                    assertEquals("$h", 0f, (x.at - eyes.screen(preview.anchor(x.handle))!!).getDistance(), 0f)
+                    // A bar lies on the fence, its arrows square to it.
+                    assertEquals(0.0, preview.line(x.handle) dot preview.out(x.handle), 1e-9)
+                }
+                for (a in preview.arrows(s, eyes, 3f)) {
+                    assertEquals(h, a.handle)
+                    val p = s.draft
+                    when (h.kind) {
+                        Kind.SIDE -> assertEquals("square to the side", 0.0, a.way dot p.along(h.index), 1e-9)
+                        Kind.CORNER -> assertEquals("on along one of its sides", 1.0, maxOf(abs(a.way dot p.along(h.index)), abs(a.way dot p.along(h.index - 1))), 1e-9)
+                        else -> assertEquals("along the fence", 0.0, a.way dot preview.out(h), 1e-9)
+                    }
+                    if (spots.none { (it.at - a.head).getDistance() < 60 }) assertEquals(h, PlotHandles.grip(spots, listOf(a), a.head, s.chosen, 3f)?.handle)
+                }
+            }
+        }
+        // The bar of a side is never in its gate.
+        for (w in listOfNotNull(s.ways().gate, s.ways().wicket)) {
+            val at = preview.anchor(side(w.side)).copy(y = 0.0)
+            assertTrue("${(at - (w.a + w.b) * 0.5).length}", (at - (w.a + w.b) * 0.5).length > w.half + 0.8)
+        }
+    }
+
+    @Test fun aCornerTakenByAnArrowGoesAlongItsSide() {
+        val s = session()
+        val before = s.settled
+        val way = before.along(1) * -1.0
+        s.take(corner(1), v(0.0, 0.0), way)
+        s.pull(way * 1.43 + Vec3(-way.z, 0.0, way.x) * 2.0, 0.3)
+        s.drop()
+        val by = s.settled.corner(1) - before.corner(1)
+        assertEquals(1.4, by dot way, 0.011)
+        assertEquals("not a step aside", 0.0, by dot Vec3(-way.z, 0.0, way.x), 0.011)
+    }
+
+    @Test fun labelsNeverOverlapNorLeaveTheWindow() {
         val r = Random(5)
-        for ((w, h) in listOf(411f to 560f, 360f to 420f, 800f to 260f)) for (scale in listOf(1f, 1.3f)) repeat(150) { n ->
-            val window = Rect(24f, 24f, w-24f, h-24f)
-            val all = anchors(r, 3 + n % 6, w, h)
-            val chosen = all.filter { it.handle.kind != Kind.ADD }.random(r).handle
-            val spots = PlotHandles.place(all, window, 48f, chosen)
-            assertTrue(spots.any { it.handle == chosen })
-            assertTrue(spots.all { window.inflate(0.01f).contains(it.at) })
-            for (a in all) if (a.handle.kind == Kind.CORNER) assertEquals(a.at, spots.single { it.handle == a.handle }.at)
-            if (n % 6 < 3 && h > 400f) for (i in spots.indices) for (j in i+1 until spots.size)
-                assertTrue("$w $n ${spots[i].handle} ${spots[j].handle}", (spots[i].at-spots[j].at).getDistance() >= 38f)
+        for ((w, h) in listOf(411f to 560f, 360f to 420f, 800f to 260f)) for (scale in listOf(1f, 1.3f)) repeat(150) { k ->
+            val n = 3 + k % 6
+            val ring = List(n) { i -> (2 * PI * (i + r.nextDouble(-0.3, 0.3)) / n).let { Offset(w / 2 + cos(it).toFloat() * w * 0.36f, h / 2 + sin(it).toFloat() * h * 0.34f) } }
+            val spots = ring.indices.flatMap { i ->
+                val a = ring[i]; val b = ring[(i + 1) % n]
+                val out = (b - a).let { Offset(it.y, -it.x) / it.getDistance() }
+                listOf(HandleSpot(corner(i), a, out), HandleSpot(side(i), (a + b) / 2f, out))
+            }
+            val chosen = spots.random(r).handle
             val words = Rect(6f, 6f, w-6f, h-6f)
-            val labels = PlotHandles.labels(spots, spots.filter { it.handle.kind != Kind.ADD }.associate { it.handle to Size(64f*scale, 26f*scale) }, chosen, words, 16f)
+            val labels = PlotHandles.labels(spots, spots.associate { it.handle to Size(64f*scale, 26f*scale) }, chosen, words, 16f)
             assertTrue(labels.any { it.handle == chosen })
             for (i in labels.indices) {
                 val b = labels[i].box
                 assertTrue(b.left >= words.left-0.01f && b.top >= words.top-0.01f && b.right <= words.right+0.01f && b.bottom <= words.bottom+0.01f)
                 for (j in i+1 until labels.size) assertFalse(b.overlaps(labels[j].box))
             }
-        }
-    }
-
-    @Test fun theHandleUnderTheFingerKeepsItsDistance() {
-        val all = anchors(Random(3), 4, 411f, 560f)
-        val window = Rect(24f, 24f, 387f, 536f)
-        for (s in PlotHandles.place(all, window, 48f)) {
-            val moved = all.map { if (it.handle == s.handle) HandleAnchor(it.handle, it.at - it.out*7f, it.out, it.long) else it }
-            val next = PlotHandles.place(moved, window, 48f, held = s).single { it.handle == s.handle }
-            assertEquals(0f, (next.at - next.anchor - (s.at - s.anchor)).getDistance(), 7.01f)
         }
     }
 }

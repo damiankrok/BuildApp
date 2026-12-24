@@ -580,6 +580,12 @@ export const PITCHED_ROOF_EDITOR = editorOf({
       const at = add2(n.ridge.a, sub2(n.ridge.b, n.ridge.a), 0.25)
       handles.push({ key: 'move', shape: 'MOVE', at: at3(at, n.ridge.y), axes: [{ param: 'slide', axis: at3(shift.on.edges[0].out, 0) }] })
     }
+    // turned about its ridge a slope is steeper or gentler: the pitch, taken hold of
+    if (n.ridge && !flat) {
+      const at = add2(n.ridge.a, sub2(n.ridge.b, n.ridge.a), 0.5)
+      const u = unit2(sub2(n.ridge.b, n.ridge.a))
+      handles.push({ key: 'turn', shape: 'TURN', at: at3(at, (n.ridge.y + n.eaveHeight) / 2), axes: [{ param: 'pitch', axis: at3(u, 0) }] })
+    }
     // a slope's own gizmo: square to it the whole roof goes up or down, along it the eave runs out or in
     if (!flat) for (const s of sides) {
       const e = s.eave ? s.edges.find((x) => x.kind === 'EAVE') : undefined

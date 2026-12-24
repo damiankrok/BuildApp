@@ -68,9 +68,9 @@ internal class Birds {
         internal var visits = 0
     }
 
-    internal inner class Bird(val kind: BirdKind, val number: Int) {
+    internal inner class Bird(val kind: BirdKind, val number: Int) : Place {
         private var doing = Doing.AWAY
-        var x = 0f; var y = 0f; var z = 0f
+        override var x = 0f; override var y = 0f; override var z = 0f
         private var yaw = 0f; private var turnRate = 0f; private var speed = 0f; private var rise = 0f
         private var pitch = 0f; private var bank = 0f
         private var size = 0f
@@ -456,6 +456,25 @@ internal class Birds {
             if (flocks.all { f -> f.birds.all { o -> o.perch.let { q -> q == null || q !== p && hypot(q.x - p.x, q.z - p.z) > 0.8f } } }) return p
         }
         return null
+    }
+
+    /** The bird out there whose voice [voice] is and that is nearest to the ear at ([ex], [ey], [ez]); null when none of its kind is out. */
+    fun singer(voice: BirdVoice, ex: Float, ey: Float, ez: Float): Place? {
+        val kind = when (voice) {
+            BirdVoice.SWALLOW -> BirdKind.SWALLOW
+            BirdVoice.CROW -> BirdKind.CROW
+            BirdVoice.BUZZARD -> BirdKind.BUZZARD
+            BirdVoice.OWL -> BirdKind.OWL
+            BirdVoice.GREAT_TIT, BirdVoice.TIT_WINTER, BirdVoice.SPARROW, BirdVoice.CHAFFINCH -> BirdKind.TIT
+            BirdVoice.BLACKBIRD, BirdVoice.WINGS -> return null
+        }
+        var best: Bird? = null
+        var least = Float.MAX_VALUE
+        for (b in flocks[kind.ordinal].birds) if (b.out) {
+            val d = (b.x - ex) * (b.x - ex) + (b.y - ey) * (b.y - ey) + (b.z - ez) * (b.z - ez)
+            if (d < least) { least = d; best = b }
+        }
+        return best
     }
 
     private fun took(b: Bird) { flushed++; flushedX = b.x; flushedZ = b.z }

@@ -3,6 +3,7 @@ package com.buildplan.preview.sound
 import com.buildplan.preview.math.Vec3
 import com.buildplan.preview.presentation.BirdVoice
 import com.buildplan.preview.presentation.Outdoors
+import com.buildplan.preview.presentation.Place
 import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.sqrt
@@ -30,14 +31,16 @@ internal class Ear {
     fun pan(px: Float, pz: Float): Float {
         val dx = px - x; val dz = pz - z
         val side = dx * rightX + dz * rightZ
-        return (side / sqrt(dx * dx + dz * dz + 4f)).coerceIn(-1f, 1f) * 0.75f
+        return (side / sqrt(dx * dx + dz * dz + 4f)).coerceIn(-1f, 1f) * 0.85f
     }
 
     /** 1 at the distance the whole house is looked at from, more close by, less far off. */
     fun near(px: Float, py: Float, pz: Float): Float {
-        val d = sqrt((px - x).pow(2) + (py - y).pow(2) + (pz - z).pow(2))
-        return (2.6f * radius / d.coerceAtLeast(0.8f * radius)).pow(0.75f).coerceIn(0.3f, 1.5f)
+        return (2.6f * radius / far(px, py, pz).coerceAtLeast(0.4f * radius)).coerceIn(0.16f, 1.9f)
     }
+
+    /** Metres from the ear. */
+    fun far(px: Float, py: Float, pz: Float): Float = sqrt((px - x).pow(2) + (py - y).pow(2) + (pz - z).pow(2))
 
     /** 0 beside the house … 1 out over the rim or high above it. */
     fun away(plotReach: Float): Float {
@@ -108,34 +111,68 @@ internal object WorldAir {
     }
 }
 
-/** One bird heard: which, where, how loud, and how far off ([lid]). */
-internal data class Song(val voice: BirdVoice, val variant: Int, val gain: Float, val pan: Float, val lid: Float, val rate: Float)
+/**
+ * One bird heard: which, how loud, from which side and how far off ([lid]). [place]: where it sings from; a bird that
+ * flies on takes its song with it ([Chorus.heard]). [id] tells one song from the next.
+ */
+internal data class Song(
+    val voice: BirdVoice, val variant: Int, val gain: Float, val pan: Float, val lid: Float, val rate: Float,
+    val place: Place? = null, val id: Int = 0,
+)
 
-/** Who sings next and when. Its own dice, so a test hears what a phone does. */
+/** Who sings next, from where, and when. Its own dice, so a test hears what a phone does. */
 internal class Chorus(seed: Long = 7) {
+    private class Spot(override val x: Float, override val y: Float, override val z: Float) : Place
+
     private val dice = java.util.Random(seed)
     private var waitMs = 3_000f
     private var last: Song? = null
+    private var songs = 0
 
-    /** The next song when its time has come. [ms] since the last call. */
-    fun step(o: Outdoors, ear: Ear, plotReach: Float, ms: Long): Song? {
+    /** The next song when its time has come. [ms] since the last call; [singer]: the bird to be seen that has this voice, if one is out. */
+    fun step(o: Outdoors, ear: Ear, plotReach: Float, ms: Long, singer: (BirdVoice) -> Place? = { null }): Song? {
         val often = BirdVoice.often(o)
         if (often <= 0f) { waitMs = 6_000f; return null }
         waitMs -= ms * often
         if (waitMs > 0f) return null
-        // On the average one a minute for every unit of `often`; never two on top of each other, never a metronome.
-        waitMs = 60_000f * (0.35f + 1.3f * dice.nextFloat())
         val all = BirdVoice.singing(o)
-        // Another one answers, if there is another.
+        // Another one answers, if there is another; and one that is close by is the likelier to be the one heard.
         val who = (all - setOfNotNull(last?.voice)).ifEmpty { all }
-        var at = dice.nextFloat() * who.values.sum()
-        val voice = who.entries.firstOrNull { at -= it.value; at <= 0f }?.key ?: who.keys.last()
+        val places = who.keys.associateWith(singer)
+        val share = who.mapValues { (v, much) -> much * (places[v]?.let { 1f + 2.5f * close(ear, it) } ?: 1f) }
+        var at = dice.nextFloat() * share.values.sum()
+        val voice = share.entries.firstOrNull { at -= it.value; at <= 0f }?.key ?: share.keys.last()
         var variant = dice.nextInt(voice.variants)
         if (last?.voice == voice && last?.variant == variant) variant = (variant + 1) % voice.variants
-        val far = dice.nextFloat()
-        val away = ear.away(plotReach)
-        val loud = when (voice) { BirdVoice.CROW -> 0.26f; BirdVoice.OWL -> 0.22f; BirdVoice.BUZZARD -> 0.17f; BirdVoice.TIT_WINTER -> 0.15f; else -> 0.24f }
-        return Song(voice, variant, loud * (1f - 0.68f * far) * (1f - 0.45f * away), (dice.nextFloat() * 2 - 1) * 0.8f,
-            7_500f - 5_000f * far, 0.95f + 0.10f * dice.nextFloat()).also { last = it }
+        // Nobody of that kind to be seen: it sits somewhere in the trees round the plot.
+        val place = places[voice] ?: run {
+            val a = dice.nextFloat() * 6.2832f
+            val d = plotReach * if (voice == BirdVoice.BUZZARD || voice == BirdVoice.CROW) 1.6f + 1.4f * dice.nextFloat() else 0.7f + 0.8f * dice.nextFloat()
+            Spot(d * kotlin.math.sin(a), 2.5f + 5f * dice.nextFloat(), d * kotlin.math.cos(a))
+        }
+        // On the average one a minute for every unit of `often`; never two on top of each other, never a metronome. A bird beside the ear goes on.
+        waitMs = 60_000f * (0.35f + 1.3f * dice.nextFloat()) / (1f + 0.8f * close(ear, place))
+        return heard(Song(voice, variant, 0f, 0f, 0f, 0.95f + 0.10f * dice.nextFloat(), place, ++songs), ear).also { last = it }
+    }
+
+    /** [song] as it is heard from where the ear is now. */
+    fun heard(song: Song, ear: Ear): Song {
+        val p = song.place ?: return song
+        val d = ear.far(p.x, p.y, p.z)
+        return song.copy(
+            gain = loudness(song.voice) * (REACH_M / d.coerceAtLeast(1f)).pow(1.1f).coerceIn(0.10f, 2.6f),
+            pan = ear.pan(p.x, p.z),
+            lid = (9_000f / (1f + (d / 45f).pow(1.6f))).coerceAtLeast(1_600f),
+        )
+    }
+
+    /** 1 beside the ear … 0 from the distance a whole house is looked at from. */
+    private fun close(ear: Ear, p: Place) = (1f - (ear.far(p.x, p.y, p.z) - 4f) / 22f).coerceIn(0f, 1f)
+
+    private fun loudness(voice: BirdVoice) = when (voice) { BirdVoice.CROW -> 0.26f; BirdVoice.OWL -> 0.22f; BirdVoice.BUZZARD -> 0.20f; BirdVoice.TIT_WINTER -> 0.16f; else -> 0.24f }
+
+    companion object {
+        /** A bird this far off is heard at its own level. */
+        const val REACH_M = 15f
     }
 }

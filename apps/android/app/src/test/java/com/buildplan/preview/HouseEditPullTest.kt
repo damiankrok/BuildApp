@@ -15,9 +15,8 @@ import com.buildplan.preview.math.Vec3
 import com.buildplan.preview.scene.BundleVec3
 import com.buildplan.preview.scene.ModelFrame
 import com.buildplan.preview.ui.edit.AxisRule
-import com.buildplan.preview.ui.edit.HandleField
+import com.buildplan.preview.ui.edit.Grip
 import com.buildplan.preview.ui.edit.HandleHold
-import com.buildplan.preview.ui.edit.HandleSight
 import com.buildplan.preview.ui.edit.NumberPlace
 import com.buildplan.preview.ui.edit.PullPace
 import com.buildplan.preview.ui.edit.Tag
@@ -33,10 +32,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.abs
-import kotlin.random.Random
 
-/** A handle under a finger: metres out of pixels, limits that give, alignments that catch, and handles that never pile up. */
+/** A handle under a finger: metres out of pixels, limits that give and alignments that catch. */
 class HouseEditPullTest {
     private val house = TestScenes.scene(OpeningMotionTest.SHOWCASE)
     private val camera = OrbitCamera(house.bounds)
@@ -52,7 +49,7 @@ class HouseEditPullTest {
     private fun handle(vararg axes: EditAxis, shape: String = "SIDE") = ModelFrame.point(middle.x, middle.y, middle.z).let { EditHandle("h", shape, BundleVec3(it.x, it.y, it.z), axes.toList()) }
     private fun axis(param: String, x: Double, y: Double, z: Double, per: Double = 1.0, min: Double = -100.0, max: Double = 100.0, step: Double = 0.01, snaps: List<Double> = emptyList()) =
         EditAxis(param, BundleVec3(x, y, z), per, min, max, step, snaps)
-    private fun hold(h: EditHandle, pose: OrbitPose, base: Double = 2.0) = HandleHold(h, { base }, { true }, { 0.0 }, sight(pose), camera.eye(pose), Offset.Zero, dp)
+    private fun hold(h: EditHandle, pose: OrbitPose, base: Double = 2.0) = HandleHold(h, { base }, { true }, { 0.0 }, sight(pose), camera.eye(pose), dp)
 
     @Test fun theHandleStaysUnderTheFingerFromAnySide() {
         for (yaw in 0..330 step 30) for (pitch in listOf(8.0, 30.0, 60.0)) for (away in listOf(9.0, 25.0)) {
@@ -158,7 +155,7 @@ class HouseEditPullTest {
         val left = handle(axis("offset", 1.0, 0.0, 0.0, min = 0.5, max = 2.8), axis("width", 1.0, 0.0, 0.0, per = -1.0, min = 0.4, max = 9.0))
         val pose = eyeOf(10.0, 20.0, 14.0)
         val see = sight(pose)
-        fun pulled(h: EditHandle, metres: Double) = HandleHold(h, now::get, { it != "offset" }, { 0.0 }, see, camera.eye(pose), Offset.Zero, dp).also { it.move(see.at(h.point + h.axes[0].way * metres)!! - see.at(h.point)!!) }
+        fun pulled(h: EditHandle, metres: Double) = HandleHold(h, now::get, { it != "offset" }, { 0.0 }, see, camera.eye(pose), dp).also { it.move(see.at(h.point + h.axes[0].way * metres)!! - see.at(h.point)!!) }
         val wider = pulled(left, -1.0)
         assertEquals("the width is read", listOf("width"), wider.ways.map { it.param })
         assertEquals(1.2 + (2.0 - wider.values().getValue("offset")), wider.values().getValue("width"), 1e-6)
@@ -193,7 +190,7 @@ class HouseEditPullTest {
         assertEquals(3.02, held.places[0].value, 0.021)
         // The right side of a window said by its width, though the alignment was given for its place.
         val both = handle(axis("offset", 1.0, 0.0, 0.0, min = 0.0, max = 9.0).copy(guides = listOf(EditGuide(1.5, "CENTRE"))), axis("width", 1.0, 0.0, 0.0, per = -1.0, min = 0.4, max = 9.0))
-        val w = HandleHold(both, mapOf("offset" to 2.0, "width" to 1.2)::get, { it == "width" }, { 0.0 }, see, camera.eye(pose), Offset.Zero, dp).ways.single()
+        val w = HandleHold(both, mapOf("offset" to 2.0, "width" to 1.2)::get, { it == "width" }, { 0.0 }, see, camera.eye(pose), dp).ways.single()
         assertEquals(1.7, w.magnets.single().value, 1e-9)
     }
 
@@ -240,55 +237,9 @@ class HouseEditPullTest {
         assertNull(TagRule.under(Offset(10f, 10f), tags, 130f))
         val move = handle(axis("offset", 1.0, 0.0, 0.0), axis("sill", 0.0, 1.0, 0.0), shape = "MOVE")
         val ways = hold(move, eyeOf(0.0, 10.0, 12.0)).ways
-        assertEquals("tapes say where it stands", listOf("sill"), TagRule.ways(move, ways, tapes = true).map { it.param })
-        assertEquals(2, TagRule.ways(move, ways, tapes = false).size)
-        assertTrue(TagRule.ways(move.copy(shape = "CORNER"), ways, tapes = false).isEmpty())
-    }
-
-    @Test fun noTwoHandlesUnderOneFinger() {
-        val random = Random(7)
-        val window = Rect(40f, 200f, 1040f, 1500f)
-        repeat(300) { round ->
-            val n = 2 + random.nextInt(9)
-            val f = HandleField(n)
-            val c = Offset(150f + random.nextFloat() * 780, 350f + random.nextFloat() * 1000)
-            for (i in 0 until n) {
-                val out = Offset(random.nextFloat() - 0.5f, random.nextFloat() - 0.5f).let { it / it.getDistance() }
-                f.set(i, c + out * (random.nextFloat() * 160f), if (i == 0) Offset.Zero else out)
-            }
-            f.spread(144f, window)
-            for (i in 0 until n) {
-                assertTrue(f.seen[i])
-                assertTrue(window.inflate(0.5f).contains(Offset(f.x[i], f.y[i])))
-                for (j in 0 until i) assertTrue("round $round: $i $j ${apart(Offset(f.x[i], f.y[i]), Offset(f.x[j], f.y[j]))}", apart(Offset(f.x[i], f.y[i]), Offset(f.x[j], f.y[j])) > 144f * 0.86f)
-            }
-        }
-    }
-
-    @Test fun handlesFarApartStandWhereTheyBelongAndTheHeldOneStays() {
-        val f = HandleField(3)
-        f.set(0, Offset(300f, 600f), Offset(-1f, 0f))
-        f.set(1, Offset(700f, 600f), Offset(1f, 0f))
-        f.set(2, Offset(1900f, 600f), Offset(1f, 0f))
-        val window = Rect(40f, 200f, 1040f, 1500f)
-        f.spread(144f, window)
-        assertEquals(300f, f.x[0], 0f)
-        assertEquals(700f, f.x[1], 0f)
-        assertFalse("out of the picture is not dragged into it", f.seen[2])
-        f.set(1, Offset(320f, 600f), Offset(1f, 0f))
-        f.spread(144f, window, held = 0)
-        assertEquals(300f, f.x[0], 0f)
-        assertEquals(1, f.under(Offset(f.x[1], f.y[1] + 20), 80f) { false })
-        assertEquals("nothing within reach", -1, f.under(Offset(900f, 1400f), 80f) { false })
-    }
-
-    @Test fun whatTheHouseHidesIsKnown() {
-        val wall = house.objects.first { it.kind == "chimney" }
-        val c = wall.bounds.center
-        val front = Vec3(c.x, c.y, wall.bounds.max.z + 0.02)
-        val back = Vec3(c.x, c.y, wall.bounds.min.z - 0.4)
-        val eye = Vec3(c.x + 0.3, c.y + 0.4, wall.bounds.max.z + 12)
-        assertEquals(listOf(false, true), HandleSight.behind(eye, listOf(front, back), listOf(wall)).toList())
+        assertEquals("tapes say where it stands", listOf("sill"), TagRule.ways(Grip.Kind.ARROW, ways, tapes = true).map { it.param })
+        assertEquals(2, TagRule.ways(Grip.Kind.ARROW, ways, tapes = false).size)
+        assertTrue(TagRule.ways(Grip.Kind.FREE, ways, tapes = false).isEmpty())
     }
 
     @Test fun theNumberNeverLiesUnderTheFingerNorOutside() {

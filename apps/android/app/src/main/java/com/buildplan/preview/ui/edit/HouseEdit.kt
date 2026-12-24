@@ -38,7 +38,7 @@ internal class HouseEdit(editor: HouseEditor, scope: CoroutineScope, private val
         val ray = ray(x, y)
         val projection = model.statisticsProjection(model.viewportWidthPx, model.viewportHeightPx)
         val shown = model.viewer.visibleObjectIds(scene).mapNotNull { scene.objectById(it) }
-        val ids = EditPick.candidates(at, picked, scene, shown, ray, { boxOf(it, projection) }, near)
+        val ids = EditPick.candidates(at, picked, scene, shown, ray, { boxOf(it, projection) }, near) { o -> EditPick.beside(o, at, near, shown) { ray(it.x, it.y) } }
         val place = session.page as? EditPage.Place
         if (place != null) {
             // A wall is drawn from what is seen to what is seen: a wall under the finger, or the floor.
@@ -111,9 +111,9 @@ internal fun Modifier.editTouch(model: PreviewViewModel, haptics: HapticFeedback
                 if (lost) { session.cancelPull(); break }
                 val now = change!!
                 if (!held && key != null && (now.position - down.position).getDistance() > viewConfiguration.touchSlop) {
-                    val stand = edit.stage.standOf(key) ?: break
+                    val (from, ring) = edit.stage.hold(key, down.position) ?: break
                     val projection = model.statisticsProjection(size.width, size.height)
-                    held = session.grab(key, now.position, stand, { p -> projection.project<Offset?>(p, { null }) { x, y -> Offset(x, y) } }, model.outlineEye(), density)
+                    held = session.grab(key, now.position, { p -> projection.project<Offset?>(p, { null }) { x, y -> Offset(x, y) } }, model.outlineEye(), density, from, ring)
                     if (!held) break
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 }

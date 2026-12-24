@@ -184,6 +184,7 @@ fun Viewport(
             val state = canvas.modelRenderer.setLightSwitches(model.lightsOff) || brightness || changed
             // v3.59.0: which roofs carry a covering in the look shown — those are built piece by piece, not set down
             model.coveredRoofs = canvas.modelRenderer.coveredRoofIds()
+            model.wavingDecks = canvas.modelRenderer.wavingDeckIds()
             val lifts: Map<String, com.buildplan.preview.presentation.Lift>
             val lifted = model.liftsAt(nowMs, frameViewer).let { lifts = it; canvas.modelRenderer.setLifts(it) }
             // v3.58.0: the pieces being laid — a deck's boards; v3.59.0: a roof's rafters, battens and tiles (as a wave)
@@ -193,6 +194,7 @@ fun Viewport(
             val building = canvas.modelRenderer.setRoofBuilds(roofs)
             val ripple = model.roofRipple()
             val waved = canvas.modelRenderer.setRoofRipple(ripple, model.manualRoof, model.crests, model.waveTime) || building || assembled
+            val decked = canvas.modelRenderer.setDeckRipple(model.deckRipple(), model.waveTime)
             // Sample ambient animation less often under an open pane, before updating Filament transforms.
             val ambientDue = state || !(modal || covered) || !covered && nowMs - lastAnimatedMs >= MODAL_ANIMATION_FRAME_MS
             val ambient = if (ambientDue) {
@@ -228,7 +230,7 @@ fun Viewport(
             coveredFrames = if (!model.isWarming) 0 else if (model.loaderCovering) coveredFrames + 1 else coveredFrames
             when {
                 state || (camera && !turned) || warming -> FilamentCanvas.SETTLE_FRAMES
-                opened || model.openingsMoving(nowMs) || lifted || waved || services || ambient || planted || digging || snowing || raining || flown -> 1
+                opened || model.openingsMoving(nowMs) || lifted || waved || decked || services || ambient || planted || digging || snowing || raining || flown -> 1
                 camera -> 1
                 else -> 0
             }

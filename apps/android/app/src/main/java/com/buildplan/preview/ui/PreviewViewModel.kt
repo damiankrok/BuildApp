@@ -585,7 +585,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                 plotSession = null
                 plotBefore = null
                 plotWanted = null
-                manualRoof = null
+                manualRoof = null; deck = null
                 // The doors and windows that open in this model start closed.
                 val motions = preparedPresentation(model)?.motions ?: com.buildplan.preview.presentation.OpeningMotion.allOf(model)
                 operable = motions.keys
@@ -1478,7 +1478,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         val model = scene ?: return
         if (reducedMotion) return
         if (visitingRoomId != null) leaveRoom(nowMs)
-        manualRoof = null
+        manualRoof = null; deck = null
         viewer = viewer.showAll().clearSelection().withVisibility(model, VisibilityMode.ALL)
         for (id in openings.keys.toList()) if (openings[id]?.open == true) toggleOpening(id, nowMs)
         // … and nothing of an earlier run still on its way
@@ -2236,6 +2236,23 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         }.minByOrNull { it.second }?.first
     }
 
+    /** Told every frame, as [coveredRoofs] is: the terraces whose boards can wave now. */
+    internal var wavingDecks: Set<String> = emptySet()
+    private var deck: com.buildplan.preview.presentation.DeckRipple? = null
+
+    /** The terrace that waves now, on the frame clock ([waveTime]); null when none does. */
+    internal fun deckRipple(): com.buildplan.preview.presentation.DeckRipple? {
+        val d = deck ?: return null
+        if (d.still(motionClockMs) || reducedMotion || statisticsOpen || isEntering || d.id !in wavingDecks || d.id in assemblies || scene?.objectById(d.id) == null) deck = null
+        return deck
+    }
+
+    private fun launchDeck(id: String) {
+        val d = deck?.takeIf { it.id == id } ?: com.buildplan.preview.presentation.DeckRipple(scene?.objectById(id) ?: return)
+        deck = d
+        d.tap(motionClockMs)
+    }
+
     private fun launchWave(id: String) {
         if (manualRoof != id) crests.clear()
         manualRoof = id
@@ -2274,6 +2291,10 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         // v3.56.0: the touched element answers (it swells a little and settles); its colours stay its own
         if (objectId in coveredRoofs && !reducedMotion) {
             launchWave(objectId)
+            lastTapObjectId = null
+            return false
+        } else if (objectId in wavingDecks && objectId !in assemblies && !reducedMotion) {
+            launchDeck(objectId)
             lastTapObjectId = null
             return false
         } else pulse(objectId, nowMs)

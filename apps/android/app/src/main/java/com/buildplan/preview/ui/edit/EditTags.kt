@@ -3,7 +3,6 @@ package com.buildplan.preview.ui.edit
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import com.buildplan.preview.edit.EditHandle
 import com.buildplan.preview.edit.EditParam
 import com.buildplan.preview.math.Vec3
 import com.buildplan.preview.scene.ModelFrame
@@ -48,12 +47,12 @@ internal object TagRule {
     fun isDistance(key: String) = key.startsWith("distance")
 
     /**
-     * The numbers of a handle at rest, by way. A corner repeats its two sides. A thing whose distances lie on tapes has
-     * no use for where it stands along its wall; how high it stands no tape says.
+     * The numbers of an arm at rest, by way. The ball in the middle has none: its arms say them. A thing whose distances
+     * lie on tapes has no use for where it stands along its wall; how high it stands no tape says.
      */
-    fun ways(h: EditHandle, ways: List<HandleWay>, tapes: Boolean): List<HandleWay> = when (h.shape) {
-        "CORNER", Gizmo.ARROW -> emptyList()
-        "MOVE" -> if (tapes) ways.filter { abs(it.way.y) > 0.5 } else ways
+    fun ways(kind: Grip.Kind, ways: List<HandleWay>, tapes: Boolean): List<HandleWay> = when (kind) {
+        Grip.Kind.FREE -> emptyList()
+        Grip.Kind.ARROW -> if (tapes) ways.filter { abs(it.way.y) > 0.5 } else ways
         else -> ways
     }
 

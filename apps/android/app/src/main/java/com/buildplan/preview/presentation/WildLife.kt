@@ -54,6 +54,9 @@ internal data class Outdoors(
 }
 
 /** What can be heard of the birds, `assets/sound/voice_<file>_<n>.ogg`. */
+/** Where something is, in the frame of the plot, metres; it may move while it is looked at. */
+internal interface Place { val x: Float; val y: Float; val z: Float }
+
 internal enum class BirdVoice(val file: String, val variants: Int) {
     GREAT_TIT("great_tit", 3), CHAFFINCH("chaffinch", 3), BLACKBIRD("blackbird", 4), SPARROW("sparrow", 3), SWALLOW("swallow", 3),
     CROW("crow", 3), BUZZARD("buzzard", 2), OWL("owl", 2), TIT_WINTER("tit_winter", 3), WINGS("wings", 2);

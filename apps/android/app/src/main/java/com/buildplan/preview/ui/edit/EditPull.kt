@@ -65,8 +65,8 @@ internal class AxisSight(val gain: Double, val way: Offset, private val shrink: 
     }
 }
 
-/** What the finger's way means along the axes of one handle, for the camera of the moment it was taken hold of. */
-internal class HandlePull(private val sight: Sight, eye: Vec3, val at: Vec3, val axes: List<Vec3>) {
+/** What the finger's way means along the axes of one handle, for the camera of the moment it was taken hold of at [at]. */
+internal class HandlePull(private val sight: Sight, eye: Vec3, val at: Vec3, val axes: List<Vec3>, private val ring: Ring? = null) {
     private val scale = AxisSight.scale(sight, at)
     val sights: List<AxisSight?> = axes.map { AxisSight.of(sight, at, it, eye, scale) }
     private val origin: Offset? = sight.at(at)
@@ -85,13 +85,20 @@ internal class HandlePull(private val sight: Sight, eye: Vec3, val at: Vec3, val
     }
     private val lone: Int = axes.indices.maxByOrNull { i -> sights[i]?.let { if (it.straight) it.gain else 0.0 } ?: -1.0 } ?: 0
 
+    private var round = 0.0
+
     /** Pixels a metre along axis [i]. */
-    fun gain(i: Int): Double = sights[i]?.gain ?: 1.0
+    fun gain(i: Int): Double = if (ring != null) scale else sights[i]?.gain ?: 1.0
 
     /** Metres along every axis for a finger that went by [way] pixels. */
     fun metres(way: Offset): DoubleArray {
         val out = DoubleArray(axes.size)
         if (axes.isEmpty()) return out
+        if (ring != null) {
+            origin?.let { round = ring.follow(sight, it + way, round) }
+            out[0] = round
+            return out
+        }
         val two = pair
         val from = origin
         if (two == null || from == null) {
@@ -212,31 +219,6 @@ internal object AxisRule {
 internal val EditHandle.point: Vec3 get() = ModelFrame.point(at)
 internal val EditAxis.way: Vec3 get() = ModelFrame.point(axis).normalized()
 
-/** The handles of a sheet as they are taken: those of one gizmo, and an arrow for each way of what is carried whole. */
-internal object Gizmo {
-    /** Whether the thing has a slope of its own to be moved by. */
-    fun sloped(sheet: EditSheet?): Boolean = sheet?.handles.orEmpty().any { it.frame == LOCAL }
-
-    fun of(sheet: EditSheet, local: Boolean): List<EditHandle> {
-        val all = if (sloped(sheet)) sheet.handles.filter { it.frame == null || it.frame == if (local) LOCAL else WORLD } else sheet.handles
-        return all.flatMap { h -> listOf(h) + arrows(h) }
-    }
-
-    fun handle(sheet: EditSheet, key: String): EditHandle? = sheet.handles.firstOrNull { it.key == key } ?: sheet.handles.flatMap(::arrows).firstOrNull { it.key == key }
-
-    /** Along one way only, however the finger wanders. */
-    private fun arrows(h: EditHandle): List<EditHandle> {
-        if (h.shape != "MOVE") return emptyList()
-        val ways = ArrayList<EditAxis>()
-        for (a in h.axes) if (a.perMetre != 0.0 && ways.none { abs(it.way dot a.way) > 0.999 }) ways += a
-        return if (ways.size < 2) emptyList() else ways.map { a -> EditHandle("${h.key}:${a.param}", ARROW, h.at, h.axes.filter { it.perMetre == 0.0 || abs(it.way dot a.way) > 0.999 }, h.frame) }
-    }
-
-    const val ARROW = "AXIS"
-    private const val LOCAL = "LOCAL"
-    private const val WORLD = "WORLD"
-}
-
 /** A value worth stopping at along a way, and what it lines up with, when the engine says. */
 internal class Magnet(val value: Double, val guide: EditGuide?)
 
@@ -304,20 +286,23 @@ internal class HandleWays(val handle: EditHandle, base: (String) -> Double?, siz
 
 /** One pull of a handle from the touch to the lift. */
 internal class HandleHold(
-    val handle: EditHandle,
+    given: EditHandle,
     private val base: (String) -> Double?,
     private val sized: (String) -> Boolean,
     /** What the owner reads for a number that is only a difference: how long the wall comes out, not by how much. */
     private val reads: (String) -> Double,
     private val sight: Sight,
     private val eye: Vec3,
-    /** How far aside of its place the handle stood when it was taken: it keeps that, and never jumps. */
-    val stand: Offset,
     private val dp: Float,
+    /** Where the finger took it: on the gizmo, out of the thing's middle. */
+    val from: Vec3 = given.point,
+    private val ring: Ring? = null,
 ) {
+    /** On a ring a metre round is so many degrees. */
+    val handle: EditHandle = if (ring == null) given else given.copy(axes = given.axes.map { it.copy(perMetre = ring.perMetre) })
     private val can = HandleWays(handle, base, sized)
     val ways: List<HandleWay> get() = can.ways
-    private val pull = HandlePull(sight, eye, handle.point, ways.map { it.way })
+    private val pull = HandlePull(sight, eye, from, ways.map { it.way }, ring)
     var way = Offset.Zero
         private set
 
@@ -348,19 +333,23 @@ internal class HandleHold(
         return places.indices.any { places[it].value != before[it].value || places[it].limit != before[it].limit || places[it].snap != before[it].snap }
     }
 
-    /** Where the handle is drawn now. */
+    /** Where the place the finger took is now. */
     val point: Vec3 get() {
-        var p = handle.point
+        if (ring != null) return ring.at(places[0].drawn)
+        var p = from
         for (i in places.indices) p += ways[i].way * places[i].drawn
         return p
     }
+
+    /** The edge of the thing the handle speaks of, as far as it has been pulled. */
+    val edge: Vec3 get() = if (ring != null) handle.point else handle.point + (point - from)
 
     /** What it would set: the ways it has gone, with every number that goes along. */
     fun values(): Map<String, Double> = can.values(ways.zip(places) { w, p -> w to p.value }.filter { (w, v) -> abs(v - (base(w.param) ?: 0.0)) > 5e-5 })
 
     /** The same pull on the handle as the engine describes it now: the house changed while the finger was on its way. */
     fun onto(next: EditHandle, base: (String) -> Double?, reads: (String) -> Double = this.reads): HandleHold =
-        HandleHold(next, base, sized, reads, sight, eye, stand, dp).also { it.move(way) }
+        HandleHold(next, base, sized, reads, sight, eye, dp, from, ring).also { it.move(way) }
 }
 
 /**

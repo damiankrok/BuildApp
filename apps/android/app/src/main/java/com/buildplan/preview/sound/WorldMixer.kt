@@ -33,7 +33,8 @@ private const val SEAM = 512
  */
 internal class WorldMixer {
     private class Loop(val data: ShortArray) { var at = 0 }
-    private class Voice { var data: ShortArray? = null; var at = 0f; var step = 1f; var left = 0f; var right = 0f; var k = 1f; var held = 0f }
+    private class Voice { var data: ShortArray? = null; var at = 0f; var step = 1f; var left = 0f; var right = 0f; var k = 1f; var held = 0f
+        var id = 0; var toLeft = 0f; var toRight = 0f; var toK = 1f }
 
     private val loops = arrayOfNulls<Loop>(Bed.entries.size)
     private val gain = FloatArray(Bed.entries.size)
@@ -59,11 +60,20 @@ internal class WorldMixer {
     fun sing(data: ShortArray, song: Song) {
         // With both throats busy the older song goes on; the new one is simply not heard.
         val v = voices.firstOrNull { it.data == null } ?: return
-        val a = (song.pan + 1f) * PI.toFloat() / 4f
         v.at = 0f; v.step = song.rate; v.held = 0f
-        v.left = song.gain * cos(a); v.right = song.gain * sin(a)
-        v.k = opening(song.lid)
+        v.id = song.id
+        aim(v, song)
+        v.left = v.toLeft; v.right = v.toRight; v.k = v.toK
         v.data = data
+    }
+
+    /** The bird has flown on, or the ear has: [song] goes on from where it is now. */
+    fun aim(song: Song) { for (v in voices) if (v.data != null && v.id == song.id && song.id != 0) aim(v, song) }
+
+    private fun aim(v: Voice, song: Song) {
+        val a = (song.pan + 1f) * PI.toFloat() / 4f
+        v.toLeft = song.gain * cos(a); v.toRight = song.gain * sin(a)
+        v.toK = opening(song.lid)
     }
 
     /** Nothing to hear now, and nothing on its way: the stream may stop. */
@@ -108,15 +118,19 @@ internal class WorldMixer {
             val data = v.data ?: continue
             var at = v.at
             var held = v.held
+            var left = v.left; var right = v.right; var k = v.k
+            val dl = (v.toLeft - left) / n; val dr = (v.toRight - right) / n; val dk = (v.toK - k) / n
             for (f in 0 until n) {
+                left += dl; right += dr; k += dk
                 val i = at.toInt()
                 if (i + 1 >= data.size) { v.data = null; break }
                 val s = data[i] + (data[i + 1] - data[i]) * (at - i)
-                held += (s - held) * v.k
-                mix[f * 2] += held * v.left; mix[f * 2 + 1] += held * v.right
+                held += (s - held) * k
+                mix[f * 2] += held * left; mix[f * 2 + 1] += held * right
                 at += v.step
             }
             v.at = at; v.held = held
+            v.left = v.toLeft; v.right = v.toRight; v.k = v.toK
         }
         val from = master
         val aim = if (audible) volume else 0f

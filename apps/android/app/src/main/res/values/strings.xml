@@ -1153,8 +1153,8 @@
     <string-array name="plot_edges">
         <item>Prawa strona</item><item>Przód</item><item>Lewa strona</item><item>Tył</item>
     </string-array>
-    <string name="plot_hint">Przeciągnij narożnik albo bok. Dotknij płotu, żeby dodać narożnik, a liczby, żeby ją wpisać.</string>
-    <string name="plot_hint_oval">Przeciągnij bok. Dotknij płotu, żeby dodać narożnik: owal zmieni się wtedy w prostokąt.</string>
+    <string name="plot_hint">Dotknij boku albo narożnika i ciągnij za strzałki. Dotknij liczby, żeby ją wpisać.</string>
+    <string name="plot_hint_oval">Dotknij boku i ciągnij za strzałki. „Dodaj narożnik” zmieni owal w prostokąt.</string>
     <string name="plot_hint_gate">Przesuń wzdłuż płotu, także na inny bok. Podjazd i ścieżka poprowadzą się same.</string>
     <string name="plot_size">%1$.0f m² · %2$.2f a · obwód %3$.1f m</string>
     <string name="plot_size_spoken">%1$.0f metrów kwadratowych, %2$.2f ara, obwód %3$.1f metra</string>

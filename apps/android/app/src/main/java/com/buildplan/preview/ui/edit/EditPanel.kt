@@ -37,6 +37,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -224,6 +226,33 @@ private fun EditPages(session: EditSession, scene: ModelScene, ready: Boolean, o
     }
 }
 
+/** What the gizmo on the house does: "Przesuń", "Skaluj", "Obróć". What this thing cannot have done to it is said faintly. */
+@Composable
+private fun GizmoModes(session: EditSession) {
+    val speak = com.buildplan.preview.ui.LocalTouchSound.current
+    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = Space.xs).clip(RoundedCornerShape(15.dp)).background(glassFill()).selectableGroup()) {
+        for ((mode, icon, word) in MODES) {
+            val can = mode in session.modes
+            val on = can && mode == session.mode
+            val ink = if (on) glassAccent() else glassInk().copy(alpha = if (can) 0.85f else 0.3f)
+            Row(
+                Modifier.weight(1f).heightIn(min = Sizes.touch).clip(RoundedCornerShape(15.dp)).background(if (on) glassWash() else androidx.compose.ui.graphics.Color.Transparent)
+                    .selectable(on, enabled = can, role = Role.RadioButton) { speak(com.buildplan.preview.ui.Touch.SWITCH); session.use(mode) }.padding(horizontal = 6.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+            ) {
+                Icon(icon, null, tint = ink, modifier = Modifier.size(20.dp))
+                Text(stringResource(word), color = ink, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+private val MODES = listOf(
+    Triple(GizmoMode.MOVE, EditIcons.move, R.string.house_edit_mode_move),
+    Triple(GizmoMode.SIZE, EditIcons.size, R.string.house_edit_mode_size),
+    Triple(GizmoMode.TURN, EditIcons.turn, R.string.house_edit_mode_turn),
+)
+
 /** While a handle is pulled the glass is one line, so the house is seen. */
 @Composable
 private fun PullLine(session: EditSession) {
@@ -260,8 +289,10 @@ private fun SheetPage(session: EditSession, scene: ModelScene, ready: Boolean, o
             if (sheet != null && sheet.params.isEmpty() && sheet.additions.isNotEmpty()) {
                 val names = sheet.additions.map { additionWord(it).lowercase() }.joinToString(", ")
                 Text(stringResource(R.string.house_edit_only_add, names), Modifier.padding(horizontal = 18.dp, vertical = Space.s), color = glassMuted(), style = MaterialTheme.typography.bodyMedium)
-            } else if (sheet != null) SheetRows(session, sheet, scene, Modifier.weight(1f, fill = false))
-            else Text(stringResource(if (ready) R.string.house_edit_looking else R.string.house_edit_opening), Modifier.padding(horizontal = 18.dp, vertical = Space.m),
+            } else if (sheet != null) {
+                if (session.modes.isNotEmpty()) GizmoModes(session)
+                SheetRows(session, sheet, scene, Modifier.weight(1f, fill = false))
+            } else Text(stringResource(if (ready) R.string.house_edit_looking else R.string.house_edit_opening), Modifier.padding(horizontal = 18.dp, vertical = Space.m),
                 color = glassMuted(), style = MaterialTheme.typography.bodyMedium)
         }
         if (!ready && status !is EditorStatus.Unavailable) Starting()

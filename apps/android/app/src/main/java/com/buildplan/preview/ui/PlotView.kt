@@ -9,7 +9,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.buildplan.preview.camera.ContentInsets
 import com.buildplan.preview.camera.SceneProjection
@@ -18,22 +17,39 @@ import com.buildplan.preview.presentation.FenceLine
 import com.buildplan.preview.presentation.FenceWays
 import com.buildplan.preview.presentation.Plot
 import com.buildplan.preview.presentation.PlotOpening
+import com.buildplan.preview.ui.edit.AxisSight
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
 
 /** Projected world-space fence. Changing a handle never rebuilds the scene. */
 internal class FencePreview(val plot: Plot, val origin: Vec3, val ways: FenceWays? = null) {
     val rail = Vec3.UP * 1.29
-    /** Half as high: the openings and the dot of a new corner. */
+    /** Half as high: the openings. */
     private val waist = Vec3.UP * 0.7
 
-    private fun middle(side: Int) = if (plot.round) plot.oval(side * PI / 2, FenceLine.RIM) else (plot.corner(side) + plot.corner(side + 1)) * 0.5
+    /** The middle of a side; where a gate or the wicket stands there, the middle of the longest fence beside it. */
+    private fun middle(side: Int): Vec3 {
+        if (plot.round) return plot.oval(side * PI / 2, FenceLine.RIM)
+        val a = plot.corner(side)
+        val long = plot.length(side)
+        val along = plot.along(side)
+        val open = listOfNotNull(ways?.gate, ways?.wicket).filter { it.side == side }.map { w -> (((w.a + w.b) * 0.5 - a) dot along) to w.half }.sortedBy { it.first }
+        if (open.all { (at, half) -> abs(at - long / 2) > half + 1.7 }) return a + along * (long / 2)
+        var from = 0.0
+        var best = 0.0 to 0.0
+        for ((at, half) in open + (long to 0.0)) { if (at - half - from > best.second - best.first) best = from to at - half; from = at + half }
+        return a + along * ((best.first + best.second) / 2)
+    }
+
+    /** The fence's own line at a handle, level: a bar lies along it, an opening is carried along it. */
+    fun line(h: PlotHandle): Vec3 = out(h).let { Vec3(-it.z, 0.0, it.x) }
 
     /** Which way is out of the plot at a handle, level. */
     fun out(h: PlotHandle): Vec3 = when (h.kind) {
         PlotHandle.Kind.CORNER -> (plot.away(h.index - 1).let { a -> a + plot.away(h.index) }).let { if (it.length < 0.05) plot.along(h.index) * -1.0 else it.normalized() }
-        PlotHandle.Kind.SIDE, PlotHandle.Kind.ADD -> plot.away(h.index)
+        PlotHandle.Kind.SIDE -> plot.away(h.index)
         PlotHandle.Kind.GATE -> ways?.gate?.out ?: Vec3.ZERO
         PlotHandle.Kind.WICKET -> ways?.wicket?.out ?: Vec3.ZERO
     }
@@ -41,7 +57,6 @@ internal class FencePreview(val plot: Plot, val origin: Vec3, val ways: FenceWay
     fun anchor(h: PlotHandle): Vec3 = origin + when (h.kind) {
         PlotHandle.Kind.CORNER -> plot.corner(h.index) + rail
         PlotHandle.Kind.SIDE -> middle(h.index) + rail
-        PlotHandle.Kind.ADD -> middle(h.index) + waist
         PlotHandle.Kind.GATE -> ways?.gate.let { if (it == null) Vec3.ZERO else (it.a + it.b) * 0.5 + waist }
         PlotHandle.Kind.WICKET -> ways?.wicket.let { if (it == null) Vec3.ZERO else (it.a + it.b) * 0.5 + waist }
     }
@@ -70,12 +85,12 @@ internal class FencePreview(val plot: Plot, val origin: Vec3, val ways: FenceWay
         return null
     }
 
-    /** The side touched at [p] and the metres along it, for a new corner. Null away from the fence. */
+    /** The side touched at [p] and the metres along it. Null away from the fence. */
     fun touched(p: Offset, projection: SceneProjection, tolerance: Float): PlotOpening? {
         if (plot.round) {
             touching(p, projection, tolerance) ?: return null
             val hit = (projection.onPlane(p.x, p.y, origin.y+rail.y*0.5) ?: return null) - origin
-            // The oval is about to become the rectangle round it: the side the touch lies nearest to.
+            // The side of the rectangle round the oval that the touch lies nearest to.
             val box = Plot(com.buildplan.preview.presentation.PlotShape.CUSTOM, plot.west, plot.east, plot.rear, plot.front)
             val side = box.corners.indices.minBy { FenceLine.apart(hit.copy(y = 0.0), box.corner(it), box.corner(it + 1)) }
             return PlotOpening(side, ((hit - box.corner(side)) dot box.along(side)).coerceIn(0.0, box.length(side)))
@@ -101,30 +116,49 @@ internal class FencePreview(val plot: Plot, val origin: Vec3, val ways: FenceWay
         return (w-v*t).getDistance()
     }
 
-    /** What the fingers can take hold of, on the screen as it is now. */
-    fun spots(session: PlotSession, projection: SceneProjection, window: Rect, gap: Float, held: HandleSpot? = null): List<HandleSpot> {
-        val all = session.handles(plot) + if (plot.round) emptyList() else plot.corners.indices.map { PlotHandle(PlotHandle.Kind.ADD, it) }
-        return PlotHandles.place(all.mapNotNull { h ->
-            val at = anchor(h)
-            val p = projection.screen(at) ?: return@mapNotNull null
-            val q = projection.screen(at + out(h)) ?: return@mapNotNull null
-            val v = q-p
-            val sided = !plot.round && (h.kind == PlotHandle.Kind.SIDE || h.kind == PlotHandle.Kind.ADD)
-            val long = if (!sided) Float.MAX_VALUE else {
-                val a = projection.screen(origin + plot.corner(h.index) + rail); val b = projection.screen(origin + plot.corner(h.index + 1) + rail)
-                if (a == null || b == null) Float.MAX_VALUE else (a - b).getDistance()
-            }
-            HandleAnchor(h, p, v / v.getDistance().coerceAtLeast(0.01f), long)
-        }, window, gap, session.chosen, held)
+    /** What the fingers can take hold of, on the screen as it is now; what is out of [window] cannot be seen and is not there. */
+    fun spots(session: PlotSession, projection: SceneProjection, window: Rect, gap: Float): List<HandleSpot> = session.handles(plot).mapNotNull { h ->
+        val place = anchor(h)
+        val p = projection.screen(place)?.takeIf { window.contains(it) } ?: return@mapNotNull null
+        val v = (projection.screen(place + out(h)) ?: return@mapNotNull null) - p
+        // A short side among many has no handle of its own until it is chosen.
+        if (!plot.round && h.kind == PlotHandle.Kind.SIDE && h != session.chosen) {
+            val a = projection.screen(origin + plot.corner(h.index) + rail); val b = projection.screen(origin + plot.corner(h.index + 1) + rail)
+            if (a != null && b != null && (a - b).getDistance() < gap * 1.8f) return@mapNotNull null
+        }
+        HandleSpot(h, p, v / v.getDistance().coerceAtLeast(0.01f), place)
+    }
+
+    /** The arrows at the chosen handle: a side goes out and in, an opening along the fence, a corner on along either of its sides. */
+    fun arrows(session: PlotSession, projection: SceneProjection, dp: Float): List<PlotArrow> {
+        val h = session.chosen
+        if (h !in session.handles(plot)) return emptyList()
+        val at = anchor(h)
+        if (projection.screen(at) == null) return emptyList()
+        val unit = dp / AxisSight.scale({ projection.screen(it) }, at)
+        val ways = when (h.kind) {
+            PlotHandle.Kind.CORNER -> listOf(plot.along(h.index - 1), plot.along(h.index) * -1.0).map { it to it }
+            PlotHandle.Kind.SIDE -> out(h).let { listOf(it to null, it * -1.0 to null) }
+            PlotHandle.Kind.GATE, PlotHandle.Kind.WICKET -> line(h).let { listOf(it to null, it * -1.0 to null) }
+        }
+        return ways.mapNotNull { (way, along) ->
+            val from = at + way * ((if (h.kind == PlotHandle.Kind.GATE || h.kind == PlotHandle.Kind.WICKET) 19 else 14) * unit)
+            val tip = at + way * (ARROW * unit)
+            PlotArrow(h, from, tip, way, projection.screen(from) ?: return@mapNotNull null, projection.screen(tip) ?: return@mapNotNull null, along)
+        }
+    }
+
+    companion object {
+        /** From a handle to the tip of its arrow, dp. */
+        const val ARROW = 58
     }
 }
 
 internal fun SceneProjection.screen(p: Vec3) = project<Offset?>(p, { null }) { x, y -> Offset(x,y) }
 
-/** What the editor's drawing leaves for its hands: where the numbers stand on the screen, and the handle that is held. */
+/** What the editor's drawing leaves for its hands: where the numbers stand on the screen. */
 internal class PlotStage {
     var labels: List<LabelSpot> = emptyList()
-    var held: HandleSpot? = null
 
     companion object {
         /** The window's free part, [margin] pixels inside. */
@@ -135,7 +169,7 @@ internal class PlotStage {
 
 /**
  * The hands on the fence while the plot is edited. A touch that starts on a handle is that handle's, a tap on a number
- * types it and a tap on the fence puts a corner there. Any other touch is left to the camera. Runs before the camera's
+ * types it and a tap on the fence chooses the side it is in. Any other touch is left to the camera. Runs before the camera's
  * own gestures and consumes what it takes.
  */
 internal fun Modifier.plotTouch(model: PreviewViewModel, haptics: HapticFeedback): Modifier {
@@ -150,11 +184,12 @@ internal fun Modifier.plotTouch(model: PreviewViewModel, haptics: HapticFeedback
             var projection = eyes()
             val start = FencePreview(session.draft, origin, session.ways())
             val gap = Sizes.touch.toPx()
-            val grabbed = grab(start.spots(session, projection, PlotStage.window(size.width, size.height, model.contentInsets, 24.dp.toPx()), gap), down.position, session.chosen, this)
-            val label = if (grabbed != null && (grabbed.at - down.position).getDistance() < 16.dp.toPx()) null
+            val spots = start.spots(session, projection, PlotStage.window(size.width, size.height, model.contentInsets, 0f), gap)
+            val grabbed = PlotHandles.grip(spots, start.arrows(session, projection, density), down.position, session.chosen, density)
+            val label = if (spots.any { (it.at - down.position).getDistance() < 16.dp.toPx() }) null
                 else session.stage.labels.firstOrNull { it.box.inflate(((44.dp.toPx() - it.box.height) / 2).coerceAtLeast(0f)).contains(down.position) }
             if (grabbed == null || label != null) {
-                // Lifted in place on a number: it is typed. On the fence itself: a corner stands there.
+                // Lifted in place on a number: it is typed. On the fence itself: that side is chosen.
                 val number = label?.let { session.numberOf(it.handle) }
                 val on = if (number == null) start.touched(down.position, projection, 22.dp.toPx()) else null
                 if (number == null && on == null) return@awaitEachGesture
@@ -164,7 +199,7 @@ internal fun Modifier.plotTouch(model: PreviewViewModel, haptics: HapticFeedback
                     if (change.isConsumed || event.changes.count { it.pressed } > 1 || (change.position - down.position).getDistance() > viewConfiguration.touchSlop) return@awaitEachGesture
                     if (change.pressed) continue
                     change.consume()
-                    if (number != null) session.typeInto(number) else if (on != null && session.addCorner(on.side, on.at)) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    if (number != null) session.typeInto(number) else if (on != null) { session.choose(PlotHandle(PlotHandle.Kind.SIDE, on.side)); haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
                     return@awaitEachGesture
                 }
             }
@@ -184,9 +219,8 @@ internal fun Modifier.plotTouch(model: PreviewViewModel, haptics: HapticFeedback
                     projection = eyes()
                     // From where the slop was passed, so the fence does not jump under the finger.
                     val at = projection.onPlane(now.position.x, now.position.y, plane) ?: continue
-                    if (!session.take(grabbed.handle, at - origin)) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); return@awaitEachGesture }
+                    if (!session.take(grabbed.handle, at - origin, grabbed.along)) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); return@awaitEachGesture }
                     pulling = true
-                    session.stage.held = if (grabbed.handle == session.chosen) grabbed else null
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 }
                 if (pulling && now.pressed) {
@@ -200,18 +234,10 @@ internal fun Modifier.plotTouch(model: PreviewViewModel, haptics: HapticFeedback
                     }
                 }
                 if (!now.pressed) {
-                    if (pulling) session.drop() else if (grabbed.handle.kind == PlotHandle.Kind.ADD) session.addCorner(grabbed.handle.index) else session.choose(grabbed.handle)
+                    if (pulling) session.drop() else session.choose(grabbed.handle)
                     break
                 }
             }
-            session.stage.held = null
         }
     }
-}
-
-/** The handle meant by a touch at [p]: the nearest, the chosen one and the corners a little before the rest. */
-private fun grab(spots: List<HandleSpot>, p: Offset, chosen: PlotHandle, density: Density): HandleSpot? = with(density) {
-    val reach = 30.dp.toPx()
-    spots.map { it to (it.at - p).getDistance() }.filter { it.second < reach }
-        .minByOrNull { (s, d) -> d - when { s.handle == chosen -> 8.dp.toPx(); s.handle.kind == PlotHandle.Kind.CORNER -> 5.dp.toPx(); else -> 0f } }?.first
 }

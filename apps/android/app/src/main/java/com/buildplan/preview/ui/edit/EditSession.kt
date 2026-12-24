@@ -157,11 +157,19 @@ internal class EditSession(
     var working by mutableStateOf(false)
         private set
 
-    /** The handles that can be taken: the sheet's, once it is of the thing in hand. */
-    val handles: List<EditHandle> by derivedStateOf { if (page == EditPage.Sheet && sheet?.target == chosen) gizmo else emptyList() }
+    /** What the owner wants to do with the thing: it stays from one thing to the next, where that can be done. */
+    private var wanted by mutableStateOf(GizmoMode.MOVE)
+    /** What can be done with the thing in hand. */
+    val modes: Set<GizmoMode> by derivedStateOf { sheet?.let { Gizmo.modes(it, this.local) }.orEmpty() }
+    val mode: GizmoMode by derivedStateOf { if (wanted in modes) wanted else modes.firstOrNull() ?: GizmoMode.MOVE }
 
-    /** The handles of the thing in hand, whatever the glass shows. */
-    val gizmo: List<EditHandle> by derivedStateOf { sheet?.let { Gizmo.of(it, this.local) }.orEmpty() }
+    /** The arms of the thing in hand, whatever the glass shows. */
+    val gizmo: List<Grip> by derivedStateOf { sheet?.let { Gizmo.grips(it, this.local, mode) }.orEmpty() }
+    /** Those that can be taken: the sheet's, once it is of the thing in hand. */
+    val grips: List<Grip> by derivedStateOf { if (page == EditPage.Sheet && sheet?.target == chosen) gizmo else emptyList() }
+    val handles: List<EditHandle> by derivedStateOf { grips.map { it.handle } }
+    /** The middle of the thing, where its gizmo stands. */
+    val middle: Vec3? by derivedStateOf { sheet?.let { Gizmo.middle(it, this.local) } }
     val sloped: Boolean get() = Gizmo.sloped(sheet)
     val state: EditState? get() = (status as? EditorStatus.Ready)?.state
     val canUndo: Boolean get() = state?.canUndo == true
@@ -254,8 +262,8 @@ internal class EditSession(
 
     // ---------------------------------------------------------------------------------------------------------- pulling
 
-    /** A finger at [finger] takes the handle [key], drawn [stand] aside of its place. */
-    fun grab(key: String, finger: Offset, stand: Offset, sight: Sight, eye: Vec3, dp: Float): Boolean {
+    /** A finger at [finger] takes the handle [key] at [from], a place of the gizmo; [ring]: what it goes round there. */
+    fun grab(key: String, finger: Offset, sight: Sight, eye: Vec3, dp: Float, from: Vec3? = null, ring: Ring? = null): Boolean {
         val of = sheet ?: return false
         val handle = handles.firstOrNull { it.key == key } ?: return false
         settleTuning()
@@ -265,7 +273,7 @@ internal class EditSession(
         start = finger
         pace = PullPace(dp)
         this.finger = finger
-        hold = HandleHold(handle, numbers(of), sizes(of), reads(of), sight, eye, stand, dp).also { h -> h.read = readings(h) }
+        hold = HandleHold(handle, numbers(of), sizes(of), reads(of), sight, eye, dp, from ?: handle.point, ring).also { h -> h.read = readings(h) }
         caught = emptyList()
         blocked = false
         return true
@@ -331,6 +339,12 @@ internal class EditSession(
         magnet = on
         onMagnet(on)
         say(EditWord.Magnet(on))
+    }
+
+    fun use(mode: GizmoMode) {
+        if (mode !in modes) return
+        wanted = mode
+        forgetPull()
     }
 
     fun turnGizmo(local: Boolean) {

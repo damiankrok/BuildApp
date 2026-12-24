@@ -15,8 +15,12 @@ internal object EditPick {
      * @param shown the elements in the picture
      * @param boxOf an element's box on the screen
      * @param reach how near a small thing a finger may land and still mean it, px
+     * @param seen whether a small thing beside the finger is in sight there: a chimney's box goes on under the tiles
      */
-    fun candidates(at: Offset, picked: String?, scene: ModelScene, shown: Collection<SceneObject>, ray: TapRay.Ray, boxOf: (SceneObject) -> Rect?, reach: Float): List<String> {
+    fun candidates(
+        at: Offset, picked: String?, scene: ModelScene, shown: Collection<SceneObject>, ray: TapRay.Ray, boxOf: (SceneObject) -> Rect?, reach: Float,
+        seen: (SceneObject) -> Boolean = { true },
+    ): List<String> {
         val hits = shown.filter { it.hasGeometry && HandleSight.meets(it.bounds, ray.origin, ray.direction * FAR) }
             .mapNotNull { o -> TapRay.hit(o, ray)?.let { o to it } }.sortedBy { it.second }
         val front = picked?.let { scene.objectById(it) } ?: hits.firstOrNull()?.first
@@ -26,13 +30,16 @@ internal object EditPick {
         fun add(o: SceneObject?) { if (o != null) meant(o, scene).let { m -> if (isOutside(m)) out += FACE + m.id; out += m.id } }
 
         // A window's glass and whatever else the ray meets before the wall the renderer saw.
-        if (face != null) hits.filter { it.second <= face + REVEAL && it.first !== front && small(it.first) }.forEach { add(it.first) }
-        // A small thing beside the finger, on the face the finger touched or before it.
+        // Under a roof's tiles or a floor there is nothing to be meant: only into a wall one looks a hand deep.
+        val deep = if (front?.kind == WALL || front?.kind == COAT) REVEAL else 0.0
+        if (face != null) hits.filter { it.second <= face + deep && it.first !== front && small(it.first) }.forEach { add(it.first) }
+        // A small thing beside the finger, on the face the finger touched or before it. One that is easily hit is meant only when it is hit.
         shown.asSequence().filter { it.hasGeometry && small(it) && it.id !in out }.mapNotNull { o ->
             val b = boxOf(o)?.takeIf { max(it.width, it.height) > 0f } ?: return@mapNotNull null
+            if (minOf(b.width, b.height) > 2 * reach || max(b.width, b.height) > 4 * reach) return@mapNotNull null
             val near = distance(at, b, reach) ?: return@mapNotNull null
             if (face != null && (o.bounds.center - ray.origin).length > face + o.bounds.radius + BESIDE) null else o to near
-        }.sortedBy { it.second }.take(2).forEach { add(it.first) }
+        }.sortedBy { it.second }.filter { seen(it.first) }.take(2).forEach { add(it.first) }
         // A coat over most of a wall is the wall to whoever touches it; a patch on it is the patch.
         if (front != null && front.kind == COAT) hosts(front.id, scene).firstOrNull()?.let(scene::objectById)?.takeIf { face(front) >= face(it) * 0.5 }?.let(::add)
         add(front)
@@ -41,6 +48,18 @@ internal object EditPick {
         // And what stands behind.
         for ((o, _) in hits) if (o !== front) add(o)
         return out.toList()
+    }
+
+    /** Whether [o] is what the eye meets at one of the points about the finger, [reach] pixels round it. */
+    fun beside(o: SceneObject, at: Offset, reach: Float, shown: Collection<SceneObject>, rayAt: (Offset) -> TapRay.Ray): Boolean {
+        for (share in floatArrayOf(0.35f, 0.7f, 1f)) for (k in 0 until 8) {
+            val a = Math.PI * (k + if (share == 0.7f) 0.5 else 0.0) / 4
+            val ray = rayAt(at + Offset(kotlin.math.cos(a).toFloat(), kotlin.math.sin(a).toFloat()) * (reach * share))
+            if (!HandleSight.meets(o.bounds, ray.origin, ray.direction * FAR)) continue
+            val own = TapRay.hit(o, ray) ?: continue
+            if (shown.none { it !== o && it.hasGeometry && it.kind !in HOLLOW && HandleSight.meets(it.bounds, ray.origin, ray.direction * own) && TapRay.hit(it, ray)?.let { t -> t < own - REVEAL } == true }) return true
+        }
+        return false
     }
 
     /** What holds [id], the nearest first; the storey last. */
@@ -111,6 +130,8 @@ internal object EditPick {
 
     // The flashing along a roof's edge is the roof, however thin it is drawn.
     private val LARGE = setOf("linearSolid", "wall", COAT, "roof", "roofPlane", "slab", "room", "terrace", "stair")
+    /** Only holes: nothing of them stands before anything. */
+    private val HOLLOW = setOf("opening", "roofOpening", "room")
     private val FLOORS = setOf("room", "slab", "terrace", "platform", "balcony")
     private val HOLDS = listOf("hosting wall", "hosting roof", "on wall", "guards")
     private const val FAR = 1000.0

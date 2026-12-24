@@ -172,8 +172,17 @@ internal class WorkSounds(private val out: Thinner, private val ear: Ear) {
         val at = where.coerceIn(near, far)
         val x = if (alongX) at else b.center.x
         val z = if (alongX) b.center.z else at
-        out.play(sound, nowMs, loud * gain(b) * if (byHand) 1f else 0.38f, ear.pan((x - middle.x).toFloat(), (z - middle.z).toFloat()))
+        out.play(sound, nowMs, loud * near(Vec3(x, b.center.y, z)) * if (byHand) 1f else 0.38f, ear.pan((x - middle.x).toFloat(), (z - middle.z).toFloat()))
     }
+
+    /** The boards of a terrace under the wave of a touch: heard from where the crest is. */
+    fun deck(deck: com.buildplan.preview.presentation.DeckRipple?, clockMs: Long, wet: Boolean, nowMs: Long) {
+        if (deck == null || !out.free(Sfx.BOARDS, nowMs)) return
+        val (at, loud) = deck.heard(clockMs) ?: return
+        out.play(Sfx.BOARDS, nowMs, loud * near(at) * if (wet) 0.8f else 1f, ear.pan((at.x - middle.x).toFloat(), (at.z - middle.z).toFloat()), if (wet) 0.92f else 1f)
+    }
+
+    private fun near(p: Vec3) = ear.near((p.x - middle.x).toFloat(), (p.y - ground).toFloat(), (p.z - middle.z).toFloat())
 
     /** What the wave threw off lands a moment after the crest has passed the middle: once for each touch. */
     private fun falling(roof: SceneObject?, elapsed: FloatArray, byHand: Boolean, snow: Boolean, wet: Boolean, nowMs: Long) {

@@ -264,11 +264,14 @@
     <string name="house_edit_greater">Więcej: %1$s</string>
     <string name="house_edit_type">Wpisz wartość</string>
     <string name="house_edit_unknown">nie podano</string>
-    <string name="house_edit_gizmo">Kierunek uchwytów</string>
+    <string name="house_edit_mode_move">Przesuń</string>
+    <string name="house_edit_mode_size">Skaluj</string>
+    <string name="house_edit_mode_turn">Obróć</string>
+    <string name="house_edit_gizmo">Kierunek strzałek</string>
     <string name="house_edit_gizmo_slope">wzdłuż skosu</string>
     <string name="house_edit_gizmo_level">poziomo i pionowo</string>
-    <string name="house_edit_gizmo_local">Uchwyty idą wzdłuż skosu i prostopadle do niego.</string>
-    <string name="house_edit_gizmo_world">Uchwyty idą poziomo i pionowo.</string>
+    <string name="house_edit_gizmo_local">Strzałki idą wzdłuż skosu i prostopadle do niego.</string>
+    <string name="house_edit_gizmo_world">Strzałki idą poziomo i pionowo.</string>
     <string name="house_edit_magnet">Przyciąganie</string>
     <string name="house_edit_magnet_on">Przyciąganie włączone: uchwyty łapią linie i środki.</string>
     <string name="house_edit_magnet_off">Przyciąganie wyłączone.</string>
