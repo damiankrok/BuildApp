@@ -12,7 +12,8 @@ internal data class LampLevels(val house: Int = 100, val garden: Int = 100) {
 /** One byte per texel, distance from the closest cap in the horizontal plane. Baked with the garden.
  * A uniform changes the radius without rebuilding a texture or attaching a light to every fence post.
  */
-internal class PostField(plot: Plot, x: Double, z: Double, posts: List<Vec3>) {
+internal class PostField(fenced: Plot, x: Double, z: Double, posts: List<Vec3>) {
+    private val plot = fenced.land
     val west = (x - plot.west).toFloat()
     val rear = (z - plot.rear).toFloat()
     val du = (1.0 / plot.width).toFloat()

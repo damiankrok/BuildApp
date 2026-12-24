@@ -124,7 +124,7 @@ internal class ExteriorLighting(
                     val edge = (Scenery.PATH_WIDTH_M * 0.5 + 0.23) * side
                     val at = path.at(along, edge)
                     val way = path.way(along)
-                    garden += Fixture(FixtureKind.BOLLARD, Vec3(at.x, scenery.groundY, at.z),
+                    garden += Fixture(FixtureKind.BOLLARD, Vec3(at.x, scenery.groundY + scenery.terrain.at(at.x, at.z), at.z),
                         Vec3(-side * way.z, -0.72, side * way.x).normalized())
                 }
             }
@@ -142,8 +142,8 @@ internal class ExteriorLighting(
                                 (scenery.plot?.inside(p.x - scenery.centreX, p.z - scenery.centreZ, 0.45) ?: true) &&
                                 (scenery.path?.distanceTo(p.x, p.z) ?: Double.MAX_VALUE) > Scenery.PATH_WIDTH_M / 2 + 0.65 &&
                                 garden.none { (it.mount - p).length < 0.88 }
-                        } ?: continue
-                    garden += Fixture(FixtureKind.UPLIGHT, foot, (root + Vec3(0.0, 1.56, 0.0) - foot).normalized())
+                        }?.let(scenery.terrain::lift) ?: continue
+                    garden += Fixture(FixtureKind.UPLIGHT, foot, (scenery.terrain.lift(root) + Vec3(0.0, 1.56, 0.0) - foot).normalized())
                 }
             }
             return ExteriorLighting(gables, balconies, facade, garden)

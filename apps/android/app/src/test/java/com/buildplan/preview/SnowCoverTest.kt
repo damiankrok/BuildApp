@@ -56,6 +56,38 @@ class SnowCoverTest {
         fun highest(x: Double, z: Double): Double = cells[key(x, z)].orEmpty().maxOfOrNull { val (a, b, c) = faces[it]; height(a, b, c, x, z) ?: -1e9 } ?: -1e9
     }
 
+    /** OWNER (1422): "okno na jaskółce jest zaśnieżone … przecież od frontu nie ma śniegu, tylko z góry pada". */
+    @Test fun noSnowHangsBeforeTheWindowOfADormer() {
+        val scene = TestScenes.fixture("h7-dormer-one-roof")
+        val cover = SnowCover.of(scene, scene.renderableObjectIds, RoofCover.of(scene, RoofCoverSpec.DEFAULT), null)
+        val window = scene.objects.first { it.id == "dormer-a-window" }.bounds
+        val front = scene.objects.first { it.id == "dormer-a-front" }.bounds
+        val thin = front.size.x < front.size.z
+        val c = window.center
+        val middle = scene.bounds.center
+        val out = if (thin) Vec3(sign(c.x - middle.x), 0.0, 0.0) else Vec3(0.0, 0.0, sign(c.z - middle.z))
+        val hung = ArrayList<String>()
+        for (depth in listOf(0.03, 0.12, 0.25)) for (i in -4..4) for (k in 0..4) {
+            val p = c + (if (thin) Vec3(0.0, 0.0, window.size.z * i / 9) else Vec3(window.size.x * i / 9, 0.0, 0.0)) + Vec3.UP * (window.size.y * (k / 4.0 - 0.3) * 0.7)
+            // From just before the glass outwards nothing white is met for as far as the eaves.
+            var near = 1e9
+            for (part in cover.parts) for (r in part.runs) for (t in r.first until r.first + r.count step 3) {
+                val a = part.drawn(part.indices[t], depth); val e = part.drawn(part.indices[t + 1], depth) - a; val f = part.drawn(part.indices[t + 2], depth) - a
+                val q = out cross f; val det = e dot q
+                if (abs(det) < 1e-12) continue
+                val s = p - a; val u = (s dot q) / det; val w = s cross e; val v = (out dot w) / det
+                if (u < 0 || v < 0 || u + v > 1) continue
+                val far = (f dot w) / det
+                if (far > 0) near = min(near, far)
+            }
+            if (near <= 0.6) hung += "$depth m of snow, $i $k: white $near m before the window at ${p.y - front.min.y} over the foot"
+        }
+        assertEquals("$window $front", "", hung.joinToString("\n"))
+        // On its roof there is snow, and on the roof behind it.
+        val snow = Drawn(cover.parts.maxBy { it.vertexCount }, 0.2)
+        assertNotNull(snow.over(front.center.x - out.x * 0.7 + (if (thin) 0.0 else front.size.x * 0.25), front.center.z - out.z * 0.7 + (if (thin) front.size.z * 0.25 else 0.0)))
+    }
+
     private companion object {
         fun height(a: Vec3, b: Vec3, c: Vec3, x: Double, z: Double): Double? {
             val d = (b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x)

@@ -15,6 +15,7 @@ import com.buildplan.preview.camera.SceneProjection
 import com.buildplan.preview.camera.TapRay
 import com.buildplan.preview.edit.HouseEditor
 import com.buildplan.preview.math.Vec3
+import com.buildplan.preview.ui.onGround
 import com.buildplan.preview.render.PickOutcome
 import com.buildplan.preview.scene.SceneObject
 import com.buildplan.preview.ui.PreviewViewModel
@@ -69,7 +70,7 @@ internal class HouseEdit(editor: HouseEditor, scope: CoroutineScope, private val
     }
 
     private fun ground(projection: SceneProjection, x: Float, y: Float): Vec3? =
-        projection.onPlane(x, y, model.garden?.ground?.groundY ?: model.scene?.bounds?.min?.y ?: 0.0)
+        model.garden?.scenery?.let { projection.onGround(x, y, it) } ?: projection.onPlane(x, y, model.garden?.ground?.groundY ?: model.scene?.bounds?.min?.y ?: 0.0)
 
     private fun ray(x: Float, y: Float): TapRay.Ray = TapRay.through(model.camera, model.pose,
         ContentFrame.of(model.viewportWidthPx, model.viewportHeightPx, model.contentInsets), x.toDouble(), y.toDouble(), model.viewportWidthPx, model.viewportHeightPx)

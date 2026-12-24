@@ -273,15 +273,17 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     /** Turned by hand while the plot is edited: from then on the camera is the owner's. */
     private var plotTurned = false
 
-    internal fun framePlot(spec: Plot, insets: ContentInsets) {
+    /** [low]: seen from a lower eye, for the land rises and falls there. */
+    internal fun framePlot(fenced: Plot, insets: ContentInsets, low: Boolean = false) {
         if (plotTurned) return
         val c = scene?.site?.center ?: return
         val y = garden?.scenery?.groundY ?: return
+        val spec = fenced.land
         val box = com.buildplan.preview.math.Bounds(
             com.buildplan.preview.math.Vec3(c.x-spec.west, y, c.z-spec.rear),
             com.buildplan.preview.math.Vec3(c.x+spec.east, y+1.6, c.z+spec.front))
         val span = ContentFrame.fitSpan(viewportWidthPx, viewportHeightPx, insets)
-        val target = camera.frameBox(beforePlot ?: return, box, 0.0, 64.0, span, margin = 1.32)
+        val target = camera.frameBox(beforePlot ?: return, box, if (low) 24.0 else 0.0, if (low) 36.0 else 64.0, span, margin = if (low) 1.0 else 1.32)
         moveTo(target, System.currentTimeMillis(), 340L)
     }
 
@@ -356,8 +358,8 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         val from = beforeGarden ?: return
         val c = lot.scenery
         val box = com.buildplan.preview.math.Bounds(
-            com.buildplan.preview.math.Vec3(c.centreX-lot.spec.west, c.groundY, c.centreZ-lot.spec.rear),
-            com.buildplan.preview.math.Vec3(c.centreX+lot.spec.east, c.groundY+1.6, c.centreZ+lot.spec.front))
+            com.buildplan.preview.math.Vec3(c.centreX-lot.spec.land.west, c.groundY, c.centreZ-lot.spec.land.rear),
+            com.buildplan.preview.math.Vec3(c.centreX+lot.spec.land.east, c.groundY+1.6, c.centreZ+lot.spec.land.front))
         val span = ContentFrame.fitSpan(viewportWidthPx, viewportHeightPx, insets)
         moveTo(camera.frameBox(from, box, from.yawDeg, 56.0, span, margin = 1.04), System.currentTimeMillis(), 620L)
     }

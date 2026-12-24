@@ -12,6 +12,10 @@
 
 ## Current summary (read first)
 
+- **Android 1422**. Dotknięcie podjazdu, ścieżki i tarasu odśnieża je; śnieg spada z wyspy albo w kupkę obok. Więcej śniegu i pyłu z dachu zależnie od grubości warstwy. Śnieg nie zwisa już przed oknem jaskółki. Trawnik bez pasów, kałuże po każdym deszczu gdzie indziej.
+  Teren działki można kształtować: punkty i boki w górę i w dół, własne górki, pas gruntu za płotem; pod domem zostaje płasko. Na skarpie inna trawa i inna ziemia.
+  [Odśnieżanie](stage-reports/MARCOWKI_ANDROID_1422_SNIEG.md) · [Teren](stage-reports/MARCOWKI_ANDROID_1422_TEREN.md).
+
 - **Android 1421**. Gizmo 3D w środku elementu z trzema narzędziami: Przesuń, Skaluj, Obróć. Ściany pod dowolnym kątem i obracanie ścianek działowych, wolnostojących, schodów i nachylenia dachu.
   Uchwyty działki stoją na ogrodzeniu. Dotknięcie dachówek wybiera dach. Ptaki brzmią z miejsca, w którym są, a taras faluje po dotknięciu jak dach.
   [Gizmo i ściany pod kątem](stage-reports/MARCOWKI_ANDROID_1421_GIZMO.md).

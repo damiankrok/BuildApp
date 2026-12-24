@@ -182,6 +182,19 @@ internal class WorkSounds(private val out: Thinner, private val ear: Ear) {
         out.play(Sfx.BOARDS, nowMs, loud * near(at) * if (wet) 0.8f else 1f, ear.pan((at.x - middle.x).toFloat(), (at.z - middle.z).toFloat()), if (wet) 0.92f else 1f)
     }
 
+    private var slid: String? = null
+
+    /** Snow running off a cleared place before its front, and what goes over the rim or down on the heap at the end. */
+    fun clearing(place: com.buildplan.preview.presentation.SnowSweep.Region?, share: Float, nowMs: Long) {
+        if (place == null) { slid = null; return }
+        if (share in 0f..1f && out.free(Sfx.TILES_SNOW, nowMs)) place.front(share)?.let { at -> out.play(Sfx.TILES_SNOW, nowMs, 0.9f * near(at), ear.pan((at.x - middle.x).toFloat(), (at.z - middle.z).toFloat()), 0.85f) }
+        if (share > 0.88f && slid != place.id && out.free(Sfx.SLUMP, nowMs)) {
+            slid = place.id
+            val at = place.rim?.first?.let { Vec3(it.x, place.at.y, it.z) } ?: place.at
+            out.play(Sfx.SLUMP, nowMs, near(at), ear.pan((at.x - middle.x).toFloat(), (at.z - middle.z).toFloat()))
+        }
+    }
+
     private fun near(p: Vec3) = ear.near((p.x - middle.x).toFloat(), (p.y - ground).toFloat(), (p.z - middle.z).toFloat())
 
     /** What the wave threw off lands a moment after the crest has passed the middle: once for each touch. */

@@ -43,6 +43,9 @@ internal class GroundLayer(private val engine: Engine, private val scene: Scene,
     private var earth: Texture? = null
     private var turf: Texture? = null
     private var land: Texture? = null
+    private var lie: Texture? = null
+    /** Level ground, until a garden says how it lies. */
+    private val even = heights(1, FloatArray(1))
 
     private val nearPaint = near.createInstance()
     private val edgePaint = edge.createInstance()
@@ -70,6 +73,7 @@ internal class GroundLayer(private val engine: Engine, private val scene: Scene,
     private var stand = -1f
 
     init {
+        near.setDefaultParameter("lie", even, plain)
         for (m in listOf(lawn, near, edge)) { m.setDefaultParameter("land", none, plain); m.setDefaultParameter("facadeLight", none, plain) }
         lawn.setDefaultParameter("basin", none, plain)
         lawn.setDefaultParameter("earth", none, plain)
@@ -84,10 +88,19 @@ internal class GroundLayer(private val engine: Engine, private val scene: Scene,
             if (levels) it.generateMipmaps(engine)
         }
 
+    private fun heights(size: Int, metres: FloatArray): Texture = Texture.Builder().width(size).height(size).levels(1).sampler(Texture.Sampler.SAMPLER_2D)
+        .format(Texture.InternalFormat.R16F).build(engine).also {
+            val bytes = ByteBuffer.allocateDirect(metres.size * 4).order(java.nio.ByteOrder.nativeOrder())
+            for (m in metres) bytes.putFloat(m)
+            bytes.rewind()
+            it.setImage(engine, 0, Texture.PixelBufferDescriptor(bytes, Texture.Format.R, Texture.Type.FLOAT))
+        }
+
     private fun picture(p: SiteTextures.Picture) = texture(p.size, p.pixels, true)
 
     private fun forget(i: MaterialInstance) {
         i.setParameter("land", none, plain)
+        if (i === nearPaint) i.setParameter("lie", even, plain)
         i.setParameter("facadeLight", none, plain)
         i.setParameter("postRadius", 0f)
         i.setParameter("reach", 0f, 0f, GONE_M, WHOLE_M)
@@ -106,6 +119,10 @@ internal class GroundLayer(private val engine: Engine, private val scene: Scene,
         if (next !== garden) {
             old = land
             land = map?.let { m -> ByteBuffer.allocateDirect(m.pixels.size).run { put(m.pixels); rewind(); texture(GroundMap.SIZE, this, false) } }
+            val was = lie
+            lie = map?.let { m -> heights(LIE, next.scenery.terrain.picture(m.west.toDouble(), m.rear.toDouble(), 1.0 / m.du, 1.0 / m.dv, LIE)) }
+            nearPaint.setParameter("lie", lie ?: even, plain)
+            was?.let(engine::destroyTexture)
             val bed = garden?.plants
             fringe?.destroy()
             fringe = next.fringe?.let { Stand(it, edgePaint, 1) }
@@ -164,7 +181,7 @@ internal class GroundLayer(private val engine: Engine, private val scene: Scene,
         val bare = (1f - snow / 0.11f).coerceIn(0f, 1f)
         var changed = false
         if (off == Float.MAX_VALUE && lot != null) {
-            val s = lot.scenery; val p = lot.spec
+            val s = lot.scenery; val p = lot.spec.land
             val dx = max(max(s.centreX - p.west - focus[0], focus[0] - s.centreX - p.east), 0.0)
             val dz = max(max(s.centreZ - p.rear - focus[1], focus[1] - s.centreZ - p.front), 0.0)
             off = hypot(hypot(dx, dz), (height - ground).toDouble()).toFloat()
@@ -190,7 +207,7 @@ internal class GroundLayer(private val engine: Engine, private val scene: Scene,
                 roundOf = bed
                 makingRound?.drop()
                 val s = lot.scenery
-                makingRound = Later { Turf.round(bed, s.centreX, s.groundY, s.centreZ) }
+                makingRound = Later { Turf.round(bed, s.centreX, s.groundY, s.centreZ, s.terrain) }
             }
             makingRound?.get()?.let { made -> makingRound = null; round?.destroy(); round = Stand(made, edgePaint, 1); changed = true }
         }
@@ -260,6 +277,8 @@ internal class GroundLayer(private val engine: Engine, private val scene: Scene,
         garden = null; lots = null; painted = emptyList()
         land?.let(engine::destroyTexture)
         land = null
+        lie?.let(engine::destroyTexture)
+        lie = null
         reach = -1f; stand = -1f; film = -1f
         off = Float.MAX_VALUE
     }
@@ -269,7 +288,7 @@ internal class GroundLayer(private val engine: Engine, private val scene: Scene,
         tufts?.destroy()
         for (i in standing) engine.destroyMaterialInstance(i)
         for (m in listOf(lawn, near, edge)) engine.destroyMaterial(m)
-        for (t in listOfNotNull(earth, turf, none)) engine.destroyTexture(t)
+        for (t in listOfNotNull(earth, turf, none, even)) engine.destroyTexture(t)
     }
 
     private companion object {
@@ -277,6 +296,8 @@ internal class GroundLayer(private val engine: Engine, private val scene: Scene,
         const val GONE_M = 34f
         const val WHOLE_M = 20f
         const val NEAR_M = 9f
+        /** Texels of the heights along one side of the plot. */
+        const val LIE = 160
         /** The plants' own (`PlantLayer`): every wave comes round in it. */
         const val WIND_LOOP_MS = 628_319L
     }

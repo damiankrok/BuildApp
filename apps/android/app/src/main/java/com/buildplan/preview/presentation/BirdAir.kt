@@ -45,7 +45,7 @@ internal class BirdAir private constructor(
         private const val DEEP = -60f
 
         fun of(scene: ModelScene, garden: Garden, plants: PlantBed, covers: List<RoofCoverBatch>): BirdAir {
-            val plot = garden.spec
+            val plot = garden.spec.land; val lie = garden.scenery.terrain
             val cx = garden.scenery.centreX; val cz = garden.scenery.centreZ; val gy = garden.scenery.groundY
             val span = IslandSky.span(plot, scene.bounds.radius)
             val n = (span * 2 * 2.5f / CELL).toInt().coerceIn(48, 190) / 2 * 2
@@ -78,18 +78,18 @@ internal class BirdAir private constructor(
             for (q in plants.plants) {
                 val r = q.spread + 0.2
                 var x = -r
-                while (x <= r) { var z = -r; while (z <= r) { if (x * x + z * z <= r * r) raise(q.x + x, q.z + z, q.height + 0.15); z += 0.5 }; x += 0.5 }
+                while (x <= r) { var z = -r; while (z <= r) { if (x * x + z * z <= r * r) raise(q.x + x, q.z + z, q.height + 0.15 + lie.at(cx + q.x, cz + q.z)); z += 0.5 }; x += 0.5 }
             }
-            val line = plot.outline()
+            val line = garden.spec.outline()
             for (k in line.indices) {
                 val a = line[k]; val b = line[(k + 1) % line.size]
                 val steps = (hypot(b.x - a.x, b.z - a.z) / 0.5).toInt() + 1
-                for (s in 0..steps) raise(a.x + (b.x - a.x) * s / steps, a.z + (b.z - a.z) * s / steps, 1.45)
+                for (s in 0..steps) { val x = a.x + (b.x - a.x) * s / steps; val z = a.z + (b.z - a.z) * s / steps; raise(x, z, 1.45 + lie.at(cx + x, cz + z)) }
             }
             // The lawn, and beyond it the brow of the rock; farther out there is only the cloud below.
             for (j in 0 until n) for (i in 0 until n) {
                 val x = (i + 0.5 - n / 2) * CELL; val z = (j + 0.5 - n / 2) * CELL
-                if (plot.inside(x, z, -2.5)) raise(x, z, 0.0)
+                if (plot.inside(x, z, -2.5)) raise(x, z, lie.at(cx + x, cz + z))
             }
             val sea = CloudSea.level(plot)
             for (m in Massifs.sites) {
@@ -116,7 +116,7 @@ internal class BirdAir private constructor(
 
             val reach = (0 until 16).maxOf { a -> val t = a * Math.PI / 8; plot.reach(0.0, 0.0, kotlin.math.cos(t), kotlin.math.sin(t)) }
             val air = BirdAir(cx.toFloat(), gy.toFloat(), cz.toFloat(), reach.toFloat(), span, n, low, emptyList())
-            val perches = (ridgeOf(scene, covers, cx, gy, cz) + fenceOf(garden, cx, cz) + treesOf(plants))
+            val perches = (ridgeOf(scene, covers, cx, gy, cz) + fenceOf(garden, cx, cz) + treesOf(plants) { q -> lie.at(cx + q.x, cz + q.z).toFloat() })
                 // Only what stands clear: next to a wall there is no way in.
                 .filter { air.floor(it.x, it.z) - it.y < 0.45f }
             return BirdAir(cx.toFloat(), gy.toFloat(), cz.toFloat(), reach.toFloat(), span, n, low, perches)
@@ -157,13 +157,13 @@ internal class BirdAir private constructor(
         private fun fenceOf(garden: Garden, cx: Double, cz: Double) = garden.posts.map { p ->
             val x = (p.x - cx).toFloat(); val z = (p.z - cz).toFloat()
             val d = hypot(x, z).coerceAtLeast(0.1f)
-            Perch(x, POST_M, z, Perch.Kind.FENCE, x / d, z / d)
+            Perch(x, POST_M + garden.scenery.terrain.at(p.x, p.z).toFloat(), z, Perch.Kind.FENCE, x / d, z / d)
         }
 
         /** Tops that hardly move in the wind, or the bird would hang beside them. */
-        private fun treesOf(plants: PlantBed) = plants.plants.filter { (it.kind.tree || it.kind == PlantKind.BIRDBATH) && it.kind.sway <= 0.09 }.map { q ->
+        private fun treesOf(plants: PlantBed, ground: (Plant) -> Float) = plants.plants.filter { (it.kind.tree || it.kind == PlantKind.BIRDBATH) && it.kind.sway <= 0.09 }.map { q ->
             val top = PlantShapes.of(q.kind, PlantShapes.variantOf(q.seed)).high[1] * q.size.toFloat()
-            Perch(q.x.toFloat(), top - 0.05f, q.z.toFloat(), Perch.Kind.TREE, 0f, 1f)
+            Perch(q.x.toFloat(), top - 0.05f + ground(q), q.z.toFloat(), Perch.Kind.TREE, 0f, 1f)
         }
 
         /** The cap of a fence post. */

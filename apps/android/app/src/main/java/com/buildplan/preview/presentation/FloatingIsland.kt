@@ -32,7 +32,35 @@ internal object FloatingIsland {
      * The rock, its greenery and the places its water leaves from. The first [stone] indices of [rock] are the stone
      * itself; the rest is the earth on it, whose inner edge [foot] ends inside the stone (x, y, z a station).
      */
-    class Island(val rock: WorldMesh, val leaves: WorldMesh, val falls: List<Fall>, val centreX: Float, val centreZ: Float, val stone: Int, val foot: FloatArray)
+    class Island(val rock: WorldMesh, val leaves: WorldMesh, val falls: List<Fall>, val centreX: Float, val centreZ: Float, val stone: Int, val foot: FloatArray) {
+        /**
+         * The same island under ground that is not level (1423): its top goes with the lawn, its keels hang where they hung,
+         * and between them the stone is drawn out or pressed together. [cx], [cz]: where its middle is in the world.
+         */
+        fun bent(terrain: Terrain, cx: Double, cz: Double): Island {
+            fun by(x: Float, y: Float, z: Float) = (terrain.at(x + cx, z + cz) * ramp(-DRAWN, -0.5f, y)).toFloat()
+            fun bent(m: WorldMesh): WorldMesh {
+                val p = m.positions.copyOf(); val n = m.normals.copyOf()
+                for (v in 0 until m.vertexCount) {
+                    val i = v * 3
+                    p[i + 1] += by(p[i], p[i + 1], p[i + 2])
+                    if (m.positions[i + 1] < -DRAWN) continue
+                    val lean = ramp(-DRAWN, -0.5f, m.positions[i + 1])
+                    val x = p[i] + cx; val z = p[i + 2] + cz
+                    val nx = n[i] - (terrain.slopeX(x, z) * lean).toFloat() * n[i + 1]; val nz = n[i + 2] - (terrain.slopeZ(x, z) * lean).toFloat() * n[i + 1]
+                    val l = sqrt(nx * nx + n[i + 1] * n[i + 1] + nz * nz).coerceAtLeast(1e-6f)
+                    n[i] = nx / l; n[i + 1] /= l; n[i + 2] = nz / l
+                }
+                return WorldMesh(p, n, m.colours, m.places, m.decks, m.indices)
+            }
+            return Island(bent(rock), bent(leaves), falls.map { f ->
+                Fall(FloatArray(f.path.size) { i -> f.path[i] + if (i % 3 == 1) by(f.path[i - 1], f.path[i], f.path[i + 1]) else 0f }, f.half, f.outX, f.outZ, f.seed)
+            }, centreX, centreZ, stone, foot)
+        }
+    }
+
+    /** Down to here, metres, the stone gives way to the lie of the land on it. */
+    private const val DRAWN = 15f
 
     /**
      * One waterfall: the points its middle runs through (from the spring to the cloud, metres, local to the lawn), its

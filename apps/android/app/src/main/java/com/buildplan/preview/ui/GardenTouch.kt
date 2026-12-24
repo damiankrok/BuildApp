@@ -78,12 +78,12 @@ internal class GardenView(model: PreviewViewModel, val ground: PlantGround, priv
     }
 
     fun plant(p: Offset, plants: List<Plant>, reach: Float): PlantHit? = GardenPick.at(p, plants, reach,
-        { x, y, z -> projection.project<Offset?>(Vec3(ground.centreX + x, ground.groundY + y, ground.centreZ + z), { null }) { a, b -> Offset(a, b) } },
-        { GardenPick.behind(eye, Vec3(ground.centreX + it.x, ground.groundY + it.height * 0.6, ground.centreZ + it.z), walls) })
+        { x, y, z -> projection.project<Offset?>(ground.terrain.lift(Vec3(ground.centreX + x, ground.groundY + y, ground.centreZ + z)), { null }) { a, b -> Offset(a, b) } },
+        { GardenPick.behind(eye, ground.terrain.lift(Vec3(ground.centreX + it.x, ground.groundY + it.height * 0.6, ground.centreZ + it.z)), walls) })
 
     /** The place in the garden under a point of the screen, at a height above the lawn. */
     fun place(p: Offset, height: Double = 0.0): Vec3? =
-        projection.onPlane(p.x, p.y, ground.groundY + height)?.let { Vec3(it.x - ground.centreX, height, it.z - ground.centreZ) }
+        projection.onGround(p.x, p.y, ground.scenery, height)?.let { Vec3(it.x - ground.centreX, height, it.z - ground.centreZ) }
 
     /** Lawn, or something growing on it: a hold here opens the garden. */
     fun garden(p: Offset, plants: List<Plant>, reach: Float): Boolean =

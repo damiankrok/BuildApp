@@ -78,7 +78,7 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
     fun placeGate(u: Float, out: FloatArray) {
         if (folds) {
             out[5] = 1f - FOLD * u
-            out[13] = (scenery.groundY * FOLD * u).toFloat()
+            out[13] = ((scenery.groundY + gateLift) * FOLD * u).toFloat()
             return
         }
         if (!spec.round) {
@@ -100,6 +100,45 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
         out[14] = (z*(1-cs) - x*sn/ratio).toFloat()
     }
     private var slideAngle = 0.0
+
+    /** How much higher or lower the gate's leaf and the wicket's stand than on level ground. */
+    private var gateLift = 0.0
+
+    /**
+     * The fence and the paving were laid out on the level: here they are carried to the ground as it lies (1423). A post
+     * goes up and down whole and stays upright, a bay runs straight from post to post, paving bends with the ground, and a
+     * leaf stands level at the height of its opening.
+     */
+    private fun bend(terrain: Terrain) {
+        fun high(p: Vec3) = terrain.at(p.x, p.z)
+        fun carry(points: ArrayList<Vec3>, steps: ArrayList<FenceBuild.Section>, by: (FenceBuild.Section) -> (Vec3) -> Double) {
+            var at = 0
+            for ((n, s) in steps.withIndex()) {
+                val lift = by(s)
+                while (at < s.end) { points[at] = points[at].let { it + up * lift(it) }; at++ }
+                steps[n] = FenceBuild.Section(s.end, s.foot + up * lift(s.foot), s.kind, s.index)
+            }
+        }
+        val heights = posts.map(::high)
+        fun bay(s: FenceBuild.Section): (Vec3) -> Double {
+            if (s.kind == FenceBuild.Kind.POST) { val h = high(s.foot); return { h } }
+            val a = posts[s.index]; val b = posts[(s.index + 1) % posts.size]
+            val run = Vec3(b.x - a.x, 0.0, b.z - a.z)
+            if (run.length > 3.2) return ::high
+            val from = heights[s.index]; val to = heights[(s.index + 1) % posts.size]
+            return { p -> from + (to - from) * (((p.x - a.x) * run.x + (p.z - a.z) * run.z) / (run dot run)).coerceIn(-0.05, 1.05) }
+        }
+        carry(panels, panelSteps, ::bay)
+        carry(caps, capSteps, ::bay)
+        carry(paving, driveSteps) { ::high }
+        carry(inlays, inlaySteps) { ::high }
+        fun whole(leaf: List<Vec3>) = if (leaf.isEmpty()) 0.0 else high(Vec3((leaf.minOf { it.x } + leaf.maxOf { it.x }) / 2, 0.0, (leaf.minOf { it.z } + leaf.maxOf { it.z }) / 2))
+        gateLift = whole(gate)
+        val wicketLift = whole(wicket)
+        carry(gate, gateSteps) { { gateLift } }
+        carry(wicket, wicketSteps) { { wicketLift } }
+        for (i in posts.indices) posts[i] = posts[i] + up * heights[i]
+    }
 
     /** The wicket turns on its post, always into the plot: over the lawn, never over the rim of the island. */
     fun placeWicket(u: Float, out: FloatArray) {
@@ -159,6 +198,7 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
         fun build(scene: ModelScene, spec: Plot, base: Scenery? = Scenery.of(scene, spec), saved: PlantBed? = null): Garden? {
             val result = Garden(spec, base ?: return null, ExteriorLighting.of(scene, base))
             result.layout(scene)
+            result.bend(base.terrain)
             // The longest of all that follows, and it reads only what stands by now: done beside the rest.
             val land = aside { GroundMap(scene, spec, base, result.posts, result.swing) }
             result.ground = PlantGround(scene, result)
@@ -169,7 +209,7 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
             result.scenery.items.forEach { item -> item.meshes.forEach { it.tangents } }
             result.site = BuildSite.of(scene, spec, base)
             result.postField = PostField(spec, result.scenery.centreX, result.scenery.centreZ, result.posts)
-            result.land = land.result().also { result.fringe = Turf.fringe(it, base.groundY) }
+            result.land = land.result().also { result.fringe = Turf.fringe(it, base.groundY, base.terrain) }
             return result
         }
 

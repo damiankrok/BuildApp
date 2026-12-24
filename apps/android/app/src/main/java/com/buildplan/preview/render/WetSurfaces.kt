@@ -41,6 +41,9 @@ internal class WetSurfaces(private val engine: Engine, private val opaque: List<
     private var estate: GardenRenderer? = null
     private var making: Later<PuddleMap>? = null
     private var mapOf: Garden? = null
+    /** Which rain this is: each leaves its puddles elsewhere. */
+    private var rain = 1 + (System.currentTimeMillis() / 1000 % 9000).toInt()
+    private var drew = false
     private var basin: Texture? = null
     private var plan: PuddleMap? = null
     /** Everything water can stand on: the paved terraces, the lawn, the path, the drive and the building plot. */
@@ -137,10 +140,15 @@ internal class WetSurfaces(private val engine: Engine, private val opaque: List<
             if (fresh) plan?.let(::pour) else plan = null
             fresh = false
         }
-        if (garden != null && garden !== mapOf) {
+        // Dry again: the next rain finds other hollows, and their picture is ready before it falls.
+        if (amount > 0.2f) drew = true
+        val anew = drew && amount == 0f
+        if (anew) { drew = false; rain++ }
+        if (garden != null && (garden !== mapOf || anew)) {
             mapOf = garden
             making?.drop()
-            making = Later { PuddleMap(scene, garden.spec, garden.scenery) { part ->
+            val number = rain
+            making = Later { PuddleMap(scene, garden.spec, garden.scenery, number) { part ->
                 PresentationMode.CINEMATIC.appearanceOf(RenderStyle.CONSTRUCTION, part, part.materialId?.let(scene.materials::get), scene.styling)
                     .let { 0.3f * it.red + 0.6f * it.green + 0.1f * it.blue }
             } }

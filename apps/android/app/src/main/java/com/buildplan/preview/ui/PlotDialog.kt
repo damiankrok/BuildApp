@@ -126,7 +126,7 @@ internal fun Modifier.holdHouse(model: PreviewViewModel, scene: ModelScene, enab
             val lot = if (plot) model.garden else null
             val ground = lot?.let {
                 val sc = lot.scenery
-                val rim = FencePreview(lot.spec, Vec3(sc.centreX, sc.groundY, sc.centreZ))
+                val rim = FencePreview(lot.spec, Vec3(sc.centreX, sc.groundY, sc.centreZ), lie = com.buildplan.preview.presentation.Terrain.Form(com.buildplan.preview.presentation.Terrain.bed(scene), lot.spec, com.buildplan.preview.presentation.FenceWays.of(scene, lot.spec)))
                 val projection = SceneProjection(model.camera, model.poseAt(System.currentTimeMillis()),
                     size.width, size.height, model.contentInsets)
                 rim.touching(first.position, projection, 30.dp.toPx())?.let { HeldGround.Fence(it) } ?: run {
@@ -153,10 +153,10 @@ internal fun BoxScope.PlotEditor(model: PreviewViewModel, scene: ModelScene, ins
     val garden = model.garden ?: return
     val origin = remember(scene) { with(garden.scenery) { Vec3(centreX,groundY,centreZ) } }
     val draft = session.draft
-    val preview = remember(draft) { FencePreview(draft, origin, session.ways(draft)) }
+    val preview = remember(draft) { session.ways(draft).let { FencePreview(draft, origin, it, session.form(draft)) } }
     androidx.activity.compose.BackHandler { if (session.typing != null) session.typeInto(null) else model.endPlot() }
     // While a number is typed the plot stays as it was framed; turned by hand, the camera is the owner's.
-    LaunchedEffect(session.settled, insets, session.typing == null) { if (insets.bottom > 0 && session.typing == null) model.framePlot(session.settled, insets) }
+    LaunchedEffect(session.settled, insets, session.typing == null, session.shaping) { if (insets.bottom > 0 && session.typing == null) model.framePlot(session.settled, insets, session.shaping) }
     // The finger moves lines only. Lawn, fence and island are rebuilt once it lifts, off this thread.
     LaunchedEffect(session.settled) { model.landscape(session.settled) }
     PlotOverlay(session, preview, { model.contentInsets }, model::outlineEye) { w, h -> model.statisticsProjection(w, h) }
@@ -170,6 +170,11 @@ private fun handleName(plot: Plot, h: PlotHandle): String = when (h.kind) {
     PlotHandle.Kind.SIDE -> if (plot.round) stringArrayResource(R.array.plot_edges)[h.index] else stringResource(R.string.plot_side_name, h.index + 1, (h.index + 1) % plot.corners.size + 1)
     PlotHandle.Kind.GATE -> stringResource(R.string.plot_gate)
     PlotHandle.Kind.WICKET -> stringResource(R.string.plot_wicket)
+    PlotHandle.Kind.KNOT -> stringResource(if (plot.round) R.string.plot_place_name else R.string.plot_corner_name, h.index + 1)
+    PlotHandle.Kind.BANK -> stringResource(if (plot.round) R.string.plot_places_name else R.string.plot_side_name, h.index + 1, (h.index + 1) % plot.knots.size + 1)
+    PlotHandle.Kind.FAR -> stringResource(R.string.plot_far_name, "${h.index + 1}")
+    PlotHandle.Kind.SHORE -> stringResource(R.string.plot_far_name, "${h.index + 1}–${(h.index + 1) % plot.knots.size + 1}")
+    PlotHandle.Kind.HUMP -> stringResource(R.string.plot_hump_name, h.index + 1)
 }
 
 @Composable
@@ -185,12 +190,13 @@ internal fun PlotOverlay(session: PlotSession, preview: FencePreview, free: () -
     val sign = stringResource(R.string.plot_typed_sign)
     val words = session.handles(plot).mapNotNull { h ->
         val n = session.numberOf(h) ?: return@mapNotNull null
-        if (h.kind != PlotHandle.Kind.SIDE && h != chosen) return@mapNotNull null
         val v = session.value(n, plot) ?: return@mapNotNull null
-        h to (if (session.isTyped(n)) "$sign " else "") + stringResource(if (n is PlotNumber.Angle) R.string.plot_degrees else R.string.plot_metres, v)
+        // Of the heights those are written that are not nothing.
+        if (h.kind != PlotHandle.Kind.SIDE && h != chosen && !(h.rises && h.kind != PlotHandle.Kind.BANK && h.kind != PlotHandle.Kind.SHORE && abs(v) > 0.005)) return@mapNotNull null
+        h to if (h.rises && abs(v) >= 0.005) stringResource(R.string.plot_height, v) else (if (session.isTyped(n)) "$sign " else "") + stringResource(if (n is PlotNumber.Angle) R.string.plot_degrees else R.string.plot_metres, v)
     }.toMap()
     val measuredWords = remember(words, style, density) { words.mapValues { measurer.measure(it.value, style, maxLines = 1) } }
-    val numbers = remember(plot.sides, style, density) { List(if (plot.round) 0 else plot.corners.size) { measurer.measure("${it + 1}", style.copy(fontSize = 12.sp, color = Color(0xff122935)), maxLines = 1) } }
+    val numbers = remember(plot.sides, style, density) { List(plot.knots.size) { measurer.measure("${it + 1}", style.copy(fontSize = 12.sp, color = Color(0xff122935)), maxLines = 1) } }
     val typing = session.typing as? PlotNumber.Diagonal
     val paint = remember { GizmoPaint() }
 
@@ -207,6 +213,7 @@ internal fun PlotOverlay(session: PlotSession, preview: FencePreview, free: () -
             drawLine(color,u,v,width,StrokeCap.Round,effect)
         }
         val posts = preview.posts
+        if (session.shaping) for (line in preview.net) for (i in 1 until line.size) stroke(line[i - 1], line[i], 1.1.dp.toPx(), mint.copy(alpha = 0.42f))
         for (i in posts.indices) {
             val a = posts[i]
             val b = posts[(i+1)%posts.size]
@@ -226,7 +233,7 @@ internal fun PlotOverlay(session: PlotSession, preview: FencePreview, free: () -
         val dash = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 5.dp.toPx()))
         for (m in session.marks) {
             val v = (m.b - m.a).normalized()
-            val a = preview.origin + rail + m.a; val b = preview.origin + rail + m.b
+            val a = preview.on(m.a) + rail; val b = preview.on(m.b) + rail
             when (m.kind) {
                 PlotSnap.Kind.EQUAL -> {
                     val c = (a + b) * 0.5; val across = Vec3(-v.z, 0.0, v.x)
@@ -241,11 +248,11 @@ internal fun PlotOverlay(session: PlotSession, preview: FencePreview, free: () -
         }
         val squares = session.marks.filter { it.kind == PlotSnap.Kind.SQUARE }
         for ((x, y) in squares.zipWithNext()) if ((x.a - y.a).length < 1e-6) {
-            val c = preview.origin + rail + x.a; val u = (x.b - x.a).normalized() * 0.7; val v = (y.b - y.a).normalized() * 0.7
+            val c = preview.on(x.a) + rail; val u = (x.b - x.a).normalized() * 0.7; val v = (y.b - y.a).normalized() * 0.7
             stroke(c + u, c + u + v, 1.6.dp.toPx(), amber); stroke(c + v, c + u + v, 1.6.dp.toPx(), amber)
         }
         if (typing != null && !plot.round && maxOf(typing.a, typing.b) < plot.corners.size)
-            stroke(preview.origin + rail + plot.corner(typing.a), preview.origin + rail + plot.corner(typing.b), 1.6.dp.toPx(), amber, dash)
+            stroke(preview.on(plot.corner(typing.a)) + rail, preview.on(plot.corner(typing.b)) + rail, 1.6.dp.toPx(), amber, dash)
 
         val spots = preview.spots(session, proj, PlotStage.window(size.width.roundToInt(), size.height.roundToInt(), insets, 0f), gap)
         // Past its limit a handle gives a little under the finger, ever less, and goes no further.
@@ -263,12 +270,12 @@ internal fun PlotOverlay(session: PlotSession, preview: FencePreview, free: () -
                 val along = preview.line(s.handle)
                 when (s.handle.kind) {
                     // A knob on its own post.
-                    PlotHandle.Kind.CORNER -> proj.screen(at)?.let { p ->
+                    PlotHandle.Kind.CORNER, PlotHandle.Kind.KNOT, PlotHandle.Kind.FAR, PlotHandle.Kind.HUMP -> proj.screen(at)?.let { p ->
                         ball(p, 11.dp.toPx(), colour, 1f)
-                        numbers.getOrNull(s.handle.index)?.let { drawText(it, topLeft = p - Offset(it.size.width / 2f, it.size.height / 2f)) }
+                        if (s.handle.kind != PlotHandle.Kind.HUMP) numbers.getOrNull(s.handle.index)?.let { drawText(it, topLeft = p - Offset(it.size.width / 2f, it.size.height / 2f)) }
                     }
                     // A bar that lies on the fence.
-                    PlotHandle.Kind.SIDE -> rod(proj, eye, at - along * (19 * unit), at + along * (19 * unit), along, 4.6 * unit, colour, 1f)
+                    PlotHandle.Kind.SIDE, PlotHandle.Kind.BANK, PlotHandle.Kind.SHORE -> rod(proj, eye, at - along * (19 * unit), at + along * (19 * unit), along, 4.6 * unit, colour, 1f)
                     // A leaf that stands in its opening.
                     PlotHandle.Kind.GATE, PlotHandle.Kind.WICKET -> {
                         val wide = (if (s.handle.kind == PlotHandle.Kind.GATE) 17 else 10) * unit
@@ -318,6 +325,7 @@ internal fun BoxScope.PlotPanel(session: PlotSession, onSnap: (Boolean) -> Unit,
             if (typing != null) PlotKeys(session, typing)
             else Column(Modifier.fillMaxWidth().heightIn(max = (windowHeight * 0.55f).coerceAtLeast(200.dp)).padding(horizontal = 14.dp, vertical = 8.dp)) {
                 PlotHead(session, onSnap)
+                LandSwitch(session)
                 // Only the middle scrolls in a low window: the way out and the way to save are always there.
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                     Text(stringResource(session.notice ?: hint(session)), Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
@@ -345,6 +353,7 @@ internal fun BoxScope.PlotPanel(session: PlotSession, onSnap: (Boolean) -> Unit,
 }
 
 private fun hint(session: PlotSession) = when {
+    session.shaping -> R.string.plot_hint_land
     session.draft.round -> R.string.plot_hint_oval
     session.chosen.kind == PlotHandle.Kind.GATE || session.chosen.kind == PlotHandle.Kind.WICKET -> R.string.plot_hint_gate
     else -> R.string.plot_hint
@@ -362,6 +371,21 @@ private fun PlotHead(session: PlotSession, onSnap: (Boolean) -> Unit) {
                 style = MaterialTheme.typography.bodyMedium, color = glassInk(), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         com.buildplan.preview.ui.edit.MagnetSwitch(session.snapping) { onSnap(it) }
+    }
+}
+
+/** What the hands are on: the line of the fence, or how the ground lies. */
+@Composable
+private fun LandSwitch(session: PlotSession) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(RoundedCornerShape(15.dp)).background(glassFill()), verticalAlignment = Alignment.CenterVertically) {
+        for (land in listOf(false, true)) {
+            val on = session.shaping == land
+            Box(Modifier.weight(1f).heightIn(min = Sizes.touch).padding(3.dp).clip(RoundedCornerShape(12.dp)).background(if (on) glassAction() else Color.Transparent)
+                .clickable(role = Role.Tab) { session.shapeLand(land) }.semantics { selected = on }, contentAlignment = Alignment.Center) {
+                Text(stringResource(if (land) R.string.plot_mode_land else R.string.plot_mode_shape), color = if (on) glassOnAction() else glassInk(),
+                    style = MaterialTheme.typography.labelLarge, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
     }
 }
 
@@ -390,6 +414,16 @@ private fun ChosenRow(session: PlotSession) {
                 val side = (if (gate) session.ways().gate else session.ways().wicket)?.side ?: 0
                 if (!draft.round) NumberChip(session, PlotNumber.Place(gate), stringResource(R.string.plot_from_corner, side + 1))
                 ActionChip(stringResource(if (gate) R.string.plot_gate_ahead else R.string.plot_wicket_ahead), enabled = (if (gate) draft.gate else draft.wicket) != null) { session.ahead(gate) }
+            }
+            else -> {
+                ActionChip(stringResource(R.string.plot_lower)) { session.raise(h, -0.25) }
+                ActionChip(stringResource(R.string.plot_raise)) { session.raise(h, 0.25) }
+                ActionChip(stringResource(if (h.kind == PlotHandle.Kind.HUMP) R.string.plot_hump_remove else R.string.plot_flatten),
+                    enabled = h.kind == PlotHandle.Kind.HUMP || abs(session.height(h) ?: 0.0) > 0.005) { session.flatten(h) }
+                NumberChip(session, PlotNumber.Beyond, stringResource(R.string.plot_beyond))
+                ActionChip(stringResource(R.string.plot_beyond_less), enabled = draft.relief.beyond > 0) { session.widen(draft.relief.beyond - 1) }
+                ActionChip(stringResource(R.string.plot_beyond_more), enabled = draft.relief.beyond < com.buildplan.preview.presentation.Relief.FURTHEST) { session.widen(draft.relief.beyond + 1) }
+                if (!draft.relief.level) ActionChip(stringResource(R.string.plot_flatten_all)) { session.flattenAll() }
             }
         }
     }
@@ -436,7 +470,8 @@ private fun HandleRow(session: PlotSession) {
             val actions = when (h.kind) {
                 PlotHandle.Kind.CORNER -> listOf(steps[0] to Vec3(-0.5, 0.0, 0.0), steps[1] to Vec3(0.5, 0.0, 0.0), steps[2] to Vec3(0.0, 0.0, -0.5), steps[3] to Vec3(0.0, 0.0, 0.5))
                 PlotHandle.Kind.SIDE -> listOf(steps[4] to Vec3(0.5, 0.0, 0.0), steps[5] to Vec3(-0.5, 0.0, 0.0))
-                else -> listOf(steps[6] to Vec3(0.5, 0.0, 0.0), steps[7] to Vec3(-0.5, 0.0, 0.0))
+                PlotHandle.Kind.GATE, PlotHandle.Kind.WICKET -> listOf(steps[6] to Vec3(0.5, 0.0, 0.0), steps[7] to Vec3(-0.5, 0.0, 0.0))
+                else -> listOf(steps[8] to Vec3(0.0, 0.25, 0.0), steps[9] to Vec3(0.0, -0.25, 0.0))
             }
             TextButton(onClick = { session.choose(h) }, modifier = Modifier.heightIn(min = Sizes.touch).widthIn(min = Sizes.touch).bringIntoViewRequester(seen).semantics {
                 selected = active
@@ -448,11 +483,12 @@ private fun HandleRow(session: PlotSession) {
                     else -> emptyList()
                 }
             }) {
-                Text(when { h.kind == PlotHandle.Kind.CORNER -> "${h.index + 1}"; h.kind == PlotHandle.Kind.SIDE && !draft.round -> "${h.index + 1}–${(h.index + 1) % draft.corners.size + 1}"; else -> name },
+                Text(when { h.kind == PlotHandle.Kind.CORNER || h.kind == PlotHandle.Kind.KNOT -> "${h.index + 1}"; h.kind == PlotHandle.Kind.BANK -> "${h.index + 1}–${(h.index + 1) % draft.knots.size + 1}"; h.kind == PlotHandle.Kind.SIDE && !draft.round -> "${h.index + 1}–${(h.index + 1) % draft.corners.size + 1}"; else -> name },
                     color = if (active) glassAccent() else glassInk(), fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                     textDecoration = if (active) TextDecoration.Underline else null, maxLines = 1)
             }
         }
+        if (session.shaping) return@Row
         Spacer(Modifier.width(10.dp))
         shapes.forEachIndexed { i, name ->
             val shape = PlotShape.entries[i]
@@ -476,6 +512,7 @@ private fun PlotKeys(session: PlotSession, n: PlotNumber) {
         is PlotNumber.Diagonal -> stringResource(R.string.plot_diagonal, n.a + 1, n.b + 1)
         is PlotNumber.Place -> stringResource(if (n.gate) R.string.plot_gate else R.string.plot_wicket) + ": " +
             stringResource(R.string.plot_from_corner, ((if (n.gate) session.ways().gate else session.ways().wicket)?.side ?: 0) + 1)
+        is PlotNumber.Beyond, is PlotNumber.Height -> stringResource(R.string.plot_beyond)
     }
     val aids = rememberKeyAids()
     // The pad writes into a text the desk owns; of the cost it was made for only that text is used here.

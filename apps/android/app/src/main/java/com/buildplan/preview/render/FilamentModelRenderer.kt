@@ -1109,7 +1109,7 @@ class FilamentModelRenderer(
      * the animations off, [waiting] while the house is still making its entrance. True when a frame is needed: never
      * while the weather and the house rest.
      */
-    internal fun setSnow(nowMs: Long, instant: Boolean, waiting: Boolean): Boolean {
+    internal fun setSnow(nowMs: Long, instant: Boolean, waiting: Boolean, clockMs: Long): Boolean {
         val state = currentState ?: return false
         val scene = uploadedScene ?: return false
         val lies = state.weather.cover
@@ -1127,7 +1127,8 @@ class FilamentModelRenderer(
         val at = siteNow
         val moving = waiting || away.isNotEmpty() || at != null && (at.at != kotlin.math.floor(at.at) || at.lawn != 0f && at.lawn != 1f)
         val changed = snow.update(snowOn(state, scene, lot?.garden, at), moving, view, lies, lot?.pools,
-            com.buildplan.preview.presentation.SnowLook.of(state.weather), wet.amount, nowMs, instant)
+            com.buildplan.preview.presentation.SnowLook.of(state.weather), wet.amount, nowMs, instant, clockMs, if (state.weather.falls == com.buildplan.preview.presentation.Falling.SNOW) state.weather.fall else 0f)
+        if (drawn && snow.depth > 0f) { bursts.lit(worldLight); snow.sweep?.let(bursts::prepare) }
         val depth = if (drawn) com.buildplan.preview.presentation.SnowLook.sunk(snow.depth, wet.amount) else 0f
         val now = kotlin.math.round(com.buildplan.preview.presentation.SnowShown.whiteness(depth) * 32f) / 32f
         if (now != white) {
@@ -1356,7 +1357,38 @@ class FilamentModelRenderer(
 
     /** The roofs that carry a covering in the look shown: the roofs a build can be played on. */
     /** The terraces whose boards or slabs may answer a touch with a wave: in every look, but not from under the snow. */
-    fun wavingDeckIds(): Set<String> = if (snow.depth > 0.01f) emptySet() else model?.deckIds ?: emptySet()
+    fun wavingDeckIds(): Set<String> {
+        val all = model?.deckIds ?: return emptySet()
+        if (snow.depth <= 0.01f) return all
+        // Under snow only those whose wave clears them.
+        val map = snow.sweep ?: return emptySet()
+        if (deckedFor !== map) { deckedFor = map; decked = all.filterTo(HashSet()) { id -> map.regions.any { it.id == id } } }
+        return decked
+    }
+    private var deckedFor: com.buildplan.preview.presentation.SnowSweep? = null
+    private var decked: Set<String> = emptySet()
+
+    /** What a touch on terrace [id], or on the open plot at ([x], [z]), clears of snow; null where there is nothing to clear. */
+    internal fun clearable(id: String?, x: Double, z: Double): com.buildplan.preview.presentation.SnowSweep.Region? {
+        val state = currentState ?: return null
+        if (snow.depth <= 0.004f || state.presentation != PresentationMode.CINEMATIC || state.isIsolating) return null
+        val map = snow.sweep ?: return null
+        return if (id != null) map.regions.firstOrNull { it.id == id } else if (gardenShown) map.regionAt(x, z) else null
+    }
+
+    /** Clear [place]: its snow runs off before a front that sets off at [now] of the frame clock. */
+    internal fun clear(place: com.buildplan.preview.presentation.SnowSweep.Region, now: Long, atOnce: Boolean): Boolean {
+        if (!snow.clear(place, now, atOnce)) return false
+        cleared = place
+        val dose = currentState?.weather?.let { com.buildplan.preview.presentation.RoofBurst.dose(it, wet.amount, true, snow.depth) }
+        if (!atOnce && dose != null && dose.snow) bursts.clear(place.id, now, dose, snow.depth, now)
+        return true
+    }
+
+    private var cleared: com.buildplan.preview.presentation.SnowSweep.Region? = null
+
+    /** The place being cleared and how far its front has come, 0..1.3: for the ear. */
+    internal fun clearing(now: Long): Pair<com.buildplan.preview.presentation.SnowSweep.Region, Float>? = cleared?.let { r -> snow.clears(r, now)?.let { r to it } ?: null.also { cleared = null } }
 
     private var wavingDeck: String? = null
 

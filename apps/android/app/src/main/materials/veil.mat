@@ -109,7 +109,7 @@ fragment {
         float wisp = lumps(at) * 0.46 + lumps(b) * 0.30 + lumps(c) * 0.24;
         float edge = max(0.0, 1.0 - r2 * 1.05 - (0.5 - wisp) * 1.5 * r2);
         float density = edge * edge * smoothstep(0.26, 0.78, wisp) * smoothstep(0.0, 0.6, look.w);
-        float a = clamp(density * look.x * mix(0.80, 0.30, water), 0.0, 1.0);
+        float a = clamp(density * look.x * mix(1.10, 0.30, water), 0.0, 1.0);
         if (water < 0.5) {
             // And hundreds of specks too small to be pieces of their own.
             highp vec2 g = (TURN * q.xy) * 5.5 + q.w * 31.0;

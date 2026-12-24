@@ -27,7 +27,7 @@ internal object PlotHandles {
     /** What is meant by a touch at [p]: an arrow of the chosen handle, else the nearest handle, the chosen one and the corners a little before the rest. */
     fun grip(spots: List<HandleSpot>, arrows: List<PlotArrow>, p: Offset, chosen: PlotHandle, dp: Float): PlotGrip? {
         val spot = spots.map { it to (it.at - p).getDistance() / dp }.filter { it.second < 30 }
-            .minByOrNull { (s, d) -> d - when { s.handle == chosen -> 8f; s.handle.kind == PlotHandle.Kind.CORNER -> 5f; else -> 0f } }
+            .minByOrNull { (s, d) -> d - when { s.handle == chosen -> 8f; s.handle.kind == PlotHandle.Kind.CORNER || s.handle.kind == PlotHandle.Kind.KNOT || s.handle.kind == PlotHandle.Kind.FAR -> 5f; else -> 0f } }
         if (spot != null && spot.second < 15) return PlotGrip(spot.first.handle, null)
         val arrow = arrows.map { it to HandleStage.beside(p, it.foot, it.head) / dp }.filter { it.second < 24 }.minByOrNull { it.second }
         return if (arrow != null && (spot == null || arrow.second < spot.second)) PlotGrip(arrow.first.handle, arrow.first.along) else spot?.let { PlotGrip(it.first.handle, null) }

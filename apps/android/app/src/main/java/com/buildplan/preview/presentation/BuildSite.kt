@@ -119,6 +119,17 @@ internal class BuildSite private constructor(
             }
         }
 
+        /** Laid out on the level, carried up and down with the ground. */
+        fun bend(terrain: Terrain) = apply {
+            for (v in 0 until size) {
+                val i = v * 3
+                val x = positions[i].toDouble(); val z = positions[i + 2].toDouble()
+                val n = terrain.lean(Vec3(normals[i].toDouble(), normals[i + 1].toDouble(), normals[i + 2].toDouble()), x, z)
+                positions[i + 1] = positions[i + 1] + terrain.at(x, z).toFloat()
+                normals[i] = n.x.toFloat(); normals[i + 1] = n.y.toFloat(); normals[i + 2] = n.z.toFloat()
+            }
+        }
+
         fun build(): Mesh? = if (indices.isEmpty()) null else
             Mesh(positions.toFloatArray(), normals.toFloatArray(), marks.toByteArray(), indices.toIntArray())
     }
@@ -212,14 +223,14 @@ internal class BuildSite private constructor(
             val trees = scenery.planting.plants.filter { it.kind.tree }.map { Vec3(it.x + cx, groundY, it.z + cz) }
             val drive = Plot.driveway(scene, plot)
             val piles = ArrayList<Pair<Vec3, Double>>()
-            val heap = heap(plot, cx, cz, groundY, piles) { x, z, r ->
+            val heap = heap(plot, cx, cz, groundY, piles, scenery.terrain) { x, z, r ->
                 mask.at(house, x, z) > r + WORKING_SPACE + 0.35 && within(x, z) > r + 0.35 && trees.none { hypot(it.x - x, it.z - z) < r + 0.7 } &&
                     (drive?.distanceTo(x, z) ?: 99.0) > r + 1.7 && (scenery.path?.distanceTo(x, z) ?: 99.0) > r + 0.8
             }
             scatter(ground, plot, cx, cz, groundY) { x, z -> mask.at(house, x, z) > WORKING_SPACE + 0.35 &&
                 // The drive may be paved long before the garden is made.
                 (drive?.distanceTo(x, z) ?: 99.0) > Plot.drivewayHalf(scene) + 0.2 && piles.none { hypot(it.first.x - x, it.first.z - z) < it.second } }
-            return BuildSite(requireNotNull(ground.build()), pit.build(), mouth.build(), heap, strips.build(), stems.build(), slab,
+            return BuildSite(requireNotNull(ground.bend(scenery.terrain).build()), pit.build(), mouth.build(), heap, strips.build(), stems.build(), slab,
                 groundY, floorY, footingTop, slabBottom, edges)
         }
 
@@ -286,22 +297,25 @@ internal class BuildSite private constructor(
         private fun earth(out: Builder, brow: Brow, at: Vec3) {
             val first = out.size
             // Rolling over it crumbles and is no longer trodden.
-            for ((k, row) in brow.rows.withIndex()) for ((i, p) in row.withIndex()) out.vertex(p + at, brow.facing[k][i], loose = min(0.7, k * 0.3), tone = 0.4 + 0.3 * PlanMask.lumps(p.x * 1.3, 4.0, p.z * 1.3))
-            for ((a, b, c) in brow.level) out.triangle(first + a, first + c, first + b)
+            // The level part is a net, so that it can be bent; its first points are the edge's.
+            for (p in brow.net.points) out.vertex(p + at, Vec3.UP, tone = 0.4 + 0.3 * PlanMask.lumps(p.x * 1.3, 4.0, p.z * 1.3))
+            val rolls = out.size
+            for ((k, row) in brow.rows.withIndex()) if (k > 0) for ((i, p) in row.withIndex()) out.vertex(p + at, brow.facing[k][i], loose = min(0.7, k * 0.3), tone = 0.4 + 0.3 * PlanMask.lumps(p.x * 1.3, 4.0, p.z * 1.3))
+            for ((a, b, c) in brow.net.faces) out.triangle(first + a, first + c, first + b)
             val n = brow.size
             for (k in 1 until brow.rows.size) for (i in 0 until n) {
                 val j = (i + 1) % n
-                val top = first + (k - 1) * n; val low = first + k * n
+                val top = if (k == 1) first else rolls + (k - 2) * n; val low = rolls + (k - 1) * n
                 out.triangle(top + i, top + j, low + i); out.triangle(top + j, low + j, low + i)
             }
             val fringe = out.size
             for (p in brow.rows.last()) out.vertex(p + at, Vec3(0.0, -1.0, 0.0), loose = 1.0, light = 0.2)
-            for (p in brow.ring) out.vertex(Vec3(p.x + at.x, at.y - UNDER, p.z + at.z), Vec3(0.0, -1.0, 0.0), loose = 1.0, light = 0.2)
+            for (p in brow.net.points) out.vertex(Vec3(p.x + at.x, at.y - UNDER, p.z + at.z), Vec3(0.0, -1.0, 0.0), loose = 1.0, light = 0.2)
             for (i in 0 until n) { val j = (i + 1) % n; out.triangle(fringe + i, fringe + j, fringe + n + i); out.triangle(fringe + j, fringe + n + j, fringe + n + i) }
-            for ((a, b, c) in brow.level) out.triangle(fringe + n + a, fringe + n + b, fringe + n + c)
+            for ((a, b, c) in brow.net.faces) out.triangle(fringe + n + a, fringe + n + b, fringe + n + c)
         }
 
-        private fun heap(plot: Plot, cx: Double, cz: Double, y: Double, piles: MutableList<Pair<Vec3, Double>>, free: (Double, Double, Double) -> Boolean): Mesh? {
+        private fun heap(plot: Plot, cx: Double, cz: Double, y: Double, piles: MutableList<Pair<Vec3, Double>>, terrain: Terrain, free: (Double, Double, Double) -> Boolean): Mesh? {
             val out = Builder()
             for (size in doubleArrayOf(2.7, 2.2, 1.7, 1.25)) {
                 if (piles.size == 2) break
@@ -320,7 +334,7 @@ internal class BuildSite private constructor(
                 piles += at to size
                 mound(out, at, size)
             }
-            return out.build()
+            return out.bend(terrain).build()
         }
 
         private fun mound(out: Builder, at: Vec3, size: Double) {

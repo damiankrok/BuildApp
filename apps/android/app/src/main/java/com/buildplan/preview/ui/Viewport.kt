@@ -216,7 +216,7 @@ fun Viewport(
             val planted = canvas.modelRenderer.setPlants(model.plants, model.gardenEditing, model.gardenSession?.chosen, model.gardenSession?.held,
                 if (ambientDue) model.sceneryClockMs() else null, nowMs, model.reducedMotion)
             // While the plot is being drawn anew under a finger, or the house waits for its entrance, no snow is made for it.
-            val snowing = canvas.modelRenderer.setSnow(nowMs, model.reducedMotion, waiting = model.isWarming || model.isEntering)
+            val snowing = canvas.modelRenderer.setSnow(nowMs, model.reducedMotion, waiting = model.isWarming || model.isEntering, clockMs = model.waveTime)
             val services = canvas.modelRenderer.setServiceLevel(model.updateExposedStorey())
             val openness = model.opennessAt(nowMs)
             val opened = canvas.modelRenderer.setOpenings(openness)
@@ -462,11 +462,13 @@ private fun pickAt(canvas: FilamentCanvas, model: PreviewViewModel, x: Float, y:
                 canvas.view.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK)
             }
             is PickOutcome.Hit -> {
+                clearSnow(canvas, model, outcome.objectId, x, y)
                 model.onTapAt(outcome.objectId, x, y, System.currentTimeMillis())
                 // v3.56.0: the house is touched, and the hand feels it (the system's own setting decides whether it buzzes)
                 canvas.view.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK)
             }
             PickOutcome.Empty -> {
+                if (clearSnow(canvas, model, null, x, y)) canvas.view.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK)
                 model.onTapAt(null, x, y, System.currentTimeMillis())
                 // A double tap beside the house is "Dopasuj" (round D): the quickest way back when lost.
                 if (double) model.fitOrHome(System.currentTimeMillis())
@@ -474,6 +476,18 @@ private fun pickAt(canvas: FilamentCanvas, model: PreviewViewModel, x: Float, y:
             PickOutcome.Unchanged -> Unit
         }
     }
+}
+
+/** OWNER (1422): a touch on a terrace, the path or the drive under snow clears it. */
+private fun clearSnow(canvas: FilamentCanvas, model: PreviewViewModel, id: String?, x: Float, y: Float): Boolean {
+    if (model.isEntering) return false
+    val at = if (id != null) null else com.buildplan.preview.camera.SceneProjection(model.camera, model.pose, model.viewportWidthPx, model.viewportHeightPx, model.contentInsets)
+        .onGround(x, y, model.garden?.scenery ?: return false) ?: return false
+    val renderer = canvas.modelRenderer
+    val place = renderer.clearable(id, at?.x ?: 0.0, at?.z ?: 0.0) ?: return false
+    if (!renderer.clear(place, model.waveTime, model.reducedMotion)) return false
+    canvas.requestRender()
+    return true
 }
 
 /**

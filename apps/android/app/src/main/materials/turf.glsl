@@ -16,12 +16,6 @@
     }
     vec3 greens(float thirst) { return mix(vec3(0.82, 0.92, 0.88), vec3(1.18, 1.08, 0.90), thirst); }
 
-    /** How much lighter the grass is for the way it was mown, seen from here. */
-    float mown(highp vec2 g, float patchy, float vast, vec3 eye) {
-        float row = sin((g.x * 0.94 + g.y * 0.34 + 0.22 * (patchy - 0.5) + 0.8 * vast) * 5.7);
-        return 0.135 * row / sqrt(row * row + 0.22) * dot(normalize(eye.xz + 1e-4), vec2(-0.34, 0.94));
-    }
-
     /** Grass is half clear: against the sun it glows yellow, with the sun behind the eye it is full and even, across it is deepest. */
     vec3 against(vec3 eye, float high) {
         float flatly = 1.0 - clamp(abs(eye.y), 0.0, 1.0);

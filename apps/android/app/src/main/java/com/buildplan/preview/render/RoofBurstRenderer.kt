@@ -5,6 +5,7 @@ import com.buildplan.preview.presentation.RoofBurst
 import com.buildplan.preview.presentation.RoofCoverBatch
 import com.buildplan.preview.presentation.RoofRipple
 import com.buildplan.preview.presentation.RoofWaves
+import com.buildplan.preview.presentation.SnowSweep
 import com.buildplan.preview.presentation.WorldLight
 import com.buildplan.preview.scene.ModelScene
 import com.google.android.filament.Engine
@@ -42,7 +43,8 @@ internal class RoofBurstRenderer(private val engine: Engine, private val scene: 
                 .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, of.vertices, of.indices, 0, b.cloud.indexCount)
                 .material(0, instance).build(engine, entity)
             instance.setParameter("wind", b.wind.x.toFloat(), b.wind.y.toFloat(), b.wind.z.toFloat())
-            if (b.cloud.kind != RoofBurst.Kind.CHUNKS) instance.setParameter("ground", groundY)
+            // What goes over the rim falls on past the lawn.
+            if (b.cloud.kind != RoofBurst.Kind.CHUNKS) instance.setParameter("ground", if (key.roof == SnowSweep.DRIVE) groundY - 60f else groundY)
         }
 
         fun launch(wave: BurstWaves.Wave, dose: RoofBurst.Dose, depthM: Float, light: WorldLight, now: Long) {
@@ -114,9 +116,11 @@ internal class RoofBurstRenderer(private val engine: Engine, private val scene: 
     private fun buffers(key: Key): List<Buffers>? {
         made[key]?.let { return it }
         val scene = model ?: return null
-        val tiles = covers[key.roof] ?: return null
+        val place = places[key.roof]
+        val tiles = covers[key.roof]
+        if (place == null && tiles == null) return null
         val ground = groundY.toDouble()
-        val ready = making.getOrPut(key) { Later { RoofBurst.of(scene, key.roof, tiles, ground, key.snow) } }.get() ?: return null
+        val ready = making.getOrPut(key) { Later { place?.lumps() ?: RoofBurst.of(scene, key.roof, requireNotNull(tiles), ground, key.snow) } }.get() ?: return null
         making.remove(key)
         return ready.filter { it.cloud.count > 0 }.map { b ->
             val c = b.cloud
@@ -134,6 +138,33 @@ internal class RoofBurstRenderer(private val engine: Engine, private val scene: 
             Buffers(b, vb, ib)
         }.also { made[key] = it }
     }
+
+    private var places: Map<String, SnowSweep.Region> = emptyMap()
+    private var placesOf: SnowSweep? = null
+
+    /** The places of the plot that a touch clears: what they throw is worked out while the snow lies, not when it is asked for. */
+    fun prepare(sweep: SnowSweep) {
+        if (sweep !== placesOf) {
+            for (id in places.keys) {
+                val key = Key(id, true)
+                making.remove(key)?.drop()
+                for (d in draws.filter { it.key == key }) { d.destroy(); draws.remove(d) }
+                for (b in made.remove(key).orEmpty()) { engine.destroyVertexBuffer(b.vertices); engine.destroyIndexBuffer(b.indices) }
+            }
+            placesOf = sweep
+            places = sweep.regions.associateBy { it.id }
+        }
+        for (id in places.keys) buffers(Key(id, true))
+    }
+
+    /** The front sets off over place [id] at [startMs] of the frame clock. */
+    fun clear(id: String, startMs: Long, dose: RoofBurst.Dose, depthM: Float, now: Long) {
+        val light = shone ?: return
+        for (b in buffers(Key(id, true)).orEmpty()) free(Key(id, true), b).launch(BurstWaves.Wave(id, startMs, true), dose, depthM, light, now)
+    }
+
+    /** The light of now, for whoever throws before any roof has. */
+    fun lit(by: WorldLight?) { if (shone == null && by != null) shone = by }
 
     /**
      * Follow the waves on [roof]: its own at [progress], or with [touched] those a finger started, each of which throws.
@@ -154,7 +185,7 @@ internal class RoofBurstRenderer(private val engine: Engine, private val scene: 
         var active = false
         for (d in draws) if (d.wave != null) {
             active = true
-            if (!standing(d.key.roof)) { d.stop(); continue }
+            if (d.key.roof !in places && !standing(d.key.roof)) { d.stop(); continue }
             if (light != null && light !== shone) d.shine(light)
             d.clock(now)
         }
@@ -177,6 +208,8 @@ internal class RoofBurstRenderer(private val engine: Engine, private val scene: 
         making.clear()
         model = null
         covers = emptyMap()
+        places = emptyMap()
+        placesOf = null
         shone = null
         waves.clear()
     }

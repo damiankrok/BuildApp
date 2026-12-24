@@ -15,7 +15,8 @@ import kotlin.math.*
  * measured, and the level is set so that [LAWN], [HARD] of it lies under water, whatever the plot's size or shape —
  * never the whole of it. No water by the walls, along the fence, on boards, or across the edge of a paved place.
  */
-internal class PuddleMap(scene: ModelScene, plot: Plot, scenery: Scenery, tone: (ScenePart) -> Float = { 0.4f }) {
+internal class PuddleMap(scene: ModelScene, fenced: Plot, scenery: Scenery, rain: Int = 0, tone: (ScenePart) -> Float = { 0.4f }) {
+    private val plot = fenced.land
     val west = (scenery.centreX - plot.west).toFloat()
     val rear = (scenery.centreZ - plot.rear).toFloat()
     val du = (1.0 / plot.width).toFloat()
@@ -40,7 +41,7 @@ internal class PuddleMap(scene: ModelScene, plot: Plot, scenery: Scenery, tone: 
         val walls = house.signed()
         val slabs = if (paved.inside.any { it }) paved.signed() else null
         val decks = if (boards.inside.any { it }) boards.signed() else null
-        val drive = Plot.driveway(scene, plot)
+        val drive = Plot.driveway(scene, fenced)
         val half = Plot.drivewayHalf(scene)
         val stepX = plot.width / SIZE
         val stepZ = plot.depth / SIZE
@@ -62,7 +63,9 @@ internal class PuddleMap(scene: ModelScene, plot: Plot, scenery: Scenery, tone: 
             val edge = min(min(abs(slab), abs(lane)), wall - 0.45)
             val at = k * SIZE + i
             kinds[at] = if (slab < 0) TERRACE else if (lane < 0) LANE else GRASS
-            deep[at] = (hollow(x, z) - 0.55 * (1 - (edge / 0.55).coerceIn(0.0, 1.0)).pow(2)).toFloat()
+            // Water runs off a slope.
+            val run = scenery.terrain.steep(x, z)
+            deep[at] = (hollow(x, z, rain) - 14 * max(0.0, run - 0.05) - 0.55 * (1 - (edge / 0.55).coerceIn(0.0, 1.0)).pow(2)).toFloat()
         }
         var wetted = 0
         var open = 0
@@ -134,6 +137,16 @@ internal class PuddleMap(scene: ModelScene, plot: Plot, scenery: Scenery, tone: 
         /** How much lower the ground of a plot lies at a place than round it, about −1.3..1.3: one lie for the puddles, and for the ruts and channels that lead to them ([GroundMap]). */
         fun hollow(x: Double, z: Double) =
             PlanMask.lumps(x * 0.33 + 7, 0.5, z * 0.33 + 3) + 0.30 * PlanMask.lumps(x * 0.83 + 19, 4.5, z * 0.83 + 11) + 0.05 * PlanMask.lumps(x * 2.1 + 31, 9.5, z * 2.1 + 23)
+
+        /**
+         * The same for the puddles of the [rain]-th rain (OWNER, 1422: "aby kałuże generowały się losowo za każdym razem"): the
+         * ground is trodden and washed between two rains, so its large hollows lie elsewhere each time. The first is the plain one.
+         */
+        fun hollow(x: Double, z: Double, rain: Int): Double {
+            if (rain == 0) return hollow(x, z)
+            val a = 17.3 * (rain % 97); val b = 9.1 * (rain / 97 % 97)
+            return 0.30 * hollow(x, z) + PlanMask.lumps(x * 0.36 + a, 2.5 + b, z * 0.36 - a) + 0.34 * PlanMask.lumps(x * 0.9 - b, 6.5 + a, z * 0.9 + a)
+        }
 
         const val SIZE = 256
         /** What of the lawn, and of the drive and a paved terrace, is under water when it rains long. */

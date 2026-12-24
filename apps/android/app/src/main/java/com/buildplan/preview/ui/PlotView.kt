@@ -17,6 +17,7 @@ import com.buildplan.preview.presentation.FenceLine
 import com.buildplan.preview.presentation.FenceWays
 import com.buildplan.preview.presentation.Plot
 import com.buildplan.preview.presentation.PlotOpening
+import com.buildplan.preview.presentation.Terrain
 import com.buildplan.preview.ui.edit.AxisSight
 import kotlin.math.PI
 import kotlin.math.abs
@@ -24,7 +25,11 @@ import kotlin.math.ceil
 import kotlin.math.max
 
 /** Projected world-space fence. Changing a handle never rebuilds the scene. */
-internal class FencePreview(val plot: Plot, val origin: Vec3, val ways: FenceWays? = null) {
+internal class FencePreview(val plot: Plot, val origin: Vec3, val ways: FenceWays? = null, private val lie: Terrain.Form? = null) {
+    /** A place of the plot in the world, on the ground as it lies. */
+    fun on(p: Vec3) = origin + p + Vec3.UP * high(p)
+    private fun high(p: Vec3) = if (lie == null || lie.level) 0.0 else lie.at(p.x, p.z)
+
     val rail = Vec3.UP * 1.29
     /** Half as high: the openings. */
     private val waist = Vec3.UP * 0.7
@@ -52,25 +57,68 @@ internal class FencePreview(val plot: Plot, val origin: Vec3, val ways: FenceWay
         PlotHandle.Kind.SIDE -> plot.away(h.index)
         PlotHandle.Kind.GATE -> ways?.gate?.out ?: Vec3.ZERO
         PlotHandle.Kind.WICKET -> ways?.wicket?.out ?: Vec3.ZERO
+        else -> {
+            // Away from the middle of the plot: only the way a number is written beside it.
+            val at = spot(h) ?: Vec3.ZERO
+            Vec3(at.x - plot.offsetX, 0.0, at.z - plot.offsetZ).let { if (it.length < 0.05) Vec3(0.0, 0.0, 1.0) else it.normalized() }
+        }
     }
 
-    fun anchor(h: PlotHandle): Vec3 = origin + when (h.kind) {
-        PlotHandle.Kind.CORNER -> plot.corner(h.index) + rail
-        PlotHandle.Kind.SIDE -> middle(h.index) + rail
-        PlotHandle.Kind.GATE -> ways?.gate.let { if (it == null) Vec3.ZERO else (it.a + it.b) * 0.5 + waist }
-        PlotHandle.Kind.WICKET -> ways?.wicket.let { if (it == null) Vec3.ZERO else (it.a + it.b) * 0.5 + waist }
+    /** Where a height is held, in plan. */
+    private fun spot(h: PlotHandle): Vec3? {
+        val n = plot.knots.size
+        fun half(a: Vec3, b: Vec3) = (a + b) * 0.5
+        return when (h.kind) {
+            PlotHandle.Kind.KNOT -> plot.knots.getOrNull(h.index)
+            PlotHandle.Kind.BANK -> if (h.index >= n) null else if (plot.round) plot.oval((h.index + 0.5) * PI / 4, FenceLine.RIM) else half(plot.knots[h.index], plot.knots[(h.index + 1) % n])
+            PlotHandle.Kind.FAR -> if (h.index >= n) null else plot.outer(h.index)
+            PlotHandle.Kind.SHORE -> if (h.index >= n) null else if (plot.round) plot.oval((h.index + 0.5) * PI / 4, FenceLine.RIM - plot.relief.beyond) else half(plot.outer(h.index), plot.outer(h.index + 1))
+            PlotHandle.Kind.HUMP -> Terrain.Form.own(plot).getOrNull(h.index)
+            else -> null
+        }?.copy(y = 0.0)
+    }
+
+    fun anchor(h: PlotHandle): Vec3 = when (h.kind) {
+        PlotHandle.Kind.CORNER -> on(plot.corner(h.index)) + rail
+        PlotHandle.Kind.SIDE -> on(middle(h.index)) + rail
+        PlotHandle.Kind.GATE -> ways?.gate.let { if (it == null) origin else on((it.a + it.b) * 0.5) + waist }
+        PlotHandle.Kind.WICKET -> ways?.wicket.let { if (it == null) origin else on((it.a + it.b) * 0.5) + waist }
+        PlotHandle.Kind.KNOT, PlotHandle.Kind.BANK -> on(spot(h) ?: Vec3.ZERO) + rail
+        else -> on(spot(h) ?: Vec3.ZERO) + Vec3.UP * 0.18
+    }
+
+    /** The ground itself, for the eye while it is shaped: lines along and across it, each a row of places. */
+    val net: List<List<Vec3>> by lazy {
+        val land = plot.land
+        val out = ArrayList<List<Vec3>>()
+        fun lines(from: Double, to: Double, lo: Double, hi: Double, place: (Double, Double) -> Vec3) {
+            val n = ceil((to - from) / MESH).toInt(); val m = ceil((hi - lo) / 0.75).toInt()
+            for (i in 1 until n) {
+                var run = ArrayList<Vec3>()
+                for (k in 0..m) {
+                    val p = place(from + (to - from) * i / n, lo + (hi - lo) * k / m)
+                    if (land.inside(p.x, p.z, 0.05)) run += on(p) + Vec3.UP * 0.05 else { if (run.size > 1) out += run; run = ArrayList() }
+                }
+                if (run.size > 1) out += run
+            }
+        }
+        lines(-land.west, land.east, -land.rear, land.front) { a, b -> Vec3(a, 0.0, b) }
+        lines(-land.rear, land.front, -land.west, land.east) { a, b -> Vec3(b, 0.0, a) }
+        val edge = land.outline()
+        out += (edge + edge.first()).zipWithNext().flatMap { (a, b) -> val n = ceil((b - a).length / 0.75).toInt().coerceAtLeast(1); List(n) { on(a + (b - a) * (it.toDouble() / n)) } }.let { it + it.first() }
+        out
     }
 
     val posts = buildList {
         if (plot.round) {
             val n = ceil(PI*max(plot.width,plot.depth)/2.45).toInt().coerceIn(24,128)
-            for (i in 0 until n) add(origin + plot.oval(2*PI*i/n, FenceLine.RIM))
+            for (i in 0 until n) add(on(plot.oval(2*PI*i/n, FenceLine.RIM)))
         } else {
             for (i in plot.corners.indices) {
                 val a = plot.corner(i)
                 val delta = plot.corner(i + 1) - a
                 val count = ceil(delta.length/2.45).toInt().coerceAtLeast(1)
-                for (j in 0 until count) add(origin+a+delta*(j.toDouble()/count))
+                for (j in 0 until count) add(on(a+delta*(j.toDouble()/count)))
             }
         }
     }
@@ -98,11 +146,11 @@ internal class FencePreview(val plot: Plot, val origin: Vec3, val ways: FenceWay
         var best: PlotOpening? = null
         var gap = tolerance
         for (side in plot.corners.indices) for (dy in listOf(Vec3.ZERO, rail * 0.5, rail)) {
-            val a = projection.screen(origin + plot.corner(side) + dy) ?: continue
-            val b = projection.screen(origin + plot.corner(side + 1) + dy) ?: continue
+            val a = projection.screen(on(plot.corner(side)) + dy) ?: continue
+            val b = projection.screen(on(plot.corner(side + 1)) + dy) ?: continue
             val d = toSegment(p, a, b)
             if (d >= gap) continue
-            val hit = (projection.onPlane(p.x, p.y, origin.y+dy.y) ?: continue) - origin
+            val hit = (projection.onPlane(p.x, p.y, on(plot.corner(side)).y+dy.y) ?: continue) - origin
             gap = d
             best = PlotOpening(side, ((hit - plot.corner(side)) dot plot.along(side)).coerceIn(0.0, plot.length(side)))
         }
@@ -123,7 +171,7 @@ internal class FencePreview(val plot: Plot, val origin: Vec3, val ways: FenceWay
         val v = (projection.screen(place + out(h)) ?: return@mapNotNull null) - p
         // A short side among many has no handle of its own until it is chosen.
         if (!plot.round && h.kind == PlotHandle.Kind.SIDE && h != session.chosen) {
-            val a = projection.screen(origin + plot.corner(h.index) + rail); val b = projection.screen(origin + plot.corner(h.index + 1) + rail)
+            val a = projection.screen(on(plot.corner(h.index)) + rail); val b = projection.screen(on(plot.corner(h.index + 1)) + rail)
             if (a != null && b != null && (a - b).getDistance() < gap * 1.8f) return@mapNotNull null
         }
         HandleSpot(h, p, v / v.getDistance().coerceAtLeast(0.01f), place)
@@ -140,6 +188,7 @@ internal class FencePreview(val plot: Plot, val origin: Vec3, val ways: FenceWay
             PlotHandle.Kind.CORNER -> listOf(plot.along(h.index - 1), plot.along(h.index) * -1.0).map { it to it }
             PlotHandle.Kind.SIDE -> out(h).let { listOf(it to null, it * -1.0 to null) }
             PlotHandle.Kind.GATE, PlotHandle.Kind.WICKET -> line(h).let { listOf(it to null, it * -1.0 to null) }
+            else -> listOf(Vec3.UP to null, Vec3.UP * -1.0 to null)
         }
         return ways.mapNotNull { (way, along) ->
             val from = at + way * ((if (h.kind == PlotHandle.Kind.GATE || h.kind == PlotHandle.Kind.WICKET) 19 else 14) * unit)
@@ -151,7 +200,22 @@ internal class FencePreview(val plot: Plot, val origin: Vec3, val ways: FenceWay
     companion object {
         /** From a handle to the tip of its arrow, dp. */
         const val ARROW = 46
+        /** Between two lines of the ground's net, metres. */
+        private const val MESH = 2.0
     }
+}
+
+/** The place of the ground, as it lies, under a point of the screen, [above] metres over it: plane after plane until the ray has met it. */
+internal fun SceneProjection.onGround(x: Float, y: Float, lot: com.buildplan.preview.presentation.Scenery, above: Double = 0.0): Vec3? {
+    var high = 0.0
+    var at = onPlane(x, y, lot.groundY + above) ?: return null
+    repeat(12) {
+        val h = lot.terrain.at(at.x, at.z)
+        if (abs(h - high) < 0.004) return at
+        high += (h - high) * 0.7
+        at = onPlane(x, y, lot.groundY + high + above) ?: return at
+    }
+    return at
 }
 
 internal fun SceneProjection.screen(p: Vec3) = project<Offset?>(p, { null }) { x, y -> Offset(x,y) }
@@ -182,7 +246,7 @@ internal fun Modifier.plotTouch(model: PreviewViewModel, haptics: HapticFeedback
             if (down.isConsumed || session.typing != null) return@awaitEachGesture
             fun eyes() = model.statisticsProjection(size.width, size.height)
             var projection = eyes()
-            val start = FencePreview(session.draft, origin, session.ways())
+            val start = FencePreview(session.draft, origin, session.ways(), session.form())
             val gap = Sizes.touch.toPx()
             val spots = start.spots(session, projection, PlotStage.window(size.width, size.height, model.contentInsets, 0f), gap)
             val grabbed = PlotHandles.grip(spots, start.arrows(session, projection, density), down.position, session.chosen, density)
@@ -191,20 +255,26 @@ internal fun Modifier.plotTouch(model: PreviewViewModel, haptics: HapticFeedback
             if (grabbed == null || label != null) {
                 // Lifted in place on a number: it is typed. On the fence itself: that side is chosen.
                 val number = label?.let { session.numberOf(it.handle) }
-                val on = if (number == null) start.touched(down.position, projection, 22.dp.toPx()) else null
-                if (number == null && on == null) return@awaitEachGesture
+                val on = if (number == null && !session.shaping) start.touched(down.position, projection, 22.dp.toPx()) else null
+                // The land in hand: a touch on the ground sets a place of its own there.
+                val ground = if (number == null && session.shaping) projection.onGround(down.position.x, down.position.y, lot.scenery) else null
+                if (number == null && on == null && ground == null) return@awaitEachGesture
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
                     val change = event.changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
                     if (change.isConsumed || event.changes.count { it.pressed } > 1 || (change.position - down.position).getDistance() > viewConfiguration.touchSlop) return@awaitEachGesture
                     if (change.pressed) continue
                     change.consume()
-                    if (number != null) session.typeInto(number) else if (on != null) { session.choose(PlotHandle(PlotHandle.Kind.SIDE, on.side)); haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+                    if (number != null) session.typeInto(number) else if (ground != null) { if (session.addHump((ground - origin).copy(y = 0.0))) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) } else if (on != null) { session.choose(PlotHandle(PlotHandle.Kind.SIDE, on.side)); haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
                     return@awaitEachGesture
                 }
             }
             down.consume()
-            val plane = start.anchor(grabbed.handle).y
+            val held = start.anchor(grabbed.handle)
+            val plane = held.y
+            // A height follows the finger along the plumb line through it, as that looks on the screen.
+            var plumb = Offset.Zero
+            var begun = Offset.Zero
             var pulling = false
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -218,12 +288,27 @@ internal fun Modifier.plotTouch(model: PreviewViewModel, haptics: HapticFeedback
                 if (!pulling && (now.position - down.position).getDistance() > viewConfiguration.touchSlop) {
                     projection = eyes()
                     // From where the slop was passed, so the fence does not jump under the finger.
-                    val at = projection.onPlane(now.position.x, now.position.y, plane) ?: continue
+                    val rises = grabbed.handle.rises
+                    if (rises) {
+                        plumb = (projection.screen(held + Vec3.UP) ?: continue) - (projection.screen(held) ?: continue)
+                        begun = now.position
+                    }
+                    val at = if (rises) held else projection.onPlane(now.position.x, now.position.y, plane) ?: continue
                     if (!session.take(grabbed.handle, at - origin, grabbed.along)) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); return@awaitEachGesture }
                     pulling = true
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 }
-                if (pulling && now.pressed) {
+                if (pulling && now.pressed && grabbed.handle.rises) {
+                    val by = now.position - begun
+                    // Seen nearly from above a metre is hardly any screen at all: a finger still has some way to go for it.
+                    val long = plumb.getDistance().coerceAtLeast(18.dp.toPx())
+                    val along = if (plumb.getDistance() < 1f) Offset(0f, -1f) else plumb / plumb.getDistance()
+                    when (session.lift(((by.x * along.x + by.y * along.y) / long).toDouble())) {
+                        PlotTick.CAUGHT -> haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        PlotTick.STOPPED -> haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        PlotTick.NONE -> Unit
+                    }
+                } else if (pulling && now.pressed) {
                     val to = projection.onPlane(now.position.x, now.position.y, plane)
                     val beside = projection.onPlane(now.position.x + 12.dp.toPx(), now.position.y, plane)
                     // The view is nearly flat at the far edge of a plot: a finger there still catches no more than half a metre.

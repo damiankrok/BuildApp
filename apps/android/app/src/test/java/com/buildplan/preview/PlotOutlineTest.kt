@@ -148,14 +148,16 @@ class PlotOutlineTest {
             if (p.round) return
             val lot = Garden.build(scene, p)!!
             val c = Vec3(lot.scenery.centreX, lot.scenery.groundY, lot.scenery.centreZ)
+            // Seen from above: how high each stands is the ground's doing (1423).
+            val posts = lot.posts.map { it.copy(y = c.y) }
             val ring = p.corners.map { c + it }
-            for (corner in ring) assertEquals("one post to a corner", 1, lot.posts.count { (it-corner).length < 0.003 })
-            for (post in lot.posts) assertTrue(p.inside(post.x-c.x, post.z-c.z, 0.2))
+            for (corner in ring) assertEquals("one post to a corner", 1, posts.count { (it-corner).copy(y = 0.0).length < 0.003 })
+            for (post in posts) assertTrue(p.inside(post.x-c.x, post.z-c.z, 0.2))
             val bays = lot.panelSteps.filter { it.kind == FenceBuild.Kind.SPAN }.map { it.index }.toSet()
-            val open = lot.posts.indices.filter { it !in bays }.map { lot.posts[it] to lot.posts[(it+1) % lot.posts.size] }
-            for (i in lot.posts.indices) {
-                val a = lot.posts[i]
-                val b = lot.posts[(i+1) % lot.posts.size]
+            val open = posts.indices.filter { it !in bays }.map { posts[it] to posts[(it+1) % posts.size] }
+            for (i in posts.indices) {
+                val a = posts[i]
+                val b = posts[(i+1) % posts.size]
                 // Never across a corner: both posts stand on one run of the edge, the second further along.
                 assertTrue(ring.indices.any { k ->
                     val q = ring[k]
@@ -164,12 +166,12 @@ class PlotOutlineTest {
                 })
                 if (i in bays) assertTrue((b-a).length <= 2.4501)
             }
-            assertEquals(p.perimeter, lot.posts.indices.sumOf { (lot.posts[(it+1) % lot.posts.size] - lot.posts[it]).length }, 0.05)
+            assertEquals(p.perimeter, posts.indices.sumOf { (posts[(it+1) % posts.size] - posts[it]).length }, 0.05)
             // Between two posts of one side the bays are of one width.
             for (k in ring.indices) {
-                val on = lot.posts.indices.filter { i -> i in bays && ring[k].let { q -> val v = ring[(k+1) % ring.size] - q; listOf(lot.posts[i], lot.posts[(i+1) % lot.posts.size]).all { s -> ((s-q) cross v).length / v.length < 0.003 && ((s-q) dot v) / v.length in -0.003..v.length+0.003 } } }
+                val on = posts.indices.filter { i -> i in bays && ring[k].let { q -> val v = ring[(k+1) % ring.size] - q; listOf(posts[i], posts[(i+1) % posts.size]).all { s -> ((s-q) cross v).length / v.length < 0.003 && ((s-q) dot v) / v.length in -0.003..v.length+0.003 } } }
                 for (i in on) if (i + 1 in on && bays.containsAll(listOf(i, i + 1))) {
-                    val w = (lot.posts[i + 1] - lot.posts[i]).length; val v = (lot.posts[(i + 2) % lot.posts.size] - lot.posts[i + 1]).length
+                    val w = (posts[i + 1] - posts[i]).length; val v = (posts[(i + 2) % posts.size] - posts[i + 1]).length
                     assertEquals(w, v, 1e-6)
                 }
             }

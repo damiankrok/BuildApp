@@ -82,6 +82,10 @@ class Scenery(
     val groundY: Double,
     val path: PathAxis? = null,
 ) {
+    /** How the ground lies, for everything that stands on it. */
+    internal var terrain: Terrain = Terrain.NONE
+        private set
+
     /** The plot all this stands on, or null for a scenery put together by hand. */
     internal var plot: Plot? = null
         private set
@@ -127,7 +131,8 @@ class Scenery(
             // To the far edge of an irregular plot, so a pocket the house hides gets its trees too.
             fun edge(theta: Double) = plot.farReach(0.0, 0.0, cos(theta), sin(theta))
             val items = ArrayList<SceneryItem>()
-            val base = SceneryShapes.base(Brow.of(plot))
+            val terrain = Terrain.of(scene, plot)
+            val base = SceneryShapes.base(Brow.of(plot), terrain, cx, cz)
             items.add(SceneryItem(SceneryKind.BASE, base, SceneryMotion.Still(cx, groundY, cz)))
             // The rock is a mesh of its own, made off this thread and drawn by `render.IslandRock`; the item says where it stands.
             items.add(SceneryItem(SceneryKind.CLIFF, emptyList(), SceneryMotion.Still(cx, groundY, cz)))
@@ -143,7 +148,7 @@ class Scenery(
                 val axis = FenceWays.of(scene, plot).footpath
                 if (axis != null) {
                     pathAxis = axis
-                    items.add(SceneryItem(SceneryKind.PATH, SceneryShapes.path(axis), SceneryMotion.Still(axis.startX, groundY, axis.startZ, axis.yawDeg)))
+                    items.add(SceneryItem(SceneryKind.PATH, SceneryShapes.path(axis).map { SceneryShapes.bent(it, axis, terrain) }, SceneryMotion.Still(axis.startX, groundY, axis.startZ, axis.yawDeg)))
                     // the cat sits on the paving a step beside the door, looking out
                     val tb = terrace.bounds
                     val cat = Triple(
@@ -245,7 +250,7 @@ class Scenery(
                 planting += Plant(PlantKind.SHRUB, x - cx, z - cz, 0.8 + 0.4 * hash01(k * 19), (hash01(k * 31 + 7) * 360).toInt().toDouble(), k)
                 bushes++
             }
-            return Scenery(items, cx, cz, radius, groundY, pathAxis).also { it.plot = plot; it.planting = PlantBed(planting) }
+            return Scenery(items, cx, cz, radius, groundY, pathAxis).also { it.plot = plot; it.terrain = terrain; it.planting = PlantBed(planting) }
         }
 
         /** What a terrace is laid with: its covering's finish when it has one, else its own. */
@@ -540,15 +545,18 @@ object SceneryShapes {
      * The base: the lawn to its [Brow] and over it, with tufts leaning out, and under the turf enough soil to close it.
      * What is seen below the turf belongs to the island ([FloatingIsland]). Its top is at the origin's height.
      */
-    internal fun base(brow: Brow): List<SceneryMesh> {
+    internal fun base(brow: Brow, terrain: Terrain = Terrain.NONE, cx: Double = 0.0, cz: Double = 0.0): List<SceneryMesh> {
         val n = brow.size
+        val net = brow.net.points.map { Vec3(it.x, terrain.at(it.x + cx, it.z + cz), it.z) }
+        val lit = brow.net.points.map { terrain.normal(it.x + cx, it.z + cz) }
         fun Vec3.a(y: Double = this.y) = doubleArrayOf(x, y, z)
-        val up = Vec3.UP.a()
+        val rows = brow.rows.map { row -> row.map { Vec3(it.x, it.y + terrain.at(it.x + cx, it.z + cz), it.z) } }
+        val facing = brow.facing.mapIndexed { k, row -> row.mapIndexed { i, f -> brow.rows[k][i].let { terrain.lean(f, it.x + cx, it.z + cz) } } }
         val grass = mesh(SceneryTone.GRASS) {
-            for ((a, b, c) in brow.level) tri(brow.ring[a].a(), brow.ring[b].a(), brow.ring[c].a(), up, up, up)
+            for ((a, b, c) in brow.net.faces) tri(net[a].a(), net[b].a(), net[c].a(), lit[a].a(), lit[b].a(), lit[c].a())
             for (k in 1 until brow.rows.size) for (i in 0 until n) {
                 val j = (i + 1) % n
-                val top = brow.rows[k - 1]; val low = brow.rows[k]; val nt = brow.facing[k - 1]; val nl = brow.facing[k]
+                val top = rows[k - 1]; val low = rows[k]; val nt = facing[k - 1]; val nl = facing[k]
                 tri(top[i].a(), top[j].a(), low[i].a(), nt[i].a(), nt[j].a(), nl[i].a())
                 tri(top[j].a(), low[j].a(), low[i].a(), nt[j].a(), nl[j].a(), nl[i].a())
             }
@@ -571,28 +579,29 @@ object SceneryShapes {
                         val s = (q + h(10 + k)) / blades * 2 - 1
                         val row = if (hangs) 3 + q % 2 else 1 + q % 3
                         val f = (shift + s * 0.34).coerceIn(0.0, 1.0)
-                        val foot = brow.rows[row][at] * (1 - f) + brow.rows[row][next] * f - o * 0.012
-                        val face = (brow.facing[row][at] * (1 - f) + brow.facing[row][next] * f).normalized()
+                        val foot = rows[row][at] * (1 - f) + rows[row][next] * f - o * 0.012
+                        val face = (facing[row][at] * (1 - f) + facing[row][next] * f).normalized()
                         // Longest in the middle of a lock.
                         val long = (if (hangs) 0.24 else 0.105) * size * (1 - 0.45 * s * s) * (0.55 + 0.9 * h(20 + k))
                         val way = if (hangs) o * (0.10 + 0.34 * h(30 + k)) - Vec3.UP else face * 0.55 + o * (0.25 + 0.4 * h(30 + k)) - Vec3.UP * (0.12 * row)
                         val across = side * (((0.0068 + 0.0050 * h(50 + k)) * if (hangs) 1.25 else 1.0) * if ((side dot (brow.ring[next] - brow.ring[at])) < 0) -1.0 else 1.0)
                         val tip = foot + (way + side * (0.75 * (h(60 + k) - 0.5))).normalized() * long
                         // Lit as the turf it grows from, a little as itself, and what hangs lower is in its shade.
-                        val lit = (face + side * (0.5 * s) + if (hangs) Vec3.UP * -0.12 else Vec3.UP * 0.25).normalized()
-                        tri((foot - across).a(), (foot + across).a(), tip.a(), lit.a(), lit.a(), lit.a())
+                        val shade = (face + side * (0.5 * s) + if (hangs) Vec3.UP * -0.12 else Vec3.UP * 0.25).normalized()
+                        tri((foot - across).a(), (foot + across).a(), tip.a(), shade.a(), shade.a(), shade.a())
                     }
                 }
             }
         }
         val soil = mesh(SceneryTone.SOIL) {
             val down = doubleArrayOf(0.0, -1.0, 0.0)
-            for ((a, b, c) in brow.level) tri(brow.ring[a].a(-SOD_M), brow.ring[b].a(-SOD_M), brow.ring[c].a(-SOD_M), down, down, down)
-            val fringe = brow.rows.last()
+            fun Vec3.under() = a(y - SOD_M)
+            for ((a, b, c) in brow.net.faces) tri(net[a].under(), net[b].under(), net[c].under(), down, down, down)
+            val fringe = rows.last()
             for (i in 0 until n) {
                 val j = (i + 1) % n
-                tri(fringe[i].a(), fringe[j].a(), brow.ring[i].a(-SOD_M), down, down, down)
-                tri(fringe[j].a(), brow.ring[j].a(-SOD_M), brow.ring[i].a(-SOD_M), down, down, down)
+                tri(fringe[i].a(), fringe[j].a(), net[i].under(), down, down, down)
+                tri(fringe[j].a(), net[j].under(), net[i].under(), down, down, down)
             }
         }
         return listOf(grass, soil)
@@ -638,6 +647,19 @@ object SceneryShapes {
             }
         },
     )
+
+    /** [mesh] of a way in the frame of its start, carried up and down with the ground. */
+    internal fun bent(mesh: SceneryMesh, axis: PathAxis, terrain: Terrain): SceneryMesh {
+        val p = mesh.positions.copyOf(); val n = mesh.normals.copyOf()
+        for (i in p.indices step 3) {
+            val x = axis.startX + axis.acrossX * p[i] + axis.dirX * p[i + 2]; val z = axis.startZ + axis.acrossZ * p[i] + axis.dirZ * p[i + 2]
+            p[i + 1] += terrain.at(x, z).toFloat()
+            val sx = terrain.slopeX(x, z); val sz = terrain.slopeZ(x, z)
+            val m = Vec3(n[i] - (sx * axis.acrossX + sz * axis.acrossZ) * n[i + 1], n[i + 1].toDouble(), n[i + 2] - (sx * axis.dirX + sz * axis.dirZ) * n[i + 1]).normalized()
+            n[i] = m.x.toFloat(); n[i + 1] = m.y.toFloat(); n[i + 2] = m.z.toFloat()
+        }
+        return SceneryMesh(mesh.tone, p, n)
+    }
 
     /** Stepping slabs along +z for [length] metres: one every 0.75 m, each 0.55 m long, a hand's height off the lawn. */
     fun path(length: Double): List<SceneryMesh> = listOf(

@@ -26,6 +26,11 @@
 //              fronts `technical.mat` has, which run on in thought after they have left the roof
 //   waveHarm = metres a front runs in a second, how much of the snow it takes, and the owner's number
 //
+// A place the owner has touched is cleared (`presentation.SnowSweep`, 1422): `sweeps` is the plot seen from above — when
+// the front comes there, whose place it is, how high a heap stands there after it — and `sweepA`, `sweepB` are the eight
+// places' clocks: 0 untouched, up to 1.3 the front's way, from 2 on cleared, with so much new snow on it as is over 2.
+// What is cleared goes under what it lay on, so the plain opaque snow needs no holes for it.
+//
 // The snow rides on the crest above every tile, breaks into lumps as it goes over, lies thin behind and fills again.
 material {
     name : ${NAME},
@@ -50,7 +55,13 @@ material {
         { type : float, name : soaked },
         { type : float4, name : wave },
         { type : float4, name : waveFronts },
-        { type : float3, name : waveHarm }
+        { type : float3, name : waveHarm },
+        { type : sampler2d, name : sweeps },
+        { type : float4, name : sweepPlan },
+        { type : float4, name : sweepA },
+        { type : float4, name : sweepB },
+        // x: the tallest heap, metres. y: 1 while anything is cleared. z: nothing higher than this is.
+        { type : float3, name : sweepOn }
     ]
 }
 
@@ -83,6 +94,8 @@ vertex {
     }
 #endif
 
+    float heapAt(highp vec2 uv) { return textureLod(materialParams_sweeps, uv, 0.0).b; }
+
     void materialVertex(inout MaterialVertexInputs material) {
         vec4 way = getCustom0() * 4.0;
         vec4 mark = getCustom1();
@@ -105,10 +118,40 @@ vertex {
             lying.z = 1.0;
         }
 #endif
+        float heap = 0.0;
+        if (materialParams.sweepOn.y > 0.5 && getPosition().y < materialParams.sweepOn.z) {
+            highp vec2 uv = (getPosition().xz - materialParams.sweepPlan.xy) * materialParams.sweepPlan.zw;
+            vec4 s = textureLod(materialParams_sweeps, uv, 0.0) * 255.0;
+            if (s.r > 0.5 && uv.x > 0.0 && uv.y > 0.0 && uv.x < 1.0 && uv.y < 1.0) {
+                int place = int(s.g + 0.5);
+                float clock = place < 4 ? materialParams.sweepA[place] : materialParams.sweepB[place - 4];
+                if (clock > 0.0) {
+                    float past = clock >= 2.0 ? 9.0 : clock - (s.r - 1.0) / 254.0;
+                    float fresh = clock >= 2.0 ? clock - 2.0 : 0.0;
+                    if (s.b > 0.5) {
+                        // The heap grows while the lumps come down on it, and new snow evens it out.
+                        float grown = smoothstep(0.0, 0.17, past) * (1.0 - fresh) * materialParams.sweepOn.x * mark.y;
+                        heap = s.b / 255.0 * grown;
+                        vec2 e = materialParams.sweepPlan.zw * 0.16;
+                        float dx = heapAt(uv + vec2(e.x, 0.0)) - heapAt(uv - vec2(e.x, 0.0));
+                        float dz = heapAt(uv + vec2(0.0, e.y)) - heapAt(uv - vec2(0.0, e.y));
+                        material.worldNormal = normalize(material.worldNormal - vec3(dx, 0.0, dz) * (grown / 0.32));
+                    } else {
+                        float bare = smoothstep(0.0, 0.035, past) * (1.0 - fresh);
+                        // It is pushed up before the front, then it is gone.
+                        float near = clamp(past / 0.06, -1.0, 1.0);
+                        lift += (0.5 + 0.5 * cos(3.14159265 * near)) * (0.16 + 0.8 * lies);
+                        lies *= 1.0 - bare;
+                        // Just under it: the deeper, the more grass would show beside the paving.
+                        lift -= 0.09 * bare;
+                    }
+                }
+            }
+        }
         vec3 move = vec3(way.x, way.y + way.w, way.z) * lies;
-        move.y += lift;
+        move.y += lift + heap;
         material.worldPosition.xyz += mat3(getWorldFromModelMatrix()) * move;
-        lying.x = way.w * lies;
+        lying.x = way.w * lies + heap;
         material.lying = lying;
     }
 }

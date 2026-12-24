@@ -9,6 +9,7 @@ import com.buildplan.preview.presentation.SnowFall
 import com.buildplan.preview.presentation.SnowGround
 import com.buildplan.preview.presentation.SnowLook
 import com.buildplan.preview.presentation.SnowPart
+import com.buildplan.preview.presentation.SnowSweep
 import com.buildplan.preview.presentation.SnowPlace
 import com.buildplan.preview.scene.ModelScene
 import com.google.android.filament.Engine
@@ -189,6 +190,62 @@ internal class SnowRenderer(private val engine: Engine, private val scene: Scene
         }
     }
 
+    /** What a touch has cleared of the plot: the picture of its places, and their clocks. */
+    private val clearing = SnowSweep.Clearing()
+    private var sweepOf: Pair<ModelScene, Garden>? = null
+    private var sweeping: Later<SnowSweep>? = null
+    private var sweepPicture: Texture? = null
+    var sweep: SnowSweep? = null
+        private set
+    private val sharp = TextureSampler(TextureSampler.MinFilter.NEAREST, TextureSampler.MagFilter.NEAREST, TextureSampler.WrapMode.CLAMP_TO_EDGE)
+
+    /** Clear [place] from [now] on the frame clock; false where nothing lies on it. */
+    fun clear(place: SnowSweep.Region, now: Long, atOnce: Boolean): Boolean = depth > 0.004f && clearing.start(place, now, depth, atOnce)
+    fun clears(place: SnowSweep.Region, now: Long): Float? = clearing.running(place.number, now)
+
+    /** Another plot or another version of the house has other places; what was cleared there is snowed in. */
+    private fun plan(key: SnowKey) {
+        val garden = key.garden
+        val of = garden?.let { key.scene to it }
+        if (of?.first === sweepOf?.first && of?.second === sweepOf?.second) {
+            val made = sweeping?.get() ?: return
+            sweeping = null
+            clearing.clear()
+            sweep = made
+            sweepPicture?.let(engine::destroyTexture)
+            sweepPicture = Texture.Builder().width(SnowSweep.SIZE).height(SnowSweep.SIZE).levels(1).sampler(Texture.Sampler.SAMPLER_2D).format(Texture.InternalFormat.RGBA8).build(engine).also {
+                val bytes = ByteBuffer.allocateDirect(made.pixels.size)
+                bytes.put(made.pixels).rewind()
+                it.setImage(engine, 0, Texture.PixelBufferDescriptor(bytes, Texture.Format.RGBA, Texture.Type.UBYTE))
+            }
+            swept()
+            return
+        }
+        sweepOf = of
+        sweeping?.drop()
+        sweeping = of?.let { (s, g) -> Later { SnowSweep.of(s, g) } }
+    }
+
+    private fun swept() {
+        val map = sweep ?: return
+        val picture = sweepPicture ?: return
+        for (b in bodies) if (b.part.place == SnowPlace.GROUND || b.part.place == SnowPlace.HOUSE) for (i in b.instances) {
+            i.setParameter("sweeps", picture, sharp)
+            i.setParameter("sweepPlan", map.west.toFloat(), map.rear.toFloat(), map.du, map.dv)
+        }
+        clock()
+    }
+
+    private fun clock() {
+        val map = sweep ?: return
+        val c = clearing.clocks
+        for (b in bodies) if (b.part.place == SnowPlace.GROUND || b.part.place == SnowPlace.HOUSE) for (i in b.instances) {
+            i.setParameter("sweepA", c[0], c[1], c[2], c[3])
+            i.setParameter("sweepB", c[4], c[5], c[6], c[7])
+            i.setParameter("sweepOn", SnowSweep.heap(fall.depth), if (clearing.any) 1f else 0f, map.top.toFloat())
+        }
+    }
+
     private val fall = SnowFall()
     /** What the hopping tiles do to the snow on them. */
     val waves = com.buildplan.preview.presentation.SnowWaves()
@@ -236,14 +293,14 @@ internal class SnowRenderer(private val engine: Engine, private val scene: Scene
     val depth get() = fall.depth
 
     /** How much of the depth lies on the ground at a place: what walks there stands on it. */
-    fun share(x: Double, z: Double): Float = cover?.share(x, z) ?: 0f
+    fun share(x: Double, z: Double): Float = (cover?.share(x, z) ?: 0f) * if (clearing.any) 1f - (sweep?.taken(x, z, clearing.clocks) ?: 0f) else 1f
 
     /**
      * Follow the house as it stands. While it is [moving] no snow is made for a state that has none yet; what lies on
      * the same state already stays. [centimetres]: what lies outside; [look]: how it
      * takes the light of this weather; [soaked]: how wet the rain has made it, 0..1. True when a frame is needed.
      */
-    fun update(now: SnowKey, moving: Boolean, view: View, centimetres: Float, light: Lamps?, look: SnowLook, soaked: Float, nowMs: Long, instant: Boolean): Boolean {
+    fun update(now: SnowKey, moving: Boolean, view: View, centimetres: Float, light: Lamps?, look: SnowLook, soaked: Float, nowMs: Long, instant: Boolean, clockMs: Long, falls: Float): Boolean {
         val stepMs = (nowMs - steppedMs).coerceIn(0, 50)
         steppedMs = nowMs
         waves.step(nowMs)
@@ -257,7 +314,9 @@ internal class SnowRenderer(private val engine: Engine, private val scene: Scene
         val kept = !fits && (bridge || laid?.sameHouse(now) == true)
         if (!fits && !kept) fall.reset()
         else fall.step(SnowShown.of(centimetres), nowMs, instant)
-        var changed = false
+        plan(now)
+        var changed = clearing.step(clockMs, fall.depth, falls)
+        if (changed) clock()
         if (light !== lamps && fits) { lamps = light; shine(light); changed = true }
         if ((look !== this.look || soaked != this.soaked) && bodies.isNotEmpty()) { this.look = look; this.soaked = soaked; colour(); changed = true }
         val filter = filtered?.takeIf { it.first === view.shown && it.second === view.away } ?: Triple(view.shown, view.away, bodies.map { b ->
@@ -294,6 +353,7 @@ internal class SnowRenderer(private val engine: Engine, private val scene: Scene
         lamps = null
         shine(null)
         colour()
+        swept()
     }
 
     private fun colour() {
@@ -312,6 +372,7 @@ internal class SnowRenderer(private val engine: Engine, private val scene: Scene
         }
         for (b in bodies) for (i in b.instances) {
             i.setParameter("lamps", l?.field ?: none, pools)
+            if (sweepPicture == null || b.part.place != SnowPlace.GROUND && b.part.place != SnowPlace.HOUSE) i.setParameter("sweeps", none, sharp)
             i.setParameter("lampRadius", if (b.part.place == SnowPlace.GROUND) l?.radius ?: 0f else 0f)
             if (l != null) {
                 i.setParameter("lampField", l.frame[0], l.frame[1], l.frame[2], l.frame[3])
@@ -343,6 +404,13 @@ internal class SnowRenderer(private val engine: Engine, private val scene: Scene
         filtered = null
         fall.reset()
         waves.clear()
+        clearing.clear()
+        sweeping?.drop()
+        sweeping = null
+        sweepOf = null
+        sweep = null
+        sweepPicture?.let(engine::destroyTexture)
+        sweepPicture = null
         SnowBuffers.clear()
     }
 

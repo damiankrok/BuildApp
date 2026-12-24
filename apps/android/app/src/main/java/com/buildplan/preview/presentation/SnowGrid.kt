@@ -230,6 +230,84 @@ internal class SnowGrid(val x0: Double, val z0: Double, val step: Double, val nx
             }
         }
         join()
+        part()
+    }
+
+    /** The body a point lies in besides its own: where two halves of one overlap ([part]). */
+    private val also = IntArray(size)
+
+    /** The bodies as they were before they were parted. */
+    private val whole = IntArray(size)
+
+    /** Whether another half of the body [name] goes on from there at height [y]: no edge, and no shelter either. */
+    fun goesOn(c: Int, name: Int, y: Float): Boolean {
+        if (label[c] == 0 || label[c] == name || abs(height[open(c)] - y) > 2 * STEP_UP) return false
+        return whole[c] == (origin[name] ?: name)
+    }
+    private val origin = HashMap<Int, Int>()
+
+    /** Whether the body [name] has snow over a point. */
+    fun has(c: Int, name: Int) = label[c] == name || also[c] == name
+
+    /** The bodies over a point, each once. */
+    inline fun named(c: Int, f: (Int) -> Unit) { val a = label[c]; if (a != 0) f(a); second(c).let { if (it != 0 && it != a) f(it) } }
+    fun second(c: Int) = also[c]
+
+    /**
+     * One body may lie on both sides of a cliff: the snow on a dormer runs on into that of the roof behind it, and before
+     * its window the same snow lies a man's height lower (OWNER, 1422: "okno na jaskółce jest zaśnieżone … tylko z góry
+     * pada"). A pillow over both would hang down the wall. So such a body is parted: what is nearer to the brink of a cliff
+     * from what is nearer to its foot. Where the two run into each other the upper one goes on a little over the lower, so no seam is seen.
+     */
+    private fun part() {
+        val side = ByteArray(size); var front = IntArray(1024); var many = 0
+        fun push(c: Int) { if (many == front.size) front = front.copyOf(many * 2); front[many++] = c }
+        label.copyInto(whole)
+        fun next(c: Int, f: (Int) -> Unit) {
+            val i = c % nx
+            if (i > 0) f(c - 1); if (i < nx - 1) f(c + 1); if (c >= nx) f(c - nx); if (c < size - nx) f(c + nx)
+        }
+        /** How far [d] lies over [c] beyond what the slope of either says. */
+        fun drop(c: Int, d: Int): Float {
+            val a = open(c); val b = open(d)
+            if (a < 0 || b < 0) return 0f
+            val di = d % nx - c % nx; val dk = d / nx - c / nx
+            return y(b) - y(a) - 0.5f * ((slopeX(a) + slopeX(b)) * di + (slopeZ(a) + slopeZ(b)) * dk) * step.toFloat()
+        }
+        // The top of a wall and the edge of a roof's trim carry nothing: the other side is looked for over them.
+        val gap = max(2, ceil(0.22 / step).toInt())
+        fun cliff(c: Int): Float {
+            val i = c % nx; val k = c / nx
+            for (way in 0..3) for (q in 1..gap) {
+                val di = if (way == 0) -q else if (way == 1) q else 0; val dk = if (way == 2) -q else if (way == 3) q else 0
+                if (i + di !in 0 until nx || k + dk !in 0 until nz) break
+                val d = c + di + dk * nx
+                if (label[d] == 0) continue
+                if (label[d] == label[c]) { val by = drop(c, d); if (abs(by) > CLIFF) return by }
+                break
+            }
+            return 0f
+        }
+        for (c in 0 until size) if (label[c] != 0) cliff(c).let { if (it != 0f) { side[c] = if (it < 0) BRINK else FOOT; push(c) } }
+        if (many == 0) return
+        val steep = BooleanArray(size).also { for (q in 0 until many) it[front[q]] = true }
+        var at = 0
+        while (at < many) {
+            val c = front[at++]
+            next(c) { d -> if (label[d] == label[c] && side[d] == 0.toByte() && abs(drop(c, d)) <= STEP_UP) { side[d] = side[c]; push(d) } }
+        }
+        val upper = HashMap<Int, Int>()
+        for (c in 0 until size) if (side[c] == BRINK) label[c] = upper.getOrPut(whole[c]) { (++bodies).also { origin[it] = whole[c] } }
+        // The upper one a little way on over the lower, never as far as another cliff.
+        var rim = IntArray(size); var n = 0
+        for (c in 0 until size) if (label[c] != 0) next(c) { d -> if (label[c] == whole[c] && whole[d] == whole[c] && label[d] != label[c] && also[c] == 0 && !steep[c] && abs(drop(c, d)) <= STEP_UP) { also[c] = label[d]; rim[n++] = c } }
+        repeat((OVERLAP / step).toInt()) {
+            val now = rim.copyOf(n); n = 0
+            for (c in now) next(c) { d ->
+                if (label[d] != label[c] || also[d] != 0 || abs(drop(c, d)) > STEP_UP) return@next
+                if (!steep[d]) { also[d] = also[c]; rim[n++] = d }
+            }
+        }
     }
 
     /** Snow drifts in under something as narrow as a beam from both sides and meets: those two are one body. */
@@ -275,6 +353,12 @@ internal class SnowGrid(val x0: Double, val z0: Double, val step: Double, val nx
         const val STEEPEST = 1.95
         /** A step the snow runs over without a break: a paving slab on the lawn, a board, a roof's edge trim. */
         const val STEP_UP = 0.09f
+        /** A step the snow does not hang over: higher than a terrace, lower than any wall. */
+        private const val CLIFF = 0.24f
+        /** How far two halves of a parted body lie over one another, metres. */
+        private const val OVERLAP = 0.6
+        private const val BRINK: Byte = 1
+        private const val FOOT: Byte = 2
 
         fun over(minX: Double, minZ: Double, maxX: Double, maxZ: Double, finest: Double, most: Int): SnowGrid {
             val w = maxX - minX; val d = maxZ - minZ

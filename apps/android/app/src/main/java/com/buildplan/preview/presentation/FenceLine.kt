@@ -22,6 +22,8 @@ internal class FenceLine(scene: ModelScene) {
     private val site = scene.site
     private val c = site.center
     val facts = FenceWays.facts(scene)
+    /** What of the ground stays level. */
+    val bed by lazy { Terrain.bed(scene) }
     val walls = scene.objects.filter { o ->
         o.levelId == scene.groundLevelId && o.hasGeometry &&
             o.parts.any { it.part == GeometryPart.WALL && it.semanticGroup != SemanticGroup.WALL_INTERIOR }
@@ -342,19 +344,23 @@ internal class FenceLine(scene: ModelScene) {
     }
 
     private fun free(fields: List<String>): Plot? {
-        if (fields.size != 3) return null
+        if (fields.size !in 3..4) return null
         val first = fields[0].split(';')
+        val lie = if (fields.size == 4) Relief.decode(fields[3]) ?: return null else null
         val base = if (first[0].toDoubleOrNull() == null && ',' !in first[0]) box(first) ?: return null else {
             if (first.size !in 3..MOST_SAVED) return null
             val ring = first.map { t -> t.split(',').map { number(it) ?: return null }.let { if (it.size == 2) Vec3(it[0], 0.0, it[1]) else return null } }
-            given(Plot.of(ring)) ?: return null
+            val saved = Plot.of(ring)
+            // A height at a corner goes with it when the fence has to give way to a house that has grown.
+            val made = given(saved) ?: return null
+            lie?.let { made.copy(relief = it.follow(saved.copy(relief = it), made)) } ?: made
         }
         fun way(text: String): PlotOpening? {
             val f = text.split(':')
             val side = f[0].toIntOrNull()?.takeIf { it in 0 until if (base.round) 1 else base.corners.size } ?: return null
             return f.getOrNull(1)?.let(::number)?.let { PlotOpening(side, it) }
         }
-        return base.copy(gate = way(fields[1]), wicket = way(fields[2]))
+        return base.copy(gate = way(fields[1]), wicket = way(fields[2]), relief = if (base.relief == Relief.FLAT) lie ?: Relief.FLAT else base.relief)
     }
 
     /** The four sides with their cuts, as 1414 to 1417 wrote them: neighbouring pieces were joined by a square step. */

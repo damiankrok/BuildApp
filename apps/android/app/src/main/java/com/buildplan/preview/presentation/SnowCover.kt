@@ -187,7 +187,8 @@ internal class SnowCover private constructor(val parts: List<SnowPart>, private 
         private fun make(scene: ModelScene, standing: Set<String>, covers: Collection<RoofCoverBatch>, garden: Garden?, ground: SnowGround, coarser: Double): SnowCover {
             val objects = scene.objects.filter { it.hasGeometry && it.id in standing }
             val names = objects.map { it.id }
-            val plot = garden?.spec
+            val plot = garden?.spec?.land
+            val lie = garden?.scenery?.terrain ?: Terrain.NONE
             val groundY = garden?.scenery?.groundY ?: 0.0
             val site = garden?.site
             val earth = objects.size; val hollow = earth + 1
@@ -225,7 +226,8 @@ internal class SnowCover private constructor(val parts: List<SnowPart>, private 
                     val spans = brow.spans(z - cz)
                     for (i in 0 until g.nx) {
                         val x = g.x(i)
-                        if (spans.count { it < x - cx } % 2 == 1 && holes.none { within(it, x, z) }) g.put(k * g.nx + i, groundY.toFloat(), flat)
+                        if (spans.count { it < x - cx } % 2 == 1 && holes.none { within(it, x, z) }) g.put(k * g.nx + i, (groundY + lie.at(x, z)).toFloat(),
+                            if (lie.level || lie.steep(x, z) < 0.03) flat else g.facet(lie.slopeX(x, z).toFloat(), lie.slopeZ(x, z).toFloat(), earth, SnowGrid.SNOW))
                     }
                 }
                 // And on over the brow until it falls too steeply, along an evener line than the turf's own.
@@ -235,7 +237,8 @@ internal class SnowCover private constructor(val parts: List<SnowPart>, private 
                     brow.at(i, 0.92 * mean(brow.roll), 0.56 * mean(brow.hang))
                 }
                 for (i in 0 until n) {
-                    fun lay(a: Vec3, b: Vec3, c: Vec3) = g.add(a.x + cx, a.y + groundY, a.z + cz, b.x + cx, b.y + groundY, b.z + cz, c.x + cx, c.y + groundY, c.z + cz, earth, SnowGrid.SNOW)
+                    fun up(p: Vec3) = p.y + groundY + lie.at(p.x + cx, p.z + cz)
+                    fun lay(a: Vec3, b: Vec3, c: Vec3) = g.add(a.x + cx, up(a), a.z + cz, b.x + cx, up(b), b.z + cz, c.x + cx, up(c), c.z + cz, earth, SnowGrid.SNOW)
                     val j = (i + 1) % n
                     lay(brow.ring[i], brow.ring[j], over[i]); lay(brow.ring[j], over[j], over[i])
                 }
@@ -249,14 +252,15 @@ internal class SnowCover private constructor(val parts: List<SnowPart>, private 
                 if (ground.lawn) garden.scenery.path?.let { a ->
                     // The path as the snow sees it: one low swell, not a row of slabs.
                     val y = groundY + 0.045; val w = Scenery.PATH_WIDTH_M / 2
-                    val pieces = if (a.bent) Math.ceil((a.length - 0.15) / 0.5).toInt() else 1
+                    val pieces = if (a.bent || !lie.level) Math.ceil((a.length - 0.15) / 0.5).toInt() else 1
                     for (piece in 0 until pieces) {
                         val from = 0.15 + (a.length - 0.15) * piece / pieces; val to = 0.15 + (a.length - 0.15) * (piece + 1) / pieces
                         val p = a.at(from, -w); val q = a.at(from, w); val r = a.at(to, w); val s = a.at(to, -w)
                         val up = (q.z - p.z) * (r.x - p.x) - (q.x - p.x) * (r.z - p.z) > 0
                         val u = if (up) q else s; val v = if (up) s else q
-                        g.add(p.x, y, p.z, u.x, y, u.z, r.x, y, r.z, earth, SnowGrid.SNOW)
-                        g.add(p.x, y, p.z, r.x, y, r.z, v.x, y, v.z, earth, SnowGrid.SNOW)
+                        fun high(o: Vec3) = y + lie.at(o.x, o.z)
+                        g.add(p.x, high(p), p.z, u.x, high(u), u.z, r.x, high(r), r.z, earth, SnowGrid.SNOW)
+                        g.add(p.x, high(p), p.z, r.x, high(r), r.z, v.x, high(v), v.z, earth, SnowGrid.SNOW)
                     }
                 }
             }
@@ -356,13 +360,13 @@ internal class SnowCover private constructor(val parts: List<SnowPart>, private 
         private fun lay(g: SnowGrid, sheet: SnowSheet, wanted: (Int) -> Boolean, open: Boolean, felt: ((Double, Double, Float) -> Unit)? = null) {
             val boxes = arrayOfNulls<IntArray>(g.bodies + 1)
             for (c in 0 until g.size) {
-                val name = g.label[c]
-                if (name == 0) continue
                 val i = c % g.nx; val k = c / g.nx
-                val b = boxes[name] ?: intArrayOf(i, k, i, k).also { boxes[name] = it }
-                if (i < b[0]) b[0] = i
-                if (i > b[2]) b[2] = i
-                if (k > b[3]) b[3] = k
+                g.named(c) { name ->
+                    val b = boxes[name] ?: intArrayOf(i, k, i, k).also { boxes[name] = it }
+                    if (i < b[0]) b[0] = i
+                    if (i > b[2]) b[2] = i
+                    if (k > b[3]) b[3] = k
+                }
             }
             for (name in 1..g.bodies) if (wanted(name)) boxes[name]?.let { SnowBody(g, name, open).lay(sheet, it, felt) }
         }

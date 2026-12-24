@@ -83,7 +83,7 @@ class GroundTest {
         for (plot in plots()) {
             val lot = Garden.build(scene, plot)!!
             val map = lot.land!!; val y = lot.scenery.groundY
-            for (blades in listOf(lot.fringe!!, Turf.round(lot.plants, lot.scenery.centreX, y, lot.scenery.centreZ))) {
+            for (blades in listOf(lot.fringe!!, Turf.round(lot.plants, lot.scenery.centreX, y, lot.scenery.centreZ, lot.scenery.terrain))) {
                 assertTrue(blades.rooted)
                 assertTrue("${blades.triangleCount}", blades.triangleCount in 500..42_000)
                 val v = blades.vertices.duplicate().order(java.nio.ByteOrder.nativeOrder())
@@ -91,7 +91,7 @@ class GroundTest {
                     val at = i * Turf.stride(true)
                     val p = FloatArray(3) { v.getFloat(at + it * 4) }; val root = FloatArray(3) { v.getFloat(at + 24 + it * 4) }
                     assertTrue(p.all(Float::isFinite))
-                    assertTrue(p[1] - y in -0.03..0.40 && hypot(p[0] - root[0], p[2] - root[2]) < 0.35f)
+                    assertTrue(p[1] - y - lot.scenery.terrain.at(root[0].toDouble(), root[2].toDouble()) in -0.03..0.40 && hypot(p[0] - root[0], p[2] - root[2]) < 0.35f)
                     if (blades === lot.fringe) assertTrue("$plot ${root.toList()}", listOf(-0.05, 0.0, 0.05).any { d -> listOf(-0.05, 0.0, 0.05).any { e -> map.at(root[0] + d, root[2] + e, 2) > 0.5f } })
                 }
             }

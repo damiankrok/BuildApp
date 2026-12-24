@@ -32,8 +32,10 @@ internal object RoofRipple {
     }
 
     /** How far ([x], [z]) lies behind the winding crest at [front], metres: `crestDistance` in `technical.mat`. */
-    fun crest(bounds: Bounds, x: Double, z: Double, front: Double): Double {
-        val along = bounds.size.x > bounds.size.z
+    fun crest(bounds: Bounds, x: Double, z: Double, front: Double): Double = crest(bounds.size.x > bounds.size.z, x, z, front)
+
+    /** [along]: the crest runs along x. */
+    fun crest(along: Boolean, x: Double, z: Double, front: Double): Double {
         val across = if (along) z else x
         return (if (along) x else z) - front + 1.36 * sin(1.08 * across + 0.19 * front) + 0.53 * sin(2.31 * across - 0.28 * front) + 0.24 * sin(3.75 * across + 0.16 * front)
     }

@@ -34,6 +34,8 @@ internal data class PlotOpening(val side: Int, val at: Double)
 internal data class Plot(
     val shape: PlotShape, val west: Double, val east: Double, val rear: Double, val front: Double,
     private val fence: List<Vec3> = emptyList(), val gate: PlotOpening? = null, val wicket: PlotOpening? = null,
+    /** How the ground lies, and how far it goes on past the fence. */
+    val relief: Relief = Relief.FLAT,
 ) {
     init {
         require(fence.isEmpty() || !round && fence.size >= 3)
@@ -63,6 +65,32 @@ internal data class Plot(
         return Math.toDegrees(atan2(b.x * a.z - b.z * a.x, a.x * b.x + a.z * b.z)).mod(360.0)
     }
 
+    /** Where the owner can say how high the ground is along the fence: its corners, or eight places round the oval. */
+    val knots: List<Vec3> by lazy { if (round) List(8) { oval(it * PI / 4, FenceLine.RIM) } else corners }
+
+    /** The place straight out from knot [i] on the edge of the land beyond the fence. */
+    fun outer(i: Int): Vec3 {
+        if (relief.beyond <= 0) return knots[i.mod(knots.size)]
+        if (round) return oval(i * PI / 4, FenceLine.RIM - relief.beyond)
+        val a = away(i - 1); val b = away(i)
+        val c = (a dot b).coerceAtLeast(-0.5)
+        return corner(i) + (a + b) * (relief.beyond / (1 + c))
+    }
+
+    /** The plot as wide as its land: what the lawn, the island and the snow go to. The fence, and all inside it, keeps to this one. */
+    val land: Plot by lazy {
+        val by = relief.beyond
+        if (by <= 0) this else if (!irregular) copy(west = west + by, east = east + by, rear = rear + by, front = front + by, gate = null, wicket = null, relief = Relief.FLAT)
+        else of(offset(corners, by))
+    }
+
+    /** Metres from a place to the line of the fence, whichever side it is on. */
+    fun toFence(x: Double, z: Double): Double {
+        val line = if (round) outline(FenceLine.RIM) else corners
+        val p = Vec3(x, 0.0, z)
+        return line.indices.minOf { FenceLine.apart(p, line[it], line[(it + 1) % line.size]) }
+    }
+
     /** Square metres inside the fence. */
     val area get() = if (round) PI / 4 * (width - 2 * FenceLine.RIM) * (depth - 2 * FenceLine.RIM) else shoelace(corners)
     /** Metres of the fence, its openings included. */
@@ -84,9 +112,9 @@ internal data class Plot(
 
     /** A plain shape is written as it always was, so an older app still reads it. Everything else is [FREE_FORM]. */
     fun encode(): String {
-        if (!irregular && gate == null && wicket == null) return listOf(shape.name, west, east, rear, front).joinToString("|")
+        if (!irregular && gate == null && wicket == null && relief == Relief.FLAT) return listOf(shape.name, west, east, rear, front).joinToString("|")
         fun way(o: PlotOpening?) = if (o == null) "" else "${o.side}:${o.at}"
-        return listOf(FREE_FORM, if (irregular) corners.joinToString(";") { "${it.x},${it.z}" } else "${shape.name};$west;$east;$rear;$front", way(gate), way(wicket)).joinToString("|")
+        return listOf(FREE_FORM, if (irregular) corners.joinToString(";") { "${it.x},${it.z}" } else "${shape.name};$west;$east;$rear;$front", way(gate), way(wicket)).let { if (relief == Relief.FLAT) it else it + relief.encode() }.joinToString("|")
     }
 
     /** How far the nearest part of the edge lies in direction [way] (as sides are numbered: right, front, left, rear) from the centre, between two coordinates across it. */
@@ -213,7 +241,7 @@ internal data class Plot(
 
     companion object {
         const val OVAL_SIDES = 64
-        /** First field of a plot with corners of its own or with an opening that was moved: "corners|gate|wicket". */
+        /** First field of a plot with corners of its own or with an opening that was moved, or one that is not level: "corners|gate|wicket", then its [Relief]. */
         const val FREE_FORM = "NAR3"
         /** First field of a plot saved between 1414 and 1417: four sides, each "distance,cut:distance,…". */
         const val CUT_FORM = "CUT2"

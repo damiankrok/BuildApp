@@ -90,7 +90,7 @@ internal class IslandRock(private val engine: Engine, private val scene: Scene, 
         }
         var changed = false
         // Asked for only until this garden has its own rock: nothing here allocates on a settled frame.
-        val packed = if (settled === garden) made else IslandBuffers.get(garden.spec, radius)
+        val packed = if (settled === garden) made else IslandBuffers.get(garden, radius)
         // Until the new rock is ready the old one stands under the new lawn; at first there is none.
         if (packed != null && packed !== made) {
             clear()

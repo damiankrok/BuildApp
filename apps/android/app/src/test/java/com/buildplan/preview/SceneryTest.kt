@@ -5,6 +5,7 @@ import com.buildplan.preview.math.Vec3
 import com.buildplan.preview.presentation.Plot
 import com.buildplan.preview.presentation.PathAxis
 import com.buildplan.preview.presentation.PlantKind
+import com.buildplan.preview.presentation.Terrain
 import com.buildplan.preview.presentation.PresentationMode
 import com.buildplan.preview.presentation.Brow
 import com.buildplan.preview.presentation.PlotShape
@@ -50,9 +51,9 @@ class SceneryTest {
         assertEquals(1, of(SceneryKind.BASE).size)
         val base = of(SceneryKind.BASE).single()
         assertEquals(setOf(SceneryTone.GRASS, SceneryTone.SOIL), base.meshes.map { it.tone }.toSet())
-        // the lawn's top is the origin's height; only blades of grass beyond the fence stand over it
+        // the lawn's top is the origin's height, but for a trace of unevenness (1423); only blades of grass beyond the fence stand over it
         val grass = base.meshes.first { it.tone == SceneryTone.GRASS }.positions
-        for (v in grass.indices step 3) assertTrue(grass[v + 1] <= 0f || grass[v + 1] < 0.3f && !scenery.plot!!.inside(grass[v].toDouble(), grass[v + 2].toDouble()))
+        for (v in grass.indices step 3) assertTrue(grass[v + 1] <= Terrain.TRACE || grass[v + 1] < 0.3f && !scenery.plot!!.inside(grass[v].toDouble(), grass[v + 2].toDouble()))
         // 1417: only as deep as the turf hangs; the earth below it is the island's
         assertTrue(base.meshes.first { it.tone == SceneryTone.SOIL }.positions.filterIndexed { i, _ -> i % 3 == 1 }.min() in -0.6f..-0.15f)
     }

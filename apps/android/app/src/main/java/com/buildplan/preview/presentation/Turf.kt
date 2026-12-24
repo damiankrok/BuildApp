@@ -94,7 +94,7 @@ internal object Turf {
     }
 
     /** The uncut grass of one plot: where [map] says a mower cannot reach. In the world's own frame. */
-    fun fringe(map: GroundMap, groundY: Double): Blades {
+    fun fringe(map: GroundMap, groundY: Double, terrain: Terrain = Terrain.NONE): Blades {
         val out = Growing(true)
         val across = 1.0 / map.du; val deep = 1.0 / map.dv
         // On a wide plot a little less to the metre, so a garden never costs more than a set amount.
@@ -109,13 +109,13 @@ internal object Turf {
             // Away from what it grows against, and thicker here and there.
             val e = 0.09
             val gx = (map.at(x - e, z, 1) - map.at(x + e, z, 1)).toDouble(); val gz = (map.at(x, z - e, 1) - map.at(x, z + e, 1)).toDouble()
-            bunch(out, Vec3(x, groundY, z), Vec3(gx, 0.0, gz) * 0.12, 0.05 + (0.055 + 0.085 * h(seed * 5 + 4)) * near, 4, seed)
+            bunch(out, Vec3(x, groundY + terrain.at(x, z), z), Vec3(gx, 0.0, gz) * 0.12, 0.05 + (0.055 + 0.085 * h(seed * 5 + 4)) * near, 4, seed)
         }
         return out.build()
     }
 
     /** The grass at the foot of each plant, which no mower reaches either; nothing under a bench or a lawn's own flowers. */
-    fun round(bed: PlantBed, cx: Double, groundY: Double, cz: Double): Blades {
+    fun round(bed: PlantBed, cx: Double, groundY: Double, cz: Double, terrain: Terrain = Terrain.NONE): Blades {
         val out = Growing(true)
         for (p in bed.plants) {
             val r = p.kind.foot * p.size
@@ -123,7 +123,8 @@ internal object Turf {
             for (i in 0 until n) {
                 val seed = p.seed * 131 + i
                 val a = (i + 0.8 * h(seed)) * 2 * PI / n; val d = r * 0.85 + 0.02 + 0.10 * h(seed + 7)
-                bunch(out, Vec3(cx + p.x + d * cos(a), groundY, cz + p.z + d * sin(a)), Vec3(cos(a), 0.0, sin(a)) * 0.03, 0.07 + 0.08 * h(seed + 3), 4, seed * 17 + 5)
+                val x = cx + p.x + d * cos(a); val z = cz + p.z + d * sin(a)
+                bunch(out, Vec3(x, groundY + terrain.at(x, z), z), Vec3(cos(a), 0.0, sin(a)) * 0.03, 0.07 + 0.08 * h(seed + 3), 4, seed * 17 + 5)
             }
         }
         return out.build()

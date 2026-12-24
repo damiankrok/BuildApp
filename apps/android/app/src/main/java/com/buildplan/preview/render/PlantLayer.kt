@@ -204,13 +204,17 @@ internal class PlantLayer(private val engine: Engine, private val scene: Scene, 
     private fun transform(s: Standing, lot: Scenery) {
         val tm = engine.transformManager
         if (s.entity != 0) {
-            s.body.place(lot.groundY, lot.centreX, lot.centreZ, matrix)
+            s.body.place(lot.groundY + lot.terrain.at(lot.centreX + s.body.x, lot.centreZ + s.body.z), lot.centreX, lot.centreZ, matrix)
             // A singular matrix has no normals: nothing of it is seen at this size anyway.
             if (s.body.shown < 0.01) { matrix[0] = 0.01f; matrix[2] = 0f; matrix[5] = 0.01f; matrix[8] = 0f; matrix[10] = 0.01f }
             tm.setTransform(tm.getInstance(s.entity), matrix)
         }
         if (s.ring != 0) {
-            s.body.ring(lot.groundY, lot.centreX, lot.centreZ, matrix)
+            val x = lot.centreX + s.body.x; val z = lot.centreZ + s.body.z
+            s.body.ring(lot.groundY + lot.terrain.at(x, z), lot.centreX, lot.centreZ, matrix)
+            // Flat on the slope it stands on.
+            val sx = lot.terrain.slopeX(x, z).toFloat(); val sz = lot.terrain.slopeZ(x, z).toFloat()
+            matrix[1] = matrix[0] * sx + matrix[2] * sz; matrix[9] = matrix[8] * sx + matrix[10] * sz
             tm.setTransform(tm.getInstance(s.ring), matrix)
         }
     }

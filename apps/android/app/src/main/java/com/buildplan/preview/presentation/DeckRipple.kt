@@ -37,6 +37,14 @@ internal class DeckRipple(val id: String, private val bounds: Bounds, boardsAlon
         return (far + CLEAR_M - (far - near + 2 * CLEAR_M) * ms / durationMs).toFloat()
     }
 
+    /** The share of its way, 0..1, at which a crest crosses ([x], [z]). */
+    fun crossing(x: Double, z: Double): Double {
+        var a = 0.0
+        var b = 1.0
+        repeat(18) { val m = (a + b) / 2; if (RoofRipple.crest(alongX, x, z, far + CLEAR_M - (far - near + 2 * CLEAR_M) * m) < 0) a = m else b = m }
+        return (a + b) / 2
+    }
+
     /** The place of the crest that is over the terrace now and the most of it, 0..1: for the ear. Null while none is. */
     fun heard(now: Long): Pair<com.buildplan.preview.math.Vec3, Float>? {
         var loud = 0.0

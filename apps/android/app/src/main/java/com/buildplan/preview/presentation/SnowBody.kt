@@ -77,7 +77,7 @@ internal class SnowBody(private val grid: SnowGrid, private val label: Int, priv
         y = FloatArray(n) { Float.NaN }; sx = FloatArray(n); sz = FloatArray(n); owner = IntArray(n) { -1 }; state = ByteArray(n)
         var cells = 0
         each { c, g ->
-            if (g < 0 || grid.label[g] != label) return@each
+            if (g < 0 || !grid.has(g, label)) return@each
             val s = grid.open(g)
             y[c] = grid.y(s); sx[c] = grid.slopeX(s); sz[c] = grid.slopeZ(s); owner[c] = grid.owner(s); state[c] = OPEN
             cells++
@@ -130,6 +130,7 @@ internal class SnowBody(private val grid: SnowGrid, private val label: Int, priv
                 around(c) { d ->
                     if (state[d] != 0.toByte()) return@around
                     val e = gridCell(d)
+                    if (e >= 0 && grid.goesOn(e, label, y[c])) { falls[d] = true; return@around }
                     val high = e >= 0 && grid.top[e] > y[c] - 0.02f && !grid.isPane(e)
                     if (high && (grid.blocked(e, y[c]) || g >= 0 && grid.blocked(g, y[c]))) { walls[d] = true; return@around }
                     val s = if (e >= 0 && high) grid.surfaceNear(e, y[c]) else -1

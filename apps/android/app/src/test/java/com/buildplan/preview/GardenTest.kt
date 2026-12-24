@@ -113,7 +113,7 @@ class GardenTest {
                 val distance = if (plot.round) plot.east - hypot(x,z)
                     else minOf(plot.west+x,plot.east-x,plot.rear+z,plot.front-z)
                 assertEquals(0.31,distance,1e-5)
-                assertEquals(Plot.grade(scene),p.y,1e-5)
+                assertEquals(Plot.grade(scene)+lot.scenery.terrain.at(p.x,p.z),p.y,1e-5)
             }
         }
     }

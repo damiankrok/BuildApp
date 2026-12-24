@@ -10,6 +10,9 @@ import kotlin.math.*
 internal class PlantGround(scene: ModelScene, lot: Garden) {
     val plot = lot.spec
     val groundY = lot.scenery.groundY
+    /** How the ground lies: whatever is under a finger is on it. */
+    val terrain = lot.scenery.terrain
+    val scenery = lot.scenery
     val centreX = lot.scenery.centreX
     val centreZ = lot.scenery.centreZ
     private val house = Footprint.of(scene, groundY)
@@ -21,7 +24,8 @@ internal class PlantGround(scene: ModelScene, lot: Garden) {
 
     /** Bare lawn with [clear] metres to spare on every side. */
     fun open(x: Double, z: Double, clear: Double, walls: Double = clear): Boolean {
-        if (!plot.inside(x, z, FenceLine.RIM + 0.07 + clear)) return false
+        // On either side of the fence, clear of its posts, as far as the land goes.
+        if (!plot.inside(x, z, FenceLine.RIM + 0.07 + clear) && (plot.relief.beyond <= 0 || !plot.land.inside(x, z, FenceLine.RIM + 0.07 + clear) || plot.inside(x, z) || plot.toFence(x, z) < 0.07 + clear)) return false
         val wx = centreX + x
         val wz = centreZ + z
         if (house.distance(wx, wz) < walls) return false
@@ -47,7 +51,7 @@ internal class PlantGround(scene: ModelScene, lot: Garden) {
     /** [p] at the allowed place nearest to where it is, itself when that is allowed; null when the plot has none left. */
     fun nearest(p: Plant, others: List<Plant> = emptyList(), room: Double = 0.0): Plant? {
         if (allows(p, others, room)) return p
-        val far = hypot(plot.width, plot.depth) + hypot(p.x - plot.offsetX, p.z - plot.offsetZ)
+        val far = hypot(plot.land.width, plot.land.depth) + hypot(p.x - plot.offsetX, p.z - plot.offsetZ)
         if (!far.isFinite()) return null
         var r = 0.0
         while (r < far) {

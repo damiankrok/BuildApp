@@ -59,6 +59,9 @@ internal class Yard(private val scene: ModelScene, private val garden: Garden?) 
     val groundY: Double = garden?.scenery?.groundY ?: GroundFootprint.of(scene.bounds).sheetY
     private val centre = scene.site.center
 
+    /** What lies there [r] metres wide, laid on the ground as it is: level, on its highest place. */
+    fun laid(p: SpendingPiePosition) = garden?.scenery?.terrain?.let { SpendingPiePosition(p.center + Vec3.UP * it.highest(p.center.x, p.center.z, p.radius), p.radius) } ?: p
+
     /** From the middle of the house to the edge of the plot in the direction ([dx], [dz]), a unit vector in plan. */
     private fun reach(dx: Double, dz: Double): Double = garden?.spec?.reach(0.0, 0.0, dx, dz)
         ?: (hypot(scene.bounds.size.x, scene.bounds.size.z) / 2 + MARGIN_M)
@@ -77,7 +80,7 @@ internal class Yard(private val scene: ModelScene, private val garden: Garden?) 
     fun outline(): List<Vec3> = List(OUTLINE_POINTS) { i ->
         val a = 2 * Math.PI * i / OUTLINE_POINTS
         val r = reach(cos(a), sin(a))
-        Vec3(centre.x + cos(a) * r, groundY, centre.z + sin(a) * r)
+        Vec3(centre.x + cos(a) * r, groundY, centre.z + sin(a) * r).let { garden?.scenery?.terrain?.lift(it) ?: it }
     }
 
     private companion object {
@@ -97,9 +100,9 @@ internal fun StatisticsFocus.pie(scene: ModelScene, choices: CostTargetChoices, 
     val storey = storey(choices)
     val room = roomId?.let(choices.plan::region)
     return when {
-        this.yard -> SpendingPiePosition.onLawn(scene.bounds, yard.frontLawnM, yard.groundY)
+        this.yard -> yard.laid(SpendingPiePosition.onLawn(scene.bounds, yard.frontLawnM, yard.groundY))
         storey != null && room != null -> SpendingPiePosition.inRoom(room.region, storey.floorElevation(scene))
-        else -> SpendingPiePosition.beside(scene.bounds, yard.frontLawnM, yard.groundY)
+        else -> yard.laid(SpendingPiePosition.beside(scene.bounds, yard.frontLawnM, yard.groundY))
     }
 }
 

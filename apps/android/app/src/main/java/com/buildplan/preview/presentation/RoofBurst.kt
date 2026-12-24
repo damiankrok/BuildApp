@@ -64,10 +64,11 @@ internal class RoofBurst private constructor(val cloud: Cloud, val bounds: Bound
         const val SIZE = 11
         const val STRIDE = 72
 
-        const val MOST_PIECES = 600
+        const val MOST_PIECES = 640
         const val MOST_CRUMBS = 1500
-        const val MOST_VEILS = 60
+        const val MOST_VEILS = 170
         const val MOST_DROPS = 900
+        const val MOST_MISTS = 60
 
         /** How long a piece takes to go once it has landed. */
         const val FADE_S = 0.22f
@@ -87,9 +88,10 @@ internal class RoofBurst private constructor(val cloud: Cloud, val bounds: Bound
                 val deep = ((lying - TRACE_M) / (USUAL_M - TRACE_M)).coerceIn(0f, 1f)
                 val more = ((lying - USUAL_M) / (SnowShown.of(HouseWeather.MOST_COVER) - USUAL_M)).coerceIn(0f, 1f)
                 // A dusting holds no pieces: only powder flies off it, and a few crumbs.
-                val solid = (0.10f + 0.72f * deep + 0.18f * more) * (if (lying < DUSTING_M) 0.4f else 1f)
-                val size = 0.34f + 0.56f * deep + 0.25f * more
-                val soft = 0.35f + 0.65f * deep
+                // OWNER (1422): the deeper it lies, the more of it comes down, and in larger lumps.
+                val solid = (0.05f + 0.55f * deep + 0.40f * more) * (if (lying < DUSTING_M) 0.4f else 1f)
+                val size = 0.32f + 0.56f * deep + 0.42f * more
+                val soft = 0.32f + 0.42f * deep + 0.26f * more
                 // The house's own wave only ruffles the snow, as the layer itself shows it: some powder and a few small lumps.
                 return if (touched) Dose(true, solid, soft, size) else Dose(true, solid * SnowWaves.IDLE * 0.5f, soft * SnowWaves.IDLE, size * 0.6f)
             }
@@ -154,6 +156,9 @@ internal class RoofBurst private constructor(val cloud: Cloud, val bounds: Bound
                 listOf(finish(Kind.CHUNKS, sowing.wind, solids), finish(Kind.POWDER, sowing.wind, sowing.powder(solids)))
             } else listOf(finish(Kind.SPRAY, sowing.wind, sowing.spray()))
         }
+
+        /** Pieces that something else than a roof throws ([SnowSweep]): each [FIELDS] numbers. */
+        fun thrown(kind: Kind, wind: Vec3, pieces: List<FloatArray>): RoofBurst = finish(kind, wind, pieces)
 
         private fun finish(kind: Kind, wind: Vec3, pieces: List<FloatArray>): RoofBurst {
             val all = FloatArray(pieces.size * FIELDS)
@@ -391,7 +396,7 @@ internal class RoofBurst private constructor(val cloud: Cloud, val bounds: Bound
 
         fun chunks(): List<FloatArray> {
             val out = ArrayList<FloatArray>()
-            val solid = min(MOST_PIECES, (area * 4.2).roundToInt())
+            val solid = min(MOST_PIECES, (area * 5.6).roundToInt())
             val fine = min(MOST_CRUMBS, (area * 10.5).roundToInt())
             val from = List(solid) { tile() }
             for (t in from) out += thrown(tailed(0.055, LARGEST, 1.15), t)
@@ -475,7 +480,7 @@ internal class RoofBurst private constructor(val cloud: Cloud, val bounds: Bound
         /** Powder: a veil off the crest, more of it where the snow pours over the eaves, and a puff where a piece lands. */
         fun powder(solids: List<FloatArray>): List<FloatArray> {
             val out = ArrayList<FloatArray>()
-            val most = min(MOST_VEILS, (area * 0.42).roundToInt().coerceAtLeast(12))
+            val most = min(MOST_VEILS, (area * 1.15).roundToInt().coerceAtLeast(24))
             val large = solids.filter { it[SIZE] > 0.09f }
             val over = large.filter { it[SLID] > it[DOWN] && it[END] > it[SLID] + 0.3f }
             for (i in 0 until most) {
@@ -483,7 +488,7 @@ internal class RoofBurst private constructor(val cloud: Cloud, val bounds: Bound
                 if (from == null) {
                     val t = tile()
                     val v = t.normal * even(0.9, 2.0) + Vec3.UP * even(0.5, 1.4) + travel * even(0.0, 1.2)
-                    out += piece(t.at + t.normal * 0.15, t.time + even(0.0, 0.9) / pace, v, even(1.8, 2.8), NEVER, NEVER, even(2.2, 3.8), even(0.55, 1.0), Vec3(0.0, even(0.05, 0.12), 1.0))
+                    out += piece(t.at + t.normal * 0.15, t.time + even(0.0, 0.9) / pace, v, even(1.8, 2.8), NEVER, NEVER, even(2.2, 4.4), even(0.5, 1.1), Vec3(0.0, even(0.05, 0.12), 1.0))
                 } else {
                     val a = Vec3(from[0].toDouble(), from[1].toDouble(), from[2].toDouble())
                     val v0 = Vec3(from[4].toDouble(), from[5].toDouble(), from[6].toDouble())
@@ -492,8 +497,8 @@ internal class RoofBurst private constructor(val cloud: Cloud, val bounds: Bound
                     val eaves = i % 10 < 8
                     val at = from[if (eaves) SLID else END].toDouble() + if (eaves) 0.05 else 0.0
                     val v = (way(at) - way(at - 0.05)) * 20.0
-                    if (eaves) out += piece(way(at), from[BORN] + at, v * 0.75, even(1.0, 1.7), NEVER, NEVER, even(1.7, 2.9), even(0.45, 0.85), Vec3(0.3, even(0.16, 0.30), 0.8))
-                    else out += piece(way(at) + Vec3.UP * 0.05, from[BORN] + at, Vec3(random.nextGaussian() * 0.5, 0.8, random.nextGaussian() * 0.5), 3.0, NEVER, NEVER, even(0.8, 1.5), even(0.22, 0.42), Vec3(0.6, 0.06, 0.7))
+                    if (eaves) out += piece(way(at), from[BORN] + at, v * 0.75, even(1.0, 1.7), NEVER, NEVER, even(1.7, 3.2), even(0.45, 0.95), Vec3(0.3, even(0.14, 0.28), 0.9))
+                    else out += piece(way(at) + Vec3.UP * 0.05, from[BORN] + at, Vec3(random.nextGaussian() * 0.5, 0.8, random.nextGaussian() * 0.5), 3.0, NEVER, NEVER, even(1.0, 2.0), even(0.28, 0.55), Vec3(0.6, 0.06, 0.8))
                 }
             }
             return shuffled(out)
@@ -520,7 +525,7 @@ internal class RoofBurst private constructor(val cloud: Cloud, val bounds: Bound
                 }
                 out += piece(p, t.time + even(-0.4, 0.9) / pace, v, k, NEVER, NEVER, s, size, Vec3(1.0, 1.0, 0.0))
             }
-            repeat(min(MOST_VEILS, (area * 0.42).roundToInt().coerceAtLeast(12))) {
+            repeat(min(MOST_MISTS, (area * 0.42).roundToInt().coerceAtLeast(12))) {
                 val t = anywhere()
                 val v = t.normal * even(0.8, 1.9) + Vec3.UP * even(0.2, 1.0) + travel * even(0.0, 1.0)
                 out += piece(t.at + t.normal * 0.12, t.time + even(-0.1, 0.7) / pace, v, even(2.0, 3.2), NEVER, NEVER, even(0.8, 1.5), even(0.28, 0.55), Vec3(0.0, even(0.08, 0.2), 0.8))

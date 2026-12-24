@@ -80,7 +80,7 @@ internal class Atmosphere(
             return true
         }
         if (placed !== garden) {
-            val plot = garden.spec
+            val plot = garden.spec.land
             val land = garden.scenery
             val span = IslandSky.span(plot, radius).toDouble()
             val origin = Vec3(land.centreX + plot.offsetX, land.groundY + CloudSea.level(plot), land.centreZ + plot.offsetZ)

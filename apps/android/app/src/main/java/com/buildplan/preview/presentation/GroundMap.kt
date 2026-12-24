@@ -24,7 +24,9 @@ import kotlin.math.sqrt
  * Everything comes from the plot's own functions and from distances, so any shape of plot has them. Nothing of it is
  * drawn by lot, and nothing is in the model. Metres in the world's own frame.
  */
-internal class GroundMap(scene: ModelScene, plot: Plot, scenery: Scenery, posts: List<Vec3> = emptyList(), swing: Vec3? = null) {
+internal class GroundMap(scene: ModelScene, fenced: Plot, scenery: Scenery, posts: List<Vec3> = emptyList(), swing: Vec3? = null) {
+    /** As wide as the land goes; the fence stands where it stands. */
+    private val plot = fenced.land
     val west = (scenery.centreX - plot.west - RIM).toFloat()
     val rear = (scenery.centreZ - plot.rear - RIM).toFloat()
     val du = (1.0 / (plot.width + 2 * RIM)).toFloat()
@@ -47,11 +49,11 @@ internal class GroundMap(scene: ModelScene, plot: Plot, scenery: Scenery, posts:
         for (o in scene.objects) if (o.hasGeometry && o.bounds.max.y < scenery.groundY + 0.6 && (o.kind == "terrace" || o.kind == "platform")) paved.add(o)
         val walls = house.signed()
         val slabs = if (paved.inside.any { it }) paved.signed() else null
-        val drive = Plot.driveway(scene, plot)
+        val drive = Plot.driveway(scene, fenced)
         val half = Plot.drivewayHalf(scene)
         val path = scenery.path
         laneX = (drive?.dirX ?: 0.0).toFloat(); laneZ = (drive?.dirZ ?: 1.0).toFloat()
-        val fence = Around(plot, plot.outline(FenceLine.RIM))
+        val fence = Around(plot, fenced.outline(FenceLine.RIM))
         val brow = Around(plot, Brow.of(plot).ring)
         val dog = scenery.items.firstOrNull { it.kind == SceneryKind.DOG }?.motion as? SceneryMotion.Loop
         // Where a gate or a door lets people in, the grass goes first.
@@ -59,6 +61,7 @@ internal class GroundMap(scene: ModelScene, plot: Plot, scenery: Scenery, posts:
         path?.let { doors += Vec3(it.startX, 0.0, it.startZ); doors += Vec3(it.startX + it.dirX * it.length, 0.0, it.startZ + it.dirZ * it.length) }
         fun holds(x: Double, z: Double) = x > house.x0 && z > house.z0 && x < house.x0 + house.nx * house.step && z < house.z0 + house.nz * house.step
         val cx = scenery.centreX; val cz = scenery.centreZ
+        val lie = scenery.terrain
         val poles = posts.groupBy { cell(it.x, it.z) }
         val streams = streams(plot, cx, cz) { x, z -> !holds(x, z) || house.at(walls, x, z) > 0.5 }
 
@@ -100,9 +103,12 @@ internal class GroundMap(scene: ModelScene, plot: Plot, scenery: Scenery, posts:
                     val off = abs(e - 1) * min(dog.rx, dog.rz) + 0.10 * rough
                     worn = max(worn, (0.20 + 0.28 * n(x * 0.45, z * 0.45, 7)) * fall(off, 0.02, 0.42))
                 }
+                // Nobody mows a bank: it stands long there, and the rain lays the earth bare in patches (1423).
+                val bank = if (lie.level) 0.0 else 1 - fall(lie.steep(x, z), 0.16, 0.48)
+                if (bank > 0) worn = max(worn, bank * (0.98 * ramp(0.24f, 0.70f, (n(x * 0.75, z * 0.75, 31) + 0.35 * rough).toFloat())))
                 worn = (worn + 0.10 * fine * worn).coerceIn(0.0, 1.0)
                 // A mower's wheel runs over the edge of paving, but not along a wall or between the rails.
-                val close = max(max(exp(-max(wall, 0.0) / 0.16), exp(-stands / 0.13)), max(0.75 * exp(-max(min(slab, min(lane, step)), 0.0) / 0.07), 0.9 * fall(lip, 0.02, 0.42)))
+                val close = max(max(exp(-max(wall, 0.0) / 0.16), exp(-stands / 0.13)), max(0.75 * exp(-max(min(slab, min(lane, step)), 0.0) / 0.07), 0.9 * fall(lip, 0.02, 0.42))).let { max(it, bank * (0.40 + 0.16 * rough)) }
 
                 // ---- the bare earth
                 var lie = 0.022 * n(x * 0.55, z * 0.55, 8) + 0.014 * rough + 0.006 * fine - 0.02 * PuddleMap.hollow(x, z).coerceIn(-1.0, 1.0)

@@ -1203,7 +1203,29 @@
         <item>Przesuń o pół metra do tyłu</item><item>Przesuń o pół metra do przodu</item>
         <item>Odsuń o pół metra</item><item>Przysuń o pół metra</item>
         <item>Przesuń o pół metra dalej wzdłuż płotu</item><item>Przesuń o pół metra z powrotem</item>
+        <item>Podnieś o ćwierć metra</item><item>Obniż o ćwierć metra</item>
     </string-array>
+    <string name="plot_mode_shape">Kształt płotu</string>
+    <string name="plot_mode_land">Wysokość terenu</string>
+    <string name="plot_hint_land">Ciągnij punkt albo cały bok w górę lub w dół. Dotknij trawy, żeby dodać własny punkt.</string>
+    <string name="plot_height">%1$+.2f m</string>
+    <string name="plot_place_name">Punkt %1$d</string>
+    <string name="plot_places_name">Punkty %1$d–%2$d</string>
+    <string name="plot_far_name">Za płotem %1$s</string>
+    <string name="plot_hump_name">Własny punkt %1$d</string>
+    <string name="plot_lower">Obniż</string>
+    <string name="plot_raise">Podnieś</string>
+    <string name="plot_flatten">Na poziom domu</string>
+    <string name="plot_flatten_all">Wyrównaj wszystko</string>
+    <string name="plot_hump_remove">Usuń punkt</string>
+    <string name="plot_hump_done">Jest nowy punkt. Pociągnij go w górę albo w dół.</string>
+    <string name="plot_hump_house">Przy domu i tarasie teren zostaje płaski.</string>
+    <string name="plot_hump_full">Punktów jest już 60. Usuń któryś, żeby dodać nowy.</string>
+    <string name="plot_beyond">Teren za płotem</string>
+    <string name="plot_beyond_less">Węższy</string>
+    <string name="plot_beyond_more">Szerszy</string>
+    <string name="plot_limit_beyond">Za płotem może być od 0 do 12 m terenu.</string>
+    <string name="plot_limit_steep">Dalej się nie da: skarpa by się osunęła.</string>
     <string name="plot_save">Zastosuj</string>
     <string name="plot_cancel">Anuluj</string>
     <string name="garden_title">Ogród</string>

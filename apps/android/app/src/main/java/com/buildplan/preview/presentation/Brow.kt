@@ -104,8 +104,8 @@ internal class Brow private constructor(plot: Plot) {
         }
     }
 
-    /** The level part, cut between the points of [ring] as [SceneryShapes.triangles] turns them. */
-    val level: List<IntArray> by lazy { SceneryShapes.triangles(ring) }
+    /** The part within [ring] as a net that can be bent to the lie of the land ([Terrain]); its first points are the ring's. */
+    val net: PlanNet by lazy { PlanNet(ring, max(NET, kotlin.math.sqrt(kotlin.math.abs(PlanMask.area(ring)) / MOST_NET))) }
 
     /** Whether the level ground reaches to a place, a whole line of places with the same [z] at once. */
     fun spans(z: Double): DoubleArray {
@@ -126,6 +126,9 @@ internal class Brow private constructor(plot: Plot) {
         private const val STEP = 0.2
         private const val GAP = 0.36
         private const val MOST_POINTS = 260
+        /** From point to point of the net, metres, and about how many there are at most. */
+        private const val NET = 0.72
+        private const val MOST_NET = 2700
         /** The roll in degrees from level, row by row. */
         private val TURNS = doubleArrayOf(26.0, 48.0, 68.0, 86.0)
 
@@ -145,8 +148,9 @@ internal class Brow private constructor(plot: Plot) {
 
         private val kept = LinkedHashMap<Plot, Brow>()
 
-        /** The brow of [plot]: the lawn, the site, the rock and the snow of one plot ask for the same one, from their own threads. */
-        fun of(plot: Plot): Brow {
+        /** The brow of the land of [fenced], level ([Terrain] bends it): the lawn, the site, the rock and the snow of one plot ask for the same one, from their own threads. */
+        fun of(fenced: Plot): Brow {
+            val plot = fenced.land
             synchronized(kept) { kept[plot]?.let { return it } }
             val made = Brow(plot)
             synchronized(kept) {

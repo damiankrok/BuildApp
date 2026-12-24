@@ -4,6 +4,7 @@ import com.buildplan.preview.presentation.CloudSea
 import com.buildplan.preview.presentation.FloatingIsland
 import com.buildplan.preview.presentation.IslandSky
 import com.buildplan.preview.presentation.Plot
+import com.buildplan.preview.presentation.Terrain
 import com.buildplan.preview.presentation.WorldMesh
 import com.google.android.filament.*
 import java.nio.ByteBuffer
@@ -115,17 +116,25 @@ internal object IslandBuffers {
     class Packed(val rock: PackedMesh, val leaves: PackedMesh, val water: ByteBuffer, val waterIndices: ByteBuffer, val waterVertices: Int, val waterCount: Int,
         /** Each waterfall a few metres below its lip, where it is loudest. */
         val falls: FloatArray)
-    private data class Key(val plot: Plot, val span: Float)
+    /** [plot]: the land the rock carries, [lie]: how it lies there (null while the house is still loading). */
+    private data class Key(val plot: Plot, val span: Float, val lie: Lie?)
+    /** Told apart by what they are, not by what is in them. */
+    private data class Lie(val terrain: Terrain, val cx: Double, val cz: Double)
 
     /** The rock is drawn in this many wedges round its middle. */
     private const val WEDGES = 6
     private val kept = LinkedHashMap<Key, Packed>()
+    /** The last rock as it was carved, level: another lie of the same land bends it and carves nothing anew. Touched by the worker alone. */
+    private var carved: Pair<Key, FloatingIsland.Island>? = null
     private var wanted: Key? = null
     private var working = false
 
-    /** The island of [plot] if it is ready; otherwise null, and it is being made. Never waits. */
-    fun get(plot: Plot, radius: Double): Packed? {
-        val key = Key(plot, IslandSky.span(plot, radius))
+    /** The island under [garden] if it is ready; otherwise null, and it is being made. Never waits. */
+    fun get(garden: com.buildplan.preview.presentation.Garden, radius: Double): Packed? =
+        garden.scenery.let { s -> get(garden.spec.land, radius, Lie(s.terrain, s.centreX, s.centreZ)) }
+
+    private fun get(land: Plot, radius: Double, lie: Lie?): Packed? {
+        val key = Key(land, IslandSky.span(land, radius), lie)
         synchronized(kept) {
             kept[key]?.let { return it }
             wanted = key
@@ -136,7 +145,7 @@ internal object IslandBuffers {
 
     /** Begin with the rock of a house that is still loading, so it is there when the house is. */
     fun prepare(house: com.buildplan.preview.scene.ModelScene, savedPlot: String?) {
-        if (!house.bounds.isEmpty) get(com.buildplan.preview.presentation.FenceLine(house).decode(savedPlot), house.site.radius)
+        if (!house.bounds.isEmpty) get(com.buildplan.preview.presentation.FenceLine(house).decode(savedPlot).land, house.site.radius, null)
     }
 
     private fun work() {
@@ -152,7 +161,9 @@ internal object IslandBuffers {
 
     private fun make(key: Key): Packed {
         SeaBuffers.warm()
-        val island = FloatingIsland.build(key.plot, key.span)
+        val level = key.copy(lie = null)
+        val whole = carved?.takeIf { it.first == level }?.second ?: FloatingIsland.build(key.plot, key.span).also { carved = level to it }
+        val island = key.lie?.let { whole.bent(it.terrain, it.cx, it.cz) } ?: whole
         fun wedge(x: Float, y: Float, z: Float) =
             (((kotlin.math.atan2(z - island.centreZ, x - island.centreX) / (2 * Math.PI) + 1.0) % 1.0) * WEDGES).toInt()
         val (rock, rocks) = island.rock.ordered(WEDGES, ::wedge)

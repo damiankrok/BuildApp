@@ -128,7 +128,8 @@ class StatisticsScopeTest {
             assertTrue(pie.center.z - pie.radius > scene.bounds.max.z)
             assertTrue(pie.center.z + pie.radius < scene.bounds.max.z + lawn)
             assertTrue(yard.contains(PlanPoint(pie.center.x, pie.center.z)))
-            assertEquals(yard.groundY, pie.center.y, 1e-9)
+            // On the ground as it lies: level, over the highest trace of unevenness under it (1423).
+            assertTrue("${pie.center.y - yard.groundY}", pie.center.y - yard.groundY in 0.0..0.05)
         }
         assertTrue(SpendingPiePosition.beside(scene.bounds, 3.0).radius <= 0.9 + 1e-9)
     }

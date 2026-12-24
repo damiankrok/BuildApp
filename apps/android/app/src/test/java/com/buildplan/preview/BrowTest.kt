@@ -67,8 +67,12 @@ class BrowTest {
             }
             // The fence has level ground under both sides of every post.
             for (p in plot.outline(FenceLine.RIM - 0.2)) assertTrue(b.spans(p.z + 1e-7).count { it < p.x } % 2 == 1)
-            assertEquals(b.size - 2, b.level.size)
-            assertEquals(PlanMask.area(b.ring), b.level.sumOf { (i, j, k) -> val (p, q, r) = listOf(b.ring[i], b.ring[j], b.ring[k]); ((q.x - p.x) * (r.z - p.z) - (q.z - p.z) * (r.x - p.x)) / 2 }, 1e-6)
+            // The net begins with the ring's own points, every piece of the ring is a side of it, and it covers all within and nothing twice.
+            assertEquals(b.ring, b.net.points.take(b.size))
+            val sides = b.net.faces.flatMapTo(HashSet()) { (i, j, k) -> listOf(i to j, j to k, k to i) }
+            for (i in 0 until b.size) assertTrue("$plot $i", (i to (i + 1) % b.size) in sides)
+            assertTrue("${b.net.faces.size}", b.net.faces.size < 7_500)
+            assertEquals(PlanMask.area(b.ring), b.net.faces.sumOf { (i, j, k) -> val (p, q, r) = listOf(b.net.points[i], b.net.points[j], b.net.points[k]); ((q.x - p.x) * (r.z - p.z) - (q.z - p.z) * (r.x - p.x)) / 2 }, 1e-6)
         }
     }
 
@@ -85,7 +89,7 @@ class BrowTest {
             val stone = Body(rock.positions, rock.indices.copyOf(island.stone))
             val (grass, soil) = SceneryShapes.base(brow)
             // The lawn and its roll, without the blades on it.
-            val sheet = grass.positions.copyOf((brow.level.size + 2 * brow.size * (brow.rows.size - 1)) * 9)
+            val sheet = grass.positions.copyOf((brow.net.faces.size + 2 * brow.size * (brow.rows.size - 1)) * 9)
             val turf = Body(sheet + soil.positions, IntArray((sheet.size + soil.positions.size) / 3) { it })
             // The belt's rows follow the rock's own vertices, a station after another.
             val holes = ArrayList<String>()
@@ -114,7 +118,8 @@ class BrowTest {
             // What the brow adds, turf and earth together.
             val added = (rock.indices.size - island.stone) / 3 + grass.triangleCount + soil.triangleCount
             // 1418: twice as many tufts, thinner ones, so the roll of the turf is never seen for itself.
-            assertTrue("$plot $added", added < 14_500)
+            // 1423: the lawn is a net that can be bent, and the sod under it.
+            assertTrue("$plot $added", added < 27_000)
         }
         assertEquals("", all.joinToString("\n"))
     }
@@ -127,9 +132,9 @@ class BrowTest {
             val s = garden.scenery
             val ground = garden.site.ground
             for ((k, row) in brow.rows.withIndex()) for ((i, p) in row.withIndex()) {
-                val v = (k * brow.size + i) * 3
+                val v = (if (k == 0) i else brow.net.points.size + (k - 1) * brow.size + i) * 3
                 assertEquals((p.x + s.centreX).toFloat(), ground.positions[v], 1e-4f)
-                assertEquals((p.y + s.groundY).toFloat(), ground.positions[v + 1], 1e-4f)
+                assertEquals((p.y + s.groundY + s.terrain.at(p.x + s.centreX, p.z + s.centreZ)).toFloat(), ground.positions[v + 1], 1e-4f)
             }
             val low = (0 until brow.size).minOf { brow.rows.last()[it].y }
             assertTrue(low > -0.7)

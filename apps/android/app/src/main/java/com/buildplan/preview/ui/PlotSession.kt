@@ -15,15 +15,23 @@ import com.buildplan.preview.presentation.PlotMeasures
 import com.buildplan.preview.presentation.PlotOpening
 import com.buildplan.preview.presentation.PlotShape
 import com.buildplan.preview.presentation.PlotSnap
+import com.buildplan.preview.presentation.Relief
+import com.buildplan.preview.presentation.Terrain
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.round
 import kotlin.math.sin
 
-/** What can be taken hold of: a corner, a whole side, the place on a side where a new corner is pulled out, an opening. */
+/**
+ * What can be taken hold of: a corner, a whole side, an opening. While the land is shaped (1423) it is heights: of the
+ * ground at a corner of the fence ([Kind.KNOT]) or along a whole side ([Kind.BANK]), the same on the edge of the land
+ * beyond the fence ([Kind.FAR], [Kind.SHORE]), and of a place of its own ([Kind.HUMP]).
+ */
 internal data class PlotHandle(val kind: Kind, val index: Int = 0) {
-    enum class Kind { CORNER, SIDE, GATE, WICKET }
+    enum class Kind { CORNER, SIDE, GATE, WICKET, KNOT, BANK, FAR, SHORE, HUMP }
+    /** It goes up and down. */
+    val rises get() = kind >= Kind.KNOT
 }
 
 /** A number of the plot that can be typed. */
@@ -34,6 +42,10 @@ internal sealed interface PlotNumber {
     data class Diagonal(val a: Int, val b: Int) : PlotNumber
     /** From the first corner of its side to the middle of the opening. */
     data class Place(val gate: Boolean) : PlotNumber
+    /** How far the land goes on past the fence. */
+    data object Beyond : PlotNumber
+    /** How high the ground is there; it is pulled, not typed. */
+    data class Height(val at: PlotHandle) : PlotNumber
 }
 
 /** What a finger feels at a step of a drag. */
@@ -71,11 +83,23 @@ internal class PlotSession(val line: FenceLine, start: Plot, typed: List<PlotMea
     /** The number being typed on the keypad. */
     var typing by mutableStateOf<PlotNumber?>(null)
         private set
+    /** The lie of the land is in hand, not the line of the fence. */
+    var shaping by mutableStateOf(false)
+        private set
     val stage = PlotStage()
     private val past = mutableStateListOf<State>()
     val canUndo get() = past.isNotEmpty()
 
     fun ways(p: Plot = draft) = FenceWays.draft(line.facts, p)
+
+    fun form(p: Plot = draft) = Terrain.Form(line.bed, p, ways(p))
+
+    fun shapeLand(on: Boolean) {
+        if (on == shaping) return
+        shaping = on
+        notice = null
+        chosen = PlotHandle(if (on) PlotHandle.Kind.BANK else PlotHandle.Kind.SIDE, chosen.index.takeIf { !chosen.rises || chosen.kind != PlotHandle.Kind.HUMP }?.coerceIn(0, if (on) settled.knots.size - 1 else settled.sides - 1) ?: 0)
+    }
 
     fun choose(handle: PlotHandle) {
         chosen = handle
@@ -106,6 +130,7 @@ internal class PlotSession(val line: FenceLine, start: Plot, typed: List<PlotMea
     fun take(handle: PlotHandle, at: Vec3, along: Vec3? = null): Boolean {
         notice = null
         chosen = handle
+        lifted = 0.0
         pull = Pull(handle, settled, at, along)
         return true
     }
@@ -157,7 +182,9 @@ internal class PlotSession(val line: FenceLine, start: Plot, typed: List<PlotMea
                 marks = caught.marks
                 if (done.limit == null) draft = done.plot
             }
+            else -> return PlotTick.NONE
         }
+        draft = lying(p.from, draft)
         if (limit != null) notice = words(limit) else if (p.stopped) notice = null
         val stopped = limit != null
         val tick = when {
@@ -167,6 +194,111 @@ internal class PlotSession(val line: FenceLine, start: Plot, typed: List<PlotMea
         }
         p.stopped = stopped
         return tick
+    }
+
+    // --- the lie of the land -----------------------------------------------------------------------------------------
+
+    /** [to] with the ground of [from]: a fence that was moved takes its heights along. */
+    private fun lying(from: Plot, to: Plot) = if (to.relief == from.relief || from.relief == Relief.FLAT) to else to.copy(relief = from.relief.follow(from, to))
+
+    /** The places whose height a handle holds. */
+    fun places(h: PlotHandle, p: Plot = draft): List<Vec3> = when (h.kind) {
+        PlotHandle.Kind.KNOT -> listOfNotNull(p.knots.getOrNull(h.index))
+        PlotHandle.Kind.BANK -> if (h.index < p.knots.size) listOf(p.knots[h.index], p.knots[(h.index + 1) % p.knots.size]) else emptyList()
+        PlotHandle.Kind.FAR -> if (h.index < p.knots.size) listOf(p.outer(h.index)) else emptyList()
+        PlotHandle.Kind.SHORE -> if (h.index < p.knots.size) listOf(p.outer(h.index), p.outer(h.index + 1)) else emptyList()
+        PlotHandle.Kind.HUMP -> listOfNotNull(Terrain.Form.own(p).getOrNull(h.index))
+        else -> emptyList()
+    }
+
+    /** How high the ground was said to be at a place a handle holds. */
+    private fun said(p: Plot, h: PlotHandle, at: Vec3, i: Int): Double = p.relief.find(at)?.y ?: if (h.kind == PlotHandle.Kind.FAR || h.kind == PlotHandle.Kind.SHORE) p.relief.find(p.knots[(h.index + i) % p.knots.size])?.y ?: 0.0 else 0.0
+
+    /** Metres over the level of the house, the middle of a side. */
+    fun height(h: PlotHandle, p: Plot = draft): Double? = places(h, p).mapIndexed { i, at -> said(p, h, at, i) }.takeIf { it.isNotEmpty() }?.average()
+
+    private var lifted = 0.0
+
+    /** [h] on [from] higher or lower by [by] metres, as far as a bank can stand. The second value: it can go no further. */
+    private fun raised(from: Plot, h: PlotHandle, by: Double, step: Double): Pair<Plot, Boolean> {
+        var relief = from.relief
+        var stopped = false
+        val middle = height(h, from) ?: return from to true
+        // The whole of it by the same: a side keeps its fall.
+        val real = round((middle + by) / step) * step - middle
+        for ((i, at) in places(h, from).withIndex()) {
+            val want = said(from, h, at, i) + real
+            val most = line.bed.most(at)
+            val y = want.coerceIn(-most, most)
+            if (abs(want - y) > 1e-6) stopped = true
+            val outer = h.kind == PlotHandle.Kind.FAR || h.kind == PlotHandle.Kind.SHORE
+            relief = relief.set(at, y, keep = outer || h.kind == PlotHandle.Kind.HUMP)
+        }
+        return from.copy(relief = relief) to stopped
+    }
+
+    /** The handle in hand has gone up by [metres] since it was taken. */
+    fun lift(metres: Double): PlotTick {
+        val p = pull ?: return PlotTick.NONE
+        val old = height(p.handle) ?: return PlotTick.NONE
+        val (next, stopped) = raised(p.from, p.handle, metres, if (snapping) 0.1 else 0.01)
+        draft = next
+        notice = if (stopped) R.string.plot_limit_steep else null
+        val tick = when {
+            stopped && !p.stopped -> PlotTick.STOPPED
+            snapping && abs((height(p.handle) ?: old)) < 1e-6 && abs(old) > 1e-6 -> PlotTick.CAUGHT
+            else -> PlotTick.NONE
+        }
+        p.stopped = stopped
+        return tick
+    }
+
+    /** One step without a finger. */
+    fun raise(h: PlotHandle, by: Double) {
+        choose(h)
+        val (next, stopped) = raised(settled, h, by, 0.01)
+        change(next)
+        if (stopped) notice = R.string.plot_limit_steep
+    }
+
+    /** Back to the level of the house; a hump goes altogether. */
+    fun flatten(h: PlotHandle = chosen) {
+        notice = null
+        var relief = settled.relief
+        for (at in places(h, settled)) relief = relief.without(at)
+        change(settled.copy(relief = relief))
+    }
+
+    fun flattenAll() {
+        notice = null
+        change(settled.copy(relief = settled.relief.copy(points = emptyList())))
+    }
+
+    /** A place of its own on the ground, ready to be pulled. False where nothing can rise. */
+    fun addHump(at: Vec3): Boolean {
+        val p = settled
+        if (!p.land.inside(at.x, at.z, 0.6) || line.bed.most(at) < 0.25) { notice = R.string.plot_hump_house; return false }
+        if (p.relief.points.size >= Relief.MOST) { notice = R.string.plot_hump_full; return false }
+        val near = handles(p).filter { it.rises }.firstOrNull { h -> h.kind != PlotHandle.Kind.BANK && h.kind != PlotHandle.Kind.SHORE && places(h, p).any { (it - at).copy(y = 0.0).length < 0.9 } }
+        if (near != null) { choose(near); return true }
+        val y = round(form(p).at(at.x, at.z) * 100) / 100
+        change(p.copy(relief = p.relief.set(at, y, keep = true)))
+        chosen = PlotHandle(PlotHandle.Kind.HUMP, Terrain.Form.own(settled).lastIndex)
+        notice = R.string.plot_hump_done
+        return true
+    }
+
+    /** The land goes on [metres] past the fence. */
+    fun widen(metres: Double) {
+        notice = null
+        val p = settled
+        val next = p.copy(relief = p.relief.copy(beyond = (round(metres * 10) / 10).coerceIn(0.0, Relief.FURTHEST)))
+        val far = p.relief.points.filter { q -> p.relief.beyond > 0 && p.knots.indices.any { i -> (p.outer(i) - q).copy(y = 0.0).length < Relief.SAME } }
+        // What was said of the old edge is said of the new one.
+        var relief = far.fold(next.relief) { r, q -> r.without(q) }
+        if (next.relief.beyond > 0) for (i in p.knots.indices) far.firstOrNull { (p.outer(i) - it).copy(y = 0.0).length < Relief.SAME }?.let { relief = relief.set(next.outer(i), it.y, keep = true) }
+        relief = relief.copy(points = relief.points.filter { next.land.inside(it.x, it.z, 0.0) || next.knots.any { k -> (k - it).copy(y = 0.0).length < Relief.SAME } })
+        change(next.copy(relief = relief))
     }
 
     fun drop() {
@@ -218,7 +350,7 @@ internal class PlotSession(val line: FenceLine, start: Plot, typed: List<PlotMea
     }
 
     private fun change(next: Plot, measures: List<PlotMeasure> = PlotMeasures.holding(next, typedFor(next))) {
-        draft = next
+        draft = if (next.relief == Relief.FLAT && next.knots != settled.knots) lying(settled, next) else next
         settle(measures)
     }
 
@@ -262,6 +394,7 @@ internal class PlotSession(val line: FenceLine, start: Plot, typed: List<PlotMea
     /** One step without a finger: a corner across the plan, a side away from the house, an opening along the fence. */
     fun nudge(handle: PlotHandle, by: Vec3) {
         val h = handle
+        if (h.rises) return raise(h, by.y)
         choose(h)
         val p = settled
         val done = when (h.kind) {
@@ -272,6 +405,7 @@ internal class PlotSession(val line: FenceLine, start: Plot, typed: List<PlotMea
                 val place = placeOf(gate) ?: return
                 line.moveOpening(p, gate, PlotOpening(place.side, place.at + by.x))
             }
+            else -> return
         }
         done.limit?.let { notice = words(it) }
         change(done.plot)
@@ -291,6 +425,8 @@ internal class PlotSession(val line: FenceLine, start: Plot, typed: List<PlotMea
         is PlotNumber.Angle -> p.angle(n.corner)
         is PlotNumber.Diagonal -> (p.corner(n.a) - p.corner(n.b)).length
         is PlotNumber.Place -> if (p.round) null else placeOf(n.gate, p)?.at
+        is PlotNumber.Beyond -> p.relief.beyond
+        is PlotNumber.Height -> height(n.at, p)
     }
 
     /** The number written beside a handle on the picture. */
@@ -298,9 +434,11 @@ internal class PlotSession(val line: FenceLine, start: Plot, typed: List<PlotMea
         PlotHandle.Kind.CORNER -> PlotNumber.Angle(h.index)
         PlotHandle.Kind.SIDE -> if (draft.round) PlotNumber.Setback(h.index) else PlotNumber.Length(h.index)
         PlotHandle.Kind.GATE, PlotHandle.Kind.WICKET -> if (draft.round) null else PlotNumber.Place(h.kind == PlotHandle.Kind.GATE)
+        else -> PlotNumber.Height(h)
     }
 
     fun typeInto(n: PlotNumber?) {
+        if (n is PlotNumber.Height) return choose(n.at)
         typing = n
         notice = null
         when (n) {
@@ -309,7 +447,7 @@ internal class PlotSession(val line: FenceLine, start: Plot, typed: List<PlotMea
             is PlotNumber.Angle -> chosen = PlotHandle(PlotHandle.Kind.CORNER, n.corner)
             is PlotNumber.Diagonal -> chosen = PlotHandle(PlotHandle.Kind.CORNER, n.a)
             is PlotNumber.Place -> chosen = PlotHandle(if (n.gate) PlotHandle.Kind.GATE else PlotHandle.Kind.WICKET)
-            null -> Unit
+            is PlotNumber.Beyond, is PlotNumber.Height, null -> Unit
         }
     }
 
@@ -342,6 +480,7 @@ internal class PlotSession(val line: FenceLine, start: Plot, typed: List<PlotMea
         }
         val p = settled
         when (n) {
+            is PlotNumber.Beyond -> { if (v !in 0.0..Relief.FURTHEST) { notice = R.string.plot_limit_beyond; return false }; widen(v) }
             is PlotNumber.Setback -> {
                 val alone = line.setBack(p, n.side, v)
                 if (alone.limit == null && abs(line.clearance(alone.plot, alone.index) - v) < 0.06 && PlotMeasures.holding(alone.plot, typed).size == typed.size) {
@@ -397,6 +536,12 @@ internal class PlotSession(val line: FenceLine, start: Plot, typed: List<PlotMea
 
     /** Everything there is to choose, round the fence: a side after each corner, and the openings at the end. */
     fun handles(p: Plot = draft): List<PlotHandle> = buildList {
+        if (shaping) {
+            for (i in p.knots.indices) { add(PlotHandle(PlotHandle.Kind.KNOT, i)); add(PlotHandle(PlotHandle.Kind.BANK, i)) }
+            if (p.relief.beyond >= BROAD) for (i in p.knots.indices) { add(PlotHandle(PlotHandle.Kind.FAR, i)); add(PlotHandle(PlotHandle.Kind.SHORE, i)) }
+            for (i in Terrain.Form.own(p).indices) add(PlotHandle(PlotHandle.Kind.HUMP, i))
+            return@buildList
+        }
         for (i in 0 until p.sides) {
             if (!p.round) add(PlotHandle(PlotHandle.Kind.CORNER, i))
             add(PlotHandle(PlotHandle.Kind.SIDE, i))
@@ -413,8 +558,9 @@ internal class PlotSession(val line: FenceLine, start: Plot, typed: List<PlotMea
             PlotHandle.Kind.SIDE -> c.index < settled.sides
             PlotHandle.Kind.GATE -> ways(settled).gate != null
             PlotHandle.Kind.WICKET -> ways(settled).wicket != null
+            else -> c in handles(settled)
         }
-        if (!ok) chosen = PlotHandle(PlotHandle.Kind.SIDE, c.index.coerceIn(0, settled.sides - 1))
+        if (!ok) chosen = if (shaping) PlotHandle(PlotHandle.Kind.BANK, 0) else PlotHandle(PlotHandle.Kind.SIDE, c.index.coerceIn(0, settled.sides - 1))
     }
 
     private fun words(limit: PlotLimit) = when (limit) {
@@ -429,5 +575,9 @@ internal class PlotSession(val line: FenceLine, start: Plot, typed: List<PlotMea
         PlotLimit.FEW -> R.string.plot_limit_few
     }
 
-    private companion object { const val HISTORY = 60 }
+    private companion object {
+        const val HISTORY = 60
+        /** A narrower strip past the fence has no heights of its own: it goes with the fence. */
+        const val BROAD = 1.0
+    }
 }
