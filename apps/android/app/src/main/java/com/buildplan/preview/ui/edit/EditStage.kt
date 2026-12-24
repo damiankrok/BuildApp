@@ -14,10 +14,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
@@ -52,7 +50,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.buildplan.preview.R
 import com.buildplan.preview.camera.SceneProjection
-import com.buildplan.preview.edit.EditHandle
 import com.buildplan.preview.edit.EditSheet
 import com.buildplan.preview.math.Bounds
 import com.buildplan.preview.math.Vec3
@@ -71,7 +68,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.roundToInt
-import kotlin.math.sqrt
 
 /** The outline of the thing in hand, its gizmo, the change under the finger and its number, over the house. */
 @Composable

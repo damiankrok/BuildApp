@@ -12,6 +12,10 @@
 
 ## Current summary (read first)
 
+- **Android 1421**. Gizmo 3D w środku elementu z trzema narzędziami: Przesuń, Skaluj, Obróć. Ściany pod dowolnym kątem i obracanie ścianek działowych, wolnostojących, schodów i nachylenia dachu.
+  Uchwyty działki stoją na ogrodzeniu. Dotknięcie dachówek wybiera dach. Ptaki brzmią z miejsca, w którym są, a taras faluje po dotknięciu jak dach.
+  [Gizmo i ściany pod kątem](stage-reports/MARCOWKI_ANDROID_1421_GIZMO.md).
+
 - **Android 1420**. Etap ustawiony ręcznie zostaje; „Gotowy dom” pokazuje cały model na każdym etapie. Dotknięcie wybiera cały bok domu (`face:`), nie ścianę jednej kondygnacji.
   Ścianka działowa zaczyna się na dotkniętej ścianie i może kończyć się w środku pokoju. Okna i dach idą wzdłuż skosu i prostopadle do niego, uchwyty mają dwa układy (wzdłuż skosu / poziomo i pionowo).
   Ściany dosunięte do siebie stykają się, a podłoga zamyka się po usuniętym elemencie. Start zawsze w wyglądzie kinowym, w słoneczne południe.

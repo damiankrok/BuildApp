@@ -24,6 +24,13 @@ finger → HouseEditor (Kotlin, edit/) → embedded Node, one process per editin
   of its walls'. Where one wall is the whole side, `face:` is refused and the wall itself is meant.
 - **Handles may belong to a frame.** `LOCAL` runs along the thing's own slope, `WORLD` level and plumb; the app shows one
   set at a time and adds an arrow for each way of a MOVE.
+- **One gizmo in the middle of the thing** (`ui/edit/EditGizmo.kt`). The engine lists handles; the app sorts them into the
+  three things an owner does. *Przesuń*: `MOVE` handles and the axes that only carry (`push`, `sill`, `x`, `z`, `elevation`,
+  `eaveHeight` …), cones. *Skaluj*: the rest, cubes on arms that point at the edge they move. *Obróć*: a `TURN` handle, a
+  ring. Arms lie along the engine's axes and never step aside for one another; where two edges go the same way each keeps its
+  arm at its own edge. `CORNER` handles are not shown: their two sides are.
+- **`TURN`** turns the thing round `at` about its one axis, right-handed in the model's frame, in degrees. `rotation` turns a
+  partition or a free wall, a stair and steps in the plan; `pitch` makes a roof steeper, and there up is steeper.
 - **Ids survive.** A moved wall is the same wall: costs, photos, progress and room names hang on ids. A split keeps the
   id on the longer piece. New ids never reuse a removed one.
 - **What stands on a thing goes with it.** Pushing an exterior wall stretches its neighbours, and moves the slabs, rooms,
@@ -147,3 +154,10 @@ The sweeps are `packages/editing/test/roofs-*.test.ts`; `BUILDAPP_EDIT_SWEEP=ful
 
 `packages/editing/src/vocabulary.json` lists every code. Android has a Polish string for each; a test compares the two.
 The engine may add a code; it never uses one that is not in the file.
+
+## Walls at an angle
+
+`angled.ts`. A wall drawn between two points takes the angle of the points: a right angle within 6°, 45° within 4°, else whole
+degrees. Its ends are cut to the faces they meet (`hairlines.ts`), rooms are cut along it and healed when it goes, and it can be
+turned later. A partition turned across a narrower place is cut to fit; undo gives its length back. Outside walls that close the
+house do not turn: rooms, roof and floors stand on them.

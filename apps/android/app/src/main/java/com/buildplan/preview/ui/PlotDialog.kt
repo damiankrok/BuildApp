@@ -57,7 +57,6 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.buildplan.preview.R
-import com.buildplan.preview.presentation.FenceLine
 import com.buildplan.preview.presentation.LampTint
 import com.buildplan.preview.presentation.Plot
 import com.buildplan.preview.presentation.PlotShape

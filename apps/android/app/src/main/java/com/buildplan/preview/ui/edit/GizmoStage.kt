@@ -7,7 +7,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import com.buildplan.preview.camera.SceneProjection
-import com.buildplan.preview.edit.EditHandle
 import com.buildplan.preview.math.Vec3
 import kotlin.math.PI
 import kotlin.math.abs

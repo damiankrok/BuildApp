@@ -238,7 +238,7 @@ export const STAIR_EDITOR = editorOf({
         { key: 'rotation', group: 'PLACE', type: 'ANGLE', value: turnOf(s.direction), lo: 0, hi: 270, step: 90 },
       ],
       others: lookParams(m, s.materialId, ['TIMBER_HORIZONTAL', 'CONCRETE', 'STONE', 'METAL']),
-      handles: [move, { key: 'width', shape: 'SIDE', at: at3(first.line.to, y + 0.3), axes: [{ param: 'width', axis: at3(rightOf(first.direction), 0), perMetre: 1 }] }],
+      handles: [move, { key: 'width', shape: 'SIDE', at: at3(first.line.to, y + 0.3), axes: [{ param: 'width', axis: at3(rightOf(first.direction), 0), perMetre: 1 }] }, { key: 'turn', shape: 'TURN', at: at3(c, y + 1), axes: [{ param: 'rotation', axis: { x: 0, y: -1, z: 0 } }] }],
       actions: ['MIRROR'],
       ...more,
     }

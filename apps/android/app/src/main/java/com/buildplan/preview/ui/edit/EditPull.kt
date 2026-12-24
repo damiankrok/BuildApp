@@ -4,7 +4,6 @@ import androidx.compose.ui.geometry.Offset
 import com.buildplan.preview.edit.EditAxis
 import com.buildplan.preview.edit.EditGuide
 import com.buildplan.preview.edit.EditHandle
-import com.buildplan.preview.edit.EditSheet
 import com.buildplan.preview.math.Vec3
 import com.buildplan.preview.scene.ModelFrame
 import kotlin.math.abs

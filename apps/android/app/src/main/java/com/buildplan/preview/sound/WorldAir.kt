@@ -4,7 +4,6 @@ import com.buildplan.preview.math.Vec3
 import com.buildplan.preview.presentation.BirdVoice
 import com.buildplan.preview.presentation.Outdoors
 import com.buildplan.preview.presentation.Place
-import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.sqrt
 

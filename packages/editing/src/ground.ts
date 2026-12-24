@@ -258,6 +258,7 @@ export const STEPS_EDITOR = editorOf({
         { key: 'left', shape: 'SIDE', at: at3(add2(mid, right, -s.width / 2), y0 + rise / 2), axes: [{ param: 'width', axis: at3({ x: -right.x, z: -right.z }, 0), perMetre: 2, lines: { edges: [at3(add2(top, right, -s.width / 2), y0 + rise)] } }] },
         { key: 'foot', shape: 'SIDE', at: at3(foot, y0), axes: [{ param: 'depth', axis: at3({ x: -s.direction.x, z: -s.direction.z }, 0), perMetre: 1 / s.steps }] },
         { key: 'top', shape: 'TOP', at: at3(top, y0 + rise), axes: [{ param: 'height', axis: UP, lines: { edges: [at3(top, y0 + rise)] } }] },
+        { key: 'turn', shape: 'TURN', at: at3(mid, y0 + rise / 2), axes: [{ param: 'rotation', axis: { x: 0, y: -1, z: 0 } }] },
       ],
       actions: ['REMOVE'],
       levelId: s.levelId,
