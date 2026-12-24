@@ -453,13 +453,13 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     init {
         // Up to 1412 a long press on the logo hid the costs and the house list for good. Forget it on every phone.
         prefs.edit().remove(KEY_GUEST).remove(KEY_STATISTICS_LAYOUT).apply()
-        val savedLook = prefs.getString(KEY_LOOK, null)
-        val look = StartLook.of(savedLook)
-        if (savedLook != null && savedLook != look.name) prefs.edit().putString(KEY_LOOK, look.name).apply()
+        // 1420 (OWNER): every start is the same picture, so what was looked at last is not kept.
+        prefs.edit().remove("look").apply()
+        climate.sunnyNoon()
         viewer = viewer.copy(
             grid = prefs.getBoolean(KEY_GRID, false),
             weather = climate.resolved(java.time.Instant.now()),
-            presentation = look,
+            presentation = StartLook.LOOK,
             effects = StartEffects.of(prefs.getString(KEY_EFFECTS, null), lowRamDevice()),
         )
         (StartChoice.of(scenes, lastChosen()))?.let { open(it, chosen = false) }
@@ -2316,8 +2316,6 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         viewer = viewer.showAll()
     }
 
-    private var lookToRemember: PresentationMode? = null
-
     private var lookChange: Job? = null
     private var lookAsked by mutableStateOf<PresentationMode?>(null)
 
@@ -2340,15 +2338,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     private fun showLook(mode: PresentationMode) {
         lookAsked = null
         if (viewer.presentation == mode) return
-        lookToRemember = mode
         viewer = viewer.withPresentation(mode)
-    }
-
-    /** Keep the previous launch preference until the renderer has drawn the newly selected look. */
-    internal fun onLookDrawn(mode: PresentationMode) {
-        if (lookToRemember != mode || viewer.presentation != mode) return
-        lookToRemember = null
-        prefs.edit().putString(KEY_LOOK, mode.name).apply()
     }
 
     fun clearSelection() {
@@ -2428,7 +2418,6 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         const val SCENERY_FRAME_MS = 33L
 
         /** v3.56.0: the look last chosen. */
-        const val KEY_LOOK = "look"
 
         /** The HDR look's effects quality last chosen (`EffectsQuality`). */
         /** Up to 1413 the statistics had three layouts; now there is one. */
@@ -2503,23 +2492,9 @@ object RoomNames {
         }.toMap()
 }
 
-/**
- * v3.56.0 (OWNER: the first screen showed the barest look): the look a start shows — the one last chosen, else the
- * house as built. MODEL stays the working look, one tap away.
- */
+/** What the app opens in, every time (1420, OWNER): the cinematic house, and with [ClimateSettings.sunnyNoon] a sunny day at noon. */
 internal object StartLook {
-    val DEFAULT = PresentationMode.REALISTIC
-
-    /**
-     * 1417: the looks no longer offered open in the kept one nearest to them. The storybook, the evening and the cosy
-     * house are about warm light: the cinematic look has it. Anything unknown is a look some other version had.
-     */
-    fun of(saved: String?): PresentationMode = when (saved) {
-        null -> DEFAULT
-        PresentationMode.DETAILED.name -> PresentationMode.REALISTIC
-        PresentationMode.SUNLIGHT.name -> PresentationMode.LINE
-        else -> HouseLook.entries.firstOrNull { it.mode.name == saved }?.mode ?: PresentationMode.CINEMATIC
-    }
+    val LOOK = PresentationMode.CINEMATIC
 }
 
 /**

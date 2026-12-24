@@ -300,7 +300,7 @@
       "leafThickness": 0.045,
       "materialId": "mat-glass",
       "module": {
-        "type": "ENTRANCE_DOOR"
+        "type": "BALCONY_DOOR"
       },
       "openAngle": 0,
       "openingId": "op-fix-rear-9a9025",
@@ -326,7 +326,7 @@
       "leafThickness": 0.045,
       "materialId": "mat-glass",
       "module": {
-        "type": "ENTRANCE_DOOR"
+        "type": "BALCONY_DOOR"
       },
       "openAngle": 0,
       "openingId": "op-fix-right-cdd87d",

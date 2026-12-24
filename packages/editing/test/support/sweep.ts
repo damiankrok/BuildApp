@@ -5,7 +5,7 @@
  * OK: the edit gave a valid house the compiler builds, closed as it was. REFUSED: it was refused where it may be (a place
  * that is taken, a shape that does not fit). WRONG: a handle's own limit refused, a house left broken or open, a crash.
  */
-import { compileBuilding, type CompiledScene } from '@buildapp/geometry'
+import { compileBuilding, HAIRLINE_M, type CompiledScene } from '@buildapp/geometry'
 import { OBJECT_COLLECTIONS, validateModel, type CanonicalBuildingModel } from '@buildapp/model'
 import type { Edit, EditSheet } from '../../src/index.js'
 import { withoutPieces } from '../../src/lines.js'
@@ -32,11 +32,14 @@ function shapeOf(m: CanonicalBuildingModel): { words: string; numbers: number[] 
   return { words, numbers }
 }
 
-/** The same shape to two millimetres: a sheet states its numbers to one. */
-function sameShape(a: CanonicalBuildingModel, b: CanonicalBuildingModel): boolean {
+/**
+ * The same shape to two millimetres: a sheet states its numbers to one. A partition's end drawn back to the wall it was
+ * measured a hair short of stands against it.
+ */
+function sameShape(a: CanonicalBuildingModel, b: CanonicalBuildingModel, within = 0.002): boolean {
   const x = shapeOf(a)
   const y = shapeOf(b)
-  return x.words === y.words && x.numbers.every((v, i) => Math.abs(v - y.numbers[i]) < 0.002)
+  return x.words === y.words && x.numbers.every((v, i) => Math.abs(v - y.numbers[i]) < within)
 }
 
 /** Numbers that are asked for as a way to go, not as a size: the way back is the same with the other sign. */
@@ -110,7 +113,7 @@ export function sweep(house: House, options: { kinds?: ReadonlySet<string>; own?
             const back = performEdit(next, set(a.param, was), 2)
             if (!back.ok && back.refusal.code === 'NOTHING_CHANGED') out.reversible++
             else if (!back.ok) out.irreversible.push(`${house.key} ${object.id} ${a.param} ${v}: ${JSON.stringify(back.refusal)}`)
-            else if (!sameShape(back.model, model)) out.irreversible.push(`${house.key} ${object.id} ${a.param} ${v}: another shape`)
+            else if (!sameShape(back.model, model, kind === 'PARTITION' && a.param.startsWith('offset') ? HAIRLINE_M : undefined)) out.irreversible.push(`${house.key} ${object.id} ${a.param} ${v}: another shape`)
             else out.reversible++
           }
         }

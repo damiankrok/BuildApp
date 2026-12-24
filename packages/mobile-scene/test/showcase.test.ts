@@ -34,9 +34,10 @@ describe('the showcase scene', () => {
     expect(sha256(v35422)).toBe('230f8560a8ae2251505b94b54175f20ce33105e93a1ce57faba0008ac25f6c97')
     const model = readFileSync(join(ROOT, 'packages/candidates/src/owner-v35414/marcowki-c-v35414.model.json'))
     expect(sha256(model)).toBe('a66428c88135d1ad2d30678943acd0ea4746d4d2977b96a9b37d16f48759a0f5')
+    // the scene moved once, in APK 1420: partitions reach the wall they all but touched (hairlines.ts); the models did not
     const scene = join(ASSET_DIR, 'marcowki-c-v35414.scene.json')
     if (!existsSync(scene)) return
-    expect(sha256(readFileSync(scene))).toBe('680a3f4bb731d77430c2c81db968f243076dcc65c2648dcda2348a3023d47166')
+    expect(sha256(readFileSync(scene))).toBe('66830e67987349feae7870863d4164f4907c8b597cd88a2430d9bb4da40a51ec')
   })
 
   it('reaches the app as one extra field of its index entry, and only there', () => {
@@ -46,6 +47,6 @@ describe('the showcase scene', () => {
     const marked = index.filter((e) => e.showcase)
     expect(marked.map((e) => e.key)).toEqual(['marcowki-c-v35501', 'bakopy-g2e-v3620', 'lucernie-v3630', 'rukoli-v3630', 'werbenach-v3630', 'jablonkach-v3630'])
     expect(marked[0].showcase).toEqual(SCENES.find((s) => s.key === 'marcowki-c-v35501')?.showcase)
-    expect(marked[0].contentHash).toBe('01800e16a1468291ba7fcfd1aee48b6f04a797aec6559d8a3dbd5016412f24ae')
+    expect(marked[0].contentHash).toBe('8b0dfcf1bae272540b8f642442f79e133c67d4c536e6e2a995a2cdc33ed1cf79')
   })
 })

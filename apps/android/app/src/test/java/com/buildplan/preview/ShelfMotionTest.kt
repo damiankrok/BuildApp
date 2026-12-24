@@ -139,17 +139,9 @@ class ShelfMotionTest {
         )
     }
 
-    @Test fun `every look ever saved opens in one that is still offered`() {
-        for (mode in PresentationMode.entries) {
-            val opened = StartLook.of(mode.name)
-            assertTrue("$mode opens in $opened", HouseLook.entries.any { it.mode == opened })
-            if (HouseLook.entries.any { it.mode == mode }) assertEquals("a kept look stays", mode, opened)
-            assertEquals("and is stable once migrated", opened, StartLook.of(opened.name))
-        }
-        assertEquals(PresentationMode.REALISTIC, StartLook.of("DETAILED"))
-        assertEquals(PresentationMode.LINE, StartLook.of("SUNLIGHT"))
-        for (warm in listOf("COZY", "DUSK", "FAIRYTALE", "NO_SUCH_LOOK", "")) assertEquals(PresentationMode.CINEMATIC, StartLook.of(warm))
-        assertEquals("a first start", PresentationMode.REALISTIC, StartLook.of(null))
+    @Test fun `every start opens in one of the looks that are offered`() {
+        assertEquals(PresentationMode.CINEMATIC, StartLook.LOOK)
+        assertTrue(HouseLook.entries.any { it.mode == StartLook.LOOK })
     }
 
     @Test fun `the chosen look is brought to the middle of the row`() {

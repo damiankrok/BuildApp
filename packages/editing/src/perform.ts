@@ -8,6 +8,7 @@ import type { EditResult, KindEditor } from './editor.js'
 import { withSerial } from './ids.js'
 import { faceOf, objectOf } from './faces.js'
 import type { Edit } from './protocol.js'
+import { floorsClosed } from './rooms.js'
 import { ADDITIONS, EDITORS } from './registry.js'
 
 export const refuse = (code: string, target?: string, limit?: number): EditResult => ({ ok: false, refusal: { code, ...(target !== undefined ? { target } : {}), ...(limit !== undefined ? { limit } : {}) } })
@@ -66,8 +67,11 @@ function withoutSpareMaterials(model: CanonicalBuildingModel): CanonicalBuilding
 }
 
 export function performEdit(model: CanonicalBuildingModel, edit: Edit, serial: number): EditResult {
-  const result = withSerial(serial, () => run(model, edit))
-  if (!result.ok) return result
+  const made = withSerial(serial, () => run(model, edit))
+  if (!made.ok) return made
+  const closed = floorsClosed(model, made.model)
+  // a floor that cannot be drawn is no reason to refuse the edit
+  const result = closed !== made.model && checked(model, { ...made, model: closed }).ok ? { ...made, model: closed } : made
   if (result.model === model || JSON.stringify(result.model) === JSON.stringify(model)) return refuse('NOTHING_CHANGED', edit.type === 'ADD' ? undefined : edit.target)
   const sound = checked(model, result)
   if (!sound.ok) return sound

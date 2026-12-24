@@ -140,7 +140,9 @@ export function guidesFor(model: CanonicalBuildingModel, ask: GuideAsk): EditGui
   const up = Math.abs(axis.y) > 0.5
   const found: Array<EditGuide & { away: number }> = []
   const fits = (v: number): boolean => v > min - 1e-6 && v < max + 1e-6
-  for (const g of ask.extra ?? []) if (fits(g.value)) found.push({ ...g, value: round(g.value), away: Math.abs(g.value - value) / Math.abs(per) })
+  // the millimetre a place is rounded to never lies past the end of the way
+  const within = (v: number): number => Math.min(max, Math.max(min, round(v)))
+  for (const g of ask.extra ?? []) if (fits(g.value)) found.push({ ...g, value: within(g.value), away: Math.abs(g.value - value) / Math.abs(per) })
   for (const f of features(model)) {
     if (f.up !== up || ask.skip?.has(f.id) || (ask.inside === false && f.inside)) continue
     const c = dot(axis, f.a)
@@ -154,7 +156,7 @@ export function guidesFor(model: CanonicalBuildingModel, ask: GuideAsk): EditGui
       const p = along(e, axis, t)
       const near = nearest(f, p)
       if (near > ASIDE_M) continue
-      found.push({ value: round(v), code: f.code, target: f.id, line: lineTo(f, p, up), away: Math.abs(t) + (f.levelId === undefined || (ask.levelId !== undefined && f.levelId !== ask.levelId) ? ELSEWHERE_M : 0) + near * 1e-3 })
+      found.push({ value: within(v), code: f.code, target: f.id, line: lineTo(f, p, up), away: Math.abs(t) + (f.levelId === undefined || (ask.levelId !== undefined && f.levelId !== ask.levelId) ? ELSEWHERE_M : 0) + near * 1e-3 })
     }
   }
   found.sort((a, b) => a.away - b.away || RANK.indexOf(a.code as GuideCode) - RANK.indexOf(b.code as GuideCode))

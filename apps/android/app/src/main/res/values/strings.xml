@@ -783,7 +783,7 @@
     <string name="build_by_both">Stan wg kosztów i etapów: %1$s</string>
     <string name="build_whole_shown">Tak będzie wyglądał gotowy dom</string>
     <string name="build_show_whole">Gotowy dom</string>
-    <string name="build_stage_shown">Oglądasz etap: %1$s</string>
+    <string name="build_stage_shown">Etap: %1$s</string>
     <string name="build_show_now">Stan budowy</string>
     <string name="build_site">plac budowy</string>
     <string name="build_excavation">wykop</string>

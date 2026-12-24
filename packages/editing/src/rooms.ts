@@ -1,8 +1,9 @@
 /** Rooms: their names, and their outlines when a partition comes, goes or stands elsewhere. */
+import { compileRoomFloor } from '@buildapp/geometry'
 import { polygonSignedArea, type CanonicalBuildingModel, type Room, type Vec2, type Wall } from '@buildapp/model'
 import type { KindEditor } from './editor.js'
 import { freshId } from './ids.js'
-import { isRightAngled, lineOfWall, pointAt, rectPolygon, regionArea, regionsWhere, type Region } from './plan.js'
+import { isRightAngled, lineOfWall, outOf, pointAt, rectPolygon, regionArea, regionsWhere, type Region } from './plan.js'
 import { lengthOf, refusal } from './wall-push.js'
 
 /** What is left of a room cut in two that is a room; less is the edge of a wall. */
@@ -71,6 +72,102 @@ export function roomsDividedBy(model: CanonicalBuildingModel, w: Wall): { rooms:
     m = { ...m, rooms }
   }
   return { rooms: m.rooms, changed }
+}
+
+/** How far round what is gone the floor was drawn short of it: a door's sill, the crack beside a wall. */
+const SHORT_M = 0.2
+const CRACK_M = 0.06
+/** A place that borders a room along less of its outline than this is none of the room's: a strip before the stairs. */
+const SHARED = 0.2
+
+type Plan = CanonicalBuildingModel
+
+/** What stood on the floors of [before] and stands there no more: chimneys, partitions, doorways through them. */
+function vacated(before: Plan, after: Plan): Array<{ levels: readonly string[]; ground: Vec2[] }> {
+  const out: Array<{ levels: readonly string[]; ground: Vec2[] }> = []
+  // a millimetre is what restating a number may cost
+  const same = (pairs: ReadonlyArray<readonly [number, number]>): boolean => pairs.every(([p, q]) => Math.abs(p - q) < 1e-3)
+  const all = before.levels.map((l) => l.id)
+  const rect = (r: { minX: number; maxX: number; minZ: number; maxZ: number }): Vec2[] => [{ x: r.minX - CRACK_M, z: r.minZ - CRACK_M }, { x: r.maxX + CRACK_M, z: r.minZ - CRACK_M }, { x: r.maxX + CRACK_M, z: r.maxZ + CRACK_M }, { x: r.minX - CRACK_M, z: r.maxZ + CRACK_M }]
+  for (const c of before.chimneys) {
+    const now = after.chimneys.find((x) => x.id === c.id)
+    if (!now || !same(['minX', 'maxX', 'minZ', 'maxZ'].map((k) => [now.footprint, c.footprint].map((q) => q[k as 'minX']) as [number, number]))) out.push({ levels: all, ground: rect(c.footprint) })
+  }
+  for (const w of before.walls) {
+    if (w.kind !== 'INTERIOR') continue
+    const now = after.walls.find((x) => x.id === w.id)
+    const doors = before.openings.filter((o) => o.wallId === w.id)
+    const sill = (o: (typeof doors)[number]): void => void out.push({ levels: [w.levelId], ground: rectPolygon(lineOfWall(w), o.offset - SHORT_M, o.offset + o.width + SHORT_M, -w.thickness - SHORT_M, SHORT_M) })
+    // a wall pushed across takes the edges of its rooms with it
+    if (now && Math.max(Math.abs(outOf(lineOfWall(w), now.start)), Math.abs(outOf(lineOfWall(w), now.end))) > 1e-3) continue
+    if (!now || lengthOf(now) < lengthOf(w) - CRACK_M) {
+      out.push({ levels: [w.levelId], ground: wallStrip(w, CRACK_M, CRACK_M) })
+      if (!now) doors.forEach(sill)
+    } else for (const o of doors) {
+      const kept = after.openings.find((x) => x.id === o.id)
+      if (!kept || !same([[kept.offset, o.offset], [kept.width, o.width]])) sill(o)
+    }
+  }
+  return out
+}
+
+/**
+ * The floors after an edit: where something stood, the room around it goes on over the place, up to the walls and the
+ * other rooms. Without it the bare slab would show there in its own colour.
+ */
+export function floorsClosed(before: Plan, after: Plan): Plan {
+  const places = vacated(before, after)
+  if (places.length === 0) return after
+  let rooms = after.rooms
+  for (const levelId of after.levels.map((l) => l.id)) {
+    const freed = places.filter((p) => p.levels.includes(levelId) && isRightAngled(p.ground)).map((p) => p.ground)
+    const here = rooms.filter((r) => r.levelId === levelId)
+    if (freed.length === 0 || here.length === 0 || !here.every((r) => isRightAngled(r.polygon) && (r.holes ?? []).every(isRightAngled))) continue
+    const floor = after.slabs.filter((s) => s.levelId === levelId && isRightAngled(s.polygon))
+    const taken = [
+      ...after.walls.filter((w) => w.levelId === levelId).map((w) => wallStrip(w, 0, 0)).filter(isRightAngled),
+      ...after.chimneys.map((c) => [{ x: c.footprint.minX, z: c.footprint.minZ }, { x: c.footprint.maxX, z: c.footprint.minZ }, { x: c.footprint.maxX, z: c.footprint.maxZ }, { x: c.footprint.minX, z: c.footprint.maxZ }]),
+      ...floor.flatMap((s) => (s.holes ?? []).filter(isRightAngled)),
+    ]
+    // a room covers its outline less its own holes
+    const covers = here.map((r) => [r.polygon, ...(r.holes ?? [])])
+    const [a, b, c] = [freed.length, freed.length + floor.length, freed.length + floor.length + taken.length]
+    const bare = regionsWhere([...freed, ...floor.map((s) => s.polygon), ...taken, ...covers.flat()], (own) => {
+      if (!own.slice(0, a).some(Boolean) || !own.slice(a, b).some(Boolean) || own.slice(b, c).some(Boolean)) return false
+      let i = c
+      return !covers.some((r) => {
+        const cells = own.slice(i, (i += r.length))
+        return cells[0] && !cells.slice(1).some(Boolean)
+      })
+    })
+    for (const patch of bare) {
+      // the room it shares the longest edge with goes on over it
+      const edge = new Map<string, number>()
+      let round = 0
+      const now = { ...after, rooms }
+      patch.outer.forEach((p, i) => {
+        const q = patch.outer[(i + 1) % patch.outer.length]
+        const L = Math.hypot(q.x - p.x, q.z - p.z)
+        if (L < 1e-6) return
+        round += L
+        const n = Math.max(1, Math.round(L / 0.05))
+        for (let k = 0; k < n; k++) for (const side of [0.004, -0.004]) {
+          const t = (k + 0.5) / n
+          const r = roomAt(now, levelId, { x: p.x + (q.x - p.x) * t + ((q.z - p.z) / L) * side, z: p.z + (q.z - p.z) * t - ((q.x - p.x) / L) * side })
+          if (r) edge.set(r.id, (edge.get(r.id) ?? 0) + L / n)
+        }
+      })
+      const best = [...edge].sort((x, y) => y[1] - x[1])[0]
+      const room = best && best[1] >= round * SHARED && rooms.find((r) => r.id === best[0])
+      if (!room) continue
+      const holes = room.holes ?? []
+      const [whole] = regionsWhere([room.polygon, patch.outer, ...holes, ...patch.holes], ([own, more, ...cut]) => (own && !cut.slice(0, holes.length).some(Boolean)) || (more && !cut.slice(holes.length).some(Boolean))).sort((x, y) => regionArea(y) - regionArea(x))
+      const next = whole && shaped(room, whole)
+      // an outline that meets itself at a corner is no floor to draw
+      if (next && compileRoomFloor(next, after.levels.find((l) => l.id === levelId)!)) rooms = rooms.map((r) => (r === room ? next : r))
+    }
+  }
+  return rooms === after.rooms ? after : { ...after, rooms }
 }
 
 export const roomArea = (r: Room): number => Math.abs(polygonSignedArea(r.polygon)) - (r.holes ?? []).reduce((a, h) => a + Math.abs(polygonSignedArea(h)), 0)

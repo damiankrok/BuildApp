@@ -12,6 +12,11 @@
 
 ## Current summary (read first)
 
+- **Android 1420**. Etap ustawiony ręcznie zostaje; „Gotowy dom” pokazuje cały model na każdym etapie. Dotknięcie wybiera cały bok domu (`face:`), nie ścianę jednej kondygnacji.
+  Ścianka działowa zaczyna się na dotkniętej ścianie i może kończyć się w środku pokoju. Okna i dach idą wzdłuż skosu i prostopadle do niego, uchwyty mają dwa układy (wzdłuż skosu / poziomo i pionowo).
+  Ściany dosunięte do siebie stykają się, a podłoga zamyka się po usuniętym elemencie. Start zawsze w wyglądzie kinowym, w słoneczne południe.
+  [Etap, ściany i uchwyty](stage-reports/MARCOWKI_ANDROID_1420_EDYCJA.md).
+
 - **Android 1419**. Tablica kosztów: cała księga na jednym ekranie, zawężanie dotknięciem i tabela pomieszczenia × kategorie; szybsze dodawanie kosztu. Chmury pod wyspą falują i kłębią się z wiatrem.
   Płynność chmur na telefonie pozostaje do sprawdzenia. [Tablica i chmury](stage-reports/MARCOWKI_ANDROID_1419_KOSZTY.md).
 

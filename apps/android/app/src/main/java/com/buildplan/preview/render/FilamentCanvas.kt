@@ -66,8 +66,6 @@ class FilamentCanvas(context: Context, val surfaceKind: RenderSurfaceKind = Rend
      * again and the last image always lands; with nothing new, the frame callback submits nothing and
      * the surface keeps showing its last frame. Until 1355 every vsync drew the whole scene, idle or not.
      */
-    internal var onLookDrawn: ((com.buildplan.preview.presentation.PresentationMode) -> Unit)? = null
-
     private var pendingFrames = SETTLE_FRAMES
 
     private var slowFrames = false
@@ -110,7 +108,6 @@ class FilamentCanvas(context: Context, val surfaceKind: RenderSurfaceKind = Rend
             }
             if (modelRenderer.render(chain, frameTimeNanos)) {
                 onFrameDrawn?.invoke()
-                modelRenderer.appliedLook?.let { onLookDrawn?.invoke(it) }
                 pendingFrames -= 1
                 val n = diagnostics.framesRendered.incrementAndGet()
                 if (n == 1L || n % LOG_EVERY_FRAMES == 0L) Log.i(RenderDiagnostics.TAG, "frame $n: ${diagnostics.summary()}")

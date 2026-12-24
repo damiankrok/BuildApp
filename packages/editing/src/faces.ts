@@ -21,7 +21,7 @@ export const objectOf = (id: string): string => (id.startsWith(FACE) ? id.slice(
 const RETURN_M = 1.5
 const IN_PLANE_M = 0.03
 
-export type Face = { line: Line; walls: Wall[]; frames: WallPanel[]; /** The wall the face is measured and pushed by. */ base: Wall; /** The one under the roof. */ top: Wall }
+export type Face = { line: Line; walls: Wall[]; frames: WallPanel[]; /** The wall the face is measured and pushed by: the longest. */ base: Wall; /** The floor of its lowest storey. */ low: number; /** The one under the roof. */ top: Wall }
 
 const inside = (p: Vec2, poly: readonly Vec2[]): boolean => {
   let c = false
@@ -68,9 +68,9 @@ export function faceOf(model: CanonicalBuildingModel, wallId: string): Face | nu
   if (walls.length + frames.length < 2) return null
   const height = (x: Wall): number => elevation.get(x.levelId) ?? 0
   const low = Math.min(...walls.map(height))
-  const base = walls.filter((x) => height(x) === low).reduce((a, b) => (lengthOf(b) > lengthOf(a) + 1e-6 ? b : a))
+  const base = walls.reduce((a, b) => (lengthOf(b) > lengthOf(a) + 0.02 || (lengthOf(b) > lengthOf(a) - 0.02 && height(b) < height(a)) ? b : a))
   const top = walls.reduce((a, b) => (height(b) > height(a) + 1e-6 || (height(b) === height(a) && lengthOf(b) > lengthOf(a) + 1e-6) ? b : a))
-  return { line, walls, frames, base, top }
+  return { line, walls, frames, base, low, top }
 }
 
 const extentOf = (spans: ReadonlyArray<readonly [number, number]>): [number, number] => [Math.min(...spans.map((s) => s[0])), Math.max(...spans.map((s) => s[1]))]
@@ -153,7 +153,7 @@ export const FACES: KindEditor = {
     // the storey under the roof gives the height; what stands below keeps its own
     const upper = f.top.id === f.base.id ? null : WALLS.sheet(model, f.top.id)
     const height = (upper ?? own).params.find((p) => p.key === 'height')
-    const under = upper ? (model.levels.find((l) => l.id === f.top.levelId)?.elevation ?? 0) - (model.levels.find((l) => l.id === f.base.levelId)?.elevation ?? 0) : 0
+    const under = upper ? (model.levels.find((l) => l.id === f.top.levelId)?.elevation ?? 0) - f.low : (model.levels.find((l) => l.id === f.base.levelId)?.elevation ?? 0) - f.low
     const up = (v: number): number => Math.round((v + under) * 1000) / 1000
     const raised = height && typeof height.value === 'number' ? [{ ...height, value: up(height.value), min: up(height.min ?? 0), max: up(height.max ?? 0), ...(height.line && own.params[0].line ? { line: [{ ...height.line[0], y: Math.min(...ys) }, height.line[1]] as [Vec3, Vec3] } : {}) }] : []
     const top = (upper ?? own).handles.find((h) => h.key === 'top')
@@ -194,7 +194,7 @@ export const FACES: KindEditor = {
     if ('height' in values) {
       if (typeof values.height !== 'number') return refusal('OUT_OF_RANGE', id)
       const level = (w: Wall): number => model.levels.find((l) => l.id === w.levelId)?.elevation ?? 0
-      const bad = run(f.top.id, { height: tidy(values.height - (level(f.top) - level(f.base))) })
+      const bad = run(f.top.id, { height: tidy(values.height - (level(f.top) - f.low)) })
       if (bad) return bad
     }
     const moves = Object.fromEntries(Object.entries(values).filter(([k]) => (MOVES as readonly string[]).includes(k) || k.startsWith('distance')))

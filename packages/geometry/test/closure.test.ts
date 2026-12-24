@@ -60,10 +60,11 @@ describe('§5 wall, floor and slab joints', () => {
     expect(r.findings).toEqual([])
     // A partition run into the wall with no junction to say how they meet never reaches the compiler: the DSL refuses it.
     expect(() => build(ring(), { type: 'createWall', id: 'p', levelId: 'l0', start: { x: 4, z: 0.1 }, end: { x: 4, z: 6 - T }, thickness: 0.12, height: 3, kind: 'INTERIOR' })).toThrow(/WALLS_OVERLAP/)
-    // And one stopping 3 cm short of the face it should meet is a crack.
-    const short = audit(build(ring(), { type: 'createWall', id: 'p', levelId: 'l0', start: { x: 4, z: T + 0.03 }, end: { x: 4, z: 6 - T }, thickness: 0.12, height: 3, kind: 'INTERIOR' }))
-    const gap = between(short, 'p', ringWall(m, 'ring', 0)).find((f) => f.code === 'GAP')
-    expect(gap?.measure).toBeCloseTo(0.03, 3)
+    // One stopping 3 cm short of the face it should meet was measured short: it is built up to the face (hairlines.ts).
+    const stop = (by: number) => audit(build(ring(), { type: 'createWall', id: 'p', levelId: 'l0', start: { x: 4, z: T + by }, end: { x: 4, z: 6 - T }, thickness: 0.12, height: 3, kind: 'INTERIOR' }))
+    expect(between(stop(0.03), 'p', ringWall(m, 'ring', 0))).toEqual([])
+    // Further off it is a crack somebody left.
+    expect(between(stop(0.048), 'p', ringWall(m, 'ring', 0)).find((f) => f.code === 'GAP')?.measure).toBeCloseTo(0.048, 3)
   })
 
   it('a butt joint: a wall ending against another wall’s face meets it and does not enter it', () => {

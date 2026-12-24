@@ -306,9 +306,8 @@ class LivelinessTest {
     // --- the looks that live --------------------------------------------------
 
     @Test
-    fun `a start shows the house as built, and every home look has smoke`() {
-        assertEquals(PresentationMode.REALISTIC, StartLook.of(null))
-        assertEquals("the working look is still there when chosen", PresentationMode.MODEL, StartLook.of("MODEL"))
+    fun `a start shows a house with smoke, and every home look has it`() {
+        assertTrue(StartLook.LOOK.showsSmoke)
         for (mode in PresentationMode.entries) assertEquals("$mode", mode.family == LookFamily.HOME, mode.showsSmoke)
     }
 }

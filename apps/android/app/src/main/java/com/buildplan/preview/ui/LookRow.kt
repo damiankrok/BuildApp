@@ -51,7 +51,7 @@ import kotlinx.coroutines.flow.first
 
 /**
  * The looks the house can be shown in (1417, OWNER: these eight, in this order, no categories). The renderer knows
- * more; what is not here is not offered, and [StartLook] brings a phone that remembers one of those to its neighbour.
+ * more; what is not here is not offered.
  */
 internal enum class HouseLook(val mode: PresentationMode, @StringRes val label: Int, @StringRes val description: Int) {
     MODEL(PresentationMode.MODEL, R.string.look_model, R.string.look_model_description),

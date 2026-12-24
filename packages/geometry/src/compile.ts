@@ -40,6 +40,7 @@ import { compileSurfaceRegion, revealLinings } from './surface-regions.js'
 import { compileLinearSolid } from './linear-solids.js'
 import { compileWall, type TopFunction } from './wall-compiler.js'
 import { compilePlatform, compileRoofPlane, compileStepRun, compileUnknownAssembly, compileWallPanel, compileWallPanelParts, planeSurface, wallTopUnderPlanes, type PlaneSurface } from './architecture-compiler.js'
+import { withoutHairlines } from './hairlines.js'
 import { boundsOfTriangles, type Bounds, type CompileDiagnostic, type CompiledMesh, type CompiledScene, type Triangle } from './types.js'
 
 const byId = <T extends { id: string }>(list: readonly T[]): T[] => [...list].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
@@ -202,6 +203,7 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
 
   // Junctions and rings -> physical wall extents. The model validated, so the resolution carries no errors.
   const topology = resolveWallTopology(model)
+  const extents = withoutHairlines(model, topology.extents)
 
   // Every cut each wall carries: its own openings plus the leaves of openings hosted elsewhere.
   // A leaf is the same semantic opening restated in that wall's frame (same id, its own offset).
@@ -241,7 +243,7 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
     const level = levelOf(wall.levelId, wall.id)
     if (!level) continue
     const openings = cutsByWall.get(wall.id) ?? []
-    const extent = topology.extents.get(wall.id) ?? nominalExtent(wall)
+    const extent = extents.get(wall.id) ?? nominalExtent(wall)
     const wt = wallTopFunction(wall, level, roofs, physicalSpan(extent), planesSurface)
     diagnostics.push(...wt.diagnostics)
     const r = compileWall({ wall, level, openings, top: wt.top, topBreaks: wt.breaks, extent })

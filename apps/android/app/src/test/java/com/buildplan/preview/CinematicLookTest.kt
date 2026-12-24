@@ -159,7 +159,7 @@ class CinematicLookTest {
         assertEquals(EffectsQuality.LIGHT, StartEffects.of("LIGHT", lowRamDevice = false))
         assertEquals("the owner's choice wins over the device's class", EffectsQuality.FULL, StartEffects.of("FULL", lowRamDevice = true))
         assertEquals(EffectsQuality.FULL, StartEffects.of("ULTRA", lowRamDevice = false))
-        assertEquals(mode, StartLook.of("CINEMATIC"))
+        assertEquals(mode, StartLook.LOOK)
     }
 
     private fun fingerprint(l: PresentationLook, withVolume: Boolean = true): String = listOf(

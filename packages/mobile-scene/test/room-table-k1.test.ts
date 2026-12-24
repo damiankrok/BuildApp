@@ -46,7 +46,7 @@ describe('the shipped room tables', () => {
     const index = JSON.parse(readFileSync(indexPath, 'utf8')) as { key: string; contentHash: string; roomTable?: SceneRoomTable }[]
     expect(index.filter((e) => e.roomTable).map((e) => e.key)).toEqual(['marcowki-c-v35501'])
     const entry = index.find((e) => e.key === 'marcowki-c-v35501')
-    expect(entry?.contentHash).toBe('01800e16a1468291ba7fcfd1aee48b6f04a797aec6559d8a3dbd5016412f24ae')
+    expect(entry?.contentHash).toBe('8b0dfcf1bae272540b8f642442f79e133c67d4c536e6e2a995a2cdc33ed1cf79')
     expect(entry?.roomTable).toEqual(SCENES.find((s) => s.key === 'marcowki-c-v35501')?.roomTable?.())
   })
 })

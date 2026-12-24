@@ -1,4 +1,5 @@
 /** The walls of the house and its partitions: moved, stretched, split, thickened, finished, taken away. */
+import { gapAhead, wallAhead } from '@buildapp/geometry'
 import { resolveWallTopology, polygonSignedArea, type CanonicalBuildingModel, type SurfaceRegion, type Vec2, type Wall, type WallEnd } from '@buildapp/model'
 import { checked, reach, wallTops } from './check.js'
 import type { EditResult, KindEditor } from './editor.js'
@@ -59,7 +60,42 @@ export function lengthened(model: CanonicalBuildingModel, wallId: string, end: W
   }
   if (w.kind === 'EXTERIOR' && !isOpen(model, w, end)) return refusal('HOLDS_OTHERS', w.id)
   if (lengthOf(w) + by < SHORTEST_WALL_M - 1e-9) return refusal('TOO_SMALL', w.id)
-  return { ok: true, model: endMoved(model, w, end, by) }
+  return { ok: true, model: touching(endMoved(model, w, end, by), (m) => (by > 0 ? gapAhead(m, wallOf(m, wallId) as Wall, end, JOIN_M) : null), (gap) => endMoved(model, w, end, by + gap)) }
+}
+
+/** A wall carried this close to another is meant to stand against it. */
+const JOIN_M = 0.1
+
+/** [made], or the model where the last of the way to the wall ahead is gone too, when it holds. */
+function touching(made: CanonicalBuildingModel, gapOf: (m: CanonicalBuildingModel) => number | null, further: (gap: number) => CanonicalBuildingModel | null): CanonicalBuildingModel {
+  const gap = gapOf(made)
+  if (gap === null || gap < 5e-4) return made
+  const next = further(gap)
+  return next && checked(made, { ok: true, model: next }).ok ? next : made
+}
+
+/** A partition pushed across the plan, up against the wall it is brought close to. */
+function pushedUp(model: CanonicalBuildingModel, id: string, by: number): EditResult {
+  const r = pushWall(model, id, by)
+  const w = wallOf(model, id)
+  if (!r.ok || !w || w.kind !== 'INTERIOR') return r
+  const n = lineOfWall(w).n
+  const way = by > 0 ? n : { x: -n.x, z: -n.z }
+  const own = new Set(movingWalls(model, w).map((x) => x.id))
+  const faceOf = (x: Wall): Vec2[] => {
+    const L = lengthOf(x)
+    const n = Math.max(2, Math.ceil(L / 0.05))
+    return Array.from({ length: n }, (_, i) => at(lineOfWall(x), 0.01 + ((L - 0.02) * i) / (n - 1), by > 0 ? 0 : -x.thickness))
+  }
+  // what already stands at it on that side goes along
+  for (const x of model.walls) if (!own.has(x.id) && wallAhead({ ...model, walls: [x] }, w.levelId, faceOf(w), way, 0.03, own) !== null) own.add(x.id)
+  let done: EditResult = r
+  touching(r.model, (m) => wallAhead(m, w.levelId, faceOf(wallOf(m, id) as Wall), way, JOIN_M, own), (gap) => {
+    const next = pushWall(model, id, by + Math.sign(by) * gap)
+    if (next.ok && checked(model, next).ok) done = next
+    return null
+  })
+  return done
 }
 
 /** The point where a line was split, moved along it: one part gives what the other takes, on every storey of the line. */
@@ -207,7 +243,11 @@ function endRange(model: CanonicalBuildingModel, w: Wall, end: WallEnd): Range {
     return (end === 'END' ? 1 : -1) * dotOf(lineOfWall(w).u, lineOfWall(beside).n) > 0 ? r : { min: -r.max, max: -r.min }
   }
   const holds = (v: number): boolean => checked(model, lengthened(model, w.id, end, v)).ok
-  return { min: reach(holds, 0, Math.max(-FURTHEST_M, SHORTEST_WALL_M - lengthOf(w)), STEP_M), max: reach(holds, 0, FURTHEST_M, STEP_M) }
+  const most = reach(holds, 0, FURTHEST_M, STEP_M)
+  const far = lengthened(model, w.id, end, Math.max(most, 1e-3))
+  // less than a step from the wall ahead there is still that much to go
+  const max = far.ok && checked(model, far).ok ? tidy(lengthOf(wallOf(far.model, w.id) as Wall) - lengthOf(w)) : most
+  return { min: reach(holds, 0, Math.max(-FURTHEST_M, SHORTEST_WALL_M - lengthOf(w)), STEP_M), max: max > 0.002 ? max : most }
 }
 
 function limitsOf(model: CanonicalBuildingModel, w: Wall): Limits {
@@ -217,8 +257,14 @@ function limitsOf(model: CanonicalBuildingModel, w: Wall): Limits {
   if (known) return known
   const holdsThick = (v: number): boolean => checked(model, thickened(model, w, v)).ok
   const thick: Range = { min: reach(holdsThick, w.thickness, Math.min(w.thickness, THIN_M[w.kind]), 0.01), max: reach(holdsThick, w.thickness, Math.max(w.thickness, THICK_M[w.kind]), 0.01) }
+  const push = pushRange(model, w)
+  // the last of the way is the whole of it: up to the wall that ends it
+  const whole = (v: number): number => {
+    const r = Math.abs(v) < 1e-9 || w.kind !== 'INTERIOR' ? null : pushedUp(model, w.id, v)
+    return r?.ok ? tidy(outOf(lineOfWall(w), (wallOf(r.model, w.id) as Wall).start)) : v
+  }
   const limits: Limits = {
-    push: pushRange(model, w),
+    push: { min: whole(push.min), max: whole(push.max) },
     start: endRange(model, w, 'START'),
     end: endRange(model, w, 'END'),
     thickness: thick,
@@ -414,7 +460,7 @@ export const WALLS: KindEditor = {
           : key === 'height'
             ? heightSet(m, w, v)
             : key === 'push'
-              ? pushWall(m, id, v)
+              ? pushedUp(m, id, v)
               : key === 'offsetStart'
                 ? lengthened(m, id, 'START', v)
                 : key === 'offsetEnd'

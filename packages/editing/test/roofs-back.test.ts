@@ -21,10 +21,13 @@ describe('what is set and set back', () => {
     const t = tally()
     for (const { key, model } of HOUSES) {
       const stood = extents(model)
+      // where a chimney stood the floor goes on, and stays when the chimney comes back onto it
+      const floors = new Set(model.rooms.map((r) => r.id))
       // planes cut a rooflight's sides upright where the roof stated whole cut them square to its slope
       const square = new Set(model.roofOpenings.filter((o) => o.cut === 'NORMAL_TO_ROOF').flatMap((o) => [o.id, ...model.rooflights.filter((l) => l.roofOpeningId === o.id).map((l) => l.id)]))
       const ids = [...model.roofs, ...model.roofPlanes, ...model.assemblies, ...model.rooflights, ...model.chimneys, ...model.terraces, ...model.platforms, ...model.balconies, ...model.stepRuns, ...model.railings, ...model.stairs, ...model.wallPanels].map((o) => o.id).filter((id) => EDITORS.some((e) => e.takes(model, id)))
       for (const id of objectsOf(model, KINDS, ids)) {
+        const under = model.chimneys.some((c) => c.id === id) ? floors : new Set<string>()
         for (const p of sheetOf(model, id)?.params ?? []) {
           if (typeof p.value !== 'number' || p.min === undefined || p.max === undefined || p.max - p.min < 0.02) continue
           // a distance is the place said another way (and may be to another neighbour by then): placing is tried with it
@@ -40,7 +43,7 @@ describe('what is set and set back', () => {
             continue
           }
           const [a, b] = [stood, extents(back.model)]
-          const off = [...a].filter(([o]) => !square.has(o)).map(([o, v]) => ({ o, d: Math.max(...v.map((x, i) => Math.abs(x - (b.get(o)?.[i] ?? x)))) })).sort((x, y) => y.d - x.d)[0]
+          const off = [...a].filter(([o]) => !square.has(o) && !under.has(o)).map(([o, v]) => ({ o, d: Math.max(...v.map((x, i) => Math.abs(x - (b.get(o)?.[i] ?? x)))) })).sort((x, y) => y.d - x.d)[0]
           if (off && off.d > 3e-3) t.wrong.push(`${key} ${id}.${p.key} ${p.value} → ${to} and back: ${off.o} is ${off.d.toFixed(3)} m off`)
           else t.ok++
         }

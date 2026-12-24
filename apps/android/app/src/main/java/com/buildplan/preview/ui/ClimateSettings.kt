@@ -73,6 +73,18 @@ internal class ClimateSettings(private val prefs: SharedPreferences, private val
         if (done) prefs.edit().putInt(KEY_MINUTES, minutes ?: FOLLOW_PHONE).apply()
     }
 
+    /**
+     * A clear sky with the sun at noon, nothing falling and nothing lying: how every start looks. What was chosen before,
+     * the followed place too, stays written and is taken up again only by the owner's hand.
+     */
+    fun sunnyNoon() {
+        live = false
+        sky = SkyCover.CLEAR
+        falls = Falling.NOTHING
+        ownCover = null
+        minutes = NOON
+    }
+
     /** Another sky. What falls and what lies stay. */
     fun choose(next: SkyCover) {
         takeOver()
@@ -246,6 +258,7 @@ internal class ClimateSettings(private val prefs: SharedPreferences, private val
 
     companion object {
         const val DAY_MINUTES = 1440
+        const val NOON = 12 * 60
         private const val KEY_MINUTES = "weather.minutes"
         private const val FOLLOW_PHONE = -1
         private const val KEY_COVER = "weather.cover"

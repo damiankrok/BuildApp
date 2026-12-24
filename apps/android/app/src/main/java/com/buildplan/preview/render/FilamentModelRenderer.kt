@@ -214,7 +214,6 @@ class FilamentModelRenderer(
     private var selectionBox: LineEntity? = null
 
     private var currentState: ViewerState? = null
-    internal val appliedLook get() = currentState?.presentation
     private var visibleNow: Set<String> = emptySet()
     private var houseLight: HouseLight? = null
     private val garageFaces = mutableListOf<MaterialInstance>()

@@ -55,6 +55,18 @@ class WeatherChoiceTest {
         check(ClimateSettings(Kept()).resolved(now), SkyCover.CLEAR, Falling.NOTHING, 0f)
     }
 
+    @Test fun everyStartIsASunnyNoonWhateverWasLeft() {
+        val kept = Kept("weather.clouds" to "OVERCAST", "weather.falls" to "SNOW", "weather.cover" to 40f, "weather.live" to true, "weather.station" to "EPKK", "weather.minutes" to 1410)
+        val before = HashMap(kept.held)
+        val s = ClimateSettings(kept)
+        s.sunnyNoon()
+        val w = s.resolved(now)
+        assertEquals(listOf(SkyCover.CLEAR, Falling.NOTHING, 0f), listOf(w.sky, w.falls, w.cover))
+        assertTrue("the sun stands high", w.clock!!.sun.altitude > 40)
+        assertEquals("nothing is written by a start", before, kept.held)
+        assertNotNull("the followed place is one touch away", s.station)
+    }
+
     @Test fun eachChoiceLeavesTheOthersAndAllAreRemembered() {
         val kept = Kept("weather.sky" to "RAIN", "weather.live" to false)
         ClimateSettings(kept).apply {

@@ -147,7 +147,6 @@ fun Viewport(
     val fade = remember(canvas) { LookFade(fadeScope) }
     val frameClock = remember(canvas) { com.buildplan.preview.camera.FrameClock() }
     LaunchedEffect(canvas, model) {
-        canvas.onLookDrawn = model::onLookDrawn
         var lastAnimatedMs = 0L
         var lastSmokeMs = 0L
         var coveredFrames = 0

@@ -6,7 +6,7 @@
     "asset": "anna-v35421.scene.json",
     "modelId": "m-analysis-u7a243fda5915",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "d9ead983a3ed9f06b1411867625505db95ec4009d5928c99980bcf0a84400881",
+    "contentHash": "1504d15b309f19986c96235a0837940857d35b26c7e92cfd64877c41371ba023",
     "meshCount": 85,
     "triangleCount": 2588,
     "objectCount": 62
@@ -30,7 +30,7 @@
     "asset": "lyon-v35421.scene.json",
     "modelId": "m-analysis-dcp378",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "028dc7dd81ce37b4656f9a318529733e2a18455cbbb2638f470c1fbfef58bb3c",
+    "contentHash": "b89097735436be05f35c71379e832c791ad52451c2d61b423dda92d9543d4d63",
     "meshCount": 114,
     "triangleCount": 3216,
     "objectCount": 91
@@ -42,7 +42,7 @@
     "asset": "morwa-v35421.scene.json",
     "modelId": "m-analysis-m2361f70577cab",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "8329b3c72d213e07ea8e7d7cd18155ef64e33a23d616af76459af5c699fc829d",
+    "contentHash": "8215d7fbd8d7ab1e590e6a3adc026bfc81179fdf99d108244fd70937023d23f2",
     "meshCount": 63,
     "triangleCount": 1808,
     "objectCount": 50
@@ -54,7 +54,7 @@
     "asset": "osika-v35421.scene.json",
     "modelId": "m-analysis-m471766e658605",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "d1feba7e0f4275a8b0b78cceb652c24204d258f9cbaba16cf1c35c148893a712",
+    "contentHash": "02eaca4ecda9adbc1de1d8108abe798e74a2c6d5def96c4c1473683c1e4412ae",
     "meshCount": 135,
     "triangleCount": 4256,
     "objectCount": 95
@@ -66,7 +66,7 @@
     "asset": "mindelo-v35421.scene.json",
     "modelId": "m-analysis-dcb136",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "3f6707bb25d29ae76b3813ca4b0c9c16cdce589b1105c7ed5f21297e5744c59d",
+    "contentHash": "f03cd4c7c4fd7b137b44d61b5bbb70cffea4de43fd1ab6f94d2babe36e16dfaf",
     "meshCount": 102,
     "triangleCount": 6900,
     "objectCount": 68
@@ -78,7 +78,7 @@
     "asset": "amarylis-v35421.scene.json",
     "modelId": "m-analysis-u3f4703808701",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "e74f95097ddb719ffa751939a84e03beec8d48c910313d58e61692c5f491afe3",
+    "contentHash": "50f3b7be4ab982f24f35cc94c9ab11fa737684d64b089499dd34176589999e3b",
     "meshCount": 95,
     "triangleCount": 3016,
     "objectCount": 65
@@ -90,7 +90,7 @@
     "asset": "amber-v35421.scene.json",
     "modelId": "m-analysis-u751ca5d62408",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "ff2ca44107f55a2fed8eb6de5239a8f3a5d1e9b49523ae9f2c0d36de3a1d779c",
+    "contentHash": "ca391c2f5a319cf629fa4afb775fd42a1b5ffabbde07d71b62ee19754ac0a088",
     "meshCount": 74,
     "triangleCount": 2104,
     "objectCount": 55
@@ -102,7 +102,7 @@
     "asset": "eliza-v35421.scene.json",
     "modelId": "m-analysis-ma4a24c40addc8",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "a71f5c10ad5498501c0df1206850e1029eb0b0a53b6402ddb6d2dc39ee481ccf",
+    "contentHash": "325d7daf3dfdccd3db94d06697e851a5eb852dca8fbc9f520635e142fbe2d091",
     "meshCount": 107,
     "triangleCount": 2820,
     "objectCount": 83
@@ -114,7 +114,7 @@
     "asset": "ametyst-v35421.scene.json",
     "modelId": "m-analysis-u3ebe575a77df",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "2a6f33e62df87195ce0c52400402c36bac661ea9e71d03192d700e9d180cc6ab",
+    "contentHash": "b9b8ac8c08c13ae7383d12d9b89b4ac9c8fb08ae948a9f888721291f11b213ee",
     "meshCount": 58,
     "triangleCount": 1520,
     "objectCount": 46
@@ -174,7 +174,7 @@
     "asset": "ballina-v35421.scene.json",
     "modelId": "m-analysis-dcb155",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "c74cc204a72422324c5c7b6473f42d674e203797005895b8a44518637ec2f40e",
+    "contentHash": "ecf3a00670b2619b024ee087496f5f1d44a019271190b2cb15a2d9d3fafb351a",
     "meshCount": 58,
     "triangleCount": 1736,
     "objectCount": 45
@@ -198,7 +198,7 @@
     "asset": "medulin-v35421.scene.json",
     "modelId": "m-analysis-dcp405",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "b0e02218a1c7d2bb1bb76b7ed234d20bc1deb27b0073f9f286ee49d4d79fbc61",
+    "contentHash": "fe386975d0c00cf4e12ce46a723d969f5ed24f49b5843382db3b09142467c006",
     "meshCount": 99,
     "triangleCount": 3784,
     "objectCount": 69
@@ -210,7 +210,7 @@
     "asset": "jeziorko-v35421.scene.json",
     "modelId": "m-analysis-mfb6250986574b",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "4c1ba6295bc47fe0b2899f71cb42055ead19b9ea59484e4ae83328b042d84433",
+    "contentHash": "d0210a9c38706f257554050377c885c8bf611e97cf2942110438b70847f54680",
     "meshCount": 52,
     "triangleCount": 1472,
     "objectCount": 36
@@ -222,7 +222,7 @@
     "asset": "sakura-v35421.scene.json",
     "modelId": "m-analysis-m92728cdae273a",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "a174884192e876af986db190bc2939e959843b21a3b9af141062ffb8d1b79349",
+    "contentHash": "2725ea8ce665a688d4471223c46a922c916a68d23e9b886710975af0328accf2",
     "meshCount": 86,
     "triangleCount": 2100,
     "objectCount": 64
@@ -258,7 +258,7 @@
     "asset": "jarzebina-v35421.scene.json",
     "modelId": "m-analysis-u3cfb29ac68dd",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "b1ee964cc403de8a865e7db781f12cb63482101690c2bd213f22e719c59ed044",
+    "contentHash": "512f9c7650407aab99e28bde2baa79c3d6926910c1882c6910706817d88ee038",
     "meshCount": 95,
     "triangleCount": 3120,
     "objectCount": 67
@@ -270,7 +270,7 @@
     "asset": "oban-v35421.scene.json",
     "modelId": "m-analysis-lmb96b",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "41f0d5654fb8ee33c8432fb78d2de3583863b1eb6363aaaf2cc8e07b052e2dea",
+    "contentHash": "e4179e465b16dfe86d646ab4d44b6c685dcad20cf4e90adb0d67a0af0c6bbbd6",
     "meshCount": 52,
     "triangleCount": 1484,
     "objectCount": 37
@@ -282,7 +282,7 @@
     "asset": "juliusz-v35421.scene.json",
     "modelId": "m-analysis-ub628e08958b1",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "f2ef64288bcb48531079435775b285a09afaf00979c3f7b2985d1504769e906e",
+    "contentHash": "b14a91b091b3e737ad4b50ef7b68d4607e593173754a21fdfd3941a131b75a32",
     "meshCount": 40,
     "triangleCount": 1064,
     "objectCount": 36
@@ -294,7 +294,7 @@
     "asset": "fabia-v35421.scene.json",
     "modelId": "m-analysis-u30070cf26300",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "b775ed8834d095fdbaeb5d744d66552974ebed22c9010a3d3cf02aae16e5a627",
+    "contentHash": "95c2a787d00092a74ea8fb89bf2f8570f89efd9d1c554389138e25b04d4f0177",
     "meshCount": 79,
     "triangleCount": 1952,
     "objectCount": 63
@@ -306,7 +306,7 @@
     "asset": "pomarancza-v35421.scene.json",
     "modelId": "m-analysis-m91824fd4a5412",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "bba116099c70a445de7b5cf29d7a2c10ff3a959dc9b58ef67773ac82640f6cdc",
+    "contentHash": "7cd53f19ce3e73517a60a355c82f24c6171a79a01da0df29a7a592f0c5e3571c",
     "meshCount": 120,
     "triangleCount": 3704,
     "objectCount": 82
@@ -318,7 +318,7 @@
     "asset": "rockville-v35421.scene.json",
     "modelId": "m-analysis-u8b6a34445b49",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "73d8de8f78efeb471c69471ccc5c41d18953513bfaa5a8287d89fb2e52230b22",
+    "contentHash": "6d315cb6964563f27cc0971f6db505037f324785340ccd7fc68e380c938137a1",
     "meshCount": 69,
     "triangleCount": 3404,
     "objectCount": 52
@@ -330,7 +330,7 @@
     "asset": "basiaiadam-v35421.scene.json",
     "modelId": "m-analysis-u6c17b3b269e7",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "01c74b4d0779f41ab0475d3ad40b3cb85ad06d40fade551b751addf69f9f812c",
+    "contentHash": "c3d1bd377971fe1d712bf750cb1109f00e99486cbf6a4d246aa10234f6ae9f30",
     "meshCount": 141,
     "triangleCount": 3344,
     "objectCount": 106
@@ -342,7 +342,7 @@
     "asset": "jarzab-v35421.scene.json",
     "modelId": "m-analysis-m6b526bf5d8f0a",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "1d99f4ce8db67a187180471aff7655a617a603ac8ca9c280f138d04efefc28fd",
+    "contentHash": "3209e8fb9518088045abd68f6a980286e27e811f9601ce9dc25696a814b6d057",
     "meshCount": 99,
     "triangleCount": 4236,
     "objectCount": 72
@@ -354,7 +354,7 @@
     "asset": "debora-host-v35421.scene.json",
     "modelId": "m-analysis-u42aefee10c76",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "34ac35a4c268c6f3e3d2d466250f53570557e2c1f8be855cfdea2906d6dc507d",
+    "contentHash": "de51abb064db4e71bbb35b569fc6b497939a3b90d44457301a5bcb47d6000868",
     "meshCount": 100,
     "triangleCount": 3060,
     "objectCount": 67
@@ -366,7 +366,7 @@
     "asset": "anna-host-v35421.scene.json",
     "modelId": "m-analysis-u7a243fda5915",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "a91ab02b22daf8fb069c5f54b10ddef5766b1cdaf56befdf713b8a74c36f4b0c",
+    "contentHash": "c642a541b6c33071bfe1036607d09f2b8121f8e11bbad02f9553cbf787f72d58",
     "meshCount": 99,
     "triangleCount": 3384,
     "objectCount": 65
@@ -378,7 +378,7 @@
     "asset": "amber-v35420.scene.json",
     "modelId": "m-analysis-u751ca5d62408",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "2d77a8aead0bd465eb042af8c13b62673ccd6de21f49b13dd54136c89cfcd2ad",
+    "contentHash": "a6180380a105321598cbeb2cf7970a312e93be12980cd722ce1b12b9bf984dd3",
     "meshCount": 70,
     "triangleCount": 1952,
     "objectCount": 56
@@ -390,7 +390,7 @@
     "asset": "rockville-v35420.scene.json",
     "modelId": "m-analysis-u8b6a34445b49",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "73d8de8f78efeb471c69471ccc5c41d18953513bfaa5a8287d89fb2e52230b22",
+    "contentHash": "6d315cb6964563f27cc0971f6db505037f324785340ccd7fc68e380c938137a1",
     "meshCount": 69,
     "triangleCount": 3404,
     "objectCount": 52
@@ -402,7 +402,7 @@
     "asset": "basiaiadam-v35420.scene.json",
     "modelId": "m-analysis-u6c17b3b269e7",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "01c74b4d0779f41ab0475d3ad40b3cb85ad06d40fade551b751addf69f9f812c",
+    "contentHash": "c3d1bd377971fe1d712bf750cb1109f00e99486cbf6a4d246aa10234f6ae9f30",
     "meshCount": 141,
     "triangleCount": 3344,
     "objectCount": 106
@@ -414,7 +414,7 @@
     "asset": "jarzab-v35420.scene.json",
     "modelId": "m-analysis-m6b526bf5d8f0a",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "1d99f4ce8db67a187180471aff7655a617a603ac8ca9c280f138d04efefc28fd",
+    "contentHash": "3209e8fb9518088045abd68f6a980286e27e811f9601ce9dc25696a814b6d057",
     "meshCount": 99,
     "triangleCount": 4236,
     "objectCount": 72
@@ -438,7 +438,7 @@
     "asset": "fabia-v35420.scene.json",
     "modelId": "m-analysis-u30070cf26300",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "b775ed8834d095fdbaeb5d744d66552974ebed22c9010a3d3cf02aae16e5a627",
+    "contentHash": "95c2a787d00092a74ea8fb89bf2f8570f89efd9d1c554389138e25b04d4f0177",
     "meshCount": 79,
     "triangleCount": 1952,
     "objectCount": 63
@@ -450,7 +450,7 @@
     "asset": "medulin-v35420.scene.json",
     "modelId": "m-analysis-dcp405",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "b0e02218a1c7d2bb1bb76b7ed234d20bc1deb27b0073f9f286ee49d4d79fbc61",
+    "contentHash": "fe386975d0c00cf4e12ce46a723d969f5ed24f49b5843382db3b09142467c006",
     "meshCount": 99,
     "triangleCount": 3784,
     "objectCount": 69
@@ -462,7 +462,7 @@
     "asset": "mindelo-v35420.scene.json",
     "modelId": "m-analysis-dcb136",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "c12b789cd0693415190b42d22ed8c29e0bbbf81e49b1629bbd16c5f9b3e18e58",
+    "contentHash": "811d1c299f7fcdf6f301bf27a61a7b2103a95fed4e16793c448dd212b0105eb0",
     "meshCount": 91,
     "triangleCount": 5332,
     "objectCount": 67
@@ -474,7 +474,7 @@
     "asset": "eliza-v35420.scene.json",
     "modelId": "m-analysis-ma4a24c40addc8",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "c5c47e9084b101f62f9e22f71e247f95a9ff48ec18d0ef3bf8355ba4e5f09168",
+    "contentHash": "5c0861dd3b56f61a732cb78744432f2b7b841a31eacb202ab1c9cbfd9bc112c4",
     "meshCount": 88,
     "triangleCount": 2220,
     "objectCount": 73
@@ -486,7 +486,7 @@
     "asset": "amarylis-v35420.scene.json",
     "modelId": "m-analysis-u3f4703808701",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "6c7fba267b975b296cb1150a0ee2abc2daeabfe264e7faf818cdf9362fb0d8c0",
+    "contentHash": "e1b486f7291131e2f8fd3051a4ca2d0551f63cf72be379a25f9a08d2131560c2",
     "meshCount": 81,
     "triangleCount": 2144,
     "objectCount": 64
@@ -498,7 +498,7 @@
     "asset": "ametyst-v35420.scene.json",
     "modelId": "m-analysis-u3ebe575a77df",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "c90a5ec71ff188e522c10b78ed00bae3d7f93a920c3acadd0f16b2d4a014fe11",
+    "contentHash": "813093c35a4cb5f22f2d64dd91057226d2fbdef4e7ef7471252fae50d0630efa",
     "meshCount": 56,
     "triangleCount": 1496,
     "objectCount": 44
@@ -522,7 +522,7 @@
     "asset": "juliusz-v35420.scene.json",
     "modelId": "m-analysis-ub628e08958b1",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "f2ef64288bcb48531079435775b285a09afaf00979c3f7b2985d1504769e906e",
+    "contentHash": "b14a91b091b3e737ad4b50ef7b68d4607e593173754a21fdfd3941a131b75a32",
     "meshCount": 40,
     "triangleCount": 1064,
     "objectCount": 36
@@ -546,7 +546,7 @@
     "asset": "oban-v35420.scene.json",
     "modelId": "m-analysis-lmb96b",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "41f0d5654fb8ee33c8432fb78d2de3583863b1eb6363aaaf2cc8e07b052e2dea",
+    "contentHash": "e4179e465b16dfe86d646ab4d44b6c685dcad20cf4e90adb0d67a0af0c6bbbd6",
     "meshCount": 52,
     "triangleCount": 1484,
     "objectCount": 37
@@ -570,7 +570,7 @@
     "asset": "jarzebina-v35420.scene.json",
     "modelId": "m-analysis-u3cfb29ac68dd",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "5b67f7ff462915605e0535783f9be3c1ad912c1becdb042a1ac7127465ec080a",
+    "contentHash": "ed2db7f495de2e2dfef11a68a70788ba665142ec6ab88df710a92c9ff6d4b117",
     "meshCount": 92,
     "triangleCount": 3048,
     "objectCount": 65
@@ -582,7 +582,7 @@
     "asset": "pomarancza-v35420.scene.json",
     "modelId": "m-analysis-m91824fd4a5412",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "bba116099c70a445de7b5cf29d7a2c10ff3a959dc9b58ef67773ac82640f6cdc",
+    "contentHash": "7cd53f19ce3e73517a60a355c82f24c6171a79a01da0df29a7a592f0c5e3571c",
     "meshCount": 120,
     "triangleCount": 3704,
     "objectCount": 82
@@ -618,7 +618,7 @@
     "asset": "ballina-v35420.scene.json",
     "modelId": "m-analysis-dcb155",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "c74cc204a72422324c5c7b6473f42d674e203797005895b8a44518637ec2f40e",
+    "contentHash": "ecf3a00670b2619b024ee087496f5f1d44a019271190b2cb15a2d9d3fafb351a",
     "meshCount": 58,
     "triangleCount": 1736,
     "objectCount": 45
@@ -642,7 +642,7 @@
     "asset": "sakura-v35420.scene.json",
     "modelId": "m-analysis-m92728cdae273a",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "a174884192e876af986db190bc2939e959843b21a3b9af141062ffb8d1b79349",
+    "contentHash": "2725ea8ce665a688d4471223c46a922c916a68d23e9b886710975af0328accf2",
     "meshCount": 86,
     "triangleCount": 2100,
     "objectCount": 64
@@ -654,7 +654,7 @@
     "asset": "jeziorko-v35420.scene.json",
     "modelId": "m-analysis-mfb6250986574b",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "4c1ba6295bc47fe0b2899f71cb42055ead19b9ea59484e4ae83328b042d84433",
+    "contentHash": "d0210a9c38706f257554050377c885c8bf611e97cf2942110438b70847f54680",
     "meshCount": 52,
     "triangleCount": 1472,
     "objectCount": 36
@@ -678,7 +678,7 @@
     "asset": "amber-host-v35420.scene.json",
     "modelId": "m-analysis-u751ca5d62408",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "9abf38cc9eac58be03b0110bb153d35270ecbea65d360452a435b8906b26bd64",
+    "contentHash": "4d4b8a1a4e2e4b6d0ed890c33eefa9528aab21561c554c85618c4aaa217ed53a",
     "meshCount": 76,
     "triangleCount": 2208,
     "objectCount": 58
@@ -690,7 +690,7 @@
     "asset": "ametyst-v35419.scene.json",
     "modelId": "m-analysis-u3ebe575a77df",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "a90c31a25a69f73f847f1477ab3cd2c97d77deca6a7c3f4d66c8516c559d19c7",
+    "contentHash": "114c178699b9b43bedeed040090cd88ab94b97dab2c3e662ae03d30f198de343",
     "meshCount": 55,
     "triangleCount": 1548,
     "objectCount": 43
@@ -714,7 +714,7 @@
     "asset": "fabia-v35419.scene.json",
     "modelId": "m-analysis-u30070cf26300",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "b6d5fd4b8e633d400ac388cb49b2897e1073c6ccbff83530a760fe46ef87ba57",
+    "contentHash": "9ba7a379abdfe37cc48cf030c463bb95b5c91068a7f6810aee02b730ffd67790",
     "meshCount": 49,
     "triangleCount": 1136,
     "objectCount": 42
@@ -726,7 +726,7 @@
     "asset": "pomarancza-v35419.scene.json",
     "modelId": "m-analysis-m91824fd4a5412",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "bba116099c70a445de7b5cf29d7a2c10ff3a959dc9b58ef67773ac82640f6cdc",
+    "contentHash": "7cd53f19ce3e73517a60a355c82f24c6171a79a01da0df29a7a592f0c5e3571c",
     "meshCount": 120,
     "triangleCount": 3704,
     "objectCount": 82
@@ -738,7 +738,7 @@
     "asset": "oban-v35419.scene.json",
     "modelId": "m-analysis-lmb96b",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "41f0d5654fb8ee33c8432fb78d2de3583863b1eb6363aaaf2cc8e07b052e2dea",
+    "contentHash": "e4179e465b16dfe86d646ab4d44b6c685dcad20cf4e90adb0d67a0af0c6bbbd6",
     "meshCount": 52,
     "triangleCount": 1484,
     "objectCount": 37
@@ -750,7 +750,7 @@
     "asset": "juliusz-v35419.scene.json",
     "modelId": "m-analysis-ub628e08958b1",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "61d958e022457ce7e7f99e4a21cb12164ef154b83f41af81cbf94bcf57544d00",
+    "contentHash": "4d0d6bb430d561fa54ee87e28fc37885c0c5795249a68d4fddda853f71eb83ad",
     "meshCount": 39,
     "triangleCount": 1052,
     "objectCount": 35
@@ -762,7 +762,7 @@
     "asset": "amarylis-v35419.scene.json",
     "modelId": "m-analysis-u3f4703808701",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "1ea5f9a7ff8baec6a0bb30192e82e1945a99c07080bfb1f4b0b919cbe09588a8",
+    "contentHash": "76f0ede159d660d840f13c299ae1e13f396a90d28213a41d0239c9dd3fc38715",
     "meshCount": 58,
     "triangleCount": 1548,
     "objectCount": 49
@@ -798,7 +798,7 @@
     "asset": "jarzebina-v35419.scene.json",
     "modelId": "m-analysis-u3cfb29ac68dd",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "49cd6b824eee14bff3416961ce3182ce1abebd7dba18bf3a6ee66f35e50d5079",
+    "contentHash": "da0665020b81d15607d9165282da52979e24c5b0c482843b05b60184fd93e957",
     "meshCount": 82,
     "triangleCount": 2820,
     "objectCount": 59
@@ -810,7 +810,7 @@
     "asset": "eliza-v35419.scene.json",
     "modelId": "m-analysis-ma4a24c40addc8",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "721d9d12447d2ee30732323b4b0ea18c397ef400590de2d149c570bbf878eb74",
+    "contentHash": "0079b84be734063882f332efabbe2ff0e03f15d6f7606fe86cb014383f6e3605",
     "meshCount": 76,
     "triangleCount": 2172,
     "objectCount": 60
@@ -846,7 +846,7 @@
     "asset": "ballina-v35419.scene.json",
     "modelId": "m-analysis-dcb155",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "c74cc204a72422324c5c7b6473f42d674e203797005895b8a44518637ec2f40e",
+    "contentHash": "ecf3a00670b2619b024ee087496f5f1d44a019271190b2cb15a2d9d3fafb351a",
     "meshCount": 58,
     "triangleCount": 1736,
     "objectCount": 45
@@ -870,7 +870,7 @@
     "asset": "sakura-v35419.scene.json",
     "modelId": "m-analysis-m92728cdae273a",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "a174884192e876af986db190bc2939e959843b21a3b9af141062ffb8d1b79349",
+    "contentHash": "2725ea8ce665a688d4471223c46a922c916a68d23e9b886710975af0328accf2",
     "meshCount": 86,
     "triangleCount": 2100,
     "objectCount": 64
@@ -882,7 +882,7 @@
     "asset": "medulin-v35419.scene.json",
     "modelId": "m-analysis-dcp405",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "92f375d49c41db086c0dae968b5023004d29254b32c085423697b54d5be1916b",
+    "contentHash": "8c64a40f6d0cf025339044be87ac3c8a94277bacf279b0d0485348d876a9e19a",
     "meshCount": 217,
     "triangleCount": 6628,
     "objectCount": 169
@@ -894,7 +894,7 @@
     "asset": "mindelo-v35419.scene.json",
     "modelId": "m-analysis-dcb136",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "4447a9dedf5fa25560d4142a6b4a461546be215991747cd33e97cd0b95b2c511",
+    "contentHash": "179a53aecd3dd68fe050b7401495e519dd73ab34b6c8abfbf798cb31544a525e",
     "meshCount": 169,
     "triangleCount": 4992,
     "objectCount": 124
@@ -906,7 +906,7 @@
     "asset": "jeziorko-v35419.scene.json",
     "modelId": "m-analysis-mfb6250986574b",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "4c1ba6295bc47fe0b2899f71cb42055ead19b9ea59484e4ae83328b042d84433",
+    "contentHash": "d0210a9c38706f257554050377c885c8bf611e97cf2942110438b70847f54680",
     "meshCount": 52,
     "triangleCount": 1472,
     "objectCount": 36
@@ -1050,7 +1050,7 @@
     "asset": "ballina-host-v35418.scene.json",
     "modelId": "m-analysis-dcb155",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "e35ba87eb288af62954593c17da3f0a1dbf91b935c105ce05a07c278b226e0b0",
+    "contentHash": "d31eb3e2f86d9a34774f45e51fbb27705f711179d3a0376c3eb3d7029bf19c14",
     "meshCount": 87,
     "triangleCount": 4284,
     "objectCount": 62
@@ -1086,7 +1086,7 @@
     "asset": "aurora-maxi-v35418.scene.json",
     "modelId": "m-analysis-u3a44cf494a39",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "0bc8b981d9aac816b82d725e762249e2c9efdc3ce08807c2c6b540e256ffdb21",
+    "contentHash": "2b2aa529c641b01a39183afdb5c4273167c78819ec6c51ef11f63b662094d59f",
     "meshCount": 116,
     "triangleCount": 6888,
     "objectCount": 83
@@ -1110,7 +1110,7 @@
     "asset": "alberto-v35418.scene.json",
     "modelId": "m-analysis-uc82c607d67d6",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "a4a9bf207f86a400bc08c7aec430c045d189db1150e44071e838f993af941ac0",
+    "contentHash": "5a5a9a531d1a0bece0595fddfa8b501f9282af691ae3fd61c74c9f866c8b8351",
     "meshCount": 191,
     "triangleCount": 7556,
     "objectCount": 148
@@ -1122,7 +1122,7 @@
     "asset": "medulin-v35418.scene.json",
     "modelId": "m-analysis-dcp405",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "85c5c12fb68ab17e50f9048cf767aea78ba6d04836e03ebe8da4a13054057305",
+    "contentHash": "49b788a0c6867c8135e7679ef46d6b41b69b7b2201a2d539fd248a2bccac9a8f",
     "meshCount": 216,
     "triangleCount": 6616,
     "objectCount": 168
@@ -1134,7 +1134,7 @@
     "asset": "jeziorko-v35418.scene.json",
     "modelId": "m-analysis-mfb6250986574b",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "207573b4d10c2994cfb29c45ec19ec579930784ba63c7b5a7b90dd98a6376f55",
+    "contentHash": "ae973cbf1d8fa84c65c13b2fe831ed12b850d4ace6339258134dc4d5e05463c6",
     "meshCount": 53,
     "triangleCount": 1524,
     "objectCount": 37
@@ -1146,7 +1146,7 @@
     "asset": "mindelo-blind-v35418.scene.json",
     "modelId": "m-analysis-dcb136",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "18e2e23c5ec5ecd0f9e4e1dc5dad94492502219b50d537aab8a8761234b0441e",
+    "contentHash": "667cf465fece437e1f20372fa157a472ec29e7f6aa69995121114d5e50d62713",
     "meshCount": 166,
     "triangleCount": 4912,
     "objectCount": 122
@@ -1182,7 +1182,7 @@
     "asset": "alaska-host-v35417.scene.json",
     "modelId": "m-analysis-u8fba8e6a95bb",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "f1a2f11c5e2691e55a29d8b3077cfe8291e6a0b109a726161150f2ea8d599d23",
+    "contentHash": "1b8eb501c0150f464322fe4e182a51c7f91fc9ba5a11f1178256142d92177a13",
     "meshCount": 145,
     "triangleCount": 6164,
     "objectCount": 99
@@ -1194,7 +1194,7 @@
     "asset": "alaska-dev-v35417.scene.json",
     "modelId": "m-analysis-u8fba8e6a95bb",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "82ff404255dd461bc99f9fc90b836d16366a9067f070e88be9ce41603a32817d",
+    "contentHash": "9845e12b25304986c31202540b720adab9cb7091d0128812a7d9fd2cb88f512d",
     "meshCount": 123,
     "triangleCount": 5844,
     "objectCount": 89
@@ -1206,7 +1206,7 @@
     "asset": "aurora-maxi-trial-v35417.scene.json",
     "modelId": "m-analysis-u3a44cf494a39",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "13bad65068ee061d66e1da93a6cac7a2baa66334967e5b58ad94c82ab9951b91",
+    "contentHash": "9928baa3c4babcd9139a7ea7aa7742339e30c079a7922597479439038ff7d66a",
     "meshCount": 95,
     "triangleCount": 2792,
     "objectCount": 65
@@ -1218,7 +1218,7 @@
     "asset": "ballina-v35416.scene.json",
     "modelId": "m-analysis-dcb155",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "9bd3e45f5880e93b627fc533450dfbf006c33123aee9419c383a2cf50162e979",
+    "contentHash": "b3fc714de73317c9d5a6eff9d7788afa9606403d3b4b5e3fd909dd15c1951789",
     "meshCount": 87,
     "triangleCount": 4324,
     "objectCount": 62
@@ -1230,9 +1230,9 @@
     "asset": "murcja-v35416.scene.json",
     "modelId": "m-analysis-u41e59d24c796",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "1652fe8172f6bc75f19180bb663b1f966064bf82ba3c6245304139bb1b7fb36f",
+    "contentHash": "9a29d9b8ee803ddc3523e45e4fd41f43ee575a9a109808991ecc50693545e63b",
     "meshCount": 145,
-    "triangleCount": 6488,
+    "triangleCount": 6524,
     "objectCount": 112
   },
   {
@@ -1242,7 +1242,7 @@
     "asset": "ballina-test-after-v35416.scene.json",
     "modelId": "m-analysis-dcb155",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "6a84d1bb741ab5382a7a4d9858cc2b0a8a9803e4795aa1aec2058eded33f98af",
+    "contentHash": "f3050e494e73cb121b0a0961eb8c4caeb6d72e68d635883af3ea10d7ca89097e",
     "meshCount": 87,
     "triangleCount": 3434,
     "objectCount": 62
@@ -1254,7 +1254,7 @@
     "asset": "ballina-test-before-v35416.scene.json",
     "modelId": "m-analysis-dcb155",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "8c3647f72f9bc375a8fdd9b98710a528e1a4e8500fa19a7fc65ca5b8e8d6e16d",
+    "contentHash": "fb6840f20adfba0d8c873ef1688c4abc7cd1ec8116c0f8ad1203193b88f4cc46",
     "meshCount": 87,
     "triangleCount": 3434,
     "objectCount": 62
@@ -1266,7 +1266,7 @@
     "asset": "alaska-trial-v35416.scene.json",
     "modelId": "m-analysis-u8fba8e6a95bb",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "123e97c13a288ffd1a010988fc6ea1234afc042ea9f2e22aa1aba1e281e4edf8",
+    "contentHash": "70007d225ec402c6f0b24b37bd8493d2a2c7c897b2f214cb8b2b173769caf2bc",
     "meshCount": 134,
     "triangleCount": 5968,
     "objectCount": 96
@@ -1278,7 +1278,7 @@
     "asset": "ballina-v35415.scene.json",
     "modelId": "m-analysis-dcb155",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "8c451c5b52f24a2dcebbc5106d4c75fa12a9ba9e8a28e0805579ef9469d4d1d5",
+    "contentHash": "b3a0e9d451dfa4d67e5f3cb089beef55c60dbe0a327f69224b51cd0e2dac2fa9",
     "meshCount": 84,
     "triangleCount": 3154,
     "objectCount": 60
@@ -1290,9 +1290,9 @@
     "asset": "murcja-v35415.scene.json",
     "modelId": "m-analysis-u41e59d24c796",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "1dbd7e95fba4936b44872751c8628527ad870582423e0778eeef1356c64633e4",
+    "contentHash": "50fcddf088806c1b4715948d648df8ccf23967575eae35e9fbdb3b4f9064129c",
     "meshCount": 140,
-    "triangleCount": 5768,
+    "triangleCount": 5804,
     "objectCount": 107
   },
   {
@@ -1302,9 +1302,9 @@
     "asset": "marcowki-c-v35414.scene.json",
     "modelId": "m-analysis-m2fa281446a8ca",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "3dc4d3bb843dc58c144459aec9cf9591da93f564681df35c9cbe7d30aea0ffb7",
+    "contentHash": "d1000689b85ee115effcecdb0bbf0cc2159fa7e78650ddafcf6c3c857e3b67f4",
     "meshCount": 180,
-    "triangleCount": 15574,
+    "triangleCount": 15614,
     "objectCount": 134
   },
   {
@@ -1314,7 +1314,7 @@
     "asset": "bakopy-v35414.scene.json",
     "modelId": "m-analysis-mbb9288266b05e",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "ba4e6f4e5557a58ed51e84ad274da8df5864517b07a5e2be12d6e352d91e81e2",
+    "contentHash": "b2fdc3625a1523dbe86adb1047acfbec3dae827994c1977bb3a5442de9d30159",
     "meshCount": 174,
     "triangleCount": 11512,
     "objectCount": 118
@@ -1326,7 +1326,7 @@
     "asset": "ballina-v35414.scene.json",
     "modelId": "m-analysis-dcb155",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "9eb313a2170aae8b32785d33ab78940ea9b8329dcee2ceb0bfbe2f73b8fb3a81",
+    "contentHash": "772b3a3b6e4f01dec31daf451f4df5bdf396e61e069b39fa6b9f990ba2cb8a25",
     "meshCount": 80,
     "triangleCount": 2064,
     "objectCount": 56
@@ -1338,9 +1338,9 @@
     "asset": "marcowki-c-v35413.scene.json",
     "modelId": "m-analysis-m2fa281446a8ca",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "fd1465f0aa8738d4c761dd662a95c97c3d0d9453d9809e27645b81071362d0a0",
+    "contentHash": "ea18575882163de743df4c544fd30eb69cc5c9b0aea8ec8e9f8d45192d4b33da",
     "meshCount": 187,
-    "triangleCount": 14518,
+    "triangleCount": 14558,
     "objectCount": 141
   },
   {
@@ -1350,9 +1350,9 @@
     "asset": "marcowki-c-live-v35413.scene.json",
     "modelId": "m-analysis-m2fa281446a8ca",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "04ad37fac1589d9c34531f6386272602f9f7b4c6946df767723bd0be8b01cda9",
+    "contentHash": "928a4e905e1042ee248110c66357c988668e9885638012c171d5ac15599dbc54",
     "meshCount": 181,
-    "triangleCount": 9792,
+    "triangleCount": 9832,
     "objectCount": 135
   },
   {
@@ -1362,9 +1362,9 @@
     "asset": "marcowki-h-v35412.scene.json",
     "modelId": "house-marcowki-ge",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "7a5011d211815979a95370a5b419cb422709a42008a3ef4bc48823f538b50064",
+    "contentHash": "8c11a53ef23e609c31653c7455637c53cd093c211b278b1df4e2683f879e09ec",
     "meshCount": 172,
-    "triangleCount": 4912,
+    "triangleCount": 4924,
     "objectCount": 129
   },
   {
@@ -1374,9 +1374,9 @@
     "asset": "marcowki-local-szkice-v35412.scene.json",
     "modelId": "m-analysis-m2fa281446a8ca",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "88d14a297e3d3c7c19ebfffb1568ba58e3e52cd51427b20b42a2b49a29be6988",
+    "contentHash": "1ac297f1f5043fe6ee1f61f2ef13acbde8d4c94ea0f0b37e4ce9d3d4d1423f92",
     "meshCount": 169,
-    "triangleCount": 5382,
+    "triangleCount": 5422,
     "objectCount": 124
   },
   {
@@ -1386,9 +1386,9 @@
     "asset": "marcowki-h-v35411.scene.json",
     "modelId": "house-marcowki-ge",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "bb28634aadabfd6d4b8ca6295f3110aaca8a5ee387c4425b17b2158bd1397d26",
+    "contentHash": "d28326ea15d29f540bb1793364afb6f81930d8557269b5d189ffe11738c909af",
     "meshCount": 166,
-    "triangleCount": 4840,
+    "triangleCount": 4852,
     "objectCount": 123
   },
   {
@@ -1398,9 +1398,9 @@
     "asset": "marcowki-h-v35410.scene.json",
     "modelId": "house-marcowki-ge",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "b2a7bcab9ffd81115d943e076d88d8aeb5d487923e8189149978badc1082891a",
+    "contentHash": "8b1a84fb7ee7aed86588d3be711170c88ef171323d5297eff99b27f392d19413",
     "meshCount": 166,
-    "triangleCount": 4840,
+    "triangleCount": 4852,
     "objectCount": 123
   },
   {
@@ -1410,9 +1410,9 @@
     "asset": "marcowki-local-v35410.scene.json",
     "modelId": "m-analysis-m2fa281446a8ca",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "8a37c476325b82d6a9a43b08c185d49d4b48bb825f04279f871901d38fa1b4fe",
+    "contentHash": "f25d7efdb3e39b603561887a6e2d40b6080fed8377fdcfd8b69a65a1509e94f3",
     "meshCount": 168,
-    "triangleCount": 5254,
+    "triangleCount": 5294,
     "objectCount": 122
   },
   {
@@ -1434,9 +1434,9 @@
     "asset": "marcowki-local-v3548.scene.json",
     "modelId": "m-analysis-m2fa281446a8ca",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "8a37c476325b82d6a9a43b08c185d49d4b48bb825f04279f871901d38fa1b4fe",
+    "contentHash": "f25d7efdb3e39b603561887a6e2d40b6080fed8377fdcfd8b69a65a1509e94f3",
     "meshCount": 168,
-    "triangleCount": 5254,
+    "triangleCount": 5294,
     "objectCount": 122
   },
   {
@@ -1446,7 +1446,7 @@
     "asset": "jarzmianki-005t-visual.scene.json",
     "modelId": "m-analysis-m60124f28f071a",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "b834613dc9ea2c576656e5796679b6d54effc5cc2b60ca5093a28bb908b98752",
+    "contentHash": "de65417672d17369030012956addcebd8f1c01a3b9add1b7a668eeb73d71abc2",
     "meshCount": 107,
     "triangleCount": 2524,
     "objectCount": 78
@@ -1458,7 +1458,7 @@
     "asset": "gozdzikowce-005t-visual.scene.json",
     "modelId": "m-analysis-m79923e950094d",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "8dd2cf79eca7cc9832c7022450fcefa5cea156c20dce418ef503e046b5dc0df1",
+    "contentHash": "bcdd7b3e95f87244bdccd7aa212f020638c447dec60f9224d338d7153be026cb",
     "meshCount": 162,
     "triangleCount": 3736,
     "objectCount": 109
@@ -1470,7 +1470,7 @@
     "asset": "marcowki.scene.json",
     "modelId": "marcowki-ge",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "4d351f5448fab54bf99ea3e01cf89e39b36f63039a2d53df268f2a4e7ec92e71",
+    "contentHash": "7ad6176c98d87a040d20a36160373276abd531d39be231bf5043b89e241a0cd3",
     "meshCount": 178,
     "triangleCount": 4480,
     "objectCount": 127
@@ -1482,7 +1482,7 @@
     "asset": "marcowki-auto-v3.scene.json",
     "modelId": "m-auto-v3-marcowki",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "8a930d1bfbdca38cd01cf2281bd3f22a94aac486e909a960cc908042d60b42db",
+    "contentHash": "e6813b18774deec2ea511852e231cfa9bb1e28aed5bd968b8017cd8e88b87203",
     "meshCount": 162,
     "triangleCount": 4978,
     "objectCount": 119
@@ -1506,7 +1506,7 @@
     "asset": "marcowki-auto-v2.scene.json",
     "modelId": "m-auto-v2-marcowki",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "d2340d46f3aa4796ea7ca3a257bcdedb52acb92951bcac4cf74137dc6b47a053",
+    "contentHash": "c52804c48195a3ab0f24874553b86f3a8f5dcba37733a955eda0055d7d408a6a",
     "meshCount": 162,
     "triangleCount": 4906,
     "objectCount": 122
@@ -1530,9 +1530,9 @@
     "asset": "marcowki-c-v35422.scene.json",
     "modelId": "m-analysis-m2fa281446a8ca",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "2761c90f7431e6813b66d17555df0bb96e96e01816e0ea8829f3e31ab54bd64e",
+    "contentHash": "ed4624af55de624cfa7cfdb03d784ffded1ff8c0e745a64683534396c34f2981",
     "meshCount": 183,
-    "triangleCount": 15670,
+    "triangleCount": 15710,
     "objectCount": 134
   },
   {
@@ -1542,9 +1542,9 @@
     "asset": "marcowki-c-v35423.scene.json",
     "modelId": "m-analysis-m2fa281446a8ca",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "16eb822d560e2a02f64459b973b6b15c831226776bede4161d689a99b711060b",
+    "contentHash": "0354a7a90672ed6039d04fabbb55288890d19c2e0986e967c91ffe2540bf2160",
     "meshCount": 185,
-    "triangleCount": 15718,
+    "triangleCount": 15758,
     "objectCount": 134
   },
   {
@@ -1554,9 +1554,9 @@
     "asset": "marcowki-c-v35501.scene.json",
     "modelId": "m-analysis-m2fa281446a8ca",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "01800e16a1468291ba7fcfd1aee48b6f04a797aec6559d8a3dbd5016412f24ae",
+    "contentHash": "8b0dfcf1bae272540b8f642442f79e133c67d4c536e6e2a995a2cdc33ed1cf79",
     "meshCount": 273,
-    "triangleCount": 16980,
+    "triangleCount": 17020,
     "objectCount": 130,
     "showcase": {
       "title": "Dom w marcówkach",
@@ -1704,7 +1704,7 @@
     "asset": "bakopy-g2e-v3620.scene.json",
     "modelId": "m-analysis-mbb9288266b05e",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "fcfd6f300e03a2b6bd93d169a6f74bf7fcceb9959d1edef5a7e57d9e214a7a92",
+    "contentHash": "61f2818d61998143ebb4e9574899d6101282bfdb943c8c9adf611b0a851ed104",
     "meshCount": 290,
     "triangleCount": 18380,
     "objectCount": 142,
@@ -1721,7 +1721,7 @@
     "asset": "lucernie-v3630.scene.json",
     "modelId": "m-analysis-m176211e82a669",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "438176d588dd5e7680e26508f4c8dafb0940c01d296385df675145cebf9f4fef",
+    "contentHash": "9d71eafb579eec844375e24a4eb467d33d34350b3ffc8adcc2c6895a345255b5",
     "meshCount": 218,
     "triangleCount": 10904,
     "objectCount": 94,
@@ -1738,9 +1738,9 @@
     "asset": "rukoli-v3630.scene.json",
     "modelId": "m-analysis-m52d7f2491c6af",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "6f837ea446971895d4998d804de0307c82cf73ff4d01cd91ae9abb8691744c91",
-    "meshCount": 166,
-    "triangleCount": 6232,
+    "contentHash": "b9e2cbb7831336355922cd0ba56a9c96d1bcf4a5705127cbe2b1e854e0e44869",
+    "meshCount": 167,
+    "triangleCount": 6224,
     "objectCount": 74,
     "showcase": {
       "title": "Dom w rukoli",
@@ -1755,9 +1755,9 @@
     "asset": "werbenach-v3630.scene.json",
     "modelId": "m-analysis-m47fe17e58215b",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "8339a5f8ca5c71ec66cca22d6ae2ef6967fc55438d234f6e4463a1ec72d9f8c4",
-    "meshCount": 183,
-    "triangleCount": 6744,
+    "contentHash": "2569b5012d7205bf77ec9bba520291fcceabecf24cfc0412eb325fc33f9b1658",
+    "meshCount": 184,
+    "triangleCount": 6736,
     "objectCount": 87,
     "showcase": {
       "title": "Dom w werbenach",
@@ -1772,9 +1772,9 @@
     "asset": "jablonkach-v3630.scene.json",
     "modelId": "m-analysis-m53e28ec04b3e0",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "a8894e6271b7a53e873ddc619e40b50bd4e2085f0b488ef5012bf4fb58857c38",
-    "meshCount": 179,
-    "triangleCount": 9052,
+    "contentHash": "a54908c8134d480e944922fca31f75b2a770381eccbfd75851a65145e612821d",
+    "meshCount": 181,
+    "triangleCount": 9036,
     "objectCount": 74,
     "showcase": {
       "title": "Dom w jabłonkach",

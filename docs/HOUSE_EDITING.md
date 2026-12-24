@@ -19,6 +19,11 @@ finger → HouseEditor (Kotlin, edit/) → embedded Node, one process per editin
   analysed house keeps its evidence; what the owner set is `USER_CONFIRMED` (`setEvidence`), and only an edit may say so.
 - **The engine describes, the app draws.** `INSPECT` answers with parameters, limits, handles on the house, actions and
   what may be added there (`packages/editing/src/protocol.ts`). A new editable element needs no new screen.
+- **A side of the house is one thing to the hand.** The model keeps a wall per storey; `face:<wallId>` names all of them
+  in one plane (`faces.ts`). It is no object: its sheet lists its `parts` and its `outline`, and every edit of it is one
+  of its walls'. Where one wall is the whole side, `face:` is refused and the wall itself is meant.
+- **Handles may belong to a frame.** `LOCAL` runs along the thing's own slope, `WORLD` level and plumb; the app shows one
+  set at a time and adds an arrow for each way of a MOVE.
 - **Ids survive.** A moved wall is the same wall: costs, photos, progress and room names hang on ids. A split keeps the
   id on the longer piece. New ids never reuse a removed one.
 - **What stands on a thing goes with it.** Pushing an exterior wall stretches its neighbours, and moves the slabs, rooms,

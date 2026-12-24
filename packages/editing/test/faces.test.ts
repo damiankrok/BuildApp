@@ -3,6 +3,7 @@ import { compileBuilding } from '@buildapp/geometry'
 import { FACE, faceOf, FACES, outlineOf } from '../src/faces.js'
 import { outOf } from '../src/plan.js'
 import { performEdit } from '../src/perform.js'
+import { lengthOf } from '../src/wall-push.js'
 import { outsideOf } from '../src/walls.js'
 import { HOUSES } from './support/houses.js'
 
@@ -32,6 +33,10 @@ describe('a side of the house as one', () => {
       expect(Math.min(...loop.map((p) => p.y)), key).toBeCloseTo(ys.reduce((a, b) => Math.min(a, b), Infinity), 1)
       expect(loop.length, key).toBeLessThan(16)
     }
+  })
+
+  it('is as long as its longest wall', () => {
+    for (const { key, model, f, id } of sides) expect(FACES.sheet(model, id)!.params.find((p) => p.key === 'length')!.value, `${key} ${id}`).toBeCloseTo(Math.max(...f.walls.map(lengthOf)), 1)
   })
 
   it('is painted whole, with the finishes on it, and nothing else is', () => {
