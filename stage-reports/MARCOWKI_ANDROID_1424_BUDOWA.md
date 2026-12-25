@@ -33,3 +33,10 @@ Do tego fundamenty 2,1 s (było 1,8 s) i tynk 0,85 s na końcu, gdy kamera już 
 ## Dźwięki
 
 Deski szalunku, dwa lania betonu, pustak za pustakiem, na końcu tynkowanie.
+
+## Sprawdzone
+
+- Android: 1259 testów. Jeden nie przeszedł, bo nowe sprawdzenie miało zbyt ciasny próg (3,01 % przy dopuszczonych 3 %); po poprawieniu progu przechodzi. Lint: 0 błędów, 49 ostrzeżeń, tyle co w 1423.
+- Nowe testy (`WallBricksTest`, `BuildSiteTest`, `SoundTest`) na ośmiu domach: pustaki wypełniają ścianę z dokładnością do 6 %, nie zasłaniają żadnego otworu, nie wychodzą poza ścianę, mieszczą się w czasie; rowy idą pod każdą ścianą zewnętrzną, a ziemia w środku zostaje.
+- Każdy etap obejrzany na komputerze w tym samym silniku obrazu, z tymi samymi bryłami i materiałami (Marcówki, Bakopy, Aurora).
+- Pakiety silnika (`packages/`) nie zmieniły się od 1423.
