@@ -40,3 +40,4 @@ Deski szalunku, dwa lania betonu, pustak za pustakiem, na końcu tynkowanie.
 - Nowe testy (`WallBricksTest`, `BuildSiteTest`, `SoundTest`) na ośmiu domach: pustaki wypełniają ścianę z dokładnością do 6 %, nie zasłaniają żadnego otworu, nie wychodzą poza ścianę, mieszczą się w czasie; rowy idą pod każdą ścianą zewnętrzną, a ziemia w środku zostaje.
 - Każdy etap obejrzany na komputerze w tym samym silniku obrazu, z tymi samymi bryłami i materiałami (Marcówki, Bakopy, Aurora).
 - Pakiety silnika (`packages/`) nie zmieniły się od 1423.
+- W aplikacji na emulatorze: rowy, zbrojenie i lane ławy podczas budowania; pustaki w locie i surowy dom na próbnym wydaniu, w którym ściany zatrzymano w połowie (zmiana tylko do sprawdzenia, nie ma jej w kodzie ani w APK); gotowy dom po całej budowie. Emulator rysuje kilka obrazów na minutę, więc płynności całej animacji i dźwięków tu nie oceniono.
