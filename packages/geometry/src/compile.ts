@@ -529,8 +529,13 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
       const local = d && d.kind === 'DORMER' && d.localRoofAssemblyId ? model.assemblies.find((x) => x.id === d.localRoofAssemblyId) : undefined
       return local && local.kind === 'ROOF' ? local.planeIds : []
     })
-  for (const a of model.assemblies) if (a.kind === 'ROOF') for (const id of dormerPlanesOf(a)) if (!roofOfPlane.has(id)) roofOfPlane.set(id, a.id)
-  const heldDormerRoofs = new Set(model.assemblies.flatMap((a) => (a.kind === 'ROOF' ? a.dormerIds : [])).flatMap((id) => { const d = model.assemblies.find((x) => x.id === id); return d && d.kind === 'DORMER' && d.localRoofAssemblyId ? [d.localRoofAssemblyId] : [] }))
+  // v1423: a dormer cut in a roof's slope is that roof's whether or not the roof's record lists it, as a stack through it is:
+  // its joints, its tiles and its module must not depend on who wrote the record
+  const dormersOf = (a: { dormerIds: readonly string[]; planeIds: readonly string[] }): { dormerIds: string[] } => ({
+    dormerIds: [...a.dormerIds, ...byId(model.assemblies).filter((d) => d.kind === 'DORMER' && !a.dormerIds.includes(d.id) && d.hostPlaneIds.some((p) => a.planeIds.includes(p))).map((d) => d.id)],
+  })
+  for (const a of model.assemblies) if (a.kind === 'ROOF') for (const id of dormerPlanesOf(dormersOf(a))) if (!roofOfPlane.has(id)) roofOfPlane.set(id, a.id)
+  const heldDormerRoofs = new Set(model.assemblies.flatMap((a) => (a.kind === 'ROOF' ? dormersOf(a).dormerIds : [])).flatMap((id) => { const d = model.assemblies.find((x) => x.id === id); return d && d.kind === 'DORMER' && d.localRoofAssemblyId ? [d.localRoofAssemblyId] : [] }))
   for (const a of model.assemblies) if (a.kind === 'ROOF') for (const id of a.planeIds) if (!roofOfPlane.has(id)) roofOfPlane.set(id, a.id)
   for (const plane of byId(model.roofPlanes)) {
     const level = levelOf(plane.levelId, plane.id)
@@ -564,7 +569,7 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
     if (a.kind !== 'ROOF' || !a.module) continue
     // Stage H7: a dormer's own roof held by a host roof is laid with the host's module, never twice
     if (heldDormerRoofs.has(a.id)) continue
-    const dormerPlanes = dormerPlanesOf(a)
+    const dormerPlanes = dormerPlanesOf(dormersOf(a))
     // Stage H7: with its dormers' own planes (their battens and rafters, valley sheets where they die into the slope)
     const planes = [...a.planeIds, ...dormerPlanes].map((id) => planeById.get(id)).filter((p): p is RoofPlane => p !== undefined)
     if (planes.length === 0) continue
@@ -578,6 +583,17 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
       // every stack whose middle stands on one of the roof's planes and whose top stands above it there — a chimney a
       // reader added later is the roof's insert as surely as one the roof's record lists
       stacks: model.chimneys.filter((c) => stackThrough(c, planes, levels.get(c.levelId)?.elevation ?? 0)).map((c) => c.footprint),
+      // v1423: each dormer as its hole, its planes and its front's lowest opening: its joints are laid from these alone
+      dormers: dormersOf(a).dormerIds.flatMap((id) => {
+        const d = model.assemblies.find((x) => x.id === id)
+        if (!d || d.kind !== 'DORMER') return []
+        const host = planeById.get(d.hostPlaneIds[0])
+        const own = dormerPlanesOf({ dormerIds: [id] }).map((x) => planeById.get(x)).filter((p): p is RoofPlane => p !== undefined)
+        if (!host || own.length === 0 || d.footprintOnRoof.length < 4) return []
+        const ids = new Set(own.map((p) => p.id))
+        const sills = model.openings.flatMap((o) => { const w = d.wallIds.includes(o.wallId) ? model.walls.find((x) => x.id === o.wallId) : undefined; return w ? [(levels.get(w.levelId)?.elevation ?? 0) + (w.baseOffset ?? 0) + o.sill] : [] })
+        return [{ outline: d.footprintOnRoof, host, planes: own, edges: model.roofEdges.filter((e) => e.planeIds.length === 1 && ids.has(e.planeIds[0])), ...(sills.length > 0 ? { sillY: Math.min(...sills) } : {}) }]
+      }),
     })
     const levelId = planes[0].levelId
     const material = materialOf(planes[0])

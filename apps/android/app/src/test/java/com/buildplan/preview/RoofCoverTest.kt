@@ -40,7 +40,8 @@ class RoofCoverTest {
         val off = (p - pl.origin) dot pl.normal
         val (s, t) = stOf(pl, p)
         off > -0.01 && off < spec.maximumOffset + 0.01 && t >= pl.tMin - 1e-3 && t <= pl.tMax + 1e-3 &&
-            pl.coverage(t.coerceIn(pl.tMin + 1e-5, pl.tMax - 1e-5)).any { s >= it[0] - 1e-3 && s <= it[1] + 1e-3 }
+            // a tile cut on a level edge stands on it to a rounding: asked a hair either side
+            listOf(0.0, -1e-3, 1e-3).any { d -> pl.coverage((t + d).coerceIn(pl.tMin + 1e-5, pl.tMax - 1e-5)).any { s >= it[0] - 1e-3 && s <= it[1] + 1e-3 } }
     }.minByOrNull { (p - it.origin) dot it.normal }
 
     private fun corners(batch: RoofCoverBatch): List<Vec3> =
@@ -174,7 +175,7 @@ class RoofCoverTest {
         val plane = RoofCover.planesOf(scene.objectById("roof-h")!!).single()
         val batch = RoofCover.of(scene).single()
         assertTrue(batch.tileCount > 100)
-        assertTrue("tiles next to the opening were trimmed or left out", batch.dropped.getValue(TileDrop.OFF_SURFACE) > 0)
+        assertTrue("tiles next to the opening are cut to it", batch.cutCount > 0)
         // No tile vertex over the opening (with its own relief the tile sits
         // above the plane, so project back onto it).
         val hole = listOf(onPlane(4.0, 1.5), onPlane(5.2, 2.7)).map { it - plane.origin }
@@ -195,7 +196,7 @@ class RoofCoverTest {
         val chimney = Tris().box(Vec3(4.0, 2.5, 3.0), Vec3(4.6, 8.5, 3.6))
         val scene = gableScene(extra = listOf(Mesh("stack-a", "chimney", "CHIMNEY", chimney, levelId = null, semanticGroup = "CHIMNEY")))
         val batch = RoofCover.of(scene).single()
-        assertTrue(batch.dropped.getValue(TileDrop.BLOCKED) > 0)
+        assertTrue("tiles round the stack are cut to it", batch.cutCount > 0)
         val m = spec.blockerMargin
         // The render frame of the fixture puts the plan centre at the origin; the chimney box is where it was written.
         val blocker = RoofCover.blockersOf(scene).single()
@@ -217,7 +218,7 @@ class RoofCoverTest {
         val plane = RoofCover.planesOf(scene.objectById("roof-hip")!!).single()
         val batch = RoofCover.of(scene).single()
         assertTrue(batch.tileCount > 50)
-        assertTrue(batch.dropped.getValue(TileDrop.TOO_NARROW) + batch.dropped.getValue(TileDrop.OFF_SURFACE) > 0)
+        assertTrue(batch.cutCount > 0)
         for (p in corners(batch)) {
             val d = p - plane.origin
             val s = d dot plane.across
@@ -306,7 +307,7 @@ class RoofCoverTest {
         assertNotNull("the dormer's own roof is covered", batches["dormer-front-roof-l"])
         assertNotNull(batches["dormer-front-roof-r"])
         val main = batches.getValue("roof-main-plane-front")
-        assertTrue(main.dropped.getValue(TileDrop.OFF_SURFACE) > 0)
+        assertTrue(main.cutCount > 0)
         // The cut's reveal is not a blocker: nothing on this fixture is blocked.
         assertEquals(0, batches.values.sumOf { it.dropped.getValue(TileDrop.BLOCKED) })
         val cut = scene.objectById("dormer-front-cut")!!

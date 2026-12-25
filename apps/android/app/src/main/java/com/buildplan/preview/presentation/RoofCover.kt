@@ -78,15 +78,15 @@ data class RoofCoverSpec(
     }
 }
 
-/** Why a tile position was left empty. */
+/** Why a tile position was left empty: nothing of the tile, or only a splinter, is left there. */
 enum class TileDrop {
-    /** Trimmed at the plane's edge to less than the minimum width. */
+    /** The plane ends beside it. */
     TOO_NARROW,
 
-    /** Part of it would lie off the roof surface: past an edge that is not straight, or over a hole the model cut. */
+    /** It lies off the roof surface: past an edge, in a valley's channel or over a hole the model cut. */
     OFF_SURFACE,
 
-    /** Its plan footprint meets a chimney or a rooflight unit. */
+    /** A chimney or a rooflight unit takes its whole place. */
     BLOCKED,
 }
 
@@ -106,6 +106,8 @@ class RoofCoverBatch(
     val tangents: FloatArray,
     val indices: IntArray,
     val tileCount: Int,
+    /** How many of them are cut to a line — a valley, a hip, an opening, a stack. Their vertices follow the whole tiles'. */
+    val cutCount: Int,
     val planeCount: Int,
     val bounds: Bounds,
     val dropped: Map<TileDrop, Int>,
@@ -279,7 +281,56 @@ class CoverPlane(
         return merged
     }
 
+    /** Whether (s, t) is on the surface. */
+    fun isOn(s: Double, t: Double): Boolean = triangles.any { PlaneClip.contains(it, s, t) }
+
+    /** Whether the convex [poly] lies on the surface whole. */
+    fun covers(poly: DoubleArray): Boolean = PlaneClip.area(poly).let { all -> all - triangles.sumOf { tri -> if (PlaneClip.overlap(poly, tri)) PlaneClip.area(PlaneClip.intersect(poly, tri)) else 0.0 } <= all * 1e-6 + 1e-9 }
+
+    /** The part of the convex [poly] on the surface: itself when it is whole, else its pieces, triangle by triangle. */
+    fun partsOf(poly: DoubleArray): List<DoubleArray> {
+        val out = triangles.mapNotNull { tri -> if (PlaneClip.overlap(poly, tri)) PlaneClip.intersect(poly, tri).takeIf { it.size >= 6 } else null }
+        val all = PlaneClip.area(poly)
+        return if (all - out.sumOf { PlaneClip.area(it) } <= all * 1e-6 + 1e-9) listOf(poly) else out
+    }
+
+    /**
+     * v1423: the stretches of this plane's edge where it meets another of [planes] in a valley — a crease with the
+     * other surface rising out of this one — as (s0, t0, s1, t1) with this surface on the left. Read off the triangles:
+     * a dormer dying into a slope and two wings of a house are the same thing here.
+     */
+    fun valleysWith(planes: List<CoverPlane>): List<DoubleArray> {
+        val out = ArrayList<DoubleArray>()
+        for (tri in triangles) for (e in 0 until 3) {
+            val s0 = tri[e * 2]; val t0 = tri[e * 2 + 1]
+            val s1 = tri[(e * 2 + 2) % 6]; val t1 = tri[(e * 2 + 3) % 6]
+            val ds = s1 - s0; val dt = t1 - t0
+            val l = sqrt(ds * ds + dt * dt)
+            if (l < 0.02) continue
+            val ms = (s0 + s1) / 2.0; val mt = (t0 + t1) / 2.0
+            if (isOn(ms + dt / l * PROBE_M, mt - ds / l * PROBE_M)) continue
+            val mid = at(ms, mt, 0.0)
+            val along = across * (ds / l) + up * (dt / l)
+            val meets = planes.any { o ->
+                if (o === this || abs((mid - o.origin) dot o.normal) > 0.004) return@any false
+                val into = o.normal cross along
+                listOf(1.0, -1.0).any { side ->
+                    val w = into * side
+                    val d = mid + w * 0.02 - o.origin
+                    (normal dot w) > 0.05 && o.isOn(d dot o.across, d dot o.up)
+                }
+            }
+            if (meets) out.add(doubleArrayOf(s0, t0, s1, t1))
+        }
+        return out
+    }
+
+    /** The region's triangles, each counter-clockwise. */
+    private val triangles: List<DoubleArray> = (0 until triangleCount).map { PlaneClip.counterClockwise(region.copyOfRange(it * 6, it * 6 + 6)) }
+
     private companion object {
+        const val PROBE_M = 1.5e-3
+
         /** Spans closer than this are one span: the shared side of two triangles. */
         const val MERGE_TOLERANCE = 1e-5
     }
@@ -298,19 +349,15 @@ class CoverPlane(
  * scene: the roof's planes, its area and every quantity read off it are what
  * they were without a covering.
  *
- * ## Holes and penetrations
+ * ## Holes, valleys and penetrations
  *
- * A roof opening the compiler cut is a hole in the plane's triangles, so a
- * tile that would lie over it is found off the surface and trimmed to its
- * edge or dropped — the covering respects the opening because the geometry
- * does, whatever fills it (a rooflight, a dormer, a stack). A chimney or a
- * rooflight unit is also a blocker: its plan footprint, grown by the flashing
- * margin, keeps tiles off even where the compiler cut nothing (a stack
- * standing through an uncut roof). An opening's reveal is deliberately NOT a
- * blocker: a dormer's reveal spans the dormer, and would strip the dormer's
- * own roof. A tile whose trimmed outline cannot be proved to lie on the
- * surface is not laid: the covering never clips an arbitrary hole into
- * itself, it leaves a whole tile out.
+ * v1423. A roof opening the compiler cut is a hole in the plane's triangles, whatever fills it (a rooflight, a dormer,
+ * a stack), and a valley is where two slopes meet in a crease that holds water. A tile on such a line is CUT on it,
+ * exactly, wherever it runs: the pieces are the tile's own facets clipped to the plane's triangles, less the valley's
+ * channel, less the footprint of what stands through the roof (a chimney, grown by the flashing margin, even where the
+ * compiler cut nothing) or lies in it (a rooflight unit). A dormer is no case of its own here: it is a hole, two valleys
+ * and planes, so its tiles come out right wherever it is put. An opening's reveal is deliberately NOT a blocker: a
+ * dormer's reveal spans the dormer, and would strip the dormer's own roof.
  *
  * ## The tile
  *
@@ -340,31 +387,36 @@ object RoofCover {
         GeometryPart.CHIMNEY,
     )
 
-    /** v3.55.4: a tile is shortened at an opening or a stack only while this much of its length is left. */
-    const val MIN_SHORTENED_FRACTION: Double = 0.3
-
-    /** v3.55.4: how far a shortened tile's end stays back from the place along it last proved on the surface. */
-    const val SHORTEN_CLEAR_M: Double = 0.02
-
     const val VERTICES_ACROSS: Int = 5
 
     /** v3.58.0: the battens the tiles hang on: a batten's height off the plane and its width (display assumptions). */
     const val BATTEN_HEIGHT: Double = 0.03
 
-
-
-
-
-    /** v3.58.0: the least width and length of a piece of a tile cut round a rooflight or a stack. */
+    /** v3.58.0: a tile of which less than a piece this wide and long is left on the roof is not laid. */
     const val MIN_PIECE_M: Double = 0.04
 
     /** v3.58.0: how far a cut tile stops short of a rooflight's collar. */
     const val INSERT_CLEAR_M: Double = 0.006
 
-    /** Tail and head rows of the tile, then the skirt's foot. */
+    /** v1423: a unit's points deeper than this under the plane are in the roof, not on it. */
+    private const val INSERT_DEPTH_M: Double = 0.01
+
+    /** v1423: how far the tiles of either slope stop short of a valley's crease, so its sheet lies open between them (a display assumption). */
+    const val VALLEY_CLEAR_M: Double = 0.06
+
+    /** The foot of a cut edge's face over the plane: just under the sheet the covering lies on. */
+    private const val CUT_FOOT_M: Double = 0.024
+
+    /** Square metres under which a piece of a tile's facet is a rounding, not a piece. */
+    private const val MIN_CUT_AREA: Double = 2e-6
+
+    /** How far outside an edge the surface is asked for, metres: past the tolerance of two triangles' shared side. */
+    private const val EDGE_PROBE_M: Double = 1.5e-3
+
+    /** Tail and head rows of a whole tile, then the skirt's foot. */
     const val VERTICES_PER_TILE: Int = VERTICES_ACROSS * 3
 
-    /** Eight for the tile, eight for the skirt. */
+    /** Eight for a whole tile, eight for its skirt. */
     const val TRIANGLES_PER_TILE: Int = (VERTICES_ACROSS - 1) * 4
 
     /** v3.54.14: the covering triangles a phone draws per scene at most (see [of]). */
@@ -376,9 +428,6 @@ object RoofCover {
     /** Plane grouping: normals within this cosine and offsets within this many metres are one plane. */
     private const val PLANE_DOT = 0.99995
     private const val PLANE_OFFSET = 0.002
-
-    /** How far off the surface a trimmed tile may reach and still count as on it, metres. */
-    private const val ON_SURFACE_TOLERANCE = 1e-4
 
     /** Twice the area, square metres, below which a tile triangle is not emitted: one square millimetre. */
     private const val DEGENERATE_DOUBLE_AREA = 2e-6
@@ -398,8 +447,10 @@ object RoofCover {
     fun of(scene: ModelScene, spec: RoofCoverSpec = RoofCoverSpec.DEFAULT): List<RoofCoverBatch> {
         val blockers = blockersOf(scene)
         val inserts = insertsOf(scene)
+        // the slopes a slope may meet in a valley, whichever object they belong to
+        val among = scene.objects.flatMap { planesOf(it, spec) }
         var laid = withinBudget(scene, spec)
-        val lay = { s: RoofCoverSpec -> scene.objects.mapNotNull { obj -> val planes = planesOf(obj, s); if (planes.isEmpty()) null else cover(obj.id, planes, s, blockers, inserts, obj) } }
+        val lay = { s: RoofCoverSpec -> scene.objects.mapNotNull { obj -> val planes = planesOf(obj, s); if (planes.isEmpty()) null else cover(obj.id, planes, s, blockers, inserts, obj, among) } }
         // v3.54.21: the estimate is held against what is actually laid. A roof of many small planes trims more tiles at
         // its edges than the estimate allows for (a 38 m house of many gables came out at 40 320 triangles against the
         // 40 000 budget): the module is then scaled up once more, by the measured excess, uniformly as before
@@ -488,8 +539,10 @@ object RoofCover {
     }
 
     /** Lays the tiles of [planes] into one batch for [objectId]. */
-    fun cover(objectId: String, planes: List<CoverPlane>, spec: RoofCoverSpec, blockers: List<Bounds>, inserts: List<FloatArray> = emptyList(), obj: SceneObject? = null): RoofCoverBatch? {
-        val batch = Batch(spec, blockers, inserts)
+    fun cover(objectId: String, planes: List<CoverPlane>, spec: RoofCoverSpec, blockers: List<Bounds>, inserts: List<FloatArray> = emptyList(), obj: SceneObject? = null, among: List<CoverPlane> = planes): RoofCoverBatch? {
+        // a valley is left open only where the roof has sheet metal to lie in it
+        val lined = obj != null && obj.moduleParts.any { it.part == GeometryPart.ROOF_FLASHING }
+        val batch = Batch(spec, blockers, inserts, among, if (lined) VALLEY_CLEAR_M else 0.0)
         for (plane in planes) batch.coverPlane(plane)
         // v3.60.0: the timber and the sheet metal are the roof module's, compiled with the roof — read, not laid here
         return batch.build(objectId, planes.size, obj?.let { RoofModule.structureOf(it) }, obj?.let { RoofModule.flashingOf(it) })
@@ -514,15 +567,21 @@ object RoofCover {
     private fun vertex(positions: FloatArray, offset: Int): Vec3 =
         Vec3(positions[offset].toDouble(), positions[offset + 1].toDouble(), positions[offset + 2].toDouble())
 
-    private class Batch(private val spec: RoofCoverSpec, private val blockers: List<Bounds>, private val inserts: List<FloatArray> = emptyList()) {
+    /** A growing piece of the batch: whole tiles go into one, cut ones into another, so a whole tile's vertices stay where [VERTICES_PER_TILE] says. */
+    private class Sink {
         val positions = ArrayList<Float>()
         val tangents = ArrayList<Float>()
         val indices = ArrayList<Int>()
         val tileData = ArrayList<Float>()
-        var tiles = 0
+        val vertexCount: Int get() = positions.size / 3
+        fun at(i: Int) = Vec3(positions[i * 3].toDouble(), positions[i * 3 + 1].toDouble(), positions[i * 3 + 2].toDouble())
+    }
 
-        /** A piece of a tile: the stretch of `s` it keeps, and the whole tile's own head and tail (its shape is the whole tile's). */
-        private class Piece(val s0: Double, val s1: Double, val head: Double, val tail: Double)
+    private class Batch(private val spec: RoofCoverSpec, private val blockers: List<Bounds>, private val inserts: List<FloatArray>, private val among: List<CoverPlane>, private val valleyClear: Double) {
+        private val whole = Sink()
+        private val cut = Sink()
+        private var wholeTiles = 0
+        private var cutTiles = 0
 
         /**
          * The rectangles of `(s, t)` on [plane] no tile may cover, as (s0, s1, t0, t1): a stack's plan box lifted
@@ -560,7 +619,10 @@ object RoofCover {
                     val d = vertex(points, v * 3) - plane.origin
                     val sv = d dot plane.across
                     val tv = d dot plane.up
-                    near = min(near, abs(d dot plane.normal))
+                    val off = d dot plane.normal
+                    near = min(near, abs(off))
+                    // what of the unit is let into a plumb hole lies under the tiles, not in their way
+                    if (off < -INSERT_DEPTH_M) continue
                     s0 = min(s0, sv); s1 = max(s1, sv); t0 = min(t0, tv); t1 = max(t1, tv)
                 }
                 // a unit of another plane stands far off this one
@@ -570,19 +632,7 @@ object RoofCover {
             return out.filter { it[0] < plane.sMax && it[1] > plane.sMin && it[2] < plane.tMax && it[3] > plane.tMin }
         }
 
-        /** [piece] (s0, s1, t0, t1) with [rect] taken out of it: what is left below, above and beside it. */
-        private fun without(piece: DoubleArray, rect: DoubleArray): List<DoubleArray> {
-            if (rect[0] >= piece[1] || rect[1] <= piece[0] || rect[2] >= piece[3] || rect[3] <= piece[2]) return listOf(piece)
-            val out = ArrayList<DoubleArray>(4)
-            if (rect[2] > piece[2]) out.add(doubleArrayOf(piece[0], piece[1], piece[2], rect[2]))
-            if (rect[3] < piece[3]) out.add(doubleArrayOf(piece[0], piece[1], rect[3], piece[3]))
-            val lo = max(piece[2], rect[2])
-            val hi = min(piece[3], rect[3])
-            if (rect[0] > piece[0]) out.add(doubleArrayOf(piece[0], rect[0], lo, hi))
-            if (rect[1] < piece[1]) out.add(doubleArrayOf(rect[1], piece[1], lo, hi))
-            return out
-        }
-        val dropped = LinkedHashMap<TileDrop, Int>().apply { TileDrop.entries.forEach { put(it, 0) } }
+        private val dropped = LinkedHashMap<TileDrop, Int>().apply { TileDrop.entries.forEach { put(it, 0) } }
 
         private fun drop(reason: TileDrop) { dropped[reason] = dropped.getValue(reason) + 1 }
 
@@ -594,217 +644,161 @@ object RoofCover {
             val slope = tMax - tMin
             val width = sMax - sMin
             if (slope <= 1e-4 || width <= 1e-4) return
-            val inset = 1e-5
-            fun inside(t: Double): Double = t.coerceIn(tMin + inset, tMax - inset)
-            val vertexTs = (0 until plane.triangleCount * 3).map { plane.region[it * 2 + 1] }.distinct().sorted()
 
             val rowCount = max(1, ceil(slope / spec.exposure - 1e-9).toInt())
             val gauge = slope / rowCount
             val columnCount = max(1, ceil(width / spec.moduleWidth - 1e-9).toInt())
-            val keepOut = keepOuts(plane)
+            val blocked = keepOuts(plane).map { r -> doubleArrayOf(r[0], r[2], r[1], r[2], r[1], r[3], r[0], r[3]) }
+            // the valley's channel stays open: the tiles of both slopes stop short of the crease and the sheet shows
+            val channels = if (valleyClear <= 0.0) emptyList() else plane.valleysWith(among).map { v ->
+                val c = valleyClear
+                val ds = v[2] - v[0]; val dt = v[3] - v[1]
+                val l = sqrt(ds * ds + dt * dt)
+                val us = ds / l * c; val ut = dt / l * c
+                // counter-clockwise edges have the surface on their left
+                PlaneClip.counterClockwise(doubleArrayOf(v[0] - us + ut * 0.2, v[1] - ut - us * 0.2, v[2] + us + ut * 0.2, v[3] + ut - us * 0.2, v[2] + us - ut, v[3] + ut + us, v[0] - us - ut, v[1] - ut + us))
+            }
 
             for (row in 0 until rowCount) {
                 val tail = tMin + row * gauge
                 val head = min(tail + spec.moduleLength, tMax)
-                val length = head - tail
-                if (length <= 1e-4) continue
-                val round = min(spec.tailRound, length / 2.0)
-
-                val tailCoverage = intersect(plane.coverage(inside(tail)), plane.coverage(inside(tail + round)))
-                val headCoverage = plane.coverage(inside(head))
-                // Every place along the row where the outline may bend, and
-                // between them, so a trimmed tile is proved to lie on the
-                // surface along its whole length rather than at its two ends.
-                val marks = (listOf(tail, tail + round, head) + vertexTs.filter { it > tail && it < head }).distinct().sorted()
-                val samples = (marks + marks.zipWithNext { a, b -> (a + b) / 2.0 }).distinct().sorted()
-                val sampleCoverage = samples.map { plane.coverage(inside(it)) }
-
+                if (head - tail <= 1e-4) continue
+                val round = min(spec.tailRound, (head - tail) / 2.0)
                 for (column in 0 until columnCount) {
                     val start = sMin + column * spec.moduleWidth
-                    val end = start + spec.moduleWidth
-                    val hit = keepOut.filter { it[0] < end && it[1] > start && it[2] < head && it[3] > tail }
-                    if (hit.isEmpty()) {
-                        layTile(plane, start, tail, head, round, tailCoverage, headCoverage, samples, sampleCoverage)
-                        continue
-                    }
-                    // v3.58.0: a tile that meets a rooflight or a stack is cut square to it — what is left of it below,
-                    // above and beside the unit is laid, each piece keeping the whole tile's shape, centre and number
-                    var pieces = listOf(doubleArrayOf(start, end, tail, head))
-                    for (rect in hit) pieces = pieces.flatMap { without(it, rect) }
-                    var laidAny = false
-                    for (piece in pieces) {
-                        if (piece[1] - piece[0] < MIN_PIECE_M || piece[3] - piece[2] < MIN_PIECE_M) continue
-                        val t0 = piece[2]
-                        val t1 = piece[3]
-                        val r = if (t0 <= tail + 1e-9) min(round, (t1 - t0) / 2.0) else 0.0
-                        val pieceTail = if (r > 0.0) intersect(plane.coverage(inside(t0)), plane.coverage(inside(t0 + r))) else plane.coverage(inside(t0))
-                        val pieceMarks = (listOf(t0, t0 + r, t1) + vertexTs.filter { it > t0 && it < t1 }).distinct().sorted()
-                        val pieceSamples = (pieceMarks + pieceMarks.zipWithNext { a, b -> (a + b) / 2.0 }).distinct().sorted()
-                        if (tryTile(plane, start, t0, t1, r, pieceTail, plane.coverage(inside(t1)), pieceSamples, pieceSamples.map { plane.coverage(inside(it)) }, Piece(piece[0], piece[1], head, tail)) == null) laidAny = true
-                    }
-                    if (!laidAny) drop(TileDrop.BLOCKED)
+                    val end = min(start + spec.moduleWidth, sMax)
+                    val box = doubleArrayOf(start, tail, end, tail, end, head, start, head)
+                    val hits = blocked.filter { PlaneClip.overlap(box, it) }
+                    val cutters = hits + channels.filter { PlaneClip.overlap(box, it) }
+                    if (cutters.isEmpty() && end - start >= spec.minimumWidthFraction * spec.moduleWidth && plane.covers(box)) {
+                        layWhole(plane, start, end, tail, head, round)
+                        wholeTiles++
+                    } else if (layCut(plane, start, tail, head, round, cutters)) cutTiles++
+                    else drop(if (hits.isNotEmpty()) TileDrop.BLOCKED else if (cutters.isEmpty() && end - start < MIN_PIECE_M) TileDrop.TOO_NARROW else TileDrop.OFF_SURFACE)
                 }
             }
         }
 
-        /**
-         * v3.55.4 (OWNER: "zbyt duże pasy przerw" round rooflights): a tile that cannot lie whole — its course runs into
-         * an opening or a stack — is shortened to the last place along it that is proved on the surface and clear,
-         * from its head down (the course below an opening) or from its tail up (the course above one), as long as at
-         * least [MIN_SHORTENED_FRACTION] of it is left. Only when neither fits is it left out, as before.
-         */
-        private fun layTile(
-            plane: CoverPlane,
-            start: Double,
-            tail: Double,
-            head: Double,
-            round: Double,
-            tailCoverage: List<DoubleArray>,
-            headCoverage: List<DoubleArray>,
-            samples: List<Double>,
-            sampleCoverage: List<List<DoubleArray>>,
-        ) {
-            val whole = tryTile(plane, start, tail, head, round, tailCoverage, headCoverage, samples, sampleCoverage) ?: return
-            if (whole != TileDrop.OFF_SURFACE && whole != TileDrop.BLOCKED) return drop(whole)
-            val shortest = (head - tail) * MIN_SHORTENED_FRACTION
-            val inRange = samples.indices.filter { samples[it] > tail + 1e-6 && samples[it] < head - 1e-6 }
-            for (k in inRange.reversed()) {
-                // a step clear of the place proved on the surface, so the shortened end never sits on the cut's edge
-                val h = samples[k] - SHORTEN_CLEAR_M
-                if (h - tail < shortest) break
-                val keep = samples.filter { it < h - 1e-9 } + h
-                if (tryTile(plane, start, tail, h, min(round, (h - tail) / 2.0), tailCoverage, plane.coverage(h), keep, keep.map { plane.coverage(it) }) == null) return
+        /** What every vertex of one tile, whole or cut, shares: its shape over the plane and the data that moves it as one. */
+        private inner class Tile(val plane: CoverPlane, start: Double, val tail: Double, val head: Double, val round: Double) {
+            val w = spec.moduleWidth
+            val centre = start + w / 2.0
+            val tilt = -spec.step / spec.moduleLength
+            val middle = plane.at(centre, (tail + head) / 2.0, 0.0)
+            val number = tileNumber(middle)
+
+            fun x(s: Double): Double = ((s - centre) * 2.0 / w).coerceIn(-1.0, 1.0)
+            fun barrel(s: Double): Double = spec.camber * (1.0 - x(s) * x(s))
+            fun slab(t: Double): Double = spec.lift + spec.step * (head - t) / spec.moduleLength
+            fun tailAt(s: Double): Double = tail + round * (1.0 - sqrt(max(0.0, 1.0 - x(s) * x(s))))
+            // The surface's own normal, from its slope along and across the tile.
+            fun normal(s: Double): Vec3 = (plane.normal - plane.up * tilt - plane.across * (-4.0 * spec.camber * x(s) / w)).normalized()
+
+            fun emit(to: Sink, s: Double, t: Double, offset: Double, normal: Vec3) {
+                val p = plane.at(s, t, offset)
+                to.positions.add(p.x.toFloat()); to.positions.add(p.y.toFloat()); to.positions.add(p.z.toFloat())
+                val q = TangentFrames.fromNormal(normal)
+                to.tangents.add(q[0]); to.tangents.add(q[1]); to.tangents.add(q[2]); to.tangents.add(q[3])
+                to.tileData.add(middle.x.toFloat()); to.tileData.add(middle.z.toFloat())
+                to.tileData.add(((head - t) / spec.moduleLength).coerceIn(0.0, 1.0).toFloat()); to.tileData.add(number)
+                to.tileData.add(plane.normal.x.toFloat()); to.tileData.add(plane.normal.y.toFloat()); to.tileData.add(plane.normal.z.toFloat()); to.tileData.add(middle.y.toFloat())
             }
-            for (k in inRange) {
-                val t = samples[k] + SHORTEN_CLEAR_M
-                if (head - t < shortest) break
-                val r = min(round, (head - t) / 2.0)
-                val keep = listOf(t, t + r) + samples.filter { it > t + r + 1e-9 }
-                if (tryTile(plane, start, t, head, r, intersect(plane.coverage(t), plane.coverage(t + r)), headCoverage, keep, keep.map { plane.coverage(it) }) == null) return
-            }
-            drop(whole)
         }
 
-        /** Lays one tile and returns null, or lays nothing and returns why. */
-        private fun tryTile(
-            plane: CoverPlane,
-            start: Double,
-            tail: Double,
-            head: Double,
-            round: Double,
-            tailCoverage: List<DoubleArray>,
-            headCoverage: List<DoubleArray>,
-            samples: List<Double>,
-            sampleCoverage: List<List<DoubleArray>>,
-            piece: Piece? = null,
-        ): TileDrop? {
-            val w = spec.moduleWidth
-            val end = start + w
-            val centre = start + w / 2.0
-            val lo = piece?.s0 ?: start
-            val hi = piece?.s1 ?: end
-            val tailSpan = bestSpan(tailCoverage, lo, hi) ?: return TileDrop.OFF_SURFACE
-            val headSpan = bestSpan(headCoverage, lo, hi) ?: return TileDrop.OFF_SURFACE
+        /** A tile that lies wholly on the surface, or is only narrower at the plane's straight side. */
+        private fun layWhole(plane: CoverPlane, start: Double, end: Double, tail: Double, head: Double, round: Double) {
+            val tile = Tile(plane, start, tail, head, round)
             val n = VERTICES_ACROSS
-            val tailT = DoubleArray(n)
-            val tailS = DoubleArray(n)
-            val headS = DoubleArray(n)
-            for (i in 0 until n) {
-                val nominal = lo + (hi - lo) * i / (n - 1)
-                val x = ((nominal - centre) * 2.0 / w).coerceIn(-1.0, 1.0)
-                tailT[i] = tail + round * (1.0 - sqrt(max(0.0, 1.0 - x * x)))
-                tailS[i] = nominal.coerceIn(tailSpan[0], tailSpan[1])
-                headS[i] = nominal.coerceIn(headSpan[0], headSpan[1])
-            }
-            val tailWidth = tailS[n - 1] - tailS[0]
-            val headWidth = headS[n - 1] - headS[0]
-            if ((tailWidth + headWidth) / 2.0 < (if (piece != null) MIN_PIECE_M else spec.minimumWidthFraction * w)) return TileDrop.TOO_NARROW
-
-            for ((k, t) in samples.withIndex()) {
-                val f = ((t - tail) / (head - tail)).coerceIn(0.0, 1.0)
-                val left = tailS[0] + (headS[0] - tailS[0]) * f
-                val right = tailS[n - 1] + (headS[n - 1] - tailS[n - 1]) * f
-                val covered = sampleCoverage[k].any { it[0] - ON_SURFACE_TOLERANCE <= left && right <= it[1] + ON_SURFACE_TOLERANCE }
-                if (!covered) return TileDrop.OFF_SURFACE
-            }
-
-            val first = positions.size / 3
-            val tilt = -spec.step / spec.moduleLength
-            // the whole tile's own head and tail: a piece keeps the shape, the centre and the number of the tile it is cut from
-            val shapeHead = piece?.head ?: head
-            val shapeTail = piece?.tail ?: tail
-            val middle = plane.at(centre, (shapeTail + shapeHead) / 2.0, 0.0)
-            val number = tileNumber(middle)
-            fun emit(p: Vec3, normal: Vec3, t: Double) {
-                positions.add(p.x.toFloat()); positions.add(p.y.toFloat()); positions.add(p.z.toFloat())
-                val q = TangentFrames.fromNormal(normal)
-                tangents.add(q[0]); tangents.add(q[1]); tangents.add(q[2]); tangents.add(q[3])
-                tileData.add(middle.x.toFloat()); tileData.add(middle.z.toFloat())
-                tileData.add(((shapeHead - t) / spec.moduleLength).coerceIn(0.0, 1.0).toFloat()); tileData.add(number)
-                tileData.add(plane.normal.x.toFloat()); tileData.add(plane.normal.y.toFloat()); tileData.add(plane.normal.z.toFloat()); tileData.add(middle.y.toFloat())
-            }
-            fun barrelAt(s: Double): Pair<Double, Double> {
-                val x = ((s - centre) * 2.0 / w).coerceIn(-1.0, 1.0)
-                return spec.camber * (1.0 - x * x) to x
-            }
-            fun vertex(s: Double, t: Double) {
-                val (barrel, x) = barrelAt(s)
-                val offset = spec.lift + spec.step * (shapeHead - t) / spec.moduleLength + barrel
-                // The surface's own normal, from its slope along and across the tile.
-                val dBarrel = -4.0 * spec.camber * x / w
-                emit(plane.at(s, t, offset), (plane.normal - plane.up * tilt - plane.across * dBarrel).normalized(), t)
-            }
-            for (i in 0 until n) vertex(tailS[i], tailT[i])
-            for (i in 0 until n) vertex(headS[i], head)
+            val first = whole.vertexCount
+            val at = DoubleArray(n) { start + (end - start) * it / (n - 1) }
+            for (s in at) tile.emit(whole, s, tile.tailAt(s), tile.slab(tile.tailAt(s)) + tile.barrel(s), tile.normal(s))
+            for (s in at) tile.emit(whole, s, head, tile.slab(head) + tile.barrel(s), tile.normal(s))
             // The skirt's foot: under the tail, down to the course below
             // (whose surface there stands higher than lift / 2 + barrel), facing
             // down the slope.
             val skirtNormal = (plane.up * -1.0 + plane.normal * 0.25).normalized()
-            for (i in 0 until n) {
-                val (barrel, _) = barrelAt(tailS[i])
-                emit(plane.at(tailS[i], tailT[i], spec.lift * 0.5 + barrel), skirtNormal, tailT[i])
-            }
+            for (s in at) tile.emit(whole, s, tile.tailAt(s), spec.lift * 0.5 + tile.barrel(s), skirtNormal)
 
             // Wound about the plane's normal: across × up = normal, so each
             // triangle faces up out of the roof and back-face culling keeps it.
             for (i in 0 until n - 1) {
-                val tailA = first + i
-                val tailB = first + i + 1
-                val headA = first + n + i
-                val headB = first + n + i + 1
-                triangle(tailA, tailB, headB, plane.normal)
-                triangle(tailA, headB, headA, plane.normal)
+                triangle(whole, first + i, first + i + 1, first + n + i + 1, plane.normal)
+                triangle(whole, first + i, first + n + i + 1, first + n + i, plane.normal)
             }
             // The skirt faces down the slope: (top, foot, next foot) and
             // (top, next foot, next top) both turn about -up.
             for (i in 0 until n - 1) {
-                val topA = first + i
-                val topB = first + i + 1
-                val footA = first + 2 * n + i
-                val footB = first + 2 * n + i + 1
-                triangle(topA, footA, footB, null)
-                triangle(topA, footB, topB, null)
+                triangle(whole, first + i, first + 2 * n + i, first + 2 * n + i + 1, null)
+                triangle(whole, first + i, first + 2 * n + i + 1, first + i + 1, null)
             }
-            tiles++
-            return null
+        }
+
+        /**
+         * v1423 (OWNER: "powinny być jak prawdziwe połączenia … nieważne gdzie będzie jaskółka"): a tile that does not
+         * lie whole — it meets a valley, a hip, a hole, a stack, a rooflight — is CUT there, exactly on the line, as a
+         * roofer cuts it. It keeps the whole tile's shape, centre and number, so its surface runs on into what the
+         * whole tile's would have been and it moves as one; every cut edge gets a face down to the sheet under it.
+         * Nothing is shortened to a square end and nothing is left out while a piece of it is on the roof. False when
+         * no piece is.
+         */
+        private fun layCut(plane: CoverPlane, start: Double, tail: Double, head: Double, round: Double, cutters: List<DoubleArray>): Boolean {
+            val tile = Tile(plane, start, tail, head, round)
+            val n = VERTICES_ACROSS
+            val end = start + spec.moduleWidth
+            val at = DoubleArray(n) { start + spec.moduleWidth * it / (n - 1) }
+            val pieces = ArrayList<Pair<Int, DoubleArray>>()
+            for (i in 0 until n - 1) {
+                val strip = doubleArrayOf(at[i], tile.tailAt(at[i]), at[i + 1], tile.tailAt(at[i + 1]), at[i + 1], head, at[i], head)
+                var polys = listOf(strip)
+                for (c in cutters) polys = polys.flatMap { PlaneClip.subtract(it, c) }
+                for (poly in polys) for (q in plane.partsOf(poly)) if (PlaneClip.area(q) > MIN_CUT_AREA) pieces.add(i to q)
+            }
+            if (pieces.sumOf { PlaneClip.area(it.second) } < MIN_PIECE_M * MIN_PIECE_M) return false
+            for ((i, poly) in pieces) {
+                val b0 = tile.barrel(at[i])
+                val b1 = tile.barrel(at[i + 1])
+                // on the whole tile's own facet: straight between its two columns
+                fun facet(s: Double): Double = b0 + (b1 - b0) * (s - at[i]) / (at[i + 1] - at[i])
+                val m = poly.size / 2
+                val first = cut.vertexCount
+                for (k in 0 until m) tile.emit(cut, poly[k * 2], poly[k * 2 + 1], tile.slab(poly[k * 2 + 1]) + facet(poly[k * 2]), tile.normal(poly[k * 2]))
+                for (k in 1 until m - 1) triangle(cut, first, first + k, first + k + 1, plane.normal)
+                for (k in 0 until m) {
+                    val j = (k + 1) % m
+                    val s0 = poly[k * 2]; val t0 = poly[k * 2 + 1]
+                    val s1 = poly[j * 2]; val t1 = poly[j * 2 + 1]
+                    val ds = s1 - s0; val dt = t1 - t0
+                    val l = sqrt(ds * ds + dt * dt)
+                    if (l < 2e-3) continue
+                    val os = dt / l; val ot = -ds / l
+                    val qs = (s0 + s1) / 2.0 + os * EDGE_PROBE_M; val qt = (t0 + t1) / 2.0 + ot * EDGE_PROBE_M
+                    val below = qs > start && qs < end && qt < tile.tailAt(qs)
+                    if (!below && plane.isOn(qs, qt) && cutters.none { PlaneClip.contains(it, qs, qt) }) continue
+                    val face = (plane.across * os + plane.up * ot + plane.normal * 0.25).normalized()
+                    val base = cut.vertexCount
+                    tile.emit(cut, s0, t0, tile.slab(t0) + facet(s0), face)
+                    tile.emit(cut, s1, t1, tile.slab(t1) + facet(s1), face)
+                    tile.emit(cut, s0, t0, if (below) spec.lift * 0.5 + facet(s0) else CUT_FOOT_M, face)
+                    tile.emit(cut, s1, t1, if (below) spec.lift * 0.5 + facet(s1) else CUT_FOOT_M, face)
+                    triangle(cut, base, base + 2, base + 3, null)
+                    triangle(cut, base, base + 3, base + 1, null)
+                }
+            }
+            return true
         }
 
         /**
          * Emits a triangle unless it is degenerate. A tile-top triangle
-         * ([facing] set) must also face out of the plane: where trimming
-         * clamps neighbouring vertices to the same edge, what is left between
-         * them is a sliver standing on its side, and it is skipped rather
-         * than baked into a fin along the roof's edge.
+         * ([facing] set) must also face out of the plane: a sliver standing on
+         * its side is skipped rather than baked into a fin along the roof's edge.
          */
-        private fun triangle(a: Int, b: Int, c: Int, facing: Vec3?) {
-            val pa = Vec3(positions[a * 3].toDouble(), positions[a * 3 + 1].toDouble(), positions[a * 3 + 2].toDouble())
-            val pb = Vec3(positions[b * 3].toDouble(), positions[b * 3 + 1].toDouble(), positions[b * 3 + 2].toDouble())
-            val pc = Vec3(positions[c * 3].toDouble(), positions[c * 3 + 1].toDouble(), positions[c * 3 + 2].toDouble())
-            val cross = (pb - pa) cross (pc - pa)
+        private fun triangle(to: Sink, a: Int, b: Int, c: Int, facing: Vec3?) {
+            val pa = to.at(a)
+            val cross = (to.at(b) - pa) cross (to.at(c) - pa)
             val doubleArea = cross.length
             if (doubleArea <= DEGENERATE_DOUBLE_AREA) return
             if (facing != null && (cross dot facing) / doubleArea < MIN_TOP_FACING) return
-            indices.add(a); indices.add(b); indices.add(c)
+            to.indices.add(a); to.indices.add(b); to.indices.add(c)
         }
 
         /** A tile's own number in [0, 1), from where its middle is: the same tile, the same number, every time. */
@@ -814,49 +808,24 @@ object RoofCover {
         }
 
         fun build(objectId: String, planeCount: Int, structure: RoofStructureMesh? = null, flashing: RoofFlashingMesh? = null): RoofCoverBatch? {
-            if (tiles == 0 || indices.isEmpty()) return null
+            if (wholeTiles + cutTiles == 0 || whole.indices.isEmpty() && cut.indices.isEmpty()) return null
             var bounds = Bounds.EMPTY
-            for (v in 0 until positions.size / 3) {
-                bounds = bounds.union(Bounds.around(Vec3(positions[v * 3].toDouble(), positions[v * 3 + 1].toDouble(), positions[v * 3 + 2].toDouble())))
-            }
+            for (sink in listOf(whole, cut)) for (v in 0 until sink.vertexCount) bounds = bounds.union(Bounds.around(sink.at(v)))
+            val shift = whole.vertexCount
             return RoofCoverBatch(
                 objectId = objectId,
-                positions = positions.toFloatArray(),
-                tangents = tangents.toFloatArray(),
-                indices = indices.toIntArray(),
-                tileCount = tiles,
+                positions = (whole.positions + cut.positions).toFloatArray(),
+                tangents = (whole.tangents + cut.tangents).toFloatArray(),
+                indices = IntArray(whole.indices.size + cut.indices.size) { if (it < whole.indices.size) whole.indices[it] else cut.indices[it - whole.indices.size] + shift },
+                tileCount = wholeTiles + cutTiles,
+                cutCount = cutTiles,
                 planeCount = planeCount,
                 bounds = bounds,
                 dropped = dropped.toMap(),
-                tileData = tileData.toFloatArray(),
+                tileData = (whole.tileData + cut.tileData).toFloatArray(),
                 structure = structure,
                 flashing = flashing,
             )
         }
-    }
-
-    /** The span among [spans] that overlaps `[start, end]` most, or null when none does. */
-    private fun bestSpan(spans: List<DoubleArray>, start: Double, end: Double): DoubleArray? {
-        var best: DoubleArray? = null
-        var bestOverlap = 0.0
-        for (span in spans) {
-            val overlap = min(span[1], end) - max(span[0], start)
-            if (overlap > bestOverlap) {
-                best = span
-                bestOverlap = overlap
-            }
-        }
-        return best
-    }
-
-    /** The common part of two span lists. */
-    private fun intersect(a: List<DoubleArray>, b: List<DoubleArray>): List<DoubleArray> {
-        val out = ArrayList<DoubleArray>()
-        for (x in a) for (y in b) {
-            val low = max(x[0], y[0])
-            val high = min(x[1], y[1])
-            if (low <= high) out.add(doubleArrayOf(low, high))
-        }
-        return out.sortedBy { it[0] }
     }
 }

@@ -12,6 +12,9 @@
 
 ## Current summary (read first)
 
+- **Android 1423**. Prawdziwe złącza dachu, liczone z powierzchni, które się stykają, więc wychodzą wszędzie, gdzie stanie jaskółka: dachówki cięte dokładnie na koszu i przy otworach, blacha w koszach, pas i fartuch wokół jaskółek i kominów, blacha pod dachówkami przy okapach.
+  [Złącza dachu](stage-reports/MARCOWKI_ANDROID_1423_ZLACZA.md).
+
 - **Android 1422**. Dotknięcie podjazdu, ścieżki i tarasu odśnieża je; śnieg spada z wyspy albo w kupkę obok. Więcej śniegu i pyłu z dachu zależnie od grubości warstwy. Śnieg nie zwisa już przed oknem jaskółki. Trawnik bez pasów, kałuże po każdym deszczu gdzie indziej.
   Teren działki można kształtować: punkty i boki w górę i w dół, własne górki, pas gruntu za płotem; pod domem zostaje płasko. Na skarpie inna trawa i inna ziemia.
   [Odśnieżanie](stage-reports/MARCOWKI_ANDROID_1422_SNIEG.md) · [Teren](stage-reports/MARCOWKI_ANDROID_1422_TEREN.md).

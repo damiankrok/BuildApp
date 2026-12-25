@@ -18,6 +18,7 @@
 import type { Roof, RoofAssembly, RoofEdge, RoofOpening, RoofPlane } from '@buildapp/model'
 import { quadOut, triOut, triangulatePolygon } from './primitives.js'
 import type { RoofGeometry } from './roof-compiler.js'
+import { edgeSheet, sweep, upstandFlashing, UPSTAND_APRON_M, UPSTAND_SIDE_M, type Plan, type UpstandCorner } from './roof-flashing.js'
 import { cross, dot, v3, type Triangle, type Vec3 } from './types.js'
 
 /** How far a covering's top stands over its batten (a tile's own depth with its camber and lap): a display assumption. */
@@ -26,6 +27,8 @@ export const ROOF_COVERING_DEPTH_M = 0.052
 export const ROOF_SHEET_M = 0.006
 /** How far a verge flashing stands proud of the gable's face, and its end of the eave's. */
 export const ROOF_FLASHING_CLEAR_M = 0.012
+/** v1423: how far the sheet under the tiles' ends turns down an eave's edge. */
+export const ROOF_EAVE_DROP_M = 0.045
 /** How far a rafter and a batten stop short of a roof opening's outline (the opening's own frame and collar). */
 export const ROOF_INSERT_CLEAR_M = 0.08
 /** How far a batten stops short of the plane's sides (under the verge flashing). */
@@ -38,7 +41,7 @@ export type RoofAssemblyMeshes = {
   battens: Triangle[]
   flashing: Triangle[]
   /** What was laid, for a record and for tests. */
-  count: { rafters: number; trimmers: number; battens: number; verges: number; ridges: number; /** stage H7: cappings down the hips (absent where the roof has none) */ hips?: number }
+  count: { rafters: number; trimmers: number; battens: number; verges: number; ridges: number; /** stage H7: cappings down the hips (absent where the roof has none) */ hips?: number; /** v1423: strips round stacks and dormers, and sheets over a dormer roof's edges (absent where there are none) */ upstands?: number; edges?: number }
 }
 
 const sub = (a: Vec3, b: Vec3): Vec3 => v3(a.x - b.x, a.y - b.y, a.z - b.z)
@@ -191,7 +194,8 @@ export function compileRoofAssembly(roof: Roof, g: RoofGeometry, openings: reado
       if (!Number.isFinite(left) || !Number.isFinite(right)) continue
       for (const [t0, t1] of [[below(k) - a.rafter.width, below(k)], [k[3] + m, k[3] + m + a.rafter.width]] as const) {
         if (t0 < 0.03 || t1 > sl.T - 0.02) continue
-        if (box(meshes.rafters, sl, left + half, right - half, t0, t1, -a.rafter.depth, 0)) meshes.count.trimmers++
+        // v1423: a trimmer stops at the next opening it would run across, as a rafter does
+        for (const [s0, s1] of without(left + half, right - half, sl.keepOuts.filter((o) => o !== k && below(o) < t1 && o[3] + m > t0).map((o): [number, number] => [o[0] - m, o[1] + m]), 0.05)) if (box(meshes.rafters, sl, s0, s1, t0, t1, -a.rafter.depth, 0)) meshes.count.trimmers++
       }
     }
 
@@ -249,6 +253,27 @@ export function compileRoofAssembly(roof: Roof, g: RoofGeometry, openings: reado
       meshes.count.ridges++
     }
   }
+  // v1423: the sheet under the tiles' ends along both eaves
+  for (const sl of slopesOf(roof, g, [])) {
+    const down = v3(-sl.up.x, 0, -sl.up.z)
+    const l = Math.hypot(down.x, down.z) || 1
+    const c = ROOF_FLASHING_CLEAR_M
+    if (sl.sMax - sl.sMin >= 0.5 && edgeSheet(meshes.flashing, sl.at(sl.sMin - c, 0, 0), sl.at(sl.sMax + c, 0, 0), { x: down.x / l, z: down.z / l }, (p) => g.topAt(p.x, p.z), 0.06, ROOF_EAVE_DROP_M, c, 0.013)) meshes.count.edges = (meshes.count.edges ?? 0) + 1
+  }
+  // v1423: the strip of sheet round every stack through it
+  const alongX = roof.ridgeAxis === 'X'
+  const c = g.covered
+  const mid = alongX ? (c.minZ + c.maxZ) / 2 : (c.minX + c.maxX) / 2
+  const cos = Math.cos((g.pitchDeg * Math.PI) / 180)
+  if (g.kind === 'GABLE' && g.slope > 0) for (const o of openings) {
+    if (o.kind !== 'PENETRATION') continue
+    const on: SurfaceAt = (p) => {
+      if (p.x < c.minX || p.x > c.maxX || p.z < c.minZ || p.z > c.maxZ) return undefined
+      const side = (alongX ? p.z : p.x) < mid ? -1 : 1
+      return { key: String(side), y: g.topAt(p.x, p.z), cos, down: alongX ? { x: 0, z: side } : { x: side, z: 0 } }
+    }
+    if (stackUpstand(meshes.flashing, o.footprint, on, a.batten.height + ROOF_COVERING_DEPTH_M + 0.004)) meshes.count.upstands = (meshes.count.upstands ?? 0) + 1
+  }
   return meshes
 }
 
@@ -274,7 +299,6 @@ type PlaneFrame = {
 type P2 = { s: number; t: number }
 
 function planeFrame(plane: RoofPlane): PlaneFrame | undefined {
-  if (plane.pitchDeg <= 0) return undefined
   const d = plane.downslope
   const dl = Math.hypot(d.x, d.z)
   if (dl < 1e-9) return undefined
@@ -436,24 +460,138 @@ const extentOf = (poly: readonly P2[], axis: 's' | 't'): number => {
   return Math.max(...v) - Math.min(...v)
 }
 
-/** A closed prism between two rings of 3D points of one profile (`profile`: its own 2D outline, for the caps). */
-function ringPrism(out: Triangle[], profile: Array<{ x: number; z: number }>, A: readonly Vec3[], B: readonly Vec3[]): void {
-  const tri = triangulatePolygon(profile)
-  if (!tri) return
-  const mean = (ps: readonly Vec3[]): Vec3 => v3(ps.reduce((s, p) => s + p.x, 0) / ps.length, ps.reduce((s, p) => s + p.y, 0) / ps.length, ps.reduce((s, p) => s + p.z, 0) / ps.length)
-  const axis = sub(mean(B), mean(A))
-  for (const [i, j, k] of tri) {
-    triOut(out, A[i], A[j], A[k], v3(-axis.x, -axis.y, -axis.z))
-    triOut(out, B[i], B[j], B[k], axis)
+/** The profile of a sheet bent along a crease, for its ends. */
+const CHEVRON = [{ x: -1, z: 1.2 }, { x: 0, z: 1 }, { x: 1, z: 1.2 }, { x: 1, z: 0.2 }, { x: 0, z: 0 }, { x: -1, z: 0.2 }]
+
+const topOf = (p: RoofPlane, q: Plan): number => (p.pitchDeg === 0 ? p.datum.y : p.datum.y - Math.tan((p.pitchDeg * Math.PI) / 180) * ((q.x - p.datum.x) * p.downslope.x + (q.z - p.datum.z) * p.downslope.z))
+
+function inside(poly: readonly Plan[], p: Plan): boolean {
+  let c = false
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [a, b] = [poly[i], poly[j]]
+    if (a.z > p.z !== b.z > p.z && p.x < ((b.x - a.x) * (p.z - a.z)) / (b.z - a.z) + a.x) c = !c
   }
-  const cA = mean(A)
-  const al = dot(axis, axis) || 1
-  for (let i = 0; i < A.length; i++) {
-    const j = (i + 1) % A.length
-    const away = sub(v3((A[i].x + A[j].x) / 2, (A[i].y + A[j].y) / 2, (A[i].z + A[j].z) / 2), cA)
-    // outward: away from the profile's middle, square to the prism's axis
-    const k = dot(away, axis) / al
-    quadOut(out, A[i], A[j], B[j], B[i], v3(away.x - axis.x * k, away.y - axis.y * k, away.z - axis.z * k))
+  return c
+}
+
+type SurfaceAt = (p: Plan) => { key: string; y: number; cos: number; down: Plan } | undefined
+
+/** The strip round a stack, over as many slopes as it stands on: a corner is added where a ridge passes under a side. */
+function stackUpstand(out: Triangle[], r: { minX: number; maxX: number; minZ: number; maxZ: number }, surfaceAt: SurfaceAt, over: number): boolean {
+  // the wall on the right of the line: clockwise seen with x right and z up
+  const box: Plan[] = [{ x: r.minX, z: r.minZ }, { x: r.minX, z: r.maxZ }, { x: r.maxX, z: r.maxZ }, { x: r.maxX, z: r.minZ }]
+  const corners: Plan[] = []
+  for (let i = 0; i < 4; i++) {
+    const [a, b] = [box[i], box[(i + 1) % 4]]
+    const sa = surfaceAt(a)
+    const sb = surfaceAt(b)
+    if (!sa || !sb) return false
+    corners.push(a)
+    if (sa.key === sb.key) continue
+    let [lo, hi] = [0, 1]
+    const at = (k: number): Plan => ({ x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k })
+    for (let n = 0; n < 30; n++) { const k = (lo + hi) / 2; if (surfaceAt(at(k))?.key === sa.key) lo = k; else hi = k }
+    corners.push(at((lo + hi) / 2))
+  }
+  const reach = corners.map((c, i) => {
+    const n = corners[(i + 1) % corners.length]
+    const m = { x: (c.x + n.x) / 2, z: (c.z + n.z) / 2 }
+    const l = Math.hypot(n.x - c.x, n.z - c.z) || 1
+    const s = surfaceAt(m)
+    return s && (-(n.z - c.z) / l) * s.down.x + ((n.x - c.x) / l) * s.down.z > 0.5 ? UPSTAND_APRON_M * s.cos : UPSTAND_SIDE_M
+  })
+  const first = surfaceAt(corners[0])!
+  let last = first
+  return upstandFlashing(out, { corners, reach, closed: true, over, surface: (p) => { const s = surfaceAt(p) ?? last; last = s; return { y: s.y, cos: s.cos } } })
+}
+
+/** v1423: a dormer as its roof sees it: the hole it stands in, the slope it is cut in, its own planes. */
+export type DormerJoint = {
+  outline: readonly Plan[]
+  host: RoofPlane
+  planes: readonly RoofPlane[]
+  edges: readonly RoofEdge[]
+  /** World height of the lowest opening in its front; the apron stops under it. */
+  sillY?: number
+}
+
+/**
+ * v1423: a dormer's joints with the slope it stands in, from its hole's outline alone: the strip down each cheek and
+ * across the front — an apron there — its corners mitred, dying into the valley's channel at the top; and the sheet over
+ * its own roof's eaves (a flat one: all its free edges), which closes the tiles' ends over the cheeks.
+ */
+function dormerFlashing(meshes: RoofAssemblyMeshes, d: DormerJoint, a: RoofAssembly, over: number): void {
+  const down = d.host.downslope
+  const fall = (p: Plan): number => p.x * down.x + p.z * down.z
+  const n = d.outline.length
+  // the front: the outline's lowest level edge
+  let f = -1
+  for (let i = 0; i < n; i++) {
+    const [p, q] = [d.outline[i], d.outline[(i + 1) % n]]
+    if (Math.abs(fall(p) - fall(q)) < 1e-3 && Math.hypot(q.x - p.x, q.z - p.z) > 0.1 && (f < 0 || fall(p) > fall(d.outline[f]) + 1e-3)) f = i
+  }
+  if (f < 0) return
+  let ring = [d.outline[(f + n - 1) % n], d.outline[f], d.outline[(f + 1) % n], d.outline[(f + 2) % n]]
+  // the wall on the right of the line: the front runs so that its left is down the slope
+  const left = { x: -(ring[2].z - ring[1].z), z: ring[2].x - ring[1].x }
+  if (left.x * down.x + left.z * down.z < 0) ring = ring.reverse()
+  const cos = Math.cos((d.host.pitchDeg * Math.PI) / 180)
+  const lies = over + 0.004
+  const mid = { x: (ring[1].x + ring[2].x) / 2 - down.x * 0.05, z: (ring[1].z + ring[2].z) / 2 - down.z * 0.05 }
+  const host = (p: Plan): number => topOf(d.host, p)
+  /** What is over a cheek: the dormer roof's own edge, just inside the outline. */
+  const roofOver = (p: Plan): number => {
+    const l = Math.hypot(mid.x - p.x, mid.z - p.z) || 1
+    const side = { x: down.z, z: -down.x }
+    const to = (mid.x - p.x) * side.x + (mid.z - p.z) * side.z
+    const q = l < 1e-6 ? p : { x: p.x + side.x * Math.sign(to) * 0.02, z: p.z + side.z * Math.sign(to) * 0.02 }
+    const plane = d.planes.find((x) => inside(x.boundary, q)) ?? d.planes[0]
+    return topOf(plane, p)
+  }
+  const cheek = (foot: Plan, corner: Plan): UpstandCorner[] => {
+    const L = Math.hypot(corner.x - foot.x, corner.z - foot.z)
+    if (L < 0.12) return []
+    const at = (k: number): Plan => ({ x: foot.x + ((corner.x - foot.x) / L) * k, z: foot.z + ((corner.z - foot.z) / L) * k })
+    const room = (k: number): number => roofOver(at(k)) - host(at(k)) - (lies + 0.1) / cos
+    const list: UpstandCorner[] = [{ ...at(-0.09), lies: a.batten.height + ROOF_SHEET_M + 0.003, top: -Infinity }, { ...at(0.02), top: roofOver(at(0.02)) }]
+    // where the cheek has grown tall enough for the whole upstand
+    const [r0, r1] = [room(0.03), room(L - 0.03)]
+    if (r0 < 0 && r1 > 0) { const k = 0.03 + ((L - 0.06) * -r0) / (r1 - r0); list.push({ ...at(k), top: roofOver(at(k)) }) }
+    return list
+  }
+  const under = Math.min(d.sillY !== undefined ? d.sillY - 0.012 : Infinity, ...d.planes.map((p) => topOf(p, ring[1]) - 0.05))
+  const [l, r] = [cheek(ring[0], ring[1]), cheek(ring[3], ring[2]).reverse()]
+  const corners: UpstandCorner[] = [...l, { ...ring[1], top: under }, { ...ring[2], top: under }, ...r]
+  const reach = corners.map((_, i) => (i === l.length ? UPSTAND_APRON_M * cos : UPSTAND_SIDE_M))
+  if (upstandFlashing(meshes.flashing, { corners, reach, closed: false, over: lies, surface: (p) => ({ y: host(p), cos }) })) meshes.count.upstands = (meshes.count.upstands ?? 0) + 1
+
+  // a flat roof is sheet over its whole top: no tile lies on it
+  for (const p of d.planes) {
+    if (p.pitchDeg !== 0) continue
+    const fr = planeFrame(p)
+    if (fr && isConvex(fr.poly)) prism(meshes.flashing, fr, fr.poly, 0.001, 0.005)
+  }
+
+  // the dormer roof's own free edges
+  for (const e of d.edges) {
+    const plane = d.planes.find((p) => p.id === e.planeIds[0])
+    if (!plane || e.planeIds.length !== 1) continue
+    const flat = plane.pitchDeg === 0
+    if (!(e.kind === 'EAVE' || (flat && (e.kind === 'BOUNDARY' || e.kind === 'VERGE')))) continue
+    const L = Math.hypot(e.end.x - e.start.x, e.end.z - e.start.z)
+    if (L < 0.05) continue
+    const along = { x: (e.end.x - e.start.x) / L, z: (e.end.z - e.start.z) / L }
+    let out = { x: -along.z, z: along.x }
+    const m = { x: (e.start.x + e.end.x) / 2, z: (e.start.z + e.end.z) / 2 }
+    if (inside(plane.boundary, { x: m.x + out.x * 0.01, z: m.z + out.z * 0.01 })) out = { x: -out.x, z: -out.z }
+    // past a free end the sheet runs to the outside of the next edge's; it stops where the edge dies into the slope
+    const clear = ROOF_FLASHING_CLEAR_M
+    const ends = [[e.start, -1], [e.end, 1]].map(([p, s]) => {
+      const q = p as { x: number; y: number; z: number }
+      const free = Math.abs(host(q) - q.y) > 0.02 ? clear * (s as number) : 0
+      return v3(q.x + along.x * free, q.y, q.z + along.z * free)
+    })
+    if (edgeSheet(meshes.flashing, ends[0], ends[1], out, (p) => topOf(plane, p), flat ? 0.1 : 0.06, a.verge?.drop ?? 0.13, clear, flat ? 0.006 : 0.013)) meshes.count.edges = (meshes.count.edges ?? 0) + 1
   }
 }
 
@@ -471,6 +609,8 @@ export type PlaneRoofModuleInput = {
   openings?: readonly RoofOpening[]
   /** The stacks through it (chimneys' plan boxes): rafters and battens stop at them, as at a plumb hole. */
   stacks?: ReadonlyArray<{ minX: number; maxX: number; minZ: number; maxZ: number }>
+  /** v1423: the dormers standing in it, for their joints. */
+  dormers?: readonly DormerJoint[]
 }
 
 /**
@@ -485,7 +625,8 @@ export type PlaneRoofModuleInput = {
  *   - a VERGE FLASHING along each verge, its ends plumb (at the eave outside the eave's plane, at the top in the plane
  *     of the ridge it reaches);
  *   - a RIDGE CAPPING down each slope of each ridge, over the verge flashings where the ridge ends at a verge;
- *   - a VALLEY SHEET along each valley, `lap` up both slopes from the crease, on the battens.
+ *   - a VALLEY SHEET along each valley, `lap` up both slopes from the crease, on the battens;
+ *   - v1423: an UPSTAND strip round every stack and dormer, and a sheet over a dormer roof's eaves.
  *
  * Every member is a closed solid of its own; the planes' plates are not changed. A rectangle gable stated as a
  * legacy roof keeps `compileRoofAssembly`, byte for byte.
@@ -502,6 +643,8 @@ export function compilePlaneRoofAssembly(input: PlaneRoofModuleInput): RoofAssem
   const over = a.batten.height + ROOF_COVERING_DEPTH_M
   const th = ROOF_SHEET_M
   for (const f of frames.values()) {
+    // a flat plane is a slope's neighbour in a valley, never tiled
+    if (f.plane.pitchDeg <= 0) continue
     const sMin = Math.min(...f.poly.map((p) => p.s))
     const sMax = Math.max(...f.poly.map((p) => p.s))
     const width = sMax - sMin
@@ -541,7 +684,10 @@ export function compilePlaneRoofAssembly(input: PlaneRoofModuleInput): RoofAssem
         if (t0 < 0.03 || t1 > f.T - 0.02) continue
         for (const q of bandPieces(f.poly, 't', t0, t1)) {
           const x = clipConvex(clipConvex(q, 1, 0, left + half), -1, 0, -(right - half))
-          if (x.length >= 3 && prism(meshes.rafters, f, x, -a.rafter.depth, 0)) meshes.count.trimmers++
+          // v1423: a trimmer stops at the next insert it would run across (a dormer's ran through the rooflight beside it)
+          let pieces = [x].filter((y) => y.length >= 3)
+          for (const o of keepOuts) if (o !== k && below(o) < t1 && o[3] + m > t0) pieces = pieces.flatMap((y) => [clipConvex(y, -1, 0, -(o[0] - m)), clipConvex(y, 1, 0, o[1] + m)]).filter((y) => y.length >= 3)
+          for (const y of pieces) if (extentOf(y, 's') >= 0.05 && prism(meshes.rafters, f, y, -a.rafter.depth, 0)) meshes.count.trimmers++
         }
       }
     }
@@ -601,8 +747,22 @@ export function compilePlaneRoofAssembly(input: PlaneRoofModuleInput): RoofAssem
   if (a.ridge) {
     const vergeEnds = input.edges.filter((e) => e.kind === 'VERGE').flatMap((e) => [e.start, e.end])
     const atVerge = (p: { x: number; z: number }): boolean => vergeEnds.some((q) => Math.hypot(q.x - p.x, q.z - p.z) <= 1e-3)
+    const valleys = input.edges.filter((e) => e.kind === 'VALLEY')
+    // v1423: a ridge that runs into a slope (a dormer's, a wing's) carries its capping on until it is under that slope's tiles
+    const intoSlope = (p: { x: number; z: number }, own: readonly string[]): number => {
+      for (const v of valleys) {
+        if (![v.start, v.end].some((q) => Math.hypot(q.x - p.x, q.z - p.z) <= 1e-3)) continue
+        const slope = v.planeIds.map((id) => frames.get(id)).find((f) => f && !own.includes(f.plane.id) && f.tan > 0.05)
+        const f = frames.get(own[0])
+        if (slope && f) return Math.min(0.4, (over + th + 0.004) / f.cos / slope.tan)
+      }
+      return 0
+    }
     for (const e of input.edges) {
       if (e.kind !== 'RIDGE' || e.planeIds.length !== 2) continue
+      // the bend of a rounded crown is no ridge: a capping on every fold of it would be
+      const [ra, rb] = e.planeIds.map((id) => frames.get(id))
+      if (ra && rb && dot(unit(ra.normal), unit(rb.normal)) > Math.cos((24 * Math.PI) / 180)) continue
       for (const id of e.planeIds) {
         const f = frames.get(id)
         if (!f) continue
@@ -611,8 +771,8 @@ export function compilePlaneRoofAssembly(input: PlaneRoofModuleInput): RoofAssem
         const tR = (pa.t + pb.t) / 2
         if (Math.abs(pa.t - pb.t) > 0.01 || Math.abs(pb.s - pa.s) < 0.2) continue
         const [s0p, s1p, e0, e1] = pa.s <= pb.s ? [pa.s, pb.s, e.start, e.end] : [pb.s, pa.s, e.end, e.start]
-        const s0 = s0p - (atVerge(e0) ? ROOF_FLASHING_CLEAR_M + 0.004 : 0)
-        const s1 = s1p + (atVerge(e1) ? ROOF_FLASHING_CLEAR_M + 0.004 : 0)
+        const s0 = s0p - (atVerge(e0) ? ROOF_FLASHING_CLEAR_M + 0.004 : intoSlope(e0, e.planeIds))
+        const s1 = s1p + (atVerge(e1) ? ROOF_FLASHING_CLEAR_M + 0.004 : intoSlope(e1, e.planeIds))
         const top = over + 0.004
         const foot = a.batten.height + 0.004
         const t0 = tR - a.ridge.lap
@@ -659,12 +819,14 @@ export function compilePlaneRoofAssembly(input: PlaneRoofModuleInput): RoofAssem
       const bis = v3((na.x + nb.x) * k, (na.y + nb.y) * k, (na.z + nb.z) * k)
       const off = (P: Vec3, w: Vec3, n: Vec3, o: number): Vec3 => v3(P.x + w.x * lap + n.x * o, P.y + w.y * lap + n.y * o, P.z + w.z * lap + n.z * o)
       const ring = (P: Vec3): Vec3[] => [off(P, wa, na, o1), v3(P.x + bis.x * o1, P.y + bis.y * o1, P.z + bis.z * o1), off(P, wb, nb, o1), off(P, wb, nb, o0), v3(P.x + bis.x * o0, P.y + bis.y * o0, P.z + bis.z * o0), off(P, wa, na, o0)]
-      ringPrism(meshes.flashing, [{ x: -1, z: 1.2 }, { x: 0, z: 1 }, { x: 1, z: 1.2 }, { x: 1, z: 0.2 }, { x: 0, z: 0 }, { x: -1, z: 0.2 }], ring(P0), ring(P1))
+      sweep(meshes.flashing, CHEVRON, [ring(P0), ring(P1)])
       meshes.count.hips = (meshes.count.hips ?? 0) + 1
     }
   }
 
-  // valley sheets: a chevron lying on both slopes along the crease, on the battens
+  // valley sheets: a chevron lying on both slopes along the crease, on the battens, under the tiles of both. Each wing's
+  // ends are carried to the edge of the slope it lies on — down to its eave, up to the ridge — and where a slope runs on
+  // past the crease's end (the main slope over a dormer's ridge) the wing runs on over it, so the two valleys' sheets meet
   if (a.valley) {
     const o0 = a.batten.height
     const o1 = a.batten.height + th
@@ -674,27 +836,69 @@ export function compilePlaneRoofAssembly(input: PlaneRoofModuleInput): RoofAssem
       const fa = frames.get(e.planeIds[0])
       const fb = frames.get(e.planeIds[1])
       if (!fa || !fb) continue
-      const P0 = v3(e.start.x, e.start.y, e.start.z)
-      const P1 = v3(e.end.x, e.end.y, e.end.z)
+      const up = e.end.y >= e.start.y
+      const P0 = up ? v3(e.start.x, e.start.y, e.start.z) : v3(e.end.x, e.end.y, e.end.z)
+      const P1 = up ? v3(e.end.x, e.end.y, e.end.z) : v3(e.start.x, e.start.y, e.start.z)
       const dv = sub(P1, P0)
-      if (Math.hypot(dv.x, dv.y, dv.z) < 0.3) continue
+      if (Math.hypot(dv.x, dv.y, dv.z) < 0.05) continue
       const v = unit(dv)
-      const mid = v3((P0.x + P1.x) / 2, (P0.y + P1.y) / 2, (P0.z + P1.z) / 2)
-      // the direction square to the crease, in each plane, that runs into that plane
-      const into = (f: PlaneFrame): Vec3 => {
+      const level = Math.abs(v.y) < 1e-6
+      // the direction square to the crease, in each plane, that rises out of the other: a slope a dormer stands in runs on
+      // under it, so its outline cannot say which side is roof
+      const into = (f: PlaneFrame, other: PlaneFrame): Vec3 => {
         const w = unit(cross(unit(f.normal), v))
-        return onPoly(f.poly, f.st({ x: mid.x + w.x * 0.05, z: mid.z + w.z * 0.05 })) ? w : v3(-w.x, -w.y, -w.z)
+        return dot(w, unit(other.normal)) > 0 ? w : v3(-w.x, -w.y, -w.z)
       }
-      const wa = into(fa)
-      const wb = into(fb)
       const na = unit(fa.normal)
       const nb = unit(fb.normal)
       const k = 1 / (1 + dot(na, nb))
       const bis = v3((na.x + nb.x) * k, (na.y + nb.y) * k, (na.z + nb.z) * k)
-      const off = (P: Vec3, w: Vec3, n: Vec3, o: number): Vec3 => v3(P.x + w.x * lap + n.x * o, P.y + w.y * lap + n.y * o, P.z + w.z * lap + n.z * o)
-      const ring = (P: Vec3): Vec3[] => [off(P, wa, na, o1), v3(P.x + bis.x * o1, P.y + bis.y * o1, P.z + bis.z * o1), off(P, wb, nb, o1), off(P, wb, nb, o0), v3(P.x + bis.x * o0, P.y + bis.y * o0, P.z + bis.z * o0), off(P, wa, na, o0)]
-      ringPrism(meshes.flashing, [{ x: -1, z: 1.2 }, { x: 0, z: 1 }, { x: 1, z: 1.2 }, { x: 1, z: 0.2 }, { x: 0, z: 0 }, { x: -1, z: 0.2 }], ring(P0), ring(P1))
+      const wing = (f: PlaneFrame, other: PlaneFrame): { at: (end: 0 | 1, o: number) => Vec3 } => {
+        const w = into(f, other)
+        const n = unit(f.normal)
+        const slide = ([P0, P1] as const).map((P, end) => {
+          const dir = end === 0 ? -1 : 1
+          const on = (d: number): boolean => onPoly(f.poly, f.st({ x: P.x + w.x * lap + v.x * d * dir, z: P.z + w.z * lap + v.z * d * dir }))
+          const step = 0.01
+          let d = 0
+          if (on(0)) {
+            while (d < 3 * lap && on(d + step)) d += step
+            // the slope runs on past the crease's end: over a ridge's end the wings of both valleys meet; at a foot the sheet ends
+            return dir * (d >= 3 * lap - step ? (end === 1 && !level ? lap * 1.1 : 0) : d)
+          }
+          while (d > -3 * lap && !on(d)) d -= step
+          return dir * Math.max(d, -Math.hypot(dv.x, dv.y, dv.z))
+        })
+        return { at: (end, o) => { const P = end === 0 ? P0 : P1; return v3(P.x + w.x * lap + v.x * slide[end] + n.x * o, P.y + w.y * lap + v.y * slide[end] + n.y * o, P.z + w.z * lap + v.z * slide[end] + n.z * o) } }
+      }
+      const [A, B] = [wing(fa, fb), wing(fb, fa)]
+      const crease = (end: 0 | 1, o: number): Vec3 => { const P = end === 0 ? P0 : P1; return v3(P.x + bis.x * o, P.y + bis.y * o, P.z + bis.z * o) }
+      sweep(meshes.flashing, CHEVRON, ([0, 1] as const).map((end) => [A.at(end, o1), crease(end, o1), B.at(end, o1), B.at(end, o0), crease(end, o0), A.at(end, o0)]))
     }
+  }
+
+  // v1423: what stands through the slopes takes a strip of sheet round it
+  const planeAt = (p: Plan, near?: RoofPlane): RoofPlane | undefined => (near && inside(near.boundary, p) ? near : input.planes.find((q) => q.pitchDeg > 0 && inside(q.boundary, p)))
+  for (const st of input.stacks ?? []) {
+    if (stackUpstand(meshes.flashing, st, (p) => { const q = planeAt(p); return q ? { key: q.id, y: topOf(q, p), cos: Math.cos((q.pitchDeg * Math.PI) / 180), down: q.downslope } : undefined }, over + 0.004)) meshes.count.upstands = (meshes.count.upstands ?? 0) + 1
+  }
+  for (const d of input.dormers ?? []) dormerFlashing(meshes, d, a, over)
+
+  // v1423: the sheet under the tiles' ends along every eave of the roof's own (a dormer's come with its joints)
+  const held = new Set((input.dormers ?? []).flatMap((d) => d.planes.map((p) => p.id)))
+  const inValley = (p: Plan): boolean => input.edges.some((e) => e.kind === 'VALLEY' && [e.start, e.end].some((q) => Math.hypot(q.x - p.x, q.z - p.z) <= 1e-3))
+  for (const e of input.edges) {
+    if (e.kind !== 'EAVE' || e.planeIds.length !== 1 || held.has(e.planeIds[0])) continue
+    const f = frames.get(e.planeIds[0])
+    if (!f || f.plane.pitchDeg <= 0 || Math.abs(e.start.y - e.end.y) > 0.01) continue
+    const L = Math.hypot(e.end.x - e.start.x, e.end.z - e.start.z)
+    if (L < 0.05) continue
+    const along = { x: (e.end.x - e.start.x) / L, z: (e.end.z - e.start.z) / L }
+    const d = f.plane.downslope
+    const out = Math.abs(along.x * d.x + along.z * d.z) < 1e-3 ? d : undefined
+    if (!out) continue
+    const end = (p: Vec3, s: number): Vec3 => { const k = inValley(p) ? 0 : ROOF_FLASHING_CLEAR_M * s; return v3(p.x + along.x * k, p.y, p.z + along.z * k) }
+    if (edgeSheet(meshes.flashing, end(v3(e.start.x, e.start.y, e.start.z), -1), end(v3(e.end.x, e.end.y, e.end.z), 1), out, (p) => topOf(f.plane, p), 0.06, ROOF_EAVE_DROP_M, ROOF_FLASHING_CLEAR_M, 0.013)) meshes.count.edges = (meshes.count.edges ?? 0) + 1
   }
   return meshes
 }

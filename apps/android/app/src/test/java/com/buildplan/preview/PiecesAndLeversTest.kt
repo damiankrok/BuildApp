@@ -131,7 +131,8 @@ class PiecesAndLeversTest {
         assertTrue(batches.isNotEmpty())
         for (batch in batches) {
             assertEquals(batch.vertexCount * Pieces.STRIDE, batch.tileData.size)
-            for (tile in 0 until batch.tileCount) {
+            // the whole tiles come first, each in its own block; a cut one keeps the same data on every piece of it
+            for (tile in 0 until batch.tileCount - batch.cutCount) {
                 val first = tile * RoofCover.VERTICES_PER_TILE * Pieces.STRIDE
                 for (v in 1 until RoofCover.VERTICES_PER_TILE) for (k in listOf(0, 1, 3, 4, 5, 6, 7)) {
                     assertEquals("tile $tile of ${batch.objectId}, field $k", batch.tileData[first + k], batch.tileData[first + v * Pieces.STRIDE + k], 0f)
@@ -164,9 +165,9 @@ class PiecesAndLeversTest {
             assertTrue(structure.rafterCount > 2 * 18)
             // the sheet metal that closes the covering: this gable roof has four verge flashings and two ridge cappings;
             // the two slopes' meet in the ridge's own plane, so they are three runs of sheet — one over each gable, one
-            // along the ridge
+            // along the ridge — and v1423: one under the tiles' ends at each eave and one round each stack
             val flashing = batch.flashing ?: error("${batch.objectId} has no flashing")
-            assertEquals(batch.objectId, 3, flashing.pieceCount)
+            assertEquals(batch.objectId, 3 + 2 + scene.objects.count { o -> o.parts.any { it.part == GeometryPart.CHIMNEY } }, flashing.pieceCount)
             // … each verge flashing's end at the eave is PLUMB: its lowest vertices stand in one vertical plane with
             // the ones above them (the roof's eaves run along z here, so the plane is x = const)
             val xs = (0 until flashing.vertexCount).map { flashing.positions[it * 3] }
