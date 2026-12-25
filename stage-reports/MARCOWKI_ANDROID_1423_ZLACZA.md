@@ -41,4 +41,7 @@ Bez usterek: balkony i balustrady przy ścianie, dach garażu w attyce, taras pr
 
 - `packages/editing/test/dormer-joints.test.ts`: pięć jaskółek w różnych miejscach; blacha na całej długości boków i przodu, w każdym koszu po obu stronach, każda bryła zamknięta, żadna belka nie przecina otworu.
 - `DormerRoofTest`: siatka co 7–8 cm po całym dachu; nad każdym miejscem leży dachówka, poza korytem kosza.
-- Zapisany, zmieniony dom przelicza się po aktualizacji sam: hash sceny domu się zmienił, więc stary wynik nie jest używany (`EditFiles.standing`).
+- Zapisany, zmieniony dom przelicza się po aktualizacji sam: hash sceny domu się zmienił, więc stary wynik nie jest używany (`EditFiles.standing`). Silnik wyjęty z APK przeliczył zapis z wersji 1422 (pięć zmian, w tym jaskółka) bez pominięcia żadnej.
+- Emulator: dom z tą jaskółką obejrzany w aplikacji. Wbudowany silnik na emulatorze nie działa, więc wynik przeliczenia został wgrany ręcznie; samego przeliczenia na telefonie nie sprawdziłem.
+- Android: 1253 testy, trzy porównywały ze starymi liczbami (skrót sceny, liczba kawałków blachy); po poprawieniu przechodzą. Lint: 0 błędów, 49 ostrzeżeń.
+- Silnik: 29 testów nie przechodzi tak samo jak w 1422 (przestarzałe zapisy porównawcze i stare reguły o źródłach Androida); żaden nie dotyczy tej zmiany.
