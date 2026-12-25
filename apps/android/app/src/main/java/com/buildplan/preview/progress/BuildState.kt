@@ -17,16 +17,16 @@ enum class BuildPhase {
     /** The plot, bare earth: nothing dug yet. */
     SITE,
 
-    /** The pit, two metres deep, in the shape of the house. */
+    /** Trenches a metre deep under the walls; the earth inside the house stays. */
     EXCAVATION,
 
-    /** Concrete strips at the bottom of the pit. */
+    /** Concrete strips cast over their reinforcement at the bottom of the trenches. */
     FOOTINGS,
 
-    /** The foundation walls stand on them, still in the open pit. */
+    /** The foundation walls are cast on them between boards, the trenches still open. */
     FOUNDATION_WALLS,
 
-    /** The pit is filled back and the ground slab lies on it. */
+    /** The trenches are filled back and the ground slab lies on them. */
     BASE_SLAB,
     WALLS,
     FLOOR_SLAB,

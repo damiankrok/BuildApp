@@ -32,6 +32,8 @@ class ScenePresentation private constructor(
     internal val pieces: Map<String, FloatArray>,
     /** How the house looks while it is being built. */
     internal val stages: StagePlan,
+    /** … and its walls as the blocks they are laid of. */
+    internal val bricks: WallBricks,
 ) {
     val coverByObject: Map<String, RoofCoverBatch> = roofCovers.associateBy { it.objectId }
 
@@ -67,7 +69,7 @@ class ScenePresentation private constructor(
             // Each of these reads the scene alone, or what stands above it: side by side they take as long as the longest.
             val edging = aside { FeatureEdges.of(scene) }
             val covering = aside { RoofCover.of(scene, spec) }
-            val staging = aside { StagePlan(scene) }
+            val staging = aside { StagePlan(scene).let { it to WallBricks.of(scene, it) } }
             val lighting = aside {
                 val lamps = RoomLight.candidates(scene)
                 val joins = RoofJunctions(scene)
@@ -86,13 +88,13 @@ class ScenePresentation private constructor(
             val covers = covering.result()
             onStep(60)
             val edges = edging.result()
-            val stages = staging.result()
+            val (stages, bricks) = staging.result()
             val (lamps, joins, rooms) = lighting.result()
             onStep(72)
             val small = rest.result()
             pictures.result()
             return ScenePresentation(edges, covers, scenery, small.contact, small.services, lamps, joins, rooms, garden, small.details, exterior,
-                facade, (System.nanoTime() - started) / 1_000_000, small.motions, small.bands, small.pieces, stages)
+                facade, (System.nanoTime() - started) / 1_000_000, small.motions, small.bands, small.pieces, stages, bricks)
         }
 
         /** What takes a millisecond each. */

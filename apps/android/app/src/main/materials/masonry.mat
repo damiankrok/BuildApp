@@ -8,19 +8,26 @@
 // A wall has one surface but two sides, and often three or four rooms along it. Which finish a point carries is read
 // from a small plan of the storey (`rooms`): the cell a hand's breadth in front of the face says which room it is in.
 //
-//   kind     = 0 a wall, 1 poured concrete, 2 a foundation wall of concrete blocks, 4 concrete cast out of doors
+//   kind     = 0 a wall, 1 poured concrete, 3 the faces round an opening, 4 concrete cast out of doors, 5 boards of the
+//              shuttering, 6 reinforcing steel
 //   wall     = where its middle line starts (x, z) and which way it runs
 //   size     = its length, the height of its foot, one course, its thickness
 //   bond     = which end the bond begins with, a block's length, how many of `gaps` are used, 1 for an outer wall
 //   gaps     = each opening along the wall: from, to, sill, head (metres from the wall's start and foot)
 //   outside  = the facade: 0 blocks, 1 insulation, 2 finished (the look's own colour)
 //   rooms    = per cell 0 out of doors, else 1 + the room's finish: 0 blocks, 1 plaster, 2 boards, 3 smooth, 4 painted
+//
+// Compiled twice (tools/compile-materials.sh). `bricks` (-DBRICKS) draws the same wall as the blocks it is laid of
+// (`presentation.WallBricks`): each vertex knows its own block's middle and when it is laid, `laid` is the seconds since
+// the first one was, and the picture is taken from where the block will lie — so when the last one is down the wall of
+// the model takes their place and nothing is seen to change.
 material {
-    name : masonry,
+    name : ${NAME},
     shadingModel : lit,
     blending : opaque,
     culling : back,
-    requires : [ tangents ],
+    requires : [ ${REQUIRES} ],
+    variables : [ { name : rest, precision : high } ],
     parameters : [
         { type : float4, name : baseColor },
         { type : float, name : roughness },
@@ -32,6 +39,9 @@ material {
         { type : float4, name : bond },
         { type : float4[6], name : gaps },
         { type : float, name : outside },
+        // The height up to which the finish has been put on: above it the wall is still blocks, the slab concrete.
+        { type : float, name : risen },
+        { type : float, name : laid },
         { type : sampler2d, name : rooms },
         { type : float4, name : plan },
         { type : float2, name : storey },
@@ -39,6 +49,30 @@ material {
         { type : float4, name : stylize },
         { type : float4, name : plain }
     ]
+}
+
+vertex {
+    void materialVertex(inout MaterialVertexInputs material) {
+        highp vec3 p = (getUserWorldFromWorldMatrix() * material.worldPosition).xyz;
+        material.rest = vec4(p, 1.0);
+#if defined(BRICKS)
+        highp vec4 own = getCustom0();
+        float k = clamp((materialParams.laid - own.w) / 0.42, 0.0, 1.0);
+        if (k < 1.0) {
+            // Handed down from above, turned a little in the hand, and set: fast at first, slow at the last.
+            float left = 1.0 - k;
+            float fall = left * left * left;
+            float s = smoothstep(0.0, 0.22, k);
+            float h = fract(sin(dot(own.xyz, vec3(12.99, 37.72, 78.23))) * 43758.55);
+            vec3 axis = vec3(materialParams.wall.z, 0.0, materialParams.wall.w);
+            float angle = fall * (h - 0.5) * 2.4;
+            vec3 local = (p - own.xyz) * s;
+            local = local * cos(angle) + cross(axis, local) * sin(angle) + axis * dot(axis, local) * (1.0 - cos(angle));
+            highp vec3 q = own.xyz + local + vec3(0.0, 1.25 * fall, 0.0) + axis * (h - 0.5) * fall;
+            material.worldPosition.xyz += q - p;
+        }
+#endif
+    }
 }
 
 fragment {
@@ -55,10 +89,12 @@ fragment {
     }
 
     void material(inout MaterialInputs material) {
-        highp vec3 p = getUserWorldPosition();
+        highp vec3 p = variable_rest.xyz;
         vec3 n = normalize(getWorldGeometricNormalVector());
         float kind = materialParams.kind;
         // 3: the faces round an opening, cut from the wall it is in.
+        bool site = kind > 4.5;
+        float tool = kind;
         bool poured = kind > 3.5;
         if (poured) kind = 1.0;
         bool reveal = kind > 2.5;
@@ -92,6 +128,9 @@ fragment {
 
         // Which finish: the look out of the face, a hand's breadth into the room (or the garden) it belongs to.
         float code = -1.0;
+#if defined(BRICKS)
+        code = 0.0;
+#else
         if (kind < 0.5) {
             highp vec2 at = (p.xz + n.xz * 0.13 - materialParams.plan.xy) * materialParams.plan.zw;
             float cell = texture(materialParams_rooms, vec2(at.x, (materialParams.storey.x + clamp(at.y, 0.002, 0.998)) * materialParams.storey.y)).r;
@@ -103,15 +142,17 @@ fragment {
                 if (materialParams.bond.w > 0.5 && materialParams.outside > 0.5) code = materialParams.outside < 1.5 ? 6.0 : 4.0;
             }
             else if (code < -0.5) code = materialParams.outside < 0.5 ? 0.0 : materialParams.outside < 1.5 ? 6.0 : 4.0;
-        } else if (poured && materialParams.outside > 0.5) code = 6.0;
-        else code = kind < 1.5 ? 7.0 : 8.0;
+        } else if (site) code = tool < 5.5 ? 8.0 : 9.0;
+        else code = materialParams.outside > 1.5 ? 4.0 : poured && materialParams.outside > 0.5 ? 6.0 : 7.0;
+        // The coat goes up unevenly, as it does under a float.
+        if (!site && p.y + (broad.r - 0.5) * 0.5 > materialParams.risen) code = kind < 0.5 ? 0.0 : 7.0;
+#endif
 
-        if (code < 0.5 || code > 7.5) {
+        if (code < 0.5) {
             // --- blocks -------------------------------------------------------------------------------------------
-            bool clay = code < 0.5;
             float a = 0.0; float b = length_;
             float lintel = 0.0;
-            if (clay) {
+            {
                 int count = int(materialParams.bond.z + 0.5);
                 for (int i = 0; i < count; ++i) {
                     vec4 g = materialParams.gaps[i];
@@ -127,13 +168,12 @@ fragment {
             float row = floor((v + (cap > 0.5 ? -0.02 : 0.0)) / course);
             float up = v - row * course;
             float odd = mod(row + materialParams.bond.x, 2.0);
-            float halves = clay ? max(1.0, floor((b - a) / (block * 0.5) + 0.5)) : 0.0;
-            float pitch = clay ? (b - a) / halves : block * 0.5;
-            float s = clay ? (u - a) / pitch : u / pitch;
+            float halves = max(1.0, floor((b - a) / (block * 0.5) + 0.5));
+            float pitch = (b - a) / halves;
+            float s = (u - a) / pitch;
             float number = floor((s + odd) * 0.5);
             float along = fract((s + odd) * 0.5) * 2.0 * pitch;
             float head = min(along, 2.0 * pitch - along);
-            if (clay) head = min(head, 9.0);
             float bed = min(up, course - up);
             float id = hash2(vec2(number + a * 7.0, row + materialParams.wall.x * 3.0 + materialParams.wall.y));
             float id2 = hash2(vec2(row * 3.7 + number, number * 1.3 + 5.0));
@@ -143,9 +183,8 @@ fragment {
             float face = bedFace * headFace;
             vec3 fired = mix(vec3(0.50, 0.190, 0.080), vec3(0.72, 0.330, 0.155), id);
             fired = mix(fired, vec3(0.42, 0.145, 0.064), step(0.86, id2) * 0.6);
-            vec3 cement = mix(vec3(0.27, 0.265, 0.255), vec3(0.40, 0.39, 0.37), id);
-            vec3 unit = clay ? fired : cement;
-            vec3 mortar = clay ? vec3(0.70, 0.655, 0.585) : vec3(0.52, 0.505, 0.475);
+            vec3 unit = fired;
+            vec3 mortar = vec3(0.70, 0.655, 0.585);
             unit *= 0.86 + 0.28 * grain.b;
             unit *= 0.92 + 0.16 * broad.b;
             if (cap > 0.5) {
@@ -156,14 +195,14 @@ fragment {
                 float wallThick = 0.0045;
                 float open = smoothstep(wallThick, wallThick + 0.004 + px, 0.0235 - f.x) * smoothstep(wallThick, wallThick + 0.004 + px, 0.01925 - f.y);
                 open *= smoothstep(0.012, 0.020, deepIn) * smoothstep(0.014, 0.022, head);
-                open = mix(open, 0.34, smoothstep(0.012, 0.045, px)) * (clay ? 1.0 : 0.0);
+                open = mix(open, 0.34, smoothstep(0.012, 0.045, px));
                 base = mix(mortar, mix(unit * 1.06, vec3(0.095, 0.028, 0.012), open), headFace);
                 cavity = 1.0 - 0.55 * open;
             } else {
                 // The clay is combed: fine upright grooves, seen only from near.
                 float fine = 1.0 - smoothstep(0.0025, 0.007, px);
                 float comb = end_ > 0.5 ? w / 0.030 : along / 0.0155;
-                unit *= 1.0 - (clay ? 0.16 : 0.0) * fine * (0.5 + 0.5 * cos(comb * 6.2832));
+                unit *= 1.0 - 0.16 * fine * (0.5 + 0.5 * cos(comb * 6.2832));
                 if (end_ > 0.5) unit *= 0.9 + 0.1 * cos(w / 0.055 * 6.2832) * (1.0 - smoothstep(0.01, 0.03, px));
                 float headUse = end_ > 0.5 ? 1.0 : headFace;
                 face = bedFace * headUse;
@@ -178,7 +217,7 @@ fragment {
                 // Mortar squeezed out and wiped: a little of it on the blocks along the bed.
                 base = mix(base, mortar, 0.30 * face * smoothstep(0.045, 0.012, bed) * smoothstep(0.55, 0.8, grain.b));
             }
-            if (lintel > 0.5 && cap < 0.5 || n.y < -0.5 && clay) {
+            if (lintel > 0.5 && cap < 0.5 || n.y < -0.5) {
                 base = vec3(0.45, 0.43, 0.40) * (0.86 + 0.28 * grain.b);
                 slope = grainSlope * 0.22;
                 cavity = 1.0;
@@ -234,6 +273,23 @@ fragment {
             base *= mix(0.62, 1.0, gap);
             slope = grainSlope * 0.05;
             rough = 0.85;
+        } else if (code > 8.5) {
+            // --- reinforcing steel: ribbed, with the first rust on it --------------------------------------------------
+            base = mix(vec3(0.105, 0.092, 0.085), vec3(0.27, 0.125, 0.060), smoothstep(0.35, 0.75, grain.b)) ;
+            rough = 0.62; refl = 0.5;
+        } else if (code > 7.5) {
+            // --- shuttering: sawn boards 14 cm wide, grey where they have been used before ------------------------------
+            float plank = floor(p.y / 0.14);
+            float t = dot(p, side);
+            float piece = floor(t / 2.4 + hash2(vec2(plank, 1.7)));
+            float id = hash2(vec2(plank * 1.3 + piece, piece * 3.1 + 0.7));
+            float ring = texture(materialParams_clumps, vec2(t * 0.16 + id, p.y * 2.3 + id * 7.0)).b;
+            base = mix(vec3(0.42, 0.270, 0.130), vec3(0.62, 0.445, 0.245), id) * (0.72 + 0.56 * ring);
+            base = mix(base, vec3(0.38, 0.350, 0.300), 0.45 * smoothstep(0.45, 0.8, broad.b));
+            float seam = cap > 0.5 ? 1.0 : joint(0.07 - abs(fract(p.y / 0.14) - 0.5) * 0.14, 0.008, px, 0.14);
+            base *= mix(0.45, 1.0, seam);
+            slope = grainSlope * 0.10;
+            rough = 0.84;
         } else {
             // --- concrete: clouds, pores, and the boards of the formwork on its sides -----------------------------------
             base = mix(vec3(0.33, 0.325, 0.31), vec3(0.52, 0.505, 0.475), smoothstep(0.2, 0.8, broad.b)) * (0.9 + 0.2 * grain.b);

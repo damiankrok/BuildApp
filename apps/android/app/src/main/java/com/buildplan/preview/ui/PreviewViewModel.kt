@@ -35,6 +35,7 @@ import com.buildplan.preview.presentation.PresentationMode
 import com.buildplan.preview.presentation.ScenePresentation
 import com.buildplan.preview.render.HouseChange
 import com.buildplan.preview.presentation.RoofBuild
+import com.buildplan.preview.presentation.WallBricks
 import com.buildplan.preview.render.RenderDiagnostics
 import com.buildplan.preview.render.RenderSurfaceKind
 import com.buildplan.preview.scene.DownloadedScenes
@@ -604,6 +605,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                 assemblies.clear()
                 pieceRuns.clear()
                 roofBuilds.clear()
+                forgetWalls()
                 exposure.clear()
                 insetFlight = null
                 contentInsets = chromeInsets
@@ -748,7 +750,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         )
         manualRoof = manualRoof?.takeIf { next.objectById(it) != null }
         // The new house stands: nothing of it flies in, and what was on its way is there.
-        lifts.clear(); assemblies.clear(); pieceRuns.clear(); roofBuilds.clear()
+        lifts.clear(); assemblies.clear(); pieceRuns.clear(); roofBuilds.clear(); forgetWalls()
         liftSeen = null
         liftViewer = null
         statisticsView = null
@@ -1299,6 +1301,8 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         // v3.56.0: a touch takes over from everything the house does by itself
         aliveTouchMs = nowMs
         stopSway(nowMs)
+        // … and the walls half laid are there, with the rest of the house
+        if (entrance != null) { wallRuns.clear(); finishFrom = motionClockMs }
         entrance = null
         // a touch while the entrance still waited: the house simply stands, from home
         entrancePending?.let { pending ->
@@ -1449,7 +1453,9 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
             animation = null
             val geometry = model.objects.filter { it.hasGeometry }.map { it.id }.toSet()
             val counts = steps.mapIndexed { i, standing -> (standing - (if (i == 0) emptySet() else steps[i - 1])).count { it in geometry } }
-            entrancePending = EntrancePending(steps, e.schedule(counts), target, nowMs)
+            // A stage with walls lasts as long as they take to be laid; the next one begins as the last blocks come down.
+            val laying = steps.mapIndexed { i, standing -> bricks?.spanMs(if (i == 0) standing else standing - steps[i - 1]) ?: 0L }
+            entrancePending = EntrancePending(steps, e.schedule(counts, laying), target, nowMs)
             val speck = com.buildplan.preview.presentation.Lift(scale = e.SPECK)
             speckLifts = geometry.associateWith { speck }
             lastInteractionMs = nowMs
@@ -1490,6 +1496,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         lifts.clear()
         assemblies.clear()
         roofBuilds.clear()
+        forgetWalls()
         pieceRuns.clear()
         animation = null
         fitted = null
@@ -1612,6 +1619,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         val step = com.buildplan.preview.presentation.Entrance.stageAt(motionClockMs - run.startClock, run.schedule)
         if (step == null) {
             entrance = null
+            finishFrom = motionClockMs
             return viewer
         }
         if (frameViewerFor !== viewer || frameViewerStep != step) {
@@ -1663,6 +1671,44 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
      */
     private val roofBuilds = HashMap<String, Long>()
 
+    /** The walls being laid block by block (`presentation.WallBricks`), with the frame clock at which its house's first block would have been. */
+    private val wallRuns = HashMap<String, Long>()
+
+    /** Since when the finish has been going over the raw house, on the frame clock; null while it is not. */
+    private var finishFrom: Long? = null
+
+    private fun forgetWalls() { wallRuns.clear(); finishFrom = null }
+
+    /** The blocks of the house shown, in a look that draws a house of real materials. */
+    internal val bricks: WallBricks?
+        get() = scene?.takeIf { com.buildplan.preview.render.BuildStages.drawsMaterials(viewer.presentation) }?.let(::preparedPresentation)?.bricks?.takeIf { it.walls.isNotEmpty() }
+
+    /**
+     * What is drawn of the walls now: each one still being laid as far as it is, and while the house is being put up all
+     * of it raw — blocks, concrete — until it stands and the finish goes over it from the ground up. Call after [liftsAt].
+     */
+    internal fun wallsAt(): WallBricks.Frame {
+        val laid = bricks
+        if (laid == null) { forgetWalls(); return WallBricks.Frame.REST }
+        // While the house waits for its entrance the blocks are on the card, none of them down: nothing is compiled later.
+        if (entrancePending != null) return warmWalls?.takeIf { it.first === laid }?.second
+            ?: WallBricks.Frame(laid.byId.mapValues { -1f }, 0f).also { warmWalls = laid to it }
+        val clock = motionClockMs
+        val finish = if (entrance != null) 0f else finishFrom?.let { from ->
+            val k = (clock - from) / WallBricks.FINISH_MS.toFloat()
+            if (k >= 1f) { finishFrom = null; null } else k.coerceAtLeast(0f).let { it * it * (3 - 2 * it) }
+        }
+        if (wallRuns.isEmpty()) return if (finish == null) WallBricks.Frame.REST else if (finish == 0f) RAW_WALLS else WallBricks.Frame(emptyMap(), finish)
+        val now = HashMap<String, Float>(wallRuns.size)
+        wallRuns.entries.removeAll { (id, start) ->
+            val at = (clock - start) / 1000f
+            val wall = laid.byId[id]
+            (wall == null || at >= wall.end).also { if (!it) now[id] = at }
+        }
+        return WallBricks.Frame(now, finish)
+    }
+    private var warmWalls: Pair<WallBricks, WallBricks.Frame>? = null
+
     /** The roofs that carry a covering in the look shown (the renderer's word, told every frame): the roofs a build is played on. */
     var coveredRoofs: Set<String> = emptySet()
 
@@ -1687,28 +1733,41 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
             val before = liftSeen
             val now = shownBy.visibleObjectIds(model)
             liftSeen = now
+            wallRuns.keys.retainAll(now)
             // the first frame of a house (no entrance) shows it standing; so does a house with animations off
             // … and a storey opened or closed for the statistics moves by its own rule ([StoreyExposure])
             if (before != null && (isEntering || aliveOn) && !reducedMotion && !statisticsOpen && !exposure.running) {
                 val middle = model.bounds.center
-                val arriving = (now - before).mapNotNull { model.objectById(it) }.filter { it.hasGeometry }
-                    // storey by storey from the ground up, and round the house within a storey
-                    .sortedWith(compareBy({ kotlin.math.floor(it.bounds.min.y / 1.5) }, { kotlin.math.atan2(it.bounds.center.z - middle.z, it.bounds.center.x - middle.x) }))
-                val lift = com.buildplan.preview.presentation.ObjectLift
                 val e = com.buildplan.preview.presentation.Entrance
                 val run = entrance
                 val step = if (run != null) e.stageAt(clock - run.startClock, run.schedule) else null
                 // at the entrance: from the stage's own start, spread over its own time; otherwise from now, close together
                 val first = if (run != null && step != null) run.startClock + run.schedule[step] + e.STAGE_LEAD_MS else clock
+                // OWNER (1424): walls are laid of single blocks, at the entrance and when the building is followed along its stages
+                val masons = bricks?.takeIf { run != null || shownBy.build != null }
+                val walls = if (masons == null) emptySet() else (now - before).filterTo(HashSet()) { it in masons.byId }
+                val hung = masons?.hidden(walls).orEmpty()
+                if (walls.isNotEmpty()) {
+                    val begun = first - (walls.minOf { masons!!.byId.getValue(it).first } * 1000).toLong()
+                    for (id in walls) wallRuns[id] = begun
+                }
+                val arriving = (now - before - hung).mapNotNull { model.objectById(it) }.filter { it.hasGeometry }
+                    // storey by storey from the ground up, and round the house within a storey
+                    .sortedWith(compareBy({ kotlin.math.floor(it.bounds.min.y / 1.5) }, { kotlin.math.atan2(it.bounds.center.z - middle.z, it.bounds.center.x - middle.x) }))
+                val lift = com.buildplan.preview.presentation.ObjectLift
                 val gap = when {
                     arriving.size <= 1 -> 0L
                     run != null && step != null -> e.spreadIn(run.schedule, step) / (arriving.size - 1)
                     else -> minOf(lift.STAGGER_MS, lift.STAGGER_MAX_MS / (arriving.size - 1))
                 }
+                // Several stages at once (a leap along the timeline): what stands on the walls or in them comes once they are up.
+                val wait = if (run != null || walls.isEmpty()) 0L else masons!!.spanMs(walls) * 4 / 5
+                val low = walls.minOfOrNull { masons!!.byId.getValue(it).frame.base } ?: 0.0
                 for ((i, obj) in arriving.withIndex()) {
+                    val from = first + i * gap + if (obj.bounds.max.y < low + 0.3) 0L else wait
                     // v3.59.0: a roof with a covering is built piece by piece instead of being set down
-                    if (obj.id in coveredRoofs) roofBuilds[obj.id] = first + i * gap
-                    else lifts[obj.id] = LiftRun(lift.kindOf(obj.parts.map { it.part }), first + i * gap)
+                    if (obj.id in coveredRoofs) roofBuilds[obj.id] = from
+                    else lifts[obj.id] = LiftRun(lift.kindOf(obj.parts.map { it.part }), from)
                 }
             }
         }
@@ -2445,6 +2504,9 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         /** The HDR look's effects quality last chosen (`EffectsQuality`). */
         /** Up to 1413 the statistics had three layouts; now there is one. */
         const val KEY_STATISTICS_LAYOUT = "statistics.layout"
+
+        /** Everything raw, nothing on its way. */
+        private val RAW_WALLS = WallBricks.Frame(emptyMap(), 0f)
 
         /** A move between the statistics' scopes that lifts nothing off. */
         private const val STATISTICS_FLIGHT_MS = 560L

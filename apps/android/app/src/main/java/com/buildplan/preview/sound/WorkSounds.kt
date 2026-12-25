@@ -9,6 +9,7 @@ import com.buildplan.preview.presentation.PieceAssembly
 import com.buildplan.preview.presentation.Pieces
 import com.buildplan.preview.presentation.RoofBuild
 import com.buildplan.preview.presentation.RoofRipple
+import com.buildplan.preview.presentation.WallBricks
 import com.buildplan.preview.presentation.SiteFrame
 import com.buildplan.preview.progress.BuildState
 import com.buildplan.preview.scene.GeometryPart
@@ -267,9 +268,23 @@ internal class WorkSounds(private val out: Thinner, private val ear: Ear) {
         out.play(sound, nowMs, gain(b), ear.pan((x - middle.x).toFloat(), (z - middle.z).toFloat()))
     }
 
+    private var mason = 0
+    private var coating = false
+
+    /** Blocks set one after another, now in this wall, now in that; then the coat over all of them. */
+    fun walls(now: WallBricks.Frame, bricks: WallBricks?, nowMs: Long) {
+        if (now.laid.isNotEmpty() && bricks != null && out.free(Sfx.BLOCK, nowMs)) {
+            val busy = bricks.walls.filter { w -> now.laid[w.id].let { it != null && it > w.first + 0.3f && it < w.end } }
+            if (busy.isNotEmpty()) scene?.objectById(busy[mason++ * 5 % busy.size].id)?.let { out.play(Sfx.BLOCK, nowMs, 0.8f * gain(it.bounds), pan(it.bounds)) }
+        }
+        val coats = now.finish != null && now.finish > 0f
+        if (coats && !coating) { trowels = 2; trowelAt = nowMs }
+        coating = coats
+    }
+
     private var site: SiteFrame? = null
 
-    /** The ground works: digging, pouring, the foundation's blocks, filling back, the lawn. */
+    /** The ground works: digging, pouring, the foundation's boards and what is cast between them, filling back, the lawn. */
     fun ground(now: SiteFrame, nowMs: Long) {
         val before = site
         if (now === before) return
@@ -280,8 +295,9 @@ internal class WorkSounds(private val out: Thinner, private val ear: Ear) {
             // Each work is one whole number of the way; the frame that enters it starts its sound.
             val step = kotlin.math.ceil(now.at).toInt() - 1
             val level = ear.near(0f, 0f, 0f)
-            if (step == 2) out.play(Sfx.BLOCK, nowMs, level * 0.9f)
-            else if (step != kotlin.math.ceil(before.at).toInt() - 1) when (step) {
+            if (step == 2 && now.at < 2.35f) out.play(Sfx.BOARD, nowMs, level * 0.9f)
+            else if (before.at < 2.45f && now.at >= 2.45f && now.at <= 3f) out.play(Sfx.POURING, nowMs, level)
+            else if (step != 2 && step != kotlin.math.ceil(before.at).toInt() - 1) when (step) {
                 0 -> out.play(Sfx.DIGGING, nowMs, level)
                 1 -> out.play(Sfx.POURING, nowMs, level)
                 else -> out.play(Sfx.FILLING, nowMs, level)

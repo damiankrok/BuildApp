@@ -192,8 +192,11 @@ fun Viewport(
             val assembled = canvas.modelRenderer.setAssemblies(assemblies)
             val roofs = model.roofBuildsAt(nowMs)
             val building = canvas.modelRenderer.setRoofBuilds(roofs)
+            // 1424: the walls, laid of single blocks
+            val walls = model.wallsAt()
+            val laying = canvas.modelRenderer.setWalls(walls)
             val ripple = model.roofRipple()
-            val waved = canvas.modelRenderer.setRoofRipple(ripple, model.manualRoof, model.crests, model.waveTime) || building || assembled
+            val waved = canvas.modelRenderer.setRoofRipple(ripple, model.manualRoof, model.crests, model.waveTime) || building || laying || assembled
             val decked = canvas.modelRenderer.setDeckRipple(model.deckRipple(), model.waveTime)
             // Sample ambient animation less often under an open pane, before updating Filament transforms.
             val ambientDue = state || !(modal || covered) || !covered && nowMs - lastAnimatedMs >= MODAL_ANIMATION_FRAME_MS
@@ -222,7 +225,7 @@ fun Viewport(
             val opened = canvas.modelRenderer.setOpenings(openness)
             val pose = model.poseAt(nowMs)
             // The birds, and what all of this sounds like (1418).
-            val flown = model.senses.frame(model, canvas.modelRenderer, nowMs, modal || covered, pose, site, openness, lifts, assemblies, roofs, ripple)
+            val flown = model.senses.frame(model, canvas.modelRenderer, nowMs, modal || covered, pose, site, openness, lifts, assemblies, roofs, walls, ripple)
             val camera = canvas.modelRenderer.setCamera(model.camera, pose, model.contentInsets)
             submittedPose = pose
             // Behind the loading mark a few frames warm the shaders up; the rest wait until the house is seen.

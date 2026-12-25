@@ -4,14 +4,17 @@ import com.buildplan.preview.progress.BuildPhase
 import com.buildplan.preview.progress.BuildState
 
 /**
- * How far the ground works have got on screen. [at] runs 0 bare plot → 1 the pit is dug → 2 the footings are poured →
- * 3 the foundation walls stand → 4 filled back; [lawn] 0 earth → 1 grass.
+ * How far the ground works have got on screen. [at] runs 0 bare plot → 1 the trenches are dug → 2 the reinforcement
+ * lies in them and the footings are poured over it → 3 the foundation walls are cast between boards → 4 the boards are
+ * off and the trenches filled back; [lawn] 0 earth → 1 grass.
  */
 internal data class SiteFrame(val at: Float, val lawn: Float) {
-    /** The pit's depth as a share of the whole. */
-    val dug get() = if (at <= 3f) ease(at) else 1f - ease(at - 3f)
-    val strips get() = ease(at - 1f)
-    val stems get() = ease(at - 2f)
+    /** The trenches' depth as a share of the whole. */
+    val dug get() = if (at <= 3f) ease(at) else 1f - ease((at - 3.25f) / 0.75f)
+    val cages get() = ease((at - 1f) / 0.5f)
+    val strips get() = ease((at - 1.45f) / 0.55f)
+    val shutters get() = if (at <= 3f) ease((at - 2f) / 0.45f) else 1f - ease((at - 3f) / 0.3f)
+    val stems get() = ease((at - 2.4f) / 0.6f)
     val open get() = at > 0f && at < BACK
 
     /** The garden's own lawn lies there again: the earth is not drawn at all. */
@@ -75,11 +78,11 @@ internal class SiteMotion {
     }
 
     companion object {
-        private val STEP_MS = floatArrayOf(820f, 520f, 460f, 700f)
+        private val STEP_MS = floatArrayOf(640f, 720f, 720f, 720f)
         private const val LAWN_MS = 700f
 
         /** From the bare plot to ground a house can stand on: what the entrance waits before its first stage. */
-        const val LEAD_MS = 1_800L
+        const val LEAD_MS = 2_080L
     }
 }
 

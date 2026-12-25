@@ -226,7 +226,7 @@ internal class SnowCover private constructor(val parts: List<SnowPart>, private 
                     val spans = brow.spans(z - cz)
                     for (i in 0 until g.nx) {
                         val x = g.x(i)
-                        if (spans.count { it < x - cx } % 2 == 1 && holes.none { within(it, x, z) }) g.put(k * g.nx + i, (groundY + lie.at(x, z)).toFloat(),
+                        if (spans.count { it < x - cx } % 2 == 1 && holes.count { within(it, x, z) } % 2 == 0) g.put(k * g.nx + i, (groundY + lie.at(x, z)).toFloat(),
                             if (lie.level || lie.steep(x, z) < 0.03) flat else g.facet(lie.slopeX(x, z).toFloat(), lie.slopeZ(x, z).toFloat(), earth, SnowGrid.SNOW))
                     }
                 }

@@ -83,16 +83,18 @@ object Entrance {
     /**
      * When each stage begins, and when the build is over (the last entry), for stages that add [counts] elements:
      * each takes its lead, the spread of its elements and its tail. A build longer than [BUILD_MAX_MS] is shortened
-     * by shrinking every spread alike; the leads and tails stay, so no stage only flashes.
+     * by shrinking every spread alike; the leads and tails stay, so no stage only flashes. [work]: how long each stage's
+     * own work takes that is not hurried — the laying of its walls — or 0.
      */
-    fun schedule(counts: List<Int>): LongArray {
+    fun schedule(counts: List<Int>, work: List<Long> = emptyList()): LongArray {
         if (counts.isEmpty()) return longArrayOf(0L)
         val fixed = counts.size * (STAGE_LEAD_MS + STAGE_TAIL_MS)
-        val spreads = counts.map { spreadMs(it) }
-        val room = (BUILD_MAX_MS - fixed).coerceAtLeast(0L)
+        val least = counts.indices.map { ((work.getOrNull(it) ?: 0L) - STAGE_LEAD_MS - STAGE_TAIL_MS).coerceAtLeast(0L) }
+        val spreads = counts.mapIndexed { i, n -> if (least[i] > 0) 0L else spreadMs(n) }
+        val room = (BUILD_MAX_MS - fixed - least.sum()).coerceAtLeast(0L)
         val k = if (spreads.sum() > room && spreads.sum() > 0) room.toDouble() / spreads.sum() else 1.0
         val out = LongArray(counts.size + 1)
-        for (i in counts.indices) out[i + 1] = out[i] + STAGE_LEAD_MS + (spreads[i] * k).toLong() + STAGE_TAIL_MS
+        for (i in counts.indices) out[i + 1] = out[i] + STAGE_LEAD_MS + least[i] + (spreads[i] * k).toLong() + STAGE_TAIL_MS
         return out
     }
 

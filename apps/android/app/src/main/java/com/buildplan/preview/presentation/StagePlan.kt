@@ -11,6 +11,8 @@ import com.buildplan.preview.scene.ScenePart
 internal class StagePlan(scene: ModelScene) {
     val walls: Map<String, WallFrame> = WallFrame.all(scene)
     private val hosts = WallFrame.hosts(scene, walls)
+    /** The wall each opening's reveals belong to, by the opening's id. */
+    val reveals: Map<String, String> = hosts.mapValues { it.value.id }
     val finishes: FinishMap? = FinishMap.of(scene)
 
     /** [CAST]: reinforced concrete out of doors — what stands out of the walls: the frames round the gables, a band over a garage, a balcony. */

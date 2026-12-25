@@ -25,6 +25,7 @@ import com.buildplan.preview.presentation.Outdoors
 import com.buildplan.preview.presentation.PlantBed
 import com.buildplan.preview.presentation.PresentationMode
 import com.buildplan.preview.presentation.RoofBuild
+import com.buildplan.preview.presentation.WallBricks
 import com.buildplan.preview.presentation.RoofRipple
 import com.buildplan.preview.presentation.SiteFrame
 import com.buildplan.preview.presentation.SunPhase
@@ -145,7 +146,7 @@ internal class HouseSenses(application: Application, prefs: SharedPreferences, p
     /** [covered]: something stands over the house. True when the birds have moved and want a frame. */
     fun frame(
         model: PreviewViewModel, renderer: FilamentModelRenderer, nowMs: Long, covered: Boolean, pose: OrbitPose, site: SiteFrame,
-        openings: Map<String, Float>, lifts: Map<String, Lift>, assemblies: Map<String, List<Float>>, roofs: Map<String, RoofBuild.Frame>, ripple: Float,
+        openings: Map<String, Float>, lifts: Map<String, Lift>, assemblies: Map<String, List<Float>>, roofs: Map<String, RoofBuild.Frame>, walls: WallBricks.Frame, ripple: Float,
     ): Boolean {
         val scene = model.scene ?: return false
         val garden = model.garden
@@ -183,6 +184,7 @@ internal class HouseSenses(application: Application, prefs: SharedPreferences, p
         work.finishes(model.viewer.build, nowMs)
         if (!model.isWarming) work.lifts(lifts, nowMs)
         work.pieces(assemblies, roofs, nowMs)
+        if (!model.isWarming) work.walls(walls, model.bricks, nowMs)
         val hand = model.manualRoof
         val roof: SceneObject? = if (waving) hand?.let(scene::objectById) ?: renderer.widestRoof else null
         val elapsed = if (!waving) NONE else if (hand != null) model.crests.elapsed(model.waveTime) else floatArrayOf(ripple * RoofRipple.DURATION_MS)

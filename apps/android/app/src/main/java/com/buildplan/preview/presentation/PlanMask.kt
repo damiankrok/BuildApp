@@ -112,7 +112,10 @@ internal class PlanMask(val x0: Double, val z0: Double, val step: Double, val nx
      * The closed lines on which [field] is zero, larger outside: each outer edge once, turning from x to z like
      * `Plot.outline`. Edges round a hole are left out — a courtyard is dug with the house round it.
      */
-    fun outlines(field: FloatArray): List<List<Vec3>> {
+    fun outlines(field: FloatArray): List<List<Vec3>> = rings(field).filter { area(it) > 0 }
+
+    /** [outlines] and the edges round the holes too, which turn the other way: the inside is always on the same hand. */
+    fun rings(field: FloatArray): List<List<Vec3>> {
         // Marching squares; every crossing has a number of its own, so the pieces join exactly.
         val next = HashMap<Int, Int>()
         val points = HashMap<Int, Vec3>()
@@ -160,11 +163,9 @@ internal class PlanMask(val x0: Double, val z0: Double, val step: Double, val nx
             }
             if (ring.size >= 8) rings += ring
         }
-        return rings.map { if (area(it) < 0) it.reversed() to false else it to true }.let { all ->
-            // Outer edges all turn one way, holes the other; the largest ring is always an outer one.
-            val largest = all.maxByOrNull { kotlin.math.abs(area(it.first)) } ?: return emptyList()
-            all.filter { it.second == largest.second }.map { it.first }
-        }
+        // The largest ring is always an outer one.
+        val largest = rings.maxByOrNull { kotlin.math.abs(area(it)) } ?: return emptyList()
+        return if (area(largest) < 0) rings.map { it.reversed() } else rings
     }
 
     companion object {

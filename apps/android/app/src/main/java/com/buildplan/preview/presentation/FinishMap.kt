@@ -24,10 +24,10 @@ internal class FinishMap private constructor(
 ) {
     val height get() = SIDE * levels.size
 
-    /** What the material reads: 0 out of doors, else 1 + the finish. */
-    fun codes(state: BuildState): ByteArray {
-        val byRoom = ByteArray(rooms.size) { i -> code(state.insideOf(rooms[i].first, rooms[i].second)) }
-        val byLevel = ByteArray(levels.size) { i -> code(state.insideOf(null, levels[i])) }
+    /** What the material reads: 0 out of doors, else 1 + the finish. A house with no [state] is finished. */
+    fun codes(state: BuildState?): ByteArray {
+        val byRoom = ByteArray(rooms.size) { i -> code(state?.insideOf(rooms[i].first, rooms[i].second) ?: RoomFinish.PAINT) }
+        val byLevel = ByteArray(levels.size) { i -> code(state?.insideOf(null, levels[i]) ?: RoomFinish.PAINT) }
         return ByteArray(cells.size) { c ->
             when (val v = cells[c].toInt()) {
                 0 -> 0

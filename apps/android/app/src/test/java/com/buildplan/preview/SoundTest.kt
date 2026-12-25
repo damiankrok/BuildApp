@@ -318,6 +318,22 @@ class SoundTest {
         assertTrue(tape.all.all { it.gain in 0f..1f && abs(it.pan) <= 0.75f })
     }
 
+    @Test
+    fun `walls are heard block after block, and the coat over them`() {
+        val tape = Tape(); val w = works(tape)
+        val bricks = com.buildplan.preview.presentation.WallBricks.of(house, com.buildplan.preview.presentation.StagePlan(house))
+        val end = com.buildplan.preview.presentation.WallBricks.DURATION_MS
+        for (ms in 0L..end + 1_500 step 16) {
+            tape.now = ms
+            val laid = bricks.byId.filterValues { ms / 1000f < it.end }.mapValues { ms / 1000f }
+            w.walls(com.buildplan.preview.presentation.WallBricks.Frame(laid, if (ms < end) 0f else ((ms - end) / 850f).takeIf { it < 1 }), bricks, ms)
+            w.finishes(null, ms)
+        }
+        assertTrue("${tape.of(Sfx.BLOCK).size}", tape.of(Sfx.BLOCK).size in 12..24)
+        assertTrue(tape.of(Sfx.BLOCK).last().at <= end)
+        assertEquals(2, tape.of(Sfx.PLASTER).size)
+    }
+
     private fun stage(p: BuildPhase) = requireNotNull(BuildState.of(BuildEvidence(p)))
 
     @Test
@@ -326,8 +342,9 @@ class SoundTest {
         fun play(state: BuildState?, from: Long, ms: Long) { for (t in from..from + ms step 16) { tape.now = t; w.ground(m.step(state, 16, instant = false, entering = false), t) } }
         m.settle(stage(BuildPhase.SITE)); w.ground(m.frame, 0)
         play(stage(BuildPhase.BASE_SLAB), 16, 4_000)
-        assertEquals(listOf(Sfx.DIGGING, Sfx.POURING, Sfx.FILLING), tape.all.map { it.sound }.filter { it != Sfx.BLOCK })
-        assertTrue(tape.of(Sfx.BLOCK).size in 2..5)
+        assertEquals(listOf(Sfx.DIGGING, Sfx.POURING, Sfx.POURING, Sfx.FILLING), tape.all.map { it.sound }.filter { it != Sfx.BOARD })
+        assertTrue("boards knocked together", tape.of(Sfx.BOARD).size in 1..5)
+        assertTrue("nothing is laid of blocks under the ground", tape.of(Sfx.BLOCK).isEmpty())
         val before = tape.all.size
         play(stage(BuildPhase.SITE), 5_000, 2_000)
         assertEquals(before, tape.all.size)

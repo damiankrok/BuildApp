@@ -582,7 +582,7 @@ class FilamentModelRenderer(
         bindRooms(scene, entities)
         wet.open(scene, entities, presentation.roomField)
         bursts.open(scene, presentation.coverByObject, com.buildplan.preview.presentation.Plot.grade(scene))
-        stageParts = BuildStages.ScenePartsOf(scene, presentation.stages, entities.byId)
+        stageParts = BuildStages.ScenePartsOf(scene, presentation.stages, entities.byId, presentation.bricks)
         tiles = presentation.roofCovers
         presentation.exterior.fixtures[Circuit.GARAGE]?.firstOrNull()?.let { lamp ->
             val p = lamp.mount
@@ -606,6 +606,7 @@ class FilamentModelRenderer(
         shownNow = emptySet()
         bareNow = emptySet()
         roofBuildsNow = emptyMap()
+        wallsNow = com.buildplan.preview.presentation.WallBricks.Frame.REST
         assembliesNow = emptyMap()
         overlaysNow = emptySet()
         opennessNow = emptyMap()
@@ -827,10 +828,7 @@ class FilamentModelRenderer(
             }
             plants.applyLook(mode)
         }
-        if ((lookChanged && !relit) || previous?.build != state.build) stageParts?.let { parts ->
-            stages.dress(parts, state.build, mode, look, { mode.appearanceOf(state.style, it, it.materialId?.let(scene.materials::get), scene.styling) },
-                mode.stylizeOf(scene.bounds.max.y.toFloat()))
-        }
+        if ((lookChanged && !relit) || previous?.build != state.build) dressStages(scene, state)
 
         if (state.grid != gridShown) {
             grid?.let { if (state.grid) filamentScene.addEntity(it.entity) else filamentScene.removeEntity(it.entity) }
@@ -884,6 +882,35 @@ class FilamentModelRenderer(
         }
 
         currentState = state
+        return true
+    }
+
+    /** The house in the materials it is built of, for as long as it is unfinished or being put up. */
+    private fun dressStages(scene: ModelScene, state: ViewerState) {
+        val mode = state.presentation
+        val look = if (mode == PresentationMode.CINEMATIC) CinematicLook.look(state.effects, state.weather) else mode.look(state.style, state.effects)
+        stages.dress(stageParts ?: return, state.build, wallsNow.finish != null, mode, look,
+            { mode.appearanceOf(state.style, it, it.materialId?.let(scene.materials::get), scene.styling) }, mode.stylizeOf(scene.bounds.max.y.toFloat()))
+    }
+
+    /** What of the walls is being laid and finished now ([setWalls]). */
+    private var wallsNow = com.buildplan.preview.presentation.WallBricks.Frame.REST
+
+    /**
+     * Lay the walls block by block: each of [now]'s is drawn as its blocks, as far as they are down, and its own surface
+     * waits for the last of them. While the house is being put up everything stands raw and the finish goes over it last.
+     * Called after [setState]. True when a frame is needed.
+     */
+    internal fun setWalls(now: com.buildplan.preview.presentation.WallBricks.Frame): Boolean {
+        val before = wallsNow
+        if (now == before) return false
+        val scene = uploadedScene ?: return false
+        val parts = stageParts ?: return false
+        wallsNow = now
+        stages.raise(now.finish?.let { (scene.bounds.min.y - 0.5 + (scene.bounds.size.y + 1.0) * it).toFloat() })
+        if ((now.finish == null) != (before.finish == null)) currentState?.let { dressStages(scene, it) }
+        stages.lay(parts.bricks, now.laid)
+        if (now.laid.keys != before.laid.keys) rebare()
         return true
     }
 
@@ -1103,6 +1130,7 @@ class FilamentModelRenderer(
     private var snowView: SnowRenderer.View? = null
     private var snowAway: Set<String> = emptySet()
     private var snowAwayOf: Triple<Any, Any, Any>? = null
+    private var snowLaid: Set<String> = emptySet()
 
     /**
      * The snow on what stands now. Called last of the scene's own steps, once everything knows its place; [instant] with
@@ -1116,8 +1144,8 @@ class FilamentModelRenderer(
         if (lies <= 0f && snow.depth == 0f && white == 0f && snowView == null) { snow.waves.clear(); return false }
         val lot = estate
         // A part still coming down, a roof being tiled, a deck being laid: nothing lies on it yet.
-        val away = snowAwayOf?.takeIf { it.first === liftedAway && it.second === roofBuildsNow && it.third === assembliesNow }?.let { snowAway }
-            ?: (liftedAway + roofBuildsNow.keys + assembliesNow.keys).also { snowAway = it; snowAwayOf = Triple(liftedAway, roofBuildsNow, assembliesNow) }
+        val away = snowAwayOf?.takeIf { it.first === liftedAway && it.second === roofBuildsNow && it.third === assembliesNow && snowLaid == wallsNow.laid.keys }?.let { snowAway }
+            ?: (liftedAway + roofBuildsNow.keys + assembliesNow.keys + wallsNow.laid.keys).also { snowAway = it; snowAwayOf = Triple(liftedAway, roofBuildsNow, assembliesNow); snowLaid = wallsNow.laid.keys }
         val drawn = state.presentation == PresentationMode.CINEMATIC && !state.isIsolating && !state.presentation.seeThrough
         val ground = sceneryShown || lookHasGround && siteNow != null
         val fence = lot?.stands == true
@@ -1352,7 +1380,7 @@ class FilamentModelRenderer(
     /** v3.59.0: the roofs being built now (`presentation.RoofBuild`), each with what is drawn of it. */
     private var roofBuildsNow: Map<String, com.buildplan.preview.presentation.RoofBuild.Frame> = emptyMap()
 
-    /** The roofs whose own body and flashings are not drawn now: only their timber and tiles, as far as they are laid. */
+    /** The roofs whose own body and flashings are not drawn now, only their timber and tiles as far as they are laid; and the walls still being laid. */
     private var bareNow: Set<String> = emptySet()
 
     /** The roofs that carry a covering in the look shown: the roofs a build can be played on. */
@@ -1431,20 +1459,26 @@ class FilamentModelRenderer(
             cover.structure?.let { setAssemble(it.rafters, f?.rafters); setAssemble(it.battens, f?.battens) }
         }
         roofBuildsNow = builds
-        val bare = builds.filterValues { it.bare }.keys
-        if (bare != bareNow) {
-            bareNow = bare
-            syncSurfaces()
-            currentState?.let {
-                refreshOverlays(it, visibleNow)
-                details?.sync(it, shownNow, liftedAway)
-                syncExterior(entities, exteriorOn)
-                syncInteriors(it.presentation == PresentationMode.DUSK ||
-                    (it.presentation == PresentationMode.CINEMATIC && it.weather.lit))
-            }
-        }
+        rebare()
         updateInteriorBrightness()
         return true
+    }
+
+    /** What is still in pieces is not drawn whole, nor is anything that hangs on it. */
+    private fun rebare() {
+        val entities = model ?: return
+        val laying = wallsNow.laid.keys
+        val bare = roofBuildsNow.filterValues { it.bare }.keys + (if (laying.isEmpty()) emptySet() else stageParts?.bricks?.hidden(laying).orEmpty())
+        if (bare == bareNow) return
+        bareNow = bare
+        syncSurfaces()
+        currentState?.let {
+            refreshOverlays(it, visibleNow)
+            details?.sync(it, shownNow, liftedAway)
+            syncExterior(entities, exteriorOn)
+            syncInteriors(it.presentation == PresentationMode.DUSK ||
+                (it.presentation == PresentationMode.CINEMATIC && it.weather.lit))
+        }
     }
 
     /** The objects whose own surfaces are in the scene: the visible ones, less the roofs still bare. */
@@ -1817,6 +1851,7 @@ class FilamentModelRenderer(
         shownNow = emptySet()
         bareNow = emptySet()
         roofBuildsNow = emptyMap()
+        wallsNow = com.buildplan.preview.presentation.WallBricks.Frame.REST
         assembliesNow = emptyMap()
         currentState = null
     }

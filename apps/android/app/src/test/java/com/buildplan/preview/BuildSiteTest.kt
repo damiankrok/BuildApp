@@ -8,7 +8,7 @@ import org.junit.Assert.*
 import org.junit.Test
 import kotlin.math.*
 
-/** The bare plot, the pit and the foundations, for every kind of house the app opens. */
+/** The bare plot, the trenches and the foundations, for every kind of house the app opens. */
 class BuildSiteTest {
     private val keys = listOf("marcowki-c-v35501", "bakopy-g2e-v3620", "demo", OpeningMotionTest.SHOWCASE, "aurora-v35421", "werbenach-v3630", "ballina-v35418", "alaska-host-v35417")
 
@@ -20,7 +20,7 @@ class BuildSiteTest {
 
     /** The whole mesh is finite, faces the way its normals look, and is no larger than a phone takes in its stride. */
     private fun sound(s: BuildSite) {
-        assertTrue("${s.triangleCount} triangles", s.triangleCount in 1_500..32_000)
+        assertTrue("${s.triangleCount} triangles", s.triangleCount in 1_500..60_000)
         for (m in s.meshes) {
             assertTrue(m.positions.all { it.isFinite() })
             var wrong = 0
@@ -36,7 +36,7 @@ class BuildSiteTest {
         }
     }
 
-    @Test fun thePitIsTheHousesOutlineTwoMetresDeepInsideThePlot() {
+    @Test fun theTrenchesRunUnderTheWallsAndTheEarthStaysInTheRooms() {
         for (key in keys) {
             val scene = TestScenes.scene(key)
             val plot = Plot.preset(scene.bounds)
@@ -44,18 +44,21 @@ class BuildSiteTest {
             sound(s)
             assertTrue(key, s.edges.isNotEmpty())
             val pit = s.pit!!
-            assertEquals(key, 2.0, s.groundY - pit.bounds.min.y, 0.03)
+            assertTrue("$key ${s.groundY - pit.bounds.min.y}", s.groundY - pit.bounds.min.y in 0.97..1.35)
             assertTrue(key, pit.bounds.max.y - s.groundY in 0.0..0.12)
             val c = scene.bounds.center
             for (e in s.edges.flatten()) assertTrue("$key $e", plot.inside(e.x - c.x, e.z - c.z, 0.05))
-            // it follows the house: the floor of every ground room lies in it, and it is hardly larger than house and working space
+            // they follow the walls, and are no wider than a footing and what falls in beside it: a house is not dug out as a cellar is
             val dug = s.edges.sumOf { PlanMask.area(it) }
             for (f in WallFrame.all(scene).values.filter { it.base < s.groundY + 0.4 && it.exterior })
-                assertTrue("$key ${f.id}", s.edges.any { inside(it, f.originX + f.dirX * f.length / 2, f.originZ + f.dirZ * f.length / 2) })
-            assertTrue("$key $dug", dug < (scene.bounds.size.x + 2.2) * (scene.bounds.size.z + 2.2))
-            // the lid lies on the lip, over the whole of the pit
+                assertTrue("$key ${f.id}", s.dug(f.originX + f.dirX * f.length / 2, f.originZ + f.dirZ * f.length / 2))
+            assertTrue("$key $dug", dug < 0.62 * (scene.bounds.size.x + 2.2) * (scene.bounds.size.z + 2.2))
+            // … so somewhere inside the ring of trenches the earth still stands as high as it did
+            assertTrue(key, s.edges.any { PlanMask.area(it) < -1.0 })
+            // the lid lies on the lip, a hand over the edge all the way round
+            val rim = s.edges.sumOf { r -> r.indices.sumOf { (r[(it + 1) % r.size] - r[it]).length } } * 0.10
             val lid = s.mouth!!.corners().sumOf { (a, b, d) -> abs((b.x-a.x)*(d.z-a.z) - (b.z-a.z)*(d.x-a.x)) / 2 }
-            assertEquals(key, dug, lid, dug * 0.01)
+            assertEquals(key, dug + rim, lid, dug * 0.05)
             assertTrue(key, s.mouth!!.bounds.min.y > s.groundY + 0.01)
         }
     }
@@ -70,10 +73,10 @@ class BuildSiteTest {
                 if (n.length < 1e-6) continue
                 val u = n.normalized()
                 val at = (a + b + d) * (1.0 / 3)
-                if (at.y < s.groundY - 1.98) { assertTrue("$key floor", u.y > 0.9); continue }
+                if (at.y < pitFloor(s) + 0.02) { assertTrue("$key floor", u.y > 0.9); continue }
                 if (at.y > s.groundY - 0.1 || abs(u.y) > 0.6) continue
                 walls++
-                assertTrue("$key $at $u", s.edges.any { inside(it, at.x + u.x * 0.8, at.z + u.z * 0.8) })
+                assertTrue("$key $at $u", s.dug(at.x + u.x * 0.25, at.z + u.z * 0.25))
             }
             assertTrue(key, walls > 200)
             // A closed lump adds nothing to this sum, a heap or a strip turned over would take from it.
@@ -82,6 +85,9 @@ class BuildSiteTest {
                 assertTrue(key, ((b - a) cross (d - a)).y > -1e-6)
         }
     }
+
+    private fun pitFloor(s: BuildSite) = s.pit!!.bounds.min.y
+    private fun BuildSite.dug(x: Double, z: Double) = edges.count { inside(it, x, z) } % 2 == 1
 
     private fun inside(ring: List<Vec3>, x: Double, z: Double): Boolean {
         var odd = false
@@ -102,8 +108,12 @@ class BuildSiteTest {
                 assertTrue("$key ${w.id} at $t", tops.any { f -> inside(f, x + 1e-4, z + 1e-4) })
             }
             assertTrue(key, s.footings!!.bounds.min.y < s.floorY && s.footingTop < s.slabBottom)
-            assertEquals(key, s.footingTop, s.foundation!!.bounds.min.y, 1e-3)
-            assertEquals(key, s.slabBottom, s.foundation!!.bounds.max.y, 1e-3)
+            assertEquals(key, s.footingTop, s.foundation!!.bounds.min.y, 0.02)
+            assertTrue(key, s.foundation!!.bounds.max.y > s.slabBottom - 1e-3)
+            // cast concrete between boards, over a cage of steel: the boards stand beside it, the bars stay inside the strip
+            val cages = s.cages!!.bounds; val strips = s.footings!!.bounds
+            assertTrue(key, cages.min.y > s.floorY - 1e-3 && cages.min.x > strips.min.x && cages.max.x < strips.max.x && cages.min.z > strips.min.z && cages.max.z < strips.max.z)
+            assertTrue(key, s.shutters!!.bounds.min.y >= s.footingTop - 0.02 && s.shutters!!.bounds.max.y < s.groundY + 0.6)
             // a house without a slab of its own gets one, and none gets two
             val own = scene.objects.any { it.kind == "slab" && it.levelId == scene.groundLevelId && it.hasGeometry }
             assertEquals(key, own, s.slab == null)

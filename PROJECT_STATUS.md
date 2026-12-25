@@ -12,6 +12,9 @@
 
 ## Current summary (read first)
 
+- **Android 1424**. Fundamenty jak na budowie: rowy pod ścianami zamiast jednego dołu (ziemia w pokojach zostaje), zbrojenie, lane ławy i ściany betonowe w szalunku. Ściany domu układane z pojedynczych pustaków, na końcu tynk od ziemi w górę; sama budowa mieści się nadal w 7 s.
+  [Fundamenty i pustaki](stage-reports/MARCOWKI_ANDROID_1424_BUDOWA.md).
+
 - **Android 1423**. Prawdziwe złącza dachu, liczone z powierzchni, które się stykają, więc wychodzą wszędzie, gdzie stanie jaskółka: dachówki cięte dokładnie na koszu i przy otworach, blacha w koszach, pas i fartuch wokół jaskółek i kominów, blacha pod dachówkami przy okapach.
   [Złącza dachu](stage-reports/MARCOWKI_ANDROID_1423_ZLACZA.md).
 
