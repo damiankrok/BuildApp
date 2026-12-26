@@ -496,7 +496,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         val chromeLeft = chromeInsets.getLeft(windowDensity, androidx.compose.ui.unit.LayoutDirection.Ltr)
         val chromeRight = chromeInsets.getRight(windowDensity, androidx.compose.ui.unit.LayoutDirection.Ltr)
         val margin = with(windowDensity) { Space.m.toPx() }
-        val stripPx = if (sampled) with(windowDensity) { (SAMPLE_STRIP + Space.s).toPx() } else 0f
+        val stripPx = if (sampled) with(windowDensity) { (SAMPLE_STRIP + Space.xl).toPx() } else 0f
         val topInset = (chromeTop + margin + with(windowDensity) { Sizes.touch.toPx() } + stripPx).roundToInt()
         // Of the rest, not of the drag: the house moves over once, when the finger has let go. The looks and the stages
         // stand in the same room, so it holds still between them and while scrubbing.
@@ -774,7 +774,8 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         if (sampled && !houseEditing && !switcherAsked) SampleStrip(
             onEnd = ::endSample,
             Modifier.align(Alignment.TopCenter).zIndex(2f).offset {
-                val under = if (statistics != null) 0f else with(windowDensity) { Sizes.touch.toPx() }
+                // Under the logo, which stands a little lower than the row it is in.
+                val under = if (statistics != null) 0f else with(windowDensity) { 66.dp.toPx() }
                 androidx.compose.ui.unit.IntOffset(0, (chromeTop + margin + under).roundToInt())
             }.padding(horizontal = Space.m),
         )

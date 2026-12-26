@@ -145,10 +145,13 @@ internal class RoofSlab private constructor(private val cells: List<Cell>, val f
             val level = scene.levels.filter { abs(it.elevation - floor) < 0.01 }.map { it.id }
             val walls = scene.objects.filter { it.kind == "wall" && it.hasGeometry && it.levelId in level && it.bounds.max.y > floor + 0.9 }
             val outer = walls.filter { frames[it.id]?.exterior == true }.ifEmpty { walls }
-            val hull = hull(outer.flatMap { o -> o.bounds.let { listOf(P(it.min.x, it.min.z), P(it.max.x, it.min.z), P(it.max.x, it.max.z), P(it.min.x, it.max.z)) } }
-                .filter { p -> under.any { (r, _) -> within(r, p.x, p.z) } || outer.size < 3 }.ifEmpty { return null })
+            // The walls this roof stands over, each by its middle: an edge of the roof may end a hair inside a wall's face.
+            val carrying = outer.filter { o -> under.any { (r, _) -> within(r, o.bounds.center.x, o.bounds.center.z) } }
+            val hull = hull(carrying.flatMap { o -> o.bounds.let { listOf(P(it.min.x, it.min.z), P(it.max.x, it.min.z), P(it.max.x, it.max.z), P(it.min.x, it.max.z)) } }.ifEmpty { return null })
             if (hull.size < 3) return null
-            val heads = scene.objects.filter { it.kind == "opening" && it.levelId in level && it.bounds.max.y > floor + ROOM - 0.05 }.map { it.bounds.max.y }.filter { it < ridge }
+            // A dormer's window looks out over the slope and is none of the ceiling's business: its wall does not stand on the floor.
+            val gables = carrying.filter { it.bounds.min.y < floor + 0.3 }.map { it.bounds }
+            val heads = scene.objects.filter { o -> o.kind == "opening" && o.levelId in level && o.bounds.max.y > floor + ROOM - 0.05 && o.bounds.center.let { c -> gables.any { c.x in it.min.x..it.max.x && c.z in it.min.z..it.max.z } } }.map { it.bounds.max.y }.filter { it < ridge }
             val ceiling = max(floor + ROOM, (heads.maxOrNull() ?: 0.0) + 0.05)
             val level0 = if (ridge - ceiling - THICK < ATTIC) Double.POSITIVE_INFINITY else ceiling
             val holes = scene.objects.filter { it.hasGeometry && (it.kind == "roofOpening" || it.kind == "rooflight" || it.kind == "chimney") && it.bounds.max.y > floor + 0.9 }
@@ -157,7 +160,10 @@ internal class RoofSlab private constructor(private val cells: List<Cell>, val f
             for ((ring, s) in under) {
                 val thick = THICK * sqrt(1 + s.a * s.a + s.b * s.b)
                 var parts = listOf(clip(ring, hull)).filter { it.size > 2 }
+                val whole = parts.sumOf { area(it) }
                 for (h in holes) parts = parts.flatMap { without(it, h) }
+                // A dormer's own little roof lies over the hole it was cut for: what is left of it round the edge is no slab.
+                if (parts.sumOf { area(it) } < whole / 2) continue
                 // Where the top turns level and where the underside does are two lines: between them it is neither.
                 val turnTop = level0 + THICK - PROUD; val turnLow = level0 + thick - PROUD
                 for (p in parts) for ((from, to) in listOf(Double.NEGATIVE_INFINITY to min(turnTop, turnLow), min(turnTop, turnLow) to max(turnTop, turnLow), max(turnTop, turnLow) to Double.POSITIVE_INFINITY)) {
@@ -186,7 +192,7 @@ internal class RoofSlab private constructor(private val cells: List<Cell>, val f
 
         private fun undersides(roof: SceneObject): List<Pair<List<P>, Slope>> {
             val p = roof.positions
-            return roof.parts.filter { it.part == GeometryPart.ROOF }.flatMap { part -> (part.first until part.first + part.count - 2 step 3).mapNotNull { v ->
+            return roof.parts.filter { it.part == GeometryPart.ROOF || it.part == GeometryPart.ROOF_PLANE }.flatMap { part -> (part.first until part.first + part.count - 2 step 3).mapNotNull { v ->
                 val (a, b, c) = (0..2).map { Vec3(p[(v + it) * 3].toDouble(), p[(v + it) * 3 + 1].toDouble(), p[(v + it) * 3 + 2].toDouble()) }
                 val n = (b - a) cross (c - a)
                 if (n.length < 1e-5 || n.y / n.length > -0.2) return@mapNotNull null
