@@ -102,7 +102,10 @@ internal fun BoxScope.PhotoHost(model: PreviewViewModel, house: HousePhotos, not
         null -> Unit
     }
     if (photos.moving != null && photos.shown == null) MovingBanner(photos)
-    photos.notice?.let { n ->
+    // OWNER (1426): what went as it was asked says nothing. A photo thrown out is asked about beforehand instead.
+    val quiet = photos.notice?.takeIf { it is PhotoNotice.Added || it is PhotoNotice.Deleted || it == PhotoNotice.Hung }
+    LaunchedEffect(quiet) { if (quiet != null) { kotlinx.coroutines.delay(1_500); photos.consumeNotice(quiet) } }
+    if (quiet == null) photos.notice?.let { n ->
         androidx.compose.runtime.key(n is PhotoNotice.Importing, n.takeIf { it !is PhotoNotice.Importing }) {
             PhotoNoticeBar(photos, n, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
                 .padding(horizontal = Space.m).padding(bottom = if (photos.shown == null) noticeInset else 84.dp).widthIn(max = 480.dp).fillMaxWidth())
@@ -131,14 +134,13 @@ private fun PhotoNoticeBar(photos: PhotosViewModel, n: PhotoNotice, modifier: Mo
     val stays = n is PhotoNotice.Importing || n is PhotoNotice.SaveFailed
     LaunchedEffect(n) {
         if (stays) return@LaunchedEffect
-        val ms = if (n is PhotoNotice.Added || n == PhotoNotice.Hung) 3_500L else 8_000L
-        kotlinx.coroutines.delay(maxOf(ms, accessibility?.calculateRecommendedTimeoutMillis(ms, containsIcons = false, containsText = true, containsControls = n is PhotoNotice.Deleted) ?: ms))
+        val ms = 8_000L
+        kotlinx.coroutines.delay(maxOf(ms, accessibility?.calculateRecommendedTimeoutMillis(ms, containsIcons = false, containsText = true, containsControls = false) ?: ms))
         gone(n)
     }
     val text = when (n) {
         is PhotoNotice.Importing -> if (n.of == 1) stringResource(R.string.photo_adding_one) else stringResource(R.string.photo_adding, n.done + 1, n.of)
-        is PhotoNotice.Added -> pluralStringResource(R.plurals.photo_added, n.count, n.count)
-        is PhotoNotice.Deleted -> stringResource(R.string.photo_deleted)
+        is PhotoNotice.Added, is PhotoNotice.Deleted, PhotoNotice.Hung -> return
         is PhotoNotice.NotAdded -> when (n.reason) {
             ImportResult.Failed.FULL -> stringResource(R.string.photo_full)
             ImportResult.Failed.NOT_A_PICTURE -> pluralStringResource(R.plurals.photo_not_a_picture, n.count, n.count)
@@ -146,12 +148,10 @@ private fun PhotoNoticeBar(photos: PhotosViewModel, n: PhotoNotice, modifier: Mo
         }
         is PhotoNotice.SaveFailed -> stringResource(if (n.full) R.string.photo_save_full else R.string.photo_save_failed)
         PhotoNotice.NoCamera -> stringResource(R.string.photo_no_camera)
-        PhotoNotice.Hung -> stringResource(R.string.photo_hung)
     }
     GlassSurface(modifier, shape = RoundedCornerShape(Radius.tile), tint = Palette.GlassOpaque.copy(alpha = 1f), depth = Depth.panel, liquid = false) {
         Row(Modifier.heightIn(min = Sizes.tile).padding(start = Space.l, end = Space.xs), verticalAlignment = Alignment.CenterVertically) {
             Text(text, Modifier.weight(1f).padding(vertical = Space.s).semantics { liveRegion = LiveRegionMode.Polite }, color = Palette.Ink, style = MaterialTheme.typography.bodyMedium, maxLines = 5, overflow = TextOverflow.Ellipsis)
-            if (n is PhotoNotice.Deleted) TextButton(onClick = { photos.undo(n) }, modifier = Modifier.heightIn(min = Sizes.touch)) { Text(stringResource(R.string.costs_undo), color = Palette.Accent, style = MaterialTheme.typography.labelLarge) }
             if (n is PhotoNotice.SaveFailed) TextButton(onClick = photos::retrySave, modifier = Modifier.heightIn(min = Sizes.touch)) { Text(stringResource(R.string.costs_retry), color = Palette.Accent, style = MaterialTheme.typography.labelLarge) }
         }
     }

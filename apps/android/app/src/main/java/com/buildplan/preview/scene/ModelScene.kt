@@ -30,6 +30,8 @@ class SceneObject(
      * meets them; the roof's covering draws them (`presentation.RoofModule`).
      */
     val moduleParts: List<ScenePart> = emptyList(),
+    /** What of it stands while the roof over it is off (`presentation.AtticStory`); null: all of it, always. */
+    val standing: Standing? = null,
 ) {
     val vertexCount: Int get() = positions.size / 3
 
@@ -44,6 +46,9 @@ class SceneObject(
     val label: String get() = metadata?.label ?: id
     val kindLabel: String get() = metadata?.kindLabel ?: kind
 }
+
+/** Per part the run of vertices drawn without the roof [roofId]: nothing of the object over the height [at]. */
+class Standing(val roofId: String, val at: Double, val first: IntArray, val count: IntArray)
 
 /**
  * One primitive of a semantic object: the run of vertices belonging to a

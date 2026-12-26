@@ -597,7 +597,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                 openings.clear()
                 settledOpenings = null
                 ambientCandidates = com.buildplan.preview.presentation.AmbientOpenings.candidates(
-                    motions.keys.associateWith { id -> model.objectById(id)?.parts?.map { it.part }.orEmpty() },
+                    motions.keys.filter { it != com.buildplan.preview.presentation.AtticStory.STAIR_ID }.associateWith { id -> model.objectById(id)?.parts?.map { it.part }.orEmpty() },
                 )
                 entrance = null
                 entrancePending = null
@@ -746,7 +746,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         openedSecondWay.keys.retainAll(motions.keys)
         settledOpenings = null
         ambientCandidates = com.buildplan.preview.presentation.AmbientOpenings.candidates(
-            motions.keys.associateWith { id -> next.objectById(id)?.parts?.map { it.part }.orEmpty() },
+            motions.keys.filter { it != com.buildplan.preview.presentation.AtticStory.STAIR_ID }.associateWith { id -> next.objectById(id)?.parts?.map { it.part }.orEmpty() },
         )
         manualRoof = manualRoof?.takeIf { next.objectById(it) != null }
         // The new house stands: nothing of it flies in, and what was on its way is there.
@@ -2147,12 +2147,15 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         openings[objectId] = OpeningRun(opening, nowMs, current, second)
     }
 
+    /** Three lengths of ladder take longer than a door. */
+    private fun openingMs(id: String): Long = if (id == com.buildplan.preview.presentation.AtticStory.STAIR_ID) STAIR_MS else OPENING_MS
+
     private fun opennessOf(objectId: String, nowMs: Long): Float {
         val run = openings[objectId] ?: return 0f
         val sign = if (run.second) -1f else 1f
         val target = if (run.open) 1f else 0f
         if (reducedMotion) return sign * target
-        val k = ((nowMs - run.startMs).toFloat() / OPENING_MS).coerceIn(0f, 1f)
+        val k = ((nowMs - run.startMs).toFloat() / openingMs(objectId)).coerceIn(0f, 1f)
         // Eased both ways: a door starts and stops gently, it does not snap.
         val e = k * k * (3f - 2f * k)
         return sign * (run.from + (target - run.from) * e)
@@ -2174,7 +2177,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
             val (id, run) = iterator.next()
             val t = opennessOf(id, nowMs)
             if (t != 0f) out[id] = t else if (!run.open) iterator.remove()
-            if (!reducedMotion && nowMs - run.startMs < OPENING_MS) moving = true
+            if (!reducedMotion && nowMs - run.startMs < openingMs(id)) moving = true
         }
         if (ambient == null && !moving) settledOpenings = out
         return out
@@ -2182,7 +2185,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
 
     /** Whether a door or a window is still on its way: the frame loop keeps drawing until it arrives. */
     fun openingsMoving(nowMs: Long): Boolean = settledOpenings == null && !reducedMotion &&
-        openings.values.any { nowMs - it.startMs < OPENING_MS }
+        openings.any { (id, it) -> nowMs - it.startMs < openingMs(id) }
 
     /** Whole house / Reset: a predictable camera AND a predictable scene. */
     fun reset(nowMs: Long) {
@@ -2583,6 +2586,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
 
         /** How long a door or a window takes to open or close. */
         const val OPENING_MS = 900L
+        const val STAIR_MS = 2_400L
 
         /** The idle turn draws a frame at most this often. */
         const val TURN_FRAME_MS = 30L

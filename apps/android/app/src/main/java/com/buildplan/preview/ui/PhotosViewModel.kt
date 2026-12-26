@@ -269,18 +269,11 @@ class PhotosViewModel(application: Application) : AndroidViewModel(application) 
         shown = if (rest.isEmpty()) at.from else at.copy(id = rest[at.among.indexOf(id).coerceIn(0, rest.size - 1)], among = rest, telling = false)
     }
 
-    fun undo(n: PhotoNotice.Deleted) {
-        val b = book ?: return
-        if (notice !== n || b.photo(n.photo.id) != null) return
-        notice = null
-        commit(b.insert(n.index, n.photo), null)
-    }
-
     fun retrySave() { book?.let { commit(it, null) } }
 
     fun consumeNotice(n: PhotoNotice) { if (notice === n) say(null) }
 
-    /** A delete can be taken back for as long as its notice stands; then the picture goes too. */
+    /** The picture of a deleted photo goes once the record without it has been written. */
     private fun say(n: PhotoNotice?) {
         val before = notice
         notice = n

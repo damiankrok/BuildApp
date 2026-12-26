@@ -62,6 +62,7 @@ object StageSemanticRules {
         "window" to ConstructionGroup.JOINERY,
         "door" to ConstructionGroup.JOINERY,
         "rooflight" to ConstructionGroup.JOINERY,
+        com.buildplan.preview.presentation.AtticStory.STAIR to ConstructionGroup.JOINERY,
         "surfaceRegion" to ConstructionGroup.FACADE,
         "railing" to ConstructionGroup.FACADE,
         "terrace" to ConstructionGroup.EXTERIOR_WORKS,

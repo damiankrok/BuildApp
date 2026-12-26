@@ -72,13 +72,6 @@ class Version1425Test {
         val heads = marcowki.objects.filter { it.kind == "opening" && it.bounds.min.y > 3.0 }.maxOf { it.bounds.max.y }
         assertTrue(slab.ceiling > heads)
         assertTrue("${slab.levelArea}", slab.levelArea in 25.0..45.0)
-        val plan = StagePlan(marcowki)
-        val caps = RoofSlab.caps(marcowki, listOf(slab), plan.walls)
-        assertTrue(caps.isNotEmpty() && caps.keys.none { plan.walls.getValue(it).exterior })
-        for (w in WallBricks.of(marcowki, plan, caps).walls) caps[w.id]?.let { top ->
-            val b = w.vertices.duplicate().order(ByteOrder.nativeOrder())
-            for (v in 0 until w.vertexCount) assertTrue(w.id, b.getFloat(v * WallBricks.Wall.STRIDE + 4) <= top + 0.01)
-        }
     }
 
     @Test fun aFlatRoofGetsNoSlabOfItsOwn() = assertTrue("roof-attached-0" !in slabs("marcowki-c-v35501"))

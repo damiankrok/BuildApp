@@ -42,8 +42,6 @@ material {
         // The height up to which the finish has been put on: above it the wall is still blocks, the slab concrete.
         { type : float, name : risen },
         { type : float, name : laid },
-        // A wall inside the house is built no higher than the concrete under the roof.
-        { type : float, name : top },
         { type : sampler2d, name : rooms },
         { type : float4, name : plan },
         { type : float2, name : storey },
@@ -56,9 +54,6 @@ material {
 vertex {
     void materialVertex(inout MaterialVertexInputs material) {
         highp vec3 p = (getUserWorldFromWorldMatrix() * material.worldPosition).xyz;
-        highp float over = max(0.0, p.y - materialParams.top);
-        p.y -= over;
-        material.worldPosition.y -= over;
         material.rest = vec4(p, 1.0);
 #if defined(BRICKS)
         highp vec4 own = getCustom0();

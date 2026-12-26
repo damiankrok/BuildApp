@@ -106,7 +106,7 @@ object FeatureEdges {
             cursor += part.count * 3
             repeat(part.count / 3) { tiers.add(tier) }
         }
-        return EdgeSource(obj.id, Visibility.classOf(obj), triangles, tiers)
+        return EdgeSource(obj.id, Visibility.classOf(obj), triangles, tiers, obj.standing)
     }
 
     /**
@@ -169,8 +169,9 @@ object FeatureEdges {
                 // one, so one group per class set is exact and keeps the
                 // number of renderables small.
                 val partnerClasses = partners.map { id -> classById.getValue(id) }.distinct().sorted()
-                val groupKey = "$objectIndex|$tier|${partnerClasses.joinToString(",")}"
-                groups.getOrPut(groupKey) { GroupBuilder(source.objectId, source.visibilityClass, tier, partnerClasses) }
+                val roof = source.standing?.takeIf { vertices.y(from) + vertices.y(to) > 2 * it.at + 2e-3 }?.roofId?.takeIf { it in classById }
+                val groupKey = "$objectIndex|$tier|${partnerClasses.joinToString(",")}|${roof.orEmpty()}"
+                groups.getOrPut(groupKey) { GroupBuilder(roof ?: source.objectId, roof?.let(classById::getValue) ?: source.visibilityClass, tier, partnerClasses) }
                     .add(vertices, from, to, partners)
             }
         }
@@ -412,6 +413,8 @@ class EdgeSource(
     val triangles: FloatArray,
     /** One tier per triangle. */
     val tiers: List<EdgeTier>,
+    /** Its lines over the ceiling are drawn with the roof. */
+    val standing: com.buildplan.preview.scene.Standing? = null,
 )
 
 /**

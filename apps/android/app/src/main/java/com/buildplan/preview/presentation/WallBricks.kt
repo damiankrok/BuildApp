@@ -25,8 +25,7 @@ import kotlin.math.roundToInt
  *
  * Made once per scene off the UI thread, buffers included.
  */
-internal class WallBricks private constructor(val walls: List<Wall>, /** The openings whose reveals belong to these walls, by the wall's id. */ private val openings: Map<String, List<String>>,
-    /** Where the walls inside the house stop under the concrete of the roof ([RoofSlab.caps]), by the wall's id. */ val caps: Map<String, Double> = emptyMap()) {
+internal class WallBricks private constructor(val walls: List<Wall>, /** The openings whose reveals belong to these walls, by the wall's id. */ private val openings: Map<String, List<String>>) {
     val count get() = walls.sumOf { it.count }
     val byId: Map<String, Wall> = walls.associateBy { it.id }
 
@@ -74,16 +73,16 @@ internal class WallBricks private constructor(val walls: List<Wall>, /** The ope
 
         val NONE = WallBricks(emptyList(), emptyMap())
 
-        fun of(scene: ModelScene, plan: StagePlan, caps: Map<String, Double> = emptyMap()): WallBricks {
+        fun of(scene: ModelScene, plan: StagePlan): WallBricks {
             val laid = scene.objects.mapNotNull { o ->
                 val frame = plan.walls[o.id] ?: return@mapNotNull null
                 // Only what is laid of blocks from end to end: a frame cast round a gable is not.
                 if (!o.hasGeometry || o.parts.none { plan.of(o, it)?.kind == StagePlan.Kind.WALL } || o.parts.any { plan.of(o, it)?.kind == StagePlan.Kind.CAST }) null else o to frame
             }
-            if (laid.isEmpty()) return if (caps.isEmpty()) NONE else WallBricks(emptyList(), emptyMap(), caps)
+            if (laid.isEmpty()) return NONE
             val low = laid.minOf { it.second.base }; val high = laid.maxOf { it.second.top }
             val middle = laid.fold(Vec3.ZERO) { s, (o, _) -> s + o.bounds.center } * (1.0 / laid.size)
-            var cut = laid.map { (o, f) -> Triple(o, f, blocks(o, f, caps[o.id] ?: Double.POSITIVE_INFINITY)) }
+            var cut = laid.map { (o, f) -> Triple(o, f, blocks(o, f)) }
             if (cut.sumOf { it.third.size } > MOST) cut = cut.filter { it.second.exterior }
             val last = (DURATION_MS - FLIGHT_MS) / 1000.0
             val walls = cut.filter { it.third.isNotEmpty() }.map { (o, f, blocks) ->
@@ -95,14 +94,14 @@ internal class WallBricks private constructor(val walls: List<Wall>, /** The ope
                 }
             }
             val kept = walls.mapTo(HashSet()) { it.id }
-            return WallBricks(walls, plan.reveals.entries.filter { it.value in kept }.groupBy({ it.value }, { it.key }), caps)
+            return WallBricks(walls, plan.reveals.entries.filter { it.value in kept }.groupBy({ it.value }, { it.key }))
         }
 
         /** One block: along from/to, up from/to at either end of it. */
         internal class Block(val from: Double, val to: Double, val y0: Double, val y1: Double, /** Its top at the two ends: a gable's last blocks are cut to the rake. */ val top0: Double, val top1: Double, val row: Int, val number: Int)
 
-        internal fun blocks(wall: SceneObject, f: WallFrame, cap: Double = Double.POSITIVE_INFINITY): List<Block> {
-            val faces = Faces(wall, f, cap - f.base)
+        internal fun blocks(wall: SceneObject, f: WallFrame): List<Block> {
+            val faces = Faces(wall, f)
             val out = ArrayList<Block>()
             val height = f.top - f.base
             val rows = kotlin.math.ceil(height / f.course - 1e-6).toInt()
@@ -133,7 +132,7 @@ internal class WallBricks private constructor(val walls: List<Wall>, /** The ope
         }
 
         /** How high and how low the wall's own faces reach along it: a wall under a rake, a dormer's cheek on a slope. */
-        private class Faces(wall: SceneObject, f: WallFrame, private val cap: Double) {
+        private class Faces(wall: SceneObject, f: WallFrame) {
             private val step = 0.05
             private val n = max(2, (f.length / step).roundToInt() + 1)
             private val gap = f.length / (n - 1)
@@ -165,7 +164,7 @@ internal class WallBricks private constructor(val walls: List<Wall>, /** The ope
             }
 
             fun cut(from: Double, to: Double, y0: Double, y1: Double, row: Int, number: Int): Block? {
-                val a = min(min(y1, cap), at(high, from)); val b = min(min(y1, cap), at(high, to))
+                val a = min(y1, at(high, from)); val b = min(y1, at(high, to))
                 val foot = max(y0, min(at(low, from), at(low, to)))
                 if (!a.isFinite() || !b.isFinite() || max(a, b) - foot < LEAST) return null
                 return Block(from, to, foot, y1, max(a, foot + 0.002), max(b, foot + 0.002), row, number)

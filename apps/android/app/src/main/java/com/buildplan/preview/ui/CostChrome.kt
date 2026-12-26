@@ -38,6 +38,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
@@ -258,40 +259,21 @@ fun CostMenu(onAdd: () -> Unit, onClose: () -> Unit) {
     }
 }
 
-/**
- * The notice after a save, an edit or a delete, with "Cofnij"; it leaves by itself. Chrome over chrome, so opaque.
- */
+/** The one thing said over the house about a cost: that it could not be kept, with the way to try again. It stays until then. */
 @Composable
-fun CostNoticeBar(notice: CostNotice, onAction: () -> Unit, onGone: () -> Unit, modifier: Modifier = Modifier) {
-    // K1.5: the time the system asks for a notice with an action (longer with TalkBack or a user's own setting),
-    // never less than our own; read once per notice, so a recomposition does not restart the count.
-    val accessibility = androidx.compose.ui.platform.LocalAccessibilityManager.current
-    val gone by rememberUpdatedState(onGone)
+fun CostTroubleBar(onRetry: () -> Unit, modifier: Modifier = Modifier) {
     val said = LocalTouchSound.current
-    LaunchedEffect(notice) {
-        if (notice !is CostNotice.Deleted) said(if (notice is CostNotice.SaveFailed) Touch.REFUSED else Touch.SAVED)
-        if (notice is CostNotice.SaveFailed) return@LaunchedEffect
-        val ms = accessibility?.calculateRecommendedTimeoutMillis(NOTICE_MS, containsIcons = false, containsText = true, containsControls = true) ?: NOTICE_MS
-        kotlinx.coroutines.delay(maxOf(NOTICE_MS, ms))
-        gone()
-    }
-    val text = when (notice) {
-        is CostNotice.Added -> stringResource(R.string.costs_saved, notice.cost.name)
-        is CostNotice.Updated -> stringResource(R.string.costs_updated, notice.cost.name)
-        is CostNotice.Deleted -> stringResource(R.string.costs_deleted, notice.cost.name)
-        is CostNotice.SaveFailed -> stringResource(R.string.costs_save_failed)
-    }
-    // Fully opaque: over the cost list a row's words showed through the 95 % glass.
+    LaunchedEffect(Unit) { said(Touch.REFUSED) }
     GlassSurface(modifier = modifier, shape = RoundedCornerShape(Radius.tile), tint = Palette.GlassOpaque.copy(alpha = 1f), depth = Depth.panel, liquid = false) {
         Row(
             Modifier.heightIn(min = 56.dp).padding(start = Space.l, end = Space.xs),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Space.s),
         ) {
-            Text(text, style = MaterialTheme.typography.bodyMedium, color = Palette.Ink, maxLines = if (notice is CostNotice.SaveFailed) 5 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            TextButton(onClick = { if (notice !is CostNotice.SaveFailed) said(Touch.UNDO); onAction() }, modifier = Modifier.heightIn(min = Sizes.touch)) {
-                Text(stringResource(if (notice is CostNotice.SaveFailed) R.string.costs_retry else R.string.costs_undo),
-                    color = Palette.Accent, style = MaterialTheme.typography.labelLarge)
+            Text(stringResource(R.string.costs_save_failed), style = MaterialTheme.typography.bodyMedium, color = Palette.Ink, maxLines = 5, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite })
+            TextButton(onClick = onRetry, modifier = Modifier.heightIn(min = Sizes.touch)) {
+                Text(stringResource(R.string.costs_retry), color = Palette.Accent, style = MaterialTheme.typography.labelLarge)
             }
         }
     }
@@ -299,10 +281,3 @@ fun CostNoticeBar(notice: CostNotice, onAction: () -> Unit, onGone: () -> Unit, 
 
 /** How long the counter counts to a new total. */
 private const val COUNT_MS = 650
-
-/**
- * How long a notice stays before it leaves by itself (at least; longer when the system asks). K1.5: 5 s was short for
- * a notice whose one action undoes a delete — a tap that arrives as it leaves lands on the list row beneath it (seen
- * on the emulator, where one input takes about 6 s). 8 s, under Compose's own 10 s for a snackbar with an action.
- */
-private const val NOTICE_MS = 8_000L

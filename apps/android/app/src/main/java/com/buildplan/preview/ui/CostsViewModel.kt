@@ -32,17 +32,11 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** What the last change was, for the notice with "Cofnij". Undo puts the book back as it was before it. */
-sealed interface CostNotice {
-
-    data class Added(val cost: Cost) : CostNotice
-
-    data class Updated(val cost: Cost, val before: Cost) : CostNotice
-
-    data class Deleted(val cost: Cost) : CostNotice
-
-    data object SaveFailed : CostNotice
-}
+/**
+ * What became of the last change. OWNER (1426): a saved, edited or deleted cost is seen in the amount and says nothing over
+ * the house; only a change that could not be kept does.
+ */
+enum class CostNotice { SAVED, SAVE_FAILED }
 
 /** Why the open house's costs are not plain and editable. */
 enum class CostProblem { UNSUPPORTED, CORRUPT, DROPPED, UNREADABLE, NO_BACKUP }
@@ -271,17 +265,15 @@ class CostsViewModel(application: Application) : AndroidViewModel(application) {
         delete(editing.id)
     }
 
-    fun add(cost: Cost) = change(CostNotice.Added(cost)) { it.add(cost) }
+    fun add(cost: Cost) = change { it.add(cost) }
 
     fun update(cost: Cost): Boolean {
-        val before = book?.cost(cost.id) ?: return false
-        return change(CostNotice.Updated(cost, before)) { it.update(cost) }
+        if (book?.cost(cost.id) == null) return false
+        return change { it.update(cost) }
     }
 
     fun delete(id: String) {
-        val b = book ?: return
-        val removed = b.cost(id) ?: return
-        change(CostNotice.Deleted(removed)) { it.delete(id).first }
+        if (book?.cost(id) != null) change { it.delete(id).first }
     }
 
     fun addCategory(label: String): CostCategory.Custom? {
@@ -295,24 +287,11 @@ class CostsViewModel(application: Application) : AndroidViewModel(application) {
         return category
     }
 
-    /** Undo the change [notice] says: the book goes back to what it was before it. */
-    fun undo(notice: CostNotice) {
-        val b = book ?: return
-        if (this.notice !== notice || readOnly || draft != null) return
-        val reverted = when (notice) {
-            is CostNotice.Added -> b.delete(notice.cost.id).first
-            is CostNotice.Updated -> if (b.cost(notice.before.id) != null) b.update(notice.before) else b
-            is CostNotice.Deleted -> if (b.cost(notice.cost.id) == null) b.add(notice.cost) else b
-            is CostNotice.SaveFailed -> return
-        }
-        commit(reverted, null)
-    }
-
     fun consumeNotice(n: CostNotice) {
-        if (notice === n) notice = null
+        if (notice == n) notice = null
     }
 
-    private fun change(n: CostNotice, edit: (CostBook) -> CostBook): Boolean {
+    private fun change(edit: (CostBook) -> CostBook): Boolean {
         val b = book ?: return false
         if (readOnly) return false
         val next = try {
@@ -320,21 +299,21 @@ class CostsViewModel(application: Application) : AndroidViewModel(application) {
         } catch (e: IllegalArgumentException) {
             return false
         }
-        commit(next, n)
+        commit(next, CostNotice.SAVED)
         return true
     }
 
     fun retrySave() {
-        if (notice is CostNotice.SaveFailed && !readOnly) book?.let { commit(it, null) }
+        if (notice == CostNotice.SAVE_FAILED && !readOnly) book?.let { commit(it, null) }
     }
 
     private fun commit(next: CostBook, n: CostNotice?) {
-        if (sample != null) { sample = next; notice = n; return }
+        if (sample != null) { sample = next; return }
         own = next
         notice = null
         viewModelScope.launch {
             val saved = withContext(io) { store.save(next) }
-            if (own === next && sample == null) notice = if (saved is CostSave.Failed) CostNotice.SaveFailed else n
+            if (own === next && sample == null) notice = if (saved is CostSave.Failed) CostNotice.SAVE_FAILED else n
         }
     }
 }

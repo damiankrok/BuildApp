@@ -154,19 +154,16 @@ private fun MonthBars(chronicle: Chronicle, at: Int, says: String, modifier: Mod
     )
 }
 
-/** The ways from the amount: what was spent, how the house grew, or — while there are no bills — how it would look. */
+/** The ways from the amount: what was spent, and how the house grew. */
 @Composable
-internal fun ShelfWays(empty: Boolean, chronicle: Boolean, ways: ShelfWayActions?, modifier: Modifier = Modifier) {
+internal fun ShelfWays(chronicle: Boolean, ways: ShelfWayActions?, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-        if (empty) Way(stringResource(R.string.sample_show), ShellIcons.play, Modifier.weight(1f), ways?.onSample)
-        else {
-            Way(stringResource(R.string.stats_title), ShellIcons.statistics, Modifier.weight(1f), ways?.onStats)
-            if (chronicle) Way(stringResource(R.string.chronicle_title), ShellIcons.stages, Modifier.weight(1f), ways?.onChronicle)
-        }
+        Way(stringResource(R.string.stats_title), ShellIcons.statistics, Modifier.weight(1f), ways?.onStats)
+        if (chronicle) Way(stringResource(R.string.chronicle_title), ShellIcons.stages, Modifier.weight(1f), ways?.onChronicle)
     }
 }
 
-internal class ShelfWayActions(val onStats: () -> Unit, val onChronicle: () -> Unit, val onSample: () -> Unit)
+internal class ShelfWayActions(val onStats: () -> Unit, val onChronicle: () -> Unit)
 
 @Composable
 private fun Way(label: String, icon: ImageVector, modifier: Modifier, onClick: (() -> Unit)?) {

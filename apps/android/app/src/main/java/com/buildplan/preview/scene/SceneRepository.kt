@@ -118,7 +118,7 @@ class BundledScenes(private val read: (name: String) -> String) : SceneSource {
                     SceneLoadResult.Failed("Scene ${entry.key} does not match the index: the build is inconsistent.", SceneLoadProblem.DAMAGED)
                 } else {
                     val shown = entry.toEntry()
-                    SceneLoadResult.Ok(ModelScene.from(bundle, shown.key, shown.title, shown.subtitle))
+                    SceneLoadResult.Ok(com.buildplan.preview.presentation.AtticStory.of(ModelScene.from(bundle, shown.key, shown.title, shown.subtitle)))
                 }
             }
         }
@@ -191,7 +191,7 @@ class SceneRepository(
         val text = try { file.readText() } catch (e: IOException) { return null }
         val bundle = (BundleParser.parse(text) as? BundleResult.Ok)?.bundle ?: return null
         if (Delivered.modelIdOf(bundle) != delivered.modelId) return null
-        return ModelScene.from(bundle, entry.key, entry.title, entry.subtitle, delivered.site)
+        return com.buildplan.preview.presentation.AtticStory.of(ModelScene.from(bundle, entry.key, entry.title, entry.subtitle, delivered.site))
     }
 
     /** The house as it was delivered, whatever was edited since. */

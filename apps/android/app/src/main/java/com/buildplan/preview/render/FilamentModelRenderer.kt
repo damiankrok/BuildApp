@@ -602,6 +602,7 @@ class FilamentModelRenderer(
         rippleRoof = entities.coveredIds.mapNotNull { scene.objectById(it) }.maxByOrNull { it.bounds.size.x * it.bounds.size.z }
         // Nothing of the new house is in the scene yet, and every part of it stands at rest.
         currentState = null
+        gablesOf = null
         visibleNow = emptySet()
         shownNow = emptySet()
         bareNow = emptySet()
@@ -848,6 +849,15 @@ class FilamentModelRenderer(
             syncSurfaces()
             diagnostics.visibleObjects = visible.count { entities.byId[it] != null }
         }
+        // Without its roof a house ends at the ceiling; while it is being built the gables wait for the roof whole.
+        if (gablesOf !== scene) { gablesOf = scene; cutNow.clear(); gables = scene.objects.filter { it.standing != null } }
+        for (o in gables) {
+            val roof = o.standing?.roofId ?: continue
+            val cut = roof !in visible && !state.isIsolating && (state.cutaway || state.construction?.contains(roof) != false)
+            if (cut == (o.id in cutNow)) continue
+            entities.byId[o.id]?.stand(engine, o, cut)
+            if (cut) cutNow += o.id else cutNow -= o.id
+        }
 
         if (visibleChanged || lookChanged || previous.visibility != state.visibility ||
             previous.construction != state.construction || previous.gardenStage != state.gardenStage || previous.isIsolating != state.isIsolating) {
@@ -895,6 +905,11 @@ class FilamentModelRenderer(
     }
 
     private var spending: SpendingRenderer? = null
+
+    /** The walls that go on over the ceiling, and those of them cut at it now ([ObjectEntity.stand]). */
+    private var gables: List<SceneObject> = emptyList()
+    private var gablesOf: ModelScene? = null
+    private val cutNow = HashSet<String>()
 
     /** The statistics standing in the scene, or none (1425). Called once a frame; true when a frame is needed. */
     internal fun setSpending(form: com.buildplan.preview.presentation.SpendingForm?): Boolean {
@@ -1868,6 +1883,7 @@ class FilamentModelRenderer(
         roofBuildsNow = emptyMap()
         wallsNow = com.buildplan.preview.presentation.WallBricks.Frame.REST
         assembliesNow = emptyMap()
+        gablesOf = null
         currentState = null
     }
 
@@ -2024,6 +2040,20 @@ class ObjectEntity internal constructor(
     private val drawn = (listOfNotNull(opaque, translucent) + moving + riders).toMutableList()
     val surfaces: List<Int> get() = drawn
     internal fun addFacade(entity: Int) { drawn.add(entity) }
+
+    /** Draw all of it, or without its roof only what stands under the ceiling: another run of the same vertices. */
+    internal fun stand(engine: Engine, obj: SceneObject, cut: Boolean) {
+        val s = obj.standing ?: return
+        val rm = engine.renderableManager
+        for ((i, p) in obj.parts.withIndex()) {
+            val e = movingRenderableOf?.get(i) ?: 0
+            val slot = if (e != 0) movingSlots?.get(i) ?: -1 else slots[i]
+            val entity = if (e != 0) e else (if (p.part.isTranslucent) translucent else opaque) ?: continue
+            if (slot < 0) continue
+            rm.setGeometryAt(rm.getInstance(entity), slot, RenderableManager.PrimitiveType.TRIANGLES, mesh.of.vertices, mesh.of.indices,
+                if (cut) s.first[i] else p.first, if (cut) s.count[i] else p.count)
+        }
+    }
 
     /** Per part, the translucent instance a see-through look binds in place of the opaque one. */
     private val seeThrough = arrayOfNulls<MaterialInstance>(instances.size)

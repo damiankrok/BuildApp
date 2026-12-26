@@ -180,11 +180,20 @@ private fun Looking(house: HousePhotos, list: List<HousePhoto>, current: HousePh
     val openings = remember(face, current.frame) { face?.openings.orEmpty() }
     fun read(at: Spot): PhotoReading? = ruler?.read(at, if (current.frame?.stale(face) == true) emptyList() else openings, current.lines)
     val reading = remember(spot, ruler, openings, current.lines) { spot?.let(::read) }
+    var deleting by remember { mutableStateOf<String?>(null) }
+    deleting?.let { id ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { deleting = null }, containerColor = Palette.Sheet,
+            title = { Text(stringResource(R.string.photo_delete_ask), color = Palette.Ink) },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { deleting = null; photos.delete(id) }) { Text(stringResource(R.string.photo_delete), color = Palette.Error) } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.photo_cancel), color = Palette.Accent) } },
+        )
+    }
     PhotoStageLayout(
         head = {
             val count = if (list.size > 1) stringResource(R.string.photo_nth, index + 1, list.size) else null
             PhotoHead(house.titleOf(current), listOfNotNull(photoWhen(current), count).joinToString(" · "), stringResource(R.string.photo_close), photos::close) {
-                if (!photos.readOnly) IconButton(onClick = { photos.delete(current.id) }, modifier = Modifier.size(Sizes.touch)) {
+                if (!photos.readOnly) IconButton(onClick = { deleting = current.id }, modifier = Modifier.size(Sizes.touch)) {
                     Icon(CostIcons.trash, stringResource(R.string.photo_delete), tint = Palette.InkMuted, modifier = Modifier.size(Sizes.icon))
                 }
             }

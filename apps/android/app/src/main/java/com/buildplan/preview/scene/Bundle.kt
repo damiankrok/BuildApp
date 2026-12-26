@@ -99,7 +99,12 @@ class BundleMotion(
     val alternate: BundleAlternate? = null,
     /** v3.58.0: this piece is a handle's lever, turned about its own line before its group opens. */
     val lever: BundleLever? = null,
+    /** A linkage this app builds itself (`presentation.AtticStair`), render frame; no bundle states one. */
+    @kotlinx.serialization.Transient val chain: List<ChainLink>? = null,
 )
+
+/** One hinge of a linkage: [degrees] about [axis] through [at], turned while the opening goes from [from] to [to]; each hinge rides the ones before it. */
+class ChainLink(val at: com.buildplan.preview.math.Vec3, val axis: com.buildplan.preview.math.Vec3, val degrees: Double, val from: Float, val to: Float)
 
 /** A handle's lever: about the line through [origin] along [axis] by [degrees]; [returns]: sprung, let go once the leaf is on its way. */
 @Serializable

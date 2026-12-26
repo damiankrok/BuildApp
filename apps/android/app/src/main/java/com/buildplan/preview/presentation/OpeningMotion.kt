@@ -85,6 +85,12 @@ class OpeningMotion private constructor(val groups: List<Group>) {
                 val a = ModelFrame.point(r.axis)
                 return rotation(o.x, o.y, o.z, a.x, a.y, a.z, -Math.toRadians(r.degrees) * k)
             }
+            motion.chain?.let { links ->
+                var m = IDENTITY.copyOf()
+                for (l in links) m = times(m, rotation(l.at.x, l.at.y, l.at.z, l.axis.x, l.axis.y, l.axis.z,
+                    Math.toRadians(l.degrees) * smooth(((k - l.from) / (l.to - l.from)).coerceIn(0.0, 1.0))))
+                return m
+            }
             motion.translate?.let { m ->
                 // First the step out of the pane's plane (over its fixed neighbour, not through it), then the glide.
                 val step = (k / STEP_SHARE).coerceAtMost(1.0)
@@ -139,7 +145,7 @@ class OpeningMotion private constructor(val groups: List<Group>) {
             val levers = sortedMapOf<Int, MutableList<Pair<Int, com.buildplan.preview.scene.BundleLever>>>()
             for ((i, part) in obj.parts.withIndex()) {
                 val m = part.motion ?: continue
-                if (m.rotate == null && m.translate == null && m.fold == null && m.track == null) continue
+                if (m.rotate == null && m.translate == null && m.fold == null && m.track == null && m.chain == null) continue
                 val entry = byGroup.getOrPut(m.group) { m to mutableListOf() }
                 val lever = m.lever
                 if (lever != null) levers.getOrPut(m.group) { mutableListOf() }.add(i to lever) else entry.second.add(i)
@@ -202,6 +208,11 @@ class OpeningMotion private constructor(val groups: List<Group>) {
                 r02, r12, r22, 0.0,
                 tx, ty, tz, 1.0,
             )
+        }
+
+        private fun times(a: FloatArray, b: FloatArray): FloatArray = FloatArray(16) { i ->
+            val c = i / 4; val r = i % 4
+            a[r] * b[c * 4] + a[r + 4] * b[c * 4 + 1] + a[r + 8] * b[c * 4 + 2] + a[r + 12] * b[c * 4 + 3]
         }
 
         private fun translation(x: Double, y: Double, z: Double): FloatArray = column(

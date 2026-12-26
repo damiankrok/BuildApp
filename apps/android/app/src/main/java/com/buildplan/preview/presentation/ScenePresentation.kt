@@ -74,8 +74,7 @@ class ScenePresentation private constructor(
             val staging = aside {
                 val stagePlan = StagePlan(scene)
                 val slabs = scene.objects.mapNotNull { o -> RoofSlab.of(o, scene, stagePlan.walls)?.let { o.id to it } }.toMap()
-                val caps = RoofSlab.caps(scene, slabs.values.toList(), stagePlan.walls)
-                Triple(stagePlan, WallBricks.of(scene, stagePlan, caps), FloorCast.all(scene) + FloorCast.underRoofs(slabs))
+                Triple(stagePlan, WallBricks.of(scene, stagePlan), FloorCast.all(scene) + FloorCast.underRoofs(slabs))
             }
             val lighting = aside {
                 val lamps = RoomLight.candidates(scene)

@@ -63,6 +63,9 @@ internal class RoofSlab private constructor(private val cells: List<Cell>, val f
     val levelArea: Double get() = cells.filter { it.flatTop }.sumOf { area(it.ring) }
     val area: Double get() = cells.sumOf { area(it.ring) }
 
+    /** Whether the ceiling over a point is level and whole. */
+    fun level(x: Double, z: Double): Boolean = cells.any { it.flatTop && it.flatLow && it.inside(x, z) }
+
     /** The concrete seen from above. */
     fun upper(): BuildSite.Mesh = BuildSite.Builder().also { b -> for (c in cells) fan(b, c, up = true) { x, z -> top(c, x, z) } }.build()!!
 
@@ -154,7 +157,7 @@ internal class RoofSlab private constructor(private val cells: List<Cell>, val f
             val heads = scene.objects.filter { o -> o.kind == "opening" && o.levelId in level && o.bounds.max.y > floor + ROOM - 0.05 && o.bounds.center.let { c -> gables.any { c.x in it.min.x..it.max.x && c.z in it.min.z..it.max.z } } }.map { it.bounds.max.y }.filter { it < ridge }
             val ceiling = max(floor + ROOM, (heads.maxOrNull() ?: 0.0) + 0.05)
             val level0 = if (ridge - ceiling - THICK < ATTIC) Double.POSITIVE_INFINITY else ceiling
-            val holes = scene.objects.filter { it.hasGeometry && (it.kind == "roofOpening" || it.kind == "rooflight" || it.kind == "chimney") && it.bounds.max.y > floor + 0.9 }
+            val holes = scene.objects.filter { it.hasGeometry && (it.kind == "roofOpening" || it.kind == "rooflight" || it.kind == "chimney" || it.kind == AtticStory.STAIR) && it.bounds.max.y > floor + 0.9 }
                 .map { o -> o.bounds.let { Rect(it.min.x - 0.02, it.max.x + 0.02, it.min.z - 0.02, it.max.z + 0.02) } }
             val cells = ArrayList<Cell>()
             for ((ring, s) in under) {
@@ -181,12 +184,6 @@ internal class RoofSlab private constructor(private val cells: List<Cell>, val f
             }
             return cells.takeIf { it.isNotEmpty() }?.let { RoofSlab(it, floor, level0, holes) }?.takeIf { it.area > 4.0 }
         }
-
-        /** The height at which walls inside the house stop under the level part, by the wall's id. */
-        fun caps(scene: ModelScene, slabs: List<RoofSlab>, frames: Map<String, WallFrame>): Map<String, Double> = slabs.filter { !it.ceiling.isInfinite() }.flatMap { s ->
-            scene.objects.filter { it.kind == "wall" && it.hasGeometry && frames[it.id]?.exterior == false && it.bounds.min.y > s.floor - 0.1 && it.bounds.max.y > s.ceiling + 0.05 && (0..4).any { k -> val x = it.bounds.min.x + it.bounds.size.x * k / 4; val z = it.bounds.min.z + it.bounds.size.z * k / 4; s.cells.any { c -> c.inside(x, z) } } }
-                .map { it.id to s.ceiling + 0.05 }
-        }.toMap()
 
         private class Slope(val a: Double, val b: Double, val c: Double) { fun at(p: P) = a * p.x + b * p.z + c }
 

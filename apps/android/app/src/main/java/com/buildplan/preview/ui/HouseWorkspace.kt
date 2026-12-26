@@ -158,6 +158,8 @@ private fun HouseWorkspaceContent(
     // Keep the same loader until the saved construction state is known. A finished house must
     // never flash before a foundation-only record, even on a slow filesystem.
     val waitingForProgress = model.screen is ScreenState.Ready && (progress.session?.scene !== model.scene || !costs.settled)
+    // OWNER (1426): with no cost yet there is no list to show; the amount opens the statistics, and they offer an example.
+    fun openCosts() { if (costs.readOnly || costs.book?.costs?.isEmpty() == false) costListOpen = true else houseAsked = StatisticsFocus() }
     val costsShown = costs.enabled && model.screen is ScreenState.Ready && !waitingForProgress
     // The "+" glass the entry card grows out of.
     val costCard = remember { CostCardLink() }
@@ -185,7 +187,7 @@ private fun HouseWorkspaceContent(
         costs = costs,
         costsShown = costsShown,
         costsOverlay = costListOpen || costs.draft != null || costCard.alive,
-        onOpenCostList = { costListOpen = true },
+        onOpenCostList = ::openCosts,
         houseAsked = houseAsked,
         onHouseShown = { houseAsked = null },
         onAddCost = {
@@ -196,10 +198,12 @@ private fun HouseWorkspaceContent(
         },
         costCard = costCard,
     )
+    // The last cost is gone: so is its list.
+    LaunchedEffect(costListOpen, costs.book?.costs?.isEmpty()) { if (costListOpen && !costs.readOnly && costs.book?.costs?.isEmpty() == true) costListOpen = false }
     LaunchedEffect(sheet) {
         if (sheet == Sheet.COSTS) {
             onCloseSheet()
-            if (costsShown) costListOpen = true
+            if (costsShown) openCosts()
         }
     }
     val brightScene = model.viewer.presentation != PresentationMode.DUSK &&
@@ -216,25 +220,17 @@ private fun HouseWorkspaceContent(
             if (costListOpen) CostBoardSheet(costs, onAdd = { costs.startNew(it) }, onEdit = { costs.startEdit(it) }, onRepeat = { costs.startRepeat(it) },
                 onHouse = { costListOpen = false; houseAsked = it }, onDismiss = { costListOpen = false })
             CostCardHost(costs, costCard, overHouse = !costListOpen)
-            costs.notice?.takeIf { costs.draft == null && !costCard.alive }?.let { n ->
-                androidx.compose.runtime.key(n) {
-                    CostNoticeBar(
-                        notice = n,
-                        onAction = { if (n is CostNotice.SaveFailed) costs.retrySave() else costs.undo(n) },
-                        onGone = { costs.consumeNotice(n) },
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
-                            .padding(horizontal = Space.m)
-                            // K1.7: the notice stands in the "+" tile's row but ends before its column (the tile sits
-                            // at the end, just above the dock): a late tap on "Cofnij" can no longer open the menu.
-                            .padding(end = if (costListOpen) 0.dp else Sizes.tile + Space.s)
-                            .padding(bottom = Space.m + Sizes.tile + Space.s)
-                            .widthIn(max = PANEL_MAX_WIDTH)
-                            .fillMaxWidth(),
-                    )
-                }
-            }
+            val said = LocalTouchSound.current
+            LaunchedEffect(costs.notice) { if (costs.notice == CostNotice.SAVED) { said(Touch.SAVED); costs.consumeNotice(CostNotice.SAVED) } }
+            if (costs.notice == CostNotice.SAVE_FAILED && costs.draft == null && !costCard.alive) CostTroubleBar(
+                onRetry = costs::retrySave,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
+                    .padding(horizontal = Space.m).padding(top = Sizes.touch + Space.xl)
+                    .widthIn(max = PANEL_MAX_WIDTH)
+                    .fillMaxWidth(),
+            )
         }
         androidx.compose.runtime.key(model.loadCycle) {
             HouseLoaderHost(loading = model.screen is ScreenState.Loading || waitingForProgress ||
@@ -501,7 +497,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         // Of the rest, not of the drag: the house moves over once, when the finger has let go. The looks and the stages
         // stand in the same room, so it holds still between them and while scrubbing.
         val shelfHeight = if (chronicle != null) chronicleHeight(windowDensity.fontScale)
-            else ShelfFootprint.of(stop, statisticsBook != null, view?.nowBuild != null, windowDensity.fontScale, ways = !context.costs.readOnly).dp
+            else ShelfFootprint.of(stop, statisticsBook != null, view?.nowBuild != null, windowDensity.fontScale, ways = !context.costs.readOnly && statisticsBook?.costs?.isNotEmpty() == true).dp
         val dockInset = (chromeBottom + with(windowDensity) { (shelfHeight + Space.m).toPx() }).roundToInt()
         // On its side the dock and its panels are a column at the start: the house is framed beside it, at rest and
         // with a panel open alike — the column's right edge from the window's, in the viewport's own pixels.
@@ -755,7 +751,6 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
                     ways = ShelfWayActions(
                         onStats = { foldShelf(); model.clearSelection(); focusStatistics(StatisticsFocus()) },
                         onChronicle = { foldShelf(); model.clearSelection(); chronicleOpen = true },
-                        onSample = { foldShelf(); startSample() },
                     ),
                     chronicle = months != null,
                 )

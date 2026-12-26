@@ -135,7 +135,7 @@ internal object StoreyCut {
     private const val ABOVE_CEILING_M = 1.2
     /** The ceiling of the highest storey, whose own height no level above states. */
     private const val TOP_STOREY_M = 2.7
-    private val STANDS = setOf("wall", "opening", "door", "window", "stair", "slab", "room")
+    private val STANDS = setOf("wall", "opening", "door", "window", "stair", "slab", "room", com.buildplan.preview.presentation.AtticStory.STAIR)
 
     /**
      * The roof over the storey, every storey above it, and what rises through its ceiling (a chimney, a gable's

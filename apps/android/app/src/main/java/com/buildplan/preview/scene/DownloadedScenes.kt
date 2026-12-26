@@ -259,7 +259,7 @@ class DownloadedScenes(
                 if (parsed.bundle.contentHash != entry.sceneContentHash) {
                     SceneLoadResult.Failed("The downloaded analysis ${entry.label} does not match its index entry. Delete it and analyze the link again.", SceneLoadProblem.DAMAGED)
                 } else {
-                    SceneLoadResult.Ok(ModelScene.from(parsed.bundle, entry.key, entry.title.ifBlank { entry.label }, entry.subtitle))
+                    SceneLoadResult.Ok(com.buildplan.preview.presentation.AtticStory.of(ModelScene.from(parsed.bundle, entry.key, entry.title.ifBlank { entry.label }, entry.subtitle)))
                 }
         }
     }

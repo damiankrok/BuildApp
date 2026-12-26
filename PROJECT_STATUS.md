@@ -12,6 +12,9 @@
 
 ## Current summary (read first)
 
+- **Android 1426**. Bez powiadomień o kosztach i zdjęciach; pusta księga otwiera statystyki zamiast czarnego panelu. Ściany kończą się na stropie pod dachem, a na poddasze prowadzą otwierane schody składane.
+  [Poddasze i powiadomienia](stage-reports/MARCOWKI_ANDROID_1426_PODDASZE.md).
+
 - **Android 1425**. Stropy lane: między kondygnacjami i pod dachem (skosy i płaski środek ze strychem nad nim), ze stemplami, deskami i zbrojeniem. Statystyki jako bryły na trawniku i w pokojach, widoczny przycisk, przykładowa budowa bez zapisu i „Jak rósł dom” po miesiącach.
   [Stropy i statystyki](stage-reports/MARCOWKI_ANDROID_1425_STROP_STATYSTYKI.md).
 

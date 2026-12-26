@@ -196,7 +196,6 @@ internal class BuildStages(private val engine: Engine, private val scene: Scene,
             val surface = model.plan.of(obj, part) ?: return@mapIndexedNotNull null
             val level = map?.levels?.indexOf(obj.levelId)?.coerceAtLeast(0) ?: 0
             Bound(entity, i, part, surface, level, instance(surface.kind.code, surface.frame, 0.0).also { m ->
-                model.bricks.caps[obj.id]?.let { m.setParameter("top", it.toFloat()) }
                 if (map != null) {
                     m.setParameter("plan", map.originX.toFloat(), map.originZ.toFloat(), (1 / map.width).toFloat(), (1 / map.depth).toFloat())
                     m.setParameter("storey", level.toFloat(), 1f / map.levels.size)
@@ -211,7 +210,6 @@ internal class BuildStages(private val engine: Engine, private val scene: Scene,
         m.setParameter("kind", kind)
         m.setParameter("risen", COVERED)
         m.setParameter("laid", 0f)
-        m.setParameter("top", COVERED)
         m.setParameter("baseColor", 0.6f, 0.6f, 0.6f, 1f)
         m.setParameter("roughness", 0.9f)
         m.setParameter("reflectance", 0.35f)

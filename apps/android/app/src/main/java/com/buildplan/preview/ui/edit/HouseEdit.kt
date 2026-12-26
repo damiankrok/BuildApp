@@ -34,11 +34,11 @@ internal class HouseEdit(editor: HouseEditor, scope: CoroutineScope, private val
             is PickOutcome.Hit -> outcome.objectId
             is PickOutcome.Light -> outcome.objectId
             else -> null
-        }
+        }?.takeIf { it != com.buildplan.preview.presentation.AtticStory.STAIR_ID }
         val at = Offset(x, y)
         val ray = ray(x, y)
         val projection = model.statisticsProjection(model.viewportWidthPx, model.viewportHeightPx)
-        val shown = model.viewer.visibleObjectIds(scene).mapNotNull { scene.objectById(it) }
+        val shown = model.viewer.visibleObjectIds(scene).mapNotNull { scene.objectById(it) }.filter { it.kind != com.buildplan.preview.presentation.AtticStory.STAIR }
         val ids = EditPick.candidates(at, picked, scene, shown, ray, { boxOf(it, projection) }, near) { o -> EditPick.beside(o, at, near, shown) { ray(it.x, it.y) } }
         val place = session.page as? EditPage.Place
         if (place != null) {

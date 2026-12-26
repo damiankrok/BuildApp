@@ -236,7 +236,7 @@ internal fun HouseStatistics(
         StatisticsGlass(link, frame, face = {
             Column {
                 AmountFace(stats.spending().total, !editable && onSample != null, null, null)
-                ShelfWays(empty = book.costs.isEmpty(), chronicle = onChronicle != null, ways = null, Modifier.padding(start = Space.m, end = Space.m, bottom = Space.xs))
+                if (book.costs.isNotEmpty()) ShelfWays(chronicle = onChronicle != null, ways = null, Modifier.padding(start = Space.m, end = Space.m, bottom = Space.xs))
             }
         }) {
             Column(Modifier.fillMaxSize().padding(top = Space.xs)) {
@@ -286,8 +286,12 @@ internal fun HouseStatistics(
                         BreakdownSwitch(page.group, byPlace, { selectedGroup = it }, Modifier.fillMaxWidth().padding(horizontal = Space.l))
                         if (own.isEmpty()) Column(Modifier.fillMaxWidth().padding(horizontal = Space.l)) {
                             PanelNote(stringResource(R.string.stats_empty))
-                            if (book.costs.isEmpty() && onSample != null) TextButton(onClick = onSample) {
-                                Text(stringResource(R.string.sample_show), color = glassAccent())
+                            if (book.costs.isEmpty() && onSample != null) Row(
+                                Modifier.height(Sizes.touch).background(glassFill(), CircleShape).clearClick(action = onSample).padding(horizontal = Space.l),
+                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s),
+                            ) {
+                                Icon(ShellIcons.play, null, tint = glassAccent(), modifier = Modifier.size(Sizes.iconSmall))
+                                Text(stringResource(R.string.sample_show), color = glassInk(), style = MaterialTheme.typography.labelLarge)
                             }
                         } else SpendingLedger(
                             own, pieSlices(own, part.total), part.total, expanded, ::openSlice, ::openLine,
@@ -297,7 +301,6 @@ internal fun HouseStatistics(
                                 FootWay(stringResource(R.string.stats_all_entries)) { filter = null; entries = true }
                                 if (page.focus.whole && onChronicle != null) FootWay(stringResource(R.string.chronicle_title), onChronicle)
                                 if (page.focus.whole) Milestones(part)
-                                if (page.focus.whole && onSample != null) FootWay(stringResource(R.string.sample_show), onSample)
                             }
                         }
                     }

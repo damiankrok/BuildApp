@@ -152,8 +152,6 @@ internal fun CostBoardSheet(
                 BoardTrouble(costs.problem)
                 if (empty) {
                     Text(stringResource(R.string.costs_list_empty), Modifier.padding(horizontal = Space.l, vertical = Space.s), style = MaterialTheme.typography.bodyMedium, color = Palette.InkMuted)
-                    if (!costs.readOnly) InkButton(stringResource(R.string.costs_menu_add), onClick = { onAdd(null) }, icon = CostIcons.plus,
-                        modifier = Modifier.padding(horizontal = Space.l).padding(bottom = Space.xl))
                     return@Column
                 }
                 Row(Modifier.fillMaxWidth().padding(horizontal = Space.m).padding(top = Space.s), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {

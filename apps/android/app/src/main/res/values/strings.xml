@@ -145,6 +145,8 @@
     <string name="el_roof_gable">Dach dwuspadowy</string>
     <string name="el_roof_composite">Dach złożony</string>
     <string name="el_stair">Schody</string>
+    <string name="el_attic_stair">Schody składane na poddasze</string>
+    <string name="photo_delete_ask">Usunąć to zdjęcie?</string>
     <string name="el_roof_plane">Połać dachu</string>
     <string name="el_wall_panel">Ścianka</string>
     <string name="el_dormer_cheek">Ścianka lukarny</string>
@@ -1004,10 +1006,6 @@
     <string name="costs_save">Zapisz</string>
     <string name="costs_cancel">Anuluj</string>
     <string name="costs_delete">Usuń</string>
-    <string name="costs_saved">Zapisano: %1$s</string>
-    <string name="costs_updated">Zmieniono: %1$s</string>
-    <string name="costs_deleted">Usunięto: %1$s</string>
-    <string name="costs_undo">Cofnij</string>
     <string name="costs_save_failed">Nie zapisano zmian. Ponów przed wyjściem.</string>
     <string name="costs_list_empty">Brak kosztów.</string>
     <string name="costs_list_minor">drobne</string>
@@ -1035,7 +1033,7 @@
     <string name="stats_per_m2">%1$s zł/m²</string>
     <string name="stats_rooms_assigned">Na pokoje przypisano %1$s. Im wyższa bryła, tym droższy metr.</string>
     <string name="stats_all_entries">Wszystkie wpisy</string>
-    <string name="sample_show">Zobacz na przykładzie</string>
+    <string name="sample_show">Pokaż na przykładzie</string>
     <string name="sample_strip">Przykład – to nie są Twoje koszty</string>
     <string name="sample_end">Zakończ</string>
     <string name="chronicle_title">Jak rósł dom</string>
@@ -1340,7 +1338,6 @@
     <string name="photo_move">Przenieś</string>
     <string name="photo_moving">Przytrzymaj na domu ścianę albo inny element, na którym ma wisieć zdjęcie.</string>
     <string name="photo_hang_here">Powieś tu zdjęcie</string>
-    <string name="photo_hung">Zdjęcie wisi w nowym miejscu.</string>
     <string name="photo_done">Gotowe</string>
     <string name="photo_save">Zapisz</string>
     <string name="photo_cancel">Anuluj</string>
@@ -1450,11 +1447,6 @@
     <string name="photo_none">Nie ma jeszcze zdjęć. Przytrzymaj na domu ścianę i zrób jej zdjęcie, póki widać przewody i rury.</string>
     <string name="photo_adding_one">Dodaję zdjęcie…</string>
     <string name="photo_adding">Dodaję zdjęcie %1$d z %2$d…</string>
-    <plurals name="photo_added">
-        <item quantity="one">Dodano zdjęcie.</item><item quantity="few">Dodano %1$d zdjęcia.</item>
-        <item quantity="many">Dodano %1$d zdjęć.</item><item quantity="other">Dodano %1$d zdjęcia.</item>
-    </plurals>
-    <string name="photo_deleted">Zdjęcie usunięte.</string>
     <string name="photo_full">Na telefonie brakuje miejsca. Zdjęcie nie zostało dodane. Zwolnij trochę pamięci i spróbuj jeszcze raz.</string>
     <plurals name="photo_not_a_picture">
         <item quantity="one">Tego pliku nie da się otworzyć jako zdjęcia.</item><item quantity="few">%1$d plików nie da się otworzyć jako zdjęć.</item>

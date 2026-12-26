@@ -61,6 +61,7 @@ object ElementWords {
         "railing" -> R.string.el_railing
         "roof" -> R.string.el_roof
         "stair" -> R.string.el_stair
+        com.buildplan.preview.presentation.AtticStory.STAIR -> R.string.el_attic_stair
         "terrace" -> R.string.el_terrace
         "roofPlane" -> R.string.el_roof_plane
         "wallPanel" -> R.string.el_wall_panel
