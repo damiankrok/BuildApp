@@ -24,3 +24,4 @@ OWNER (z trzema zrzutami): powiadomienia mają zniknąć, bo zasłaniają inne p
 
 ## Sprawdzenie
 - Testy Androida: 1273, bez błędów; lint bez błędów. Nowe: `AtticStoryTest` (osiem domów).
+- Obejrzane w aplikacji na emulatorze: pusta księga → statystyki z przykładem, poddasze i „Bez dachu” ze ścianami do stropu, otwarte schody.
