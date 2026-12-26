@@ -225,16 +225,19 @@ internal object ShelfFootprint {
     /** The looks' row: its picture, one line of words and the space round them. The stages stand in the same room. */
     fun below(fontScale: Float): Float = LOOK_FIXED_DP + LOOK_LINE_SP * fontScale
 
-    fun of(stop: ShelfStop, hasCosts: Boolean, stateLine: Boolean, fontScale: Float): Float {
+    fun of(stop: ShelfStop, hasCosts: Boolean, stateLine: Boolean, fontScale: Float, ways: Boolean = false): Float {
         val cost = when {
             !hasCosts || stop == ShelfStop.HANDLE -> HANDLE_DP
             stateLine -> 138f + COST_GROWS_DP * (fontScale - 1f).coerceAtLeast(0f)
             else -> 90f + COST_GROWS_DP * (fontScale - 1f).coerceAtLeast(0f)
         }
-        return if (stop.open) cost + below(fontScale) else cost
+        val row = if (ways && hasCosts && stop != ShelfStop.HANDLE) WAYS_DP else 0f
+        return cost + row + if (stop.open) below(fontScale) else 0f
     }
 
     private const val HANDLE_DP = 48f
+    /** "Statystyki" and "Jak rósł dom" under the amount. */
+    private const val WAYS_DP = 52f
     private const val COST_GROWS_DP = 40f
     const val LOOK_FIXED_DP = 92f
     const val LOOK_LINE_SP = 16f

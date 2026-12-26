@@ -149,8 +149,8 @@ class BuildStateTest {
         assertNull(frame.visible); assertNull(frame.build); assertTrue(frame.showGarden)
         val done = Stage.entries.fold(ConstructionProgressState.starter(HouseId("h"), 0)) { s, k -> (s.markDone("stage-${k.key}", 1) as ProgressEdit.Applied).state }
         assertNull(ConstructionTimeline(projection).frame(TimelineCursor.Now, done).visible)
-        // a look back at each stage holds what it always held
+        // a look back at each stage holds what it always held, but for the walls on a poured floor, which come after it
         for (k in Stage.entries.filter { it < Stage.GARDEN })
-            assertEquals("$k", projection.visibleIds(ConstructionView.AtStage(k)), projection.standing(BuildState.of(BuildEvidence.through(k))!!))
+            assertEquals("$k", projection.visibleIds(ConstructionView.AtStage(k))?.minus(if (k < Stage.ROOF) projection.overFloor else emptySet()), projection.standing(BuildState.of(BuildEvidence.through(k))!!))
     }
 }

@@ -105,6 +105,8 @@ internal fun buildWords(state: BuildState): String {
             BuildPhase.BASE_SLAB -> R.string.build_slab
             BuildPhase.WALLS -> R.string.build_walls
             BuildPhase.FLOOR_SLAB -> R.string.build_floor
+            BuildPhase.UPPER_WALLS -> R.string.build_upper_walls
+            BuildPhase.ROOF_SLAB -> R.string.build_roof_slab
             BuildPhase.ROOF -> R.string.build_roof
             BuildPhase.JOINERY -> R.string.build_joinery
         })

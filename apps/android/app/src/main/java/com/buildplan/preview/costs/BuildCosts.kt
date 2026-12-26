@@ -18,20 +18,28 @@ import com.buildplan.preview.progress.RoomFinish
  * work of its category is done. Accessories ("drobne") prove nothing: a bucket is not a wall.
  */
 internal object BuildCosts {
-    fun evidence(book: CostBook, choices: CostTargetChoices): BuildEvidence = book.costs
+    fun evidence(book: CostBook, choices: CostTargetChoices): BuildEvidence = evidence(book.costs, choices)
+
+    fun evidence(costs: List<Cost>, choices: CostTargetChoices): BuildEvidence = costs
         .sortedWith(compareBy({ it.date }, { it.createdAtEpochMs }))
-        .fold(BuildEvidence.NONE) { sum, cost -> sum + evidence(cost, choices) }
+        .fold(BuildEvidence.NONE) { sum, cost ->
+            val next = evidence(cost, choices)
+            // Walls paid for once the floor lies are the walls on it.
+            sum + if (next.structure == BuildPhase.WALLS && (sum.structure ?: BuildPhase.SITE) >= BuildPhase.FLOOR_SLAB) BuildEvidence(BuildPhase.UPPER_WALLS) else next
+        }
 
     fun evidence(cost: Cost, choices: CostTargetChoices): BuildEvidence {
         if (cost.minor) return BuildEvidence.NONE
         val name = Words(cost.name)
+        // Paid ahead: the money is gone, the work is not done.
+        if (name.has("zaliczk", "zadatek", "zadatk", "przedplat")) return BuildEvidence.NONE
         return when (cost.categoryKey) {
             "formalities_design" -> BuildEvidence.NONE
             "site_garden" -> garden(name)
             "site_utilities" -> BuildEvidence(BuildPhase.SITE)
             "groundworks_foundations" -> BuildEvidence(groundworks(name))
-            "walls" -> BuildEvidence(if (name.has("fundament")) BuildPhase.FOUNDATION_WALLS else BuildPhase.WALLS)
-            "floor_slab" -> BuildEvidence(BuildPhase.FLOOR_SLAB)
+            "walls" -> BuildEvidence(if (name.has("fundament")) BuildPhase.FOUNDATION_WALLS else if (name.has("poddasz", "pietr", "szczyt", "kolank") || upstairs(cost, choices)) BuildPhase.UPPER_WALLS else BuildPhase.WALLS)
+            "floor_slab" -> BuildEvidence(if (name.has("dach", "poddasz", "skos", "stropodach", "strych")) BuildPhase.ROOF_SLAB else BuildPhase.FLOOR_SLAB)
             "roof" -> BuildEvidence(BuildPhase.ROOF)
             "windows_doors_gate" -> BuildEvidence(BuildPhase.JOINERY)
             // A connection to the street is dug beside the house and says nothing about the house.
@@ -48,6 +56,12 @@ internal object BuildCosts {
             // The garage's fittings, tools, transport and the owner's own categories: only the stage chosen for them speaks.
             else -> cost.stage?.let { stageOf(it, cost, choices) } ?: BuildEvidence.NONE
         }
+    }
+
+    private fun upstairs(cost: Cost, choices: CostTargetChoices): Boolean {
+        val key = (cost.target as? CostTarget.Storey)?.storeyKey ?: return false
+        val level = choices.plan.storeyOf(key)?.levelIndex ?: return false
+        return level > choices.plan.storeys.minOf { it.levelIndex }
     }
 
     private fun stageOf(stage: ConstructionStageKey, cost: Cost, choices: CostTargetChoices): BuildEvidence = when (stage) {

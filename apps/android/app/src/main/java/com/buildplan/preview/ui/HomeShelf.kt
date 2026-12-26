@@ -76,7 +76,9 @@ internal fun HomeShelf(
     total: Money?, readOnly: Boolean, card: CostCardLink, progress: ProgressViewModel,
     chosen: PresentationMode, onLook: (PresentationMode) -> Unit,
     stop: ShelfStop, onStop: (ShelfStop) -> Unit, modifier: Modifier,
-    statistics: StatisticsLink, onList: () -> Unit, onAdd: () -> Unit, onStats: () -> Unit,
+    statistics: StatisticsLink, onList: () -> Unit, onAdd: () -> Unit,
+    /** The ways under the amount; [chronicle]: there are months enough to look back on. */
+    ways: ShelfWayActions, chronicle: Boolean,
 ) {
     val policy = LocalMotionPolicy.current
     val rests = remember(total == null) { ShelfStop.rests(total != null) }
@@ -121,7 +123,8 @@ internal fun HomeShelf(
             Layout(contents = listOf(
                 {
                     if (total != null) Column(Modifier.fillMaxWidth()) {
-                        AmountFace(total, readOnly, statistics, AmountActions(card, onList, onAdd, onStats))
+                        AmountFace(total, readOnly, statistics, AmountActions(card, onList, onAdd, if (total.isZero) null else ways.onStats))
+                        if (!readOnly) ShelfWays(total.isZero, chronicle, ways, Modifier.padding(start = Space.m, end = Space.m, bottom = Space.xs))
                         BuildStateLine(progress, Modifier.padding(start = Space.m, end = Space.m, bottom = Space.xs))
                     } else Box(Modifier.fillMaxWidth().height(16.dp)) // The handle's own strip.
                 },
@@ -216,7 +219,7 @@ private val SHELF_SHAPE = RoundedCornerShape(28.dp)
 /** How far the finger goes from the looks to the stages: their heights hardly differ, so the way is given. */
 private val MORPH_TRAVEL = 96.dp
 
-internal class AmountActions(val card: CostCardLink, val onList: () -> Unit, val onAdd: () -> Unit, val onStats: () -> Unit)
+internal class AmountActions(val card: CostCardLink, val onList: () -> Unit, val onAdd: () -> Unit, val onStats: (() -> Unit)?)
 
 /** How large the total is written, on the shelf and in the panel alike: its glass travels, the figure keeps its size. */
 internal fun totalSize(text: String) = if (text.length > 13) 20.sp else 26.sp
@@ -241,7 +244,7 @@ internal fun AmountFace(total: Money, readOnly: Boolean, statistics: StatisticsL
                     .combinedClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Button,
                         onClickLabel = stringResource(R.string.costs_counter_open),
                         onClick = actions.onList,
-                        onLongClickLabel = stringResource(R.string.stats_title),
+                        onLongClickLabel = actions.onStats?.let { stringResource(R.string.stats_title) },
                         onLongClick = if (readOnly) null else actions.onStats)
                     .semantics(mergeDescendants = true) { stateDescription = exact }
                 Column(Modifier.weight(1f).clip(RoundedCornerShape(Radius.tile))

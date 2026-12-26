@@ -81,7 +81,7 @@ internal class BuildSite private constructor(
     }
 
     /** Marks: grass, how loose the earth is (not trodden), light that reaches it, its own tone. */
-    private class Builder {
+    internal class Builder {
         val positions = ArrayList<Float>(); val normals = ArrayList<Float>(); val marks = ArrayList<Byte>(); val indices = ArrayList<Int>()
         val size get() = positions.size / 3
 

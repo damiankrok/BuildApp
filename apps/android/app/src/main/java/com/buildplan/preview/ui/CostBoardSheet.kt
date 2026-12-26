@@ -273,6 +273,7 @@ private fun BoardHead(costs: CostsViewModel, book: CostBook, view: BoardView?, b
                 style = if (amount.length > 13) Measure.inline else MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
                 color = Palette.Ink, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
+            if (costs.sampled) Text(stringResource(R.string.sample_strip), style = MaterialTheme.typography.labelMedium, color = Palette.Accent)
             val month = board?.let { b -> remember(b) { b.spentIn(YearMonth.now()) } }
             val under = when {
                 view == null || book.costs.isEmpty() -> null

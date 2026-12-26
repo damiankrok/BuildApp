@@ -49,13 +49,13 @@ class StatisticsRingTest {
 
     @Test
     fun `combined slice preserves pennies and has a distinct action from a real category`() {
-        val rows = lines(35, 22, 18, 12, 8, 3, 1, 1)
+        val rows = lines(35, 22, 18, 12, 5, 3, 2, 1, 1, 1)
         val slices = sliceData(rows, Money.pln(100), "Pozostałe")
-        assertEquals(6, slices.size)
+        assertEquals(8, slices.size)
         assertEquals(1.0, slices.sumOf { it.share }, 1e-10)
-        assertEquals(Money.pln(5), slices.last().line.amount)
+        assertEquals(Money.pln(3), slices.last().line.amount)
         assertTrue(slices.last().grouped)
-        assertFalse(sliceData(rows.take(6), Money.pln(98), "Pozostałe").last().grouped)
+        assertFalse(sliceData(rows.take(8), Money.pln(98), "Pozostałe").last().grouped)
         assertTrue(sliceData(emptyList(), Money.pln(0), "Pozostałe").isEmpty())
     }
 
@@ -71,10 +71,10 @@ class StatisticsRingTest {
 
     @Test
     fun `a missing stage and the combined tail have different swatches`() {
-        val stages = lines(35, 22, 18, 12, 8, 3, 2).toMutableList()
+        val stages = lines(30, 20, 15, 10, 8, 7, 4, 3, 3).toMutableList()
         stages[0] = stages[0].copy(key = "", color = OtherInk)
         val slices = sliceData(rankedLines(stages), Money.pln(100), "Pozostałe")
-        assertEquals(6, slices.map { it.color }.distinct().size)
+        assertEquals(8, slices.map { it.color }.distinct().size)
         assertEquals(OtherInk, slices.last().color)
         assertFalse(slices.first().grouped)
     }

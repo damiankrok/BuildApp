@@ -61,6 +61,7 @@ class ProgressSession private constructor(
         it.problem = problem
         it.cursor = cursor
         it.costs = costs
+        it.example = example
     }
 
     /** Read this house's record from the store again (an app restart does exactly this). */
@@ -125,10 +126,14 @@ class ProgressSession private constructor(
         }
 
     /** What the 3D shows for the cursor, and how it must be captioned. */
-    val frame: TimelineFrame get() = timeline.frame(cursor, state, costs)
+    val frame: TimelineFrame get() = timeline.frame(cursor, spoken, costs)
+
+    /** An example is shown: its bills speak alone, and the owner's own record neither moves the picture nor is moved. */
+    var example: Boolean = false
+    private val spoken get() = state.takeUnless { example }
 
     /** The objects standing today by the owner's account, or null (the whole design) while progress is unset. */
-    val actualVisible: Set<String>? get() = timeline.frame(TimelineCursor.Now, state, costs).visible
+    val actualVisible: Set<String>? get() = timeline.frame(TimelineCursor.Now, spoken, costs).visible
 
     /** The object ids that first stand at a stage: the part of the house a stage adds. */
     fun introducedAt(stage: ConstructionStageKey): Set<String> = projection.introducedAt(stage)
@@ -158,7 +163,7 @@ class ProgressSession private constructor(
     fun view(): ProgressView {
         val stages = stages
         val frame = frame
-        val now = if (frame.cursor == TimelineCursor.Now) frame else timeline.frame(TimelineCursor.Now, state, costs)
+        val now = if (frame.cursor == TimelineCursor.Now) frame else timeline.frame(TimelineCursor.Now, spoken, costs)
         return ProgressView(
             stages = stages,
             summary = summary,

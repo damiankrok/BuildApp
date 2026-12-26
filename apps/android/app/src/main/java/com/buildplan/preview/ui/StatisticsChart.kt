@@ -24,8 +24,8 @@ import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.hypot
 
-internal const val TOP_SLICES = 5
-internal const val INNER_RADIUS = 0.63
+internal const val TOP_SLICES = 7
+internal const val INNER_RADIUS = com.buildplan.preview.presentation.SpendingForm.INNER
 
 /** Combine the tail only in a pie, and keep it separate from any user-defined category key. */
 internal fun sliceData(lines: List<SpendingLine>, total: Money, other: String): List<SpendingSlice> {

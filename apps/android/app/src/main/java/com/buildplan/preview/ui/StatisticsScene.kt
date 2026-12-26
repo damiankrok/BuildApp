@@ -48,7 +48,7 @@ internal data class SpendingPiePosition(val center: Vec3, val radius: Double) {
 
         fun inRoom(room: PlanRegion, levelY: Double): SpendingPiePosition {
             val inset = room.distanceToOutline(room.labelAt)
-            val radius = (inset * 0.75).coerceAtLeast(0.18)
+            val radius = min(inset * 0.75, 1.3).coerceAtLeast(0.18)
             return SpendingPiePosition(Vec3(room.labelAt.x, levelY, room.labelAt.z), radius)
         }
     }
@@ -117,8 +117,8 @@ internal fun StatisticsFocus.shot(scene: ModelScene, choices: CostTargetChoices,
             val front = Bounds(Vec3(b.min.x, yard.groundY, b.max.z - 2.0), Vec3(b.max.x, yard.groundY + 2.6, b.max.z))
             StatisticsShot(null, front.union(pie.bounds.flat()), 14.0, 48.0, 1.1)
         }
-        storey != null && room != null -> StatisticsShot(levelId, room.region.roomFrame(storey.floorElevation(scene)), 0.0, 84.0, 1.13)
-        storey != null -> StatisticsShot(levelId, storey.planFrame(scene).union(pie.bounds.flat()), 0.0, 80.0, 1.08)
+        storey != null && room != null -> StatisticsShot(levelId, room.region.roomFrame(storey.floorElevation(scene)), 0.0, 66.0, 1.2)
+        storey != null -> StatisticsShot(levelId, storey.planFrame(scene).union(pie.bounds.flat()), 0.0, 62.0, 1.12)
         else -> StatisticsShot(null, scene.bounds.union(pie.bounds.flat()), 21.0, 51.0, 1.13)
     }
 }

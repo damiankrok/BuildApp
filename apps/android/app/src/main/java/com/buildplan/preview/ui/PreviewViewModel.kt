@@ -1454,7 +1454,10 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
             val geometry = model.objects.filter { it.hasGeometry }.map { it.id }.toSet()
             val counts = steps.mapIndexed { i, standing -> (standing - (if (i == 0) emptySet() else steps[i - 1])).count { it in geometry } }
             // A stage with walls lasts as long as they take to be laid; the next one begins as the last blocks come down.
-            val laying = steps.mapIndexed { i, standing -> bricks?.spanMs(if (i == 0) standing else standing - steps[i - 1]) ?: 0L }
+            val laying = steps.mapIndexed { i, standing ->
+                val added = if (i == 0) standing else standing - steps[i - 1]
+                maxOf(bricks?.spanMs(added) ?: 0L, if (floors.any { it.id in added }) com.buildplan.preview.presentation.FloorCast.POURED_MS else 0L)
+            }
             entrancePending = EntrancePending(steps, e.schedule(counts, laying), target, nowMs)
             val speck = com.buildplan.preview.presentation.Lift(scale = e.SPECK)
             speckLifts = geometry.associateWith { speck }
@@ -1557,9 +1560,9 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     /** What stands after each construction stage that has geometry in [model], in the planned order (the time machine's own rule). */
     private fun entranceSteps(model: ModelScene): List<Set<String>> {
         val projection = com.buildplan.preview.progress.StageProjection(model)
-        val steps = com.buildplan.preview.progress.ConstructionStageKey.entries
+        val steps = com.buildplan.preview.presentation.FloorCast.between(floors, projection.overFloor, com.buildplan.preview.progress.ConstructionStageKey.entries
             .filter { projection.hasGeometry(it) }
-            .mapNotNull { projection.visibleIds(com.buildplan.preview.progress.ConstructionView.AtStage(it)) }
+            .mapNotNull { projection.visibleIds(com.buildplan.preview.progress.ConstructionView.AtStage(it)) })
         return com.buildplan.preview.presentation.Entrance.through(steps, viewer.construction)
     }
 
@@ -1677,7 +1680,48 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     /** Since when the finish has been going over the raw house, on the frame clock; null while it is not. */
     private var finishFrom: Long? = null
 
-    private fun forgetWalls() { wallRuns.clear(); finishFrom = null }
+    /** The floors being poured (`presentation.FloorCast`), with the frame clock at which their first prop is set. */
+    private val floorRuns = HashMap<String, Long>()
+
+    /** The state shown last had the slab under the roof on its props already. */
+    private var slabsWaiting = false
+    private val roofSlabIds: Set<String> get() = floors.filter { it.ofRoof }.mapTo(HashSet()) { it.id }
+
+    private fun forgetWalls() { wallRuns.clear(); floorRuns.clear(); finishFrom = null }
+
+    /** The floors of the house shown that are poured, in a look that draws a house of real materials. */
+    private val floors: List<com.buildplan.preview.presentation.FloorCast>
+        get() = scene?.takeIf { com.buildplan.preview.render.BuildStages.drawsMaterials(viewer.presentation) }?.let(::preparedPresentation)?.floors.orEmpty()
+
+    /** The works round each floor now. Under a floor that is the last thing built the props stay: the concrete hardens on them. */
+    private fun floorsAt(): Map<String, com.buildplan.preview.presentation.FloorCast.Frame> {
+        val phase = viewer.build?.structure.takeIf { entrance == null }
+        val kept = phase == com.buildplan.preview.progress.BuildPhase.FLOOR_SLAB
+        val cast = floors
+        if (floorRuns.isEmpty() && !kept && cast.none { it.ofRoof }) return emptyMap()
+        val ceiling = viewer.build == null && entrance == null
+        val out = HashMap<String, com.buildplan.preview.presentation.FloorCast.Frame>()
+        for (f in cast) {
+            val start = floorRuns[f.id]
+            if (f.ofRoof) {
+                // With its roof, or before it, waiting on its props; gone with the roof when that is taken off.
+                val waiting = phase == com.buildplan.preview.progress.BuildPhase.ROOF_SLAB
+                if (!waiting && (liftSeen?.contains(f.id) != true || entrancePending != null || exposure.presence(f.id, motionClockMs) < 1f)) { floorRuns.remove(f.id); continue }
+                val works = start?.let { com.buildplan.preview.presentation.FloorCast.Frame.at(motionClockMs - it, waiting) }
+                if (works == null || works == com.buildplan.preview.presentation.FloorCast.Frame.STANDING) floorRuns.remove(f.id)
+                out[f.id] = works ?: if (waiting) com.buildplan.preview.presentation.FloorCast.Frame.STANDING else com.buildplan.preview.presentation.FloorCast.Frame.lying(ceiling)
+                continue
+            }
+            val frame = if (start != null) com.buildplan.preview.presentation.FloorCast.Frame.at(motionClockMs - start, kept)
+                else if (kept) com.buildplan.preview.presentation.FloorCast.Frame.STANDING else null
+            if (frame == null || start != null && frame === com.buildplan.preview.presentation.FloorCast.Frame.STANDING) floorRuns.remove(f.id)
+            if (frame != null) out[f.id] = frame
+        }
+        return out
+    }
+
+    /** What the statistics have standing in the scene at a moment ([SpendingSolids]); null while they are closed. */
+    internal var spendingForm: ((Long) -> com.buildplan.preview.presentation.SpendingForm?)? = null
 
     /** The blocks of the house shown, in a look that draws a house of real materials. */
     internal val bricks: WallBricks?
@@ -1689,7 +1733,8 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
      */
     internal fun wallsAt(): WallBricks.Frame {
         val laid = bricks
-        if (laid == null) { forgetWalls(); return WallBricks.Frame.REST }
+        val floors = floorsAt()
+        if (laid == null) { wallRuns.clear(); finishFrom = null; return if (floors.isEmpty()) WallBricks.Frame.REST else WallBricks.Frame(emptyMap(), null, floors) }
         // While the house waits for its entrance the blocks are on the card, none of them down: nothing is compiled later.
         if (entrancePending != null) return warmWalls?.takeIf { it.first === laid }?.second
             ?: WallBricks.Frame(laid.byId.mapValues { -1f }, 0f).also { warmWalls = laid to it }
@@ -1698,14 +1743,14 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
             val k = (clock - from) / WallBricks.FINISH_MS.toFloat()
             if (k >= 1f) { finishFrom = null; null } else k.coerceAtLeast(0f).let { it * it * (3 - 2 * it) }
         }
-        if (wallRuns.isEmpty()) return if (finish == null) WallBricks.Frame.REST else if (finish == 0f) RAW_WALLS else WallBricks.Frame(emptyMap(), finish)
+        if (wallRuns.isEmpty()) return if (floors.isNotEmpty()) WallBricks.Frame(emptyMap(), finish, floors) else if (finish == null) WallBricks.Frame.REST else if (finish == 0f) RAW_WALLS else WallBricks.Frame(emptyMap(), finish)
         val now = HashMap<String, Float>(wallRuns.size)
         wallRuns.entries.removeAll { (id, start) ->
             val at = (clock - start) / 1000f
             val wall = laid.byId[id]
             (wall == null || at >= wall.end).also { if (!it) now[id] = at }
         }
-        return WallBricks.Frame(now, finish)
+        return WallBricks.Frame(now, finish, floors)
     }
     private var warmWalls: Pair<WallBricks, WallBricks.Frame>? = null
 
@@ -1734,6 +1779,10 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
             val now = shownBy.visibleObjectIds(model)
             liftSeen = now
             wallRuns.keys.retainAll(now)
+            val slabWaits = shownBy.build?.structure == com.buildplan.preview.progress.BuildPhase.ROOF_SLAB
+            val slabWaited = slabsWaiting
+            slabsWaiting = slabWaits
+            floorRuns.keys.retainAll { it in now || slabWaits && it in roofSlabIds }
             // the first frame of a house (no entrance) shows it standing; so does a house with animations off
             // … and a storey opened or closed for the statistics moves by its own rule ([StoreyExposure])
             if (before != null && (isEntering || aliveOn) && !reducedMotion && !statisticsOpen && !exposure.running) {
@@ -1763,8 +1812,16 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                 // Several stages at once (a leap along the timeline): what stands on the walls or in them comes once they are up.
                 val wait = if (run != null || walls.isEmpty()) 0L else masons!!.spanMs(walls) * 4 / 5
                 val low = walls.minOfOrNull { masons!!.byId.getValue(it).frame.base } ?: 0.0
+                // OWNER (1425): a floor is poured — props, boards and steel first, then the concrete rises over them.
+                val poured = if (run != null || shownBy.build != null) floors.filter {
+                    if (it.ofRoof) !slabWaited && (slabWaits || it.id in now && it.id !in before) else it.id in now && it.id !in before
+                }.associateBy { it.id } else emptyMap()
+                for (f in poured.values) floorRuns[f.id] = first + wait
                 for ((i, obj) in arriving.withIndex()) {
-                    val from = first + i * gap + if (obj.bounds.max.y < low + 0.3) 0L else wait
+                    val slab = poured[obj.id]
+                    // A floor is the concrete itself; a roof is put on the slab under it once that lies.
+                    val from = if (slab != null) first + wait + if (slab.ofRoof) com.buildplan.preview.presentation.FloorCast.POURED_MS else com.buildplan.preview.presentation.FloorCast.POUR_MS
+                        else first + i * gap + if (obj.bounds.max.y < low + 0.3) 0L else wait
                     // v3.59.0: a roof with a covering is built piece by piece instead of being set down
                     if (obj.id in coveredRoofs) roofBuilds[obj.id] = from
                     else lifts[obj.id] = LiftRun(lift.kindOf(obj.parts.map { it.part }), from)

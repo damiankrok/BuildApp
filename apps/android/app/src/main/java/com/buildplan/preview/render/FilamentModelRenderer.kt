@@ -582,7 +582,7 @@ class FilamentModelRenderer(
         bindRooms(scene, entities)
         wet.open(scene, entities, presentation.roomField)
         bursts.open(scene, presentation.coverByObject, com.buildplan.preview.presentation.Plot.grade(scene))
-        stageParts = BuildStages.ScenePartsOf(scene, presentation.stages, entities.byId, presentation.bricks)
+        stageParts = BuildStages.ScenePartsOf(scene, presentation.stages, entities.byId, presentation.bricks, presentation.floors)
         tiles = presentation.roofCovers
         presentation.exterior.fixtures[Circuit.GARAGE]?.firstOrNull()?.let { lamp ->
             val p = lamp.mount
@@ -715,6 +715,7 @@ class FilamentModelRenderer(
         val old = model ?: return next.drop()
         val change = next.change
         stages.undress()
+        wallsNow = com.buildplan.preview.presentation.WallBricks.Frame.REST
         dropServices()
         for (e in overlaysNow) filamentScene.removeEntity(e)
         for (e in old.allEntities) filamentScene.removeEntity(e)
@@ -893,6 +894,17 @@ class FilamentModelRenderer(
             { mode.appearanceOf(state.style, it, it.materialId?.let(scene.materials::get), scene.styling) }, mode.stylizeOf(scene.bounds.max.y.toFloat()))
     }
 
+    private var spending: SpendingRenderer? = null
+
+    /** The statistics standing in the scene, or none (1425). Called once a frame; true when a frame is needed. */
+    internal fun setSpending(form: com.buildplan.preview.presentation.SpendingForm?): Boolean {
+        if (form == null && spending == null) return false
+        val drawn = spending ?: SpendingRenderer(engine, filamentScene, opaqueMaterial).also { spending = it }
+        val state = currentState
+        val night = state != null && (state.presentation == PresentationMode.DUSK || state.presentation == PresentationMode.CINEMATIC && state.weather.lit)
+        return drawn.update(form, night, snowDepth)
+    }
+
     /** What of the walls is being laid and finished now ([setWalls]). */
     private var wallsNow = com.buildplan.preview.presentation.WallBricks.Frame.REST
 
@@ -910,6 +922,7 @@ class FilamentModelRenderer(
         stages.raise(now.finish?.let { (scene.bounds.min.y - 0.5 + (scene.bounds.size.y + 1.0) * it).toFloat() })
         if ((now.finish == null) != (before.finish == null)) currentState?.let { dressStages(scene, it) }
         stages.lay(parts.bricks, now.laid)
+        if (now.floors != before.floors) stages.cast(parts.floors, now.floors)
         if (now.laid.keys != before.laid.keys) rebare()
         return true
     }
@@ -1798,6 +1811,8 @@ class FilamentModelRenderer(
         siteKinds = null
         tiles = emptyList()
         stages.release()
+        spending?.destroy()
+        spending = null
         stageParts = null
         shownLook = null
         details?.destroy()

@@ -42,6 +42,8 @@ material {
         // The height up to which the finish has been put on: above it the wall is still blocks, the slab concrete.
         { type : float, name : risen },
         { type : float, name : laid },
+        // A wall inside the house is built no higher than the concrete under the roof.
+        { type : float, name : top },
         { type : sampler2d, name : rooms },
         { type : float4, name : plan },
         { type : float2, name : storey },
@@ -54,6 +56,9 @@ material {
 vertex {
     void materialVertex(inout MaterialVertexInputs material) {
         highp vec3 p = (getUserWorldFromWorldMatrix() * material.worldPosition).xyz;
+        highp float over = max(0.0, p.y - materialParams.top);
+        p.y -= over;
+        material.worldPosition.y -= over;
         material.rest = vec4(p, 1.0);
 #if defined(BRICKS)
         highp vec4 own = getCustom0();
@@ -279,14 +284,16 @@ fragment {
             rough = 0.62; refl = 0.5;
         } else if (code > 7.5) {
             // --- shuttering: sawn boards 14 cm wide, grey where they have been used before ------------------------------
-            float plank = floor(p.y / 0.14);
+            // A deck of boards is told apart across, a shutter upwards.
+            highp float rise = cap > 0.5 ? p.z : p.y;
+            float plank = floor(rise / 0.14);
             float t = dot(p, side);
             float piece = floor(t / 2.4 + hash2(vec2(plank, 1.7)));
             float id = hash2(vec2(plank * 1.3 + piece, piece * 3.1 + 0.7));
-            float ring = texture(materialParams_clumps, vec2(t * 0.16 + id, p.y * 2.3 + id * 7.0)).b;
+            float ring = texture(materialParams_clumps, vec2(t * 0.16 + id, rise * 2.3 + id * 7.0)).b;
             base = mix(vec3(0.42, 0.270, 0.130), vec3(0.62, 0.445, 0.245), id) * (0.72 + 0.56 * ring);
             base = mix(base, vec3(0.38, 0.350, 0.300), 0.45 * smoothstep(0.45, 0.8, broad.b));
-            float seam = cap > 0.5 ? 1.0 : joint(0.07 - abs(fract(p.y / 0.14) - 0.5) * 0.14, 0.008, px, 0.14);
+            float seam = joint(0.07 - abs(fract(rise / 0.14) - 0.5) * 0.14, 0.008, px, 0.14);
             base *= mix(0.45, 1.0, seam);
             slope = grainSlope * 0.10;
             rough = 0.84;

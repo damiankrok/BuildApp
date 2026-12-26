@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -22,6 +24,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.isUnspecified
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
@@ -45,9 +48,11 @@ import com.buildplan.preview.costs.Spending
 import com.buildplan.preview.costs.StoreyPlan
 import com.buildplan.preview.math.Bounds
 import com.buildplan.preview.math.Vec3
+import com.buildplan.preview.presentation.SpendingForm
 import com.buildplan.preview.scene.ModelScene
 import kotlin.math.PI
-import kotlin.math.ceil
+import kotlin.math.abs
+import kotlin.math.exp
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -143,6 +148,10 @@ private sealed interface Touched {
 internal fun SpendingDrawing(
     model: PreviewViewModel, scene: ModelScene, pie: SpendingPiePosition, slices: List<SpendingSlice>,
     focus: StatisticsFocus, storey: StoreyPlan?, rooms: List<CostRegion>, roomTotals: Map<String, String>, yard: Yard,
+    /** The rooms of the open storey that stand as blocks, with their full height and shade; empty when none do. */
+    blocks: List<SpendingForm.Block>,
+    /** "390 zł/m²" for each of them. */
+    prices: Map<String, String>,
     /** The sector whose entries are open: the others step back. */
     chosen: String?, touches: Int, reveal: () -> Float,
     /** The glass as it stands in this frame: nothing is written under it, also while the camera is still on its way. */
@@ -151,6 +160,17 @@ internal fun SpendingDrawing(
     val motion = LocalMotionPolicy.current
     val ring = remember { RingMotion(pie) }
     LaunchedEffect(pie, slices) { ring.go(pie, slices, motion.reduced) }
+    // What stands in the scene is made of these same numbers, once a frame, by whoever draws the frame.
+    val solids = remember { SpendingSolids() }
+    SideEffect {
+        solids.ring = ring; solids.chosen = chosen; solids.onLawn = focus.roomId == null
+        solids.blocks = blocks; solids.reduced = motion.reduced; solids.reveal = reveal
+        solids.floorReady = { model.statisticsFloorReady }
+    }
+    DisposableEffect(model) {
+        model.spendingForm = solids::at
+        onDispose { if (model.spendingForm != null) model.spendingForm = null }
+    }
 
     // The light over what was touched: once, half a second, then nothing.
     var touched by remember { mutableStateOf<Touched?>(null) }
@@ -204,12 +224,20 @@ internal fun SpendingDrawing(
         val tags = if (floor == null || selected != null) emptyList() else {
             rooms.sortedByDescending { it.region.areaM2 }.map { room ->
                 val at = room.region.labelAt
-                Vec3(at.x, floor, at.z) to roomTotals[room.id]?.let { measurer.measure(it, style, maxLines = 1) }
+                Vec3(at.x, floor + (blocks.firstOrNull { it.shape.id == room.id }?.height ?: 0f), at.z) to roomTotals[room.id]?.let { total ->
+                    // The room's own sum first; what a square metre of it cost under it, where there is room for two lines.
+                    val price = prices[room.id]?.let {
+                        measurer.measure(androidx.compose.ui.text.buildAnnotatedString {
+                            append(total); append("\n")
+                            pushStyle(androidx.compose.ui.text.SpanStyle(fontSize = style.fontSize * 0.86f, color = Paper.copy(alpha = 0.72f))); append(it); pop()
+                        }, style.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center), maxLines = 2)
+                    }
+                    listOfNotNull(price, measurer.measure(total, style, maxLines = 1))
+                }.orEmpty()
             }
         }
         val occupied = ArrayList<Rect>(tags.size)
         val outline = Path()
-        val hairline = Stroke(width = 0.7.dp.toPx())
         val line = 1.dp.toPx()
         val leaders = ArrayList<Leader>(labels.size)
         val base = ArrayList<Offset>(house.size)
@@ -266,14 +294,15 @@ internal fun SpendingDrawing(
                         style = Stroke(if (active) 2.5.dp.toPx() else 0.65.dp.toPx()))
                 }
                 occupied.clear()
-                for ((point, label) in tags) {
+                for ((point, words) in tags) {
                     val p = pixel(point)
                     if (p.isUnspecified) continue
-                    val w = (label?.size?.width ?: 0) / 2f + pad
-                    val h = ((label?.size?.height ?: 0) + pad) / 2f
-                    val rect = Rect(p.x - w, p.y - h, p.x + w, p.y + h)
-                    val fits = rect.left >= leftEdge && rect.right <= rightEdge && rect.top >= frame.top && rect.bottom <= size.height - frame.bottom
-                    if (label == null || !fits || occupied.any { it.overlaps(rect) }) {
+                    var rect = Rect.Zero
+                    val label = words.firstOrNull { said ->
+                        rect = Rect(p.x - said.size.width / 2f - pad, p.y - (said.size.height + pad) / 2f, p.x + said.size.width / 2f + pad, p.y + (said.size.height + pad) / 2f)
+                        rect.left >= leftEdge && rect.right <= rightEdge && rect.top >= frame.top && rect.bottom <= size.height - frame.bottom && occupied.none { it.overlaps(rect) }
+                    }
+                    if (label == null) {
                         val dot = Rect(p, pad)
                         if (dot.left >= leftEdge && dot.right <= rightEdge && dot.top >= frame.top &&
                             dot.bottom <= size.height - frame.bottom && occupied.none { it.overlaps(dot) }) {
@@ -284,47 +313,24 @@ internal fun SpendingDrawing(
                         continue
                     }
                     occupied.add(rect.inflate(margin))
-                    drawRoundRect(Palette.Sheet.copy(alpha = 0.9f * open), rect.topLeft, rect.size, CornerRadius(rect.height / 2))
+                    drawRoundRect(Palette.Sheet.copy(alpha = 0.9f * open), rect.topLeft, rect.size, CornerRadius(minOf(rect.height / 2, 13.dp.toPx())))
                     drawText(label, topLeft = Offset(rect.left + pad, rect.top + pad / 2), alpha = open)
                 }
             }
 
-            // The ring: a faint track where nothing is spent, and its sectors over it.
+            // The ring itself stands in the scene ([SpendingSolids]); here is only where its words may go.
             val t = ring.t
-            val change = ring.change
-            val at = change.place(t)
-            val c = at.center
+            val at = ring.change.place(t)
+            val rise = at.radius * SpendingForm.HEIGHT
+            val c = Vec3(at.center.x, at.center.y + rise, at.center.z)
             var chartLeft = Float.MAX_VALUE
             var chartRight = -Float.MAX_VALUE
-            /** A piece of the band into [outline]; false when any of it is behind the camera. */
-            fun band(from: Double, turns: Double): Boolean {
-                outline.reset()
-                val steps = ceil(turns * STEPS_PER_TURN).toInt().coerceAtLeast(1)
-                for (edge in 0..1) {
-                    val r = at.radius * (if (edge == 0) 1.0 else INNER_RADIUS)
-                    for (i in 0..steps) {
-                        val k = if (edge == 0) i else steps - i
-                        val angle = 2 * PI * (from + turns * k / steps) - PI / 2
-                        val v = pixel(c.x + cos(angle) * r, c.y, c.z + sin(angle) * r)
-                        if (v.isUnspecified) return false
-                        chartLeft = minOf(chartLeft, v.x)
-                        chartRight = maxOf(chartRight, v.x)
-                        if (edge == 0 && i == 0) outline.moveTo(v.x, v.y) else outline.lineTo(v.x, v.y)
-                    }
-                }
-                outline.close()
-                return true
-            }
-            if (!band(0.0, 1.0)) return@onDrawBehind
-            drawPath(outline, Palette.Sheet.copy(alpha = 0.34f))
-            for (arc in change.arcs) {
-                val sweep = arc.sweep(t)
-                if (sweep < 1e-4) continue
-                val air = if (sweep > 0.999) 0.0 else minOf(0.0054, sweep * 0.12)
-                if (!band(arc.start(t) + air / 2, sweep - air)) return@onDrawBehind
-                val back = chosen != null && arc.key != chosen && arc.key != RingChange.TAIL
-                drawPath(outline, arc.color(t), alpha = if (back) 0.42f else 1f)
-                drawPath(outline, Palette.Sheet.copy(alpha = 0.85f), style = hairline)
+            for (i in 0 until STEPS_PER_TURN) {
+                val angle = 2 * PI * i / STEPS_PER_TURN
+                val v = pixel(c.x + cos(angle) * at.radius, c.y, c.z + sin(angle) * at.radius)
+                if (v.isUnspecified) return@onDrawBehind
+                chartLeft = minOf(chartLeft, v.x)
+                chartRight = maxOf(chartRight, v.x)
             }
 
             // The words come once the ring has landed.
@@ -409,6 +415,58 @@ private fun touchedOf(focus: StatisticsFocus, scene: ModelScene, storey: StoreyP
 
 private val Paper = Color(0xFFF6F4ED)
 private val LeaderInk = Color(0xFF262C2B)
-private const val STEPS_PER_TURN = 90
+private const val STEPS_PER_TURN = 40
 private const val LABEL_FROM = 0.03
 private const val LIGHT_MS = 620
+
+/**
+ * The ring and the blocks for the frame about to be drawn. It reads the same animations as the words beside them, so
+ * the two never part; the lift of a chosen sector and the blocks' growth are its own.
+ */
+internal class SpendingSolids {
+    var ring: RingMotion? = null
+    var chosen: String? = null
+    var onLawn = true
+    var blocks: List<SpendingForm.Block> = emptyList()
+    var reduced = false
+    var reveal: () -> Float = { 1f }
+    var floorReady: () -> Boolean = { true }
+
+    private val lifts = HashMap<String, Float>()
+    private val heights = HashMap<String, Float>()
+    private var standing: List<SpendingForm.Block> = emptyList()
+    private var last = 0L
+
+    /** Towards [to], most of the way in a tenth of a second; exactly there at the end, so nothing is drawn for ever. */
+    private fun near(from: Float, to: Float, ms: Float): Float = if (reduced || abs(to - from) < 0.002f) to else from + (to - from) * (1f - exp(-ms / 95f))
+
+    fun at(nowMs: Long): SpendingForm? {
+        val motion = ring ?: return null
+        val ms = (nowMs - last).coerceIn(0L, 50L).toFloat()
+        last = nowMs
+        val shown = reveal()
+        if (shown <= 0f) { heights.clear(); return null }
+        val t = motion.t
+        val change = motion.change
+        val picked = chosen
+        val sectors = change.arcs.map { arc ->
+            val key = arc.key
+            val lift = near(lifts[key] ?: 0f, if (picked != null && key == picked) 1f else 0f, ms).also { lifts[key] = it }
+            val aside = near(lifts["-" + key] ?: 0f, if (picked != null && key != picked) 1f else 0f, ms).also { lifts["-" + key] = it }
+            SpendingForm.Sector(arc.start(t).toFloat(), arc.sweep(t).toFloat(), lift * 0.5f, arc.color(t).toArgb(), aside)
+        }.filter { it.turns > 0.0004f }
+        val place = change.place(t)
+        // Blocks of a storey just left go down where they stand; the new one's come up once its floor is seen.
+        val wanted = if (floorReady()) blocks else emptyList()
+        val all = wanted + standing.filter { old -> wanted.none { it.shape === old.shape } }
+        standing = all.mapNotNull { b ->
+            val to = if (wanted.any { it.shape === b.shape }) b.height else 0f
+            val h = near(heights[b.shape.id] ?: 0f, to, ms * 0.55f)
+            if (h <= 0f && to == 0f) { heights.remove(b.shape.id); null } else { heights[b.shape.id] = h; b }
+        }
+        return SpendingForm(
+            SpendingForm.Ring(place.center, place.radius, smoothstep(shown), onLawn, sectors),
+            standing.map { it.copy(height = (heights[it.shape.id] ?: 0f) * smoothstep(shown)) },
+        )
+    }
+}

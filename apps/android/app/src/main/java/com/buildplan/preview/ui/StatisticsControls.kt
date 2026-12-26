@@ -16,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -171,24 +172,29 @@ private fun Breakdown.word(): String = stringResource(when (this) {
     Breakdown.TYPE -> R.string.stats_types
 })
 
+/** The four ways to divide the same sum, side by side: which there are is seen without opening anything. */
 @Composable
-internal fun BreakdownMenu(group: Breakdown, allowPlaces: Boolean, onSelect: (Breakdown) -> Unit, modifier: Modifier) {
-    var open by remember { mutableStateOf(false) }
-    Box(modifier) {
-        Row(Modifier.clip(CircleShape).clickable(role = Role.Button, onClickLabel = stringResource(R.string.stats_grouping)) { open = true }
-            .heightIn(min = Sizes.touch).padding(horizontal = Space.s),
-            horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalAlignment = Alignment.CenterVertically) {
-            Text(group.word(), Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleSmall, color = glassAccent(),
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Icon(ShellIcons.chevronDown, null, Modifier.size(16.dp), tint = glassAccent())
-        }
-        DropdownMenu(modifier = Modifier.touchLens(), expanded = open, onDismissRequest = { open = false }, containerColor = glassPopup()) {
-            for (candidate in Breakdown.entries) {
-                if (candidate == Breakdown.PLACE && !allowPlaces) continue
-                DropdownMenuItem(text = { Text(candidate.word(), color = if (group == candidate) glassAccent() else glassInk()) },
-                    trailingIcon = { if (group == candidate) Icon(ShellIcons.check, null, tint = glassAccent()) },
-                    onClick = { open = false; onSelect(candidate) })
-            }
+internal fun BreakdownSwitch(group: Breakdown, allowPlaces: Boolean, onSelect: (Breakdown) -> Unit, modifier: Modifier) {
+    val motion = LocalMotionPolicy.current
+    val ways = Breakdown.entries.filter { allowPlaces || it != Breakdown.PLACE }
+    val at = animateFloatAsState(ways.indexOf(group).coerceAtLeast(0).toFloat(), motion.settle(), label = "breakdown")
+    val track = glassFill()
+    val thumb = glassAction()
+    val grouping = stringResource(R.string.stats_grouping)
+    Row(modifier.height(Sizes.touch).semantics { contentDescription = grouping }.selectableGroup().drawBehind {
+        val high = 36.dp.toPx()
+        val top = (size.height - high) / 2
+        val round = CornerRadius(high / 2)
+        val one = size.width / ways.size
+        drawRoundRect(track, Offset(0f, top), Size(size.width, high), round)
+        drawRoundRect(thumb, Offset(one * at.value, top), Size(one, high), round)
+    }, verticalAlignment = Alignment.CenterVertically) {
+        for (way in ways) Box(
+            Modifier.weight(1f).fillMaxHeight().selectable(way == group, interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Tab) { onSelect(way) },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(way.word(), Modifier.padding(horizontal = Space.xs), color = if (way == group) glassOnAction() else glassInk(),
+                style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

@@ -34,6 +34,8 @@ class ScenePresentation private constructor(
     internal val stages: StagePlan,
     /** … and its walls as the blocks they are laid of. */
     internal val bricks: WallBricks,
+    /** The floors poured over a storey. */
+    internal val floors: List<FloorCast>,
 ) {
     val coverByObject: Map<String, RoofCoverBatch> = roofCovers.associateBy { it.objectId }
 
@@ -69,7 +71,12 @@ class ScenePresentation private constructor(
             // Each of these reads the scene alone, or what stands above it: side by side they take as long as the longest.
             val edging = aside { FeatureEdges.of(scene) }
             val covering = aside { RoofCover.of(scene, spec) }
-            val staging = aside { StagePlan(scene).let { it to WallBricks.of(scene, it) } }
+            val staging = aside {
+                val stagePlan = StagePlan(scene)
+                val slabs = scene.objects.mapNotNull { o -> RoofSlab.of(o, scene, stagePlan.walls)?.let { o.id to it } }.toMap()
+                val caps = RoofSlab.caps(scene, slabs.values.toList(), stagePlan.walls)
+                Triple(stagePlan, WallBricks.of(scene, stagePlan, caps), FloorCast.all(scene) + FloorCast.underRoofs(slabs))
+            }
             val lighting = aside {
                 val lamps = RoomLight.candidates(scene)
                 val joins = RoofJunctions(scene)
@@ -88,13 +95,13 @@ class ScenePresentation private constructor(
             val covers = covering.result()
             onStep(60)
             val edges = edging.result()
-            val (stages, bricks) = staging.result()
+            val (stages, bricks, floors) = staging.result()
             val (lamps, joins, rooms) = lighting.result()
             onStep(72)
             val small = rest.result()
             pictures.result()
             return ScenePresentation(edges, covers, scenery, small.contact, small.services, lamps, joins, rooms, garden, small.details, exterior,
-                facade, (System.nanoTime() - started) / 1_000_000, small.motions, small.bands, small.pieces, stages, bricks)
+                facade, (System.nanoTime() - started) / 1_000_000, small.motions, small.bands, small.pieces, stages, bricks, floors)
         }
 
         /** What takes a millisecond each. */

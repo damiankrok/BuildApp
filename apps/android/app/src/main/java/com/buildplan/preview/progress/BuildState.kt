@@ -28,8 +28,17 @@ enum class BuildPhase {
 
     /** The trenches are filled back and the ground slab lies on them. */
     BASE_SLAB,
+    /** The walls that stand on the ground slab, up to the floor over them where the house has one. */
     WALLS,
+
+    /** The floor poured on those walls, still on its props. */
     FLOOR_SLAB,
+
+    /** The walls on that floor; in a house without one [WALLS] is all of them. */
+    UPPER_WALLS,
+
+    /** The concrete under the slopes and over the rooms, still on its props: the attic's floor (1425). */
+    ROOF_SLAB,
     ROOF,
     JOINERY,
     ;
@@ -39,9 +48,9 @@ enum class BuildPhase {
         get() = when (this) {
             SITE -> ConstructionStageKey.SITE_PREPARATION
             EXCAVATION, FOOTINGS, FOUNDATION_WALLS, BASE_SLAB -> ConstructionStageKey.FOUNDATIONS
-            WALLS -> ConstructionStageKey.WALLS
+            WALLS, UPPER_WALLS -> ConstructionStageKey.WALLS
             FLOOR_SLAB -> ConstructionStageKey.FLOOR_SLAB
-            ROOF -> ConstructionStageKey.ROOF
+            ROOF_SLAB, ROOF -> ConstructionStageKey.ROOF
             JOINERY -> ConstructionStageKey.JOINERY
         }
 }

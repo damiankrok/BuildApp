@@ -144,6 +144,15 @@ class StageProjection(val scene: ModelScene) {
     /** Each object's construction group, in scene order. */
     val groups: Map<String, ConstructionGroup> = scene.objects.associate { it.id to StageSemanticRules.groupOf(it, scene) }
 
+    /**
+     * The walls that stand on a poured floor: their middle is over its underside. They are raised after it, though the
+     * plan of stages has all walls in one. Empty for a house with no floor over a storey.
+     */
+    val overFloor: Set<String> = scene.objects.filter { it.kind == "slab" && it.hasGeometry && !StageSemanticRules.isBaseSlab(it, scene) }
+        .minOfOrNull { it.bounds.min.y }?.let { under ->
+            groups.filterValues { it == ConstructionGroup.STRUCTURE }.keys.filterTo(HashSet()) { id -> scene.objectById(id)?.let { it.hasGeometry && it.bounds.center.y > under } == true }
+        }.orEmpty()
+
     /** The objects no rule places: shown only in [ConstructionView.Target]. */
     val unmapped: Set<String> = groups.filterValues { it == ConstructionGroup.UNMAPPED }.keys
 
@@ -172,8 +181,8 @@ class StageProjection(val scene: ModelScene) {
      * The objects standing in [state], or null when it is the whole design. The structure is a chain, so what a later
      * link stands on is there; the facade's own pieces come with the facade and the terraces with the garden.
      */
-    fun standing(state: BuildState): Set<String>? = if (state.isWhole) null else groups.filterValues { g ->
-        when (g) {
+    fun standing(state: BuildState): Set<String>? = if (state.isWhole) null else groups.filter { (id, g) ->
+        if (id in overFloor && state.structure < BuildPhase.UPPER_WALLS) false else when (g) {
             ConstructionGroup.BASE_SLAB -> state.structure >= BuildPhase.BASE_SLAB
             ConstructionGroup.STRUCTURE, ConstructionGroup.SPACES -> state.structure >= BuildPhase.WALLS
             ConstructionGroup.FLOORS_AND_STAIRS -> state.structure >= BuildPhase.FLOOR_SLAB

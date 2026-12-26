@@ -11,6 +11,7 @@ import com.buildplan.preview.costs.Cost
 import com.buildplan.preview.costs.CostBook
 import com.buildplan.preview.costs.CostCatalog
 import com.buildplan.preview.costs.CostCategory
+import com.buildplan.preview.costs.SampleBuild
 import com.buildplan.preview.costs.CostLoad
 import com.buildplan.preview.costs.CostPlan
 import com.buildplan.preview.costs.FloorPlans
@@ -57,8 +58,30 @@ class CostsViewModel(application: Application) : AndroidViewModel(application) {
     @OptIn(ExperimentalCoroutinesApi::class)
     private val io = Dispatchers.IO.limitedParallelism(1)
 
-    var book: CostBook? by mutableStateOf(null)
-        private set
+    /** The house's own bills, as they are on the disk. */
+    private var own: CostBook? by mutableStateOf(null)
+
+    /** The example (1425), while it is shown in place of the owner's bills: every change of it stays in memory. */
+    private var sample: CostBook? by mutableStateOf(null)
+
+    val sampled: Boolean get() = sample != null
+
+    /** What every screen reads. */
+    val book: CostBook? get() = sample ?: own
+
+    /** Show a whole example build on this house; the owner's bills are not touched and come back with [endSample]. */
+    fun startSample() {
+        val b = own ?: return
+        if (draft != null) return
+        notice = null
+        sample = SampleBuild.book(b.houseId, b.currency, choices, java.time.LocalDate.now())
+    }
+
+    fun endSample() {
+        draft = null
+        notice = null
+        sample = null
+    }
 
     var choices: CostTargetChoices by mutableStateOf(CostTargetChoices(emptyList(), emptyList()))
         private set
@@ -85,8 +108,8 @@ class CostsViewModel(application: Application) : AndroidViewModel(application) {
         private set
 
     /** Locked when the record is newer, unreadable, or could not be backed up. */
-    var readOnly: Boolean by mutableStateOf(false)
-        private set
+    val readOnly: Boolean get() = locked && sample == null
+    private var locked: Boolean by mutableStateOf(false)
 
     val enabled: Boolean get() = book != null
 
@@ -109,12 +132,13 @@ class CostsViewModel(application: Application) : AndroidViewModel(application) {
         boundScene = scene
         boundDevelopment = development
         readingFrom = delivered
-        book = null
+        own = null
+        sample = null
         statistics = null
         notice = null
         draft = null
         problem = null
-        readOnly = false
+        locked = false
         val house = scene?.let { HouseId.of(it) }
         val levels = scene?.levels.orEmpty().map { SceneLevelRef(it.index, it.label.ifBlank { null }) }
         choices = CostTargetChoices.of(table, levels)
@@ -141,23 +165,23 @@ class CostsViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             if (ticket != binding) return@launch
-            book = when (loaded) {
+            own = when (loaded) {
                 CostLoad.Missing -> CostBook(house)
                 is CostLoad.Loaded -> {
                     if (loaded.dropped > 0) {
-                        readOnly = loaded.keptAs == null
-                        problem = if (readOnly) CostProblem.NO_BACKUP else CostProblem.DROPPED
+                        locked = loaded.keptAs == null
+                        problem = if (locked) CostProblem.NO_BACKUP else CostProblem.DROPPED
                     }
                     loaded.book
                 }
                 is CostLoad.Corrupt -> {
-                    readOnly = loaded.keptAs == null
-                    problem = if (readOnly) CostProblem.UNREADABLE else CostProblem.CORRUPT
+                    locked = loaded.keptAs == null
+                    problem = if (locked) CostProblem.UNREADABLE else CostProblem.CORRUPT
                     CostBook(house)
                 }
                 is CostLoad.Unsupported -> {
                     problem = CostProblem.UNSUPPORTED
-                    readOnly = true
+                    locked = true
                     CostBook(house)
                 }
             }
@@ -189,6 +213,8 @@ class CostsViewModel(application: Application) : AndroidViewModel(application) {
         private set
 
     fun startNew(preset: CostPreset? = null) {
+        // A bill is never written into the example, where it would be lost: the owner's own book opens for it.
+        if (sampled) endSample()
         val b = book ?: return
         if (readOnly || draft != null) return
         draft = CostDraft(null, java.time.LocalDate.now(), b.currency, preset)
@@ -197,7 +223,7 @@ class CostsViewModel(application: Application) : AndroidViewModel(application) {
     fun startEdit(id: String) {
         val b = book ?: return
         val cost = b.cost(id) ?: return
-        if (readOnly || draft != null) return
+        if (readOnly || sampled || draft != null) return
         val target = when (val t = cost.target) {
             is CostTarget.Rooms -> choices.plan.resolveTarget(t)
             else -> t
@@ -209,7 +235,7 @@ class CostsViewModel(application: Application) : AndroidViewModel(application) {
     fun startRepeat(id: String) {
         val b = book ?: return
         val cost = b.cost(id) ?: return
-        if (readOnly || draft != null) return
+        if (readOnly || sampled || draft != null) return
         val target = when (val t = cost.target) {
             is CostTarget.Rooms -> choices.plan.resolveTarget(t)
             else -> t
@@ -303,11 +329,12 @@ class CostsViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun commit(next: CostBook, n: CostNotice?) {
-        book = next
+        if (sample != null) { sample = next; notice = n; return }
+        own = next
         notice = null
         viewModelScope.launch {
             val saved = withContext(io) { store.save(next) }
-            if (book === next) notice = if (saved is CostSave.Failed) CostNotice.SaveFailed else n
+            if (own === next && sample == null) notice = if (saved is CostSave.Failed) CostNotice.SaveFailed else n
         }
     }
 }

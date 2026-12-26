@@ -43,6 +43,7 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -311,9 +312,16 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
     // The amount and the statistics are one glass, and the camera flies while it travels, both ways.
     val statisticsLink = remember(scene.key) { StatisticsLink() }
     val yard = remember(scene, model.garden) { Yard(scene, model.garden) }
+    val sampled = context.costs.sampled
+    // 1425: the months of the bills, and whether the house is being looked at through them.
+    val months = remember(statisticsBook, choices) { statisticsBook?.let { com.buildplan.preview.costs.Chronicle.of(it, choices) }?.takeIf { it.worth } }
+    var chronicleOpen by rememberSaveable(scene.key) { mutableStateOf(false) }
+    val chronicle = months?.takeIf { chronicleOpen }
+    fun closeChronicle() { if (chronicleOpen) { chronicleOpen = false; progress.returnToNow() } }
     fun focusStatistics(next: StatisticsFocus) {
         val frame = statisticsLink.frame ?: return
         if (next == statistics || statisticsLink.leaving) return
+        closeChronicle()
         model.showStatistics(next.shot(scene, choices, yard), frame.insets, System.currentTimeMillis())
         statistics = next
         statisticsLink.open = true
@@ -338,6 +346,25 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
     fun backFromStatistics() {
         val parent = statistics?.parent()
         if (parent == null) leaveStatistics() else focusStatistics(parent)
+    }
+    val now = androidx.compose.runtime.rememberCoroutineScope()
+    /** Away at once, with no glass travelling home: something else takes its place. */
+    fun dropStatistics() {
+        if (statistics == null) return
+        endStatistics()
+        now.launch { statisticsLink.progress.snapTo(0f) }
+    }
+    /** The example opens with the story of its build, not with a page of figures. */
+    fun startSample() {
+        dropStatistics()
+        model.clearSelection()
+        context.costs.startSample()
+        chronicleOpen = context.costs.sampled
+    }
+    fun endSample() {
+        closeChronicle()
+        if (statistics != null) leaveStatistics()
+        context.costs.endSample()
     }
     DisposableEffect(scene.key, model) {
         onDispose { model.closeStatistics(System.currentTimeMillis()); model.releaseStatistics() }
@@ -397,7 +424,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
     LaunchedEffect(stop) { if (stop == ShelfStop.LOOK) model.warmCinematic() }
     // What is paid for counts as built (1415): the bills move "Now", nothing else, and are never written into the progress.
     val paid = remember(statisticsBook, choices) { statisticsBook?.let { com.buildplan.preview.costs.BuildCosts.evidence(it, choices) } ?: com.buildplan.preview.progress.BuildEvidence.NONE }
-    LaunchedEffect(progress.session, paid) { progress.setPaid(paid) }
+    LaunchedEffect(progress.session, paid, sampled) { progress.setPaid(paid, sampled) }
     // The construction axis decides which uploaded objects stand; nothing is re-uploaded.
     if (progress.session?.scene === scene && progress.session?.costs == paid && view != null) LaunchedEffect(scene, view?.frame?.visible, view?.frame?.showGarden, view?.frame?.build) {
         model.setConstruction(scene, view?.frame?.visible, view?.frame?.showGarden == true, view?.frame?.build)
@@ -413,10 +440,16 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
     val photosShown = housePhotos?.photos?.shown
     // The held element's panel: while it stands nothing else is open over the house.
     val houseEditing = model.houseEditing
-    val elementOpen = selected != null && !houseEditing && photosShown == null && statistics == null && sheet == null && !context.costsOverlay && !climateShown && !model.plotEditing && !model.gardenEditing
+    val elementOpen = selected != null && !houseEditing && photosShown == null && statistics == null && sheet == null && !context.costsOverlay && !climateShown && !model.plotEditing && !model.gardenEditing && chronicle == null
     BackHandler(enabled = stop.open && !elementOpen && !houseEditing) { stop = stop.back() }
     BackHandler(enabled = elementOpen) { model.clearSelection() }
-    val bare = !stop.open && !elementOpen && !houseEditing
+    val bare = !stop.open && !elementOpen && !houseEditing && chronicle == null && statistics == null
+    BackHandler(enabled = sampled && bare) { endSample() }
+    // Whatever else is opened over the house takes the story's place.
+    LaunchedEffect(houseEditing, climateOpen, sheet, stop, model.plotEditing, model.gardenEditing) {
+        if (houseEditing || climateOpen || sheet != null || stop.open || model.plotEditing || model.gardenEditing) closeChronicle()
+    }
+    BackHandler(enabled = chronicle != null) { closeChronicle() }
     LaunchedEffect(houseEditing) { if (houseEditing) { foldShelf(); climateOpen = false } }
     // Another house has taken the screen: what was being edited is not this one.
     DisposableEffect(scene.key) { onDispose { if (model.scene?.key != scene.key) model.endHouseEdit() } }
@@ -463,10 +496,12 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         val chromeLeft = chromeInsets.getLeft(windowDensity, androidx.compose.ui.unit.LayoutDirection.Ltr)
         val chromeRight = chromeInsets.getRight(windowDensity, androidx.compose.ui.unit.LayoutDirection.Ltr)
         val margin = with(windowDensity) { Space.m.toPx() }
-        val topInset = (chromeTop + margin + with(windowDensity) { Sizes.touch.toPx() }).roundToInt()
+        val stripPx = if (sampled) with(windowDensity) { (SAMPLE_STRIP + Space.s).toPx() } else 0f
+        val topInset = (chromeTop + margin + with(windowDensity) { Sizes.touch.toPx() } + stripPx).roundToInt()
         // Of the rest, not of the drag: the house moves over once, when the finger has let go. The looks and the stages
         // stand in the same room, so it holds still between them and while scrubbing.
-        val shelfHeight = ShelfFootprint.of(stop, statisticsBook != null, view?.nowBuild != null, windowDensity.fontScale).dp
+        val shelfHeight = if (chronicle != null) chronicleHeight(windowDensity.fontScale)
+            else ShelfFootprint.of(stop, statisticsBook != null, view?.nowBuild != null, windowDensity.fontScale, ways = !context.costs.readOnly).dp
         val dockInset = (chromeBottom + with(windowDensity) { (shelfHeight + Space.m).toPx() }).roundToInt()
         // On its side the dock and its panels are a column at the start: the house is framed beside it, at rest and
         // with a panel open alike — the column's right edge from the window's, in the viewport's own pixels.
@@ -489,7 +524,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         val rest = resting
         val statisticsFrame = StatisticsFrame.of(
             constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat(),
-            ContentInsets(chromeLeft, chromeTop, chromeRight, chromeBottom), margin, with(windowDensity) { Space.s.toPx() },
+            ContentInsets(chromeLeft, (chromeTop + stripPx).roundToInt(), chromeRight, chromeBottom), margin, with(windowDensity) { Space.s.toPx() },
             with(windowDensity) { (if (sidePanel) DOCK_SIDE_WIDTH else PANEL_MAX_WIDTH).toPx() }, sidePanel, windowDensity.density, windowDensity.fontScale,
         )
         SideEffect { statisticsLink.frame = statisticsFrame }
@@ -519,7 +554,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         }
         SideEffect {
             // The house holds still while something is open over it; it may turn again once all is closed.
-            model.turntablePaused = editing || houseEditing || climateShown || stop.open || elementOpen || sheet != null || context.costsOverlay || photosShown != null
+            model.turntablePaused = editing || houseEditing || climateShown || stop.open || elementOpen || chronicle != null || sheet != null || context.costsOverlay || photosShown != null
         }
         val climateMax = maxHeight * if (sidePanel) 0.85f else 0.58f
         val focus = statistics
@@ -528,7 +563,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
             scene = scene,
             model = model,
             modifier = Modifier.fillMaxSize(),
-            enableHold = !editing && !houseEditing && photosShown == null && focus == null && !climateShown && !switcherOut && sheet == null && !context.costsOverlay,
+            enableHold = !editing && !houseEditing && chronicle == null && photosShown == null && focus == null && !climateShown && !switcherOut && sheet == null && !context.costsOverlay,
             enablePlot = !editing && !houseEditing && focus == null && !climateShown && !switcherOut &&
                 sheet == null && !context.costsOverlay && model.viewer.presentation.showsScenery && !model.viewer.isIsolating,
             modalChrome = editing || climateShown || context.costsOverlay || switcherOut || sheet != null,
@@ -569,8 +604,9 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
             HouseStatistics(
                 model, scene, yard, statisticsBook, context.costs.statistics, choices, focus, statisticsLink, statisticsFrame,
                 onFocus = ::focusStatistics, onBack = ::backFromStatistics, onClose = ::leaveStatistics, onGone = ::endStatistics,
-                onEdit = context.costs::startEdit, onAdd = { context.costs.startNew(it) },
-                editable = !context.costs.readOnly, editing = context.costs.draft != null, chartTap = chartTap,
+                onEdit = context.costs::startEdit, onAdd = { if (sampled) endSample(); context.costs.startNew(it) },
+                editable = !context.costs.readOnly && !sampled, onSample = if (sampled) null else ::startSample,
+                onChronicle = if (months == null) null else ({ dropStatistics(); chronicleOpen = true }), editing = context.costs.draft != null, chartTap = chartTap,
                 modifier = Modifier.zIndex(1f),
             )
         }
@@ -578,7 +614,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         // Back from the plot editor the chrome fades in; it never pops into place.
         val chromeIn = remember { Animatable(if (motion.reduced) 1f else 0f) }
         LaunchedEffect(Unit) { chromeIn.animateTo(1f, motion.enter()) }
-        val shelfWanted = !elementOpen && !climateShown && !houseEditing && photosShown !is PhotoPlaceShown.Through
+        val shelfWanted = chronicle == null && !elementOpen && !climateShown && !houseEditing && photosShown !is PhotoPlaceShown.Through
         val pillIn = animateFloatAsState(if (houseEditing) 0f else 1f, if (houseEditing) motion.exit() else motion.enter(), label = "pillIn")
         val shelfIn = animateFloatAsState(if (shelfWanted) 1f else 0f, if (shelfWanted) motion.enter() else motion.quickExit(), label = "shelfIn")
         val shelfOut by remember { derivedStateOf { shelfIn.value <= 0f } }
@@ -617,7 +653,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
             // Nothing stands at this point of the build: say so where the house would be.
             val empty = view?.frame?.visible?.isEmpty() == true && model.viewer.build == null
             AnimatedVisibility(
-                visible = empty && !stages,
+                visible = empty && !stages && chronicle == null,
                 enter = fadeIn(motion.enter()),
                 exit = fadeOut(motion.exit()),
                 modifier = Modifier.align(Alignment.Center).padding(horizontal = Space.xl),
@@ -663,7 +699,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
                     },
                     verticalArrangement = Arrangement.spacedBy(Space.s),
                 ) {
-                    if (!(sidePanel && stop.open)) Box(Modifier.widthIn(max = pillWidth)) { StatusPill(context) }
+                    if (!(sidePanel && stop.open) && !sampled && chronicle == null) Box(Modifier.widthIn(max = pillWidth)) { StatusPill(context) }
                 }
             }
             Column(
@@ -692,7 +728,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
                     .width(dockWidthDp),
             ) {
                 // It leaves quickly (90 ms): a glass about to grow must not share the foot of the screen with it.
-                AnimatedVisibility(visible = hintShown && !houseEditing && !model.touchExploration && selected == null && !stop.open, enter = fadeIn(motion.enter()), exit = fadeOut(motion.quickExit())) {
+                AnimatedVisibility(visible = hintShown && chronicle == null && !sampled && !houseEditing && !model.touchExploration && selected == null && !stop.open, enter = fadeIn(motion.enter()), exit = fadeOut(motion.quickExit())) {
                     GestureHint()
                 }
             }
@@ -716,10 +752,32 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
                     statistics = statisticsLink,
                     onList = { foldShelf(); context.onOpenCostList() },
                     onAdd = { foldShelf(); context.onAddCost() },
-                    onStats = { foldShelf(); model.clearSelection(); focusStatistics(StatisticsFocus()) },
+                    ways = ShelfWayActions(
+                        onStats = { foldShelf(); model.clearSelection(); focusStatistics(StatisticsFocus()) },
+                        onChronicle = { foldShelf(); model.clearSelection(); chronicleOpen = true },
+                        onSample = { foldShelf(); startSample() },
+                    ),
+                    chronicle = months != null,
                 )
             }
+            val storyIn = remember { androidx.compose.animation.core.MutableTransitionState(chronicle != null) }.apply { targetState = chronicle != null }
+            // The last story told stays in the glass while it leaves.
+            val told = remember { mutableStateOf(chronicle) }.apply { if (chronicle != null) value = chronicle }
+            AnimatedVisibility(storyIn, Modifier.align(Alignment.BottomStart).padding(start = dockLeftDp).width(dockWidthDp),
+                enter = motion.sheetEnter(), exit = motion.sheetExit()) {
+                val story = told.value
+                if (story != null && statisticsBook != null) ChroniclePanel(story, statisticsBook, progress, onClose = ::closeChronicle,
+                    modifier = if (chronicle != null) Modifier else Modifier.clearAndSetSemantics { }.blockInput())
+            }
         }
+
+        if (sampled && !houseEditing && !switcherAsked) SampleStrip(
+            onEnd = ::endSample,
+            Modifier.align(Alignment.TopCenter).zIndex(2f).offset {
+                val under = if (statistics != null) 0f else with(windowDensity) { Sizes.touch.toPx() }
+                androidx.compose.ui.unit.IntOffset(0, (chromeTop + margin + under).roundToInt())
+            }.padding(horizontal = Space.m),
+        )
 
         // One glass unfolds out of the logo's foot: its edges travel, the words are measured once at their final place.
         if (switcherOut && pillSize.width > 0) {

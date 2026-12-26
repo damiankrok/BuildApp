@@ -12,6 +12,9 @@
 
 ## Current summary (read first)
 
+- **Android 1425**. Stropy lane: między kondygnacjami i pod dachem (skosy i płaski środek ze strychem nad nim), ze stemplami, deskami i zbrojeniem. Statystyki jako bryły na trawniku i w pokojach, widoczny przycisk, przykładowa budowa bez zapisu i „Jak rósł dom” po miesiącach.
+  [Stropy i statystyki](stage-reports/MARCOWKI_ANDROID_1425_STROP_STATYSTYKI.md).
+
 - **Android 1424**. Fundamenty jak na budowie: rowy pod ścianami zamiast jednego dołu (ziemia w pokojach zostaje), zbrojenie, lane ławy i ściany betonowe w szalunku. Ściany domu układane z pojedynczych pustaków, na końcu tynk od ziemi w górę; sama budowa mieści się nadal w 7 s.
   [Fundamenty i pustaki](stage-reports/MARCOWKI_ANDROID_1424_BUDOWA.md).
 

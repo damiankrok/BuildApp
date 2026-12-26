@@ -2,6 +2,7 @@ package com.buildplan.preview.render
 
 import com.buildplan.preview.presentation.BuildSite
 import com.buildplan.preview.presentation.FinishMap
+import com.buildplan.preview.presentation.FloorCast
 import com.buildplan.preview.presentation.PresentationLook
 import com.buildplan.preview.presentation.PresentationMode
 import com.buildplan.preview.presentation.SiteFrame
@@ -130,7 +131,7 @@ internal class BuildStages(private val engine: Engine, private val scene: Scene,
     }
 
     /** The uploaded model as this class needs it. */
-    class ScenePartsOf(val scene: ModelScene, val plan: StagePlan, val byId: Map<String, ObjectEntity>, val bricks: WallBricks)
+    class ScenePartsOf(val scene: ModelScene, val plan: StagePlan, val byId: Map<String, ObjectEntity>, val bricks: WallBricks, val floors: List<FloorCast>)
 
     // -----------------------------------------------------------------------
     // The walls as the blocks they are laid of
@@ -195,6 +196,7 @@ internal class BuildStages(private val engine: Engine, private val scene: Scene,
             val surface = model.plan.of(obj, part) ?: return@mapIndexedNotNull null
             val level = map?.levels?.indexOf(obj.levelId)?.coerceAtLeast(0) ?: 0
             Bound(entity, i, part, surface, level, instance(surface.kind.code, surface.frame, 0.0).also { m ->
+                model.bricks.caps[obj.id]?.let { m.setParameter("top", it.toFloat()) }
                 if (map != null) {
                     m.setParameter("plan", map.originX.toFloat(), map.originZ.toFloat(), (1 / map.width).toFloat(), (1 / map.depth).toFloat())
                     m.setParameter("storey", level.toFloat(), 1f / map.levels.size)
@@ -209,6 +211,7 @@ internal class BuildStages(private val engine: Engine, private val scene: Scene,
         m.setParameter("kind", kind)
         m.setParameter("risen", COVERED)
         m.setParameter("laid", 0f)
+        m.setParameter("top", COVERED)
         m.setParameter("baseColor", 0.6f, 0.6f, 0.6f, 1f)
         m.setParameter("roughness", 0.9f)
         m.setParameter("reflectance", 0.35f)
@@ -232,6 +235,56 @@ internal class BuildStages(private val engine: Engine, private val scene: Scene,
             gaps[i * 4] = o.from.toFloat(); gaps[i * 4 + 1] = o.to.toFloat(); gaps[i * 4 + 2] = o.sill.toFloat(); gaps[i * 4 + 3] = o.head.toFloat()
         }
         m.setParameter("gaps", MaterialInstance.FloatElement.FLOAT4, gaps, 0, WallFrame.MAX_OPENINGS)
+    }
+
+    // -----------------------------------------------------------------------
+    // The floor being poured: what carries it and what lies in it
+    // -----------------------------------------------------------------------
+
+    private inner class Falsework(val of: FloorCast) {
+        private val metal = instance(STEEL, null, of.foot)
+        private val wood = instance(TIMBER, null, of.foot)
+        private val props = of.props?.let { Piece(it, metal, NORMAL, casts = true) }
+        private val boards = of.boards?.let { Piece(it, wood, NORMAL, casts = true) }
+        private val steel = of.steel?.let { Piece(it, metal, NORMAL, casts = true) }
+        private val concrete = instance(StagePlan.Kind.CAST.code, null, of.foot)
+        private val overhead = instance(StagePlan.Kind.CAST.code, null, of.foot)
+        private val upper = of.upper?.let { Piece(it, concrete, NORMAL, casts = true) }
+        private val under = of.under?.let { Piece(it, overhead, NORMAL, casts = true) }
+        private var ceiling = false
+
+        fun place(now: FloorCast.Frame?) {
+            if (upper != null) {
+                // The concrete comes up through the steel by about its own thickness.
+                val poured = now?.slab ?: 0f
+                upper.place(poured > 0f, 0.955f + 0.045f * poured, of.foot)
+                under?.place(poured > 0f, 0.955f + 0.045f * poured, of.foot)
+                if (now != null && now.ceiling != ceiling) {
+                    ceiling = now.ceiling
+                    overhead.setParameter("outside", if (ceiling) 2f else 0f)
+                    if (ceiling) overhead.setParameter("baseColor", 0.84f, 0.83f, 0.80f, 1f)
+                }
+            }
+
+            props?.place(now != null && now.props > 0f, now?.props ?: 0f, of.foot)
+            // The boards are lifted onto the props whole; the steel is laid out from the boards up.
+            boards?.place(now != null && now.boards > 0f, now?.boards ?: 0f, of.underside)
+            steel?.place(now != null && now.steel > 0f, now?.steel ?: 0f, of.underside)
+        }
+
+        fun destroy() {
+            for (p in listOfNotNull(props, boards, steel, upper, under)) p.destroy()
+            for (i in listOf(metal, wood, concrete, overhead)) engine.destroyMaterialInstance(i)
+        }
+    }
+
+    private var falsework: List<Falsework> = emptyList()
+
+    /** Draw the works under and in each floor of [now], and none of the others'. */
+    fun cast(floors: List<FloorCast>, now: Map<String, FloorCast.Frame>) {
+        if (now.isEmpty() && falsework.isEmpty()) return
+        if (falsework.isEmpty()) falsework = floors.map(::Falsework)
+        for (f in falsework) f.place(now[f.of.id])
     }
 
     // -----------------------------------------------------------------------
@@ -429,6 +482,8 @@ internal class BuildStages(private val engine: Engine, private val scene: Scene,
         rooms = null
         laid?.let { for (w in it.walls) w.destroy() }
         laid = null
+        for (f in falsework) f.destroy()
+        falsework = emptyList()
         risen = COVERED
     }
 

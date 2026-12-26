@@ -99,10 +99,11 @@ class ProgressViewModel(application: Application) : AndroidViewModel(application
     }
 
     /** What the paid bills say of the house: it changes the picture of `Now` and nothing that is saved. */
-    internal fun setPaid(evidence: BuildEvidence) {
+    internal fun setPaid(evidence: BuildEvidence, example: Boolean = false) {
         val s = session ?: return
-        if (s.costs == evidence) return
+        if (s.costs == evidence && s.example == example) return
         s.costs = evidence
+        s.example = example
         refresh()
     }
 
@@ -119,6 +120,15 @@ class ProgressViewModel(application: Application) : AndroidViewModel(application
     fun preview(stage: ConstructionStageKey) {
         val s = session ?: return
         s.preview(TimelineCursor.Stage(stage))
+        refresh()
+    }
+
+    /** The house as it was when only [evidence] had been paid for. */
+    internal fun previewPaid(evidence: BuildEvidence) {
+        val s = session ?: return
+        val cursor = TimelineCursor.Paid(evidence)
+        if (s.cursor == cursor) return
+        s.preview(cursor)
         refresh()
     }
 
@@ -171,6 +181,7 @@ class ProgressViewModel(application: Application) : AndroidViewModel(application
                 // Scrubbing is allowed while saving. Only the record changes, never the chosen preview.
                 candidate.preview(live.cursor)
                 candidate.costs = live.costs
+                candidate.example = live.example
                 session = if (live === current) candidate else candidate.over(live.scene, live.projection)
                 refresh()
                 lastOutcome = outcome

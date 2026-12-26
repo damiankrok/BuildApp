@@ -195,8 +195,10 @@ fun Viewport(
             // 1424: the walls, laid of single blocks
             val walls = model.wallsAt()
             val laying = canvas.modelRenderer.setWalls(walls)
+            // 1425: the ring and the rooms' blocks of the statistics
+            val counted = canvas.modelRenderer.setSpending(model.spendingForm?.invoke(nowMs))
             val ripple = model.roofRipple()
-            val waved = canvas.modelRenderer.setRoofRipple(ripple, model.manualRoof, model.crests, model.waveTime) || building || laying || assembled
+            val waved = canvas.modelRenderer.setRoofRipple(ripple, model.manualRoof, model.crests, model.waveTime) || building || laying || counted || assembled
             val decked = canvas.modelRenderer.setDeckRipple(model.deckRipple(), model.waveTime)
             // Sample ambient animation less often under an open pane, before updating Filament transforms.
             val ambientDue = state || !(modal || covered) || !covered && nowMs - lastAnimatedMs >= MODAL_ANIMATION_FRAME_MS

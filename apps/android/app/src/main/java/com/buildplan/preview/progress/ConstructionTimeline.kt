@@ -13,6 +13,9 @@ sealed interface TimelineCursor {
 
     /** A preview of the finished design. */
     data object Target : TimelineCursor
+
+    /** The house as the bills paid by some day show it (`costs.Chronicle`). */
+    data class Paid(val evidence: BuildEvidence) : TimelineCursor
 }
 
 /**
@@ -61,13 +64,23 @@ class ConstructionTimeline(private val projection: StageProjection) {
         }
         is TimelineCursor.Stage -> TimelineFrame(
             cursor = cursor,
-            visible = projection.visibleIds(ConstructionView.AtStage(cursor.stage)),
+            // As on a site: the walls on the floor come after it.
+            visible = projection.visibleIds(ConstructionView.AtStage(cursor.stage))?.let { if (cursor.stage < ConstructionStageKey.ROOF) it - projection.overFloor else it },
             showGarden = cursor.stage >= ConstructionStageKey.GARDEN,
             isPreview = true,
             progressUnset = progress == null || progress.isUnset,
             stageWithoutGeometry = !projection.hasGeometry(cursor.stage),
             build = if (cursor.stage >= ConstructionStageKey.GARDEN) null else BuildState.of(BuildEvidence.through(cursor.stage)),
         )
+        is TimelineCursor.Paid -> {
+            // Before the first work there is the plot, not the finished design.
+            val state = requireNotNull(BuildState.of(BuildEvidence(BuildPhase.SITE), cursor.evidence))
+            val visible = projection.standing(state)
+            TimelineFrame(
+                cursor = cursor, visible = visible, isPreview = true, progressUnset = progress == null || progress.isUnset,
+                stageWithoutGeometry = false, showGarden = visible == null || state.fence, build = state.takeIf { visible != null },
+            )
+        }
         TimelineCursor.Target -> TimelineFrame(
             cursor = cursor,
             visible = null,

@@ -59,7 +59,8 @@ import com.buildplan.preview.costs.RoomShare
 import com.buildplan.preview.costs.Shares
 import com.buildplan.preview.costs.Spending
 import com.buildplan.preview.costs.StoreyPlan
-import com.buildplan.preview.progress.ConstructionStageKey as Stage
+import com.buildplan.preview.presentation.RoomBlock
+import com.buildplan.preview.presentation.SpendingForm
 import com.buildplan.preview.scene.ModelScene
 import java.time.LocalDate
 import kotlin.math.roundToInt
@@ -100,6 +101,14 @@ internal data class StatisticsFocus(val levelId: String? = null, val roomId: Str
         }
     }
 
+    /** Where a line of the places leads: a storey, a room, the yard; null for what lies in none of them. */
+    fun within(key: String, choices: CostTargetChoices): StatisticsFocus? = when {
+        key == Place.OUTSIDE -> StatisticsFocus(yard = true)
+        key.startsWith("floor:") -> choices.plan.storeys.firstOrNull { choices.plan.storeyKeyOf(it.levelId) == key.substringAfter(':') }?.let { StatisticsFocus(it.levelId) }
+        key.startsWith("room:") -> choices.plan.region(key.substringAfter(':'))?.let { StatisticsFocus(it.region.levelId, it.id) }
+        else -> null
+    }
+
     fun parent(): StatisticsFocus? = when {
         roomId != null -> StatisticsFocus(levelId)
         levelId != null || yard -> StatisticsFocus()
@@ -135,23 +144,24 @@ internal fun HouseStatistics(
     onEdit: (String) -> Unit,
     onAdd: (CostPreset) -> Unit,
     editable: Boolean,
+    /** A whole build in example bills; null while it is what is shown. */
+    onSample: (() -> Unit)?,
+    /** The months of the bills on the house; null while there is only one. */
+    onChronicle: (() -> Unit)?,
     editing: Boolean,
     chartTap: ChartTap,
     modifier: Modifier = Modifier,
 ) {
     val motion = LocalMotionPolicy.current
-    var sample by rememberSaveable { mutableStateOf(false) }
     var selectedGroup by rememberSaveable { mutableStateOf(Breakdown.CATEGORY) }
     val byPlace = focus.whole || (focus.levelId != null && focus.roomId == null)
     val group = if (!byPlace && selectedGroup == Breakdown.PLACE) Breakdown.CATEGORY else selectedGroup
     var entries by rememberSaveable(focus) { mutableStateOf(false) }
     var filter by rememberSaveable(focus) { mutableStateOf<String?>(null) }
     var expanded by rememberSaveable(focus, group) { mutableStateOf(false) }
-    val sampleActive = sample && book.costs.isEmpty()
-    val actual = ready?.takeIf { it.book.houseId == book.houseId } ?: remember(book.houseId, choices) { CostStatistics(book, choices) }
-    val stats = if (sampleActive) remember(book, choices) { CostStatistics(exampleCosts(book, choices), choices) } else actual
+    val stats = ready?.takeIf { it.book.houseId == book.houseId } ?: remember(book.houseId, choices) { CostStatistics(book, choices) }
     val shownBook = stats.book
-    val editableHere = editable && !sampleActive
+    val editableHere = editable
 
     // The glass: out of the amount and back into it, on one critically damped spring that keeps its speed when turned.
     val gone by rememberUpdatedState(onGone)
@@ -175,14 +185,41 @@ internal fun HouseStatistics(
             if (total.isZero) null else place.id to MoneyText.format(total)
         }.toMap()
     }
-    fun openSlice(slice: SpendingSlice) {
-        if (slice.grouped) { entries = false; expanded = !expanded } else { filter = slice.line.key; entries = true }
+    // A place is gone to; of anything else the bills are shown.
+    fun openLine(key: String) {
+        val place = if (group == Breakdown.PLACE) focus.within(key, choices) else null
+        if (place != null) onFocus(place) else { filter = key; entries = true }
     }
+    fun openSlice(slice: SpendingSlice) {
+        if (slice.grouped) { entries = false; expanded = !expanded } else openLine(slice.line.key)
+    }
+    // Two rooms with a price at least: one block alone compares nothing.
+    val solids = remember(rooms, scene) { rooms.filter { it.region.areaM2 > 0.5 }.map { RoomBlock(it.id, it.region, storey?.floorElevation(scene) ?: 0.0) } }
+    val perM2 = remember(stats, rooms, focus.roomId) {
+        if (focus.roomId != null) emptyMap() else rooms.filter { it.region.areaM2 > 0.5 }.mapNotNull { r ->
+            stats.spending(room = r.id).total.takeIf { !it.isZero }?.let { r.id to it.minorUnits / 100.0 / r.region.areaM2 }
+        }.toMap().takeIf { it.size >= 2 }.orEmpty()
+    }
+    val blocks = remember(solids, perM2) {
+        val heights = SpendingForm.heights(perM2.values.toList())
+        perM2.keys.withIndex().mapNotNull { (i, id) -> solids.firstOrNull { it.id == id }?.let { SpendingForm.Block(it, heights[i].toFloat(), SpendingForm.shade(heights[i])) } }
+    }
+    val pricePerM2 = perM2.mapValues { (_, v) -> stringResource(R.string.stats_per_m2, MoneyText.number(Money.ofMajorUnits(Math.round(v), book.currency)).substringBefore(',')) }
     val pie = remember(scene, choices, focus, yard) { focus.pie(scene, choices, yard) }
     SideEffect {
         chartTap.consume = tap@{ x, y ->
             if (slices.isEmpty() || link.leaving) return@tap false
-            val point = model.statisticsProjection(model.viewportWidthPx, model.viewportHeightPx).onPlane(x, y, pie.center.y) ?: return@tap false
+            val projection = model.statisticsProjection(model.viewportWidthPx, model.viewportHeightPx)
+            // The blocks and the ring are touched where they are seen, on top; the highest first.
+            if (model.statisticsFloorReady) for (b in blocks.sortedByDescending { it.height }) {
+                val on = projection.onPlane(x, y, b.shape.floor + b.height) ?: continue
+                if (rooms.first { it.id == b.shape.id }.region.contains(com.buildplan.preview.costs.PlanPoint(on.x, on.z))) {
+                    link.touches++
+                    onFocus(StatisticsFocus(focus.levelId, b.shape.id))
+                    return@tap true
+                }
+            }
+            val point = projection.onPlane(x, y, pie.center.y + pie.radius * SpendingForm.HEIGHT) ?: return@tap false
             val hit = slices.hitSlice((point.x - pie.center.x) / pie.radius, (point.z - pie.center.z) / pie.radius) ?: return@tap false
             openSlice(hit)
             true
@@ -192,27 +229,37 @@ internal fun HouseStatistics(
 
     Box(modifier.fillMaxSize()) {
         SpendingDrawing(
-            model, scene, pie, slices, focus, storey, rooms, roomTotals, yard,
+            model, scene, pie, slices, focus, storey, rooms, roomTotals, yard, blocks, pricePerM2,
             chosen = filter.takeIf { entries && group == selectedGroup }, touches = link.touches,
             reveal = { StatisticsLink.panelWords(link.progress.value) }, glass = { link.rect(frame.panel) },
         )
-        StatisticsGlass(link, frame, face = { AmountFace(actual.spending().total, !editable, null, null) }) {
+        StatisticsGlass(link, frame, face = {
+            Column {
+                AmountFace(stats.spending().total, !editable && onSample != null, null, null)
+                ShelfWays(empty = book.costs.isEmpty(), chronicle = onChronicle != null, ways = null, Modifier.padding(start = Space.m, end = Space.m, bottom = Space.xs))
+            }
+        }) {
             Column(Modifier.fillMaxSize().padding(top = Space.xs)) {
                 Row(Modifier.fillMaxWidth().arriving(link), verticalAlignment = Alignment.CenterVertically) {
                     ScopeTrail(focus, choices, onFocus, Modifier.weight(1f).padding(start = Space.s))
+                    val here = remember(focus, group, choices, shownBook) { focus.preset(choices, shownBook, group, null) }
+                    if (editableHere && here != null && !entries) AddHere(scope) { onAdd(here) }
                     IconButton(onClick = onClose) { Icon(ShellIcons.close, stringResource(R.string.stats_exit), tint = glassInk()) }
                 }
                 Row(Modifier.fillMaxWidth().padding(start = Space.l, end = Space.l, bottom = Space.s),
                     horizontalArrangement = Arrangement.spacedBy(Space.m), verticalAlignment = Alignment.CenterVertically) {
                     // On the way home the figure is the amount's again: the whole.
-                    val total = if (link.leaving) actual.spending().total else spending.total
+                    val total = if (link.leaving) stats.spending().total else spending.total
                     val exact = stringResource(R.string.stats_scope_total, scope, MoneyText.format(total))
                     Column(Modifier.weight(1f).clearAndSetSemantics { contentDescription = exact; liveRegion = LiveRegionMode.Polite }) {
-                        Text(stringResource(if (sampleActive) R.string.stats_sample else R.string.home_spent), Modifier.arriving(link),
+                        Text(stringResource(R.string.home_spent), Modifier.arriving(link),
                             color = glassMuted(), style = MaterialTheme.typography.labelMedium)
                         TravellingTotal(total, link)
-                        Text(scopeCaption(focus, spending, stats.spending().total, rooms.isNotEmpty()), Modifier.arriving(link), color = glassMuted(),
-                            style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        val month = if (focus.whole) thisMonth(shownBook) else null
+                        if (month != null) Text(stringResource(R.string.stats_month, MoneyText.format(month)), Modifier.arriving(link), color = glassInk(),
+                            style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(scopeCaption(focus, spending, stats.spending().total, rooms.isNotEmpty(), blocks.isNotEmpty()), Modifier.arriving(link), color = glassMuted(),
+                            style = MaterialTheme.typography.labelMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     }
                     HouseSection(focus, choices, stats, rooms, onFocus, Modifier.arriving(link))
                 }
@@ -233,28 +280,26 @@ internal fun HouseStatistics(
                         page.focus, part.entries(shownBook, page.group, page.filter), shownBook,
                         title = page.filter?.let { k -> own.firstOrNull { it.key == k }?.title } ?: stringResource(R.string.stats_entries),
                         addLabel = page.filter?.let { k -> own.firstOrNull { it.key == k }?.title } ?: name,
-                        canEdit = editableHere && shownBook === book, sample = sampleActive, onBack = { entries = false }, onEdit = onEdit,
+                        canEdit = editableHere && shownBook === book, onBack = { entries = false }, onEdit = onEdit,
                         onAdd = preset?.takeIf { editableHere }?.let { p -> { onAdd(p) } },
                     ) else Column(Modifier.fillMaxSize()) {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = Space.s), verticalAlignment = Alignment.CenterVertically) {
-                            BreakdownMenu(page.group, byPlace, { selectedGroup = it }, Modifier.weight(1f))
-                            if (own.isNotEmpty()) TextButton(onClick = { filter = null; entries = true }) {
-                                Text(stringResource(R.string.stats_entries), color = glassInk())
-                                Icon(ShellIcons.chevronRight, null, Modifier.size(16.dp), tint = glassMuted())
-                            }
-                            if (sampleActive) IconButton(onClick = { sample = false }) {
-                                Icon(ShellIcons.close, stringResource(R.string.stats_demo_end), tint = glassInk())
-                            } else if (editableHere && preset != null) AddHere(name) { onAdd(preset) }
-                        }
+                        BreakdownSwitch(page.group, byPlace, { selectedGroup = it }, Modifier.fillMaxWidth().padding(horizontal = Space.l))
                         if (own.isEmpty()) Column(Modifier.fillMaxWidth().padding(horizontal = Space.l)) {
                             PanelNote(stringResource(R.string.stats_empty))
-                            if (book.costs.isEmpty() && !sampleActive) TextButton(onClick = { sample = true }) {
-                                Text(stringResource(R.string.stats_show_sample), color = glassAccent())
+                            if (book.costs.isEmpty() && onSample != null) TextButton(onClick = onSample) {
+                                Text(stringResource(R.string.sample_show), color = glassAccent())
                             }
                         } else SpendingLedger(
-                            own, pieSlices(own, part.total), part.total, expanded, ::openSlice, { filter = it; entries = true },
+                            own, pieSlices(own, part.total), part.total, expanded, ::openSlice, ::openLine,
                             Modifier.padding(horizontal = Space.l),
-                        ) { if (page.focus.whole) Milestones(part) }
+                        ) {
+                            Column {
+                                FootWay(stringResource(R.string.stats_all_entries)) { filter = null; entries = true }
+                                if (page.focus.whole && onChronicle != null) FootWay(stringResource(R.string.chronicle_title), onChronicle)
+                                if (page.focus.whole) Milestones(part)
+                                if (page.focus.whole && onSample != null) FootWay(stringResource(R.string.sample_show), onSample)
+                            }
+                        }
                     }
                 }
             }
@@ -363,7 +408,7 @@ private fun AddHere(name: String, onAdd: () -> Unit) {
 @Composable
 private fun EntriesPage(
     focus: StatisticsFocus, rows: List<com.buildplan.preview.costs.CostPortion>, book: CostBook, title: String, addLabel: String,
-    canEdit: Boolean, sample: Boolean, onBack: () -> Unit, onEdit: (String) -> Unit, onAdd: (() -> Unit)?,
+    canEdit: Boolean, onBack: () -> Unit, onEdit: (String) -> Unit, onAdd: (() -> Unit)?,
 ) = Column(Modifier.fillMaxSize().padding(horizontal = Space.s)) {
     val subtotal = remember(rows) { Money.sum(rows.map { it.amount }, book.currency) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -389,7 +434,7 @@ private fun EntriesPage(
                 } else Modifier).padding(vertical = Space.xs),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                 Column(Modifier.weight(1f)) {
-                    Text(if (sample) categoryLabel(cost.categoryKey, book.customCategories) else cost.name,
+                    Text(cost.name,
                         color = glassInk(), style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(shortDayText(cost.date, LocalDate.now()), color = glassMuted(), style = MaterialTheme.typography.labelMedium)
                 }
@@ -403,6 +448,19 @@ private fun EntriesPage(
             PanelRule(inset = 0.dp)
         }
     }
+}
+
+@Composable
+private fun FootWay(label: String, onClick: () -> Unit) = TextButton(onClick = onClick) {
+    Text(label, color = glassAccent())
+    Icon(ShellIcons.chevronRight, null, tint = glassAccent())
+}
+
+/** What the current month has cost so far; nothing is said of a month with no bill. */
+@Composable
+private fun thisMonth(book: CostBook): Money? = remember(book) {
+    val now = java.time.YearMonth.now()
+    book.costs.filter { java.time.YearMonth.from(it.date) == now }.takeIf { it.isNotEmpty() }?.let { bills -> Money.sum(bills.map { it.amount }, book.currency) }
 }
 
 @Composable
@@ -426,13 +484,17 @@ private fun Milestones(spending: Spending) = Column {
 
 /** The one line under the total that says what is in it, or what to touch next. */
 @Composable
-private fun scopeCaption(focus: StatisticsFocus, spending: Spending, whole: Money, hasRooms: Boolean): String {
+private fun scopeCaption(focus: StatisticsFocus, spending: Spending, whole: Money, hasRooms: Boolean, blocks: Boolean): String {
     val part = if (whole.isZero || spending.total.isZero) null else percent(spending.total.minorUnits.toDouble() / whole.minorUnits)
     return when {
         focus.whole -> spending.places[Place.OUTSIDE]?.let { stringResource(R.string.stats_with_yard, MoneyText.format(it.total)) }
             ?: stringResource(R.string.stats_touch_house)
         focus.yard -> if (part == null) stringResource(R.string.stats_yard_empty) else stringResource(R.string.stats_yard_share, part)
         focus.roomId != null -> if (part == null) stringResource(R.string.stats_touch_wall) else stringResource(R.string.stats_share, part)
+        // How much of the storey is put to its rooms, or the blocks would seem to be all of it.
+        blocks -> Money.sum(spending.places.filterKeys { it.startsWith("room:") }.values.map { it.total }, spending.total.currency).let {
+            stringResource(R.string.stats_rooms_assigned, MoneyText.format(it))
+        }
         else -> spending.places[Place.DIRECT]?.let { stringResource(R.string.stats_floor_shared, MoneyText.format(it.total)) }
             ?: if (hasRooms) stringResource(R.string.stats_floor_caption) else part?.let { stringResource(R.string.stats_share, it) }.orEmpty()
     }
@@ -467,31 +529,3 @@ internal fun statisticsStoreyLabel(level: StoreyPlan, choices: CostTargetChoices
 @Composable
 internal fun statisticsRoomLabel(room: CostRegion, choices: CostTargetChoices): String =
     LocalOwnerNames.current[room.id] ?: regionLabel(room, choices, short = true)
-
-/** Temporary data for the demo button in an empty ledger. It is never passed to the store. */
-private fun exampleCosts(book: CostBook, choices: CostTargetChoices): CostBook {
-    val examples = mutableListOf<Cost>()
-    fun sample(category: String, stage: Stage, amount: Long, target: CostTarget) {
-        examples += Cost(
-            "stats-example-${examples.size}", category, Money.ofMajorUnits(amount, book.currency),
-            LocalDate.of(2026, 1, 1), category, false, target, CostType.OTHER, stage, null, null, 0, 0,
-        )
-    }
-
-    sample("formalities_design", Stage.DESIGN, 14_500, CostTarget.WholeHouse)
-    sample("groundworks_foundations", Stage.FOUNDATIONS, 54_200, CostTarget.WholeHouse)
-    sample("roof", Stage.ROOF, 71_800, CostTarget.WholeHouse)
-    sample("site_garden", Stage.GARDEN, 18_600, CostTarget.Outside)
-    for ((i, storey) in choices.plan.storeys.withIndex()) {
-        val key = choices.plan.storeyKeyOf(storey.levelId) ?: continue
-        sample("walls", Stage.WALLS, if (i == 0) 58_600 else 26_800, CostTarget.Storey(key))
-        sample("windows_doors_gate", Stage.JOINERY, if (i == 0) 32_900 else 15_400, CostTarget.Storey(key))
-        for ((j, room) in choices.plan.regionsOn(storey.levelId).withIndex()) {
-            val target = CostTarget.Rooms(listOf(RoomShare(room.ref, Shares.FULL)))
-            sample("electrical", Stage.ELECTRICAL, 800L + 190L * j, target)
-            sample("flooring", Stage.FINISHING, 1_200L + 310L * j, target)
-            sample("painting", Stage.FINISHING, 460L + 75L * j, target)
-        }
-    }
-    return book.copy(costs = examples)
-}
