@@ -15,6 +15,7 @@ OWNER (ze zrzutem widoku „Parter”): po wybraniu parteru dom ma się przycią
 - Dotknięcie świecącej kostki w podjeździe nadal przełącza światło.
 
 ## Sprawdzenie
-- @TESTS@
-- @EMU@
+- Testy Androida: 1278, 0 błędów, 4 pominięte. Lint: 0 błędów, 49 ostrzeżeń.
+- W aplikacji na emulatorze: „Parter” kończy dom na podłodze piętra, dotknięcie podjazdu daje falę. Oglądano pakiet zbudowany z tych samych zmian przed wymianą maszyny; pakiet końcowy zbudowano ponownie i nie uruchamiano go.
+- W aplikacji nie obejrzano fali na ścieżce ani fali w trakcie odśnieżania; sprawdzają je tylko testy.
 - Płynności na telefonie nie oceniano.
