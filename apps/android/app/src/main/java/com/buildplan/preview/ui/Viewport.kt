@@ -185,6 +185,7 @@ fun Viewport(
             // v3.59.0: which roofs carry a covering in the look shown — those are built piece by piece, not set down
             model.coveredRoofs = canvas.modelRenderer.coveredRoofIds()
             model.wavingDecks = canvas.modelRenderer.wavingDeckIds()
+            model.waysLie = canvas.modelRenderer.waysLie
             val lifts: Map<String, com.buildplan.preview.presentation.Lift>
             val lifted = model.liftsAt(nowMs, frameViewer).let { lifts = it; canvas.modelRenderer.setLifts(it) }
             // v3.58.0: the pieces being laid — a deck's boards; v3.59.0: a roof's rafters, battens and tiles (as a wave)
@@ -199,7 +200,7 @@ fun Viewport(
             val counted = canvas.modelRenderer.setSpending(model.spendingForm?.invoke(nowMs))
             val ripple = model.roofRipple()
             val waved = canvas.modelRenderer.setRoofRipple(ripple, model.manualRoof, model.crests, model.waveTime) || building || laying || counted || assembled
-            val decked = canvas.modelRenderer.setDeckRipple(model.deckRipple(), model.waveTime)
+            val decked = canvas.modelRenderer.setDeckRipple(model.deckRipple(), model.waveTime) or canvas.modelRenderer.setWayRipples(model.wayRipples(), model.waveTime)
             // Sample ambient animation less often under an open pane, before updating Filament transforms.
             val ambientDue = state || !(modal || covered) || !covered && nowMs - lastAnimatedMs >= MODAL_ANIMATION_FRAME_MS
             val ambient = if (ambientDue) {
@@ -473,7 +474,7 @@ private fun pickAt(canvas: FilamentCanvas, model: PreviewViewModel, x: Float, y:
                 canvas.view.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK)
             }
             PickOutcome.Empty -> {
-                if (clearSnow(canvas, model, null, x, y)) canvas.view.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK)
+                if (clearSnow(canvas, model, null, x, y) or waveWay(canvas, model, x, y)) canvas.view.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK)
                 model.onTapAt(null, x, y, System.currentTimeMillis())
                 // A double tap beside the house is "Dopasuj" (round D): the quickest way back when lost.
                 if (double) model.fitOrHome(System.currentTimeMillis())
@@ -481,6 +482,15 @@ private fun pickAt(canvas: FilamentCanvas, model: PreviewViewModel, x: Float, y:
             PickOutcome.Unchanged -> Unit
         }
     }
+}
+
+/** OWNER (1427): the drive and the path wave to a touch, as a terrace does. */
+private fun waveWay(canvas: FilamentCanvas, model: PreviewViewModel, x: Float, y: Float): Boolean {
+    val at = com.buildplan.preview.camera.SceneProjection(model.camera, model.pose, model.viewportWidthPx, model.viewportHeightPx, model.contentInsets)
+        .onGround(x, y, model.garden?.scenery ?: return false) ?: return false
+    if (!model.launchWay(at.x, at.z)) return false
+    canvas.requestRender()
+    return true
 }
 
 /** OWNER (1422): a touch on a terrace, the path or the drive under snow clears it. */

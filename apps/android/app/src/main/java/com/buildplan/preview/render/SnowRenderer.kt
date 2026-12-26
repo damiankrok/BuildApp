@@ -86,6 +86,8 @@ internal class SnowRenderer(private val engine: Engine, private val scene: Scene
         /** The plot and the fence: whether each is drawn. */
         val ground: Boolean, val fence: Boolean,
         val gate: FloatArray?, val wicket: FloatArray?,
+        /** The objects cut at the end of the lowest storey. */
+        val low: Set<String> = emptySet(),
     )
 
     private var solid: Material? = null
@@ -280,6 +282,7 @@ internal class SnowRenderer(private val engine: Engine, private val scene: Scene
     private var bridged: ModelScene? = null
     /** What of that version stands no longer, or elsewhere: its snow went with it. */
     private var moved: Set<String> = emptySet()
+    private var filteredLow: Set<String> = emptySet()
 
     /** Another version of the house: what stands as it stood keeps its snow until the new snow is made. */
     fun follow(change: HouseChange) {
@@ -319,9 +322,9 @@ internal class SnowRenderer(private val engine: Engine, private val scene: Scene
         if (changed) clock()
         if (light !== lamps && fits) { lamps = light; shine(light); changed = true }
         if ((look !== this.look || soaked != this.soaked) && bodies.isNotEmpty()) { this.look = look; this.soaked = soaked; colour(); changed = true }
-        val filter = filtered?.takeIf { it.first === view.shown && it.second === view.away } ?: Triple(view.shown, view.away, bodies.map { b ->
-            if (b.part.place == SnowPlace.HOUSE || b.part.place == SnowPlace.GROUND) b.part.runs.filter { it.owner.isEmpty() || it.owner in view.shown && it.owner !in view.away && it.owner !in moved } else b.part.runs
-        }).also { filtered = it }
+        val filter = filtered?.takeIf { it.first === view.shown && it.second === view.away && filteredLow === view.low } ?: Triple(view.shown, view.away, bodies.map { b ->
+            if (b.part.place == SnowPlace.HOUSE || b.part.place == SnowPlace.GROUND) b.part.runs.filter { it.owner.isEmpty() || it.owner in view.shown && it.owner !in view.away && it.owner !in moved && !(it.over && it.owner in view.low) } else b.part.runs
+        }).also { filtered = it; filteredLow = view.low }
         for ((i, b) in bodies.withIndex()) {
             val on = view.drawn && when (b.part.place) {
                 SnowPlace.HOUSE -> fits || kept

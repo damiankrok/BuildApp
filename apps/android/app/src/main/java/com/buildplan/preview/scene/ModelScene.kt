@@ -32,6 +32,8 @@ class SceneObject(
     val moduleParts: List<ScenePart> = emptyList(),
     /** What of it stands while the roof over it is off (`presentation.AtticStory`); null: all of it, always. */
     val standing: Standing? = null,
+    /** What of it stands while only the lowest storey is shown: nothing over that storey. Null: all of it. */
+    val storey: Standing? = null,
 ) {
     val vertexCount: Int get() = positions.size / 3
 
@@ -47,7 +49,7 @@ class SceneObject(
     val kindLabel: String get() = metadata?.kindLabel ?: kind
 }
 
-/** Per part the run of vertices drawn without the roof [roofId]: nothing of the object over the height [at]. */
+/** Per part the run of vertices drawn without the roof [roofId] ("": without the storeys above): nothing of the object over the height [at]. */
 class Standing(val roofId: String, val at: Double, val first: IntArray, val count: IntArray)
 
 /**

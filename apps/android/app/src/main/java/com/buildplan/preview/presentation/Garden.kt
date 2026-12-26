@@ -194,6 +194,8 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
     companion object {
         private val up = Vec3.UP
         private const val FOLD = 0.94f
+        /** The pavers are laid from the house to the gate in this time, milliseconds. */
+        private const val LAY_MS = 540
         private const val WICKET_TURN = 96.0 * PI / 180
         fun build(scene: ModelScene, spec: Plot, base: Scenery? = Scenery.of(scene, spec), saved: PlantBed? = null): Garden? {
             val result = Garden(spec, base ?: return null, ExteriorLighting.of(scene, base))
@@ -373,6 +375,10 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
         }
     }
 
+    /** How the pavers lie for the wave over them ([WayRipple]); null without a drive. */
+    var laid: WayRipple.Laid? = null
+        private set
+
     /** Eight strips of paving from the garage to the gate, each ending against the fence by itself. */
     private fun pave(scene: ModelScene, drive: PathAxis, way: FenceWays.Way, half: Double) {
         val start = Vec3(drive.startX, scenery.groundY, drive.startZ)
@@ -394,6 +400,7 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
         }
         // Where the lawn's edge is an oval or runs aslant the strips end at different lengths; round a bend they keep step.
         val ends = List(8) { end((it - 3.5) * width) }
+        laid = WayRipple.Laid((ends.average() - apron) / LAY_MS, apron + 0.39, atan2(along.z, along.x).toFloat())
         for (lane in 0..7) {
             val side = (lane - 3.5) * width
             val length = ends[lane]
@@ -402,7 +409,7 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
             if (step < 0.055) continue
             val origin = start + across * side + up * 0.017
             for (i in 0 until count) {
-                val startMs = 540 * i / count + 12 * abs(lane - 3)
+                val startMs = LAY_MS * i / count + 12 * abs(lane - 3)
                 val from = apron + step * i
                 val centre: Vec3
                 if (!drive.bent) {

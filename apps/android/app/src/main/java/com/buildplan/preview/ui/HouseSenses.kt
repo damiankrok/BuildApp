@@ -189,7 +189,7 @@ internal class HouseSenses(application: Application, prefs: SharedPreferences, p
         val roof: SceneObject? = if (waving) hand?.let(scene::objectById) ?: renderer.widestRoof else null
         val elapsed = if (!waving) NONE else if (hand != null) model.crests.elapsed(model.waveTime) else floatArrayOf(ripple * RoofRipple.DURATION_MS)
         work.waves(roof, elapsed, hand != null, o.cover > 1f, o.rain > 0f, nowMs)
-        work.deck(model.deckRipple(), model.waveTime, o.rain > 0f, nowMs)
+        work.deck(model.deckRipple()?.heard(model.waveTime) ?: model.wayRipples().firstNotNullOfOrNull { it.heard(model.waveTime) }, o.rain > 0f, nowMs)
         renderer.clearing(model.waveTime).let { work.clearing(it?.first, it?.second ?: 0f, nowMs) }
         work.fence(renderer.fenceRising, nowMs)
         val session = model.gardenSession

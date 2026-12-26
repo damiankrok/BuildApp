@@ -30,13 +30,42 @@ import kotlin.math.sin
  * opens to a tap as a door does. Read from the scene as the compiler made it, once, before anything else looks at it;
  * the model on the disk and the editor's own are not touched.
  */
+/*
+ * OWNER (1427): "jak zostaje parter, to dom powinien się przyciąć do parteru, czyli te wystające daszki nie powinny być
+ * pokazane". What the model puts on the lowest storey and lets rise through the house — the frames round the gables, the
+ * chimneys — is cut at the floor of the next storey while only the lowest is shown ([SceneObject.storey]).
+ */
 internal object AtticStory {
     const val STAIR = "atticStair"
     const val STAIR_ID = "attic-stair"
     private const val PROUD = 0.05
+    /** What ends this near the next floor, a parapet or a landing's rail, is the storey's own. */
+    private const val RISES = 0.5
     private val BODY = setOf("wall", "wallPanel", "surfaceRegion", "linearSolid", "opening")
 
-    fun of(scene: ModelScene): ModelScene {
+    fun of(scene: ModelScene): ModelScene = ceiled(scene).let { house ->
+        val at = storeyTop(house) ?: return@let house
+        val kept = house.objects.filter { Visibility.isRoof(it) && it.hasGeometry && it.levelId == house.groundLevelId }.map { it.bounds }
+        var any = false
+        val objects = house.objects.map { o ->
+            val b = o.bounds
+            if ((o.kind !in BODY && o.kind != "chimney") || !o.hasGeometry || o.levelId != null && o.levelId != house.groundLevelId || Visibility.isRoof(o) || o.moduleParts.isNotEmpty() ||
+                o.parts.any { it.part.isTranslucent || it.motion != null } || b.max.y < at + RISES || b.min.y > at - RISES ||
+                // A wing of one storey keeps its roof, and all that stands under it.
+                kept.any { r -> r.max.y > b.max.y - 0.1 && b.center.x in r.min.x..r.max.x && b.center.z in r.min.z..r.max.z }) return@map o
+            any = true
+            Cut(o, at, null).storey()
+        }
+        if (any) house.with(objects) else house
+    }
+
+    /** Where the storey over the lowest begins; null for a house of one. */
+    private fun storeyTop(scene: ModelScene): Double? {
+        val ground = scene.levels.firstOrNull { it.id == scene.groundLevelId }?.elevation ?: return null
+        return scene.levels.map { it.elevation }.filter { it > ground + 1.8 }.minOrNull()
+    }
+
+    private fun ceiled(scene: ModelScene): ModelScene {
         val frames = WallFrame.all(scene)
         val slabs = scene.objects.mapNotNull { o -> RoofSlab.of(o, scene, frames)?.takeIf { !it.ceiling.isInfinite() }?.let { o to it } }
         if (slabs.isEmpty()) return scene
@@ -128,14 +157,33 @@ private class Cut(private val o: SceneObject, private val h: Double, private val
         return out
     }
 
-    private fun build(meshes: List<SolidMesh>, parts: List<ScenePart>, standing: Standing?, bounds: Bounds): SceneObject {
+    private fun build(meshes: List<SolidMesh>, parts: List<ScenePart>, standing: Standing?, bounds: Bounds, storey: Standing? = null): SceneObject {
         val positions = FloatArray(meshes.sumOf { it.positions.size }); val tangents = FloatArray(meshes.sumOf { it.tangents.size })
         var p = 0; var t = 0
         for (m in meshes) { for (f in m.positions) positions[p++] = f; for (f in m.tangents) tangents[t++] = f }
-        return SceneObject(o.id, o.kind, o.levelId, positions, tangents, parts, bounds, parts.sumOf { it.count } / 3, o.metadata, o.moduleParts, standing)
+        return SceneObject(o.id, o.kind, o.levelId, positions, tangents, parts, bounds, parts.sumOf { it.count } / 3, o.metadata, o.moduleParts, standing, storey)
     }
 
     private fun ScenePart.at(first: Int, count: Int) = ScenePart(part, rawPart, materialId, first, count, semanticGroup, rawSemanticGroup, motion)
+
+    /** The object as it is, and behind its own vertices once more as much of each part as stands under the cut. */
+    fun storey(): SceneObject {
+        val halves = o.parts.map(::part)
+        val top = lid(halves.flatMap { it.section })
+        val nothing = SolidMesh().also { m -> repeat(3) { m.put(o.bounds.min, TangentFrames.fromNormal(Vec3.UP)) } }
+        val whole = SolidMesh().also { m -> for (f in o.positions) m.positions += f; for (f in o.tangents) m.tangents += f }
+        val meshes = arrayListOf(whole, nothing)
+        var at = whole.size + nothing.size
+        val first = IntArray(o.parts.size) { whole.size }; val count = IntArray(o.parts.size) { 3 }
+        for ((i, half) in halves.withIndex()) {
+            val n = half.low.size + if (i == 0) top.size else 0
+            if (n == 0) continue
+            if (i == 0) meshes += top
+            meshes += half.low
+            first[i] = at; count[i] = n; at += n
+        }
+        return build(meshes, o.parts, o.standing, o.bounds, Standing("", h, first, count))
+    }
 
     /** Inside the house nothing is left over the ceiling. */
     fun inside(): SceneObject {

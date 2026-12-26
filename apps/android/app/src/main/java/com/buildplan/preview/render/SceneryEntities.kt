@@ -8,6 +8,7 @@ import com.buildplan.preview.presentation.SceneryKind
 import com.buildplan.preview.presentation.SceneryPalette
 import com.buildplan.preview.presentation.SceneryPlacement
 import com.buildplan.preview.presentation.SceneryTone
+import com.buildplan.preview.presentation.WayRipple
 import com.google.android.filament.Box
 import com.google.android.filament.Engine
 import com.google.android.filament.EntityManager
@@ -61,6 +62,11 @@ class SceneryEntities private constructor(
         val at = if (item.kind != SceneryKind.DOG || solids.isEmpty()) on else DogWay.around(item.motion, on, Scenery.placementAt(item, clockMs + 60), scenery.centreX, scenery.centreZ, solids)
         if (!item.moves) return at
         return at.copy(y = at.y + scenery.terrain.at(at.x, at.z) + if (snow == 0f) 0.0 else (snow * share(at.x, at.z) * TREAD).toDouble())
+    }
+
+    /** The crests over the slabs of the path as they are at [now]; null: they lie still. */
+    internal fun ripple(way: WayRipple?, now: Long) {
+        ripple(instances[SceneryTone.PATH] ?: return, way, WayRipple.slabs(scenery.path ?: return), now)
     }
 
     /** The look's colours: the lawn is the look's own ground, the rest the scenery's palette in that look. */
@@ -137,9 +143,9 @@ class SceneryEntities private constructor(
         /** How much of the snow's depth carries a foot. */
         private const val TREAD = 0.72
 
-        /** [lawn]: the grass has a material of its own (`GroundLayer`). */
-        fun build(engine: Engine, material: Material, lawn: Material, scenery: Scenery): SceneryEntities {
-            val instances = SceneryTone.entries.associateWith { (if (it == SceneryTone.GRASS) lawn else material).createInstance() }
+        /** [lawn]: the grass has a material of its own (`GroundLayer`). [paving]: the slabs of the path hop one by one ([WayRipple]). */
+        fun build(engine: Engine, material: Material, lawn: Material, paving: Material, scenery: Scenery): SceneryEntities {
+            val instances = SceneryTone.entries.associateWith { (when (it) { SceneryTone.GRASS -> lawn; SceneryTone.PATH -> paving; else -> material }).createInstance() }
             val entities = IntArray(scenery.items.size)
             val buffers = ArrayList<Pair<VertexBuffer, IndexBuffer>>(scenery.items.size)
             for ((i, item) in scenery.items.withIndex()) {
@@ -166,12 +172,15 @@ class SceneryEntities private constructor(
                     ranges.add(Triple(mesh.tone, at, n))
                     at += n
                 }
+                val slabs = scenery.path?.takeIf { item.kind == SceneryKind.PATH }?.let { axis -> WayRipple.slabs(item.meshes.single(), axis) }
                 val vb = VertexBuffer.Builder()
-                    .bufferCount(2)
+                    .bufferCount(if (slabs == null) 2 else 3)
                     .vertexCount(vertexCount)
                     .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, 12)
                     .attribute(VertexBuffer.VertexAttribute.TANGENTS, 1, VertexBuffer.AttributeType.FLOAT4, 0, 16)
+                    .also { if (slabs != null) it.attribute(VertexBuffer.VertexAttribute.CUSTOM0, 2, VertexBuffer.AttributeType.FLOAT4, 0, 16) }
                     .build(engine)
+                if (slabs != null) vb.setBufferAt(engine, 2, floats(slabs))
                 vb.setBufferAt(engine, 0, floats(positions))
                 vb.setBufferAt(engine, 1, floats(tangents))
                 val indexBytes = ByteBuffer.allocateDirect(vertexCount * 4).order(ByteOrder.nativeOrder())

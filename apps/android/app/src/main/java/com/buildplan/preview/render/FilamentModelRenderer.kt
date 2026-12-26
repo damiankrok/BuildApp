@@ -562,7 +562,7 @@ class FilamentModelRenderer(
         layGround(scene, presentation)
         details = SeasonalRenderer(presentation.details, engine, filamentScene, opaqueMaterial)
         // v3.57.0: the scenery round the house, uploaded once; a look with a ground decides whether it is in the scene
-        scenery = presentation.scenery?.let { SceneryEntities.build(engine, opaqueMaterial, turf.lawn, it) }
+        scenery = presentation.scenery?.let { SceneryEntities.build(engine, opaqueMaterial, turf.lawn, gardenMaterial, it) }
         estate = presentation.garden?.let { GardenRenderer(it, engine, filamentScene, gardenMaterial, scenery) }
         selectionBox = LineEntity.box(engine, lineMaterial, Selection.OUTLINE)
         diagnostics.modelUploads += 1
@@ -667,7 +667,7 @@ class FilamentModelRenderer(
             if (change.sameYard) return false
             val lot = change.presentation.garden
             when (yard++) {
-                0 -> scenery = change.presentation.scenery?.let { SceneryEntities.build(engine, opaqueMaterial, turf.lawn, it) }
+                0 -> scenery = change.presentation.scenery?.let { SceneryEntities.build(engine, opaqueMaterial, turf.lawn, gardenMaterial, it) }
                 1 -> estate = lot?.let { it.built = true; GardenRenderer(it, engine, filamentScene, gardenMaterial, scenery) }
                 else -> return false
             }
@@ -850,14 +850,21 @@ class FilamentModelRenderer(
             diagnostics.visibleObjects = visible.count { entities.byId[it] != null }
         }
         // Without its roof a house ends at the ceiling; while it is being built the gables wait for the roof whole.
-        if (gablesOf !== scene) { gablesOf = scene; cutNow.clear(); gables = scene.objects.filter { it.standing != null } }
+        if (gablesOf !== scene) { gablesOf = scene; cutNow.clear(); lowNow = emptySet(); gables = scene.objects.filter { it.standing != null || it.storey != null } }
+        val storeyOnly = !state.isIsolating && (state.visibility == com.buildplan.preview.scene.VisibilityMode.GROUND_ONLY || state.visibility == com.buildplan.preview.scene.VisibilityMode.CUTAWAY)
         for (o in gables) {
-            val roof = o.standing?.roofId ?: continue
-            val cut = roof !in visible && !state.isIsolating && (state.cutaway || state.construction?.contains(roof) != false)
-            if (cut == (o.id in cutNow)) continue
+            val roof = o.standing?.roofId
+            val cut = when {
+                o.storey != null && storeyOnly -> o.storey
+                roof != null && roof !in visible && !state.isIsolating && (state.cutaway || state.construction?.contains(roof) != false) -> o.standing
+                else -> null
+            }
+            if (cut === cutNow[o.id]) continue
             entities.byId[o.id]?.stand(engine, o, cut)
-            if (cut) cutNow += o.id else cutNow -= o.id
+            if (cut != null) cutNow[o.id] = cut else cutNow -= o.id
         }
+        val low = if (storeyOnly) gables.mapNotNullTo(HashSet()) { o -> o.id.takeIf { o.storey != null } } else emptySet()
+        if (low != lowNow) lowNow = low
 
         if (visibleChanged || lookChanged || previous.visibility != state.visibility ||
             previous.construction != state.construction || previous.gardenStage != state.gardenStage || previous.isIsolating != state.isIsolating) {
@@ -909,7 +916,10 @@ class FilamentModelRenderer(
     /** The walls that go on over the ceiling, and those of them cut at it now ([ObjectEntity.stand]). */
     private var gables: List<SceneObject> = emptyList()
     private var gablesOf: ModelScene? = null
-    private val cutNow = HashSet<String>()
+    private val cutNow = HashMap<String, com.buildplan.preview.scene.Standing>()
+    /** Those cut at the end of the lowest storey, which is all that is shown. */
+    private var lowNow: Set<String> = emptySet()
+    private var smoking: Triple<Set<String>, Set<String>, Set<String>>? = null
 
     /** The statistics standing in the scene, or none (1425). Called once a frame; true when a frame is needed. */
     internal fun setSpending(form: com.buildplan.preview.presentation.SpendingForm?): Boolean {
@@ -951,7 +961,7 @@ class FilamentModelRenderer(
         val open = opennessNow.keys
         // v3.56.0: an object on its way into view draws no edges either — they were derived where it stands at rest
         val away = open + liftedAway + bareNow
-        val overlays = entities.overlaysFor(visible, state.presentation, state.selectedObjectId, if (away.isEmpty()) visible else visible - away, bareNow)
+        val overlays = entities.overlaysFor(visible, state.presentation, state.selectedObjectId, if (away.isEmpty()) visible else visible - away, bareNow, lowNow)
         if (overlays != overlaysNow) {
             for (e in overlaysNow - overlays) filamentScene.removeEntity(e)
             for (e in overlays - overlaysNow) filamentScene.addEntity(e)
@@ -972,7 +982,10 @@ class FilamentModelRenderer(
 
     fun setSmoke(nowMs: Long, slow: Boolean, reduced: Boolean, resting: Boolean = false): Boolean {
         val mode = currentState?.presentation ?: return false
-        return smoke?.update(filamentScene, nowMs, mode.showsSmoke && !reduced && currentState?.build == null, visibleNow, slow, resting) ?: false
+        // A chimney cut at the ceiling has no mouth.
+        val smoking = smoking?.takeIf { it.first === visibleNow && it.second === lowNow }?.third
+            ?: (if (lowNow.isEmpty()) visibleNow else visibleNow - lowNow).also { smoking = Triple(visibleNow, lowNow, it) }
+        return smoke?.update(filamentScene, nowMs, mode.showsSmoke && !reduced && currentState?.build == null, smoking, slow, resting) ?: false
     }
 
     /** v3.57.0: the scenery round the house (`presentation.Scenery`), or null for a scene with nothing standing. */
@@ -1008,7 +1021,7 @@ class FilamentModelRenderer(
         scenery?.destroy(engine, filamentScene)
         snow.forgetLamps()
         estate?.destroy()
-        scenery = SceneryEntities.build(engine, opaqueMaterial, turf.lawn, garden.scenery).also { it.walkOn(snow.depth, snow::share) }
+        scenery = SceneryEntities.build(engine, opaqueMaterial, turf.lawn, gardenMaterial, garden.scenery).also { it.walkOn(snow.depth, snow::share) }
         estate = GardenRenderer(garden, engine, filamentScene, gardenMaterial, scenery, newPlot = !garden.built)
         lightGarden(garden)
         appearanceDirty = true
@@ -1177,9 +1190,9 @@ class FilamentModelRenderer(
         val drawn = state.presentation == PresentationMode.CINEMATIC && !state.isIsolating && !state.presentation.seeThrough
         val ground = sceneryShown || lookHasGround && siteNow != null
         val fence = lot?.stands == true
-        val view = snowView?.takeIf { it.drawn == drawn && it.shown === shownNow && it.away === away && it.ground == ground && it.fence == fence &&
+        val view = snowView?.takeIf { it.drawn == drawn && it.shown === shownNow && it.away === away && it.ground == ground && it.fence == fence && it.low === lowNow &&
             it.gate === lot?.gatePlace && it.wicket === lot?.wicketPlace }
-            ?: SnowRenderer.View(drawn, shownNow, away, ground, fence, lot?.gatePlace, lot?.wicketPlace).also { snowView = it }
+            ?: SnowRenderer.View(drawn, shownNow, away, ground, fence, lot?.gatePlace, lot?.wicketPlace, lowNow).also { snowView = it }
         val at = siteNow
         val moving = waiting || away.isNotEmpty() || at != null && (at.at != kotlin.math.floor(at.at) || at.lawn != 0f && at.lawn != 1f)
         val changed = snow.update(snowOn(state, scene, lot?.garden, at), moving, view, lies, lot?.pools,
@@ -1462,6 +1475,20 @@ class FilamentModelRenderer(
             val f = deck.front(0, now)
             instance.setParameter("roofRipple", if (deck.alongX) 1f else 0f, if (deck.alongX) 0f else 1f, f, if (on && f != far) -com.buildplan.preview.presentation.DeckRipple.HEIGHT else 0f)
         }
+        return true
+    }
+
+    /** The ways whose pavers may answer a touch now: the whole plot stands and is on screen. */
+    internal val waysLie get() = gardenShown && estate?.stands == true && scenery?.shown == true
+
+    private var wavingWays: List<com.buildplan.preview.presentation.WayRipple> = emptyList()
+
+    /** The drive and the path with what crosses them [now]. True when a frame is needed. */
+    internal fun setWayRipples(ways: List<com.buildplan.preview.presentation.WayRipple>, now: Long): Boolean {
+        if (ways.isEmpty() && wavingWays.isEmpty()) return false
+        wavingWays = ways
+        estate?.ripple(ways.firstOrNull { it.id == com.buildplan.preview.presentation.SnowSweep.DRIVE }, now)
+        scenery?.ripple(ways.firstOrNull { it.id == com.buildplan.preview.presentation.SnowSweep.PATH }, now)
         return true
     }
 
@@ -2041,9 +2068,8 @@ class ObjectEntity internal constructor(
     val surfaces: List<Int> get() = drawn
     internal fun addFacade(entity: Int) { drawn.add(entity) }
 
-    /** Draw all of it, or without its roof only what stands under the ceiling: another run of the same vertices. */
-    internal fun stand(engine: Engine, obj: SceneObject, cut: Boolean) {
-        val s = obj.standing ?: return
+    /** Draw all of it (null), or only what stands under the ceiling or the next floor: another run of the same vertices. */
+    internal fun stand(engine: Engine, obj: SceneObject, cut: com.buildplan.preview.scene.Standing?) {
         val rm = engine.renderableManager
         for ((i, p) in obj.parts.withIndex()) {
             val e = movingRenderableOf?.get(i) ?: 0
@@ -2051,7 +2077,7 @@ class ObjectEntity internal constructor(
             val entity = if (e != 0) e else (if (p.part.isTranslucent) translucent else opaque) ?: continue
             if (slot < 0) continue
             rm.setGeometryAt(rm.getInstance(entity), slot, RenderableManager.PrimitiveType.TRIANGLES, mesh.of.vertices, mesh.of.indices,
-                if (cut) s.first[i] else p.first, if (cut) s.count[i] else p.count)
+                cut?.first?.get(i) ?: p.first, cut?.count?.get(i) ?: p.count)
         }
     }
 
@@ -2298,7 +2324,7 @@ class ModelEntities(
      * roof in a mode that draws coverings, and the feature-edge groups the
      * edge set says are drawn for these objects, tiers and selection.
      */
-    fun overlaysFor(visible: Set<String>, mode: PresentationMode, selected: String?, inked: Set<String> = visible, bare: Set<String> = emptySet()): Set<Int> {
+    fun overlaysFor(visible: Set<String>, mode: PresentationMode, selected: String?, inked: Set<String> = visible, bare: Set<String> = emptySet(), low: Set<String> = emptySet()): Set<Int> {
         val out = LinkedHashSet<Int>()
         if (mode.showsRoofCover) {
             // a roof's covering moves with its roof (it hangs from the object's own transform); a roof still being
@@ -2307,12 +2333,12 @@ class ModelEntities(
         }
         val tiers = mode.edgeTiers
         if (tiers.isNotEmpty()) {
-            val drawn = edges.drawn(inked, tiers, selected)
+            val drawn = edges.drawn(inked, tiers, selected, low)
             for (i in drawn.merged) mergedEdges[i]?.let { out.add(it.entity) }
             for (i in drawn.perObject) objectEdges[i]?.let { out.add(it.entity) }
         } else if (selected != null) {
             // A look that inks nothing still outlines the selection with its own edges (round D).
-            for (i in edges.outlineOf(selected, inked)) objectEdges[i]?.let { out.add(it.entity) }
+            for (i in edges.outlineOf(selected, inked, low)) objectEdges[i]?.let { out.add(it.entity) }
         }
         return out
     }

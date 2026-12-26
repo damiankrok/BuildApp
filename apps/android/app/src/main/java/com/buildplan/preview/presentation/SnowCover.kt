@@ -28,9 +28,9 @@ internal data class SnowGround(
 )
 
 /** One draw of snow, ready for the card. */
-internal class SnowPart(val place: SnowPlace, sheet: SnowSheet, chosen: IntArray, names: List<String>) {
+internal class SnowPart(val place: SnowPlace, sheet: SnowSheet, chosen: IntArray, names: List<String>, over: (Int) -> Boolean = { false }) {
     /** The triangles of one owner, side by side; the plot and the fence have none ("" as an id). */
-    class Run(val owner: String, val first: Int, val count: Int)
+    class Run(val owner: String, val first: Int, val count: Int, /** On what stands over the lowest storey. */ val over: Boolean = false)
 
     val vertexCount: Int
     val indices: IntArray
@@ -40,7 +40,7 @@ internal class SnowPart(val place: SnowPlace, sheet: SnowSheet, chosen: IntArray
     val triangleCount get() = indices.size / 3
 
     init {
-        val order = chosen.sortedBy { sheet.owners[it] }
+        val order = chosen.sortedBy { sheet.owners[it] * 2 + if (over(it)) 1 else 0 }
         val moved = IntArray(sheet.vertices) { -1 }
         val back = IntArray(sheet.vertices)
         val whose = ByteArray(sheet.vertices)
@@ -54,8 +54,8 @@ internal class SnowPart(val place: SnowPlace, sheet: SnowSheet, chosen: IntArray
                 if (moved[v] < 0) { whose[n] = found.size.coerceAtMost(255).toByte(); back[n] = v; moved[v] = n++ }
                 indices[q * 3 + e] = moved[v]
             }
-            if (q == order.lastIndex || sheet.owners[order[q + 1]] != sheet.owners[t]) {
-                found += Run(names.getOrElse(sheet.owners[t]) { "" }, first * 3, (q + 1 - first) * 3)
+            if (q == order.lastIndex || sheet.owners[order[q + 1]] != sheet.owners[t] || over(order[q + 1]) != over(t)) {
+                found += Run(names.getOrElse(sheet.owners[t]) { "" }, first * 3, (q + 1 - first) * 3, over(t))
                 first = q + 1
             }
         }
@@ -354,7 +354,11 @@ internal class SnowCover private constructor(val parts: List<SnowPart>, private 
                 groups.getOrPut(key) { ArrayList() } += t
             }
             for ((place, a, b) in fence) if (b > a) groups[place to ""] = (a until b).toCollection(ArrayList())
-            return SnowCover(groups.map { (key, list) -> SnowPart(key.first, sheet, list.toIntArray(), names) }, lawn)
+            fun over(t: Int): Boolean {
+                val at = objects.getOrNull(sheet.owners[t])?.storey?.at ?: return false
+                return (0..2).sumOf { sheet.positions[sheet.indices[t * 3 + it] * 3 + 1].toDouble() } > 3 * at + 0.06
+            }
+            return SnowCover(groups.map { (key, list) -> SnowPart(key.first, sheet, list.toIntArray(), names, ::over) }, lawn)
         }
 
         private fun lay(g: SnowGrid, sheet: SnowSheet, wanted: (Int) -> Boolean, open: Boolean, felt: ((Double, Double, Float) -> Unit)? = null) {

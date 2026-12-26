@@ -12,6 +12,9 @@
 
 ## Current summary (read first)
 
+- **Android 1427**. Widok „Parter” kończy dom na podłodze piętra (ramy szczytów i kominy są ucięte). Podjazd i ścieżka robią falę po dotknięciu i przy odśnieżaniu.
+  [Parter i kostka](stage-reports/MARCOWKI_ANDROID_1427_PARTER_KOSTKA.md).
+
 - **Android 1426**. Bez powiadomień o kosztach i zdjęciach; pusta księga otwiera statystyki zamiast czarnego panelu. Ściany kończą się na stropie pod dachem, a na poddasze prowadzą otwierane schody składane.
   [Poddasze i powiadomienia](stage-reports/MARCOWKI_ANDROID_1426_PODDASZE.md).
 

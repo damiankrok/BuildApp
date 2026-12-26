@@ -106,7 +106,7 @@ object FeatureEdges {
             cursor += part.count * 3
             repeat(part.count / 3) { tiers.add(tier) }
         }
-        return EdgeSource(obj.id, Visibility.classOf(obj), triangles, tiers, obj.standing)
+        return EdgeSource(obj.id, Visibility.classOf(obj), triangles, tiers, obj.standing, obj.storey?.at)
     }
 
     /**
@@ -170,8 +170,17 @@ object FeatureEdges {
                 // number of renderables small.
                 val partnerClasses = partners.map { id -> classById.getValue(id) }.distinct().sorted()
                 val roof = source.standing?.takeIf { vertices.y(from) + vertices.y(to) > 2 * it.at + 2e-3 }?.roofId?.takeIf { it in classById }
-                val groupKey = "$objectIndex|$tier|${partnerClasses.joinToString(",")}|${roof.orEmpty()}"
-                groups.getOrPut(groupKey) { GroupBuilder(roof ?: source.objectId, roof?.let(classById::getValue) ?: source.visibilityClass, tier, partnerClasses) }
+                val over = roof == null && source.storey != null && vertices.y(from) + vertices.y(to) > 2 * source.storey + 2e-3
+                // A line that runs through the end of the storey is two: what stays and what goes.
+                val split = source.storey?.takeIf { roof == null && minOf(vertices.y(from), vertices.y(to)) < it - 2e-3 && maxOf(vertices.y(from), vertices.y(to)) > it + 2e-3 }
+                if (split != null) {
+                    val k = (split - vertices.y(from)) / (vertices.y(to) - vertices.y(from))
+                    for (up in booleanArrayOf(false, true)) groups.getOrPut("$objectIndex|$tier|${partnerClasses.joinToString(",")}||$up") { GroupBuilder(source.objectId, source.visibilityClass, tier, partnerClasses, up) }
+                        .add(vertices, from, to, partners, if (up == vertices.y(to) > split) k else 0.0, if (up == vertices.y(to) > split) 1.0 else k)
+                    continue
+                }
+                val groupKey = "$objectIndex|$tier|${partnerClasses.joinToString(",")}|${roof.orEmpty()}|$over"
+                groups.getOrPut(groupKey) { GroupBuilder(roof ?: source.objectId, roof?.let(classById::getValue) ?: source.visibilityClass, tier, partnerClasses, over) }
                     .add(vertices, from, to, partners)
             }
         }
@@ -294,15 +303,17 @@ object FeatureEdges {
 
     private class SideFace(val face: Face, val side: DoubleArray)
 
-    private class GroupBuilder(val objectId: String, val visibilityClass: String, val tier: EdgeTier, val partnerClasses: List<String>) {
+    private class GroupBuilder(val objectId: String, val visibilityClass: String, val tier: EdgeTier, val partnerClasses: List<String>, val over: Boolean) {
         private val floats = ArrayList<Float>()
         private val partners = sortedSetOf<String>()
-        fun add(v: VertexTable, from: Int, to: Int, piecePartners: List<String>) {
-            floats.add(v.x(from).toFloat()); floats.add(v.y(from).toFloat()); floats.add(v.z(from).toFloat())
-            floats.add(v.x(to).toFloat()); floats.add(v.y(to).toFloat()); floats.add(v.z(to).toFloat())
+        fun add(v: VertexTable, from: Int, to: Int, piecePartners: List<String>, a: Double = 0.0, b: Double = 1.0) {
+            for (t in doubleArrayOf(a, b)) {
+                fun at(p: Double, q: Double) = (if (t == 0.0) p else if (t == 1.0) q else p + (q - p) * t).toFloat()
+                floats.add(at(v.x(from), v.x(to))); floats.add(at(v.y(from), v.y(to))); floats.add(at(v.z(from), v.z(to)))
+            }
             partners.addAll(piecePartners)
         }
-        fun build(): EdgeGroup = EdgeGroup(objectId, visibilityClass, tier, partnerClasses, partners.toList(), floats.toFloatArray())
+        fun build(): EdgeGroup = EdgeGroup(objectId, visibilityClass, tier, partnerClasses, partners.toList(), floats.toFloatArray(), over)
     }
 
     /**
@@ -415,6 +426,8 @@ class EdgeSource(
     val tiers: List<EdgeTier>,
     /** Its lines over the ceiling are drawn with the roof. */
     val standing: com.buildplan.preview.scene.Standing? = null,
+    /** Its lines over this height go when the storeys above do. */
+    val storey: Double? = null,
 )
 
 /**
@@ -433,13 +446,15 @@ class EdgeGroup(
     val partners: List<String>,
     /** A line list in the render frame: 6 floats per segment. */
     val positions: FloatArray,
+    /** Whether they lie over the storey the object is cut at while only the lowest is shown. */
+    val over: Boolean = false,
 ) {
     val segmentCount: Int get() = positions.size / 6
     val isShared: Boolean get() = partners.isNotEmpty()
 
     /** Whether this group is drawn when [visible] objects are on screen and [tiers] are inked. */
-    fun isDrawn(visible: Set<String>, tiers: Set<EdgeTier>): Boolean =
-        objectId in visible && tier in tiers && partners.none { it in visible }
+    fun isDrawn(visible: Set<String>, tiers: Set<EdgeTier>, low: Set<String> = emptySet()): Boolean =
+        objectId in visible && !(over && objectId in low) && tier in tiers && partners.none { it in visible }
 }
 
 /**
@@ -453,6 +468,7 @@ class MergedEdgeGroup(
     val partnerClasses: List<String>,
     /** The per-object groups this concatenates, in scene order. */
     val parts: List<EdgeGroup>,
+    val over: Boolean = false,
 ) {
     val members: List<String> = parts.map { it.objectId }.distinct()
     val partners: Set<String> = parts.flatMapTo(LinkedHashSet()) { it.partners }
@@ -481,8 +497,8 @@ class FeatureEdgeSet(
 
     /** The per-object groups batched by class, tier and partner classes. */
     val merged: List<MergedEdgeGroup> = groups
-        .groupBy { Triple(it.visibilityClass, it.tier, it.partnerClasses) }
-        .map { (key, parts) -> MergedEdgeGroup(key.first, key.second, key.third, parts) }
+        .groupBy { Triple(it.visibilityClass, it.tier, it.partnerClasses) to it.over }
+        .map { (key, parts) -> MergedEdgeGroup(key.first.first, key.first.second, key.first.third, parts, key.second) }
 
     private val groupIndex: Map<EdgeGroup, Int> = groups.withIndex().associate { it.value to it.index }
 
@@ -501,22 +517,23 @@ class FeatureEdgeSet(
      * selection's own outline in a look that inks nothing else (MODEL, round D). The same per-object rule
      * as [drawn], so a seam against a visible partner stays undrawn.
      */
-    fun outlineOf(objectId: String, visible: Set<String>): List<Int> {
+    fun outlineOf(objectId: String, visible: Set<String>, low: Set<String> = emptySet()): List<Int> {
         if (objectId !in visible) return emptyList()
         val own = byObject[objectId] ?: return emptyList()
-        return own.filter { g -> g.partners.none { it in visible } }.map { groupIndex.getValue(it) }
+        return own.filter { g -> !(g.over && objectId in low) && g.partners.none { it in visible } }.map { groupIndex.getValue(it) }
     }
 
-    fun drawn(visible: Set<String>, tiers: Set<EdgeTier>, selected: String?): DrawnEdges {
+    /** [low]: the objects cut at the end of the lowest storey. */
+    fun drawn(visible: Set<String>, tiers: Set<EdgeTier>, selected: String?, low: Set<String> = emptySet()): DrawnEdges {
         val merged = LinkedHashSet<Int>()
         val single = LinkedHashSet<Int>()
         for ((i, m) in this.merged.withIndex()) {
             if (m.tier !in tiers) continue
-            val whole = m.members.all { it in visible } && m.partners.none { it in visible } && (selected == null || selected !in m.members)
+            val whole = m.members.all { it in visible } && m.partners.none { it in visible } && (selected == null || selected !in m.members) && !(m.over && m.members.any { it in low })
             if (whole) {
                 merged.add(i)
             } else {
-                for (g in m.parts) if (g.isDrawn(visible, tiers)) single.add(groupIndex.getValue(g))
+                for (g in m.parts) if (g.isDrawn(visible, tiers, low)) single.add(groupIndex.getValue(g))
             }
         }
         return DrawnEdges(merged, single)

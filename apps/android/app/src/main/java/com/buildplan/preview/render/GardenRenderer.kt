@@ -1,5 +1,6 @@
 package com.buildplan.preview.render
 
+import com.buildplan.preview.presentation.DeckRipple
 import com.buildplan.preview.presentation.Garden
 import com.buildplan.preview.presentation.FenceBuild
 import com.buildplan.preview.presentation.LampTint
@@ -7,6 +8,7 @@ import com.buildplan.preview.presentation.LampLevels
 import com.buildplan.preview.presentation.PackedTriangles
 import com.buildplan.preview.presentation.PostField
 import com.buildplan.preview.presentation.RainCoat
+import com.buildplan.preview.presentation.WayRipple
 import com.google.android.filament.Texture
 import com.google.android.filament.TextureSampler
 import java.nio.ByteBuffer
@@ -47,6 +49,12 @@ internal class GardenRenderer(
     private val caps = batch(garden.packed.caps, 0.68f, 0.69f, 0.70f, 0f)
     private val drive = batch(garden.packed.paving, 0.32f, 0.335f, 0.35f, 0.04f)
     private val inlays = batch(garden.packed.inlays, 0.65f, 0.67f, 0.68f, 0.02f)
+    /** The crests over the drive as they are at [now]; null: it lies still. */
+    fun ripple(way: WayRipple?, now: Long) {
+        val laid = garden.laid ?: return
+        for (s in listOf(drive, inlays)) s?.instance?.let { ripple(it, way, laid, now) }
+    }
+
     /** A part of the fence that opens at a touch: closed at 0, open at 1. */
     internal inner class Leaf(val surface: StaticSurface, val travelMs: Float, val place: (Float, FloatArray) -> Unit) {
         private var open = false
@@ -199,4 +207,13 @@ internal class GardenRenderer(
         }
         engine.destroyTexture(field)
     }
+}
+
+/** Tell [instance] where the crests of [way] are: the pieces of [laid] hop as they pass. */
+internal fun ripple(instance: MaterialInstance, way: WayRipple?, laid: WayRipple.Laid, now: Long) {
+    if (way == null) { instance.setParameter("roofRipple", 1f, 0f, 0f, 0f); return }
+    fun at(i: Int) = way.front(i, now).let { if (it == DeckRipple.NONE) it else (it - laid.from).toFloat() }
+    instance.setParameter("waveFronts", at(1), at(2), at(3), at(4))
+    val f = at(0)
+    instance.setParameter("roofRipple", laid.scale.toFloat(), laid.heading, f, if (f == DeckRipple.NONE) 0f else -DeckRipple.HEIGHT)
 }

@@ -36,7 +36,7 @@ internal class FenceBuild(postCount: Int, hasGate: Boolean, pending: Boolean = f
                 Kind.POST -> postMs(section.index)
                 Kind.SPAN -> spanMs(section.index)
                 Kind.GATE -> gateMs
-                Kind.PAVING -> section.index
+                Kind.PAVING -> section.index + WayRipple.number(foot)
             }.toFloat()
             while (at < section.end) {
                 val p = points[at]

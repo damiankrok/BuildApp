@@ -2374,6 +2374,31 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         d.tap(motionClockMs)
     }
 
+    /** Told every frame, as [wavingDecks] is: whether the drive and the path lie there whole. */
+    internal var waysLie = false
+    private var ways: List<com.buildplan.preview.presentation.WayRipple> = emptyList()
+    private var waysOf: Pair<Any?, Any?>? = null
+    private var waysNow: List<com.buildplan.preview.presentation.WayRipple> = emptyList()
+
+    /** Those of the drive and the path that wave now, on the frame clock ([waveTime]). */
+    internal fun wayRipples(): List<com.buildplan.preview.presentation.WayRipple> {
+        if (waysNow.isEmpty()) return waysNow
+        if (reducedMotion || statisticsOpen || isEntering || !waysLie || waysOf?.first !== garden || waysOf?.second !== scene) waysNow = emptyList()
+        else if (waysNow.any { it.still(motionClockMs) }) waysNow = waysNow.filterNot { it.still(motionClockMs) }
+        return waysNow
+    }
+
+    /** A touch on the ground at ([x], [z]): false where no paving lies. */
+    internal fun launchWay(x: Double, z: Double): Boolean {
+        val lot = garden ?: return false; val model = scene ?: return false
+        if (reducedMotion || statisticsOpen || isEntering || !waysLie) return false
+        if (waysOf?.first !== lot || waysOf?.second !== model) { ways = com.buildplan.preview.presentation.WayRipple.of(model, lot); waysOf = lot to model; waysNow = emptyList() }
+        val way = ways.maxByOrNull { it.inside(x, z) }?.takeIf { it.inside(x, z) > 0 } ?: return false
+        way.tap(motionClockMs)
+        if (way !in waysNow) waysNow = waysNow + way
+        return true
+    }
+
     private fun launchWave(id: String) {
         if (manualRoof != id) crests.clear()
         manualRoof = id

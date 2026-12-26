@@ -94,9 +94,9 @@ internal class SnowSweep private constructor(scene: ModelScene, garden: Garden) 
                 }
                 return best to at
             }
-            val r = Region(id, found.size, ((axis.length + past) / PACE_M_S * 1000 + 500).toLong()) { x, z ->
+            val r = Region(id, found.size, laneMs(axis.length, past)) { x, z ->
                 // Not a ruler's edge: the front bulges and frays as it goes.
-                0.04 + 0.90 * nearest(x, z).second + 0.03 * PlanMask.lumps(x * 0.9, 2.5, z * 0.9)
+                LANE_FROM + LANE_SHARE * nearest(x, z).second + 0.03 * PlanMask.lumps(x * 0.9, 2.5, z * 0.9)
             }
             if (past > 0) r.rim = Triple(line.last(), ahead, half)
             found += r
@@ -104,8 +104,8 @@ internal class SnowSweep private constructor(scene: ModelScene, garden: Garden) 
             val paved = (axis.length + 0.05) / (axis.length + past)
             return r to { x, z -> nearest(x, z).let { (d, at) -> if (past > 0 && at > paved) 9.0 else d - half } }
         }
-        val path = lane(PATH, garden.scenery.path, Scenery.PATH_WIDTH_M / 2 - 0.02, 0.0)
-        val drive = lane(DRIVE, Plot.driveway(scene, plot), Plot.drivewayHalf(scene) - 0.24, RIM_PAST)
+        val path = lane(PATH, garden.scenery.path, Scenery.PATH_WIDTH_M / 2 - 0.02, past(PATH))
+        val drive = lane(DRIVE, Plot.driveway(scene, plot), Plot.drivewayHalf(scene) - 0.24, past(DRIVE))
         val lanes = listOfNotNull(path, drive)
         val brow = Brow.of(plot)
         fun edge(ways: List<Pair<Region, (Double, Double) -> Double>>, x: Double, z: Double) = ways.map { (r, d) -> r to d(x, z) }.minByOrNull { it.second }
@@ -289,6 +289,12 @@ internal class SnowSweep private constructor(scene: ModelScene, garden: Garden) 
         const val REFILL_S = 100f
         /** A terrace this much over the lawn at most is cleared with the ground. */
         const val LOW_M = 0.6
+        /** The front leaves the house at this share of its time and takes the next for the whole of its way. */
+        const val LANE_FROM = 0.04
+        const val LANE_SHARE = 0.90
+        fun laneMs(length: Double, past: Double) = ((length + past) / PACE_M_S * 1000 + 500).toLong()
+        /** The drive's snow is carried on over the rim. */
+        fun past(id: String) = if (id == DRIVE) RIM_PAST else 0.0
         private const val RIM = 1.3
         private const val RIM_PAST = 1.6
         private const val PACE_M_S = 6.5

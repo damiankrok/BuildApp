@@ -33,10 +33,10 @@ class FenceBuildTest {
                 var first = 0
                 for (s in sections) {
                     val time = when (s.kind) {
-                        FenceBuild.Kind.POST -> run.postMs(s.index)
-                        FenceBuild.Kind.SPAN -> run.spanMs(s.index)
-                        FenceBuild.Kind.GATE -> run.gateMs
-                        FenceBuild.Kind.PAVING -> s.index
+                        FenceBuild.Kind.POST -> run.postMs(s.index).toDouble()
+                        FenceBuild.Kind.SPAN -> run.spanMs(s.index).toDouble()
+                        FenceBuild.Kind.GATE -> run.gateMs.toDouble()
+                        FenceBuild.Kind.PAVING -> s.index + com.buildplan.preview.presentation.WayRipple.number(s.foot)
                     }
                     assertTrue(time + FenceBuild.RISE_MS <= run.duration)
                     for (i in first until s.end) assertEquals(time.toFloat(), data[4*i+3], 0f)

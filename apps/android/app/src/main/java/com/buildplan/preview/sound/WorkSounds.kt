@@ -176,10 +176,10 @@ internal class WorkSounds(private val out: Thinner, private val ear: Ear) {
         out.play(sound, nowMs, loud * near(Vec3(x, b.center.y, z)) * if (byHand) 1f else 0.38f, ear.pan((x - middle.x).toFloat(), (z - middle.z).toFloat()))
     }
 
-    /** The boards of a terrace under the wave of a touch: heard from where the crest is. */
-    fun deck(deck: com.buildplan.preview.presentation.DeckRipple?, clockMs: Long, wet: Boolean, nowMs: Long) {
-        if (deck == null || !out.free(Sfx.BOARDS, nowMs)) return
-        val (at, loud) = deck.heard(clockMs) ?: return
+    /** The boards of a terrace and the pavers of a way under the wave of a touch: heard from where the crest is. */
+    fun deck(heard: Pair<Vec3, Float>?, wet: Boolean, nowMs: Long) {
+        if (heard == null || !out.free(Sfx.BOARDS, nowMs)) return
+        val (at, loud) = heard
         out.play(Sfx.BOARDS, nowMs, loud * near(at) * if (wet) 0.8f else 1f, ear.pan((at.x - middle.x).toFloat(), (at.z - middle.z).toFloat()), if (wet) 0.92f else 1f)
     }
 

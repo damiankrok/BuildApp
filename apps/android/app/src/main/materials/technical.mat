@@ -141,6 +141,32 @@ vertex {
                 float rise = 1.0 - settle*settle*(2.5*settle-1.5);
                 material.worldPosition.xyz -= part.xyz * (1.0 - vec3(ease,rise,ease));
             }
+        } else if (materialParams.roofRipple.w != 0.0) {
+            // Paving under the wave of a touch (`WayRipple`): custom0.w is the piece's step along its way with its own
+            // number behind the point; roofRipple x = metres for a step, y = what the pieces roll about, z = the first
+            // crest, -w = how high they hop. The way may bend: only the steps count, never the place in plan.
+            highp vec4 part = getCustom0();
+            highp vec4 r = materialParams.roofRipple;
+            highp vec4 fronts = materialParams.waveFronts;
+            highp float way = floor(part.w) * r.x;
+            highp float d = way - r.z;
+            for (int i = 0; i < 4; ++i) {
+                if (fronts[i] > 9999.0) break;
+                if (abs(way - fronts[i]) < abs(d)) d = way - fronts[i];
+            }
+            if (abs(d) < 2.0) {
+                highp float seed = fract(part.w) * 173.0;
+                float u = (d + 0.9 * (variation(seed) - 0.5)) / (1.05 + 0.34 * variation(seed + 11.7));
+                if (abs(u) < 1.0) {
+                    float crest = 0.5 + 0.5 * cos(3.14159265 * u);
+                    float lift = crest * -r.w * (0.57 + 0.91 * variation(seed + 1.3));
+                    vec3 about = vec3(cos(r.y), 0.0, sin(r.y));
+                    vec3 axis = normalize(about + 0.16 * (variation(seed + 6.1) - 0.5) * vec3(-about.z, 0.0, about.x));
+                    float angle = crest * (0.18 + 0.45 * variation(seed + 8.7)) * (0.72 * u + (variation(seed + 3.8) - 0.5) * 0.6);
+                    vec3 turn = cross(axis, part.xyz);
+                    material.worldPosition.xyz += vec3(0.0, lift, 0.0) + sin(angle) * turn + (1.0 - cos(angle)) * cross(axis, turn);
+                }
+            }
         }
 #elif defined(PIECES)
         vec4 a = materialParams.assemble;

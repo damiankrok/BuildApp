@@ -147,7 +147,7 @@ class SoundTest {
         val deck = house.objects.first { com.buildplan.preview.presentation.Pieces.countOf(it) > 0 }
         val wave = com.buildplan.preview.presentation.DeckRipple(deck)
         wave.tap(0)
-        for (ms in 0L..wave.durationMs + 500 step 16) { tape.now = ms; w.deck(wave.takeUnless { it.still(ms) }, ms, false, ms) }
+        for (ms in 0L..wave.durationMs + 500 step 16) { tape.now = ms; w.deck(wave.takeUnless { it.still(ms) }?.heard(ms), false, ms) }
         val all = tape.of(Sfx.BOARDS)
         assertTrue("${all.size}", all.size in 4..20)
         assertTrue(all.all { it.at < wave.durationMs })
