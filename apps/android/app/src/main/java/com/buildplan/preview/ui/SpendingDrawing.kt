@@ -224,7 +224,7 @@ internal fun SpendingDrawing(
         val tags = if (floor == null || selected != null) emptyList() else {
             rooms.sortedByDescending { it.region.areaM2 }.map { room ->
                 val at = room.region.labelAt
-                Vec3(at.x, floor + (blocks.firstOrNull { it.shape.id == room.id }?.height ?: 0f), at.z) to roomTotals[room.id]?.let { total ->
+                Triple(room, Vec3(at.x, floor + (blocks.firstOrNull { it.shape.id == room.id }?.height ?: 0f), at.z), roomTotals[room.id]?.let { total ->
                     // The room's own sum first; what a square metre of it cost under it, where there is room for two lines.
                     val price = prices[room.id]?.let {
                         measurer.measure(androidx.compose.ui.text.buildAnnotatedString {
@@ -233,7 +233,7 @@ internal fun SpendingDrawing(
                         }, style.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center), maxLines = 2)
                     }
                     listOfNotNull(price, measurer.measure(total, style, maxLines = 1))
-                }.orEmpty()
+                }.orEmpty())
             }
         }
         val occupied = ArrayList<Rect>(tags.size)
@@ -280,6 +280,8 @@ internal fun SpendingDrawing(
             if (open > 0f && floor != null) {
                 if (tint.isNotEmpty()) fill(tint, Palette.Accent.copy(alpha = 0.17f * open))
                 for ((active, edges) in borders) {
+                    // The blocks show their rooms themselves.
+                    if (!active && blocks.isNotEmpty()) continue
                     outline.reset()
                     for ((from, to) in edges) {
                         val a = pixel(from)
@@ -294,11 +296,16 @@ internal fun SpendingDrawing(
                         style = Stroke(if (active) 2.5.dp.toPx() else 0.65.dp.toPx()))
                 }
                 occupied.clear()
-                for ((point, words) in tags) {
+                for ((room, point, words) in tags) {
                     val p = pixel(point)
                     if (p.isUnspecified) continue
+                    val a = pixel(room.region.bounds.minX, point.y, room.region.bounds.minZ)
+                    val b = pixel(room.region.bounds.maxX, point.y, room.region.bounds.maxZ)
+                    if (a.isUnspecified || b.isUnspecified) continue
                     var rect = Rect.Zero
                     val label = words.firstOrNull { said ->
+                        // The second line only where the block is still seen round the words.
+                        if (said.lineCount > 1 && (abs(b.x - a.x) < said.size.width * 1.35f || abs(b.y - a.y) < said.size.height * 1.7f)) return@firstOrNull false
                         rect = Rect(p.x - said.size.width / 2f - pad, p.y - (said.size.height + pad) / 2f, p.x + said.size.width / 2f + pad, p.y + (said.size.height + pad) / 2f)
                         rect.left >= leftEdge && rect.right <= rightEdge && rect.top >= frame.top && rect.bottom <= size.height - frame.bottom && occupied.none { it.overlaps(rect) }
                     }

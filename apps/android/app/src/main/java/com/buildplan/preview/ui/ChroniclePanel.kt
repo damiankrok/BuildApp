@@ -100,7 +100,7 @@ internal fun ChroniclePanel(chronicle: Chronicle, book: CostBook, progress: Prog
                 }
             }
             Row(Modifier.fillMaxWidth().padding(top = Space.xs, end = Space.s), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                Text(stringResource(R.string.chronicle_built, built), Modifier.weight(1f), color = glassInk(), style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(stringResource(R.string.chronicle_built, built), Modifier.weight(1f), color = glassInk(), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(stringResource(R.string.chronicle_dates), color = glassMuted(), style = MaterialTheme.typography.labelMedium, maxLines = 1)
             }
         }

@@ -39,4 +39,8 @@ Odrzucone: usunięcie małego przekroju domu i listy wpisów (przekrój to wcze�
 
 - Słupki miesięcy są suwakiem: palec po nich buduje dom i cofa budowę. Po otwarciu historia odtwarza się raz sama. Podpis mówi „według dat kosztów”.
 
-MATERIAL_SPRAWDZENIE
+## Sprawdzenie
+
+- Testy Androida: 1268, bez błędów; lint bez błędów. Nowe testy obejmują oba stropy na ośmiu domach, przykład, kronikę, pierścień i bryły (`Version1425Test`).
+- Obejrzane w aplikacji na emulatorze: strop pod dachem w kronice (także w domu z dodaną jaskółką), przykład, pierścień, bryły parteru.
+- Nieocenione tutaj: płynność i dźwięk na telefonie.

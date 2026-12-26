@@ -1046,7 +1046,7 @@
     <string name="chronicle_nothing">Bez wydatków w tym miesiącu</string>
     <string name="chronicle_built">Stan: %1$s</string>
     <string name="chronicle_whole">gotowy dom</string>
-    <string name="chronicle_dates">według dat kosztów</string>
+    <string name="chronicle_dates">wg dat kosztów</string>
     <string name="stats_title">Statystyki</string>
     <string name="stats_house">Cały dom</string>
     <string name="stats_categories">Kategorie</string>

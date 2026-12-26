@@ -33,7 +33,7 @@ internal data class SpendingPiePosition(val center: Vec3, val radius: Double) {
 
         /** On the lawn before the house; never through the fence, [frontLawnM] away. */
         fun beside(bounds: Bounds, frontLawnM: Double = Double.POSITIVE_INFINITY, groundY: Double = GroundFootprint.of(bounds).sheetY): SpendingPiePosition {
-            val wanted = (min(bounds.size.x, bounds.size.z) * 0.26).coerceIn(MIN_RADIUS_M, MAX_RADIUS_M)
+            val wanted = (min(bounds.size.x, bounds.size.z) * 0.30).coerceIn(MIN_RADIUS_M, MAX_RADIUS_M)
             val radius = min(wanted, (frontLawnM - 2 * CLEAR_M) / 2).coerceAtLeast(MIN_RADIUS_M)
             val front = bounds.max.z + radius + CLEAR_M
             return SpendingPiePosition(Vec3(bounds.center.x + bounds.size.x * 0.13, groundY, front), radius)
@@ -118,8 +118,8 @@ internal fun StatisticsFocus.shot(scene: ModelScene, choices: CostTargetChoices,
             StatisticsShot(null, front.union(pie.bounds.flat()), 14.0, 48.0, 1.1)
         }
         storey != null && room != null -> StatisticsShot(levelId, room.region.roomFrame(storey.floorElevation(scene)), 0.0, 66.0, 1.2)
-        storey != null -> StatisticsShot(levelId, storey.planFrame(scene).union(pie.bounds.flat()), 0.0, 62.0, 1.12)
-        else -> StatisticsShot(null, scene.bounds.union(pie.bounds.flat()), 21.0, 51.0, 1.13)
+        storey != null -> StatisticsShot(levelId, storey.planFrame(scene).union(pie.bounds.flat()), 0.0, 62.0, 1.0)
+        else -> StatisticsShot(null, scene.bounds.union(pie.bounds.flat()), 21.0, 51.0, 0.97)
     }
 }
 
