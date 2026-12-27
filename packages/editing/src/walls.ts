@@ -74,6 +74,9 @@ function touching(made: CanonicalBuildingModel, gapOf: (m: CanonicalBuildingMode
   return next && checked(made, { ok: true, model: next }).ok ? next : made
 }
 
+/** A wall pushed for whoever knows it only as the side of a room. */
+export const partitionPushed = (model: CanonicalBuildingModel, id: string, by: number): EditResult => (wallOf(model, id)?.kind === 'INTERIOR' ? pushedUp(model, id, by) : pushWall(model, id, by))
+
 /** A partition pushed across the plan, up against the wall it is brought close to. */
 function pushedUp(model: CanonicalBuildingModel, id: string, by: number): EditResult {
   const r = pushWall(model, id, by)

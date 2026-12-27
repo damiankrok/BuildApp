@@ -17,8 +17,10 @@ import { findObject, loadModel, OBJECT_COLLECTIONS, serializeModel, type Canonic
 import type { Refusal } from './editor.js'
 import { featureLines, sceneDifference, withoutPieces } from './lines.js'
 import { objectOf } from './faces.js'
+import { changesOf } from './changes.js'
+import { planOf } from './plan-view.js'
 import { additionsFor, editorOf, performEdit } from './perform.js'
-import type { Edit, EditNotice, EditReply, EditRequest, EditSheet, EditState } from './protocol.js'
+import type { Edit, EditNotice, EditPlan, EditReply, EditRequest, EditSheet, EditState } from './protocol.js'
 
 export const EDIT_LOG_SCHEMA = 'buildapp.house-edits'
 export const EDIT_LOG_VERSION = 1
@@ -107,6 +109,10 @@ export class HouseEditorEngine {
         return { ok: true, state: this.reset() }
       case 'ADDITIONS':
         return { ok: true, additions: additionsFor(this.model, null) }
+      case 'PLAN':
+        return { ok: true, plan: this.plan(request.edit, request.delivered === true) }
+      case 'CHANGES':
+        return { ok: true, changes: changesOf(this.base ?? this.model, this.model, this.standing()) }
       default:
         throw new Refused({ code: 'INTERNAL' })
     }
@@ -255,6 +261,23 @@ export class HouseEditorEngine {
       values: edit.type === 'SET' ? edit.values : edit.type === 'ADD' ? (edit.values ?? {}) : {},
       notices: [...notices, ...(r.notices ?? [])],
     }
+  }
+
+  /** Works out no solid: a plan with an edit in it is cheap enough for every move of a finger. */
+  private plan(asked: Edit | undefined, delivered: boolean): EditPlan {
+    const model = this.model
+    if (delivered) return planOf(this.base ?? model)
+    if (!asked) return planOf(model)
+    const r = performEdit(model, this.within(asked).edit, this.nextSerial)
+    if (!r.ok) throw new Refused(r.refusal)
+    return planOf(r.model)
+  }
+
+  /** The steps that stand on the delivered model now. */
+  private standing(): LogStep[] {
+    const { held } = this.now
+    const steps = held.filter((h) => h.applied).map((h) => h.step)
+    return steps.slice(steps.map((s) => s.edit.type).lastIndexOf('RESET') + 1)
   }
 
   // -- changing ---------------------------------------------------------------

@@ -1,10 +1,9 @@
-/** Rooms: their names, and their outlines when a partition comes, goes or stands elsewhere. */
+/** The outlines of rooms when a partition comes, goes or stands elsewhere. */
 import { compileRoomFloor } from '@buildapp/geometry'
 import { polygonSignedArea, type CanonicalBuildingModel, type Room, type Vec2, type Wall } from '@buildapp/model'
-import type { KindEditor } from './editor.js'
 import { freshId } from './ids.js'
 import { isRightAngled, lineOfWall, outOf, pointAt, rectPolygon, regionArea, regionsWhere, type Region } from './plan.js'
-import { lengthOf, refusal } from './wall-push.js'
+import { lengthOf } from './wall-push.js'
 
 /** What is left of a room cut in two that is a room; less is the edge of a wall. */
 const SMALLEST_ROOM_M2 = 0.4
@@ -171,16 +170,3 @@ export function floorsClosed(before: Plan, after: Plan): Plan {
 }
 
 export const roomArea = (r: Room): number => Math.abs(polygonSignedArea(r.polygon)) - (r.holes ?? []).reduce((a, h) => a + Math.abs(polygonSignedArea(h)), 0)
-
-export const ROOMS: KindEditor = {
-  takes: (model, id) => model.rooms.some((r) => r.id === id),
-  sheet(model, id) {
-    const r = model.rooms.find((x) => x.id === id)
-    return r ? { target: id, kind: 'ROOM', name: r.name ?? null, params: [], handles: [], actions: [], additions: [] } : null
-  },
-  set(model, id, values) {
-    if (typeof values.name !== 'string' || values.name.trim() === '') return refusal('OUT_OF_RANGE', id)
-    const name = values.name.trim()
-    return { ok: true, model: { ...model, rooms: model.rooms.map((r) => (r.id === id ? { ...r, name } : r)) } }
-  },
-}

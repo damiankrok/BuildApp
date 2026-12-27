@@ -13,8 +13,8 @@ export type Vec3 = { x: number; y: number; z: number }
 export type EditParam = {
   key: string
   group: 'SIZE' | 'PLACE' | 'SHAPE' | 'MODULE' | 'LOOK'
-  type: 'LENGTH' | 'ANGLE' | 'COUNT' | 'CHOICE' | 'TOGGLE' | 'COLOUR'
-  /** LENGTH/ANGLE/COUNT: number; CHOICE: an option code; TOGGLE: boolean; COLOUR: #rrggbb. Null: not stated in the model. */
+  type: 'LENGTH' | 'AREA' | 'ANGLE' | 'COUNT' | 'CHOICE' | 'TOGGLE' | 'COLOUR'
+  /** LENGTH/AREA (m²)/ANGLE/COUNT: number; CHOICE: an option code; TOGGLE: boolean; COLOUR: #rrggbb. Null: not stated in the model. */
   value: number | string | boolean | null
   min?: number
   max?: number
@@ -87,6 +87,74 @@ export type EditState = {
   select: string | null
 }
 
+/** A point of the plan, the model's x and z. */
+export type PlanPoint = { x: number; z: number }
+
+export type PlanOpening = {
+  /** What to INSPECT: the window or the door in the hole, or the hole of a passage. */
+  id: string
+  wallId: string
+  kind: 'WINDOW' | 'BALCONY_DOOR' | 'DOOR' | 'GARAGE_DOOR' | 'PASSAGE'
+  /** The hole on the plan, one for each leaf of the wall: outer face from start to end, then the inner face back. */
+  quads: PlanPoint[][]
+  width: number
+  height: number
+  /** Over the storey's floor. */
+  sill: number
+  /** What turns: about `hinge`, from `shut` to `open`. */
+  leaves: Array<{ hinge: PlanPoint; shut: PlanPoint; open: PlanPoint }>
+}
+
+/** One storey as an architect draws it, cut a metre over its floor. */
+export type PlanLevel = {
+  id: string
+  name: string | null
+  index: number
+  elevation: number
+  /** The floors of its rooms together, m². */
+  area: number
+  /** Over its outside walls. */
+  bounds: { minX: number; maxX: number; minZ: number; maxZ: number } | null
+  /** `low`: it ends under the cut and is only seen from above. */
+  walls: Array<{ id: string; kind: 'EXTERIOR' | 'INTERIOR'; polygon: PlanPoint[]; low: boolean; thickness: number }>
+  openings: PlanOpening[]
+  /** `at`: where its name stands. */
+  rooms: Array<{ id: string; name: string | null; polygon: PlanPoint[]; holes: PlanPoint[][]; area: number; at: PlanPoint }>
+  /** `arrives`: it comes up here from the storey below. `way`: the middle of each riser, going up. */
+  stairs: Array<{ id: string; arrives: boolean; outline: PlanPoint[]; treads: PlanPoint[][]; way: PlanPoint[] }>
+  chimneys: Array<{ id: string; polygon: PlanPoint[] }>
+  /** Terraces, landings and balconies of this storey. */
+  beside: Array<{ id: string; kind: string; polygon: PlanPoint[] }>
+}
+
+export type EditPlan = { levels: PlanLevel[] }
+
+/** One thing that is not as it was delivered. */
+export type HouseChange = {
+  /** A code of the vocabulary's `changes`. */
+  code: 'ADDED' | 'REMOVED' | 'CHANGED'
+  target: string
+  /** A code of the vocabulary's `kinds`. */
+  kind: string
+  name: string | null
+  levelId: string | null
+  /** The rooms it stands in or between; of what is gone, those it stood between. */
+  rooms: string[]
+  /** How far it stands from where it stood, metres. */
+  moved?: number
+  values: Array<{ param: string; type: EditParam['type']; before: number | string | boolean | null; after: number | string | boolean | null }>
+}
+
+/** What the owner has made of the delivered house, for whoever draws it up. */
+export type HouseChanges = {
+  changes: HouseChange[]
+  /** Codes of the vocabulary's `checks`: what a designer has to look at because of these changes. A hint, never a verdict. */
+  checks: string[]
+  /** Floors of all rooms, and the ground the house covers, m²; null where the model does not say. */
+  floor: { before: number; after: number }
+  footprint: { before: number; after: number } | null
+}
+
 export type EditRequest = { id: number } & (
   /** `model`: the accepted model (serializeModel). `work`: a directory of this house's edits: `edits.json`, `model.json`, `scene.json`. An existing `edits.json` is replayed. */
   | { op: 'OPEN'; model: string; work: string }
@@ -101,6 +169,10 @@ export type EditRequest = { id: number } & (
   | { op: 'RESET' }
   /** What can be put on the bare plot, away from any object. */
   | { op: 'ADDITIONS' }
+  /** The floor plans: of the house as it stands, as `edit` would leave it, or as it was `delivered`. */
+  | { op: 'PLAN'; edit?: Edit; delivered?: boolean }
+  /** What is not as it was delivered. */
+  | { op: 'CHANGES' }
 )
 
 export type EditReply = { id: number } & (
@@ -109,5 +181,7 @@ export type EditReply = { id: number } & (
   /** `lines`: feature edges of what changes, as x,y,z,x,y,z … per segment. `values`: what was asked, after limits and snaps. */
   | { ok: true; preview: { lines: number[]; hidden: string[]; values: Record<string, number | string | boolean | null>; notices: EditNotice[] } }
   | { ok: true; additions: string[] }
+  | { ok: true; plan: EditPlan }
+  | { ok: true; changes: HouseChanges }
   | { ok: false; refusal: { code: string; target?: string; limit?: number } }
 )

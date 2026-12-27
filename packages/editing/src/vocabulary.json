@@ -38,6 +38,7 @@
     "LOOK"
   ],
   "params": [
+    "area",
     "length",
     "width",
     "depth",
@@ -236,5 +237,19 @@
     "FINISH_RESET",
     "ROOF_NOT_CLOSED",
     "EDITS_SKIPPED"
+  ],
+  "changes": [
+    "ADDED",
+    "REMOVED",
+    "CHANGED"
+  ],
+  "checks": [
+    "FOOTPRINT",
+    "LOAD_BEARING",
+    "LINTEL",
+    "ROOF",
+    "HEIGHT",
+    "STAIRS",
+    "CHIMNEY"
   ]
 }
