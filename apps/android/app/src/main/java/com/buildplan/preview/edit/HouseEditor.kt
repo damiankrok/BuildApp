@@ -73,4 +73,10 @@ interface HouseEditor {
 
     /** Back to the house as it was delivered; [undo] brings the edits back. */
     suspend fun reset(): EditOutcome
+
+    /** The floor plans of the house as it stands, or as [edit] would leave it (null: it cannot be done), or as it was [delivered]. */
+    suspend fun plan(edit: Edit? = null, delivered: Boolean = false): DrawnPlan? = null
+
+    /** What is not as it was delivered. */
+    suspend fun changes(): HouseChanges? = null
 }

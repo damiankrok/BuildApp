@@ -13,7 +13,7 @@ import kotlinx.serialization.json.JsonPrimitive
 data class EditParam(
     val key: String,
     val group: String = "SIZE",
-    /** LENGTH, ANGLE, COUNT, CHOICE, TOGGLE or COLOUR. */
+    /** LENGTH, AREA (m²), ANGLE, COUNT, CHOICE, TOGGLE or COLOUR. */
     val type: String,
     val value: JsonPrimitive? = null,
     val min: Double? = null,

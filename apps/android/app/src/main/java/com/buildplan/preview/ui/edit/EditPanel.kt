@@ -134,7 +134,7 @@ internal object EditFrame {
  * is something to say. It comes out of the shelf's glass ([from], its height in pixels) and goes back into it.
  */
 @Composable
-internal fun BoxScope.HouseEditor(model: PreviewViewModel, scene: ModelScene, side: Boolean, from: () -> Float) {
+internal fun BoxScope.HouseEditor(model: PreviewViewModel, scene: ModelScene, side: Boolean, names: Map<String, String>, onName: (String) -> Unit, from: () -> Float) {
     val now = model.houseEdit
     var last by remember { mutableStateOf(now) }
     if (now != null) last = now
@@ -148,12 +148,13 @@ internal fun BoxScope.HouseEditor(model: PreviewViewModel, scene: ModelScene, si
     }
     val session = edit.session
     if (now != null) BackHandler { if (!session.back()) model.endHouseEdit() }
-    EditStage(model, scene, edit) { morph.value }
+    if (!session.flat) EditStage(model, scene, edit) { morph.value }
+    EditBar(session, scene) { morph.value }
     val status = session.status
     EditGlass(session, scene, side, live = now != null, progress = { morph.value }, from = from,
         onDone = { model.endHouseEdit() },
         onAgain = { model.houseEditor.open(scene) },
-        onMiddle = edit::placeInMiddle,
+        onMiddle = edit::placeInMiddle, names = names, onName = onName,
         ready = status is EditorStatus.Ready)
     EditWhisper(session, edit.stage)
 }
@@ -162,7 +163,7 @@ internal fun BoxScope.HouseEditor(model: PreviewViewModel, scene: ModelScene, si
 @Composable
 internal fun BoxScope.EditGlass(
     session: EditSession, scene: ModelScene, side: Boolean, live: Boolean, progress: () -> Float, from: () -> Float,
-    onDone: () -> Unit, onAgain: () -> Unit, onMiddle: () -> Unit, ready: Boolean,
+    onDone: () -> Unit, onAgain: () -> Unit, onMiddle: () -> Unit, ready: Boolean, names: Map<String, String> = emptyMap(), onName: (String) -> Unit = {},
 ) {
     val title = stringResource(R.string.house_edit_title)
     val room = LocalConfiguration.current.screenHeightDp.dp
@@ -183,7 +184,7 @@ internal fun BoxScope.EditGlass(
         verticalArrangement = Arrangement.spacedBy(Space.s),
     ) {
         SaidLine(session)
-        GlassSurface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), tint = Palette.GlassNight, depth = Depth.panel, bright = LocalSceneBright.current, reading = true) {
+        GlassSurface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), tint = if (session.flat) Palette.GlassOpaque else Palette.GlassNight, depth = Depth.panel, liquid = !session.flat, bright = !session.flat && LocalSceneBright.current, reading = true) {
             Box(Modifier.heightIn(max = tallest).layout { words, room2 ->
                 val p = words.measure(room2)
                 val t = progress().coerceIn(0f, 1f)
@@ -191,15 +192,15 @@ internal fun BoxScope.EditGlass(
                 layout(p.width, if (t >= 1f) p.height else lerp(start, p.height.toFloat(), t).roundToInt()) {
                     p.placeWithLayer(0, 0) { alpha = smoothstep((progress() - 0.45f) / 0.55f) }
                 }
-            }) { EditPages(session, scene, ready, onDone, onAgain, onMiddle) }
+            }) { EditPages(session, scene, ready, names, onName, onDone, onAgain, onMiddle) }
         }
     }
 }
 
-private enum class PageKind { PULL, SHEET, ADD, PLACE, KEYS, COLOUR, GOES }
+private enum class PageKind { PULL, SHEET, ADD, PLACE, KEYS, COLOUR, GOES, CHANGES }
 
 @Composable
-private fun EditPages(session: EditSession, scene: ModelScene, ready: Boolean, onDone: () -> Unit, onAgain: () -> Unit, onMiddle: () -> Unit) {
+private fun EditPages(session: EditSession, scene: ModelScene, ready: Boolean, names: Map<String, String>, onName: (String) -> Unit, onDone: () -> Unit, onAgain: () -> Unit, onMiddle: () -> Unit) {
     val motion = LocalMotionPolicy.current
     val page = session.page
     val kind = if (session.hold != null) PageKind.PULL else when (page) {
@@ -209,6 +210,7 @@ private fun EditPages(session: EditSession, scene: ModelScene, ready: Boolean, o
         is EditPage.Keys -> PageKind.KEYS
         is EditPage.Colour -> PageKind.COLOUR
         is EditPage.Goes -> PageKind.GOES
+        EditPage.Changes -> PageKind.CHANGES
     }
     AnimatedContent(
         kind to page, Modifier.fillMaxWidth(), contentKey = { it.first }, contentAlignment = Alignment.BottomCenter, label = "editPage",
@@ -221,7 +223,8 @@ private fun EditPages(session: EditSession, scene: ModelScene, ready: Boolean, o
             p is EditPage.Keys -> KeysPage(session, p)
             p is EditPage.Colour -> ColourPage(session, p.param)
             p is EditPage.Goes -> GoesPage(session, p, scene)
-            else -> SheetPage(session, scene, ready, onDone, onAgain)
+            p == EditPage.Changes -> ChangesPage(session, scene, names)
+            else -> SheetPage(session, scene, ready, onName, onDone, onAgain)
         }
     }
 }
@@ -275,7 +278,7 @@ private fun PullLine(session: EditSession) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SheetPage(session: EditSession, scene: ModelScene, ready: Boolean, onDone: () -> Unit, onAgain: () -> Unit) {
+private fun SheetPage(session: EditSession, scene: ModelScene, ready: Boolean, onName: (String) -> Unit, onDone: () -> Unit, onAgain: () -> Unit) {
     val motion = LocalMotionPolicy.current
     // The engine measures for a moment before the rows come: the glass grows to them, it does not jump.
     Column(Modifier.fillMaxWidth().animateContentSize(motion.reframe()).padding(top = 6.dp, bottom = 6.dp)) {
@@ -285,12 +288,12 @@ private fun SheetPage(session: EditSession, scene: ModelScene, ready: Boolean, o
         if (status is EditorStatus.Unavailable) Trouble(status.reason, onAgain)
         else if (id == null) Nothing(session, scene, ready)
         else {
-            ThingHead(session, scene, sheet)
+            ThingHead(session, scene, sheet, onName)
             if (sheet != null && sheet.params.isEmpty() && sheet.additions.isNotEmpty()) {
                 val names = sheet.additions.map { additionWord(it).lowercase() }.joinToString(", ")
                 Text(stringResource(R.string.house_edit_only_add, names), Modifier.padding(horizontal = 18.dp, vertical = Space.s), color = glassMuted(), style = MaterialTheme.typography.bodyMedium)
             } else if (sheet != null) {
-                if (session.modes.isNotEmpty()) GizmoModes(session)
+                if (session.modes.isNotEmpty() && !session.flat) GizmoModes(session)
                 SheetRows(session, sheet, scene, Modifier.weight(1f, fill = false))
             } else Text(stringResource(if (ready) R.string.house_edit_looking else R.string.house_edit_opening), Modifier.padding(horizontal = 18.dp, vertical = Space.m),
                 color = glassMuted(), style = MaterialTheme.typography.bodyMedium)
@@ -327,7 +330,7 @@ private fun Trouble(reason: EditorProblem, onAgain: () -> Unit) {
 private fun Nothing(session: EditSession, scene: ModelScene, ready: Boolean) {
     Column(Modifier.fillMaxWidth().padding(top = Space.xs)) {
         Text(stringResource(R.string.house_edit_title), Modifier.padding(horizontal = 18.dp).semantics { heading() }, color = glassInk(), style = MaterialTheme.typography.titleMedium)
-        Text(stringResource(if (ready) R.string.house_edit_hint else R.string.house_edit_opening), Modifier.padding(horizontal = 18.dp).semantics { liveRegion = LiveRegionMode.Polite },
+        Text(stringResource(if (ready) { if (session.flat) R.string.house_edit_hint_plan else R.string.house_edit_hint } else R.string.house_edit_opening), Modifier.padding(horizontal = 18.dp).semantics { liveRegion = LiveRegionMode.Polite },
             color = glassMuted(), style = MaterialTheme.typography.bodyMedium)
         if (scene.levels.isNotEmpty()) {
             val scroll = rememberScrollState()
@@ -342,7 +345,7 @@ private fun Nothing(session: EditSession, scene: ModelScene, ready: Boolean) {
 
 /** What is in hand, what it stands in — a touch goes there — and what can be done with the whole of it. */
 @Composable
-private fun ThingHead(session: EditSession, scene: ModelScene, sheet: EditSheet?) {
+private fun ThingHead(session: EditSession, scene: ModelScene, sheet: EditSheet?, onName: (String) -> Unit) {
     val id = session.chosen ?: return
     val name = thingWord(id, sheet, scene)
     val host = session.hosts.firstOrNull()
@@ -369,6 +372,7 @@ private fun ThingHead(session: EditSession, scene: ModelScene, sheet: EditSheet?
                 Icon(ShellIcons.chevronRight, null, tint = glassAccent(), modifier = Modifier.size(15.dp))
             }
         }
+        if (sheet?.kind == "ROOM") Tool(EditIcons.pencil, stringResource(R.string.house_edit_name), brief) { onName(id) }
         for (a in actions) key(a.code) {
             Tool(when (a.code) { "REMOVE" -> GardenIcons.bin; "DUPLICATE" -> GardenIcons.copy; "SPLIT" -> EditIcons.split; else -> EditIcons.mirror }, stringResource(EditWords.actions.getValue(a.code)), brief) {
                 when (a.code) {
@@ -395,13 +399,13 @@ private fun Tool(icon: ImageVector, label: String, brief: Boolean, action: () ->
 @Composable
 private fun Foot(session: EditSession, ready: Boolean, onDone: () -> Unit) {
     val speak = com.buildplan.preview.ui.LocalTouchSound.current
-    val narrow = session.sloped || LocalDensity.current.fontScale > 1.15f || LocalConfiguration.current.screenWidthDp < 400
+    val narrow = session.sloped && !session.flat || LocalDensity.current.fontScale > 1.15f || LocalConfiguration.current.screenWidthDp < 400
     Row(Modifier.fillMaxWidth().padding(start = Space.s, end = 10.dp, top = Space.xs), verticalAlignment = Alignment.CenterVertically) {
         FootIcon(EditIcons.undo, stringResource(R.string.house_edit_undo), session.canUndo) { speak(com.buildplan.preview.ui.Touch.UNDO); session.undo() }
         FootIcon(EditIcons.redo, stringResource(R.string.house_edit_redo), session.canRedo) { session.redo() }
         MagnetSwitch(session.magnet, session::attract)
         // Only where the thing has a slope of its own are there two ways to go.
-        val sloped = session.sloped && session.page == EditPage.Sheet
+        val sloped = session.sloped && !session.flat && session.page == EditPage.Sheet
         if (sloped) GizmoSwitch(session.local, session::turnGizmo)
         Spacer(Modifier.weight(1f))
         val add = stringResource(R.string.house_edit_add)
@@ -509,7 +513,8 @@ private fun PlacePage(session: EditSession, page: EditPage.Place, onMiddle: () -
     val words = stringResource(when {
         session.working -> R.string.house_edit_placing
         page.what == null -> R.string.house_edit_split
-        !long -> R.string.house_edit_place
+        !long -> if (session.flat) R.string.house_edit_place_plan else R.string.house_edit_place
+        session.flat && page.start == null -> R.string.house_edit_place_stroke
         page.start == null -> R.string.house_edit_place_start
         else -> R.string.house_edit_place_end
     })
@@ -563,7 +568,8 @@ private fun Word(text: String, modifier: Modifier = Modifier, action: String? = 
     }
 }
 
-private fun EditSession.near(): String? = (said?.word as? EditWord.Refused)?.handle
+/** On the plan every word stands over the glass. */
+private fun EditSession.near(): String? = if (flat) null else (said?.word as? EditWord.Refused)?.handle
 
 /** A line over the glass: what followed, what was taken away and the way back. It goes by itself. */
 @Composable

@@ -58,6 +58,7 @@ internal object EditWords {
 
     val params: Map<String, Int> = mapOf(
         "length" to R.string.edit_params_length,
+        "area" to R.string.edit_params_area,
         "width" to R.string.edit_params_width,
         "depth" to R.string.edit_params_depth,
         "height" to R.string.edit_params_height,
@@ -242,6 +243,23 @@ internal object EditWords {
         "FINISH_RESET" to R.string.edit_notices_FINISH_RESET,
         "ROOF_NOT_CLOSED" to R.string.edit_notices_ROOF_NOT_CLOSED,
         "EDITS_SKIPPED" to R.string.edit_notices_EDITS_SKIPPED,
+    )
+
+    val changes: Map<String, Int> = mapOf(
+        "ADDED" to R.string.edit_changes_ADDED,
+        "REMOVED" to R.string.edit_changes_REMOVED,
+        "CHANGED" to R.string.edit_changes_CHANGED,
+    )
+
+    /** What a designer has to look at after such changes. */
+    val checks: Map<String, Int> = mapOf(
+        "FOOTPRINT" to R.string.edit_checks_FOOTPRINT,
+        "LOAD_BEARING" to R.string.edit_checks_LOAD_BEARING,
+        "LINTEL" to R.string.edit_checks_LINTEL,
+        "ROOF" to R.string.edit_checks_ROOF,
+        "HEIGHT" to R.string.edit_checks_HEIGHT,
+        "STAIRS" to R.string.edit_checks_STAIRS,
+        "CHIMNEY" to R.string.edit_checks_CHIMNEY,
     )
 
     /** The same number on another kind of thing: "kind.param". */

@@ -115,7 +115,7 @@ internal fun SheetRows(session: EditSession, sheet: EditSheet, scene: ModelScene
                     "TOGGLE" -> ToggleRow(p, name) { session.set(p.key, JsonPrimitive(it)) }
                     "COLOUR" -> ColourRow(session, sheet, p, name, scene)
                     // A number that cannot be anything else here is only said.
-                    "LENGTH", "ANGLE", "COUNT" -> if (p.min != null && p.max != null && p.max - p.min < 0.005) PlainRow(name, valueWord(p)) else NumberRow(session, p, name)
+                    "LENGTH", "AREA", "ANGLE", "COUNT" -> if (p.min != null && p.max != null && p.max - p.min < 0.005) PlainRow(name, valueWord(p)) else NumberRow(session, p, name)
                     // A kind of value this build has no control for: it is said, not hidden and not guessed at.
                     else -> PlainRow(name, p.value?.content.orEmpty())
                 }

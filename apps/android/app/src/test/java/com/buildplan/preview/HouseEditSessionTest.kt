@@ -38,6 +38,15 @@ internal class ScriptedEditor : HouseEditor {
     var gate: CompletableDeferred<Unit>? = null
     var previewGate: CompletableDeferred<Unit>? = null
     var next: (EditState) -> EditState = { it }
+    /** The plans asked for: null for the house as it stands. */
+    val drawn = ArrayList<Edit?>()
+    var plan: com.buildplan.preview.edit.DrawnPlan? = null
+    var told: com.buildplan.preview.edit.HouseChanges? = null
+    override suspend fun plan(edit: Edit?, delivered: Boolean): com.buildplan.preview.edit.DrawnPlan? {
+        if (!delivered) drawn += edit
+        return if (edit != null && refuse(edit) != null) null else plan
+    }
+    override suspend fun changes() = told
     private var state = EditState()
 
     override fun open(scene: ModelScene) = Unit
@@ -108,6 +117,66 @@ class HouseEditSessionTest {
         assertEquals("wall", session.chosen)
         session.touch(at + Offset(400f, 0f), emptyList(), 20f)
         assertNull(session.chosen)
+    }
+
+    private fun lying(): EditSession {
+        engine.plan = com.buildplan.preview.edit.DrawnPlan(listOf(com.buildplan.preview.edit.DrawnLevel("low"), com.buildplan.preview.edit.DrawnLevel("ground", rooms = listOf(com.buildplan.preview.edit.DrawnRoom("room", polygon = emptyList(), at = com.buildplan.preview.edit.DrawnPoint(0.0, 0.0))))))
+        engine.sheets["room"] = EditSheet("room", "ROOM", params = listOf(ScriptedEditor.length("width", 4.0, max = 9.0)), handles = listOf(ScriptedEditor.side("sideMaxX", "edgeMaxX", min = -2.0, max = 3.0)))
+        session.lie(true)
+        kotlinx.coroutines.runBlocking { session.unroll() }
+        return session
+    }
+
+    @Test fun onThePlanAPullAsksForPlansAndTheHouseIsChangedOnce() {
+        lying()
+        assertEquals("the first storey with something on it", "ground", session.storey)
+        session.choose("room")
+        assertEquals(listOf("sideMaxX"), session.handles.map { it.key })
+        assertTrue(session.grab("sideMaxX", at, sight, Vec3(0.0, 100.0, 0.0), 1f))
+        session.pull(at + Offset(50f, 0f))
+        assertNotNull(session.ghost)
+        assertTrue("no lines over the house", engine.asked.isEmpty())
+        assertEquals("the room says how wide it comes out", "width", session.hold!!.read.single().param)
+        session.letGo()
+        assertEquals(0.5, engine.done.single().values!!.getValue("edgeMaxX").jsonPrimitive.double, 1e-9)
+        assertNull("the plan itself has it now", session.ghost)
+        assertNull("the plan was read again after the change", engine.drawn.last())
+    }
+
+    @Test fun aWallIsDrawnWithOneStroke() {
+        lying()
+        session.offer()
+        assertEquals(EditSession.ON_PLAN, (session.page as EditPage.Add).here)
+        session.add("PARTITION")
+        session.hover(EditSpot("room", Vec3(3.0, 0.0, 0.0)), Vec3(0.0, 0.0, 0.0))
+        assertEquals("ADD", engine.drawn.last()!!.type)
+        session.draw(EditSpot("room", Vec3(0.0, 0.0, 0.0)), EditSpot("room", Vec3(3.0, 0.0, 0.0)))
+        val e = engine.done.single()
+        assertEquals(3.0, e.values!!.getValue("x2").jsonPrimitive.double, 1e-9)
+        assertEquals(EditPage.Sheet, session.page)
+        assertNull(session.ghost)
+    }
+
+    @Test fun whereNothingFitsTheFingerIsToldAndTheHouseStays() {
+        lying()
+        engine.refuse = { EditRefusal("NO_ROOM") }
+        session.add("DOOR")
+        session.hover(EditSpot("wall", Vec3(1.0, 1.0, 0.0)))
+        assertTrue(session.blocked)
+        session.unhover()
+        assertFalse(session.blocked)
+        session.place(listOf(EditSpot("wall", Vec3(1.0, 1.0, 0.0))))
+        assertTrue(engine.done.isEmpty())
+        assertTrue("another touch may do", session.page is EditPage.Place)
+    }
+
+    @Test fun theChangesAreAskedForAndLeftAgain() {
+        engine.told = com.buildplan.preview.edit.HouseChanges(checks = listOf("ROOF"))
+        session.tell()
+        assertEquals(EditPage.Changes, session.page)
+        assertEquals(listOf("ROOF"), session.changes!!.checks)
+        assertTrue(session.back())
+        assertEquals(EditPage.Sheet, session.page)
     }
 
     @Test fun whatCannotBeEditedGivesWayToWhatHoldsIt() {

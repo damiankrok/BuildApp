@@ -250,6 +250,16 @@ class EngineHouseEditor(
         ask("ADDITIONS")?.let { read(it, "additions", ListSerializer(String.serializer())) }.orEmpty()
     }
 
+    override suspend fun plan(edit: Edit?, delivered: Boolean): DrawnPlan? = withContext(here) {
+        // Of a house that is being changed nobody can say what one more edit would make.
+        if (edit != null && (shown.value as? EditorStatus.Ready)?.working != false) return@withContext null
+        ask("PLAN", listOfNotNull(edit?.let { "edit" to json(it) }, ("delivered" to JsonPrimitive(true)).takeIf { delivered }).toMap())?.let { read(it, "plan", DrawnPlan.serializer()) }
+    }
+
+    override suspend fun changes(): HouseChanges? = withContext(here) {
+        ask("CHANGES")?.let { read(it, "changes", HouseChanges.serializer()) }
+    }
+
     private class Question(val edit: Edit) { val answer = CompletableDeferred<EditPreview?>() }
     /** The newest preview nobody has asked the engine yet. */
     private var next: Question? = null

@@ -321,4 +321,51 @@
     <string-array name="house_edit_wood_names">
         <item>sosna</item><item>modrzew</item><item>dąb</item><item>tek</item><item>orzech</item><item>siwe drewno</item><item>heban</item>
     </string-array>
+
+    <!-- The plan, what was changed, and what the designer gets. -->
+    <string name="edit_params_area">Powierzchnia</string>
+    <string name="edit_changes_ADDED">Dodano</string>
+    <string name="edit_changes_REMOVED">Usunięto</string>
+    <string name="edit_changes_CHANGED">Zmieniono</string>
+    <string name="edit_checks_FOOTPRINT">Obrys domu się zmienił: odległości od granic działki i powierzchnia zabudowy.</string>
+    <string name="edit_checks_LOAD_BEARING">Ruszona ściana może nieść strop albo dach.</string>
+    <string name="edit_checks_LINTEL">Nowy albo szerszy otwór w ścianie nośnej: nadproże nad nim.</string>
+    <string name="edit_checks_ROOF">Dach jest inny: więźba, odwodnienie i ocieplenie.</string>
+    <string name="edit_checks_HEIGHT">Piętro ma inną wysokość: ściany, schody i wysokość całego domu.</string>
+    <string name="edit_checks_STAIRS">Schody: liczba stopni i wysokość nad głową.</string>
+    <string name="edit_checks_CHIMNEY">Komin stoi inaczej: przewody i przejście przez dach.</string>
+    <string name="house_edit_stands">Dom 3D</string>
+    <string name="house_edit_lies">Rzut</string>
+    <string name="house_edit_plan">Rzut piętra</string>
+    <string name="house_edit_plan_pick">Wybierz: %1$s</string>
+    <string name="house_edit_name">Nazwij</string>
+    <string name="house_edit_hint_plan">Złap ścianę, okno albo drzwi i przesuń. Dotknij pokoju, aby wpisać metraż.</string>
+    <string name="house_edit_place_plan">Dotknij ściany albo prowadź po niej palcem.</string>
+    <string name="house_edit_place_stroke">Narysuj ścianę palcem, od końca do końca.</string>
+    <string name="house_changes">Co zmieniasz w projekcie</string>
+    <string name="house_changes_short">Zmiany</string>
+    <string name="house_changes_count">Zmiany · %1$d</string>
+    <string name="house_changes_rooms">Pokoje</string>
+    <string name="house_changes_walls">Ściany</string>
+    <string name="house_changes_openings">Okna i drzwi</string>
+    <string name="house_changes_others">Pozostałe</string>
+    <string name="house_changes_title">%1$s: %2$s</string>
+    <string name="house_changes_moved">przesunięcie o %1$s</string>
+    <string name="house_changes_from_to">%1$s → %2$s</string>
+    <string name="house_changes_floor">Podłogi razem: %1$s</string>
+    <string name="house_changes_footprint">Dom na ziemi: %1$s</string>
+    <string name="house_changes_checks">O to zapytaj projektanta</string>
+    <string name="house_changes_none">Dom jest taki, jak w projekcie.</string>
+    <string name="house_changes_looking">Porównuję z projektem…</string>
+    <string name="house_changes_send">Wyślij projektantowi</string>
+    <string name="house_changes_sending">Przygotowuję…</string>
+    <string name="house_changes_unsent">Nie udało się przygotować plików.</string>
+    <string name="house_sheet_scale">Skala 1:%1$d przy druku A4 w rozmiarze 100%%</string>
+    <string name="house_sheet_rooms">Pomieszczenia</string>
+    <string name="house_sheet_together">Razem</string>
+    <string name="house_sheet_old">Ściany przed zmianą</string>
+    <string name="house_sheet_foot">Szkic do rozmowy z projektantem. Nie jest projektem budowlanym.</string>
+    <string name="house_sheet_page">Strona %1$d z %2$d</string>
+    <string name="house_send_subject">Zmiany w projekcie: %1$s</string>
+    <string name="house_send_text">W załączniku rzuty domu po zmianach (PDF) i ten sam rysunek do programu CAD (DXF, jednostka: metr). To szkic do rozmowy, a nie projekt budowlany.</string>
 </resources>

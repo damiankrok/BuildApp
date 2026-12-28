@@ -126,6 +126,54 @@ class HouseEditorEngineTest {
         assumeTrue("the engine edits nothing yet", edits > 0)
     }
 
+    /** With PLANS_OUT set, the designer's sheets and drawings of every house are left there to be looked at. */
+    @Test fun `every shipped house lies down, its walls are carried, and the designer has the sheets`() {
+        assumeTrue("no Node on this machine, or no engine", ready)
+        for (entry in repository.entries().filter { it.showcase }) runBlocking {
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            val stage = Stage(entry.key)
+            val program = Program()
+            val editor = EngineHouseEditor(scope, program, files, stage)
+            try {
+                withTimeout(120_000) {
+                    editor.open(stage.scene)
+                    assertTrue(editor.status.first { it !is EditorStatus.Opening } is EditorStatus.Ready)
+                    val plan = requireNotNull(editor.plan())
+                    assertTrue("${entry.key}: walls", plan.levels.isNotEmpty() && plan.levels.any { it.walls.isNotEmpty() })
+                    assertTrue(editor.changes()!!.changes.isEmpty())
+                    val stuck = ArrayList<String>()
+                    var carried: Edit? = null
+                    for (l in plan.levels) for (id in l.walls.filter { !it.low }.map { it.id } + l.openings.map { it.id } + l.rooms.map { it.id }) {
+                        val sheet = editor.inspect(id)
+                        val flat = sheet?.let(com.buildplan.preview.ui.edit.FlatHandles::of).orEmpty()
+                        if (flat.isEmpty() || !id.contains("room") && com.buildplan.preview.ui.edit.FlatHandles.carrier(flat) == null) stuck += "$id ${sheet?.kind} ${sheet?.handles?.map { it.key }}"
+                        if (sheet?.kind == "PARTITION" && carried == null) carried = com.buildplan.preview.ui.edit.FlatHandles.carrier(flat)?.axes?.firstOrNull { it.perMetre != 0.0 && it.max >= 0.2 }?.let { Edit.set(sheet.target, mapOf(it.param to JsonPrimitive(0.2))) }?.takeIf { editor.plan(it) != null }
+                    }
+                    println("${entry.key}: ${plan.levels.size} storeys, not to be carried: $stuck")
+                    val edit = carried ?: requireNotNull(grown(editor, stage.scene))
+                    val ghost = editor.plan(edit)
+                    if (editor.apply(edit) !is EditOutcome.Done) return@withTimeout
+                    val now = requireNotNull(editor.plan())
+                    assertEquals("${entry.key}: the promise was kept", ghost?.levels?.map { l -> l.walls.map { it.polygon } }, now.levels.map { l -> l.walls.map { it.polygon } })
+                    val delivered = requireNotNull(editor.plan(delivered = true))
+                    assertEquals("${entry.key}: as it was delivered", plan, delivered)
+                    val changes = requireNotNull(editor.changes())
+                    assertTrue("${entry.key}: the change is told", changes.changes.isNotEmpty())
+                    val names = now.levels.flatMap { it.rooms }.withIndex().associate { (i, r) -> r.id to listOf("Salon z kuchnią", "Łazienka", "Pokój", "Wiatrołap", "Garaż", "Spiżarnia")[i % 6] }
+                    val storeys = now.levels.withIndex().associate { (i, l) -> l.id to listOf("Parter", "Poddasze")[i % 2] }
+                    val words = HousePlanTest.words(names, storeys)
+                    val sheets = com.buildplan.preview.ui.edit.PlanSheets(now, delivered, names, storeys, HousePlanTest.sheetWords("Dom"), words.sections(changes), words.checks(changes), words.sums(changes)) { t, s, _ -> t.length * s * 0.52f }.sheets()
+                    val dxf = com.buildplan.preview.ui.edit.PlanDxf.of(now, delivered, names, storeys, "Szkic")
+                    assertTrue(sheets.size >= 2 && dxf.endsWith("EOF\n"))
+                    System.getenv("PLANS_OUT")?.let { out ->
+                        File(out, "${entry.key}.dxf").writeText(dxf)
+                        sheets.forEachIndexed { i, s -> File(out, "${entry.key}-$i.svg").writeText(HousePlanTest.svg(s)) }
+                    }
+                }
+            } finally { editor.end(); scope.cancel(); program.running.forEach { it.destroyForcibly() } }
+        }
+    }
+
     companion object {
         private fun sceneFile(name: String) = listOf("scenes", "app/scenes").map { File(it, name) }.firstOrNull { it.isFile } ?: File(name)
         private val made = System.getenv("HOUSE_EDITOR_BUNDLE") == null

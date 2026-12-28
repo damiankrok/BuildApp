@@ -98,6 +98,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.buildplan.preview.R
+import com.buildplan.preview.ui.edit.EditPlanLayer
 import com.buildplan.preview.ui.edit.EditFrame
 import com.buildplan.preview.ui.edit.EditIcons
 import com.buildplan.preview.ui.edit.HouseEditor
@@ -591,6 +592,8 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         }
         // CINEMATIC has its vignette in the film itself; a second one would be blended over the window at every frame.
         ModelShades(vignette = !cinema)
+        val roomNames = editedNames(model, scene, choices)
+        EditPlanLayer(model, roomNames)
         if (editing) {
             if (model.gardenEditing) GardenEditor(model, scene, target) { editorHeight = it }
             else PlotEditor(model, scene, target) { editorHeight = it }
@@ -861,7 +864,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         )
         if (housePhotos != null) PhotoHost(model, housePhotos, noticeInset = shelfHeight + Space.s)
 
-        HouseEditor(model, scene, sidePanel) { statisticsLink.glass?.height ?: 0f }
+        HouseEditor(model, scene, sidePanel, roomNames, onName = { renamingRoom = it }) { statisticsLink.glass?.height ?: 0f }
 
         // Showroom: the first touch anywhere only brings the chrome back (and stops the turn); it does not also
         // press a half-seen tile or grab the house. The next touch acts as usual.
@@ -968,6 +971,20 @@ private fun Badge(text: String) {
     )
 }
 
+/** What the rooms of the house in the editor are called, and whatever else the owner has named. */
+@Composable
+private fun editedNames(model: PreviewViewModel, scene: ModelScene, choices: com.buildplan.preview.costs.CostTargetChoices): Map<String, String> {
+    val session = model.houseEdit?.session ?: return emptyMap()
+    val rooms = (session.plan?.levels.orEmpty() + session.ghost?.levels.orEmpty() + session.delivered?.levels.orEmpty()).flatMap { l -> l.rooms.map { it.id } }.distinct()
+    val out = LinkedHashMap(LocalOwnerNames.current)
+    for (id in rooms) if (id !in out) {
+        val region = choices.plan.region(id)
+        val name = if (region != null && region.name != com.buildplan.preview.costs.RegionName.Unnamed) regionLabel(region, choices) else scene.objectById(id)?.let { elementTitle(it) }
+        if (name != null) out[id] = name
+    }
+    return out
+}
+
 /**
  * "Dopasuj" and the menu as one quiet glass capsule at the top end (round D): two 48 dp targets and a faint
  * divider, one object instead of two heavy circles. "Dopasuj" is two-stage, like a map's location button: the
@@ -978,11 +995,13 @@ private fun Badge(text: String) {
 private fun HeaderCapsule(model: PreviewViewModel, onClimate: (() -> Unit)?, modifier: Modifier = Modifier) {
     GlassSurface(modifier = modifier, shape = RoundedCornerShape(Radius.pill), bright = LocalSceneBright.current, tint = Palette.GlassNight) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            val fitLabel = stringResource(if (model.fittedHere) R.string.fit_home else R.string.tool_fit)
-            Box(Modifier.size(Sizes.touch).clearClick { model.fitOrHome(System.currentTimeMillis()) }
+            // On the plan it is the plan that is brought back whole.
+            val desk = model.houseEdit?.takeIf { it.session.flat }?.desk
+            val fitLabel = stringResource(if (desk != null) R.string.costs_plan_fit else if (model.fittedHere) R.string.fit_home else R.string.tool_fit)
+            Box(Modifier.size(Sizes.touch).clearClick { if (desk != null) desk.fit() else model.fitOrHome(System.currentTimeMillis()) }
                 .semantics { contentDescription = fitLabel }, contentAlignment = Alignment.Center) {
                 // Its two stages are seen, not only spoken: a frame fits, a house goes home (round D).
-                androidx.compose.animation.Crossfade(targetState = model.fittedHere, animationSpec = LocalMotionPolicy.current.enter(), label = "fitGlyph") { home ->
+                androidx.compose.animation.Crossfade(targetState = model.fittedHere && desk == null, animationSpec = LocalMotionPolicy.current.enter(), label = "fitGlyph") { home ->
                     Icon(if (home) ShellIcons.house else ShellIcons.fit, contentDescription = null, tint = glassInk(), modifier = Modifier.size(Sizes.icon))
                 }
             }

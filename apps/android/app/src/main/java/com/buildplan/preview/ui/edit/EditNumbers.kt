@@ -18,13 +18,14 @@ internal val EditParam.on: Boolean? get() = value?.takeIf { !it.isString }?.bool
 
 /** How a number is said: a size in metres or centimetres as people say it, an angle, a count. */
 internal enum class EditUnit(val sign: String, val perUnit: Double) {
-    METRE("m", 1.0), CENTIMETRE("cm", 0.01), DEGREE("°", 1.0), PIECE("", 1.0);
+    METRE("m", 1.0), CENTIMETRE("cm", 0.01), DEGREE("°", 1.0), PIECE("", 1.0), SQUARE("m²", 1.0);
 
     companion object {
         /** What a number of this [type] is said in: under a metre in centimetres. */
         fun of(type: String, value: Double?): EditUnit = when (type) {
             "ANGLE" -> DEGREE
             "COUNT" -> PIECE
+            "AREA" -> SQUARE
             else -> if (value != null && abs(value) < 0.9995) CENTIMETRE else METRE
         }
     }
@@ -46,6 +47,7 @@ internal object EditNumbers {
         val v = value / unit.perUnit
         val text = when (unit) {
             EditUnit.METRE -> String.format(Locale.ROOT, "%.2f", v)
+            EditUnit.SQUARE -> String.format(Locale.ROOT, "%.1f", v)
             EditUnit.PIECE -> v.roundToLong().toString()
             else -> tidy(v, 1)
         }
@@ -83,7 +85,7 @@ internal object EditNumbers {
                 sure = true
                 break
             }
-        } else words = words.removeSuffix("°").trim()
+        } else words = words.removeSuffix("°").removeSuffix("m²").removeSuffix("m2").trim()
         val n = number(words) ?: return null
         val first = typed(n * unit.perUnit, unit, min, max)
         if (sure || first.fits) return first
@@ -98,7 +100,7 @@ internal object EditNumbers {
 
     /** One tap on − or +: to the next round value that way, never past a limit. */
     fun step(p: EditParam, from: Double?, up: Boolean): Double {
-        val step = p.step?.takeIf { it > 0 } ?: when (p.type) { "LENGTH" -> 0.05; else -> 1.0 }
+        val step = p.step?.takeIf { it > 0 } ?: when (p.type) { "LENGTH" -> 0.05; "AREA" -> 0.5; else -> 1.0 }
         val now = from ?: return clean((p.min ?: 0.0).let { if (up) it else p.max ?: it })
         val at = now / step
         val next = (if (up) floor(at + 1e-6) + 1 else ceil(at - 1e-6) - 1) * step

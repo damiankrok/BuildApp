@@ -24,8 +24,9 @@ import kotlinx.coroutines.CoroutineScope
 /** One visit to the house editor as the view model keeps it: what is in hand, and where its handles are drawn. */
 internal class HouseEdit(editor: HouseEditor, scope: CoroutineScope, private val model: PreviewViewModel) {
     val session = EditSession(editor, scope, hostsOf = { id -> model.scene?.let { EditPick.hosts(id, it) }.orEmpty() },
-        magnet = model.editSnap, onMagnet = { model.editSnap = it }, local = model.editLocal, onLocal = { model.editLocal = it })
+        magnet = model.editSnap, onMagnet = { model.editSnap = it }, local = model.editLocal, onLocal = { model.editLocal = it }, flat = model.editFlat, onFlat = { model.editFlat = it })
     val stage = HandleStage()
+    val desk = PlanDesk()
 
     /** The renderer has said what is under the finger: an element is taken in hand, or a place is chosen on it. */
     fun tap(x: Float, y: Float, outcome: PickOutcome, near: Float): Boolean {
@@ -56,6 +57,12 @@ internal class HouseEdit(editor: HouseEditor, scope: CoroutineScope, private val
     /** Where a thing lands for whoever cannot point: the middle of what is in hand, seen from here, or of the picture. */
     fun placeInMiddle() {
         val scene = model.scene ?: return
+        // On the plan the middle of the storey will do: whatever wall is nearest to it.
+        if (session.flat && session.chosen == null) session.plan?.levels?.firstOrNull { it.id == session.storey }?.let { l ->
+            val b = l.bounds ?: return
+            val at = Vec3((b.minX + b.maxX) / 2, l.elevation + 1.0, com.buildplan.preview.scene.ModelFrame.z((b.minZ + b.maxZ) / 2))
+            return session.place(listOf(EditSpot(FlatPick.wall(l, at, Double.MAX_VALUE), at)))
+        }
         val o = scene.objectById(session.chosen?.let(EditPick::objectOf))
         val projection = model.statisticsProjection(model.viewportWidthPx, model.viewportHeightPx)
         val spot = if (o != null) {

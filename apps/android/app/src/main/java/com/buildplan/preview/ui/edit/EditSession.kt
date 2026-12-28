@@ -17,6 +17,8 @@ import com.buildplan.preview.edit.EditPreview
 import com.buildplan.preview.edit.EditRefusal
 import com.buildplan.preview.edit.EditSheet
 import com.buildplan.preview.edit.EditState
+import com.buildplan.preview.edit.DrawnPlan
+import com.buildplan.preview.edit.HouseChanges
 import com.buildplan.preview.edit.EditorStatus
 import com.buildplan.preview.edit.HouseEditor
 import com.buildplan.preview.math.Vec3
@@ -50,6 +52,8 @@ internal sealed interface EditPage {
     data class Keys(val param: String, val handle: String? = null) : EditPage
 
     data class Colour(val param: String) : EditPage
+    /** What was made of the house, for the designer. */
+    data object Changes : EditPage
 
     /** The element in hand holds others that would go with it. */
     data class Goes(val target: String, val others: List<String>) : EditPage
@@ -107,6 +111,8 @@ internal class EditSession(
     private val onMagnet: (Boolean) -> Unit = {},
     local: Boolean = true,
     private val onLocal: (Boolean) -> Unit = {},
+    flat: Boolean = false,
+    private val onFlat: (Boolean) -> Unit = {},
 ) {
     var status by mutableStateOf(editor.status.value)
         private set
@@ -157,6 +163,25 @@ internal class EditSession(
     var working by mutableStateOf(false)
         private set
 
+    /** "Rzut": the house lies flat on the screen, a storey at a time, and is edited there. Remembered. */
+    var flat by mutableStateOf(flat)
+        private set
+    /** The plans of the house as it stands; null until they have been asked for. */
+    var plan by mutableStateOf<DrawnPlan?>(null)
+        private set
+    /** The plans as the change under the finger would leave them. */
+    var ghost by mutableStateOf<DrawnPlan?>(null)
+        private set
+    /** The plans as the house was delivered. */
+    var delivered by mutableStateOf<DrawnPlan?>(null)
+        private set
+    /** The storey on the plan. */
+    var storey by mutableStateOf<String?>(null)
+        private set
+    /** What is not as it was delivered, once asked for. */
+    var changes by mutableStateOf<HouseChanges?>(null)
+        private set
+
     /** What the owner wants to do with the thing: it stays from one thing to the next, where that can be done. */
     private var wanted by mutableStateOf(GizmoMode.MOVE)
     /** What can be done with the thing in hand. */
@@ -167,7 +192,8 @@ internal class EditSession(
     val gizmo: List<Grip> by derivedStateOf { sheet?.let { Gizmo.grips(it, this.local, mode) }.orEmpty() }
     /** Those that can be taken: the sheet's, once it is of the thing in hand. */
     val grips: List<Grip> by derivedStateOf { if (page == EditPage.Sheet && sheet?.target == chosen) gizmo else emptyList() }
-    val handles: List<EditHandle> by derivedStateOf { grips.map { it.handle } }
+    val handles: List<EditHandle> by derivedStateOf { if (this.flat) flatHandles else grips.map { it.handle } }
+    private val flatHandles: List<EditHandle> by derivedStateOf { if (page == EditPage.Sheet) sheet?.takeIf { it.target == chosen }?.let(FlatHandles::of).orEmpty() else emptyList() }
     /** The middle of the thing, where its gizmo stands. */
     val middle: Vec3? by derivedStateOf { sheet?.let { Gizmo.middle(it, this.local) } }
     val sloped: Boolean get() = Gizmo.sloped(sheet)
@@ -313,7 +339,7 @@ internal class EditSession(
             turn.withLock {
                 // The house changed while the finger was on its way: the same pull, over the handle as it stands now.
                 val now = sheet
-                val mine = if (now === from) h else now?.takeIf { it.target == target }?.let { s -> Gizmo.handle(s, h.handle.key)?.let { h.onto(it, numbers(s), reads(s)) } }
+                val mine = if (now === from) h else now?.takeIf { it.target == target }?.let { s -> mine(s, h.handle.key)?.let { h.onto(it, numbers(s), reads(s)) } }
                 val values = mine?.values().orEmpty()
                 if (values.isEmpty()) {
                     if (settling === h) forgetPull()
@@ -323,6 +349,9 @@ internal class EditSession(
             }
         }
     }
+
+    /** The handle [key] of the thing as it stands now, on the plan or on the house. */
+    private fun mine(of: EditSheet, key: String): EditHandle? = if (flat) FlatHandles.of(of).firstOrNull { it.key == key } else Gizmo.handle(of, key)
 
     /** The touch was taken away. */
     fun cancelPull() {
@@ -366,6 +395,7 @@ internal class EditSession(
         epoch++
         wish = null
         lines = null
+        ghost = null
         blocked = false
     }
 
@@ -378,10 +408,13 @@ internal class EditSession(
                 val e = wish ?: break
                 wish = null
                 val then = epoch
-                if (e.values?.isEmpty() == true) { if (then == epoch) { lines = null; blocked = false }; continue }
-                val made = editor.preview(e)?.let { p -> withContext(heavy) { PreviewLines.of(p) } }
+                if (e.type == "SET" && e.values?.isEmpty() == true) { if (then == epoch) { lines = null; ghost = null; blocked = false }; continue }
+                val drawn = if (flat) editor.plan(e) else null
+                val lined = if (flat) null else editor.preview(e)?.let { p -> withContext(heavy) { PreviewLines.of(p) } }
                 if (then != epoch) continue
-                if (made != null) lines = made
+                if (drawn != null) ghost = drawn
+                if (lined != null) lines = lined
+                val made = drawn ?: lined
                 // Once the finger has lifted the house itself answers; a question left unanswered then is no refusal.
                 if (made != null) blocked = false else if (wish == null && !working && settling == null) blocked = true
             }
@@ -401,7 +434,7 @@ internal class EditSession(
     }
 
     /** The size a difference is added to: an end of a wall or a side of a window goes by so much, and it comes out so long. */
-    private fun sizeOf(of: EditSheet, key: String): EditParam? = if (key == "offsetBottom") of.params.firstOrNull { it.key == "height" } else if (key !in ENDS) null else of.params.firstOrNull { it.key == "length" } ?: of.params.firstOrNull { it.key == "width" }
+    private fun sizeOf(of: EditSheet, key: String): EditParam? = if (of.kind == "ROOM") ACROSS[key]?.let { k -> of.params.firstOrNull { it.key == k } } else if (key == "offsetBottom") of.params.firstOrNull { it.key == "height" } else if (key !in ENDS) null else of.params.firstOrNull { it.key == "length" } ?: of.params.firstOrNull { it.key == "width" }
     private fun reads(of: EditSheet): (String) -> Double = { key -> sizeOf(of, key)?.number ?: 0.0 }
 
     private fun readings(h: HandleHold): List<Reading> = h.ways.mapIndexed { i, w -> reading(w.param, h.places[i].value) }
@@ -455,6 +488,8 @@ internal class EditSession(
         said = null
         pending = pending + values
         tuning?.cancel()
+        // On the plan a number typed is seen at once: the house itself takes a moment longer.
+        if (flat && !wait && !working) ask(Edit.set(target, pending))
         if (!wait) return settleTuning(force = true)
         if (!working) ask(Edit.set(target, pending))
         tuning = scope.launch {
@@ -514,7 +549,9 @@ internal class EditSession(
     fun offer() {
         settleTuning()
         // With nothing in hand all that can stand on a house is offered: the touch that follows says on which wall or roof.
-        val here = if (chosen == null) ON_HOUSE else sheet?.takeIf { it.target == chosen }?.additions.orEmpty()
+        val own = sheet?.takeIf { it.target == chosen }?.additions.orEmpty()
+        // The plan has no height: what stands in the roof or on the face of a wall is put there on the house itself.
+        val here = if (flat) own.filter { it in ON_PLAN }.ifEmpty { ON_PLAN } else if (chosen == null) ON_HOUSE else own
         page = EditPage.Add(here, emptyList())
         scope.launch {
             if (!ready()) return@launch
@@ -563,6 +600,60 @@ internal class EditSession(
         }
     }
 
+    /** On the plan a wall is drawn with one stroke, from [from] to [to]. */
+    fun draw(from: EditSpot, to: EditSpot) {
+        val p = page as? EditPage.Place ?: return
+        if (p.what !in LONG || working) return
+        page = p.copy(start = from.at)
+        place(listOf(to))
+    }
+
+    /** What would come of putting it at [spot], for a finger that has not lifted yet; [from]: where the stroke began. */
+    fun hover(spot: EditSpot, from: Vec3? = null) {
+        val what = (page as? EditPage.Place)?.what ?: return
+        if (working || (what in LONG) != (from != null)) return
+        ask(Edit.add(what, (from ?: spot.at).model(), spot.host, from?.let { ends(spot.at) }))
+    }
+
+    fun unhover() { if (!working) clearLines() }
+
+    /** The house lies down, or stands up again. */
+    fun lie(on: Boolean) {
+        if (flat == on) return
+        settleTuning()
+        forgetPull()
+        flat = on
+        onFlat(on)
+        if (page is EditPage.Place) page = EditPage.Sheet
+    }
+
+    fun show(storey: String) {
+        this.storey = storey
+        if (page is EditPage.Place) return
+        if (sheet?.kind != "LEVEL") choose(null)
+    }
+
+    /** The storey what is in hand stands on: it stays in hand. */
+    fun turnTo(storey: String) { this.storey = storey }
+
+    /** The plans of the house as it is now. */
+    suspend fun unroll() {
+        if (!ready()) return
+        editor.plan()?.let { p ->
+            plan = p
+            if (p.levels.none { it.id == storey }) storey = (p.levels.firstOrNull { it.rooms.isNotEmpty() || it.openings.isNotEmpty() } ?: p.levels.firstOrNull())?.id
+        }
+        if (delivered == null) delivered = editor.plan(delivered = true)
+    }
+
+    /** What has been made of the house, for the designer. */
+    fun tell() {
+        settleTuning()
+        said = null
+        page = EditPage.Changes
+        scope.launch { turn.withLock { if (ready()) { changes = editor.changes(); unroll() } } }
+    }
+
     fun split() { settleTuning(); said = null; page = EditPage.Place(null) }
     fun duplicate() { val t = chosen ?: return; settleTuning(); run { editor.apply(Edit.duplicate(t)) } }
     fun mirror() { val t = chosen ?: return; settleTuning(); run { editor.apply(Edit.mirror(t)) } }
@@ -600,6 +691,7 @@ internal class EditSession(
         when (out) {
             is EditOutcome.Done -> {
                 val s = out.state
+                if (flat) editor.plan()?.let { plan = it }
                 // The new house stands: the lines that promised it go at once, whatever the next questions take.
                 if (hold == null) clearLines()
                 val next = s.select ?: chosen?.takeIf { it !in s.removed }
@@ -611,7 +703,7 @@ internal class EditSession(
                 }
                 (done ?: told(s.notices))?.let(::say)
                 // A finger that took a handle meanwhile goes on over the new house.
-                hold?.let { h -> hold = sheet?.let { s2 -> Gizmo.handle(s2, h.handle.key)?.let { h.onto(it, numbers(s2), reads(s2)).also { n -> n.read = readings(n) } } } }
+                hold?.let { h -> hold = sheet?.let { s2 -> mine(s2, h.handle.key)?.let { h.onto(it, numbers(s2), reads(s2)).also { n -> n.read = readings(n) } } } }
             }
             is EditOutcome.Refused -> {
                 if (pull != null && hold == null) refused = pull
@@ -665,6 +757,9 @@ internal class EditSession(
         /** Differences, not sizes: by how much an end is pulled out. */
         private val ENDS = setOf("offsetStart", "offsetEnd")
 
+        /** A side of a room goes by so much, and the room comes out so wide. */
+        private val ACROSS = mapOf("edgeMinX" to "width", "edgeMaxX" to "width", "edgeMinZ" to "depth", "edgeMaxZ" to "depth")
+
         /** How far it has gone from where it stood. */
         private val MOVED = setOf("push", "slide", "across")
 
@@ -673,6 +768,9 @@ internal class EditSession(
 
         /** What a house can be given on its walls, roofs and floors. */
         val ON_HOUSE = listOf("WINDOW", "DOOR", "BALCONY_DOOR", "GARAGE_DOOR", "DORMER", "ROOFLIGHT", "CHIMNEY", "BALCONY", "RAILING", "CANOPY", "PARTITION", "PASSAGE", "BEAM")
+
+        /** What is put in on the plan. */
+        val ON_PLAN = listOf("PARTITION", "DOOR", "PASSAGE", "WINDOW", "BALCONY_DOOR", "GARAGE_DOOR")
 
         /** Worth a word, the most surprising first; an alignment is felt and seen already. */
         private val TOLD = listOf("EDITS_SKIPPED", "OPENINGS_REMOVED", "ROOF_NOT_CLOSED", "VALUE_LIMITED", "FINISH_RESET", "ROOF_FOLLOWED", "PARTITIONS_FOLLOWED", "OPENINGS_MOVED", "SLAB_FOLLOWED", "ROOMS_CHANGED")
