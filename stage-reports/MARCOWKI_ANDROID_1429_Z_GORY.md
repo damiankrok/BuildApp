@@ -33,5 +33,9 @@ Odrzucone: osobny rzut, przytrzymanie przed ruchem, kamera pod kątem 45–60°,
 - Przerwę między ścianami aplikacja pokazuje, ale sama jej nie zamyka.
 
 ## Sprawdzenie
-- Pełny przebieg testów Androida, lint i pakowanie: w toku.
+- Testy Androida: 1296, 0 błędów, 4 pominięte. Lint: 0 błędów, 51 ostrzeżeń. Testy silnika edycji: 135 przeszło, 9 pominiętych (domy bez pokoi).
+- Silnik na sześciu domach: to, co widać podczas ciągnięcia, zgadza się z domem po zmianie (do 5 mm).
+- Ekran bez telefonu, na wymiarach S25 Ultra: każde piętro sześciu domów mieści się między paskiem a panelem, a dotknięcie wraca w to samo miejsce domu.
+- Przeciąganie na sztucznym silniku: ściana za środek w poprzek, zatrzymanie na przeszkodzie i przejście za nią.
+- Plik APK: numer 1429, podpis i wyrównanie zgodne z poprzednimi wydaniami.
 - Ekranu nie uruchomiono: ta maszyna nie ma emulatora. Płynności, wyglądu i czucia pod palcem na telefonie nie sprawdzono.
