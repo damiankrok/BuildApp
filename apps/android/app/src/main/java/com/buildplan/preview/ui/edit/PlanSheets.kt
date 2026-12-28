@@ -184,7 +184,7 @@ internal class PlanSheets(
     private fun list(): List<List<Ink>> {
         val pages = ArrayList<MutableList<Ink>>()
         var y = 0f
-        fun turn() { pages += ArrayList(head("${words.house} – ${words.changes}", sums.joinToString("   "))); y = EDGE + 54 }
+        fun turn() { pages += ArrayList(head("${words.house} – ${words.changes}", sums.joinToString("  ·  "))); y = EDGE + 54 }
         fun room(need: Float) { if (y + need > HEIGHT - EDGE - 14) turn() }
         fun para(text: String, size: Float, bold: Boolean, ink: Int, x: Float) {
             for (l in wrapped(text, size, bold, WIDTH - EDGE - x)) { room(size * 1.4f); pages.last() += Ink.Words(x, y, l, size, bold, ink); y += size * 1.4f }

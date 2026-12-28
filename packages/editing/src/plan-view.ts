@@ -64,6 +64,12 @@ export function middleOf(r: Pick<Room, 'polygon' | 'holes'>): Vec2 {
   return neat(best)
 }
 
+/** The widest single leaf, and the widest pair. */
+const LEAF_M = 1.3
+const PAIR_M = 2.6
+/** A sill higher over the floor than this is over everyone's head. */
+const OVERHEAD_M = 2
+
 /** The leaves of a door that turns: hinge, where the free edge stands shut, and where it stands open at a right angle. */
 function leavesOf(d: Door, o: Opening, w: Wall): PlanOpening['leaves'] {
   if (d.usage === 'GARAGE') return []
@@ -75,20 +81,24 @@ function leavesOf(d: Door, o: Opening, w: Wall): PlanOpening['leaves'] {
     const [h, f] = hinge === 'LEFT' ? [from, to] : [to, from]
     return { hinge: neat(pointAt(line, h, s)), shut: neat(pointAt(line, f, s)), open: neat(pointAt(line, h, s + way * (to - from))) }
   }
-  if (!d.assembly) return [leaf(o.offset, o.offset + o.width, d.hingeSide)]
+  // no single leaf is that wide: a pair of them, and wider still nobody has said how it opens
+  const swing = (from: number, to: number, hinge: 'LEFT' | 'RIGHT') =>
+    to - from > PAIR_M ? [] : to - from > LEAF_M ? [leaf(from, (from + to) / 2, 'LEFT'), leaf((from + to) / 2, to, 'RIGHT')] : [leaf(from, to, hinge)]
+  if (!d.assembly) return swing(o.offset, o.offset + o.width, d.hingeSide)
   if (d.assembly.panels.every((p) => p.kind === 'PANEL')) return []
   let at = o.offset
   return d.assembly.panels.flatMap((p) => {
     const from = at
     at += p.fraction * o.width
-    return p.kind === 'LEAF' ? [leaf(from, at, p.hinge)] : []
+    return p.kind === 'LEAF' ? swing(from, at, p.hinge) : []
   })
 }
 
 function openingsOn(model: CanonicalBuildingModel, walls: ReadonlyMap<string, Wall>): PlanOpening[] {
   return model.openings.flatMap((o) => {
     const own = walls.get(o.wallId)
-    if (!own) return []
+    // a window up there is not on this floor's plan: a house drawn as one storey has those of its attic in the same wall
+    if (!own || o.sill + own.baseOffset > OVERHEAD_M) return []
     const window = model.windows.find((w) => w.openingId === o.id)
     const door = model.doors.find((d) => d.openingId === o.id)
     const garage = door && (door.usage === 'GARAGE' || door.assembly?.panels.every((p) => p.kind === 'PANEL') === true)

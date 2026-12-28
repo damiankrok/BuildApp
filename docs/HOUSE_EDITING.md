@@ -155,6 +155,20 @@ The sweeps are `packages/editing/test/roofs-*.test.ts`; `BUILDAPP_EDIT_SWEEP=ful
 `packages/editing/src/vocabulary.json` lists every code. Android has a Polish string for each; a test compares the two.
 The engine may add a code; it never uses one that is not in the file.
 
+## The plan (1428)
+
+- `PLAN` (`plan-view.ts`) gives every storey as shapes in the model's frame: walls cut at eye height, holes, leaves, rooms with
+  their area, stairs, stacks, terraces. With `edit` it is the plan as that edit would leave it, nothing saved; with `delivered`
+  the plan of the house as it came. A window with its sill over two metres above the floor is not on that floor's plan.
+- `CHANGES` (`changes.ts`) compares the house with the delivered one: what was added, taken away and changed, by object and
+  number, and `checks`: what a designer has to look at. A check is a question, never a verdict on safety or law.
+- A room is edited like anything else (`room-sizes.ts`): `area`, `width`, `depth` and a `SIDE` handle on each side. They move
+  walls, partitions before outside walls; no room beside is left under its own size or 1 m², whichever is less.
+- `ui/edit/EditPlanView.kt` draws the plan and turns a finger into the same edits the handles on the house make
+  (`FlatHandles`): it holds no rule of its own. `PlanMarks` is the one drawing for the screen, the sheets and the DXF.
+- `PlanSheets` (A4, to scale, plain shapes without Android) becomes the PDF; `PlanDxf` writes R12, one unit a metre, storeys
+  beside each other. Both go out through the app's FileProvider only when the owner sends them.
+
 ## Walls at an angle
 
 `angled.ts`. A wall drawn between two points takes the angle of the points: a right angle within 6°, 45° within 4°, else whole

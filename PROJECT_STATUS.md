@@ -12,6 +12,9 @@
 
 ## Current summary (read first)
 
+- **Android 1428**. Edycja domu na rzucie: ściany, okna i drzwi przesuwa się palcem, metraż pokoju można wpisać, ściankę narysować jednym ruchem. Lista zmian względem projektu oraz PDF i DXF do wysłania projektantowi.
+  [Rzut i pliki dla projektanta](stage-reports/MARCOWKI_ANDROID_1428_RZUT.md).
+
 - **Android 1427**. Widok „Parter” kończy dom na podłodze piętra (ramy szczytów i kominy są ucięte). Podjazd i ścieżka robią falę po dotknięciu i przy odśnieżaniu.
   [Parter i kostka](stage-reports/MARCOWKI_ANDROID_1427_PARTER_KOSTKA.md).
 

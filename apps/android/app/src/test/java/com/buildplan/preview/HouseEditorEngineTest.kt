@@ -159,7 +159,7 @@ class HouseEditorEngineTest {
                     assertEquals("${entry.key}: as it was delivered", plan, delivered)
                     val changes = requireNotNull(editor.changes())
                     assertTrue("${entry.key}: the change is told", changes.changes.isNotEmpty())
-                    val names = now.levels.flatMap { it.rooms }.withIndex().associate { (i, r) -> r.id to listOf("Salon z kuchnią", "Łazienka", "Pokój", "Wiatrołap", "Garaż", "Spiżarnia")[i % 6] }
+                    val names = now.levels.flatMap { it.rooms }.withIndex().associate { (i, r) -> r.id to "Pokój ${i + 1}" }
                     val storeys = now.levels.withIndex().associate { (i, l) -> l.id to listOf("Parter", "Poddasze")[i % 2] }
                     val words = HousePlanTest.words(names, storeys)
                     val sheets = com.buildplan.preview.ui.edit.PlanSheets(now, delivered, names, storeys, HousePlanTest.sheetWords("Dom"), words.sections(changes), words.checks(changes), words.sums(changes)) { t, s, _ -> t.length * s * 0.52f }.sheets()

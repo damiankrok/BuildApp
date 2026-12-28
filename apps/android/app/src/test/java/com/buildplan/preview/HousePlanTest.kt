@@ -152,12 +152,12 @@ class HousePlanTest {
     }
 
     companion object {
-        fun words(rooms: Map<String, String>, storeys: Map<String, String>) = ChangeWords({ id, a -> Resources.text(id, *a) }, rooms, storeys)
-        fun sheetWords(house: String) = SheetWords(house, "1.01.2027", { Resources.text(R.string.house_sheet_scale, it) }, Resources.text(R.string.house_sheet_rooms), Resources.text(R.string.house_sheet_together), Resources.text(R.string.house_sheet_old),
+        internal fun words(rooms: Map<String, String>, storeys: Map<String, String>) = ChangeWords({ id, a -> Resources.text(id, *a) }, rooms, storeys)
+        internal fun sheetWords(house: String) = SheetWords(house, "1.01.2027", { Resources.text(R.string.house_sheet_scale, it) }, Resources.text(R.string.house_sheet_rooms), Resources.text(R.string.house_sheet_together), Resources.text(R.string.house_sheet_old),
             Resources.text(R.string.house_changes), Resources.text(R.string.house_changes_none), Resources.text(R.string.house_changes_checks), Resources.text(R.string.house_sheet_foot), { n, of -> Resources.text(R.string.house_sheet_page, n, of) })
 
         /** The sheet for an eye without a phone. */
-        fun svg(p: com.buildplan.preview.ui.edit.Paper): String = buildString {
+        internal fun svg(p: com.buildplan.preview.ui.edit.Paper): String = buildString {
             fun c(v: Int) = "#%06x".format(v and 0xFFFFFF)
             append("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${p.width} ${p.height}'><rect width='100%' height='100%' fill='white'/>")
             for (i in p.inks) when (i) {

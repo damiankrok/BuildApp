@@ -342,7 +342,7 @@
     <string name="house_edit_hint_plan">Złap ścianę, okno albo drzwi i przesuń. Dotknij pokoju, aby wpisać metraż.</string>
     <string name="house_edit_place_plan">Dotknij ściany albo prowadź po niej palcem.</string>
     <string name="house_edit_place_stroke">Narysuj ścianę palcem, od końca do końca.</string>
-    <string name="house_changes">Co zmieniasz w projekcie</string>
+    <string name="house_changes">Zmiany w projekcie</string>
     <string name="house_changes_short">Zmiany</string>
     <string name="house_changes_count">Zmiany · %1$d</string>
     <string name="house_changes_rooms">Pokoje</string>

@@ -119,11 +119,15 @@ private fun EditPlanView(model: PreviewViewModel, session: EditSession, desk: Pl
     val topRoom = with(density) { if ((standing?.levels?.size ?: 0) > 1) TOP_ROOM.toPx() else 0f }
     fun view(size: Size): FlatView? {
         val p = standing ?: return null
+        // The house's own sizes stand above it and at its left.
         val pad = with(density) { MARGIN.toPx() }
+        val edge = with(density) { EDGE.toPx() }
         val x = free.left + pad
         val y = free.top + topRoom + pad
-        return FlatView.fit(p, x, y, (size.width - free.right - pad - x).coerceAtLeast(1f), (size.height - free.bottom - pad - y).coerceAtLeast(1f)).moved(desk.zoom, desk.pan)
+        return FlatView.fit(p, x, y, (size.width - free.right - edge - x).coerceAtLeast(1f), (size.height - free.bottom - edge - y).coerceAtLeast(1f)).moved(desk.zoom, desk.pan)
     }
+    // The hand outlives any one drawing of the plan: it asks for the newest.
+    val viewNow by rememberUpdatedState<(Size) -> FlatView?> { view(it) }
     val drawn = remember(level) { level?.let(PlanMarks::of).orEmpty() }
     val was = remember(level, old) { if (level != null && old != null) PlanMarks.was(old, level) else emptyList() }
     val now by rememberUpdatedState(before)
@@ -142,7 +146,7 @@ private fun EditPlanView(model: PreviewViewModel, session: EditSession, desk: Pl
                     down.consume()
                     val slop = viewConfiguration.touchSlop
                     val storey = now
-                    val at = view(Size(size.width.toFloat(), size.height.toFloat()))
+                    val at = viewNow(Size(size.width.toFloat(), size.height.toFloat()))
                     val y = storey?.elevation ?: 0.0
                     fun spot(o: Offset): Vec3 = at?.on(o, y) ?: Vec3.ZERO
                     val reach = if (at == null) 0.3 else (REACH.toPx() / at.scale).toDouble()
@@ -240,6 +244,7 @@ private fun EditPlanView(model: PreviewViewModel, session: EditSession, desk: Pl
             val at = view(size) ?: return@Canvas
             val here = level ?: return@Canvas
             val picked = session.sheet?.target?.takeIf { it == session.chosen } ?: session.chosen
+            // The floor in hand lies under the walls.
             here.rooms.firstOrNull { it.id == picked }?.let { drawPath(path(PlanMarks.flat(it.polygon), at), PlanInk.StoreyWash) }
             for (m in drawn) mark(m, at, m.id == picked, session.blocked)
             for (m in was) drawPath(path(m.at, at), WAS, style = Stroke(1.4.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))))
@@ -247,8 +252,8 @@ private fun EditPlanView(model: PreviewViewModel, session: EditSession, desk: Pl
             val busy = session.hold != null || session.settling != null
             val number = TextStyle(color = PlanInk.Name, fontFamily = MeasureFamily, fontSize = 12.sp)
             if (!busy) overall(here, at, measurer, number)
-            rooms(here, before, picked, names, at, measurer, busy)
-            if (!busy && session.page == EditPage.Sheet) tapes(session, at, measurer, taps)
+            val label = rooms(here, before, picked, names, at, measurer, busy)
+            if (!busy && session.page == EditPage.Sheet) tapes(session, at, measurer, taps, label)
             stroke?.let { (a, b) -> drawLine(Palette.Accent, at.at(a), at.at(b), 2.dp.toPx(), StrokeCap.Round) }
             (session.page as? EditPage.Place)?.start?.takeIf { stroke == null }?.let { drawCircle(Palette.Accent, 6.dp.toPx(), at.at(it)) }
             for (g in session.caught) if (g.line.size == 2) {
@@ -323,8 +328,9 @@ private fun DrawScope.dimension(a: Offset, b: Offset, said: String, measurer: Te
     drawContext.canvas.restore()
 }
 
-/** What each room is and how large; one whose size is changing says so in the accent, with how much it was. */
-private fun DrawScope.rooms(level: DrawnLevel, before: DrawnLevel?, picked: String?, names: Map<String, String>, view: FlatView, measurer: TextMeasurer, busy: Boolean) {
+/** What each room is and how large; one whose size is changing says so in the accent, with how much it was. Gives where the words of the [picked] one are. */
+private fun DrawScope.rooms(level: DrawnLevel, before: DrawnLevel?, picked: String?, names: Map<String, String>, view: FlatView, measurer: TextMeasurer, busy: Boolean): Rect? {
+    var taken: Rect? = null
     val was = before?.rooms.orEmpty().associateBy { it.id }
     for (r in level.rooms) {
         val old = was[r.id]?.area
@@ -340,15 +346,17 @@ private fun DrawScope.rooms(level: DrawnLevel, before: DrawnLevel?, picked: Stri
         if (changing && old != null) measurer.measure(EditNumbers.say("AREA", old), TextStyle(color = PlanInk.Name, fontFamily = MeasureFamily, fontSize = 12.sp, textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough), maxLines = 1, softWrap = false).let { if (h >= lines.sumOf { l -> l.size.height } + it.size.height) lines += it }
         val c = view.at(r.at)
         var y = c.y - lines.sumOf { it.size.height } / 2f
+        if (r.id == picked) taken = Rect(c.x - lines.maxOf { it.size.width } / 2f, y, c.x + lines.maxOf { it.size.width } / 2f, c.y + lines.sumOf { it.size.height } / 2f)
         for (l in lines) { drawText(l, topLeft = Offset(c.x - l.size.width / 2f, y)); y += l.size.height }
     }
+    return taken
 }
 
 private fun box(r: DrawnRoom, view: FlatView): Pair<Float, Float> =
     ((r.polygon.maxOf { it.x } - r.polygon.minOf { it.x }) * view.scale).toFloat() to ((r.polygon.maxOf { it.z } - r.polygon.minOf { it.z }) * view.scale).toFloat()
 
 /** The distances of the thing in hand, on their own lines: a tap types them. */
-private fun DrawScope.tapes(session: EditSession, view: FlatView, measurer: TextMeasurer, taps: Tapes) {
+private fun DrawScope.tapes(session: EditSession, view: FlatView, measurer: TextMeasurer, taps: Tapes, label: Rect?) {
     val sheet = session.sheet?.takeIf { it.target == session.chosen } ?: return
     val style = TextStyle(color = Palette.OnAccent, fontFamily = MeasureFamily, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
     for (raw in sheet.params) {
@@ -361,7 +369,7 @@ private fun DrawScope.tapes(session: EditSession, view: FlatView, measurer: Text
         val pad = 6.dp.toPx()
         val size = Size(text.size.width + 2 * pad, text.size.height + 4.dp.toPx())
         // Along its own line there is mostly a place where no other number stands.
-        val place = SHARES.map { a + (b - a) * it }.map { Rect(it.x - size.width / 2, it.y - size.height / 2, it.x + size.width / 2, it.y + size.height / 2) }.firstOrNull { !taps.taken(it) } ?: continue
+        val place = SHARES.map { a + (b - a) * it }.map { Rect(it.x - size.width / 2, it.y - size.height / 2, it.x + size.width / 2, it.y + size.height / 2) }.firstOrNull { !taps.taken(it) && label?.overlaps(it) != true } ?: continue
         drawLine(Palette.Accent, a, b, 1.2.dp.toPx())
         val t = 4.dp.toPx()
         for (e in listOf(a, b)) drawLine(Palette.Accent, Offset(e.x - t, e.y + t), Offset(e.x + t, e.y - t), 1.6.dp.toPx())
@@ -406,7 +414,8 @@ private val EYE = Vec3(0.0, 100.0, 0.0)
 private val SHARES = floatArrayOf(0.5f, 0.3f, 0.7f, 0.15f, 0.85f)
 private val REACH = 11.dp
 private val HANDLE = 24.dp
-private val MARGIN = 34.dp
+private val MARGIN = 32.dp
+private val EDGE = 14.dp
 /** What the storeys take under the head of the screen. */
 private val TOP_ROOM = 56.dp
 private const val MOST_ZOOM = 8f
