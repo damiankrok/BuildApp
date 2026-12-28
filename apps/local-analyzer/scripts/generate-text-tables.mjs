@@ -4,7 +4,7 @@
  *
  *   node apps/local-analyzer/scripts/generate-text-tables.mjs [--check]
  *
- * Why: nodejs-mobile builds Node for Android with `--with-intl=none`. Without
+ * Why: Node for Android is built with `--with-intl=none`. Without
  * ICU, V8's `String.prototype.localeCompare` compares UTF-16 code units and
  * `String.prototype.normalize` returns its input unchanged — and the analyzer
  * sorts by `localeCompare` (ids, URLs, OCR tokens) and strips accents with
@@ -295,7 +295,7 @@ export function generate({ log = () => undefined } = {}) {
  * ICU ${tables.icu} (Unicode ${tables.unicode}), the ICU of the desktop's Node. Do not edit.
  *
  * The ICU behaviour the analyzer relies on, for a runtime that has no ICU (the
- * Android build of nodejs-mobile): canonical decompositions, the ordering of
+ * Android build of Node): canonical decompositions, the ordering of
  * combining marks, and CLDR root collation weights for a verified repertoire.
  * See src/text.ts.
  */

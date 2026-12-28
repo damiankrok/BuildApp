@@ -10,8 +10,8 @@ data class ActiveJob(val jobId: String, val baseUrl: String, val sourceUrl: Stri
  * The little the Analyzer remembers between launches, in the app's private
  * SharedPreferences: a service address the owner typed (for a build that has
  * none), the running job, the last link and — when the owner typed one — the
- * pilot's access token (`PilotAccess.kt`): app-private, never backed up (the
- * manifest turns backup off), never part of the APK. The provider's key is not
+ * pilot's access token (`PilotAccess.kt`): app-private, never backed up
+ * (`res/xml/backup_rules.xml` names what is), never part of the APK. The provider's key is not
  * here and never is: the service holds it.
  */
 class AnalyzerSettings(context: Context) {

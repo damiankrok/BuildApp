@@ -128,6 +128,16 @@ val visualReview: String? = providers.gradleProperty("visualReview").orNull?.tri
     if (!Regex("[a-z0-9]{1,16}").matches(it)) throw GradleException("visualReview must be 1-16 lowercase letters or digits, got '$it'")
 }
 
+/**
+ * The version for the store (`bundleRelease`) has a name and a key of its own, so it never meets the preview on a phone.
+ *
+ *   -PstoreApplicationId=<id>              its applicationId; it cannot be changed once it has been published
+ *   BUILDPLAN_UPLOAD_KEYSTORE              path to the owner's upload keystore, which stays outside the repository
+ *   BUILDPLAN_UPLOAD_KEYSTORE_PASSWORD, BUILDPLAN_UPLOAD_KEY_ALIAS, BUILDPLAN_UPLOAD_KEY_PASSWORD
+ */
+val storeApplicationId: String = providers.gradleProperty("storeApplicationId").orNull?.trim()?.takeIf { it.isNotEmpty() } ?: "pl.buildplan.app"
+val uploadKeystore: String? = previewEnv("BUILDPLAN_UPLOAD_KEYSTORE")
+
 val previewCommit: String = previewEnv("GITHUB_SHA") ?: gitStdout("rev-parse", "HEAD") ?: "unknown"
 
 // ---------------------------------------------------------------------------
@@ -190,11 +200,11 @@ fun javaStringLiteral(value: String): String = buildString {
  *                            models/PP-OCRv6_tiny_rec.{onnx,dict.json}, each
  *                            verified against its pin — no .so, no Gradle
  *                            dependency, nothing downloaded at run time
- *   lib/<abi>/libnode.so     nodejs-mobile 18.20.4, fetched and verified by
- *                            tools/fetch-nodejs-mobile.mjs (arm64-v8a for
+ *   lib/<abi>/libjavet-node-android.*.so   Node 26.14.0, fetched and verified by
+ *                            tools/fetch-node-runtime.mjs (arm64-v8a for
  *                            phones, x86_64 for the emulator test)
  *   lib/<abi>/libbuildapp_node_bridge.so   src/main/cpp: node::Start over JNI
- *   lib/<abi>/libc++_shared.so             libnode's C++ runtime, from the NDK
+ *   lib/<abi>/libc++_shared.so             the bridge's C++ runtime, from the NDK
  *
  * `-PlocalAnalyzer=false` builds the same app without any of it — the size
  * baseline the stage report measures against; the app then offers only the
@@ -204,7 +214,7 @@ fun javaStringLiteral(value: String): String = buildString {
 val localAnalyzerEmbedded: Boolean = providers.gradleProperty("localAnalyzer").orNull?.trim()?.lowercase() != "false"
 val repositoryRoot: File = rootProject.projectDir.parentFile.parentFile
 val nodeExecutable: String = previewEnv("NODE") ?: "node"
-val nodejsMobileDir: File = rootProject.file("third_party/nodejs-mobile")
+val nodeRuntimeDir: File = rootProject.file("third_party/node-runtime")
 
 /** Runs apps/local-analyzer/build.mjs into a generated source folder AGP adds to the variant's assets. */
 abstract class BundleLocalAnalyzerTask : DefaultTask() {
@@ -279,7 +289,7 @@ val bundleHouseEditor = tasks.register<BundleHouseEditorTask>("bundleHouseEditor
     metaFile.set(layout.buildDirectory.file("house-editor/meta.json"))
 }
 
-/** Fetches nodejs-mobile's libnode.so (integrity-checked) into third_party/, once. */
+/** Fetches the embedded Node runtime (integrity-checked) into third_party/, once. */
 abstract class FetchNodeRuntimeTask : DefaultTask() {
     @get:Inject abstract val exec: ExecOperations
 
@@ -336,14 +346,14 @@ bundleLocalAnalyzerFixture.configure { dependsOn(fetchRecogniserModel, fetchImag
 
 val fetchNodeRuntime = tasks.register<FetchNodeRuntimeTask>("fetchNodeRuntime") {
     group = "build"
-    description = "Fetch and verify the embedded Node runtime (nodejs-mobile 18.20.4 libnode.so)."
+    description = "Fetch and verify the embedded Node runtime (Node 26.14.0)."
     node.set(nodeExecutable)
-    script.set(rootProject.file("tools/fetch-nodejs-mobile.mjs").path)
-    outputDir.set(nodejsMobileDir)
+    script.set(rootProject.file("tools/fetch-node-runtime.mjs").path)
+    outputDir.set(nodeRuntimeDir)
 }
 
 if (localAnalyzerEmbedded) {
-    // CMake links the bridge against libnode.so, so the runtime must be there before any native configure step.
+    // CMake links the bridge against the runtime, so the runtime must be there before any native configure step.
     tasks.matching { it.name.startsWith("configureCMake") || it.name.startsWith("buildCMake") || it.name == "preBuild" }
         .configureEach { dependsOn(fetchNodeRuntime) }
 }
@@ -352,13 +362,13 @@ logger.lifecycle(
     "BuildPlan Model Preview: versionCode ${previewVersion.code}, versionName ${previewVersion.name} " +
         "(from ${previewVersion.source}); signing with ${previewKeystoreFile.path} alias '$previewKeyAlias' " +
         "(signer SHA-256 $previewSignerSha256); analyzer service: ${analyzerApiBaseUrl.ifEmpty { "not configured" }}; " +
-        "local analyzer: ${if (localAnalyzerEmbedded) "embedded (nodejs-mobile 18.20.4)" else "not embedded (-PlocalAnalyzer=false)"}",
+        "local analyzer: ${if (localAnalyzerEmbedded) "embedded (Node 26.14.0)" else "not embedded (-PlocalAnalyzer=false)"}",
 )
 
 android {
     namespace = "com.buildplan.preview"
-    compileSdk = 35
-    // The NDK builds the JNI bridge to the embedded Node runtime and strips libnode.so when packaging it.
+    compileSdk = 36
+    // The NDK builds the JNI bridge to the embedded Node runtime and strips the runtime when packaging it.
     ndkVersion = "27.3.13750724"
 
     defaultConfig {
@@ -370,18 +380,18 @@ android {
         if (visualReview != null) applicationIdSuffix = ".visual$visualReview"
         manifestPlaceholders["appLabel"] = if (visualReview != null) "BuildPlan 3D – test" else "@string/app_name"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = previewVersion.code
         versionName = previewVersion.name
         // One permission, INTERNET, for the Analyzer screen; the bundled scenes need none.
         buildConfigField("String", "ANALYZER_API_BASE_URL", javaStringLiteral(analyzerApiBaseUrl))
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
+        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         if (localAnalyzerEmbedded) {
             externalNativeBuild {
                 cmake {
-                    // libnode.so needs the shared C++ runtime; the bridge links against the fetched libnode.so.
-                    arguments += listOf("-DANDROID_STL=c++_shared", "-DLIBNODE_DIR=${nodejsMobileDir.path}")
+                    // The bridge links against the fetched runtime; 16 KB pages: CMakeLists.txt.
+                    arguments += listOf("-DANDROID_STL=c++_shared", "-DLIBNODE_DIR=${nodeRuntimeDir.path}")
                 }
             }
         }
@@ -400,7 +410,7 @@ android {
         abi {
             isEnable = true
             reset()
-            include("arm64-v8a", "armeabi-v7a", "x86_64")
+            include("arm64-v8a", "x86_64")
             // arm64 is the phone artifact; the universal APK is the fallback
             // for an owner who does not know their device's ABI.
             isUniversalApk = true
@@ -415,6 +425,12 @@ android {
             keyAlias = previewKeyAlias
             keyPassword = previewKeyPassword
         }
+        if (uploadKeystore != null) create("upload") {
+            storeFile = rootProject.file(uploadKeystore)
+            storePassword = previewEnv("BUILDPLAN_UPLOAD_KEYSTORE_PASSWORD") ?: throw GradleException("BUILDPLAN_UPLOAD_KEYSTORE_PASSWORD is not set")
+            keyAlias = previewEnv("BUILDPLAN_UPLOAD_KEY_ALIAS") ?: throw GradleException("BUILDPLAN_UPLOAD_KEY_ALIAS is not set")
+            keyPassword = previewEnv("BUILDPLAN_UPLOAD_KEY_PASSWORD") ?: storePassword
+        }
     }
 
     buildTypes {
@@ -427,9 +443,13 @@ android {
             // every machine and every CI run, so each assembleDebug APK
             // installs as an update over the previous one.
             signingConfig = signingConfigs.getByName("preview")
+            buildConfigField("boolean", "DEV_TOOLS", "true")
         }
         release {
             isMinifyEnabled = false
+            // Signed only with the owner's own key, given from outside; without one the bundle stays unsigned.
+            signingConfig = signingConfigs.findByName("upload")
+            buildConfigField("boolean", "DEV_TOOLS", "false")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
@@ -453,8 +473,8 @@ android {
     packaging {
         resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" }
         // Native libraries are stored COMPRESSED in the APK and extracted at
-        // install (the pre-AGP-3.6 default): the embedded runtime is ~50 MB
-        // stripped and ~15 MB compressed, and the owner downloads the APK
+        // install (the pre-AGP-3.6 default): the embedded runtime is ~61 MB
+        // stripped and ~21 MB compressed, and the owner downloads the APK
         // itself. Both variants of the build use it, so the size report's
         // with/without difference is the runtime alone.
         jniLibs { useLegacyPackaging = true }
@@ -499,6 +519,7 @@ val shipShowcaseScenes = tasks.register<ShipShowcaseScenesTask>("shipShowcaseSce
 }
 
 androidComponents {
+    onVariants(selector().withBuildType("release")) { it.applicationId.set(storeApplicationId) }
     onVariants { variant ->
         // The app ships the showcase house alone (OWNER, 2026-12-01): every other exported scene stays in
         // app/scenes for the tests and the developer tools, and never reaches the APK.

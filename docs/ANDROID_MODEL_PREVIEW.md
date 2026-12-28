@@ -726,3 +726,20 @@ if an APK was not signed by the key in force.
   compiler is.
 - **The app is read-only.** It cannot edit the model, and nothing it does can
   change one. That is the stage's scope, not an oversight.
+
+## The version for the store (1430)
+
+`./gradlew bundleRelease -PpreviewVersionCode=<n> -PstoreApplicationId=<id>` gives the bundle for Google Play
+(`app/build/outputs/bundle/release/`). Its applicationId (`pl.buildplan.app` unless given) is not the preview's, so both can
+stand on one phone; it cannot be changed after the first upload. It is signed only when `BUILDPLAN_UPLOAD_KEYSTORE`,
+`BUILDPLAN_UPLOAD_KEYSTORE_PASSWORD`, `BUILDPLAN_UPLOAD_KEY_ALIAS` and `BUILDPLAN_UPLOAD_KEY_PASSWORD` name the owner's own
+key, which never enters the repository. `BuildConfig.DEV_TOOLS` is false in it: no service address, token, runs or
+diagnostics in the analyzer.
+
+## The owner's data (1430)
+
+⋮ → **Dane i licencje**. A copy is one ZIP: `costs`, `progress`, `photos`, `edits`, `analyses`, the choices, and last
+`buildplan.json` with every file's length and SHA-256 (`kept/KeptData.kt`). The analyzer's address and token are never in it.
+A copy is read into `files/kept-incoming`, checked whole, and only after the owner's yes put in place at the next start,
+before anything reads the old data; an interrupted start goes on where it stopped. Android's own backup takes `costs`,
+`progress` and the choices to the cloud and everything of the owner's from phone to phone (`res/xml/backup_rules.xml`).

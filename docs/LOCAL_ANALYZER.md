@@ -3,7 +3,7 @@
 The Android app runs the **production analyzer** on the phone itself:
 
 ```
-URL ─► (phone) embedded Node 18 runtime ─► analyzer.mjs = runAnalysis
+URL ─► (phone) embedded Node 26 runtime ─► analyzer.mjs = runAnalysis
      ─► SourcePackage ─► observation graph ─► metric evidence ─► analyzer v2
      ─► Building DSL ─► CanonicalBuildingModel ─► compiler ─► MobileSceneBundle
      ─► verified and stored on the phone ─► opened in the viewer
@@ -22,8 +22,8 @@ the other mode of the Analyzer screen.
 | `runLocalAnalysis` | `apps/local-analyzer/src/local.ts` | `runAnalysis` with a scratch byte cache in the job's `work/bytes`, removed when the run ends; returns the run, the four delivery files (`analysisFilesOf`, shared with the API), phase timings and memory |
 | the program | `apps/local-analyzer/src/program.ts` | one job per process: arguments, events on a pipe, cancel on a pipe, result files written atomically |
 | `main.mjs` | `apps/local-analyzer/runtime/main.mjs` | the launcher the app starts: the program with the production readers (`localWiring` = the API's: the ARCHON specialist first, the generic project-page reader last, no vision provider; INTEGRATION-004A) |
-| the bundle | `apps/local-analyzer/build.mjs` | `analyzer.mjs` (target node18), `main.mjs`, `manifest.json` (sha256 of each); written into the APK's assets at build time, never committed |
-| the runtime | `apps/android/tools/fetch-nodejs-mobile.mjs` | nodejs-mobile **18.20.4** `libnode.so` (arm64-v8a, x86_64), from the npm package that carries the official prebuilt binaries; tarball sha512 and per-file sha256 pinned; gitignored |
+| the bundle | `apps/local-analyzer/build.mjs` | `analyzer.mjs` (target node22), `main.mjs`, `manifest.json` (sha256 of each); written into the APK's assets at build time, never committed |
+| the runtime | `apps/android/tools/fetch-node-runtime.mjs` | Node **26.14.0** for Android (arm64-v8a, x86_64; 16 KB pages), the library of Javet 6.0.5 from Maven Central; archive sha256 and per-file sha256 pinned; gitignored |
 | the bridge | `apps/android/app/src/main/cpp/node_bridge.cpp` | JNI → `node::Start(argc, argv)`; sets the environment, keeps argv contiguous, forwards stdout/stderr to logcat |
 | the process | `analyzer/local/NodeProcessService.kt` (`LocalAnalyzerService`; the house editor has its own, `edit/HouseEditorService`) | `android:process=":analyzer"`, not exported; starts Node on a 16 MiB-stack thread, relays events, ends the process when the app lets go |
 | the controller | `analyzer/local/LocalAnalysis.kt` | one job from link to stored scene; states are the Analyzer screen's `AnalysisState`s |
@@ -142,20 +142,19 @@ only, no credentials, every hop's host resolved and refused if loopback,
 private, link-local, CGNAT, documentation or metadata; redirects followed
 manually (≤ 5) and re-validated; 24 MB per body, 120 assets, 20 s per fetch,
 media types allow-listed. The Node APIs it relies on (`dns.lookup` via the
-platform resolver, `net.isIP`, undici `fetch`) are present in nodejs-mobile
-18.20.4 and were exercised on the emulator against the real publisher, so no
+platform resolver, `net.isIP`, undici `fetch`) are present in the embedded
+runtime and were exercised on the emulator against the real publisher, so no
 network adapter was needed and nothing was relaxed. The remaining gap is the
 one BUILDAPP-02 documented: a DNS rebind between the check and the connect.
 
-## Compatibility: what Node 18 on Android lacks, and what stands in for it
+## Compatibility: what Node on Android lacks, and what stands in for it
 
 Two things, and only two, differ from the desktop runtime:
 
 1. **`AbortSignal.any`** (Node ≥ 20.3), which combines a fetch's timeout with
    the job's cancel: `packages/analysis-service/src/signals.ts` uses the native
    one where it exists and an identical combination where it does not.
-2. **ICU.** nodejs-mobile builds Node for Android with `--with-intl=none`
-   (`android_configure.py`: *"nodejs-mobile patch: added --with-intl=none"*):
+2. **ICU.** The embedded Node is built with `--with-intl=none`:
    there is no `Intl`, V8's `localeCompare` compares UTF-16 code units and
    `normalize()` returns its input. The analyzer sorts with `localeCompare`
    (ids, URLs, OCR tokens, published labels) and deaccents with
@@ -173,7 +172,7 @@ Two things, and only two, differ from the desktop runtime:
    outside the repertoire (curly quotes, `…`, `ß`, Greek, CJK) makes the phone
    refuse the job as `TEXT_NOT_SUPPORTED_ON_DEVICE` rather than order it
    differently from the service; a refused comparison anywhere in a run means
-   no result is delivered. The general fix — a nodejs-mobile build with ICU —
+   no result is delivered. The general fix — an embedded runtime with ICU —
    would remove the repertoire limit at a size cost not measured here.
 
 ## The local describer (stage L1)
@@ -194,11 +193,11 @@ that no vision provider ran.
 ## Build and test
 
 ```
-node apps/android/tools/fetch-nodejs-mobile.mjs      # Gradle runs it too
+node apps/android/tools/fetch-node-runtime.mjs      # Gradle runs it too
 cd apps/android && ./gradlew assembleDebug            # the APKs with the local analyzer
 ./gradlew assembleDebug -PlocalAnalyzer=false         # the same app without it (size baseline)
 npx vitest run apps/local-analyzer tests/architecture/local-analyzer.test.ts
-LOCAL_ANALYZER_NODE18=/path/to/node18 npx vitest run apps/local-analyzer   # + Node 18 parity
+LOCAL_ANALYZER_NODE=/path/to/node26 npx vitest run apps/local-analyzer   # + parity on the phone's Node
 node apps/android/tools/apk-size-report.mjs --local <apk> --without <apk>
 apps/android/tools/run-device-tests.sh                # on an emulator or a phone (adb)
 ```

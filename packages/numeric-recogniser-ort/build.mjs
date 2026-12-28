@@ -29,7 +29,7 @@ const BANNER = "import { createRequire as __createRequire } from 'node:module'; 
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex')
 
 /**
- * The worker as one ES module for Node 18 (the phone's runtime). Returns esbuild's metafile. Written beside the target
+ * The worker as one ES module for Node (the phone's runtime is Node 26). Returns esbuild's metafile. Written beside the target
  * and renamed onto it, so a run starting a worker from the same path never reads a half-written file.
  */
 export async function bundleRecogniserWorker(outfile, entry = 'worker.ts') {
@@ -41,7 +41,7 @@ export async function bundleRecogniserWorker(outfile, entry = 'worker.ts') {
     bundle: true,
     platform: 'node',
     format: 'esm',
-    target: 'node18',
+    target: 'node22',
     sourcemap: false,
     legalComments: 'none',
     metafile: true,

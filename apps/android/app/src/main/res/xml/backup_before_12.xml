@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The same for Android 8 to 11, which knows only the cloud. -->
+<full-backup-content>
+    <include domain="file" path="costs/" />
+    <include domain="file" path="progress/" />
+    <include domain="sharedpref" path="preview.xml" />
+    <include domain="sharedpref" path="photos.xml" />
+    <include domain="sharedpref" path="cost_keyboard.xml" />
+</full-backup-content>

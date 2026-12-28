@@ -8,7 +8,7 @@
  * TypeScript sources, in this process — produces for the same sealed input,
  * for two different synthetic buildings reached through a URL.
  *
- * When `LOCAL_ANALYZER_NODE18` names a Node 18 binary (CI installs 18.20.4,
+ * When `LOCAL_ANALYZER_NODE` names a Node 26 binary (CI installs 26.14.0,
  * the version of the runtime in the APK), the same bundle is also run under
  * it and must give the same hashes again.
  */
@@ -301,30 +301,30 @@ describe('the program stops when it is told to, and leaves nothing', () => {
   })
 })
 
-const NODE18 = process.env.LOCAL_ANALYZER_NODE18
-describe.skipIf(!NODE18)('under Node 18 — the runtime version in the APK (LOCAL_ANALYZER_NODE18)', () => {
-  it('is Node 18', () => {
-    expect(spawnSync(NODE18!, ['--version'], { encoding: 'utf8' }).stdout.trim()).toMatch(/^v18\./)
+const RUNTIME_NODE = process.env.LOCAL_ANALYZER_NODE
+describe.skipIf(!RUNTIME_NODE)('under the runtime version in the APK (LOCAL_ANALYZER_NODE)', () => {
+  it('is that Node', () => {
+    expect(spawnSync(RUNTIME_NODE!, ['--version'], { encoding: 'utf8' }).stdout.trim()).toMatch(/^v26\./)
   })
 
   it('Larchfield: every hash equal to the desktop runAnalysis under Node 22', async () => {
-    const result = await expectParity(FIXTURE_PROJECTS.larchfield, NODE18)
-    expect((result.events[0] as unknown as { runtime: { node: string } }).runtime.node).toMatch(/^v18\./)
+    const result = await expectParity(FIXTURE_PROJECTS.larchfield, RUNTIME_NODE)
+    expect((result.events[0] as unknown as { runtime: { node: string } }).runtime.node).toMatch(/^v26\./)
   })
 
   it('Holloway: every hash equal to the desktop runAnalysis under Node 22', async () => {
-    await expectParity(FIXTURE_PROJECTS.holloway, NODE18)
+    await expectParity(FIXTURE_PROJECTS.holloway, RUNTIME_NODE)
   })
 
-  it('Node 18 WITHOUT ICU (exactly the phone’s runtime, but on x86-64 Linux): both buildings equal to the desktop', async () => {
-    await expectParity(FIXTURE_PROJECTS.larchfield, NODE18, true)
-    await expectParity(FIXTURE_PROJECTS.holloway, NODE18, true)
+  it('WITHOUT ICU (exactly the phone’s runtime, but on x86-64 Linux): both buildings equal to the desktop', async () => {
+    await expectParity(FIXTURE_PROJECTS.larchfield, RUNTIME_NODE, true)
+    await expectParity(FIXTURE_PROJECTS.holloway, RUNTIME_NODE, true)
   })
 
-  it('cancel works without AbortSignal.any (added in Node 20.3)', async () => {
+  it('cancel works without AbortSignal.any as well', async () => {
     let sent = false
     const run = host(fixturePageUrl(FIXTURE_PROJECTS.hangs), {
-      node: NODE18,
+      node: RUNTIME_NODE,
       onEvent: (e) => {
         if (!sent && e.type === 'progress' && /fetched/.test(((e.event as { detail?: string }).detail ?? ''))) {
           sent = true

@@ -1,6 +1,6 @@
 /**
  * TEST ONLY: make this Node process behave like V8 built WITHOUT ICU — what
- * nodejs-mobile ships for Android (`--with-intl=none`). Loaded with
+ * the app ships for Android (`--with-intl=none`). Loaded with
  * `node --require` before the program, so the program sees what it sees on a
  * phone:
  *

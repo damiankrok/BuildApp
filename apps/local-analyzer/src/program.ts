@@ -183,7 +183,7 @@ export function runtimeFacts(text: TextSupport): RuntimeFacts {
     arch: probe(() => arch(), ''),
     cpus: probe(() => cpus().length, 0),
     totalMemoryBytes: probe(() => totalmem(), 0),
-    // Android's nodejs-mobile has no Intl at all
+    // Android's Node has no Intl at all
     collatorLocale: probe(() => (typeof Intl === 'undefined' ? 'none (no Intl)' : new Intl.Collator().resolvedOptions().locale), ''),
   }
 }

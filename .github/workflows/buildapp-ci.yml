@@ -265,9 +265,9 @@ jobs:
         uses: android-actions/setup-android@v3
         with:
           packages: ""
-      - name: Ensure Android 35 SDK, the NDK and CMake
+      - name: Ensure Android 36 SDK, the NDK and CMake
         # NDK + CMake build the JNI bridge to the embedded Node runtime (BUILDAPP-03Y2)
-        run: sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;27.3.13750724" "cmake;3.22.1"
+        run: sdkmanager "platform-tools" "platforms;android-36" "build-tools;35.0.0" "ndk;27.3.13750724" "cmake;3.22.1"
       - name: Install JS dependencies
         run: npm ci
       - name: Recogniser model cache (005H; PP-OCRv6_tiny_rec, pinned by SHA-256 in the manifest)
@@ -332,10 +332,10 @@ jobs:
 
   local-analyzer-host:
     # BUILDAPP-03Y2. The analyzer bundle the APK embeds, run on this machine
-    # exactly as the phone runs it, under Node 18.20.4 — the version of the
-    # runtime inside the APK (nodejs-mobile) — and under Node 22, against the
+    # exactly as the phone runs it, under Node 26.14.0 — the version of the
+    # runtime inside the APK — and under Node 22, against the
     # desktop pipeline (runAnalysis from the TypeScript sources).
-    name: Local analyzer / Node 18 parity
+    name: Local analyzer / Node 26 parity
     if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.only_ui_evidence) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -360,32 +360,32 @@ jobs:
           key: recogniser-model-${{ hashFiles('packages/numeric-recogniser-ort/models/manifest.json') }}
       - name: Recogniser model, fetched at its pinned commit and verified (refused on any other bytes)
         run: node packages/numeric-recogniser-ort/tools/fetch-model.mjs && node packages/numeric-recogniser-ort/tools/fetch-image-role.mjs
-      - name: Node 18.20.4 (the runtime version inside the APK)
+      - name: Node 26.14.0 (the runtime version inside the APK)
         run: |
-          curl -fsSL https://nodejs.org/dist/v18.20.4/node-v18.20.4-linux-x64.tar.xz | tar -xJ -C "$RUNNER_TEMP"
-          echo "LOCAL_ANALYZER_NODE18=$RUNNER_TEMP/node-v18.20.4-linux-x64/bin/node" >> "$GITHUB_ENV"
-          "$RUNNER_TEMP/node-v18.20.4-linux-x64/bin/node" --version
-      - name: Parity, cancel and cleanup under Node 22 and Node 18; architecture gates
+          curl -fsSL https://nodejs.org/dist/v26.14.0/node-v26.14.0-linux-x64.tar.xz | tar -xJ -C "$RUNNER_TEMP"
+          echo "LOCAL_ANALYZER_NODE=$RUNNER_TEMP/node-v26.14.0-linux-x64/bin/node" >> "$GITHUB_ENV"
+          "$RUNNER_TEMP/node-v26.14.0-linux-x64/bin/node" --version
+      - name: Parity, cancel and cleanup under Node 22 and Node 26; architecture gates
         run: npx vitest run apps/local-analyzer tests/architecture/local-analyzer.test.ts
-      - name: Fixture parity record (desktop pipeline vs the bundle on Node 18 and 22)
+      - name: Fixture parity record (desktop pipeline vs the bundle on Node 26 and 22)
         run: |
           mkdir -p local-analyzer-host
           node apps/local-analyzer/build.mjs --fixture
           npx vite-node apps/local-analyzer/scripts/desktop-hashes.ts -- --out local-analyzer-host/desktop-fixture.json
-          node apps/local-analyzer/scripts/run-host.mjs --dir apps/local-analyzer/dist --fixture --node "$LOCAL_ANALYZER_NODE18" --url https://drawings.synthetic-publisher.test/projects/larchfield-lf01 > local-analyzer-host/bundle-node18-fixture.json
+          node apps/local-analyzer/scripts/run-host.mjs --dir apps/local-analyzer/dist --fixture --node "$LOCAL_ANALYZER_NODE" --url https://drawings.synthetic-publisher.test/projects/larchfield-lf01 > local-analyzer-host/bundle-node26-fixture.json
           node apps/local-analyzer/scripts/run-host.mjs --dir apps/local-analyzer/dist --fixture --url https://drawings.synthetic-publisher.test/projects/larchfield-lf01 > local-analyzer-host/bundle-node22-fixture.json
           node -e "
             const d = require('./local-analyzer-host/desktop-fixture.json')
             const keys = ['candidateHash','modelHash','sceneContentHash','sceneSha256']
-            for (const f of ['bundle-node18-fixture.json','bundle-node22-fixture.json']) {
+            for (const f of ['bundle-node26-fixture.json','bundle-node22-fixture.json']) {
               const s = JSON.parse(require('fs').readFileSync('local-analyzer-host/' + f, 'utf8')).terminal.summary
               for (const k of keys) if (s[k] !== d[k]) { console.error(f, k, s[k], '!=', d[k]); process.exit(1) }
             }
-            console.log('fixture parity: desktop = bundle on Node 18 = bundle on Node 22', keys.map(k => k + ' ' + d[k].slice(0, 12)).join(', '))
+            console.log('fixture parity: desktop = bundle on Node 26 = bundle on Node 22', keys.map(k => k + ' ' + d[k].slice(0, 12)).join(', '))
           "
-      - name: OCR parity self-test (005H) — the bundle on Node 22, Node 18 and Node 18 without ICU against the desktop
+      - name: OCR parity self-test (005H) — the bundle on Node 22, Node 26 and Node 26 without ICU against the desktop
         run: |
-          for run in node22:node: node18:$LOCAL_ANALYZER_NODE18: node18-no-icu:$LOCAL_ANALYZER_NODE18:--require=./apps/local-analyzer/test/support/no-icu.cjs; do
+          for run in node22:node: node26:$LOCAL_ANALYZER_NODE: node26-no-icu:$LOCAL_ANALYZER_NODE:--require=./apps/local-analyzer/test/support/no-icu.cjs; do
             name=${run%%:*}; rest=${run#*:}; bin=${rest%%:*}; flag=${rest#*:}
             out="$RUNNER_TEMP/self-test-$name"
             "$bin" $flag apps/local-analyzer/dist/main.mjs --self-test ocr --job "$(printf '%032d' 1)" --out "$out" > "local-analyzer-host/ocr-self-test-$name-events.ndjson"
@@ -393,23 +393,23 @@ jobs:
           done
           node -e "
             const d = require('./local-analyzer-host/desktop-fixture.json').ocrSelfTest
-            for (const n of ['node22', 'node18', 'node18-no-icu']) {
+            for (const n of ['node22', 'node26', 'node26-no-icu']) {
               const r = require('./local-analyzer-host/ocr-self-test-' + n + '.json')
               if (r.parity !== 'MATCH' || r.corpus.sha256 !== d.corpusSha256 || r.outputSha256 !== d.outputSha256 || r.exact !== d.exact) { console.error(n, r.parity, r.corpus.sha256, r.outputSha256, r.exact, 'desktop', JSON.stringify(d)); process.exit(1) }
               console.log(n + ' (' + r.runtime.node + '): MATCH, corpus ' + r.corpus.sha256.slice(0, 12) + ', output ' + r.outputSha256.slice(0, 12) + ', exact ' + r.exact + '/' + r.corpus.labels + ', ' + r.timing.perLabelMeanMs + ' ms/label')
             }
           " | tee -a "$GITHUB_STEP_SUMMARY"
       - name: The text adapter's tables are what this ICU generates
-        # Android's runtime has no ICU (nodejs-mobile builds --with-intl=none); src/text-tables.ts
+        # Android's runtime has no ICU (it is built --with-intl=none); src/text-tables.ts
         # stands in for it and must be exactly what the desktop's ICU says (about three minutes)
         run: node apps/local-analyzer/scripts/generate-text-tables.mjs --check
-      - name: The real Marcówki URL through the bundle on Node 18, with ICU and as on Android without it (advisory — depends on a third-party site)
+      - name: The real Marcówki URL through the bundle on Node 26, with ICU and as on Android without it (advisory — depends on a third-party site)
         continue-on-error: true
         run: |
-          node apps/local-analyzer/scripts/run-host.mjs --dir apps/local-analyzer/dist --node "$LOCAL_ANALYZER_NODE18" --url "$MARCOWKI_URL" --events local-analyzer-host/marcowki-node18-events.ndjson > local-analyzer-host/marcowki-node18.json
-          node apps/local-analyzer/scripts/run-host.mjs --dir apps/local-analyzer/dist --node "$LOCAL_ANALYZER_NODE18" --no-icu --url "$MARCOWKI_URL" --events local-analyzer-host/marcowki-node18-no-icu-events.ndjson > local-analyzer-host/marcowki-node18-no-icu.json
-          node apps/local-analyzer/scripts/compare-runs.mjs --device local-analyzer-host/marcowki-node18-no-icu.json --desktop local-analyzer-host/marcowki-node18.json --md local-analyzer-host/marcowki-no-icu-vs-icu.md
-          { echo "### Marcówki on Node 18: without ICU (text adapter) vs with ICU"; echo; cat local-analyzer-host/marcowki-no-icu-vs-icu.md; } >> "$GITHUB_STEP_SUMMARY"
+          node apps/local-analyzer/scripts/run-host.mjs --dir apps/local-analyzer/dist --node "$LOCAL_ANALYZER_NODE" --url "$MARCOWKI_URL" --events local-analyzer-host/marcowki-node26-events.ndjson > local-analyzer-host/marcowki-node26.json
+          node apps/local-analyzer/scripts/run-host.mjs --dir apps/local-analyzer/dist --node "$LOCAL_ANALYZER_NODE" --no-icu --url "$MARCOWKI_URL" --events local-analyzer-host/marcowki-node26-no-icu-events.ndjson > local-analyzer-host/marcowki-node26-no-icu.json
+          node apps/local-analyzer/scripts/compare-runs.mjs --device local-analyzer-host/marcowki-node26-no-icu.json --desktop local-analyzer-host/marcowki-node26.json --md local-analyzer-host/marcowki-no-icu-vs-icu.md
+          { echo "### Marcówki on Node 26: without ICU (text adapter) vs with ICU"; echo; cat local-analyzer-host/marcowki-no-icu-vs-icu.md; } >> "$GITHUB_STEP_SUMMARY"
       - name: Upload the host parity record
         if: always() && !(github.event_name == 'workflow_dispatch' && inputs.only_ui_evidence)
         uses: actions/upload-artifact@v4
@@ -422,7 +422,7 @@ jobs:
   local-analyzer-device:
     # BUILDAPP-03Y2. The APK with the embedded analyzer: its exact size against
     # the same commit built without it, and the analyzer running ON Android —
-    # an x86_64 emulator with KVM, the real nodejs-mobile runtime, the
+    # an x86_64 emulator with KVM, the real embedded runtime, the
     # production analyzer.mjs from the app's assets — held to the desktop
     # pipeline's hashes, cancelled while downloading and while computing, and
     # (advisory) run on the real Marcówki URL and compared with the desktop.
@@ -456,7 +456,7 @@ jobs:
         with:
           packages: ""
       - name: Android 35 SDK, the NDK and CMake
-        run: sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;27.3.13750724" "cmake;3.22.1"
+        run: sdkmanager "platform-tools" "platforms;android-36" "build-tools;35.0.0" "ndk;27.3.13750724" "cmake;3.22.1"
       - name: Install JS dependencies
         run: npm ci
       - name: Recogniser model cache (005H; PP-OCRv6_tiny_rec, pinned by SHA-256 in the manifest)
@@ -484,7 +484,7 @@ jobs:
             node apps/android/tools/apk-size-report.mjs \
               --local "apps/android/app/build/outputs/apk/debug/app-$abi-debug.apk" \
               --without "$RUNNER_TEMP/apk-without/app-$abi-debug.apk" \
-              --runtime-json apps/android/third_party/nodejs-mobile/runtime.json \
+              --runtime-json apps/android/third_party/node-runtime/runtime.json \
               --meta apps/android/app/build/local-analyzer/meta.json \
               --out "local-analyzer-device/size-$abi.json" --md "local-analyzer-device/size-$abi.md"
           done
@@ -595,7 +595,7 @@ jobs:
         with:
           packages: ""
       - name: Android 35 SDK
-        run: sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+        run: sdkmanager "platform-tools" "platforms;android-36" "build-tools;35.0.0"
       - name: The app and the instrumentation APK (without the embedded analyzer; the 3D place does not use it)
         working-directory: apps/android
         run: ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest -PlocalAnalyzer=false
@@ -650,7 +650,7 @@ jobs:
     # live URL must complete through the production pipeline, its own sealed
     # evidence must replay offline to the same hashes, the evidence the
     # analyzer read before this stage must still be refused, by name, and the
-    # bundle the APK embeds must reach the same model on Node 18 without ICU,
+    # bundle the APK embeds must reach the same model on Node 26 without ICU,
     # as on Android. When the publisher cannot be reached, the run is recorded
     # and warned about instead of failing: that is not an analyzer failure.
     name: Second house / generalization
@@ -679,10 +679,10 @@ jobs:
           key: recogniser-model-${{ hashFiles('packages/numeric-recogniser-ort/models/manifest.json') }}
       - name: Recogniser model, fetched at its pinned commit and verified (refused on any other bytes)
         run: node packages/numeric-recogniser-ort/tools/fetch-model.mjs && node packages/numeric-recogniser-ort/tools/fetch-image-role.mjs
-      - name: Node 18.20.4 (the runtime version inside the APK)
+      - name: Node 26.14.0 (the runtime version inside the APK)
         run: |
-          curl -fsSL https://nodejs.org/dist/v18.20.4/node-v18.20.4-linux-x64.tar.xz | tar -xJ -C "$RUNNER_TEMP"
-          echo "LOCAL_ANALYZER_NODE18=$RUNNER_TEMP/node-v18.20.4-linux-x64/bin/node" >> "$GITHUB_ENV"
+          curl -fsSL https://nodejs.org/dist/v26.14.0/node-v26.14.0-linux-x64.tar.xz | tar -xJ -C "$RUNNER_TEMP"
+          echo "LOCAL_ANALYZER_NODE=$RUNNER_TEMP/node-v26.14.0-linux-x64/bin/node" >> "$GITHUB_ENV"
       - name: The live URL through the production pipeline (must complete)
         # read with the external recogniser (005H), as the phone reads: the bundle comparison below is like for like
         run: |
@@ -714,16 +714,16 @@ jobs:
           OFFLINE=1 npm run -s analysis:second-house -- --package "$SEALED/post-fix/source-package.json" --graph "$SEALED/post-fix/observation-graph.json" \
             --out second-house/committed-replay --cache .cache/second-house-bytes --expect COMPLETED --same-as stage-reports/artifacts/integration-003b/rarytasy/result-summary-after.json
           BUILDAPP_SECOND_HOUSE_DIR=second-house/committed-replay npx vitest run tests/benchmark/second-house-roof.test.ts
-      - name: The bundle the APK embeds, on Node 18 without ICU as on Android, reaches the same model and scene
+      - name: The bundle the APK embeds, on Node 26 without ICU as on Android, reaches the same model and scene
         run: |
           node apps/local-analyzer/build.mjs
-          node apps/local-analyzer/scripts/run-host.mjs --dir apps/local-analyzer/dist --node "$LOCAL_ANALYZER_NODE18" --no-icu --url "$SECOND_HOUSE_URL" \
-            --events second-house/node18-no-icu-events.ndjson > second-house/node18-no-icu.json || true
+          node apps/local-analyzer/scripts/run-host.mjs --dir apps/local-analyzer/dist --node "$LOCAL_ANALYZER_NODE" --no-icu --url "$SECOND_HOUSE_URL" \
+            --events second-house/node26-no-icu-events.ndjson > second-house/node26-no-icu.json || true
           node -e "
             const fs = require('fs')
-            const run = JSON.parse(fs.readFileSync('second-house/node18-no-icu.json', 'utf8')).terminal ?? {}
-            if (run.type === 'failed' && run.code === 'SOURCE_UNREACHABLE') { console.log('::warning::the publisher could not be reached from the Node 18 run'); process.exit(0) }
-            if (run.type !== 'done') { console.error('the bundle on Node 18 did not complete:', JSON.stringify(run).slice(0, 600)); process.exit(1) }
+            const run = JSON.parse(fs.readFileSync('second-house/node26-no-icu.json', 'utf8')).terminal ?? {}
+            if (run.type === 'failed' && run.code === 'SOURCE_UNREACHABLE') { console.log('::warning::the publisher could not be reached from the Node 26 run'); process.exit(0) }
+            if (run.type !== 'done') { console.error('the bundle on Node 26 did not complete:', JSON.stringify(run).slice(0, 600)); process.exit(1) }
             if (!fs.existsSync('second-house/live/result-summary.json')) { console.log('::warning::no desktop run to compare with'); process.exit(0) }
             const desktop = require('./second-house/live/result-summary.json')
             // two fetches of one page seal different packages (the page itself changes), so the
@@ -731,7 +731,7 @@ jobs:
             const keys = ['modelHash', 'sceneContentHash', 'sceneSha256']
             const differ = keys.filter((k) => run.summary[k] !== desktop[k])
             if (differ.length) { for (const k of differ) console.error(k, run.summary[k], '!=', desktop[k]); process.exit(1) }
-            console.log('desktop = bundle on Node 18 (no ICU):', keys.map((k) => k + ' ' + desktop[k].slice(0, 12)).join(', '), '; peak RSS', run.metrics?.memory?.peakRssBytes, 'bytes,', run.metrics?.elapsedMs, 'ms')
+            console.log('desktop = bundle on Node 26 (no ICU):', keys.map((k) => k + ' ' + desktop[k].slice(0, 12)).join(', '), '; peak RSS', run.metrics?.memory?.peakRssBytes, 'bytes,', run.metrics?.elapsedMs, 'ms')
           "
       - name: Summary
         if: always() && !(github.event_name == 'workflow_dispatch' && inputs.only_ui_evidence)

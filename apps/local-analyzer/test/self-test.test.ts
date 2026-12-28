@@ -1,7 +1,7 @@
 /**
  * The OCR parity self-test (BUILDPLAN-ANALYZER-005H): the committed desktop answer (`src/self-test-expected.json`)
  * recomputed from the sources, then the BUILT bundle run as the phone runs it — `main.mjs --self-test ocr`, events on
- * descriptor 3, the control pipe on 4 — under this Node, without ICU, and under Node 18 when `LOCAL_ANALYZER_NODE18`
+ * descriptor 3, the control pipe on 4 — under this Node, without ICU, and under the phone's Node when `LOCAL_ANALYZER_NODE`
  * names one. Every run must give the same corpus hash and the same output hash: the same pixels read the same way.
  */
 import { spawn, spawnSync } from 'node:child_process'
@@ -153,13 +153,13 @@ describe('the bundle, as the phone runs it', () => {
   })
 })
 
-const NODE18 = process.env.LOCAL_ANALYZER_NODE18
-describe.skipIf(!NODE18)('under Node 18 — the runtime version in the APK (LOCAL_ANALYZER_NODE18)', () => {
-  it('Node 18: MATCH, the desktop’s hashes', async () => {
-    expect(expectMatch(await selfTest({ node: NODE18 })).runtime.node).toMatch(/^v18\./)
+const RUNTIME_NODE = process.env.LOCAL_ANALYZER_NODE
+describe.skipIf(!RUNTIME_NODE)('under the runtime version in the APK (LOCAL_ANALYZER_NODE)', () => {
+  it('MATCH, the desktop’s hashes', async () => {
+    expect(expectMatch(await selfTest({ node: RUNTIME_NODE })).runtime.node).toMatch(/^v26\./)
   })
 
-  it('Node 18 WITHOUT ICU (the phone’s runtime, on x86-64 Linux): MATCH', async () => {
-    expectMatch(await selfTest({ node: NODE18, nodeArgs: NO_ICU }))
+  it('WITHOUT ICU (the phone’s runtime, on x86-64 Linux): MATCH', async () => {
+    expectMatch(await selfTest({ node: RUNTIME_NODE, nodeArgs: NO_ICU }))
   })
 })

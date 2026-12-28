@@ -20,8 +20,7 @@
  *  8. (Cancel removes the scratch: local.test.ts, program.test.ts, the Kotlin
  *     LocalAnalysisTest and the device test.)
  *  + No secret and no vision provider in the APK; the test-only launcher never
- *    reaches the app's own assets; the Node 18 runtime is not asked for an API
- *    it lacks.
+ *    reaches the app's own assets; the bundle asks for no API newer than Node 18.
  */
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
@@ -69,7 +68,7 @@ beforeAll(async () => {
     bundle: true,
     platform: 'node',
     format: 'esm',
-    target: 'node18',
+    target: 'node22',
     write: false,
     metafile: true,
     outfile: '/virtual-out/analyzer.mjs',
@@ -217,10 +216,9 @@ describe('the Android build ships exactly this bundle, and the fixture only in t
     expect(gradle).not.toMatch(/variant\.sources\.assets\?\.addGeneratedSourceDirectory\(bundleLocalAnalyzerFixture/)
   })
 
-  it('pins the embedded runtime: nodejs-mobile 18.20.4, integrity-checked, fetched not committed', () => {
-    const fetch = readFileSync(join(ANDROID, 'tools/fetch-nodejs-mobile.mjs'), 'utf8')
-    expect(fetch).toMatch(/nodeVersion: '18\.20\.4'/)
-    expect(fetch).toMatch(/integrity: 'sha512-/)
+  it('pins the embedded runtime: Node 26.14.0, integrity-checked, fetched not committed', () => {
+    const fetch = readFileSync(join(ANDROID, 'tools/fetch-node-runtime.mjs'), 'utf8')
+    expect(fetch).toMatch(/nodeVersion: '26\.14\.0'/)
     expect(fetch).toMatch(/sha256: '[0-9a-f]{64}'/)
     expect(readFileSync(join(ROOT, '.gitignore'), 'utf8')).toMatch(/^apps\/android\/third_party\/$/m)
   })
@@ -233,12 +231,13 @@ describe('the Android build ships exactly this bundle, and the fixture only in t
     expect([bundle, app]).toEqual([program, program])
   })
 
-  it('shares diagnostics through a non-exported FileProvider limited to the cache folder it zips into', () => {
+  it('shares diagnostics through a non-exported FileProvider limited to the two cache folders it writes for sharing', () => {
     const manifest = readFileSync(join(ANDROID, 'app/src/main/AndroidManifest.xml'), 'utf8')
     expect(manifest).toMatch(/androidx\.core\.content\.FileProvider"\s+android:authorities="\$\{applicationId\}\.diagnostics"\s+android:exported="false"/)
     const paths = readFileSync(join(ANDROID, 'app/src/main/res/xml/diagnostics_paths.xml'), 'utf8')
-    expect(paths.match(/<(cache|files|external|root)[-a-z]*-path|<(files|cache|external|root)-path/g)).toEqual(['<cache-path'])
+    expect(paths.match(/<(cache|files|external|root)[-a-z]*-path|<(files|cache|external|root)-path/g)).toEqual(['<cache-path', '<cache-path'])
     expect(paths).toMatch(/path="shared-diagnostics\/"/)
+    expect(paths).toMatch(/path="shared-plans\/"/)
   })
 
   it('runs the analyzer in a separate, non-exported process', () => {
@@ -248,7 +247,7 @@ describe('the Android build ships exactly this bundle, and the fixture only in t
 })
 
 describe('the phone’s runtime has no ICU: the analyzer uses nothing of ICU the adapter does not reproduce', () => {
-  // nodejs-mobile builds Android Node with --with-intl=none; src/text.ts reproduces exactly
+  // Android's Node is built with --with-intl=none; src/text.ts reproduces exactly
   // localeCompare(other) under CLDR root and normalize('NFD'), and nothing else
   const packagesCode = ['analysis-service', 'source-common', 'source-cv', 'source-package', 'source-observations', 'source-analyzer', 'source-vision', 'source-metrics', 'image-metrology', 'reconstruction', 'commands', 'model', 'geometry', 'mobile-scene']
     .flatMap((p) => filesUnder(join(ROOT, 'packages', p, 'src'), /\.ts$/))
@@ -278,7 +277,7 @@ describe('the phone’s runtime has no ICU: the analyzer uses nothing of ICU the
   })
 })
 
-describe('the Node 18 runtime is not asked for an API it lacks', () => {
+describe('the bundles ask for no API newer than Node 18', () => {
   // APIs newer than Node 18.20 that the production packages must not call directly
   const NEWER = ['AbortSignal.any', 'Object.groupBy', 'Map.groupBy', 'Promise.withResolvers', 'Array.fromAsync', '.toSorted(', '.toReversed(', '.toSpliced(', 'import.meta.dirname', 'import.meta.filename']
   const production = ['analysis-service', 'source-common', 'source-cv', 'source-package', 'source-observations', 'source-analyzer', 'source-vision', 'source-metrics', 'image-metrology', 'reconstruction', 'commands', 'model', 'geometry', 'mobile-scene']
@@ -305,7 +304,7 @@ describe('the Node 18 runtime is not asked for an API it lacks', () => {
  */
 describe('005H. the recogniser beside the analyzer', () => {
   const bundleOf = async (entry: string): Promise<{ inputs: string[]; text: string }> => {
-    const result = await build({ entryPoints: [entry], bundle: true, platform: 'node', format: 'esm', target: 'node18', write: false, metafile: true, outfile: '/virtual-out/x.mjs', logLevel: 'silent' })
+    const result = await build({ entryPoints: [entry], bundle: true, platform: 'node', format: 'esm', target: 'node22', write: false, metafile: true, outfile: '/virtual-out/x.mjs', logLevel: 'silent' })
     return { inputs: Object.keys(result.metafile.inputs).map((p) => relative(ROOT, resolve(ROOT, p))), text: result.outputFiles.map((f) => f.text).join('\n') }
   }
 

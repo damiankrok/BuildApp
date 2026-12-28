@@ -2,7 +2,7 @@
  * What the embedded local analyzer costs in the APK, measured from the files.
  *
  *   node apk-size-report.mjs --local <apk> --without <apk> [--prestage <apk>]
- *                            [--runtime-json <third_party/nodejs-mobile/runtime.json>]
+ *                            [--runtime-json <third_party/node-runtime/runtime.json>]
  *                            [--meta <local-analyzer meta.json>] [--out <file.json>] [--md <file.md>]
  *
  *   --local      the APK with the embedded analyzer (the default build)
@@ -52,7 +52,7 @@ const MiB = (bytes) => Math.round((bytes / (1024 * 1024)) * 100) / 100
 const MB = (bytes) => Math.round((bytes / 1e6) * 100) / 100
 
 /** The entries the local analyzer adds: its native libraries and its assets. */
-const LOCAL_ENTRY = /^lib\/[^/]+\/(libnode\.so|libbuildapp_node_bridge\.so|libc\+\+_shared\.so)$|^assets\/local-analyzer\//
+const LOCAL_ENTRY = /^lib\/[^/]+\/(libjavet-node-android[^/]*\.so|libbuildapp_node_bridge\.so|libc\+\+_shared\.so)$|^assets\/local-analyzer\//
 
 export function sizeReport({ local, without, prestage, runtimeJson, meta }) {
   const localBytes = statSync(local).size
@@ -61,7 +61,7 @@ export function sizeReport({ local, without, prestage, runtimeJson, meta }) {
   const added = entries.filter((e) => LOCAL_ENTRY.test(e.name))
   const pick = (re) => added.filter((e) => re.test(e.name))
   const sum = (list, key) => list.reduce((a, e) => a + e[key], 0)
-  const runtime = pick(/libnode\.so$/)
+  const runtime = pick(/libjavet-node-android[^/]*\.so$/)
   const js = pick(/^assets\/local-analyzer\/.*\.mjs$/)
   const others = added.filter((e) => !runtime.includes(e) && !js.includes(e))
   const report = {
@@ -109,8 +109,8 @@ export function markdown(report) {
     row(`APK without the local analyzer (${report.apks.withoutLocalAnalyzer.file}, -PlocalAnalyzer=false)`, report.apks.withoutLocalAnalyzer.bytes),
     row(`APK with the local analyzer (${report.apks.local.file})`, report.apks.local.bytes),
     row('**delta** (with − without)', report.delta.bytes),
-    row('runtime libnode.so, compressed in the APK', report.runtime.inApkCompressedBytes),
-    row('runtime libnode.so, stripped (installed size)', report.runtime.strippedBytes),
+    row('runtime library, compressed in the APK', report.runtime.inApkCompressedBytes),
+    row('runtime library, stripped (installed size)', report.runtime.strippedBytes),
     row('analyzer JS (analyzer.mjs + main.mjs)', report.analyzerJs.bytes),
     row('analyzer JS, compressed in the APK', report.analyzerJs.inApkCompressedBytes),
     row('other new entries (bridge, libc++_shared, manifest), compressed', report.otherNew.inApkCompressedBytes),

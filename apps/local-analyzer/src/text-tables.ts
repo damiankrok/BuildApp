@@ -3,7 +3,7 @@
  * ICU 78.3 (Unicode 17.0), the ICU of the desktop's Node. Do not edit.
  *
  * The ICU behaviour the analyzer relies on, for a runtime that has no ICU (the
- * Android build of nodejs-mobile): canonical decompositions, the ordering of
+ * Android build of Node): canonical decompositions, the ordering of
  * combining marks, and CLDR root collation weights for a verified repertoire.
  * See src/text.ts.
  */

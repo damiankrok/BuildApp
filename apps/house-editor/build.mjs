@@ -10,7 +10,7 @@
  *   manifest.json   protocol, runtime target and the sha256 and size of each file, which the app checks before it runs them
  *   meta.json       esbuild's metafile: what went in; `--meta-out` puts it elsewhere, so the APK build keeps it out of the assets
  *
- * Target node18: the runtime in the APK is nodejs-mobile 18.20.4. Nothing is minified, so the phone runs the readable code.
+ * Target node22: the runtime in the APK is Node 26.14.0, the tests run the same bundle on Node 22. Nothing is minified, so the phone runs the readable code.
  */
 import { build } from 'esbuild'
 import { createHash } from 'node:crypto'
@@ -20,7 +20,7 @@ import { fileURLToPath } from 'node:url'
 
 const here = dirname(fileURLToPath(import.meta.url))
 
-export const RUNTIME = { name: 'nodejs-mobile', node: '18.20.4', target: 'node18' }
+export const RUNTIME = { name: 'javet-node-android', node: '26.14.0', target: 'node22' }
 export const PROTOCOL = 1
 
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex')

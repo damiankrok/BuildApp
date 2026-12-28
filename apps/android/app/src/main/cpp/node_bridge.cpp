@@ -1,8 +1,8 @@
 // The JNI bridge to the embedded Node runtime.
 //
-// nodejs-mobile builds Node.js as a shared library, libnode.so, whose entry
-// point is node::Start(argc, argv) — Node's own main. This file declares that
-// one function (its mangled name is exported by libnode.so) instead of
+// Node.js for Android comes as a shared library (tools/fetch-node-runtime.mjs)
+// whose entry point is node::Start(argc, argv) — Node's own main. This file declares that
+// one function (its mangled name is exported by it) instead of
 // including Node's headers, and adds the least an Android process needs
 // around it:
 //

@@ -158,7 +158,7 @@ class LocalAnalysisTest {
 
         fun hello(protocol: Int = LocalProtocol.PROTOCOL) = line(
             """{"type":"hello","protocol":$protocol,"jobId":"${run.arg("job")}","pid":4242,""" +
-                """"runtime":{"node":"v18.20.4","v8":"10.2.154.26-node.36","icu":"74.1","platform":"android","arch":"arm64","cpus":8,"totalMemoryBytes":8000000000,"collatorLocale":"en-US"},""" +
+                """"runtime":{"node":"v26.14.0","v8":"14.6.202.34-node.58","icu":"74.1","platform":"android","arch":"arm64","cpus":8,"totalMemoryBytes":8000000000,"collatorLocale":"en-US"},""" +
                 """"analyzer":{"service":"1.0.0","solver":"2.3.0"}}""",
         )
 
@@ -259,7 +259,7 @@ class LocalAnalysisTest {
         w.hello()
         w.progress("EXTRACTING_OBSERVATIONS", 0.4, "drawing 3 of 9")
         val polling = w.last as AnalysisState.Polling
-        assertEquals("v18.20.4", polling.local?.runtime?.node)
+        assertEquals("v26.14.0", polling.local?.runtime?.node)
         assertEquals(400000000L, polling.local?.rssBytes)
         assertEquals("EXTRACTING_OBSERVATIONS", polling.status?.stage?.id)
         assertEquals("drawing 3 of 9", polling.status?.stage?.detail)

@@ -1,7 +1,7 @@
 /**
  * ICU text behaviour for a runtime without ICU — a platform adapter.
  *
- * nodejs-mobile builds Node for Android with `--with-intl=none`: there is no
+ * Node for Android is built with `--with-intl=none`: there is no
  * `Intl`, V8's `String.prototype.localeCompare` compares UTF-16 code units, and
  * `String.prototype.normalize` returns its input unchanged. The analyzer sorts
  * with `localeCompare` (ids, URLs, OCR tokens, published labels) and strips

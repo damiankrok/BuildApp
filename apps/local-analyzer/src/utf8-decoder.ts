@@ -1,7 +1,7 @@
 /**
  * A strict UTF-8 `TextDecoder` for a runtime without ICU — a platform adapter, like `text.ts`.
  *
- * nodejs-mobile builds Node 18.20.4 for Android with `--with-intl=none`. Its `TextDecoder` is Node's JavaScript
+ * Node for Android is built with `--with-intl=none`. Its `TextDecoder` is Node's JavaScript
  * decoder (`makeTextDecoderJS` in lib/internal/encoding.js), which refuses the `fatal` option outright: making
  * `new TextDecoder('utf-8', { fatal: true })` throws ERR_NO_ICU. resvg's wasm-bindgen glue makes exactly that decoder
  * when its module is evaluated, so on a phone the analyzer bundle failed while it was being imported — before the

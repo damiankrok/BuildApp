@@ -56,7 +56,7 @@ export const DEFAULT_FETCH_POLICY: FetchPolicy = {
   allowedMediaTypes: ['image/', 'text/html', 'application/xhtml+xml', 'text/plain', 'application/json'],
   allowedPorts: ['', '443'],
   allowPrivateHosts: false,
-  userAgent: 'BuildApp-SourceAcquisition/1.0 (+https://github.com/damiankrok/BuildApp)',
+  userAgent: 'BuildPlan/1.0',
 }
 
 export type FetchFailureCode =

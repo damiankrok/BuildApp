@@ -2,7 +2,7 @@
  * Run the local analyzer bundle on this machine exactly as the phone runs it:
  * the same launcher, the same arguments, events on file descriptor 3 and the
  * control pipe on 4. Used by the parity tests and by CI to run the SAME bytes
- * under Node 18.20.4 (the runtime in the APK) and under Node 22.
+ * under Node 26.14.0 (the runtime in the APK) and under Node 22.
  *
  *   node run-host.mjs --dir <bundle dir> --url <url> [--fixture] [--node <node binary>] [--no-icu]
  *                     [--work <dir>] [--out <dir>] [--cancel-after-ms <n>] [--events <file>]

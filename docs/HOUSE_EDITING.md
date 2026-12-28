@@ -180,6 +180,16 @@ The engine may add a code; it never uses one that is not in the file.
 - `EditAbove` turns a finger into the same edits the handles make (`FlatHandles`, `Carry`): across a wall it is the wall,
   along it an opening. A refusal leaves the thing at the last place the engine agreed to, and that is what is applied.
 
+## A part of a wall (1430)
+
+- One wall of the model may run past several rooms. `INSPECT` answers with `run`: its pieces, cut where other walls meet it
+  and at the storey's rooms. `REMOVE` with `span: { from, to }` (metres along the wall) takes only that stretch.
+- The span is widened, never narrowed, for what cannot be cut or left: a door or window goes whole, a rest shorter than
+  0.3 m goes too. The longer rest keeps the wall's id, a second rest is a new wall; rooms on both sides are joined as after
+  a whole wall is removed.
+- In the app: **Usuń** → a red piece (the one that was touched). A tap adds a neighbouring piece, the two ends can be
+  pulled, **Całą ścianę** takes everything. One undo brings it back.
+
 ## Walls at an angle
 
 `angled.ts`. A wall drawn between two points takes the angle of the points: a right angle within 6°, 45° within 4°, else whole

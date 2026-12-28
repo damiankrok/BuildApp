@@ -31,7 +31,7 @@
  * tests use; `--fixture-out <dir>` writes those two files alone into <dir>,
  * which is how the instrumentation test APK (and only it) gets them.
  *
- * Target node18: the runtime in the APK is nodejs-mobile 18.20.4. Nothing is
+ * Target node22: the runtime in the APK is Node 26.14.0, the tests run the same bundle on Node 22. Nothing is
  * minified, so the phone runs the same readable code the server does.
  */
 import { build } from 'esbuild'
@@ -44,7 +44,7 @@ import { fileURLToPath } from 'node:url'
 
 const here = dirname(fileURLToPath(import.meta.url))
 
-export const RUNTIME = { name: 'nodejs-mobile', node: '18.20.4', target: 'node18' }
+export const RUNTIME = { name: 'javet-node-android', node: '26.14.0', target: 'node22' }
 export const PROTOCOL = 3
 
 const BANNER = "import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);"

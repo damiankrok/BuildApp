@@ -26,7 +26,7 @@ class LocalRuntimeFilesTest {
     private fun sha(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it.toInt() and 0xff) }
 
     private fun manifest(protocol: Int = com.buildplan.preview.analyzer.local.LocalProtocol.PROTOCOL, analyzerSha: String = sha(analyzer)) = """
-        {"schema":"buildapp.local-analyzer-runtime","protocol":$protocol,"runtime":{"name":"nodejs-mobile","node":"18.20.4","target":"node18"},"entry":"main.mjs",
+        {"schema":"buildapp.local-analyzer-runtime","protocol":$protocol,"runtime":{"name":"javet-node-android","node":"26.14.0","target":"node22"},"entry":"main.mjs",
          "files":{"analyzer.mjs":{"sha256":"$analyzerSha","bytes":${analyzer.size}},"main.mjs":{"sha256":"${sha(main)}","bytes":${main.size}}}}
     """.trimIndent().encodeToByteArray()
 
@@ -43,7 +43,7 @@ class LocalRuntimeFilesTest {
         assertEquals(sha(analyzer).take(16), installed.dir.name)
         assertEquals(File(installed.dir, "main.mjs"), installed.entry)
         assertTrue(installed.entry.readBytes().contentEquals(main))
-        assertEquals("18.20.4", installed.manifest.runtime.node)
+        assertEquals("26.14.0", installed.manifest.runtime.node)
         // reused as is the second time, and still verified
         val again = files.install()
         assertEquals(installed.dir, again.dir)

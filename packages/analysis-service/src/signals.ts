@@ -2,7 +2,7 @@
  * `AbortSignal.any`, for a runtime that lacks it.
  *
  * The same analysis runs under Node 22 on a server and under the embedded
- * Node 18 of the Android app (nodejs-mobile 18.20.4), and `AbortSignal.any`
+ * Node 18, and `AbortSignal.any`
  * arrived in Node 20.3. Where the runtime has it, it is used as is; where it
  * does not, one controller follows every input and aborts, with that input's
  * reason, when the first of them does. Either way the result is the same

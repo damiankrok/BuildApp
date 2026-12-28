@@ -38,7 +38,7 @@ import org.junit.runner.RunWith
 
 /**
  * The local analyzer ON A DEVICE: the real `:analyzer` process, the real
- * nodejs-mobile `libnode.so` loaded through the JNI bridge, and the
+ * Node library loaded through the JNI bridge, and the
  * PRODUCTION `analyzer.mjs` the app ships in its assets.
  *
  * The only test-specific part is the launcher: `fixture-main.mjs` (from this
@@ -94,7 +94,7 @@ class LocalAnalyzerDeviceTest {
         val installed = files.install()
         val analyzer = File(installed.dir, "analyzer.mjs")
         assertEquals(installed.manifest.files.getValue("analyzer.mjs").sha256, LocalRuntimeFiles.sha256Of(analyzer))
-        assertEquals("18.20.4", installed.manifest.runtime.node)
+        assertEquals("26.14.0", installed.manifest.runtime.node)
     }
 
     @Test

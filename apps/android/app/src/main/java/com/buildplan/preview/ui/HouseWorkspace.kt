@@ -1055,7 +1055,7 @@ internal fun ToggleItem(
     )
 }
 
-private enum class MenuPage { HOME, LIGHTS, SOUNDS }
+private enum class MenuPage { HOME, LIGHTS, SOUNDS, DATA }
 
 /** Scene controls. On compact screens the weather badge also lives here. */
 @Composable
@@ -1063,6 +1063,12 @@ private fun MoreMenu(model: PreviewViewModel, onClimate: (() -> Unit)?) {
     var expanded by remember { mutableStateOf(false) }
     var lighting by remember { mutableStateOf(false) }
     var sounds by remember { mutableStateOf(false) }
+    var data by remember { mutableStateOf(false) }
+    var licences by rememberSaveable { mutableStateOf(false) }
+    val kept: KeptViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
+    val doors = keptDoors(kept)
+    KeptDialog(kept)
+    if (licences) LicencesDialog { licences = false }
     var restoring by remember { mutableStateOf(false) }
     if (restoring) RestoreHouseDialog(onRestore = { restoring = false; model.houseEdit?.session?.reset() }, onDismiss = { restoring = false })
     SideEffect { model.menuOpen = expanded }
@@ -1070,7 +1076,7 @@ private fun MoreMenu(model: PreviewViewModel, onClimate: (() -> Unit)?) {
     DisposableEffect(model) { onDispose { model.menuOpen = false } }
     Box {
         val more = stringResource(R.string.header_more)
-        Box(Modifier.size(Sizes.touch).clearClick { lighting = false; sounds = false; expanded = true }
+        Box(Modifier.size(Sizes.touch).clearClick { lighting = false; sounds = false; data = false; expanded = true }
             .semantics { contentDescription = more }, contentAlignment = Alignment.Center) {
             Icon(ShellIcons.more, contentDescription = null, tint = glassInk(), modifier = Modifier.size(Sizes.icon))
         }
@@ -1085,7 +1091,7 @@ private fun MoreMenu(model: PreviewViewModel, onClimate: (() -> Unit)?) {
             val colors = MenuDefaults.itemColors(textColor = Palette.Ink, leadingIconColor = Palette.Ink, trailingIconColor = Palette.InkMuted)
             val groups = model.lightGroups
             val motion = LocalMotionPolicy.current
-            AnimatedContent(if (sounds) MenuPage.SOUNDS else if (lighting && groups.isNotEmpty()) MenuPage.LIGHTS else MenuPage.HOME,
+            AnimatedContent(if (sounds) MenuPage.SOUNDS else if (data) MenuPage.DATA else if (lighting && groups.isNotEmpty()) MenuPage.LIGHTS else MenuPage.HOME,
                 transitionSpec = { pageChange(motion, if (targetState != MenuPage.HOME) 1 else -1) }, label = "menuPage") { page -> Column {
             val lights = page == MenuPage.LIGHTS
             if (page == MenuPage.SOUNDS) {
@@ -1096,6 +1102,14 @@ private fun MoreMenu(model: PreviewViewModel, onClimate: (() -> Unit)?) {
                     onClick = { sounds = false },
                 )
                 SoundRows(model.senses)
+            } else if (page == MenuPage.DATA) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.data_title), fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold) },
+                    leadingIcon = { Icon(ShellIcons.back, null) },
+                    colors = colors,
+                    onClick = { data = false },
+                )
+                DataRows(colors, onWrite = { expanded = false; doors.write() }, onRead = { expanded = false; doors.read() }, onLicences = { expanded = false; licences = true })
             } else {
             if (lights) {
                 DropdownMenuItem(
@@ -1232,6 +1246,13 @@ private fun MoreMenu(model: PreviewViewModel, onClimate: (() -> Unit)?) {
                 note = model.turntableHeldBy?.let { stringResource(turntableMessage(it)) },
             ) { model.setTurntable(!model.turntableOn) }
             ToggleItem(stringResource(R.string.menu_grid), ShellIcons.grid, model.viewer.grid, onWord = R.string.menu_grid_on, offWord = R.string.menu_grid_off) { model.setGrid(!model.viewer.grid) }
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.data_title), style = MaterialTheme.typography.bodyLarge) },
+                leadingIcon = { Icon(ShellIcons.page, null, modifier = Modifier.size(Sizes.icon)) },
+                trailingIcon = { Icon(ShellIcons.chevronRight, null, modifier = Modifier.size(Sizes.iconSmall)) },
+                colors = colors,
+                onClick = { data = true },
+            )
             }
             } } } }
         }

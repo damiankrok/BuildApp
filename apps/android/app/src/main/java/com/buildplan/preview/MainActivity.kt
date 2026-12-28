@@ -12,6 +12,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.buildplan.preview.render.RenderSurfaceKind
 import com.buildplan.preview.ui.AnalyzerViewModel
 import com.buildplan.preview.ui.CostsViewModel
+import com.buildplan.preview.kept.KeptChoices
+import com.buildplan.preview.kept.KeptData
 import com.buildplan.preview.ui.AppShell
 import com.buildplan.preview.ui.PreviewTheme
 import com.buildplan.preview.ui.PreviewViewModel
@@ -62,6 +64,8 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
+        // A copy the owner chose to bring back takes its place now, before anything has read what was here.
+        if (savedInstanceState == null) KeptData(filesDir).install { KeptChoices.write(this, it) }
         val initial = ShellState.decode(intent?.getStringExtra(ShellState.EXTRA_PLACE)) ?: ShellState()
         val surface = RenderSurfaceKind.decode(intent?.getStringExtra(RenderSurfaceKind.EXTRA))
         val withoutBundled = intent?.getBooleanExtra(ShellState.EXTRA_WITHOUT_BUNDLED, false) == true

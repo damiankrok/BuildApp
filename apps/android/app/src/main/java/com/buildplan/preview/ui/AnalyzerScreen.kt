@@ -67,6 +67,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.buildplan.preview.BuildConfig
 import com.buildplan.preview.PRODUCT_LOCALE
 import com.buildplan.preview.R
 import com.buildplan.preview.analyzer.DescribedPictureLoader
@@ -170,7 +171,8 @@ fun AnalyzerScreen(model: AnalyzerViewModel, onBack: () -> Unit, onOpenScene: (k
                 }
                 JobSection(model, onOpenScene, onOpenElement)
             }
-            Foldout(
+            // Where the analysis runs and how it is tested: the makers' tools, not in the version for the store.
+            if (BuildConfig.DEV_TOOLS) Foldout(
                 title = stringResource(R.string.analyzer_settings),
                 open = settingsOpen,
                 onToggle = { settingsOpen = !settingsOpen },
@@ -771,9 +773,11 @@ private fun Result(summary: AnalysisSummary, entry: DownloadedSceneEntry, local:
             summary.sources?.let { SourceSheetsDetails(it, onShowElement = onOpenElement) }
             // N7-FIX-04 follow-up: the completeness verdict is shown with every result that carries one, not only a partial one
             if (summary.preview.hasDetails) PreviewOutcomeDetails(summary.preview)
-            RunProvenanceDetails(entry.provenance)
-            AnalysisDiagnostics(summary)
-            local?.let { LocalCost(it) }
+            if (BuildConfig.DEV_TOOLS) {
+                RunProvenanceDetails(entry.provenance)
+                AnalysisDiagnostics(summary)
+                local?.let { LocalCost(it) }
+            }
         }
     }
 }

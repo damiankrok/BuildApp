@@ -1,7 +1,7 @@
 /**
  * The text adapter against the desktop's own ICU.
  *
- * Android's embedded Node has no ICU (nodejs-mobile builds `--with-intl=none`),
+ * Android's embedded Node has no ICU (built `--with-intl=none`),
  * so the phone sorts and normalises through `src/text.ts`. These tests hold
  * that adapter to ICU on this machine: NFD for every code point and for mark
  * sequences that need canonical reordering; CLDR root collation for every
@@ -129,7 +129,7 @@ describe('installation', () => {
   })
 
   /**
-   * Run `body` as V8 without ICU runs it (what Android's nodejs-mobile is), then
+   * Run `body` as V8 without ICU runs it (what Android's Node is), then
    * put everything back. `disagreements` counts the comparisons whose sign
    * differs from what ICU would have answered — the orderings the analyzer
    * would get wrong.

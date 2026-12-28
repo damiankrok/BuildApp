@@ -3,7 +3,7 @@ package com.buildplan.preview.analyzer.local
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * The embedded Node runtime: nodejs-mobile 18.20.4's `libnode.so`, started
+ * The embedded Node runtime: Node 26.14.0 as a shared library, started
  * through `libbuildapp_node_bridge.so` (`app/src/main/cpp/node_bridge.cpp`).
  *
  * Used ONLY inside a process of its own ([NodeProcessService]). Node can
@@ -12,9 +12,9 @@ import java.util.concurrent.atomic.AtomicBoolean
  * process, ended when the program is done with.
  */
 object NodeRuntime {
-    const val RUNTIME = "nodejs-mobile"
-    const val NODE_VERSION = "18.20.4"
-    const val LIBRARY = "libnode.so"
+    const val RUNTIME = "javet-node-android"
+    const val NODE_VERSION = "26.14.0"
+    const val LIBRARY = "libjavet-node-android.v.6.0.5.so"
     const val BRIDGE_LIBRARY = "libbuildapp_node_bridge.so"
 
     private val started = AtomicBoolean(false)
@@ -25,13 +25,12 @@ object NodeRuntime {
     @Volatile
     private var loaded = false
 
-    /** Load both libraries. The reason they could not be loaded, or null when they are. */
+    /** Load the bridge, which brings the runtime with it: loaded by its own name it would look for the Java classes of its publisher. The reason they could not be loaded, or null when they are loaded. */
     @Synchronized
     fun load(): String? {
         if (loaded) return null
         loadFailure?.let { return it }
         return try {
-            System.loadLibrary("node")
             System.loadLibrary("buildapp_node_bridge")
             loaded = true
             null
