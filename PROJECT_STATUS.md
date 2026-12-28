@@ -12,6 +12,9 @@
 
 ## Current summary (read first)
 
+- **Android 1430**. Z długiej ściany można usunąć tylko kawałek, np. przy jednym pomieszczeniu. Kopia wszystkich danych do jednego pliku i z powrotem, lista licencji. Pod sklep: Android 16, nowy silnik JavaScript (Node 26), osobne wydanie z własnym podpisem i bez narzędzi deweloperskich.
+  [Kawałek ściany i kopia danych](stage-reports/MARCOWKI_ANDROID_1430_KAWALEK_SCIANY.md).
+
 - **Android 1429**. Edycja z góry na prawdziwym domu zamiast osobnego rzutu: dach znika, kamera staje nad piętrem, a ścianę ciągnie się palcem w poprzek za dowolne miejsce. Metraże zmieniają się na podłodze, a przeszkoda zatrzymuje ścianę zamiast ją cofać.
   [Z góry i audyt edycji](stage-reports/MARCOWKI_ANDROID_1429_Z_GORY.md).
 

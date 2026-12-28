@@ -276,7 +276,9 @@ describe('the Android viewer is a viewer, not a second compiler', () => {
   it('carries no credential: the only build-time value is the service’s public address', () => {
     const gradle = readFileSync(resolve(ANDROID, 'app/build.gradle.kts'), 'utf8')
     const fields = [...gradle.matchAll(/buildConfigField\(\s*"[^"]+"\s*,\s*"([^"]+)"/g)].map((m) => m[1])
-    expect(fields).toEqual(['ANALYZER_API_BASE_URL'])
+    // 1430: and one switch, on in the preview and off in the store's build, which is no value at all
+    expect([...new Set(fields)].sort()).toEqual(['ANALYZER_API_BASE_URL', 'DEV_TOOLS'])
+    expect([...gradle.matchAll(/buildConfigField\("boolean", "DEV_TOOLS", "([^"]*)"\)/g)].map((m) => m[1])).toEqual(['true', 'false'])
     expect(gradle).not.toMatch(/ANTHROPIC|API_KEY|apiKey|SECRET|TOKEN|Authorization|Bearer/)
     // v3.53.2 (OWNER): the app may SEND one credential — the pilot's access token, typed in by a person at run time.
     // What stays forbidden: a provider key anywhere, and any credential that exists at build time. So the header is
