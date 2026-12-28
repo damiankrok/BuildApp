@@ -43,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -124,6 +125,44 @@ internal fun SheetRows(session: EditSession, sheet: EditSheet, scene: ModelScene
     }
 }
 
+/**
+ * What is changed most of the thing in hand, on one line: to where it goes, an arrow each way as the picture has it, or
+ * its one great number. False when it has neither.
+ */
+@Composable
+internal fun QuickRow(session: EditSession, sheet: EditSheet): Boolean {
+    val carrier = if (sheet.kind == "ROOM") null else FlatHandles.carrier(session.handles)
+    val ways = carrier?.let(session::waysOf).orEmpty().filter { it.axis.perMetre != 0.0 }
+    val main = if (ways.isNotEmpty()) null else sheet.params.filter { (it.type == "AREA" || it.type == "LENGTH") && it.number != null && !(it.min != null && it.max != null && it.max - it.min < 0.005) }
+        .let { all -> all.firstOrNull { it.type == "AREA" } ?: all.firstOrNull() }
+    if (ways.isEmpty() && main == null) return false
+    val long = ways.isNotEmpty() && session.handles.any { h -> h.key != carrier?.key && h.axes.any { it.param == "offsetStart" || it.param == "offsetEnd" } }
+    val scroll = rememberScrollState()
+    Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 10.dp)) {
+        if (main != null) NumberRow(session, session.shown(main), paramWord(main.key, sheet.kind))
+        Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+            for (w in ways) for (up in listOf(false, true)) {
+                val to = w.way * (if (up == w.axis.perMetre > 0) 1.0 else -1.0)
+                val turn = Math.toDegrees(kotlin.math.atan2(to.z, to.x)).toFloat()
+                StepButton(ShellIcons.chevronRight, stringResource(side(turn)), true, turn) { n -> repeat(n) { session.nudge(carrier!!.key, w.param, up) } }
+            }
+            Row(Modifier.weight(1f).horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(Space.s, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+                if (long) QuietButton(stringResource(if (session.ends) R.string.house_edit_ends_done else R.string.house_edit_ends), { session.showEnds(!session.ends) })
+                QuietButton(stringResource(R.string.house_edit_more), { session.showMore(true) })
+            }
+        }
+    }
+    return true
+}
+
+/** Which way an arrow turned by [degrees] points, clockwise from the right. */
+private fun side(degrees: Float): Int = when (Math.floorMod(Math.round(degrees / 90f), 4)) {
+    0 -> R.string.house_edit_go_right
+    1 -> R.string.house_edit_go_down
+    2 -> R.string.house_edit_go_left
+    else -> R.string.house_edit_go_up
+}
+
 @Composable
 private fun PlainRow(name: String, value: String) {
     Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).semantics(mergeDescendants = true) { }, verticalAlignment = Alignment.CenterVertically) {
@@ -174,7 +213,7 @@ private fun NumberRow(session: EditSession, p: EditParam, name: String) {
 
 /** One tap is one step, given at the touch itself, so that one shorter than a frame counts; held down it goes on, quicker and quicker. At the limit it is faint, and a tap says what the limit is. */
 @Composable
-private fun StepButton(icon: ImageVector, label: String, free: Boolean, step: (Int) -> Unit) {
+private fun StepButton(icon: ImageVector, label: String, free: Boolean, turn: Float = 0f, step: (Int) -> Unit) {
     val go by rememberUpdatedState(step)
     var down by remember { mutableStateOf(false) }
     LaunchedEffect(down) {
@@ -186,7 +225,7 @@ private fun StepButton(icon: ImageVector, label: String, free: Boolean, step: (I
     Box(Modifier.size(Sizes.touch).semantics { contentDescription = label; role = Role.Button; onClick { go(1); true } }
         .pointerInput(Unit) { awaitEachGesture { awaitFirstDown().consume(); down = true; go(1); waitForUpOrCancellation(); down = false } }, contentAlignment = Alignment.Center) {
         Box(Modifier.size(38.dp).background(if (down) glassInk().copy(alpha = 0.18f) else glassFill(), CircleShape), contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = glassInk().copy(alpha = if (free) 1f else 0.3f), modifier = Modifier.size(20.dp))
+            Icon(icon, null, tint = glassInk().copy(alpha = if (free) 1f else 0.3f), modifier = Modifier.size(20.dp).rotate(turn))
         }
     }
 }

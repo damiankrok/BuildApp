@@ -1,13 +1,11 @@
 package com.buildplan.preview.ui.edit
 
-import androidx.compose.ui.geometry.Offset
-import com.buildplan.preview.edit.DrawnBounds
 import com.buildplan.preview.edit.DrawnLeaf
 import com.buildplan.preview.edit.DrawnLevel
 import com.buildplan.preview.edit.DrawnOpening
-import com.buildplan.preview.edit.DrawnPlan
 import com.buildplan.preview.edit.DrawnPoint
 import com.buildplan.preview.edit.DrawnRoom
+import com.buildplan.preview.edit.DrawnWall
 import com.buildplan.preview.edit.EditHandle
 import com.buildplan.preview.edit.EditSheet
 import com.buildplan.preview.math.Vec3
@@ -17,8 +15,6 @@ import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
-import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.sin
 
 /** What a line of the plan is part of: its weight on the screen, its pen on paper, its layer in the drawing file. */
@@ -103,28 +99,6 @@ internal object PlanMarks {
     private const val ARC = 10
 }
 
-/** The plan on the screen: metres of the picture's own floor (x, and z towards the owner) to pixels. */
-internal class FlatView(val scale: Float, val left: Float, val top: Float) : Sight {
-    override fun at(p: Vec3): Offset = at(p.x, p.z)
-    fun at(x: Double, z: Double) = Offset((x * scale + left).toFloat(), (z * scale + top).toFloat())
-    fun at(p: DrawnPoint): Offset = at(p.x, ModelFrame.z(p.z))
-    /** The place of the house under [o], at the height [y]. */
-    fun on(o: Offset, y: Double) = Vec3(((o.x - left) / scale).toDouble(), y, ((o.y - top) / scale).toDouble())
-
-    fun moved(zoom: Float, pan: Offset) = FlatView(scale * zoom, left * zoom + pan.x, top * zoom + pan.y)
-
-    companion object {
-        /** The storeys lie over one another, so the house stays where it is from one to the next. */
-        fun fit(plan: DrawnPlan, x: Float, y: Float, width: Float, height: Float): FlatView {
-            val all = plan.levels.mapNotNull { it.bounds }.ifEmpty { listOf(DrawnBounds(0.0, 10.0, 0.0, 10.0)) }
-            val x0 = all.minOf { it.minX }; val x1 = all.maxOf { it.maxX }
-            val z0 = all.minOf { ModelFrame.z(it.maxZ) }; val z1 = all.maxOf { ModelFrame.z(it.minZ) }
-            val s = min(width / max(x1 - x0, 1.0), height / max(z1 - z0, 1.0)).toFloat()
-            return FlatView(s, x + (width - ((x1 + x0) * s).toFloat()) / 2, y + (height - ((z1 + z0) * s).toFloat()) / 2)
-        }
-    }
-}
-
 /** What a finger on the plan points at. */
 internal object FlatPick {
     /** Things of the storey at [p], nearest first: an opening, a wall, what stands there, then the room, then the terrace. [reach] in metres. */
@@ -175,6 +149,31 @@ internal object FlatPick {
             hypot(a.x + dx * t - p.x, a.z + dz * t - p.z)
         }
     }
+}
+
+/** Where a wall stops just short of another: a room that is not closed. */
+internal object WallGaps {
+    /** From an end of [wall] to what it ought to meet, for each end that does not. */
+    fun of(level: DrawnLevel, wall: DrawnWall): List<Pair<DrawnPoint, DrawnPoint>> {
+        val p = wall.polygon.ifEmpty { return emptyList() }
+        val u = Carry.along(wall)
+        val ux = u.x.toDouble(); val uz = ModelFrame.z(u.y.toDouble())
+        val mx = p.sumOf { it.x } / p.size; val mz = p.sumOf { it.z } / p.size
+        val half = p.maxOf { abs((it.x - mx) * ux + (it.z - mz) * uz) }
+        val others = level.walls.filter { it.id != wall.id && !it.low }.map { it.polygon }
+        return listOf(1.0, -1.0).mapNotNull { s ->
+            fun at(d: Double) = DrawnPoint(mx + ux * s * (half + d), mz + uz * s * (half + d))
+            if (others.any { FlatPick.away(at(0.0), it) < TOUCHES }) return@mapNotNull null
+            var d = STEP
+            while (d <= MOST && others.none { FlatPick.inside(at(d), it) }) d += STEP
+            if (d > MOST) null else at(0.0) to at(d)
+        }
+    }
+
+    private const val TOUCHES = 0.02
+    private const val STEP = 0.01
+    /** A wall that ends farther from the next one was meant to. */
+    private const val MOST = 0.8
 }
 
 /** What can be pulled on the plan: the engine's own handles, those that go somewhere over the floor. */

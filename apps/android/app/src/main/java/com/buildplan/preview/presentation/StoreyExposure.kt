@@ -57,6 +57,13 @@ internal class StoreyExposure {
         return true
     }
 
+    /** Exactly [off] is off the house from now on, whatever moved before. */
+    fun stand(off: Set<String>) {
+        runs.clear()
+        lifted = off
+        gone = off
+    }
+
     fun clear() {
         runs.clear()
         lifted = emptySet()

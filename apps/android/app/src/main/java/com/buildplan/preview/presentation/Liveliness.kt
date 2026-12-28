@@ -230,15 +230,15 @@ object AmbientOpenings {
 }
 
 /**
- * Where an object's renderables stand for a moment, about its own box: raised by [dy], pushed [slide] metres out from
+ * Where an object's renderables stand for a moment, about its own box: raised by [dy], carried by [dx] and [dz], pushed [slide] metres out from
  * the middle of the house, scaled, grown from its foot — and lit from within by [glow] (0 none … 1 full), the shimmer
  * of a thing just appearing.
  */
-data class Lift(val dy: Float = 0f, val scale: Float = 1f, val growY: Float = 1f, val slide: Float = 0f, val glow: Float = 0f) {
-    val atRest: Boolean get() = dy == 0f && scale == 1f && growY == 1f && slide == 0f && glow == 0f
+data class Lift(val dy: Float = 0f, val scale: Float = 1f, val growY: Float = 1f, val slide: Float = 0f, val glow: Float = 0f, val dx: Float = 0f, val dz: Float = 0f) {
+    val atRest: Boolean get() = dy == 0f && dx == 0f && dz == 0f && scale == 1f && growY == 1f && slide == 0f && glow == 0f
 
     /** Away from its place (not a touch's small swell or a fading glow): its edges wait until it arrives. */
-    val away: Boolean get() = dy != 0f || slide != 0f || growY < 0.999f || scale < 0.97f
+    val away: Boolean get() = dy != 0f || dx != 0f || dz != 0f || slide != 0f || growY < 0.999f || scale < 0.97f
 }
 
 /** How an object comes into view, or answers a touch. */
@@ -361,7 +361,7 @@ object ObjectLift {
             sx, 0f, 0f, 0f,
             0f, sy, 0f, 0f,
             0f, 0f, sx, 0f,
-            cx * (1f - sx) + outX * lift.slide, py * (1f - sy) + lift.dy, cz * (1f - sx) + outZ * lift.slide, 1f,
+            cx * (1f - sx) + outX * lift.slide + lift.dx, py * (1f - sy) + lift.dy, cz * (1f - sx) + outZ * lift.slide + lift.dz, 1f,
         )
     }
 

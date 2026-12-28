@@ -137,6 +137,12 @@ internal object StoreyCut {
     private const val TOP_STOREY_M = 2.7
     private val STANDS = setOf("wall", "opening", "door", "window", "stair", "slab", "room", com.buildplan.preview.presentation.AtticStory.STAIR)
 
+    /** What the walls of all storeys stand on, as high as one storey from [y]: the same picture for each of them. */
+    fun footprint(scene: ModelScene, y: Double): Bounds {
+        val b = scene.objects.filter { it.kind == "wall" && it.hasGeometry && it.levelId != null }.fold(Bounds.EMPTY) { all, o -> all.union(o.bounds) }.takeUnless { it.isEmpty } ?: scene.bounds
+        return Bounds(Vec3(b.min.x, y, b.min.z), Vec3(b.max.x, y + TOP_STOREY_M, b.max.z))
+    }
+
     /**
      * The roof over the storey, every storey above it, and what rises through its ceiling (a chimney, a gable's
      * frame). The storeys below stay: an open attic stands on its house, it does not float over the lawn.

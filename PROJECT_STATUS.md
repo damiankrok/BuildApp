@@ -12,6 +12,9 @@
 
 ## Current summary (read first)
 
+- **Android 1429**. Edycja z góry na prawdziwym domu zamiast osobnego rzutu: dach znika, kamera staje nad piętrem, a ścianę ciągnie się palcem w poprzek za dowolne miejsce. Metraże zmieniają się na podłodze, a przeszkoda zatrzymuje ścianę zamiast ją cofać.
+  [Z góry i audyt edycji](stage-reports/MARCOWKI_ANDROID_1429_Z_GORY.md).
+
 - **Android 1428**. Edycja domu na rzucie: ściany, okna i drzwi przesuwa się palcem, metraż pokoju można wpisać, ściankę narysować jednym ruchem. Lista zmian względem projektu oraz PDF i DXF do wysłania projektantowi.
   [Rzut i pliki dla projektanta](stage-reports/MARCOWKI_ANDROID_1428_RZUT.md).
 

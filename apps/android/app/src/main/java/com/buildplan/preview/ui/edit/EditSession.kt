@@ -23,7 +23,9 @@ import com.buildplan.preview.edit.EditorStatus
 import com.buildplan.preview.edit.HouseEditor
 import com.buildplan.preview.math.Vec3
 import com.buildplan.preview.scene.BundleVec3
+import com.buildplan.preview.presentation.LiveHouse
 import com.buildplan.preview.scene.ModelFrame
+import com.buildplan.preview.scene.ModelScene
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -113,6 +115,10 @@ internal class EditSession(
     private val onLocal: (Boolean) -> Unit = {},
     flat: Boolean = false,
     private val onFlat: (Boolean) -> Unit = {},
+    storey: String? = null,
+    /** The house on the screen, and the height a thing of it is cut at while a storey lies open. */
+    private val standing: () -> ModelScene? = { null },
+    private val cutOf: (String) -> Double? = { null },
 ) {
     var status by mutableStateOf(editor.status.value)
         private set
@@ -163,7 +169,7 @@ internal class EditSession(
     var working by mutableStateOf(false)
         private set
 
-    /** "Rzut": the house lies flat on the screen, a storey at a time, and is edited there. Remembered. */
+    /** "Z góry": a storey lies open under the camera and its walls are carried by hand. Remembered. */
     var flat by mutableStateOf(flat)
         private set
     /** The plans of the house as it stands; null until they have been asked for. */
@@ -175,8 +181,22 @@ internal class EditSession(
     /** The plans as the house was delivered. */
     var delivered by mutableStateOf<DrawnPlan?>(null)
         private set
-    /** The storey on the plan. */
-    var storey by mutableStateOf<String?>(null)
+    /** The storey that lies open. */
+    var storey by mutableStateOf(storey)
+        private set
+    /** What the finger makes of the open storey: drawn in place of the house until the house is so. */
+    var live by mutableStateOf<LiveHouse?>(null)
+        private set
+    /** Why it cannot go where the finger is; it stands at the last place where it could. */
+    var why by mutableStateOf<EditRefusal?>(null)
+        private set
+    /** The last change under this finger the engine agreed to. */
+    private var good: Edit? = null
+    /** "Zmień długość": the ends of the wall in hand can be taken. */
+    var ends by mutableStateOf(false)
+        private set
+    /** Everything there is to say of the thing in hand, not only what is changed most. */
+    var more by mutableStateOf(false)
         private set
     /** What is not as it was delivered, once asked for. */
     var changes by mutableStateOf<HouseChanges?>(null)
@@ -205,7 +225,8 @@ internal class EditSession(
     private var looking: Job? = null
     private var asking: Job? = null
     private var tuning: Job? = null
-    private var wish: Edit? = null
+    private class Wish(val edit: Edit, val carried: String?, val gone: Vec3)
+    private var wish: Wish? = null
     /** Answers to questions asked before this number are of no use any more. */
     private var epoch = 0
     private var touched: Offset? = null
@@ -259,6 +280,8 @@ internal class EditSession(
         chosen = null
         sheet = null
         pending = emptyMap()
+        ends = false
+        more = false
         forgetPull()
         word?.let(::say)
     }
@@ -268,6 +291,7 @@ internal class EditSession(
         looking?.cancel()
         forgetPull()
         pending = emptyMap()
+        if (ids.first() != chosen) { ends = false; more = false }
         chosen = ids.first()
         looking = scope.launch {
             if (!ready()) return@launch
@@ -302,6 +326,10 @@ internal class EditSession(
         hold = HandleHold(handle, numbers(of), sizes(of), reads(of), sight, eye, dp, from ?: handle.point, ring).also { h -> h.read = readings(h) }
         caught = emptyList()
         blocked = false
+        why = null
+        good = null
+        // While the change before is on its way what it made stays on the screen.
+        if (flat && !working) live = carriedBy(handle)?.let(::begun)
         return true
     }
 
@@ -310,13 +338,15 @@ internal class EditSession(
         val h = hold ?: return PullTick.NONE
         val before = h.places
         this.finger = finger
-        val changed = h.move(if (ms == null) finger - start else pace.step(finger - start, ms, h.near), magnet, fine = ms != null && pace.slow)
+        // From above the thing itself is under the finger and stays there; on the house a slow hand is given time to aim.
+        val slowly = ms != null && !flat
+        val changed = h.move(if (slowly) pace.step(finger - start, ms!!, h.near) else finger - start, magnet, fine = slowly && pace.slow)
         pulse++
         if (!changed) return PullTick.NONE
         h.read = readings(h)
         h.caught.let { if (it != caught) caught = it }
         val target = sheet?.target
-        if (target != null && !working) ask(Edit.set(target, h.values().json()))
+        if (target != null && !working) ask(h.values().let { v -> Edit.set(target, v.json()) }, h)
         return when {
             h.places.indices.any { h.places[it].snap >= 0 && h.places[it].snap != before[it].snap } -> PullTick.CAUGHT
             h.places.indices.any { h.places[it].limit != 0 && before[it].limit == 0 } -> PullTick.LIMIT
@@ -332,6 +362,10 @@ internal class EditSession(
         caught = emptyList()
         if (target == null) return forgetPull()
         if (!working && h.values().isEmpty()) return forgetPull()
+        // It stands where it could stand last, and there it stays.
+        val last = good
+        if (flat && blocked && last == null) { why?.let { say(EditWord.Refused(it, h.handle.key, typeOf(h))) }; return forgetPull() }
+        val stopped = flat && blocked
         settling = h
         riding = h
         val from = sheet
@@ -345,9 +379,29 @@ internal class EditSession(
                     if (settling === h) forgetPull()
                     return@withLock
                 }
-                change(h) { editor.apply(Edit.set(target, values.json())) }
+                val wanted = Edit.set(target, values.json())
+                val kept = last?.takeIf { flat && now === from }
+                change(h) {
+                    if (stopped && kept != null) editor.apply(kept)
+                    else editor.apply(wanted).let { if (it is EditOutcome.Refused && kept != null && kept != wanted) editor.apply(kept) else it }
+                }
             }
         }
+    }
+
+    /** What goes along when [handle] is pulled as a whole: the thing in hand; null when only a side of it goes. */
+    private fun carriedBy(handle: EditHandle): String? = sheet?.target?.takeIf { flat && FlatHandles.carrier(flatHandles)?.key == handle.key }
+
+    private fun begun(target: String): LiveHouse {
+        val level = plan?.levels?.firstOrNull { it.id == storey }
+        return LiveHouse.begun(standing(), target, level?.openings.orEmpty().filter { it.wallId == target }.map { it.id })
+    }
+
+    /** How far the thing in hand has gone from where the house has it; read with [pulse]. */
+    val gone: Vec3 get() {
+        val l = live ?: return Vec3.ZERO
+        if (blocked || l.carried == null) return l.gone
+        return hold?.let { it.point - it.from } ?: settling?.gone ?: l.gone
     }
 
     /** The handle [key] of the thing as it stands now, on the plan or on the house. */
@@ -396,25 +450,46 @@ internal class EditSession(
         wish = null
         lines = null
         ghost = null
+        live = null
+        good = null
+        why = null
         blocked = false
     }
 
     /** One question at a time, always the newest: what comes back late for an older one is drawn and overtaken. */
-    private fun ask(edit: Edit) {
-        wish = edit
+    private fun ask(edit: Edit, pull: HandleHold? = null) {
+        val carried = pull?.handle?.let(::carriedBy)
+        wish = Wish(edit, carried, if (carried == null) Vec3.ZERO else pull.gone)
         if (asking?.isActive == true) return
         asking = scope.launch {
             while (true) {
-                val e = wish ?: break
+                val w = wish ?: break
+                val e = w.edit
                 wish = null
                 val then = epoch
-                if (e.type == "SET" && e.values?.isEmpty() == true) { if (then == epoch) { lines = null; ghost = null; blocked = false }; continue }
-                val drawn = if (flat) editor.plan(e) else null
-                val lined = if (flat) null else editor.preview(e)?.let { p -> withContext(heavy) { PreviewLines.of(p) } }
+                if (e.type == "SET" && e.values?.isEmpty() == true) {
+                    lines = null; ghost = null; blocked = false; why = null; good = null
+                    live = w.carried?.let(::begun)
+                    continue
+                }
+                val open = storey
+                if (flat && open != null) {
+                    val p = editor.preview(e, open)
+                    val scene = standing()
+                    val cuts = p?.solids?.map { it.id }?.distinct()?.associateWith(cutOf).orEmpty()
+                    val made = p?.takeIf { it.refusal == null }?.let { withContext(heavy) { LiveHouse.of(scene, it, w.carried, w.gone, cuts::get) } }
+                    if (then != epoch) continue
+                    if (made != null) { live = made; ghost = p.plan; good = e; blocked = false; why = null }
+                    // A place it cannot go to: it stays where it was last, and the finger may go on past it.
+                    else if (p?.refusal != null && settling == null) {
+                        if (p.refusal.code == "NOTHING_CHANGED") { blocked = false; why = null } else { blocked = true; why = p.refusal }
+                    }
+                    pulse++
+                    continue
+                }
+                val made = editor.preview(e)?.let { p -> withContext(heavy) { PreviewLines.of(p) } }
                 if (then != epoch) continue
-                if (drawn != null) ghost = drawn
-                if (lined != null) lines = lined
-                val made = drawn ?: lined
+                if (made != null) lines = made
                 // Once the finger has lifted the house itself answers; a question left unanswered then is no refusal.
                 if (made != null) blocked = false else if (wish == null && !working && settling == null) blocked = true
             }
@@ -624,8 +699,20 @@ internal class EditSession(
         forgetPull()
         flat = on
         onFlat(on)
+        ends = false
+        more = false
         if (page is EditPage.Place) page = EditPage.Sheet
     }
+
+    /** The whole house, for a thing that is not on any open storey; what the owner likes better stays remembered. */
+    fun rise() {
+        if (!flat) return
+        forgetPull()
+        flat = false
+    }
+
+    fun showEnds(on: Boolean) { ends = on }
+    fun showMore(on: Boolean) { more = on; if (on) ends = false }
 
     fun show(storey: String) {
         this.storey = storey
@@ -704,6 +791,7 @@ internal class EditSession(
                 (done ?: told(s.notices))?.let(::say)
                 // A finger that took a handle meanwhile goes on over the new house.
                 hold?.let { h -> hold = sheet?.let { s2 -> mine(s2, h.handle.key)?.let { h.onto(it, numbers(s2), reads(s2)).also { n -> n.read = readings(n) } } } }
+                live = hold?.handle?.let(::carriedBy)?.let(::begun)
             }
             is EditOutcome.Refused -> {
                 if (pull != null && hold == null) refused = pull
@@ -714,7 +802,7 @@ internal class EditSession(
         }
         working = false
         if (settling === pull) settling = null
-        if (hold == null) clearLines() else { epoch++; lines = null; pulse++; hold?.let { h -> sheet?.let { ask(Edit.set(it.target, h.values().json())) } } }
+        if (hold == null) clearLines() else { epoch++; lines = null; pulse++; hold?.let { h -> sheet?.let { ask(Edit.set(it.target, h.values().json()), h) } } }
     }
 
     /** One line, however much went along: what surprises most. */
@@ -733,6 +821,8 @@ internal class EditSession(
         when {
             p is EditPage.Place && p.start != null -> page = p.copy(start = null)
             p != EditPage.Sheet -> page = EditPage.Sheet
+            ends -> ends = false
+            more -> more = false
             chosen != null -> choose(null)
             else -> return false
         }

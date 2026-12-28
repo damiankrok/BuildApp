@@ -126,6 +126,8 @@ internal object EditFrame {
     val sideWidth = 372.dp
     /** The glass with an element in hand, upright. */
     val height = 312.dp
+    /** The glass over an open storey: the thing in hand and what is changed most of it. */
+    val low = 200.dp
     const val MOST = 0.42f
 }
 
@@ -292,8 +294,11 @@ private fun SheetPage(session: EditSession, scene: ModelScene, ready: Boolean, o
             if (sheet != null && sheet.params.isEmpty() && sheet.additions.isNotEmpty()) {
                 val names = sheet.additions.map { additionWord(it).lowercase() }.joinToString(", ")
                 Text(stringResource(R.string.house_edit_only_add, names), Modifier.padding(horizontal = 18.dp, vertical = Space.s), color = glassMuted(), style = MaterialTheme.typography.bodyMedium)
+            } else if (sheet != null && session.flat) {
+                if (session.more || !QuickRow(session, sheet)) SheetRows(session, sheet, scene, Modifier.weight(1f, fill = false))
+                if (session.more) QuietButton(stringResource(R.string.house_edit_fewer), { session.showMore(false) }, Modifier.padding(start = 14.dp, top = Space.xs))
             } else if (sheet != null) {
-                if (session.modes.isNotEmpty() && !session.flat) GizmoModes(session)
+                if (session.modes.isNotEmpty()) GizmoModes(session)
                 SheetRows(session, sheet, scene, Modifier.weight(1f, fill = false))
             } else Text(stringResource(if (ready) R.string.house_edit_looking else R.string.house_edit_opening), Modifier.padding(horizontal = 18.dp, vertical = Space.m),
                 color = glassMuted(), style = MaterialTheme.typography.bodyMedium)
@@ -332,7 +337,7 @@ private fun Nothing(session: EditSession, scene: ModelScene, ready: Boolean) {
         Text(stringResource(R.string.house_edit_title), Modifier.padding(horizontal = 18.dp).semantics { heading() }, color = glassInk(), style = MaterialTheme.typography.titleMedium)
         Text(stringResource(if (ready) { if (session.flat) R.string.house_edit_hint_plan else R.string.house_edit_hint } else R.string.house_edit_opening), Modifier.padding(horizontal = 18.dp).semantics { liveRegion = LiveRegionMode.Polite },
             color = glassMuted(), style = MaterialTheme.typography.bodyMedium)
-        if (scene.levels.isNotEmpty()) {
+        if (scene.levels.isNotEmpty() && !session.flat) {
             val scroll = rememberScrollState()
             Row(Modifier.fillMaxWidth().padding(top = Space.s).fadeContentPastEnd(scroll).horizontalScroll(scroll).padding(horizontal = 14.dp),
                 horizontalArrangement = Arrangement.spacedBy(Space.s), verticalAlignment = Alignment.CenterVertically) {
@@ -568,7 +573,7 @@ private fun Word(text: String, modifier: Modifier = Modifier, action: String? = 
     }
 }
 
-/** On the plan every word stands over the glass. */
+/** Over an open storey every word stands over the glass. */
 private fun EditSession.near(): String? = if (flat) null else (said?.word as? EditWord.Refused)?.handle
 
 /** A line over the glass: what followed, what was taken away and the way back. It goes by itself. */
@@ -626,4 +631,4 @@ private const val WORD_MS = 4_200L
 private const val UNDO_MS = 6_500L
 
 /** The room a glass of [height] has with the fingers on it. */
-internal fun editHeight(window: Dp): Dp = minOf(EditFrame.height, window * EditFrame.MOST)
+internal fun editHeight(window: Dp, above: Boolean = false): Dp = minOf(if (above) EditFrame.low else EditFrame.height, window * EditFrame.MOST)

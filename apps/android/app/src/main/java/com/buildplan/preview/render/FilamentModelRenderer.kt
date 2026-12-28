@@ -716,6 +716,7 @@ class FilamentModelRenderer(
         val old = model ?: return next.drop()
         val change = next.change
         stages.undress()
+        dropLive()
         wallsNow = com.buildplan.preview.presentation.WallBricks.Frame.REST
         dropServices()
         for (e in overlaysNow) filamentScene.removeEntity(e)
@@ -851,7 +852,7 @@ class FilamentModelRenderer(
         }
         // Without its roof a house ends at the ceiling; while it is being built the gables wait for the roof whole.
         if (gablesOf !== scene) { gablesOf = scene; cutNow.clear(); lowNow = emptySet(); gables = scene.objects.filter { it.standing != null || it.storey != null } }
-        val storeyOnly = !state.isIsolating && (state.visibility == com.buildplan.preview.scene.VisibilityMode.GROUND_ONLY || state.visibility == com.buildplan.preview.scene.VisibilityMode.CUTAWAY)
+        val storeyOnly = !state.isIsolating && (state.visibility == com.buildplan.preview.scene.VisibilityMode.GROUND_ONLY || state.visibility == com.buildplan.preview.scene.VisibilityMode.CUTAWAY || state.cutaway && state.lowest)
         for (o in gables) {
             val roof = o.standing?.roofId
             val cut = when {
@@ -960,7 +961,7 @@ class FilamentModelRenderer(
         val entities = model ?: return overlaysNow
         val open = opennessNow.keys
         // v3.56.0: an object on its way into view draws no edges either — they were derived where it stands at rest
-        val away = open + liftedAway + bareNow
+        val away = open + liftedAway + bareNow + liveHides
         val overlays = entities.overlaysFor(visible, state.presentation, state.selectedObjectId, if (away.isEmpty()) visible else visible - away, bareNow, lowNow)
         if (overlays != overlaysNow) {
             for (e in overlaysNow - overlays) filamentScene.removeEntity(e)
@@ -1541,11 +1542,38 @@ class FilamentModelRenderer(
 
     private fun syncSurfaces() {
         val entities = model ?: return
-        val shown = visibleNow - bareNow
+        val shown = if (liveHides.isEmpty()) visibleNow - bareNow else visibleNow - bareNow - liveHides
         if (shown == shownNow) return
         for (id in shownNow - shown) entities.byId[id]?.surfaces?.forEach { filamentScene.removeEntity(it) }
         for (id in shown - shownNow) entities.byId[id]?.surfaces?.forEach { filamentScene.addEntity(it) }
         shownNow = shown
+    }
+
+    private val live = LiveSolids(engine, filamentScene)
+    private var liveHides: Set<String> = emptySet()
+
+    /**
+     * What the finger makes of the open storey ([house]; null: the house stands as it is), the thing in hand having gone
+     * [now]. Things that only move are moved by [setLifts]. Called after [setState]. True when a frame is needed.
+     */
+    internal fun setLive(house: com.buildplan.preview.presentation.LiveHouse?, now: com.buildplan.preview.math.Vec3): Boolean {
+        val entities = model ?: return false
+        val of = house?.takeIf { it.of === uploadedScene }
+        // A deck laid of boards is drawn with what only its own buffers hold: it waits for the house.
+        val changed = live.show(of, now, entities, wanted = { id -> entities.byId[id]?.pieceInstances?.isEmpty() != false })
+        val hides = of?.hidden?.filterTo(HashSet()) { entities.byId[it]?.pieceInstances?.isEmpty() == true }.orEmpty()
+        if (hides != liveHides) {
+            liveHides = hides
+            syncSurfaces()
+            currentState?.let { refreshOverlays(it, visibleNow); details?.sync(it, shownNow, liftedAway) }
+        }
+        return changed
+    }
+
+    /** Its solids are drawn with the materials of the model: they go first. */
+    private fun dropLive() {
+        live.clear()
+        liveHides = emptySet()
     }
 
     /** The look's own sun direction, and how far the wandering sun has turned it (`presentation.SunDrift`). */
@@ -1842,6 +1870,7 @@ class FilamentModelRenderer(
 
     private fun releaseModel() {
         forgetNext()
+        dropLive()
         wet.release()
         bursts.release()
         shownWet = -1f

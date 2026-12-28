@@ -20,7 +20,6 @@ import com.buildplan.preview.scene.BundleVec3
 import com.buildplan.preview.ui.edit.ChangeWords
 import com.buildplan.preview.ui.edit.FlatHandles
 import com.buildplan.preview.ui.edit.FlatPick
-import com.buildplan.preview.ui.edit.FlatView
 import com.buildplan.preview.ui.edit.Ink
 import com.buildplan.preview.ui.edit.PlanDxf
 import com.buildplan.preview.ui.edit.PlanLayer
@@ -49,6 +48,27 @@ class HousePlanTest {
     /** The model's z is the picture's −z. */
     private fun at(x: Double, z: Double) = Vec3(x, 0.0, -z)
 
+    @Test fun aWallPulledAnywhereGoesAcrossAndAWindowSlides() {
+        val right = Offset(1f, 0f); val up = Offset(0f, -1f)
+        fun of(p: Vec3, way: Offset, chosen: String? = null) = com.buildplan.preview.ui.edit.Carry.of(level, p, way, 0.3, chosen)
+        assertEquals("not chosen first", "across", of(at(4.0, 4.0), right))
+        assertEquals("not quite across", "across", of(at(4.1, 2.0), Offset(0.7f, 0.7f)))
+        assertNull("along a wall nobody chose the picture moves", of(at(4.0, 4.0), up))
+        assertEquals("the one in hand is always taken", "across", of(at(4.0, 4.0), up, "across"))
+        assertEquals("window", of(at(6.8, 0.1), right))
+        assertEquals("across the window it is its wall", "front", of(at(6.8, 0.1), up))
+        assertNull(of(at(7.0, 4.0), right))
+        assertEquals("a closet keeps a floor to touch", 0.2, com.buildplan.preview.ui.edit.Carry.reach(DrawnLevel("s", rooms = listOf(DrawnRoom("r", polygon = box(0.0, 0.6, 0.0, 3.0), at = DrawnPoint(0.3, 1.0)))), at(0.3, 1.0), 0.5), 1e-9)
+    }
+
+    @Test fun aWallThatStopsShortSaysSo() {
+        fun gaps(to: Double) = com.buildplan.preview.ui.edit.WallGaps.of(level, DrawnWall("new", "INTERIOR", box(4.05, to, 3.0, 3.1)).let { it }).map { (a, b) -> kotlin.math.hypot(a.x - b.x, a.z - b.z) }
+        assertTrue("both ends stand at a wall", com.buildplan.preview.ui.edit.WallGaps.of(level, level.walls[2]).isEmpty())
+        assertTrue("one that ends in the room was meant to", gaps(7.0).isEmpty())
+        val short = com.buildplan.preview.ui.edit.WallGaps.of(level, DrawnWall("new", "INTERIOR", box(5.0, 5.1, 0.6, 7.7))).single()
+        assertEquals(0.3, short.first.z - short.second.z, 0.011)
+    }
+
     @Test fun aFingerFindsTheSmallestThingFirst() {
         assertEquals(listOf("window", "front", "large"), FlatPick.at(level, at(6.5, 0.32), 0.3))
         assertEquals("a wall is found beside it", "across", FlatPick.at(level, at(4.2, 5.0), 0.3).first())
@@ -57,17 +77,6 @@ class HousePlanTest {
         assertEquals("front", FlatPick.wall(level, at(2.0, 0.5), 0.4))
         assertNull(FlatPick.wall(level, at(2.0, 4.0), 0.4))
         assertEquals("small", FlatPick.footing(level, at(2.0, 4.0)))
-    }
-
-    @Test fun thePlanFillsTheFreePlaceAndAFingerComesBackToWhereItPoints() {
-        val v = FlatView.fit(house(), 50f, 200f, 1000f, 1200f)
-        val a = v.at(DrawnPoint(0.0, 8.0)); val b = v.at(DrawnPoint(10.0, 0.0))
-        assertEquals(50f, a.x, 0.01f); assertEquals(1050f, b.x, 0.01f)
-        assertTrue("the front is at the foot", b.y > a.y)
-        assertEquals("in the middle", 800f, (a.y + b.y) / 2, 0.01f)
-        val near = v.moved(2f, Offset(-300f, 40f))
-        val p = near.on(near.at(3.2, -5.1), 1.5)
-        assertEquals(3.2, p.x, 1e-4); assertEquals(1.5, p.y, 0.0); assertEquals(-5.1, p.z, 1e-4)
     }
 
     @Test fun onlyWhatGoesOverTheFloorIsPulledOnThePlan() {

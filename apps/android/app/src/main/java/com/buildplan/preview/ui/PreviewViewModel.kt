@@ -266,10 +266,77 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         get() = prefs.getBoolean(GIZMO_KEY, true)
         set(on) = prefs.edit().putBoolean(GIZMO_KEY, on).apply()
 
-    /** The house is edited on its plan. */
+    /** The house is edited from above, a storey at a time. */
     internal var editFlat: Boolean
-        get() = prefs.getBoolean(FLAT_KEY, false)
+        get() = prefs.getBoolean(FLAT_KEY, true)
         set(on) = prefs.edit().putBoolean(FLAT_KEY, on).apply()
+
+    /** The storey that lies open while it is edited from above; null: the house is whole. */
+    private var above by mutableStateOf<String?>(null)
+    private var beforeAbove: OrbitPose? = null
+    /** The camera was moved by hand since it came to stand over the house. */
+    private var aboveMoved = false
+
+    /**
+     * The camera over the open storey [levelId], in what [insets] leave free; null: the roof and the storeys come back and
+     * so does the camera. The storeys lie over one another: from one to the next the picture stays where it is.
+     */
+    internal fun lookDown(levelId: String?, insets: ContentInsets, again: Boolean = false) {
+        val scene = scene ?: return
+        val now = System.currentTimeMillis()
+        val was = above
+        if (levelId == null) {
+            if (was == null) return
+            above = null
+            aimExposure(scene, null)
+            beforeAbove?.let { moveTo(it, now, com.buildplan.preview.presentation.StoreyExposure.DURATION_MS, onMotionClock = true) }
+            beforeAbove = null
+            return
+        }
+        val level = scene.levels.firstOrNull { it.id == levelId } ?: return
+        val from = poseAt(now)
+        if (was == null) { beforeAbove = from; aboveMoved = false; visitingRoomId = null; shownView = null }
+        above = levelId
+        if (was != levelId) aimExposure(scene, levelId)
+        if (again) aboveMoved = false
+        if (aboveMoved) {
+            val rise = level.elevation - (scene.levels.firstOrNull { it.id == was }?.elevation ?: level.elevation)
+            if (rise != 0.0) moveTo(from.copy(focus = from.focus + com.buildplan.preview.math.Vec3.UP * rise), now, ABOVE_STEP_MS)
+            return
+        }
+        moveTo(camera.overStorey(from, com.buildplan.preview.ui.StoreyCut.footprint(scene, level.elevation), ContentFrame.fitSpan(viewportWidthPx, viewportHeightPx, insets)), now,
+            if (was == null) com.buildplan.preview.presentation.StoreyExposure.DURATION_MS else ABOVE_STEP_MS, onMotionClock = true)
+    }
+
+    /** Fingers move the picture under the camera over the storey: never turned, never lost from sight. */
+    internal fun slideAbove(dx: Float, dy: Float, factor: Double, x: Float, y: Float) {
+        val scene = scene ?: return
+        if (above == null) return
+        aboveMoved = true
+        if (factor != 1.0) zoomAt(factor, x, y)
+        pan(dx.toDouble(), dy.toDouble())
+        val b = scene.bounds
+        val t = pose.target
+        val kept = com.buildplan.preview.math.Vec3(t.x.coerceIn(b.min.x, b.max.x), t.y, t.z.coerceIn(b.min.z, b.max.z))
+        pose = pose.copy(pan = pose.pan + (kept - t), distance = pose.distance.coerceIn(ABOVE_NEAREST_M, maxOf(b.radius * ABOVE_FARTHEST, ABOVE_NEAREST_M)))
+    }
+
+    /** The height [id] is cut at on the open storey, as the renderer cuts it; null: it stands whole. */
+    internal fun cutOf(id: String): Double? {
+        val scene = scene ?: return null
+        val o = scene.objectById(id) ?: return null
+        val level = above ?: return null
+        return (if (opensLowest(scene, level)) o.storey?.at else null) ?: o.standing?.takeIf { it.roofId in exposure.lifted }?.at
+    }
+
+    private fun opensLowest(scene: ModelScene, level: String): Boolean = scene.levels.size > 1 && level == scene.groundLevelId
+
+    /** The camera has come to stand over the open storey: from here on a finger works on it. */
+    internal val overStorey: Boolean get() = above != null && (statisticsFrame?.first ?: pose).pitchDeg > OrbitCamera.OVER_PITCH - 0.5
+
+    /** What the finger makes of the open storey, and how far the thing in hand has gone. */
+    internal fun liveHouse(): com.buildplan.preview.presentation.LiveHouse? = if (above == null) null else houseEdit?.session?.live?.takeIf { it.of === scene }
+    internal fun liveGone(): com.buildplan.preview.math.Vec3 = houseEdit?.session?.gone ?: com.buildplan.preview.math.Vec3.ZERO
 
     internal fun choosePlotSnap(on: Boolean) {
         plotSession?.chooseSnapping(on)
@@ -323,13 +390,14 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         // The handles are drawn with the very pose the renderer uses, for as long as the editor stands.
         statisticsFrame = poseAt(now) to contentInsets
         houseEditor.open(house)
-        houseEdit = com.buildplan.preview.ui.edit.HouseEdit(houseEditor, viewModelScope, this).also { if (target != null) it.session.choose(target) }
+        houseEdit = com.buildplan.preview.ui.edit.HouseEdit(houseEditor, viewModelScope, this, target).also { if (target != null) it.session.choose(target) }
         return true
     }
 
     internal fun endHouseEdit() {
         val visit = houseEdit ?: return
         houseEdit = null
+        lookDown(null, contentInsets)
         // Opened again at once, the engine stays.
         visit.session.close { if (!houseEditing) houseEditor.close() }
         releaseStatistics()
@@ -612,6 +680,8 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                 roofBuilds.clear()
                 forgetWalls()
                 exposure.clear()
+                above = null
+                beforeAbove = null
                 insetFlight = null
                 contentInsets = chromeInsets
                 visitingRoomId = null
@@ -759,6 +829,11 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         liftSeen = null
         liftViewer = null
         statisticsView = null
+        above?.let { level ->
+            // The new house stands open at the same storey, without a movement.
+            if (next.levels.none { it.id == level }) above = null
+            exposure.stand(if (above == null) emptySet() else StoreyCut.liftedOff(next, level))
+        }
         garden = swap.change.presentation.garden
         screen = ScreenState.Ready(next)
         swap.follow()
@@ -962,12 +1037,13 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     /** What is drawn while the statistics are open, or a storey is still on its way back; null: the viewer's own. */
     private fun statisticsViewer(model: ModelScene): ViewerState? {
         if (exposure.settle(motionClockMs)) statisticsView = null
-        if (!statisticsOpen && !exposure.running) return null
+        if (!statisticsOpen && above == null && !exposure.running) return null
         statisticsView?.takeIf { statisticsViewFor === viewer }?.let { return it }
         val base = statisticsBase(exposure.lifted.isNotEmpty())
         val next = if (exposure.gone.isEmpty()) base else {
             val own = base.visibleObjectIds(model)
-            base.copy(construction = own.filterTo(LinkedHashSet()) { it !in exposure.gone }, cutaway = base.construction == null)
+            base.copy(construction = own.filterTo(LinkedHashSet()) { it !in exposure.gone }, cutaway = base.construction == null,
+                lowest = above?.let { opensLowest(model, it) } == true)
         }
         statisticsViewFor = viewer
         statisticsView = next
@@ -1074,7 +1150,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         noteInteraction(nowMs)
         val from = poseAt(nowMs)
         if (statisticsOpen) statisticsManuallyFramed = true
-        val target = camera.zoom(camera.orbit(from, dYawDeg, dPitchDeg), factor)
+        val target = camera.zoom(if (above != null) from else camera.orbit(from, dYawDeg, dPitchDeg), factor)
         if (target.yawDeg != from.yawDeg || target.pitchDeg != from.pitchDeg) shownView = null
         moveTo(target, nowMs)
     }
@@ -1099,7 +1175,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
 
     private fun moveTo(target0: OrbitPose, nowMs: Long, durationMs: Long? = null, onMotionClock: Boolean = false) {
         // v3.56.0: the wide lens belongs to standing in a room; every other move is made with the camera's own
-        val target = if (visitingRoomId == null && target0.lensDeg != 0.0) target0.copy(lensDeg = 0.0) else target0
+        val target = if (visitingRoomId == null && above == null && target0.lensDeg != 0.0) target0.copy(lensDeg = 0.0) else target0
         gliding = false
         if (reducedMotion) {
             animation = null
@@ -1136,6 +1212,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     fun fitOrHome(nowMs: Long) {
         // "Dopasuj" from inside a room is the way out: the whole house, from home
         if (visitingRoomId != null) return leaveRoom(nowMs)
+        above?.let { return lookDown(it, contentInsets, again = true) }
         if (viewer.isIsolating) viewer = viewer.showAll()
         if (fittedHere && animation == null) {
             // Back to the whole house: every layer, from the home angle.
@@ -1790,7 +1867,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
             floorRuns.keys.retainAll { it in now || slabWaits && it in roofSlabIds }
             // the first frame of a house (no entrance) shows it standing; so does a house with animations off
             // … and a storey opened or closed for the statistics moves by its own rule ([StoreyExposure])
-            if (before != null && (isEntering || aliveOn) && !reducedMotion && !statisticsOpen && !exposure.running) {
+            if (before != null && (isEntering || aliveOn) && !reducedMotion && !statisticsOpen && above == null && !exposure.running) {
                 val middle = model.bounds.center
                 val e = com.buildplan.preview.presentation.Entrance
                 val run = entrance
@@ -1833,8 +1910,12 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                 }
             }
         }
-        if (lifts.isEmpty() && !exposure.running) return emptyMap()
+        val live = liveHouse()
+        if (lifts.isEmpty() && !exposure.running && live == null) return emptyMap()
         val out = HashMap<String, com.buildplan.preview.presentation.Lift>(lifts.size + exposure.moving.size)
+        if (live != null) liveGone().let { gone ->
+            for (id in live.moved.keys) live.place(id, gone).let { if (it != com.buildplan.preview.math.Vec3.ZERO) out[id] = com.buildplan.preview.presentation.Lift(dx = it.x.toFloat(), dy = it.y.toFloat(), dz = it.z.toFloat()) }
+        }
         val done = ArrayList<String>()
         for ((id, run) in lifts) {
             val lift = com.buildplan.preview.presentation.ObjectLift.at(run.kind, clock - run.startClock)
@@ -1937,7 +2018,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
      * turns the house all the way round instead.
      */
     fun swayStep(nowMs: Long, frameMs: Long): Boolean {
-        val held = aliveHeld || statisticsOpen || turntableOn || fingerDown || manipulating || gliding || animation != null || isEntering ||
+        val held = aliveHeld || statisticsOpen || above != null || turntableOn || fingerDown || manipulating || gliding || animation != null || isEntering ||
             viewer.selectedObjectId != null || viewer.isIsolating || nothingShown || visitingRoomId != null ||
             pose.projection != com.buildplan.preview.camera.Projection.PERSPECTIVE
         if (held) {
@@ -2075,11 +2156,11 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     internal fun roofRipple(): Float {
         manualRoof?.let { id ->
             val wave = crests.advance(motionClockMs)
-            if (!reducedMotion && !statisticsOpen && !isEntering && id in coveredRoofs && id !in roofBuilds &&
+            if (!reducedMotion && !statisticsOpen && above == null && !isEntering && id in coveredRoofs && id !in roofBuilds &&
                 wave != com.buildplan.preview.presentation.RoofRipple.REST) return wave
             manualRoof = null
         }
-        if (aliveHeld || isEntering || statisticsOpen || viewer.construction != null || viewer.isIsolating ||
+        if (aliveHeld || isEntering || statisticsOpen || above != null || viewer.construction != null || viewer.isIsolating ||
             viewer.visibility != VisibilityMode.ALL || !viewer.presentation.showsRoofCover || roofBuilds.isNotEmpty())
             return com.buildplan.preview.presentation.RoofRipple.REST
         return com.buildplan.preview.presentation.RoofRipple.progress(rippleClockMs)
@@ -2566,7 +2647,10 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         /** Drawn to lines, right angles and whole measures while the plot or the house is edited. */
         const val SNAP_KEY = "edit.snap"
         const val GIZMO_KEY = "edit.gizmo.local"
-        const val FLAT_KEY = "edit.flat"
+        const val FLAT_KEY = "edit.above"
+        private const val ABOVE_STEP_MS = 360L
+        private const val ABOVE_NEAREST_M = 9.0
+        private const val ABOVE_FARTHEST = 12.0
 
         /** The platform's own double-tap window. */
         const val DOUBLE_TAP_MS = 300L

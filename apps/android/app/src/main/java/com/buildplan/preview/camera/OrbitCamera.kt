@@ -249,6 +249,16 @@ class OrbitCamera(
         return clamp(distance, minDistance, maxDistance)
     }
 
+    /**
+     * Straight over [box], all but plumb so its walls still stand, through a long lens: from far up a wall's top and its
+     * foot are nearly one place. The front of the house is at the foot of the picture.
+     */
+    fun overStorey(pose: OrbitPose, box: Bounds, span: FitSpan): OrbitPose {
+        val long = OrbitCamera(sceneBounds, OVER_LENS)
+        return clamp(pose.copy(lensDeg = OVER_LENS, focus = box.center, pan = Vec3.ZERO, yawDeg = 0.0, pitchDeg = OVER_PITCH,
+            distance = long.distanceToFitBox(box, 0.0, OVER_PITCH, span, OVER_MARGIN), projection = Projection.PERSPECTIVE))
+    }
+
     /** Frame the whole of `bounds` by its box, in perspective, at the given angles (home, "Cały dom", "Dopasuj"). */
     fun frameBox(pose: OrbitPose, bounds: Bounds, yawDeg: Double, pitchDeg: Double, span: FitSpan, margin: Double = BOX_MARGIN): OrbitPose {
         if (bounds.isEmpty) return pose
@@ -382,6 +392,11 @@ class OrbitCamera(
          */
         const val MIN_PITCH = -10.0
         const val MAX_PITCH = 89.0
+
+        /** The camera over an open storey: how steep, through what lens, with what room round the walls. */
+        const val OVER_PITCH = 84.0
+        const val OVER_LENS = 24.0
+        private const val OVER_MARGIN = 1.1
 
         /** A three-quarter view that reads as a building rather than a facade. */
         const val HOME_YAW = 35.0

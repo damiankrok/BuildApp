@@ -187,7 +187,8 @@ fun Viewport(
             model.wavingDecks = canvas.modelRenderer.wavingDeckIds()
             model.waysLie = canvas.modelRenderer.waysLie
             val lifts: Map<String, com.buildplan.preview.presentation.Lift>
-            val lifted = model.liftsAt(nowMs, frameViewer).let { lifts = it; canvas.modelRenderer.setLifts(it) }
+            val lifted = model.liftsAt(nowMs, frameViewer).let { lifts = it; canvas.modelRenderer.setLifts(it) } or
+                canvas.modelRenderer.setLive(model.liveHouse(), model.liveGone())
             // v3.58.0: the pieces being laid — a deck's boards; v3.59.0: a roof's rafters, battens and tiles (as a wave)
             val assemblies = model.assembliesAt()
             val assembled = canvas.modelRenderer.setAssemblies(assemblies)

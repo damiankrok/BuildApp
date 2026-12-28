@@ -98,7 +98,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.buildplan.preview.R
-import com.buildplan.preview.ui.edit.EditPlanLayer
+import com.buildplan.preview.ui.edit.EditAbove
 import com.buildplan.preview.ui.edit.EditFrame
 import com.buildplan.preview.ui.edit.EditIcons
 import com.buildplan.preview.ui.edit.HouseEditor
@@ -533,7 +533,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
             // One place for the house, known before the panel is drawn: it never chases the panel's own height.
             // The editing glass changes with what is in hand; the house under the finger never does.
             houseEditing && sidePanel -> ContentInsets(left = (chromeLeft + 2 * margin + with(windowDensity) { EditFrame.sideWidth.toPx() }).roundToInt(), top = topInset, bottom = (chromeBottom + margin).roundToInt())
-            houseEditing -> rest.copy(bottom = (chromeBottom + margin + with(windowDensity) { editHeight(maxHeight).toPx() }).roundToInt())
+            houseEditing -> rest.copy(bottom = (chromeBottom + margin + with(windowDensity) { editHeight(maxHeight, model.houseEdit?.session?.flat == true).toPx() }).roundToInt())
             climateShown && !sidePanel -> rest.copy(bottom = maxOf(rest.bottom, chromeBottom +
                 with(windowDensity) { minOf(CLIMATE_FRAME, maxHeight * 0.45f).roundToPx() }))
             elementOpen -> elementInsets ?: rest
@@ -593,7 +593,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         // CINEMATIC has its vignette in the film itself; a second one would be blended over the window at every frame.
         ModelShades(vignette = !cinema)
         val roomNames = editedNames(model, scene, choices)
-        EditPlanLayer(model, roomNames)
+        EditAbove(model, scene, target, roomNames)
         if (editing) {
             if (model.gardenEditing) GardenEditor(model, scene, target) { editorHeight = it }
             else PlotEditor(model, scene, target) { editorHeight = it }
@@ -995,13 +995,13 @@ private fun editedNames(model: PreviewViewModel, scene: ModelScene, choices: com
 private fun HeaderCapsule(model: PreviewViewModel, onClimate: (() -> Unit)?, modifier: Modifier = Modifier) {
     GlassSurface(modifier = modifier, shape = RoundedCornerShape(Radius.pill), bright = LocalSceneBright.current, tint = Palette.GlassNight) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            // On the plan it is the plan that is brought back whole.
-            val desk = model.houseEdit?.takeIf { it.session.flat }?.desk
-            val fitLabel = stringResource(if (desk != null) R.string.costs_plan_fit else if (model.fittedHere) R.string.fit_home else R.string.tool_fit)
-            Box(Modifier.size(Sizes.touch).clearClick { if (desk != null) desk.fit() else model.fitOrHome(System.currentTimeMillis()) }
+            // Over an open storey there is one home: the storey, whole.
+            val above = model.houseEdit?.session?.flat == true
+            val fitLabel = stringResource(if (above) R.string.costs_plan_fit else if (model.fittedHere) R.string.fit_home else R.string.tool_fit)
+            Box(Modifier.size(Sizes.touch).clearClick { model.fitOrHome(System.currentTimeMillis()) }
                 .semantics { contentDescription = fitLabel }, contentAlignment = Alignment.Center) {
                 // Its two stages are seen, not only spoken: a frame fits, a house goes home (round D).
-                androidx.compose.animation.Crossfade(targetState = model.fittedHere && desk == null, animationSpec = LocalMotionPolicy.current.enter(), label = "fitGlyph") { home ->
+                androidx.compose.animation.Crossfade(targetState = model.fittedHere && !above, animationSpec = LocalMotionPolicy.current.enter(), label = "fitGlyph") { home ->
                     Icon(if (home) ShellIcons.house else ShellIcons.fit, contentDescription = null, tint = glassInk(), modifier = Modifier.size(Sizes.icon))
                 }
             }

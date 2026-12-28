@@ -60,8 +60,11 @@ interface HouseEditor {
     /** What can be put on the bare plot. */
     suspend fun additions(): List<String>
 
-    /** What [edit] would give, or null when it cannot be done or a newer question has overtaken it. */
-    suspend fun preview(edit: Edit): EditPreview?
+    /**
+     * What [edit] would give, or null when it cannot be done or a newer question has overtaken it. With a [storey] it is
+     * told for whoever looks at that storey from above, and so is a refusal.
+     */
+    suspend fun preview(edit: Edit, storey: String? = null): EditPreview?
 
     /**
      * Do it. Returns once the new house stands on the screen (the camera, the selection and the weather untouched),

@@ -43,6 +43,9 @@ internal object AtticStory {
     private const val RISES = 0.5
     private val BODY = setOf("wall", "wallPanel", "surfaceRegion", "linearSolid", "opening")
 
+    /** As much of [o] as stands under the height [h], closed on top. */
+    fun under(o: SceneObject, h: Double): SceneObject = Cut(o, h, null).inside()
+
     fun of(scene: ModelScene): ModelScene = ceiled(scene).let { house ->
         val at = storeyTop(house) ?: return@let house
         val kept = house.objects.filter { Visibility.isRoof(it) && it.hasGeometry && it.levelId == house.groundLevelId }.map { it.bounds }

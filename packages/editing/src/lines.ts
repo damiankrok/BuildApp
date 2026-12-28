@@ -4,6 +4,7 @@
  */
 import type { CompiledMesh, CompiledScene, GeometryPart, Triangle } from '@buildapp/geometry'
 import type { CanonicalBuildingModel } from '@buildapp/model'
+import type { EditMoved, EditSolid } from './protocol.js'
 
 /** Pieces too small and too many to tell anything about an edit in progress. */
 const LEFT_OUT: ReadonlySet<GeometryPart> = new Set<GeometryPart>(['TERRACE_COVER', 'ROOF_BATTEN', 'ROOF_RAFTER', 'ROOF_FLASHING', 'DOOR_HANDLE', 'WINDOW_HANDLE', 'RAILING_INFILL', 'ROOM_FLOOR', 'WALL_REVEAL', 'ROOF_REVEAL'])
@@ -135,4 +136,71 @@ export function featureLines(scene: CompiledScene, ids: ReadonlySet<string>, out
     }
   }
   return out
+}
+
+/** What is lifted off a storey seen from above: nothing of it is drawn there, whatever becomes of it. */
+const OVERHEAD: ReadonlySet<GeometryPart> = new Set<GeometryPart>(['ROOF', 'ROOF_PLANE', 'ROOF_REVEAL', 'ROOF_TRIM', 'ROOF_BATTEN', 'ROOF_RAFTER', 'ROOF_FLASHING', 'ROOFLIGHT_FRAME', 'ROOFLIGHT_GLASS'])
+
+const CORNERS = ['a', 'b', 'c'] as const
+
+/** How far an object has gone, when that is all that has happened to it. */
+function gone(was: readonly CompiledMesh[], now: readonly CompiledMesh[]): [number, number, number] | null {
+  if (was.length !== now.length) return null
+  let d: Triangle['a'] | null = null
+  for (let m = 0; m < now.length; m++) {
+    const a = was[m].triangles
+    const b = now[m].triangles
+    if (a.length !== b.length || was[m].part !== now[m].part || was[m].materialId !== now[m].materialId) return null
+    for (let i = 0; i < b.length; i++) for (const k of CORNERS) {
+      const p = a[i][k]
+      const r = b[i][k]
+      if (!d) d = { x: r.x - p.x, y: r.y - p.y, z: r.z - p.z }
+      else if (Math.abs(r.x - p.x - d.x) > 1e-4 || Math.abs(r.y - p.y - d.y) > 1e-4 || Math.abs(r.z - p.z - d.z) > 1e-4) return null
+    }
+  }
+  return d && [q(d.x), q(d.y), q(d.z)]
+}
+
+/**
+ * What an edit makes of one storey, for a viewer to show under a moving finger in place of its own: `moved` what only goes
+ * from its place, `solids` what comes out in another shape, `hidden` what those stand in for and what is no more.
+ */
+export function storeyDifference(before: CompiledScene, after: CompiledScene, d: SceneDifference, storey: string): { solids: EditSolid[]; moved: EditMoved[]; hidden: string[] } {
+  const ids = new Set([...d.changed, ...d.created, ...d.removed])
+  const of = (scene: CompiledScene): Map<string, CompiledMesh[]> => {
+    const out = new Map<string, CompiledMesh[]>()
+    for (const m of scene.meshes) {
+      if (!ids.has(m.objectId) || (m.levelId !== undefined && m.levelId !== storey)) continue
+      const own = out.get(m.objectId)
+      if (own) own.push(m)
+      else out.set(m.objectId, [m])
+    }
+    for (const [id, meshes] of out) if (meshes.some((m) => OVERHEAD.has(m.part))) out.delete(id)
+    return out
+  }
+  const old = of(before)
+  const solids: EditSolid[] = []
+  const moved: EditMoved[] = []
+  const now = of(after)
+  const hidden = [...old.keys()].filter((id) => !now.has(id))
+  for (const [id, meshes] of now) {
+    const was = old.get(id)
+    const by = was && gone(was, meshes)
+    if (by) {
+      if (by.some((v) => v !== 0)) moved.push({ id, by })
+      continue
+    }
+    if (was) hidden.push(id)
+    for (const m of meshes) {
+      const at = new Array<number>(m.triangles.length * 9)
+      let i = 0
+      for (const t of m.triangles) for (const k of CORNERS) {
+        at[i++] = q(t[k].x)
+        at[i++] = q(t[k].y)
+        at[i++] = q(t[k].z)
+      }
+      solids.push({ id, part: m.part, ...(m.materialId ? { material: m.materialId } : {}), at })
+    }
+  }
+  return { solids, moved, hidden }
 }

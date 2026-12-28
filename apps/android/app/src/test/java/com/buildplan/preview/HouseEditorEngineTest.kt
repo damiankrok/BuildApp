@@ -152,7 +152,20 @@ class HouseEditorEngineTest {
                     println("${entry.key}: ${plan.levels.size} storeys, not to be carried: $stuck")
                     val edit = carried ?: requireNotNull(grown(editor, stage.scene))
                     val ghost = editor.plan(edit)
+                    val old = stage.scene
+                    val on = plan.levels.firstOrNull { l -> l.walls.any { it.id == edit.target } }
+                    val seen = on?.let { requireNotNull(editor.preview(edit, it.id)) }
+                    val live = seen?.let { com.buildplan.preview.presentation.LiveHouse.of(old, it, null, com.buildplan.preview.math.Vec3.ZERO) { null } }
                     if (editor.apply(edit) !is EditOutcome.Done) return@withTimeout
+                    if (live != null) {
+                        assertEquals("${entry.key}: drawn from above as it is told", ghost?.levels, seen.plan?.levels)
+                        fun same(id: String, box: com.buildplan.preview.math.Bounds) = stage.scene.objectById(id)!!.bounds.let { b ->
+                            assertTrue("${entry.key} $id: $box, $b", (b.min - box.min).length < 0.005 && (b.max - box.max).length < 0.005)
+                        }
+                        for (id in live.moved.keys) old.objectById(id)!!.takeIf { it.hasGeometry }?.bounds?.let { b -> live.place(id, com.buildplan.preview.math.Vec3.ZERO).let { same(id, com.buildplan.preview.math.Bounds(b.min + it, b.max + it)) } }
+                        for (o in live.made) same(o.id, o.bounds)
+                        println("${entry.key}: ${live.moved.size} moved, ${live.made.size} made")
+                    }
                     val now = requireNotNull(editor.plan())
                     assertEquals("${entry.key}: the promise was kept", ghost?.levels?.map { l -> l.walls.map { it.polygon } }, now.levels.map { l -> l.walls.map { it.polygon } })
                     val delivered = requireNotNull(editor.plan(delivered = true))

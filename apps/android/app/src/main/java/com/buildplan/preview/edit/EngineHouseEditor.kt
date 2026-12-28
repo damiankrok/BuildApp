@@ -260,14 +260,14 @@ class EngineHouseEditor(
         ask("CHANGES")?.let { read(it, "changes", HouseChanges.serializer()) }
     }
 
-    private class Question(val edit: Edit) { val answer = CompletableDeferred<EditPreview?>() }
+    private class Question(val edit: Edit, val storey: String?) { val answer = CompletableDeferred<EditPreview?>() }
     /** The newest preview nobody has asked the engine yet. */
     private var next: Question? = null
     private var asking = false
 
-    override suspend fun preview(edit: Edit): EditPreview? = withContext(here) {
+    override suspend fun preview(edit: Edit, storey: String?): EditPreview? = withContext(here) {
         if ((shown.value as? EditorStatus.Ready)?.working != false) return@withContext null
-        val mine = Question(edit)
+        val mine = Question(edit, storey)
         overtake()
         next = mine
         if (!asking) scope.launch { askPreviews() }
@@ -281,7 +281,15 @@ class EngineHouseEditor(
             while (true) {
                 val question = next ?: break
                 next = null
-                question.answer.complete(ask("PREVIEW", mapOf("edit" to json(question.edit)))?.let { read(it, "preview", EditPreview.serializer()) })
+                val fields = listOfNotNull("edit" to json(question.edit), question.storey?.let { "solid" to JsonPrimitive(it) }).toMap()
+                val reply = ask("PREVIEW", fields, refused = question.storey != null)
+                question.answer.complete(when {
+                    reply == null -> null
+                    reply.refusal != null -> EditPreview(refusal = reply.refusal)
+                    // Thousands of numbers, many times a second: not on the thread that draws.
+                    question.storey != null -> withContext(Dispatchers.Default) { read(reply, "preview", EditPreview.serializer()) }
+                    else -> read(reply, "preview", EditPreview.serializer())
+                })
             }
         } finally {
             asking = false
@@ -294,8 +302,8 @@ class EngineHouseEditor(
         next = null
     }
 
-    /** One question to the engine, started again when it is not there; null when there is no answer or it says no. */
-    private suspend fun ask(op: String, fields: Map<String, JsonElement> = emptyMap()): EngineReply? {
+    /** One question to the engine, started again when it is not there; null when there is no answer or, unless [refused] matters, it says no. */
+    private suspend fun ask(op: String, fields: Map<String, JsonElement> = emptyMap(), refused: Boolean = false): EngineReply? {
         if (shown.value is EditorStatus.Opening) shown.first { it !is EditorStatus.Opening }
         val h = house ?: return null
         if (shown.value !is EditorStatus.Ready) return null
@@ -303,7 +311,7 @@ class EngineHouseEditor(
             if (house !== h) return null
             reconnect(h)
         } ?: return null
-        return try { link.ask(op, patience.askMs, fields) } catch (e: EngineGone) { null }?.takeIf { it.refusal == null }
+        return try { link.ask(op, patience.askMs, fields) } catch (e: EngineGone) { null }?.takeIf { refused || it.refusal == null }
     }
 
     // -----------------------------------------------------------------------

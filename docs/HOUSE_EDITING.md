@@ -164,10 +164,21 @@ The engine may add a code; it never uses one that is not in the file.
   number, and `checks`: what a designer has to look at. A check is a question, never a verdict on safety or law.
 - A room is edited like anything else (`room-sizes.ts`): `area`, `width`, `depth` and a `SIDE` handle on each side. They move
   walls, partitions before outside walls; no room beside is left under its own size or 1 m², whichever is less.
-- `ui/edit/EditPlanView.kt` draws the plan and turns a finger into the same edits the handles on the house make
-  (`FlatHandles`): it holds no rule of its own. `PlanMarks` is the one drawing for the screen, the sheets and the DXF.
+- `PlanMarks` is the one drawing for the sheets and the DXF. Since 1429 the plan is not a screen of its own.
 - `PlanSheets` (A4, to scale, plain shapes without Android) becomes the PDF; `PlanDxf` writes R12, one unit a metre, storeys
   beside each other. Both go out through the app's FileProvider only when the owner sends them.
+
+## From above (1429)
+
+- The house itself is edited from above: the roof and the storeys over the open one are off, the camera stands over it
+  (`OrbitCamera.overStorey`) and the plan's shapes serve only to find what is under the finger and to say areas.
+- `PREVIEW` with `solid` (a storey's id) answers without lines: `moved`, objects that only went from their place; `solids`,
+  meshes of those that come out in another shape; `hidden`, what the solids replace and what would be gone; and `plan`.
+  Moved and solids laid over the standing storey are the storey after `APPLY` (`from-above.test.ts`).
+- `LiveHouse` keeps the last answer. What goes with the thing in hand goes on with the finger until the next one; it is
+  valid only over the scene it was asked of and is dropped when the changed house takes its place. It is never saved.
+- `EditAbove` turns a finger into the same edits the handles make (`FlatHandles`, `Carry`): across a wall it is the wall,
+  along it an opening. A refusal leaves the thing at the last place the engine agreed to, and that is what is applied.
 
 ## Walls at an angle
 

@@ -114,13 +114,29 @@ data class EditState(
     val select: String? = null,
 )
 
-/** [lines]: x, y, z of both ends of each segment, model frame. [hidden]: objects the lines stand in for. */
+/** One mesh of an object as an edit would leave it: x, y, z of three corners a triangle, millimetres of the model's frame. */
+@Serializable
+class EditSolid(val id: String, val part: String, val material: String? = null, val at: IntArray = IntArray(0))
+
+/** An object that has only gone from its place, by so many millimetres of the model's frame. */
+@Serializable
+class EditMoved(val id: String, val by: List<Int> = emptyList())
+
+/**
+ * [lines]: x, y, z of both ends of each segment, model frame. [hidden]: objects the lines stand in for. Of a storey seen
+ * from above there are no lines: [moved], [solids] and [plan] say what becomes of it, [hidden] what the solids replace.
+ */
 @Serializable
 class EditPreview(
     val lines: List<Double> = emptyList(),
     val hidden: List<String> = emptyList(),
     val values: Map<String, JsonElement> = emptyMap(),
     val notices: List<EditNotice> = emptyList(),
+    val solids: List<EditSolid> = emptyList(),
+    val moved: List<EditMoved> = emptyList(),
+    val plan: DrawnPlan? = null,
+    /** It cannot be done, and why. Only of a storey seen from above. */
+    val refusal: EditRefusal? = null,
 )
 
 @Serializable

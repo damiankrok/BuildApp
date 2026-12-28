@@ -48,6 +48,8 @@ data class ViewerState(
      * the season's trimmings stay as round the whole house.
      */
     val cutaway: Boolean = false,
+    /** With [cutaway]: the lowest storey is the open one, and nothing of the house goes on over it. */
+    val lowest: Boolean = false,
 ) {
     /** The house is being built: its garden and outdoor lamps are not there yet. */
     val underConstruction: Boolean get() = construction != null && !cutaway

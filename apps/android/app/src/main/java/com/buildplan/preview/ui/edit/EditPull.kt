@@ -340,6 +340,12 @@ internal class HandleHold(
         return p
     }
 
+    /** How far the thing has gone by its values alone: no give past a limit in it. */
+    val gone: Vec3 get() = if (ring != null) Vec3.ZERO else ways.indices.fold(Vec3.ZERO) { p, i ->
+        val w = ways[i]
+        p + w.way * ((places[i].value - (base(w.param) ?: 0.0)) / w.axis.perMetre)
+    }
+
     /** The edge of the thing the handle speaks of, as far as it has been pulled. */
     val edge: Vec3 get() = if (ring != null) handle.point else handle.point + (point - from)
 

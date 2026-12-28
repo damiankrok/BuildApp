@@ -161,7 +161,7 @@ export type EditRequest = { id: number } & (
   /** `face:` before a wall's id: the whole side of the house it is in; refused where the wall is all of it. */
   | { op: 'INSPECT'; target: string }
   /** What the edit would give, drawn as lines; changes nothing and is cheap enough to ask for while a finger moves. */
-  | { op: 'PREVIEW'; edit: Edit }
+  | { op: 'PREVIEW'; edit: Edit; /** A storey seen from above: what changes on it comes as moves and solids, with the plan of the house, in place of lines. */ solid?: string }
   | { op: 'APPLY'; edit: Edit }
   | { op: 'UNDO' }
   | { op: 'REDO' }
@@ -175,11 +175,22 @@ export type EditRequest = { id: number } & (
   | { op: 'CHANGES' }
 )
 
+/** One mesh of an object as an edit would leave it, in millimetres of the model's frame: nine numbers a triangle. */
+export type EditSolid = {
+  id: string
+  part: string
+  material?: string
+  at: number[]
+}
+
+/** An object that has only gone from its place, turned and stretched by nothing: how far, in millimetres. */
+export type EditMoved = { id: string; by: [number, number, number] }
+
 export type EditReply = { id: number } & (
   | { ok: true; state: EditState }
   | { ok: true; sheet: EditSheet }
   /** `lines`: feature edges of what changes, as x,y,z,x,y,z … per segment. `values`: what was asked, after limits and snaps. */
-  | { ok: true; preview: { lines: number[]; hidden: string[]; values: Record<string, number | string | boolean | null>; notices: EditNotice[] } }
+  | { ok: true; preview: { lines: number[]; hidden: string[]; values: Record<string, number | string | boolean | null>; notices: EditNotice[]; solids?: EditSolid[]; moved?: EditMoved[]; plan?: EditPlan } }
   | { ok: true; additions: string[] }
   | { ok: true; plan: EditPlan }
   | { ok: true; changes: HouseChanges }

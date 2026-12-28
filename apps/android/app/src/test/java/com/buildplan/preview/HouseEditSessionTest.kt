@@ -53,9 +53,13 @@ internal class ScriptedEditor : HouseEditor {
     override fun close() { status.value = EditorStatus.Closed }
     override suspend fun inspect(target: String) = sheets[target]
     override suspend fun additions() = plot
-    override suspend fun preview(edit: Edit): EditPreview? {
-        asked += edit
+    /** Asked for whoever looks from above. */
+    val above = ArrayList<Edit>()
+    override suspend fun preview(edit: Edit, storey: String?): EditPreview? {
+        if (storey != null) above += edit else asked += edit
         previewGate?.await()
+        if (storey != null) return refuse(edit)?.let { EditPreview(refusal = it) } ?: EditPreview(plan = plan,
+            moved = listOfNotNull(edit.values?.get("push")?.let { com.buildplan.preview.edit.EditMoved(edit.target!!, listOf(0, 0, (it.jsonPrimitive.double * 1000).toInt())) }))
         if (refuse(edit) != null) return null
         return EditPreview(lines = lines, hidden = if (edit.type == "REMOVE") goes + edit.target!! else emptyList())
     }
@@ -127,7 +131,7 @@ class HouseEditSessionTest {
         return session
     }
 
-    @Test fun onThePlanAPullAsksForPlansAndTheHouseIsChangedOnce() {
+    @Test fun fromAboveAPullAsksForTheStoreyAndTheHouseIsChangedOnce() {
         lying()
         assertEquals("the first storey with something on it", "ground", session.storey)
         session.choose("room")
@@ -143,13 +147,71 @@ class HouseEditSessionTest {
         assertNull("the plan was read again after the change", engine.drawn.last())
     }
 
+    /** The wall of the owner's bathroom: it runs along x, and goes across, −0.1 … 1.75 m. A metre is a hundred pixels. */
+    private fun wallAbove(): Sight {
+        lying()
+        engine.sheets["partition"] = EditSheet("partition", "PARTITION", params = listOf(ScriptedEditor.length("length", 2.98), ScriptedEditor.length("push", 0.0, -0.1, 1.75)), handles = listOf(
+            EditHandle("push", "MOVE", BundleVec3(1.0, 2.5, 1.0), listOf(EditAxis("push", BundleVec3(z = 1.0), 1.0, -0.1, 1.75, 0.01))),
+            ScriptedEditor.side("start", "offsetStart"), ScriptedEditor.side("end", "offsetEnd")))
+        session.choose("partition")
+        return Sight { Offset((it.x * 100).toFloat(), (it.z * 100).toFloat()) }
+    }
+    private fun down(px: Float, ms: Long) = session.pull(at + Offset(0f, px), ms)
+
+    @Test fun aWallGoesWithTheFingerAcrossItself() {
+        val plan = wallAbove()
+        assertEquals("the wall itself is taken, not its end", "push", com.buildplan.preview.ui.edit.FlatHandles.carrier(session.handles)!!.key)
+        engine.previewGate = CompletableDeferred()
+        assertTrue(session.grab("push", at, plan, Vec3(0.0, 60.0, 0.0), 1f))
+        assertEquals("before the engine has said anything", "partition", session.live!!.carried)
+        // The picture's floor runs down as the model's z runs up.
+        for (i in 1..50) down(-i.toFloat(), i * 8L)
+        assertEquals("one to one, however slowly", -0.5, session.gone.z, 0.011)
+        assertEquals(session.gone.z, session.live!!.place("partition", session.gone).z, 1e-9)
+        engine.previewGate!!.complete(Unit)
+        assertEquals("answered, it stands where it stood", -0.5, session.live!!.place("partition", session.gone).z, 0.011)
+        session.letGo()
+        assertEquals(0.5, engine.done.single().values!!.getValue("push").jsonPrimitive.double, 0.011)
+        assertNull(session.live)
+    }
+
+    @Test fun whereItCannotGoTheWallWaitsAtTheLastGoodPlaceAndStaysThere() {
+        val plan = wallAbove()
+        // A door is in the way, from half a metre on to seventy centimetres.
+        engine.refuse = { e -> e.values?.get("push")?.jsonPrimitive?.double?.let { if (it > 0.505 && it < 0.695) EditRefusal("NO_ROOM", "door") else null } }
+        session.grab("push", at, plan, Vec3(0.0, 60.0, 0.0), 1f)
+        for (i in 1..60) down(-i.toFloat(), i * 8L)
+        assertTrue(session.blocked)
+        assertEquals("NO_ROOM", session.why!!.code)
+        assertEquals(-0.5, session.live!!.place("partition", session.gone).z, 0.011)
+        down(-90f, 600)
+        assertFalse("past the door it goes on", session.blocked)
+        assertEquals(-0.9, session.gone.z, 0.011)
+        down(-60f, 620)
+        assertTrue(session.blocked)
+        session.letGo()
+        assertEquals("the last place it could stand", 0.9, engine.done.single().values!!.getValue("push").jsonPrimitive.double, 0.011)
+        assertNull(session.said?.word as? EditWord.Refused)
+    }
+
+    @Test fun theEndsAndTheRestComeWhenAskedForAndGoWithTheThing() {
+        wallAbove()
+        session.showEnds(true)
+        assertTrue(session.back())
+        assertFalse(session.ends)
+        assertEquals("partition", session.chosen)
+        session.showMore(true)
+        session.choose("room")
+        assertFalse(session.more)
+    }
+
     @Test fun aWallIsDrawnWithOneStroke() {
         lying()
         session.offer()
         assertEquals(EditSession.ON_PLAN, (session.page as EditPage.Add).here)
         session.add("PARTITION")
         session.hover(EditSpot("room", Vec3(3.0, 0.0, 0.0)), Vec3(0.0, 0.0, 0.0))
-        assertEquals("ADD", engine.drawn.last()!!.type)
+        assertEquals("ADD", engine.above.last().type)
         session.draw(EditSpot("room", Vec3(0.0, 0.0, 0.0)), EditSpot("room", Vec3(3.0, 0.0, 0.0)))
         val e = engine.done.single()
         assertEquals(3.0, e.values!!.getValue("x2").jsonPrimitive.double, 1e-9)

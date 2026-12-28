@@ -81,7 +81,7 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun storeyNames(scene: ModelScene): Map<String, String> = scene.levels.associate { l -> l.id to (ElementWords.storey(l.label, l.index)?.let { storeyText(it) } ?: l.label) }
 
-/** At the head of the screen while the house is edited: the house or its plan, what has been changed, and on the plan its storeys. */
+/** At the head of the screen while the house is edited: the whole house or one storey of it from above, what has been changed, and from above the storeys. */
 @Composable
 internal fun BoxScope.EditBar(session: EditSession, scene: ModelScene, progress: () -> Float) {
     val motion = LocalMotionPolicy.current
@@ -93,7 +93,7 @@ internal fun BoxScope.EditBar(session: EditSession, scene: ModelScene, progress:
         Row(Modifier.padding(end = Sizes.touch * 2 + Space.m), horizontalArrangement = Arrangement.spacedBy(Space.s), verticalAlignment = Alignment.CenterVertically) {
             EditPane(session) {
                 Row(Modifier.selectableGroup()) {
-                    for ((flat, word) in listOf(false to R.string.house_edit_stands, true to R.string.house_edit_lies)) {
+                    for ((flat, word) in listOf(true to R.string.house_edit_lies, false to R.string.house_edit_stands)) {
                         val on = session.flat == flat
                         Box(Modifier.heightIn(min = Sizes.touch).clip(RoundedCornerShape(Radius.pill)).background(if (on) glassWash() else Color.Transparent)
                             .selectable(on, role = Role.RadioButton) { speak(Touch.SWITCH); session.lie(flat) }.padding(horizontal = Space.l), contentAlignment = Alignment.Center) {
@@ -119,7 +119,7 @@ internal fun BoxScope.EditBar(session: EditSession, scene: ModelScene, progress:
     }
 }
 
-/** Glass over the house; a plain dark pane over the plan, which is not behind the glass. */
+/** Glass over the house; a plain dark pane over what is drawn on the open storey, which is not behind the glass. */
 @Composable
 private fun EditPane(session: EditSession, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) =
     GlassSurface(modifier, shape = RoundedCornerShape(Radius.pill), tint = if (session.flat) Palette.GlassOpaque else Palette.GlassNight, liquid = !session.flat, bright = !session.flat && LocalSceneBright.current, content = content)

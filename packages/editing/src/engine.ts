@@ -15,7 +15,7 @@ import { compileBuilding, type CompiledScene } from '@buildapp/geometry'
 import { buildMobileSceneBundle, serializeBundle } from '@buildapp/mobile-scene'
 import { findObject, loadModel, OBJECT_COLLECTIONS, serializeModel, type CanonicalBuildingModel } from '@buildapp/model'
 import type { Refusal } from './editor.js'
-import { featureLines, sceneDifference, withoutPieces } from './lines.js'
+import { featureLines, sceneDifference, storeyDifference, withoutPieces } from './lines.js'
 import { objectOf } from './faces.js'
 import { changesOf } from './changes.js'
 import { planOf } from './plan-view.js'
@@ -98,7 +98,7 @@ export class HouseEditorEngine {
       case 'INSPECT':
         return { ok: true, sheet: this.sheet(request.target) }
       case 'PREVIEW':
-        return { ok: true, preview: this.preview(request.edit) }
+        return { ok: true, preview: this.preview(request.edit, request.solid) }
       case 'APPLY':
         return { ok: true, state: this.apply(request.edit) }
       case 'UNDO':
@@ -247,7 +247,7 @@ export class HouseEditorEngine {
     return this.full.scene
   }
 
-  private preview(asked: Edit): Extract<EditReply, { preview: unknown }>['preview'] {
+  private preview(asked: Edit, storey?: string): Extract<EditReply, { preview: unknown }>['preview'] {
     const model = this.model
     const { edit, notices } = this.within(asked)
     const r = performEdit(model, edit, this.nextSerial)
@@ -256,8 +256,11 @@ export class HouseEditorEngine {
     const after = compileBuilding(withoutPieces(r.model))
     const d = sceneDifference(before, after)
     return {
-      lines: featureLines(after, new Set([...d.changed, ...d.created])),
+      ...(storey === undefined
+        ? { lines: featureLines(after, new Set([...d.changed, ...d.created])) }
+        : { lines: [], plan: planOf(r.model) }),
       hidden: [...d.changed, ...d.removed],
+      ...(storey === undefined ? {} : storeyDifference(before, after, d, storey)),
       values: edit.type === 'SET' ? edit.values : edit.type === 'ADD' ? (edit.values ?? {}) : {},
       notices: [...notices, ...(r.notices ?? [])],
     }
