@@ -304,6 +304,10 @@
     <string name="house_edit_goes_title">Usunąć: %1$s?</string>
     <string name="house_edit_goes_too">Zniknie też: %1$s.</string>
     <string name="house_edit_goes_count">%1$s × %2$d</string>
+    <string name="house_edit_part_title">Usuń kawałek ściany</string>
+    <string name="house_edit_part_hint">Zniknie %1$s. Dotknij kolejnego kawałka, żeby go dołączyć, albo przeciągnij koniec.</string>
+    <string name="house_edit_part_whole">Całą ścianę</string>
+    <string name="house_edit_part_take">Usuń kawałek</string>
     <string name="house_edit_keep">Zostaw</string>
 
     <string name="house_edit_colour_other">Inny kolor</string>

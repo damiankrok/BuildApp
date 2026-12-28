@@ -56,6 +56,18 @@ export type EditSheet = {
   /** A side of the house (`face:…`) is no object of the scene: the objects it is made of, and its outline as closed loops. */
   parts?: string[]
   outline?: Vec3[][]
+  /** A partition as it runs on the plan, for taking away a part of it. */
+  run?: WallRun
+}
+
+/** `at(t) = start + along * t`, metres; `across` leads from its one face to the other. */
+export type WallRun = {
+  start: PlanPoint
+  along: PlanPoint
+  across: PlanPoint
+  length: number
+  /** What lies between the walls that meet it: the parts one thinks of, each to be taken away by itself. */
+  pieces: Array<{ from: number; to: number }>
 }
 
 export type Edit =
@@ -63,7 +75,8 @@ export type Edit =
   /** `at`: where the finger pointed; `host`: the object it pointed at. Missing values take the addition's defaults.
    *  A WALL or a PARTITION runs from `at` to `values.x2`, `values.z2` (the model's frame, metres), or `values.length` along the likeliest direction. */
   | { type: 'ADD'; what: string; host?: string; at: Vec3; values?: Record<string, number | string | boolean | null> }
-  | { type: 'REMOVE'; target: string }
+  /** `span`: only that part of a partition, metres from its start; a door it cuts through goes or stays whole. */
+  | { type: 'REMOVE'; target: string; span?: { from: number; to: number } }
   | { type: 'DUPLICATE'; target: string; at?: Vec3 }
   /** A wall gets a corner at `at`: from then on it is two walls that move apart from each other. */
   | { type: 'SPLIT'; target: string; at: Vec3 }

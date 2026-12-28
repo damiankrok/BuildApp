@@ -47,7 +47,7 @@ function run(model: CanonicalBuildingModel, edit: Edit): EditResult {
     case 'SET':
       return editor.set(model, edit.target, edit.values)
     case 'REMOVE':
-      return editor.remove?.(model, edit.target) ?? refuse('NOT_EDITABLE', edit.target)
+      return editor.remove?.(model, edit.target, edit.span) ?? refuse('NOT_EDITABLE', edit.target)
     case 'DUPLICATE':
       return editor.duplicate?.(model, edit.target, edit.at) ?? refuse('NOT_EDITABLE', edit.target)
     case 'SPLIT':

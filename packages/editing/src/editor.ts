@@ -21,7 +21,7 @@ export type KindEditor = {
   takes(model: CanonicalBuildingModel, id: string): boolean
   sheet(model: CanonicalBuildingModel, id: string): EditSheet | null
   set(model: CanonicalBuildingModel, id: string, values: Values): EditResult
-  remove?(model: CanonicalBuildingModel, id: string): EditResult
+  remove?(model: CanonicalBuildingModel, id: string, span?: { from: number; to: number }): EditResult
   duplicate?(model: CanonicalBuildingModel, id: string, at?: Vec3): EditResult
   split?(model: CanonicalBuildingModel, id: string, at: Vec3): EditResult
   mirror?(model: CanonicalBuildingModel, id: string): EditResult

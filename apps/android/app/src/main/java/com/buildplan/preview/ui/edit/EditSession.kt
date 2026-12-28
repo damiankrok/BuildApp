@@ -16,6 +16,7 @@ import com.buildplan.preview.edit.EditParam
 import com.buildplan.preview.edit.EditPreview
 import com.buildplan.preview.edit.EditRefusal
 import com.buildplan.preview.edit.EditSheet
+import com.buildplan.preview.edit.EditSpan
 import com.buildplan.preview.edit.EditState
 import com.buildplan.preview.edit.DrawnPlan
 import com.buildplan.preview.edit.HouseChanges
@@ -59,6 +60,9 @@ internal sealed interface EditPage {
 
     /** The element in hand holds others that would go with it. */
     data class Goes(val target: String, val others: List<String>) : EditPage
+
+    /** A wall that others divide: [part] of it goes, or all of it. */
+    data class Part(val target: String, val part: Stretch) : EditPage
 }
 
 /** One short line for the owner. */
@@ -230,6 +234,8 @@ internal class EditSession(
     /** Answers to questions asked before this number are of no use any more. */
     private var epoch = 0
     private var touched: Offset? = null
+    /** Where on the open storey the thing in hand was touched. */
+    private var pointed: Vec3? = null
     private var start = Offset.Zero
     private var pace = PullPace(1f)
     /** Where the finger that pulls is; read with [pulse]. */
@@ -250,9 +256,10 @@ internal class EditSession(
      * A touch on the house at [at], which may mean any of [ids], nearest first. The same spot again, within [near]
      * pixels, goes on to the next of them.
      */
-    fun touch(at: Offset, ids: List<String>, near: Float) {
+    fun touch(at: Offset, ids: List<String>, near: Float, spot: Vec3? = null) {
         settleTuning()
         page = EditPage.Sheet
+        pointed = spot
         val again = touched?.let { apart(it, at) <= near / 2 } == true
         touched = at
         if (ids.isEmpty()) {
@@ -267,6 +274,7 @@ internal class EditSession(
     /** [id] and nothing else, or what holds it when it cannot be edited itself. Null: nothing in hand. */
     fun choose(id: String?) {
         settleTuning()
+        pointed = null
         touched = null
         page = EditPage.Sheet
         if (id == null) drop(null) else look(listOf(id) + hostsOf(id))
@@ -617,7 +625,7 @@ internal class EditSession(
         else tune(can.values(listOf(w to EditNumbers.clean(value - reads(of)(p.param)))).json(), wait = false)
     }
     fun paint(key: String) { settleTuning(); page = EditPage.Colour(key) }
-    fun home() { page = EditPage.Sheet }
+    fun home() { if (page is EditPage.Part) clearLines(); page = EditPage.Sheet }
 
     // ----------------------------------------------------------------------------------------------- adding, taking away
 
@@ -749,6 +757,9 @@ internal class EditSession(
     fun remove(others: (List<String>) -> List<String> = { it }) {
         val target = chosen ?: return
         settleTuning()
+        val run = sheet?.takeIf { it.target == target }?.run
+        if (run != null && run.pieces.size > 1 && page !is EditPage.Part) return part(WallParts.first(run, pointed?.let { WallParts.along(run, it) }))
+        if (page is EditPage.Part) home()
         scope.launch {
             val goes = turn.withLock { editor.preview(Edit.remove(target)) }?.hidden.orEmpty().filter { it != target }.let(others)
             if (goes.isEmpty()) removeNow(target) else if (chosen == target) page = EditPage.Goes(target, goes)
@@ -759,6 +770,26 @@ internal class EditSession(
         page = EditPage.Sheet
         run(EditWord.Removed) { editor.apply(Edit.remove(target)) }
     }
+
+    /** [s] of the wall in hand is what would go: seen at once, the rooms on both sides with it. */
+    fun part(s: Stretch) {
+        val target = chosen ?: return
+        if ((page as? EditPage.Part)?.part == s) return
+        // A wall inside is seen from above only.
+        flat = true
+        said = null
+        page = EditPage.Part(target, s)
+        if (!working) ask(Edit.remove(target, s.span()))
+    }
+
+    fun removePart() {
+        val p = page as? EditPage.Part ?: return
+        // What was seen last stays on the screen until the house is so.
+        page = EditPage.Sheet
+        run(EditWord.Removed) { editor.apply(Edit.remove(p.target, p.part.span())) }
+    }
+
+    private fun Stretch.span() = EditSpan(EditNumbers.clean(from), EditNumbers.clean(to))
 
     fun undo() { settleTuning(); page = EditPage.Sheet; run { editor.undo() } }
     fun redo() { settleTuning(); page = EditPage.Sheet; run { editor.redo() } }
@@ -820,7 +851,7 @@ internal class EditSession(
         val p = page
         when {
             p is EditPage.Place && p.start != null -> page = p.copy(start = null)
-            p != EditPage.Sheet -> page = EditPage.Sheet
+            p != EditPage.Sheet -> home()
             ends -> ends = false
             more -> more = false
             chosen != null -> choose(null)

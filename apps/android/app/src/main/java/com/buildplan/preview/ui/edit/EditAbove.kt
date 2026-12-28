@@ -55,6 +55,7 @@ import com.buildplan.preview.edit.DrawnPoint
 import com.buildplan.preview.edit.DrawnRoom
 import com.buildplan.preview.edit.DrawnWall
 import com.buildplan.preview.edit.EditHandle
+import com.buildplan.preview.edit.EditRun
 import com.buildplan.preview.edit.EditorStatus
 import com.buildplan.preview.math.Vec3
 import com.buildplan.preview.scene.ModelFrame
@@ -213,10 +214,16 @@ private fun Storey(model: PreviewViewModel, scene: ModelScene, edit: HouseEdit, 
                     val reach = storey?.let { Carry.reach(it, at, WALL.toPx() / metre) } ?: 0.3
                     val near = storey?.let { Carry.reach(it, at, HELD.toPx() / metre) } ?: 0.3
                     val place = session.page as? EditPage.Place
+                    val part = session.page as? EditPage.Part
+                    val run = if (part == null) null else session.sheet?.takeIf { it.target == part.target }?.run
+                    /** The end of the part that is held: true the farther one. */
+                    val knob = if (part == null || run == null) null else listOf(false to part.part.from, true to part.part.to)
+                        .mapNotNull { (far, t) -> sight.at(at(WallParts.middle(run, t), high.of(part.target), Vec3.ZERO))?.let { far to apart(it, down.position) } }
+                        .filter { it.second <= KNOB.toPx() }.minByOrNull { it.second }?.first
                     val long = place != null && place.what in EditSession.LONG
-                    val end = if (place != null || !session.ends) null else ends(session, sight, high, OUT.toPx())
+                    val end = if (place != null || part != null || !session.ends) null else ends(session, sight, high, OUT.toPx())
                         .map { it.first to apart(it.second, down.position) }.filter { it.second <= HELD.toPx() }.minByOrNull { it.second }?.first
-                    val tape = if (place == null && end == null) taps.under(down.position, 40.dp.toPx()) else null
+                    val tape = if (place == null && part == null && end == null) taps.under(down.position, 40.dp.toPx()) else null
                     val sheetBefore = session.sheet
                     var held = false
                     var waiting: String? = null
@@ -261,7 +268,7 @@ private fun Storey(model: PreviewViewModel, scene: ModelScene, edit: HouseEdit, 
                         if (!moving && way.getDistance() > slop) {
                             moving = true
                             if (end != null) held = take(end)
-                            else if (place == null) {
+                            else if (place == null && part == null) {
                                 // A number is the thing's own: pulled, it takes the thing along.
                                 val things = storey?.let { FlatPick.at(it, low(down.position), reach) }.orEmpty()
                                 val thing = if (tape != null) session.chosen
@@ -280,6 +287,10 @@ private fun Storey(model: PreviewViewModel, scene: ModelScene, edit: HouseEdit, 
                             }
                         }
                         when {
+                            knob != null && run != null -> if (moving) (session.page as? EditPage.Part)?.let { p ->
+                                val next = WallParts.pulled(run, p.part, knob, WallParts.along(run, up(change.position)))
+                                if (next != p.part) { session.part(next); haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+                            }
                             held -> {
                                 val tick = session.pull(change.position, change.uptimeMillis)
                                 if (tick == PullTick.CAUGHT) { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); model.senses.touch(Touch.SNAP) }
@@ -303,11 +314,15 @@ private fun Storey(model: PreviewViewModel, scene: ModelScene, edit: HouseEdit, 
                                 long -> session.place(listOf(foot(change.position)))
                                 place != null -> opening(change.position).let { s -> session.place(listOfNotNull(s ?: low(change.position).takeIf { place.what != null && place.what !in EditSession.ON_PLAN }?.let { EditSpot(null, it) })) }
                                 moving -> Unit
+                                part != null -> if (run != null && WallParts.beside(run, at) <= near + run.across.let { hypot(it.x, it.z) } / 2) {
+                                    session.part(WallParts.touched(run, part.part, WallParts.along(run, at).coerceIn(0.0, run.length)))
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                } else Unit
                                 tape != null -> { session.type(tape); haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
                                 storey != null -> {
                                     // Walls are touched on their tops, the floor where it lies.
                                     val walls = FlatPick.at(storey, at, reach).filter { id -> storey.walls.any { it.id == id } || storey.openings.any { it.id == id } }
-                                    session.touch(down.position, (walls + FlatPick.at(storey, low(down.position), 0.0)).distinct(), 22.dp.toPx())
+                                    session.touch(down.position, (walls + FlatPick.at(storey, low(down.position), 0.0)).distinct(), 22.dp.toPx(), at)
                                 }
                             }
                             break
@@ -372,6 +387,7 @@ private fun Storey(model: PreviewViewModel, scene: ModelScene, edit: HouseEdit, 
                 taps.add(null, Rect(place, box))
             }
         }
+        (session.page as? EditPage.Part)?.let { p -> session.sheet?.takeIf { it.target == p.target }?.run?.let { part(it, p.part, tops.of(p.target), sight, measurer, taps) } }
         val hold = session.hold ?: session.settling
         val grab = if (busy || session.page != EditPage.Sheet) null else FlatHandles.carrier(session.handles)
         grab?.let { h -> arrows(h, sight, tops.of(EditPick.objectOf(session.chosen ?: "")), taps) }
@@ -462,6 +478,28 @@ private fun DrawScope.arrows(h: EditHandle, sight: Over, y: Double, taps: Tapes)
     }
     val room = 30.dp.toPx()
     taps.add(null, Rect(middle.x - room, middle.y - room, middle.x + room, middle.y + room))
+}
+
+/** The part of the wall that is to go, its length, and its two ends to be held. */
+private fun DrawScope.part(run: EditRun, s: Stretch, y: Double, sight: Over, measurer: TextMeasurer, taps: Tapes) {
+    val shape = path(WallParts.ground(run, s), y, Vec3.ZERO, sight) ?: return
+    drawPath(shape, BLOCKED, 0.72f)
+    drawPath(shape, Color.Black, 0.7f, Stroke(1.6.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))))
+    val a = sight.at(at(WallParts.middle(run, s.from), y, Vec3.ZERO)) ?: return
+    val b = sight.at(at(WallParts.middle(run, s.to), y, Vec3.ZERO)) ?: return
+    val text = measurer.measure(EditNumbers.say("LENGTH", s.length), TextStyle(color = Color.Black, fontFamily = MeasureFamily, fontSize = 14.sp, fontWeight = FontWeight.SemiBold), maxLines = 1)
+    val box = Size(text.size.width + 12.dp.toPx(), text.size.height + 4.dp.toPx())
+    val place = Offset((a.x + b.x - box.width) / 2, (a.y + b.y - box.height) / 2)
+    drawRoundRect(BLOCKED, place, box, CornerRadius(7.dp.toPx()))
+    drawText(text, topLeft = place + Offset(6.dp.toPx(), 2.dp.toPx()))
+    taps.add(null, Rect(place, box))
+    for (p in listOf(a, b)) {
+        drawCircle(Color.Black, 12.dp.toPx(), p, 0.5f)
+        drawCircle(Color.White, 10.dp.toPx(), p)
+        drawCircle(BLOCKED, 5.dp.toPx(), p)
+        val r = 14.dp.toPx()
+        taps.add(null, Rect(p.x - r, p.y - r, p.x + r, p.y + r))
+    }
 }
 
 private fun DrawScope.knob(p: Offset, taps: Tapes, h: EditHandle) {
@@ -564,6 +602,8 @@ private val SHARES = floatArrayOf(0.5f, 0.3f, 0.7f, 0.15f, 0.85f)
 /** How near a wall a finger may land: the one in hand is found from farther. */
 private val WALL = 16.dp
 private val HELD = 24.dp
+/** How near an end of the part that is to go a finger may land. */
+private val KNOB = 30.dp
 /** How far beyond its end a wall is held to make it longer. */
 private val OUT = 28.dp
 /** An opening is pointed at where a hand would: a metre over the floor. */

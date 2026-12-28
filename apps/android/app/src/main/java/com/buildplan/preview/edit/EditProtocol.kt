@@ -73,7 +73,16 @@ data class EditSheet(
     /** A side of the house is no object of the scene: what it is made of, and its outline as closed loops, model frame. */
     val parts: List<String> = emptyList(),
     val outline: List<List<BundleVec3>> = emptyList(),
+    /** A partition as it runs on the plan; null for everything else. */
+    val run: EditRun? = null,
 )
+
+/** A place [t] metres along it is `start + along * t`; [across] leads from its one face to the other. The model's x and z. */
+@Serializable
+data class EditRun(val start: DrawnPoint, val along: DrawnPoint, val across: DrawnPoint, val length: Double, /** What lies between the walls that meet it. */ val pieces: List<EditSpan> = emptyList())
+
+@Serializable
+data class EditSpan(val from: Double, val to: Double)
 
 /** One edit; [type] says which of the others it uses. Built by the companion's functions only. */
 @Serializable
@@ -84,12 +93,13 @@ data class Edit(
     val host: String? = null,
     val at: BundleVec3? = null,
     val values: Map<String, JsonElement>? = null,
+    val span: EditSpan? = null,
 ) {
     companion object {
         fun set(target: String, values: Map<String, JsonElement>) = Edit("SET", target = target, values = values)
         fun add(what: String, at: BundleVec3, host: String? = null, values: Map<String, JsonElement>? = null) =
             Edit("ADD", what = what, host = host, at = at, values = values)
-        fun remove(target: String) = Edit("REMOVE", target = target)
+        fun remove(target: String, span: EditSpan? = null) = Edit("REMOVE", target = target, span = span)
         fun duplicate(target: String, at: BundleVec3? = null) = Edit("DUPLICATE", target = target, at = at)
         fun split(target: String, at: BundleVec3) = Edit("SPLIT", target = target, at = at)
         fun mirror(target: String) = Edit("MIRROR", target = target)

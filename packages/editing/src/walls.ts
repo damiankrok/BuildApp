@@ -7,7 +7,7 @@ import { editSerial, freshId } from './ids.js'
 import { levelHeight, setLevelHeight } from './levels.js'
 import { lookIn, lookParams, materialWith, type Look } from './look.js'
 import { alongOf, dotOf, edgesMoved, lineOfWall, outOf, pointAt, tidy, type Line, type Run } from './plan.js'
-import type { EditHandle, EditParam, Vec3 } from './protocol.js'
+import type { EditHandle, EditParam, Vec3, WallRun } from './protocol.js'
 import { angleOf, canTurn, roomsWithout, turned } from './angled.js'
 import { clearAround, guided, guidesFor, wallBoxes } from './snapping.js'
 import {
@@ -432,6 +432,7 @@ export const WALLS: KindEditor = {
       handles: handles.filter((h) => h.axes.some((a) => a.max - a.min > 1e-9)).map((h) => ({ ...h, axes: h.axes.filter((a) => a.max - a.min > 1e-9) })),
       actions: [...(L > 2 * SHORTEST_WALL_M ? [{ code: 'SPLIT' } as const] : []), ...(removable(model, w) ? [{ code: 'REMOVE' } as const] : [])],
       additions: [],
+      ...(inside ? { run: runOf(model, w) } : {}),
     }
   },
 
@@ -494,9 +495,10 @@ export const WALLS: KindEditor = {
     return { ok: true, model: m, notices }
   },
 
-  remove(model, id) {
+  remove(model, id, span) {
     const w = wallOf(model, id)
     if (!w) return refusal('UNKNOWN_TARGET', id)
+    if (span) return partGone(model, w, span)
     if (!removable(model, w)) return refusal('HOLDS_OTHERS', id)
     const gone = wallGone(model, w)
     if (w.kind !== 'INTERIOR') return { ok: true, model: gone, notices: [] }
@@ -575,6 +577,91 @@ function dropLeaf<T extends { leaves?: { wallId: string; offset: number }[] }>(o
   return (leaves && leaves.length > 0 ? { ...rest, leaves } : rest) as T
 }
 
+// --- a part of it -----------------------------------------------------------------------------------------------------
+
+/** Less wall than this between two others is their joint, not a part of its own. */
+const PIECE_M = 0.2
+/** How near its face another wall has to come to meet it. */
+const MEETS_M = 0.06
+
+/** Where other walls of the storey meet [w], as stretches of it, in order. */
+function metBy(model: CanonicalBuildingModel, w: Wall): Array<[number, number]> {
+  const line = lineOfWall(w)
+  const L = lengthOf(w)
+  const out: Array<[number, number]> = []
+  for (const k of model.walls) {
+    if (k.id === w.id || k.levelId !== w.levelId) continue
+    const l = lineOfWall(k)
+    const corners = [k.start, k.end].flatMap((p) => [p, { x: p.x - l.n.x * k.thickness, z: p.z - l.n.z * k.thickness }])
+    const s = corners.map((p) => outOf(line, p))
+    if (Math.min(...s) > MEETS_M || Math.max(...s) < -w.thickness - MEETS_M || parallel(line, l)) continue
+    // only what of it lies at the wall: a wall aslant is long along it farther off
+    const near = corners.filter((_, i) => s[i] < MEETS_M + 1e-9 && s[i] > -w.thickness - MEETS_M - 1e-9)
+    const t = (near.length > 0 ? near : corners).map((p) => alongOf(line, p))
+    const lo = Math.max(0, Math.min(...t))
+    const hi = Math.min(L, Math.max(...t))
+    if (hi > lo) out.push([lo, hi])
+  }
+  return out.sort((a, b) => a[0] - b[0])
+}
+
+function runOf(model: CanonicalBuildingModel, w: Wall): WallRun {
+  const line = lineOfWall(w)
+  const L = lengthOf(w)
+  const pieces: WallRun['pieces'] = []
+  let from = 0
+  for (const [lo, hi] of [...metBy(model, w), [L, L] as [number, number]]) {
+    if (lo - from >= PIECE_M) pieces.push({ from: tidy(from), to: tidy(lo) })
+    from = Math.max(from, hi)
+  }
+  const flat = (p: Vec2): Vec2 => ({ x: tidy(p.x), z: tidy(p.z) })
+  return { start: flat(at(line, 0, 0)), along: { x: line.u.x, z: line.u.z }, across: { x: -line.n.x * w.thickness, z: -line.n.z * w.thickness }, length: tidy(L), pieces: pieces.length > 0 ? pieces : [{ from: 0, to: tidy(L) }] }
+}
+
+/** A part of a partition goes; what is left on each side of it is a partition of its own, the longer under the old id. */
+function partGone(model: CanonicalBuildingModel, w: Wall, span: { from: number; to: number }): EditResult {
+  if (w.kind !== 'INTERIOR') return refusal('NOT_EDITABLE', w.id)
+  const L = lengthOf(w)
+  let from = Math.max(0, Math.min(span.from, span.to))
+  let to = Math.min(L, Math.max(span.from, span.to))
+  if (!(to - from > 1e-6)) return refusal('OUT_OF_RANGE', w.id)
+  // a door is never cut: it goes with the part most of it is in
+  for (const o of model.openings) for (const l of [{ wallId: o.wallId, offset: o.offset }, ...(o.leaves ?? [])]) {
+    if (l.wallId !== w.id) continue
+    const [a, b] = [l.offset, l.offset + o.width]
+    const goes = (a + b) / 2 > from && (a + b) / 2 < to
+    if (goes) {
+      from = Math.min(from, a - SPLIT_CLEAR_M)
+      to = Math.max(to, b + SPLIT_CLEAR_M)
+    } else if (b <= (from + to) / 2) from = Math.max(from, b + SPLIT_CLEAR_M)
+    else if (a >= (from + to) / 2) to = Math.min(to, a - SPLIT_CLEAR_M)
+  }
+  if (from < SHORTEST_WALL_M) from = 0
+  if (to > L - SHORTEST_WALL_M) to = L
+  if (from === 0 && to === L) return WALLS.remove!(model, w.id)
+  if (to - from < 0.01) return refusal('NO_ROOM', w.id)
+  let m = model
+  let part = w.id
+  const laterStays = L - to > from
+  if (to < L) {
+    const r = cutInTwo(m, w, tidy(to), null, laterStays ? 'second' : 'first')
+    m = r.model
+    part = r.first
+  }
+  if (from > 0) {
+    const r = cutInTwo(m, wallOf(m, part) as Wall, tidy(from), null, 'first')
+    m = r.model
+    part = r.second
+  }
+  const middle = wallOf(m, part) as Wall
+  const rooms = roomsWithout(m, middle)
+  return {
+    ok: true,
+    model: { ...wallGone(m, middle), rooms: rooms.rooms },
+    notices: rooms.changed > 0 ? [{ code: 'ROOMS_CHANGED', count: rooms.changed }] : [],
+  }
+}
+
 // --- splitting --------------------------------------------------------------------------------------------------------
 
 /** How far from an opening a split may stand; the return wall the parts will need takes its thickness more. */
@@ -648,17 +735,17 @@ export function splitWall(model: CanonicalBuildingModel, id: string, where: Vec3
 }
 
 /** One wall as two in one line, the longer part under the old id. */
-function cutInTwo(model: CanonicalBuildingModel, w: Wall, cut: number, tag: string): { model: CanonicalBuildingModel; first: string; second: string } {
+function cutInTwo(model: CanonicalBuildingModel, w: Wall, cut: number, tag: string | null, keeps?: 'first' | 'second'): { model: CanonicalBuildingModel; first: string; second: string } {
   const L = lengthOf(w)
   const line = lineOfWall(w)
   const point = at(line, cut, 0)
-  const keepsFirst = cut >= L / 2
+  const keepsFirst = keeps ? keeps === 'first' : cut >= L / 2
   const other = freshId(model, 'wall')
   const firstId = keepsFirst ? w.id : other
   const secondId = keepsFirst ? other : w.id
   let m = ringsOpened(model, w.id)
   const base = m.walls.find((x) => x.id === w.id) as Wall
-  const tags = [...(base.tags ?? []), tag]
+  const tags = [...(base.tags ?? []), ...(tag === null ? [] : [tag])]
   // marks of earlier splits stay with the end they are at
   const stays = (part: 'first' | 'second'): string[] =>
     tags.filter((x) => {

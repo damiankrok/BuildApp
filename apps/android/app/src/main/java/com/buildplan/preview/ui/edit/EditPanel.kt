@@ -199,7 +199,7 @@ internal fun BoxScope.EditGlass(
     }
 }
 
-private enum class PageKind { PULL, SHEET, ADD, PLACE, KEYS, COLOUR, GOES, CHANGES }
+private enum class PageKind { PULL, SHEET, ADD, PLACE, KEYS, COLOUR, GOES, PART, CHANGES }
 
 @Composable
 private fun EditPages(session: EditSession, scene: ModelScene, ready: Boolean, names: Map<String, String>, onName: (String) -> Unit, onDone: () -> Unit, onAgain: () -> Unit, onMiddle: () -> Unit) {
@@ -212,6 +212,7 @@ private fun EditPages(session: EditSession, scene: ModelScene, ready: Boolean, n
         is EditPage.Keys -> PageKind.KEYS
         is EditPage.Colour -> PageKind.COLOUR
         is EditPage.Goes -> PageKind.GOES
+        is EditPage.Part -> PageKind.PART
         EditPage.Changes -> PageKind.CHANGES
     }
     AnimatedContent(
@@ -225,6 +226,7 @@ private fun EditPages(session: EditSession, scene: ModelScene, ready: Boolean, n
             p is EditPage.Keys -> KeysPage(session, p)
             p is EditPage.Colour -> ColourPage(session, p.param)
             p is EditPage.Goes -> GoesPage(session, p, scene)
+            p is EditPage.Part -> PartPage(session, p, onWhole = { session.remove { ids -> ids.filter { scene.objectById(it)?.kind !in HOLES && it !in session.hosts } } })
             p == EditPage.Changes -> ChangesPage(session, scene, names)
             else -> SheetPage(session, scene, ready, onName, onDone, onAgain)
         }
@@ -555,6 +557,21 @@ private fun GoesPage(session: EditSession, page: EditPage.Goes, scene: ModelScen
         Row(Modifier.fillMaxWidth().padding(top = Space.m), horizontalArrangement = Arrangement.spacedBy(Space.s, Alignment.End)) {
             QuietButton(stringResource(R.string.house_edit_keep), session::home)
             MainButton(stringResource(R.string.edit_actions_REMOVE), { session.removeNow(page.target) })
+        }
+    }
+}
+
+/** A wall that others divide: how much of it goes is shown on it, and said here. */
+@Composable
+private fun PartPage(session: EditSession, page: EditPage.Part, onWhole: () -> Unit) {
+    val why = session.why?.let { saidWord(EditWord.Refused(it, null)) }?.takeIf { session.blocked }
+    Column(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = Space.s)) {
+        PageHead(stringResource(R.string.house_edit_part_title), session::home)
+        Text(why ?: stringResource(R.string.house_edit_part_hint, EditNumbers.say("LENGTH", page.part.length)), Modifier.padding(horizontal = 18.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            color = if (why == null) glassMuted() else glassInk(), style = MaterialTheme.typography.bodyMedium)
+        Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = Space.m), horizontalArrangement = Arrangement.spacedBy(Space.s, Alignment.End)) {
+            QuietButton(stringResource(R.string.house_edit_part_whole), onWhole, Modifier.weight(1f, fill = false))
+            MainButton(stringResource(R.string.house_edit_part_take), { session.removePart() }, enabled = why == null)
         }
     }
 }
