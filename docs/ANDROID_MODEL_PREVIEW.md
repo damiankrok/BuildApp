@@ -601,9 +601,12 @@ different signing key on the same id would be a signature conflict rather than
 a second app. The two appear as separate apps, `BuildPlan Model Preview` being
 the new one.
 
-The manifest declares **one permission, `android.permission.INTERNET`**
-(BUILDAPP-03Y1, for the Analyzer): no storage, no location, no camera, no
-microphone, no network state, no network security config, no cleartext. The
+The manifest declares four permissions: `INTERNET` (BUILDAPP-03Y1, for the
+Analyzer and the weather), `ACCESS_COARSE_LOCATION` (1416, optional: the nearest
+weather station), `POST_NOTIFICATIONS` and `RECEIVE_BOOT_COMPLETED` (1433,
+reminders of inspections, asked for when the owner turns them on). No storage, no
+camera (pictures come through the phone's own camera app), no microphone, no
+network state, no network security config, no cleartext. The
 merged manifest in the built APK carries one more entry,
 `com.buildplan.preview.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`, which AndroidX
 adds automatically for targetSdk 33+; it is signature-level, scoped to the app's
@@ -738,8 +741,36 @@ diagnostics in the analyzer.
 
 ## The owner's data (1430)
 
-⋮ → **Dane i licencje**. A copy is one ZIP: `costs`, `progress`, `photos`, `edits`, `analyses`, the choices, and last
+⋮ → **Pomoc, dane i licencje**. A copy is one ZIP: `costs` (with the receipts), `progress`, `photos`, `edits`, `care`, `analyses`, the choices, and last
 `buildplan.json` with every file's length and SHA-256 (`kept/KeptData.kt`). The analyzer's address and token are never in it.
 A copy is read into `files/kept-incoming`, checked whole, and only after the owner's yes put in place at the next start,
 before anything reads the old data; an interrupted start goes on where it stopped. Android's own backup takes `costs`,
 `progress` and the choices to the cloud and everything of the owner's from phone to phone (`res/xml/backup_rules.xml`).
+
+## After the building: the report, receipts, warranties and inspections (1433)
+
+- **Receipts and warranties belong to a bill** (`costs/Cost.kt`: `receipts`, `warrantyUntil`). Pictures lie in
+  `files/costs/receipts/<house>/` (`costs/ReceiptStore.kt`), at most eight to a bill; one no bill names any more goes after a
+  week. An older book without either reads as before.
+- **The report** (`ui/CostReport.kt`) is laid out as sheets of ink like the plans for the designer: sums, shares, numbered
+  bills, receipts two to a page. The sum never stands alone on a page. It leaves the phone only by the owner's hand
+  („Zapisz w telefonie”, „Wyślij”).
+- **Inspections** (`care/CareBook.kt`): chimney, gas and heating every year, the building and its electrics every five, and
+  the owner's own. Nothing is counted before a first day is given. Warranties are read from the bills, never kept twice.
+- **Reminders** (`care/CareJob.kt`): a job every six hours, once by day (8–20), two weeks ahead and on the day, a month
+  before a warranty ends; each is said once. They need `POST_NOTIFICATIONS`, asked for only when the owner turns them on, and
+  `RECEIVE_BOOT_COMPLETED` so the job outlives a restart.
+- **First steps** (`ui/FirstSteps.kt`): five cards over the dock at the first opening, never in the way of the house; again
+  from ⋮ → „Pomoc, dane i licencje”.
+
+## The ground, the lawn and the far world (1433)
+
+- The plot is rough until the stage of the levelled ground (`BuildSite` rough mesh); the lawn is blades in a shell material
+  (`materials/blades.mat`, density from `Turf`), the mower drives `presentation/MowerRoute.kt` around plants and paving and
+  returns to its station. Both come only when the garden is paid for.
+- Waterfalls are strands that leave the ledges of `presentation/Cascades.kt` and break on the rock; `presentation/FarSights.kt`
+  places what stands far off. Both are baked into `assets/world/world.bin`; after a change bake it again
+  (`BAKE_WORLD=1 … --tests '*WorldStoreTest'`).
+- **The start**: the entrance waits (at most 6 s) until every material of the stages has been compiled by the driver
+  (`FilamentModelRenderer.warm`), a few milliseconds of each frame; without it the first launch after an install compiled
+  them in the frames that first drew them.

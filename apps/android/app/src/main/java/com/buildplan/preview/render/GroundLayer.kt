@@ -65,6 +65,7 @@ internal class GroundLayer(private val engine: Engine, private val scene: Scene,
     /** How much of the meadow stands, and with how much of its detail (1 all, less on a warm phone). */
     private var grass = -1f
     var detail = 1.0
+        set(value) { if (field != value) { field = value; height = Float.NaN } }
     private var round: Stand? = null
     private var makingRound: Later<Turf.Blades>? = null
     private var roundOf: PlantBed? = null

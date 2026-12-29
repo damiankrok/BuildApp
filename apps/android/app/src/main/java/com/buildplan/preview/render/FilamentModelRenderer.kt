@@ -107,6 +107,8 @@ class FilamentModelRenderer(
     private val cameraEntity: Int = EntityManager.get().create()
     private val camera: Camera = engine.createCamera(cameraEntity)
 
+    /** Materials whose programs nobody has asked for yet ([warm]). Stands above the first [loadMaterial]: that one fills it. */
+    private val uncompiled = ArrayList<Material>()
     private val opaqueMaterial: Material = loadMaterial("materials/technical.filamat")
     private val translucentMaterial: Material = loadMaterial("materials/translucent.filamat")
     /** v3.58.0: the opaque surface for meshes made of pieces (tiles, boards, slabs): each piece moves as one. */
@@ -139,6 +141,9 @@ class FilamentModelRenderer(
     private val plants = PlantLayer(engine, filamentScene, plantMaterial, lineMaterial)
     /** The ground of the plot: what the lawn and the building site are drawn from, and the grass that stands (1418). */
     private val turf = GroundLayer(engine, filamentScene, ::loadMaterial)
+
+    /** How much of the lawn's detail stands: less on a phone that saves its battery or runs warm. */
+    var lawnDetail: Double by turf::detail
     /** Rain on what is out of doors, and what the tiles' wave throws off a snowy or a wet roof (1416). */
     private val wet = WetSurfaces(engine, listOf(opaqueMaterial, piecesMaterial, gardenMaterial))
     private val bursts = RoofBurstRenderer(engine, filamentScene, ::loadMaterial)
@@ -341,8 +346,7 @@ class FilamentModelRenderer(
     // Ready before anything moves (1433)
     // -----------------------------------------------------------------------
 
-    /** Materials whose programs nobody has asked for yet, and how many of those asked for are still being made. */
-    private val uncompiled = ArrayList<Material>()
+    /** How many of the programs asked for are still being made. */
     private val compiling = java.util.concurrent.atomic.AtomicInteger()
     private var prepared = false
 

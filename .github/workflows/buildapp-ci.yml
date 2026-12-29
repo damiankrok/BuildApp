@@ -308,7 +308,8 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
       - name: The APK asks for the network and nothing else
-        # INTERNET is the one permission the Analyzer adds. The other line
+        # INTERNET is the one permission the Analyzer adds, the rough place is for
+        # the weather (1416), the two last for reminders (1433). The other line
         # AndroidX's core library adds by itself: a signature permission the
         # app defines for its own not-exported broadcast receivers, which
         # grants no access to anything on the phone.
@@ -317,7 +318,7 @@ jobs:
           for apk in apps/android/app/build/preview-apks/*.apk; do
             perms=$("$AAPT" dump permissions "$apk" | sed -nE "s/^uses-permission: name='([^']+)'.*/\1/p" | sort -u | tr '\n' ' ')
             echo "$(basename "$apk"): $perms"
-            [ "$perms" = "android.permission.INTERNET com.buildplan.preview.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION " ] || { echo "::error::unexpected permissions in $apk: $perms"; exit 1; }
+            [ "$perms" = "android.permission.ACCESS_COARSE_LOCATION android.permission.INTERNET android.permission.POST_NOTIFICATIONS android.permission.RECEIVE_BOOT_COMPLETED com.buildplan.preview.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION " ] || { echo "::error::unexpected permissions in $apk: $perms"; exit 1; }
           done
           echo "Analyzer service compiled in: '${ANALYZER_API_BASE_URL}'" >> "$GITHUB_STEP_SUMMARY"
       - name: Upload installable APKs

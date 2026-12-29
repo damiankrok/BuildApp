@@ -231,13 +231,14 @@ describe('the Android build ships exactly this bundle, and the fixture only in t
     expect([bundle, app]).toEqual([program, program])
   })
 
-  it('shares diagnostics through a non-exported FileProvider limited to the two cache folders it writes for sharing', () => {
+  it('shares diagnostics through a non-exported FileProvider limited to the three cache folders it writes for sharing', () => {
     const manifest = readFileSync(join(ANDROID, 'app/src/main/AndroidManifest.xml'), 'utf8')
     expect(manifest).toMatch(/androidx\.core\.content\.FileProvider"\s+android:authorities="\$\{applicationId\}\.diagnostics"\s+android:exported="false"/)
     const paths = readFileSync(join(ANDROID, 'app/src/main/res/xml/diagnostics_paths.xml'), 'utf8')
-    expect(paths.match(/<(cache|files|external|root)[-a-z]*-path|<(files|cache|external|root)-path/g)).toEqual(['<cache-path', '<cache-path'])
+    expect(paths.match(/<(cache|files|external|root)[-a-z]*-path|<(files|cache|external|root)-path/g)).toEqual(['<cache-path', '<cache-path', '<cache-path'])
     expect(paths).toMatch(/path="shared-diagnostics\/"/)
     expect(paths).toMatch(/path="shared-plans\/"/)
+    expect(paths).toMatch(/path="shared-reports\/"/)
   })
 
   it('runs the analyzer in a separate, non-exported process', () => {
