@@ -4,7 +4,6 @@
     <string name="add_house_title">Dodaj dom</string>
     <string name="add_house_sketch">Narysuj szkic</string>
     <string name="add_house_sketch_body">Obrysuj dom palcem, wstaw ściany, okna i drzwi, wybierz dach. Resztę zbuduje aplikacja.</string>
-    <string name="add_house_sketch_go_on">Wróć do szkicu</string>
     <string name="add_house_plan">Wczytaj rzut ze zdjęcia</string>
     <string name="add_house_plan_body">Zdjęcie albo zrzut ekranu rzutu parteru. Telefon odczyta ściany, a Ty poprawisz je przed budową.</string>
     <string name="add_house_link">Z linku do strony</string>

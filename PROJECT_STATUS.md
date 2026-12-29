@@ -12,6 +12,9 @@
 
 ## Current summary (read first)
 
+- **Android 1431**. Dom z samego szkicu albo ze zdjęcia rzutu parteru, z dachem do wyboru. W aplikacji jeden dom poglądowy. W edycji: rogi domu i okien ciągnięte osobno, obracanie ścian zewnętrznych, słupów i belek, pochylanie słupów, a dom zmienia się na żywo także w 3D.
+  [Szkic i rogi](stage-reports/MARCOWKI_ANDROID_1431_SZKIC_I_ROGI.md).
+
 - **Android 1430**. Z długiej ściany można usunąć tylko kawałek, np. przy jednym pomieszczeniu. Kopia wszystkich danych do jednego pliku i z powrotem, lista licencji. Pod sklep: Android 16, nowy silnik JavaScript (Node 26), osobne wydanie z własnym podpisem i bez narzędzi deweloperskich.
   [Kawałek ściany i kopia danych](stage-reports/MARCOWKI_ANDROID_1430_KAWALEK_SCIANY.md).
 

@@ -6,8 +6,12 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ImageDecoder
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.net.Uri
+import android.os.Build
 import android.util.Log
+import androidx.annotation.RequiresApi
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -33,6 +37,7 @@ import com.buildplan.preview.sketch.SketchPoint
 import com.buildplan.preview.sketch.SketchShapes
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import java.nio.ByteBuffer
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
@@ -185,14 +190,42 @@ class SketchViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun load(uri: Uri): Bitmap {
-        val source = ImageDecoder.createSource(getApplication<Application>().contentResolver, uri)
-        val drawn = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
-            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-            val most = maxOf(info.size.width, info.size.height)
-            if (most > LARGEST) decoder.setTargetSize((info.size.width.toLong() * LARGEST / most).toInt().coerceAtLeast(1), (info.size.height.toLong() * LARGEST / most).toInt().coerceAtLeast(1))
-        }
+        val drawn = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) decoded(uri) else decodedBefore28(uri)
         // a plan with a clear background is drawn on white paper
         return Bitmap.createBitmap(drawn.width, drawn.height, Bitmap.Config.ARGB_8888).also { Canvas(it).apply { drawColor(Color.WHITE); drawBitmap(drawn, 0f, 0f, null) } }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.P)
+    private fun decoded(uri: Uri): Bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(getApplication<Application>().contentResolver, uri)) { decoder, info, _ ->
+        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+        val (w, h) = fitted(info.size.width, info.size.height)
+        if (w != info.size.width || h != info.size.height) decoder.setTargetSize(w, h)
+    }
+
+    /** The same without the decoder Android 9 brought: brought down to size and turned upright here. */
+    private fun decodedBefore28(uri: Uri): Bitmap {
+        fun <T> read(use: (InputStream) -> T): T = getApplication<Application>().contentResolver.openInputStream(uri)?.use(use) ?: throw IOException("the picture cannot be opened")
+        val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        read { BitmapFactory.decodeStream(it, null, size) }
+        val most = maxOf(size.outWidth, size.outHeight)
+        if (most <= 0) throw IOException("not a picture")
+        var sample = 1
+        while (most / (sample * 2) >= LARGEST) sample *= 2
+        val rough = read { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) } ?: throw IOException("not a picture")
+        val (w, h) = fitted(rough.width, rough.height)
+        val turn = when (read { ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL) }) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+            ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+            ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+            else -> 0f
+        }
+        if (turn == 0f && w == rough.width && h == rough.height) return rough
+        return Bitmap.createBitmap(rough, 0, 0, rough.width, rough.height, Matrix().apply { postScale(w / rough.width.toFloat(), h / rough.height.toFloat()); postRotate(turn) }, true)
+    }
+
+    private fun fitted(w: Int, h: Int): Pair<Int, Int> {
+        val most = maxOf(w, h)
+        return if (most <= LARGEST) w to h else (w.toLong() * LARGEST / most).toInt().coerceAtLeast(1) to (h.toLong() * LARGEST / most).toInt().coerceAtLeast(1)
     }
 
     private fun keep(b: Bitmap, pixels: File) {
