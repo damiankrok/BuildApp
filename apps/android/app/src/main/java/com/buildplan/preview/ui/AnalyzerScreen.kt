@@ -1,5 +1,6 @@
 package com.buildplan.preview.ui
 
+import com.buildplan.preview.ui.edit.EditIcons
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
@@ -121,7 +122,7 @@ import kotlinx.coroutines.delay
  * model, benchmark or expected value anywhere here.
  */
 @Composable
-fun AnalyzerScreen(model: AnalyzerViewModel, onBack: () -> Unit, onOpenScene: (key: String) -> Unit, onOpenElement: (key: String, objectId: String) -> Unit = { key, _ -> onOpenScene(key) }) {
+fun AnalyzerScreen(model: AnalyzerViewModel, onSketch: () -> Unit, onPlan: () -> Unit, onBack: () -> Unit, onOpenScene: (key: String) -> Unit, onOpenElement: (key: String, objectId: String) -> Unit = { key, _ -> onOpenScene(key) }) {
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     // The task keeps clear of the status bar, the navigation bar, the cutout and the keyboard (cycle 3, P-03).
     Column(Modifier.fillMaxSize().background(Palette.Ground).safeDrawingPadding().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = Sizes.contentMax)) {
@@ -133,7 +134,7 @@ fun AnalyzerScreen(model: AnalyzerViewModel, onBack: () -> Unit, onOpenScene: (k
             // H1: the same head as the house list it is reached from — the app's logo by the task's name.
             AppLogo(Modifier.padding(end = Space.s).size(LOGO_SIZE))
             Text(
-                stringResource(R.string.analyzer_title),
+                stringResource(R.string.add_house_title),
                 style = MaterialTheme.typography.titleMedium,
                 color = Palette.Ink,
                 maxLines = 1,
@@ -149,18 +150,18 @@ fun AnalyzerScreen(model: AnalyzerViewModel, onBack: () -> Unit, onOpenScene: (k
                 .padding(bottom = Space.xxl),
             verticalArrangement = Arrangement.spacedBy(Space.m),
         ) {
+            // A drawing of one's own comes first; a page is the third way in (1431).
+            Way(EditIcons.pencil, R.string.add_house_sketch, R.string.add_house_sketch_body, onSketch)
+            Way(ShellIcons.page, R.string.add_house_plan, R.string.add_house_plan_body, onPlan)
+            SectionHeading(stringResource(R.string.add_house_link))
             if (!model.isConfigured) {
                 NotConfigured(model)
             } else {
                 val local = model.mode == AnalyzerMode.LOCAL
-                Text(
-                    stringResource(if (local) R.string.analyzer_mode_local else R.string.analyzer_mode_service),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = if (local) Palette.Accent else Palette.Ink,
-                )
                 Text(stringResource(if (local) R.string.analyzer_intro else R.string.analyzer_mode_service_body),
                     style = MaterialTheme.typography.bodyMedium, color = Palette.InkMuted)
                 LinkForm(model)
+                StatusText(stringResource(R.string.add_house_own_use))
                 model.notice?.let { StatusText(it, color = Palette.Ink) }
                 // A notice nothing waits on leaves by itself.
                 LaunchedEffect(model.notice) {
@@ -322,6 +323,20 @@ private fun PilotTokenRow(model: AnalyzerViewModel) {
 // The link and the job
 // ---------------------------------------------------------------------------
 
+/** One way to a house: what it is, and what the owner gives. */
+@Composable
+private fun Way(icon: androidx.compose.ui.graphics.vector.ImageVector, @StringRes title: Int, @StringRes body: Int, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(Radius.tile)
+    Row(Modifier.fillMaxWidth().background(Palette.Raised, shape).border(1.dp, Palette.Hairline, shape).clickable(role = Role.Button, onClick = onClick).padding(Space.l), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+        Icon(icon, null, tint = Palette.Accent, modifier = Modifier.size(28.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+            Text(stringResource(title), style = MaterialTheme.typography.titleMedium, color = Palette.Ink)
+            Text(stringResource(body), style = MaterialTheme.typography.bodyMedium, color = Palette.InkMuted)
+        }
+        Icon(ShellIcons.chevronRight, null, tint = Palette.InkMuted, modifier = Modifier.size(Sizes.icon))
+    }
+}
+
 @Composable
 private fun LinkForm(model: AnalyzerViewModel) {
     val clipboard = LocalClipboardManager.current
@@ -345,7 +360,7 @@ private fun LinkForm(model: AnalyzerViewModel) {
                     modifier = Modifier.heightIn(min = Sizes.touch),
                 ) { Text(stringResource(R.string.analyzer_paste), color = Palette.Ink, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
             },
-            placeholder = { Text("https://www.archon.pl/projekty-domow/…") },
+            placeholder = { Text("https://…") },
             singleLine = true,
             enabled = !model.runtimeBusy,
             isError = model.linkProblem != null,

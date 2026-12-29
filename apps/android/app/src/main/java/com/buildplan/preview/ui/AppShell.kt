@@ -1,5 +1,7 @@
 package com.buildplan.preview.ui
 
+import com.buildplan.preview.ui.sketch.SketchScreen
+import com.buildplan.preview.ui.sketch.SketchViewModel
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -109,6 +111,8 @@ fun AppShell(preview: PreviewViewModel, analyzer: AnalyzerViewModel, progress: P
             state = ShellState()
         }
     }
+    // "Wczytaj rzut ze zdjęcia": the sketch opens with the choice of a picture
+    var picking by rememberSaveable { mutableStateOf(false) }
     val openAnalyzer: () -> Unit = {
         analyzer.refreshDownloads()
         state = state.openAnalyzer()
@@ -117,8 +121,14 @@ fun AppShell(preview: PreviewViewModel, analyzer: AnalyzerViewModel, progress: P
     SensesEffect(preview.senses)
     CompositionLocalProvider(LocalMotionPolicy provides motion, LocalTouchSound provides preview.senses::touch) {
         when {
+            state.task == Task.SKETCH -> {
+                val sketch: SketchViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
+                SketchScreen(sketch, picking = picking, onPicking = { picking = false }, onBack = { state.back()?.let { state = it } }, onOpenHouse = { key -> analyzer.refreshDownloads(); openHouse(key) })
+            }
             state.analyzerOpen -> AnalyzerScreen(
                 model = analyzer,
+                onSketch = { state = state.openSketch() },
+                onPlan = { picking = true; state = state.openSketch() },
                 onBack = {
                     state.back()?.let { state = it }
                     preview.refreshScenes()

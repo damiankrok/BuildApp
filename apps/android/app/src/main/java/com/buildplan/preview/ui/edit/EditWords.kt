@@ -232,6 +232,8 @@ internal object EditWords {
     )
 
     val notices: Map<String, Int> = mapOf(
+        "ROOF_SIMPLIFIED" to R.string.edit_notices_ROOF_SIMPLIFIED,
+        "SKETCH_LEFT_OUT" to R.string.edit_notices_SKETCH_LEFT_OUT,
         "OPENINGS_MOVED" to R.string.edit_notices_OPENINGS_MOVED,
         "OPENINGS_REMOVED" to R.string.edit_notices_OPENINGS_REMOVED,
         "ROOF_FOLLOWED" to R.string.edit_notices_ROOF_FOLLOWED,

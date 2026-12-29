@@ -64,6 +64,12 @@ object AnalysisOrigin {
 
     /** Made on this phone by the embedded local analyzer (BUILDAPP-03Y2). */
     const val LOCAL = "LOCAL"
+
+    /** Drawn by the owner on this phone (1431). */
+    const val SKETCH = "SKETCH"
+
+    /** Drawn over a picture of a floor plan the owner chose (1431). */
+    const val PLAN = "PLAN"
 }
 
 /**
@@ -146,7 +152,7 @@ class DownloadedScenes(
     override fun catalog(): List<SceneEntry> = list().map {
         // The house's own title: the analyzer's selector label adds an English "(analysis)", and where
         // the model came from is said by the source line, in Polish.
-        SceneEntry(key = it.key, title = it.title.ifBlank { it.label }, subtitle = it.subtitle, source = SceneSourceKind.DOWNLOADED)
+        SceneEntry(key = it.key, title = it.title.ifBlank { it.label }, subtitle = it.subtitle, source = SceneSourceKind.DOWNLOADED, origin = it.origin)
     }
 
     /**
@@ -408,6 +414,7 @@ class DownloadedScenes(
             } catch (e: Exception) {
                 analyzedAt.take(10).ifBlank { "on an unknown date" }
             }
+            if (origin == AnalysisOrigin.SKETCH || origin == AnalysisOrigin.PLAN) return "Drawn on this phone $date"
             val where = if (origin == AnalysisOrigin.LOCAL) "Analysed on this phone" else "Analysed"
             return "$where $date · candidate ${candidateHash.take(KEY_HASH_CHARS)}"
         }

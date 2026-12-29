@@ -28,7 +28,6 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
-import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -189,16 +188,7 @@ class HouseEditorEngineTest {
 
     companion object {
         private fun sceneFile(name: String) = listOf("scenes", "app/scenes").map { File(it, name) }.firstOrNull { it.isFile } ?: File(name)
-        private val made = System.getenv("HOUSE_EDITOR_BUNDLE") == null
-        private val bundle: File = System.getenv("HOUSE_EDITOR_BUNDLE")?.let(::File) ?: File.createTempFile("house-editor", "").also { it.delete() }
-        private val ready: Boolean by lazy {
-            if (File(bundle, "main.mjs").isFile) return@lazy true
-            val script = listOf("../../house-editor/build.mjs", "../house-editor/build.mjs").map(::File).firstOrNull { it.isFile } ?: return@lazy false
-            try {
-                ProcessBuilder("node", script.path, "--out", bundle.path).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.to(File("/dev/null"))).start().waitFor(60, TimeUnit.SECONDS) &&
-                    File(bundle, "main.mjs").isFile
-            } catch (e: java.io.IOException) { false }
-        }
-        @JvmStatic @AfterClass fun clean() { if (made) bundle.deleteRecursively() }
+        private val bundle: File get() = EngineBundle.folder
+        private val ready: Boolean get() = EngineBundle.ready
     }
 }

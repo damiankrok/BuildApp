@@ -213,7 +213,7 @@ private fun NumberRow(session: EditSession, p: EditParam, name: String) {
 
 /** One tap is one step, given at the touch itself, so that one shorter than a frame counts; held down it goes on, quicker and quicker. At the limit it is faint, and a tap says what the limit is. */
 @Composable
-private fun StepButton(icon: ImageVector, label: String, free: Boolean, turn: Float = 0f, step: (Int) -> Unit) {
+internal fun StepButton(icon: ImageVector, label: String, free: Boolean, turn: Float = 0f, step: (Int) -> Unit) {
     val go by rememberUpdatedState(step)
     var down by remember { mutableStateOf(false) }
     LaunchedEffect(down) {

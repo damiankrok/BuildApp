@@ -327,7 +327,6 @@
     <string name="evidence_unknown">Status nieznany tej wersji aplikacji</string>
 
     <!-- Analiza linku (zadanie nad przestrzenią domu) -->
-    <string name="analyzer_title">Dodaj dom z linku</string>
     <string name="analyzer_back">Wróć</string>
     <string name="analyzer_mode_local">Analiza na tym telefonie</string>
     <string name="analyzer_mode_service">Analiza w usłudze</string>
@@ -383,7 +382,7 @@
     <string name="analyzer_keep">Zostaw</string>
     <string name="analyzer_delete_title">Usunąć ten dom z telefonu?</string>
 
-    <string name="analyzer_intro">Wklej link do projektu, np. z ARCHON. Telefon pobierze stronę i rysunki, a model 3D zbuduje lokalnie. Najlepiej działają rzuty z wymiarami i elewacje.</string>
+    <string name="analyzer_intro">Wklej link do strony projektu. Telefon pobierze stronę i rysunki, a model 3D zbuduje lokalnie. Najlepiej działają rzuty z wymiarami i elewacje.</string>
     <string name="analyzer_paste">Wklej</string>
     <string name="analyzer_clipboard_problem">Skopiuj jeden link https do strony projektu.</string>
     <string name="analyzer_settings">Ustawienia analizy</string>

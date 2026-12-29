@@ -17,9 +17,9 @@ enum class Sheet { MENU, STAGES, SOURCE, GALLERY, TOOLS, COSTS }
 
 /**
  * A task the owner leaves the house for, and comes back from to the same
- * house and the same camera. Today there is one: adding a house from a link.
+ * house and the same camera: adding a house, and drawing one.
  */
-enum class Task { ANALYZER }
+enum class Task { ANALYZER, SKETCH }
 
 /**
  * Where the owner is, as plain data (INTEGRATION-004A, house-first).
@@ -48,8 +48,12 @@ data class ShellState(
 
     fun openAnalyzer(): ShellState = ShellState(task = Task.ANALYZER)
 
+    /** Drawing a house (1431): one step on from adding one. */
+    fun openSketch(): ShellState = ShellState(task = Task.SKETCH)
+
     /** What back does here, or null when it leaves the app. */
     fun back(): ShellState? = when {
+        task == Task.SKETCH -> openAnalyzer()
         task != null -> ShellState()
         sheet != null -> copy(sheet = null)
         else -> null
@@ -80,6 +84,7 @@ data class ShellState(
             if (text.isNullOrBlank()) return null
             val (head, tail) = text.split(':', limit = 2).let { it[0].uppercase() to it.getOrNull(1)?.uppercase() }
             if (head == Task.ANALYZER.name) return ShellState().openAnalyzer()
+            if (head == Task.SKETCH.name) return ShellState().openSketch()
             val sheetName = when (head) {
                 HOUSE, "MODEL" -> tail
                 else -> head

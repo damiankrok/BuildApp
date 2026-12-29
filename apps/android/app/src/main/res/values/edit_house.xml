@@ -211,6 +211,8 @@
     <string name="edit_refusals_INTERNAL">Nie udało się. Dom został, jaki był.</string>
 
     <!-- notices: what went along -->
+    <string name="edit_notices_ROOF_SIMPLIFIED">Dach nad tym kształtem ułożyłem prościej.</string>
+    <string name="edit_notices_SKETCH_LEFT_OUT">Części szkicu nie dało się wstawić.</string>
     <string name="edit_notices_OPENINGS_MOVED">Okna i drzwi przesunęły się razem ze ścianą.</string>
     <string name="edit_notices_OPENINGS_REMOVED">Okna i drzwi, które się nie zmieściły, zniknęły.</string>
     <string name="edit_notices_ROOF_FOLLOWED">Dach dopasował się do ścian.</string>

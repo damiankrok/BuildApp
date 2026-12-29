@@ -55,6 +55,7 @@ import com.buildplan.preview.analyzer.AnalysisState
 import com.buildplan.preview.progress.ConstructionStageKey
 import com.buildplan.preview.scene.DownloadedSceneEntry
 import com.buildplan.preview.scene.SceneEntry
+import com.buildplan.preview.scene.AnalysisOrigin
 import com.buildplan.preview.scene.SceneSourceKind
 
 /**
@@ -146,7 +147,7 @@ internal fun HouseRows(preview: PreviewViewModel, analyzer: AnalyzerViewModel, o
                     when {
                         entry.showcase -> entry.subtitle
                         entry.isDevelopment -> stringResource(R.string.house_status_development)
-                        else -> stringResource(statusRes(entry.source, limited))
+                        else -> stringResource(statusRes(entry.source, limited, entry.origin))
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = glassMuted(),
@@ -346,13 +347,13 @@ fun SourceSheet(preview: PreviewViewModel, analyzer: AnalyzerViewModel, progress
                 outcomeBody(verdict)?.let { body -> Text(stringResource(body), style = MaterialTheme.typography.bodyMedium, color = Palette.Ink) }
             }
             AnalysisLine(analyzer, onAnalyze)
-            if (outcome != null || download != null || resultShown) {
+            if (outcome != null || download != null && download.sourceUrl.isNotBlank() || resultShown) {
                 var details by rememberSaveable { mutableStateOf(false) }
                 Column(Modifier.padding(top = Space.m)) {
                     Foldout(stringResource(R.string.analyzer_details), details, onToggle = { details = !details }) {
                         outcome?.let { PreviewOutcomeDetails(it) }
                         // N7-FIX-01: which analyzer made this model, from the record kept with it (VERSION_UNKNOWN when it has none)
-                        if (download != null) {
+                        if (download != null && download.sourceUrl.isNotBlank()) {
                             SectionHeading(stringResource(R.string.provenance_title))
                             RunProvenanceDetails(download.provenance)
                         }
@@ -433,11 +434,13 @@ private fun SourceStatus(entry: SceneEntry?, download: DownloadedSceneEntry?, re
                     // MARCOWKI-UI: the showcase in its own honest words; a gallery scene as working material
                     entry?.showcase == true -> entry.subtitle
                     entry?.isDevelopment == true -> stringResource(R.string.house_status_development)
-                    else -> stringResource(statusRes(source, limited))
+                    else -> stringResource(statusRes(source, limited, entry?.origin.orEmpty()))
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = Palette.Ink,
             )
+            // whose work the house was read from stays with it
+            download?.sourceUrl?.let(::pageOf)?.let { StatusText(stringResource(R.string.house_source_page, it)) }
             if (limited) {
                 val unresolved = pluralStringResource(R.plurals.count_unresolved, download.unresolvedCount, download.unresolvedCount)
                 Text(
@@ -463,9 +466,14 @@ private fun outcomeBody(verdict: ResultHeadline?): Int? = when (verdict) {
     ResultHeadline.READY, null -> null
 }
 
+/** The page a house was read from: its host, as people name it. Null: it was drawn here. */
+internal fun pageOf(url: String): String? = try { java.net.URI(url.trim()).host?.removePrefix("www.")?.takeIf { it.isNotBlank() } } catch (_: java.net.URISyntaxException) { null }
+
 /** A downloaded analysis's status words (the showcase and the gallery scenes say their own, above). */
-private fun statusRes(source: SceneSourceKind, limited: Boolean): Int = when {
+private fun statusRes(source: SceneSourceKind, limited: Boolean, origin: String): Int = when {
     source != SceneSourceKind.DOWNLOADED -> R.string.house_status_development
+    origin == AnalysisOrigin.SKETCH -> R.string.house_status_sketch
+    origin == AnalysisOrigin.PLAN -> R.string.house_status_plan
     limited -> R.string.house_status_limited
     else -> R.string.house_status_ready
 }
