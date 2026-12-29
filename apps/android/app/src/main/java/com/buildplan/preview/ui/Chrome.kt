@@ -104,7 +104,7 @@ fun InkButton(
 
 /**
  * A quiet action at the text margin — no outline, no indent: the
- * second-order ways on from a screen ("Co to znaczy?", "Dodaj dom z linku",
+ * second-order ways on from a screen ("Co to znaczy?", "Dodaj dom",
  * "Dane techniczne"). The whole row is a 48 dp target.
  */
 @Composable

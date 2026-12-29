@@ -8,6 +8,7 @@ import type { EditResult, KindEditor } from './editor.js'
 import { withSerial } from './ids.js'
 import { faceOf, objectOf } from './faces.js'
 import type { Edit } from './protocol.js'
+import { rejoined } from './joints.js'
 import { floorsClosed } from './rooms.js'
 import { ADDITIONS, EDITORS } from './registry.js'
 
@@ -67,8 +68,11 @@ function withoutSpareMaterials(model: CanonicalBuildingModel): CanonicalBuilding
 }
 
 export function performEdit(model: CanonicalBuildingModel, edit: Edit, serial: number): EditResult {
-  const made = withSerial(serial, () => run(model, edit))
-  if (!made.ok) return made
+  const done = withSerial(serial, () => run(model, edit))
+  if (!done.ok) return done
+  // a post joined to what changed is joined to it as it is now, where that can stand
+  const met = withSerial(serial, () => rejoined(model, done.model))
+  const made = met !== done.model && checked(model, { ...done, model: met }).ok ? { ...done, model: met } : done
   const closed = floorsClosed(model, made.model)
   // a floor that cannot be drawn is no reason to refuse the edit
   const result = closed !== made.model && checked(model, { ...made, model: closed }).ok ? { ...made, model: closed } : made

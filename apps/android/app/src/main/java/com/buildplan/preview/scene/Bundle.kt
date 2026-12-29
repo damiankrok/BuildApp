@@ -275,13 +275,19 @@ data class SceneRoomTableRowDto(
 )
 
 /**
- * MARCOWKI-UI: how the showcase scene is called on the phone ("Dom w marcówkach", honestly a demonstration model).
+ * How the showcase scene is called on the phone, honestly a demonstration model.
  * The index entry's own title and subtitle stay the scene's technical record, shown in the developer gallery.
  */
 @Serializable
 data class SceneShowcase(
     val title: String = "",
     val subtitle: String = "",
-    /** Variant C: the short name for the small house pill over the 3D ("Marcówki"); blank falls back to [title]. */
+    /** Variant C: the short name for the small house pill over the 3D; blank falls back to [title]. */
     val short: String = "",
+    /** What the same house was kept under before it was renamed; absent when it never was. */
+    val formerly: SceneFormerly? = null,
 )
+
+/** The SHA-256 of the scene key and of the house id a shipped house had before. */
+@Serializable
+data class SceneFormerly(val key: String = "", val house: String = "")

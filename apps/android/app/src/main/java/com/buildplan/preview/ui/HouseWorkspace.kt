@@ -117,7 +117,7 @@ import kotlin.math.roundToInt
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HouseWorkspace(
+internal fun HouseWorkspace(
     model: PreviewViewModel,
     progress: ProgressViewModel,
     costs: CostsViewModel,
@@ -129,10 +129,11 @@ fun HouseWorkspace(
     onCloseSheet: () -> Unit,
     onOpenHouse: (String) -> Unit,
     onAnalyze: () -> Unit,
+    adding: AddHouseActions,
 ) {
     // v3.56.0: the owner's names for this house's rooms are the rooms' names everywhere the workspace names them
     androidx.compose.runtime.CompositionLocalProvider(LocalOwnerNames provides model.roomNames) {
-        HouseWorkspaceContent(model, progress, costs, analyzer, sheet, readyKey, onOpenSheet, onCloseSheet, onOpenHouse, onAnalyze)
+        HouseWorkspaceContent(model, progress, costs, analyzer, sheet, readyKey, onOpenSheet, onCloseSheet, onOpenHouse, onAnalyze, adding)
     }
 }
 
@@ -148,6 +149,7 @@ private fun HouseWorkspaceContent(
     onCloseSheet: () -> Unit,
     onOpenHouse: (String) -> Unit,
     onAnalyze: () -> Unit,
+    adding: AddHouseActions,
 ) {
     // A model kept with limitations is said once per house per process, on the status pill; after that the
     // fact stays in the menu and on the source sheet (cycle 1, P1-2).
@@ -182,7 +184,7 @@ private fun HouseWorkspaceContent(
     }
     val housePhotos = remember(photos, model.scene, costs.choices, photoActions) { model.scene?.let { HousePhotos(photos, it, costs.choices, photoActions) } }
     val context = Context(
-        model, progress, analyzer, readyKey, onOpenSheet, onOpenHouse, onAnalyze,
+        model, progress, analyzer, readyKey, onOpenSheet, onOpenHouse, adding,
         limitedSeen = limitedSeen.split('\n').filter { it.isNotEmpty() }.toSet(),
         onLimitedSeen = { key -> limitedSeen = (limitedSeen.split('\n').filter { it.isNotEmpty() } + key).distinct().joinToString("\n") },
         costs = costs,
@@ -191,9 +193,9 @@ private fun HouseWorkspaceContent(
         onOpenCostList = ::openCosts,
         houseAsked = houseAsked,
         onHouseShown = { houseAsked = null },
-        onAddCost = {
-            costCard.growFromMenu()
-            costs.startNew()
+        onAddCost = { preset, from ->
+            if (from != null) costCard.origin = from else costCard.growFromMenu()
+            costs.startNew(preset)
             // The "+" glass is the card from this frame on: it must not shrink back beside it.
             if (costs.draft != null) costCard.alive = true
         },
@@ -249,9 +251,10 @@ private fun HouseWorkspaceContent(
         // waits for the house and its own list.
         Sheet.MENU -> if (model.screen is ScreenState.Failed) HouseMenuSheet(
             model, analyzer, onDismiss = onCloseSheet, onPick = { onOpenHouse(it.key) },
-            onAnalyze = onAnalyze, onOpenSheet = onOpenSheet,
+            onOpenSheet = onOpenSheet,
             costsSummary = costsSummary(costs, costsShown),
         )
+        Sheet.ADD -> if (model.screen is ScreenState.Failed) AddHouseSheet(analyzer, adding, onDismiss = onCloseSheet)
         Sheet.SOURCE -> SourceSheet(model, analyzer, progress, onDismiss = onCloseSheet, onAnalyze = onAnalyze)
         Sheet.GALLERY -> DevelopmentGallerySheet(model, onDismiss = onCloseSheet, onPick = { onOpenHouse(it.key) })
     }
@@ -272,7 +275,7 @@ private class Context(
     val readyKey: String?,
     val onOpenSheet: (Sheet) -> Unit,
     val onOpenHouse: (String) -> Unit,
-    val onAnalyze: () -> Unit,
+    val adding: AddHouseActions,
     val limitedSeen: Set<String>,
     val onLimitedSeen: (String) -> Unit,
     val costs: CostsViewModel,
@@ -283,7 +286,8 @@ private class Context(
     val onOpenCostList: () -> Unit,
     val houseAsked: StatisticsFocus?,
     val onHouseShown: () -> Unit,
-    val onAddCost: () -> Unit,
+    /** What is already known of the cost, and the glass the card grows out of (null: the "+"). */
+    val onAddCost: (CostPreset?, Rect?) -> Unit,
     /** K1.6: where the entry card grows from; while its glass is on screen the "+" stands aside. */
     val costCard: CostCardLink,
 )
@@ -387,7 +391,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
     val motion = LocalMotionPolicy.current
 
     // Keep the single brand mark in place through open, close and reversals.
-    val switcherAsked = sheet == Sheet.MENU
+    val switcherAsked = sheet == Sheet.MENU || sheet == Sheet.ADD
     val switcherMorph = remember { Animatable(if (switcherAsked) 1f else 0f) }
     LaunchedEffect(switcherAsked, motion.reduced) {
         val to = if (switcherAsked) 1f else 0f
@@ -750,7 +754,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
                         .then(if (shelfWanted) Modifier else Modifier.clearAndSetSemantics { }.blockInput()),
                     statistics = statisticsLink,
                     onList = { foldShelf(); context.onOpenCostList() },
-                    onAdd = { foldShelf(); context.onAddCost() },
+                    onAdd = { foldShelf(); context.onAddCost(null, null) },
                     ways = ShelfWayActions(
                         onStats = { foldShelf(); model.clearSelection(); focusStatistics(StatisticsFocus()) },
                         onChronicle = { foldShelf(); model.clearSelection(); chronicleOpen = true },
@@ -798,7 +802,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
                 gap = with(windowDensity) { Space.s.toPx() },
                 keyboardTop = if (ime > chromeBottom) hostH - ime else null,
             )
-            SwitcherShade(switcherMorph, switcherAsked, onBack = onCloseSheet) { tap ->
+            SwitcherShade(switcherMorph, switcherAsked, onBack = { if (sheet == Sheet.ADD) context.onOpenSheet(Sheet.MENU) else onCloseSheet() }) { tap ->
                 if (tap.x in pill.left..pill.right && tap.y in head..(head + pillSize.height)) model.logoWave()
                 onCloseSheet()
             }
@@ -829,7 +833,8 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
                     analyzer = context.analyzer,
                     onPick = { context.onOpenHouse(it.key) },
                     onOpenSheet = context.onOpenSheet,
-                    onOpenTask = context.onAnalyze,
+                    adding = context.adding,
+                    page = sheet,
                     onClose = onCloseSheet,
                 )
             }
@@ -861,6 +866,15 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
                 })
             },
             onRename = { renamingRoom = it.id },
+            addCost = { o ->
+                if (!context.costsShown || context.costs.readOnly) null else ({ from ->
+                    foldShelf()
+                    model.clearSelection()
+                    // A room's cost is the room's; a wall's or a roof's belongs to the stage it is built in.
+                    val room = if (o.kind == "room") o.levelId?.let { StatisticsFocus(it, o.id).target(choices) } else null
+                    context.onAddCost(CostPreset(room ?: com.buildplan.preview.costs.CostTarget.WholeHouse, stageKey = if (room != null) null else progress.session?.stageOf(o.id)?.key), from)
+                })
+            },
         )
         if (housePhotos != null) PhotoHost(model, housePhotos, noticeInset = shelfHeight + Space.s)
 
@@ -1374,8 +1388,8 @@ private fun StatusPill(context: Context) {
                 .clickable(role = Role.Button, onClickLabel = tapLabel) {
                     when (kind) {
                         Status.READY -> context.onOpenHouse(checkNotNull(ready).key)
-                        Status.FAILED, Status.RUNNING -> context.onAnalyze()
-                        Status.DEVELOPMENT -> showcase?.let { context.onOpenHouse(it.key) } ?: context.onAnalyze()
+                        Status.FAILED, Status.RUNNING -> context.onOpenSheet(Sheet.ADD)
+                        Status.DEVELOPMENT -> showcase?.let { context.onOpenHouse(it.key) } ?: context.onOpenSheet(Sheet.ADD)
                         Status.LIMITED -> {
                             scene?.let { context.onLimitedSeen(it.key) }
                             context.onOpenSheet(Sheet.SOURCE)

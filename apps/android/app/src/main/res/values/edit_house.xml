@@ -112,6 +112,10 @@
     <string name="edit_params_edge7">Krawędź</string>
     <string name="edit_params_edge8">Krawędź</string>
     <string name="edit_params_roofShape">Kształt dachu</string>
+    <string name="edit_params_joint">Połączenie u góry</string>
+    <string name="edit_params_legs">Nogi ramy</string>
+    <string name="edit_params_footLeft">Lewa stopa w bok</string>
+    <string name="edit_params_footRight">Prawa stopa w bok</string>
     <string name="edit_params_section">Przekrój</string>
     <string name="edit_params_railing">Balustrada</string>
     <string name="edit_params_boardWidth">Szerokość deski</string>
@@ -165,6 +169,16 @@
     <string name="edit_options_windowShape_HOUSE">Domek</string>
     <string name="edit_options_windowShape_OCTAGON">Ośmiokąt</string>
     <string name="edit_options_windowShape_FREE">Własny</string>
+    <string name="edit_options_joint_FREE">Wolny</string>
+    <string name="edit_options_joint_ROOF">Dach</string>
+    <string name="edit_options_joint_FRAME">Rama</string>
+    <string name="edit_options_joint_WALL">Ściana</string>
+    <string name="edit_options_joint_BEAM">Belka</string>
+    <string name="edit_options_joint_SLAB">Płyta</string>
+    <string name="edit_options_legs_BOTH">Obie</string>
+    <string name="edit_options_legs_LEFT">Lewa</string>
+    <string name="edit_options_legs_RIGHT">Prawa</string>
+    <string name="edit_options_legs_NONE">Bez nóg</string>
     <string name="edit_options_roofShape_GABLE">Dwuspadowy</string>
     <string name="edit_options_roofShape_SHED">Jednospadowy</string>
     <string name="edit_options_roofShape_FLAT">Płaski</string>

@@ -10,6 +10,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.buildplan.preview.render.RenderSurfaceKind
+import com.buildplan.preview.scene.BundledScenes
 import com.buildplan.preview.ui.AnalyzerViewModel
 import com.buildplan.preview.ui.CostsViewModel
 import com.buildplan.preview.kept.KeptChoices
@@ -66,6 +67,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // A copy the owner chose to bring back takes its place now, before anything has read what was here.
         if (savedInstanceState == null) KeptData(filesDir).install { KeptChoices.write(this, it) }
+        if (savedInstanceState == null) KeptChoices.moveFormer(this, BundledScenes.fromAssets(assets).index())
         val initial = ShellState.decode(intent?.getStringExtra(ShellState.EXTRA_PLACE)) ?: ShellState()
         val surface = RenderSurfaceKind.decode(intent?.getStringExtra(RenderSurfaceKind.EXTRA))
         val withoutBundled = intent?.getBooleanExtra(ShellState.EXTRA_WITHOUT_BUNDLED, false) == true

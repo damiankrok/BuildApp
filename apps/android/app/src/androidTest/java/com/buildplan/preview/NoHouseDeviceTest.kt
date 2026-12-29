@@ -21,7 +21,7 @@ import org.junit.runner.RunWith
 
 /**
  * A phone with no house on it (INTEGRATION-004A §24): the root is the
- * minimal add-house state — one paragraph and "Dodaj dom z linku" — with no
+ * minimal add-house state — one paragraph and the ways to a new house — with no
  * viewport, no engine and no dashboard; the button opens the analyzer task;
  * back returns to the same state. The scenes shipped in the APK are hidden
  * by the launch extra, which is the only way to see this state on a build
@@ -53,15 +53,15 @@ class NoHouseDeviceTest {
         val preview = evidence.preview(scenario)
         compose.waitUntil(Evidence.RENDER_TIMEOUT_MS) { preview.scenes.isEmpty() }
         evidence.awaitNode(hasText(evidence.string(R.string.no_house_title)))
-        evidence.awaitNode(hasText(evidence.string(R.string.house_add_action)) and hasClickAction())
+        evidence.awaitNode(hasText(evidence.string(R.string.add_house_sketch)) and hasClickAction())
         assertNull("no viewport without a house", preview.renderDiagnostics)
         assertEquals("no engine without a house", 0, RenderDiagnostics.liveEngines.get())
         assertTrue("no house menu without a house", compose.onAllNodes(evidence.menuButton()).fetchSemanticsNodes().isEmpty())
         evidence.capture("01-add-link")
 
-        compose.onNode(hasText(evidence.string(R.string.house_add_action)) and hasClickAction()).performClick()
-        evidence.awaitNode(hasText(evidence.string(R.string.analyzer_title)))
-        evidence.capture("02-analyzer-task")
+        compose.onNode(hasText(evidence.string(R.string.add_house_sketch)) and hasClickAction()).performClick()
+        evidence.awaitNode(hasText(evidence.string(R.string.sketch_title)))
+        evidence.capture("02-sketch")
 
         Espresso.pressBack()
         evidence.awaitNode(hasText(evidence.string(R.string.no_house_title)))

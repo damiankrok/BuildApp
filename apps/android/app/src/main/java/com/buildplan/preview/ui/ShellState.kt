@@ -3,9 +3,8 @@ package com.buildplan.preview.ui
 /**
  * A sheet over the house: one at a time, each a matter of the open house.
  *
- * `MENU` is the house menu (the houses on this phone, adding one from a
- * link, the ways to the other sheets and the named place of the future cost
- * workspace); `STAGES` is the owner's account of the build, the only place
+ * `MENU` is the house menu (the houses on this phone and the ways to the other
+ * sheets); `ADD` is the same glass turned to adding a house (1432); `STAGES` is the owner's account of the build, the only place
  * it is edited; `SOURCE` is where the model came from, what the analysis
  * left open, and the technical figures; `GALLERY` (MARCOWKI-UI) is the developer
  * gallery, the scenes shipped for development and review, apart from the houses.
@@ -13,11 +12,12 @@ package com.buildplan.preview.ui
  * is pulled up to them (1417).
  * K1: `COSTS` is the house's cost list; like `STAGES` the workspace opens it itself (an in-window modal sheet).
  */
-enum class Sheet { MENU, STAGES, SOURCE, GALLERY, TOOLS, COSTS }
+enum class Sheet { MENU, ADD, STAGES, SOURCE, GALLERY, TOOLS, COSTS }
 
 /**
  * A task the owner leaves the house for, and comes back from to the same
- * house and the same camera: adding a house, and drawing one.
+ * house and the same camera: drawing a house, and the analyzer's own page with its
+ * settings and records, which no button of the product leads to.
  */
 enum class Task { ANALYZER, SKETCH }
 
@@ -48,13 +48,14 @@ data class ShellState(
 
     fun openAnalyzer(): ShellState = ShellState(task = Task.ANALYZER)
 
-    /** Drawing a house (1431): one step on from adding one. */
+    /** Drawing a house (1431): one step on from adding one, and back to it. */
     fun openSketch(): ShellState = ShellState(task = Task.SKETCH)
 
     /** What back does here, or null when it leaves the app. */
     fun back(): ShellState? = when {
-        task == Task.SKETCH -> openAnalyzer()
+        task == Task.SKETCH -> ShellState(sheet = Sheet.ADD)
         task != null -> ShellState()
+        sheet == Sheet.ADD -> copy(sheet = Sheet.MENU)
         sheet != null -> copy(sheet = null)
         else -> null
     }

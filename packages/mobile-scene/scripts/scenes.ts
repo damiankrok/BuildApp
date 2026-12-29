@@ -20,6 +20,7 @@ import type { CanonicalBuildingModel } from '@buildapp/model'
 import { applyDeliveryRules } from '@buildapp/geometry'
 import { assignJoineryModules } from '@buildapp/model'
 import { applyObservations } from './observations-v3553.js'
+import { asShown } from './shown.js'
 import { roomTableOf, type SceneRoomTable } from '../src/rooms.js'
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
@@ -51,7 +52,7 @@ export function withJoinery(model: CanonicalBuildingModel): CanonicalBuildingMod
 
 export function sealedOwnerModel(key: string, sha256: string, dir = 'owner-005t'): CanonicalBuildingModel {
   const model = parseModel(readFileSync(join(ROOT, 'packages/candidates/src', dir, `${key}.model.json`), 'utf8'))
-  const actual = createHash('sha256').update(serializeModel(model)).digest('hex')
+  const actual = sha256Of(serializeModel(model))
   if (actual !== sha256) throw new Error(`sealed owner model ${key}: SHA-256 ${actual}, expected ${sha256}`)
   return model
 }
@@ -64,7 +65,8 @@ export function sealedOwnerModel(key: string, sha256: string, dir = 'owner-005t'
  * first (the one a clean start opens), then each house delivered through the link; a test holds the list.
  */
 /** `short` (variant C): the house's short name for the small house pill over the 3D; `title` stays the full name. */
-export type SceneShowcase = { title: string; subtitle: string; short?: string }
+/** `formerly`: the SHA-256 of the scene key and of the model id the house shipped under before, for what a phone kept under them. */
+export type SceneShowcase = { title: string; subtitle: string; short?: string; formerly?: { key: string; house: string } }
 
 /**
  * K1: the project page's own room table for a shipped house, written into its index entry for the phone's cost
@@ -84,6 +86,16 @@ export type SceneSpec = {
  * Presentation order in the app. It has no effect on any bundle's bytes or
  * hash — `bundle.test.ts` holds that.
  */
+const sha256Of = (text: string): string => createHash('sha256').update(text).digest('hex')
+
+/** The demonstration house as it was reviewed: the sealed delivery through the general rules and what the perspectives show. */
+function reviewedHouse(): CanonicalBuildingModel {
+  const ruled = applyDeliveryRules(sealedOwnerModel('marcowki-c-v35423', '2ac7ee126a342a924c7a7fe28cb106708fb19976952209e49b24aaeb1ee1386e', 'owner-v35423')).model
+  const observed = applyObservations(ruled)
+  if (observed.records.some((r) => r.status !== 'COMMITTED')) throw new Error(`observations refused: ${observed.records.filter((r) => r.status !== 'COMMITTED').map((r) => `${r.proposalId} ${r.code ?? r.status}`).join(', ')}`)
+  return applyDeliveryRules(observed.model).model
+}
+
 export const SCENES: readonly SceneSpec[] = [
   // v3.54.21 (2026-11-25): the delivered models — the fresh trial NEW-H first (Anna II, Debora and Lyon as post-trial
   // DEV runs on the final code, their first trial results kept in the report; Morwa and Osika as the first trial result),
@@ -973,21 +985,20 @@ export const SCENES: readonly SceneSpec[] = [
     key: 'marcowki-c-v35501',
     title: 'Marcówki — moduły, rama, podłoże v3.60.0 (oddany)',
     subtitle: 'ODDANY: v3.54.23 przez reguły ogólne i odczyt perspektyw przez wykonawcę korekt (SET_MODULE, SET_LINING)',
-    showcase: {
-      title: 'Dom w marcówkach',
-      subtitle: 'Model demonstracyjny — odtworzony z publicznego projektu, nie dokumentacja budowy',
-      short: 'Marcówki',
-    },
-    // K1: the page's room table, as the reference package records it (the same 18 rows the analyzer reads there)
-    roomTable: () => roomTableOf(`${MARCOWKI_PAGE} (tabela pomieszczeń, odczyt 2026-09-15)`, publishedRoomRows()),
     // v3.55.3: the rules, then what the perspectives show read through the correction executor, then the rules again
     // (each is idempotent; a gable frame's lining needs the frame the rules make)
-    build: () => {
-      const ruled = applyDeliveryRules(sealedOwnerModel('marcowki-c-v35423', '2ac7ee126a342a924c7a7fe28cb106708fb19976952209e49b24aaeb1ee1386e', 'owner-v35423')).model
-      const observed = applyObservations(ruled)
-      if (observed.records.some((r) => r.status !== 'COMMITTED')) throw new Error(`observations refused: ${observed.records.filter((r) => r.status !== 'COMMITTED').map((r) => `${r.proposalId} ${r.code ?? r.status}`).join(', ')}`)
-      return applyDeliveryRules(observed.model).model
-    },
+    build: reviewedHouse,
+  },
+  // 1432 (OWNER, 2026-12-29): the one house the app ships — the building above under a name of its own, without the
+  // working record of how it was read (`asShown`). What a phone kept for the house under its former key moves with it.
+  {
+    key: 'dom-w-mystkowie',
+    title: 'Dom w Mystkowie',
+    subtitle: 'Dom pokazowy',
+    showcase: { title: 'Dom w Mystkowie', subtitle: 'Dom pokazowy — możesz go zmieniać, jak chcesz', formerly: { key: sha256Of('marcowki-c-v35501'), house: sha256Of('m-analysis-m2fa281446a8ca') } },
+    // K1: the eighteen rooms by their numbers, for the costs
+    roomTable: () => roomTableOf('tabela pomieszczeń projektu', publishedRoomRows()),
+    build: () => asShown(reviewedHouse(), { id: 'm-dom-w-mystkowie', name: 'Dom w Mystkowie' }),
   },
   // 1431 (OWNER, 2026-12-29: one demonstration house in the app): the houses below are no longer shipped; they stay
   // exported for the tests.

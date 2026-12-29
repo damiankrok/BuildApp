@@ -112,11 +112,13 @@ class ModelEntryDeviceTest {
 
         // The analyzer task takes the screen: the viewport and its engine are gone.
         compose.onNode(house).performClick()
-        val more = hasContentDescription(app.getString(R.string.switcher_more_label)) and hasClickAction()
-        compose.waitUntil(TIMEOUT_MS) { compose.onAllNodes(more).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNode(more).performClick()
+        for (step in listOf(R.string.house_add_action, R.string.add_house_sketch)) {
+            val row = hasText(app.getString(step)) and hasClickAction()
+            compose.waitUntil(TIMEOUT_MS) { compose.onAllNodes(row).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNode(row).performClick()
+        }
         compose.waitUntil(TIMEOUT_MS) { model.renderDiagnostics == null }
-        compose.onNode(hasText(app.getString(R.string.analyzer_title))).assertExists()
+        compose.onNode(hasText(app.getString(R.string.sketch_title))).assertExists()
         assertTrue("the first viewport was destroyed on leaving the house", first.destroyed)
         assertEquals("no engine on the analyzer task", 0, RenderDiagnostics.liveEngines.get())
         captureScreen("$reportName-analyzer-task")

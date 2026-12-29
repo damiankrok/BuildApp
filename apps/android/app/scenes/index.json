@@ -1557,16 +1557,31 @@
     "contentHash": "d250a960dec6ed08c4aeb23697fa1f01ea7658ad10f6ff004faab31d4c6e3f49",
     "meshCount": 273,
     "triangleCount": 17188,
+    "objectCount": 130
+  },
+  {
+    "key": "dom-w-mystkowie",
+    "title": "Dom w Mystkowie",
+    "subtitle": "Dom pokazowy",
+    "asset": "dom-w-mystkowie.scene.json",
+    "modelId": "m-dom-w-mystkowie",
+    "modelSchemaVersion": "1.9.0",
+    "contentHash": "dc80d67cea16b495ebec8529360c22e9707c47cd88ba9603510220b690ebbdb5",
+    "meshCount": 273,
+    "triangleCount": 17188,
     "objectCount": 130,
     "showcase": {
-      "title": "Dom w marcówkach",
-      "subtitle": "Model demonstracyjny — odtworzony z publicznego projektu, nie dokumentacja budowy",
-      "short": "Marcówki"
+      "title": "Dom w Mystkowie",
+      "subtitle": "Dom pokazowy — możesz go zmieniać, jak chcesz",
+      "formerly": {
+        "key": "923c1b09635785814e896aacc3576f0987631913a1c9f221cee27af39e72803d",
+        "house": "c6a57913225d9d15eee562d0ca79dab5631520aed593d13a33c42eb0160fd2f2"
+      }
     },
     "roomTable": {
       "schema": "buildapp.published-room-table",
       "schemaVersion": 1,
-      "source": "https://www.archon.pl/projekty-domow/projekt-dom-w-marcowkach-ge-m2fa281446a8ca (tabela pomieszczeń, odczyt 2026-09-15)",
+      "source": "tabela pomieszczeń projektu",
       "rooms": [
         {
           "key": "GROUND#1",

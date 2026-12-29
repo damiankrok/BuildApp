@@ -87,6 +87,12 @@ std::vector<std::string> strings(JNIEnv* env, jobjectArray array) {
 
 }  // namespace
 
+// Android asks a library it has just loaded for JNI_OnLoad, and the question goes on to what the library depends on: with
+// none here it is the runtime's own that answers. That one looks for the Java classes of its publisher, which this app
+// has not got, and the whole load is refused. This one is asked first and has nothing to do.
+extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM*, void*) { return JNI_VERSION_1_6; }
+extern "C" JNIEXPORT void JNICALL JNI_OnUnload(JavaVM*, void*) {}
+
 extern "C" JNIEXPORT jint JNICALL
 Java_com_buildplan_preview_analyzer_local_NodeRuntime_nativeStart(JNIEnv* env, jclass, jobjectArray arguments, jobjectArray environment) {
   // "KEY=VALUE" pairs, applied before Node starts reading its environment.

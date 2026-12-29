@@ -27,7 +27,7 @@
     <string name="load_problem_details_show">Pokaż szczegóły techniczne</string>
     <string name="load_problem_details_hide">Ukryj szczegóły techniczne</string>
     <string name="house_open_3d">Otwórz w 3D</string>
-    <string name="house_add_action">Dodaj dom z linku</string>
+    <string name="house_add_action">Dodaj dom</string>
     <string name="house_analysis_running_detail">Analizuję link: %1$d%%</string>
     <string name="house_analysis_failed">Ostatnia analiza linku się nie powiodła — zobacz dlaczego</string>
     <string name="house_saved_heading">Domy na tym telefonie</string>
@@ -35,10 +35,7 @@
     <string name="house_open_action">Otwórz ten dom</string>
     <string name="switcher_close">Zamknij listę domów</string>
     <string name="switcher_link_placeholder">https://… link do projektu</string>
-    <string name="switcher_analyze">Analizuj</string>
-    <string name="switcher_more">Więcej</string>
     <string name="switcher_source">Źródło</string>
-    <string name="switcher_more_label">Analiza linku: ustawienia i szczegóły</string>
     <string name="house_status_ready">Model z linku jest gotowy</string>
     <string name="house_status_limited">Model z linku gotowy, z ograniczeniami</string>
     <string name="house_status_limited_detail">%1$s — zobacz, czego analiza nie rozstrzygnęła</string>
@@ -222,7 +219,7 @@
     <string name="a11y_zoom_in">Przybliż</string>
     <string name="a11y_zoom_out">Oddal</string>
     <string name="a11y_element">Wymiary elementu na środku widoku</string>
-    <string name="viewport_hint">Przeciągnij, by obrócić. Dwa palce przesuwają i przybliżają. Przytrzymaj element, by zobaczyć jego wymiary.</string>
+    <string name="viewport_hint">Przeciągnij, by obrócić. Dwa palce przesuwają i przybliżają. Przytrzymaj ścianę, dach lub pokój, by dodać koszt albo zdjęcie.</string>
     <string name="tool_fit">Dopasuj</string>
     <string name="pane_close">Zamknij panel</string>
 
@@ -1303,10 +1300,12 @@
     <string name="shelf_costs">Pokaż koszty</string>
     <string name="shelf_stages">Rozwiń etapy budowy</string>
     <!-- 1418: photos under the plaster -->
-    <string name="photo_section">Zdjęcia</string>
+    <string name="photo_add">Dodaj zdjęcie</string>
+    <string name="photo_way_take">Aparat</string>
+    <string name="photo_way_pick">Galeria</string>
+    <string name="photo_way_paste">Wklej</string>
+    <string name="photo_paste_none">W schowku nie ma zdjęcia. Skopiuj je, na przykład z galerii lub wiadomości, i wróć tutaj.</string>
     <string name="photo_section_why">Sfotografuj przewody i rury, zanim znikną pod tynkiem</string>
-    <string name="photo_take">Zrób zdjęcie</string>
-    <string name="photo_pick">Wybierz zdjęcia z telefonu</string>
     <plurals name="photo_count">
         <item quantity="one">%1$d zdjęcie</item><item quantity="few">%1$d zdjęcia</item>
         <item quantity="many">%1$d zdjęć</item><item quantity="other">%1$d zdjęcia</item>

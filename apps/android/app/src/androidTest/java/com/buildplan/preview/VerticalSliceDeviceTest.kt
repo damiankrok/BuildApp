@@ -92,9 +92,9 @@ class VerticalSliceDeviceTest {
         // The built-in house is the root: wait until it is drawn, then take the analyzer task from its menu.
         compose.waitUntil(Evidence.RENDER_TIMEOUT_MS) { preview.scene != null && progress.view != null }
         val bundled = evidence.awaitRenderer(preview, "the built-in house")
-        evidence.openAnalyzerTask(compose, preview)
+        evidence.openAddHouse(compose)
         compose.onNode(hasSetTextAction()).performTextReplacement(link)
-        compose.onNode(hasText(evidence.string(R.string.analyzer_analyze)) and hasClickAction()).performClick()
+        compose.onNode(hasText(evidence.string(R.string.add_house_link_start)) and hasClickAction()).performClick()
         compose.waitUntil(30_000) { analyzer.isRunning || analyzer.state is AnalysisState.Failed }
         evidence.capture("01-analyzing")
 
@@ -205,8 +205,8 @@ class VerticalSliceDeviceTest {
         // camera the owner set (a nudge is enough to leave home) given back untouched.
         compose.runOnIdle { preview.pan(6.0, 0.0) }
         val pose = preview.pose
-        evidence.openAnalyzerTask(compose, preview)
-        Espresso.pressBack()
+        evidence.leaveHouse(compose, preview)
+        evidence.returnHome(compose)
         evidence.awaitRenderer(preview, "the house again", replacing = now)
         runCatching { compose.waitUntil(5_000) { preview.viewer.construction == actual } }
         assertEquals(actual, preview.viewer.construction)

@@ -1,5 +1,6 @@
 package com.buildplan.preview.analyzer.local
 
+import android.util.Log
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -35,8 +36,8 @@ object NodeRuntime {
             loaded = true
             null
         } catch (e: UnsatisfiedLinkError) {
-            "the embedded Node runtime is not part of this app for this device's processor"
-                .also { loadFailure = it }
+            Log.e(BRIDGE_LIBRARY, "the runtime was not loaded", e)
+            "the embedded Node runtime could not be loaded: ${e.message}".also { loadFailure = it }
         }
     }
 

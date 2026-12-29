@@ -12,18 +12,20 @@ import com.buildplan.preview.analyzer.local.LocalRunListener
 import com.buildplan.preview.analyzer.local.LocalRunRequest
 import com.buildplan.preview.analyzer.local.LocalRuntimeFiles
 import com.buildplan.preview.analyzer.local.NodePipes
+import com.buildplan.preview.analyzer.local.NodeProcessService
 import com.buildplan.preview.analyzer.local.ServiceRuntimeHost
 import java.io.File
 import java.io.IOException
 
 /**
- * The engine in the embedded Node runtime: `apps/house-editor`, bundled into the APK, in the `:editor` process.
+ * The engine in the embedded Node runtime: `apps/house-editor`, bundled into the APK, in a process of its own
+ * (`:editor` for the open house, `:sketch` for a house being built of a drawing).
  *
  * The app keeps its own ends of the engine's two pipes and reads and writes them itself, so a line is as long as it
  * needs to be and none of it passes through the main thread.
  */
-class NodeEngine private constructor(context: Context, private val files: LocalRuntimeFiles) : EngineLauncher {
-    private val host = ServiceRuntimeHost(context, HouseEditorService::class.java)
+class NodeEngine private constructor(context: Context, private val files: LocalRuntimeFiles, service: Class<out NodeProcessService>) : EngineLauncher {
+    private val host = ServiceRuntimeHost(context, service)
     private val main = Handler(Looper.getMainLooper())
 
     override fun launch(events: EngineEvents): EnginePort {
@@ -46,6 +48,7 @@ class NodeEngine private constructor(context: Context, private val files: LocalR
         private val writer = Handler(desk.looper)
         private var run: LocalRunHandle? = null
         private val ended = java.util.concurrent.atomic.AtomicBoolean(false)
+        private var failed = false
 
         fun start(request: LocalRunRequest) {
             Thread({
@@ -84,8 +87,15 @@ class NodeEngine private constructor(context: Context, private val files: LocalR
         override fun onLine(line: String) = Unit
         /** Its last lines may still be in the pipe; the end of the pipe says the rest. */
         override fun onExited(code: Int) = Unit
-        override fun onProcessGone() { main.postDelayed({ gone("the engine's process is gone") }, LAST_WORDS_MS) }
-        override fun onStartFailed(code: String, message: String) = gone(message)
+        override fun onProcessGone() {
+            if (!ended.get() && !failed) EngineFault.note("the engine's process is gone")
+            main.postDelayed({ gone("the engine's process is gone") }, LAST_WORDS_MS)
+        }
+        override fun onStartFailed(code: String, message: String) {
+            failed = true
+            EngineFault.note("$code: $message")
+            gone(message)
+        }
 
         private fun gone(reason: String) {
             events.onGone(reason)
@@ -98,10 +108,13 @@ class NodeEngine private constructor(context: Context, private val files: LocalR
         private const val DIR = "house-editor"
         private const val LAST_WORDS_MS = 300L
 
-        /** The engine of this installation, or null: a build without it, or a processor it was not built for. */
-        fun of(context: Context): NodeEngine? {
+        /**
+         * The engine of this installation, or null: a build without it, or a processor it was not built for. Node starts
+         * once in a process and a [service] has one process, so whoever needs an engine beside another's names its own.
+         */
+        fun of(context: Context, service: Class<out NodeProcessService> = HouseEditorService::class.java): NodeEngine? {
             val files = LocalRuntimeFiles(File(context.filesDir, DIR), PROGRAM) { name -> try { context.assets.open(name) } catch (e: IOException) { null } }
-            return if (LocalAvailability.of(context, files).available) NodeEngine(context, files) else null
+            return if (LocalAvailability.of(context, files).available) NodeEngine(context, files, service) else null
         }
     }
 }

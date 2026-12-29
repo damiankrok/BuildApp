@@ -4,11 +4,14 @@
  * where it would no longer reach. A wall of the house turned about its middle is both its corners moved.
  */
 import type { CanonicalBuildingModel, Vec2, Wall, WallEnd } from '@buildapp/model'
+import { checked } from './check.js'
 import type { EditResult } from './editor.js'
 import { alongOf, cleaned, dotOf, lineOfWall, outOf, rectIn, rectMoved, tidy, type Line } from './plan.js'
 import type { EditNotice } from './protocol.js'
 import { roofFails } from './roof-carry.js'
-import { dormerWalls, endOf, jointAt, lengthOf, movingWalls, parallel, pushWall, refusal, SHORTEST_WALL_M, TOUCH_M, withWall } from './wall-push.js'
+import { roofsTurned } from './roof-follow.js'
+import { roofFollow } from './roof-follow-of.js'
+import { dormerWalls, endOf, jointAt, lengthOf, movingWalls, parallel, pushWall, refusal, SHORTEST_WALL_M, square, TOUCH_M, withWall } from './wall-push.js'
 
 type Model = CanonicalBuildingModel
 type Made = { ok: true; model: Model; notices: EditNotice[] } | Extract<EditResult, { ok: false }>
@@ -207,6 +210,9 @@ function laid(model: Model, plan: readonly Laid[]): EditResult {
   if (!plain.ok) return plain
   const short = roofFails(model, plain.model)
   if (!short) return plain
+  const turned = roofsTurned(model, plain.model)
+  const roofed: EditResult | null = turned && { ...plain, model: turned, notices: [{ code: 'ROOF_FOLLOWED' } as EditNotice, ...plain.notices] }
+  if (roofed && checked(model, roofed).ok) return roofed
   let m = model
   let grew = false
   for (const x of plan) {
@@ -253,3 +259,18 @@ export function wallTurned(model: Model, w: Wall, deg: number, lay: Lay = laid):
   return lay(model, [{ wallId: w.id, p0: at(w.start, by), p1: at(w.end, -by) }])
 }
 
+/** Whether an outside wall has corners at both ends and at one of them a wall that does not stand square to it. */
+const amidSlants = (model: Model, w: Wall): boolean => canSkew(model, w) && ENDS.some((e) => !square(lineOfWall(w), lineOfWall((cornerWith(model, w, e) as { wall: Wall }).wall)))
+
+/** A wall carried [d] out along its own face: beside slanting walls each end runs along the wall it meets, and the roof comes after it. */
+export function wallCarried(model: Model, id: string, d: number, options: { roofs?: boolean } = {}): EditResult {
+  const w = model.walls.find((x) => x.id === id)
+  if (!w || Math.abs(d) < 1e-9 || !amidSlants(model, w)) return pushWall(model, id, d, options)
+  const l = lineOfWall(w)
+  const at = (p: Vec2): Vec2 => ({ x: p.x + l.n.x * d, z: p.z + l.n.z * d })
+  const r = allLaid(model, [{ wallId: id, p0: at(w.start), p1: at(w.end) }])
+  if (!r.ok || options.roofs === false) return r
+  const shifts = movingWalls(model, w).map((x) => { const n = lineOfWall(x).n; return { wallId: x.id, normal: { x: tidy(n.x), z: tidy(n.z) }, distance: tidy(d * dotOf(n, l.n)) } })
+  const f = roofFollow(model, r.model, shifts)
+  return f.ok ? { ok: true, model: f.model, notices: [...r.notices, ...(f.notices ?? [])] } : f
+}

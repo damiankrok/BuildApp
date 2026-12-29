@@ -7,6 +7,12 @@
     <string name="add_house_plan">Wczytaj rzut ze zdjęcia</string>
     <string name="add_house_plan_body">Zdjęcie albo zrzut ekranu rzutu parteru. Telefon odczyta ściany, a Ty poprawisz je przed budową.</string>
     <string name="add_house_link">Z linku do strony</string>
+    <string name="add_house_back">Wróć do listy domów</string>
+    <string name="add_house_link_start">Zbuduj z linku</string>
+    <string name="add_house_link_unavailable">Na tym telefonie nie da się odczytać strony. Narysuj szkic albo wczytaj zdjęcie rzutu.</string>
+    <string name="add_house_running">%1$d%% · możesz w tym czasie oglądać dom</string>
+    <string name="add_house_open">Otwórz gotowy dom</string>
+    <string name="engine_copy_problem">Kopiuj opis błędu</string>
     <string name="add_house_own_use">Model do własnego użytku. Do budowy potrzebujesz kupionego projektu lub zgody autora.</string>
     <string name="sketch_title">Rzut domu</string>
     <string name="sketch_title_roof">Dach</string>

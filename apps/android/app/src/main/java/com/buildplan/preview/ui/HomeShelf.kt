@@ -263,8 +263,10 @@ internal fun AmountFace(total: Money, readOnly: Boolean, statistics: StatisticsL
                     .then(if (actions == null) Modifier else Modifier.clearClick(action = actions.onAdd)).padding(horizontal = Space.m),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs, Alignment.CenterHorizontally)) {
                     val onAccent = glassOnAction()
-                    Icon(CostIcons.plus, if (compact) add else null, tint = onAccent, modifier = Modifier.size(Sizes.icon))
-                    if (!compact) Text(add, color = onAccent, style = MaterialTheme.typography.titleSmall)
+                    Icon(CostIcons.plus, null, tint = onAccent, modifier = Modifier.size(Sizes.icon))
+                    // Beside a long amount its words stand in two lines: a bare "+" does not say what it adds.
+                    Text(if (compact) add.replaceFirst(' ', '\n') else add, color = onAccent, maxLines = 2,
+                        style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.titleSmall)
                 }
             }
         }

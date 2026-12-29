@@ -106,17 +106,16 @@ class HdrEnvironment private constructor(
                 FilmCurve.AGX -> ToneMapper.Agx()
                 FilmCurve.AGX_PUNCHY -> ToneMapper.Agx(ToneMapper.Agx.AgxLook.PUNCHY)
             }
-            return ColorGrading.Builder()
-                .quality(ColorGrading.QualityLevel.MEDIUM)
-                .toneMapper(curve)
-                .exposure(g.exposureEv)
-                .contrast(g.contrast)
-                .vibrance(g.vibrance)
-                .saturation(g.saturation)
-                .whiteBalance(g.temperature, g.tint)
-                .shadowsMidtonesHighlights(g.shadows, g.midtones, g.highlights, g.tonalRanges)
-                .gamutMapping(g.gamutMapping)
-                .build(engine)
+            return Gradings.build(engine, curve) {
+                quality(ColorGrading.QualityLevel.MEDIUM)
+                exposure(g.exposureEv)
+                contrast(g.contrast)
+                vibrance(g.vibrance)
+                saturation(g.saturation)
+                whiteBalance(g.temperature, g.tint)
+                shadowsMidtonesHighlights(g.shadows, g.midtones, g.highlights, g.tonalRanges)
+                gamutMapping(g.gamutMapping)
+            }
         }
 
         /** A float16 RGBA cubemap from `ProceduralSky.cubemap` levels (faces +x … −z, rows top first, as cmgen writes them). */

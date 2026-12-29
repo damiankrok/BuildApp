@@ -117,6 +117,7 @@ fun AppShell(preview: PreviewViewModel, analyzer: AnalyzerViewModel, progress: P
         analyzer.refreshDownloads()
         state = state.openAnalyzer()
     }
+    val adding = AddHouseActions(onSketch = { state = state.openSketch() }, onPlan = { picking = true; state = state.openSketch() }, onOpen = openHouse)
 
     SensesEffect(preview.senses)
     CompositionLocalProvider(LocalMotionPolicy provides motion, LocalTouchSound provides preview.senses::touch) {
@@ -127,8 +128,6 @@ fun AppShell(preview: PreviewViewModel, analyzer: AnalyzerViewModel, progress: P
             }
             state.analyzerOpen -> AnalyzerScreen(
                 model = analyzer,
-                onSketch = { state = state.openSketch() },
-                onPlan = { picking = true; state = state.openSketch() },
                 onBack = {
                     state.back()?.let { state = it }
                     preview.refreshScenes()
@@ -136,7 +135,7 @@ fun AppShell(preview: PreviewViewModel, analyzer: AnalyzerViewModel, progress: P
                 onOpenScene = openHouse,
                 onOpenElement = openHouseAt,
             )
-            preview.scenes.isEmpty() -> NoHouseScreen(preview = preview, analyzer = analyzer, onAnalyze = openAnalyzer)
+            preview.scenes.isEmpty() -> NoHouseScreen(preview = preview, analyzer = analyzer, adding = adding)
             else -> HouseWorkspace(
                 model = preview,
                 progress = progress,
@@ -148,6 +147,7 @@ fun AppShell(preview: PreviewViewModel, analyzer: AnalyzerViewModel, progress: P
                 onCloseSheet = { state = state.closeSheet() },
                 onOpenHouse = openHouse,
                 onAnalyze = openAnalyzer,
+                adding = adding,
             )
         }
     }

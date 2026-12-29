@@ -226,3 +226,33 @@ turned later. A partition turned across a narrower place is cut to fit; undo giv
   `hidden`. Roofs and covered terraces come as `lines` until the finger lifts.
 - In the app the gizmo has a fourth mode, „Rogi” (`GizmoMode.SHAPE`), where a sheet has `CORNER` handles. From above a corner takes
   the place of the wall's end („Przesuń rogi”).
+
+## Posts joined to the house (1432)
+
+`joints.ts`. A post can stand free or be joined at its head; `joint` on its sheet offers what is in reach of it and not blocked:
+
+- `ROOF`, `FRAME`, `BEAM`, `SLAB`: the post goes on to the under side of it and is cut to that. `WALL`: a leaning post is cut to the
+  wall's face, an upright one is held by a level arm. The reach is 2.5 m sideways and 3.5 m up.
+- The piece between is one linear solid `<post>-joint`, hosted by the post, with a `CONNECTED_TO` relationship to what it holds.
+  Tapped, it opens the post's sheet; it goes with the post.
+- After every edit `rejoined` makes the joint anew, so a post that is moved, leaned or resized stays joined, and so does one whose
+  roof has moved. Where that is no longer possible the joint is left out. Setting the height by hand frees the post.
+- The foot is cut level at the ground or slab it stands on, whatever its lean.
+
+## Legs of a gable frame (1432)
+
+`frame-legs.ts`. `legs` keeps both, one or none; `footLeft` / `footRight` stand a leg's foot out by up to 3 m, cut to the ground. A
+frame stays one plate, so its corners have no seams. Seen from in front, the panel's start is on the right.
+
+## Roofs over any outline (1432)
+
+`skeleton.ts` is a straight skeleton with weights: a hip roof over any simple outline, with notches and slanting sides; a gable end is
+a side of weight 0. `sketch-roof.ts` uses it whenever the outline is not a rectangle. Turning a wall turns the slopes over it
+(`roofsTurned`).
+
+## When the engine falls (1432)
+
+- Node starts once in a process, so the editor, the sketch and the analyzer each have their own (`:editor`, `:sketch`, `:analyzer`).
+  The bridge exports its own `JNI_OnLoad`; without it Android refuses to load the library. `EngineLibraryTest` reads both.
+- An engine that fell is started once more by itself. Then the app says so, and „Kopiuj opis błędu” copies the reason
+  (`EngineFault`): version, Android, phone model and the engine's words. Nothing is sent.

@@ -3,11 +3,12 @@
  * wherever it is put; a beam takes its columns along; a canopy is a plate on the wall, with columns when it has any.
  */
 import type { LinearSolid, Platform, Vec2, Wall } from '@buildapp/model'
-import type { Addition, EditResult, Refusal } from './editor.js'
+import type { Addition, EditResult, KindEditor, Refusal } from './editor.js'
 import { carries, flat, footAt, footOf, groundAt, headAt, headOf, isColumn, isLevel, isUpright, membersHit, overColumn, overhead, reachAgain, spreadOf, stanceOf, standing, withoutMembers, type Member, type Stance } from './carried.js'
 import { floorOf, freeSides, inside, outlineFrom, reachOf, refloor, sideControls, solidAt, type Floor } from './floors.js'
 import { against, carryUnder, drawnAlong, dropFloor, groundLevel, hostWall, isDormerPart, nearestFace, onWallOrPlot, openingNear } from './ground.js'
 import { freshId } from './ids.js'
+import { joined, jointOf, jointsFor, postOf, unjoined } from './joints.js'
 import { covers } from './roof-carry.js'
 import { wallNormal } from './roof-net.js'
 import { clearAround } from './snapping.js'
@@ -84,6 +85,9 @@ export const COLUMN_EDITOR = editorOf({
     const top = over ? over.y - foot : Math.max(6, head - foot)
     const box = { minX: p.x - w / 2, maxX: p.x + w / 2, minZ: p.z - d / 2, maxZ: p.z + d / 2 }
     const sides = boxLines(box, foot)
+    // what its head is joined to, or carries; what else beside it there is to join it to
+    const joint = jointOf(m, s)
+    const joints = [...new Set([...(joint && !joint.beside ? [joint.kind] : ['FREE' as const]), ...(joint ? [joint.kind] : []), ...jointsFor(m, s)])]
     return {
       kind: 'COLUMN',
       name: s.name ?? null,
@@ -97,7 +101,7 @@ export const COLUMN_EDITOR = editorOf({
         { key: 'leanX', group: 'SHAPE', type: 'ANGLE', value: leanDeg(stance.lean.x), lo: -LEAN_MOST_DEG, hi: LEAN_MOST_DEG, step: 1, snaps: upright },
         { key: 'leanZ', group: 'SHAPE', type: 'ANGLE', value: leanDeg(stance.lean.z), lo: -LEAN_MOST_DEG, hi: LEAN_MOST_DEG, step: 1, snaps: upright },
       ],
-      others: lookParams(m, s.materialId, COLUMN_FINISHES),
+      others: [...(joints.length > 1 ? [{ key: 'joint', group: 'SHAPE' as const, type: 'CHOICE' as const, value: joint?.kind ?? 'FREE', options: joints }] : []), ...lookParams(m, s.materialId, COLUMN_FINISHES)],
       handles: [
         { key: 'move', shape: 'MOVE', at: at3(p, foot + Math.min(1, (head - foot) / 2)), axes: [{ param: 'x', axis: { x: 1, y: 0, z: 0 }, lines: sides.x }, { param: 'z', axis: { x: 0, y: 0, z: 1 }, lines: sides.z }] },
         { key: 'top', shape: 'TOP', at: at3(q, head), axes: [{ param: 'height', axis: UP, lines: { edges: [at3(q, head)] } }] },
@@ -118,13 +122,20 @@ export const COLUMN_EDITOR = editorOf({
     const tilt = (key: string, now: number): number => (key in values ? Math.tan(num(values, key, 0) / DEG) : now)
     const stance = { turn: num(values, 'rotation', was.turn), lean: { x: tilt('leanX', was.lean.x), z: tilt('leanZ', was.lean.z) } }
     if (Math.hypot(stance.lean.x, stance.lean.z) > Math.tan(LEAN_MOST_DEG / DEG) + 1e-6) return refuse('OUT_OF_RANGE', id)
-    const next = replaced(m, s, { x: num(values, 'x', foot.x), z: num(values, 'z', foot.z) }, { width: num(values, 'width', s.width), depth: num(values, 'depth', s.depth) }, typeof values.height === 'number' ? values.height : undefined, stance)
+    const had = jointOf(m, s)
+    const next = replaced(unjoined(m, id), s, { x: num(values, 'x', foot.x), z: num(values, 'z', foot.z) }, { width: num(values, 'width', s.width), depth: num(values, 'depth', s.depth) }, typeof values.height === 'number' ? values.height : undefined, stance)
     if ('code' in next) return { ok: false, refusal: next }
     // told what it is: one that leans is no longer a column by its look alone
     const told = isUpright(next) || next.role ? next : { ...next, role: 'COLUMN' as const }
-    return settled(m, paint(put(m, 'linearSolids', told), 'linearSolids', [id], values), [id])
+    const out = put(m, 'linearSolids', told)
+    const asked = values.joint
+    // a height of its own is a head joined to nothing; else what it was joined to beside it, it is joined to where it now stands
+    const wanted = typeof asked === 'string' ? (asked === 'FREE' ? null : (e: { kind: string }) => e.kind === asked) : had?.beside && !('height' in values) ? (e: { id: string }) => e.id === had.id : null
+    const got = wanted && joined(out, told, wanted)
+    if (got) return settled(m, paint(got.model, 'linearSolids', got.ids.filter((x) => got.model.linearSolids.find((o) => o.id === x)?.materialId === s.materialId), values), got.ids)
+    return typeof asked === 'string' && wanted ? refuse('NO_ROOM', id) : settled(m, paint(unjoined(out, id), 'linearSolids', [id], values), [id])
   },
-  remove: (m, id) => settle(withoutMembers(m, [id])),
+  remove: (m, id) => settle(withoutMembers(unjoined(m, id), [id])),
   duplicate(m, id, at) {
     const s = m.linearSolids.find((x) => x.id === id)
     if (!s) return refuse('NOT_EDITABLE', id)
@@ -140,6 +151,14 @@ export const COLUMN_EDITOR = editorOf({
     return refuse('NO_ROOM', id)
   },
 })
+
+/** The piece that fills the bend at a post's head is the post: whoever taps it has the post in hand. */
+export const JOINT_EDITOR: KindEditor = {
+  takes: (m, id) => postOf(m, id) !== null,
+  sheet: (m, id) => { const p = postOf(m, id); return p ? COLUMN_EDITOR.sheet(m, p) : null },
+  set: (m, id, values) => { const p = postOf(m, id); return p ? COLUMN_EDITOR.set(m, p, values) : refuse('NOT_EDITABLE', id) },
+  remove: (m, id) => { const p = postOf(m, id); return (p && COLUMN_EDITOR.remove?.(m, p)) || refuse('NOT_EDITABLE', id) },
+}
 
 /** [next] named wherever [like] is named as a support. */
 const supported = (m: Model, like: string, next: string): Model => ({ ...m, assemblies: m.assemblies.map((a) => ('supportIds' in a && a.supportIds.includes(like) ? { ...a, supportIds: [...a.supportIds, next] } : a)) })
@@ -228,7 +247,7 @@ export const COLUMN_ADDITION: Addition = {
 // ---------------------------------------------------------------------------
 
 const TRIMS: ReadonlySet<string> = new Set(['COPING', 'FASCIA', 'VERGE_BOARD'])
-const isBeam = (m: Model, s: Member): boolean => !isUpright(s) && !isColumn(s) && !TRIMS.has(s.role ?? '') && !framed(m).has(s.id)
+const isBeam = (m: Model, s: Member): boolean => postOf(m, s.id) === null && !isUpright(s) && !isColumn(s) && !TRIMS.has(s.role ?? '') && !framed(m).has(s.id)
 
 /** Which way a level member runs, seen from above, −90 < a <= 90. */
 const headingOf = (s: Member): number => {

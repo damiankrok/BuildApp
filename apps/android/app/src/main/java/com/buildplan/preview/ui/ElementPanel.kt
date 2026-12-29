@@ -186,6 +186,8 @@ internal fun ElementPanelHost(
     /** The way to what a room has cost; null where that is not known. */
     costsOf: (SceneObject) -> (() -> Unit)?,
     onRename: (SceneObject) -> Unit,
+    /** Writing down what an element cost, the card growing out of the place asked from; null where costs are not kept. */
+    addCost: (SceneObject) -> ((Rect) -> Unit)?,
 ) {
     val motion = LocalMotionPolicy.current
     val density = LocalDensity.current
@@ -309,6 +311,7 @@ internal fun ElementPanelHost(
                         onFrame = { gives = true; model.frameSelection(System.currentTimeMillis()) },
                         onCosts = costsOf(p.element),
                         onRename = { onRename(p.element) },
+                        onAddCost = addCost(p.element),
                         storey = storeyOf(scene, p.element)?.let { storeyText(it) },
                     )
                 }
@@ -321,7 +324,7 @@ internal fun ElementPanelHost(
 @Composable
 private fun ElementWordsOf(
     page: ElementPage, model: PreviewViewModel, standing: ElementStanding, compact: Boolean, storey: String?,
-    onClose: () -> Unit, onFrame: () -> Unit, onCosts: (() -> Unit)?, onRename: () -> Unit,
+    onClose: () -> Unit, onFrame: () -> Unit, onCosts: (() -> Unit)?, onRename: () -> Unit, onAddCost: ((Rect) -> Unit)?,
 ) {
     val o = page.element
     val m = page.measures
@@ -341,6 +344,7 @@ private fun ElementWordsOf(
             Modifier.weight(1f, fill = false).fadeContentBelowFold(scroll).verticalScroll(scroll).padding(horizontal = Space.l).padding(top = Space.s, bottom = Space.s),
             verticalArrangement = Arrangement.spacedBy(if (compact) Space.s else Space.m),
         ) {
+            ElementPhotos(o)
             // Without a drawing its two sizes stand with the rest.
             val beside = if (m.figure == null) (listOfNotNull(m.across, m.up) + m.beside).take(3) else m.beside
             if (m.figure != null && (compact || m.figure.height > m.figure.width * TALL)) {
@@ -358,7 +362,6 @@ private fun ElementWordsOf(
                 }
             }
             QuietLine(o, standing)
-            PhotoSection(o)
             Column {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                     if (standing.visibleNow) GlassAction(stringResource(R.string.house_edit_element)) { model.beginHouseEdit(o.id) }
@@ -376,6 +379,8 @@ private fun ElementWordsOf(
                 Technical(o)
             }
         }
+        // Outside the scroll: what one comes for is never below the fold.
+        ElementAdds(o, onAddCost, Modifier.padding(horizontal = Space.l).padding(top = Space.xs, bottom = Space.m))
     }
 }
 

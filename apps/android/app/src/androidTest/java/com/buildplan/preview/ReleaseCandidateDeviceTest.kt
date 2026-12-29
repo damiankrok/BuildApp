@@ -111,13 +111,13 @@ class ReleaseCandidateDeviceTest {
 
     /** Leave the house for the analyzer task: the viewport and its engine are gone. */
     private fun leave3d(preview: PreviewViewModel) {
-        evidence.openAnalyzerTask(compose, preview)
+        evidence.leaveHouse(compose, preview)
         assertEquals("no engine after leaving the house", 0, RenderDiagnostics.liveEngines.get())
     }
 
     /** Back from the task returns to the same house. */
     private fun returnToHouse(preview: PreviewViewModel, step: String, replacing: RenderDiagnostics? = null): RenderDiagnostics {
-        Espresso.pressBack()
+        evidence.returnHome(compose)
         return evidence.awaitRenderer(preview, step, replacing = replacing)
     }
 
@@ -256,7 +256,7 @@ class ReleaseCandidateDeviceTest {
         val analyzer = evidence.analyzer(checkNotNull(scenario))
         val housesBefore = preview.scenes.size
         compose.onNode(hasSetTextAction()).performTextReplacement("https://localhost/dom")
-        compose.onNode(hasText(evidence.string(R.string.analyzer_analyze)) and hasClickAction()).performClick()
+        compose.onNode(hasText(evidence.string(R.string.add_house_link_start)) and hasClickAction()).performClick()
         compose.waitUntil(30_000) { analyzer.linkProblem != null || analyzer.state is AnalysisState.Failed }
         val failure = (analyzer.state as? AnalysisState.Failed)?.failure
         val problem = analyzer.linkProblem ?: failure?.let { AnalyzerMessages.title(it) }
@@ -271,7 +271,7 @@ class ReleaseCandidateDeviceTest {
         }
         // The form is open again for another link (cycle 3, C3-01): the job has ended, and the screen knows it.
         compose.onNode(hasSetTextAction()).assertIsEnabled()
-        compose.onNode(hasText(evidence.string(R.string.analyzer_analyze)) and hasClickAction()).assertIsEnabled()
+        compose.onNode(hasText(evidence.string(R.string.add_house_link_start)) and hasClickAction()).assertIsEnabled()
         evidence.capture("04-unsafe-link", "problem" to problem)
         // Back returns to the house.
         returnToHouse(preview, "D back on the house", replacing = d)

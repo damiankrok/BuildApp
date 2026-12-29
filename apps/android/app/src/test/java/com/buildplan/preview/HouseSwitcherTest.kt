@@ -106,10 +106,10 @@ class HouseSwitcherTest {
 
     @Test
     fun `adding a house inline reuses the analysis task's link handling, with no second validation`() {
-        val source = listOf("src/main/java/com/buildplan/preview/ui/HouseSwitcher.kt", "app/src/main/java/com/buildplan/preview/ui/HouseSwitcher.kt")
+        val source = listOf("src/main/java/com/buildplan/preview/ui/AddHouse.kt", "app/src/main/java/com/buildplan/preview/ui/AddHouse.kt")
             .map(::File).first { it.exists() }.readText()
-        val entry = source.substringAfter("private fun LinkEntry(")
-        assertTrue(entry.contains("analyzer::onLinkChange"))
+        val entry = source.substringAfter("private fun LinkWay(")
+        assertTrue(entry.contains("analyzer.onLinkChange("))
         assertTrue(entry.contains("analyzer.pasteLink("))
         assertTrue(entry.contains("analyzer.analyze()"))
         assertFalse("no forked link check", entry.contains("ProjectLinks"))

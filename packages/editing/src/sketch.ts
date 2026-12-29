@@ -283,7 +283,9 @@ function joinedUp(lines: readonly Line[], ring: Vec2[], T: number): Line[] {
       if (j === i || Math.abs(u.x * v.z - u.z * v.x) < 0.5 || along < -0.3 || along > M + 0.3 || Math.abs(w.x * v.z - w.z * v.x) > half + 0.1) return []
       // of two that end at one corner the first goes on round it
       if (j > i) return along < half + 0.1 || along > M - half - 0.1 ? [-half] : []
-      return [half + 0.12]
+      // at a slant the nearer side of this one gets to it first
+      const sin = Math.abs(u.x * v.z - u.z * v.x)
+      return [(half + ((l.thickness ?? 0.12) / 2) * Math.abs(u.x * v.x + u.z * v.z)) / sin + 0.12]
     })
     const back = by.length === 0 ? 0 : Math.max(...by)
     return L > back + 0.3 ? { x: end.x - u.x * back, z: end.z - u.z * back } : end

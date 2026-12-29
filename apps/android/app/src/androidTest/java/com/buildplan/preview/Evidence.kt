@@ -118,14 +118,26 @@ class Evidence(private val compose: ComposeTestRule, folder: String, private val
         compose.onAllNodes(hasText(label) and hasClickAction())[0].performClick()
     }
 
-    /** Leave the house for the analyzer task through the menu: the viewport and its engine go away. */
-    fun openAnalyzerTask(compose: androidx.compose.ui.test.junit4.ComposeTestRule, preview: PreviewViewModel) {
-        compose.onNode(menuButton()).performClick()
-        val more = hasContentDescription(string(R.string.switcher_more_label)) and hasClickAction()
-        awaitNode(more)
-        compose.onNode(more).performClick()
-        awaitNode(hasText(string(R.string.analyzer_title)))
+    /** "Dodaj dom": the logo's glass turns to the ways to a new house; the house stays behind it (1432). */
+    fun openAddHouse(compose: androidx.compose.ui.test.junit4.ComposeTestRule) {
+        openMenu(compose, string(R.string.house_add_action))
+        awaitNode(hasText(string(R.string.add_house_sketch)) and hasClickAction())
+    }
+
+    /** Leave the house for the drawing of a new one: the viewport and its engine go away. */
+    fun leaveHouse(compose: androidx.compose.ui.test.junit4.ComposeTestRule, preview: PreviewViewModel) {
+        openAddHouse(compose)
+        compose.onNode(hasText(string(R.string.add_house_sketch)) and hasClickAction()).performClick()
         compose.waitUntil(RENDER_TIMEOUT_MS) { preview.renderDiagnostics == null }
+    }
+
+    /** Back from the drawing, and the glass over the house folded: its new page, then its list. */
+    fun returnHome(compose: androidx.compose.ui.test.junit4.ComposeTestRule) {
+        Espresso.pressBack()
+        awaitNode(hasText(string(R.string.add_house_sketch)) and hasClickAction())
+        Espresso.pressBack()
+        awaitNode(hasText(string(R.string.house_add_action)) and hasClickAction())
+        Espresso.pressBack()
     }
 
     fun string(id: Int, vararg args: Any): String = app.getString(id, *args)
@@ -231,6 +243,21 @@ class Evidence(private val compose: ComposeTestRule, folder: String, private val
             ) + notes.associate { (k, v) -> k to JsonPrimitive(v?.toString()) },
         )
         return bitmap
+    }
+
+    /**
+     * The window's own panels drawn by the processor, for an emulator whose software graphics hand over only black.
+     * The 3D view is not in it, nor what only a graphics chip does (the glass's blur).
+     */
+    fun drawn(scenario: ActivityScenario<MainActivity>, name: String) {
+        SystemClock.sleep(1_500)
+        compose.waitForIdle()
+        scenario.onActivity { activity ->
+            val root = activity.window.decorView
+            val bitmap = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.rgb(150, 178, 200)) }
+            root.draw(android.graphics.Canvas(bitmap))
+            File(out, "$prefix-$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
     }
 
     /**

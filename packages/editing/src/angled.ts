@@ -61,7 +61,11 @@ export function clearRun(model: Model, levelId: string, a: Vec2, u: Vec2, L: num
   const side = thickness / 2
   const reach = (way: Vec2): number => {
     const from = [-side, 0, side].map((s) => ({ x: mid.x + n.x * s, z: mid.z + n.z * s }))
-    const hit = wallAhead(model, levelId, from, way, L / 2 + REACH_M, skip)
+    const face = wallAhead(model, levelId, from, way, L / 2 + REACH_M, skip)
+    // a wall's own corner can stand between the lines looked along
+    const corners = model.walls.filter((w) => w.levelId === levelId && !skip.has(w.id)).flatMap((w) => { const l = lineOfWall(w); return [0, lengthOf(w)].flatMap((t) => [pointAt(l, t, 0), pointAt(l, t, -w.thickness)]) })
+    const ahead = corners.filter((p) => Math.abs((p.x - mid.x) * n.x + (p.z - mid.z) * n.z) < side).map((p) => (p.x - mid.x) * way.x + (p.z - mid.z) * way.z).filter((t) => t > 0 && t < L / 2 + REACH_M)
+    const hit = face === null && ahead.length === 0 ? null : Math.min(face ?? Infinity, ...ahead)
     // a hair short: the corner touches, and the end is cut to the wall where it is built
     return hit === null ? L / 2 : hit - 5e-4
   }

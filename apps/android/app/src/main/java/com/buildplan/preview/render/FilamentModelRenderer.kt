@@ -141,7 +141,7 @@ class FilamentModelRenderer(
     private val wet = WetSurfaces(engine, listOf(opaqueMaterial, piecesMaterial, gardenMaterial))
     private val bursts = RoofBurstRenderer(engine, filamentScene, ::loadMaterial)
     private var shownWet = -1f
-    private val colorGrading: ColorGrading = ColorGrading.Builder().toneMapper(ToneMapper.ACESLegacy()).build(engine)
+    private val colorGrading: ColorGrading = Gradings.build(engine, ToneMapper.ACESLegacy())
 
     private var sunEntity: Int = 0
     private var indirectLight: IndirectLight? = null

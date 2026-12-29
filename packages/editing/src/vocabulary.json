@@ -107,6 +107,10 @@
     "edge7",
     "edge8",
     "roofShape",
+    "joint",
+    "legs",
+    "footLeft",
+    "footRight",
     "section",
     "railing",
     "boardWidth",
@@ -172,6 +176,20 @@
       "HOUSE",
       "OCTAGON",
       "FREE"
+    ],
+    "joint": [
+      "FREE",
+      "ROOF",
+      "FRAME",
+      "WALL",
+      "BEAM",
+      "SLAB"
+    ],
+    "legs": [
+      "BOTH",
+      "LEFT",
+      "RIGHT",
+      "NONE"
     ],
     "roofShape": [
       "GABLE",

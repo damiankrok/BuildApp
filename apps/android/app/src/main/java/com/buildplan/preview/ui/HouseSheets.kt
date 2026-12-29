@@ -86,7 +86,6 @@ fun HouseMenuSheet(
     analyzer: AnalyzerViewModel,
     onDismiss: () -> Unit,
     onPick: (SceneEntry) -> Unit,
-    onAnalyze: () -> Unit,
     onOpenSheet: (Sheet) -> Unit,
     /** A verified total or the recovery prompt. Hidden where costs are not kept. */
     costsSummary: String? = null,
@@ -96,10 +95,19 @@ fun HouseMenuSheet(
         Column(Modifier.fillMaxWidth().fadeBelowFold(menuScroll, Palette.Sheet).verticalScroll(menuScroll).padding(bottom = Space.xl)) {
             PanelGroupLabel(stringResource(R.string.house_saved_heading))
             HouseRows(preview, analyzer, onPick)
-            LineButton(stringResource(R.string.house_add_action), onClick = onAnalyze, icon = ShellIcons.link, modifier = Modifier.padding(horizontal = Space.l, vertical = Space.s))
+            LineButton(stringResource(R.string.house_add_action), onClick = { onOpenSheet(Sheet.ADD) }, icon = CostIcons.plus, modifier = Modifier.padding(horizontal = Space.l, vertical = Space.s))
             PanelRule()
             ThisHouseRows(preview, onOpenSheet, costsSummary)
         }
+    }
+}
+
+/** Adding a house where no house stands to hang the glass over: one that failed to open. */
+@Composable
+internal fun AddHouseSheet(analyzer: AnalyzerViewModel, adding: AddHouseActions, onDismiss: () -> Unit) = HouseSheet(onDismiss) {
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = Space.xl)) {
+        PanelGroupLabel(stringResource(R.string.add_house_title))
+        AddHousePage(analyzer, adding)
     }
 }
 
@@ -553,12 +561,10 @@ private fun HouseSheet(onDismiss: () -> Unit, content: @Composable () -> Unit) {
 }
 
 /**
- * A phone with no house on it: the one thing to do, said once, where the
- * house will stand. A link analysis running or failed is said here too, so
- * the owner never has to open the task to know.
+ * A phone with no house on it: the ways to one, where the house will stand.
  */
 @Composable
-fun NoHouseScreen(preview: PreviewViewModel, analyzer: AnalyzerViewModel, onAnalyze: () -> Unit) {
+internal fun NoHouseScreen(preview: PreviewViewModel, analyzer: AnalyzerViewModel, adding: AddHouseActions) {
     Box(Modifier.fillMaxSize().background(Palette.Ground).safeDrawingPadding(), contentAlignment = Alignment.TopStart) {
         Column(
             Modifier
@@ -576,8 +582,7 @@ fun NoHouseScreen(preview: PreviewViewModel, analyzer: AnalyzerViewModel, onAnal
             )
             Text(stringResource(R.string.no_house_body), style = MaterialTheme.typography.bodyLarge, color = Palette.Ink)
             (preview.screen as? ScreenState.Failed)?.let { failed -> if (failed.problem != null) LoadProblem(failed.problem, failed.message) }
-            InkButton(stringResource(R.string.house_add_action), icon = ShellIcons.link, onClick = onAnalyze, modifier = Modifier.fillMaxWidth())
-            AnalysisLine(analyzer, onAnalyze)
+            GlassSurface(shape = RoundedCornerShape(28.dp), tint = Palette.GlassNight, depth = Depth.panel, liquid = false) { AddHousePage(analyzer, adding) }
         }
     }
 }

@@ -18,6 +18,7 @@ import com.buildplan.preview.sketch.SketchPoint
 import com.buildplan.preview.sketch.SketchRoof
 import com.buildplan.preview.sketch.SketchShapes
 import com.buildplan.preview.sketch.SketchStair
+import com.buildplan.preview.ui.Sheet
 import com.buildplan.preview.ui.ShellState
 import java.io.File
 import kotlin.concurrent.thread
@@ -102,7 +103,7 @@ class SketchTest {
     }
 
     @Test fun backFromTheDrawingIsToAddingAHouse() {
-        assertEquals(ShellState().openAnalyzer(), ShellState().openSketch().back())
+        assertEquals(ShellState(sheet = Sheet.ADD), ShellState().openSketch().back())
         assertEquals(ShellState().openSketch(), ShellState.decode(ShellState().openSketch().encode()))
     }
 

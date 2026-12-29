@@ -30,9 +30,9 @@ describe('roomTableOf', () => {
 })
 
 describe('the shipped room tables', () => {
-  it('Marcówki carries the page’s 18 rooms (9 ground, 9 attic); the other shipped houses have no source table yet', () => {
+  it('the house in the app carries its project’s 18 rooms (9 ground, 9 attic); no other scene has a table', () => {
     const withTable = SCENES.filter((s) => s.roomTable)
-    expect(withTable.map((s) => s.key)).toEqual(['marcowki-c-v35501'])
+    expect(withTable.map((s) => s.key)).toEqual(['dom-w-mystkowie'])
     const table = withTable[0].roomTable?.() as SceneRoomTable
     expect(table.rooms).toHaveLength(18)
     expect(table.rooms.filter((r) => r.storey === 'GROUND')).toHaveLength(9)
@@ -44,9 +44,10 @@ describe('the shipped room tables', () => {
     const indexPath = join(ASSET_DIR, 'index.json')
     if (!existsSync(indexPath)) return
     const index = JSON.parse(readFileSync(indexPath, 'utf8')) as { key: string; contentHash: string; roomTable?: SceneRoomTable }[]
-    expect(index.filter((e) => e.roomTable).map((e) => e.key)).toEqual(['marcowki-c-v35501'])
-    const entry = index.find((e) => e.key === 'marcowki-c-v35501')
-    expect(entry?.contentHash).toBe('d250a960dec6ed08c4aeb23697fa1f01ea7658ad10f6ff004faab31d4c6e3f49')
-    expect(entry?.roomTable).toEqual(SCENES.find((s) => s.key === 'marcowki-c-v35501')?.roomTable?.())
+    expect(index.filter((e) => e.roomTable).map((e) => e.key)).toEqual(['dom-w-mystkowie'])
+    expect(index.find((e) => e.key === 'marcowki-c-v35501')?.contentHash).toBe('d250a960dec6ed08c4aeb23697fa1f01ea7658ad10f6ff004faab31d4c6e3f49')
+    const entry = index.find((e) => e.key === 'dom-w-mystkowie')
+    expect(entry?.contentHash).toBe('dc80d67cea16b495ebec8529360c22e9707c47cd88ba9603510220b690ebbdb5')
+    expect(entry?.roomTable).toEqual(SCENES.find((s) => s.key === 'dom-w-mystkowie')?.roomTable?.())
   })
 })

@@ -14,6 +14,14 @@ internal object PhotoIcons {
         }
     }
 
+    /** What was copied elsewhere: a board with its clip. */
+    val paste: ImageVector by lazy {
+        ShellIcons.outline("Paste") {
+            moveTo(9f, 5f); lineTo(5.5f, 5f); lineTo(5.5f, 20.5f); lineTo(18.5f, 20.5f); lineTo(18.5f, 5f); lineTo(15f, 5f)
+            moveTo(9f, 3.5f); lineTo(15f, 3.5f); lineTo(15f, 7f); lineTo(9f, 7f); close()
+        }
+    }
+
     /** Four marks on a leaning wall. */
     val corners: ImageVector by lazy {
         ShellIcons.outline("Corners") {

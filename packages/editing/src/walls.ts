@@ -22,7 +22,6 @@ import {
   movingWalls,
   neighbourAt,
   parallel,
-  pushWall,
   refusal,
   ringsOpened,
   SHORTEST_WALL_M,
@@ -31,7 +30,7 @@ import {
   wallAt,
   without,
 } from './wall-push.js'
-import { allLaid, canSkew, cornerMoved, cornerWith, wallTurned } from './wall-skew.js'
+import { allLaid, canSkew, cornerMoved, cornerWith, wallCarried, wallTurned } from './wall-skew.js'
 
 const FURTHEST_M = 6
 const STEP_M = 0.05
@@ -57,7 +56,7 @@ export function lengthened(model: CanonicalBuildingModel, wallId: string, end: W
   if (beside) {
     const n = lineOfWall(beside)
     if (!square(line, n)) return refusal('UNSUPPORTED_SHAPE', beside.id)
-    return pushWall(model, beside.id, by * (end === 'END' ? 1 : -1) * Math.sign(dotOf(line.u, n.n)))
+    return wallCarried(model, beside.id, by * (end === 'END' ? 1 : -1) * Math.sign(dotOf(line.u, n.n)))
   }
   if (w.kind === 'EXTERIOR' && !isOpen(model, w, end)) return refusal('HOLDS_OTHERS', w.id)
   if (lengthOf(w) + by < SHORTEST_WALL_M - 1e-9) return refusal('TOO_SMALL', w.id)
@@ -76,11 +75,11 @@ function touching(made: CanonicalBuildingModel, gapOf: (m: CanonicalBuildingMode
 }
 
 /** A wall pushed for whoever knows it only as the side of a room. */
-export const partitionPushed = (model: CanonicalBuildingModel, id: string, by: number): EditResult => (wallOf(model, id)?.kind === 'INTERIOR' ? pushedUp(model, id, by) : pushWall(model, id, by))
+export const partitionPushed = (model: CanonicalBuildingModel, id: string, by: number): EditResult => (wallOf(model, id)?.kind === 'INTERIOR' ? pushedUp(model, id, by) : wallCarried(model, id, by))
 
 /** A partition pushed across the plan, up against the wall it is brought close to. */
 function pushedUp(model: CanonicalBuildingModel, id: string, by: number): EditResult {
-  const r = pushWall(model, id, by)
+  const r = wallCarried(model, id, by)
   const w = wallOf(model, id)
   if (!r.ok || !w || w.kind !== 'INTERIOR') return r
   const n = lineOfWall(w).n
@@ -95,7 +94,7 @@ function pushedUp(model: CanonicalBuildingModel, id: string, by: number): EditRe
   for (const x of model.walls) if (!own.has(x.id) && wallAhead({ ...model, walls: [x] }, w.levelId, faceOf(w), way, 0.03, own) !== null) own.add(x.id)
   let done: EditResult = r
   touching(r.model, (m) => wallAhead(m, w.levelId, faceOf(wallOf(m, id) as Wall), way, JOIN_M, own), (gap) => {
-    const next = pushWall(model, id, by + Math.sign(by) * gap)
+    const next = wallCarried(model, id, by + Math.sign(by) * gap)
     if (next.ok && checked(model, next).ok) done = next
     return null
   })
@@ -225,11 +224,11 @@ export function pushRange(model: CanonicalBuildingModel, w: Wall): Range {
   if (known) return known
   // first the walls and what is in the house, which is quick to ask; then the roof, from there
   const far = (to: number): number => {
-    const bare = reach((v) => checked(model, pushWall(model, w.id, v, { roofs: false }), true).ok, 0, to, STEP_M)
+    const bare = reach((v) => checked(model, wallCarried(model, w.id, v, { roofs: false }), true).ok, 0, to, STEP_M)
     if (bare === 0) return 0
-    if (w.kind === 'EXTERIOR' && !openEnd(model, w)) return reach((v) => checked(model, pushWall(model, w.id, v)).ok, 0, bare, STEP_M)
+    if (w.kind === 'EXTERIOR' && !openEnd(model, w)) return reach((v) => checked(model, wallCarried(model, w.id, v)).ok, 0, bare, STEP_M)
     // a partition, or a wall standing off the house, may be carried past a door or a window it cannot stand at: the way ends at the last place it can
-    for (let v = bare; Math.abs(v) > STEP_M / 2; v = Math.round((v - Math.sign(v) * STEP_M) * 1000) / 1000) if (checked(model, pushWall(model, w.id, v)).ok) return v
+    for (let v = bare; Math.abs(v) > STEP_M / 2; v = Math.round((v - Math.sign(v) * STEP_M) * 1000) / 1000) if (checked(model, wallCarried(model, w.id, v)).ok) return v
     return 0
   }
   const r: Range = { min: far(-FURTHEST_M), max: far(FURTHEST_M) }
@@ -342,7 +341,7 @@ function tapesOf(model: CanonicalBuildingModel, w: Wall, push: Range | null): Ta
   let least = push ? Math.max(push.min, -gap(1)) : 0
   let most = push ? Math.min(push.max, gap(-1)) : 0
   // short of the wall across, where the way ends there
-  const stands = (v: number): boolean => Math.abs(v) < 1e-9 || checked(model, pushWall(model, w.id, v)).ok
+  const stands = (v: number): boolean => Math.abs(v) < 1e-9 || checked(model, wallCarried(model, w.id, v)).ok
   if (push && least > push.min) least = back(least, stands)
   if (push && most < push.max) most = back(most, stands)
   return found.map((c) => ({ key: `distance${c.side}`, value: c.value, line: c.line, per: c.per, min: c.value + (c.per === 1 ? least : -most), max: c.value + (c.per === 1 ? most : -least) }))
@@ -501,7 +500,7 @@ export const WALLS: KindEditor = {
       const v = values[key]
       const tape = tapesOf(m, now(), null).find((t) => t.key === key)
       if (typeof v !== 'number' || !tape) return refusal('OUT_OF_RANGE', id)
-      const bad = step(pushWall(m, id, tidy((v - tape.value) * tape.per)))
+      const bad = step(wallCarried(m, id, tidy((v - tape.value) * tape.per)))
       if (bad) return bad
     }
     if ('rotation' in values) {

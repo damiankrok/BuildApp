@@ -49,6 +49,15 @@ class ProductShellTest {
     }
 
     @Test
+    fun `adding a house is a page of the house list's glass, and drawing one comes back to it`() {
+        val add = ShellState().open(Sheet.MENU).open(Sheet.ADD)
+        assertNull("no other screen", add.task)
+        assertEquals("back turns the glass to the houses", ShellState(sheet = Sheet.MENU), add.back())
+        assertEquals(add, add.openSketch().back())
+        assertEquals(add, ShellState.decode(add.encode()))
+    }
+
+    @Test
     fun `the analyzer is a task that takes the screen and returns to the same house`() {
         val fromMenu = ShellState().open(Sheet.MENU).openAnalyzer()
         assertTrue(fromMenu.analyzerOpen)

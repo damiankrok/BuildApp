@@ -123,7 +123,8 @@ export const edgesAt = (net: Net, v: Vec2): NetEdge[] => net.edges.flat().filter
 // The change
 // ---------------------------------------------------------------------------
 
-type Line = { x: number; z: number; c: number }
+/** x · X + z · Z + c = 0, (x, z) of length one. */
+export type Line = { x: number; z: number; c: number }
 
 /** The line on which two planes stand at one height; null when they are parallel surfaces. */
 function crease(P: RoofPlane, Q: RoofPlane): Line | null {
@@ -144,9 +145,10 @@ const meet = (l: Line, k: Line): Vec2 | null => {
 
 /**
  * The net with its planes restated ([next]: the same planes in the same order; their boundaries are not read) and its free
- * edges moved outward by [shift]. Null when the shape does not survive.
+ * edges moved outward by [shift], or laid on a line of their own ([turned], its normal outward). Null when the shape does
+ * not survive.
  */
-export function solveNet(net: Net, next: readonly RoofPlane[], shift: (e: NetEdge) => number): RoofPlane[] | null {
+export function solveNet(net: Net, next: readonly RoofPlane[], shift: (e: NetEdge) => number, turned: (e: NetEdge) => Line | undefined = () => undefined): RoofPlane[] | null {
   const lines = net.edges.map((list) =>
     list.map((e): { before: Line; after: Line } | null => {
       if (e.kind === 'JOIN' && !e.flush) {
@@ -155,7 +157,7 @@ export function solveNet(net: Net, next: readonly RoofPlane[], shift: (e: NetEdg
         return before && after ? { before, after } : null
       }
       const c = -dot2(e.out, e.a)
-      return { before: { ...e.out, c }, after: { ...e.out, c: c - shift(e) } }
+      return { before: { ...e.out, c }, after: turned(e) ?? { ...e.out, c: c - shift(e) } }
     }),
   )
   const welded: Array<{ from: Vec2; to: Vec2 }> = []
@@ -197,7 +199,7 @@ export function solveNet(net: Net, next: readonly RoofPlane[], shift: (e: NetEdg
       const was = sub2(e.b, e.a)
       const is = sub2(poly[(e.i + 1) % poly.length], poly[e.i])
       if (len2(was) < 0.02) continue
-      if (len2(is) < 0.02 || dot2(unit2(was), unit2(is)) < (e.kind === 'JOIN' ? 0.5 : 0.9999)) return null
+      if (len2(is) < 0.02 || dot2(unit2(was), unit2(is)) < (e.kind === 'JOIN' || turned(e) ? 0.5 : 0.9999)) return null
       if (e.kind !== 'JOIN') continue
       const [a, b] = [poly[e.i], poly[(e.i + 1) % poly.length]]
       if (!segmentOnBoundaries(a, b, out.filter((_, q) => q !== p).map((q) => q.boundary), 1e-3)) return null

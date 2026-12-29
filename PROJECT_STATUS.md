@@ -12,6 +12,9 @@
 
 ## Current summary (read first)
 
+- **Android 1432**. Naprawiony silnik edycji: od 1430 Android nie wczytywał jego biblioteki, więc edycja, szkic i odczyt rzutu nie działały na telefonie. Dach na obrysie z wcięciami i skosami, słupy pod kątem łączone z dachem, ramą, ścianą, belką lub płytą, noga ramy szczytowej do usunięcia. „Dodaj dom” na jednym szkle. Po przytrzymaniu ściany: „Dodaj koszt” i „Dodaj zdjęcie” (też wklejone). Dom poglądowy: „Dom w Mystkowie”.
+  [Silnik i przytrzymanie](stage-reports/MARCOWKI_ANDROID_1432_SILNIK_I_PRZYTRZYMANIE.md).
+
 - **Android 1431**. Dom z samego szkicu albo ze zdjęcia rzutu parteru, z dachem do wyboru. W aplikacji jeden dom poglądowy. W edycji: rogi domu i okien ciągnięte osobno, obracanie ścian zewnętrznych, słupów i belek, pochylanie słupów, a dom zmienia się na żywo także w 3D.
   [Szkic i rogi](stage-reports/MARCOWKI_ANDROID_1431_SZKIC_I_ROGI.md).
 

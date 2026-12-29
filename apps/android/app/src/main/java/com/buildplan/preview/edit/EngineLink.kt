@@ -1,5 +1,7 @@
 package com.buildplan.preview.edit
 
+import android.os.Build
+import com.buildplan.preview.BuildConfig
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
@@ -38,6 +40,16 @@ fun interface EngineLauncher {
 
 /** The engine died or went silent. What it had saved is saved. */
 class EngineGone(message: String) : Exception(message)
+
+/** Why an engine last fell, in the words it fell with: for the owner to pass on, never sent anywhere by itself. */
+object EngineFault {
+    @Volatile
+    private var last: String? = null
+
+    fun note(reason: String) { last = reason }
+
+    fun words(): String = "BuildPlan ${BuildConfig.VERSION_CODE} · Android ${Build.VERSION.SDK_INT} · ${Build.MODEL}\n${last ?: "-"}"
+}
 
 /** An answer: [body] when it said yes, [refusal] when it said no. */
 internal class EngineReply(val body: JsonObject, val refusal: EditRefusal?)

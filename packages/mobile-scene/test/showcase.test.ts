@@ -7,23 +7,31 @@ import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { semanticIssues } from '@buildapp/model'
 import { ASSET_DIR, ROOT, SCENES } from '../scripts/scenes.js'
 
 const sha256 = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
 
 describe('the showcase scene', () => {
-  it('is the only shipped house of the registry: the Marcówki delivery of the 1:1 audit, under the owner’s words', () => {
+  it('is the only shipped house of the registry: the reviewed house, under a name of its own', () => {
     const marked = SCENES.filter((s) => s.showcase)
     // v3.55.1: the showcase is v35423 through the general delivery rules; v35423 stays, frozen, for comparison
     // 1431: it is the only house the app ships; the ones delivered through a link stay exported for the tests
-    expect(marked.map((s) => s.key)).toEqual(['marcowki-c-v35501'])
+    expect(marked.map((s) => s.key)).toEqual(['dom-w-mystkowie'])
     const [spec] = marked
-    expect(spec.showcase?.title).toBe('Dom w marcówkach')
-    expect(spec.showcase?.subtitle).toContain('Model demonstracyjny')
-    // variant C (APK 1356): the short name the small house pill over the 3D shows
-    expect(spec.showcase?.short).toBe('Marcówki')
-    // the registry's own record stays the technical one
-    expect(spec.title).toBe('Marcówki — moduły, rama, podłoże v3.60.0 (oddany)')
+    expect(spec.showcase?.title).toBe('Dom w Mystkowie')
+    expect(spec.showcase?.subtitle).toContain('Dom pokazowy')
+    // 1432: under a name of its own; the reviewed building it is stays exported beside it, for the tests
+    expect(spec.title).toBe('Dom w Mystkowie')
+  })
+
+  it('is the reviewed building to the last number, without the record of how it was read', () => {
+    const [shown, reviewed] = ['dom-w-mystkowie', 'marcowki-c-v35501'].map((key) => SCENES.find((s) => s.key === key)!.build())
+    // everything but words
+    const numbers = (v: unknown): unknown => Array.isArray(v) ? v.map(numbers) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([k, x]) => !['name', 'note', 'label', 'uri', 'source', 'locator', 'interpretation', 'evidenceSources', 'sourceIds'].includes(k) && !(k === 'id' && String(x) === String((v as { id?: string }).id) && String(x).startsWith('m-'))).map(([k, x]) => [k, numbers(x)])) : v
+    expect(numbers(shown)).toEqual(numbers(reviewed))
+    expect(JSON.stringify(shown)).not.toMatch(/https?:|archon|marc[oó]wk|m2fa2|\.jpg|widok-|elewacja-/i)
+    expect(semanticIssues(shown).filter((i) => i.severity === 'ERROR')).toEqual([])
   })
 
   it('keeps the frozen model and scene bytes of the earlier delivery, and seals the new one', () => {
@@ -44,8 +52,8 @@ describe('the showcase scene', () => {
     if (!existsSync(indexPath)) return
     const index = JSON.parse(readFileSync(indexPath, 'utf8')) as { key: string; contentHash: string; showcase?: { title: string; subtitle: string } }[]
     const marked = index.filter((e) => e.showcase)
-    expect(marked.map((e) => e.key)).toEqual(['marcowki-c-v35501'])
-    expect(marked[0].showcase).toEqual(SCENES.find((s) => s.key === 'marcowki-c-v35501')?.showcase)
-    expect(marked[0].contentHash).toBe('d250a960dec6ed08c4aeb23697fa1f01ea7658ad10f6ff004faab31d4c6e3f49')
+    expect(marked.map((e) => e.key)).toEqual(['dom-w-mystkowie'])
+    expect(marked[0].showcase).toEqual(SCENES.find((s) => s.key === 'dom-w-mystkowie')?.showcase)
+    expect(marked[0].contentHash).toBe('dc80d67cea16b495ebec8529360c22e9707c47cd88ba9603510220b690ebbdb5')
   })
 })

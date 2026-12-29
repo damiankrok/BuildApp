@@ -20,7 +20,7 @@ import { covers, type Cover } from './roof-carry.js'
 import { statePlanes } from './roof-planes.js'
 import { settleRoofs } from './roof-rework.js'
 import { recope, restateFlat, statedEdges } from './roofs.js'
-import { dormerPlanes, holdRidges, netOf, roofGroupOf, samePlane, slidePlane, solveNet, wallNormal, wallsUnder, writeNet, type EdgeWall, type Net, type NetEdge } from './roof-net.js'
+import { dormerPlanes, holdRidges, netOf, roofGroupOf, samePlane, slidePlane, solveNet, wallNormal, wallsUnder, writeNet, type EdgeWall, type Line, type Net, type NetEdge } from './roof-net.js'
 import { add2, dot2, drop, elevationOf, len2, put, refuse, sub2, unit2, type Model } from './roof-kit.js'
 
 /** How the walls one side of a roof bears on moved: all of it, a part of it, or none. */
@@ -47,6 +47,49 @@ function moveOf(under: readonly EdgeWall[], by: ReadonlyMap<string, number>): Mo
   const d = by.get(moved[0].wall.id) as number
   if (still < 0.3 && moved.every((w) => Math.abs((by.get(w.wall.id) as number) - d) < 1e-6)) return { all: d }
   return { part: moved.map((w) => ({ wall: w.wall.id, by: by.get(w.wall.id) as number })) }
+}
+
+/**
+ * The roofs after walls that turned under their eaves: a slope whose walls all lie on another line now turns with them, as
+ * steep and as far out over them as it was. Null where no slope can turn, or the roof would be another shape.
+ */
+export function roofsTurned(before: Model, draft: Model): Model | null {
+  let now = draft
+  let turnedAny = false
+  const dormers = dormerPlanes(before)
+  const seen = new Set<string>()
+  for (const plane of before.roofPlanes) {
+    if (dormers.has(plane.id) || seen.has(plane.id)) continue
+    const ids = roofGroupOf(before, plane.id)
+    for (const id of ids) seen.add(id)
+    const net = netOf(before.roofPlanes.filter((p) => ids.includes(p.id)))
+    const lines = new Map<NetEdge, Line>()
+    const next = net.planes.map((p, i) => {
+      const eaves = net.edges[i].filter((e) => e.kind === 'EAVE')
+      const under = eaves.flatMap((e) => wallsUnder(before, net, e))
+      if (under.length === 0) return p
+      const best = Math.min(...under.map((w) => Math.abs(w.overhang)))
+      const bears = under.filter((w) => Math.abs(Math.abs(w.overhang) - best) < 0.05)
+      const lies = bears.map((b) => { const w = draft.walls.find((x) => x.id === b.wall.id) ?? b.wall; const n = wallNormal(w); return { n, c: dot2(n, w.start), was: dot2(wallNormal(b.wall), b.wall.start) } })
+      const [l] = lies
+      if (lies.some((x) => dot2(x.n, l.n) < 1 - 1e-9 || Math.abs(x.c - l.c) > 2e-3)) return p
+      if (dot2(l.n, p.downslope) > 1 - 1e-10 && Math.abs(l.c - l.was) < 1e-6) return p
+      const foot = { x: l.n.x * l.c, z: l.n.z * l.c }
+      const old = { x: p.downslope.x * l.was, z: p.downslope.z * l.was }
+      for (const e of eaves) lines.set(e, { ...l.n, c: -(l.c + dot2(e.a, e.out) - l.was) })
+      return { ...p, downslope: { x: l.n.x + 0, z: l.n.z + 0 }, datum: { ...foot, y: roofPlaneTopAt(p, old.x, old.z) } }
+    })
+    if (lines.size === 0) continue
+    const solved = solveNet(net, next, () => 0, (e) => lines.get(e))
+    if (!solved) return null
+    now = writeNet(now, net, solved)
+    // a ridge between slopes that no longer face each other falls to one side: it is a hip
+    now = { ...now, roofEdges: now.roofEdges.map((e) => (net.at.has(e.planeIds[0]) && e.planeIds.length === 2 && (e.kind === 'RIDGE' || e.kind === 'HIP') ? { ...e, kind: Math.abs(e.start.y - e.end.y) < 1e-3 ? ('RIDGE' as const) : ('HIP' as const) } : e)) }
+    turnedAny = true
+  }
+  if (!turnedAny) return null
+  const settled = settleRoofs(before, now, new Map())
+  return 'refusal' in settled ? null : settled.model
 }
 
 type Followed = { model: Model; changed: boolean } | Extract<EditResult, { ok: false }>

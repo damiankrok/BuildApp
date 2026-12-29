@@ -4,6 +4,7 @@
  * its own side wall, and its back stays on the gable wall behind it.
  */
 import type { Vec2, WallPanel, WallPanelProfilePoint } from '@buildapp/model'
+import { leaningAs, uprightFrame } from './frame-legs.js'
 import { covers, type Cover } from './roof-carry.js'
 import { wallNormal } from './roof-net.js'
 import { add2, clamp, dot2, len2, put, sub2, unit2, type Model } from './roof-kit.js'
@@ -72,9 +73,11 @@ export function refitFrames(before: Model, draft: Model): Model {
     return hits.length > 0 ? hits.sort((a, b) => Math.abs(b.by) - Math.abs(a.by))[0].by : undefined
   }
   const next: WallPanel[] = []
-  for (const f of frames) {
-    const o = before.wallPanels.find((p) => p.id === f.id)
-    if (!o) continue
+  for (const now of frames) {
+    const had = before.wallPanels.find((p) => p.id === now.id)
+    if (!had) continue
+    // a leg that leans is fitted standing under its band's end, and leans out from there again
+    const [f, o] = [uprightFrame(now), uprightFrame(had)]
     const u = unit2(sub2(o.end, o.start))
     const L = len2(sub2(o.end, o.start))
     const n = { x: u.z, z: -u.x }
@@ -139,7 +142,7 @@ export function refitFrames(before: Model, draft: Model): Model {
     const length = len2(sub2(endAt, startAt))
     bottom[bottom.length - 1].u = length
     top[top.length - 1].u = length
-    next.push({ ...f, start: startAt, end: endAt, thickness, bottom, top })
+    next.push(leaningAs({ ...f, start: startAt, end: endAt, thickness, bottom, top }, now))
   }
   return put(draft, 'wallPanels', ...next)
 }

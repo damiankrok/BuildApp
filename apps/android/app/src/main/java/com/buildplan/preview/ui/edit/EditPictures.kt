@@ -72,6 +72,16 @@ internal object EditDrawings {
     ) }
 
     private val options: Map<String, EditDrawing> by lazy { mapOf(
+        "joint.FREE" to EditDrawing("M18 31L25 9H30.5L23.5 31Z", GROUND),
+        "joint.ROOF" to EditDrawing("M30 18L35 20.5L41 31H35.5L31.5 23.5L28 21Z", "M4 5L30 18L28 21L4 9ZM8 11.5V31M4 31.5H44"),
+        "joint.FRAME" to EditDrawing("M4 31V16L18 5L34 17.5L42 31H36.5L30.5 19.5L18 10L8.5 18V31Z", GROUND),
+        "joint.WALL" to EditDrawing("M31 31V9H36V31ZM13 12H31V16H13Z", "M5 4H13V31H5ZM4 31.5H44"),
+        "joint.BEAM" to EditDrawing("M21 12H27V31H21Z", "M4 6.5H44V12H4ZM4 31.5H44"),
+        "joint.SLAB" to EditDrawing("M17 14H22.5V31H17Z", "M4 10L14 4H44L34 10ZM4 10V14H34V10M34 14L44 8V4M4 31.5H44"),
+        "legs.BOTH" to EditDrawing("M5 31V15L24 4L43 15V31H38V18L24 9.5L10 18V31Z", GROUND),
+        "legs.LEFT" to EditDrawing("M5 31V15L24 4L43 15V21L24 9.5L10 18V31Z", GROUND),
+        "legs.RIGHT" to EditDrawing("M43 31V15L24 4L5 15V21L24 9.5L38 18V31Z", GROUND),
+        "legs.NONE" to EditDrawing("M5 15L24 4L43 15V21L24 9.5L5 21Z", GROUND),
         "module.WINDOW_FIXED" to EditDrawing(PANE, "M17 23L25 12M23 24L31 13", PANE),
         "module.WINDOW_SASH" to EditDrawing("$PANE M24 7V29M21 17V20", "M12 7L24 18L12 29M36 7L24 18L36 29", PANE),
         "module.BALCONY_DOOR" to EditDrawing("M13 4H35V32H13ZM24 4V32M27 17V20.5", GROUND, "M13 4H35V32H13Z"),

@@ -57,6 +57,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DatePicker
@@ -676,9 +677,9 @@ private fun MoreToggle(draft: CostDraft, compact: Boolean, modifier: Modifier = 
 @Composable
 internal fun DimensionLine(focused: Boolean, error: Boolean, ticks: Boolean, modifier: Modifier = Modifier) {
     val color = when {
-        error -> Palette.Error
-        focused -> Palette.Ink
-        else -> Palette.RuleEmpty
+        error -> glassError()
+        focused -> glassInk()
+        else -> if (LocalBrightGlass.current) glassInk().copy(alpha = 0.4f) else Palette.RuleEmpty
     }
     val weight = if (focused || error) 2.dp else 1.dp
     Canvas(modifier.fillMaxWidth().height(if (ticks) DIMENSION_TICK else weight)) {
@@ -697,8 +698,8 @@ internal fun DimensionLine(focused: Boolean, error: Boolean, ticks: Boolean, mod
 @Composable
 internal fun FieldProblem(text: String, modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-        Icon(ShellIcons.caution, contentDescription = null, tint = Palette.Error, modifier = Modifier.size(14.dp))
-        Text(text, style = MaterialTheme.typography.labelMedium, color = Palette.Error, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Icon(ShellIcons.caution, contentDescription = null, tint = glassError(), modifier = Modifier.size(14.dp))
+        Text(text, style = MaterialTheme.typography.labelMedium, color = glassError(), maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -809,6 +810,7 @@ internal fun GlassField(
     problem: String? = null,
     interaction: MutableInteractionSource = remember { MutableInteractionSource() },
     captionShown: Boolean = true,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
 ) {
     val focus = remember { FocusRequester() }
     val focused by interaction.collectIsFocusedAsState()
@@ -820,16 +822,17 @@ internal fun GlassField(
         verticalArrangement = Arrangement.spacedBy(Space.xxs, Alignment.Bottom),
     ) {
         if (captionShown) {
-            Text(caption, style = MaterialTheme.typography.labelMedium, color = if (focused) Palette.Ink else Palette.InkMutedOnGlass, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.clearAndSetSemantics { })
+            Text(caption, style = MaterialTheme.typography.labelMedium, color = if (focused) glassInk() else glassMuted(), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.clearAndSetSemantics { })
         }
         BasicTextField(
             value = value,
             onValueChange = onValueChange,
             singleLine = singleLine,
             minLines = if (singleLine) 1 else 2,
-            textStyle = MaterialTheme.typography.bodyLarge.copy(color = Palette.Ink),
-            cursorBrush = SolidColor(Palette.Ink),
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = glassInk()),
+            cursorBrush = SolidColor(glassInk()),
             keyboardOptions = keyboardOptions,
+            keyboardActions = keyboardActions,
             interactionSource = interaction,
             modifier = Modifier
                 .fillMaxWidth()
@@ -841,7 +844,7 @@ internal fun GlassField(
             decorationBox = { inner ->
                 Box(Modifier.fillMaxWidth().padding(vertical = Space.xs)) {
                     if (value.isEmpty() && placeholder != null) {
-                        Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = Palette.InkMutedOnGlass, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = glassMuted(), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     inner()
                 }

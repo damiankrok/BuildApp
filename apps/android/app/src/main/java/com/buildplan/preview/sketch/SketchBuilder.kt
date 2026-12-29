@@ -50,7 +50,12 @@ class SketchBuilder(private val launcher: EngineLauncher?, private val work: Fil
             reply.body["read"]?.takeIf { it != JsonNull }?.let { EDIT_JSON.decodeFromJsonElement<PlanProposal>(it) }
         }
 
-    private suspend fun <T> ask(op: String, fields: Map<String, JsonElement>, take: (EngineReply) -> T): SketchAnswer<T> = withContext(io) {
+    /** An engine that fell is started once more: a phone short of memory takes one away, and rarely twice. */
+    private suspend fun <T> ask(op: String, fields: Map<String, JsonElement>, take: (EngineReply) -> T): SketchAnswer<T> =
+        once(op, fields, take) ?: once(op, fields, take) ?: SketchAnswer.Broken
+
+    /** Null: the engine fell. */
+    private suspend fun <T> once(op: String, fields: Map<String, JsonElement>, take: (EngineReply) -> T): SketchAnswer<T>? = withContext(io) {
         val starter = launcher ?: return@withContext SketchAnswer.Broken
         var link: EngineLink? = null
         try {
@@ -61,7 +66,7 @@ class SketchBuilder(private val launcher: EngineLauncher?, private val work: Fil
             val no = reply.refusal
             if (no != null) SketchAnswer.No(no.code) else SketchAnswer.Done(take(reply))
         } catch (e: EngineGone) {
-            SketchAnswer.Broken
+            null
         } catch (e: IOException) {
             SketchAnswer.Broken
         } catch (e: SerializationException) {

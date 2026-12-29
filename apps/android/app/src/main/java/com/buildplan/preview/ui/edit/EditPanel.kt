@@ -86,6 +86,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.buildplan.preview.R
+import com.buildplan.preview.ui.CopyFault
 import com.buildplan.preview.edit.EditSheet
 import com.buildplan.preview.edit.EditorProblem
 import com.buildplan.preview.edit.EditorStatus
@@ -331,6 +332,7 @@ private fun Trouble(reason: EditorProblem, onAgain: () -> Unit) {
             EditorProblem.STORAGE -> R.string.house_edit_storage
         }), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = glassMuted(), style = MaterialTheme.typography.bodyMedium)
         if (reason == EditorProblem.STOPPED || reason == EditorProblem.STORAGE) QuietButton(stringResource(R.string.house_edit_again), onAgain, Modifier.padding(top = Space.s))
+        if (reason == EditorProblem.STOPPED) CopyFault()
     }
 }
 

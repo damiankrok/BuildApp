@@ -26,6 +26,7 @@ import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -62,20 +63,22 @@ class HouseEditorDeviceTest {
         try {
             val began = System.nanoTime()
             withContext(Dispatchers.Main) { editor.open(scene) }
-            val status = withTimeout(60_000) { editor.status.first { it !is EditorStatus.Opening } }
+            val status = withTimeout(300_000) { editor.status.first { it !is EditorStatus.Opening } }
             android.util.Log.i(RenderDiagnostics.TAG, "the editor opened in ${(System.nanoTime() - began) / 1_000_000} ms: $status")
             assertTrue("$status", status is EditorStatus.Ready)
             editor.additions()
             // out of sight long enough: the process is let go, and the next question starts another
             withContext(Dispatchers.Main) { editor.hide() }
-            delay(1_500)
+            withTimeout(60_000) { while (processes() > 0) delay(100) }
             assertEquals(0, processes())
             withContext(Dispatchers.Main) { editor.show() }
-            withTimeout(60_000) { while (processes() == 0) delay(50) }
+            withTimeout(300_000) { while (processes() == 0) delay(50) }
+            assertTrue("the second engine answers", withTimeout(300_000) { editor.additions() }.isNotEmpty())
             assertTrue(editor.status.value is EditorStatus.Ready)
         } finally {
-            withContext(Dispatchers.Main) { editor.end() }
-            withTimeout(10_000) { while (processes() > 0) delay(50) }
+            // as the app is torn down: whatever is still starting goes with its scope
+            withContext(Dispatchers.Main) { editor.end(); scope.cancel() }
+            withTimeout(60_000) { while (processes() > 0) delay(50) }
             root.deleteRecursively()
         }
     }

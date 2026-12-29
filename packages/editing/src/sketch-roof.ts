@@ -1,10 +1,11 @@
 /**
  * The roof over an outline the owner drew, of the kind the owner chose. An outline of right angles is taken apart into a
- * main body and its wings, and the model's own roof solver joins their roofs along valleys; any other outline gets one
- * roof over its whole extent, cut to it.
+ * main body and its wings, and the model's own roof solver joins their roofs along valleys; over any other every wall
+ * gets a slope of its own (`skeleton.ts`). A lean-to and a flat roof are one plane, cut to the outline.
  */
 import { roofPlaneTopAt, solveRoofSystem, type RoofRegion, type Vec2, type Vec3 } from '@buildapp/model'
 import { tidy } from './plan.js'
+import { gabled, skeletonOf } from './skeleton.js'
 import { areaOf, inside, isSimple, ringOf, signedArea } from './sketch-plan.js'
 
 export type SketchRoofPlan = {
@@ -158,6 +159,37 @@ function single(ask: Ask, eave: number): SketchRoofPlan | null {
   return { planes, creases, free, ridge: Math.max(...planes.flatMap((p) => p.boundary.map((q) => roofPlaneTopAt(p, q.x, q.z)))), simplified: false }
 }
 
+/** A slope over every wall, all equally steep: eaves level all round, whatever the outline. With gables where it can have them. */
+function fitted(ask: Ask, eave: number): SketchRoofPlan | null {
+  const { ring } = ask
+  const hips = skeletonOf(ring)
+  const ends = hips && ask.kind === 'GABLE' ? gabled(ring, hips) : null
+  const s = ends ?? hips
+  if (!s) return null
+  const ways = ring.map((a, i) => { const b = ring[(i + 1) % ring.length]; const l = Math.hypot(b.x - a.x, b.z - a.z); return { x: (b.x - a.x) / l, z: (b.z - a.z) / l } })
+  const kept = ring.map((_, i) => i).filter((i) => s.faces[i].length >= 3)
+  const at = new Map(kept.map((i, k) => [i, k]))
+  const planes = kept.map((i) => ({ boundary: s.faces[i], datum: { x: ring[i].x, y: eave, z: ring[i].z }, pitchDeg: ask.pitch, downslope: { x: ways[i].z + 0, z: 0 - ways[i].x } }))
+  const creases = s.meetings.map(({ sides: [i, j], a, b }) => {
+    const [p, q] = [planes[at.get(i)!], planes[at.get(j)!]]
+    if (Math.abs(roofPlaneTopAt(p, a.x, a.z) - roofPlaneTopAt(p, b.x, b.z)) < 1e-3) return { kind: 'RIDGE' as const, planes: [at.get(i)!, at.get(j)!] as [number, number], a, b }
+    // seen from its own side of the line a slope lies under the other's: a hip; over it: a valley
+    const k = p.boundary.findIndex((v) => same(v, a))
+    const on = same(p.boundary[(k + 1) % p.boundary.length], b) ? { x: a.z - b.z, z: b.x - a.x } : { x: b.z - a.z, z: a.x - b.x }
+    const falls = (r: { downslope: Vec2 }): number => r.downslope.x * on.x + r.downslope.z * on.z
+    return { kind: falls(p) < falls(q) ? ('VALLEY' as const) : ('HIP' as const), planes: [at.get(i)!, at.get(j)!] as [number, number], a, b }
+  })
+  const free: SketchRoofPlan['free'] = []
+  planes.forEach((p, plane) => p.boundary.forEach((a, n) => {
+    const b = p.boundary[(n + 1) % p.boundary.length]
+    if (creases.some((c) => c.planes.includes(plane) && ((same(c.a, a) && same(c.b, b)) || (same(c.a, b) && same(c.b, a))))) return
+    const l = Math.hypot(b.x - a.x, b.z - a.z)
+    const along = Math.abs(((b.x - a.x) * p.downslope.x + (b.z - a.z) * p.downslope.z) / l)
+    free.push({ kind: along < 1e-3 ? 'EAVE' : along > 1 - 1e-3 ? 'VERGE' : 'BOUNDARY', plane, a, b })
+  }))
+  return { planes, creases, free, ridge: Math.max(...planes.flatMap((p) => p.boundary.map((v) => roofPlaneTopAt(p, v.x, v.z)))), simplified: ask.kind === 'GABLE' && !ends }
+}
+
 export function roofOver(ask: Ask): SketchRoofPlan | null {
   const eave = tidy(ask.underside + ask.thickness / Math.cos((ask.pitch * Math.PI) / 180))
   if ((ask.kind === 'GABLE' || ask.kind === 'HIP') && square(ask.ring) && ask.ring.length > 4) {
@@ -174,6 +206,9 @@ export function roofOver(ask: Ask): SketchRoofPlan | null {
     const best = found.sort((p, q) => Number(q.asked) - Number(p.asked) || p.wings - q.wings || q.area - p.area)[0]
     if (best) return best.plan
   }
-  const one = single(ask, eave)
-  return one && { ...one, simplified: ask.ring.length > 4 && ask.kind !== 'FLAT' && ask.kind !== 'SHED' }
+  if (ask.kind === 'FLAT' || ask.kind === 'SHED' || (square(ask.ring) && ask.ring.length === 4)) return single(ask, eave)
+  const own = fitted(ask, eave)
+  // four walls and the ridge the owner asked for, which is not the way these four would have it
+  const across = ask.kind === 'GABLE' && ask.ring.length === 4 && ask.ridge !== undefined && !own?.creases.some((c) => c.kind === 'RIDGE' && (Math.abs(c.b.x - c.a.x) > Math.abs(c.b.z - c.a.z)) === (ask.ridge === 'X'))
+  return (across || own?.simplified ? single(ask, eave) : null) ?? own ?? single(ask, eave)
 }

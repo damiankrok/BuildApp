@@ -149,6 +149,13 @@ export function reachAgain(before: Model, draft: Model, only?: ReadonlySet<strin
   return put(draft, 'linearSolids', ...next)
 }
 
+/** Whether a cut at either end of [s] took [p] off it. */
+function cutOff(s: Member, p: Vec3): boolean {
+  const side = (c: MemberCut, q: Vec3): number => (q.x - c.point.x) * c.normal.x + (q.y - c.point.y) * c.normal.y + (q.z - c.point.z) * c.normal.z
+  const middle = { x: (s.start.x + s.end.x) / 2, y: (s.start.y + s.end.y) / 2, z: (s.start.z + s.end.z) / 2 }
+  return [s.startCut, s.endCut].some((c) => c !== undefined && side(c, p) * side(c, middle) < 0)
+}
+
 /** What the members [ids] of [draft] run into that they did not run into in [before]: a wall, a slab, a roof. */
 export function membersHit(before: Model, draft: Model, ids: readonly string[]): Refusal | null {
   const own = new Set(ids)
@@ -170,6 +177,7 @@ export function membersHit(before: Model, draft: Model, ids: readonly string[]):
         const c = add2(a, sub2(b, a), k)
         for (const [p, q] of up ? [[-1, -1], [1, -1], [1, 1], [-1, 1]] : [[0, -1], [0, 1]]) {
           const at = add2(add2(c, u, p * hu), side, q * hs)
+          if (cutOff(s, { x: at.x, y, z: at.z })) continue
           const wall = solidAt(m, at, y)
           if (wall) out.add(`${s.id}|${wall}`)
           for (const f of [...m.balconies, ...m.platforms]) {

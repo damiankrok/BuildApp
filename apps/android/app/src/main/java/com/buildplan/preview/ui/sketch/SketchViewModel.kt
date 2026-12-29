@@ -23,6 +23,7 @@ import com.buildplan.preview.R
 import com.buildplan.preview.edit.EditFiles
 import com.buildplan.preview.edit.EditNotice
 import com.buildplan.preview.edit.NodeEngine
+import com.buildplan.preview.edit.SketchEngineService
 import com.buildplan.preview.scene.AnalysisOrigin
 import com.buildplan.preview.scene.AnalysisRecord
 import com.buildplan.preview.scene.DownloadedScenes
@@ -65,7 +66,7 @@ class SketchViewModel(application: Application) : AndroidViewModel(application) 
     private val dir = File(application.filesDir, "sketch")
     private val file = File(dir, "draft.json")
     private val pictureFile = File(dir, "plan.png")
-    private val builder = SketchBuilder(NodeEngine.of(application), File(dir, "built"))
+    private val builder = SketchBuilder(NodeEngine.of(application, SketchEngineService::class.java), File(dir, "built"))
     private val scenes = DownloadedScenes(File(application.filesDir, "analyses"), edits = File(application.filesDir, EditFiles.DIR))
 
     var draft by mutableStateOf(fresh()); private set

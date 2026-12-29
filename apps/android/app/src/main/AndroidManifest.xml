@@ -63,6 +63,12 @@
             android:exported="false"
             android:process=":editor" />
 
+        <!-- The same engine for a house built of a drawing (1432): beside the open house's, which it must not end. -->
+        <service
+            android:name=".edit.SketchEngineService"
+            android:exported="false"
+            android:process=":sketch" />
+
         <!--
           BUILDAPP-03Y2G: "Share diagnostics" after a failed local analysis. The
           one folder it can hand out is the cache's shared-diagnostics/, where

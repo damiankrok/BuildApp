@@ -15,6 +15,10 @@ const PLANS: Record<string, Vec2[]> = {
   T: P([0, 5], [5, 5], [5, 0], [11, 0], [11, 5], [16, 5], [16, 13], [0, 13]),
   U: P([0, 0], [16, 0], [16, 12], [11, 12], [11, 7], [5, 7], [5, 12], [0, 12]),
   slanting: P([0, 0], [12, 0], [14, 9], [0, 9]),
+  // no two walls square to each other, one corner deep in
+  irregular: P([0, 0], [14, 0], [12, 9], [6.5, 5.5], [8, 12.5], [0, 13]),
+  hexagon: P([10, 0], [12.5, 4.33], [10, 8.66], [5, 8.66], [2.5, 4.33], [5, 0]),
+  bay: P([0, 0], [4, 0], [5, -1.5], [8, -1.5], [9, 0], [13, 0], [13, 9], [0, 9]),
   // drawn the other way round, with a point too many on a side
   clockwise: P([0, 0], [0, 9], [6, 9], [12, 9], [12, 0]),
 }
@@ -97,6 +101,14 @@ describe('a house from a sketch', () => {
     expect(l.notices).toEqual([])
     expect(l.model.rooms).toHaveLength(3)
     expect(errorsOf(l.model)).toEqual([])
+  })
+
+  it('partitions that meet at a slant, with ends that go nowhere, all stand', () => {
+    const line = (x0: number, z0: number, x1: number, z1: number) => ({ a: { x: x0, z: z0 }, b: { x: x1, z: z1 } })
+    const { model, notices } = built(sketch([{ outline: PLANS.irregular, partitions: [line(0.4, 12.4, 1.7, 10.4), line(2, 10.4, 3.2, 6.9), line(3.2, 6.9, 1.6, 4.3), line(0.4, 0.8, 3, 2.3), line(8, 3.4, 6.5, 1)] }], { roof: { kind: 'HIP' } }))
+    expect(notices).toEqual([])
+    expect(model.walls.filter((w) => w.kind === 'INTERIOR').length).toBeGreaterThanOrEqual(5)
+    expect(errorsOf(model)).toEqual([])
   })
 
   it('names what it leaves out, and what cannot be a house', () => {

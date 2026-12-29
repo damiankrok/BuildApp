@@ -60,6 +60,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.buildplan.preview.R
+import com.buildplan.preview.ui.CopyFault
 import com.buildplan.preview.sketch.SketchDraft
 import com.buildplan.preview.sketch.SketchHand
 import com.buildplan.preview.sketch.SketchHole
@@ -204,6 +205,7 @@ private fun Said(model: SketchViewModel, modifier: Modifier) {
     val why = w.refusal?.let { EditWords.refusals[it] }?.let { stringResource(it) }
     Row(modifier.padding(Space.s).widthIn(max = 520.dp).background(Palette.Sheet, RoundedCornerShape(Radius.control)).border(1.dp, Palette.Hairline, RoundedCornerShape(Radius.control)).padding(start = Space.m).semantics { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically) {
         Text(listOfNotNull(stringResource(w.text), why).joinToString(" "), Modifier.weight(1f, fill = false).padding(vertical = Space.s), style = MaterialTheme.typography.bodyMedium, color = Palette.Ink)
+        if (w.text == R.string.sketch_broken) CopyFault()
         Tap(ShellIcons.close, stringResource(R.string.analyzer_close)) { model.said() }
     }
 }

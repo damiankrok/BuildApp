@@ -294,12 +294,12 @@ class ProductFlowDeviceTest {
         assertEquals("sheets never move the camera", poseAtRest, preview.pose)
 
         // 15. The analyzer task from the menu: it takes the screen, and the engine goes with it.
-        evidence.openAnalyzerTask(compose, preview)
+        evidence.leaveHouse(compose, preview)
         assertEquals("no engine on the analyzer task", 0, RenderDiagnostics.liveEngines.get())
         evidence.capture("15-analyzer-task")
 
         // 16. Back returns to the same house, at the same camera, with the same state.
-        Espresso.pressBack()
+        evidence.returnHome(compose)
         val second = evidence.awaitRenderer(preview, "back from the task")
         assertEquals("re-entering shows the saved state", actual, preview.viewer.construction)
         assertEquals("the task did not move the camera", poseAtRest, preview.pose)

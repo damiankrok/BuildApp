@@ -1,6 +1,7 @@
 package com.buildplan.preview.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
@@ -37,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -71,6 +73,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.buildplan.preview.R
+import com.buildplan.preview.analyzer.AnalysisState
 import com.buildplan.preview.scene.SceneEntry
 import com.buildplan.preview.ui.brand.BrandMarkPose
 import com.buildplan.preview.ui.brand.drawBrandMark
@@ -174,7 +177,7 @@ internal fun <T> AnimatedContentTransitionScope<T>.pageChange(motion: MotionPoli
         fadeOut(motion.quickExit()) using SizeTransform(clip = false) { _, _ -> motion.enter() }
 }
 
-/** The logo's one glass: the houses. The stable heading stays in reach while the entire body scrolls above the keyboard. */
+/** The logo's one glass: the houses, and the ways to a new one. The heading stays in reach while the body scrolls above the keyboard. */
 @Composable
 internal fun HouseSwitcherPanel(
     preview: PreviewViewModel,
@@ -183,143 +186,76 @@ internal fun HouseSwitcherPanel(
     analyzer: AnalyzerViewModel,
     onPick: (SceneEntry) -> Unit,
     onOpenSheet: (Sheet) -> Unit,
-    onOpenTask: () -> Unit,
+    adding: AddHouseActions,
+    /** What the glass is asked to show; null while it leaves, and it leaves with the page it had. */
+    page: Sheet?,
     onClose: () -> Unit,
 ) {
-    val title = stringResource(R.string.house_saved_heading)
-    Column(modifier.fillMaxWidth().semantics { paneTitle = title }) {
-        if (!compactHeader) Row(
-            Modifier.fillMaxWidth().heightIn(min = Sizes.touch).padding(start = Space.s, end = Space.xxs),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                title,
-                style = MaterialTheme.typography.titleMedium,
-                color = glassInk(),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(start = Space.s).semantics { heading() },
-            )
-            val close = stringResource(R.string.switcher_close)
-            IconButton(onClick = onClose, modifier = Modifier.size(Sizes.touch).semantics { contentDescription = close }) {
-                Icon(ShellIcons.close, contentDescription = null, tint = glassMuted(), modifier = Modifier.size(Sizes.iconSmall))
+    val motion = LocalMotionPolicy.current
+    var shown by remember { mutableStateOf(page == Sheet.ADD) }
+    if (page == Sheet.ADD || page == Sheet.MENU) shown = page == Sheet.ADD
+    AnimatedContent(shown, modifier, transitionSpec = { pageChange(motion, if (targetState) 1 else -1) }, label = "house glass") { add ->
+        val title = stringResource(if (add) R.string.add_house_title else R.string.house_saved_heading)
+        Column(Modifier.fillMaxWidth().semantics { paneTitle = title }) {
+            if (!compactHeader) Row(
+                Modifier.fillMaxWidth().heightIn(min = Sizes.touch).padding(start = if (add) Space.xxs else Space.s, end = Space.xxs),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (add) {
+                    val back = stringResource(R.string.add_house_back)
+                    IconButton(onClick = { onOpenSheet(Sheet.MENU) }, modifier = Modifier.size(Sizes.touch).semantics { contentDescription = back }) {
+                        Icon(ShellIcons.back, contentDescription = null, tint = glassInk(), modifier = Modifier.size(Sizes.icon))
+                    }
+                }
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = glassInk(),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(start = if (add) Space.xs else Space.s).semantics { heading() },
+                )
+                val close = stringResource(R.string.switcher_close)
+                IconButton(onClick = onClose, modifier = Modifier.size(Sizes.touch).semantics { contentDescription = close }) {
+                    Icon(ShellIcons.close, contentDescription = null, tint = glassMuted(), modifier = Modifier.size(Sizes.iconSmall))
+                }
             }
-        }
-        if (!compactHeader) Box(Modifier.fillMaxWidth().height(1.dp).background(glassLine()))
-        val scroll = rememberScrollState()
-        Column(
-            Modifier
-                .weight(1f, fill = false)
-                .fadeContentBelowFold(scroll, alsoAbove = true)
-                .verticalScroll(scroll),
-        ) {
-            LinkEntry(analyzer, onOpenTask)
-            Box(Modifier.fillMaxWidth().height(1.dp).background(glassLine()))
-            HouseRows(preview, analyzer, onPick)
-            GalleryRow(preview, onOpenSheet)
-            // Only a house from a link has a record to read and to delete; the showcase needs neither row (1414).
-            val open = preview.scene?.key
-            if (analyzer.downloads.any { it.key == open }) {
-                Box(Modifier.fillMaxWidth().height(1.dp).background(glassLine()))
-                MenuRow(ShellIcons.page, stringResource(R.string.menu_source), onClick = { onOpenSheet(Sheet.SOURCE) })
+            if (!compactHeader) Box(Modifier.fillMaxWidth().height(1.dp).background(glassLine()))
+            val scroll = rememberScrollState()
+            Column(
+                Modifier
+                    .weight(1f, fill = false)
+                    .fadeContentBelowFold(scroll, alsoAbove = true)
+                    .verticalScroll(scroll),
+            ) {
+                if (add) AddHousePage(analyzer, adding) else {
+                    AddRow { onOpenSheet(Sheet.ADD) }
+                    if (analyzer.isRunning || analyzer.state is AnalysisState.Failed) Box(Modifier.padding(start = Space.m, end = Space.m, bottom = Space.s)) { AnalysisLine(analyzer) { onOpenSheet(Sheet.ADD) } }
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(glassLine()))
+                    HouseRows(preview, analyzer, onPick)
+                    GalleryRow(preview, onOpenSheet)
+                    // Only a house from a link has a record to read and to delete; the showcase needs neither row (1414).
+                    val open = preview.scene?.key
+                    if (analyzer.downloads.any { it.key == open }) {
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(glassLine()))
+                        MenuRow(ShellIcons.page, stringResource(R.string.menu_source), onClick = { onOpenSheet(Sheet.SOURCE) })
+                    }
+                }
             }
         }
     }
 }
 
-/**
- * Adding a house by its link, inline: the same link, paste, check and start as the analysis task
- * ([AnalyzerViewModel.onLinkChange], [AnalyzerViewModel.pasteLink], [AnalyzerViewModel.analyze] — one validation,
- * the single-https-link rule and the link taken out of copied text with its title). Where no analyzer is set up the
- * action opens the task, which says why. A run in progress or failed is said under it, with the way to the task;
- * the task's settings and details are one quiet action away ("Więcej").
- */
+/** "Dodaj dom": the same glass turns to the ways to a new house. */
 @Composable
-private fun LinkEntry(analyzer: AnalyzerViewModel, onOpenTask: () -> Unit) {
-    val clipboard = LocalClipboardManager.current
-    // Starting the analysis puts the keyboard away: what follows is progress to watch, not text to type.
-    val keyboard = LocalSoftwareKeyboardController.current
-    val focus = LocalFocusManager.current
-    val start = {
-        if (!analyzer.isConfigured) {
-            onOpenTask()
-        } else {
-            focus.clearFocus()
-            keyboard?.hide()
-            analyzer.analyze()
-        }
-    }
-    val busy = analyzer.runtimeBusy
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().padding(horizontal = Space.m)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Row(
-                Modifier.weight(1f).clickable(role = Role.Button) { expanded = !expanded }.heightIn(min = Sizes.touch),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Space.s),
-            ) {
-                Icon(ShellIcons.link, null, tint = glassAccent(), modifier = Modifier.size(Sizes.icon))
-                Text(stringResource(R.string.house_add_action), style = MaterialTheme.typography.titleMedium,
-                    color = glassAccent(), modifier = Modifier.weight(1f, fill = false))
-                Icon(if (expanded) ShellIcons.chevronUp else ShellIcons.chevronDown, null,
-                    tint = glassAccent(), modifier = Modifier.size(Sizes.iconSmall))
-            }
-            val moreLabel = stringResource(R.string.switcher_more_label)
-            TextButton(
-                onClick = onOpenTask,
-                modifier = Modifier.heightIn(min = Sizes.touch).semantics { contentDescription = moreLabel },
-            ) {
-                Text(stringResource(R.string.switcher_more), color = glassMuted())
-            }
-        }
-        AnalysisLine(analyzer, onOpenTask)
-        if (!expanded) return@Column
-        OutlinedTextField(
-            value = analyzer.link,
-            onValueChange = analyzer::onLinkChange,
-            label = { Text(stringResource(R.string.analyzer_link), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            placeholder = { Text(stringResource(R.string.switcher_link_placeholder), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            trailingIcon = {
-                TextButton(
-                    onClick = { analyzer.pasteLink(clipboard.getText()?.text) },
-                    enabled = !busy,
-                    modifier = Modifier.heightIn(min = Sizes.touch),
-                ) { Text(stringResource(R.string.analyzer_paste), color = glassInk(), maxLines = 1, overflow = TextOverflow.Ellipsis) }
-            },
-            singleLine = true,
-            enabled = !busy,
-            isError = analyzer.linkProblem != null,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go, autoCorrectEnabled = false),
-            keyboardActions = KeyboardActions(onGo = { start() }),
-            colors = fieldColors(),
-            modifier = Modifier.fillMaxWidth().padding(top = Space.xxs),
-        )
-        analyzer.linkProblem?.let { problem ->
-            Row(
-                Modifier.fillMaxWidth().padding(top = Space.xs).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Space.xs),
-            ) {
-                Icon(ShellIcons.caution, contentDescription = null, tint = glassError(), modifier = Modifier.size(Sizes.iconSmall))
-                Text(problem, style = MaterialTheme.typography.bodySmall, color = glassError(), maxLines = 3, overflow = TextOverflow.Ellipsis)
-            }
-        }
-        Row(
-            Modifier.fillMaxWidth().padding(top = Space.s),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Space.s),
-        ) {
-            Box(Modifier.weight(1f))
-            InkButton(
-                stringResource(R.string.switcher_analyze),
-                onClick = start,
-                enabled = !busy && analyzer.link.isNotBlank(),
-                icon = ShellIcons.link,
-                disabledContainer = Color.Transparent,
-                disabledBorder = glassLine(),
-            )
-        }
-        Box(Modifier.height(Space.m))
+private fun AddRow(onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 56.dp).padding(horizontal = Space.m),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m),
+    ) {
+        Icon(CostIcons.plus, null, tint = glassAccent(), modifier = Modifier.size(Sizes.icon))
+        Text(stringResource(R.string.house_add_action), style = MaterialTheme.typography.titleMedium, color = glassAccent(), modifier = Modifier.weight(1f))
+        Icon(ShellIcons.chevronRight, null, tint = glassMuted(), modifier = Modifier.size(Sizes.iconSmall))
     }
 }
 

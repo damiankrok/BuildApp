@@ -78,9 +78,9 @@ class GenericSourceDeviceTest {
         val pose = preview.pose
         val housesBefore = preview.scenes.size
 
-        evidence.openAnalyzerTask(compose, preview)
+        evidence.openAddHouse(compose)
         compose.onNode(hasSetTextAction()).performTextReplacement(link)
-        compose.onNode(hasText(evidence.string(R.string.analyzer_analyze)) and hasClickAction()).performClick()
+        compose.onNode(hasText(evidence.string(R.string.add_house_link_start)) and hasClickAction()).performClick()
         // Never refused before a byte is fetched: the job starts.
         compose.waitUntil(30_000) { analyzer.isRunning || analyzer.state is AnalysisState.Failed }
         assertTrue("the link was refused before fetching: ${analyzer.linkProblem} ${analyzer.state}", analyzer.isRunning)
