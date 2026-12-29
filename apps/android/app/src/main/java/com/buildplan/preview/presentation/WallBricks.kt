@@ -102,6 +102,7 @@ internal class WallBricks private constructor(val walls: List<Wall>, /** The ope
 
         internal fun blocks(wall: SceneObject, f: WallFrame): List<Block> {
             val faces = Faces(wall, f)
+            val lintels = lintels(f)
             val out = ArrayList<Block>()
             val height = f.top - f.base
             val rows = kotlin.math.ceil(height / f.course - 1e-6).toInt()
@@ -122,13 +123,48 @@ internal class WallBricks private constructor(val walls: List<Wall>, /** The ope
                             // The bond of the material: a block is two halves, every other course begins with one.
                             val from = max(p, p + pitch * (2 * n - odd)); val to = min(q, p + pitch * (2 * n + 2 - odd))
                             if (from >= q - 1e-6) break
-                            if (to - from > LEAST) faces.cut(from, to, a, b, row, n)?.let(out::add)
+                            for (r in aroundLintels(lintels, from, to, a, b)) faces.cut(r[0], r[1], r[2], r[3], row, n)?.let(out::add)
                             n++
                         }
                     }
                 }
             }
+            for (l in lintels) faces.cut(l[0], l[1], l[2], l[3], (l[2] / f.course).toInt(), 0)?.let(out::add)
             return out
+        }
+
+        /**
+         * 1433: over an opening lies one lintel, borne by the wall on both sides, where the `masonry` material draws it: along
+         * from, to and height from, to. None where another opening begins straight above; two never lie in one another.
+         */
+        internal fun lintels(f: WallFrame): List<DoubleArray> {
+            val out = ArrayList<DoubleArray>()
+            for (o in f.openings.sortedBy { it.from }) {
+                if (o.sill + o.head < 0.05) continue
+                var u0 = max(0.0, o.from - BEARING); var u1 = min(f.length, o.to + BEARING)
+                val v0 = o.head; val v1 = o.head + f.course * LINTEL
+                val level = f.openings.filter { it !== o && it.head > v0 + LEAST && it.sill < v1 - LEAST }
+                if (level.any { it.from < o.to - LEAST && it.to > o.from + LEAST }) continue
+                for (q in level) if (q.to <= o.from + LEAST) u0 = max(u0, q.to) else u1 = min(u1, q.from)
+                for (q in out) if (q[2] < v1 && q[3] > v0 && q[1] > u0) u0 = q[1]
+                if (u1 - u0 > LEAST) out += doubleArrayOf(u0, u1, v0, v1)
+            }
+            return out
+        }
+        private const val BEARING = 0.19
+        private const val LINTEL = 0.96
+
+        /** What is left of a block (along from, to; height from, to) where [lintels] lie: beside them, under them and over them. */
+        private fun aroundLintels(lintels: List<DoubleArray>, from: Double, to: Double, y0: Double, y1: Double): List<DoubleArray> {
+            var left = listOf(doubleArrayOf(from, to, y0, y1))
+            for ((u0, u1, v0, v1) in lintels) left = left.flatMap { r ->
+                if (r[1] <= u0 || r[0] >= u1 || r[3] <= v0 || r[2] >= v1) listOf(r)
+                else listOf(
+                    doubleArrayOf(r[0], u0, r[2], r[3]), doubleArrayOf(u1, r[1], r[2], r[3]),
+                    doubleArrayOf(max(r[0], u0), min(r[1], u1), r[2], v0), doubleArrayOf(max(r[0], u0), min(r[1], u1), v1, r[3]),
+                )
+            }
+            return left.filter { it[1] - it[0] > LEAST && it[3] - it[2] > LEAST }
         }
 
         /** How high and how low the wall's own faces reach along it: a wall under a rake, a dormer's cheek on a slope. */

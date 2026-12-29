@@ -47,7 +47,8 @@ import org.junit.Assert.assertTrue
  * (UiAutomation), so the Filament surface and the Compose chrome over it are
  * both in the picture — what the owner sees.
  */
-class Evidence(private val compose: ComposeTestRule, folder: String, private val prefix: String) {
+/** [frameMs]: how long some frames may take; an emulator that draws on its processor needs minutes. */
+class Evidence(private val compose: ComposeTestRule, folder: String, private val prefix: String, private val frameMs: Long = RENDER_TIMEOUT_MS) {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     val app = instrumentation.targetContext
 
@@ -209,7 +210,7 @@ class Evidence(private val compose: ComposeTestRule, folder: String, private val
      * as [replacing]: until the old canvas is torn down it still reads ready.
      */
     fun awaitRenderer(model: PreviewViewModel, step: String, frames: Long = SETTLE_FRAMES, replacing: RenderDiagnostics? = null): RenderDiagnostics {
-        compose.waitUntil(RENDER_TIMEOUT_MS) { model.renderDiagnostics.let { it != null && it !== replacing && it.ready } }
+        compose.waitUntil(frameMs) { model.renderDiagnostics.let { it != null && it !== replacing && it.ready } }
         val d = checkNotNull(model.renderDiagnostics) { "$step: no viewport is composed" }
         settleFrames(d, frames)
         assertTrue("$step: swap chain alive (${d.summary()})", d.swapChainAlive)
@@ -223,7 +224,7 @@ class Evidence(private val compose: ComposeTestRule, folder: String, private val
     /** Let the renderer draw [frames] more frames, so the next screenshot shows the latest state. */
     fun settleFrames(d: RenderDiagnostics, frames: Long = 12) {
         val target = d.framesRendered.get() + frames
-        compose.waitUntil(RENDER_TIMEOUT_MS) { d.framesRendered.get() >= target }
+        compose.waitUntil(frameMs) { d.framesRendered.get() >= target }
         compose.waitForIdle()
         instrumentation.waitForIdleSync()
     }

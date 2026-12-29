@@ -19,10 +19,17 @@ internal enum class EditTab(@StringRes val word: Int, val mode: GizmoMode?) {
     companion object {
         private val TURNS = setOf("rotation", "leanX", "leanZ")
 
+        /** "Longer on this side by": a size, wherever the engine puts it. */
+        private val EDGES = setOf("offsetStart", "offsetEnd", "offsetBottom")
+
+        /** An edge that is dragged by its own handle needs no number beside the width or the length it changes. */
+        private fun dragged(p: EditParam, sheet: EditSheet) = p.key in EDGES &&
+            sheet.params.any { (it.key == "width" || it.key == "length") && !it.fixed } && sheet.handles.any { h -> h.axes.any { it.param == p.key } }
+
         /** Whatever the engine offers has its place: a group nobody has heard of is a matter of shape. */
         fun of(p: EditParam, sheet: EditSheet): EditTab = when {
             p.key in TURNS || sheet.handles.any { h -> h.shape == Gizmo.TURN && h.axes.any { it.param == p.key } } -> TURN
-            p.group == "SIZE" -> SIZE
+            p.group == "SIZE" || p.key in EDGES -> SIZE
             p.group == "PLACE" -> MOVE
             p.group == "LOOK" -> LOOK
             else -> SHAPE
@@ -31,7 +38,7 @@ internal enum class EditTab(@StringRes val word: Int, val mode: GizmoMode?) {
         /** The numbers and choices under [tab]: what can be changed first, what is only said last. */
         fun params(sheet: EditSheet, tab: EditTab): List<EditParam> = sheet.params
             // How far it is to the wall is said once: the place along the wall is the same number under another name.
-            .filter { of(it, sheet) == tab && !(it.key == "offset" && sheet.params.any { d -> d.key == "distanceStart" }) && !(it.type == "CHOICE" && it.options.size < 2) }
+            .filter { of(it, sheet) == tab && !dragged(it, sheet) && !(it.key == "offset" && sheet.params.any { d -> d.key == "distanceStart" }) && !(it.type == "CHOICE" && it.options.size < 2) }
             .sortedBy { p -> if (p.fixed) 1 else 0 }
 
         fun of(sheet: EditSheet, modes: Set<GizmoMode>): List<EditTab> = entries.filter { it.mode in modes || params(sheet, it).any { p -> !p.fixed } }

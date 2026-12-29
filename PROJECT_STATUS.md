@@ -12,6 +12,7 @@
 
 ## Current summary (read first)
 
+- **Android 1433**. Edycja bez szukania: jeden rząd słów i dwa pola nad palcem, rama szczytu rozdzielona na nogi, ściana na zewnątrz domu. Ławy lane raz w szerszym szalunku, strop ze zbrojeniem, wyrównanie terenu jako etap, nadproża w jednym kawałku. Trawnik ze źdźbeł, robot koszący ze stacją, nowe wodospady i zamieszkałe wyspy w oddali. Raport kosztów PDF z paragonami, gwarancje i przeglądy, przewodnik pierwszego uruchomienia, dom gotowy na karcie graficznej przed wejściem. [Raport](stage-reports/MARCOWKI_ANDROID_1433_EDYCJA_TRAWNIK_WODOSPADY.md).
 - **Android 1432**. Naprawiony silnik edycji: od 1430 Android nie wczytywał jego biblioteki, więc edycja, szkic i odczyt rzutu nie działały na telefonie. Dach na obrysie z wcięciami i skosami, słupy pod kątem łączone z dachem, ramą, ścianą, belką lub płytą, noga ramy szczytowej do usunięcia. „Dodaj dom” na jednym szkle. Po przytrzymaniu ściany: „Dodaj koszt” i „Dodaj zdjęcie” (też wklejone). Dom poglądowy: „Dom w Mystkowie”.
   [Silnik i przytrzymanie](stage-reports/MARCOWKI_ANDROID_1432_SILNIK_I_PRZYTRZYMANIE.md).
 

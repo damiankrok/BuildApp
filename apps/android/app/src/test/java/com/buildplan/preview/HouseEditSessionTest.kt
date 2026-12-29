@@ -530,6 +530,12 @@ class HouseEditSessionTest {
         assertEquals("nothing is lost", listOf("section", "odd"), keys(EditTab.SHAPE))
         assertEquals(listOf("rotation"), keys(EditTab.TURN))
         assertEquals("a choice of one is none", listOf("colour"), keys(EditTab.LOOK))
+        val edges = listOf(p("offsetStart", "PLACE"), p("offsetEnd", "PLACE"))
+        val sides = listOf(ScriptedEditor.side("start", "offsetStart"), ScriptedEditor.side("end", "offsetEnd"))
+        assertEquals("a side that is dragged needs no number beside the width", listOf("width"),
+            EditTab.params(EditSheet("window", "WINDOW", params = listOf(p("width", "SIZE")) + edges, handles = sides), EditTab.SIZE).map { it.key })
+        assertEquals("a side with no width to change it by is a size", listOf("offsetStart", "offsetEnd"),
+            EditTab.params(EditSheet("rail", "RAILING", params = edges, handles = sides), EditTab.SIZE).map { it.key })
         engine.sheets["post"] = sheet
         session.choose("post")
         assertEquals(EditTab.entries, session.tabs)

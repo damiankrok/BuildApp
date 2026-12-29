@@ -71,6 +71,24 @@ class WallBricksTest {
         }
     }
 
+    /** 1433: over a window lies one lintel from bearing to bearing, and no block is laid in it. */
+    @Test fun overAnOpeningLiesOneLintel() {
+        for (key in keys) {
+            val scene = TestScenes.scene(key)
+            var over = 0
+            for (w in WallBricks.of(scene, StagePlan(scene)).walls) {
+                val blocks = WallBricks.blocks(scene.objectById(w.id)!!, w.frame)
+                for (l in WallBricks.lintels(w.frame)) {
+                    val (u0, u1, v0, v1) = l
+                    val within = blocks.filter { min(it.to, u1) - max(it.from, u0) > 0.03 && min(min(it.top0, it.top1), v1) - max(it.y0, v0) > 0.03 }
+                    assertTrue("$key ${w.id}: ${within.size} pieces in a lintel", within.size <= 1)
+                    if (within.size == 1 && within[0].to - within[0].from > u1 - u0 - 0.01) over++
+                }
+            }
+            assertTrue("$key: $over lintels", over >= 3)
+        }
+    }
+
     /** One side of the wall as the model has it, in square metres. */
     private fun face(scene: ModelScene, w: WallBricks.Wall): Double {
         val o = scene.objectById(w.id)!!; val p = o.positions; val f = w.frame

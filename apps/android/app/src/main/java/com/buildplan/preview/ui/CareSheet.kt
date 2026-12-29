@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -110,7 +111,7 @@ internal fun CareSheet(care: CareViewModel, bills: CostBook?, onBill: (String) -
                     for (t in book?.inOrder.orEmpty()) TaskRow(t, today, onDone = { picking = t.id })
                     if (book != null) {
                         if (adding) OwnTask(onAdd = { name, months -> care.add(name, months); adding = false }, onCancel = { adding = false })
-                        else TextButton(onClick = { adding = true }) { Icon(CostIcons.plus, null, tint = Palette.Accent, modifier = Modifier.size(Sizes.iconSmall)); Text(stringResource(R.string.care_add), Modifier.padding(start = Space.xs), color = Palette.Accent) }
+                        else TextButton(onClick = { adding = true }, contentPadding = PaddingValues(end = Space.m)) { Icon(CostIcons.plus, null, tint = Palette.Accent, modifier = Modifier.size(Sizes.iconSmall)); Text(stringResource(R.string.care_add), Modifier.padding(start = Space.xs), color = Palette.Accent) }
                     }
                     Text(stringResource(R.string.care_law), color = Palette.InkMuted, style = MaterialTheme.typography.bodySmall)
                     Head(stringResource(R.string.care_warranties))

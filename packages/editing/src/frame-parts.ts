@@ -136,6 +136,14 @@ export const frameLegOf = (whole: KindEditor): KindEditor => editorOf({
       const on = (t: number, h: number): Vec3 => at3(add2(add2(start, u, t), n, from), y + h)
       return [on(t0 + lean, leg.base), on(t1 + lean, leg.base), on(t1, up(t1)), on(t0, up(t0))]
     }
+    const round = (): Vec3[][] => {
+      const own = face(0, () => head)
+      if (!reach) return [own]
+      const [back, front] = [face(0, () => leg.base + height), face(out, () => leg.base + height)]
+      // the box before it, every side looking out, and what is left of its own face above that
+      const sides = front.map((p, i) => [front[(i + 1) % 4], p, back[i], back[(i + 1) % 4]])
+      return [front, ...sides, ...(own[2].y - back[2].y > 0.01 ? [[back[3], back[2], own[2], own[3]]] : [])]
+    }
     const numbers: NumberSpec[] = [
       ...(upright ? [{ key: 'depth', group: 'SIZE' as const, type: 'LENGTH' as const, value: depth, lo: p.thickness, hi: Math.max(depth, p.thickness + FURTHEST_M), snaps: [...fronts(m, p), ...SIDES.filter((s) => s !== side && partsOf(p).legs[s]).map((s): Snap => ({ value: r6(p.thickness + lengthOf(reachOfLeg(m, p.id, s))), code: 'SAME_SIZE' }))], steady: true }] : []),
       { key: 'width', group: 'SIZE', type: 'LENGTH', value: leg.width, lo: Math.min(leg.width, 0.2), hi: Math.max(leg.width, Math.min(4, L - 0.3)), snaps: SIDES.flatMap((s): Snap[] => { const o = partsOf(p).legs[s]; return s !== side && o ? [{ value: o.width, code: 'SAME_SIZE' }] : [] }) },
@@ -155,7 +163,7 @@ export const frameLegOf = (whole: KindEditor): KindEditor => editorOf({
       ],
       actions: ['REMOVE'],
       skip: [p.id, ...reachesOf(m, p.id)],
-      outline: [face(0, () => head), ...(reach ? [face(out, () => leg.base + height)] : [])],
+      outline: round(),
       levelId: p.levelId,
     }
   },

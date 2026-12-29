@@ -1,0 +1,35 @@
+# BuildApp 1433 · Prosta edycja, ławy i strop, start bez przycięć, trawnik 3D z robotem, wodospady, raport PDF
+
+OWNER: punkty 2, 4 i 6 z listy pomysłów; przycinanie domu przy starcie; ładniejszy trawnik, robot koszący ze stacją, nierówny teren i jego wyrównanie jako etap; ławy lane raz, w szalunku szerszym niż ściana; strop lany ze zbrojeniem przed betonem; więcej elementów modułowych; audyt wodospadów i tła świata; audyt edycji elementów zewnętrznych.
+
+## Edycja domu
+- Rama szczytu nie jest już jedną obwódką. Każdą nogę bierze się osobno: długość do przodu, szerokość, wysokość, wygląd, usunięcie. Noga sama zatrzymuje się na krawędzi wysuniętego balkonu.
+- Nowa „Ściana na zewnątrz”: na działce, tarasie, balkonie albo prostopadle do domu.
+- Balkon i taras przesuwa się w całości, w bok i do przodu.
+- Panel: jeden rząd słów (Przesuń, Wymiary, Kształt, Obróć, Wygląd), pod nim najwyżej dwa pola obok siebie z minusem i plusem. Nic nie przewija się w bok i nic nie leży poza ekranem.
+- Pod palcem zostają cofnięcie, „Dodaj” i „Gotowe”. Reszta jest w menu ⋮.
+- Wybór ramy jest ponad dwa razy szybszy (0,55 s → 0,23 s na komputerze). Gdy silnik padnie w trakcie pytania o element, aplikacja pyta jeszcze raz; wcześniej mogła podstawić cały parter.
+
+## Budowa
+- Ławy leje się raz. Szalunek jest szerszy niż ława, a ława szersza niż ściana.
+- Strop lany: szalunek ze stemplami, zbrojenie, potem beton.
+- Audyt modułów: ściany, więźba, dachówka, taras, stropy i ogrodzenie budują się z pojedynczych kawałków. Brakowało nadproży: teraz nad oknem i drzwiami kładzie się jedna belka oparta na murze z obu stron, a pustaki ją omijają.
+- Teren kupionej działki jest nierówny. „Wyrównanie terenu” to osobny etap i koszt.
+
+## Trawnik i robot
+- Źdźbła jako bryła, wyższe kępy i fale od wiatru. Na telefonie rozgrzanym albo oszczędzającym baterię trawy jest mniej.
+- Robot koszący ze stacją. Jeździ, omija rośliny i podjazd, wraca na stację. Pojawia się po dodaniu jego kosztu.
+
+## Wodospady i świat w oddali
+- Woda spływa pasmami po półkach skalnych, rozbija się i pieni, jest mgła i krople. Wodospady są też na sąsiednich wyspach.
+- W oddali: zamek, pagoda, wiatrak, osada, most linowy i balon.
+
+## Start aplikacji
+- Przyczyna przycięcia: karta graficzna przygotowywała materiały domu w tej samej chwili, w której dom zaczynał się ruszać, zwykle po instalacji albo aktualizacji. Teraz dzieje się to przed wejściem domu.
+
+## Koszty i dom po budowie
+- „PDF” w kosztach: raport z sumą, podziałem i numerowanymi wydatkami, opcjonalnie z paragonami.
+- Do kosztu można dodać zdjęcie paragonu i datę końca gwarancji.
+- „Gwarancje i przeglądy”: komin i wentylacja, gaz i ogrzewanie co rok, budynek i elektryka co 5 lat oraz własne. Przypomnienia trzeba włączyć samemu.
+- Pięć krótkich kart przy pierwszym uruchomieniu; wracają z ⋮ → „Pomoc, dane i licencje”.
+

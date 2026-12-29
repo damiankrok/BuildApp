@@ -60,6 +60,11 @@ describe('the frame round a gable, part by part', () => {
       // its sides run on from the leg's: the one at the edge of the frame, or the other
       expect(Math.min(...reach.x.flatMap((x) => before.x.map((b) => Math.abs(x - b))))).toBeLessThan(0.002)
       expect(param(m, leg, 'depth').value).toBeCloseTo(edge!.value, 3)
+      // the lines round it go round the whole of it: every edge of the box before the frame belongs to two of its sides
+      const lines = new Map<string, number>()
+      const name = (p: { x: number; y: number; z: number }) => [p.x, p.y, p.z].map((v) => v.toFixed(3)).join()
+      for (const f of sheet(m, leg).outline!.slice(0, 5)) f.forEach((p, i) => { const e = [name(p), name(f[(i + 1) % 4])].sort().join('|'); lines.set(e, (lines.get(e) ?? 0) + 1) })
+      expect([...lines.values()].filter((n) => n === 2).length).toBe(8)
     }
     // whoever touches what stands out has the leg in hand
     expect(sheet(m, `${FRAME}:reach-end`).kind).toBe('FRAME_LEG')

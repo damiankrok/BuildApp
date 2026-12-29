@@ -1,0 +1,155 @@
+package com.buildplan.preview
+
+import android.content.Intent
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.test.core.app.ActivityScenario
+import androidx.test.espresso.IdlingPolicies
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.buildplan.preview.camera.OrbitPose
+import com.buildplan.preview.edit.EditorPatience
+import com.buildplan.preview.edit.EditorStatus
+import com.buildplan.preview.progress.BuildEvidence
+import com.buildplan.preview.progress.BuildPhase
+import com.buildplan.preview.progress.FacadeFinish
+import com.buildplan.preview.ui.PreviewViewModel
+import com.buildplan.preview.ui.edit.EditPage
+import com.buildplan.preview.ui.edit.EditSession
+import com.buildplan.preview.ui.edit.EditTab
+import java.util.concurrent.TimeUnit
+import kotlinx.serialization.json.JsonPrimitive
+import org.junit.After
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * What 1433 looks like: the world round the island, the lawn, the sheets of a finished house, the house taken in hand part
+ * by part, the stages of the ground. The pictures are the evidence. One start serves them all: on an emulator that draws on
+ * its processor the house alone takes minutes to come.
+ */
+@RunWith(AndroidJUnit4::class)
+class LookTest {
+    @get:Rule val compose = createEmptyComposeRule()
+    private val evidence = Evidence(compose, "ui-evidence", "look", SLOW_MS)
+    private var home: OrbitPose? = null
+    private val failed = ArrayList<String>()
+    private lateinit var scenario: ActivityScenario<MainActivity>
+    private lateinit var preview: PreviewViewModel
+
+    @After fun tearDown() { evidence.writeManifest(); if (::scenario.isInitialized) scenario.close() }
+
+    /** `-e parts edit,stages` asks for these alone. One part that fails does not take the others with it. */
+    private fun part(name: String, what: () -> Unit) {
+        val asked = InstrumentationRegistry.getArguments().getString("parts")?.split(',')
+        if (asked != null && name !in asked) return
+        try { what() } catch (e: Throwable) { failed += "$name: ${e.message}"; evidence.capture("failed-$name") }
+    }
+
+    /** A house at rest draws nothing new: a hair of camera asks for the next frame. */
+    private fun settle(frames: Int = 3) {
+        val d = preview.renderDiagnostics!!
+        val target = d.framesRendered.get() + frames
+        var way = 0.01
+        compose.waitUntil(SLOW_MS) { compose.runOnUiThread { preview.orbit(way, 0.0) }; way = -way; Thread.sleep(200); d.framesRendered.get() >= target }
+    }
+
+    private fun look(name: String, yaw: Double, pitch: Double, near: Double) {
+        compose.runOnIdle { preview.run { orbit(yaw - pose.yawDeg, pitch - pose.pitchDeg); zoom(home!!.distance * near / pose.distance) } }
+        settle()
+        evidence.capture(name)
+    }
+
+    @Test
+    fun everythingNew() {
+        IdlingPolicies.setMasterPolicyTimeout(SLOW_MS, TimeUnit.MILLISECONDS)
+        IdlingPolicies.setIdlingResourceTimeout(SLOW_MS, TimeUnit.MILLISECONDS)
+        EditorPatience.usual = EditorPatience(300_000, 600_000, 600_000, 400_000)
+        evidence.forgetOpenHouse()
+        scenario = ActivityScenario.launch(Intent(evidence.app, MainActivity::class.java))
+        preview = evidence.preview(scenario)
+        val progress = evidence.progress(scenario)
+        compose.waitUntil(SLOW_MS) { preview.scene != null && preview.loadPercent >= 100 }
+        compose.waitUntil(SLOW_MS) { preview.renderDiagnostics?.ready == true }
+        settle()
+        evidence.capture("00-first")
+        compose.runOnIdle { preview.stepsSeen = true; home = preview.pose }
+
+        part("world") {
+            compose.runOnIdle { progress.previewPaid(BuildEvidence(BuildPhase.JOINERY, facade = FacadeFinish.DONE, lawn = true, fence = true, levelled = true, mower = true)) }
+            compose.waitUntil(SLOW_MS) { preview.viewer.build?.mower == true }
+            look("20-home", 28.0, 22.0, 1.0)
+            look("21-lawn", 28.0, 14.0, 0.55)
+            look("22-above", 28.0, 58.0, 1.0)
+            for (yaw in listOf(0, 90, 180, 270)) look("23-far-$yaw", yaw.toDouble(), 5.0, 1.35)
+        }
+        compose.runOnIdle { progress.returnToNow() }
+        part("sheets") {
+            val care = evidence.care(scenario)
+            compose.runOnIdle { care.open = true }
+            evidence.capture("30-care")
+            compose.runOnIdle { care.open = false }
+            val costs = evidence.costs(scenario)
+            compose.runOnIdle { costs.startNew() }
+            evidence.capture("31-bill")
+            compose.runOnIdle { costs.closeDraft() }
+        }
+        part("edit") { edit() }
+        part("stages") {
+            for ((name, stage) in listOf(
+                "10-rough" to BuildEvidence(BuildPhase.SITE),
+                "11-footings" to BuildEvidence(BuildPhase.FOOTINGS),
+                "12-floor" to BuildEvidence(BuildPhase.FLOOR_SLAB),
+                "13-roof-slab" to BuildEvidence(BuildPhase.ROOF_SLAB),
+                "14-levelled" to BuildEvidence(BuildPhase.JOINERY, facade = FacadeFinish.DONE, levelled = true),
+            )) {
+                compose.runOnIdle { progress.previewPaid(stage) }
+                compose.waitUntil(SLOW_MS) { preview.viewer.build?.structure == stage.structure && preview.viewer.build?.levelled == stage.levelled }
+                look(name, 28.0, 32.0, 0.9)
+            }
+        }
+        assertTrue(failed.joinToString("; "), failed.isEmpty())
+    }
+
+    /** A gable frame by its leg, a window under every word, what can be added, the plan from above; then all of it back. */
+    private fun edit() {
+        compose.runOnIdle { preview.editFlat = false; preview.beginHouseEdit() }
+        compose.waitUntil(SLOW_MS) { preview.houseEdit?.session?.status is EditorStatus.Ready }
+        val session: EditSession = preview.houseEdit!!.session
+        evidence.drawn(scenario, "edit-00-nothing")
+        fun take(id: String) {
+            compose.runOnIdle { session.choose(id) }
+            compose.waitUntil(SLOW_MS) { session.sheet?.target == id }
+        }
+        fun tab(t: EditTab) = compose.runOnIdle { session.open(t) }
+        val frame = preview.scene!!.objects.first { it.id.endsWith("gable-frame-min-z") }.id
+        val leg = "leg:end:$frame"
+        take(leg)
+        tab(EditTab.SIZE)
+        evidence.drawn(scenario, "edit-01-leg")
+        compose.runOnIdle { session.set("depth", JsonPrimitive(2.4)) }
+        compose.waitUntil(SLOW_MS) { preview.scene!!.objectById("$frame:reach-end") != null && !session.working }
+        evidence.drawn(scenario, "edit-02-leg-longer")
+        settle()
+        evidence.capture("edit-02-leg-3d")
+        tab(EditTab.LOOK)
+        evidence.drawn(scenario, "edit-03-leg-look")
+        compose.runOnIdle { session.offer() }
+        compose.waitUntil(SLOW_MS) { (session.page as? EditPage.Add)?.plot?.isNotEmpty() == true }
+        evidence.drawn(scenario, "edit-04-add")
+        compose.runOnIdle { session.home() }
+        val window = preview.scene!!.objects.first { it.kind == "window" }.id
+        take(window)
+        for (t in session.tabs) { tab(t); evidence.drawn(scenario, "edit-05-window-${t.name.lowercase()}") }
+        val choice = EditTab.params(session.sheet!!, EditTab.SHAPE).firstOrNull { it.type == "CHOICE" }
+        if (choice != null) { compose.runOnIdle { session.options(choice.key) }; evidence.drawn(scenario, "edit-06-options"); compose.runOnIdle { session.home() } }
+        compose.runOnIdle { session.lie(true) }
+        evidence.drawn(scenario, "edit-07-above")
+        compose.runOnIdle { session.lie(false); session.reset() }
+        compose.waitUntil(SLOW_MS) { !session.working && session.state?.editCount == 0 }
+        compose.runOnIdle { preview.endHouseEdit() }
+    }
+
+    private companion object { const val SLOW_MS = 600_000L }
+}
