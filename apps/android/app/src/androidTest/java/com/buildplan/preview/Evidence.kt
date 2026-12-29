@@ -61,6 +61,8 @@ class Evidence(private val compose: ComposeTestRule, folder: String, private val
 
     fun preview(scenario: ActivityScenario<MainActivity>): PreviewViewModel = viewModel(scenario, PreviewViewModel::class.java)
     fun progress(scenario: ActivityScenario<MainActivity>): ProgressViewModel = viewModel(scenario, ProgressViewModel::class.java)
+    fun care(scenario: ActivityScenario<MainActivity>): com.buildplan.preview.ui.CareViewModel = viewModel(scenario, com.buildplan.preview.ui.CareViewModel::class.java)
+    fun costs(scenario: ActivityScenario<MainActivity>): com.buildplan.preview.ui.CostsViewModel = viewModel(scenario, com.buildplan.preview.ui.CostsViewModel::class.java)
     fun analyzer(scenario: ActivityScenario<MainActivity>): AnalyzerViewModel = viewModel(scenario, AnalyzerViewModel::class.java)
 
     private fun <T : androidx.lifecycle.ViewModel> viewModel(scenario: ActivityScenario<MainActivity>, type: Class<T>): T {

@@ -70,9 +70,10 @@ fragment {
             // Never a disc: its rim is eaten by the picture of foam, which turns as it grows.
             float turn = seed * 6.28 + age * (kind < 0.5 ? 0.9 : 0.25);
             vec2 q = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * p;
-            float puffs = texture(materialParams_water, q * (0.10 + 0.05 * (1.0 - age)) + seed * 7.0, 1.0).b * 0.65
-                + texture(materialParams_water, q * 0.21 + seed * 3.0, 1.0).b * 0.45;
-            float round_ = max(0.0, 1.0 - r2);
+            float puffs = texture(materialParams_water, q * (0.17 + 0.06 * (1.0 - age)) + seed * 7.0, 1.0).b * 0.65
+                + texture(materialParams_water, q * 0.37 + seed * 3.0, 1.0).b * 0.45;
+            // Bitten into from the rim, deeper where the foam is thin.
+            float round_ = max(0.0, 1.0 - r2 * (1.0 + 2.2 * max(0.0, 0.75 - puffs)));
             float soft = smoothstep(0.02, 0.85, round_ * (0.35 + 1.15 * puffs));
             float life = smoothstep(0.0, kind < 0.5 ? 0.10 : 0.25, age) * (1.0 - smoothstep(0.35, 1.0, age));
             a = soft * life * (kind < 0.5 ? 0.62 : 0.30);

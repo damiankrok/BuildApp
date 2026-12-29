@@ -19,7 +19,8 @@ export type EditResult =
 export type KindEditor = {
   /** Whether this editor takes the object. The first one in the registry that says yes has it. */
   takes(model: CanonicalBuildingModel, id: string): boolean
-  sheet(model: CanonicalBuildingModel, id: string): EditSheet | null
+  /** [only]: one number is asked for, and nothing else is measured; every limit costs a dozen tries of the whole edit. */
+  sheet(model: CanonicalBuildingModel, id: string, only?: string): EditSheet | null
   set(model: CanonicalBuildingModel, id: string, values: Values): EditResult
   remove?(model: CanonicalBuildingModel, id: string, span?: { from: number; to: number }): EditResult
   duplicate?(model: CanonicalBuildingModel, id: string, at?: Vec3): EditResult

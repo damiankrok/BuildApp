@@ -37,6 +37,7 @@ class HouseEditLookTest {
         IdlingPolicies.setMasterPolicyTimeout(SLOW_MS, TimeUnit.MILLISECONDS)
         IdlingPolicies.setIdlingResourceTimeout(SLOW_MS, TimeUnit.MILLISECONDS)
         evidence.forgetOpenHouse()
+        com.buildplan.preview.edit.EditorPatience.usual = com.buildplan.preview.edit.EditorPatience(300_000, 600_000, 600_000, 400_000)
         val scenario = ActivityScenario.launch<MainActivity>(Intent(evidence.app, MainActivity::class.java)).also { this.scenario = it }
         val preview = evidence.preview(scenario)
         compose.waitUntil(SLOW_MS) { preview.scene != null }

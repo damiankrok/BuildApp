@@ -55,7 +55,12 @@ data class EditorPatience(
     val askMs: Long = 30_000,
     /** How long an engine nobody sees is kept, in case the owner comes back. */
     val keepMs: Long = 45_000,
-)
+) {
+    companion object {
+        /** What every session takes; a device test on an emulator without a processor of its own waits longer. */
+        @Volatile var usual = EditorPatience()
+    }
+}
 
 /**
  * [HouseEditor] over the embedded engine.
@@ -75,7 +80,7 @@ class EngineHouseEditor(
     private val launcher: EngineLauncher?,
     private val files: EditFiles,
     private val stage: HouseStage,
-    private val patience: EditorPatience = EditorPatience(),
+    private val patience: EditorPatience = EditorPatience.usual,
     private val io: CoroutineContext = Dispatchers.IO,
 ) : HouseEditor {
     private class House(val key: String) {
@@ -245,7 +250,7 @@ class EngineHouseEditor(
     // -----------------------------------------------------------------------
 
     override suspend fun inspect(target: String, at: BundleVec3?): EditSheet? = withContext(here) {
-        ask("INSPECT", listOfNotNull("target" to JsonPrimitive(target), at?.let { "at" to JsonObject(mapOf("x" to JsonPrimitive(it.x), "y" to JsonPrimitive(it.y), "z" to JsonPrimitive(it.z))) }).toMap())?.let { read(it, "sheet", EditSheet.serializer()) }
+        ask("INSPECT", listOfNotNull("target" to JsonPrimitive(target), at?.let { "at" to JsonObject(mapOf("x" to JsonPrimitive(it.x), "y" to JsonPrimitive(it.y), "z" to JsonPrimitive(it.z))) }).toMap(), again = true)?.let { read(it, "sheet", EditSheet.serializer()) }
     }
 
     override suspend fun additions(): List<String> = withContext(here) {
@@ -304,8 +309,12 @@ class EngineHouseEditor(
         next = null
     }
 
-    /** One question to the engine, started again when it is not there; null when there is no answer or, unless [refused] matters, it says no. */
-    private suspend fun ask(op: String, fields: Map<String, JsonElement> = emptyMap(), refused: Boolean = false): EngineReply? {
+    /**
+     * One question to the engine, started again when it is not there; null when there is no answer or, unless [refused]
+     * matters, it says no. [again]: an engine that went under the question is asked once more; what has no sheet is
+     * passed over for what it stands in, so silence must not be taken for a no.
+     */
+    private suspend fun ask(op: String, fields: Map<String, JsonElement> = emptyMap(), refused: Boolean = false, again: Boolean = false): EngineReply? {
         if (shown.value is EditorStatus.Opening) shown.first { it !is EditorStatus.Opening }
         val h = house ?: return null
         if (shown.value !is EditorStatus.Ready) return null
@@ -313,7 +322,9 @@ class EngineHouseEditor(
             if (house !== h) return null
             reconnect(h)
         } ?: return null
-        return try { link.ask(op, patience.askMs, fields) } catch (e: EngineGone) { null }?.takeIf { refused || it.refusal == null }
+        val reply = try { link.ask(op, patience.askMs, fields) } catch (e: EngineGone) { null }
+        if (reply == null && again && house === h) return ask(op, fields, refused)
+        return reply?.takeIf { refused || it.refusal == null }
     }
 
     // -----------------------------------------------------------------------

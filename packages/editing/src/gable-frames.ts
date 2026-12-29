@@ -29,7 +29,7 @@ function baseUnder(m: Model, p: WallPanel, L: number, side: Side, leg: Leg, from
 
 /** The roof's edge over the gable, and how far it goes: the frame is as deep as its roof stands out. */
 type Over = { key: string; value: number; lo: number; hi: number }
-/** Measuring a whole roof takes a moment: once for each house as it stands. */
+/** Measuring a roof takes a moment: only this one edge of it, once for each house as it stands. */
 const measured = new WeakMap<Model, Map<string, Over | null>>()
 function overOf(roof: KindEditor, m: Model, p: WallPanel): Over | null {
   let own = measured.get(m)
@@ -42,7 +42,7 @@ function overOn(roof: KindEditor, m: Model, p: WallPanel): Over | null {
   const u = unit2(sub2(p.end, p.start))
   const [x, z] = [u.z, -u.x]
   const key = x > 0.999 ? 'overhangMaxX' : x < -0.999 ? 'overhangMinX' : z > 0.999 ? 'overhangMaxZ' : z < -0.999 ? 'overhangMinZ' : null
-  const at = key && p.hostId !== undefined && roof.takes(m, p.hostId) ? roof.sheet(m, p.hostId)?.params.find((q) => q.key === key) : undefined
+  const at = key && p.hostId !== undefined && roof.takes(m, p.hostId) ? roof.sheet(m, p.hostId, key)?.params.find((q) => q.key === key) : undefined
   return key && at && typeof at.value === 'number' && at.min !== undefined && at.max !== undefined ? { key, value: at.value, lo: at.min, hi: at.max } : null
 }
 

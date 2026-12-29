@@ -160,6 +160,17 @@ class HouseEditorSessionTest {
         assertEquals(EditOutcome.Failed, editor.apply(wall(5.0)))
     }
 
+    /** 1433: what has no sheet is passed over for what it stands in; an engine gone under the question had put the storey in hand. */
+    @Test fun `an engine that dies under a question is asked again, and only once more`() = run {
+        ready()
+        onRequest = { engine, request -> (request.op == "INSPECT" && engines.size == 1).also { if (it) engine.die() } }
+        assertEquals("leg-1", editor.inspect("leg-1")?.target)
+        assertEquals(2, engines.size)
+        onRequest = { engine, request -> (request.op == "INSPECT").also { if (it) engine.die() } }
+        assertNull(editor.inspect("leg-1"))
+        assertEquals(3, engines.size)
+    }
+
     @Test fun `every coordinate is written, also the zeros`() = run {
         ready()
         editor.apply(Edit.add("WINDOW", BundleVec3(0.0, 1.5, 0.0), host = "wall-1", values = mapOf("colour" to kotlinx.serialization.json.JsonNull)))

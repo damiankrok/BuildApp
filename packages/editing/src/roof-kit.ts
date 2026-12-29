@@ -361,9 +361,10 @@ export function editorOf(def: EditorDefinition): KindEditor {
   const works = (m: Model, id: string, key: string) => (v: number): boolean => checked(m, def.apply(m, id, { [key]: v })).ok
   const run: KindEditor = {
     takes: def.takes,
-    sheet(m, id): EditSheet | null {
-      const d = def.describe(m, id)
-      if (!d) return null
+    sheet(m, id, only): EditSheet | null {
+      const whole = def.describe(m, id)
+      if (!whole) return null
+      const d = only === undefined ? whole : { ...whole, numbers: whole.numbers.filter((n) => n.key === only), handles: [], tapes: undefined }
       const limits: Limits = {}
       for (const n of d.numbers) {
         const ok = works(m, id, n.key)
