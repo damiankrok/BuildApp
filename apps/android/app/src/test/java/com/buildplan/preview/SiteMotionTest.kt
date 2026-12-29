@@ -66,6 +66,19 @@ class SiteMotionTest {
         assertFalse(SceneryKind.BASE in SiteScenery.kinds(SiteFrame(1f, 1f), state(BuildPhase.EXCAVATION, lawn = true))!!)
     }
 
+    /** OWNER (1433): the facade was on and yet bare blocks showed above the garage's roof, inside its parapet. */
+    @Test fun aWallIsOutOfDoorsAboveTheRoofBesideIt() {
+        val scene = TestScenes.scene("dom-w-mystkowie")
+        val map = FinishMap.of(scene)!!
+        val ground = scene.levels.minByOrNull { it.index }!!.id
+        val low = scene.objects.filter { it.kind == "roof" && it.levelId == ground }.minByOrNull { it.bounds.max.y }!!.bounds
+        val x = (low.min.x + low.max.x) / 2; val z = (low.min.z + low.max.z) / 2
+        val lid = map.lidAt(ground, x, z)!!
+        assertTrue("$lid", lid > low.min.y + 0.2 && lid < low.max.y - 0.1)
+        assertNull(map.lidAt(ground, scene.bounds.min.x + 3.0, z))
+        assertNull(map.lidAt(ground, scene.bounds.max.x + 0.5, scene.bounds.max.z + 0.5))
+    }
+
     /** Each room's walls look into that room, the outer faces look outdoors, whatever is on the other side. */
     @Test fun theFinishMapKnowsWhichRoomAWallLooksInto() {
         for (key in listOf("marcowki-c-v35501", "demo", "jarzab-v35421")) {
@@ -105,6 +118,9 @@ class SiteMotionTest {
             assertTrue("$key $outside of $faces", outside in faces / 4..faces * 7 / 10)
             val codes = map.codes(BuildState.of(BuildEvidence(BuildPhase.JOINERY, listOf(FinishClaim(FinishScope.House, RoomFinish.BOARDS))))!!)
             assertEquals(setOf<Byte>(0, 3), codes.toSet())
+            val texels = map.texels(null)
+            assertEquals(codes.size * 2, texels.size)
+            assertArrayEquals(map.codes(null), ByteArray(codes.size) { texels[it * 2] })
         }
     }
 }

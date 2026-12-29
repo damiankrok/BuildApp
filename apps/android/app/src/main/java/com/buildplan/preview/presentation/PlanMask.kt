@@ -32,14 +32,33 @@ internal class PlanMask(val x0: Double, val z0: Double, val step: Double, val nx
         }
     }
 
-    private fun triangle(ax: Double, az: Double, bx: Double, bz: Double, cx: Double, cz: Double) {
+    /** Over every cell the highest the [wanted] parts of [obj] reach there, kept in [top] where that is higher already. */
+    fun crown(obj: SceneObject, top: FloatArray, wanted: (ScenePart) -> Boolean) {
+        val p = obj.positions
+        for (part in obj.parts) if (wanted(part)) for (v in part.first until part.first + part.count - 2 step 3) {
+            val i = v * 3
+            val ax = p[i].toDouble(); val ay = p[i + 1].toDouble(); val az = p[i + 2].toDouble()
+            val bx = p[i + 3] - ax; val by = p[i + 4] - ay; val bz = p[i + 5] - az
+            val cx = p[i + 6] - ax; val cy = p[i + 7] - ay; val cz = p[i + 8] - az
+            val area = bx * cz - bz * cx
+            if (kotlin.math.abs(area) >= 1e-6) cells(ax, az, ax + bx, az + bz, ax + cx, az + cz) { c ->
+                val dx = x(c % nx) - ax; val dz = z(c / nx) - az
+                val y = (ay + (by * (dx * cz - dz * cx) + cy * (bx * dz - bz * dx)) / area).toFloat()
+                if (y > top[c]) top[c] = y
+            }
+        }
+    }
+
+    private fun triangle(ax: Double, az: Double, bx: Double, bz: Double, cx: Double, cz: Double) = cells(ax, az, bx, bz, cx, cz) { inside[it] = true }
+
+    private inline fun cells(ax: Double, az: Double, bx: Double, bz: Double, cx: Double, cz: Double, covered: (Int) -> Unit) {
         val area = (bx - ax) * (cz - az) - (bz - az) * (cx - ax)
         if (kotlin.math.abs(area) < 1e-6) return
         val s = if (area > 0) 1.0 else -1.0
         for (k in row(min(az, min(bz, cz)))..row(max(az, max(bz, cz)))) for (i in column(min(ax, min(bx, cx)))..column(max(ax, max(bx, cx)))) {
             val px = x(i); val pz = z(k)
             if (s * ((bx - ax) * (pz - az) - (bz - az) * (px - ax)) >= -1e-9 && s * ((cx - bx) * (pz - bz) - (cz - bz) * (px - bx)) >= -1e-9 &&
-                s * ((ax - cx) * (pz - cz) - (az - cz) * (px - cx)) >= -1e-9) inside[k * nx + i] = true
+                s * ((ax - cx) * (pz - cz) - (az - cz) * (px - cx)) >= -1e-9) covered(k * nx + i)
         }
     }
 

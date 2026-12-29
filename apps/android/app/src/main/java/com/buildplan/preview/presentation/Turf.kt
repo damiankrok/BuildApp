@@ -94,7 +94,7 @@ internal object Turf {
     }
 
     /** Blades to the square metre of the lawn itself, seen from near. */
-    const val METRE_BLADES = 84
+    const val METRE_BLADES = 124
     /** Indices of one of them. */
     const val METRE_BLADE_INDICES = 9
 
@@ -187,7 +187,7 @@ internal object Turf {
             val a = j * 2.399963 + 6.28 * h(seed * 11 + 1); val r = 0.022 * h(seed * 13 + j)
             val foot = at + Vec3(r * cos(a), -0.012, r * sin(a))
             val high = tall * (0.62 + 0.6 * h(seed * 7 + j * 5)); val fan = high * (0.18 + 0.5 * h(seed * 19 + j * 3))
-            out.blade(foot, foot + lean * (high / 0.12) + Vec3(fan * cos(a), high, fan * sin(a)), 0.0048 + 0.0024 * h(seed * 23 + j), h(seed * 29 + j), 2, Vec3(cos(a) * 0.4, 1.0, sin(a) * 0.4))
+            out.blade(foot, foot + lean * (high / 0.12) + Vec3(fan * cos(a), high, fan * sin(a)), 0.0034 + 0.0018 * h(seed * 23 + j), h(seed * 29 + j), 2, Vec3(cos(a) * 0.4, 1.0, sin(a) * 0.4))
         }
     }
 

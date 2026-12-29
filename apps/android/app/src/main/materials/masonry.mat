@@ -44,7 +44,7 @@ material {
         { type : float, name : laid },
         { type : sampler2d, name : rooms },
         { type : float4, name : plan },
-        { type : float2, name : storey },
+        { type : float4, name : storey, precision : high },
         { type : sampler2d, name : clumps },
         { type : float4, name : stylize },
         { type : float4, name : plain }
@@ -134,8 +134,10 @@ fragment {
 #else
         if (kind < 0.5) {
             highp vec2 at = (p.xz + n.xz * 0.13 - materialParams.plan.xy) * materialParams.plan.zw;
-            float cell = texture(materialParams_rooms, vec2(at.x, (materialParams.storey.x + clamp(at.y, 0.002, 0.998)) * materialParams.storey.y)).r;
-            code = floor(cell * 255.0 + 0.5) - 1.0;
+            vec2 cell = texture(materialParams_rooms, vec2(at.x, (materialParams.storey.x + clamp(at.y, 0.002, 0.998)) * materialParams.storey.y)).rg;
+            code = floor(cell.r * 255.0 + 0.5) - 1.0;
+            // Over the roof of the room it looks into a wall is out of doors: a parapet, the house beside a garage.
+            if (materialParams.storey.w > 0.0 && p.y > materialParams.storey.z + cell.g * 255.0 * materialParams.storey.w) code = -1.0;
             // -1 outdoors. An insulated or finished facade; a cap is always the cut through the blocks.
             if (cap > 0.5 && !reveal) {
                 // The top of an outer wall is the cut through its blocks only until the facade is on: then it is a parapet's.

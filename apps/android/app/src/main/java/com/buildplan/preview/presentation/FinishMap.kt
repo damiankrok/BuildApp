@@ -21,10 +21,20 @@ internal class FinishMap private constructor(
     val levels: List<String>, val originX: Double, val originZ: Double, val width: Double, val depth: Double,
     /** Per cell 0 out of doors, 1 the storey itself, else 2 + the room's place in [rooms]. */
     private val cells: ShortArray, val rooms: List<Pair<String, String>>,
+    /** World height of [lids]' 0, and metres to one of its steps. */
+    val foot: Double, val rise: Double,
+    /** Per cell how high its storey's own roof reaches there, 255 where it has none. */
+    private val lids: ByteArray,
 ) {
     val height get() = SIDE * levels.size
 
-    /** What the material reads: 0 out of doors, else 1 + the finish. A house with no [state] is finished. */
+    /** What the material reads, two bytes a cell: [codes], and the height above which the cell is out of doors after all. */
+    fun texels(state: BuildState?): ByteArray {
+        val codes = codes(state)
+        return ByteArray(codes.size * 2) { if (it and 1 == 0) codes[it / 2] else lids[it / 2] }
+    }
+
+    /** 0 out of doors, else 1 + the finish. A house with no [state] is finished. */
     fun codes(state: BuildState?): ByteArray {
         val byRoom = ByteArray(rooms.size) { i -> code(state?.insideOf(rooms[i].first, rooms[i].second) ?: RoomFinish.PAINT) }
         val byLevel = ByteArray(levels.size) { i -> code(state?.insideOf(null, levels[i]) ?: RoomFinish.PAINT) }
@@ -39,10 +49,18 @@ internal class FinishMap private constructor(
 
     /** The room (or the storey: null) whose finish a point of the plan takes; for tests and nothing else. */
     fun roomAt(levelId: String, x: Double, z: Double): Pair<Boolean, String?> {
+        val v = cells[cell(levelId, x, z)].toInt()
+        return (v == 0) to if (v < 2) null else rooms[v - 2].first
+    }
+
+    /** World height a wall of the storey is out of doors above, though it stands over a room; null: it never is. */
+    fun lidAt(levelId: String, x: Double, z: Double): Double? =
+        (lids[cell(levelId, x, z)].toInt() and 0xFF).takeIf { it < 255 }?.let { foot + it * rise }
+
+    private fun cell(levelId: String, x: Double, z: Double): Int {
         val i = ((x - originX) / width * SIDE).toInt().coerceIn(0, SIDE - 1)
         val k = ((z - originZ) / depth * SIDE).toInt().coerceIn(0, SIDE - 1)
-        val v = cells[(levels.indexOf(levelId) * SIDE + k) * SIDE + i].toInt()
-        return (v == 0) to if (v < 2) null else rooms[v - 2].first
+        return (levels.indexOf(levelId) * SIDE + k) * SIDE + i
     }
 
     companion object {
@@ -70,6 +88,8 @@ internal class FinishMap private constructor(
             val step = maxOf(width, depth) / SIDE
             val rooms = ArrayList<Pair<String, String>>()
             val cells = ShortArray(levels.size * SIDE * SIDE)
+            val lids = ByteArray(cells.size) { -1 }
+            val rise = b.size.y / 254
             for ((l, level) in levels.withIndex()) {
                 val on = scene.objects.filter { it.hasGeometry && it.levelId == level }
                 val mask = PlanMask(x0, z0, step, SIDE, SIDE)
@@ -103,12 +123,17 @@ internal class FinishMap private constructor(
                         if (!taken[q]) { taken[q] = true; owner[q] = owner[c]; queue[tail++] = q }
                     }
                 }
+                // A parapet stands higher than the roof behind it: from there up its inner side is a facade as well, and so
+                // is the taller part of the house next to a garage (1433).
+                val top = FloatArray(SIDE * SIDE) { -Float.MAX_VALUE }
+                for (o in on) if (o.kind == "roof") mask.crown(o, top) { it.part == GeometryPart.ROOF }
                 for (k in 0 until SIDE) for (i in 0 until SIDE) {
                     val from = mask.row(z0 + (k + 0.5) * depth / SIDE) * SIDE + mask.column(x0 + (i + 0.5) * width / SIDE)
                     cells[(l * SIDE + k) * SIDE + i] = owner[from]
+                    if (top[from] > -Float.MAX_VALUE) lids[(l * SIDE + k) * SIDE + i] = ((top[from] - b.min.y) / rise).toInt().coerceIn(0, 254).toByte()
                 }
             }
-            return FinishMap(levels, x0, z0, width, depth, cells, rooms)
+            return FinishMap(levels, x0, z0, width, depth, cells, rooms, b.min.y, rise, lids)
         }
 
         private val DX = intArrayOf(1, -1, 0, 0)

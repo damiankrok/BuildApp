@@ -6,6 +6,9 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.IdlingPolicies
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.buildplan.preview.math.Vec3
+import com.buildplan.preview.presentation.MowerRoute
+import com.buildplan.preview.presentation.SceneryMotion
 import com.buildplan.preview.camera.OrbitPose
 import com.buildplan.preview.edit.EditorPatience
 import com.buildplan.preview.edit.EditorStatus
@@ -47,6 +50,8 @@ class LookTest {
         try { what() } catch (e: Throwable) { failed += "$name: ${e.message}"; evidence.capture("failed-$name") }
     }
 
+    private fun mower(): MowerRoute? = preview.garden?.scenery?.items?.firstNotNullOfOrNull { (it.motion as? SceneryMotion.Mow)?.way?.route }
+
     /** A house at rest draws nothing new: a hair of camera asks for the next frame. */
     private fun settle(frames: Int = 3) {
         val d = preview.renderDiagnostics!!
@@ -82,7 +87,38 @@ class LookTest {
             look("20-home", 28.0, 22.0, 1.0)
             look("21-lawn", 28.0, 14.0, 0.55)
             look("22-above", 28.0, 58.0, 1.0)
+            // The mower on its plate, from in front of it.
+            compose.waitUntil(SLOW_MS) { mower() != null }
+            val dock = mower()!!.dock
+            var right = 0.0; var up = 0.0
+            compose.runOnIdle { preview.run {
+                orbit(dock.yawDeg + 25.0 - pose.yawDeg, 24.0 - pose.pitchDeg)
+                zoom(9.0 / pose.distance)
+                val b = camera.basis(pose); val from = pose.target
+                pan(-100.0, 0.0)
+                val metres = ((pose.target - from) dot b.right) / 100
+                val away = Vec3(dock.x, garden!!.scenery!!.groundY, dock.z) - from
+                right = (away dot b.right) / metres; up = (away dot b.up) / metres
+                pan(100.0 - right, up)
+            } }
+            settle()
+            evidence.capture("24-mower")
+            compose.runOnIdle { preview.pan(right, -up) }
             for (yaw in listOf(0, 90, 180, 270)) look("23-far-$yaw", yaw.toDouble(), 5.0, 1.35)
+        }
+        compose.runOnIdle { progress.returnToNow() }
+        part("stages") {
+            for ((name, stage) in listOf(
+                "10-rough" to BuildEvidence(BuildPhase.SITE),
+                "11-footings" to BuildEvidence(BuildPhase.FOOTINGS),
+                "12-floor" to BuildEvidence(BuildPhase.FLOOR_SLAB),
+                "13-roof-slab" to BuildEvidence(BuildPhase.ROOF_SLAB),
+                "14-levelled" to BuildEvidence(BuildPhase.JOINERY, facade = FacadeFinish.DONE, levelled = true),
+            )) {
+                compose.runOnIdle { progress.previewPaid(stage) }
+                compose.waitUntil(SLOW_MS) { preview.viewer.build?.let { it.structure == stage.structure && (it.levelled || !stage.levelled) } == true }
+                look(name, 28.0, 32.0, 0.9)
+            }
         }
         compose.runOnIdle { progress.returnToNow() }
         part("sheets") {
@@ -96,19 +132,6 @@ class LookTest {
             compose.runOnIdle { costs.closeDraft() }
         }
         part("edit") { edit() }
-        part("stages") {
-            for ((name, stage) in listOf(
-                "10-rough" to BuildEvidence(BuildPhase.SITE),
-                "11-footings" to BuildEvidence(BuildPhase.FOOTINGS),
-                "12-floor" to BuildEvidence(BuildPhase.FLOOR_SLAB),
-                "13-roof-slab" to BuildEvidence(BuildPhase.ROOF_SLAB),
-                "14-levelled" to BuildEvidence(BuildPhase.JOINERY, facade = FacadeFinish.DONE, levelled = true),
-            )) {
-                compose.runOnIdle { progress.previewPaid(stage) }
-                compose.waitUntil(SLOW_MS) { preview.viewer.build?.structure == stage.structure && preview.viewer.build?.levelled == stage.levelled }
-                look(name, 28.0, 32.0, 0.9)
-            }
-        }
         assertTrue(failed.joinToString("; "), failed.isEmpty())
     }
 

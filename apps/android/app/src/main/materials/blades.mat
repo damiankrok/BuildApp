@@ -96,7 +96,7 @@ vertex {
         // It shows its face rather than its edge, and is wider the farther it stands.
         vec2 look = normalize(from.xz - root + 1e-4);
         vec2 side = normalize(mix(vec2(-lean.y, lean.x), vec2(-look.y, look.x) * (dot(vec2(-lean.y, lean.x), vec2(-look.y, look.x)) < 0.0 ? -1.0 : 1.0), 0.55));
-        float wide = 0.0072 * (0.8 + 0.5 * seed) * clamp(away / 9.0, 1.0, 4.2) * (1.0 - up * up) * min(1.0, size * 1.6);
+        float wide = 0.0074 * (0.8 + 0.5 * seed) * clamp(away / 7.0, 1.0, 4.6) * (1.0 - up * up) * min(1.0, size * 1.6);
         at = vec3(root.x, ground - 0.006, root.y) + vec3(over.x * bow * tall, up * (1.32 - 0.32 * up) * tall * drop, over.y * bow * tall);
         at.xz += side * made.x * wide;
         material.worldNormal = normalize(vec3(lean.x * 0.30 + side.x * made.x * 0.42 + over.x * 0.25, 1.0, lean.y * 0.30 + side.y * made.x * 0.42 + over.y * 0.25));

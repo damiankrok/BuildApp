@@ -42,6 +42,7 @@ vertex {
             float speed = 1.1 + 1.5 * fract(c.z * 7.31);
             go = way * speed * s + vec3(0.0, (1.4 + 1.6 * fract(c.z * 3.77)) * s - 2.75 * s * s, 0.0);
             // Drawn out along its fall.
+            size *= 0.7;
             grown = vec2(size, size * (1.0 + 2.2 * abs(1.5 - 5.5 * s) * 0.35));
             side = normalize(cross(vec3(0.0, 1.0, 0.0), eye) + vec3(1e-4, 0.0, 0.0));
             up = vec3(0.0, 1.0, 0.0);
@@ -65,7 +66,7 @@ fragment {
         float a;
         vec3 colour = vec3(0.93, 0.97, 1.03);
         if (kind == 1.0) {
-            a = max(0.0, 1.0 - r2) * 0.85 * smoothstep(0.0, 0.08, age) * (1.0 - smoothstep(0.6, 1.0, age));
+            a = max(0.0, 1.0 - r2) * 0.70 * smoothstep(0.0, 0.08, age) * (1.0 - smoothstep(0.6, 1.0, age));
         } else {
             // Never a disc: its rim is eaten by the picture of foam, which turns as it grows.
             float turn = seed * 6.28 + age * (kind < 0.5 ? 0.9 : 0.25);
@@ -74,9 +75,10 @@ fragment {
                 + texture(materialParams_water, q * 0.37 + seed * 3.0, 1.0).b * 0.45;
             // Bitten into from the rim, deeper where the foam is thin.
             float round_ = max(0.0, 1.0 - r2 * (1.0 + 2.2 * max(0.0, 0.75 - puffs)));
-            float soft = smoothstep(0.02, 0.85, round_ * (0.35 + 1.15 * puffs));
+            // Several lie over each other: each thin, and thinner still toward its rim, or together they are a pillow.
+            float soft = smoothstep(0.0, 1.05, round_ * (0.30 + 1.10 * puffs)) * (0.35 + 0.65 * round_);
             float life = smoothstep(0.0, kind < 0.5 ? 0.10 : 0.25, age) * (1.0 - smoothstep(0.35, 1.0, age));
-            a = soft * life * (kind < 0.5 ? 0.62 : 0.30);
+            a = soft * life * (kind < 0.5 ? 0.36 : 0.22);
             // Lighter above, where the sky reaches it.
             colour *= 0.86 + 0.16 * p.y;
             if (kind == 2.0) {

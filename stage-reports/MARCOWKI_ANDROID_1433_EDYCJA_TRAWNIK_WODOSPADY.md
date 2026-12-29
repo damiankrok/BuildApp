@@ -14,6 +14,7 @@ OWNER: punkty 2, 4 i 6 z listy pomysłów; przycinanie domu przy starcie; ładni
 - Ławy leje się raz. Szalunek jest szerszy niż ława, a ława szersza niż ściana.
 - Strop lany: szalunek ze stemplami, zbrojenie, potem beton.
 - Audyt modułów: ściany, więźba, dachówka, taras, stropy i ogrodzenie budują się z pojedynczych kawałków. Brakowało nadproży: teraz nad oknem i drzwiami kładzie się jedna belka oparta na murze z obu stron, a pustaki ją omijają.
+- Surowe pustaki nad dachem garażu i po wewnętrznej stronie attyki zostawały mimo gotowej elewacji. Mapa wnętrz zna teraz wysokość dachu nad każdym miejscem: ściana ponad nim jest elewacją.
 - Teren kupionej działki jest nierówny. „Wyrównanie terenu” to osobny etap i koszt.
 
 ## Trawnik i robot
@@ -33,3 +34,9 @@ OWNER: punkty 2, 4 i 6 z listy pomysłów; przycinanie domu przy starcie; ładni
 - „Gwarancje i przeglądy”: komin i wentylacja, gaz i ogrzewanie co rok, budynek i elektryka co 5 lat oraz własne. Przypomnienia trzeba włączyć samemu.
 - Pięć krótkich kart przy pierwszym uruchomieniu; wracają z ⋮ → „Pomoc, dane i licencje”.
 
+## Czego nie ma
+- Noga przedniej ramy stojąca na garażu domu pokazowego nie da się wychylić: na drodze stoi balkon.
+- Okna dachowe tylko na połaciach równoległych do osi rzutu.
+- Logowania i kopii w chmurze (odłożone).
+
+## Sprawdzenie

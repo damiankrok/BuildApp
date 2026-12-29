@@ -87,11 +87,11 @@ internal class BuildStages(private val engine: Engine, private val scene: Scene,
         val map = plan.finishes
         if (map != null && (rooms == null || roomsFor != state)) {
             val t = rooms ?: Texture.Builder().width(FinishMap.SIDE).height(map.height).levels(1).sampler(Texture.Sampler.SAMPLER_2D)
-                .format(Texture.InternalFormat.R8).build(engine).also { rooms = it }
-            val codes = map.codes(state)
+                .format(Texture.InternalFormat.RG8).build(engine).also { rooms = it }
+            val codes = map.texels(state)
             val bytes = ByteBuffer.allocateDirect(codes.size)
             bytes.put(codes).rewind()
-            t.setImage(engine, 0, Texture.PixelBufferDescriptor(bytes, Texture.Format.R, Texture.Type.UBYTE))
+            t.setImage(engine, 0, Texture.PixelBufferDescriptor(bytes, Texture.Format.RG, Texture.Type.UBYTE))
             roomsFor = state
         }
         val all = parts ?: bind(model, map).also { parts = it }
@@ -212,7 +212,7 @@ internal class BuildStages(private val engine: Engine, private val scene: Scene,
             Bound(entity, i, part, surface, level, instance(surface.kind.code, surface.frame, 0.0).also { m ->
                 if (map != null) {
                     m.setParameter("plan", map.originX.toFloat(), map.originZ.toFloat(), (1 / map.width).toFloat(), (1 / map.depth).toFloat())
-                    m.setParameter("storey", level.toFloat(), 1f / map.levels.size)
+                    m.setParameter("storey", level.toFloat(), 1f / map.levels.size, map.foot.toFloat(), map.rise.toFloat())
                     rooms?.let { m.setParameter("rooms", it, exact) }
                 }
             })
