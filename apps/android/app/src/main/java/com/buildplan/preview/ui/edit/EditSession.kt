@@ -55,6 +55,10 @@ internal sealed interface EditPage {
     data class Keys(val param: String, val handle: String? = null) : EditPage
 
     data class Colour(val param: String) : EditPage
+
+    /** Everything [param] can be, in pictures. */
+    data class Option(val param: String) : EditPage
+
     /** What was made of the house, for the designer. */
     data object Changes : EditPage
 
@@ -209,13 +213,16 @@ internal class EditSession(
         private set
 
     /** What the owner wants to do with the thing: it stays from one thing to the next, where that can be done. */
-    private var wanted by mutableStateOf(GizmoMode.MOVE)
+    private var wanted by mutableStateOf<EditTab?>(null)
     /** What can be done with the thing in hand. */
     val modes: Set<GizmoMode> by derivedStateOf { sheet?.let { Gizmo.modes(it, this.local) }.orEmpty() }
-    val mode: GizmoMode by derivedStateOf { if (wanted in modes) wanted else modes.firstOrNull() ?: GizmoMode.MOVE }
+    /** The words on the glass for it, and the one that is chosen. */
+    val tabs: List<EditTab> by derivedStateOf { sheet?.let { EditTab.of(it, if (this.flat) emptySet() else modes) }.orEmpty() }
+    val tab: EditTab by derivedStateOf { wanted?.takeIf { it in tabs } ?: tabs.firstOrNull { it.mode in modes } ?: tabs.firstOrNull() ?: EditTab.MOVE }
+    val mode: GizmoMode by derivedStateOf { tab.mode ?: GizmoMode.MOVE }
 
     /** The arms of the thing in hand, whatever the glass shows. */
-    val gizmo: List<Grip> by derivedStateOf { sheet?.let { Gizmo.grips(it, this.local, mode) }.orEmpty() }
+    val gizmo: List<Grip> by derivedStateOf { sheet?.takeIf { tab.mode in modes }?.let { Gizmo.grips(it, this.local, mode) }.orEmpty() }
     /** Those that can be taken: the sheet's, once it is of the thing in hand. */
     val grips: List<Grip> by derivedStateOf { if (page == EditPage.Sheet && sheet?.target == chosen) gizmo else emptyList() }
     val handles: List<EditHandle> by derivedStateOf { if (this.flat) flatHandles else grips.map { it.handle } }
@@ -256,9 +263,10 @@ internal class EditSession(
 
     /**
      * A touch on the house at [at], which may mean any of [ids], nearest first. The same spot again, within [near]
-     * pixels, goes on to the next of them.
+     * pixels, goes on to the next of them. [part]: where on the first of them the finger is, for a thing whose parts are
+     * taken in hand by themselves; the second touch then has the whole of it.
      */
-    fun touch(at: Offset, ids: List<String>, near: Float, spot: Vec3? = null) {
+    fun touch(at: Offset, ids: List<String>, near: Float, spot: Vec3? = null, part: Vec3? = null) {
         settleTuning()
         page = EditPage.Sheet
         pointed = spot
@@ -268,9 +276,11 @@ internal class EditSession(
             if (chosen == null) say(EditWord.NothingHere) else drop(null)
             return
         }
+        val whole = chosen?.takeIf { again && EditPick.isPart(it) }?.let(EditPick::objectOf)
+        if (whole != null && whole in ids) return look(ids.drop(ids.indexOf(whole)) + ids.take(ids.indexOf(whole)))
         val i = if (again) ids.indexOf(chosen) else -1
         // Going round: the one after it, and at the end the first again.
-        look(ids.drop(i + 1) + ids.take(i + 1), not = if (again) sheet else null)
+        look(ids.drop(i + 1) + ids.take(i + 1), not = if (again) sheet else null, part = part.takeIf { i < 0 })
     }
 
     /** [id] and nothing else, or what holds it when it cannot be edited itself. Null: nothing in hand. */
@@ -297,7 +307,7 @@ internal class EditSession(
     }
 
     /** [not]: what was in hand. One thing of many parts (a dormer: its wall, its sides, its roof) answers for each of them alike. */
-    private fun look(ids: List<String>, not: EditSheet? = null) {
+    private fun look(ids: List<String>, not: EditSheet? = null, part: Vec3? = null) {
         looking?.cancel()
         forgetPull()
         pending = emptyMap()
@@ -306,7 +316,7 @@ internal class EditSession(
         looking = scope.launch {
             if (!ready()) return@launch
             for (id in ids) {
-                val found = editor.inspect(id) ?: continue
+                val found = editor.inspect(id, part.takeIf { id == ids.first() }?.model()) ?: continue
                 if (not != null && id != ids.last() && found.kind == not.kind && found.params == not.params && found.handles == not.handles) continue
                 chosen = found.target
                 sheet = found
@@ -434,9 +444,11 @@ internal class EditSession(
         say(EditWord.Magnet(on))
     }
 
-    fun use(mode: GizmoMode) {
-        if (mode !in modes) return
-        wanted = mode
+    fun use(mode: GizmoMode) { if (mode in modes) open(EditTab.entries.first { it.mode == mode }) }
+
+    fun open(tab: EditTab) {
+        if (tab !in tabs) return
+        wanted = tab
         forgetPull()
     }
 
@@ -631,6 +643,7 @@ internal class EditSession(
         if (w == null) param(p.param)?.let { set(p.param, EditNumbers.json(it, value)) }
         else tune(can.values(listOf(w to EditNumbers.clean(value - reads(of)(p.param)))).json(), wait = false)
     }
+    fun options(key: String) { settleTuning(); page = EditPage.Option(key) }
     fun paint(key: String) { settleTuning(); page = EditPage.Colour(key) }
     fun home() { if (page is EditPage.Part) clearLines(); page = EditPage.Sheet }
 

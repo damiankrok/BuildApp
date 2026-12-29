@@ -43,6 +43,7 @@ internal object EditWords {
         "BEAM" to R.string.edit_kinds_BEAM,
         "TIMBER_FRAME" to R.string.edit_kinds_TIMBER_FRAME,
         "GABLE_FRAME" to R.string.edit_kinds_GABLE_FRAME,
+        "FRAME_LEG" to R.string.edit_kinds_FRAME_LEG,
         "WALL_PANEL" to R.string.edit_kinds_WALL_PANEL,
         "SURFACE_REGION" to R.string.edit_kinds_SURFACE_REGION,
         "OTHER" to R.string.edit_kinds_OTHER,
@@ -248,6 +249,7 @@ internal object EditWords {
         "PLATFORM" to R.string.edit_additions_PLATFORM,
         "STEPS" to R.string.edit_additions_STEPS,
         "RAILING" to R.string.edit_additions_RAILING,
+        "SCREEN" to R.string.edit_additions_SCREEN,
         "COLUMN" to R.string.edit_additions_COLUMN,
         "BEAM" to R.string.edit_additions_BEAM,
         "PERGOLA" to R.string.edit_additions_PERGOLA,
@@ -323,6 +325,12 @@ internal object EditWords {
         "ROOFLIGHT.push" to R.string.house_edit_roof_push,
         "DORMER.offset" to R.string.house_edit_roof_offset,
         "ROOFLIGHT.offset" to R.string.house_edit_roof_offset,
+        "FRAME_LEG.depth" to R.string.edit_params_length,
+        "FRAME_LEG.footLeft" to R.string.house_edit_foot,
+        "FRAME_LEG.footRight" to R.string.house_edit_foot,
+        "TERRACE.slide" to R.string.edit_params_x, "TERRACE.across" to R.string.edit_params_z,
+        "BALCONY.slide" to R.string.edit_params_x, "BALCONY.across" to R.string.edit_params_z,
+        "PLATFORM.slide" to R.string.edit_params_x, "PLATFORM.across" to R.string.edit_params_z,
     )
 
     /** An unknown code as words, better than nothing: "someNewSize" and "SOME_NEW" both read as text. */

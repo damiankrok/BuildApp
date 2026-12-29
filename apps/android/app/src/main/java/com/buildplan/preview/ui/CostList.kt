@@ -78,7 +78,10 @@ internal fun CostRow(
     ) {
         TargetPlans(cost.target, choices)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(cost.name, style = MaterialTheme.typography.bodyLarge, color = Palette.Ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+                Text(cost.name, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyLarge, color = Palette.Ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (cost.receipts.isNotEmpty()) Icon(ShellIcons.receipt, stringResource(R.string.receipt_kept), tint = Palette.InkMuted, modifier = Modifier.size(16.dp))
+            }
             // K1.6: category and a target that is not rooms share one line; rooms keep theirs (names and shares).
             val detail = listOfNotNull(
                 category.takeUnless { it.equals(cost.name, ignoreCase = true) },

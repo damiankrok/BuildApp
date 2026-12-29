@@ -9,9 +9,8 @@ import type { KindEditor } from './editor.js'
 import { heightAt, partsOf, SIDES, withLegs, type FrameLegs, type Leg, type Side } from './frame-legs.js'
 import { roofFails } from './roof-carry.js'
 import { betweenLegs } from './roof-frames.js'
+import { FRAME_FINISHES, frameOf, reachesFollowed, reachesOf } from './frame-parts.js'
 import { add2, at3, editorOf, elevationOf, lookParams, num, paint, put, r6, refuse, settle, sub2, unit2, type Model } from './roof-kit.js'
-
-const frameOf = (m: Model, id: string): WallPanel | undefined => m.wallPanels.find((p) => p.id === id && p.role === 'GABLE_FRAME')
 
 /** Seen from in front of the gable, the end the panel starts at is on the right. */
 const SEEN = { LEFT: 'end', RIGHT: 'start' } as const
@@ -28,7 +27,26 @@ function baseUnder(m: Model, p: WallPanel, L: number, side: Side, leg: Leg, from
   return r6(groundAt(m, at, y + from + 0.6) - y)
 }
 
-export const GABLE_FRAME_EDITOR = editorOf({
+/** The roof's edge over the gable, and how far it goes: the frame is as deep as its roof stands out. */
+type Over = { key: string; value: number; lo: number; hi: number }
+/** Measuring a whole roof takes a moment: once for each house as it stands. */
+const measured = new WeakMap<Model, Map<string, Over | null>>()
+function overOf(roof: KindEditor, m: Model, p: WallPanel): Over | null {
+  let own = measured.get(m)
+  if (!own) measured.set(m, (own = new Map()))
+  if (!own.has(p.id)) own.set(p.id, overOn(roof, m, p))
+  return own.get(p.id) ?? null
+}
+
+function overOn(roof: KindEditor, m: Model, p: WallPanel): Over | null {
+  const u = unit2(sub2(p.end, p.start))
+  const [x, z] = [u.z, -u.x]
+  const key = x > 0.999 ? 'overhangMaxX' : x < -0.999 ? 'overhangMinX' : z > 0.999 ? 'overhangMaxZ' : z < -0.999 ? 'overhangMinZ' : null
+  const at = key && p.hostId !== undefined && roof.takes(m, p.hostId) ? roof.sheet(m, p.hostId)?.params.find((q) => q.key === key) : undefined
+  return key && at && typeof at.value === 'number' && at.min !== undefined && at.max !== undefined ? { key, value: at.value, lo: at.min, hi: at.max } : null
+}
+
+export const gableFrameOf = (roof: KindEditor): KindEditor => editorOf({
   takes: (m, id) => frameOf(m, id) !== undefined,
   describe(m, id) {
     const p = frameOf(m, id)
@@ -38,6 +56,10 @@ export const GABLE_FRAME_EDITOR = editorOf({
     const y = elevationOf(m, p.levelId)
     const start = add2(p.start, u, legs.start?.out ?? 0)
     const width = (legs.start ?? legs.end)?.width
+    const over = overOf(roof, m, p)
+    const deep = (v: number): number => r6(p.thickness + v - (over?.value ?? 0))
+    const n = { x: u.z, z: -u.x }
+    const face = add2(start, u, L / 2)
     const sides = SIDES.flatMap((side) => {
       const leg = legs[side]
       if (!leg) return []
@@ -49,11 +71,12 @@ export const GABLE_FRAME_EDITOR = editorOf({
       kind: 'GABLE_FRAME',
       name: null,
       numbers: [
+        ...(over && deep(over.hi) - Math.max(0.1, deep(over.lo)) > 0.02 ? [{ key: 'depth', group: 'SIZE' as const, type: 'LENGTH' as const, value: p.thickness, lo: Math.min(p.thickness, Math.max(0.1, deep(over.lo))), hi: Math.max(p.thickness, deep(over.hi)), steady: true }] : []),
         ...(width === undefined ? [] : [{ key: 'width', group: 'SIZE' as const, type: 'LENGTH' as const, value: width, lo: Math.min(width, 0.2), hi: Math.max(width, 1.5) }]),
         ...sides.map(({ side, leg }) => ({ key: FOOT[side], group: 'SHAPE' as const, type: 'LENGTH' as const, value: leg.out, lo: 0, hi: Math.max(FOOT_MOST, leg.out), snaps: [{ value: 0, code: 'RIGHT_ANGLE' as const }] })),
       ],
-      others: [{ key: 'legs', group: 'SHAPE', type: 'CHOICE', value: standing(legs), options: ['BOTH', 'LEFT', 'RIGHT', 'NONE'] }, ...lookParams(m, p.materialId, ['RENDER', 'TIMBER_VERTICAL', 'CONCRETE', 'STONE', 'BRICK', 'METAL'])],
-      handles: sides.flatMap(({ side, leg, away, outer }) => {
+      others: [{ key: 'legs', group: 'SHAPE', type: 'CHOICE', value: standing(legs), options: ['BOTH', 'LEFT', 'RIGHT', 'NONE'] }, ...lookParams(m, p.materialId, FRAME_FINISHES)],
+      handles: [...(over ? [{ key: 'front', shape: 'SIDE' as const, at: at3(face, y + (heightAt(partsOf(p).top, L / 2) + heightAt(partsOf(p).under, L / 2)) / 2), axes: [{ param: 'depth', axis: at3(n, 0) }] }] : []), ...sides.flatMap(({ side, leg, away, outer }) => {
         const head = heightAt(partsOf(p).under, side === 'end' ? L - leg.width : leg.width)
         const inner = add2(outer, away, leg.out / 2 - leg.width)
         return [
@@ -61,12 +84,21 @@ export const GABLE_FRAME_EDITOR = editorOf({
           // its foot taken hold of: it leans out from under the roof, and stays cut to the ground
           { key: FOOT[side], shape: 'CORNER' as const, at: at3(add2(outer, away, leg.out), y + leg.base), axes: [{ param: FOOT[side], axis: at3(away, 0) }] },
         ]
-      }),
+      })],
     }
   },
-  apply(m, id, values) {
-    const p = frameOf(m, id)
+  apply(before, id, values) {
+    let m = before
+    let p = frameOf(m, id)
     if (!p) return refuse('NOT_EDITABLE', id)
+    if ('depth' in values) {
+      const over = overOf(roof, m, p)
+      const done = over && p.hostId !== undefined ? roof.set(m, p.hostId, { [over.key]: over.value + num(values, 'depth', p.thickness) - p.thickness }) : refuse('NOT_EDITABLE', id)
+      if (!done.ok) return done
+      m = reachesFollowed(done.model)
+      p = frameOf(m, id)
+      if (!p) return refuse('ROOF_WOULD_BREAK', id)
+    }
     const parts = partsOf(p)
     let out = m
     if (['width', 'legs', 'footLeft', 'footRight'].some((k) => k in values)) {
@@ -84,11 +116,11 @@ export const GABLE_FRAME_EDITOR = editorOf({
       const legs = { start: one('start'), end: one('end') }
       const next = withLegs(p, parts, legs)
       if (!next || SIDES.some((s) => legs[s] && legs[s].width < 0.15)) return refuse('TOO_SMALL', id)
-      out = betweenLegs(m, put(out, 'wallPanels', next))
+      out = reachesFollowed(betweenLegs(m, put(out, 'wallPanels', next)))
       const fails = roofFails(m, out)
       if (fails) return { ok: false, refusal: fails }
     }
-    return settle(paint(out, 'wallPanels', [id], values))
+    return settle(paint(out, 'wallPanels', [id, ...reachesOf(out, id)], values))
   },
 })
 

@@ -32,6 +32,7 @@
     <string name="edit_kinds_BEAM">Belka</string>
     <string name="edit_kinds_TIMBER_FRAME">Drewniany stelaż</string>
     <string name="edit_kinds_GABLE_FRAME">Rama szczytu</string>
+    <string name="edit_kinds_FRAME_LEG">Ściana ramy</string>
     <string name="edit_kinds_WALL_PANEL">Ścianka</string>
     <string name="edit_kinds_SURFACE_REGION">Pole na elewacji</string>
     <string name="edit_kinds_OTHER">Element</string>
@@ -230,6 +231,7 @@
     <string name="edit_additions_PLATFORM">Podest</string>
     <string name="edit_additions_STEPS">Schodki</string>
     <string name="edit_additions_RAILING">Balustrada</string>
+    <string name="edit_additions_SCREEN">Ścianka boczna</string>
     <string name="edit_additions_COLUMN">Słup</string>
     <string name="edit_additions_BEAM">Belka</string>
     <string name="edit_additions_PERGOLA">Pergola</string>
@@ -296,7 +298,7 @@
     <string name="house_edit_restore_yes">Przywróć</string>
     <string name="house_edit_restored">Wrócił dom z analizy.</string>
 
-    <string name="house_edit_hint">Dotknij ściany, okna, dachu albo tarasu.</string>
+    <string name="house_edit_hint">Dotknij na domu tego, co chcesz zmienić.</string>
     <string name="house_edit_storeys">Całe piętro</string>
     <string name="house_edit_opening">Przygotowuję dom do edycji. Możesz go obracać.</string>
     <string name="house_edit_looking">Mierzę…</string>
@@ -395,7 +397,7 @@
     <string name="house_edit_stands">Cały dom</string>
     <string name="house_edit_lies">Z góry</string>
     <string name="house_edit_plan">Piętro z góry</string>
-    <string name="house_edit_ends">Zmień długość</string>
+    <string name="house_edit_ends">Długość</string>
     <string name="house_edit_corners">Przesuń rogi</string>
     <string name="house_edit_corners_done">Gotowe rogi</string>
     <string name="house_edit_ends_done">Gotowa długość</string>
@@ -437,4 +439,19 @@
     <string name="house_sheet_page">Strona %1$d z %2$d</string>
     <string name="house_send_subject">Zmiany w projekcie: %1$s</string>
     <string name="house_send_text">W załączniku rzuty domu po zmianach (PDF) i ten sam rysunek do programu CAD (DXF, jednostka: metr). To szkic do rozmowy, a nie projekt budowlany.</string>
+    <string name="house_edit_tab_tilt">Nachyl</string>
+    <string name="house_edit_page">%1$d z %2$d</string>
+    <string name="house_edit_page_before">Poprzednie</string>
+    <string name="house_edit_page_next">Następne</string>
+    <string name="house_edit_add_this">Tutaj</string>
+    <string name="house_edit_add_openings">Okna i drzwi</string>
+    <string name="house_edit_add_walls">Ściany</string>
+    <string name="house_edit_add_roofs">Dach</string>
+    <string name="house_edit_add_floors">Taras i balkon</string>
+    <string name="house_edit_add_posts">Słupy i belki</string>
+    <string name="house_edit_magnet_note">Uchwyty łapią linie i środki</string>
+    <string name="house_edit_gizmo_along">Strzałki wzdłuż skosu</string>
+    <string name="house_edit_state_on">włączone</string>
+    <string name="house_edit_state_off">wyłączone</string>
+    <string name="house_edit_foot">Odchylenie stopy</string>
 </resources>

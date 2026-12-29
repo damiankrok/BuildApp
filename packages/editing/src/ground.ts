@@ -23,6 +23,8 @@ export const dropFloor = (m: Model, id: string, list: 'terraces' | 'platforms' |
   const out = withoutRailings(drop(m, list, [id]), m.railings.filter((r) => r.hostId === id).map((r) => r.id))
   return {
     ...out,
+    // a side wall on it goes with it
+    wallPanels: out.wallPanels.filter((p) => p.hostId !== id),
     relationships: out.relationships.filter((r) => r.from !== id && r.to !== id),
     constraints: out.constraints.map((c) => ({ ...c, targetIds: c.targetIds.filter((t) => t !== id) })).filter((c) => c.targetIds.length > 0),
     assemblies: out.assemblies

@@ -2,11 +2,17 @@
 //   blades            tufts near the eye, one mesh drawn many times: three sizes of field, each a square of tufts that
 //                     comes with the eye and is laid out again and again over the ground, so a tuft stands where it
 //                     stood when one comes back. A tuft grows out of nothing at the edge of its field: nothing appears.
+//   meadow (-DMEADOW) the lawn itself (OWNER, 1433: "jakiś 3D wygląd bardziej, w Ghost of Tsushima były pięknie zrobione
+//                     trawy"): a metre of blades drawn over the whole plot in squares of eight by eight. Every blade is a
+//                     curve made here from its root, its number and the wind; blades of one clump lean one way, gusts
+//                     run over the lawn as waves. From afar fewer of them stand and each is wider, by its own distance,
+//                     so nothing appears or goes at a step.
 //   fringe (-DFRINGE) the uncut grass at walls, posts, paving, trees and the brow (`presentation.Turf`), each in its place.
 //
 // uv0.x how far up its blade a vertex is, uv0.y the blade's own number.
 //   focus   the eye over the plot (x, z), and which way it looks along the ground
 //   wind    the plants' clock and how strong the wind is
+//   mown    how long ago the mower came by here: 0 just now … 1 long ago (meadow)
 //   reach   how much of it stands at all (snow, the look), the height of the lawn, from how far it is gone, where that begins
 material {
     name : ${NAME},
@@ -27,6 +33,7 @@ material {
         { type : float4, name : reach },
         { type : float4, name : grass },
         { type : float, name : film },
+        ${EXTRA}
         { type : sampler2d, name : facadeLight, stages : [ vertex ] },
         { type : float4, name : facadeProjection },
         { type : float3, name : lampColour },
@@ -37,6 +44,8 @@ material {
 vertex {
 #if defined(FRINGE)
     const float FOOT = 0.56;
+#elif defined(MEADOW)
+    const float FOOT = 0.46;
 #else
     const float FOOT = 0.72;
 #endif
@@ -51,7 +60,48 @@ vertex {
         float own = material.uv0.y;
         highp vec2 root = at.xz;
         float size = materialParams.reach.x;
-#if !defined(FRINGE)
+        float sheen = 0.0;
+        highp float t = materialParams.wind.x;
+#if defined(MEADOW)
+        // (which side of the blade, -, its number among the metre's: the last ones are the first to go)
+        highp vec3 made = getPosition().xyz;
+        highp float i = float(getInstanceIndex());
+        highp vec2 cell = vec2(mod(i, 8.0), floor(i / 8.0));
+        highp vec2 chunk = at.xz - made.xz;
+        float turn = ringHash(chunk * 0.37 + cell * 1.71 + 0.5);
+        vec2 r = getCustom0().xy;
+        r = turn < 0.25 ? r : turn < 0.5 ? vec2(1.0 - r.y, r.x) : turn < 0.75 ? 1.0 - r : vec2(r.y, 1.0 - r.x);
+        root = chunk + cell + r;
+        float seed = ringHash(floor(root * 37.0));
+        highp vec2 on = (root - materialParams.landPlan.xy) * materialParams.landPlan.zw;
+        vec4 land = textureLod(materialParams_land, on, 0.0);
+        highp float ground = materialParams.reach.y + textureLod(materialParams_lie, on, 0.0).r;
+        highp float away = distance(from, vec3(root.x, ground, root.y));
+        size *= smoothstep(0.5, 0.95, land.b) * (1.0 - smoothstep(0.25, 0.75, land.r + 0.3 * (seed - 0.5)));
+        float keep = clamp(1.0 - (away - 9.0) * 0.030, 0.30, 1.0);
+        size *= (1.0 - smoothstep(keep - 0.06, keep, made.z)) * (1.0 - smoothstep(materialParams.reach.w, materialParams.reach.z, away));
+        float clump = ringNoise(root * 1.35 + 5.0);
+        float cut = textureLod(materialParams_mown, on, 0.0).r;
+        float tall = 0.125 * (0.60 + 0.62 * own) * (0.62 + 0.70 * clump) * (0.84 + 0.32 * patches(root)) * (1.0 + 0.7 * land.g) * mix(0.50, 1.0, cut) * size;
+        float bearing = 6.2832 * (ringNoise(root * 0.9 + 17.0) * 1.6 + 0.30 * (seed - 0.5));
+        vec2 lean = vec2(cos(bearing), sin(bearing));
+        // Gusts: broad fronts that come over the lawn one after another, each blade trembling a little on its own.
+        highp vec2 q = root * 0.17 - vec2(0.86, 0.51) * t * 0.42;
+        float wave = 0.66 * ringNoise(q) + 0.34 * ringNoise(turned(q) * 2.3 + 7.0);
+        float push = materialParams.wind.y * (0.08 + 0.92 * smoothstep(0.36, 0.80, wave) + 0.10 * sin(t * 3.1 + own * 6.2832 + root.x * 1.7));
+        vec2 over = lean * (0.30 + 0.55 * seed) + vec2(0.86, 0.51) * push * 0.95;
+        // Up first, then over, and lower for as far as it hangs over.
+        float bow = up * (0.35 + 0.65 * up);
+        float drop = 1.0 - 0.30 * min(1.4, length(over)) * up;
+        // It shows its face rather than its edge, and is wider the farther it stands.
+        vec2 look = normalize(from.xz - root + 1e-4);
+        vec2 side = normalize(mix(vec2(-lean.y, lean.x), vec2(-look.y, look.x) * (dot(vec2(-lean.y, lean.x), vec2(-look.y, look.x)) < 0.0 ? -1.0 : 1.0), 0.55));
+        float wide = 0.0072 * (0.8 + 0.5 * seed) * clamp(away / 9.0, 1.0, 4.2) * (1.0 - up * up) * min(1.0, size * 1.6);
+        at = vec3(root.x, ground - 0.006, root.y) + vec3(over.x * bow * tall, up * (1.32 - 0.32 * up) * tall * drop, over.y * bow * tall);
+        at.xz += side * made.x * wide;
+        material.worldNormal = normalize(vec3(lean.x * 0.30 + side.x * made.x * 0.42 + over.x * 0.25, 1.0, lean.y * 0.30 + side.y * made.x * 0.42 + over.y * 0.25));
+        sheen = push * up;
+#elif !defined(FRINGE)
         highp float i = float(getInstanceIndex());
         float field = mod(i, 3.0);
         highp float side = field < 0.5 ? 2.6 : (field < 1.5 ? 6.0 : 13.0);
@@ -80,13 +130,14 @@ vertex {
         at = mix(foot, at, size);
         root = foot.xz;
 #endif
+#if !defined(MEADOW)
         // The same wind as in the leaves (`plants.mat`), quicker because grass is short.
-        highp float t = materialParams.wind.x;
         highp float place = root.x * 0.31 + root.y * 0.23;
         float gust = materialParams.wind.y * (0.62 + 0.38 * sin(t * 0.37 + place * 0.5));
         float sway = up * up * gust * size;
         at.x += 0.030 * sway * (sin(t * 1.9 + place * 2.2) + 0.5 * sin(t * 5.1 + own * 6.3 + root.x * 3.0));
         at.z += 0.022 * sway * (sin(t * 1.6 + place * 2.9 + 1.0) + 0.5 * sin(t * 4.3 + own * 6.3 + root.y * 3.0));
+#endif
         if (size <= 0.004) at = vec3(root.x, materialParams.reach.y - 0.02, root.y);
         material.worldPosition.xyz = at - shift;
 
@@ -94,7 +145,7 @@ vertex {
         vec3 eye = normalize(from - at);
         vec3 c = materialParams.grass.rgb * greens(thirsty(patchy, plains(root), vast)) * against(eye, up);
         c *= mix(vec3(0.86, 1.02, 1.04), vec3(1.20, 1.04, 0.80), own);
-        c *= mix(vec3(FOOT * 0.94, FOOT, FOOT * 0.88), vec3(1.24, 1.22, 1.06), up);
+        c *= mix(vec3(FOOT * 0.94, FOOT, FOOT * 0.88), vec3(1.24, 1.22, 1.06), up) * (1.0 + 0.30 * sheen);
         material.tint = vec4(c * mix(vec3(1.0), vec3(0.66, 0.74, 0.62), materialParams.film), 0.0);
         if (materialParams.postRadius > 0.0) {
             float d = textureLod(materialParams_facadeLight, (root - materialParams.facadeProjection.xy) * materialParams.facadeProjection.zw, 0.0).r / materialParams.postRadius;

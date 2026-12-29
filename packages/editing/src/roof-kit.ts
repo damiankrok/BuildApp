@@ -232,6 +232,8 @@ export type Description = {
   /** What goes along with it, or is part of it: it is never in line with itself. */
   skip?: string[]
   levelId?: string
+  /** Closed loops round it, where it is only a part of what the scene draws. */
+  outline?: Vec3[][]
   /** The side of the house it is on: what stands off it does not guide it. */
   plane?: { at: Vec3; n: Vec3; within: number }
   /** It stands indoors: partitions guide it. */
@@ -408,7 +410,7 @@ export function editorOf(def: EditorDefinition): KindEditor {
         })
         if (axes.length > 0) handles.push({ key: h.key, shape: h.shape, at: h.at, ...(h.frame ? { frame: h.frame } : {}), axes })
       }
-      return { target: id, kind: d.kind, name: d.name ?? null, params: [...params, ...(d.others ?? [])], handles, actions: (d.actions ?? []).map((code) => ({ code })), additions: d.additions ?? [] }
+      return { target: id, kind: d.kind, name: d.name ?? null, params: [...params, ...(d.others ?? [])], handles, actions: (d.actions ?? []).map((code) => ({ code })), additions: d.additions ?? [], ...(d.outline ? { outline: d.outline } : {}) }
     },
     set(m, id, values): EditResult {
       const d = def.describe(m, id)

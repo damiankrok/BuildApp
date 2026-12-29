@@ -76,9 +76,9 @@ internal class RoofSlab private constructor(private val cells: List<Cell>, val f
     }.build()!!
 
     fun boards(): BuildSite.Mesh = BuildSite.Builder().also { b ->
-        for (c in cells) { fan(b, c, up = false) { x, z -> low(c, x, z) - BOARD }; fan(b, c, up = true) { x, z -> low(c, x, z) - 0.003 } }
+        for ((i, c) in cells.withIndex()) b.piece(SPAN * i / cells.size) { fan(b, c, up = false) { x, z -> low(c, x, z) - BOARD }; fan(b, c, up = true) { x, z -> low(c, x, z) - 0.003 } }
         // The boards on edge that hold the concrete in, a little over its top.
-        for (e in rim) { wall(b, e, BOARD) { x, z, y -> if (y) top(e.cell, x, z) + 0.05 else low(e.cell, x, z) - BOARD }; wall(b, Edge(e.cell, e.q, e.p), 0.0) { x, z, y -> if (y) top(e.cell, x, z) + 0.05 else low(e.cell, x, z) } }
+        for ((i, e) in rim.withIndex()) b.piece(SPAN * i / rim.size) { wall(b, e, BOARD) { x, z, y -> if (y) top(e.cell, x, z) + 0.05 else low(e.cell, x, z) - BOARD }; wall(b, Edge(e.cell, e.q, e.p), 0.0) { x, z, y -> if (y) top(e.cell, x, z) + 0.05 else low(e.cell, x, z) } }
     }.build()!!
 
     fun steel(): BuildSite.Mesh = BuildSite.Builder().also { b ->
@@ -86,8 +86,8 @@ internal class RoofSlab private constructor(private val cells: List<Cell>, val f
         val z0 = cells.minOf { c -> c.ring.minOf { it.z } }; val z1 = cells.maxOf { c -> c.ring.maxOf { it.z } }
         for (c in cells) {
             fun lay(p: P, up: Double) = Vec3(p.x, low(c, p.x, p.z) + COVER + up, p.z)
-            for (i in 1..((x1 - x0) / NET).toInt()) c.across(x0 + i * NET, alongZ = true)?.let { (p, q) -> b.bar(lay(p, 0.0), lay(q, 0.0), BAR) }
-            for (i in 1..((z1 - z0) / NET).toInt()) c.across(z0 + i * NET, alongZ = false)?.let { (p, q) -> b.bar(lay(p, BAR), lay(q, BAR), BAR) }
+            for (i in 1..((x1 - x0) / NET).toInt()) c.across(x0 + i * NET, alongZ = true)?.let { (p, q) -> b.piece(SPAN * 0.5 * i * NET / (x1 - x0)) { bar(lay(p, 0.0), lay(q, 0.0), BAR) } }
+            for (i in 1..((z1 - z0) / NET).toInt()) c.across(z0 + i * NET, alongZ = false)?.let { (p, q) -> b.piece(SPAN * (0.5 + 0.5 * i * NET / (z1 - z0))) { bar(lay(p, BAR), lay(q, BAR), BAR) } }
         }
     }.build()!!
 
@@ -100,8 +100,10 @@ internal class RoofSlab private constructor(private val cells: List<Cell>, val f
             val x = x0 + 0.7 + (x1 - x0 - 1.4) * i / nx; val z = z0 + 0.7 + (z1 - z0 - 1.4) * k / nz
             val head = (cells.firstOrNull { it.inside(x, z) } ?: continue).let { low(it, x, z) } - BOARD
             if (head - floor < 1.0) continue
-            b.bar(Vec3(x, floor, z), Vec3(x, floor + (head - floor) * 0.55, z), 0.06)
-            b.bar(Vec3(x, floor + (head - floor) * 0.5, z), Vec3(x, head, z), 0.043)
+            b.piece(SPAN * i / (nx + 1.0)) {
+                bar(Vec3(x, floor, z), Vec3(x, floor + (head - floor) * 0.55, z), 0.06)
+                bar(Vec3(x, floor + (head - floor) * 0.5, z), Vec3(x, head, z), 0.043)
+            }
         }
     }.build()
 
@@ -126,6 +128,8 @@ internal class RoofSlab private constructor(private val cells: List<Cell>, val f
 
     companion object {
         const val THICK = 0.18
+        /** How long the pieces of one kind take to be set, seconds. */
+        private const val SPAN = 0.5
         /** The room under the level part, where no window asks for more. */
         const val ROOM = 2.70
         /** Its top lies this much into the roof's own underside, so the two never fight for one face. */

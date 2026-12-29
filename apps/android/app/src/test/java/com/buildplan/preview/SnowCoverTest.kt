@@ -273,7 +273,7 @@ class SnowCoverTest {
                 val state = BuildState.of(BuildEvidence(phase))!!
                 val standing = StageProjection(scene).standing(state)!!
                 val ground = SnowGround(lawn = false, fence = false, pit = state.pitOpen, footings = state.pitOpen && phase >= BuildPhase.FOOTINGS,
-                    foundation = state.pitOpen && phase >= BuildPhase.FOUNDATION_WALLS, slab = phase >= BuildPhase.BASE_SLAB && garden.site.slab != null)
+                    slab = phase >= BuildPhase.BASE_SLAB && garden.site.slab != null)
                 val cover = SnowCover.of(scene, standing, covers, garden, ground)
                 try { sound(cover) } catch (e: AssertionError) { throw AssertionError("$key $phase: ${e.message}", e) }
                 val pit = cover.parts.filter { it.place == SnowPlace.PIT }.map { Drawn(it, SnowBody.USUAL) }

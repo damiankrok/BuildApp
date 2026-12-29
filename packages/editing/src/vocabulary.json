@@ -26,6 +26,7 @@
     "BEAM",
     "TIMBER_FRAME",
     "GABLE_FRAME",
+    "FRAME_LEG",
     "WALL_PANEL",
     "SURFACE_REGION",
     "OTHER"
@@ -250,6 +251,7 @@
     "TERRACE",
     "PLATFORM",
     "STEPS",
+    "SCREEN",
     "RAILING",
     "COLUMN",
     "BEAM",

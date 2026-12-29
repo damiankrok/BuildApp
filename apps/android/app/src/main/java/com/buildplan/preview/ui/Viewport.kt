@@ -233,7 +233,9 @@ fun Viewport(
             val camera = canvas.modelRenderer.setCamera(model.camera, pose, model.contentInsets)
             submittedPose = pose
             // Behind the loading mark a few frames warm the shaders up; the rest wait until the house is seen.
-            val warming = model.isWarming && (!model.loaderCovering || coveredFrames < COVERED_FRAMES)
+            val preparing = model.isPreparing
+            if (preparing) model.prepared(canvas.modelRenderer.warm(WARM_BUDGET_NS), nowMs)
+            val warming = preparing || model.isWarming && (!model.loaderCovering || coveredFrames < COVERED_FRAMES)
             coveredFrames = if (!model.isWarming) 0 else if (model.loaderCovering) coveredFrames + 1 else coveredFrames
             when {
                 state || (camera && !turned) || warming -> FilamentCanvas.SETTLE_FRAMES
@@ -543,6 +545,8 @@ private const val IDLE_FRAME_MS = 33L
 
 /** Frames drawn behind the opaque loading mark. */
 private const val COVERED_FRAMES = 24
+/** So much of a frame may go into making ready what the entrance will show. */
+private const val WARM_BUDGET_NS = 5_000_000L
 
 /** K1.9: the house's own animations under a modal pane draw at most this often (about 8 frames a second). */
 private const val MODAL_ANIMATION_FRAME_MS = 120L

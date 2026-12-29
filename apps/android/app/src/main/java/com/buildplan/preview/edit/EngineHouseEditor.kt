@@ -1,5 +1,7 @@
 package com.buildplan.preview.edit
 
+import kotlinx.serialization.json.JsonObject
+import com.buildplan.preview.scene.BundleVec3
 import com.buildplan.preview.scene.ModelScene
 import java.io.File
 import java.io.IOException
@@ -242,8 +244,8 @@ class EngineHouseEditor(
     // Questions
     // -----------------------------------------------------------------------
 
-    override suspend fun inspect(target: String): EditSheet? = withContext(here) {
-        ask("INSPECT", mapOf("target" to JsonPrimitive(target)))?.let { read(it, "sheet", EditSheet.serializer()) }
+    override suspend fun inspect(target: String, at: BundleVec3?): EditSheet? = withContext(here) {
+        ask("INSPECT", listOfNotNull("target" to JsonPrimitive(target), at?.let { "at" to JsonObject(mapOf("x" to JsonPrimitive(it.x), "y" to JsonPrimitive(it.y), "z" to JsonPrimitive(it.z))) }).toMap())?.let { read(it, "sheet", EditSheet.serializer()) }
     }
 
     override suspend fun additions(): List<String> = withContext(here) {

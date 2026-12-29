@@ -70,7 +70,7 @@ class KeptData(private val root: File) {
         val list = ArrayList<KeptFile>()
         for ((path, file) in files()) {
             // Photographs do not get smaller; everything else is text.
-            zip.setLevel(if (path.startsWith("photos/") && !path.endsWith(".json")) 0 else 6)
+            zip.setLevel(if (path.endsWith(".jpg")) 0 else 6)
             zip.putNextEntry(ZipEntry(path))
             val digest = MessageDigest.getInstance("SHA-256")
             val bytes = file.inputStream().use { DigestInputStream(it, digest).copyTo(zip, BUFFER) }
@@ -188,7 +188,7 @@ class KeptData(private val root: File) {
         const val VERSION = 1
         const val MANIFEST = "buildplan.json"
         /** What is the owner's own. The analyzer's work, its reports and the engines' files are not. */
-        val DIRS = listOf("costs", "progress", "photos", "edits", "analyses")
+        val DIRS = listOf("costs", "progress", "photos", "edits", "analyses", "care")
         /** The choices that go along; the analyzer's hold an address and a token and stay. */
         val CHOICES = listOf("preview", "photos", "cost_keyboard")
         private const val WAITING = "kept-incoming"

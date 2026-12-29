@@ -108,6 +108,8 @@ internal fun CostBoardSheet(
     /** The same place, shown on the house. */
     onHouse: (StatisticsFocus) -> Unit,
     onDismiss: () -> Unit,
+    /** The house's name, for the report. */
+    title: String,
 ) = LensControls {
     val book = costs.book ?: return@LensControls
     val choices = costs.choices
@@ -116,6 +118,7 @@ internal fun CostBoardSheet(
     var filter by rememberSaveable(house) { mutableStateOf(BoardFilter()) }
     var shape by rememberSaveable { mutableStateOf(BoardShape.SUMMARY) }
     var columns by rememberSaveable { mutableStateOf(BoardSide.CATEGORY) }
+    var reporting by rememberSaveable { mutableStateOf(false) }
     val board = costs.statistics?.let { s -> remember(s, choices) { CostBoard(s, choices) } }
     val found = foundBills(book, choices, query)
     val searching = query.isNotBlank()
@@ -158,6 +161,7 @@ internal fun CostBoardSheet(
                     BoardTab(R.string.board_summary, shape == BoardShape.SUMMARY) { shape = BoardShape.SUMMARY }
                     BoardTab(R.string.board_table, shape == BoardShape.TABLE) { focus.clearFocus(); shape = BoardShape.TABLE }
                     if (!costs.readOnly && !choices.plan.isEmpty) BoardTab(R.string.board_house, false, ShellIcons.cube) { focus.clearFocus(); onHouse(focusOf(filter[BoardSide.PLACE], choices)) }
+                    if (!costs.readOnly) BoardTab(R.string.board_report, false, ShellIcons.page) { focus.clearFocus(); reporting = true }
                 }
                 // The table takes the height: there a search is seen only while it holds.
                 if (shape == BoardShape.SUMMARY || searching) Row(Modifier.fillMaxWidth().padding(horizontal = Space.l).padding(top = Space.s), verticalAlignment = Alignment.CenterVertically) {
@@ -169,6 +173,7 @@ internal fun CostBoardSheet(
                     scope.launch { list.animateScrollToItem(BILLS_AT) }
                 }) else ({ shape = BoardShape.SUMMARY; scope.launch { list.scrollToItem(BILLS_AT) } }))
                 PanelRule(inset = 0.dp)
+                if (reporting && view != null) CostReportDialog(costs, book, view, choices, title, filter, words::word) { reporting = false }
                 when {
                     view == null || board == null || searching && found == null -> androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.Accent)
                     shape == BoardShape.TABLE -> {

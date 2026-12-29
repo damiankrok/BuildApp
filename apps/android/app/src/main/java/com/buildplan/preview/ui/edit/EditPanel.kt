@@ -12,7 +12,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -36,13 +35,10 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -79,7 +75,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -105,8 +100,6 @@ import com.buildplan.preview.ui.Sizes
 import com.buildplan.preview.ui.Space
 import com.buildplan.preview.ui.clearClick
 import com.buildplan.preview.ui.elementTitle
-import com.buildplan.preview.ui.fadeContentBelowFold
-import com.buildplan.preview.ui.fadeContentPastEnd
 import com.buildplan.preview.ui.glassAccent
 import com.buildplan.preview.ui.glassAction
 import com.buildplan.preview.ui.glassFill
@@ -200,7 +193,7 @@ internal fun BoxScope.EditGlass(
     }
 }
 
-private enum class PageKind { PULL, SHEET, ADD, PLACE, KEYS, COLOUR, GOES, PART, CHANGES }
+private enum class PageKind { PULL, SHEET, ADD, PLACE, KEYS, COLOUR, OPTION, GOES, PART, CHANGES }
 
 @Composable
 private fun EditPages(session: EditSession, scene: ModelScene, ready: Boolean, names: Map<String, String>, onName: (String) -> Unit, onDone: () -> Unit, onAgain: () -> Unit, onMiddle: () -> Unit) {
@@ -212,6 +205,7 @@ private fun EditPages(session: EditSession, scene: ModelScene, ready: Boolean, n
         is EditPage.Place -> PageKind.PLACE
         is EditPage.Keys -> PageKind.KEYS
         is EditPage.Colour -> PageKind.COLOUR
+        is EditPage.Option -> PageKind.OPTION
         is EditPage.Goes -> PageKind.GOES
         is EditPage.Part -> PageKind.PART
         EditPage.Changes -> PageKind.CHANGES
@@ -226,6 +220,7 @@ private fun EditPages(session: EditSession, scene: ModelScene, ready: Boolean, n
             p is EditPage.Place -> PlacePage(session, p, onMiddle)
             p is EditPage.Keys -> KeysPage(session, p)
             p is EditPage.Colour -> ColourPage(session, p.param)
+            p is EditPage.Option -> OptionPage(session, p.param, scene)
             p is EditPage.Goes -> GoesPage(session, p, scene)
             p is EditPage.Part -> PartPage(session, p, onWhole = { session.remove { ids -> ids.filter { scene.objectById(it)?.kind !in HOLES && it !in session.hosts } } })
             p == EditPage.Changes -> ChangesPage(session, scene, names)
@@ -233,35 +228,6 @@ private fun EditPages(session: EditSession, scene: ModelScene, ready: Boolean, n
         }
     }
 }
-
-/** What the gizmo on the house does: "Przesuń", "Skaluj", "Rogi", "Obróć". What this thing cannot have done to it is said faintly. */
-@Composable
-private fun GizmoModes(session: EditSession) {
-    val speak = com.buildplan.preview.ui.LocalTouchSound.current
-    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = Space.xs).clip(RoundedCornerShape(15.dp)).background(glassFill()).selectableGroup()) {
-        // The corners are shown where there are any; the other three always stand in their places.
-        for ((mode, icon, word) in MODES) if (mode != GizmoMode.SHAPE || mode in session.modes) {
-            val can = mode in session.modes
-            val on = can && mode == session.mode
-            val ink = if (on) glassAccent() else glassInk().copy(alpha = if (can) 0.85f else 0.3f)
-            Row(
-                Modifier.weight(1f).heightIn(min = Sizes.touch).clip(RoundedCornerShape(15.dp)).background(if (on) glassWash() else androidx.compose.ui.graphics.Color.Transparent)
-                    .selectable(on, enabled = can, role = Role.RadioButton) { speak(com.buildplan.preview.ui.Touch.SWITCH); session.use(mode) }.padding(horizontal = 6.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-            ) {
-                Icon(icon, null, tint = ink, modifier = Modifier.size(20.dp))
-                Text(stringResource(word), color = ink, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-    }
-}
-
-private val MODES = listOf(
-    Triple(GizmoMode.MOVE, EditIcons.move, R.string.house_edit_mode_move),
-    Triple(GizmoMode.SIZE, EditIcons.size, R.string.house_edit_mode_size),
-    Triple(GizmoMode.SHAPE, EditIcons.corners, R.string.house_edit_mode_shape),
-    Triple(GizmoMode.TURN, EditIcons.turn, R.string.house_edit_mode_turn),
-)
 
 /** While a handle is pulled the glass is one line, so the house is seen. */
 @Composable
@@ -300,11 +266,14 @@ private fun SheetPage(session: EditSession, scene: ModelScene, ready: Boolean, o
                 val names = sheet.additions.map { additionWord(it).lowercase() }.joinToString(", ")
                 Text(stringResource(R.string.house_edit_only_add, names), Modifier.padding(horizontal = 18.dp, vertical = Space.s), color = glassMuted(), style = MaterialTheme.typography.bodyMedium)
             } else if (sheet != null && session.flat) {
-                if (session.more || !QuickRow(session, sheet)) SheetRows(session, sheet, scene, Modifier.weight(1f, fill = false))
+                if (session.more || !QuickRow(session, sheet)) {
+                    if (session.tabs.size > 1) TabRow(session, sheet)
+                    SheetCells(session, sheet, scene, Modifier.weight(1f, fill = false))
+                }
                 if (session.more) QuietButton(stringResource(R.string.house_edit_fewer), { session.showMore(false) }, Modifier.padding(start = 14.dp, top = Space.xs))
             } else if (sheet != null) {
-                if (session.modes.isNotEmpty()) GizmoModes(session)
-                SheetRows(session, sheet, scene, Modifier.weight(1f, fill = false))
+                if (session.tabs.isNotEmpty()) TabRow(session, sheet)
+                SheetCells(session, sheet, scene, Modifier.weight(1f, fill = false))
             } else Text(stringResource(if (ready) R.string.house_edit_looking else R.string.house_edit_opening), Modifier.padding(horizontal = 18.dp, vertical = Space.m),
                 color = glassMuted(), style = MaterialTheme.typography.bodyMedium)
         }
@@ -337,6 +306,7 @@ private fun Trouble(reason: EditorProblem, onAgain: () -> Unit) {
 }
 
 /** Nothing in hand: how to begin, and the storeys, which no finger can point at. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Nothing(session: EditSession, scene: ModelScene, ready: Boolean) {
     Column(Modifier.fillMaxWidth().padding(top = Space.xs)) {
@@ -344,10 +314,8 @@ private fun Nothing(session: EditSession, scene: ModelScene, ready: Boolean) {
         Text(stringResource(if (ready) { if (session.flat) R.string.house_edit_hint_plan else R.string.house_edit_hint } else R.string.house_edit_opening), Modifier.padding(horizontal = 18.dp).semantics { liveRegion = LiveRegionMode.Polite },
             color = glassMuted(), style = MaterialTheme.typography.bodyMedium)
         if (scene.levels.isNotEmpty() && !session.flat) {
-            val scroll = rememberScrollState()
-            Row(Modifier.fillMaxWidth().padding(top = Space.s).fadeContentPastEnd(scroll).horizontalScroll(scroll).padding(horizontal = 14.dp),
-                horizontalArrangement = Arrangement.spacedBy(Space.s), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.house_edit_storeys), Modifier.padding(start = Space.xs), color = glassMuted(), style = MaterialTheme.typography.labelMedium)
+            FlowRow(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = Space.s), horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+                Text(stringResource(R.string.house_edit_storeys), Modifier.padding(start = Space.xs).align(Alignment.CenterVertically), color = glassMuted(), style = MaterialTheme.typography.labelMedium)
                 for (l in scene.levels) PillChip(ElementWords.storey(l.label, l.index)?.let { storeyText(it) } ?: l.label, false, { session.choose(l.id) }, role = Role.Button)
             }
         }
@@ -410,14 +378,11 @@ private fun Tool(icon: ImageVector, label: String, brief: Boolean, action: () ->
 @Composable
 private fun Foot(session: EditSession, ready: Boolean, onDone: () -> Unit) {
     val speak = com.buildplan.preview.ui.LocalTouchSound.current
-    val narrow = session.sloped && !session.flat || LocalDensity.current.fontScale > 1.15f || LocalConfiguration.current.screenWidthDp < 400
+    val narrow = LocalDensity.current.fontScale > 1.25f || LocalConfiguration.current.screenWidthDp < 360
     Row(Modifier.fillMaxWidth().padding(start = Space.s, end = 10.dp, top = Space.xs), verticalAlignment = Alignment.CenterVertically) {
         FootIcon(EditIcons.undo, stringResource(R.string.house_edit_undo), session.canUndo) { speak(com.buildplan.preview.ui.Touch.UNDO); session.undo() }
-        FootIcon(EditIcons.redo, stringResource(R.string.house_edit_redo), session.canRedo) { session.redo() }
-        MagnetSwitch(session.magnet, session::attract)
-        // Only where the thing has a slope of its own are there two ways to go.
-        val sloped = session.sloped && !session.flat && session.page == EditPage.Sheet
-        if (sloped) GizmoSwitch(session.local, session::turnGizmo)
+        // Only while there is something to do again.
+        if (session.canRedo) FootIcon(EditIcons.redo, stringResource(R.string.house_edit_redo), true) { session.redo() }
         Spacer(Modifier.weight(1f))
         val add = stringResource(R.string.house_edit_add)
         if (ready) Row(Modifier.heightIn(min = Sizes.touch).widthIn(min = Sizes.touch).clip(RoundedCornerShape(16.dp)).background(glassFill())
@@ -445,18 +410,6 @@ internal fun MagnetSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
     Box(Modifier.size(Sizes.touch).clip(CircleShape).toggleable(on, role = Role.Switch, onValueChange = onChange).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
         Box(Modifier.size(38.dp).background(if (on) glassWash() else androidx.compose.ui.graphics.Color.Transparent, CircleShape), contentAlignment = Alignment.Center) {
             Icon(if (on) EditIcons.magnet else EditIcons.magnetOff, null, tint = if (on) glassAccent() else glassMuted(), modifier = Modifier.size(23.dp))
-        }
-    }
-}
-
-/** The handles along the thing's own slope, or level and plumb: the picture shows which. */
-@Composable
-private fun GizmoSwitch(local: Boolean, onChange: (Boolean) -> Unit) {
-    val label = stringResource(R.string.house_edit_gizmo)
-    val now = stringResource(if (local) R.string.house_edit_gizmo_slope else R.string.house_edit_gizmo_level)
-    Box(Modifier.size(Sizes.touch).clip(CircleShape).clickable(role = Role.Button, onClickLabel = label) { onChange(!local) }.semantics { contentDescription = label; stateDescription = now }, contentAlignment = Alignment.Center) {
-        Box(Modifier.size(38.dp).background(glassWash(), CircleShape), contentAlignment = Alignment.Center) {
-            Icon(if (local) EditIcons.gizmoLocal else EditIcons.gizmoWorld, null, tint = glassAccent(), modifier = Modifier.size(23.dp))
         }
     }
 }
@@ -489,27 +442,34 @@ internal fun PageHead(title: String, onBack: () -> Unit) {
     }
 }
 
+/** What can be put up, a kind at a time: the kinds in words, two rows of pictures under them, and nothing beyond the edge. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AddPage(session: EditSession, page: EditPage.Add) {
-    val scroll = rememberScrollState()
+    val inHand = session.chosen != null
+    val pages = remember(page.here, page.plot, inHand) { AddKind.pages(page.here, page.plot, inHand) }
+    var at by remember(session.chosen) { mutableIntStateOf(0) }
+    val now = at.coerceIn(0, pages.lastIndex)
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-        PageHead(stringResource(if (page.here.isEmpty()) R.string.house_edit_add_plot else if (session.chosen == null) R.string.house_edit_add_house else R.string.house_edit_add_here), session::home)
-        Column(Modifier.weight(1f, fill = false).heightIn(max = 260.dp).fadeContentBelowFold(scroll).verticalScroll(scroll).padding(horizontal = 10.dp)) {
-            if (page.here.isNotEmpty()) FlowRow(Modifier.fillMaxWidth()) { for (code in page.here) AddTile(code) { session.add(code) } }
-            if (page.plot.isNotEmpty()) {
-                if (page.here.isNotEmpty()) Text(stringResource(R.string.house_edit_add_plot), Modifier.padding(start = Space.s, top = Space.s, bottom = 2.dp).semantics { heading() },
-                    color = glassMuted(), style = MaterialTheme.typography.labelLarge)
-                FlowRow(Modifier.fillMaxWidth()) { for (code in page.plot) AddTile(code) { session.add(code) } }
-            }
-            if (page.here.isEmpty() && page.plot.isEmpty()) Text(stringResource(R.string.house_edit_add_none), Modifier.padding(Space.s), color = glassMuted(), style = MaterialTheme.typography.bodyMedium)
+        PageHead(stringResource(if (page.here.isEmpty()) R.string.house_edit_add_plot else if (inHand) R.string.house_edit_add_here else R.string.house_edit_add_house), session::home)
+        if (pages.size > 1) FlowRow(Modifier.fillMaxWidth().padding(horizontal = 14.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for ((i, p) in pages.withIndex()) PillChip(stringResource(p.first ?: R.string.house_edit_add_this), i == now, { at = i })
         }
+        val codes = pages[now].second
+        val across = if (LocalDensity.current.fontScale > 1.2f) 3 else 4
+        Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = Space.xs)) {
+            for (row in codes.chunked(across)) Row(Modifier.fillMaxWidth()) {
+                for (code in row) AddTile(code, Modifier.weight(1f)) { session.add(code) }
+                repeat(across - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+        if (page.here.isEmpty() && page.plot.isEmpty()) Text(stringResource(R.string.house_edit_add_none), Modifier.padding(horizontal = 18.dp, vertical = Space.s), color = glassMuted(), style = MaterialTheme.typography.bodyMedium)
     }
 }
 
 @Composable
-private fun AddTile(code: String, onClick: () -> Unit) {
-    Column(Modifier.width(79.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.3f)).clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 2.dp, vertical = 5.dp),
+private fun AddTile(code: String, modifier: Modifier, onClick: () -> Unit) {
+    Column(modifier.clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 2.dp, vertical = 5.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Box(Modifier.background(glassFill(), RoundedCornerShape(12.dp)).padding(horizontal = 7.dp, vertical = 5.dp)) {
             EditDrawingView(EditDrawings.addition(code) ?: UNKNOWN, Modifier.width(54.dp))

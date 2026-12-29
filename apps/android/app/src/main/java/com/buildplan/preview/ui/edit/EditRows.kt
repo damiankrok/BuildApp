@@ -5,26 +5,27 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -34,10 +35,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,8 +54,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
@@ -75,53 +74,127 @@ import com.buildplan.preview.R
 import com.buildplan.preview.edit.EditParam
 import com.buildplan.preview.edit.EditSheet
 import com.buildplan.preview.scene.ModelScene
+import com.buildplan.preview.ui.LocalTouchSound
 import com.buildplan.preview.ui.Measure
 import com.buildplan.preview.ui.ShellIcons
 import com.buildplan.preview.ui.Sizes
 import com.buildplan.preview.ui.Space
-import com.buildplan.preview.ui.fadeContentBelowFold
-import com.buildplan.preview.ui.fadeContentPastEnd
+import com.buildplan.preview.ui.Touch
 import com.buildplan.preview.ui.glassAccent
 import com.buildplan.preview.ui.glassAction
 import com.buildplan.preview.ui.glassFill
 import com.buildplan.preview.ui.glassInk
-import com.buildplan.preview.ui.glassLine
 import com.buildplan.preview.ui.glassMuted
 import com.buildplan.preview.ui.glassOnAction
+import com.buildplan.preview.ui.glassWash
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonPrimitive
 
-/** The groups of a sheet in the vocabulary's order; one nobody has heard of comes last, never lost. */
-internal fun groupsOf(sheet: EditSheet): List<String> = sheet.params.map { it.group }.distinct().sortedBy { g -> EditWords.groups.keys.indexOf(g).let { if (it < 0) Int.MAX_VALUE else it } }
-
-/** Every number, choice and colour the engine offers, a group at a time: whatever the thing is, and whatever comes. */
+/** The words over the numbers: "Przesuń", "Wymiary", "Kształt", "Obróć", "Wygląd". Only what this thing can have done to it, always all of it in sight. */
 @Composable
-internal fun SheetRows(session: EditSession, sheet: EditSheet, scene: ModelScene, modifier: Modifier) {
-    val groups = remember(sheet) { groupsOf(sheet) }
-    if (groups.isEmpty()) return
-    // The group stays from one wall to the next: whoever paints goes on painting.
-    var wanted by rememberSaveable { mutableStateOf(groups.first()) }
-    val group = if (wanted in groups) wanted else groups.first()
-    Column(modifier.fillMaxWidth()) {
-        if (groups.size > 1) GroupRow(groups, group) { wanted = it }
-        val scroll = key(sheet.target, group) { rememberScrollState() }
-        // How far it is to the wall is said once: the place along the wall is the same number under another name.
-        val rows = sheet.params.filter { it.group == group && !(it.key == "offset" && sheet.params.any { d -> d.key == "distanceStart" }) }
-        Column(Modifier.fillMaxWidth().heightIn(max = if (rows.any { it.type == "CHOICE" || it.type == "COLOUR" }) PICTURES_MOST else ROWS_MOST).fadeContentBelowFold(scroll, 26.dp).verticalScroll(scroll).padding(start = 18.dp, end = 10.dp)) {
-            for (raw in rows) key(sheet.target, raw.key) {
-                val p = session.shown(raw)
-                val name = paramWord(p.key, sheet.kind)
-                when (p.type) {
-                    "CHOICE" -> if (p.options.size > 1) ChoiceRow(session, sheet, p, name, alone = rows.size == 1 || name == word(EditWords.groups[group], group)) else PlainRow(name, valueWord(p))
-                    "TOGGLE" -> ToggleRow(p, name) { session.set(p.key, JsonPrimitive(it)) }
-                    "COLOUR" -> ColourRow(session, sheet, p, name, scene)
-                    // A number that cannot be anything else here is only said.
-                    "LENGTH", "AREA", "ANGLE", "COUNT" -> if (p.min != null && p.max != null && p.max - p.min < 0.005) PlainRow(name, valueWord(p)) else NumberRow(session, p, name)
-                    // A kind of value this build has no control for: it is said, not hidden and not guessed at.
-                    else -> PlainRow(name, p.value?.content.orEmpty())
-                }
+internal fun TabRow(session: EditSession, sheet: EditSheet) {
+    val speak = LocalTouchSound.current
+    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = Space.xs).clip(RoundedCornerShape(15.dp)).background(glassFill()).selectableGroup()) {
+        for (tab in session.tabs) {
+            val on = tab == session.tab
+            Box(Modifier.weight(1f).heightIn(min = Sizes.touch).clip(RoundedCornerShape(15.dp)).background(if (on) glassWash() else Color.Transparent)
+                .selectable(on, role = Role.Tab) { speak(Touch.SWITCH); session.open(tab) }.padding(horizontal = 3.dp), contentAlignment = Alignment.Center) {
+                Text(tabWord(tab, sheet), color = if (on) glassAccent() else glassInk().copy(alpha = 0.85f), style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
             }
         }
+    }
+}
+
+/** A roof is not turned but tilted; what has no shape to change but a kind says so. */
+@Composable
+private fun tabWord(tab: EditTab, sheet: EditSheet): String = stringResource(when {
+    tab == EditTab.TURN && sheet.params.none { it.key == "rotation" } -> R.string.house_edit_tab_tilt
+    tab == EditTab.SHAPE && EditTab.params(sheet, tab).let { all -> all.isNotEmpty() && all.all { it.group == "MODULE" } } -> R.string.edit_groups_MODULE
+    else -> tab.word
+})
+
+/** Every number, choice and colour under the chosen word, side by side and all in sight; more than fit are pages. */
+@Composable
+internal fun SheetCells(session: EditSession, sheet: EditSheet, scene: ModelScene, modifier: Modifier) {
+    val tab = session.tab
+    val all = remember(sheet, tab) { EditTab.params(sheet, tab) }
+    val paint = all.firstOrNull { it.type == "COLOUR" }
+    // One choice by itself needs no door to it.
+    val alone = all.singleOrNull()?.takeIf { it.type == "CHOICE" && it.options.size <= 8 }
+    val cells = if (alone != null) emptyList() else all.filter { it !== paint }
+    val wide = LocalDensity.current.fontScale < 1.25f
+    val pages = remember(cells, wide) { pagesOf(cells, if (wide) 6 else 3, if (wide) 4 else 3) }
+    var at by remember(sheet.target, tab) { mutableIntStateOf(0) }
+    val now = at.coerceIn(0, pages.lastIndex)
+    Column(modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = Space.xs), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (row in pages[now].chunked(if (wide) 2 else 1)) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (raw in row) key(sheet.target, raw.key) { Cell(session, sheet, session.shown(raw), Modifier.weight(1f).fillMaxHeight()) }
+        }
+        if (pages.size > 1) Pager(now, pages.size) { at = it }
+        alone?.let { ChoiceGrid(session, sheet, session.shown(it), paramWord(it.key, sheet.kind)) }
+        paint?.let { ColourGrid(session, sheet, session.shown(it), scene) }
+    }
+}
+
+@Composable
+private fun Pager(now: Int, of: Int, onPage: (Int) -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+        StepButton(ShellIcons.chevronRight, stringResource(R.string.house_edit_page_before), now > 0, 180f) { if (now > 0) onPage(now - 1) }
+        Text(stringResource(R.string.house_edit_page, now + 1, of), Modifier.padding(horizontal = Space.m), color = glassMuted(), style = MaterialTheme.typography.labelLarge)
+        StepButton(ShellIcons.chevronRight, stringResource(R.string.house_edit_page_next), now < of - 1) { if (now < of - 1) onPage(now + 1) }
+    }
+}
+
+@Composable
+private fun Cell(session: EditSession, sheet: EditSheet, p: EditParam, modifier: Modifier) {
+    val name = paramWord(p.key, sheet.kind)
+    val plate = modifier.heightIn(min = 66.dp).clip(RoundedCornerShape(16.dp)).background(glassFill().let { it.copy(alpha = it.alpha * 0.7f) })
+    @Composable fun Name(m: Modifier = Modifier) = Text(name, m.clearAndSetSemantics { }, color = glassMuted(), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    when {
+        p.fixed || p.type !in CONTROLS -> Column(plate.semantics(mergeDescendants = true) { }.padding(horizontal = 12.dp, vertical = 7.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Text(name, color = glassMuted(), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (p.type in CONTROLS) valueWord(p) else p.value?.content.orEmpty(), Modifier.padding(bottom = 6.dp), color = glassMuted(), style = Measure.inline, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        p.type == "TOGGLE" -> {
+            val on = p.on == true
+            Row(plate.toggleable(on, role = Role.Switch) { session.set(p.key, JsonPrimitive(it)) }.padding(start = 12.dp, end = Space.s), verticalAlignment = Alignment.CenterVertically) {
+                Text(name, Modifier.weight(1f), color = glassInk(), style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Switch(on, null, colors = SwitchDefaults.colors(checkedTrackColor = glassAction(), checkedThumbColor = glassOnAction(), uncheckedTrackColor = glassFill(), uncheckedThumbColor = glassMuted(), uncheckedBorderColor = glassMuted()))
+            }
+        }
+        p.type == "CHOICE" || p.type == "COLOUR" -> Column(plate.clickable(role = Role.Button) { session.options(p.key) }.semantics(mergeDescendants = true) { contentDescription = name }.padding(start = 12.dp, end = 6.dp, top = 7.dp, bottom = 6.dp)) {
+            Name()
+            Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val rgb = p.word?.let(EditColours::parse)
+                if (p.type == "COLOUR") Box(Modifier.size(24.dp).background(rgb?.let(EditColours::of) ?: glassFill(), CircleShape))
+                else p.word?.let { o -> if (p.key == "finish") FinishScrap(o, colourOf(session, sheet), Modifier.width(34.dp)) else EditDrawings.option(p.key, o)?.let { EditDrawingView(it, Modifier.width(34.dp)) } }
+                Text(if (p.type == "COLOUR") rgb?.let { colourWord(it) } ?: valueWord(p) else valueWord(p), Modifier.weight(1f), color = glassInk(), style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Icon(ShellIcons.chevronRight, null, tint = glassMuted(), modifier = Modifier.size(16.dp))
+            }
+        }
+        else -> Column(plate.padding(top = 7.dp)) {
+            Name(Modifier.padding(horizontal = 12.dp))
+            NumberSteps(session, p, name)
+        }
+    }
+}
+
+private val CONTROLS = setOf("CHOICE", "TOGGLE", "COLOUR", "LENGTH", "AREA", "ANGLE", "COUNT")
+
+private fun colourOf(session: EditSession, sheet: EditSheet): Color? = sheet.params.firstOrNull { it.key == "colour" }?.let(session::shown)?.word?.let(EditColours::parse)?.let(EditColours::of)
+
+@Composable
+private fun colourWord(rgb: Int): String { val (shelf, i) = remember(rgb) { EditColours.nearest(rgb) }; return stringArrayResource(shelf.names)[i].replaceFirstChar { it.uppercaseChar() } }
+
+/** Everything a choice can be, or the colours of a second thing: a page of its own, all of it in sight. */
+@Composable
+internal fun OptionPage(session: EditSession, key: String, scene: ModelScene) {
+    val sheet = session.sheet ?: return
+    val p = sheet.params.firstOrNull { it.key == key }?.let(session::shown) ?: return
+    val name = paramWord(key, sheet.kind)
+    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        PageHead(name, session::home)
+        Box(Modifier.padding(horizontal = 14.dp, vertical = Space.xs)) { if (p.type == "COLOUR") ColourGrid(session, sheet, p, scene) else ChoiceGrid(session, sheet, p, name) }
     }
 }
 
@@ -129,6 +202,7 @@ internal fun SheetRows(session: EditSession, sheet: EditSheet, scene: ModelScene
  * What is changed most of the thing in hand, on one line: to where it goes, an arrow each way as the picture has it, or
  * its one great number. False when it has neither.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun QuickRow(session: EditSession, sheet: EditSheet): Boolean {
     val carrier = if (sheet.kind == "ROOM") null else FlatHandles.carrier(session.handles)
@@ -138,16 +212,18 @@ internal fun QuickRow(session: EditSession, sheet: EditSheet): Boolean {
     if (ways.isEmpty() && main == null) return false
     val long = ways.isNotEmpty() && session.handles.any { h -> h.key != carrier?.key && h.axes.any { it.param == "offsetStart" || it.param == "offsetEnd" } }
     val corners = ways.isNotEmpty() && with(FlatHandles) { session.handles.any { it.isCornerOfHouse } }
-    val scroll = rememberScrollState()
     Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 10.dp)) {
-        if (main != null) NumberRow(session, session.shown(main), paramWord(main.key, sheet.kind))
+        if (main != null) Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(paramWord(main.key, sheet.kind), Modifier.weight(1f).padding(end = Space.s).clearAndSetSemantics { }, color = glassInk(), style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Box(Modifier.width(190.dp)) { NumberSteps(session, session.shown(main), paramWord(main.key, sheet.kind)) }
+        }
         Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
             for (w in ways) for (up in listOf(false, true)) {
                 val to = w.way * (if (up == w.axis.perMetre > 0) 1.0 else -1.0)
                 val turn = Math.toDegrees(kotlin.math.atan2(to.z, to.x)).toFloat()
                 StepButton(ShellIcons.chevronRight, stringResource(side(turn)), true, turn) { n -> repeat(n) { session.nudge(carrier!!.key, w.param, up) } }
             }
-            Row(Modifier.weight(1f).horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(Space.s, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+            FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(Space.s, Alignment.End), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                 if (long || corners) QuietButton(stringResource(if (corners) (if (session.ends) R.string.house_edit_corners_done else R.string.house_edit_corners) else if (session.ends) R.string.house_edit_ends_done else R.string.house_edit_ends), { session.showEnds(!session.ends) })
                 QuietButton(stringResource(R.string.house_edit_more), { session.showMore(true) })
             }
@@ -164,42 +240,17 @@ private fun side(degrees: Float): Int = when (Math.floorMod(Math.round(degrees /
     else -> R.string.house_edit_go_up
 }
 
-@Composable
-private fun PlainRow(name: String, value: String) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).semantics(mergeDescendants = true) { }, verticalAlignment = Alignment.CenterVertically) {
-        Text(name, Modifier.weight(1f), color = glassInk(), style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text(value, Modifier.padding(end = Space.s), color = glassMuted(), style = Measure.inline, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-@Composable
-private fun GroupRow(groups: List<String>, chosen: String, onChoose: (String) -> Unit) {
-    val scroll = rememberScrollState()
-    Row(Modifier.fillMaxWidth().fadeContentPastEnd(scroll, alsoBefore = true).horizontalScroll(scroll).padding(horizontal = 8.dp).selectableGroup()) {
-        val accent = glassAccent()
-        for (g in groups) {
-            val on = g == chosen
-            Box(Modifier.heightIn(min = 46.dp).clip(RoundedCornerShape(12.dp)).selectable(on, role = Role.Tab) { onChoose(g) }.drawBehind {
-                if (on) drawRoundRect(accent, Offset(10.dp.toPx(), size.height - 8.dp.toPx()), Size(size.width - 20.dp.toPx(), 2.5.dp.toPx()), CornerRadius(2.dp.toPx()))
-            }.padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
-                Text(word(EditWords.groups[g], g), color = if (on) glassInk() else glassMuted(), style = MaterialTheme.typography.labelLarge, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
-            }
-        }
-    }
-}
-
 /** A size: less and more in round steps, and the number itself, which opens the keypad. */
 @Composable
-private fun NumberRow(session: EditSession, p: EditParam, name: String) {
+private fun NumberSteps(session: EditSession, p: EditParam, name: String) {
     val value = valueWord(p)
     val less = stringResource(R.string.house_edit_less, name)
     val more = stringResource(R.string.house_edit_greater, name)
     val type = stringResource(R.string.house_edit_type)
     val n = p.number
-    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(name, Modifier.weight(1f).padding(end = Space.s).clearAndSetSemantics { }, color = glassInk(), style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         StepButton(EditIcons.minus, less, n == null || p.min == null || n > p.min + 1e-6) { session.step(p.key, false, it) }
-        Box(Modifier.widthIn(min = 82.dp).heightIn(min = Sizes.touch).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClickLabel = type) { session.type(p.key) }
+        Box(Modifier.weight(1f).heightIn(min = Sizes.touch).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClickLabel = type) { session.type(p.key) }
             .semantics(mergeDescendants = true) {
                 contentDescription = name
                 stateDescription = value
@@ -231,73 +282,63 @@ internal fun StepButton(icon: ImageVector, label: String, free: Boolean, turn: F
     }
 }
 
+/** A choice in pictures where a picture says it, in words where none is drawn: rows of them, none beyond the edge. */
 @Composable
-private fun ToggleRow(p: EditParam, name: String, onSet: (Boolean) -> Unit) {
-    val on = p.on == true
-    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(12.dp)).toggleable(on, role = Role.Switch, onValueChange = onSet).padding(end = Space.s), verticalAlignment = Alignment.CenterVertically) {
-        Text(name, Modifier.weight(1f), color = glassInk(), style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Switch(on, null, colors = SwitchDefaults.colors(checkedTrackColor = glassAction(), checkedThumbColor = glassOnAction(), uncheckedTrackColor = glassFill(), uncheckedThumbColor = glassMuted(), uncheckedBorderColor = glassMuted()))
-    }
-}
-
-/** A choice in pictures where a picture says it, in words where none is drawn. */
-@Composable
-private fun ChoiceRow(session: EditSession, sheet: EditSheet, p: EditParam, name: String, alone: Boolean) {
-    val scroll = rememberScrollState()
-    val places = remember(p.options) { IntArray(p.options.size) }
-    val at = p.options.indexOf(p.word)
-    LaunchedEffect(Unit) { if (at > 0) scroll.scrollTo((places[at] - scroll.viewportSize / 3).coerceAtLeast(0)) }
-    Column(Modifier.fillMaxWidth().padding(vertical = Space.xs)) {
-        if (!alone) Text(name, Modifier.clearAndSetSemantics { }, color = glassMuted(), style = MaterialTheme.typography.labelLarge)
-        Row(Modifier.fillMaxWidth().fadeContentPastEnd(scroll, alsoBefore = true).horizontalScroll(scroll).selectableGroup()) {
-            val colour = if (p.key == "finish") sheet.params.firstOrNull { it.key == "colour" }?.let(session::shown)?.word?.let(EditColours::parse)?.let(EditColours::of) else null
-            // Wide enough for the longest single word under a picture, at any type size.
-            val wide = 86.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.4f)
-            for ((i, o) in p.options.withIndex()) {
-                val on = o == p.word
-                val label = optionWord(p.key, o)
-                Column(Modifier.width(wide).onPlaced { places[i] = it.positionInParent().x.toInt() }.clip(RoundedCornerShape(14.dp))
-                    .selectable(on, role = Role.RadioButton) { if (!on) session.set(p.key, JsonPrimitive(o)) }.semantics { contentDescription = "$name: $label" }.padding(horizontal = 4.dp, vertical = 5.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    val accent = glassAction()
-                    Box(Modifier.drawBehind {
-                        if (on) { val out = 3.dp.toPx(); drawRoundRect(accent, Offset(-out, -out), Size(size.width + out * 2, size.height + out * 2), CornerRadius(12.dp.toPx() + out), style = Stroke(2.2.dp.toPx())) }
-                    }) {
-                        val drawn = EditDrawings.option(p.key, o)
-                        when {
-                            // The one it has now is shown in its colour; the others as they are by nature.
-                            p.key == "finish" -> FinishScrap(o, if (on) colour else null, Modifier.width(62.dp))
-                            else -> Box(Modifier.background(glassFill(), RoundedCornerShape(12.dp)).padding(horizontal = 6.dp, vertical = 4.dp)) { EditDrawingView(drawn ?: UNKNOWN, Modifier.width(50.dp)) }
-                        }
-                        if (on) Box(Modifier.align(Alignment.BottomEnd).padding(2.dp).size(16.dp).background(accent, CircleShape), contentAlignment = Alignment.Center) {
-                            Icon(ShellIcons.check, null, tint = glassOnAction(), modifier = Modifier.size(12.dp))
-                        }
-                    }
-                    Text(label, Modifier.clearAndSetSemantics { }, color = glassInk(), style = MaterialTheme.typography.labelSmall, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
-                        textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
+private fun ChoiceGrid(session: EditSession, sheet: EditSheet, p: EditParam, name: String) {
+    val colour = if (p.key == "finish") colourOf(session, sheet) else null
+    // Wide enough for the longest single word under a picture, at any type size.
+    val least = 78.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.4f)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val across = (maxWidth / least).toInt().coerceIn(2, 6).coerceAtMost(p.options.size.coerceAtLeast(2))
+        Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            for (row in p.options.chunked(across)) Row(Modifier.fillMaxWidth()) {
+                for (o in row) Option(session, p, o, name, colour, Modifier.weight(1f))
+                repeat(across - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
 }
 
-/** Colours to touch: what this house already wears, then a few that suit the thing, then any at all. */
 @Composable
-private fun ColourRow(session: EditSession, sheet: EditSheet, p: EditParam, name: String, scene: ModelScene) {
+private fun Option(session: EditSession, p: EditParam, o: String, name: String, colour: Color?, modifier: Modifier) {
+    val on = o == p.word
+    val label = optionWord(p.key, o)
+    Column(modifier.clip(RoundedCornerShape(14.dp)).selectable(on, role = Role.RadioButton) { if (!on) session.set(p.key, JsonPrimitive(o)) }
+        .semantics { contentDescription = "$name: $label" }.padding(horizontal = 3.dp, vertical = 5.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        val accent = glassAction()
+        Box(Modifier.drawBehind {
+            if (on) { val out = 3.dp.toPx(); drawRoundRect(accent, Offset(-out, -out), Size(size.width + out * 2, size.height + out * 2), CornerRadius(12.dp.toPx() + out), style = Stroke(2.2.dp.toPx())) }
+        }) {
+            // The one it has now is shown in its colour; the others as they are by nature.
+            if (p.key == "finish") FinishScrap(o, if (on) colour else null, Modifier.width(62.dp))
+            else Box(Modifier.background(glassFill(), RoundedCornerShape(12.dp)).padding(horizontal = 6.dp, vertical = 4.dp)) { EditDrawingView(EditDrawings.option(p.key, o) ?: UNKNOWN, Modifier.width(50.dp)) }
+            if (on) Box(Modifier.align(Alignment.BottomEnd).padding(2.dp).size(16.dp).background(accent, CircleShape), contentAlignment = Alignment.Center) {
+                Icon(ShellIcons.check, null, tint = glassOnAction(), modifier = Modifier.size(12.dp))
+            }
+        }
+        Text(label, Modifier.clearAndSetSemantics { }, color = glassInk(), style = MaterialTheme.typography.labelSmall, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
+            textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Colours to touch, two rows of them: any at all, what this house already wears, then as many that suit the thing as fit. */
+@Composable
+private fun ColourGrid(session: EditSession, sheet: EditSheet, p: EditParam, scene: ModelScene) {
+    val name = paramWord(p.key, sheet.kind)
     val now = p.word?.let(EditColours::parse)
     // The order holds while colours are tried: a swatch must not run from under the finger.
     val house = remember(sheet.target, scene.key) { EditColours.ofHouse(scene) }
     val shelf = EditColours.shelf(sheet, p)
-    val rest = shelf.colours.filter { c -> house.none { EditColours.distance(it, c) < 12 } }
-    val scroll = rememberScrollState()
-    Column(Modifier.fillMaxWidth().padding(vertical = Space.xs)) {
-        Text(name, Modifier.clearAndSetSemantics { }, color = glassMuted(), style = MaterialTheme.typography.labelLarge)
-        Row(Modifier.fillMaxWidth().fadeContentPastEnd(scroll, alsoBefore = true).horizontalScroll(scroll).selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
-            Any(stringResource(R.string.house_edit_colour_other), now?.takeIf { c -> house.none { it == c } && rest.none { it == c } }) { session.paint(p.key) }
-            Spacer(Modifier.width(Space.xs))
-            for (c in house) Swatch(c, c == now, name) { session.set(p.key, JsonPrimitive(EditColours.hex(c))) }
-            if (house.isNotEmpty() && rest.isNotEmpty()) Box(Modifier.padding(horizontal = 6.dp).size(1.dp, 28.dp).background(glassLine()))
-            for (c in rest) Swatch(c, c == now, name) { session.set(p.key, JsonPrimitive(EditColours.hex(c))) }
+    val all = house + shelf.colours.filter { c -> house.none { EditColours.distance(it, c) < 12 } }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val across = (maxWidth / Sizes.touch).toInt().coerceAtLeast(4)
+        val shown = all.take(across * 2 - 1)
+        Column(Modifier.selectableGroup()) {
+            for (row in (listOf<Int?>(null) + shown).chunked(across)) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                for (c in row) if (c == null) Any(stringResource(R.string.house_edit_colour_other), now?.takeIf { it !in shown }) { session.paint(p.key) }
+                    else Swatch(c, c == now, name) { session.set(p.key, JsonPrimitive(EditColours.hex(c))) }
+                repeat(across - row.size) { Spacer(Modifier.size(Sizes.touch)) }
+            }
         }
     }
 }
@@ -335,9 +376,3 @@ private fun Any(label: String, own: Int?, onClick: () -> Unit) {
 }
 
 internal val WHEEL: List<Color> = List(13) { EditColours.of(EditColours.rgb(it * 30f % 360f, 0.72f, 0.92f)) }
-
-/** Two rows and a half: the house over the glass stays in sight, and the cut row says there is more. */
-private val ROWS_MOST = 140.dp
-
-/** A row of colours over a whole row of pictures with its words. */
-private val PICTURES_MOST = 184.dp

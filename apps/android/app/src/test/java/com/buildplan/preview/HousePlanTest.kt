@@ -140,6 +140,7 @@ class HousePlanTest {
         for (p in pages) for (i in p.inks) when (i) {
             is Ink.Shape -> for (k in i.at.indices) assertTrue(i.at[k] in 0f..(if (k % 2 == 0) p.width else p.height))
             is Ink.Words -> assertTrue(i.text, i.x in 0f..p.width && i.y in 0f..p.height)
+            is Ink.Picture -> error("a plan holds no pictures")
         }
         assertTrue("the wall that went is dashed", pages[0].inks.any { it is Ink.Shape && it.dashed && it.at.size == 8 })
     }
@@ -177,6 +178,7 @@ class HousePlanTest {
             for (i in p.inks) when (i) {
                 is Ink.Shape -> append("<path d='M${i.at.toList().chunked(2).joinToString("L") { "${it[0]} ${it[1]}" }}${if (i.closed) "Z" else ""}' fill='${i.fill?.let(::c) ?: "none"}' stroke='${i.line?.let(::c) ?: "none"}' stroke-width='${i.wide}'${if (i.dashed) " stroke-dasharray='4 2.5'" else ""}/>")
                 is Ink.Words -> append("<text x='${i.x}' y='${i.y}' font-family='Roboto,Arial,sans-serif' font-size='${i.size}' font-weight='${if (i.bold) 700 else 400}' fill='${c(i.ink)}' text-anchor='${when (i.align) { Ink.Align.LEFT -> "start"; Ink.Align.MIDDLE -> "middle"; Ink.Align.RIGHT -> "end" }}' transform='rotate(${i.turn} ${i.x} ${i.y})'>${i.text.replace("&", "&amp;").replace("<", "&lt;")}</text>")
+                is Ink.Picture -> append("<rect x='${i.x}' y='${i.y}' width='${i.width}' height='${i.height}' fill='#eef1f3' stroke='#c5ccd2'/>")
             }
             append("</svg>")
         }

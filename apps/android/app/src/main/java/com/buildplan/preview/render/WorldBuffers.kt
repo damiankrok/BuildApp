@@ -1,5 +1,6 @@
 package com.buildplan.preview.render
 
+import com.buildplan.preview.presentation.Cascades
 import com.buildplan.preview.presentation.CloudSea
 import com.buildplan.preview.presentation.FloatingIsland
 import com.buildplan.preview.presentation.IslandSky
@@ -83,6 +84,8 @@ internal object SeaBuffers {
     /** How far each part of the massifs stands clear of the island's axis, span units. */
     val clear: DoubleArray get() = store.clear
 
+    val sights: WorldStore.Sights get() = store.sights
+
     /** Have everything ready, on the calling (background) thread. */
     fun warm() {
         store
@@ -113,7 +116,7 @@ internal object SeaBuffers {
 
 /** The packed rock, greenery and water of the plots asked for lately: one worker, the newest wish first. */
 internal object IslandBuffers {
-    class Packed(val rock: PackedMesh, val leaves: PackedMesh, val water: ByteBuffer, val waterIndices: ByteBuffer, val waterVertices: Int, val waterCount: Int,
+    class Packed(val rock: PackedMesh, val leaves: PackedMesh, val water: Cascades.Mesh?,
         /** Each waterfall a few metres below its lip, where it is loudest. */
         val falls: FloatArray)
     /** [plot]: the land the rock carries, [lie]: how it lies there (null while the house is still loading). */
@@ -168,21 +171,9 @@ internal object IslandBuffers {
             (((kotlin.math.atan2(z - island.centreZ, x - island.centreX) / (2 * Math.PI) + 1.0) % 1.0) * WEDGES).toInt()
         val (rock, rocks) = island.rock.ordered(WEDGES, ::wedge)
         val (leaves, sprays) = island.leaves.ordered(WEDGES, ::wedge)
-        val sheets = FloatingIsland.sheets(island)
-        val water = ByteBuffer.allocateDirect(sheets.vertexCount * WATER_STRIDE).order(ByteOrder.nativeOrder())
-        for (v in 0 until sheets.vertexCount) {
-            for (c in 0..2) water.putFloat(sheets.positions[v * 3 + c])
-            for (c in 0..3) water.putFloat(sheets.colours[v * 4 + c])
-        }
-        water.rewind()
-        val order = ByteBuffer.allocateDirect(sheets.indices.size * 2).order(ByteOrder.nativeOrder())
-        for (i in sheets.indices) order.putShort(i.toShort())
-        order.rewind()
-        return Packed(PackedMesh.of(rock, rocks), PackedMesh.of(leaves, sprays, pictured = true), water, order, sheets.vertexCount, sheets.indices.size,
+        return Packed(PackedMesh.of(rock, rocks), PackedMesh.of(leaves, sprays, pictured = true), island.water,
             FloatArray(island.falls.size * 3) { i -> island.falls[i / 3].path.let { p -> p[(p.size / 3 / 5) * 3 + i % 3] } })
     }
-
-    const val WATER_STRIDE = 28
 }
 
 /** A [PackedMesh] on the GPU: one renderable per part over shared buffers, opaque or cut out, without shadows. */

@@ -22,7 +22,6 @@ internal data class SnowGround(
     val fence: Boolean = true,
     val pit: Boolean = false,
     val footings: Boolean = false,
-    val foundation: Boolean = false,
     /** The slab the site lays for a house that has none of its own. */
     val slab: Boolean = false,
 )
@@ -245,7 +244,6 @@ internal class SnowCover private constructor(val parts: List<SnowPart>, private 
                 if (ground.pit && site != null) {
                     mesh(site.pit, hollow); mesh(site.heap, earth)
                     if (ground.footings) mesh(site.footings, hollow)
-                    if (ground.foundation) mesh(site.foundation, hollow)
                 }
                 if (ground.slab) mesh(site?.slab, earth, SnowGrid.SLAB)
                 if (ground.fence) garden.packed.paving?.let { g.add(it.positions, 0, it.count, earth, SnowGrid.SNOW) }

@@ -57,8 +57,9 @@ import kotlinx.coroutines.withContext
 
 /** The page of the ⋮ menu behind "Dane i licencje": a copy out, a copy in, and whose work is in the app. */
 @Composable
-internal fun DataRows(colors: MenuItemColors, onWrite: () -> Unit, onRead: () -> Unit, onLicences: () -> Unit) {
+internal fun DataRows(colors: MenuItemColors, onSteps: () -> Unit, onWrite: () -> Unit, onRead: () -> Unit, onLicences: () -> Unit) {
     val rows = listOf(
+        Triple(R.string.steps_again, ShellIcons.house, onSteps),
         Triple(R.string.data_write, ShellIcons.receipt, onWrite),
         Triple(R.string.data_read, EditIcons.restore, onRead),
         Triple(R.string.data_licences, ShellIcons.page, onLicences),

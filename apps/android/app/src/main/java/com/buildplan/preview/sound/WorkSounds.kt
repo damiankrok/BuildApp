@@ -284,6 +284,8 @@ internal class WorkSounds(private val out: Thinner, private val ear: Ear) {
 
     private var site: SiteFrame? = null
 
+    private var knocked = Long.MIN_VALUE / 2
+
     /** The ground works: digging, pouring, the foundation's boards and what is cast between them, filling back, the lawn. */
     fun ground(now: SiteFrame, nowMs: Long) {
         val before = site
@@ -295,14 +297,15 @@ internal class WorkSounds(private val out: Thinner, private val ear: Ear) {
             // Each work is one whole number of the way; the frame that enters it starts its sound.
             val step = kotlin.math.ceil(now.at).toInt() - 1
             val level = ear.near(0f, 0f, 0f)
-            if (step == 2 && now.at < 2.35f) out.play(Sfx.BOARD, nowMs, level * 0.9f)
-            else if (before.at < 2.45f && now.at >= 2.45f && now.at <= 3f) out.play(Sfx.POURING, nowMs, level)
-            else if (step != 2 && step != kotlin.math.ceil(before.at).toInt() - 1) when (step) {
+            if (before.at < 1.70f && now.at >= 1.70f && now.at <= 2f) out.play(Sfx.POURING, nowMs, level)
+            else if (step == 1 && now.at < 1.45f || step == 2) { if (nowMs - knocked >= 260) { knocked = nowMs; out.play(Sfx.BOARD, nowMs, level * 0.9f) } }
+            else if (step != kotlin.math.ceil(before.at).toInt() - 1) when (step) {
                 0 -> out.play(Sfx.DIGGING, nowMs, level)
-                1 -> out.play(Sfx.POURING, nowMs, level)
+                1 -> Unit
                 else -> out.play(Sfx.FILLING, nowMs, level)
             }
-        } else if (now.lawn > before.lawn && before.lawn == 0f && now.at == before.at) out.play(Sfx.LAWN, nowMs, ear.near(0f, 0f, 0f))
+        } else if (now.rough < before.rough && before.rough == 1f) out.play(Sfx.DIGGING, nowMs, ear.near(0f, 0f, 0f) * 0.8f)
+        else if (now.lawn > before.lawn && before.lawn == 0f && now.at == before.at) out.play(Sfx.LAWN, nowMs, ear.near(0f, 0f, 0f))
     }
 
     private var build: BuildState? = null

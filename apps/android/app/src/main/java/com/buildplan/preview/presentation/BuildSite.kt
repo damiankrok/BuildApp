@@ -16,10 +16,11 @@ import kotlin.math.sin
 
 /**
  * OWNER (1415): what there is before there is a house. OWNER (1424): "tam naprawdę nie kopie się jak na piwnicę, tylko
- * po obrysie domu … i nie ma tam tylu murowanych elementów, ale więcej betonu."
+ * po obrysie domu … i nie ma tam tylu murowanych elementów, ale więcej betonu." OWNER (1433): "raz się leje i szalowanie
+ * jest też szersze, szersze niż cegły."
  *
- * The bare plot, the trenches, the reinforcement, the footings, the foundation walls cast between boards and the ground
- * slab of one scene on one [Plot], in the render frame. Nothing of it is in the model or says anything about the real
+ * The bare plot, the trenches, the shuttering, the reinforcement in it, the footings poured once between the boards up to
+ * the ground slab, the insulation round them and the slab of one scene on one [Plot], in the render frame. Nothing of it is in the model or says anything about the real
  * foundations: a trench runs under each outer wall and each thick inner one, the earth between them stays where it is,
  * and every measure not read from the scene is a DISPLAY ASSUMPTION named below.
  *
@@ -34,14 +35,18 @@ internal class BuildSite private constructor(
     val ground: Mesh,
     val pit: Mesh?,
     val mouth: Mesh?,
+    /** The plot as it was bought: its heaps, its hollows' rims and the weeds on them, over [ground] (OWNER, 1433); it goes down flat when the plot is levelled. */
+    val rough: Mesh?,
     /** What was dug out, beside the pit; null where the plot has no room for it. */
     val heap: Mesh?,
-    /** Bars and stirrups lying in the trenches, and the bars that wait for the walls. */
+    /** Bars and stirrups, set down between the boards a cage at a time. */
     val cages: Mesh?,
+    /** One pour, from the floor of the trenches to the underside of the slab, wider than any wall on it. */
     val footings: Mesh?,
-    val foundation: Mesh?,
-    /** The boards the walls are cast between, with their stakes and ties. */
+    /** The boards it is poured between, a panel at a time, with their studs and ties. */
     val shutters: Mesh?,
+    /** Hard boards round the outside of the house, once the shuttering is off. */
+    val insulation: Mesh?,
     /** For a scene that has no ground slab of its own. */
     val slab: Mesh?,
     val groundY: Double,
@@ -51,11 +56,16 @@ internal class BuildSite private constructor(
     /** The edges of the trenches at the surface: the outer ones turn one way, those round the earth left standing the other. */
     internal val edges: List<List<Vec3>>,
 ) {
-    val meshes get() = listOfNotNull(ground, pit, mouth, heap, cages, footings, foundation, shutters, slab)
+    val meshes get() = listOfNotNull(ground, pit, mouth, rough, heap, cages, footings, shutters, insulation, slab)
     val triangleCount get() = meshes.sumOf { it.indexCount / 3 }
 
     /** One draw, ready for the card: position, tangent frame and four bytes the material reads. */
-    class Mesh(val positions: FloatArray, normals: FloatArray, marks: ByteArray, indices: IntArray) {
+    class Mesh(val positions: FloatArray, normals: FloatArray, marks: ByteArray, indices: IntArray, moments: FloatArray? = null) {
+        /** Of something put together of single pieces: per vertex its own piece's middle and when that is laid, in seconds. */
+        val moments: ByteBuffer? = moments?.let { m -> ByteBuffer.allocateDirect(m.size * 4).order(ByteOrder.nativeOrder()).also { b -> b.asFloatBuffer().put(m) } }
+        /** When the last piece lies. */
+        val seconds: Float = moments?.let { m -> (3 until m.size step 4).maxOf { m[it] } + FLIGHT } ?: 0f
+
         val vertexCount = positions.size / 3
         val indexCount = indices.size
         val bounds: Bounds
@@ -77,13 +87,32 @@ internal class BuildSite private constructor(
             bounds = box
         }
 
-        companion object { const val STRIDE = 24 }
+        companion object {
+            const val STRIDE = 24
+            /** One piece's way to its place (the `bricks` material's own). */
+            const val FLIGHT = 0.42f
+        }
     }
 
     /** Marks: grass, how loose the earth is (not trodden), light that reaches it, its own tone. */
     internal class Builder {
         val positions = ArrayList<Float>(); val normals = ArrayList<Float>(); val marks = ArrayList<Byte>(); val indices = ArrayList<Int>()
         val size get() = positions.size / 3
+        private val moments = ArrayList<Float>()
+
+        /** What [make] adds is one piece, laid at [seconds]. */
+        inline fun piece(seconds: Double, make: Builder.() -> Unit) { val from = size; make(); laid(from, seconds) }
+
+        fun laid(from: Int, seconds: Double) {
+            if (from == size) return
+            still(from)
+            val n = size - from
+            val c = FloatArray(3) { a -> ((from until size).sumOf { positions[it * 3 + a].toDouble() } / n).toFloat() }
+            repeat(n) { for (v in c) moments += v; moments += seconds.toFloat() }
+        }
+
+        /** Vertices up to [to] that belong to no piece lie there from the start. */
+        private fun still(to: Int) { while (moments.size < to * 4) { val v = moments.size / 4; for (a in 0..2) moments += positions[v * 3 + a]; moments += -1f } }
 
         fun vertex(p: Vec3, n: Vec3, grass: Double = 0.0, loose: Double = 0.0, light: Double = 1.0, tone: Double = 0.5): Int {
             positions += p.x.toFloat(); positions += p.y.toFloat(); positions += p.z.toFloat()
@@ -162,28 +191,32 @@ internal class BuildSite private constructor(
         }
 
         fun build(): Mesh? = if (indices.isEmpty()) null else
-            Mesh(positions.toFloatArray(), normals.toFloatArray(), marks.toByteArray(), indices.toIntArray())
+            Mesh(positions.toFloatArray(), normals.toFloatArray(), marks.toByteArray(), indices.toIntArray(), if (moments.isEmpty()) null else { still(size); moments.toFloatArray() })
     }
 
     companion object {
         /** DISPLAY ASSUMPTIONS, metres: a trench down to where the ground does not freeze, just wide enough to stand boards in. */
         const val DEPTH = 1.0
         const val STRIP_WIDTH = 0.60
-        const val STRIP_HEIGHT = 0.35
-        /** A wall of poured concrete on the strip. */
-        const val STEM = 0.28
-        private const val BESIDE = 0.10
+        private const val BESIDE = 0.17
         private const val SLOPE = 0.13
         /** An island of earth smaller than this falls in: square metres. */
         private const val LEAST_ISLAND = 1.2
         private const val BOARD = 0.03
-        private const val STAKE_GAP = 0.75
-        private const val STIRRUP_GAP = 0.34
+        /** A panel of the shuttering, a cage and a board of insulation, along the wall. */
+        private const val PANEL = 1.20
+        private const val CAGE = 1.80
+        private const val HARD = 1.25
+        private const val HARD_THICK = 0.08
+        private const val STIRRUP_GAP = 0.42
+        /** How long the pieces of one kind take to be set round the house, seconds. */
+        private const val ROUND = 0.55
         private const val SLAB = 0.28
         private const val LEAST_BEARING = 0.165
         private const val STEP = 0.10
         private const val CLODS = 240
         private const val TUFTS = 34
+        private const val WEEDS = 900
         private const val UNDER = 0.11
 
         fun of(scene: ModelScene, plot: Plot, scenery: Scenery): BuildSite {
@@ -235,16 +268,16 @@ internal class BuildSite private constructor(
             mouth.cover(mask, dug, 0.10, groundY + 0.02)
 
             val slabBottom = slabs.minOfOrNull { it.bounds.min.y } ?: ((walls.minOfOrNull { frames.getValue(it.id).base } ?: groundY) - SLAB)
-            val footingTop = floorY + STRIP_HEIGHT
-            // The walls are cast up to the floor they will carry.
-            val stemTop = (slabs.maxOfOrNull { it.bounds.max.y } ?: (slabBottom + SLAB)) - 0.012
-            val strips = Builder(); val stems = Builder(); val cages = Builder(); val shutters = Builder()
+            // Poured once, up to where the slab lies on it.
+            val footingTop = slabBottom - 0.004
+            val strips = Builder(); val cages = Builder(); val shutters = Builder(); val hard = Builder()
+            fun round(p: Vec3) = ROUND * (kotlin.math.atan2(p.z - cz, p.x - cx) / (2 * PI) + 0.5)
             for (s in bearers) {
                 val w = s.wall
                 strips.box(w.originX, w.originZ, w.dirX, w.dirZ, s.from, s.to, s.half, floorY - 0.05, footingTop)
-                stems.box(w.originX, w.originZ, w.dirX, w.dirZ, s.stemFrom, s.stemTo, STEM / 2, footingTop - 0.01, stemTop)
-                cage(cages, s, floorY, footingTop, stemTop)
-                board(shutters, s, bearers, footingTop, stemTop)
+                cage(cages, s, floorY, footingTop, ::round)
+                board(shutters, s, bearers, floorY, footingTop, ::round)
+                insulate(hard, s, bearers, floorY, footingTop, ::round) { p -> mask.at(house, p.x, p.z) > 0.0 }
             }
 
             val slab = if (slabs.isNotEmpty()) null else Builder().also { s ->
@@ -276,11 +309,85 @@ internal class BuildSite private constructor(
             scatter(ground, plot, cx, cz, groundY) { x, z -> mask.at(house, x, z) > 0.95 &&
                 // The drive may be paved long before the garden is made.
                 (drive?.distanceTo(x, z) ?: 99.0) > Plot.drivewayHalf(scene) + 0.2 && piles.none { hypot(it.first.x - x, it.first.z - z) < it.second } }
-            return BuildSite(requireNotNull(ground.bend(scenery.terrain).build()), pit.build(), mouth.build(), heap, cages.build(), strips.build(), stems.build(), shutters.build(), slab,
+            val rough = rough(cx, cz, plot, groundY) { x, z ->
+                min(within(x, z) - 0.25, trees.minOfOrNull { hypot(it.x - x, it.z - z) - 0.2 } ?: 9.0)
+            }
+            return BuildSite(requireNotNull(ground.bend(scenery.terrain).build()), pit.build(), mouth.build(), rough?.bend(scenery.terrain)?.build(), heap, cages.build(), strips.build(), shutters.build(), hard.build(), slab,
                 groundY, floorY, footingTop, slabBottom, edges)
         }
 
         private fun Vec3.at(y: Double) = Vec3(x, y, z)
+
+        /** How finely the untouched plot is drawn, metres, and its highest heap. */
+        private const val ROUGH_STEP = 0.40
+        private const val ROUGH_HIGH = 0.52
+
+        /**
+         * No plot is ever flat (OWNER, 1433: "nierówności terenu i wyrównanie jako etap"): low heaps a few metres wide
+         * with smaller ones on them and weeds over the tops, over the even earth. They die away toward the fence and the
+         * trees, [room] metres from either, and between them the even earth itself shows.
+         */
+        private fun rough(cx: Double, cz: Double, plot: Plot, y: Double, room: (Double, Double) -> Double): Builder? {
+            fun soft(x: Double, z: Double, seed: Int): Double {
+                val i = kotlin.math.floor(x).toInt(); val k = kotlin.math.floor(z).toInt(); val a = x - i; val b = z - k
+                fun h(p: Int, q: Int) = Scenery.hash01((i + p) * 374_761 + (k + q) * 668_265 + seed)
+                fun s(t: Double) = t * t * (3 - 2 * t)
+                return (h(0, 0) * (1 - s(a)) + h(1, 0) * s(a)) * (1 - s(b)) + (h(0, 1) * (1 - s(a)) + h(1, 1) * s(a)) * s(b)
+            }
+            val reach = max(max(plot.west, plot.east), max(plot.rear, plot.front)) + 0.5
+            val n = (2 * reach / ROUGH_STEP).toInt() + 1
+            val high = DoubleArray(n * n) { c ->
+                val x = cx - reach + (c % n) * ROUGH_STEP; val z = cz - reach + (c / n) * ROUGH_STEP
+                val edge = (room(x, z) / 1.6).coerceIn(0.0, 1.0)
+                if (edge <= 0.0) 0.0 else {
+                    val h = 0.62 * soft(x * 0.27, z * 0.27, 11) + 0.27 * soft(x * 0.62 + 9, z * 0.62, 23) + 0.11 * soft(x * 1.5, z * 1.5 + 4, 37)
+                    (((h - 0.44) / 0.42).coerceAtLeast(0.0)).coerceAtMost(1.0).let { it * (2 - it) } * edge * edge * (3 - 2 * edge) * ROUGH_HIGH
+                }
+            }
+            if (high.none { it > 0.05 }) return null
+            val out = Builder()
+            val at = IntArray(n * n) { -1 }
+            fun corner(c: Int): Int {
+                if (at[c] < 0) {
+                    val x = cx - reach + (c % n) * ROUGH_STEP; val z = cz - reach + (c / n) * ROUGH_STEP
+                    val green = ((soft(x * 0.8, z * 0.8, 61) - 0.42) * 3).coerceIn(0.0, 0.85) * (high[c] / 0.12).coerceAtMost(1.0)
+                    // Its rim lies a hair under the even earth, so it has no edge.
+                    at[c] = out.vertex(Vec3(x, y + high[c] - 0.012, z), Vec3.UP, grass = green, loose = 0.75 - 0.6 * green, light = 0.78 + 0.22 * (high[c] / ROUGH_HIGH), tone = 0.3 + 0.5 * soft(x, z, 5))
+                }
+                return at[c]
+            }
+            for (k in 0 until n - 1) for (i in 0 until n - 1) {
+                val c = k * n + i
+                if (max(max(high[c], high[c + 1]), max(high[c + n], high[c + n + 1])) <= 0.0) continue
+                val a = corner(c); val b = corner(c + 1); val d = corner(c + n); val e = corner(c + n + 1)
+                if ((i + k) % 2 == 0) { out.triangle(a, d, e); out.triangle(a, e, b) } else { out.triangle(a, d, b); out.triangle(b, d, e) }
+            }
+            out.smooth(0, 0)
+            // Weeds, thickest on the tops.
+            for (s in 0 until WEEDS) {
+                val x = cx + (Scenery.hash01(s * 5 + 301) * 2 - 1) * reach; val z = cz + (Scenery.hash01(s * 5 + 302) * 2 - 1) * reach
+                val i = ((x - cx + reach) / ROUGH_STEP).toInt(); val k = ((z - cz + reach) / ROUGH_STEP).toInt()
+                if (i !in 0 until n - 1 || k !in 0 until n - 1) continue
+                val h = min(min(high[k * n + i], high[k * n + i + 1]), min(high[(k + 1) * n + i], high[(k + 1) * n + i + 1]))
+                if (h > 0.05 + 0.14 * Scenery.hash01(s * 5 + 303)) weed(out, Vec3(x, y + h - 0.02, z), 0.16 + 0.30 * Scenery.hash01(s * 5 + 304), s)
+            }
+            return out
+        }
+
+        /** A tuft of tall blades, each a leaning triangle seen from both sides. */
+        private fun weed(out: Builder, at: Vec3, tall: Double, seed: Int) {
+            for (b in 0 until 7) {
+                val turn = (b + Scenery.hash01(seed * 17 + b)) * 2 * PI / 7; val long = tall * (0.6 + 0.6 * Scenery.hash01(seed * 23 + b))
+                val dx = cos(turn); val dz = sin(turn); val w = 0.016 + 0.05 * tall * 0.4
+                val foot = Vec3(at.x + dx * 0.03, at.y, at.z + dz * 0.03)
+                val tip = Vec3(at.x + dx * long * 0.55, at.y + long, at.z + dz * long * 0.55)
+                val n = Vec3(dx * 0.35, 1.0, dz * 0.35).normalized()
+                val l = out.vertex(foot + Vec3(-dz * w, 0.0, dx * w), n, grass = 0.9, light = 0.35)
+                val r = out.vertex(foot + Vec3(dz * w, 0.0, -dx * w), n, grass = 0.9, light = 0.35)
+                val t = out.vertex(tip, n, grass = 1.0, light = 1.0)
+                out.triangle(l, r, t); out.triangle(r, l, t)
+            }
+        }
 
         /** An even ring with its corners worn. */
         private fun rounded(ring: List<Vec3>): List<Vec3> {
@@ -304,12 +411,10 @@ internal class BuildSite private constructor(
             for ((a, b, c) in faces) triangle(first + a, first + c, first + b)
         }
 
-        /** One wall's strip along it: [half] wide each way, from [from] to [to], and the cast wall in the middle of it. */
+        /** One wall's strip along it: [half] wide each way, from [from] to [to]. */
         private class Strip(val wall: WallFrame, val half: Double) {
             val from = wall.thickness / 2 - half
             val to = wall.length - from
-            val stemFrom = wall.thickness / 2 - STEM / 2
-            val stemTo = wall.length - stemFrom
 
             fun along(x: Double, z: Double) = (x - wall.originX) * wall.dirX + (z - wall.originZ) * wall.dirZ
             fun aside(x: Double, z: Double) = -(x - wall.originX) * wall.dirZ + (z - wall.originZ) * wall.dirX
@@ -322,12 +427,12 @@ internal class BuildSite private constructor(
                 return hypot(max(a, 0.0), max(b, 0.0)) + min(max(a, b), 0.0)
             }
 
-            /** The stretch of the line through [p] along [d] that runs inside the cast wall, or null. */
+            /** The stretch of the line through [p] along [d] that runs inside the strip, or null. */
             fun crosses(p: Vec3, d: Vec3): Pair<Double, Double>? {
                 var lo = -1e9; var hi = 1e9
                 for ((o, v, a, b) in listOf(
-                    doubleArrayOf(along(p.x, p.z), d.x * wall.dirX + d.z * wall.dirZ, stemFrom, stemTo),
-                    doubleArrayOf(aside(p.x, p.z), -d.x * wall.dirZ + d.z * wall.dirX, -STEM / 2, STEM / 2))) {
+                    doubleArrayOf(along(p.x, p.z), d.x * wall.dirX + d.z * wall.dirZ, from, to),
+                    doubleArrayOf(aside(p.x, p.z), -d.x * wall.dirZ + d.z * wall.dirX, -half, half))) {
                     if (kotlin.math.abs(v) < 1e-6) { if (o < a + 1e-6 || o > b - 1e-6) return null } else {
                         val s = (a - o) / v; val t = (b - o) / v
                         lo = max(lo, min(s, t)); hi = min(hi, max(s, t))
@@ -371,52 +476,82 @@ internal class BuildSite private constructor(
             return out
         }
 
-        /** Four bars held by stirrups along the strip, and pairs of bars standing up for the wall to come. */
-        private fun cage(out: Builder, s: Strip, floorY: Double, top: Double, wallTop: Double) {
-            val from = s.from + 0.06; val to = s.to - 0.06
-            val wide = s.half - 0.08; val low = floorY + 0.06; val high = top - 0.05
-            for (v in doubleArrayOf(-wide, wide)) for (y in doubleArrayOf(low, high)) out.bar(s.at(from, v, y), s.at(to, v, y), 0.026)
-            val n = max(1, ((to - from) / STIRRUP_GAP).toInt())
-            for (i in 0..n) {
-                val u = from + (to - from) * i / n
-                out.bar(s.at(u, -wide, low), s.at(u, wide, low), 0.015); out.bar(s.at(u, -wide, high), s.at(u, wide, high), 0.015)
-                out.bar(s.at(u, -wide, low), s.at(u, -wide, high), 0.015); out.bar(s.at(u, wide, low), s.at(u, wide, high), 0.015)
-                if (i % 3 == 1) for (v in doubleArrayOf(-0.08, 0.08)) out.bar(s.at(u, v, low), s.at(u, v, wallTop - 0.05), 0.022)
+        /** Six bars held by stirrups, a cage at a time: they stand clear of the boards on every side. */
+        private fun cage(out: Builder, s: Strip, floorY: Double, top: Double, whenLaid: (Vec3) -> Double) {
+            val from = s.from + 0.07; val to = s.to - 0.07
+            val wide = s.half - 0.08; val low = floorY + 0.07; val high = top - 0.06
+            val n = max(1, ((to - from) / CAGE).roundToInt())
+            for (c in 0 until n) {
+                val a = from + (to - from) * c / n; val b = from + (to - from) * (c + 1) / n
+                out.piece(whenLaid(s.at((a + b) / 2, 0.0, low))) {
+                    for (v in doubleArrayOf(-wide, wide)) for (y in doubleArrayOf(low, (low + high) / 2, high)) bar(s.at(a, v, y), s.at(b, v, y), 0.026)
+                    val ties = max(1, ((b - a) / STIRRUP_GAP).roundToInt())
+                    for (i in 0 until ties) {
+                        val u = a + (b - a) * (i + 0.5) / ties
+                        bar(s.at(u, -wide, low), s.at(u, wide, low), 0.016); bar(s.at(u, -wide, high), s.at(u, wide, high), 0.016)
+                        bar(s.at(u, -wide, low), s.at(u, -wide, high), 0.016); bar(s.at(u, wide, low), s.at(u, wide, high), 0.016)
+                    }
+                }
             }
         }
 
-        /** Boards on every open side of the cast wall, stakes behind them, laths across the top. */
-        private fun board(out: Builder, s: Strip, all: List<Strip>, low: Double, wallTop: Double) {
-            val high = wallTop - 0.025; val d = Vec3(s.wall.dirX, 0.0, s.wall.dirZ)
-            // Out to the far side of the board that comes round the corner.
-            val from = s.stemFrom - BOARD; val to = s.stemTo + BOARD
+        /** The stretches of the strip's side at [aside] that no other strip fills. */
+        private fun open(s: Strip, all: List<Strip>, from: Double, to: Double, aside: Double): List<Pair<Double, Double>> {
+            var open = listOf(from to to)
+            val line = s.at(0.0, aside, 0.0); val d = Vec3(s.wall.dirX, 0.0, s.wall.dirZ)
+            for (o in all) if (o !== s) o.crosses(line, d)?.let { (a, b) -> open = open.flatMap { (f, t) -> listOf(f to min(t, a), max(f, b) to t).filter { it.second - it.first > 0.09 } } }
+            return open
+        }
+
+        /** Panels on every open side of the strip, studs and a waler behind them, ties across the top. */
+        private fun board(out: Builder, s: Strip, all: List<Strip>, low: Double, top: Double, whenLaid: (Vec3) -> Double) {
+            val high = top + 0.05
+            fun Builder.beside(u0: Double, u1: Double, v: Double, half: Double, y0: Double, y1: Double) { val p = s.at(0.0, v, 0.0); box(p.x, p.z, s.wall.dirX, s.wall.dirZ, u0, u1, half, y0, y1) }
             for (side in intArrayOf(-1, 1)) {
-                var open = listOf(from to to)
-                // Looked for just outside the wall's own face: what another wall fills there needs no board.
-                val line = s.at(0.0, side * (STEM / 2 + BOARD / 2), 0.0)
-                for (o in all) if (o !== s) o.crosses(line, d)?.let { (a, b) -> open = open.flatMap { (f, t) -> listOf(f to min(t, a), max(f, b) to t).filter { it.second - it.first > 0.09 } } }
-                for ((f, t) in open) {
-                    val v = side * (STEM / 2 + BOARD / 2)
-                    out.box(s.wall.originX - s.wall.dirZ * v, s.wall.originZ + s.wall.dirX * v, s.wall.dirX, s.wall.dirZ, f, t, BOARD / 2, low, high)
-                    val n = max(1, ((t - f - 0.16) / STAKE_GAP).roundToInt())
-                    if (t - f > 0.3) for (i in 0..n) {
-                        val u = f + 0.08 + (t - f - 0.16) * i / n
-                        val w = side * (STEM / 2 + BOARD + 0.03)
-                        out.box(s.wall.originX - s.wall.dirZ * w, s.wall.originZ + s.wall.dirX * w, s.wall.dirX, s.wall.dirZ, u - 0.035, u + 0.035, 0.03, low - 0.02, wallTop + 0.05 + 0.05 * Scenery.hash01(i * 13 + side + (f * 40).toInt()))
+                // Looked for just outside the strip's own face; out to the far side of the board that comes round the corner.
+                val v = side * (s.half + BOARD / 2)
+                for ((f, t) in open(s, all, s.from - BOARD, s.to + BOARD, v)) {
+                    val n = max(1, kotlin.math.ceil((t - f) / PANEL - 0.15).toInt())
+                    for (i in 0 until n) {
+                        val a = f + (t - f) * i / n; val b = f + (t - f) * (i + 1) / n
+                        out.piece(whenLaid(s.at((a + b) / 2, v, low))) {
+                            beside(a + 0.004, b - 0.004, v, BOARD / 2, low, high)
+                            val back = side * (s.half + BOARD + 0.03)
+                            if (b - a > 0.3) for (u in doubleArrayOf(a + 0.07, (a + b) / 2, b - 0.07)) beside(u - 0.03, u + 0.03, back, 0.03, low, high - 0.03)
+                            for (y in doubleArrayOf(low + 0.24, high - 0.20)) beside(a + 0.02, b - 0.02, side * (s.half + BOARD + 0.075), 0.022, y, y + 0.07)
+                            // A lath nailed over both boards.
+                            if (side > 0 && b - a > 0.7) { val p = s.at((a + b) / 2, 0.0, 0.0); box(p.x, p.z, -s.wall.dirZ, s.wall.dirX, -s.half - 0.13, s.half + 0.13, 0.03, high + 0.002, high + 0.042) }
+                        }
                     }
-                    // A lath nailed over both boards, where the wall is a wall and not a corner.
-                    if (side > 0) { val m = ((t - f) / 1.5).toInt(); for (i in 0 until m) { val u = f + (t - f) * (i + 0.5) / m
-                        out.box(s.at(u, 0.0, 0.0).x, s.at(u, 0.0, 0.0).z, -s.wall.dirZ, s.wall.dirX, -STEM / 2 - 0.10, STEM / 2 + 0.10, 0.025, wallTop + 0.004, wallTop + 0.034) } }
                 }
             }
-            // A wall that ends by itself is closed with a board of its own.
-            for (end in intArrayOf(0, 1)) {
-                val u = if (end == 0) s.stemFrom - BOARD / 2 else s.stemTo + BOARD / 2
-                val p = s.at(u, 0.0, 0.0)
-                if (all.any { it !== s && it.along(p.x, p.z) in it.stemFrom..it.stemTo && kotlin.math.abs(it.aside(p.x, p.z)) < STEM / 2 }) continue
-                val behind = s.at(if (end == 0) s.stemFrom + 0.02 else s.stemTo - 0.02, 0.0, 0.0)
-                if (all.any { it !== s && it.along(behind.x, behind.z) in it.stemFrom + 0.01..it.stemTo - 0.01 && kotlin.math.abs(it.aside(behind.x, behind.z)) < STEM / 2 - 0.005 }) continue
-                out.box(p.x, p.z, -s.wall.dirZ, s.wall.dirX, -STEM / 2 - BOARD, STEM / 2 + BOARD, BOARD / 2, low, high)
+            for ((u, p) in ends(s, all)) out.piece(whenLaid(p)) { box(s.at(u, 0.0, 0.0).x, s.at(u, 0.0, 0.0).z, -s.wall.dirZ, s.wall.dirX, -s.half - BOARD, s.half + BOARD, BOARD / 2, low, high) }
+        }
+
+        /** Where a strip ends by itself, half a board beyond its end: closed with a board of its own. */
+        private fun ends(s: Strip, all: List<Strip>) = listOf(s.from - BOARD / 2 to s.from + 0.02, s.to + BOARD / 2 to s.to - 0.02).mapNotNull { (u, inside) ->
+            fun filled(u: Double, give: Double) = s.at(u, 0.0, 0.0).let { p -> all.any { it !== s && it.along(p.x, p.z) in it.from + give..it.to - give && kotlin.math.abs(it.aside(p.x, p.z)) < it.half - give } }
+            if (filled(u, 0.0) || filled(inside, 0.005)) null else u to s.at(u, 0.0, 0.0)
+        }
+
+        /** Hard boards on the sides that look away from the house, two rows of them in bond. */
+        private fun insulate(out: Builder, s: Strip, all: List<Strip>, low: Double, top: Double, whenLaid: (Vec3) -> Double, outside: (Vec3) -> Boolean) {
+            val rows = 2
+            for (side in intArrayOf(-1, 1)) {
+                val v = side * (s.half + HARD_THICK / 2 + 0.002)
+                for ((f, t) in open(s, all, s.from - HARD_THICK, s.to + HARD_THICK, v)) {
+                    if (!outside(s.at((f + t) / 2, side * (s.half + 0.25), 0.0))) continue
+                    for (row in 0 until rows) {
+                        val y0 = low + (top - low) * row / rows; val y1 = low + (top - low) * (row + 1) / rows
+                        var a = f; var b = f + if (row % 2 == 0) HARD else HARD / 2
+                        while (a < t - 0.02) {
+                            if (t - b < 0.2) b = t
+                            val p = s.at(0.0, v, 0.0); val u0 = a + 0.005; val u1 = min(b, t) - 0.005
+                            out.piece(whenLaid(s.at((a + b) / 2, v, y0)) + 0.2 * row) { box(p.x, p.z, s.wall.dirX, s.wall.dirZ, u0, u1, HARD_THICK / 2, y0 + 0.004, y1 - 0.004) }
+                            a = b; b += HARD
+                        }
+                    }
+                }
             }
         }
 

@@ -169,9 +169,13 @@ private fun HouseWorkspaceContent(
     val backdrop = if (android.os.Build.VERSION.SDK_INT >= 31) {
         remember { HouseBackdrop() }
     } else null
-    if (!costsShown && (costListOpen || costs.draft != null)) {
+    // 1433: the inspections and the warranties; an example's bills remind nobody.
+    val care: CareViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
+    LaunchedEffect(costs.book, costs.sampled) { if (!costs.sampled) care.bind(costs.book) }
+    if (!costsShown && (costListOpen || care.open || costs.draft != null)) {
         LaunchedEffect(Unit) {
             costListOpen = false
+            care.open = false
             costs.closeDraft()
         }
     }
@@ -189,7 +193,7 @@ private fun HouseWorkspaceContent(
         onLimitedSeen = { key -> limitedSeen = (limitedSeen.split('\n').filter { it.isNotEmpty() } + key).distinct().joinToString("\n") },
         costs = costs,
         costsShown = costsShown,
-        costsOverlay = costListOpen || costs.draft != null || costCard.alive,
+        costsOverlay = costListOpen || care.open || costs.draft != null || costCard.alive,
         onOpenCostList = ::openCosts,
         houseAsked = houseAsked,
         onHouseShown = { houseAsked = null },
@@ -221,8 +225,9 @@ private fun HouseWorkspaceContent(
         }
         if (costsShown) {
             if (costListOpen) CostBoardSheet(costs, onAdd = { costs.startNew(it) }, onEdit = { costs.startEdit(it) }, onRepeat = { costs.startRepeat(it) },
-                onHouse = { costListOpen = false; houseAsked = it }, onDismiss = { costListOpen = false })
-            CostCardHost(costs, costCard, overHouse = !costListOpen)
+                onHouse = { costListOpen = false; houseAsked = it }, onDismiss = { costListOpen = false }, title = model.scene?.title.orEmpty())
+            if (care.open) CareSheet(care, costs.book.takeUnless { costs.sampled }, onBill = { costs.startEdit(it) }, onDismiss = { care.open = false })
+            CostCardHost(costs, costCard, overHouse = !costListOpen && !care.open)
             val said = LocalTouchSound.current
             LaunchedEffect(costs.notice) { if (costs.notice == CostNotice.SAVED) { said(Touch.SAVED); costs.consumeNotice(CostNotice.SAVED) } }
             if (costs.notice == CostNotice.SAVE_FAILED && costs.draft == null && !costCard.alive) CostTroubleBar(
@@ -431,7 +436,8 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
         model.setConstruction(scene, view?.frame?.visible, view?.frame?.showGarden == true, view?.frame?.build)
     }
     // One gesture teaches the gestures: the hint leaves at the first touch, or by itself.
-    LaunchedEffect(model.manipulating) { if (model.manipulating) hintShown = false }
+    // The first steps stay while the house is turned: they are to be tried.
+    LaunchedEffect(model.manipulating, model.stepsSeen) { if (model.manipulating && model.stepsSeen) hintShown = false else if (!model.stepsSeen) hintShown = true }
     LaunchedEffect(Unit) {
         kotlinx.coroutines.delay(HINT_MS)
         hintShown = false
@@ -732,7 +738,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
             ) {
                 // It leaves quickly (90 ms): a glass about to grow must not share the foot of the screen with it.
                 AnimatedVisibility(visible = hintShown && chronicle == null && !sampled && !houseEditing && !model.touchExploration && selected == null && !stop.open, enter = fadeIn(motion.enter()), exit = fadeOut(motion.quickExit())) {
-                    GestureHint()
+                    if (model.stepsSeen) GestureHint() else FirstSteps(onDone = { model.stepsSeen = true; hintShown = false })
                 }
             }
 
@@ -1080,6 +1086,7 @@ private fun MoreMenu(model: PreviewViewModel, onClimate: (() -> Unit)?) {
     var data by remember { mutableStateOf(false) }
     var licences by rememberSaveable { mutableStateOf(false) }
     val kept: KeptViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
+    val care: CareViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
     val doors = keptDoors(kept)
     KeptDialog(kept)
     if (licences) LicencesDialog { licences = false }
@@ -1123,7 +1130,7 @@ private fun MoreMenu(model: PreviewViewModel, onClimate: (() -> Unit)?) {
                     colors = colors,
                     onClick = { data = false },
                 )
-                DataRows(colors, onWrite = { expanded = false; doors.write() }, onRead = { expanded = false; doors.read() }, onLicences = { expanded = false; licences = true })
+                DataRows(colors, onSteps = { expanded = false; model.stepsSeen = false }, onWrite = { expanded = false; doors.write() }, onRead = { expanded = false; doors.read() }, onLicences = { expanded = false; licences = true })
             } else {
             if (lights) {
                 DropdownMenuItem(
@@ -1185,6 +1192,17 @@ private fun MoreMenu(model: PreviewViewModel, onClimate: (() -> Unit)?) {
             }
             // While the house is edited the menu is short: what of it is seen, and the way back to the house as it came.
             if (edit != null) {
+                val session = edit.session
+                ToggleItem(stringResource(R.string.house_edit_magnet), EditIcons.magnet, session.magnet, note = stringResource(R.string.house_edit_magnet_note), onWord = R.string.house_edit_state_on, offWord = R.string.house_edit_state_off) { session.attract(!session.magnet) }
+                // Only where the thing has a slope of its own are there two ways to go.
+                if (session.sloped && !session.flat) ToggleItem(stringResource(R.string.house_edit_gizmo_along), EditIcons.gizmoLocal, session.local, onWord = R.string.house_edit_state_on, offWord = R.string.house_edit_state_off) { session.turnGizmo(!session.local) }
+                val made = session.state?.editCount ?: 0
+                DropdownMenuItem(
+                    text = { Text(if (made > 0) stringResource(R.string.house_changes_count, made) else stringResource(R.string.house_changes_short), style = MaterialTheme.typography.bodyLarge) },
+                    leadingIcon = { Icon(EditIcons.pencil, null, modifier = Modifier.size(Sizes.icon)) },
+                    colors = colors,
+                    onClick = { expanded = false; session.tell() },
+                )
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.house_edit_restore), style = MaterialTheme.typography.bodyLarge) },
                     leadingIcon = { Icon(EditIcons.restore, null, modifier = Modifier.size(Sizes.icon)) },
@@ -1260,6 +1278,12 @@ private fun MoreMenu(model: PreviewViewModel, onClimate: (() -> Unit)?) {
                 note = model.turntableHeldBy?.let { stringResource(turntableMessage(it)) },
             ) { model.setTurntable(!model.turntableOn) }
             ToggleItem(stringResource(R.string.menu_grid), ShellIcons.grid, model.viewer.grid, onWord = R.string.menu_grid_on, offWord = R.string.menu_grid_off) { model.setGrid(!model.viewer.grid) }
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.care_title), style = MaterialTheme.typography.bodyLarge) },
+                leadingIcon = { Icon(CostIcons.calendar, null, modifier = Modifier.size(Sizes.icon)) },
+                colors = colors,
+                onClick = { expanded = false; care.open = true },
+            )
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.data_title), style = MaterialTheme.typography.bodyLarge) },
                 leadingIcon = { Icon(ShellIcons.page, null, modifier = Modifier.size(Sizes.icon)) },

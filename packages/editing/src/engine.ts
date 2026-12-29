@@ -17,6 +17,7 @@ import { findObject, loadModel, OBJECT_COLLECTIONS, parseModel, serializeModel, 
 import type { Refusal } from './editor.js'
 import { featureLines, sceneDifference, storeyDifference, withoutPieces } from './lines.js'
 import { objectOf } from './faces.js'
+import { legAt } from './frame-parts.js'
 import { changesOf } from './changes.js'
 import { planOf } from './plan-view.js'
 import { additionsFor, editorOf, performEdit } from './perform.js'
@@ -115,7 +116,7 @@ export class HouseEditorEngine {
       case 'OPEN':
         return { ok: true, state: this.open(request.model, request.work) }
       case 'INSPECT':
-        return { ok: true, sheet: this.sheet(request.target) }
+        return { ok: true, sheet: this.sheet((request.at && legAt(this.model, request.target, request.at)) ?? request.target) }
       case 'PREVIEW':
         return { ok: true, preview: this.preview(request.edit, request.solid) }
       case 'APPLY':

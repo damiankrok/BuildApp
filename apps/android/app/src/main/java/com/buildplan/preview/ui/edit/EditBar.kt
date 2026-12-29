@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -81,7 +82,8 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun storeyNames(scene: ModelScene): Map<String, String> = scene.levels.associate { l -> l.id to (ElementWords.storey(l.label, l.index)?.let { storeyText(it) } ?: l.label) }
 
-/** At the head of the screen while the house is edited: the whole house or one storey of it from above, what has been changed, and from above the storeys. */
+/** At the head of the screen while the house is edited: the whole house or one storey of it from above, and from above the storeys. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun BoxScope.EditBar(session: EditSession, scene: ModelScene, progress: () -> Float) {
     val motion = LocalMotionPolicy.current
@@ -102,17 +104,11 @@ internal fun BoxScope.EditBar(session: EditSession, scene: ModelScene, progress:
                     }
                 }
             }
-            if (session.status is EditorStatus.Ready) EditPane(session, Modifier.weight(1f, fill = false)) {
-                val n = session.state?.editCount ?: 0
-                Box(Modifier.heightIn(min = Sizes.touch).clickable(role = Role.Button) { session.tell() }.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
-                    Text(if (n > 0) stringResource(R.string.house_changes_count, n) else stringResource(R.string.house_changes_short), color = glassInk(), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
         }
         val levels = session.plan?.levels.orEmpty()
         val names = storeyNames(scene)
         AnimatedVisibility(session.flat && levels.size > 1, enter = fadeIn(motion.enter()), exit = fadeOut(motion.quickExit())) {
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+            FlowRow(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                 for (l in levels) PillChip(names[l.id] ?: l.name.orEmpty(), l.id == session.storey, { session.show(l.id) })
             }
         }
@@ -229,6 +225,9 @@ internal object PlanShare {
 
 /** The sheets as a PDF: lines and letters, sharp at any size. */
 internal object PlanPdf {
+    /** Of a picture on a page, for a point of 1/72 inch. */
+    private const val DOTS = 2.8f
+
     private fun pen(size: Float, bold: Boolean) = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.LINEAR_TEXT_FLAG or android.graphics.Paint.SUBPIXEL_TEXT_FLAG).apply {
         textSize = size
         typeface = if (bold) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT
@@ -273,5 +272,27 @@ internal object PlanPdf {
             c.drawText(ink.text, ink.x, ink.y, p)
             c.restore()
         }
+        is Ink.Picture -> scanned(ink)?.let { b ->
+            c.drawBitmap(b, null, android.graphics.RectF(ink.x, ink.y, ink.x + ink.width, ink.y + ink.height), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
+            b.recycle()
+        } ?: Unit
+    }
+
+    /** The page's picture at about 200 dots an inch, its paper white; null when the file is gone. */
+    private fun scanned(ink: Ink.Picture): android.graphics.Bitmap? {
+        val size = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeFile(ink.file.path, size)
+        if (size.outWidth <= 0 || size.outHeight <= 0) return null
+        val w = (ink.width * DOTS).toInt().coerceIn(1, size.outWidth); val h = (ink.height * DOTS).toInt().coerceIn(1, size.outHeight)
+        val raw = android.graphics.BitmapFactory.decodeFile(ink.file.path, android.graphics.BitmapFactory.Options().apply { inSampleSize = com.buildplan.preview.photos.PhotoTurn.sample(size.outWidth, size.outHeight, maxOf(w, h)) }) ?: return null
+        val small = android.graphics.Bitmap.createScaledBitmap(raw, w, h, true)
+        val px = IntArray(w * h)
+        small.getPixels(px, 0, w, 0, 0, w, h)
+        for (i in px.indices) { val p = px[i]; px[i] = ((p shr 16 and 255) * 77 + (p shr 8 and 255) * 150 + (p and 255) * 29) shr 8 }
+        val clean = com.buildplan.preview.ui.ReceiptScan.clean(px, w, h)
+        for (i in clean.indices) clean[i] = -0x1000000 or clean[i] * 0x10101
+        if (small !== raw) small.recycle()
+        raw.recycle()
+        return android.graphics.Bitmap.createBitmap(clean, w, h, android.graphics.Bitmap.Config.ARGB_8888)
     }
 }

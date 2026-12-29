@@ -86,6 +86,8 @@ sealed interface CostTarget {
  *
  * @property minor "Drobne / akcesoria": nails, screws, cleaners bought for this category — the same category, flagged,
  *   so a later statistic can say "główne 2 600 + drobne 600".
+ * @property receipts the pictures of its receipt or invoice, by their files in [ReceiptStore].
+ * @property warrantyUntil the last day of the warranty that came with it.
  */
 data class Cost(
     val id: String,
@@ -101,9 +103,12 @@ data class Cost(
     val note: String?,
     val createdAtEpochMs: Long,
     val updatedAtEpochMs: Long,
+    val receipts: List<String> = emptyList(),
+    val warrantyUntil: LocalDate? = null,
 ) {
     init {
         require(id.isNotBlank()) { "a cost has an id" }
+        require(receipts.size <= MAX_RECEIPTS && receipts.toSet().size == receipts.size) { "cost $id: at most $MAX_RECEIPTS receipts, each once" }
         require(name.isNotBlank() && name.length <= MAX_NAME) { "cost $id: a name of 1..$MAX_NAME characters" }
         require(name == name.trim()) { "cost $id: the name is stored trimmed" }
         require(amount.isPositive) { "cost $id: the amount paid is positive (refunds are not recorded yet)" }
@@ -115,6 +120,7 @@ data class Cost(
     companion object {
         const val MAX_NAME = 120
         const val MAX_NOTE = 1_000
+        const val MAX_RECEIPTS = 8
     }
 }
 

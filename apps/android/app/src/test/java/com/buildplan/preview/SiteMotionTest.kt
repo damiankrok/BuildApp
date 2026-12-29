@@ -28,7 +28,15 @@ class SiteMotionTest {
         val run = m.run(null, entering = true)
         assertEquals(run.map { it.at }.sorted(), run.map { it.at })
         for (t in 1..3) assertTrue(run.any { it.at.toInt() == t })
-        for (f in run) { if (f.strips > 0) assertEquals(1f, f.dug.coerceAtLeast(if (f.at > 3) 1f else 0f), 0f); if (f.stems > 0) assertEquals(1f, f.strips, 0f) }
+        for (f in run) {
+            if (f.shutters > 0 && f.at < 2) assertEquals(1f, f.dug, 0f)
+            // one pour, between boards that stand and over steel that lies; nothing is boarded again after it (OWNER, 1433)
+            if (f.strips > 0 && f.at < 2) { assertEquals(1f, f.shutters, 0f); assertEquals(1f, f.cages, 0f) }
+            if (f.at > 2) assertEquals(1f, f.strips, 0f)
+            if (f.insulation > 0) assertTrue(f.shutters < 0.31f)
+        }
+        val boards = run.filter { it.at >= 2 }.map { it.shutters }
+        assertEquals(boards.sortedDescending(), boards)
         assertEquals(SiteFrame(4f, 0f), run.last())
         // the grass grows only when the house stands
         assertEquals(SiteFrame(4f, 1f), m.run(null).last())

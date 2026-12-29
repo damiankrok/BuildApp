@@ -77,6 +77,16 @@ class BuildStateTest {
         assertFalse(state(cost("painting", "Farby"), cost("insulation_facade", "Tynk elewacyjny"))!!.lawn)
     }
 
+    @Test fun theRobotAndTheLevellingAreReadFromTheirBills() {
+        val house = cost("windows_doors_gate", "okna")
+        for ((category, name) in listOf("site_garden" to "Robot koszący", "equipment_tools" to "robot do koszenia trawy", "site_garden" to "Automower 310"))
+            state(house, cost(category, name))!!.let { assertTrue(name, it.mower && it.lawn) }
+        assertFalse(state(house, cost("site_garden", "Kosiarka spalinowa"))!!.mower)
+        assertFalse(state(cost("site_utilities", "Przyłącze prądu"))!!.levelled)
+        for ((category, name) in listOf("site_garden" to "Niwelacja terenu", "groundworks_foundations" to "wyrównanie działki", "site_utilities" to "Zdjęcie humusu"))
+            state(cost(category, name))!!.let { assertTrue(name, it.levelled) }
+    }
+
     @Test fun oneRoomIsPlasteredWhileTheNextIsBlocks() {
         val rooms = plan.regions.take(4)
         val at = rooms.map { CostTarget.Rooms(listOf(RoomShare(it.ref, Shares.FULL))) }

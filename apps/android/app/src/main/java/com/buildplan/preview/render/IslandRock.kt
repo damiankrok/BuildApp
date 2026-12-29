@@ -12,56 +12,25 @@ import com.google.android.filament.*
  * sea). The meshes are made off this thread ([IslandBuffers]); while a changed plot's rock is in the making the old
  * one stays. It neither casts nor receives shadows: the lawn above would only shade what already faces down.
  */
-internal class IslandRock(private val engine: Engine, private val scene: Scene, private val pictures: WorldPictures, private val load: (String) -> Material) {
-    private class Kit(val stone: MaterialInstance, val leaf: MaterialInstance, val flow: MaterialInstance, val materials: List<Material>)
+internal class IslandRock(private val engine: Engine, private val scene: Scene, private val pictures: WorldPictures, private val paint: () -> WaterPaint, private val load: (String) -> Material) {
+    private class Kit(val stone: MaterialInstance, val leaf: MaterialInstance, val materials: List<Material>)
 
     private var kit: Kit? = null
     private var made: IslandBuffers.Packed? = null
     private var rock: WorldPart? = null
     private var leaves: WorldPart? = null
-    private var water: Water? = null
+    private var water: FallingWater? = null
     private var placed: Garden? = null
     private var settled: Garden? = null
     private var light: WorldLight? = null
     private var deck: FloatArray? = null
-    private var wind = -1f
-
-    private inner class Water(p: IslandBuffers.Packed, instance: MaterialInstance) {
-        val entity = EntityManager.get().create()
-        private val vertices = VertexBuffer.Builder().vertexCount(p.waterVertices).bufferCount(1)
-            .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, IslandBuffers.WATER_STRIDE)
-            .attribute(VertexBuffer.VertexAttribute.CUSTOM0, 0, VertexBuffer.AttributeType.FLOAT4, 12, IslandBuffers.WATER_STRIDE).build(engine)
-        private val indices = IndexBuffer.Builder().indexCount(p.waterCount).bufferType(IndexBuffer.Builder.IndexType.USHORT).build(engine)
-
-        init {
-            vertices.setBufferAt(engine, 0, p.water.duplicate())
-            indices.setBuffer(engine, p.waterIndices.duplicate())
-            RenderableManager.Builder(1).culling(false)
-                .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vertices, indices, 0, p.waterCount)
-                .material(0, instance).castShadows(false).receiveShadows(false).blendOrder(0, 1).build(engine, entity)
-            engine.transformManager.create(entity)
-        }
-
-        private var shown = false
-        fun show(want: Boolean) { if (want != shown) { shown = want; if (want) scene.addEntity(entity) else scene.removeEntity(entity) } }
-
-        fun destroy() {
-            scene.removeEntity(entity)
-            engine.renderableManager.destroy(entity)
-            engine.transformManager.destroy(entity)
-            EntityManager.get().destroy(entity)
-            engine.destroyVertexBuffer(vertices)
-            engine.destroyIndexBuffer(indices)
-        }
-    }
 
     private fun kit(): Kit = kit ?: run {
-        val stone = load("materials/rock.filamat"); val leaf = load("materials/leaves.filamat"); val flow = load("materials/water.filamat")
-        Kit(stone.createInstance(), leaf.createInstance(), flow.createInstance(), listOf(stone, leaf, flow)).also {
+        val stone = load("materials/rock.filamat"); val leaf = load("materials/leaves.filamat")
+        Kit(stone.createInstance(), leaf.createInstance(), listOf(stone, leaf)).also {
             it.stone.setParameter("stone", pictures.stone, WORLD_SAMPLER)
             it.stone.setParameter("grain", 0.082f, 0.31f)
             it.leaf.setParameter("leaves", pictures.leaves, WORLD_SAMPLER)
-            it.flow.setParameter("water", pictures.water, WORLD_SAMPLER)
             it.stone.setParameter("wet", wetness)
             it.leaf.setParameter("wet", wetness)
             kit = it
@@ -98,11 +67,10 @@ internal class IslandRock(private val engine: Engine, private val scene: Scene, 
             made = packed
             rock = WorldPart(engine, scene, packed.rock, k.stone)
             leaves = WorldPart(engine, scene, packed.leaves, k.leaf)
-            water = Water(packed, k.flow)
+            water = packed.water?.let { FallingWater(engine, scene, it, paint()) }
             placed = null
             light = null
             deck = null
-            wind = -1f
         }
         if (packed != null) settled = garden
         if (made == null) return false
@@ -110,7 +78,7 @@ internal class IslandRock(private val engine: Engine, private val scene: Scene, 
         if (placed !== garden) {
             val m = Scenery.matrix(SceneryPlacement(garden.scenery.centreX, garden.scenery.groundY, garden.scenery.centreZ, 0.0), 1.0)
             rock?.place(m); leaves?.place(m)
-            water?.let { val tm = engine.transformManager; tm.setTransform(tm.getInstance(it.entity), m) }
+            water?.place(m)
             rock?.show { true }; leaves?.show { true }
             placed = garden
             changed = true
@@ -118,8 +86,6 @@ internal class IslandRock(private val engine: Engine, private val scene: Scene, 
         if (now != null && now !== light) {
             light = now
             for (i in listOf(k.stone, k.leaf)) shine(i, now)
-            k.flow.setParameter("sunlight", now.sun[0], now.sun[1], now.sun[2])
-            k.flow.setParameter("above", now.above[0], now.above[1], now.above[2])
             changed = true
         }
         if (changed || !(deckTop contentEquals deck)) {
@@ -128,11 +94,8 @@ internal class IslandRock(private val engine: Engine, private val scene: Scene, 
             water?.show(deckTop != null)
             changed = true
         }
-        if (deckTop != null) {
-            val w = IslandSky.wind(clock)
-            if (w != wind) { wind = w; k.flow.setParameter("wind", w); changed = true }
-        }
-        return changed
+        // The water moves with every frame of the house's clock: in the steps the clouds creep in it would stutter.
+        return (deckTop != null && paint().follow(now, clock)) || changed
     }
 
     private fun clear() {
@@ -145,7 +108,7 @@ internal class IslandRock(private val engine: Engine, private val scene: Scene, 
         clear()
         placed = null
         kit?.let { k ->
-            for (i in listOf(k.stone, k.leaf, k.flow)) engine.destroyMaterialInstance(i)
+            for (i in listOf(k.stone, k.leaf)) engine.destroyMaterialInstance(i)
             for (m in k.materials) engine.destroyMaterial(m)
         }
         kit = null

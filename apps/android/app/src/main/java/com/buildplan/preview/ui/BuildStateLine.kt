@@ -98,7 +98,7 @@ internal fun buildWords(state: BuildState): String {
     // Plaster says there are windows; without it the last thing raised is the news.
     val words = finishes.ifEmpty {
         listOf(when (state.structure) {
-            BuildPhase.SITE -> R.string.build_site
+            BuildPhase.SITE -> if (state.levelled) R.string.build_site else R.string.build_site_rough
             BuildPhase.EXCAVATION -> R.string.build_excavation
             BuildPhase.FOOTINGS -> R.string.build_footings
             BuildPhase.FOUNDATION_WALLS -> R.string.build_foundation_walls

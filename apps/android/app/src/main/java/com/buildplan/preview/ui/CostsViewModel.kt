@@ -48,6 +48,7 @@ enum class CostProblem { UNSUPPORTED, CORRUPT, DROPPED, UNREADABLE, NO_BACKUP }
  */
 class CostsViewModel(application: Application) : AndroidViewModel(application) {
     private val store = CostStore(File(application.filesDir, "costs"))
+    private val receipts = com.buildplan.preview.costs.ReceiptStore(File(application.filesDir, com.buildplan.preview.costs.ReceiptStore.DIR))
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private val io = Dispatchers.IO.limitedParallelism(1)
@@ -180,6 +181,43 @@ class CostsViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             settled = true
+            // A bill that was deleted or never saved leaves its pictures behind. Never while some bills could not be read: theirs would go too.
+            if (loaded is CostLoad.Loaded && loaded.dropped == 0) withContext(io) { receipts.sweep(loaded.book, System.currentTimeMillis()) }
+        }
+    }
+
+    /** The picture of a receipt of the open house. */
+    fun receiptFile(name: String): File? = own?.let { receipts.file(it.houseId, name) }
+
+    /** Receipts are being brought in: the bill waits for them before it is saved. */
+    var receiptBusy: Boolean by mutableStateOf(false)
+        private set
+    /** Why the last picture did not come, in words; null when it did. */
+    var receiptProblem: Int? by mutableStateOf(null)
+        private set
+
+    fun receiptFailed() { receiptProblem = com.buildplan.preview.R.string.receipt_failed }
+
+    /** The pictures of a receipt into the open bill; [after] runs once they have been read, however it went. */
+    fun addReceipts(pages: List<() -> java.io.InputStream?>, after: () -> Unit = {}) {
+        val bill = draft
+        val house = own?.houseId
+        if (bill == null || house == null || receiptBusy) return after()
+        receiptBusy = true
+        receiptProblem = null
+        viewModelScope.launch {
+            var why: Int? = null
+            try {
+                for (open in pages.take(Cost.MAX_RECEIPTS - bill.receipts.size)) when (val r = withContext(io) { receipts.add(house, open) }) {
+                    is com.buildplan.preview.photos.ImportResult.Done -> bill.receipts = bill.receipts + r.picture.file.name
+                    com.buildplan.preview.photos.ImportResult.Failed.FULL -> why = com.buildplan.preview.R.string.receipt_full
+                    is com.buildplan.preview.photos.ImportResult.Failed -> why = com.buildplan.preview.R.string.receipt_failed
+                }
+            } finally {
+                receiptBusy = false
+                receiptProblem = why
+                after()
+            }
         }
     }
 
@@ -243,12 +281,14 @@ class CostsViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun closeDraft() {
+        receiptProblem = null
         draft = null
     }
 
     /** Save the open draft; false while it cannot be saved. [fallbackName] names a cost left without a name. */
     fun saveDraft(fallbackName: String, next: Boolean = false): Boolean {
         val d = draft ?: return false
+        if (receiptBusy) return false
         val cost = d.toCost(UUID.randomUUID().toString(), System.currentTimeMillis(), fallbackName) ?: return false
         val saved = if (d.editing != null) update(cost) else add(cost)
         if (!saved) return false

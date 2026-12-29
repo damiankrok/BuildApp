@@ -20,7 +20,8 @@ class BuildSiteTest {
 
     /** The whole mesh is finite, faces the way its normals look, and is no larger than a phone takes in its stride. */
     private fun sound(s: BuildSite) {
-        assertTrue("${s.triangleCount} triangles", s.triangleCount in 1_500..60_000)
+        val works = s.triangleCount - (s.rough?.indexCount ?: 0) / 3
+        assertTrue("$works triangles", works in 1_500..60_000)
         for (m in s.meshes) {
             assertTrue(m.positions.all { it.isFinite() })
             var wrong = 0
@@ -80,7 +81,7 @@ class BuildSiteTest {
             }
             assertTrue(key, walls > 200)
             // A closed lump adds nothing to this sum, a heap or a strip turned over would take from it.
-            for (m in listOfNotNull(s.footings, s.foundation, s.heap)) assertTrue(key, m.corners().sumOf { (a, b, d) -> ((b - a) cross (d - a)).y } > 1.0)
+            for (m in listOfNotNull(s.footings, s.heap)) assertTrue(key, m.corners().sumOf { (a, b, d) -> ((b - a) cross (d - a)).y } > 1.0)
             for ((a, b, d) in s.mouth!!.corners() + s.ground.corners().filter { t -> t.all { abs(it.y - s.groundY) < 1e-4 } })
                 assertTrue(key, ((b - a) cross (d - a)).y > -1e-6)
         }
@@ -108,12 +109,26 @@ class BuildSiteTest {
                 assertTrue("$key ${w.id} at $t", tops.any { f -> inside(f, x + 1e-4, z + 1e-4) })
             }
             assertTrue(key, s.footings!!.bounds.min.y < s.floorY && s.footingTop < s.slabBottom)
-            assertEquals(key, s.footingTop, s.foundation!!.bounds.min.y, 0.02)
-            assertTrue(key, s.foundation!!.bounds.max.y > s.slabBottom - 1e-3)
+            // one pour: from the floor of the trench to the slab, wider than any wall that stands on it
+            assertTrue(key, s.slabBottom - s.footings!!.bounds.max.y < 0.01 && s.footingTop - s.floorY > 0.6)
+            for (w in frames) for (side in listOf(-1, 1)) {
+                val o = side * (w.thickness / 2 + 0.05); val u = w.length / 2
+                val x = w.originX + w.dirX * u - w.dirZ * o; val z = w.originZ + w.dirZ * u + w.dirX * o
+                assertTrue("$key ${w.id} is narrower than what carries it", tops.any { f -> inside(f, x + 1e-4, z + 1e-4) })
+            }
             // cast concrete between boards, over a cage of steel: the boards stand beside it, the bars stay inside the strip
             val cages = s.cages!!.bounds; val strips = s.footings!!.bounds
             assertTrue(key, cages.min.y > s.floorY - 1e-3 && cages.min.x > strips.min.x && cages.max.x < strips.max.x && cages.min.z > strips.min.z && cages.max.z < strips.max.z)
-            assertTrue(key, s.shutters!!.bounds.min.y >= s.footingTop - 0.02 && s.shutters!!.bounds.max.y < s.groundY + 0.6)
+            // the boards stand on the trench's floor, outside the concrete, and a little over its top
+            val boards = s.shutters!!.bounds
+            assertTrue(key, boards.min.y in s.floorY - 0.01..s.floorY + 0.01 && boards.max.y in s.footingTop + 0.04..s.footingTop + 0.12)
+            assertTrue(key, boards.min.x < strips.min.x && boards.max.x > strips.max.x && boards.min.z < strips.min.z && boards.max.z > strips.max.z)
+            // … and all of it comes in single pieces, set one after another
+            for (m in listOf(s.shutters!!, s.cages!!, s.insulation!!)) {
+                assertEquals(key, m.vertexCount * 16, m.moments!!.capacity())
+                val at = m.moments!!.duplicate().order(java.nio.ByteOrder.nativeOrder()).asFloatBuffer().let { f -> (3 until f.capacity() step 4).map { f.get(it) } }
+                assertTrue(key, at.all { it >= 0f } && at.toSet().size > 8 && m.seconds < 1.5f)
+            }
             // a house without a slab of its own gets one, and none gets two
             val own = scene.objects.any { it.kind == "slab" && it.levelId == scene.groundLevelId && it.hasGeometry }
             assertEquals(key, own, s.slab == null)

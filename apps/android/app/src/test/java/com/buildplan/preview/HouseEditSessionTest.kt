@@ -5,13 +5,17 @@ import com.buildplan.preview.edit.*
 import com.buildplan.preview.math.Vec3
 import com.buildplan.preview.scene.BundleVec3
 import com.buildplan.preview.scene.ModelScene
+import com.buildplan.preview.ui.edit.AddKind
 import com.buildplan.preview.ui.edit.EditPage
+import com.buildplan.preview.ui.edit.EditPick
 import com.buildplan.preview.ui.edit.EditSession
 import com.buildplan.preview.ui.edit.EditSpot
+import com.buildplan.preview.ui.edit.EditTab
 import com.buildplan.preview.ui.edit.EditWord
 import com.buildplan.preview.ui.edit.GizmoMode
 import com.buildplan.preview.ui.edit.PullTick
 import com.buildplan.preview.ui.edit.Sight
+import com.buildplan.preview.ui.edit.pagesOf
 import com.buildplan.preview.ui.edit.number
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -51,7 +55,9 @@ internal class ScriptedEditor : HouseEditor {
 
     override fun open(scene: ModelScene) = Unit
     override fun close() { status.value = EditorStatus.Closed }
-    override suspend fun inspect(target: String) = sheets[target]
+    /** What a finger on a thing of parts has in hand there. */
+    var parts: (String, BundleVec3) -> String? = { _, _ -> null }
+    override suspend fun inspect(target: String, at: BundleVec3?) = sheets[at?.let { parts(target, it) } ?: target]
     override suspend fun additions() = plot
     /** Asked for whoever looks from above. */
     val above = ArrayList<Edit>()
@@ -491,6 +497,68 @@ class HouseEditSessionTest {
         session.use(GizmoMode.TURN)
         assertEquals("what cannot be done is not chosen", GizmoMode.SIZE, session.mode)
         assertEquals(EditWord.Frame(false), session.said!!.word)
+    }
+
+    @Test fun aFingerOnAPartHasThePartAndTheNextTouchTheWhole() {
+        fun of(id: String, kind: String) = EditSheet(id, kind, params = listOf(ScriptedEditor.length("width", 0.4, 0.2, 1.5)), handles = listOf(ScriptedEditor.side("s", "width")))
+        engine.sheets["frame"] = of("frame", "GABLE_FRAME")
+        engine.sheets["leg:end:frame"] = of("leg:end:frame", "FRAME_LEG")
+        engine.parts = { id, at -> if (id == "frame" && at.x > 3) "leg:end:frame" else null }
+        val at = Offset(100f, 100f)
+        val leg = Vec3(4.0, 1.0, 0.0)
+        val got = List(4) { session.touch(at, listOf("frame", "wall"), 40f, part = leg); session.chosen }
+        assertEquals("the leg, the frame, what stands behind, the frame again", listOf("leg:end:frame", "frame", "wall", "frame"), got)
+        session.touch(Offset(400f, 100f), listOf("frame", "wall"), 40f, part = Vec3(1.0, 5.0, 0.0))
+        assertEquals("on the band it is the frame at once", "frame", session.chosen)
+        session.touch(at, listOf("frame"), 40f, part = leg)
+        session.touch(at, listOf("frame"), 40f, part = leg)
+        assertEquals("frame", session.chosen)
+        val nothing = ModelScene(key = "none", title = "", subtitle = "", bundle = com.buildplan.preview.scene.SceneBundle(generatedFrom = com.buildplan.preview.scene.BundleOrigin(modelId = "")),
+            objects = emptyList(), levels = emptyList(), bounds = com.buildplan.preview.math.Bounds(Vec3.ZERO, Vec3.ZERO), materials = emptyMap())
+        assertEquals("a part stands in its whole", listOf("frame"), EditPick.hosts("leg:end:frame", nothing).take(1))
+        assertEquals("frame", EditPick.objectOf("leg:end:frame"))
+    }
+
+    @Test fun oneWordSaysWhatTheArrowsDoAndWhichNumbersStandUnderIt() {
+        fun p(key: String, group: String, type: String = "LENGTH", options: List<String> = emptyList()) = EditParam(key, group, type, JsonPrimitive(1.0), 0.0, 3.0, 0.05, options)
+        val turn = EditHandle("turn", "TURN", BundleVec3(), listOf(EditAxis("rotation", BundleVec3(0.0, -1.0, 0.0), 1.0, -90.0, 90.0, 1.0)))
+        val sheet = EditSheet("post", "COLUMN", params = listOf(p("height", "SIZE"), p("offset", "PLACE"), p("distanceStart", "PLACE"), p("rotation", "PLACE"), p("section", "SHAPE", "CHOICE", listOf("SQUARE", "ROUND")), p("colour", "LOOK", "COLOUR"), p("odd", "UNHEARD"), EditParam("fixed", "SIZE", "LENGTH", JsonPrimitive(1.0), 1.0, 1.0), p("one", "LOOK", "CHOICE", listOf("ONLY"))),
+            handles = listOf(ScriptedEditor.side("top", "height"), turn))
+        fun keys(t: EditTab) = EditTab.params(sheet, t).map { it.key }
+        assertEquals("the place along the wall is the distance under another name", listOf("distanceStart"), keys(EditTab.MOVE))
+        assertEquals("what cannot be changed comes last", listOf("height", "fixed"), keys(EditTab.SIZE))
+        assertEquals("nothing is lost", listOf("section", "odd"), keys(EditTab.SHAPE))
+        assertEquals(listOf("rotation"), keys(EditTab.TURN))
+        assertEquals("a choice of one is none", listOf("colour"), keys(EditTab.LOOK))
+        engine.sheets["post"] = sheet
+        session.choose("post")
+        assertEquals(EditTab.entries, session.tabs)
+        session.open(EditTab.SIZE)
+        assertEquals(listOf("top"), session.handles.map { it.key })
+        session.open(EditTab.LOOK)
+        assertEquals("nothing stands in front of what is being painted", emptyList<EditHandle>(), session.handles)
+        engine.sheets["stone"] = EditSheet("stone", "OTHER", params = listOf(p("height", "SIZE")), handles = listOf(ScriptedEditor.side("top", "height")))
+        session.choose("stone")
+        assertEquals("what it has not got falls back", EditTab.SIZE, session.tab)
+        session.choose("post")
+        assertEquals("whoever paints goes on painting", EditTab.LOOK, session.tab)
+        session.options("section")
+        assertEquals(EditPage.Option("section"), session.page)
+        assertTrue(session.back())
+        assertEquals(EditPage.Sheet, session.page)
+    }
+
+    @Test fun nothingLiesBeyondTheEdgeOfTheGlass() {
+        assertEquals("six stand at once", listOf(6), pagesOf(List(6) { it }, 6, 4).map { it.size })
+        assertEquals("more are pages", listOf(4, 4, 4, 4), pagesOf(List(16) { it }, 6, 4).map { it.size })
+        assertEquals("none is still a page", 1, pagesOf(emptyList<Int>(), 6, 4).size)
+        val here = listOf("WINDOW", "DOOR", "SCREEN", "NEW_THING")
+        val plot = listOf("WALL", "TERRACE", "ROOF", "COLUMN", "BEAM", "STEPS", "DOOR")
+        val pages = AddKind.pages(here, plot, inHand = true)
+        assertEquals("first what goes here", here, pages.first().second)
+        assertEquals("then everything, once each", (here + plot).toSet(), pages.drop(1).flatMap { it.second }.also { assertEquals(it.size, it.toSet().size) }.toSet())
+        assertTrue(pages.all { it.second.size <= AddKind.FEW })
+        assertEquals("a few need no words over them", listOf(null to listOf("WALL", "ROOF")), AddKind.pages(emptyList(), listOf("WALL", "ROOF"), inHand = false))
     }
 
     @Test fun aWallIsCutWhereItIsTouched() {

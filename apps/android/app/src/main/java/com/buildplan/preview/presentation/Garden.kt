@@ -186,6 +186,16 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
     /** Another planting on the same lot: no lawn, fence or rock is touched. */
     fun plant(bed: PlantBed) { plants = bed }
 
+    /** The mower's round over the lawn as it is planted now. */
+    fun mow(scene: ModelScene) {
+        val map = land ?: return
+        val drive = Plot.driveway(scene, spec); val path = scenery.path
+        val b = scene.bounds
+        scenery.mower?.route = MowerRoute.of(map, scenery, plants, posts, (b.min.x + b.max.x) / 2, (b.min.z + b.max.z) / 2) { x, z ->
+            min((drive?.distanceTo(x, z) ?: 99.0) - Plot.drivewayHalf(scene), path?.distanceTo(x, z) ?: 99.0)
+        }
+    }
+
     /** The lights under the trees as they stand now. */
     fun relight(scene: ModelScene) { exterior = ExteriorLighting.of(scene, scenery, plants) }
 
@@ -212,6 +222,7 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
             result.site = BuildSite.of(scene, spec, base)
             result.postField = PostField(spec, result.scenery.centreX, result.scenery.centreZ, result.posts)
             result.land = land.result().also { result.fringe = Turf.fringe(it, base.groundY, base.terrain) }
+            result.mow(scene)
             return result
         }
 

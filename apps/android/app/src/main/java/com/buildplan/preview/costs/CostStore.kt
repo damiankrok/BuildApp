@@ -313,6 +313,8 @@ private data class StoredCost(
     val note: String? = null,
     val createdAtEpochMs: Long,
     val updatedAtEpochMs: Long,
+    val receipts: List<String> = emptyList(),
+    val warrantyUntil: String? = null,
 ) {
     fun toCost(): Cost {
         val currencyCode = CurrencyCode.entries.firstOrNull { it.name == currency } ?: throw IllegalArgumentException("unknown currency '$currency'")
@@ -342,6 +344,9 @@ private data class StoredCost(
             note = note,
             createdAtEpochMs = createdAtEpochMs,
             updatedAtEpochMs = updatedAtEpochMs,
+            // Neither is a reason to lose the money: what cannot be read of them is left out.
+            receipts = receipts.filter { ReceiptStore.NAME.matches(it) }.distinct().take(Cost.MAX_RECEIPTS),
+            warrantyUntil = warrantyUntil?.let { try { LocalDate.parse(it) } catch (_: DateTimeParseException) { null } },
         )
     }
 
@@ -362,6 +367,8 @@ private data class StoredCost(
             note = c.note,
             createdAtEpochMs = c.createdAtEpochMs,
             updatedAtEpochMs = c.updatedAtEpochMs,
+            receipts = c.receipts,
+            warrantyUntil = c.warrantyUntil?.toString(),
         )
     }
 }

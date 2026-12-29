@@ -239,7 +239,7 @@ turned later. A partition turned across a narrower place is cut to fit; undo giv
   roof has moved. Where that is no longer possible the joint is left out. Setting the height by hand frees the post.
 - The foot is cut level at the ground or slab it stands on, whatever its lean.
 
-## Legs of a gable frame (1432)
+## Legs of a gable frame (1432, 1433)
 
 `frame-legs.ts`. `legs` keeps both, one or none; `footLeft` / `footRight` stand a leg's foot out by up to 3 m, cut to the ground. A
 frame stays one plate, so its corners have no seams. Seen from in front, the panel's start is on the right.
@@ -256,3 +256,21 @@ a side of weight 0. `sketch-roof.ts` uses it whenever the outline is not a recta
   The bridge exports its own `JNI_OnLoad`; without it Android refuses to load the library. `EngineLibraryTest` reads both.
 - An engine that fell is started once more by itself. Then the app says so, and „Kopiuj opis błędu” copies the reason
   (`EngineFault`): version, Android, phone model and the engine's words. Nothing is sent.
+
+## Parts, walls that stand by themselves, one row of words (1433)
+
+- **A leg is a thing** (`frame-parts.ts`): `leg:start:<frame>` / `leg:end:<frame>`, kind `FRAME_LEG`. `INSPECT` takes an optional `at`
+  (model frame) and answers for the leg that is there; without `at`, or on the band, for the frame. `depth` carries the leg out in front of the
+  frame and stops at the edges of balconies, terraces and platforms; what stands out is a `WallPanel` of role `SCREEN` hosted on the
+  frame, id `<frame>:reach-start|end`, made again from the leg after every edit (`reachesFollowed`). `width`, `height` (of what
+  stands out), the foot, the look and `REMOVE` are the leg's own. `depth` of the frame itself is the roof's overhang on that side.
+- **`SCREEN`** (`screens.ts`) puts up a wall panel on the plot, a terrace, a platform, a balcony or square to a wall. One hosted on a floor goes up,
+  down and along with it (`screensFollowed`) and goes when the floor goes.
+- A balcony, terrace or platform free at both ends goes as a whole: `slide` (x) and `across` (z), handle `move`.
+- A sheet may carry `outline` for a thing the scene does not draw by itself (a side of the house, a leg).
+- **The glass** (`EditTabs.kt`, `EditRows.kt`): one row of words — Przesuń, Wymiary, Kształt, Obróć, Wygląd — says both what the arrows on
+  the house do and which numbers stand under it (`EditTab`). Everything under a word is in sight: cells two abreast, more than six of them
+  are pages (`pagesOf`), pictures and colours wrap in rows. No row scrolls sideways. A choice opens its own page (`EditPage.Option`).
+  A new parameter needs no layout: its group puts it under a word, and an unknown group falls under Kształt.
+- The foot has back, add and done; „Ponów” stands there only while there is something to do again. „Przyciąganie”, the arrows' direction,
+  „Zmiany” and „Przywróć” are in the menu. „Dodaj” shows kinds (`AddKind`), at most eight pictures at a time.

@@ -2,6 +2,7 @@ package com.buildplan.preview.presentation
 
 import com.buildplan.preview.math.Vec3
 import kotlin.math.PI
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
@@ -32,7 +33,7 @@ internal object FloatingIsland {
      * The rock, its greenery and the places its water leaves from. The first [stone] indices of [rock] are the stone
      * itself; the rest is the earth on it, whose inner edge [foot] ends inside the stone (x, y, z a station).
      */
-    class Island(val rock: WorldMesh, val leaves: WorldMesh, val falls: List<Fall>, val centreX: Float, val centreZ: Float, val stone: Int, val foot: FloatArray) {
+    class Island(val rock: WorldMesh, val leaves: WorldMesh, val falls: List<Fall>, val water: Cascades.Mesh?, val centreX: Float, val centreZ: Float, val stone: Int, val foot: FloatArray) {
         /**
          * The same island under ground that is not level (1423): its top goes with the lawn, its keels hang where they hung,
          * and between them the stone is drawn out or pressed together. [cx], [cz]: where its middle is in the world.
@@ -55,7 +56,7 @@ internal object FloatingIsland {
             }
             return Island(bent(rock), bent(leaves), falls.map { f ->
                 Fall(FloatArray(f.path.size) { i -> f.path[i] + if (i % 3 == 1) by(f.path[i - 1], f.path[i], f.path[i + 1]) else 0f }, f.half, f.outX, f.outZ, f.seed)
-            }, centreX, centreZ, stone, foot)
+            }, water?.lifted(::by), centreX, centreZ, stone, foot)
         }
     }
 
@@ -302,6 +303,25 @@ internal object FloatingIsland {
             }
         }
 
+        // Stones in the broad falls (1433): two on the sill that part the water, and ledges below that it breaks on and
+        // runs over, held by the rock behind them. What falls beside a ledge falls on.
+        for (s in springs) if (brow != null && s.half >= 1.5f) {
+            val turn = atan2(s.oz, s.ox); val side = if (s.seed < 0.5f) 1f else -1f
+            fun stone(along: Float, across: Float, y: Float, rx: Float, ry: Float, rz: Float) { chips += Chip(s.x + s.ox * along - s.oz * across, y, s.z + s.oz * along + s.ox * across, rx, ry, rz, turn) }
+            stone(0.45f, -0.42f * s.half * side, s.y + 0.10f, 0.42f, 0.34f, 0.40f)
+            if (s.half > 2.5f) stone(0.30f, 0.50f * s.half * side, s.y + 0.06f, 0.36f, 0.26f, 0.52f)
+            for ((k, l) in LEDGES.withIndex()) {
+                val h = s.below + l[0]
+                if (h > 0.62f * deep) continue
+                val across = l[1] * s.half * side
+                var wall = 1.2f
+                while (wall > -3.4f && body(s.x + s.ox * wall - s.oz * across, h, s.z + s.oz * wall + s.ox * across, edgeAt(s.x + s.ox * wall - s.oz * across, s.z + s.oz * wall + s.ox * across)) > 0f) wall -= 0.2f
+                if (wall <= -3.4f) continue
+                val front = 1.75f + 0.60f * k
+                stone((wall - 0.6f + front) / 2, across, LIP - h, (front - wall + 0.6f) / 2, 0.62f, min(3.4f, l[2] * s.half))
+            }
+        }
+
         /** The earth over the stone, metres: none over the caves, where the rock has to come up to the turf. */
         fun earth(px: Float, pz: Float): Float {
             var deep = min(Brow.earth((px * metres).toDouble(), (pz * metres).toDouble()).toFloat(), 1.1f * metres)
@@ -416,6 +436,21 @@ internal object FloatingIsland {
         fun rockAt(x: Float, y: Float, z: Float) = solid.sample((x / metres - ox) / step, (y / metres - low) / step, (z / metres - oz) / step) * metres
         val leaves = plant(rock, greenAt, turf?.let { evenly(it) } ?: rim, brow != null, metres, level, grain) { x, y, z -> rockAt(x, y, z) }
         val falls = if (grain > 1.5f) emptyList() else springs.map { s -> pour(s, metres, level, span) { x, y, z -> rockAt(x, y, z) } }
+        val water = if (falls.isEmpty()) null else Cascades.Builder().also { b ->
+            fun fall(s: Spring, across: Float, below: Float, half: Float, sill: Float, seed: Float) {
+                val x = (s.x - s.oz * across) * metres; val z = (s.z + s.ox * across) * metres; val near = 0.20f * metres
+                b.pour(Cascades.Lip(x, (s.y + 0.12f - below) * metres, z, s.ox, s.oz, half * metres, level - 0.30f * span, seed, 1.9f * metres, sill * metres)) { q, y, out ->
+                    var o = out; var guard = 0
+                    while (guard++ < 40 && rockAt(x + s.ox * o - s.oz * q, y, z + s.oz * o + s.ox * q) < near) o += 0.12f * metres
+                    o
+                }
+            }
+            for (s in springs) {
+                fall(s, 0f, 0f, s.half, 0.62f, s.seed)
+                // What finds its own way round the ends of the sill.
+                if (s.half > 1.2f) for (e in intArrayOf(-1, 1)) fall(s, e * (s.half + 0.34f + 0.3f * n.hash(e + 3, (s.seed * 100).toInt(), 1)), 0.10f, 0.16f + 0.14f * n.hash(e + 5, (s.seed * 100).toInt(), 2), 0.50f, (s.seed + 0.17f * (e + 2)) % 1f)
+            }
+        }.build()
         var foot = FloatArray(0)
         if (brow != null) {
             // Where the turf hangs over the stone, little sky reaches it.
@@ -429,7 +464,7 @@ internal object FloatingIsland {
             foot = belt.foot
             rock = rock.with(belt.mesh)
         }
-        return Island(rock, leaves, falls, mx * metres, mz * metres, net.indices.size, foot)
+        return Island(rock, leaves, falls, water, mx * metres, mz * metres, net.indices.size, foot)
     }
 
     /** A closed line of points as many as the rim has, evenly spaced. */
@@ -537,66 +572,13 @@ internal object FloatingIsland {
         return Fall(path, half, s.ox, s.oz, s.seed)
     }
 
-    /**
-     * The falls as sheets for `water.mat`: positions, and in the colours what the material reads (across, seconds
-     * fallen, share of the way down, the fall's number). Two sheets each, bowed outwards, and a skirt of spray.
-     */
-    fun sheets(island: Island): WorldMesh {
-        val out = MeshBuilder()
-        for (fall in island.falls) {
-            val n = fall.points
-            val p = fall.path
-            val scale = fall.half
-            for (veil in 0..1) {
-                var time = 0f
-                var first = -1
-                for (i in 0 until n) {
-                    if (i > 0) {
-                        val step = sqrt((p[i * 3] - p[i * 3 - 3]).let { it * it } + (p[i * 3 + 1] - p[i * 3 - 2]).let { it * it } + (p[i * 3 + 2] - p[i * 3 - 1]).let { it * it })
-                        val fell = max(0f, p[1] - p[i * 3 + 1])
-                        time += step / sqrt(4f + 2f * 5.5f * fell)
-                    }
-                    val f = i / (n - 1f)
-                    // Drawn together under the lip, then wider as it frays.
-                    val half = scale * (1f - 0.14f * ramp(0.1f, 0.3f, f) + 0.42f * f * f) * (if (veil == 1) 1.12f else 1f)
-                    val lift = if (veil == 1) (0.18f + 0.5f * f) * min(1f, scale) else 0f
-                    for (a in 0..ACROSS) {
-                        val u = 2f * a / ACROSS - 1f
-                        val bow = (1f - u * u) * half * 0.30f * ramp(0.08f, 0.25f, f) + lift
-                        val v = out.vertex(p[i * 3] - fall.outZ * u * half + fall.outX * bow, p[i * 3 + 1] + (if (veil == 1) 0.05f else 0f), p[i * 3 + 2] + fall.outX * u * half + fall.outZ * bow,
-                            0f, 1f, 0f, u, time, f, fall.seed + veil)
-                        if (i == 0 && a == 0) first = v
-                    }
-                    if (i > 0) for (a in 0 until ACROSS) {
-                        val b = first + (i - 1) * (ACROSS + 1) + a
-                        out.triangle(b, b + ACROSS + 1, b + 1); out.triangle(b + 1, b + ACROSS + 1, b + ACROSS + 2)
-                    }
-                }
-            }
-            // Spray: three leaning sheets standing in the cloud round the fall's foot, at fixed bearings.
-            val k = ((n - 1) * 0.86f).toInt()
-            val x = p[k * 3]; val y = p[k * 3 + 1]; val z = p[k * 3 + 2]
-            for (q in 0..2) {
-                val t = q * 1.0472f + fall.seed
-                val dx = cos(t); val dz = sin(t)
-                val wide = scale * 2.1f + 1.2f; val tall = scale * 2.2f + 2.4f
-                val first = out.vertices
-                for (r in 0..1) for (a in 0..4) {
-                    val u = a / 2f - 1f
-                    out.vertex(x + dx * u * wide * (0.75f + 0.45f * r), y - 0.25f * tall + tall * r, z + dz * u * wide * (0.75f + 0.45f * r), 0f, 1f, 0f, u, 0f, 1.001f + 0.998f * r, fall.seed)
-                }
-                for (a in 0..3) { val b = first + a; out.triangle(b, b + 1, b + 5); out.triangle(b + 1, b + 6, b + 5) }
-            }
-        }
-        return out.build()
-    }
-
+    /** Metres under the sill, the place across and the half-width of a broad fall's ledges, shares of its own. */
+    private val LEDGES = arrayOf(floatArrayOf(2.6f, 0.52f, 0.52f), floatArrayOf(4.9f, -0.50f, 0.66f), floatArrayOf(7.8f, 0.28f, 0.72f))
     /** Points round the edge, corners included. */
     private const val RIM = 360
     private const val POCKETS = 9
     /** How far before a spring the air must be open, metres of model. */
     private val AHEAD = floatArrayOf(1.2f, 3f, 5f)
-    private const val ACROSS = 6
     private const val TEETH = 34
     private const val CHIPS = 14
     private val REACH = floatArrayOf(0.9f, 2.0f, 4.2f)

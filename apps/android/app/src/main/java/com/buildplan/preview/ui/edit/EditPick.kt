@@ -67,6 +67,8 @@ internal object EditPick {
         val out = LinkedHashSet<String>()
         // A whole side stands in no storey.
         if (id.startsWith(FACE)) return emptyList()
+        // A part stands in its whole.
+        if (isPart(id)) return objectOf(id).let { listOf(it) + hosts(it, scene) }
         var at = scene.objectById(id)
         while (at != null) {
             val o = at
@@ -88,8 +90,13 @@ internal object EditPick {
 
     fun isOutside(o: SceneObject): Boolean = o.kind == WALL && o.metadata?.facts.orEmpty().any { it.label == "Type" && it.value == "Exterior" }
 
-    /** The object of the scene [id] speaks of: a side of the house by any of its walls. */
-    fun objectOf(id: String): String = id.removePrefix(FACE)
+    /** The object of the scene [id] speaks of: a side of the house by any of its walls, a part of a frame by the frame. */
+    fun objectOf(id: String): String = id.removePrefix(FACE).replace(PART, "")
+
+    /** One of the things a larger one is made of (`leg:` of the engine's protocol), which the scene draws in one. */
+    fun isPart(id: String): Boolean = PART.containsMatchIn(id)
+
+    private val PART = Regex("^leg:(start|end):")
 
     /**
      * Where a wall drawn across the floors begins or ends. The finger is on what the eye sees: on a wall it is that wall,

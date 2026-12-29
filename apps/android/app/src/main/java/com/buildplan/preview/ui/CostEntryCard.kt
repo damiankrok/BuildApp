@@ -60,15 +60,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDefaults
-import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -110,9 +105,7 @@ import com.buildplan.preview.costs.MoneyText
 import com.buildplan.preview.costs.QuantityUnit
 import com.buildplan.preview.costs.Shares
 import com.buildplan.preview.progress.ConstructionStageKey
-import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneOffset
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import androidx.compose.runtime.Stable
@@ -494,7 +487,7 @@ private fun CardContent(costs: CostsViewModel, draft: CostDraft, book: com.build
             androidx.compose.animation.AnimatedVisibility(visible = draft.moreOpen, enter = motion.foldEnter(), exit = motion.foldExit()) {
                 Column(Modifier.bringIntoViewRequester(more).padding(top = Space.xs)) {
                     Box(Modifier.fillMaxWidth().height(1.dp).background(Palette.GlassRimLow))
-                    Box(Modifier.padding(top = Space.m)) { MoreSection(draft, typing) }
+                    Box(Modifier.padding(top = Space.m)) { MoreSection(costs, draft, typing) }
                 }
             }
         }
@@ -535,7 +528,7 @@ private fun CardContent(costs: CostsViewModel, draft: CostDraft, book: com.build
             InkButton(
                 stringResource(R.string.costs_save),
                 onClick = { costs.saveDraft(categoryName) },
-                enabled = hint == null && canSave && !costs.readOnly,
+                enabled = hint == null && canSave && !costs.readOnly && !costs.receiptBusy,
                 // On glass a disabled action is an outline, not a dark hole in the pane.
                 disabledContainer = Color.Transparent,
                 disabledBorder = Palette.RuleEmpty,
@@ -895,7 +888,6 @@ private fun NameSuggestions(draft: CostDraft, suggestions: List<String>) {
  * K1.9: the day as a chip at the end of the amount's line — a calendar leaf and "dziś" ("wczoraj", "8 gru", a year only
  * when not this year); a tap opens the calendar. TalkBack hears "Data" and the whole day.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DateChip(draft: CostDraft) {
     var picking by rememberSaveable { mutableStateOf(false) }
@@ -934,22 +926,7 @@ private fun DateChip(draft: CostDraft) {
         Text(short, style = MaterialTheme.typography.labelLarge, color = Palette.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = DATE_CHIP_TEXT_MAX))
     }
     if (picking) {
-        // The picker speaks UTC midnights; a cost's date is a calendar day with no zone, so it is read back in UTC.
-        val state = rememberDatePickerState(initialSelectedDateMillis = draft.date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
-        DatePickerDialog(
-            modifier = Modifier.touchLens(),
-            onDismissRequest = { picking = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    state.selectedDateMillis?.let { draft.date = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate() }
-                    picking = false
-                }) { Text(stringResource(R.string.costs_date_ok), color = Palette.Ink) }
-            },
-            dismissButton = { TextButton(onClick = { picking = false }) { Text(stringResource(R.string.costs_cancel), color = Palette.InkMuted) } },
-            colors = DatePickerDefaults.colors(containerColor = Palette.Sheet),
-        ) {
-            DatePicker(state = state, colors = DatePickerDefaults.colors(containerColor = Palette.Sheet))
-        }
+        DayPicker(draft.date, onPick = { draft.date = it }, onDismiss = { picking = false })
     }
 }
 
@@ -1641,8 +1618,10 @@ private fun borders(shares: List<Int>): List<Int> = shares.dropLast(1).runningRe
 
 /** Quantity describes the invoice. The owner always enters the total amount. */
 @Composable
-private fun MoreSection(draft: CostDraft, typing: CardTyping) {
+private fun MoreSection(costs: CostsViewModel, draft: CostDraft, typing: CardTyping) {
     Column(verticalArrangement = Arrangement.spacedBy(Space.l)) {
+        ReceiptRow(costs, draft)
+        WarrantyRow(draft)
         // The units belong to the figure: the pad comes out from under both.
         Column(Modifier.keyAnchor(typing.dock, KeyTarget.QUANTITY), verticalArrangement = Arrangement.spacedBy(Space.s)) {
             KeyField(

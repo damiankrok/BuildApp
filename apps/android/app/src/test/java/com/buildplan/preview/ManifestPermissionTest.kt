@@ -28,11 +28,11 @@ class ManifestPermissionTest {
     private fun Element.android(attr: String): String = getAttributeNS(ANDROID_NS, attr)
 
     @Test
-    fun `only network and optional approximate location for station selection`() {
+    fun `the network, an optional approximate location for the weather station, and the reminders the owner asks for`() {
         val requested = listOf("uses-permission", "uses-permission-sdk-23", "uses-permission-sdk-m")
             .flatMap { elements(it) }
             .map { it.android("name") }
-        assertEquals(listOf("android.permission.INTERNET", "android.permission.ACCESS_COARSE_LOCATION"), requested)
+        assertEquals(listOf("INTERNET", "ACCESS_COARSE_LOCATION", "POST_NOTIFICATIONS", "RECEIVE_BOOT_COMPLETED").map { "android.permission.$it" }, requested)
     }
 
     @Test

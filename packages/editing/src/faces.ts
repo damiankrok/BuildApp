@@ -14,8 +14,8 @@ import { dormerWalls, lengthOf, movingWalls, parallel, refusal } from './wall-pu
 import { outsideOf, wallOf, WALLS } from './walls.js'
 
 export const FACE = 'face:'
-/** The object an id of this editor speaks of: a wall of the face, or the id itself. */
-export const objectOf = (id: string): string => (id.startsWith(FACE) ? id.slice(FACE.length) : id)
+/** The object of the model [id] speaks of: a side of the house by one of its walls, a part of a thing by the thing. */
+export const objectOf = (id: string): string => (id.startsWith(FACE) ? id.slice(FACE.length) : id.replace(/^leg:(start|end):/, ''))
 
 /** A piece of the same storey beside the rest belongs to it up to this length; a longer one is a side of its own. */
 const RETURN_M = 1.5

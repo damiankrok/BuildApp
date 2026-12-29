@@ -20,10 +20,10 @@ enum class BuildPhase {
     /** Trenches a metre deep under the walls; the earth inside the house stays. */
     EXCAVATION,
 
-    /** Concrete strips cast over their reinforcement at the bottom of the trenches. */
+    /** The footings are poured, once, over their reinforcement and between boards that still stand (1433). */
     FOOTINGS,
 
-    /** The foundation walls are cast on them between boards, the trenches still open. */
+    /** The boards are off and the foundation is insulated, the trenches still open. */
     FOUNDATION_WALLS,
 
     /** The trenches are filled back and the ground slab lies on them. */
@@ -89,12 +89,16 @@ data class BuildEvidence(
     val lawn: Boolean = false,
     /** The fence alone. */
     val fence: Boolean = false,
+    /** The heaps and hollows of the plot are gone (1433). */
+    val levelled: Boolean = false,
+    /** The owner has bought a robot that mows. */
+    val mower: Boolean = false,
 ) {
     val isEmpty: Boolean get() = this == NONE
 
     operator fun plus(o: BuildEvidence) = BuildEvidence(
         listOfNotNull(structure, o.structure).maxOrNull(), inside + o.inside,
-        maxOf(facade, o.facade), lawn || o.lawn, fence || o.fence,
+        maxOf(facade, o.facade), lawn || o.lawn, fence || o.fence, levelled || o.levelled, mower || o.mower,
     )
 
     companion object {
@@ -110,8 +114,9 @@ data class BuildEvidence(
             ConstructionStageKey.entries.filter { it <= stage }.fold(NONE) { sum, s -> sum + of(s, 1.0, true) }
 
         fun of(stage: ConstructionStageKey, completion: Double, done: Boolean): BuildEvidence = when (stage) {
-            ConstructionStageKey.PLOT_PURCHASE, ConstructionStageKey.DESIGN, ConstructionStageKey.PERMITS,
-            ConstructionStageKey.SITE_PREPARATION -> BuildEvidence(BuildPhase.SITE)
+            ConstructionStageKey.PLOT_PURCHASE, ConstructionStageKey.DESIGN, ConstructionStageKey.PERMITS -> BuildEvidence(BuildPhase.SITE)
+            // Its topsoil off and its heaps levelled: the end of this stage, as nothing can be set out before it.
+            ConstructionStageKey.SITE_PREPARATION -> BuildEvidence(BuildPhase.SITE, levelled = done || completion >= 0.5)
             ConstructionStageKey.FOUNDATIONS -> BuildEvidence(when {
                 done -> BuildPhase.BASE_SLAB
                 completion < 0.25 -> BuildPhase.EXCAVATION
@@ -145,6 +150,10 @@ data class BuildState(
     val fence: Boolean,
     val source: BuildSource,
     private val claims: List<FinishClaim>,
+    /** The plot has been evened out; until then it lies in heaps and hollows, as no plot is flat to begin with (OWNER, 1433). */
+    val levelled: Boolean = true,
+    /** The robot that mows stands in its station. */
+    val mower: Boolean = false,
 ) {
     /** The finish of a room's walls. A narrower word beats a wider one of the same rank, a later one an earlier. */
     fun insideOf(roomId: String?, levelId: String?): RoomFinish {
@@ -196,11 +205,11 @@ data class BuildState(
         }
 
         private fun state(e: BuildEvidence, structure: BuildPhase, source: BuildSource) =
-            BuildState(structure, e.facade, e.lawn, e.fence || e.lawn, source, e.inside)
+            BuildState(structure, e.facade, e.lawn, e.fence || e.lawn, source, e.inside, e.levelled || e.lawn || structure > BuildPhase.SITE, e.mower && e.lawn)
     }
 
     private fun drawnAs(o: BuildState): Boolean {
-        if (facade != o.facade || lawn != o.lawn || fence != o.fence) return false
+        if (facade != o.facade || lawn != o.lawn || fence != o.fence || levelled != o.levelled || mower != o.mower) return false
         val scopes = (claims + o.claims).map { it.scope }.distinct() + FinishScope.House
         return scopes.all { s ->
             val room = (s as? FinishScope.Room)?.objectId

@@ -44,6 +44,8 @@ material {
         // Which way the drive runs: the lugs of a tyre lie across it.
         { type : float2, name : lane },
         { type : float, name : snow },
+        // The blades standing on it (`blades.mat`, meadow): how much of them, from where they thin out, where the last are gone.
+        { type : float3, name : under },
         // The water standing on it (`puddle.glsl`).
         { type : float4, name : pool },
         { type : float4, name : basinPlan },
@@ -175,6 +177,14 @@ fragment {
             float lock_ = ringNoise(vec2(face.x * 11.0 + 1.5 * patchy, p.y * 2.1)) * 0.6 + ringNoise(vec2(face.x * 23.0, p.y * 4.3 + 4.0)) * 0.4;
             leaf *= mix(vec3(1.0), mix(vec3(0.74, 0.82, 0.68), vec3(1.16, 1.08, 0.86), smoothstep(0.30, 0.68, lock_)), 0.6 * bank * middle);
             leaf *= against(eye, h);
+#if defined(LAWN)
+            if (materialParams.under.x > 0.0) {
+                // What is seen between standing blades is their foot, in their own shade; from afar, where fewer stand, a little less.
+                float away = distance(getWorldPosition(), getWorldCameraPosition());
+                float stands = materialParams.under.x * (1.0 - smoothstep(materialParams.under.y, materialParams.under.z, away)) * level * (1.0 - thin);
+                leaf *= mix(vec3(1.0), vec3(0.62, 0.68, 0.58), stands * clamp(1.15 - away * 0.013, 0.45, 1.0));
+            }
+#endif
             // Uncut grass in the lee of a wall or a post: deeper, and it keeps the sky out at its foot.
             leaf *= mix(vec3(1.0), vec3(0.70, 0.79, 0.70), tall * (0.55 + 0.35 * (1.0 - h)));
             // A daisy here and there, gone to a paler green before it is smaller than a pixel.

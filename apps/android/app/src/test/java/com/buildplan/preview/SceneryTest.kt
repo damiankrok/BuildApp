@@ -68,7 +68,11 @@ class SceneryTest {
         assertEquals(1, of(SceneryKind.CAT).size)
         // the same on every run: nothing is drawn by lot
         val again = Scenery.of(scene)!!
-        assertEquals(scenery.items.map { it.kind to it.motion }, again.items.map { it.kind to it.motion })
+        // (the mower's way is told apart by what it is: it is laid when the lawn is known)
+        fun still(s: Scenery) = s.items.filter { it.kind != SceneryKind.MOWER && it.kind != SceneryKind.DOCK }.map { it.kind to it.motion }
+        assertEquals(still(scenery), still(again))
+        assertEquals(1, of(SceneryKind.MOWER).size)
+        assertEquals(1, of(SceneryKind.DOCK).size)
         assertEquals(scenery.planting, again.planting)
     }
 

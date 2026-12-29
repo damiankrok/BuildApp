@@ -25,8 +25,11 @@ class Version1425Test {
 
     @Test fun aFloorIsCarriedAndPouredBeforeTheWallsOnIt() {
         val floors = FloorCast.all(marcowki)
-        assertEquals(1, floors.size)
-        val f = floors.single()
+        assertEquals(1, floors.count { !it.onGround })
+        // the slab on the ground is poured over steel too, without a deck or props (1433)
+        assertTrue(floors.any { it.onGround })
+        for (low in floors.filter { it.onGround }) assertTrue(low.props == null && low.boards!!.bounds.max.y > low.top && low.steel!!.bounds.min.y > low.underside && low.steel!!.bounds.max.y < low.top)
+        val f = floors.single { !it.onGround }
         assertTrue(f.props!!.bounds.min.y >= f.foot - 0.01 && f.props!!.bounds.max.y <= f.underside)
         assertTrue(f.steel!!.bounds.min.y > f.underside && f.steel!!.bounds.max.y < f.top)
         val over = StageProjection(marcowki).overFloor
@@ -36,6 +39,9 @@ class Version1425Test {
         assertEquals(listOf(setOf("wall"), setOf("wall", f.id), setOf("wall", f.id) + over), split)
         assertNull(FloorCast.Frame.at(FloorCast.STRUCK_MS, kept = false))
         assertEquals(FloorCast.Frame.STANDING, FloorCast.Frame.at(FloorCast.STRUCK_MS, kept = true))
+        // OWNER (1433): the reinforcement is there, whole, before the concrete
+        val before = FloorCast.Frame.at(FloorCast.POUR_MS - 100, kept = false)!!
+        assertEquals(1f, before.steel, 0f); assertEquals(0f, before.slab, 0f)
     }
 
     @Test fun theConcreteUnderARoofStaysUnderItAndOverTheRooms() {

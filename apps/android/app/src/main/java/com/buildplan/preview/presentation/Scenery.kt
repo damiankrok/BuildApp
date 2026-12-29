@@ -31,7 +31,7 @@ import kotlin.math.sqrt
  */
 
 /** What a piece of scenery is painted as; a look gives each tone its colour ([SceneryPalette]). */
-enum class SceneryTone { GRASS, SOIL, MOSS, GRANITE, SLATE, SHALE, PATH, TRUNK, LEAF, LEAF_LIGHT, SKIN, HAIR, SHIRT, TROUSERS, DOG, CAT, DARK }
+enum class SceneryTone { GRASS, SOIL, MOSS, GRANITE, SLATE, SHALE, PATH, TRUNK, LEAF, LEAF_LIGHT, SKIN, HAIR, SHIRT, TROUSERS, DOG, CAT, SHELL, DARK }
 
 /** Triangles of one tone, in the item's own frame: 9 floats a triangle, and a unit normal per vertex. */
 class SceneryMesh(val tone: SceneryTone, val positions: FloatArray, val normals: FloatArray) {
@@ -49,7 +49,7 @@ class SceneryMesh(val tone: SceneryTone, val positions: FloatArray, val normals:
 }
 
 /** [TREE] and [BUSH] stand for the tall and the low plants of [Scenery.planting], which `render.PlantLayer` draws; no item is one. */
-enum class SceneryKind { BASE, CLIFF, PATH, TREE, BUSH, RESIDENT, DOG, CAT }
+enum class SceneryKind { BASE, CLIFF, PATH, TREE, BUSH, RESIDENT, DOG, CAT, MOWER, DOCK }
 
 /** How an item stands or moves; every motion is a function of the house's own clock. */
 sealed interface SceneryMotion {
@@ -64,6 +64,9 @@ sealed interface SceneryMotion {
 
     /** Sitting at a place, breathing: a slow rise and fall of a few per cent. */
     data class Sit(val x: Double, val y: Double, val z: Double, val yawDeg: Double) : SceneryMotion
+
+    /** The mower on its round, or its [station] (1433). */
+    class Mow internal constructor(internal val way: MowerWay, val y: Double, val station: Boolean) : SceneryMotion
 }
 
 class SceneryItem(val kind: SceneryKind, val meshes: List<SceneryMesh>, val motion: SceneryMotion) {
@@ -85,6 +88,9 @@ class Scenery(
     /** How the ground lies, for everything that stands on it. */
     internal var terrain: Terrain = Terrain.NONE
         private set
+
+    /** What mows this lawn; null for a scenery put together by hand. */
+    internal val mower: MowerWay? get() = items.firstNotNullOfOrNull { (it.motion as? SceneryMotion.Mow)?.way }
 
     /** The plot all this stands on, or null for a scenery put together by hand. */
     internal var plot: Plot? = null
@@ -136,6 +142,10 @@ class Scenery(
             items.add(SceneryItem(SceneryKind.BASE, base, SceneryMotion.Still(cx, groundY, cz)))
             // The rock is a mesh of its own, made off this thread and drawn by `render.IslandRock`; the item says where it stands.
             items.add(SceneryItem(SceneryKind.CLIFF, emptyList(), SceneryMotion.Still(cx, groundY, cz)))
+
+            val way = MowerWay()
+            items.add(SceneryItem(SceneryKind.DOCK, SceneryShapes.dock(), SceneryMotion.Mow(way, groundY, station = true)))
+            items.add(SceneryItem(SceneryKind.MOWER, SceneryShapes.mower(), SceneryMotion.Mow(way, groundY, station = false)))
 
             val terraces = scene.objects.filter { it.kind == "terrace" && it.hasGeometry && !it.bounds.isEmpty }
             fun area(o: SceneObject) = (o.bounds.max.x - o.bounds.min.x) * (o.bounds.max.z - o.bounds.min.z)
@@ -291,6 +301,10 @@ class Scenery(
         /** Where [item] is at [clockMs] of the house's clock. */
         fun placementAt(item: SceneryItem, clockMs: Long): SceneryPlacement = when (val m = item.motion) {
             is SceneryMotion.Still -> SceneryPlacement(m.x, m.y, m.z, m.yawDeg)
+            is SceneryMotion.Mow -> m.way.route.let { r ->
+                // Under the lawn until the lawn is known.
+                if (r == null) SceneryPlacement(0.0, m.y - 40, 0.0, 0.0) else if (m.station) r.dock.copy(y = m.y) else r.at(clockMs, m.y)
+            }
             is SceneryMotion.Sit -> SceneryPlacement(m.x, m.y, m.z, m.yawDeg, breathe = 1.0 + 0.025 * sin(2.0 * PI * clockMs / 3_200.0))
             is SceneryMotion.Walk -> {
                 val length = hypot(m.bx - m.ax, m.bz - m.az)
@@ -712,6 +726,29 @@ object SceneryShapes {
         },
     )
 
+    /** The robot that mows: a low shell with a dark bumper and two big wheels behind. Facing +z, a little larger than life. */
+    fun mower(): List<SceneryMesh> = listOf(
+        mesh(SceneryTone.SHELL) {
+            ball(0.0, 0.185, -0.02, 0.235, 0.105, 0.335, 16, 8)
+        },
+        mesh(SceneryTone.DARK) {
+            ball(0.0, 0.135, 0.0, 0.262, 0.085, 0.375, 16, 6)
+            for (s in listOf(-1.0, 1.0)) { ball(s * 0.245, 0.115, -0.17, 0.05, 0.115, 0.115, 12, 8); ball(s * 0.14, 0.05, 0.24, 0.03, 0.05, 0.05, 8, 5) }
+            ball(0.0, 0.268, -0.08, 0.085, 0.032, 0.115, 12, 5)
+        },
+        mesh(SceneryTone.SHIRT) { ball(0.0, 0.29, -0.10, 0.026, 0.018, 0.026, 8, 5) },
+    )
+
+    /** Its station: a plate to drive onto and a low head with the contacts. Looks along +z, out onto the lawn. */
+    fun dock(): List<SceneryMesh> = listOf(
+        mesh(SceneryTone.DARK) {
+            box(-0.27, 0.0, -0.34, 0.27, 0.030, 0.46)
+            box(-0.17, 0.03, -0.44, 0.17, 0.36, -0.32)
+            for (s in listOf(-1.0, 1.0)) box(s * 0.10 - 0.02, 0.10, -0.33, s * 0.10 + 0.02, 0.13, -0.27)
+        },
+        mesh(SceneryTone.SHELL) { box(-0.21, 0.34, -0.49, 0.21, 0.40, -0.25) },
+    )
+
     /** The cat, sitting: a pear of a body, a round head with two pointed ears, a tail laid round, two dark eyes. Facing +z. */
     fun cat(): List<SceneryMesh> = listOf(
         mesh(SceneryTone.CAT) {
@@ -750,6 +787,7 @@ object SceneryPalette {
         SceneryTone.TROUSERS to 0x3f5f8f,
         SceneryTone.DOG to 0xc98a45,
         SceneryTone.CAT to 0x8f8f98,
+        SceneryTone.SHELL to 0xe6e3da,
         SceneryTone.DARK to 0x2a2330,
     )
 

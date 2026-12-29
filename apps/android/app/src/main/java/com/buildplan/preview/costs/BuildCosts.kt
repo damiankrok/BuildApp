@@ -36,8 +36,8 @@ internal object BuildCosts {
         return when (cost.categoryKey) {
             "formalities_design" -> BuildEvidence.NONE
             "site_garden" -> garden(name)
-            "site_utilities" -> BuildEvidence(BuildPhase.SITE)
-            "groundworks_foundations" -> BuildEvidence(groundworks(name))
+            "site_utilities" -> BuildEvidence(BuildPhase.SITE, levelled = name.levels)
+            "groundworks_foundations" -> BuildEvidence(groundworks(name), levelled = name.levels)
             "walls" -> BuildEvidence(if (name.has("fundament")) BuildPhase.FOUNDATION_WALLS else if (name.has("poddasz", "pietr", "szczyt", "kolank") || upstairs(cost, choices)) BuildPhase.UPPER_WALLS else BuildPhase.WALLS)
             "floor_slab" -> BuildEvidence(if (name.has("dach", "poddasz", "skos", "stropodach", "strych")) BuildPhase.ROOF_SLAB else BuildPhase.FLOOR_SLAB)
             "roof" -> BuildEvidence(BuildPhase.ROOF)
@@ -53,8 +53,9 @@ internal object BuildCosts {
             "insulation_facade" -> facade(name)
             "painting" -> if (name.outside) facade(name) else inside(cost, choices, RoomFinish.PAINT)
             "flooring", "bathroom_fixtures", "kitchen_fitted_furniture" -> inside(cost, choices, RoomFinish.PAINT)
+            // Bought with tools or under a category of one's own, a robot that mows still mows.
             // The garage's fittings, tools, transport and the owner's own categories: only the stage chosen for them speaks.
-            else -> cost.stage?.let { stageOf(it, cost, choices) } ?: BuildEvidence.NONE
+            else -> if (name.has("robot") && name.has("kos", "traw", "ogrod")) BuildEvidence(lawn = true, mower = true) else cost.stage?.let { stageOf(it, cost, choices) } ?: BuildEvidence.NONE
         }
     }
 
@@ -88,7 +89,7 @@ internal object BuildCosts {
             slab != null -> BuildPhase.BASE_SLAB
             wall != null -> BuildPhase.FOUNDATION_WALLS
             strip != null -> BuildPhase.FOOTINGS
-            name.has("niwelacj", "geode", "tyczen", "wytyczen", "ogrodz") -> BuildPhase.SITE
+            name.has("niwelacj", "wyrown", "rownani", "geode", "tyczen", "wytyczen", "ogrodz") -> BuildPhase.SITE
             else -> BuildPhase.BASE_SLAB
         }
     }
@@ -125,7 +126,9 @@ internal object BuildCosts {
 
     private fun garden(name: Words): BuildEvidence = when {
         name.has("zakup", "kupn", "nabyci") && name.has("dzialk", "grunt", "parcel") -> BuildEvidence.NONE
-        name.has("niwelacj", "humus") || name.has("przygotowan") && name.has("teren") -> BuildEvidence(BuildPhase.SITE)
+        name.has("niwelacj", "humus", "wyrown", "rownani") || name.has("przygotowan") && name.has("teren") -> BuildEvidence(BuildPhase.SITE, levelled = true)
+        // The machine comes to a lawn (1433).
+        name.has("robot", "kosiark", "automower", "mammotion", "landroid") -> BuildEvidence(lawn = true, mower = name.has("robot", "automower", "mammotion", "landroid", "automat"))
         name.has("taras", "trawn", "traw", "ogrod", "rosl", "drzew", "krzew", "nasadz", "sadzon") && !name.has("ogrodz") -> BuildEvidence(lawn = true)
         name.has("ogrodz", "plot", "furtk", "bram", "siatk", "slupk", "przesl") -> BuildEvidence(fence = true)
         // Paving is laid before the garden: the earth stays.
@@ -138,6 +141,8 @@ internal object BuildCosts {
         private val folded = CostCatalog.fold(text)
         private val at = Regex("""[\p{L}\p{N}]+""").findAll(folded).toList()
         val outside get() = has("zewn", "elewac", "fasad")
+        /** The plot is made even. */
+        val levels get() = has("niwelacj", "wyrown", "rownani", "humus")
 
         fun has(vararg stems: String) = first(*stems) != null
 

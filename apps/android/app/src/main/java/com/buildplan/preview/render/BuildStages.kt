@@ -139,7 +139,7 @@ internal class BuildStages(private val engine: Engine, private val scene: Scene,
 
     private inner class LaidWall(wall: WallBricks.Wall) {
         val id = wall.id
-        val instance = instance(StagePlan.Kind.WALL.code, wall.frame, 0.0, bricks ?: load("materials/bricks.filamat").also { bricks = it })
+        val instance = instance(StagePlan.Kind.WALL.code, wall.frame, 0.0, blocks())
         private val entity = EntityManager.get().create()
         private val vertices = VertexBuffer.Builder().vertexCount(wall.vertexCount).bufferCount(1)
             .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, WallBricks.Wall.STRIDE)
@@ -176,18 +176,32 @@ internal class BuildStages(private val engine: Engine, private val scene: Scene,
         }
     }
 
-    private class Laid(val of: WallBricks, val walls: List<LaidWall>)
+    private class Laid(val of: WallBricks, val walls: ArrayList<LaidWall> = ArrayList())
     private var laid: Laid? = null
     private var stylized = FloatArray(4)
 
     /** Draw each wall of [now] as far as it is laid, and none of the others. The blocks go to the card the first time a house is built. */
     fun lay(bricks: WallBricks, now: Map<String, Float>) {
         if (now.isEmpty() && laid == null) return
-        val made = laid?.takeIf { it.of === bricks } ?: run {
-            laid?.let { old -> for (w in old.walls) w.destroy() }
-            Laid(bricks, bricks.walls.map(::LaidWall)).also { laid = it }
-        }
+        val made = laidOf(bricks)
+        while (made.walls.size < bricks.walls.size) made.walls += LaidWall(bricks.walls[made.walls.size])
         for (w in made.walls) w.place(now[w.id])
+    }
+
+    private fun laidOf(bricks: WallBricks) = laid?.takeIf { it.of === bricks } ?: run {
+        laid?.let { old -> for (w in old.walls) w.destroy() }
+        Laid(bricks).also { laid = it }
+    }
+
+    /** What stands and moves only while a house is being built: loaded now, so that it can be made ready before the building begins. */
+    fun loadAhead() { masonry(); blocks(); soil(); lid() }
+
+    /** Put one more thing the building of this house will need on the card. True while there is more. */
+    fun prepare(parts: ScenePartsOf): Boolean {
+        val made = laidOf(parts.bricks)
+        if (made.walls.size < parts.bricks.walls.size) { made.walls += LaidWall(parts.bricks.walls[made.walls.size]); return true }
+        if (falsework.size < parts.floors.size) { falsework += Falsework(parts.floors[falsework.size]); return true }
+        return false
     }
 
     private fun bind(model: ScenePartsOf, map: FinishMap?): List<Bound> = model.scene.objects.flatMap { obj ->
@@ -204,6 +218,11 @@ internal class BuildStages(private val engine: Engine, private val scene: Scene,
             })
         }
     }
+
+    /** What comes in single pieces, each flying to its place at its own moment (`BuildSite.Mesh.moments`). */
+    private fun piecewise(kind: Float, foot: Double): MaterialInstance = instance(kind, null, foot, blocks()).also { it.setParameter("wall", 0f, 0f, 0f, 0f) }
+
+    private fun blocks() = bricks ?: load("materials/bricks.filamat").also { bricks = it }
 
     /** A surface of the masonry material: on a wall in the wall's own measure, else with its courses from [foot] up. */
     private fun instance(kind: Float, frame: WallFrame?, foot: Double, of: Material = masonry()): MaterialInstance = of.createInstance().also { m ->
@@ -240,11 +259,11 @@ internal class BuildStages(private val engine: Engine, private val scene: Scene,
     // -----------------------------------------------------------------------
 
     private inner class Falsework(val of: FloorCast) {
-        private val metal = instance(STEEL, null, of.foot)
-        private val wood = instance(TIMBER, null, of.foot)
-        private val props = of.props?.let { Piece(it, metal, NORMAL, casts = true) }
-        private val boards = of.boards?.let { Piece(it, wood, NORMAL, casts = true) }
-        private val steel = of.steel?.let { Piece(it, metal, NORMAL, casts = true) }
+        // Each kind is put together by its own clock.
+        private val works = listOf(STEEL, TIMBER, STEEL).map { piecewise(it, of.foot) }
+        private val props = of.props?.let { Piece(it, works[0], NORMAL, casts = true) }
+        private val boards = of.boards?.let { Piece(it, works[1], NORMAL, casts = true) }
+        private val steel = of.steel?.let { Piece(it, works[2], NORMAL, casts = true) }
         private val concrete = instance(StagePlan.Kind.CAST.code, null, of.foot)
         private val overhead = instance(StagePlan.Kind.CAST.code, null, of.foot)
         private val upper = of.upper?.let { Piece(it, concrete, NORMAL, casts = true) }
@@ -265,14 +284,13 @@ internal class BuildStages(private val engine: Engine, private val scene: Scene,
             }
 
             props?.place(now != null && now.props > 0f, now?.props ?: 0f, of.foot)
-            // The boards are lifted onto the props whole; the steel is laid out from the boards up.
             boards?.place(now != null && now.boards > 0f, now?.boards ?: 0f, of.underside)
             steel?.place(now != null && now.steel > 0f, now?.steel ?: 0f, of.underside)
         }
 
         fun destroy() {
             for (p in listOfNotNull(props, boards, steel, upper, under)) p.destroy()
-            for (i in listOf(metal, wood, concrete, overhead)) engine.destroyMaterialInstance(i)
+            for (i in works + concrete + overhead) engine.destroyMaterialInstance(i)
         }
     }
 
@@ -281,7 +299,7 @@ internal class BuildStages(private val engine: Engine, private val scene: Scene,
     /** Draw the works under and in each floor of [now], and none of the others'. */
     fun cast(floors: List<FloorCast>, now: Map<String, FloorCast.Frame>) {
         if (now.isEmpty() && falsework.isEmpty()) return
-        if (falsework.isEmpty()) falsework = floors.map(::Falsework)
+        while (falsework.size < floors.size) falsework += Falsework(floors[falsework.size])
         for (f in falsework) f.place(now[f.of.id])
     }
 
@@ -296,24 +314,33 @@ internal class BuildStages(private val engine: Engine, private val scene: Scene,
             .attribute(VertexBuffer.VertexAttribute.TANGENTS, 0, VertexBuffer.AttributeType.SHORT4, 12, BuildSite.Mesh.STRIDE)
             .normalized(VertexBuffer.VertexAttribute.TANGENTS)
             .attribute(VertexBuffer.VertexAttribute.COLOR, 0, VertexBuffer.AttributeType.UBYTE4, 20, BuildSite.Mesh.STRIDE)
-            .normalized(VertexBuffer.VertexAttribute.COLOR).build(engine)
+            .normalized(VertexBuffer.VertexAttribute.COLOR)
+            .also { if (mesh.moments != null) it.bufferCount(2).attribute(VertexBuffer.VertexAttribute.CUSTOM0, 1, VertexBuffer.AttributeType.FLOAT4, 0, 16) }.build(engine)
+        /** How long its pieces take to be set; 0 for what is one piece. */
+        private val seconds = mesh.seconds
         private val indices = IndexBuffer.Builder().indexCount(mesh.indexCount).bufferType(IndexBuffer.Builder.IndexType.UINT).build(engine)
         private var shown = false
         private var height = -1f
 
         init {
             vertices.setBufferAt(engine, 0, mesh.vertices.duplicate())
+            mesh.moments?.let { vertices.setBufferAt(engine, 1, it.duplicate()) }
             indices.setBuffer(engine, mesh.triangles.duplicate())
-            RenderableManager.Builder(1).boundingBox(ModelEntities.boxOf(mesh.bounds)).culling(true).priority(priority)
+            // Pieces come down from above.
+            val room = if (mesh.moments == null) mesh.bounds else com.buildplan.preview.math.Bounds(mesh.bounds.min, mesh.bounds.max + com.buildplan.preview.math.Vec3(0.0, 1.4, 0.0))
+            RenderableManager.Builder(1).boundingBox(ModelEntities.boxOf(room)).culling(true).priority(priority)
                 .lightChannel(1, true).castShadows(casts).receiveShadows(true)
                 .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vertices, indices, 0, mesh.indexCount)
                 .material(0, instance).build(engine, entity)
             engine.transformManager.create(entity)
         }
 
-        /** Drawn at [scale] of its height from [foot] up (or down), or not at all. */
+        /** Drawn at [scale] of its height from [foot] up (or down), or not at all; of single pieces, that share of them is set. */
         fun place(want: Boolean, scale: Float, foot: Double) {
-            if (want && height != scale) {
+            if (want && height != scale && seconds > 0f) {
+                height = scale
+                instance.setParameter("laid", scale * seconds)
+            } else if (want && height != scale) {
                 height = scale
                 val s = scale.coerceAtLeast(0.002f)
                 matrix[5] = s
@@ -341,23 +368,24 @@ internal class BuildStages(private val engine: Engine, private val scene: Scene,
         private val earth = soil().createInstance()
         private val face = soil().createInstance()
         private val strips = instance(StagePlan.Kind.CONCRETE.code, null, of.floorY)
-        private val stems = instance(StagePlan.Kind.CONCRETE.code, null, of.footingTop)
-        private val steel = instance(STEEL, null, of.floorY)
-        private val timber = instance(TIMBER, null, of.footingTop)
-        private val lid = (lidMaterial ?: load("materials/mouth.filamat").also { lidMaterial = it }).createInstance()
+        private val steel = piecewise(STEEL, of.floorY)
+        private val timber = piecewise(TIMBER, of.floorY)
+        private val hard = piecewise(HARD, of.floorY)
+        private val lid = lid().createInstance()
         val soils = listOf(earth, face)
-        val works = listOf(strips, stems, steel, timber)
+        val works = listOf(strips, steel, timber, hard)
         val ground = Piece(of.ground, earth, NORMAL, casts = false)
         val heap = of.heap?.let { Piece(it, earth, NORMAL, casts = true) }
+        val rough = of.rough?.let { Piece(it, earth, NORMAL, casts = true) }
         // The pit and what is in it first, then the lid that keeps everything else out (`BuildSite.mouth`).
         val pit = of.pit?.let { Piece(it, face, FIRST, casts = true) }
         val cages = of.cages?.let { Piece(it, steel, FIRST, casts = true) }
         val footings = of.footings?.let { Piece(it, strips, FIRST, casts = true) }
         val shutters = of.shutters?.let { Piece(it, timber, FIRST, casts = true) }
-        val foundation = of.foundation?.let { Piece(it, stems, FIRST, casts = true) }
+        val insulation = of.insulation?.let { Piece(it, hard, FIRST, casts = true) }
         val mouth = of.mouth?.let { Piece(it, lid, SECOND, casts = false) }
         val slab = of.slab?.let { Piece(it, strips, NORMAL, casts = true) }
-        val all = listOfNotNull(ground, heap, pit, cages, footings, shutters, foundation, mouth, slab)
+        val all = listOfNotNull(ground, rough, heap, pit, cages, footings, shutters, insulation, mouth, slab)
 
         init {
             // Seen from the light the near wall of the pit turns its back: it has to shade the floor all the same.
@@ -378,6 +406,7 @@ internal class BuildStages(private val engine: Engine, private val scene: Scene,
         }
     }
 
+    private fun lid() = lidMaterial ?: load("materials/mouth.filamat").also { lidMaterial = it }
     private fun soil() = soil ?: load("materials/soil.filamat").also { soil = it }
 
     private var pieces: Pieces? = null
@@ -437,14 +466,14 @@ internal class BuildStages(private val engine: Engine, private val scene: Scene,
         val depth = now.dug
         val inPit = pit || warm && onGround
         made.ground.place(ground, 1f, 0.0)
+        made.rough?.place(ground && (warm || now.rough > 0f), if (warm) 0f else now.rough.let { it * it * (3 - 2 * it) }, site.groundY)
         made.pit?.place(inPit, depth, site.groundY)
         made.mouth?.place(pit && onGround, depth, site.groundY)
         made.heap?.place(pit && onGround, depth, site.groundY)
-        // The cages are set down whole and the boards put up: neither is poured.
         made.cages?.place(inPit && (warm || now.cages > 0f), if (warm) 0f else now.cages, site.floorY)
-        made.shutters?.place(inPit && (warm || now.shutters > 0f), if (warm) 0f else now.shutters, site.footingTop)
+        made.shutters?.place(inPit && (warm || now.shutters > 0f), if (warm) 0f else now.shutters, site.floorY)
         made.footings?.place(inPit && (warm || now.strips > 0f), if (warm) 0f else now.strips, site.floorY)
-        made.foundation?.place(inPit && (warm || now.stems > 0f), if (warm) 0f else now.stems, site.footingTop)
+        made.insulation?.place(inPit && (warm || now.insulation > 0f), if (warm) 0f else now.insulation, site.floorY)
         made.slab?.place(slab, 1f, 0.0)
         return true
     }
@@ -510,6 +539,7 @@ internal class BuildStages(private val engine: Engine, private val scene: Scene,
         /** Codes of `masonry.mat` for what stands only while the foundations are made. */
         private const val TIMBER = 5f
         private const val STEEL = 6f
+        private const val HARD = 7f
 
         private const val GROUND = 1
         private const val PIT = 2

@@ -71,10 +71,23 @@ class FloatingIslandTest {
                 assertTrue(f.path[n * 3 - 2] < level)
                 IslandChecks.fallsClear(f, plot)
             }
-            val sheets = FloatingIsland.sheets(made)
-            assertTrue(sheets.triangleCount < 6000 && sheets.vertexCount < 65536)
-            assertTrue(sheets.positions.all { it.isFinite() } && sheets.colours.all { it.isFinite() })
+            poured(made.water!!)
         }
+    }
+
+    /** What the card is given: finite, light enough, folded rather than flat, and with something in the air round it. */
+    private fun poured(m: Cascades.Mesh) {
+        assertTrue("${m.waterCount / 3}", m.waterCount / 3 in 1_500..32_000)
+        assertTrue("${m.sprayCount / 6} cards", m.sprayCount / 6 in 40..900)
+        for ((b, n) in listOf(m.water to m.waterVertices, m.spray to m.sprayVertices)) { val f = b.duplicate().order(java.nio.ByteOrder.nativeOrder()).apply { rewind() }.asFloatBuffer(); assertEquals(n * 9, f.remaining()); for (i in 0 until f.remaining()) assertTrue(f[i].isFinite()) }
+        val f = m.water.duplicate().order(java.nio.ByteOrder.nativeOrder()).apply { rewind() }.asFloatBuffer()
+        var struck = 0
+        for (v in 0 until m.waterVertices) {
+            assertTrue(f[v * 9 + 3] in -1f..1f); assertTrue(f[v * 9 + 4] >= 0f); assertTrue(f[v * 9 + 5] in 0f..1f); assertTrue(f[v * 9 + 8] in 0f..1.001f)
+            if (f[v * 9 + 8] > 0.6f && f[v * 9 + 5] > 0.02f) struck++
+        }
+        println("water ${m.waterCount / 3} spray ${m.sprayCount / 6} struck $struck of ${m.waterVertices}")
+        assertTrue("it breaks on the rock: $struck", struck > 5)
     }
 
     @Test fun houseAndGardenAreIndependentAndPostLightExpandsWithoutNewGeometry() {

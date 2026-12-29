@@ -43,10 +43,11 @@ printf '%-14s %8s bytes\n' "pieces.filamat" "$(stat -c%s "$out/pieces.filamat")"
 # Plot fittings share one placement clock. Only these batches carry the anchor offset and delay.
 "$matc" --api opengl --platform mobile --feature-level 1 --optimize-size -TNAME=garden -TREQUIRES="tangents, custom0" -DGARDEN -o "$out/garden.filamat" "$src/technical.mat"
 printf '%-14s %8s bytes\n' "garden.filamat" "$(stat -c%s "$out/garden.filamat")"
-# The ground (1418): bare earth, and once more as the lawn; the grass near the eye, drawn many times from one bunch, and the uncut grass in its place.
-for kind in "soil tangents,color soil" "lawn tangents soil -DLAWN" "blades tangents,uv0 blades" "fringe tangents,uv0,custom0 blades -DFRINGE"; do
+# The ground (1418): bare earth, and once more as the lawn; the grass near the eye, drawn many times from one bunch, the uncut grass in its place, and the lawn that stands (1433).
+for kind in "soil tangents,color soil" "lawn tangents soil -DLAWN" "blades tangents,uv0 blades" "fringe tangents,uv0,custom0 blades -DFRINGE" "meadow tangents,uv0,custom0 blades -DMEADOW"; do
   read -r name needs from define <<< "$kind"
-  "$matc" --api opengl --platform mobile --feature-level 1 --optimize-size -TNAME="$name" -TREQUIRES="$needs" -TINSTANCED="instanced : $([[ "$name" == blades ]] && echo true || echo false)," $define -o "$out/$name.filamat" "$src/$from.mat"
+  "$matc" --api opengl --platform mobile --feature-level 1 --optimize-size -TNAME="$name" -TREQUIRES="$needs" -TINSTANCED="instanced : $([[ "$name" == blades || "$name" == meadow ]] && echo true || echo false),"\
+    -TEXTRA="$([[ "$name" == meadow ]] && echo "{ type : sampler2d, name : mown, stages : [ vertex ] }," || echo "{ type : float, name : spare },")" $define -o "$out/$name.filamat" "$src/$from.mat"
   printf '%-14s %8s bytes\n' "$name.filamat" "$(stat -c%s "$out/$name.filamat")"
 done
 # The house being built, once more as the single blocks its walls are laid of (1424): `masonry` with a block's own data per vertex.

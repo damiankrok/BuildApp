@@ -1,5 +1,6 @@
 package com.buildplan.preview.edit
 
+import com.buildplan.preview.scene.BundleVec3
 import com.buildplan.preview.scene.ModelScene
 import kotlinx.coroutines.flow.StateFlow
 
@@ -55,7 +56,8 @@ interface HouseEditor {
     /** Let go of the engine. What was edited stays: it is written after every edit. */
     fun close()
 
-    suspend fun inspect(target: String): EditSheet?
+    /** [at]: where on it, in the model's frame; of a thing made of parts the answer is then the part there. */
+    suspend fun inspect(target: String, at: BundleVec3? = null): EditSheet?
 
     companion object {
         /** For [preview]: the whole house as it stands, no storey open. */

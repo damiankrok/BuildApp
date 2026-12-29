@@ -11,6 +11,9 @@
     <uses-permission android:name="android.permission.INTERNET" />
 
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- Reminders of inspections and warranties (1433): asked for when the first date is set, and kept through a restart. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-feature android:name="android.hardware.location" android:required="false" />
 
     <uses-feature android:glEsVersion="0x00030000" android:required="true" />
@@ -85,6 +88,12 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/diagnostics_paths" />
         </provider>
+
+        <!-- Looks a few times a day whether an inspection is due. Only the system can start it. -->
+        <service
+            android:name=".care.CareJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <!--
           Photos under the plaster (1418): the phone's own camera app takes the

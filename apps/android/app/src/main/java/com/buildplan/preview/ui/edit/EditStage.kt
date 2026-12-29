@@ -131,7 +131,7 @@ internal fun EditStage(model: PreviewViewModel, scene: ModelScene, edit: HouseEd
     val most = stringResource(R.string.house_edit_most)
     val measurer = rememberTextMeasurer(cacheSize = 4)
     val number = remember(measurer, labels, guides, least, most) { LiveNumber(measurer, labels, guides, least, most) }
-    val numbers = remember(session.sheet, session.local, session.mode, measurer) { HouseNumbers(measurer, session) }
+    val numbers = remember(session.sheet, session.local, session.mode, labels, measurer) { HouseNumbers(measurer, session, labels) }
     val tagStyle = MaterialTheme.typography.labelLarge.copy(color = Color.White)
     val small = MaterialTheme.typography.labelMedium.copy(color = Color.White.copy(alpha = 0.82f))
     val path = remember { Path() }
@@ -285,12 +285,14 @@ private class LiveNumber(
 }
 
 /** The numbers that stand on the house while nothing is pulled: beside each handle, and on the tapes to the walls about it. */
-private class HouseNumbers(private val measurer: TextMeasurer, private val session: EditSession) {
+private class HouseNumbers(private val measurer: TextMeasurer, private val session: EditSession, private val labels: Map<String, String>) {
     private val sheet = session.sheet
     private val tapes = sheet?.params.orEmpty().filter { TagRule.isDistance(it.key) }.mapNotNull(Tape::of)
     private val ways = session.gizmo.associateWith { g -> TagRule.ways(g.kind, session.waysOf(g.handle), tapes.isNotEmpty()) }
     private val centre: Vec3? = session.middle
     private val texts = HashMap<String, TextLayoutResult>()
+
+    private companion object { const val NAMED_MOST = 4 }
 
     private fun text(words: String, style: TextStyle): TextLayoutResult {
         if (texts.size > 80) texts.clear()
@@ -353,8 +355,11 @@ private class HouseNumbers(private val measurer: TextMeasurer, private val sessi
             val a = stage.arm(g.handle.key)?.takeIf { it.seen } ?: continue
             if (g.handle.key == riding) continue
             for (w in own) {
-                val words = text(session.reading(w.param, session.now(w.param)).said, style)
-                val box = TagRule.place(a.tipAt, a.out, boxOf(words), clear, window) { taken(stage, it) } ?: continue
+                val said = session.reading(w.param, session.now(w.param)).said
+                // A few arms say in words what they do; where there is no room for that, the number by itself.
+                val named = labels[w.param]?.takeIf { ways.size <= NAMED_MOST }?.let { text("$it $said", style) }
+                fun DrawScope.placed(t: TextLayoutResult) = TagRule.place(a.tipAt, a.out, boxOf(t), clear, window) { taken(stage, it) }?.let { it to t }
+                val (box, words) = named?.let { placed(it) } ?: placed(text(said, style)) ?: continue
                 tag(box, words, alpha)
                 stage.tags += Tag(box, w.param, g.handle.key)
             }

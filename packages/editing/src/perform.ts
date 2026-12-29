@@ -6,11 +6,13 @@ import { allObjectIds, findObject, type CanonicalBuildingModel, type Evidence } 
 import { checked } from './check.js'
 import type { EditResult, KindEditor } from './editor.js'
 import { withSerial } from './ids.js'
-import { faceOf, objectOf } from './faces.js'
+import { FACE, faceOf, objectOf } from './faces.js'
 import type { Edit } from './protocol.js'
+import { reachesFollowed } from './frame-parts.js'
 import { rejoined } from './joints.js'
 import { floorsClosed } from './rooms.js'
 import { ADDITIONS, EDITORS } from './registry.js'
+import { screensFollowed } from './screens.js'
 
 export const refuse = (code: string, target?: string, limit?: number): EditResult => ({ ok: false, refusal: { code, ...(target !== undefined ? { target } : {}), ...(limit !== undefined ? { limit } : {}) } })
 
@@ -71,7 +73,7 @@ export function performEdit(model: CanonicalBuildingModel, edit: Edit, serial: n
   const done = withSerial(serial, () => run(model, edit))
   if (!done.ok) return done
   // a post joined to what changed is joined to it as it is now, where that can stand
-  const met = withSerial(serial, () => rejoined(model, done.model))
+  const met = withSerial(serial, () => screensFollowed(model, reachesFollowed(rejoined(model, done.model))))
   const made = met !== done.model && checked(model, { ...done, model: met }).ok ? { ...done, model: met } : done
   const closed = floorsClosed(model, made.model)
   // a floor that cannot be drawn is no reason to refuse the edit
@@ -81,7 +83,7 @@ export function performEdit(model: CanonicalBuildingModel, edit: Edit, serial: n
   if (!sound.ok) return sound
   const had = new Set(allObjectIds(model))
   const created = allObjectIds(result.model).filter((id) => !had.has(id))
-  const own = edit.type === 'ADD' || edit.type === 'DUPLICATE' ? created : edit.type === 'REMOVE' ? [] : [...(edit.target === objectOf(edit.target) ? [edit.target] : (faceOf(model, objectOf(edit.target))?.walls ?? []).map((w) => w.id)), ...created]
+  const own = edit.type === 'ADD' || edit.type === 'DUPLICATE' ? created : edit.type === 'REMOVE' ? [] : [...(edit.target.startsWith(FACE) ? (faceOf(model, objectOf(edit.target))?.walls ?? []).map((w) => w.id) : [objectOf(edit.target)]), ...created]
   return { ...result, model: confirmedByOwner(withoutSpareMaterials(result.model), own) }
 }
 

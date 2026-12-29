@@ -303,13 +303,14 @@ describe('the Android viewer is a viewer, not a second compiler', () => {
     expect(filesUnder(APP_MAIN, /\.(html|jsx?|tsx?)$/), 'no web bundle may ship inside the APK').toEqual([])
   })
 
-  it('requests exactly one permission, INTERNET, and allows no cleartext', () => {
-    // BUILDAPP-03Y1 adds the network for the Analyzer and nothing else: no
-    // storage (downloads live in the app's private files), no location, camera,
+  it('requests the network, a rough place for the weather, and its reminders; allows no cleartext', () => {
+    // BUILDAPP-03Y1 adds the network for the Analyzer: no storage
+    // (downloads live in the app's private files), no camera,
     // microphone or network state. The bundled scenes still open offline.
     const manifest = readFileSync(resolve(APP_MAIN, 'AndroidManifest.xml'), 'utf8')
     const permissions = [...manifest.matchAll(/<uses-permission[^>]*android:name="([^"]+)"/g)].map((m) => m[1])
-    expect(permissions).toEqual(['android.permission.INTERNET'])
+    // Later: the nearest weather station (1416, asked for, optional), and reminders of inspections (1433, asked for).
+    expect(permissions).toEqual(['INTERNET', 'ACCESS_COARSE_LOCATION', 'POST_NOTIFICATIONS', 'RECEIVE_BOOT_COMPLETED'].map((p) => `android.permission.${p}`))
     expect(manifest).not.toMatch(/<uses-permission-sdk-23|<permission\b/)
     expect(manifest).not.toMatch(/usesCleartextTraffic/)
     expect(manifest).not.toMatch(/networkSecurityConfig/)

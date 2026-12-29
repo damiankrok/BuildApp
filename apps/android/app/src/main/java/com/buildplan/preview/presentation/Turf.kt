@@ -93,6 +93,58 @@ internal object Turf {
         out.build()
     }
 
+    /** Blades to the square metre of the lawn itself, seen from near. */
+    const val METRE_BLADES = 84
+    /** Indices of one of them. */
+    const val METRE_BLADE_INDICES = 9
+
+    /**
+     * A square metre of the lawn (`blades.mat`, MEADOW), its blades spread so that the first few of them are spread as
+     * evenly as all: from afar only those are drawn. Position: the side, nothing, the number; the root in the metre.
+     */
+    val metre: Blades by lazy {
+        val out = ByteBuffer.allocateDirect(METRE_BLADES * 5 * stride(true)).order(ByteOrder.nativeOrder())
+        val order = ByteBuffer.allocateDirect(METRE_BLADES * METRE_BLADE_INDICES * 4).order(ByteOrder.nativeOrder())
+        val up = TangentFrames.fromNormal(Vec3.UP)
+        for (i in 0 until METRE_BLADES) {
+            val x = (0.5 + (i + 1) * 0.7548776662466927) % 1.0; val z = (0.5 + (i + 1) * 0.5698402909980532) % 1.0
+            for ((side, t) in listOf(-1f to 0f, 1f to 0f, -1f to 0.55f, 1f to 0.55f, 0f to 1f)) {
+                out.putFloat(side); out.putFloat(0f); out.putFloat((i + 0.5f) / METRE_BLADES)
+                for (q in up) out.putShort((q * 32767).toInt().toShort())
+                out.putShort((t * 65535).toInt().toShort()); out.putShort((h(i * 5 + 3) * 65535).toInt().toShort())
+                out.putFloat(x.toFloat()); out.putFloat(z.toFloat()); out.putFloat(0f)
+            }
+            for (v in intArrayOf(0, 1, 2, 1, 3, 2, 2, 3, 4)) order.putInt(i * 5 + v)
+        }
+        out.rewind(); order.rewind()
+        Blades(out, order, METRE_BLADES * 5, METRE_BLADES * METRE_BLADE_INDICES, true, floatArrayOf(0f, -2f, 0f), floatArrayOf(FIELD.toFloat(), 2f, FIELD.toFloat()))
+    }
+
+    /** The lawn is drawn in squares of this many metres. */
+    const val FIELD = 8
+
+    /** The share of the blades that stand [away] metres from the eye at the nearest: `keep` in the material. */
+    fun share(away: Double): Double = (1.0 - (away - 9.0) * 0.030).coerceIn(0.30, 1.0)
+
+    /** The corners (west, rear) of the squares of [map]'s plot that have any lawn in them. */
+    fun fields(map: GroundMap): List<Pair<Double, Double>> {
+        val wide = 1.0 / map.du; val deep = 1.0 / map.dv
+        val out = ArrayList<Pair<Double, Double>>()
+        var z = map.rear.toDouble()
+        while (z < map.rear + deep) {
+            var x = map.west.toDouble()
+            while (x < map.west + wide) {
+                if ((0 until FIELD * 2).any { k -> (0 until FIELD * 2).any { i ->
+                        val u = x + (i + 0.5) / 2; val w = z + (k + 0.5) / 2
+                        u < map.west + wide && w < map.rear + deep && map.at(u, w, 2) > 0.5f
+                    } }) out += x to z
+                x += FIELD
+            }
+            z += FIELD
+        }
+        return out
+    }
+
     /** The uncut grass of one plot: where [map] says a mower cannot reach. In the world's own frame. */
     fun fringe(map: GroundMap, groundY: Double, terrain: Terrain = Terrain.NONE): Blades {
         val out = Growing(true)

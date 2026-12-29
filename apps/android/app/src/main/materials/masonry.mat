@@ -9,7 +9,7 @@
 // from a small plan of the storey (`rooms`): the cell a hand's breadth in front of the face says which room it is in.
 //
 //   kind     = 0 a wall, 1 poured concrete, 3 the faces round an opening, 4 concrete cast out of doors, 5 boards of the
-//              shuttering, 6 reinforcing steel
+//              shuttering, 6 reinforcing steel, 7 hard boards of insulation in the ground
 //   wall     = where its middle line starts (x, z) and which way it runs
 //   size     = its length, the height of its foot, one course, its thickness
 //   bond     = which end the bond begins with, a block's length, how many of `gaps` are used, 1 for an outer wall
@@ -129,7 +129,8 @@ fragment {
         // Which finish: the look out of the face, a hand's breadth into the room (or the garden) it belongs to.
         float code = -1.0;
 #if defined(BRICKS)
-        code = 0.0;
+        // … and everything else that is put together of single pieces: shuttering, cages, insulation (`BuildSite.Mesh.moments`).
+        code = !site ? 0.0 : tool < 5.5 ? 8.0 : tool < 6.5 ? 9.0 : 10.0;
 #else
         if (kind < 0.5) {
             highp vec2 at = (p.xz + n.xz * 0.13 - materialParams.plan.xy) * materialParams.plan.zw;
@@ -273,6 +274,13 @@ fragment {
             base *= mix(0.62, 1.0, gap);
             slope = grainSlope * 0.05;
             rough = 0.85;
+        } else if (code > 9.5) {
+            // --- hard boards for the ground: a waffle pressed into their faces ------------------------------------------
+            vec2 cell = abs(fract(vec2(cap > 0.5 ? p.z : u, p.y) / 0.05) - 0.5);
+            float waffle = smoothstep(0.40, 0.46, max(cell.x, cell.y)) * (1.0 - smoothstep(0.008, 0.03, px)) * (1.0 - cap);
+            base = vec3(0.36, 0.50, 0.53) * (0.94 + 0.10 * grain.b) * (1.0 - 0.16 * waffle);
+            slope = grainSlope * 0.04;
+            rough = 0.8;
         } else if (code > 8.5) {
             // --- reinforcing steel: ribbed, with the first rust on it --------------------------------------------------
             base = mix(vec3(0.105, 0.092, 0.085), vec3(0.27, 0.125, 0.060), smoothstep(0.35, 0.75, grain.b)) ;

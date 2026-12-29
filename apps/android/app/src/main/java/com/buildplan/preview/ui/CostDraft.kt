@@ -95,12 +95,22 @@ class CostDraft(
     var quantityText: String by quantityField
     var unit by mutableStateOf(editing?.quantity?.unit)
     var note: String by noteField
-    var moreOpen by mutableStateOf(editing?.let { it.quantity != null || it.note != null } ?: false)
+    /** The pages of its receipt, by their files. A repeated bill has its own receipt, and its own warranty. */
+    var receipts by mutableStateOf(editing?.receipts ?: emptyList())
+    /** A whole number of years from the bill's day follows that day; a warranty to a day of its own does not. */
+    var warrantyYears: Int? by mutableStateOf(editing?.warrantyUntil?.let { end -> (1..WARRANTY_MOST).firstOrNull { editing.date.plusYears(it.toLong()) == end } })
+        private set
+    private var warrantyDay: LocalDate? by mutableStateOf(editing?.warrantyUntil?.takeIf { warrantyYears == null })
+    val warrantyUntil: LocalDate? get() = warrantyYears?.let { date.plusYears(it.toLong()) } ?: warrantyDay
+
+    fun warranty(years: Int?) { warrantyYears = years; warrantyDay = null }
+    fun warrantyTo(day: LocalDate) { warrantyYears = null; warrantyDay = day }
+    var moreOpen by mutableStateOf(editing?.let { it.quantity != null || it.note != null || it.receipts.isNotEmpty() || it.warrantyUntil != null } ?: false)
 
     // Capture once, including a target preselected by statistics or resolved from a legacy plan.
     // UI expansion, focus and explicit reselection of the same stage do not change the stored bill.
     private fun fields() = listOf(amountText, name, date, categoryKey, minor, targetKind, storeyKey,
-        shares, equalAmounts, type, stage, quantityText, unit, note)
+        shares, equalAmounts, type, stage, quantityText, unit, note, receipts, warrantyUntil)
     private val initial = fields()
     val hasChanges: Boolean get() = fields() != initial
 
@@ -258,6 +268,10 @@ class CostDraft(
             note = note.trim().take(Cost.MAX_NOTE).trim().ifEmpty { null },
             createdAtEpochMs = editing?.createdAtEpochMs ?: nowMs,
             updatedAtEpochMs = maxOf(nowMs, editing?.createdAtEpochMs ?: nowMs),
+            receipts = receipts,
+            warrantyUntil = warrantyUntil,
         )
     }
+
+    private companion object { const val WARRANTY_MOST = 30 }
 }

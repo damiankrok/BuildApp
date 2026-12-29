@@ -13,6 +13,8 @@ internal sealed interface Ink {
     class Shape(val at: FloatArray, val closed: Boolean, val fill: Int?, val line: Int?, val wide: Float = 0.5f, val dashed: Boolean = false) : Ink
     /** [y]: the foot of the letters. [turn]: degrees, clockwise about the place. */
     class Words(val x: Float, val y: Float, val text: String, val size: Float, val bold: Boolean = false, val ink: Int = BLACK, val align: Align = Align.LEFT, val turn: Float = 0f) : Ink
+    /** A photographed page, as if scanned. */
+    class Picture(val x: Float, val y: Float, val width: Float, val height: Float, val file: java.io.File) : Ink
     enum class Align { LEFT, MIDDLE, RIGHT }
     companion object { const val BLACK = 0xFF14181C.toInt() }
 }

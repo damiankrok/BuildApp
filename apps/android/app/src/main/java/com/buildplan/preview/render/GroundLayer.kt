@@ -4,6 +4,7 @@ import com.buildplan.preview.math.Vec3
 import com.buildplan.preview.presentation.Garden
 import com.buildplan.preview.presentation.GroundMap
 import com.buildplan.preview.presentation.GroundTextures
+import com.buildplan.preview.presentation.MowerRoute
 import com.buildplan.preview.presentation.PlantBed
 import com.buildplan.preview.presentation.SiteTextures
 import com.buildplan.preview.presentation.Turf
@@ -25,7 +26,8 @@ import kotlin.math.max
 /**
  * OWNER (1418): the ground of the plot. The pictures the lawn and the building site are painted from
  * (`presentation.GroundTextures`, once), the one of what happened to this plot (`presentation.GroundMap`, a garden),
- * and the grass that stands on the lawn (`presentation.Turf`): a field of tufts round the eye when it is near, and the
+ * and the grass that stands on the lawn (`presentation.Turf`): the lawn itself, blade by blade (OWNER, 1433), a field of
+ * tufts round the eye when it is near, and the
  * uncut grass at walls, posts and the brow. All of it is made off this thread; a settled frame writes nothing but the
  * wind's clock, and that only while there is a blade to see.
  */
@@ -34,6 +36,7 @@ internal class GroundLayer(private val engine: Engine, private val scene: Scene,
     val lawn: Material = load("materials/lawn.filamat")
     private val near: Material = load("materials/blades.filamat")
     private val edge: Material = load("materials/fringe.filamat")
+    private val whole: Material = load("materials/meadow.filamat")
 
     private val tiled = TextureSampler(TextureSampler.MinFilter.LINEAR_MIPMAP_LINEAR, TextureSampler.MagFilter.LINEAR, TextureSampler.WrapMode.REPEAT).also { it.anisotropy = 4f }
     private val plain = TextureSampler(TextureSampler.MinFilter.LINEAR, TextureSampler.MagFilter.LINEAR, TextureSampler.WrapMode.CLAMP_TO_EDGE)
@@ -49,14 +52,19 @@ internal class GroundLayer(private val engine: Engine, private val scene: Scene,
 
     private val nearPaint = near.createInstance()
     private val edgePaint = edge.createInstance()
+    private val wholePaint = whole.createInstance()
     /** What stands takes the light of the fence's posts and the wet as the lawn does. */
-    private val standing = listOf(nearPaint, edgePaint)
+    private val standing = listOf(nearPaint, edgePaint, wholePaint)
 
     private var garden: Garden? = null
     private var lots: GardenRenderer? = null
     private var painted: List<MaterialInstance> = emptyList()
     private var tufts: Stand? = null
     private var fringe: Stand? = null
+    private var meadow: Meadow? = null
+    /** How much of the meadow stands, and with how much of its detail (1 all, less on a warm phone). */
+    private var grass = -1f
+    var detail = 1.0
     private var round: Stand? = null
     private var makingRound: Later<Turf.Blades>? = null
     private var roundOf: PlantBed? = null
@@ -73,9 +81,10 @@ internal class GroundLayer(private val engine: Engine, private val scene: Scene,
     private var stand = -1f
 
     init {
-        near.setDefaultParameter("lie", even, plain)
-        for (m in listOf(lawn, near, edge)) { m.setDefaultParameter("land", none, plain); m.setDefaultParameter("facadeLight", none, plain) }
+        for (m in listOf(near, whole)) m.setDefaultParameter("lie", even, plain)
+        for (m in listOf(lawn, near, edge, whole)) { m.setDefaultParameter("land", none, plain); m.setDefaultParameter("facadeLight", none, plain) }
         lawn.setDefaultParameter("basin", none, plain)
+        lawn.setDefaultParameter("under", 0f, FADE_M, FAR_M)
         lawn.setDefaultParameter("earth", none, plain)
         lawn.setDefaultParameter("turf", none, plain)
         for (i in standing) forget(i)
@@ -87,6 +96,27 @@ internal class GroundLayer(private val engine: Engine, private val scene: Scene,
             it.setImage(engine, 0, Texture.PixelBufferDescriptor(pixels.duplicate(), Texture.Format.RGBA, Texture.Type.UBYTE))
             if (levels) it.generateMipmaps(engine)
         }
+
+    /** Where the mower has been: how high the grass stands again. */
+    private val mown = Texture.Builder().width(MowerRoute.CUT).height(MowerRoute.CUT).levels(1).sampler(Texture.Sampler.SAMPLER_2D).format(Texture.InternalFormat.R8).build(engine)
+    private val swath = Array(3) { ByteBuffer.allocateDirect(MowerRoute.CUT * MowerRoute.CUT) }
+    private var swathAt = 0
+    private var mownBy: MowerRoute? = null
+    private var mownMs = Long.MIN_VALUE
+
+    /** The mower is out at [clockMs] of the house's clock, or there is none (null). True when a frame is needed. */
+    fun mow(clockMs: Long?): Boolean {
+        val route = garden?.scenery?.mower?.route.takeIf { clockMs != null }
+        if (grass <= 0f || mownMs != Long.MIN_VALUE && route === mownBy && (route == null || (clockMs ?: 0L) - mownMs in 0 until MOW_MS)) return false
+        mownBy = route
+        mownMs = clockMs ?: 0L
+        val into = swath[swathAt++ % swath.size]
+        if (route == null) for (i in 0 until into.capacity()) into.put(i, -1) else route.cut(mownMs, into)
+        mown.setImage(engine, 0, Texture.PixelBufferDescriptor(into.duplicate().apply { rewind() }, Texture.Format.R, Texture.Type.UBYTE, 1))
+        return true
+    }
+
+    init { for (i in listOf(whole.defaultInstance, wholePaint)) i.setParameter("mown", mown, plain) }
 
     private fun heights(size: Int, metres: FloatArray): Texture = Texture.Builder().width(size).height(size).levels(1).sampler(Texture.Sampler.SAMPLER_2D)
         .format(Texture.InternalFormat.R16F).build(engine).also {
@@ -100,7 +130,7 @@ internal class GroundLayer(private val engine: Engine, private val scene: Scene,
 
     private fun forget(i: MaterialInstance) {
         i.setParameter("land", none, plain)
-        if (i === nearPaint) i.setParameter("lie", even, plain)
+        if (i !== edgePaint) i.setParameter("lie", even, plain)
         i.setParameter("facadeLight", none, plain)
         i.setParameter("postRadius", 0f)
         i.setParameter("reach", 0f, 0f, GONE_M, WHOLE_M)
@@ -121,7 +151,9 @@ internal class GroundLayer(private val engine: Engine, private val scene: Scene,
             land = map?.let { m -> ByteBuffer.allocateDirect(m.pixels.size).run { put(m.pixels); rewind(); texture(GroundMap.SIZE, this, false) } }
             val was = lie
             lie = map?.let { m -> heights(LIE, next.scenery.terrain.picture(m.west.toDouble(), m.rear.toDouble(), 1.0 / m.du, 1.0 / m.dv, LIE)) }
-            nearPaint.setParameter("lie", lie ?: even, plain)
+            for (i in standing) if (i !== edgePaint) i.setParameter("lie", lie ?: even, plain)
+            meadow?.destroy()
+            meadow = map?.let { Meadow(it, next.scenery.groundY) }
             was?.let(engine::destroyTexture)
             val bed = garden?.plants
             fringe?.destroy()
@@ -132,15 +164,16 @@ internal class GroundLayer(private val engine: Engine, private val scene: Scene,
         }
         if (lot !== lots) { lots = lot; lot?.light(standing) }
         val soil = earth ?: picture(GroundTextures.earth).also { earth = it }
-        val grass = turf ?: picture(GroundTextures.turf).also { turf = it }
+        val blades = turf ?: picture(GroundTextures.turf).also { turf = it }
         painted = listOfNotNull(lawns) + soils
         for (i in painted) {
             lay(i, map)
             i.setParameter("earth", soil, tiled)
-            i.setParameter("turf", grass, tiled)
+            i.setParameter("turf", blades, tiled)
         }
         old?.let(engine::destroyTexture)
         off = Float.MAX_VALUE
+        grass = -1f
         return true
     }
 
@@ -166,6 +199,7 @@ internal class GroundLayer(private val engine: Engine, private val scene: Scene,
         if (focus[0] == x && focus[1] == z && focus[2] == ax && focus[3] == az && height == eye.y.toFloat()) return
         focus[0] = x; focus[1] = z; focus[2] = ax; focus[3] = az; height = eye.y.toFloat()
         nearPaint.setParameter("focus", x, z, ax, az)
+        meadow?.look(eye)
         off = Float.MAX_VALUE
     }
 
@@ -200,6 +234,15 @@ internal class GroundLayer(private val engine: Engine, private val scene: Scene,
             edgePaint.setParameter("reach", bare, ground, GONE_M, WHOLE_M)
             changed = true
         }
+        val stands = want && off < FAR_M && bare > 0f
+        val much = if (stands) bare else 0f
+        if (much != grass) {
+            grass = much
+            wholePaint.setParameter("reach", much, ground, FAR_M, FADE_M)
+            // The painted lawn is what lies between the blades then: deeper, in their shade.
+            for (i in painted) if (i.material === lawn) i.setParameter("under", much, FADE_M, FAR_M)
+            changed = true
+        }
         if (close && tufts == null) tufts = Stand(Turf.tuft, nearPaint, Turf.NEAR_TUFTS)
         if (along) {
             val bed = lot?.plants
@@ -211,8 +254,8 @@ internal class GroundLayer(private val engine: Engine, private val scene: Scene,
             }
             makingRound?.get()?.let { made -> makingRound = null; round?.destroy(); round = Stand(made, edgePaint, 1); changed = true }
         }
-        changed = (tufts?.show(close) ?: false) or (fringe?.show(along) ?: false) or (round?.show(along) ?: false) or changed
-        if (!along) return changed
+        changed = (meadow?.show(stands) ?: false) or (tufts?.show(close) ?: false) or (fringe?.show(along) ?: false) or (round?.show(along) ?: false) or changed
+        if (!along && !stands) return changed
         if (wet != film) { film = wet; for (i in standing) i.setParameter("film", wet); changed = true }
         if (clockMs != null && clockMs != windMs || wind != windy) {
             windMs = clockMs ?: windMs; windy = wind
@@ -221,6 +264,69 @@ internal class GroundLayer(private val engine: Engine, private val scene: Scene,
             changed = true
         }
         return changed
+    }
+
+    /** The lawn blade by blade: one metre of them, laid out over the plot in squares the card can leave out when they are not in view. */
+    private inner class Meadow(map: GroundMap, private val groundY: Double) {
+        private inner class Field(val x: Double, val z: Double) {
+            val entity = EntityManager.get().create()
+            var blades = 0
+        }
+        private val made = Turf.metre
+        private val vertices: VertexBuffer
+        private val indices: IndexBuffer
+        private val fields = Turf.fields(map).map { (x, z) -> Field(x, z) }
+        private var shown = false
+
+        init {
+            val stride = Turf.stride(true)
+            vertices = VertexBuffer.Builder().vertexCount(made.vertexCount).bufferCount(1)
+                .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, stride)
+                .attribute(VertexBuffer.VertexAttribute.TANGENTS, 0, VertexBuffer.AttributeType.SHORT4, 12, stride).normalized(VertexBuffer.VertexAttribute.TANGENTS)
+                .attribute(VertexBuffer.VertexAttribute.UV0, 0, VertexBuffer.AttributeType.USHORT2, 20, stride).normalized(VertexBuffer.VertexAttribute.UV0)
+                .attribute(VertexBuffer.VertexAttribute.CUSTOM0, 0, VertexBuffer.AttributeType.FLOAT3, 24, stride).build(engine)
+            vertices.setBufferAt(engine, 0, made.vertices.duplicate())
+            indices = IndexBuffer.Builder().indexCount(made.indexCount).bufferType(IndexBuffer.Builder.IndexType.UINT).build(engine)
+            indices.setBuffer(engine, made.indices.duplicate())
+            val side = Turf.FIELD.toFloat()
+            for (f in fields) {
+                RenderableManager.Builder(1).lightChannel(1, true).castShadows(false).receiveShadows(true).culling(true).instances(Turf.FIELD * Turf.FIELD)
+                    .boundingBox(Box(side / 2, 0f, side / 2, side / 2 + 0.2f, 3f, side / 2 + 0.2f))
+                    .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vertices, indices, 0, made.indexCount)
+                    .material(0, wholePaint).build(engine, f.entity)
+                f.blades = Turf.METRE_BLADES
+                engine.transformManager.create(f.entity)
+                engine.transformManager.setTransform(engine.transformManager.getInstance(f.entity),
+                    floatArrayOf(1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 0f, f.x.toFloat(), groundY.toFloat(), f.z.toFloat(), 1f))
+            }
+        }
+
+        /** Each square as many blades as its nearest corner asks for. */
+        fun look(eye: Vec3) {
+            for (f in fields) {
+                val dx = max(max(f.x - eye.x, eye.x - f.x - Turf.FIELD), 0.0); val dz = max(max(f.z - eye.z, eye.z - f.z - Turf.FIELD), 0.0)
+                val away = hypot(hypot(dx, dz), max(0.0, eye.y - groundY - 1.0))
+                val n = kotlin.math.ceil(Turf.METRE_BLADES * Turf.share(away) * detail / 4).toInt() * 4
+                if (n == f.blades) continue
+                f.blades = n
+                val at = engine.renderableManager.getInstance(f.entity)
+                engine.renderableManager.setGeometryAt(at, 0, RenderableManager.PrimitiveType.TRIANGLES, vertices, indices, 0, n.coerceAtMost(Turf.METRE_BLADES) * Turf.METRE_BLADE_INDICES)
+            }
+        }
+
+        fun show(want: Boolean): Boolean {
+            if (want == shown) return false
+            shown = want
+            for (f in fields) if (want) scene.addEntity(f.entity) else scene.removeEntity(f.entity)
+            return fields.isNotEmpty()
+        }
+
+        fun destroy() {
+            show(false)
+            for (f in fields) { engine.renderableManager.destroy(f.entity); engine.transformManager.destroy(f.entity); EntityManager.get().destroy(f.entity) }
+            engine.destroyVertexBuffer(vertices)
+            engine.destroyIndexBuffer(indices)
+        }
     }
 
     /** One mesh of blades. The field round the eye has no place of its own, so nothing asks whether it is in view. */
@@ -271,6 +377,8 @@ internal class GroundLayer(private val engine: Engine, private val scene: Scene,
         for (i in standing) forget(i)
         fringe?.destroy(); round?.destroy()
         fringe = null; round = null
+        meadow?.destroy()
+        meadow = null
         makingRound?.drop()
         makingRound = null; roundOf = null
         tufts?.show(false)
@@ -279,7 +387,7 @@ internal class GroundLayer(private val engine: Engine, private val scene: Scene,
         land = null
         lie?.let(engine::destroyTexture)
         lie = null
-        reach = -1f; stand = -1f; film = -1f
+        reach = -1f; stand = -1f; film = -1f; grass = -1f
         off = Float.MAX_VALUE
     }
 
@@ -287,8 +395,8 @@ internal class GroundLayer(private val engine: Engine, private val scene: Scene,
         clear()
         tufts?.destroy()
         for (i in standing) engine.destroyMaterialInstance(i)
-        for (m in listOf(lawn, near, edge)) engine.destroyMaterial(m)
-        for (t in listOfNotNull(earth, turf, none, even)) engine.destroyTexture(t)
+        for (m in listOf(lawn, near, edge, whole)) engine.destroyMaterial(m)
+        for (t in listOfNotNull(earth, turf, none, even, mown)) engine.destroyTexture(t)
     }
 
     private companion object {
@@ -296,6 +404,10 @@ internal class GroundLayer(private val engine: Engine, private val scene: Scene,
         const val GONE_M = 34f
         const val WHOLE_M = 20f
         const val NEAR_M = 9f
+        /** The lawn itself goes over into the painted one from [FADE_M] on, and is all paint at [FAR_M]. */
+        const val FADE_M = 46f
+        private const val MOW_MS = 250L
+        const val FAR_M = 66f
         /** Texels of the heights along one side of the plot. */
         const val LIE = 160
         /** The plants' own (`PlantLayer`): every wave comes round in it. */

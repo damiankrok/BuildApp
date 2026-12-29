@@ -118,7 +118,9 @@ class FilamentModelRenderer(
     private var rockMaterial: Material? = null
     private var leafMaterial: Material? = null
     private val worldPictures = WorldPictures(engine)
-    private val islandRock = IslandRock(engine, filamentScene, worldPictures, ::loadMaterial)
+    private var waterPaint: WaterPaint? = null
+    private fun water(): WaterPaint = waterPaint ?: WaterPaint(engine, worldPictures, ::loadMaterial).also { waterPaint = it }
+    private val islandRock = IslandRock(engine, filamentScene, worldPictures, ::water, ::loadMaterial)
     /** The light of the island's own materials, renewed whenever the key light is set or the wandering sun turns. */
     private var worldLook: PresentationLook? = null
     private var worldLight: com.buildplan.preview.presentation.WorldLight? = null
@@ -332,7 +334,41 @@ class FilamentModelRenderer(
         val buffer = ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder())
         buffer.put(bytes)
         buffer.flip()
-        return Material.Builder().payload(buffer, buffer.remaining()).build(engine)
+        return Material.Builder().payload(buffer, buffer.remaining()).build(engine).also { uncompiled += it }
+    }
+
+    // -----------------------------------------------------------------------
+    // Ready before anything moves (1433)
+    // -----------------------------------------------------------------------
+
+    /** Materials whose programs nobody has asked for yet, and how many of those asked for are still being made. */
+    private val uncompiled = ArrayList<Material>()
+    private val compiling = java.util.concurrent.atomic.AtomicInteger()
+    private var prepared = false
+
+    /**
+     * Make ready what the entrance is about to show, [budgetNs] of it a call. Left to itself Filament compiles a
+     * material's program in the frame that first draws it, and the blocks of the walls went to the card in the frame the
+     * first of them came down: the house stood still for as long as that took, and only when the phone no longer had the
+     * programs from last time (OWNER, 1433: "dlaczego się czasem przycina dom"). Returns true when everything is ready.
+     */
+    internal fun warm(budgetNs: Long): Boolean {
+        val parts = stageParts ?: return false
+        val until = System.nanoTime() + budgetNs
+        if (!prepared) stages.loadAhead()
+        // What this view draws with: the sun and its shadows always, the lamps by night, the air over the clouds.
+        val bits = Material.UserVariantFilterBit.DIRECTIONAL_LIGHTING or Material.UserVariantFilterBit.SHADOW_RECEIVER or Material.UserVariantFilterBit.FOG or
+            (if (currentState?.weather?.phase == com.buildplan.preview.presentation.SunPhase.DAY) 0 else Material.UserVariantFilterBit.DYNAMIC_LIGHTING)
+        if (uncompiled.isNotEmpty()) {
+            for (m in uncompiled) {
+                compiling.incrementAndGet()
+                m.compile(Material.CompilerPriorityQueue.HIGH, bits, null) { compiling.decrementAndGet() }
+            }
+            uncompiled.clear()
+            engine.flush()
+        }
+        while (!prepared && System.nanoTime() < until) prepared = !stages.prepare(parts)
+        return prepared && compiling.get() == 0
     }
 
     private fun configureView() {
@@ -583,6 +619,7 @@ class FilamentModelRenderer(
         wet.open(scene, entities, presentation.roomField)
         bursts.open(scene, presentation.coverByObject, com.buildplan.preview.presentation.Plot.grade(scene))
         stageParts = BuildStages.ScenePartsOf(scene, presentation.stages, entities.byId, presentation.bricks, presentation.floors)
+        prepared = false
         tiles = presentation.roofCovers
         presentation.exterior.fixtures[Circuit.GARAGE]?.firstOrNull()?.let { lamp ->
             val p = lamp.mount
@@ -1069,9 +1106,11 @@ class FilamentModelRenderer(
         }
         // The garden is planned in full, whatever stands of it so far.
         val stand = if (editing) com.buildplan.preview.presentation.PlantStand.ALL else plantStand
-        val blades = turf.update(lawnLies, if (white > 0f) snow.depth else 0f, wet.amount * (1f - white), currentState?.weather?.wind ?: 0f, clockMs)
+        val blades = turf.update(lawnLies, if (white > 0f) snow.depth else 0f, wet.amount * (1f - white), currentState?.weather?.wind ?: 0f, clockMs) or
+            turf.mow(houseClockMs.takeIf { siteKinds.let { k -> k == null || com.buildplan.preview.presentation.SceneryKind.MOWER in k } })
         return plants.update(sceneryShown, stand, lot, bed, editing, chosen, held, clockMs, nowMs, instant) || blades
     }
+    private var houseClockMs = 0L
     /** What of the garden stands while the house is being built. */
     internal var plantStand = com.buildplan.preview.presentation.PlantStand.ALL
     private var plantedBed: com.buildplan.preview.presentation.PlantBed? = null
@@ -1216,7 +1255,7 @@ class FilamentModelRenderer(
         val open = at?.open == true
         val ground = com.buildplan.preview.presentation.SnowGround(
             lawn = siteKinds?.contains(com.buildplan.preview.presentation.SceneryKind.PATH) ?: true, fence = gardenShown, pit = open,
-            footings = open && at.strips > 0f, foundation = open && at.stems > 0f,
+            footings = open && at.strips > 0f,
             slab = lot?.site?.slab != null && at != null && (state.build != null || !at.garden) && at.at > 3f)
         val standing = state.construction?.takeIf { state.underConstruction } ?: scene.renderableObjectIds
         return snowKey?.takeIf { it.scene === scene && it.garden === lot && it.ground == ground && (it.standing === standing || it.standing == standing) }
@@ -1232,6 +1271,7 @@ class FilamentModelRenderer(
         val show = enabled && state.presentation.showsScenery && lookHasGround && !state.isIsolating
         sceneryShown = show
         val changed = items.update(engine, filamentScene, show, clockMs)
+        houseClockMs = clockMs
         val island = if (show && state.presentation == PresentationMode.CINEMATIC) estate?.garden else null
         // The deck is generated off this thread; until it is ready the island simply has no clouds yet.
         if (island != null && atmosphere == null && SeaBuffers.ready()) {
@@ -1239,7 +1279,7 @@ class FilamentModelRenderer(
             val sea = seaMaterial ?: loadMaterial("materials/sea.filamat").also { seaMaterial = it }
             val stone = rockMaterial ?: loadMaterial("materials/rock.filamat").also { rockMaterial = it }
             val leaf = leafMaterial ?: loadMaterial("materials/leaves.filamat").also { leafMaterial = it }
-            atmosphere = Atmosphere(engine, filamentScene, material, sea, stone, leaf, worldPictures, ::loadMaterial).also { it.wet(shownWet.coerceAtLeast(0f)) }
+            atmosphere = Atmosphere(engine, filamentScene, material, sea, stone, leaf, worldPictures, water(), ::loadMaterial).also { it.wet(shownWet.coerceAtLeast(0f)) }
         }
         val aerial = island != null && !editing
         if (aerial != aerialVolume) lastCamera = null
@@ -1965,6 +2005,8 @@ class FilamentModelRenderer(
         snow.destroy()
         engine.destroyMaterial(opaqueMaterial)
         engine.destroyMaterial(translucentMaterial)
+        waterPaint?.destroy()
+        waterPaint = null
         airMaterial?.let { engine.destroyMaterial(it) }
         airMaterial = null
         worldPictures.destroy()

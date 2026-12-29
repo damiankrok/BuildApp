@@ -208,6 +208,12 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     /** The house the owner had open, kept across process death and cold starts (cycle 3, H-03). */
     private val prefs = application.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
 
+    private var stepsRead by mutableStateOf(prefs.getBoolean(STEPS_KEY, false))
+    /** The five cards for whoever is here for the first time (1433): read, or put away. The menu brings them back. */
+    var stepsSeen: Boolean
+        get() = stepsRead
+        set(seen) { stepsRead = seen; prefs.edit().putBoolean(STEPS_KEY, seen).apply() }
+
     internal var lightsOff by mutableStateOf(emptySet<Circuit>())
         private set
 
@@ -451,7 +457,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
             val key = "garden1."+house.key
             // The automatic planting is saved as nothing, so it goes on fitting itself to the plot.
             prefs.edit().run { if (session.isWild) remove(key) else putString(key, session.bed.encode()) }.apply()
-            viewModelScope.launch(Dispatchers.Default) { lot.relight(house) }
+            viewModelScope.launch(Dispatchers.Default) { lot.relight(house); lot.mow(house) }
         }
         beforeGarden?.let { moveTo(it, System.currentTimeMillis()) }
         beforeGarden = null
@@ -1518,8 +1524,20 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     fun uploaded(building: ModelScene) {
         if (scene !== building) return
         gpuReady = true
-        loadPercent = 100
+        warmSinceMs = 0L
         arrive(System.currentTimeMillis())
+    }
+
+    private var warmSinceMs = 0L
+
+    /** The house is on the card, and what its building will need is being put there: the loading mark waits for it. */
+    val isPreparing: Boolean get() = gpuReady && loadPercent < 100
+
+    /** One frame of that: [ready] once nothing is missing. However long the phone takes, the house is shown after [PREPARE_MAX_MS]. */
+    fun prepared(ready: Boolean, nowMs: Long) {
+        if (!isPreparing) return
+        if (warmSinceMs == 0L) warmSinceMs = nowMs
+        if (ready || nowMs - warmSinceMs >= PREPARE_MAX_MS) loadPercent = 100
     }
 
     private fun arrive(nowMs: Long) {
@@ -1797,8 +1815,9 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                 out[f.id] = works ?: if (waiting) com.buildplan.preview.presentation.FloorCast.Frame.STANDING else com.buildplan.preview.presentation.FloorCast.Frame.lying(ceiling)
                 continue
             }
-            val frame = if (start != null) com.buildplan.preview.presentation.FloorCast.Frame.at(motionClockMs - start, kept)
-                else if (kept) com.buildplan.preview.presentation.FloorCast.Frame.STANDING else null
+            val stays = kept && !f.onGround
+            val frame = if (start != null) com.buildplan.preview.presentation.FloorCast.Frame.at(motionClockMs - start, stays)
+                else if (stays) com.buildplan.preview.presentation.FloorCast.Frame.STANDING else null
             if (frame == null || start != null && frame === com.buildplan.preview.presentation.FloorCast.Frame.STANDING) floorRuns.remove(f.id)
             if (frame != null) out[f.id] = frame
         }
@@ -2648,6 +2667,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         const val SWAP_WAIT_MS = 3_000L
 
         /** Drawn to lines, right angles and whole measures while the plot or the house is edited. */
+        const val STEPS_KEY = "stepsSeen"
         const val SNAP_KEY = "edit.snap"
         const val GIZMO_KEY = "edit.gizmo.local"
         const val FLAT_KEY = "edit.above"
@@ -2718,6 +2738,8 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         const val ARRIVAL_RISE_DEG = 6.0
         const val ARRIVAL_DISTANCE = 1.12
         const val ARRIVAL_MS = 900L
+        /** The loading mark waits no longer than this for what the entrance will show. */
+        const val PREPARE_MAX_MS = 6_000L
 
         /** Up to APK 1354: the house last OPENED, the app's automatic first pick included. Read once, then removed. */
         const val KEY_LAST_OPEN_LEGACY = "lastOpenKey"

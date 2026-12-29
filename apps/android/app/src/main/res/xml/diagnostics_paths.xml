@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The only files the FileProvider can share, made on request in the cache: diagnostics zips and the plans for a designer. -->
+<!-- The only files the FileProvider can share, made on request in the cache: diagnostics zips, the plans for a designer, the report of costs. -->
 <paths>
     <cache-path name="shared_diagnostics" path="shared-diagnostics/" />
     <cache-path name="shared_plans" path="shared-plans/" />
+    <cache-path name="shared_reports" path="shared-reports/" />
 </paths>
