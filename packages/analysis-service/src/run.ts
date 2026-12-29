@@ -83,6 +83,8 @@ export type AnalysisOptions = {
   cache: SourceByteCache
   policy?: FetchPolicy
   assetConcurrency?: 1 | 2 | 3
+  /** Read nothing a publisher keeps from programs (`robots.txt`, TDMRep). */
+  honourReservations?: boolean
   /** Mobile: reuse decoded sheets and defer matching thumbnails with a confirmed larger print. */
   preferOriginalSheets?: boolean
   /** The network seam. Tests put an in-memory publisher here; production leaves it empty. */
@@ -381,6 +383,7 @@ async function runAnalysisAt(input: AnalysisInput, options: AnalysisOptions, rea
         offline: options.offline,
         probeResolutionCandidates: options.probeResolutionCandidates,
         assetConcurrency: options.assetConcurrency,
+        honourReservations: options.honourReservations,
         checkpoint,
         onRoute: (route) => {
           checkpoint.phase('ACQUIRE_ASSETS')

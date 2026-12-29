@@ -12,12 +12,11 @@ import { ASSET_DIR, ROOT, SCENES } from '../scripts/scenes.js'
 const sha256 = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
 
 describe('the showcase scene', () => {
-  it('is the first shipped house of the registry: the Marcówki delivery of the 1:1 audit, under the owner’s words; the houses delivered through the link follow it', () => {
+  it('is the only shipped house of the registry: the Marcówki delivery of the 1:1 audit, under the owner’s words', () => {
     const marked = SCENES.filter((s) => s.showcase)
     // v3.55.1: the showcase is v35423 through the general delivery rules; v35423 stays, frozen, for comparison
-    // v3.60.2: the app also ships the first house delivered through the link (stage H4), honestly named
-    expect(marked.map((s) => s.key)).toEqual(['marcowki-c-v35501', 'bakopy-g2e-v3620', 'lucernie-v3630', 'rukoli-v3630', 'werbenach-v3630', 'jablonkach-v3630'])
-    expect(marked[1].showcase).toEqual({ title: 'Dom w bakopach', subtitle: 'Z linku przez analizator i API — bez ręcznych poprawek', short: 'Bakopy' })
+    // 1431: it is the only house the app ships; the ones delivered through a link stay exported for the tests
+    expect(marked.map((s) => s.key)).toEqual(['marcowki-c-v35501'])
     const [spec] = marked
     expect(spec.showcase?.title).toBe('Dom w marcówkach')
     expect(spec.showcase?.subtitle).toContain('Model demonstracyjny')
@@ -45,7 +44,7 @@ describe('the showcase scene', () => {
     if (!existsSync(indexPath)) return
     const index = JSON.parse(readFileSync(indexPath, 'utf8')) as { key: string; contentHash: string; showcase?: { title: string; subtitle: string } }[]
     const marked = index.filter((e) => e.showcase)
-    expect(marked.map((e) => e.key)).toEqual(['marcowki-c-v35501', 'bakopy-g2e-v3620', 'lucernie-v3630', 'rukoli-v3630', 'werbenach-v3630', 'jablonkach-v3630'])
+    expect(marked.map((e) => e.key)).toEqual(['marcowki-c-v35501'])
     expect(marked[0].showcase).toEqual(SCENES.find((s) => s.key === 'marcowki-c-v35501')?.showcase)
     expect(marked[0].contentHash).toBe('d250a960dec6ed08c4aeb23697fa1f01ea7658ad10f6ff004faab31d4c6e3f49')
   })

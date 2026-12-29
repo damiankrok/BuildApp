@@ -63,7 +63,7 @@ class PhotoRulerTest {
     @Test
     fun `round trips on the faces of real houses`() {
         var tried = 0
-        for (e in TestScenes.index.filter { it.showcase != null }) {
+        for (e in TestScenes.index.filter { it.key in TestScenes.houses }) {
             val scene = TestScenes.scene(e.key)
             for (wall in scene.objects.filter { it.kind == "wall" }) for (face in WallFace.of(wall, scene)) {
                 val height = face.height?.takeIf { it < face.width * 6 } ?: continue

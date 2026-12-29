@@ -165,7 +165,7 @@ internal fun ChangesPage(session: EditSession, scene: ModelScene, names: Map<Str
                     sending = true
                     failed = false
                     scope.launch {
-                        val send = PlanShare.make(context, scene.title, plan, session.delivered, changes, words, names, storeys)
+                        val send = PlanShare.make(context, scene.title, plan, session.delivered, changes, words, names, storeys, session.source())
                         failed = send == null || runCatching { context.startActivity(send) }.isFailure
                         sending = false
                     }
@@ -190,7 +190,7 @@ private fun Line(title: String, more: String, onClick: (() -> Unit)? = null) {
 /** Two files for the designer: the plans to read, and the drawing to work on. */
 internal object PlanShare {
     /** The way to send them, or null when they could not be written. */
-    suspend fun make(context: Context, house: String, plan: DrawnPlan, delivered: DrawnPlan?, changes: HouseChanges, words: ChangeWords, names: Map<String, String>, storeys: Map<String, String>): Intent? = withContext(Dispatchers.IO) {
+    suspend fun make(context: Context, house: String, plan: DrawnPlan, delivered: DrawnPlan?, changes: HouseChanges, words: ChangeWords, names: Map<String, String>, storeys: Map<String, String>, source: String?): Intent? = withContext(Dispatchers.IO) {
         try {
             val dir = java.io.File(context.cacheDir, DIR).apply { mkdirs() }
             // Only the last ones sent are kept: another app may still be reading them.
@@ -198,8 +198,8 @@ internal object PlanShare {
             val name = java.text.Normalizer.normalize(house.replace('ł', 'l').replace('Ł', 'L'), java.text.Normalizer.Form.NFD).replace(Regex("[^A-Za-z0-9 ]"), "").trim().replace(Regex(" +"), "-").ifEmpty { "dom" }
             val pdf = java.io.File(dir, "$name-rzuty.pdf")
             val dxf = java.io.File(dir, "$name-rzuty.dxf")
-            val foot = context.getString(R.string.house_sheet_foot)
-            val sheets = PlanSheets(plan, delivered, names, storeys, sheetWords(context, house), words.sections(changes), words.checks(changes), words.sums(changes), PlanPdf::wide).sheets()
+            val foot = listOfNotNull(context.getString(R.string.house_sheet_foot), source?.let { context.getString(R.string.house_source_page, it) + "." }).joinToString(" ")
+            val sheets = PlanSheets(plan, delivered, names, storeys, sheetWords(context, house, foot), words.sections(changes), words.checks(changes), words.sums(changes), PlanPdf::wide).sheets()
             pdf.outputStream().use { PlanPdf.write(sheets, it) }
             dxf.writeText(PlanDxf.of(plan, delivered, names, storeys, foot), Charsets.US_ASCII)
             val uris = arrayListOf(pdf, dxf).mapTo(ArrayList()) { androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.diagnostics", it) }
@@ -219,10 +219,10 @@ internal object PlanShare {
         }
     }
 
-    private fun sheetWords(context: Context, house: String) = SheetWords(house,
+    private fun sheetWords(context: Context, house: String, foot: String) = SheetWords(house,
         java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("d.MM.yyyy")), { context.getString(R.string.house_sheet_scale, it) },
         context.getString(R.string.house_sheet_rooms), context.getString(R.string.house_sheet_together), context.getString(R.string.house_sheet_old), context.getString(R.string.house_changes),
-        context.getString(R.string.house_changes_none), context.getString(R.string.house_changes_checks), context.getString(R.string.house_sheet_foot), { n, of -> context.getString(R.string.house_sheet_page, n, of) })
+        context.getString(R.string.house_changes_none), context.getString(R.string.house_changes_checks), foot, { n, of -> context.getString(R.string.house_sheet_page, n, of) })
 
     private const val DIR = "shared-plans"
 }

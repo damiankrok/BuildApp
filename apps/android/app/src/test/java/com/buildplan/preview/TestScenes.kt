@@ -17,6 +17,9 @@ import java.io.File
  * either a generic invariant or something derived from the bundle itself.
  */
 object TestScenes {
+    /** Six different houses to try things on: the one the app ships, and five kept for the tests alone (1431). */
+    val houses = listOf("marcowki-c-v35501", "bakopy-g2e-v3620", "lucernie-v3630", "rukoli-v3630", "werbenach-v3630", "jablonkach-v3630")
+
     private val assetRoot: File = sequenceOf(
         File("scenes"),
         File("app/scenes"),

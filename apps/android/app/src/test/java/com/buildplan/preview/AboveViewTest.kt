@@ -19,7 +19,7 @@ class AboveViewTest {
 
     @Test fun `every storey stands whole in the free place, and a finger comes back to what it touched`() {
         val repository = com.buildplan.preview.scene.SceneRepository(com.buildplan.preview.scene.BundledScenes(TestScenes::text))
-        for (entry in repository.entries().filter { it.showcase }) {
+        for (entry in repository.entries().filter { it.key in TestScenes.houses }) {
             val scene = (repository.open(entry) as com.buildplan.preview.scene.SceneLoadResult.Ok).scene
             val camera = OrbitCamera(scene.bounds)
             val span = ContentFrame.fitSpan(w, h, insets)

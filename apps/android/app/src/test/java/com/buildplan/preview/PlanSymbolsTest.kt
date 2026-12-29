@@ -130,7 +130,7 @@ class PlanSymbolsTest {
 
     @Test
     fun `on the shipped houses every door symbol sits on a real gap of the scene`() {
-        val shipped = TestScenes.index.filter { it.showcase != null }.map { it.key }
+        val shipped = TestScenes.houses
         var swings = 0
         for (key in shipped) {
             val scene = TestScenes.scene(key)

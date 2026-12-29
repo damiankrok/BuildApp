@@ -989,6 +989,8 @@ export const SCENES: readonly SceneSpec[] = [
       return applyDeliveryRules(observed.model).model
     },
   },
+  // 1431 (OWNER, 2026-12-29: one demonstration house in the app): the houses below are no longer shipped; they stay
+  // exported for the tests.
   // v3.60.2 (OWNER, 2026-12-02: "zrób dom w Bakopach. Z API nie poprawiaj ręcznie, tylko poprawiaj komunikację między
   // nimi … ma działać uniwersalnie"): the first house delivered THROUGH THE LINK — its public project page read by the
   // analyzer, described and corrected by the remote reader, through the delivery rules. v3.61.0 (OWNER on APK 1380:
@@ -1003,11 +1005,6 @@ export const SCENES: readonly SceneSpec[] = [
     key: 'bakopy-g2e-v3620',
     title: 'Bakopy G2E — z linku przez analizator i API v3.62.0 (oddany, bez poprawek ręcznych)',
     subtitle: 'ODDANY przez bieg H5/final + reguły etapu R: dach złożony z koszami i modułem; część otworów niezbudowana',
-    showcase: {
-      title: 'Dom w bakopach',
-      subtitle: 'Z linku przez analizator i API — bez ręcznych poprawek',
-      short: 'Bakopy',
-    },
     build: () => withJoinery(sealedOwnerModel('bakopy-g2e-v3620', '39dcc5b1add3762a4d0f824d70a3e3132302d97a4ac9fc4b35205bc48146ccf5', 'owner-v3620')),
   },
   // v3.63.0 (OWNER, 2026-12-03: "zrób jeszcze dwie iteracje generowania domów z różnymi trudnymi dachami, aby API dobrze
@@ -1017,28 +1014,24 @@ export const SCENES: readonly SceneSpec[] = [
     key: 'lucernie-v3630',
     title: 'Dom w lucernie — z linku przez analizator i API v3.63.0 (etap H7, trudne dachy)',
     subtitle: 'ODDANY: powtórka 3: nagrane odpowiedzi API przez końcowe reguły; dach dwuspadowy z lukarną ścienną (jaskółką) i oknami dachowymi',
-    showcase: { title: 'Dom w lucernie', subtitle: 'Trudny dach z linku przez API: dach dwuspadowy z lukarną ścienną (jaskółką) i oknami dachowymi', short: 'Lucerna' },
     build: () => withJoinery(sealedOwnerModel('lucernie-v3630', 'f64f26fd5d159f5ddb9f813d0d756a03966be7f79431dcd6f461c6b3e8718313', 'owner-v3630')),
   },
   {
     key: 'rukoli-v3630',
     title: 'Dom w rukoli — z linku przez analizator i API v3.63.0 (etap H7, trudne dachy)',
     subtitle: 'ODDANY: powtórka 3: nagrane odpowiedzi API przez końcowe reguły; dach kopertowy z koszami i dwiema lukarnami',
-    showcase: { title: 'Dom w rukoli', subtitle: 'Trudny dach z linku przez API: dach kopertowy z koszami i dwiema lukarnami', short: 'Rukola' },
     build: () => withJoinery(sealedOwnerModel('rukoli-v3630', 'ad84d53d78712d3c2152974696ae7fe1abb3505a15b02a2caf6a8bc54d69fc6f', 'owner-v3630')),
   },
   {
     key: 'werbenach-v3630',
     title: 'Dom w werbenach — z linku przez analizator i API v3.63.0 (etap H7, trudne dachy)',
     subtitle: 'ODDANY: powtórka 2: nagrane odpowiedzi API przez końcowe reguły; dach kopertowy z trzema lukarnami i niższym garażem',
-    showcase: { title: 'Dom w werbenach', subtitle: 'Trudny dach z linku przez API: dach kopertowy z trzema lukarnami i niższym garażem', short: 'Werbena' },
     build: () => withJoinery(sealedOwnerModel('werbenach-v3630', '4cb8f4368482b37faf1742cbbf46a666791105d15199db334879f2beced76930', 'owner-v3630')),
   },
   {
     key: 'jablonkach-v3630',
     title: 'Dom w jabłonkach — z linku przez analizator i API v3.63.0 (etap H7, trudne dachy)',
     subtitle: 'ODDANY: bieg 1 na żywo, bez poprawek; dach dwuspadowy z szeroką lukarną',
-    showcase: { title: 'Dom w jabłonkach', subtitle: 'Trudny dach z linku przez API: dach dwuspadowy z szeroką lukarną', short: 'Jabłonki' },
     build: () => withJoinery(sealedOwnerModel('jablonkach-v3630', '59c93737ee47f30eee94480bf90ceebac1bbbaac7cbf37d6a6fab2a6f7cc243f', 'owner-v3630')),
   },
 ]

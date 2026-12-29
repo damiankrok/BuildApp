@@ -27,7 +27,7 @@ internal class HouseEdit(editor: HouseEditor, scope: CoroutineScope, private val
     private val first: String? = model.scene?.let { s -> target?.let { s.objectById(EditPick.objectOf(it))?.levelId } ?: s.groundLevelId ?: s.levels.firstOrNull()?.id }
     /** What is taken off with the roof cannot be seen from above. */
     private val lifted: Boolean = target != null && first != null && model.scene?.let { EditPick.objectOf(target) in com.buildplan.preview.ui.StoreyCut.liftedOff(it, first) } == true
-    val session = EditSession(editor, scope, hostsOf = { id -> model.scene?.let { EditPick.hosts(id, it) }.orEmpty() },
+    val session = EditSession(editor, scope, source = { model.sourcePage }, hostsOf = { id -> model.scene?.let { EditPick.hosts(id, it) }.orEmpty() },
         magnet = model.editSnap, onMagnet = { model.editSnap = it }, local = model.editLocal, onLocal = { model.editLocal = it }, flat = model.editFlat && !lifted, onFlat = { model.editFlat = it },
         storey = first, standing = { model.scene }, cutOf = model::cutOf)
     val stage = HandleStage()

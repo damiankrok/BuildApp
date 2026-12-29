@@ -123,6 +123,8 @@ internal class EditSession(
     /** The house on the screen, and the height a thing of it is cut at while a storey lies open. */
     private val standing: () -> ModelScene? = { null },
     private val cutOf: (String) -> Double? = { null },
+    /** The page the house was read from, said on what is sent out of the app. */
+    val source: () -> String? = { null },
 ) {
     var status by mutableStateOf(editor.status.value)
         private set

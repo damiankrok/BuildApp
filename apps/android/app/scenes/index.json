@@ -1707,12 +1707,7 @@
     "contentHash": "581c97534d5ac6a715aad740ee27a22dfb7e5788a31df59f1d0982c384155704",
     "meshCount": 290,
     "triangleCount": 18608,
-    "objectCount": 142,
-    "showcase": {
-      "title": "Dom w bakopach",
-      "subtitle": "Z linku przez analizator i API — bez ręcznych poprawek",
-      "short": "Bakopy"
-    }
+    "objectCount": 142
   },
   {
     "key": "lucernie-v3630",
@@ -1724,12 +1719,7 @@
     "contentHash": "4481d774b9c3e501a80977c1245d6f678eecbca4926941e485153adef034be8f",
     "meshCount": 218,
     "triangleCount": 11644,
-    "objectCount": 93,
-    "showcase": {
-      "title": "Dom w lucernie",
-      "subtitle": "Trudny dach z linku przez API: dach dwuspadowy z lukarną ścienną (jaskółką) i oknami dachowymi",
-      "short": "Lucerna"
-    }
+    "objectCount": 93
   },
   {
     "key": "rukoli-v3630",
@@ -1741,12 +1731,7 @@
     "contentHash": "b9e2cbb7831336355922cd0ba56a9c96d1bcf4a5705127cbe2b1e854e0e44869",
     "meshCount": 167,
     "triangleCount": 6224,
-    "objectCount": 74,
-    "showcase": {
-      "title": "Dom w rukoli",
-      "subtitle": "Trudny dach z linku przez API: dach kopertowy z koszami i dwiema lukarnami",
-      "short": "Rukola"
-    }
+    "objectCount": 74
   },
   {
     "key": "werbenach-v3630",
@@ -1758,12 +1743,7 @@
     "contentHash": "2569b5012d7205bf77ec9bba520291fcceabecf24cfc0412eb325fc33f9b1658",
     "meshCount": 184,
     "triangleCount": 6736,
-    "objectCount": 87,
-    "showcase": {
-      "title": "Dom w werbenach",
-      "subtitle": "Trudny dach z linku przez API: dach kopertowy z trzema lukarnami i niższym garażem",
-      "short": "Werbena"
-    }
+    "objectCount": 87
   },
   {
     "key": "jablonkach-v3630",
@@ -1775,11 +1755,6 @@
     "contentHash": "89d4094721fa8e56155e9f368b838342ec19b4d2b3c793688278740802eb718c",
     "meshCount": 181,
     "triangleCount": 9456,
-    "objectCount": 74,
-    "showcase": {
-      "title": "Dom w jabłonkach",
-      "subtitle": "Trudny dach z linku przez API: dach dwuspadowy z szeroką lukarną",
-      "short": "Jabłonki"
-    }
+    "objectCount": 74
   }
 ]

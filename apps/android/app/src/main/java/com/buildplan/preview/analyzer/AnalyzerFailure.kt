@@ -61,7 +61,7 @@ sealed interface AnalyzerFailure {
 
     companion object {
         /** What the page holds, once fetched and inspected (004A): retrying the same link cannot change it. */
-        val SOURCE_CONTENT_CODES: Set<String> = setOf("SOURCE_NOT_PROJECT", "SOURCE_REQUIRES_RENDERING", "NO_DRAWINGS", "SOURCE_INCOMPLETE")
+        val SOURCE_CONTENT_CODES: Set<String> = setOf("SOURCE_RESERVED", "SOURCE_NOT_PROJECT", "SOURCE_REQUIRES_RENDERING", "NO_DRAWINGS", "SOURCE_INCOMPLETE")
 
         /**
          * The analyzer's refusals of the link itself and of the page's content, as
@@ -147,6 +147,7 @@ object AnalyzerMessages {
             "Ta wersja analizy nie ma czytnika dla tej strony."
         is AnalyzerFailure.SourceContent -> when (failure.code) {
             "SOURCE_NOT_PROJECT" -> "Nie rozpoznałem na tej stronie projektu domu. Wklej link do strony jednego projektu, z rzutami i elewacjami."
+            "SOURCE_RESERVED" -> "Właściciel tej strony nie pozwala programom jej czytać, więc jej nie pobrałem. Jeśli masz rzut na ekranie, zrób zrzut i wybierz „Wczytaj rzut ze zdjęcia”."
             "SOURCE_REQUIRES_RENDERING" -> "Ta strona wymaga renderowania w przeglądarce, którego analiza na telefonie jeszcze nie obsługuje."
             "SOURCE_INCOMPLETE" -> "Znalazłem projekt, ale brakuje rzutu potrzebnego do modelu."
             else -> "Znalazłem projekt, ale ta strona nie zawiera rysunków potrzebnych do zbudowania modelu."
@@ -202,6 +203,7 @@ object AnalyzerMessages {
         is AnalyzerFailure.InvalidUrl, is AnalyzerFailure.UnsafeUrl, is AnalyzerFailure.UnsupportedPublisher -> "Tego linku nie da się przeanalizować"
         is AnalyzerFailure.SourceContent -> when (failure.code) {
             "SOURCE_NOT_PROJECT" -> "To nie jest strona projektu domu"
+            "SOURCE_RESERVED" -> "Strona zastrzeżona przez właściciela"
             "SOURCE_REQUIRES_RENDERING" -> "Strona wymaga przeglądarki"
             "SOURCE_INCOMPLETE" -> "Brakuje rzutu"
             else -> "Brak rysunków do odczytania"

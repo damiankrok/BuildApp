@@ -98,6 +98,8 @@ export type FetchedResource = {
   bytes: Uint8Array
   /** Each hop, for the record. */
   redirects: string[]
+  /** The answer itself reserves its content from text and data mining (TDMRep). */
+  reserved?: true
 }
 
 // ---------------------------------------------------------------------------
@@ -318,7 +320,7 @@ export async function safeFetch(rawUrl: string, policy: FetchPolicy = DEFAULT_FE
         throw new FetchRefused('TOO_LARGE', current, `declared ${declaredLength} bytes, cap is ${policy.maxBytes}`)
       }
       const bytes = await readCapped(response, policy.maxBytes, current, deadline.rearm)
-      return { url: url.toString(), requestedUrl: rawUrl, status: response.status, mediaType, bytes, redirects }
+      return { url: url.toString(), requestedUrl: rawUrl, status: response.status, mediaType, bytes, redirects, ...(response.headers.get('tdm-reservation')?.trim() === '1' ? { reserved: true as const } : {}) }
     } catch (e) {
       if (e instanceof FetchRefused) throw e
       const err = e as Error

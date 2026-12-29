@@ -379,7 +379,7 @@
     <string name="house_sheet_rooms">Pomieszczenia</string>
     <string name="house_sheet_together">Razem</string>
     <string name="house_sheet_old">Ściany przed zmianą</string>
-    <string name="house_sheet_foot">Szkic do rozmowy z projektantem. Nie jest projektem budowlanym.</string>
+    <string name="house_sheet_foot">Szkic poglądowy, nie projekt budowlany.</string>
     <string name="house_sheet_page">Strona %1$d z %2$d</string>
     <string name="house_send_subject">Zmiany w projekcie: %1$s</string>
     <string name="house_send_text">W załączniku rzuty domu po zmianach (PDF) i ten sam rysunek do programu CAD (DXF, jednostka: metr). To szkic do rozmowy, a nie projekt budowlany.</string>

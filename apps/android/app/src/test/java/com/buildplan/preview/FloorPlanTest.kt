@@ -25,7 +25,7 @@ import org.junit.Test
  * itself (the room's stated floor area, its own outline); the room-table expectations are the shipped table's.
  */
 class FloorPlanTest {
-    private val shipped = TestScenes.index.filter { it.showcase != null }.map { it.key }
+    private val shipped = TestScenes.houses
 
     private fun planOf(key: String): CostPlan =
         CostPlan.of(FloorPlans.of(TestScenes.scene(key)), RoomTable.of(TestScenes.index.first { it.key == key }.roomTable))

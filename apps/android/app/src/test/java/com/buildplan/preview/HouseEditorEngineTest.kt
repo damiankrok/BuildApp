@@ -87,7 +87,7 @@ class HouseEditorEngineTest {
     @Test fun `every shipped house is edited, taken back, and found again without the engine`() {
         assumeTrue("no Node on this machine, or no engine", ready)
         var edits = 0
-        for (entry in repository.entries().filter { it.showcase }) runBlocking {
+        for (entry in repository.entries().filter { it.key in TestScenes.houses }) runBlocking {
             val scope = CoroutineScope(coroutineContext + SupervisorJob())
             val stage = Stage(entry.key)
             val program = Program()
@@ -128,7 +128,7 @@ class HouseEditorEngineTest {
     /** With PLANS_OUT set, the designer's sheets and drawings of every house are left there to be looked at. */
     @Test fun `every shipped house lies down, its walls are carried, and the designer has the sheets`() {
         assumeTrue("no Node on this machine, or no engine", ready)
-        for (entry in repository.entries().filter { it.showcase }) runBlocking {
+        for (entry in repository.entries().filter { it.key in TestScenes.houses }) runBlocking {
             val scope = CoroutineScope(coroutineContext + SupervisorJob())
             val stage = Stage(entry.key)
             val program = Program()

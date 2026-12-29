@@ -29,6 +29,8 @@ export type AnalysisErrorCode =
   | 'SOURCE_REFUSED'
   /** The page could not be fetched. */
   | 'SOURCE_UNREACHABLE'
+  /** The publisher keeps the page from programs (`robots.txt`, TDMRep), and the caller honours that. */
+  | 'SOURCE_RESERVED'
   /** The page was fetched and inspected, and no house project was recognised on it. */
   | 'SOURCE_NOT_PROJECT'
   /** The page's project content exists only after a browser runs its scripts; this analyzer does not. */
@@ -209,6 +211,7 @@ export function toAnalysisError(error: unknown, signal?: AbortSignal, context: {
     if (error.code === 'SOURCE_REQUIRES_RENDERING') {
       return new AnalysisError('SOURCE_REQUIRES_RENDERING', 'the page builds its content in the browser; the analyzer reads only what the server sends', { stage: 'ACQUIRING_SOURCE', substage: 'ROUTE', reasonCode: 'SOURCE_REQUIRES_RENDERING', title: 'The page needs a browser to render', diagnostics: classificationDiagnostics(error.classification) })
     }
+    if (error.code === 'SOURCE_RESERVED') return new AnalysisError('SOURCE_RESERVED', 'the publisher keeps this page from programs', { ...where, title: 'The page is kept from programs' })
     const last = error.failures[error.failures.length - 1]
     if (last && REFUSAL_CODES.has(last.code)) return new AnalysisError('SOURCE_REFUSED', `the page was not fetched: ${REFUSAL_WORDS[last.code] ?? 'the fetch policy refused it'}`, where)
     if (last?.code === 'HTTP_STATUS') return new AnalysisError('SOURCE_UNREACHABLE', `the page could not be fetched (${last.message.replace(/[^A-Za-z0-9 ]/g, '').slice(0, 40)})`, where)

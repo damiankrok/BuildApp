@@ -294,6 +294,6 @@ class PlotOutlineTest {
 
     companion object {
         /** Every house the application is delivered with, and one with neither garage nor paving. */
-        val HOUSES by lazy { (TestScenes.index.filter { it.showcase != null }.map { it.key } + "demo").map(TestScenes::scene) }
+        val HOUSES by lazy { (TestScenes.houses + "demo").map(TestScenes::scene) }
     }
 }

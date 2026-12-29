@@ -28,6 +28,7 @@ import type { Checkpoint } from '@buildapp/source-common'
 import { CHANNEL_TRUST, type DiscoveredCandidate } from './discovery.js'
 import { DecodeFailed, mediaTypeOfFormat, probeImage, startDecoders } from './image.js'
 import { DEFAULT_FETCH_POLICY, FetchRefused, isTransientFetchFailure, safeFetch, type FetchDeps, type FetchPolicy } from './net.js'
+import { reservations, reservedByMarkup } from './reservation.js'
 import { mergeRoleClaims, normalizeRoles, type RoleClaim } from './roles.js'
 import { SOURCE_PACKAGE_SCHEMA, SOURCE_PACKAGE_SCHEMA_VERSION, SOURCE_PACKAGE_SCHEMA_VERSION_WITH_DOCUMENTS, SourcePackageSchema, type AcquisitionFailure, type SourceAsset, type SourceDocument, type SourcePackage, type SourceVariant } from './schema.js'
 import { aspectOf, pixelArea, sameShape, selectionOrder, selectionReason } from './variants.js'
@@ -39,6 +40,8 @@ import type { SourceRoute } from './router.js'
 import { sha256Bytes } from '@buildapp/source-common'
 
 export type AcquireOptions = {
+  /** Read nothing a publisher keeps from programs: `robots.txt` and TDMRep (`reservation.ts`). The app turns it on. */
+  honourReservations?: boolean
   /** An opt-in small window for downloads. Failures, variants and hashes stay in discovery order. */
   assetConcurrency?: 1 | 2 | 3
   policy?: FetchPolicy
@@ -55,6 +58,9 @@ export type AcquireOptions = {
   checkpoint?: Checkpoint
 }
 
+/** The caller's options, and what this one run has learnt of the sites it reads. */
+type RunOptions = AcquireOptions & { reserved?: ReturnType<typeof reservations> }
+
 /** Somewhere fetched bytes live, addressed by URL. */
 export type SourceByteCache = {
   /** `url` is where the bytes were finally served from, when a redirect moved them and the cache recorded it. */
@@ -67,16 +73,19 @@ type Measured = {
   variant: SourceVariant
 }
 
-export async function acquireSourcePackage(requestedUrl: string, adapters: readonly SourceAdapter[], options: AcquireOptions = {}): Promise<SourcePackage> {
+export async function acquireSourcePackage(requestedUrl: string, adapters: readonly SourceAdapter[], options: RunOptions = {}): Promise<SourcePackage> {
   const policy = options.policy ?? DEFAULT_FETCH_POLICY
   const failures: AcquisitionFailure[] = []
+  if (options.honourReservations && !options.offline) options = { ...options, reserved: reservations(policy, options.deps) }
   await startDecoders()
 
   // --- the page -----------------------------------------------------------
   const page = await fetchBytes(requestedUrl, policy, options, 'PAGE', failures)
+  if (!page && RESERVED.has(failures[failures.length - 1]?.code)) throw new SourceAcquisitionError(`the publisher keeps the page from programs`, failures, 'SOURCE_RESERVED')
   if (!page) throw new SourceAcquisitionError(`the page could not be fetched: ${failures[failures.length - 1]?.message ?? 'unknown'}`, failures, 'PAGE_NOT_FETCHED')
   const html = new TextDecoder('utf-8').decode(page.bytes)
   const pageUrl = page.url
+  if (options.honourReservations && reservedByMarkup(html)) throw new SourceAcquisitionError(`the publisher keeps the page from programs`, [{ stage: 'PAGE', target: pageUrl, code: 'TDM_RESERVED', message: 'reserved in its markup' }], 'SOURCE_RESERVED')
   // What the page IS, whichever spelling reached it: the name every hash and id below uses.
   const logical = logicalSourceUrl(pageUrl, html)
 
@@ -359,10 +368,14 @@ const captionSlugOf = (caption: string | undefined, url: string): string => capt
 
 // ---------------------------------------------------------------------------
 
+const RESERVED: ReadonlySet<string | undefined> = new Set(['ROBOTS_DISALLOWED', 'TDM_RESERVED'])
+
 /** Why an acquisition produced no package at all. Everything else is a package with failures in it. */
 export type SourceAcquisitionErrorCode =
   /** The page itself could not be fetched; `failures` carries the fetch refusal or status. */
   | 'PAGE_NOT_FETCHED'
+  /** Its publisher keeps the page from programs (`robots.txt`, TDMRep). */
+  | 'SOURCE_RESERVED'
   /** No specialist recognises the address and no generic adapter is registered. */
   | 'NO_ADAPTER'
   /** The generic adapter inspected the page and found no house project on it. */
@@ -456,7 +469,7 @@ export function documentSignatureMatches(format: SourceDocument['format'], bytes
  * A document fetch that fails is the document's own record, not the package's failure list: the drawings the
  * package is built from are unaffected by it.
  */
-async function acquireDocuments(claims: readonly DocumentClaim[], policy: FetchPolicy, options: AcquireOptions): Promise<SourceDocument[]> {
+async function acquireDocuments(claims: readonly DocumentClaim[], policy: FetchPolicy, options: RunOptions): Promise<SourceDocument[]> {
   const out: SourceDocument[] = []
   const docPolicy: FetchPolicy = { ...policy, allowedMediaTypes: DOCUMENT_MEDIA_TYPES }
   let fetchedCount = 0
@@ -504,7 +517,7 @@ async function acquireDocuments(claims: readonly DocumentClaim[], policy: FetchP
 async function fetchBytes(
   url: string,
   policy: FetchPolicy,
-  options: AcquireOptions,
+  options: RunOptions,
   stage: AcquisitionFailure['stage'],
   failures: AcquisitionFailure[],
   claim?: AcquisitionFailure['claim'],
@@ -517,6 +530,9 @@ async function fetchBytes(
     return null
   }
   if (options.offline) return fail('OFFLINE_CACHE_MISS', 'offline acquisition and this address is not in the cache')
+  // an address that is no address is refused below, by the fetch itself
+  const kept = options.reserved && URL.canParse(url) ? await options.reserved(url) : null
+  if (kept) return fail(kept, 'the publisher keeps this address from programs')
   let fetched: Awaited<ReturnType<typeof safeFetch>> | undefined
   for (let attempt = 1; ; attempt++) {
     try {
@@ -528,6 +544,10 @@ async function fetchBytes(
       if (attempt >= 2 || !isTransientFetchFailure(e)) return fail(e.code, e.message, attempt, e.status)
       await pause(policy.retryDelayMs)
     }
+  }
+  if (options.reserved) {
+    const moved = fetched.url === url ? null : await options.reserved(fetched.url)
+    if (moved || fetched.reserved) return fail(moved ?? 'TDM_RESERVED', 'the publisher keeps this address from programs')
   }
   if (options.cache) {
     try {

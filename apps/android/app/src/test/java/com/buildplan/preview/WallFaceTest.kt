@@ -14,7 +14,7 @@ import org.junit.Test
 
 /** A wall's faces as someone in the room, or in the garden, sees them, on every house the app ships. */
 class WallFaceTest {
-    private val houses: List<ModelScene> by lazy { TestScenes.index.filter { it.showcase != null }.map { TestScenes.scene(it.key) } }
+    private val houses: List<ModelScene> by lazy { TestScenes.houses.map { TestScenes.scene(it) } }
 
     private fun walls(s: ModelScene): List<SceneObject> = s.objects.filter { it.kind == "wall" && it.hasGeometry }
     private inline fun each(use: (ModelScene, SceneObject, List<WallFace>) -> Unit) = houses.forEach { s -> walls(s).forEach { use(s, it, WallFace.of(it, s)) } }

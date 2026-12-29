@@ -101,6 +101,9 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
      * MARCOWKI-UI: the one house a clean start opens — the scene the exporter marked as the showcase — or null in a
      * build without one (then the first scene, as before).
      */
+    /** The page the open house was read from; null for one drawn here. */
+    val sourcePage: String? get() = scene?.key?.let(downloaded::find)?.sourceUrl?.let(::pageOf)
+
     val showcase: SceneEntry? get() = scenes.firstOrNull { it.showcase }
 
     /**

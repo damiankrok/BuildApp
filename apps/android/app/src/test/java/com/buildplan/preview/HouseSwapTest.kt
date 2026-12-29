@@ -46,7 +46,7 @@ import org.junit.Test
  * taken away and an object is added.
  */
 class HouseSwapTest {
-    private val keys = TestScenes.index.filter { it.showcase != null }.map { it.key }
+    private val keys = TestScenes.houses
 
     private fun edited(from: SceneBundle, taken: String?, grow: Double): SceneBundle {
         val edge = from.scene.bounds!!.max.x
