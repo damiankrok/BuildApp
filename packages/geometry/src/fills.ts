@@ -11,7 +11,7 @@
  * `openAngle` towards `swing`; the geometry is recomputed from that angle on
  * every compile, which is the future animation path.
  */
-import { wallPoint, type Door, type DoorPanel, type Opening, type Window, type WallFrame } from '@buildapp/model'
+import { openingRing, ringInset, ringWithin, wallPoint, type Door, type DoorPanel, type Opening, type Window, type WallFrame } from '@buildapp/model'
 import { cylinderOut, frameBox, quadOut, triOut, triangulatePolygon } from './primitives.js'
 import { polygonSignedArea } from '@buildapp/model'
 import { extrudeLocalRegion } from './region.js'
@@ -212,6 +212,7 @@ function affineRing(out: Triangle[], origin: Vec3, eU: Vec3, eV: Vec3, eN: Vec3,
  * round.
  */
 export function compileWindowFill(win: Window, opening: Opening, f: WallFrame): FillPiece[] {
+  if (opening.outline) return shapedFill(win, opening, f)
   const a0 = opening.offset
   const a1 = opening.offset + opening.width
   const b0 = opening.sill
@@ -408,6 +409,47 @@ export function compileWindowFill(win: Window, opening: Opening, f: WallFrame): 
   if (!modular) return out
   // Panes that went into sashes leave the fixed glass; an empty fixed-glass piece is not emitted.
   return [...out.filter((p) => p.triangles.length > 0), ...sashPieces]
+}
+
+/**
+ * 1431: fixed glazing in an outline with corners of its own: the frame is as wide along every side, and the mullions
+ * and panes are what the inner outline leaves of them.
+ */
+function shapedFill(win: Window, opening: Opening, f: WallFrame): FillPiece[] {
+  const ring = openingRing(opening)
+  const inner = ringInset(ring, win.frameWidth)
+  if (inner.length < 3) return []
+  const c0 = win.frameInset
+  const c1 = c0 + win.frameDepth
+  const frame: Triangle[] = []
+  extrudeLocalRegion(frame, f, (a, b, c) => wallPoint(f, a, b, c), ring, [inner], c0, c1)
+  const a0 = opening.offset
+  const [lo, hi] = [Math.min(...inner.map((p) => p.a)), Math.max(...inner.map((p) => p.a))]
+  const n = win.mullions ? win.mullions.length + 1 : Math.max(1, win.divisions)
+  const mw = Math.min(MULLION_WIDTH, (hi - lo) / n / 3)
+  const bars = Array.from({ length: n - 1 }, (_, k) => (win.mullions ? a0 + win.mullions[k] * opening.width : lo + ((k + 1) * (hi - lo)) / n)).filter((a) => a > lo + win.frameWidth && a < hi - win.frameWidth)
+  const between = (from: number, to: number): [number, number][] =>
+    ringWithin(ringWithin(inner, { a: from, b: 1 }, { a: from, b: 0 }), { a: to, b: 0 }, { a: to, b: 1 }).map((p) => [p.a, p.b])
+  const glass: Triangle[] = []
+  const mullions: Triangle[] = []
+  const gc0 = c0 + win.frameDepth / 2 - win.glassThickness / 2
+  for (let k = 0; k <= bars.length; k++) {
+    const pane = between(k > 0 ? bars[k - 1] + mw / 2 : lo - 1, k < bars.length ? bars[k] - mw / 2 : hi + 1)
+    if (pane.length >= 3) extrudeLocalPolygon(glass, f, pane, gc0, gc0 + win.glassThickness)
+    if (k === bars.length) continue
+    const bar = between(bars[k] - mw / 2, bars[k] + mw / 2)
+    if (bar.length >= 3) extrudeLocalPolygon(mullions, f, bar, c0 + BAR_INSET_M, c1 - BAR_INSET_M)
+  }
+  const out: FillPiece[] = [{ part: 'WINDOW_FRAME', triangles: frame }, { part: 'WINDOW_GLASS', triangles: glass }]
+  if (mullions.length > 0) out.push({ part: 'WINDOW_MULLION', triangles: mullions })
+  // the outer sill lies under a side that lies level; under a slope or a tip there is none
+  const flat = ring.map((p, i) => [p, ring[(i + 1) % ring.length]] as const).find(([p, q]) => Math.abs(p.b - opening.sill) < 1e-6 && Math.abs(q.b - opening.sill) < 1e-6)
+  if (win.module && opening.sill >= OUTER_SILL_MIN_SILL_M && flat) {
+    const sill: Triangle[] = []
+    localBox(sill, f, flat[0].a - OUTER_SILL_SIDE_M, flat[1].a + OUTER_SILL_SIDE_M, opening.sill - OUTER_SILL_THICK_M, opening.sill + OUTER_SILL_CLEAR_M, -OUTER_SILL_PROJECT_M, c0)
+    out.push({ part: 'WINDOW_FRAME', triangles: sill })
+  }
+  return out
 }
 
 /** A window handle on the room face at (`a`, `b`, depth `c`): a base plate, a stem and a lever (DOWN, or ACROSS for a top-hung sash). */

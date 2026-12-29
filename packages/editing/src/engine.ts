@@ -61,6 +61,9 @@ class Refused extends Error {
   }
 }
 
+/** `PREVIEW.solid` for the house as it stands, no storey open. */
+export const WHOLE_HOUSE = '*'
+
 export class HouseEditorEngine {
   private base: CanonicalBuildingModel | null = null
   private baseSha = ''
@@ -278,12 +281,21 @@ export class HouseEditorEngine {
     const before = this.lightScene()
     const after = compileBuilding(withoutPieces(r.model))
     const d = sceneDifference(before, after)
+    const whole = storey === WHOLE_HOUSE
+    const told = storey === undefined ? null : storeyDifference(before, after, d, whole ? null : storey)
+    if (told && whole) {
+      // boards lie on a deck one by one: in the app's own house they are pieces
+      const laid = new Set(r.model.terraces.filter((t) => t.cover).map((t) => t.id))
+      told.solids = told.solids.filter((s) => !laid.has(s.id))
+      told.hidden = told.hidden.filter((id) => !laid.has(id))
+    }
+    const shown = new Set([...(told?.solids ?? []).map((s) => s.id), ...(told?.moved ?? []).map((m) => m.id)])
     return {
-      ...(storey === undefined
+      ...(whole ? { lines: featureLines(after, new Set([...d.changed, ...d.created].filter((id) => !shown.has(id)))) } : storey === undefined
         ? { lines: featureLines(after, new Set([...d.changed, ...d.created])) }
         : { lines: [], plan: planOf(r.model) }),
       hidden: [...d.changed, ...d.removed],
-      ...(storey === undefined ? {} : storeyDifference(before, after, d, storey)),
+      ...(told ?? {}),
       values: edit.type === 'SET' ? edit.values : edit.type === 'ADD' ? (edit.values ?? {}) : {},
       notices: [...notices, ...(r.notices ?? [])],
     }

@@ -12,7 +12,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /** What a pull does with the thing in hand: the owner chooses, and the gizmo shows only that. */
-internal enum class GizmoMode { MOVE, SIZE, TURN }
+internal enum class GizmoMode { MOVE, SIZE, SHAPE, TURN }
 
 /** One part of the gizmo a finger can take. */
 internal class Grip(
@@ -26,7 +26,7 @@ internal class Grip(
     /** The thing goes along this one line only: the arrow points both ways, and the middle belongs to it. */
     val lone: Boolean = false,
 ) {
-    enum class Kind { /** The ball in the middle: every way at once. */ FREE, ARROW, SIZE, RING }
+    enum class Kind { /** The ball in the middle: every way at once. */ FREE, ARROW, SIZE, RING, /** A ball on a corner, which goes any way across its face. */ CORNER }
 
     /** Its own colour for each way, whichever tool is shown. */
     enum class Tint { ALONG, ACROSS, UP, TURN }
@@ -59,6 +59,12 @@ internal object Gizmo {
                 val level = arms.filter { abs(it.lead.way.y) < 0.7 }
                 val apart = level.indices.any { i -> (0 until i).any { j -> level[i].lead.way dot level[j].lead.way > 0.9 } }
                 arms.map { h -> h.lead.way.let { w -> Grip(h, Grip.Kind.SIZE, w, own = if (apart && h in level) h.point else null, tint = ways.of(w)) } }
+            }
+            GizmoMode.SHAPE -> all.filter { it.shape == CORNER }.mapNotNull { h ->
+                // A corner goes two ways; an edge square to itself.
+                val lead = h.axes.firstOrNull { it.perMetre != 0.0 } ?: return@mapNotNull null
+                if (parted(h).size > 1) Grip(h, Grip.Kind.CORNER, Vec3.ZERO, own = h.point, tint = Grip.Tint.TURN)
+                else Grip(h, Grip.Kind.SIZE, lead.way, own = h.point, tint = Grip.Tint.UP)
             }
             GizmoMode.TURN -> all.filter { it.shape == TURN }.take(1).map { Grip(it, Grip.Kind.RING, it.axes[0].way, tint = Grip.Tint.TURN) }
         }

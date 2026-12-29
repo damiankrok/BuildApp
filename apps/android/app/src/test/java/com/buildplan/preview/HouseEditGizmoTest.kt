@@ -76,6 +76,17 @@ class HouseEditGizmoTest {
         assertEquals("steeper is the ridge's own arm", listOf("a:edgeA", "b:edgeB", "ridge"), Gizmo.grips(roof, true, GizmoMode.SIZE).map { it.handle.key })
     }
 
+    @Test fun everyCornerAndEveryEdgeOfAWindowIsTakenByItself() {
+        val three = EditSheet("t", "WINDOW", handles = listOf(
+            EditHandle("corner-1", "CORNER", at(-1.0), listOf(axis("corner1Along", 1.0, 0.0, 0.0), axis("corner1Up", 0.0, 1.0, 0.0))),
+            EditHandle("corner-2", "CORNER", at(1.0), listOf(axis("corner2Along", 1.0, 0.0, 0.0), axis("corner2Up", 0.0, 1.0, 0.0))),
+            EditHandle("edge-1", "CORNER", at(), listOf(axis("edge1", 0.0, -1.0, 0.0)))))
+        assertEquals(setOf(GizmoMode.SHAPE), Gizmo.modes(three, true))
+        assertEquals(listOf(Grip.Kind.CORNER, Grip.Kind.CORNER, Grip.Kind.SIZE), Gizmo.grips(three, true, GizmoMode.SHAPE).map { it.kind })
+        val s = stage(three, GizmoMode.SHAPE, pose(15.0, 20.0))
+        for (a in s.arms) assertEquals(a.grip.handle.key, s.under(a.tipAt, 27 * dp))
+    }
+
     @Test fun twoSidesThatGoOneWayStandAtTheirOwnEdges() {
         val deck = EditSheet("t", "TERRACE", handles = listOf(
             EditHandle("e1", "SIDE", at(4.0), listOf(axis("edge1", 1.0, 0.0, 0.0))), EditHandle("e2", "SIDE", at(2.0, dz = 2.0), listOf(axis("edge2", 1.0, 0.0, 0.0))), EditHandle("e3", "SIDE", at(-2.0), listOf(axis("edge3", -1.0, 0.0, 0.0)))))
@@ -94,6 +105,7 @@ class HouseEditGizmoTest {
                 assertEquals("it stays in the middle", 0.0, (s.centre - c).length, 1e-6)
                 for (a in s.arms) {
                     assertTrue(a.seen)
+                    if (a.grip.kind == Grip.Kind.CORNER) { assertEquals("where the corner is", 0.0, (a.tip - a.grip.own!!).length, 1e-6); continue }
                     if (a.grip.kind == Grip.Kind.FREE || a.grip.kind == Grip.Kind.RING) continue
                     assertEquals("along its own line", 1.0, (a.tip - c).normalized() dot a.grip.way, 1e-6)
                     // As large on the screen near by and far away: never longer than a straight look at it.

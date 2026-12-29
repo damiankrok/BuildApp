@@ -338,7 +338,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     internal val overStorey: Boolean get() = above != null && (statisticsFrame?.first ?: pose).pitchDeg > OrbitCamera.OVER_PITCH - 0.5
 
     /** What the finger makes of the open storey, and how far the thing in hand has gone. */
-    internal fun liveHouse(): com.buildplan.preview.presentation.LiveHouse? = if (above == null) null else houseEdit?.session?.live?.takeIf { it.of === scene }
+    internal fun liveHouse(): com.buildplan.preview.presentation.LiveHouse? = houseEdit?.session?.live?.takeIf { it.of === scene }
     internal fun liveGone(): com.buildplan.preview.math.Vec3 = houseEdit?.session?.gone ?: com.buildplan.preview.math.Vec3.ZERO
 
     internal fun choosePlotSnap(on: Boolean) {

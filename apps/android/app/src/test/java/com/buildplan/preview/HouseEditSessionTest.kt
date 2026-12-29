@@ -56,11 +56,12 @@ internal class ScriptedEditor : HouseEditor {
     /** Asked for whoever looks from above. */
     val above = ArrayList<Edit>()
     override suspend fun preview(edit: Edit, storey: String?): EditPreview? {
-        if (storey != null) above += edit else asked += edit
+        val whole = storey == com.buildplan.preview.edit.HouseEditor.WHOLE
+        if (storey != null && !whole) above += edit else asked += edit
         previewGate?.await()
-        if (storey != null) return refuse(edit)?.let { EditPreview(refusal = it) } ?: EditPreview(plan = plan,
+        if (storey != null && !whole) return refuse(edit)?.let { EditPreview(refusal = it) } ?: EditPreview(plan = plan,
             moved = listOfNotNull(edit.values?.get("push")?.let { com.buildplan.preview.edit.EditMoved(edit.target!!, listOf(0, 0, (it.jsonPrimitive.double * 1000).toInt())) }))
-        if (refuse(edit) != null) return null
+        refuse(edit)?.let { return EditPreview(refusal = it) }
         return EditPreview(lines = lines, hidden = if (edit.type == "REMOVE") goes + edit.target!! else emptyList())
     }
     override suspend fun apply(edit: Edit): EditOutcome {
@@ -274,6 +275,19 @@ class HouseEditSessionTest {
         assertNull(session.hold)
         assertNull(session.settling)
         assertNull(session.lines)
+    }
+
+    @Test fun onTheHouseTooAPullPastWhatItTakesEndsAtTheLastGoodPlace() {
+        session.choose("window")
+        engine.refuse = { e -> if (e.values!!.getValue("width").jsonPrimitive.double > 1.605) EditRefusal("NO_ROOM", "door") else null }
+        grab()
+        for (px in 1..35) pull(px * 2f)
+        assertTrue(session.blocked)
+        assertEquals("NO_ROOM", session.why!!.code)
+        assertNotNull("the house stays as it was at that place", session.live)
+        session.letGo()
+        assertEquals(1.6, engine.done.single().values!!.getValue("width").jsonPrimitive.double, 0.021)
+        assertNull(session.live)
     }
 
     @Test fun aPullLetGoBeforeAnyAnswerIsNotLost() {

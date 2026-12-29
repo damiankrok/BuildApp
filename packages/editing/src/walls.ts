@@ -7,8 +7,8 @@ import { editSerial, freshId } from './ids.js'
 import { levelHeight, setLevelHeight } from './levels.js'
 import { lookIn, lookParams, materialWith, type Look } from './look.js'
 import { alongOf, dotOf, edgesMoved, lineOfWall, outOf, pointAt, tidy, type Line, type Run } from './plan.js'
-import type { EditHandle, EditParam, Vec3, WallRun } from './protocol.js'
-import { angleOf, canTurn, roomsWithout, turned } from './angled.js'
+import type { EditGuide, EditHandle, EditParam, Vec3, WallRun } from './protocol.js'
+import { angleOf, lieOf, canTurn, roomsWithout, turned } from './angled.js'
 import { clearAround, guided, guidesFor, wallBoxes } from './snapping.js'
 import {
   CORNER_TAG,
@@ -31,6 +31,7 @@ import {
   wallAt,
   without,
 } from './wall-push.js'
+import { allLaid, canSkew, cornerMoved, cornerWith, wallTurned } from './wall-skew.js'
 
 const FURTHEST_M = 6
 const STEP_M = 0.05
@@ -354,6 +355,42 @@ function back(from: number, holds: (v: number) => boolean): number {
 
 const lengthParam = (key: string, group: EditParam['group'], value: number, r: Range, step = 0.01, line?: [Vec3, Vec3]): EditParam => ({ key, group, type: 'LENGTH', value: Math.round(value * 1000) / 1000, min: Math.min(Math.ceil(r.min * 1000 - 1e-3) / 1000, Math.round(value * 1000) / 1000), max: Math.max(Math.floor(r.max * 1000 + 1e-3) / 1000, Math.round(value * 1000) / 1000), step, ...(line ? { line } : {}) })
 
+/** How far a corner is let go by a handle, and a wall of the house turned: past what the house takes the finger is held. */
+const CORNER_M = 3
+const TURN_DEG = 40
+
+type Corner = { end: WallEnd; key: 'corner1' | 'corner2'; out: Range; along: Range }
+const cornersKnown = new WeakMap<CanonicalBuildingModel, Map<string, { corners: Corner[]; turn: Range | null }>>()
+/** Which corners of the wall can go which way, and to which side it can turn: asked of the walls with a small step each. The roof is asked as the finger goes, for that takes a phone too long here. */
+function cornersOf(model: CanonicalBuildingModel, w: Wall): { corners: Corner[]; turn: Range | null } {
+  const own = cornersKnown.get(model) ?? new Map<string, { corners: Corner[]; turn: Range | null }>()
+  cornersKnown.set(model, own)
+  const known = own.get(w.id)
+  if (known) return known
+  const ok = (r: EditResult): boolean => checked(model, r).ok
+  const range = (at: (v: number) => EditResult, step: number, most: number): Range => ({ min: ok(at(-step)) ? -most : 0, max: ok(at(step)) ? most : 0 })
+  const can = canSkew(model, w)
+  const corners = !can ? [] : (['START', 'END'] as const).map((end, i): Corner => ({
+    end,
+    key: i === 0 ? 'corner1' : 'corner2',
+    out: range((out) => cornerMoved(model, w, end, { out, along: 0 }, allLaid), 0.1, CORNER_M),
+    along: range((along) => cornerMoved(model, w, end, { out: 0, along }, allLaid), 0.1, CORNER_M),
+  })).filter((c) => c.out.min < c.out.max || c.along.min < c.along.max)
+  const turn = can ? range((deg) => wallTurned(model, w, deg, allLaid), 1, TURN_DEG) : null
+  const found = { corners, turn: turn && turn.min < turn.max ? turn : null }
+  own.set(w.id, found)
+  return found
+}
+
+/** How far a wall of the house is turned from lying square to the rest, degrees. */
+const offSquare = (model: CanonicalBuildingModel, w: Wall): number => { const a = lieOf(model, w); return a - Math.round(a / 90) * 90 }
+
+/** How far the corner at [end] goes out for its wall to lie square to the house again. */
+function squareAgain(model: CanonicalBuildingModel, w: Wall, end: WallEnd): number | null {
+  const off = offSquare(model, w)
+  return Math.abs(off) < 0.05 ? null : tidy(Math.tan((off * Math.PI) / 180) * lengthOf(w) * (end === 'END' ? 1 : -1))
+}
+
 export const WALLS: KindEditor = {
   takes: (model, id) => wallOf(model, id) !== undefined && !dormerWalls(model).has(id),
 
@@ -379,6 +416,8 @@ export const WALLS: KindEditor = {
     const middle = w.kind === 'INTERIOR' ? -w.thickness / 2 : 0
     const breast = Math.min(half, 1.1)
     const turn = turns(model, w) ? angleOf(model, w) : null
+    const skew = cornersOf(model, w)
+    const lies = tidy(Math.round(offSquare(model, w) * 10) / 10)
     const params: EditParam[] = [
       lengthParam('length', 'SIZE', L, { min: L + given.min, max: L + given.max }, 0.01, [on(0, breast), on(L, breast)]),
       ...(limits.height ? [lengthParam('height', 'SIZE', heightOf(model, w, top), limits.height, 0.01, [on(L / 2, 0), on(L / 2, heightOf(model, w, top))])] : []),
@@ -388,6 +427,8 @@ export const WALLS: KindEditor = {
       lengthParam('offsetStart', 'PLACE', 0, limits.start, STEP_M),
       lengthParam('offsetEnd', 'PLACE', 0, limits.end, STEP_M),
       ...(turn === null ? [] : [{ key: 'rotation', group: 'PLACE', type: 'ANGLE', value: turn, min: -90, max: 90, step: 5 } as EditParam]),
+      ...(skew.turn ? [{ key: 'rotation', group: 'PLACE', type: 'ANGLE', value: lies, min: tidy(lies + skew.turn.min), max: tidy(lies + skew.turn.max), step: 1 } as EditParam] : []),
+      ...skew.corners.flatMap((c) => [...(c.out.min < c.out.max ? [lengthParam(`${c.key}Out`, 'SHAPE', 0, c.out, STEP_M)] : []), ...(c.along.min < c.along.max ? [lengthParam(`${c.key}Along`, 'SHAPE', 0, c.along, STEP_M)] : [])]),
       ...lookParams(model, outsideOf(model, w), 'WALL'),
       ...(w.kind === 'EXTERIOR' ? [{ key: 'scope', group: 'LOOK', type: 'CHOICE', value: 'THIS', options: ['THIS', 'FACADE', 'HOUSE'] } as EditParam] : [{ key: 'scope', group: 'LOOK', type: 'CHOICE', value: 'THIS', options: ['THIS', 'HOUSE'] } as EditParam]),
     ]
@@ -420,9 +461,18 @@ export const WALLS: KindEditor = {
       ...(limits.height ? [{ key: 'top', shape: 'TOP', at: on(L / 2, visible, middle), axes: [{ param: 'height', axis: up, perMetre: 1, ...high, step: STEP_M, ...levelled }] } as EditHandle] : []),
     ]
     if (turn !== null) handles.push({ key: 'turn', shape: 'TURN', at: on(L / 2, half, middle), axes: [{ param: 'rotation', axis: { x: 0, y: -1, z: 0 }, perMetre: 1, min: -180, max: 180, step: 1, snaps: [0, 45, -45, 90, -90, 135, -135, 180, -180] }] })
-    if (w.kind === 'EXTERIOR') {
-      if (neighbourAt(model, w, 'START')) handles.push({ key: 'cornerStart', shape: 'CORNER', at: on(0, 0), axes: [start, push] })
-      if (neighbourAt(model, w, 'END')) handles.push({ key: 'cornerEnd', shape: 'CORNER', at: on(L, 0), axes: [end, push] })
+    if (skew.turn) handles.push({ key: 'turn', shape: 'TURN', at: on(L / 2, half, middle), axes: [{ param: 'rotation', axis: { x: 0, y: -1, z: 0 }, perMetre: 1, min: tidy(lies + skew.turn.min), max: tidy(lies + skew.turn.max), step: 1, snaps: [0] }] })
+    // a corner of the house by itself: the two walls that meet there turn to it
+    for (const c of skew.corners) {
+      const beside = cornerWith(model, w, c.end)
+      const back = beside && squareAgain(model, beside.wall, beside.end)
+      const way = c.end === 'END' ? 1 : -1
+      const within = (r: Range, g: EditGuide[], own: number | null | undefined): Pick<EditHandle['axes'][number], 'snaps' | 'guides'> => guided([...(typeof own === 'number' ? [{ value: tidy(own), code: 'RIGHT_ANGLE' }] : []), ...g].filter((x) => x.value >= r.min && x.value <= r.max).sort((a, b) => Math.abs(a.value) - Math.abs(b.value)))
+      const along = c.end === 'END' ? end : start
+      handles.push({ key: c.end === 'END' ? 'cornerEnd' : 'cornerStart', shape: 'CORNER', at: on(c.end === 'END' ? L : 0, visible), axes: [
+        { param: `${c.key}Along`, axis: axis(line.u, way), perMetre: 1, ...c.along, step: STEP_M, ...within(c.along, along.guides ?? [], back && beside ? back * Math.sign(dotOf(line.u, lineOfWall(beside.wall).n)) * way : null) },
+        { param: `${c.key}Out`, axis: axis(line.n), perMetre: 1, ...c.out, step: STEP_M, ...within(c.out, push.guides ?? [], squareAgain(model, w, c.end)) },
+      ] })
     }
     return {
       target: id,
@@ -456,8 +506,16 @@ export const WALLS: KindEditor = {
     }
     if ('rotation' in values) {
       if (typeof values.rotation !== 'number') return refusal('OUT_OF_RANGE', id)
-      if (!turns(m, now())) return refusal('NOT_EDITABLE', id)
-      const bad = step(turned(m, now(), values.rotation))
+      const skews = canSkew(m, now())
+      if (!skews && !turns(m, now())) return refusal('NOT_EDITABLE', id)
+      const bad = step(skews ? wallTurned(m, now(), values.rotation - offSquare(m, now())) : turned(m, now(), values.rotation))
+      if (bad) return bad
+    }
+    for (const [key, end] of [['corner1', 'START'], ['corner2', 'END']] as const) {
+      const [out, along] = [values[`${key}Out`], values[`${key}Along`]]
+      if (out === undefined && along === undefined) continue
+      if ((out !== undefined && typeof out !== 'number') || (along !== undefined && typeof along !== 'number')) return refusal('OUT_OF_RANGE', id)
+      const bad = step(cornerMoved(m, now(), end, { out: out ?? 0, along: along ?? 0 }))
       if (bad) return bad
     }
     for (const key of ['thickness', 'height', 'push', 'offsetStart', 'offsetEnd', 'length'] as const) {

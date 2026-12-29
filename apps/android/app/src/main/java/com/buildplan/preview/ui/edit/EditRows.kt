@@ -137,6 +137,7 @@ internal fun QuickRow(session: EditSession, sheet: EditSheet): Boolean {
         .let { all -> all.firstOrNull { it.type == "AREA" } ?: all.firstOrNull() }
     if (ways.isEmpty() && main == null) return false
     val long = ways.isNotEmpty() && session.handles.any { h -> h.key != carrier?.key && h.axes.any { it.param == "offsetStart" || it.param == "offsetEnd" } }
+    val corners = ways.isNotEmpty() && with(FlatHandles) { session.handles.any { it.isCornerOfHouse } }
     val scroll = rememberScrollState()
     Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 10.dp)) {
         if (main != null) NumberRow(session, session.shown(main), paramWord(main.key, sheet.kind))
@@ -147,7 +148,7 @@ internal fun QuickRow(session: EditSession, sheet: EditSheet): Boolean {
                 StepButton(ShellIcons.chevronRight, stringResource(side(turn)), true, turn) { n -> repeat(n) { session.nudge(carrier!!.key, w.param, up) } }
             }
             Row(Modifier.weight(1f).horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(Space.s, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
-                if (long) QuietButton(stringResource(if (session.ends) R.string.house_edit_ends_done else R.string.house_edit_ends), { session.showEnds(!session.ends) })
+                if (long || corners) QuietButton(stringResource(if (corners) (if (session.ends) R.string.house_edit_corners_done else R.string.house_edit_corners) else if (session.ends) R.string.house_edit_ends_done else R.string.house_edit_ends), { session.showEnds(!session.ends) })
                 QuietButton(stringResource(R.string.house_edit_more), { session.showMore(true) })
             }
         }

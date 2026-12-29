@@ -2,6 +2,7 @@
  * Read-only helpers over a CanonicalBuildingModel: lookups by id, wall frame
  * arithmetic, and the relations the rest of the system relies on.
  */
+import { openingRing, ringSide, sideAt } from './opening-shape.js'
 import type { PlanRect, Vec2, Vec3 } from './geometry-types.js'
 import {
   COLLECTION_OF_KIND,
@@ -77,20 +78,22 @@ export const rooflightByOpening = (m: CanonicalBuildingModel, roofOpeningId: str
 // ---------------------------------------------------------------------------
 
 /** Height of the opening's head above the wall base at `a` along the host wall (linear across a raked head, clamped to the opening's span). */
-export function openingHeadAt(o: Pick<Opening, 'offset' | 'width' | 'sill' | 'height' | 'head'>, a: number): number {
+export function openingHeadAt(o: Pick<Opening, 'offset' | 'width' | 'sill' | 'height' | 'head' | 'outline'>, a: number): number {
+  if (o.outline) return sideAt(ringSide(openingRing(o), 'HEAD'), a)
   if (!o.head || o.head.kind === 'LEVEL') return o.sill + o.height
   const f = Math.min(1, Math.max(0, (a - o.offset) / o.width))
   return o.sill + o.height + f * (o.head.heightFar - o.height)
 }
 
 /** The tallest and the lowest head height of the opening above the wall base. */
-export const openingHeadRange = (o: Pick<Opening, 'sill' | 'height' | 'head'>): { min: number; max: number } => {
+export const openingHeadRange = (o: Pick<Opening, 'sill' | 'height' | 'head' | 'outline'>): { min: number; max: number } => {
+  if (o.outline) return { min: Math.min(...ringSide(openingRing({ ...o, offset: 0, width: 1 }), 'HEAD').map((p) => p.b)), max: o.sill + o.height }
   const far = o.head?.kind === 'RAKED' ? o.head.heightFar : o.height
   return { min: o.sill + Math.min(o.height, far), max: o.sill + Math.max(o.height, far) }
 }
 
 /** True when the opening's head is not level. */
-export const openingIsRaked = (o: Pick<Opening, 'head' | 'height'>): boolean => o.head?.kind === 'RAKED' && o.head.heightFar !== o.height
+export const openingIsRaked = (o: Pick<Opening, 'head' | 'height' | 'outline'>): boolean => o.outline !== undefined || o.head?.kind === 'RAKED' && o.head.heightFar !== o.height
 
 /** Every wall leaf an opening cuts: the host wall first, then the further leaves. */
 export const openingLeaves = (o: Opening): OpeningLeaf[] => [{ wallId: o.wallId, offset: o.offset }, ...(o.leaves ?? [])]

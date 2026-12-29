@@ -257,6 +257,12 @@ export const OpeningSchema = z
     head: OpeningHeadSchema.optional(),
     leaves: z.array(OpeningLeafSchema).optional(),
     /**
+     * 1431 (additive): the opening's corners where its owner put them, as fractions of its box (`offset`, `sill`, `width`,
+     * `height`), anticlockwise with the wall running to the right; convex, touching all four sides of the box. A window
+     * opening only, and it states its own head. Absent: the box, or the box under `head`. See `opening-shape.ts`.
+     */
+    outline: z.array(z.object({ u: z.number().min(0).max(1), v: z.number().min(0).max(1) }).strict()).min(3).max(8).optional(),
+    /**
      * 005Y-N5: the opening runs on through the CORNER junction at this end of its wall: between its sill and head there
      * is no wall material from its edge to the wall's physical end, and the corner block is open. The opening on the
      * other wall of that corner must state the same, with the same sill and height and a level head — one glazing

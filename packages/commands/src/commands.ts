@@ -16,6 +16,7 @@ import {
   EvidenceSourceSchema,
   IdSchema,
   OpeningHeadSchema,
+  OpeningSchema,
   OpeningKindSchema,
   OpeningLeafSchema,
   PlanPolygonSchema,
@@ -222,6 +223,8 @@ export const CutOpeningSchema = z
     width: positive,
     height: positive,
     head: OpeningHeadSchema.optional(),
+    /** 1431: the opening’s corners, as fractions of its box; see `Opening.outline`. */
+    outline: OpeningSchema.shape.outline,
     leaves: z.array(OpeningLeafSchema).optional(),
     openEnd: WallEndSchema.optional(),
   })

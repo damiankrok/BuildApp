@@ -450,7 +450,7 @@ private fun ends(session: EditSession, sight: Over, tops: Tops, out: Float): Lis
     val whole = FlatHandles.carrier(session.handles) ?: return emptyList()
     val y = tops.of(EditPick.objectOf(session.chosen ?: ""))
     val middle = sight.at(whole.point.let { Vec3(it.x, y, it.z) }) ?: return emptyList()
-    return session.handles.filter { h -> h.key != whole.key && h.axes.any { it.param in ENDS } }.mapNotNull { h ->
+    return session.handles.filter { h -> h.key != whole.key && (h.axes.any { it.param in ENDS } || with(FlatHandles) { h.isCornerOfHouse }) }.mapNotNull { h ->
         val p = sight.at(h.point.let { Vec3(it.x, y, it.z) }) ?: return@mapNotNull null
         val d = apart(p, middle)
         if (d < 1f) null else h to p + (p - middle) / d * out

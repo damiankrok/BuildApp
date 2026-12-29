@@ -65,7 +65,9 @@ const along = (w: Wall, n = 12): Vec2[] => {
   const L = len2(sub2(w.end, w.start))
   const inn = wallNormal(w)
   const out: Vec2[] = []
-  for (const c of [0.005, w.thickness - 0.005]) for (let k = 0; k <= n; k++) out.push(add2(add2(w.start, u, 0.01 + ((L - 0.02) * k) / n), inn, -c))
+  // where two walls meet aslant the inside of one ends short of the other's: its corners are not the wall's own
+  const inset = Math.abs(u.x) > 1e-4 && Math.abs(u.z) > 1e-4 ? Math.min(w.thickness * 0.8, L / 4) : 0.01
+  for (const [c, e] of [[0.005, 0.01], [w.thickness - 0.005, inset]]) for (let k = 0; k <= n; k++) out.push(add2(add2(w.start, u, e + ((L - 2 * e) * k) / n), inn, -c))
   return out
 }
 
@@ -385,7 +387,7 @@ export function membersInRoof(before: Model, draft: Model, among?: ReadonlySet<s
   const [was, is] = [covers(before), covers(draft)]
   for (const s of draft.linearSolids) {
     if ((among && !among.has(s.id)) || s.role === undefined || s.role === 'COPING' || s.role === 'FASCIA' || s.role === 'VERGE_BOARD') continue
-    const top = s.start.x === s.end.x && s.start.z === s.end.z ? 0 : s.width / 2
+    const top = Math.abs(s.start.y - s.end.y) > Math.hypot(s.start.x - s.end.x, s.start.z - s.end.z) && s.role !== 'RAFTER' ? 0 : s.width / 2
     const o = before.linearSolids.find((x) => x.id === s.id)
     // an upright cut to the soffit it carries ends in the soffit
     const end = (at: 'start' | 'end'): Vec3 => { const cut = s[`${at}Cut`]; return top === 0 && cut ? { ...s[at], y: Math.min(s[at].y, cut.point.y) } : s[at] }
@@ -410,6 +412,7 @@ export function membersInRoof(before: Model, draft: Model, among?: ReadonlySet<s
  * Does the roof of [draft] do for the house what it did in [before]: every wall that had a roof over it has one, no wall
  * comes out through it, no window head stands out of its wall, and no wall is pressed down to nothing?
  */
+const SEAM_M = 0.008
 export function roofFails(before: Model, draft: Model): Refusal | null {
   const [was, is] = [covers(before), covers(draft)]
   const [topsWas, topsIs] = [topsOf(before), topsOf(draft)]
@@ -436,7 +439,9 @@ export function roofFails(before: Model, draft: Model): Refusal | null {
     const follows = !isFlat(w)
     let least = Infinity
     for (let k = 0; k < pa.length; k++) {
-      const [a, b] = [inner(was, pa[k], y0), inner(is, pb[k], y1)]
+      // right under the seam of two planes neither has the point: a finger's width beside it one does
+      const beside = (): number | undefined => { for (const [x, z] of [[1, 1], [-1, -1], [1, -1], [-1, 1]]) { const y = inner(is, { x: pb[k].x + x * SEAM_M, z: pb[k].z + z * SEAM_M }, y1); if (y !== undefined) return y } return undefined }
+      const [a, b] = [inner(was, pa[k], y0), inner(is, pb[k], y1) ?? beside()]
       if (a !== undefined && a > y0 && b === undefined) bare++
       if (a !== undefined) out0 = Math.max(out0, y0 + o.height - a)
       if (y0 + o.height > Math.min(Infinity, ...over(was, pa[k]).map((x) => x.topAt(pa[k]))) - 0.02) parapet = true

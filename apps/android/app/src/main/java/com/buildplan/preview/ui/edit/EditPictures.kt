@@ -85,6 +85,14 @@ internal object EditDrawings {
         "headShape.FLAT" to EditDrawing("M11 8H37V29H11Z", "", "M11 8H37V29H11Z"),
         "headShape.RAKED" to EditDrawing("M11 17L37 6V29H11Z", "", "M11 17L37 6V29H11Z"),
         "headShape.TRIANGLE" to EditDrawing("M8 29L24 6L40 29Z", "", "M8 29L24 6L40 29Z"),
+        "windowShape.RECTANGLE" to EditDrawing("M11 8H37V29H11Z", "", "M11 8H37V29H11Z"),
+        "windowShape.TRIANGLE" to EditDrawing("M8 29L24 6L40 29Z", "", "M8 29L24 6L40 29Z"),
+        "windowShape.TRIANGLE_LEFT" to EditDrawing("M10 29V6L39 29Z", "", "M10 29V6L39 29Z"),
+        "windowShape.TRIANGLE_RIGHT" to EditDrawing("M38 29V6L9 29Z", "", "M38 29V6L9 29Z"),
+        "windowShape.TRAPEZOID" to EditDrawing("M7 29L16 7H32L41 29Z", "", "M7 29L16 7H32L41 29Z"),
+        "windowShape.HOUSE" to EditDrawing("M10 30V15L24 5L38 15V30Z", "", "M10 30V15L24 5L38 15V30Z"),
+        "windowShape.OCTAGON" to EditDrawing("M18.5 5H29.5L37 12.5V23.5L29.5 31H18.5L11 23.5V12.5Z", "", "M18.5 5H29.5L37 12.5V23.5L29.5 31H18.5L11 23.5V12.5Z"),
+        "windowShape.FREE" to EditDrawing("M9 27L15 8L36 5L40 24L26 31Z", "M9 27H9.1M15 8H15.1M36 5H36.1M40 24H40.1M26 31H26.1", "M9 27L15 8L36 5L40 24L26 31Z"),
         "roofShape.GABLE" to EditDrawing("M4 20L14 7L24 20ZM14 7H35L44 20H24", "M7 20V31H41V20M21 31V20"),
         "roofShape.SHED" to EditDrawing("M4 19L10 8H44L42 19Z", "M7 19V31H41V19"),
         "roofShape.FLAT" to EditDrawing("M4 13H44V17H4Z", "M7 17V31H41V17"),
@@ -226,6 +234,11 @@ internal object EditIcons {
         moveTo(4f, 13f); lineTo(11f, 13f); lineTo(11f, 20f); lineTo(4f, 20f); close()
         moveTo(4f, 9f); lineTo(4f, 4f); lineTo(20f, 4f); lineTo(20f, 20f); lineTo(15f, 20f)
         moveTo(11f, 13f); lineTo(16.5f, 7.5f); moveTo(12.6f, 7.5f); lineTo(16.5f, 7.5f); lineTo(16.5f, 11.4f)
+    } }
+    /** A bent outline with a dot on each of its corners. */
+    val corners: ImageVector by lazy { ShellIcons.outline("EditCorners") {
+        moveTo(6f, 16.4f); lineTo(6f, 9.6f); moveTo(8f, 7.2f); lineTo(16f, 5.6f); moveTo(18f, 7.2f); lineTo(18f, 16.4f); moveTo(16f, 18.4f); lineTo(8f, 18.4f)
+        for ((x, y) in listOf(6f to 7.6f, 18f to 5.2f, 18f to 18.4f, 6f to 18.4f)) { moveTo(x - 1.9f, y); curveTo(x - 1.9f, y - 2.5f, x + 1.9f, y - 2.5f, x + 1.9f, y); curveTo(x + 1.9f, y + 2.5f, x - 1.9f, y + 2.5f, x - 1.9f, y) }
     } }
     /** Round, most of the way, with a head. */
     val turn: ImageVector by lazy { ShellIcons.outline("EditTurn") {

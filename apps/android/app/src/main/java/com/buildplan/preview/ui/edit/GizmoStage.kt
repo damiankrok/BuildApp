@@ -73,6 +73,8 @@ internal class HandleStage {
             val d = when (a.grip.kind) {
                 Grip.Kind.FREE -> apart(p, a.tipAt).let { if (it <= BALL * dp) return a.grip.handle.key else it }
                 Grip.Kind.RING -> onRing(p)
+                // A corner under the finger is meant before the arm beside it.
+                Grip.Kind.CORNER -> apart(p, a.tipAt).let { if (it <= BALL * dp) it * 0.3f else it }
                 else -> if (!a.clear && arms.size > 1) Float.MAX_VALUE else beside(p, a.footAt, a.tipAt)
             }
             if (d < least) { least = d; best = a }
@@ -118,26 +120,27 @@ internal class HandleStage {
         centre = inside(middle, see, window.deflate(min(ARM * 0.6f * dp, min(window.width, window.height) / 4))) ?: return
         scale = AxisSight.scale(see, centre)
         // What is carried takes its gizmo along; an edge that is pulled takes only its arm.
-        if (held != null && held.grip.kind != Grip.Kind.SIZE && held.grip.kind != Grip.Kind.RING) centre += shift
+        if (held != null && held.grip.kind != Grip.Kind.SIZE && held.grip.kind != Grip.Kind.RING && held.grip.kind != Grip.Kind.CORNER) centre += shift
         val unit = dp / scale
         for (a in arms) {
             val g = a.grip
             val long = if (g.own != null) SHORT else ARM
             val base = g.own ?: centre
-            a.tip = when (g.kind) { Grip.Kind.FREE -> centre; Grip.Kind.RING -> centre; else -> base + g.way * (long * unit) }
+            a.tip = when (g.kind) { Grip.Kind.FREE -> centre; Grip.Kind.RING -> centre; Grip.Kind.CORNER -> base; else -> base + g.way * (long * unit) }
             a.foot = when {
                 g.kind == Grip.Kind.FREE || g.kind == Grip.Kind.RING -> centre
+                g.kind == Grip.Kind.CORNER -> base
                 g.lone -> base - g.way * (long * unit)
                 else -> base + g.way * ((if (g.own != null) 3f else INNER) * unit)
             }
-            if (a === held && g.kind == Grip.Kind.SIZE) a.tip += shift
+            if (a === held && (g.kind == Grip.Kind.SIZE || g.kind == Grip.Kind.CORNER)) a.tip += shift
             val foot = see.at(a.foot) ?: continue
             val tip = see.at(a.tip) ?: continue
             a.seen = true
             a.footAt = foot; a.tipAt = tip
             val d = apart(foot, tip)
             a.clear = d > ARM * LEAST_SHARE * dp
-            a.out = if (g.kind == Grip.Kind.FREE || d < 0.5f) Offset.Zero else (tip - foot) / d
+            a.out = if (g.kind == Grip.Kind.FREE || g.kind == Grip.Kind.CORNER || d < 0.5f) Offset.Zero else (tip - foot) / d
             if (g.kind == Grip.Kind.RING) {
                 sided = g.handle.axes[0].param != "rotation"
                 val across = if (abs(g.way.y) > 0.9) Vec3(1.0, 0.0, 0.0) else Vec3(-g.way.z, 0.0, g.way.x).normalized()

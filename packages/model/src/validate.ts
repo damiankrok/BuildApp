@@ -7,6 +7,7 @@
  * repairs anything: a problem is reported with the id of the object it is
  * about and the code a caller can act on.
  */
+import { openingOutlineProblem, openingRing, ringArea2, ringInset } from './opening-shape.js'
 import { polygonIsSimple, rectIsValid, rectWidth, rectDepth, type PlanRect, type Vec2 } from './geometry-types.js'
 import { fmtNumber, type ValidationCode, type ValidationIssue, type ValidationResult } from './issues.js'
 import { migrateModelInput } from './migrate.js'
@@ -203,6 +204,11 @@ export function semanticIssues(m: CanonicalBuildingModel): ValidationIssue[] {
       }
     }
     if (!leafOk) continue
+    const shape = openingOutlineProblem(o)
+    if (shape) {
+      err('OPENING_OUTLINE_INVALID', `opening ${o.id}: ${shape}`, o.id, 'outline')
+      continue
+    }
     const range = openingHeadRange(o)
     // 005Y-N5: an opening running on through a corner is checked over the span it cuts, open on that side.
     let openSpan: { a0: number; a1: number } | undefined
@@ -297,7 +303,9 @@ export function semanticIssues(m: CanonicalBuildingModel): ValidationIssue[] {
     fill(w.id, w.openingId, 'WINDOW', (o) => {
       const lowest = openingHeadRange(o).min - o.sill
       if (2 * w.frameWidth >= o.width) return `frame width ${w.frameWidth} leaves no glazing in a ${o.width} m wide opening`
-      if (2 * w.frameWidth >= lowest) return `frame width ${w.frameWidth} leaves no glazing in an opening only ${fmt(lowest)} m tall at its lowest edge`
+      if (o.outline) {
+        if (ringArea2(ringInset(openingRing(o), w.frameWidth)) < 0.02) return `frame width ${w.frameWidth} leaves no glazing in the opening's outline`
+      } else if (2 * w.frameWidth >= lowest) return `frame width ${w.frameWidth} leaves no glazing in an opening only ${fmt(lowest)} m tall at its lowest edge`
       const wall = m.walls.find((x) => x.id === o.wallId)
       if (wall && w.frameInset + w.frameDepth > wall.thickness + EPS) return `frame reaches ${w.frameInset + w.frameDepth} m into a ${wall.thickness} m wall`
       return undefined

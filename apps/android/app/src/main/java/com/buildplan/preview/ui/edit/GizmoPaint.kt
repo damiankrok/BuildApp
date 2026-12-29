@@ -38,6 +38,7 @@ internal class GizmoPaint {
             val colour = if (held) MINT else TINTS.getValue(g.tint)
             when (g.kind) {
                 Grip.Kind.FREE -> ball(a.tipAt, 9.5.dp.toPx(), if (held) MINT else Color.White, strong)
+                Grip.Kind.CORNER -> ball(a.tipAt, (if (held) 11 else 9).dp.toPx(), colour, strong)
                 Grip.Kind.RING -> turning(stage, projection, eye, pull.takeIf { held }, colour, strong, unit)
                 Grip.Kind.SIZE -> {
                     if (g.own == null) edge(g.handle.point + if (held) shift else Vec3.ZERO, a.tipAt, projection, colour, if (held) strong else 0.75f * strong, held)

@@ -300,10 +300,12 @@ export function architectureIssues(m: CanonicalBuildingModel, seen: ReadonlySet<
   }
 
   // --- member roles ---
+  // a column or a post may be built leaning; nearer the level than this it is a beam or a rafter
+  const LEAN_MOST_DEG = 41
   for (const s of m.linearSolids) {
     if (!s.role) continue
     const dir = linearSolidBasis(s).pathDir
-    if (VERTICAL_MEMBER_ROLES.includes(s.role) && Math.abs(dir.y) < Math.cos((1 * Math.PI) / 180)) err('MEMBER_ORIENTATION_INVALID', `linear solid ${s.id} is a ${s.role.toLowerCase().replace('_', ' ')}, which stands vertically; it leans ${fmt((Math.acos(Math.min(1, Math.abs(dir.y))) * 180) / Math.PI)}°`, s.id, 'end')
+    if (VERTICAL_MEMBER_ROLES.includes(s.role) && Math.abs(dir.y) < Math.cos(((s.role === 'PERGOLA_POST' ? 1 : LEAN_MOST_DEG) * Math.PI) / 180)) err('MEMBER_ORIENTATION_INVALID', `linear solid ${s.id} is a ${s.role.toLowerCase().replace('_', ' ')}, which stands vertically; it leans ${fmt((Math.acos(Math.min(1, Math.abs(dir.y))) * 180) / Math.PI)}°`, s.id, 'end')
     if (HORIZONTAL_MEMBER_ROLES.includes(s.role) && Math.abs(dir.y) > Math.sin((1 * Math.PI) / 180)) err('MEMBER_ORIENTATION_INVALID', `linear solid ${s.id} is a ${s.role.toLowerCase().replace('_', ' ')}, which lies level; it slopes ${fmt((Math.asin(Math.min(1, Math.abs(dir.y))) * 180) / Math.PI)}°`, s.id, 'end')
   }
 

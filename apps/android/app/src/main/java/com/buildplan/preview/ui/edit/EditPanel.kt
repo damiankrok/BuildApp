@@ -233,12 +233,13 @@ private fun EditPages(session: EditSession, scene: ModelScene, ready: Boolean, n
     }
 }
 
-/** What the gizmo on the house does: "Przesuń", "Skaluj", "Obróć". What this thing cannot have done to it is said faintly. */
+/** What the gizmo on the house does: "Przesuń", "Skaluj", "Rogi", "Obróć". What this thing cannot have done to it is said faintly. */
 @Composable
 private fun GizmoModes(session: EditSession) {
     val speak = com.buildplan.preview.ui.LocalTouchSound.current
     Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = Space.xs).clip(RoundedCornerShape(15.dp)).background(glassFill()).selectableGroup()) {
-        for ((mode, icon, word) in MODES) {
+        // The corners are shown where there are any; the other three always stand in their places.
+        for ((mode, icon, word) in MODES) if (mode != GizmoMode.SHAPE || mode in session.modes) {
             val can = mode in session.modes
             val on = can && mode == session.mode
             val ink = if (on) glassAccent() else glassInk().copy(alpha = if (can) 0.85f else 0.3f)
@@ -257,6 +258,7 @@ private fun GizmoModes(session: EditSession) {
 private val MODES = listOf(
     Triple(GizmoMode.MOVE, EditIcons.move, R.string.house_edit_mode_move),
     Triple(GizmoMode.SIZE, EditIcons.size, R.string.house_edit_mode_size),
+    Triple(GizmoMode.SHAPE, EditIcons.corners, R.string.house_edit_mode_shape),
     Triple(GizmoMode.TURN, EditIcons.turn, R.string.house_edit_mode_turn),
 )
 

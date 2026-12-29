@@ -17,9 +17,14 @@ const RIGHT_DEG = 6
 const HALF_DEG = 4
 const SMALLEST_PIECE_M2 = 0.4
 
-/** The way of the house's longest outside wall, degrees in the plan. */
+/** The way of the longest of the house's outside walls that lie as most of them do, square to one another: degrees in the plan. */
 function houseWay(model: Model): number {
-  const w = model.walls.filter((x) => x.kind === 'EXTERIOR').sort((a, b) => lengthOf(b) - lengthOf(a))[0] ?? model.walls[0]
+  const walls = model.walls.filter((x) => x.kind === 'EXTERIOR').sort((a, b) => lengthOf(b) - lengthOf(a))
+  const way = (w: Wall): number => { const a = ((degrees(lineOfWall(w).u) % 90) + 90) % 90; return a > 89.9 ? 0 : a }
+  const sum = (a: number): number => walls.reduce((s, x) => s + (Math.abs(way(x) - a) < 0.1 ? lengthOf(x) : 0), 0)
+  let best: { w: Wall; sum: number } | undefined
+  for (const w of walls) { const s = sum(way(w)); if (!best || s > best.sum + 1e-6) best = { w, sum: s } }
+  const w = best?.w ?? model.walls[0]
   return w ? degrees(lineOfWall(w).u) : 0
 }
 const degrees = (u: Vec2): number => (Math.atan2(u.z, u.x) * 180) / Math.PI
@@ -35,7 +40,9 @@ const folded = (a: number): number => {
 }
 
 /** How a wall lies to the house's own direction, degrees. */
-export const angleOf = (model: Model, w: Wall): number => tidy(Math.round(folded(degrees(lineOfWall(w).u) - houseWay(model)) * 10) / 10)
+export const lieOf = (model: Model, w: Wall): number => folded(degrees(lineOfWall(w).u) - houseWay(model))
+/** The same to a tenth, as it is read. */
+export const angleOf = (model: Model, w: Wall): number => tidy(Math.round(lieOf(model, w) * 10) / 10)
 
 /** The direction meant by [d]: along the house or across it, half way between, else to the degree. `aslant`: neither along nor across. */
 export function directionOf(model: Model, d: Vec2): { u: Vec2; aslant: boolean } {

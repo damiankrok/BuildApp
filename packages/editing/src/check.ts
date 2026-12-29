@@ -2,7 +2,7 @@
  * Whether an edited house is one: the model's own rules, and no opening above its wall's top (a gable's slope). What is
  * wrong comes back as a refusal in the owner's words. And how far a number may go before that happens.
  */
-import { nominalExtent, openingHeadAt, openingLeaves, physicalSpan, resolveWallTopology, semanticIssues, type CanonicalBuildingModel, type ValidationIssue } from '@buildapp/model'
+import { nominalExtent, openingHeadAt, openingRing, openingLeaves, physicalSpan, resolveWallTopology, semanticIssues, type CanonicalBuildingModel, type ValidationIssue } from '@buildapp/model'
 import { planeSurface, roofGeometry, wallTopFunction, type WallTop } from '@buildapp/geometry'
 import type { EditResult, Refusal } from './editor.js'
 import { alongOf, dotOf, lineOfWall, outOf } from './plan.js'
@@ -66,7 +66,7 @@ function openingAboveTop(model: CanonicalBuildingModel, before?: CanonicalBuildi
       const top = tops.get(leaf.wallId)
       if (!w || !top || !w.topProfile || w.topProfile.kind === 'FLAT') continue
       const at = { ...o, offset: leaf.offset }
-      for (const u of [leaf.offset, leaf.offset + o.width, ...top.breaks.filter((x) => x > leaf.offset && x < leaf.offset + o.width)]) {
+      for (const u of [leaf.offset, leaf.offset + o.width, ...(o.outline ? openingRing(at).map((p) => p.a) : []), ...top.breaks.filter((x) => x > leaf.offset && x < leaf.offset + o.width)]) {
         for (const c of [0, w.thickness]) if (openingHeadAt(at, u) > top.top(u, c) - 1e-4) return o.id
       }
     }

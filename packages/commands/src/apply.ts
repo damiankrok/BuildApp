@@ -373,6 +373,7 @@ function execute(d: Draft, c: ResolvedCommand): void {
         width: c.width,
         height: c.height,
         head: c.head,
+        outline: c.outline,
         leaves: c.leaves,
         openEnd: c.openEnd,
       })

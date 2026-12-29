@@ -13,7 +13,7 @@
  * appearance: non-structural, no wall volume changed, and hidden with its
  * host wall.
  */
-import { openingHeadAt, wallFrame, wallPoint, type Level, type Opening, type SurfaceRegion, type Wall, type WallExtent } from '@buildapp/model'
+import { openingRing, wallFrame, wallPoint, type Level, type Opening, type SurfaceRegion, type Wall, type WallExtent } from '@buildapp/model'
 import { extrudeLocalRegion } from './region.js'
 import { frameBox } from './primitives.js'
 import type { TopFunction } from './wall-compiler.js'
@@ -251,12 +251,7 @@ export function compileSurfaceRegion(
     if (pieces.length === 0) return out
     const holes: AB[][] = []
     for (const o of ctx.openings) {
-      const hole = clipConvex(ring, [
-        { a: o.offset, b: o.sill },
-        { a: o.offset + o.width, b: o.sill },
-        { a: o.offset + o.width, b: openingHeadAt(o, o.offset + o.width) },
-        { a: o.offset, b: openingHeadAt(o, o.offset) },
-      ])
+      const hole = clipConvex(ring, openingRing(o))
       const inFace = clipToRect(hole, a0, a1, b0, b1)
       if (inFace.length >= 3 && area(inFace) > 1e-9) holes.push(inFace)
     }
@@ -274,12 +269,7 @@ export function compileSurfaceRegion(
     const holes: AB[][] = []
     for (const o of ctx.openings) {
       const hole = clipToRect(
-        [
-          { a: o.offset, b: o.sill },
-          { a: o.offset + o.width, b: o.sill },
-          { a: o.offset + o.width, b: openingHeadAt(o, o.offset + o.width) },
-          { a: o.offset, b: openingHeadAt(o, o.offset) },
-        ],
+        openingRing(o),
         ua,
         ub,
         b0,
@@ -331,19 +321,16 @@ export function revealLinings(
   const f = wallFrame(wall, level)
   const T = wall.thickness
   const o = opening
-  const ring: AB[] = [
-    { a: o.offset, b: o.sill },
-    { a: o.offset + o.width, b: o.sill },
-    { a: o.offset + o.width, b: openingHeadAt(o, o.offset + o.width) },
-    { a: o.offset, b: openingHeadAt(o, o.offset) },
-  ]
-  const centre = { a: o.offset + o.width / 2, b: o.sill + o.height / 2 }
+  const ring: AB[] = openingRing(o)
+  const centre = o.outline
+    ? { a: ring.reduce((x, p) => x + p.a, 0) / ring.length, b: ring.reduce((x, p) => x + p.b, 0) / ring.length }
+    : { a: o.offset + o.width / 2, b: o.sill + o.height / 2 }
   const near = SURFACE_REGION_OFFSET
   const far = SURFACE_REGION_OFFSET + SURFACE_REGION_SKIN
   const byRegion = new Map<string, { region: SurfaceRegion; triangles: Triangle[] }>()
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < ring.length; i++) {
     const p = ring[i]
-    const q = ring[(i + 1) % 4]
+    const q = ring[(i + 1) % ring.length]
     const len = Math.hypot(q.a - p.a, q.b - p.b)
     if (len < 1e-6) continue
     const t = { a: (q.a - p.a) / len, b: (q.b - p.b) / len }

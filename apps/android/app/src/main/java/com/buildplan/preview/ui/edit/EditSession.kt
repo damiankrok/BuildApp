@@ -339,7 +339,7 @@ internal class EditSession(
         why = null
         good = null
         // While the change before is on its way what it made stays on the screen.
-        if (flat && !working) live = carriedBy(handle)?.let(::begun)
+        if (!working) live = carriedBy(handle)?.let(::begun)
         return true
     }
 
@@ -375,7 +375,7 @@ internal class EditSession(
         // It stands where it could stand last, and there it stays.
         val last = good
         if (flat && blocked && last == null) { why?.let { say(EditWord.Refused(it, h.handle.key, typeOf(h))) }; return forgetPull() }
-        val stopped = flat && blocked
+        val stopped = blocked && last != null
         settling = h
         riding = h
         val from = sheet
@@ -390,7 +390,7 @@ internal class EditSession(
                     return@withLock
                 }
                 val wanted = Edit.set(target, values.json())
-                val kept = last?.takeIf { flat && now === from }
+                val kept = last?.takeIf { now === from }
                 change(h) {
                     if (stopped && kept != null) editor.apply(kept)
                     else editor.apply(wanted).let { if (it is EditOutcome.Refused && kept != null && kept != wanted) editor.apply(kept) else it }
@@ -400,7 +400,7 @@ internal class EditSession(
     }
 
     /** What goes along when [handle] is pulled as a whole: the thing in hand; null when only a side of it goes. */
-    private fun carriedBy(handle: EditHandle): String? = sheet?.target?.takeIf { flat && FlatHandles.carrier(flatHandles)?.key == handle.key }
+    private fun carriedBy(handle: EditHandle): String? = sheet?.takeIf { s -> if (flat) FlatHandles.carrier(flatHandles)?.key == handle.key else handle.shape == "MOVE" && s.kind in WHOLES }?.target
 
     private fun begun(target: String): LiveHouse {
         val level = plan?.levels?.firstOrNull { it.id == storey }
@@ -497,11 +497,16 @@ internal class EditSession(
                     pulse++
                     continue
                 }
-                val made = editor.preview(e)?.let { p -> withContext(heavy) { PreviewLines.of(p) } }
+                // The house itself follows the finger; what is covered piece by piece says by its lines what becomes of it.
+                val p = editor.preview(e, HouseEditor.WHOLE)
+                val scene = standing()
+                val made = p?.takeIf { it.refusal == null }?.let { withContext(heavy) { LiveHouse.of(scene, it, w.carried, w.gone) { null } to PreviewLines.of(it) } }
                 if (then != epoch) continue
-                if (made != null) lines = made
+                if (made != null) { live = made.first; lines = made.second; good = e; blocked = false; why = null }
                 // Once the finger has lifted the house itself answers; a question left unanswered then is no refusal.
-                if (made != null) blocked = false else if (wish == null && !working && settling == null) blocked = true
+                else if (p?.refusal != null && wish == null && !working && settling == null) {
+                    if (p.refusal.code == "NOTHING_CHANGED") { blocked = false; why = null } else { blocked = true; why = p.refusal }
+                }
             }
         }
     }
@@ -532,7 +537,7 @@ internal class EditSession(
         if (n != null) return Reading(size.key, EditNumbers.say(size.type, n + value))
         val said = EditNumbers.say(param(key)?.type ?: "LENGTH", value)
         // "+35 cm": how far it has been pushed from where it stood.
-        return Reading(key, if (key in MOVED && (param(key)?.number ?: 0.0) == 0.0 && value > 0) "+$said" else said)
+        return Reading(key, if ((key in MOVED || CORNERS.matches(key)) && (param(key)?.number ?: 0.0) == 0.0 && value > 0) "+$said" else said)
     }
 
     private fun sizes(of: EditSheet): (String) -> Boolean = { key -> of.params.firstOrNull { it.key == key }?.group == "SIZE" }
@@ -885,6 +890,10 @@ internal class EditSession(
 
         /** How far it has gone from where it stood. */
         private val MOVED = setOf("push", "slide", "across")
+        private val CORNERS = Regex("(corner|edge)[1-8].*")
+
+        /** What goes with the finger as it is, drawn by itself, wherever the house is seen from. */
+        private val WHOLES = setOf("WINDOW", "DOOR", "GARAGE_DOOR", "COLUMN", "BEAM")
 
         /** Things drawn from one end to the other. */
         val LONG = setOf("WALL", "PARTITION")

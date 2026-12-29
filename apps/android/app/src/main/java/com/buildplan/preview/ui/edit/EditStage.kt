@@ -88,7 +88,7 @@ internal fun EditStage(model: PreviewViewModel, scene: ModelScene, edit: HouseEd
     val rise = remember(chosen) { Animatable(if (motion.reduced) 1f else 0f) }
     LaunchedEffect(chosen) { rise.animateTo(1f, motion.enter()) }
     outline?.takeIf { chosen != null }?.let { o ->
-        ElementOutlineOverlay(model, o) { strength() * rise.value * if (session.lines != null) 0.35f else 1f }
+        ElementOutlineOverlay(model, o) { strength() * rise.value * if (session.live?.let { it.made.isNotEmpty() || it.moved.isNotEmpty() } == true) 0f else if (session.lines != null) 0.35f else 1f }
     }
 
     val back = remember { Animatable(0f) }

@@ -11,7 +11,7 @@ import com.buildplan.preview.scene.ScenePart
 import com.buildplan.preview.scene.TangentFrames
 
 /**
- * What a change under the finger makes of the open storey, drawn in the house's own place until the changed house stands:
+ * What a change under the finger makes of the open storey, or of the whole house, drawn in the house's own place until the changed house stands:
  * the engine's answer, in the picture's frame. Nothing here is the house; it goes with the finger or with the next answer.
  */
 internal class LiveHouse(

@@ -1,6 +1,6 @@
 /** Openings and what fills them: windows, doors, gates and plain passages; one sheet for the hole and its unit. */
 import { applyCommand } from '@buildapp/commands'
-import { nominalExtent, openingHeadRange, openingLeaves, physicalCore, resolveWallTopology, type CanonicalBuildingModel, type Door, type Opening, type SashOperation, type Wall, type Window } from '@buildapp/model'
+import { nominalExtent, openingHeadAt, openingHeadRange, openingLeaves, physicalCore, resolveWallTopology, type CanonicalBuildingModel, type Door, type Opening, type SashOperation, type Wall, type Window } from '@buildapp/model'
 import { checked, lowestTop, reach, wallTops } from './check.js'
 import type { Addition, EditResult, KindEditor, Values } from './editor.js'
 import { freshId } from './ids.js'
@@ -9,6 +9,7 @@ import { alongOf, dotOf, lineOfWall, outOf, parallel2, pointAt, tidy } from './p
 import type { EditGuide, EditHandle, EditNotice, EditParam, Vec3 } from './protocol.js'
 import { drawnTo, guided, guidesFor } from './snapping.js'
 import { lengthOf, refusal } from './wall-push.js'
+import { asksShape, readyShape, reshaped, SHAPES, shapedAs, shapeOf, shapeWays, type ShapeRoom } from './window-shape.js'
 
 const STEP_M = 0.05
 /** What stays of the wall beside, between and over openings. */
@@ -140,6 +141,16 @@ function roomFor(model: CanonicalBuildingModel, o: Opening, raked = false): Room
 const down = (v: number): number => Math.floor(v * 1000 + 1e-6) / 1000
 const up = (v: number): number => Math.ceil(v * 1000 - 1e-6) / 1000
 const mm = (v: number): number => Math.round(v * 1000) / 1000
+
+/** Whether the owner may give it corners of its own: glazing in one wall, on its own. */
+const takesShape = (h: Hit): boolean => h.window !== undefined && h.o.kind === 'WINDOW' && !h.o.openEnd && (h.o.leaves?.length ?? 0) === 0 && ['WINDOW_FIXED', 'WINDOW_SASH'].includes(h.window.module?.type ?? 'WINDOW_FIXED')
+
+/** What the corners of a window have for themselves. */
+function shapeRoom(model: CanonicalBuildingModel, h: Hit): ShapeRoom {
+  const r = roomFor(model, h.o, true)
+  const sloped = h.wall.topProfile && h.wall.topProfile.kind !== 'FLAT' ? wallTops(model, new Set([h.wall.id])).get(h.wall.id) : undefined
+  return { a0: h.o.offset - r.left, a1: h.o.offset + h.o.width + r.right, b0: r.bottom, b1: r.top, tops: sloped ? { top: sloped, wall: h.wall } : null, frame: h.window?.frameWidth ?? 0.07 }
+}
 
 // --- changing ---------------------------------------------------------------------------------------------------------
 
@@ -298,6 +309,11 @@ function setOpening(model: CanonicalBuildingModel, id: string, values: Values): 
     const type = values.module as string
     if (!modulesOn(h.wall, h).includes(type)) return refusal('OUT_OF_RANGE', id)
     const isDoor = (DOOR_MODULES as readonly string[]).includes(type)
+    if (h.o.outline && type !== 'WINDOW_FIXED' && type !== 'WINDOW_SASH') {
+      // a door leaf has square corners
+      m = withOpening(m, shapedAs(h.o, readyShape(h.o, 'RECTANGLE') ?? []))
+      h = hitOf(m, h.o.id) as Hit
+    }
     let o = h.o
     if (type !== 'WINDOW_FIXED' && type !== 'WINDOW_SASH' && o.sill > 0.2) {
       const head = o.sill + o.height
@@ -437,6 +453,22 @@ function setOpening(model: CanonicalBuildingModel, id: string, values: Values): 
     } else return refusal('OUT_OF_RANGE', id)
   }
 
+  if ('windowShape' in values || asksShape(values)) {
+    const now = hitOf(m, h.o.id) as Hit
+    if (!takesShape(now)) return refusal('UNSUPPORTED_SHAPE', id)
+    if ('windowShape' in values && values.windowShape !== 'FREE') {
+      const ring = readyShape(now.o, String(values.windowShape))
+      if (!ring) return refusal('OUT_OF_RANGE', id)
+      m = withOpening(m, shapedAs(now.o, ring))
+    }
+    if (asksShape(values)) {
+      const from = hitOf(m, h.o.id) as Hit
+      const next = reshaped(from.o, values, shapeRoom(m, from))
+      if (!next) return refusal('OUT_OF_RANGE', id)
+      m = fitted(withOpening(m, next), next)
+    }
+  }
+
   const frame = lookIn({ ...('frameColour' in values ? { colour: values.frameColour } : {}) })
   if (frame === 'BAD') return refusal('OUT_OF_RANGE', id)
   if (frame) {
@@ -537,8 +569,9 @@ export const OPENINGS: KindEditor = {
     const level = model.levels.find((l) => l.id === wall.levelId)
     if (!level) return null
     const raked = o.head?.kind === 'RAKED'
+    const bent = raked || o.outline !== undefined
     const holds = (values: Values): boolean => checked(model, setOpening(model, o.id, values)).ok
-    let { left, right, top, bottom } = roomFor(model, o, raked)
+    let { left, right, top, bottom } = roomFor(model, o, bent)
     const step = 0.05
     // under a slope, and wherever the reckoning and the check differ, the check has the word
     const settle = (far: number, values: (v: number) => Values): number => {
@@ -551,9 +584,9 @@ export const OPENINGS: KindEditor = {
     const wideLeft = settle(left, (v) => ({ offset: mm(o.offset - v), width: mm(o.width + v) }))
     const wideRight = settle(right, (v) => ({ offset: o.offset, width: mm(o.width + v) }))
     const span = openingHeadRange(o)
-    const rise = raked ? settle(2.5, (v) => ({ height: mm(o.height + v) })) : settle(Math.max(0, down(top - span.max)), (v) => ({ height: mm(o.height + v) }))
+    const rise = bent ? settle(2.5, (v) => ({ height: mm(o.height + v) })) : settle(Math.max(0, down(top - span.max)), (v) => ({ height: mm(o.height + v) }))
     const isDoor = h.door !== undefined || (!h.window && !h.door)
-    const lift = raked ? (isDoor ? 0 : settle(1.5, (v) => ({ sill: mm(o.sill + v) }))) : settle(Math.max(0, down(top - span.max)), (v) => ({ sill: mm(o.sill + v) }))
+    const lift = bent ? (isDoor ? 0 : settle(1.5, (v) => ({ sill: mm(o.sill + v) }))) : settle(Math.max(0, down(top - span.max)), (v) => ({ sill: mm(o.sill + v) }))
     const slope = headSlope(o)
     // what stands on the floor stays on it: along its slope only its head goes
     const stands = o.sill < 0.05
@@ -577,7 +610,7 @@ export const OPENINGS: KindEditor = {
       return { x: tidy(p.x), y: tidy(y + b), z: tidy(p.z) }
     }
     const u: Vec3 = { x: line.u.x, y: 0, z: line.u.z }
-    const headAt = (t: number): number => o.sill + (o.head?.kind === 'RAKED' ? o.height + ((t - o.offset) / o.width) * (o.head.heightFar - o.height) : o.height)
+    const headAt = (t: number): number => openingHeadAt(o, t)
     const mid = o.offset + o.width / 2
     const end = o.offset + o.width
     const half = (o.sill + headAt(mid)) / 2
@@ -601,14 +634,18 @@ export const OPENINGS: KindEditor = {
             ...(next ? [param('distanceOpening', 'PLACE', next.gap, next.gap - (next.after ? left : right), next.gap + (next.after ? right : left), STEP_M, next.after ? [on(next.at, half), on(o.offset, half)] : [on(end, half), on(next.at, half)])] : []),
           ]),
     ]
-    if (wall.topProfile && wall.topProfile.kind !== 'FLAT' && !h.door && (raked || rakedHead(model, o))) params.push({ key: 'headShape', group: 'SHAPE', type: 'CHOICE', value: raked ? 'RAKED' : 'FLAT', options: ['FLAT', 'RAKED'] })
+    if (takesShape(h)) {
+      const shape = shapeOf(o)
+      params.push({ key: 'windowShape', group: 'SHAPE', type: 'CHOICE', value: shape ?? 'FREE', options: [...SHAPES, ...(shape ? [] : ['FREE'])] })
+    }
+    if (!o.outline && wall.topProfile && wall.topProfile.kind !== 'FLAT' && !h.door && (raked || rakedHead(model, o))) params.push({ key: 'headShape', group: 'SHAPE', type: 'CHOICE', value: raked ? 'RAKED' : 'FLAT', options: ['FLAT', 'RAKED'] })
     if (unit) params.push({ key: 'module', group: 'MODULE', type: 'CHOICE', value: type, options: modulesOn(wall, h) })
     if (h.window) {
       const most = Math.max(panesOf(h.window), Math.min(6, Math.floor(o.width / NARROWEST_PANE_M)))
       params.push({ key: 'panes', group: 'MODULE', type: 'COUNT', value: panesOf(h.window), min: type === 'SLIDING_HS' ? 2 : 1, max: most, step: 1 })
-      params.push({ key: 'operation', group: 'MODULE', type: 'CHOICE', value: operationOf(h.window), options: ['FIXED', 'TURN', 'TILT', 'TURN_TILT', ...(panesOf(h.window) > 1 ? ['SLIDING'] : [])] })
+      if (!o.outline) params.push({ key: 'operation', group: 'MODULE', type: 'CHOICE', value: operationOf(h.window), options: ['FIXED', 'TURN', 'TILT', 'TURN_TILT', ...(panesOf(h.window) > 1 ? ['SLIDING'] : [])] })
     }
-    const side = sideOf(h)
+    const side = o.outline ? null : sideOf(h)
     if (side) params.push({ key: 'openSide', group: 'MODULE', type: 'CHOICE', value: side, options: ['LEFT', 'RIGHT'] })
     if (unit) params.push({ key: 'frameColour', group: 'LOOK', type: 'COLOUR', value: materialOf(model, unit.frameMaterialId)?.color.toLowerCase() ?? FRAME_COLOUR })
     if (h.door && !h.door.assembly?.panels.some((p) => p.kind === 'LEAF' && p.glazing === 'FULL')) params.push({ key: 'colour', group: 'LOOK', type: 'COLOUR', value: materialOf(model, h.door.materialId)?.color.toLowerCase() ?? null })
@@ -665,6 +702,27 @@ export const OPENINGS: KindEditor = {
       { key: 'end', shape: 'SIDE', at: on(end, (o.sill + headAt(end)) / 2), axes: [axisOf('offsetEnd', u, 0, narrow - o.width, wideRight, { edges: [on(end, half)], plane, extra: [evenly('END'), ...sized] })] },
       { key: 'top', shape: 'TOP', ...world, at: on(mid, headAt(mid)), axes: [axisOf('height', vertical, o.height, low, o.height + rise, { edges: raked ? [on(o.offset, o.sill + o.height)] : [on(mid, headLine)], extra: [...underRoof, ...alike.filter((x) => x.kind === o.kind).map((x) => ({ value: x.height, code: 'SAME_SIZE', target: x.id }))] })] },
     ]
+    if (takesShape(h)) {
+      const ways = shapeWays(o, shapeRoom(model, h))
+      const ring = ways.corners.map((c) => c.at)
+      for (const [i, c] of ways.corners.entries()) {
+        const at = on(c.at.a, c.at.b)
+        const rest = ring.filter((_, k) => k !== i)
+        // over or beside another corner: an edge that stands plumb or lies level
+        const inLine = (key: 'a' | 'b'): EditGuide[] => rest.map((p) => ({ value: mm(p[key] - c.at[key]), code: key === 'a' ? 'RIGHT_ANGLE' : 'SAME_HEIGHT', line: [on(p.a, p.b), key === 'a' ? on(p.a, c.at.b) : on(c.at.a, p.b)] }))
+        const middle: EditGuide = { value: mm(mid - c.at.a), code: 'CENTRE', line: [on(mid, o.sill), on(mid, openingHeadRange(o).max)] }
+        handles.push({
+          key: `corner-${i + 1}`,
+          shape: 'CORNER',
+          at,
+          axes: [
+            axisOf(`corner${i + 1}Along`, u, 0, ...c.along, { edges: [at], plane, extra: [...inLine('a'), middle].filter((g) => Math.abs(g.value) > 1e-3) }),
+            axisOf(`corner${i + 1}Up`, vertical, 0, ...c.up, { edges: [at], extra: inLine('b').filter((g) => Math.abs(g.value) > 1e-3) }),
+          ],
+        })
+      }
+      for (const [i, e] of ways.edges.entries()) handles.push({ key: `edge-${i + 1}`, shape: 'CORNER', at: on(e.at.a, e.at.b), axes: [plain(`edge${i + 1}`, { x: tidy(u.x * e.out.a), y: tidy(e.out.b), z: tidy(u.z * e.out.a) }, 0, ...e.way)] })
+    }
     const beside = besidePlace(model, h)
     return {
       target: id,

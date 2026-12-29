@@ -91,6 +91,11 @@ class HousePlanTest {
         assertEquals("move", FlatHandles.carrier(flat)?.key)
         val wall = FlatHandles.of(EditSheet("front", "WALL", handles = listOf(h("start", "SIDE", EditAxis("offsetStart", x, 1.0, 0.0, 1.0, 0.01)), h("push", "SIDE", EditAxis("push", x, 1.0, -1.0, 1.0, 0.01)))))
         assertEquals("push", FlatHandles.carrier(wall)?.key)
+        val z = BundleVec3(z = 1.0)
+        val house = FlatHandles.of(EditSheet("front", "WALL", handles = listOf(h("start", "SIDE", EditAxis("offsetStart", x, 1.0, 0.0, 1.0, 0.01)), h("end", "SIDE", EditAxis("offsetEnd", x, 1.0, 0.0, 1.0, 0.01)), h("push", "SIDE", EditAxis("push", z, 1.0, -1.0, 1.0, 0.01)),
+            h("cornerEnd", "CORNER", EditAxis("corner2Along", x, 1.0, -1.0, 1.0, 0.01), EditAxis("corner2Out", z, 1.0, -1.0, 1.0, 0.01)))))
+        assertEquals("a corner that can be taken stands for the end of the wall", listOf("start", "push", "cornerEnd"), house.map { it.key })
+        assertEquals("push", FlatHandles.carrier(house)?.key)
     }
 
     @Test fun onlyTheWallsThatWentAreDrawnAsTheyWere() {

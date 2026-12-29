@@ -181,7 +181,10 @@ internal object FlatHandles {
     fun of(sheet: EditSheet): List<EditHandle> {
         val out = ArrayList<EditHandle>()
         for (h in sheet.handles) {
-            if (h.shape != "SIDE" && h.shape != "MOVE" || h.frame == "LOCAL") continue
+            val corner = h.isCornerOfHouse
+            if (h.shape != "SIDE" && h.shape != "MOVE" && !corner || h.frame == "LOCAL") continue
+            // where the corner itself can be taken, the end of the wall is it
+            if (h.shape == "SIDE" && sheet.handles.any { it.isCornerOfHouse && it.key == h.key.asCorner }) continue
             val axes = h.axes.filter { it.perMetre == 0.0 || abs(it.axis.y) < 0.2 }
             if (axes.none { it.perMetre != 0.0 }) continue
             if (out.none { it.key == h.key }) out += h.copy(axes = axes)
@@ -192,6 +195,10 @@ internal object FlatHandles {
     /** The one that takes the whole thing along, for a finger that took the thing itself. */
     fun carrier(handles: List<EditHandle>): EditHandle? =
         handles.firstOrNull { h -> h.shape == "MOVE" } ?: handles.firstOrNull { h -> h.axes.any { it.perMetre != 0.0 && it.param in CARRY } }
+
+    /** A corner the walls meet in, which goes any way over the floor. */
+    val EditHandle.isCornerOfHouse get() = key == "cornerStart" || key == "cornerEnd"
+    private val String.asCorner get() = "corner" + replaceFirstChar(Char::uppercase)
 
     private val CARRY = setOf("push", "offset")
 }

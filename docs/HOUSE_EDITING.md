@@ -194,5 +194,35 @@ The engine may add a code; it never uses one that is not in the file.
 
 `angled.ts`. A wall drawn between two points takes the angle of the points: a right angle within 6°, 45° within 4°, else whole
 degrees. Its ends are cut to the faces they meet (`hairlines.ts`), rooms are cut along it and healed when it goes, and it can be
-turned later. A partition turned across a narrower place is cut to fit; undo gives its length back. Outside walls that close the
-house do not turn: rooms, roof and floors stand on them.
+turned later. A partition turned across a narrower place is cut to fit; undo gives its length back.
+
+## Corners of the house (1431)
+
+`wall-skew.ts`. An outside wall with a corner at each end can be turned, and each corner can be moved by itself:
+
+- `corner1Out` / `corner1Along` (its start) and `corner2Out` / `corner2Along` (its end) are ways to go, 0 where the corner stands,
+  on the handles `cornerStart` and `cornerEnd`; `rotation` turns the wall round its middle, 0 square to the house.
+- The wall is laid through two points on every storey; the walls that meet it slide along themselves or turn to it. Rooms, slabs,
+  terraces, platforms, pergolas, railings, steps and chimneys on it follow; partitions stop at its faces.
+- Where the roof would not cover the wall, the wall is first pushed out square, which takes the roof along, and then turned.
+- Refused, with the object in the way: past stairs, chimneys, partitions, doors and windows that would not fit; a wall that holds a
+  balcony; a wall split in parts. The limits on the axes are not measured: the picture stops at the last place the house takes.
+- `houseWay` (what 0 degrees is) is the way most of the outside walls lie, so one turned wall does not turn the house.
+
+## Windows with corners of their own (1431)
+
+- `Opening.outline` is a convex ring in shares of the opening's box (`opening-shape.ts`); the hole, reveals, frame, glass and facade
+  are cut to it. `windowShape` gives a triangle, house, trapezoid or octagon to begin with.
+- Handles `corner-n` go two ways across the wall, `edge-n` square to the edge. Between 3 and 8 corners. Such a window is fixed.
+
+## Columns and beams turned and leaning (1431)
+
+- `rotation` turns a column or a beam about the plumb line; the columns under a beam go round with it.
+- `leanX` / `leanZ` lean a column up to 40°: the foot stays, the head is cut level at what it carries. The handle `head` does both.
+
+## The house changing under the finger (1431)
+
+- `PREVIEW` with `solid: '*'` (`WHOLE_HOUSE`) answers for the whole house as `solid: <storey>` does from above: `moved`, `solids`,
+  `hidden`. Roofs and covered terraces come as `lines` until the finger lifts.
+- In the app the gizmo has a fourth mode, „Rogi” (`GizmoMode.SHAPE`), where a sheet has `CORNER` handles. From above a corner takes
+  the place of the wall's end („Przesuń rogi”).

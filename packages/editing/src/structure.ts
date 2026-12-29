@@ -4,7 +4,7 @@
  */
 import type { LinearSolid, Platform, Vec2, Wall } from '@buildapp/model'
 import type { Addition, EditResult, Refusal } from './editor.js'
-import { carries, flat, footOf, groundAt, headOf, isColumn, isLevel, isUpright, membersHit, overhead, reachAgain, standing, withoutMembers, type Member } from './carried.js'
+import { carries, flat, footAt, footOf, groundAt, headAt, headOf, isColumn, isLevel, isUpright, membersHit, overColumn, overhead, reachAgain, spreadOf, stanceOf, standing, withoutMembers, type Member, type Stance } from './carried.js'
 import { floorOf, freeSides, inside, outlineFrom, reachOf, refloor, sideControls, solidAt, type Floor } from './floors.js'
 import { against, carryUnder, drawnAlong, dropFloor, groundLevel, hostWall, isDormerPart, nearestFace, onWallOrPlot, openingNear } from './ground.js'
 import { freshId } from './ids.js'
@@ -17,6 +17,10 @@ const UP = { x: 0, y: 1, z: 0 }
 const COLUMN_FINISHES: readonly Finish[] = ['RENDER', 'CONCRETE', 'STONE', 'BRICK', 'TIMBER_VERTICAL', 'METAL']
 const BEAM_FINISHES: readonly Finish[] = ['TIMBER_HORIZONTAL', 'TIMBER_VERTICAL', 'RENDER', 'CONCRETE', 'METAL']
 const CANOPY_FINISHES: readonly Finish[] = ['METAL', 'RENDER', 'CONCRETE', 'TIMBER_HORIZONTAL', 'TIMBER_VERTICAL']
+/** Leaning further than this it is no column any more. */
+const LEAN_MOST_DEG = 40
+const DEG = 180 / Math.PI
+const leanDeg = (perMetre: number): number => r6(Math.atan(perMetre) * DEG)
 /** How far the middle of a column stands in from the edge of what it carries. */
 const INSET = 0.15
 
@@ -33,7 +37,7 @@ const settled = (before: Model, draft: Model, ids: readonly string[], more: { se
 /** Half way between two others in its row, as far on as the last two are apart, across from another under the same slab, in the slab's middle. */
 function lines(m: Model, s: Member, axis: 'x' | 'z'): Snap[] {
   const across = axis === 'x' ? 'z' : 'x'
-  const row = m.linearSolids.filter((o) => o.id !== s.id && isUpright(o) && Math.abs(o.start[across] - s.start[across]) < 0.1).map((o) => ({ id: o.id, at: o.start[axis] })).sort((a, b) => a.at - b.at)
+  const row = m.linearSolids.filter((o) => o.id !== s.id && (isUpright(o) || isColumn(o)) && Math.abs(footAt(o)[across] - footAt(s)[across]) < 0.1).map((o) => ({ id: o.id, at: footAt(o)[axis] })).sort((a, b) => a.at - b.at)
   const out: Snap[] = []
   const c = carries(m, s)
   const f = c ? floorOf(m, c.id) : null
@@ -47,21 +51,21 @@ function lines(m: Model, s: Member, axis: 'x' | 'z'): Snap[] {
 }
 
 /** The column put at [p] with the section and height asked for, or why it cannot stand there. */
-function replaced(m: Model, s: Member, p: Vec2, section: { width: number; depth: number }, height?: number): Member | Refusal {
+function replaced(m: Model, s: Member, p: Vec2, section: { width: number; depth: number }, height?: number, stance: Stance = stanceOf(s)): Member | Refusal {
   const was = carries(m, s)
   const [foot0, head0] = [footOf(s), headOf(s)]
-  const onFloor = Math.abs(groundAt(m, flat(s.start), head0 - 0.3) - foot0) < 0.03
+  const onFloor = Math.abs(groundAt(m, footAt(s), head0 - 0.3) - foot0) < 0.03
   const foot = onFloor ? groundAt(m, p, head0 - 0.3) : foot0
-  const over = overhead(m, p, foot + 0.3, section.width, section.depth, [s.id])
   const as = { ...s, ...section }
+  const over = overColumn(m, as, p, foot, stance)
   if (height !== undefined) {
     const top = foot + height
-    if (over && Math.abs(over.y - top) < 0.03) return standing(as, p, foot, over)
+    if (over && Math.abs(over.y - top) < 0.03) return standing(as, p, foot, over, stance)
     if (over && top > over.y) return { code: 'OVERLAPS', target: over.id, limit: r6(over.y - foot) }
-    return standing(as, p, foot, top)
+    return standing(as, p, foot, top, stance)
   }
-  if (was) return over && Math.abs(over.y - was.y) < 1.2 ? standing(as, p, foot, over) : { code: 'OUTSIDE_HOST', target: was.id }
-  return over && head0 > over.y ? { code: 'OVERLAPS', target: over.id } : standing(as, p, foot, head0)
+  if (was) return over && Math.abs(over.y - was.y) < 1.2 ? standing(as, p, foot, over, stance) : { code: 'OUTSIDE_HOST', target: was.id }
+  return over && head0 > over.y ? { code: 'OVERLAPS', target: over.id } : standing(as, p, foot, head0, stance)
 }
 
 export const COLUMN_EDITOR = editorOf({
@@ -69,11 +73,16 @@ export const COLUMN_EDITOR = editorOf({
   describe(m, id) {
     const s = m.linearSolids.find((x) => x.id === id)
     if (!s) return null
-    const p = flat(s.start)
+    const p = footAt(s)
+    const q = headAt(s)
+    const stance = stanceOf(s)
     const [foot, head] = [footOf(s), headOf(s)]
-    const over = overhead(m, p, foot + 0.3, s.width, s.depth, [s.id])
+    const over = overColumn(m, s, p, foot, stance)
+    const { w, d } = spreadOf(s, stance.turn)
+    const half = at3(add2(p, sub2(q, p), 0.5), (foot + head) / 2)
+    const upright: Snap[] = [{ value: 0, code: 'RIGHT_ANGLE' }]
     const top = over ? over.y - foot : Math.max(6, head - foot)
-    const box = { minX: p.x - s.width / 2, maxX: p.x + s.width / 2, minZ: p.z - s.depth / 2, maxZ: p.z + s.depth / 2 }
+    const box = { minX: p.x - w / 2, maxX: p.x + w / 2, minZ: p.z - d / 2, maxZ: p.z + d / 2 }
     const sides = boxLines(box, foot)
     return {
       kind: 'COLUMN',
@@ -84,11 +93,17 @@ export const COLUMN_EDITOR = editorOf({
         { key: 'height', group: 'SIZE', type: 'LENGTH', value: head - foot, lo: Math.min(head - foot, 0.4), hi: Math.max(head - foot, top), snaps: [...(over ? [{ value: over.y - foot, code: 'SAME_HEIGHT' as const, target: over.id }] : []), ...m.linearSolids.filter((o) => o.id !== s.id && isColumn(o)).map((o): Snap => ({ value: headOf(o) - foot, code: 'SAME_HEIGHT', target: o.id }))] },
         { key: 'x', group: 'PLACE', type: 'LENGTH', value: p.x, lo: p.x - 10, hi: p.x + 10, snaps: lines(m, s, 'x') },
         { key: 'z', group: 'PLACE', type: 'LENGTH', value: p.z, lo: p.z - 10, hi: p.z + 10, snaps: lines(m, s, 'z') },
+        { key: 'rotation', group: 'PLACE', type: 'ANGLE', value: stance.turn, lo: -90, hi: 90, step: 1, snaps: [0, 45, -45, 90, -90].map((value) => ({ value, code: 'RIGHT_ANGLE' as const })), steady: true },
+        { key: 'leanX', group: 'SHAPE', type: 'ANGLE', value: leanDeg(stance.lean.x), lo: -LEAN_MOST_DEG, hi: LEAN_MOST_DEG, step: 1, snaps: upright },
+        { key: 'leanZ', group: 'SHAPE', type: 'ANGLE', value: leanDeg(stance.lean.z), lo: -LEAN_MOST_DEG, hi: LEAN_MOST_DEG, step: 1, snaps: upright },
       ],
       others: lookParams(m, s.materialId, COLUMN_FINISHES),
       handles: [
         { key: 'move', shape: 'MOVE', at: at3(p, foot + Math.min(1, (head - foot) / 2)), axes: [{ param: 'x', axis: { x: 1, y: 0, z: 0 }, lines: sides.x }, { param: 'z', axis: { x: 0, y: 0, z: 1 }, lines: sides.z }] },
-        { key: 'top', shape: 'TOP', at: at3(p, head), axes: [{ param: 'height', axis: UP, lines: { edges: [at3(p, head)] } }] },
+        { key: 'top', shape: 'TOP', at: at3(q, head), axes: [{ param: 'height', axis: UP, lines: { edges: [at3(q, head)] } }] },
+        { key: 'turn', shape: 'TURN', at: half, axes: [{ param: 'rotation', axis: { x: 0, y: -1, z: 0 } }] },
+        // its head taken hold of: the foot stays where it is
+        { key: 'head', shape: 'CORNER', at: at3(q, head), axes: [{ param: 'leanX', axis: { x: 1, y: 0, z: 0 }, perMetre: DEG / (head - foot) }, { param: 'leanZ', axis: { x: 0, y: 0, z: 1 }, perMetre: DEG / (head - foot) }] },
       ],
       levelId: s.levelId,
       tapes: { clear: clearAround(m, s.levelId, box, new Set([s.id])), moves: [{ param: 'x', axis: { x: 1, z: 0 } }, { param: 'z', axis: { x: 0, z: 1 } }] },
@@ -99,20 +114,26 @@ export const COLUMN_EDITOR = editorOf({
   apply(m, id, values) {
     const s = m.linearSolids.find((x) => x.id === id)
     if (!s) return refuse('NOT_EDITABLE', id)
-    const next = replaced(m, s, { x: num(values, 'x', s.start.x), z: num(values, 'z', s.start.z) }, { width: num(values, 'width', s.width), depth: num(values, 'depth', s.depth) }, typeof values.height === 'number' ? values.height : undefined)
+    const [foot, was] = [footAt(s), stanceOf(s)]
+    const tilt = (key: string, now: number): number => (key in values ? Math.tan(num(values, key, 0) / DEG) : now)
+    const stance = { turn: num(values, 'rotation', was.turn), lean: { x: tilt('leanX', was.lean.x), z: tilt('leanZ', was.lean.z) } }
+    if (Math.hypot(stance.lean.x, stance.lean.z) > Math.tan(LEAN_MOST_DEG / DEG) + 1e-6) return refuse('OUT_OF_RANGE', id)
+    const next = replaced(m, s, { x: num(values, 'x', foot.x), z: num(values, 'z', foot.z) }, { width: num(values, 'width', s.width), depth: num(values, 'depth', s.depth) }, typeof values.height === 'number' ? values.height : undefined, stance)
     if ('code' in next) return { ok: false, refusal: next }
-    return settled(m, paint(put(m, 'linearSolids', next), 'linearSolids', [id], values), [id])
+    // told what it is: one that leans is no longer a column by its look alone
+    const told = isUpright(next) || next.role ? next : { ...next, role: 'COLUMN' as const }
+    return settled(m, paint(put(m, 'linearSolids', told), 'linearSolids', [id], values), [id])
   },
   remove: (m, id) => settle(withoutMembers(m, [id])),
   duplicate(m, id, at) {
     const s = m.linearSolids.find((x) => x.id === id)
     if (!s) return refuse('NOT_EDITABLE', id)
-    const p = flat(s.start)
+    const p = footAt(s)
     const next = freshId(m, 'linearSolid', 'column')
     const spots = at ? [{ x: at.x, z: at.z }] : [2, 1.5, 1, 0.6].flatMap((d) => [{ x: p.x + d, z: p.z }, { x: p.x - d, z: p.z }, { x: p.x, z: p.z + d }, { x: p.x, z: p.z - d }])
     for (const q of spots) {
       const c = replaced(m, s, q, { width: s.width, depth: s.depth })
-      if ('code' in c || m.linearSolids.some((o) => isUpright(o) && Math.hypot(o.start.x - q.x, o.start.z - q.z) < (o.width + s.width) / 2 + 0.05)) continue
+      if ('code' in c || m.linearSolids.some((o) => (isUpright(o) || isColumn(o)) && Math.hypot(footAt(o).x - q.x, footAt(o).z - q.z) < (o.width + s.width) / 2 + 0.05)) continue
       const done = settled(m, supported(put(m, 'linearSolids', { ...c, id: next }), id, next), [next], { select: next })
       if (done.ok) return done
     }
@@ -207,7 +228,13 @@ export const COLUMN_ADDITION: Addition = {
 // ---------------------------------------------------------------------------
 
 const TRIMS: ReadonlySet<string> = new Set(['COPING', 'FASCIA', 'VERGE_BOARD'])
-const isBeam = (m: Model, s: Member): boolean => !isUpright(s) && !TRIMS.has(s.role ?? '') && !framed(m).has(s.id)
+const isBeam = (m: Model, s: Member): boolean => !isUpright(s) && !isColumn(s) && !TRIMS.has(s.role ?? '') && !framed(m).has(s.id)
+
+/** Which way a level member runs, seen from above, −90 < a <= 90. */
+const headingOf = (s: Member): number => {
+  const a = Math.atan2(s.end.z - s.start.z, s.end.x - s.start.x) * DEG
+  return r6(a > 90 + 1e-9 ? a - 180 : a <= -90 + 1e-9 ? a + 180 : a)
+}
 
 type End = { key: string; at: 'start' | 'end'; out: Vec2 }
 /** The two ends of a level member and what their numbers are called. */
@@ -241,6 +268,10 @@ export const BEAM_EDITOR = editorOf({
       { key: 'x', group: 'PLACE', type: 'LENGTH', value: mid.x, lo: mid.x - 10, hi: mid.x + 10 },
       { key: 'z', group: 'PLACE', type: 'LENGTH', value: mid.z, lo: mid.z - 10, hi: mid.z + 10 },
     )
+    if (isLevel(s)) {
+      numbers.push({ key: 'rotation', group: 'PLACE', type: 'ANGLE', value: headingOf(s), lo: -90, hi: 90, step: 1, snaps: [0, 45, -45, 90, -90].map((value) => ({ value, code: 'RIGHT_ANGLE' as const })) })
+      handles.push({ key: 'turn', shape: 'TURN', at: at3(mid, y), axes: [{ param: 'rotation', axis: { x: 0, y: -1, z: 0 } }] })
+    }
     const side = unit2(sub2(flat(s.end), flat(s.start)))
     const half = { x: (Math.abs(side.x) * L + Math.abs(side.z) * s.depth) / 2, z: (Math.abs(side.z) * L + Math.abs(side.x) * s.depth) / 2 }
     const sides = boxLines({ minX: mid.x - half.x, maxX: mid.x + half.x, minZ: mid.z - half.z, maxZ: mid.z + half.z }, y)
@@ -262,9 +293,24 @@ export const BEAM_EDITOR = editorOf({
     next.end = moved(next.end)
     if (next.startCut) next.startCut = { ...next.startCut, point: moved(next.startCut.point) }
     if (next.endCut) next.endCut = { ...next.endCut, point: moved(next.endCut.point) }
+    const turned = 'rotation' in values && isLevel(s) ? num(values, 'rotation', 0) - headingOf(s) : 0
+    const [cos, sin] = [Math.cos(turned / DEG), Math.sin(turned / DEG)]
+    const about = add2(flat(next.start), sub2(flat(next.end), flat(next.start)), 0.5)
+    const round = (p: LinearSolid['start']): LinearSolid['start'] => (turned === 0 ? p : { x: r6(about.x + (p.x - about.x) * cos - (p.z - about.z) * sin), y: p.y, z: r6(about.z + (p.x - about.x) * sin + (p.z - about.z) * cos) })
+    if (turned !== 0) {
+      next.start = round(next.start)
+      next.end = round(next.end)
+      delete next.startCut
+      delete next.endCut
+    }
     const held = under(m, id)
-    const along = (p: LinearSolid['start']): LinearSolid['start'] => ({ ...p, x: r6(p.x + by.x), z: r6(p.z + by.z) })
-    let out = put(m, 'linearSolids', next, ...held.map((c) => ({ ...c, start: along(c.start), end: along(c.end) })))
+    // its columns go along with it, and round with it
+    const along = (c: Member): Member => {
+      const was = stanceOf(c)
+      const foot = round({ x: footAt(c).x + by.x, y: 0, z: footAt(c).z + by.z })
+      return standing(c, flat(foot), footOf(c), headOf(c), { turn: was.turn + turned, lean: { x: was.lean.x * cos - was.lean.z * sin, z: was.lean.x * sin + was.lean.z * cos } })
+    }
+    let out = put(m, 'linearSolids', next, ...held.map(along))
     out = reachAgain(m, out, new Set(held.map((c) => c.id)))
     const lost = held.find((c) => { const n = out.linearSolids.find((x) => x.id === c.id); return !n || carries(out, n)?.id !== id })
     if (lost) return refuse('HOLDS_OTHERS', lost.id)
@@ -285,14 +331,14 @@ export const BEAM_ADDITION: Addition = {
     const [height, depth] = [num(edit.values, 'height', 0.2), num(edit.values, 'depth', 0.12)]
     const bare = { id, levelId: level.id, role: 'BEAM' as const, width: height, depth, materialId: mat.id }
     if (from) {
-      const p = flat(from.start)
+      const p = headAt(from)
       const others = m.linearSolids
         .filter((s) => s.id !== from.id && isColumn(s) && !framed(m).has(s.id) && Math.abs(headOf(s) - headOf(from)) < 0.6)
-        .map((s) => ({ s, d: len2(sub2(flat(s.start), p)) }))
+        .map((s) => ({ s, d: len2(sub2(headAt(s), p)) }))
         .filter((o) => o.d > 0.5 && o.d < 8)
         .sort((a, b) => a.d - b.d)
       const face = nearestFace(m, p, headOf(from) - 0.2)
-      const reaches: Array<{ to: Vec2; posts: Member[] }> = others.slice(0, 3).map((o) => ({ to: flat(o.s.start), posts: [from, o.s] }))
+      const reaches: Array<{ to: Vec2; posts: Member[] }> = others.slice(0, 3).map((o) => ({ to: headAt(o.s), posts: [from, o.s] }))
       if (face && face.out > 0.3 && face.out < 6 && face.t > 0 && face.t < face.L) reaches.push({ to: add2(p, face.n, -face.out), posts: [from] })
       for (const r of reaches) {
         const u = unit2(sub2(r.to, p))
@@ -300,7 +346,7 @@ export const BEAM_ADDITION: Addition = {
         const top = Math.min(...r.posts.map(headOf), ...soffits) - 0.001
         const y = r6(top - height / 2)
         const beam: Member = { ...bare, start: at3(add2(p, u, -from.width / 2), y), end: at3(r.posts.length > 1 ? add2(r.to, u, from.width / 2) : r.to, y) }
-        const done = settled(m, put(mat.model, 'linearSolids', ...r.posts.map((c) => standing(c, flat(c.start), footOf(c), y - height / 2)), beam), [id, ...r.posts.map((c) => c.id)], { select: id })
+        const done = settled(m, put(mat.model, 'linearSolids', ...r.posts.map((c) => standing(c, footAt(c), footOf(c), y - height / 2)), beam), [id, ...r.posts.map((c) => c.id)], { select: id })
         if (done.ok) return done
       }
       return refuse('NO_ROOM', edit.host)

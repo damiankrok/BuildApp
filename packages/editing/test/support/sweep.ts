@@ -108,10 +108,12 @@ export function sweep(house: House, options: { kinds?: ReadonlySet<string>; own?
           for (const [i, v] of [a.min, middle, a.max].entries()) {
             // a partition may be carried past a door it cannot stop at, by itself or as the side of a room
             const side = kind === 'ROOM' && a.param.startsWith('edge')
-            const next = attempt(`${kind} ${a.param}`, set(a.param, v), a.param !== 'rotation' && !(i === 1 && side) && !(i === 1 && a.param === 'push' && (kind === 'PARTITION' || sheet.actions.some((x) => x.code === 'REMOVE'))))
+            // how far a corner of the house goes is asked as the finger goes, and it stops at the last place the house takes
+            const corner = /^corner[12](Out|Along)$/.test(a.param) && sheet.params.some((p) => p.key === a.param)
+            const next = attempt(`${kind} ${a.param}`, set(a.param, v), a.param !== 'rotation' && !corner && !(i === 1 && side) && !(i === 1 && a.param === 'push' && (kind === 'PARTITION' || sheet.actions.some((x) => x.code === 'REMOVE'))))
             // turned across a narrow room a partition is cut to fit: only the journal gives its old length back
-            if (!next || i !== 1 || a.param === 'rotation') continue
-            const was = WAYS.has(a.param) || side ? -v : ((sheet.params.find((p) => p.key === a.param)?.value as number) ?? 0)
+            if (!next || i !== 1 || a.param === 'rotation' || corner) continue
+            const was = WAYS.has(a.param) || /^(corner|edge)[1-8]/.test(a.param) || side ? -v : ((sheet.params.find((p) => p.key === a.param)?.value as number) ?? 0)
             const back = performEdit(next, set(a.param, was), 2)
             if (!back.ok && back.refusal.code === 'NOTHING_CHANGED') out.reversible++
             else if (!back.ok) out.irreversible.push(`${house.key} ${object.id} ${a.param} ${v}: ${JSON.stringify(back.refusal)}`)

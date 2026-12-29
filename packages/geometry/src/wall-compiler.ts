@@ -55,8 +55,16 @@
  * band; the cell that band makes is then the material *above* the line, the
  * head reveal is the sloped quad along it, and the two jambs are as tall as
  * the head is at their edge. The hole is real and the wall closes over it.
+ *
+ * ## Outlines (1431)
+ *
+ * An opening with corners of its own is the same thing twice: a foot line
+ * under the hole and a head line over it, both straight between breaks. Every
+ * corner is a break both ways and every crossing of either line with a height
+ * break is an a-break, so in one cell each line is one straight cut; where the
+ * two meet at the opening's edge there is no jamb.
  */
-import { nominalExtent, openingHeadAt, wallFrame, wallPoint, type Level, type Opening, type Wall, type WallExtent, type WallFrame } from '@buildapp/model'
+import { nominalExtent, openingHeadAt, openingRing, ringSide, sideAt, wallFrame, wallPoint, type Level, type Opening, type Wall, type WallExtent, type WallFrame } from '@buildapp/model'
 import { quadOut, triOut } from './primitives.js'
 import { scale, type CompileDiagnostic, type Triangle, type Vec3 } from './types.js'
 
@@ -146,7 +154,7 @@ export function compileWall(input: WallCompileInput): WallCompileOutput {
   const headNear = (o: Opening): number => o.sill + o.height
   const headFar = (o: Opening): number => (o.head?.kind === 'RAKED' ? o.sill + o.head.heightFar : o.sill + o.height)
 
-  const candidateBreaks = uniqueSorted([A0, A1, ...input.topBreaks, ...openings.flatMap((o) => [o.offset, o.offset + o.width])], A0, A1)
+  const candidateBreaks = uniqueSorted([A0, A1, ...input.topBreaks, ...openings.flatMap((o) => [o.offset, o.offset + o.width, ...(o.outline ? openingRing(o).map((p) => p.a) : [])])], A0, A1)
 
   // 005Y-N5: an opening that reaches the wall's physical end runs on through the corner (`Opening.openEnd`): that end
   // is open between its sill and head. Only a plain end can open; a skewed end zone has no face to open.
@@ -194,7 +202,7 @@ export function compileWall(input: WallCompileInput): WallCompileOutput {
 
   // Height breaks: the base and every sill and head (both heads of a raked opening). The top function is the upper boundary.
   const bBreaks: number[] = [0]
-  for (const b of accepted.flatMap((o) => [o.sill, headNear(o), headFar(o)]).sort((x, y) => x - y)) {
+  for (const b of accepted.flatMap((o) => (o.outline ? openingRing(o).map((p) => p.b) : [o.sill, headNear(o), headFar(o)])).sort((x, y) => x - y)) {
     if (b - bBreaks[bBreaks.length - 1] > EPS) bBreaks.push(b)
   }
 
@@ -207,8 +215,19 @@ export function compileWall(input: WallCompileInput): WallCompileOutput {
   const band = new Map<string, { s: number; h0: number; h1: number }>()
   for (const o of accepted) band.set(o.id, { s: snapB(o.sill), h0: snapB(headNear(o)), h1: snapB(headFar(o)) })
   const sillOf = (o: Opening): number => band.get(o.id)!.s
+  const lines = new Map(accepted.filter((o) => o.outline).map((o) => {
+    const ring = openingRing(o).map((p) => ({ a: p.a, b: snapB(p.b) }))
+    return [o.id, { foot: ringSide(ring, 'FOOT'), head: ringSide(ring, 'HEAD') }] as const
+  }))
+  /** The height of an opening's foot at `u`: its sill, or the lower side of its outline. */
+  const footAt = (o: Opening, u: number): number => {
+    const own = lines.get(o.id)
+    return own ? snapB(sideAt(own.foot, u)) : sillOf(o)
+  }
   /** Head height at `u`, from the snapped near and far heads: exact at the opening's edges, linear between. */
   const headAt = (o: Opening, u: number): number => {
+    const own = lines.get(o.id)
+    if (own) return snapB(sideAt(own.head, u))
     const b = band.get(o.id)!
     if (b.h0 === b.h1 || u <= o.offset) return b.h0
     if (u >= o.offset + o.width) return b.h1
@@ -217,6 +236,14 @@ export function compileWall(input: WallCompileInput): WallCompileOutput {
   /** `u` values where a raked head crosses a height break, so that no strip's head line leaves one band. */
   const headCrossings: number[] = []
   for (const o of accepted) {
+    const own = lines.get(o.id)
+    if (own) {
+      for (const line of [own.foot, own.head]) for (let i = 0; i + 1 < line.length; i++) {
+        const [p, q] = [line[i], line[i + 1]]
+        for (const x of bBreaks) if (x > Math.min(p.b, q.b) + EPS && x < Math.max(p.b, q.b) - EPS) headCrossings.push(p.a + ((x - p.b) / (q.b - p.b)) * (q.a - p.a))
+      }
+      continue
+    }
     const b = band.get(o.id)!
     if (b.h0 === b.h1) continue
     const lo = Math.min(b.h0, b.h1)
@@ -297,9 +324,23 @@ export function compileWall(input: WallCompileInput): WallCompileOutput {
       let bottom1 = lo
       let skip = false
       for (const o of strip) {
-        const s = sillOf(o)
+        const s = lines.has(o.id) ? Math.min(footAt(o, u0), footAt(o, u1)) : sillOf(o)
         const h0 = headAt(o, u0)
         const h1 = headAt(o, u1)
+        if (lines.has(o.id)) {
+          const f0 = footAt(o, u0)
+          const f1 = footAt(o, u1)
+          if (hi <= s + EPS || lo >= Math.max(h0, h1) - EPS) continue
+          // the wall under the foot line, then what is left over the head line
+          if (Math.max(f0, f1) > lo + EPS) quadOut(wallTriangles, P(u0, lo, c), P(u1, lo, c), P(u1, Math.max(lo, Math.min(hi, f1)), c), P(u0, Math.max(lo, Math.min(hi, f0)), c), outward)
+          if (Math.min(h0, h1) >= hi - EPS) {
+            skip = true
+            break
+          }
+          bottom0 = Math.max(bottom0, Math.min(hi, h0))
+          bottom1 = Math.max(bottom1, Math.min(hi, h1))
+          continue
+        }
         if (hi <= s + EPS) continue // below the sill: solid
         if (lo >= Math.max(h0, h1) - EPS) continue // above the head: solid
         if (Number.isFinite(hi) && hi <= Math.min(h0, h1) + EPS) {
@@ -325,15 +366,16 @@ export function compileWall(input: WallCompileInput): WallCompileOutput {
     const strip = covering(u0, u1)
     tileFace(u0, u1, 0, strip)
     tileFace(u0, u1, T, strip)
-    const openToBase = strip.some((o) => sillOf(o) <= EPS)
+    const openToBase = strip.some((o) => footAt(o, u0) <= EPS && footAt(o, u1) <= EPS)
     if (!openToBase) quadOut(wallTriangles, P(u0, 0, 0), P(u1, 0, 0), P(u1, 0, T), P(u0, 0, T), down)
     quadOut(wallTriangles, P(u0, topAt(u0, 0), 0), P(u1, topAt(u1, 0), 0), P(u1, topAt(u1, T), T), P(u0, topAt(u0, T), T), up)
     for (const o of strip) {
       const list = reveals.get(o.id) ?? []
-      const s = sillOf(o)
+      const f0 = footAt(o, u0)
+      const f1 = footAt(o, u1)
       const h0 = headAt(o, u0)
       const h1 = headAt(o, u1)
-      if (s > EPS) quadOut(list, P(u0, s, 0), P(u1, s, 0), P(u1, s, T), P(u0, s, T), up)
+      if (f0 > EPS || f1 > EPS) quadOut(list, P(u0, f0, 0), P(u1, f1, 0), P(u1, f1, T), P(u0, f0, T), up)
       // the head reveal follows the head line: level, or raked in one plane per strip
       quadOut(list, P(u0, h0, 0), P(u1, h1, 0), P(u1, h1, T), P(u0, h0, T), down)
       reveals.set(o.id, list)
@@ -343,14 +385,16 @@ export function compileWall(input: WallCompileInput): WallCompileOutput {
   // --- Jambs: split on the height breaks between sill and the head at that edge ---
   for (const o of accepted) {
     const list = reveals.get(o.id) ?? []
-    const s = sillOf(o)
     for (const [a, outward, open] of [
       [o.offset, uPlus, touchesStart(o)],
       [o.offset + o.width, uMinus, touchesEnd(o)],
     ] as const) {
       // an open end has no jamb: the opening runs on through the corner
       if (open) continue
+      const s = footAt(o, a)
       const h = headAt(o, a)
+      // the two lines meet here: a corner, no jamb
+      if (h - s <= EPS) continue
       const bs = [s, ...bBreaks.filter((b) => b > s + EPS && b < h - EPS), h]
       for (let j = 0; j + 1 < bs.length; j++) {
         quadOut(list, P(a, bs[j], 0), P(a, bs[j], T), P(a, bs[j + 1], T), P(a, bs[j + 1], 0), outward)

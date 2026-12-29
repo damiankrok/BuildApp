@@ -163,14 +163,15 @@ function gone(was: readonly CompiledMesh[], now: readonly CompiledMesh[]): [numb
 
 /**
  * What an edit makes of one storey, for a viewer to show under a moving finger in place of its own: `moved` what only goes
- * from its place, `solids` what comes out in another shape, `hidden` what those stand in for and what is no more.
+ * from its place, `solids` what comes out in another shape, `hidden` what those stand in for and what is no more. Without a
+ * storey it is told of the whole house; what is covered piece by piece (roofs) is left to the lines.
  */
-export function storeyDifference(before: CompiledScene, after: CompiledScene, d: SceneDifference, storey: string): { solids: EditSolid[]; moved: EditMoved[]; hidden: string[] } {
+export function storeyDifference(before: CompiledScene, after: CompiledScene, d: SceneDifference, storey: string | null): { solids: EditSolid[]; moved: EditMoved[]; hidden: string[] } {
   const ids = new Set([...d.changed, ...d.created, ...d.removed])
   const of = (scene: CompiledScene): Map<string, CompiledMesh[]> => {
     const out = new Map<string, CompiledMesh[]>()
     for (const m of scene.meshes) {
-      if (!ids.has(m.objectId) || (m.levelId !== undefined && m.levelId !== storey)) continue
+      if (!ids.has(m.objectId) || (storey !== null && m.levelId !== undefined && m.levelId !== storey)) continue
       const own = out.get(m.objectId)
       if (own) own.push(m)
       else out.set(m.objectId, [m])

@@ -57,12 +57,17 @@ interface HouseEditor {
 
     suspend fun inspect(target: String): EditSheet?
 
+    companion object {
+        /** For [preview]: the whole house as it stands, no storey open. */
+        const val WHOLE = "*"
+    }
+
     /** What can be put on the bare plot. */
     suspend fun additions(): List<String>
 
     /**
      * What [edit] would give, or null when it cannot be done or a newer question has overtaken it. With a [storey] it is
-     * told for whoever looks at that storey from above, and so is a refusal.
+     * told for whoever looks at that storey from above, or at the [WHOLE] house, and so is a refusal.
      */
     suspend fun preview(edit: Edit, storey: String? = null): EditPreview?
 

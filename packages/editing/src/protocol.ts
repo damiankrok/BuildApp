@@ -180,7 +180,7 @@ export type EditRequest = { id: number } & (
   /** `face:` before a wall's id: the whole side of the house it is in; refused where the wall is all of it. */
   | { op: 'INSPECT'; target: string }
   /** What the edit would give, drawn as lines; changes nothing and is cheap enough to ask for while a finger moves. */
-  | { op: 'PREVIEW'; edit: Edit; /** A storey seen from above: what changes on it comes as moves and solids, with the plan of the house, in place of lines. */ solid?: string }
+  | { op: 'PREVIEW'; edit: Edit; /** A storey seen from above: what changes on it comes as moves and solids, with the plan of the house, in place of lines. `*`: the whole house as it stands, with lines for what cannot come as solids (roofs, laid boards). */ solid?: string }
   | { op: 'APPLY'; edit: Edit }
   | { op: 'UNDO' }
   | { op: 'REDO' }

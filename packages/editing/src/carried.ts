@@ -2,7 +2,7 @@
  * What stands on what: the underside a column reaches, the floor its foot is on, and what a member would run into. A
  * column that carried something carries it still after either of them changed.
  */
-import { pointInPolygonStrict, type LinearSolid, type MemberCut, type Vec2, type Vec3 } from '@buildapp/model'
+import { linearSolidBasis, pointInPolygonStrict, type LinearSolid, type MemberCut, type Vec2, type Vec3 } from '@buildapp/model'
 import type { Refusal } from './editor.js'
 import { floorOf, solidAt } from './floors.js'
 import { covers, membersInRoof, roofFails } from './roof-carry.js'
@@ -12,10 +12,39 @@ export type Member = LinearSolid
 export const flat = (p: Vec3): Vec2 => ({ x: p.x, z: p.z })
 export const isUpright = (s: Pick<Member, 'start' | 'end'>): boolean => Math.abs(s.start.x - s.end.x) < 1e-6 && Math.abs(s.start.z - s.end.z) < 1e-6
 export const isLevel = (s: Pick<Member, 'start' | 'end'>): boolean => Math.abs(s.start.y - s.end.y) < 1e-6
-export const isColumn = (s: Member): boolean => isUpright(s) && (s.role === undefined || s.role === 'COLUMN' || s.role === 'POST')
+export const isColumn = (s: Member): boolean => (isUpright(s) && s.role === undefined) || ((s.role === 'COLUMN' || s.role === 'POST') && Math.abs(s.start.y - s.end.y) > Math.hypot(s.start.x - s.end.x, s.start.z - s.end.z))
 export const lowEnd = (s: Member): 'start' | 'end' => (s.start.y <= s.end.y ? 'start' : 'end')
+export const footAt = (s: Member): Vec2 => flat(s[lowEnd(s)])
+export const headAt = (s: Member): Vec2 => flat(s[lowEnd(s) === 'start' ? 'end' : 'start'])
 export const footOf = (s: Member): number => Math.min(s.start.y, s.end.y)
 export const headOf = (s: Member): number => Math.max(s.start.y, s.end.y)
+
+/** How a column stands: which way it is turned, seen from above, and how far it leans to either side for each metre up. */
+export type Stance = { turn: number; lean: Vec2 }
+/** Into −90 < a <= 90: a section has no front. */
+const folded = (a: number): number => { const b = ((a % 180) + 180) % 180; return b > 90 + 1e-9 ? b - 180 : b }
+export function stanceOf(s: Member): Stance {
+  const { widthAxis } = linearSolidBasis(s)
+  const by = sub2(headAt(s), footAt(s))
+  const rise = Math.max(1e-6, headOf(s) - footOf(s))
+  return { turn: r6(folded((Math.atan2(widthAxis.z, widthAxis.x) * 180) / Math.PI)), lean: { x: by.x / rise, z: by.z / rise } }
+}
+/** [s] with its section turned to [turn], whichever way it leans. */
+function turnedTo(s: Member, turn: number): Member {
+  const { rollDeg: _, ...bare } = s
+  const b = linearSolidBasis(bare)
+  const [c, z] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)]
+  // across the member, and seen from above the way it is turned
+  const w = { x: c, y: -(c * b.pathDir.x + z * b.pathDir.z) / b.pathDir.y, z }
+  const on = (a: Vec3): number => a.x * w.x + a.y * w.y + a.z * w.z
+  const roll = r6(folded((Math.atan2(on(b.depthAxis), on(b.widthAxis)) * 180) / Math.PI))
+  return Math.abs(roll) < 1e-6 ? bare : { ...bare, rollDeg: roll }
+}
+/** How far its section reaches along x and along z. */
+export function spreadOf(s: Pick<Member, 'width' | 'depth'>, turn: number): { w: number; d: number } {
+  const [c, z] = [Math.abs(Math.cos((turn * Math.PI) / 180)), Math.abs(Math.sin((turn * Math.PI) / 180))]
+  return { w: r6(c * s.width + z * s.depth), d: r6(z * s.width + c * s.depth) }
+}
 
 /** The grade beside the house: what stands on no floor stands on it. */
 export function gradeOf(m: Model): number {
@@ -70,19 +99,40 @@ export function overhead(m: Model, p: Vec2, from: number, w = 0.2, d = 0.2, exce
   return all.sort((a, b) => a.y - b.y)[0] ?? null
 }
 
-/** The upright standing at [p] from [foot] to [top], or to what is over it. */
-export function standing(s: Member, p: Vec2, foot: number, top: number | Over): Member {
+/** What is over a column with its foot at [p]: over its head, wherever that leans to. */
+export function overColumn(m: Model, s: Member, p: Vec2, foot: number, stance: Stance = stanceOf(s)): Over | null {
+  const { w, d } = spreadOf(s, stance.turn)
+  const { lean } = stance
+  if (Math.hypot(lean.x, lean.z) < 1e-9) return overhead(m, p, foot + 0.3, w, d, [s.id])
+  let y = headOf(s)
+  let found: Over | null = null
+  // the head of one that leans is where its soffit is, and the soffit is where its head is
+  for (let i = 0; i < 12; i++) {
+    found = overhead(m, add2(p, lean, y - foot), foot + 0.3, w, d, [s.id])
+    if (!found || Math.abs(found.y - y) < 1e-6) return found
+    y = found.y
+  }
+  return found
+}
+
+/** The column with its foot at [p] from [foot] to [top], or to what is over it, turned and leaning as it was. */
+export function standing(s: Member, p: Vec2, foot: number, top: number | Over, stance: Stance = stanceOf(s)): Member {
   const low = lowEnd(s)
   const high = low === 'start' ? 'end' : 'start'
   const y = typeof top === 'number' ? top : top.y
   const { startCut: _a, endCut: _b, ...bare } = s
   const cut = typeof top === 'number' ? undefined : top.cut
-  return { ...bare, [low]: { x: r6(p.x), y: r6(foot), z: r6(p.z) }, [high]: { x: r6(p.x), y: r6(y), z: r6(p.z) }, ...(cut ? { [`${high}Cut`]: cut } : {}) } as Member
+  const leans = Math.hypot(stance.lean.x, stance.lean.z) > 1e-9
+  const head = leans ? add2(p, stance.lean, y - foot) : p
+  const at = { [low]: { x: r6(p.x), y: r6(foot), z: r6(p.z) }, [high]: { x: r6(head.x), y: r6(y), z: r6(head.z) } }
+  // one that leans is cut level: it stands flat on its floor, and what it carries lies flat on it
+  const level = (e: string): MemberCut => ({ point: at[e], normal: { x: 0, y: 1, z: 0 } })
+  return { ...turnedTo({ ...bare, ...at } as Member, stance.turn), ...(leans ? { [`${low}Cut`]: level(low), [`${high}Cut`]: cut ?? level(high) } : cut ? { [`${high}Cut`]: cut } : {}) } as Member
 }
 
 /** What the upright carries: what is over it, when its head is at it. */
 export function carries(m: Model, s: Member): Over | null {
-  const o = overhead(m, flat(s.start), footOf(s) + 0.3, s.width, s.depth, [s.id])
+  const o = overColumn(m, s, footAt(s), footOf(s))
   return o && Math.abs(o.y - headOf(s)) < 0.03 ? o : null
 }
 
@@ -93,8 +143,8 @@ export function reachAgain(before: Model, draft: Model, only?: ReadonlySet<strin
     if (!isColumn(s) || grouped.has(s.id) || (only && !only.has(s.id))) return []
     const was = before.linearSolids.find((x) => x.id === s.id)
     if (!was || !carries(before, was)) return []
-    const is = overhead(draft, flat(s.start), footOf(s) + 0.3, s.width, s.depth, [s.id])
-    return is && (Math.abs(is.y - headOf(s)) > 1e-6 || is.cut || s.endCut || s.startCut) ? [standing(s, flat(s.start), footOf(s), is)] : []
+    const is = overColumn(draft, s, footAt(s), footOf(s))
+    return is && (Math.abs(is.y - headOf(s)) > 1e-6 || is.cut || s.endCut || s.startCut) ? [standing(s, footAt(s), footOf(s), is)] : []
   })
   return put(draft, 'linearSolids', ...next)
 }
@@ -106,11 +156,12 @@ export function membersHit(before: Model, draft: Model, ids: readonly string[]):
     const out = new Set<string>()
     for (const s of m.linearSolids) {
       if (!own.has(s.id)) continue
-      const up = isUpright(s)
+      const up = isUpright(s) || isColumn(s)
       const [a, b] = [flat(s.start), flat(s.end)]
       const L = Math.hypot(b.x - a.x, s.end.y - s.start.y, b.z - a.z)
       const n = Math.max(2, Math.min(24, Math.ceil(L / 0.3)))
-      const u = up ? { x: 1, z: 0 } : unit2(sub2(b, a))
+      const turn = up ? (stanceOf(s).turn * Math.PI) / 180 : 0
+      const u = up ? { x: Math.cos(turn), z: Math.sin(turn) } : unit2(sub2(b, a))
       const side = { x: -u.z, z: u.x }
       const [hu, hs] = up ? [s.width / 2 - 0.006, s.depth / 2 - 0.006] : [0, s.depth / 2 - 0.006]
       for (let i = 0; i <= n; i++) {
