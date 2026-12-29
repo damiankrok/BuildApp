@@ -13,14 +13,15 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { join } from 'node:path'
 import { compileBuilding, type CompiledScene } from '@buildapp/geometry'
 import { buildMobileSceneBundle, serializeBundle } from '@buildapp/mobile-scene'
-import { findObject, loadModel, OBJECT_COLLECTIONS, serializeModel, type CanonicalBuildingModel } from '@buildapp/model'
+import { findObject, loadModel, OBJECT_COLLECTIONS, parseModel, serializeModel, type CanonicalBuildingModel } from '@buildapp/model'
 import type { Refusal } from './editor.js'
 import { featureLines, sceneDifference, storeyDifference, withoutPieces } from './lines.js'
 import { objectOf } from './faces.js'
 import { changesOf } from './changes.js'
 import { planOf } from './plan-view.js'
 import { additionsFor, editorOf, performEdit } from './perform.js'
-import type { Edit, EditNotice, EditPlan, EditReply, EditRequest, EditSheet, EditState } from './protocol.js'
+import { buildSketch, SKETCH_SCHEMA, type HouseSketch } from './sketch.js'
+import type { SketchedHouse, Edit, EditNotice, EditPlan, EditReply, EditRequest, EditSheet, EditState } from './protocol.js'
 
 export const EDIT_LOG_SCHEMA = 'buildapp.house-edits'
 export const EDIT_LOG_VERSION = 1
@@ -86,6 +87,20 @@ export class HouseEditorEngine {
     }
   }
 
+  private sketched(sketch: HouseSketch, work: string): SketchedHouse {
+    if (sketch?.schema !== SKETCH_SCHEMA || sketch.schemaVersion !== 1) throw new Refused({ code: 'UNSUPPORTED_SHAPE' })
+    const built = buildSketch(sketch)
+    if (!built.ok) throw new Refused(built.refusal)
+    mkdirSync(work, { recursive: true })
+    const model = serializeModel(built.model)
+    // compiled from what is written, so the scene and the file say the same
+    const bundle = buildMobileSceneBundle(parseModel(model))
+    const scene = serializeBundle(bundle)
+    writeWhole(join(work, 'model.json'), model)
+    writeWhole(join(work, 'scene.json'), scene)
+    return { model: join(work, 'model.json'), scene: join(work, 'scene.json'), sceneSha256: sha256(scene), contentHash: bundle.contentHash, modelHash: sha256(model), notices: built.notices }
+  }
+
   get model(): CanonicalBuildingModel {
     if (!this.base) throw new Refused({ code: 'INTERNAL' })
     return this.now.model
@@ -107,6 +122,8 @@ export class HouseEditorEngine {
         return { ok: true, state: this.redo() }
       case 'RESET':
         return { ok: true, state: this.reset() }
+      case 'SKETCH':
+        return { ok: true, sketched: this.sketched(request.sketch, request.work) }
       case 'ADDITIONS':
         return { ok: true, additions: additionsFor(this.model, null) }
       case 'PLAN':

@@ -7,6 +7,8 @@
  *
  * Points are in the model's frame (metres; x right, y up, z into the building), angles in degrees.
  */
+import type { HouseSketch } from './sketch.js'
+
 export type Vec3 = { x: number; y: number; z: number }
 
 /** One number, choice or colour of an object. */
@@ -83,6 +85,9 @@ export type Edit =
   | { type: 'MIRROR'; target: string }
 
 export type EditNotice = { code: string; target?: string; count?: number; value?: number }
+
+/** The files of a house made from a drawing, and what of the drawing could not be built (`notices`). */
+export type SketchedHouse = { model: string; scene: string; sceneSha256: string; contentHash: string; modelHash: string; notices: EditNotice[] }
 
 export type EditState = {
   /** Grows with every change of the model, undo and redo included. */
@@ -186,6 +191,11 @@ export type EditRequest = { id: number } & (
   | { op: 'PLAN'; edit?: Edit; delivered?: boolean }
   /** What is not as it was delivered. */
   | { op: 'CHANGES' }
+  /**
+   * A house from a drawing (`sketch.ts`), written to `work` as `model.json` and `scene.json`: a delivered house like any
+   * other from then on. Needs no open house and leaves the open one as it is.
+   */
+  | { op: 'SKETCH'; sketch: HouseSketch; work: string }
 )
 
 /** One mesh of an object as an edit would leave it, in millimetres of the model's frame: nine numbers a triangle. */
@@ -207,5 +217,6 @@ export type EditReply = { id: number } & (
   | { ok: true; additions: string[] }
   | { ok: true; plan: EditPlan }
   | { ok: true; changes: HouseChanges }
+  | { ok: true; sketched: SketchedHouse }
   | { ok: false; refusal: { code: string; target?: string; limit?: number } }
 )

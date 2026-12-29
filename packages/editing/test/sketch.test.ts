@@ -1,0 +1,119 @@
+/** A house from a drawing: every kind of roof over every simple plan stands closed, and what was drawn is in it. */
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { compileBuilding } from '@buildapp/geometry'
+import { parseModel, roofPlaneTopAt, semanticIssues, type CanonicalBuildingModel, type Vec2 } from '@buildapp/model'
+import { buildSketch, HouseEditorEngine, performEdit, SKETCH_SCHEMA, type HouseSketch, type SketchStorey } from '../src/index.js'
+
+const P = (...l: Array<[number, number]>): Vec2[] => l.map(([x, z]) => ({ x, z }))
+const RECT = P([0, 0], [12, 0], [12, 9], [0, 9])
+const PLANS: Record<string, Vec2[]> = {
+  rectangle: RECT,
+  L: P([0, 0], [14, 0], [14, 8], [6, 8], [6, 13], [0, 13]),
+  T: P([0, 5], [5, 5], [5, 0], [11, 0], [11, 5], [16, 5], [16, 13], [0, 13]),
+  U: P([0, 0], [16, 0], [16, 12], [11, 12], [11, 7], [5, 7], [5, 12], [0, 12]),
+  slanting: P([0, 0], [12, 0], [14, 9], [0, 9]),
+  // drawn the other way round, with a point too many on a side
+  clockwise: P([0, 0], [0, 9], [6, 9], [12, 9], [12, 0]),
+}
+const sketch = (storeys: SketchStorey[], more: Partial<HouseSketch> = {}): HouseSketch => ({ schema: SKETCH_SCHEMA, schemaVersion: 1, id: 'sketch-test', name: 'Mój dom', storeys, roof: { kind: 'GABLE' }, ...more })
+const built = (s: HouseSketch): { model: CanonicalBuildingModel; notices: Array<{ code: string; target?: string; count?: number }> } => {
+  const r = buildSketch(s)
+  if (!r.ok) throw new Error(JSON.stringify(r.refusal))
+  return r
+}
+const covers = (ring: readonly Vec2[], p: Vec2): boolean => {
+  let hit = false
+  let edge = false
+  ring.forEach((a, i) => {
+    const b = ring[(i + 1) % ring.length]
+    const l = Math.hypot(b.x - a.x, b.z - a.z)
+    const t = ((p.x - a.x) * (b.x - a.x) + (p.z - a.z) * (b.z - a.z)) / (l * l)
+    if (t > -1e-6 && t < 1 + 1e-6 && Math.abs((p.x - a.x) * (b.z - a.z) - (p.z - a.z) * (b.x - a.x)) < 1e-4 * l) edge = true
+    if (a.z > p.z !== b.z > p.z && p.x < ((b.x - a.x) * (p.z - a.z)) / (b.z - a.z) + a.x) hit = !hit
+  })
+  return hit || edge
+}
+const errorsOf = (m: CanonicalBuildingModel): string[] => semanticIssues(m).filter((i) => i.severity === 'ERROR').map((i) => `${i.code}: ${i.message}`)
+
+describe('a house from a sketch', () => {
+  for (const [name, outline] of Object.entries(PLANS)) {
+    for (const kind of ['GABLE', 'HIP', 'SHED', 'FLAT'] as const) {
+      it(`${name}, ${kind}`, () => {
+        const { model, notices } = built(sketch([{ outline }], { roof: { kind } }))
+        expect(errorsOf(model)).toEqual([])
+        expect(compileBuilding(model).diagnostics.filter((d) => d.severity === 'ERROR')).toEqual([])
+        // over every corner of the walls there is roof, or the parapet of a flat one stands
+        if (kind !== 'FLAT') for (const p of outline) {
+          const over = model.roofPlanes.filter((r) => covers(r.boundary, p))
+          expect(over.length).toBeGreaterThan(0)
+          expect(Math.min(...over.map((r) => roofPlaneTopAt(r, p.x, p.z)))).toBeGreaterThan(2.9)
+        }
+        if (name !== 'slanting') expect(notices).toEqual([])
+      })
+    }
+  }
+
+  it('puts in what was drawn: walls that make rooms, their names, doors and windows', () => {
+    const { model, notices } = built(sketch([{
+      outline: RECT,
+      partitions: [{ a: { x: 6, z: 0.3 }, b: { x: 6, z: 8.7 } }, { a: { x: 0.3, z: 4.5 }, b: { x: 6, z: 4.5 } }],
+      openings: [
+        { kind: 'DOOR', at: { x: 8, z: 0 } }, { kind: 'WINDOW', at: { x: 3, z: 0 }, width: 1.8 }, { kind: 'BALCONY_DOOR', at: { x: 9, z: 9 }, width: 2.4 },
+        { kind: 'DOOR', at: { x: 6, z: 2 } }, { kind: 'DOOR', at: { x: 6, z: 6 } },
+      ],
+      rooms: [{ at: { x: 9, z: 5 }, name: 'Salon' }, { at: { x: 3, z: 2 }, name: 'Kuchnia' }],
+    }]))
+    expect(notices).toEqual([])
+    expect(model.rooms).toHaveLength(3)
+    expect(model.rooms.map((r) => r.usage).sort()).toContain('Salon')
+    expect(model.openings).toHaveLength(5)
+    expect(model.windows.some((w) => model.openings.find((o) => o.id === w.openingId)?.width === 1.8)).toBe(true)
+  })
+
+  it('a ground floor alone gets its roof; with a knee wall there are rooms under it, and a stair to them', () => {
+    const { model, notices } = built(sketch([{ outline: RECT, stair: { at: { x: 1.2, z: 1.5 }, direction: 'PLUS_Z' } }], { attic: { knee: 1.1 } }))
+    expect(notices).toEqual([])
+    expect(model.levels).toHaveLength(2)
+    expect(model.stairs).toHaveLength(1)
+    expect(model.slabs.find((s) => s.id === 'slab-1')?.holes).toHaveLength(1)
+    expect(errorsOf(model)).toEqual([])
+  })
+
+  it('a storey smaller than the one under it leaves a flat roof beside it', () => {
+    const { model } = built(sketch([{ outline: P([0, 0], [16, 0], [16, 9], [0, 9]) }, { outline: P([0, 0], [10, 0], [10, 9], [0, 9]) }], { roof: { kind: 'GABLE' } }))
+    expect(errorsOf(model)).toEqual([])
+    expect(model.roofPlanes.filter((p) => p.pitchDeg === 0)).toHaveLength(1)
+  })
+
+  it('names what it leaves out, and what cannot be a house', () => {
+    const { notices } = built(sketch([{ outline: RECT, openings: [{ kind: 'WINDOW', at: { x: 6, z: 4.5 } }] }]))
+    expect(notices).toEqual([{ code: 'SKETCH_LEFT_OUT', target: 'WINDOW', count: 1 }])
+    expect(buildSketch(sketch([{ outline: P([0, 0], [10, 8], [10, 0], [0, 8]) }]))).toMatchObject({ ok: false, refusal: { code: 'UNSUPPORTED_SHAPE' } })
+    expect(buildSketch(sketch([]))).toMatchObject({ ok: false })
+  })
+
+  it('is edited on like any house: a dormer, a rooflight, the roof steeper', () => {
+    const { model } = built(sketch([{ outline: RECT }], { attic: { knee: 1.2 }, roof: { kind: 'GABLE', pitch: 42 } }))
+    const slope = model.roofPlanes[0]
+    const y = roofPlaneTopAt(slope, 4, 2.2)
+    for (const what of ['ROOFLIGHT', 'DORMER']) expect(performEdit(model, { type: 'ADD', what, host: slope.id, at: { x: 4, y, z: 2.2 } }, 50)).toMatchObject({ ok: true })
+    expect(performEdit(model, { type: 'SET', target: slope.id, values: { pitch: 45 } }, 51)).toMatchObject({ ok: true })
+  })
+
+  it('the engine writes it as a delivered house, without one being open', () => {
+    const work = mkdtempSync(join(tmpdir(), 'sketch-'))
+    try {
+      const reply = new HouseEditorEngine().handle({ id: 1, op: 'SKETCH', sketch: sketch([{ outline: RECT }]), work: join(work, 'new') })
+      if (!reply.ok || !('sketched' in reply)) throw new Error(JSON.stringify(reply))
+      const scene = JSON.parse(readFileSync(reply.sketched.scene, 'utf8'))
+      expect(scene.contentHash).toBe(reply.sketched.contentHash)
+      expect(parseModel(readFileSync(reply.sketched.model, 'utf8')).name).toBe('Mój dom')
+      expect(new HouseEditorEngine().handle({ id: 2, op: 'OPEN', model: reply.sketched.model, work: join(work, 'edits') })).toMatchObject({ ok: true })
+    } finally {
+      rmSync(work, { recursive: true, force: true })
+    }
+  })
+})

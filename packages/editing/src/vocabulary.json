@@ -236,7 +236,7 @@
     "VALUE_LIMITED",
     "FINISH_RESET",
     "ROOF_NOT_CLOSED",
-    "EDITS_SKIPPED"
+    "EDITS_SKIPPED", "ROOF_SIMPLIFIED", "SKETCH_LEFT_OUT"
   ],
   "changes": [
     "ADDED",
