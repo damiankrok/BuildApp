@@ -40,3 +40,15 @@ OWNER: punkty 2, 4 i 6 z listy pomysłów; przycinanie domu przy starcie; ładni
 - Logowania i kopii w chmurze (odłożone).
 
 ## Sprawdzenie
+- Testy Androida: 1352, 0 błędów, 4 pominięte. Lint: 0 błędów, 82 ostrzeżenia (o 4 więcej niż w 1432, same uwagi o stylu).
+- Silnik edycji: 276 przeszło, 9 pominiętych. Architektura: 19 znanych wcześniej błędów, żadnego nowego. Typy TypeScript bez błędów.
+- Emulator (`LookTest`): dom, trawnik, robot na stacji, cztery widoki w dal, pięć etapów budowy, panele edycji, karta przeglądów i kosztu.
+- W oddali na zdjęciach widać zamek, pagodę i wieżę z wodospadami. Wiatrak, osadę, most i balon sprawdzają testy, nie zdjęcia.
+- APK 1433: podpis bez zmian, wyrównanie 16 KB, cztery uprawnienia.
+
+Niesprawdzone na prawdziwym telefonie:
+- płynność trawnika i startu przy 120 Hz,
+- okno PDF i przypomnienia w czasie,
+- powiększona czcionka systemu.
+
+Na emulatorze na styku ścian widać miejscami jasną przerywaną kreskę. Na zrzucie z telefonu z wersji 1432 jej nie ma.
