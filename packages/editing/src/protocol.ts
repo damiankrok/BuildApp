@@ -7,6 +7,7 @@
  *
  * Points are in the model's frame (metres; x right, y up, z into the building), angles in degrees.
  */
+import type { PlanProposal } from './plan-picture.js'
 import type { HouseSketch } from './sketch.js'
 
 export type Vec3 = { x: number; y: number; z: number }
@@ -196,6 +197,8 @@ export type EditRequest = { id: number } & (
    * other from then on. Needs no open house and leaves the open one as it is.
    */
   | { op: 'SKETCH'; sketch: HouseSketch; work: string }
+  /** What a picture of a floor plan draws (`plan-picture.ts`): `picture` is a file of `width` × `height` pixels, RGBA. */
+  | { op: 'READ_PLAN'; picture: string; width: number; height: number }
 )
 
 /** One mesh of an object as an edit would leave it, in millimetres of the model's frame: nine numbers a triangle. */
@@ -218,5 +221,7 @@ export type EditReply = { id: number } & (
   | { ok: true; plan: EditPlan }
   | { ok: true; changes: HouseChanges }
   | { ok: true; sketched: SketchedHouse }
+  /** Null: no house could be made out; the owner draws over the picture. */
+  | { ok: true; read: PlanProposal | null }
   | { ok: false; refusal: { code: string; target?: string; limit?: number } }
 )

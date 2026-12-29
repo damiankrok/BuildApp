@@ -215,8 +215,7 @@ export function buildSketch(sketch: HouseSketch): SketchResult {
     const levelId = `lvl-${i}`
     const y = s.elevation
     // the long ones first: the short ones run up to them
-    const lines = [...(s.partitions ?? [])].sort((p, q) => Math.hypot(q.b.x - q.a.x, q.b.z - q.a.z) - Math.hypot(p.b.x - p.a.x, p.b.z - p.a.z))
-    for (const p of lines) {
+    for (const p of joinedUp(s.partitions ?? [], s.ring, T)) {
       const done = edit({ type: 'ADD', what: 'PARTITION', host: `slab-${i}`, at: { x: p.a.x, y, z: p.a.z }, values: { x2: p.b.x, z2: p.b.z, ...(p.thickness ? { thickness: p.thickness } : {}) } })
       if (!done) notices.push({ code: 'SKETCH_LEFT_OUT', target: 'PARTITION' })
     }
@@ -237,6 +236,59 @@ export function buildSketch(sketch: HouseSketch): SketchResult {
   })
   // the edits say USER_CONFIRMED of what the owner drew; heights and sizes nobody drew stay assumptions
   return { ok: true, model: applyDeliveryRules(model).model, notices: grouped(notices) }
+}
+
+type Line = NonNullable<SketchStorey['partitions']>[number]
+
+/** How far short of the outside wall a drawn end may stop and still mean the wall. */
+const SHORT_OF_M = 0.6
+const longOf = (l: Line): number => Math.hypot(l.b.x - l.a.x, l.b.z - l.a.z)
+
+/** The drawn lines as walls can stand: ends brought up to the outside walls, the long ones first, one crossing another in two pieces. */
+function joinedUp(lines: readonly Line[], ring: Vec2[], T: number): Line[] {
+  const room = inside(ring, T)
+  const reach = (from: Vec2, to: Vec2): Vec2 => {
+    const L = Math.hypot(to.x - from.x, to.z - from.z)
+    const on = (k: number): Vec2 => ({ x: from.x + ((to.x - from.x) / L) * k, z: from.z + ((to.z - from.z) / L) * k })
+    // from the middle out: to the last place before the wall, which the wall then runs up to
+    for (let k = L / 2; k <= L + SHORT_OF_M; k += 0.01) if (!within(room, on(k))) return k > L / 2 ? on(k - 0.01) : to
+    return to
+  }
+  const out: Line[] = []
+  for (const l of lines.map((p) => ({ ...p, a: reach(p.b, p.a), b: reach(p.a, p.b) })).sort((p, q) => longOf(q) - longOf(p))) {
+    const L = longOf(l)
+    const u = { x: (l.b.x - l.a.x) / L, z: (l.b.z - l.a.z) / L }
+    const cuts = out.flatMap((o) => {
+      const v = { x: o.b.x - o.a.x, z: o.b.z - o.a.z }
+      const d = u.x * v.z - u.z * v.x
+      if (Math.abs(d) < 1e-3 * longOf(o)) return []
+      const w = { x: o.a.x - l.a.x, z: o.a.z - l.a.z }
+      const [t, s] = [(w.x * v.z - w.z * v.x) / d, (w.x * u.z - w.z * u.x) / d]
+      return s > 0 && s < 1 && t > 0 && t < L ? [t] : []
+    }).sort((p, q) => p - q)
+    // what sticks out past a wall by less than this ends at the wall
+    const at = [...(cuts[0] < 0.3 ? [] : [0]), ...cuts, ...(cuts.length > 0 && cuts[cuts.length - 1] > L - 0.3 ? [] : [L])]
+    for (let i = 1; i < at.length; i++) if (at[i] - at[i - 1] > 0.05) out.push({ ...l, a: { x: l.a.x + u.x * at[i - 1], z: l.a.z + u.z * at[i - 1] }, b: { x: l.a.x + u.x * at[i], z: l.a.z + u.z * at[i] } })
+  }
+  // an end on another wall stops before it: the wall runs up to its face, wherever that one came to stand
+  const shortOf = (l: Line, i: number, end: Vec2, from: Vec2): Vec2 => {
+    const L = longOf(l)
+    const u = { x: (end.x - from.x) / L, z: (end.z - from.z) / L }
+    const by = out.flatMap((o, j) => {
+      const M = longOf(o)
+      const v = { x: (o.b.x - o.a.x) / M, z: (o.b.z - o.a.z) / M }
+      const w = { x: end.x - o.a.x, z: end.z - o.a.z }
+      const half = (o.thickness ?? 0.12) / 2
+      const along = w.x * v.x + w.z * v.z
+      if (j === i || Math.abs(u.x * v.z - u.z * v.x) < 0.5 || along < -0.3 || along > M + 0.3 || Math.abs(w.x * v.z - w.z * v.x) > half + 0.1) return []
+      // of two that end at one corner the first goes on round it
+      if (j > i) return along < half + 0.1 || along > M - half - 0.1 ? [-half] : []
+      return [half + 0.12]
+    })
+    const back = by.length === 0 ? 0 : Math.max(...by)
+    return L > back + 0.3 ? { x: end.x - u.x * back, z: end.z - u.z * back } : end
+  }
+  return out.map((l, i) => ({ ...l, a: shortOf(l, i, l.a, l.b), b: shortOf(l, i, l.b, l.a) }))
 }
 
 const grouped = (list: readonly EditNotice[]): EditNotice[] => {

@@ -1,5 +1,5 @@
 /** A house from a drawing: every kind of roof over every simple plan stands closed, and what was drawn is in it. */
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -88,6 +88,17 @@ describe('a house from a sketch', () => {
     expect(model.roofPlanes.filter((p) => p.pitchDeg === 0)).toHaveLength(1)
   })
 
+  it('lines drawn roughly: short of the wall, past it, right across one another, round a corner of the outside', () => {
+    const four = built(sketch([{ outline: RECT, partitions: [{ a: { x: 0.7, z: 4.5 }, b: { x: 12, z: 4.5 } }, { a: { x: 6, z: 0.8 }, b: { x: 6, z: 8.2 } }] }]))
+    expect(four.notices).toEqual([])
+    expect(four.model.rooms).toHaveLength(4)
+    // the wall that carries on the outside one behind an L's corner, and a room made of two walls in a corner
+    const l = built(sketch([{ outline: PLANS.L, partitions: [{ a: { x: 5.8, z: 7.3 }, b: { x: 5.8, z: 0.3 }, thickness: 0.42 }, { a: { x: 3, z: 0.4 }, b: { x: 3, z: 3 } }, { a: { x: 0.4, z: 3 }, b: { x: 3, z: 3 } }] }]))
+    expect(l.notices).toEqual([])
+    expect(l.model.rooms).toHaveLength(3)
+    expect(errorsOf(l.model)).toEqual([])
+  })
+
   it('names what it leaves out, and what cannot be a house', () => {
     const { notices } = built(sketch([{ outline: RECT, openings: [{ kind: 'WINDOW', at: { x: 6, z: 4.5 } }] }]))
     expect(notices).toEqual([{ code: 'SKETCH_LEFT_OUT', target: 'WINDOW', count: 1 }])
@@ -106,6 +117,10 @@ describe('a house from a sketch', () => {
   it('the engine writes it as a delivered house, without one being open', () => {
     const work = mkdtempSync(join(tmpdir(), 'sketch-'))
     try {
+      writeFileSync(join(work, 'white.rgba'), new Uint8Array(40 * 30 * 4).fill(255))
+      const plan = { op: 'READ_PLAN' as const, picture: join(work, 'white.rgba'), width: 40 }
+      expect(new HouseEditorEngine().handle({ id: 1, ...plan, height: 30 })).toEqual({ id: 1, ok: true, read: null })
+      expect(new HouseEditorEngine().handle({ id: 1, ...plan, height: 31 })).toMatchObject({ ok: false })
       const reply = new HouseEditorEngine().handle({ id: 1, op: 'SKETCH', sketch: sketch([{ outline: RECT }]), work: join(work, 'new') })
       if (!reply.ok || !('sketched' in reply)) throw new Error(JSON.stringify(reply))
       const scene = JSON.parse(readFileSync(reply.sketched.scene, 'utf8'))

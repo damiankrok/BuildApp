@@ -20,6 +20,7 @@ import { objectOf } from './faces.js'
 import { changesOf } from './changes.js'
 import { planOf } from './plan-view.js'
 import { additionsFor, editorOf, performEdit } from './perform.js'
+import { readPlanPicture } from './plan-picture.js'
 import { buildSketch, SKETCH_SCHEMA, type HouseSketch } from './sketch.js'
 import type { SketchedHouse, Edit, EditNotice, EditPlan, EditReply, EditRequest, EditSheet, EditState } from './protocol.js'
 
@@ -124,6 +125,11 @@ export class HouseEditorEngine {
         return { ok: true, state: this.reset() }
       case 'SKETCH':
         return { ok: true, sketched: this.sketched(request.sketch, request.work) }
+      case 'READ_PLAN': {
+        const data = readFileSync(request.picture)
+        if (!(request.width > 0 && request.height > 0) || data.length !== request.width * request.height * 4) throw new Refused({ code: 'UNSUPPORTED_SHAPE' })
+        return { ok: true, read: readPlanPicture({ width: request.width, height: request.height, data }) }
+      }
       case 'ADDITIONS':
         return { ok: true, additions: additionsFor(this.model, null) }
       case 'PLAN':

@@ -51,16 +51,40 @@ export function roomsJoinedOver(model: CanonicalBuildingModel, w: Wall): { rooms
   return { rooms: model.rooms.filter((r) => !gone.has(r.id)).map((r) => (r === largest ? shaped(r, joined[0]) : r)), changed: all.length }
 }
 
+/** The ground of the partitions [w] runs up to, of those they run up to, and so on. */
+function metBy(model: CanonicalBuildingModel, w: Wall): Vec2[][] {
+  const box = (x: Wall): { minX: number; maxX: number; minZ: number; maxZ: number } => {
+    const p = wallStrip(x, 0.05, 0.05)
+    return { minX: Math.min(...p.map((q) => q.x)), maxX: Math.max(...p.map((q) => q.x)), minZ: Math.min(...p.map((q) => q.z)), maxZ: Math.max(...p.map((q) => q.z)) }
+  }
+  let left = model.walls.filter((x) => x.id !== w.id && x.levelId === w.levelId && x.kind === 'INTERIOR' && isRightAngled(wallStrip(x, 0, 0))).map((x) => ({ x, b: box(x) }))
+  const out: Wall[] = []
+  for (let edge = [box(w)]; edge.length > 0; ) {
+    const next = left.filter(({ b }) => edge.some((e) => b.minX < e.maxX && b.maxX > e.minX && b.minZ < e.maxZ && b.maxZ > e.minZ))
+    left = left.filter((x) => !next.includes(x))
+    out.push(...next.map((x) => x.x))
+    edge = next.map((x) => x.b)
+  }
+  return out.map((x) => wallStrip(x, 0.02, 0.15))
+}
+
 /** The rooms once [w] stands: one it runs right across is two, the larger under the old id and name. */
 export function roomsDividedBy(model: CanonicalBuildingModel, w: Wall): { rooms: Room[]; changed: number } {
   const strip = wallStrip(w, 0.02, 0.15)
+  const chain = metBy(model, w)
   let changed = 0
   let m = model
   for (const r of model.rooms) {
     if (r.levelId !== w.levelId || !isRightAngled(r.polygon) || !(r.holes ?? []).every(isRightAngled)) continue
-    const parts = regionsWhere([r.polygon, strip, ...(r.holes ?? [])], ([own, wall, ...holes]) => own && !wall && !holes.some(Boolean))
+    const cut = (strips: Vec2[][]): Region[] => regionsWhere([r.polygon, ...strips, ...(r.holes ?? [])], ([own, ...rest]) => own && !rest.some(Boolean))
       .filter((p) => regionArea(p) > SMALLEST_ROOM_M2)
       .sort((a, b) => regionArea(b) - regionArea(a))
+    let parts = cut([strip])
+    // not right across by itself: with the partitions it meets, round a corner of the room
+    if (parts.length < 2 && chain.length > 0) {
+      const with_ = cut([strip, ...chain])
+      if (with_.length > Math.max(1, cut(chain).length)) parts = with_
+    }
     if (parts.length < 2) continue
     changed += parts.length
     const rooms = [...m.rooms.map((x) => (x.id === r.id ? shaped(x, parts[0]) : x))]
