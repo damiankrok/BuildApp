@@ -78,9 +78,13 @@ internal fun EditStage(model: PreviewViewModel, scene: ModelScene, edit: HouseEd
     val density = LocalDensity.current
     val chosen = session.chosen
     var outline by remember { mutableStateOf<ElementOutline?>(null) }
-    val loops = session.sheet?.takeIf { it.target == chosen }?.outline.orEmpty()
-    LaunchedEffect(scene, chosen, loops) {
+    val told = session.sheet?.takeIf { it.target == chosen }
+    val loops = told?.outline.orEmpty()
+    // 1436: what is painted is a surface and not the thing that was touched: until the engine has said which, there is no line.
+    val asking = session.painting && told == null
+    LaunchedEffect(scene, chosen, loops, asking) {
         if (loops.isNotEmpty()) { outline = outlineOf(loops); return@LaunchedEffect }
+        if (asking) { outline = null; return@LaunchedEffect }
         // A wall made longer keeps its old lines until the new ones are ready; another thing starts without any.
         if (chosen == null || scene.objectById(chosen) == null && scene.levels.none { it.id == chosen }) { outline = null; return@LaunchedEffect }
         outline = withContext(Dispatchers.Default) { outlineOf(chosen, scene) }

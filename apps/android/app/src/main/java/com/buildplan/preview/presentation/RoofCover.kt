@@ -56,6 +56,12 @@ data class RoofCoverSpec(
     val maximumPitchDeg: Double = 75.0,
     /** How far a tile stops short of a chimney or a rooflight: the flashing, as a gap. */
     val blockerMargin: Double = 0.03,
+    /** 1436: the shape across the slope, of the height [camber]; null: the plain barrel. */
+    val profile: TileProfile? = null,
+    /** Every other course is laid this share of a tile aside. */
+    val bond: Double = 0.0,
+    /** One piece runs from the eave to the ridge and is rolled out along the slope: a metal sheet, a felt. Also laid on what is flat. */
+    val sheet: Boolean = false,
 ) {
     init {
         for ((name, value) in listOf("moduleWidth" to moduleWidth, "moduleLength" to moduleLength, "exposure" to exposure, "lift" to lift)) {
@@ -73,8 +79,59 @@ data class RoofCoverSpec(
     /** The furthest any point of a tile stands off the roof plane. */
     val maximumOffset: Double get() = lift + step + camber
 
+    /** The triangles of one whole piece. */
+    val trianglesPerPiece: Int get() = ((profile?.at?.size ?: RoofCover.VERTICES_ACROSS) - 1) * 4
+
     companion object {
         val DEFAULT = RoofCoverSpec()
+
+        /**
+         * OWNER (1436): "dach nie zmienia materiału po wybraniu tylko kolor, a powinien zmienić materiał i animacje
+         * wtedy". The covering a roof's own finish lays: [base] where the finish says nothing. Display assumptions, as
+         * the module itself is: what each covering is known by from across the garden.
+         */
+        fun of(finish: String?, base: RoofCoverSpec = DEFAULT): RoofCoverSpec = when (finish) {
+            "TILE_FLAT" -> base.copy(tailRound = 0.0, camber = 0.012, step = 0.024, profile = TileProfile.FLAT, bond = 0.5)
+            "TILE_PROFILED" -> base.copy(tailRound = 0.02, camber = 0.05, step = 0.022, profile = TileProfile.WAVY)
+            "STANDING_SEAM" -> sheet(base, 0.5, 0.038, TileProfile.SEAM)
+            "METAL" -> sheet(base, 1.0, 0.036, TileProfile.TRAPEZE)
+            "MEMBRANE" -> sheet(base, 1.0, 0.007, TileProfile.LAP)
+            else -> base
+        }
+
+        private fun sheet(base: RoofCoverSpec, width: Double, height: Double, profile: TileProfile): RoofCoverSpec =
+            base.copy(moduleWidth = width, moduleLength = ROLL_M + 1, exposure = ROLL_M, tailRound = 0.0, camber = height, step = 0.0, profile = profile, sheet = true, minimumPitchDeg = 0.0)
+
+        /** Longer than any slope. */
+        private const val ROLL_M = 200.0
+    }
+}
+
+/**
+ * The shape of a piece across its width: at [at] of it (0 to 1) it stands [height] of the camber over its foot. [crisp]: it
+ * is folded there, else it bends.
+ */
+class TileProfile(val at: DoubleArray, val height: DoubleArray, val crisp: Boolean) {
+    /** How steeply it rises at the point [i], heights a width: the mean of the two sides. */
+    fun slope(i: Int): Double {
+        val a = maxOf(i - 1, 0); val b = minOf(i + 1, at.size - 1)
+        return (height[b] - height[a]) / (at[b] - at[a])
+    }
+
+    companion object {
+        /** A slab with its edges taken off, which is the line between it and the next. */
+        val FLAT = TileProfile(doubleArrayOf(0.0, 0.035, 0.965, 1.0), doubleArrayOf(0.0, 1.0, 1.0, 0.0), crisp = true)
+        /** A roll and a trough. */
+        val WAVY = TileProfile(doubleArrayOf(0.0, 0.1, 0.21, 0.32, 0.43, 0.56, 0.78, 1.0), doubleArrayOf(0.12, 0.62, 0.95, 0.95, 0.62, 0.14, 0.0, 0.12), crisp = false)
+        val SEAM = TileProfile(doubleArrayOf(0.0, 0.012, 0.052, 0.064, 1.0), doubleArrayOf(0.0, 1.0, 1.0, 0.0, 0.0), crisp = true)
+        val TRAPEZE = (0 until 4).toList().let { ribs ->
+            TileProfile(
+                (ribs.flatMap { r -> listOf(0.0, 0.42, 0.56, 0.84).map { (r + it) / 4 } } + 1.0).toDoubleArray(),
+                (ribs.flatMap { listOf(0.0, 0.0, 1.0, 1.0) } + 0.0).toDoubleArray(), crisp = true,
+            )
+        }
+        /** Two felts, the one a finger's breadth over the other. */
+        val LAP = TileProfile(doubleArrayOf(0.0, 0.004, 0.09, 0.1, 1.0), doubleArrayOf(0.0, 1.0, 1.0, 0.0, 0.0), crisp = true)
     }
 }
 
@@ -425,6 +482,9 @@ object RoofCover {
     /** The share of trimmed tiles the first estimate allows over the area at the module ([of] then measures what is laid). */
     private const val TRIM_ALLOWANCE: Double = 0.05
 
+    /** A fall of less than this is none (a sine). */
+    private const val FLAT_SLOPE = 0.003
+
     /** Plane grouping: normals within this cosine and offsets within this many metres are one plane. */
     private const val PLANE_DOT = 0.99995
     private const val PLANE_OFFSET = 0.002
@@ -448,9 +508,9 @@ object RoofCover {
         val blockers = blockersOf(scene)
         val inserts = insertsOf(scene)
         // the slopes a slope may meet in a valley, whichever object they belong to
-        val among = scene.objects.flatMap { planesOf(it, spec) }
+        val among = scene.objects.flatMap { planesOf(it, laidOn(it, scene, spec)) }
         var laid = withinBudget(scene, spec)
-        val lay = { s: RoofCoverSpec -> scene.objects.mapNotNull { obj -> val planes = planesOf(obj, s); if (planes.isEmpty()) null else cover(obj.id, planes, s, blockers, inserts, obj, among) } }
+        val lay = { base: RoofCoverSpec -> scene.objects.mapNotNull { obj -> val s = laidOn(obj, scene, base); val planes = planesOf(obj, s); if (planes.isEmpty()) null else cover(obj.id, planes, s, blockers, inserts, obj, among) } }
         // v3.54.21: the estimate is held against what is actually laid. A roof of many small planes trims more tiles at
         // its edges than the estimate allows for (a 38 m house of many gables came out at 40 320 triangles against the
         // 40 000 budget): the module is then scaled up once more, by the measured excess, uniformly as before
@@ -464,20 +524,39 @@ object RoofCover {
         return batches
     }
 
+    /** What the roof of [obj] is covered with. */
+    fun materialOf(obj: SceneObject, scene: ModelScene): com.buildplan.preview.scene.BundleMaterial? =
+        obj.parts.firstOrNull { it.part in COVERED_PARTS }?.materialId?.let { scene.materials[it] }
+
+    /** The covering of [obj], by its own finish: [base] is the tile that is laid where the model names none. */
+    fun laidOn(obj: SceneObject, scene: ModelScene, base: RoofCoverSpec = RoofCoverSpec.DEFAULT): RoofCoverSpec =
+        if (obj.parts.none { it.part in COVERED_PARTS }) base else RoofCoverSpec.of(materialOf(obj, scene)?.finishClass, base).let { s ->
+            // where there are no battens to clear, a sheet lies on the roof itself
+            if (s.sheet && obj.moduleParts.none { it.part == GeometryPart.ROOF_BATTEN }) s.copy(lift = 0.012) else s
+        }
+
     private fun scaled(spec: RoofCoverSpec, k: Double): RoofCoverSpec =
         spec.copy(moduleWidth = spec.moduleWidth * k, moduleLength = spec.moduleLength * k, exposure = spec.exposure * k, tailRound = spec.tailRound * k)
 
     /** [spec], or [spec] with its module scaled so that the scene's estimated covering fits [TRIANGLE_BUDGET]. */
     fun withinBudget(scene: ModelScene, spec: RoofCoverSpec = RoofCoverSpec.DEFAULT): RoofCoverSpec {
-        val area = scene.objects.flatMap { planesOf(it, spec) }.sumOf { it.area }
-        // the estimate a laid covering stays under: the tiles of the area at the module, 5 % trimmed, ten spare
-        val estimate = (area / (spec.moduleWidth * spec.exposure) * (1 + TRIM_ALLOWANCE) + 10) * TRIANGLES_PER_TILE
+        // the tiles of the area at the module, 5 % trimmed, each counted by its triangles; a sheet is a handful of them however large
+        var weighed = 0.0
+        var piece = TRIANGLES_PER_TILE
+        for (o in scene.objects) {
+            val s = laidOn(o, scene, spec)
+            if (s.sheet) continue
+            val area = planesOf(o, s).sumOf { it.area }
+            if (area == 0.0) continue
+            weighed += area / (s.moduleWidth * s.exposure) * (1 + TRIM_ALLOWANCE) * s.trianglesPerPiece
+            piece = max(piece, s.trianglesPerPiece)
+        }
+        // the estimate a laid covering stays under: those and ten spare
+        val estimate = weighed + 10 * piece
         if (estimate <= TRIANGLE_BUDGET) return spec
         // the ten spare tiles do not shrink with the module: the factor that makes the scaled estimate fit, not the one
         // that scales the whole estimate down (which left the spare tiles over the budget)
-        val tiles = area / (spec.moduleWidth * spec.exposure) * (1 + TRIM_ALLOWANCE)
-        val room = TRIANGLE_BUDGET.toDouble() / TRIANGLES_PER_TILE - 10
-        val k = sqrt(tiles / max(1.0, room)) * 1.0001
+        val k = sqrt(weighed / piece / max(1.0, TRIANGLE_BUDGET.toDouble() / piece - 10)) * 1.0001
         return scaled(spec, k)
     }
 
@@ -489,7 +568,7 @@ object RoofCover {
         }
         val clusters = ArrayList<Cluster>()
         for (part in obj.parts) {
-            if (part.part !in COVERED_PARTS || part.semanticGroup == SemanticGroup.FLAT_ROOF) continue
+            if (part.part !in COVERED_PARTS || part.semanticGroup == SemanticGroup.FLAT_ROOF && !spec.sheet) continue
             for (t in 0 until part.count / 3) {
                 val base = (part.first + t * 3) * 3
                 val a = vertex(obj.positions, base)
@@ -512,9 +591,10 @@ object RoofCover {
         return clusters.mapNotNull { cluster ->
             val n = cluster.weighted.normalized()
             val horizontal = sqrt(n.x * n.x + n.z * n.z)
-            if (horizontal <= 1e-9) return@mapNotNull null
-            // Steepest ascent in the plane — world up projected onto it — and the direction across it.
-            val up = (Vec3.UP - n * n.y) * (1.0 / horizontal)
+            if (horizontal <= FLAT_SLOPE && !spec.sheet) return@mapNotNull null
+            // Steepest ascent in the plane — world up projected onto it — and the direction across it. On what lies flat a
+            // sheet runs along z, as the material that rolls it out takes it.
+            val up = if (horizontal > FLAT_SLOPE) (Vec3.UP - n * n.y) * (1.0 / horizontal) else Vec3(0.0, 0.0, 1.0)
             val across = up cross n
             val origin = cluster.triangles.first()[0]
             val region = DoubleArray(cluster.triangles.size * 6)
@@ -581,6 +661,9 @@ object RoofCover {
         private val whole = Sink()
         private val cut = Sink()
         private var wholeTiles = 0
+        private val foot = min(CUT_FOOT_M, spec.lift * 0.7)
+        /** A fold may stand upright. */
+        private val leastFacing = if (spec.profile == null) MIN_TOP_FACING else 0.02
         private var cutTiles = 0
 
         /**
@@ -659,18 +742,21 @@ object RoofCover {
                 PlaneClip.counterClockwise(doubleArrayOf(v[0] - us + ut * 0.2, v[1] - ut - us * 0.2, v[2] + us + ut * 0.2, v[3] + ut - us * 0.2, v[2] + us - ut, v[3] + ut + us, v[0] - us - ut, v[1] - ut + us))
             }
 
+            val plain = spec.profile == null
             for (row in 0 until rowCount) {
+                val shift = if (row % 2 == 1) spec.bond * spec.moduleWidth else 0.0
                 val tail = tMin + row * gauge
                 val head = min(tail + spec.moduleLength, tMax)
                 if (head - tail <= 1e-4) continue
                 val round = min(spec.tailRound, (head - tail) / 2.0)
-                for (column in 0 until columnCount) {
-                    val start = sMin + column * spec.moduleWidth
+                for (column in 0 until if (shift > 0.0) columnCount + 1 else columnCount) {
+                    val start = sMin + column * spec.moduleWidth - shift
+                    if (start >= sMax - 1e-9) continue
                     val end = min(start + spec.moduleWidth, sMax)
                     val box = doubleArrayOf(start, tail, end, tail, end, head, start, head)
                     val hits = blocked.filter { PlaneClip.overlap(box, it) }
                     val cutters = hits + channels.filter { PlaneClip.overlap(box, it) }
-                    if (cutters.isEmpty() && end - start >= spec.minimumWidthFraction * spec.moduleWidth && plane.covers(box)) {
+                    if (cutters.isEmpty() && end - start >= (if (plain) spec.minimumWidthFraction else 1 - 1e-9) * spec.moduleWidth && plane.covers(box)) {
                         layWhole(plane, start, end, tail, head, round)
                         wholeTiles++
                     } else if (layCut(plane, start, tail, head, round, cutters)) cutTiles++
@@ -688,7 +774,26 @@ object RoofCover {
             val number = tileNumber(middle)
 
             fun x(s: Double): Double = ((s - centre) * 2.0 / w).coerceIn(-1.0, 1.0)
-            fun barrel(s: Double): Double = spec.camber * (1.0 - x(s) * x(s))
+            private val start = start
+            val profile = spec.profile
+            /** Where across the slope its shape is told: between two of these it is straight. */
+            val stations: DoubleArray = profile?.let { p -> DoubleArray(p.at.size) { start + w * p.at[it] } } ?: DoubleArray(VERTICES_ACROSS) { start + w * it / (VERTICES_ACROSS - 1) }
+            fun barrel(s: Double): Double = if (profile == null) spec.camber * (1.0 - x(s) * x(s)) else {
+                val u = ((s - start) / w).coerceIn(0.0, 1.0)
+                val i = profile.at.indexOfLast { it <= u }.coerceIn(0, profile.at.size - 2)
+                spec.camber * (profile.height[i] + (profile.height[i + 1] - profile.height[i]) * (u - profile.at[i]) / (profile.at[i + 1] - profile.at[i]))
+            }
+            /** The way the facet [i] looks at [s] of it. */
+            fun looks(i: Int, s: Double): Vec3 {
+                if (profile == null) return normal(s)
+                val rise = if (profile.crisp) (profile.height[i + 1] - profile.height[i]) / (profile.at[i + 1] - profile.at[i]) else {
+                    val k = ((s - stations[i]) / (stations[i + 1] - stations[i])).coerceIn(0.0, 1.0)
+                    profile.slope(i) * (1 - k) + profile.slope(i + 1) * k
+                }
+                return (plane.normal - plane.up * tilt - plane.across * (spec.camber * rise / w)).normalized()
+            }
+            /** How far along it each point is, for the material that lays it: down a tile; 2 and its half length for a sheet, which is rolled out. */
+            fun along(t: Double): Float = if (spec.sheet) (2.0 + (head - tail) / 2.0).toFloat() else ((head - t) / spec.moduleLength).coerceIn(0.0, 1.0).toFloat()
             fun slab(t: Double): Double = spec.lift + spec.step * (head - t) / spec.moduleLength
             fun tailAt(s: Double): Double = tail + round * (1.0 - sqrt(max(0.0, 1.0 - x(s) * x(s))))
             // The surface's own normal, from its slope along and across the tile.
@@ -700,7 +805,7 @@ object RoofCover {
                 val q = TangentFrames.fromNormal(normal)
                 to.tangents.add(q[0]); to.tangents.add(q[1]); to.tangents.add(q[2]); to.tangents.add(q[3])
                 to.tileData.add(middle.x.toFloat()); to.tileData.add(middle.z.toFloat())
-                to.tileData.add(((head - t) / spec.moduleLength).coerceIn(0.0, 1.0).toFloat()); to.tileData.add(number)
+                to.tileData.add(along(t)); to.tileData.add(number)
                 to.tileData.add(plane.normal.x.toFloat()); to.tileData.add(plane.normal.y.toFloat()); to.tileData.add(plane.normal.z.toFloat()); to.tileData.add(middle.y.toFloat())
             }
         }
@@ -708,6 +813,7 @@ object RoofCover {
         /** A tile that lies wholly on the surface, or is only narrower at the plane's straight side. */
         private fun layWhole(plane: CoverPlane, start: Double, end: Double, tail: Double, head: Double, round: Double) {
             val tile = Tile(plane, start, tail, head, round)
+            if (tile.profile != null) return layShaped(tile)
             val n = VERTICES_ACROSS
             val first = whole.vertexCount
             val at = DoubleArray(n) { start + (end - start) * it / (n - 1) }
@@ -733,6 +839,23 @@ object RoofCover {
             }
         }
 
+        /** A whole piece of a shape of its own, facet by facet: a fold is a fold and a roll is round. */
+        private fun layShaped(tile: Tile) {
+            val plane = tile.plane
+            val at = tile.stations
+            val skirt = (plane.up * -1.0 + plane.normal * 0.25).normalized()
+            for (i in 0 until at.size - 1) {
+                val first = whole.vertexCount
+                for (t in listOf(null, tile.head)) for (s in listOf(at[i], at[i + 1])) (t ?: tile.tailAt(s)).let { tile.emit(whole, s, it, tile.slab(it) + tile.barrel(s), tile.looks(i, s)) }
+                triangle(whole, first, first + 1, first + 3, plane.normal)
+                triangle(whole, first, first + 3, first + 2, plane.normal)
+                for (s in listOf(at[i], at[i + 1])) tile.emit(whole, s, tile.tailAt(s), tile.slab(tile.tailAt(s)) + tile.barrel(s), skirt)
+                for (s in listOf(at[i], at[i + 1])) tile.emit(whole, s, tile.tailAt(s), spec.lift * 0.5, skirt)
+                triangle(whole, first + 4, first + 6, first + 7, null)
+                triangle(whole, first + 4, first + 7, first + 5, null)
+            }
+        }
+
         /**
          * v1423 (OWNER: "powinny być jak prawdziwe połączenia … nieważne gdzie będzie jaskółka"): a tile that does not
          * lie whole — it meets a valley, a hip, a hole, a stack, a rooflight — is CUT there, exactly on the line, as a
@@ -743,9 +866,9 @@ object RoofCover {
          */
         private fun layCut(plane: CoverPlane, start: Double, tail: Double, head: Double, round: Double, cutters: List<DoubleArray>): Boolean {
             val tile = Tile(plane, start, tail, head, round)
-            val n = VERTICES_ACROSS
+            val at = tile.stations
+            val n = at.size
             val end = start + spec.moduleWidth
-            val at = DoubleArray(n) { start + spec.moduleWidth * it / (n - 1) }
             val pieces = ArrayList<Pair<Int, DoubleArray>>()
             for (i in 0 until n - 1) {
                 val strip = doubleArrayOf(at[i], tile.tailAt(at[i]), at[i + 1], tile.tailAt(at[i + 1]), at[i + 1], head, at[i], head)
@@ -761,7 +884,7 @@ object RoofCover {
                 fun facet(s: Double): Double = b0 + (b1 - b0) * (s - at[i]) / (at[i + 1] - at[i])
                 val m = poly.size / 2
                 val first = cut.vertexCount
-                for (k in 0 until m) tile.emit(cut, poly[k * 2], poly[k * 2 + 1], tile.slab(poly[k * 2 + 1]) + facet(poly[k * 2]), tile.normal(poly[k * 2]))
+                for (k in 0 until m) tile.emit(cut, poly[k * 2], poly[k * 2 + 1], tile.slab(poly[k * 2 + 1]) + facet(poly[k * 2]), tile.looks(i, poly[k * 2]))
                 for (k in 1 until m - 1) triangle(cut, first, first + k, first + k + 1, plane.normal)
                 for (k in 0 until m) {
                     val j = (k + 1) % m
@@ -778,8 +901,8 @@ object RoofCover {
                     val base = cut.vertexCount
                     tile.emit(cut, s0, t0, tile.slab(t0) + facet(s0), face)
                     tile.emit(cut, s1, t1, tile.slab(t1) + facet(s1), face)
-                    tile.emit(cut, s0, t0, if (below) spec.lift * 0.5 + facet(s0) else CUT_FOOT_M, face)
-                    tile.emit(cut, s1, t1, if (below) spec.lift * 0.5 + facet(s1) else CUT_FOOT_M, face)
+                    tile.emit(cut, s0, t0, if (below) spec.lift * 0.5 + facet(s0) else foot, face)
+                    tile.emit(cut, s1, t1, if (below) spec.lift * 0.5 + facet(s1) else foot, face)
                     triangle(cut, base, base + 2, base + 3, null)
                     triangle(cut, base, base + 3, base + 1, null)
                 }
@@ -797,7 +920,7 @@ object RoofCover {
             val cross = (to.at(b) - pa) cross (to.at(c) - pa)
             val doubleArea = cross.length
             if (doubleArea <= DEGENERATE_DOUBLE_AREA) return
-            if (facing != null && (cross dot facing) / doubleArea < MIN_TOP_FACING) return
+            if (facing != null && (cross dot facing) / doubleArea < leastFacing) return
             to.indices.add(a); to.indices.add(b); to.indices.add(c)
         }
 

@@ -263,7 +263,7 @@ private fun SheetPage(session: EditSession, scene: ModelScene, ready: Boolean, o
         if (status is EditorStatus.Unavailable) Trouble(status.reason, onAgain)
         else if (id == null) Nothing(session, scene, ready)
         else {
-            if (session.painting) MaterialHead(session, thingWord(id, sheet, scene)) else ThingHead(session, scene, sheet, onName)
+            if (session.painting) { if (sheet != null) MaterialHead(session, thingWord(id, sheet, scene)) } else ThingHead(session, scene, sheet, onName)
             if (sheet != null && session.painting) MaterialCells(session, sheet, scene, Modifier.weight(1f, fill = false))
             else if (sheet != null && sheet.params.isEmpty() && sheet.additions.isNotEmpty()) {
                 val names = sheet.additions.map { additionWord(it).lowercase() }.joinToString(", ")

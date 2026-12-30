@@ -274,9 +274,10 @@ internal class EditSession(
     /**
      * A touch on the house at [at], which may mean any of [ids], nearest first. The same spot again, within [near]
      * pixels, goes on to the next of them. [part]: where on the first of them the finger is, for a thing whose parts are
-     * taken in hand by themselves; the second touch then has the whole of it.
+     * taken in hand by themselves; the second touch then has the whole of it. [spots]: where on each of them it is: paint
+     * goes on the surface under the finger, whichever thing of it the ray met first and however often it is touched.
      */
-    fun touch(at: Offset, ids: List<String>, near: Float, spot: Vec3? = null, part: Vec3? = null) {
+    fun touch(at: Offset, ids: List<String>, near: Float, spot: Vec3? = null, part: Vec3? = null, spots: (String) -> Vec3? = { null }) {
         settleTuning()
         page = EditPage.Sheet
         pointed = spot
@@ -287,10 +288,10 @@ internal class EditSession(
             return
         }
         val whole = chosen?.takeIf { again && EditPick.isPart(it) }?.let(EditPick::objectOf)
-        if (whole != null && whole in ids) return look(ids.drop(ids.indexOf(whole)) + ids.take(ids.indexOf(whole)))
+        if (whole != null && whole in ids) return look(ids.drop(ids.indexOf(whole)) + ids.take(ids.indexOf(whole)), spots = spots)
         val i = if (again) ids.indexOf(chosen) else -1
         // Going round: the one after it, and at the end the first again.
-        look(ids.drop(i + 1) + ids.take(i + 1), not = if (again) sheet else null, part = part.takeIf { i < 0 })
+        look(ids.drop(i + 1) + ids.take(i + 1), not = if (again) sheet else null, part = part.takeIf { i < 0 }, spots = spots)
     }
 
     /** [id] and nothing else, or what holds it when it cannot be edited itself. Null: nothing in hand. */
@@ -317,7 +318,7 @@ internal class EditSession(
     }
 
     /** [not]: what was in hand. One thing of many parts (a dormer: its wall, its sides, its roof) answers for each of them alike. */
-    private fun look(ids: List<String>, not: EditSheet? = null, part: Vec3? = null) {
+    private fun look(ids: List<String>, not: EditSheet? = null, part: Vec3? = null, spots: (String) -> Vec3? = { null }) {
         looking?.cancel()
         forgetPull()
         pending = emptyMap()
@@ -327,9 +328,11 @@ internal class EditSession(
         looking = scope.launch {
             if (!ready()) return@launch
             for (id in ids) {
-                val found = editor.inspect(id, part.takeIf { id == ids.first() }?.model(), painting) ?: continue
+                val at = part.takeIf { id == ids.first() } ?: if (painting) spots(id) else null
+                val found = editor.inspect(id, at?.model(), painting) ?: continue
                 if (painting && EditTab.params(found, EditTab.LOOK).none { !it.fixed }) continue
-                if (not != null && id != ids.last() && found.kind == not.kind && found.params == not.params && found.handles == not.handles) continue
+                if (not != null && id != ids.last() && found.kind == not.kind && found.params == not.params && found.handles == not.handles && found.outline == not.outline) continue
+                felt = at
                 chosen = found.target
                 sheet = found
                 return@launch

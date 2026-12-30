@@ -7,7 +7,7 @@ import { checked } from './check.js'
 import type { EditResult, KindEditor } from './editor.js'
 import { withSerial } from './ids.js'
 import { FACE, faceOf, objectOf } from './faces.js'
-import { isScope, paintedAcross, sidesTidied } from './facades.js'
+import { bandsKept, isScope, paintedAcross, sidesTidied } from './facades.js'
 import type { Edit } from './protocol.js'
 import { reachesFollowed } from './frame-parts.js'
 import { rejoined } from './joints.js'
@@ -58,7 +58,7 @@ function run(model: CanonicalBuildingModel, edit: Edit): EditResult {
       }
       const done = editor.set(model, edit.target, edit.values)
       // a thing with a new look of its own wears it on every side
-      return done.ok && (colour !== undefined || finish !== undefined) ? { ...done, model: sidesTidied(done.model, objectOf(edit.target)) } : done
+      return done.ok && (colour !== undefined || finish !== undefined) ? { ...done, model: bandsKept(model, sidesTidied(done.model, objectOf(edit.target)), edit.target) } : done
     }
     case 'REMOVE':
       return editor.remove?.(model, edit.target, edit.span) ?? refuse('NOT_EDITABLE', edit.target)

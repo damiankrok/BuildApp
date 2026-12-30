@@ -2532,7 +2532,7 @@ class ModelEntities(
             }
             entity.cover?.let { cover ->
                 // The roof's own covering material, for a look that tints its tiles from it (REALISTIC).
-                val a = mode.coverAppearance(obj.parts.firstNotNullOfOrNull { p -> p.materialId?.let { scene.materials[it] } })
+                val a = mode.coverAppearance(com.buildplan.preview.presentation.RoofCover.materialOf(obj, scene))
                 cover.instance.setParameter("baseColor", a.red, a.green, a.blue, a.alpha)
                 cover.instance.setParameter("roughness", a.roughness)
                 cover.instance.setParameter("metallic", a.metallic)

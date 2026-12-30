@@ -877,9 +877,23 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         garden = swap.change.presentation.garden
         keepSoon()
         screen = ScreenState.Ready(next)
+        relaid(swap.change.from, next)
         swap.follow()
         swap.done.complete(true)
         return true
+    }
+
+    /** OWNER (1436): a roof that has another covering is laid with it before the eyes of whoever chose it; its timber stands. */
+    private fun relaid(from: ModelScene, to: ModelScene) {
+        if (reducedMotion || above != null || !viewer.presentation.showsRoofCover) return
+        for (o in to.objects) {
+            val was = from.objectById(o.id) ?: continue
+            val cover = com.buildplan.preview.presentation.RoofCover
+            if (o.parts.none { it.part in cover.COVERED_PARTS } || cover.materialOf(was, from)?.finishClass == cover.materialOf(o, to)?.finishClass) continue
+            if (prepared?.second?.coverByObject?.containsKey(o.id) != true) continue
+            roofBuilds[o.id] = motionClockMs - com.buildplan.preview.presentation.RoofBuild.TILES_FROM_MS
+            coveredRoofs = coveredRoofs + o.id
+        }
     }
 
     private val lifecycle = object : android.app.Application.ActivityLifecycleCallbacks, android.content.ComponentCallbacks2 {
@@ -2040,7 +2054,9 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         val done = ArrayList<String>()
         for ((id, start) in roofBuilds) {
             val frame = if (id in coveredRoofs) model.objectById(id)?.let { com.buildplan.preview.presentation.RoofBuild.at(it.bounds, motionClockMs - start) } else null
-            if (frame == null) done.add(id) else out[id] = frame
+            // Under a sheet that is laid on no timber there is the roof itself.
+            val solid = frame != null && motionClockMs - start >= RoofBuild.TILES_FROM_MS && model.objectById(id)?.moduleParts?.none { it.part == com.buildplan.preview.scene.GeometryPart.ROOF_BATTEN } == true
+            if (frame == null) done.add(id) else out[id] = if (solid) RoofBuild.Frame(frame.rafters, frame.battens, frame.tiles, bare = false) else frame
         }
         for (id in done) roofBuilds.remove(id)
         return out

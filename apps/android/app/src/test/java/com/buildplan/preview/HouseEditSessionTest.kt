@@ -547,6 +547,33 @@ class HouseEditSessionTest {
         assertEquals(EditWord.Frame(false), session.said!!.word)
     }
 
+    /** 1436: the outline of a side is drawn for whoever stands before it, and of a roof for the slope that is seen. */
+    @Test fun anOutlineIsSeenFromTheSideItIsToldFor() {
+        // As the engine tells a wall that looks along +z of the model: along its foot from the right, and back along its top.
+        val wall = listOf(BundleVec3(x = 9.0), BundleVec3(), BundleVec3(y = 3.0), BundleVec3(x = 9.0, y = 3.0))
+        val o = com.buildplan.preview.ui.edit.outlineOf(listOf(wall))
+        fun seen(z: Double) = (0 until o.count).all { o.faces(com.buildplan.preview.scene.ModelFrame.point(4.0, 1.0, z), it) }
+        assertTrue("from outside", seen(20.0))
+        assertFalse("from behind", seen(-20.0))
+    }
+
+    /** 1436: a band is met first, and it is the wall it lies in that is painted, by the point the finger is on. */
+    @Test fun paintAsksForWhateverIsTouchedByThePointUnderTheFinger() {
+        val line = listOf(listOf(BundleVec3(), BundleVec3(x = 9.0), BundleVec3(x = 9.0, y = 3.0)))
+        engine.sheets["side"] = EditSheet("side", "WALL", params = listOf(EditParam("colour", "LOOK", "COLOUR", JsonPrimitive("#ffffff"))), actions = listOf(EditAction("PART")), outline = line)
+        engine.parts = { id, _ -> "side".takeIf { id == "band" || id == "face:pillar" } }
+        session.paintHouse(true)
+        val on = Vec3(1.0, 2.0, 3.0)
+        for ((n, id) in listOf("band", "face:pillar").withIndex()) {
+            session.touch(Offset(100f + 300f * n, 100f), listOf("ground", id), 20f, spots = { if (it == id) on else null })
+            assertEquals(id, "side", session.chosen)
+            assertEquals(line, session.sheet!!.outline)
+            assertEquals(Triple(id, on.model(), true), engine.looked.last())
+        }
+        assertTrue("it is called a wall and not a band", com.buildplan.preview.ui.edit.EditWords.isSurface(session.sheet!!))
+        assertFalse(com.buildplan.preview.ui.edit.EditWords.isSurface(engine.sheets["window"]!!))
+    }
+
     @Test fun aFingerOnAPartHasThePartAndTheNextTouchTheWhole() {
         fun of(id: String, kind: String) = EditSheet(id, kind, params = listOf(ScriptedEditor.length("width", 0.4, 0.2, 1.5)), handles = listOf(ScriptedEditor.side("s", "width")))
         engine.sheets["frame"] = of("frame", "GABLE_FRAME")

@@ -54,8 +54,9 @@ internal class HouseEdit(editor: HouseEditor, scope: CoroutineScope, private val
             if (spots.isEmpty()) ground(projection, x, y)?.let { spots += EditSpot(null, it) }
             session.place(spots)
         } else {
-            val part = ids.firstOrNull()?.let(scene::objectById)?.let { EditPick.point(it, ray) }
-            session.touch(at, ids, near, part = part)
+            // A side of the house has no object of its own: the finger is on the wall that tells it.
+            val spots = { id: String -> scene.objectById(EditPick.objectOf(id))?.let { EditPick.point(it, ray) } }
+            session.touch(at, ids, near, part = ids.firstOrNull()?.let(spots), spots = spots)
         }
         return ids.isNotEmpty()
     }

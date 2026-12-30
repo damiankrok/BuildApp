@@ -40,6 +40,12 @@ import { dormerPlanes, edgesAt, isRidge, liftPlane, netOf, roofGroupOf, samePlan
 import { add2, at3, deg, dot2, drop, editorOf, elevationOf, len2, lookParams, num, paint, put, rad, refuse, settle, sub2, unit2, type Finish, type HandleSpec, type Model, type NumberSpec, type Snap } from './roof-kit.js'
 
 export const ROOF_FINISHES: readonly Finish[] = ['TILE_FLAT', 'TILE_PROFILED', 'STANDING_SEAM', 'METAL', 'MEMBRANE']
+/** What a flat roof is covered with: no tile lies on one. What it wears already stays among them. */
+export const FLAT_ROOF_FINISHES: readonly Finish[] = ['MEMBRANE', 'STANDING_SEAM', 'METAL']
+const flatFinishes = (m: Model, materialId: string | undefined): readonly Finish[] => {
+  const worn = m.materials.find((x) => x.id === materialId)?.finishClass as Finish | undefined
+  return !worn || FLAT_ROOF_FINISHES.includes(worn) ? FLAT_ROOF_FINISHES : [...FLAT_ROOF_FINISHES, worn]
+}
 const UP = { x: 0, y: 1, z: 0 }
 
 // ---------------------------------------------------------------------------
@@ -678,6 +684,24 @@ const shapesFor = (p: Plain): Shape[] => {
   return ['GABLE', ...(along >= across + 0.3 || p.shape === 'HIP' ? (['HIP'] as const) : []), 'SHED', 'FLAT']
 }
 
+/** The roof that is painted by whoever paints the roof of the dormer [id] speaks of; null when it is of a covering of its own. */
+export function coveringUnder(m: Model, id: string): string | null {
+  const d = dormerOf(m, id)
+  const own = d && m.assemblies.find((a) => a.id === d.localRoofAssemblyId)
+  if (!d || own?.kind !== 'ROOF' || (id !== own.id && !own.planeIds.includes(id))) return null
+  const host = d.hostPlaneIds[0]
+  return own.planeIds.some((p) => coveringOf(m, host).has(p)) ? host : null
+}
+
+/** What the covering of the roof [id] is: the roof itself, or the planes that are painted together. */
+export function coveringOf(m: Model, id: string): Set<string> {
+  if (m.roofs.some((r) => r.id === id)) return new Set([id])
+  const ids = roofOf(m, id)
+  if (ids.length === 0) return new Set()
+  const was = new Map(m.roofPlanes.map((p) => [p.id, p.materialId]))
+  return new Set(paintRoof(m, ids, { colour: '#010203' }).roofPlanes.filter((p) => p.materialId !== was.get(p.id)).map((p) => p.id))
+}
+
 function paintWhole(m: Model, r: Roof, values: Values): Model {
   const mat = r.materialId
   const out = paint(m, 'roofs', [r.id], values)
@@ -771,7 +795,7 @@ export const FLAT_ROOF_EDITOR = editorOf({
         ...sides.map((s): NumberSpec => ({ key: s.key, group: 'SIZE', type: 'LENGTH', value: s.overhang, lo: Math.min(0, s.overhang), hi: Math.max(s.overhang, 2.5) })),
         { key: 'thickness', group: 'SIZE', type: 'LENGTH', value: r.thickness, lo: Math.min(r.thickness, 0.12), hi: Math.max(r.thickness, 0.6), step: 0.01 },
       ],
-      others: lookParams(m, r.materialId, ROOF_FINISHES),
+      others: lookParams(m, r.materialId, flatFinishes(m, r.materialId)),
       handles: [...sides.map((s): HandleSpec => ({ key: s.key, shape: 'SIDE', at: at3(s.mid, y), axes: [{ param: s.key, axis: at3(s.out, 0), lines: { edges: [at3(s.mid, y)] } }] })), { key: 'top', shape: 'TOP', at: { x: (f.minX + f.maxX) / 2, y, z: (f.minZ + f.maxZ) / 2 }, axes: [{ param: 'eaveHeight', axis: UP, lines: { edges: [{ x: (f.minX + f.maxX) / 2, y, z: (f.minZ + f.maxZ) / 2 }] } }] }],
     }
   },

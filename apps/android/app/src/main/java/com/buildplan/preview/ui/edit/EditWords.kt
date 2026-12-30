@@ -16,6 +16,9 @@ import com.buildplan.preview.ui.elementTitle
  * screen leaves it out or says it plainly, and never fails on it.
  */
 internal object EditWords {
+    /** Whether [sheet] stands for the whole flat side of the house and not for the thing it was asked of: a part can be cut out of it. */
+    fun isSurface(sheet: EditSheet): Boolean = sheet.actions.any { it.code == "PART" } && sheet.outline.isNotEmpty()
+
     val kinds: Map<String, Int> = mapOf(
         "FACADE" to R.string.edit_kinds_FACADE,
         "WALL" to R.string.edit_kinds_WALL,
@@ -378,6 +381,8 @@ internal fun thingWord(id: String, sheet: EditSheet?, scene: ModelScene): String
     if (id.startsWith(EditPick.FACE)) return stringResource(R.string.edit_kinds_FACADE)
     val o = scene.objectById(id)
     val known = sheet?.takeIf { it.target == id }
+    // 1436: in „Materiały” a pillar, a band and a balcony's front are the wall they are painted with.
+    if (known != null && EditWords.isSurface(known)) return stringResource(R.string.edit_kinds_FACADE)
     scene.levels.firstOrNull { it.id == id }?.let { l ->
         return com.buildplan.preview.ui.ElementWords.storey(l.label, l.index)?.let { com.buildplan.preview.ui.storeyText(it) } ?: stringResource(R.string.edit_kinds_LEVEL)
     }

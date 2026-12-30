@@ -596,7 +596,14 @@ object LookPalette {
         } else {
             HouseLooks.linear(REALISTIC_COVER)
         }
-        return SurfaceAppearance(red = linear[0], green = linear[1], blue = linear[2], alpha = 1f, roughness = 0.5f, metallic = 0f, reflectance = 0.45f)
+        val c = SurfaceAppearance(red = linear[0], green = linear[1], blue = linear[2], alpha = 1f, roughness = 0.5f, metallic = 0f, reflectance = 0.45f)
+        // 1436: a sheet of metal takes the sky, a felt swallows it
+        return when (roofMaterial?.finishClass) {
+            "STANDING_SEAM", "METAL" -> c.copy(roughness = 0.52f, metallic = 0.12f, reflectance = 0.45f)
+            "MEMBRANE" -> c.copy(roughness = 0.92f, reflectance = 0.25f)
+            "TILE_FLAT" -> c.copy(roughness = 0.6f)
+            else -> c
+        }
     }
 
     /**

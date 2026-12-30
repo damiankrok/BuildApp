@@ -183,6 +183,7 @@ class LookTest {
             compose.waitUntil(SLOW_MS) { !session.working && session.state?.editCount != before }
             settle()
         }
+        surfaces(session)
         val scene = preview.scene!!
         // The garage's front with its pillar, and the long side of the house.
         val front = scene.objects.filter { it.kind == "wall" && it.levelId == scene.groundLevelId && it.bounds.size.z < 1.0 && it.bounds.size.x > 2.0 }.maxBy { it.bounds.max.z }.id
@@ -204,6 +205,58 @@ class LookTest {
         compose.runOnIdle { session.reset() }
         compose.waitUntil(SLOW_MS) { !session.working && session.state?.editCount == 0 }
         compose.runOnIdle { preview.endHouseEdit() }
+    }
+
+    /** 1436: a finger on a pillar, on the band over the garage, on the balcony's front has the one wall they all are; a roof gets a real covering. */
+    private fun surfaces(session: EditSession) {
+        val scene = preview.scene!!
+        val flat = scene.objects.first { o -> o.parts.any { it.part == com.buildplan.preview.scene.GeometryPart.ROOF_TRIM } }
+        val band = flat.parts.filter { it.part == com.buildplan.preview.scene.GeometryPart.ROOF_TRIM }.flatMap { p -> (p.first until p.first + p.count).map { Vec3(flat.positions[it * 3].toDouble(), flat.positions[it * 3 + 1].toDouble(), flat.positions[it * 3 + 2].toDouble()) } }
+            .fold(com.buildplan.preview.math.Bounds.EMPTY) { b, v -> b.union(com.buildplan.preview.math.Bounds.around(v)) }
+        compose.runOnIdle { session.paintHouse(true) }
+        fun finger(name: String, id: String, at: Vec3) {
+            compose.runOnIdle {
+                val p = preview.statisticsProjection(preview.viewportWidthPx, preview.viewportHeightPx).project(at)!!
+                preview.houseEdit!!.tap(p.x, p.y, com.buildplan.preview.render.PickOutcome.Hit(id), 20f)
+            }
+            compose.waitUntil(SLOW_MS) { session.sheet?.outline?.isNotEmpty() == true }
+            Thread.sleep(2_000)
+            settle()
+            evidence.capture(name)
+            val s = session.sheet
+            android.util.Log.i("LookTest", "$name: ${s?.target} ${s?.kind} loops ${s?.outline?.size}")
+        }
+        look("76-before", 24.0, 12.0, 0.7)
+        finger("76-band", flat.id, Vec3((band.min.x + band.max.x) / 2, (band.min.y + band.max.y) / 2, band.max.z))
+        look("77-before", 88.0, 8.0, 0.6)
+        finger("77-flank", flat.id, Vec3(band.max.x, (band.min.y + band.max.y) / 2, (band.min.z + band.max.z) / 2))
+        val roof = scene.objects.filter { o -> o.parts.any { it.part == com.buildplan.preview.scene.GeometryPart.ROOF || it.part == com.buildplan.preview.scene.GeometryPart.ROOF_PLANE } }.maxBy { it.bounds.max.y }.id
+        fun laid(id: String, finish: String, colour: String?) {
+            for ((key, value) in listOfNotNull(colour?.let { "colour" to it }, "finish" to finish)) {
+                val before = session.state?.editCount
+                compose.runOnIdle { session.set(key, JsonPrimitive(value)) }
+                compose.waitUntil(SLOW_MS) { !session.working && session.state?.editCount != before }
+            }
+        }
+        look("78-before", 40.0, 28.0, 0.6)
+        for ((finish, colour) in listOf("METAL" to "#26282b", "STANDING_SEAM" to null, "TILE_PROFILED" to "#8a4a35", "TILE_FLAT" to null, "MEMBRANE" to null)) {
+            compose.runOnIdle { session.choose(roof) }
+            compose.waitUntil(SLOW_MS) { session.sheet?.target == roof }
+            laid(roof, finish, colour)
+            evidence.capture("78-${finish.lowercase()}-laying")
+            Thread.sleep(6_000)
+            settle(6)
+            evidence.capture("79-${finish.lowercase()}")
+        }
+        compose.runOnIdle { session.choose(flat.id) }
+        compose.waitUntil(SLOW_MS) { session.sheet?.target == flat.id }
+        laid(flat.id, "STANDING_SEAM", null)
+        Thread.sleep(6_000)
+        settle(6)
+        evidence.drawn(scenario, "79-flat")
+        compose.runOnIdle { session.reset() }
+        compose.waitUntil(SLOW_MS) { !session.working && session.state?.editCount == 0 }
+        compose.runOnIdle { session.paintHouse(false) }
     }
 
     /** A gable frame by its leg, a window under every word, what can be added, the plan from above; then all of it back. */

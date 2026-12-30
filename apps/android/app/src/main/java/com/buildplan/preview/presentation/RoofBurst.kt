@@ -291,7 +291,7 @@ internal class RoofBurst private constructor(val cloud: Cloud, val bounds: Bound
 
     /** What a falling piece can come down on: the roof's own slopes, then whatever stands under the eaves, then the ground. */
     private class Landing(scene: ModelScene, id: String, val groundY: Double) {
-        val planes = RoofCover.planesOf(requireNotNull(scene.objectById(id)))
+        val planes = requireNotNull(scene.objectById(id)).let { RoofCover.planesOf(it, RoofCover.laidOn(it, scene)) }
         private val box = planes.fold(Bounds.EMPTY) { b, p -> (0 until p.triangleCount * 3).fold(b) { a, v -> a.union(Bounds.around(p.at(p.region[v * 2], p.region[v * 2 + 1], 0.0))) } }.padded(REACH)
         private val nx = ceil(box.size.x / STEP).toInt() + 1
         private val nz = ceil(box.size.z / STEP).toInt() + 1
@@ -363,10 +363,21 @@ internal class RoofBurst private constructor(val cloud: Cloud, val bounds: Bound
         init {
             val d = tiles.tileData
             val seen = ArrayList<Tile>()
+            var last: Vec3? = null
             // Every vertex of a tile carries the tile's own centre, and a tile's vertices lie together.
             for (o in 0 until tiles.vertexCount * Pieces.STRIDE step Pieces.STRIDE) {
                 val at = Vec3(d[o].toDouble(), d[o + 7].toDouble(), d[o + 1].toDouble())
-                if (seen.lastOrNull()?.at != at) seen += Tile(seen.size, at, Vec3(d[o + 4].toDouble(), d[o + 5].toDouble(), d[o + 6].toDouble()).normalized())
+                if (last == at) continue
+                last = at
+                val up = Vec3(d[o + 4].toDouble(), d[o + 5].toDouble(), d[o + 6].toDouble()).normalized()
+                // A sheet as long as the slope gives along all of it, as far as it goes.
+                val reach = if (d[o + 2] > 1.5f) d[o + 2] - 2.0 else 0.0
+                val slope = (Vec3.UP - up * up.y).let { if (it.length > 1e-3) it.normalized() else Vec3(0.0, 0.0, 1.0) }
+                val n = (reach / 0.25).toInt()
+                for (k in -n..n) {
+                    val p = at + slope * (k * 0.25)
+                    if (k == 0 || land.planes.any { q -> (p - q.origin).let { v -> kotlin.math.abs(v dot q.normal) < 0.05 && q.isOn(v dot q.across, v dot q.up) } }) seen += Tile(seen.size, p, up)
+                }
             }
             field = seen
             area = land.planes.sumOf { it.area }

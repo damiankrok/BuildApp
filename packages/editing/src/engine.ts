@@ -18,7 +18,8 @@ import type { Refusal } from './editor.js'
 import { featureLines, sceneDifference, storeyDifference, withoutPieces } from './lines.js'
 import { objectOf } from './faces.js'
 import { legAt } from './frame-parts.js'
-import { facadeAt, facadeOf, lightScene, ownZone, paintTarget, withFacade, zoneAt } from './facades.js'
+import { facadeAt, facadeOf, lightScene, ownZone, paintTarget, slopeEdges, withFacade, zoneAt } from './facades.js'
+import { coveringOf, coveringUnder } from './roofs.js'
 import { changesOf } from './changes.js'
 import { planOf } from './plan-view.js'
 import { additionsFor, editorOf, performEdit } from './perform.js'
@@ -237,7 +238,12 @@ export class HouseEditorEngine {
       const meant = paintTarget(model, at)
       if (meant) return withFacade(model, this.sheet(meant.target), meant.facade)
     }
-    const sheet = this.sheet((at && legAt(model, target, at)) ?? target)
+    const sheet = this.sheet((at && legAt(model, target, at)) ?? (paint ? coveringUnder(model, target) : null) ?? target)
+    if (paint && sheet.kind === 'ROOF') {
+      // its covering, and no more: what else hangs on a roof is not painted with it
+      const outline = slopeEdges(model, coveringOf(model, sheet.target))
+      return outline.length > 0 ? { ...sheet, outline } : sheet
+    }
     const wall = model.walls.find((w) => w.id === objectOf(sheet.target) && w.kind === 'EXTERIOR')
     if (!wall) return sheet
     const hit = at ? facadeAt(model, at) : null

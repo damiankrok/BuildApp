@@ -32,7 +32,8 @@
 // roof covering's tiles, a deck's boards, a terrace's slabs — whose every
 // vertex says which piece it belongs to, so a piece moves as ONE piece:
 //   uv0       = the piece's own centre in plan (world x, z at rest),
-//   uv1.x     = how far down the piece the vertex is (a tile: 0 head, 1 tail);
+//   uv1.x     = how far down the piece the vertex is (a tile: 0 head, 1 tail;
+//               a sheet of the roof: 2 and half its length, v1436);
 //               a board or a slab does not tip: 0 when it runs along x, 1/1024
 //               when along z (v3.60.0, read by pattern 8),
 //   uv1.y     = the piece's own number in [0, 1),
@@ -189,7 +190,17 @@ vertex {
                     highp vec3 p = (getUserWorldFromWorldMatrix() * material.worldPosition).xyz;
                     highp vec3 centre = vec3(c.x, own.w, c.y);
                     highp vec3 q;
-                    if (asWave) {
+                    if (asWave && material.uv1.x > 1.5) {
+                        // A sheet or a felt is as long as the slope (uv1.x: 2 and half its length): it is rolled out from
+                        // the eave to the ridge, the roll before it standing off the roof.
+                        vec3 right = normalize(cross(up, vec3(0.0, 1.0, 0.0)) + vec3(0.0001, 0.0, 0.0));
+                        vec3 down = cross(up, right);
+                        float reach = material.uv1.x - 2.0;
+                        float s = k * k * (3.0 - 2.0 * k);
+                        float edge = reach * (1.0 - 2.0 * s);
+                        float d = dot(p - centre, down);
+                        q = d < edge ? p + down * (edge - d) + up * (-a.w * 0.8 * (1.0 - k)) : p;
+                    } else if (asWave) {
                         // grown in the first quarter of its way, then carried over the crest
                         float g = clamp(k * 4.0, 0.0, 1.0);
                         float s = g * g * (3.0 - 2.0 * g);
@@ -234,6 +245,12 @@ vertex {
                         bool alongZ = material.uv1.x > 0.0005;
                         axis = normalize(alongZ ? vec3(0.05 * (variation(seed + 6.1) - 0.5), 0.0, 1.0) : vec3(1.0, 0.0, 0.05 * (variation(seed + 6.1) - 0.5)));
                         angle *= -0.8 * u - 0.25;
+                    }
+                    if (!deck && material.uv1.x > 1.5) {
+                        // a sheet gives a little and rolls about its length; it cannot hop as a tile does
+                        lift *= 0.3;
+                        axis = down;
+                        angle = crest * 0.16 * (variation(seed + 8.7) - 0.5);
                     }
                     vec3 local = p - c;
                     vec3 turn = cross(axis, local);
