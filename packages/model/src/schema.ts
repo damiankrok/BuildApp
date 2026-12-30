@@ -774,6 +774,16 @@ export type Stair = z.infer<typeof StairSchema>
 export type FlightStair = Extract<Stair, { kind: 'FLIGHTS' }>
 
 /**
+ * What of a thing lies in the plane of a wall's side, finished otherwise than the rest of the thing (1435): the end of a
+ * wall round a corner, a frame's leg, a roof's band and a balcony's edge are painted with the wall they are flush with,
+ * wherever that wall goes. A wall's own end is flush with its own side.
+ */
+export const SideFinishSchema = z
+  .object({ hostId: IdSchema, flushWith: z.object({ wallId: IdSchema, side: z.enum(['START', 'END', 'INNER', 'OUTER']) }).strict(), materialId: IdSchema })
+  .strict()
+export type SideFinish = z.infer<typeof SideFinishSchema>
+
+/**
  * A finish region on one face of a wall: a wall-local rectangle (`a` along
  * the wall from its start, `b` up from its base) on the OUTER or INNER face
  * that shows `materialId` instead of the wall's own material. It is
@@ -813,6 +823,13 @@ export const SurfaceRegionSchema = z
      * proud of them by a skin each, so what it covers stays as it is and is whole again when the zone goes.
      */
     layer: z.number().int().min(1).max(9).optional(),
+    /**
+     * 1435 (additive, optional): a part of the whole plane the host's face lies in, not of the host alone. It is no skin:
+     * whatever lies in that plane inside the outline — the walls beside, under and over the host, the end of a wall round
+     * the corner, a frame's leg, the band under an eave — is drawn in `materialId` there. `a` and `b` are still the
+     * host's and may run past it either way; the zone goes where its host goes. Always with a `layer`.
+     */
+    spread: z.literal(true).optional(),
   })
   .strict()
 export type SurfaceRegion = z.infer<typeof SurfaceRegionSchema>
@@ -1356,6 +1373,8 @@ export const CanonicalBuildingModelSchema = z
     chimneys: z.array(ChimneySchema),
     stairs: z.array(StairSchema),
     surfaceRegions: z.array(SurfaceRegionSchema),
+    /** 1435 (additive, optional): sides of a thing finished otherwise than the rest of it. */
+    sideFinishes: z.array(SideFinishSchema).optional(),
     linearSolids: z.array(LinearSolidSchema),
     terraces: z.array(TerraceSchema),
     roofPlanes: z.array(RoofPlaneSchema),

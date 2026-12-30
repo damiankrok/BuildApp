@@ -113,6 +113,7 @@
     <string name="edit_params_edge7">Krawędź</string>
     <string name="edit_params_edge8">Krawędź</string>
     <string name="edit_params_roofShape">Kształt dachu</string>
+    <string name="edit_params_zoneShape">Kształt części</string>
     <string name="edit_params_joint">Połączenie u góry</string>
     <string name="edit_params_legs">Nogi ramy</string>
     <string name="edit_params_footLeft">Lewa stopa w bok</string>
@@ -214,6 +215,16 @@
     <string name="edit_options_scope_THIS">Tylko to</string>
     <string name="edit_options_scope_FACADE">Całą elewację</string>
     <string name="edit_options_scope_HOUSE">Cały dom</string>
+    <string name="edit_options_scope_PLANE">Tę ścianę</string>
+    <string name="edit_options_scope_SIDE">Całą elewację</string>
+    <string name="edit_options_scope_ALL">Cały dom</string>
+    <string name="edit_options_zoneShape_RECT">Prostokąt</string>
+    <string name="edit_options_zoneShape_BAND">Pas w poziomie</string>
+    <string name="edit_options_zoneShape_COLUMN">Pas w pionie</string>
+    <string name="edit_options_zoneShape_ARCH">Łuk</string>
+    <string name="edit_options_zoneShape_TRIANGLE">Trójkąt</string>
+    <string name="edit_options_zoneShape_SLANT">Skos</string>
+    <string name="edit_options_zoneShape_OVAL">Owal</string>
 
     <!-- additions -->
     <string name="edit_additions_WALL">Ściana</string>
@@ -246,6 +257,7 @@
     <string name="edit_actions_DUPLICATE">Powiel</string>
     <string name="edit_actions_SPLIT">Podziel</string>
     <string name="edit_actions_MIRROR">Odbij</string>
+    <string name="edit_actions_PART">Część</string>
 
     <!-- refusals: one short sentence, what is in the way -->
     <string name="edit_refusals_UNKNOWN_TARGET">Tego elementu już nie ma.</string>
@@ -351,6 +363,9 @@
     <string name="house_edit_place_start">Dotknij, gdzie ściana się zaczyna.</string>
     <string name="house_edit_place_end">Teraz dotknij, gdzie się kończy.</string>
     <string name="house_edit_place_middle">Postaw na środku</string>
+    <string name="house_edit_part_shape">Kształt części</string>
+    <string name="house_edit_part_where">Pojawi się tam, gdzie dotknięto ściany. Potem można ją przesunąć, zmienić jej rozmiar, kolor i materiał.</string>
+    <string name="house_edit_part_action">Wydziel część</string>
     <string name="house_edit_split">Dotknij miejsca, w którym ściana ma się podzielić.</string>
     <string name="house_edit_split_middle">Podziel w połowie</string>
 

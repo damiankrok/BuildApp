@@ -107,6 +107,7 @@
     "edge6",
     "edge7",
     "edge8",
+    "zoneShape",
     "roofShape",
     "joint",
     "legs",
@@ -157,7 +158,10 @@
     "scope": [
       "THIS",
       "FACADE",
-      "HOUSE"
+      "HOUSE",
+      "PLANE",
+      "SIDE",
+      "ALL"
     ],
     "openSide": [
       "LEFT",
@@ -234,6 +238,15 @@
       "SLIDING",
       "CENTRE_PIVOT",
       "TOP_HUNG"
+    ],
+    "zoneShape": [
+      "RECT",
+      "BAND",
+      "COLUMN",
+      "ARCH",
+      "TRIANGLE",
+      "SLANT",
+      "OVAL"
     ]
   },
   "additions": [
@@ -266,7 +279,8 @@
     "REMOVE",
     "DUPLICATE",
     "SPLIT",
-    "MIRROR"
+    "MIRROR",
+    "PART"
   ],
   "refusals": [
     "UNKNOWN_TARGET",

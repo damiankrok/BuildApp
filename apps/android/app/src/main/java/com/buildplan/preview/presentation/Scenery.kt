@@ -370,6 +370,7 @@ class Scenery(
  * elsewhere, along [bends] (x, z after x, z in the world, from the start to the end).
  */
 class PathAxis(val startX: Double, val startZ: Double, val dirX: Double, val dirZ: Double, val length: Double, private val bends: DoubleArray? = null) {
+    internal val turns: DoubleArray? get() = bends
     /** Facing along the path as it begins: the item's +z. */
     val yawDeg: Double get() = Math.toDegrees(atan2(dirX, dirZ))
     val acrossX: Double get() = dirZ
@@ -391,6 +392,32 @@ class PathAxis(val startX: Double, val startZ: Double, val dirX: Double, val dir
             near = min(near, dx * dx + dz * dz)
         }
         return sqrt(near)
+    }
+
+    /**
+     * Where ([x], [z]) lies by the path: how far along it, less than nothing before its beginning and more than its [length]
+     * past its end, and how far aside, as [at] counts. The way bends as the gate and the garage lie to each other: whatever
+     * is laid out by it asks here and never along a straight line (OWNER, 1435).
+     */
+    internal inline fun <T> locate(x: Double, z: Double, found: (along: Double, aside: Double) -> T): T {
+        val b = turns
+        if (b == null) return found((x - startX) * dirX + (z - startZ) * dirZ, (x - startX) * acrossX + (z - startZ) * acrossZ)
+        var near = Double.MAX_VALUE; var along = 0.0; var aside = 0.0; var run = 0.0
+        val last = b.size - 4
+        for (i in 0..last step 2) {
+            val ex = b[i + 2] - b[i]; val ez = b[i + 3] - b[i + 1]; val l = hypot(ex, ez).coerceAtLeast(1e-9)
+            val px = x - b[i]; val pz = z - b[i + 1]
+            val u = (px * ex + pz * ez) / l; val v = (px * ez - pz * ex) / l
+            val t = u.coerceIn(0.0, l); val off = hypot(u - t, v)
+            if (off < near) {
+                near = off
+                val beyond = i == 0 && u < 0 || i == last && u > l
+                along = run + if (beyond) u else t
+                aside = if (beyond) v else if (v < 0) -off else off
+            }
+            run += l
+        }
+        return found(along, aside)
     }
 
     /** The place [along] metres down the path and [aside] metres across it, in plan. */

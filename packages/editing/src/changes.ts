@@ -106,10 +106,13 @@ export function changesOf(base: Model, now: Model, steps: readonly Step[]): Hous
       tell({ code: 'ADDED', target: w.id, kind, name: w.name ?? null, levelId: w.levelId, rooms: idsOf(roomsBeside(now, w)), values: [...length('length', null, lengthOf(w)), ...length('thickness', null, w.thickness)] })
       continue
     }
-    const by = shiftOf(was, w)
+    // out of its plane, or along itself with nothing of its length changed
+    const out = shiftOf(was, w)
+    const slid = out !== null && taken.has(w.id) && near(lengthOf(was), lengthOf(w)) ? Math.abs(alongOf(lineOfWall(was), pointAt(lineOfWall(w), lengthOf(w) / 2, 0)) - lengthOf(was) / 2) : 0
+    const by = out === null ? null : Math.max(out, slid)
     const values: Value[] = [
       ...length('thickness', was.thickness, w.thickness),
-      ...(taken.has(w.id) ? [...length('height', was.height, w.height), ...(by !== null && by < TOLD_M ? length('length', lengthOf(was), lengthOf(w)) : []), ...chosen([w.id])] : []),
+      ...(taken.has(w.id) ? [...length('height', was.height, w.height), ...(out !== null && out < TOLD_M ? length('length', lengthOf(was), lengthOf(w)) : []), ...chosen([w.id])] : []),
     ]
     const far = by === null || by >= TOLD_M
     if (far && bears(was)) checks.add('LOAD_BEARING')
@@ -119,7 +122,7 @@ export function changesOf(base: Model, now: Model, steps: readonly Step[]): Hous
       const line = lineOfWall(was)
       if (lines.some((l) => near(l.by, by) && Math.abs(dotOf(lineOfWall(l.was).n, line.n)) > 0.999 && Math.abs(outOf(line, l.was.start)) < 0.03)) continue
     }
-    if (far && by !== null) lines.push({ was, by })
+    if (far && out !== null) lines.push({ was, by: out })
     tell({ code: 'CHANGED', target: w.id, kind, name: w.name ?? null, levelId: w.levelId, rooms: idsOf(roomsBeside(now, w)), ...(far ? { moved: cm(by ?? 0) } : {}), values })
   }
   for (const w of base.walls) {

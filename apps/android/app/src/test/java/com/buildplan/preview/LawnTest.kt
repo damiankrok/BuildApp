@@ -35,6 +35,8 @@ class LawnTest {
             val map = lot.land!!
             val fields = Turf.fields(map)
             assertTrue("${fields.size}", fields.size in 6..60)
+            // The material finds a blade's square again by rounding: it has to be a whole number of metres (1435).
+            for ((x, z) in fields) { assertEquals(kotlin.math.floor(x), x, 0.0); assertEquals(kotlin.math.floor(z), z, 0.0) }
             val s = lot.scenery
             for (k in -40..40) for (i in -40..40) {
                 val x = s.centreX + i * 0.5; val z = s.centreZ + k * 0.5

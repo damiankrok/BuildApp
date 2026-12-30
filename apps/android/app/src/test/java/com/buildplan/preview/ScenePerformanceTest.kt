@@ -29,7 +29,9 @@ class ScenePerformanceTest {
 
         val floats = scene.objects.sumOf { it.positions.size + it.tangents.size }
         // 3 position + 4 tangent floats per vertex, 3 vertices per triangle.
-        assertEquals(scene.triangleCount * 3 * 7, floats)
+        assertEquals(scene.objects.sumOf { it.triangleCount } * 3 * 7, floats)
+        // Faces are cut where a neighbour covers part of them (`Buried`): a house of a few thousand triangles, not many times over.
+        assertTrue(scene.objects.sumOf { it.triangleCount } in scene.triangleCount..scene.triangleCount * 3)
     }
 
     @Test

@@ -530,14 +530,20 @@ export function semanticIssues(m: CanonicalBuildingModel): ValidationIssue[] {
     // on an end cap (START / END) `a` runs across the wall's thickness; on a face, along its length
     const cap = r.face === 'START' || r.face === 'END'
     const L = cap ? host.thickness : wallLength(host)
-    if (a0 < -EPS || a1 > L + EPS || b0 < -EPS || b1 > host.height + EPS) {
+    // 1435: a zone of the whole plane goes past its host, on what lies beside it
+    if (!r.spread && (a0 < -EPS || a1 > L + EPS || b0 < -EPS || b1 > host.height + EPS)) {
       err('SURFACE_REGION_OUTSIDE_HOST', `surface region ${r.id} spans a ${fmt(a0)}..${fmt(a1)} b ${fmt(b0)}..${fmt(b1)} on ${cap ? `the ${r.face.toLowerCase()} cap of ` : ''}wall ${host.id}, which is ${fmt(L)} x ${fmt(host.height)}`, r.id, 'rect')
     }
     // schema 1.9.0: an outline is a simple polygon of area inside its rect, on a face along the wall
     if (r.outline) {
-      const why = outlineProblem(r.outline, r.rect, cap)
+      const why = outlineProblem(r.outline, r.rect, cap && !r.spread)
       if (why) err('SURFACE_REGION_OUTLINE_INVALID', `surface region ${r.id}: its outline ${why}`, r.id, 'outline')
     }
+  }
+  for (const s of m.sideFinishes ?? []) {
+    if (!materialIds.has(s.materialId)) err('UNKNOWN_MATERIAL', `a side of ${s.hostId} refers to material "${s.materialId}", which does not exist`, s.hostId, 'sideFinishes')
+    if (!seen.has(s.hostId)) err('UNKNOWN_TARGET', `a finished side names "${s.hostId}", which does not exist`, s.hostId, 'sideFinishes')
+    if (!m.walls.some((w) => w.id === s.flushWith.wallId)) err('UNKNOWN_WALL', `a finished side of ${s.hostId} is flush with wall "${s.flushWith.wallId}", which does not exist`, s.hostId, 'sideFinishes')
   }
   for (const s of m.linearSolids) {
     needSources(s.id, s.evidence?.sourceIds)

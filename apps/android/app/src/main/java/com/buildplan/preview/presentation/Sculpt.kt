@@ -7,6 +7,7 @@ import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /**
@@ -96,6 +97,16 @@ internal class Sculpt private constructor(private val i0: Int, private val k0: I
         private const val MOST = 60_000L
         private const val LIMIT = 9_000
         val NONE = Sculpt(0, 0, 0, 0, ShortArray(0))
+
+        /**
+         * Metres of ground a second under the middle of the brush at a [force] of 0..1 (OWNER, 1435: "siła ustawiona na 100% za
+         * mało różnicy robi"). Every tenth of the scale is half as much again as the one before: a trowel at one end, an
+         * excavator at the other, and the middle where it was.
+         */
+        fun speed(force: Float): Double = 0.10 * 60.0.pow(force.toDouble().coerceIn(0.0, 1.0))
+
+        /** How fast [Brush.SMOOTH] goes to the surroundings, a second. */
+        fun easing(force: Float): Double = 1.2 * 30.0.pow(force.toDouble().coerceIn(0.0, 1.0))
 
         /** Without the rows and columns where nothing is left. */
         private fun trimmed(i0: Int, k0: Int, nx: Int, nz: Int, mm: ShortArray): Sculpt {

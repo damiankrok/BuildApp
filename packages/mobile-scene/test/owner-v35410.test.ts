@@ -25,12 +25,12 @@ describe('v3.54.11 the v3.54.10 checkpoint scenes', () => {
     expect([m.rooms.length, m.walls.length, m.chimneys.length]).toEqual([15, 29, 0])
     expect(m.materials.some((x) => x.id === 'mat-zone-plaster-dark')).toBe(true)
     expect((m.surfaceRegions ?? []).filter((r) => String(r.materialId).startsWith('mat-zone-')).length).toBeGreaterThan(0)
-    expect(asset('marcowki-h-v35410').contentHash).toBe('8b1a84fb7ee7aed86588d3be711170c88ef171323d5297eff99b27f392d19413')
+    expect(asset('marcowki-h-v35410').contentHash).toBe('c7a1d65741a0c1b8e44eb826d71b5ee7c99e573bb64e2fe7fc434dd6344df531')
   })
   it('the delivered LOCAL: 13 rooms, 40 walls, 2 chimneys; its scene as built today', () => {
     const m = sealedOwnerModel('marcowki-local-v35410', L, 'owner-v35410')
     expect([m.rooms.length, m.walls.length, m.chimneys.length]).toEqual([13, 40, 2])
-    expect(asset('marcowki-local-v35410').contentHash).toBe('f25d7efdb3e39b603561887a6e2d40b6080fed8377fdcfd8b69a65a1509e94f3')
+    expect(asset('marcowki-local-v35410').contentHash).toBe('1841cdc30c9b2855e5a5f8605b074dee3e9470db1a3810f38977c3fcf56df9cb')
   })
   it('both are in the app index after the repaired H, titled as the candidate and as the delivered model', () => {
     const index = JSON.parse(readFileSync(join(ASSET_DIR, 'index.json'), 'utf8')) as Array<{ key: string; title: string; subtitle: string; contentHash: string }>

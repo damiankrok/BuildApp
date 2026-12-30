@@ -135,7 +135,7 @@ export function sweep(house: House, options: { kinds?: ReadonlySet<string>; own?
       const level = wall && model.levels.find((l) => l.id === wall.levelId)
       const at = (share: number): { x: number; y: number; z: number } => (wall && level ? { x: wall.start.x + (wall.end.x - wall.start.x) * share, y: level.elevation + wall.baseOffset + 1.3, z: wall.start.z + (wall.end.z - wall.start.z) * share } : { x: 0, y: 0, z: 0 })
       for (const action of sheet.actions) {
-        const edit: Edit = action.code === 'SPLIT' ? { type: 'SPLIT', target: object.id, at: at(0.5) } : { type: action.code, target: object.id }
+        const edit: Edit = action.code === 'PART' ? { type: 'ADD', what: 'FACADE_ZONE', host: object.id, at: at(0.5), values: { zoneShape: 'ARCH' } } : action.code === 'SPLIT' ? { type: 'SPLIT', target: object.id, at: at(0.5) } : { type: action.code, target: object.id }
         const next = attempt(`${kind} ${action.code}`, edit, action.code === 'REMOVE' || action.code === 'DUPLICATE')
         if (!next || action.code !== 'SPLIT') continue
         // the part in hand pushed out and in: a bump-out and a recess, or a refusal

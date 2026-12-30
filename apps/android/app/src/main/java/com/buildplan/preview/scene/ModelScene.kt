@@ -2,6 +2,7 @@ package com.buildplan.preview.scene
 
 import com.buildplan.preview.math.Bounds
 import com.buildplan.preview.math.Vec3
+import kotlin.math.abs
 
 /**
  * The scene the renderer draws: one entry per SEMANTIC object.
@@ -34,8 +35,37 @@ class SceneObject(
     val standing: Standing? = null,
     /** What of it stands while only the lowest storey is shown: nothing over that storey. Null: all of it. */
     val storey: Standing? = null,
+    /** The height a ceiling ends it at for good, when it was made to go on over it; null: it is as tall as it was made. */
+    val ends: Double? = null,
 ) {
     val vertexCount: Int get() = positions.size / 3
+
+    /**
+     * Whether [o] is the same surface, however the triangles of either are cut: a neighbour that has moved cuts them
+     * elsewhere (`Buried`, and the corners the compiler shares). Told by the box, and by the area that looks each way and
+     * where the middle of it lies.
+     */
+    fun sameSurface(o: SceneObject): Boolean {
+        if ((bounds.min - o.bounds.min).length > 1e-3 || (bounds.max - o.bounds.max).length > 1e-3) return false
+        val a = surface(bounds.min); val b = o.surface(bounds.min)
+        return a.indices.all { abs(a[it] - b[it]) < if (it % 4 == 0) 1e-3 else 4e-3 }
+    }
+
+    /** For each of the six ways a triangle can look: the area, and the area times its distance from [from] along each axis. */
+    private fun surface(from: Vec3): DoubleArray {
+        val out = DoubleArray(24)
+        for (t in 0 until vertexCount / 3) {
+            fun at(v: Int) = Vec3(positions[(t * 3 + v) * 3].toDouble(), positions[(t * 3 + v) * 3 + 1].toDouble(), positions[(t * 3 + v) * 3 + 2].toDouble()) - from
+            val p = at(0); val q = at(1); val r = at(2)
+            val n = (q - p) cross (r - p)
+            val (x, y, z) = Triple(abs(n.x), abs(n.y), abs(n.z))
+            val way = 4 * (if (y >= x && y >= z) (if (n.y > 0) 0 else 1) else if (x >= z) (if (n.x > 0) 2 else 3) else if (n.z > 0) 4 else 5)
+            val area = n.length / 2
+            out[way] += area
+            out[way + 1] += area * (p.x + q.x + r.x) / 3; out[way + 2] += area * (p.y + q.y + r.y) / 3; out[way + 3] += area * (p.z + q.z + r.z) / 3
+        }
+        return out
+    }
 
     /**
      * Whether this object becomes a renderable on the GPU.
@@ -77,7 +107,10 @@ class ScenePart(
     val rawSemanticGroup: String? = null,
     /** v3.55: how this part moves when its element opens, as the bundle states it; null for a part that stays. */
     val motion: BundleMotion? = null,
-)
+) {
+    /** The same part over another run of vertices. */
+    fun over(first: Int, count: Int) = ScenePart(part, rawPart, materialId, first, count, semanticGroup, rawSemanticGroup, motion)
+}
 
 /** The compiler's geometry-part vocabulary, with a fallback that never throws. */
 enum class GeometryPart {
@@ -396,7 +429,7 @@ class ModelScene(
                 title = title,
                 subtitle = subtitle,
                 bundle = bundle,
-                objects = objects,
+                objects = Coat.settle(Buried.settle(objects)),
                 levels = bundle.levels.sortedBy { it.index },
                 bounds = bounds,
                 materials = bundle.materials.associateBy { it.id },

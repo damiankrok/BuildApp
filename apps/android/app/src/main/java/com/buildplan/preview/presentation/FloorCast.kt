@@ -30,6 +30,11 @@ internal class FloorCast private constructor(
 ) {
     val ofRoof: Boolean get() = upper != null
 
+    fun keep(out: KeptBytes.Out) = out.run {
+        text(id); double(foot); double(underside); double(top); flag(onGround)
+        for (m in listOf(props, boards, steel, upper, under)) maybe(m) { it.keep(this) }
+    }
+
     /** How far each of the works has got, 0..1: the first three are put together piece by piece. */
     data class Frame(val props: Float, val boards: Float, val steel: Float, /** The concrete under a roof. */ val slab: Float = 0f, /** Its underside is a finished ceiling. */ val ceiling: Boolean = false) {
         companion object {
@@ -53,6 +58,12 @@ internal class FloorCast private constructor(
     }
 
     companion object {
+        fun kept(from: KeptBytes.In): FloorCast = from.run {
+            val id = text(); val foot = double(); val underside = double(); val top = double(); val onGround = flag()
+            val m = List(5) { maybe { BuildSite.Mesh.kept(this) } }
+            FloorCast(id, foot, underside, top, m[0], m[1], m[2], m[3], m[4], onGround)
+        }
+
         /** When the concrete begins to rise, when it lies level, when the boards are struck and when they are gone. */
         const val POUR_MS = 1_300L
         const val POURED_MS = POUR_MS + 620L

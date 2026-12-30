@@ -209,9 +209,8 @@ class CostsViewModel(application: Application) : AndroidViewModel(application) {
             var why: Int? = null
             try {
                 for (open in pages.take(Cost.MAX_RECEIPTS - bill.receipts.size)) when (val r = withContext(io) { receipts.add(house, open) }) {
-                    is com.buildplan.preview.photos.ImportResult.Done -> bill.receipts = bill.receipts + r.picture.file.name
-                    com.buildplan.preview.photos.ImportResult.Failed.FULL -> why = com.buildplan.preview.R.string.receipt_full
-                    is com.buildplan.preview.photos.ImportResult.Failed -> why = com.buildplan.preview.R.string.receipt_failed
+                    is com.buildplan.preview.costs.PaperResult.Kept -> bill.receipts = bill.receipts + r.name
+                    is com.buildplan.preview.costs.PaperResult.Failed -> why = r.wordRes()
                 }
             } finally {
                 receiptBusy = false

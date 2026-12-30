@@ -19,7 +19,7 @@ import type { EditResult, RoofFollow, WallShift } from './editor.js'
 import { covers, type Cover } from './roof-carry.js'
 import { statePlanes } from './roof-planes.js'
 import { settleRoofs } from './roof-rework.js'
-import { recope, restateFlat, statedEdges } from './roofs.js'
+import { boardsAlong, recope, restateFlat, statedEdges } from './roofs.js'
 import { dormerPlanes, holdRidges, netOf, roofGroupOf, samePlane, slidePlane, solveNet, wallNormal, wallsUnder, writeNet, type EdgeWall, type Line, type Net, type NetEdge } from './roof-net.js'
 import { add2, dot2, drop, elevationOf, len2, put, refuse, sub2, unit2, type Model } from './roof-kit.js'
 
@@ -157,7 +157,7 @@ function planesFollow(before: Model, draft: Model, ids: readonly string[], by: R
       out = put(out, 'roofPlanes', ...jogged.planes)
       if (was.length > 0) {
         const edges = statedEdges(netOf(jogged.planes), was, owner?.id ?? ids[0])
-        out = put(drop(out, 'roofEdges', was.map((e) => e.id)), 'roofEdges', ...edges)
+        out = boardsAlong(before, put(drop(out, 'roofEdges', was.map((e) => e.id)), 'roofEdges', ...edges), was, edges)
         out = { ...out, assemblies: out.assemblies.map((a) => (owner && a.id === owner.id && a.kind === 'ROOF' ? { ...a, edgeIds: [...a.edgeIds.filter((x) => !was.some((e) => e.id === x)), ...edges.map((e) => e.id)] } : a)) }
       }
       return { model: out, changed: true }

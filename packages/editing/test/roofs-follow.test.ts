@@ -50,6 +50,27 @@ describe('the roof after the walls, on every shipped house', () => {
     finish('parts pushed', t)
   }, 240_000)
 
+  it('an eave that steps out takes its board along, piece by piece', () => {
+    let seen = 0
+    for (const { model } of HOUSES) for (const w of outer(model).filter((x) => x.levelId === model.levels[0].id && Math.hypot(x.end.x - x.start.x, x.end.z - x.start.z) > 5)) {
+      const cut = performEdit(model, { type: 'SPLIT', target: w.id, at: { x: w.start.x * 0.55 + w.end.x * 0.45, y: 1, z: w.start.z * 0.55 + w.end.z * 0.45 } }, 6)
+      if (!cut.ok || !cut.select) continue
+      const r = performEdit(cut.model, { type: 'SET', target: cut.select, values: { push: 0.3 } }, 7)
+      if (!r.ok) continue
+      for (const s of r.model.linearSolids.filter((x) => /-eave-board-(low|high)-\d+$/.test(x.id))) {
+        const own = r.model.linearSolids.filter((x) => x.id.startsWith(s.id.replace(/-\d+$/, '')))
+        const long = (x: (typeof own)[number]): number => Math.hypot(x.end.x - x.start.x, x.end.z - x.start.z)
+        // each along an edge of its own, and together as long as the one there was
+        expect(new Set(own.map((x) => x.hostId)).size).toBe(own.length)
+        for (const x of own) expect(r.model.roofEdges.some((e) => e.id === x.hostId && e.kind === 'EAVE')).toBe(true)
+        expect(own.every((x) => long(x) > 0.02 && Math.abs(x.start.y - x.end.y) < 1e-6)).toBe(true)
+        expect(new Set(own.map((x) => x.start.y)).size).toBeGreaterThan(1)
+        seen++
+      }
+    }
+    expect(seen).toBeGreaterThan(0)
+  }, 240_000)
+
   it('the house stays closed', () => {
     for (const { key, model } of HOUSES) {
       const before = findings(model)

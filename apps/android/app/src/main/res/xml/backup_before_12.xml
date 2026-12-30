@@ -2,6 +2,9 @@
 <!-- The same for Android 8 to 11, which knows only the cloud. -->
 <full-backup-content>
     <include domain="file" path="costs/" />
+    <exclude domain="file" path="costs/receipts/" />
+    <include domain="file" path="care/" />
+    <exclude domain="file" path="care/papers/" />
     <include domain="file" path="progress/" />
     <include domain="sharedpref" path="preview.xml" />
     <include domain="sharedpref" path="photos.xml" />

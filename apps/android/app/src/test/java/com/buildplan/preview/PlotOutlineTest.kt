@@ -234,6 +234,15 @@ class PlotOutlineTest {
                     }
                     val g = ways.gate!!
                     assertTrue((drive.at(drive.length) - c - (g.a + g.b) * 0.5).length < 0.01)
+                    // OWNER (1435): no grass through the pavers of a drive that turns, and none missing where it would have run straight on.
+                    val land = lot.land!!; val half = Plot.drivewayHalf(scene)
+                    for (k in 4..(drive.length * 4 - 4).toInt()) for (side in listOf(-0.9, -0.4, 0.0, 0.4, 0.9))
+                        drive.at(k / 4.0, side * half).let { q -> assertTrue("grass on the drive at $k $side: $p", land.at(q.x, q.z, 2) < 0.5f) }
+                    val straight = Vec3(drive.dirX, 0.0, drive.dirZ)
+                    for (k in 0..80) (drive.at(0.0) + straight * (k / 4.0)).let { q ->
+                        if (drive.distanceTo(q.x, q.z) > half + 1.0 && house.distance(q.x, q.z) > 1.5 && p.inside(q.x - c.x, q.z - c.z, 1.6) &&
+                            (ways.footpath?.distanceTo(q.x, q.z) ?: 9.0) > 1.6) assertTrue("no grass where the drive no longer is, $k: $p", land.at(q.x, q.z, 2) > 0.9f)
+                    }
                 }
                 for (v in lot.paving step 11) assertTrue("paving outside $p", p.inside(v.x - c.x, v.z - c.z, 0.0))
             }

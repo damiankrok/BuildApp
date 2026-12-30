@@ -169,7 +169,7 @@ class CostCardLink {
 }
 
 /** One end of the card's morph: a rectangle in the root and the glass it is there. */
-private class MorphEnd(val rect: Rect, val tint: Color, val corner: Dp, val depth: Dp)
+internal class MorphEnd(val rect: Rect, val tint: Color, val corner: Dp, val depth: Dp)
 
 /**
  * The entry card (K1, reshaped in K1.6): one cost, added or edited, on frosted glass over the house.
@@ -227,10 +227,6 @@ fun CostCardHost(
     }
     val current = draft ?: shown ?: return
     val book = costs.book ?: return
-    // With animations off the glass is where it is going from the first frame: a cut, not one frame at the "+".
-    val target = if (draft != null) 1f else 0f
-    val read = { if (motion.reduced) target else progress.value.coerceIn(0f, 1f) }
-    val live by remember { derivedStateOf { progress.value >= CARD_LIVE_AT } }
     androidx.activity.compose.BackHandler(enabled = draft != null) { costs.requestClose() }
     if (draft != null && (draft.discardRequested || draft.deleteRequested)) {
         val delete = draft.deleteRequested
@@ -254,6 +250,26 @@ fun CostCardHost(
             )
         }
     }
+    GlassCard(progress, draft != null, end, overHouse, onAway = { if (costs.draft != null) costs.requestClose() }) { live, geometry -> CardContent(costs, current, book, live, geometry) }
+}
+
+/**
+ * The card's glass (1435: shared by "Dodaj koszt" and "Gwarancje i przeglądy", which are one look): a shade that takes
+ * every gesture and closes, and a pane that grows out of [end] — or rises from the bottom edge — to its content's
+ * height, over the keyboard, with its words uncovered in their place. [progress] runs 0..1; [open] is where it goes.
+ */
+@Composable
+internal fun GlassCard(
+    progress: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>, open: Boolean, end: MorphEnd?, overHouse: Boolean, onAway: () -> Unit,
+    content: @Composable (live: Boolean, geometry: CardGeometry) -> Unit,
+) {
+    val motion = LocalMotionPolicy.current
+    val density = LocalDensity.current
+    val away by rememberUpdatedState(onAway)
+    // With animations off the glass is where it is going from the first frame: a cut, not one frame at the "+".
+    val target = if (open) 1f else 0f
+    val read = { if (motion.reduced) target else progress.value.coerceIn(0f, 1f) }
+    val live by remember { derivedStateOf { progress.value >= CARD_LIVE_AT } }
     val insets = WindowInsets.systemBars.union(WindowInsets.displayCutout).union(WindowInsets.ime)
     val ime = WindowInsets.ime
     val geometry = remember { CardGeometry() }
@@ -279,7 +295,7 @@ fun CostCardHost(
                             val event = awaitPointerEvent()
                             event.changes.forEach { it.consume() }
                         } while (event.changes.any { it.pressed })
-                        if (costs.draft != null) costs.requestClose()
+                        away()
                     }
                 }
                 .clearAndSetSemantics { },
@@ -300,7 +316,7 @@ fun CostCardHost(
                             }
                         }
                         .then(if (live) Modifier else Modifier.clearAndSetSemantics { }),
-                ) { LensControls { CardContent(costs, current, book, live, geometry) } }
+                ) { LensControls { content(live, geometry) } }
             },
             modifier = Modifier
                 // Placed in the host's own pixels: this node fills it, the glass after it is only the current rectangle.
@@ -359,7 +375,7 @@ fun CostCardHost(
 }
 
 /** The card's place, from the inner measurement to the outer placement and the drawing of the same pass. */
-private class CardGeometry {
+internal class CardGeometry {
     var left = 0
     var top = 0
     var hostW = 0
@@ -596,7 +612,7 @@ private fun SplitAmounts(draft: CostDraft, choices: CostTargetChoices) {
 
 /** A text action at the card's foot: ink words in a 48 dp target, no Material button shape around them. */
 @Composable
-private fun CardTextAction(text: String, color: Color, onClick: () -> Unit, icon: androidx.compose.ui.graphics.vector.ImageVector? = null) {
+internal fun CardTextAction(text: String, color: Color, onClick: () -> Unit, icon: androidx.compose.ui.graphics.vector.ImageVector? = null) {
     Row(
         Modifier
             .heightIn(min = Sizes.touch)
@@ -613,7 +629,7 @@ private fun CardTextAction(text: String, color: Color, onClick: () -> Unit, icon
 
 /** An action that is only a picture: a 48 dp target, its words for TalkBack ([description]). */
 @Composable
-private fun IconAction(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, tint: Color, onClick: () -> Unit, enabled: Boolean = true) {
+internal fun IconAction(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, tint: Color, onClick: () -> Unit, enabled: Boolean = true) {
     Box(
         Modifier
             .size(Sizes.touch)
@@ -932,7 +948,7 @@ private fun DateChip(draft: CostDraft) {
 
 /** A section's name on the card: small, muted on glass, a heading for TalkBack. */
 @Composable
-private fun FieldLabel(text: String, modifier: Modifier = Modifier) {
+internal fun FieldLabel(text: String, modifier: Modifier = Modifier) {
     Text(text, style = MaterialTheme.typography.labelLarge, color = Palette.InkMutedOnGlass, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier.semantics { heading() })
 }
 
@@ -1132,7 +1148,7 @@ private fun CategoryList(costs: CostsViewModel, draft: CostDraft, every: List<Co
 
 /** One category: its picture over its name; the chosen one is washed and outlined. Without a [key]: the way to all of them. */
 @Composable
-private fun CategoryTile(key: String?, label: String, chosen: Boolean, modifier: Modifier, onClick: () -> Unit) {
+internal fun CategoryTile(key: String?, label: String, chosen: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val shape = RoundedCornerShape(Radius.control)
     Column(
         modifier.heightIn(min = 60.dp).clip(shape)

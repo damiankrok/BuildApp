@@ -16,6 +16,7 @@ import com.buildplan.preview.ui.edit.GizmoMode
 import com.buildplan.preview.ui.edit.PullTick
 import com.buildplan.preview.ui.edit.Sight
 import com.buildplan.preview.ui.edit.pagesOf
+import com.buildplan.preview.ui.edit.model
 import com.buildplan.preview.ui.edit.number
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -57,7 +58,9 @@ internal class ScriptedEditor : HouseEditor {
     override fun close() { status.value = EditorStatus.Closed }
     /** What a finger on a thing of parts has in hand there. */
     var parts: (String, BundleVec3) -> String? = { _, _ -> null }
-    override suspend fun inspect(target: String, at: BundleVec3?) = sheets[at?.let { parts(target, it) } ?: target]
+    /** What was asked about, where, and whether to paint it. */
+    val looked = ArrayList<Triple<String, BundleVec3?, Boolean>>()
+    override suspend fun inspect(target: String, at: BundleVec3?, paint: Boolean): EditSheet? { looked += Triple(target, at, paint); return sheets[at?.let { parts(target, it) } ?: target] }
     override suspend fun additions() = plot
     /** Asked for whoever looks from above. */
     val above = ArrayList<Edit>()
@@ -134,24 +137,45 @@ class HouseEditSessionTest {
     @Test fun inMaterialsATouchTakesWhatAThingIsMadeOf() {
         fun look(key: String, type: String, value: String, vararg options: String) = com.buildplan.preview.edit.EditParam(key, "LOOK", type, JsonPrimitive(value), options = options.toList())
         engine.sheets["front"] = EditSheet("front", "WALL", params = listOf(ScriptedEditor.length("length", 8.0, max = 20.0), look("colour", "COLOUR", "#e8e4dc"),
-            look("finish", "CHOICE", "RENDER", "RENDER", "BRICK"), look("scope", "CHOICE", "THIS", "THIS", "FACADE", "HOUSE")), handles = listOf(ScriptedEditor.side("end", "length")))
+            look("finish", "CHOICE", "RENDER", "RENDER", "BRICK"), look("scope", "CHOICE", "PLANE:front:OUTER", "PLANE:front:OUTER", "SIDE:front:OUTER", "ALL")), handles = listOf(ScriptedEditor.side("end", "length")))
         session.paintHouse(true)
         // What has neither a colour nor a material is passed over.
-        session.touch(at, listOf("window", "front"), 20f)
+        val spot = com.buildplan.preview.math.Vec3(1.0, 2.0, 3.0)
+        session.touch(at, listOf("front"), 20f, part = spot)
+        assertEquals("front", session.chosen)
+        assertEquals(Triple("front", spot.model(), true), engine.looked.last())
+        session.touch(at + Offset(300f, 0f), listOf("window", "front"), 20f)
         assertEquals("front", session.chosen)
         assertEquals(listOf(com.buildplan.preview.ui.edit.EditTab.LOOK), session.tabs)
         assertTrue("nothing to pull", session.grips.isEmpty())
         session.set("finish", JsonPrimitive("BRICK"))
-        assertEquals(setOf("finish"), engine.done.last().values!!.keys)
+        // OWNER (1435): "jedna płaszczyzna razem jako jedno malowanie" – the surface is painted, whatever it is made of.
+        assertEquals(mapOf("finish" to JsonPrimitive("BRICK"), "scope" to JsonPrimitive("PLANE:front:OUTER")), engine.done.last().values)
         // How far it goes changes nothing by itself, and stays.
         val before = engine.done.size
-        session.set("scope", JsonPrimitive("FACADE"))
+        session.set("scope", JsonPrimitive("SIDE:front:OUTER"))
         assertEquals(before, engine.done.size)
-        assertEquals("FACADE", session.shown(session.param("scope")!!).value!!.content)
+        assertEquals("SIDE:front:OUTER", session.shown(session.param("scope")!!).value!!.content)
         session.set("colour", JsonPrimitive("#a5563c"))
-        assertEquals(mapOf("colour" to JsonPrimitive("#a5563c"), "scope" to JsonPrimitive("FACADE")), engine.done.last().values)
+        assertEquals(mapOf("colour" to JsonPrimitive("#a5563c"), "scope" to JsonPrimitive("SIDE:front:OUTER")), engine.done.last().values)
         assertTrue(session.back()); assertTrue(session.painting)
         assertTrue(session.back()); assertTrue(!session.painting)
+    }
+
+    /** OWNER (1435): "opcje po przytrzymaniu ścian na rozdział ścian w wybranym kształcie i miejscu". */
+    @Test fun aPartOfAWallIsSetOffWhereItWasHeld() {
+        engine.sheets["front"] = EditSheet("front", "WALL", params = listOf(ScriptedEditor.length("length", 8.0, max = 20.0)))
+        val spot = com.buildplan.preview.math.Vec3(1.0, 2.0, 3.0)
+        session.choose("front", spot)
+        session.shapes()
+        assertEquals(com.buildplan.preview.ui.edit.EditPage.Shapes, session.page)
+        assertTrue(session.back())
+        assertEquals("front", session.chosen)
+        session.shapes()
+        session.setOff("ARCH")
+        val e = engine.done.last()
+        assertEquals(listOf("ADD", "FACADE_ZONE", "front", spot.model(), mapOf("zoneShape" to JsonPrimitive("ARCH"))), listOf(e.type, e.what, e.host, e.at, e.values))
+        assertEquals(com.buildplan.preview.ui.edit.EditPage.Sheet, session.page)
     }
 
     private fun lying(): EditSession {
@@ -567,7 +591,7 @@ class HouseEditSessionTest {
         assertEquals(listOf("top"), session.handles.map { it.key })
         session.open(EditTab.LOOK)
         assertEquals("nothing stands in front of what is being painted", emptyList<EditHandle>(), session.handles)
-        engine.sheets["stone"] = EditSheet("stone", "OTHER", params = listOf(p("height", "SIZE")), handles = listOf(ScriptedEditor.side("top", "height")))
+        engine.sheets["stone"] = EditSheet("stone", "OTHER", params = listOf(p("height", "SIZE")))
         session.choose("stone")
         assertEquals("what it has not got falls back", EditTab.SIZE, session.tab)
         session.choose("post")

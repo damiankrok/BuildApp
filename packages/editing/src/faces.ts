@@ -138,7 +138,7 @@ const worn = (model: CanonicalBuildingModel, f: Face): string | undefined => {
   return [...sizes].reduce((a, b) => (b[1] > a[1] ? b : a))[0]
 }
 
-const MOVES = ['push', 'offsetStart', 'offsetEnd', 'length'] as const
+const MOVES = ['push', 'slide', 'offsetStart', 'offsetEnd', 'length'] as const
 
 export const FACES: KindEditor = {
   takes: (model, id) => id.startsWith(FACE) && faceOf(model, objectOf(id)) !== null,

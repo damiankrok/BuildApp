@@ -2,10 +2,12 @@ package com.buildplan.preview
 
 import com.buildplan.preview.math.Vec3
 import com.buildplan.preview.presentation.*
+import com.buildplan.preview.scene.GeometryPart
 import com.buildplan.preview.scene.ModelScene
 import com.buildplan.preview.scene.TangentFrames
 import org.junit.Assert.*
 import org.junit.Test
+import kotlin.math.abs
 
 /** Walls end at the poured ceiling, and a folding stair leads through it (1426). */
 class AtticStoryTest {
@@ -48,7 +50,11 @@ class AtticStoryTest {
                 val t = (0..2).map { Vec3(o.positions[(v + it) * 3].toDouble(), o.positions[(v + it) * 3 + 1].toDouble(), o.positions[(v + it) * 3 + 2].toDouble()) }
                 val n = (t[1] - t[0]) cross (t[2] - t[0])
                 if (n.length < 1e-4) continue
-                assertTrue("$key ${o.id}", n.normalized() dot TangentFrames.rotate(FloatArray(4) { o.tangents[v * 4 + it] }, Vec3(0.0, 0.0, 1.0)) > 0.9)
+                // The rim of a coat of paint is lit as the face it belongs to (`Coat`): across it, never against it.
+                val paint = o.parts.any { it.part == GeometryPart.SURFACE_REGION && v >= it.first && v < it.first + it.count }
+                val lit = TangentFrames.rotate(FloatArray(4) { o.tangents[v * 4 + it] }, Vec3(0.0, 0.0, 1.0))
+                if (paint && abs(n.normalized() dot lit) < 0.1) continue
+                assertTrue("$key ${o.id}", n.normalized() dot lit > 0.9)
             }
         }
     }

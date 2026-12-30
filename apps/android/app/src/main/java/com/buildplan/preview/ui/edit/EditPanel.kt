@@ -193,7 +193,7 @@ internal fun BoxScope.EditGlass(
     }
 }
 
-private enum class PageKind { PULL, SHEET, ADD, PLACE, KEYS, COLOUR, OPTION, GOES, PART, CHANGES }
+private enum class PageKind { PULL, SHEET, ADD, PLACE, KEYS, COLOUR, OPTION, GOES, PART, SHAPES, CHANGES }
 
 @Composable
 private fun EditPages(session: EditSession, scene: ModelScene, ready: Boolean, names: Map<String, String>, onName: (String) -> Unit, onDone: () -> Unit, onAgain: () -> Unit, onMiddle: () -> Unit) {
@@ -208,6 +208,7 @@ private fun EditPages(session: EditSession, scene: ModelScene, ready: Boolean, n
         is EditPage.Option -> PageKind.OPTION
         is EditPage.Goes -> PageKind.GOES
         is EditPage.Part -> PageKind.PART
+        EditPage.Shapes -> PageKind.SHAPES
         EditPage.Changes -> PageKind.CHANGES
     }
     AnimatedContent(
@@ -223,6 +224,7 @@ private fun EditPages(session: EditSession, scene: ModelScene, ready: Boolean, n
             p is EditPage.Option -> OptionPage(session, p.param, scene)
             p is EditPage.Goes -> GoesPage(session, p, scene)
             p is EditPage.Part -> PartPage(session, p, onWhole = { session.remove { ids -> ids.filter { scene.objectById(it)?.kind !in HOLES && it !in session.hosts } } })
+            p == EditPage.Shapes -> ShapesPage(session)
             p == EditPage.Changes -> ChangesPage(session, scene, names)
             else -> SheetPage(session, scene, ready, onName, onDone, onAgain)
         }
@@ -354,11 +356,12 @@ private fun ThingHead(session: EditSession, scene: ModelScene, sheet: EditSheet?
         }
         if (sheet?.kind == "ROOM") Tool(EditIcons.pencil, stringResource(R.string.house_edit_name), brief) { onName(id) }
         for (a in actions) key(a.code) {
-            Tool(when (a.code) { "REMOVE" -> GardenIcons.bin; "DUPLICATE" -> GardenIcons.copy; "SPLIT" -> EditIcons.split; else -> EditIcons.mirror }, stringResource(EditWords.actions.getValue(a.code)), brief) {
+            Tool(when (a.code) { "REMOVE" -> GardenIcons.bin; "DUPLICATE" -> GardenIcons.copy; "SPLIT" -> EditIcons.split; "PART" -> EditIcons.part; else -> EditIcons.mirror }, stringResource(EditWords.actions.getValue(a.code)), brief) {
                 when (a.code) {
                     "REMOVE" -> session.remove { ids -> ids.filter { it !in levels && scene.objectById(it)?.kind !in HOLES && it !in session.hosts } }
                     "DUPLICATE" -> session.duplicate()
                     "SPLIT" -> session.split()
+                    "PART" -> session.shapes()
                     "MIRROR" -> session.mirror()
                 }
             }
@@ -485,7 +488,7 @@ private fun AddPage(session: EditSession, page: EditPage.Add) {
         val across = if (LocalDensity.current.fontScale > 1.2f) 3 else 4
         Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = Space.xs)) {
             for (row in codes.chunked(across)) Row(Modifier.fillMaxWidth()) {
-                for (code in row) AddTile(code, Modifier.weight(1f)) { session.add(code) }
+                for (code in row) AddTile(EditDrawings.addition(code), additionWord(code), Modifier.weight(1f)) { session.add(code) }
                 repeat(across - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
@@ -493,14 +496,31 @@ private fun AddPage(session: EditSession, page: EditPage.Add) {
     }
 }
 
+/** The shapes a part of the wall in hand can be set off in; it appears where the finger touched, and is then in hand. */
 @Composable
-private fun AddTile(code: String, modifier: Modifier, onClick: () -> Unit) {
+private fun ShapesPage(session: EditSession) {
+    val shapes = EditSession.SHAPES
+    val across = if (LocalDensity.current.fontScale > 1.2f) 3 else 4
+    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        PageHead(stringResource(R.string.house_edit_part_shape), session::home)
+        Text(stringResource(R.string.house_edit_part_where), Modifier.padding(horizontal = 18.dp), color = glassMuted(), style = MaterialTheme.typography.bodyMedium)
+        Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = Space.xs)) {
+            for (row in shapes.chunked(across)) Row(Modifier.fillMaxWidth()) {
+                for (s in row) AddTile(EditDrawings.option("zoneShape", s), optionWord("zoneShape", s), Modifier.weight(1f)) { session.setOff(s) }
+                repeat(across - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AddTile(drawing: EditDrawing?, name: String, modifier: Modifier, onClick: () -> Unit) {
     Column(modifier.clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 2.dp, vertical = 5.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Box(Modifier.background(glassFill(), RoundedCornerShape(12.dp)).padding(horizontal = 7.dp, vertical = 5.dp)) {
-            EditDrawingView(EditDrawings.addition(code) ?: UNKNOWN, Modifier.width(54.dp))
+            EditDrawingView(drawing ?: UNKNOWN, Modifier.width(54.dp))
         }
-        Text(additionWord(code), color = glassInk(), style = MaterialTheme.typography.labelSmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(name, color = glassInk(), style = MaterialTheme.typography.labelSmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -633,7 +653,7 @@ internal val UNKNOWN = EditDrawing("M10 9L24 4L38 9V26L24 32L10 26ZM10 9L24 14L3
 
 /** An opening is the hole a window leaves: the owner has never heard of it. */
 private val HOLES = setOf("opening", "roofOpening")
-private val ORDER = listOf("SPLIT", "MIRROR", "DUPLICATE", "REMOVE")
+private val ORDER = listOf("PART", "SPLIT", "MIRROR", "DUPLICATE", "REMOVE")
 private const val WORD_MS = 4_200L
 private const val UNDO_MS = 6_500L
 

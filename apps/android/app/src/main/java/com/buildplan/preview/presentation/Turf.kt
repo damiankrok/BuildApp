@@ -126,23 +126,23 @@ internal object Turf {
     /** The share of the blades that stand [away] metres from the eye at the nearest: `keep` in the material. */
     fun share(away: Double): Double = (1.0 - (away - 9.0) * 0.030).coerceIn(0.30, 1.0)
 
-    /** The corners (west, rear) of the squares of [map]'s plot that have any lawn in them. */
+    /**
+     * The corners (west, rear) of the squares of [map]'s plot that have any lawn in them, on whole metres of the world:
+     * the material finds the square of a blade from where each of its corners was put, which the camera rounds, and a
+     * whole metre is the same whichever way it was rounded (OWNER, 1435: "takie placki wyskakują").
+     */
     fun fields(map: GroundMap): List<Pair<Double, Double>> {
         val wide = 1.0 / map.du; val deep = 1.0 / map.dv
-        val out = ArrayList<Pair<Double, Double>>()
-        var z = map.rear.toDouble()
-        while (z < map.rear + deep) {
-            var x = map.west.toDouble()
-            while (x < map.west + wide) {
-                if ((0 until FIELD * 2).any { k -> (0 until FIELD * 2).any { i ->
-                        val u = x + (i + 0.5) / 2; val w = z + (k + 0.5) / 2
-                        u < map.west + wide && w < map.rear + deep && map.at(u, w, 2) > 0.5f
-                    } }) out += x to z
-                x += FIELD
-            }
-            z += FIELD
+        val west = kotlin.math.floor(map.west.toDouble()); val rear = kotlin.math.floor(map.rear.toDouble())
+        val across = kotlin.math.ceil((map.west + wide - west) / FIELD).toInt()
+        // Every texel is asked: a strip of lawn at the fence can be narrower than any step.
+        val grown = sortedSetOf<Int>()
+        val n = GroundMap.SIZE
+        for (k in 0 until n) for (i in 0 until n) {
+            val x = map.west + (i + 0.5) / n * wide; val z = map.rear + (k + 0.5) / n * deep
+            if (map.at(x, z, 2) > 0.5f) grown += ((z - rear) / FIELD).toInt() * across + ((x - west) / FIELD).toInt()
         }
-        return out
+        return grown.map { west + it % across * FIELD to rear + it / across * FIELD }
     }
 
     /** The uncut grass of one plot: where [map] says a mower cannot reach. In the world's own frame. */

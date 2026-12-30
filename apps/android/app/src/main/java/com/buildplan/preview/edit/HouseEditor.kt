@@ -56,8 +56,11 @@ interface HouseEditor {
     /** Let go of the engine. What was edited stays: it is written after every edit. */
     fun close()
 
-    /** [at]: where on it, in the model's frame; of a thing made of parts the answer is then the part there. */
-    suspend fun inspect(target: String, at: BundleVec3? = null): EditSheet?
+    /**
+     * [at]: where on it, in the model's frame; of a thing made of parts the answer is then the part there. [paint]: the
+     * finger paints, and what is meant is the whole surface there (1435), whatever it is made of.
+     */
+    suspend fun inspect(target: String, at: BundleVec3? = null, paint: Boolean = false): EditSheet?
 
     companion object {
         /** For [preview]: the whole house as it stands, no storey open. */

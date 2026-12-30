@@ -77,6 +77,7 @@ class LookTest {
         IdlingPolicies.setIdlingResourceTimeout(SLOW_MS, TimeUnit.MILLISECONDS)
         EditorPatience.usual = EditorPatience(300_000, 600_000, 600_000, 400_000)
         evidence.forgetOpenHouse()
+        evidence.forgetEdits()
         scenario = ActivityScenario.launch(Intent(evidence.app, MainActivity::class.java))
         preview = evidence.preview(scenario)
         val progress = evidence.progress(scenario)
@@ -111,6 +112,14 @@ class LookTest {
             compose.runOnIdle { preview.pan(right, -up) }
             for (yaw in listOf(0, 90, 180, 270)) look("23-far-$yaw", yaw.toDouble(), 5.0, 1.35)
         }
+        // 1435: the lawn from where its blades once lay in flat patches: low over it, and close.
+        part("lawn") {
+            compose.runOnIdle { progress.previewPaid(BuildEvidence(BuildPhase.JOINERY, facade = FacadeFinish.DONE, lawn = true, fence = true, levelled = true, mower = true)) }
+            compose.waitUntil(SLOW_MS) { preview.viewer.build?.lawn == true }
+            look("25-lawn-low", 20.0, 6.0, 0.45)
+            look("26-lawn-close", 55.0, 28.0, 0.3)
+            look("27-lawn-above", 20.0, 70.0, 0.6)
+        }
         compose.runOnIdle { progress.returnToNow() }
         part("stages") {
             for ((name, stage) in listOf(
@@ -136,11 +145,65 @@ class LookTest {
             evidence.capture("31-bill")
             compose.runOnIdle { costs.closeDraft() }
         }
+        part("care") { care() }
+        part("facade") { facade() }
         part("edit") { edit() }
         part("photo") { photo() }
         part("plot") { plot() }
         part("materials") { materials() }
         assertTrue(failed.joinToString("; "), failed.isEmpty())
+    }
+
+    /** 1435: what is looked after, in the glass of the cost card, and what the chimney's own panel says of it. */
+    private fun care() {
+        val care = evidence.care(scenario)
+        compose.runOnIdle { care.open() }
+        evidence.drawn(scenario, "60-care")
+        compose.runOnIdle { care.writeNew(warranty = true, name = "Komin") }
+        evidence.drawn(scenario, "61-care-warranty")
+        compose.runOnIdle { care.leave(); care.open = false }
+        val chimney = preview.scene!!.objects.first { it.kind == "chimney" }.id
+        compose.runOnIdle { preview.openElement(chimney, null, System.currentTimeMillis()) }
+        evidence.drawn(scenario, "62-chimney")
+        compose.runOnIdle { preview.clearSelection() }
+    }
+
+    /** 1435: a wall is one surface: a coat over all of it, a part set off in it, the balcony drawn out, and the lawn under it all. */
+    private fun facade() {
+        compose.runOnIdle { preview.editFlat = false; preview.beginHouseEdit() }
+        compose.waitUntil(SLOW_MS) { preview.houseEdit?.session?.status is EditorStatus.Ready }
+        val session: EditSession = preview.houseEdit!!.session
+        fun take(id: String) {
+            compose.runOnIdle { session.choose(id) }
+            compose.waitUntil(SLOW_MS) { session.sheet?.target == id }
+        }
+        fun done(what: () -> Unit) {
+            val before = session.state?.editCount
+            compose.runOnIdle(what)
+            compose.waitUntil(SLOW_MS) { !session.working && session.state?.editCount != before }
+            settle()
+        }
+        val scene = preview.scene!!
+        // The garage's front with its pillar, and the long side of the house.
+        val front = scene.objects.filter { it.kind == "wall" && it.levelId == scene.groundLevelId && it.bounds.size.z < 1.0 && it.bounds.size.x > 2.0 }.maxBy { it.bounds.max.z }.id
+        val flank = scene.objects.filter { it.kind == "wall" && it.levelId == scene.groundLevelId && it.bounds.size.x < 1.0 && it.bounds.size.z > 3.0 }.maxBy { it.bounds.max.x }.id
+        take(front); done { session.set("finish", JsonPrimitive("STONE")) }
+        take(flank); done { session.set("finish", JsonPrimitive("BRICK")) }
+        look("70-one-surface", 38.0, 12.0, 0.75)
+        look("71-flank", 88.0, 8.0, 0.55)
+        done { session.setOff("RECT") }
+        evidence.drawn(scenario, "72-part")
+        look("73-part", 80.0, 10.0, 0.6)
+        val balcony = scene.objects.first { it.kind == "balcony" }.id
+        take(balcony)
+        val out = session.sheet!!.handles.first { it.shape == "MOVE" }.axes.first { it.param.startsWith("edge") }
+        val now = session.sheet!!.params.first { it.key == out.param }.value!!.content.toDouble()
+        look("74-balcony", 24.0, 14.0, 0.7)
+        done { session.set(out.param, JsonPrimitive(now + 0.8)) }
+        evidence.capture("75-balcony-out")
+        compose.runOnIdle { session.reset() }
+        compose.waitUntil(SLOW_MS) { !session.working && session.state?.editCount == 0 }
+        compose.runOnIdle { preview.endHouseEdit() }
     }
 
     /** A gable frame by its leg, a window under every word, what can be added, the plan from above; then all of it back. */
@@ -192,7 +255,7 @@ class LookTest {
         val wall = preview.scene!!.objects.filter { it.kind == "wall" && it.levelId == preview.scene!!.groundLevelId && it.bounds.max.z - it.bounds.min.z < 1.0 && it.bounds.max.x - it.bounds.min.x > 5.0 }.maxBy { it.bounds.max.z }.id
         compose.runOnIdle { session.choose(wall) }
         compose.waitUntil(SLOW_MS) { session.sheet?.target == wall }
-        compose.runOnIdle { session.set("scope", JsonPrimitive("FACADE")) }
+        compose.runOnIdle { session.set("scope", JsonPrimitive("SIDE")) }
         for (finish in listOf("BRICK", "STONE", "TIMBER_VERTICAL", "CONCRETE")) {
             val before = session.state?.editCount
             compose.runOnIdle { session.set("finish", JsonPrimitive(finish)) }

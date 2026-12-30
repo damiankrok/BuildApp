@@ -67,6 +67,9 @@ internal sealed interface EditPage {
 
     /** A wall that others divide: [part] of it goes, or all of it. */
     data class Part(val target: String, val part: Stretch) : EditPage
+
+    /** The shapes a part of the wall in hand can be set off in. */
+    data object Shapes : EditPage
 }
 
 /** One short line for the owner. */
@@ -212,7 +215,7 @@ internal class EditSession(
     var painting by mutableStateOf(false)
         private set
     /** How far the brush goes from the thing in hand; it stays from one thing to the next. */
-    private var breadth by mutableStateOf("THIS")
+    private var breadth by mutableStateOf("PLANE")
     /** What is not as it was delivered, once asked for. */
     var changes by mutableStateOf<HouseChanges?>(null)
         private set
@@ -248,6 +251,8 @@ internal class EditSession(
     /** Answers to questions asked before this number are of no use any more. */
     private var epoch = 0
     private var touched: Offset? = null
+    /** Where on the house the thing in hand was touched, for a surface that is part of many things (1435). */
+    private var felt: Vec3? = null
     /** Where on the open storey the thing in hand was touched. */
     private var pointed: Vec3? = null
     private var start = Offset.Zero
@@ -289,12 +294,12 @@ internal class EditSession(
     }
 
     /** [id] and nothing else, or what holds it when it cannot be edited itself. Null: nothing in hand. */
-    fun choose(id: String?) {
+    fun choose(id: String?, part: Vec3? = null) {
         settleTuning()
         pointed = null
         touched = null
         page = EditPage.Sheet
-        if (id == null) drop(null) else look(listOf(id) + hostsOf(id))
+        if (id == null) drop(null) else look(listOf(id) + hostsOf(id), part = part)
     }
 
     /** What can be reached from the thing in hand: what it stands in. */
@@ -318,10 +323,11 @@ internal class EditSession(
         pending = emptyMap()
         if (ids.first() != chosen) { ends = false; more = false }
         chosen = ids.first()
+        felt = part
         looking = scope.launch {
             if (!ready()) return@launch
             for (id in ids) {
-                val found = editor.inspect(id, part.takeIf { id == ids.first() }?.model()) ?: continue
+                val found = editor.inspect(id, part.takeIf { id == ids.first() }?.model(), painting) ?: continue
                 if (painting && EditTab.params(found, EditTab.LOOK).none { !it.fixed }) continue
                 if (not != null && id != ids.last() && found.kind == not.kind && found.params == not.params && found.handles == not.handles) continue
                 chosen = found.target
@@ -535,7 +541,7 @@ internal class EditSession(
 
     /** What the panel says [p] is: what was asked for, before what the house has. */
     fun shown(p: EditParam): EditParam = (pending[p.key] as? JsonPrimitive)?.let { p.copy(value = it) }
-        ?: if (p.key == "scope" && painting && breadth in p.options) p.copy(value = JsonPrimitive(breadth)) else p
+        ?: if (p.key == "scope" && painting) p.options.firstOrNull { it.substringBefore(':') == breadth }?.let { p.copy(value = JsonPrimitive(it)) } ?: p else p
 
     private fun numbers(of: EditSheet): (String) -> Double? = { key ->
         val p = of.params.firstOrNull { it.key == key }
@@ -592,9 +598,10 @@ internal class EditSession(
 
     fun set(key: String, value: JsonElement) {
         // How far the brush goes is no change of the house yet.
-        if (painting && key == "scope") { breadth = (value as? JsonPrimitive)?.content ?: breadth; return }
-        val wide = painting && breadth != "THIS" && param("scope")?.options?.contains(breadth) == true
-        tune(if (wide) mapOf(key to value, "scope" to JsonPrimitive(breadth)) else mapOf(key to value), wait = false)
+        if (painting && key == "scope") { breadth = (value as? JsonPrimitive)?.content?.substringBefore(':') ?: breadth; return }
+        // A surface is painted as one, whatever it is made of; only a thing by itself needs no word of how far.
+        val far = param("scope")?.takeIf { painting || key in PAINT }?.let(::shown)?.word?.takeIf { it != "THIS" }
+        tune(if (far != null) mapOf(key to value, "scope" to JsonPrimitive(far)) else mapOf(key to value), wait = false)
     }
 
     /** Into the materials of the house and out again; what is in hand stays there if it has any. */
@@ -603,7 +610,7 @@ internal class EditSession(
         settleTuning()
         forgetPull()
         painting = on
-        breadth = "THIS"
+        breadth = "PLANE"
         ends = false
         more = false
         page = EditPage.Sheet
@@ -672,6 +679,19 @@ internal class EditSession(
     }
     fun options(key: String) { settleTuning(); page = EditPage.Option(key) }
     fun paint(key: String) { settleTuning(); page = EditPage.Colour(key) }
+
+    /** Which shape a part of the surface in hand is to have. */
+    fun shapes() { settleTuning(); said = null; page = EditPage.Shapes }
+
+    /** A part of the surface in hand, set off in [shape] where it was touched; then it is what is in hand. */
+    fun setOff(shape: String) {
+        val at = felt ?: middle ?: return
+        val host = chosen?.let(EditPick::objectOf)
+        if (painting) paintHouse(false)
+        page = EditPage.Sheet
+        run { editor.apply(Edit.add(ZONE, at.model(), host, mapOf("zoneShape" to JsonPrimitive(shape)))) }
+    }
+
     fun home() { if (page is EditPage.Part) clearLines(); page = EditPage.Sheet }
 
     // ----------------------------------------------------------------------------------------------- adding, taking away
@@ -714,7 +734,7 @@ internal class EditSession(
                 working = true
                 var end: EditOutcome = EditOutcome.Failed
                 var refusal: EditOutcome.Refused? = null
-                val values = if (p.start != null) ends(first.at) else null
+                val values = if (p.start != null) ends(first.at) else plain(p.what)
                 // What the finger is on, what holds it, and at last the place alone: a wall inside stands on no other.
                 for (s in (order.take(MOST_HOSTS) + EditSpot(null, first.at)).distinctBy { it.host }) {
                     end = editor.apply(Edit.add(p.what, p.start?.model() ?: s.at.model(), s.host, values))
@@ -742,7 +762,7 @@ internal class EditSession(
     fun hover(spot: EditSpot, from: Vec3? = null) {
         val what = (page as? EditPage.Place)?.what ?: return
         if (working || (what in LONG) != (from != null)) return
-        ask(Edit.add(what, (from ?: spot.at).model(), spot.host, from?.let { ends(spot.at) }))
+        ask(Edit.add(what, (from ?: spot.at).model(), spot.host, from?.let { ends(spot.at) } ?: plain(what)))
     }
 
     fun unhover() { if (!working) clearLines() }
@@ -861,7 +881,7 @@ internal class EditSession(
                 // The new house stands: the lines that promised it go at once, whatever the next questions take.
                 if (hold == null) clearLines()
                 val next = s.select ?: chosen?.takeIf { it !in s.removed }
-                val found = next?.let { editor.inspect(it) }
+                val found = next?.let { id -> editor.inspect(id, felt.takeIf { s.select == null }?.model(), painting) }
                 // Another thing may have been touched meanwhile: that one stays in hand.
                 if (looking?.isActive != true || s.select != null) {
                     if (s.select != null) looking?.cancel()
@@ -948,6 +968,14 @@ internal class EditSession(
 
         /** Worth a word, the most surprising first; an alignment is felt and seen already. */
         private val TOLD = listOf("EDITS_SKIPPED", "OPENINGS_REMOVED", "ROOF_NOT_CLOSED", "VALUE_LIMITED", "FINISH_RESET", "ROOF_FOLLOWED", "PARTITIONS_FOLLOWED", "OPENINGS_MOVED", "SLAB_FOLLOWED", "ROOMS_CHANGED")
+
+        /** A part of a wall and the shapes it comes in; what colours and dresses a surface. */
+        private const val ZONE = "FACADE_ZONE"
+        val SHAPES = listOf("RECT", "BAND", "COLUMN", "ARCH", "TRIANGLE", "SLANT", "OVAL")
+        private val PAINT = setOf("colour", "finish")
+
+        /** A part of a wall chosen from the list of things begins as a rectangle. */
+        private fun plain(what: String?): Map<String, JsonElement>? = if (what == ZONE) mapOf("zoneShape" to JsonPrimitive("RECT")) else null
 
         /** The far end of a thing drawn from end to end, in the model's frame. */
         private fun ends(at: Vec3): Map<String, JsonElement> = at.model().let { mapOf("x2" to JsonPrimitive(EditNumbers.clean(it.x)), "z2" to JsonPrimitive(EditNumbers.clean(it.z))) }

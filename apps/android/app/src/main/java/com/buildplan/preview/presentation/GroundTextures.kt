@@ -21,8 +21,11 @@ internal object GroundTextures {
     const val TURF_M = 1.05
     const val EARTH_M = 2.1
 
-    val turf: SiteTextures.Picture by lazy { blades() }
-    val earth: SiteTextures.Picture by lazy { crumbs() }
+    /** Where they are kept between two starts of the app; set by the app at its start. */
+    @Volatile var store: KeptHouse? = null
+
+    val turf: SiteTextures.Picture by lazy { store?.picture("turf", ::blades) ?: blades() }
+    val earth: SiteTextures.Picture by lazy { store?.picture("earth", ::crumbs) ?: crumbs() }
 
     /** Both, on the calling (background) thread. */
     fun warm() { turf; earth }

@@ -75,7 +75,12 @@ internal class HandleStage {
                 Grip.Kind.RING -> onRing(p)
                 // A corner under the finger is meant before the arm beside it.
                 Grip.Kind.CORNER -> apart(p, a.tipAt).let { if (it <= BALL * dp) it * 0.3f else it }
-                else -> if (!a.clear && arms.size > 1) Float.MAX_VALUE else beside(p, a.footAt, a.tipAt)
+                else -> {
+                    // A thing's one way has its ball in the middle, whichever way it points: straight at the eye too.
+                    val ball = if (a.grip.lone) apart(p, (a.footAt + a.tipAt) / 2f) else Float.MAX_VALUE
+                    if (ball <= BALL * dp) return a.grip.handle.key
+                    if (!a.clear && arms.size > 1) ball else beside(p, a.footAt, a.tipAt)
+                }
             }
             if (d < least) { least = d; best = a }
         }

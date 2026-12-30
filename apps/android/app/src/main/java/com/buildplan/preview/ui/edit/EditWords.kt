@@ -127,6 +127,7 @@ internal object EditWords {
         "edge7" to R.string.edit_params_edge7,
         "edge8" to R.string.edit_params_edge8,
         "roofShape" to R.string.edit_params_roofShape,
+        "zoneShape" to R.string.edit_params_zoneShape,
         "joint" to R.string.edit_params_joint,
         "legs" to R.string.edit_params_legs,
         "footLeft" to R.string.edit_params_footLeft,
@@ -217,6 +218,16 @@ internal object EditWords {
         "scope.THIS" to R.string.edit_options_scope_THIS,
         "scope.FACADE" to R.string.edit_options_scope_FACADE,
         "scope.HOUSE" to R.string.edit_options_scope_HOUSE,
+        "scope.PLANE" to R.string.edit_options_scope_PLANE,
+        "scope.SIDE" to R.string.edit_options_scope_SIDE,
+        "scope.ALL" to R.string.edit_options_scope_ALL,
+        "zoneShape.RECT" to R.string.edit_options_zoneShape_RECT,
+        "zoneShape.BAND" to R.string.edit_options_zoneShape_BAND,
+        "zoneShape.COLUMN" to R.string.edit_options_zoneShape_COLUMN,
+        "zoneShape.ARCH" to R.string.edit_options_zoneShape_ARCH,
+        "zoneShape.TRIANGLE" to R.string.edit_options_zoneShape_TRIANGLE,
+        "zoneShape.SLANT" to R.string.edit_options_zoneShape_SLANT,
+        "zoneShape.OVAL" to R.string.edit_options_zoneShape_OVAL,
     )
 
     val guides: Map<String, Int> = mapOf(
@@ -265,6 +276,7 @@ internal object EditWords {
         "DUPLICATE" to R.string.edit_actions_DUPLICATE,
         "SPLIT" to R.string.edit_actions_SPLIT,
         "MIRROR" to R.string.edit_actions_MIRROR,
+        "PART" to R.string.edit_actions_PART,
     )
 
     val refusals: Map<String, Int> = mapOf(
@@ -345,7 +357,7 @@ internal fun word(@StringRes res: Int?, code: String): String = if (res != null)
 internal fun paramWord(key: String, kind: String? = null): String = word(EditWords.on["$kind.$key"] ?: EditWords.params[key], key)
 
 @Composable
-internal fun optionWord(param: String, option: String): String = word(EditWords.options["$param.$option"], option)
+internal fun optionWord(param: String, option: String): String = option.substringBefore(':').let { word(EditWords.options["$param.$it"], it) }
 
 @Composable
 internal fun additionWord(code: String): String = word(EditWords.additions[code], code)

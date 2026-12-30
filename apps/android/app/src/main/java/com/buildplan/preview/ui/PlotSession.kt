@@ -121,8 +121,7 @@ internal class PlotSession(val line: FenceLine, start: Plot, typed: List<PlotMea
         // Whoever fills a hollow up wants to see the ground as it lies.
         val now = if (p.relief.uneven) p else p.copy(relief = p.relief.copy(uneven = true))
         val f = form(now)
-        val power = seconds * (0.15 + 0.85 * force)
-        val by = if (with == Sculpt.Brush.SMOOTH) 1 - kotlin.math.exp(-9 * power) else 0.75 * power
+        val by = if (with == Sculpt.Brush.SMOOTH) 1 - kotlin.math.exp(-seconds * Sculpt.easing(force)) else seconds * Sculpt.speed(force)
         val made = now.relief.sculpt.stroke(with, at.x, at.z, reach.toDouble(), by, { x, z -> f.at(x, z) }) { x, z -> line.bed.most(Vec3(x, 0.0, z)) * f.open(x, z) }
         draft = now.copy(relief = now.relief.copy(sculpt = made))
         stroking = at

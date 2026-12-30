@@ -695,7 +695,7 @@ export const OPENINGS: KindEditor = {
         at: on(mid, (o.sill + headAt(mid)) / 2),
         axes: [
           axisOf('offset', u, o.offset, o.offset - left, o.offset + right, { edges: [on(o.offset, half), on(end, half)], middle: on(mid, half), plane, extra: placesAlong(model, h, on) }),
-          ...(isDoor || o.sill < 0.05 ? [] : [axisOf('sill', vertical, o.sill, bottom, o.sill + lift, { edges: [on(mid, o.sill), on(mid, headLine)] })]),
+          ...(bottom === 0 && lift < 0.05 && o.sill < 0.05 ? [] : [axisOf('sill', vertical, o.sill, bottom, o.sill + lift, { edges: [on(mid, o.sill), on(mid, headLine)] })]),
         ],
       },
       { key: 'start', shape: 'SIDE', at: on(o.offset, (o.sill + headAt(o.offset)) / 2), axes: [axisOf('offsetStart', back, 0, narrow - o.width, wideLeft, { edges: [on(o.offset, half)], plane, extra: [evenly('START'), ...sized] })] },

@@ -1,5 +1,6 @@
 package com.buildplan.preview.ui
 
+import com.buildplan.preview.BuildConfig
 import com.buildplan.preview.presentation.FenceLine
 import com.buildplan.preview.presentation.Garden
 import com.buildplan.preview.presentation.LampTint
@@ -66,6 +67,24 @@ sealed interface ScreenState {
  * reads this every frame; nothing here knows about Filament.
  */
 class PreviewViewModel(application: Application) : AndroidViewModel(application) {
+
+    /** What was worked out of the houses, for the next start of the app; another version of the app makes its own. */
+    private val keptHouses = com.buildplan.preview.presentation.KeptHouse(java.io.File(application.cacheDir, "house"),
+        application.packageManager.getPackageInfo(application.packageName, 0).let { "${BuildConfig.VERSION_CODE} ${it.lastUpdateTime}" })
+        .also { com.buildplan.preview.presentation.GroundTextures.store = it }
+    private var keeping: Job? = null
+
+    /** The house and the plot that stand, once nothing of them has changed for a while and nobody waits for anything. */
+    private fun keepSoon() {
+        keeping?.cancel()
+        keeping = viewModelScope.launch {
+            do kotlinx.coroutines.delay(KEEP_AFTER_MS) while (loaderCovering || busyWithHouse())
+            val house = scene ?: return@launch
+            val made = preparedPresentation(house) ?: return@launch
+            val lot = garden
+            withContext(Dispatchers.IO) { keptHouses.write(house, made, lot) }
+        }
+    }
 
     init { com.buildplan.preview.render.SeaBuffers.source = { application.assets.open(com.buildplan.preview.render.WorldStore.PATH) } }
 
@@ -390,17 +409,21 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         private set
     internal val houseEditing get() = houseEdit != null
 
-    /** Edit the house, with [target] in hand when it was held. The camera stays the owner's. */
-    internal fun beginHouseEdit(target: String? = null): Boolean {
+    /**
+     * Edit the house, with [target] in hand when it was held; [part]: a part of that wall is to be set off where the finger
+     * was. The camera stays the owner's.
+     */
+    internal fun beginHouseEdit(target: String? = null, part: Boolean = false): Boolean {
         val house = scene ?: return false
         if (plotEditing || gardenEditing || houseEditing || statisticsOpen || isEntering) return false
         val now = System.currentTimeMillis()
         noteInteraction(now)
+        val spot = heldSpot.takeIf { heldAt != null }
         clearSelection()
         // The handles are drawn with the very pose the renderer uses, for as long as the editor stands.
         statisticsFrame = poseAt(now) to contentInsets
         houseEditor.open(house)
-        houseEdit = com.buildplan.preview.ui.edit.HouseEdit(houseEditor, viewModelScope, this, target).also { if (target != null) it.session.choose(target) }
+        houseEdit = com.buildplan.preview.ui.edit.HouseEdit(houseEditor, viewModelScope, this, target).also { if (target != null) { it.session.choose(target, spot); if (part) it.session.shapes() } }
         return true
     }
 
@@ -481,7 +504,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                 if (garden?.spec == next) continue
                 val result = plotBefore?.takeIf { it.spec == next } ?: withContext(Dispatchers.Default) { Garden.build(house, next, saved = PlantBed.decode(savedPlants(house))) } ?: continue
                 if (house !== scene) break
-                if (plotWanted == null) garden = result
+                if (plotWanted == null) { garden = result; keepSoon() }
             }
             if (!plotEditing) plotBefore = null
         }
@@ -615,7 +638,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                 val presentation = withContext(Dispatchers.Default) {
                     com.buildplan.preview.render.SeaBuffers.warm()
                     com.buildplan.preview.render.IslandBuffers.prepare(house, prefs.getString("plot."+house.key, null))
-                    com.buildplan.preview.presentation.ScenePresentation.of(house, savedPlants = savedPlants(house),
+                    com.buildplan.preview.presentation.ScenePresentation.kept(house, keptHouses, savedPlants = savedPlants(house),
                         savedPlot = prefs.getString("plot."+house.key, null)) { percent ->
                         viewModelScope.launch {
                             // The derivation counts from 23 to 84 of its own; the picture's half of the work comes after it.
@@ -704,6 +727,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                 loadRoomNames(model.key)
                 landscaping?.cancel()
                 garden = preparedPresentation(model)?.garden
+                keepSoon()
                 lampLevels = LampLevels(
                     prefs.getInt("housePower."+model.key, 100).coerceIn(0, 200),
                     prefs.getInt("gardenPower."+model.key, 100).coerceIn(0, 200),
@@ -851,6 +875,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
             exposure.stand(if (above == null) emptySet() else StoreyCut.liftedOff(next, level))
         }
         garden = swap.change.presentation.garden
+        keepSoon()
         screen = ScreenState.Ready(next)
         swap.follow()
         swap.done.complete(true)
@@ -2429,13 +2454,15 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         val shown = viewer.visibleObjectIds(model)
         val doors = operable.filter { it in shown }.mapNotNull { model.objectById(it) }
         if (doors.isEmpty()) return pickedId
-        val ray = com.buildplan.preview.camera.TapRay.through(
-            camera, pose, com.buildplan.preview.camera.ContentFrame.of(viewportWidthPx, viewportHeightPx, contentInsets),
-            xPx.toDouble(), yPx.toDouble(), viewportWidthPx, viewportHeightPx,
-        )
+        val ray = rayAt(xPx, yPx)
         val opened = com.buildplan.preview.camera.TapRay.opening(ray, doors, pickedId?.let { model.objectById(it) })
         return opened?.id ?: pickedId
     }
+
+    private fun rayAt(xPx: Float, yPx: Float) = com.buildplan.preview.camera.TapRay.through(
+        camera, pose, com.buildplan.preview.camera.ContentFrame.of(viewportWidthPx, viewportHeightPx, contentInsets),
+        xPx.toDouble(), yPx.toDouble(), viewportWidthPx, viewportHeightPx,
+    )
 
     // 1415 (OWNER): the words about an element come to whoever holds it, never to a tap. The held element is the
     // viewer's selected one; its panel stands exactly as long as it is selected.
@@ -2444,11 +2471,15 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     internal var heldAt: androidx.compose.ui.geometry.Offset? = null
         private set
 
+    /** Where on the house that was, in the picture's frame: a part of a wall is set off there (1435). */
+    private var heldSpot: com.buildplan.preview.math.Vec3? = null
+
     /** The element a hold at ([x], [y]) means, the pick there having found [pickedId]; null for none, or not now. */
     internal fun heldElement(pickedId: String?, x: Float, y: Float): String? {
         val model = scene ?: return null
         if (plotEditing || gardenEditing || houseEditing || statisticsOpen || isEntering || loaderCovering || showroom) return null
         val o = model.objectById(elementAt(pickedId, x, y)) ?: return null
+        heldSpot = com.buildplan.preview.ui.edit.EditPick.point(o, rayAt(x, y))
         return com.buildplan.preview.ui.ElementMeasures.subject(o, model).id
     }
 
@@ -2675,6 +2706,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     private companion object {
         /** An edited house whose frame does not come within this time stands without waiting for one. */
         const val SWAP_WAIT_MS = 3_000L
+        private const val KEEP_AFTER_MS = 12_000L
 
         /** Drawn to lines, right angles and whole measures while the plot or the house is edited. */
         const val STEPS_KEY = "stepsSeen"

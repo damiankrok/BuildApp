@@ -48,10 +48,10 @@ internal object Gizmo {
         return when (mode) {
             GizmoMode.MOVE -> {
                 val free = all.filter { it.shape == "MOVE" && parted(it).size > 1 }
-                val arrows = distinct(all.filter { it.shape != CORNER && it.shape != TURN }.flatMap(::parted).filter(::carries))
-                val lone = arrows.size == 1
+                val carried = distinct(all.filter { it.shape != CORNER && it.shape != TURN }.flatMap(::parted).filter(::carries))
+                val arrows = carried + outward(all, carried)
                 free.take(1).map { Grip(it, Grip.Kind.FREE, Vec3(0.0, 0.0, 0.0)) } +
-                    arrows.map { h -> h.lead.way.let { Grip(h, Grip.Kind.ARROW, it, tint = ways.of(it), lone = lone) } }
+                    arrows.map { h -> h.lead.way.let { Grip(h, Grip.Kind.ARROW, it, tint = ways.of(it), lone = arrows.size == 1 || carried.size == 1 && h === carried[0]) } }
             }
             GizmoMode.SIZE -> {
                 val arms = distinct(all.filter { it.shape != CORNER && it.shape != TURN && it.shape != "MOVE" }.flatMap(::parted).filterNot { carries(it) || it.lead.param in TYPED })
@@ -96,6 +96,16 @@ internal object Gizmo {
     }
 
     private val EditHandle.lead: EditAxis get() = axes.first { it.perMetre != 0.0 }
+
+    /**
+     * OWNER (1435): "możliwość ruchu wszystkiego w każdą stronę". Where nothing takes the thing whole along a line, because it
+     * is fastened there — a railing to its floor, a frame to its wall — its one free end goes that way instead.
+     */
+    private fun outward(all: List<EditHandle>, carried: List<EditHandle>): List<EditHandle> {
+        val ends = distinct(all.filter { it.shape == "SIDE" || it.shape == "TOP" }.flatMap(::parted).filterNot(::carries))
+        fun along(a: EditHandle, b: EditHandle) = abs(a.lead.way dot b.lead.way) > 0.7
+        return ends.filter { e -> carried.none { along(it, e) } && ends.none { it !== e && along(it, e) } }
+    }
 
     /** Whether it takes the thing somewhere else and leaves it as large as it is. */
     private fun carries(h: EditHandle): Boolean = h.shape == "MOVE" || h.lead.param in PLACES

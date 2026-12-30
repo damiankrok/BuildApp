@@ -68,8 +68,10 @@ class HouseEditGizmoTest {
     @Test fun whatCanBeDoneIsMoveSizeAndTurn() {
         assertEquals(GizmoMode.entries.toSet(), Gizmo.modes(wall, true))
         assertEquals(setOf(GizmoMode.MOVE, GizmoMode.SIZE), Gizmo.modes(pane, true))
-        val move = Gizmo.grips(wall, true, GizmoMode.MOVE).single()
-        assertTrue("a wall goes to and fro, and its middle is part of the arrow", move.lone && move.handle.key == "push")
+        val moves = Gizmo.grips(wall, true, GizmoMode.MOVE)
+        assertTrue("a wall goes to and fro, and its middle is part of the arrow", moves[0].lone && moves[0].handle.key == "push")
+        // OWNER (1435): "ruch wszystkiego w każdą stronę" – up it goes by its one free edge; along it has two, and those are its size.
+        assertEquals(listOf("push" to true, "top" to false), moves.map { it.handle.key to it.lone })
         assertEquals(listOf("start", "end", "top"), Gizmo.grips(wall, true, GizmoMode.SIZE).map { it.handle.key })
         assertEquals(listOf(Grip.Kind.FREE, Grip.Kind.ARROW, Grip.Kind.ARROW), Gizmo.grips(pane, true, GizmoMode.MOVE).map { it.kind })
         assertEquals("the whole roof is lifted by one arrow, whichever eave says it", listOf("a:eaveHeight"), Gizmo.grips(roof, true, GizmoMode.MOVE).map { it.handle.key })

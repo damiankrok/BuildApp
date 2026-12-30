@@ -8,7 +8,7 @@ import type { EditResult, KindEditor } from './editor.js'
 import { dotOf, lineOfWall, tidy } from './plan.js'
 import { middleOf } from './plan-view.js'
 import type { EditHandle, EditParam, Vec3 } from './protocol.js'
-import { checked } from './check.js'
+import { checked, stepsTo } from './check.js'
 import { floorsClosed, roomArea } from './rooms.js'
 import { wallBoxes, type Side } from './snapping.js'
 import { pushWall, refusal } from './wall-push.js'
@@ -21,8 +21,6 @@ const STEP_M = 0.05
 const NEAR_M2 = 0.02
 /** A room is not taken below this by moving a wall of another; a smaller one stays at least as large as it is. */
 const SMALLEST_M2 = 1
-/** Where a wall's way is looked at, in steps, before its end is looked for: what it cannot pass is not jumped over. */
-const LOOKS = [5, 15, 40, 80]
 const SIDES = ['MinX', 'MaxX', 'MinZ', 'MaxZ'] as const
 const OUT: Record<Side, { x: number; z: number }> = { MinX: { x: -1, z: 0 }, MaxX: { x: 1, z: 0 }, MinZ: { x: 0, z: -1 }, MaxZ: { x: 0, z: 1 } }
 
@@ -61,25 +59,11 @@ function roomyRange(model: CanonicalBuildingModel, w: Wall): { min: number; max:
     return was.every(([id, least]) => now.has(id) && roomArea(now.get(id)!) >= least)
   }
   const go = (to: number): number => {
-    const way = Math.sign(to)
     const end = Math.round(Math.abs(to) / STEP_M)
-    let good = 0
-    let bad = end + 1
-    for (const k of end === 0 ? [] : [...LOOKS.filter((x) => x < end), end]) {
-      if (!holds(tidy(way * k * STEP_M))) {
-        bad = k
-        break
-      }
-      good = k
-    }
-    while (bad - good > 1) {
-      const mid = (good + bad) >> 1
-      if (holds(tidy(way * mid * STEP_M))) good = mid
-      else bad = mid
-    }
+    let good = stepsTo(holds, to, STEP_M)
     // the wall's own limit is a place it can stand at; a nearer one is looked at with everything on it
-    while (good > 0 && good < end && !checked(model, pushed(model, w, way * good * STEP_M)).ok) good--
-    return tidy(way * good * STEP_M)
+    while (good > 0 && good < end && !checked(model, pushed(model, w, Math.sign(to) * good * STEP_M)).ok) good--
+    return tidy(Math.sign(to) * good * STEP_M)
   }
   const r = { min: go(range.min), max: go(range.max) }
   own.set(w.id, r)
@@ -192,6 +176,48 @@ function areaBy(model: CanonicalBuildingModel, r: Room, area: number, b: Bound):
 
 const round = (v: number): number => Math.round(v * 1000) / 1000
 
+/** The two ways a room goes as it is, both its walls there together; held on one side it goes by the other. */
+const WAYS = [
+  { key: 'slide', less: 'MinX', more: 'MaxX', axis: { x: 1, y: 0, z: 0 } },
+  { key: 'across', less: 'MinZ', more: 'MaxZ', axis: { x: 0, y: 0, z: 1 } },
+] as const
+
+type Way = (typeof WAYS)[number]
+const waysKnown = new WeakMap<CanonicalBuildingModel, Map<string, { min: number; max: number } | null>>()
+
+/** The room carried by [by] along [w], as it is: the wall ahead first, so that it is never smaller on the way. */
+function roomSlid(model: CanonicalBuildingModel, r: Room, w: Way, by: number): EditResult {
+  const bounds = boundsOf(model, r)
+  let m = model
+  for (const side of by > 0 ? [w.more, w.less] : [w.less, w.more]) {
+    const b = bounds.find((x) => x.side === side)
+    if (!b) return refusal('NOT_EDITABLE', r.id)
+    const wall = m.walls.find((x) => x.id === b.wall.id)
+    if (!wall) return refusal('TOO_SMALL', r.id)
+    const done = moved(m, { ...b, wall }, side === w.more ? by : -by)
+    if (!done.ok) return done
+    m = done.model
+  }
+  return m.rooms.some((x) => x.id === r.id) ? { ok: true, model: m } : refusal('TOO_SMALL', r.id)
+}
+
+/** How far the room goes along [w]; null when a wall at one of its ends does not move. */
+function wayOf(model: CanonicalBuildingModel, r: Room, w: Way): { min: number; max: number } | null {
+  let own = waysKnown.get(model)
+  if (!own) waysKnown.set(model, (own = new Map()))
+  const key = `${r.id}/${w.key}`
+  const was = own.get(key)
+  if (was !== undefined) return was
+  const bounds = boundsOf(model, r)
+  const [less, more] = [bounds.find((b) => b.side === w.less), bounds.find((b) => b.side === w.more)]
+  const holds = (v: number): boolean => checked(model, roomSlid(model, r, w, v)).ok
+  const go = (to: number): number => tidy(Math.sign(to) * stepsTo(holds, to, STEP_M) * STEP_M)
+  const range = less && more ? { min: go(Math.min(0, Math.max(-less.max, more.min))), max: go(Math.max(0, Math.min(more.max, -less.min))) } : null
+  const known = range && range.max - range.min > 1e-3 ? { min: range.min || 0, max: range.max || 0 } : null
+  own.set(key, known)
+  return known
+}
+
 export const ROOMS: KindEditor = {
   takes: (model, id) => model.rooms.some((r) => r.id === id),
 
@@ -225,6 +251,15 @@ export const ROOMS: KindEditor = {
       at: { x: b.at.x, y: tidy(y + 1), z: b.at.z },
       axes: [{ param: `edge${b.side}`, axis: { x: OUT[b.side].x, y: 0, z: OUT[b.side].z }, perMetre: 1, min: b.min, max: b.max, step: STEP_M }],
     }))
+    const moves: EditHandle['axes'] = []
+    for (const w of WAYS) {
+      const range = wayOf(model, r, w)
+      if (range) {
+        params.push({ key: w.key, group: 'PLACE', type: 'LENGTH', value: 0, ...range, step: STEP_M })
+        moves.push({ param: w.key, axis: w.axis, perMetre: 1, ...range, step: STEP_M })
+      } else for (const b of [bounds.find((x) => x.side === w.less), bounds.find((x) => x.side === w.more)]) if (b) moves.push({ param: `edge${b.side}`, axis: { x: OUT[b.side].x, y: 0, z: OUT[b.side].z }, perMetre: 1, min: b.min, max: b.max, step: STEP_M })
+    }
+    if (moves.length > 0) handles.push({ key: 'move', shape: 'MOVE', at: { ...on(mid.x, mid.z), y: tidy(y + 1) }, axes: moves })
     return { target: id, kind: 'ROOM', name: r.name ?? null, params, handles, actions: [], additions: [] }
   },
 
@@ -251,6 +286,15 @@ export const ROOMS: KindEditor = {
       if (typeof v !== 'number' || !b) return refusal(typeof v !== 'number' ? 'OUT_OF_RANGE' : 'NOT_EDITABLE', id)
       if (Math.abs(v) < 1e-9) continue
       const bad = step(moved(m, b, v))
+      if (bad) return bad
+    }
+    for (const w of WAYS) {
+      const v = values[w.key]
+      if (v === undefined) continue
+      if (typeof v !== 'number') return refusal('OUT_OF_RANGE', id)
+      if (Math.abs(v) < 1e-9) continue
+      const r = room()
+      const bad = step(r ? roomSlid(m, r, w, v) : refusal('NOT_EDITABLE', id))
       if (bad) return bad
     }
     for (const [key, sides] of [['width', ['MinX', 'MaxX']], ['depth', ['MinZ', 'MaxZ']]] as const) {

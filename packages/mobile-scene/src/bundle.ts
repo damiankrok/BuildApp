@@ -7,7 +7,7 @@
  * viewer can stay a viewer — there is no second kernel for it to disagree
  * with.
  */
-import { compileBuilding, boundsOfTriangles, type Bounds, type CompiledMesh, type CompiledScene, type GeometryPart } from '@buildapp/geometry'
+import { compileBuilding, boundsOfTriangles, welded, type Bounds, type CompiledMesh, type CompiledScene, type GeometryPart } from '@buildapp/geometry'
 import { findObject, serializeModel, type AssemblyOf, type CanonicalBuildingModel, type SemanticKind } from '@buildapp/model'
 import { describeObject, describeRoofAssembly, kindLabelOf, labelOf, levelIdOf, materialIdOf } from './describe.js'
 import { bundleStyling, semanticGroupOf, TONE_HINTABLE_GROUPS, toneOfColor, type ObjectFacts, type SemanticGroup, type ToneHints } from './semantics.js'
@@ -329,7 +329,9 @@ export function toneHintsOf(scene: MobileScene, model: CanonicalBuildingModel): 
  * compilation of this same model.
  */
 export function buildMobileSceneBundle(model: CanonicalBuildingModel, options: BuildBundleOptions = {}): MobileSceneBundle {
-  const scene = options.scene ?? compileBuilding(model)
+  const compiled = options.scene ?? compileBuilding(model)
+  // the phone is given one skin: every corner shared by all it touches. What covers most is counted before that.
+  const scene = welded(compiled)
   const flat = flattenScene(scene, model)
   const bundle: MobileSceneBundle = {
     schema: MOBILE_SCENE_BUNDLE_SCHEMA,
@@ -345,7 +347,7 @@ export function buildMobileSceneBundle(model: CanonicalBuildingModel, options: B
     levels: levelMetadata(model),
     objects: objectMetadata(model, scene),
     materials: materialMetadata(model),
-    styling: bundleStyling(options.toneHints ?? toneHintsOf(flat, model)),
+    styling: bundleStyling(options.toneHints ?? toneHintsOf(flattenScene(compiled, model), model)),
     contentHash: '',
   }
   bundle.contentHash = bundleContentHash(bundle)

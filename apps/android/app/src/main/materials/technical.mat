@@ -242,6 +242,21 @@ vertex {
                 }
             }
         }
+#else
+        // A face that stands against another solid (`Buried`) is drawn from a little further along the same ray: it stays
+        // where it is on the screen, and what is seen at the edge they share always covers it. Seen on edge its depth is
+        // the least certain (a hand's breadth or more, with few bits for a corner's place), so there it goes further.
+        // The depth pass moves it too, or the soft shade in the corners draws the joint; but only by the even part:
+        // the shadows are laid from the same pass, and their light stands elsewhere.
+        if (mesh_tangents.w < 0.0) {
+            highp vec3 ray = material.worldPosition.xyz - getWorldCameraPosition();
+            highp float push = 0.0025;
+#if !defined(VARIANT_DEPTH)
+            highp float facing = abs(dot(material.worldNormal, ray)) / max(length(ray), 1e-3);
+            push = 0.005 + 0.0004 / max(facing, 0.002);
+#endif
+            material.worldPosition.xyz += ray * push;
+        }
 #endif
     }
 }

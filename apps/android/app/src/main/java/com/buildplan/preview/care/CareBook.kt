@@ -17,15 +17,35 @@ enum class CareKind(val key: String, val everyMonths: Int) {
 
     companion object {
         fun of(key: String?): CareKind? = entries.firstOrNull { it.key == key }
+
+        /** What is looked at where [kind] of the model stands; [words]: what a room is called, in the owner's words or the plan's. */
+        fun at(kind: String, words: String): List<CareKind> = when (kind) {
+            "chimney" -> listOf(CHIMNEY, HEATING)
+            "roof", "roofPlane", "wall", "slab", "balcony", "terrace", "stair" -> listOf(BUILDING)
+            "room" -> words.lowercase().let { w ->
+                fun of(vararg stems: String) = stems.any { it in w }
+                when {
+                    of("kotł", "techn", "gospod", "pral", "garaż", "piec", "boiler", "utility", "laundry", "garage") -> listOf(HEATING, GAS, ELECTRICAL)
+                    of("kuch", "kitchen") -> listOf(GAS, ELECTRICAL)
+                    of("łazien", "wc", "toalet", "bath", "toilet") -> listOf(CHIMNEY, ELECTRICAL)
+                    else -> listOf(ELECTRICAL)
+                }
+            }
+            else -> emptyList()
+        }
     }
 }
 
-/** One inspection. Without [last] nothing is counted and nobody is reminded: the app does not guess when it was. */
-data class CareTask(val id: String, val kind: CareKind?, val name: String?, val everyMonths: Int, val last: LocalDate?) {
+/**
+ * One inspection. Without [last] nothing is counted and nobody is reminded: the app does not guess when it was.
+ * [objectId]: the element of the house an inspection of the owner's own is of. [papers]: its reports, by their files.
+ */
+data class CareTask(val id: String, val kind: CareKind?, val name: String?, val everyMonths: Int, val last: LocalDate?, val objectId: String? = null, val papers: List<String> = emptyList()) {
     init {
         require(id.isNotBlank() && everyMonths in 1..MOST_MONTHS) { "an inspection comes round in 1..$MOST_MONTHS months" }
         require((kind == null) == (name != null)) { "an inspection is one of the known ones or has its own name" }
         require(name == null || (name.isNotBlank() && name.length <= MAX_NAME)) { "a name of 1..$MAX_NAME characters" }
+        require(papers.size <= MAX_PAPERS && papers.toSet().size == papers.size) { "at most $MAX_PAPERS papers, each once" }
     }
 
     val next: LocalDate? get() = last?.plusMonths(everyMonths.toLong())
@@ -33,32 +53,59 @@ data class CareTask(val id: String, val kind: CareKind?, val name: String?, val 
     companion object {
         const val MOST_MONTHS = 240
         const val MAX_NAME = 80
+        const val MAX_PAPERS = 12
     }
 }
 
-/** The inspections of one house. The known ones are always there; the owner's own follow them. */
-data class CareBook(val houseId: HouseId, val tasks: List<CareTask>) {
+/** A warranty the owner wrote down by itself: of the window, the boiler, the roof — with no bill behind it. */
+data class CareWarranty(val id: String, val name: String, val from: LocalDate?, val until: LocalDate, val objectId: String? = null, val papers: List<String> = emptyList()) {
+    init {
+        require(id.isNotBlank() && name.isNotBlank() && name.length <= CareTask.MAX_NAME) { "a warranty has an id and a name" }
+        require(from == null || from <= until) { "a warranty begins before it ends" }
+        require(papers.size <= CareTask.MAX_PAPERS && papers.toSet().size == papers.size) { "at most ${CareTask.MAX_PAPERS} papers, each once" }
+    }
+}
+
+/** The inspections of one house, and its warranties that came with no bill. The known inspections are always there; the owner's own follow them. */
+data class CareBook(val houseId: HouseId, val tasks: List<CareTask>, val warranties: List<CareWarranty> = emptyList()) {
     /** Those with a day first, the nearest on top; then those that still wait for one. */
     val inOrder: List<CareTask> get() = tasks.sortedWith(compareBy<CareTask, LocalDate?>(nullsLast()) { it.next })
 
     fun done(id: String, day: LocalDate?): CareBook = copy(tasks = tasks.map { if (it.id == id) it.copy(last = day) else it })
     fun add(task: CareTask): CareBook = if (tasks.size >= MOST) this else copy(tasks = tasks + task)
     fun remove(id: String): CareBook = copy(tasks = tasks.filter { it.id != id || it.kind != null })
+    /** In the place of the one with its id, or after the rest. */
+    fun put(task: CareTask): CareBook = if (tasks.any { it.id == task.id }) copy(tasks = tasks.map { if (it.id == task.id) task else it }) else add(task)
+    fun put(w: CareWarranty): CareBook = when {
+        warranties.any { it.id == w.id } -> copy(warranties = warranties.map { if (it.id == w.id) w else it })
+        warranties.size >= MOST_WARRANTIES -> this
+        else -> copy(warranties = warranties + w)
+    }
+    fun removeWarranty(id: String): CareBook = copy(warranties = warranties.filter { it.id != id })
+
+    /** Every paper something here names. */
+    val papers: Set<String> get() = tasks.flatMapTo(HashSet()) { it.papers }.apply { warranties.forEach { addAll(it.papers) } }
 
     companion object {
         const val MOST = 40
+        const val MOST_WARRANTIES = 200
         fun fresh(house: HouseId) = CareBook(house, CareKind.entries.map { CareTask(it.key, it, null, it.everyMonths, null) })
     }
 }
 
-/** A warranty that came with a bill. It is the bill's own fact: there is no second list of them. */
-data class Warranty(val costId: String, val name: String, val until: LocalDate) {
+/**
+ * A warranty as it is shown: one that came with a bill ([costId]; it stays the bill's own fact), or one of the owner's
+ * own ([CareWarranty]).
+ */
+data class Warranty(val id: String, val name: String, val until: LocalDate, val costId: String?, val objectId: String?, val papers: Int) {
     fun over(today: LocalDate): Boolean = until < today
 
     companion object {
         /** Those still running, the first to end on top; then those that are over. */
-        fun of(book: CostBook, today: LocalDate): List<Warranty> = book.costs.mapNotNull { c -> c.warrantyUntil?.let { Warranty(c.id, c.name, it) } }
-            .sortedWith(compareBy({ it.over(today) }, { it.until }))
+        fun of(bills: CostBook?, own: CareBook?, today: LocalDate): List<Warranty> =
+            (bills?.costs.orEmpty().mapNotNull { c -> c.warrantyUntil?.let { Warranty(c.id, c.name, it, c.id, null, c.receipts.size) } } +
+                own?.warranties.orEmpty().map { Warranty(it.id, it.name, it.until, null, it.objectId, it.papers.size) })
+                .sortedWith(compareBy({ it.over(today) }, { it.until }))
     }
 }
 
@@ -93,7 +140,7 @@ object CareSchedule {
             say("${t.id}@$day-soon", words.soon(name, day), day.minusDays(SOON_DAYS), day.minusDays(1))
             say("${t.id}@$day", words.now(name, day), day, day.plusDays(LATE_DAYS))
         }
-        if (costs != null) for (w in Warranty.of(costs, today)) if (!w.over(today)) say("${w.costId}@${w.until}", words.warranty(w.name, w.until), w.until.minusDays(WARRANTY_DAYS), w.until)
+        for (w in Warranty.of(costs, care, today)) if (!w.over(today)) say("${w.id}@${w.until}", words.warranty(w.name, w.until), w.until.minusDays(WARRANTY_DAYS), w.until)
         return out.sortedBy { it.from }
     }
 }

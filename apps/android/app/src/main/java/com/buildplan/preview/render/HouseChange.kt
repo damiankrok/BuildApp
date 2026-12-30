@@ -24,9 +24,12 @@ internal class HouseChange(
     /** The roofs whose covering, timber and flashings are. */
     val sameCover: Set<String> = presentation.coverByObject.filter { (id, c) -> old.coverByObject[id]?.let { same(it, c) } == true }.keys
 
-    /** Moved, reshaped or gone: what lies on them now (snow) belongs to the old house. */
+    /**
+     * Moved, reshaped or gone: what lies on them now (snow) belongs to the old house. Not one whose neighbour alone has
+     * moved, so that more or less of it is covered: it goes to the card again, and stands as it stood.
+     */
     val touched: Set<String> = from.objects.mapNotNullTo(HashSet()) { o ->
-        o.id.takeIf { o.hasGeometry && (it !in sameMesh || (it in old.coverByObject || it in presentation.coverByObject) && it !in sameCover) }
+        o.id.takeIf { o.hasGeometry && (it !in sameMesh && !stands(o) || (it in old.coverByObject || it in presentation.coverByObject) && it !in sameCover) }
     }
 
     val sameBox: Boolean = from.bounds == scene.bounds
@@ -40,6 +43,11 @@ internal class HouseChange(
     val sameLamps: Set<Circuit> = presentation.exterior.circuits.filterTo(HashSet()) { c ->
         old.exterior.fixtures[c].orEmpty() == presentation.exterior.fixtures[c].orEmpty() && old.exterior.strips[c].orEmpty() == presentation.exterior.strips[c].orEmpty()
     }
+
+    private fun stands(a: SceneObject): Boolean = scene.objectById(a.id)?.let { b ->
+        b.hasGeometry && a.sameSurface(b) && old.joins.aligned[a.id] == null && presentation.joins.aligned[b.id] == null &&
+            (old.pieces[a.id] == null) == (presentation.pieces[b.id] == null)
+    } == true
 
     private fun same(a: SceneObject, b: SceneObject): Boolean =
         a.vertexCount == b.vertexCount && (old.joins.aligned[a.id] ?: a.positions).contentEquals(presentation.joins.aligned[b.id] ?: b.positions) &&

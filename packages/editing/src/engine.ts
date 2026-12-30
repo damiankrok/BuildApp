@@ -18,12 +18,13 @@ import type { Refusal } from './editor.js'
 import { featureLines, sceneDifference, storeyDifference, withoutPieces } from './lines.js'
 import { objectOf } from './faces.js'
 import { legAt } from './frame-parts.js'
+import { facadeAt, facadeOf, lightScene, ownZone, paintTarget, withFacade, zoneAt } from './facades.js'
 import { changesOf } from './changes.js'
 import { planOf } from './plan-view.js'
 import { additionsFor, editorOf, performEdit } from './perform.js'
 import { readPlanPicture } from './plan-picture.js'
 import { buildSketch, SKETCH_SCHEMA, type HouseSketch } from './sketch.js'
-import type { SketchedHouse, Edit, EditNotice, EditPlan, EditReply, EditRequest, EditSheet, EditState } from './protocol.js'
+import type { SketchedHouse, Edit, EditNotice, EditPlan, EditReply, EditRequest, EditSheet, EditState, Vec3 } from './protocol.js'
 
 export const EDIT_LOG_SCHEMA = 'buildapp.house-edits'
 export const EDIT_LOG_VERSION = 1
@@ -74,8 +75,6 @@ export class HouseEditorEngine {
   private future: Point[] = []
   private nextSerial = 1
   private revision = 0
-  /** The house compiled without its small pieces, for previews; of `lightOf`. */
-  private light: { of: CanonicalBuildingModel; scene: CompiledScene } | null = null
   private full: { of: CanonicalBuildingModel; scene: CompiledScene } | null = null
   private sheets = new Map<string, EditSheet>()
   private sheetsOf: CanonicalBuildingModel | null = null
@@ -116,7 +115,7 @@ export class HouseEditorEngine {
       case 'OPEN':
         return { ok: true, state: this.open(request.model, request.work) }
       case 'INSPECT':
-        return { ok: true, sheet: this.sheet((request.at && legAt(this.model, request.target, request.at)) ?? request.target) }
+        return { ok: true, sheet: this.inspected(request.target, request.at, request.paint === true) }
       case 'PREVIEW':
         return { ok: true, preview: this.preview(request.edit, request.solid) }
       case 'APPLY':
@@ -158,7 +157,7 @@ export class HouseEditorEngine {
     this.past = []
     this.future = []
     this.now = { model: loaded.model, held: [] }
-    this.light = this.full = this.sheetsOf = null
+    this.full = this.sheetsOf = null
     this.nextSerial = 1
     this.revision = 0
     const log = this.readLog()
@@ -224,6 +223,27 @@ export class HouseEditorEngine {
 
   // -- asking -----------------------------------------------------------------
 
+  /** [at]: the point of the house a finger is on. A zone there, or a part of a thing made of parts, is meant before the thing. */
+  private inspected(target: string, at: Vec3 | undefined, paint: boolean): EditSheet {
+    const model = this.model
+    const faced = model.walls.some((w) => w.id === objectOf(target)) || model.surfaceRegions.some((r) => r.id === target)
+    const own = model.surfaceRegions.find((r) => r.id === target)
+    if (own?.spread) return this.sheet(target)
+    const zone = at && faced ? zoneAt(model, at) : null
+    if (zone) return this.sheet(zone.id)
+    // the surface that is painted: of a side of the house, whatever of it was hit
+    const held = [model.walls, model.surfaceRegions, model.wallPanels, model.roofs, model.balconies].some((l) => l.some((o) => o.id === objectOf(target)))
+    if (at && paint && held && !(own && ownZone(own))) {
+      const meant = paintTarget(model, at)
+      if (meant) return withFacade(model, this.sheet(meant.target), meant.facade)
+    }
+    const sheet = this.sheet((at && legAt(model, target, at)) ?? target)
+    const wall = model.walls.find((w) => w.id === objectOf(sheet.target) && w.kind === 'EXTERIOR')
+    if (!wall) return sheet
+    const hit = at ? facadeAt(model, at) : null
+    return withFacade(model, sheet, hit?.wallId === wall.id ? hit : facadeOf(model, wall.id, 'OUTER'))
+  }
+
   private sheet(target: string): EditSheet {
     const model = this.model
     if (this.sheetsOf !== model) {
@@ -264,11 +284,6 @@ export class HouseEditorEngine {
     return { edit: { ...edit, values }, notices }
   }
 
-  private lightScene(): CompiledScene {
-    if (this.light?.of !== this.now.model) this.light = { of: this.now.model, scene: compileBuilding(withoutPieces(this.now.model)) }
-    return this.light.scene
-  }
-
   private fullScene(model: CanonicalBuildingModel): CompiledScene {
     if (this.full?.of !== model) this.full = { of: model, scene: compileBuilding(model) }
     return this.full.scene
@@ -279,8 +294,8 @@ export class HouseEditorEngine {
     const { edit, notices } = this.within(asked)
     const r = performEdit(model, edit, this.nextSerial)
     if (!r.ok) throw new Refused(r.refusal)
-    const before = this.lightScene()
-    const after = compileBuilding(withoutPieces(r.model))
+    const before = lightScene(model)
+    const after = lightScene(r.model)
     const d = sceneDifference(before, after)
     const whole = storey === WHOLE_HOUSE
     const told = storey === undefined ? null : storeyDifference(before, after, d, whole ? null : storey)

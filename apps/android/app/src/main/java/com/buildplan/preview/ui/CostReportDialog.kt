@@ -83,7 +83,7 @@ internal fun CostReportDialog(costs: CostsViewModel, book: CostBook, view: Board
     }
     fun report(): CostReport {
         val made = rows.mapIndexed { i, (c, detail, kind) ->
-            val papers = if (!withReceipts) emptyList() else c.receipts.mapNotNull { name -> costs.receiptFile(name)?.let { f -> JpegSize.of(f)?.let { ReportReceipt(f, it.first, it.second) } } }
+            val papers = if (!withReceipts) emptyList() else c.receipts.mapNotNull(costs::receiptFile).flatMap { PaperPages.jpegs(it, java.io.File(context.cacheDir, "report-pages")) }.mapNotNull { f -> JpegSize.of(f)?.let { ReportReceipt(f, it.first, it.second) } }
             ReportRow(SHORT_DAY.format(c.date), c.name, detail, c.note, kind, entries[i].amount, papers)
         }
         // A side that was chosen from has one line left: that is said at the top, not drawn.
@@ -94,7 +94,7 @@ internal fun CostReportDialog(costs: CostsViewModel, book: CostBook, view: Board
         busy = true
         failed = false
         scope.launch {
-            val done = withContext(Dispatchers.IO) { try { work() } catch (_: IOException) { false } catch (_: OutOfMemoryError) { false } }
+            val done = withContext(Dispatchers.IO) { try { work() } catch (_: IOException) { false } catch (_: OutOfMemoryError) { false } finally { java.io.File(context.cacheDir, "report-pages").deleteRecursively() } }
             busy = false
             if (done) onDismiss() else failed = true
         }

@@ -249,8 +249,8 @@ class EngineHouseEditor(
     // Questions
     // -----------------------------------------------------------------------
 
-    override suspend fun inspect(target: String, at: BundleVec3?): EditSheet? = withContext(here) {
-        ask("INSPECT", listOfNotNull("target" to JsonPrimitive(target), at?.let { "at" to JsonObject(mapOf("x" to JsonPrimitive(it.x), "y" to JsonPrimitive(it.y), "z" to JsonPrimitive(it.z))) }).toMap(), again = true)?.let { read(it, "sheet", EditSheet.serializer()) }
+    override suspend fun inspect(target: String, at: BundleVec3?, paint: Boolean): EditSheet? = withContext(here) {
+        ask("INSPECT", listOfNotNull("target" to JsonPrimitive(target), at?.let { "at" to JsonObject(mapOf("x" to JsonPrimitive(it.x), "y" to JsonPrimitive(it.y), "z" to JsonPrimitive(it.z))) }, ("paint" to JsonPrimitive(true)).takeIf { paint }).toMap(), again = true)?.let { read(it, "sheet", EditSheet.serializer()) }
     }
 
     override suspend fun additions(): List<String> = withContext(here) {

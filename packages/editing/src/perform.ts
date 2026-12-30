@@ -7,6 +7,7 @@ import { checked } from './check.js'
 import type { EditResult, KindEditor } from './editor.js'
 import { withSerial } from './ids.js'
 import { FACE, faceOf, objectOf } from './faces.js'
+import { isScope, paintedAcross, sidesTidied } from './facades.js'
 import type { Edit } from './protocol.js'
 import { reachesFollowed } from './frame-parts.js'
 import { rejoined } from './joints.js'
@@ -47,8 +48,18 @@ function run(model: CanonicalBuildingModel, edit: Edit): EditResult {
   const editor = editorOf(model, edit.target)
   if (!editor) return refuse('NOT_EDITABLE', edit.target)
   switch (edit.type) {
-    case 'SET':
-      return editor.set(model, edit.target, edit.values)
+    case 'SET': {
+      const { scope, colour, finish, ...rest } = edit.values
+      if (isScope(scope)) {
+        const first = Object.keys(rest).length > 0 ? editor.set(model, edit.target, rest) : null
+        if (first && !first.ok) return first
+        const paint = paintedAcross(first?.model ?? model, edit.target, { scope, ...(colour !== undefined ? { colour } : {}), ...(finish !== undefined ? { finish } : {}) })
+        return paint.ok && first?.notices ? { ...paint, notices: first.notices } : paint
+      }
+      const done = editor.set(model, edit.target, edit.values)
+      // a thing with a new look of its own wears it on every side
+      return done.ok && (colour !== undefined || finish !== undefined) ? { ...done, model: sidesTidied(done.model, objectOf(edit.target)) } : done
+    }
     case 'REMOVE':
       return editor.remove?.(model, edit.target, edit.span) ?? refuse('NOT_EDITABLE', edit.target)
     case 'DUPLICATE':
@@ -70,8 +81,9 @@ function withoutSpareMaterials(model: CanonicalBuildingModel): CanonicalBuilding
 }
 
 export function performEdit(model: CanonicalBuildingModel, edit: Edit, serial: number): EditResult {
-  const done = withSerial(serial, () => run(model, edit))
-  if (!done.ok) return done
+  const asked = withSerial(serial, () => run(model, edit))
+  if (!asked.ok) return asked
+  const done = { ...asked, model: sidesTidied(asked.model) }
   // a post joined to what changed is joined to it as it is now, where that can stand
   const met = withSerial(serial, () => screensFollowed(model, reachesFollowed(rejoined(model, done.model))))
   const made = met !== done.model && checked(model, { ...done, model: met }).ok ? { ...done, model: met } : done
@@ -82,8 +94,8 @@ export function performEdit(model: CanonicalBuildingModel, edit: Edit, serial: n
   const sound = checked(model, result)
   if (!sound.ok) return sound
   const had = new Set(allObjectIds(model))
-  const created = allObjectIds(result.model).filter((id) => !had.has(id))
+  const created = allObjectIds(sound.model).filter((id) => !had.has(id))
   const own = edit.type === 'ADD' || edit.type === 'DUPLICATE' ? created : edit.type === 'REMOVE' ? [] : [...(edit.target.startsWith(FACE) ? (faceOf(model, objectOf(edit.target))?.walls ?? []).map((w) => w.id) : [objectOf(edit.target)]), ...created]
-  return { ...result, model: confirmedByOwner(withoutSpareMaterials(result.model), own) }
+  return { ...sound, model: confirmedByOwner(withoutSpareMaterials(sound.model), own) }
 }
 

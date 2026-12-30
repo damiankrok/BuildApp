@@ -48,12 +48,12 @@ class OwnerCheckpointV35410ScenesTest {
     @Test
     fun `each parses into the scene the checkpoint sealed`() {
         val repaired = TestScenes.bundle("marcowki-h-v35411")
-        // v3.54.13: the same meshes, restated under model schema 1.9.0 (only the version and the hashes changed); 1420: partitions built up to the wall they all but touched
-        assertEquals("d28326ea15d29f54", repaired.contentHash.take(16))
+        // v3.54.13: the same meshes, restated under model schema 1.9.0 (only the version and the hashes changed); 1420: partitions built up to the wall they all but touched; 1435: corners that lay on a neighbour's edge are corners of both
+        assertEquals("6a371109793eb549", repaired.contentHash.take(16))
         val h = TestScenes.bundle("marcowki-h-v35410")
         val local = TestScenes.bundle("marcowki-local-v35410")
-        assertEquals("8b1a84fb7ee7aed86588d3be711170c88ef171323d5297eff99b27f392d19413", h.contentHash)
-        assertEquals("f25d7efdb3e39b603561887a6e2d40b6080fed8377fdcfd8b69a65a1509e94f3", local.contentHash)
+        assertEquals("c7a1d65741a0c1b8e44eb826d71b5ee7c99e573bb64e2fe7fc434dd6344df531", h.contentHash)
+        assertEquals("1841cdc30c9b2855e5a5f8605b074dee3e9470db1a3810f38977c3fcf56df9cb", local.contentHash)
         for (b in listOf(h, local)) {
             val kinds = b.scene.meshes.map { it.objectKind }.toSet()
             assertTrue(kinds.toString(), kinds.any { it.contains("room", ignoreCase = true) })

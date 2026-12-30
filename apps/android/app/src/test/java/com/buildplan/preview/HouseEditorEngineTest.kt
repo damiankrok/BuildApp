@@ -108,7 +108,9 @@ class HouseEditorEngineTest {
                     edits++
                     val change = requireNotNull(stage.last)
                     assertTrue("${entry.key}: something is new", change.touched.isNotEmpty() || change.sameMesh.size < stage.scene.renderableObjectIds.size)
-                    assertTrue("${entry.key}: the engine names what the meshes show", change.touched.all { it in done.state.changed || it in done.state.removed })
+                    // the tiles of a roof are laid anew beside a dormer that has changed; the roof itself has not
+                    val relaid = change.presentation.coverByObject.keys.filter { id -> change.scene.objectById(id)?.let { now -> change.from.objectById(id)?.sameSurface(now) } == true }
+                    assertEquals("${entry.key}: the engine names what the meshes show", emptyList<String>(), change.touched.filter { it !in done.state.changed && it !in done.state.removed && it !in relaid })
                     assertTrue(files.standing(entry.key, stage.origin.contentHash) is Standing.Edited)
                     val found = repository.open(entry) as SceneLoadResult.Ok
                     assertEquals(stage.scene.bundle.contentHash, found.scene.bundle.contentHash)

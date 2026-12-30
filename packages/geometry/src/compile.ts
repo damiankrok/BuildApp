@@ -36,6 +36,7 @@ import { compileBalcony, compileBalconyParts, compileChimney, compileRailing, co
 import { compileRoofTriangles, compileRooflightFill, roofBreaksAlong, roofGeometry, type RoofGeometry } from './roof-compiler.js'
 import { compilePlaneRoofAssembly, compileRoofAssembly } from './roof-assembly.js'
 import { compileStair, compileStairBalustrade } from './stair-compiler.js'
+import { finished as coloured } from './side-finishes.js'
 import { compileSurfaceRegion, revealLinings } from './surface-regions.js'
 import { compileLinearSolid } from './linear-solids.js'
 import { compileWall, type TopFunction } from './wall-compiler.js'
@@ -237,7 +238,7 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
   }
   const primaryWallOf = new Map(model.openings.map((o) => [o.id, o.wallId]))
   const regionsByWall = new Map<string, typeof model.surfaceRegions>()
-  for (const r of byId(model.surfaceRegions)) regionsByWall.set(r.hostId, [...(regionsByWall.get(r.hostId) ?? []), r])
+  for (const r of byId(model.surfaceRegions)) if (!r.spread) regionsByWall.set(r.hostId, [...(regionsByWall.get(r.hostId) ?? []), r])
 
   /**
    * The ends of [wall] that lie in the outer face of the wall round the corner and are made of something else there.
@@ -690,15 +691,17 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
     meshes.push({ objectId: a.id, objectKind: 'assembly', part: 'UNKNOWN_ASSEMBLY', solidId: a.id, structural: false, triangles: tris })
   }
 
+  // 1435: colour last, when everything stands
+  const finished = coloured(meshes, model)
   let bounds: Bounds | null = null
   let triangleCount = 0
   const objects = new Set<string>()
-  for (const m of meshes) {
+  for (const m of finished) {
     bounds = boundsOfTriangles(m.triangles, bounds ?? undefined)
     triangleCount += m.triangles.length
     objects.add(m.objectId)
   }
-  return { modelId: model.id, meshes, diagnostics, bounds, stats: { triangleCount, meshCount: meshes.length, objectCount: objects.size } }
+  return { modelId: model.id, meshes: finished, diagnostics, bounds, stats: { triangleCount, meshCount: finished.length, objectCount: objects.size } }
 }
 
 /** Stage R: does a chimney stand through one of these planes (its middle on the plane, its top above it there)? */

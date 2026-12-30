@@ -1,0 +1,304 @@
+/**
+ * A facade as whoever looks at it sees it: whatever lies in one plane and touches — the walls of each storey, the end of a
+ * wall round the corner, a frame's leg, the band under an eave, a balcony's edge — is one surface and is painted as one
+ * (OWNER, 1435: "zamiast jedna płaszczyzna razem jako jedno malowanie to się dzieli na słup i górę"). It is found from the
+ * compiled house, never from a list of kinds that would have to be kept up, and has no object of its own: the paint is the
+ * walls' own material, and a finished side (`sideFinishes`) of what is no wall's face.
+ */
+import { compileBuilding, facing, flushWith, IN_PLANE_M, inZone, PAINTED_PARTS, sidePlane, type CompiledScene, type Side, type SidePlane, type Triangle } from '@buildapp/geometry'
+import { pointInPolygonStrict, type CanonicalBuildingModel, type SurfaceRegion, type Wall } from '@buildapp/model'
+import type { EditResult, Values } from './editor.js'
+import { FACE, faceOf, objectOf } from './faces.js'
+import { withoutPieces } from './lines.js'
+import { lookIn, lookParams, materialOf, materialWith, type Look } from './look.js'
+import type { EditParam, EditSheet, Vec3 } from './protocol.js'
+import { refusal } from './wall-push.js'
+import { wallOf } from './walls.js'
+
+type Model = CanonicalBuildingModel
+type Way = { x: number; z: number }
+
+const scenes = new WeakMap<Model, CompiledScene>()
+/** The house without what is laid piece by piece, compiled once for each model. */
+export function lightScene(model: Model): CompiledScene {
+  const known = scenes.get(model)
+  if (known) return known
+  const made = compileBuilding(withoutPieces(model))
+  scenes.set(model, made)
+  return made
+}
+
+const SIDES: readonly Side[] = ['OUTER', 'INNER', 'START', 'END']
+/** Things this near one another in a plane are one surface. */
+const TOUCH_M = 0.06
+
+type Box = { a0: number; a1: number; b0: number; b1: number }
+export type Piece = { id: string; /** Which side of it, of a wall. */ side: Side | null; area: number; box: Box; /** Square metres seen in each material. */ worn: Map<string | undefined, number> }
+export type Facade = { /** The wall's side its plane is told by. */ wallId: string; side: Side; plane: SidePlane; pieces: Piece[]; box: Box }
+
+const middleOf = (t: Triangle): Vec3 => ({ x: (t.a.x + t.b.x + t.c.x) / 3, y: (t.a.y + t.b.y + t.c.y) / 3, z: (t.a.z + t.b.z + t.c.z) / 3 })
+const areaOf = (t: Triangle): number => {
+  const [ux, uy, uz, vx, vy, vz] = [t.b.x - t.a.x, t.b.y - t.a.y, t.b.z - t.a.z, t.c.x - t.a.x, t.c.y - t.a.y, t.c.z - t.a.z]
+  return Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2
+}
+const joined = (p: Box, q: Box): Box => ({ a0: Math.min(p.a0, q.a0), a1: Math.max(p.a1, q.a1), b0: Math.min(p.b0, q.b0), b1: Math.max(p.b1, q.b1) })
+const touches = (p: Box, q: Box): boolean => Math.min(p.a1, q.a1) - Math.max(p.a0, q.a0) > -TOUCH_M && Math.min(p.b1, q.b1) - Math.max(p.b0, q.b0) > -TOUCH_M
+
+/** Whether a face of [wall] is met by the open air at [p] of it: no floor lies before it and no wall stands there. */
+function outdoors(model: Model, wall: Wall, p: Vec3, way: Way): boolean {
+  const at = { x: p.x + way.x * 0.08, z: p.z + way.z * 0.08 }
+  if (model.slabs.some((s) => s.levelId === wall.levelId && pointInPolygonStrict(at, s.polygon))) return false
+  return !model.walls.some((w) => {
+    if (w.id === wall.id || w.levelId !== wall.levelId) return false
+    const f = sidePlane(model, w.id, 'OUTER')
+    if (!f) return false
+    const [a, s] = [f.at({ ...at, y: p.y }).a, -f.off({ ...at, y: p.y })]
+    return a > 0 && a < Math.hypot(w.end.x - w.start.x, w.end.z - w.start.z) && s > 0 && s < w.thickness
+  })
+}
+
+/** The surface [wallId]'s [side] is part of; null when that side is not seen from outside. */
+export function facadeOf(model: Model, wallId: string, side: Side): Facade | null {
+  const own = wallOf(model, wallId)
+  const plane = sidePlane(model, wallId, side)
+  if (!own || own.kind !== 'EXTERIOR' || !plane) return null
+  const found = new Map<string, Piece & { open: number }>()
+  const regions = new Map(model.surfaceRegions.map((r) => [r.id, r]))
+  const meshes = lightScene(model).meshes
+  // the edge of a covering is the roof's; a band finished as walls are is the facade's
+  const covering = new Set(meshes.filter((m) => m.part === 'ROOF').map((m) => m.materialId))
+  // a frame's front is a thing of its own while it is of its own finish; its edge is the wall's it stands beside
+  const framed = new Set(model.wallPanels.filter((p) => p.role === 'GABLE_FRAME' && p.materialId !== own.materialId && Math.abs((p.end.x - p.start.x) * plane.way.x + (p.end.z - p.start.z) * plane.way.z) < 0.1).map((p) => p.id))
+  for (const m of meshes) {
+    if (!PAINTED_PARTS.has(m.part) || (m.part === 'ROOF_TRIM' && covering.has(m.materialId)) || framed.has(m.objectId)) continue
+    const laid = regions.get(m.objectId)
+    const id = laid?.hostId ?? m.objectId
+    const wall = wallOf(model, id)
+    if (wall && wall.kind !== 'EXTERIOR') continue
+    for (const t of m.triangles) {
+      if (!flushWith(plane, t)) continue
+      const area = areaOf(t)
+      const q = [t.a, t.b, t.c].map(plane.at)
+      const box = { a0: Math.min(...q.map((c) => c.a)), a1: Math.max(...q.map((c) => c.a)), b0: Math.min(...q.map((c) => c.b)), b1: Math.max(...q.map((c) => c.b)) }
+      const open = !wall || outdoors(model, wall, middleOf(t), plane.way) ? area : 0
+      const p = found.get(id) ?? { id, side: wall ? sideOf(model, id, plane.way) : null, area: 0, open: 0, box, worn: new Map() }
+      if (!laid) {
+        p.area += area
+        p.open += open
+      } else {
+        // what a finish covers is not seen in the wall's own material
+        const under = wall?.materialId
+        p.worn.set(under, (p.worn.get(under) ?? 0) - area)
+      }
+      p.box = joined(p.box, box)
+      p.worn.set(m.materialId, (p.worn.get(m.materialId) ?? 0) + area)
+      found.set(id, p)
+    }
+  }
+  const seed = found.get(wallId)
+  if (!seed || seed.open < seed.area * 0.3) return null
+  const pieces: Piece[] = [seed]
+  const left = [...found.values()].filter((p) => p !== seed && p.open >= p.area * 0.3 && p.area > 1e-4)
+  for (let i = 0; i < pieces.length; i++) {
+    for (let k = left.length - 1; k >= 0; k--) if (touches(pieces[i].box, left[k].box)) pieces.push(...left.splice(k, 1))
+  }
+  return { wallId, side, plane, pieces, box: pieces.map((p) => p.box).reduce(joined) }
+}
+
+/** The side of a wall that looks [way]. */
+export function sideOf(model: Model, wallId: string, way: Way): Side | null {
+  return SIDES.find((s) => {
+    const p = sidePlane(model, wallId, s)
+    return p !== null && p.way.x * way.x + p.way.z * way.z > 0.99
+  }) ?? null
+}
+
+/** The facade at a point of the house's outside, told by the biggest wall in it; null where there is none. */
+export function facadeAt(model: Model, at: Vec3): Facade | null {
+  let best: { t: Triangle; id: string; off: number } | null = null
+  const regions = new Map(model.surfaceRegions.map((r) => [r.id, r.hostId]))
+  for (const m of lightScene(model).meshes) {
+    if (!PAINTED_PARTS.has(m.part)) continue
+    for (const t of m.triangles) {
+      const n = facing(t)
+      if (Math.abs(n.y) > 0.05) continue
+      const off = Math.abs((at.x - t.a.x) * n.x + (at.y - t.a.y) * n.y + (at.z - t.a.z) * n.z)
+      if (off > IN_PLANE_M || (best && off >= best.off - 1e-6) || !holds(t, n, at)) continue
+      best = { t, id: regions.get(m.objectId) ?? m.objectId, off }
+    }
+  }
+  if (!best) return null
+  const n = facing(best.t)
+  const way = { x: n.x, z: n.z }
+  // the wall that was hit, else any whose side lies in that plane and whose surface has what was hit in it
+  const near = model.walls.filter((w) => w.kind === 'EXTERIOR').sort((x, y) => Number(y.id === best!.id) - Number(x.id === best!.id))
+  for (const w of near) {
+    const side = sideOf(model, w.id, way)
+    const plane = side && sidePlane(model, w.id, side)
+    if (!plane || Math.abs(plane.off(at)) > IN_PLANE_M * 1.5) continue
+    const f = facadeOf(model, w.id, side)
+    if (f?.pieces.some((p) => p.id === best!.id)) return f
+  }
+  return null
+}
+
+function holds(t: Triangle, n: Vec3, p: Vec3): boolean {
+  const edge = (a: Vec3, b: Vec3): number => {
+    const [ex, ey, ez, px, py, pz] = [b.x - a.x, b.y - a.y, b.z - a.z, p.x - a.x, p.y - a.y, p.z - a.z]
+    const l = Math.hypot(ex, ey, ez) || 1
+    return ((ey * pz - ez * py) * n.x + (ez * px - ex * pz) * n.y + (ex * py - ey * px) * n.z) / l
+  }
+  return edge(t.a, t.b) > -0.02 && edge(t.b, t.c) > -0.02 && edge(t.c, t.a) > -0.02
+}
+
+/** The material most of it is seen in. */
+export function wornBy(f: Facade): string | undefined {
+  const all = new Map<string | undefined, number>()
+  for (const p of f.pieces) for (const [id, area] of p.worn) all.set(id, (all.get(id) ?? 0) + area)
+  return [...all].reduce((a, b) => (b[1] > a[1] ? b : a))[0]
+}
+
+/** A part of a facade the owner made: painting what it lies on leaves it. */
+export const ownZone = (r: SurfaceRegion): boolean => r.spread === true || r.layer !== undefined || /-e\d+/.test(r.id)
+
+/** The owner's zone at [at], the last laid first. */
+export function zoneAt(model: Model, at: Vec3): SurfaceRegion | null {
+  const here = model.surfaceRegions.filter((r) => {
+    const plane = r.spread ? sidePlane(model, r.hostId, r.face) : null
+    return plane !== null && Math.abs(plane.off(at)) < IN_PLANE_M * 1.5 && inZone(r, plane.at(at))
+  })
+  return here.sort((x, y) => (y.layer ?? 0) - (x.layer ?? 0) || (y.id < x.id ? -1 : 1))[0] ?? null
+}
+
+// --- paint ------------------------------------------------------------------------------------------------------------
+
+/** How far a paint goes, told by itself: PLANE:x:z the surface that looks that way, SIDE:x:z all that look that way, ALL. */
+const SCOPE = /^(PLANE|SIDE):(-?[\d.]+):(-?[\d.]+)$|^ALL$/
+export const isScope = (v: unknown): v is string => typeof v === 'string' && SCOPE.test(v)
+const told = (way: Way): string => `${Math.round(way.x * 1000) / 1000 || 0}:${Math.round(way.z * 1000) / 1000 || 0}`
+export const scopesOf = (f: Facade): string[] => [`PLANE:${told(f.plane.way)}`, `SIDE:${told(f.plane.way)}`, 'ALL']
+
+/** One surface in one material: nothing of another is left in its plane but the owner's own zones, and nothing else changes. */
+function surfaced(model: Model, f: Facade, id: string): Model {
+  const faces = new Set(f.pieces.filter((p) => p.side === 'OUTER').map((p) => p.id))
+  const sides = new Map(f.pieces.flatMap((p) => (p.side ? [[p.id, p.side] as const] : [])))
+  const inPlane = new Set(f.pieces.map((p) => p.id))
+  const flush = (s: { wallId: string; side: Side }): boolean => {
+    const p = sidePlane(model, s.wallId, s.side)
+    return p !== null && p.way.x * f.plane.way.x + p.way.z * f.plane.way.z > 0.99 && Math.abs(f.plane.off(p.point({ a: 0, b: 0 }))) < IN_PLANE_M
+  }
+  const gone = new Set(model.surfaceRegions.filter((r) => !ownZone(r) && sides.get(r.hostId) === r.face).map((r) => r.id))
+  const before = lightScene(model)
+  const out: Model = {
+    ...model,
+    walls: model.walls.map((w) => (faces.has(w.id) ? { ...w, materialId: id } : w)),
+    sideFinishes: [
+      ...(model.sideFinishes ?? []).filter((s) => !(inPlane.has(s.hostId) && flush(s.flushWith))),
+      ...f.pieces.filter((p) => p.side !== 'OUTER').map((p) => ({ hostId: p.id, flushWith: p.side ? { wallId: p.id, side: p.side } : { wallId: f.wallId, side: f.side }, materialId: id })),
+    ],
+  }
+  if (gone.size > 0) {
+    const kept = (ids: string[]): string[] => ids.filter((x) => !gone.has(x))
+    out.surfaceRegions = model.surfaceRegions.filter((r) => !gone.has(r.id))
+    out.relationships = model.relationships.filter((x) => !gone.has(x.from) && !gone.has(x.to))
+    out.constraints = model.constraints.map((c) => (c.targetIds.some((x) => gone.has(x)) ? { ...c, targetIds: kept(c.targetIds) } : c)).filter((c) => c.targetIds.length > 0)
+    out.assemblies = model.assemblies.map((a) => (a.kind === 'FACADE' && a.regionIds.some((x) => gone.has(x)) ? { ...a, regionIds: kept(a.regionIds) } : a))
+  }
+  // the other sides of the walls that took the material stay as they were seen
+  const after = lightScene(out)
+  const pins: NonNullable<Model['sideFinishes']> = []
+  for (const w of model.walls) {
+    if (!faces.has(w.id) || w.materialId === id) continue
+    for (const side of SIDES) {
+      const plane = sidePlane(model, w.id, side)
+      if (side === 'OUTER' || !plane) continue
+      const [was, is] = [seenIn(model, before, w, plane), seenIn(model, after, w, plane)]
+      if (was !== undefined && was !== is) pins.push({ hostId: w.id, flushWith: { wallId: w.id, side }, materialId: was })
+    }
+  }
+  const all = [...out.sideFinishes!, ...pins]
+  if (all.length > 0) return { ...out, sideFinishes: all }
+  const { sideFinishes: _, ...rest } = out
+  return rest
+}
+
+/** The material a side of [w] is seen in from outside; undefined where it is not. */
+function seenIn(model: Model, scene: CompiledScene, w: Wall, plane: SidePlane): string | undefined {
+  const sizes = new Map<string, number>()
+  for (const m of scene.meshes) {
+    if (m.objectId !== w.id || m.part !== 'WALL' || m.materialId === undefined) continue
+    for (const t of m.triangles) if (flushWith(plane, t) && outdoors(model, w, middleOf(t), plane.way)) sizes.set(m.materialId, (sizes.get(m.materialId) ?? 0) + areaOf(t))
+  }
+  return sizes.size === 0 ? undefined : [...sizes].reduce((a, b) => (b[1] > a[1] ? b : a))[0]
+}
+
+/** Every surface of the house's outside that looks [way] (any way without it), each once. */
+function facadesTo(model: Model, way: Way | null): Facade[] {
+  const out: Facade[] = []
+  for (const w of model.walls) {
+    if (w.kind !== 'EXTERIOR') continue
+    for (const side of SIDES) {
+      const plane = sidePlane(model, w.id, side)
+      if (!plane || (way && plane.way.x * way.x + plane.way.z * way.z < 0.99) || out.some((f) => f.pieces.some((p) => p.id === w.id && p.side === side))) continue
+      const f = facadeOf(model, w.id, side)
+      if (f) out.push(f)
+    }
+  }
+  return out
+}
+
+const wallHeld = (model: Model, target: string): Wall | undefined => {
+  const w = wallOf(model, objectOf(target))
+  return w?.kind === 'EXTERIOR' ? w : undefined
+}
+
+/** A SET whose `scope` is one of [scopesOf]: the paint first of all; every other number of it is the object's own editor's. */
+export function paintedAcross(model: Model, target: string, values: Values): EditResult {
+  const look = lookIn(values)
+  const w = wallHeld(model, target)
+  if (look === 'BAD' || !isScope(values.scope)) return refusal('OUT_OF_RANGE', target)
+  if (!w) return refusal('NOT_EDITABLE', target)
+  const [, kind = 'ALL', x, z] = SCOPE.exec(values.scope)!
+  const way = kind === 'ALL' ? null : { x: Number(x), z: Number(z) }
+  const side = way ? sideOf(model, w.id, way) : 'OUTER'
+  const own = side && facadeOf(model, w.id, side)
+  if (!own) return refusal('NOT_EDITABLE', target)
+  const worn = materialOf(model, wornBy(own))
+  const whole: Look = look ?? { ...(worn ? { colour: worn.color } : {}), ...(worn?.finishClass ? { finish: worn.finishClass } : {}) }
+  const made = materialWith(model, worn?.id, whole)
+  let m = made.model
+  if (kind === 'PLANE') m = surfaced(m, own, made.id)
+  else for (const f of facadesTo(m, way)) m = surfaced(m, facadeOf(m, f.wallId, f.side) ?? f, made.id)
+  return { ok: true, model: m }
+}
+
+/** The model without finished sides of what is no longer there, or without those of [painted], a wall or a balcony with a new look of its own. */
+export function sidesTidied(model: Model, painted?: string): Model {
+  if (!model.sideFinishes) return model
+  const ids = new Set([...model.walls, ...model.wallPanels, ...model.roofs, ...model.roofPlanes, ...model.roofEdges, ...model.balconies].map((o) => o.id))
+  const walls = new Set(model.walls.map((w) => w.id))
+  const kept = model.sideFinishes.filter((s) => ids.has(s.hostId) && walls.has(s.flushWith.wallId) && !(s.hostId === painted && (walls.has(painted) || model.balconies.some((b) => b.id === painted))))
+  if (kept.length === model.sideFinishes.length) return model
+  if (kept.length > 0) return { ...model, sideFinishes: kept }
+  const { sideFinishes: _, ...rest } = model
+  return rest
+}
+
+/** The sheet of a wall or a side of the house, with the look of the surface it is part of and how far the paint may go. */
+export function withFacade(model: Model, sheet: EditSheet, f: Facade | null): EditSheet {
+  if (!f || !wallHeld(model, sheet.target)) return sheet
+  const look = lookParams(model, wornBy(f), 'WALL')
+  const options = scopesOf(f)
+  return {
+    ...sheet,
+    actions: [...sheet.actions, { code: 'PART' }],
+    params: [...sheet.params.filter((p) => !['colour', 'finish', 'scope'].includes(p.key)), ...look, { key: 'scope', group: 'LOOK', type: 'CHOICE', value: options[0], options } as EditParam],
+  }
+}
+
+/** What a finger that paints means by a point of the house: the side of the house there, or a zone on it; null: the thing itself. */
+export function paintTarget(model: Model, at: Vec3): { target: string; facade: Facade } | null {
+  const f = facadeAt(model, at)
+  if (!f) return null
+  return { target: f.side === 'OUTER' && faceOf(model, f.wallId) ? FACE + f.wallId : f.wallId, facade: f }
+}

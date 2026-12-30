@@ -193,7 +193,7 @@ private fun HouseWorkspaceContent(
         onLimitedSeen = { key -> limitedSeen = (limitedSeen.split('\n').filter { it.isNotEmpty() } + key).distinct().joinToString("\n") },
         costs = costs,
         costsShown = costsShown,
-        costsOverlay = costListOpen || care.open || costs.draft != null || costCard.alive,
+        costsOverlay = costListOpen || care.open || care.alive || costs.draft != null || costCard.alive,
         onOpenCostList = ::openCosts,
         houseAsked = houseAsked,
         onHouseShown = { houseAsked = null },
@@ -227,8 +227,11 @@ private fun HouseWorkspaceContent(
         if (costsShown) {
             if (costListOpen) CostBoardSheet(costs, onAdd = { costs.startNew(it) }, onEdit = { costs.startEdit(it) }, onRepeat = { costs.startRepeat(it) },
                 onHouse = { costListOpen = false; houseAsked = it }, onDismiss = { costListOpen = false }, title = model.scene?.title.orEmpty())
-            if (care.open) CareSheet(care, costs.book.takeUnless { costs.sampled }, onBill = { costs.startEdit(it) }, onDismiss = { care.open = false })
-            CostCardHost(costs, costCard, overHouse = !costListOpen && !care.open)
+            val things = model.scene?.objects
+            CareCardHost(care, costs.book.takeUnless { costs.sampled }, overHouse = !costListOpen,
+                about = care.about?.let { id -> things?.firstOrNull { it.id == id } }?.let { careAbout(it) },
+                nameOf = { id -> things?.firstOrNull { it.id == id }?.let { elementTitle(it) } }, onBill = { costs.startEdit(it) })
+            CostCardHost(costs, costCard, overHouse = !costListOpen && !care.alive)
             val said = LocalTouchSound.current
             LaunchedEffect(costs.notice) { if (costs.notice == CostNotice.SAVED) { said(Touch.SAVED); costs.consumeNotice(CostNotice.SAVED) } }
             if (costs.notice == CostNotice.SAVE_FAILED && costs.draft == null && !costCard.alive) CostTroubleBar(
@@ -303,6 +306,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
     var stop by rememberSaveable(scene.key) { mutableStateOf(ShelfStop.COSTS) }
     val stages = stop == ShelfStop.STAGES
     fun foldShelf() { if (stop.open) stop = ShelfStop.COSTS }
+    val care: CareViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
     // v3.56.0: the room being named, by id
     var renamingRoom by rememberSaveable { mutableStateOf<String?>(null) }
     renamingRoom?.let { id ->
@@ -882,6 +886,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
                     context.onAddCost(CostPreset(room ?: com.buildplan.preview.costs.CostTarget.WholeHouse, stageKey = if (room != null) null else progress.session?.stageOf(o.id)?.key), from)
                 })
             },
+            care = { o -> if (context.costsShown && !context.costs.readOnly && !context.costs.sampled) ElementCare(care, careAbout(o), context.costs.book) },
         )
         if (housePhotos != null) PhotoHost(model, housePhotos, noticeInset = shelfHeight + Space.s)
 
@@ -1283,7 +1288,7 @@ private fun MoreMenu(model: PreviewViewModel, onClimate: (() -> Unit)?) {
                 text = { Text(stringResource(R.string.care_title), style = MaterialTheme.typography.bodyLarge) },
                 leadingIcon = { Icon(CostIcons.calendar, null, modifier = Modifier.size(Sizes.icon)) },
                 colors = colors,
-                onClick = { expanded = false; care.open = true },
+                onClick = { expanded = false; care.open() },
             )
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.data_title), style = MaterialTheme.typography.bodyLarge) },

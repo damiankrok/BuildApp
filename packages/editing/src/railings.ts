@@ -106,6 +106,23 @@ function runOn(r: Railing, by: Record<End, number>): Railing {
   return { ...r, start: line[0], end: line[line.length - 1], path: line.length > 2 ? line : undefined }
 }
 
+/** The two ways a straight railing goes as it is: along its line, and square to it over the floor it guards. */
+function waysOf(m: Model, r: Railing): Array<{ key: 'slide' | 'across'; along: Vec2; lo: number; hi: number }> {
+  const line = lineOf(r)
+  if (line.length !== 2) return []
+  const u = endOf(r, 'end').out
+  const n = { x: -u.z, z: u.x }
+  const host = r.hostId ? floorOf(m, r.hostId) : null
+  const y = elevationOf(m, r.levelId) + r.baseOffset + Math.min(0.3, r.height / 2)
+  const points = Array.from({ length: 9 }, (_, i) => add2(line[0], sub2(line[1], line[0]), 0.02 + (0.96 * i) / 8))
+  const free = (by: number): boolean => points.every((p) => { const q = add2(p, n, by); return !solidAt(m, q, y) && !panelAt(m, q, y) && (!host || pointInPolygonStrict(q, host.outline)) })
+  const reach = (way: 1 | -1): number => { let by = 0; while (by < FREE_M && free(way * (by + 0.05))) by += 0.05; return r6(way * by) }
+  return [
+    { key: 'slide' as const, along: u, lo: -roomAt(m, r, 'start').by, hi: roomAt(m, r, 'end').by },
+    { key: 'across' as const, along: n, lo: reach(-1), hi: reach(1) },
+  ].filter((w) => w.hi - w.lo > 0.02)
+}
+
 /** The straight piece whose length is said, and the end that goes when it is changed: null where it lies between two others. */
 function saidOf(m: Model, r: Railing): { length: number; end: End } | null {
   const line = lineOf(r)
@@ -126,6 +143,8 @@ export const RAILING_EDITOR = editorOf({
     const longest = line.slice(1).map((b, i) => ({ a: line[i], b })).sort((p, q) => len2(sub2(q.b, q.a)) - len2(sub2(p.b, p.a)))[0]
     const said = saidOf(m, r)
     const ends = (['start', 'end'] as const).map((end) => ({ end, param: end === 'end' ? 'offsetEnd' : 'offsetStart', ...endOf(r, end), room: roomAt(m, r, end) }))
+    const ways = waysOf(m, r)
+    const middle = at3(add2(longest.a, sub2(longest.b, longest.a), 0.5), y - r.height / 2)
     const roomOf = (end: End) => ends.find((e) => e.end === end)!.room
     const snapTo = (room: { by: number; to: string | null }, from: number): Snap[] => (room.to ? [{ value: r6(from + room.by), code: room.to === r.hostId ? 'SLAB_EDGE' : 'WALL_FACE', target: room.to }] : [])
     return {
@@ -136,11 +155,13 @@ export const RAILING_EDITOR = editorOf({
         { key: 'spacing', group: 'SHAPE', type: 'LENGTH', value: r.postSpacing, lo: Math.min(r.postSpacing, 0.5), hi: Math.max(r.postSpacing, 3), steady: true },
         ...(said ? [{ key: 'length', group: 'SIZE' as const, type: 'LENGTH' as const, value: said.length, lo: Math.min(said.length, 0.4), hi: said.length + roomOf(said.end).by, snaps: snapTo(roomOf(said.end), said.length) }] : []),
         ...ends.map((e) => ({ key: e.param, group: 'SIZE' as const, type: 'LENGTH' as const, value: 0, lo: Math.min(0, (line.length > 2 ? LEAST : 0.4) - e.piece), hi: e.room.by, snaps: snapTo(e.room, 0) })),
+        ...ways.map((w) => ({ key: w.key, group: 'PLACE' as const, type: 'LENGTH' as const, value: 0, lo: w.lo, hi: w.hi })),
       ],
       others: [{ key: 'railing', group: 'SHAPE', type: 'CHOICE', value: r.infill, options: [...INFILLS].filter((x) => x !== 'NONE' || r.infill === 'NONE') }, ...lookParams(m, r.materialId)],
       handles: [
         { key: 'top', shape: 'TOP', at: at3(add2(longest.a, sub2(longest.b, longest.a), 0.5), y), axes: [{ param: 'height', axis: { x: 0, y: 1, z: 0 } }] },
         ...ends.map((e) => ({ key: e.end, shape: 'SIDE' as const, at: at3(e.at, y - r.height / 2), axes: [{ param: e.param, axis: at3(e.out, 0), lines: { edges: [at3(e.at, y)] } }] })),
+        ...(ways.length > 0 ? [{ key: 'move', shape: 'MOVE' as const, at: middle, axes: ways.map((w) => ({ param: w.key, axis: at3(w.along, 0), lines: { edges: ends.map((e) => at3(e.at, y)) } })) }] : []),
       ],
       actions: ['REMOVE'],
     }
@@ -158,6 +179,12 @@ export const RAILING_EDITOR = editorOf({
       // it guards that floor's edge: it runs on neither past it nor through a wall
       if ((['start', 'end'] as const).some((e) => by[e] > 0 && by[e] > roomAt(m, r, e).by + 0.01)) return refuse('OUTSIDE_HOST', id)
       next = runOn(next, by)
+    }
+    for (const w of waysOf(m, next)) {
+      const go = num(values, w.key, 0)
+      if (go === 0) continue
+      if (go < w.lo - 0.01 || go > w.hi + 0.01) return refuse('OUTSIDE_HOST', id)
+      next = { ...next, start: add2(next.start, w.along, go), end: add2(next.end, w.along, go) }
     }
     let out = m
     if (typeof values.railing === 'string') {

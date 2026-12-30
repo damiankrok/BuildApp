@@ -29,6 +29,19 @@ internal class WallBricks private constructor(val walls: List<Wall>, /** The ope
     val count get() = walls.sumOf { it.count }
     val byId: Map<String, Wall> = walls.associateBy { it.id }
 
+    fun keep(out: KeptBytes.Out) = out.run {
+        list(walls) { w ->
+            text(w.id)
+            w.frame.let { f ->
+                text(f.id)
+                for (v in doubleArrayOf(f.originX, f.originZ, f.dirX, f.dirZ, f.length, f.thickness, f.base, f.top)) double(v)
+                flag(f.exterior); list(f.openings) { double(it.from); double(it.to); double(it.sill); double(it.head) }
+            }
+            float(w.first); float(w.end); int(w.count); box(w.bounds); int(w.vertexCount); int(w.indexCount); buffer(w.vertices); buffer(w.indices)
+        }
+        list(openings.entries) { (id, own) -> text(id); list(own, ::text) }
+    }
+
     /** Everything whose own surfaces wait while the walls [laying] are being laid. */
     fun hidden(laying: Set<String>): Set<String> = laying.flatMapTo(HashSet()) { openings[it].orEmpty() + it }
 
@@ -72,6 +85,16 @@ internal class WallBricks private constructor(val walls: List<Wall>, /** The ope
         private const val LEAST = 0.02
 
         val NONE = WallBricks(emptyList(), emptyMap())
+
+        fun kept(from: KeptBytes.In): WallBricks = from.run {
+            val walls = list {
+                val id = text(); val named = text(); val m = DoubleArray(8) { double() }; val exterior = flag()
+                val openings = list { val a = double(); val b = double(); val c = double(); WallFrame.Opening(a, b, c, double()) }
+                val first = float(); val end = float(); val count = int(); val box = box(); val vertices = int(); val indices = int(); val v = buffer()
+                Wall(id, WallFrame(named, m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], exterior, openings), first, end, count, box, vertices, indices, v, buffer())
+            }
+            WallBricks(walls, list { val id = text(); id to list(::text) }.toMap())
+        }
 
         fun of(scene: ModelScene, plan: StagePlan): WallBricks {
             val laid = scene.objects.mapNotNull { o ->

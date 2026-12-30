@@ -125,10 +125,20 @@ internal object EditDrawings {
         "scope.THIS" to EditDrawing("M8 16H19V31H8Z", "$HOUSE M19 16V31", "M8 16H19V31H8Z"),
         "scope.FACADE" to EditDrawing("M8 16H29V31H8Z", HOUSE, "M8 16H29V31H8Z"),
         "scope.HOUSE" to EditDrawing("M8 16H29V31H8ZM29 16H42V31H29", HOUSE, "M8 16H42V31H8Z"),
+        "scope.PLANE" to EditDrawing("M8 16H19V31H8Z", "$HOUSE M19 16V31", "M8 16H19V31H8Z"),
+        "scope.SIDE" to EditDrawing("M8 16H29V31H8Z", HOUSE, "M8 16H29V31H8Z"),
+        "scope.ALL" to EditDrawing("M8 16H29V31H8ZM29 16H42V31H29", HOUSE, "M8 16H42V31H8Z"),
+        "zoneShape.RECT" to EditDrawing("M14 11H34V25H14Z", "M6 5H42V31H6Z", "M14 11H34V25H14Z"),
+        "zoneShape.BAND" to EditDrawing("M6 20H42V31H6Z", "M6 5H42V31H6Z", "M6 20H42V31H6Z"),
+        "zoneShape.COLUMN" to EditDrawing("M18 5H30V31H18Z", "M6 5H42V31H6Z", "M18 5H30V31H18Z"),
+        "zoneShape.ARCH" to EditDrawing("M15 31V17C15 11 19 8.5 24 8.5S33 11 33 17V31Z", "M6 5H42V31H6Z", "M15 31V17C15 11 19 8.5 24 8.5S33 11 33 17V31Z"),
+        "zoneShape.TRIANGLE" to EditDrawing("M12 27L24 9L36 27Z", "M6 5H42V31H6Z", "M12 27L24 9L36 27Z"),
+        "zoneShape.SLANT" to EditDrawing("M12 27V20L36 9V27Z", "M6 5H42V31H6Z", "M12 27V20L36 9V27Z"),
+        "zoneShape.OVAL" to EditDrawing("M24 9C31 9 36 13 36 18S31 27 24 27S12 23 12 18S17 9 24 9Z", "M6 5H42V31H6Z", "M24 9C31 9 36 13 36 18S31 27 24 27S12 23 12 18S17 9 24 9Z"),
     ) }
 
     fun addition(code: String): EditDrawing? = additions[code]
-    fun option(param: String, code: String): EditDrawing? = options["$param.$code"]
+    fun option(param: String, code: String): EditDrawing? = options["$param.${code.substringBefore(':')}"]
     val drawnAdditions: Set<String> get() = additions.keys
     val drawnOptions: Set<String> get() = options.keys
 }
@@ -217,6 +227,8 @@ internal object EditIcons {
     val redo: ImageVector by lazy { ShellIcons.outline("EditRedo") { moveTo(15.5f, 5f); lineTo(19.5f, 9f); lineTo(15.5f, 13f); moveTo(19.5f, 9f); lineTo(10f, 9f); curveTo(6.7f, 9f, 4.5f, 11.2f, 4.5f, 14f); curveTo(4.5f, 16.8f, 6.7f, 19f, 10f, 19f); lineTo(15f, 19f) } }
     val plus: ImageVector by lazy { ShellIcons.outline("EditPlus") { moveTo(12f, 5f); lineTo(12f, 19f); moveTo(5f, 12f); lineTo(19f, 12f) } }
     val minus: ImageVector by lazy { ShellIcons.outline("EditMinus") { moveTo(5f, 12f); lineTo(19f, 12f) } }
+    /** A wall and a part of it set off. */
+    val part: ImageVector by lazy { ShellIcons.outline("EditPart") { moveTo(3.5f, 5f); lineTo(20.5f, 5f); lineTo(20.5f, 19f); lineTo(3.5f, 19f); close(); moveTo(8.5f, 19f); lineTo(8.5f, 12.5f); curveTo(8.5f, 8f, 15.5f, 8f, 15.5f, 12.5f); lineTo(15.5f, 19f) } }
     /** Two pieces of a wall and the cut between them. */
     val split: ImageVector by lazy { ShellIcons.outline("EditSplit") { moveTo(3.5f, 8f); lineTo(9f, 8f); lineTo(9f, 16f); lineTo(3.5f, 16f); moveTo(20.5f, 8f); lineTo(15f, 8f); lineTo(15f, 16f); lineTo(20.5f, 16f); moveTo(12f, 3.5f); lineTo(12f, 6.5f); moveTo(12f, 10.5f); lineTo(12f, 13.5f); moveTo(12f, 17.5f); lineTo(12f, 20.5f) } }
     val mirror: ImageVector by lazy { ShellIcons.outline("EditMirror") { moveTo(9f, 6f); lineTo(9f, 18f); lineTo(3f, 18f); close(); moveTo(15f, 6f); lineTo(15f, 18f); lineTo(21f, 18f); close(); moveTo(12f, 3.5f); lineTo(12f, 20.5f) } }

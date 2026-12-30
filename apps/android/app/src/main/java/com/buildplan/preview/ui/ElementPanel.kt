@@ -188,6 +188,8 @@ internal fun ElementPanelHost(
     onRename: (SceneObject) -> Unit,
     /** Writing down what an element cost, the card growing out of the place asked from; null where costs are not kept. */
     addCost: (SceneObject) -> ((Rect) -> Unit)?,
+    /** Its warranties and inspections; nothing where they are not kept. */
+    care: @Composable (SceneObject) -> Unit,
 ) {
     val motion = LocalMotionPolicy.current
     val density = LocalDensity.current
@@ -312,6 +314,7 @@ internal fun ElementPanelHost(
                         onCosts = costsOf(p.element),
                         onRename = { onRename(p.element) },
                         onAddCost = addCost(p.element),
+                        care = care,
                         storey = storeyOf(scene, p.element)?.let { storeyText(it) },
                     )
                 }
@@ -324,7 +327,7 @@ internal fun ElementPanelHost(
 @Composable
 private fun ElementWordsOf(
     page: ElementPage, model: PreviewViewModel, standing: ElementStanding, compact: Boolean, storey: String?,
-    onClose: () -> Unit, onFrame: () -> Unit, onCosts: (() -> Unit)?, onRename: () -> Unit, onAddCost: ((Rect) -> Unit)?,
+    onClose: () -> Unit, onFrame: () -> Unit, onCosts: (() -> Unit)?, onRename: () -> Unit, onAddCost: ((Rect) -> Unit)?, care: @Composable (SceneObject) -> Unit,
 ) {
     val o = page.element
     val m = page.measures
@@ -362,9 +365,11 @@ private fun ElementWordsOf(
                 }
             }
             QuietLine(o, standing)
+            care(o)
             Column {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                     if (standing.visibleNow) GlassAction(stringResource(R.string.house_edit_element)) { model.beginHouseEdit(o.id) }
+                    if (standing.visibleNow && com.buildplan.preview.ui.edit.EditPick.isOutside(o)) GlassAction(stringResource(R.string.house_edit_part_action)) { model.beginHouseEdit(o.id, part = true) }
                     if (standing.visibleNow) GlassAction(stringResource(R.string.inspector_frame), onClick = onFrame)
                     if (model.viewer.isIsolating) GlassAction(stringResource(R.string.layer_show_all)) { model.showAll() }
                     else if (standing.visibleNow) GlassAction(stringResource(R.string.element_isolate)) { model.isolateSelected() }

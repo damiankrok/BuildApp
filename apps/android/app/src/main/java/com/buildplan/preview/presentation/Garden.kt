@@ -196,7 +196,7 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
         // Over the drive and the path, but not through the gate, nor up to the doors they lead to.
         fun crossed(x: Double, z: Double): Boolean {
             if (!spec.inside(x - scenery.centreX, z - scenery.centreZ, 0.6)) return false
-            fun on(way: PathAxis?, wide: Double) = way != null && way.distanceTo(x, z) < wide && (x - way.startX) * way.dirX + (z - way.startZ) * way.dirZ > 0.7
+            fun on(way: PathAxis?, wide: Double) = way != null && way.distanceTo(x, z) < wide && way.locate(x, z) { along, _ -> along > 0.7 }
             return on(drive, half + 0.3) || on(path, 0.9)
         }
         scenery.mower?.route = MowerRoute.of(map, scenery, plants, posts, (b.min.x + b.max.x) / 2, (b.min.z + b.max.z) / 2,
@@ -214,14 +214,14 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
         /** The pavers are laid from the house to the gate in this time, milliseconds. */
         private const val LAY_MS = 540
         private const val WICKET_TURN = 96.0 * PI / 180
-        fun build(scene: ModelScene, spec: Plot, base: Scenery? = Scenery.of(scene, spec), saved: PlantBed? = null): Garden? {
+        fun build(scene: ModelScene, spec: Plot, base: Scenery? = Scenery.of(scene, spec), saved: PlantBed? = null, kept: KeptHouse.Parts? = null): Garden? {
             val result = Garden(spec, base ?: return null, ExteriorLighting.of(scene, base))
             // What a building site makes of the plot asks for nothing of the garden but the way it lies.
-            result.siteMade = aside { BuildSite.of(scene, spec, base) }
+            result.siteMade = aside { kept?.site ?: BuildSite.of(scene, spec, base) }
             result.layout(scene)
             result.bend(base.terrain)
             // It reads only what stands by now: done beside the rest.
-            val land = aside { GroundMap(scene, spec, base, result.posts, result.swing).let { it to Turf.fringe(it, base.groundY, base.terrain) } }
+            val land = aside { GroundMap(scene, spec, base, result.posts, result.swing, kept?.land).let { it to (kept?.fringe ?: Turf.fringe(it, base.groundY, base.terrain)) } }
             result.ground = PlantGround(scene, result)
             // What the owner planted, and what the automatic planting has left under a house that has grown, finds its place.
             (saved ?: base.planting.takeIf { scene.site != scene.bounds })?.let { result.plant(result.ground.settle(it)); result.relight(scene) }

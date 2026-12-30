@@ -496,7 +496,7 @@ export function refitRegions(before: Model, draft: Model): Model {
   for (const r of draft.surfaceRegions) {
     const w = draft.walls.find((x) => x.id === r.hostId)
     const o = w ? old.get(w.id) : undefined
-    if (!w || !o || r.face === 'START' || r.face === 'END') continue
+    if (!w || !o || r.spread || r.face === 'START' || r.face === 'END') continue
     const [top0, t1] = [was.topOf(o), is.topOf(w)]
     // the same place along the wall as it stood: its start may have moved, and its ends are its ends
     const back = dot2(sub2(w.start, o.start), unit2(sub2(o.end, o.start)))

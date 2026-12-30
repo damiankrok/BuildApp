@@ -1,7 +1,7 @@
 /** The walls of the house and its partitions: moved, stretched, split, thickened, finished, taken away. */
 import { gapAhead, wallAhead } from '@buildapp/geometry'
-import { resolveWallTopology, polygonSignedArea, type CanonicalBuildingModel, type SurfaceRegion, type Vec2, type Wall, type WallEnd } from '@buildapp/model'
-import { checked, reach, wallTops } from './check.js'
+import { resolveWallTopology, polygonSignedArea, type CanonicalBuildingModel, type SideFinish, type SurfaceRegion, type Vec2, type Wall, type WallEnd } from '@buildapp/model'
+import { checked, reach, stepsTo, wallTops } from './check.js'
 import type { EditResult, KindEditor } from './editor.js'
 import { editSerial, freshId } from './ids.js'
 import { levelHeight, setLevelHeight } from './levels.js'
@@ -61,6 +61,34 @@ export function lengthened(model: CanonicalBuildingModel, wallId: string, end: W
   if (w.kind === 'EXTERIOR' && !isOpen(model, w, end)) return refusal('HOLDS_OTHERS', w.id)
   if (lengthOf(w) + by < SHORTEST_WALL_M - 1e-9) return refusal('TOO_SMALL', w.id)
   return { ok: true, model: touching(endMoved(model, w, end, by), (m) => (by > 0 ? gapAhead(m, wallOf(m, wallId) as Wall, end, JOIN_M) : null), (gap) => endMoved(model, w, end, by + gap)) }
+}
+
+/** A wall [by] metres along its own line, as long as it is, with what is in it: the walls it ends at go with it. */
+function slid(model: CanonicalBuildingModel, id: string, by: number): EditResult {
+  const ahead: WallEnd = by > 0 ? 'END' : 'START'
+  const w = wallOf(model, id)
+  if (!w) return refusal('UNKNOWN_TARGET', id)
+  const own = new Set(movingWalls(model, w).map((x) => x.id))
+  const first = lengthened(model, id, ahead, Math.abs(by))
+  if (!first.ok) return first
+  const carried = { ...first.model, openings: first.model.openings.map((o) => (own.has(o.wallId) ? { ...o, offset: tidy(o.offset + by) } : o)) }
+  const second = lengthened(carried, id, ahead === 'END' ? 'START' : 'END', -Math.abs(by))
+  return second.ok ? { ...second, notices: [...(first.notices ?? []), ...(second.notices ?? [])] } : second
+}
+
+const glides = new WeakMap<CanonicalBuildingModel, Map<string, Range>>()
+
+/** How far a wall goes along its own line: as far as both its ends can, with all that is in it and beside it in its place. */
+function glideOf(model: CanonicalBuildingModel, w: Wall, limits: Limits): Range {
+  let own = glides.get(model)
+  if (!own) glides.set(model, (own = new Map()))
+  const was = own.get(w.id)
+  if (was) return was
+  const holds = (v: number): boolean => checked(model, slid(model, w.id, v)).ok
+  const go = (to: number): number => tidy(Math.sign(to) * stepsTo(holds, to, STEP_M) * STEP_M) || 0
+  const range = { min: go(Math.min(0, Math.max(limits.end.min, -limits.start.max))), max: go(Math.max(0, Math.min(limits.end.max, -limits.start.min))) }
+  own.set(w.id, range)
+  return range
 }
 
 /** A wall carried this close to another is meant to stand against it. */
@@ -425,6 +453,8 @@ export const WALLS: KindEditor = {
     const turn = turns(model, w) ? angleOf(model, w) : null
     const skew = cornersOf(model, w)
     const lies = tidy(Math.round(offSquare(model, w) * 10) / 10)
+    // along its own line, as far as both its ends can go
+    const glide = glideOf(model, w, limits)
     const params: EditParam[] = [
       lengthParam('length', 'SIZE', L, { min: L + given.min, max: L + given.max }, 0.01, [on(0, breast), on(L, breast)]),
       ...(limits.height ? [lengthParam('height', 'SIZE', heightOf(model, w, top), limits.height, 0.01, [on(L / 2, 0), on(L / 2, heightOf(model, w, top))])] : []),
@@ -433,6 +463,7 @@ export const WALLS: KindEditor = {
       lengthParam('push', 'PLACE', 0, limits.push, STEP_M),
       lengthParam('offsetStart', 'PLACE', 0, limits.start, STEP_M),
       lengthParam('offsetEnd', 'PLACE', 0, limits.end, STEP_M),
+      ...(glide.max - glide.min > 1e-9 ? [lengthParam('slide', 'PLACE', 0, glide, STEP_M)] : []),
       ...(turn === null ? [] : [{ key: 'rotation', group: 'PLACE', type: 'ANGLE', value: turn, min: -90, max: 90, step: 5 } as EditParam]),
       ...(skew.turn ? [{ key: 'rotation', group: 'PLACE', type: 'ANGLE', value: lies, min: tidy(lies + skew.turn.min), max: tidy(lies + skew.turn.max), step: 1 } as EditParam] : []),
       ...skew.corners.flatMap((c) => [...(c.out.min < c.out.max ? [lengthParam(`${c.key}Out`, 'SHAPE', 0, c.out, STEP_M)] : []), ...(c.along.min < c.along.max ? [lengthParam(`${c.key}Along`, 'SHAPE', 0, c.along, STEP_M)] : [])]),
@@ -462,7 +493,7 @@ export const WALLS: KindEditor = {
     // a storey's height takes everything over it along: only a wall of its own height has something to be level with
     const levelled = high && !(w.kind === 'EXTERIOR' && carries(model, w)) ? guided(guidesFor(model, { ...about, axis: up, value: heightOf(model, w, top), ...high, edges: [on(L / 2, heightOf(model, w, top), middle)], skip: own })) : {}
     const handles: EditHandle[] = [
-      { key: 'push', shape: w.kind === 'INTERIOR' ? 'MOVE' : 'SIDE', at: on(L / 2, half, middle), axes: [push] },
+      { key: 'push', shape: 'MOVE', at: on(L / 2, half, middle), axes: [push, ...(glide.max - glide.min > 1e-9 ? [{ param: 'slide', axis: axis(line.u), perMetre: 1, ...glide, step: STEP_M }] : [])] },
       { key: 'start', shape: 'SIDE', at: on(0, half, middle), axes: [start] },
       { key: 'end', shape: 'SIDE', at: on(L, half, middle), axes: [end] },
       ...(limits.height ? [{ key: 'top', shape: 'TOP', at: on(L / 2, visible, middle), axes: [{ param: 'height', axis: up, perMetre: 1, ...high, step: STEP_M, ...levelled }] } as EditHandle] : []),
@@ -525,7 +556,7 @@ export const WALLS: KindEditor = {
       const bad = step(cornerMoved(m, now(), end, { out: out ?? 0, along: along ?? 0 }))
       if (bad) return bad
     }
-    for (const key of ['thickness', 'height', 'push', 'offsetStart', 'offsetEnd', 'length'] as const) {
+    for (const key of ['thickness', 'height', 'push', 'slide', 'offsetStart', 'offsetEnd', 'length'] as const) {
       if (!(key in values)) continue
       const v = values[key]
       if (typeof v !== 'number') return refusal('OUT_OF_RANGE', id)
@@ -539,6 +570,8 @@ export const WALLS: KindEditor = {
             ? heightSet(m, w, v)
             : key === 'push'
               ? pushedUp(m, id, v)
+              : key === 'slide'
+                ? Math.abs(v) < 1e-9 ? { ok: true, model: m } : slid(m, id, v)
               : key === 'offsetStart'
                 ? lengthened(m, id, 'START', v)
                 : key === 'offsetEnd'
@@ -589,7 +622,7 @@ function heightSet(model: CanonicalBuildingModel, w: Wall, v: number): EditResul
   const full = w.topProfile && v > r.max - 0.005 ? Math.max(v, level?.height ?? v) : v
   const h = tidy(full)
   const surfaceRegions = model.surfaceRegions.map((x) => {
-    if (x.hostId !== w.id) return x
+    if (x.hostId !== w.id || x.spread) return x
     const b = (q: number): number => (q > w.height - 0.02 ? h : Math.min(q, h))
     const outline = x.outline?.map((q) => ({ a: q.a, b: tidy(b(q.b)) }))
     return outline ? { ...x, outline, rect: boxOf(outline) } : { ...x, rect: { ...x.rect, b1: tidy(b(x.rect.b1)) } }
@@ -860,6 +893,7 @@ function cutInTwo(model: CanonicalBuildingModel, w: Wall, cut: number, tag: stri
       return { ...o, ...place({ wallId: o.wallId, offset: o.offset }), ...(o.leaves ? { leaves: o.leaves.map(place) } : {}) }
     }),
     surfaceRegions: m.surfaceRegions.flatMap((r) => (r.hostId === w.id ? regionCut(m, r, cut, firstId, secondId, L) : [r])),
+    ...(m.sideFinishes ? { sideFinishes: m.sideFinishes.flatMap((s) => sideCut(s, w.id, firstId, secondId)) } : {}),
     linearSolids: m.linearSolids.map((s) => (s.hostId === w.id ? { ...s, hostId: alongOf(line, { x: (s.start.x + s.end.x) / 2, z: (s.start.z + s.end.z) / 2 }) < cut ? firstId : secondId } : s)),
     wallPanels: m.wallPanels.map((s) => (s.hostId === w.id ? { ...s, hostId: alongOf(line, { x: (s.start.x + s.end.x) / 2, z: (s.start.z + s.end.z) / 2 }) < cut ? firstId : secondId } : s)),
     terraces: m.terraces.map((t) => (t.hostWallIds?.includes(w.id) ? { ...t, hostWallIds: [...t.hostWallIds, other] } : t)),
@@ -870,10 +904,23 @@ function cutInTwo(model: CanonicalBuildingModel, w: Wall, cut: number, tag: stri
   return { model: m, first: firstId, second: secondId }
 }
 
+/** The start of a wall cut in two is the first part's, its end the second's; along its faces both parts have what it had. */
+function sideCut(s: SideFinish, was: string, firstId: string, secondId: string): SideFinish[] {
+  const { wallId, side } = s.flushWith
+  const at = wallId !== was ? wallId : side === 'END' ? secondId : firstId
+  const hosts = s.hostId !== was ? [s.hostId] : wallId === was && side === 'START' ? [firstId] : wallId === was && side === 'END' ? [secondId] : [firstId, secondId]
+  return hosts.map((hostId) => ({ ...s, hostId, flushWith: { wallId: at, side } }))
+}
+
 function regionCut(model: CanonicalBuildingModel, r: SurfaceRegion, cut: number, firstId: string, secondId: string, L: number): SurfaceRegion[] {
   if (r.face === 'START') return [{ ...r, hostId: firstId }]
   if (r.face === 'END') return [{ ...r, hostId: secondId }]
   const { a0, a1 } = r.rect
+  if (r.spread) {
+    const by = (a0 + a1) / 2 < cut ? 0 : cut
+    const rect = { ...r.rect, a0: tidy(a0 - by), a1: tidy(a1 - by) }
+    return [{ ...r, hostId: by === 0 ? firstId : secondId, rect, ...(r.outline ? { outline: r.outline.map((q) => ({ a: tidy(q.a - by), b: q.b })) } : {}) }]
+  }
   const parts: Array<{ host: string; lo: number; hi: number; by: number }> = [
     { host: firstId, lo: 0, hi: cut, by: 0 },
     { host: secondId, lo: cut, hi: L, by: cut },

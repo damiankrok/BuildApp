@@ -28,9 +28,11 @@ import {
   type RoofEdge,
   type RoofPlane,
   type Vec2,
+  type Vec3,
 } from '@buildapp/model'
 import type { EditResult, Values } from './editor.js'
 import { dormerOf } from './dormers.js'
+import { tidy } from './plan.js'
 import { covers, dropRoofOpenings, hostFor, meetsRoof, putRoofOpening, recutChimney } from './roof-carry.js'
 import { planesFromRoof } from './roof-planes.js'
 import { rework, settleRoofs, type Reworked } from './roof-rework.js'
@@ -307,7 +309,7 @@ function reshape(m: Model, net: Net, plain: Plain, shape: Shape): Reworked {
   // the edges are the new shape's: stated again, an id staying with the edge that is still there
   const oldEdges = m.roofEdges.filter((e) => e.planeIds.every((id) => net.at.has(id)))
   const edges = owner || oldEdges.length > 0 ? statedEdges(netOf(planes), oldEdges, owner?.id ?? stem) : []
-  out = put(drop(out, 'roofEdges', oldEdges.map((e) => e.id)), 'roofEdges', ...edges)
+  out = boardsAlong(m, put(drop(out, 'roofEdges', oldEdges.map((e) => e.id)), 'roofEdges', ...edges), oldEdges, edges)
   // every wall under it ends at whichever plane stands over it now
   const list = covers(m)
   out = {
@@ -340,6 +342,54 @@ function reshape(m: Model, net: Net, plain: Plain, shape: Shape): Reworked {
   let model = done.model
   for (const c of m.chimneys) if (m.roofOpenings.some((o) => o.throughId === c.id && net.at.has(o.roofId))) model = recutChimney(model, c.id)
   return { model }
+}
+
+/**
+ * The boards that ran along edges which are no more: each runs on along the edges that stand in their place, as far beside
+ * and below them as it was. Where an eave steps out for a part of a wall, its board does too.
+ */
+export function boardsAlong(before: Model, m: Model, was: readonly RoofEdge[], now: readonly RoofEdge[]): Model {
+  const gone = new Map(was.filter((e) => !now.some((x) => x.id === e.id)).map((e) => [e.id, e]))
+  if (!m.linearSolids.some((s) => s.hostId !== undefined && gone.has(s.hostId))) return m
+  const fall = (from: Model, e: RoofEdge): Vec2 => from.roofPlanes.find((p) => p.id === e.planeIds[0])?.downslope ?? { x: 0, z: 0 }
+  const taken = new Set(m.linearSolids.map((s) => s.id))
+  return {
+    ...m,
+    linearSolids: m.linearSolids.flatMap((s) => {
+      const old = s.hostId === undefined ? undefined : gone.get(s.hostId)
+      if (!old) return [s]
+      const u = unit2(sub2(old.end, old.start))
+      const along = (p: Vec2): number => dot2(sub2(p, old.start), u)
+      const [t0, t1] = [along(s.start), along(s.end)]
+      const [lo, hi] = [Math.min(t0, t1), Math.max(t0, t1)]
+      const rise = (old.end.y - old.start.y) / Math.max(len2(sub2(old.end, old.start)), 1e-9)
+      const runs = now
+        .filter((e) => e.kind === old.kind && Math.abs(dot2(unit2(sub2(e.end, e.start)), u)) > 0.9999 && dot2(fall(m, e), fall(before, old)) > 0.99)
+        .map((e) => {
+          const [a, b] = along(e.start) < along(e.end) ? [e.start, e.end] : [e.end, e.start]
+          const off = sub2(a, add2(old.start, u, along(a)))
+          return { id: e.id, from: along(a), to: along(b), by: { x: off.x, y: a.y - (old.start.y + rise * along(a)), z: off.z } }
+        })
+        .filter((r) => Math.min(r.to, hi) - Math.max(r.from, lo) > 0.02)
+        .sort((x, y) => x.from - y.from)
+      // no edge like it is left: it is a board of the slope
+      if (runs.length === 0) return [{ ...s, hostId: m.roofPlanes.some((p) => p.id === old.planeIds[0]) ? old.planeIds[0] : undefined }]
+      return runs.map((r, i) => {
+        // what stood past the ends of the edge still does
+        const [a, b] = [i === 0 ? lo : Math.max(r.from, lo), i === runs.length - 1 ? hi : Math.min(r.to, hi)]
+        const at = (t: number): Vec3 => {
+          const k = (t - t0) / (t1 - t0)
+          return { x: tidy(s.start.x + (s.end.x - s.start.x) * k + r.by.x), y: tidy(s.start.y + (s.end.y - s.start.y) * k + r.by.y), z: tidy(s.start.z + (s.end.z - s.start.z) * k + r.by.z) }
+        }
+        let id = s.id
+        for (let n = 2; i > 0 && taken.has(id); n++) id = `${s.id}-${n}`
+        taken.add(id)
+        const [p, q] = t0 < t1 ? [a, b] : [b, a]
+        const { startCut, endCut, ...rest } = s
+        return { ...rest, id, hostId: r.id, start: at(p), end: at(q), ...(startCut && p === t0 ? { startCut } : {}), ...(endCut && q === t1 ? { endCut } : {}) }
+      })
+    }),
+  }
 }
 
 /** The edges of a net as the model states them, reusing the ids of [old] edges that lie on the same line of the same planes. */

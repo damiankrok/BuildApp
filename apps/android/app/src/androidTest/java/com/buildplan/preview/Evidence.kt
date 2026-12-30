@@ -56,6 +56,11 @@ class Evidence(private val compose: ComposeTestRule, folder: String, private val
     fun forgetOpenHouse() {
         app.deleteSharedPreferences("preview")
     }
+
+    /** What an earlier run changed of the house, so that this one starts from the house as it was delivered. */
+    fun forgetEdits() {
+        File(app.filesDir, com.buildplan.preview.edit.EditFiles.DIR).deleteRecursively()
+    }
     val out = File(app.getExternalFilesDir(null), folder).apply { mkdirs() }
     private val captures = mutableListOf<JsonObject>()
     private val facts = linkedMapOf<String, JsonPrimitive>()

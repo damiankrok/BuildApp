@@ -133,14 +133,25 @@ export function edgesMoved(poly: readonly Vec2[], l: Line, runs: readonly Run[],
 
 export type Region = { outer: Vec2[]; holes: Vec2[][] }
 
-const inside = (p: Vec2, poly: readonly Vec2[]): boolean => {
-  let hit = false
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const a = poly[i]
-    const b = poly[j]
-    if (a.z > p.z !== b.z > p.z && p.x < ((b.x - a.x) * (p.z - a.z)) / (b.z - a.z) + a.x) hit = !hit
-  }
-  return hit
+/** For every cell of the grid whose middles are at [xs] and [zs], row by row, whether it lies in [poly]. */
+function cellsIn(poly: readonly Vec2[], xs: readonly number[], zs: readonly number[]): Uint8Array {
+  const out = new Uint8Array(xs.length * zs.length)
+  zs.forEach((z, row) => {
+    const crossed: number[] = []
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const a = poly[i]
+      const b = poly[j]
+      if (a.z > z !== b.z > z) crossed.push(((b.x - a.x) * (z - a.z)) / (b.z - a.z) + a.x)
+    }
+    if (crossed.length === 0) return
+    crossed.sort((a, b) => a - b)
+    let gone = 0
+    for (let i = 0; i < xs.length; i++) {
+      while (gone < crossed.length && crossed[gone] <= xs[i]) gone++
+      out[row * xs.length + i] = (crossed.length - gone) & 1
+    }
+  })
+  return out
 }
 
 export const isRightAngled = (poly: readonly Vec2[]): boolean => poly.every((p, i) => near(p.x, poly[(i + 1) % poly.length].x, 1e-4) || near(p.z, poly[(i + 1) % poly.length].z, 1e-4))
@@ -160,11 +171,13 @@ export function regionsWhere(polys: ReadonlyArray<readonly Vec2[]>, holds: (inPo
   const h = zs.length - 1
   if (w < 1 || h < 1) return []
   const cell = new Uint8Array(w * h)
-  for (let j = 0; j < h; j++) {
-    for (let i = 0; i < w; i++) {
-      const c = { x: (xs[i] + xs[i + 1]) / 2, z: (zs[j] + zs[j + 1]) / 2 }
-      if (holds(polys.map((p) => inside(c, p)))) cell[j * w + i] = 1
-    }
+  const middles = (v: number[]): number[] => v.slice(1).map((b, i) => (v[i] + b) / 2)
+  const [mx, mz] = [middles(xs), middles(zs)]
+  const covers = polys.map((p) => cellsIn(p, mx, mz))
+  const own = polys.map(() => false)
+  for (let k = 0; k < cell.length; k++) {
+    for (let n = 0; n < covers.length; n++) own[n] = covers[n][k] === 1
+    if (holds(own)) cell[k] = 1
   }
   const mark = new Int32Array(w * h)
   const out: Region[] = []

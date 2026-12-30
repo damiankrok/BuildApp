@@ -88,7 +88,7 @@ function raised(model: CanonicalBuildingModel, level: Level, value: number, by: 
       walls,
       surfaceRegions: model.surfaceRegions.map((r) => {
         const h = taller.get(r.hostId)
-        if (h === undefined || r.rect.b1 < h - 0.02) return r
+        if (h === undefined || r.spread || r.rect.b1 < h - 0.02) return r
         const b = (v: number): number => (v > h - 0.02 ? tidy(v + by) : v)
         if (!r.outline) return { ...r, rect: { ...r.rect, b1: b(r.rect.b1) } }
         const outline = r.outline.map((q) => ({ a: q.a, b: b(q.b) }))

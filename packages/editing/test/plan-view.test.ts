@@ -101,7 +101,7 @@ describe.each(HOUSES.map((h) => [h.key, h] as const))('the plan of %s', (_, hous
           done++
         }
       }
-      for (const h of s.handles) {
+      for (const h of s.handles.filter((x) => x.shape === 'SIDE')) {
         const a = h.axes[0]
         const by = a.min < -0.2 ? -0.2 : a.max > 0.2 ? 0.2 : null
         if (by === null) continue

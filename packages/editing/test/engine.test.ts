@@ -186,7 +186,7 @@ describe('the words', () => {
         for (const p of sheet.params) {
           expect(VOCABULARY.params).toContain(p.key)
           const words = (VOCABULARY.options as Record<string, string[]>)[p.key]
-          for (const option of p.options ?? []) expect(words, p.key).toContain(option)
+          for (const option of p.options ?? []) expect(words, p.key).toContain(option.split(':')[0])
         }
         for (const a of sheet.handles.flatMap((x) => x.axes)) expect(VOCABULARY.params).toContain(a.param)
         for (const a of sheet.additions) expect(VOCABULARY.additions).toContain(a)

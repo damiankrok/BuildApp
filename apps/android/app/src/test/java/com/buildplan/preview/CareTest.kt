@@ -1,9 +1,11 @@
 package com.buildplan.preview
 
 import com.buildplan.preview.care.CareBook
+import com.buildplan.preview.care.CareKind
 import com.buildplan.preview.care.CareSchedule
 import com.buildplan.preview.care.CareStore
 import com.buildplan.preview.care.CareTask
+import com.buildplan.preview.care.CareWarranty
 import com.buildplan.preview.care.CareWords
 import com.buildplan.preview.care.Warranty
 import com.buildplan.preview.costs.Cost
@@ -14,8 +16,10 @@ import com.buildplan.preview.costs.CostTarget
 import com.buildplan.preview.costs.CostType
 import com.buildplan.preview.costs.CurrencyCode
 import com.buildplan.preview.costs.Money
+import com.buildplan.preview.costs.PaperResult
 import com.buildplan.preview.costs.ReceiptStore
 import com.buildplan.preview.progress.HouseId
+import com.buildplan.preview.ui.CareDraft
 import com.buildplan.preview.ui.CostDraft
 import com.buildplan.preview.ui.CostReport
 import com.buildplan.preview.ui.ReceiptScan
@@ -83,6 +87,54 @@ class CareTest {
     }
 
     @Test
+    fun `a PDF is kept as it came, one too large or unreadable is not, and nothing half-done stays`() {
+        val store = ReceiptStore(temp.newFolder("papers"))
+        val pdf = "%PDF-1.7 invoice".toByteArray()
+        val kept = store.add(house) { pdf.inputStream() } as PaperResult.Kept
+        assertTrue(ReceiptStore.NAME.matches(kept.name) && ReceiptStore.isPdf(kept.name))
+        assertEquals(pdf.toList(), store.file(house, kept.name).readBytes().toList())
+        assertEquals(PaperResult.Failed.UNREADABLE, store.add(house) { null })
+        val endless = object : java.io.InputStream() {
+            var at = 0L
+            override fun read(): Int = if (at < pdf.size) pdf[(at++).toInt()].toInt() else 0
+            override fun read(b: ByteArray, off: Int, len: Int): Int { if (at < pdf.size) return super.read(b, off, 1); return len }
+        }
+        assertEquals(PaperResult.Failed.BIG, store.add(house) { endless.apply { at = 0 } })
+        assertEquals(listOf(kept.name), store.folder(house).list()!!.toList())
+        assertEquals(1, store.sweep(house, emptySet(), System.currentTimeMillis() + 3L * 24 * 3600 * 1000))
+    }
+
+    @Test
+    fun `what is written down is saved when it says what and until when`() {
+        val w = CareDraft.fresh(warranty = true, "chimney-1", "", today)
+        assertFalse(w.canSave || w.changed)
+        w.name = " Komin "
+        assertEquals(CareWarranty("x", "Komin", today, today.plusYears(2), "chimney-1"), w.toWarranty("x"))
+        w.years = null
+        assertFalse(w.canSave)
+        w.lastDay = today.minusDays(1)
+        assertFalse(w.canSave)
+        w.day = null
+        assertEquals(today.minusDays(1), w.toWarranty("x")!!.until)
+        val again = CareDraft.of(CareWarranty("x", "Komin", today, today.plusYears(5)))
+        assertEquals(5, again.years)
+        assertFalse(again.changed)
+        val t = CareDraft.of(CareBook.fresh(house).tasks.first())
+        assertTrue(t.canSave && t.end == null)
+        t.day = today
+        assertEquals(today.plusMonths(12), t.end)
+        assertEquals("chimney", t.toTask("chimney")!!.kind!!.key)
+    }
+
+    @Test
+    fun `an element is asked about what is looked at there`() {
+        assertEquals(listOf(CareKind.CHIMNEY, CareKind.HEATING), CareKind.at("chimney", "Komin"))
+        assertTrue(CareKind.HEATING in CareKind.at("room", "Kotłownia"))
+        assertTrue(CareKind.GAS in CareKind.at("room", "Kuchnia") && CareKind.HEATING !in CareKind.at("room", "Kuchnia"))
+        assertEquals(emptyList<CareKind>(), CareKind.at("window", "Okno"))
+    }
+
+    @Test
     fun `nothing is counted before a day is given, then two weeks ahead, on the day, and until it is done`() {
         val fresh = CareBook.fresh(house)
         assertTrue(CareSchedule.reminders(fresh, null, words, today).isEmpty())
@@ -101,7 +153,12 @@ class CareTest {
     @Test
     fun `a warranty is told of a month before it ends and not after`() {
         val bills = CostBook(house, costs = listOf(bill("a", until = LocalDate.of(2027, 3, 20)), bill("b", until = LocalDate.of(2027, 2, 1)), bill("c", until = LocalDate.of(2030, 1, 1)), bill("d")))
-        assertEquals(listOf("a", "c", "b"), Warranty.of(bills, today).map { it.costId })
+        assertEquals(listOf("a", "c", "b"), Warranty.of(bills, null, today).map { it.costId })
+        // One with no bill stands among them and is told of the same way.
+        val own = CareBook.fresh(house).put(CareWarranty("w", "Okna", LocalDate.of(2025, 3, 10), LocalDate.of(2027, 3, 10), "window-1", listOf("card.pdf")))
+        assertEquals(listOf("w", "a", "c", "b"), Warranty.of(bills, own, today).map { it.id })
+        assertEquals(listOf("w@2027-03-10", "a@2027-03-20"), CareSchedule.reminders(own, bills, words, today).filter { it.due(today) }.map { it.key }.sortedDescending())
+        assertTrue(own.removeWarranty("w").warranties.isEmpty())
         assertEquals(listOf("a@2027-03-20"), CareSchedule.reminders(CareBook.fresh(house), bills, words, today).filter { it.due(today) }.map { it.key })
     }
 
@@ -109,13 +166,20 @@ class CareTest {
     fun `inspections are kept, the known ones always, and another app's newer file is left alone`() {
         val dir = temp.newFolder("care")
         val store = CareStore(dir)
-        val book = store.load(house)!!.done("gas", today).add(CareTask("own", null, "Filtry", 6, null))
+        val book = store.load(house)!!.done("gas", today).add(CareTask("own", null, "Filtry", 6, null, "room-1", listOf("a.jpg", "b.pdf")))
+            .put(CareWarranty("w", "Okna", null, today.plusYears(5), "window-1", listOf("c.pdf")))
         assertTrue(store.save(book))
         assertEquals(book, CareStore(dir).load(house))
         assertEquals(book.tasks.size - 1, book.remove("own").remove("gas").tasks.size)
         val file = dir.listFiles()!!.single()
         val text = file.readText()
-        file.writeText(text.replace("\"version\": 1", "\"version\": 9"))
+        // A name that leads out of the folder is nobody's paper.
+        file.writeText(text.replace("\"b.pdf\"", "\"../b.pdf\""))
+        assertEquals(setOf("a.jpg", "c.pdf"), store.load(house)!!.papers)
+        // What 1433 wrote is read as it was.
+        file.writeText("""{"schema":"buildplan.care","version":1,"houseId":"a-house","tasks":[{"id":"gas","kind":"gas","everyMonths":12,"last":"2027-03-01"}]}""")
+        assertEquals(CareBook.fresh(house).done("gas", today), store.load(house))
+        file.writeText(text.replace("\"version\": 2", "\"version\": 9"))
         assertNull(store.load(house))
         file.writeText("{")
         assertEquals(CareBook.fresh(house), store.load(house))

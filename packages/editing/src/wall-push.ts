@@ -159,6 +159,12 @@ export function restated(model: CanonicalBuildingModel, before: Wall, after: Wal
       regions.push(r)
       continue
     }
+    // a zone of the whole plane stays where it is on it, past the wall's ends or not
+    if (r.spread) {
+      const rect = { ...r.rect, a0: tidy(r.rect.a0 - by), a1: tidy(r.rect.a1 - by) }
+      regions.push({ ...r, rect, ...(r.outline ? { outline: r.outline.map((q) => ({ a: tidy(q.a - by), b: q.b })) } : {}) })
+      continue
+    }
     const a = from(r.rect.a1 - r.rect.a0 > L0 / 2 ? 0.8 : 0.02)
     const rect = { ...r.rect, a0: tidy(a(r.rect.a0)), a1: tidy(a(r.rect.a1)) }
     if (rect.a1 - rect.a0 < 0.02) continue
@@ -534,7 +540,7 @@ function withReturn(model: CanonicalBuildingModel, movedId: string, end: WallEnd
   // the return shows what the wall that stands out shows at that corner
   const front = out ? a : b
   const at = out === (end === 'END') ? lengthOf(front) - 0.05 : 0.05
-  const seen = model.surfaceRegions.filter((r) => r.hostId === front.id && r.face === 'OUTER' && r.rect.a0 < at && r.rect.a1 > at && r.rect.b1 - r.rect.b0 > front.height * 0.6)
+  const seen = model.surfaceRegions.filter((r) => r.hostId === front.id && r.face === 'OUTER' && !r.spread && r.rect.a0 < at && r.rect.a1 > at && r.rect.b1 - r.rect.b0 > front.height * 0.6)
   if (seen.length > 0) wall.materialId = seen[seen.length - 1].materialId
   const corner = (x: string, xe: WallEnd, y: string, ye: WallEnd, label: string) => ({ id: freshId(model, 'wallJunction', `${id}-${label}`), kind: 'CORNER' as const, a: { wallId: x, end: xe }, b: { wallId: y, end: ye }, owner: id, tolerance: 0.001 })
   return { ...model, walls: [...model.walls, wall], wallJunctions: [...model.wallJunctions, corner(from.id, 'END', id, 'START', 'a'), corner(id, 'END', to.id, 'START', 'b')] }

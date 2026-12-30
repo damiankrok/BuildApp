@@ -44,7 +44,7 @@ describe('the showcase scene', () => {
     // the scene moved once, in APK 1420: partitions reach the wall they all but touched (hairlines.ts); the models did not
     const scene = join(ASSET_DIR, 'marcowki-c-v35414.scene.json')
     if (!existsSync(scene)) return
-    expect(sha256(readFileSync(scene))).toBe('66830e67987349feae7870863d4164f4907c8b597cd88a2430d9bb4da40a51ec')
+    expect(sha256(readFileSync(scene))).toBe('387488cde06a320b017156868110e02d0f5d774f8310b040b623ef39d2318680')
   })
 
   it('reaches the app as one extra field of its index entry, and only there', () => {
@@ -54,6 +54,6 @@ describe('the showcase scene', () => {
     const marked = index.filter((e) => e.showcase)
     expect(marked.map((e) => e.key)).toEqual(['dom-w-mystkowie'])
     expect(marked[0].showcase).toEqual(SCENES.find((s) => s.key === 'dom-w-mystkowie')?.showcase)
-    expect(marked[0].contentHash).toBe('dc80d67cea16b495ebec8529360c22e9707c47cd88ba9603510220b690ebbdb5')
+    expect(marked[0].contentHash).toBe('fda45ce8b0aafdf668a5ee5ec077fc10a4955bc40b2809113ec37537cee15242')
   })
 })

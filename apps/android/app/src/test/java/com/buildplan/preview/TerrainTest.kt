@@ -201,7 +201,7 @@ class TerrainTest {
         val before = high()
         hold(Sculpt.Brush.FILL, 1.0)
         val filled = high()
-        assertTrue("$before -> $filled", filled - before in 0.25..0.6)
+        assertTrue("$before -> $filled", filled - before in 0.5..1.0)
         // Beyond the brush nothing has moved.
         val p = s.settled; val form = Terrain.Form(line.bed, p, FenceWays.draft(line.facts, p)); val old = Terrain.Form(line.bed, plain, FenceWays.draft(line.facts, plain))
         assertEquals(old.at(at.x + 3.2, at.z), form.at(at.x + 3.2, at.z), 1e-9)
@@ -217,6 +217,11 @@ class TerrainTest {
         // Every stroke is one step back.
         s.undo(); assertEquals(smooth, high(), 1e-9)
         s.undo(); s.undo(); assertEquals(plain, s.settled)
+        // OWNER (1435): at full force a passing stroke is a hill, at none it is a rake's work, and each step of the scale is felt.
+        fun passed(force: Float): Double { s.force = force; hold(Sculpt.Brush.FILL, 0.3); val by = high() - before; s.undo(); return by }
+        val heights = listOf(0f, 0.25f, 0.5f, 0.75f, 1f).map(::passed)
+        assertTrue("$heights", heights[0] in 0.005..0.05 && heights[4] > 1.0 && heights.zipWithNext().all { (a, b) -> b > 1.8 * a })
+        s.force = 0.5f
         // It cannot be dug to the bottom of the island, nor into the house.
         hold(Sculpt.Brush.TAKE, 30.0)
         assertTrue("${high()}", high() >= -Relief.HIGHEST - 0.3)

@@ -24,22 +24,32 @@ import kotlin.math.sqrt
  * Everything comes from the plot's own functions and from distances, so any shape of plot has them. Nothing of it is
  * drawn by lot, and nothing is in the model. Metres in the world's own frame.
  */
-internal class GroundMap(scene: ModelScene, fenced: Plot, scenery: Scenery, posts: List<Vec3> = emptyList(), swing: Vec3? = null) {
+internal class GroundMap(scene: ModelScene, fenced: Plot, scenery: Scenery, posts: List<Vec3> = emptyList(), swing: Vec3? = null, kept: Kept? = null) {
+    /** What it comes to, without what it was made from. */
+    class Kept(val pixels: ByteArray, val laneX: Float, val laneZ: Float)
+
     /** As wide as the land goes; the fence stands where it stands. */
     private val plot = fenced.land
     val west = (scenery.centreX - plot.west - RIM).toFloat()
     val rear = (scenery.centreZ - plot.rear - RIM).toFloat()
     val du = (1.0 / (plot.width + 2 * RIM)).toFloat()
     val dv = (1.0 / (plot.depth + 2 * RIM)).toFloat()
-    val pixels = ByteArray(4 * SIZE * SIZE)
+    val pixels: ByteArray = kept?.pixels?.also { require(it.size == 4 * SIZE * SIZE) } ?: ByteArray(4 * SIZE * SIZE)
     /** Which way the drive runs, for the pattern a tyre leaves. */
     val laneX: Float
     val laneZ: Float
+    val kept get() = Kept(pixels, laneX, laneZ)
 
     private val stepX = (plot.width + 2 * RIM) / SIZE
     private val stepZ = (plot.depth + 2 * RIM) / SIZE
 
     init {
+        val drive = if (kept == null) Plot.driveway(scene, fenced) else null
+        laneX = kept?.laneX ?: (drive?.dirX ?: 0.0).toFloat(); laneZ = kept?.laneZ ?: (drive?.dirZ ?: 1.0).toFloat()
+        if (kept == null) paint(scene, fenced, scenery, posts, swing, drive)
+    }
+
+    private fun paint(scene: ModelScene, fenced: Plot, scenery: Scenery, posts: List<Vec3>, swing: Vec3?, drive: PathAxis?) {
         val b = scene.bounds
         val house = PlanMask.over(b.min.x, b.min.z, b.max.x, b.max.z, FAR + 1.0, 0.12)
         val ground = scene.objects.filter { it.hasGeometry && it.levelId == scene.groundLevelId }
@@ -49,16 +59,14 @@ internal class GroundMap(scene: ModelScene, fenced: Plot, scenery: Scenery, post
         for (o in scene.objects) if (o.hasGeometry && o.bounds.max.y < scenery.groundY + 0.6 && (o.kind == "terrace" || o.kind == "platform")) paved.add(o)
         val walls = house.signed()
         val slabs = if (paved.inside.any { it }) paved.signed() else null
-        val drive = Plot.driveway(scene, fenced)
         val half = Plot.drivewayHalf(scene)
         val path = scenery.path
-        laneX = (drive?.dirX ?: 0.0).toFloat(); laneZ = (drive?.dirZ ?: 1.0).toFloat()
         val fence = Around(plot, fenced.outline(FenceLine.RIM))
         val brow = Around(plot, Brow.of(plot).ring)
         val dog = scenery.items.firstOrNull { it.kind == SceneryKind.DOG }?.motion as? SceneryMotion.Loop
         // Where a gate or a door lets people in, the grass goes first.
         val doors = ArrayList<Vec3>()
-        path?.let { doors += Vec3(it.startX, 0.0, it.startZ); doors += Vec3(it.startX + it.dirX * it.length, 0.0, it.startZ + it.dirZ * it.length) }
+        path?.let { doors += Vec3(it.startX, 0.0, it.startZ); doors += it.at(it.length) }
         fun holds(x: Double, z: Double) = x > house.x0 && z > house.z0 && x < house.x0 + house.nx * house.step && z < house.z0 + house.nz * house.step
         val cx = scenery.centreX; val cz = scenery.centreZ
         val lie = scenery.terrain
@@ -72,8 +80,8 @@ internal class GroundMap(scene: ModelScene, fenced: Plot, scenery: Scenery, post
                 val near = holds(x, z)
                 val wall = if (near) house.at(walls, x, z) else FAR
                 val slab = if (near && slabs != null) house.at(slabs, x, z) else FAR
-                val u = drive?.let { (x - it.startX) * it.dirX + (z - it.startZ) * it.dirZ } ?: 0.0
-                val v = drive?.let { (x - it.startX) * it.acrossX + (z - it.startZ) * it.acrossZ } ?: FAR
+                var u = 0.0; var v = FAR
+                drive?.locate(x, z) { along, aside -> u = along; v = aside }
                 val lane = if (drive == null) FAR else max(abs(v) - half, max(-u, u - drive.length))
                 val step = path?.let { stepping(it, x, z) } ?: FAR
                 val rail = abs(fence.at(x - cx, z - cz))
@@ -206,8 +214,8 @@ internal class GroundMap(scene: ModelScene, fenced: Plot, scenery: Scenery, post
 
         /** The slabs of the path as they are laid (`SceneryShapes.path`): metres to the nearest one, negative on it. */
         private fun stepping(p: PathAxis, x: Double, z: Double): Double {
-            val across = abs((x - p.startX) * p.acrossX + (z - p.startZ) * p.acrossZ) - Scenery.PATH_WIDTH_M / 2
-            val along = (x - p.startX) * p.dirX + (z - p.startZ) * p.dirZ - 0.15
+            var across = 0.0; var along = 0.0
+            p.locate(x, z) { on, aside -> across = abs(aside) - Scenery.PATH_WIDTH_M / 2; along = on - 0.15 }
             if (across > 1.2 || along < -1.2 || along > p.length + 1.2) return FAR
             val count = floor((p.length - 0.70 + 1e-9) / 0.75).toInt()
             val slab = floor(along / 0.75).toInt().coerceIn(0, max(0, count))

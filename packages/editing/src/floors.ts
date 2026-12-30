@@ -166,8 +166,10 @@ export function sideControls(m: Model, f: Floor, least = 0.3): { numbers: Number
   // free at both its ends it moves as a whole, as large as it is
   const middle = { x: (reachOf(f.outline, { x: 1, z: 0 }) - reachOf(f.outline, { x: -1, z: 0 })) / 2, z: (reachOf(f.outline, { x: 0, z: 1 }) - reachOf(f.outline, { x: 0, z: -1 })) / 2 }
   const ways = WAYS.filter((w) => w.of.every((k) => sides.some((s) => s.key === k)))
+  // fastened on one side it goes out from there by the other (1435, OWNER: "nie mogę balkonu wysunąć")
+  const outward = WAYS.filter((w) => !ways.includes(w)).flatMap((w) => sides.filter((s) => (w.of as readonly string[]).includes(s.key)))
   for (const w of ways) numbers.push({ key: w.key, group: 'PLACE', type: 'LENGTH', value: 0, lo: -15, hi: 15 })
-  if (ways.length > 0) handles.push({ key: 'move', shape: 'MOVE', at: at3(middle, f.top), axes: ways.map((w) => ({ param: w.key, axis: at3(w.along, 0), lines: { edges: sides.filter((s) => Math.abs(dot2(s.out, w.along)) > 0.5).flatMap((s) => line(s).edges), middle: at3(middle, f.top) } })) })
+  if (ways.length + outward.length > 0) handles.push({ key: 'move', shape: 'MOVE', at: at3(middle, f.top), axes: [...ways.map((w) => ({ param: w.key, axis: at3(w.along, 0), lines: { edges: sides.filter((s) => Math.abs(dot2(s.out, w.along)) > 0.5).flatMap((s) => line(s).edges), middle: at3(middle, f.top) } })), ...outward.map((s) => ({ param: s.key, axis: at3(s.out, 0), lines: line(s) }))] })
   f.outline.forEach((p, i) => {
     const mine = sides.filter((s) => Math.abs(dot2(p, s.out) - reachOf(f.outline, s.out)) < 1e-3)
     if (mine.length === 2) handles.push({ key: `corner-${i + 1}`, shape: 'CORNER', at: at3(p, f.top), axes: mine.map((s) => ({ param: s.key, axis: at3(s.out, 0), lines: line(s) })) })

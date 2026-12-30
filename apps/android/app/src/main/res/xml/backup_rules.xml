@@ -1,12 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   What Android itself keeps of the app (12 and newer). Only what is named goes: the analyzer's address and token never do.
-  Google's cloud takes 25 MB in all and refuses the whole when it is more, so photographs and houses go only straight
-  from an old phone to a new one; "Zapisz kopię danych" has them all.
+  Google's cloud takes 25 MB in all and refuses the whole when it is more, so photographs, receipts and houses go only
+  straight from an old phone to a new one; "Zapisz kopię danych" has them all.
 -->
 <data-extraction-rules>
     <cloud-backup>
         <include domain="file" path="costs/" />
+        <exclude domain="file" path="costs/receipts/" />
+        <include domain="file" path="care/" />
+        <exclude domain="file" path="care/papers/" />
         <include domain="file" path="progress/" />
         <include domain="sharedpref" path="preview.xml" />
         <include domain="sharedpref" path="photos.xml" />
@@ -14,6 +17,7 @@
     </cloud-backup>
     <device-transfer>
         <include domain="file" path="costs/" />
+        <include domain="file" path="care/" />
         <include domain="file" path="progress/" />
         <include domain="file" path="photos/" />
         <include domain="file" path="edits/" />

@@ -160,14 +160,13 @@ private class Cut(private val o: SceneObject, private val h: Double, private val
         return out
     }
 
-    private fun build(meshes: List<SolidMesh>, parts: List<ScenePart>, standing: Standing?, bounds: Bounds, storey: Standing? = null): SceneObject {
+    private fun build(meshes: List<SolidMesh>, parts: List<ScenePart>, standing: Standing?, bounds: Bounds, storey: Standing? = null, ends: Double? = o.ends): SceneObject {
         val positions = FloatArray(meshes.sumOf { it.positions.size }); val tangents = FloatArray(meshes.sumOf { it.tangents.size })
         var p = 0; var t = 0
         for (m in meshes) { for (f in m.positions) positions[p++] = f; for (f in m.tangents) tangents[t++] = f }
-        return SceneObject(o.id, o.kind, o.levelId, positions, tangents, parts, bounds, parts.sumOf { it.count } / 3, o.metadata, o.moduleParts, standing, storey)
+        return SceneObject(o.id, o.kind, o.levelId, positions, tangents, parts, bounds, parts.sumOf { it.count } / 3, o.metadata, o.moduleParts, standing, storey, ends)
     }
 
-    private fun ScenePart.at(first: Int, count: Int) = ScenePart(part, rawPart, materialId, first, count, semanticGroup, rawSemanticGroup, motion)
 
     /** The object as it is, and behind its own vertices once more as much of each part as stands under the cut. */
     fun storey(): SceneObject {
@@ -200,9 +199,9 @@ private class Cut(private val o: SceneObject, private val h: Double, private val
             val own = if (i == 0) low.size + top.size else low.size
             if (own == 0) continue
             meshes += low; if (i == 0) meshes += top
-            parts += p.at(at, own); at += own
+            parts += p.over(at, own); at += own
         }
-        return build(meshes, parts, null, Bounds(o.bounds.min, Vec3(o.bounds.max.x, h, o.bounds.max.z)))
+        return build(meshes, parts, null, Bounds(o.bounds.min, Vec3(o.bounds.max.x, h, o.bounds.max.z)), ends = h)
     }
 
     /** Whole under its roof; without it as much as stands under the ceiling. Both are runs of the same vertices. */
@@ -221,7 +220,7 @@ private class Cut(private val o: SceneObject, private val h: Double, private val
             if (i == 0) meshes += top
             meshes += low; meshes += high
             if (lid + low.size == 0) { first[i] = 0; count[i] = 3 } else { first[i] = at; count[i] = lid + low.size }
-            parts += p.at(at + lid, low.size + high.size)
+            parts += p.over(at + lid, low.size + high.size)
             at += lid + low.size + high.size
         }
         return build(meshes, parts, Standing(roofId, h, first, count), o.bounds)

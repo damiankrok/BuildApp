@@ -66,13 +66,21 @@ class ScenePresentation private constructor(
         private const val POSITION_BYTES = 12L
         private const val INDEX_BYTES = 4L
 
-        fun of(scene: ModelScene, spec: RoofCoverSpec = RoofCoverSpec.DEFAULT, savedPlot: String? = null, savedPlants: String? = null, onStep: (Int) -> Unit = {}): ScenePresentation {
+        fun of(scene: ModelScene, spec: RoofCoverSpec = RoofCoverSpec.DEFAULT, savedPlot: String? = null, savedPlants: String? = null, onStep: (Int) -> Unit = {}): ScenePresentation =
+            kept(scene, null, spec, savedPlot, savedPlants, onStep)
+
+        /** … with what [store] still has of the last time. */
+        internal fun kept(scene: ModelScene, store: KeptHouse?, spec: RoofCoverSpec = RoofCoverSpec.DEFAULT, savedPlot: String? = null, savedPlants: String? = null, onStep: (Int) -> Unit = {}): ScenePresentation {
             val started = System.nanoTime()
+            val plot = FenceLine(scene).decode(savedPlot)
+            // What the last start of the app worked out of this very house on this very plot, or null.
+            val kept = store?.read(scene, plot)
             // Each of these reads the scene alone, or what stands above it: side by side they take as long as the longest.
-            val edging = aside { FeatureEdges.of(scene) }
-            val covering = aside { RoofCover.of(scene, spec) }
+            val edging = aside { kept?.edges ?: FeatureEdges.of(scene) }
+            val covering = aside { kept?.covers ?: RoofCover.of(scene, spec) }
             val staging = aside {
                 val stagePlan = StagePlan(scene)
+                if (kept != null) return@aside Triple(stagePlan, kept.bricks, kept.floors)
                 val slabs = scene.objects.mapNotNull { o -> RoofSlab.of(o, scene, stagePlan.walls)?.let { o.id to it } }.toMap()
                 Triple(stagePlan, WallBricks.of(scene, stagePlan), FloorCast.all(scene) + FloorCast.underRoofs(slabs))
             }
@@ -84,9 +92,8 @@ class ScenePresentation private constructor(
             val rest = aside { Small(scene) }
             // The ground's two pictures are painted once for the whole run of the app; the first house waits for them last.
             val pictures = aside { GroundTextures.warm() }
-            val plot = FenceLine(scene).decode(savedPlot)
             val scenery = Scenery.of(scene, plot)
-            val garden = Garden.build(scene, plot, scenery, PlantBed.decode(savedPlants))
+            val garden = Garden.build(scene, plot, scenery, PlantBed.decode(savedPlants), kept)
             onStep(37)
             val exterior = garden?.exterior ?: ExteriorLighting.of(scene, scenery)
             val facade = FacadeLightmap.bake(scene, exterior)

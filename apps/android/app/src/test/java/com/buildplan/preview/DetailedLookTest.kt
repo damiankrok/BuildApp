@@ -48,4 +48,20 @@ class DetailedLookTest {
         val o = scene.objects.first { it.hasGeometry }
         assertArrayEquals(floatArrayOf(0f, 0f, 0f, 0f), PresentationMode.MODEL.patternOf(o.parts.first(), null), 0f)
     }
+
+    @Test
+    fun `a band under a flat roof and a balcony's front are laid as the wall they are flush with`() {
+        val house = TestScenes.scene("dom-w-mystkowie")
+        fun laid(id: String, kind: GeometryPart, finish: String): Float {
+            val o = house.objectById(id)!!
+            val p = o.parts.first { it.part == kind }
+            return PresentationMode.REALISTIC.patternOf(p, house.materials[p.materialId]!!.copy(finishClass = finish), o)[0]
+        }
+        for ((finish, kind) in mapOf("BRICK" to 5f, "STONE" to 11f, "TIMBER_VERTICAL" to 1f, "TIMBER_HORIZONTAL" to 2f, "RENDER" to 12f))
+            assertEquals(finish, kind, laid("roof-attached-0", GeometryPart.ROOF_TRIM, finish))
+        // an edge of sheet metal has no seams across it
+        assertEquals(0f, laid("roof-attached-0", GeometryPart.ROOF_TRIM, "METAL"))
+        // the whole of a balcony lies flat too: its boards run along it, as they did
+        assertEquals(3f, laid("balcony-front-1", GeometryPart.BALCONY, "TIMBER_VERTICAL"))
+    }
 }

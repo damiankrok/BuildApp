@@ -135,6 +135,8 @@ internal class RoofSlab private constructor(private val cells: List<Cell>, val f
         /** Its top lies this much into the roof's own underside, so the two never fight for one face. */
         private const val PROUD = 0.006
         private const val BOARD = 0.027
+        /** The concrete ends this far behind the face of the wall it lies on: render covers it (1435), and the two never share a plane. */
+        private const val COVERED = 0.02
         private const val COVER = 0.05
         private const val NET = 0.20
         private const val BAR = 0.018
@@ -154,8 +156,9 @@ internal class RoofSlab private constructor(private val cells: List<Cell>, val f
             val outer = walls.filter { frames[it.id]?.exterior == true }.ifEmpty { walls }
             // The walls this roof stands over, each by its middle: an edge of the roof may end a hair inside a wall's face.
             val carrying = outer.filter { o -> under.any { (r, _) -> within(r, o.bounds.center.x, o.bounds.center.z) } }
-            val hull = hull(carrying.flatMap { o -> o.bounds.let { listOf(P(it.min.x, it.min.z), P(it.max.x, it.min.z), P(it.max.x, it.max.z), P(it.min.x, it.max.z)) } }.ifEmpty { return null })
-            if (hull.size < 3) return null
+            val faces = hull(carrying.flatMap { o -> o.bounds.let { listOf(P(it.min.x, it.min.z), P(it.max.x, it.min.z), P(it.max.x, it.max.z), P(it.min.x, it.max.z)) } }.ifEmpty { return null })
+            if (faces.size < 3) return null
+            val hull = within(faces, COVERED)
             // A dormer's window looks out over the slope and is none of the ceiling's business: its wall does not stand on the floor.
             val gables = carrying.filter { it.bounds.min.y < floor + 0.3 }.map { it.bounds }
             val heads = scene.objects.filter { o -> o.kind == "opening" && o.levelId in level && o.bounds.max.y > floor + ROOM - 0.05 && o.bounds.center.let { c -> gables.any { c.x in it.min.x..it.max.x && c.z in it.min.z..it.max.z } } }.map { it.bounds.max.y }.filter { it < ridge }
@@ -187,6 +190,18 @@ internal class RoofSlab private constructor(private val cells: List<Cell>, val f
                 }
             }
             return cells.takeIf { it.isNotEmpty() }?.let { RoofSlab(it, floor, level0, holes) }?.takeIf { it.area > 4.0 }
+        }
+
+        /** Convex [r] with every side moved in by [by]. */
+        private fun within(r: List<P>, by: Double): List<P> {
+            val m = P(r.sumOf { it.x } / r.size, r.sumOf { it.z } / r.size)
+            return r.indices.fold(r) { left, i ->
+                val p = r[i]; val q = r[(i + 1) % r.size]
+                val l = sqrt((q.x - p.x) * (q.x - p.x) + (q.z - p.z) * (q.z - p.z))
+                val away = { v: P -> ((q.x - p.x) * (v.z - p.z) - (q.z - p.z) * (v.x - p.x)) / l }
+                val side = if (away(m) > 0) 1.0 else -1.0
+                cut(left) { side * away(it) - by }
+            }.takeIf { it.size > 2 } ?: r
         }
 
         private class Slope(val a: Double, val b: Double, val c: Double) { fun at(p: P) = a * p.x + b * p.z + c }

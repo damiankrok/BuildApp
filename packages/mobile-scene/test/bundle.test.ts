@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest'
 import { createDemoBuilding } from '@buildapp/demo'
 import { createMarcowkiReferenceBuilding } from '@buildapp/reference-marcowki'
-import { compileBuilding } from '@buildapp/geometry'
+import { compileBuilding, welded } from '@buildapp/geometry'
 import { OBJECT_COLLECTIONS, type CanonicalBuildingModel } from '@buildapp/model'
 import { buildMobileSceneBundle, bundleContentHash, loadBundle, serializeBundle, trianglesOf } from '../src/index.js'
 
@@ -106,10 +106,11 @@ describe('mobile scene bundle', () => {
   it('flattens triangles losslessly, nine numbers each', () => {
     const scene = compileBuilding(marcowki)
     const bundle = buildMobileSceneBundle(marcowki, { scene })
+    const skin = welded(scene)
     for (let i = 0; i < scene.meshes.length; i++) {
       const mesh = bundle.scene.meshes[i]
       expect(mesh.positions.length).toBe(mesh.triangleCount * 9)
-      expect(trianglesOf(mesh)).toEqual(scene.meshes[i].triangles)
+      expect(trianglesOf(mesh)).toEqual(skin.meshes[i].triangles)
     }
   })
 })

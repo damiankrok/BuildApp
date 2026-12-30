@@ -45,7 +45,7 @@ export type EditHandle = {
   axes: Array<{ param: string; axis: Vec3; perMetre: number; min: number; max: number; step: number; /** worth stopping at (alignments), as values of `param`, nearest first: those of `guides` */ snaps?: number[]; guides?: EditGuide[] }>
 }
 
-export type EditAction = { code: 'REMOVE' | 'DUPLICATE' | 'SPLIT' | 'MIRROR' }
+export type EditAction = { code: 'REMOVE' | 'DUPLICATE' | 'SPLIT' | 'MIRROR' | 'PART' }
 
 export type EditSheet = {
   target: string
@@ -178,7 +178,7 @@ export type EditRequest = { id: number } & (
   /** `model`: the accepted model (serializeModel). `work`: a directory of this house's edits: `edits.json`, `model.json`, `scene.json`. An existing `edits.json` is replayed. */
   | { op: 'OPEN'; model: string; work: string }
   /** `face:` before a wall's id: the whole side of the house it is in; refused where the wall is all of it. */
-  | { op: 'INSPECT'; target: string; /** Where on it the finger is: of a thing made of parts the sheet is that of the part there, under the part's own id. */ at?: Vec3 }
+  | { op: 'INSPECT'; target: string; /** Where on it the finger is: of a thing made of parts the sheet is that of the part there, under the part's own id. */ at?: Vec3; /** The finger paints: what is meant is the whole surface there, or the zone laid on it. */ paint?: boolean }
   /** What the edit would give, drawn as lines; changes nothing and is cheap enough to ask for while a finger moves. */
   | { op: 'PREVIEW'; edit: Edit; /** A storey seen from above: what changes on it comes as moves and solids, with the plan of the house, in place of lines. `*`: the whole house as it stands, with lines for what cannot come as solids (roofs, laid boards). */ solid?: string }
   | { op: 'APPLY'; edit: Edit }

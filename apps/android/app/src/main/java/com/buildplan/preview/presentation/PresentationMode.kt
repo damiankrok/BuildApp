@@ -6,9 +6,11 @@ import com.buildplan.preview.render.SurfaceAppearance
 import com.buildplan.preview.scene.BundleMaterial
 import com.buildplan.preview.scene.BundleStyling
 import com.buildplan.preview.scene.GeometryPart
+import com.buildplan.preview.scene.ModelFrame
 import com.buildplan.preview.scene.SceneObject
 import com.buildplan.preview.scene.ScenePart
 import com.buildplan.preview.scene.SemanticGroup
+import kotlin.math.abs
 
 /** No finish pattern: the `technical` material exactly as before stage G. */
 private val NO_PATTERN = floatArrayOf(0f, 0f, 0f, 0f)
@@ -183,7 +185,9 @@ enum class PresentationMode(val label: String, val description: String, val fami
         // v3.55.9: the storybook look draws every module chunkier and every joint deeper, as a model on the table
         val k = if (this == FAIRYTALE) FAIRYTALE_MODULE else 1f
         val j = if (this == FAIRYTALE) FAIRYTALE_JOINT else 1f
-        val walls = part.part == GeometryPart.WALL || part.part == GeometryPart.SURFACE_REGION || part.part == GeometryPart.WALL_PANEL
+        val walls = part.part == GeometryPart.WALL || part.part == GeometryPart.SURFACE_REGION || part.part == GeometryPart.WALL_PANEL ||
+            // 1435: a band under a flat roof and the front of a balcony lie in the wall's plane and are laid as it is; a metal edge is not
+            (finish != "METAL" && finish != "STANDING_SEAM" && (part.part == GeometryPart.ROOF_TRIM || part.part == GeometryPart.BALCONY && obj != null && upright(obj, part)))
         // OWNER (1434): "materiał, który naniesie także coś jak mapa normalna": whatever stands by the wall wears it too.
         val solid = part.part == GeometryPart.LINEAR_SOLID || part.part == GeometryPart.CHIMNEY || part.part == GeometryPart.PLATFORM ||
             part.part == GeometryPart.STEP_RUN || part.part == GeometryPart.BALCONY || part.part == GeometryPart.TERRACE
@@ -194,7 +198,7 @@ enum class PresentationMode(val label: String, val description: String, val fami
             part.part == GeometryPart.LINEAR_SOLID && timber && obj != null -> floatArrayOf(if (finish == "TIMBER_VERTICAL") 1f else 2f, 0.12f * k, 0.38f * j, 0f)
             (walls || solid) && finish == "STONE" -> floatArrayOf(11f, 0.2f * k, 0.45f * j, 0f)
             (walls || solid) && finish == "CONCRETE" -> floatArrayOf(10f, 1.05f, 0.28f * j, 0f)
-            solid && finish == "BRICK" -> floatArrayOf(5f, 0.075f * k, 0.4f * j, 0f)
+            !walls && solid && finish == "BRICK" -> floatArrayOf(5f, 0.075f * k, 0.4f * j, 0f)
             // Only its relief, no grain painted on: from afar the wall is as it was.
             (walls || part.part == GeometryPart.LINEAR_SOLID || part.part == GeometryPart.CHIMNEY) && finish == "RENDER" && this != DETAILED -> floatArrayOf(12f, 0.004f, 0f, 0f)
             walls && finish == "TIMBER_VERTICAL" -> floatArrayOf(1f, 0.12f * k, 0.38f * j, 0f)
@@ -218,6 +222,10 @@ enum class PresentationMode(val label: String, val description: String, val fami
             else -> NO_PATTERN
         }
     }
+
+    /** Nothing of it lies flat. */
+    private fun upright(o: SceneObject, p: ScenePart): Boolean =
+        p.count > 0 && (p.first / 3 until (p.first + p.count) / 3).all { abs(ModelFrame.triangleNormal(o.positions, it).y) < 0.3 }
 
     /** Its two smaller sides under a quarter of a metre: a post, a beam, a rail. */
     private fun slim(o: SceneObject): Boolean = o.bounds.let { listOf(it.max.x - it.min.x, it.max.y - it.min.y, it.max.z - it.min.z).sorted()[1] < 0.26 }

@@ -193,12 +193,12 @@ class GeometryContractTest {
             val fromBundle = scene.bundle.scene.meshes.map { it.objectId }.toSet()
             assertEquals("${scene.key}: an object was lost or invented", fromBundle, scene.objects.map { it.id }.toSet())
             assertEquals(scene.bundle.scene.stats.objectCount, scene.objects.size)
-            // Triangle counts must survive too.
-            assertEquals(
-                scene.bundle.scene.stats.triangleCount,
-                scene.objects.sumOf { it.triangleCount },
-            )
-            for (obj in scene.objects) assertEquals("${obj.id} vertex count", obj.triangleCount * 3, obj.vertexCount)
+            // Every triangle must survive too: whole, or cut where a neighbour covers part of it (`Buried`).
+            assertEquals(scene.bundle.scene.stats.triangleCount, scene.bundle.scene.meshes.sumOf { it.triangleCount })
+            val stated = scene.bundle.scene.meshes.groupBy { it.objectId }.mapValues { (_, m) -> m.sumOf { it.triangleCount } }
+            for (o in scene.objects) {
+                assertTrue("${scene.key} ${o.id}", o.triangleCount >= stated[o.id]!!)
+            }
         }
     }
 

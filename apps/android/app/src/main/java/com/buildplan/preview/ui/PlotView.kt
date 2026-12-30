@@ -295,7 +295,7 @@ internal fun Modifier.plotTouch(model: PreviewViewModel, haptics: HapticFeedback
                     if (!began && now - last < 70_000_000L) continue
                     if (!began) { began = true; last = now - 16_000_000L; haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
                     if (now - last < 12_000_000L) continue
-                    session.rub(at, ((now - last) / 1e9).coerceAtMost(0.05))
+                    session.rub(at, ((now - last) / 1e9).coerceAtMost(0.15))
                     last = now
                 }
                 return@awaitEachGesture

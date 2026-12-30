@@ -135,9 +135,50 @@ function ofRoof(model: CanonicalBuildingModel, i: ValidationIssue): boolean {
 
 const dormersOf = (model: CanonicalBuildingModel): Set<string> => new Set(model.assemblies.flatMap((a) => (a.kind === 'DORMER' ? a.wallIds : [])))
 
+/**
+ * A strip of paint is no reason for a wall to stand still (1435): where a wall came out shorter or lower than what is
+ * painted on it, the paint ends with the wall, and goes with the last of it.
+ */
+function paintTrimmed(before: CanonicalBuildingModel, model: CanonicalBuildingModel): CanonicalBuildingModel {
+  if (model.surfaceRegions.length === 0 || (model.walls === before.walls && model.surfaceRegions === before.surfaceRegions)) return model
+  let any = false
+  const surfaceRegions = model.surfaceRegions.flatMap((r) => {
+    const host = r.spread ? undefined : model.walls.find((w) => w.id === r.hostId)
+    if (!host) return [r]
+    const L = r.face === 'START' || r.face === 'END' ? host.thickness : Math.hypot(host.end.x - host.start.x, host.end.z - host.start.z)
+    const { a0, a1, b0, b1 } = r.rect
+    if (a0 >= -1e-3 && a1 <= L + 1e-3 && b0 >= -1e-3 && b1 <= host.height + 1e-3) return [r]
+    any = true
+    const cut = (r.outline ?? [{ a: a0, b: b0 }, { a: a1, b: b0 }, { a: a1, b: b1 }, { a: a0, b: b1 }]).slice()
+    const kept = clipped(clipped(clipped(clipped(cut, 'a', 0, 1), 'a', L, -1), 'b', 0, 1), 'b', host.height, -1)
+    if (kept.length < 3) return []
+    const [as, bs] = [kept.map((p) => p.a), kept.map((p) => p.b)]
+    const rect = { ...r.rect, a0: Math.min(...as), a1: Math.max(...as), b0: Math.min(...bs), b1: Math.max(...bs) }
+    if (rect.a1 - rect.a0 < 0.02 || rect.b1 - rect.b0 < 0.02) return []
+    return [r.outline ? { ...r, rect, outline: kept } : { ...r, rect }]
+  })
+  return any ? { ...model, surfaceRegions } : model
+}
+
+type OnFace = { a: number; b: number }
+/** What of a convex outline lies on one side of a line across the face. */
+function clipped(poly: OnFace[], k: 'a' | 'b', at: number, side: 1 | -1): OnFace[] {
+  const o = k === 'a' ? 'b' : 'a'
+  const out: OnFace[] = []
+  poly.forEach((p, i) => {
+    const q = poly[(i + 1) % poly.length]
+    const [dp, dq] = [(p[k] - at) * side, (q[k] - at) * side]
+    if (dp >= 0) out.push(p)
+    if ((dp > 0 && dq < 0) || (dp < 0 && dq > 0)) out.push({ [k]: at, [o]: p[o] + ((at - p[k]) / (q[k] - p[k])) * (q[o] - p[o]) } as OnFace)
+  })
+  return out
+}
+
 /** The result, or a refusal when the house would have an error it did not have. `roofless`: before the roof has followed. */
 export function checked(before: CanonicalBuildingModel, result: EditResult, roofless = false): EditResult {
   if (!result.ok || result.model === before) return result
+  const trimmed = paintTrimmed(before, result.model)
+  if (trimmed !== result.model) result = { ...result, model: trimmed }
   const known = knownErrors(before)
   for (const i of issuesOf(result.model)) if (i.severity === 'ERROR' && !(roofless && ofRoof(before, i)) && !known.errors.has(`${i.code}|${i.objectId ?? ''}`)) return { ok: false, refusal: refusalOf(i) }
   const above = roofless ? null : openingAboveTop(result.model, before)
@@ -164,4 +205,29 @@ export function reach(holds: (value: number) => boolean, from: number, to: numbe
     else high = mid
   }
   return at(low)
+}
+
+/** Where a wall's way is looked at, in steps, before its end is looked for: what it cannot pass is not jumped over. */
+const LOOKS = [5, 15, 40, 80]
+
+/** In how many steps towards [to] the first place comes that does not hold, less one. */
+export function stepsTo(holds: (v: number) => boolean, to: number, step: number): number {
+  const mm = (v: number): number => Math.round(v * 1e6) / 1e6
+  const way = Math.sign(to)
+  const end = Math.round(Math.abs(to) / step)
+  let good = 0
+  let bad = end + 1
+  for (const k of end === 0 ? [] : [...LOOKS.filter((x) => x < end), end]) {
+    if (!holds(mm(way * k * step))) {
+      bad = k
+      break
+    }
+    good = k
+  }
+  while (bad - good > 1) {
+    const mid = (good + bad) >> 1
+    if (holds(mm(way * mid * step))) good = mid
+    else bad = mid
+  }
+  return good
 }

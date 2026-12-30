@@ -59,38 +59,55 @@ internal class BuildSite private constructor(
     val meshes get() = listOfNotNull(ground, pit, mouth, rough, heap, cages, footings, shutters, insulation, slab)
     val triangleCount get() = meshes.sumOf { it.indexCount / 3 }
 
+    fun keep(out: KeptBytes.Out) = out.run {
+        ground.keep(this)
+        for (m in listOf(pit, mouth, rough, heap, cages, footings, shutters, insulation, slab)) maybe(m) { it.keep(this) }
+        for (y in doubleArrayOf(groundY, floorY, footingTop, slabBottom)) double(y)
+        list(edges) { ring -> list(ring, ::point) }
+    }
+
     /** One draw, ready for the card: position, tangent frame and four bytes the material reads. */
-    class Mesh(val positions: FloatArray, normals: FloatArray, marks: ByteArray, indices: IntArray, moments: FloatArray? = null) {
+    class Mesh private constructor(
+        val positions: FloatArray, val vertexCount: Int, val indexCount: Int, val bounds: Bounds, val vertices: ByteBuffer, val triangles: ByteBuffer,
         /** Of something put together of single pieces: per vertex its own piece's middle and when that is laid, in seconds. */
-        val moments: ByteBuffer? = moments?.let { m -> ByteBuffer.allocateDirect(m.size * 4).order(ByteOrder.nativeOrder()).also { b -> b.asFloatBuffer().put(m) } }
+        val moments: ByteBuffer?,
         /** When the last piece lies. */
-        val seconds: Float = moments?.let { m -> (3 until m.size step 4).maxOf { m[it] } + FLIGHT } ?: 0f
-
-        val vertexCount = positions.size / 3
-        val indexCount = indices.size
-        val bounds: Bounds
-        val vertices: ByteBuffer = ByteBuffer.allocateDirect(vertexCount * STRIDE).order(ByteOrder.nativeOrder())
-        val triangles: ByteBuffer = ByteBuffer.allocateDirect(indexCount * 4).order(ByteOrder.nativeOrder())
-
-        init {
-            var box = Bounds.EMPTY
-            for (v in 0 until vertexCount) {
-                val p = Vec3(positions[v * 3].toDouble(), positions[v * 3 + 1].toDouble(), positions[v * 3 + 2].toDouble())
-                box = box.union(Bounds.around(p))
-                for (c in 0..2) vertices.putFloat(positions[v * 3 + c])
-                val q = TangentFrames.fromNormal(Vec3(normals[v * 3].toDouble(), normals[v * 3 + 1].toDouble(), normals[v * 3 + 2].toDouble()).normalized())
-                for (c in 0..3) vertices.putShort((q[c] * 32767f).toInt().toShort())
-                vertices.put(marks, v * 4, 4)
-            }
-            vertices.rewind()
-            triangles.asIntBuffer().put(indices)
-            bounds = box
+        val seconds: Float,
+    ) {
+        fun keep(out: KeptBytes.Out) = out.run {
+            floats(positions); int(indexCount); box(bounds); buffer(vertices); buffer(triangles); maybe(moments, ::buffer); float(seconds)
         }
 
         companion object {
             const val STRIDE = 24
             /** One piece's way to its place (the `bricks` material's own). */
             const val FLIGHT = 0.42f
+
+            fun of(positions: FloatArray, normals: FloatArray, marks: ByteArray, indices: IntArray, moments: FloatArray? = null): Mesh {
+                val count = positions.size / 3
+                val vertices = ByteBuffer.allocateDirect(count * STRIDE).order(ByteOrder.nativeOrder())
+                val low = DoubleArray(3) { Double.POSITIVE_INFINITY }; val high = DoubleArray(3) { Double.NEGATIVE_INFINITY }
+                for (v in 0 until count) {
+                    for (c in 0..2) {
+                        val p = positions[v * 3 + c]
+                        vertices.putFloat(p)
+                        low[c] = minOf(low[c], p.toDouble()); high[c] = maxOf(high[c], p.toDouble())
+                    }
+                    val q = TangentFrames.fromNormal(Vec3(normals[v * 3].toDouble(), normals[v * 3 + 1].toDouble(), normals[v * 3 + 2].toDouble()).normalized())
+                    for (c in 0..3) vertices.putShort((q[c] * 32767f).toInt().toShort())
+                    vertices.put(marks, v * 4, 4)
+                }
+                vertices.rewind()
+                val triangles = ByteBuffer.allocateDirect(indices.size * 4).order(ByteOrder.nativeOrder()).also { it.asIntBuffer().put(indices) }
+                return Mesh(positions, count, indices.size, if (count == 0) Bounds.EMPTY else Bounds(Vec3(low[0], low[1], low[2]), Vec3(high[0], high[1], high[2])), vertices, triangles,
+                    moments?.let { m -> ByteBuffer.allocateDirect(m.size * 4).order(ByteOrder.nativeOrder()).also { b -> b.asFloatBuffer().put(m) } },
+                    moments?.let { m -> (3 until m.size step 4).maxOf { m[it] } + FLIGHT } ?: 0f)
+            }
+
+            fun kept(from: KeptBytes.In): Mesh = from.run {
+                val positions = floats(); val indices = int(); val box = box(); val vertices = buffer(); val triangles = buffer(); val moments = maybe(::buffer)
+                Mesh(positions, positions.size / 3, indices, box, vertices, triangles, moments, float())
+            }
         }
     }
 
@@ -191,10 +208,17 @@ internal class BuildSite private constructor(
         }
 
         fun build(): Mesh? = if (indices.isEmpty()) null else
-            Mesh(positions.toFloatArray(), normals.toFloatArray(), marks.toByteArray(), indices.toIntArray(), if (moments.isEmpty()) null else { still(size); moments.toFloatArray() })
+            Mesh.of(positions.toFloatArray(), normals.toFloatArray(), marks.toByteArray(), indices.toIntArray(), if (moments.isEmpty()) null else { still(size); moments.toFloatArray() })
     }
 
     companion object {
+        fun kept(from: KeptBytes.In): BuildSite = from.run {
+            val ground = Mesh.kept(this)
+            val m = List(9) { maybe { Mesh.kept(this) } }
+            val y = DoubleArray(4) { double() }
+            BuildSite(ground, m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], y[0], y[1], y[2], y[3], list { list(::point) })
+        }
+
         /** DISPLAY ASSUMPTIONS, metres: a trench down to where the ground does not freeze, just wide enough to stand boards in. */
         const val DEPTH = 1.0
         const val STRIP_WIDTH = 0.60

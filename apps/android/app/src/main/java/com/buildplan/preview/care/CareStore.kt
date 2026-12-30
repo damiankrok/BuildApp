@@ -1,5 +1,6 @@
 package com.buildplan.preview.care
 
+import com.buildplan.preview.costs.ReceiptStore
 import com.buildplan.preview.progress.HouseId
 import com.buildplan.preview.photos.PhotoStore
 import java.io.File
@@ -39,27 +40,28 @@ class CareStore(private val dir: File) {
         if (stored.schema != SCHEMA || stored.version > VERSION || stored.houseId != house.value) return null
         val read = stored.tasks.mapNotNull { it.toTask() }.distinctBy { it.id }
         val known = CareKind.entries.map { k -> read.firstOrNull { it.kind == k } ?: CareTask(k.key, k, null, k.everyMonths, null) }
-        return CareBook(house, known + read.filter { it.kind == null }.take(CareBook.MOST - known.size))
+        return CareBook(house, known + read.filter { it.kind == null }.take(CareBook.MOST - known.size), stored.warranties.mapNotNull { it.toWarranty() }.distinctBy { it.id }.take(CareBook.MOST_WARRANTIES))
     }
 
     fun save(book: CareBook): Boolean =
-        writeWhole(file(book.houseId), JSON.encodeToString(StoredCare.serializer(), StoredCare(SCHEMA, VERSION, book.houseId.value, book.tasks.map(StoredTask::of))) + "\n")
+        writeWhole(file(book.houseId), JSON.encodeToString(StoredCare.serializer(), StoredCare(SCHEMA, VERSION, book.houseId.value, book.tasks.map(StoredTask::of), book.warranties.map(StoredWarranty::of))) + "\n")
 
     companion object {
         const val DIR = "care"
         private const val SCHEMA = "buildplan.care"
-        private const val VERSION = 1
+        /** 2 (1435): warranties of their own, papers, and the element a thing is of. */
+        private const val VERSION = 2
         private val JSON = Json { prettyPrint = true; encodeDefaults = true; ignoreUnknownKeys = true }
     }
 }
 
 @Serializable
-private data class StoredCare(val schema: String, val version: Int, val houseId: String, val tasks: List<StoredTask> = emptyList())
+private data class StoredCare(val schema: String, val version: Int, val houseId: String, val tasks: List<StoredTask> = emptyList(), val warranties: List<StoredWarranty> = emptyList())
 
 @Serializable
-private data class StoredTask(val id: String, val kind: String? = null, val name: String? = null, val everyMonths: Int, val last: String? = null) {
+private data class StoredTask(val id: String, val kind: String? = null, val name: String? = null, val everyMonths: Int, val last: String? = null, val objectId: String? = null, val papers: List<String> = emptyList()) {
     fun toTask(): CareTask? = try {
-        CareTask(id, CareKind.of(kind), name.takeIf { CareKind.of(kind) == null }, everyMonths, last?.let(LocalDate::parse))
+        CareTask(id, CareKind.of(kind), name.takeIf { CareKind.of(kind) == null }, everyMonths, last?.let(LocalDate::parse), objectId, papersOf(papers))
     } catch (_: DateTimeParseException) {
         null
     } catch (_: IllegalArgumentException) {
@@ -67,6 +69,24 @@ private data class StoredTask(val id: String, val kind: String? = null, val name
     }
 
     companion object {
-        fun of(t: CareTask) = StoredTask(t.id, t.kind?.key, t.name, t.everyMonths, t.last?.toString())
+        fun of(t: CareTask) = StoredTask(t.id, t.kind?.key, t.name, t.everyMonths, t.last?.toString(), t.objectId, t.papers)
+    }
+}
+
+/** Only names of files of our own: nothing that leads out of the folder. */
+private fun papersOf(names: List<String>): List<String> = names.filter { ReceiptStore.NAME.matches(it) }.distinct().take(CareTask.MAX_PAPERS)
+
+@Serializable
+private data class StoredWarranty(val id: String, val name: String, val from: String? = null, val until: String, val objectId: String? = null, val papers: List<String> = emptyList()) {
+    fun toWarranty(): CareWarranty? = try {
+        CareWarranty(id, name, from?.let(LocalDate::parse), LocalDate.parse(until), objectId, papersOf(papers))
+    } catch (_: DateTimeParseException) {
+        null
+    } catch (_: IllegalArgumentException) {
+        null
+    }
+
+    companion object {
+        fun of(w: CareWarranty) = StoredWarranty(w.id, w.name, w.from?.toString(), w.until.toString(), w.objectId, w.papers)
     }
 }

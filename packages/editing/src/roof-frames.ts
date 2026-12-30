@@ -196,7 +196,7 @@ export function betweenLegs(before: Model, draft: Model): Model {
         const da = by * dot2(w.u, u)
         const shift = (a: number): number => (Math.abs(a - a0) < 0.06 ? clamp(a + da, 0, L) : a)
         for (const r of out.surfaceRegions) {
-          if (r.hostId !== x.id || r.face !== 'OUTER') continue
+          if (r.hostId !== x.id || r.face !== 'OUTER' || r.spread) continue
           const outline = r.outline?.map((q) => ({ ...q, a: shift(q.a) }))
           const rect = { ...r.rect, a0: shift(r.rect.a0), a1: shift(r.rect.a1) }
           if (rect.a1 - rect.a0 > 0.02 && (rect.a0 !== r.rect.a0 || rect.a1 !== r.rect.a1 || JSON.stringify(outline) !== JSON.stringify(r.outline))) out = put(out, 'surfaceRegions', { ...r, rect, ...(outline ? { outline } : {}) })

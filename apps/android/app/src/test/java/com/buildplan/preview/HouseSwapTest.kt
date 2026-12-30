@@ -102,8 +102,9 @@ class HouseSwapTest {
                 val was = h.before.objectById(o.id)
                 val stays = was != null && was.positions.contentEquals(o.positions)
                 if (o.id in c.sameMesh) assertTrue("$key ${o.id}", stays) else if (stays) {
-                    // a wall trimmed under a roof, or laid in pieces, is more than its positions
-                    assertTrue("$key ${o.id}", h.new.joins.aligned[o.id] != null || h.old.joins.aligned[o.id] != null || h.new.pieces[o.id] != null)
+                    // a wall trimmed under a roof, or laid in pieces, is more than its positions; and an end that stood
+                    // against a neighbour is seen once the neighbour has gone (Buried)
+                    assertTrue("$key ${o.id}", h.new.joins.aligned[o.id] != null || h.old.joins.aligned[o.id] != null || h.new.pieces[o.id] != null || was!!.sameSurface(o))
                 }
             }
             assertEquals("nothing is both kept and gone", emptySet<String>(), c.touched intersect (c.sameMesh - c.presentation.coverByObject.keys))

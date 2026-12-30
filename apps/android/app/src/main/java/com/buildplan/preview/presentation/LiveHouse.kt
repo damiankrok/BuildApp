@@ -68,7 +68,7 @@ internal class LiveHouse(
                 }
                 if (at == 0) return@mapNotNull null
                 val whole = SceneObject(id, was?.kind ?: "wall", was?.levelId, positions, tangents, parts, box, at / 3, null)
-                val h = cut(id)
+                val h = cut(id) ?: was?.ends
                 when {
                     h == null || box.max.y <= h -> whole
                     box.min.y >= h -> null
