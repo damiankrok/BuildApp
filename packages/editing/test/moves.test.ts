@@ -75,7 +75,7 @@ describe('everything goes where it can', () => {
         t.went++
         // as far back as it went it is the house it was
         const back = performEdit(done.model, { type: 'SET', target: id, values: { [a.param]: /^(slide|across|push)$/.test(a.param) || sheet.kind === 'ROOM' ? from - to : from } }, 2)
-        if (back.ok && JSON.stringify(plain(back.model)) === JSON.stringify(plain(h.model))) t.back++
+        if (back.ok && alike(back.model, h.model)) t.back++
       }
     }
   }, 60_000)
@@ -91,6 +91,16 @@ describe('everything goes where it can', () => {
     for (const kind of ['BALCONY', 'RAILING']) expect(total.get(kind)!.back, kind).toBe(total.get(kind)!.went)
   })
 })
+
+/** The same house: a railing that had run on past a wall is cut again at its face, a few centimetres from where it was drawn. */
+function alike(a: CanonicalBuildingModel, b: CanonicalBuildingModel): boolean {
+  const rest = (m: CanonicalBuildingModel): string => { const p = plain(m) as { railings: object[] }; return JSON.stringify({ ...p, railings: p.railings.map((r) => ({ ...r, start: 0, end: 0, path: 0 })) }) }
+  const line = (r: CanonicalBuildingModel['railings'][number]) => r.path ?? [r.start, r.end]
+  return rest(a) === rest(b) && a.railings.every((r, i) => {
+    const [p, q] = [line(r), line(b.railings[i])]
+    return p.length === q.length && p.every((x, k) => Math.hypot(x.x - q[k].x, x.z - q[k].z) < 0.05)
+  })
+}
 
 describe('the list of changes', () => {
   it('tells of a wall that has gone along itself', () => {

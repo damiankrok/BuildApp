@@ -1,6 +1,6 @@
 /** Every kind of thing in a house goes, has its sides by themselves and turns, or it is written here why it does not. */
 import { describe, expect, it } from 'vitest'
-import { editorOf } from '../src/perform.js'
+import { editorOf, performEdit } from '../src/perform.js'
 import { HOUSES } from './roofs-support.js'
 
 const EVERY = ['MOVE', 'SIDE', 'TOP']
@@ -49,5 +49,17 @@ describe('what the handles of each kind do', () => {
       }
     }
     expect([...left].filter(([, v]) => v.size > 0).map(([k, v]) => `${k}: ${[...v].join(' ')}`)).toEqual([])
+  }, 115_000)
+})
+
+describe('a chimney beside a stair', () => {
+  it('turns all the way round, a little aside where its corners would come into the stairwell', () => {
+    for (const { key, model } of HOUSES) for (const c of model.chimneys) for (const deg of [20, 45, 70, -35]) {
+      const r = performEdit(model, { type: 'SET', target: c.id, values: { rotation: deg } }, 1)
+      expect(r.ok, `${key} ${c.id} ${deg}`).toBe(true)
+      if (!r.ok) continue
+      const [a, b] = [c.footprint, r.model.chimneys.find((x) => x.id === c.id)!.footprint]
+      expect(Math.hypot(a.minX + a.maxX - b.minX - b.maxX, a.minZ + a.maxZ - b.minZ - b.maxZ) / 2, `${key} ${c.id} ${deg}`).toBeLessThan(0.35)
+    }
   }, 115_000)
 })

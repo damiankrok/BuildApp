@@ -4,7 +4,7 @@
  * to the surface beside it — another floor, a flat roof, a wall — as one with it.
  */
 import { polygonArea, polygonIsSimple, type Vec2 } from '@buildapp/model'
-import { edgesOf, freeSides, heldAt, outlineFrom, reachOf, roundingOf, runsInto, seamsOf, surfacesBeside, type Edge, type Floor } from './floors.js'
+import { asHeld, edgesOf, freeSides, heldAt, outlineFrom, reachOf, roundingOf, runsInto, seamsOf, surfacesBeside, type Edge, type Floor } from './floors.js'
 import type { EditParam } from './protocol.js'
 import { wallNormal } from './roof-net.js'
 import { add2, at3, deg, dot2, elevationOf, len2, r6, rad, reach, sub2, unit2, type HandleSpec, type Model, type NumberSpec, type Snap } from './roof-kit.js'
@@ -35,37 +35,6 @@ function sound(m: Model, f: Floor, outline: readonly Vec2[]): boolean {
     if (dot2(u, v) > 0 && Math.abs(u.x * v.z - u.z * v.x) < SHARPEST) return false
   }
   return runsInto(m, f, outline) === null
-}
-
-/**
- * The floor with a corner wherever a wall behind one of its edges ends: a balcony drawn out of its nook has sides of its own
- * from there on, though the model says it with four corners.
- */
-export function asHeld(m: Model, f: Floor): Floor {
-  const edges = edgesOf(m, f, true)
-  const outline = edges.flatMap((e): Vec2[] => {
-    const L = len2(sub2(e.b, e.a))
-    const steps = Math.min(200, Math.ceil(L / 0.05))
-    if (L < 0.5) return [e.a]
-    const u = unit2(sub2(e.b, e.a))
-    const held = (t: number): boolean => heldAt(m, f, add2(add2(e.a, u, t), e.out, 0.04))
-    const at: number[] = []
-    let last = held(L * 0.5 / steps)
-    for (let k = 1; k < steps; k++) {
-      const now = held((L * (k + 0.5)) / steps)
-      if (now === last) continue
-      let [lo, hi] = [(L * (k - 0.5)) / steps, (L * (k + 0.5)) / steps]
-      for (let i = 0; i < 12; i++) { const mid = (lo + hi) / 2; if (held(mid) === last) lo = mid; else hi = mid }
-      at.push(Math.round(hi * 1000) / 1000)
-      last = now
-    }
-    // a door leaf's width of something behind it, or free, is not a side
-    const cuts = [0, ...at, L]
-    const kept = at.filter((t, i) => t - cuts[i] > 0.25 && cuts[i + 2] - t > 0.25)
-    return [e.a, ...(at.length > 2 ? [] : kept).map((t) => { const p = add2(e.a, u, t); return { x: r6(p.x), z: r6(p.z) } })]
-  })
-  if (outline.length === f.outline.length || (f.o.cornerRadii?.some((r) => r > 0) ?? false)) return f
-  return { ...f, outline }
 }
 
 /** No corner where the edge only goes on: what [asHeld] put in goes again when nothing came of it. */
@@ -278,6 +247,19 @@ const joinedTo = (m: Model, f: Floor): JoinKind | 'FREE' => {
 
 // --- what the sheet offers, and what is made of the answer ------------------------------------------------------------
 
+/** Where a corner is seen: on its arc once it is rounded. */
+function onArc(f: Floor, i: number): Vec2 {
+  const n = f.outline.length
+  const p = f.outline[i]
+  const r = roundingOf(f)
+  const [a, b] = [sub2(f.outline[(i + n - 1) % n], p), sub2(f.outline[(i + 1) % n], p)]
+  const half = Math.acos(Math.max(-1, Math.min(1, dot2(unit2(a), unit2(b))))) / 2
+  if (r < 0.02 || half < 0.1 || half > 1.5) return p
+  // no rounder than the shorter of its edges has room for
+  const fits = Math.min(r, (Math.min(len2(a), len2(b)) / 2) * Math.tan(half))
+  return add2(p, unit2(add2(unit2(a), unit2(b))), fits / Math.sin(half) - fits)
+}
+
 export function shapeControls(m: Model, plain: Floor): { numbers: NumberSpec[]; handles: HandleSpec[]; others: EditParam[] } {
   const f = asHeld(m, plain)
   const edges = edgesOf(m, f, true)
@@ -293,7 +275,7 @@ export function shapeControls(m: Model, plain: Floor): { numbers: NumberSpec[]; 
       numbers.push({ ...n, group: 'SHAPE', type: 'LENGTH', snaps: squares(f.outline, c.i, w.along) })
       return { param: w.key, axis: at3(w.along, 0), lines: { edges: [at3(c.at, f.top)] } }
     })
-    handles.push({ key: `corner-${c.i + 1}`, shape: 'CORNER', at: at3(c.at, f.top), axes })
+    handles.push({ key: `corner-${c.i + 1}`, shape: 'CORNER', at: at3(onArc(f, c.i), f.top), axes })
   }
   for (const e of edgesAlone(m, f, edges)) {
     const key = `edge${e.i + 1}`

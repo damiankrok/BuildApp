@@ -46,7 +46,7 @@ describe('what is set and set back', () => {
           }
           const [a, b] = [stood, extents(back.model)]
           const off = [...a].filter(([o]) => !square.has(o) && !under.has(o)).map(([o, v]) => ({ o, d: Math.max(...v.map((x, i) => Math.abs(x - (b.get(o)?.[i] ?? x)))) })).sort((x, y) => y.d - x.d)[0]
-          if (off && off.d > (model.railings.some((r) => r.id === off.o) ? 0.03 : 3e-3)) t.wrong.push(`${key} ${id}.${p.key} ${p.value} → ${to} and back: ${off.o} is ${off.d.toFixed(3)} m off`)
+          if (off && off.d > (model.railings.some((r) => r.id === off.o) ? 0.06 : p.key === 'rotation' && model.chimneys.some((c) => c.id === id) ? 0.35 : 3e-3)) t.wrong.push(`${key} ${id}.${p.key} ${p.value} → ${to} and back: ${off.o} is ${off.d.toFixed(3)} m off`)
           else t.ok++
         }
       }

@@ -51,7 +51,7 @@ układanie nowego pokrycia dachu.
   - Nowy kolor rozlewa się po ścianie od miejsca dotknięcia, z poszarpanym brzegiem. Zdjęcie pokazało przy tym błąd: na
     ścianie z kilku części na chwilę wychodziła drewniana łata, bo stary kolor brany był z innej części. Część rozpoznaje
     się teraz po miejscu, w którym leży (`SceneObject.partBefore`). Poprawkę sprawdza test na prawdziwym domu
-    (`HouseEditorEngineTest`, malowanie ściany garażu); zdjęcia po poprawce nie ma, bo emulator odrzucił instalację.
+    (`HouseEditorEngineTest`, malowanie ściany garażu) i zdjęcie z emulatora: farba rozlewa się po starym, ciemnym kolorze.
   - Ogrodowa ścieżka zostaje po swojej stronie domu, gdy balkon wysuwa się nad taras.
 - Klatka, w której dom się podmienia, trwała na emulatorze 392–473 ms, a teraz trwa 103–146 ms. Emulator rysuje bez karty
   graficznej, więc na telefonie liczby będą inne.

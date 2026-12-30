@@ -111,6 +111,48 @@ export function edgesOf(m: Model, f: Floor, held = false): Edge[] {
   })
 }
 
+/**
+ * The floor with a corner wherever a wall behind one of its edges ends: a balcony drawn out of its nook has sides of its own
+ * from there on, though the model says it with four corners.
+ */
+export function asHeld(m: Model, f: Floor): Floor {
+  const edges = edgesOf(m, f, true)
+  const outline = edges.flatMap((e): Vec2[] => {
+    const L = len2(sub2(e.b, e.a))
+    const steps = Math.min(200, Math.ceil(L / 0.05))
+    if (L < 0.5) return [e.a]
+    const u = unit2(sub2(e.b, e.a))
+    const held = (t: number): boolean => heldAt(m, f, add2(add2(e.a, u, t), e.out, 0.04))
+    const at: number[] = []
+    let last = held(L * 0.5 / steps)
+    for (let k = 1; k < steps; k++) {
+      const now = held((L * (k + 0.5)) / steps)
+      if (now === last) continue
+      let [lo, hi] = [(L * (k - 0.5)) / steps, (L * (k + 0.5)) / steps]
+      for (let i = 0; i < 12; i++) { const mid = (lo + hi) / 2; if (held(mid) === last) lo = mid; else hi = mid }
+      at.push(Math.round(hi * 1000) / 1000)
+      last = now
+    }
+    // a door leaf's width of something behind it, or free, is not a side
+    const cuts = [0, ...at, L]
+    const kept = at.filter((t, i) => t - cuts[i] > 0.25 && cuts[i + 2] - t > 0.25)
+    return [e.a, ...(at.length > 2 ? [] : kept).map((t) => { const p = add2(e.a, u, t); return { x: r6(p.x), z: r6(p.z) } })]
+  })
+  if (outline.length === f.outline.length || (f.o.cornerRadii?.some((r) => r > 0) ?? false)) return f
+  return { ...f, outline }
+}
+
+/**
+ * The outlines of a floor before and after a change, corner answering to corner: one of the two may have corners where the
+ * wall behind it ends that the other does without. Null when they cannot be told.
+ */
+export function paired(before: Model, was: Floor, draft: Model, is: Floor): [Vec2[], Vec2[]] | null {
+  if (was.outline.length === is.outline.length) return [[...was.outline], [...is.outline]]
+  const [w, i] = [asHeld(before, was).outline, asHeld(draft, is).outline]
+  for (const [a, b] of [[w, is.outline], [was.outline, i], [w, i]]) if (a.length === b.length) return [[...a], matched(a, b)]
+  return null
+}
+
 const away = (p: Vec2, e: Edge): number => {
   const [u, L] = [unit2(sub2(e.b, e.a)), len2(sub2(e.b, e.a))]
   return len2(sub2(p, add2(e.a, u, Math.max(0, Math.min(L, dot2(sub2(p, e.a), u))))))
@@ -269,7 +311,8 @@ function railingsAlong(before: Model, draft: Model, f: Floor, dy: number): Model
     const [had, has] = [railLines(before, was, inset), railLines(draft, is, inset)]
     // railed all along as a floor is: it goes on being so, whatever shape it has now
     const same = !was.o.cornerRadii && !is.o.cornerRadii && was.outline.length === is.outline.length && had.length === has.length && had.every((l, i) => l.length === has[i].length)
-    if (!same && own.length === had.length && own.every((r) => had.some((l) => sameLine(l, pathOf(r))))) {
+    const pair = id === f.o.id ? paired(before, was, draft, is) : null
+    if ((id === f.o.id && !pair) || (!same && own.length === had.length && own.every((r) => had.some((l) => sameLine(l, pathOf(r)))))) {
       const [first, ...more] = own
       const made = has.map((l, i) => ({ ...railedBy(own[i] ?? { ...first, id: '' }, l), baseOffset: first.baseOffset + lift }))
       for (const r of made) { const named = r.id === '' ? { ...r, id: freshId(out, 'railing') } : r; out = put(out, 'railings', named); if (r.id === '') out = railingNamed(out, id, named.id) }
@@ -278,10 +321,18 @@ function railingsAlong(before: Model, draft: Model, f: Floor, dy: number): Model
       continue
     }
     // railed in a way of its own: each piece stays at the edge it stood at, and opens where another floor meets it
-    const goes = id === f.o.id ? follow(was.outline, is.outline, 0.13) : (p: Vec2) => p
+    const goes = pair ? follow(pair[0], pair[1], 0.13) : (p: Vec2) => p
     const seams = seamsOf(draft, is)
     const bends = id === f.o.id && Boolean(was.o.cornerRadii || is.o.cornerRadii)
-    const lines = own.map((r) => ({ r, line: (bends ? sharpened(pathOf(r)) : pathOf(r)).map(goes) }))
+    const lines = own.map((r) => {
+      const old = bends ? sharpened(pathOf(r)) : pathOf(r)
+      const line = old.map(goes)
+      const met = pair ? endsMet(before, draft, was, is, pair, old, line, inset) : line
+      // two of its posts brought on to one spot are one post: the one nearer its middle
+      const apart = (i: number): boolean => len2(sub2(met[i], met[i - 1])) > 0.05
+      const posts = met.filter((_, i) => (2 * i < met.length - 1 ? apart(i + 1) : i === 0 || 2 * i === met.length - 1 || apart(i)))
+      return { r, line: posts.length > 1 ? posts : met }
+    })
     const kept = bends ? roundedWith(is.outline, is.o.cornerRadii ?? [], lines) : lines
     out = withoutThem(out, own.filter((r) => !kept.some((k) => k.r === r)).map((r) => r.id))
     for (const { r, line } of kept) {
@@ -292,6 +343,76 @@ function railingsAlong(before: Model, draft: Model, f: Floor, dy: number): Model
     }
   }
   return out
+}
+
+/**
+ * A railing that ended at a wall or at the leg of a frame ends at one again: drawn out past it, it runs on along the edges
+ * and round the corners to the next; put back, what now stands inside it goes.
+ */
+function endsMet(before: Model, draft: Model, was: Floor, is: Floor, pair: [Vec2[], Vec2[]], old: readonly Vec2[], line: readonly Vec2[], inset: number): Vec2[] {
+  if (line.length < 2) return [...line]
+  const solid = (m: Model, at: Floor, p: Vec2): boolean => solidAt(m, p, at.top + 0.3) !== null
+  const [earlier, edges] = pair.map((outline) => edgesBare({ outline }))
+  const n = edges.length
+  /** Does a railing running along [w] have no use at [x]: something stands there, or right beside the edge it is on? */
+  const closed = (m: Model, at: Floor, x: Vec2, w: Vec2): boolean =>
+    solid(m, at, x) || edgesBare(at).some((e) => Math.abs(dot2(unit2(sub2(e.b, e.a)), w)) > 0.999 && Math.abs(dot2(sub2(x, e.a), e.out) + inset) < 0.03 && near(x, e.a, e.b, inset + 0.05) && solid(m, at, add2(x, e.out, inset + 0.04)))
+  /** How far from [from] along [u] the first place is where [stops] says so, or null within [L]. */
+  const first = (from: Vec2, u: Vec2, L: number, stops: (p: Vec2) => boolean): number | null => {
+    for (let s = 0; s <= L + 1e-9; s = s >= L - 1e-9 ? L + 1 : Math.min(L, s + 0.05)) {
+      if (!stops(add2(from, u, s))) continue
+      let [lo, hi] = [Math.max(0, s - 0.05), s]
+      for (let k = 0; k < 14; k++) { const mid = (lo + hi) / 2; if (stops(add2(from, u, mid))) hi = mid; else lo = mid }
+      return r6(hi)
+    }
+    return null
+  }
+  const oneEnd = (o: readonly Vec2[], all: Vec2[]): Vec2[] => {
+    // drawn in again from past the end of the wall it went along: what ran there is off the floor
+    let l = all
+    while (l.length > 2 && !inside(l[l.length - 1], is.outline) && inside(o[o.length - 1], was.outline)) l = l.slice(0, -1)
+    const [p0, q0] = [o[o.length - 1], o[o.length - 2]]
+    const [p, q] = [l[l.length - 1], l[l.length - 2]]
+    if (len2(sub2(p0, q0)) < 1e-3) return l
+    const w0 = unit2(sub2(p0, q0))
+    const j = earlier.findIndex((e) => Math.abs(dot2(unit2(sub2(e.b, e.a)), w0)) > 0.999 && Math.abs(dot2(sub2(p0, e.a), e.out) + inset) < 0.03 && near(p0, e.a, e.b, inset + 0.05))
+    if (j < 0) return l
+    const on = dot2(unit2(sub2(earlier[j].b, earlier[j].a)), w0) > 0 ? 1 : -1
+    const along = unit2(sub2(edges[j].b, edges[j].a))
+    const w = { x: along.x * on, z: along.z * on }
+    // an edge drawn in to less than the railing kept from its end has no room for that: it begins at the corner again
+    const none = dot2(sub2(p, q), w) < 0.1
+    const cut = none && l.length > 2 ? l.slice(0, -1) : l
+    const toEnd = unit2(sub2(cut[cut.length - 1], cut[cut.length - 2]))
+    if (closed(draft, is, add2(cut[cut.length - 1], toEnd, -0.03), toEnd) && !closed(before, was, add2(p0, w0, -0.03), w0)) {
+      for (let i = cut.length - 1; i > 0; i--) {
+        const [a, b] = [cut[i - 1], cut[i]]
+        const L = len2(sub2(b, a))
+        const back = unit2(sub2(a, b))
+        const free = L > 1e-3 ? first(b, back, L, (x) => !closed(draft, is, x, back)) : null
+        if (free !== null) return L - free < 0.05 && i > 1 ? cut.slice(0, i) : [...cut.slice(0, i), add2(b, back, free)]
+      }
+      return l
+    }
+    if (!solid(before, was, add2(p0, w0, 0.08)) || (!none && solid(draft, is, add2(p, w, 0.08)))) return l
+    const run = l.slice(0, -1)
+    let from = none ? (on > 0 ? cornerIn(edges[(j + n - 1) % n], edges[j], inset) : cornerIn(edges[j], edges[(j + 1) % n], inset)) : p
+    if (none && len2(sub2(from, run[run.length - 1])) > 0.05) run.push(from)
+    for (let k = 0, i = j; k < n; k++, i = (i + on + n) % n) {
+      const [e, next] = [edges[i], edges[(i + on + n) % n]]
+      const corner = on > 0 ? cornerIn(e, next, inset) : cornerIn(next, e, inset)
+      const u = unit2(sub2(e.b, e.a))
+      const way = { x: u.x * on, z: u.z * on }
+      const stop = first(from, way, Math.max(0, dot2(sub2(corner, from), way)), (x) => solid(draft, is, x) || solid(draft, is, add2(x, e.out, inset + 0.04)))
+      if (stop !== null) return stop > 0.05 ? [...run, add2(from, way, stop)] : run.length > 1 || k > 0 ? run : l
+      // no post where the edge only goes on
+      if (Math.abs(dot2(e.out, next.out)) < 0.9999) run.push(corner)
+      from = corner
+    }
+    return l
+  }
+  const far = oneEnd(old, [...line])
+  return oneEnd([...old].reverse(), far.reverse()).reverse()
 }
 
 /** How far in from the edge a railing stands. */

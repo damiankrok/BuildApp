@@ -2,42 +2,56 @@
  * Chimneys: moved, made wider and taller, added and taken away. The hole in the roof goes with the stack, and the stack
  * keeps standing as far out of the roof as it did wherever it is moved to.
  */
-import { CHIMNEY_CROWN_DEFAULT, rectToPolygon, roofOpeningOutline, stackOf, type Chimney, type PlanRect, type Vec2 } from '@buildapp/model'
+import { CHIMNEY_CROWN_DEFAULT, rectToPolygon, roofOpeningOutline, stackCorners, stackOf, type Chimney, type PlanRect, type Vec2 } from '@buildapp/model'
 import type { Addition, EditResult, Values } from './editor.js'
 import { freshId } from './ids.js'
 import { grazes, inTheWay } from './dormers.js'
 import { covers, dropRoofOpenings, recutChimney, rectCentre, topOver } from './roof-carry.js'
 import { clearOnSlope, slopeOver } from './slope.js'
-import { add2, at3, boxLines, drawn, drop, editorOf, elevationOf, lookParams, num, paint, put, refuse, settle, type Finish, type Model, type Snap } from './roof-kit.js'
+import { add2, at3, boxLines, dot2, drawn, drop, editorOf, elevationOf, len2, lookParams, num, paint, put, r6, refuse, settle, sub2, unit2, type Finish, type Model, type Snap } from './roof-kit.js'
 
 const FINISHES: readonly Finish[] = ['BRICK', 'RENDER', 'STONE', 'CONCRETE', 'METAL']
 /** The least a stack stands out of the roof beside it. */
 const LEAST_OUT = 0.3
 
 const rectOf = (x: number, z: number, w: number, d: number): PlanRect => ({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2 })
-const meets = (a: PlanRect, b: PlanRect): boolean => a.minX < b.maxX - 1e-6 && b.minX < a.maxX - 1e-6 && a.minZ < b.maxZ - 1e-6 && b.minZ < a.maxZ - 1e-6
+
+/** The shortest way out of [b] for [a], both convex; null when they are apart. */
+function wayOut(a: readonly Vec2[], b: readonly Vec2[]): { by: Vec2; deep: number } | null {
+  let best: { by: Vec2; deep: number } | null = null
+  for (const ring of [a, b]) for (let i = 0; i < ring.length; i++) {
+    const e = unit2(sub2(ring[(i + 1) % ring.length], ring[i]))
+    for (const n of [{ x: e.z, z: -e.x }, { x: -e.z, z: e.x }]) {
+      const deep = Math.max(...b.map((p) => dot2(p, n))) - Math.min(...a.map((p) => dot2(p, n)))
+      if (deep <= 1e-6) return null
+      if (!best || deep < best.deep) best = { by: { x: n.x * deep, z: n.z * deep }, deep }
+    }
+  }
+  return best
+}
+/** Plans are read to a few centimetres: a stack that touches the stairwell's edge does not stand in it. */
+const TOUCHES_M = 0.06
 
 /** What a stack on [r] would run through that it may not: a stair, a dormer, a rooflight, another stack. */
-function against(m: Model, r: PlanRect, own?: string): Set<string> {
+function against(m: Model, r: readonly Vec2[], own?: string): Set<string> {
   const out = new Set<string>()
-  // plans are read to a few centimetres: a stack that touches the stairwell's edge does not stand in it
-  for (const s of m.stairs) if (Math.min(r.maxX - s.footprint.minX, s.footprint.maxX - r.minX, r.maxZ - s.footprint.minZ, s.footprint.maxZ - r.minZ) > 0.06) out.add(s.id)
-  for (const c of m.chimneys) if (c.id !== own && meets(r, c.footprint)) out.add(c.id)
+  for (const s of m.stairs) if ((wayOut(r, rectToPolygon(s.footprint))?.deep ?? 0) > TOUCHES_M) out.add(s.id)
+  for (const c of m.chimneys) if (c.id !== own && wayOut(r, stackCorners(c))) out.add(c.id)
   const holes = new Set(m.roofOpenings.map((o) => o.roofId))
-  for (const host of holes) for (const id of inTheWay(m, rectToPolygon(r), host)) if (id !== own && !m.chimneys.some((c) => c.id === id)) out.add(id)
+  for (const host of holes) for (const id of inTheWay(m, r, host)) if (id !== own && !m.chimneys.some((c) => c.id === id)) out.add(id)
   return out
 }
 
 /** The stack on another place or of another size: over the roof as far as before, its flue inside it, its hole with it. */
 function stand(m: Model, c: Chimney, next: Chimney): EditResult {
   const list = covers(m)
-  const already = against(m, c.footprint, c.id)
+  const already = against(m, stackCorners(c), c.id)
   const moved = put(m, 'chimneys', next)
   const grazed = (id: string): boolean => {
     const o = m.roofOpenings.find((x) => x.id === id)
     return o !== undefined && grazes(moved, c.id, roofOpeningOutline(o), o.kind === 'DORMER')
   }
-  for (const id of against(m, next.footprint, c.id)) if (!already.has(id) && !grazed(id)) return refuse('OVERLAPS', id)
+  for (const id of against(m, stackCorners(next), c.id)) if (!already.has(id) && !grazed(id)) return refuse('OVERLAPS', id)
   const top = topOver(list, rectCentre(next.footprint))
   const y1 = elevationOf(m, next.levelId) + next.baseOffset + next.height
   if (top !== undefined && y1 < top + LEAST_OUT - 1e-9 && next.height < c.height) return refuse('OUT_OF_RANGE', c.id)
@@ -61,6 +75,24 @@ function standing(at: Vec2, width: number, depth: number, deg: number): Pick<Chi
   return { footprint: rectOf(at.x, at.z, w * c + h * s, w * s + h * c), turned: { deg: d, width: w, depth: h } }
 }
 
+/** The most a stack goes aside for its corners to clear what it stands beside. */
+const ASIDE_M = 0.35
+
+/** Where a stack turned about [at] stands: a little aside when its corners would come into a stair or a stack it stood beside. */
+function clearOf(m: Model, c: Chimney, at: Vec2, width: number, depth: number, deg: number): Vec2 {
+  const beside = [...m.stairs.map((s) => ({ ring: rectToPolygon(s.footprint), least: TOUCHES_M })), ...m.chimneys.filter((o) => o.id !== c.id).map((o) => ({ ring: stackCorners(o), least: 0 }))]
+    .filter((o) => (wayOut(stackCorners(c), o.ring)?.deep ?? 0) <= o.least)
+  let p = at
+  for (let k = 0; k < 4; k++) {
+    const hit = beside.map((o) => ({ o, out: wayOut(stackCorners(standing(p, width, depth, deg)), o.ring) })).find((x) => x.out !== null && x.out.deep > x.o.least)
+    if (!hit?.out) return p
+    const go = (hit.out.deep - hit.o.least + 1e-3) / hit.out.deep
+    p = { x: r6(p.x + hit.out.by.x * go), z: r6(p.z + hit.out.by.z * go) }
+    if (len2(sub2(p, at)) > ASIDE_M) return at
+  }
+  return at
+}
+
 function apply(m: Model, id: string, values: Values): EditResult {
   const c = m.chimneys.find((x) => x.id === id)
   if (!c) return refuse('NOT_EDITABLE', id)
@@ -72,7 +104,8 @@ function apply(m: Model, id: string, values: Values): EditResult {
   const depth = num(values, 'depth', now.depth) + z0 + z1
   if (Math.min(width, depth) < Math.min(0.2, now.width, now.depth)) return refuse('TOO_SMALL', id)
   const mid = add2(add2({ x: num(values, 'x', at.x), z: num(values, 'z', at.z) }, now.u, (x1 - x0) / 2), now.v, (z1 - z0) / 2)
-  const { footprint, turned } = standing(mid, width, depth, num(values, 'rotation', c.turned?.deg ?? 0))
+  const turn = num(values, 'rotation', c.turned?.deg ?? 0)
+  const { footprint, turned } = standing('rotation' in values ? clearOf(m, c, mid, width, depth, turn) : mid, width, depth, turn)
   let height = num(values, 'height', c.height)
   if (!('height' in values)) {
     const list = covers(m)
@@ -167,7 +200,7 @@ export const CHIMNEY_EDITOR = editorOf({
 
 function build(m: Model, at: { x: number; z: number }, o: { width: number; depth: number; height?: number; like?: Chimney }): EditResult {
   const footprint = rectOf(at.x, at.z, o.width, o.depth)
-  const [hit] = against(m, footprint)
+  const [hit] = against(m, rectToPolygon(footprint))
   if (hit) return refuse('OVERLAPS', hit)
   const list = covers(m)
   const top = topOver(list, at)

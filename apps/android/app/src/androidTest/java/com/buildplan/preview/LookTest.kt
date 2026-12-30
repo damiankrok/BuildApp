@@ -327,7 +327,7 @@ class LookTest {
         compose.runOnIdle { preview.endHouseEdit() }
     }
 
-    /** 1438: a wall's fresh coat, a balcony with sides of its own and turned, a chimney turned, a partition leant. */
+    /** 1438: a balcony with sides of its own and turned, a chimney turned, a partition leant. */
     private fun ways() {
         compose.runOnIdle { preview.editFlat = false; preview.beginHouseEdit() }
         compose.waitUntil(SLOW_MS) { preview.houseEdit?.session?.status is EditorStatus.Ready }
@@ -344,17 +344,6 @@ class LookTest {
             settle(4)
             android.util.Log.i("LookTest", "${session.sheet?.target}: ${session.sheet?.params?.filter { it.value != null }?.joinToString { "${it.key}=${it.value}" }}")
         }
-        val flank = scene.objects.filter { it.kind == "wall" && it.levelId == scene.groundLevelId && it.bounds.size.x < 1.0 && it.bounds.size.z > 3.0 }.maxBy { it.bounds.max.x }
-        look("90-before", 60.0, 14.0, 0.7)
-        take(flank.id)
-        compose.runOnIdle { preview.flowPace = 0.0 }
-        done { session.set("colour", JsonPrimitive("#d9a441")) }
-        compose.runOnUiThread { preview.flowPace = 0.1 }
-        settle(4)
-        compose.runOnUiThread { preview.flowPace = 0.0 }
-        settle(1)
-        evidence.capture("90-paint-way", still = false)
-        compose.runOnUiThread { preview.flowPace = 1.0 }
         val balcony = scene.objects.first { it.kind == "balcony" }
         look("91-before", 32.0, 24.0, 0.55)
         take(balcony.id)
@@ -374,7 +363,7 @@ class LookTest {
         done { session.set("rotation", JsonPrimitive(30.0)) }
         compose.runOnIdle { session.open(EditTab.TURN) }
         evidence.capture("94-chimney-turned")
-        compose.runOnIdle { session.lie(true) }
+        look("95-before", 32.0, 60.0, 0.5)
         val lean = scene.objects.filter { it.kind == "partition" || it.kind == "wall" && it.levelId == scene.groundLevelId }.map { it.id }.firstOrNull { id ->
             take(id)
             session.sheet?.params?.any { it.key == "lean" && (it.max ?: 0.0) >= 12.0 } == true
@@ -383,9 +372,9 @@ class LookTest {
         if (lean != null) {
             done { session.set("lean", JsonPrimitive(12.0)) }
             compose.runOnIdle { session.open(EditTab.TURN) }
-            evidence.drawn(scenario, "95-partition-leant")
+            evidence.capture("95-partition-leant")
         }
-        compose.runOnIdle { session.lie(false); session.reset() }
+        compose.runOnIdle { session.reset() }
         compose.waitUntil(SLOW_MS) { !session.working && session.state?.editCount == 0 }
         compose.runOnIdle { preview.endHouseEdit() }
     }

@@ -9,7 +9,7 @@ import type { Addition } from './editor.js'
 import { gradeOf } from './carried.js'
 import { freshId } from './ids.js'
 import { shapeAsked, shapeControls } from './floor-shape.js'
-import { balconyOf, floorOf, freeSides, reachOf, refloor, runsInto, sideControls, solidAt, type Floor } from './floors.js'
+import { balconyOf, floorOf, freeSides, paired, reachOf, refloor, runsInto, sideControls, solidAt, type Floor } from './floors.js'
 import { railed, withoutRailings, INFILLS, type Infill } from './railings.js'
 import { wallNormal } from './roof-net.js'
 import { add2, at3, boxLines, clamp, drawn, deg, dot2, drop, editorOf, elevationOf, len2, lookParams, materialFor, num, paint, put, refuse, settle, sub2, unit2, type Finish, type Model, type NumberSpec, type Snap } from './roof-kit.js'
@@ -208,6 +208,7 @@ export function carryUnder(before: Model, draft: Model, was: Floor): Model {
   const is = floorOf(draft, was.o.id)
   if (!is) return draft
   const [y0, y1] = [was.top - was.o.thickness, is.top - is.o.thickness]
+  const pair = paired(before, was, draft, is)
   return put(
     draft,
     'linearSolids',
@@ -215,7 +216,7 @@ export function carryUnder(before: Model, draft: Model, was: Floor): Model {
       if ((s.role !== 'COLUMN' && s.role !== 'POST') || Math.abs(Math.max(s.start.y, s.end.y) - y0) > 0.03) return []
       const p = { x: s.start.x, z: s.start.z }
       if (![{ x: 1, z: 0 }, { x: -1, z: 0 }, { x: 0, z: 1 }, { x: 0, z: -1 }].every((n) => dot2(p, n) < reachOf(was.outline, n) + 0.05)) return []
-      let q = askew(was.outline, is.outline) ? follow(was.outline, is.outline, 0.6)(p) : p
+      let q = pair && askew(pair[0], pair[1]) ? follow(pair[0], pair[1], 0.6)(p) : p
       if (q === p) for (const n of [{ x: 1, z: 0 }, { x: -1, z: 0 }, { x: 0, z: 1 }, { x: 0, z: -1 }]) {
         const [a, b] = [reachOf(was.outline, n), reachOf(is.outline, n)]
         if (Math.abs(b - a) > 1e-9 && a - dot2(p, n) < 0.6) q = add2(q, n, b - a)

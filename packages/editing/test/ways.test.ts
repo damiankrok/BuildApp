@@ -56,7 +56,16 @@ describe('every side by itself, and a turn', () => {
       // the roof closes round it: four corners of its hole are roof again
       if (m.roofOpenings.some((o) => o.throughId === c.id)) expect(compileBuilding(m).meshes.filter((x) => x.solidId?.startsWith(`${c.id}:beside`)).length, `${key} ${c.id}`).toBe(4)
       const back = set(m, c.id, { rotation: 0 })
-      expect(typeof back === 'object' && mid(back.chimneys.find((x) => x.id === c.id)!.footprint)).toEqual(mid(c.footprint))
+      expect(typeof back).toBe('object')
+      if (typeof back === 'string') continue
+      // as large as it was, and where it was unless it had to step aside from a stair
+      const again = mid(back.chimneys.find((x) => x.id === c.id)!.footprint)
+      const was = mid(c.footprint)
+      const beside = model.stairs.some((s) => Math.min(c.footprint.maxX - s.footprint.minX, s.footprint.maxX - c.footprint.minX, c.footprint.maxZ - s.footprint.minZ, s.footprint.maxZ - c.footprint.minZ) > -0.15)
+      expect(again[1] - again[0]).toBeCloseTo(was[1] - was[0], 2)
+      expect(again[3] - again[2]).toBeCloseTo(was[3] - was[2], 2)
+      if (!beside) expect(again).toEqual(was)
+      else expect(Math.max(...again.map((v, i) => Math.abs(v - was[i])))).toBeLessThan(0.35)
     }
     console.log('chimneys', { sides, turns })
     expect(sides).toBeGreaterThan(20)

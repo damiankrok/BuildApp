@@ -11,12 +11,15 @@ lub zrobić połączenie między dwoma płaszczyznami (…) przekręcić balkon 
 | Balkon wysunięty z wnęki | boki poza wnęką są osobne: skracanie, wydłużanie i obrót działają od miejsca, w którym kończy się ściana |
 | Połączenie dwóch płaszczyzn | „Połączenie”: płyta dochodzi do drugiej płyty, płaskiego dachu albo ściany naprzeciw, przyjmuje jej wysokość, a balustrady otwierają się na styku |
 | Ściana wewnętrzna | pochylenie do 30° w obie strony razem z drzwiami; podstawa zostaje, a ściany, które się na niej kończą, idą za nią |
-| Komin | obrót o dowolny kąt i każdy z czterech boków osobno; dach domyka się wokół skręconego komina |
+| Komin | obrót o dowolny kąt i każdy z czterech boków osobno; dach domyka się wokół skręconego komina. Komin przy schodach odsuwa się od nich o kilka–kilkanaście centymetrów, gdy jego róg wszedłby w bieg |
 | Okno dachowe, lukarna | każdy bok osobno, w oknie dachowym także góra i dół |
 | Pergola i rama drewniana | odejście od ściany (dostaje własne tylne słupy), obrót, cztery boki pod każdym kątem |
 | Ściana zewnętrzna z balkonem | wcześniej odmawiała obrotu; teraz balkon skręca się razem z nią |
 
 To, co stoi na płycie (balustrady, schody, słupy pod nią, ścianki), idzie z jej rogami, a nie z prostokątem wokół niej.
+
+Balustrada, która kończyła się na ścianie albo na nodze ramy, po wysunięciu balkonu biegnie dalej wokół rogu aż do domu,
+a po cofnięciu znów jest krótka. Znalazły to zdjęcia z emulatora: bok wysuniętego balkonu był otwarty.
 
 ## Co celowo się nie obraca
 

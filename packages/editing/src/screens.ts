@@ -6,7 +6,7 @@ import { askew, follow } from './floor-lines.js'
 import type { Vec2, WallPanel } from '@buildapp/model'
 import type { Addition, KindEditor } from './editor.js'
 import { groundAt, overhead } from './carried.js'
-import { floorOf, freeSides, reachOf, type Floor } from './floors.js'
+import { floorOf, freeSides, paired, reachOf, type Floor } from './floors.js'
 import { FRAME_FINISHES, frameOf } from './frame-parts.js'
 import { drawnAlong, groundLevel, hostWall, nearestFace, onWallOrPlot } from './ground.js'
 import { freshId } from './ids.js'
@@ -136,7 +136,8 @@ export function screensFollowed(before: Model, draft: Model): Model {
     const gone = (e: Vec2): number => (Math.abs(span(is, e) - span(was, e)) < 1e-6 ? reachOf(is.outline, e) - reachOf(was.outline, e) : 0)
     const by = { x: gone({ x: 1, z: 0 }), z: gone({ x: 0, z: 1 }) }
     const y = is.top - was.top
-    const turned = askew(was.outline, is.outline) ? follow(was.outline, is.outline, 0.3) : null
+    const pair = paired(before, was, draft, is)
+    const turned = pair && askew(pair[0], pair[1]) ? follow(pair[0], pair[1], 0.3) : null
     if (Math.abs(y) < 1e-6 && len2(by) < 1e-6 && !turned) continue
     const up = (list: WallPanel['top']): WallPanel['top'] => list.map((q) => ({ ...q, y: r6(q.y + y) }))
     out = put(out, 'wallPanels', { ...p, ...(turned ? sameLength(p, turned(p.start), turned(p.end)) : { start: add2(p.start, by), end: add2(p.end, by) }), bottom: up(p.bottom), top: up(p.top) })
