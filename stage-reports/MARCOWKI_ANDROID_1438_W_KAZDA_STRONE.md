@@ -37,4 +37,5 @@ a po cofnięciu znów jest krótka. Znalazły to zdjęcia z emulatora: bok wysun
 - Osobny test (`every-way.test.ts`) pilnuje, żeby każdy rodzaj elementu miał swoje ruchy albo zapisany powód, dlaczego ich nie ma.
 - Testy aplikacji: 1397 w 166 klasach, 0 błędów, 3 pominięte. Po poprawkach balustrady i komina powtórzone zostały te,
   które dotyczą edycji domu (47, bez błędów).
-- Emulator: balkon wysunięty i skręcony o 12° ma balustradę z każdej otwartej strony, aż do domu.
+- Emulator: balkon wysunięty i skręcony o 12° ma balustradę z każdej otwartej strony, aż do domu;
+  po zaokrągleniu balustrada idzie po łuku, a uchwyty rogów leżą na nim. Komin przy schodach obraca się o pełne 30°.
