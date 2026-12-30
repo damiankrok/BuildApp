@@ -48,6 +48,36 @@ describe('a floor plan out of a picture', () => {
     expect(p!.metresPerPixel * M).toBeLessThan(1.05)
   })
 
+  /** The sheet as a phone sees it: leaning by [deg], lit from one side. */
+  function photographed(s: Sheet, deg: number, lit: boolean): Uint8Array {
+    const out = new Uint8Array(W * H * 4).fill(255)
+    const [c, d] = [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)]
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const [u, v] = [Math.round(c * (x - W / 2) + d * (y - H / 2) + W / 2), Math.round(-d * (x - W / 2) + c * (y - H / 2) + H / 2)]
+      const ink = u >= 0 && v >= 0 && u < W && v < H ? s.data[(v * W + u) * 4] : 255
+      out.fill(Math.round((ink * 0.8 + 38) * (lit ? 0.4 + (0.3 * x) / W + (0.25 * y) / H : 1)), (y * W + x) * 4, (y * W + x) * 4 + 3)
+    }
+    return out
+  }
+  for (const [deg, lit] of [[3, false], [-6, false], [0, true], [2.4, true]] as const) it(`leaning by ${deg}${lit ? ' in the shade' : ''}`, () => {
+    const p = readPlanPicture({ width: W, height: H, data: photographed(drawn(0), deg, lit) })!
+    expect(p).not.toBeNull()
+    expect(Math.abs(p.turned - deg)).toBeLessThan(0.25)
+    for (const [x, z] of [[0, 0], [16, 0], [16, 6], [12, 6], [12, 9], [0, 9]]) expect(Math.min(...p.outline.map((q) => Math.hypot((q.x - 100) / M - x, (q.z - 100) / M - z)))).toBeLessThan(0.2)
+    expect(p.partitions).toHaveLength(2)
+    expect(p.openings.map((o) => o.kind).sort()).toEqual(['DOOR', 'DOOR', 'GARAGE_DOOR', 'WINDOW'])
+  })
+
+  it('walls drawn as their two faces', () => {
+    const s = drawn(0)
+    const solid = s.data.slice()
+    const dark = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < W && y < H && solid[(y * W + x) * 4] < 100
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if ([-2, 0, 2].every((a) => [-2, 0, 2].every((b) => dark(x + a, y + b)))) s.dot(x, y, 255)
+    const p = readPlanPicture({ width: W, height: H, data: s.data })!
+    expect(p).not.toBeNull()
+    for (const [x, z] of [[0, 0], [16, 0], [16, 6], [12, 6], [12, 9], [0, 9]]) expect(Math.min(...p.outline.map((q) => Math.hypot((q.x - 100) / M - x, (q.z - 100) / M - z)))).toBeLessThan(0.3)
+  })
+
   it('and that is a house', () => {
     const p = readPlanPicture({ width: W, height: H, data: drawn(0).data })!
     const m = (q: { x: number; z: number }) => ({ x: q.x / M, z: q.z / M })

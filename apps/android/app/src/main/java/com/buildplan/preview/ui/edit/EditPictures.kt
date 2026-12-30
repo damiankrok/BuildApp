@@ -221,6 +221,8 @@ internal object EditIcons {
     val split: ImageVector by lazy { ShellIcons.outline("EditSplit") { moveTo(3.5f, 8f); lineTo(9f, 8f); lineTo(9f, 16f); lineTo(3.5f, 16f); moveTo(20.5f, 8f); lineTo(15f, 8f); lineTo(15f, 16f); lineTo(20.5f, 16f); moveTo(12f, 3.5f); lineTo(12f, 6.5f); moveTo(12f, 10.5f); lineTo(12f, 13.5f); moveTo(12f, 17.5f); lineTo(12f, 20.5f) } }
     val mirror: ImageVector by lazy { ShellIcons.outline("EditMirror") { moveTo(9f, 6f); lineTo(9f, 18f); lineTo(3f, 18f); close(); moveTo(15f, 6f); lineTo(15f, 18f); lineTo(21f, 18f); close(); moveTo(12f, 3.5f); lineTo(12f, 20.5f) } }
     val pencil: ImageVector by lazy { ShellIcons.outline("EditPencil") { moveTo(4.5f, 19.5f); lineTo(5.5f, 15f); lineTo(16f, 4.5f); lineTo(19.5f, 8f); lineTo(9f, 18.5f); close(); moveTo(13.5f, 7f); lineTo(17f, 10.5f) } }
+    /** A paint roller. */
+    val roller: ImageVector by lazy { ShellIcons.outline("EditRoller") { moveTo(4.5f, 4f); lineTo(17f, 4f); lineTo(17f, 9.5f); lineTo(4.5f, 9.5f); close(); moveTo(17f, 6.7f); lineTo(20f, 6.7f); lineTo(20f, 12.5f); lineTo(12f, 12.5f); lineTo(12f, 15f); moveTo(10.4f, 15f); lineTo(13.6f, 15f); lineTo(13.6f, 21f); lineTo(10.4f, 21f); close() } }
     private fun androidx.compose.ui.graphics.vector.PathBuilder.horseshoe() {
         moveTo(5f, 4f); lineTo(9.5f, 4f); lineTo(9.5f, 12f)
         curveTo(9.5f, 15.4f, 14.5f, 15.4f, 14.5f, 12f)

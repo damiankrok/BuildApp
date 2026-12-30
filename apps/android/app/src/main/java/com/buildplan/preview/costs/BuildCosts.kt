@@ -126,7 +126,8 @@ internal object BuildCosts {
 
     private fun garden(name: Words): BuildEvidence = when {
         name.has("zakup", "kupn", "nabyci") && name.has("dzialk", "grunt", "parcel") -> BuildEvidence.NONE
-        name.has("niwelacj", "humus", "wyrown", "rownani") || name.has("przygotowan") && name.has("teren") -> BuildEvidence(BuildPhase.SITE, levelled = true)
+        name.levels -> BuildEvidence(BuildPhase.SITE, levelled = true)
+        name.has("humus") || name.has("przygotowan") && name.has("teren") -> BuildEvidence(BuildPhase.SITE)
         // The machine comes to a lawn (1433).
         name.has("robot", "kosiark", "automower", "mammotion", "landroid") -> BuildEvidence(lawn = true, mower = name.has("robot", "automower", "mammotion", "landroid", "automat"))
         name.has("taras", "trawn", "traw", "ogrod", "rosl", "drzew", "krzew", "nasadz", "sadzon") && !name.has("ogrodz") -> BuildEvidence(lawn = true)
@@ -142,7 +143,7 @@ internal object BuildCosts {
         private val at = Regex("""[\p{L}\p{N}]+""").findAll(folded).toList()
         val outside get() = has("zewn", "elewac", "fasad")
         /** The plot is made even. */
-        val levels get() = has("niwelacj", "wyrown", "rownani", "humus")
+        val levels get() = has("niwelacj", "wyrown", "rownani")
 
         fun has(vararg stems: String) = first(*stems) != null
 

@@ -191,7 +191,8 @@ internal object StatisticsTouch {
                 if (below || hit.kind in FLOOR_KINDS) roomAt(open, onFloor)?.let { return it }
                 return StatisticsFocus(storey.levelId)
             }
-            PickOutcome.Empty -> Unit
+            // No photo lies on the walls while the statistics are open.
+            is PickOutcome.Photo, PickOutcome.Empty -> Unit
         }
         if (open != null) {
             roomAt(open, onFloor)?.let { return it }

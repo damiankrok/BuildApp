@@ -56,9 +56,9 @@ data class SketchLevel(
 
 enum class SketchRoof(val pitch: Int, val pitches: IntRange) { GABLE(38, 15..55), HIP(28, 12..50), SHED(12, 3..35), FLAT(0, 0..0) }
 
-/** The picture of a plan under the drawing: its lower left corner stands at ([x], [z]). */
+/** The picture of a plan under the drawing: its lower left corner stands at ([x], [z]) once it is turned back by [turned] degrees about its middle. */
 @Serializable
-data class SketchPicture(val width: Int, val height: Int, val metresPerPixel: Double, val x: Double, val z: Double)
+data class SketchPicture(val width: Int, val height: Int, val metresPerPixel: Double, val x: Double, val z: Double, val turned: Double = 0.0)
 
 /** A house as its owner draws it. Everything the engine is not told it takes as usual and calls an assumption. */
 @Serializable

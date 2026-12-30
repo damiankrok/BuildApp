@@ -191,9 +191,15 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
         val map = land ?: return
         val drive = Plot.driveway(scene, spec); val path = scenery.path
         val b = scene.bounds
-        scenery.mower?.route = MowerRoute.of(map, scenery, plants, posts, (b.min.x + b.max.x) / 2, (b.min.z + b.max.z) / 2) { x, z ->
-            min((drive?.distanceTo(x, z) ?: 99.0) - Plot.drivewayHalf(scene), path?.distanceTo(x, z) ?: 99.0)
+        val half = Plot.drivewayHalf(scene)
+        // Over the drive and the path, but not through the gate, nor up to the doors they lead to.
+        fun crossed(x: Double, z: Double): Boolean {
+            if (!spec.inside(x - scenery.centreX, z - scenery.centreZ, 0.6)) return false
+            fun on(way: PathAxis?, wide: Double) = way != null && way.distanceTo(x, z) < wide && (x - way.startX) * way.dirX + (z - way.startZ) * way.dirZ > 0.7
+            return on(drive, half + 0.3) || on(path, 0.9)
         }
+        scenery.mower?.route = MowerRoute.of(map, scenery, plants, posts, (b.min.x + b.max.x) / 2, (b.min.z + b.max.z) / 2,
+            { x, z -> min((drive?.distanceTo(x, z) ?: 99.0) - half, path?.distanceTo(x, z) ?: 99.0) }, ::crossed)
     }
 
     /** The lights under the trees as they stand now. */

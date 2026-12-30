@@ -61,7 +61,7 @@ class SceneryEntities private constructor(
         val on = Scenery.placementAt(item, clockMs)
         val at = if (item.kind != SceneryKind.DOG || solids.isEmpty()) on else DogWay.around(item.motion, on, Scenery.placementAt(item, clockMs + 60), scenery.centreX, scenery.centreZ, solids)
         if (!item.moves) return at
-        return at.copy(y = at.y + scenery.terrain.at(at.x, at.z) + if (snow == 0f) 0.0 else (snow * share(at.x, at.z) * TREAD).toDouble())
+        return at.let { if (item.motion is com.buildplan.preview.presentation.SceneryMotion.Mow) it.leaning(scenery.terrain) else it }.copy(y = at.y + scenery.terrain.at(at.x, at.z) + if (snow == 0f) 0.0 else (snow * share(at.x, at.z) * TREAD).toDouble())
     }
 
     /** The crests over the slabs of the path as they are at [now]; null: they lie still. */

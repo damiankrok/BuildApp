@@ -67,7 +67,9 @@ import kotlin.math.roundToInt
 internal fun PhotoPins(model: PreviewViewModel, house: HousePhotos) {
     val photos = house.photos
     val held = model.viewer.selectedObjectId
-    val pins = photos.pins.filter { (photos.pinsOn || it.objectId == held) && model.viewer.isVisible(house.scene, it.objectId) }
+    // A photo with marked corners lies on its wall itself; a badge stands for what has no place there yet.
+    val lying = photos.laid.mapTo(HashSet()) { it.objectId }
+    val pins = photos.pins.filter { it.objectId !in lying && (photos.pinsOn || it.objectId == held) && model.viewer.isVisible(house.scene, it.objectId) }
     if (pins.isEmpty()) return
     FollowTheHouse(model)
     Box(Modifier.fillMaxSize()) {

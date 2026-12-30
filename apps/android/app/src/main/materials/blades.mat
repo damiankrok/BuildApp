@@ -11,7 +11,7 @@
 //
 // uv0.x how far up its blade a vertex is, uv0.y the blade's own number.
 //   focus   the eye over the plot (x, z), and which way it looks along the ground
-//   wind    the plants' clock and how strong the wind is
+//   wind    the plants' clock, how strong the wind is (0 still … 1.6 a gale), how far its gusts have come over the lawn
 //   mown    how long ago the mower came by here: 0 just now … 1 long ago (meadow)
 //   reach   how much of it stands at all (snow, the look), the height of the lawn, from how far it is gone, where that begins
 material {
@@ -29,7 +29,7 @@ material {
         // How high the ground lies there over the level of the house, metres (`presentation.Terrain`).
         { type : sampler2d, name : lie, stages : [ vertex ], precision : high },
         { type : float4, name : focus, precision : high },
-        { type : float2, name : wind, precision : high },
+        { type : float3, name : wind, precision : high },
         { type : float4, name : reach },
         { type : float4, name : grass },
         { type : float, name : film },
@@ -61,6 +61,7 @@ vertex {
         highp vec2 root = at.xz;
         float size = materialParams.reach.x;
         float sheen = 0.0;
+        float fresh = 0.0;
         highp float t = materialParams.wind.x;
 #if defined(MEADOW)
         // (which side of the blade, -, its number among the metre's: the last ones are the first to go)
@@ -82,13 +83,18 @@ vertex {
         size *= (1.0 - smoothstep(keep - 0.06, keep, made.z)) * (1.0 - smoothstep(materialParams.reach.w, materialParams.reach.z, away));
         float clump = ringNoise(root * 1.35 + 5.0);
         float cut = textureLod(materialParams_mown, on, 0.0).r;
-        float tall = 0.125 * (0.60 + 0.62 * own) * (0.62 + 0.70 * clump) * (0.84 + 0.32 * patches(root)) * (1.0 + 0.7 * land.g) * mix(0.50, 1.0, cut) * size;
+        float tall = 0.158 * (0.52 + 0.74 * own) * (0.62 + 0.70 * clump) * (0.84 + 0.32 * patches(root)) * (1.0 + 0.7 * land.g) * mix(0.30, 1.0, cut) * size;
         float bearing = 6.2832 * (ringNoise(root * 0.9 + 17.0) * 1.6 + 0.30 * (seed - 0.5));
         vec2 lean = vec2(cos(bearing), sin(bearing));
         // Gusts: broad fronts that come over the lawn one after another, each blade trembling a little on its own.
-        highp vec2 q = root * 0.17 - vec2(0.86, 0.51) * t * 0.42;
+        // The harder it blows, the faster they come, the less the grass stands up again between them and the more it trembles.
+        float blow = materialParams.wind.y;
+        highp vec2 q = root * 0.17 - vec2(0.86, 0.51) * materialParams.wind.z;
         float wave = 0.66 * ringNoise(q) + 0.34 * ringNoise(turned(q) * 2.3 + 7.0);
-        float push = materialParams.wind.y * (0.08 + 0.92 * smoothstep(0.36, 0.80, wave) + 0.10 * sin(t * 3.1 + own * 6.2832 + root.x * 1.7));
+        float push = blow * (0.06 + 0.26 * blow + (0.94 - 0.20 * blow) * smoothstep(0.34, 0.80, wave) + (0.06 + 0.07 * blow) * sin(t * 3.1 + own * 6.2832 + root.x * 1.7)
+            + 0.05 * blow * sin(t * 7.3 + seed * 6.2832));
+        // Short grass has little for the wind to take hold of.
+        push *= mix(0.35, 1.0, cut);
         vec2 over = lean * (0.30 + 0.55 * seed) + vec2(0.86, 0.51) * push * 0.95;
         // Up first, then over, and lower for as far as it hangs over.
         float bow = up * (0.35 + 0.65 * up);
@@ -101,6 +107,7 @@ vertex {
         at.xz += side * made.x * wide;
         material.worldNormal = normalize(vec3(lean.x * 0.30 + side.x * made.x * 0.42 + over.x * 0.25, 1.0, lean.y * 0.30 + side.y * made.x * 0.42 + over.y * 0.25));
         sheen = push * up;
+        fresh = 1.0 - cut;
 #elif !defined(FRINGE)
         highp float i = float(getInstanceIndex());
         float field = mod(i, 3.0);
@@ -145,7 +152,9 @@ vertex {
         vec3 eye = normalize(from - at);
         vec3 c = materialParams.grass.rgb * greens(thirsty(patchy, plains(root), vast)) * against(eye, up);
         c *= mix(vec3(0.86, 1.02, 1.04), vec3(1.20, 1.04, 0.80), own);
-        c *= mix(vec3(FOOT * 0.94, FOOT, FOOT * 0.88), vec3(1.24, 1.22, 1.06), up) * (1.0 + 0.30 * sheen);
+        c *= mix(vec3(FOOT * 0.94, FOOT, FOOT * 0.88), vec3(1.24, 1.22, 1.06), up) * (1.0 + 0.30 * min(sheen, 1.4));
+        // Where it was just cut the light, moist inside of the blades shows.
+        c *= mix(vec3(1.0), vec3(1.14, 1.17, 1.02), fresh);
         material.tint = vec4(c * mix(vec3(1.0), vec3(0.66, 0.74, 0.62), materialParams.film), 0.0);
         if (materialParams.postRadius > 0.0) {
             float d = textureLod(materialParams_facadeLight, (root - materialParams.facadeProjection.xy) * materialParams.facadeProjection.zw, 0.0).r / materialParams.postRadius;

@@ -61,6 +61,7 @@ internal sealed interface HoldMeaning {
             val id = when (outcome) {
                 is PickOutcome.Hit -> outcome.objectId
                 is PickOutcome.Light -> outcome.objectId
+                is PickOutcome.Photo -> outcome.objectId
                 PickOutcome.Unchanged -> return Nothing
                 is PickOutcome.Gate, PickOutcome.Empty -> null
             }

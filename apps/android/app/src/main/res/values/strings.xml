@@ -1224,6 +1224,14 @@
     <string name="plot_limit_gate">Dalej się nie da: nie zostałoby miejsca na bramę albo furtkę.</string>
     <string name="plot_limit_gate_place">Tu się nie zmieści: za blisko narożnika albo drugiego wejścia.</string>
     <string name="plot_limit_full">Płot może mieć najwyżej 24 narożniki.</string>
+    <string name="plot_drive_start">Początek podjazdu</string>
+    <string name="plot_path_start">Początek ścieżki</string>
+    <string name="plot_hint_start">Przeciągnij początek pod wybraną ścianę lub taras. Droga do płotu ułoży się sama.</string>
+    <string name="plot_start_garage">Wróć do garażu</string>
+    <string name="plot_start_door">Wróć do drzwi</string>
+    <string name="plot_gate_ahead_start">Brama na wprost</string>
+    <string name="plot_wicket_ahead_start">Furtka na wprost</string>
+    <string name="plot_limit_start">Początek musi być przy domu, wewnątrz ogrodzenia.</string>
     <string name="plot_limit_few">Działka musi mieć co najmniej trzy narożniki.</string>
     <string name="plot_not_closed">To się nie zgadza z tym, co już wpisane. Sprawdź liczby na mapie.</string>
     <string name="plot_undo">Cofnij</string>
@@ -1235,8 +1243,17 @@
         <item>Przesuń o pół metra dalej wzdłuż płotu</item><item>Przesuń o pół metra z powrotem</item>
         <item>Podnieś o ćwierć metra</item><item>Obniż o ćwierć metra</item>
     </string-array>
-    <string name="plot_mode_shape">Kształt płotu</string>
-    <string name="plot_mode_land">Wysokość terenu</string>
+    <string name="plot_mode_shape">Płot</string>
+    <string name="plot_mode_land">Wysokości</string>
+    <string name="plot_mode_sculpt">Rzeźbienie</string>
+    <string name="plot_hint_sculpt">Przesuwaj palcem po trawie. Im dłużej trzymasz, tym więcej. Dwoma palcami obracasz widok.</string>
+    <string name="plot_brush_fill">Napełnij</string>
+    <string name="plot_brush_take">Zbierz</string>
+    <string name="plot_brush_smooth">Wygładź</string>
+    <string name="plot_brush_size">Rozmiar</string>
+    <string name="plot_brush_force">Siła</string>
+    <string name="plot_percent">%1$d%%</string>
+    <string name="plot_uneven">Nierówny teren</string>
     <string name="plot_hint_land">Ciągnij punkt albo cały bok w górę lub w dół. Dotknij trawy, żeby dodać własny punkt.</string>
     <string name="plot_height">%1$+.2f m</string>
     <string name="plot_place_name">Punkt %1$d</string>

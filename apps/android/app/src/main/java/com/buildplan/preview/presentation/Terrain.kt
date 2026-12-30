@@ -15,8 +15,9 @@ import kotlin.math.min
  *
  * The house, its terraces and a strip round them are level, always. From there the ground goes in one even bank to the
  * height the owner gave the fence ([Relief]) and from the fence on to the edge of the land beyond, flat again where it
- * arrives, so that a side pulled down is a slope with a foot. Over that lies a trace of unevenness, a few centimetres:
- * no plot is a table top. In front of a gate or the wicket the ground is level along the fence.
+ * arrives, so that a side pulled down is a slope with a foot. Over that lies what was filled up and taken away by hand
+ * ([Sculpt]) and the lie of the land itself, gentle swells of a hand or two (OWNER, 1434): no plot is a table top, unless
+ * the owner wants it to be one ([Relief.uneven]). In front of a gate or the wicket the ground is level along the fence.
  *
  * Pure arithmetic, made off the UI thread; reading it allocates nothing.
  */
@@ -61,8 +62,9 @@ internal class Terrain private constructor(
         private const val TERRACE = 0.45
         /** Metres of height to a metre of ground: the middle of the bank is half as steep again. */
         const val STEEPEST = 0.62
-        /** Half of what the ground wanders up and down on its own. */
-        const val TRACE = 0.045
+        /** DISPLAY ASSUMPTIONS: how far the ground wanders up and down on its own, and how high a swell of the land is here and there, metres. */
+        const val TRACE = 0.11
+        const val SWELL = 0.28
 
         private fun ease(t: Double) = t.coerceIn(0.0, 1.0).let { it * it * (3 - 2 * it) }
 
@@ -77,13 +79,6 @@ internal class Terrain private constructor(
             val bed = bed(scene)
             val ways = FenceWays.of(scene, plot)
             val form = Form(bed, plot, ways)
-            val drive = ways.drive; val half = Plot.drivewayHalf(scene)
-            fun trace(x: Double, z: Double, room: Double): Double {
-                val broad = WorldNoise.value((x * 0.23).toFloat(), 41.5f, (z * 0.23).toFloat()); val less = WorldNoise.value((x * 0.61).toFloat(), 43.5f, (z * 0.61).toFloat())
-                // The drive was levelled when it was paved.
-                val paved = if (drive == null) 1.0 else ease((drive.distanceTo(x, z) - half) / 1.2)
-                return TRACE * (0.72 * broad + 0.28 * less) * ease(room / 2.0) * paved
-            }
             val land = plot.land
             val west = bed.cx - land.west - EDGE; val rear = bed.cz - land.rear - EDGE
             val across = ((land.width + 2 * EDGE) / STEP).toInt() + 2; val deep = ((land.depth + 2 * EDGE) / STEP).toInt() + 2
@@ -93,7 +88,7 @@ internal class Terrain private constructor(
                 for (i in 0 until across) {
                     val x = west + i * STEP
                     val room = bed.clear(x, z)
-                    if (room > 0) high[k * across + i] = (form.at(x - bed.cx, z - bed.cz, room) + trace(x, z, room)).toFloat()
+                    if (room > 0) high[k * across + i] = form.at(x - bed.cx, z - bed.cz, room).toFloat()
                 }
             }
             return Terrain(west, rear, across, deep, high, form.level)
@@ -105,6 +100,7 @@ internal class Terrain private constructor(
         val owner = java.lang.ref.WeakReference(scene)
         val cx = scene.site.center.x
         val cz = scene.site.center.z
+        val drive = Plot.drivewayHalf(scene)
         private val walls = scene.bounds.let { b -> PlanMask.over(b.min.x, b.min.z, b.max.x, b.max.z, 6.0, 0.14) }
         private val house: FloatArray
         private val low: FloatArray?
@@ -131,8 +127,8 @@ internal class Terrain private constructor(
         fun most(at: Vec3) = min(Relief.HIGHEST, max(0.0, clear(at.x + cx, at.z + cz)) * STEEPEST)
     }
 
-    /** What the owner's heights make of one plot, place by place, without the trace of unevenness: quick to make, for a finger that is still moving. */
-    internal class Form(private val bed: Bed, private val plot: Plot, ways: FenceWays) {
+    /** What the owner's heights make of one plot, place by place: quick to make, for a finger that is still moving. */
+    internal class Form(private val bed: Bed, private val plot: Plot, private val ways: FenceWays) {
         private val relief = plot.relief
         private val knots = plot.knots
         // The line of the fence as places, each with its height, and the edge of the land beyond it the same way.
@@ -148,13 +144,29 @@ internal class Terrain private constructor(
         }
         private val humps: List<Hump>
         val level: Boolean
+        private val gates = listOfNotNull(ways.gate, ways.wicket).map { w -> ((w.a + w.b) * 0.5) to w.half }
+
+        /**
+         * How the land lies by itself: it wanders a little everywhere and swells here and there, level again at the
+         * house, along the fence, and where the drive was paved.
+         */
+        private fun natural(px: Double, pz: Double, room: Double): Double {
+            if (!relief.uneven) return 0.0
+            val x = px + bed.cx; val z = pz + bed.cz
+            val edge = min(plot.toFence(px, pz), if (relief.beyond > 0) plot.land.toFence(px, pz) else 1e3)
+            val free = ease(edge / 3.0) * (ways.drive?.let { ease((it.distanceTo(x, z) - bed.drive) / 2.5) } ?: 1.0)
+            if (free <= 0) return 0.0
+            val broad = WorldNoise.value((x * 0.23).toFloat(), 41.5f, (z * 0.23).toFloat()); val less = WorldNoise.value((x * 0.61).toFloat(), 43.5f, (z * 0.61).toFloat())
+            val swell = ease((WorldNoise.value((x * 0.155).toFloat(), 47.5f, (z * 0.155).toFloat()) - 0.08) / 0.62)
+            return free * (TRACE * (0.78 * broad + 0.22 * less) * ease(room / 2.0) + SWELL * swell * ease(room / 4.0))
+        }
 
         private fun held(at: Vec3, y: Double) = bed.most(at).let { y.coerceIn(-it, it) }
 
         init {
             val n = knots.size
-            val near = DoubleArray(n) { i -> held(knots[i], relief.find(knots[i])?.y ?: 0.0) }
-            val far = DoubleArray(n) { i -> if (relief.beyond > 0) plot.outer(i).let { o -> relief.find(o)?.let { held(o, it.y) } } ?: near[i] else near[i] }
+            val near = DoubleArray(n) { i -> if (!relief.uneven) 0.0 else held(knots[i], relief.find(knots[i])?.y ?: 0.0) }
+            val far = DoubleArray(n) { i -> if (relief.uneven && relief.beyond > 0) plot.outer(i).let { o -> relief.find(o)?.let { held(o, it.y) } } ?: near[i] else near[i] }
             shaped = near.any { it != 0.0 } || far.any { it != 0.0 }
             val lx = ArrayList<Double>(); val lz = ArrayList<Double>(); val lf = ArrayList<Double>(); val lg = ArrayList<Double>(); val ox = ArrayList<Double>(); val oz = ArrayList<Double>()
             if (shaped) for (i in 0 until n) {
@@ -178,19 +190,20 @@ internal class Terrain private constructor(
             ax = lx.toDoubleArray(); az = lz.toDoubleArray(); af = lf.toDoubleArray()
             bx = ox.toDoubleArray(); bz = oz.toDoubleArray(); bg = lg.toDoubleArray()
 
-            val own = own(plot)
+            val own = if (relief.uneven) own(plot) else emptyList()
             humps = own.map { p ->
                 val room = bed.clear(p.x + bed.cx, p.z + bed.cz)
-                val by = held(p, p.y) - bank(p.x, p.z, room)
+                val by = held(p, p.y) - bank(p.x, p.z, room) - natural(p.x, p.z, room)
                 // As wide as it takes to be a slope, not a wall; next to the house narrower.
                 Hump(p.x, p.z, max(1.2, (2.4 + 1.5 * abs(by)).coerceAtMost(max(1.2, room + 0.8))), by)
             }
             // Two that overlap share the ground between them: each place still comes out as high as it was set.
             repeat(12) { for ((i, h) in humps.withIndex()) {
-                val got = bank(h.x, h.z, bed.clear(h.x + bed.cx, h.z + bed.cz)) + humps.sumOf { it.at(h.x, h.z) }
+                val room = bed.clear(h.x + bed.cx, h.z + bed.cz)
+                val got = bank(h.x, h.z, room) + natural(h.x, h.z, room) + humps.sumOf { it.at(h.x, h.z) }
                 h.by += 0.9 * (held(own[i], own[i].y) - got)
             } }
-            level = !shaped && own.isEmpty()
+            level = !relief.uneven
         }
 
         private fun bank(px: Double, pz: Double, room: Double): Double {
@@ -224,7 +237,15 @@ internal class Terrain private constructor(
             if (room <= 0) return 0.0
             var h = bank(px, pz, room)
             if (humps.isNotEmpty()) { val by = ease(room / 0.8); for (q in humps) h += q.at(px, pz) * by }
-            return h
+            if (relief.uneven && !relief.sculpt.empty) h += relief.sculpt.at(px, pz) * open(px, pz, room)
+            return (h + natural(px, pz, room)).coerceIn(-Relief.HIGHEST, Relief.HIGHEST)
+        }
+
+        /** How far the hand is free there: by the house and across an opening of the fence the ground stays as it is. */
+        fun open(px: Double, pz: Double, room: Double = bed.clear(px + bed.cx, pz + bed.cz)): Double {
+            var free = ease(room / 0.8)
+            for ((m, half) in gates) free *= ease((hypot(px - m.x, pz - m.z) - half) / 1.4)
+            return free
         }
 
         companion object {

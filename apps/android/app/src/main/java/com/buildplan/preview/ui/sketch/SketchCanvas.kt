@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -195,7 +196,9 @@ internal fun SketchCanvas(
             if (picture != null && storey == 0) {
                 val corner = v.at(SketchPoint(p.x, p.z + p.height * p.metresPerPixel))
                 val k = (p.metresPerPixel * v.scale).toFloat()
-                drawImage(picture, dstOffset = IntOffset(corner.x.roundToInt(), corner.y.roundToInt()), dstSize = IntSize((p.width * k).roundToInt().coerceAtLeast(1), (p.height * k).roundToInt().coerceAtLeast(1)), alpha = 0.55f, filterQuality = FilterQuality.Medium)
+                rotate(-p.turned.toFloat(), corner + Offset(p.width * k / 2, p.height * k / 2)) {
+                    drawImage(picture, dstOffset = IntOffset(corner.x.roundToInt(), corner.y.roundToInt()), dstSize = IntSize((p.width * k).roundToInt().coerceAtLeast(1), (p.height * k).roundToInt().coerceAtLeast(1)), alpha = 0.55f, filterQuality = FilterQuality.Medium)
+                }
             }
         }
         if (storey > 0) drawPath(ring(draft.levels[storey - 1].outline, v), Palette.InkFaint, style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx()))))

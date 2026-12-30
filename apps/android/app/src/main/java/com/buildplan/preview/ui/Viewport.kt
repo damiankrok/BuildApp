@@ -61,9 +61,12 @@ fun Viewport(
 ) {
     val context = LocalContext.current
     val surface = model.renderSurfaceKind
-    val canvas = remember(surface) { FilamentCanvas(context, surface) }
+    val ahead = LocalCanvasAhead.current
+    val canvas = remember(surface) { ahead?.take(surface) ?: FilamentCanvas(context, surface) }
     val modal by androidx.compose.runtime.rememberUpdatedState(modalChrome)
     val covered by androidx.compose.runtime.rememberUpdatedState(coveredChrome)
+    val housePhotos by androidx.compose.runtime.rememberUpdatedState(LocalHousePhotos.current)
+    val photosNow by androidx.compose.runtime.rememberUpdatedState(if (onStatisticsTap != null || model.gardenEditing) emptyList() else LocalHousePhotos.current?.photos?.laid.orEmpty())
     val fadeScope = androidx.compose.runtime.rememberCoroutineScope()
     val statisticsTap by androidx.compose.runtime.rememberUpdatedState(onStatisticsTap)
     val viewportDescription = stringResource(R.string.viewport_description)
@@ -202,7 +205,8 @@ fun Viewport(
             val counted = canvas.modelRenderer.setSpending(model.spendingForm?.invoke(nowMs))
             val ripple = model.roofRipple()
             val waved = canvas.modelRenderer.setRoofRipple(ripple, model.manualRoof, model.crests, model.waveTime) || building || laying || counted || assembled
-            val decked = canvas.modelRenderer.setDeckRipple(model.deckRipple(), model.waveTime) or canvas.modelRenderer.setWayRipples(model.wayRipples(), model.waveTime)
+            val hung = canvas.modelRenderer.setPhotos(photosNow, nowMs, model.reducedMotion)
+            val decked = hung or canvas.modelRenderer.setDeckRipple(model.deckRipple(), model.waveTime) or canvas.modelRenderer.setWayRipples(model.wayRipples(), model.waveTime)
             // Sample ambient animation less often under an open pane, before updating Filament transforms.
             val ambientDue = state || !(modal || covered) || !covered && nowMs - lastAnimatedMs >= MODAL_ANIMATION_FRAME_MS
             val ambient = if (ambientDue) {
@@ -413,13 +417,13 @@ fun Viewport(
                                                 model.clearSelection()
                                             }
                                             inStats != null -> tapStatistics(canvas, inStats, action.x, action.y)
-                                            else -> pickAt(canvas, model, action.x, action.y, double = false)
+                                            else -> pickAt(canvas, model, action.x, action.y, double = false) { id -> housePhotos?.photos?.open(id) }
                                         }
                                     }
                                     is CameraGestureAction.DoubleTap -> {
                                         val inStats = statisticsTap
                                         if (inStats != null) tapStatistics(canvas, inStats, action.x, action.y)
-                                        else if (!stopper) pickAt(canvas, model, action.x, action.y, double = true)
+                                        else if (!stopper) pickAt(canvas, model, action.x, action.y, double = true) { id -> housePhotos?.photos?.open(id) }
                                     }
                                 }
                             }
@@ -457,7 +461,7 @@ private fun tapStatistics(canvas: FilamentCanvas, take: (Float, Float, PickOutco
     }
 }
 
-private fun pickAt(canvas: FilamentCanvas, model: PreviewViewModel, x: Float, y: Float, double: Boolean) {
+private fun pickAt(canvas: FilamentCanvas, model: PreviewViewModel, x: Float, y: Float, double: Boolean, onPhoto: (String) -> Unit) {
     model.senses.scare(androidx.compose.ui.geometry.Offset(x, y), com.buildplan.preview.camera.SceneProjection(model.camera, model.pose, model.viewportWidthPx, model.viewportHeightPx, model.contentInsets),
         44f * canvas.view.resources.displayMetrics.density)
     canvas.pick(x.toInt(), y.toInt()) { outcome ->
@@ -466,6 +470,7 @@ private fun pickAt(canvas: FilamentCanvas, model: PreviewViewModel, x: Float, y:
                 model.senses.gate(canvas.modelRenderer.openGate(outcome.entity))
                 canvas.requestRender()
             }
+            is PickOutcome.Photo -> onPhoto(outcome.photoId)
             is PickOutcome.Light -> {
                 model.toggleLight(outcome.circuit)
                 canvas.requestRender()

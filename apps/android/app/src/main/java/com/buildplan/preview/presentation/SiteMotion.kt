@@ -7,7 +7,7 @@ import com.buildplan.preview.progress.BuildState
  * How far the ground works have got on screen. [at] runs 0 bare plot → 1 the trenches are dug → 2 the boards stand, the
  * reinforcement lies between them and the footings are poured over it, once → 3 the boards are off and the insulation is
  * on → 4 the trenches are filled back; [lawn] 0 earth → 1 grass. [rough] 1 the plot lies as it was bought, in heaps and
- * hollows (OWNER, 1433) → 0 it has been levelled, which is done before anything is dug.
+ * hollows (OWNER, 1433) → 0 it has been levelled, together with the garden (OWNER, 1434).
  */
 internal data class SiteFrame(val at: Float, val lawn: Float, val rough: Float = 0f) {
     /** The trenches' depth as a share of the whole. */
@@ -67,16 +67,17 @@ internal class SiteMotion {
             if (frame.at == SiteFrame.BACK && wanted > 0f && wanted < SiteFrame.BACK) frame = frame.copy(at = 0f)
             goal = wanted
         }
-        val even = roughOf(state)
-        val rough = if (instant || frame.rough < even) even else (frame.rough - ms / LEVEL_MS).coerceAtLeast(even)
         var at = frame.at
         if (instant || at > goal) at = goal
-        else if (at < goal && rough == 0f) at = (at + ms / STEP_MS[at.toInt().coerceIn(0, 3)]).coerceAtMost(goal)
+        else if (at < goal) at = (at + ms / STEP_MS[at.toInt().coerceIn(0, 3)]).coerceAtMost(goal)
+        // The plot is levelled when its garden is made, not before (OWNER, 1434).
+        val even = if (entering && !instant) frame.rough else roughOf(state)
+        val rough = if (instant || frame.rough < even) even else if (at == goal) (frame.rough - ms / LEVEL_MS).coerceAtLeast(even) else frame.rough
         val grass = if (!entering && (state == null || state.lawn)) 1f else 0f
         val lawn = when {
             instant || frame.lawn > grass -> grass
-            // The garden is laid last, on ground that is level again.
-            at == goal -> (frame.lawn + ms / LAWN_MS).coerceAtMost(grass)
+            // The garden is laid last, on ground that is all but level again.
+            at == goal && (rough < 0.4f || grass < frame.lawn) -> (frame.lawn + ms / LAWN_MS).coerceAtMost(grass)
             else -> frame.lawn
         }
         if (at != frame.at || lawn != frame.lawn || rough != frame.rough) frame = SiteFrame(at, lawn, rough)
@@ -91,7 +92,7 @@ internal class SiteMotion {
         private fun roughOf(state: BuildState?) = if (state?.levelled == false) 1f else 0f
 
         /** From the bare plot to ground a house can stand on: what the entrance waits before its first stage. */
-        const val LEAD_MS = 3_600L
+        const val LEAD_MS = 2_820L
     }
 }
 

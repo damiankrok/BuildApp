@@ -87,7 +87,9 @@ class SketchBuilder(private val launcher: EngineLauncher?, private val work: Fil
 
 /** What the engine read off a picture, in its pixels, z up from the lower edge. */
 @Serializable
-class PlanProposal(val outline: List<SketchPoint>, val partitions: List<SketchWall> = emptyList(), val openings: List<Hole> = emptyList(), val metresPerPixel: Double) {
+class PlanProposal(val outline: List<SketchPoint>, val partitions: List<SketchWall> = emptyList(), val openings: List<Hole> = emptyList(), val metresPerPixel: Double,
+    /** How far the sheet leant on the picture, degrees clockwise; the points are on it set upright. */
+    val turned: Double = 0.0) {
     @Serializable
     class Hole(val kind: SketchHole, val at: SketchPoint, val width: Double)
 
@@ -96,6 +98,6 @@ class PlanProposal(val outline: List<SketchPoint>, val partitions: List<SketchWa
         val x0 = outline.minOf { it.x }; val z0 = outline.minOf { it.z }
         fun m(p: SketchPoint) = SketchPoint((p.x - x0) * metresPerPixel, (p.z - z0) * metresPerPixel)
         val level = SketchLevel(outline.map(::m), partitions.map { SketchWall(m(it.a), m(it.b), it.thickness?.times(metresPerPixel)) }, openings.map { SketchOpening(it.kind, m(it.at), it.width * metresPerPixel) })
-        return on.copy(levels = listOf(level) + on.levels.drop(1), picture = SketchPicture(width, height, metresPerPixel, -x0 * metresPerPixel, -z0 * metresPerPixel))
+        return on.copy(levels = listOf(level) + on.levels.drop(1), picture = SketchPicture(width, height, metresPerPixel, -x0 * metresPerPixel, -z0 * metresPerPixel, turned))
     }
 }

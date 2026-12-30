@@ -1,9 +1,9 @@
 /** Railings: what fills them, how high, how far apart the posts stand, their colour; along a floor's edges, or a line of their own. */
-import type { Railing, Vec2 } from '@buildapp/model'
+import { pointInPolygonStrict, type Railing, type Vec2 } from '@buildapp/model'
 import type { Addition, EditResult } from './editor.js'
-import { floorOf, railLine, type Floor } from './floors.js'
+import { floorOf, railLine, solidAt, type Floor } from './floors.js'
 import { freshId } from './ids.js'
-import { at3, add2, dot2, drop, editorOf, elevationOf, len2, lookParams, num, paint, put, refuse, settle, sub2, unit2, type Model } from './roof-kit.js'
+import { at3, add2, drop, editorOf, elevationOf, len2, lookParams, num, paint, put, r6, refuse, settle, sub2, unit2, type Model, type Snap } from './roof-kit.js'
 
 export const INFILLS = ['NONE', 'GLASS', 'BARS'] as const
 export type Infill = (typeof INFILLS)[number]
@@ -55,6 +55,67 @@ export function withoutRailings(m: Model, ids: readonly string[]): Model {
 
 export const lineOf = (r: Railing): Vec2[] => (r.path && r.path.length > 1 ? r.path : [r.start, r.end])
 
+type End = 'start' | 'end'
+/** The least a railing may be left with at an end, and all in all. */
+const LEAST = 0.1
+const FREE_M = 20
+
+/** One end of a railing: where it is, the way it goes on, and how long its last straight piece is. */
+const endOf = (r: Railing, end: End): { at: Vec2; out: Vec2; piece: number } => {
+  const line = lineOf(r)
+  const [at, before] = end === 'end' ? [line[line.length - 1], line[line.length - 2]] : [line[0], line[1]]
+  return { at, out: unit2(sub2(at, before)), piece: len2(sub2(at, before)) }
+}
+
+/** A wall standing by itself, or what a leg of a gable frame was drawn out by, at a point. */
+const panelAt = (m: Model, p: Vec2, y: number): string | null => m.wallPanels.find((w) => {
+  if (w.role === 'GABLE_FRAME') return false
+  const u = unit2(sub2(w.end, w.start))
+  const q = sub2(p, w.start)
+  const [along, across] = [q.x * u.x + q.z * u.z, q.x * u.z - q.z * u.x]
+  const base = elevationOf(m, w.levelId)
+  return along > 0.005 && along < len2(sub2(w.end, w.start)) - 0.005 && across < -0.005 && across > -w.thickness + 0.005 &&
+    y > base + Math.min(...w.bottom.map((b) => b.y)) && y < base + Math.max(...w.top.map((t) => t.y))
+})?.id ?? null
+
+/** How much farther a railing can run at an end: to the wall it would meet, or to the edge of the floor it guards. */
+function roomAt(m: Model, r: Railing, end: End): { by: number; to: string | null } {
+  const host = r.hostId ? floorOf(m, r.hostId) : null
+  const { at, out } = endOf(r, end)
+  if (!host) return { by: FREE_M, to: null }
+  const y = elevationOf(m, r.levelId) + r.baseOffset + Math.min(0.3, r.height / 2)
+  const stops = (by: number): string | null => {
+    const p = add2(at, out, by)
+    return solidAt(m, p, y) ?? panelAt(m, p, y) ?? (pointInPolygonStrict(p, host.outline) ? null : host.o.id)
+  }
+  if (stops(0.01)) return { by: 0, to: stops(0.01) }
+  let [free, held] = [0.01, 0.01]
+  while (held < FREE_M && !stops(held)) { free = held; held += 0.04 }
+  if (held >= FREE_M) return { by: FREE_M, to: null }
+  const to = stops(held)
+  for (let i = 0; i < 12; i++) { const mid = (free + held) / 2; if (stops(mid)) held = mid; else free = mid }
+  // its last post stands on the floor, not over the edge of it
+  return { by: r6(Math.max(0, free - (to === host.o.id ? 0.05 : 0))), to }
+}
+
+/** [r] run on by so much at its ends, the corners in it as they were. */
+function runOn(r: Railing, by: Record<End, number>): Railing {
+  const line = [...lineOf(r)]
+  if (by.start !== 0) line[0] = add2(line[0], endOf(r, 'start').out, by.start)
+  if (by.end !== 0) line[line.length - 1] = add2(line[line.length - 1], endOf(r, 'end').out, by.end)
+  return { ...r, start: line[0], end: line[line.length - 1], path: line.length > 2 ? line : undefined }
+}
+
+/** The straight piece whose length is said, and the end that goes when it is changed: null where it lies between two others. */
+function saidOf(m: Model, r: Railing): { length: number; end: End } | null {
+  const line = lineOf(r)
+  const pieces = line.slice(1).map((b, i) => len2(sub2(b, line[i])))
+  const most = pieces.indexOf(Math.max(...pieces))
+  if (pieces.length > 1 && most > 0 && most < pieces.length - 1) return null
+  const end: End = pieces.length > 1 ? (most === 0 ? 'start' : 'end') : roomAt(m, r, 'end').by >= roomAt(m, r, 'start').by ? 'end' : 'start'
+  return { length: pieces[most], end }
+}
+
 export const RAILING_EDITOR = editorOf({
   takes: (m, id) => m.railings.some((r) => r.id === id),
   describe(m, id) {
@@ -63,21 +124,23 @@ export const RAILING_EDITOR = editorOf({
     const line = lineOf(r)
     const y = elevationOf(m, r.levelId) + r.baseOffset + r.height
     const longest = line.slice(1).map((b, i) => ({ a: line[i], b })).sort((p, q) => len2(sub2(q.b, q.a)) - len2(sub2(p.b, p.a)))[0]
-    const straight = line.length === 2
-    const u = unit2(sub2(r.end, r.start))
-    const L = len2(sub2(r.end, r.start))
+    const said = saidOf(m, r)
+    const ends = (['start', 'end'] as const).map((end) => ({ end, param: end === 'end' ? 'offsetEnd' : 'offsetStart', ...endOf(r, end), room: roomAt(m, r, end) }))
+    const roomOf = (end: End) => ends.find((e) => e.end === end)!.room
+    const snapTo = (room: { by: number; to: string | null }, from: number): Snap[] => (room.to ? [{ value: r6(from + room.by), code: room.to === r.hostId ? 'SLAB_EDGE' : 'WALL_FACE', target: room.to }] : [])
     return {
       kind: 'RAILING',
       name: r.name ?? null,
       numbers: [
         { key: 'height', group: 'SIZE', type: 'LENGTH', value: r.height, lo: Math.min(r.height, 0.4), hi: Math.max(r.height, 2.2), steady: true, snaps: m.railings.filter((o) => o.id !== id).map((o) => ({ value: o.height, code: 'SAME_SIZE', target: o.id })) },
         { key: 'spacing', group: 'SHAPE', type: 'LENGTH', value: r.postSpacing, lo: Math.min(r.postSpacing, 0.5), hi: Math.max(r.postSpacing, 3), steady: true },
-        ...(straight ? [{ key: 'offsetStart', group: 'SIZE' as const, type: 'LENGTH' as const, value: 0, lo: -3, hi: L - 0.4 }, { key: 'offsetEnd', group: 'SIZE' as const, type: 'LENGTH' as const, value: 0, lo: -3, hi: L - 0.4 }] : []),
+        ...(said ? [{ key: 'length', group: 'SIZE' as const, type: 'LENGTH' as const, value: said.length, lo: Math.min(said.length, 0.4), hi: said.length + roomOf(said.end).by, snaps: snapTo(roomOf(said.end), said.length) }] : []),
+        ...ends.map((e) => ({ key: e.param, group: 'SIZE' as const, type: 'LENGTH' as const, value: 0, lo: Math.min(0, (line.length > 2 ? LEAST : 0.4) - e.piece), hi: e.room.by, snaps: snapTo(e.room, 0) })),
       ],
       others: [{ key: 'railing', group: 'SHAPE', type: 'CHOICE', value: r.infill, options: [...INFILLS].filter((x) => x !== 'NONE' || r.infill === 'NONE') }, ...lookParams(m, r.materialId)],
       handles: [
         { key: 'top', shape: 'TOP', at: at3(add2(longest.a, sub2(longest.b, longest.a), 0.5), y), axes: [{ param: 'height', axis: { x: 0, y: 1, z: 0 } }] },
-        ...(straight ? [{ key: 'start', shape: 'SIDE' as const, at: at3(r.start, y - r.height / 2), axes: [{ param: 'offsetStart', axis: at3(u, 0), lines: { edges: [at3(r.start, y)] } }] }, { key: 'end', shape: 'SIDE' as const, at: at3(r.end, y - r.height / 2), axes: [{ param: 'offsetEnd', axis: at3({ x: -u.x, z: -u.z }, 0), lines: { edges: [at3(r.end, y)] } }] }] : []),
+        ...ends.map((e) => ({ key: e.end, shape: 'SIDE' as const, at: at3(e.at, y - r.height / 2), axes: [{ param: e.param, axis: at3(e.out, 0), lines: { edges: [at3(e.at, y)] } }] })),
       ],
       actions: ['REMOVE'],
     }
@@ -85,18 +148,16 @@ export const RAILING_EDITOR = editorOf({
   apply(m, id, values) {
     const r = m.railings.find((x) => x.id === id)
     if (!r) return refuse('NOT_EDITABLE', id)
-    const u = unit2(sub2(r.end, r.start))
-    const [a, b] = [num(values, 'offsetStart', 0), num(values, 'offsetEnd', 0)]
-    if (len2(sub2(r.end, r.start)) - a - b < 0.3) return refuse('TOO_SMALL', id)
+    const by = { start: num(values, 'offsetStart', 0), end: num(values, 'offsetEnd', 0) }
+    const said = 'length' in values ? saidOf(m, r) : null
+    if (said) by[said.end] += num(values, 'length', said.length) - said.length
     let next: Railing = { ...r, height: num(values, 'height', r.height), postSpacing: num(values, 'spacing', r.postSpacing) }
-    if (a !== 0 || b !== 0) {
-      next = { ...next, start: add2(r.start, u, a), end: add2(r.end, u, -b), path: undefined }
-      const host = r.hostId ? floorOf(m, r.hostId) : null
-      if (host) {
-        // it guards that floor's edge: it does not run on past it
-        const s = host.outline.map((p) => dot2(p, u))
-        if (dot2(next.start, u) < Math.min(...s) - 0.01 || dot2(next.end, u) > Math.max(...s) + 0.01) return refuse('OUTSIDE_HOST', id)
-      }
+    if (by.start !== 0 || by.end !== 0) {
+      const one = lineOf(r).length === 2
+      if (one ? endOf(r, 'end').piece + by.start + by.end < 0.3 : (['start', 'end'] as const).some((e) => endOf(r, e).piece + by[e] < LEAST - 1e-6)) return refuse('TOO_SMALL', id)
+      // it guards that floor's edge: it runs on neither past it nor through a wall
+      if ((['start', 'end'] as const).some((e) => by[e] > 0 && by[e] > roomAt(m, r, e).by + 0.01)) return refuse('OUTSIDE_HOST', id)
+      next = runOn(next, by)
     }
     let out = m
     if (typeof values.railing === 'string') {

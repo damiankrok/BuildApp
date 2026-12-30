@@ -61,12 +61,15 @@ internal class FenceWays private constructor(private val facts: Facts, val plot:
     class Way(val side: Int, val middle: Double, val half: Double, val a: Vec3, val b: Vec3, val out: Vec3, val before: Double, val after: Double, val straight: Boolean)
 
     val anchors by lazy { facts.anchors(plot) }
-    val gate: Way? = facts.garage?.let { resolve(it, plot.gate, facts.gateHalf, null, 0.65 + 0.01, false) }
-    val wicket: Way? = facts.door?.let { resolve(it, plot.wicket, FenceLine.WICKET_HALF, gate, 0.5 + 0.09, true) }
+    /** Where the drive and the path begin: where the owner put them, else where the garage and the front door are. */
+    val garage: Door? = facts.garage?.let { found -> plot.driveFrom?.let(facts::stand) ?: found }
+    val door: Door? = facts.door?.let { found -> plot.pathFrom?.let(facts::stand) ?: found }
+    val gate: Way? = garage?.let { resolve(it, plot.gate, facts.gateHalf, null, 0.65 + 0.01, false) }
+    val wicket: Way? = door?.let { resolve(it, plot.wicket, FenceLine.WICKET_HALF, gate, 0.5 + 0.09, true) }
 
     /** The way from the garage to the gate, in the world; null where there is none. */
     val drive: PathAxis? by lazy {
-        val from = facts.garage ?: return@lazy null
+        val from = garage ?: return@lazy null
         val w = gate
         if (w == null || w.straight) {
             val length = plot.reach(from.x, from.z, from.dx, from.dz, 0.32)
@@ -76,7 +79,7 @@ internal class FenceWays private constructor(private val facts: Facts, val plot:
 
     /** The way from the front door to the wicket, or to the fence where there is none; in the world. */
     val footpath: PathAxis? by lazy {
-        val from = facts.door ?: return@lazy null
+        val from = door ?: return@lazy null
         val w = wicket
         if (w == null || w.straight) {
             val slant = w?.let { abs(from.dx * it.out.z - from.dz * it.out.x) / max(0.5, from.dx * it.out.x + from.dz * it.out.z) } ?: 0.0
@@ -139,7 +142,7 @@ internal class FenceWays private constructor(private val facts: Facts, val plot:
             val at = track.at(s).let { if (straight && moved == null) ahead else it }
             return Way(side, s, half, at + v * half, at - v * half, plot.away(side), s - lo, hi - s, straight)
         }
-        if (moved == null && plot.square && (taken == null || plot.gate == null)) {
+        if (moved == null && plot.square && (abs(out.x) < 1e-6 || abs(out.z) < 1e-6) && (taken == null || plot.gate == null)) {
             // As it always was: an opening gives way to a corner and to a wall by growing narrower.
             val v = plot.along(side)
             if (abs(v dot out) > 1e-6) return null
@@ -232,6 +235,39 @@ internal class FenceWays private constructor(private val facts: Facts, val plot:
             else Wall(Vec3(f.originX + f.dirX * f.length / 2 - cx, 0.0, f.originZ + f.dirZ * f.length / 2 - cz), Vec3(f.dirX, 0.0, f.dirZ), f.length / 2, f.thickness / 2)
         }
 
+        /** The paved terraces, as boxes in plan. */
+        private val paved: List<com.buildplan.preview.math.Bounds> = scene.objects.filter { it.kind == "terrace" && it.hasGeometry && !it.bounds.isEmpty }
+            .map { com.buildplan.preview.math.Bounds(it.bounds.min - Vec3(cx, 0.0, cz), it.bounds.max - Vec3(cx, 0.0, cz)) }
+
+        /** The edges a way can begin at, each with the way it looks: the outer walls, but for what of them lies behind a terrace, and the terraces. */
+        private val edges: List<Triple<Vec3, Vec3, Vec3>> by lazy {
+            walls.flatMap { it.faces() } + paved.flatMap { b ->
+                Wall(Vec3(b.center.x, 0.0, b.center.z), Vec3(1.0, 0.0, 0.0), b.size.x / 2, b.size.z / 2).faces()
+            }
+        }
+
+        /**
+         * A way that begins at [at], or right by the house where that is near it or inside; it leaves square to the
+         * nearest wall. Null where nothing of the house can be left from.
+         */
+        fun stand(at: Vec3): Door? {
+            var best: Door? = null
+            var gap = Double.MAX_VALUE
+            val indoors = ground.distance(at.x + cx, at.z + cz) < 0.05 || paved.any { at.x in it.min.x..it.max.x && at.z in it.min.z..it.max.z }
+            for ((p, q, n) in edges) {
+                val v = q - p
+                val foot = p + v * (((at - p) dot v) / (v dot v).coerceAtLeast(1e-9)).coerceIn(0.0, 1.0)
+                val far = (at - foot).copy(y = 0.0).length
+                if (far >= gap || !indoors && (at - foot) dot n < -0.02) continue
+                val out = foot + n * 0.4
+                // Not into the next room, nor on to a terrace that lies before the wall.
+                if (ground.distance(out.x + cx, out.z + cz) < 0.25 || paved.any { out.x in it.min.x..it.max.x && out.z in it.min.z..it.max.z }) continue
+                gap = far
+                best = if (indoors || far < AT_WALL) Door(foot.x, foot.z, n.x, n.z) else Door(at.x, at.z, n.x, n.z)
+            }
+            return best
+        }
+
         /** At no distance the wall acts as a panel. Merge neighbours but keep genuine recesses. */
         fun anchors(plot: Plot): List<Pair<Vec3, Vec3>> = buildList {
             for (i in plot.corners.indices) {
@@ -280,6 +316,8 @@ internal class FenceWays private constructor(private val facts: Facts, val plot:
         /** Up to about 35° a way still runs straight on to a slanting fence. */
         private const val STRAIGHT = 0.82
         private const val BETWEEN = 0.25
+        /** So near the house a way begins at its wall. */
+        private const val AT_WALL = 0.6
         private var known: Facts? = null
         private val kept = LinkedHashMap<Plot, FenceWays>()
 

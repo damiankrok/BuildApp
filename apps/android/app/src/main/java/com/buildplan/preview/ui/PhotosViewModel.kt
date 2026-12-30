@@ -20,7 +20,9 @@ import com.buildplan.preview.photos.PhotoBook
 import com.buildplan.preview.photos.PhotoFrame
 import com.buildplan.preview.photos.PhotoImport
 import com.buildplan.preview.photos.PhotoLoad
+import com.buildplan.preview.photos.PhotoPanel
 import com.buildplan.preview.photos.PhotoPlace
+import com.buildplan.preview.photos.newestFirst
 import com.buildplan.preview.photos.PhotoSave
 import com.buildplan.preview.photos.PhotoStore
 import com.buildplan.preview.photos.PhotoTurn
@@ -99,6 +101,9 @@ class PhotosViewModel(application: Application) : AndroidViewModel(application) 
         private set
     var pinsOn by mutableStateOf(prefs.getBoolean(KEY_PINS, false))
         private set
+    /** The photos with marked corners, straightened, each for the piece of wall it was taken of; none while they are not to be seen on the house. */
+    internal var laid: List<com.buildplan.preview.render.LaidPhoto> by mutableStateOf(emptyList())
+        private set
     var through: ThroughWall? by mutableStateOf(null)
         private set
 
@@ -125,7 +130,7 @@ class PhotosViewModel(application: Application) : AndroidViewModel(application) 
         }
         binding?.cancel()
         say(null)
-        book = null; saved = null; trouble = null; readOnly = false; shown = null; moving = null; through = null; pins = emptyList()
+        book = null; saved = null; trouble = null; readOnly = false; shown = null; moving = null; through = null; pins = emptyList(); laying?.cancel(); laid = emptyList()
         if (next == null || house == null) return
         binding = viewModelScope.launch {
             val keep = fresh.toSet()
@@ -349,6 +354,7 @@ class PhotosViewModel(application: Application) : AndroidViewModel(application) 
     fun showPins(on: Boolean) {
         pinsOn = on
         prefs.edit().putBoolean(KEY_PINS, on).apply()
+        layPhotos()
     }
 
     // ---- the walls ---------------------------------------------------------------------------------------------
@@ -367,10 +373,52 @@ class PhotosViewModel(application: Application) : AndroidViewModel(application) 
 
     suspend fun faceOf(p: PhotoPlace): WallFace? = facesOf(p.objectId).let { all -> WallFace.match(all, p.side, p.roomId, p.facingDeg) ?: all.singleOrNull() }
 
+    private var laying: Job? = null
+
+    /**
+     * Spread the photos over their walls (OWNER, 1434), the newest first and each as soon as it is ready. What has not
+     * changed keeps the object it had, and so its place on the card. Where two cover each other the newer one is seen.
+     */
+    private fun layPhotos() {
+        laying?.cancel()
+        val b = book
+        if (!pinsOn || b == null) { laid = emptyList(); return }
+        laying = viewModelScope.launch {
+            val before = laid
+            val made = ArrayList<com.buildplan.preview.render.LaidPhoto>()
+            val taken = ArrayList<PhotoPanel>()
+            for (p in b.photos.newestFirst()) {
+                if (made.size == MOST_LAID) break
+                val frame = p.frame?.takeIf { it.placed } ?: continue
+                val face = faceOf(p.place) ?: continue
+                val panel = PhotoPanel.of(frame, face) ?: continue
+                if (taken.any { it.covers(panel) }) continue
+                taken += panel
+                made += before.firstOrNull { it.photoId == p.id && it.panel == panel } ?: spread(p, panel) ?: continue
+                laid = made.toList() + before.filter { old -> made.none { it.photoId == old.photoId } && b.photo(old.photoId)?.frame != null }
+            }
+            laid = made
+        }
+    }
+
+    private suspend fun spread(p: HousePhoto, panel: PhotoPanel): com.buildplan.preview.render.LaidPhoto? {
+        val ruler = p.ruler() ?: return null
+        val picture = picture(p, LAID) ?: return null
+        return withContext(Dispatchers.Default) {
+            val pixels = IntArray(picture.width * picture.height)
+            picture.getPixels(pixels, 0, picture.width, 0, 0, picture.width, picture.height)
+            val job = this
+            val straight = Rectify.of(pixels, picture.width, picture.height, ruler, panel.left, panel.right, panel.bottom, panel.top, LAID) { !job.isActive } ?: return@withContext null
+            ensureActive()
+            com.buildplan.preview.render.LaidPhoto(p.id, p.place.objectId ?: return@withContext null, panel, Bitmap.createBitmap(straight.pixels, straight.width, straight.height, Bitmap.Config.ARGB_8888))
+        }
+    }
+
     private var pinning: Job? = null
     private fun placePins() {
         val b = book ?: return
         val s = scene ?: return
+        layPhotos()
         pinning?.cancel()
         pinning = viewModelScope.launch {
             pins = b.photos.groupBy { it.place.objectId }.mapNotNull { (id, photos) ->
@@ -456,5 +504,8 @@ class PhotosViewModel(application: Application) : AndroidViewModel(application) 
         const val SHARP = 3000
         /** The long side of a photo laid on a wall, pixels. */
         private const val STRAIGHT = 1400
+        /** The longer side of a photo lying on its wall, pixels, and how many lie there at once: a hundred megabytes at most. */
+        private const val LAID = 1024
+        private const val MOST_LAID = 24
     }
 }

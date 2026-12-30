@@ -77,6 +77,7 @@ internal class GroundLayer(private val engine: Engine, private val scene: Scene,
     private var film = -1f
     private var windMs = Long.MIN_VALUE
     private var windy = -1f
+    private var gusts = 0.0
     /** How much of the field, and of the fringe, stands. */
     private var reach = -1f
     private var stand = -1f
@@ -259,9 +260,11 @@ internal class GroundLayer(private val engine: Engine, private val scene: Scene,
         if (!along && !stands) return changed
         if (wet != film) { film = wet; for (i in standing) i.setParameter("film", wet); changed = true }
         if (clockMs != null && clockMs != windMs || wind != windy) {
+            // The gusts come on from where they were, however the wind turns meanwhile.
+            if (clockMs != null && windMs != Long.MIN_VALUE) gusts = (gusts + ((clockMs - windMs).coerceIn(0L, 200L) / 1000.0) * (0.10 + 0.95 * wind)) % 512.0
             windMs = clockMs ?: windMs; windy = wind
             val t = (windMs.coerceAtLeast(0L) % WIND_LOOP_MS) / 1000f
-            for (i in standing) i.setParameter("wind", t, 0.30f + 1.1f * wind)
+            for (i in standing) i.setParameter("wind", t, 0.12f + 1.45f * wind, gusts.toFloat())
             changed = true
         }
         return changed

@@ -194,7 +194,7 @@ internal class BuildStages(private val engine: Engine, private val scene: Scene,
     }
 
     /** What stands and moves only while a house is being built: loaded now, so that it can be made ready before the building begins. */
-    fun loadAhead() { masonry(); blocks(); soil(); lid() }
+    fun loadAhead(): List<Material> = listOf(masonry(), blocks(), soil(), lid())
 
     /** Put one more thing the building of this house will need on the card. True while there is more. */
     fun prepare(parts: ScenePartsOf): Boolean {
@@ -202,6 +202,11 @@ internal class BuildStages(private val engine: Engine, private val scene: Scene,
         if (made.walls.size < parts.bricks.walls.size) { made.walls += LaidWall(parts.bricks.walls[made.walls.size]); return true }
         if (falsework.size < parts.floors.size) { falsework += Falsework(parts.floors[falsework.size]); return true }
         return false
+    }
+
+    fun preparedShare(parts: ScenePartsOf): Float {
+        val all = parts.bricks.walls.size + parts.floors.size
+        return if (all == 0) 1f else (laidOf(parts.bricks).walls.size + falsework.size).toFloat() / all
     }
 
     private fun bind(model: ScenePartsOf, map: FinishMap?): List<Bound> = model.scene.objects.flatMap { obj ->

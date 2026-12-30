@@ -8,7 +8,7 @@ import com.buildplan.preview.scene.SemanticGroup
 import kotlin.math.*
 
 /** Why the fence goes no further. */
-internal enum class PlotLimit { HOUSE, TERRACE, FAR, SHORT, SHARP, NARROW, GATE, FULL, FEW }
+internal enum class PlotLimit { HOUSE, TERRACE, FAR, SHORT, SHARP, NARROW, GATE, FULL, FEW, START }
 
 /**
  * The rules of the fence round one house, and every way of changing it. The fence may stand against the masonry
@@ -300,6 +300,20 @@ internal class FenceLine(scene: ModelScene) {
         return Change(done, w.side)
     }
 
+    /**
+     * The drive ([car]) or the path begins at [to] from now on, near the house at the wall or the terrace nearest to it;
+     * null: where it was found to begin.
+     */
+    fun moveStart(p: Plot, car: Boolean, to: Vec3?): Change {
+        val at = to?.let { facts.stand(it) }
+        if (to != null && (at == null || !p.inside(at.x, at.z, RIM + 0.5))) return Change(p, 0, PlotLimit.START)
+        val set = at?.let { Vec3(Plot.grid(it.x), 0.0, Plot.grid(it.z)) }
+        val next = if (car) p.copy(driveFrom = set) else p.copy(pathFrom = set)
+        val ways = FenceWays.draft(facts, next); val were = FenceWays.draft(facts, p)
+        if (ways.gate == null && were.gate != null || ways.wicket == null && were.wicket != null) return Change(p, 0, PlotLimit.GATE)
+        return Change(next, 0)
+    }
+
     /** [ring] moved as a whole, no further than it must be, so that the house stands in it; null where it does not fit in. */
     fun around(ring: List<Vec3>, was: Plot): List<Vec3>? {
         fun ok(by: Vec3) = Plot.shoelace(ring) > 1 && limit(Plot.of(ring.map { it + by }), was) == null
@@ -360,7 +374,8 @@ internal class FenceLine(scene: ModelScene) {
             val side = f[0].toIntOrNull()?.takeIf { it in 0 until if (base.round) 1 else base.corners.size } ?: return null
             return f.getOrNull(1)?.let(::number)?.let { PlotOpening(side, it) }
         }
-        return base.copy(gate = way(fields[1]), wicket = way(fields[2]), relief = if (base.relief == Relief.FLAT) lie ?: Relief.FLAT else base.relief)
+        fun from(text: String): Vec3? = text.split(':').let { f -> if (f.size == 4) number(f[2])?.let { x -> number(f[3])?.let { z -> Vec3(x, 0.0, z) } } else null }
+        return base.copy(gate = way(fields[1]), wicket = way(fields[2]), driveFrom = from(fields[1]), pathFrom = from(fields[2]), relief = if (base.relief == Relief.FLAT) lie ?: Relief.FLAT else base.relief)
     }
 
     /** The four sides with their cuts, as 1414 to 1417 wrote them: neighbouring pieces were joined by a square step. */

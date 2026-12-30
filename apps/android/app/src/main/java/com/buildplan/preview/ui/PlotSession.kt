@@ -1,6 +1,7 @@
 package com.buildplan.preview.ui
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -16,6 +17,7 @@ import com.buildplan.preview.presentation.PlotOpening
 import com.buildplan.preview.presentation.PlotShape
 import com.buildplan.preview.presentation.PlotSnap
 import com.buildplan.preview.presentation.Relief
+import com.buildplan.preview.presentation.Sculpt
 import com.buildplan.preview.presentation.Terrain
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -29,7 +31,7 @@ import kotlin.math.sin
  * beyond the fence ([Kind.FAR], [Kind.SHORE]), and of a place of its own ([Kind.HUMP]).
  */
 internal data class PlotHandle(val kind: Kind, val index: Int = 0) {
-    enum class Kind { CORNER, SIDE, GATE, WICKET, KNOT, BANK, FAR, SHORE, HUMP }
+    enum class Kind { CORNER, SIDE, GATE, WICKET, DRIVE, PATH, KNOT, BANK, FAR, SHORE, HUMP }
     /** It goes up and down. */
     val rises get() = kind >= Kind.KNOT
 }
@@ -86,6 +88,15 @@ internal class PlotSession(val line: FenceLine, start: Plot, typed: List<PlotMea
     /** The lie of the land is in hand, not the line of the fence. */
     var shaping by mutableStateOf(false)
         private set
+    /** The ground is filled up, taken away and smoothed under the finger: which of them; null while it is not. */
+    var brush by mutableStateOf<Sculpt.Brush?>(null)
+        private set
+    /** Metres from the middle of the brush to its rim, and how fast it works, 0..1. */
+    var reach by mutableFloatStateOf(1.8f)
+    var force by mutableFloatStateOf(0.5f)
+    /** Where the brush is on the ground while it works. */
+    var stroking by mutableStateOf<Vec3?>(null)
+        private set
     val stage = PlotStage()
     private val past = mutableStateListOf<State>()
     val canUndo get() = past.isNotEmpty()
@@ -94,7 +105,44 @@ internal class PlotSession(val line: FenceLine, start: Plot, typed: List<PlotMea
 
     fun form(p: Plot = draft) = Terrain.Form(line.bed, p, ways(p))
 
+    /** The brushes come to hand, or the points again. */
+    fun sculpt(with: Sculpt.Brush) {
+        shapeLand(true)
+        brush = with
+        notice = null
+    }
+
+    /** One moment of a stroke with the brush at [at], [seconds] long. False where the ground cannot be worked. */
+    fun rub(at: Vec3, seconds: Double): Boolean {
+        val with = brush ?: return false
+        val p = draft
+        if (!p.land.inside(at.x, at.z, 0.0)) { stroking = null; return false }
+        notice = null
+        // Whoever fills a hollow up wants to see the ground as it lies.
+        val now = if (p.relief.uneven) p else p.copy(relief = p.relief.copy(uneven = true))
+        val f = form(now)
+        val power = seconds * (0.15 + 0.85 * force)
+        val by = if (with == Sculpt.Brush.SMOOTH) 1 - kotlin.math.exp(-9 * power) else 0.75 * power
+        val made = now.relief.sculpt.stroke(with, at.x, at.z, reach.toDouble(), by, { x, z -> f.at(x, z) }) { x, z -> line.bed.most(Vec3(x, 0.0, z)) * f.open(x, z) }
+        draft = now.copy(relief = now.relief.copy(sculpt = made))
+        stroking = at
+        return true
+    }
+
+    /** The finger is up: one stroke is one step of undo. */
+    fun rubbed() {
+        stroking = null
+        if (draft != settled) settle(typed)
+    }
+
+    /** All that lies by nature and all that was set, or a lawn like a table. */
+    fun chooseUneven(on: Boolean) {
+        notice = null
+        change(settled.copy(relief = settled.relief.copy(uneven = on)))
+    }
+
     fun shapeLand(on: Boolean) {
+        brush = null
         if (on == shaping) return
         shaping = on
         notice = null
@@ -182,6 +230,11 @@ internal class PlotSession(val line: FenceLine, start: Plot, typed: List<PlotMea
                 marks = caught.marks
                 if (done.limit == null) draft = done.plot
             }
+            PlotHandle.Kind.DRIVE, PlotHandle.Kind.PATH -> {
+                val done = line.moveStart(p.from, p.handle.kind == PlotHandle.Kind.DRIVE, startOf(p.handle, p.from) + by)
+                limit = done.limit
+                if (done.limit == null) draft = done.plot
+            }
             else -> return PlotTick.NONE
         }
         draft = lying(p.from, draft)
@@ -199,7 +252,13 @@ internal class PlotSession(val line: FenceLine, start: Plot, typed: List<PlotMea
     // --- the lie of the land -----------------------------------------------------------------------------------------
 
     /** [to] with the ground of [from]: a fence that was moved takes its heights along. */
-    private fun lying(from: Plot, to: Plot) = if (to.relief == from.relief || from.relief == Relief.FLAT) to else to.copy(relief = from.relief.follow(from, to))
+    private fun lying(from: Plot, to: Plot) = kept(from, if (to.relief == from.relief || from.relief == Relief.FLAT) to else to.copy(relief = from.relief.follow(from, to)))
+
+    /** Where the ways begin at the house is said of the house: another fence changes nothing about it. */
+    private fun kept(from: Plot, to: Plot) = if (to.driveFrom != null || to.pathFrom != null || from.driveFrom == null && from.pathFrom == null) to else to.copy(driveFrom = from.driveFrom, pathFrom = from.pathFrom)
+
+    /** Where the drive or the path begins now, in plan. */
+    fun startOf(h: PlotHandle, p: Plot = draft): Vec3 = ways(p).let { w -> if (h.kind == PlotHandle.Kind.DRIVE) w.garage else w.door }?.let { Vec3(it.x, 0.0, it.z) } ?: Vec3.ZERO
 
     /** The places whose height a handle holds. */
     fun places(h: PlotHandle, p: Plot = draft): List<Vec3> = when (h.kind) {
@@ -234,7 +293,7 @@ internal class PlotSession(val line: FenceLine, start: Plot, typed: List<PlotMea
             val outer = h.kind == PlotHandle.Kind.FAR || h.kind == PlotHandle.Kind.SHORE
             relief = relief.set(at, y, keep = outer || h.kind == PlotHandle.Kind.HUMP)
         }
-        return from.copy(relief = relief) to stopped
+        return from.copy(relief = relief.copy(uneven = true)) to stopped
     }
 
     /** The handle in hand has gone up by [metres] since it was taken. */
@@ -271,7 +330,7 @@ internal class PlotSession(val line: FenceLine, start: Plot, typed: List<PlotMea
 
     fun flattenAll() {
         notice = null
-        change(settled.copy(relief = settled.relief.copy(points = emptyList())))
+        change(settled.copy(relief = settled.relief.copy(points = emptyList(), sculpt = Sculpt.NONE)))
     }
 
     /** A place of its own on the ground, ready to be pulled. False where nothing can rise. */
@@ -309,6 +368,7 @@ internal class PlotSession(val line: FenceLine, start: Plot, typed: List<PlotMea
     fun cancelPull() {
         endPull()
         draft = settled
+        stroking = null
         keepChoice()
     }
 
@@ -350,8 +410,15 @@ internal class PlotSession(val line: FenceLine, start: Plot, typed: List<PlotMea
     }
 
     private fun change(next: Plot, measures: List<PlotMeasure> = PlotMeasures.holding(next, typedFor(next))) {
-        draft = if (next.relief == Relief.FLAT && next.knots != settled.knots) lying(settled, next) else next
+        draft = if (next.relief == Relief.FLAT && next.knots != settled.knots) lying(settled, next) else kept(settled, next)
         settle(measures)
+    }
+
+    /** The drive or the path begins where it was found to: at the garage, at the front door. */
+    fun startFound(car: Boolean) {
+        val done = line.moveStart(settled, car, null)
+        notice = done.limit?.let(::words)
+        if (done.limit == null) { draft = done.plot; settle(PlotMeasures.holding(done.plot, typedFor(done.plot))) }
     }
 
     fun undo() {
@@ -405,6 +472,7 @@ internal class PlotSession(val line: FenceLine, start: Plot, typed: List<PlotMea
                 val place = placeOf(gate) ?: return
                 line.moveOpening(p, gate, PlotOpening(place.side, place.at + by.x))
             }
+            PlotHandle.Kind.DRIVE, PlotHandle.Kind.PATH -> line.moveStart(p, h.kind == PlotHandle.Kind.DRIVE, startOf(h, p) + by)
             else -> return
         }
         done.limit?.let { notice = words(it) }
@@ -434,6 +502,7 @@ internal class PlotSession(val line: FenceLine, start: Plot, typed: List<PlotMea
         PlotHandle.Kind.CORNER -> PlotNumber.Angle(h.index)
         PlotHandle.Kind.SIDE -> if (draft.round) PlotNumber.Setback(h.index) else PlotNumber.Length(h.index)
         PlotHandle.Kind.GATE, PlotHandle.Kind.WICKET -> if (draft.round) null else PlotNumber.Place(h.kind == PlotHandle.Kind.GATE)
+        PlotHandle.Kind.DRIVE, PlotHandle.Kind.PATH -> null
         else -> PlotNumber.Height(h)
     }
 
@@ -536,6 +605,7 @@ internal class PlotSession(val line: FenceLine, start: Plot, typed: List<PlotMea
 
     /** Everything there is to choose, round the fence: a side after each corner, and the openings at the end. */
     fun handles(p: Plot = draft): List<PlotHandle> = buildList {
+        if (brush != null) return@buildList
         if (shaping) {
             for (i in p.knots.indices) { add(PlotHandle(PlotHandle.Kind.KNOT, i)); add(PlotHandle(PlotHandle.Kind.BANK, i)) }
             if (p.relief.beyond >= BROAD) for (i in p.knots.indices) { add(PlotHandle(PlotHandle.Kind.FAR, i)); add(PlotHandle(PlotHandle.Kind.SHORE, i)) }
@@ -549,6 +619,8 @@ internal class PlotSession(val line: FenceLine, start: Plot, typed: List<PlotMea
         val w = ways(p)
         if (w.gate != null) add(PlotHandle(PlotHandle.Kind.GATE))
         if (w.wicket != null) add(PlotHandle(PlotHandle.Kind.WICKET))
+        if (w.garage != null) add(PlotHandle(PlotHandle.Kind.DRIVE))
+        if (w.door != null) add(PlotHandle(PlotHandle.Kind.PATH))
     }
 
     private fun keepChoice() {
@@ -573,6 +645,7 @@ internal class PlotSession(val line: FenceLine, start: Plot, typed: List<PlotMea
         PlotLimit.GATE -> R.string.plot_limit_gate
         PlotLimit.FULL -> R.string.plot_limit_full
         PlotLimit.FEW -> R.string.plot_limit_few
+        PlotLimit.START -> R.string.plot_limit_start
     }
 
     private companion object {

@@ -128,6 +128,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
 
     var loadCycle by mutableStateOf(0)
         private set
+    private val opening = com.buildplan.preview.render.OpeningTimes()
     var loadPercent by mutableStateOf(0)
         private set
 
@@ -601,13 +602,15 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         loadCycle += 1
         val cycle = loadCycle
         loadPercent = 0
+        opening.begin()
         screen = ScreenState.Loading
         loading = viewModelScope.launch {
             // What every plot is painted from, beside the reading of the house: it is there when the plot asks for it.
             viewModelScope.launch(Dispatchers.Default) { com.buildplan.preview.presentation.GroundTextures.warm() }
             val result = withContext(Dispatchers.Default) { repository.open(entry) }
             if (result is SceneLoadResult.Ok) {
-                loadPercent = 23
+                loadPercent = 16
+                opening.step("read")
                 val house = result.scene
                 val presentation = withContext(Dispatchers.Default) {
                     com.buildplan.preview.render.SeaBuffers.warm()
@@ -615,14 +618,18 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                     com.buildplan.preview.presentation.ScenePresentation.of(house, savedPlants = savedPlants(house),
                         savedPlot = prefs.getString("plot."+house.key, null)) { percent ->
                         viewModelScope.launch {
-                            if (loadCycle == cycle && percent > loadPercent) loadPercent = percent
+                            // The derivation counts from 23 to 84 of its own; the picture's half of the work comes after it.
+                            val at = 16 + (percent - 23).coerceIn(0, 61) * 44 / 61
+                            if (loadCycle == cycle && at > loadPercent) loadPercent = at
                         }
                     }
                 }
                 prepared = house to presentation
-                loadPercent = 84
+                loadPercent = 60
+                opening.step("derived")
                 prepareSky(viewer.weather)
-                loadPercent = 92
+                loadPercent = 66
+                opening.step("sky")
             }
             show(result, entry, chosen)
         }
@@ -712,7 +719,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                 stopSway(System.currentTimeMillis())
                 shownView = ViewPreset.WHOLE
                 animation = null
-                loadPercent = 96
+                loadPercent = 70
                 screen = ScreenState.Ready(model)
                 // SHAPE-LIVE-01: a reading's "show in the model" opened this scene to select that element
                 pendingSelection?.let { id -> if (model.objectById(id) != null) choose(id, System.currentTimeMillis()) }
@@ -1525,6 +1532,8 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         if (scene !== building) return
         gpuReady = true
         warmSinceMs = 0L
+        opening.step("uploaded")
+        loadPercent = maxOf(loadPercent, 82)
         arrive(System.currentTimeMillis())
     }
 
@@ -1533,11 +1542,12 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     /** The house is on the card, and what its building will need is being put there: the loading mark waits for it. */
     val isPreparing: Boolean get() = gpuReady && loadPercent < 100
 
-    /** One frame of that: [ready] once nothing is missing. However long the phone takes, the house is shown after [PREPARE_MAX_MS]. */
-    fun prepared(ready: Boolean, nowMs: Long) {
+    /** One frame of that: [share] of it is there. However long the phone takes, the house is shown after [PREPARE_MAX_MS]. */
+    fun prepared(share: Float, nowMs: Long) {
         if (!isPreparing) return
         if (warmSinceMs == 0L) warmSinceMs = nowMs
-        if (ready || nowMs - warmSinceMs >= PREPARE_MAX_MS) loadPercent = 100
+        loadPercent = maxOf(loadPercent, 82 + (share * 17).toInt().coerceIn(0, 17))
+        if (share >= 1f || nowMs - warmSinceMs >= PREPARE_MAX_MS) { loadPercent = 100; opening.step("ready"); opening.end() }
     }
 
     private fun arrive(nowMs: Long) {
@@ -2739,7 +2749,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         const val ARRIVAL_DISTANCE = 1.12
         const val ARRIVAL_MS = 900L
         /** The loading mark waits no longer than this for what the entrance will show. */
-        const val PREPARE_MAX_MS = 6_000L
+        const val PREPARE_MAX_MS = 1_800L
 
         /** Up to APK 1354: the house last OPENED, the app's automatic first pick included. Read once, then removed. */
         const val KEY_LAST_OPEN_LEGACY = "lastOpenKey"

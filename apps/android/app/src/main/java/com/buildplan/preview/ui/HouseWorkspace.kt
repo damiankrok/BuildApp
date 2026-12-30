@@ -213,9 +213,10 @@ private fun HouseWorkspaceContent(
             if (costsShown) openCosts()
         }
     }
+    val canvasAhead = rememberCanvasAhead(model)
     val brightScene = model.viewer.presentation != PresentationMode.DUSK &&
         !(model.viewer.presentation == PresentationMode.CINEMATIC && model.viewer.weather.phase != com.buildplan.preview.presentation.SunPhase.DAY)
-    androidx.compose.runtime.CompositionLocalProvider(LocalHouseBackdrop provides backdrop, LocalSceneBright provides brightScene, LocalHousePhotos provides housePhotos) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalHouseBackdrop provides backdrop, LocalSceneBright provides brightScene, LocalHousePhotos provides housePhotos, LocalCanvasAhead provides canvasAhead) {
     Box(Modifier.fillMaxSize().background(Palette.Ground)) {
         when (val screen = model.screen) {
             // The loading words are the loader's own, under the house mark (HouseLoaderHost below).

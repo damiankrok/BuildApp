@@ -57,6 +57,8 @@ internal class FencePreview(val plot: Plot, val origin: Vec3, val ways: FenceWay
         PlotHandle.Kind.SIDE -> plot.away(h.index)
         PlotHandle.Kind.GATE -> ways?.gate?.out ?: Vec3.ZERO
         PlotHandle.Kind.WICKET -> ways?.wicket?.out ?: Vec3.ZERO
+        PlotHandle.Kind.DRIVE -> ways?.garage?.let { Vec3(it.dx, 0.0, it.dz) } ?: Vec3.ZERO
+        PlotHandle.Kind.PATH -> ways?.door?.let { Vec3(it.dx, 0.0, it.dz) } ?: Vec3.ZERO
         else -> {
             // Away from the middle of the plot: only the way a number is written beside it.
             val at = spot(h) ?: Vec3.ZERO
@@ -83,6 +85,8 @@ internal class FencePreview(val plot: Plot, val origin: Vec3, val ways: FenceWay
         PlotHandle.Kind.SIDE -> on(middle(h.index)) + rail
         PlotHandle.Kind.GATE -> ways?.gate.let { if (it == null) origin else on((it.a + it.b) * 0.5) + waist }
         PlotHandle.Kind.WICKET -> ways?.wicket.let { if (it == null) origin else on((it.a + it.b) * 0.5) + waist }
+        // A step out of the house, or a wall would hide what is to be taken hold of.
+        PlotHandle.Kind.DRIVE, PlotHandle.Kind.PATH -> (if (h.kind == PlotHandle.Kind.DRIVE) ways?.garage else ways?.door).let { if (it == null) origin else on(Vec3(it.x, 0.0, it.z) + out(h) * 0.35) + Vec3.UP * 0.3 }
         PlotHandle.Kind.KNOT, PlotHandle.Kind.BANK -> on(spot(h) ?: Vec3.ZERO) + rail
         else -> on(spot(h) ?: Vec3.ZERO) + Vec3.UP * 0.18
     }
@@ -107,6 +111,27 @@ internal class FencePreview(val plot: Plot, val origin: Vec3, val ways: FenceWay
         val edge = land.outline()
         out += (edge + edge.first()).zipWithNext().flatMap { (a, b) -> val n = ceil((b - a).length / 0.75).toInt().coerceAtLeast(1); List(n) { on(a + (b - a) * (it.toDouble() / n)) } }.let { it + it.first() }
         out
+    }
+
+    /** The ground under the brush, closer than the net: lines across it, half a metre apart. */
+    fun rings(at: Vec3, radius: Double): List<List<Vec3>> = buildList {
+        val n = ceil(radius / 0.5).toInt()
+        for (k in -n..n) {
+            val d = k * 0.5
+            val half = kotlin.math.sqrt((radius * radius - d * d).coerceAtLeast(0.0))
+            if (half < 0.2) continue
+            val m = ceil(half * 2 / 0.4).toInt().coerceAtLeast(2)
+            add(List(m + 1) { i -> on(at + Vec3(d, 0.0, -half + 2 * half * i / m)) + Vec3.UP * 0.06 })
+            add(List(m + 1) { i -> on(at + Vec3(-half + 2 * half * i / m, 0.0, d)) + Vec3.UP * 0.06 })
+        }
+    }
+
+    /** The drive and the path as they would run, for the eye while they are moved: their middle lines on the ground, and half their width. */
+    val lanes: List<Pair<List<Vec3>, Double>> by lazy {
+        listOfNotNull(ways?.drive?.let { it to 1.4 }, ways?.footpath?.let { it to com.buildplan.preview.presentation.Scenery.PATH_WIDTH_M / 2 }).map { (axis, half) ->
+            val n = ceil(axis.length / 0.4).toInt().coerceAtLeast(1)
+            List(n + 1) { i -> axis.at(axis.length * i / n).let { p -> on(Vec3(p.x - origin.x, 0.0, p.z - origin.z)) + Vec3.UP * 0.12 } } to half
+        }
     }
 
     val posts = buildList {
@@ -188,6 +213,8 @@ internal class FencePreview(val plot: Plot, val origin: Vec3, val ways: FenceWay
             PlotHandle.Kind.CORNER -> listOf(plot.along(h.index - 1), plot.along(h.index) * -1.0).map { it to it }
             PlotHandle.Kind.SIDE -> out(h).let { listOf(it to null, it * -1.0 to null) }
             PlotHandle.Kind.GATE, PlotHandle.Kind.WICKET -> line(h).let { listOf(it to null, it * -1.0 to null) }
+            // Along the wall it leaves.
+            PlotHandle.Kind.DRIVE, PlotHandle.Kind.PATH -> line(h).let { listOf(it to it, it * -1.0 to it) }
             else -> listOf(Vec3.UP to null, Vec3.UP * -1.0 to null)
         }
         return ways.mapNotNull { (way, along) ->
@@ -245,6 +272,34 @@ internal fun Modifier.plotTouch(model: PreviewViewModel, haptics: HapticFeedback
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             if (down.isConsumed || session.typing != null) return@awaitEachGesture
             fun eyes() = model.statisticsProjection(size.width, size.height)
+            if (session.brush != null) {
+                val view = eyes()
+                fun under(p: Offset) = view.onGround(p.x, p.y, lot.scenery)?.let { (it - origin).copy(y = 0.0) }
+                var at = under(down.position) ?: return@awaitEachGesture
+                // Off the land, or with a second finger, it is the camera's.
+                if (!session.draft.land.inside(at.x, at.z, 0.0)) return@awaitEachGesture
+                var began = false
+                var last = System.nanoTime()
+                while (true) {
+                    // It goes on working under a finger that stands still.
+                    val event = withTimeoutOrNull(16) { awaitPointerEvent(PointerEventPass.Initial) }
+                    val now = System.nanoTime()
+                    val change = event?.changes?.firstOrNull { it.id == down.id }
+                    if (event != null) {
+                        if (!began && event.changes.count { it.pressed } > 1) return@awaitEachGesture
+                        event.changes.forEach { it.consume() }
+                        if (change == null || !change.pressed) { session.rubbed(); break }
+                        under(change.position)?.let { at = it }
+                    }
+                    // A moment's grace, so a pinch leaves no dent.
+                    if (!began && now - last < 70_000_000L) continue
+                    if (!began) { began = true; last = now - 16_000_000L; haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+                    if (now - last < 12_000_000L) continue
+                    session.rub(at, ((now - last) / 1e9).coerceAtMost(0.05))
+                    last = now
+                }
+                return@awaitEachGesture
+            }
             var projection = eyes()
             val start = FencePreview(session.draft, origin, session.ways(), session.form())
             val gap = Sizes.touch.toPx()

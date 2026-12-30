@@ -130,6 +130,30 @@ class HouseEditSessionTest {
         assertNull(session.chosen)
     }
 
+    /** OWNER (1434): "jak wybierzesz edytuj materiały i po naciśnięciu elementu do wyboru kolor i materiał". */
+    @Test fun inMaterialsATouchTakesWhatAThingIsMadeOf() {
+        fun look(key: String, type: String, value: String, vararg options: String) = com.buildplan.preview.edit.EditParam(key, "LOOK", type, JsonPrimitive(value), options = options.toList())
+        engine.sheets["front"] = EditSheet("front", "WALL", params = listOf(ScriptedEditor.length("length", 8.0, max = 20.0), look("colour", "COLOUR", "#e8e4dc"),
+            look("finish", "CHOICE", "RENDER", "RENDER", "BRICK"), look("scope", "CHOICE", "THIS", "THIS", "FACADE", "HOUSE")), handles = listOf(ScriptedEditor.side("end", "length")))
+        session.paintHouse(true)
+        // What has neither a colour nor a material is passed over.
+        session.touch(at, listOf("window", "front"), 20f)
+        assertEquals("front", session.chosen)
+        assertEquals(listOf(com.buildplan.preview.ui.edit.EditTab.LOOK), session.tabs)
+        assertTrue("nothing to pull", session.grips.isEmpty())
+        session.set("finish", JsonPrimitive("BRICK"))
+        assertEquals(setOf("finish"), engine.done.last().values!!.keys)
+        // How far it goes changes nothing by itself, and stays.
+        val before = engine.done.size
+        session.set("scope", JsonPrimitive("FACADE"))
+        assertEquals(before, engine.done.size)
+        assertEquals("FACADE", session.shown(session.param("scope")!!).value!!.content)
+        session.set("colour", JsonPrimitive("#a5563c"))
+        assertEquals(mapOf("colour" to JsonPrimitive("#a5563c"), "scope" to JsonPrimitive("FACADE")), engine.done.last().values)
+        assertTrue(session.back()); assertTrue(session.painting)
+        assertTrue(session.back()); assertTrue(!session.painting)
+    }
+
     private fun lying(): EditSession {
         engine.plan = com.buildplan.preview.edit.DrawnPlan(listOf(com.buildplan.preview.edit.DrawnLevel("low"), com.buildplan.preview.edit.DrawnLevel("ground", rooms = listOf(com.buildplan.preview.edit.DrawnRoom("room", polygon = emptyList(), at = com.buildplan.preview.edit.DrawnPoint(0.0, 0.0))))))
         engine.sheets["room"] = EditSheet("room", "ROOM", params = listOf(ScriptedEditor.length("width", 4.0, max = 9.0)), handles = listOf(ScriptedEditor.side("sideMaxX", "edgeMaxX", min = -2.0, max = 3.0)))

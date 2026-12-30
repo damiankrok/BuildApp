@@ -299,6 +299,9 @@
     <string name="house_edit_restored">Wrócił dom z analizy.</string>
 
     <string name="house_edit_hint">Dotknij na domu tego, co chcesz zmienić.</string>
+    <string name="house_paint">Materiały</string>
+    <string name="house_paint_title">Edytuj materiały</string>
+    <string name="house_paint_hint">Dotknij ściany, dachu, okna albo ramy i wybierz kolor oraz materiał.</string>
     <string name="house_edit_storeys">Całe piętro</string>
     <string name="house_edit_opening">Przygotowuję dom do edycji. Możesz go obracać.</string>
     <string name="house_edit_looking">Mierzę…</string>

@@ -298,6 +298,37 @@ class PlotEditorTest {
     }
 
     /** A drag is lines on the screen: its arithmetic must not be felt on any frame. */
+    /** OWNER (1434): "dać możliwość takze zmiany takze poczatku sciezki i podjazdu recznie poza wykrytym". */
+    @Test fun thePathAndTheDriveBeginWhereTheOwnerPutsThem() {
+        val s = session(snap = false)
+        for (kind in listOf(Kind.PATH, Kind.DRIVE)) {
+            val h = PlotHandle(kind)
+            assertTrue("$kind can be taken hold of", h in s.handles())
+            val found = s.startOf(h)
+            val was = s.ways().let { if (kind == Kind.PATH) it.door!! else it.garage!! }
+            val along = v(-was.dz, was.dx)
+            // Along the wall, whichever way there is room.
+            val to = listOf(2.0, -2.0, 1.2, -1.2).map { found + along * it }.first { line.moveStart(s.settled, kind == Kind.DRIVE, it).limit == null }
+            s.take(h, found); s.pull(to, 0.3); s.drop()
+            val now = s.startOf(h)
+            // Along the wall where the finger is; the wall itself may stand forward there.
+            assertTrue("$kind follows the finger: $now for $to", abs((now - to) dot along) < 0.02 && (now - to).length < 2.0)
+            val axis = s.ways().let { if (kind == Kind.PATH) it.footpath else it.drive }!!
+            assertEquals("it is drawn from there", 0.0, axis.distanceTo(now.x + scene.site.center.x, now.z + scene.site.center.z), 0.05)
+            // Kept, and read again.
+            val read = line.decode(s.settled.encode())!!
+            assertEquals(s.settled, read)
+            // Another fence says nothing of the house.
+            s.nudge(PlotHandle(Kind.SIDE, 1), v(1.0, 0.0))
+            assertEquals(0.0, (s.startOf(h) - now).length, 1e-9)
+            s.startFound(kind == Kind.DRIVE)
+            assertEquals(0.0, (s.startOf(h) - found).length, 1e-9)
+        }
+        // Dropped inside, it begins at the nearest wall and leads out of the house.
+        val inside = line.moveStart(s.settled, false, v(0.0, 0.0))
+        if (inside.limit == null) FenceWays.draft(line.facts, inside.plot).door!!.let { d -> assertTrue(line.facts.stand(v(d.x + d.dx * 0.5, d.z + d.dz * 0.5)) != null) }
+    }
+
     @Test fun aStepOfADragIsQuick() {
         var p = line.preset()
         repeat(10) { k -> p = line.addCorner(p, (k * 3) % p.sides, p.length((k * 3) % p.sides) / 2).plot }

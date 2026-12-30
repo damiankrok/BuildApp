@@ -30,14 +30,20 @@ class TerrainTest {
 
     @Test fun aPlotIsNeverQuiteLevelButTheHouseStandsOnLevelGround() {
         val t = Terrain.of(scene, plain)
-        assertTrue(t.level)
         var low = 0.0; var high = 0.0
         for (i in 0..60) for (k in 0..60) {
             val h = t.at(cx - plain.west + plain.width * i / 60, cz - plain.rear + plain.depth * k / 60)
             low = minOf(low, h); high = maxOf(high, h)
         }
-        assertTrue("$low..$high", high - low in 0.03..0.12)
+        assertTrue("$low..$high", high - low in 0.2..0.75)
         for (o in scene.objects) if (o.hasGeometry && o.levelId == scene.groundLevelId) for (c in o.bounds.corners()) assertEquals(0.0, t.at(c.x, c.z), 1e-6)
+        // It swells; it does not trip anybody.
+        val steepest = (0..60).maxOf { i -> (0..60).maxOf { k -> t.steep(cx - plain.west + plain.width * i / 60, cz - plain.rear + plain.depth * k / 60) } }
+        assertTrue("$steepest", steepest < 0.25)
+        // OWNER (1434): "różny teren to coś osobnego do wyłączenia".
+        val table = Terrain.of(scene, plain.copy(relief = plain.relief.copy(uneven = false)))
+        assertTrue(table.level)
+        for (i in 0..60) for (k in 0..60) assertEquals(0.0, table.at(cx - plain.west + plain.width * i / 60, cz - plain.rear + plain.depth * k / 60), 0.0)
         // The same plot lies the same way every time.
         assertEquals(t.at(cx + 7.1, cz + 6.3), Terrain.of(scene, plain).at(cx + 7.1, cz + 6.3), 0.0)
     }
@@ -182,6 +188,51 @@ class TerrainTest {
         assertEquals(p, line.decode(p.encode()))
         assertTrue(hypot(p.land.width, 0.0) == p.width + 6)
         Garden.build(scene, p)!!
+    }
+
+    /** OWNER (1434): "samemu jak w sculptingu opcja napełniania oraz jej przeciwieństwo i łagodzenia". */
+    @Test fun theGroundIsFilledTakenAwayAndSmoothedByHand() {
+        val s = PlotSession(line, plain)
+        // The freest place of the lawn.
+        val at = (0..40).flatMap { i -> (0..40).map { k -> Vec3(-plain.west + plain.width * i / 40, 0.0, -plain.rear + plain.depth * k / 40) } }
+            .filter { plain.inside(it.x, it.z, 3.0) }.maxBy { line.bed.clear(it.x + cx, it.z + cz) }
+        fun high(p: Plot = s.settled) = Terrain.Form(line.bed, p, FenceWays.draft(line.facts, p)).at(at.x, at.z)
+        fun hold(brush: Sculpt.Brush, seconds: Double) { s.sculpt(brush); s.reach = 2f; repeat((seconds / 0.02).toInt()) { assertTrue(s.rub(at, 0.02)) }; s.rubbed() }
+        val before = high()
+        hold(Sculpt.Brush.FILL, 1.0)
+        val filled = high()
+        assertTrue("$before -> $filled", filled - before in 0.25..0.6)
+        // Beyond the brush nothing has moved.
+        val p = s.settled; val form = Terrain.Form(line.bed, p, FenceWays.draft(line.facts, p)); val old = Terrain.Form(line.bed, plain, FenceWays.draft(line.facts, plain))
+        assertEquals(old.at(at.x + 3.2, at.z), form.at(at.x + 3.2, at.z), 1e-9)
+        // Kept to the millimetre, in little space.
+        val read = line.decode(p.encode())
+        assertEquals(p, read)
+        assertTrue(p.encode().length < 1500)
+        hold(Sculpt.Brush.SMOOTH, 2.0)
+        val smooth = high()
+        assertTrue("$filled -> $smooth", smooth < filled - 0.05 && smooth > before - 0.05)
+        hold(Sculpt.Brush.TAKE, 2.0)
+        assertTrue("${high()}", high() < smooth - 0.5)
+        // Every stroke is one step back.
+        s.undo(); assertEquals(smooth, high(), 1e-9)
+        s.undo(); s.undo(); assertEquals(plain, s.settled)
+        // It cannot be dug to the bottom of the island, nor into the house.
+        hold(Sculpt.Brush.TAKE, 30.0)
+        assertTrue("${high()}", high() >= -Relief.HIGHEST - 0.3)
+        s.sculpt(Sculpt.Brush.FILL); s.reach = 4f
+        repeat(200) { s.rub(Vec3(0.0, 0.0, 0.0), 0.02) }; s.rubbed()
+        val t = Terrain.of(scene, s.settled)
+        for (o in scene.objects) if (o.hasGeometry && o.levelId == scene.groundLevelId) for (c in o.bounds.corners()) assertEquals(0.0, t.at(c.x, c.z), 1e-6)
+        assertFalse("off the land", s.rub(Vec3(200.0, 0.0, 0.0), 0.02))
+    }
+
+    @Test fun aStrokeKeepsUpWithTheFinger() {
+        val s = PlotSession(line, plain); s.sculpt(Sculpt.Brush.SMOOTH); s.reach = 4f
+        repeat(30) { s.rub(Vec3(2.0 + it * 0.1, 0.0, 9.0), 0.016) }
+        val from = System.nanoTime()
+        repeat(30) { s.rub(Vec3(2.0 + it * 0.1, 0.0, 9.0), 0.016) }
+        assertTrue("${(System.nanoTime() - from) / 3e7} ms", (System.nanoTime() - from) / 3e7 < 20)
     }
 
     @Test fun aFingerIsAnsweredAtOnce() {

@@ -36,11 +36,12 @@ class DetailedLookTest {
     }
 
     @Test
-    fun `the realistic look draws the boards and the deck too, but no render grain, and every other look nothing`() {
+    fun `the realistic look draws the boards and the deck too, the render only in relief, and every other look nothing`() {
         val r = patternsOf(PresentationMode.REALISTIC)
         assertEquals(8f, r["DECK_BOARDS:${GeometryPart.TERRACE_COVER}"])
         assertEquals(1f, r["TIMBER_VERTICAL:${GeometryPart.SURFACE_REGION}"])
-        assertTrue(r.keys.none { it.startsWith("RENDER") })
+        // OWNER (1434): "coś jak mapa normalna": render has its relief there, no grain painted on it
+        assertEquals(setOf(12f), r.filterKeys { it.startsWith("RENDER") }.values.toSet())
         // the HDR look draws exactly the as-built finishes: only its light and post-processing differ
         assertEquals(r, patternsOf(PresentationMode.CINEMATIC))
         for (mode in PresentationMode.entries.filter { it != PresentationMode.DETAILED && it != PresentationMode.REALISTIC && it != PresentationMode.FAIRYTALE && it != PresentationMode.CINEMATIC }) assertTrue("$mode", patternsOf(mode).isEmpty())

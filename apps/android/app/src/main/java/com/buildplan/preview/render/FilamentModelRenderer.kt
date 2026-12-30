@@ -107,8 +107,6 @@ class FilamentModelRenderer(
     private val cameraEntity: Int = EntityManager.get().create()
     private val camera: Camera = engine.createCamera(cameraEntity)
 
-    /** Materials whose programs nobody has asked for yet ([warm]). Stands above the first [loadMaterial]: that one fills it. */
-    private val uncompiled = ArrayList<Material>()
     private val opaqueMaterial: Material = loadMaterial("materials/technical.filamat")
     private val translucentMaterial: Material = loadMaterial("materials/translucent.filamat")
     /** v3.58.0: the opaque surface for meshes made of pieces (tiles, boards, slabs): each piece moves as one. */
@@ -302,6 +300,7 @@ class FilamentModelRenderer(
 
     /** The house while it is being built: its plot, its pit and what its walls are made of (1415). */
     private val stages = BuildStages(engine, filamentScene, ::loadMaterial)
+    private val photoWalls = PhotoWalls(engine, filamentScene, ::loadMaterial)
     private var stageParts: BuildStages.ScenePartsOf? = null
 
     /** The snow lying on all of it (1416). */
@@ -339,7 +338,7 @@ class FilamentModelRenderer(
         val buffer = ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder())
         buffer.put(bytes)
         buffer.flip()
-        return Material.Builder().payload(buffer, buffer.remaining()).build(engine).also { uncompiled += it }
+        return Material.Builder().payload(buffer, buffer.remaining()).build(engine)
     }
 
     // -----------------------------------------------------------------------
@@ -349,30 +348,40 @@ class FilamentModelRenderer(
     /** How many of the programs asked for are still being made. */
     private val compiling = java.util.concurrent.atomic.AtomicInteger()
     private var prepared = false
+    private var ahead = false
+    private var wanted = 0
+
+    /**
+     * Have the card make the programs of the house itself and of its building, before there is a house to draw: the
+     * reading of the file takes long enough for that. `Material.compile` makes every variant within its bits, eight and
+     * more to a material, so it is asked for these few alone. In 1433 it was asked for every material there is, and
+     * the loading mark stood at 96% until all their variants were made, most of them never drawn (OWNER, 1434). The rest
+     * of the world is compiled by the frames drawn behind the mark, one variant each.
+     */
+    internal fun readyAhead() {
+        if (ahead) return
+        ahead = true
+        val bits = Material.UserVariantFilterBit.DIRECTIONAL_LIGHTING or Material.UserVariantFilterBit.SHADOW_RECEIVER or Material.UserVariantFilterBit.FOG
+        for (m in listOf(opaqueMaterial, piecesMaterial) + stages.loadAhead()) {
+            compiling.incrementAndGet(); wanted++
+            m.compile(Material.CompilerPriorityQueue.HIGH, bits, null) { compiling.decrementAndGet() }
+        }
+        engine.flush()
+    }
 
     /**
      * Make ready what the entrance is about to show, [budgetNs] of it a call. Left to itself Filament compiles a
      * material's program in the frame that first draws it, and the blocks of the walls went to the card in the frame the
      * first of them came down: the house stood still for as long as that took, and only when the phone no longer had the
-     * programs from last time (OWNER, 1433: "dlaczego się czasem przycina dom"). Returns true when everything is ready.
+     * programs from last time (OWNER, 1433: "dlaczego się czasem przycina dom"). Returns how much of it is ready, 1 when all is.
      */
-    internal fun warm(budgetNs: Long): Boolean {
-        val parts = stageParts ?: return false
+    internal fun warm(budgetNs: Long): Float {
+        val parts = stageParts ?: return 0f
         val until = System.nanoTime() + budgetNs
-        if (!prepared) stages.loadAhead()
-        // What this view draws with: the sun and its shadows always, the lamps by night, the air over the clouds.
-        val bits = Material.UserVariantFilterBit.DIRECTIONAL_LIGHTING or Material.UserVariantFilterBit.SHADOW_RECEIVER or Material.UserVariantFilterBit.FOG or
-            (if (currentState?.weather?.phase == com.buildplan.preview.presentation.SunPhase.DAY) 0 else Material.UserVariantFilterBit.DYNAMIC_LIGHTING)
-        if (uncompiled.isNotEmpty()) {
-            for (m in uncompiled) {
-                compiling.incrementAndGet()
-                m.compile(Material.CompilerPriorityQueue.HIGH, bits, null) { compiling.decrementAndGet() }
-            }
-            uncompiled.clear()
-            engine.flush()
-        }
+        readyAhead()
         while (!prepared && System.nanoTime() < until) prepared = !stages.prepare(parts)
-        return prepared && compiling.get() == 0
+        val made = 1f - compiling.get().toFloat() / wanted.coerceAtLeast(1)
+        return if (prepared) 0.5f + made / 2 else (stages.preparedShare(parts) + made) * 0.49f
     }
 
     private fun configureView() {
@@ -1844,6 +1853,9 @@ class FilamentModelRenderer(
      * grid means "nothing here", but hitting the outline of the object you
      * already selected must not throw that selection away.
      */
+    /** The photos on the walls that stand in the picture now. True when a frame is needed. */
+    internal fun setPhotos(photos: List<LaidPhoto>, nowMs: Long, still: Boolean): Boolean = photoWalls.update(photos, nowMs, still) { it in shownNow }
+
     fun pick(x: Int, y: Int, handler: android.os.Handler, onResult: (PickOutcome) -> Unit) {
         val entities = model
         if (entities == null) {
@@ -1863,6 +1875,7 @@ class FilamentModelRenderer(
                 com.buildplan.preview.presentation.SnowPlace.WICKET -> estate?.wicketEntity ?: 0
                 else -> result.renderable
             }
+            val photo = photoWalls.photoOf(touched)
             val objectId = entities.objectIdOf(touched) ?: cameraAtTap?.takeIf { snowed != null }?.let { key ->
                 val ray = com.buildplan.preview.camera.TapRay.through(key.orbit, key.pose, ContentFrame.of(key.width, key.height, key.insets), x.toDouble(), y.toDouble(), key.width, key.height)
                 snow.ownerAt(result.renderable, ray.origin, ray.direction)
@@ -1877,6 +1890,7 @@ class FilamentModelRenderer(
                 }
             onResult(
                 when {
+                    photo != null -> PickOutcome.Photo(photo.photoId, photo.objectId)
                     estate?.gateHit(touched) == true -> PickOutcome.Gate(touched)
                     exteriorOn && estate?.lampHit(touched) == true -> PickOutcome.Light(Circuit.FENCE)
                     lamp != null -> PickOutcome.Light(lamp, objectId)
@@ -2005,6 +2019,7 @@ class FilamentModelRenderer(
         indirectLight?.let { engine.destroyIndirectLight(it) }
         skybox?.let { engine.destroySkybox(it) }
         stages.destroy()
+        photoWalls.destroy()
         bursts.destroy()
         snow.destroy()
         engine.destroyMaterial(opaqueMaterial)
@@ -2065,6 +2080,9 @@ class FilamentModelRenderer(
 sealed interface PickOutcome {
     /** A leaf of the fence: the car gate or the wicket, by its renderable. */
     data class Gate(val entity: Int) : PickOutcome
+
+    /** One of the owner's photos lying on the wall [objectId]. */
+    data class Photo(val photoId: String, val objectId: String) : PickOutcome
     /** [objectId]: the wall a light strip lies on, when it was picked by nearness. */
     class Light internal constructor(internal val circuit: Circuit, val objectId: String? = null) : PickOutcome
 

@@ -179,12 +179,24 @@ enum class PresentationMode(val label: String, val description: String, val fami
         if (this != DETAILED && this != REALISTIC && this != FAIRYTALE && this != CINEMATIC) return NO_PATTERN
         val finish = modelMaterial?.finishClass ?: return NO_PATTERN
         // FAIRYTALE's render is painted by its stylize layer, not grained; CINEMATIC draws exactly REALISTIC's finishes
-        if ((this == REALISTIC || this == FAIRYTALE || this == CINEMATIC) && finish == "RENDER") return NO_PATTERN
+        if (this == FAIRYTALE && finish == "RENDER") return NO_PATTERN
         // v3.55.9: the storybook look draws every module chunkier and every joint deeper, as a model on the table
         val k = if (this == FAIRYTALE) FAIRYTALE_MODULE else 1f
         val j = if (this == FAIRYTALE) FAIRYTALE_JOINT else 1f
         val walls = part.part == GeometryPart.WALL || part.part == GeometryPart.SURFACE_REGION || part.part == GeometryPart.WALL_PANEL
+        // OWNER (1434): "materiał, który naniesie także coś jak mapa normalna": whatever stands by the wall wears it too.
+        val solid = part.part == GeometryPart.LINEAR_SOLID || part.part == GeometryPart.CHIMNEY || part.part == GeometryPart.PLATFORM ||
+            part.part == GeometryPart.STEP_RUN || part.part == GeometryPart.BALCONY || part.part == GeometryPart.TERRACE
+        val timber = finish == "TIMBER_VERTICAL" || finish == "TIMBER_HORIZONTAL"
         return when {
+            // A post or a beam is one piece of wood; what is wider than a hand is clad in boards.
+            part.part == GeometryPart.LINEAR_SOLID && timber && obj != null && slim(obj) -> floatArrayOf(13f, 0.1f, 0.22f * j, if (lies(obj)) 1f else 0f)
+            part.part == GeometryPart.LINEAR_SOLID && timber && obj != null -> floatArrayOf(if (finish == "TIMBER_VERTICAL") 1f else 2f, 0.12f * k, 0.38f * j, 0f)
+            (walls || solid) && finish == "STONE" -> floatArrayOf(11f, 0.2f * k, 0.45f * j, 0f)
+            (walls || solid) && finish == "CONCRETE" -> floatArrayOf(10f, 1.05f, 0.28f * j, 0f)
+            solid && finish == "BRICK" -> floatArrayOf(5f, 0.075f * k, 0.4f * j, 0f)
+            // Only its relief, no grain painted on: from afar the wall is as it was.
+            (walls || part.part == GeometryPart.LINEAR_SOLID || part.part == GeometryPart.CHIMNEY) && finish == "RENDER" && this != DETAILED -> floatArrayOf(12f, 0.004f, 0f, 0f)
             walls && finish == "TIMBER_VERTICAL" -> floatArrayOf(1f, 0.12f * k, 0.38f * j, 0f)
             walls && finish == "TIMBER_HORIZONTAL" -> floatArrayOf(2f, 0.14f * k, 0.38f * j, 0f)
             walls && finish == "RENDER" -> floatArrayOf(4f, 0.004f, 0f, 0f)
@@ -206,6 +218,10 @@ enum class PresentationMode(val label: String, val description: String, val fami
             else -> NO_PATTERN
         }
     }
+
+    /** Its two smaller sides under a quarter of a metre: a post, a beam, a rail. */
+    private fun slim(o: SceneObject): Boolean = o.bounds.let { listOf(it.max.x - it.min.x, it.max.y - it.min.y, it.max.z - it.min.z).sorted()[1] < 0.26 }
+    private fun lies(o: SceneObject): Boolean = o.bounds.let { it.max.y - it.min.y < maxOf(it.max.x - it.min.x, it.max.z - it.min.z) }
 
     /**
      * v3.55.9: the storybook layer the opaque `technical` material paints over [patternOf] in this mode, as (gradient,

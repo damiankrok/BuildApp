@@ -15,8 +15,14 @@ import kotlin.math.min
  * a corner of the fence, or straight out from it on the edge of the land beyond, belongs to that corner ([Plot.knots],
  * [Plot.outer]); any other is a hump or a hollow of its own. [Terrain] makes the ground of it.
  */
-internal data class Relief(val points: List<Vec3> = emptyList(), val beyond: Double = 0.0) {
-    val level get() = points.isEmpty()
+internal data class Relief(
+    val points: List<Vec3> = emptyList(), val beyond: Double = 0.0,
+    /** What was filled up and taken away by hand (OWNER, 1434). */
+    val sculpt: Sculpt = Sculpt.NONE,
+    /** The ground lies as the land does, with its gentle swells and all that was set here; false: a lawn levelled like a table, whatever was set is kept for later. */
+    val uneven: Boolean = true,
+) {
+    val level get() = points.isEmpty() && sculpt.empty
 
     fun find(at: Vec3): Vec3? = points.firstOrNull { hypot(it.x - at.x, it.z - at.z) < SAME }
 
@@ -54,7 +60,7 @@ internal data class Relief(val points: List<Vec3> = emptyList(), val beyond: Dou
         return copy(points = moved)
     }
 
-    fun encode() = (listOf("$beyond") + points.map { "${it.x},${it.z},${it.y}" }).joinToString(";")
+    fun encode() = (listOf("$beyond") + points.map { "${it.x},${it.z},${it.y}" } + listOfNotNull(if (sculpt.empty) null else SCULPTED + sculpt.encode(), if (uneven) null else TABLE)).joinToString(";")
 
     companion object {
         val FLAT = Relief()
@@ -64,17 +70,20 @@ internal data class Relief(val points: List<Vec3> = emptyList(), val beyond: Dou
         const val FURTHEST = 12.0
         const val HIGHEST = 5.0
         const val MOST = 60
+        private const val SCULPTED = "s"
+        private const val TABLE = "t"
 
         fun decode(text: String): Relief? {
             val fields = text.split(';')
             fun number(t: String) = t.toDoubleOrNull()?.takeIf { it.isFinite() }
             val beyond = number(fields[0])?.coerceIn(0.0, FURTHEST) ?: return null
-            val points = fields.drop(1).take(MOST).map { f ->
+            val points = fields.drop(1).filterNot { it.startsWith(SCULPTED) || it == TABLE }.take(MOST).map { f ->
                 val v = f.split(',').map { number(it) ?: return null }
                 if (v.size != 3 || kotlin.math.abs(v[0]) > 1000 || kotlin.math.abs(v[1]) > 1000) return null
                 Vec3(v[0], v[2].coerceIn(-HIGHEST, HIGHEST), v[1])
             }
-            return Relief(points, beyond)
+            val sculpt = fields.firstOrNull { it.startsWith(SCULPTED) }?.let { Sculpt.decode(it.drop(1)) ?: return null } ?: Sculpt.NONE
+            return Relief(points, beyond, sculpt, TABLE !in fields)
         }
     }
 }

@@ -1,0 +1,31 @@
+// A photo on its wall (1434): the picture the owner straightened, lit as the plaster it lies on, so it belongs to the
+// house by day and by night. Where the photo does not reach there is none of it: those pixels are left out.
+material {
+    name : photo,
+    shadingModel : lit,
+    blending : masked,
+    maskThreshold : 0.5,
+    culling : back,
+    flipUV : false,
+    requires : [ tangents, uv0 ],
+    variantFilter : [ skinning, vsm ],
+    parameters : [
+        { type : sampler2d, name : picture },
+        // How much of it has come up, 0 to 1: it is laid from the floor upwards.
+        { type : float, name : laid }
+    ]
+}
+
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        vec2 at = getUV0();
+        vec4 seen = texture(materialParams_picture, at);
+        float a = seen.a * step(1.0 - at.y, materialParams.laid);
+        material.baseColor = vec4(seen.rgb, a);
+        material.roughness = 0.94;
+        material.reflectance = 0.25;
+        // A picture must be read in the shade as well: a little of its own light, far below the sun's.
+        material.emissive = vec4(seen.rgb * 0.04, 0.0);
+    }
+}

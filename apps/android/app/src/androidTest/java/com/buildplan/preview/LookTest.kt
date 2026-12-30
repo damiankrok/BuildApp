@@ -132,6 +132,9 @@ class LookTest {
             compose.runOnIdle { costs.closeDraft() }
         }
         part("edit") { edit() }
+        part("materials") { materials() }
+        part("photo") { photo() }
+        part("plot") { plot() }
         assertTrue(failed.joinToString("; "), failed.isEmpty())
     }
 
@@ -173,6 +176,80 @@ class LookTest {
         compose.waitUntil(SLOW_MS) { !session.working && session.state?.editCount == 0 }
         compose.runOnIdle { preview.endHouseEdit() }
     }
+
+    /** 1434: the front of the house in brick, stone, boards and concrete, close enough for their relief; then all of it back. */
+    private fun materials() {
+        compose.runOnIdle { preview.editFlat = false; preview.beginHouseEdit() }
+        compose.waitUntil(SLOW_MS) { preview.houseEdit?.session?.status is EditorStatus.Ready }
+        val session: EditSession = preview.houseEdit!!.session
+        compose.runOnIdle { session.paintHouse(true) }
+        evidence.drawn(scenario, "50-paint")
+        val wall = preview.scene!!.objects.filter { it.kind == "wall" && it.levelId == preview.scene!!.groundLevelId && it.bounds.max.z - it.bounds.min.z < 1.0 }.maxBy { it.bounds.max.z }.id
+        compose.runOnIdle { session.choose(wall) }
+        compose.waitUntil(SLOW_MS) { session.sheet?.target == wall }
+        compose.runOnIdle { session.set("scope", JsonPrimitive("FACADE")) }
+        for (finish in listOf("BRICK", "STONE", "TIMBER_VERTICAL", "CONCRETE")) {
+            val before = session.state?.editCount
+            compose.runOnIdle { session.set("finish", JsonPrimitive(finish)) }
+            compose.waitUntil(SLOW_MS) { !session.working && session.state?.editCount != before }
+            settle()
+            evidence.capture("51-${finish.lowercase()}")
+            look("52-${finish.lowercase()}-near", 20.0, 9.0, 0.38)
+        }
+        // The rail on the balcony: as long as it is wanted.
+        val rail = preview.scene!!.objects.firstOrNull { it.kind == "railing" }?.id
+        if (rail != null) {
+            compose.runOnIdle { session.paintHouse(false); session.choose(rail) }
+            compose.waitUntil(SLOW_MS) { session.sheet?.target == rail }
+            evidence.drawn(scenario, "53-railing")
+        }
+        compose.runOnIdle { session.reset() }
+        compose.waitUntil(SLOW_MS) { !session.working && session.state?.editCount == 0 }
+        compose.runOnIdle { preview.endHouseEdit() }
+    }
+
+    /** 1434: a photo lies on its wall, corner to corner. */
+    private fun photo() {
+        val photos = evidence.photos(scenario)
+        val file = java.io.File(evidence.app.cacheDir, "wall.jpg")
+        val b = android.graphics.Bitmap.createBitmap(900, 420, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(b); c.drawColor(0xFFB07A55.toInt())
+        val p = android.graphics.Paint().apply { color = 0xFF2A5FA5.toInt(); strokeWidth = 12f; textSize = 90f }
+        for (i in 0..8) c.drawLine(i * 112f, 0f, i * 112f, 420f, p)
+        c.drawText("RURY", 300f, 240f, p)
+        file.outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }
+        val scene = preview.scene!!
+        val wall = scene.objects.filter { it.kind == "wall" && it.levelId == scene.groundLevelId && it.bounds.max.z - it.bounds.min.z < 1.0 }.maxBy { it.bounds.max.z }
+        val book = photos.book!!
+        compose.runOnIdle { photos.showPins(true); photos.add(listOf(android.net.Uri.fromFile(file)), com.buildplan.preview.photos.PhotoPlace(wall.id, com.buildplan.preview.photos.PhotoSide.OUTSIDE), book.sceneKey, book.houseId.value) }
+        compose.waitUntil(SLOW_MS) { photos.book!!.photos.any { it.place.objectId == wall.id } }
+        val id = photos.book!!.photos.first { it.place.objectId == wall.id }.id
+        val whole = listOf(0.0 to 0.0, 1.0 to 0.0, 1.0 to 1.0, 0.0 to 1.0).map { (x, y) -> com.buildplan.preview.photos.Spot(x, y) }
+        compose.runOnIdle { photos.frame(id, com.buildplan.preview.photos.PhotoFrame(whole, 3.6, 1.7, 0.4, 0.5, com.buildplan.preview.photos.FrameSource.TYPED)); photos.close() }
+        compose.waitUntil(SLOW_MS) { photos.laid.isNotEmpty() }
+        settle(6)
+        look("55-photo", 20.0, 12.0, 0.7)
+        compose.runOnIdle { photos.delete(id) }
+    }
+
+    /** 1434: the ground by hand, and where the ways begin. */
+    private fun plot() {
+        compose.runOnIdle { progressDone(); preview.beginPlot() }
+        compose.waitUntil(SLOW_MS) { preview.plotSession != null }
+        evidence.drawn(scenario, "57-plot")
+        val session = preview.plotSession!!
+        compose.runOnIdle {
+            session.sculpt(com.buildplan.preview.presentation.Sculpt.Brush.FILL)
+            val lot = preview.garden!!.scenery!!
+            for (i in 0 until 40) session.rub(Vec3(lot.centreX + 6.0, 0.0, lot.centreZ + 9.0), 0.05)
+            session.rubbed()
+        }
+        settle(6)
+        evidence.drawn(scenario, "58-sculpt")
+        evidence.capture("58-sculpt-3d")
+    }
+
+    private fun progressDone() = evidence.progress(scenario).previewPaid(BuildEvidence(BuildPhase.JOINERY, facade = FacadeFinish.DONE, lawn = true, fence = true, levelled = true, mower = true))
 
     private companion object { const val SLOW_MS = 600_000L }
 }

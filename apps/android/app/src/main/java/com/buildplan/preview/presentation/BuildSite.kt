@@ -309,8 +309,10 @@ internal class BuildSite private constructor(
             scatter(ground, plot, cx, cz, groundY) { x, z -> mask.at(house, x, z) > 0.95 &&
                 // The drive may be paved long before the garden is made.
                 (drive?.distanceTo(x, z) ?: 99.0) > Plot.drivewayHalf(scene) + 0.2 && piles.none { hypot(it.first.x - x, it.first.z - z) < it.second } }
+            val bed = Terrain.bed(scene)
             val rough = rough(cx, cz, plot, groundY) { x, z ->
-                min(within(x, z) - 0.25, trees.minOfOrNull { hypot(it.x - x, it.z - z) - 0.2 } ?: 9.0)
+                // It stays until the garden is made (OWNER, 1434): clear of the pit, the terraces and the drive.
+                min(min(bed.clear(x, z) - 0.15, (drive?.distanceTo(x, z) ?: 99.0) - Plot.drivewayHalf(scene) - 0.3), min(within(x, z) - 0.25, trees.minOfOrNull { hypot(it.x - x, it.z - z) - 0.2 } ?: 9.0))
             }
             return BuildSite(requireNotNull(ground.bend(scenery.terrain).build()), pit.build(), mouth.build(), rough?.bend(scenery.terrain)?.build(), heap, cages.build(), strips.build(), shutters.build(), hard.build(), slab,
                 groundY, floorY, footingTop, slabBottom, edges)

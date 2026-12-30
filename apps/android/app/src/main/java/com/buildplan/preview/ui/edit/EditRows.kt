@@ -23,7 +23,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
+import com.buildplan.preview.ui.fadeContentBelowFold
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -133,6 +136,44 @@ internal fun SheetCells(session: EditSession, sheet: EditSheet, scene: ModelScen
         if (pages.size > 1) Pager(now, pages.size) { at = it }
         alone?.let { ChoiceGrid(session, sheet, session.shown(it), paramWord(it.key, sheet.kind)) }
         paint?.let { ColourGrid(session, sheet, session.shown(it), scene) }
+    }
+}
+
+/**
+ * OWNER (1434): "jak wybierzesz edytuj materiały i po naciśnięciu elementu do wyboru kolor i materiał". What the thing is
+ * made of and its colour, both in sight, and how much of the house gets the same.
+ */
+@Composable
+internal fun MaterialCells(session: EditSession, sheet: EditSheet, scene: ModelScene, modifier: Modifier) {
+    val all = remember(sheet) { EditTab.params(sheet, EditTab.LOOK) }
+    val finish = all.firstOrNull { it.key == "finish" }
+    val scope = all.firstOrNull { it.key == "scope" }
+    val scroll = rememberScrollState()
+    Column(modifier.fillMaxWidth().fadeContentBelowFold(scroll).verticalScroll(scroll).padding(horizontal = 14.dp, vertical = Space.xs), verticalArrangement = Arrangement.spacedBy(Space.s)) {
+        scope?.let { Breadth(session, session.shown(it)) }
+        finish?.let { ChoiceGrid(session, sheet, session.shown(it), paramWord(it.key, sheet.kind)) }
+        val paints = all.filter { it.type == "COLOUR" }
+        for (p in paints) {
+            // A window has its frame, a door its frame and its leaf: which is which has to be said.
+            if (paints.size > 1) Text(paramWord(p.key, sheet.kind), Modifier.padding(start = 4.dp).clearAndSetSemantics { }, color = glassMuted(), style = MaterialTheme.typography.labelLarge)
+            ColourGrid(session, sheet, session.shown(p), scene)
+        }
+        for (p in all) if (p !== scope && p !== finish && p.type != "COLOUR") Cell(session, sheet, session.shown(p), Modifier.fillMaxWidth())
+    }
+}
+
+/** "Tylko to", "Całą elewację", "Cały dom". */
+@Composable
+private fun Breadth(session: EditSession, p: EditParam) {
+    val speak = LocalTouchSound.current
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(glassFill()).selectableGroup()) {
+        for (o in p.options) {
+            val on = o == p.word
+            Box(Modifier.weight(1f).heightIn(min = Sizes.touch).clip(RoundedCornerShape(15.dp)).background(if (on) glassWash() else Color.Transparent)
+                .selectable(on, role = Role.RadioButton) { speak(Touch.SWITCH); session.set(p.key, JsonPrimitive(o)) }.padding(horizontal = 3.dp), contentAlignment = Alignment.Center) {
+                Text(optionWord(p.key, o), color = if (on) glassAccent() else glassInk().copy(alpha = 0.85f), style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+            }
+        }
     }
 }
 

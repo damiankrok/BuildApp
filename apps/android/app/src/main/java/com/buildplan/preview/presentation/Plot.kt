@@ -36,6 +36,8 @@ internal data class Plot(
     private val fence: List<Vec3> = emptyList(), val gate: PlotOpening? = null, val wicket: PlotOpening? = null,
     /** How the ground lies, and how far it goes on past the fence. */
     val relief: Relief = Relief.FLAT,
+    /** Where the owner has the drive and the path begin at the house (OWNER, 1434); null while they begin where they were found to. */
+    val driveFrom: Vec3? = null, val pathFrom: Vec3? = null,
 ) {
     init {
         require(fence.isEmpty() || !round && fence.size >= 3)
@@ -80,7 +82,7 @@ internal data class Plot(
     /** The plot as wide as its land: what the lawn, the island and the snow go to. The fence, and all inside it, keeps to this one. */
     val land: Plot by lazy {
         val by = relief.beyond
-        if (by <= 0) this else if (!irregular) copy(west = west + by, east = east + by, rear = rear + by, front = front + by, gate = null, wicket = null, relief = Relief.FLAT)
+        if (by <= 0) this else if (!irregular) copy(west = west + by, east = east + by, rear = rear + by, front = front + by, gate = null, wicket = null, relief = Relief.FLAT, driveFrom = null, pathFrom = null)
         else of(offset(corners, by))
     }
 
@@ -112,9 +114,10 @@ internal data class Plot(
 
     /** A plain shape is written as it always was, so an older app still reads it. Everything else is [FREE_FORM]. */
     fun encode(): String {
-        if (!irregular && gate == null && wicket == null && relief == Relief.FLAT) return listOf(shape.name, west, east, rear, front).joinToString("|")
-        fun way(o: PlotOpening?) = if (o == null) "" else "${o.side}:${o.at}"
-        return listOf(FREE_FORM, if (irregular) corners.joinToString(";") { "${it.x},${it.z}" } else "${shape.name};$west;$east;$rear;$front", way(gate), way(wicket)).let { if (relief == Relief.FLAT) it else it + relief.encode() }.joinToString("|")
+        if (!irregular && gate == null && wicket == null && relief == Relief.FLAT && driveFrom == null && pathFrom == null) return listOf(shape.name, west, east, rear, front).joinToString("|")
+        // An app from before 1434 reads the opening and passes over where its way begins.
+        fun way(o: PlotOpening?, from: Vec3?) = (if (o == null) "" else "${o.side}:${o.at}") + if (from == null) "" else (if (o == null) ":" else "") + ":${from.x}:${from.z}"
+        return listOf(FREE_FORM, if (irregular) corners.joinToString(";") { "${it.x},${it.z}" } else "${shape.name};$west;$east;$rear;$front", way(gate, driveFrom), way(wicket, pathFrom)).let { if (relief == Relief.FLAT) it else it + relief.encode() }.joinToString("|")
     }
 
     /** How far the nearest part of the edge lies in direction [way] (as sides are numbered: right, front, left, rear) from the centre, between two coordinates across it. */

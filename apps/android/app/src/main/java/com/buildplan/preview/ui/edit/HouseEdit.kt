@@ -38,6 +38,7 @@ internal class HouseEdit(editor: HouseEditor, scope: CoroutineScope, private val
         val picked = when (outcome) {
             is PickOutcome.Hit -> outcome.objectId
             is PickOutcome.Light -> outcome.objectId
+            is PickOutcome.Photo -> outcome.objectId
             else -> null
         }?.takeIf { it != com.buildplan.preview.presentation.AtticStory.STAIR_ID }
         val at = Offset(x, y)

@@ -261,8 +261,9 @@ private fun SheetPage(session: EditSession, scene: ModelScene, ready: Boolean, o
         if (status is EditorStatus.Unavailable) Trouble(status.reason, onAgain)
         else if (id == null) Nothing(session, scene, ready)
         else {
-            ThingHead(session, scene, sheet, onName)
-            if (sheet != null && sheet.params.isEmpty() && sheet.additions.isNotEmpty()) {
+            if (session.painting) MaterialHead(session, thingWord(id, sheet, scene)) else ThingHead(session, scene, sheet, onName)
+            if (sheet != null && session.painting) MaterialCells(session, sheet, scene, Modifier.weight(1f, fill = false))
+            else if (sheet != null && sheet.params.isEmpty() && sheet.additions.isNotEmpty()) {
                 val names = sheet.additions.map { additionWord(it).lowercase() }.joinToString(", ")
                 Text(stringResource(R.string.house_edit_only_add, names), Modifier.padding(horizontal = 18.dp, vertical = Space.s), color = glassMuted(), style = MaterialTheme.typography.bodyMedium)
             } else if (sheet != null && session.flat) {
@@ -310,10 +311,10 @@ private fun Trouble(reason: EditorProblem, onAgain: () -> Unit) {
 @Composable
 private fun Nothing(session: EditSession, scene: ModelScene, ready: Boolean) {
     Column(Modifier.fillMaxWidth().padding(top = Space.xs)) {
-        Text(stringResource(R.string.house_edit_title), Modifier.padding(horizontal = 18.dp).semantics { heading() }, color = glassInk(), style = MaterialTheme.typography.titleMedium)
-        Text(stringResource(if (ready) { if (session.flat) R.string.house_edit_hint_plan else R.string.house_edit_hint } else R.string.house_edit_opening), Modifier.padding(horizontal = 18.dp).semantics { liveRegion = LiveRegionMode.Polite },
+        Text(stringResource(if (session.painting) R.string.house_paint_title else R.string.house_edit_title), Modifier.padding(horizontal = 18.dp).semantics { heading() }, color = glassInk(), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(if (ready) { if (session.painting) R.string.house_paint_hint else if (session.flat) R.string.house_edit_hint_plan else R.string.house_edit_hint } else R.string.house_edit_opening), Modifier.padding(horizontal = 18.dp).semantics { liveRegion = LiveRegionMode.Polite },
             color = glassMuted(), style = MaterialTheme.typography.bodyMedium)
-        if (scene.levels.isNotEmpty() && !session.flat) {
+        if (scene.levels.isNotEmpty() && !session.flat && !session.painting) {
             FlowRow(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = Space.s), horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                 Text(stringResource(R.string.house_edit_storeys), Modifier.padding(start = Space.xs).align(Alignment.CenterVertically), color = glassMuted(), style = MaterialTheme.typography.labelMedium)
                 for (l in scene.levels) PillChip(ElementWords.storey(l.label, l.index)?.let { storeyText(it) } ?: l.label, false, { session.choose(l.id) }, role = Role.Button)
@@ -383,9 +384,10 @@ private fun Foot(session: EditSession, ready: Boolean, onDone: () -> Unit) {
         FootIcon(EditIcons.undo, stringResource(R.string.house_edit_undo), session.canUndo) { speak(com.buildplan.preview.ui.Touch.UNDO); session.undo() }
         // Only while there is something to do again.
         if (session.canRedo) FootIcon(EditIcons.redo, stringResource(R.string.house_edit_redo), true) { session.redo() }
+        if (ready) PaintSwitch(session, narrow || session.canRedo)
         Spacer(Modifier.weight(1f))
         val add = stringResource(R.string.house_edit_add)
-        if (ready) Row(Modifier.heightIn(min = Sizes.touch).widthIn(min = Sizes.touch).clip(RoundedCornerShape(16.dp)).background(glassFill())
+        if (ready && !session.painting) Row(Modifier.heightIn(min = Sizes.touch).widthIn(min = Sizes.touch).clip(RoundedCornerShape(16.dp)).background(glassFill())
             .clickable(role = Role.Button, onClickLabel = add) { session.offer() }.padding(horizontal = if (narrow) 12.dp else 14.dp).then(if (narrow) Modifier.semantics { contentDescription = add } else Modifier),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) {
             Icon(EditIcons.plus, null, tint = glassInk(), modifier = Modifier.size(20.dp))
@@ -394,6 +396,30 @@ private fun Foot(session: EditSession, ready: Boolean, onDone: () -> Unit) {
         Spacer(Modifier.width(Space.s))
         MainButton(stringResource(R.string.house_edit_done), onDone)
     }
+}
+
+/** "Materiały": the house is painted and clad by touch, or it is built again. */
+@Composable
+private fun PaintSwitch(session: EditSession, brief: Boolean) {
+    val label = stringResource(R.string.house_paint)
+    val on = session.painting
+    val speak = com.buildplan.preview.ui.LocalTouchSound.current
+    Row(Modifier.heightIn(min = Sizes.touch).widthIn(min = Sizes.touch).clip(RoundedCornerShape(16.dp)).background(if (on) glassWash() else androidx.compose.ui.graphics.Color.Transparent)
+        .toggleable(on, role = Role.Switch) { speak(com.buildplan.preview.ui.Touch.SWITCH); session.paintHouse(it) }.padding(horizontal = 10.dp).semantics { contentDescription = label },
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) {
+        Icon(EditIcons.roller, null, Modifier.size(23.dp), tint = if (on) glassAccent() else glassInk())
+        if (!brief || on) Text(label, Modifier.clearAndSetSemantics { }, color = if (on) glassAccent() else glassInk(), style = MaterialTheme.typography.titleSmall, maxLines = 1)
+    }
+}
+
+@Composable
+private fun MaterialHead(session: EditSession, name: String) {
+    val unpick = stringResource(R.string.house_edit_unpick)
+    Text(name, Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(horizontal = 18.dp, vertical = 6.dp).semantics {
+        heading()
+        liveRegion = LiveRegionMode.Polite
+        customActions = listOf(CustomAccessibilityAction(unpick) { session.choose(null); true })
+    }, color = glassInk(), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 @Composable

@@ -83,8 +83,11 @@ class BuildStateTest {
             state(house, cost(category, name))!!.let { assertTrue(name, it.mower && it.lawn) }
         assertFalse(state(house, cost("site_garden", "Kosiarka spalinowa"))!!.mower)
         assertFalse(state(cost("site_utilities", "Przyłącze prądu"))!!.levelled)
-        for ((category, name) in listOf("site_garden" to "Niwelacja terenu", "groundworks_foundations" to "wyrównanie działki", "site_utilities" to "Zdjęcie humusu"))
+        for ((category, name) in listOf("site_garden" to "Niwelacja terenu", "groundworks_foundations" to "wyrównanie działki"))
             state(cost(category, name))!!.let { assertTrue(name, it.levelled) }
+        // OWNER (1434): "działka niewyrównana będzie do końca robiona razem z ogrodem".
+        assertFalse(state(cost("site_utilities", "Zdjęcie humusu"))!!.levelled)
+        assertFalse(state(house)!!.levelled)
     }
 
     @Test fun oneRoomIsPlasteredWhileTheNextIsBlocks() {

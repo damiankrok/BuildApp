@@ -5,6 +5,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.sp
 import com.buildplan.preview.presentation.PlotSnap
+import com.buildplan.preview.presentation.Sculpt
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -28,6 +29,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -170,6 +172,8 @@ private fun handleName(plot: Plot, h: PlotHandle): String = when (h.kind) {
     PlotHandle.Kind.SIDE -> if (plot.round) stringArrayResource(R.array.plot_edges)[h.index] else stringResource(R.string.plot_side_name, h.index + 1, (h.index + 1) % plot.corners.size + 1)
     PlotHandle.Kind.GATE -> stringResource(R.string.plot_gate)
     PlotHandle.Kind.WICKET -> stringResource(R.string.plot_wicket)
+    PlotHandle.Kind.DRIVE -> stringResource(R.string.plot_drive_start)
+    PlotHandle.Kind.PATH -> stringResource(R.string.plot_path_start)
     PlotHandle.Kind.KNOT -> stringResource(if (plot.round) R.string.plot_place_name else R.string.plot_corner_name, h.index + 1)
     PlotHandle.Kind.BANK -> stringResource(if (plot.round) R.string.plot_places_name else R.string.plot_side_name, h.index + 1, (h.index + 1) % plot.knots.size + 1)
     PlotHandle.Kind.FAR -> stringResource(R.string.plot_far_name, "${h.index + 1}")
@@ -229,6 +233,11 @@ internal fun PlotOverlay(session: PlotSession, preview: FencePreview, free: () -
                 stroke(p,p+rail,0.7.dp.toPx(),mint.copy(alpha=0.7f))
             }
         }
+        if (!session.shaping) for ((lane, half) in preview.lanes) for (i in 1 until lane.size) {
+            val v = (lane[i] - lane[i - 1]).copy(y = 0.0)
+            val across = Vec3(v.z, 0.0, -v.x) * (half / v.length.coerceAtLeast(1e-6))
+            for (side in listOf(across, across * -1.0)) stroke(lane[i - 1] + side, lane[i] + side, 1.3.dp.toPx(), amber.copy(alpha = 0.85f))
+        }
         // What the finger is drawn to: thin lines a little longer than what they join, a square at a right angle, ticks on equal sides.
         val dash = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 5.dp.toPx()))
         for (m in session.marks) {
@@ -258,6 +267,12 @@ internal fun PlotOverlay(session: PlotSession, preview: FencePreview, free: () -
         // Past its limit a handle gives a little under the finger, ever less, and goes no further.
         val give = session.strain.let { s -> if (s.length < 0.01 || !session.pulling) Vec3.ZERO else s * (0.7 / (0.7 + s.length) * 0.6) }
         val arrows = preview.arrows(session, proj, 1.dp.toPx())
+        // The rim of the brush on the ground, and a line up as high as it reaches there.
+        session.stroking?.let { at ->
+            val rim = List(41) { i -> val a = i * Math.PI / 20; preview.on(at + Vec3(kotlin.math.cos(a), 0.0, kotlin.math.sin(a)) * session.reach.toDouble()) + Vec3.UP * 0.07 }
+            for ((a, b) in rim.zipWithNext()) stroke(a, b, 2.4.dp.toPx(), amber)
+            for (ring in preview.rings(at, session.reach.toDouble())) for ((a, b) in ring.zipWithNext()) stroke(a, b, 1.2.dp.toPx(), amber.copy(alpha = 0.7f))
+        }
         val eye = eye()
         val sight = Sight { proj.screen(it) }
         paint.run {
@@ -270,6 +285,7 @@ internal fun PlotOverlay(session: PlotSession, preview: FencePreview, free: () -
                 val along = preview.line(s.handle)
                 when (s.handle.kind) {
                     // A knob on its own post.
+                    PlotHandle.Kind.DRIVE, PlotHandle.Kind.PATH -> proj.screen(at)?.let { p -> ball(p, 9.dp.toPx(), if (on) mint else amber, 1f) }
                     PlotHandle.Kind.CORNER, PlotHandle.Kind.KNOT, PlotHandle.Kind.FAR, PlotHandle.Kind.HUMP -> proj.screen(at)?.let { p ->
                         ball(p, 11.dp.toPx(), colour, 1f)
                         if (s.handle.kind != PlotHandle.Kind.HUMP) numbers.getOrNull(s.handle.index)?.let { drawText(it, topLeft = p - Offset(it.size.width / 2f, it.size.height / 2f)) }
@@ -331,8 +347,12 @@ internal fun BoxScope.PlotPanel(session: PlotSession, onSnap: (Boolean) -> Unit,
                     Text(stringResource(session.notice ?: hint(session)), Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
                         minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis,
                         color = if (session.notice == null) glassMuted() else glassInk(), style = MaterialTheme.typography.bodySmall)
-                    ChosenRow(session)
-                    HandleRow(session)
+                    if (session.brush != null) BrushRows(session)
+                    else {
+                        ChosenRow(session)
+                        HandleRow(session)
+                    }
+                    if (session.shaping) UnevenSwitch(session)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = { onEnd(null) }, modifier = Modifier.heightIn(min = Sizes.touch)) {
@@ -353,8 +373,10 @@ internal fun BoxScope.PlotPanel(session: PlotSession, onSnap: (Boolean) -> Unit,
 }
 
 private fun hint(session: PlotSession) = when {
+    session.brush != null -> R.string.plot_hint_sculpt
     session.shaping -> R.string.plot_hint_land
     session.draft.round -> R.string.plot_hint_oval
+    session.chosen.kind == PlotHandle.Kind.DRIVE || session.chosen.kind == PlotHandle.Kind.PATH -> R.string.plot_hint_start
     session.chosen.kind == PlotHandle.Kind.GATE || session.chosen.kind == PlotHandle.Kind.WICKET -> R.string.plot_hint_gate
     else -> R.string.plot_hint
 }
@@ -374,18 +396,56 @@ private fun PlotHead(session: PlotSession, onSnap: (Boolean) -> Unit) {
     }
 }
 
-/** What the hands are on: the line of the fence, or how the ground lies. */
+/** What the hands are on: the line of the fence, how high its corners stand, or the ground itself. */
 @Composable
 private fun LandSwitch(session: PlotSession) {
+    val now = if (session.brush != null) 2 else if (session.shaping) 1 else 0
     Row(Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(RoundedCornerShape(15.dp)).background(glassFill()), verticalAlignment = Alignment.CenterVertically) {
-        for (land in listOf(false, true)) {
-            val on = session.shaping == land
+        for ((i, name) in listOf(R.string.plot_mode_shape, R.string.plot_mode_land, R.string.plot_mode_sculpt).withIndex()) {
+            val on = now == i
             Box(Modifier.weight(1f).heightIn(min = Sizes.touch).padding(3.dp).clip(RoundedCornerShape(12.dp)).background(if (on) glassAction() else Color.Transparent)
-                .clickable(role = Role.Tab) { session.shapeLand(land) }.semantics { selected = on }, contentAlignment = Alignment.Center) {
-                Text(stringResource(if (land) R.string.plot_mode_land else R.string.plot_mode_shape), color = if (on) glassOnAction() else glassInk(),
+                .clickable(role = Role.Tab) { if (i == 2) { if (!on) session.sculpt(Sculpt.Brush.FILL) } else session.shapeLand(i == 1) }.semantics { selected = on }, contentAlignment = Alignment.Center) {
+                Text(stringResource(name), color = if (on) glassOnAction() else glassInk(),
                     style = MaterialTheme.typography.labelLarge, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
+    }
+}
+
+/** Filling up, taking away and smoothing, how wide the brush is and how fast it works (OWNER, 1434). */
+@Composable
+private fun BrushRows(session: PlotSession) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        for ((brush, name) in listOf(Sculpt.Brush.FILL to R.string.plot_brush_fill, Sculpt.Brush.TAKE to R.string.plot_brush_take, Sculpt.Brush.SMOOTH to R.string.plot_brush_smooth)) {
+            val on = session.brush == brush
+            Box(Modifier.weight(1f).heightIn(min = Sizes.touch).clip(RoundedCornerShape(15.dp)).background(if (on) glassAccent().copy(alpha = 0.22f) else glassFill())
+                .clickable(role = Role.RadioButton) { session.sculpt(brush) }.semantics { selected = on }, contentAlignment = Alignment.Center) {
+                Text(stringResource(name), color = if (on) glassAccent() else glassInk(), style = MaterialTheme.typography.labelLarge,
+                    fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+    BrushSlider(stringResource(R.string.plot_brush_size), stringResource(R.string.plot_metres, session.reach * 2.0), session.reach, 0.6f..4f) { session.reach = it }
+    BrushSlider(stringResource(R.string.plot_brush_force), stringResource(R.string.plot_percent, (session.force * 100).roundToInt()), session.force, 0f..1f) { session.force = it }
+}
+
+@Composable
+private fun BrushSlider(name: String, said: String, value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(name, Modifier.width(64.dp), color = glassInk(), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Slider(value, onChange, Modifier.weight(1f).heightIn(min = Sizes.touch).semantics { contentDescription = name; stateDescription = said }, valueRange = range,
+            colors = SliderDefaults.colors(thumbColor = glassAccent(), activeTrackColor = glassAccent()))
+        Text(said, Modifier.width(56.dp), color = glassMuted(), style = MaterialTheme.typography.bodySmall, textAlign = androidx.compose.ui.text.style.TextAlign.End, maxLines = 1)
+    }
+}
+
+/** The ground as the land lies, or level like a table. */
+@Composable
+private fun UnevenSwitch(session: PlotSession) {
+    val on = session.draft.relief.uneven
+    Row(Modifier.fillMaxWidth().heightIn(min = Sizes.touch).toggleable(on, role = Role.Switch) { session.chooseUneven(it) }, verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.plot_uneven), Modifier.weight(1f), color = glassInk(), style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Switch(on, null, colors = SwitchDefaults.colors(checkedTrackColor = glassAccent()))
     }
 }
 
@@ -414,6 +474,11 @@ private fun ChosenRow(session: PlotSession) {
                 val side = (if (gate) session.ways().gate else session.ways().wicket)?.side ?: 0
                 if (!draft.round) NumberChip(session, PlotNumber.Place(gate), stringResource(R.string.plot_from_corner, side + 1))
                 ActionChip(stringResource(if (gate) R.string.plot_gate_ahead else R.string.plot_wicket_ahead), enabled = (if (gate) draft.gate else draft.wicket) != null) { session.ahead(gate) }
+            }
+            PlotHandle.Kind.DRIVE, PlotHandle.Kind.PATH -> {
+                val car = h.kind == PlotHandle.Kind.DRIVE
+                ActionChip(stringResource(if (car) R.string.plot_start_garage else R.string.plot_start_door), enabled = (if (car) draft.driveFrom else draft.pathFrom) != null) { session.startFound(car) }
+                ActionChip(stringResource(if (car) R.string.plot_gate_ahead_start else R.string.plot_wicket_ahead_start), enabled = (if (car) draft.gate else draft.wicket) != null) { session.ahead(car) }
             }
             else -> {
                 ActionChip(stringResource(R.string.plot_lower)) { session.raise(h, -0.25) }
@@ -468,7 +533,7 @@ private fun HandleRow(session: PlotSession) {
             LaunchedEffect(active) { if (active) seen.bringIntoView() }
             val name = handleName(draft, h)
             val actions = when (h.kind) {
-                PlotHandle.Kind.CORNER -> listOf(steps[0] to Vec3(-0.5, 0.0, 0.0), steps[1] to Vec3(0.5, 0.0, 0.0), steps[2] to Vec3(0.0, 0.0, -0.5), steps[3] to Vec3(0.0, 0.0, 0.5))
+                PlotHandle.Kind.CORNER, PlotHandle.Kind.DRIVE, PlotHandle.Kind.PATH -> listOf(steps[0] to Vec3(-0.5, 0.0, 0.0), steps[1] to Vec3(0.5, 0.0, 0.0), steps[2] to Vec3(0.0, 0.0, -0.5), steps[3] to Vec3(0.0, 0.0, 0.5))
                 PlotHandle.Kind.SIDE -> listOf(steps[4] to Vec3(0.5, 0.0, 0.0), steps[5] to Vec3(-0.5, 0.0, 0.0))
                 PlotHandle.Kind.GATE, PlotHandle.Kind.WICKET -> listOf(steps[6] to Vec3(0.5, 0.0, 0.0), steps[7] to Vec3(-0.5, 0.0, 0.0))
                 else -> listOf(steps[8] to Vec3(0.0, 0.25, 0.0), steps[9] to Vec3(0.0, -0.25, 0.0))

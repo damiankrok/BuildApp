@@ -3,7 +3,8 @@
  * in them. A proposal for the owner to put right on the drawing board, never a measurement: the picture states no scale
  * here, and the one offered (`metresPerPixel`) is a guess from what doors and walls usually measure.
  *
- * It reads plans whose walls are filled. Walls are strokes far thicker than the lines of furniture and text; a hole is a
+ * A photograph is first made a sheet again: its light evened out, its lines set upright (`turned`). Walls may be filled,
+ * or drawn as their two faces with nothing between them. Walls are strokes far thicker than the lines of furniture and text; a hole is a
  * gap between two pieces of wall that is as deep as the wall and no deeper; the house is what nothing from outside gets
  * into once the holes are shut. A picture that does not add up to a closed house gives null, and the owner draws over it.
  */
@@ -21,6 +22,8 @@ export type PlanProposal = {
   wall: number
   /** A guess, for the owner to correct by one known length. */
   metresPerPixel: number
+  /** How far the sheet leant on the picture, degrees clockwise about its middle; the points are on it set upright. */
+  turned: number
 }
 
 type Box = { x0: number; y0: number; x1: number; y1: number }
@@ -178,11 +181,138 @@ const toRing = (p: Vec2, ring: readonly Vec2[]): number => Math.min(...ring.map(
   return Math.hypot(p.x - a.x - t * (b.x - a.x), p.z - a.z - t * (b.z - a.z))
 }))
 
-type Reading = PlanProposal & { score: number }
+type Reading = Omit<PlanProposal, 'turned'> & { score: number }
 
-function readAt(light: Uint8Array, w: number, h: number, dark: number): Reading | null {
-  const ink: Grid = { w, h, a: new Uint8Array(w * h) }
-  for (let i = 0; i < light.length; i++) ink.a[i] = light[i] <= dark ? 1 : 0
+const inkOf = (light: Uint8Array, w: number, h: number, dark: number): Grid => {
+  const a = new Uint8Array(w * h)
+  for (let i = 0; i < light.length; i++) a[i] = light[i] <= dark ? 1 : 0
+  return { w, h, a }
+}
+
+/** The light of a photograph made even: a lamp to one side and the shadow of a hand are no walls. A scan stays as it is. */
+function evened(light: Uint8Array, w: number, h: number): Uint8Array {
+  const n = 24
+  const [sx, sy] = [w / n, h / n]
+  // the paper itself, tile by tile: what nearly nothing there is brighter than
+  const paper = new Float64Array(n * n)
+  for (let v = 0; v < n; v++) for (let u = 0; u < n; u++) {
+    const count = new Uint32Array(256)
+    let all = 0
+    for (let y = Math.floor(v * sy); y < Math.floor((v + 1) * sy); y += 2) for (let x = Math.floor(u * sx); x < Math.floor((u + 1) * sx); x += 2) { count[light[y * w + x]]++; all++ }
+    let seen = 0
+    for (let l = 255; l >= 0; l--) { seen += count[l]; if (seen > all * 0.12) { paper[v * n + u] = l; break } }
+  }
+  // a tile that is all wall takes the paper beside it
+  const wide = paper.map((_, i) => { const [u, v] = [i % n, (i / n) | 0]; let m = 0; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (u + a >= 0 && u + a < n && v + b >= 0 && v + b < n) m = Math.max(m, paper[(v + b) * n + u + a]); return m })
+  if (Math.min(...wide) > 225) return light
+  const out = new Uint8Array(light.length)
+  for (let y = 0; y < h; y++) {
+    const q = Math.min(n - 1.001, Math.max(0, (y + 0.5) / sy - 0.5))
+    const v = Math.floor(q)
+    for (let x = 0; x < w; x++) {
+      const p = Math.min(n - 1.001, Math.max(0, (x + 0.5) / sx - 0.5))
+      const u = Math.floor(p)
+      const [a, b, k] = [p - u, q - v, v * n + u]
+      const here = (wide[k] * (1 - a) + wide[k + 1] * a) * (1 - b) + (wide[k + n] * (1 - a) + wide[k + n + 1] * a) * b
+      out[y * w + x] = Math.min(255, (light[y * w + x] * 250) / Math.max(40, here))
+    }
+  }
+  return out
+}
+
+/** How far from upright the lines of the sheet stand, degrees clockwise: where they fall on fewest rows and columns. */
+function leaning(light: Uint8Array, w: number, h: number): number {
+  const at: number[] = []
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const i = y * w + x
+    // the faces of things only: a filled wall has no more to say than its two lines
+    if (light[i] < 150 && (light[i - 1] >= 150 || light[i - w] >= 150)) at.push(x - w / 2, y - h / 2)
+  }
+  const step = 2 * Math.max(1, Math.floor(at.length / 2 / 30000))
+  if (at.length < 400) return 0
+  const reach = Math.ceil(Math.hypot(w, h) / 2) + 2
+  const rows = new Float64Array(reach * 2)
+  const sharp = (deg: number): number => {
+    const [c, s] = [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)]
+    let sum = 0
+    for (const upright of [false, true]) {
+      rows.fill(0)
+      for (let i = 0; i < at.length; i += step) rows[Math.round(upright ? c * at[i] + s * at[i + 1] : c * at[i + 1] - s * at[i]) + reach]++
+      for (const n of rows) sum += n * n
+    }
+    return sum
+  }
+  let best = 0
+  let most = sharp(0) * 1.02
+  for (let d = -15; d <= 15; d += 0.5) { const v = sharp(d); if (v > most) { most = v; best = d } }
+  const about = best
+  for (let d = about - 0.4; d <= about + 0.4; d += 0.1) { const v = sharp(d); if (v > most) { most = v; best = d } }
+  return Math.abs(best) < 0.15 ? 0 : best
+}
+
+/** The sheet turned back by [deg] about its middle; what comes in from outside it is paper. */
+function upright(light: Uint8Array, w: number, h: number, deg: number): Uint8Array {
+  const out = new Uint8Array(light.length).fill(255)
+  const [c, s] = [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)]
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const [dx, dy] = [x - w / 2, y - h / 2]
+    const [u, v] = [c * dx - s * dy + w / 2, s * dx + c * dy + h / 2]
+    const [i, j] = [Math.floor(u), Math.floor(v)]
+    if (i < 0 || j < 0 || i >= w - 1 || j >= h - 1) continue
+    const [a, b, k] = [u - i, v - j, j * w + i]
+    out[y * w + x] = (light[k] * (1 - a) + light[k + 1] * a) * (1 - b) + (light[k + w] * (1 - a) + light[k + w + 1] * a) * b
+  }
+  return out
+}
+
+/** Walls drawn as their two faces, filled in: [ink] with every long even strip between two lines set, or null where there are none. */
+function filledIn(ink: Grid): Grid | null {
+  const { w, h } = ink
+  const white: Grid = { w, h, a: ink.a.map((v) => 1 - v) }
+  const most = Math.round(Math.max(w, h) / 14)
+  type Strip = { x0: number; y0: number; x1: number; y1: number; upright: boolean; deep: number; long: number; cells: number[] }
+  const strips: Strip[] = []
+  for (const upright of [false, true]) {
+    // how far it is from face to face, and how far it goes on so
+    const deep = runs(white, !upright)
+    const band: Grid = { w, h, a: new Uint8Array(w * h) }
+    for (let i = 0; i < deep.length; i++) band.a[i] = white.a[i] === 1 && deep[i] >= 3 && deep[i] <= most ? 1 : 0
+    const on = runs(band, upright)
+    for (let i = 0; i < band.a.length; i++) if (on[i] < deep[i] * 2.2) band.a[i] = 0
+    for (const c of components(band)) {
+      const [long, across] = upright ? [c.box.y1 - c.box.y0, c.box.x1 - c.box.x0] : [c.box.x1 - c.box.x0, c.box.y1 - c.box.y0]
+      const thick = c.cells.length / long
+      if (thick < 3 || across > thick * 1.35 || long < thick * 2.2) continue
+      strips.push({ ...c.box, upright, deep: thick, long, cells: c.cells })
+    }
+  }
+  // panes, treads and shelves lie side by side with one line between them; a wall's faces have a room beyond them
+  const lone = strips.filter((s) => !strips.some((o) => {
+    if (o === s || o.upright !== s.upright || o.deep > s.deep * 1.9 || o.deep < s.deep / 1.9) return false
+    const [a0, a1, b0, b1, s0, s1, o0, o1] = s.upright ? [s.y0, s.y1, o.y0, o.y1, s.x0, s.x1, o.x0, o.x1] : [s.x0, s.x1, o.x0, o.x1, s.y0, s.y1, o.y0, o.y1]
+    const shared = Math.min(a1, b1) - Math.max(a0, b0)
+    return shared > Math.min(s.long, o.long) * 0.6 && Math.max(s0, o0) - Math.min(s1, o1) < 7
+  }))
+  const lengths = new Float64Array(most + 2)
+  for (const s of lone) lengths[Math.min(most + 1, Math.round(s.deep))] += s.long
+  const around = (t: number): number => { let n = 0; for (let k = Math.floor(t * 0.85); k <= t * 1.15; k++) n += lengths[k] ?? 0; return n }
+  let wall = 0
+  for (let t = most; t >= 5 && wall === 0; t--) if (around(t) > Math.max(w, h) * 0.6) wall = t
+  if (wall === 0) return null
+  const out: Grid = { w, h, a: ink.a.slice() }
+  for (const s of lone) if (s.deep <= wall * 1.2 && s.deep >= wall * 0.16) for (const i of s.cells) out.a[i] = 1
+  // where two walls meet the faces stop short of each other: the corner between them is wall too, as is a pier between
+  // two openings and the slit in a wall whose faces nearly touch
+  const corner = Math.round(wall * 1.3)
+  for (const c of components({ w, h, a: out.a.map((v) => 1 - v) })) {
+    const [short, long] = [Math.min(c.box.x1 - c.box.x0, c.box.y1 - c.box.y0), Math.max(c.box.x1 - c.box.x0, c.box.y1 - c.box.y0)]
+    if (long <= corner || short <= 3 || (short <= corner && short >= wall * 0.7 && long <= wall * 2.6)) for (const i of c.cells) out.a[i] = 1
+  }
+  return out
+}
+
+function readAt(light: Uint8Array, ink: Grid): Reading | null {
+  const { w, h } = ink
   const [along, down] = [runs(ink, false), runs(ink, true)]
   const least = Math.max(3, Math.round(Math.max(w, h) / 420))
 
@@ -309,13 +439,16 @@ function readAt(light: Uint8Array, w: number, h: number, dark: number): Reading 
   })
   if (drawn / all < 0.7) return null
   const up = (p: Vec2): Vec2 => ({ x: p.x, z: h - p.z })
+  // of two readings of one house the one that also has its rooms
+  const within = partitions.reduce((n, p) => n + Math.hypot(p.b.x - p.a.x, p.b.z - p.a.z), 0)
+  const round = ring.reduce((n, a, i) => { const b = ring[(i + 1) % ring.length]; return n + Math.hypot(b.x - a.x, b.z - a.z) }, 0)
   return {
     outline: ring.map(up).reverse(),
     partitions: partitions.map((p) => ({ a: up(p.a), b: up(p.b), thickness: p.thickness })),
     openings: openings.map((o) => ({ ...o, at: up(o.at) })),
     wall,
     metresPerPixel: scale,
-    score: (drawn / all) * Math.sqrt(body.cells.length),
+    score: (drawn / all) * Math.sqrt(body.cells.length) * (1 + 0.3 * Math.min(1, within / (round * 0.4))),
   }
 }
 
@@ -357,15 +490,23 @@ function joined(list: PlanProposal['partitions'], ring: readonly Vec2[], wall: n
 
 /** The best reading over how dark a wall may be drawn; null when none closes a house. */
 export function readPlanPicture(r: PlanRaster): PlanProposal | null {
-  const light = new Uint8Array(r.width * r.height)
+  const [w, h] = [r.width, r.height]
+  let light: Uint8Array = new Uint8Array(w * h)
   for (let i = 0; i < light.length; i++) light[i] = Math.round(r.data[i * 4] * 0.299 + r.data[i * 4 + 1] * 0.587 + r.data[i * 4 + 2] * 0.114)
+  light = evened(light, w, h)
+  const turned = leaning(light, w, h)
+  if (turned !== 0) light = upright(light, w, h, turned)
   let best: Reading | null = null
-  for (const dark of [60, 100, 140, 180, 210]) {
-    const read = readAt(light, r.width, r.height, dark)
-    // a darker reading holds less furniture: a lighter one has to be clearly better
-    if (read && (!best || read.score > best.score * 1.08)) best = read
+  // a darker reading holds less furniture: a lighter one has to be clearly better
+  const offer = (read: Reading | null): void => { if (read && (!best || read.score > best.score * 1.08)) best = read }
+  for (const dark of [60, 100, 140, 180, 210]) offer(readAt(light, inkOf(light, w, h, dark)))
+  // a house found in walls as thick as walls is drawn filled; only else its faces are looked for
+  const filled = best !== null && (best as Reading).wall >= Math.max(w, h) / 170
+  for (const dark of filled ? [] : [120, 185]) {
+    const walls = filledIn(inkOf(light, w, h, dark))
+    if (walls) offer(readAt(light, walls))
   }
   if (!best) return null
-  const { score: _, ...proposal } = best
-  return proposal
+  const { score: _, ...proposal } = best as Reading
+  return { ...proposal, turned: Math.round(turned * 10) / 10 }
 }

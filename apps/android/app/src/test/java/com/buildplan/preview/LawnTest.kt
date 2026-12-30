@@ -1,5 +1,6 @@
 package com.buildplan.preview
 
+import com.buildplan.preview.math.Vec3
 import com.buildplan.preview.presentation.*
 import com.buildplan.preview.progress.*
 import org.junit.Assert.*
@@ -49,7 +50,7 @@ class LawnTest {
             val route = s.mower!!.route
             assertNotNull("a lawn this size has its mower", route)
             route!!
-            assertTrue("${route.roundMs / 60_000.0} min", route.roundMs in 240_000..900_000)
+            assertTrue("${route.roundMs / 60_000.0} min", route.roundMs in 240_000..7_200_000)
             val home = route.at(0, s.groundY)
             assertEquals(home.x, route.at(route.roundMs - 1, s.groundY).x, 0.05)
             assertEquals(home.z, route.at(route.roundMs - 1, s.groundY).z, 0.05)
@@ -62,13 +63,44 @@ class LawnTest {
             val trees = lot.plants.plants.filter { it.kind.tree }
             for (t in 0 until route.roundMs step 200) {
                 val at = route.at(t, s.groundY)
-                assertTrue("$t: ${map.at(at.x, at.z, 2)}", map.at(at.x, at.z, 2) > 0.6f)
+                assertTrue("$t: ${map.at(at.x, at.z, 2)}", map.at(at.x, at.z, 2) > 0.6f || onWay(lot, at.x, at.z))
                 for (p in trees) assertTrue(hypot(s.centreX + p.x - at.x, s.centreZ + p.z - at.z) > 0.35)
                 assertTrue("no jump at $t", hypot(at.x - before.x, at.z - before.z) < 0.16)
                 val turned = abs((at.yawDeg - before.yawDeg + 540) % 360 - 180)
                 assertTrue("no spin at $t: $turned", turned < 24)
                 before = at
+                // OWNER (1434): "nierówny teren też ma obsługiwać robota": its nose and its sides go with the ground.
+                val lean = at.leaning(s.terrain); val m = Scenery.matrix(lean)
+                val up = Vec3(m[4].toDouble(), m[5].toDouble(), m[6].toDouble())
+                if (t % 5_000 == 0L) assertTrue("$t: $up for ${s.terrain.normal(at.x, at.z)}", (up dot s.terrain.normal(at.x, at.z)) > 0.9995)
             }
+        }
+    }
+
+    /** On the drive or the path, which it crosses from one part of the lawn to the other. */
+    private fun onWay(lot: Garden, x: Double, z: Double) = (Plot.driveway(scene, lot.spec)?.distanceTo(x, z) ?: 99.0) < Plot.drivewayHalf(scene) + 0.4 || (lot.scenery.path?.distanceTo(x, z) ?: 99.0) < 1.0
+
+    /** OWNER (1434): "jego inteligencja jeśli chodzi o trasę na różnych działkach". */
+    @Test fun theWholeLawnIsMownInEvenStripsOnEveryPlot() {
+        val line = FenceLine(scene)
+        val shapes = listOf(line.preset(), Plots.edits(scene, 3).last(), Plots.edits(scene, 11).last(), line.preset(PlotShape.ROUND))
+        for ((n, plot) in shapes.withIndex()) {
+            val lot = Garden.build(scene, plot)!!
+            val route = lot.scenery.mower!!.route ?: continue
+            val map = lot.land!!
+            val cut = ByteBuffer.allocateDirect(MowerRoute.CUT * MowerRoute.CUT)
+            // Whatever has been mown at any time of the round.
+            val seen = BooleanArray(cut.capacity())
+            for (ms in 0..route.roundMs step 60_000) { route.cut(ms, cut); for (c in seen.indices) if (cut.get(c) != (-1).toByte()) seen[c] = true }
+            var lawn = 0; var mown = 0
+            for (k in 0 until 200) for (i in 0 until 200) {
+                val x = map.west + (i + 0.5) / map.du / 200; val z = map.rear + (k + 0.5) / map.dv / 200
+                if (map.at(x, z, 2) < 0.9f || !plot.inside(x - lot.scenery.centreX, z - lot.scenery.centreZ, 1.2) || lot.plants.plants.any { hypot(lot.scenery.centreX + it.x - x, lot.scenery.centreZ + it.z - z) < 1.3 }) continue
+                lawn++
+                if (seen[((z - map.rear) * map.dv * MowerRoute.CUT).toInt() * MowerRoute.CUT + ((x - map.west) * map.du * MowerRoute.CUT).toInt()]) mown++
+            }
+            println("PLOT $n: ${100 * mown / lawn}% of $lawn in ${route.roundMs / 60_000} min")
+            assertTrue("plot $n: ${100.0 * mown / lawn}% in ${route.roundMs / 60_000} min", mown > 0.80 * lawn)
         }
     }
 
@@ -78,6 +110,12 @@ class LawnTest {
         fun low(ms: Long): Int { route.cut(ms, cut); return (0 until cut.capacity()).count { (cut.get(it).toInt() and 255) < 128 } }
         val late = low(route.roundMs - 30_000)
         assertTrue("$late", late > 150)
+        // Some metres behind it is still short, and long before the round is over it has grown back.
+        val then = 200_000L; val behind = route.at(then - 9_000, 0.0); val long = route.at(then - 170_000, 0.0)
+        fun high(q: SceneryPlacement) = lots[0].land!!.let { m -> cut.get(((q.z - m.rear) * m.dv * MowerRoute.CUT).toInt() * MowerRoute.CUT + ((q.x - m.west) * m.du * MowerRoute.CUT).toInt()).toInt() and 255 }
+        route.cut(then, cut)
+        assertTrue("${high(behind)}", high(behind) < 40)
+        assertTrue("${high(long)}", high(long) > 200)
         val at = 100_000L
         val p = route.at(at, 0.0); val map = lots[0].land!!
         route.cut(at, cut)
@@ -97,16 +135,21 @@ class LawnTest {
         val bought = BuildState.of(BuildEvidence.of(ConstructionStageKey.PLOT_PURCHASE, 1.0, true))!!
         assertFalse(bought.levelled)
         val even = BuildState.of(BuildEvidence.of(ConstructionStageKey.SITE_PREPARATION, 1.0, true))!!
-        assertTrue(even.levelled)
-        assertTrue(BuildState.of(BuildEvidence(BuildPhase.EXCAVATION))!!.levelled)
+        // OWNER (1434): it stays as it is until the garden is made.
+        assertFalse(even.levelled)
+        assertFalse(BuildState.of(BuildEvidence(BuildPhase.JOINERY))!!.levelled)
+        assertTrue(BuildState.of(BuildEvidence(BuildPhase.JOINERY, lawn = true))!!.levelled)
         val motion = SiteMotion()
         motion.settle(bought)
         assertEquals(1f, motion.frame.rough, 0f)
-        // Levelled first; nothing is dug in a heap.
         val dug = BuildState.of(BuildEvidence(BuildPhase.FOOTINGS))!!
         var ms = 0
-        while (motion.frame.at < 2f && ms < 5_000) { val f = motion.step(dug, 16, false, false); if (f.rough > 0f) assertEquals(0f, f.at, 0f); ms += 16 }
-        assertEquals(SiteFrame(2f, 0f, 0f), motion.frame)
+        while (motion.frame.at < 2f && ms < 5_000) { motion.step(dug, 16, false, false); ms += 16 }
+        assertEquals("it is dug as it lies", SiteFrame(2f, 0f, 1f), motion.frame)
+        val whole = BuildState.of(BuildEvidence(BuildPhase.JOINERY, lawn = true))!!
+        ms = 0
+        while (motion.frame.lawn < 1f && ms < 9_000) { val f = motion.step(whole, 16, false, false); if (f.lawn > 0f) assertTrue("grass on heaps", f.rough < 0.4f); ms += 16 }
+        assertEquals(SiteFrame(SiteFrame.BACK, 1f, 0f), motion.frame)
     }
 
     @Test fun theRobotComesWhenItIsBought() {

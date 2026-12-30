@@ -74,7 +74,13 @@ class SceneryItem(val kind: SceneryKind, val meshes: List<SceneryMesh>, val moti
 }
 
 /** Where an item is at a moment: its place, its facing, its lean and its lift off the ground, and a breath. */
-data class SceneryPlacement(val x: Double, val y: Double, val z: Double, val yawDeg: Double, val leanDeg: Double = 0.0, val breathe: Double = 1.0)
+data class SceneryPlacement(val x: Double, val y: Double, val z: Double, val yawDeg: Double, val leanDeg: Double = 0.0, val breathe: Double = 1.0, /** About its own way forward, its right side up. */ val rollDeg: Double = 0.0) {
+    /** The same standing on [ground] as that lies: nose and side go up and down with it. */
+    internal fun leaning(ground: Terrain): SceneryPlacement {
+        val a = Math.toRadians(yawDeg); val sx = ground.slopeX(x, z); val sz = ground.slopeZ(x, z)
+        return copy(leanDeg = -Math.toDegrees(kotlin.math.atan(sx * sin(a) + sz * cos(a))), rollDeg = Math.toDegrees(kotlin.math.atan(sx * cos(a) - sz * sin(a))))
+    }
+}
 
 class Scenery(
     val items: List<SceneryItem>,
@@ -347,10 +353,11 @@ class Scenery(
             val cl = cos(lean); val sl = sin(lean)
             val s = appear
             val sv = appear * p.breathe
-            // R = Ry(yaw) · Rx(lean); columns scaled (x and z by s, y by sv)
+            val cr = cos(Math.toRadians(p.rollDeg)); val sr = sin(Math.toRadians(p.rollDeg))
+            // R = Ry(yaw) · Rx(lean) · Rz(roll); columns scaled (x and z by s, y by sv)
             return floatArrayOf(
-                (cy * s).toFloat(), 0f, (-sy * s).toFloat(), 0f,
-                (sy * sl * sv).toFloat(), (cl * sv).toFloat(), (cy * sl * sv).toFloat(), 0f,
+                ((cy * cr + sy * sr * sl) * s).toFloat(), (sr * cl * s).toFloat(), ((cy * sr * sl - sy * cr) * s).toFloat(), 0f,
+                ((sy * cr * sl - cy * sr) * sv).toFloat(), (cr * cl * sv).toFloat(), ((sy * sr + cy * cr * sl) * sv).toFloat(), 0f,
                 (sy * cl * s).toFloat(), (-sl * s).toFloat(), (cy * cl * s).toFloat(), 0f,
                 p.x.toFloat(), p.y.toFloat(), p.z.toFloat(), 1f,
             )
@@ -514,6 +521,51 @@ object SceneryShapes {
                 val up = doubleArrayOf(0.0, 1.0, 0.0); val down = doubleArrayOf(0.0, -1.0, 0.0)
                 if (r1 > 1e-9) tri(doubleArrayOf(cx, y1, cz), d, c, up, up, up)
                 tri(doubleArrayOf(cx, y0, cz), a, b, down, down, down)
+            }
+            return this
+        }
+
+        /**
+         * A body laid through [rings] from its tail to its nose, each (z, half its width, bottom, top): round where it
+         * turns from one side to the next, the more [square] the higher, closed at both ends, smooth all over.
+         */
+        fun hull(rings: List<DoubleArray>, square: Double, round: Int = 24): Builder {
+            fun at(i: Int, k: Int): DoubleArray {
+                val (z, half, low, high) = rings[i]
+                val t = 2 * PI * k / round; val c = cos(t); val s = sin(t); val e = 2 / square
+                return doubleArrayOf(half * kotlin.math.sign(c) * Math.pow(abs(c), e), (low + high) / 2 + (high - low) / 2 * kotlin.math.sign(s) * Math.pow(abs(s), e), z)
+            }
+            val n = rings.size
+            fun normal(i: Int, k: Int): DoubleArray {
+                val a = at(i, k + 1); val b = at(i, k - 1); val c = at(min(n - 1, i + 1), k); val d = at(max(0, i - 1), k)
+                val ux = a[0] - b[0]; val uy = a[1] - b[1]; val uz = a[2] - b[2]; val vx = c[0] - d[0]; val vy = c[1] - d[1]; val vz = c[2] - d[2]
+                val r = doubleArrayOf(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx)
+                val o = at(i, k); val my = (rings[i][2] + rings[i][3]) / 2
+                val out = if (r[0] * o[0] + r[1] * (o[1] - my) < 0) -1.0 else 1.0
+                return doubleArrayOf(r[0] * out, r[1] * out, r[2] * out)
+            }
+            for (i in 0 until n - 1) for (k in 0 until round) quad(at(i, k), at(i, k + 1), at(i + 1, k + 1), at(i + 1, k), normal(i, k), normal(i, k + 1), normal(i + 1, k + 1), normal(i + 1, k))
+            for ((i, way) in listOf(0 to -1.0, n - 1 to 1.0)) {
+                val m = doubleArrayOf(0.0, (rings[i][2] + rings[i][3]) / 2, rings[i][0]); val f = doubleArrayOf(0.0, 0.0, way)
+                for (k in 0 until round) tri(m, at(i, k), at(i, k + 1), f, f, f)
+            }
+            return this
+        }
+
+        /** A wheel that rolls along z, [wide] across, with [treads] bars over its tyre. */
+        fun wheel(cx: Double, cy: Double, cz: Double, r: Double, wide: Double, treads: Int): Builder {
+            val sides = 20; val h = wide / 2
+            fun rim(t: Double, x: Double, q: Double) = doubleArrayOf(cx + x, cy + q * sin(t), cz + q * cos(t))
+            for (i in 0 until sides) {
+                val a = 2 * PI * i / sides; val b = 2 * PI * (i + 1) / sides
+                val na = doubleArrayOf(0.0, sin(a), cos(a)); val nb = doubleArrayOf(0.0, sin(b), cos(b))
+                quad(rim(a, -h, r), rim(b, -h, r), rim(b, h, r), rim(a, h, r), na, nb, nb, na)
+                for (s in listOf(-1.0, 1.0)) { val side = doubleArrayOf(s, 0.0, 0.0); tri(rim(0.0, s * h, 0.0), rim(a, s * h, r), rim(b, s * h, r), side, side, side) }
+            }
+            for (i in 0 until treads) {
+                val a = 2 * PI * i / treads; val d = PI / treads * 0.42; val up = doubleArrayOf(0.0, sin(a), cos(a)); val q = r + 0.010
+                quad(rim(a - d, -h, q), rim(a + d, -h, q), rim(a + d, h, q), rim(a - d, h, q), up, up, up, up)
+                for (s in listOf(-1.0, 1.0)) { val f = doubleArrayOf(0.0, s * cos(a), -s * sin(a)); quad(rim(a + s * d, -h, r * 0.98), rim(a + s * d, h, r * 0.98), rim(a + s * d, h, q), rim(a + s * d, -h, q), f, f, f, f) }
             }
             return this
         }
@@ -726,28 +778,57 @@ object SceneryShapes {
         },
     )
 
-    /** The robot that mows: a low shell with a dark bumper and two big wheels behind. Facing +z, a little larger than life. */
+    /**
+     * The robot that mows (OWNER, 1434: "popracuj nad modelem robota"): a two-part body with a seam round it, a hood that
+     * falls to the nose, a dark panel with its stop button, two lamps, a bumper, big wheels with treads behind and two
+     * castors in front. Facing +z, a little larger than life.
+     */
     fun mower(): List<SceneryMesh> = listOf(
         mesh(SceneryTone.SHELL) {
-            ball(0.0, 0.185, -0.02, 0.235, 0.105, 0.335, 16, 8)
+            // The hood: from the tail up over the wheels and down to the nose.
+            hull(listOf(
+                doubleArrayOf(-0.335, 0.130, 0.150, 0.215), doubleArrayOf(-0.320, 0.170, 0.142, 0.262), doubleArrayOf(-0.27, 0.196, 0.138, 0.300), doubleArrayOf(-0.16, 0.206, 0.136, 0.318),
+                doubleArrayOf(-0.02, 0.208, 0.136, 0.312), doubleArrayOf(0.12, 0.204, 0.138, 0.284), doubleArrayOf(0.23, 0.188, 0.142, 0.246), doubleArrayOf(0.31, 0.156, 0.148, 0.212), doubleArrayOf(0.345, 0.110, 0.156, 0.186),
+            ), 3.2)
+            // The guards over the wheels.
+            for (s in listOf(-1.0, 1.0)) ball(s * 0.222, 0.195, -0.165, 0.052, 0.062, 0.142, 14, 8)
         },
         mesh(SceneryTone.DARK) {
-            ball(0.0, 0.135, 0.0, 0.262, 0.085, 0.375, 16, 6)
-            for (s in listOf(-1.0, 1.0)) { ball(s * 0.245, 0.115, -0.17, 0.05, 0.115, 0.115, 12, 8); ball(s * 0.14, 0.05, 0.24, 0.03, 0.05, 0.05, 8, 5) }
-            ball(0.0, 0.268, -0.08, 0.085, 0.032, 0.115, 12, 5)
+            // The chassis, wider than the hood: the bumper all round it.
+            hull(listOf(
+                doubleArrayOf(-0.355, 0.150, 0.075, 0.128), doubleArrayOf(-0.335, 0.200, 0.066, 0.138), doubleArrayOf(-0.20, 0.224, 0.062, 0.142), doubleArrayOf(0.10, 0.224, 0.062, 0.142),
+                doubleArrayOf(0.27, 0.204, 0.064, 0.140), doubleArrayOf(0.355, 0.160, 0.070, 0.136), doubleArrayOf(0.385, 0.110, 0.080, 0.126),
+            ), 3.6)
+            for (s in listOf(-1.0, 1.0)) {
+                wheel(s * 0.268, 0.118, -0.165, 0.118, 0.062, 18)
+                wheel(s * 0.135, 0.046, 0.255, 0.046, 0.034, 0)
+                // Its lamps.
+                ball(s * 0.085, 0.196, 0.322, 0.030, 0.012, 0.016, 10, 5)
+            }
+            // The panel, let into the hood, and the way its air goes out behind.
+            ball(0.0, 0.3115, -0.065, 0.098, 0.014, 0.115, 18, 5)
+            for (k in 0..2) box(-0.075, 0.236 - 0.026 * k, -0.338, 0.075, 0.246 - 0.026 * k, -0.316)
         },
-        mesh(SceneryTone.SHIRT) { ball(0.0, 0.29, -0.10, 0.026, 0.018, 0.026, 8, 5) },
+        // The hubs, lighter than the tyres.
+        mesh(SceneryTone.GRANITE) { for (s in listOf(-1.0, 1.0)) ball(s * 0.296, 0.118, -0.165, 0.012, 0.064, 0.064, 14, 6) },
+        mesh(SceneryTone.SHIRT) { post(0.0, -0.105, 0.318, 0.338, 0.030, 0.027, 14) },
     )
 
-    /** Its station: a plate to drive onto and a low head with the contacts. Looks along +z, out onto the lawn. */
+    /** Its station: a ramp to drive onto, guide ribs, a head with the contacts under a little roof. Looks along +z, out onto the lawn. */
     fun dock(): List<SceneryMesh> = listOf(
         mesh(SceneryTone.DARK) {
-            box(-0.27, 0.0, -0.34, 0.27, 0.030, 0.46)
-            box(-0.17, 0.03, -0.44, 0.17, 0.36, -0.32)
-            for (s in listOf(-1.0, 1.0)) box(s * 0.10 - 0.02, 0.10, -0.33, s * 0.10 + 0.02, 0.13, -0.27)
+            box(-0.29, 0.0, -0.36, 0.29, 0.022, 0.40)
+            tri(doubleArrayOf(-0.29, 0.022, 0.40), doubleArrayOf(0.29, 0.022, 0.40), doubleArrayOf(0.25, 0.0, 0.50), UPWARD, UPWARD, UPWARD)
+            tri(doubleArrayOf(-0.29, 0.022, 0.40), doubleArrayOf(0.25, 0.0, 0.50), doubleArrayOf(-0.25, 0.0, 0.50), UPWARD, UPWARD, UPWARD)
+            for (s in listOf(-1.0, 1.0)) { box(s * 0.215 - 0.012, 0.022, -0.30, s * 0.215 + 0.012, 0.040, 0.34); box(s * 0.09 - 0.018, 0.15, -0.36, s * 0.09 + 0.018, 0.175, -0.29) }
+            hull(listOf(doubleArrayOf(-0.50, 0.150, 0.0, 0.33), doubleArrayOf(-0.48, 0.178, 0.0, 0.36), doubleArrayOf(-0.39, 0.180, 0.0, 0.36), doubleArrayOf(-0.36, 0.166, 0.0, 0.34)), 4.5)
         },
-        mesh(SceneryTone.SHELL) { box(-0.21, 0.34, -0.49, 0.21, 0.40, -0.25) },
+        mesh(SceneryTone.SHELL) {
+            hull(listOf(doubleArrayOf(-0.53, 0.170, 0.352, 0.392), doubleArrayOf(-0.51, 0.206, 0.346, 0.410), doubleArrayOf(-0.28, 0.206, 0.350, 0.402), doubleArrayOf(-0.19, 0.176, 0.356, 0.386)), 3.5)
+        },
+        mesh(SceneryTone.LEAF_LIGHT) { box(-0.045, 0.402, -0.44, 0.045, 0.410, -0.425) },
     )
+    private val UPWARD = doubleArrayOf(0.0, 1.0, 0.1)
 
     /** The cat, sitting: a pear of a body, a round head with two pointed ears, a tail laid round, two dark eyes. Facing +z. */
     fun cat(): List<SceneryMesh> = listOf(

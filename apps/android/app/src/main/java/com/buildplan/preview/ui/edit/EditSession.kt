@@ -208,6 +208,11 @@ internal class EditSession(
     /** Everything there is to say of the thing in hand, not only what is changed most. */
     var more by mutableStateOf(false)
         private set
+    /** "Edytuj materiały": a touch on the house takes what it is made of and its colour, never its size or its place. */
+    var painting by mutableStateOf(false)
+        private set
+    /** How far the brush goes from the thing in hand; it stays from one thing to the next. */
+    private var breadth by mutableStateOf("THIS")
     /** What is not as it was delivered, once asked for. */
     var changes by mutableStateOf<HouseChanges?>(null)
         private set
@@ -215,9 +220,9 @@ internal class EditSession(
     /** What the owner wants to do with the thing: it stays from one thing to the next, where that can be done. */
     private var wanted by mutableStateOf<EditTab?>(null)
     /** What can be done with the thing in hand. */
-    val modes: Set<GizmoMode> by derivedStateOf { sheet?.let { Gizmo.modes(it, this.local) }.orEmpty() }
+    val modes: Set<GizmoMode> by derivedStateOf { sheet?.takeIf { !painting }?.let { Gizmo.modes(it, this.local) }.orEmpty() }
     /** The words on the glass for it, and the one that is chosen. */
-    val tabs: List<EditTab> by derivedStateOf { sheet?.let { EditTab.of(it, if (this.flat) emptySet() else modes) }.orEmpty() }
+    val tabs: List<EditTab> by derivedStateOf { sheet?.let { EditTab.of(it, if (this.flat) emptySet() else modes) }.orEmpty().let { all -> if (painting) all.filter { it == EditTab.LOOK } else all } }
     val tab: EditTab by derivedStateOf { wanted?.takeIf { it in tabs } ?: tabs.firstOrNull { it.mode in modes } ?: tabs.firstOrNull() ?: EditTab.MOVE }
     val mode: GizmoMode by derivedStateOf { tab.mode ?: GizmoMode.MOVE }
 
@@ -317,6 +322,7 @@ internal class EditSession(
             if (!ready()) return@launch
             for (id in ids) {
                 val found = editor.inspect(id, part.takeIf { id == ids.first() }?.model()) ?: continue
+                if (painting && EditTab.params(found, EditTab.LOOK).none { !it.fixed }) continue
                 if (not != null && id != ids.last() && found.kind == not.kind && found.params == not.params && found.handles == not.handles) continue
                 chosen = found.target
                 sheet = found
@@ -528,7 +534,8 @@ internal class EditSession(
     fun param(key: String): EditParam? = sheet?.params?.firstOrNull { it.key == key }
 
     /** What the panel says [p] is: what was asked for, before what the house has. */
-    fun shown(p: EditParam): EditParam = (pending[p.key] as? JsonPrimitive)?.let { p.copy(value = it) } ?: p
+    fun shown(p: EditParam): EditParam = (pending[p.key] as? JsonPrimitive)?.let { p.copy(value = it) }
+        ?: if (p.key == "scope" && painting && breadth in p.options) p.copy(value = JsonPrimitive(breadth)) else p
 
     private fun numbers(of: EditSheet): (String) -> Double? = { key ->
         val p = of.params.firstOrNull { it.key == key }
@@ -583,7 +590,27 @@ internal class EditSession(
         tune(mapOf(key to EditNumbers.json(p, next)), wait = true)
     }
 
-    fun set(key: String, value: JsonElement) = tune(mapOf(key to value), wait = false)
+    fun set(key: String, value: JsonElement) {
+        // How far the brush goes is no change of the house yet.
+        if (painting && key == "scope") { breadth = (value as? JsonPrimitive)?.content ?: breadth; return }
+        val wide = painting && breadth != "THIS" && param("scope")?.options?.contains(breadth) == true
+        tune(if (wide) mapOf(key to value, "scope" to JsonPrimitive(breadth)) else mapOf(key to value), wait = false)
+    }
+
+    /** Into the materials of the house and out again; what is in hand stays there if it has any. */
+    fun paintHouse(on: Boolean) {
+        if (painting == on) return
+        settleTuning()
+        forgetPull()
+        painting = on
+        breadth = "THIS"
+        ends = false
+        more = false
+        page = EditPage.Sheet
+        // From above only edges are seen: what a house is made of is looked at from the side.
+        if (on) rise()
+        if (on && sheet?.let { s -> EditTab.params(s, EditTab.LOOK).none { !it.fixed } } == true) drop(null)
+    }
 
     private fun tune(values: Map<String, JsonElement>, wait: Boolean) {
         val target = sheet?.target ?: return
@@ -722,6 +749,7 @@ internal class EditSession(
 
     /** The house lies down, or stands up again. */
     fun lie(on: Boolean) {
+        if (on) paintHouse(false)
         if (flat == on) return
         settleTuning()
         forgetPull()
@@ -875,6 +903,7 @@ internal class EditSession(
             ends -> ends = false
             more -> more = false
             chosen != null -> choose(null)
+            painting -> paintHouse(false)
             else -> return false
         }
         return true

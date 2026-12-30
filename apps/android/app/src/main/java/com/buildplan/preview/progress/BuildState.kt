@@ -115,8 +115,8 @@ data class BuildEvidence(
 
         fun of(stage: ConstructionStageKey, completion: Double, done: Boolean): BuildEvidence = when (stage) {
             ConstructionStageKey.PLOT_PURCHASE, ConstructionStageKey.DESIGN, ConstructionStageKey.PERMITS -> BuildEvidence(BuildPhase.SITE)
-            // Its topsoil off and its heaps levelled: the end of this stage, as nothing can be set out before it.
-            ConstructionStageKey.SITE_PREPARATION -> BuildEvidence(BuildPhase.SITE, levelled = done || completion >= 0.5)
+            // The builders make room for the house alone; the plot is levelled with its garden (OWNER, 1434).
+            ConstructionStageKey.SITE_PREPARATION -> BuildEvidence(BuildPhase.SITE)
             ConstructionStageKey.FOUNDATIONS -> BuildEvidence(when {
                 done -> BuildPhase.BASE_SLAB
                 completion < 0.25 -> BuildPhase.EXCAVATION
@@ -205,7 +205,7 @@ data class BuildState(
         }
 
         private fun state(e: BuildEvidence, structure: BuildPhase, source: BuildSource) =
-            BuildState(structure, e.facade, e.lawn, e.fence || e.lawn, source, e.inside, e.levelled || e.lawn || structure > BuildPhase.SITE, e.mower && e.lawn)
+            BuildState(structure, e.facade, e.lawn, e.fence || e.lawn, source, e.inside, e.levelled || e.lawn, e.mower && e.lawn)
     }
 
     private fun drawnAs(o: BuildState): Boolean {

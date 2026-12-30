@@ -14,8 +14,10 @@ import kotlin.math.sqrt
 /**
  * OWNER (1433): "może jakiś robot koszący trawę na okrągło ze stacją gdzieś, na gotowym domu".
  *
- * Where the mower of one garden is at every moment: out of its station by the house, across the lawn in straight lines
- * with a turn wherever something grows, stands or ends, back along the shortest way, a while on the charger, and again.
+ * Where the mower of one garden is at every moment: out of its station by the house, over the whole lawn in even strips
+ * along the longest side of the fence, back along the shortest way, a while on the charger, and again. OWNER (1434):
+ * "jego inteligencja, jeśli chodzi o trasę na różnych działkach": whatever parts the lawn, a house, a drive or a tree,
+ * parts it into pieces ([pieces]), and the drive and the path are crossed to get to the rest; each is mown strip by strip from the corner nearest to where the last one ended.
  * The round is worked out once, off the UI thread, from the lawn as it is drawn ([GroundMap]) and what is planted on it;
  * after that a place is a function of the house's own clock, as with everything else that walks there ([SceneryMotion]).
  */
@@ -45,7 +47,7 @@ internal class MowerRoute private constructor(private val t: FloatArray, private
             if (from == to) { into.put(c, -1); continue }
             var last = swath.moments[to - 1] - round
             for (i in from until to) if (swath.moments[i] <= s) last = swath.moments[i] else break
-            into.put(c, (((s - last) / GROWN_S).coerceIn(0f, 1f).let { sqrt(it) } * 255f + 0.5f).toInt().toByte())
+            into.put(c, (((s - last - SHORT_S) / (GROWN_S - SHORT_S)).coerceIn(0f, 1f).let { it * it * (3 - 2 * it) } * 255f + 0.5f).toInt().toByte())
         }
     }
 
@@ -54,24 +56,29 @@ internal class MowerRoute private constructor(private val t: FloatArray, private
         private const val SPEED = 0.55
         private const val TURN_DEG = 95.0
         private const val CLEAR = 0.44
-        private const val ROUND_M = 210.0
         private const val CHARGE_S = 26f
-        /** So long until grass that was cut has caught up with the rest; the picture is of this many texels a side. */
-        private const val GROWN_S = 420f
-        const val CUT = 128
+        /** Grass that was cut stays short for the first seconds behind the blades, then catches up with the rest so slowly that nobody sees it; the picture is of this many texels a side. */
+        private const val SHORT_S = 12f
+        private const val GROWN_S = 150f
+        const val CUT = 256
+        /** From one strip to the next, and the longest round there is time for: on a field they lie further apart. */
+        private const val PITCH = 0.48
+        private const val LONGEST_M = 2_600.0
         private const val STEP = 0.25
         private const val BLADE = 0.30
         /** Steeper than this no machine goes, metres to the metre. */
-        private const val STEEP = 0.17
+        private const val STEEP = 0.40
 
         private fun turn(a: Float, b: Float): Float { val d = (b - a) % 360f; return if (d > 180f) d - 360f else if (d < -180f) d + 360f else d }
         private fun h(i: Int) = Scenery.hash01(i * 7 + 19)
 
         /** The lawn as a machine sees it: metres from every place to the nearest thing it must not touch. */
-        private class Lawn(map: GroundMap, lot: Scenery, bed: PlantBed, posts: List<com.buildplan.preview.math.Vec3>) {
+        private class Lawn(map: GroundMap, lot: Scenery, bed: PlantBed, posts: List<com.buildplan.preview.math.Vec3>, crossing: (Double, Double) -> Boolean) {
             val x0 = map.west.toDouble(); val z0 = map.rear.toDouble()
             val nx = (1.0 / map.du / STEP).toInt(); val nz = (1.0 / map.dv / STEP).toInt()
             val clear = FloatArray(nx * nz)
+            /** The same where it only drives, its blades still: over the drive and the path too, from one part of the lawn to another. */
+            val pass = FloatArray(nx * nz)
             fun x(i: Int) = x0 + (i + 0.5) * STEP
             fun z(k: Int) = z0 + (k + 0.5) * STEP
 
@@ -80,10 +87,15 @@ internal class MowerRoute private constructor(private val t: FloatArray, private
                     val x = x(i); val z = z(k)
                     val open = i > 0 && k > 0 && i < nx - 1 && k < nz - 1 && map.at(x, z, 2) > 0.75f && lot.terrain.steep(x, z) < STEEP
                     clear[k * nx + i] = if (open) 1e6f else 0f
+                    pass[k * nx + i] = if (open || i > 0 && k > 0 && i < nx - 1 && k < nz - 1 && crossing(x, z)) 1e6f else 0f
                 }
                 for (p in bed.plants) block(lot.centreX + p.x, lot.centreZ + p.z, max(0.18, p.kind.foot * p.size))
                 for (p in posts) block(p.x, p.z, 0.12)
-                // Two sweeps of a chamfer: as good as the grid is.
+                sweep(clear); sweep(pass)
+            }
+
+            /** Two sweeps of a chamfer: as good as the grid is. */
+            private fun sweep(clear: FloatArray) {
                 fun low(c: Int, d: Int, w: Float) { if (clear[d] + w < clear[c]) clear[c] = clear[d] + w }
                 val a = STEP.toFloat(); val b = (STEP * 1.414).toFloat()
                 for (k in 1 until nz - 1) for (i in 1 until nx - 1) { val c = k * nx + i; low(c, c - 1, a); low(c, c - nx, a); low(c, c - nx - 1, b); low(c, c - nx + 1, b) }
@@ -92,22 +104,22 @@ internal class MowerRoute private constructor(private val t: FloatArray, private
 
             private fun block(x: Double, z: Double, r: Double) {
                 val n = (r / STEP).toInt() + 1; val ci = ((x - x0) / STEP).toInt(); val ck = ((z - z0) / STEP).toInt()
-                for (k in max(0, ck - n)..min(nz - 1, ck + n)) for (i in max(0, ci - n)..min(nx - 1, ci + n)) if (hypot(x(i) - x, z(k) - z) < r + STEP / 2) clear[k * nx + i] = 0f
+                for (k in max(0, ck - n)..min(nz - 1, ck + n)) for (i in max(0, ci - n)..min(nx - 1, ci + n)) if (hypot(x(i) - x, z(k) - z) < r + STEP / 2) { clear[k * nx + i] = 0f; pass[k * nx + i] = 0f }
             }
 
             fun cell(x: Double, z: Double) = ((z - z0) / STEP).toInt().coerceIn(0, nz - 1) * nx + ((x - x0) / STEP).toInt().coerceIn(0, nx - 1)
-            fun at(x: Double, z: Double): Double {
+            fun at(x: Double, z: Double, clear: FloatArray = this.clear): Double {
                 val u = ((x - x0) / STEP - 0.5).coerceIn(0.0, nx - 1.001); val w = ((z - z0) / STEP - 0.5).coerceIn(0.0, nz - 1.001)
                 val i = floor(u).toInt(); val k = floor(w).toInt(); val a = u - i; val b = w - k; val c = k * nx + i
                 return (clear[c] * (1 - a) + clear[c + 1] * a) * (1 - b) + (clear[c + nx] * (1 - a) + clear[c + nx + 1] * a) * b
             }
             fun open(ax: Double, az: Double, bx: Double, bz: Double, room: Double): Boolean {
                 val n = (hypot(bx - ax, bz - az) / 0.12).toInt() + 1
-                return (0..n).all { at(ax + (bx - ax) * it / n, az + (bz - az) * it / n) >= room }
+                return (0..n).all { at(ax + (bx - ax) * it / n, az + (bz - az) * it / n, pass) >= room }
             }
 
-            /** The largest stretch of lawn it can drive about on without leaving it. */
-            fun largest(): BooleanArray {
+            /** Wherever it can drive to from the largest stretch of lawn, over the ways if need be. */
+            fun reach(): BooleanArray {
                 val seen = IntArray(clear.size); var best = 0; var size = 0; var n = 0
                 val queue = IntArray(clear.size)
                 for (s in clear.indices) if (seen[s] == 0 && clear[s] >= CLEAR) {
@@ -115,7 +127,12 @@ internal class MowerRoute private constructor(private val t: FloatArray, private
                     while (head < tail) { val c = queue[head++]; for (d in intArrayOf(c - 1, c + 1, c - nx, c + nx)) if (d in seen.indices && seen[d] == 0 && clear[d] >= CLEAR) { seen[d] = n; queue[tail++] = d } }
                     if (tail > size) { size = tail; best = n }
                 }
-                return BooleanArray(seen.size) { best > 0 && seen[it] == best }
+                if (best == 0) return BooleanArray(seen.size)
+                val out = BooleanArray(seen.size) { seen[it] == best }
+                var head = 0; var tail = 0
+                for (c in out.indices) if (out[c]) queue[tail++] = c
+                while (head < tail) { val c = queue[head++]; for (d in intArrayOf(c - 1, c + 1, c - nx, c + nx)) if (d in out.indices && !out[d] && pass[d] >= CLEAR) { out[d] = true; queue[tail++] = d } }
+                return out
             }
 
             /** The shortest way over [ground] from one place to another, straightened. */
@@ -141,10 +158,59 @@ internal class MowerRoute private constructor(private val t: FloatArray, private
             }
         }
 
+        /** One strip, from end to end. */
+        private class Strip(val u0: Double, val u1: Double, val ax: Double, val az: Double, val bx: Double, val bz: Double)
+
+        /** Along the longest side of the fence: that is how a lawn is mown. Radians, from +z toward +x. */
+        private fun heading(lot: Scenery): Double {
+            val plot = lot.plot ?: return 0.0
+            if (plot.round) return if (plot.width > plot.depth) PI / 2 else 0.0
+            val side = plot.corners.indices.maxBy { plot.length(it) }
+            return plot.along(side).let { atan2(it.x, it.z) }
+        }
+
+        /** The [ground] in strips [pitch] apart, those that lie side by side in one piece until something comes between them. */
+        private fun pieces(lawn: Lawn, ground: BooleanArray, heading: Double, pitch: Double): List<List<Strip>> {
+            val ax = sin(heading); val az = cos(heading); val bx = az; val bz = -ax
+            fun open(x: Double, z: Double) = lawn.at(x, z) >= CLEAR && ground[lawn.cell(x, z)]
+            var u0 = 1e9; var u1 = -1e9; var v0 = 1e9; var v1 = -1e9
+            for (c in ground.indices) if (ground[c]) {
+                val x = lawn.x(c % lawn.nx); val z = lawn.z(c / lawn.nx); val u = x * ax + z * az; val v = x * bx + z * bz
+                u0 = min(u0, u); u1 = max(u1, u); v0 = min(v0, v); v1 = max(v1, v)
+            }
+            val done = ArrayList<ArrayList<Strip>>(); var going = emptyList<ArrayList<Strip>>()
+            var v = v0 + 0.02
+            while (v <= v1) {
+                val now = ArrayList<Strip>()
+                var from = Double.NaN; var u = u0 - 0.1
+                while (u <= u1 + 0.2) {
+                    val on = open(u * ax + v * bx, u * az + v * bz)
+                    if (on && from.isNaN()) from = u
+                    if (!on && !from.isNaN()) {
+                        val to = u - 0.1
+                        if (to - from > 0.4) now += Strip(from, to, from * ax + v * bx, from * az + v * bz, to * ax + v * bx, to * az + v * bz)
+                        from = Double.NaN
+                    }
+                    u += 0.1
+                }
+                fun beside(a: Strip, b: Strip) = min(a.u1, b.u1) - max(a.u0, b.u0) > 0.3
+                val next = ArrayList<ArrayList<Strip>>()
+                for (r in now) {
+                    val before = going.filter { beside(it.last(), r) }
+                    val one = before.singleOrNull()?.takeIf { p -> now.count { beside(p.last(), it) } == 1 }
+                    next += (one ?: ArrayList<Strip>().also { done += it }).also { it += r }
+                }
+                going = next
+                v += pitch
+            }
+            return done.filter { p -> p.sumOf { it.u1 - it.u0 } > 1.2 }
+        }
+
         /** Null where there is no lawn worth a machine. */
-        fun of(map: GroundMap, lot: Scenery, bed: PlantBed, posts: List<com.buildplan.preview.math.Vec3>, houseX: Double, houseZ: Double, keepOff: (Double, Double) -> Double): MowerRoute? {
-            val lawn = Lawn(map, lot, bed, posts)
-            val ground = lawn.largest()
+        fun of(map: GroundMap, lot: Scenery, bed: PlantBed, posts: List<com.buildplan.preview.math.Vec3>, houseX: Double, houseZ: Double, keepOff: (Double, Double) -> Double, crossing: (Double, Double) -> Boolean): MowerRoute? {
+            val lawn = Lawn(map, lot, bed, posts, crossing)
+            val reach = lawn.reach()
+            val ground = BooleanArray(reach.size) { reach[it] && lawn.clear[it] >= CLEAR }
             if (ground.count { it } * STEP * STEP < 25) return null
             // By the house, with its back to it, off the ways people walk and drive.
             val home = ground.indices.filter { ground[it] && lawn.clear[it] < 0.80f }.minByOrNull { c ->
@@ -171,18 +237,21 @@ internal class MowerRoute private constructor(private val t: FloatArray, private
                 now += l / SPEED; px = qx; pz = qz; knot(now, px, pz, way)
             }
             go(gx, gz, back = true)
-            var gone = 0.0; var n = 0; var stuck = 0
-            var heading = out + 60 * (h(3) - 0.5)
-            while (gone < ROUND_M && n < 400 && stuck < 40) {
-                n++
-                val dx = sin(heading * PI / 180); val dz = cos(heading * PI / 180)
-                var l = 0.0
-                while (l < 24 && lawn.at(px + dx * (l + 0.1), pz + dz * (l + 0.1)) >= CLEAR && ground[lawn.cell(px + dx * (l + 0.1), pz + dz * (l + 0.1))]) l += 0.1
-                if (l > 0.35) { go(px + dx * l, pz + dz * l); gone += l; stuck = 0 } else stuck++
-                // Away from what stopped it, never quite the way it came.
-                heading += (if (h(n * 3) < 0.5) -1 else 1) * (105 + 80 * h(n * 3 + 1))
+            val left = pieces(lawn, ground, heading(lot), max(PITCH, ground.count { it } * STEP * STEP / LONGEST_M)).toMutableList()
+            while (left.isNotEmpty()) {
+                // Either side of its first strip or of its last: whichever is nearest.
+                val (piece, from) = left.flatMap { p -> listOf(p, p.asReversed()).flatMap { q -> listOf(q to false, q to true) } }
+                    .minBy { (p, far) -> p.first().let { r -> if (far) hypot(r.bx - px, r.bz - pz) else hypot(r.ax - px, r.az - pz) } }
+                left.removeAll { it.first() === piece.first() || it.last() === piece.first() }
+                var far = from
+                for (r in piece) {
+                    val sx = if (far) r.bx else r.ax; val sz = if (far) r.bz else r.az
+                    if (lawn.open(px, pz, sx, sz, CLEAR - 0.08)) go(sx, sz) else for ((qx, qz) in lawn.way(reach, px, pz, sx, sz)) go(qx, qz)
+                    if (far) go(r.ax, r.az) else go(r.bx, r.bz)
+                    far = !far
+                }
             }
-            for ((qx, qz) in lawn.way(ground, px, pz, gx, gz)) go(qx, qz)
+            for ((qx, qz) in lawn.way(reach, px, pz, gx, gz)) go(qx, qz)
             go(hx, hz)
             face(out + 180)
             now += CHARGE_S; knot(now, px, pz, way)
