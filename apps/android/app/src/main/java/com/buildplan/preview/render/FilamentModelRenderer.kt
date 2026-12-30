@@ -143,7 +143,7 @@ class FilamentModelRenderer(
     /** How much of the lawn's detail stands: less on a phone that saves its battery or runs warm. */
     var lawnDetail: Double by turf::detail
     /** Rain on what is out of doors, and what the tiles' wave throws off a snowy or a wet roof (1416). */
-    private val wet = WetSurfaces(engine, listOf(opaqueMaterial, piecesMaterial, gardenMaterial))
+    private val wet = WetSurfaces(engine, listOf(opaqueMaterial, piecesMaterial, gardenMaterial)) { clearAway(all = true) }
     private val bursts = RoofBurstRenderer(engine, filamentScene, ::loadMaterial)
     private var shownWet = -1f
     private val colorGrading: ColorGrading = Gradings.build(engine, ToneMapper.ACESLegacy())
@@ -254,8 +254,23 @@ class FilamentModelRenderer(
     }
 
     /** Called with the instances of the house before it gone. */
+    /** What is left of the houses that have been changed for a newer one, a step for each part of them, their light last. */
+    private val leaving = ArrayDeque<() -> Unit>()
+
+    /**
+     * Some of [leaving] is taken off the card, for a millisecond and a half: all of it at once took most of the frame in
+     * which a new house stood up, and that is the frame the owner lets go in. [all]: now, whatever it takes.
+     */
+    private fun clearAway(all: Boolean = false): Boolean {
+        val until = System.nanoTime() + CLEARING_NS
+        var due = if (all) leaving.size else leaving.size / 40 + 1
+        while (leaving.isNotEmpty() && (due-- > 0 || System.nanoTime() < until)) leaving.removeFirst()()
+        return leaving.isNotEmpty()
+    }
+
     private fun install(light: HouseLight?, presentation: ScenePresentation?) {
-        houseLight?.let { engine.destroyTexture(it.rooms); engine.destroyTexture(it.facade) }
+        // Not before the last surface that still names them has gone.
+        houseLight?.let { was -> leaving.addLast { engine.destroyTexture(was.rooms); engine.destroyTexture(was.facade) } }
         houseLight = light
         roomField = presentation?.roomField
         bake = presentation?.facadeLightmap
@@ -754,24 +769,34 @@ class FilamentModelRenderer(
         incoming = null
     }
 
+    private val paint = PaintFront()
+
+    /** The fresh paint runs on by [ms]. True while it does: a frame is needed. */
+    internal fun paintOn(ms: Double): Boolean = clearAway() or paint.step(ms)
+
     /**
      * The prepared version in place of the one in the scene, all of it between two frames. The world, the plot, the
      * snow, the wet, the light and the camera stay; [setState] and its companions, called for this frame as for every
      * other, then put the new house where the old one was. The old one's meshes that the new one does not draw with go.
+     * [from]: where a new coat of paint begins to spread; null: it lies at once.
      */
-    internal fun exchange() {
+    internal fun exchange(from: com.buildplan.preview.math.Vec3? = null) {
         val next = incoming ?: return
         val began = System.nanoTime()
         incoming = null
         val old = model ?: return next.drop()
         val change = next.change
+        val laps = StringBuilder()
+        var lap = began
+        fun lap(what: String) { val t = System.nanoTime(); laps.append(what).append(' ').append((t - lap) / 1_000_000).append(' '); lap = t }
         stages.undress()
         dropLive()
         wallsNow = com.buildplan.preview.presentation.WallBricks.Frame.REST
         dropServices()
         for (e in overlaysNow) filamentScene.removeEntity(e)
         for (e in old.allEntities) filamentScene.removeEntity(e)
-        old.destroy(engine)
+        old.leave(engine, leaving::addLast)
+        lap("old")
         garageFaces.clear()
         receivers.clear()
         floorGain.clear()
@@ -784,8 +809,17 @@ class FilamentModelRenderer(
         for (circuit in change.presentation.exterior.circuits) if (circuit !in circuits)
             circuits[circuit] = lampsOf(circuit, change.presentation.exterior).also { it.adjust(engine, lampLevels); it.tint(engine, tint) }
         exterior = change.presentation.exterior
-        settle(change.scene, change.presentation, next.entities.finish())
+        lap("light")
+        val shown = currentState
+        val entities = next.entities.finish()
+        lap("entities")
+        settle(change.scene, change.presentation, entities)
+        lap("settle")
+        paint.dry()
+        shown?.let { s -> if (from != null) paint.begin(from, change, entities, s.presentation, s.style) }
+        lap("paint")
         snow.follow(change)
+        lap("snow")
         snowKey = null
         snowView = null
         if (!change.sameFlues) {
@@ -810,13 +844,14 @@ class FilamentModelRenderer(
             estate = next.estate
             gardenShown = false
         }
+        lap("rest")
         lastCamera = null
         diagnostics.modelSwaps += 1
         diagnostics.meshesKept = change.sameMesh.size
         diagnostics.exchangeMillis = (System.nanoTime() - began) / 1_000_000
         diagnostics.swapMillis = (System.nanoTime() - preparedSince) / 1_000_000
         android.util.Log.i(RenderDiagnostics.TAG, "house changed: ${change.sameMesh.size} of ${change.scene.renderableObjectIds.size} meshes kept, " +
-            "${change.touched.size} parts new, ${diagnostics.swapMillis} ms to the GPU, ${diagnostics.exchangeMillis} ms in its frame")
+            "${change.touched.size} parts new, ${diagnostics.swapMillis} ms to the GPU, ${diagnostics.exchangeMillis} ms in its frame: $laps")
     }
 
     private fun dropServices() {
@@ -1608,14 +1643,14 @@ class FilamentModelRenderer(
     private var liveHides: Set<String> = emptySet()
 
     /**
-     * What the finger makes of the open storey ([house]; null: the house stands as it is), the thing in hand having gone
-     * [now]. Things that only move are moved by [setLifts]. Called after [setState]. True when a frame is needed.
+     * What the finger makes of the open storey ([house]; null: the house stands as it is), each solid of it seen where
+     * [at] has it. Things that only move are moved by [setLifts]. Called after [setState]. True when a frame is needed.
      */
-    internal fun setLive(house: com.buildplan.preview.presentation.LiveHouse?, now: com.buildplan.preview.math.Vec3): Boolean {
+    internal fun setLive(house: com.buildplan.preview.presentation.LiveHouse?, at: (com.buildplan.preview.scene.SceneObject) -> com.buildplan.preview.presentation.Stretch?): Boolean {
         val entities = model ?: return false
         val of = house?.takeIf { it.of === uploadedScene }
         // A deck laid of boards is drawn with what only its own buffers hold: it waits for the house.
-        val changed = live.show(of, now, entities, wanted = { id -> entities.byId[id]?.pieceInstances?.isEmpty() != false })
+        val changed = live.show(of, at, entities, wanted = { id -> entities.byId[id]?.pieceInstances?.isEmpty() != false })
         val hides = of?.hidden?.filterTo(HashSet()) { entities.byId[it]?.pieceInstances?.isEmpty() == true }.orEmpty()
         if (hides != liveHides) {
             liveHides = hides
@@ -1973,10 +2008,12 @@ class FilamentModelRenderer(
         birds.destroy()
         smoke?.destroy(engine, filamentScene)
         smoke = null
+        clearAway(all = true)
         model?.let { entities ->
             for (e in entities.allEntities) filamentScene.removeEntity(e)
             entities.destroy(engine)
         }
+        paint.dry()
         model = null
         uploadedScene = null
         presentationStats = null
@@ -2046,6 +2083,7 @@ class FilamentModelRenderer(
         wet.destroy()
         turf.destroy()
         install(null, null)
+        clearAway(all = true)
         engine.destroyTexture(unlit)
         engine.destroyView(view)
         engine.destroyColorGrading(colorGrading)
@@ -2068,6 +2106,9 @@ class FilamentModelRenderer(
 
         /** A parallel view within this much of level is an elevation, and gets its ground line. */
         const val ELEVATION_PITCH_DEG = 5.0
+
+        /** What a frame may give to a house that has been changed for another. */
+        const val CLEARING_NS = 1_500_000L
 
         /** Skies kept on the GPU: day, dusk and night of one weather, and the one before. */
         const val ENVIRONMENTS_KEPT = 4
@@ -2566,16 +2607,20 @@ class ModelEntities(
         }
     }
 
-    fun destroy(engine: Engine) {
+    fun destroy(engine: Engine) = leave(engine) { it() }
+
+    /** The same in steps that may be taken one at a time, in this order; nothing of it is in the scene by then. */
+    fun leave(engine: Engine, step: (() -> Unit) -> Unit) {
         // Facade children share their roof buffers but follow a wall transform.
-        for (id in facadeEntities) {
-            engine.renderableManager.destroy(id)
-            engine.transformManager.destroy(id)
-            EntityManager.get().destroy(id)
+        step {
+            for (id in facadeEntities) {
+                engine.renderableManager.destroy(id)
+                engine.transformManager.destroy(id)
+                EntityManager.get().destroy(id)
+            }
         }
-        for (o in all) o.destroy(engine)
-        for (line in mergedEdges) line?.destroy(engine)
-        for (line in objectEdges) line?.destroy(engine)
+        for (o in all) step { o.destroy(engine) }
+        for (line in mergedEdges + objectEdges) if (line != null) step { line.destroy(engine) }
     }
 
     companion object {

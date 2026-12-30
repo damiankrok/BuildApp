@@ -294,6 +294,7 @@ private fun Storey(model: PreviewViewModel, scene: ModelScene, edit: HouseEdit, 
                             held -> {
                                 val tick = session.pull(change.position, change.uptimeMillis)
                                 if (tick == PullTick.CAUGHT) { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); model.senses.touch(Touch.SNAP) }
+                                else if (tick == PullTick.STEP) { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); model.senses.touch(Touch.NOTCH) }
                                 else if (tick == PullTick.LIMIT) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                 if (session.blocked != refused) { refused = session.blocked; if (refused) haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
                             }

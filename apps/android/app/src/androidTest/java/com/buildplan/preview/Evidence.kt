@@ -236,9 +236,12 @@ class Evidence(private val compose: ComposeTestRule, folder: String, private val
     }
 
     /** Save the screen as `<prefix>-<name>.png` and record it, with any facts about this moment. */
-    fun capture(name: String, vararg notes: Pair<String, Any?>): Bitmap {
-        compose.waitForIdle()
-        instrumentation.waitForIdleSync()
+    /** [still]: once nothing on the screen moves any more; not for a picture of the movement itself. */
+    fun capture(name: String, vararg notes: Pair<String, Any?>, still: Boolean = true): Bitmap {
+        if (still) {
+            compose.waitForIdle()
+            instrumentation.waitForIdleSync()
+        }
         awaitPresented()
         val (bitmap, via) = screen()
         val file = File(out, "$prefix-$name.png")

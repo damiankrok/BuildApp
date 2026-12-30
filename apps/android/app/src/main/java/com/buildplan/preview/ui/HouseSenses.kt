@@ -57,6 +57,7 @@ internal enum class Touch(val sound: Sfx) {
     /** The shelf has come to rest. */ REST(Sfx.REST),
     /** A look was chosen. */ LOOK(Sfx.LOOK),
     /** An edge has caught a line or another surface. */ SNAP(Sfx.SNAP),
+    /** A thing under the finger has gone on by another notch. */ NOTCH(Sfx.RATCHET),
     KEY(Sfx.KEY), SAVED(Sfx.SAVED), UNDO(Sfx.UNDO), REFUSED(Sfx.REFUSED),
     /** A lamp or a switch. */ SWITCH(Sfx.SWITCH),
 }
@@ -80,6 +81,9 @@ internal class HouseSenses(application: Application, prefs: SharedPreferences, p
     private val levels = WorldLevels()
 
     fun touch(what: Touch) { thinner.play(what.sound, System.currentTimeMillis()) }
+
+    /** An edit has been set down in the house. */
+    fun set(things: List<com.buildplan.preview.scene.SceneObject>) { work.set(things, System.currentTimeMillis()) }
 
     /** What a volume just chosen sounds like. */
     fun sample(side: SoundSide) { thinner.play(if (side == SoundSide.TOUCH) Sfx.LOOK else Sfx.WINDOW_CLOSE, System.currentTimeMillis()) }

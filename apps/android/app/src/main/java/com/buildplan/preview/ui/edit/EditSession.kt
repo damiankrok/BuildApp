@@ -27,6 +27,7 @@ import com.buildplan.preview.scene.BundleVec3
 import com.buildplan.preview.presentation.LiveHouse
 import com.buildplan.preview.scene.ModelFrame
 import com.buildplan.preview.scene.ModelScene
+import kotlin.math.floor
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -103,7 +104,7 @@ internal class PreviewLines(val at: FloatArray) {
 internal class Reading(val param: String, val said: String)
 
 /** What a move of the finger has done, for the hand to feel. */
-internal enum class PullTick { NONE, CAUGHT, LIMIT }
+internal enum class PullTick { NONE, CAUGHT, LIMIT, STEP }
 
 /** A place on the house a finger points at: what is there and where exactly; no host on the bare plot. */
 internal class EditSpot(val host: String?, val at: Vec3)
@@ -253,6 +254,9 @@ internal class EditSession(
     private var touched: Offset? = null
     /** Where on the house the thing in hand was touched, for a surface that is part of many things (1435). */
     private var felt: Vec3? = null
+
+    /** Where the finger was on it. */
+    val touchedAt: Vec3? get() = felt
     /** Where on the open storey the thing in hand was touched. */
     private var pointed: Vec3? = null
     private var start = Offset.Zero
@@ -385,6 +389,7 @@ internal class EditSession(
         return when {
             h.places.indices.any { h.places[it].snap >= 0 && h.places[it].snap != before[it].snap } -> PullTick.CAUGHT
             h.places.indices.any { h.places[it].limit != 0 && before[it].limit == 0 } -> PullTick.LIMIT
+            (if (typeOf(h) == "ANGLE") TURN_NOTCH else NOTCH).let { n -> h.places.indices.any { floor(h.places[it].value / n + 0.5) != floor(before[it].value / n + 0.5) } } -> PullTick.STEP
             else -> PullTick.NONE
         }
     }
@@ -837,8 +842,13 @@ internal class EditSession(
         }
     }
 
-    fun removeNow(target: String) {
+    /** What has just been taken away: it goes before the engine has said a word, and comes back should it be refused. */
+    var parting: Set<String> by mutableStateOf(emptySet())
+        private set
+
+    fun removeNow(target: String, along: Collection<String> = (page as? EditPage.Goes)?.takeIf { it.target == target }?.others.orEmpty()) {
         page = EditPage.Sheet
+        parting = along.toSet() + target
         run(EditWord.Removed) { editor.apply(Edit.remove(target)) }
     }
 
@@ -903,6 +913,7 @@ internal class EditSession(
             EditOutcome.Failed -> { if (riding === pull) riding = null; if (pull != null && hold == null) refused = pull; say(EditWord.Failed) }
         }
         working = false
+        parting = emptySet()
         if (settling === pull) settling = null
         if (hold == null) clearLines() else { epoch++; lines = null; pulse++; hold?.let { h -> sheet?.let { ask(Edit.set(it.target, h.values().json()), h) } } }
     }
@@ -946,6 +957,9 @@ internal class EditSession(
         /** Taps closer together than this are one change of the house. */
         const val TAPS_MS = 420L
         private const val MOST_HOSTS = 3
+        /** Every so far the hand feels and hears that the thing goes on: metres, degrees. */
+        private const val NOTCH = 0.1
+        private const val TURN_NOTCH = 5.0
 
         /** Differences, not sizes: by how much an end is pulled out. */
         private val ENDS = setOf("offsetStart", "offsetEnd")

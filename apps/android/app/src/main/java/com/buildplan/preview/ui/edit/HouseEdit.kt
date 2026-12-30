@@ -136,6 +136,7 @@ internal fun Modifier.editTouch(model: PreviewViewModel, haptics: HapticFeedback
                     val tick = session.pull(now.position, now.uptimeMillis)
                     if (tick != PullTick.NONE) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     if (tick == PullTick.CAUGHT) model.senses.touch(com.buildplan.preview.ui.Touch.SNAP)
+                    if (tick == PullTick.STEP) model.senses.touch(com.buildplan.preview.ui.Touch.NOTCH)
                 }
                 if (!now.pressed) {
                     if (held) {

@@ -51,6 +51,32 @@ class SceneObject(
         return a.indices.all { abs(a[it] - b[it]) < if (it % 4 == 0) 1e-3 else 4e-3 }
     }
 
+    /**
+     * The part of [before], this object as it was, that lay where [part] of this one lies: a new coat orders the parts
+     * anew, so their numbers say nothing. Told by the middle of the part's largest triangle.
+     */
+    fun partBefore(part: ScenePart, before: SceneObject): ScenePart? {
+        val same = before.parts.filter { it.part == part.part }
+        if (same.size < 2) return same.firstOrNull()
+        val largest = (part.first / 3 until (part.first + part.count) / 3).maxByOrNull { t -> normal(t).length } ?: return null
+        val face = normal(largest).normalized()
+        val at = (corner(largest, 0) + corner(largest, 1) + corner(largest, 2)) * (1.0 / 3)
+        return same.minByOrNull { p ->
+            (p.first / 3 until (p.first + p.count) / 3).minOfOrNull { t -> before.offFrom(t, at, face) } ?: Double.MAX_VALUE
+        }
+    }
+
+    private fun corner(t: Int, v: Int): Vec3 = ((t * 3 + v) * 3).let { Vec3(positions[it].toDouble(), positions[it + 1].toDouble(), positions[it + 2].toDouble()) }
+    /** Twice the area long. */
+    private fun normal(t: Int): Vec3 = (corner(t, 1) - corner(t, 0)) cross (corner(t, 2) - corner(t, 0))
+
+    /** How far [p], on a surface that looks along [face], is from triangle [t]; one that looks elsewhere is no match. */
+    private fun offFrom(t: Int, p: Vec3, face: Vec3): Double {
+        val n = normal(t).takeIf { it.length > 1e-9 }?.normalized() ?: return Double.MAX_VALUE
+        val out = (0..2).maxOf { i -> val a = corner(t, i); val b = corner(t, (i + 1) % 3); ((b - a).normalized() cross n) dot (p - a) }.coerceAtLeast(0.0)
+        return abs((p - corner(t, 0)) dot n) + out + if (n dot face < 0.9) 100.0 else 0.0
+    }
+
     /** For each of the six ways a triangle can look: the area, and the area times its distance from [from] along each axis. */
     private fun surface(from: Vec3): DoubleArray {
         val out = DoubleArray(24)

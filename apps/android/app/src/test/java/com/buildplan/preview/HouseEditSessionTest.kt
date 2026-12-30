@@ -422,7 +422,7 @@ class HouseEditSessionTest {
     @Test fun theLimitIsFeltOnce() {
         session.choose("window")
         grab()
-        assertEquals(PullTick.NONE, pull(100f))
+        assertEquals(PullTick.STEP, pull(100f))
         assertEquals(PullTick.LIMIT, pull(900f))
         assertEquals(PullTick.NONE, pull(950f))
         session.letGo()

@@ -127,6 +127,34 @@ class HouseEditorEngineTest {
         assumeTrue("the engine edits nothing yet", edits > 0)
     }
 
+    /** A new coat orders the parts of a mesh anew: under it is the one that lay in that place, not the one of that number. */
+    @Test fun `under a fresh coat is the one that lay there`() {
+        assumeTrue("no Node on this machine, or no engine", ready)
+        val entry = repository.entries().first { it.key == TestScenes.houses.first() }
+        runBlocking {
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            val stage = Stage(entry.key)
+            val program = Program()
+            val editor = EngineHouseEditor(scope, program, files, stage)
+            try {
+                withTimeout(120_000) {
+                    editor.open(stage.scene)
+                    assertTrue(editor.status.first { it !is EditorStatus.Opening } is EditorStatus.Ready)
+                    val was = stage.scene
+                    val flank = was.objects.filter { it.kind == "wall" && it.levelId == was.groundLevelId && it.bounds.size.x < 1.0 && it.bounds.size.z > 3.0 }.maxBy { it.bounds.max.x }
+                    val lay = flank.parts.first().materialId
+                    val far = editor.inspect(flank.id)?.params.orEmpty().first { it.key == "scope" }.options.first { it.startsWith("PLANE") }
+                    assertTrue(editor.apply(Edit.set(flank.id, mapOf("colour" to JsonPrimitive("#d9a441"), "scope" to JsonPrimitive(far)))) is EditOutcome.Done)
+                    val now = stage.scene
+                    val coat = now.materials.keys - was.materials.keys
+                    val under = now.objects.flatMap { o -> o.parts.filter { it.materialId in coat }.map { p -> o.id to o.partBefore(p, requireNotNull(was.objectById(o.id)))?.materialId } }
+                    assertTrue("painted across its joins: $under", under.size > 2)
+                    assertEquals("the wall was of one colour all over", listOf(lay), under.map { it.second }.distinct())
+                }
+            } finally { editor.end(); scope.cancel(); program.running.forEach { it.destroyForcibly() } }
+        }
+    }
+
     /** With PLANS_OUT set, the designer's sheets and drawings of every house are left there to be looked at. */
     @Test fun `every shipped house lies down, its walls are carried, and the designer has the sheets`() {
         assumeTrue("no Node on this machine, or no engine", ready)

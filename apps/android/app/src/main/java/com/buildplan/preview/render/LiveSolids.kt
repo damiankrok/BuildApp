@@ -1,8 +1,8 @@
 package com.buildplan.preview.render
 
-import com.buildplan.preview.math.Vec3
 import com.buildplan.preview.scene.GeometryPart
 import com.buildplan.preview.presentation.LiveHouse
+import com.buildplan.preview.presentation.Stretch
 import com.buildplan.preview.scene.SceneObject
 import com.google.android.filament.Engine
 import com.google.android.filament.EntityManager
@@ -33,13 +33,13 @@ internal class LiveSolids(private val engine: Engine, private val scene: Scene) 
                 scene.addEntity(e)
             }
         }
-        private var at = Vec3.ZERO
+        private var at: Stretch? = null
 
-        fun place(to: Vec3): Boolean {
+        fun place(to: Stretch?): Boolean {
             if (to == at) return false
             at = to
-            val m = com.buildplan.preview.presentation.ObjectLift.IDENTITY.copyOf()
-            m[12] = to.x.toFloat(); m[13] = to.y.toFloat(); m[14] = to.z.toFloat()
+            val rest = com.buildplan.preview.presentation.ObjectLift.IDENTITY
+            val m = to?.after(rest) ?: rest
             for (e in entities) engine.transformManager.setTransform(engine.transformManager.getInstance(e), m)
             return true
         }
@@ -62,7 +62,7 @@ internal class LiveSolids(private val engine: Engine, private val scene: Scene) 
     private val borrowed = HashMap<Pair<GeometryPart, String?>, MaterialInstance?>()
 
     /** True when a frame is needed. */
-    fun show(house: LiveHouse?, now: Vec3, model: ModelEntities, wanted: (String) -> Boolean): Boolean {
+    fun show(house: LiveHouse?, at: (SceneObject) -> Stretch?, model: ModelEntities, wanted: (String) -> Boolean): Boolean {
         var changed = false
         if (house !== shown) {
             val old = solids
@@ -71,7 +71,7 @@ internal class LiveSolids(private val engine: Engine, private val scene: Scene) 
             shown = house
             changed = true
         }
-        if (house != null) for (s in solids) if (s.place(house.lead(s.of.id, now))) changed = true
+        if (house != null) for (s in solids) if (s.place(at(s.of))) changed = true
         return changed
     }
 

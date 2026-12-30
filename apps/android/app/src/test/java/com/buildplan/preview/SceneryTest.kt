@@ -109,6 +109,10 @@ class SceneryTest {
         val side = PathAxis.from(house, terrace, Bounds(Vec3(11.9, 0.15, 0.5), Vec3(12.0, 2.3, 1.5)), 6.0, 4.5, 14.0)!!
         assertEquals(1.0, side.dirX, 1e-9)
         assertEquals(12.05, side.startX, 1e-9)
+        // a balcony drawn out over the front (1437) hangs above the way and does not send it round the house
+        val under = PathAxis.from(house.copy(min = Vec3(0.0, 0.0, -1.0)), terrace, door, 6.0, 4.5, 14.0, house)!!
+        assertEquals(4.7, under.startX, 1e-9)
+        assertEquals(-1.0, under.dirZ, 1e-9)
     }
 
     @Test

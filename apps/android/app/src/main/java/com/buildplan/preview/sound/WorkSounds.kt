@@ -239,6 +239,11 @@ internal class WorkSounds(private val out: Thinner, private val ear: Ear) {
         if (landed.size > now.size * 2 + 64) landed.retainAll(now.keys)
     }
 
+    /** What has just been set down by hand, each with the sound of what it is made of. */
+    fun set(things: List<SceneObject>, nowMs: Long) {
+        for (o in things) landingOf(o)?.let { out.play(it.sound, nowMs, gain(o.bounds), pan(o.bounds)) }
+    }
+
     /** The pieces being laid: a roof's timber and tiles, a terrace's boards. The sound goes along with the front. */
     fun pieces(assemblies: Map<String, List<Float>>, roofs: Map<String, RoofBuild.Frame>, nowMs: Long) {
         for ((id, f) in roofs) {

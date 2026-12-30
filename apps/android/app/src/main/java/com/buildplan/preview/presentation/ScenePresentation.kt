@@ -110,6 +110,39 @@ class ScenePresentation private constructor(
                 facade, (System.nanoTime() - started) / 1_000_000, small.motions, small.bands, small.pieces, stages, bricks, floors)
         }
 
+        /**
+         * [was], the presentation of [from], for the same house in other colours and finishes; null when anything of it has
+         * another shape. A coat of paint moves no wall: the edges, the blocks, the light, the garden and the mower's round
+         * are the ones that stand, and the owner sees the colour without waiting for them. [garden]: the one that stands
+         * now, on the plot that is wanted.
+         */
+        internal fun repainted(was: ScenePresentation, from: ModelScene, to: ModelScene, garden: Garden?): ScenePresentation? {
+            val started = System.nanoTime()
+            if (from.bounds != to.bounds || from.site != to.site || from.levels != to.levels || from.styling != to.styling || from.objects.size != to.objects.size) return null
+            var roofs = false
+            for ((i, b) in to.objects.withIndex()) {
+                val a = from.objects[i]
+                if (a.id != b.id || a.kind != b.kind || a.levelId != b.levelId || a.bounds != b.bounds || a.parts.size != b.parts.size || a.standing != b.standing || a.storey != b.storey || a.ends != b.ends) return null
+                if (!a.positions.contentEquals(b.positions) || !a.tangents.contentEquals(b.tangents) || !sameRuns(a.moduleParts, b.moduleParts) || !sameRuns(a.parts, b.parts)) return null
+                for ((k, p) in b.parts.withIndex()) {
+                    val old = from.materials[a.parts[k].materialId]?.finishClass
+                    val new = to.materials[p.materialId]?.finishClass
+                    if (old == new) continue
+                    // The path and the beds go by what a terrace is paved with, the lamps by where there is timber.
+                    if (b.kind == "terrace" || (old?.startsWith("TIMBER") == true) != (new?.startsWith("TIMBER") == true)) return null
+                    if (p.part in RoofCover.COVERED_PARTS) roofs = true
+                }
+            }
+            val joins = RoofJunctions(to)
+            if (joins.aligned.keys != was.joins.aligned.keys) return null
+            return ScenePresentation(was.edges, if (roofs) RoofCover.of(to, RoofCoverSpec.DEFAULT) else was.roofCovers, was.scenery, was.contact, was.wallServices, was.roomLights,
+                joins, was.roomField, garden ?: was.garden, was.details, was.exterior, was.facadeLightmap, (System.nanoTime() - started) / 1_000_000, was.motions, was.bands, was.pieces,
+                was.stages, was.bricks, was.floors)
+        }
+
+        private fun sameRuns(a: List<com.buildplan.preview.scene.ScenePart>, b: List<com.buildplan.preview.scene.ScenePart>): Boolean =
+            a.size == b.size && a.indices.all { a[it].part == b[it].part && a[it].first == b[it].first && a[it].count == b[it].count }
+
         /** What takes a millisecond each. */
         private class Small(scene: ModelScene) {
             val contact = ContactShadow.of(scene)

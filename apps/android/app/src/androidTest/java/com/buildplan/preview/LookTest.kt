@@ -147,6 +147,7 @@ class LookTest {
         }
         part("care") { care() }
         part("facade") { facade() }
+        part("flow") { flow() }
         part("edit") { edit() }
         part("photo") { photo() }
         part("plot") { plot() }
@@ -257,6 +258,72 @@ class LookTest {
         compose.runOnIdle { session.reset() }
         compose.waitUntil(SLOW_MS) { !session.working && session.state?.editCount == 0 }
         compose.runOnIdle { session.paintHouse(false) }
+    }
+
+    /** 1437: the house on its way from one shape to the next, held still in the middle of it. */
+    private fun flow() {
+        compose.runOnIdle { preview.editFlat = false; preview.beginHouseEdit() }
+        compose.waitUntil(SLOW_MS) { preview.houseEdit?.session?.status is EditorStatus.Ready }
+        val session: EditSession = preview.houseEdit!!.session
+        val scene = preview.scene!!
+        fun take(id: String) {
+            compose.runOnIdle { session.choose(id) }
+            compose.waitUntil(SLOW_MS) { session.sheet?.target == id }
+        }
+        /** Let go for a few frames at [pace], stopped there and seen as [name]: how fast the device is makes no difference. */
+        fun held(name: String, id: String, pace: Double, after: Double = 1.0) {
+            // Never `runOnIdle` here: it waits for the very movement this is about to be over.
+            fun say(where: String) = compose.runOnUiThread {
+                android.util.Log.i("LookTest", "$name $where: $id is seen in ${preview.seenIn(id)} and belongs in ${preview.scene?.objectById(id)?.bounds}")
+            }
+            settle(1)
+            say("before")
+            compose.runOnUiThread { preview.flowPace = pace }
+            settle(4)
+            compose.runOnUiThread { preview.flowPace = 0.0 }
+            say("on its way")
+            settle(1)
+            evidence.capture(name, still = false)
+            compose.runOnUiThread { preview.flowPace = after }
+        }
+        fun done(what: () -> Unit) {
+            val stands = preview.scene
+            compose.runOnIdle { what() }
+            compose.waitUntil(SLOW_MS) { !session.working && preview.scene !== stands }
+        }
+        /** [what] is done, and seen as [name] a little way on: the house alone moves, on a device that asks for no motion. */
+        fun onTheWay(name: String, id: String, pace: Double, after: Double = 1.0, what: () -> Unit) {
+            done { preview.flowPace = 0.0; what() }
+            held(name, id, pace, after)
+        }
+        val flank = scene.objects.filter { it.kind == "wall" && it.levelId == scene.groundLevelId && it.bounds.size.x < 1.0 && it.bounds.size.z > 3.0 }.maxBy { it.bounds.max.x }
+        val balcony = scene.objects.first { it.kind == "balcony" }
+        look("83-before", 60.0, 14.0, 0.7)
+        take(flank.id)
+        onTheWay("83-paint-way", flank.id, 0.1, after = 0.0) { session.set("colour", JsonPrimitive("#d9a441")) }
+        held("83-paint-on", flank.id, 0.1)
+        settle(8)
+        evidence.capture("83-paint-there")
+        look("80-before", 32.0, 14.0, 0.55)
+        take(balcony.id)
+        val out = session.sheet!!.handles.first { it.shape == "MOVE" }.axes.first { it.param.startsWith("edge") }
+        val now = session.sheet!!.params.first { it.key == out.param }.value!!.content.toDouble()
+        done { session.set(out.param, JsonPrimitive(now + 1.2)) }
+        onTheWay("82-undo-way", balcony.id, 0.35) { session.undo() }
+        // A window goes: it shrinks in its opening before the wall closes.
+        val window = scene.objects.filter { it.kind == "window" && it.levelId == scene.groundLevelId }.maxBy { it.bounds.max.x + it.bounds.max.z }
+        val c = window.bounds.center
+        android.util.Log.i("LookTest", "window ${window.id} at $c")
+        take(window.id)
+        compose.runOnIdle { preview.flowPace = 0.0; session.removeNow(window.id) }
+        held("84-window-goes", window.id, 0.25)
+        compose.waitUntil(SLOW_MS) { !session.working && preview.scene!!.objectById(window.id) == null }
+        onTheWay("85-window-back-way", window.id, 0.35) { session.undo() }
+        settle(8)
+        evidence.capture("85-window-back-there")
+        compose.runOnIdle { session.reset() }
+        compose.waitUntil(SLOW_MS) { !session.working && session.state?.editCount == 0 }
+        compose.runOnIdle { preview.endHouseEdit() }
     }
 
     /** A gable frame by its leg, a window under every word, what can be added, the plan from above; then all of it back. */

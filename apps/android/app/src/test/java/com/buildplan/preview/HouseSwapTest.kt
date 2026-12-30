@@ -91,6 +91,50 @@ class HouseSwapTest {
         }
     }
 
+    /** OWNER (1437): paint is seen at once: what a coat of it cannot have changed is not worked out again. */
+    @Test fun `a repainted house is the one that would have been worked out anew`() {
+        for ((key, h) in houses) {
+            val paved = h.before.objects.filter { it.kind == "terrace" }.flatMap { o -> o.parts.mapNotNull { it.materialId } }.toSet()
+            val roofs = h.before.objects.flatMap { o -> o.parts.filter { it.part in com.buildplan.preview.presentation.RoofCover.COVERED_PARTS }.mapNotNull { it.materialId } }.toSet()
+            fun coat(finish: Boolean) = SceneBundle(h.bundle.schema, h.bundle.schemaVersion, h.bundle.generatedFrom, h.bundle.scene, h.bundle.levels, h.bundle.objects, h.bundle.materials.map { m ->
+                if (m.id in paved || m.finishClass?.startsWith("TIMBER") == true) m.copy(color = "#445566")
+                else m.copy(color = "#778899", finishClass = if (!finish) m.finishClass else if (m.id in roofs) "METAL" else "BRICK")
+            }, h.bundle.styling, "painted")
+            for (finish in listOf(false, true)) {
+                val to = ModelScene.from(coat(finish), key, "t", "s", h.before.site)
+                val quick = ScenePresentation.repainted(h.old, h.before, to, null)
+                assertNotNull("$key $finish", quick)
+                val full = ScenePresentation.of(to)
+                val c = HouseChange(to, full, to, quick!!)
+                assertEquals(to.renderableObjectIds, c.sameMesh)
+                assertEquals("$key $finish: the covering", full.coverByObject.keys, c.sameCover)
+                assertEquals(full.coverByObject.keys, quick.coverByObject.keys)
+                assertTrue(c.sameYard && c.sameDetails && c.sameFlues)
+                assertEquals(full.exterior.circuits.toSet(), c.sameLamps)
+                assertTrue(full.facadeLightmap?.rgba.contentEquals(quick.facadeLightmap?.rgba))
+                assertTrue(full.roomField?.cells.contentEquals(quick.roomField?.cells))
+                assertEquals(full.edges.segmentCount, quick.edges.segmentCount)
+            }
+            assertNull("$key: another shape", ScenePresentation.repainted(h.old, h.before, h.after, null))
+        }
+    }
+
+    /** OWNER (1437): the old coat seen under the fresh one is the one that was there, in whatever order the parts come. */
+    @Test fun `a part is known by where it lies`() {
+        var several = 0
+        for ((_, h) in houses) for (o in h.before.objects) {
+            val mixed = com.buildplan.preview.scene.SceneObject(o.id, o.kind, o.levelId, o.positions, o.tangents, o.parts.reversed(), o.bounds, o.triangleCount, o.metadata)
+            for (p in o.parts) {
+                val found = o.partBefore(p, mixed)!!
+                if (found === p) { if (o.parts.count { it.part == p.part } > 1) several++; continue }
+                // Two coats in one place: either is right.
+                assertEquals("${o.id} ${p.part}", p.part, found.part)
+                assertTrue("${o.id} ${p.materialId} for ${found.materialId}", o.partBefore(p, o)?.materialId == found.materialId)
+            }
+        }
+        assertTrue("$several", several > 10)
+    }
+
     @Test fun `only what an edit reaches is uploaded again`() {
         for ((key, h) in houses) {
             val c = h.change

@@ -70,6 +70,10 @@ material {
         { type : float,  name : reflectance },
         { type : float3, name : emissive },
         { type : float4, name : pattern },
+        // 1437: fresh paint runs over the old from a point (xyz, how far it has come; 0: all of it lies)
+        { type : float4, name : paintFront },
+        { type : float3, name : wasColor },
+        { type : float4, name : wasPattern },
         { type : float4, name : stylize },
         { type : float4, name : assemble },
         { type : float4, name : roofRipple },
@@ -387,6 +391,18 @@ fragment {
     }
 
     void material(inout MaterialInputs material) {
+        // Where the fresh paint has not come yet the old coat is still seen, joints and all; its edge is a brush's.
+        vec4 laid = materialParams.pattern;
+        float dry = 0.0;
+        float brim = 0.0;
+        if (materialParams.paintFront.w > 0.0) {
+            highp vec3 p = getUserWorldPosition();
+            float ragged = (vnoise(p * 5.0) - 0.5) * 0.34 + (vnoise(p * 17.0) - 0.5) * 0.10;
+            float past = distance(p, materialParams.paintFront.xyz) + ragged - materialParams.paintFront.w;
+            dry = smoothstep(-0.02, 0.02, past);
+            brim = smoothstep(-0.55, -0.02, past) * (1.0 - dry);
+            if (dry > 0.5) laid = materialParams.wasPattern;
+        }
         // How wet this point is, and how much water stands on it: the rings in it bend the light, so before all else.
         float damp = 0.0;
         vec2 water = vec2(0.0);
@@ -423,7 +439,7 @@ fragment {
 #if !defined(PIECES) && !defined(GARDEN)
         // The finish catches the light: joints, grooves and grain, measured between neighbouring places and gone before
         // they are smaller than a pixel.
-        float relief = materialParams.pattern.x;
+        float relief = laid.x;
         if (relief > 0.5 && (relief < 2.5 || relief > 3.5) && (relief < 7.5 || relief > 9.5) && water.x <= 0.01) {
             highp vec3 p = getUserWorldPosition();
             vec3 n = normalize(getWorldGeometricNormalVector());
@@ -432,31 +448,32 @@ fragment {
             vec3 along = lies ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
             highp vec2 q = vec2(dot(p, across), dot(p, along));
             // Planed timber has its grain along itself, whichever way that is.
-            if (relief > 12.5 && materialParams.pattern.w > 0.5) q = q.yx;
+            if (relief > 12.5 && laid.w > 0.5) q = q.yx;
             float pixel = max(length(fwidth(q)), 1e-5);
             bool grain = relief > 3.5 && relief < 4.5 || relief > 11.5;
             float seen = grain ? 1.0 - smoothstep(0.0025, 0.011, pixel) : 1.0 - smoothstep(0.012, 0.045, pixel);
             if (seen > 0.01) {
                 float fine = 1.0 - smoothstep(0.0012, 0.0060, pixel);
-                float w = max(materialParams.pattern.y, 0.004);
+                float w = max(laid.y, 0.004);
                 float d = clamp(pixel * 0.8, 0.0012, 0.02);
                 float here = standing2(q, relief, w, fine);
                 vec2 slope = vec2(standing2(q + vec2(d, 0.0), relief, w, fine), standing2(q + vec2(0.0, d), relief, w, fine)) - here;
                 slope = clamp(slope / d, vec2(-1.1), vec2(1.1)) * seen;
-                if (relief > 12.5 && materialParams.pattern.w > 0.5) slope = slope.yx;
+                if (relief > 12.5 && laid.w > 0.5) slope = slope.yx;
                 material.normal = normalize(normalize(n - slope.x * across - slope.y * along) * getWorldTangentFrame());
             }
         }
 #endif
         prepareMaterial(material);
         vec4 base = materialParams.baseColor;
-        float rough = materialParams.roughness;
-        float kind = materialParams.pattern.x;
+        base.rgb = mix(base.rgb, materialParams.wasColor, dry);
+        float rough = mix(materialParams.roughness, 0.30, brim * 0.7);
+        float kind = laid.x;
         if (kind > 0.5) {
             highp vec3 p = getUserWorldPosition();
             vec3 n = normalize(getWorldGeometricNormalVector());
-            float w = max(materialParams.pattern.y, 0.004);
-            float s = materialParams.pattern.z;
+            float w = max(laid.y, 0.004);
+            float s = laid.z;
             // the horizontal coordinate along a vertical face, from its normal
             float along = abs(n.x) > abs(n.z) ? p.z : p.x;
             float shade = 1.0;
@@ -486,7 +503,7 @@ fragment {
                     float mortar = 1.0 - smoothstep(0.004, 0.012 + pixel, st.x);
                     shade = (0.80 + 0.24 * st.y + 0.10 * (vnoise(vec3(q * 9.0, st.y * 40.0)) - 0.5)) * (1.0 - s * mortar);
                 } else if (kind > 12.5) {
-                    highp vec2 g = materialParams.pattern.w > 0.5 ? q.yx : q;
+                    highp vec2 g = laid.w > 0.5 ? q.yx : q;
                     shade = 1.0 - s * (vnoise(vec3(g.x * 55.0, g.y * 1.4, 2.0)) * (1.0 - smoothstep(0.004, 0.02, pixel)) + 0.5 * smoothstep(0.004, 0.02, pixel));
                 }
 #endif
@@ -545,8 +562,8 @@ fragment {
                 float row = floor(own.y * 61.0);
                 float phase = 0.0;
 #else
-                bool alongZ = materialParams.pattern.w > 1.5;
-                float phase = fract(materialParams.pattern.w);
+                bool alongZ = laid.w > 1.5;
+                float phase = fract(laid.w);
                 float acrossC = alongZ ? p.x : p.z;
                 float alongC = alongZ ? p.z : p.x;
                 float row = floor(acrossC / w - phase);

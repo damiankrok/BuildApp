@@ -11,10 +11,12 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
+import com.buildplan.preview.math.Bounds
 import com.buildplan.preview.math.Vec3
 import com.buildplan.preview.presentation.EdgeSource
 import com.buildplan.preview.presentation.EdgeTier
 import com.buildplan.preview.presentation.FeatureEdges
+import com.buildplan.preview.presentation.Stretch
 import com.buildplan.preview.scene.GeometryPart
 import com.buildplan.preview.scene.SceneObject
 import kotlin.math.abs
@@ -32,6 +34,23 @@ internal class ElementOutline(
     private val faces: FloatArray,
 ) {
     val count: Int get() = lines.size / 6
+
+    /** What it lies in. */
+    val box: Bounds = if (lines.isEmpty()) Bounds.EMPTY else {
+        val low = FloatArray(3) { Float.MAX_VALUE }
+        val high = FloatArray(3) { -Float.MAX_VALUE }
+        for (i in lines.indices) { val a = i % 3; if (lines[i] < low[a]) low[a] = lines[i]; if (lines[i] > high[a]) high[a] = lines[i] }
+        Bounds(Vec3(low[0].toDouble(), low[1].toDouble(), low[2].toDouble()), Vec3(high[0].toDouble(), high[1].toDouble(), high[2].toDouble()))
+    }
+
+    private var moved: FloatArray? = null
+
+    /** The lines where [with] carries them; good until it is asked again. */
+    fun carried(with: Stretch): FloatArray {
+        val out = moved ?: FloatArray(lines.size).also { moved = it }
+        for (i in lines.indices) out[i] = when (i % 3) { 0 -> lines[i] * with.sx + with.tx; 1 -> lines[i] * with.sy + with.ty; else -> lines[i] * with.sz + with.tz }
+        return out
+    }
 
     /** Whether line [i] bounds a face that looks towards [eye]. */
     fun faces(eye: Vec3, i: Int): Boolean {
@@ -84,9 +103,9 @@ internal class ElementOutline(
     }
 }
 
-/** [strength]: how far the outline has come up, 0…1, read as it is drawn. Redrawn only when the view of the house moves. */
+/** [seen]: the box the element is seen in while it moves. [strength]: how far the outline has come up, 0…1, read as it is drawn. Redrawn only when the view of the house moves. */
 @Composable
-internal fun ElementOutlineOverlay(model: PreviewViewModel, outline: ElementOutline, strength: () -> Float) {
+internal fun ElementOutlineOverlay(model: PreviewViewModel, outline: ElementOutline, seen: () -> Bounds? = { null }, strength: () -> Float) {
     val path = remember(outline) { Path() }
     Canvas(Modifier.fillMaxSize()) {
         val alpha = strength().coerceIn(0f, 1f)
@@ -94,7 +113,10 @@ internal fun ElementOutlineOverlay(model: PreviewViewModel, outline: ElementOutl
         val projection = model.statisticsProjection(size.width.roundToInt(), size.height.roundToInt())
         val eye = model.outlineEye()
         path.rewind()
-        val p = outline.lines
+        model.flowPulse
+        // It goes with what it goes round, on the way as well as at rest.
+        val with = seen()?.let { Stretch.between(outline.box, it) }
+        val p = if (with == null) outline.lines else outline.carried(with)
         for (i in 0 until outline.count) {
             if (!outline.faces(eye, i)) continue
             val k = i * 6

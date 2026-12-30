@@ -14,6 +14,7 @@ import com.buildplan.preview.presentation.Circuit
 import android.app.Application
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
@@ -783,6 +784,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     private fun dropSwap() {
         houseSwap?.done?.complete(true)
         houseSwap = null
+        swapTakes = emptySet()
     }
 
     private inner class HouseOnScreen : HouseStage {
@@ -807,12 +809,13 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         while (scene?.key == next.key && busyWithHouse()) kotlinx.coroutines.delay(40)
         val from = scene?.takeIf { it.key == next.key } ?: return true
         val before = preparedPresentation(from)
+        val grown = garden
         val plot = prefs.getString("plot."+next.key, null)
         val (change, follow) = kotlinx.coroutines.coroutineScope {
             val followed = async { houseFollower?.invoke(next) }
             withContext(Dispatchers.Default) {
                 HouseChange(from, before ?: ScenePresentation.of(from, savedPlot = plot, savedPlants = savedPlants(from)),
-                    next, ScenePresentation.of(next, savedPlot = plot, savedPlants = savedPlants(next)))
+                    next, before?.let { ScenePresentation.repainted(it, from, next, grown) } ?: ScenePresentation.of(next, savedPlot = plot, savedPlants = savedPlants(next)))
             } to (followed.await() ?: {})
         }
         if (scene !== from) return scene?.key != next.key
@@ -821,7 +824,8 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         houseSwap = swap
         // Nobody draws (the app is out of sight, another page covers the house): the next picture is of the new one anyway.
         val drawn = renderDiagnostics?.takeIf { it.resumed && it.swapChainAlive } != null
-        if (!drawn || kotlinx.coroutines.withTimeoutOrNull(SWAP_WAIT_MS) { swap.done.await() } == null) exchange(swap)
+        val patience = (SWAP_WAIT_MS / flowPace.coerceIn(0.01, 1.0)).toLong()
+        if (!drawn || kotlinx.coroutines.withTimeoutOrNull(patience) { swap.done.await() } == null) exchange(swap)
         if (scene === next) standsEdited = edited
         return swap.done.await()
     }
@@ -878,8 +882,72 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         keepSoon()
         screen = ScreenState.Ready(next)
         relaid(swap.change.from, next)
+        // The thing let go of settles into its place, whatever came along.
+        houseEdit?.session?.let { s ->
+            val hand = s.chosen?.takeIf { s.settling != null }
+            if (!flowStill) { flowStep(); hand?.let(houseFlow::land) }
+            val fresh = next.objects.filter { it.hasGeometry && swap.change.from.objectById(it.id) == null }
+            senses.set((listOfNotNull(hand?.let(next::objectById)) + fresh).take(MOST_SOUNDS))
+        }
         swap.follow()
         swap.done.complete(true)
+        return true
+    }
+
+    // OWNER (1437): the house goes softly from one shape to the next while it is edited (presentation.HouseFlow)
+    private val houseFlow = com.buildplan.preview.presentation.HouseFlow()
+    private var flowClock = 0L
+
+    /** How fast the house goes from shape to shape; a device test slows it down to see it on the way. */
+    internal var flowPace = 1.0
+    /** The device asks for no motion; a test that holds the house on its way has asked for some. */
+    private val flowStill get() = reducedMotion && flowPace == 1.0
+    private var swapSeen: Pair<HouseSwap, Long>? = null
+    private var swapTakes: Set<String> = emptySet()
+
+    /** Counts the frames in which something of the house is on its way: read by what is drawn over the house and goes with it. */
+    var flowPulse by mutableIntStateOf(0)
+        private set
+
+    private fun flowStep() {
+        val house = scene
+        if (house == null || isEntering) return houseFlow.clear()
+        val session = houseEdit?.session
+        val live = liveHouse()
+        val ms = (motionClockMs - flowClock).coerceIn(0L, 64L)
+        flowClock = motionClockMs
+        houseFlow.aim(house, live, liveGone(), session?.parting.orEmpty() + swapTakes, flat = above != null)
+        if (!houseFlow.running) return
+        if (flowStill) houseFlow.arrive() else houseFlow.step(ms * flowPace, held = session?.hold != null)
+        flowPulse += 1
+    }
+
+    /** Where a coat of paint just chosen begins: under the finger that chose the wall, or in the middle of it. */
+    internal fun paintFrom(): com.buildplan.preview.math.Vec3? = if (flowStill) null else houseEdit?.session?.let { s ->
+        s.touchedAt ?: s.chosen?.let { scene?.objectById(it)?.bounds?.takeIf { b -> !b.isEmpty }?.center }
+    }
+
+    /** Where the solid [o] made for the finger is seen. */
+    internal fun liveAt(o: com.buildplan.preview.scene.SceneObject): com.buildplan.preview.presentation.Stretch? = houseFlow.stretch(o.id, o.bounds)
+
+    /** The box the thing [id] is seen in while it is on its way or under a finger; null: it stands. Read with [flowPulse]. */
+    internal fun seenIn(id: String): com.buildplan.preview.math.Bounds? = houseFlow.seen(id)
+
+    /** How far the middle of [id] is from where it will come to rest. */
+    internal fun drift(id: String?): com.buildplan.preview.math.Vec3 {
+        val box = id?.let(houseFlow::seen) ?: return com.buildplan.preview.math.Vec3.ZERO
+        return scene?.objectById(id)?.let { box.center - it.bounds.center } ?: com.buildplan.preview.math.Vec3.ZERO
+    }
+
+    /** The next house is on the GPU; it waits only for what goes away with this one to be gone. */
+    internal fun swapDue(swap: HouseSwap): Boolean {
+        val since = swapSeen?.takeIf { it.first === swap }?.second ?: motionClockMs.also {
+            swapSeen = swap to it
+            swapTakes = if (flowStill) emptySet() else com.buildplan.preview.presentation.HouseFlow.leavers(swap.change.from, swap.change.scene)
+        }
+        if (swapTakes.isNotEmpty() && !houseFlow.gone(swapTakes) && (motionClockMs - since) * flowPace < LEAVE_MS) return false
+        swapSeen = null
+        swapTakes = emptySet()
         return true
     }
 
@@ -1981,16 +2049,15 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                 }
             }
         }
-        val live = liveHouse()
-        if (lifts.isEmpty() && !exposure.running && live == null) return emptyMap()
+        flowStep()
+        val astray = houseFlow.astray()
+        if (lifts.isEmpty() && !exposure.running && astray.isEmpty()) return emptyMap()
         val out = HashMap<String, com.buildplan.preview.presentation.Lift>(lifts.size + exposure.moving.size)
-        if (live != null) liveGone().let { gone ->
-            for (id in live.moved.keys) live.place(id, gone).let { if (it != com.buildplan.preview.math.Vec3.ZERO) out[id] = com.buildplan.preview.presentation.Lift(dx = it.x.toFloat(), dy = it.y.toFloat(), dz = it.z.toFloat()) }
-        }
+        for ((id, stretch) in astray) out[id] = com.buildplan.preview.presentation.Lift(stretch = stretch)
         val done = ArrayList<String>()
         for ((id, run) in lifts) {
             val lift = com.buildplan.preview.presentation.ObjectLift.at(run.kind, clock - run.startClock)
-            if (lift == null) done.add(id) else out[id] = lift
+            if (lift == null) done.add(id) else out[id] = lift.copy(stretch = astray[id])
         }
         for (id in done) {
             // v3.58.0: an element that has just taken its place lays its pieces — a roof its tiles (then their wave),
@@ -2212,7 +2279,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
      * A finger's turn, a glide or a camera move is always drawn at the display's full rate.
      */
     fun slowFramesWanted(alive: Boolean): Boolean =
-        isAutoTurning || isSwaying || (alive && !fingerDown && !manipulating && !gliding && animation == null)
+        isAutoTurning || isSwaying || (alive && !houseFlow.running && !fingerDown && !manipulating && !gliding && animation == null)
 
     /**
      * v3.57.0: the clock the scenery moves by — the house's own, in steps of a thirtieth of a second, so the little
@@ -2747,6 +2814,9 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         const val KEY_TURNTABLE = "idleTurntable"
 
         /** v3.56.0: whether the house does things by itself (the entrance, the sway, the sun, the openings). */
+        private const val MOST_SOUNDS = 2
+        /** The longest a new house waits for what goes away with the old one. */
+        const val LEAVE_MS = 260L
         const val KEY_ALIVE = "aliveHouse"
 
         /** The removed guest mode's record (APK 1386–1412): only ever deleted. */

@@ -92,8 +92,12 @@ internal fun EditStage(model: PreviewViewModel, scene: ModelScene, edit: HouseEd
     val rise = remember(chosen) { Animatable(if (motion.reduced) 1f else 0f) }
     LaunchedEffect(chosen) { rise.animateTo(1f, motion.enter()) }
     outline?.takeIf { chosen != null }?.let { o ->
-        ElementOutlineOverlay(model, o) { strength() * rise.value * if (session.live?.let { it.made.isNotEmpty() || it.moved.isNotEmpty() } == true) 0f else if (session.lines != null) 0.35f else 1f }
+        ElementOutlineOverlay(model, o, { if (loops.isEmpty()) chosen?.let(model::seenIn) else null }) { strength() * rise.value * if (loops.isNotEmpty() && session.live?.let { it.made.isNotEmpty() || it.moved.isNotEmpty() } == true) 0f else if (session.lines != null) 0.35f else 1f }
     }
+
+    // The gizmo comes out of the thing it belongs to, a touch past its size and back.
+    val spread = remember(chosen, session.handles.isEmpty()) { Animatable(if (motion.reduced) 1f else 0.35f) }
+    LaunchedEffect(spread) { spread.animateTo(1f, spring(dampingRatio = 0.58f, stiffness = 520f)) }
 
     val back = remember { Animatable(0f) }
     val haptics = LocalHapticFeedback.current
@@ -155,13 +159,14 @@ internal fun EditStage(model: PreviewViewModel, scene: ModelScene, edit: HouseEd
         val free = model.statisticsInsets
         val edge = 26.dp.toPx()
         val window = Rect(free.left + edge, free.top + edge, (size.width - free.right - edge).coerceAtLeast(free.left + edge + 1), (size.height - free.bottom - edge).coerceAtLeast(free.top + edge + 1))
-        stage.lay(session.grips, session.middle, projection, window, pull?.takeIf { share > 0 }, shift, 1.dp.toPx())
+        model.flowPulse
+        stage.lay(session.grips, if (pull == null) session.middle?.plus(model.drift(chosen)) else session.middle, projection, window, pull?.takeIf { share > 0 }, shift, 1.dp.toPx() * spread.value)
         if (hold != null) drawAlignment(hold, session.sheet, projection, alpha)
         stage.tags.clear()
         // The tapes lie under the gizmo, the numbers over it.
         numbers.run { drawTapes(stage, projection, window, tagStyle, hold ?: session.settling, if (hold != null || session.settling != null) alpha else alpha * tagsIn.value) }
         val eye = model.outlineEye()
-        paint.run { gizmo(stage, projection, eye, hold ?: session.settling, shift, alpha) }
+        paint.run { gizmo(stage, projection, eye, hold ?: session.settling, shift, alpha * ((spread.value - 0.35f) / 0.4f).coerceIn(0f, 1f)) }
         numbers.run { drawTags(stage, window, tagStyle, riding = session.riding?.handle?.key, alpha = alpha * tagsIn.value) }
         (hold ?: session.riding)?.let { with(number) { drawNumber(it, session.finger, hold != null && session.blocked, small, window, stage) } }
     }

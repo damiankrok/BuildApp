@@ -178,7 +178,8 @@ fun Viewport(
             // The next version of an edited house: a few milliseconds of it a frame, then all of it in place of this one.
             val swap = model.houseSwap
             if (swap == null) canvas.modelRenderer.forgetNext()
-            else if (canvas.modelRenderer.prepareNext(swap.change, SWAP_BUDGET_NS) && model.exchange(swap)) canvas.modelRenderer.exchange()
+            else if (canvas.modelRenderer.prepareNext(swap.change, SWAP_BUDGET_NS) && model.swapDue(swap) && model.exchange(swap)) canvas.modelRenderer.exchange(model.paintFrom())
+            val painting = canvas.modelRenderer.paintOn(minOf(frameMs, LONGEST_STEP_MS) * model.flowPace)
             val site = model.siteStep()
             val frameViewer = model.frameViewer(nowMs)
             canvas.modelRenderer.setLandscape(model.garden, model.tint)
@@ -192,7 +193,7 @@ fun Viewport(
             model.waysLie = canvas.modelRenderer.waysLie
             val lifts: Map<String, com.buildplan.preview.presentation.Lift>
             val lifted = model.liftsAt(nowMs, frameViewer).let { lifts = it; canvas.modelRenderer.setLifts(it) } or
-                canvas.modelRenderer.setLive(model.liveHouse(), model.liveGone())
+                canvas.modelRenderer.setLive(model.liveHouse(), model::liveAt)
             // v3.58.0: the pieces being laid — a deck's boards; v3.59.0: a roof's rafters, battens and tiles (as a wave)
             val assemblies = model.assembliesAt()
             val assembled = canvas.modelRenderer.setAssemblies(assemblies)
@@ -244,7 +245,7 @@ fun Viewport(
             coveredFrames = if (!model.isWarming) 0 else if (model.loaderCovering) coveredFrames + 1 else coveredFrames
             when {
                 state || (camera && !turned) || warming -> FilamentCanvas.SETTLE_FRAMES
-                opened || model.openingsMoving(nowMs) || lifted || waved || decked || services || ambient || planted || digging || snowing || raining || flown -> 1
+                opened || model.openingsMoving(nowMs) || lifted || waved || decked || services || ambient || planted || digging || snowing || raining || flown || painting -> 1
                 camera -> 1
                 else -> 0
             }
@@ -559,3 +560,6 @@ private const val MODAL_ANIMATION_FRAME_MS = 120L
 
 /** How long a frame may spend on putting the next version of an edited house on the GPU: half of one at 120 Hz. */
 private const val SWAP_BUDGET_NS = 4_000_000L
+
+/** Paint spreads no further than this in one frame, however long the frame before it took. */
+private const val LONGEST_STEP_MS = 64L

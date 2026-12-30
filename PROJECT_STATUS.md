@@ -12,6 +12,10 @@
 
 ## Current summary (read first)
 
+- **Android 1437**. Edycja domu porusza się płynnie: ciągnięcie, puszczenie, odmowa, cofnięcie, dodanie i usunięcie
+  prowadzą element na sprężynie, a nowy kolor i materiał rozlewają się od miejsca dotyku. Obrys i uchwyty idą razem
+  z elementem, a zmiana koloru nie czeka na przeliczenie ogrodu i świateł.
+  [Płynna edycja](stage-reports/MARCOWKI_ANDROID_1437_PLYNNA_EDYCJA.md).
 - **Android 1436**. Dotknięcie pasa nad garażem, filara albo frontu balkonu zaznacza całą płaszczyznę ściany jednym obrysem i maluje ją naraz. Materiał dachu zmienia prawdziwe pokrycie (dachówka płaska i falista, blacha na rąbek, blacha trapezowa, papa) i układa je na oczach.
   [Powierzchnie i pokrycia](stage-reports/MARCOWKI_ANDROID_1436_POWIERZCHNIE_POKRYCIA.md).
 

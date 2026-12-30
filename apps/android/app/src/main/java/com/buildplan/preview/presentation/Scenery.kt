@@ -283,7 +283,11 @@ class Scenery(
         /** Where the garden path leaves the house and which way, whatever the plot. */
         internal fun approach(scene: ModelScene, radius: Double): PathAxis? {
             val b = scene.bounds
-            return entrance(scene)?.let { (t, d) -> PathAxis.from(b, t.bounds, d.bounds, scene.site.center.x, scene.site.center.z, radius) }
+            return entrance(scene)?.let { (t, d) ->
+                // What begins lower than the door's head stands in the way; what begins above it is walked under.
+                val foot = scene.objects.filter { it.hasGeometry && !it.bounds.isEmpty && it.bounds.min.y < d.bounds.max.y - 0.3 }.fold(Bounds.EMPTY) { all, o -> all.union(o.bounds) }
+                PathAxis.from(b, t.bounds, d.bounds, scene.site.center.x, scene.site.center.z, radius, foot)
+            }
         }
 
         /** The door with a leaf and a handle standing at [terrace] (its box within 0.4 m of the terrace's in plan); the lowest id of several. */
@@ -463,20 +467,22 @@ class PathAxis(val startX: Double, val startZ: Double, val dirX: Double, val dir
          * an edge on it — starting at the terrace's outer edge opposite the door's middle and ending 0.4 m inside
          * the base's rim. Null when the terrace lies at no edge or nothing is left.
          */
-        fun from(house: Bounds, terrace: Bounds, door: Bounds, cx: Double, cz: Double, radius: Double): PathAxis? {
+        fun from(house: Bounds, terrace: Bounds, door: Bounds, cx: Double, cz: Double, radius: Double, foot: Bounds = house): PathAxis? {
             val doorX = (door.min.x + door.max.x) / 2.0
             val doorZ = (door.min.z + door.max.z) / 2.0
-            val edges = listOf(
-                Triple(abs(terrace.min.z - house.min.z), 0.0 to -1.0, doorX to terrace.min.z),
-                Triple(abs(terrace.max.z - house.max.z), 0.0 to 1.0, doorX to terrace.max.z),
-                Triple(abs(terrace.min.x - house.min.x), -1.0 to 0.0, terrace.min.x to doorZ),
-                Triple(abs(terrace.max.x - house.max.x), 1.0 to 0.0, terrace.max.x to doorZ),
-            )
+            fun edges(of: Bounds) = listOf(
+                Triple(abs(terrace.min.z - of.min.z), 0.0 to -1.0, doorX to terrace.min.z),
+                Triple(abs(terrace.max.z - of.max.z), 0.0 to 1.0, doorX to terrace.max.z),
+                Triple(abs(terrace.min.x - of.min.x), -1.0 to 0.0, terrace.min.x to doorZ),
+                Triple(abs(terrace.max.x - of.max.x), 1.0 to 0.0, terrace.max.x to doorZ),
+            ).filter { it.first <= 0.3 }
             // the way the door faces first: a door is thin along its own normal. A terrace that reaches two of the
             // house's edges (a corner) is left through the door, not round the side by a few millimetres' difference
             val doorFacesX = door.max.x - door.min.x < door.max.z - door.min.z
-            val atEdge = edges.filter { it.first <= 0.3 }
-            val (_, dir, start) = atEdge.filter { (it.second.first != 0.0) == doorFacesX }.minByOrNull { it.first }
+            val atEdge = edges(house)
+            fun ahead(of: List<Triple<Double, Pair<Double, Double>, Pair<Double, Double>>>) = of.filter { (it.second.first != 0.0) == doorFacesX }.minByOrNull { it.first }
+            // a balcony drawn out past the terrace hangs over the way out and does not close it (OWNER, 1437)
+            val (_, dir, start) = ahead(atEdge) ?: ahead(edges(foot))
                 ?: atEdge.minByOrNull { it.first } ?: return null
             // to the rim along the direction: |start + dir·t − centre| = radius − 0.4
             val ox = start.first - cx

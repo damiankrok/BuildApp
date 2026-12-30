@@ -23,8 +23,9 @@ import java.nio.ByteBuffer
  * and no pass of its own: a few parameters of the instances the house, the garden and the building plot already have,
  * written only while the wetness changes, and one small picture of where water stands (`presentation.PuddleMap`), made
  * off this thread the first time it rains. The rings in the puddles follow the house's own clock and stop with it.
+ * [clearAway]: takes off the card whatever may still name a picture that is about to go.
  */
-internal class WetSurfaces(private val engine: Engine, private val opaque: List<Material>) {
+internal class WetSurfaces(private val engine: Engine, private val opaque: List<Material>, private val clearAway: () -> Unit) {
     private class Coated(val instance: MaterialInstance, val coat: RainCoat, val sheltered: Boolean)
 
     private val sampler = TextureSampler(TextureSampler.MinFilter.LINEAR, TextureSampler.MagFilter.LINEAR, TextureSampler.WrapMode.CLAMP_TO_EDGE)
@@ -160,7 +161,7 @@ internal class WetSurfaces(private val engine: Engine, private val opaque: List<
             val picture = texture(PuddleMap.SIZE, map.pixels)
             basin = picture
             pour(map)
-            old?.let(engine::destroyTexture)
+            old?.let { clearAway(); engine.destroyTexture(it) }
             changed = true
         }
         val hard = if (clockMs != null && weather.rainNow > 0f) 0.25f + 0.75f * weather.rainNow else 0f
