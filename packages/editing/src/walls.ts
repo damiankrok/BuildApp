@@ -187,14 +187,22 @@ export function coverOf(model: CanonicalBuildingModel, w: Wall): SurfaceRegion |
 
 export const outsideOf = (model: CanonicalBuildingModel, w: Wall): string | undefined => coverOf(model, w)?.materialId ?? w.materialId
 
-function painted(model: CanonicalBuildingModel, w: Wall, look: Look): CanonicalBuildingModel {
+/** [whole]: with every strip of another finish laid over a part of it, each from what it was (1434: "całą elewację"). */
+function painted(model: CanonicalBuildingModel, w: Wall, look: Look, whole = false): CanonicalBuildingModel {
   const cover = coverOf(model, w)
   const { model: m, id } = materialWith(model, cover?.materialId ?? w.materialId, look)
-  return {
+  let out: CanonicalBuildingModel = {
     ...m,
     walls: m.walls.map((x) => (x.id === w.id ? { ...x, materialId: id } : x)),
     ...(cover ? { surfaceRegions: m.surfaceRegions.map((r) => (r.id === cover.id ? { ...r, materialId: id } : r)) } : {}),
   }
+  if (!whole) return out
+  for (const strip of model.surfaceRegions) {
+    if (strip.hostId !== w.id || strip.face !== 'OUTER' || strip.layer || strip.id === cover?.id) continue
+    const own = materialWith(out, strip.materialId, look)
+    out = { ...own.model, surfaceRegions: own.model.surfaceRegions.map((r) => (r.id === strip.id ? { ...r, materialId: own.id } : r)) }
+  }
+  return out
 }
 
 /** The walls a look spreads to: those of the same side of the house, or all the outside ones. */
@@ -543,7 +551,7 @@ export const WALLS: KindEditor = {
     if (look === 'BAD') return refusal('OUT_OF_RANGE', id)
     const scope = values.scope
     if (scope !== undefined && !['THIS', 'FACADE', 'HOUSE'].includes(scope as string)) return refusal('OUT_OF_RANGE', id)
-    if (look) for (const w of sharing(m, now(), scope)) m = painted(m, wallOf(m, w.id) as Wall, look)
+    if (look) for (const w of sharing(m, now(), scope)) m = painted(m, wallOf(m, w.id) as Wall, look, scope === 'FACADE' || scope === 'HOUSE')
     else if (scope === 'FACADE' || scope === 'HOUSE') {
       // the whole side finished as this wall is
       const like = m.materials.find((x) => x.id === outsideOf(m, now()))

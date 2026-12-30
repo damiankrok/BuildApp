@@ -18,6 +18,9 @@ describe('a side of a house in another finish', () => {
       const inPlane = m.triangles.filter((t) => triangleNormal(t).x * line.n.x + triangleNormal(t).z * line.n.z > 0 && [t.a, t.b, t.c].every((p) => Math.abs((p.x - line.o.x) * line.n.x + (p.z - line.o.z) * line.n.z) < 1e-6))
       if (inPlane.length > 0) expect(finish(m.materialId), m.objectId).toBe('BRICK')
     }
+    // nor is a strip of boards left over a part of it
+    const facade = new Set(done.model.walls.filter((w) => w.kind === 'EXTERIOR' && lineOfWall(w).n.x * line.n.x + lineOfWall(w).n.z * line.n.z > 0.999).map((w) => w.id))
+    for (const r of done.model.surfaceRegions) if (facade.has(r.hostId) && r.face === 'OUTER' && !r.layer) expect(finish(r.materialId), r.id).toBe('BRICK')
   })
 
   it.each(HOUSES.map((h) => [h.key, h.model] as const))('%s: the room behind it keeps its walls', (_, model) => {
