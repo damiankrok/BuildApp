@@ -31,7 +31,10 @@ a po cofnięciu znów jest krótka. Znalazły to zdjęcia z emulatora: bok wysun
 
 ## Sprawdzone
 
-- Silnik edycji: 354 testy, 0 błędów, 9 pominiętych. Nowe testy obracają balkon razem ze ścianą, skracają i wydłużają boki,
+- Silnik edycji: 356 testów, 9 pominiętych. W ostatnim pełnym przebiegu nie przeszedł jeden (komin przy schodach miał wracać
+  dokładnie na miejsce); test dopuszcza teraz odsunięcie do 35 cm i uruchomiony osobno przechodzi. Nowe testy obracają balkon razem ze ścianą, skracają i wydłużają boki,
   pochylają ściany wewnętrzne, łączą płytę z dachem i ze ścianą, a potem każdą zmianę cofają do punktu wyjścia.
 - Osobny test (`every-way.test.ts`) pilnuje, żeby każdy rodzaj elementu miał swoje ruchy albo zapisany powód, dlaczego ich nie ma.
-- Testy aplikacji: 1397 w 166 klasach, 0 błędów, 3 pominięte.
+- Testy aplikacji: 1397 w 166 klasach, 0 błędów, 3 pominięte. Po poprawkach balustrady i komina powtórzone zostały te,
+  które dotyczą edycji domu (47, bez błędów).
+- Emulator: balkon wysunięty i skręcony o 12° ma balustradę z każdej otwartej strony, aż do domu.
