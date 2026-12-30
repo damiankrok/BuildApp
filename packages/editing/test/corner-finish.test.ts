@@ -19,4 +19,15 @@ describe('a side of a house in another finish', () => {
       if (inPlane.length > 0) expect(finish(m.materialId), m.objectId).toBe('BRICK')
     }
   })
+
+  it.each(HOUSES.map((h) => [h.key, h.model] as const))('%s: the room behind it keeps its walls', (_, model) => {
+    const wall = model.walls.filter((w) => w.kind === 'EXTERIOR' && model.walls.some((x) => x.kind === 'INTERIOR' && x.levelId === w.levelId)).reduce((a, b) => (Math.hypot(a.end.x - a.start.x, a.end.z - a.start.z) >= Math.hypot(b.end.x - b.start.x, b.end.z - b.start.z) ? a : b))
+    const done = performEdit(model, { type: 'SET', target: wall.id, values: { scope: 'THIS', finish: 'BRICK', colour: '#a5563c' } }, 1)
+    if (!done.ok) throw new Error(JSON.stringify(done))
+    const line = lineOfWall(wall)
+    const parts = compileBuilding(done.model).meshes.filter((m) => m.part === 'WALL' && m.objectId === wall.id)
+    const room = parts.filter((m) => m.triangles.some((t) => triangleNormal(t).x * line.n.x + triangleNormal(t).z * line.n.z < 0 && [t.a, t.b, t.c].every((p) => Math.abs((line.o.x - p.x) * line.n.x + (line.o.z - p.z) * line.n.z - wall.thickness) < 1e-6)))
+    expect(room.length).toBeGreaterThan(0)
+    for (const m of room) expect(done.model.materials.find((x) => x.id === m.materialId)?.finishClass, m.materialId).not.toBe('BRICK')
+  })
 })

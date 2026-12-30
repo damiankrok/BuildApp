@@ -161,7 +161,8 @@ internal fun BoxScope.PlotEditor(model: PreviewViewModel, scene: ModelScene, ins
     LaunchedEffect(session.settled, insets, session.typing == null, session.shaping) { if (insets.bottom > 0 && session.typing == null) model.framePlot(session.settled, insets, session.shaping) }
     // The finger moves lines only. Lawn, fence and island are rebuilt once it lifts, off this thread.
     LaunchedEffect(session.settled) { model.landscape(session.settled) }
-    PlotOverlay(session, preview, { model.contentInsets }, model::outlineEye) { w, h -> model.statisticsProjection(w, h) }
+    val cover = remember(scene) { HouseCover(scene) }
+    PlotOverlay(session, preview, cover, { model.contentInsets }, model::outlineEye) { w, h -> model.statisticsProjection(w, h) }
     PlotPanel(session, model::choosePlotSnap, { model.endPlot(it) }, measured)
 }
 
@@ -182,7 +183,7 @@ private fun handleName(plot: Plot, h: PlotHandle): String = when (h.kind) {
 }
 
 @Composable
-internal fun PlotOverlay(session: PlotSession, preview: FencePreview, free: () -> ContentInsets, eye: () -> Vec3, projection: (Int, Int) -> SceneProjection) {
+internal fun PlotOverlay(session: PlotSession, preview: FencePreview, cover: HouseCover, free: () -> ContentInsets, eye: () -> Vec3, projection: (Int, Int) -> SceneProjection) {
     val density = LocalDensity.current
     val gap = with(density) { Sizes.touch.toPx() }
     val measurer = rememberTextMeasurer(cacheSize = 64)
@@ -217,7 +218,14 @@ internal fun PlotOverlay(session: PlotSession, preview: FencePreview, free: () -
             drawLine(color,u,v,width,StrokeCap.Round,effect)
         }
         val posts = preview.posts
-        if (session.shaping) for (line in preview.net) for (i in 1 until line.size) stroke(line[i - 1], line[i], 1.1.dp.toPx(), mint.copy(alpha = 0.42f))
+        if (session.shaping) {
+            // The net lies on the ground, so the house stands before what is behind it.
+            val house = cover.seen { proj.screen(it) }
+            for (line in preview.net) {
+                val seen = line.map { p -> proj.screen(p)?.takeIf { !house.hides(it) } }
+                for (i in 1 until seen.size) drawLine(mint.copy(alpha = 0.42f), seen[i - 1] ?: continue, seen[i] ?: continue, 1.1.dp.toPx(), StrokeCap.Round)
+            }
+        }
         for (i in posts.indices) {
             val a = posts[i]
             val b = posts[(i+1)%posts.size]
@@ -233,7 +241,7 @@ internal fun PlotOverlay(session: PlotSession, preview: FencePreview, free: () -
                 stroke(p,p+rail,0.7.dp.toPx(),mint.copy(alpha=0.7f))
             }
         }
-        if (!session.shaping) for ((lane, half) in preview.lanes) for (i in 1 until lane.size) {
+        for ((lane, half) in preview.lanes) for (i in 1 until lane.size) {
             val v = (lane[i] - lane[i - 1]).copy(y = 0.0)
             val across = Vec3(v.z, 0.0, -v.x) * (half / v.length.coerceAtLeast(1e-6))
             for (side in listOf(across, across * -1.0)) stroke(lane[i - 1] + side, lane[i] + side, 1.3.dp.toPx(), amber.copy(alpha = 0.85f))

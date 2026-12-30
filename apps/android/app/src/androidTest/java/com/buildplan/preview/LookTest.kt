@@ -189,7 +189,7 @@ class LookTest {
         val session: EditSession = preview.houseEdit!!.session
         compose.runOnIdle { session.paintHouse(true) }
         evidence.drawn(scenario, "50-paint")
-        val wall = preview.scene!!.objects.filter { it.kind == "wall" && it.levelId == preview.scene!!.groundLevelId && it.bounds.max.z - it.bounds.min.z < 1.0 && it.bounds.max.x - it.bounds.min.x > 5.0 }.maxBy { -it.bounds.min.z }.id
+        val wall = preview.scene!!.objects.filter { it.kind == "wall" && it.levelId == preview.scene!!.groundLevelId && it.bounds.max.z - it.bounds.min.z < 1.0 && it.bounds.max.x - it.bounds.min.x > 5.0 }.maxBy { it.bounds.max.z }.id
         compose.runOnIdle { session.choose(wall) }
         compose.waitUntil(SLOW_MS) { session.sheet?.target == wall }
         compose.runOnIdle { session.set("scope", JsonPrimitive("FACADE")) }
@@ -206,7 +206,7 @@ class LookTest {
         if (rail != null) {
             compose.runOnIdle { session.paintHouse(false); session.choose(rail) }
             compose.waitUntil(SLOW_MS) { session.sheet?.target == rail }
-            evidence.drawn(scenario, "53-railing")
+            settle(); evidence.capture("53-railing")
         }
         compose.runOnIdle { session.reset() }
         compose.waitUntil(SLOW_MS) { !session.working && session.state?.editCount == 0 }
@@ -224,7 +224,7 @@ class LookTest {
         c.drawText("RURY", 300f, 240f, p)
         file.outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }
         val scene = preview.scene!!
-        val wall = scene.objects.filter { it.kind == "wall" && it.levelId == scene.groundLevelId && it.bounds.max.z - it.bounds.min.z < 1.0 && it.bounds.max.x - it.bounds.min.x > 5.0 }.maxBy { -it.bounds.min.z }
+        val wall = scene.objects.filter { it.kind == "wall" && it.levelId == scene.groundLevelId && it.bounds.max.z - it.bounds.min.z < 1.0 && it.bounds.max.x - it.bounds.min.x > 5.0 }.maxBy { it.bounds.max.z }
         val book = photos.book!!
         compose.runOnIdle { photos.showPins(true); photos.add(listOf(android.net.Uri.fromFile(file)), com.buildplan.preview.photos.PhotoPlace(wall.id, com.buildplan.preview.photos.PhotoSide.OUTSIDE), book.sceneKey, book.houseId.value) }
         compose.waitUntil(SLOW_MS) { photos.book!!.photos.any { it.place.objectId == wall.id } }
@@ -246,7 +246,7 @@ class LookTest {
         compose.runOnIdle {
             session.sculpt(com.buildplan.preview.presentation.Sculpt.Brush.FILL)
             val lot = preview.garden!!.scenery!!
-            for (i in 0 until 40) session.rub(Vec3(lot.centreX + 6.0, 0.0, lot.centreZ + 9.0), 0.05)
+            for (i in 0 until 40) session.rub(Vec3(-8.5, 0.0, 13.5), 0.05)
             session.rubbed()
         }
         settle(6)

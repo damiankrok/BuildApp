@@ -266,6 +266,24 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
     return out
   }
 
+  /** What most of the partitions of a storey are made of. */
+  const partitions = new Map<string, string | undefined>()
+  for (const level of model.levels) {
+    const count = new Map<string | undefined, number>()
+    for (const w of byId(model.walls)) if (w.kind === 'INTERIOR' && w.levelId === level.id) count.set(materialOf(w), (count.get(materialOf(w)) ?? 0) + 1)
+    const most = [...count].reduce<[string | undefined, number] | undefined>((a, b) => (a && a[1] >= b[1] ? a : b), undefined)
+    if (most) partitions.set(level.id, most[0])
+  }
+  /** 1434: the brick of a facade is not the wall of the room behind it: that face is as the partitions of the storey are. */
+  const roomFace = (wall: Wall, frame: ReturnType<typeof wallFrame>, triangles: readonly Triangle[]): { materialId: string | undefined; triangles: Triangle[] }[] => {
+    const materialId = partitions.get(wall.levelId)
+    const finish = model.materials.find((m) => m.id === materialOf(wall))?.finishClass
+    if (!partitions.has(wall.levelId) || materialId === materialOf(wall) || !finish || finish === 'RENDER') return []
+    const depth = (p: { x: number; z: number }): number => (frame.origin.x - p.x) * frame.n.x + (frame.origin.z - p.z) * frame.n.z
+    const own = triangles.filter((t) => [t.a, t.b, t.c].every((p) => Math.abs(depth(p) - wall.thickness) < 1e-6))
+    return own.length > 0 ? [{ materialId, triangles: own }] : []
+  }
+
   for (const wall of byId(model.walls)) {
     const level = levelOf(wall.levelId, wall.id)
     if (!level) continue
@@ -278,7 +296,7 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
     if (r.wallTriangles.length === 0) continue
     // 1434: at a corner the end of one wall lies in the face of the other, and is finished as that face is. It stays a
     // part of the wall's own closed solid; a mesh of its own only says what it is made of.
-    const ends = wall.kind === 'EXTERIOR' ? cornerFinishes(wall, r.frame, r.wallTriangles) : []
+    const ends = wall.kind === 'EXTERIOR' ? [...cornerFinishes(wall, r.frame, r.wallTriangles), ...roomFace(wall, r.frame, r.wallTriangles)] : []
     const finished = new Set(ends.flatMap((e) => e.triangles))
     for (const e of [{ materialId: materialOf(wall), triangles: finished.size > 0 ? r.wallTriangles.filter((t) => !finished.has(t)) : r.wallTriangles }, ...ends]) {
       meshes.push({
