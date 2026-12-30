@@ -1290,8 +1290,8 @@
     "asset": "murcja-v35415.scene.json",
     "modelId": "m-analysis-u41e59d24c796",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "50fcddf088806c1b4715948d648df8ccf23967575eae35e9fbdb3b4f9064129c",
-    "meshCount": 140,
+    "contentHash": "36701b55570fd161bafb7ca43151f03fbba4e95b83478724752cb2b0c2a4b52d",
+    "meshCount": 144,
     "triangleCount": 5804,
     "objectCount": 107
   },
@@ -1314,8 +1314,8 @@
     "asset": "bakopy-v35414.scene.json",
     "modelId": "m-analysis-mbb9288266b05e",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "b2fdc3625a1523dbe86adb1047acfbec3dae827994c1977bb3a5442de9d30159",
-    "meshCount": 174,
+    "contentHash": "0cc5df11fe2754f47588b8ab7aea9270bc31ec668e0c375e0abb107344857879",
+    "meshCount": 178,
     "triangleCount": 11512,
     "objectCount": 118
   },
@@ -1470,8 +1470,8 @@
     "asset": "marcowki.scene.json",
     "modelId": "marcowki-ge",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "7ad6176c98d87a040d20a36160373276abd531d39be231bf5043b89e241a0cd3",
-    "meshCount": 178,
+    "contentHash": "9791a11e0d795b61e6de68af176b28fe9e31895b8cb2a5c9188fa6eb141dfab7",
+    "meshCount": 182,
     "triangleCount": 4480,
     "objectCount": 127
   },

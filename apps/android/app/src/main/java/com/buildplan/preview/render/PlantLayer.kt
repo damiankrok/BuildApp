@@ -86,12 +86,12 @@ internal class PlantLayer(private val engine: Engine, private val scene: Scene, 
     fun snow(white: Float) { for (i in both) i.setParameter("snow", white) }
 
     /**
-     * Follow the garden as it is now. [clockMs] is the house's own clock for the wind, or null to leave the leaves as
+     * Follow the garden as it is now, in a [wind] of 0 (still) … 1 (a gale), the weather's own. [clockMs] is the house's own clock for the wind, or null to leave the leaves as
      * they are on this frame. What [stand] lets in after the rest grows in, one after another. True when a frame is needed.
      */
     fun update(
         show: Boolean, stand: PlantStand, at: Scenery?, next: PlantBed?, edit: Boolean, choice: Int?, inHand: HeldPlant?,
-        clockMs: Long?, nowMs: Long, instant: Boolean,
+        clockMs: Long?, wind: Float, nowMs: Long, instant: Boolean,
     ): Boolean {
         val lot = at ?: return false
         var changed = false
@@ -144,7 +144,7 @@ internal class PlantLayer(private val engine: Engine, private val scene: Scene, 
             windMs = clockMs
             // Wrapped where every wave of the material has come round, so an hour of wind is as smooth as the first minute.
             val t = (clockMs % WIND_LOOP_MS) / 1000f
-            for (i in both) i.setParameter("wind", t, 1f)
+            for (i in both) i.setParameter("wind", t, 0.55f + 1.3f * wind)
             changed = true
         }
         return changed && show

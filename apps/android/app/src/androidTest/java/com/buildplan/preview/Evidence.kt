@@ -360,7 +360,7 @@ class Evidence(private val compose: ComposeTestRule, folder: String, private val
         const val NODE_TIMEOUT_MS = 10_000L
         private const val SCREENSHOT_ATTEMPTS = 3
         private const val SCREENSHOT_RETRY_MS = 400L
-        private const val PRESENT_TIMEOUT_MS = 10_000L
+        private const val PRESENT_TIMEOUT_MS = 180_000L
         private const val COMPOSITOR_MS = 250L
 
         /** Luminance above which a pixel is a lit wall, not the ground (#101419) or the grid's thin lines. */

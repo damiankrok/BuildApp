@@ -1121,7 +1121,7 @@ class FilamentModelRenderer(
         val stand = if (editing) com.buildplan.preview.presentation.PlantStand.ALL else plantStand
         val blades = turf.update(lawnLies, if (white > 0f) snow.depth else 0f, wet.amount * (1f - white), currentState?.weather?.wind ?: 0f, clockMs) or
             turf.mow(houseClockMs.takeIf { siteKinds.let { k -> k == null || com.buildplan.preview.presentation.SceneryKind.MOWER in k } })
-        return plants.update(sceneryShown, stand, lot, bed, editing, chosen, held, clockMs, nowMs, instant) || blades
+        return plants.update(sceneryShown, stand, lot, bed, editing, chosen, held, clockMs, currentState?.weather?.wind ?: 0f, nowMs, instant) || blades
     }
     private var houseClockMs = 0L
     /** What of the garden stands while the house is being built. */
@@ -1197,7 +1197,9 @@ class FilamentModelRenderer(
         val state = currentState ?: return false
         val look = shownLook ?: return false
         val show = enabled && !state.isIsolating
-        val changed = stages.site(estate?.garden?.site, now.takeIf { show }, state.build, lookHasGround, state.presentation, look,
+        // Asked every frame. While the house still warms up behind its loading screen, the frame does not wait for the earth.
+        val site = estate?.garden?.takeIf { (show && now != null || warming) && (it.siteReady || !warming) }?.site
+        val changed = stages.site(site, now.takeIf { show }, state.build, lookHasGround, state.presentation, look,
             white, state.presentation == PresentationMode.CINEMATIC && state.weather.phase == com.buildplan.preview.presentation.SunPhase.NIGHT, warming && show)
         val kinds = if (!show || now == null) null else com.buildplan.preview.presentation.SiteScenery.kinds(now, state.build)
         siteNow = now.takeIf { show }

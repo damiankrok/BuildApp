@@ -239,6 +239,33 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
   const regionsByWall = new Map<string, typeof model.surfaceRegions>()
   for (const r of byId(model.surfaceRegions)) regionsByWall.set(r.hostId, [...(regionsByWall.get(r.hostId) ?? []), r])
 
+  /**
+   * The ends of [wall] that lie in the outer face of the wall round the corner and are made of something else there.
+   * A skin laid over that wall says itself how far it goes, and is not carried round.
+   */
+  const cornerFinishes = (wall: Wall, frame: ReturnType<typeof wallFrame>, triangles: readonly Triangle[]): { materialId: string | undefined; triangles: Triangle[] }[] => {
+    const out: { materialId: string | undefined; triangles: Triangle[] }[] = []
+    for (const sign of [-1, 1]) {
+      const way = { x: frame.u.x * sign, z: frame.u.z * sign }
+      const far = triangles.reduce((m, t) => Math.max(m, ...[t.a, t.b, t.c].map((p) => p.x * way.x + p.z * way.z)), -Infinity)
+      const own = triangles.filter((t) => [t.a, t.b, t.c].every((p) => far - (p.x * way.x + p.z * way.z) < 1e-6))
+      if (own.length === 0) continue
+      const middle = own.reduce((m, t) => ({ x: m.x + (t.a.x + t.b.x + t.c.x) / 3 / own.length, z: m.z + (t.a.z + t.b.z + t.c.z) / 3 / own.length }), { x: 0, z: 0 })
+      const round = model.walls.find((w) => {
+        if (w.id === wall.id || w.kind !== 'EXTERIOR' || w.levelId !== wall.levelId) return false
+        const f = wallFrame(w, { elevation: 0 })
+        if (f.n.x * way.x + f.n.z * way.z < 1 - 1e-6) return false
+        const dx = middle.x - f.origin.x
+        const dz = middle.z - f.origin.z
+        const along = dx * f.u.x + dz * f.u.z
+        return Math.abs(dx * f.n.x + dz * f.n.z) < 0.01 && along > -0.05 && along < f.length + 0.05
+      })
+      const materialId = round && materialOf(round)
+      if (round && materialId !== materialOf(wall)) out.push({ materialId, triangles: own })
+    }
+    return out
+  }
+
   for (const wall of byId(model.walls)) {
     const level = levelOf(wall.levelId, wall.id)
     if (!level) continue
@@ -249,16 +276,22 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
     const r = compileWall({ wall, level, openings, top: wt.top, topBreaks: wt.breaks, extent })
     diagnostics.push(...r.diagnostics)
     if (r.wallTriangles.length === 0) continue
-    meshes.push({
-      objectId: wall.id,
-      objectKind: 'wall',
-      part: 'WALL',
-      levelId: wall.levelId,
-      solidId: wall.id,
-      structural: true,
-      materialId: materialOf(wall),
-      triangles: r.wallTriangles,
-    })
+    // 1434: at a corner the end of one wall lies in the face of the other, and is finished as that face is. It stays a
+    // part of the wall's own closed solid; a mesh of its own only says what it is made of.
+    const ends = wall.kind === 'EXTERIOR' ? cornerFinishes(wall, r.frame, r.wallTriangles) : []
+    const finished = new Set(ends.flatMap((e) => e.triangles))
+    for (const e of [{ materialId: materialOf(wall), triangles: finished.size > 0 ? r.wallTriangles.filter((t) => !finished.has(t)) : r.wallTriangles }, ...ends]) {
+      meshes.push({
+        objectId: wall.id,
+        objectKind: 'wall',
+        part: 'WALL',
+        levelId: wall.levelId,
+        solidId: wall.id,
+        structural: true,
+        materialId: e.materialId,
+        triangles: e.triangles,
+      })
+    }
     for (const o of openings) {
       const primary = primaryWallOf.get(o.id) === wall.id
       const reveal = r.reveals.get(o.id)

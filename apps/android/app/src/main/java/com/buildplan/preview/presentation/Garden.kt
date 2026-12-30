@@ -60,9 +60,10 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
     }
     lateinit var packed: Packed
         private set
-    /** The plot before the garden: bare earth, the pit and the foundations. */
-    lateinit var site: BuildSite
-        private set
+    /** The plot before the garden: bare earth, the pit and the foundations. Made beside the house; whoever asks before it is done waits for the rest of it. */
+    val site: BuildSite get() = siteMade.result()
+    val siteReady: Boolean get() = siteMade.isDone
+    private lateinit var siteMade: java.util.concurrent.ForkJoinTask<BuildSite>
 
     /** What happened to this ground, and the grass no mower reaches: null for a garden put together by hand. */
     var land: GroundMap? = null
@@ -215,20 +216,22 @@ internal class Garden private constructor(val spec: Plot, val scenery: Scenery, 
         private const val WICKET_TURN = 96.0 * PI / 180
         fun build(scene: ModelScene, spec: Plot, base: Scenery? = Scenery.of(scene, spec), saved: PlantBed? = null): Garden? {
             val result = Garden(spec, base ?: return null, ExteriorLighting.of(scene, base))
+            // What a building site makes of the plot asks for nothing of the garden but the way it lies.
+            result.siteMade = aside { BuildSite.of(scene, spec, base) }
             result.layout(scene)
             result.bend(base.terrain)
-            // The longest of all that follows, and it reads only what stands by now: done beside the rest.
-            val land = aside { GroundMap(scene, spec, base, result.posts, result.swing) }
+            // It reads only what stands by now: done beside the rest.
+            val land = aside { GroundMap(scene, spec, base, result.posts, result.swing).let { it to Turf.fringe(it, base.groundY, base.terrain) } }
             result.ground = PlantGround(scene, result)
             // What the owner planted, and what the automatic planting has left under a house that has grown, finds its place.
             (saved ?: base.planting.takeIf { scene.site != scene.bounds })?.let { result.plant(result.ground.settle(it)); result.relight(scene) }
-            PlantShapes.warm(result.plants.plants)
+            val shapes = aside { PlantShapes.warm(result.plants.plants) }
             result.packed = Packed(result)
             result.scenery.items.forEach { item -> item.meshes.forEach { it.tangents } }
-            result.site = BuildSite.of(scene, spec, base)
             result.postField = PostField(spec, result.scenery.centreX, result.scenery.centreZ, result.posts)
-            result.land = land.result().also { result.fringe = Turf.fringe(it, base.groundY, base.terrain) }
+            land.result().let { (map, blades) -> result.land = map; result.fringe = blades }
             result.mow(scene)
+            shapes.result()
             return result
         }
 

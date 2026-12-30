@@ -342,13 +342,22 @@ class SoundTest {
         fun play(state: BuildState?, from: Long, ms: Long) { for (t in from..from + ms step 16) { tape.now = t; w.ground(m.step(state, 16, instant = false, entering = false), t) } }
         m.settle(stage(BuildPhase.SITE)); w.ground(m.frame, 0)
         play(stage(BuildPhase.BASE_SLAB), 16, 4_000)
-        // The plot levelled, the trenches dug, the footings poured in one go behind their boards (1433), the earth put back.
-        assertEquals(listOf(Sfx.DIGGING, Sfx.DIGGING, Sfx.POURING, Sfx.FILLING), tape.all.map { it.sound }.filter { it != Sfx.BOARD })
+        // The trenches dug, the footings poured in one go behind their boards (1433), the earth put back.
+        assertEquals(listOf(Sfx.DIGGING, Sfx.POURING, Sfx.FILLING), tape.all.map { it.sound }.filter { it != Sfx.BOARD })
         assertTrue("boards knocked together ${tape.of(Sfx.BOARD).size}", tape.of(Sfx.BOARD).size in 3..9)
         assertTrue("nothing is laid of blocks under the ground", tape.of(Sfx.BLOCK).isEmpty())
         val before = tape.all.size
         play(stage(BuildPhase.SITE), 5_000, 2_000)
         assertEquals(before, tape.all.size)
+    }
+
+    @Test
+    fun `the plot is heard being levelled once, with its garden`() {
+        val tape = Tape(); val w = works(tape); val m = SiteMotion()
+        m.settle(stage(BuildPhase.BASE_SLAB)); w.ground(m.frame, 0)
+        for (t in 16L..4_000L step 16) { tape.now = t; w.ground(m.step(null, 16, instant = false, entering = false), t) }
+        assertEquals(1, tape.of(Sfx.DIGGING).size)
+        assertTrue(m.frame.garden)
     }
 
     @Test

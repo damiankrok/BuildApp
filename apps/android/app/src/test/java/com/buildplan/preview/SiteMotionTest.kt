@@ -18,7 +18,7 @@ class SiteMotionTest {
         repeat(50) { assertSame(first, m.step(null, 16, false, false)) }
         m.settle(state(BuildPhase.FOOTINGS))
         val pit = m.step(state(BuildPhase.FOOTINGS), 16, false, false)
-        assertEquals(SiteFrame(2f, 0f), pit)
+        assertEquals(SiteFrame(2f, 0f, 1f), pit)
         repeat(50) { assertSame(pit, m.step(state(BuildPhase.FOOTINGS), 16, false, false)) }
     }
 
@@ -37,9 +37,12 @@ class SiteMotionTest {
         }
         val boards = run.filter { it.at >= 2 }.map { it.shutters }
         assertEquals(boards.sortedDescending(), boards)
-        assertEquals(SiteFrame(4f, 0f), run.last())
-        // the grass grows only when the house stands
-        assertEquals(SiteFrame(4f, 1f), m.run(null).last())
+        // the plot is levelled with its garden, when the house stands (OWNER, 1434), and only then the grass grows
+        assertTrue(run.all { it.rough == 1f })
+        assertEquals(SiteFrame(4f, 0f, 1f), run.last())
+        val garden = m.run(null)
+        assertTrue(garden.all { it.lawn == 0f || it.rough < 0.4f })
+        assertEquals(SiteFrame(4f, 1f), garden.last())
         val ready = run.indexOfFirst { it.at >= 3f } * 16L
         assertTrue("$ready ms", ready <= SiteMotion.LEAD_MS && ready > SiteMotion.LEAD_MS - 200)
         val waits = SiteMotion().also { it.restart(); it.step(null, 16, false, true) }
@@ -53,7 +56,7 @@ class SiteMotionTest {
         assertTrue(dug.first().at in 0f..0.1f)
         assertEquals(1f, dug.last().at, 0f)
         assertEquals(0f, dug.first().lawn, 0f)
-        assertEquals(SiteFrame(3f, 0f), m.step(state(BuildPhase.FOUNDATION_WALLS), 16, true, false))
+        assertEquals(SiteFrame(3f, 0f, 1f), m.step(state(BuildPhase.FOUNDATION_WALLS), 16, true, false))
         assertEquals(1f, m.step(state(BuildPhase.EXCAVATION), 16, false, false).at, 0f)
         assertEquals(SiteFrame(4f, 1f), m.step(null, 16, true, false))
     }

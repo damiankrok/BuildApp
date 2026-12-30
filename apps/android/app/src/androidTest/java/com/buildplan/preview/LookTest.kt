@@ -47,7 +47,12 @@ class LookTest {
     private fun part(name: String, what: () -> Unit) {
         val asked = InstrumentationRegistry.getArguments().getString("parts")?.split(',')
         if (asked != null && name !in asked) return
-        try { what() } catch (e: Throwable) { failed += "$name: ${e.message}"; evidence.capture("failed-$name") }
+        try { what() } catch (e: Throwable) {
+            failed += "$name: ${e.message}"
+            runCatching { evidence.capture("failed-$name") }
+            // The next part starts from the house as it is looked at.
+            compose.runOnIdle { if (preview.houseEditing) preview.endHouseEdit() }
+        }
     }
 
     private fun mower(): MowerRoute? = preview.garden?.scenery?.items?.firstNotNullOfOrNull { (it.motion as? SceneryMotion.Mow)?.way?.route }
@@ -132,9 +137,9 @@ class LookTest {
             compose.runOnIdle { costs.closeDraft() }
         }
         part("edit") { edit() }
-        part("materials") { materials() }
         part("photo") { photo() }
         part("plot") { plot() }
+        part("materials") { materials() }
         assertTrue(failed.joinToString("; "), failed.isEmpty())
     }
 
@@ -184,7 +189,7 @@ class LookTest {
         val session: EditSession = preview.houseEdit!!.session
         compose.runOnIdle { session.paintHouse(true) }
         evidence.drawn(scenario, "50-paint")
-        val wall = preview.scene!!.objects.filter { it.kind == "wall" && it.levelId == preview.scene!!.groundLevelId && it.bounds.max.z - it.bounds.min.z < 1.0 }.maxBy { it.bounds.max.z }.id
+        val wall = preview.scene!!.objects.filter { it.kind == "wall" && it.levelId == preview.scene!!.groundLevelId && it.bounds.max.z - it.bounds.min.z < 1.0 && it.bounds.max.x - it.bounds.min.x > 5.0 }.maxBy { -it.bounds.min.z }.id
         compose.runOnIdle { session.choose(wall) }
         compose.waitUntil(SLOW_MS) { session.sheet?.target == wall }
         compose.runOnIdle { session.set("scope", JsonPrimitive("FACADE")) }
@@ -219,7 +224,7 @@ class LookTest {
         c.drawText("RURY", 300f, 240f, p)
         file.outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }
         val scene = preview.scene!!
-        val wall = scene.objects.filter { it.kind == "wall" && it.levelId == scene.groundLevelId && it.bounds.max.z - it.bounds.min.z < 1.0 }.maxBy { it.bounds.max.z }
+        val wall = scene.objects.filter { it.kind == "wall" && it.levelId == scene.groundLevelId && it.bounds.max.z - it.bounds.min.z < 1.0 && it.bounds.max.x - it.bounds.min.x > 5.0 }.maxBy { -it.bounds.min.z }
         val book = photos.book!!
         compose.runOnIdle { photos.showPins(true); photos.add(listOf(android.net.Uri.fromFile(file)), com.buildplan.preview.photos.PhotoPlace(wall.id, com.buildplan.preview.photos.PhotoSide.OUTSIDE), book.sceneKey, book.houseId.value) }
         compose.waitUntil(SLOW_MS) { photos.book!!.photos.any { it.place.objectId == wall.id } }
@@ -247,6 +252,7 @@ class LookTest {
         settle(6)
         evidence.drawn(scenario, "58-sculpt")
         evidence.capture("58-sculpt-3d")
+        compose.runOnIdle { preview.endPlot() }
     }
 
     private fun progressDone() = evidence.progress(scenario).previewPaid(BuildEvidence(BuildPhase.JOINERY, facade = FacadeFinish.DONE, lawn = true, fence = true, levelled = true, mower = true))
