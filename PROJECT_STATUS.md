@@ -12,6 +12,9 @@
 
 ## Current summary (read first)
 
+- **Android 1436**. Dotknięcie pasa nad garażem, filara albo frontu balkonu zaznacza całą płaszczyznę ściany jednym obrysem i maluje ją naraz. Materiał dachu zmienia prawdziwe pokrycie (dachówka płaska i falista, blacha na rąbek, blacha trapezowa, papa) i układa je na oczach.
+  [Powierzchnie i pokrycia](stage-reports/MARCOWKI_ANDROID_1436_POWIERZCHNIE_POKRYCIA.md).
+
 - **Android 1435**. Ściana jest jedną powierzchnią: „Cała elewacja” maluje całą płaszczyznę, „Wydziel część” po przytrzymaniu daje jej fragmentowi własny kształt, kolor i materiał. Bez przerywanych linii na stykach ścian. Balkon do wysunięcia, okna i drzwi także w pionie, deska okapowa idzie za dachem. Gwarancje i przeglądy w wyglądzie „Dodaj koszt”, przy przytrzymanym elemencie, z plikami. Przeliczony dom pamiętany między uruchomieniami. Mocniejsze rzeźbienie, trawa bez placków i odświeżana po przesunięciach.
   [Ściana, ruch, gwarancje](stage-reports/MARCOWKI_ANDROID_1435_SCIANA_RUCH_GWARANCJE.md).
 

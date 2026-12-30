@@ -32,3 +32,14 @@ Pokrycie wynika z materiału dachu w modelu (`RoofCoverSpec.of`). Dach bez wybra
 - Fala po dotknięciu: dachówki podskakują i się obracają, a długie arkusze tylko lekko się unoszą.
 - Dach płaski ma do wyboru papę i dwie blachy, bez dachówek. Płyta dachu pozostaje widoczna podczas układania.
 - Wymiary modułów są założeniem wyglądu, nie danymi projektu.
+
+## Sprawdzone
+
+- Silnik edycji: 342 testy przeszły, 9 pominiętych. Nowe testy sprawdzają obrys na siedmiu domach: jedna powierzchnia,
+  krawędzie po zewnętrznej stronie i zwrot do patrzącego.
+- Android: 1383 testy w 165 klasach, 0 błędów, 3 pominięte. Lint bez błędów, 82 ostrzeżenia jak wcześniej.
+- Architektura: 19 znanych niepowodzeń i 339 zaliczonych, tyle samo co w 1435.
+- Emulator, wygląd filmowy: pas nad garażem z filarem i frontem balkonu ma jeden obrys i podpis „Cała ściana”; blacha
+  trapezowa, blacha na rąbek i dachówka falista leżą na dachu jako prawdziwe bryły, a obrys idzie po połaci zwróconej
+  do patrzącego.
+- Nie obejrzano: papy i blachy na dachu płaskim. Nie sprawdzono na telefonie.
